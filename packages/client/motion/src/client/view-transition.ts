@@ -476,10 +476,15 @@ function interpolateClipInsets(from: ClipInsets, to: ClipInsets, t: number): Cli
 	};
 }
 
-function readLiveClipInsets(el: HTMLElement, active: ActiveInterruptibleClip): { current: ClipInsets; progress: number } {
+function readLiveClipInsets(
+	el: HTMLElement,
+	active: ActiveInterruptibleClip,
+): { current: ClipInsets; progress: number } {
 	const rawProgress = active.animation.effect?.getComputedTiming?.().progress;
-	const progress = typeof rawProgress === "number" && Number.isFinite(rawProgress) ? Math.max(0, Math.min(1, rawProgress)) : 0.5;
-	const computed = typeof getComputedStyle === "function" ? parseClipInsets(getComputedStyle(el).clipPath || "") : null;
+	const progress =
+		typeof rawProgress === "number" && Number.isFinite(rawProgress) ? Math.max(0, Math.min(1, rawProgress)) : 0.5;
+	const computed =
+		typeof getComputedStyle === "function" ? parseClipInsets(getComputedStyle(el).clipPath || "") : null;
 	return {
 		current: computed ?? interpolateClipInsets(active.from, active.to, progress),
 		progress,
@@ -577,17 +582,19 @@ export function animateSurfaceClip(
 	let prevWillChange = prev ? prev.prevWillChange : (surfaceElement?.style.willChange ?? "");
 	let prevPointerEvents = prev ? prev.prevPointerEvents : (surfaceElement?.style.pointerEvents ?? "");
 
-	let layoutPlan: {
-		mode: "width" | "margin-left";
-		element: HTMLElement;
-		from: number;
-		to: number;
-		openValue: number;
-		closedValue: number;
-		prevWidth: string;
-		prevFlexShrink: string;
-		prevMarginLeft: string;
-	} | undefined;
+	let layoutPlan:
+		| {
+				mode: "width" | "margin-left";
+				element: HTMLElement;
+				from: number;
+				to: number;
+				openValue: number;
+				closedValue: number;
+				prevWidth: string;
+				prevFlexShrink: string;
+				prevMarginLeft: string;
+		  }
+		| undefined;
 
 	const buildFreshLayoutPlan = (
 		resolvedSurface: HTMLElement,

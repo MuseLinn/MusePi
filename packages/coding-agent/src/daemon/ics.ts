@@ -79,27 +79,15 @@ function localTimeHm(d: Date): string {
 }
 
 function unescapeIcsText(raw: string): string {
-	return raw
-		.replace(/\\n/gi, "\n")
-		.replace(/\\,/g, ",")
-		.replace(/\\;/g, ";")
-		.replace(/\\\\/g, "\\")
-		.trim();
+	return raw.replace(/\\n/gi, "\n").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\").trim();
 }
 
 function escapeIcsText(raw: string): string {
-	return raw
-		.replace(/\\/g, "\\\\")
-		.replace(/\r?\n/g, "\\n")
-		.replace(/;/g, "\\;")
-		.replace(/,/g, "\\,");
+	return raw.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/;/g, "\\;").replace(/,/g, "\\,");
 }
 
 /** Parse an ICS DTSTART/DTEND property value into local date/time parts. */
-function parseIcsDateValue(
-	params: string,
-	value: string,
-): { date: string; time?: string; allDay: boolean } | null {
+function parseIcsDateValue(params: string, value: string): { date: string; time?: string; allDay: boolean } | null {
 	const clean = value.trim();
 	const isDateParam = /(?:^|;)VALUE=DATE(?:$|;)/i.test(params);
 	// YYYYMMDD (all-day)
@@ -169,7 +157,13 @@ function expandRruleDates(input: {
 	for (const seg of input.rrule.split(";")) {
 		const eq = seg.indexOf("=");
 		if (eq <= 0) continue;
-		parts.set(seg.slice(0, eq).trim().toUpperCase(), seg.slice(eq + 1).trim().toUpperCase());
+		parts.set(
+			seg.slice(0, eq).trim().toUpperCase(),
+			seg
+				.slice(eq + 1)
+				.trim()
+				.toUpperCase(),
+		);
 	}
 	const freq = parts.get("FREQ");
 	if (freq !== "DAILY" && freq !== "WEEKLY" && freq !== "MONTHLY" && freq !== "YEARLY") {
@@ -366,8 +360,7 @@ export function parseIcsEvents(
 				const parsed = parseIcsDateValue(params, item);
 				if (parsed) exdates.add(parsed.date);
 			}
-		}
-		else if (prop === "DTSTART") start = parseIcsDateValue(params, value);
+		} else if (prop === "DTSTART") start = parseIcsDateValue(params, value);
 		else if (prop === "DTEND") end = parseIcsDateValue(params, value);
 	}
 
@@ -487,10 +480,9 @@ export function serializeSingleEventIcs(
 	existingRawIcs?: string,
 	now: Date = new Date(),
 ): { uid: string; ics: string } {
-	const uid = (event.uid?.trim() || `musepi-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@musepi.local`).replace(
-		/#\d{4}-\d{2}-\d{2}$/,
-		"",
-	);
+	const uid = (
+		event.uid?.trim() || `musepi-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@musepi.local`
+	).replace(/#\d{4}-\d{2}-\d{2}$/, "");
 	const stamp = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}T${pad2(now.getUTCHours())}${pad2(now.getUTCMinutes())}${pad2(now.getUTCSeconds())}Z`;
 	const compactDate = event.date.replace(/-/g, "");
 	let dtStartLine: string;

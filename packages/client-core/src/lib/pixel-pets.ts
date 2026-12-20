@@ -1086,7 +1086,8 @@ export function buildPixelPetDesignPrompt(opts: {
 	palette?: string;
 	hasReferenceImage?: boolean;
 }): string {
-	const brief = opts.brief.trim() || (opts.hasReferenceImage ? "根据我附上的参考图提炼一只像素伙伴" : "一只圆润暖萌的像素小海獭");
+	const brief =
+		opts.brief.trim() || (opts.hasReferenceImage ? "根据我附上的参考图提炼一只像素伙伴" : "一只圆润暖萌的像素小海獭");
 	const nameLine = opts.name?.trim() ? `\n- 名称：${opts.name.trim()}` : "";
 	const paletteLine = opts.palette?.trim() ? `\n- 配色偏好：${opts.palette.trim()}` : "";
 	const refLines = opts.hasReferenceImage
@@ -1105,7 +1106,7 @@ export function buildPixelPetDesignPrompt(opts: {
 		"  4. **扁圆稳重剪影**：主体大致落在第 4–13 行、宽约 12–14 列，且每一帧的最后一行（第 13 行）必须贴地着落（不可悬空留白行）。",
 		"  5. **参考示例（`缪灵` idle 帧，仅展示风格节奏，请按目标角色重新绘制）**：",
 		'     `palette: { "g": "#e5b046", "s": "#b98324", "w": "#fff8e8", "y": "#d9912b" }`',
-		'     `idle` rows 5–13: `...gggggggggg...` / `..gggggggggggg..` / `..gggggggggggg..` / `..gggwggggwggg..` / `..gggwggggwggg..` / `..gggggggggggg..` / `..ssggggggggss..` / `...ssssssssss...` / `...ss......ss...`',
+		"     `idle` rows 5–13: `...gggggggggg...` / `..gggggggggggg..` / `..gggggggggggg..` / `..gggwggggwggg..` / `..gggwggggwggg..` / `..gggggggggggg..` / `..ssggggggggss..` / `...ssssssssss...` / `...ss......ss...`",
 		"- 必须包含 4 个等长 16x14 帧：`idle`、`working`、`happy`、`sleep`（`.` 表示透明像素，调色板 key 为单个字符，颜色仅限 #rgb/#rrggbb）。",
 		'- JSON 结构：{ "id": "custom-<slug>", "name": "...", "description": "...", "width": 16, "height": 14, "palette": { ... }, "frames": { "idle": [...14 rows], "working": [...14 rows], "happy": [...14 rows], "sleep": [...14 rows] } }',
 		"- 输出前请自检：每帧恰好 14 行、每行恰好 16 个字符、第 13 行非全 `.`、所有字符都存在于 palette 或 `.`。",
@@ -1185,7 +1186,9 @@ export function quantizeRgbaGridToPixelPet(
 		[0, th - 1],
 		[tw - 1, th - 1],
 	] as const;
-	const cornerColors = cornerCoords.map(([x, y]) => cells[y * tw + x]).filter((c): c is [number, number, number] => c !== null);
+	const cornerColors = cornerCoords
+		.map(([x, y]) => cells[y * tw + x])
+		.filter((c): c is [number, number, number] => c !== null);
 	if (cornerColors.length >= 3) {
 		const bg: [number, number, number] = [
 			cornerColors.reduce((s, c) => s + c[0], 0) / cornerColors.length,
@@ -1310,9 +1313,7 @@ export function quantizeRgbaGridToPixelPet(
 	}
 	const drop = Math.max(0, th - 1 - lastNonBlank);
 	const grounded =
-		drop > 0
-			? [...Array.from({ length: drop }, () => ".".repeat(tw)), ...rawRows.slice(0, th - drop)]
-			: rawRows;
+		drop > 0 ? [...Array.from({ length: drop }, () => ".".repeat(tw)), ...rawRows.slice(0, th - drop)] : rawRows;
 
 	const slug = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 	return {

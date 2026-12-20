@@ -207,7 +207,8 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 		<div className="gui-settings-section">
 			<div className="gui-settings-section-title">语音识别引擎</div>
 			<div className="gui-settings-section-desc">
-				选择离线本地识别（零费用、隐私不出本机），或接入 OpenAI 兼容的云端语音识别 API（中英混说与专有名词精度更高）。
+				选择离线本地识别（零费用、隐私不出本机），或接入 OpenAI 兼容的云端语音识别
+				API（中英混说与专有名词精度更高）。
 			</div>
 			<div className="gui-settings-group-card">
 				<div className="gui-settings-row">
@@ -234,7 +235,9 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 						<div className="gui-settings-row">
 							<div className="min-w-0 flex-1">
 								<div className="gui-settings-row-label">服务商预设</div>
-								<div className="gui-settings-row-desc">一键填充接口地址与推荐模型，或切换到自定义兼容网关。</div>
+								<div className="gui-settings-row-desc">
+									一键填充接口地址与推荐模型，或切换到自定义兼容网关。
+								</div>
 							</div>
 							<Segmented
 								value={activePresetId}
@@ -251,7 +254,9 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 						<div className="gui-settings-row gui-settings-row--stack">
 							<div className="min-w-0 flex-1">
 								<div className="gui-settings-row-label">识别模型</div>
-								<div className="gui-settings-row-desc">可直接点选推荐模型，也可在下方输入框填写任意兼容模型 ID。</div>
+								<div className="gui-settings-row-desc">
+									可直接点选推荐模型，也可在下方输入框填写任意兼容模型 ID。
+								</div>
 							</div>
 							<PresetCombobox
 								value={model}
@@ -266,7 +271,9 @@ export function CloudSttConfigCard({ rpc, onStateChange }: CloudSttConfigCardPro
 						<div className="gui-settings-row gui-settings-row--stack">
 							<div className="min-w-0 flex-1">
 								<div className="gui-settings-row-label">接口地址（Base URL）</div>
-								<div className="gui-settings-row-desc">自动拼接 /audio/transcriptions；留空默认 OpenAI 官方地址。</div>
+								<div className="gui-settings-row-desc">
+									自动拼接 /audio/transcriptions；留空默认 OpenAI 官方地址。
+								</div>
 							</div>
 							<input
 								type="url"

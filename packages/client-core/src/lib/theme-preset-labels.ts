@@ -25,7 +25,7 @@ export const THEME_PRESET_LABEL: Record<UiThemeId, TranslationKey> = {
 
 /** Narrow check for whether a theme id is one of the 18 built-in presets. */
 export function isBuiltinUiThemeId(id: string): id is UiThemeId {
-	return Object.prototype.hasOwnProperty.call(THEME_PRESET_LABEL, id);
+	return Object.hasOwn(THEME_PRESET_LABEL, id);
 }
 
 /** Resolve a display label for either a built-in preset or a plugin/user theme. */

@@ -3,6 +3,7 @@ import {
 	ensureLiquidGlass,
 	getLocaleSnapshot,
 	isSessionArchived,
+	type ResolvedPluginTheme,
 	RpcClient,
 	resolveToolRenderer,
 	type StreamEvent,
@@ -10,7 +11,6 @@ import {
 	setPluginThemes,
 	setPromptSuggestion,
 	subscribeLocale,
-	type ResolvedPluginTheme,
 	type ThemeLoadError,
 	t,
 	toolCallTitle,
@@ -1451,7 +1451,8 @@ function AppInner(): ReactNode {
 		sideTargetCollapsedRef.current = next;
 		localStorage.setItem("musepi-gui-side", next ? "0" : "1");
 		const resolveAnchor = (): HTMLButtonElement | null =>
-			(anchorArg?.isConnected ? anchorArg : null) ?? document.querySelector<HTMLButtonElement>(".gui-sidebar-toggle");
+			(anchorArg?.isConnected ? anchorArg : null) ??
+			document.querySelector<HTMLButtonElement>(".gui-sidebar-toggle");
 		const resolveKeeper = (): HTMLElement | null =>
 			resolveAnchor()?.closest<HTMLElement>(".gui-side-keeper") ??
 			document.querySelector<HTMLElement>(".gui-side-keeper");
@@ -7681,19 +7682,14 @@ function AppInner(): ReactNode {
 		// Bot-lane tabs own their own closable working set (`botTabIds`) so the
 		// persisted workbench working set is never touched from here.
 		if (botLaneActive || botTabIdsRef.current.includes(id)) {
-			const current = botTabIdsRef.current.includes(id)
-				? botTabIdsRef.current
-				: sessionTabRows.map(row => row.id);
+			const current = botTabIdsRef.current.includes(id) ? botTabIdsRef.current : sessionTabRows.map(row => row.id);
 			const at = current.indexOf(id);
 			const remaining = current.filter(tabId => tabId !== id);
 			botTabIdsRef.current = remaining;
 			setBotTabIds(remaining);
 			if (id !== selectedId) return;
 			closingBotTabIdRef.current = id;
-			const ordered = [
-				...remaining.slice(Math.max(0, at)),
-				...remaining.slice(0, Math.max(0, at)).reverse(),
-			];
+			const ordered = [...remaining.slice(Math.max(0, at)), ...remaining.slice(0, Math.max(0, at)).reverse()];
 			const closingRole = sessionMeta.get(id)?.agentRole?.id;
 			const nextId =
 				ordered.find(tabId => {
@@ -8658,13 +8654,15 @@ function AppInner(): ReactNode {
 													onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
 													rightPanelOpen: !rightCollapsed,
 													onOpenFileInPanel: () => {
-														if (rightCollapsedRef.current || rightTargetCollapsedRef.current) morphRightCollapsed(false);
+														if (rightCollapsedRef.current || rightTargetCollapsedRef.current)
+															morphRightCollapsed(false);
 													},
 													onAddProvider: () => openSettings("providers"),
 													onOpenSettings: openSettings,
 													onToggleRightPanel: toggleRightPanel,
 													onExpandRightPanel: () => {
-														if (rightCollapsedRef.current || rightTargetCollapsedRef.current) morphRightCollapsed(false);
+														if (rightCollapsedRef.current || rightTargetCollapsedRef.current)
+															morphRightCollapsed(false);
 													},
 													panelSelectRequest: panelSelect,
 													terminalOpen: bottomTerminal,
@@ -8759,7 +8757,8 @@ function AppInner(): ReactNode {
 											prBoardOpen ||
 											artifactsOpen ||
 											notificationsOpen ||
-											(contributedDestinationId !== null && (selectedId === null || (contributedDestinationId === "bot" && store === null)));
+											(contributedDestinationId !== null &&
+												(selectedId === null || (contributedDestinationId === "bot" && store === null)));
 										return (
 											<>
 												<div
@@ -8866,7 +8865,9 @@ function AppInner(): ReactNode {
 														</RegionBoundary>
 													</div>
 												</div>
-												{contributedDestinationId === "bot" && (selectedId === null || store === null) && botCount !== null ? (
+												{contributedDestinationId === "bot" &&
+												(selectedId === null || store === null) &&
+												botCount !== null ? (
 													/* The lane's first run belongs to the COLUMN, the way the
 													 * reference's is a page: a 260px panel can hold a hint but
 													 * not a mark, a sentence about what a bot is, and its

@@ -561,7 +561,14 @@ export function startDictationOpts(opts: DictateOptions): (() => void) | null {
 		let enhanceAudio = false;
 		try {
 			const v = await rpc.request<Record<string, unknown> | null>("settings.get", {
-				keys: ["stt.vadEndMs", "stt.language", "stt.modelName", "stt.provider", "stt.speakerMode", "stt.enhanceAudio"],
+				keys: [
+					"stt.vadEndMs",
+					"stt.language",
+					"stt.modelName",
+					"stt.provider",
+					"stt.speakerMode",
+					"stt.enhanceAudio",
+				],
 			});
 			const parsed = Number(v?.["stt.vadEndMs"]);
 			if (Number.isFinite(parsed) && parsed > 0) vadEndMs = parsed;

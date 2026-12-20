@@ -276,7 +276,13 @@ export function TaskCalendarView({
 	onRunNow?(id: string): void;
 	onToggle?(id: string): void;
 	onOpenSession?(sessionId: string): void;
-	onUpsertAgenda?(input: { id?: string; title: string; date: string; time?: string; notes?: string }): void | Promise<void>;
+	onUpsertAgenda?(input: {
+		id?: string;
+		title: string;
+		date: string;
+		time?: string;
+		notes?: string;
+	}): void | Promise<void>;
 	onToggleAgenda?(id: string, done?: boolean): void | Promise<void>;
 	onDeleteAgenda?(id: string): void | Promise<void>;
 	onPromoteAgendaToTask?(item: TaskCalendarAgendaItem): void;
@@ -423,7 +429,12 @@ export function TaskCalendarView({
 				const d = Number(ev.date.slice(8, 10));
 				if (!Number.isInteger(d) || d < 1 || d > daysInMonth) continue;
 				const arr = map.get(d) ?? [];
-				arr.push({ ...ev, feedName: feed.name, feedColor, writable: feed.kind === "caldav" && ev.readonly !== true });
+				arr.push({
+					...ev,
+					feedName: feed.name,
+					feedColor,
+					writable: feed.kind === "caldav" && ev.readonly !== true,
+				});
 				map.set(d, arr);
 			}
 		}
@@ -461,7 +472,10 @@ export function TaskCalendarView({
 		if (next === "caldav" && !feedUrl.trim()) {
 			setCaldavPreset("icloud");
 			setFeedUrl("https://caldav.icloud.com");
-		} else if (next === "ics" && (feedUrl === "https://caldav.icloud.com" || feedUrl === "https://caldav.fastmail.com")) {
+		} else if (
+			next === "ics" &&
+			(feedUrl === "https://caldav.icloud.com" || feedUrl === "https://caldav.fastmail.com")
+		) {
 			setFeedUrl("");
 		}
 	};
@@ -688,21 +702,13 @@ export function TaskCalendarView({
 						</button>
 					</div>
 					{onAddFeed && (
-						<button
-							type="button"
-							className="gui-taskcal-today-btn"
-							onClick={() => setFeedsOpen(true)}
-						>
+						<button type="button" className="gui-taskcal-today-btn" onClick={() => setFeedsOpen(true)}>
 							{t("settings.taskCalSubscribeBtn")}
 							{feeds.length > 0 ? ` (${feeds.length})` : ""}
 						</button>
 					)}
 					{onExportIcs && (
-						<button
-							type="button"
-							className="gui-taskcal-today-btn"
-							onClick={() => void onExportIcs()}
-						>
+						<button type="button" className="gui-taskcal-today-btn" onClick={() => void onExportIcs()}>
 							{t("settings.taskCalExportIcs")}
 						</button>
 					)}
@@ -793,74 +799,85 @@ export function TaskCalendarView({
 										</div>
 										<div className="gui-taskcal-day-detail">
 											{selectedAgenda.map(item => {
-												const synced = Boolean(item.externalUid && writableFeed && item.externalFeedId === writableFeed.id);
+												const synced = Boolean(
+													item.externalUid && writableFeed && item.externalFeedId === writableFeed.id,
+												);
 												const pushing = pushingAgendaId === item.id;
 												return (
-												<div
-													key={item.id}
-													className={`gui-agent-card gui-agent-card--interactive gui-taskcal-day-card gui-taskcal-agenda-card${item.done ? " is-done" : ""}`}
-												>
-													<Checkbox
-														checked={item.done}
-														onChange={next => void onToggleAgenda?.(item.id, next)}
-														aria-label={item.title}
-													/>
-													<div className="gui-taskcal-agenda-body">
-														<span className="gui-taskcal-agenda-title">{item.title}</span>
-														{(item.time || item.notes) && (
-															<span className="gui-taskcal-agenda-meta">
-																{[item.time, item.notes].filter(Boolean).join(" · ")}
-															</span>
-														)}
+													<div
+														key={item.id}
+														className={`gui-agent-card gui-agent-card--interactive gui-taskcal-day-card gui-taskcal-agenda-card${item.done ? " is-done" : ""}`}
+													>
+														<Checkbox
+															checked={item.done}
+															onChange={next => void onToggleAgenda?.(item.id, next)}
+															aria-label={item.title}
+														/>
+														<div className="gui-taskcal-agenda-body">
+															<span className="gui-taskcal-agenda-title">{item.title}</span>
+															{(item.time || item.notes) && (
+																<span className="gui-taskcal-agenda-meta">
+																	{[item.time, item.notes].filter(Boolean).join(" · ")}
+																</span>
+															)}
+														</div>
+														<div className="gui-taskcal-day-actions">
+															{writableFeed && onUpsertExternalEvent && (
+																<button
+																	type="button"
+																	className={`gui-taskcal-icon-btn${synced ? " gui-taskcal-icon-btn--synced" : ""}`}
+																	disabled={pushing}
+																	title={`${synced ? t("settings.taskCalPushedToCaldav") : t("settings.taskCalPushToCaldav")} (${writableFeed.name})`}
+																	aria-label={`${synced ? t("settings.taskCalPushedToCaldav") : t("settings.taskCalPushToCaldav")} (${writableFeed.name})`}
+																	onClick={() => {
+																		setPushingAgendaId(item.id);
+																		void onUpsertExternalEvent({
+																			feedId: writableFeed.id,
+																			agendaId: item.id,
+																			...(synced && item.externalUid
+																				? { uid: item.externalUid }
+																				: {}),
+																			title: item.title,
+																			date: item.date,
+																			...(item.time
+																				? { startTime: item.time, allDay: false }
+																				: { allDay: true }),
+																			...(item.notes ? { description: item.notes } : {}),
+																		}).finally(() =>
+																			setPushingAgendaId(prev => (prev === item.id ? null : prev)),
+																		);
+																	}}
+																>
+																	<Icon
+																		name={synced ? "check" : "calendar-schedule"}
+																		className="h-3.5 w-3.5"
+																	/>
+																</button>
+															)}
+															{onPromoteAgendaToTask && (
+																<button
+																	type="button"
+																	className="gui-taskcal-icon-btn"
+																	title={t("settings.taskCalPromoteTask")}
+																	aria-label={t("settings.taskCalPromoteTask")}
+																	onClick={() => onPromoteAgendaToTask(item)}
+																>
+																	<Icon name="timer" className="h-3.5 w-3.5" />
+																</button>
+															)}
+															{onDeleteAgenda && (
+																<button
+																	type="button"
+																	className="gui-taskcal-icon-btn"
+																	title={t("settings.taskCalDeleteAgenda")}
+																	aria-label={t("settings.taskCalDeleteAgenda")}
+																	onClick={() => void onDeleteAgenda(item.id)}
+																>
+																	<Icon name="delete-bin" className="h-3.5 w-3.5" />
+																</button>
+															)}
+														</div>
 													</div>
-													<div className="gui-taskcal-day-actions">
-														{writableFeed && onUpsertExternalEvent && (
-															<button
-																type="button"
-																className={`gui-taskcal-icon-btn${synced ? " gui-taskcal-icon-btn--synced" : ""}`}
-																disabled={pushing}
-																title={`${synced ? t("settings.taskCalPushedToCaldav") : t("settings.taskCalPushToCaldav")} (${writableFeed.name})`}
-																aria-label={`${synced ? t("settings.taskCalPushedToCaldav") : t("settings.taskCalPushToCaldav")} (${writableFeed.name})`}
-																onClick={() => {
-																	setPushingAgendaId(item.id);
-																	void onUpsertExternalEvent({
-																		feedId: writableFeed.id,
-																		agendaId: item.id,
-																		...(synced && item.externalUid ? { uid: item.externalUid } : {}),
-																		title: item.title,
-																		date: item.date,
-																		...(item.time ? { startTime: item.time, allDay: false } : { allDay: true }),
-																		...(item.notes ? { description: item.notes } : {}),
-																	}).finally(() => setPushingAgendaId(prev => (prev === item.id ? null : prev)));
-																}}
-															>
-																<Icon name={synced ? "check" : "calendar-schedule"} className="h-3.5 w-3.5" />
-															</button>
-														)}
-														{onPromoteAgendaToTask && (
-															<button
-																type="button"
-																className="gui-taskcal-icon-btn"
-																title={t("settings.taskCalPromoteTask")}
-																aria-label={t("settings.taskCalPromoteTask")}
-																onClick={() => onPromoteAgendaToTask(item)}
-															>
-																<Icon name="timer" className="h-3.5 w-3.5" />
-															</button>
-														)}
-														{onDeleteAgenda && (
-															<button
-																type="button"
-																className="gui-taskcal-icon-btn"
-																title={t("settings.taskCalDeleteAgenda")}
-																aria-label={t("settings.taskCalDeleteAgenda")}
-																onClick={() => void onDeleteAgenda(item.id)}
-															>
-																<Icon name="delete-bin" className="h-3.5 w-3.5" />
-															</button>
-														)}
-													</div>
-												</div>
 												);
 											})}
 										</div>
@@ -877,53 +894,53 @@ export function TaskCalendarView({
 												const extKey = `${ev.feedId}-${ev.uid}`;
 												const confirming = confirmDeleteExtKey === extKey;
 												return (
-												<div
-													key={extKey}
-													className="gui-taskcal-ext-row"
-													style={{ borderLeftColor: ev.feedColor }}
-												>
-													<div className="gui-taskcal-ext-body">
-														<div className="gui-taskcal-ext-title">{ev.title}</div>
-														<div className="gui-taskcal-ext-meta">
-															{[
-																ev.allDay
-																	? t("settings.taskCalAllDay")
-																	: ev.startTime
-																		? `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ""}`
-																		: null,
-																ev.feedName,
-																ev.location,
-															]
-																.filter(Boolean)
-																.join(" · ")}
+													<div
+														key={extKey}
+														className="gui-taskcal-ext-row"
+														style={{ borderLeftColor: ev.feedColor }}
+													>
+														<div className="gui-taskcal-ext-body">
+															<div className="gui-taskcal-ext-title">{ev.title}</div>
+															<div className="gui-taskcal-ext-meta">
+																{[
+																	ev.allDay
+																		? t("settings.taskCalAllDay")
+																		: ev.startTime
+																			? `${ev.startTime}${ev.endTime ? `–${ev.endTime}` : ""}`
+																			: null,
+																	ev.feedName,
+																	ev.location,
+																]
+																	.filter(Boolean)
+																	.join(" · ")}
+															</div>
 														</div>
+														{ev.writable &&
+															onDeleteExternalEvent &&
+															(confirming ? (
+																<button
+																	type="button"
+																	className="gui-taskcal-confirm-del"
+																	onBlur={() => setConfirmDeleteExtKey(null)}
+																	onClick={() => {
+																		setConfirmDeleteExtKey(null);
+																		void onDeleteExternalEvent(ev.feedId, ev.uid);
+																	}}
+																>
+																	{t("settings.taskCalConfirmDeleteEvent")}
+																</button>
+															) : (
+																<button
+																	type="button"
+																	className="gui-taskcal-icon-btn"
+																	title={t("settings.taskCalDeleteEvent")}
+																	aria-label={t("settings.taskCalDeleteEvent")}
+																	onClick={() => setConfirmDeleteExtKey(extKey)}
+																>
+																	<Icon name="delete-bin" className="h-3.5 w-3.5" />
+																</button>
+															))}
 													</div>
-													{ev.writable && onDeleteExternalEvent && (
-														confirming ? (
-															<button
-																type="button"
-																className="gui-taskcal-confirm-del"
-																onBlur={() => setConfirmDeleteExtKey(null)}
-																onClick={() => {
-																	setConfirmDeleteExtKey(null);
-																	void onDeleteExternalEvent(ev.feedId, ev.uid);
-																}}
-															>
-																{t("settings.taskCalConfirmDeleteEvent")}
-															</button>
-														) : (
-															<button
-																type="button"
-																className="gui-taskcal-icon-btn"
-																title={t("settings.taskCalDeleteEvent")}
-																aria-label={t("settings.taskCalDeleteEvent")}
-																onClick={() => setConfirmDeleteExtKey(extKey)}
-															>
-																<Icon name="delete-bin" className="h-3.5 w-3.5" />
-															</button>
-														)
-													)}
-												</div>
 												);
 											})}
 										</div>
@@ -962,7 +979,9 @@ export function TaskCalendarView({
 																/>
 																<strong>{task.name || t("settings.scheduledUntitled")}</strong>
 															</span>
-															<span className="gui-taskcal-day-task-meta">{taskTriggersLabel(task)}</span>
+															<span className="gui-taskcal-day-task-meta">
+																{taskTriggersLabel(task)}
+															</span>
 														</button>
 														{(onRunNow || onToggle) && (
 															<div className="gui-taskcal-day-actions">
@@ -993,7 +1012,10 @@ export function TaskCalendarView({
 																		}
 																		onClick={() => onToggle(task.id)}
 																	>
-																		<Icon name={task.enabled ? "pause" : "play"} className="h-3.5 w-3.5" />
+																		<Icon
+																			name={task.enabled ? "pause" : "play"}
+																			className="h-3.5 w-3.5"
+																		/>
 																	</button>
 																)}
 															</div>
@@ -1072,12 +1094,14 @@ export function TaskCalendarView({
 							<>
 								<p className="gui-taskcal-feed-desc">{t("settings.taskCalFeedCaldavHint")}</p>
 								<div className="gui-taskcal-preset-row" role="group">
-									{([
-										{ id: "icloud", label: "Apple iCloud" },
-										{ id: "fastmail", label: "Fastmail" },
-										{ id: "nextcloud", label: "Nextcloud" },
-										{ id: "custom", label: t("settings.taskCalFeedPresetCustom") },
-									] as const).map(p => (
+									{(
+										[
+											{ id: "icloud", label: "Apple iCloud" },
+											{ id: "fastmail", label: "Fastmail" },
+											{ id: "nextcloud", label: "Nextcloud" },
+											{ id: "custom", label: t("settings.taskCalFeedPresetCustom") },
+										] as const
+									).map(p => (
 										<button
 											key={p.id}
 											type="button"
@@ -1103,13 +1127,21 @@ export function TaskCalendarView({
 							</label>
 						)}
 						<label className="gui-taskcal-feed-field">
-							<span>{feedKind === "caldav" ? t("settings.taskCalFeedCaldavUrlLabel") : t("settings.taskCalFeedUrlLabel")}</span>
+							<span>
+								{feedKind === "caldav"
+									? t("settings.taskCalFeedCaldavUrlLabel")
+									: t("settings.taskCalFeedUrlLabel")}
+							</span>
 							<input
 								type="url"
 								className="gui-input"
 								value={feedUrl}
 								onChange={e => setFeedUrl(e.target.value)}
-								placeholder={feedKind === "caldav" ? t("settings.taskCalFeedCaldavUrlPlaceholder") : t("settings.taskCalFeedUrlPlaceholder")}
+								placeholder={
+									feedKind === "caldav"
+										? t("settings.taskCalFeedCaldavUrlPlaceholder")
+										: t("settings.taskCalFeedUrlPlaceholder")
+								}
 							/>
 						</label>
 						{feedKind === "caldav" && (

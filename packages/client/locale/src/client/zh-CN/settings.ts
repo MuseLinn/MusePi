@@ -1256,8 +1256,7 @@ export const settings = {
 	"settings.scheduledTasksDesc": "管理例行任务：列表查看、日历按日期排布、看板按状态跟进。",
 	"settings.scheduledNew": "新建例行任务",
 	"settings.taskList": "任务列表",
-	"settings.taskCalendarEmpty":
-		"这一天还没有安排。可以在上方直接输入添加事项，或点击右上角新建例行任务。",
+	"settings.taskCalendarEmpty": "这一天还没有安排。可以在上方直接输入添加事项，或点击右上角新建例行任务。",
 	"settings.taskCalLayerTasks": "任务",
 	"settings.taskCalLayerAgenda": "事项",
 	"settings.taskCalLayerFeeds": "日历",

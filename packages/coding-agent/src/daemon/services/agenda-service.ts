@@ -2,19 +2,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
+	type CaldavFetch,
 	caldavDeleteEvent,
 	caldavDiscoverCalendars,
-	type CaldavFetch,
 	caldavPutEvent,
 	caldavSyncCalendar,
 	type DiscoveredCaldavCalendar,
 } from "../caldav";
-import {
-	type ExportableCronTask,
-	type ExternalCalendarEvent,
-	exportIcsCalendar,
-	parseIcsEvents,
-} from "../ics";
+import { type ExportableCronTask, type ExternalCalendarEvent, exportIcsCalendar, parseIcsEvents } from "../ics";
 import type { DaemonService } from "./types";
 
 /**
@@ -432,7 +427,10 @@ export class AgendaService implements DaemonService {
 		this.#feeds = this.#feeds.filter(f => f.id !== id);
 		if (this.#feeds.length !== before) {
 			if (target?.credentialId) {
-				await this.#deps.credentials?.()?.delete({ id: target.credentialId }).catch(() => {});
+				await this.#deps
+					.credentials?.()
+					?.delete({ id: target.credentialId })
+					.catch(() => {});
 			}
 			this.#save();
 			this.#deps.onAgendaChanged();
@@ -455,7 +453,9 @@ export class AgendaService implements DaemonService {
 		return { calendars };
 	}
 
-	async eventUpsert(params: Record<string, unknown>): Promise<{ event: ExternalCalendarEvent; feeds: CalendarFeed[]; items: AgendaItem[] }> {
+	async eventUpsert(
+		params: Record<string, unknown>,
+	): Promise<{ event: ExternalCalendarEvent; feeds: CalendarFeed[]; items: AgendaItem[] }> {
 		this.#ensureLoaded();
 		const feedId = typeof params.feedId === "string" ? params.feedId.trim() : "";
 		const feed = this.#feeds.find(f => f.id === feedId);
@@ -467,10 +467,12 @@ export class AgendaService implements DaemonService {
 		const startTime = validTimeHm(params.startTime);
 		const endTime = validTimeHm(params.endTime);
 		const allDay = params.allDay === true || !startTime;
-		const location = typeof params.location === "string" && params.location.trim() ? params.location.trim() : undefined;
+		const location =
+			typeof params.location === "string" && params.location.trim() ? params.location.trim() : undefined;
 		const description =
 			typeof params.description === "string" && params.description.trim() ? params.description.trim() : undefined;
-		const agendaId = typeof params.agendaId === "string" && params.agendaId.trim() ? params.agendaId.trim() : undefined;
+		const agendaId =
+			typeof params.agendaId === "string" && params.agendaId.trim() ? params.agendaId.trim() : undefined;
 		const linkedAgenda = agendaId ? this.#items.find(x => x.id === agendaId) : undefined;
 		const uid =
 			typeof params.uid === "string" && params.uid.trim()
@@ -507,10 +509,14 @@ export class AgendaService implements DaemonService {
 		const updatedEvents = existing
 			? feed.events.map(e => (e.uid === existing.uid ? nextEvent : e))
 			: [...feed.events, nextEvent];
-		this.#feeds = this.#feeds.map(f => (f.id === feed.id ? { ...f, events: updatedEvents, lastSyncAt: Date.now(), lastError: undefined } : f));
+		this.#feeds = this.#feeds.map(f =>
+			f.id === feed.id ? { ...f, events: updatedEvents, lastSyncAt: Date.now(), lastError: undefined } : f,
+		);
 		if (linkedAgenda) {
 			this.#items = this.#items.map(x =>
-				x.id === linkedAgenda.id ? { ...x, externalFeedId: feed.id, externalUid: put.uid, updatedAt: Date.now() } : x,
+				x.id === linkedAgenda.id
+					? { ...x, externalFeedId: feed.id, externalUid: put.uid, updatedAt: Date.now() }
+					: x,
 			);
 		}
 		this.#save();
@@ -519,7 +525,9 @@ export class AgendaService implements DaemonService {
 		return { event: wireEvent, feeds: this.#wireFeeds(), items: this.#sortedItems() };
 	}
 
-	async eventDelete(params: Record<string, unknown>): Promise<{ ok: true; feeds: CalendarFeed[]; items: AgendaItem[] }> {
+	async eventDelete(
+		params: Record<string, unknown>,
+	): Promise<{ ok: true; feeds: CalendarFeed[]; items: AgendaItem[] }> {
 		this.#ensureLoaded();
 		const feedId = typeof params.feedId === "string" ? params.feedId.trim() : "";
 		const uid = typeof params.uid === "string" ? params.uid.trim() : "";

@@ -21,7 +21,8 @@ export function resolvePerfTier(signals: PerfTierSignals = {}): PerfTier {
 		return signals.explicit;
 	}
 	const renderer = signals.renderer ?? "";
-	const mem = typeof signals.deviceMemory === "number" && Number.isFinite(signals.deviceMemory) ? signals.deviceMemory : NaN;
+	const mem =
+		typeof signals.deviceMemory === "number" && Number.isFinite(signals.deviceMemory) ? signals.deviceMemory : NaN;
 	const cores =
 		typeof signals.hardwareConcurrency === "number" && Number.isFinite(signals.hardwareConcurrency)
 			? signals.hardwareConcurrency

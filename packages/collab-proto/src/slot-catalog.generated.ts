@@ -1515,11 +1515,6 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"plugin": "musepi-panel-jobs"
 			},
 			{
-				"slot": "panel.tab.mcp-apps",
-				"source": "apps/desktop/src/plugins/panel-mcp-apps/index.ts",
-				"plugin": "musepi-panel-mcp-apps"
-			},
-			{
 				"slot": "panel.tab.notes",
 				"source": "apps/desktop/src/plugins/panel-notes/index.ts",
 				"plugin": "musepi-panel-notes"

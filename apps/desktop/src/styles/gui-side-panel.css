@@ -2726,6 +2726,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 	flex: 1;
 	padding: 48px 24px;
 	overflow-y: auto;
+	overflow-x: clip;
 	text-align: center;
 }
 
@@ -3247,7 +3248,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 .gui-bot-background-option {
 	padding: 6px 8px;
 	border: 1px solid transparent;
-	border-radius: calc(var(--radius-lg) - 2px);
+	border-radius: var(--radius-md);
 	background: transparent;
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
@@ -3795,6 +3796,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 	min-height: 0;
 	max-height: none;
 	overflow-y: auto;
+	overflow-x: clip;
 }
 
 .gui-bot-picker-body--rail .gui-bot-picker-option {
@@ -4656,6 +4658,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 	flex: 1 1 auto;
 	min-height: 0;
 	overflow-y: auto;
+	overflow-x: clip;
 	padding: 56px 12px 0;
 }
 .gui-dm-overlay-state {

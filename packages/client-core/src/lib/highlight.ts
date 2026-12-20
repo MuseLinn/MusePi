@@ -108,10 +108,7 @@ function readStoredCodeThemeId(scheme: "light" | "dark"): string {
 }
 
 /** Resolve the concrete 9-token tree-sitter syntax palette for a scheme, active UI theme, and code theme pick. */
-export function resolveCodeTokenPalette(
-	scheme: "light" | "dark",
-	codeThemeId?: string | null,
-): RequiredSyntaxPalette {
+export function resolveCodeTokenPalette(scheme: "light" | "dark", codeThemeId?: string | null): RequiredSyntaxPalette {
 	const chosen = codeThemeId ?? readStoredCodeThemeId(scheme);
 	if (chosen && chosen !== "theme" && EXPLICIT_CODE_TOKEN_PALETTES[chosen]) {
 		return EXPLICIT_CODE_TOKEN_PALETTES[chosen]!;

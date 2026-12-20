@@ -21,9 +21,9 @@ import {
 } from "@musepi/client-core/src/lib/pet-bond";
 import {
 	applyPrismSpectrumAttributes,
+	type ConcretePetHabitatId,
 	computePetReleaseVelocity,
 	computeSlingshotLaunch,
-	type ConcretePetHabitatId,
 	createInitialPetActors,
 	dropActorFromAir,
 	HABITAT_PROPS,
@@ -38,8 +38,8 @@ import {
 	type PetStageSeasonId,
 	readPetStageConfig,
 	resolveHabitatForSeason,
-	sampleSlingshotTrajectory,
 	SEASON_ACCESSORY_PROPS,
+	sampleSlingshotTrajectory,
 	stackActorOnto,
 	stepPetStage,
 	unstackActor,
@@ -56,8 +56,8 @@ import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversatio
 import { useSeasonalTouches } from "@musepi/client-ui-primitives";
 import {
 	type CSSProperties,
-	type PointerEvent as ReactPointerEvent,
 	type ReactNode,
+	type PointerEvent as ReactPointerEvent,
 	useEffect,
 	useMemo,
 	useRef,
@@ -101,7 +101,9 @@ export function usePetStageConfig(): PetStageConfig {
 }
 
 function renderPropDataUrl(rows: readonly string[], palette: Record<string, string>): string {
-	return svgTextToDataUrl(compilePixelFrameToSvg({ width: rows[0]?.length ?? 10, height: rows.length, palette }, rows));
+	return svgTextToDataUrl(
+		compilePixelFrameToSvg({ width: rows[0]?.length ?? 10, height: rows.length, palette }, rows),
+	);
 }
 
 const SEASON_ACCESSORY_URLS: Readonly<Record<PetStageSeasonId, string>> = {
@@ -212,7 +214,13 @@ export function MultiPetStage({
 			const launch = computeSlingshotLaunch(slingshotPreview.pullDx, slingshotPreview.pullDy);
 			return base.map(a =>
 				a.id === slingshotPreview.actorId
-					? { ...a, x: a.x + launch.dx, yOffset: Math.min(18, a.yOffset + launch.dy), stackedOn: null, mode: "idle" }
+					? {
+							...a,
+							x: a.x + launch.dx,
+							yOffset: Math.min(18, a.yOffset + launch.dy),
+							stackedOn: null,
+							mode: "idle",
+						}
 					: a,
 			);
 		}
@@ -376,7 +384,9 @@ export function MultiPetStage({
 			visibleRef.current = true;
 			stageWidthRef.current = Math.max(160, el.clientWidth - (resolvedHabitat ? 38 : 8));
 			const frame = el.closest<HTMLElement>(".gui-composer-pet-anchor, .gui-composer-frame");
-			const extraLeft = frame ? Math.max(0, el.getBoundingClientRect().left - frame.getBoundingClientRect().left) : 180;
+			const extraLeft = frame
+				? Math.max(0, el.getBoundingClientRect().left - frame.getBoundingClientRect().left)
+				: 180;
 			thrownMinXRef.current = -Math.min(460, Math.max(120, Math.round(extraLeft - 8)));
 			if (wasHidden) wakeLoopRef.current();
 		};
@@ -580,7 +590,9 @@ export function MultiPetStage({
 			const pull = computeSlingshotLaunch(e.clientX - cur.startX, e.clientY - cur.startY);
 			if (Math.hypot(pull.dx, pull.dy) < 12) {
 				// Released without pulling back → restore perch cleanly.
-				commitActors(prev => prev.map(a => (a.id === actorId ? { ...a, x: sling.anchorX, yOffset: sling.anchorY } : a)));
+				commitActors(prev =>
+					prev.map(a => (a.id === actorId ? { ...a, x: sling.anchorX, yOffset: sling.anchorY } : a)),
+				);
 				return;
 			}
 			commitActors(prev =>
@@ -673,8 +685,8 @@ export function MultiPetStage({
 		return best?.id ?? null;
 	}, [actors]);
 
-	const menuActor = petMenu ? actors.find(a => a.id === petMenu.actorId) ?? null : null;
-	const menuPet = menuActor ? petMap.get(menuActor.petId) ?? BUILTIN_PIXEL_PETS[0]! : null;
+	const menuActor = petMenu ? (actors.find(a => a.id === petMenu.actorId) ?? null) : null;
+	const menuPet = menuActor ? (petMap.get(menuActor.petId) ?? BUILTIN_PIXEL_PETS[0]!) : null;
 	const bondLevel = petMenu ? resolvePetBondLevel(readPetBondState().xp) : null;
 
 	const petQuickActions: ContextMenuItem[] = menuActor
@@ -778,15 +790,34 @@ export function MultiPetStage({
 				const petCx = slingshot.anchorX + launch.dx + petSize / 2;
 				const petCy = baseY + Math.min(18, slingshot.anchorY + launch.dy) - petSize * 0.42;
 				const dots = pulled
-					? sampleSlingshotTrajectory(slingshot.anchorX + launch.dx, Math.min(0, slingshot.anchorY + launch.dy), launch.vx, launch.vy, {
-							thrownMinX: thrownMinXRef.current,
-							maxX: Math.max(20, stageWidthRef.current - petSize),
-							count: 10,
-							sampleEvery: 3,
-						})
+					? sampleSlingshotTrajectory(
+							slingshot.anchorX + launch.dx,
+							Math.min(0, slingshot.anchorY + launch.dy),
+							launch.vx,
+							launch.vy,
+							{
+								thrownMinX: thrownMinXRef.current,
+								maxX: Math.max(20, stageWidthRef.current - petSize),
+								count: 10,
+								sampleEvery: 3,
+							},
+						)
 					: [];
 				const bandColor = launch.power > 0.72 ? "#ea580c" : launch.power > 0.4 ? "#d97706" : "#8b5cf6";
-				return { forkCx, baseY, prongY, petCx, petCy, dots, bandColor, pulled, power: launch.power, actorId: slingshot.actorId, dx: launch.dx, dy: launch.dy };
+				return {
+					forkCx,
+					baseY,
+					prongY,
+					petCx,
+					petCy,
+					dots,
+					bandColor,
+					pulled,
+					power: launch.power,
+					actorId: slingshot.actorId,
+					dx: launch.dx,
+					dy: launch.dy,
+				};
 			})()
 		: null;
 
@@ -816,7 +847,13 @@ export function MultiPetStage({
 						<g shapeRendering="crispEdges">
 							<rect x={activeSling.forkCx - 3} y={activeSling.baseY - 18} width={6} height={18} fill="#78350f" />
 							<rect x={activeSling.forkCx - 1} y={activeSling.baseY - 18} width={2} height={18} fill="#a16207" />
-							<rect x={activeSling.forkCx - 10} y={activeSling.prongY - 2} width={5} height={14} fill="#78350f" />
+							<rect
+								x={activeSling.forkCx - 10}
+								y={activeSling.prongY - 2}
+								width={5}
+								height={14}
+								fill="#78350f"
+							/>
 							<rect x={activeSling.forkCx - 9} y={activeSling.prongY - 1} width={2} height={12} fill="#b45309" />
 							<rect x={activeSling.forkCx + 5} y={activeSling.prongY - 2} width={5} height={14} fill="#78350f" />
 							<rect x={activeSling.forkCx + 6} y={activeSling.prongY - 1} width={2} height={12} fill="#b45309" />

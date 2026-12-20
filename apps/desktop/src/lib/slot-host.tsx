@@ -17,7 +17,6 @@
  */
 import "./host-modules";
 import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
-import type { ScrollbarSkinItem } from "@musepi/client-core/src/lib/slot-registry";
 import type { RpcClient } from "@musepi/client-core/src/lib/rpc";
 import type { ChainOwnerContext, ChainSelect } from "@musepi/client-core/src/lib/slot-core";
 import {
@@ -58,6 +57,7 @@ import {
 	useExtensionWidgets,
 	useUnhostedSlots,
 } from "@musepi/client-core/src/lib/slot-host-engine";
+import type { ScrollbarSkinItem } from "@musepi/client-core/src/lib/slot-registry";
 import {
 	extensionDescription,
 	extensionDisplayName,

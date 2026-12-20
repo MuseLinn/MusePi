@@ -629,7 +629,7 @@ export function ContextPanel({
 	// blank out the panel with a wall of zeros).
 	const latestAssistant = useMemo(() => {
 		const entries = snap?.entries ?? [];
-		let fallback: { usage: WireMessage["usage"] | null } | null = null;
+		let fallback: { usage: Extract<WireMessage, { role: "assistant" }>["usage"] | null } | null = null;
 		for (let index = entries.length - 1; index >= 0; index -= 1) {
 			const entry = entries[index];
 			if (entry?.type !== "message" || entry.message.role !== "assistant") continue;

@@ -1184,8 +1184,7 @@ export const settings = {
 	"settings.strongContrastDescription":
 		"Strengthen hairlines and borders, and add a 55% background veil over chat wallpapers.",
 	"settings.themeWallpapers": "Theme wallpapers & atmosphere",
-	"settings.themeWallpapersDescription":
-		"Render curated ambient glows and theme-provided Home / Chat wallpapers.",
+	"settings.themeWallpapersDescription": "Render curated ambient glows and theme-provided Home / Chat wallpapers.",
 	"settings.wallpaperVeil": "Wallpaper readability veil",
 	"settings.wallpaperVeilDescription": "Controls the translucent tint behind text over chat wallpapers.",
 	"settings.wallpaperVeilAuto": "Auto",
@@ -1331,8 +1330,7 @@ export const settings = {
 	"settings.scheduledTasksDesc": "Manage routines: list view, calendar by date, board by status.",
 	"settings.scheduledNew": "New routine",
 	"settings.taskList": "Task list",
-	"settings.taskCalendarEmpty":
-		"Nothing scheduled for this day yet. Add an agenda item above or create a routine.",
+	"settings.taskCalendarEmpty": "Nothing scheduled for this day yet. Add an agenda item above or create a routine.",
 	"settings.taskCalLayerTasks": "Tasks",
 	"settings.taskCalLayerAgenda": "Agenda",
 	"settings.taskCalLayerFeeds": "Calendars",

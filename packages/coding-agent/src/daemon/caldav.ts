@@ -45,7 +45,10 @@ function decodeXmlEntities(text: string): string {
 }
 
 function extractTag(xml: string, localName: string): string | undefined {
-	const re = new RegExp(`<(?:[a-zA-Z0-9_-]+:)?${localName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9_-]+:)?${localName}>`, "i");
+	const re = new RegExp(
+		`<(?:[a-zA-Z0-9_-]+:)?${localName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9_-]+:)?${localName}>`,
+		"i",
+	);
 	const m = re.exec(xml);
 	return m ? decodeXmlEntities(m[1]!).trim() : undefined;
 }
@@ -281,7 +284,11 @@ export async function caldavDiscoverCalendars(input: {
 	const fetchFn = input.fetchFn ?? fetch;
 	const authHeader = basicAuthHeader(input.auth);
 
-	const propfind = async (url: string, depth: "0" | "1", body: string): Promise<{ res: Response; finalUrl: string; xml: string }> => {
+	const propfind = async (
+		url: string,
+		depth: "0" | "1",
+		body: string,
+	): Promise<{ res: Response; finalUrl: string; xml: string }> => {
 		const res = await fetchFn(url, {
 			method: "PROPFIND",
 			headers: {

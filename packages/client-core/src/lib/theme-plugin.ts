@@ -4,18 +4,16 @@
  * WCAG AA (>= 4.5:1) text contrast clamping, Strong Contrast overrides,
  * theme-card swatches, and theme JSONC export.
  */
-import chromaJs from "chroma-js";
+
 import type {
-	ResolvedPluginTheme,
 	ResolvedThemeWallpapers,
 	ResolvedWallpaperSurface,
 	SyntaxTokenRole,
-	ThemeLoadError,
 	ThemeMode,
 	ThemeSeeds,
 	ThemeSwatches,
-	ThemeSyntaxTokens,
 } from "@musepi/pi-utils/ui-theme-schema";
+import chromaJs from "chroma-js";
 
 export {
 	normalizeAlphaColor,
@@ -31,8 +29,8 @@ export {
 	type ResolvedThemeWallpapers,
 	type ResolvedWallpaperSurface,
 	SYNTAX_TOKEN_ROLES,
-	stripJsoncComments,
 	type SyntaxTokenRole,
+	stripJsoncComments,
 	type ThemeLoadError,
 	type ThemeMode,
 	type ThemeSeeds,
@@ -218,7 +216,8 @@ export function deriveThemeTokensFromSeeds(
 	const mutedTargetL = mode === "dark" ? Math.min(fg.l - 0.1, fg.l * 0.85) : Math.max(fg.l + 0.16, fg.l * 1.65);
 	const muted = enforceContrast(mutedTargetL, fgC * 0.9, fgH, [bgHex, raisedHex], mode, 4.5);
 
-	const faintTargetL = mode === "dark" ? Math.min(muted.l - 0.06, fg.l * 0.75) : Math.max(muted.l + 0.05, muted.l * 1.1);
+	const faintTargetL =
+		mode === "dark" ? Math.min(muted.l - 0.06, fg.l * 0.75) : Math.max(muted.l + 0.05, muted.l * 1.1);
 	const faint = enforceContrast(faintTargetL, fgC * 0.75, fgH, [bgHex, raisedHex], mode, 4.5);
 
 	// Guarantee strict ordering even if clamping pushed muted/faint toward fg.

@@ -401,7 +401,6 @@ import { BotService } from "./services/bot-service";
 import { BrowserService } from "./services/browser-service";
 import { BundleService } from "./services/bundle-service";
 import { CompanionDesignService } from "./services/companion-design-service";
-import { UiThemeService } from "./services/ui-theme-service";
 import { ConnectorCatalogService } from "./services/connector-catalog-service";
 import { ConnectorRequestService } from "./services/connector-request-service";
 import { ConnectorService } from "./services/connector-service";
@@ -449,6 +448,7 @@ import { SettingsService } from "./services/settings-service";
 import { SpeechService } from "./services/speech-service";
 import { SummaryService } from "./services/summary-service";
 import { TerminalService, type TerminalServiceDeps } from "./services/terminal-service";
+import { UiThemeService } from "./services/ui-theme-service";
 import { type UsageLedgerParams, UsageService } from "./services/usage-service";
 import { ViewStoreService } from "./services/view-store-service";
 import { VoiceService } from "./services/voice-service";
@@ -6590,7 +6590,11 @@ export class DaemonServer {
 						description: cmd.description,
 						kind: "command",
 						category:
-							cmd._source?.level === "project" ? "project" : cmd._source?.level === "native" ? "builtin" : "user",
+							cmd._source?.level === "project"
+								? "project"
+								: cmd._source?.level === "native"
+									? "builtin"
+									: "user",
 						tuiOnly: false,
 						surfaces: ["tui", "acp", "gui"],
 					});

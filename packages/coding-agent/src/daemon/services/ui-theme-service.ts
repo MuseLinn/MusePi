@@ -266,7 +266,11 @@ function readInstalledPluginDisabledMap(pluginsDir: string): Set<string> {
 	const reg = readJsonObject(regPath);
 	if (!reg || typeof reg.plugins !== "object" || reg.plugins === null) return disabled;
 	for (const [id, entries] of Object.entries(reg.plugins as Record<string, unknown>)) {
-		if (Array.isArray(entries) && entries.length > 0 && entries.every(e => (e as { enabled?: boolean })?.enabled === false)) {
+		if (
+			Array.isArray(entries) &&
+			entries.length > 0 &&
+			entries.every(e => (e as { enabled?: boolean })?.enabled === false)
+		) {
 			disabled.add(id.toLowerCase());
 		}
 	}
@@ -388,7 +392,9 @@ export class UiThemeService implements DaemonService {
 
 		// 1. Direct plugin directories under pluginsDir (Antigravity & local link layout).
 		try {
-			const entries = fs.readdirSync(pluginsDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+			const entries = fs
+				.readdirSync(pluginsDir, { withFileTypes: true })
+				.sort((a, b) => a.name.localeCompare(b.name));
 			for (const entry of entries) {
 				if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
 				if (entry.name === "node_modules" || entry.name === "cache") continue;
@@ -457,10 +463,7 @@ export class UiThemeService implements DaemonService {
 		return bundles;
 	}
 
-	#loadBundleThemes(
-		bundle: DiscoveredBundle,
-		errors: ThemeLoadError[],
-	): ResolvedPluginTheme[] {
+	#loadBundleThemes(bundle: DiscoveredBundle, errors: ThemeLoadError[]): ResolvedPluginTheme[] {
 		let rootReal: string;
 		try {
 			rootReal = fs.realpathSync(bundle.rootDir);
@@ -469,7 +472,8 @@ export class UiThemeService implements DaemonService {
 		}
 
 		// Parse headers first so we can sort by id and enforce the 32-per-plugin cap.
-		const candidates: Array<{ filePath: string; relFile: string; rawId: string; parsed: Record<string, unknown> }> = [];
+		const candidates: Array<{ filePath: string; relFile: string; rawId: string; parsed: Record<string, unknown> }> =
+			[];
 		for (const filePath of bundle.themeFiles) {
 			const relFile = path.relative(rootReal, filePath).replaceAll("\\", "/");
 			let stat: fs.Stats;
@@ -654,8 +658,7 @@ export class UiThemeService implements DaemonService {
 				: "custom-theme";
 		const rawId =
 			typeof parsed.id === "string" && parsed.id.trim() ? sanitizeSlug(parsed.id) : sanitizeSlug(fallbackName);
-		const label =
-			typeof parsed.label === "string" && parsed.label.trim() ? parsed.label.trim().slice(0, 64) : rawId;
+		const label = typeof parsed.label === "string" && parsed.label.trim() ? parsed.label.trim().slice(0, 64) : rawId;
 		if (isReservedTheme(rawId, label)) {
 			return { ok: false, error: `Theme name "${label}" is reserved for a built-in theme` };
 		}

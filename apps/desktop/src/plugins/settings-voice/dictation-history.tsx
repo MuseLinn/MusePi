@@ -126,7 +126,9 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 					<div className="min-w-0 flex-1">
 						<div className="gui-settings-row-label">{t("Dictation history")}</div>
 						{!enabled && (
-							<div className="gui-settings-row-desc">{t("History is off — finished dictations are not kept.")}</div>
+							<div className="gui-settings-row-desc">
+								{t("History is off — finished dictations are not kept.")}
+							</div>
 						)}
 					</div>
 					{enabled && (

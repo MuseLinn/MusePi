@@ -1,7 +1,6 @@
 import * as path from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
 import { MANAGED_SKILLS_PROVIDER_ID } from "../../autolearn/managed-skills";
-import { PRODUCT_SKILL_NAMES } from "../../plugins/prompt/product-skills/index";
 import { reset as resetCapabilities } from "../../capability";
 import type { Settings } from "../../config/settings";
 import { clearPluginRootsAndCaches, resolveOrDefaultProjectRegistryPath } from "../../discovery/helpers";
@@ -15,6 +14,7 @@ import type {
 	MarketplaceSourceType,
 } from "../../extensibility/plugins/marketplace/types";
 import { isNewerVersion } from "../../extensibility/plugins/marketplace/version";
+import { PRODUCT_SKILL_NAMES } from "../../plugins/prompt/product-skills/index";
 import {
 	MarketplaceInstallMachine,
 	type MarketplaceInstallStartParams,

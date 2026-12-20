@@ -403,7 +403,9 @@ describe("room menu placement verbs (W452)", () => {
 		const pinnedTile = container.querySelector<HTMLElement>("[data-group-id='design'][data-group-tile='pinned']")!;
 		expect(pinnedTile !== null).toBe(true);
 		await act(async () => {
-			pinnedTile.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+			pinnedTile.dispatchEvent(
+				new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+			);
 		});
 		await flush(4);
 		expect(document.querySelector("[data-group-action='menu-pin']")?.textContent?.trim()).toBe(t("agents.botsUnpin"));
@@ -425,7 +427,9 @@ describe("room menu placement verbs (W452)", () => {
 		const tile = container.querySelector<HTMLElement>("[data-group-id='design'][data-group-tile='pinned']")!;
 		expect(tile !== null).toBe(true);
 		await act(async () => {
-			tile.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }));
+			tile.dispatchEvent(
+				new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+			);
 		});
 		await flush(4);
 		expect(document.querySelector("[data-group-action='menu-pin']")?.textContent?.trim()).toBe(t("agents.botsUnpin"));

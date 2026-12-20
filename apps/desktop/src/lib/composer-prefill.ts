@@ -72,7 +72,10 @@ export function prefillComposer(text: string, options?: PrefillComposerOptions):
 	// short window, then stop rather than appending into unrelated typing.
 	const deadline = Date.now() + STAGE_WINDOW_MS;
 	const tick = (): void => {
-		if (composerMounted(selector) || (selector !== ".gui-composer-editor" && Date.now() > deadline - 500 && composerMounted())) {
+		if (
+			composerMounted(selector) ||
+			(selector !== ".gui-composer-editor" && Date.now() > deadline - 500 && composerMounted())
+		) {
 			deliver(text);
 			return;
 		}

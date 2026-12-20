@@ -1735,13 +1735,16 @@ export const tools = {
 	"plugin cfg stt.cloudBaseUrl label": "Cloud STT Base URL",
 	"plugin cfg stt.cloudBaseUrl desc": "OpenAI-compatible API base URL. Leave empty to use OpenAI or OPENAI_BASE_URL.",
 	"plugin cfg stt.cloudApiKey label": "Cloud STT API Key",
-	"plugin cfg stt.cloudApiKey desc": "API key for cloud transcription. Leave empty to fall back to environment variables.",
+	"plugin cfg stt.cloudApiKey desc":
+		"API key for cloud transcription. Leave empty to fall back to environment variables.",
 	"plugin cfg stt.cloudModel label": "Cloud STT Model",
 	"plugin cfg stt.cloudModel desc": "Model ID sent to /audio/transcriptions (pick a preset or enter a custom model).",
 	"plugin cfg stt.cloudPrompt label": "Vocabulary hint",
-	"plugin cfg stt.cloudPrompt desc": "Optional domain terms or hotwords, automatically merged with Word Replacements targets.",
+	"plugin cfg stt.cloudPrompt desc":
+		"Optional domain terms or hotwords, automatically merged with Word Replacements targets.",
 	"plugin cfg stt.cloudFallbackLocal label": "Fall back to local model on cloud error",
-	"plugin cfg stt.cloudFallbackLocal desc": "Automatically fall back to the selected local model if cloud transcription fails or times out.",
+	"plugin cfg stt.cloudFallbackLocal desc":
+		"Automatically fall back to the selected local model if cloud transcription fails or times out.",
 	"plugin cfg stt.submitTrigger label": "Automatic submission",
 	"plugin cfg stt.submitTrigger opt never": "Submit manually",
 	"plugin cfg stt.submitTrigger opt release": "On release (at least two words)",

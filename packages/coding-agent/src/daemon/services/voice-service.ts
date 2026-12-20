@@ -193,7 +193,9 @@ export class VoiceService implements DaemonService {
 		}
 
 		const vadEndMs =
-			typeof p.vadEndMs === "number" && Number.isFinite(p.vadEndMs) && p.vadEndMs > 0 ? p.vadEndMs : configuredVadEndMs;
+			typeof p.vadEndMs === "number" && Number.isFinite(p.vadEndMs) && p.vadEndMs > 0
+				? p.vadEndMs
+				: configuredVadEndMs;
 		const { getVoiceFrontendService } = await import("../../voice/frontend/service");
 		const sessionId = await getVoiceFrontendService().streamStart(
 			{
@@ -286,7 +288,16 @@ export class VoiceService implements DaemonService {
 			const clean = text.trim();
 			return {
 				results: clean
-					? [{ segmentId: 0, audio: new Float32Array(0), state: "accept" as const, score: null, enhanced: false, text: clean }]
+					? [
+							{
+								segmentId: 0,
+								audio: new Float32Array(0),
+								state: "accept" as const,
+								score: null,
+								enhanced: false,
+								text: clean,
+							},
+						]
 					: [],
 				text: clean,
 			};

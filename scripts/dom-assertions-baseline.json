@@ -1,5 +1,9 @@
 {
 	"counts": {
-		"apps/desktop/test/app-rail-peek.test.tsx": 1
+		"apps/desktop/test/app-rail-peek.test.tsx": 1,
+		"apps/desktop/test/maximized-session-capsule.test.tsx": 10,
+		"apps/desktop/test/rail-update-button.test.tsx": 7,
+		"apps/desktop/test/ui-polish-regressions.test.tsx": 6,
+		"apps/desktop/test/update-dialog.test.tsx": 2
 	}
 }

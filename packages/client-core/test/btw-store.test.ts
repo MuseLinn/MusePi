@@ -19,7 +19,7 @@ describe("btw-store", () => {
 		closeBtw(sid);
 
 		openBtwFloating(sid, "  什么是 cacheRead?  ");
-		let st = getBtwSessionState(sid);
+		const st = getBtwSessionState(sid);
 		expect(st.viewMode).toBe("floating");
 		expect(st.pendingQuestion).toBe("什么是 cacheRead?");
 

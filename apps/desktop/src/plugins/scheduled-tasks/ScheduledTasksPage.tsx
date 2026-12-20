@@ -902,7 +902,9 @@ export function ScheduledTasksPage({
 						agendaItems={agendaItems}
 						feeds={calendarFeeds}
 						onSelectTask={openTask}
-						onCreateForDate={date => openNew({ name: "", schedule: { kind: "once", date, time: "09:00" }, prompt: "" })}
+						onCreateForDate={date =>
+							openNew({ name: "", schedule: { kind: "once", date, time: "09:00" }, prompt: "" })
+						}
 						onRunNow={runNow}
 						onToggle={id => {
 							const task = tasks.find(x => x.id === id);
@@ -911,19 +913,26 @@ export function ScheduledTasksPage({
 						onOpenSession={onOpenSession}
 						onUpsertAgenda={async input => {
 							if (!rpc) return;
-							const res = (await rpc.request("agenda.upsert", input)) as { items?: TaskCalendarAgendaItem[] } | null;
+							const res = (await rpc.request("agenda.upsert", input)) as {
+								items?: TaskCalendarAgendaItem[];
+							} | null;
 							if (res?.items) setAgendaItems(res.items);
 						}}
 						onToggleAgenda={async (id, done) => {
 							if (!rpc) return;
-							const res = (await rpc.request("agenda.toggle", { id, ...(done !== undefined ? { done } : {}) })) as {
+							const res = (await rpc.request("agenda.toggle", {
+								id,
+								...(done !== undefined ? { done } : {}),
+							})) as {
 								items?: TaskCalendarAgendaItem[];
 							} | null;
 							if (res?.items) setAgendaItems(res.items);
 						}}
 						onDeleteAgenda={async id => {
 							if (!rpc) return;
-							const res = (await rpc.request("agenda.delete", { id })) as { items?: TaskCalendarAgendaItem[] } | null;
+							const res = (await rpc.request("agenda.delete", { id })) as {
+								items?: TaskCalendarAgendaItem[];
+							} | null;
 							if (res?.items) setAgendaItems(res.items);
 						}}
 						onPromoteAgendaToTask={item =>
@@ -1028,7 +1037,11 @@ export function ScheduledTasksPage({
 						</div>
 						<div className="gui-scheduled-empty-title">{t("settings.scheduledEmptyTitle")}</div>
 						<div className="gui-scheduled-empty-desc">{t("settings.scheduledEmptyDesc")}</div>
-						<button type="button" className="gui-btn gui-btn--primary gui-scheduled-new" onClick={() => openNew()}>
+						<button
+							type="button"
+							className="gui-btn gui-btn--primary gui-scheduled-new"
+							onClick={() => openNew()}
+						>
 							<Icon name="add" className="h-4 w-4" />
 							<span>{t("settings.scheduledNew")}</span>
 						</button>

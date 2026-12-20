@@ -389,7 +389,14 @@ describe("composer nested shell and snow overlay", () => {
 			const frost = host.querySelector<HTMLElement>(".gui-composer-frost")!;
 			const canvas = host.querySelector<HTMLCanvasElement>(".gui-composer-frost-canvas")!;
 			frost.getBoundingClientRect = () =>
-				({ left: 0, top: 0, right: box.width, bottom: box.height, width: box.width, height: box.height }) as DOMRect;
+				({
+					left: 0,
+					top: 0,
+					right: box.width,
+					bottom: box.height,
+					width: box.width,
+					height: box.height,
+				}) as DOMRect;
 
 			// Initial paint at 640x120
 			act(() => {

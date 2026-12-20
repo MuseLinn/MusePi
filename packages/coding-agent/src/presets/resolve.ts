@@ -407,6 +407,17 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 		// session creation (pin > template > global), and code-only
 		// leaves run_code as the only direct tool. No denylist: the
 		// bridge gating inside run_code is the control surface.
+		prompt: [
+			{
+				name: "ptc-code-only",
+				order: 10,
+				text: [
+					"## Programmatic Tool Calling (PTC / code-only mode)",
+					"`run_code` is the **only** direct tool exposed in this session. Do NOT emit direct tool calls for `bash`, `read`, `write`, `edit`, `generate_image`, `inspect_image`, `present`, or any other tool name — even when other guidelines or skills mention them by name.",
+					"Invoke every session tool inside a `run_code` script via `await tools.<name>(args)` using the exact parameter names and types declared in `declare const tools` on `run_code`. When generating multiple items or running independent steps, batch them in a single `run_code` script (e.g. with `Promise.all` or a loop).",
+				].join("\n"),
+			},
+		],
 		settings: {
 			"bots.codeMode": "code-only",
 		},

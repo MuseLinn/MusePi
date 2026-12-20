@@ -2105,7 +2105,9 @@ function ModelThinkingSheet({
 											? 62
 											: current === "off"
 												? 6
-												: Math.round(((THINKING_LADDER.indexOf(current) + 1) / (THINKING_LADDER.length - 1)) * 100)
+												: Math.round(
+														((THINKING_LADDER.indexOf(current) + 1) / (THINKING_LADDER.length - 1)) * 100,
+													)
 									}%`,
 								}}
 							/>

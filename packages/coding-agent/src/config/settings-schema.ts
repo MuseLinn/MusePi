@@ -3086,7 +3086,11 @@ export const SETTINGS_SCHEMA = {
 			description:
 				"Choose on-device local transcription (offline, zero API cost) or an OpenAI-compatible cloud ASR API (higher accuracy for mixed zh/en and technical terms).",
 			options: [
-				{ value: "local", label: "Local (On-device)", description: "Run local SenseVoice / Whisper / Parakeet models" },
+				{
+					value: "local",
+					label: "Local (On-device)",
+					description: "Run local SenseVoice / Whisper / Parakeet models",
+				},
 				{
 					value: "cloud",
 					label: "Cloud (OpenAI-compatible)",
@@ -3127,7 +3131,8 @@ export const SETTINGS_SCHEMA = {
 			tab: "voice",
 			group: "Speech",
 			label: "Cloud STT Model",
-			description: "Model ID sent to /audio/transcriptions (e.g. gpt-4o-mini-transcribe, gpt-4o-transcribe, whisper-large-v3-turbo).",
+			description:
+				"Model ID sent to /audio/transcriptions (e.g. gpt-4o-mini-transcribe, gpt-4o-transcribe, whisper-large-v3-turbo).",
 			condition: { key: "stt.provider", equals: "cloud" },
 		},
 	},
@@ -3150,7 +3155,8 @@ export const SETTINGS_SCHEMA = {
 			tab: "voice",
 			group: "Speech",
 			label: "Fallback to Local Model on Cloud Error",
-			description: "Automatically fall back to the selected local model if the cloud transcription API fails or times out.",
+			description:
+				"Automatically fall back to the selected local model if the cloud transcription API fails or times out.",
 			condition: { key: "stt.provider", equals: "cloud" },
 		},
 	},

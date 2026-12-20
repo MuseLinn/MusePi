@@ -888,7 +888,7 @@
 	display: inline-flex;
 	align-items: center;
 	padding: 1px 6px;
-	border-radius: 6px;
+	border-radius: var(--radius-sm);
 	font-family: var(--font-mono);
 	font-size: 10.5px;
 	font-weight: 500;
@@ -10850,7 +10850,7 @@ body.gui-resizing {
 	flex: 1 1 0;
 	min-width: 3px;
 	max-width: 10px;
-	border-radius: 3px 3px 1px 1px;
+	border-radius: var(--radius-xs) var(--radius-xs) 0 0;
 	background: linear-gradient(
 		to top,
 		color-mix(in oklab, var(--color-accent) 48%, transparent),

@@ -141,10 +141,14 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		const base = runCodeDescription.trim();
 		const mode = this.session?.codeMode;
 		if (!this.session || !mode || mode === "off") return base;
+		const modeBanner =
+			mode === "code-only"
+				? "[CODE-ONLY MODE] `run_code` is the ONLY direct tool in this session. Never emit direct tool calls for any other tool name — always invoke them inside `run_code` via `await tools.<name>(args)` using the exact signatures below.\n\n"
+				: "";
 		const sources = this.#signatureSources(mode);
-		if (sources.length === 0) return base;
+		if (sources.length === 0) return `${modeBanner}${base}`;
 		const declaration = renderRunCodeToolsDeclaration(sources);
-		return declaration ? `${base}\n\n${declaration}` : base;
+		return declaration ? `${modeBanner}${base}\n\n${declaration}` : `${modeBanner}${base}`;
 	}
 
 	#callableNames(mode: BotCodeMode | undefined): Set<string> | undefined {

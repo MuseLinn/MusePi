@@ -1225,7 +1225,11 @@ export function BotSettingsDialog({
 								>
 									<span
 										className="gui-bot-background-preview-bubble gui-bot-background-preview-bubble--bot"
-										style={resolvedColor ? { borderColor: `color-mix(in oklab, ${resolvedColor} 38%, transparent)` } : undefined}
+										style={
+											resolvedColor
+												? { borderColor: `color-mix(in oklab, ${resolvedColor} 38%, transparent)` }
+												: undefined
+										}
 									/>
 									<span className="gui-bot-background-preview-bubble gui-bot-background-preview-bubble--user" />
 								</div>
@@ -1233,16 +1237,18 @@ export function BotSettingsDialog({
 							{backgroundKind === "color" ? (
 								<div className="gui-bot-background-controls">
 									<div className="gui-bot-background-swatches">
-										{([
-											"#141923",
-											"#1c1d22",
-											"#141f1c",
-											"#211a16",
-											"#1f1726",
-											"#131b2c",
-											"#24191d",
-											"#1a2224",
-										] as const).map(hex => (
+										{(
+											[
+												"#141923",
+												"#1c1d22",
+												"#141f1c",
+												"#211a16",
+												"#1f1726",
+												"#131b2c",
+												"#24191d",
+												"#1a2224",
+											] as const
+										).map(hex => (
 											<button
 												key={hex}
 												type="button"
@@ -1255,10 +1261,17 @@ export function BotSettingsDialog({
 										))}
 									</div>
 									<div className="gui-bot-settings-inline">
-										<label className="gui-bot-background-color-picker" title={t("agents.botsBackgroundColor")}>
+										<label
+											className="gui-bot-background-color-picker"
+											title={t("agents.botsBackgroundColor")}
+										>
 											<input
 												type="color"
-												value={/^#[0-9a-f]{6}$/i.test(backgroundValue.trim()) ? backgroundValue.trim() : "#141923"}
+												value={
+													/^#[0-9a-f]{6}$/i.test(backgroundValue.trim())
+														? backgroundValue.trim()
+														: "#141923"
+												}
 												onChange={event => setBackgroundValue(event.target.value)}
 											/>
 										</label>
@@ -1274,14 +1287,16 @@ export function BotSettingsDialog({
 							) : backgroundKind === "gradient" ? (
 								<div className="gui-bot-background-controls">
 									<div className="gui-bot-background-gradients">
-										{([
-											"linear-gradient(135deg, #161b2e 0%, #1e293b 50%, #162426 100%)",
-											"linear-gradient(135deg, #21182c 0%, #1c1e33 50%, #13222b 100%)",
-											"linear-gradient(135deg, #241918 0%, #261f1a 50%, #1b1d22 100%)",
-											"linear-gradient(135deg, #122320 0%, #16262a 55%, #1a1f2e 100%)",
-											"linear-gradient(135deg, #271825 0%, #201a2a 50%, #19212c 100%)",
-											"linear-gradient(160deg, #1e1c1a 0%, #25211c 45%, #1b2226 100%)",
-										] as const).map((grad, idx) => (
+										{(
+											[
+												"linear-gradient(135deg, #161b2e 0%, #1e293b 50%, #162426 100%)",
+												"linear-gradient(135deg, #21182c 0%, #1c1e33 50%, #13222b 100%)",
+												"linear-gradient(135deg, #241918 0%, #261f1a 50%, #1b1d22 100%)",
+												"linear-gradient(135deg, #122320 0%, #16262a 55%, #1a1f2e 100%)",
+												"linear-gradient(135deg, #271825 0%, #201a2a 50%, #19212c 100%)",
+												"linear-gradient(160deg, #1e1c1a 0%, #25211c 45%, #1b2226 100%)",
+											] as const
+										).map((grad, idx) => (
 											<button
 												key={idx}
 												type="button"

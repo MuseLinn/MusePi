@@ -4700,7 +4700,7 @@ textarea.gui-input,
 	color: var(--color-accent);
 	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
 	border: 1px solid color-mix(in oklab, var(--color-accent) 32%, transparent);
-	border-radius: 5px;
+	border-radius: var(--radius-sm);
 }
 
 .gui-motion-off .gui-composer-suggestion-text--enter,

@@ -15,8 +15,7 @@ describe("cloud STT helpers", () => {
 		const wav = encodeMonoWav16(samples, 16_000);
 		expect(wav.byteLength).toBe(44 + samples.length * 2);
 		const view = new DataView(wav.buffer);
-		const ascii = (start: number, len: number) =>
-			String.fromCharCode(...wav.subarray(start, start + len));
+		const ascii = (start: number, len: number) => String.fromCharCode(...wav.subarray(start, start + len));
 		expect(ascii(0, 4)).toBe("RIFF");
 		expect(ascii(8, 4)).toBe("WAVE");
 		expect(ascii(12, 4)).toBe("fmt ");
@@ -95,8 +94,7 @@ describe("cloud STT helpers", () => {
 		expect(okRes.ok).toBe(true);
 		expect(okRes.latencyMs).toBeGreaterThanOrEqual(1);
 
-		const authFailFetch = (async () =>
-			new Response("Unauthorized", { status: 401 })) as unknown as typeof fetch;
+		const authFailFetch = (async () => new Response("Unauthorized", { status: 401 })) as unknown as typeof fetch;
 		const failRes = await testCloudSttConnection({
 			baseUrl: "https://api.example.com/v1",
 			apiKey: "bad-key",

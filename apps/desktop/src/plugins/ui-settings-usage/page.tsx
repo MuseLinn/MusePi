@@ -1032,27 +1032,29 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					</button>
 				</div>
 			</div>
-			<HeightMorph open={range === "custom"}>
-				<div className="gui-usage-custom-range">
-					<UsageDateRangePicker
-						from={customSpan.from}
-						to={customSpan.to}
-						disabled={range !== "custom"}
-						onChange={(from, to) => {
-							const span = { from, to };
-							setCustomSpan(span);
-							persistCustomSpan(span);
-						}}
-					/>
-					<span
-						className="gui-usage-custom-note"
-						style={!isValidCustomSpan(customSpan) ? { color: "var(--color-error)" } : undefined}
-					>
-						{isValidCustomSpan(customSpan)
-							? t("settings.usageCustomDashboardNote")
-							: t("settings.usageCustomInvalidRange")}
-					</span>
-				</div>
+			<HeightMorph morphKey={range === "custom" ? "custom" : "closed"}>
+				{range === "custom" ? (
+					<div className="gui-usage-custom-range">
+						<UsageDateRangePicker
+							from={customSpan.from}
+							to={customSpan.to}
+							disabled={false}
+							onChange={(from, to) => {
+								const span = { from, to };
+								setCustomSpan(span);
+								persistCustomSpan(span);
+							}}
+						/>
+						<span
+							className="gui-usage-custom-note"
+							style={!isValidCustomSpan(customSpan) ? { color: "var(--color-error)" } : undefined}
+						>
+							{isValidCustomSpan(customSpan)
+								? t("settings.usageCustomDashboardNote")
+								: t("settings.usageCustomInvalidRange")}
+						</span>
+					</div>
+				) : null}
 			</HeightMorph>
 			<HeightMorph morphKey={drillModel ?? "__home"}>
 				{drillModel ? (

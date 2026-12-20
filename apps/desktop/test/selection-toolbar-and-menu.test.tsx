@@ -13,9 +13,15 @@ const POINTER_CSS = readFileSync(resolve(import.meta.dir, "../src/styles/gui-poi
 
 describe("ContextMenu quote width & SelectionToolbar ghost-hit regression", () => {
 	test("gui-context-menu caps width so long selected quote previews cannot stretch full screen", () => {
-		const block = SETTINGS_CSS.slice(SETTINGS_CSS.indexOf(".gui-context-menu {"), SETTINGS_CSS.indexOf(".gui-context-menu--entered"));
+		const block = SETTINGS_CSS.slice(
+			SETTINGS_CSS.indexOf(".gui-context-menu {"),
+			SETTINGS_CSS.indexOf(".gui-context-menu--entered"),
+		);
 		expect(block).toContain("max-width:");
-		const quoteBlock = POINTER_CSS.slice(POINTER_CSS.indexOf(".gui-context-quote {"), POINTER_CSS.indexOf(".gui-context-rail {"));
+		const quoteBlock = POINTER_CSS.slice(
+			POINTER_CSS.indexOf(".gui-context-quote {"),
+			POINTER_CSS.indexOf(".gui-context-rail {"),
+		);
 		expect(quoteBlock).toContain("max-width: 100%");
 		expect(quoteBlock).toContain("text-overflow: ellipsis");
 	});

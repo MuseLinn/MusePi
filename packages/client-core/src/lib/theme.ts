@@ -244,10 +244,7 @@ export function resolveActivePluginTheme(scheme: SystemTheme = resolved): Resolv
 
 /** Replace the loaded plugin theme catalog (called on daemon connect and HMR).
  *  Never switches the user's active theme on their behalf. */
-export function setPluginThemes(
-	themes: readonly ResolvedPluginTheme[],
-	errors: readonly ThemeLoadError[] = [],
-): void {
+export function setPluginThemes(themes: readonly ResolvedPluginTheme[], errors: readonly ThemeLoadError[] = []): void {
 	pluginThemes = themes.map(theme => ({
 		...theme,
 		swatches: computeThemeSwatches(theme.seeds, theme.mode),

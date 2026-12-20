@@ -459,9 +459,7 @@ function drawSeasonalBedRun(
 		const fill = capFill[idx] ?? 1;
 		const edgeTaper = smoothstep(0, Math.max(10, radius * 0.9), Math.min(x - opts.insetX, width - opts.insetX - x));
 		const wave =
-			0.5 +
-			0.3 * Math.sin(x * opts.freqA + t * opts.sway) +
-			0.2 * Math.sin(x * opts.freqB - t * opts.sway * 0.65);
+			0.5 + 0.3 * Math.sin(x * opts.freqA + t * opts.sway) + 0.2 * Math.sin(x * opts.freqB - t * opts.sway * 0.65);
 		const thick = (opts.minThick + (opts.maxThick - opts.minThick) * wave) * edgeTaper * fill;
 		topPts.push([x, edgeY - thick]);
 		botPts.push([x, edgeY + 1.1]);
@@ -1301,9 +1299,31 @@ function buildFrostGlyph(season: SeasonId, rand: () => number): FrostGlyph {
 			[-64, 12, 5.6, 3.2, 1.75, 0.18, 0],
 		];
 		for (const [x, y, rx, ry, rot, alpha, tone] of trPetals) {
-			motifs.push({ corner: "tr", kind: "petal", x, y, rx, ry, rot, alpha, tone, distFrac: Math.hypot(x, y) / reach });
+			motifs.push({
+				corner: "tr",
+				kind: "petal",
+				x,
+				y,
+				rx,
+				ry,
+				rot,
+				alpha,
+				tone,
+				distFrac: Math.hypot(x, y) / reach,
+			});
 		}
-		motifs.push({ corner: "bl", kind: "petal", x: 18, y: -14, rx: 6.2, ry: 3.6, rot: -0.55, alpha: 0.18, tone: 1, distFrac: 0.2 });
+		motifs.push({
+			corner: "bl",
+			kind: "petal",
+			x: 18,
+			y: -14,
+			rx: 6.2,
+			ry: 3.6,
+			rot: -0.55,
+			alpha: 0.18,
+			tone: 1,
+			distFrac: 0.2,
+		});
 	} else if (season === "summer") {
 		// Soft-focus warm sunlight bokeh circles (no branches/cracks).
 		const trBokeh: Array<[number, number, number, number, 0 | 1]> = [
@@ -1314,9 +1334,31 @@ function buildFrostGlyph(season: SeasonId, rand: () => number): FrostGlyph {
 			[-14, 52, 7, 0.09, 1],
 		];
 		for (const [x, y, r, alpha, tone] of trBokeh) {
-			motifs.push({ corner: "tr", kind: "bokeh", x, y, rx: r, ry: r, rot: 0, alpha, tone, distFrac: Math.hypot(x, y) / reach });
+			motifs.push({
+				corner: "tr",
+				kind: "bokeh",
+				x,
+				y,
+				rx: r,
+				ry: r,
+				rot: 0,
+				alpha,
+				tone,
+				distFrac: Math.hypot(x, y) / reach,
+			});
 		}
-		motifs.push({ corner: "bl", kind: "bokeh", x: 18, y: -14, rx: 11, ry: 11, rot: 0, alpha: 0.11, tone: 1, distFrac: 0.18 });
+		motifs.push({
+			corner: "bl",
+			kind: "bokeh",
+			x: 18,
+			y: -14,
+			rx: 11,
+			ry: 11,
+			rot: 0,
+			alpha: 0.11,
+			tone: 1,
+			distFrac: 0.18,
+		});
 	} else {
 		// Sparse semi-transparent autumn leaf silhouettes tucked into the corners.
 		const trLeaves: Array<[number, number, number, number, number, number, 0 | 1]> = [
@@ -1325,9 +1367,31 @@ function buildFrostGlyph(season: SeasonId, rand: () => number): FrostGlyph {
 			[-18, 40, 7.6, 3.6, 2.85, 0.2, 0],
 		];
 		for (const [x, y, rx, ry, rot, alpha, tone] of trLeaves) {
-			motifs.push({ corner: "tr", kind: "leaf", x, y, rx, ry, rot, alpha, tone, distFrac: Math.hypot(x, y) / reach });
+			motifs.push({
+				corner: "tr",
+				kind: "leaf",
+				x,
+				y,
+				rx,
+				ry,
+				rot,
+				alpha,
+				tone,
+				distFrac: Math.hypot(x, y) / reach,
+			});
 		}
-		motifs.push({ corner: "bl", kind: "leaf", x: 20, y: -13, rx: 7.4, ry: 3.5, rot: -0.42, alpha: 0.17, tone: 1, distFrac: 0.2 });
+		motifs.push({
+			corner: "bl",
+			kind: "leaf",
+			x: 20,
+			y: -13,
+			rx: 7.4,
+			ry: 3.5,
+			rot: -0.42,
+			alpha: 0.17,
+			tone: 1,
+			distFrac: 0.2,
+		});
 	}
 
 	return {
@@ -1493,7 +1557,8 @@ function paintCornerGrowthTexture(
 			if (alpha <= 0.01) continue;
 
 			if (m.kind === "bokeh") {
-				const rgb = m.tone === 0 ? (light ? "238, 184, 52" : "253, 224, 118") : light ? "92, 182, 126" : "134, 218, 162";
+				const rgb =
+					m.tone === 0 ? (light ? "238, 184, 52" : "253, 224, 118") : light ? "92, 182, 126" : "134, 218, 162";
 				const orb = ctx.createRadialGradient(px, py, 0, px, py, m.rx);
 				orb.addColorStop(0, `rgba(${rgb}, ${(alpha * 1.1).toFixed(3)})`);
 				orb.addColorStop(0.65, `rgba(${rgb}, ${(alpha * 0.42).toFixed(3)})`);
@@ -1510,10 +1575,24 @@ function paintCornerGrowthTexture(
 			ctx.rotate(m.rot);
 			ctx.globalAlpha = alpha;
 			if (m.kind === "petal") {
-				ctx.fillStyle = m.tone === 0 ? (light ? "rgb(236, 138, 174)" : "rgb(255, 198, 220)") : light ? "rgb(248, 176, 202)" : "rgb(255, 222, 234)";
+				ctx.fillStyle =
+					m.tone === 0
+						? light
+							? "rgb(236, 138, 174)"
+							: "rgb(255, 198, 220)"
+						: light
+							? "rgb(248, 176, 202)"
+							: "rgb(255, 222, 234)";
 				drawSakuraPetal(ctx, m.rx, m.ry);
 			} else {
-				ctx.fillStyle = m.tone === 0 ? (light ? "rgb(210, 108, 48)" : "rgb(245, 158, 86)") : light ? "rgb(228, 158, 52)" : "rgb(250, 198, 96)";
+				ctx.fillStyle =
+					m.tone === 0
+						? light
+							? "rgb(210, 108, 48)"
+							: "rgb(245, 158, 86)"
+						: light
+							? "rgb(228, 158, 52)"
+							: "rgb(250, 198, 96)";
 				drawAutumnLeaf(ctx, m.rx, m.ry);
 			}
 			ctx.restore();

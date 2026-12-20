@@ -454,10 +454,7 @@ ${renderMotif(def)}
 </g></svg>`;
 }
 
-export function buildBadgeBackSvg(
-	def: AchievementBadgeDef,
-	opts?: { dateText?: string; emblemMark?: string },
-): string {
+export function buildBadgeBackSvg(def: AchievementBadgeDef, opts?: { dateText?: string; emblemMark?: string }): string {
 	const dateText = opts?.dateText ?? "0.8.4 PREVIEW";
 	const emblemMark = opts?.emblemMark ?? "π";
 	const shiftY = def.shape === "shield" ? -5 : 0;
@@ -481,7 +478,10 @@ export function buildBadgeBackSvg(
 </g></svg>`;
 }
 
-function tierMaterials(tier: AchievementTier, side: "front" | "back"): {
+function tierMaterials(
+	tier: AchievementTier,
+	side: "front" | "back",
+): {
 	metal: string | BadgecraftMaterialSpec;
 	accent: string | BadgecraftMaterialSpec;
 	base: string | BadgecraftMaterialSpec;
@@ -489,15 +489,39 @@ function tierMaterials(tier: AchievementTier, side: "front" | "back"): {
 	if (tier === "silver") {
 		return {
 			metal: { preset: "silver", color: "#eaedf2", roughness: 0.22 },
-			accent: { preset: "brushed-silver", color: "#dde2ea", roughness: 0.34, brushed: 0.72, brushDirection: "circular" },
-			base: side === "back" ? { preset: "brushed-silver", color: "#a5acb8", roughness: 0.42, brushed: 0.6, brushDirection: "circular" } : "onyx",
+			accent: {
+				preset: "brushed-silver",
+				color: "#dde2ea",
+				roughness: 0.34,
+				brushed: 0.72,
+				brushDirection: "circular",
+			},
+			base:
+				side === "back"
+					? {
+							preset: "brushed-silver",
+							color: "#a5acb8",
+							roughness: 0.42,
+							brushed: 0.6,
+							brushDirection: "circular",
+						}
+					: "onyx",
 		};
 	}
 	if (tier === "gold") {
 		return {
 			metal: { preset: "gold", color: "#f7dc8f", roughness: 0.22 },
-			accent: { preset: "brushed-gold", color: "#f5d780", roughness: 0.32, brushed: 0.72, brushDirection: "circular" },
-			base: side === "back" ? { preset: "brushed-gold", color: "#b6984d", roughness: 0.42, brushed: 0.6, brushDirection: "circular" } : "onyx",
+			accent: {
+				preset: "brushed-gold",
+				color: "#f5d780",
+				roughness: 0.32,
+				brushed: 0.72,
+				brushDirection: "circular",
+			},
+			base:
+				side === "back"
+					? { preset: "brushed-gold", color: "#b6984d", roughness: 0.42, brushed: 0.6, brushDirection: "circular" }
+					: "onyx",
 		};
 	}
 	if (tier === "legendary") {

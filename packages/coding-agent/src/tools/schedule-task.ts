@@ -65,13 +65,13 @@ const scheduleTaskSchema = type({
 			'"create" adds or updates a scheduled task, "list" shows tasks, "toggle" enables/disables a task, "runNow" runs one immediately; "agenda_list" reads calendar agenda items & external calendar events, "agenda_add" adds/updates a personal agenda item, "agenda_toggle" marks an agenda item done/undone, "agenda_delete" removes an agenda item, "agenda_event_upsert" creates/updates an event on a writable CalDAV calendar',
 		),
 	"name?": type("string").describe('Task name, shown in the task center (required for action="create")'),
-	"title?": type("string").describe('Agenda item or calendar event title'),
+	"title?": type("string").describe("Agenda item or calendar event title"),
 	"date?": type("string").describe('YYYY-MM-DD local date (optional filter for action="agenda_list")'),
-	"time?": type("string").describe('Optional HH:mm start time for agenda_add or agenda_event_upsert'),
+	"time?": type("string").describe("Optional HH:mm start time for agenda_add or agenda_event_upsert"),
 	"endTime?": type("string").describe('Optional HH:mm end time for action="agenda_event_upsert"'),
 	"location?": type("string").describe('Optional location for action="agenda_event_upsert"'),
 	"feedId?": type("string").describe('Target CalDAV calendar feedId for action="agenda_event_upsert"'),
-	"notes?": type("string").describe('Optional notes/description for agenda_add or agenda_event_upsert'),
+	"notes?": type("string").describe("Optional notes/description for agenda_add or agenda_event_upsert"),
 	"done?": type("boolean").describe('Optional completion state for action="agenda_toggle" or "agenda_add"'),
 	"prompt?": type("string").describe(
 		'What to run each time, written as an instruction to the agent (required for action="create")',
@@ -137,7 +137,14 @@ export interface ScheduledTaskHandle {
 	/** Optional personal calendar agenda & subscribed ICS feeds bridge. */
 	agenda?: {
 		list(): Promise<{ items: AgendaItem[]; feeds: CalendarFeed[] }>;
-		upsert(input: { id?: string; title: string; date: string; time?: string; notes?: string; done?: boolean }): Promise<AgendaItem>;
+		upsert(input: {
+			id?: string;
+			title: string;
+			date: string;
+			time?: string;
+			notes?: string;
+			done?: boolean;
+		}): Promise<AgendaItem>;
 		toggle(id: string, done?: boolean): Promise<AgendaItem>;
 		delete(id: string): Promise<void>;
 		upsertEvent?(input: {
@@ -254,7 +261,15 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 		return { tier: "write", reason: "Creates a scheduled task that will run the given prompt unattended." };
 	},
 	formatApprovalDetails: (args: unknown) => {
-		const a = (args ?? {}) as { action?: string; name?: string; title?: string; date?: string; time?: string; schedule?: CronSchedule; triggers?: unknown };
+		const a = (args ?? {}) as {
+			action?: string;
+			name?: string;
+			title?: string;
+			date?: string;
+			time?: string;
+			schedule?: CronSchedule;
+			triggers?: unknown;
+		};
 		const lines = [`Action: ${a.action ?? "create"}`];
 		if (a.name) lines.push(`Name: ${a.name}`);
 		if (a.title) lines.push(`Title: ${a.title}`);
@@ -267,7 +282,7 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 		return lines;
 	},
 	description: prompt.render(
-		'Create or list scheduled tasks and manage personal calendar agenda items / read subscribed ICS calendar events in the desktop 任务中心 (Task Center). Use `create`/`list`/`toggle`/`runNow` for automated agent routines; use `agenda_list`/`agenda_add`/`agenda_toggle`/`agenda_delete` for user to-dos, reminders, and checking calendar events.',
+		"Create or list scheduled tasks and manage personal calendar agenda items / read subscribed ICS calendar events in the desktop 任务中心 (Task Center). Use `create`/`list`/`toggle`/`runNow` for automated agent routines; use `agenda_list`/`agenda_add`/`agenda_toggle`/`agenda_delete` for user to-dos, reminders, and checking calendar events.",
 	),
 	parameters: scheduleTaskSchema,
 	async execute(_toolCallId, params, _onUpdate, ctx) {
@@ -397,7 +412,12 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 					const date = params.date?.trim();
 					if (!feedId || !title || !date) {
 						return {
-							content: [{ type: "text", text: '`feedId`, `title`, and `date` (YYYY-MM-DD) are required for action="agenda_event_upsert".' }],
+							content: [
+								{
+									type: "text",
+									text: '`feedId`, `title`, and `date` (YYYY-MM-DD) are required for action="agenda_event_upsert".',
+								},
+							],
 							details: { action: "agenda_event_upsert" },
 							isError: true,
 						};
@@ -427,7 +447,9 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 					const date = params.date?.trim();
 					if (!title || !date) {
 						return {
-							content: [{ type: "text", text: '`title` and `date` (YYYY-MM-DD) are required for action="agenda_add".' }],
+							content: [
+								{ type: "text", text: '`title` and `date` (YYYY-MM-DD) are required for action="agenda_add".' },
+							],
 							details: { action: "agenda_add" },
 							isError: true,
 						};

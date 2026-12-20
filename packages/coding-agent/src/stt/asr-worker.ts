@@ -540,7 +540,8 @@ async function createLiveEndpointer(
 				sileroVad: {
 					model,
 					...SILERO_VAD_SETTINGS,
-					minSilenceDuration: clampedEndMs !== undefined ? clampedEndMs / 1000 : SILERO_VAD_SETTINGS.minSilenceDuration,
+					minSilenceDuration:
+						clampedEndMs !== undefined ? clampedEndMs / 1000 : SILERO_VAD_SETTINGS.minSilenceDuration,
 				},
 				sampleRate: ASR_SAMPLE_RATE,
 				numThreads: 1,

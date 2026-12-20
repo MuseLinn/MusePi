@@ -198,6 +198,14 @@ export class InspectImageTool implements AgentTool<typeof inspectImageSchema, In
 			);
 		}
 
+		if (typeof params.path !== "string" || params.path.trim().length === 0) {
+			throw new ToolError("inspect_image requires a non-empty 'path' string.");
+		}
+		const question =
+			typeof params.question === "string" && params.question.trim().length > 0
+				? params.question
+				: "Describe this image in detail.";
+
 		let imageInput: LoadedImageInput | null;
 		const autoResize = this.session.settings.get("images.autoResize");
 		const excludeWebP = webpExclusionForModel(model);
@@ -270,7 +278,7 @@ export class InspectImageTool implements AgentTool<typeof inspectImageSchema, In
 							role: "user",
 							content: [
 								{ type: "image", data: imageInput.data, mimeType: imageInput.mimeType },
-								{ type: "text", text: params.question },
+								{ type: "text", text: question },
 							],
 							timestamp: Date.now(),
 						},

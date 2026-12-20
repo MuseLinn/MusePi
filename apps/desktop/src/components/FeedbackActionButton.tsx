@@ -15,9 +15,9 @@ import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, us
 
 type MorphIconSource = ComponentProps<typeof MorphIcon>["icon"];
 
-export type ActionFeedbackPhase = "idle" | "loading" | "success" | "error";
+type ActionFeedbackPhase = "idle" | "loading" | "success" | "error";
 
-export interface ActionFeedbackResult {
+interface ActionFeedbackResult {
 	ok: boolean;
 	message?: string;
 }

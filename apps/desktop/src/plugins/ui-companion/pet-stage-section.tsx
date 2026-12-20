@@ -89,7 +89,9 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 
 	const level = resolvePetBondLevel(bond.xp);
 	const unlockedCount = Object.keys(bond.unlocked).length;
-	const selectedBadge = selectedBadgeId ? PET_INTERACTION_CATALOG.find(item => item.id === selectedBadgeId) ?? null : null;
+	const selectedBadge = selectedBadgeId
+		? (PET_INTERACTION_CATALOG.find(item => item.id === selectedBadgeId) ?? null)
+		: null;
 	const selectedRec = selectedBadge ? bond.unlocked[selectedBadge.id] : undefined;
 
 	return (
@@ -100,7 +102,8 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 					<div className="min-w-0 flex-1">
 						<div className="gui-settings-row-label">启用多宠同台互动</div>
 						<div className="gui-settings-row-desc">
-							多只像素伙伴在输入框上沿漫步、跳越、拖拽叠罗汉（最高 5 层，底层触发受压表情），空闲后自动进入 z Z 休眠。
+							多只像素伙伴在输入框上沿漫步、跳越、拖拽叠罗汉（最高 5 层，底层触发受压表情），空闲后自动进入 z Z
+							休眠。
 						</div>
 					</div>
 					<Switch
@@ -114,7 +117,9 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 					<div className="gui-settings-row gui-settings-row--stack">
 						<div>
 							<div className="gui-settings-row-label">出场伙伴（最多 {PET_STAGE_MAX_CAST} 只）</div>
-							<div className="gui-settings-row-desc">点击增减同台角色；三击舞台上任意伙伴可切换极光彩蛋光晕。</div>
+							<div className="gui-settings-row-desc">
+								点击增减同台角色；三击舞台上任意伙伴可切换极光彩蛋光晕。
+							</div>
 						</div>
 						<div className="gui-pet-cast-row">
 							{allPets.map(p => {
@@ -137,7 +142,9 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 					<div className="gui-settings-row">
 						<div className="min-w-0 flex-1">
 							<div className="gui-settings-row-label">环境道具</div>
-							<div className="gui-settings-row-desc">默认随四季切换（春樱/夏仙人掌/秋灯笼/冬篝火，未启用季节主题时为咖啡杯），也可固定选择。</div>
+							<div className="gui-settings-row-desc">
+								默认随四季切换（春樱/夏仙人掌/秋灯笼/冬篝火，未启用季节主题时为咖啡杯），也可固定选择。
+							</div>
 						</div>
 						<GuiSelect<PetHabitatId>
 							ariaLabel="环境道具"
@@ -184,13 +191,7 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 										onClick={() => setSelectedBadgeId(prev => (prev === item.id ? null : item.id))}
 									>
 										<span className="gui-pet-badge-emblem" aria-hidden="true">
-											<img
-												src={badgeIcons.get(item.id)}
-												alt=""
-												width={22}
-												height={22}
-												draggable={false}
-											/>
+											<img src={badgeIcons.get(item.id)} alt="" width={22} height={22} draggable={false} />
 										</span>
 										<span className="gui-pet-badge-copy">
 											<span className="truncate">{hiddenSecret ? "???" : item.labelZh}</span>
@@ -214,7 +215,11 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 								/>
 								<div className="min-w-0 flex-1">
 									<div className="gui-pet-badge-detail__title">
-										<span>{selectedBadge.category === "secret" && !selectedRec ? "隐藏彩蛋徽章" : selectedBadge.labelZh}</span>
+										<span>
+											{selectedBadge.category === "secret" && !selectedRec
+												? "隐藏彩蛋徽章"
+												: selectedBadge.labelZh}
+										</span>
 										<span className="gui-pet-badge-detail__tag">
 											{PET_RARITY_LABELS_ZH[selectedBadge.rarity]} · +{selectedBadge.xp} XP
 										</span>

@@ -1441,9 +1441,7 @@ function entryAffectedByPaths(entryPath: string, changedNormalized: readonly str
 	const entryDir = path.posix.dirname(normalizedEntry);
 	return changedNormalized.some(
 		changed =>
-			changed === normalizedEntry ||
-			changed.startsWith(`${entryDir}/`) ||
-			normalizedEntry.startsWith(`${changed}/`),
+			changed === normalizedEntry || changed.startsWith(`${entryDir}/`) || normalizedEntry.startsWith(`${changed}/`),
 	);
 }
 

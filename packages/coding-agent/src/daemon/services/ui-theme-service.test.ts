@@ -200,14 +200,24 @@ describe("UiThemeService", () => {
 			const id = `t${String(i).padStart(2, "0")}`;
 			writeFile(
 				path.join(aDir, "themes", `${id}.json`),
-				JSON.stringify({ id, label: `Theme ${id}`, mode: "dark", seeds: { background: "#111111", primary: "#112233" } }),
+				JSON.stringify({
+					id,
+					label: `Theme ${id}`,
+					mode: "dark",
+					seeds: { background: "#111111", primary: "#112233" },
+				}),
 			);
 		}
 		const bDir = path.join(pluginsDir, "b-second");
 		writeFile(path.join(bDir, "plugin.json"), JSON.stringify({ name: "b-second" }));
 		writeFile(
 			path.join(bDir, "themes", "override.json"),
-			JSON.stringify({ id: "override", label: "Theme t00", mode: "dark", seeds: { background: "#222222", primary: "#ff5500" } }),
+			JSON.stringify({
+				id: "override",
+				label: "Theme t00",
+				mode: "dark",
+				seeds: { background: "#222222", primary: "#ff5500" },
+			}),
 		);
 
 		const service = new UiThemeService({ pluginsDir: () => pluginsDir, agentDir: () => agentDir });

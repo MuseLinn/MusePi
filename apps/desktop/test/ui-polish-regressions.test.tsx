@@ -154,9 +154,29 @@ describe("UI polish regressions", () => {
 		const anchor = document.createElement("button");
 		document.body.append(surface, anchor);
 		surface.getBoundingClientRect = () =>
-			({ top: 50, left: 60, right: 300, bottom: 650, width: 240, height: 600, x: 60, y: 50, toJSON: () => ({}) }) as DOMRect;
+			({
+				top: 50,
+				left: 60,
+				right: 300,
+				bottom: 650,
+				width: 240,
+				height: 600,
+				x: 60,
+				y: 50,
+				toJSON: () => ({}),
+			}) as DOMRect;
 		anchor.getBoundingClientRect = () =>
-			({ top: 70, left: 70, right: 96, bottom: 96, width: 26, height: 26, x: 70, y: 70, toJSON: () => ({}) }) as DOMRect;
+			({
+				top: 70,
+				left: 70,
+				right: 96,
+				bottom: 96,
+				width: 26,
+				height: 26,
+				x: 70,
+				y: 70,
+				toJSON: () => ({}),
+			}) as DOMRect;
 
 		interface FakeAnim {
 			keyframes: Array<{ clipPath: string }>;
@@ -170,7 +190,10 @@ describe("UI polish regressions", () => {
 			effect: { getComputedTiming: () => { progress: number } };
 		}
 		const anims: FakeAnim[] = [];
-		surface.animate = ((keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) => {
+		surface.animate = ((
+			keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+			options?: number | KeyframeAnimationOptions,
+		) => {
 			let resolve!: () => void;
 			let reject!: (err: Error) => void;
 			const finished = new Promise<void>((res, rej) => {
@@ -259,9 +282,29 @@ describe("UI polish regressions", () => {
 		const anchor = document.createElement("button");
 		document.body.append(surface, anchor);
 		surface.getBoundingClientRect = () =>
-			({ top: 50, left: 60, right: 300, bottom: 650, width: 240, height: 600, x: 60, y: 50, toJSON: () => ({}) }) as DOMRect;
+			({
+				top: 50,
+				left: 60,
+				right: 300,
+				bottom: 650,
+				width: 240,
+				height: 600,
+				x: 60,
+				y: 50,
+				toJSON: () => ({}),
+			}) as DOMRect;
 		anchor.getBoundingClientRect = () =>
-			({ top: 70, left: 70, right: 96, bottom: 96, width: 26, height: 26, x: 70, y: 70, toJSON: () => ({}) }) as DOMRect;
+			({
+				top: 70,
+				left: 70,
+				right: 96,
+				bottom: 96,
+				width: 26,
+				height: 26,
+				x: 70,
+				y: 70,
+				toJSON: () => ({}),
+			}) as DOMRect;
 
 		let cancelled = false;
 		surface.animate = (() =>
@@ -290,7 +333,9 @@ describe("UI polish regressions", () => {
 		expect(appTsx).toContain("cancelSurfaceClip(resolveSurface())");
 
 		const chatCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8");
-		expect(chatCss).toContain("html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settings-face--pop");
+		expect(chatCss).toContain(
+			"html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settings-face--pop",
+		);
 		expect(chatCss).toContain("::view-transition-image-pair(agent-island-surface)");
 	});
 
@@ -302,7 +347,17 @@ describe("UI polish regressions", () => {
 		const rightAnchor = document.createElement("button");
 		document.body.append(rightAnchor);
 		rightAnchor.getBoundingClientRect = () =>
-			({ top: 64, left: 1136, right: 1164, bottom: 92, width: 28, height: 28, x: 1136, y: 64, toJSON: () => ({}) }) as DOMRect;
+			({
+				top: 64,
+				left: 1136,
+				right: 1164,
+				bottom: 92,
+				width: 28,
+				height: 28,
+				x: 1136,
+				y: 64,
+				toJSON: () => ({}),
+			}) as DOMRect;
 
 		const recordedRightKeyframes: Keyframe[][] = [];
 		animateSurfaceClip(
@@ -312,7 +367,17 @@ describe("UI polish regressions", () => {
 				mountedSurface = document.createElement("div");
 				document.body.append(mountedSurface);
 				mountedSurface.getBoundingClientRect = () =>
-					({ top: 56, left: 816, right: 1120, bottom: 720, width: 304, height: 664, x: 816, y: 56, toJSON: () => ({}) }) as DOMRect;
+					({
+						top: 56,
+						left: 816,
+						right: 1120,
+						bottom: 720,
+						width: 304,
+						height: 664,
+						x: 816,
+						y: 56,
+						toJSON: () => ({}),
+					}) as DOMRect;
 				mountedSurface.animate = ((keyframes: Keyframe[]) => {
 					recordedRightKeyframes.push(keyframes);
 					return {
@@ -336,7 +401,17 @@ describe("UI polish regressions", () => {
 		const sideSurface = document.createElement("aside");
 		document.body.append(sideSurface);
 		sideSurface.getBoundingClientRect = () =>
-			({ top: 56, left: 60, right: 316, bottom: 720, width: 256, height: 664, x: 60, y: 56, toJSON: () => ({}) }) as DOMRect;
+			({
+				top: 56,
+				left: 60,
+				right: 316,
+				bottom: 720,
+				width: 256,
+				height: 664,
+				x: 60,
+				y: 56,
+				toJSON: () => ({}),
+			}) as DOMRect;
 		const recordedSideKeyframes: Keyframe[][] = [];
 		sideSurface.animate = ((keyframes: Keyframe[]) => {
 			recordedSideKeyframes.push(keyframes);
@@ -397,8 +472,9 @@ describe("UI polish regressions", () => {
 		expect(headerZMatches.length).toBeGreaterThan(0);
 		const effectiveHeaderZ = headerZMatches[headerZMatches.length - 1]!;
 		const keeperZ = Number(
-			settingsCss.match(/\.gui-side-keeper\[data-panel\]:not\(\[data-peek="true"\]\) \{[^}]*z-index:\s*(\d+)/)?.[1] ??
-				"0",
+			settingsCss.match(
+				/\.gui-side-keeper\[data-panel\]:not\(\[data-peek="true"\]\) \{[^}]*z-index:\s*(\d+)/,
+			)?.[1] ?? "0",
 		);
 		expect(effectiveHeaderZ).toBeGreaterThan(keeperZ);
 		for (const z of headerZMatches) {
@@ -450,11 +526,41 @@ describe("UI polish regressions", () => {
 		keeper.append(leftAnchor, leftSurface);
 		document.body.append(keeper);
 		keeper.getBoundingClientRect = () =>
-			({ top: 0, left: 60, right: 324, bottom: 720, width: 264, height: 720, x: 60, y: 0, toJSON: () => ({}) }) as DOMRect;
+			({
+				top: 0,
+				left: 60,
+				right: 324,
+				bottom: 720,
+				width: 264,
+				height: 720,
+				x: 60,
+				y: 0,
+				toJSON: () => ({}),
+			}) as DOMRect;
 		leftSurface.getBoundingClientRect = () =>
-			({ top: 56, left: 68, right: 324, bottom: 704, width: 256, height: 648, x: 68, y: 56, toJSON: () => ({}) }) as DOMRect;
+			({
+				top: 56,
+				left: 68,
+				right: 324,
+				bottom: 704,
+				width: 256,
+				height: 648,
+				x: 68,
+				y: 56,
+				toJSON: () => ({}),
+			}) as DOMRect;
 		leftAnchor.getBoundingClientRect = () =>
-			({ top: 64, left: 76, right: 102, bottom: 90, width: 26, height: 26, x: 76, y: 64, toJSON: () => ({}) }) as DOMRect;
+			({
+				top: 64,
+				left: 76,
+				right: 102,
+				bottom: 90,
+				width: 26,
+				height: 26,
+				x: 76,
+				y: 64,
+				toJSON: () => ({}),
+			}) as DOMRect;
 
 		const keeperFrames: Keyframe[][] = [];
 		let keeperCancels = 0;
@@ -499,9 +605,29 @@ describe("UI polish regressions", () => {
 		rightSurface.style.marginRight = "8px";
 		document.body.append(rightSurface, rightAnchor);
 		rightSurface.getBoundingClientRect = () =>
-			({ top: 56, left: 900, right: 1220, bottom: 704, width: 320, height: 648, x: 900, y: 56, toJSON: () => ({}) }) as DOMRect;
+			({
+				top: 56,
+				left: 900,
+				right: 1220,
+				bottom: 704,
+				width: 320,
+				height: 648,
+				x: 900,
+				y: 56,
+				toJSON: () => ({}),
+			}) as DOMRect;
 		rightAnchor.getBoundingClientRect = () =>
-			({ top: 64, left: 1228, right: 1254, bottom: 90, width: 26, height: 26, x: 1228, y: 64, toJSON: () => ({}) }) as DOMRect;
+			({
+				top: 64,
+				left: 1228,
+				right: 1254,
+				bottom: 90,
+				width: 26,
+				height: 26,
+				x: 1228,
+				y: 64,
+				toJSON: () => ({}),
+			}) as DOMRect;
 
 		const rightFrames: Keyframe[][] = [];
 		rightSurface.animate = ((keyframes: Keyframe[]) => {

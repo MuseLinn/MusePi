@@ -198,7 +198,10 @@ describe("AgendaService (ICS + CalDAV)", () => {
 			const headers = new Headers(init?.headers);
 			requests.push({ method, url, ifMatch: headers.get("If-Match") });
 			if (method === "PROPFIND") {
-				return new Response("<d:multistatus><d:response><d:propstat><d:prop><cs:getctag>ctag-1</cs:getctag></d:prop></d:propstat></d:response></d:multistatus>", { status: 207 });
+				return new Response(
+					"<d:multistatus><d:response><d:propstat><d:prop><cs:getctag>ctag-1</cs:getctag></d:prop></d:propstat></d:response></d:multistatus>",
+					{ status: 207 },
+				);
 			}
 			if (method === "REPORT") {
 				return new Response(

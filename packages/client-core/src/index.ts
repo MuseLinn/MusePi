@@ -217,6 +217,10 @@ export {
 	jobTypeLabel,
 	useAsyncJobs,
 } from "./lib/async-jobs";
+export {
+	getBuiltinThemeProfile,
+	getBuiltinThemeSyntax,
+} from "./lib/builtin-themes";
 export { type ComposerPlaceholderInput, composerPlaceholder } from "./lib/composer-placeholder";
 export * from "./lib/download";
 export {
@@ -284,10 +288,6 @@ export {
 	springPhysics,
 	springProgress,
 } from "./lib/spring-motion";
-export {
-	getBuiltinThemeProfile,
-	getBuiltinThemeSyntax,
-} from "./lib/builtin-themes";
 export {
 	ACCENT_PRESETS,
 	type AccentPreference,

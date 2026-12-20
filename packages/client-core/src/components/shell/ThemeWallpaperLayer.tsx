@@ -84,9 +84,7 @@ export function ThemeWallpaperLayer({ surface, onPluginHomeLoadedChange }: Theme
 				<div className="gui-theme-wallpaper-column">
 					<img
 						className={`gui-theme-wallpaper-img gui-theme-wallpaper-img--column${
-							columnLayer.kind === "svg"
-								? " gui-theme-wallpaper-img--fill"
-								: " gui-theme-wallpaper-img--cover"
+							columnLayer.kind === "svg" ? " gui-theme-wallpaper-img--fill" : " gui-theme-wallpaper-img--cover"
 						}${columnLayer.rendering === "pixelated" ? " gui-theme-wallpaper-img--pixelated" : ""}`}
 						src={columnLayer.dataUrl}
 						alt=""

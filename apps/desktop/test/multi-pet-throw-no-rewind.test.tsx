@@ -53,19 +53,27 @@ describe("MultiPetStage throw continuity", () => {
 
 			// Fast drag + release to trigger a real ballistic throw rightward.
 			await act(async () => {
-				actorBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 40, clientY: 100 }));
+				actorBtn.dispatchEvent(
+					new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 40, clientY: 100 }),
+				);
 			});
 			simNow += 16;
 			await act(async () => {
-				actorBtn.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 60, clientY: 85 }));
+				actorBtn.dispatchEvent(
+					new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 60, clientY: 85 }),
+				);
 			});
 			simNow += 16;
 			await act(async () => {
-				actorBtn.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 84, clientY: 68 }));
+				actorBtn.dispatchEvent(
+					new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 84, clientY: 68 }),
+				);
 			});
 			simNow += 12;
 			await act(async () => {
-				actorBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerId: 1, clientX: 84, clientY: 68 }));
+				actorBtn.dispatchEvent(
+					new PointerEvent("pointerup", { bubbles: true, button: 0, pointerId: 1, clientX: 84, clientY: 68 }),
+				);
 			});
 
 			// 2 frames forward (well inside right wall, still moving right).

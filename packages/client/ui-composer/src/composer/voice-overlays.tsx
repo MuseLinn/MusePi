@@ -108,11 +108,7 @@ export function VoiceOverlays({ dictation, modelKey, dialog, showHint = false }:
 	return (
 		<>
 			{active && (
-				<div
-					className="gui-voice-dock"
-					data-phase={active.phase}
-					data-exiting={exiting ? "true" : undefined}
-				>
+				<div className="gui-voice-dock" data-phase={active.phase} data-exiting={exiting ? "true" : undefined}>
 					{active.phase !== "idle" ? (
 						<VoiceStatusStrip
 							phase={active.phase}

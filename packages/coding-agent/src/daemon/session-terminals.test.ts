@@ -3,8 +3,8 @@ import * as os from "node:os";
 import {
 	createTerminalPtyLauncher,
 	resolveDefaultTerminalShell,
-	sanitizeWindowsPowerShellEnv,
 	SessionTerminals,
+	sanitizeWindowsPowerShellEnv,
 	type TerminalLaunchRequest,
 	TerminalLimitError,
 	TerminalUserControlError,
@@ -241,7 +241,10 @@ describe("SessionTerminals", () => {
 			"C:\\custom\\bash.exe",
 		);
 
-		const ps51Env: Record<string, string> = { PSModulePath: "C:\\Users\\u\\Documents\\PowerShell\\Modules", PATH: "C:\\Windows" };
+		const ps51Env: Record<string, string> = {
+			PSModulePath: "C:\\Users\\u\\Documents\\PowerShell\\Modules",
+			PATH: "C:\\Windows",
+		};
 		sanitizeWindowsPowerShellEnv("win32", "powershell.exe", ps51Env);
 		expect(ps51Env.PSModulePath).toBeUndefined();
 		expect(ps51Env.PATH).toBe("C:\\Windows");

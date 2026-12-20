@@ -21,8 +21,8 @@ import {
 	PET_STAGE_MAX_STACK,
 	PET_STAGE_NIGHT_SLEEP_MS,
 	resolveHabitatForSeason,
-	sampleSlingshotTrajectory,
 	SEASON_ACCESSORY_PROPS,
+	sampleSlingshotTrajectory,
 	stackActorOnto,
 	stackDepthOf,
 	stepPetStage,
@@ -172,7 +172,11 @@ describe("pet-stage physics", () => {
 		expect(launched[0]!.vy).toBeGreaterThan(0);
 
 		// Downward trajectory hits ground y=0 then bounces upward (negative y after bounce).
-		const bank = sampleSlingshotTrajectory(60, -34, downShot.vx, downShot.vy, { thrownMinX: -120, maxX: 280, count: 10 });
+		const bank = sampleSlingshotTrajectory(60, -34, downShot.vx, downShot.vy, {
+			thrownMinX: -120,
+			maxX: 280,
+			count: 10,
+		});
 		const groundIdx = bank.findIndex(p => p.y === 0);
 		expect(groundIdx).toBeGreaterThanOrEqual(0);
 		expect(bank.slice(groundIdx + 1).some(p => p.y < 0)).toBe(true);

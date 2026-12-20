@@ -125,7 +125,11 @@ export function ContextMenu({
 									qa.onSelect?.();
 								}}
 							>
-								{qa.iconNode ? qa.iconNode : qa.icon ? <Icon name={qa.icon as never} className="h-3.5 w-3.5" /> : null}
+								{qa.iconNode ? (
+									qa.iconNode
+								) : qa.icon ? (
+									<Icon name={qa.icon as never} className="h-3.5 w-3.5" />
+								) : null}
 								<span className="truncate max-w-full">{qa.label}</span>
 							</button>
 						))}

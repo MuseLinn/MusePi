@@ -1960,7 +1960,7 @@ export function convertMessages(
 				let omittedImages = false;
 				for (const item of msg.content) {
 					if (item.type === "text") {
-						const text = item.text.toWellFormed();
+						const text = (item.text ?? "").toWellFormed();
 						if (text.trim().length === 0) continue;
 						content.push({
 							type: "text",

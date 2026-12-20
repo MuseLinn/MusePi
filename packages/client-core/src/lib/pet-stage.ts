@@ -92,12 +92,15 @@ export const DEFAULT_PET_STAGE_CONFIG: PetStageConfig = {
 
 export function readPetStageConfig(): PetStageConfig {
 	try {
-		if (typeof localStorage === "undefined") return { ...DEFAULT_PET_STAGE_CONFIG, cast: [...DEFAULT_PET_STAGE_CONFIG.cast] };
+		if (typeof localStorage === "undefined")
+			return { ...DEFAULT_PET_STAGE_CONFIG, cast: [...DEFAULT_PET_STAGE_CONFIG.cast] };
 		const raw = localStorage.getItem(PET_STAGE_STORAGE_KEY);
 		if (!raw) return { ...DEFAULT_PET_STAGE_CONFIG, cast: [...DEFAULT_PET_STAGE_CONFIG.cast] };
 		const parsed = JSON.parse(raw) as Partial<PetStageConfig>;
 		const cast = Array.isArray(parsed.cast)
-			? parsed.cast.filter((id): id is string => typeof id === "string" && id.startsWith("pixel:")).slice(0, PET_STAGE_MAX_CAST)
+			? parsed.cast
+					.filter((id): id is string => typeof id === "string" && id.startsWith("pixel:"))
+					.slice(0, PET_STAGE_MAX_CAST)
 			: [];
 		const habitat = PET_HABITAT_IDS.includes(parsed.habitat as PetHabitatId)
 			? (parsed.habitat as PetHabitatId)
@@ -122,9 +125,7 @@ export function writePetStageConfig(patch: Partial<PetStageConfig>): PetStageCon
 	const next: PetStageConfig = {
 		...current,
 		...patch,
-		cast: patch.cast
-			? patch.cast.filter(id => id.startsWith("pixel:")).slice(0, PET_STAGE_MAX_CAST)
-			: current.cast,
+		cast: patch.cast ? patch.cast.filter(id => id.startsWith("pixel:")).slice(0, PET_STAGE_MAX_CAST) : current.cast,
 	};
 	if (next.cast.length === 0) next.cast = [...DEFAULT_PET_STAGE_CONFIG.cast];
 	try {
@@ -144,7 +145,9 @@ export function writePetStageConfig(patch: Partial<PetStageConfig>): PetStageCon
 	return next;
 }
 
-export function applyPrismSpectrumAttributes(config: Pick<PetStageConfig, "prismSpectrum" | "prismRim"> = readPetStageConfig()): void {
+export function applyPrismSpectrumAttributes(
+	config: Pick<PetStageConfig, "prismSpectrum" | "prismRim"> = readPetStageConfig(),
+): void {
 	if (typeof document === "undefined") return;
 	document.documentElement.dataset.prismSpectrum = config.prismSpectrum;
 	document.documentElement.dataset.prismRim = config.prismRim ? "on" : "off";

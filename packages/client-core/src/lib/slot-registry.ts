@@ -24,8 +24,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { ExtensionWidgetArtifact } from "../widgets/extension-widgets";
 import { importCompiledModule } from "./artifact-module";
 import type { RpcClient } from "./rpc";
-import type { ResolvedPluginTheme } from "./theme-plugin";
 import { slotComponentsByPrefix, slotComponentsFor } from "./slot-core";
+import type { ResolvedPluginTheme } from "./theme-plugin";
 
 export interface SlotComponent {
 	slot: string;
@@ -399,7 +399,12 @@ function sameLightPayload(prev: ExtensionRegistryData, next: ExtensionRegistryDa
 	for (let i = 0; i < prev.extensions.length; i++) {
 		const a = prev.extensions[i]!;
 		const b = next.extensions[i]!;
-		if (a.id !== b.id || a.state !== b.state || a.disabledReason !== b.disabledReason || a.loadError !== b.loadError) {
+		if (
+			a.id !== b.id ||
+			a.state !== b.state ||
+			a.disabledReason !== b.disabledReason ||
+			a.loadError !== b.loadError
+		) {
 			return false;
 		}
 	}

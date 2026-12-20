@@ -194,7 +194,12 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 								);
 							});
 							onUpdate?.({
-								content: [{ type: "text", text: `Polling ${customConfig.label} task ${taskId} (${attempt}/${maxAttempts})…` }],
+								content: [
+									{
+										type: "text",
+										text: `Polling ${customConfig.label} task ${taskId} (${attempt}/${maxAttempts})…`,
+									},
+								],
 								details: {
 									taskId,
 									videoId: taskId,
@@ -211,8 +216,7 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 							const pollJson = (await pollResp.json().catch(() => null)) as Record<string, unknown> | null;
 							if (!pollResp.ok) continue;
 							videoUrl = extractVideoUrl(pollJson);
-							const rawStatus =
-								typeof pollJson?.status === "string" ? pollJson.status.trim().toLowerCase() : "";
+							const rawStatus = typeof pollJson?.status === "string" ? pollJson.status.trim().toLowerCase() : "";
 							if (videoUrl || rawStatus === "succeeded" || rawStatus === "completed") {
 								finalStatus = videoUrl ? "succeeded" : rawStatus || "succeeded";
 								break;
@@ -223,7 +227,7 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 									typeof pollJson?.error === "string"
 										? pollJson.error
 										: typeof (pollJson?.error as { message?: unknown } | undefined)?.message === "string"
-											? String((pollJson?.error as { message: string }).message)
+											? String((pollJson?.error as { message?: string } | undefined)?.message ?? "")
 											: `Task ${rawStatus}`;
 								break;
 							}

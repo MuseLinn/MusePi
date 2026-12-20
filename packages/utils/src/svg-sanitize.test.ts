@@ -160,7 +160,10 @@ describe("sanitizeWallpaperSvg", () => {
 
 	test("rejects unsafe CSS inside <style> and active SVG constructs", () => {
 		const cases: Array<[string, SvgSanitizeError]> = [
-			['<svg viewBox="0 0 100 100"><style>rect{fill:url(https://evil.test/x.svg)}</style></svg>', "forbidden-element"],
+			[
+				'<svg viewBox="0 0 100 100"><style>rect{fill:url(https://evil.test/x.svg)}</style></svg>',
+				"forbidden-element",
+			],
 			['<svg viewBox="0 0 100 100"><style>@import "https://evil.test/x.css";</style></svg>', "forbidden-element"],
 			['<svg viewBox="0 0 100 100"><style>/* comment */@import url(x);</style></svg>', "forbidden-element"],
 			['<svg viewBox="0 0 100 100"><style>rect{x:expression(alert(1))}</style></svg>', "forbidden-element"],

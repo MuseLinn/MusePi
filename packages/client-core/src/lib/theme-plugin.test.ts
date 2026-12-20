@@ -28,7 +28,7 @@ describe("theme plugin JSONC parser", () => {
 		expect(parsed).not.toBeNull();
 		expect(parsed?.id).toBe("amber-noir");
 		expect(parsed?.description).toBe("Inspired by https://example.test/palette");
-		expect((parsed?.seeds as Record<string, string>).primary).toBe("#e2a84b");
+		expect((parsed?.seeds as Record<string, string> | undefined)?.primary).toBe("#e2a84b");
 	});
 
 	test("returns null for malformed JSONC or non-object roots", () => {

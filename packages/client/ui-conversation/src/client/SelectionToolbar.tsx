@@ -705,7 +705,10 @@ export function SelectionToolbar({
 			// comment editor is open the click only discards the draft: the
 			// toolbar (and its captured quote) stays up.
 			const target = e.target;
-			if (target instanceof Element && (target.closest(".gui-select-pop") || target.closest(".gui-select-pop-comment"))) {
+			if (
+				target instanceof Element &&
+				(target.closest(".gui-select-pop") || target.closest(".gui-select-pop-comment"))
+			) {
 				return;
 			}
 			if (commentOpenRef.current && e.button !== 2) {

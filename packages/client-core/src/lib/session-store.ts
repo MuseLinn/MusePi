@@ -994,11 +994,7 @@ export class GuiSessionStore {
 		this.#emit();
 	}
 
-	#viewContainsOptimistic(pending: {
-		text: string;
-		images?: readonly unknown[];
-		requestIdentity?: string;
-	}): boolean {
+	#viewContainsOptimistic(pending: { text: string; images?: readonly unknown[]; requestIdentity?: string }): boolean {
 		const entries = this.#view.snapshot().entries;
 		const sig = `${pending.text}\u0000${pending.images?.length ?? 0}`;
 		for (let i = entries.length - 1; i >= Math.max(0, entries.length - 20); i -= 1) {

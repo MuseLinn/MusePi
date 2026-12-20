@@ -37,11 +37,11 @@ const FILTER_OPTIONS: Array<{ value: ShapeFilter; label: string }> = [
 	{ value: "shield", label: "高难" },
 ];
 
-const wrap180 = (deg: number): number => (((deg + 180) % 360) + 360) % 360 - 180;
+const wrap180 = (deg: number): number => ((((deg + 180) % 360) + 360) % 360) - 180;
 const easeOutBack = (t: number): number => {
 	const c1 = 1.70158;
 	const c3 = c1 + 1;
-	return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+	return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
 };
 
 function isReducedMotionOrPerf(): boolean {
@@ -91,12 +91,15 @@ function BadgeTile({
 	useEffect(() => {
 		if (!ready || locked || isReducedMotionOrPerf()) return;
 		let interval = 0;
-		const start = window.setTimeout(() => {
-			elRef.current?.glint?.();
-			interval = window.setInterval(() => {
-				if (!isReducedMotionOrPerf()) elRef.current?.glint?.();
-			}, 6000);
-		}, 900 + index * 460);
+		const start = window.setTimeout(
+			() => {
+				elRef.current?.glint?.();
+				interval = window.setInterval(() => {
+					if (!isReducedMotionOrPerf()) elRef.current?.glint?.();
+				}, 6000);
+			},
+			900 + index * 460,
+		);
 		return () => {
 			window.clearTimeout(start);
 			if (interval) window.clearInterval(interval);
@@ -434,7 +437,9 @@ export function AchievementBadgeGallery({
 							{/* @ts-expect-error custom element registered by vendored badgecraft-element.js */}
 							<badge-craft ref={backRef} class="gui-ach-dual__el" alt={`${badge.titleZh} 背面阴刻`} />
 						</div>
-						<div className="gui-ach-stage__hint">拖拽旋转翻面 · {activeFace === "back" ? "背面阴刻" : "正面珐琅"}</div>
+						<div className="gui-ach-stage__hint">
+							拖拽旋转翻面 · {activeFace === "back" ? "背面阴刻" : "正面珐琅"}
+						</div>
 					</div>
 
 					<div className="gui-ach-info">

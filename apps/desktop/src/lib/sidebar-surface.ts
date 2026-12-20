@@ -62,9 +62,7 @@ export function dockedPane(
 	if (panelId === "home") return panes.find(isHome) ?? null;
 	// Resident contributed panes (e.g. Bot lane) live inside a promoted
 	// `[data-contributed-panel]` wrapper rather than as direct `.gui-pane-side` children.
-	const promotedWrapper = root.querySelector<HTMLElement>(
-		':scope > [data-contributed-panel][data-promoted="true"]',
-	);
+	const promotedWrapper = root.querySelector<HTMLElement>(':scope > [data-contributed-panel][data-promoted="true"]');
 	if (promotedWrapper) {
 		return promotedWrapper.querySelector<HTMLElement>(":scope > .gui-pane-side") ?? promotedWrapper;
 	}

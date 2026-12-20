@@ -147,11 +147,14 @@ export async function generateSessionTitle(
 	const titleSystemPrompt = customSystemPrompt?.trim() || undefined;
 	// Follow the interface language (settings.locale): zh-CN titles are
 	// generated in Chinese (proper nouns / untranslatable task text aside).
+	// Always append onto the base title system prompt — never replace it with
+	// a bare language directive, or the model treats the user's message as a
+	// chat request instead of text to title.
 	const locale = settings.get("settings.locale") as string | undefined;
-	const effectiveSystem =
+	const languageDirective =
 		locale === "zh-CN"
-			? `${titleSystemPrompt ?? ""}\n\n# Language\nRespond in Chinese (简体中文). Write the title in Chinese unless the task text is in another language and consists of untranslatable proper nouns.`.trim()
-			: titleSystemPrompt;
+			? "# Language\nRespond in Chinese (简体中文). Write the title in Chinese unless the task text is in another language and consists of untranslatable proper nouns."
+			: undefined;
 	const tinyModel = settings.get("providers.tinyModel");
 	if (tinyModel === ONLINE_TINY_TITLE_MODEL_KEY) {
 		return generateTitleOnline(
@@ -162,7 +165,8 @@ export async function generateSessionTitle(
 			currentModel,
 			metadataResolver,
 			signal,
-			effectiveSystem,
+			titleSystemPrompt,
+			languageDirective,
 		);
 	}
 
@@ -180,16 +184,19 @@ export async function generateSessionTitle(
 		});
 		return null;
 	}
+	const localSystemPrompt = languageDirective
+		? `${titleSystemPrompt ?? TITLE_SYSTEM_PROMPT}\n\n${languageDirective}`
+		: titleSystemPrompt;
 	try {
 		let localTitle: string | null;
 		if (signal) {
 			localTitle = await tinyTitleClient.generate(
 				tinyModel,
 				firstMessage,
-				effectiveSystem ? { signal, systemPrompt: effectiveSystem } : { signal },
+				localSystemPrompt ? { signal, systemPrompt: localSystemPrompt } : { signal },
 			);
-		} else if (effectiveSystem) {
-			localTitle = await tinyTitleClient.generate(tinyModel, firstMessage, { systemPrompt: effectiveSystem });
+		} else if (localSystemPrompt) {
+			localTitle = await tinyTitleClient.generate(tinyModel, firstMessage, { systemPrompt: localSystemPrompt });
 		} else {
 			localTitle = await tinyTitleClient.generate(tinyModel, firstMessage);
 		}
@@ -221,6 +228,7 @@ export async function generateTitleOnline(
 	metadataResolver?: (provider: string) => Record<string, unknown> | undefined,
 	signal?: AbortSignal,
 	customSystemPrompt?: string,
+	languageDirective?: string,
 ): Promise<string | null> {
 	const model = getTitleModel(registry, settings, currentModel);
 	if (!model) {
@@ -234,7 +242,8 @@ export async function generateTitleOnline(
 	// scheme, but hosts that ignore or reject forced `tool_choice` then echoed
 	// the prompt's `{"title": ...}` JSON example verbatim as the session title;
 	// markers work uniformly everywhere.
-	const systemPrompt = titleSystemPrompt ? [titleSystemPrompt, TITLE_MARKER_INSTRUCTION] : [TITLE_SYSTEM_PROMPT];
+	const basePrompt = titleSystemPrompt ? [titleSystemPrompt, TITLE_MARKER_INSTRUCTION] : [TITLE_SYSTEM_PROMPT];
+	const systemPrompt = languageDirective ? [...basePrompt, languageDirective] : basePrompt;
 	const userMessage = formatTitleUserMessage(firstMessage);
 	const modelName = `${model.provider}/${model.id}`;
 	const modelContext = {

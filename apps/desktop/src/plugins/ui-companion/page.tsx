@@ -22,11 +22,11 @@ import {
 import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
 import { openNewChat } from "@musepi/client-core/src/lib/notification-nav";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
-import { PetStageSettingsSection } from "./pet-stage-section";
 import { SVG_MAX_BYTES_SINGLE, type SvgSanitizeError, sanitizeSvg, svgDataUrl } from "@musepi/pi-utils/svg-sanitize";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { prefillComposer } from "../../lib/composer-prefill";
+import { PetStageSettingsSection } from "./pet-stage-section";
 import "@musepi/client-ui-composer/src/i18n-companion-style";
 import {
 	artFormatForPackage,
@@ -617,33 +617,36 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 		}
 	}, []);
 
-	const onPixelRefImagePicked = useCallback(async (file: File) => {
-		setPixelRefError(null);
-		try {
-			const bitmap = await createImageBitmap(file);
-			const w = Math.min(256, Math.max(16, bitmap.width));
-			const h = Math.min(256, Math.max(14, bitmap.height));
-			const canvas = document.createElement("canvas");
-			canvas.width = w;
-			canvas.height = h;
-			const ctx = canvas.getContext("2d");
-			if (!ctx) throw new Error("canvas unavailable");
-			ctx.drawImage(bitmap, 0, 0, w, h);
-			bitmap.close?.();
-			const img = ctx.getImageData(0, 0, w, h);
-			const baseName = file.name.replace(/\.[^.]+$/, "").slice(0, 16) || "参考图像素宠物";
-			const draft = quantizeRgbaGridToPixelPet(img.data, w, h, { name: baseName, maxColors: 4 });
-			if (!draft) {
-				setPixelRefError("参考图未能识别出前景轮廓，请换一张背景更简洁的图片。");
-				return;
+	const onPixelRefImagePicked = useCallback(
+		async (file: File) => {
+			setPixelRefError(null);
+			try {
+				const bitmap = await createImageBitmap(file);
+				const w = Math.min(256, Math.max(16, bitmap.width));
+				const h = Math.min(256, Math.max(14, bitmap.height));
+				const canvas = document.createElement("canvas");
+				canvas.width = w;
+				canvas.height = h;
+				const ctx = canvas.getContext("2d");
+				if (!ctx) throw new Error("canvas unavailable");
+				ctx.drawImage(bitmap, 0, 0, w, h);
+				bitmap.close?.();
+				const img = ctx.getImageData(0, 0, w, h);
+				const baseName = file.name.replace(/\.[^.]+$/, "").slice(0, 16) || "参考图像素宠物";
+				const draft = quantizeRgbaGridToPixelPet(img.data, w, h, { name: baseName, maxColors: 4 });
+				if (!draft) {
+					setPixelRefError("参考图未能识别出前景轮廓，请换一张背景更简洁的图片。");
+					return;
+				}
+				openPixelEditor(draft);
+			} catch {
+				setPixelRefError("读取参考图失败，请确认是常见图片格式（PNG / JPG / WebP）。");
+			} finally {
+				if (pixelRefImgInputRef.current) pixelRefImgInputRef.current.value = "";
 			}
-			openPixelEditor(draft);
-		} catch {
-			setPixelRefError("读取参考图失败，请确认是常见图片格式（PNG / JPG / WebP）。");
-		} finally {
-			if (pixelRefImgInputRef.current) pixelRefImgInputRef.current.value = "";
-		}
-	}, [openPixelEditor]);
+		},
+		[openPixelEditor],
+	);
 	const [microReactions, setMicroReactions] = useState<boolean>(() => companionMicroReactionsEnabled());
 	const [subagentMinis, setSubagentMinis] = useState<boolean>(() => companionSubagentMinisEnabled());
 	const [sizeScale, setSizeScale] = useState<number>(() => companionScale());
@@ -1688,7 +1691,8 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										<AoraAvatar size={32} still />
 									) : selectedEntry?.pixelPet ? (
 										<AnimatedPixelPet pet={selectedEntry.pixelPet} state={studioMood} size={32} />
-									) : selectedEntry && (selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
+									) : selectedEntry &&
+										(selectedEntry.mode !== "vector" || selectedEntry.renderer !== "note") ? (
 										<SpriteSheetArt
 											mood="rest"
 											src={selectedEntry.src}
@@ -1725,11 +1729,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 											entry={entry}
 											selected={entry.id === selectedArtId}
 											onSelect={() => pickPet(entry.id)}
-											onEdit={
-												entry.pixelPet
-													? () => openPixelEditor(entry.pixelPet!)
-													: undefined
-											}
+											onEdit={entry.pixelPet ? () => openPixelEditor(entry.pixelPet!) : undefined}
 											editLabel="编辑像素"
 											onDelete={() => {
 												if (entry.mode === "pixel") {

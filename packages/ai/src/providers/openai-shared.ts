@@ -1737,7 +1737,7 @@ export function convertResponsesInputContent(
 	const { textBlocks, imageBlocks, omittedImages, omittedVideos } = partitionVisionContent(content, supportsImages);
 	const normalizedContent: ResponseInputContent[] = [];
 	for (const item of textBlocks) {
-		const raw = item.text.toWellFormed();
+		const raw = (item.text ?? "").toWellFormed();
 		const text = escapeControlTokens ? escapeHarmonyControlTokens(raw) : raw;
 		if (text.trim().length === 0) continue;
 		normalizedContent.push({

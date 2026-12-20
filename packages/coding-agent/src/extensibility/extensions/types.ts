@@ -28,12 +28,6 @@
  */
 
 import type { type as ArkType } from "@musepi/musepi-type";
-import type {
-	ThemeMode,
-	ThemeSeeds,
-	ThemeSyntaxTokens,
-	ThemeWallpaperSpec,
-} from "@musepi/pi-utils/ui-theme-schema";
 import type * as TypeBox from "@musepi/musepi-type/typebox";
 import type * as zod from "@musepi/musepi-type/zod";
 import type {
@@ -76,6 +70,7 @@ import type {
 	TUI,
 } from "@musepi/pi-tui";
 import type { logger as PiLogger } from "@musepi/pi-utils";
+import type { ThemeMode, ThemeSeeds, ThemeSyntaxTokens, ThemeWallpaperSpec } from "@musepi/pi-utils/ui-theme-schema";
 import type { AsyncJobManager } from "../../async/job-manager";
 import type { KeybindingsManager } from "../../config/keybindings";
 import type { ModelRegistry } from "../../config/model-registry";
