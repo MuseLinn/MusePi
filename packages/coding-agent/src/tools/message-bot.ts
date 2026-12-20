@@ -75,10 +75,19 @@ export function createMessageBotTool(handle: MessageBotHandle): CustomTool<typeo
 		label: "Message a bot",
 		loadMode: "essential",
 		description:
-			"Message another bot on this team. mode=ask when you need an answer to continue; mode=tell to hand on finished work (the receiver is woken); mode=note to leave a silent note the receiver reads next time it works — a note never wakes it and never starts a turn. When the receiver is busy, ask defaults to queue (its own turn after the current one; the reply is that new turn's answer) and tell defaults to queue too (no mid-turn redirect); pass when=now only to deliberately steer its current turn mid-flight (an ask then returns steered:true with the reply read from after the injection). The receiver does not see this conversation, so the message must stand alone.",
+			"Message another bot on this team. mode=ask when you need an answer to continue; mode=tell to hand on finished work (the receiver is woken); mode=note to leave a silent note the receiver reads next time it works — a note never wakes it and never starts a turn. When the receiver is busy, ask defaults to queue (its own turn after the current one; the reply is that new turn's answer) and tell defaults to queue too (no mid-turn redirect); pass when=now only to deliberately steer its current turn mid-flight (an ask then returns steered:true with the reply read from after the injection). The receiver does not see this conversation, so the message must stand alone. Note: the receiver's normal written reply stays in the bot-to-bot channel and is hidden from its 1v1 chat with the user; if you want the receiver to send a visible message directly to the user in its own 1v1 chat, ask it to call message_user (not send_notification, which only posts to the top-right notification bell).",
 		parameters: messageBotSchema,
 		approval: () => ({ tier: "write", policy: "allow" }),
-		async execute(toolCallId: string, params: BotMessageParams): Promise<AgentToolResult<unknown, unknown>> {
+		async execute(
+			toolCallId: string,
+			params: BotMessageParams,
+			_onUpdate?: unknown,
+			_ctx?: unknown,
+			signal?: AbortSignal,
+		): Promise<AgentToolResult<unknown, unknown>> {
+			if (signal?.aborted) {
+				return textResult({ ok: false, error: "cancelled by user" });
+			}
 			const sender = handle.sender();
 			if (!sender) {
 				return textResult({
@@ -96,7 +105,7 @@ export function createMessageBotTool(handle: MessageBotHandle): CustomTool<typeo
 				return textResult({ ok: false, error: "this session belongs to that bot; message another one" });
 			}
 
-			const sent = await handle.send({
+			const sendPromise = handle.send({
 				botId: target.botId,
 				mode: params.mode,
 				message,
@@ -106,6 +115,25 @@ export function createMessageBotTool(handle: MessageBotHandle): CustomTool<typeo
 				// a retried tool call with the same id dedupes receiver-side.
 				requestIdentity: toolCallId,
 			});
+			let onAbort: (() => void) | undefined;
+			const sent = signal
+				? await Promise.race([
+						sendPromise,
+						new Promise<null>(resolve => {
+							if (signal.aborted) {
+								resolve(null);
+								return;
+							}
+							onAbort = () => resolve(null);
+							signal.addEventListener("abort", onAbort, { once: true });
+						}),
+					]).finally(() => {
+						if (onAbort) signal.removeEventListener("abort", onAbort);
+					})
+				: await sendPromise;
+			if (!sent) {
+				return textResult({ ok: false, error: "cancelled by user" });
+			}
 			return textResult({
 				ok: true,
 				to: target,

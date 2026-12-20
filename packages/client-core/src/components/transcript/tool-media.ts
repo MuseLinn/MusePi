@@ -27,6 +27,7 @@ const ARTIFACT_TOOLS: ReadonlySet<string> = new Set([
 	"schedule_task",
 	"notify_user",
 	"message_bot",
+	"message_user",
 	"library",
 ]);
 

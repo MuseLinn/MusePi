@@ -247,6 +247,7 @@ import type { CollabToolHandle } from "../tools/collab";
 import { computerHolders } from "../tools/computer/holder";
 import { createManageBotProfileTool } from "../tools/manage-bot-profile";
 import { createMessageBotTool, type MessageBotHandle } from "../tools/message-bot";
+import { createMessageUserTool } from "../tools/message-user";
 import { createPluginManagerTools, type PluginManagementHandle } from "../tools/plugin-manager";
 import { createReactTool } from "../tools/react";
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
@@ -3144,6 +3145,7 @@ export class DaemonSessionHost {
 				resolve: target => this.#resolveBotTargetFor(target, self),
 				send: input => this.sendBotMessage({ ...input, fromBotId: self }),
 			}),
+			createMessageUserTool(),
 			// Quiet emoji feedback on this session's messages (W372).
 			createReactTool({
 				react: input => this.reactAsBot(self, input),
@@ -3361,6 +3363,7 @@ export class DaemonSessionHost {
 					if (newline >= 0 && content.startsWith("[") && content.lastIndexOf("]", newline) >= 0) {
 						text = content.slice(newline + 1);
 					}
+					text = text.replace(/\n*<bot_message_guidance>[\s\S]*?<\/bot_message_guidance>\s*$/g, "").trimEnd();
 					if (!text.trim()) continue;
 					const at =
 						Date.parse(typeof entry.timestamp === "string" ? entry.timestamp : "") ||
@@ -3498,7 +3501,15 @@ export class DaemonSessionHost {
 
 		const senderName = botNameForListing(input.fromBotId, this.agentDir()) ?? input.fromBotId;
 		const header = input.context ? `[${senderName} · ${input.context}]` : `[${senderName}]`;
-		const body = `${header}${String.fromCharCode(10)}${input.message}`;
+		const guidance =
+			input.mode === "ask"
+				? `This message is from teammate bot ${senderName} (id: ${input.fromBotId}), not from the user. Your normal written reply is automatically returned to ${senderName} and hidden from your 1v1 chat with the user. If the user should directly see a message or greeting in your 1v1 chat, call message_user (or ask_user if you need the user's input); do not use send_notification for 1v1 chat messages.`
+				: input.mode === "tell"
+					? `This message is from teammate bot ${senderName} (id: ${input.fromBotId}), not from the user. Your normal written reply stays hidden from your 1v1 chat with the user and is not returned to ${senderName} (use message_bot if ${senderName} needs a reply). If the user should directly see an update or greeting in your 1v1 chat, call message_user (or ask_user if you need the user's input); do not use send_notification for 1v1 chat messages.`
+					: "";
+		const body = guidance
+			? `${header}\n${input.message}\n\n<bot_message_guidance>\n${guidance}\n</bot_message_guidance>`
+			: `${header}\n${input.message}`;
 
 		if (input.mode === "note") {
 			// Silent: no turn. The receiver reads it the next time it works.
@@ -3577,7 +3588,14 @@ export class DaemonSessionHost {
 			if (reply) await this.#tryRecordBotDmLine(input.botId, input.fromBotId, reply);
 			return { delivered: true, woke: true, steered: true, ...(reply ? { reply } : {}) };
 		}
-		const reply = this.#lastAssistantReplyAfter(sessionId, baseline);
+		// Scope the reply strictly to the turn started by this bot-message
+		// injection (stopping at the next user entry) so a concurrent human
+		// turn's reply can never leak into the DM room timeline.
+		const injectedSeq = this.#firstUserSeqAfter(sessionId, baseline, input);
+		const reply =
+			injectedSeq !== undefined
+				? this.#assistantReplyAfterUserSeq(sessionId, injectedSeq)
+				: this.#lastAssistantReplyAfter(sessionId, baseline);
 		if (reply) await this.#tryRecordBotDmLine(input.botId, input.fromBotId, reply);
 		return { delivered: true, woke: true, ...(reply ? { reply } : {}) };
 	}
@@ -4993,17 +5011,74 @@ export class DaemonSessionHost {
 			};
 		}
 		const working = presence.working;
-		const messages = this.#store.messagesFor(sessionId, 20, true);
 		let text = "";
 		let updatedAt = 0;
-		for (let index = messages.length - 1; index >= 0; index -= 1) {
-			const message = messages[index];
-			if (message?.role !== "assistant") continue;
-			const flat = message.content.replace(/\s+/g, " ").trim();
-			if (flat.length === 0) continue;
-			text = flat;
-			updatedAt = typeof message.timestamp === "number" ? message.timestamp : 0;
-			break;
+		// Skip assistant replies from bot-to-bot exchange turns (ds-bot
+		// exchangeTurns / rakazo includePeerRuns: false parity): a reply spoken
+		// to another bot belongs to their DM overlay, never as this bot's 1v1
+		// sidebar preview for the human.
+		const entries = this.#entriesOfSession(sessionId);
+		if (entries.length > 0) {
+			let inBotExchange = false;
+			for (const entry of entries) {
+				if (entry.type !== "message") continue;
+				const msg = entry.message as
+					| { role?: unknown; content?: unknown; timestamp?: unknown; displayContext?: unknown }
+					| undefined;
+				if (!msg) continue;
+				if (msg.role === "user") {
+					const contexts = Array.isArray(msg.displayContext)
+						? msg.displayContext
+						: msg.displayContext
+							? [msg.displayContext]
+							: [];
+					inBotExchange = contexts.some(
+						c => c !== null && typeof c === "object" && (c as { kind?: unknown }).kind === "bot-message",
+					);
+					continue;
+				}
+				if (msg.role !== "assistant") continue;
+				if (inBotExchange) {
+					// Normal replies during bot-to-bot turns stay hidden from the 1v1 preview,
+					// but an explicit `message_user` call IS a direct 1v1 message to the user.
+					const blocks = Array.isArray(msg.content) ? msg.content : [];
+					for (const block of blocks) {
+						if (typeof block !== "object" || block === null) continue;
+						const b = block as { type?: unknown; name?: unknown; arguments?: unknown };
+						if (b.type !== "toolCall" || b.name !== "message_user") continue;
+						const rawMsg =
+							typeof b.arguments === "object" && b.arguments !== null
+								? (b.arguments as { message?: unknown }).message
+								: undefined;
+						const direct = typeof rawMsg === "string" ? rawMsg.replace(/\s+/g, " ").trim() : "";
+						if (direct.length === 0) continue;
+						text = direct;
+						updatedAt =
+							typeof msg.timestamp === "number"
+								? msg.timestamp
+								: Date.parse(typeof entry.timestamp === "string" ? entry.timestamp : "") || 0;
+					}
+					continue;
+				}
+				const flat = flattenStoreContent(msg.content).replace(/\s+/g, " ").trim();
+				if (flat.length === 0) continue;
+				text = flat;
+				updatedAt =
+					typeof msg.timestamp === "number"
+						? msg.timestamp
+						: Date.parse(typeof entry.timestamp === "string" ? entry.timestamp : "") || 0;
+			}
+		} else {
+			const messages = this.#store.messagesFor(sessionId, 20, true);
+			for (let index = messages.length - 1; index >= 0; index -= 1) {
+				const message = messages[index];
+				if (message?.role !== "assistant") continue;
+				const flat = message.content.replace(/\s+/g, " ").trim();
+				if (flat.length === 0) continue;
+				text = flat;
+				updatedAt = typeof message.timestamp === "number" ? message.timestamp : 0;
+				break;
+			}
 		}
 		if (!text && !working && waitingFor.length === 0) return null;
 		return {

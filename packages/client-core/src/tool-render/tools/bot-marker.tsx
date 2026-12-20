@@ -26,7 +26,6 @@ import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
 import { botFace } from "../../lib/bot-face";
 import { tintFromText } from "../../lib/bot-tints";
-import { morphSurfaceFrom } from "../../lib/view-transition.js";
 import type { ToolRenderHost } from "../types";
 import { isRecord, str } from "../util";
 
@@ -67,22 +66,12 @@ export function BotMessageMarker({
 	const received = direction === "received";
 	const canOpen = host?.openBotDm !== undefined && selfId !== undefined && selfId.length > 0 && peerId.length > 0;
 
-	const open = (el: HTMLElement): void => {
+	const open = (): void => {
 		if (!canOpen || !selfId) return;
-		// Prefer the shared-element morph into the DM head; the helper falls
-		// back to a plain update where view transitions are unavailable, so
-		// navigation lands either way. The update stays pending until the
-		// DM session is on screen (plus two frames for its head to mount),
-		// so the transition's new snapshot actually has the capsule.
-		morphSurfaceFrom(
-			el,
-			BOT_MARKER_TRANSITION,
-			async () => {
-				await host!.openBotDm!(selfId, peerId);
-				await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-			},
-			{ surfaceOnly: true, extraClass: "gui-vt-bot-marker" },
-		);
+		// Open the two-bot DM directly as a floating overlay on the host;
+		// the top avatar island stays mounted and springs smoothly from the
+		// current bot island into the two-bot DM island via useMorphWidth.
+		void host!.openBotDm!(selfId, peerId);
 	};
 	// Also stamp the name so CSS can scope capsule styles per scene class.
 	const inner = (
@@ -115,7 +104,7 @@ export function BotMessageMarker({
 					data-bot-marker=""
 					data-bot-marker-peer={peerId}
 					title={peerName}
-					onClick={e => open(e.currentTarget)}
+					onClick={() => open()}
 				>
 					{inner}
 				</button>

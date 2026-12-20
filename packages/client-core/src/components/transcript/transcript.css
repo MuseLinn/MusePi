@@ -6064,8 +6064,15 @@ a.tr-tool-search-title:hover {
  * selector could never match there). A marker capsule row is not a bubble:
  * capped at the bubble width and left-aligned in its spanned track, its
  * pill landed ~68px off the column centre. */
-.tr-root[data-message-layout="bubble"] .tr-row--custom:has(.bot-marker-row) .tr-body {
+.tr-root[data-message-layout="bubble"] .tr-row--custom:has(.bot-marker-row) .tr-body,
+.tr-root[data-message-layout="bubble"] .tr-row--assistant:has(.bot-marker-row) .tr-body {
 	max-width: none;
+}
+.tr-root[data-message-layout="bubble"]
+	.tr-row--assistant:has(.bot-marker-row)
+	.tr-body
+	> :where(.tr-prose, .tr-markdown, .tr-text, .tr-md) {
+	max-width: calc(var(--message-w, 78) * 1%);
 }
 /* The surface belongs on the model's text block (.tr-md on real rows),
  * scoped to assistant rows so the user's own accent-washed bubble keeps
@@ -7560,8 +7567,17 @@ a.tr-tool-search-title:hover {
  * row's body spans the full row width so the pill lands on the root centre.
  * The double :has keeps this above the empty-gutter placement rules
  * (`:has(> .tr-gutter:empty) … grid-column: 2`) that would otherwise win. */
-.tr-row--custom:has(> .tr-gutter:empty):has(.bot-marker-row) .tr-body {
+.tr-row--custom:has(> .tr-gutter:empty):has(.bot-marker-row) .tr-body,
+.tr-row--assistant:has(.bot-marker-row):not(
+		:has(.tr-md, .tr-prose, .tr-markdown, .tr-text, .tr-think, .tv-card, .tr-secret-line, .tr-widget, .tr-file-card, .tr-img-stack)
+	)
+	.tr-body {
 	grid-column: 1 / -1;
+	max-width: none;
+}
+.tr-row--assistant:has(.bot-marker-row) .tr-tools:has(.bot-marker-row) {
+	align-self: stretch;
+	width: 100%;
 }
 .bot-marker {
 	display: inline-flex;

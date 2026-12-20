@@ -3300,10 +3300,50 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				if (block.type === "toolCall") callIds.add(block.id);
 			}
 		}
+		// Bot-to-bot exchange isolation (rakazo foldPeerReplies / ds-bot
+		// exchangeTurns parity): in a bot's 1v1 human chat, an incoming
+		// `bot-message` renders as its centered receipt capsule (clickable into
+		// the two-bot DM overlay), while the bot's own assistant reply(ies) to
+		// that peer message stay inside the DM overlay instead of polluting the
+		// human chat transcript. Interactive user-input calls (`ask`,
+		// `request_secret`) and errors stay visible so the human is never locked
+		// out of a question or failure.
+		const hiddenBotExchangeIdxs = new Set<number>();
+		if (botChat && !directRoom) {
+			let inBotExchange = false;
+			for (let i = 0; i < entries.length; i++) {
+				const entry = entries[i]!;
+				if (entry.type !== "message") continue;
+				if (entry.message.role === "user") {
+					inBotExchange = normalizeDisplayContexts(entry.message.displayContext).some(
+						c => c.kind === "bot-message",
+					);
+					continue;
+				}
+				if (!inBotExchange) continue;
+				if (entry.message.role === "assistant") {
+					const hasHumanCard = entry.message.content.some(
+						block =>
+							block.type === "toolCall" &&
+							(block.name === "ask" ||
+								block.name === "ask_user" ||
+								block.name === "request_secret" ||
+								block.name === "notify_user" ||
+								block.name === "message_user" ||
+								block.name === "message_bot"),
+					);
+					const isError = entry.message.stopReason === "error";
+					if (!hasHumanCard && !isError) {
+						hiddenBotExchangeIdxs.add(i);
+					}
+				}
+			}
+		}
 		const rows: RenderRow[] = [];
 		entries.forEach((entry, index) => {
+			if (hiddenBotExchangeIdxs.has(index)) return;
 			const fold = foldByHeader.get(index);
-			if (fold !== undefined) {
+			if (fold !== undefined && !hiddenBotExchangeIdxs.has(fold.endIdx)) {
 				// The key carries the open state: this row's height depends on it.
 				rows.push({
 					kind: "fold",
@@ -3352,7 +3392,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			rows.push({ kind: "entry", entryIdx: index, key: entryViewKey(entry, index) });
 		});
 		return rows;
-	}, [entries, foldOpenOf, folds, runsExpanded, thinkingGroups, toolRuns, liveTrim, liveFromIdx]);
+	}, [botChat, directRoom, entries, foldOpenOf, folds, runsExpanded, thinkingGroups, toolRuns, liveTrim, liveFromIdx]);
 	// A row that appears after the first paint rises in once; rows that scroll
 	// into the virtual window were already known and stay still. The session
 	// switch re-primes without animating the whole history.
@@ -4535,7 +4575,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 						fold={row.fold}
 						open={foldOpenOf(row.fold)}
 						onToggle={head => toggleFold(foldKeyOf(row.fold), !foldOpenOf(row.fold), head)}
-						startTs={entries[row.fold.startIdx]?.timestamp}
+						startTs={entries[row.fold.startIdx]?.timestamp ?? entries[row.fold.headerIdx]?.timestamp}
 						detail={detail}
 						onOpenTrace={
 							onOpenTrace === undefined

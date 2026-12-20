@@ -2095,7 +2095,7 @@ export function AssistantBody({
 				// inside a closed fold's text-only reply row. Without this the sender
 				// never saw the DM capsule while the receiver still got the received
 				// one. A failed/refused call still falls back to the reason card.
-				const botMessageEvent = block.name === "message_bot";
+				const botMessageEvent = block.name === "message_bot" || block.name === "message_user";
 				// Caller-decided: Transcript passes `toolPolicy` per row, so
 				// an EXPANDED 活动 row always shows its process while the setting
 				// still hides it everywhere else (including the live round).
@@ -2243,7 +2243,7 @@ export function hasVisibleAssistantBody(
 				// `message_bot` is a conversation-event capsule, not process: it stays
 				// visible in a bot lane even with hidden tool activity or in a closed
 				// fold's text-only reply (same rule as AssistantBody).
-				if (block.name === "message_bot") return true;
+				if (block.name === "message_bot" || block.name === "message_user") return true;
 				const produced = opts.results.get(block.id);
 				if (!toolRowHidden(opts.toolPolicy, produced)) return true;
 				if (opts.textOnly && resultPicturesOf(produced).length > 0) return true;

@@ -285,6 +285,18 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 	if (name === "notify_user" && !mediaOnly) {
 		return <ProgressUpdate args={args} running={running} timestamp={timestamp} />;
 	}
+	// `message_user` is a direct 1v1 chat message sent by a bot during a
+	// bot-to-bot or background turn: render as clean chat prose, no tool chrome.
+	if (name === "message_user" && !mediaOnly) {
+		const record = typeof args === "object" && args !== null ? (args as Record<string, unknown>) : null;
+		const text = record !== null && typeof record.message === "string" ? record.message.trim() : "";
+		if (!text) return null;
+		return (
+			<div className="tr-direct-user-msg">
+				<Markdown text={text} repair="off" />
+			</div>
+		);
+	}
 	// A bot message is a transcript EVENT, not process: the centered marker
 	// renders in the flow itself (never folded into a round), and the
 	// artifact-row exemption in round-collapse keeps its row visible beside
