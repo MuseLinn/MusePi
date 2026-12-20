@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme-banner.png" width="1280" alt="MusePi — your AI partner, more than writing code">
+  <img src="assets/readme-banner.gif" width="1200" alt="MusePi — your AI partner, more than writing code">
 </p>
 
 <p align="center">
@@ -20,6 +20,14 @@
 
 <p align="center">
   <em>English | <a href="README.zh-CN.md">中文</a></em>
+</p>
+
+<p align="center">
+  <a href="https://muselinn.github.io/MusePi/">Website</a> ·
+  <a href="https://muselinn.github.io/MusePi/#companions">Companions</a> ·
+  <a href="https://muselinn.github.io/MusePi/docs/">Docs</a> ·
+  <a href="https://muselinn.github.io/MusePi/changelog.html">Changelog</a> ·
+  <a href="https://github.com/MuseLinn/MusePi/releases">Releases</a>
 </p>
 
 ---
@@ -75,7 +83,7 @@ Stable releases also publish the public workspace packages to npm. Install the C
 - **Customizable shell:** theme, accent, density, liquid-glass surfaces, Knowledge Work / Software Engineering interface layouts, shared pointer-light 1px edge glow, smooth CodeMirror typing caret, GPU energy thinking slider with brand tinting, command palette, configurable shortcuts, right-side surfaces, terminal tabs, and a managed in-app browser.
 - **Usage insights and onboarding:** collapsible empty-state stats card with classic-book token equivalents, total/billable token scope, linear quota-depletion forecasts, click-to-focus model trends, and an animated interactive setup guide.
 - **Voice, privacy, and notifications:** streaming dictation in composers, Windows hold-to-talk, per-session persistent/incognito/temporary memory modes, and an in-memory notification center that keeps toast history for the application session.
-- **Desktop companion:** animated vector, pixel-pet (with built-in custom pixel editor and JSON import/export), and spritesheet pets, non-persistent typing/workflow micro-reactions, caret-anchored seasonal snow shedding, status bubbles, tray controls, and cross-window activity updates.
+- **Desktop companion:** complete 3-mode system — the redesigned champagne-gold MusePi brand spritesheet (8×9 RGBA grid), 6 built-in minimal pixel pets (starting with **Miu / 缪灵**, plus custom pixel editor and JSON import/export), and accent-tinted vector body contours — with non-persistent typing/workflow micro-reactions, caret-anchored seasonal snow shedding, status bubbles, tray controls, and cross-window activity updates.
 - **Capability center:** manage skills, plugins, and marketplace packages. Official modules and external packages use the Cordis lifecycle and shared component availability rather than separate package switches.
 - **Remote access:** collaborate through encrypted links, connect remote daemon instances, and use mobile clients to manage sessions.
 - **Bot lane and automations:** bot teams with a main bot, pinned sections, direct messages and group rooms; four code-mode tiers (off / hybrid / script / code-only) plus follow-global; routines with schedule and watch triggers; per-bot computer-operation tiers and graduated preset templates.
@@ -182,6 +190,8 @@ MusePi's architecture and interface draw on ideas from several open-source proje
 
 These are design references (unless marked as direct upstream or consumed dependencies). MusePi versions independently, and the code, documentation, and defaults in this repository are its own.
 
-## License
+## License & custom work
 
 MusePi is released under the [Apache License 2.0](LICENSE). It is a fork of the MIT-licensed pi project, so the upstream notice is retained in [NOTICE](NOTICE) and [LICENSES/MIT-pi.txt](LICENSES/MIT-pi.txt). The MusePi name and logo are not licensed under Apache-2.0.
+
+All core capabilities are free and open source now; any future commercial plans are TBD. For custom workflows, plugin integrations, or private deployments, email [universe_yuan@icloud.com](mailto:universe_yuan@icloud.com).

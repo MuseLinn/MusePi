@@ -11,7 +11,18 @@
   var latestStats = null;
   var companionsData = null;
   var petState = "idle";
-  var selectedCompanionKey = "pixel:musepi";
+  var selectedCompanionKey = "sprite:musepi";
+  var SPRITE_MUSEPI = {
+    kind: "sprite",
+    key: "sprite:musepi",
+    id: "sprite:musepi",
+    data: {
+      nameZh: "MusePi",
+      nameEn: "MusePi",
+      tagZh: "重绘品牌雪碧图 · 8×9 帧 2048×2304 RGBA（支持全部桌面端状态）",
+      tagEn: "Redesigned brand spritesheet · 8×9 grid 2048×2304 RGBA",
+    },
+  };
 
   function lang() {
     return window.MPI18N ? window.MPI18N.lang() : "zh";
@@ -403,6 +414,7 @@
   }
 
   function findCompanion(key) {
+    if (key === "sprite:musepi") return SPRITE_MUSEPI;
     if (!companionsData) return null;
     if (key.indexOf("vector:") === 0) {
       var vid = key.slice(7);
@@ -433,7 +445,7 @@
   function renderPetParade() {
     if (!petParade || !companionsData) return;
     var isEn = lang() === "en";
-    var roster = []
+    var roster = [SPRITE_MUSEPI]
       .concat(companionsData.pixelPets.map(function (p) { return { kind: "pixel", key: p.id, id: p.id, data: p }; }))
       .concat(companionsData.vectorBodies.map(function (b) { return { kind: "vector", key: "vector:" + b.id, id: "vector:" + b.id, data: b }; }));
 
@@ -443,14 +455,18 @@
       var name = isEn ? item.data.nameEn : item.data.nameZh;
       var delay = (-0.37 * idx).toFixed(2) + "s";
       var dur = petState === "idle" ? (2.8 + (idx % 4) * 0.38).toFixed(2) + "s" : (0.76 + (idx % 3) * 0.1).toFixed(2) + "s";
-      var glyph = item.id === "pixel:musepi" || item.id === "vector:sphere" ? "♪" : item.id === "pixel:deepy" ? "·" : "✦";
-      var art = item.kind === "pixel" ? renderPixelSvg(item.data, petState) : renderVectorSvg(item.data, petState);
+      var glyph = item.id === "pixel:musepi" || item.id === "vector:sphere" || item.id === "sprite:musepi" ? "♪" : item.id === "pixel:deepy" ? "·" : "✦";
+      var art = item.kind === "sprite"
+        ? '<span class="mp-pet-sheet" aria-hidden="true"></span>'
+        : item.kind === "pixel"
+          ? renderPixelSvg(item.data, petState)
+          : renderVectorSvg(item.data, petState);
       var sel = item.key === selectedCompanionKey ? " is-selected" : "";
+      var spriteSkipNote = item.kind === "sprite" ? "" : '<span class="mp-pet-note" aria-hidden="true">' + glyph + '</span><span class="mp-pet-zzz" aria-hidden="true">zZ</span>';
       return '<button class="mp-pet-actor' + sel + '" type="button" data-actor-key="' + escapeHtml(item.key) + '" style="--delay:' + delay + ";--dur:" + dur + '">' +
         '<span class="mp-pet-shadow" aria-hidden="true"></span>' +
         '<span class="mp-pet-sprite-wrap">' +
-          '<span class="mp-pet-note" aria-hidden="true">' + glyph + "</span>" +
-          '<span class="mp-pet-zzz" aria-hidden="true">zZ</span>' +
+          spriteSkipNote +
           art +
         "</span>" +
         '<span class="mp-pet-name">' + escapeHtml(name) + "</span>" +

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme-banner.png" width="1280" alt="MusePi — 你的 AI 搭档，不止写代码">
+  <img src="assets/readme-banner.gif" width="1200" alt="MusePi — 你的 AI 搭档，不止写代码">
 </p>
 
 <p align="center">
@@ -20,6 +20,14 @@
 
 <p align="center">
   <em><a href="README.md">English</a> | 中文</em>
+</p>
+
+<p align="center">
+  <a href="https://muselinn.github.io/MusePi/">官网</a> ·
+  <a href="https://muselinn.github.io/MusePi/#companions">伙伴舞台</a> ·
+  <a href="https://muselinn.github.io/MusePi/docs/">文档</a> ·
+  <a href="https://muselinn.github.io/MusePi/changelog.html">更新日志</a> ·
+  <a href="https://github.com/MuseLinn/MusePi/releases">Releases</a>
 </p>
 
 ---
@@ -75,7 +83,7 @@ bun run musepi
 - **可定制界面：** 主题、强调色、密度、液态玻璃表面、知识工作／软件工程双界面布局、共享指针光效总线与 1px 边缘近场高光、CodeMirror 平滑打字光标、带品牌微着色与星尘能量层的思考等级滑块、命令面板、可配置快捷键、右侧面板、终端标签页和受管内置浏览器。
 - **用量洞察与交互引导：** 可折叠的空态统计卡片、经典书目 Token 等效换算、总计／计费口径切换、线性配额耗尽预测、点击模型联动聚焦趋势，以及带方向动画与实时预览的交互式引导。
 - **语音、隐私与通知：** 输入框内流式听写、Windows 按住说话、会话级普通／隐身／临时记忆模式，以及在当前应用会话内保留 toast 历史的内存通知中心。
-- **桌面伙伴：** 支持矢量形象、像素宠物（内置在线像素编辑器与 JSON 导入导出）和雪碧图三类伙伴，支持非持久化打字／工作流微反应、跟随光标落点的冬季震雪、状态气泡、托盘控制和跨窗口活动更新。
+- **桌面伙伴：** 完整的三种形态伙伴系统——全新重绘的香槟金 MusePi 品牌雪碧图（8×9 RGBA 网格）、6 款内置极简像素精灵（含品牌精灵**缪灵**、内置在线像素编辑器与 JSON 导入导出）以及可随主题换肤的矢量轮廓；支持非持久化打字／工作流微反应、跟随光标落点的冬季震雪、状态气泡、托盘控制和跨窗口活动更新。
 - **能力中心：** 管理技能、插件和市场软件包。官方模块与外部软件包共用 Cordis 生命周期和组件可用性，不维护第二套软件包开关。
 - **远程访问：** 通过加密链接协作、连接远程 daemon 实例，并使用移动客户端管理会话。
 - **Bot 车道与自动化：** 主 bot、置顶分区、bot 间私聊与群聊房间组成的 bot 团队；代码模式四档（关/混合/脚本/仅代码），另可跟随全局；计划与监听多触发器的例行任务；per-bot 电脑操控档位与分级预设模板。
@@ -182,6 +190,8 @@ MusePi 的架构与交互借鉴了若干开源项目的公开设计。感谢这�
 
 除标明为上游分支或直接依赖的项目外，以上仅作设计参考。MusePi 独立发版，本仓库的代码、文档与默认值均为自有实现。
 
-## 许可证
+## 许可证与定制合作
 
 MusePi 以 [Apache License 2.0](LICENSE) 发布。它是 MIT 许可的 pi 项目的分支，上游声明保留在 [NOTICE](NOTICE) 与 [LICENSES/MIT-pi.txt](LICENSES/MIT-pi.txt)。MusePi 名称与标识不在 Apache-2.0 的授权范围内。
+
+当前核心能力全部开源免费，后续商业方案待定。如需工作流定制、插件集成或私有化部署，欢迎邮件联系 [universe_yuan@icloud.com](mailto:universe_yuan@icloud.com)。

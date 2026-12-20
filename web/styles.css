@@ -593,8 +593,8 @@ body.mp-menu-open .mp-nav-toggle span:nth-child(3) { transform: translateY(-6.8p
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
-  gap: 16px 8px;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 16px 6px;
   align-items: end;
 }
 .mp-pet-actor {
@@ -652,6 +652,32 @@ body.mp-menu-open .mp-nav-toggle span:nth-child(3) { transform: translateY(-6.8p
 .mp-pet-svg { width: 58px; height: 54px; display: block; overflow: visible; }
 .mp-pet-svg--pixel { shape-rendering: crispEdges; }
 .mp-pet-svg--vector { width: 56px; height: 56px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.4)); }
+
+.mp-pet-sheet {
+  width: 64px;
+  height: 64px;
+  background-image: url("./assets/musepi-sprite-4x4.webp");
+  background-size: 256px 256px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  animation: mp-sheet-cycle 1.8s steps(4) infinite;
+}
+.mp-pet-stage[data-state="working"] .mp-pet-sheet {
+  background-position-y: -64px;
+  animation-duration: 1.0s;
+}
+.mp-pet-stage[data-state="happy"] .mp-pet-sheet {
+  background-position-y: -128px;
+  animation-duration: 0.9s;
+}
+.mp-pet-stage[data-state="sleep"] .mp-pet-sheet {
+  background-position-y: -192px;
+  animation-duration: 2.6s;
+}
+@keyframes mp-sheet-cycle {
+  from { background-position-x: 0; }
+  to { background-position-x: -256px; }
+}
 
 .mp-pet-zzz {
   position: absolute;

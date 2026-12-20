@@ -90,17 +90,17 @@
     "mock.tui.replay": "Replay",
     "mock.tui.prompt": "Deploy now, or hop back to the desktop window to review?",
 
-    "pet.kicker": "Companions",
-    "pet.h2": "Miu and vector orbs, alive as you work",
+    "pet.kicker": "Companions · 3 systems",
+    "pet.h2": "Spritesheet, pixel sprites & vector orbs — all built in",
     "pet.desc":
-      "No blurry legacy spritesheets: 6 crisp minimal pixel sprites and accent-tinted vector contours rendered live as SVG, reacting to idle, working, happy and sleep.",
+      "One complete companion system across three styles: the redesigned MusePi brand spritesheet, 6 crisp pixel sprites and accent-tinted vector contours, plus custom import and an in-app pixel editor.",
     "pet.states.aria": "Companion mood",
     "pet.state.idle": "Idle",
     "pet.state.working": "Working",
     "pet.state.happy": "Happy",
     "pet.state.sleep": "Sleep",
     "pet.stage.aria": "Animated MusePi companion stage",
-    "pet.readoutHint": "Hover or click any companion; switch states above to preview every frame.",
+    "pet.readoutHint": "Hover or click any companion; switch moods above to preview all three systems.",
 
     "cap.kicker": "Capabilities",
     "cap.h2": "Assembled for real workflows, not just a chat box",
