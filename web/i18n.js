@@ -1,276 +1,236 @@
-/* MusePi 官网双语层：中 / EN。
- * 中文直接来自 HTML；首次加载时快照，切回中文即还原；英文来自 EN 表。 */
+/* MusePi 官网双语字典（简洁、自然、像人说话）。 */
 (function () {
-  "use strict";
+  var ZH = {
+    "meta.title": "MusePi — 不只聊天。真动手。",
+    "a11y.skip": "跳到主要内容",
+    "brand.aria": "MusePi 首页",
+    "nav.aria": "主导航",
+    "nav.features": "能力",
+    "nav.companions": "伙伴",
+    "nav.opensource": "数据",
+    "nav.docs": "文档",
+    "nav.sandbox": "沙盒 ↗",
+    "nav.gh.aria": "GitHub 仓库",
+    "lang.aria": "语言",
+    "menu.aria": "菜单",
+
+    "stage.mascotAria": "点击 MusePi 互动并切换场景",
+    "stage.scenesAria": "演示场景",
+    "stage.pauseAria": "暂停或播放动画",
+
+    "sc.fork.label": "对话分叉",
+    "sc.fork.prompt": "侧栏按今天 / 7 天分组，别动行组件",
+    "sc.fork.think": "思考中 · 0.9s",
+    "sc.fork.done": "原分支保留 · 随时切换",
+
+    "sc.squad.label": "Bot 团队",
+    "sc.squad.m1": "拆出移动端下载链接",
+    "sc.squad.m2": "已写好，帮忙看下回退",
+    "sc.squad.sub": "82+ 形象 · 独立模型与权限",
+    "sc.squad.dm": "Coder ↔ Review · 2 条私聊不刷屏",
+
+    "sc.quote.label": "精确引用",
+    "sc.quote.chip": "已引用第 20–21 行",
+
+    "sc.sync.label": "终端同脑",
+    "sc.sync.tag": "同一个后台 · 局域网扫码加密",
+
+    "sc.vault.label": "本机密钥",
+    "sc.vault.ok": "密钥不落明文，仅进程内注入",
+
+    "sc.pets.label": "伙伴登场",
+    "sc.pets.tag": "雪碧图 · 像素精灵 · 矢量球体 · 在线可画",
+
+    "hero.title": '不只聊天。<span class="mp-accent">真动手。</span>',
+    "hero.sub": "本地开源 AI 工作台。写代码、组团队、审文档、跨端续跑——就在你这台机器上。",
+    "hero.cta.dl": "下载最新版",
+    "hero.term.copy": "复制命令",
+    "hero.sandboxLink": "打开完整沙盒 ↗",
+    "dl.aria": "选择平台",
+    "inst.dl": "下载桌面端",
+    "inst.get": "下载",
+    "strip.providers": "60+ 模型自带 Key",
+
+    "fact.1.t": "完全开源",
+    "fact.1.s": "Apache-2.0 · 无黑盒",
+    "fact.2.t": "本地优先",
+    "fact.2.s": "会话与密钥留在本机",
+    "fact.3.t": "自带 Key",
+    "fact.3.s": "60+ 模型 · 不抽成",
+    "fact.4.t": "全端同脑",
+    "fact.4.s": "桌面 · 终端 · Android",
+
+    "feat.1.t": "随时分叉重来",
+    "feat.1.p": "聊歪了不用从头打。点一下任意节点，另起一条线试新思路。",
+    "feat.2.t": "会接力的队伍",
+    "feat.2.p": "派活给 Coder，叫 Review 把关。它们间的私聊自动收成小胶囊，不刷屏。",
+    "feat.3.t": "指哪行，引哪行",
+    "feat.3.p": "代码、Diff、PDF、Word、Excel 同处打开，划一下就能丢回对话继续聊。",
+    "feat.4.t": "边跑边换零件",
+    "feat.4.p": "插件改完保存即重载；密钥加密留在本机，只在命令里临时注入环境变量。",
+
+    "pet.h2": "陪你干活的小家伙",
+    "pet.desc": "重绘品牌雪碧图、6 只像素精灵、5 套矢量轮廓——还能自己导入或在线像素手绘。",
+    "pet.states.aria": "伙伴状态",
+    "pet.state.idle": "待机",
+    "pet.state.working": "干活",
+    "pet.state.happy": "开心",
+    "pet.state.sleep": "打盹",
+    "pet.readoutHint": "点一下跳个舞；切上方状态同步看动作。",
+
+    "os.h2": "每一版都透明。",
+    "os.desc": "数据由 GitHub Actions 自动同步，下载量已剔除自动更新清单，只算真实安装包与 CLI。",
+    "os.stat.dl": "真实下载",
+    "os.stat.rel": "累计发版",
+    "os.stat.npm": "npm 近 30 天",
+    "os.chart.stars": "Star 曲线",
+    "os.chart.starsSub": "按 stargazers 时间戳累计",
+    "os.chart.starsAria": "GitHub Star 增长曲线",
+    "os.chart.dl": "月度下载",
+    "os.chart.dlAria": "月度下载柱状图",
+    "os.other": "扩展/其他",
+    "os.noData": "暂无数据",
+    "os.link.repo": "仓库 ↗",
+    "os.link.docs": "文档",
+    "os.link.changelog": "日志",
+    "os.updated": "随构建更新",
+    "os.fullLog": "全部日志 →",
+
+    "plan.h2": "现在全免费，商业待定。",
+    "plan.desc": "核心全部以 Apache-2.0 开源，现有功能不会锁进收费墙。如需团队定制、插件集成或私有化部署，直接发邮件就好。",
+    "plan.copy": "复制",
+    "plan.send": "发邮件",
+    "plan.copied": "已复制",
+
+    "faq.h2": "几个常见疑问",
+    "faq.q1": "收费吗？接定制吗？",
+    "faq.a1": "现在核心全部 Apache-2.0 免费开源，未来商业形态与定价待定。定制或企业部署请联系 <code>universe_yuan@icloud.com</code>。",
+    "faq.q2": "支持哪些系统？",
+    "faq.a2": "macOS（Apple Silicon）、Windows 10/11（x64 / ARM64）、Linux（AppImage / deb）、Android（测试版 APK）和终端 CLI。AppImage 若缺 FUSE 2，加 <code>APPIMAGE_EXTRACT_AND_RUN=1</code> 启动或改用 <code>.deb</code>。",
+    "faq.q3": "需要自己配 Key 吗？数据去哪了？",
+    "faq.a3": "支持 60+ 模型与本地 Ollama / LM Studio，直接走你的 Key，不中转不抽成。会话与密钥默认只存本机；手机通过局域网扫码端到端加密配对。",
+    "faq.q4": "为什么下载量比 GitHub 原始统计少？",
+    "faq.a4": "更新器每次检查都会拉取 <code>latest*.yml</code> 和校验文件，那些不算真实用户下载。本页只累计安装包、APK、扩展包和 CLI 二进制。",
+
+    "footer.changelog": "更新日志",
+    "footer.sandbox": "完整沙盒",
+  };
 
   var EN = {
-    "a11y.skip": "Skip to main content",
-    "brand.aria": "MusePi",
+    "meta.title": "MusePi — Beyond chat. It ships.",
+    "a11y.skip": "Skip to content",
+    "brand.aria": "MusePi home",
     "nav.aria": "Main navigation",
-    "nav.preview": "Preview",
-    "nav.capabilities": "Capabilities",
-    "nav.opensource": "Open source",
+    "nav.features": "Features",
+    "nav.companions": "Companions",
+    "nav.opensource": "Stats",
     "nav.docs": "Docs",
-    "nav.faq": "FAQ",
-    "nav.cta": "Download",
+    "nav.sandbox": "Sandbox ↗",
     "nav.gh.aria": "GitHub repository",
     "lang.aria": "Language",
     "menu.aria": "Menu",
 
-    "hero.phase": "Free open beta",
-    "hero.title": 'Your <span class="mp-accent">AI partner</span>,<br />built past chat',
-    "hero.sub":
-      "Desktop, terminal and Android share one daemon and the same sessions: write code, run commands, browse, coordinate a bot team, and hot-reload plugins. Local-first, bring your own keys.",
-    "hero.cta.dl": "Download desktop",
-    "hero.cta.gh": "GitHub",
-    "hero.cta.look": "Preview UI",
-    "hero.term.aria": "Install commands",
-    "hero.term.tabs": "Choose install method",
+    "stage.mascotAria": "Click MusePi to bounce and switch scenes",
+    "stage.scenesAria": "Demo scenes",
+    "stage.pauseAria": "Pause or play animation",
+
+    "sc.fork.label": "Branch",
+    "sc.fork.prompt": "Group sidebar by Today / 7d, leave rows untouched",
+    "sc.fork.think": "thinking · 0.9s",
+    "sc.fork.done": "Old branch kept · switch anytime",
+
+    "sc.squad.label": "Bot Team",
+    "sc.squad.m1": "Wire live mobile release links",
+    "sc.squad.m2": "Done, mind checking fallback?",
+    "sc.squad.sub": "82+ avatars · own model & perms",
+    "sc.squad.dm": "Coder ↔ Review · 2 DMs tucked away",
+
+    "sc.quote.label": "Pinpoint",
+    "sc.quote.chip": "Quoted lines 20–21",
+
+    "sc.sync.label": "One Brain",
+    "sc.sync.tag": "Shared daemon · LAN QR E2EE",
+
+    "sc.vault.label": "Secrets",
+    "sc.vault.ok": "No plaintext · injected per process",
+
+    "sc.pets.label": "Companions",
+    "sc.pets.tag": "Spritesheet · pixel pets · vector orbs",
+
+    "hero.title": 'Beyond chat. <span class="mp-accent">It ships.</span>',
+    "hero.sub": "Local, open-source AI workspace. Code, team up bots, review docs, resume anywhere — right on your machine.",
+    "hero.cta.dl": "Download latest",
     "hero.term.copy": "Copy command",
-    "dl.aria": "Choose another platform",
-    "dl.group.desktop": "Desktop",
-    "dl.group.mobile": "Mobile & terminal",
-    "dl.mac.arch": "Apple Silicon · .dmg",
-    "dl.tui.os": "Terminal TUI",
-    "dl.tui.arch": "script / npm CLI",
-    "dl.all.os": "All releases",
-    "dl.all.arch": "incl. ARM64 · GitHub",
-    "hero.strip.aria": "Platforms and highlights",
-    "strip.android": "Android (Beta)",
-    "strip.tui": "Terminal TUI",
-    "strip.providers": "60+ providers",
-    "strip.local": "Local-first",
+    "hero.sandboxLink": "Open full sandbox ↗",
+    "dl.aria": "Choose platform",
+    "inst.dl": "Download app",
+    "inst.get": "Download",
+    "strip.providers": "60+ models, BYO key",
 
-    "demo.tabs.aria": "Preview scenes",
-    "demo.tab.chat": "Workspace",
-    "demo.tab.bots": "Bot team",
-    "demo.tab.files": "Review & diff",
-    "demo.tab.tui": "Terminal TUI",
-    "demo.action.sandbox": "Open full sandbox",
-    "demo.badge": "Interactive mock",
-    "demo.caption":
-      "Instant lightweight preview on desktop and mobile. Open the full sandbox link in the corner to drive the real renderer with local fixture data.",
+    "fact.1.t": "Open source",
+    "fact.1.s": "Apache-2.0 · inspect everything",
+    "fact.2.t": "Local-first",
+    "fact.2.s": "Chats & keys stay home",
+    "fact.3.t": "BYO Key",
+    "fact.3.s": "60+ providers · zero markup",
+    "fact.4.t": "One brain",
+    "fact.4.s": "Desktop · TUI · Android",
 
-    "mock.chat.sessions": "Sessions",
-    "mock.chat.s1": "Group sidebar by date",
-    "mock.chat.s2": "Wire GitHub stats",
-    "mock.chat.s3": "Review PR #48 diff",
-    "mock.chat.branch": "Branch",
-    "mock.chat.user": "Group the session list into Today / Last 7 days without touching the row component.",
-    "mock.chat.thinkLabel": "Thinking · 1.2s",
-    "mock.chat.thinkBody": "Bucket sessions outside SessionRow so search results and unread indicators keep their contract.",
-    "mock.chat.reply":
-      "Wrapped the list with date buckets while keeping the row component intact. Adjust thinking effort on the right or fork from any node.",
-    "mock.chat.input": "Ask a follow-up, quote files, or type / for skills…",
-    "mock.chat.mem": "Memory on",
-    "mock.chat.effort": "Effort",
-    "mock.chat.ctx": "Context",
-    "mock.chat.secret": "$MUSEPI_SECRET_GH",
+    "feat.1.t": "Fork any moment",
+    "feat.1.p": "Took a wrong turn? Click any node and spin up a fresh path without starting over.",
+    "feat.2.t": "A team that relays",
+    "feat.2.p": "Hand work to Coder, let Review verify. Side chats tuck into a neat pill instead of flooding.",
+    "feat.3.t": "Quote the exact line",
+    "feat.3.p": "Code, diffs, PDFs, Word, and Excel open side by side — highlight and drop straight into chat.",
+    "feat.4.t": "Swap parts live",
+    "feat.4.p": "Plugins hot-reload on save; secrets stay encrypted locally and inject only inside commands.",
 
-    "mock.bots.roster": "Bot team · 4",
-    "mock.bots.r1": "Coordinator",
-    "mock.bots.r2": "Builder & tests",
-    "mock.bots.r3": "Review & edge cases",
-    "mock.bots.r4": "Research & notes",
-    "mock.bots.relay": "Group relay · standing lane policy",
-    "mock.bots.m1": "<code>@Coder</code> wire dynamic mobile links; <code>@Review</code> verify offline snapshot fallback.",
-    "mock.bots.m2": "Split out <code>latestMobile</code> and preserved the committed snapshot on offline builds.",
-    "mock.bots.capsule": "Coder ↔ Review · 2 DMs",
-    "mock.bots.openDm": "Open",
-    "mock.bots.dm1": "Manifest <code>.yml</code> files are excluded — only real installers are counted.",
-    "mock.bots.dm2": "Confirmed. <code>.apk</code> builds roll up cleanly under Android.",
-    "mock.bots.policy": "Tool calling mode",
-    "mock.bots.policyHint": "Everyday tools stay direct; MCP runs inside scripts.",
-    "mock.bots.faces": "Built-in faces",
-    "mock.bots.facesHint": "Per-bot model, persona and computer permissions.",
-
-    "mock.files.tree": "Workspace",
-    "mock.files.quote": "Quote lines 20–21 to chat",
-    "mock.files.quoted": "Quoted into composer",
-    "mock.tui.replay": "Replay",
-    "mock.tui.prompt": "Deploy now, or hop back to the desktop window to review?",
-
-    "pet.kicker": "Companions · 3 systems",
-    "pet.h2": "Spritesheet, pixel sprites & vector orbs — all built in",
-    "pet.desc":
-      "One complete companion system across three styles: the redesigned MusePi brand spritesheet, 6 crisp pixel sprites and accent-tinted vector contours, plus custom import and an in-app pixel editor.",
-    "pet.states.aria": "Companion mood",
+    "pet.h2": "Little friends while you build",
+    "pet.desc": "Redesigned spritesheet, 6 pixel sprites, and 5 vector contours — import more or draw your own.",
+    "pet.states.aria": "Companion state",
     "pet.state.idle": "Idle",
-    "pet.state.working": "Working",
+    "pet.state.working": "Work",
     "pet.state.happy": "Happy",
-    "pet.state.sleep": "Sleep",
-    "pet.stage.aria": "Animated MusePi companion stage",
-    "pet.readoutHint": "Hover or click any companion; switch moods above to preview all three systems.",
+    "pet.state.sleep": "Nap",
+    "pet.readoutHint": "Tap any buddy to hop; toggle states above.",
 
-    "cap.kicker": "Capabilities",
-    "cap.h2": "Assembled for real workflows, not just a chat box",
-    "cap.desc":
-      "Every capability below is already shipped: branching sessions, a bot team, code and Office review, local encrypted secrets, and hot-reloaded plugins.",
-    "cap.c1.title": "Sessions are a tree, not a log",
-    "cap.c1.body":
-      "Every message carries a parent node — fork, rewind or retry from anywhere with live context cost and normal / incognito / temporary memory modes.",
-    "cap.c2.title": "Built-in bot team",
-    "cap.c2.body":
-      "82 built-in faces with independent models, personas and permissions; group relays stay tidy with collapsible bot-to-bot DM capsules.",
-    "cap.c3.title": "Code, docs & Office quotes",
-    "cap.c3.body":
-      "One tab set for code, PR diffs, Markdown, PDF, and Word/Excel/PPT text — quotes jump straight back to the exact paragraph or cell.",
-    "cap.c4.title": "Desktop, terminal, phone — one brain",
-    "cap.c4.body":
-      "Same sessions, settings and live jobs across every surface. Start a run on desktop, follow it in SSH TUI or LAN QR-paired Android (E2EE).",
-    "cap.c5.title": "Code mode & watch routines",
-    "cap.c5.body":
-      "Four calling-style tiers (lane limits always hold), plus schedule and file/web watch triggers in one task that fires only on real change.",
-    "cap.c6.title": "Hot-reload engine & local vault",
-    "cap.c6.body":
-      "Plugins, skills and external subagents share one lifecycle with live reload. Secrets stay encrypted locally and enter bash only as env vars.",
-    "cap.eco": "Works with",
-
-    "os.kicker": "Open source",
-    "os.h2": "Shipping in the open, measured honestly",
-    "os.desc":
-      "Repo metrics are snapshotted at build time via GitHub Actions so visitors never hit rate limits. Download totals count real installers and binaries only — updater manifests are excluded.",
+    "os.h2": "Built in the open.",
+    "os.desc": "Stats sync via GitHub Actions. Download totals exclude updater manifests and count real installers & CLI only.",
     "os.stat.dl": "Real downloads",
     "os.stat.rel": "Releases",
-    "os.stat.npm": "npm last 30d",
-    "os.chart.stars": "Star growth",
+    "os.stat.npm": "npm 30d",
+    "os.chart.stars": "Stars",
     "os.chart.starsSub": "Cumulative from stargazers timestamps",
-    "os.chart.starsAria": "GitHub star growth chart",
+    "os.chart.starsAria": "GitHub stars growth chart",
     "os.chart.dl": "Monthly downloads",
-    "os.chart.dlSub": "Installers & CLI binaries only (no manifests)",
-    "os.chart.dlAria": "Monthly download chart",
-    "os.platformAria": "Downloads by platform",
-    "os.link.repo": "Source repo ↗",
-    "os.link.releases": "Releases ↗",
-    "os.link.issues": "Issues ↗",
+    "os.chart.dlAria": "Monthly downloads bar chart",
+    "os.other": "Other",
+    "os.noData": "No data yet",
+    "os.link.repo": "Repo ↗",
     "os.link.docs": "Docs",
     "os.link.changelog": "Changelog",
-    "os.recent": "Recent commits",
-    "os.updated": "Updated on every build",
-    "os.fullLog": "Full changelog",
+    "os.updated": "Updated on build",
+    "os.fullLog": "All changes →",
 
-    "plan.kicker": "Open source · Custom",
-    "plan.h2": "Free & open source now; commercial plans TBD",
-    "plan.desc":
-      "MusePi is actively evolving under Apache-2.0 — free to use with your own API keys and local data. Hosted or advanced plans may come later, with scope and pricing <strong>still TBD</strong>. Already-free features stay free.",
-    "plan.customTitle": "Custom work & deployment",
-    "plan.customSub": "Need workflow customization, plugin integration or private deployment? Reach out directly by email.",
-    "plan.copy": "Copy email",
-    "plan.send": "Email me",
+    "plan.h2": "Free today. Pricing TBD.",
+    "plan.desc": "Core features stay Apache-2.0 open source — nothing shipped free turns into a paywall. For custom workflows, plugins, or private deployments, just send a note.",
+    "plan.copy": "Copy",
+    "plan.send": "Email",
+    "plan.copied": "Copied",
 
-    "faq.kicker": "FAQ",
-    "faq.h2": "Common questions",
-    "faq.q1": "Is MusePi free? Do you take custom work?",
-    "faq.a1":
-      "All core capabilities are free and open source under Apache-2.0 right now; future commercial offerings are TBD. For custom builds, integrations or private deployment, email <code>universe_yuan@icloud.com</code>.",
-    "faq.q2": "Which platforms are supported? What if Linux AppImage fails to start?",
-    "faq.a2":
-      "Desktop ships for macOS (Apple Silicon), Windows 10/11 (x64 / ARM64) and Linux (.AppImage / .deb, x64 / ARM64); Android arm64 APKs ship under <code>mobile-v*</code> (beta); HarmonyOS NEXT is still in progress. AppImage needs <code>libfuse.so.2</code> — on FUSE 3-only systems use <code>APPIMAGE_EXTRACT_AND_RUN=1</code> or install the <code>.deb</code>.",
-    "faq.q3": "Do I need my own API keys? Is my data local?",
-    "faq.a3":
-      "Yes — 60+ providers plus local models, billed straight to your provider with zero markup. Sessions and settings live locally by default, Android pairs over LAN QR with E2EE, and <code>MUSEPI_NO_AUTO_UPDATE=1</code> disables update checks.",
-    "faq.q4": "What is the fastest way to try MusePi?",
-    "faq.a4":
-      "Grab a desktop installer from the top menu, or install the terminal CLI via <code>install.sh</code>, <code>install.ps1</code> or <code>npm install -g @musepi/pi-coding-agent</code> (prebuilt binaries need no runtime; source builds need Bun 1.5.0+).",
-    "faq.q5": "Why is the download count lower than raw GitHub API totals?",
-    "faq.a5":
-      "The desktop auto-updater frequently polls <code>latest*.yml</code>, <code>update-manifest.json</code> and checksum files. Those metadata hits aren't real downloads, so we exclude them and only count installers, APKs, extension zips and CLI binaries.",
+    "faq.h2": "Questions",
+    "faq.q1": "Is it free? Do you take custom work?",
+    "faq.a1": "Core features are free under Apache-2.0 today; future commercial plans are TBD. For custom work or private deployments, email <code>universe_yuan@icloud.com</code>.",
+    "faq.q2": "Which platforms are supported?",
+    "faq.a2": "macOS (Apple Silicon), Windows 10/11 (x64 / ARM64), Linux (AppImage / deb), Android (beta APK), and terminal CLI. If AppImage lacks FUSE 2, run with <code>APPIMAGE_EXTRACT_AND_RUN=1</code> or install the <code>.deb</code>.",
+    "faq.q3": "Do I bring my own API keys?",
+    "faq.a3": "Yes — 60+ providers plus local Ollama / LM Studio, billed directly by them with zero markup. Chats and secrets stay local; Android pairs over LAN QR with E2EE.",
+    "faq.q4": "Why are download counts lower than GitHub's raw total?",
+    "faq.a4": "Auto-updaters constantly fetch <code>latest*.yml</code> and checksum manifests. We exclude those and count only real installers, APKs, extensions, and CLI binaries.",
 
-    "cta.h2": "Run it on the machines you already use",
-    "cta.sub": "macOS, Windows, Linux, Android (beta) and terminal TUI.",
-    "cta.dl": "Download latest",
-    "cta.gh": "View on GitHub",
-
-    "footer.tag": "A local-first open-source AI workspace: desktop, terminal and Android sharing one brain.",
-    "footer.aria": "Footer navigation",
-    "footer.colProduct": "Product",
-    "footer.sandbox": "Full sandbox",
-    "footer.custom": "Open source & custom",
-    "footer.colRes": "Resources",
     "footer.changelog": "Changelog",
-    "footer.contrib": "Contributing",
-    "footer.colStart": "Support",
-    "footer.email": "Email",
-    "footer.fine": "Upstream MIT notice retained · Name and logo excluded from Apache-2.0 grant.",
+    "footer.sandbox": "Full Sandbox",
   };
 
-  var HEAD_EN = {
-    title: "MusePi — Your AI partner, built past chat",
-    description:
-      "Local-first, Apache-2.0 open-source AI workspace: desktop, terminal TUI and Android companion (beta) share one daemon, built-in bot team and hot-reloading Cordis engine.",
-  };
-
-  var JS = {
-    "plan.copied": { zh: "已复制", en: "Copied" },
-    "mock.bots.openDm": { zh: "展开", en: "Open" },
-    "mock.bots.closeDm": { zh: "收起", en: "Hide" },
-    "os.noData": { zh: "暂无趋势数据", en: "No data yet" },
-    "os.other": { zh: "扩展/其他", en: "Other" },
-  };
-
-  var nodes = [];
-  document.querySelectorAll("[data-i18n]").forEach(function (el) {
-    nodes.push({ el: el, key: el.getAttribute("data-i18n"), kind: "html", zh: el.innerHTML });
-  });
-  document.querySelectorAll("[data-i18n-aria]").forEach(function (el) {
-    nodes.push({ el: el, key: el.getAttribute("data-i18n-aria"), kind: "aria", zh: el.getAttribute("aria-label") || "" });
-  });
-
-  var metaDesc = document.querySelector('meta[name="description"]');
-  var metaOgTitle = document.querySelector('meta[property="og:title"]');
-  var metaOgDesc = document.querySelector('meta[property="og:description"]');
-  var headZh = {
-    title: document.title,
-    description: metaDesc ? metaDesc.getAttribute("content") || "" : "",
-    ogTitle: metaOgTitle ? metaOgTitle.getAttribute("content") || "" : "",
-    ogDescription: metaOgDesc ? metaOgDesc.getAttribute("content") || "" : "",
-  };
-
-  var current = "zh";
-  function apply(lang) {
-    current = lang === "en" ? "en" : "zh";
-    var useEn = current === "en";
-    nodes.forEach(function (n) {
-      var val = useEn ? EN[n.key] : n.zh;
-      if (n.kind === "html") n.el.innerHTML = val != null ? val : n.zh;
-      else n.el.setAttribute("aria-label", val != null ? val : n.zh);
-    });
-    document.documentElement.lang = useEn ? "en" : "zh-CN";
-    document.title = useEn ? HEAD_EN.title : headZh.title;
-    if (metaDesc) metaDesc.setAttribute("content", useEn ? HEAD_EN.description : headZh.description);
-    if (metaOgTitle) metaOgTitle.setAttribute("content", useEn ? HEAD_EN.title : headZh.ogTitle);
-    if (metaOgDesc) metaOgDesc.setAttribute("content", useEn ? HEAD_EN.description : headZh.ogDescription);
-    document.querySelectorAll(".mp-lang-opt").forEach(function (b) {
-      var active = b.getAttribute("data-lang") === current;
-      b.classList.toggle("is-active", active);
-      b.setAttribute("aria-pressed", active ? "true" : "false");
-    });
-  }
-
-  window.MPI18N = {
-    lang: function () { return current; },
-    t: function (key) {
-      var entry = JS[key];
-      if (!entry) return key;
-      return current === "en" ? entry.en : entry.zh;
-    },
-  };
-
-  document.querySelectorAll(".mp-lang-opt").forEach(function (b) {
-    b.addEventListener("click", function () {
-      var lang = b.getAttribute("data-lang") === "en" ? "en" : "zh";
-      apply(lang);
-      try { localStorage.setItem("musepi-lang", lang); } catch (e) {}
-      document.dispatchEvent(new CustomEvent("mp:lang", { detail: { lang: lang } }));
-    });
-  });
-
-  var initial = "zh";
-  try {
-    var q = new URLSearchParams(location.search).get("lang");
-    var saved = localStorage.getItem("musepi-lang");
-    if (q === "en" || q === "zh") initial = q;
-    else if (saved === "en" || saved === "zh") initial = saved;
-  } catch (e) {}
-  apply(initial);
+  window.MP_I18N = { zh: ZH, en: EN };
 })();
