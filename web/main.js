@@ -381,26 +381,88 @@
   function renderVectorSvg(bodyDef, state) {
     var gid = "mp-vb-" + (++uidCounter);
     var c = bodyDef.colors || ["#f5d99c", "#d9a441", "#8d6319"];
+    var isOrb = Boolean(bodyDef.ring);
+    var cyFace = isOrb ? 56 : 50;
     var face = "";
     if (state === "sleep") {
-      face = '<path d="M36 48q5 3 10 0M54 48q5 3 10 0" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>';
+      face = '<path d="M37 ' + (cyFace - 1) + 'q5 3.4 10 0M53 ' + (cyFace - 1) + 'q5 3.4 10 0" fill="none" stroke="#fffdf8" stroke-width="3.1" stroke-linecap="round"/>';
     } else if (state === "happy") {
-      face = '<path d="M36 47q5-5 10 0M54 47q5-5 10 0" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/>' +
-        '<path d="M44 57q6 5 12 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>';
+      face = '<path d="M37 ' + (cyFace - 2) + 'q5-5.2 10 0M53 ' + (cyFace - 2) + 'q5-5.2 10 0" fill="none" stroke="#fffdf8" stroke-width="3.3" stroke-linecap="round"/>' +
+        '<path d="M44 ' + (cyFace + 8.5) + 'q6 5.2 12 0" fill="none" stroke="#fffdf8" stroke-width="2.6" stroke-linecap="round"/>';
     } else if (state === "working") {
-      face = '<rect x="37" y="42" width="7" height="12" rx="3.5" fill="#fff"/>' +
-        '<rect x="56" y="42" width="7" height="12" rx="3.5" fill="#fff"/>' +
-        '<circle cx="50" cy="60" r="2.6" fill="#fff"/>';
+      face = '<rect x="38" y="' + (cyFace - 7) + '" width="7.2" height="12.5" rx="3.6" fill="#fffdf8"/>' +
+        '<rect x="54.8" y="' + (cyFace - 7) + '" width="7.2" height="12.5" rx="3.6" fill="#fffdf8"/>' +
+        '<circle cx="50" cy="' + (cyFace + 10.5) + '" r="2.6" fill="#fffdf8"/>';
     } else {
-      face = '<rect x="37" y="41" width="7.2" height="14" rx="3.6" fill="#fff"/>' +
-        '<rect x="55.8" y="41" width="7.2" height="14" rx="3.6" fill="#fff"/>' +
-        '<path d="M45.5 60q4.5 3.2 9 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>';
+      face = '<rect x="37.6" y="' + (cyFace - 8) + '" width="7.6" height="15" rx="3.8" fill="#fffdf8"/>' +
+        '<rect x="54.8" y="' + (cyFace - 8) + '" width="7.6" height="15" rx="3.8" fill="#fffdf8"/>' +
+        '<path d="M45.2 ' + (cyFace + 11.2) + 'q4.8 3.4 9.6 0" fill="none" stroke="#fffdf8" stroke-width="2.5" stroke-linecap="round"/>';
     }
-    var ring = bodyDef.ring
-      ? '<path d="M16 49a34 33 0 0 1 68 0" fill="none" stroke="rgba(255,248,232,0.88)" stroke-width="5.2" stroke-linecap="round"/>' +
-        '<rect x="11" y="44" width="8.5" height="16" rx="4.2" fill="#f3ebd9"/>' +
-        '<rect x="80.5" y="44" width="8.5" height="16" rx="4.2" fill="#f3ebd9"/>'
-      : "";
+
+    if (isOrb) {
+      var hbId = gid + "-hb";
+      var cupId = gid + "-cup";
+      var padId = gid + "-pad";
+      var shId = gid + "-sh";
+      return '<svg class="mp-pet-svg mp-pet-svg--vector" viewBox="0 0 100 100" aria-hidden="true">' +
+        '<defs>' +
+          '<radialGradient id="' + gid + '" cx="38%" cy="32%" r="68%">' +
+            '<stop offset="0%" stop-color="#f8e3ae"/>' +
+            '<stop offset="46%" stop-color="#dfa744"/>' +
+            '<stop offset="86%" stop-color="#a57224"/>' +
+            '<stop offset="100%" stop-color="#764d14"/>' +
+          '</radialGradient>' +
+          '<linearGradient id="' + hbId + '" x1="0%" y1="0%" x2="0%" y2="100%">' +
+            '<stop offset="0%" stop-color="#fffdf9"/>' +
+            '<stop offset="55%" stop-color="#e9e1d4"/>' +
+            '<stop offset="100%" stop-color="#bfb4a2"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="' + cupId + '" x1="0%" y1="0%" x2="100%" y2="100%">' +
+            '<stop offset="0%" stop-color="#fcf9f3"/>' +
+            '<stop offset="58%" stop-color="#e2dacb"/>' +
+            '<stop offset="100%" stop-color="#aba08e"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="' + padId + '" x1="0%" y1="0%" x2="100%" y2="0%">' +
+            '<stop offset="0%" stop-color="#b8ae9e"/>' +
+            '<stop offset="50%" stop-color="#ddd5c7"/>' +
+            '<stop offset="100%" stop-color="#9e9383"/>' +
+          '</linearGradient>' +
+          '<radialGradient id="' + shId + '" cx="50%" cy="50%" r="50%">' +
+            '<stop offset="0%" stop-color="rgba(48,30,8,0.45)"/>' +
+            '<stop offset="100%" stop-color="rgba(48,30,8,0)"/>' +
+          '</radialGradient>' +
+        '</defs>' +
+        /* 1. Sculpted headband rising cleanly above crown with real air gap */
+        '<path d="M13 46 C 14 21, 30 12.5, 50 12.5 C 70 12.5, 86 21, 87 46" fill="none" stroke="url(#' + hbId + ')" stroke-width="6.4" stroke-linecap="butt"/>' +
+        '<path d="M16.2 44 C 17 24.2, 31.5 16.5, 50 16.5 C 68.5 16.5, 83 24.2, 83.8 44" fill="none" stroke="#9f9585" stroke-width="2.1" stroke-linecap="round"/>' +
+        '<path d="M22 25 C 31 15.6, 41 13.8, 52 13.9" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="1.4" stroke-linecap="round"/>' +
+        /* 2. Tapered slider collars & yoke stems attaching directly into earcups */
+        '<g stroke="rgba(90,72,48,0.22)" stroke-width="0.6">' +
+          '<rect x="9.6" y="39.5" width="6.8" height="6.5" rx="1.6" transform="rotate(10 13 42.7)" fill="url(#' + cupId + ')"/>' +
+          '<rect x="11.2" y="45" width="3.6" height="8" rx="1.4" transform="rotate(8 13 49)" fill="#cec4b4"/>' +
+          '<rect x="83.6" y="39.5" width="6.8" height="6.5" rx="1.6" transform="rotate(-10 87 42.7)" fill="url(#' + cupId + ')"/>' +
+          '<rect x="85.2" y="45" width="3.6" height="8" rx="1.4" transform="rotate(-8 87 49)" fill="#cec4b4"/>' +
+        '</g>' +
+        /* 3. Satin champagne-gold sphere + earcup contact shadows */
+        '<circle cx="50" cy="56" r="30.5" fill="url(#' + gid + ')" stroke="rgba(105,68,18,0.32)" stroke-width="0.9"/>' +
+        '<ellipse cx="21.5" cy="58" rx="4.5" ry="12.5" transform="rotate(-7 21.5 58)" fill="url(#' + shId + ')"/>' +
+        '<ellipse cx="78.5" cy="58" rx="4.5" ry="12.5" transform="rotate(7 78.5 58)" fill="url(#' + shId + ')"/>' +
+        '<ellipse cx="39" cy="36" rx="10" ry="5" transform="rotate(-24 39 36)" fill="rgba(255,250,234,0.28)"/>' +
+        /* 4. Multi-layer over-ear cushions + outer chamfered housings hugging sphere cheeks */
+        '<g transform="rotate(-7 15.5 57.5)">' +
+          '<ellipse cx="19" cy="57.5" rx="4.6" ry="12.4" fill="url(#' + padId + ')" stroke="rgba(90,72,48,0.22)" stroke-width="0.6"/>' +
+          '<rect x="9" y="44.5" width="8.6" height="26" rx="4.3" fill="url(#' + cupId + ')" stroke="rgba(90,72,48,0.25)" stroke-width="0.7"/>' +
+          '<rect x="7.8" y="47.2" width="4.4" height="20.6" rx="2.2" fill="#f3ede2" stroke="rgba(120,104,82,0.25)" stroke-width="0.6"/>' +
+        '</g>' +
+        '<g transform="rotate(7 84.5 57.5)">' +
+          '<ellipse cx="81" cy="57.5" rx="4.6" ry="12.4" fill="url(#' + padId + ')" stroke="rgba(90,72,48,0.22)" stroke-width="0.6"/>' +
+          '<rect x="82.4" y="44.5" width="8.6" height="26" rx="4.3" fill="url(#' + cupId + ')" stroke="rgba(90,72,48,0.25)" stroke-width="0.7"/>' +
+          '<rect x="87.8" y="47.2" width="4.4" height="20.6" rx="2.2" fill="#f3ede2" stroke="rgba(120,104,82,0.25)" stroke-width="0.6"/>' +
+        '</g>' +
+        face +
+      '</svg>';
+    }
+
     return '<svg class="mp-pet-svg mp-pet-svg--vector" viewBox="0 0 100 100" aria-hidden="true">' +
       '<defs><radialGradient id="' + gid + '" cx="38%" cy="28%" r="68%">' +
       '<stop offset="0%" stop-color="' + escapeHtml(c[0]) + '"/>' +
@@ -408,7 +470,7 @@
       '<stop offset="100%" stop-color="' + escapeHtml(c[2]) + '"/>' +
       "</radialGradient></defs>" +
       '<path d="' + bodyDef.path + '" fill="url(#' + gid + ')"/>' +
-      ring + face +
+      face +
       '<ellipse cx="38" cy="28" rx="9" ry="4" transform="rotate(-24 38 28)" fill="rgba(255,255,255,0.28)"/>' +
       "</svg>";
   }
