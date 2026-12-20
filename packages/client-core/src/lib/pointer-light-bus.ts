@@ -86,6 +86,7 @@ export const DEFAULT_AUTO_POINTER_LIGHT_SELECTOR = [
 	".gui-task-modal-card",
 	".gui-action-toast-pane",
 	".gui-update-toast-pane",
+	".gui-btw-card",
 ].join(", ");
 
 class PointerLightBus {

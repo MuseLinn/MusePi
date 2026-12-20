@@ -85,6 +85,16 @@ import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import { useBotPhoto } from "@musepi/client-core/src/lib/bot-photo";
 import { tintFromText } from "@musepi/client-core/src/lib/bot-tints";
 import { browserPanelDescriptor } from "@musepi/client-core/src/lib/browser-panel-tabs";
+import {
+	askBtwTurn,
+	closeBtw,
+	consumeBtwPendingQuestion,
+	dockBtwToPanel,
+	openBtwFloating,
+	setBtwModelOverride,
+	stopBtwTurn,
+	useBtwSessionState,
+} from "@musepi/client-core/src/lib/btw-store";
 import { companionMoodFromSession, companionStateFromSignals } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachApi } from "@musepi/client-core/src/lib/composer-attach";
 import { redirectKeyToComposer, redirectPasteToComposer } from "@musepi/client-core/src/lib/composer-input-redirect";
@@ -4532,8 +4542,43 @@ export function ChatView({
 		}
 		return level ?? snap.state?.thinkingLevel ?? null;
 	})();
-	// /btw floating card: null = closed, string = active question.
-	const [btwQuestion, setBtwQuestion] = useState<string | null>(null);
+	// /btw shared state (floating card ↔ right-panel `panel.tab.side-question`).
+	const btwSessionId = store?.sessionId ?? null;
+	const btw = useBtwSessionState(btwSessionId);
+	const [btwModels, setBtwModels] = useState<Array<{ value: string; label: string }>>([]);
+	useEffect(() => {
+		if (!rpc || btw.viewMode !== "floating") return;
+		let alive = true;
+		void rpc
+			.request<Array<{ provider: string; id: string; name?: string }>>("models.listAvailable", {})
+			.then(rows => {
+				if (!alive || !Array.isArray(rows)) return;
+				setBtwModels(
+					rows
+						.filter(r => r && typeof r.provider === "string" && typeof r.id === "string")
+						.map(r => {
+							const key = `${r.provider}/${r.id}`;
+							return { value: key, label: r.name ? `${r.name} (${r.provider})` : key };
+						}),
+				);
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, btw.viewMode]);
+	useEffect(() => {
+		if (!rpc || !btwSessionId || btw.viewMode !== "floating" || !btw.pendingQuestion) return;
+		const q = consumeBtwPendingQuestion(btwSessionId);
+		if (!q) return;
+		void askBtwTurn(
+			rpc,
+			btwSessionId,
+			q,
+			t("transcript.btwUnavailableNoActive"),
+			t("transcript.btwFailedCheckDaemon"),
+		);
+	}, [rpc, btwSessionId, btw.viewMode, btw.pendingQuestion]);
 	// Conversation transcript right-click menu (Shift+right-click preserves native menu).
 	const [transcriptMenu, setTranscriptMenu] = useState<{ x: number; y: number; selection: string } | null>(null);
 	const runTranscriptSlash = useCallback(
@@ -5868,7 +5913,9 @@ export function ChatView({
 				onEditConsumed: () => setPendingEdit(null),
 				focused: focusMode,
 				onToggleFocus,
-				onBtw: q => setBtwQuestion(q),
+				onBtw: q => {
+					if (btwSessionId) openBtwFloating(btwSessionId, q);
+				},
 				botId: sessionBotId ?? roomId ?? null,
 				// Voice conversation (bot lane): talk instead of type — dictation
 				// sends, replies are read aloud. Only where a voice surface exists.
@@ -7548,45 +7595,49 @@ export function ChatView({
 						/>
 					)}
 				</div>
-				{btwQuestion !== null && !focusMode && (
+				{btw.viewMode === "floating" && btwSessionId && !focusMode && (
 					<BtwFloatingCard
-						initialQuestion={btwQuestion}
-						onAsk={(question, history) => {
-							const sessionId = store?.sessionId;
-							if (!rpc || !sessionId) return Promise.resolve(null);
-							// Rebuild a self-contained prompt that carries the
-							// conversation context: prior turns are prepended so
-							// follow-ups see the same thread (ephemeralAsk is
-							// stateless — no transcript write).
-							const ctx = history.map(h => `Q: ${h.question}\nA: ${h.answer}`).join("\n\n");
-							const promptText = ctx
-								? `Context:\n${ctx}\n\nNew question:\n${question}\n\nAnswer the new question in the context above.`
-								: question;
-							return rpc
-								.request<{ replyText?: string } | null>("session.ephemeralAsk", {
-									sessionId,
-									promptText,
-								})
-								.then(res => (res?.replyText ? { replyText: res.replyText } : null));
+						turns={btw.turns}
+						asking={btw.asking}
+						modelOverride={btw.modelOverride}
+						modelOptions={btwModels}
+						onModelChange={next => setBtwModelOverride(btwSessionId, next)}
+						onAsk={question => {
+							if (!rpc) return;
+							return askBtwTurn(
+								rpc,
+								btwSessionId,
+								question,
+								t("transcript.btwUnavailableNoActive"),
+								t("transcript.btwFailedCheckDaemon"),
+							);
 						}}
+						onStop={() => stopBtwTurn(btwSessionId)}
 						onBranch={async (question: string, replyText: string): Promise<boolean> => {
-							const sessionId = store?.sessionId;
-							if (!rpc || !sessionId) return true;
+							if (!rpc) return true;
 							try {
 								const res = await rpc.request<{ ok?: boolean } | null>("session.btwBranch", {
-									sessionId,
+									sessionId: btwSessionId,
 									question,
 									replyText,
 								});
 								// Promote = close the card; the new session appears
 								// in the sidebar (session list refreshes via tree).
-								if (res?.ok === true) setBtwQuestion(null);
+								if (res?.ok === true) closeBtw(btwSessionId);
 							} catch {
 								// daemon rejected (busy/guard) — keep the card open
 							}
 							return true;
 						}}
-						onClose={() => setBtwQuestion(null)}
+						onDockToPanel={() => {
+							dockBtwToPanel(btwSessionId);
+							panelTabs.open({
+								surface: "ext:panel.tab.side-question",
+								label: t("transcript.sideQuestionPanelTitle"),
+							});
+							if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+						}}
+						onClose={() => closeBtw(btwSessionId)}
 					/>
 				)}
 				{transcriptMenu && !focusMode && (
@@ -7614,11 +7665,14 @@ export function ChatView({
 										},
 										{
 											divider: true,
-											label: "侧边追问选区",
+											label: "旁路追问选区",
 											icon: "sparkling",
 											hint: "/btw",
-											onSelect: () =>
-												setBtwQuestion(`关于「${transcriptMenu.selection.slice(0, 160)}」：`),
+											onSelect: () => {
+												if (btwSessionId) {
+													openBtwFloating(btwSessionId, `关于「${transcriptMenu.selection.slice(0, 160)}」：`);
+												}
+											},
 										},
 										{
 											label: "基于选区规划",
@@ -7667,10 +7721,12 @@ export function ChatView({
 									] satisfies ContextMenuItem[])
 								: ([
 										{
-											label: "打开侧边会话",
+											label: "打开旁路提问",
 											icon: "sparkling",
 											hint: "/btw",
-											onSelect: () => setBtwQuestion(""),
+											onSelect: () => {
+												if (btwSessionId) openBtwFloating(btwSessionId);
+											},
 										},
 										{
 											divider: true,

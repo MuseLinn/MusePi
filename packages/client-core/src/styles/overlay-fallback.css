@@ -13,13 +13,13 @@
  * rectangular backing behind the corners, and pointing it at the pane then
  * replaced the glass with a solid card (#W479). */
 @media (prefers-reduced-transparency: reduce) {
-	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card),
+	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card, .gui-btw-card),
 	:is(.gui-dialog, .gui-cap-drawer, .gui-sketch-board, .gui-skill-market-dialog) {
 		backdrop-filter: none;
 		-webkit-backdrop-filter: none;
 	}
 
-	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card) {
+	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card, .gui-btw-card) {
 		background-color: var(--color-surface-raised);
 	}
 
@@ -35,14 +35,14 @@
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card),
+	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card, .gui-btw-card),
 	:is(.gui-dialog, .gui-cap-drawer, .gui-sketch-board, .gui-skill-market-dialog),
 	:is(.gui-dialog-backdrop, .gui-task-modal, .gui-palette-backdrop, .gui-cap-drawer-backdrop, .gui-skill-market-dialog-backdrop, .ag-drawer-backdrop, .ss-backdrop, .gui-sketch-veil, .gui-board-focus, .tr-img-lb-backdrop, .gui-onboarding-backdrop, .gui-global-pause--active) {
 		backdrop-filter: none;
 		-webkit-backdrop-filter: none;
 	}
 
-	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card) {
+	:is(.gui-menu-popup, .gui-context-menu, .gui-hover-card, .gui-tooltip, .gui-rail-tooltip, .gui-action-toast-pane, .gui-update-toast-pane, .sh-toast-pane, .ag-drawer, .ss-card:not(.ss-card--confirm), .sh-approval, .gui-task-modal-card, .gui-palette, .gui-onboarding-card, .gui-board-focus-card, .ss-card--confirm, .gui-global-pause-card, .gui-reward-card, .gui-btw-card) {
 		background-color: var(--color-surface-raised);
 	}
 

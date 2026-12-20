@@ -1,7 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { dispatchPetInteraction } from "../src/lib/companion-events";
 import { resolvePerfTier } from "../src/lib/perf-tier";
-import { readPetBondState, recordPetInteraction, resolvePetBondLevel } from "../src/lib/pet-bond";
+import {
+	PET_BOND_UNLOCK_EVENT,
+	PET_INTERACTION_CATALOG,
+	type PetBondUnlockDetail,
+	readPetBondState,
+	recordPetInteraction,
+	resolvePetBondLevel,
+} from "../src/lib/pet-bond";
 import {
 	computeSlingshotLaunch,
 	createInitialPetActors,
@@ -179,7 +186,7 @@ describe("pet-stage physics", () => {
 	});
 });
 
-describe("pet-bond codex", () => {
+describe("pet-bond badges", () => {
 	it("enforces cooldowns, tracks XP, and computes levels", () => {
 		const storage = memoryStorage();
 		const first = recordPetInteraction("stack", 10_000, storage);
@@ -218,6 +225,53 @@ describe("pet-bond codex", () => {
 				"task_complete",
 				"typing_punct",
 			]);
+		} finally {
+			(globalThis as { window?: unknown }).window = prevWindow;
+			(globalThis as { localStorage?: unknown }).localStorage = prevStorage;
+		}
+	});
+
+	it("defines valid 10x10 pixel badge icons, rarities, and hints for all 14 badges and emits unlock events", () => {
+		expect(PET_INTERACTION_CATALOG).toHaveLength(14);
+		for (const def of PET_INTERACTION_CATALOG) {
+			expect(def.hintZh.length).toBeGreaterThan(0);
+			expect(def.hintEn.length).toBeGreaterThan(0);
+			expect(["common", "rare", "epic", "secret"]).toContain(def.rarity);
+			expect(def.icon.rows).toHaveLength(10);
+			for (const row of def.icon.rows) {
+				expect(row).toHaveLength(10);
+				for (const ch of row) {
+					if (ch !== ".") {
+						expect(def.icon.palette[ch]).toBeTruthy();
+					}
+				}
+			}
+		}
+
+		const storage = memoryStorage();
+		const prevWindow = (globalThis as { window?: unknown }).window;
+		const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+		const target = new EventTarget();
+		const events: PetBondUnlockDetail[] = [];
+		target.addEventListener(PET_BOND_UNLOCK_EVENT, ev => {
+			events.push((ev as CustomEvent<PetBondUnlockDetail>).detail);
+		});
+		(globalThis as { window?: unknown }).window = target;
+		(globalThis as { localStorage?: unknown }).localStorage = storage;
+		try {
+			// aurora_secret gives 15 XP (first unlock), then stack gives 10 XP (first unlock),
+			// then feed_coffee gives 12 XP (total 37 XP → level up from 1 to 2!).
+			recordPetInteraction("aurora_secret", 10_000);
+			recordPetInteraction("stack", 10_000);
+			recordPetInteraction("feed_coffee", 10_000);
+			expect(events).toHaveLength(3);
+			expect(events[0]?.newlyUnlocked).toBe(true);
+			expect(events[0]?.rarity).toBe("secret");
+			expect(events[2]?.leveledUp).toBe(true);
+			expect(events[2]?.level).toBe(2);
+			// Repeat within cooldown emits nothing.
+			recordPetInteraction("stack", 11_000);
+			expect(events).toHaveLength(3);
 		} finally {
 			(globalThis as { window?: unknown }).window = prevWindow;
 			(globalThis as { localStorage?: unknown }).localStorage = prevStorage;

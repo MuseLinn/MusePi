@@ -1,86 +1,67 @@
-import { Markdown } from "@musepi/client-core";
+import { Markdown, t } from "@musepi/client-core";
+import {
+	askBtwTurn,
+	clearBtwTurns,
+	popOutBtwToFloating,
+	setBtwModelOverride,
+	stopBtwTurn,
+	useBtwSessionState,
+} from "@musepi/client-core/src/lib/btw-store";
+import { GuiSelect } from "@musepi/client-ui-primitives";
+import { ExternalLink, StopCircle } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { SlotComponentProps } from "../../lib/slot-host";
 
-interface SideQuestionEntry {
-	readonly id: string;
-	readonly question: string;
-	readonly answer?: string;
-	readonly error?: string;
-	readonly pending: boolean;
-}
-
-interface SlashCommandResponse {
-	readonly consumed?: boolean;
-	readonly reason?: string;
-	readonly outputs?: readonly string[];
+interface ModelRow {
+	provider: string;
+	id: string;
+	name?: string;
 }
 
 /**
  * Right-panel side question tab (`panel.tab.side-question`).
- * Dispatches `/btw <question>` through `session.slashCommand` without
- * polluting the main conversation timeline, and renders answers through the
- * shared `Markdown` component for typography & code-block parity.
+ * Shares the exact per-session `btw-store` and `session.ephemeralAsk` channel
+ * with `BtwFloatingCard`, so docking / popping out preserves every turn and
+ * uses the same optional `provider/id` model override.
  */
 export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentProps): ReactNode {
-	const [entries, setEntries] = useState<readonly SideQuestionEntry[]>([]);
+	const btw = useBtwSessionState(sessionId);
 	const [draft, setDraft] = useState("");
-	const [sending, setSending] = useState(false);
+	const [models, setModels] = useState<Array<{ value: string; label: string }>>([]);
 	const listEndRef = useRef<HTMLDivElement | null>(null);
 
 	useEffect(() => {
 		listEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-	}, [entries.length]);
+	}, [btw.turns.length, btw.asking]);
 
-	// Reset local scratch thread when switching sessions.
 	useEffect(() => {
-		setEntries([]);
-		setDraft("");
-		setSending(false);
-	}, [sessionId]);
+		if (!rpc) return;
+		let alive = true;
+		void rpc
+			.request<ModelRow[]>("models.listAvailable", {})
+			.then(rows => {
+				if (!alive || !Array.isArray(rows)) return;
+				setModels(
+					rows
+						.filter(r => r && typeof r.provider === "string" && typeof r.id === "string")
+						.map(r => {
+							const key = `${r.provider}/${r.id}`;
+							return { value: key, label: r.name ? `${r.name} (${r.provider})` : key };
+						}),
+				);
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [rpc]);
 
 	const submitQuestion = useCallback(async () => {
 		const question = draft.trim();
-		if (!question || !rpc || !sessionId || sending) return;
-		const id = `sq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+		if (!question || !rpc || !sessionId || btw.asking) return;
 		setDraft("");
-		setSending(true);
-		setEntries(prev => [...prev, { id, question, pending: true }]);
-
-		try {
-			const res = await rpc.request<SlashCommandResponse>("session.slashCommand", {
-				sessionId,
-				text: `/btw ${question}`,
-			});
-			const output = (res?.outputs ?? []).filter(Boolean).join("\n").trim();
-			if (!res?.consumed) {
-				setEntries(prev =>
-					prev.map(item =>
-						item.id === id
-							? {
-									...item,
-									pending: false,
-									error: res?.reason === "tui-only" ? "当前会话不支持在面板执行 /btw" : "侧边提问未被会话处理",
-								}
-							: item,
-					),
-				);
-			} else {
-				setEntries(prev =>
-					prev.map(item =>
-						item.id === id
-							? { ...item, pending: false, answer: output || "已提交到当前会话的 /btw 通道。" }
-							: item,
-					),
-				);
-			}
-		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
-			setEntries(prev => prev.map(item => (item.id === id ? { ...item, pending: false, error: message } : item)));
-		} finally {
-			setSending(false);
-		}
-	}, [draft, rpc, sessionId, sending]);
+		await askBtwTurn(rpc, sessionId, question, t("transcript.btwUnavailableNoActive"), t("transcript.btwFailedCheckDaemon"));
+	}, [draft, rpc, sessionId, btw.asking]);
 
 	const handleSubmit = useCallback(
 		(event: FormEvent) => {
@@ -101,6 +82,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 	);
 
 	const disabled = !rpc || !sessionId;
+	const selectOptions = [{ value: "__default__", label: "跟随默认模型" }, ...models];
 
 	return (
 		<div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, gap: "10px" }}>
@@ -111,27 +93,57 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 					justifyContent: "space-between",
 					gap: "8px",
 					paddingBottom: "6px",
-					borderBottom: "1px solid var(--color-border, rgba(128, 128, 128, 0.2))",
+					borderBottom: "1px solid var(--border)",
 					fontSize: "12px",
 				}}
 			>
-				<span style={{ fontWeight: 500, color: "var(--color-text, inherit)" }}>侧边提问</span>
-				{entries.length > 0 ? (
-					<button
-						type="button"
-						onClick={() => setEntries([])}
-						style={{
-							background: "transparent",
-							border: "none",
-							color: "var(--color-text-muted, inherit)",
-							cursor: "pointer",
-							fontSize: "12px",
-							padding: "2px 6px",
-						}}
-					>
-						清空
-					</button>
-				) : null}
+				<span style={{ fontWeight: 600, color: "var(--color-text)", flex: "0 0 auto" }}>侧边提问</span>
+				<div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0, flex: "1 1 auto", justifyContent: "flex-end" }}>
+					<div className="gui-btw-model">
+						<GuiSelect<string>
+							ariaLabel="侧边提问模型"
+							value={btw.modelOverride ?? "__default__"}
+							options={selectOptions}
+							onChange={next => setBtwModelOverride(sessionId, next === "__default__" ? null : next)}
+						/>
+					</div>
+					{sessionId && (
+						<button
+							type="button"
+							title="弹出为旁路浮窗"
+							aria-label="弹出为浮窗"
+							onClick={() => popOutBtwToFloating(sessionId)}
+							style={{
+								background: "transparent",
+								border: "none",
+								color: "var(--color-text-muted)",
+								cursor: "pointer",
+								padding: "2px 4px",
+								display: "inline-flex",
+								alignItems: "center",
+							}}
+						>
+							<ExternalLink size={13} />
+						</button>
+					)}
+					{btw.turns.length > 0 && sessionId ? (
+						<button
+							type="button"
+							onClick={() => clearBtwTurns(sessionId)}
+							style={{
+								background: "transparent",
+								border: "none",
+								color: "var(--color-text-muted)",
+								cursor: "pointer",
+								fontSize: "12px",
+								padding: "2px 4px",
+								flex: "0 0 auto",
+							}}
+						>
+							清空
+						</button>
+					) : null}
+				</div>
 			</div>
 
 			<div
@@ -139,12 +151,13 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 					flex: 1,
 					minHeight: 0,
 					overflowY: "auto",
+					overflowX: "hidden",
 					display: "flex",
 					flexDirection: "column",
 					gap: "12px",
 				}}
 			>
-				{entries.length === 0 ? (
+				{btw.turns.length === 0 ? (
 					<div
 						style={{
 							flex: 1,
@@ -155,37 +168,37 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 							padding: "24px 16px",
 							fontSize: "12px",
 							lineHeight: "18px",
-							color: "var(--color-text-muted, inherit)",
+							color: "var(--color-text-muted)",
 						}}
 					>
-						{disabled ? "请先打开一个会话再发起侧边提问。" : "在不打断主对话的情况下随时提问（通过 /btw 发送）。"}
+						{disabled
+							? "请先打开一个会话再发起侧边提问。"
+							: "与旁路提问浮窗共享同一份对话记录（走 session.ephemeralAsk，不打断主对话）。"}
 					</div>
 				) : (
-					entries.map(entry => (
-						<div key={entry.id} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+					btw.turns.map((entry, idx) => (
+						<div key={idx} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
 							<div
 								style={{
 									alignSelf: "flex-end",
 									maxWidth: "90%",
 									padding: "7px 11px",
-									borderRadius: "12px",
-									border: "1px solid var(--color-border, rgba(128, 128, 128, 0.28))",
+									borderRadius: "var(--radius-lg)",
+									border: "1px solid var(--border)",
 									fontSize: "13px",
 									lineHeight: "19px",
 									whiteSpace: "pre-wrap",
-									color: "var(--color-text, inherit)",
+									color: "var(--color-text)",
 								}}
 							>
 								{entry.question}
 							</div>
-							{entry.pending ? (
-								<div style={{ fontSize: "12px", color: "var(--color-text-muted, inherit)" }}>思考中…</div>
-							) : entry.error ? (
+							{entry.error ? (
 								<div
 									style={{
 										padding: "7px 11px",
-										borderRadius: "10px",
-										border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
+										borderRadius: "var(--radius-lg)",
+										border: "1px solid var(--border)",
 										fontSize: "12px",
 										lineHeight: "18px",
 										color: "var(--color-danger, inherit)",
@@ -193,9 +206,11 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 								>
 									{entry.error}
 								</div>
+							) : btw.asking && idx === btw.turns.length - 1 && !entry.answer ? (
+								<div style={{ fontSize: "12px", color: "var(--color-text-muted)" }}>思考中…</div>
 							) : (
 								<div className="tr-md" style={{ fontSize: "13px", lineHeight: "1.55" }}>
-									<Markdown text={entry.answer ?? ""} />
+									<Markdown text={entry.answer || "…"} />
 								</div>
 							)}
 						</div>
@@ -212,14 +227,31 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 					alignItems: "flex-end",
 					gap: "8px",
 					padding: "8px 10px",
-					borderRadius: "12px",
-					border: "1px solid var(--color-border, rgba(128, 128, 128, 0.28))",
+					borderRadius: "var(--radius-lg)",
+					border: "1px solid var(--border)",
 					background: "transparent",
 				}}
 			>
+				{btw.asking && sessionId && (
+					<button
+						type="button"
+						onClick={() => stopBtwTurn(sessionId)}
+						title="停止等待"
+						style={{
+							background: "transparent",
+							border: "none",
+							color: "var(--color-text-muted)",
+							cursor: "pointer",
+							padding: "3px",
+							display: "inline-flex",
+						}}
+					>
+						<StopCircle size={14} />
+					</button>
+				)}
 				<textarea
 					value={draft}
-					disabled={disabled || sending}
+					disabled={disabled || btw.asking}
 					rows={1}
 					placeholder={disabled ? "无活动会话" : "输入侧边问题，Enter 发送…"}
 					onChange={event => setDraft(event.target.value)}
@@ -230,7 +262,7 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 						border: "none",
 						outline: "none",
 						background: "transparent",
-						color: "var(--color-text, inherit)",
+						color: "var(--color-text)",
 						fontSize: "13px",
 						lineHeight: "20px",
 						fontFamily: "inherit",
@@ -239,17 +271,17 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 				/>
 				<button
 					type="submit"
-					disabled={disabled || sending || draft.trim().length === 0}
+					disabled={disabled || btw.asking || draft.trim().length === 0}
 					aria-label="发送侧边提问"
 					style={{
 						background: "transparent",
-						border: "1px solid var(--color-border, rgba(128, 128, 128, 0.28))",
-						borderRadius: "8px",
+						border: "1px solid var(--border)",
+						borderRadius: "var(--radius-md)",
 						padding: "4px 10px",
 						fontSize: "12px",
-						color: "var(--color-text, inherit)",
-						cursor: disabled || sending || draft.trim().length === 0 ? "default" : "pointer",
-						opacity: disabled || sending || draft.trim().length === 0 ? 0.45 : 1,
+						color: "var(--color-text)",
+						cursor: disabled || btw.asking || draft.trim().length === 0 ? "default" : "pointer",
+						opacity: disabled || btw.asking || draft.trim().length === 0 ? 0.45 : 1,
 					}}
 				>
 					发送

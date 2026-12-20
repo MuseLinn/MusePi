@@ -11,7 +11,14 @@
  */
 
 import { PET_INTERACTION_EVENT, type PetInteractionKind } from "@musepi/client-core/src/lib/companion-events";
-import { readPetBondState, recordPetInteraction, resolvePetBondLevel } from "@musepi/client-core/src/lib/pet-bond";
+import {
+	PET_BOND_UNLOCK_EVENT,
+	PET_INTERACTION_CATALOG,
+	type PetBondUnlockDetail,
+	readPetBondState,
+	recordPetInteraction,
+	resolvePetBondLevel,
+} from "@musepi/client-core/src/lib/pet-bond";
 import {
 	applyPrismSpectrumAttributes,
 	computeSlingshotLaunch,
@@ -232,6 +239,11 @@ export function MultiPetStage({
 	const slingRef = useRef(slingshot);
 	slingRef.current = slingshot;
 	const [emote, setEmote] = useState<{ actorId: string; text: string; key: number } | null>(null);
+	const [unlockToast, setUnlockToast] = useState<{ detail: PetBondUnlockDetail; iconUrl: string; key: number } | null>(
+		null,
+	);
+	const unlockTimerRef = useRef<number | null>(null);
+	const unlockSeqRef = useRef(0);
 	const emoteTimerRef = useRef<number | null>(null);
 	const emoteSeqRef = useRef(0);
 
@@ -248,7 +260,28 @@ export function MultiPetStage({
 	useEffect(() => {
 		return () => {
 			if (emoteTimerRef.current !== null) window.clearTimeout(emoteTimerRef.current);
+			if (unlockTimerRef.current !== null) window.clearTimeout(unlockTimerRef.current);
 		};
+	}, []);
+
+	// Celebrate first-time badge unlocks and bond level-ups briefly above the stage.
+	useEffect(() => {
+		if (typeof window === "undefined") return;
+		const onUnlock = (ev: Event): void => {
+			const detail = (ev as CustomEvent<PetBondUnlockDetail>).detail;
+			if (!detail) return;
+			const def = PET_INTERACTION_CATALOG.find(item => item.id === detail.interactionId);
+			const iconUrl = def ? renderPropDataUrl(def.icon.rows, def.icon.palette) : "";
+			unlockSeqRef.current += 1;
+			setUnlockToast({ detail, iconUrl, key: unlockSeqRef.current });
+			if (unlockTimerRef.current !== null) window.clearTimeout(unlockTimerRef.current);
+			unlockTimerRef.current = window.setTimeout(() => {
+				setUnlockToast(null);
+				unlockTimerRef.current = null;
+			}, 2800);
+		};
+		window.addEventListener(PET_BOND_UNLOCK_EVENT, onUnlock);
+		return () => window.removeEventListener(PET_BOND_UNLOCK_EVENT, onUnlock);
 	}, []);
 
 	// Cancel armed slingshot cleanly with Esc (leaves zero resident overlay).
@@ -830,6 +863,24 @@ export function MultiPetStage({
 				);
 			})}
 			<HabitatProp habitat={resolvedHabitat} />
+			{unlockToast && (
+				<button
+					key={unlockToast.key}
+					type="button"
+					className="gui-pet-unlock-toast"
+					onClick={() => setUnlockToast(null)}
+				>
+					{unlockToast.iconUrl && (
+						<img src={unlockToast.iconUrl} alt="" width={18} height={18} draggable={false} />
+					)}
+					<span>
+						{unlockToast.detail.leveledUp
+							? `羁绊升级 Lv.${unlockToast.detail.level} ${unlockToast.detail.levelLabelZh}`
+							: `解锁徽章 · ${unlockToast.detail.labelZh}`}
+					</span>
+					<span className="tabular-nums opacity-75">+{unlockToast.detail.xpAdded} XP</span>
+				</button>
+			)}
 			{petMenu && menuPet && bondLevel && (
 				<ContextMenu
 					open

@@ -82,7 +82,7 @@ function SeasonsAndBankshotHarness() {
 					items={[
 						{ label: "复制", icon: "file-copy", onSelect: () => {} },
 						{ label: "引用到输入框", icon: "file-text", onSelect: () => {} },
-						{ divider: true, label: "侧边追问选区", icon: "sparkling", hint: "/btw", onSelect: () => {} },
+						{ divider: true, label: "旁路追问选区", icon: "sparkling", hint: "/btw", onSelect: () => {} },
 						{ label: "基于选区规划", icon: "git-branch", hint: "/plan", onSelect: () => {} },
 						{ divider: true, label: "压缩上下文", icon: "collapse-vertical", hint: "/compact", onSelect: () => {} },
 						{ label: "引导设定目标", icon: "star", hint: "/guided-goal", onSelect: () => {} },

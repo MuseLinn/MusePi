@@ -9,7 +9,8 @@ import { createRoot } from "react-dom/client";
 // 盖住会话内容。根因是 ChatView 面板上存在 transform/filter 祖先（进场动画，
 // 被节流窗口会冻结在其中），position: fixed 被劫持到错误参照盒。契约：
 // 无论 React 父级挂在哪个祖先下，卡片都必须 portal 到 document.body 直下，
-// 保持右下锚定 + 视口高度上限（超长内部滚动），且首轮问答渲染一次不重复。
+// 保持右下锚定 + 视口高度上限（超长内部滚动），且首轮问答渲染一次不重复、
+// 支持模型切换与停靠到右侧栏。
 
 setLocale("zh-CN");
 afterAll(() => {
@@ -32,8 +33,17 @@ describe("BtwFloatingCard 定位与渲染契约", () => {
 		await act(async () => {
 			root.render(
 				createElement(BtwFloatingCard, {
-					initialQuestion: QUESTION,
-					onAsk: () => Promise.resolve({ replyText: ANSWER }),
+					turns: [{ question: QUESTION, answer: ANSWER }],
+					asking: false,
+					modelOverride: null,
+					modelOptions: [
+						{ value: "openai/gpt-5", label: "GPT-5 (openai)" },
+						{ value: "anthropic/claude-4", label: "Claude 4 (anthropic)" },
+					],
+					onModelChange: () => {},
+					onAsk: () => {},
+					onStop: () => {},
+					onDockToPanel: () => {},
 					onClose: () => {},
 				}),
 			);
@@ -52,21 +62,36 @@ describe("BtwFloatingCard 定位与渲染契约", () => {
 		expect(card!.style.right).toBe("24px");
 		// 高度上限：超出内部滚动，不会顶到屏幕上半部。
 		expect(card!.style.maxHeight).toContain("100dvh");
+		expect(card!.getAttribute("aria-label")).toBe("旁路提问");
+		expect(card!.querySelector("[aria-label='停靠到侧栏']") !== null).toBe(true);
+		expect(card!.querySelector("[aria-label='旁路提问模型']") !== null).toBe(true);
 		await act(async () => {
 			root.unmount();
 		});
 		host.remove();
 	});
 
-	test("首轮问答渲染一次：问题出现一次，答案回来后贴在问题下", async () => {
+	test("首轮问答渲染一次：问题出现一次，答案回来后贴在问题下，点击停靠触发回调", async () => {
+		let docked = 0;
 		const host2 = document.createElement("div");
 		document.body.appendChild(host2);
 		const root2 = createRoot(host2);
 		await act(async () => {
 			root2.render(
 				createElement(BtwFloatingCard, {
-					initialQuestion: QUESTION,
-					onAsk: () => Promise.resolve({ replyText: ANSWER }),
+					turns: [{ question: QUESTION, answer: ANSWER }],
+					asking: false,
+					modelOverride: "openai/gpt-5",
+					modelOptions: [
+						{ value: "openai/gpt-5", label: "GPT-5 (openai)" },
+						{ value: "anthropic/claude-4", label: "Claude 4 (anthropic)" },
+					],
+					onModelChange: () => {},
+					onAsk: () => {},
+					onStop: () => {},
+					onDockToPanel: () => {
+						docked += 1;
+					},
 					onClose: () => {},
 				}),
 			);
@@ -82,6 +107,11 @@ describe("BtwFloatingCard 定位与渲染契约", () => {
 		expect(card.textContent).toContain(ANSWER);
 		const q = card.querySelector(".gui-btw-q")!;
 		expect(card.textContent!.indexOf(ANSWER)).toBeGreaterThan(card.textContent!.indexOf(q.textContent ?? ""));
+		const dockBtn = card.querySelector<HTMLButtonElement>("[aria-label='停靠到侧栏']")!;
+		await act(async () => {
+			dockBtn.click();
+		});
+		expect(docked).toBe(1);
 		await act(async () => {
 			root2.unmount();
 		});

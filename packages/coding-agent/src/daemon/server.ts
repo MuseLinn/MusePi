@@ -5264,13 +5264,17 @@ export class DaemonServer {
 				// safe while the main turn is mid-tool-call. There is no
 				// cross-request cancel — the GUI's stop button only discards the
 				// reply locally, the daemon turn still completes.
-				const p = (params ?? {}) as { sessionId: string; promptText: string };
+				const p = (params ?? {}) as { sessionId: string; promptText: string; model?: string };
 				if (typeof p.sessionId !== "string" || typeof p.promptText !== "string" || !p.promptText.trim()) {
 					throw new Error("sessionId and promptText required");
 				}
 				const live = this.#host.get(p.sessionId);
 				if (!live) throw new Error(`Unknown session: ${p.sessionId}`);
-				const { replyText } = await live.agentSession.runEphemeralTurn({ promptText: p.promptText });
+				const modelOverride = typeof p.model === "string" && p.model.trim() ? p.model.trim() : undefined;
+				const { replyText } = await live.agentSession.runEphemeralTurn({
+					promptText: p.promptText,
+					...(modelOverride ? { model: modelOverride } : {}),
+				});
 				return { replyText };
 			}
 			case "session.forkAt": {

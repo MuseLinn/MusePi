@@ -298,7 +298,8 @@
 		.gui-onboarding-card,
 		.gui-task-modal-card,
 		.gui-action-toast-pane,
-		.gui-update-toast-pane
+		.gui-update-toast-pane,
+		.gui-btw-card
 	) {
 	isolation: isolate;
 }
@@ -312,7 +313,8 @@
 		.gui-onboarding-card,
 		.gui-task-modal-card,
 		.gui-action-toast-pane,
-		.gui-update-toast-pane
+		.gui-update-toast-pane,
+		.gui-btw-card
 	)::before {
 	content: "";
 	position: absolute;
@@ -349,7 +351,8 @@
 		.gui-onboarding-card,
 		.gui-task-modal-card,
 		.gui-action-toast-pane,
-		.gui-update-toast-pane
+		.gui-update-toast-pane,
+		.gui-btw-card
 	)::before {
 	background: radial-gradient(
 		260px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
@@ -369,7 +372,8 @@
 		.gui-onboarding-card,
 		.gui-task-modal-card,
 		.gui-action-toast-pane,
-		.gui-update-toast-pane
+		.gui-update-toast-pane,
+		.gui-btw-card
 	)::before {
 	display: none;
 }
@@ -384,7 +388,8 @@
 			.gui-onboarding-card,
 			.gui-task-modal-card,
 			.gui-action-toast-pane,
-			.gui-update-toast-pane
+			.gui-update-toast-pane,
+			.gui-btw-card
 		)::before {
 		display: none;
 	}

@@ -80,11 +80,14 @@ export function useCollapse(open: boolean): (el: HTMLDivElement | null) => void 
 			inner.style.overflow = "";
 		};
 		const timer = setTimeout(settle, DURATION + 60);
-		const onEnd = (): void => {
+		// Guard against bubbled child transitionend events (e.g. chip hover or
+		// bar width transitions inside Reveal) settling the height prematurely.
+		const onEnd = (ev: TransitionEvent): void => {
+			if (ev.target !== inner || ev.propertyName !== "height") return;
 			clearTimeout(timer);
 			settle();
 		};
-		inner.addEventListener("transitionend", onEnd, { once: true });
+		inner.addEventListener("transitionend", onEnd);
 		return () => {
 			clearTimeout(timer);
 			inner.removeEventListener("transitionend", onEnd);

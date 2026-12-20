@@ -4909,15 +4909,23 @@ export class AgentSession {
 	 * catalog id resolves directly. Unknown values fall back to the session
 	 * model so a stale config never breaks a side turn.
 	 */
-	#sideChannelModel(): Model | undefined {
+	#sideChannelModel(override?: string): Model | undefined {
+		const available = this.getAvailableModels();
+		const explicit = override?.trim();
+		if (explicit) {
+			const exact = available.find(m => `${m.provider}/${m.id}` === explicit);
+			if (exact) return exact;
+		}
 		const id = (this.settings.get as (key: string) => unknown)("sideChannelModel") as string | undefined;
 		if (!id?.trim()) return this.model;
 		const trimmed = id.trim();
 		if (isModelRoleAliasValue(trimmed, this.settings)) {
-			const resolved = resolveModelRoleValue(trimmed, this.getAvailableModels(), { settings: this.settings });
+			const resolved = resolveModelRoleValue(trimmed, available, { settings: this.settings });
 			return resolved.model ?? this.model;
 		}
-		const m = this.getAvailableModels().find(m => m.id === trimmed);
+		const scoped = available.find(m => `${m.provider}/${m.id}` === trimmed);
+		if (scoped) return scoped;
+		const m = available.find(m => m.id === trimmed);
 		return m ?? this.model;
 	}
 
@@ -9433,8 +9441,10 @@ export class AgentSession {
 		signal?: AbortSignal;
 		dedupeReply?: boolean;
 		modelSource?: "sideChannel" | "session";
+		/** Optional `provider/id` override (used by `/btw` floating/docked picker). */
+		model?: string;
 	}): Promise<{ replyText: string; assistantMessage: AssistantMessage }> {
-		const model = args.modelSource === "session" ? this.model : this.#sideChannelModel();
+		const model = args.modelSource === "session" ? this.model : this.#sideChannelModel(args.model);
 		if (!model) {
 			throw new Error("No active model on session");
 		}

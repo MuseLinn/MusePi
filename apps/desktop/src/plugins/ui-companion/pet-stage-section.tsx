@@ -1,11 +1,13 @@
 /**
- * Companion Settings → 多宠互动舞台、环境道具、棱镜光谱与羁绊图鉴.
+ * Companion Settings → 多宠互动舞台、环境道具、棱镜光谱与徽章图鉴.
  */
 
 import { Segmented } from "@musepi/client-core";
 import {
 	PET_BOND_CHANGED_EVENT,
 	PET_INTERACTION_CATALOG,
+	PET_RARITY_LABELS_ZH,
+	type PetInteractionDef,
 	readPetBondState,
 	recordPetInteraction,
 	resolvePetBondLevel,
@@ -19,10 +21,15 @@ import {
 	readPetStageConfig,
 	writePetStageConfig,
 } from "@musepi/client-core/src/lib/pet-stage";
-import { BUILTIN_PIXEL_PETS, type PixelPetDefinition } from "@musepi/client-core/src/lib/pixel-pets";
+import {
+	BUILTIN_PIXEL_PETS,
+	compilePixelFrameToSvg,
+	type PixelPetDefinition,
+	svgTextToDataUrl,
+} from "@musepi/client-core/src/lib/pixel-pets";
 import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 const HABITAT_OPTIONS: Array<{ value: PetHabitatId; label: string }> = [
 	{ value: "auto", label: "跟随季节（默认）" },
@@ -46,10 +53,23 @@ const SPECTRUM_OPTIONS: Array<{ value: PrismSpectrumId; label: string }> = [
 	{ value: "mono", label: "单色" },
 ];
 
+function badgeIconUrl(item: PetInteractionDef): string {
+	const h = item.icon.rows.length;
+	const w = item.icon.rows[0]?.length ?? 10;
+	return svgTextToDataUrl(compilePixelFrameToSvg({ width: w, height: h, palette: item.icon.palette }, item.icon.rows));
+}
+
 export function PetStageSettingsSection({ customPets }: { customPets: readonly PixelPetDefinition[] }): ReactNode {
 	const [config, setConfig] = useState<PetStageConfig>(() => readPetStageConfig());
 	const [bond, setBond] = useState(() => readPetBondState());
-	const [codexOpen, setCodexOpen] = useState(false);
+	const [badgesOpen, setBadgesOpen] = useState(false);
+	const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
+
+	const badgeIcons = useMemo(() => {
+		const map = new Map<string, string>();
+		for (const item of PET_INTERACTION_CATALOG) map.set(item.id, badgeIconUrl(item));
+		return map;
+	}, []);
 
 	useEffect(() => {
 		const syncStage = (): void => setConfig(readPetStageConfig());
@@ -80,6 +100,8 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 
 	const level = resolvePetBondLevel(bond.xp);
 	const unlockedCount = Object.keys(bond.unlocked).length;
+	const selectedBadge = selectedBadgeId ? PET_INTERACTION_CATALOG.find(item => item.id === selectedBadgeId) ?? null : null;
+	const selectedRec = selectedBadge ? bond.unlocked[selectedBadge.id] : undefined;
 
 	return (
 		<div className="gui-settings-section">
@@ -175,28 +197,78 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 								羁绊 Lv.{level.level} · {level.labelZh}（{bond.xp} XP）
 							</div>
 							<div className="gui-settings-row-desc">
-								已解锁 {unlockedCount} / {PET_INTERACTION_CATALOG.length} 项互动图鉴
+								已解锁 {unlockedCount} / {PET_INTERACTION_CATALOG.length} 枚像素徽章 · 点击任意徽章查看获取方式
 							</div>
 						</div>
-						<button type="button" className="gui-btn" onClick={() => setCodexOpen(v => !v)}>
-							{codexOpen ? "收起图鉴" : "查看图鉴"}
+						<button type="button" className="gui-btn" onClick={() => setBadgesOpen(v => !v)}>
+							{badgesOpen ? "收起图鉴" : "查看图鉴"}
 						</button>
 					</div>
 					<div className="gui-pet-bond-bar" aria-hidden="true">
 						<span style={{ width: `${Math.round(level.progress * 100)}%` }} />
 					</div>
-					<Reveal open={codexOpen}>
-						<div className="gui-pet-codex-grid">
+					<Reveal open={badgesOpen} className="gui-pet-badges-reveal">
+						<div className="gui-pet-badges-grid">
 							{PET_INTERACTION_CATALOG.map(item => {
 								const rec = bond.unlocked[item.id];
+								const hiddenSecret = item.category === "secret" && !rec;
+								const selected = selectedBadgeId === item.id;
 								return (
-									<div key={item.id} className={`gui-pet-codex-chip${rec ? " is-unlocked" : ""}`}>
-										<span>{item.category === "secret" && !rec ? "???" : item.labelZh}</span>
-										<span className="tabular-nums opacity-70">{rec ? `×${rec.count}` : `+${item.xp}`}</span>
-									</div>
+									<button
+										key={item.id}
+										type="button"
+										className={`gui-pet-badge-chip${rec ? " is-unlocked" : ""}${selected ? " is-selected" : ""}`}
+										data-rarity={item.rarity}
+										aria-pressed={selected}
+										onClick={() => setSelectedBadgeId(prev => (prev === item.id ? null : item.id))}
+									>
+										<span className="gui-pet-badge-emblem" aria-hidden="true">
+											<img
+												src={badgeIcons.get(item.id)}
+												alt=""
+												width={22}
+												height={22}
+												draggable={false}
+											/>
+										</span>
+										<span className="gui-pet-badge-copy">
+											<span className="truncate">{hiddenSecret ? "???" : item.labelZh}</span>
+											<span className="gui-pet-badge-meta tabular-nums">
+												{PET_RARITY_LABELS_ZH[item.rarity]} · {rec ? `×${rec.count}` : `+${item.xp} XP`}
+											</span>
+										</span>
+									</button>
 								);
 							})}
 						</div>
+						{selectedBadge && (
+							<div className="gui-pet-badge-detail" data-rarity={selectedBadge.rarity}>
+								<img
+									src={badgeIcons.get(selectedBadge.id)}
+									alt=""
+									width={32}
+									height={32}
+									className={selectedRec ? "" : "is-locked"}
+									draggable={false}
+								/>
+								<div className="min-w-0 flex-1">
+									<div className="gui-pet-badge-detail__title">
+										<span>{selectedBadge.category === "secret" && !selectedRec ? "隐藏彩蛋徽章" : selectedBadge.labelZh}</span>
+										<span className="gui-pet-badge-detail__tag">
+											{PET_RARITY_LABELS_ZH[selectedBadge.rarity]} · +{selectedBadge.xp} XP
+										</span>
+									</div>
+									<div className="gui-pet-badge-detail__hint">
+										{selectedBadge.category === "secret" && !selectedRec
+											? "提示：在输入框舞台上试着多点几下同一只伙伴…"
+											: selectedBadge.hintZh}
+									</div>
+								</div>
+								<div className="gui-pet-badge-detail__stat tabular-nums">
+									{selectedRec ? `已触发 ${selectedRec.count} 次` : "未解锁"}
+								</div>
+							</div>
+						)}
 					</Reveal>
 				</div>
 			</div>

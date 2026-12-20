@@ -18,6 +18,8 @@
  * (overflow hidden) for the height animation's duration only.
  */
 .gui-collapse {
+	width: 100%;
+	min-width: 0;
 	overflow: hidden;
 	opacity: 0;
 	transition: opacity 160ms ease;
@@ -29,6 +31,8 @@
 }
 
 .gui-collapse-inner {
+	width: 100%;
+	min-width: 0;
 	overflow: hidden;
 }
 

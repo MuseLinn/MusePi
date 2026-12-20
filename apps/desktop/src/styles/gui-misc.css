@@ -3887,16 +3887,14 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	}
 }
 
-/* ── /btw floating card (TUI side-question parity) ─────────────────────── */
+/* ── /btw floating card (liquid-glass surface + TUI side-question parity) ── */
+/* Material (tint, warp, frost, specular rim bands, lift) comes from
+ * `.gui-liquid-glass.gui-pane-thick`; pointer-light 1.5px rim rides `::before`.
+ * This block owns layout and internal Q/A hierarchy only. */
 .gui-btw-card {
 	display: flex;
 	flex-direction: column;
-	border-radius: var(--radius-xl);
-	border: 1px solid var(--border);
-	background: color-mix(in oklab, var(--surface) 92%, transparent);
-	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
+	border-radius: var(--radius-2xl);
 	overflow: hidden;
 	max-height: min(60vh, 520px);
 }
@@ -3904,36 +3902,92 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 .gui-btw-head {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	padding: 8px 12px;
-	border-bottom: 1px solid var(--border);
+	gap: 7px;
+	padding: 10px 12px;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
 	font-size: 12.5px;
-	font-weight: 550;
+	font-weight: 600;
 	color: var(--color-text);
 }
 
+.gui-btw-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+}
+
 .gui-btw-title {
-	flex: 1;
+	flex: 0 0 auto;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	letter-spacing: -0.01em;
+}
+
+.gui-btw-model {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	justify-content: flex-end;
+	overflow: hidden;
+}
+
+.gui-btw-model .gui-select-trigger {
+	height: 25px;
+	min-width: 0;
+	max-width: 100%;
+	padding: 0 8px 0 9px;
+	gap: 4px;
+	font-size: 11.5px;
+	font-weight: 500;
+	border-radius: var(--radius-full);
+	border-color: color-mix(in oklab, var(--border) 62%, transparent);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	overflow: hidden;
+}
+
+.gui-btw-model .gui-select-trigger:hover {
+	border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border));
+	background: color-mix(in oklab, var(--color-text) 6.5%, transparent);
+}
+
+.gui-btw-model .gui-seg {
+	max-width: 100%;
+}
+
+.gui-btw-model .gui-seg-item {
+	height: 20px;
+	font-size: 11px;
+	padding: 0 7px;
 }
 
 .gui-btw-x {
+	flex: 0 0 auto;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 22px;
-	height: 22px;
+	width: 26px;
+	height: 26px;
 	border-radius: var(--radius-md);
 	color: var(--color-text-muted);
-	transition: background 120ms ease, color 120ms ease;
+	transition: background 120ms ease, color 120ms ease, transform 120ms ease;
 }
 
 .gui-btw-x:hover {
-	background: var(--color-hover);
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
 	color: var(--color-text);
+}
+
+.gui-btw-x:active {
+	transform: scale(0.95);
 }
 
 .gui-btw-body {
@@ -3941,33 +3995,49 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	min-height: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	padding: 10px 12px;
+	padding: 13px 14px;
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: 14px;
 	--mp-scrollbar-tint: var(--mp-scrollbar-bg-l2);
 	--mp-scrollbar-tint-hover: var(--mp-scrollbar-hover-l2);
 	overflow-x: clip;
 }
 
+.gui-btw-empty {
+	padding: 14px 8px;
+	font-size: 12px;
+	line-height: 1.55;
+	color: var(--color-text-muted);
+	text-align: center;
+}
+
 .gui-btw-turn {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 9px;
 }
 
 .gui-btw-q {
-	font-size: 13px;
-	font-weight: 550;
+	align-self: flex-end;
+	max-width: 88%;
+	padding: 7px 11px;
+	border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 24%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 11%, transparent);
+	font-size: 12.5px;
+	font-weight: 500;
+	line-height: 1.45;
 	color: var(--color-text);
 	white-space: pre-wrap;
 	word-break: break-word;
 }
 
 .gui-btw-a {
-	font-size: 12.5px;
-	line-height: 1.55;
+	font-size: 13px;
+	line-height: 1.6;
 	color: var(--color-text);
+	padding: 0 2px;
 }
 
 .gui-btw-a .md-body > *:first-child {
@@ -3975,6 +4045,13 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 }
 .gui-btw-a .md-body > *:last-child {
 	margin-bottom: 0;
+}
+
+.gui-btw-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	padding-top: 2px;
 }
 
 .gui-btw-error {
@@ -4006,30 +4083,38 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 }
 
 .gui-btw-foot {
+	padding: 9px 12px 11px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
+	background: color-mix(in oklab, var(--color-text) 2%, transparent);
+}
+
+.gui-btw-composer {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	padding: 8px 12px;
-	border-top: 1px solid var(--border);
+	gap: 6px;
+	padding: 3px 4px 3px 12px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+	background: color-mix(in oklab, var(--surface) 64%, transparent);
+	transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.gui-btw-composer:focus-within {
+	border-color: color-mix(in oklab, var(--color-accent) 62%, var(--border));
+	background: color-mix(in oklab, var(--surface) 84%, transparent);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 16%, transparent);
 }
 
 .gui-btw-input {
 	flex: 1;
 	min-width: 0;
 	height: 28px;
-	border-radius: var(--radius-lg);
-	border: 1px solid var(--border);
-	background: var(--surface);
+	border: 0;
+	background: transparent;
 	color: var(--color-text);
 	font-size: 12.5px;
-	padding: 0 10px;
+	padding: 0;
 	outline: none;
-	transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-.gui-btw-input:focus {
-	border-color: var(--color-accent);
-	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 18%, transparent);
 }
 
 .gui-btw-input:disabled {
@@ -4037,59 +4122,64 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 }
 
 .gui-btw-send {
-	height: 28px;
+	flex: 0 0 auto;
+	height: 26px;
 	padding: 0 12px;
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-full);
 	border: none;
 	background: var(--color-accent);
 	color: var(--color-on-accent, #fff);
-	font-size: 12.5px;
+	font-size: 12px;
 	font-weight: 550;
 	cursor: pointer;
 	transition: opacity 120ms ease, transform 120ms ease;
 }
 
 .gui-btw-send:disabled {
-	opacity: 0.4;
+	opacity: 0.36;
 	cursor: default;
 }
+
 .gui-btw-branch {
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
-	align-self: flex-start;
-	margin-top: 2px;
-	padding: 4px 9px;
-	border-radius: var(--radius-md);
-	border: 1px solid color-mix(in oklab, var(--color-accent) 35%, transparent);
-	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	padding: 3px 10px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 32%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 9%, transparent);
 	color: var(--color-accent);
 	font-size: 11.5px;
 	font-weight: 550;
-	transition: background 120ms ease, border-color 120ms ease;
+	cursor: pointer;
+	transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 
 .gui-btw-branch:hover {
-	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
-	border-color: color-mix(in oklab, var(--color-accent) 55%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 52%, transparent);
 }
 
+.gui-btw-branch:active {
+	transform: scale(0.97);
+}
 
 .gui-btw-send:not(:disabled):hover {
 	transform: translateY(-1px);
 }
 
 .gui-btw-stop {
+	flex: 0 0 auto;
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	height: 26px;
-	padding: 0 10px;
-	border-radius: var(--radius-lg);
-	border: 1px solid var(--border);
+	height: 24px;
+	padding: 0 9px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 	background: transparent;
 	color: var(--color-text-muted);
-	font-size: 12px;
+	font-size: 11.5px;
 	cursor: pointer;
 	transition: background 120ms ease, color 120ms ease;
 }
@@ -4101,9 +4191,9 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 
 .gui-btw-hint {
 	position: absolute;
-	right: 12px;
-	bottom: 48px;
-	font-size: 11px;
+	right: 16px;
+	bottom: 56px;
+	font-size: 10.5px;
 	color: var(--color-text-faint);
 	pointer-events: none;
 }
