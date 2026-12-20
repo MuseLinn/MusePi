@@ -1297,16 +1297,54 @@ function AppInner(): ReactNode {
 			return null;
 		}
 	});
+	const railExpandedRef = useRef(railExpanded);
+	railExpandedRef.current = railExpanded;
 	const toggleRailExpanded = useCallback((): void => {
-		// Plain state change: the rail's own CSS width transition (180ms,
-		// gui-chrome.css) is the animation. Wrapping this in a view transition
-		// bought nothing — no element in the column carries a
-		// view-transition-name to morph — but paid a full-window snapshot
-		// capture (flushSync render + raster) on every click.
-		setRailExpanded(wide => {
-			localStorage.setItem("musepi-gui-rail-wide", wide ? "0" : "1");
-			return !wide;
-		});
+		const next = !railExpandedRef.current;
+		const root = document.documentElement;
+		const rail = document.querySelector<HTMLElement>(".gui-rail");
+		const publishRailBox = (el: HTMLElement | null): void => {
+			if (!el) return;
+			const rect = el.getBoundingClientRect();
+			root.style.setProperty("--gui-vt-rail-top", `${Math.round(rect.top)}px`);
+			root.style.setProperty("--gui-vt-rail-left", `${Math.round(rect.left)}px`);
+			root.style.setProperty("--gui-vt-rail-w", `${Math.round(rect.width)}px`);
+			root.style.setProperty("--gui-vt-rail-h", `${Math.round(rect.height)}px`);
+		};
+		if (!next && rail) {
+			publishRailBox(rail);
+		}
+		const clearRailBox = (): void => {
+			root.style.removeProperty("--gui-vt-rail-top");
+			root.style.removeProperty("--gui-vt-rail-left");
+			root.style.removeProperty("--gui-vt-rail-w");
+			root.style.removeProperty("--gui-vt-rail-h");
+			root.style.removeProperty("--gui-vt-rail-strip");
+		};
+		if (next && rail) {
+			root.style.setProperty("--gui-vt-rail-strip", `${Math.round(rail.getBoundingClientRect().width)}px`);
+		}
+		const transition = withViewTransition(
+			() => {
+				flushSync(() => {
+					localStorage.setItem("musepi-gui-rail-wide", next ? "1" : "0");
+					setRailExpanded(next);
+				});
+				if (next) {
+					publishRailBox(rail ?? document.querySelector<HTMLElement>(".gui-rail"));
+				} else if (rail) {
+					root.style.setProperty("--gui-vt-rail-strip", `${Math.round(rail.getBoundingClientRect().width)}px`);
+				}
+			},
+			{
+				surfaceOnly: true,
+				extraClass: next ? "gui-vt-rail-expand" : "gui-vt-rail-collapse",
+				onFinished: clearRailBox,
+			},
+		);
+		if (!transition) {
+			clearRailBox();
+		}
 	}, []);
 	/** Hover-peek (2026-11-08): the rail reports the panel owned by the
 	 *  HOVERED destination. Hovering the rail's empty band or a destination
@@ -1585,6 +1623,30 @@ function AppInner(): ReactNode {
 		writeSideWidth(Math.round(Math.min(SIDE_WIDTH_MAX, Math.max(SIDE_WIDTH_MIN, sideWidth + direction * step))));
 	};
 	const [rightCollapsed, setRightCollapsed] = useState(() => localStorage.getItem("musepi-gui-right") === "0");
+	const rightCollapsedRef = useRef(rightCollapsed);
+	rightCollapsedRef.current = rightCollapsed;
+	const morphRightCollapsed = useCallback((next: boolean): void => {
+		const surface = document.querySelector<HTMLElement>(".gui-pane-right--inner");
+		const anchor = document.querySelector<HTMLButtonElement>(".gui-right-rail-collapse");
+		morphSurfaceClip(
+			surface,
+			anchor,
+			"gui-right-panel-surface",
+			() => {
+				flushSync(() => {
+					localStorage.setItem("musepi-gui-right", next ? "0" : "1");
+					setRightCollapsed(next);
+				});
+			},
+			{
+				direction: next ? "to-anchor" : "from-anchor",
+				surfaceOnly: true,
+			},
+		);
+	}, []);
+	const toggleRightPanel = useCallback((): void => {
+		morphRightCollapsed(!rightCollapsedRef.current);
+	}, [morphRightCollapsed]);
 	// Session info card: one open choice per session, independent of the right
 	// panel's state — the card keeps its dock seat beside an open panel.
 	const sessionInfo = useSessionInfoCardVisibility({ sessionId: selectedId });
@@ -6930,10 +6992,7 @@ function AppInner(): ReactNode {
 				withViewTransition(() => setFocusMode(v => !v), { surfaceOnly: true, extraClass: "gui-vt-focus" });
 			} else if (mod && eventMatches(e, "toggle-panel")) {
 				e.preventDefault();
-				setRightCollapsed(v => {
-					localStorage.setItem("musepi-gui-right", v ? "1" : "0");
-					return !v;
-				});
+				toggleRightPanel();
 			} else if (mod && eventMatches(e, "panel-surfaces")) {
 				// ⌘1..8: jump to the nth surface in rail order (design-doc
 				// 遗留项) — digits match the rail's visual order, selecting
@@ -8362,12 +8421,7 @@ function AppInner(): ReactNode {
 								onNewSession={startNewTask}
 								onOpenSettings={openSettings}
 								onToggleSidebar={toggleSidebar}
-								onToggleRightPanel={() => {
-									setRightCollapsed(v => {
-										localStorage.setItem("musepi-gui-right", v ? "1" : "0");
-										return !v;
-									});
-								}}
+								onToggleRightPanel={toggleRightPanel}
 								onToggleFocusMode={() =>
 									withViewTransition(() => setFocusMode(v => !v), {
 										surfaceOnly: true,
@@ -8499,12 +8553,7 @@ function AppInner(): ReactNode {
 													onOpenFileInPanel: () => setRightCollapsed(false),
 													onAddProvider: () => openSettings("providers"),
 													onOpenSettings: openSettings,
-													onToggleRightPanel: () => {
-														setRightCollapsed(v => {
-															localStorage.setItem("musepi-gui-right", v ? "1" : "0");
-															return !v;
-														});
-													},
+													onToggleRightPanel: toggleRightPanel,
 													onExpandRightPanel: () => {
 														setRightCollapsed(false);
 														localStorage.setItem("musepi-gui-right", "0");
@@ -9095,12 +9144,7 @@ function AppInner(): ReactNode {
 					onSettings={openSettings}
 					onToggleSidebar={toggleSidebar}
 					onToggleTerminal={toggleTerminalDock}
-					onTogglePreview={() => {
-						setRightCollapsed(v => {
-							localStorage.setItem("musepi-gui-right", v ? "1" : "0");
-							return !v;
-						});
-					}}
+					onTogglePreview={toggleRightPanel}
 					onSelectSession={selectSession}
 					onOpenCapability={capabilityAvailable ? () => viewSwapRef.current("capability") : undefined}
 					onToggleFocusMode={() =>

@@ -199,14 +199,66 @@
 	 * apart without this). Both cards then share one top and bottom edge. */
 	margin: calc(var(--gui-header-h) + var(--gui-card-gutter)) var(--gui-card-gutter) calc(var(--gui-card-gutter) * 2);
 	border-radius: var(--radius-2xl);
-	/* Tier one has two widths: the 52px icon strip and the wide rail its brand
-	 * header expands to. The width is the only thing that changes — rows keep
-	 * their box and reveal a label — so the transition animates one property and
-	 * the labels never jump (the collapsed rows simply do not render them).
-	 * A duration rather than the pane's spring: a strip widening under a click
-	 * should not overshoot past the chat column. */
-	transition: width 180ms cubic-bezier(0.2, 0, 0, 1);
+	/* Tier one switches between the 52px icon strip and the wide rail once
+	 * inside a GPU View Transition (`gui-rail-surface`), avoiding 180ms of
+	 * per-frame window reflow. */
 	user-select: none;
+}
+
+html.gui-vt-rail-expand .gui-rail,
+html.gui-vt-rail-collapse .gui-rail {
+	view-transition-name: gui-rail-surface;
+}
+
+::view-transition-group(gui-rail-surface) {
+	animation: none !important;
+	transform: none !important;
+	top: var(--gui-vt-rail-top, auto);
+	left: var(--gui-vt-rail-left, auto);
+	width: var(--gui-vt-rail-w, auto);
+	height: var(--gui-vt-rail-h, auto);
+}
+
+::view-transition-image-pair(gui-rail-surface) {
+	isolation: isolate;
+}
+
+html.gui-vt-rail-expand::view-transition-new(gui-rail-surface) {
+	animation: gui-rail-clip-expand var(--duration-one-take) var(--ease-one-take) both;
+	mix-blend-mode: normal;
+	width: 100%;
+	height: 100%;
+}
+
+html.gui-vt-rail-collapse::view-transition-old(gui-rail-surface) {
+	animation: gui-rail-clip-collapse var(--duration-one-take) var(--ease-one-take) both;
+	mix-blend-mode: normal;
+	width: 100%;
+	height: 100%;
+}
+
+html.gui-vt-rail-expand::view-transition-old(gui-rail-surface),
+html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
+	animation: none;
+	opacity: 0;
+}
+
+@keyframes gui-rail-clip-expand {
+	from {
+		clip-path: inset(0 calc(100% - var(--gui-vt-rail-strip, 52px)) 0 0 round var(--radius-2xl));
+	}
+	to {
+		clip-path: inset(0 round var(--radius-2xl));
+	}
+}
+
+@keyframes gui-rail-clip-collapse {
+	from {
+		clip-path: inset(0 round var(--radius-2xl));
+	}
+	to {
+		clip-path: inset(0 calc(100% - var(--gui-vt-rail-strip, 52px)) 0 0 round var(--radius-2xl));
+	}
 }
 
 /* Wide (expanded) rail: labels beside the glyphs.
