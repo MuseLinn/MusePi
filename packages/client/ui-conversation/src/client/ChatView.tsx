@@ -11,6 +11,7 @@ import {
 	relTime,
 	SessionErrorDock,
 	springEasing,
+	ThemeWallpaperLayer,
 	Transcript,
 	type TranscriptAnchor,
 	type TranscriptAnchorCtl,
@@ -69,6 +70,7 @@ import {
 
 import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
+import { hasTruncatedLeadingTurn } from "@musepi/client-core/src/components/transcript/round-collapse";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
 import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
@@ -92,6 +94,7 @@ import {
 	dockBtwToPanel,
 	openBtwFloating,
 	setBtwModelOverride,
+	setBtwQuote,
 	stopBtwTurn,
 	useBtwSessionState,
 } from "@musepi/client-core/src/lib/btw-store";
@@ -132,6 +135,12 @@ import {
 } from "@musepi/client-core/src/lib/notification-requests";
 import { dispatchNotification } from "@musepi/client-core/src/lib/notify";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
+import {
+	getPanelMaximized,
+	setPanelMaximized,
+	subscribePanelMaximize,
+	updatePanelMaximized,
+} from "@musepi/client-core/src/lib/panel-maximize";
 import type { BotManagePaneProps } from "@musepi/client-core/src/lib/panel-shell";
 import { panelTabId, toolPanelTabDescriptor } from "@musepi/client-core/src/lib/panel-tabs";
 import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "@musepi/client-core/src/lib/panel-width";
@@ -195,7 +204,6 @@ import {
 	directRoomId,
 	ensureDirectRoom,
 } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
-import { BotDmOverlay } from "./BotDmOverlay";
 import { BotIntro } from "@musepi/client-ui-agents/src/client/BotIntro";
 import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import { IslandDeck, type IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
@@ -236,6 +244,7 @@ import { BtwFloatingCard } from "@musepi/client-ui-conversation/src/client/BtwFl
 import { ChatDropAnchor } from "@musepi/client-ui-conversation/src/client/ChatDropAnchor";
 import { ChatFind, type FindHit } from "@musepi/client-ui-conversation/src/client/ChatFind";
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
+import { MaximizedSessionCapsule } from "@musepi/client-ui-conversation/src/client/MaximizedSessionCapsule";
 import {
 	closeMemorySummaryDialog,
 	MemoryDialog,
@@ -291,6 +300,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { BotDmOverlay } from "./BotDmOverlay";
 
 type HeroComposerProps = ComponentProps<typeof HeroComposer>;
 type ChatComposerProps = ({ mode?: "session" } & SessionComposerProps) | ({ mode: "hero" } & HeroComposerProps);
@@ -1938,16 +1948,21 @@ export function ChatView({
 	const rightDockResizeDrag = usePointerDrag({
 		onDragStart: () => {
 			terminalDockRef.current?.classList.add("gui-terminal-dock--resizing");
+			document.body.classList.add("gui-resizing");
 			rightDockStartRef.current = rightWidth;
 			rightDockWidthRef.current = rightWidth;
 		},
 		onDragMove: ({ dx }) => {
 			const next = clampDockRightWidth(rightDockStartRef.current - dx);
 			rightDockWidthRef.current = next;
-			setRightWidth(next);
+			if (terminalDockRef.current) {
+				terminalDockRef.current.style.width = `${next}px`;
+			}
 		},
 		onDragEnd: () => {
 			terminalDockRef.current?.classList.remove("gui-terminal-dock--resizing");
+			document.body.classList.remove("gui-resizing");
+			setRightWidth(rightDockWidthRef.current);
 			localStorage.setItem("musepi-gui-terminal-right-width", String(rightDockWidthRef.current));
 		},
 	});
@@ -1955,18 +1970,27 @@ export function ChatView({
 	// capture + cancel; the old window-listener version leaked listeners
 	// when the pointer left the window and stuck mid-drag on cancel).
 	const dockStartRef = useRef(dockHeight);
+	const dockHeightRef = useRef(dockHeight);
 	const dockResizeDrag = usePointerDrag({
 		onDragStart: () => {
 			// While dragging, suppress the open/close height transition so
 			// the handle stays 1:1 with the pointer.
 			terminalDockRef.current?.classList.add("gui-terminal-dock--resizing");
+			document.body.classList.add("gui-resizing");
 			dockStartRef.current = dockHeight;
+			dockHeightRef.current = dockHeight;
 		},
 		onDragMove: ({ dy }) => {
-			setDockHeight(clampDockHeight(dockStartRef.current - dy));
+			const next = clampDockHeight(dockStartRef.current - dy);
+			dockHeightRef.current = next;
+			if (terminalDockRef.current) {
+				terminalDockRef.current.style.height = `${next}px`;
+			}
 		},
 		onDragEnd: () => {
 			terminalDockRef.current?.classList.remove("gui-terminal-dock--resizing");
+			document.body.classList.remove("gui-resizing");
+			setDockHeight(dockHeightRef.current);
 		},
 	});
 	// Keyboard step on a dock grip: 2 % of the current size, 10 % with Shift,
@@ -3611,17 +3635,45 @@ export function ChatView({
 			setServerReactions(new Map());
 			return;
 		}
+		const currentSessionId = store.sessionId;
 		let alive = true;
 		void rpc
 			.request<{ reactions?: Record<string, ReactionEntryView[]> }>("session.reactions", {
-				sessionId: store.sessionId,
+				sessionId: currentSessionId,
 			})
 			.then(res => {
 				if (alive) setServerReactions(new Map(Object.entries(res?.reactions ?? {})));
 			})
 			.catch(() => {});
+		const off = rpc.addEventListener?.(event => {
+			const payload = event.payload as
+				| {
+						type?: string;
+						sessionId?: string;
+						entryId?: string;
+						reactions?: ReactionEntryView[];
+				  }
+				| undefined;
+			if (
+				!alive ||
+				payload?.type !== "session.reactions.changed" ||
+				payload.sessionId !== currentSessionId ||
+				typeof payload.entryId !== "string" ||
+				!Array.isArray(payload.reactions)
+			) {
+				return;
+			}
+			const { entryId, reactions } = payload;
+			setServerReactions(prev => {
+				const next = new Map(prev);
+				if (reactions.length > 0) next.set(entryId, reactions);
+				else next.delete(entryId);
+				return next;
+			});
+		});
 		return () => {
 			alive = false;
+			off?.();
 		};
 	}, [rpc, store?.sessionId, agentRole]);
 	const handleToggleReaction = useCallback(
@@ -4340,6 +4392,22 @@ export function ChatView({
 		[overviewEntries, leafWalk, activePathIds, currentLeafKey, pinnedPathIds],
 	);
 	const pathEntriesOrNull = leafWalk.complete || pinnedPathIds ? pathEntries : null;
+	// Auto-backfill a truncated leading turn: when the daemon's initial 200-entry
+	// tail slices a long turn so its opening user prompt sits in older history,
+	// proactively page back (bounded to 3 turn-aligned batches per session) so
+	// scrolling up reveals that turn's user message immediately without waiting.
+	const leadingBackfillRef = useRef<{ sessionId: string; batches: number }>({ sessionId: "", batches: 0 });
+	const leadingTurnTruncated = useMemo(() => hasTruncatedLeadingTurn(pathEntries), [pathEntries]);
+	useEffect(() => {
+		if (!rpc || !store) return;
+		if (leadingBackfillRef.current.sessionId !== store.sessionId) {
+			leadingBackfillRef.current = { sessionId: store.sessionId, batches: 0 };
+		}
+		if (!leadingTurnTruncated || !store.hasMore || store.historyBlocked || loadingOlder) return;
+		if (leadingBackfillRef.current.batches >= 3) return;
+		leadingBackfillRef.current.batches += 1;
+		void loadOlder();
+	}, [rpc, store, leadingTurnTruncated, loadingOlder, loadOlder]);
 	// M1.11: data-driven TurnNavigator source — one lightweight record per turn
 	// (~120B). The rail no longer measures turn positions from the DOM: rows
 	// outside the transcript's render window don't exist to measure, which is
@@ -4525,7 +4593,10 @@ export function ChatView({
 	useEffect(() => {
 		const host = chatBodyRef.current;
 		if (!host) return;
+		let lastValue = "";
+		let rafId = 0;
 		const sync = () => {
+			rafId = 0;
 			const rail = host.querySelector(".gui-turn-nav");
 			let inset = FIND_EDGE_GAP_PX;
 			if (rail instanceof HTMLElement) {
@@ -4536,16 +4607,25 @@ export function ChatView({
 				const extent = Math.min(hostRect.right - railRect.right, railRect.left - hostRect.left);
 				if (extent > 0) inset = Math.max(inset, Math.ceil(extent + FIND_RAIL_GAP_PX));
 			}
-			host.style.setProperty("--gui-find-inset-end", `${inset}px`);
+			const nextValue = `${inset}px`;
+			if (nextValue !== lastValue) {
+				lastValue = nextValue;
+				host.style.setProperty("--gui-find-inset-end", nextValue);
+			}
+		};
+		const schedule = () => {
+			if (rafId) return;
+			rafId = requestAnimationFrame(sync);
 		};
 		sync();
-		const ro = new ResizeObserver(sync);
+		const ro = new ResizeObserver(schedule);
 		ro.observe(host);
 		// The rail's extent tracks its own style and the turn count, so observe
 		// it too for as long as it is mounted.
 		const rail = host.querySelector(".gui-turn-nav");
 		if (rail instanceof HTMLElement) ro.observe(rail);
 		return () => {
+			if (rafId) cancelAnimationFrame(rafId);
 			ro.disconnect();
 			host.style.removeProperty("--gui-find-inset-end");
 		};
@@ -4919,8 +4999,13 @@ export function ChatView({
 		const body = chatBodyRef.current;
 		const wrap = composerWrapRef.current;
 		if (!body || !wrap || typeof ResizeObserver === "undefined") return;
+		let lastHeight = -1;
+		let rafId = 0;
 		const publish = (): void => {
+			rafId = 0;
 			const height = Math.round(wrap.getBoundingClientRect().height);
+			if (height === 0 || height === lastHeight) return;
+			lastHeight = height;
 			// Same bailout as the chat-row width (#W417): ResizeObserver can
 			// re-fire at the settled size, and an identical inset write used
 			// to re-render the whole ChatView subtree during a switch.
@@ -4928,7 +5013,10 @@ export function ChatView({
 			const { tailInset } = recordComposerSlotHeight(body, height);
 			publishComposerInsets(body, { inset: height, tailInset });
 		};
-		publishComposerInsetRef.current = publish;
+		publishComposerInsetRef.current = () => {
+			lastHeight = -1;
+			publish();
+		};
 		publish();
 		const observer = new ResizeObserver(() => {
 			// The ⌘⇧E morph rewrites the wrap height every frame. Publishing each
@@ -4938,10 +5026,12 @@ export function ChatView({
 			// One write at release is enough: nothing below the composer reads
 			// the inset mid-morph.
 			if (wrap.classList.contains("gui-composer-wrap--morphing")) return;
-			publish();
+			if (rafId) return;
+			rafId = requestAnimationFrame(publish);
 		});
 		observer.observe(wrap);
 		return () => {
+			if (rafId) cancelAnimationFrame(rafId);
 			publishComposerInsetRef.current = null;
 			observer.disconnect();
 			forgetComposerSlot(body);
@@ -4985,10 +5075,21 @@ export function ChatView({
 		const card = store ? chatColumnRef.current : welcomeCardRef.current;
 		const scenes = scenesRef.current;
 		if (!card || !scenes || typeof ResizeObserver === "undefined") return;
-		const observer = new ResizeObserver(measureComposerHost);
+		let rafId = 0;
+		const schedule = () => {
+			if (rafId) return;
+			rafId = requestAnimationFrame(() => {
+				rafId = 0;
+				measureComposerHost();
+			});
+		};
+		const observer = new ResizeObserver(schedule);
 		observer.observe(card);
 		observer.observe(scenes);
-		return () => observer.disconnect();
+		return () => {
+			if (rafId) cancelAnimationFrame(rafId);
+			observer.disconnect();
+		};
 	}, [measureComposerHost, store, showWelcome, showChat]);
 	// A ResizeObserver only reports size changes; a late banner or status row
 	// can move the card without resizing it, and a stale top reads as the
@@ -5181,6 +5282,7 @@ export function ChatView({
 	// row still fits both, and folds to 0 (one spring, same as the panel) when
 	// it does not — the card never changes seats for it.
 	const panelOccupancy = useSyncExternalStore(subscribePanelOccupancy, getPanelOccupancy, getPanelOccupancy);
+	const panelMaximized = useSyncExternalStore(subscribePanelMaximize, getPanelMaximized, getPanelMaximized);
 	// A panel that is open but has not published yet (first render, or a
 	// different host) still spends its default footprint: budgeting 0 there
 	// would dock the column into a row that cannot hold both.
@@ -6160,7 +6262,7 @@ export function ChatView({
 													 * both references use for rooms — clicking opens the room's
 													 * details as the old island pill did. A DM whose peer was
 													 * deleted (one member left) falls through to the island pill. */}
-													{(dmOverlay !== null || (roomIsDirect && roomMembers.length === 2)) ? (
+													{dmOverlay !== null || (roomIsDirect && roomMembers.length === 2) ? (
 														<BotDmCapsule
 															bots={viewerFirstMembers(
 																dmOverlay ? dmOverlay.members : roomMembers,
@@ -6522,6 +6624,7 @@ export function ChatView({
 											 * is what makes it read as floating. */
 											data-live-tail={snap?.working ? "true" : undefined}
 										>
+											<ThemeWallpaperLayer surface="chat" />
 											{(interruptedBanner ||
 												paused === true ||
 												(pendingCallsNotice && dismissedPendingCalls !== pendingCallsNotice.signature)) && (
@@ -6552,23 +6655,26 @@ export function ChatView({
 															)}
 														</div>
 													)}
-													{pendingCallsNotice && dismissedPendingCalls !== pendingCallsNotice.signature && (
-														<div className="gui-pending-calls" role="status" aria-live="polite">
-															<span className="gui-pending-calls-text">
-																{t("tools.pendingToolCalls", {
-																	count: pendingCallsNotice.count,
-																	calls: pendingCallsNotice.calls,
-																})}
-															</span>
-															<button
-																type="button"
-																className="gui-pending-calls-dismiss"
-																onClick={() => setDismissedPendingCalls(pendingCallsNotice.signature)}
-															>
-																{t("tools.dismissNotice")}
-															</button>
-														</div>
-													)}
+													{pendingCallsNotice &&
+														dismissedPendingCalls !== pendingCallsNotice.signature && (
+															<div className="gui-pending-calls" role="status" aria-live="polite">
+																<span className="gui-pending-calls-text">
+																	{t("tools.pendingToolCalls", {
+																		count: pendingCallsNotice.count,
+																		calls: pendingCallsNotice.calls,
+																	})}
+																</span>
+																<button
+																	type="button"
+																	className="gui-pending-calls-dismiss"
+																	onClick={() =>
+																		setDismissedPendingCalls(pendingCallsNotice.signature)
+																	}
+																>
+																	{t("tools.dismissNotice")}
+																</button>
+															</div>
+														)}
 												</div>
 											)}
 											{/* Scroll-shadow: a real
@@ -6639,13 +6745,12 @@ export function ChatView({
 															onContextMenu={e => {
 																if (e.shiftKey) return;
 																const target = e.target as HTMLElement | null;
-																if (target?.closest("a, input, textarea, [contenteditable], button")) return;
+																if (target?.closest("a, input, textarea, [contenteditable], button"))
+																	return;
 																e.preventDefault();
 																const sel = window.getSelection();
 																const selText =
-																	sel &&
-																	sel.rangeCount > 0 &&
-																	e.currentTarget.contains(sel.anchorNode)
+																	sel && sel.rangeCount > 0 && e.currentTarget.contains(sel.anchorNode)
 																		? sel.toString().trim()
 																		: "";
 																setTranscriptMenu({ x: e.clientX, y: e.clientY, selection: selText });
@@ -7035,11 +7140,15 @@ export function ChatView({
 																// exit-to-the-viewer-lane path as a row quote.
 																if (roomIsDirect) leaveDmForQuote();
 															}}
-															onAsk={(text, x, y) =>
-																window.dispatchEvent(
-																	new CustomEvent("musepi-gui-ask", { detail: { text, x, y } }),
-																)
-															}
+															onAsk={(text, x, y) => {
+																if (btwSessionId) {
+																	openBtwFloating(btwSessionId, undefined, { text });
+																} else {
+																	window.dispatchEvent(
+																		new CustomEvent("musepi-gui-ask", { detail: { text, x, y } }),
+																	);
+																}
+															}}
 															onCopy={text => void navigator.clipboard.writeText(text)}
 														/>
 														{/* Idle recap (TUI `※ recap:` status-line parity): the daemon
@@ -7687,6 +7796,8 @@ export function ChatView({
 						asking={btw.asking}
 						modelOverride={btw.modelOverride}
 						modelOptions={btwModels}
+						quote={btw.quote}
+						onClearQuote={() => setBtwQuote(btwSessionId, null)}
 						onModelChange={next => setBtwModelOverride(btwSessionId, next)}
 						onAsk={question => {
 							if (!rpc) return;
@@ -7726,6 +7837,120 @@ export function ChatView({
 						onClose={() => closeBtw(btwSessionId)}
 					/>
 				)}
+				{panelMaximized &&
+					store &&
+					!roomIsDirect &&
+					!readOnly &&
+					!focusMode &&
+					(() => {
+						const activeTool = snap?.activeTools.size ? snap.activeTools.values().next().value : undefined;
+						const maxStatusLabel = activeTool
+							? activeTool.intent?.trim() || activeTool.toolName
+							: agentIdentity.status.label;
+						const maxStatusKind = snap?.approvals.length ? "waiting" : snap?.working ? "working" : "idle";
+						const maxAvatar =
+							showAvatars && !(agentRole.id === "bot" && !sessionFace) ? (
+								<AgentAvatar
+									key={sessionBot ? `${sessionBot.id}:${sessionBot.avatar ?? ""}` : store.sessionId}
+									state={orb}
+									pinnedMood={sessionBot?.defaultMood}
+									size={20}
+									signals={agentSignals}
+									seed={
+										sessionFace?.seed ??
+										(agentRole.id === "bot" ? (sessionBotId ?? undefined) : store.sessionId)
+									}
+									preset={sessionFace?.preset}
+									style={sessionFace?.style}
+									tint={sessionBot?.color}
+									ink={sessionFace?.faceColor}
+									material={sessionFace?.material}
+									photoSrc={sessionPhoto}
+								/>
+							) : undefined;
+						const maxTranscriptNode = (
+							<CodeHighlightProvider highlight={chatHighlight}>
+								<Transcript
+									key={`max-${store.sessionId}`}
+									entries={visibleEntries}
+									sessionKey={store.sessionId}
+									branchEntries={snap?.entries ?? []}
+									stream={null}
+									streamDone={true}
+									activeTools={snap?.activeTools ?? new Map()}
+									working={snap?.working ?? false}
+									roundDurations={snap?.roundDurations}
+									thinkingLevel={resolvedThinkingLevel ?? undefined}
+									host={host}
+									onOpenBot={canMentionBots ? openMentionedBot : undefined}
+									renderTranscriptNode={renderTranscriptNode}
+									renderMcpApp={renderMcpApp}
+									onOpenCompaction={openCompaction}
+									openCompactionEntryId={openCompactionEntryId}
+									defaultRoundFoldExpanded={defaultRoundFoldExpanded}
+									toolCallSummary={toolCallSummary}
+									stickyUserPrompt={false}
+									smoothStreaming={displaySettings["display.smoothStreaming"] !== false}
+									hideToolActivity={displaySettings["display.hideToolActivity"] === true}
+									hideBotToolActivity={
+										displaySettings["display.hideToolActivity.bot"] === undefined
+											? undefined
+											: displaySettings["display.hideToolActivity.bot"] === true
+									}
+									lane={toolLaneOf(agentRole)}
+									botChat={toolLaneOf(agentRole) === "bot"}
+									directRoom={roomIsDirect}
+									serverReactions={toolLaneOf(agentRole) === "bot" ? serverReactions : undefined}
+									onToggleReaction={toolLaneOf(agentRole) === "bot" ? handleToggleReaction : undefined}
+									messageLayout={messageLayout}
+									messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
+									showThinking={showThinking}
+									showTokenUsage={displaySettings["display.showTokenUsage"] === true}
+									collapseCompacted={displaySettings["display.collapseCompacted"] === true}
+									liveActivityRows={activityRowsToNumber(displaySettings["display.liveActivityRows"])}
+									taskCardStyle={displaySettings["display.taskCardStyle"] === "classic" ? "classic" : "swarm"}
+									colorBlind={displaySettings.colorBlindMode === true}
+									onQuote={(text, messageId) => appendQuote(text, messageId)}
+									onRevert={(id, text) => void rewindFromUserMessage(id, text)}
+									onEdit={(id, text) =>
+										void withdrawSettled(text, () => jumpBackToMessage(id, text, { replace: true }))
+									}
+									onFork={(id, text, includeTarget) => void forkFromMessage(id, text, includeTarget)}
+									onLoadOlder={onLoadOlderStable}
+									loadingOlder={loadingOlder}
+									historyBlocked={store.historyBlocked}
+									onRetry={(id, _text) => void regenerateFromAssistant(id)}
+									userGutter=""
+									agentGutter=""
+								/>
+							</CodeHighlightProvider>
+						);
+						const maxComposerNode = sessionComposerProps ? (
+							<SessionComposer {...sessionComposerProps} hideDecorations />
+						) : undefined;
+						return (
+							<MaximizedSessionCapsule
+								displayName={sessionBot?.name?.trim() || agentIdentity.displayName}
+								statusLabel={maxStatusLabel}
+								statusKind={maxStatusKind}
+								working={snap?.working ?? false}
+								pendingApprovals={snap?.approvals.length ?? 0}
+								entries={snap?.entries ?? []}
+								avatar={maxAvatar}
+								transcriptNode={maxTranscriptNode}
+								composerNode={maxComposerNode}
+								onSend={text => sendAndCloseJump(text)}
+								onStop={() => {
+									void handleStop();
+								}}
+								onRestore={() => {
+									const panel = document.querySelector<HTMLElement>(".gui-pane-right--maximized");
+									if (panel) updatePanelMaximized(panel, false);
+									else setPanelMaximized(false);
+								}}
+							/>
+						);
+					})()}
 				{transcriptMenu && !focusMode && (
 					<ContextMenu
 						open
@@ -7756,7 +7981,7 @@ export function ChatView({
 											hint: "/btw",
 											onSelect: () => {
 												if (btwSessionId) {
-													openBtwFloating(btwSessionId, `关于「${transcriptMenu.selection.slice(0, 160)}」：`);
+													openBtwFloating(btwSessionId, undefined, { text: transcriptMenu.selection });
 												}
 											},
 										},

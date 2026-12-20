@@ -1,21 +1,34 @@
 import {
+	buildExportableThemeJson,
+	countThemeWallpapers,
 	DARK_THEME_PRESETS,
+	getBuiltinThemeProfile,
 	getLocaleSnapshot,
 	highlightToCodeHtml,
 	LIGHT_THEME_PRESETS,
+	type ResolvedPluginTheme,
 	Segmented,
 	type SegmentedOption,
 	setLocale,
+	setPluginThemes,
 	subscribeLocale,
+	type ThemeCatalogItem,
+	type ThemeLoadError,
 	type ThemePreference,
 	type TranslationKey,
 	t,
 	type UiThemeId,
 	UNIFIED_THEME_PRESETS,
 	useAccentPreference,
+	useStrongContrast,
+	useThemeCatalog,
 	useThemePreference,
 	useUiThemePreferences,
+	useWallpapersEnabled,
+	useWallpaperVeil,
+	type WallpaperVeilMode,
 } from "@musepi/client-core";
+import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
 	applyCodeSize,
 	applyCodeThemes,
@@ -43,6 +56,7 @@ import {
 	MONO_FONT_KEY,
 	readTimeFormat,
 	readWeekStart,
+	resolveCodeThemeSurface,
 	TERMINAL_FONT_KEY,
 	TERMINAL_FONT_OPTIONS,
 	TIME_FMT_KEY,
@@ -72,7 +86,7 @@ import {
 	useComposerInputStyle,
 	writeComposerInputStyle,
 } from "@musepi/client-core/src/lib/composer-input-style";
-import { nativeHighlight } from "@musepi/client-core/src/lib/highlight";
+import { nativeHighlight, resolveCodeTokenPalette } from "@musepi/client-core/src/lib/highlight";
 import {
 	PET_STAGE_CHANGED_EVENT,
 	type PetStageConfig,
@@ -80,7 +94,7 @@ import {
 	readPetStageConfig,
 	writePetStageConfig,
 } from "@musepi/client-core/src/lib/pet-stage";
-import { THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
+import { resolveThemePresetLabel, THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { dispatchUserAvatarChanged } from "@musepi/client-core/src/lib/user-avatar";
 import {
@@ -106,7 +120,15 @@ import { GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-prim
 import { SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import { ChatSection } from "@musepi/client-ui-settings-form/src/client/chat";
 import { NumberStepper } from "@musepi/client-ui-settings-form/src/client/shared";
-import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
+import {
+	Check,
+	Download,
+	Monitor as MonitorIcon,
+	Moon as MoonIcon,
+	RefreshCw,
+	Sun as SunIcon,
+	Upload,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/glass";
@@ -318,6 +340,128 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 		setUnifiedMode,
 		setUnifiedTheme,
 	} = useUiThemePreferences();
+	const themeCatalog = useThemeCatalog();
+	const [strongContrast, setStrongContrast] = useStrongContrast();
+	const [wallpapersEnabled, setWallpapersEnabled] = useWallpapersEnabled();
+	const [wallpaperVeilMode, setWallpaperVeilMode] = useWallpaperVeil();
+	const [themeBusy, setThemeBusy] = useState(false);
+	const importFileRef = useRef<HTMLInputElement | null>(null);
+	const refreshPluginThemes = async (): Promise<void> => {
+		if (!rpc) return;
+		setThemeBusy(true);
+		try {
+			const res = await rpc.request<{ themes?: ResolvedPluginTheme[]; errors?: ThemeLoadError[] }>("themes.list", {
+				force: true,
+			});
+			if (Array.isArray(res?.themes)) {
+				setPluginThemes(res.themes, Array.isArray(res.errors) ? res.errors : []);
+			}
+		} catch (err) {
+			pushActionToast({
+				kind: "error",
+				message: t("settings.themePluginsTitle"),
+				details: err instanceof Error ? err.message : String(err),
+			});
+		} finally {
+			setThemeBusy(false);
+		}
+	};
+	const handleImportThemeFile = async (file: File | undefined): Promise<void> => {
+		if (!file || !rpc) return;
+		setThemeBusy(true);
+		try {
+			const content = await file.text();
+			const res = await rpc.request<{ ok?: boolean; theme?: ResolvedPluginTheme; error?: string }>("themes.import", {
+				filename: file.name,
+				content,
+				overwrite: true,
+			});
+			if (!res?.ok) {
+				pushActionToast({
+					kind: "error",
+					message: res?.error ?? "Import failed",
+				});
+				return;
+			}
+			pushActionToast({
+				kind: "success",
+				message: `${t("settings.themePluginImported")}: ${res.theme?.label ?? file.name}`,
+			});
+			await refreshPluginThemes();
+		} catch (err) {
+			pushActionToast({
+				kind: "error",
+				message: err instanceof Error ? err.message : String(err),
+			});
+		} finally {
+			setThemeBusy(false);
+			if (importFileRef.current) importFileRef.current.value = "";
+		}
+	};
+	const handleRemoveUserTheme = async (id: string): Promise<void> => {
+		if (!rpc) return;
+		setThemeBusy(true);
+		try {
+			const res = await rpc.request<{ ok?: boolean; error?: string }>("themes.remove", { id });
+			if (!res?.ok) {
+				pushActionToast({ kind: "error", message: res?.error ?? "Remove failed" });
+				return;
+			}
+			await refreshPluginThemes();
+		} finally {
+			setThemeBusy(false);
+		}
+	};
+	const handleExportCurrentTheme = (): void => {
+		const activeId = unifiedMode ? unifiedThemeId : resolved === "light" ? lightThemeId : darkThemeId;
+		const pluginMatch = themeCatalog.pluginThemes.find(
+			item =>
+				item.id === activeId ||
+				(activeId.startsWith("pair:") &&
+					item.mode === resolved &&
+					item.label.toLowerCase() === activeId.slice("pair:".length)),
+		);
+		const content = pluginMatch
+			? buildExportableThemeJson({
+					id: pluginMatch.rawId,
+					label: pluginMatch.label,
+					mode: pluginMatch.mode,
+					seeds: pluginMatch.seeds,
+					syntax: pluginMatch.syntax,
+					description: pluginMatch.description,
+				})
+			: (() => {
+					const builtinId = (activeId.includes(":") ? "default" : activeId) as UiThemeId;
+					const profile = getBuiltinThemeProfile(builtinId, resolved);
+					return buildExportableThemeJson({
+						id: `custom-${builtinId}-${resolved}`,
+						label: `${resolveThemePresetLabel(builtinId, t)} Custom`,
+						mode: resolved,
+						seeds: {
+							background: profile.swatches.bg,
+							foreground: profile.swatches.fg,
+							primary: profile.swatches.accent,
+							card: profile.swatches.card,
+							homeGlow: profile.homeGlow,
+							link: profile.link,
+							codeForeground: profile.codeForeground,
+						},
+						syntax: profile.syntax,
+					});
+				})();
+		const blob = new Blob([content], { type: "application/json" });
+		const url = URL.createObjectURL(blob);
+		const link = document.createElement("a");
+		link.href = url;
+		link.download = `${activeId.replace(/[^a-z0-9_-]+/gi, "-")}-${resolved}.theme.json`;
+		link.click();
+		URL.revokeObjectURL(url);
+		pushActionToast({ kind: "success", message: t("settings.themePluginExported") });
+	};
+	const formatThemeLabel = (item: ThemeCatalogItem): string =>
+		THEME_PRESET_LABEL[item.id as UiThemeId]
+			? t(THEME_PRESET_LABEL[item.id as UiThemeId])
+			: resolveThemePresetLabel(item.id, t, item.label);
 	// Locale: subscribe so the dropdown reflects the current language.
 	const locale = useSyncExternalStore(subscribeLocale, getLocaleSnapshot);
 	// Custom appearance (persisted, applied on the root element).
@@ -448,14 +592,21 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 								<GuiSelect
 									className="gui-settings-select"
 									value={unifiedThemeId}
-									onChange={v => setUnifiedTheme(v as UiThemeId)}
-									options={UNIFIED_THEME_PRESETS.map(p => ({
+									onChange={v => setUnifiedTheme(v)}
+									options={themeCatalog.unifiedPresets.map(p => ({
 										value: p.id,
-										label: t(THEME_PRESET_LABEL[p.id]),
+										label: formatThemeLabel(p),
 									}))}
 								/>
 							</div>
 						</div>
+						<ThemeCardGrid
+							label={t("settings.unifiedTheme")}
+							items={themeCatalog.unifiedPresets}
+							selectedId={unifiedThemeId}
+							onSelect={setUnifiedTheme}
+							formatLabel={formatThemeLabel}
+						/>
 					</Reveal>
 					<Reveal open={!unifiedMode}>
 						<div className="gui-settings-field">
@@ -465,14 +616,21 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 								<GuiSelect
 									className="gui-settings-select"
 									value={lightThemeId}
-									onChange={v => setLightTheme(v as UiThemeId)}
-									options={LIGHT_THEME_PRESETS.map(p => ({
+									onChange={v => setLightTheme(v)}
+									options={themeCatalog.lightPresets.map(p => ({
 										value: p.id,
-										label: t(THEME_PRESET_LABEL[p.id]),
+										label: formatThemeLabel(p),
 									}))}
 								/>
 							</div>
 						</div>
+						<ThemeCardGrid
+							label={t("settings.lightTheme")}
+							items={themeCatalog.lightPresets}
+							selectedId={lightThemeId}
+							onSelect={setLightTheme}
+							formatLabel={formatThemeLabel}
+						/>
 						<div className="gui-settings-field">
 							<div className="gui-settings-field-label">{t("settings.darkTheme")}</div>
 							<div className="gui-settings-field-hint">{t("settings.darkThemeDescription")}</div>
@@ -480,15 +638,164 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 								<GuiSelect
 									className="gui-settings-select"
 									value={darkThemeId}
-									onChange={v => setDarkTheme(v as UiThemeId)}
-									options={DARK_THEME_PRESETS.map(p => ({
+									onChange={v => setDarkTheme(v)}
+									options={themeCatalog.darkPresets.map(p => ({
 										value: p.id,
-										label: t(THEME_PRESET_LABEL[p.id]),
+										label: formatThemeLabel(p),
 									}))}
 								/>
 							</div>
 						</div>
+						<ThemeCardGrid
+							label={t("settings.darkTheme")}
+							items={themeCatalog.darkPresets}
+							selectedId={darkThemeId}
+							onSelect={setDarkTheme}
+							formatLabel={formatThemeLabel}
+						/>
 					</Reveal>
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("settings.strongContrast")}</div>
+							<div className="gui-settings-row-desc">{t("settings.strongContrastDescription")}</div>
+						</div>
+						<Switch
+							checked={strongContrast}
+							ariaLabel={t("settings.strongContrast")}
+							onChange={setStrongContrast}
+						/>
+					</div>
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("settings.themeWallpapers")}</div>
+							<div className="gui-settings-row-desc">{t("settings.themeWallpapersDescription")}</div>
+						</div>
+						<Switch
+							checked={wallpapersEnabled}
+							ariaLabel={t("settings.themeWallpapers")}
+							onChange={setWallpapersEnabled}
+						/>
+					</div>
+					<Reveal open={wallpapersEnabled}>
+						<div className="gui-settings-field">
+							<div className="gui-settings-field-label">{t("settings.wallpaperVeil")}</div>
+							<div className="gui-settings-field-hint">{t("settings.wallpaperVeilDescription")}</div>
+							<div className="gui-settings-field-control">
+								<Segmented<WallpaperVeilMode>
+									ariaLabel={t("settings.wallpaperVeil")}
+									value={wallpaperVeilMode}
+									options={[
+										{ value: "auto", label: t("settings.wallpaperVeilAuto") },
+										{ value: "subtle", label: t("settings.wallpaperVeilSubtle") },
+										{ value: "strong", label: t("settings.wallpaperVeilStrong") },
+									]}
+									onChange={setWallpaperVeilMode}
+								/>
+							</div>
+						</div>
+					</Reveal>
+					<div className="gui-theme-plugin-panel">
+						<div className="gui-theme-plugin-header">
+							<div className="gui-theme-plugin-copy">
+								<div className="gui-settings-row-label">{t("settings.themePluginsTitle")}</div>
+								<div className="gui-settings-row-desc">{t("settings.themePluginsDescription")}</div>
+							</div>
+							<div className="gui-theme-plugin-actions">
+								<input
+									ref={importFileRef}
+									type="file"
+									accept=".json,.jsonc"
+									className="hidden"
+									onChange={e => void handleImportThemeFile(e.target.files?.[0])}
+								/>
+								<button
+									type="button"
+									className="gui-btn gui-btn--secondary gui-theme-plugin-btn"
+									disabled={!rpc || themeBusy}
+									onClick={() => importFileRef.current?.click()}
+								>
+									<Upload size={13} aria-hidden="true" />
+									<span>{t("settings.themePluginImport")}</span>
+								</button>
+								<button
+									type="button"
+									className="gui-btn gui-btn--secondary gui-theme-plugin-btn"
+									onClick={handleExportCurrentTheme}
+								>
+									<Download size={13} aria-hidden="true" />
+									<span>{t("settings.themePluginExport")}</span>
+								</button>
+								<button
+									type="button"
+									className="gui-btn gui-btn--secondary gui-theme-plugin-btn"
+									disabled={!rpc || themeBusy}
+									onClick={() => void refreshPluginThemes()}
+								>
+									<RefreshCw size={13} className={themeBusy ? "animate-spin" : undefined} aria-hidden="true" />
+									<span>{t("settings.themePluginRefresh")}</span>
+								</button>
+							</div>
+						</div>
+						{themeCatalog.pluginThemes.length === 0 ? (
+							<button
+								type="button"
+								className="gui-theme-plugin-empty gui-theme-plugin-empty--interactive"
+								disabled={!rpc || themeBusy}
+								onClick={() => importFileRef.current?.click()}
+							>
+								<Upload size={14} aria-hidden="true" />
+								<span>{t("settings.themePluginsEmpty")}</span>
+							</button>
+						) : (
+							<div className="gui-theme-plugin-list">
+								{themeCatalog.pluginThemes.map(item => {
+									const wpCount = countThemeWallpapers(item.wallpapers);
+									return (
+										<div className="gui-theme-plugin-row" key={item.id}>
+											<span className="gui-theme-card-swatches gui-theme-card-swatches--compact">
+												<span style={{ background: item.swatches.bg }} />
+												<span style={{ background: item.swatches.card }} />
+												<span style={{ background: item.swatches.accent }} />
+												<span style={{ background: item.swatches.fg }} />
+											</span>
+											<div className="gui-theme-plugin-meta">
+												<div className="gui-theme-plugin-name">{item.label}</div>
+												<div className="gui-theme-plugin-sub">
+													{item.source === "user" ? t("settings.themeSourceUser") : item.pluginName}
+													{" · "}
+													{item.mode === "light"
+														? t("settings.themeModeLightBadge")
+														: t("settings.themeModeDarkBadge")}
+													{wpCount > 0 ? ` · ${t("settings.themeHasWallpaper")} (${wpCount})` : ""}
+												</div>
+											</div>
+											{item.source === "user" && (
+												<button
+													type="button"
+													className="gui-btn gui-btn--secondary"
+													disabled={!rpc || themeBusy}
+													onClick={() => void handleRemoveUserTheme(item.id)}
+												>
+													{t("settings.themePluginRemove")}
+												</button>
+											)}
+										</div>
+									);
+								})}
+							</div>
+						)}
+						{themeCatalog.errors.length > 0 && (
+							<div className="gui-theme-plugin-errors" role="alert">
+								<div className="gui-theme-plugin-errors-title">{t("settings.themePluginErrorsTitle")}</div>
+								{themeCatalog.errors.slice(0, 6).map((err, idx) => (
+									<div key={`${err.source}-${err.file ?? idx}`} className="gui-theme-plugin-error-line">
+										{err.source}
+										{err.file ? ` (${err.file})` : ""}: {err.error}
+									</div>
+								))}
+							</div>
+						)}
+					</div>
 					<div className="gui-settings-field">
 						<div className="gui-settings-field-label">{t("settings.accent")}</div>
 						<div className="gui-settings-field-hint">{t("settings.accentThemeHint")}</div>
@@ -806,7 +1113,6 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			 * switches stay in Tasks → Modes. ── */}
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("general.goalSurfacePreview")}</div>
-				<SchemaTabSection rpc={rpc ?? null} tabs={["appearance"]} groups={["Goal Display"]} />
 				<GoalSurfacePreview rpc={rpc ?? null} />
 			</div>
 
@@ -984,7 +1290,10 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 								setPref(CODE_THEME_LIGHT_KEY, v);
 								applyCodeThemes(v, darkCodeTheme);
 							}}
-							options={LIGHT_CODE_THEMES.map(o => ({ value: o.id, label: o.label }))}
+							options={LIGHT_CODE_THEMES.map(o => ({
+								value: o.id,
+								label: o.id === "theme" ? t("settings.codeThemeFollowTheme") : o.label,
+							}))}
 						/>
 					</div>
 				</div>
@@ -1001,7 +1310,10 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 								setPref(CODE_THEME_DARK_KEY, v);
 								applyCodeThemes(lightCodeTheme, v);
 							}}
-							options={DARK_CODE_THEMES.map(o => ({ value: o.id, label: o.label }))}
+							options={DARK_CODE_THEMES.map(o => ({
+								value: o.id,
+								label: o.id === "theme" ? t("settings.codeThemeFollowTheme") : o.label,
+							}))}
 						/>
 					</div>
 				</div>
@@ -1189,12 +1501,79 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 	);
 }
 
-/** Code-preview card: the selected theme's real colors over a sample
- * snippet; the card matching the active main scheme gets the tag. */
+/** Keep built-in preset constants referenced cleanly (reused by tests & pickers). */
+const _BUILTIN_PRESET_COUNT = LIGHT_THEME_PRESETS.length + DARK_THEME_PRESETS.length + UNIFIED_THEME_PRESETS.length;
+void _BUILTIN_PRESET_COUNT;
+
+function ThemeCardGrid({
+	label,
+	items,
+	selectedId,
+	onSelect,
+	formatLabel,
+}: {
+	label: string;
+	items: readonly ThemeCatalogItem[];
+	selectedId: string;
+	onSelect: (id: string) => void;
+	formatLabel: (item: ThemeCatalogItem) => string;
+}): ReactNode {
+	const builtins = items.filter(item => item.source === "builtin");
+	const plugins = items.filter(item => item.source !== "builtin");
+	const renderCards = (group: readonly ThemeCatalogItem[]) => (
+		<div className="gui-theme-card-grid" role="radiogroup" aria-label={label}>
+			{group.map(item => {
+				const active = selectedId === item.id;
+				return (
+					<button
+						key={item.id}
+						type="button"
+						role="radio"
+						aria-checked={active}
+						className={`gui-theme-card gui-edge-glow${active ? " gui-theme-card--active" : ""}`}
+						title={item.description ?? formatLabel(item)}
+						onClick={() => onSelect(item.id)}
+					>
+						<span className="gui-theme-card-swatches" aria-hidden="true">
+							<span style={{ background: item.swatches.bg }} />
+							<span style={{ background: item.swatches.card }} />
+							<span style={{ background: item.swatches.accent }} />
+							<span style={{ background: item.swatches.fg }} />
+						</span>
+						<span className="gui-theme-card-label">
+							<span className="gui-theme-card-name">{formatLabel(item)}</span>
+							<span className="gui-theme-card-badges">
+								{item.hasWallpapers && (
+									<span className="gui-theme-card-dot" title={t("settings.themeHasWallpaper")} />
+								)}
+								{active && <Check size={12} className="gui-theme-card-check" aria-hidden="true" />}
+							</span>
+						</span>
+					</button>
+				);
+			})}
+		</div>
+	);
+	return (
+		<div className="gui-theme-card-groups">
+			<div className="gui-theme-card-group-label">{t("settings.themeGroupBuiltin")}</div>
+			{renderCards(builtins)}
+			{plugins.length > 0 && (
+				<>
+					<div className="gui-theme-card-group-label">{t("settings.themeGroupPlugin")}</div>
+					{renderCards(plugins)}
+				</>
+			)}
+		</div>
+	);
+}
+
+/** Code-preview card: the selected theme's real colors + syntax palette over a
+ *  sample snippet; the card matching the active main scheme gets the tag. */
 const PREVIEW_SNIPPET = ["const greet = (name: string) => {", "  return `hello, ${name}!`;", "};"].join("\n");
 
-/** Once-per-scheme cache: the snippet is static, the bridge is async. */
-const previewHighlightCache = new Map<"light" | "dark", string | null>();
+/** Cache keyed by scheme + resolved theme/code palette signature. */
+const previewHighlightCache = new Map<string, string | null>();
 
 export function CodePreviewCard({
 	title,
@@ -1207,35 +1586,42 @@ export function CodePreviewCard({
 	active: boolean;
 	scheme: "light" | "dark";
 }): ReactNode {
-	const [html, setHtml] = useState<string | null>(() => previewHighlightCache.get(scheme) ?? null);
+	const { lightThemeId, darkThemeId, unifiedMode, unifiedThemeId } = useUiThemePreferences();
+	const themeCatalog = useThemeCatalog();
+	const activeThemeKey = unifiedMode ? unifiedThemeId : scheme === "light" ? lightThemeId : darkThemeId;
+	const surface = resolveCodeThemeSurface(scheme, theme.id);
+	const palette = resolveCodeTokenPalette(scheme, theme.id);
+	const cacheKey = `${scheme}:${activeThemeKey}:${theme.id}:${Object.values(palette).join("|")}:${themeCatalog.pluginThemes.length}`;
+	const [html, setHtml] = useState<string | null>(() => previewHighlightCache.get(cacheKey) ?? null);
 	useEffect(() => {
-		const cached = previewHighlightCache.get(scheme);
+		const cached = previewHighlightCache.get(cacheKey);
 		if (cached !== undefined) {
 			setHtml(cached);
 			return;
 		}
 		let alive = true;
-		void nativeHighlight(PREVIEW_SNIPPET, "typescript", scheme).then(out => {
+		void nativeHighlight(PREVIEW_SNIPPET, "typescript", scheme, palette).then(out => {
 			if (!alive) return;
 			const next = out ? highlightToCodeHtml(out) : null;
-			previewHighlightCache.set(scheme, next);
+			previewHighlightCache.set(cacheKey, next);
 			setHtml(next);
 		});
 		return () => {
 			alive = false;
 		};
-	}, [scheme]);
+	}, [cacheKey, scheme, palette]);
 	// 横向边缘羽化:主题代码预览块横向滚动时左右羽化。
 	const previewRef = useRef<HTMLPreElement | null>(null);
 	useScrollShadow(previewRef);
+	const themeLabel = theme.id === "theme" ? t("settings.codeThemeFollowTheme") : surface.label;
 	return (
 		<div className="gui-code-preview-card">
 			<div className="gui-code-preview-head">
 				<span className="text-[13px] font-medium">{title}</span>
-				<span className="gui-settings-row-desc">{theme.label}</span>
+				<span className="gui-settings-row-desc">{themeLabel}</span>
 				{active && <span className="gui-code-preview-tag">{t("settings.currentlyActive")}</span>}
 			</div>
-			<pre ref={previewRef} className="gui-code-preview-body" style={{ background: theme.bg, color: theme.fg }}>
+			<pre ref={previewRef} className="gui-code-preview-body" style={{ background: surface.bg, color: surface.fg }}>
 				{html !== null ? (
 					<code dangerouslySetInnerHTML={{ __html: html }} />
 				) : (

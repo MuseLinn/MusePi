@@ -4,7 +4,7 @@ export const agents = {
 	"agents.transcriptUnavailableWithReason": "无法获取记录：{reason}",
 	"agents.noTranscriptAvailable": "暂无可用记录",
 	"agents.messageWithName": "给 {name} 发消息…",
-	"agents.tokWithCount": "{count} 令牌",
+	"agents.tokWithCount": "{count} tokens",
 	"agents.noSubagents": "无子代理",
 	"agents.main": "主代理",
 	"agents.sub": "子代理",

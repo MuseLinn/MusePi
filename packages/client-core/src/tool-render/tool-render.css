@@ -2375,15 +2375,21 @@
 .tv-swarm-members {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-	gap: 6px;
+	gap: 8px;
 }
 
 .tv-swarm-member {
-	border: 1px solid var(--tv-border);
+	border: 1px solid color-mix(in oklab, var(--tv-border) 86%, transparent);
 	border-radius: var(--radius-lg);
-	background: var(--tv-inset);
-	padding: 6px 8px;
+	background: color-mix(in oklab, var(--tv-inset) 86%, transparent);
+	padding: 8px 10px;
 	min-width: 0;
+	transition: border-color 140ms ease, background 140ms ease;
+}
+
+.tv-swarm-member:hover {
+	border-color: color-mix(in oklab, var(--tv-accent) 40%, var(--tv-border));
+	background: color-mix(in oklab, var(--tv-inset) 96%, transparent);
 }
 
 .tv-swarm-member-head {

@@ -1,29 +1,34 @@
 import { t } from "@musepi/client-core";
 import { ToolView } from "@musepi/client-core/src/tool-render/ToolView.tsx";
 import { taskRenderer } from "@musepi/client-core/src/tool-render/tools/task.tsx";
+import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 
-/** Shared fixture feeding both preview cards — the SAME settled-batch shape
- *  the transcript renders (results with per-agent stats/errors). */
-const TASK_PREVIEW_ARGS = { tasks: [{ id: "A" }, { id: "B" }, { id: "C" }, { id: "D" }] };
+/** Shared fixture feeding both preview cards — realistic parallel-subagent
+ *  descriptions + settled per-agent stats so neither Classic nor Swarm renders
+ *  blank placeholder rows. */
+const TASK_PREVIEW_ARGS = {
+	tasks: [
+		{ id: "A", description: "扫描工作区目录结构" },
+		{ id: "B", description: "汇总输入框扩展插槽" },
+		{ id: "C", description: "梳理外观设置分区" },
+		{ id: "D", description: "校验构建产物完整性" },
+	],
+};
 const TASK_PREVIEW_DETAILS = {
 	totalDurationMs: 42500,
 	results: [
-		{ id: "A", exitCode: 0, durationMs: 3000, tokens: 1200, output: "Scanned the openchamber tree" },
+		{ id: "A", exitCode: 0, durationMs: 3000, tokens: 1200, output: "Scanned the workspace tree" },
 		{ id: "B", exitCode: 0, durationMs: 4100, tokens: 900, output: "Summarized composer slots" },
 		{ id: "C", exitCode: 0, durationMs: 5200, tokens: 1500, output: "Mapped the settings sections" },
 		{ id: "D", exitCode: 1, durationMs: 1900, error: "exit 1", output: "timed out" },
 	],
 };
 
-/** Preview of the two task-card styles (display.taskCardStyle settings
- *  row): MusePi Swarm = the chat-message task tool-call card with the
- *  floating frosted member-grid card beneath it (the composer chip opens
- *  that floating card); MusePi original (Classic) = the plain tool-call card
- *  only. The cards ARE the real transcript rendering driven by a shared
- *  fixture (same ToolView / taskRenderer.SwarmCard the chat uses) — what
- *  you see is what the style will look like; clicking either card switches
- *  the style (the preview IS the control; the standard select is hidden). */
+/** Preview of the two task-card styles (`display.taskCardStyle`):
+ *  - MusePi Swarm: native task tool-call card + frosted member grid (`SwarmCard`)
+ *  - MusePi Classic: native task tool-call card only.
+ *  Applies when an agent runs parallel subagents via the `task` tool. */
 export function TaskCardStylePreview({
 	value,
 	onPick,
@@ -32,9 +37,6 @@ export function TaskCardStylePreview({
 	onPick(style: "swarm" | "classic"): void;
 }): ReactNode {
 	const active = value === "classic" ? "classic" : "swarm";
-	// The task renderer always ships SwarmCard (the swarm member grid) —
-	// non-null asserted like the renderer tests, the field is optional by
-	// ToolRenderer contract but present here.
 	const SwarmCard = taskRenderer.SwarmCard!;
 	const nativeCard = (
 		<ToolView
@@ -46,37 +48,62 @@ export function TaskCardStylePreview({
 			collapseWhenDone={false}
 		/>
 	);
-	const classic = <div className="gui-taskstyle-preview-stack">{nativeCard}</div>;
-	const swarm = (
-		<div className="gui-taskstyle-preview-stack">
-			{nativeCard}
-			{/* Floating member grid (composer chip → frosted card): the real
-			 * taskRenderer.SwarmCard — avatars, progress bars, accordions. */}
-			<div className="gui-taskstyle-preview-float">
-				<SwarmCard name="task" args={{}} result={{ content: [], details: TASK_PREVIEW_DETAILS }} />
-			</div>
-		</div>
-	);
+
 	return (
 		<div className="gui-taskstyle-preview">
-			<button
-				type="button"
-				className={`gui-taskstyle-preview-option${active === "swarm" ? " gui-taskstyle-preview-option--active" : ""}`}
+			<div
+				role="button"
+				tabIndex={0}
+				className={`gui-taskstyle-preview-option gui-edge-glow${active === "swarm" ? " gui-taskstyle-preview-option--active" : ""}`}
 				aria-pressed={active === "swarm"}
 				onClick={() => onPick("swarm")}
+				onKeyDown={e => {
+					if (e.key === "Enter" || e.key === " ") {
+						e.preventDefault();
+						onPick("swarm");
+					}
+				}}
 			>
-				{swarm}
-				<span className="gui-taskstyle-preview-label">{t("settings.musepiSwarm")}</span>
-			</button>
-			<button
-				type="button"
-				className={`gui-taskstyle-preview-option${active === "classic" ? " gui-taskstyle-preview-option--active" : ""}`}
+				<div className="gui-taskstyle-preview-head">
+					<span className="gui-taskstyle-preview-label">{t("settings.musepiSwarm")}</span>
+					{active === "swarm" && (
+						<span className="gui-taskstyle-preview-badge">
+							<Check size={11} aria-hidden="true" />
+							<span>已启用</span>
+						</span>
+					)}
+				</div>
+				<div className="gui-taskstyle-preview-stack">
+					{nativeCard}
+					<div className="gui-taskstyle-preview-float">
+						<SwarmCard name="task" args={{}} result={{ content: [], details: TASK_PREVIEW_DETAILS }} />
+					</div>
+				</div>
+			</div>
+			<div
+				role="button"
+				tabIndex={0}
+				className={`gui-taskstyle-preview-option gui-edge-glow${active === "classic" ? " gui-taskstyle-preview-option--active" : ""}`}
 				aria-pressed={active === "classic"}
 				onClick={() => onPick("classic")}
+				onKeyDown={e => {
+					if (e.key === "Enter" || e.key === " ") {
+						e.preventDefault();
+						onPick("classic");
+					}
+				}}
 			>
-				{classic}
-				<span className="gui-taskstyle-preview-label">{t("settings.musepiOriginal")}</span>
-			</button>
+				<div className="gui-taskstyle-preview-head">
+					<span className="gui-taskstyle-preview-label">{t("settings.musepiOriginal")}</span>
+					{active === "classic" && (
+						<span className="gui-taskstyle-preview-badge">
+							<Check size={11} aria-hidden="true" />
+							<span>已启用</span>
+						</span>
+					)}
+				</div>
+				<div className="gui-taskstyle-preview-stack">{nativeCard}</div>
+			</div>
 		</div>
 	);
 }

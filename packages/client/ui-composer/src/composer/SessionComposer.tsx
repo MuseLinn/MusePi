@@ -2,6 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { composerPlaceholder, tLoose } from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation/index";
 import { t } from "@musepi/client-core/src/i18n/index.js";
+import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import {
 	type CompanionMood,
 	type CompanionState,
@@ -62,7 +63,6 @@ import {
 import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import { CompanionArt, SubagentMiniPets, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import { ContextRing, type UsageQuotaView } from "@musepi/client-ui-composer/src/composer/ContextRing";
 import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
 import { CompletionMenus, SlashNotice } from "@musepi/client-ui-composer/src/composer/completion-menus";
@@ -81,6 +81,7 @@ import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/ins
 import { LargeTextPasteGesture } from "@musepi/client-ui-composer/src/composer/large-text-paste";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
 import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
+import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import { MagicKeywordTip } from "@musepi/client-ui-composer/src/composer/magic-keyword-tip";
 import {
 	deleteMentionTokenAfter,
@@ -95,7 +96,6 @@ import { QueuePanel } from "@musepi/client-ui-composer/src/composer/queue-panel"
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
 import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
-import { SessionModeToggles } from "@musepi/client-ui-composer/src/composer/session-mode-toggles";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { SlashCommandTip } from "@musepi/client-ui-composer/src/composer/slash-command-tip";
 import { SwarmChip } from "@musepi/client-ui-composer/src/composer/status-chips";
@@ -143,7 +143,7 @@ import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { ModelRef } from "@musepi/pi-catalog/identity/ref";
 import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
 import type { ComponentType, ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 // Design style chips (设计稿 08) live in composer/design-styles.tsx —
 // shared with the welcome empty-state composer (same chips, same
@@ -327,6 +327,9 @@ export interface SessionComposerProps {
 	/** Attachment intake owned by the entry (see `Composer`). A direct mount
 	 *  without it keeps its own state, so the skin stays self-contained. */
 	attachmentsApi?: ReturnType<typeof useAttachments>;
+	/** Suppress seasonal snow/frost overlays, pixel companion pets, and the
+	 *  below-composer stats dock (used in compact floating capsules / side panels). */
+	hideDecorations?: boolean;
 }
 
 type ComposerKeyEvent = globalThis.KeyboardEvent & { nativeEvent?: { isComposing?: boolean } };
@@ -411,6 +414,7 @@ export function SessionComposer({
 	voiceCallState,
 	onEndVoiceCall,
 	slotHost,
+	hideDecorations = false,
 }: SessionComposerProps): ReactNode {
 	const SlotHost = slotHost ?? NO_SLOT_HOST;
 	const pet = useCompanionArt();
@@ -482,7 +486,6 @@ export function SessionComposer({
 	};
 	const localIntake = useAttachments(rpc);
 	const { attachments, setAttachments, addFiles, onPaste } = surface?.intake ?? attachmentsApi ?? localIntake;
-	const { marks, resolveMention } = useComposerMarks(text, attachments, rpc);
 	// Annotation screenshots use the ordinary attachment pipeline; their text
 	// stays in display context until send.
 	const addFilesRef = useRef(addFiles);
@@ -644,10 +647,14 @@ export function SessionComposer({
 		atIdx,
 		setAtIdx,
 		atFilter,
+		atBots,
 		atQuery,
 		onAtInput,
 		insertAt,
 	} = useCompletion({ rpc, cwd, sessionId, setText, canMentionBots, botId });
+	const photoBotIds = useMemo(() => atBots.filter(b => isPhotoAvatar(b.avatar)).map(b => b.id), [atBots]);
+	const botPhotos = useBotPhotos(rpc, photoBotIds);
+	const { marks, resolveMention } = useComposerMarks(text, attachments, rpc, atBots, botPhotos);
 	useDraftPersistence({
 		sessionId,
 		rpc,
@@ -658,7 +665,10 @@ export function SessionComposer({
 		carryText: carryDraft,
 		keepAttachments: carryChips,
 	});
-	const { historyIndex, browseHistory, setHistoryIndex, pushHistory } = useInputHistory(cwd);
+	const { history, historyIndex, browseHistory, setHistoryIndex, pushHistory } = useInputHistory(cwd);
+	const [historyMotion, setHistoryMotion] = useState<{ dir: "up" | "down"; seq: number }>({ dir: "up", seq: 0 });
+	const historyPreview =
+		text.length === 0 && historyIndex !== null ? (history[history.length - 1 - historyIndex] ?? null) : null;
 	const spellcheckEnabled = (): boolean => {
 		try {
 			return localStorage.getItem("musepi-gui-chat-spellcheck") === "1";
@@ -1959,9 +1969,25 @@ export function SessionComposer({
 		if (composingRef.current || (e.nativeEvent?.isComposing ?? e.isComposing) || e.keyCode === 229) {
 			return;
 		}
+		// History ghost preview: Tab commits the previewed entry; Escape dismisses it.
+		if (historyPreview !== null && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			if (e.key === "Tab") {
+				e.preventDefault();
+				setHistoryIndex(null);
+				acceptPromptSuggestion(historyPreview);
+				return;
+			}
+			if (e.key === "Escape") {
+				e.preventDefault();
+				setHistoryIndex(null);
+				setHistoryMotion(m => ({ dir: "down", seq: m.seq + 1 }));
+				return;
+			}
+		}
 		// Accept the next-input candidate. Tab is the advertised key; ArrowRight
 		// covers keyboards where Tab moves focus instead.
 		if (
+			historyPreview === null &&
 			shownSuggestion !== null &&
 			!e.shiftKey &&
 			!e.ctrlKey &&
@@ -2050,24 +2076,17 @@ export function SessionComposer({
 				return;
 			}
 		}
-		// Input-history navigation (TUI editor parity): with the completion
-		// menus closed, ArrowUp recalls older submissions when the caret is at
-		// the start (or the box is empty); ArrowDown walks back toward the
-		// present, restoring the in-progress draft at the end. The menus above
-		// return early, so Arrow keys there never reach the history ring.
-		if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-			const ta = taRef.current;
-			// ArrowUp only STARTS browsing from the start of the box; once
-			// browsing, further ArrowUps keep walking older regardless of caret.
-			const canStart = !ta || (ta.selectionStart === 0 && ta.selectionEnd === 0) || text.length === 0;
-			if (historyIndex !== null || (e.key === "ArrowUp" && canStart)) {
-				// The hook snapshots the draft (empty included) on the first step
-				// and hands it back when ArrowDown walks past the newest entry.
-				const next = browseHistory(e.key === "ArrowUp" ? "older" : "newer", text);
+		// Input-history ghost preview: only active when the composer is empty.
+		// If the user has already typed content, ArrowUp/ArrowDown stay with the
+		// editor for normal caret navigation. While empty, ArrowUp/ArrowDown cycle
+		// a muted preview + `tab` badge without mutating the draft until Tab.
+		if ((e.key === "ArrowUp" || e.key === "ArrowDown") && text.length === 0) {
+			if (historyIndex !== null || e.key === "ArrowUp") {
+				const dir = e.key === "ArrowUp" ? "older" : "newer";
+				const next = browseHistory(dir, "");
 				if (next !== null) {
-					setText(next);
+					setHistoryMotion(m => ({ dir: dir === "older" ? "up" : "down", seq: m.seq + 1 }));
 					e.preventDefault();
-					requestAnimationFrame(() => autosize(taRef.current));
 					return;
 				}
 			}
@@ -2085,10 +2104,11 @@ export function SessionComposer({
 		}
 	};
 
-	const canSend = text.trim().length > 0;
+	const hasText = text.trim().length > 0;
+	const canSend = hasText || quotes.length > 0 || attachments.length > 0;
 
 	const runEnhance = useCallback((): void => {
-		if (!canSend || enhance === "enhancing") return;
+		if (!hasText || enhance === "enhancing") return;
 		setEnhance("enhancing");
 		void enhancePrompt(text, rpc, sessionId)
 			.then(enhanced => {
@@ -2101,7 +2121,7 @@ export function SessionComposer({
 				sfxFor("first");
 			})
 			.catch(() => setEnhance("idle"));
-	}, [canSend, enhance, text]);
+	}, [hasText, enhance, text]);
 
 	// Enhanced state decays back to idle once the user edits the prompt.
 	useEffect(() => {
@@ -2287,6 +2307,7 @@ export function SessionComposer({
 			 * status line is gone; only the compaction spinner remains while compacting. */}
 			{compacting && showsCompactionMarks && <CompactionStatusLine onCancel={cancelCompaction} />}
 			<ComposerFrame
+				frameOnly={focused || quotes.length > 0}
 				textLength={text.length}
 				onEditTextAttachment={onEditPaste}
 				voiceActive={
@@ -2299,20 +2320,22 @@ export function SessionComposer({
 					<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} showHint />
 				}
 				belowRow={
-					<>
-						{/* conversation.composer.dock 座位槽：输入卡下方、整行居中的一条——读数类
-						 * 插件（性能与用量）属于 composer 的页脚行，跟在输入卡之后，
-						 * 不占用上方 dock 的状态行，也不会压在对话内容上。 */}
-						{composerDockItems.length > 0 && (
-							<div className="gui-composer-below-dock">
-								<SlotHost rpc={rpc} slot={COMPOSER_DOCK_SLOT} sessionId={sessionId} cwd={cwd} />
-							</div>
-						)}
-						{/* conversation.input.overlay / conversation.input.requestDraft / conversation.input.for 座位槽。 */}
-						<SlotHost rpc={rpc} slot={COMPOSER_OVERLAY_SLOT} sessionId={sessionId} cwd={cwd} />
-						<SlotHost rpc={rpc} slot={COMPOSER_REQUEST_DRAFT_SLOT} sessionId={sessionId} cwd={cwd} />
-						<SlotHost rpc={rpc} slot={COMPOSER_FOR_SLOT} sessionId={sessionId} cwd={cwd} />
-					</>
+					hideDecorations ? null : (
+						<>
+							{/* conversation.composer.dock 座位槽：输入卡下方、整行居中的一条——读数类
+							 * 插件（性能与用量）属于 composer 的页脚行，跟在输入卡之后，
+							 * 不占用上方 dock 的状态行，也不会压在对话内容上。 */}
+							{composerDockItems.length > 0 && (
+								<div className="gui-composer-below-dock">
+									<SlotHost rpc={rpc} slot={COMPOSER_DOCK_SLOT} sessionId={sessionId} cwd={cwd} />
+								</div>
+							)}
+							{/* conversation.input.overlay / conversation.input.requestDraft / conversation.input.for 座位槽。 */}
+							<SlotHost rpc={rpc} slot={COMPOSER_OVERLAY_SLOT} sessionId={sessionId} cwd={cwd} />
+							<SlotHost rpc={rpc} slot={COMPOSER_REQUEST_DRAFT_SLOT} sessionId={sessionId} cwd={cwd} />
+							<SlotHost rpc={rpc} slot={COMPOSER_FOR_SLOT} sessionId={sessionId} cwd={cwd} />
+						</>
+					)
 				}
 				onAnnotated={text => {
 					setText(prev => (prev ? `${prev}\n${text}` : text));
@@ -2322,13 +2345,17 @@ export function SessionComposer({
 				// selections inside the composer (Cmd/Ctrl+L must not re-quote
 				// what is being typed).
 				chatInput
+				snow={!hideDecorations}
 				petStage={
-					pet.enabled && petStageConfig.enabled && companionPlacementShowsComposer(pet.mode) ? (
+					!hideDecorations &&
+					pet.enabled &&
+					petStageConfig.enabled &&
+					companionPlacementShowsComposer(pet.mode) ? (
 						<MultiPetStage working={working} petSize={44} />
 					) : null
 				}
 				pet={
-					pet.enabled && !petStageConfig.enabled && companionPlacementShowsComposer(pet.mode)
+					!hideDecorations && pet.enabled && !petStageConfig.enabled && companionPlacementShowsComposer(pet.mode)
 						? ({ hovered, reaction }) => (
 								// Poking the pet is a local, momentary override of the
 								// agent-derived mood: it never touches the session state,
@@ -2470,6 +2497,7 @@ export function SessionComposer({
 							onSketch={() => setSketch({ open: true, editId: null, initial: null, scene: null })}
 							onCaptureScreen={openCapture}
 							rpc={rpc}
+							sessionId={!welcome ? sessionId : null}
 							cwd={cwd}
 							onFocusComposer={() => taRef.current?.focus()}
 							onInsert={token =>
@@ -2525,10 +2553,7 @@ export function SessionComposer({
 						{isDesignSession && (
 							<DesignStyleSelect systems={designSystems} selected={designStyle} onPick={pickDesignStyle} />
 						)}
-						{/* Session mode toggles (TUI /fast /computer /vision /prewalk
-						 * parity): a compact popover in the action row, session-only
-						 * (hidden in the welcome scene). */}
-						{!welcome && sessionId ? <SessionModeToggles rpc={rpc} sessionId={sessionId} /> : null}
+
 						{/* Mode chips sit IN the button row, right of the thinking
 						 * selector (not above the input): plan/goal state is one
 						 * of the composer's toggles. */}
@@ -2549,7 +2574,7 @@ export function SessionComposer({
 								<PlanChip onOpen={() => setPlanOpen(true)} />
 							</div>
 						)}
-						{canSend && (
+						{hasText && (
 							<EnhanceButton
 								state={enhance}
 								onToggle={() => {
@@ -2712,7 +2737,7 @@ export function SessionComposer({
 						// is a second instruction competing with the first.
 						dictation.phase !== "idle"
 							? ""
-							: shownSuggestion !== null
+							: (historyPreview ?? shownSuggestion) !== null
 								? ""
 								: composerPlaceholder({
 										surface: "session",
@@ -2732,8 +2757,10 @@ export function SessionComposer({
 					marks={marks}
 					resolveMention={resolveMention}
 					onMentionClick={intake.onMentionClick}
-					suggestion={shownSuggestion}
-					acceptHint={t("composer.promptSuggestionAccept")}
+					suggestion={historyPreview ?? shownSuggestion}
+					suggestionDirection={historyMotion.seq > 0 ? historyMotion.dir : null}
+					suggestionKey={historyMotion.seq}
+					acceptHint={historyPreview !== null ? "tab" : t("composer.promptSuggestionAccept")}
 				/>
 				{renderFloatMenu(
 					<CompletionMenus
@@ -2746,6 +2773,7 @@ export function SessionComposer({
 						atIdx={atIdx}
 						atQuery={atQuery}
 						onPickAt={insertAt}
+						botPhotos={botPhotos}
 					/>,
 				)}
 			</ComposerFrame>

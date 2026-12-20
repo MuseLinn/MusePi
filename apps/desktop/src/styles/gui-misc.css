@@ -3419,72 +3419,93 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 }
 
 /* ── Task card style preview (display.taskCardStyle settings row) ────── */
-/* The preview cards are the REAL transcript rendering (ToolView +
- * taskRenderer.SwarmCard over a shared fixture), so each option gets the
- * full settings-row width and the two options stack vertically. */
 .gui-taskstyle-preview {
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
-	margin-top: 8px;
+	gap: 12px;
+	margin-top: 10px;
 	width: 100%;
 }
 
 .gui-taskstyle-preview-option {
+	position: relative;
 	flex: none;
 	min-width: 0;
 	width: 100%;
 	display: flex;
 	flex-direction: column;
-	gap: 5px;
-	padding: 8px;
-	border: 1.5px solid var(--border);
+	gap: 10px;
+	padding: 12px;
+	border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
 	border-radius: var(--radius-lg);
-	background: none;
+	background: color-mix(in oklab, var(--color-surface-raised, var(--surface)) 76%, transparent);
 	font: inherit;
 	color: inherit;
 	text-align: inherit;
 	cursor: pointer;
-	transition: border-color 0.15s ease;
+	transition:
+		border-color 150ms ease,
+		background 150ms ease,
+		box-shadow 150ms ease,
+		transform 150ms ease;
 }
 
 .gui-taskstyle-preview-option:hover {
-	border-color: color-mix(in oklab, var(--accent) 60%, var(--border));
+	border-color: color-mix(in oklab, var(--accent) 55%, var(--border));
+	background: color-mix(in oklab, var(--color-surface-raised, var(--surface)) 92%, transparent);
+	transform: translateY(-1px);
 }
 
 .gui-taskstyle-preview-option--active {
 	border-color: var(--accent);
+	background: color-mix(in oklab, var(--accent) 7%, var(--color-surface-raised, var(--surface)));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 32%, transparent);
+}
+
+.gui-taskstyle-preview-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
 }
 
 .gui-taskstyle-preview-label {
-	font-size: 11.5px;
+	font-size: 12.5px;
 	font-weight: 600;
-	color: var(--fg-muted);
-	text-align: center;
+	color: var(--fg);
 }
 
-/* Stacked preview: the native chat tool card above, the floating member
- * grid below it (Swarm style = native card + floating SwarmCard). */
+.gui-taskstyle-preview-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--accent);
+	background: color-mix(in oklab, var(--accent) 16%, transparent);
+}
+
 .gui-taskstyle-preview-stack {
 	display: flex;
 	flex-direction: column;
-	gap: 7px;
+	gap: 8px;
 	min-width: 0;
 }
 
-/* Frosted floating card (composer chip → member grid): subtle blur +
- * shadow to read as a card floating over the transcript. The real
- * SwarmCard renders inside. */
 .gui-taskstyle-preview-float {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	border: 1px solid var(--border);
+	border: 1px solid color-mix(in oklab, var(--border) 84%, transparent);
 	border-radius: var(--radius-lg);
-	padding: 7px;
-	background: color-mix(in oklab, var(--surface) 82%, transparent);
-	backdrop-filter: blur(6px);
-	box-shadow: 0 6px 18px oklch(0 0 0 / 0.25);
+	padding: 10px;
+	background: color-mix(in oklab, var(--surface) 84%, transparent);
+	backdrop-filter: blur(10px) saturate(130%);
+	box-shadow:
+		0 8px 22px oklch(0 0 0 / 0.22),
+		inset 0 1px 0 color-mix(in srgb, var(--fg) 7%, transparent);
 }
 
 /* ── Autoresearch panel (desktop adaptation of the TUI widget) ───────── */
@@ -3896,12 +3917,37 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	flex-direction: column;
 	border-radius: var(--radius-2xl);
 	overflow: hidden;
-	max-height: min(60vh, 520px);
+	max-height: min(64vh, 540px);
+	box-shadow:
+		0 18px 48px oklch(0 0 0 / 42%),
+		inset 0 1px 0 var(--glass-pane-band);
+}
+
+.gui-btw-card--dragging {
+	user-select: none;
+	cursor: grabbing;
+}
+
+.gui-btw-panel {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	height: 100%;
+	min-height: 0;
+	overflow: hidden;
+	box-sizing: border-box;
 }
 
 .gui-btw-head {
 	display: flex;
 	align-items: center;
+	flex-shrink: 0;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
 	gap: 7px;
 	padding: 10px 12px;
 	border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
@@ -3909,6 +3955,21 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	font-size: 12.5px;
 	font-weight: 600;
 	color: var(--color-text);
+}
+
+.gui-btw-head--draggable {
+	cursor: grab;
+	user-select: none;
+	touch-action: none;
+}
+
+.gui-btw-card--dragging .gui-btw-head--draggable {
+	cursor: grabbing;
+}
+
+.gui-btw-head--panel {
+	background: transparent;
+	padding: 8px 12px 9px;
 }
 
 .gui-btw-icon {
@@ -3990,6 +4051,16 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	transform: scale(0.95);
 }
 
+.gui-btw-x--pinned {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+}
+
+.gui-btw-x--pinned:hover {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 22%, transparent);
+}
+
 .gui-btw-body {
 	flex: 1;
 	min-height: 0;
@@ -4004,12 +4075,77 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 	overflow-x: clip;
 }
 
+.gui-btw-transcript-wrap {
+	flex: 1 1 auto;
+	min-height: 0;
+	min-width: 0;
+	max-width: 100%;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.gui-btw-transcript-wrap > .gui-transcript {
+	flex: 1 1 auto;
+	min-height: 0;
+	min-width: 0;
+	max-width: 100%;
+	height: 100%;
+	overflow-x: clip;
+	padding: 10px 10px 12px;
+	box-sizing: border-box;
+}
+
+.gui-btw-panel-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 14px 6px;
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+.gui-btw-panel-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	padding: 2px 12px 6px;
+}
+
+.gui-btw-composer-dock {
+	flex: none;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 6px 10px 10px;
+}
+
+.gui-btw-composer-dock .gui-composer-shell {
+	min-width: 0;
+	max-width: 100%;
+	margin: 0;
+	box-sizing: border-box;
+}
+
+.gui-btw-composer-frame .gui-composer-send--stop {
+	background: var(--color-danger, #e5484d);
+	color: #fff;
+}
+
 .gui-btw-empty {
 	padding: 14px 8px;
 	font-size: 12px;
 	line-height: 1.55;
 	color: var(--color-text-muted);
 	text-align: center;
+}
+
+.gui-btw-empty--panel {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px 16px;
 }
 
 .gui-btw-turn {
@@ -4083,26 +4219,79 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 }
 
 .gui-btw-foot {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
 	padding: 9px 12px 11px;
 	border-top: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
 	background: color-mix(in oklab, var(--color-text) 2%, transparent);
 }
 
-.gui-btw-composer {
+.gui-btw-foot--panel {
+	background: transparent;
+	padding: 10px 12px 12px;
+}
+
+.gui-btw-quote {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 3px 4px 3px 12px;
-	border-radius: var(--radius-full);
-	border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
-	background: color-mix(in oklab, var(--surface) 64%, transparent);
-	transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+	padding: 5px 8px 5px 10px;
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 26%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+.gui-btw-quote-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-btw-quote-x {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 999px;
+	color: var(--color-text-faint);
+	cursor: pointer;
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.gui-btw-quote-x:hover {
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	color: var(--color-text);
+}
+
+/* Capsule-style composer pill shared by floating /btw and docked side panel */
+.gui-btw-composer {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 5px 4px 14px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+	background: color-mix(in oklab, var(--bg-inset, var(--surface)) 78%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, var(--fg) 8%, transparent),
+		0 2px 10px oklch(0 0 0 / 16%);
+	transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
 .gui-btw-composer:focus-within {
-	border-color: color-mix(in oklab, var(--color-accent) 62%, var(--border));
-	background: color-mix(in oklab, var(--surface) 84%, transparent);
-	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 16%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 58%, var(--border));
+	background: color-mix(in oklab, var(--bg-inset, var(--surface)) 92%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, var(--fg) 10%, transparent),
+		0 0 0 2px color-mix(in oklab, var(--color-accent) 16%, transparent);
 }
 
 .gui-btw-input {
@@ -4123,20 +4312,22 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 
 .gui-btw-send {
 	flex: 0 0 auto;
-	height: 26px;
-	padding: 0 12px;
-	border-radius: var(--radius-full);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border-radius: 999px;
 	border: none;
 	background: var(--color-accent);
 	color: var(--color-on-accent, #fff);
-	font-size: 12px;
-	font-weight: 550;
 	cursor: pointer;
-	transition: opacity 120ms ease, transform 120ms ease;
+	transition: opacity 120ms ease, transform 120ms ease, filter 120ms ease;
 }
 
 .gui-btw-send:disabled {
-	opacity: 0.36;
+	opacity: 0.34;
 	cursor: default;
 }
 

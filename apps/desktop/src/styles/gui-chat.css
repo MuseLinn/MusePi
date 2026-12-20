@@ -522,6 +522,17 @@
 	 * unsafe here (var() in the shorthand parses as an image), so set the
 	 * colour longhand — the same reason the maximized rule does. */
 	background-color: var(--color-surface) !important;
+	min-width: 0;
+	box-sizing: border-box;
+}
+
+/* Extension right-panel tabs (e.g. side-question / btw) fill the body column
+ * cleanly without overflowing horizontally or spawning nested scrollbars. */
+.gui-pane-ext-host,
+.gui-pane-ext-host > * {
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
 }
 
 /* ── Right-edge 44px icon rail (openchamber ContextPanelRail parity) ── */
@@ -1315,9 +1326,16 @@ html.gui-vt-surface-only::view-transition-new(root),
 /* Suppress the fade blur bands during live panel drags so Chromium stops
  * re-blurring full-width strips on every pointer frame. The gradient masks
  * stay intact and full frost restores on pointer release. */
-body.gui-resizing .gui-chat-fade-layer {
+body.gui-resizing .gui-chat-fade-layer,
+body.gui-window-resizing .gui-chat-fade-layer {
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+}
+
+body.gui-resizing .gui-chat-column .gui-transcript,
+body.gui-window-resizing .gui-chat-column .gui-transcript {
+	-webkit-mask-image: none;
+	mask-image: none;
 }
 
 /* Immersive content feather (W435): the rows themselves fade to transparent at
@@ -1413,9 +1431,10 @@ body.gui-resizing .gui-chat-fade-layer {
 	animation-play-state: paused !important;
 }
 
-/* Hero mode wraps the frame in a BorderBeam — the beam must flex too, or
- * the frame's flex:1 hangs off a non-flex parent and the composer stays
- * at its content height instead of filling the surface. */
+/* Hero mode wraps the frame in a pet-anchor + BorderBeam — both must flex
+ * too, or the frame's flex:1 hangs off a non-flex parent and the composer
+ * stays at its content height instead of filling the surface. */
+.gui-composer--focused .gui-composer-pet-anchor,
 .gui-composer--focused .gui-border-beam,
 .gui-composer--focused .gui-composer-shell {
 	flex: 1;
@@ -1441,6 +1460,21 @@ body.gui-resizing .gui-chat-fade-layer {
 	/* The compact composer caps autosized height at 176px; focus mode
 	 * overrides that so the input fills the expanded frame. */
 	max-height: none;
+}
+
+.gui-composer--focused .musepi-composer-editor {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.gui-composer--focused .musepi-composer-editor .cm-editor,
+.gui-composer--focused .musepi-composer-editor .cm-scroller {
+	flex: 1 1 auto;
+	height: 100%;
+}
+
+.gui-composer--focused .musepi-composer-editor .cm-content {
+	min-height: 100%;
 }
 
 .gui-composer-ico--active {
@@ -2148,26 +2182,31 @@ body.gui-resizing .gui-chat-fade-layer {
 	color: var(--color-text-muted);
 }
 
-/* Command capsule (KiroCrew's 「运行命令」): the palette trigger in capsule
- * form, on the shared liquid-glass material. It rides the leading window
- * cluster beside the instance pill (W438) and leaves the centre row to the
- * session tabs. The label ellipsises before the capsule itself ever shrinks. */
+/* Command capsule (KiroCrew's 「运行命令」): crisp header-chrome pill with
+ * zero oversampled backdrop spill so Electron's DraggableRegions hit-testing
+ * never steals clicks from it or the neighbouring instance pill. */
 .gui-header-command {
 	display: inline-flex;
 	height: 28px;
 	flex-shrink: 0;
 	align-items: center;
 	gap: 6px;
-	padding: 0 12px;
+	padding: 0 10px 0 11px;
+	border: 1px solid color-mix(in oklab, var(--glass-hairline, var(--border)) 92%, transparent);
 	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-surface-raised, var(--color-surface)) 72%, transparent);
+	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent);
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
 	cursor: pointer;
 	transition:
 		background 120ms ease-out,
+		border-color 120ms ease-out,
 		color 120ms ease-out;
 }
 .gui-header-command:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 12%, var(--color-surface-raised, var(--color-surface)));
+	border-color: color-mix(in oklab, var(--color-text-muted) 28%, var(--border));
 	color: var(--color-text);
 }
 .gui-header-command:focus-visible {
@@ -2182,9 +2221,15 @@ body.gui-resizing .gui-chat-fade-layer {
 	white-space: nowrap;
 }
 .gui-header-command-key {
+	display: inline-flex;
+	align-items: center;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
 	font-family: ui-monospace, "SF Mono", "Cascadia Mono", monospace;
 	font-size: 10px;
-	line-height: 16px;
+	line-height: 1;
 	color: var(--color-text-faint);
 }
 
@@ -2624,9 +2669,17 @@ body.gui-resizing .gui-chat-fade-layer {
 	height: 28px;
 	align-items: center;
 	overflow: visible;
+	border: 1px solid color-mix(in oklab, var(--glass-hairline, var(--border)) 92%, transparent);
 	border-radius: var(--radius-lg);
-	/* radius-lg × 1.5: the flare follows the capsule's own corner. */
-	--glass-pane-spill: 12px;
+	background: color-mix(in oklab, var(--color-surface-raised, var(--color-surface)) 72%, transparent);
+	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent);
+	transition:
+		border-color 120ms ease-out,
+		background 120ms ease-out;
+}
+
+.gui-openin-capsule:hover {
+	border-color: color-mix(in oklab, var(--color-text-muted) 26%, var(--border));
 }
 
 .gui-openin-main {
@@ -2636,7 +2689,10 @@ body.gui-resizing .gui-chat-fade-layer {
 	justify-content: center;
 	padding: 0 8px;
 	color: var(--color-text-muted);
-	border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+	border-radius: calc(var(--radius-lg) - 1px) 0 0 calc(var(--radius-lg) - 1px);
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out;
 }
 
 .gui-openin-main:hover {
@@ -2650,9 +2706,12 @@ body.gui-resizing .gui-chat-fade-layer {
 	width: 22px;
 	align-items: center;
 	justify-content: center;
-	border-left: 1px solid var(--glass-pane-side);
+	border-left: 1px solid color-mix(in oklab, var(--glass-hairline, var(--border)) 80%, transparent);
 	color: var(--color-text-faint);
-	border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+	border-radius: 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0;
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out;
 }
 
 .gui-openin-more:hover {
@@ -3599,7 +3658,16 @@ body.gui-resizing .gui-chat-fade-layer {
  * below stays: it must outrank whichever owner is in force. */
 body.gui-resizing .gui-pane-side,
 body.gui-resizing .gui-pane-right,
-body.gui-resizing .gui-pane-right--inner {
+body.gui-resizing .gui-pane-right--inner,
+body.gui-resizing .gui-composer-wrap,
+body.gui-resizing .gui-composer-shell,
+body.gui-resizing .gui-header-spacer,
+body.gui-window-resizing .gui-pane-side,
+body.gui-window-resizing .gui-pane-right,
+body.gui-window-resizing .gui-pane-right--inner,
+body.gui-window-resizing .gui-composer-wrap,
+body.gui-window-resizing .gui-composer-shell,
+body.gui-window-resizing .gui-header-spacer {
 	transition: none;
 }
 
@@ -4203,18 +4271,28 @@ body.gui-resizing .gui-pane-right--inner {
 }
 
 /* Product banner at the top of 通用 (#W456, DS Bot About hero parity): the
- * shared headphone-orb brand mark (BrandOrb, same art as the rail/splash),
+ * shared headphone-orb brand mark (BrandMark, same art as the rail/splash),
  * product name + version, split GitHub Star button (count only when the repo
  * API answered), then the quiet thank-you line. Same token card family as the
  * settings groups; no one-off colour recipe. */
 .gui-settings-banner {
+	position: relative;
 	display: flex;
 	align-items: center;
-	gap: 14px;
-	padding: 16px;
-	border: 1px solid var(--border);
+	gap: 16px;
+	padding: 18px 20px;
+	border: 0;
 	border-radius: var(--radius-xl);
-	background: var(--color-surface-raised);
+	background:
+		radial-gradient(110% 150% at 8% 0%, color-mix(in oklab, var(--color-accent) 14%, transparent), transparent 60%),
+		color-mix(in oklab, var(--color-surface-raised) 88%, transparent);
+	box-shadow:
+		inset 0 1px 0 oklch(1 0 0 / 8%),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 16%, var(--border)),
+		0 8px 24px -12px oklch(0 0 0 / 34%);
+	transition:
+		background 180ms ease,
+		box-shadow 180ms ease;
 }
 
 .gui-settings-banner-mark {
@@ -4222,13 +4300,16 @@ body.gui-resizing .gui-pane-right--inner {
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	width: 44px;
-	height: 44px;
+	width: 46px;
+	height: 46px;
 	overflow: hidden;
 	border-radius: var(--radius-full);
+	box-shadow:
+		0 0 0 4px color-mix(in oklab, var(--color-accent) 10%, transparent),
+		0 4px 14px -4px color-mix(in oklab, var(--color-accent) 28%, transparent);
 }
 
-.gui-settings-banner-mark > .gui-brand-orb-svg {
+.gui-settings-banner-mark > .gui-brand-mark-svg {
 	display: block;
 	width: 100%;
 	height: auto;
@@ -6818,10 +6899,28 @@ body.gui-resizing .gui-pane-right--inner {
 	overflow: hidden;
 }
 
-.gui-pet-card__delete {
+.gui-pet-card__actions {
 	position: absolute;
 	top: 6px;
 	right: 6px;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	opacity: 0;
+	transform: translate3d(0, -2px, 0);
+	transition:
+		opacity 160ms ease,
+		transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-pet-card:hover .gui-pet-card__actions,
+.gui-pet-card:focus-within .gui-pet-card__actions {
+	opacity: 1;
+	transform: translate3d(0, 0, 0);
+}
+
+.gui-pet-card__edit,
+.gui-pet-card__delete {
 	width: 24px;
 	height: 24px;
 	padding: 0;
@@ -6831,19 +6930,22 @@ body.gui-resizing .gui-pane-right--inner {
 	border-radius: 999px;
 	background: var(--color-surface);
 	color: var(--color-text-muted);
-	opacity: 0;
 	transition:
-		opacity 160ms ease,
-		color 160ms ease;
+		color 160ms ease,
+		border-color 160ms ease,
+		background-color 160ms ease,
+		transform 120ms ease;
 	cursor: pointer;
 }
 
-.gui-pet-card:hover .gui-pet-card__delete {
-	opacity: 1;
+.gui-pet-card__edit:hover {
+	color: var(--color-accent);
+	border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border));
 }
 
 .gui-pet-card__delete:hover {
 	color: var(--color-danger);
+	border-color: color-mix(in oklab, var(--color-danger) 45%, var(--border));
 }
 
 /* openchamber L3 control-group heading (inside sections). */
@@ -7555,6 +7657,392 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	transition: none;
 }
 
+/* ── Maximized right-panel floating status capsule & expandable drawer ───
+ * Sits above `.gui-pane-right--maximized` (z-850) and below app menus/dialogs
+ * (z-900+). The host is pointer-transparent so content behind either side of
+ * the capsule stays scrollable and clickable. */
+.gui-max-capsule-host {
+	position: fixed;
+	z-index: 860;
+	left: 0;
+	right: 0;
+	bottom: 14px;
+	display: flex;
+	justify-content: center;
+	pointer-events: none;
+	padding-inline: 16px;
+}
+
+.gui-max-capsule {
+	pointer-events: auto;
+	width: min(640px, 100%);
+	border-radius: 26px;
+	padding: 6px 8px 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	background: color-mix(in oklab, var(--color-surface) 88%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+	box-shadow:
+		0 14px 36px oklch(0 0 0 / 36%),
+		inset 0 1px 0 var(--glass-pane-band);
+	backdrop-filter: blur(20px) saturate(140%);
+	-webkit-backdrop-filter: blur(20px) saturate(140%);
+	transition:
+		width 240ms var(--spring),
+		border-radius 220ms var(--spring),
+		box-shadow 180ms ease-out;
+}
+
+.gui-max-capsule--expanded {
+	width: min(720px, 100%);
+	border-radius: 22px;
+	padding: 0 8px 8px;
+	gap: 6px;
+	box-shadow:
+		0 20px 52px oklch(0 0 0 / 46%),
+		inset 0 1px 0 var(--glass-pane-band);
+}
+
+.gui-max-capsule__status {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 4px 6px;
+	border-radius: 14px;
+	cursor: pointer;
+	user-select: none;
+	transition: background-color 140ms ease-out;
+}
+
+.gui-max-capsule__status:hover {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+}
+
+.gui-max-capsule__status-main {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	flex: 1;
+}
+
+.gui-max-capsule__avatar {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+}
+
+.gui-max-capsule__status-text {
+	min-width: 0;
+	flex: 1;
+	font-size: 12.5px;
+	line-height: 18px;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-max-capsule-host[data-status="working"] .gui-max-capsule__status-text {
+	color: var(--color-text);
+}
+
+.gui-max-capsule-host[data-status="waiting"] .gui-max-capsule__status-text {
+	color: var(--color-accent);
+	font-weight: 500;
+}
+
+.gui-max-capsule__dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	flex: none;
+	background: var(--color-text-faint);
+}
+
+.gui-max-capsule-host[data-status="working"] .gui-max-capsule__dot,
+.gui-max-capsule__pill[data-status="working"] .gui-max-capsule__dot {
+	background: var(--color-accent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 22%, transparent);
+}
+
+.gui-max-capsule-host[data-status="waiting"] .gui-max-capsule__dot,
+.gui-max-capsule__pill[data-status="waiting"] .gui-max-capsule__dot {
+	background: var(--color-warn, #e5a00d);
+}
+
+.gui-max-capsule__actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+}
+
+.gui-max-capsule__icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition: color 120ms ease-out, background-color 120ms ease-out;
+}
+
+.gui-max-capsule__icon-btn:hover {
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+}
+
+.gui-max-capsule__chevron {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	color: var(--color-text-muted);
+}
+
+.gui-max-capsule__drawer {
+	display: flex;
+	flex-direction: column;
+	max-height: min(540px, 64vh);
+	min-height: 0;
+	animation: gui-max-capsule-drawer-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes gui-max-capsule-drawer-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.gui-motion-off .gui-max-capsule__drawer {
+	animation: none;
+}
+
+.gui-max-capsule__drawer-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 10px 6px 8px;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+}
+
+.gui-max-capsule__identity {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.gui-max-capsule__name {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--color-text);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-max-capsule__pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 11px;
+	color: var(--color-text-muted);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	white-space: nowrap;
+}
+
+.gui-max-capsule__approval-bar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 6px 2px 0;
+	padding: 6px 10px;
+	border-radius: 10px;
+	font-size: 12px;
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 30%, transparent);
+}
+
+.gui-max-capsule__approval-btn {
+	margin-left: auto;
+	padding: 2px 8px;
+	border: 0;
+	border-radius: 6px;
+	font-size: 11.5px;
+	font-weight: 500;
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+	cursor: pointer;
+}
+
+.gui-max-capsule__messages {
+	flex: 1 1 auto;
+	min-height: 96px;
+	max-height: min(50vh, calc(100vh - 200px), 440px);
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 4px 6px;
+}
+
+.gui-max-capsule__messages--transcript {
+	overflow: hidden;
+	padding: 0;
+	gap: 0;
+	height: min(48vh, 420px);
+}
+
+.gui-max-capsule__messages--transcript > .gui-transcript {
+	flex: 1 1 auto;
+	min-height: 0;
+	height: 100%;
+	padding: 10px 10px 12px;
+}
+
+.gui-max-capsule__composer-slot {
+	width: 100%;
+	min-width: 0;
+}
+
+.gui-max-capsule__composer-slot .gui-composer-shell {
+	max-width: 100%;
+	margin: 0;
+}
+
+.gui-max-capsule__empty {
+	margin: auto;
+	padding: 20px 0;
+	font-size: 12.5px;
+	color: var(--color-text-faint);
+}
+
+.gui-max-capsule__msg {
+	max-width: 88%;
+	padding: 8px 12px;
+	border-radius: 14px;
+	font-size: 13px;
+	line-height: 1.5;
+	word-break: break-word;
+}
+
+.gui-max-capsule__msg--user {
+	align-self: flex-end;
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-accent) 22%, var(--color-surface));
+	border: 1px solid color-mix(in oklab, var(--color-accent) 34%, transparent);
+	white-space: pre-wrap;
+}
+
+.gui-max-capsule__msg--assistant {
+	align-self: flex-start;
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+}
+
+.gui-max-capsule__md > :first-child {
+	margin-top: 0;
+}
+
+.gui-max-capsule__md > :last-child {
+	margin-bottom: 0;
+}
+
+.gui-max-capsule__composer {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 6px 5px 15px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--bg-inset, var(--color-surface)) 82%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, var(--fg) 9%, transparent),
+		inset 0 0 0 1px color-mix(in srgb, var(--fg) 4%, transparent),
+		0 4px 16px oklch(0 0 0 / 22%);
+	transition:
+		border-color 160ms ease-out,
+		box-shadow 160ms ease-out,
+		background-color 160ms ease-out;
+}
+
+.gui-max-capsule__composer:focus-within {
+	border-color: color-mix(in oklab, var(--color-accent) 56%, var(--border));
+	background: color-mix(in oklab, var(--bg-inset, var(--color-surface)) 94%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, var(--fg) 11%, transparent),
+		0 0 0 2px color-mix(in oklab, var(--color-accent) 16%, transparent),
+		0 4px 18px oklch(0 0 0 / 26%);
+}
+
+.gui-max-capsule__input {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 28px;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--color-text);
+	font-family: inherit;
+	font-size: 13px;
+}
+
+.gui-max-capsule__input::placeholder {
+	color: var(--color-text-faint);
+}
+
+.gui-max-capsule__composer-btns {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+}
+
+.gui-max-capsule__stop-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--color-danger, #e5484d);
+	color: #fff;
+	cursor: pointer;
+	transition: filter 120ms ease-out, transform 120ms ease-out;
+}
+
+.gui-max-capsule__stop-btn:hover {
+	filter: brightness(1.08);
+}
+
+.gui-max-capsule__stop-btn:active {
+	transform: scale(0.95);
+}
+
 /* ── Mini chat window (?mini=1): chat-only shell ─────────────────────── */
 .gui-shell--mini {
 	flex-direction: column;
@@ -7651,12 +8139,17 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 .gui-quote-popup {
 	width: min(480px, calc(100vw - 16px));
 	padding: 0;
+	overflow-x: hidden;
+	box-sizing: border-box;
 }
 
 .gui-quote-card {
 	display: flex;
 	align-items: flex-start;
 	gap: 8px;
+	width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
 	padding: 12px 14px;
 	/* Transcript parity: the accent bar down the card's left edge ties the
 	 * popover card to the sent-message quote card below it. */
@@ -7740,10 +8233,9 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	flex: none;
 	display: grid;
 	place-items: center;
-	width: 36px;
-	height: 36px;
+	width: 32px;
+	height: 32px;
 	margin-top: -6px;
-	margin-right: -6px;
 	border: 0;
 	border-radius: var(--radius-md);
 	background: transparent;
@@ -7805,54 +8297,90 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	margin: 0;
 }
 
-/* Welcome suggestion chips (openchamber new-session parity). */
+/* Welcome suggestion chips (liquid-glass capsules with pointer-light rim & semantic icons). */
 .gui-suggest {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: center;
 	gap: 8px;
-	max-width: 560px;
+	max-width: 620px;
+}
+
+.gui-tip--preview {
+	color: var(--color-text-muted);
+	max-width: 600px;
+	text-align: center;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	transition: color 140ms ease;
 }
 
 /* These chips sit on the PAGE below the tray, not inside it, so they are
  * floating glass panes in their own right: `gui-liquid-glass` supplies the
- * tint, the two lit bands, the side lines and the edge bend, and this class
- * keeps only layout (padding, radius, type). A fill declared here would
- * paint over the pane's tint and turn the material back into a flat capsule.
- * The chips INSIDE the tray (project / memory / connector) are fills on the
- * tray's pane instead — see the footer-control family in gui-composer.css. */
+ * tint, the two lit bands, the side lines and the edge bend, while
+ * `gui-pointer-light.css` paints the 1.5px pointer-following rim on `::before`. */
 .gui-suggest-chip {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 6px 14px;
+	height: 32px;
+	padding: 0 13px;
 	border: 0;
 	border-radius: var(--radius-full);
 	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-sm);
+	font-size: 12.5px;
+	font-weight: 450;
+	line-height: 1;
 	cursor: pointer;
-	/* Read by the hover tint below: a property cannot read itself. */
+	/* Read by the hover/applied tint below: a property cannot read itself. */
 	--glass-pane-tint-plain: var(--glass-pane-tint);
 	transition:
-		color 120ms ease-out,
+		color 140ms ease-out,
+		translate 160ms cubic-bezier(0.22, 1, 0.36, 1),
 		scale 120ms var(--spring-liquid);
 }
 
+.gui-suggest-chip-icon {
+	flex: 0 0 auto;
+	color: var(--color-text-faint);
+	transition:
+		color 140ms ease-out,
+		transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .gui-suggest-chip--more {
-	min-width: 34px;
+	min-width: 32px;
 	justify-content: center;
-	padding: 6px 10px;
+	padding: 0 9px;
 	color: var(--color-text-faint);
 }
 
 /* Interaction on a pane is a TINT swap, never a second fill: the material's
  * own frost box reads `--glass-pane-tint` off the host, so the pane repaints
- * without a rule of its own (the same contract as KiroCrew's `glass-hover`).
- * `filter`/`opacity` must never land on this pane (see the expand rule
- * below), so hover never touches either. */
-.gui-suggest-chip:hover {
-	--glass-pane-tint: color-mix(in oklab, var(--color-text) 8%, var(--glass-pane-tint-plain));
+ * without a rule of its own. `translate` composes independently with
+ * `gui-suggest-rise-in`'s `transform` and `:active`'s `scale`. */
+.gui-suggest-chip:hover,
+.gui-suggest-chip:focus-visible {
+	--glass-pane-tint: color-mix(in oklab, var(--color-text) 9%, var(--glass-pane-tint-plain));
 	color: var(--color-text);
+	translate: 0 -1px;
+}
+
+.gui-suggest-chip:hover .gui-suggest-chip-icon,
+.gui-suggest-chip:focus-visible .gui-suggest-chip-icon {
+	color: var(--color-accent);
+	transform: scale(1.08);
+}
+
+.gui-suggest-chip[data-applied="true"] {
+	--glass-pane-tint: color-mix(in oklab, var(--color-accent) 14%, var(--glass-pane-tint-plain));
+	color: var(--color-text);
+}
+
+.gui-suggest-chip[data-applied="true"] .gui-suggest-chip-icon {
+	color: var(--color-accent);
 }
 
 /* Press feedback rides the independent `scale` property, not `transform`:
@@ -7861,6 +8389,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
  * for the whole stagger window; `scale` composes with it instead. */
 .gui-suggest-chip:active {
 	scale: 0.97;
+	translate: 0 0;
 }
 
 /* Expanded suggestions: the CAPSULE rises, the LABEL fades and blurs.
@@ -7921,10 +8450,19 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	animation: none;
 }
 
+.gui-motion-off .gui-suggest-chip:hover,
+.gui-motion-off .gui-suggest-chip:focus-visible {
+	translate: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.gui-suggest-chip--expand,
 	.gui-suggest-chip--expand > .gui-suggest-chip-label {
 		animation: none;
+	}
+	.gui-suggest-chip:hover,
+	.gui-suggest-chip:focus-visible {
+		translate: none;
 	}
 }
 
@@ -7936,6 +8474,10 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 .gui-suggest-chip--manage {
 	color: var(--color-accent);
 	--glass-pane-tint: color-mix(in oklab, var(--color-accent) 16%, var(--glass-pane-tint-plain));
+}
+
+.gui-suggest-chip--manage .gui-suggest-chip-icon {
+	color: var(--color-accent);
 }
 
 .gui-suggest-chip--manage:hover {
@@ -8496,6 +9038,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
  * instead of the conversation card. Keep this rule if that ternary changes. */
 .gui-chat-body {
 	position: relative;
+	isolation: isolate;
+}
+
+.gui-chat-body > :not(.gui-theme-wallpaper) {
+	position: relative;
+	z-index: 1;
 }
 
 /* The chat head floats over this scroller (absolute in `.gui-chat-column`);
@@ -11842,4 +12390,132 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	font-size: 13px;
 	line-height: 1.4;
 	text-align: center;
+}
+
+/* ── Declarative theme wallpapers & ambient glow layers ─────────────────── */
+.gui-theme-wallpaper {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	overflow: hidden;
+	pointer-events: none;
+	user-select: none;
+}
+
+.gui-theme-home-glow {
+	position: absolute;
+	inset: -12% -10% auto;
+	height: 76%;
+	background: radial-gradient(ellipse 68% 58% at 50% 18%, var(--theme-home-glow, transparent) 0%, transparent 72%);
+	opacity: 1;
+	transition: opacity 280ms ease;
+}
+
+.gui-theme-wallpaper-img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	display: block;
+	pointer-events: none;
+}
+
+.gui-theme-wallpaper-img--home {
+	object-fit: cover;
+	object-position: center;
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		rgba(0, 0, 0, 1) 0%,
+		rgba(0, 0, 0, 1) 12%,
+		rgba(0, 0, 0, 0.6) 35%,
+		rgba(0, 0, 0, 0.25) 55%,
+		rgba(0, 0, 0, 0.07) 72%,
+		rgba(0, 0, 0, 0) 85%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		rgba(0, 0, 0, 1) 0%,
+		rgba(0, 0, 0, 1) 12%,
+		rgba(0, 0, 0, 0.6) 35%,
+		rgba(0, 0, 0, 0.25) 55%,
+		rgba(0, 0, 0, 0.07) 72%,
+		rgba(0, 0, 0, 0) 85%
+	);
+}
+
+.gui-theme-wallpaper-img--chat {
+	object-fit: cover;
+	object-position: center;
+}
+
+.gui-theme-wallpaper-column {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 50%;
+	transform: translateX(-50%);
+	width: min(100%, calc(var(--gui-reading-column-max, 760px) + 6rem));
+	overflow: hidden;
+}
+
+.gui-theme-wallpaper-img--fill {
+	object-fit: fill;
+}
+
+.gui-theme-wallpaper-img--cover {
+	object-fit: cover;
+	object-position: center;
+}
+
+.gui-theme-wallpaper-img--pixelated {
+	image-rendering: pixelated;
+}
+
+.gui-theme-wallpaper-veil {
+	position: absolute;
+	inset: 0;
+	background: color-mix(in oklab, var(--bg) var(--theme-wallpaper-veil, 0%), transparent);
+	transition: background 200ms ease;
+}
+
+/* Home greeting frosted pill & watermark suppression when a plugin Home wallpaper loads. */
+.gui-welcome[data-home-wallpaper="1"] .gui-welcome-mark {
+	opacity: 0;
+	transition: opacity 240ms ease;
+}
+
+.gui-welcome[data-home-wallpaper="1"] .gui-welcome-greet {
+	padding: 6px 14px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--bg-raised) 68%, transparent);
+	backdrop-filter: blur(12px) saturate(130%);
+	-webkit-backdrop-filter: blur(12px) saturate(130%);
+	border: 1px solid color-mix(in oklab, var(--fg) 10%, transparent);
+}
+
+.gui-effect-preview {
+	position: relative;
+	isolation: isolate;
+}
+
+.gui-effect-preview > :not(.gui-theme-wallpaper) {
+	position: relative;
+	z-index: 1;
+}
+
+/* Subtle inline code & theme link accents for upgraded built-in & plugin themes. */
+.tr-md :not(pre) > code {
+	color: var(--code-fg-inline, var(--accent));
+}
+
+.gui-motion-off .gui-theme-home-glow,
+.gui-motion-off .gui-theme-wallpaper-veil {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-theme-home-glow,
+	.gui-theme-wallpaper-veil {
+		transition: none;
+	}
 }
