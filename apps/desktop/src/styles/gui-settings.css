@@ -5083,16 +5083,57 @@
  * short rows — so six providers read as a very long, empty list with the
  * status and the action on different lines. */
 .gui-media-banner {
+	position: relative;
 	display: flex;
 	align-items: center;
-	gap: 14px;
-	padding: 16px 18px;
+	justify-content: space-between;
+	gap: 18px;
+	padding: 18px 20px;
 	margin-top: 6px;
+	overflow: hidden;
 	border-radius: var(--radius-xl);
-	border: 1px solid var(--border);
+	border: 1px solid color-mix(in oklab, var(--accent, var(--color-accent)) 18%, var(--border));
 	background:
-		radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--accent, var(--color-accent)) 14%, transparent), transparent 62%),
+		radial-gradient(120% 150% at 0% 0%, color-mix(in oklab, var(--accent, var(--color-accent)) 16%, transparent), transparent 60%),
 		var(--surface, var(--color-surface));
+}
+
+.gui-media-banner::before,
+.gui-media-banner::after {
+	content: "";
+	position: absolute;
+	border-radius: 999px;
+	pointer-events: none;
+	filter: blur(28px);
+	opacity: 0.45;
+}
+
+.gui-media-banner::before {
+	top: -36px;
+	right: 60px;
+	width: 140px;
+	height: 110px;
+	background: color-mix(in oklab, var(--accent, var(--color-accent)) 36%, transparent);
+	animation: gui-media-orb-a 14s ease-in-out infinite alternate;
+}
+
+.gui-media-banner::after {
+	bottom: -44px;
+	right: -18px;
+	width: 150px;
+	height: 120px;
+	background: color-mix(in oklab, var(--color-info, var(--accent, var(--color-accent))) 30%, transparent);
+	animation: gui-media-orb-b 18s ease-in-out infinite alternate;
+}
+
+.gui-media-banner-main {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: flex-start;
+	gap: 14px;
+	flex: 1;
+	min-width: 0;
 }
 
 .gui-media-banner-icon {
@@ -5100,12 +5141,13 @@
 	align-items: center;
 	justify-content: center;
 	flex-shrink: 0;
-	width: 38px;
-	height: 38px;
+	width: 40px;
+	height: 40px;
 	border-radius: var(--radius-lg);
-	border: 1px solid color-mix(in oklab, var(--accent, var(--color-accent)) 30%, var(--border));
-	background: color-mix(in oklab, var(--accent, var(--color-accent)) 12%, transparent);
+	border: 1px solid color-mix(in oklab, var(--accent, var(--color-accent)) 32%, var(--border));
+	background: color-mix(in oklab, var(--accent, var(--color-accent)) 14%, transparent);
 	color: var(--accent, var(--color-accent));
+	box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent, var(--color-accent)) 7%, transparent);
 }
 
 .gui-media-banner-copy {
@@ -5114,8 +5156,9 @@
 }
 
 .gui-media-banner-title {
-	font-size: 13.5px;
+	font-size: 14px;
 	font-weight: 600;
+	letter-spacing: -0.01em;
 	color: var(--fg, var(--color-text));
 }
 
@@ -5128,19 +5171,21 @@
 
 .gui-media-banner-metrics {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
-	flex-shrink: 0;
+	margin-top: 10px;
 }
 
 .gui-media-banner-pill {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 5px 10px;
+	padding: 4px 10px;
 	border-radius: var(--radius-full);
-	border: 1px solid var(--border);
-	background: color-mix(in oklab, var(--color-surface) 75%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+	background: color-mix(in oklab, var(--color-surface) 78%, transparent);
+	backdrop-filter: blur(8px);
 	font-size: 11.5px;
 	color: var(--fg-muted, var(--color-text-muted));
 	white-space: nowrap;
@@ -5149,6 +5194,214 @@
 .gui-media-banner-pill strong {
 	color: var(--fg, var(--color-text));
 	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-media-banner-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--color-text-faint);
+	opacity: 0.6;
+}
+
+.gui-media-banner-dot--on {
+	background: var(--color-success, var(--accent, var(--color-accent)));
+	opacity: 1;
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-success, var(--accent, var(--color-accent))) 22%, transparent);
+}
+
+/* Decorative conceptual generation stage (pure CSS, GPU-composited). */
+.gui-media-banner-stage {
+	position: relative;
+	z-index: 1;
+	flex-shrink: 0;
+	width: 152px;
+	height: 76px;
+	pointer-events: none;
+}
+
+.gui-media-stage-card {
+	position: absolute;
+	border-radius: 10px;
+	border: 1px solid color-mix(in oklab, var(--fg, var(--color-text)) 14%, transparent);
+	overflow: hidden;
+	box-shadow: 0 8px 20px color-mix(in oklab, var(--color-text) 10%, transparent);
+}
+
+.gui-media-stage-card--back {
+	top: 6px;
+	left: 8px;
+	width: 66px;
+	height: 52px;
+	background: linear-gradient(
+		135deg,
+		color-mix(in oklab, var(--color-info, var(--accent, var(--color-accent))) 40%, var(--surface, var(--color-surface))),
+		color-mix(in oklab, var(--accent, var(--color-accent)) 22%, var(--surface, var(--color-surface)))
+	);
+	transform: rotate(-7deg);
+	animation: gui-media-float-back 7.5s ease-in-out infinite;
+}
+
+.gui-media-stage-card--mid {
+	top: 2px;
+	left: 44px;
+	width: 78px;
+	height: 56px;
+	background: linear-gradient(
+		140deg,
+		color-mix(in oklab, var(--accent, var(--color-accent)) 45%, var(--surface, var(--color-surface))),
+		color-mix(in oklab, var(--color-warning, var(--accent, var(--color-accent))) 24%, var(--surface, var(--color-surface)))
+	);
+	transform: rotate(3deg);
+	animation: gui-media-float-mid 6.5s ease-in-out infinite;
+}
+
+.gui-media-stage-shimmer {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		110deg,
+		transparent 25%,
+		color-mix(in oklab, var(--color-text) 20%, transparent) 50%,
+		transparent 75%
+	);
+	transform: translateX(-110%);
+	animation: gui-media-shimmer 4.2s ease-in-out infinite;
+}
+
+.gui-media-stage-video {
+	position: absolute;
+	right: 2px;
+	bottom: 2px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 96px;
+	height: 26px;
+	padding: 0 8px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in oklab, var(--fg, var(--color-text)) 16%, transparent);
+	background: color-mix(in oklab, var(--surface, var(--color-surface)) 82%, transparent);
+	backdrop-filter: blur(12px);
+	box-shadow: 0 6px 16px color-mix(in oklab, var(--color-text) 12%, transparent);
+	animation: gui-media-float-video 5.8s ease-in-out infinite;
+}
+
+.gui-media-stage-play {
+	width: 0;
+	height: 0;
+	flex-shrink: 0;
+	border-top: 4px solid transparent;
+	border-bottom: 4px solid transparent;
+	border-left: 7px solid var(--accent, var(--color-accent));
+}
+
+.gui-media-stage-track {
+	position: relative;
+	flex: 1;
+	height: 3px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--fg, var(--color-text)) 16%, transparent);
+}
+
+.gui-media-stage-progress {
+	position: absolute;
+	inset: 0;
+	border-radius: 999px;
+	background: var(--accent, var(--color-accent));
+	transform-origin: left center;
+	animation: gui-media-progress 4.6s ease-in-out infinite;
+}
+
+@keyframes gui-media-orb-a {
+	0% {
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+	100% {
+		transform: translate3d(-18px, 14px, 0) scale(1.12);
+	}
+}
+
+@keyframes gui-media-orb-b {
+	0% {
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+	100% {
+		transform: translate3d(-12px, -16px, 0) scale(1.08);
+	}
+}
+
+@keyframes gui-media-float-back {
+	0%,
+	100% {
+		transform: rotate(-7deg) translate3d(0, 0, 0);
+	}
+	50% {
+		transform: rotate(-5deg) translate3d(0, -4px, 0);
+	}
+}
+
+@keyframes gui-media-float-mid {
+	0%,
+	100% {
+		transform: rotate(3deg) translate3d(0, 0, 0);
+	}
+	50% {
+		transform: rotate(1.5deg) translate3d(0, 3px, 0);
+	}
+}
+
+@keyframes gui-media-float-video {
+	0%,
+	100% {
+		transform: translate3d(0, 0, 0);
+	}
+	50% {
+		transform: translate3d(-2px, -3px, 0);
+	}
+}
+
+@keyframes gui-media-shimmer {
+	0%,
+	20% {
+		transform: translateX(-110%);
+	}
+	65%,
+	100% {
+		transform: translateX(110%);
+	}
+}
+
+@keyframes gui-media-progress {
+	0% {
+		transform: scaleX(0.12);
+	}
+	75% {
+		transform: scaleX(1);
+	}
+	100% {
+		transform: scaleX(0.12);
+	}
+}
+
+@media (max-width: 680px) {
+	.gui-media-banner-stage {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-media-banner::before,
+	.gui-media-banner::after,
+	.gui-media-stage-card--back,
+	.gui-media-stage-card--mid,
+	.gui-media-stage-shimmer,
+	.gui-media-stage-video,
+	.gui-media-stage-progress {
+		animation: none;
+	}
 }
 
 .gui-media-group {
@@ -8974,14 +9227,15 @@ body.gui-resizing {
  * metrics/meta rows and the maintenance actions. Same raised-surface card
  * family as the 通用 product banner; no table of counters. */
 .gui-memory-maintenance {
-	margin-top: 0;
+	margin-top: 12px;
+	margin-bottom: 18px;
 }
 .gui-memory-strip.gui-memory-banner {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: flex-start;
-	gap: 12px 16px;
-	padding: 16px;
+	gap: 14px 18px;
+	padding: 18px 20px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-xl);
 	background:
@@ -8991,6 +9245,73 @@ body.gui-resizing {
 			var(--color-surface-raised) 46%
 		);
 	box-shadow: 0 1px 3px oklch(0 0 0 / 8%);
+}
+.gui-memory-output {
+	margin-top: 14px;
+	padding: 14px 16px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised);
+}
+.gui-memory-output-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 10px;
+}
+.gui-memory-stats-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	gap: 10px;
+	margin-bottom: 12px;
+}
+.gui-memory-stat-card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+}
+.gui-memory-stat-label {
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+.gui-memory-stat-value {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--color-text);
+	font-variant-numeric: tabular-nums;
+}
+.gui-memory-stat-value--muted {
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--color-text-muted);
+}
+.gui-memory-stat-paths {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-top: 10px;
+	border-top: 1px solid var(--border);
+	font-size: 11.5px;
+}
+.gui-memory-stat-path-row {
+	display: grid;
+	grid-template-columns: 110px minmax(0, 1fr);
+	gap: 8px;
+	align-items: baseline;
+}
+.gui-memory-stat-path-label {
+	color: var(--color-text-faint);
+	flex: none;
+}
+.gui-memory-stat-path-value {
+	font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 11px;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
 }
 .gui-memory-banner--inactive {
 	background: var(--color-surface-raised);

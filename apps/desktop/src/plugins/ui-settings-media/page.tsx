@@ -670,27 +670,49 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	return (
 		<>
 			<div className="gui-media-banner" data-media-banner="">
-				<span className="gui-media-banner-icon" aria-hidden="true">
-					<Icon name="file-image" width={18} height={18} />
-				</span>
-				<div className="gui-media-banner-copy">
-					<div className="gui-media-banner-title">
-						{t("settings.imageGenerationProviders")} · {t("settings.videoGenerationProviders")}
-					</div>
-					<p className="gui-media-banner-sub">{t("settings.imageVideoGenSubtitle")}</p>
-				</div>
-				<div className="gui-media-banner-metrics">
-					<span className="gui-media-banner-pill">
-						<span>{t("settings.imageGenerationProviders")}</span>
-						<strong>
-							{imageReadyCount}/{imageProviders.length}
-						</strong>
+				<div className="gui-media-banner-main">
+					<span className="gui-media-banner-icon" aria-hidden="true">
+						<Icon name="file-image" width={18} height={18} />
 					</span>
-					<span className="gui-media-banner-pill">
-						<span>{t("settings.videoGenerationProviders")}</span>
-						<strong>
-							{videoReadyCount}/{videoProviders.length}
-						</strong>
+					<div className="gui-media-banner-copy">
+						<div className="gui-media-banner-title">
+							{t("settings.imageGenerationProviders")} · {t("settings.videoGenerationProviders")}
+						</div>
+						<p className="gui-media-banner-sub">{t("settings.imageVideoGenSubtitle")}</p>
+						<div className="gui-media-banner-metrics">
+							<span className="gui-media-banner-pill">
+								<span
+									className={`gui-media-banner-dot${imageReadyCount > 0 ? " gui-media-banner-dot--on" : ""}`}
+									aria-hidden="true"
+								/>
+								<span>{t("settings.imageGenerationProviders")}</span>
+								<strong>
+									{imageReadyCount}/{imageProviders.length}
+								</strong>
+							</span>
+							<span className="gui-media-banner-pill">
+								<span
+									className={`gui-media-banner-dot${videoReadyCount > 0 ? " gui-media-banner-dot--on" : ""}`}
+									aria-hidden="true"
+								/>
+								<span>{t("settings.videoGenerationProviders")}</span>
+								<strong>
+									{videoReadyCount}/{videoProviders.length}
+								</strong>
+							</span>
+						</div>
+					</div>
+				</div>
+				<div className="gui-media-banner-stage" aria-hidden="true">
+					<span className="gui-media-stage-card gui-media-stage-card--back" />
+					<span className="gui-media-stage-card gui-media-stage-card--mid">
+						<span className="gui-media-stage-shimmer" />
+					</span>
+					<span className="gui-media-stage-video">
+						<span className="gui-media-stage-play" />
+						<span className="gui-media-stage-track">
+							<span className="gui-media-stage-progress" />
+						</span>
 					</span>
 				</div>
 			</div>
