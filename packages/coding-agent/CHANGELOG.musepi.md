@@ -4,6 +4,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 修复
+
+- **空闲会话里给最新消息点 👍 会唤醒 Bot 继续处理**：此前没有待答卡时 👍 只留一条安静备注，Bot 不会立刻回应；现在当 👍 新落在最新一条 assistant 消息上、会话 live 且空闲、没有待处理的用户卡片、且距上次反应唤醒超过 30 秒时，安静备注之后还会启动一个隐藏的肯定语义回合——消息在提问或提议做某事时 👍 即同意、请继续，纯粹通知一件事时只简短确认、不要开始新工作。忙碌、冷却内、旧消息、撤回和已关闭的会话维持只记备注、不启回合，已关闭的会话不会为了 👍 被激活。
+  - EN: A 👍 on the newest message now wakes an idle session. With no pending card to settle, 👍 previously left only a quiet note and the bot never answered right away; now, when a newly added 👍 lands on the newest assistant message of a live, idle session with no pending user card and no reaction wake in the last 30 seconds, a hidden affirmative follow-up turn starts after the note — 👍 means yes/go ahead when the message asked or proposed something, and a brief confirmation only when it merely reported something. Busy, cooling-down, older-message, withdrawal and closed-session taps stay quiet-note-only, and a closed session is never activated for a 👍.
+
 ## [0.8.3-beta.2] - 2026-12-19
 
 ### 改进

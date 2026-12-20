@@ -19,7 +19,9 @@ afterEach(async () => {
 	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function setupHarness(options: { holdFirstStream?: boolean; fileBacked?: boolean } = {}) {
+async function setupHarness(
+	options: { holdFirstStream?: boolean; holdCallIndexes?: readonly number[]; fileBacked?: boolean } = {},
+) {
 	const { registerCustomApi, clearCustomApis } = await import("@musepi/pi-ai");
 	const { AssistantMessageEventStream } = await import("@musepi/pi-ai/utils/event-stream");
 	const { buildModel } = await import("@musepi/pi-catalog/build");
@@ -46,12 +48,13 @@ async function setupHarness(options: { holdFirstStream?: boolean; fileBacked?: b
 	});
 	let releaseStream: (() => void) | null = null;
 	let callIndex = 0;
+	const holdIndexes = options.holdCallIndexes ?? (options.holdFirstStream ? [1] : []);
 	registerCustomApi(api, (_model, context) => {
 		callIndex += 1;
 		contexts.push(context);
 		const stream = new AssistantMessageEventStream();
 		const reply = createAssistantMessage("working on it");
-		if (options.holdFirstStream && callIndex === 1) {
+		if (holdIndexes.includes(callIndex)) {
 			queueMicrotask(() => {
 				stream.push({ type: "text_delta", contentIndex: 0, delta: "working on it", partial: reply });
 				streamStarted?.();
@@ -194,6 +197,22 @@ async function latestAssistant(session: {
 		viewId: messageKey(assistant.message as never),
 		timestamp: assistant.message.timestamp ?? 0,
 	};
+}
+
+async function waitForContextCount(
+	contexts: Array<{ messages: unknown[] }>,
+	expected: number,
+	timeoutMs = 8000,
+): Promise<void> {
+	const deadline = Date.now() + timeoutMs;
+	while (contexts.length < expected && Date.now() < deadline) await Bun.sleep(10);
+	expect(contexts.length).toBe(expected);
+}
+
+async function waitForIdle(session: { isStreaming?: boolean }): Promise<void> {
+	const deadline = Date.now() + 8000;
+	while (session.isStreaming === true && Date.now() < deadline) await Bun.sleep(10);
+	expect(session.isStreaming).not.toBe(true);
 }
 
 describe("user reaction context", () => {
@@ -365,6 +384,156 @@ describe("user reaction context", () => {
 		).toHaveLength(0);
 		const { ReactionNotesStore } = await import("../../src/bots/reactions");
 		expect(new ReactionNotesStore(() => path.join(agentDir, "reaction-notes.json")).forSession("sess-b")).toEqual([]);
+	}, 30_000);
+
+	it("👍 on the newest assistant message wakes one turn when idle, quiet note kept", async () => {
+		const { session, contexts } = await setupHarness();
+		await session.sendUserMessage("hello");
+		const assistant = await latestAssistant(session);
+		const { host } = makeHost(session);
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: assistant.viewId, emoji: "👍" });
+		await waitForContextCount(contexts, 2);
+		await waitForIdle(session);
+		const messages = contexts[1]?.messages ?? [];
+		const wake = messages.filter(message => textOf(message).includes("tapped 👍"));
+		expect(wake).toHaveLength(1);
+		expect(textOf(wake[0])).toContain("“working on it”");
+		expect(textOf(wake[0])).toContain("go ahead");
+		// The quiet note still lands exactly once alongside the wake.
+		expect(messages.filter(message => textOf(message).includes("reacted 👍"))).toHaveLength(1);
+		// The wake must not forge an ordinary user message carrying its text.
+		expect(
+			messages.filter(
+				message => (message as { role?: string }).role === "user" && textOf(message).includes("tapped 👍"),
+			),
+		).toHaveLength(0);
+	}, 30_000);
+
+	it("👍 while streaming starts no extra turn; the same tap wakes once idle", async () => {
+		const { session, contexts, startedPromise, release } = await setupHarness({ holdCallIndexes: [2] });
+		await session.sendUserMessage("hello");
+		const first = await latestAssistant(session);
+		const secondTurn = session.sendUserMessage("again");
+		await startedPromise;
+		const { host } = makeHost(session);
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: first.viewId, emoji: "👍" });
+		release();
+		await secondTurn;
+		await waitForIdle(session);
+		await Bun.sleep(120);
+		expect(contexts).toHaveLength(2);
+		const latest = await latestAssistant(session);
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: latest.viewId, emoji: "👍" });
+		await waitForContextCount(contexts, 3);
+	}, 30_000);
+
+	it("👍 inside the 30s cooldown does not wake again, even after remove + re-add", async () => {
+		const { session, contexts } = await setupHarness();
+		await session.sendUserMessage("hello");
+		const first = await latestAssistant(session);
+		const { host } = makeHost(session);
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: first.viewId, emoji: "👍" });
+		await waitForContextCount(contexts, 2);
+		await waitForIdle(session);
+		const latest = await latestAssistant(session);
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: latest.viewId, emoji: "👍" });
+		await Bun.sleep(150);
+		expect(contexts).toHaveLength(2);
+		// Withdraw, then re-add inside the same cooldown window: still quiet.
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: latest.viewId, emoji: "👍" });
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: latest.viewId, emoji: "👍" });
+		await Bun.sleep(150);
+		expect(contexts).toHaveLength(2);
+	}, 30_000);
+
+	it("👍 on an older assistant message does not wake a turn", async () => {
+		const { session, contexts } = await setupHarness();
+		await session.sendUserMessage("hello");
+		const first = await latestAssistant(session);
+		await session.sendUserMessage("again");
+		const { host } = makeHost(session);
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: first.viewId, emoji: "👍" });
+		await Bun.sleep(150);
+		expect(contexts).toHaveLength(2);
+	}, 30_000);
+
+	it("withdrawing 👍 does not wake a turn", async () => {
+		const { session, contexts } = await setupHarness();
+		await session.sendUserMessage("hello");
+		const assistant = await latestAssistant(session);
+		const { host } = makeHost(session);
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: assistant.viewId, emoji: "👍" });
+		await waitForContextCount(contexts, 2);
+		await waitForIdle(session);
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: assistant.viewId, emoji: "👍" });
+		await Bun.sleep(150);
+		expect(contexts).toHaveLength(2);
+	}, 30_000);
+
+	it("👍 with a pending user card stays quiet (no wake)", async () => {
+		const { session, contexts } = await setupHarness();
+		await session.sendUserMessage("hello");
+		const assistant = await latestAssistant(session);
+		const approvals = {
+			pending: new Map([["approval-1", {}]]),
+			pendingAsks: new Map(),
+			pendingSecrets: new Map(),
+			pendingProxyApprovals: new Map(),
+			pendingConnectors: new Map(),
+			pendingMailSends: new Map(),
+			pendingComputerHandoffs: new Map(),
+			pendingMailConnects: new Map(),
+			pendingOneTimeCodes: new Map(),
+			pendingBrowserHandoffs: new Map(),
+			resolveAsk: () => false,
+			resolveComputerHandoff: () => false,
+		};
+		const host = new DaemonSessionHost({});
+		const live = { agentSession: session, approvals, pendingMcpAuth: new Map() };
+		(host as unknown as Record<string, unknown>).get = (id: string) => (id === "sess-b" ? live : undefined);
+		await host.toggleUserReaction({ sessionId: "sess-b", entryId: assistant.viewId, emoji: "👍" });
+		await Bun.sleep(150);
+		expect(contexts).toHaveLength(1);
+		expect(
+			session.sessionManager
+				.getEntries()
+				.filter(entry => entry.type === "custom_message" && entry.customType === "bot-reaction"),
+		).toHaveLength(1);
+	}, 30_000);
+
+	it("👍 wake failure is swallowed: toggle still resolves and the quiet note is kept", async () => {
+		const { session, contexts } = await setupHarness();
+		await session.sendUserMessage("hello");
+		const assistant = await latestAssistant(session);
+		const send = vi.spyOn(session, "sendCustomMessage").mockRejectedValue(new Error("simulated wake failure"));
+		try {
+			const { host } = makeHost(session);
+			await host.toggleUserReaction({ sessionId: "sess-b", entryId: assistant.viewId, emoji: "👍" });
+		} finally {
+			send.mockRestore();
+		}
+		await Bun.sleep(50);
+		expect(contexts).toHaveLength(1);
+		expect(
+			session.sessionManager
+				.getEntries()
+				.filter(entry => entry.type === "custom_message" && entry.customType === "bot-reaction"),
+		).toHaveLength(1);
+	}, 30_000);
+
+	it("👍 on a closed session never activates it (outbox only)", async () => {
+		const { contexts, sessionId, dispose, agentDir, dir, session } = await setupHarness({ fileBacked: true });
+		await session.sendUserMessage("hello");
+		const assistant = await latestAssistant(session);
+		await dispose();
+		const { host } = makeHost(undefined, dir);
+		await host.toggleUserReaction({ sessionId, entryId: assistant.viewId, emoji: "👍" });
+		await Bun.sleep(50);
+		expect(contexts).toHaveLength(1);
+		const { ReactionNotesStore } = await import("../../src/bots/reactions");
+		const pending = new ReactionNotesStore(() => path.join(agentDir, "reaction-notes.json")).forSession(sessionId);
+		expect(pending).toHaveLength(1);
+		expect(pending[0]).toMatchObject({ emoji: "👍", removed: false });
 	}, 30_000);
 
 	it("live delivery failure is logged and the note stays queued for an idempotent retry", async () => {
