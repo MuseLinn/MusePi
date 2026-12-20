@@ -18,6 +18,7 @@ import {
 	type CompanionState,
 	companionEnabled,
 	companionScale,
+	companionSubagentMinisEnabled,
 	effectiveCompanionPlacement,
 	migrateSpritePackageContent,
 	resolveSpriteAnimation,
@@ -90,6 +91,7 @@ import {
 	motionTransform,
 } from "@musepi/client-core/src/lib/companion-motion";
 import { projectFaceRing, projectOpenPolyline, toOpenPath } from "@musepi/client-core/src/lib/companion-sphere";
+import { BUILTIN_PIXEL_PETS, compilePixelPetToSvgStates } from "@musepi/client-core/src/lib/pixel-pets";
 import {
 	type CSSProperties,
 	type AnimationEvent as ReactAnimationEvent,
@@ -1627,6 +1629,71 @@ export function CompanionArt({
 				direction={direction}
 				onActionEnd={onActionEnd}
 			/>
+		</span>
+	);
+}
+
+const MINI_PET_ORDER = ["pixel:crab", "pixel:fox", "pixel:slime", "pixel:cat"] as const;
+
+/**
+ * Compact pixel companions for active subagents beside the docked composer pet.
+ * Respects `musepi-gui-pet-subagent-minis` and carries zero floor shadow/glow
+ * (`docs/gui/companion.md` §7).
+ */
+export function SubagentMiniPets({
+	count,
+	size = 22,
+	forceShow = false,
+}: {
+	count: number;
+	size?: number;
+	forceShow?: boolean;
+}): ReactNode {
+	const [enabled, setEnabled] = useState<boolean>(() => companionSubagentMinisEnabled());
+	useEffect(() => {
+		if (typeof window === "undefined") return;
+		const sync = (): void => setEnabled(companionSubagentMinisEnabled());
+		window.addEventListener(PET_CHANGED_EVENT, sync);
+		return () => window.removeEventListener(PET_CHANGED_EVENT, sync);
+	}, []);
+	const sprites = useMemo(() => {
+		return MINI_PET_ORDER.map(id => {
+			const pet = BUILTIN_PIXEL_PETS.find(p => p.id === id) ?? BUILTIN_PIXEL_PETS[0];
+			if (!pet) return null;
+			const compiled = compilePixelPetToSvgStates(pet);
+			return {
+				id: pet.id,
+				name: pet.name,
+				src: compiled.svgStates.working ?? compiled.spritesheet,
+			};
+		}).filter((x): x is { id: string; name: string; src: string } => x !== null);
+	}, []);
+	if ((!forceShow && !enabled) || count <= 0 || sprites.length === 0) return null;
+	const visible = Math.min(3, count);
+	const overflow = count - visible;
+	return (
+		<span
+			className="gui-subagent-minis"
+			role="status"
+			aria-label={`${count} active subagents`}
+			data-subagent-minis={count}
+		>
+			{Array.from({ length: visible }, (_, idx) => {
+				const item = sprites[idx % sprites.length]!;
+				return (
+					<img
+						key={`${item.id}-${idx}`}
+						src={item.src}
+						alt={item.name}
+						width={size}
+						height={size}
+						className="gui-subagent-mini"
+						style={{ animationDelay: `${idx * 140}ms` }}
+						draggable={false}
+					/>
+				);
+			})}
+			{overflow > 0 && <span className="gui-subagent-minis__more">+{overflow}</span>}
 		</span>
 	);
 }

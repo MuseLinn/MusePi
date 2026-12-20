@@ -57,7 +57,7 @@
 }
 
 .gui-welcome-stats {
-	width: 100%;
+	width: min(100%, 580px);
 	max-width: 640px;
 	margin: 12px auto 0;
 	padding: 12px 14px;
@@ -67,6 +67,15 @@
 	flex-direction: column;
 	gap: 10px;
 	animation: gui-welcome-stats-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gui-welcome-stats .gui-seg {
+	flex: 0 0 auto;
+}
+
+.gui-welcome-stats .gui-seg-item {
+	flex: 0 0 auto;
+	white-space: nowrap;
 }
 
 @keyframes gui-welcome-stats-in {

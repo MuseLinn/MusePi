@@ -378,16 +378,19 @@ export function PixelPetEditor({
 										setActiveKey(key);
 										if (tool === "eraser") setTool("pencil");
 									}}
-									title={hex}
+									title={`${hex} · ${isZh ? "点击选用" : "Select color"}`}
 									aria-label={hex}
 								/>
-								<input
-									type="color"
-									className="gui-pixel-swatch__picker"
-									value={hex}
-									aria-label={`${isZh ? "调整颜色" : "Edit color"} ${hex}`}
-									onChange={e => updatePaletteColor(key, e.target.value)}
-								/>
+								<label className="gui-pixel-swatch__hex" title={isZh ? "点击修改颜色" : "Edit hex color"}>
+									<span>{hex.toUpperCase()}</span>
+									<input
+										type="color"
+										className="gui-pixel-swatch__picker"
+										value={hex}
+										aria-label={`${isZh ? "调整颜色" : "Edit color"} ${hex}`}
+										onChange={e => updatePaletteColor(key, e.target.value)}
+									/>
+								</label>
 							</div>
 						))}
 					</div>

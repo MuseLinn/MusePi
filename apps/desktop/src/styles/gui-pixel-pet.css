@@ -178,10 +178,11 @@
 .gui-pixel-swatch {
 	display: inline-flex;
 	align-items: center;
-	gap: 2px;
-	padding: 2px;
+	gap: 6px;
+	padding: 3px 7px 3px 3px;
 	border-radius: 8px;
 	border: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+	background: color-mix(in oklab, var(--card) 70%, transparent);
 }
 
 .gui-pixel-swatch--active {
@@ -190,19 +191,34 @@
 }
 
 .gui-pixel-swatch__btn {
-	width: 22px;
-	height: 22px;
-	border-radius: 6px;
-	border: 0;
+	width: 20px;
+	height: 20px;
+	border-radius: 5px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 14%, transparent);
+	cursor: pointer;
+	flex: 0 0 auto;
+}
+
+.gui-pixel-swatch__hex {
+	position: relative;
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 10.5px;
+	line-height: 1;
+	letter-spacing: 0.01em;
+	color: var(--color-text-muted);
 	cursor: pointer;
 }
 
+.gui-pixel-swatch__hex:hover {
+	color: var(--color-text);
+}
+
 .gui-pixel-swatch__picker {
-	width: 18px;
-	height: 22px;
-	padding: 0;
-	border: 0;
-	background: transparent;
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
 	cursor: pointer;
 }
 
@@ -284,6 +300,52 @@
 
 @media (prefers-reduced-motion: reduce) {
 	:is(.gui-pet-react-wrap, .gui-pet)[data-micro-reaction] {
+		animation: none;
+	}
+}
+
+.gui-subagent-minis {
+	display: inline-flex;
+	align-items: flex-end;
+	gap: 3px;
+	vertical-align: bottom;
+}
+
+.gui-subagent-mini {
+	display: block;
+	image-rendering: pixelated;
+	object-fit: contain;
+	transform-origin: 50% 100%;
+	animation: gui-subagent-bob 1.25s ease-in-out infinite;
+}
+
+.gui-subagent-minis__more {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 16px;
+	padding: 0 4px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1;
+	color: var(--color-text-muted);
+	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 88%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+}
+
+@keyframes gui-subagent-bob {
+	0%, 100% { transform: translate3d(0, 0, 0); }
+	50% { transform: translate3d(0, -2.5px, 0); }
+}
+
+.gui-motion-off .gui-subagent-mini {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-subagent-mini {
 		animation: none;
 	}
 }

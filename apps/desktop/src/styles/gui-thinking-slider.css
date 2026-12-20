@@ -36,6 +36,16 @@
 	--gui-think-glow: rgba(59, 130, 246, 0.42);
 }
 
+/* Keep brand-family fills pure across all effort levels (avoid blending a
+ * translucent blue overlay onto the warm gold base fill). */
+.gui-slider--thinking:not([data-brand-tone="default"]) .gui-slider-fill {
+	background: linear-gradient(90deg, var(--gui-think-a), var(--gui-think-b) 55%, var(--gui-think-c));
+}
+
+.gui-slider--thinking:not([data-brand-tone="default"]) .gui-slider-thumb {
+	border-color: color-mix(in oklab, var(--gui-think-b) 72%, var(--border));
+}
+
 .gui-slider--thinking .gui-slider-track[data-energy-on="1"] .gui-slider-groove {
 	box-shadow:
 		0 0 calc(var(--gui-slider-energy, 0) * 14px) var(--gui-think-glow),
@@ -138,7 +148,6 @@
 	}
 }
 
-.gui-motion-off .gui-slider-energy,
 .gui-motion-off .gui-slider-stars,
 .gui-motion-off .gui-slider-sweep,
 .gui-motion-off .gui-slider-star {
@@ -146,17 +155,25 @@
 	animation: none;
 }
 
+.gui-motion-off .gui-slider-energy {
+	opacity: 0.72;
+	transition: none;
+}
+
 .gui-motion-off .gui-slider-value--animated {
 	animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-slider-energy,
 	.gui-slider-stars,
 	.gui-slider-sweep,
 	.gui-slider-star {
 		display: none;
 		animation: none;
+	}
+	.gui-slider-energy {
+		opacity: 0.72;
+		transition: none;
 	}
 	.gui-slider-value--animated {
 		animation: none;

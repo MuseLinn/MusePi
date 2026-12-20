@@ -77,6 +77,7 @@
 	font-size: 12px;
 	line-height: 1.45;
 	color: var(--color-text-muted);
+	text-wrap: pretty;
 }
 
 /* Softly simplify developer-oriented quick chrome in Knowledge Work layout. */

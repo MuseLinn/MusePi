@@ -17,7 +17,7 @@ interface MorphIconElement extends HTMLElement {
 }
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type TranslationKey, t } from "../../i18n/index.js";
 
 const ADVISORY_SEV_KEY: Record<string, TranslationKey> = {
@@ -39,6 +39,7 @@ import {
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { dispatchPetInteraction } from "../../lib/companion-events";
 import { electronBridge } from "../../lib/electron-bridge";
+import { StreamInkFeatherController } from "../../lib/stream-ink-highlights";
 import {
 	applyAnswers,
 	autoRepairFailedBlocks,
@@ -1340,6 +1341,8 @@ export const Markdown = memo(function Markdown({
 		smoothStreaming !== false &&
 		(typeof document === "undefined" || !document.documentElement.classList.contains("gui-chat-no-smooth"));
 	const text = useStreamingReveal(revealInput, streaming, smooth);
+	const inkFeatherRef = useRef<StreamInkFeatherController | null>(null);
+	const prevInkLenRef = useRef(text.length);
 	// 逐字动效 (settings → 聊天 → 逐字动效): typewriter (default, fade-in
 	// tail + caret) / burst (rainbow-burst entrance) / shimmer (shine
 	// sweep) / glitch (garble) / flip (per-grapheme 3D flip) / ink
@@ -1718,6 +1721,37 @@ export const Markdown = memo(function Markdown({
 		}),
 		[widenLabel, resetWideLabel],
 	);
+	useEffect(() => () => inkFeatherRef.current?.clear(), []);
+	useLayoutEffect(() => {
+		const host = rootRef.current;
+		if (!host || !streaming || !smooth || effect !== "ink" || motionDisabled()) {
+			prevInkLenRef.current = text.length;
+			inkFeatherRef.current?.clear();
+			return;
+		}
+		const prevLen = prevInkLenRef.current;
+		prevInkLenRef.current = text.length;
+		const deltaLen = text.length - prevLen;
+		if (deltaLen <= 0) return;
+		let lastText: Text | null = null;
+		const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT, {
+			acceptNode(node) {
+				const parent = node.parentElement;
+				if (!parent || !(node.textContent ?? "").length) return NodeFilter.FILTER_SKIP;
+				if (parent.closest("pre, code, button, script, style")) return NodeFilter.FILTER_REJECT;
+				return NodeFilter.FILTER_ACCEPT;
+			},
+		});
+		let cur = walker.nextNode();
+		while (cur) {
+			lastText = cur as Text;
+			cur = walker.nextNode();
+		}
+		if (!lastText) return;
+		if (!inkFeatherRef.current) inkFeatherRef.current = new StreamInkFeatherController();
+		inkFeatherRef.current.pushTextDelta(lastText, Math.max(0, lastText.data.length - deltaLen), lastText.data.length);
+	}, [text, streaming, smooth, effect]);
+
 	// Effect class on the streaming root: typewriter carries one too so
 	// the caret (CSS ::after) can be scoped to the typewriter preset only.
 	const effectCls = streaming ? ` gui-chat-effect-${effect}` : "";

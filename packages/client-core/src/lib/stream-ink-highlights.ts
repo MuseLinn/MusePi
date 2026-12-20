@@ -107,6 +107,10 @@ export class StreamInkFeatherController {
 		}
 		const keep: HighlightEntry[] = [];
 		for (const item of this.#items) {
+			if (!item.range.startContainer.isConnected) {
+				if (item.bucket >= 0) buckets[item.bucket]?.delete(item.range);
+				continue;
+			}
 			const nextBucket = streamHighlightBucket(nowMs - item.bornAt);
 			if (nextBucket === -1) {
 				if (item.bucket >= 0) buckets[item.bucket]?.delete(item.range);
