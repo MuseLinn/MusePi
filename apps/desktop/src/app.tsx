@@ -1481,18 +1481,29 @@ function AppInner(): ReactNode {
 	const morphSideCollapsed = useCallback((next: boolean, anchorArg?: HTMLButtonElement): void => {
 		sideTargetCollapsedRef.current = next;
 		localStorage.setItem("musepi-gui-side", next ? "0" : "1");
-		const anchor = anchorArg ?? document.querySelector<HTMLButtonElement>(".gui-sidebar-toggle");
-		const keeper =
-			anchor?.closest<HTMLElement>(".gui-side-keeper") ?? document.querySelector<HTMLElement>(".gui-side-keeper");
-		const surface = dockedPane(keeper, keeper?.dataset.dockedPanel);
+		const resolveAnchor = (): HTMLButtonElement | null =>
+			(anchorArg?.isConnected ? anchorArg : null) ?? document.querySelector<HTMLButtonElement>(".gui-sidebar-toggle");
+		const resolveSurface = (): HTMLElement | null => {
+			const anchor = resolveAnchor();
+			const keeper =
+				anchor?.closest<HTMLElement>(".gui-side-keeper") ?? document.querySelector<HTMLElement>(".gui-side-keeper");
+			return dockedPane(keeper, keeper?.dataset.dockedPanel);
+		};
+		const rawCapsuleW =
+			typeof getComputedStyle === "function"
+				? Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--gui-side-capsule-w"))
+				: Number.NaN;
+		const collapsedWidth = Number.isFinite(rawCapsuleW) && rawCapsuleW > 0 ? rawCapsuleW : 56;
 		animateSurfaceClip(
-			surface ?? null,
-			anchor,
+			resolveSurface,
+			resolveAnchor,
 			() => {
 				setSideCollapsed(next);
 			},
 			{
 				direction: next ? "to-anchor" : "from-anchor",
+				collapsedWidth,
+				collapsedEdge: "left",
 			},
 		);
 	}, []);
@@ -1603,22 +1614,23 @@ function AppInner(): ReactNode {
 	const morphRightCollapsed = useCallback((next: boolean, opts?: { immediate?: boolean }): void => {
 		rightTargetCollapsedRef.current = next;
 		localStorage.setItem("musepi-gui-right", next ? "0" : "1");
-		const surface = document.querySelector<HTMLElement>(".gui-pane-right--inner");
+		const resolveSurface = (): HTMLElement | null => document.querySelector<HTMLElement>(".gui-pane-right--inner");
+		const resolveAnchor = (): HTMLButtonElement | null =>
+			document.querySelector<HTMLButtonElement>(".gui-right-rail-collapse");
 		// When the avatar-island shared-element View Transition owns this
 		// open/close gesture (`html.gui-vt-agent-island`), commit the panel
 		// state synchronously and skip the competing WAAPI clip so the avatar
 		// snapshot is neither clipped on open nor duplicated on close.
 		if (opts?.immediate || document.documentElement.classList.contains("gui-vt-agent-island")) {
-			cancelSurfaceClip(surface);
+			cancelSurfaceClip(resolveSurface());
 			flushSync(() => {
 				setRightCollapsed(next);
 			});
 			return;
 		}
-		const anchor = document.querySelector<HTMLButtonElement>(".gui-right-rail-collapse");
 		animateSurfaceClip(
-			surface,
-			anchor,
+			resolveSurface,
+			resolveAnchor,
 			() => {
 				setRightCollapsed(next);
 			},

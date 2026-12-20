@@ -2010,10 +2010,13 @@ body.gui-window-resizing .gui-chat-column .gui-transcript {
  * full-width band (gui-window-drag.css), seamless with the background. */
 .gui-header {
 	background: transparent;
-	/* Above the chat surface (z 5): icon-button tooltips and header popups
-	 * must stay visible when the board view is open (the board replaces the
-	 * surface but not the header). */
-	z-index: 6;
+	/* Above both the chat surface (z 5) AND `.gui-side-keeper` (z 10):
+	 * `.gui-header-menu` is `position: fixed; z-index: 50` inside `.gui-header`,
+	 * so its stacking context is bounded by `.gui-header`'s own z-index. At
+	 * z-index 6, `.gui-side-keeper` (z-index 10, `-webkit-app-region: drag`)
+	 * sat on top of `.gui-header-menu` over the sidebar's horizontal span and
+	 * swallowed clicks on `本地 ▾` and `运行命令 Ctrl+K`. */
+	z-index: 20;
 }
 
 /* Session header floats seamlessly above the rounded chat surface — no

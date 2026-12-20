@@ -28,7 +28,7 @@ describe("header layout contract", () => {
 	test("the leading control is the menu, not the project capsule", () => {
 		const src = read(HEADER);
 		const menuAt = src.indexOf('className="gui-header-menu"');
-		const capsuleAt = src.indexOf('className="gui-openin-capsule gui-liquid-glass"');
+		const capsuleAt = src.indexOf('className="gui-openin-capsule"');
 		expect(menuAt, "menu wrapper missing").toBeGreaterThan(-1);
 		expect(capsuleAt, "project/dev capsule missing").toBeGreaterThan(-1);
 		// The capsule must come AFTER the menu: it belongs to the trailing group.

@@ -287,10 +287,116 @@ describe("UI polish regressions", () => {
 
 		const appTsx = readFileSync(resolve(import.meta.dir, "../src/app.tsx"), "utf8");
 		expect(appTsx).toContain('document.documentElement.classList.contains("gui-vt-agent-island")');
-		expect(appTsx).toContain("cancelSurfaceClip(surface)");
+		expect(appTsx).toContain("cancelSurfaceClip(resolveSurface())");
 
 		const chatCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8");
 		expect(chatCss).toContain("html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settings-face--pop");
 		expect(chatCss).toContain("::view-transition-image-pair(agent-island-surface)");
+	});
+
+	it("animates lazily-mounted right panel on first open and capsule-width left sidebar panels", async () => {
+		const { animateSurfaceClip } = await import("@musepi/client-core/src/lib/view-transition");
+
+		// 1) Lazily mounted right panel with external right-rail collapse anchor
+		let mountedSurface: HTMLDivElement | null = null;
+		const rightAnchor = document.createElement("button");
+		document.body.append(rightAnchor);
+		rightAnchor.getBoundingClientRect = () =>
+			({ top: 64, left: 1136, right: 1164, bottom: 92, width: 28, height: 28, x: 1136, y: 64, toJSON: () => ({}) }) as DOMRect;
+
+		const recordedRightKeyframes: Keyframe[][] = [];
+		animateSurfaceClip(
+			() => mountedSurface,
+			() => rightAnchor,
+			() => {
+				mountedSurface = document.createElement("div");
+				document.body.append(mountedSurface);
+				mountedSurface.getBoundingClientRect = () =>
+					({ top: 56, left: 816, right: 1120, bottom: 720, width: 304, height: 664, x: 816, y: 56, toJSON: () => ({}) }) as DOMRect;
+				mountedSurface.animate = ((keyframes: Keyframe[]) => {
+					recordedRightKeyframes.push(keyframes);
+					return {
+						finished: new Promise<void>(() => {}),
+						cancel() {},
+						effect: { getComputedTiming: () => ({ progress: 0.5 }) },
+					} as unknown as Animation;
+				}) as typeof mountedSurface.animate;
+			},
+			{ direction: "from-anchor" },
+		);
+
+		expect(recordedRightKeyframes).toHaveLength(1);
+		// External anchor left (1136 - 816 = 320) must clamp to surface width (304px)
+		expect(String(recordedRightKeyframes[0]![0]!.clipPath)).toContain("304.00px");
+		expect(String(recordedRightKeyframes[0]![1]!.clipPath)).toBe("inset(0.00px 0.00px 0.00px 0.00px round 0.00px)");
+		mountedSurface?.remove();
+		rightAnchor.remove();
+
+		// 2) Capsule-width left sidebar (e.g. Bot list) collapsing 256px -> 56px
+		const sideSurface = document.createElement("aside");
+		document.body.append(sideSurface);
+		sideSurface.getBoundingClientRect = () =>
+			({ top: 56, left: 60, right: 316, bottom: 720, width: 256, height: 664, x: 60, y: 56, toJSON: () => ({}) }) as DOMRect;
+		const recordedSideKeyframes: Keyframe[][] = [];
+		sideSurface.animate = ((keyframes: Keyframe[]) => {
+			recordedSideKeyframes.push(keyframes);
+			return {
+				finished: new Promise<void>(() => {}),
+				cancel() {},
+				effect: { getComputedTiming: () => ({ progress: 0.5 }) },
+			} as unknown as Animation;
+		}) as typeof sideSurface.animate;
+
+		animateSurfaceClip(sideSurface, null, () => {}, {
+			direction: "to-anchor",
+			collapsedWidth: 56,
+			collapsedEdge: "left",
+		});
+		expect(recordedSideKeyframes).toHaveLength(1);
+		expect(String(recordedSideKeyframes[0]![0]!.clipPath)).toBe("inset(0.00px 0.00px 0.00px 0.00px round 0.00px)");
+		expect(String(recordedSideKeyframes[0]![1]!.clipPath)).toBe("inset(0.00px 200.00px 0.00px 0.00px round 0.00px)");
+		sideSurface.remove();
+	});
+
+	it("keeps side-question panel and extension tabs free of negative-margin and nested-scroll overflow", () => {
+		const miscCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-misc.css"), "utf8");
+		const btwPanelRule = miscCss.match(/\.gui-btw-panel \{([^}]*)\}/)?.[1] ?? "";
+		expect(btwPanelRule).not.toBe("");
+		expect(btwPanelRule).not.toContain("margin: -10px -12px");
+		expect(btwPanelRule).toContain("min-width: 0");
+		expect(btwPanelRule).toContain("max-width: 100%");
+
+		const contextPanelTsx = readFileSync(
+			resolve(import.meta.dir, "../../../packages/client/ui-panel/src/client/ContextPanel.tsx"),
+			"utf8",
+		);
+		expect(contextPanelTsx).toContain("gui-pane-ext-host");
+		expect(contextPanelTsx).not.toContain('<FadeScroll className="h-full overflow-y-auto">');
+	});
+
+	it("keeps top-left header menu and capsules no-drag without oversampled liquid-glass", () => {
+		const headerTsx = readFileSync(
+			resolve(import.meta.dir, "../../../packages/client/ui-layout/src/client/GuiHeader.tsx"),
+			"utf8",
+		);
+		expect(headerTsx).toContain('<div className="gui-header-menu" data-gui-window-drag="off"');
+		expect(headerTsx).not.toContain("gui-header-command gui-liquid-glass");
+		expect(headerTsx).not.toContain("gui-openin-capsule gui-liquid-glass");
+
+		const dragCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-window-drag.css"), "utf8");
+		expect(dragCss).toContain(".gui-header-menu,");
+		expect(dragCss).toContain(".gui-instance,");
+		expect(dragCss).toContain(".gui-header-command,");
+
+		// `.gui-header` owns the stacking context of `.gui-header-menu`, so its
+		// z-index must stay strictly above `.gui-side-keeper` (z-index 10).
+		const chatCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8");
+		const settingsCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-settings.css"), "utf8");
+		const headerZ = Number(chatCss.match(/\.gui-header \{[^}]*z-index:\s*(\d+)/)?.[1] ?? "0");
+		const keeperZ = Number(
+			settingsCss.match(/\.gui-side-keeper\[data-panel\]:not\(\[data-peek="true"\]\) \{[^}]*z-index:\s*(\d+)/)?.[1] ??
+				"0",
+		);
+		expect(headerZ).toBeGreaterThan(keeperZ);
 	});
 });

@@ -1734,7 +1734,7 @@ export function ContextPanel({
 			 * box the panel body expects. */
 			snap?.sessionId && rpc ? (
 				jobsComponent ? (
-					<div className="min-h-0 flex-1 overflow-y-auto">
+					<div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
 						<SlotComponentMount
 							item={jobsComponent}
 							rpc={rpc}
@@ -1835,7 +1835,7 @@ export function ContextPanel({
 								: null));
 				if (tabAgent !== null) {
 					return (
-						<div className="flex min-h-0 flex-1 flex-col">
+						<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 							<SubagentSessionView
 								agent={tabAgent}
 								progress={snap?.progress.get(tabAgent.id)?.progress ?? null}
@@ -1922,7 +1922,7 @@ export function ContextPanel({
 				// is the LANE test (same as `room` above); a null value is the
 				// identity still loading or a bot that has been deleted.
 				bot && renderBotManagePane ? (
-					<FadeScroll className="min-h-0 flex-1 overflow-y-auto">
+					<FadeScroll className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
 						{renderBotManagePane({
 							rpc,
 							bot,
@@ -1942,7 +1942,7 @@ export function ContextPanel({
 					</div>
 				)
 			) : snap?.sessionId ? (
-				<FadeScroll className="min-h-0 flex-1 overflow-y-auto">
+				<FadeScroll className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
 					<AgentInfoPane
 						rpc={rpc}
 						sessionId={snap.sessionId}
@@ -1969,8 +1969,8 @@ export function ContextPanel({
 			 * padding-overflow painted a phantom bar under complete content.
 			 * The extension blocks dock below the pane instead of scrolling
 			 * with it. */
-			<div className="flex min-h-0 flex-1 flex-col">
-				<div className="min-h-0 flex-1">
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+				<div className="min-h-0 min-w-0 flex-1 overflow-hidden">
 					{notesComponent ? (
 						<SlotComponentMount
 							item={notesComponent}
@@ -2003,8 +2003,8 @@ export function ContextPanel({
 			 * the viewer fills the body. Session rows preview in the files
 			 * surface; browse-all crosses to the left-rail library page by
 			 * the window-event seam the other destinations use. */
-			<div className="flex min-h-0 flex-1 flex-col px-2.5 pb-3 pt-1.5">
-				<div className="min-h-0 flex-1">
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-2.5 pb-3 pt-1.5">
+				<div className="min-h-0 min-w-0 flex-1 overflow-hidden">
 					{artifactsComponent ? (
 						<SlotComponentMount
 							item={artifactsComponent}
@@ -2039,10 +2039,29 @@ export function ContextPanel({
 					<SlotComponentHost rpc={rpc} slot={RIGHT_PANEL_SLOT} sessionId={snap?.sessionId} cwd={cwd} />
 				</div>
 			</div>
-		) : bodyView === "agents" ||
-			bodyView === "context" ||
-			(typeof bodyView === "string" && bodyView.startsWith("ext:")) ? (
-			<FadeScroll className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1.5">
+		) : typeof bodyView === "string" && bodyView.startsWith("ext:") ? (
+			/* Extension panel tabs (e.g. side-question / btw) own their own
+			 * full-height flex layout and inner scroll region (notes/trajectory
+			 * parity). Nesting them inside a padded outer FadeScroll caused
+			 * double scrollbars and clipped top headers. */
+			(() => {
+				const item = selectPanelTabComponent(extTabs, bodyView);
+				return item ? (
+					<div className="gui-pane-ext-host flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+						<SlotComponentMount
+							item={item}
+							rpc={rpc}
+							sessionId={snap?.sessionId}
+							cwd={cwd}
+							panelTab={bodyTab ?? undefined}
+						/>
+					</div>
+				) : (
+					surfaceUnavailable()
+				);
+			})()
+		) : bodyView === "agents" || bodyView === "context" ? (
+			<FadeScroll className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2.5 pb-3 pt-1.5">
 				{bodyView === "agents" ? (
 					/* Agents hub (TUI Agent Hub parity): ONE roster for the
 					 * session's subagents — live progress rows merged with the
@@ -2081,23 +2100,6 @@ export function ContextPanel({
 					(() => {
 						const appKey = bodyView.slice("mcp-app:".length);
 						return renderMcpAppPanel ? renderMcpAppPanel(appKey) : surfaceUnavailable();
-					})()
-				) : typeof bodyView === "string" && bodyView.startsWith("ext:") ? (
-					(() => {
-						const item = selectPanelTabComponent(extTabs, bodyView);
-						return item ? (
-							<FadeScroll className="h-full overflow-y-auto">
-								<SlotComponentMount
-									item={item}
-									rpc={rpc}
-									sessionId={snap?.sessionId}
-									cwd={cwd}
-									panelTab={bodyTab ?? undefined}
-								/>
-							</FadeScroll>
-						) : (
-							surfaceUnavailable()
-						);
 					})()
 				) : bodyView === "context" ? (
 					!snap?.sessionId ? (

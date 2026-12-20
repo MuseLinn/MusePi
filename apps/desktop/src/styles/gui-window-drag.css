@@ -109,6 +109,9 @@
  * Grouped for the same reason: a control that stops clicking because someone
  * added a band above it should be traceable to this list. */
 [data-gui-window-drag="off"],
+.gui-header-menu,
+.gui-instance,
+.gui-header-command,
 .gui-side-keeper > .gui-pane-side,
 [data-contributed-panel] > .gui-pane-side,
 .gui-sidebar-toggle,

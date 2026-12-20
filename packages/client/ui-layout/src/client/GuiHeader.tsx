@@ -850,7 +850,7 @@ export function GuiHeader({
 			 * trailing edge; the dev capsule used to sit here as a FIXED
 			 * overlay, which collided with the traffic lights on narrow windows
 			 * and read as a second, floating toolbar. */}
-			<div className="gui-header-menu" ref={floatRef}>
+			<div className="gui-header-menu" data-gui-window-drag="off" ref={floatRef}>
 				<button
 					type="button"
 					ref={menuBtnRef}
@@ -934,7 +934,8 @@ export function GuiHeader({
 					<button
 						type="button"
 						data-header-trigger="command"
-						className="gui-header-command gui-liquid-glass"
+						data-gui-window-drag="off"
+						className="gui-header-command"
 						title={t("general.commandCapsule")}
 						aria-label={t("general.commandCapsule")}
 						onClick={event => onOpenSearch?.(event.currentTarget)}
@@ -1260,7 +1261,7 @@ export function GuiHeader({
 				{/* TitlebarLeftControls: the project-actions capsule stays fixed to
 				 * the drag header; the sidebar toggle lives in the panel itself. */}
 				<div className="gui-float-controls gui-float-controls--overlay">
-					<div className="gui-openin-capsule gui-liquid-glass">
+					<div className="gui-openin-capsule" data-gui-window-drag="off">
 						<button
 							type="button"
 							data-header-trigger="proj-main"
@@ -1457,7 +1458,7 @@ export function GuiHeader({
 				{/* Open-in capsule: the selected
 				 * app's icon with a dropdown of every installed app. */}
 				{openInDir && (
-					<div className="gui-openin-capsule gui-liquid-glass">
+					<div className="gui-openin-capsule" data-gui-window-drag="off">
 						<button
 							type="button"
 							data-header-trigger="openIn-main"
