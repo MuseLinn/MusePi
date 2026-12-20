@@ -242,6 +242,7 @@ import {
 	secretRequestFromPayload,
 } from "@musepi/client-ui-conversation/src/client/secret-wiring";
 import {
+	SESSION_INFO_DOCK_MIN_ROW_PX,
 	SESSION_INFO_PANEL_ROW_PX,
 	SessionInfoCard,
 	sessionInfoSeat,
@@ -4783,7 +4784,14 @@ export function ChatView({
 	const stageDroppedFiles = useCallback((files: File[]): void => {
 		void attachApiRef.current?.addFiles(files);
 	}, []);
-	const [chatRowWidth, setChatRowWidth] = useState<number | null>(null);
+	const chatRowWidthRef = useRef<number | null>(null);
+	const sessionInfoPanelRowWidthRef = useRef(0);
+	const [chatRowTier, setChatRowTier] = useState<0 | 1 | 2 | null>(null);
+	const classifyChatRowTier = useCallback((width: number | null, panelW: number): 0 | 1 | 2 | null => {
+		if (width === null) return null;
+		if (width < SESSION_INFO_DOCK_MIN_ROW_PX) return 0;
+		return width < SESSION_INFO_DOCK_MIN_ROW_PX + panelW ? 1 : 2;
+	}, []);
 	useEffect(() => {
 		if (!showChat) return;
 		const el = chatRowRef.current;
@@ -4792,10 +4800,13 @@ export function ChatView({
 		const flush = (): void => {
 			frame = 0;
 			const width = Math.floor(el.getBoundingClientRect().width);
-			// Bail out on the unchanged width: ResizeObserver fires on mount
-			// and again for the same settled size, and each identical write
-			// re-rendered the whole ChatView subtree during a session switch.
-			setChatRowWidth(prev => (prev === width ? prev : width));
+			chatRowWidthRef.current = width;
+			// Quantize to the two session-info dock breakpoints instead of
+			// storing raw pixels: sidebar/rail/panel drags and fold animations
+			// change width every frame, and per-pixel state re-rendered the
+			// entire ChatView tree at 60Hz.
+			const tier = classifyChatRowTier(width, sessionInfoPanelRowWidthRef.current);
+			setChatRowTier(prev => (prev === tier ? prev : tier));
 		};
 		const schedule = (): void => {
 			if (!frame) frame = requestAnimationFrame(flush);
@@ -4807,7 +4818,7 @@ export function ChatView({
 			if (frame) cancelAnimationFrame(frame);
 			observer.disconnect();
 		};
-	}, [showChat]);
+	}, [showChat, classifyChatRowTier]);
 
 	/**
 	 * Publish the floating composer's geometry.
@@ -5101,6 +5112,19 @@ export function ChatView({
 		: rightPanelOpen
 			? SESSION_INFO_PANEL_ROW_PX
 			: 0;
+	sessionInfoPanelRowWidthRef.current = sessionInfoPanelRowWidth;
+	useEffect(() => {
+		const tier = classifyChatRowTier(chatRowWidthRef.current, sessionInfoPanelRowWidth);
+		setChatRowTier(prev => (prev === tier ? prev : tier));
+	}, [sessionInfoPanelRowWidth, classifyChatRowTier]);
+	const chatRowWidth =
+		chatRowTier === null
+			? null
+			: chatRowTier === 0
+				? 0
+				: chatRowTier === 1
+					? SESSION_INFO_DOCK_MIN_ROW_PX
+					: SESSION_INFO_DOCK_MIN_ROW_PX + sessionInfoPanelRowWidth;
 	const [sessionInfoFloatRequested, setSessionInfoFloatRequested] = useState(false);
 	const sessionInfoSessionId = store?.sessionId ?? null;
 	useEffect(() => {

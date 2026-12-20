@@ -6,7 +6,14 @@ import {
 	type SplitNode,
 } from "@musepi/client-core/src/lib/split-tree";
 import { Icon } from "@musepi/client-ui-primitives";
-import { type ReactNode, type PointerEvent as ReactPointerEvent, useCallback, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type PointerEvent as ReactPointerEvent,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 
 export interface SplitPaneRenderCtx {
@@ -59,7 +66,34 @@ export function SplitPaneContainer({
 	const isOnly = countLeafPanes(root) <= 1;
 	const dragRef = useRef<ActiveDrag | null>(null);
 	const ghostRef = useRef<HTMLDivElement | null>(null);
+	const moveFrameRef = useRef(0);
+	const pendingClientRef = useRef<number | null>(null);
 	const [draggingDir, setDraggingDir] = useState<SplitDirection | null>(null);
+
+	const clearDragState = useCallback(() => {
+		if (moveFrameRef.current) {
+			cancelAnimationFrame(moveFrameRef.current);
+			moveFrameRef.current = 0;
+		}
+		pendingClientRef.current = null;
+		dragRef.current = null;
+		setDraggingDir(null);
+		if (ghostRef.current) {
+			ghostRef.current.style.transform = "";
+		}
+		document.body.classList.remove("gui-resizing");
+	}, []);
+
+	useEffect(() => {
+		const onBlur = (): void => {
+			if (dragRef.current) clearDragState();
+		};
+		window.addEventListener("blur", onBlur);
+		return () => {
+			window.removeEventListener("blur", onBlur);
+			clearDragState();
+		};
+	}, [clearDragState]);
 
 	const beginDrag = useCallback(
 		(e: ReactPointerEvent<HTMLDivElement>, splitId: string, direction: SplitDirection, ratio: number) => {
@@ -83,31 +117,40 @@ export function SplitPaneContainer({
 				crossPos: direction === "row" ? rect.top : rect.left,
 				crossSize: direction === "row" ? rect.height : rect.width,
 			};
+			document.body.classList.add("gui-resizing");
 			setDraggingDir(direction);
 		},
 		[],
 	);
 
-	const onShieldMove = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+	const onDragMove = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
 		const drag = dragRef.current;
-		const ghost = ghostRef.current;
-		if (!drag || !ghost || e.pointerId !== drag.pointerId) return;
-		const cur = drag.direction === "row" ? e.clientX : e.clientY;
-		const nextRatio = clampSplitRatio(drag.startRatio + (cur - drag.startClient) / drag.containerSize);
-		const delta = (nextRatio - drag.startRatio) * drag.containerSize;
-		ghost.style.transform =
-			drag.direction === "row" ? `translate3d(${delta}px, 0, 0)` : `translate3d(0, ${delta}px, 0)`;
+		if (!drag || e.pointerId !== drag.pointerId) return;
+		pendingClientRef.current = drag.direction === "row" ? e.clientX : e.clientY;
+		if (moveFrameRef.current) return;
+		moveFrameRef.current = requestAnimationFrame(() => {
+			moveFrameRef.current = 0;
+			const currentDrag = dragRef.current;
+			const ghost = ghostRef.current;
+			const cur = pendingClientRef.current;
+			if (!currentDrag || !ghost || cur === null) return;
+			const nextRatio = clampSplitRatio(
+				currentDrag.startRatio + (cur - currentDrag.startClient) / currentDrag.containerSize,
+			);
+			const delta = (nextRatio - currentDrag.startRatio) * currentDrag.containerSize;
+			ghost.style.transform =
+				currentDrag.direction === "row" ? `translate3d(${delta}px, 0, 0)` : `translate3d(0, ${delta}px, 0)`;
+		});
 	}, []);
 
 	const finishDrag = useCallback(
 		(e: ReactPointerEvent<HTMLDivElement>, commit: boolean) => {
 			const drag = dragRef.current;
 			if (!drag || e.pointerId !== drag.pointerId) return;
-			dragRef.current = null;
-			setDraggingDir(null);
-			if (ghostRef.current) {
-				ghostRef.current.style.transform = "";
+			if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+				e.currentTarget.releasePointerCapture(e.pointerId);
 			}
+			clearDragState();
 			if (!commit) return;
 			const cur = drag.direction === "row" ? e.clientX : e.clientY;
 			const nextRatio = clampSplitRatio(drag.startRatio + (cur - drag.startClient) / drag.containerSize);
@@ -115,7 +158,7 @@ export function SplitPaneContainer({
 				onResizeSplit(drag.splitId, nextRatio);
 			}
 		},
-		[onResizeSplit],
+		[clearDragState, onResizeSplit],
 	);
 
 	const renderNode = (node: SplitNode): ReactNode => {
@@ -161,13 +204,16 @@ export function SplitPaneContainer({
 							: "gui-split-handle group relative h-1.5 shrink-0 cursor-row-resize select-none"
 					}
 					onPointerDown={e => beginDrag(e, node.id, node.direction, node.ratio)}
+					onPointerMove={onDragMove}
+					onPointerUp={e => finishDrag(e, true)}
+					onPointerCancel={e => finishDrag(e, false)}
 				>
 					<span
 						aria-hidden="true"
 						className={
 							isRow
-								? "pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[var(--border-subtle)] transition-colors group-hover:bg-[var(--accent)]"
-								: "pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[var(--border-subtle)] transition-colors group-hover:bg-[var(--accent)]"
+								? "pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[var(--border-subtle)] transition-colors group-hover:bg-[var(--color-accent)]"
+								: "pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[var(--border-subtle)] transition-colors group-hover:bg-[var(--color-accent)]"
 						}
 					/>
 				</div>
@@ -191,7 +237,7 @@ export function SplitPaneContainer({
 						<div
 							className="fixed inset-0 z-[9999]"
 							style={{ cursor: draggingDir === "row" ? "col-resize" : "row-resize" }}
-							onPointerMove={onShieldMove}
+							onPointerMove={onDragMove}
 							onPointerUp={e => finishDrag(e, true)}
 							onPointerCancel={e => finishDrag(e, false)}
 						/>
@@ -267,7 +313,7 @@ export function SplitPaneHeader({
 						onSplitDown();
 					}}
 				>
-					<Icon name="layout-bottom" className="h-3.5 w-3.5" />
+					<Icon name="layout-right" className="h-3.5 w-3.5 rotate-90" />
 				</button>
 				<button
 					type="button"
