@@ -101,30 +101,44 @@
  * still pending — the next sent message becomes it. Accent tint + a soft
  * outer pulse read as "armed, not yet live". */
 .gui-mode-chip--armed {
+	position: relative;
 	color: var(--color-accent);
 	background-color: color-mix(in oklab, var(--color-accent) 16%, var(--color-surface-raised));
 	/* The chip arms in place when a mode is picked, so it grows from its own
 	 * leading edge — at the centre it would look like a separate badge appearing
 	 * over the row. */
 	transform-origin: left center;
-	animation: gui-chip-in 180ms var(--spring), gui-armed-pulse 2s ease-in-out infinite;
+	animation: gui-chip-in 180ms var(--spring);
 }
 
-/* The pulse must KEEP the family's rim insets (box-shadow replaces the
- * whole list, not just the parts it names) or the glass rim flickers out
- * mid-animation. */
+/* Outer pulse on a compositor-only ::after layer keeps the glass rim
+ * untouched and avoids per-frame box-shadow repaints. */
+.gui-mode-chip--armed::after {
+	content: "";
+	position: absolute;
+	inset: -3px;
+	border-radius: inherit;
+	border: 2px solid color-mix(in oklab, var(--color-accent) 26%, transparent);
+	pointer-events: none;
+	animation: gui-armed-pulse 2s ease-in-out infinite;
+}
+
 @keyframes gui-armed-pulse {
-	0%, 100% {
-		box-shadow:
-			inset 0 1px 0 var(--glass-edge-hi),
-			inset 0 -1px 0 var(--glass-edge-lo),
-			0 0 0 0 color-mix(in oklab, var(--color-accent) 0%, transparent);
+	0%,
+	100% {
+		opacity: 0;
+		transform: scale(0.97);
 	}
 	50% {
-		box-shadow:
-			inset 0 1px 0 var(--glass-edge-hi),
-			inset 0 -1px 0 var(--glass-edge-lo),
-			0 0 0 4px color-mix(in oklab, var(--color-accent) 14%, transparent);
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-mode-chip--armed::after {
+		animation: none;
+		opacity: 0.6;
 	}
 }
 
@@ -3645,21 +3659,31 @@
 	color: var(--color-text-muted);
 }
 .traj-trow--leaf .traj-trow-main {
+	position: relative;
 	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+}
+.traj-trow--leaf .traj-trow-main::after {
+	content: "";
+	position: absolute;
+	inset: -2px;
+	border-radius: inherit;
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 24%, transparent);
+	pointer-events: none;
 	animation: traj-leaf-pulse 2.4s ease-in-out infinite;
 }
 @keyframes traj-leaf-pulse {
 	0%,
 	100% {
-		box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-accent) 26%, transparent);
+		opacity: 0.25;
 	}
 	50% {
-		box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 12%, transparent);
+		opacity: 1;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	.traj-trow--leaf .traj-trow-main {
+	.traj-trow--leaf .traj-trow-main::after {
 		animation: none;
+		opacity: 0.6;
 	}
 }
 .traj-trow-badge {
@@ -6272,7 +6296,10 @@ button.traj-error-note:hover {
 	border-radius: var(--radius-lg);
 	color: var(--color-text-muted);
 	border: 1px solid transparent;
-	transition: all 160ms var(--spring);
+	transition:
+		color 160ms var(--spring),
+		background-color 160ms var(--spring),
+		border-color 160ms var(--spring);
 }
 
 .tm-topbar-btn:hover {
@@ -6921,7 +6948,10 @@ button.traj-error-note:hover {
 	height: 24px;
 	border-radius: var(--radius-md);
 	color: var(--color-text-muted);
-	transition: all 160ms var(--spring);
+	transition:
+		color 160ms var(--spring),
+		background-color 160ms var(--spring),
+		opacity 160ms ease;
 }
 
 .tm-zoom-btn:hover:not(:disabled) {

@@ -241,8 +241,8 @@ export default function ModesSettingsPage({ rpc, onCreateChat }: SlotProps): Rea
 		return (
 			<div
 				key={mode.id}
-				className={`gui-agent-card gui-agent-card--interactive cursor-pointer${
-					isDefault ? " gui-agent-card--active" : ""
+				className={`gui-agent-card gui-agent-card--interactive gui-card--interactive cursor-pointer${
+					isDefault ? " gui-agent-card--active gui-card--selected" : ""
 				}`}
 				onClick={() => setDefault(mode.id)}
 				role="button"

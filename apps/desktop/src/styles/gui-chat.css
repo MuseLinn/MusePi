@@ -6732,15 +6732,21 @@ body.gui-resizing .gui-pane-right--inner {
 	cursor: pointer;
 	transition:
 		border-color 160ms ease,
-		background 160ms ease;
+		background-color 160ms ease,
+		transform 120ms var(--spring-snappy);
 }
 
 .gui-pet-card:hover {
 	border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border));
 }
 
+.gui-pet-card:active {
+	transform: scale(0.985);
+}
+
 .gui-pet-card--selected {
 	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface-sunken));
 	box-shadow: 0 0 0 1px var(--color-accent) inset;
 }
 
@@ -7867,18 +7873,19 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
  * `animation-delay` does not inherit, so an inline delay on the button
  * alone would leave every label fading at t=0 while the panes stagger. */
 .gui-suggest-chip--expand > .gui-suggest-chip-label {
-	animation: gui-suggest-label-in 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+	display: inline-block;
+	animation: gui-suggest-label-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 	animation-delay: var(--gui-suggest-delay, 0ms);
 }
 
 @keyframes gui-suggest-label-in {
 	from {
 		opacity: 0;
-		filter: blur(6px);
+		transform: translateY(3px);
 	}
 	to {
 		opacity: 1;
-		filter: blur(0);
+		transform: translateY(0);
 	}
 }
 
@@ -8320,33 +8327,29 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
 	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
 	overflow: hidden;
-	/* Enter/exit (pin-widget "resolves from a soft blur" language):
-	 * shrink + content-blur + fade, anchored to the toggle (top-right).
+	/* Enter/exit: compositor-only scale + fade anchored to the toggle
+	 * (top-right), avoiding stacked filter:blur over backdrop-filter.
 	 * The panel stays mounted; the --open class drives both directions.
 	 * visibility delays on close so the fade-out is visible. */
 	transform-origin: top right;
 	opacity: 0;
 	transform: translateY(-6px) scale(0.96);
-	filter: blur(8px);
 	visibility: hidden;
 	pointer-events: none;
 	transition:
 		opacity 200ms var(--spring),
 		transform 200ms var(--spring),
-		filter 200ms var(--spring),
 		visibility 0s linear 200ms;
 }
 
 .gui-mtree-panel--open {
 	opacity: 1;
 	transform: none;
-	filter: blur(0);
 	visibility: visible;
 	pointer-events: auto;
 	transition:
 		opacity 200ms var(--spring),
 		transform 200ms var(--spring),
-		filter 200ms var(--spring),
 		visibility 0s linear 0s;
 }
 

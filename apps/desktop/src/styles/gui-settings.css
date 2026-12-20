@@ -7885,15 +7885,20 @@ body.gui-resizing {
 	cursor: pointer;
 	transition:
 		border-color 160ms ease,
-		background 160ms ease,
-		color 160ms ease;
+		background-color 160ms ease,
+		color 160ms ease,
+		transform 120ms var(--spring-snappy);
 }
 .gui-avatar-card:hover {
 	border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border));
 	color: var(--color-text);
 }
+.gui-avatar-card:active {
+	transform: scale(0.985);
+}
 .gui-avatar-card--active {
 	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface-sunken));
 	box-shadow: 0 0 0 1px var(--color-accent) inset;
 	color: var(--color-text);
 }
