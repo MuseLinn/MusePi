@@ -1,0 +1,46 @@
+/* Shared pointer-light bus: restrained 1px --accent near-field edge glow
+ * and GPU-only radial inner wash. Sleeps cleanly on blur / reduced motion. */
+
+.gui-edge-glow,
+.gui-spotlight {
+	position: relative;
+}
+
+.gui-edge-glow::after,
+.gui-spotlight::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	padding: 1px;
+	pointer-events: none;
+	z-index: 3;
+	opacity: var(--gui-ptr-edge-a, 0);
+	background: radial-gradient(
+		220px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 62%, white 18%),
+		color-mix(in oklab, var(--color-accent, var(--accent)) 22%, transparent) 44%,
+		transparent 74%
+	);
+	-webkit-mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	mask-composite: exclude;
+	transition: opacity 160ms ease;
+}
+
+.gui-motion-off .gui-edge-glow::after,
+.gui-motion-off .gui-spotlight::after {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-edge-glow::after,
+	.gui-spotlight::after {
+		display: none;
+	}
+}

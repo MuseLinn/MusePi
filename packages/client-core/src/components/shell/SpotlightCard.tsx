@@ -1,12 +1,11 @@
-import type { CSSProperties, HTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import { useRef } from "react";
+import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import { useEffect, useRef } from "react";
+import { registerPointerLightSurface } from "../../lib/pointer-light-bus";
 
 /**
- * Mouse-follow spotlight card (reactbits SpotlightCard parity,
- * zero-dependency): a radial-gradient glow tracks the pointer over the
- * card and fades in/out on enter/leave. Pure behavior — the caller's
- * className carries the card chrome (border/radius/background) so it
- * composes with existing `.gui-*` card styles.
+ * Mouse-follow spotlight card with restrained 1px `--accent` near-field edge
+ * glow, driven by the shared `pointer-light-bus` (single window listener,
+ * ResizeObserver-cached rects, rAF batching, 0fps sleep on blur/reduced-motion).
  */
 export function SpotlightCard({
 	children,
@@ -14,6 +13,7 @@ export function SpotlightCard({
 	spotlightColor = "rgba(255, 255, 255, 0.12)",
 	glowSize = 240,
 	restingOpacity = 0.25,
+	nearDistance = 160,
 	...props
 }: HTMLAttributes<HTMLDivElement> & {
 	children: ReactNode;
@@ -23,38 +23,25 @@ export function SpotlightCard({
 	glowSize?: number;
 	/** Opacity while the pointer is outside the card. */
 	restingOpacity?: number;
+	/** Distance beyond the card border (px) where the 1px rim starts lighting up. */
+	nearDistance?: number;
 }): ReactNode {
 	const ref = useRef<HTMLDivElement | null>(null);
-	const glowRef = useRef<HTMLDivElement | null>(null);
-	const background = (x: number, y: number): string =>
-		`radial-gradient(${glowSize}px circle at ${Math.round(x)}px ${Math.round(y)}px, ${spotlightColor}, transparent 70%)`;
 
-	const onMove = (e: ReactMouseEvent<HTMLDivElement>): void => {
+	useEffect(() => {
 		const el = ref.current;
-		const glow = glowRef.current;
-		if (!el || !glow) return;
-		const rect = el.getBoundingClientRect();
-		glow.style.background = background(e.clientX - rect.left, e.clientY - rect.top);
+		if (!el) return;
+		return registerPointerLightSurface(el, { glowSize, nearDistance, restingOpacity });
+	}, [glowSize, nearDistance, restingOpacity]);
+
+	const glowStyle: CSSProperties = {
+		background: `radial-gradient(${glowSize}px circle at var(--gui-ptr-x, 50%) var(--gui-ptr-y, 50%), ${spotlightColor}, transparent 70%)`,
+		opacity: `var(--gui-ptr-strength, ${restingOpacity})`,
 	};
 
-	// Touch: pointer events cover mouse + touch. No pointermove on tap-only
-	// screens, so keep a faint center glow by default (opacity starts low).
-	const style: CSSProperties = { background: background(0, 0), opacity: restingOpacity };
-
 	return (
-		<div
-			{...props}
-			ref={ref}
-			className={`gui-spotlight${className ? ` ${className}` : ""}`}
-			onPointerMove={onMove}
-			onPointerEnter={() => {
-				if (glowRef.current) glowRef.current.style.opacity = "1";
-			}}
-			onPointerLeave={() => {
-				if (glowRef.current) glowRef.current.style.opacity = String(restingOpacity);
-			}}
-		>
-			<div ref={glowRef} className="gui-spotlight-glow" aria-hidden="true" style={style} />
+		<div {...props} ref={ref} className={`gui-spotlight${className ? ` ${className}` : ""}`}>
+			<div className="gui-spotlight-glow" aria-hidden="true" style={glowStyle} />
 			{children}
 		</div>
 	);

@@ -1,8 +1,19 @@
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented, t } from "@musepi/client-core";
+import { Segmented, t, useLocale } from "@musepi/client-core";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
+import {
+	billableTokensOf,
+	forecastQuotaLimit,
+	formatShortEta,
+	formatTokenBookEquivalent,
+	inferQuotaWindowMs,
+	readUsageMetricMode,
+	setUsageMetricMode,
+	USAGE_METRIC_MODE_CHANGED_EVENT,
+	type UsageMetricMode,
+} from "@musepi/client-core/src/lib/usage-insights";
 import { BarChart, LineChart } from "@musepi/client-ui-charts/client";
 import {
 	fmtQuotaDuration,
@@ -569,6 +580,15 @@ function quotaUsedFraction(limit: UsageLimitView): number | null {
 }
 
 export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
+	const locale = useLocale();
+	const isZh = locale.toLowerCase().startsWith("zh");
+	const [metricMode, setMetricModeState] = useState<UsageMetricMode>(readUsageMetricMode);
+	const bookSeedRef = useRef(0.37);
+	useEffect(() => {
+		const syncMetric = (): void => setMetricModeState(readUsageMetricMode());
+		window.addEventListener(USAGE_METRIC_MODE_CHANGED_EVENT, syncMetric);
+		return () => window.removeEventListener(USAGE_METRIC_MODE_CHANGED_EVENT, syncMetric);
+	}, []);
 	const [stats, setStats] = useState<UsageDashboard | null>(null);
 	const [heatSeries, setHeatSeries] = useState<UsageDashboard["timeSeries"]>([]);
 	// Range + custom span seed from ONE persisted read (#W314) so a stored
@@ -734,6 +754,20 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 			overall.totalCacheReadTokens +
 			overall.totalCacheWriteTokens
 		: 0;
+	const displayTokens = overall
+		? metricMode === "billable"
+			? billableTokensOf({
+					input: overall.totalInputTokens,
+					output: overall.totalOutputTokens,
+					cacheRead: overall.totalCacheReadTokens,
+					cacheWrite: overall.totalCacheWriteTokens,
+				})
+			: tokensTotal
+		: 0;
+	const bookEquivalent = formatTokenBookEquivalent(displayTokens, locale, {
+		seed: bookSeedRef.current,
+		billable: metricMode === "billable",
+	});
 	const msgTotal = series.reduce((a, p) => a + p.requests, 0);
 	const activeDays = series.filter(p => p.requests > 0).length;
 	let streak = 0;
@@ -868,7 +902,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					: range === "12m"
 						? "settings.usageRange12m"
 						: "settings.last7Days";
-	const tweenedTotal = useTweenNumber(tokensTotal);
+	const tweenedTotal = useTweenNumber(displayTokens);
 	const prevTokensTotal =
 		stats?.previousTotalTokens ??
 		(stats?.previousOverall
@@ -947,26 +981,41 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 						if (r === "custom") persistCustomSpan(customSpan);
 					}}
 				/>
-				<button
-					type="button"
-					className="gui-btn min-w-[92px] justify-center"
-					disabled={busy || !rpc}
-					onClick={() => {
-						tapFeedback();
-						void load(true, range, true);
-					}}
-				>
-					{/* MorphIcon springs refresh-cw ↔ loader-circle on state change;
-					 * busy spins the loader. Label stays constant so the button
-					 * never changes size. */}
-					<MorphIcon
-						icon={busy ? LoaderCircleIconData : RefreshCwIconData}
-						size={14}
-						spring="snappy"
-						className={busy ? "gui-spin" : undefined}
+				<div className="flex items-center gap-2">
+					<Segmented<UsageMetricMode>
+						className="gui-seg--compact"
+						ariaLabel={isZh ? "统计口径" : "Token scope"}
+						value={metricMode}
+						options={[
+							{ value: "all", label: isZh ? "总计" : "Total" },
+							{ value: "billable", label: isZh ? "计费" : "Billable" },
+						]}
+						onChange={next => {
+							setMetricModeState(next);
+							setUsageMetricMode(next);
+						}}
 					/>
-					<span>{t("settings.refresh")}</span>
-				</button>
+					<button
+						type="button"
+						className="gui-btn min-w-[92px] justify-center"
+						disabled={busy || !rpc}
+						onClick={() => {
+							tapFeedback();
+							void load(true, range, true);
+						}}
+					>
+						{/* MorphIcon springs refresh-cw ↔ loader-circle on state change;
+						 * busy spins the loader. Label stays constant so the button
+						 * never changes size. */}
+						<MorphIcon
+							icon={busy ? LoaderCircleIconData : RefreshCwIconData}
+							size={14}
+							spring="snappy"
+							className={busy ? "gui-spin" : undefined}
+						/>
+						<span>{t("settings.refresh")}</span>
+					</button>
+				</div>
 			</div>
 			<div className="gui-usage-custom-range">
 				<UsageDateRangePicker
@@ -1167,10 +1216,50 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 												const resetsIn = limit.window?.resetsAt
 													? fmtQuotaDuration(limit.window.resetsAt - quotaNow)
 													: null;
+												const forecast =
+													fraction == null
+														? null
+														: forecastQuotaLimit(
+																fraction,
+																limit.window?.resetsAt ?? null,
+																inferQuotaWindowMs(limit.window?.label ?? limit.label),
+																quotaNow,
+															);
+												const paceText =
+													forecast?.status === "exhaust"
+														? isZh
+															? "预计耗尽"
+															: "Depleting"
+														: forecast?.status === "tight"
+															? isZh
+																? "配速偏紧"
+																: "Burning fast"
+															: forecast?.status === "ok"
+																? isZh
+																	? "充裕"
+																	: "On track"
+																: null;
+												const exhaustHint =
+													forecast?.willExhaust && forecast.exhaustInMs !== null
+														? isZh
+															? ` · 预计 ${formatShortEta(forecast.exhaustInMs, locale)}后耗尽`
+															: ` · Est. empty in ${formatShortEta(forecast.exhaustInMs, locale)}`
+														: forecast && forecast.resetInMs > 0
+															? isZh
+																? ` · 预计结余 ${Math.round(forecast.endRemainingFraction * 100)}%`
+																: ` · Est. ${Math.round(forecast.endRemainingFraction * 100)}% left`
+															: "";
 												return (
 													<div key={limit.id} className="gui-usage-quota-limit">
 														<div className="gui-usage-quota-limit-head">
-															<span>{limit.label}</span>
+															<span>
+																{limit.label}
+																{paceText && forecast ? (
+																	<span className="gui-usage-pace-pill" data-pace={forecast.status}>
+																		{paceText}
+																	</span>
+																) : null}
+															</span>
 															{pct != null ? <span className="tabular-nums">{pct}%</span> : null}
 														</div>
 														{pct != null ? (
@@ -1178,9 +1267,11 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 																<span
 																	style={{
 																		width: `${pct}%`,
-																		...(limit.status === "exhausted"
+																		...(limit.status === "exhausted" || forecast?.status === "exhaust"
 																			? { background: "var(--color-danger)" }
-																			: {}),
+																			: forecast?.status === "tight"
+																				? { background: "#f59e0b" }
+																				: {}),
 																	}}
 																/>
 															</div>
@@ -1191,6 +1282,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 																	label: limit.window?.label ?? limit.label,
 																	value: resetsIn,
 																})}
+																{exhaustHint}
 															</div>
 														) : null}
 													</div>
@@ -1220,13 +1312,16 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 									<div className="flex items-end justify-between gap-4">
 										<div className="min-w-0">
 											<span className="font-mono text-[28px] font-semibold leading-none">
-												{fmtCompact(tokensTotal)}
+												{fmtCompact(displayTokens)}
 											</span>
-											<span className="ml-1.5 text-[12px] text-[var(--color-text-muted)]">Token</span>
+											<span className="ml-1.5 text-[12px] text-[var(--color-text-muted)]">
+												{metricMode === "billable" ? (isZh ? "计费 Token" : "Billable") : "Token"}
+											</span>
 											<div className="mt-1.5 text-[11.5px] text-[var(--color-text-faint)]">
 												{t("settings.overviewCardTodayTokens", { value: fmtCompact(todayTokens) })} ·{" "}
 												{t("settings.usageDailyAvg", { value: fmtCompact(avgDayTokens) })}
 											</div>
+											{bookEquivalent ? <div className="gui-usage-book-note">{bookEquivalent.text}</div> : null}
 										</div>
 										<div className="gui-overview-bars" style={{ height: 40 }} aria-hidden="true">
 											{heroBarValues.map((v, i) => {
@@ -1660,6 +1755,15 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 												{trendKey ? (
 													<div className="gui-usage-drill-row">
 														<span className="gui-usage-drill-chip">{trendKey}</span>
+														{trendBy === "model" ? (
+															<button
+																type="button"
+																className="gui-btn gui-btn--small"
+																onClick={() => openModelDetail(trendKey)}
+															>
+																{t("settings.usageModelOpenDetail")}
+															</button>
+														) : null}
 														<button
 															type="button"
 															className="gui-btn gui-btn--small"
@@ -1700,7 +1804,11 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 																		...(drillable ? { cursor: "pointer" } : {}),
 																	}}
 																	onMouseEnter={() => setTrendHighlight(serie.name)}
-																	onClick={drillable ? () => openModelDetail(serie.key) : undefined}
+																	onClick={
+																		drillable
+																			? () => setTrendKey(prev => (prev === serie.key ? null : serie.key))
+																			: undefined
+																	}
 																>
 																	<span
 																		className="h-2 w-2 rounded-full"

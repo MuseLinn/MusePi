@@ -1,0 +1,454 @@
+/* Collapsible welcome empty-state usage summary card */
+
+.gui-welcome-stats-strip {
+	display: flex;
+	justify-content: center;
+	margin-top: 10px;
+}
+
+.gui-welcome-stats-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	max-width: 100%;
+	height: 28px;
+	padding: 0 12px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+	color: var(--color-text);
+	font-size: 11.5px;
+	cursor: pointer;
+	transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease;
+}
+
+.gui-welcome-stats-pill:hover {
+	border-color: color-mix(in oklab, var(--color-accent) 42%, var(--border));
+}
+
+.gui-welcome-stats-pill:active {
+	transform: scale(0.985);
+}
+
+.gui-welcome-stats-pill__item {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 4px;
+	white-space: nowrap;
+}
+
+.gui-welcome-stats-pill__muted {
+	color: var(--color-text-muted);
+}
+
+.gui-welcome-stats-pill__sep {
+	color: var(--color-text-faint);
+}
+
+.gui-welcome-stats-pill__book {
+	max-width: 220px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-welcome-stats-pill__chev {
+	color: var(--color-text-muted);
+	flex-shrink: 0;
+}
+
+.gui-welcome-stats {
+	width: 100%;
+	max-width: 640px;
+	margin: 12px auto 0;
+	padding: 12px 14px;
+	border-radius: 16px;
+	border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	animation: gui-welcome-stats-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes gui-welcome-stats-in {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 6px, 0) scale(0.99);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+.gui-welcome-stats__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.gui-welcome-stats__head-left,
+.gui-welcome-stats__head-right {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.gui-welcome-stats__collapse {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 7px;
+	border: 1px solid transparent;
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition: background 140ms ease, color 140ms ease;
+}
+
+.gui-welcome-stats__collapse:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+
+.gui-welcome-stats__body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.gui-welcome-stats__kpis {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 7px;
+}
+
+@media (max-width: 560px) {
+	.gui-welcome-stats__kpis {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.gui-welcome-stats-pill__book {
+		display: none;
+	}
+}
+
+.gui-welcome-stats__kpi {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 8px 10px;
+	border-radius: 10px;
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+	min-width: 0;
+}
+
+.gui-welcome-stats__kpi-lbl {
+	font-size: 10.5px;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-welcome-stats__kpi-val {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--color-text);
+	font-family: var(--font-mono);
+}
+
+.gui-welcome-stats__kpi-model {
+	font-family: inherit;
+	font-size: 12.5px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-welcome-stats__heat {
+	display: grid;
+	grid-template-columns: repeat(20, minmax(0, 1fr));
+	grid-auto-flow: column;
+	grid-template-rows: repeat(7, 1fr);
+	gap: 2px;
+}
+
+.gui-welcome-stats__cell {
+	aspect-ratio: 1;
+	border-radius: 2px;
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+}
+
+.gui-welcome-stats__cell[data-level="1"] {
+	background: color-mix(in oklab, var(--color-accent) 26%, transparent);
+}
+.gui-welcome-stats__cell[data-level="2"] {
+	background: color-mix(in oklab, var(--color-accent) 46%, transparent);
+}
+.gui-welcome-stats__cell[data-level="3"] {
+	background: color-mix(in oklab, var(--color-accent) 70%, transparent);
+}
+.gui-welcome-stats__cell[data-level="4"] {
+	background: var(--color-accent);
+}
+
+.gui-welcome-stats__book {
+	margin: 0;
+	font-size: 12px;
+	color: var(--color-text);
+	opacity: 0.9;
+}
+
+.gui-welcome-stats__foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding-top: 6px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-welcome-stats__link {
+	border: 0;
+	background: transparent;
+	color: var(--color-accent);
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+	padding: 0;
+}
+
+.gui-welcome-stats__link:hover {
+	text-decoration: underline;
+}
+
+.gui-welcome-stats__empty,
+.gui-welcome-stats__empty-row {
+	margin: 0;
+	padding: 12px 4px;
+	font-size: 12px;
+	color: var(--color-text-muted);
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-welcome-stats__focus-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 5px 9px;
+	border-radius: 8px;
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	font-size: 11.5px;
+	color: var(--color-text);
+}
+
+.gui-welcome-stats__models {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.gui-welcome-stats__model-row {
+	display: grid;
+	grid-template-columns: 8px minmax(90px, 1.1fr) minmax(80px, 1.6fr) auto;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 8px;
+	border-radius: 8px;
+	border: 1px solid transparent;
+	background: color-mix(in oklab, var(--color-text) 3%, transparent);
+	color: var(--color-text);
+	font-size: 12px;
+	cursor: pointer;
+	text-align: left;
+	transition: opacity 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+.gui-welcome-stats__model-row:hover {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+}
+
+.gui-welcome-stats__model-row[data-focused="1"] {
+	border-color: color-mix(in oklab, var(--color-accent) 55%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+}
+
+.gui-welcome-stats__model-row[data-dimmed="1"] {
+	opacity: 0.34;
+}
+
+.gui-welcome-stats__swatch {
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+}
+
+.gui-welcome-stats__model-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-welcome-stats__model-bar {
+	height: 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	overflow: hidden;
+}
+
+.gui-welcome-stats__model-bar > span {
+	display: block;
+	height: 100%;
+	border-radius: 999px;
+}
+
+.gui-welcome-stats__model-val {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+}
+
+.gui-welcome-stats__quotas {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 8px;
+}
+
+.gui-welcome-stats__quota-card {
+	padding: 9px 11px;
+	border-radius: 10px;
+	background: color-mix(in oklab, var(--color-text) 3.5%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-welcome-stats__quota-head {
+	font-size: 12px;
+	font-weight: 600;
+	text-transform: capitalize;
+	color: var(--color-text);
+}
+
+.gui-welcome-stats__quota-win {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.gui-welcome-stats__quota-row,
+.gui-welcome-stats__quota-meta {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	font-size: 11px;
+	color: var(--color-text-muted);
+}
+
+.gui-welcome-stats__pace {
+	padding: 1px 6px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 600;
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+}
+
+.gui-welcome-stats__pace[data-pace="ok"] {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+}
+
+.gui-welcome-stats__pace[data-pace="tight"] {
+	color: #d97706;
+	background: color-mix(in oklab, #f59e0b 16%, transparent);
+}
+
+.gui-welcome-stats__pace[data-pace="exhaust"] {
+	color: #dc2626;
+	background: color-mix(in oklab, #ef4444 16%, transparent);
+}
+
+.gui-welcome-stats__quota-track {
+	height: 5px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	overflow: hidden;
+}
+
+.gui-welcome-stats__quota-track > span {
+	display: block;
+	height: 100%;
+	border-radius: 999px;
+	background: var(--color-accent);
+	transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-welcome-stats__quota-win[data-pace="tight"] .gui-welcome-stats__quota-track > span {
+	background: #f59e0b;
+}
+
+.gui-welcome-stats__quota-win[data-pace="exhaust"] .gui-welcome-stats__quota-track > span {
+	background: #ef4444;
+}
+
+/* Knowledge layout hides technical cache/billable toggles on the welcome card. */
+html[data-interface-layout="knowledge"] .gui-welcome-stats__eng-only {
+	display: none;
+}
+
+/* Settings usage book-equivalent note & quota pace pill */
+.gui-usage-book-note {
+	margin-top: 8px;
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+.gui-usage-pace-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 600;
+	margin-left: 6px;
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text-muted);
+}
+
+.gui-usage-pace-pill[data-pace="ok"] {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+}
+
+.gui-usage-pace-pill[data-pace="tight"] {
+	color: #d97706;
+	background: color-mix(in oklab, #f59e0b 16%, transparent);
+}
+
+.gui-usage-pace-pill[data-pace="exhaust"] {
+	color: #dc2626;
+	background: color-mix(in oklab, #ef4444 16%, transparent);
+}
+
+.gui-motion-off .gui-welcome-stats {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-welcome-stats {
+		animation: none;
+	}
+}
