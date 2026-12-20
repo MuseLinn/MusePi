@@ -38,11 +38,13 @@ export async function apply(ctx: PluginAPI, config?: Record<string, unknown>): P
 | `ctx.subagents` / `ctx.memory` / `ctx.credentials` | 子代理、记忆后端、本插件的密钥槽 |
 | `ctx.magicKeywords` | 触发词 |
 | `ctx.skins` | 滚动条皮肤 |
-| `ctx.ui` | 消息/思考渲染器、composer 形状、通知通道、主题 token、状态栏段 |
+| `ctx.ui` | 消息/思考渲染器、composer 形状、通知通道、主题 token、GUI 主题注册（`ctx.ui.theme(...)`）、状态栏段 |
 | `ctx.session` / `ctx.agent` | 会话作用域监听；模型、思考档、服务档、会话名 |
 | `ctx.files` / `ctx.services` / `ctx.modes` / `ctx.designSystems` / `ctx.mediaProviders` | 文件回退、后台服务、模式、设计系统、媒体提供者 |
 
 平铺 `pi.*` 只存在于 foreign 扩展（Pi/omp/Claude Code/Codex）的兼容适配面；MusePi 插件里没有它。
+
+纯声明式资源无需写入口代码：主题包可在清单 `musepi.themes` 声明零 JS 的 JSONC 主题与壁纸；插件包内嵌的 `skills/<name>/SKILL.md` 与 `commands/<name>.md` 由 `musepi-plugins` provider 自动发现，启停随插件生命周期联动，不必拷到用户目录。
 
 ## 作用域
 

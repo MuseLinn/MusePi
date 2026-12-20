@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 用户 | `~/.musepi/plugins/<name>/` | `getPluginsDir()`；`plugin_manager` 的 `install_bundle` 装到这里 |
 | 项目 | 项目 registry 所在目录的插件根 | 同名包覆盖用户级 |
-| 发行内置 | `packages/coding-agent/src/plugins/<domain>/<pkg>/` | 随发行包分发，不由用户增删 |
+| 发行内置 | `packages/coding-agent/src/plugins/<domain>/<pkg>/`、`apps/desktop/src/plugins/<pkg>/`、`packages/client/<pkg>/`（如 `@musepi/client-ui-theme`） | 随发行包分发，不由用户增删 |
 
 同名包按「项目覆盖用户」解析，与市场安装的阴影语义一致。
 
@@ -28,11 +28,11 @@
 
 改动插件入口文件后，watcher 在约 500 毫秒内广播变更；界面约 1 秒刷新，活跃会话重载属主入口（忙会话挂起、`agent_end` 补做），无需重启 daemon。会话内工具在下次调用生效，未重新注册的旧工具名被移除。
 
-子模块改动同样生效：watcher 按整张源码图的 mtime 判定，命中后重载属主入口。
+子模块改动同样生效：watcher 按整张源码图的 mtime 判定，命中后重载属主入口。`~/.musepi/agent/themes/gui/` 同样受 HMR 监听，按路径粒度增量刷新，不会强切当前已选主题。
 
 watcher 忽略 `node_modules` 与 `.git`：依赖靠重装而非编辑，跟随 workspace 符号链接会让监视器回到已经监视的目录，从而陷入不终止的遍历。
 
-插件内存状态不迁移。只有改了发现/加载机制本身时才需要重启 daemon。
+插件内存状态不迁移。只有改了发现/加载机制或 daemon 本体时才需要重启 daemon。
 
 ## 排障顺序
 

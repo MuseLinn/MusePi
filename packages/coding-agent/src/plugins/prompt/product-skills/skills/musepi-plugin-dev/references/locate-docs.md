@@ -19,4 +19,5 @@
 | 斜杠命令实现 | `docs/slash-command-internals.md` |
 | 系统提示词与技能注入 | `docs/context-files.md`、`docs/skills.md` |
 | GUI 侧（daemon RPC / Electron） | `docs/gui/implementation.md` |
-| 内置插件目录 | `packages/coding-agent/src/plugins/<domain>/<pkg>/` |
+| 主题与壁纸（声明式 JSONC 与 `ctx.ui.theme`） | `docs/theme.md` |
+| 内置插件目录 | `packages/coding-agent/src/plugins/<domain>/<pkg>/`、`apps/desktop/src/plugins/<pkg>/`、`packages/client/<pkg>/` |

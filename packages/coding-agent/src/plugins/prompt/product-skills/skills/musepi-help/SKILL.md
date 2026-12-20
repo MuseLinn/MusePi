@@ -12,8 +12,8 @@ GUI（Electron，可固定看板到桌面）+ 云端协作渲染。回答产品�
 
 ## 产品构成
 
-- **TUI/CLI**：`musepi` 命令启动终端会话；斜杠命令（`/board` 看板、`/pause`
-  暂停、`/steer` 转向、`/tasks` 任务、`/extensions` 扩展）。
+- **TUI/CLI**：`musepi` 命令启动终端会话；斜杠命令（`/board` 看板、`/theme`
+  创建/定制 GUI 主题与壁纸，走 `skill://theme`、`/pause` 暂停、`/steer` 转向、`/tasks` 任务、`/extensions` 扩展）。
 - **桌面 GUI**（Electron）——daemon 架构：GUI 连 daemon
   （端口 8300）驱动会话；`musepi --gui` 或应用启动。
 - **看板（dashboard）**：widget 卡片墙——GUI 侧栏「看板」进入（画布随窗口自适应缩放 + ChromaGrid 组光效）；`board` 工具读写（list/get/schema/save，agent 可建板/加卡）；卡片可拖拽/缩放（网格 92×44、gutter 12）；组件即卡（无外框）。
@@ -23,7 +23,8 @@ GUI（Electron，可固定看板到桌面）+ 云端协作渲染。回答产品�
 ## 配置与目录
 
 - 配置：`~/.musepi/agent/config.yml`；设置：`~/.musepi/agent/settings.json`
-- 技能：`~/.musepi/agent/skills/<name>/SKILL.md`（用户级，设置里可开关）
+- 主题：GUI 声明式主题与壁纸 `~/.musepi/agent/themes/gui/`（区别于 TUI 主题 `~/.musepi/agent/themes/`）
+- 技能：`~/.musepi/agent/skills/<name>/SKILL.md`（用户级，设置里可开关）；插件自带的技能/命令直接随插件包由宿主发现并联动启停，不再落盘到用户技能目录
 - 旧 Pi/omp 扩展：`~/.musepi/agent/extensions/<name>/index.ts`；MCP：`.mcp.json`
 - **预设（modes）**：`~/.musepi/modes/<id>.json` —— 命名预设 = 扩展工具集白名单
   + 提示词区块 + settings 覆盖（内置 standard / minimal 模板首次访问自动生成）
@@ -52,8 +53,7 @@ GUI（Electron，可固定看板到桌面）+ 云端协作渲染。回答产品�
 - **看板卡片出不来了/空白**：确认 daemon 在跑（GUI 会自启）；检查卡片
   `widget` 类型是否在注册表（设置→技能/看板 tab）；历史数据卡（fx/stocks/
   history）需要网络，离线时显示兜底。
-- **GUI 没反应**：daemon 长驻——改了扩展或配置后必须重启 daemon 才生效
-  （GUI 菜单"重启 daemon"）；`kill` 后 Electron 不会自动 respawn。
+- **GUI 没反应 / 改动未生效**：插件代码与 GUI 主题改动会自动 HMR 热重载，无需重启；仅修改加载机制或 daemon 本体，或 daemon 异常挂起时才需要重启 daemon（GUI 菜单"重启 daemon"）；`kill` 后 Electron 不会自动 respawn。
 - **音效没有**：系统策略限制——CDP 合成输入不产生 user activation，音效只在
   真实点击下播放（已知限制，非故障）。
 - **pin 到桌面**：看板卡片 pin 后窗口按卡比例缩放（≤560 宽），拖拽条是
