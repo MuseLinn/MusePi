@@ -21,6 +21,8 @@ export const PET_STAGE_THROW_RESTITUTION_Y = 0.42;
 export const PET_STAGE_THROW_MAX_VX = 680;
 export const PET_STAGE_THROW_MAX_VY = -560;
 export const PET_STAGE_THROW_SPEED_THRESHOLD = 210;
+export const PET_SLINGSHOT_MAX_PULL = 86;
+export const PET_SLINGSHOT_POWER = 8.4;
 
 export const PET_HABITAT_IDS = [
 	"none",
@@ -146,6 +148,69 @@ export interface PetStageStepOptions {
 	isNight?: boolean;
 	rng?: () => number;
 	draggedId?: string | null;
+	/** Fired when a thrown pet bumps and knocks another pet. */
+	onCollide?: (attackerId: string, hitId: string) => void;
+}
+
+export interface SlingshotLaunch {
+	dx: number;
+	dy: number;
+	vx: number;
+	vy: number;
+	power: number;
+}
+
+/** Convert a slingshot pullback vector (px) into a clamped launch velocity. */
+export function computeSlingshotLaunch(pullDx: number, pullDy: number): SlingshotLaunch {
+	const rawX = Number.isFinite(pullDx) ? pullDx : 0;
+	const rawY = Number.isFinite(pullDy) ? pullDy : 0;
+	const rawDist = Math.hypot(rawX, rawY);
+	const clampedDist = Math.min(PET_SLINGSHOT_MAX_PULL, rawDist);
+	const scale = rawDist > 0.001 ? clampedDist / rawDist : 0;
+	const dx = rawX * scale;
+	const dy = rawY * scale;
+	const vx = Math.max(-PET_STAGE_THROW_MAX_VX, Math.min(PET_STAGE_THROW_MAX_VX, -dx * PET_SLINGSHOT_POWER));
+	const vy = Math.max(PET_STAGE_THROW_MAX_VY, Math.min(-210, -dy * PET_SLINGSHOT_POWER));
+	return { dx, dy, vx, vy, power: clampedDist / PET_SLINGSHOT_MAX_PULL };
+}
+
+/** Sample dotted trajectory points using the exact same drag/gravity as `stepPetStage`. */
+export function sampleSlingshotTrajectory(
+	originX: number,
+	originY: number,
+	vx: number,
+	vy: number,
+	opts: { thrownMinX?: number; maxX?: number; count?: number; stepMs?: number; sampleEvery?: number } = {},
+): Array<{ x: number; y: number }> {
+	const thrownMinX = opts.thrownMinX ?? -260;
+	const maxX = opts.maxX ?? 260;
+	const count = opts.count ?? 10;
+	const dtSec = (opts.stepMs ?? 16) / 1000;
+	const sampleEvery = opts.sampleEvery ?? 4;
+	const pts: Array<{ x: number; y: number }> = [];
+	let x = originX;
+	let y = originY;
+	let curVx = vx;
+	let curVy = vy;
+	for (let tick = 1; tick <= count * sampleEvery + 4 && pts.length < count; tick++) {
+		x += curVx * dtSec;
+		y += curVy * dtSec;
+		curVy += PET_STAGE_GRAVITY * dtSec;
+		curVx *= Math.exp(-0.45 * dtSec);
+		if (x < thrownMinX) {
+			x = thrownMinX;
+			curVx = Math.abs(curVx) * PET_STAGE_THROW_RESTITUTION_X;
+		} else if (x > maxX) {
+			x = maxX;
+			curVx = -Math.abs(curVx) * PET_STAGE_THROW_RESTITUTION_X;
+		}
+		if (y >= 0 && curVy > 0) {
+			pts.push({ x, y: 0 });
+			break;
+		}
+		if (tick % sampleEvery === 0) pts.push({ x, y });
+	}
+	return pts;
 }
 
 export function isNightHour(hour: number): boolean {
@@ -508,7 +573,38 @@ export function stepPetStage(
 		}
 	}
 
+	resolveThrownCollisions(next, opts);
 	return syncStackPositions(next);
+}
+
+function resolveThrownCollisions(next: PetActorState[], opts: PetStageStepOptions): void {
+	for (const attacker of next) {
+		if (attacker.mode !== "thrown") continue;
+		const speed = Math.hypot(attacker.vx, attacker.vy);
+		if (speed < 110) continue;
+		for (const target of next) {
+			if (target.id === attacker.id || target.id === opts.draggedId || target.mode === "thrown") continue;
+			const dist = Math.hypot(attacker.x - target.x, attacker.yOffset - target.yOffset);
+			if (dist >= 26) continue;
+			const hitDir: 1 | -1 = target.x - attacker.x >= 0 ? (attacker.vx < -40 ? -1 : 1) : attacker.vx > 40 ? 1 : -1;
+			target.stackedOn = null;
+			target.mode = "thrown";
+			target.dir = hitDir;
+			target.vx = hitDir * Math.min(360, Math.max(170, Math.abs(attacker.vx) * 0.62));
+			target.vy = -Math.min(320, Math.max(190, Math.abs(attacker.vy) * 0.42 + 150));
+			target.idleMs = 0;
+			for (const rider of next) {
+				if (rider.stackedOn === target.id) {
+					rider.stackedOn = null;
+					rider.mode = "thrown";
+					rider.vx = hitDir * 140;
+					rider.vy = -240;
+				}
+			}
+			attacker.vx *= 0.68;
+			opts.onCollide?.(attacker.id, target.id);
+		}
+	}
 }
 
 function otherCanBeLeapt(neighbor: PetActorState): boolean {

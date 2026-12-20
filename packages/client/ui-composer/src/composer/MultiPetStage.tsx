@@ -14,6 +14,7 @@ import { PET_INTERACTION_EVENT, type PetInteractionKind } from "@musepi/client-c
 import { readPetBondState, recordPetInteraction, resolvePetBondLevel } from "@musepi/client-core/src/lib/pet-bond";
 import {
 	applyPrismSpectrumAttributes,
+	computeSlingshotLaunch,
 	createInitialPetActors,
 	HABITAT_PROPS,
 	isNightHour,
@@ -24,6 +25,7 @@ import {
 	type PetHabitatId,
 	type PetStageConfig,
 	readPetStageConfig,
+	sampleSlingshotTrajectory,
 	stackActorOnto,
 	stepPetStage,
 	unstackActor,
@@ -149,6 +151,8 @@ export interface MultiPetStageProps {
 	forceAnimate?: boolean;
 	winterOverride?: boolean;
 	auroraActorId?: string | null;
+	/** Optional pinned slingshot state for visual probe / preview rendering. */
+	slingshotPreview?: { actorId: string; pullDx: number; pullDy: number } | null;
 }
 
 export function MultiPetStage({
@@ -159,6 +163,7 @@ export function MultiPetStage({
 	forceAnimate = false,
 	winterOverride,
 	auroraActorId = null,
+	slingshotPreview = null,
 }: MultiPetStageProps): ReactNode {
 	const config = usePetStageConfig();
 	const seasonal = useSeasonalTouches();
@@ -169,11 +174,43 @@ export function MultiPetStage({
 	const thrownMinXRef = useRef(-180);
 	const petMap = useMemo(() => resolvePetMap(), []);
 
-	const [actors, setActors] = useState<PetActorState[]>(() =>
-		initialActors ? initialActors.map(a => ({ ...a })) : createInitialPetActors(config.cast, 240),
-	);
+	const [actors, setActors] = useState<PetActorState[]>(() => {
+		const base = initialActors ? initialActors.map(a => ({ ...a })) : createInitialPetActors(config.cast, 240);
+		if (slingshotPreview) {
+			const launch = computeSlingshotLaunch(slingshotPreview.pullDx, slingshotPreview.pullDy);
+			return base.map(a =>
+				a.id === slingshotPreview.actorId
+					? { ...a, x: a.x + launch.dx, yOffset: Math.min(18, a.yOffset + launch.dy), stackedOn: null, mode: "idle" }
+					: a,
+			);
+		}
+		return base;
+	});
 	const [auroraId, setAuroraId] = useState<string | null>(auroraActorId);
 	const [petMenu, setPetMenu] = useState<{ actorId: string; x: number; y: number } | null>(null);
+	const [slingshot, setSlingshot] = useState<{
+		actorId: string;
+		anchorX: number;
+		anchorY: number;
+		pullDx: number;
+		pullDy: number;
+		pulling: boolean;
+		pointerId: number | null;
+	} | null>(() => {
+		if (!slingshotPreview) return null;
+		const actor = initialActors?.find(a => a.id === slingshotPreview.actorId);
+		return {
+			actorId: slingshotPreview.actorId,
+			anchorX: actor?.x ?? 120,
+			anchorY: actor?.yOffset ?? 0,
+			pullDx: slingshotPreview.pullDx,
+			pullDy: slingshotPreview.pullDy,
+			pulling: true,
+			pointerId: null,
+		};
+	});
+	const slingRef = useRef(slingshot);
+	slingRef.current = slingshot;
 	const [emote, setEmote] = useState<{ actorId: string; text: string; key: number } | null>(null);
 	const emoteTimerRef = useRef<number | null>(null);
 	const emoteSeqRef = useRef(0);
@@ -193,6 +230,19 @@ export function MultiPetStage({
 			if (emoteTimerRef.current !== null) window.clearTimeout(emoteTimerRef.current);
 		};
 	}, []);
+
+	// Cancel armed slingshot cleanly with Esc (leaves zero resident overlay).
+	useEffect(() => {
+		if (!slingshot || slingshotPreview) return;
+		const onKey = (ev: KeyboardEvent): void => {
+			if (ev.key === "Escape") {
+				ev.preventDefault();
+				setSlingshot(null);
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [slingshot, slingshotPreview]);
 
 	const [dragging, setDragging] = useState<{
 		id: string;
@@ -271,7 +321,11 @@ export function MultiPetStage({
 						thrownMinX: thrownMinXRef.current,
 						working,
 						isNight: night,
-						draggedId: dragRef.current?.id ?? null,
+						draggedId: dragRef.current?.id ?? slingRef.current?.actorId ?? null,
+						onCollide: (_attackerId, hitId) => {
+							showEmote(hitId, "✦");
+							recordPetInteraction("toss");
+						},
 					}),
 				);
 			}
@@ -283,7 +337,7 @@ export function MultiPetStage({
 
 	const onActorPointerDown = (actor: PetActorState, e: ReactPointerEvent<HTMLButtonElement>): void => {
 		if (e.button !== 0) return;
-		// Preserve composer editor focus while poking, dragging, or flinging pets.
+		// Preserve composer editor focus while poking, dragging, or pulling the slingshot.
 		e.preventDefault();
 		e.stopPropagation();
 		try {
@@ -291,6 +345,33 @@ export function MultiPetStage({
 		} catch {
 			// Synthetic test events may lack pointer capture support.
 		}
+		// Enter slingshot pullback if armed on this actor OR user holds Shift while grabbing.
+		const armed = slingRef.current;
+		if ((armed && armed.actorId === actor.id) || e.shiftKey) {
+			const anchorX = armed && armed.actorId === actor.id ? armed.anchorX : actor.x;
+			const anchorY = armed && armed.actorId === actor.id ? armed.anchorY : actor.yOffset;
+			setSlingshot({
+				actorId: actor.id,
+				anchorX,
+				anchorY,
+				pullDx: 0,
+				pullDy: 0,
+				pulling: true,
+				pointerId: e.pointerId,
+			});
+			setDragging({
+				id: actor.id,
+				pointerId: e.pointerId,
+				startX: e.clientX,
+				startY: e.clientY,
+				origX: anchorX,
+				origY: anchorY,
+				moved: true,
+				samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }],
+			});
+			return;
+		}
+		if (armed && armed.actorId !== actor.id) setSlingshot(null);
 		const now = performance.now();
 		setDragging({
 			id: actor.id,
@@ -305,6 +386,29 @@ export function MultiPetStage({
 	};
 
 	const onActorPointerMove = (actor: PetActorState, e: ReactPointerEvent<HTMLButtonElement>): void => {
+		const sling = slingRef.current;
+		if (sling && sling.actorId === actor.id && sling.pulling && sling.pointerId === e.pointerId) {
+			const cur = dragRef.current;
+			if (!cur) return;
+			const launch = computeSlingshotLaunch(e.clientX - cur.startX, e.clientY - cur.startY);
+			setSlingshot(prev => (prev ? { ...prev, pullDx: launch.dx, pullDy: launch.dy } : null));
+			setActors(prev =>
+				prev.map(a =>
+					a.id === actor.id
+						? {
+								...a,
+								x: sling.anchorX + launch.dx,
+								yOffset: Math.min(20, sling.anchorY + launch.dy),
+								vx: 0,
+								vy: 0,
+								stackedOn: null,
+								mode: "idle",
+							}
+						: a,
+				),
+			);
+			return;
+		}
 		const cur = dragRef.current;
 		if (!cur || cur.id !== actor.id || cur.pointerId !== e.pointerId) return;
 		const now = performance.now();
@@ -329,6 +433,23 @@ export function MultiPetStage({
 	};
 
 	const onActorPointerUp = (actor: PetActorState, e: ReactPointerEvent<HTMLButtonElement>): void => {
+		const sling = slingRef.current;
+		if (sling && sling.actorId === actor.id && sling.pulling && sling.pointerId === e.pointerId) {
+			const cur = dragRef.current;
+			setDragging(null);
+			setSlingshot(null);
+			if (!cur) return;
+			const pull = computeSlingshotLaunch(e.clientX - cur.startX, e.clientY - cur.startY);
+			if (Math.hypot(pull.dx, pull.dy) < 12) {
+				// Released without pulling back → restore perch cleanly.
+				setActors(prev => prev.map(a => (a.id === actor.id ? { ...a, x: sling.anchorX, yOffset: sling.anchorY } : a)));
+				return;
+			}
+			setActors(prev => launchActorThrow(prev, actor.id, pull.vx, pull.vy, sling.anchorX + pull.dx, Math.min(0, sling.anchorY + pull.dy)));
+			recordPetInteraction("toss");
+			showEmote(actor.id, "↗");
+			return;
+		}
 		const cur = dragRef.current;
 		if (!cur || cur.id !== actor.id || cur.pointerId !== e.pointerId) return;
 		const now = performance.now();
@@ -441,6 +562,23 @@ export function MultiPetStage({
 	const petMenuItems: ContextMenuItem[] = menuActor
 		? [
 				{
+					label: "弹弓发射",
+					icon: "star",
+					description: "拉动蓄力并瞄准（也可按住 Shift 直接拖拽）",
+					onSelect: () => {
+						setSlingshot({
+							actorId: menuActor.id,
+							anchorX: menuActor.x,
+							anchorY: 0,
+							pullDx: 0,
+							pullDy: 0,
+							pulling: false,
+							pointerId: null,
+						});
+						showEmote(menuActor.id, "◎");
+					},
+				},
+				{
 					label: "抛飞一下",
 					icon: "arrow-go-forward",
 					onSelect: () => {
@@ -481,6 +619,29 @@ export function MultiPetStage({
 			]
 		: [];
 
+	const activeSling = slingshot
+		? (() => {
+				const launch = computeSlingshotLaunch(slingshot.pullDx, slingshot.pullDy);
+				const pulled = Math.hypot(launch.dx, launch.dy) >= 10;
+				const forkCx = slingshot.anchorX + petSize / 2;
+				// Seat wooden fork base flush on the composer top rim (4px above stage bottom).
+				const baseY = 40;
+				const prongY = baseY - 29;
+				const petCx = slingshot.anchorX + launch.dx + petSize / 2;
+				const petCy = baseY + Math.min(18, slingshot.anchorY + launch.dy) - petSize * 0.42;
+				const dots = pulled
+					? sampleSlingshotTrajectory(slingshot.anchorX + launch.dx, Math.min(0, slingshot.anchorY + launch.dy), launch.vx, launch.vy, {
+							thrownMinX: thrownMinXRef.current,
+							maxX: Math.max(20, stageWidthRef.current - petSize),
+							count: 10,
+							sampleEvery: 3,
+						})
+					: [];
+				const bandColor = launch.power > 0.72 ? "#ea580c" : launch.power > 0.4 ? "#d97706" : "#8b5cf6";
+				return { forkCx, baseY, prongY, petCx, petCy, dots, bandColor, pulled, power: launch.power, actorId: slingshot.actorId, dx: launch.dx, dy: launch.dy };
+			})()
+		: null;
+
 	return (
 		<div
 			ref={stageRef}
@@ -489,23 +650,92 @@ export function MultiPetStage({
 			data-pet-count={actors.length}
 			aria-label="Composer companions"
 		>
+			{activeSling && (
+				<>
+					<svg className="gui-pet-slingshot" aria-hidden="true" data-slingshot="active">
+						{/* Rear elastic band (behind pet) */}
+						<line
+							x1={activeSling.forkCx - 7}
+							y1={activeSling.prongY}
+							x2={activeSling.petCx}
+							y2={activeSling.petCy}
+							stroke={activeSling.bandColor}
+							strokeWidth={2.2}
+							strokeLinecap="round"
+							opacity={0.78}
+						/>
+						{/* Pixel wooden slingshot fork (seated flush on the rim) */}
+						<g shapeRendering="crispEdges">
+							<rect x={activeSling.forkCx - 3} y={activeSling.baseY - 18} width={6} height={18} fill="#78350f" />
+							<rect x={activeSling.forkCx - 1} y={activeSling.baseY - 18} width={2} height={18} fill="#a16207" />
+							<rect x={activeSling.forkCx - 10} y={activeSling.prongY - 2} width={5} height={14} fill="#78350f" />
+							<rect x={activeSling.forkCx - 9} y={activeSling.prongY - 1} width={2} height={12} fill="#b45309" />
+							<rect x={activeSling.forkCx + 5} y={activeSling.prongY - 2} width={5} height={14} fill="#78350f" />
+							<rect x={activeSling.forkCx + 6} y={activeSling.prongY - 1} width={2} height={12} fill="#b45309" />
+							<rect x={activeSling.forkCx - 7} y={activeSling.baseY - 20} width={14} height={4} fill="#5c2d0c" />
+						</g>
+						{/* Elastic band behind pulled pet pouch */}
+						<line
+							x1={activeSling.forkCx + 7}
+							y1={activeSling.prongY}
+							x2={activeSling.petCx}
+							y2={activeSling.petCy}
+							stroke={activeSling.bandColor}
+							strokeWidth={2.4}
+							strokeLinecap="round"
+							opacity={0.92}
+						/>
+						{/* Leather pocket notch behind the pet */}
+						<rect
+							x={activeSling.petCx - 4}
+							y={activeSling.petCy - 4}
+							width={8}
+							height={8}
+							rx={2}
+							fill="#5c2d0c"
+							opacity={0.9}
+						/>
+						{/* Dotted ballistic preview sampled from real drag/gravity */}
+						{activeSling.dots.map((pt, di) => (
+							<circle
+								key={di}
+								cx={pt.x + petSize / 2}
+								cy={activeSling.baseY + pt.y - petSize * 0.42}
+								r={Math.max(1.8, 3.2 - di * 0.14)}
+								fill={activeSling.bandColor}
+								opacity={Math.max(0.24, 0.9 - di * 0.07)}
+							/>
+						))}
+					</svg>
+					{!activeSling.pulled && (
+						<span className="gui-pet-slingshot__hint" style={{ left: activeSling.forkCx }}>
+							拉动发射 · Esc 取消
+						</span>
+					)}
+				</>
+			)}
 			{actors.map((actor, idx) => {
 				const pet = petMap.get(actor.petId) ?? BUILTIN_PIXEL_PETS[idx % BUILTIN_PIXEL_PETS.length]!;
+				const isSlingTarget = activeSling?.actorId === actor.id;
 				const animState =
 					actor.mode === "sleep"
 						? "sleep"
 						: working
 							? "working"
-							: actor.mode === "angry" || actor.mode === "thrown"
+							: actor.mode === "angry" || actor.mode === "thrown" || isSlingTarget
 								? "happy"
 								: "idle";
 				const isCarried = actor.mode === "carried";
 				const isThrown = actor.mode === "thrown";
 				const isAurora = auroraId === actor.id;
 				const scaleX = actor.dir === -1 ? -1 : 1;
-				const sx = isCarried ? scaleX * 1.12 : scaleX;
-				const sy = isCarried ? 0.84 : 1;
-				const rotDeg = isThrown ? Math.max(-32, Math.min(32, actor.vx * 0.055)) : 0;
+				const sx = isCarried ? scaleX * 1.12 : isSlingTarget && activeSling.pulled ? scaleX * 0.94 : scaleX;
+				const sy = isCarried ? 0.84 : isSlingTarget && activeSling.pulled ? 1.08 : 1;
+				const rotDeg = isThrown
+					? Math.max(-32, Math.min(32, actor.vx * 0.055))
+					: isSlingTarget && activeSling.pulled
+						? Math.max(-24, Math.min(24, (Math.atan2(activeSling.dy, activeSling.dx) * 180) / Math.PI * 0.25))
+						: 0;
 				const isHatWearer = actor.id === actorsWithHat;
 				return (
 					<button
@@ -521,7 +751,7 @@ export function MultiPetStage({
 							transform: `translate3d(${actor.x}px, ${actor.yOffset}px, 0) rotate(${rotDeg.toFixed(1)}deg) scale(${sx}, ${sy})`,
 							width: petSize,
 							height: petSize,
-							zIndex: isThrown || dragging?.id === actor.id ? 14 : actor.stackedOn ? 8 : 5,
+							zIndex: isSlingTarget || isThrown || dragging?.id === actor.id ? 14 : actor.stackedOn ? 8 : 5,
 						}}
 						onPointerDown={e => onActorPointerDown(actor, e)}
 						onPointerMove={e => onActorPointerMove(actor, e)}

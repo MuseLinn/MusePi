@@ -567,6 +567,34 @@
 	100% { opacity: 0; transform: translate(-50%, -16px) scale(0.9); }
 }
 
+/* Angry-Birds-style pixel slingshot overlay (mounted only when armed/pulling). */
+.gui-pet-slingshot {
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	width: 100%;
+	height: 44px;
+	overflow: visible;
+	pointer-events: none;
+	z-index: 4;
+}
+
+.gui-pet-slingshot__hint {
+	position: absolute;
+	bottom: 52px;
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--border) 76%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 90%, transparent);
+	color: var(--color-text-muted);
+	font-size: 10.5px;
+	line-height: 1.3;
+	white-space: nowrap;
+	transform: translateX(-50%);
+	pointer-events: none;
+	z-index: 15;
+}
+
 .gui-pet-stage__actor.is-aurora img.gui-pixel-stage {
 	filter: drop-shadow(0 0 6px color-mix(in oklab, #8b5cf6 65%, transparent))
 		drop-shadow(0 0 10px color-mix(in oklab, #38bdf8 48%, transparent));

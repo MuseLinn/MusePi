@@ -3,12 +3,15 @@ import { dispatchPetInteraction } from "../src/lib/companion-events";
 import { resolvePerfTier } from "../src/lib/perf-tier";
 import { readPetBondState, recordPetInteraction, resolvePetBondLevel } from "../src/lib/pet-bond";
 import {
+	computeSlingshotLaunch,
 	createInitialPetActors,
 	hasRider,
 	launchActorThrow,
+	PET_SLINGSHOT_MAX_PULL,
 	PET_STAGE_DAY_SLEEP_MS,
 	PET_STAGE_MAX_STACK,
 	PET_STAGE_NIGHT_SLEEP_MS,
+	sampleSlingshotTrajectory,
 	stackActorOnto,
 	stackDepthOf,
 	stepPetStage,
@@ -105,6 +108,46 @@ describe("pet-stage physics", () => {
 		expect(sawAngryAfterLanding).toBe(true);
 		expect(settled.yOffset).toBe(0);
 		expect(settled.mode).not.toBe("thrown");
+	});
+
+	it("clamps slingshot pullback, samples matching trajectory, and topples target stacks on collision", () => {
+		const clamped = computeSlingshotLaunch(-200, 120);
+		expect(Math.hypot(clamped.dx, clamped.dy)).toBeCloseTo(PET_SLINGSHOT_MAX_PULL, 3);
+		expect(clamped.vx).toBeGreaterThan(0);
+		expect(clamped.vy).toBeLessThan(0);
+		expect(clamped.power).toBeCloseTo(1, 3);
+
+		const arc = sampleSlingshotTrajectory(40, 0, 320, -380, { thrownMinX: -120, maxX: 280, count: 9 });
+		expect(arc.length).toBeGreaterThanOrEqual(4);
+		expect(Math.min(...arc.map(p => p.y))).toBeLessThan(-35);
+
+		// Build a 2-pet stack at x=120 and fire a third pet straight into it.
+		const cast = createInitialPetActors(["pixel:cat", "pixel:crab", "pixel:deepy"], 240);
+		const cat = cast[0]!;
+		const crab = cast[1]!;
+		const whale = cast[2]!;
+		const arranged: typeof cast = [
+			{ ...cat, x: 40, yOffset: 0 },
+			{ ...crab, x: 120, yOffset: 0 },
+			{ ...whale, x: 120, yOffset: 0 },
+		];
+		const stacked = stackActorOnto(arranged, whale.id, crab.id);
+		expect(stacked.stacked).toBe(true);
+
+		let actors = launchActorThrow(stacked.actors, cat.id, 420, -240, 96, -8);
+		const hits: Array<[string, string]> = [];
+		for (let elapsed = 0; elapsed < 600; elapsed += 16) {
+			actors = stepPetStage(actors, 16, {
+				stageWidth: 240,
+				thrownMinX: -100,
+				working: false,
+				rng: () => 0.99,
+				onCollide: (a, b) => hits.push([a, b]),
+			});
+		}
+		expect(hits.length).toBeGreaterThanOrEqual(1);
+		expect(actors.find(a => a.id === crab.id)?.mode).toBe("thrown");
+		expect(actors.find(a => a.id === whale.id)?.stackedOn).toBeNull();
 	});
 });
 
