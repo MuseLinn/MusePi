@@ -214,3 +214,37 @@ body * {
 		background-position: 200% 0;
 	}
 }
+
+/* Shared interactive/selected card primitives — unified across settings,
+ * capability lists and picker grids so active selection always reads cleanly
+ * in both dark and light schemes without per-page reinvention. */
+.gui-card--interactive {
+	position: relative;
+	transition:
+		border-color 140ms ease,
+		background-color 140ms ease,
+		transform 120ms var(--spring-snappy);
+}
+
+.gui-card--interactive:hover {
+	border-color: var(--border-strong);
+	background: color-mix(in oklab, var(--bg-overlay) 55%, var(--bg-raised));
+}
+
+.gui-card--interactive:active {
+	transform: scale(0.992);
+}
+
+.gui-card--selected {
+	position: relative;
+	border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+	background: color-mix(in oklab, var(--accent) 10%, var(--bg-raised));
+	box-shadow:
+		inset 3px 0 0 0 var(--accent),
+		0 0 0 1px color-mix(in oklab, var(--accent) 18%, transparent);
+}
+
+.gui-card--selected:hover {
+	border-color: color-mix(in oklab, var(--accent) 70%, transparent);
+	background: color-mix(in oklab, var(--accent) 13%, var(--bg-raised));
+}

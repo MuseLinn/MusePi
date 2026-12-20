@@ -743,9 +743,9 @@
 	gap: 2px;
 	opacity: 0;
 	transition: opacity 120ms ease;
-	background: color-mix(in oklab, var(--color-surface-sunken) 55%, transparent);
-	backdrop-filter: blur(8px);
-	-webkit-backdrop-filter: blur(8px);
+	background: color-mix(in oklab, var(--color-surface-raised) 92%, transparent);
+	border: 1px solid color-mix(in oklab, var(--color-border) 80%, transparent);
+	box-shadow: 0 2px 6px color-mix(in srgb, var(--color-shadow) 14%, transparent);
 	border-radius: var(--radius-lg);
 	padding: 2px;
 }
@@ -959,10 +959,9 @@
 	max-width: calc(100% - 20px);
 	padding: 3px 4px 3px 9px;
 	border-radius: 999px;
-	background: color-mix(in oklab, var(--color-surface-raised) 84%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised) 94%, transparent);
+	border: 1px solid color-mix(in oklab, var(--color-border) 80%, transparent);
 	box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.1);
-	backdrop-filter: blur(var(--gui-glass-blur, 12px)) saturate(var(--gui-glass-saturate, 1.4));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 12px)) saturate(var(--gui-glass-saturate, 1.4));
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
 }

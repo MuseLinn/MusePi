@@ -115,35 +115,37 @@
 	background: var(--glass-bg-strong);
 	backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
 	-webkit-backdrop-filter: blur(var(--blur-3xl)) saturate(150%);
-	box-shadow: var(--glass-shadow);
+	box-shadow:
+		var(--glass-shadow),
+		0 0 0 1px color-mix(in srgb, var(--warn) 24%, transparent);
 	z-index: 900;
-	/* Pending approval breathes a warm ring (KiroCrew's approval-glow):
-	 * the card is waiting on a person, and that state should be visible
-	 * from across the room without moving. */
+}
+/* Pending approval breathes a warm inset ring on a compositor-only layer
+ * (opacity animation on ::after avoids per-frame box-shadow repaint). */
+.sh-approval::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	pointer-events: none;
+	box-shadow:
+		inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 58%, transparent),
+		inset 0 0 16px color-mix(in srgb, var(--warn) 28%, transparent);
 	animation: sh-approval-glow 2.5s ease-in-out infinite;
 }
 @keyframes sh-approval-glow {
 	0%,
 	100% {
-		box-shadow:
-			var(--glass-shadow),
-			0 0 0 1.5px color-mix(in srgb, var(--warn) 0%, transparent),
-			0 0 14px 1px color-mix(in srgb, var(--warn) 0%, transparent);
+		opacity: 0.15;
 	}
 	50% {
-		box-shadow:
-			var(--glass-shadow),
-			0 0 0 1.5px color-mix(in srgb, var(--warn) 55%, transparent),
-			0 0 14px 1px color-mix(in srgb, var(--warn) 40%, transparent);
+		opacity: 1;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	.sh-approval {
+	.sh-approval::after {
 		animation: none;
-		box-shadow:
-			var(--glass-shadow),
-			0 0 0 1.5px color-mix(in srgb, var(--warn) 33%, transparent),
-			0 0 14px 1px color-mix(in srgb, var(--warn) 24%, transparent);
+		opacity: 0.6;
 	}
 }
 .sh-approval-title {
@@ -3347,24 +3349,40 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .sh-connect-radar-dot {
+	position: relative;
 	width: 7px;
 	height: 7px;
 	flex: none;
 	border-radius: var(--radius-full);
 	background: var(--color-accent);
-	box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-accent) 50%, transparent);
+}
+
+.sh-connect-radar-dot::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: color-mix(in oklab, var(--color-accent) 48%, transparent);
+	pointer-events: none;
 	animation: sh-radar-pulse 1.8s ease-out infinite;
 }
 
 @keyframes sh-radar-pulse {
 	0% {
-		box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-accent) 45%, transparent);
+		transform: scale(1);
+		opacity: 0.9;
 	}
-	70% {
-		box-shadow: 0 0 0 8px color-mix(in oklab, var(--color-accent) 0%, transparent);
-	}
+	70%,
 	100% {
-		box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-accent) 0%, transparent);
+		transform: scale(3.2);
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-connect-radar-dot::after {
+		animation: none;
+		opacity: 0;
 	}
 }
 
@@ -6712,34 +6730,32 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .sh-suggest-chip--expand {
-	animation: sh-suggest-blur-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: sh-suggest-blur-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes sh-suggest-blur-in {
 	from {
 		opacity: 0;
-		filter: blur(6px);
-		transform: translateY(4px);
+		transform: translateY(4px) scale(0.97);
 	}
 	to {
 		opacity: 1;
-		filter: blur(0);
-		transform: translateY(0);
+		transform: translateY(0) scale(1);
 	}
 }
 
 .sh-suggest-chip--leaving {
-	animation: sh-suggest-fade-out 150ms ease both;
+	animation: sh-suggest-fade-out 140ms ease both;
 }
 
 @keyframes sh-suggest-fade-out {
 	from {
 		opacity: 1;
-		filter: blur(0);
+		transform: translateY(0);
 	}
 	to {
 		opacity: 0;
-		filter: blur(6px);
+		transform: translateY(-2px);
 	}
 }
 
