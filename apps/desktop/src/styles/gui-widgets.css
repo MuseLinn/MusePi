@@ -5454,7 +5454,7 @@
 .gui-update-toast-progress {
 	position: relative;
 	height: 6px;
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-full);
 	background: var(--bg-mod);
 	overflow: hidden;
 }
@@ -5462,10 +5462,12 @@
 	position: absolute;
 	left: 0;
 	top: 0;
+	width: 100%;
 	height: 100%;
-	border-radius: var(--radius-sm);
+	border-radius: var(--radius-full);
 	background: var(--accent);
-	transition: width 200ms linear;
+	transform-origin: left center;
+	transition: transform 180ms ease-out;
 }
 .gui-update-toast-progress-bar--indeterminate {
 	width: 40%;

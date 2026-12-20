@@ -364,6 +364,10 @@ document.addEventListener("keydown", event => {
 			closeCancelConfirm();
 			return;
 		}
+		if (page === "progress" && installing) {
+			if (!cancelButton.disabled) openCancelConfirm();
+			return;
+		}
 		send("close");
 	}
 });

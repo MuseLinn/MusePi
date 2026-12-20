@@ -222,6 +222,7 @@ import {
 	type ProjectDialogTarget,
 	type ProjectLocationChoice,
 } from "@musepi/client-ui-layout/src/client/ProjectDialog";
+import { RailUpdateButton } from "@musepi/client-ui-layout/src/client/RailUpdateButton";
 import { RemoteAccessDisclaimerDialog } from "@musepi/client-ui-layout/src/client/RemoteAccessDisclaimerDialog";
 import {
 	type BootPhase,
@@ -8041,23 +8042,23 @@ function AppInner(): ReactNode {
 	 *  moved to the header pill, leaving the account row as the one
 	 *  permanent rail control and the community line below it. */
 	const railFooter = (
-		// 「连接手机」is a rail action, not a menu row: pairing is the one thing a
-		// person does before the phone can reach this machine, and it used to
-		// hide two clicks deep in the account menu — exactly where KiroCrew's
-		// phone button does not live. It opens the SAME workspace-scope share
-		// dialog (no second pairing implementation), because the workspace share
-		// is the one a phone can join without an open session.
-		<button
-			type="button"
-			className="gui-rail-btn"
-			data-rail-action="connect-phone"
-			title={t("settings.connectPhone")}
-			aria-label={t("settings.connectPhone")}
-			onClick={() => openRemoteAccess("workspace")}
-		>
-			<Icon name="smartphone" className="gui-rail-icon" />
-			<span className="gui-rail-label">{t("settings.connectPhone")}</span>
-		</button>
+		<>
+			<RailUpdateButton />
+			{/* 「连接手机」is a rail action, not a menu row: pairing is the one thing a
+			 *  person does before the phone can reach this machine, and it opens the
+			 *  same workspace-scope share dialog without duplicating pairing logic. */}
+			<button
+				type="button"
+				className="gui-rail-btn"
+				data-rail-action="connect-phone"
+				title={t("settings.connectPhone")}
+				aria-label={t("settings.connectPhone")}
+				onClick={() => openRemoteAccess("workspace")}
+			>
+				<Icon name="smartphone" className="gui-rail-icon" />
+				<span className="gui-rail-label">{t("settings.connectPhone")}</span>
+			</button>
+		</>
 	);
 
 	// One fold/expand toggle for every destination that owns a second-tier

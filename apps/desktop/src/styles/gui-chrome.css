@@ -628,6 +628,98 @@ html.gui-vt-rail-collapse::view-transition-new(gui-rail-surface) {
 	flex-shrink: 0;
 }
 
+/* Left-rail circular-ring update button: aligns with 18px rail icons via -2px
+ * horizontal offset on a 22px ring wrapper so collapsed and wide rail stay
+ * optically centered without shifting neighboring icons. */
+.gui-rail-update-btn--available,
+.gui-rail-update-btn--preparing,
+.gui-rail-update-btn--downloading,
+.gui-rail-update-btn--verifying {
+	color: var(--color-accent);
+}
+.gui-rail-update-btn--downloaded {
+	color: var(--color-success);
+}
+.gui-rail-update-btn--error {
+	color: var(--color-danger);
+}
+
+.gui-rail-update-ring-wrap {
+	position: relative;
+	width: 22px;
+	height: 22px;
+	margin: 0 -2px;
+	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.gui-rail-update-ring {
+	position: absolute;
+	inset: 0;
+	width: 22px;
+	height: 22px;
+	transform: rotate(-90deg);
+	overflow: visible;
+}
+
+.gui-rail-update-ring--spin {
+	animation: gui-rail-update-spin 1.05s linear infinite;
+}
+
+@keyframes gui-rail-update-spin {
+	from {
+		transform: rotate(-90deg);
+	}
+	to {
+		transform: rotate(270deg);
+	}
+}
+
+.gui-rail-update-ring-track {
+	fill: none;
+	stroke: color-mix(in oklab, currentColor 22%, transparent);
+	stroke-width: 1.75;
+}
+
+.gui-rail-update-ring-arc {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	transition: stroke-dashoffset 180ms ease-out;
+}
+
+.gui-rail-update-glyph {
+	position: relative;
+	z-index: 1;
+	width: 12px;
+	height: 12px;
+	flex-shrink: 0;
+}
+
+.gui-rail-update-dot {
+	position: absolute;
+	top: 1px;
+	right: 1px;
+	width: 5px;
+	height: 5px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	box-shadow: 0 0 0 1.5px var(--color-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-rail-update-ring--spin {
+		animation: none;
+	}
+}
+
+:root.gui-motion-off .gui-rail-update-ring--spin {
+	animation: none;
+}
+
 /* ── Wide rail rows ────────────────────────────────────────────────────
  * Same button, one more thing to show. The row becomes a full-width,
  * start-aligned line and reveals its label; the collapsed row keeps the 36px

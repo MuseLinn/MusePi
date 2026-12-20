@@ -273,7 +273,10 @@ export function UpdateToast(): ReactNode {
 							)}
 						</div>
 						<div className="gui-update-toast-progress">
-							<div className="gui-update-toast-progress-bar" style={{ width: `${percent}%` }} />
+							<div
+								className="gui-update-toast-progress-bar"
+								style={{ transform: `scaleX(${Math.max(0, Math.min(1, percent / 100))})` }}
+							/>
 						</div>
 					</>
 				)}
@@ -282,7 +285,7 @@ export function UpdateToast(): ReactNode {
 						<div className="gui-update-toast-progress-meta">
 							<span>{t("update.verifyingUpdate")}</span>
 						</div>
-						<div className="gui-update-toast-progress-bar" style={{ width: "100%" }} />
+						<div className="gui-update-toast-progress-bar" style={{ transform: "scaleX(1)" }} />
 					</div>
 				)}
 				{downloaded && (

@@ -143,10 +143,9 @@ body {
 .brandpane::after {
     content: "";
     position: absolute;
-    width: 230px; height: 230px;
+    width: 280px; height: 280px;
     border-radius: 50%;
-    background: radial-gradient(circle, oklch(0.7507 0.1295 79.85 / 18%) 0%, transparent 68%);
-    filter: blur(28px);
+    background: radial-gradient(circle, oklch(0.7507 0.1295 79.85 / 16%) 0%, oklch(0.7507 0.1295 79.85 / 6%) 42%, transparent 72%);
     pointer-events: none;
 }
 
@@ -172,8 +171,7 @@ body {
     position: absolute;
     top: 7px; left: 13px; right: 13px; height: 42%;
     border-radius: 24px 24px 50% 50%;
-    background: linear-gradient(180deg, oklch(1 0 0 / 22%) 0%, transparent 100%);
-    filter: blur(4px);
+    background: linear-gradient(180deg, oklch(1 0 0 / 20%) 0%, oklch(1 0 0 / 6%) 55%, transparent 100%);
     pointer-events: none;
 }
 @keyframes breathe {
@@ -219,13 +217,11 @@ body {
     margin: 2px 0 0 0;
     border-radius: var(--radius-2xl);
     border: 1px solid var(--glass-border);
-    background: color-mix(in oklab, var(--bg-inset) 72%, transparent);
+    background: color-mix(in oklab, var(--bg-inset) 78%, transparent);
     box-shadow:
         0 18px 44px oklch(0 0 0 / 42%),
         inset 0 1px 0 var(--glass-edge-hi),
         inset 0 -1px 0 var(--glass-edge-lo);
-    -webkit-backdrop-filter: blur(var(--blur-sm));
-    backdrop-filter: blur(var(--blur-sm));
 }
 .content::-webkit-scrollbar { width: 8px; }
 .content::-webkit-scrollbar-thumb {
@@ -274,6 +270,10 @@ body {
     background: oklch(1 0 0 / 6%);
     border-color: var(--glass-border);
     transform: translateX(2px);
+}
+.option:active {
+    transform: scale(0.99);
+    transition-duration: 90ms;
 }
 /* 选中：增强玻璃 + 品牌金描边 + 内发光 —— "选中有水感" */
 .option[aria-checked="true"] {
