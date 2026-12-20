@@ -35,8 +35,234 @@
     return String(iso).slice(5, 10);
   }
 
-  /* ---------- 中央活体 MusePi 主角（同步 icon.png / BrandMark 几何） ---------- */
-  function buildMascotSvg(faceMode) {
+  /* ---------- 真实表情引擎（单源同步 companion-face.ts / companion-sphere.ts） ---------- */
+  var FALLBACK_OPEN = {
+    eyes: [
+      [85.3,99.3,88.3,99.4,91.2,100.3,93.9,101.8,96,103.9,97.7,106.4,98.7,109.3,99.3,112.2,99.7,115.2,100.2,118.2,100.7,121.2,101.2,124.2,101.8,127.2,102.4,130.1,103,133.1,103.6,136.1,104.3,139,105,142,105.7,144.9,105.9,147.9,105.2,150.9,103.5,153.4,101.2,155.3,98.4,156.5,95.4,157,92.4,156.8,89.5,155.9,86.8,154.5,84.5,152.6,82.7,150.2,81.5,147.4,80.8,144.5,80.2,141.5,79.5,138.6,78.9,135.6,78.3,132.6,77.7,129.6,77.1,126.7,76.6,123.7,76.1,120.7,75.6,117.7,75.1,114.7,74.7,111.7,74.9,108.7,75.8,105.8,77.4,103.3,79.6,101.2,82.4,99.9],
+      [146.4,87.4,149.4,87.6,152.2,88.7,154.7,90.4,156.6,92.8,157.9,95.5,158.7,98.4,159.4,101.4,160.1,104.3,160.7,107.3,161.3,110.3,161.9,113.2,162.5,116.2,163,119.2,163.6,122.2,164.1,125.2,164.6,128.2,165,131.2,164.9,134.2,164.2,137.1,162.7,139.8,160.8,142.1,158.4,144,155.7,145.3,152.7,146,149.7,145.9,146.8,145,144.4,143.3,142.6,140.8,141.7,137.9,141.3,135,140.8,132,140.3,129,139.8,126,139.2,123,138.6,120,138,117.1,137.4,114.1,136.8,111.1,136.1,108.2,135.4,105.2,134.8,102.3,134.6,99.3,135.2,96.3,136.5,93.5,138.4,91.2,140.7,89.2,143.4,87.9]
+    ],
+    mouth: [13, 1, 20, 0]
+  };
+  var DEFAULT_SPACE = { SPHERE_C: 114.2705, SPHERE_R: 105, box: 228.541, mouthStroke: 7.5 };
+  var SCENE_STATE_MAP = {
+    fork: "thinking",
+    squad: "working",
+    quote: "searching",
+    sync: "listening",
+    vault: "proud",
+    pets: "celebrate"
+  };
+  var PARADE_SHAPE_MAP = {
+    idle: "open",
+    working: "tense",
+    happy: "happy",
+    sleep: "closed"
+  };
+  var MORPH_MS = 420;
+  var BLINK_DOWN_MS = 90;
+  var BLINK_UP_MS = 150;
+  var DRIFT_MAX = 0.18;
+  var faceEngine = null;
+  var decodedShapes = {};
+
+  function unpackRing(flat) {
+    var out = [];
+    for (var i = 0; i < flat.length; i += 2) out.push([flat[i], flat[i + 1]]);
+    return out;
+  }
+  function getSpace() {
+    if (!faceEngine) return DEFAULT_SPACE;
+    return {
+      SPHERE_C: faceEngine.sphereC,
+      SPHERE_R: faceEngine.sphereR,
+      box: faceEngine.box,
+      mouthStroke: faceEngine.mouthStroke
+    };
+  }
+  function getShape(name) {
+    if (!faceEngine || !faceEngine.shapes[name]) {
+      if (!decodedShapes.__fallback) {
+        decodedShapes.__fallback = {
+          eyes: [unpackRing(FALLBACK_OPEN.eyes[0]), unpackRing(FALLBACK_OPEN.eyes[1])],
+          mouth: FALLBACK_OPEN.mouth.slice()
+        };
+      }
+      return decodedShapes.__fallback;
+    }
+    if (!decodedShapes[name]) {
+      var raw = faceEngine.shapes[name];
+      decodedShapes[name] = {
+        eyes: [unpackRing(raw.eyes[0]), unpackRing(raw.eyes[1])],
+        mouth: raw.mouth.slice()
+      };
+    }
+    return decodedShapes[name];
+  }
+  function ringCentre(ring) {
+    var x = 0, y = 0;
+    for (var i = 0; i < ring.length; i++) { x += ring[i][0]; y += ring[i][1]; }
+    return [x / ring.length, y / ring.length];
+  }
+  function lerpFace(a, b, t) {
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    function mix(r0, r1) {
+      var out = new Array(r0.length);
+      for (var i = 0; i < r0.length; i++) {
+        var p = r0[i], q = r1[i] || p;
+        out[i] = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+      }
+      return out;
+    }
+    return [mix(a[0], b[0]), mix(a[1], b[1])];
+  }
+  function mixSpec(a, b, t) {
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    return [
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t,
+      a[3] + (b[3] - a[3]) * t
+    ];
+  }
+  function springStep(t, spring) {
+    if (t >= 1) return 1;
+    if (t <= 0) return 0;
+    var k = 3 + (spring == null ? 7 : spring) * 1.6;
+    return 1 - Math.exp(-k * t) * Math.cos(t * Math.PI * 1.35);
+  }
+  function mouthFrame(rings, spec) {
+    var c0 = ringCentre(rings[0]), c1 = ringCentre(rings[1]);
+    var theta = Math.atan2(c1[1] - c0[1], c1[0] - c0[0]);
+    var halfH = 0;
+    for (var r = 0; r < 2; r++) {
+      var ring = rings[r], y0 = Infinity, y1 = -Infinity;
+      for (var i = 0; i < ring.length; i++) {
+        if (ring[i][1] < y0) y0 = ring[i][1];
+        if (ring[i][1] > y1) y1 = ring[i][1];
+      }
+      if ((y1 - y0) / 2 > halfH) halfH = (y1 - y0) / 2;
+    }
+    var drop = halfH + spec[2];
+    return {
+      x: (c0[0] + c1[0]) / 2 - Math.sin(theta) * drop,
+      y: (c0[1] + c1[1]) / 2 + Math.cos(theta) * drop,
+      angle: theta + (spec[3] * Math.PI) / 180
+    };
+  }
+  function mouthQuadPoints(frame, spec, samples) {
+    var n = Math.max(3, samples || 17);
+    var ca = Math.cos(frame.angle), sa = Math.sin(frame.angle);
+    function at(lx, ly) { return [frame.x + lx * ca - ly * sa, frame.y + lx * sa + ly * ca]; }
+    var a = at(-spec[0], 0), c = at(0, spec[1]), b = at(spec[0], 0);
+    var pts = [];
+    for (var i = 0; i < n; i++) {
+      var t = i / (n - 1), u = 1 - t;
+      pts.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
+    }
+    return pts;
+  }
+  function eulerMatrix(pitch, yaw, roll) {
+    var cp = Math.cos(pitch), sp = Math.sin(pitch);
+    var cy = Math.cos(yaw), sy = Math.sin(yaw);
+    var cr = Math.cos(roll), sr = Math.sin(roll);
+    var m00 = cy, m01 = sy * sp, m02 = sy * cp;
+    var m10 = 0, m11 = cp, m12 = -sp;
+    var m20 = -sy, m21 = cy * sp, m22 = cy * cp;
+    return [
+      m00 * cr + m01 * sr, m00 * -sr + m01 * cr, m02,
+      m10 * cr + m11 * sr, m10 * -sr + m11 * cr, m12,
+      m20 * cr + m21 * sr, m20 * -sr + m21 * cr, m22
+    ];
+  }
+  function projectOnSphere(fx, fy, mat, space) {
+    var x = (fx - space.SPHERE_C) / space.SPHERE_R;
+    var y = (fy - space.SPHERE_C) / space.SPHERE_R;
+    var v = Math.hypot(x, y);
+    var sinc = v > 1e-12 ? Math.sin(v) / v : 1;
+    var px = sinc * x, py = sinc * y, pz = Math.cos(v);
+    var nx = mat[0] * px + mat[1] * py + mat[2] * pz;
+    var ny = mat[3] * px + mat[4] * py + mat[5] * pz;
+    var nz = mat[6] * px + mat[7] * py + mat[8] * pz;
+    return {
+      x: space.SPHERE_C + nx * space.SPHERE_R,
+      y: space.SPHERE_C + ny * space.SPHERE_R,
+      z: nz,
+      r: Math.hypot(nx, ny, nz)
+    };
+  }
+  function projectRing(pts, mat, space) {
+    var out = [];
+    for (var i = 0; i < pts.length; i++) {
+      var pr = projectOnSphere(pts[i][0], pts[i][1], mat, space);
+      if (pr.z > 0 || pr.r > 1.02) out.push([pr.x, pr.y]);
+    }
+    return out.length >= 3 ? out : pts;
+  }
+  function projectOpen(pts, mat, space) {
+    var out = [];
+    for (var i = 0; i < pts.length; i++) {
+      var pr = projectOnSphere(pts[i][0], pts[i][1], mat, space);
+      if (pr.z > 0 || pr.r > 1.02) out.push([pr.x, pr.y]);
+    }
+    return out;
+  }
+  function toClosedPath(pts) {
+    var s = "";
+    for (var i = 0; i < pts.length; i++) s += (i ? "L" : "M") + pts[i][0].toFixed(2) + " " + pts[i][1].toFixed(2);
+    return s + "Z";
+  }
+  function toOpenPath(pts) {
+    var s = "";
+    for (var i = 0; i < pts.length; i++) s += (i ? "L" : "M") + pts[i][0].toFixed(2) + " " + pts[i][1].toFixed(2);
+    return s;
+  }
+  function gazeDrift(elapsed, base) {
+    var t = elapsed / 1000;
+    var wander = Math.sin(t * 0.52) * 0.55 + Math.sin(t * 0.23 + 1.7) * 0.3;
+    var dart = Math.max(0, Math.sin((elapsed / 9000) * Math.PI * 2));
+    var x = base + wander * 0.22 + (dart > 0.96 ? 0.3 : 0);
+    var y = Math.sin(t * 0.37 + 0.9) * 0.24;
+    return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) };
+  }
+  function nextBlinkDelay(cadenceMs) {
+    return Math.round(cadenceMs * (0.72 + Math.random() * 0.56));
+  }
+  function easeOutBack(t) {
+    var c = 1.7, u = t - 1;
+    return 1 + (c + 1) * u * u * u + c * u * u;
+  }
+  function heroMotionTransform(motion, elapsed, entryElapsed, box) {
+    if (!motion) return "";
+    var c = box / 2, g = box, dx = 0, dy = 0, rot = motion.tilt || 0, scale = 1, sx = 1, sy = 1;
+    function wave(period) { return Math.sin((elapsed / period) * Math.PI * 2); }
+    if (motion.bob) {
+      var p = wave(motion.bob[1]);
+      dy -= motion.bob[0] * p;
+      if (motion.squash) {
+        var amt = motion.squash * Math.max(0, -p);
+        sy = 1 - amt * 0.42;
+        sx = 1 + amt * 0.42;
+      }
+    }
+    if (motion.sway) rot += motion.sway[0] * wave(motion.sway[1]);
+    if (motion.pulse) scale *= 1 + motion.pulse[0] * wave(motion.pulse[1]);
+    if (motion.enter) {
+      var et = entryElapsed / motion.enter[1];
+      scale *= et >= 1 ? 1 : motion.enter[0] + (1 - motion.enter[0]) * easeOutBack(Math.max(0, et));
+    }
+    if (motion.scale && motion.scale >= 0.9) scale *= motion.scale;
+    var parts = [];
+    if (dx || dy) parts.push("translate(" + dx.toFixed(2) + " " + dy.toFixed(2) + ")");
+    if (rot) parts.push("rotate(" + rot.toFixed(2) + " " + c.toFixed(2) + " " + c.toFixed(2) + ")");
+    if (scale !== 1) parts.push("translate(" + c.toFixed(2) + " " + c.toFixed(2) + ") scale(" + scale.toFixed(4) + ") translate(" + (-c).toFixed(2) + " " + (-c).toFixed(2) + ")");
+    if (sx !== 1 || sy !== 1) parts.push("translate(" + c.toFixed(2) + " " + g.toFixed(2) + ") scale(" + sx.toFixed(4) + " " + sy.toFixed(4) + ") translate(" + (-c).toFixed(2) + " " + (-g).toFixed(2) + ")");
+    return parts.join(" ");
+  }
+
+  /* ---------- 中央活体 MusePi 主角（同步 icon.png / BrandMark 几何 + 真实表情引擎） ---------- */
+  function buildMascotShellSvg() {
     var ORB_R = 114.27;
     var bR = 132, pR = 125.5, cR = 127.5, hR = 135.9;
     var bDeg = 19, bRad = bDeg * Math.PI / 180;
@@ -74,37 +300,6 @@
       "</g>";
     }
 
-    var face = '<g class="mp-mascot-eyes" fill="#ffffff">' +
-      '<rect x="74" y="82" width="26" height="58" rx="13"/>' +
-      '<rect x="128" y="82" width="26" height="58" rx="13"/>' +
-      "</g>" +
-      '<path d="M94 166 Q114 182 134 166" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>';
-    if (faceMode === "pets" || faceMode === "happy") {
-      face = '<g class="mp-mascot-eyes" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round">' +
-        '<path d="M68 118 Q87 88 106 118"/>' +
-        '<path d="M122 118 Q141 88 160 118"/>' +
-        "</g>" +
-        '<path d="M90 162 Q114 184 138 162" fill="none" stroke="#ffffff" stroke-width="9.5" stroke-linecap="round"/>';
-    } else if (faceMode === "quote" || faceMode === "fork") {
-      face = '<g class="mp-mascot-eyes" fill="#ffffff">' +
-        '<rect x="70" y="84" width="26" height="54" rx="13"/>' +
-        '<rect x="124" y="84" width="26" height="54" rx="13"/>' +
-        "</g>" +
-        '<path d="M92 164 Q112 178 130 166" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>';
-    } else if (faceMode === "squad" || faceMode === "sync") {
-      face = '<g class="mp-mascot-eyes" fill="#ffffff">' +
-        '<rect x="78" y="84" width="26" height="54" rx="13"/>' +
-        '<rect x="132" y="84" width="26" height="54" rx="13"/>' +
-        "</g>" +
-        '<path d="M98 164 Q116 179 136 164" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>';
-    } else if (faceMode === "vault") {
-      face = '<g class="mp-mascot-eyes" fill="#ffffff">' +
-        '<rect x="74" y="88" width="26" height="48" rx="13"/>' +
-        '<path d="M124 114 Q140 94 156 114" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>' +
-        "</g>" +
-        '<path d="M95 164 Q114 178 133 164" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round"/>';
-    }
-
     return '<svg viewBox="0 0 293 289" aria-hidden="true">' +
       "<defs>" +
         '<radialGradient id="mpHeroShell" cx="0.34" cy="0.26" r="0.92">' +
@@ -126,20 +321,26 @@
         "</radialGradient>" +
       "</defs>" +
       '<g transform="translate(32 36)">' +
-        '<circle cx="114.27" cy="114.27" r="114.27" fill="url(#mpHeroShell)"/>' +
-        '<ellipse cx="80" cy="57" rx="31" ry="14" transform="rotate(-22 80 57)" fill="rgba(255,250,234,0.24)"/>' +
-        face +
-        '<g transform="translate(114.27 114.27)">' +
-          '<ellipse cx="' + (-ORB_R + 6).toFixed(2) + '" cy="' + (cupY + 2) + '" rx="12" ry="34" transform="rotate(-5 ' + (-ORB_R + 6).toFixed(2) + " " + (cupY + 2) + ')" fill="url(#mpHeroSh)"/>' +
-          '<ellipse cx="' + (ORB_R - 6).toFixed(2) + '" cy="' + (cupY + 2) + '" rx="12" ry="34" transform="rotate(5 ' + (ORB_R - 6).toFixed(2) + " " + (cupY + 2) + ')" fill="url(#mpHeroSh)"/>' +
-          '<path d="M ' + (-Number(bx)).toFixed(2) + " " + by + " A " + bR + " " + bR + " 0 0 1 " + bx + " " + by + '" fill="none" stroke="rgba(92,74,52,0.36)" stroke-width="16.4" stroke-linecap="butt"/>' +
-          '<path d="M ' + (-Number(bx)).toFixed(2) + " " + by + " A " + bR + " " + bR + " 0 0 1 " + bx + " " + by + '" fill="none" stroke="url(#mpHeroWear)" stroke-width="13.8" stroke-linecap="butt"/>' +
-          '<path d="M ' + (-Number(px)).toFixed(2) + " " + py + " A " + pR + " " + pR + " 0 0 1 " + px + " " + py + '" fill="none" stroke="#aba08f" stroke-width="4.2" stroke-linecap="butt"/>' +
-          '<path d="M ' + (-Number(cx_)).toFixed(2) + " " + cy_ + " A " + cR + " " + cR + " 0 0 1 " + cx_ + " " + cy_ + '" fill="none" stroke="rgba(80,64,44,0.32)" stroke-width="1" stroke-linecap="round"/>' +
-          '<path d="M ' + hx1 + " " + hy1 + " A " + hR + " " + hR + " 0 0 1 " + hx2 + " " + hy2 + '" fill="none" stroke="rgba(255,255,255,0.88)" stroke-width="2.6" stroke-linecap="round"/>' +
-          yoke(-1) + yoke(1) +
-          '<g transform="translate(' + (-cupX) + " " + cupY + ') rotate(-5)">' + cup(-1) + "</g>" +
-          '<g transform="translate(' + cupX + " " + cupY + ') rotate(5)">' + cup(1) + "</g>" +
+        '<g id="mp-mascot-rig">' +
+          '<circle cx="114.27" cy="114.27" r="114.27" fill="url(#mpHeroShell)"/>' +
+          '<ellipse cx="80" cy="57" rx="31" ry="14" transform="rotate(-22 80 57)" fill="rgba(255,250,234,0.24)"/>' +
+          '<g class="mp-mascot-face">' +
+            '<path class="mp-mascot-eye" id="mp-hero-eye0"/>' +
+            '<path class="mp-mascot-eye" id="mp-hero-eye1"/>' +
+            '<path class="mp-mascot-mouth" id="mp-hero-mouth"/>' +
+          "</g>" +
+          '<g transform="translate(114.27 114.27)">' +
+            '<ellipse cx="' + (-ORB_R + 6).toFixed(2) + '" cy="' + (cupY + 2) + '" rx="12" ry="34" transform="rotate(-5 ' + (-ORB_R + 6).toFixed(2) + " " + (cupY + 2) + ')" fill="url(#mpHeroSh)"/>' +
+            '<ellipse cx="' + (ORB_R - 6).toFixed(2) + '" cy="' + (cupY + 2) + '" rx="12" ry="34" transform="rotate(5 ' + (ORB_R - 6).toFixed(2) + " " + (cupY + 2) + ')" fill="url(#mpHeroSh)"/>' +
+            '<path d="M ' + (-Number(bx)).toFixed(2) + " " + by + " A " + bR + " " + bR + " 0 0 1 " + bx + " " + by + '" fill="none" stroke="rgba(92,74,52,0.36)" stroke-width="16.4" stroke-linecap="butt"/>' +
+            '<path d="M ' + (-Number(bx)).toFixed(2) + " " + by + " A " + bR + " " + bR + " 0 0 1 " + bx + " " + by + '" fill="none" stroke="url(#mpHeroWear)" stroke-width="13.8" stroke-linecap="butt"/>' +
+            '<path d="M ' + (-Number(px)).toFixed(2) + " " + py + " A " + pR + " " + pR + " 0 0 1 " + px + " " + py + '" fill="none" stroke="#aba08f" stroke-width="4.2" stroke-linecap="butt"/>' +
+            '<path d="M ' + (-Number(cx_)).toFixed(2) + " " + cy_ + " A " + cR + " " + cR + " 0 0 1 " + cx_ + " " + cy_ + '" fill="none" stroke="rgba(80,64,44,0.32)" stroke-width="1" stroke-linecap="round"/>' +
+            '<path d="M ' + hx1 + " " + hy1 + " A " + hR + " " + hR + " 0 0 1 " + hx2 + " " + hy2 + '" fill="none" stroke="rgba(255,255,255,0.88)" stroke-width="2.6" stroke-linecap="round"/>' +
+            yoke(-1) + yoke(1) +
+            '<g transform="translate(' + (-cupX) + " " + cupY + ') rotate(-5)">' + cup(-1) + "</g>" +
+            '<g transform="translate(' + cupX + " " + cupY + ') rotate(5)">' + cup(1) + "</g>" +
+          "</g>" +
         "</g>" +
       "</g>" +
     "</svg>";
@@ -166,6 +367,128 @@
   var sceneBtns = Array.prototype.slice.call(document.querySelectorAll("[data-scene-btn]"));
   var sceneLayers = Array.prototype.slice.call(document.querySelectorAll("[data-layer]"));
 
+  var heroEye0 = null, heroEye1 = null, heroMouth = null, heroRig = null;
+  if (mascotBody) {
+    mascotBody.innerHTML = buildMascotShellSvg();
+    heroEye0 = document.getElementById("mp-hero-eye0");
+    heroEye1 = document.getElementById("mp-hero-eye1");
+    heroMouth = document.getElementById("mp-hero-mouth");
+    heroRig = document.getElementById("mp-mascot-rig");
+  }
+
+  var heroAnim = {
+    stateName: "thinking",
+    fromFace: null,
+    fromSpec: null,
+    lastFace: null,
+    lastSpec: null,
+    morphT: 1,
+    phase: 0,
+    entry: 0,
+    blinkT: 1,
+    nextBlink: performance.now() + 1400,
+    lookCur: 0,
+    lastNow: performance.now(),
+    raf: 0
+  };
+
+  function getStateConfig(stateName) {
+    var dir = faceEngine && faceEngine.states[stateName];
+    if (!dir) return { base: getShape("open"), drift: getShape("open"), lash: getShape("closed"), blinkMs: 5200, look: 0.18, driftMs: 4200, motion: null };
+    return {
+      base: getShape(dir.eyes),
+      drift: getShape(dir.drift || dir.eyes),
+      lash: getShape("closed"),
+      blinkMs: dir.blinkMs,
+      look: dir.look,
+      driftMs: dir.driftMs || faceEngine.defaultDriftMs || 3400,
+      motion: faceEngine.stateMotion[stateName] || null
+    };
+  }
+
+  function paintHeroFace(rings, spec, lookX, lookY, yaw, pitch, motion) {
+    if (!heroEye0 || !heroEye1 || !heroMouth) return;
+    var space = getSpace();
+    var mapped = [
+      rings[0].map(function (p) { return [p[0] + lookX, p[1] + lookY]; }),
+      rings[1].map(function (p) { return [p[0] + lookX, p[1] + lookY]; })
+    ];
+    var mat = eulerMatrix(pitch, yaw, 0);
+    heroEye0.setAttribute("d", toClosedPath(projectRing(mapped[0], mat, space)));
+    heroEye1.setAttribute("d", toClosedPath(projectRing(mapped[1], mat, space)));
+    var mf = mouthFrame(mapped, spec);
+    var mPts = projectOpen(mouthQuadPoints(mf, spec, 17), mat, space);
+    heroMouth.setAttribute("d", toOpenPath(mPts));
+    heroMouth.setAttribute("stroke-width", (space.mouthStroke * (1 + Math.abs(spec[1]) * 0.045)).toFixed(2));
+    if (heroRig) {
+      var tr = heroMotionTransform(motion, heroAnim.phase, heroAnim.entry, space.box);
+      heroRig.setAttribute("transform", tr);
+    }
+  }
+
+  function setHeroExpression(stateName, instant) {
+    heroAnim.stateName = stateName;
+    var cfg = getStateConfig(stateName);
+    if (instant || reduceMotion || !heroAnim.lastFace) {
+      heroAnim.fromFace = cfg.base.eyes;
+      heroAnim.fromSpec = cfg.base.mouth;
+      heroAnim.lastFace = cfg.base.eyes;
+      heroAnim.lastSpec = cfg.base.mouth;
+      heroAnim.morphT = 1;
+      heroAnim.lookCur = cfg.look;
+      paintHeroFace(cfg.base.eyes, cfg.base.mouth, cfg.look * 14, 0, cfg.look * 0.14, 0, null);
+    } else {
+      heroAnim.fromFace = heroAnim.lastFace;
+      heroAnim.fromSpec = heroAnim.lastSpec;
+      heroAnim.morphT = 0;
+      heroAnim.entry = 0;
+    }
+  }
+
+  function heroTick(now) {
+    if (reduceMotion) { heroAnim.raf = 0; return; }
+    var dt = Math.min(Math.max(now - heroAnim.lastNow, 0), 64);
+    heroAnim.lastNow = now;
+    if (!document.hidden) {
+      var cfg = getStateConfig(heroAnim.stateName);
+      heroAnim.phase += dt;
+      heroAnim.entry += dt;
+      if (cfg.blinkMs > 0 && heroAnim.blinkT >= 1 && now >= heroAnim.nextBlink) {
+        heroAnim.blinkT = 0;
+        heroAnim.nextBlink = now + nextBlinkDelay(cfg.blinkMs);
+      }
+      if (heroAnim.blinkT < 1) {
+        heroAnim.blinkT = Math.min(1, heroAnim.blinkT + dt / (heroAnim.blinkT < 0.5 ? BLINK_DOWN_MS : BLINK_UP_MS));
+      }
+      if (heroAnim.morphT < 1) heroAnim.morphT = Math.min(1, heroAnim.morphT + dt / MORPH_MS);
+      var eased = springStep(heroAnim.morphT, 7);
+      var base = lerpFace(heroAnim.fromFace || cfg.base.eyes, cfg.base.eyes, eased);
+      var driftT = heroAnim.morphT >= 1 ? (Math.sin(heroAnim.phase / cfg.driftMs) * 0.5 + 0.5) * DRIFT_MAX : 0;
+      var rings = lerpFace(base, cfg.drift.eyes, driftT);
+      var spec = mixSpec(
+        mixSpec(heroAnim.fromSpec || cfg.base.mouth, cfg.base.mouth, eased),
+        cfg.drift.mouth,
+        heroAnim.morphT >= 1 ? driftT / DRIFT_MAX : 0
+      );
+      if (heroAnim.blinkT < 1) {
+        var bw = heroAnim.blinkT < 0.5 ? heroAnim.blinkT * 2 : (1 - heroAnim.blinkT) * 2;
+        rings = lerpFace(rings, cfg.lash.eyes, bw * 0.96);
+        spec = mixSpec(spec, cfg.base.mouth, bw * 0.6);
+      }
+      heroAnim.lastFace = rings;
+      heroAnim.lastSpec = spec;
+      heroAnim.lookCur += (cfg.look - heroAnim.lookCur) * (1 - Math.exp(-dt / 260));
+      var g = gazeDrift(heroAnim.phase, heroAnim.lookCur);
+      paintHeroFace(rings, spec, g.x * 16, g.y * 10, g.x * 0.14, -g.y * 0.06, cfg.motion);
+    }
+    heroAnim.raf = window.requestAnimationFrame(heroTick);
+  }
+  function startHeroLoop() {
+    if (reduceMotion || heroAnim.raf || !heroEye0) return;
+    heroAnim.lastNow = performance.now();
+    heroAnim.raf = window.requestAnimationFrame(heroTick);
+  }
+
   function fireSpark(scene) {
     if (!sparkEl || reduceMotion) return;
     var pair = (SPARK_TARGETS[scene] || [[-180, -70]])[0];
@@ -182,7 +505,7 @@
     sceneIdx = idx;
     var active = SCENES[idx];
     if (theatre) theatre.setAttribute("data-scene", active);
-    if (mascotBody) mascotBody.innerHTML = buildMascotSvg(active);
+    setHeroExpression(SCENE_STATE_MAP[active] || "idle", false);
 
     sceneLayers.forEach(function (layer) {
       var on = layer.getAttribute("data-layer") === active;
@@ -243,6 +566,7 @@
     playBtn.addEventListener("click", function () { setPlaying(!playing); });
   }
   showScene("fork", false);
+  startHeroLoop();
   setPlaying(!reduceMotion);
 
   /* ---------- Hex 式分平台安装卡 ---------- */
@@ -405,26 +729,34 @@
     return '<svg class="mp-pet-svg mp-pet-svg--pixel" viewBox="0 0 ' + pet.width + " " + pet.height + '" aria-hidden="true">' + body + "</svg>";
   }
 
+  function renderRealVectorFace(state, isOrb) {
+    var shapeName = PARADE_SHAPE_MAP[state] || "open";
+    var sh = getShape(shapeName);
+    var space = getSpace();
+    var scale = isOrb ? (67 / space.box) : (60 / space.box);
+    var cx = isOrb ? 50 : 50;
+    var cy = isOrb ? 56 : 50;
+    var yaw = state === "working" ? 0.14 : (state === "happy" ? 0.08 : 0.06);
+    var mat = eulerMatrix(0, yaw, 0);
+    var e0 = projectRing(sh.eyes[0], mat, space);
+    var e1 = projectRing(sh.eyes[1], mat, space);
+    var mf = mouthFrame(sh.eyes, sh.mouth);
+    var mp = projectOpen(mouthQuadPoints(mf, sh.mouth, 17), mat, space);
+    var sw = space.mouthStroke * (1 + Math.abs(sh.mouth[1]) * 0.045);
+    var tx = (cx - space.SPHERE_C * scale).toFixed(2);
+    var ty = (cy - space.SPHERE_C * scale).toFixed(2);
+    return '<g transform="translate(' + tx + " " + ty + ") scale(" + scale.toFixed(4) + ')">' +
+      '<path fill="#f4f6f9" d="' + toClosedPath(e0) + '"/>' +
+      '<path fill="#f4f6f9" d="' + toClosedPath(e1) + '"/>' +
+      '<path fill="none" stroke="#f4f6f9" stroke-width="' + sw.toFixed(2) + '" stroke-linecap="round" d="' + toOpenPath(mp) + '"/>' +
+      "</g>";
+  }
+
   function renderVectorSvg(bodyDef, state) {
     var gid = "mp-vb-" + (++uidCounter);
     var c = bodyDef.colors || ["#f5d99c", "#d9a441", "#8d6319"];
     var isOrb = Boolean(bodyDef.ring);
-    var cyFace = isOrb ? 56 : 50;
-    var face = "";
-    if (state === "sleep") {
-      face = '<path d="M37 ' + (cyFace - 1) + 'q5 3.4 10 0M53 ' + (cyFace - 1) + 'q5 3.4 10 0" fill="none" stroke="#fffdf8" stroke-width="3.1" stroke-linecap="round"/>';
-    } else if (state === "happy") {
-      face = '<path d="M37 ' + (cyFace - 2) + 'q5-5.2 10 0M53 ' + (cyFace - 2) + 'q5-5.2 10 0" fill="none" stroke="#fffdf8" stroke-width="3.3" stroke-linecap="round"/>' +
-        '<path d="M44 ' + (cyFace + 8.5) + 'q6 5.2 12 0" fill="none" stroke="#fffdf8" stroke-width="2.6" stroke-linecap="round"/>';
-    } else if (state === "working") {
-      face = '<rect x="38" y="' + (cyFace - 7) + '" width="7.2" height="12.5" rx="3.6" fill="#fffdf8"/>' +
-        '<rect x="54.8" y="' + (cyFace - 7) + '" width="7.2" height="12.5" rx="3.6" fill="#fffdf8"/>' +
-        '<circle cx="50" cy="' + (cyFace + 10.5) + '" r="2.6" fill="#fffdf8"/>';
-    } else {
-      face = '<rect x="37.6" y="' + (cyFace - 8) + '" width="7.6" height="15" rx="3.8" fill="#fffdf8"/>' +
-        '<rect x="54.8" y="' + (cyFace - 8) + '" width="7.6" height="15" rx="3.8" fill="#fffdf8"/>' +
-        '<path d="M45.2 ' + (cyFace + 11.2) + 'q4.8 3.4 9.6 0" fill="none" stroke="#fffdf8" stroke-width="2.5" stroke-linecap="round"/>';
-    }
+    var face = renderRealVectorFace(state, isOrb);
     if (isOrb) {
       var hbId = gid + "-hb", cupId = gid + "-cup", plateId = gid + "-plate", padId = gid + "-pad", shId = gid + "-sh";
       var ORB_R = 114.27, k = (33.5 / ORB_R).toFixed(4);
@@ -557,6 +889,12 @@
     .then(function (data) {
       if (!data) return;
       companionsData = data;
+      if (data.faceEngine) {
+        faceEngine = data.faceEngine;
+        decodedShapes = {};
+        var activeScene = SCENES[sceneIdx] || "fork";
+        setHeroExpression(SCENE_STATE_MAP[activeScene] || "idle", reduceMotion);
+      }
       hydrateCompanionSlots();
       renderPetParade();
     })

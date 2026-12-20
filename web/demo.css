@@ -180,23 +180,17 @@
 }
 .mp-mascot-body svg { width: 142px; height: 142px; overflow: visible; filter: drop-shadow(0 20px 34px rgba(0, 0, 0, 0.52)); }
 
-.mp-theatre[data-scene="fork"] .mp-mascot-body svg { transform: rotate(-4deg); }
-.mp-theatre[data-scene="squad"] .mp-mascot-body svg { transform: rotate(4deg); }
-.mp-theatre[data-scene="quote"] .mp-mascot-body svg { transform: rotate(-6deg); }
-.mp-theatre[data-scene="sync"] .mp-mascot-body svg { transform: rotate(5deg); }
-.mp-theatre[data-scene="vault"] .mp-mascot-body svg { transform: rotate(-3deg); }
-.mp-theatre[data-scene="pets"] .mp-mascot-body svg { transform: scale(1.06); }
-.mp-mascot-body svg { transition: transform 480ms var(--bounce); }
-
-.mp-mascot-eyes {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: mp-eye-blink 4.4s ease-in-out 0.8s infinite;
+.mp-mascot-eye {
+  fill: #f4f6f9;
+  stroke: none;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.55));
 }
-@keyframes mp-eye-blink {
-  0%, 42%, 47%, 90%, 100% { transform: scaleY(1); }
-  44.5% { transform: scaleY(0.12); }
-  93% { transform: scaleY(0.16); }
+.mp-mascot-mouth {
+  fill: none;
+  stroke: #f4f6f9;
+  stroke-linecap: round;
+  stroke-width: 7.5;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.45));
 }
 @keyframes mp-mascot-float {
   0%, 100% { transform: translateY(0); }

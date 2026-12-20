@@ -3,6 +3,7 @@
  * Generate `web/data/companions.json` from the live MusePi companion sources:
  * - All built-in 16×14 pixel pets (`pixel-pets.ts`) compiled to crisp RLE SVG paths
  * - All real vector body silhouettes (`companion-body-outlines.json` + sphere + capsule)
+ * - The real 12-shape 48-point face engine (`companion-face.ts` + `companion-motion.ts`)
  *
  * Keeps the GitHub Pages animated companion stage in exact sync with the app
  * without shipping any heavy raster spritesheets or duplicating pixel grids by hand.
@@ -13,6 +14,24 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import {
+	COMPANION_INTERACTIONS,
+	COMPANION_STATE_DIRECTION,
+	DEFAULT_DRIFT_MS,
+	driftMsForState,
+	type EyeShape,
+	FACE_BOX,
+	faceFor,
+	interactionDirection,
+	MOUTH_STROKE,
+	mouthSpecFor,
+	SPHERE_C,
+	SPHERE_R,
+} from "../packages/client-core/src/lib/companion-face.ts";
+import {
+	COMPANION_INTERACTION_MOTION,
+	COMPANION_STATE_MOTION,
+} from "../packages/client-core/src/lib/companion-motion.ts";
 import {
 	BUILTIN_PIXEL_PETS,
 	PIXEL_PET_FRAMES,
@@ -138,6 +157,77 @@ function capsulePath(cx: number, cy: number, w: number, h: number): string {
 	return `M${x0} ${y0 + r}a${r} ${r} 0 0 1 ${w} 0v${yMid}a${r} ${r} 0 0 1 -${w} 0Z`;
 }
 
+const EYE_SHAPES: readonly EyeShape[] = [
+	"open",
+	"closed",
+	"happy",
+	"half",
+	"wide",
+	"squint",
+	"tense",
+	"sad",
+	"bored",
+	"dizzy",
+	"cross",
+	"star",
+];
+
+function flattenRing(ring: Array<[number, number]>): number[] {
+	const out: number[] = [];
+	for (const [x, y] of ring) {
+		out.push(Number(x.toFixed(1)), Number(y.toFixed(1)));
+	}
+	return out;
+}
+
+function buildFaceEngine() {
+	const shapes: Record<string, { eyes: [number[], number[]]; mouth: number[] }> = {};
+	for (const shape of EYE_SHAPES) {
+		const pair = faceFor(shape);
+		shapes[shape] = {
+			eyes: [flattenRing(pair[0]), flattenRing(pair[1])],
+			mouth: mouthSpecFor(shape),
+		};
+	}
+
+	const states: Record<string, { eyes: EyeShape; drift?: EyeShape; blinkMs: number; look: number; driftMs?: number }> =
+		{};
+	for (const [state, dir] of Object.entries(COMPANION_STATE_DIRECTION)) {
+		const driftMs = driftMsForState(state);
+		states[state] = {
+			eyes: dir.eyes,
+			...(dir.drift ? { drift: dir.drift } : {}),
+			blinkMs: dir.blinkMs,
+			look: dir.look,
+			...(driftMs !== DEFAULT_DRIFT_MS ? { driftMs } : {}),
+		};
+	}
+
+	const interactions: Record<string, { eyes: EyeShape; drift?: EyeShape; blinkMs: number; look: number }> = {};
+	for (const it of COMPANION_INTERACTIONS) {
+		const dir = interactionDirection(it);
+		interactions[it] = {
+			eyes: dir.eyes,
+			...(dir.drift ? { drift: dir.drift } : {}),
+			blinkMs: dir.blinkMs,
+			look: dir.look,
+		};
+	}
+
+	return {
+		box: FACE_BOX,
+		sphereC: SPHERE_C,
+		sphereR: SPHERE_R,
+		mouthStroke: MOUTH_STROKE,
+		defaultDriftMs: DEFAULT_DRIFT_MS,
+		shapes,
+		states,
+		interactions,
+		stateMotion: COMPANION_STATE_MOTION,
+		interactionMotion: COMPANION_INTERACTION_MOTION,
+	};
+}
+
 function buildCompanionsData() {
 	const pixelPets = BUILTIN_PIXEL_PETS.map(pet => {
 		const meta = PET_EN_META[pet.id] ?? { nameEn: pet.name, tagZh: pet.description, tagEn: pet.description };
@@ -184,7 +274,7 @@ function buildCompanionsData() {
 		};
 	});
 
-	return { pixelPets, vectorBodies };
+	return { pixelPets, vectorBodies, faceEngine: buildFaceEngine() };
 }
 
 if (import.meta.main) {
@@ -193,6 +283,6 @@ if (import.meta.main) {
 	fs.writeFileSync(OUTPUT_PATH, `${JSON.stringify(data)}\n`, "utf8");
 	const bytes = fs.statSync(OUTPUT_PATH).size;
 	console.log(
-		`[site-companions] ${data.pixelPets.length} pixel pets + ${data.vectorBodies.length} vector bodies -> web/data/companions.json (${bytes} bytes)`,
+		`[site-companions] ${data.pixelPets.length} pixel pets + ${data.vectorBodies.length} vector bodies + ${Object.keys(data.faceEngine.shapes).length} face shapes -> web/data/companions.json (${bytes} bytes)`,
 	);
 }
