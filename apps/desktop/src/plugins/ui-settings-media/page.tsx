@@ -367,6 +367,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [apiKeys, setApiKeys] = useState<Record<string, string>>({});
 	const [imageModels, setImageModels] = useState<Record<string, string>>({});
 	const [videoModels, setVideoModels] = useState<Record<string, string>>({});
+	const [imageOrder, setImageOrder] = useState<string[]>([]);
 	const [videoOrder, setVideoOrder] = useState<string[]>([]);
 	const [customMedia, setCustomMedia] = useState<CustomMediaEntry[]>([]);
 	const [addOpen, setAddOpen] = useState(false);
@@ -390,11 +391,18 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			.catch(err => setError(err instanceof Error ? err.message : String(err)));
 		void rpc
 			.request<Record<string, unknown> | null>("settings.get", {
-				keys: ["providers.imageModels", "providers.videoModels", "providers.videoOrder", "providers.customMedia"],
+				keys: [
+					"providers.imageModels",
+					"providers.videoModels",
+					"providers.imageOrder",
+					"providers.videoOrder",
+					"providers.customMedia",
+				],
 			})
 			.then(values => {
 				setImageModels(toStringRecord(values?.["providers.imageModels"]));
 				setVideoModels(toStringRecord(values?.["providers.videoModels"]));
+				setImageOrder(toStringArray(values?.["providers.imageOrder"]));
 				setVideoOrder(toStringArray(values?.["providers.videoOrder"]));
 				const rawCustom = values?.["providers.customMedia"];
 				setCustomMedia(
@@ -472,6 +480,30 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		try {
 			await rpc.request("settings.set", { key: "providers.customMedia", value: next });
 			setCustomMedia(next);
+			// Clean up orphaned credentials and per-provider overrides/order entries.
+			await logoutProvider(rpc, { providerId: id }).catch(() => {});
+			if (id in imageModels) {
+				const nextImgModels = { ...imageModels };
+				delete nextImgModels[id];
+				await rpc.request("settings.set", { key: "providers.imageModels", value: nextImgModels }).catch(() => {});
+				setImageModels(nextImgModels);
+			}
+			if (id in videoModels) {
+				const nextVidModels = { ...videoModels };
+				delete nextVidModels[id];
+				await rpc.request("settings.set", { key: "providers.videoModels", value: nextVidModels }).catch(() => {});
+				setVideoModels(nextVidModels);
+			}
+			if (imageOrder.includes(id)) {
+				const nextImgOrder = imageOrder.filter(entryId => entryId !== id);
+				await rpc.request("settings.set", { key: "providers.imageOrder", value: nextImgOrder }).catch(() => {});
+				setImageOrder(nextImgOrder);
+			}
+			if (videoOrder.includes(id)) {
+				const nextVidOrder = videoOrder.filter(entryId => entryId !== id);
+				await rpc.request("settings.set", { key: "providers.videoOrder", value: nextVidOrder }).catch(() => {});
+				setVideoOrder(nextVidOrder);
+			}
 			load.current();
 		} catch (err) {
 			reportRequestFailure(t("general.save"), err);
@@ -499,17 +531,24 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		}
 	};
 
-	const moveVideoOrder = async (orderedIds: string[], index: number, delta: -1 | 1): Promise<void> => {
+	const moveProviderOrder = async (
+		kind: "image" | "video",
+		orderedIds: string[],
+		index: number,
+		delta: -1 | 1,
+	): Promise<void> => {
 		if (!rpc) return;
 		const target = index + delta;
 		if (target < 0 || target >= orderedIds.length) return;
 		const next = [...orderedIds];
 		const [item] = next.splice(index, 1);
 		next.splice(target, 0, item);
+		const key = kind === "image" ? "providers.imageOrder" : "providers.videoOrder";
 		setBusy(true);
 		try {
-			await rpc.request("settings.set", { key: "providers.videoOrder", value: next });
-			setVideoOrder(next);
+			await rpc.request("settings.set", { key, value: next });
+			if (kind === "image") setImageOrder(next);
+			else setVideoOrder(next);
 		} catch (err) {
 			reportRequestFailure(t("general.save"), err);
 		} finally {
@@ -561,6 +600,11 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		...providers.extension.filter(p => p.kind === "video"),
 	].sort(configuredFirst);
 
+	const imageById = new Map(imageProviders.map(p => [p.id, p]));
+	const orderedImageIds = [
+		...imageOrder.filter(id => imageById.has(id)),
+		...imageProviders.map(p => p.id).filter(id => !imageOrder.includes(id)),
+	];
 	const videoById = new Map(videoProviders.map(p => [p.id, p]));
 	const orderedVideoIds = [
 		...videoOrder.filter(id => videoById.has(id)),
@@ -580,12 +624,17 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	const imageReadyCount = imageProviders.filter(p => p.configured).length;
 	const videoReadyCount = videoProviders.filter(p => p.configured).length;
 
-	const videoOrderBar =
-		orderedVideoIds.length >= 2 ? (
-			<div className="gui-media-order" role="group" aria-label={t("settings.mediaVideoFallbackOrder")}>
+	const renderOrderBar = (
+		kind: "image" | "video",
+		orderedIds: string[],
+		byId: Map<string, MediaProviderEntry>,
+		ariaLabel: string,
+	): ReactNode =>
+		orderedIds.length >= 2 ? (
+			<div className="gui-media-order" role="group" aria-label={ariaLabel}>
 				<span className="gui-media-order-label">{t("settings.mediaFallbackOrder")}</span>
-				{orderedVideoIds.map((id, idx) => {
-					const entry = videoById.get(id);
+				{orderedIds.map((id, idx) => {
+					const entry = byId.get(id);
 					if (!entry) return null;
 					return (
 						<span key={id} className="gui-media-order-chip">
@@ -596,16 +645,16 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 								className="gui-media-order-btn"
 								disabled={busy || idx === 0}
 								aria-label={t("settings.mediaMoveEarlierFor", { provider: entry.label })}
-								onClick={() => void moveVideoOrder(orderedVideoIds, idx, -1)}
+								onClick={() => void moveProviderOrder(kind, orderedIds, idx, -1)}
 							>
 								←
 							</button>
 							<button
 								type="button"
 								className="gui-media-order-btn"
-								disabled={busy || idx === orderedVideoIds.length - 1}
+								disabled={busy || idx === orderedIds.length - 1}
 								aria-label={t("settings.mediaMoveLaterFor", { provider: entry.label })}
-								onClick={() => void moveVideoOrder(orderedVideoIds, idx, 1)}
+								onClick={() => void moveProviderOrder(kind, orderedIds, idx, 1)}
 							>
 								→
 							</button>
@@ -614,6 +663,9 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 				})}
 			</div>
 		) : null;
+
+	const imageOrderBar = renderOrderBar("image", orderedImageIds, imageById, t("settings.imageGenerationProviders"));
+	const videoOrderBar = renderOrderBar("video", orderedVideoIds, videoById, t("settings.mediaVideoFallbackOrder"));
 
 	return (
 		<>
@@ -647,6 +699,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 				title={t("settings.imageGenerationProviders")}
 				providers={imageProviders}
 				empty={t("settings.noImageProvidersAvailable")}
+				headerExtra={imageOrderBar}
 				modelOverrides={imageModels}
 				onModelSave={(id, nextModel) => void saveModelOverride("image", id, nextModel)}
 				onDeleteCustom={id => void deleteCustomProvider(id)}

@@ -1449,17 +1449,21 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 						const customModel = modelOverride ?? customConfig.models[0] ?? provider;
 						const endpoint = buildOpenAICompatMediaUrl(customConfig.baseUrl, "/images/generations");
 						const rawKey = await resolveApiKeyOnce(apiKey.apiKey, requestSignal);
+						const OPENAI_COMPAT_SIZE_BY_RATIO: Record<string, string> = {
+							"1:1": "1024x1024",
+							"16:9": "1536x1024",
+							"9:16": "1024x1536",
+							"4:3": "1280x960",
+							"3:4": "960x1280",
+							"3:2": "1536x1024",
+							"2:3": "1024x1536",
+						};
+						const mappedSize = params.aspect_ratio ? OPENAI_COMPAT_SIZE_BY_RATIO[params.aspect_ratio] : undefined;
 						const body: Record<string, unknown> = {
 							model: customModel,
 							prompt: assemblePrompt(params),
 							n: 1,
-							...(params.aspect_ratio === "1:1"
-								? { size: "1024x1024" }
-								: params.aspect_ratio === "16:9"
-									? { size: "1536x1024" }
-									: params.aspect_ratio === "9:16"
-										? { size: "1024x1536" }
-										: {}),
+							...(mappedSize ? { size: mappedSize } : {}),
 						};
 						const resp = await fetchImpl(endpoint, {
 							method: "POST",

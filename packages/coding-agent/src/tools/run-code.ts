@@ -178,7 +178,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		_toolCallId: string,
 		params: RunCodeToolParams,
 		signal?: AbortSignal,
-		_onUpdate?: AgentToolUpdateCallback,
+		onUpdate?: AgentToolUpdateCallback,
 		ctx?: AgentToolContext,
 	): Promise<AgentToolResult<RunCodeToolDetails>> {
 		if (!this.session) {
@@ -232,6 +232,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 					// while aggregating images/slots/videoUrl into dedicated media detail fields.
 					const { images: eventImages, videoUrl: eventVideoUrl, ...rest } = event;
 					statusEvents.push(rest);
+					let mediaChanged = false;
 					if (event.op === "generate_image") {
 						const prompt = typeof event.prompt === "string" ? event.prompt : undefined;
 						const aspectRatio = typeof event.aspectRatio === "string" ? event.aspectRatio : undefined;
@@ -256,6 +257,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 									...(aspectRatio ? { aspectRatio } : {}),
 								});
 							}
+							mediaChanged = true;
 						} else if (event.hasError) {
 							collectedSlots.push({
 								id: `img-${collectedSlots.length}`,
@@ -264,6 +266,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 								...(errMsg ? { error: errMsg } : {}),
 								...(aspectRatio ? { aspectRatio } : {}),
 							});
+							mediaChanged = true;
 						}
 					} else if (
 						(event.op === "generate_video" || event.op === "agnes_video_gen") &&
@@ -271,6 +274,19 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 						eventVideoUrl
 					) {
 						collectedVideoUrl = eventVideoUrl;
+						mediaChanged = true;
+					}
+					if (mediaChanged && onUpdate) {
+						onUpdate({
+							content: [{ type: "text", text: "" }],
+							details: {
+								durationMs: Date.now() - startedAt,
+								statusEvents: [...statusEvents],
+								...(collectedImages.length > 0 ? { images: [...collectedImages] } : {}),
+								...(collectedSlots.length > 0 ? { imageSlots: [...collectedSlots] } : {}),
+								...(collectedVideoUrl ? { videoUrl: collectedVideoUrl } : {}),
+							},
+						});
 					}
 				},
 			});
