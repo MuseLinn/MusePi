@@ -1693,7 +1693,7 @@ export function HeroComposer({
 						shellHeader={projectChipsRow}
 						petStage={
 							pet.enabled && petStageConfig.enabled && companionPlacementShowsComposer(pet.mode) ? (
-								<MultiPetStage working={beamOn} petSize={34} />
+								<MultiPetStage working={beamOn} petSize={44} />
 							) : null
 						}
 						pet={

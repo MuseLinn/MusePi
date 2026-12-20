@@ -11,7 +11,9 @@ import {
 	PET_STAGE_DAY_SLEEP_MS,
 	PET_STAGE_MAX_STACK,
 	PET_STAGE_NIGHT_SLEEP_MS,
+	resolveHabitatForSeason,
 	sampleSlingshotTrajectory,
+	SEASON_ACCESSORY_PROPS,
 	stackActorOnto,
 	stackDepthOf,
 	stepPetStage,
@@ -148,6 +150,32 @@ describe("pet-stage physics", () => {
 		expect(hits.length).toBeGreaterThanOrEqual(1);
 		expect(actors.find(a => a.id === crab.id)?.mode).toBe("thrown");
 		expect(actors.find(a => a.id === whale.id)?.stackedOn).toBeNull();
+	});
+
+	it("preserves downward slingshot aim with bank-shot bounce and maps auto habitat by season", () => {
+		// Pulling up-left (dx < 0, dy < 0) shoots down-right (vx > 0, vy > 0).
+		const downShot = computeSlingshotLaunch(-42, -38);
+		expect(downShot.vx).toBeGreaterThan(0);
+		expect(downShot.vy).toBeGreaterThan(0);
+
+		const init = createInitialPetActors(["pixel:cat"], 240);
+		const launched = launchActorThrow(init, init[0]!.id, downShot.vx, downShot.vy, 60, -34, { allowDownward: true });
+		expect(launched[0]!.vy).toBeGreaterThan(0);
+
+		// Downward trajectory hits ground y=0 then bounces upward (negative y after bounce).
+		const bank = sampleSlingshotTrajectory(60, -34, downShot.vx, downShot.vy, { thrownMinX: -120, maxX: 280, count: 10 });
+		const groundIdx = bank.findIndex(p => p.y === 0);
+		expect(groundIdx).toBeGreaterThanOrEqual(0);
+		expect(bank.slice(groundIdx + 1).some(p => p.y < 0)).toBe(true);
+
+		// Auto habitat prop tracks all 4 seasons and falls back to coffee when seasonal touches are off.
+		expect(resolveHabitatForSeason("auto", "spring")).toBe("blossom");
+		expect(resolveHabitatForSeason("auto", "summer")).toBe("cactus");
+		expect(resolveHabitatForSeason("auto", "autumn")).toBe("lantern");
+		expect(resolveHabitatForSeason("auto", "winter")).toBe("campfire");
+		expect(resolveHabitatForSeason("auto", null)).toBe("coffee");
+		expect(resolveHabitatForSeason("none", "winter")).toBeNull();
+		expect(Object.keys(SEASON_ACCESSORY_PROPS).sort()).toEqual(["autumn", "spring", "summer", "winter"]);
 	});
 });
 

@@ -25,7 +25,9 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useEffect, useState } from "react";
 
 const HABITAT_OPTIONS: Array<{ value: PetHabitatId; label: string }> = [
+	{ value: "auto", label: "跟随季节（默认）" },
 	{ value: "none", label: "无道具" },
+	{ value: "blossom", label: "春日樱盆" },
 	{ value: "campfire", label: "暖心篝火" },
 	{ value: "coffee", label: "热气咖啡" },
 	{ value: "crystal", label: "棱镜水晶" },
@@ -124,7 +126,7 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 					<div className="gui-settings-row">
 						<div className="min-w-0 flex-1">
 							<div className="gui-settings-row-label">环境道具</div>
-							<div className="gui-settings-row-desc">在舞台右侧摆放像素小摆件并附带柔和背光。</div>
+							<div className="gui-settings-row-desc">默认随四季切换（春樱/夏仙人掌/秋灯笼/冬篝火，未启用季节主题时为咖啡杯），也可固定选择。</div>
 						</div>
 						<GuiSelect<PetHabitatId>
 							ariaLabel="环境道具"

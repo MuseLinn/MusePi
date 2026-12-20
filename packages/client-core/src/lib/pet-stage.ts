@@ -1,18 +1,22 @@
 /**
- * Clean-room multi-pet composer stage physics, preferences, habitat props,
- * and winter pixel overlays (Apache-2.0, authored fresh for MusePi).
+ * Clean-room multi-pet composer stage physics, preferences, seasonal habitat
+ * props, and all-season pixel headwear overlays (Apache-2.0, authored fresh
+ * for MusePi).
  *
  * Pure state/step helpers stay DOM-free so unit tests exercise roaming,
  * leapfrog hops, tower stacking (max 5 high), squished carried faces,
- * fling anger, and day/night idle sleep deterministically.
+ * velocity-based ballistic fling & slingshot physics (including downward bank
+ * shots), collision knockback, and day/night idle sleep deterministically.
  */
+
+export type PetStageSeasonId = "spring" | "summer" | "autumn" | "winter";
 
 export const PET_STAGE_STORAGE_KEY = "musepi-gui-pet-stage-v1";
 export const PET_STAGE_CHANGED_EVENT = "musepi-pet-stage-changed";
 export const PET_STAGE_MAX_CAST = 4;
 export const PET_STAGE_MAX_STACK = 5;
-export const PET_STAGE_SLOT_WIDTH = 36;
-export const PET_STAGE_STACK_OFFSET_Y = 20;
+export const PET_STAGE_SLOT_WIDTH = 44;
+export const PET_STAGE_STACK_OFFSET_Y = 25;
 export const PET_STAGE_DAY_SLEEP_MS = 45_000;
 export const PET_STAGE_NIGHT_SLEEP_MS = 30_000;
 export const PET_STAGE_GRAVITY = 1320;
@@ -20,12 +24,15 @@ export const PET_STAGE_THROW_RESTITUTION_X = 0.58;
 export const PET_STAGE_THROW_RESTITUTION_Y = 0.42;
 export const PET_STAGE_THROW_MAX_VX = 680;
 export const PET_STAGE_THROW_MAX_VY = -560;
+export const PET_STAGE_THROW_MAX_VY_DOWN = 520;
 export const PET_STAGE_THROW_SPEED_THRESHOLD = 210;
 export const PET_SLINGSHOT_MAX_PULL = 86;
 export const PET_SLINGSHOT_POWER = 8.4;
 
 export const PET_HABITAT_IDS = [
+	"auto",
 	"none",
+	"blossom",
 	"campfire",
 	"coffee",
 	"crystal",
@@ -35,16 +42,37 @@ export const PET_HABITAT_IDS = [
 	"hourglass",
 ] as const;
 export type PetHabitatId = (typeof PET_HABITAT_IDS)[number];
+export type ConcretePetHabitatId = Exclude<PetHabitatId, "auto" | "none">;
 
 export const PRISM_SPECTRUM_IDS = ["accent", "warm", "cobalt", "iris", "amber", "mono"] as const;
 export type PrismSpectrumId = (typeof PRISM_SPECTRUM_IDS)[number];
+
+/** Default habitat mapping when `habitat === "auto"` (follows seasonal theme). */
+export const SEASON_HABITAT_MAP: Readonly<Record<PetStageSeasonId, ConcretePetHabitatId>> = {
+	spring: "blossom",
+	summer: "cactus",
+	autumn: "lantern",
+	winter: "campfire",
+};
+
+/** Resolve which concrete pixel prop to draw (or null when hidden). */
+export function resolveHabitatForSeason(
+	habitat: PetHabitatId,
+	activeSeason: PetStageSeasonId | null,
+): ConcretePetHabitatId | null {
+	if (habitat === "none") return null;
+	if (habitat === "auto") {
+		return activeSeason ? SEASON_HABITAT_MAP[activeSeason] : "coffee";
+	}
+	return habitat;
+}
 
 export interface PetStageConfig {
 	/** When true (and composer companion is enabled), render the multi-pet stage. */
 	enabled: boolean;
 	/** Up to 4 pixel pet ids perched along the composer top rim. */
 	cast: string[];
-	/** Decorative pixel prop placed at the right shoulder of the stage. */
+	/** Decorative pixel prop placed at the right shoulder (`"auto"` follows season). */
 	habitat: PetHabitatId;
 	/** Spectrum palette applied to prism rim highlights (`data-prism-spectrum`). */
 	prismSpectrum: PrismSpectrumId;
@@ -55,7 +83,7 @@ export interface PetStageConfig {
 export const DEFAULT_PET_STAGE_CONFIG: PetStageConfig = {
 	enabled: true,
 	cast: ["pixel:cat", "pixel:crab", "pixel:deepy"],
-	habitat: "campfire",
+	habitat: "auto",
 	prismSpectrum: "accent",
 	prismRim: true,
 };
@@ -160,7 +188,7 @@ export interface SlingshotLaunch {
 	power: number;
 }
 
-/** Convert a slingshot pullback vector (px) into a clamped launch velocity. */
+/** Convert a slingshot pullback vector (px) into a true inverted launch velocity. */
 export function computeSlingshotLaunch(pullDx: number, pullDy: number): SlingshotLaunch {
 	const rawX = Number.isFinite(pullDx) ? pullDx : 0;
 	const rawY = Number.isFinite(pullDy) ? pullDy : 0;
@@ -170,11 +198,12 @@ export function computeSlingshotLaunch(pullDx: number, pullDy: number): Slingsho
 	const dx = rawX * scale;
 	const dy = rawY * scale;
 	const vx = Math.max(-PET_STAGE_THROW_MAX_VX, Math.min(PET_STAGE_THROW_MAX_VX, -dx * PET_SLINGSHOT_POWER));
-	const vy = Math.max(PET_STAGE_THROW_MAX_VY, Math.min(-210, -dy * PET_SLINGSHOT_POWER));
+	// Preserve true inverted vertical angle: pulling down aims up, pulling up aims down!
+	const vy = Math.max(PET_STAGE_THROW_MAX_VY, Math.min(PET_STAGE_THROW_MAX_VY_DOWN, -dy * PET_SLINGSHOT_POWER));
 	return { dx, dy, vx, vy, power: clampedDist / PET_SLINGSHOT_MAX_PULL };
 }
 
-/** Sample dotted trajectory points using the exact same drag/gravity as `stepPetStage`. */
+/** Sample dotted trajectory points using the exact same drag/gravity & 1 bounce as `stepPetStage`. */
 export function sampleSlingshotTrajectory(
 	originX: number,
 	originY: number,
@@ -186,13 +215,14 @@ export function sampleSlingshotTrajectory(
 	const maxX = opts.maxX ?? 260;
 	const count = opts.count ?? 10;
 	const dtSec = (opts.stepMs ?? 16) / 1000;
-	const sampleEvery = opts.sampleEvery ?? 4;
+	const sampleEvery = opts.sampleEvery ?? 3;
 	const pts: Array<{ x: number; y: number }> = [];
 	let x = originX;
 	let y = originY;
 	let curVx = vx;
 	let curVy = vy;
-	for (let tick = 1; tick <= count * sampleEvery + 4 && pts.length < count; tick++) {
+	let bounces = 0;
+	for (let tick = 1; tick <= count * sampleEvery + 10 && pts.length < count; tick++) {
 		x += curVx * dtSec;
 		y += curVy * dtSec;
 		curVy += PET_STAGE_GRAVITY * dtSec;
@@ -205,8 +235,13 @@ export function sampleSlingshotTrajectory(
 			curVx = -Math.abs(curVx) * PET_STAGE_THROW_RESTITUTION_X;
 		}
 		if (y >= 0 && curVy > 0) {
+			y = 0;
 			pts.push({ x, y: 0 });
-			break;
+			if (bounces >= 1 || curVy <= 130) break;
+			bounces += 1;
+			curVy = -curVy * PET_STAGE_THROW_RESTITUTION_Y;
+			curVx *= 0.72;
+			continue;
 		}
 		if (tick % sampleEvery === 0) pts.push({ x, y });
 	}
@@ -342,11 +377,13 @@ export function launchActorThrow(
 	vy: number,
 	originX?: number,
 	originY?: number,
+	opts?: { allowDownward?: boolean },
 ): PetActorState[] {
 	const safeVx = Math.max(-PET_STAGE_THROW_MAX_VX, Math.min(PET_STAGE_THROW_MAX_VX, Number.isFinite(vx) ? vx : 0));
-	// Ensure horizontal flicks also arc gracefully off the composer rim.
-	const liftedVy = Math.min(Number.isFinite(vy) ? vy : 0, -190);
-	const safeVy = Math.max(PET_STAGE_THROW_MAX_VY, liftedVy);
+	const rawVy = Number.isFinite(vy) ? vy : 0;
+	// Slingshot bank-shots preserve downward angles; casual sideways flicks get a gentle lift.
+	const targetVy = opts?.allowDownward ? rawVy : Math.min(rawVy, -190);
+	const safeVy = Math.max(PET_STAGE_THROW_MAX_VY, Math.min(PET_STAGE_THROW_MAX_VY_DOWN, targetVy));
 	const unstacked = unstackActor(actors, actorId, originX);
 	return unstacked.map(a =>
 		a.id === actorId
@@ -612,14 +649,31 @@ function otherCanBeLeapt(neighbor: PetActorState): boolean {
 }
 
 export interface HabitatPropDef {
-	id: Exclude<PetHabitatId, "none">;
+	id: ConcretePetHabitatId;
 	glowColor: string;
 	palette: Record<string, string>;
 	rows: readonly string[];
 }
 
 /** Clean-room 10x10 pixel habitat props placed at the stage edge. */
-export const HABITAT_PROPS: Readonly<Record<Exclude<PetHabitatId, "none">, HabitatPropDef>> = {
+export const HABITAT_PROPS: Readonly<Record<ConcretePetHabitatId, HabitatPropDef>> = {
+	blossom: {
+		id: "blossom",
+		glowColor: "#f472b6",
+		palette: { p: "#f9a8d4", r: "#ec4899", y: "#fde68a", g: "#22c55e", d: "#15803d", t: "#b45309", c: "#d97706" },
+		rows: [
+			"..pp.pp...",
+			".prpyprp..",
+			"..ppppp...",
+			"....g..p..",
+			"..g.gd....",
+			"...ggg....",
+			"..ccccc...",
+			"..tccct...",
+			"...ttt....",
+			"..........",
+		],
+	},
 	campfire: {
 		id: "campfire",
 		glowColor: "#f59e0b",
@@ -741,7 +795,22 @@ export const HABITAT_PROPS: Readonly<Record<Exclude<PetHabitatId, "none">, Habit
 	},
 };
 
-/** Clean-room seasonal winter knit cap (10x4) & scarf (10x2). */
+/** Clean-room seasonal headwear pixel overlays (10x4) for all four seasons. */
+export const SPRING_BLOSSOM_PROP = {
+	palette: { p: "#f9a8d4", r: "#ec4899", y: "#fef08a", g: "#22c55e" } as Record<string, string>,
+	rows: ["...pp.pp..", "..prpyprp.", "...pp.pp..", "....ggg..."],
+};
+
+export const SUMMER_HAT_PROP = {
+	palette: { s: "#fde68a", a: "#f59e0b", c: "#fb7185", d: "#b45309" } as Record<string, string>,
+	rows: ["...ssss...", "..saaaas..", "..cccccc..", ".dddddddd."],
+};
+
+export const AUTUMN_LEAF_PROP = {
+	palette: { r: "#dc2626", o: "#ea580c", y: "#fbbf24", b: "#78350f" } as Record<string, string>,
+	rows: ["...oyro...", "..rooyro..", "...rory...", "....bb...."],
+};
+
 export const WINTER_HAT_PROP = {
 	palette: { r: "#dc2626", d: "#991b1b", w: "#f8fafc" } as Record<string, string>,
 	rows: ["...rrr..w.", "..rrrrrw..", ".rrrrrrd..", ".wwwwwwww."],
@@ -750,4 +819,13 @@ export const WINTER_HAT_PROP = {
 export const WINTER_SCARF_PROP = {
 	palette: { r: "#dc2626", g: "#f59e0b", d: "#991b1b" } as Record<string, string>,
 	rows: [".rrgrrgrr.", "..dddd..r."],
+};
+
+export const SEASON_ACCESSORY_PROPS: Readonly<
+	Record<PetStageSeasonId, { palette: Record<string, string>; rows: readonly string[] }>
+> = {
+	spring: SPRING_BLOSSOM_PROP,
+	summer: SUMMER_HAT_PROP,
+	autumn: AUTUMN_LEAF_PROP,
+	winter: WINTER_HAT_PROP,
 };

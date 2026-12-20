@@ -15,6 +15,7 @@ import { readPetBondState, recordPetInteraction, resolvePetBondLevel } from "@mu
 import {
 	applyPrismSpectrumAttributes,
 	computeSlingshotLaunch,
+	type ConcretePetHabitatId,
 	createInitialPetActors,
 	HABITAT_PROPS,
 	isNightHour,
@@ -24,13 +25,15 @@ import {
 	type PetActorState,
 	type PetHabitatId,
 	type PetStageConfig,
+	type PetStageSeasonId,
 	readPetStageConfig,
+	resolveHabitatForSeason,
 	sampleSlingshotTrajectory,
+	SEASON_ACCESSORY_PROPS,
 	stackActorOnto,
 	stepPetStage,
 	unstackActor,
 	wakeActor,
-	WINTER_HAT_PROP,
 } from "@musepi/client-core/src/lib/pet-stage";
 import {
 	BUILTIN_PIXEL_PETS,
@@ -91,10 +94,15 @@ function renderPropDataUrl(rows: readonly string[], palette: Record<string, stri
 	return svgTextToDataUrl(compilePixelFrameToSvg({ width: rows[0]?.length ?? 10, height: rows.length, palette }, rows));
 }
 
-const WINTER_HAT_URL = renderPropDataUrl(WINTER_HAT_PROP.rows, WINTER_HAT_PROP.palette);
+const SEASON_ACCESSORY_URLS: Readonly<Record<PetStageSeasonId, string>> = {
+	spring: renderPropDataUrl(SEASON_ACCESSORY_PROPS.spring.rows, SEASON_ACCESSORY_PROPS.spring.palette),
+	summer: renderPropDataUrl(SEASON_ACCESSORY_PROPS.summer.rows, SEASON_ACCESSORY_PROPS.summer.palette),
+	autumn: renderPropDataUrl(SEASON_ACCESSORY_PROPS.autumn.rows, SEASON_ACCESSORY_PROPS.autumn.palette),
+	winter: renderPropDataUrl(SEASON_ACCESSORY_PROPS.winter.rows, SEASON_ACCESSORY_PROPS.winter.palette),
+};
 
-function HabitatProp({ habitat }: { habitat: PetHabitatId }): ReactNode {
-	const def = habitat === "none" ? null : HABITAT_PROPS[habitat];
+function HabitatProp({ habitat }: { habitat: ConcretePetHabitatId | null }): ReactNode {
+	const def = habitat ? HABITAT_PROPS[habitat] : null;
 	const src = useMemo(() => (def ? renderPropDataUrl(def.rows, def.palette) : ""), [def]);
 	if (!def) return null;
 	return (
@@ -104,7 +112,7 @@ function HabitatProp({ habitat }: { habitat: PetHabitatId }): ReactNode {
 			aria-hidden="true"
 			style={{ "--gui-habitat-glow": def.glowColor } as CSSProperties}
 		>
-			<img src={src} alt="" width={28} height={28} draggable={false} />
+			<img src={src} alt="" width={32} height={32} draggable={false} />
 		</span>
 	);
 }
@@ -150,6 +158,8 @@ export interface MultiPetStageProps {
 	initialActors?: PetActorState[];
 	forceAnimate?: boolean;
 	winterOverride?: boolean;
+	/** Optional explicit season (`null` forces neutral non-seasonal appearance). */
+	seasonOverride?: PetStageSeasonId | null;
 	auroraActorId?: string | null;
 	/** Optional pinned slingshot state for visual probe / preview rendering. */
 	slingshotPreview?: { actorId: string; pullDx: number; pullDy: number } | null;
@@ -157,18 +167,28 @@ export interface MultiPetStageProps {
 
 export function MultiPetStage({
 	working = false,
-	petSize = 36,
+	petSize = 44,
 	habitatOverride,
 	initialActors,
 	forceAnimate = false,
 	winterOverride,
+	seasonOverride,
 	auroraActorId = null,
 	slingshotPreview = null,
 }: MultiPetStageProps): ReactNode {
 	const config = usePetStageConfig();
 	const seasonal = useSeasonalTouches();
-	const showWinter = winterOverride ?? (seasonal.enabled && seasonal.activeSeason === "winter");
-	const habitat = habitatOverride ?? config.habitat;
+	const activeSeason: PetStageSeasonId | null =
+		seasonOverride !== undefined
+			? seasonOverride
+			: winterOverride !== undefined
+				? winterOverride
+					? "winter"
+					: null
+				: seasonal.enabled
+					? seasonal.activeSeason
+					: null;
+	const resolvedHabitat = resolveHabitatForSeason(habitatOverride ?? config.habitat, activeSeason);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const stageWidthRef = useRef(260);
 	const thrownMinXRef = useRef(-180);
@@ -272,7 +292,7 @@ export function MultiPetStage({
 		const el = stageRef.current;
 		if (!el || typeof ResizeObserver === "undefined") return;
 		const update = (): void => {
-			stageWidthRef.current = Math.max(140, el.clientWidth - (habitat === "none" ? 8 : 34));
+			stageWidthRef.current = Math.max(160, el.clientWidth - (resolvedHabitat ? 38 : 8));
 			const frame = el.closest<HTMLElement>(".gui-composer-pet-anchor, .gui-composer-frame");
 			const extraLeft = frame ? Math.max(0, el.getBoundingClientRect().left - frame.getBoundingClientRect().left) : 180;
 			thrownMinXRef.current = -Math.min(460, Math.max(120, Math.round(extraLeft - 8)));
@@ -281,7 +301,7 @@ export function MultiPetStage({
 		const ro = new ResizeObserver(update);
 		ro.observe(el);
 		return () => ro.disconnect();
-	}, [habitat]);
+	}, [resolvedHabitat]);
 
 	// Mirror composer/transcript micro-reactions as subtle emotes on the lead companion.
 	useEffect(() => {
@@ -445,7 +465,17 @@ export function MultiPetStage({
 				setActors(prev => prev.map(a => (a.id === actor.id ? { ...a, x: sling.anchorX, yOffset: sling.anchorY } : a)));
 				return;
 			}
-			setActors(prev => launchActorThrow(prev, actor.id, pull.vx, pull.vy, sling.anchorX + pull.dx, Math.min(0, sling.anchorY + pull.dy)));
+			setActors(prev =>
+				launchActorThrow(
+					prev,
+					actor.id,
+					pull.vx,
+					pull.vy,
+					sling.anchorX + pull.dx,
+					Math.min(0, sling.anchorY + pull.dy),
+					{ allowDownward: true },
+				),
+			);
 			recordPetInteraction("toss");
 			showEmote(actor.id, "↗");
 			return;
@@ -625,8 +655,8 @@ export function MultiPetStage({
 				const pulled = Math.hypot(launch.dx, launch.dy) >= 10;
 				const forkCx = slingshot.anchorX + petSize / 2;
 				// Seat wooden fork base flush on the composer top rim (4px above stage bottom).
-				const baseY = 40;
-				const prongY = baseY - 29;
+				const baseY = 48;
+				const prongY = baseY - 32;
 				const petCx = slingshot.anchorX + launch.dx + petSize / 2;
 				const petCy = baseY + Math.min(18, slingshot.anchorY + launch.dy) - petSize * 0.42;
 				const dots = pulled
@@ -779,13 +809,14 @@ export function MultiPetStage({
 								<span>Z</span>
 							</span>
 						)}
-						{showWinter && isHatWearer && !isCarried && (
+						{activeSeason && isHatWearer && !isCarried && (
 							<img
-								src={WINTER_HAT_URL}
+								src={SEASON_ACCESSORY_URLS[activeSeason]}
 								alt=""
 								className="gui-pet-stage__hat"
-								width={22}
-								height={9}
+								data-season-accessory={activeSeason}
+								width={26}
+								height={11}
 								draggable={false}
 							/>
 						)}
@@ -798,7 +829,7 @@ export function MultiPetStage({
 					</button>
 				);
 			})}
-			<HabitatProp habitat={habitat} />
+			<HabitatProp habitat={resolvedHabitat} />
 			{petMenu && menuPet && bondLevel && (
 				<ContextMenu
 					open

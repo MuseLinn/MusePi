@@ -2324,7 +2324,7 @@ export function SessionComposer({
 				chatInput
 				petStage={
 					pet.enabled && petStageConfig.enabled && companionPlacementShowsComposer(pet.mode) ? (
-						<MultiPetStage working={working} petSize={34} />
+						<MultiPetStage working={working} petSize={44} />
 					) : null
 				}
 				pet={
