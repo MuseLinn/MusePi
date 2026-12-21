@@ -238,7 +238,6 @@ const BODY_META: Record<
 	},
 };
 
-
 /** Compile one pixel frame into color -> SVG path `d` with horizontal run-length merging. */
 function compileFramePaths(rows: string[], palette: Record<string, string>): Array<[string, string]> {
 	const byColor = new Map<string, string[]>();

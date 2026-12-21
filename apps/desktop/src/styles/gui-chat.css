@@ -6941,6 +6941,49 @@ body.gui-window-resizing .gui-header-spacer {
 	opacity: 0.5;
 }
 
+/* Body pick (设置 → 迷你界面和伙伴 → 形象): a visual radio grid of the 25 r22
+ * silhouettes — shapes read faster than names, so each tile renders the real
+ * builtin art in that body (smooth; the bead paint switch previews in the
+ * studio/capsule previews, not in every tile). */
+.gui-pet-body-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+	gap: 6px;
+	padding: 2px;
+}
+
+.gui-pet-body-tile {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	aspect-ratio: 1;
+	padding: 4px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-sunken);
+	cursor: pointer;
+	transition:
+		border-color 120ms ease-out,
+		background 120ms ease-out;
+}
+
+.gui-pet-body-tile:hover {
+	border-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+.gui-pet-body-tile--on {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.gui-pet-body-current {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+}
+
 .gui-pet-card {
 	position: relative;
 	display: flex;

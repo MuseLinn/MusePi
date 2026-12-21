@@ -30,6 +30,7 @@
  */
 
 import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
+import { PET_BODY_IDS, type PetBodyId } from "@musepi/client-core/src/lib/pet-bodies";
 
 export const COMPANION_DECOR_KEY = "musepi-gui-pet-decor";
 
@@ -42,35 +43,49 @@ export type CompanionAccessory = "none" | "note" | "headphones";
 
 export const COMPANION_ACCESSORIES: readonly CompanionAccessory[] = ["none", "note", "headphones"];
 
-/** The decoration set, resolved. Add new accessory flags here. */
+/** The builtin companion's resolved prefs. Add new keys here; storage
+ *  resolution degrades key by key (see companionDecor). */
 export interface CompanionDecor {
 	/** Crown gloss + specular sweep on the shell. On by default — see the
 	 *  module note: this is the layer that makes the ball read as lit. */
 	gloss: boolean;
 	/** The wearable accessory. `none` = bare orb. */
 	accessory: CompanionAccessory;
+	/** The r22 body silhouette for the builtin companion (desktop pet and
+	 *  composer orb). The default gold sphere; an unknown or removed id
+	 *  resolves back to it. Bot avatars carry their own body — this pref
+	 *  never overrides a bot's chosen style. */
+	body: PetBodyId;
 }
 
 /** Everything ON — the shape of a fresh install, and the resolve target
  *  for any key missing from storage. */
-export const COMPANION_DECOR_DEFAULT: CompanionDecor = { gloss: true, accessory: "none" };
+export const COMPANION_DECOR_DEFAULT: CompanionDecor = { gloss: true, accessory: "none", body: "sphere" };
 
 /** Mirror of CompanionDecor for the settings UI: one switch per flag, so the
  *  appearance section can map over it instead of hand-writing rows.
- *  `accessory` is excluded — it is a pick-one segmented control, not a
- *  boolean row (see CompanionDecorSection). */
+ *  `accessory` and `body` are excluded — they are pick-one controls, not
+ *  boolean rows (see CompanionDecorSection and the companion settings body
+ *  picker). */
 export const COMPANION_DECOR_FLAGS: readonly {
-	key: Exclude<keyof CompanionDecor, "accessory">;
+	key: Exclude<keyof CompanionDecor, "accessory" | "body">;
 	labelKey: string;
 	descKey: string;
 }[] = [{ key: "gloss", labelKey: "pet decor gloss", descKey: "pet decor gloss description" }];
-
 /** Narrow a stored value into the accessory union — an unknown string
  *  (older build, hand-edited storage) falls back to `none`. */
 function asAccessory(value: unknown): CompanionAccessory {
 	return typeof value === "string" && (COMPANION_ACCESSORIES as readonly string[]).includes(value)
 		? (value as CompanionAccessory)
 		: "none";
+}
+
+/** Narrow a stored value onto the r22 body catalogue — an unknown or
+ *  removed id (older build, hand-edited storage) falls back to the sphere. */
+export function asPetBody(value: unknown): PetBodyId {
+	return typeof value === "string" && (PET_BODY_IDS as readonly string[]).includes(value)
+		? (value as PetBodyId)
+		: "sphere";
 }
 
 /** Resolve the stored decoration set. Unknown/garbled storage degrades to
@@ -89,14 +104,10 @@ export function companionDecor(): CompanionDecor {
 		const parsed: unknown = JSON.parse(raw);
 		if (!parsed || typeof parsed !== "object") return out;
 		const rec = parsed as Record<string, unknown>;
-		for (const key of Object.keys(COMPANION_DECOR_DEFAULT) as (keyof CompanionDecor)[]) {
-			const value = rec[key];
-			if (key === "accessory") {
-				out.accessory = asAccessory(value);
-			} else if (typeof value === "boolean") {
-				out[key] = value;
-			}
-		}
+		// Key by key: a malformed value degrades alone (see module note).
+		if (typeof rec.gloss === "boolean") out.gloss = rec.gloss;
+		out.accessory = asAccessory(rec.accessory);
+		out.body = asPetBody(rec.body);
 	} catch {
 		// Unparseable — defaults already in `out`.
 	}
@@ -104,7 +115,7 @@ export function companionDecor(): CompanionDecor {
 }
 
 /** Persist one flag and notify every mounted orb. */
-export function setCompanionDecorFlag(key: keyof CompanionDecor, value: boolean): void {
+export function setCompanionDecorFlag(key: Exclude<keyof CompanionDecor, "accessory" | "body">, value: boolean): void {
 	try {
 		localStorage.setItem(COMPANION_DECOR_KEY, JSON.stringify({ ...companionDecor(), [key]: value }));
 	} catch {
@@ -117,6 +128,17 @@ export function setCompanionDecorFlag(key: keyof CompanionDecor, value: boolean)
 export function setCompanionAccessory(value: CompanionAccessory): void {
 	try {
 		localStorage.setItem(COMPANION_DECOR_KEY, JSON.stringify({ ...companionDecor(), accessory: value }));
+	} catch {
+		// Storage unavailable — the pick is a no-op this session.
+	}
+	notifyPetDecorChanged();
+}
+
+/** Persist the body pick and notify every mounted orb. An unknown id
+ *  stores the sphere fallback, never the raw value. */
+export function setCompanionBody(value: string): void {
+	try {
+		localStorage.setItem(COMPANION_DECOR_KEY, JSON.stringify({ ...companionDecor(), body: asPetBody(value) }));
 	} catch {
 		// Storage unavailable — the pick is a no-op this session.
 	}

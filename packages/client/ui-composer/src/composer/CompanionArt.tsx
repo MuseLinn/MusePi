@@ -1596,6 +1596,7 @@ export function CompanionArt({
 	gloss,
 	finish,
 	accessory,
+	body,
 	action = null,
 	direction = "left",
 	onActionEnd,
@@ -1636,6 +1637,11 @@ export function CompanionArt({
 	finish?: CompanionFinish;
 	/** Vector-builtin only wearable (companion-decor.ts). Same contract as `gloss`. */
 	accessory?: CompanionAccessory;
+	/** Vector-builtin only: r22 body silhouette. The companion's own body pref
+	 *  (companion-decor.ts `body`) for the desktop pet / settings previews; bot
+	 *  avatars pass their identity's style instead. Unknown ids fall back to
+	 *  the sphere inside Mascot. Packaged/pixel art ignores it. */
+	body?: string;
 	/** Packaged art only: one-shot atlas action, walk direction, its end. */
 	action?: CompanionArtAction | null;
 	direction?: "left" | "right";
@@ -1696,6 +1702,7 @@ export function CompanionArt({
 					gloss={gloss}
 					finish={finish}
 					accessory={accessory}
+					body={body}
 				/>
 			</div>
 		);

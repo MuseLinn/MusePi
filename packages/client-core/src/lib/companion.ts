@@ -378,6 +378,11 @@ export interface CompanionActivity {
 	 *  in the floating pet too. Carries the derived `mode`, so the pet window
 	 *  does not re-resolve the package shape. */
 	pet?: CompanionArtDescriptor;
+	/** Builtin companion body pref (companion-decor.ts `body`) — pushed like
+	 *  `scale` because the pet window cannot rely on reading localStorage
+	 *  under file://. Only the builtin vector art honours it; packaged and
+	 *  pixel pets ignore it. Unknown ids fall back to the sphere. */
+	petBody?: string;
 	/** Desktop capsule style (W480). `classic` keeps the floating body; the
 	 *  capsular styles read this on every push so a settings change lands in
 	 *  the already-open pet window without a reload. */

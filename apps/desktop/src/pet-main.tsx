@@ -276,6 +276,12 @@ function PetApp(): ReactNode {
 	// that has NO settings page of its own, so it subscribes to the same
 	// broadcast the composer/avatar do rather than receiving a prop.
 	const decor = useCompanionDecor();
+	// The body pref rides the same push as scale (cross-window localStorage
+	// is unreliable under file://); until the first push lands the decor
+	// hook's local reading applies, and an unknown pushed id falls back to
+	// the sphere inside the mascot.
+	const [pushedBody, setPushedBody] = useState<string | null>(null);
+	const petBody = pushedBody ?? decor.body;
 	const [mood, setMood] = useState<CompanionMood>("rest");
 	// The 31-state session reading pushed from the main window. Separate from
 	// `mood` for the same reason the two axes exist at all: the mood picks the
@@ -573,6 +579,7 @@ function PetApp(): ReactNode {
 			// localStorage — unreachable from here; the descriptor arrives
 			// inline, spritesheet data URL and all).
 			const pushed = companionArtFromPush(payload.pet);
+			if (typeof payload.petBody === "string" && payload.petBody) setPushedBody(payload.petBody);
 			if (pushed) setPushedPet(pushed);
 			// Main-window scheme push (the reliable path — storage events
 			// don't fire cross-window under file://).
@@ -1826,6 +1833,7 @@ function PetApp(): ReactNode {
 						kind={capsuleKind}
 						art={pet}
 						name={capsuleName}
+						body={petBody}
 						expanded={capsuleExpanded}
 						hideLabel={t("settings.petCapsuleHide")}
 						onHide={hidePet}
@@ -1917,6 +1925,7 @@ function PetApp(): ReactNode {
 									scale={sizeScale}
 									gloss={decor.gloss}
 									accessory={decor.accessory}
+									body={petBody}
 									frozen={pet.kind === "petdex" && displayMood === "hover"}
 									gazeRef={gazeRef}
 									gestureRef={gestureRef}

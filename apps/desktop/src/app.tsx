@@ -45,6 +45,7 @@ import {
 	companionStateFromSignals,
 	effectiveCompanionPlacement,
 } from "@musepi/client-core/src/lib/companion";
+import { companionDecor } from "@musepi/client-core/src/lib/companion-decor";
 import {
 	dispatchPetChanged,
 	dispatchPetInteraction,
@@ -6683,6 +6684,7 @@ function AppInner(): ReactNode {
 				// (builtin id or full package) so imported theme packages
 				// render in the floating pet (2026-09-21 regression fix).
 				void electronAPI.petActivity?.({ pet: activeCompanionArt() });
+				void electronAPI.petActivity?.({ petBody: companionDecor().body });
 			}
 			// Desktop capsular style + associated bot (W480) follow the same
 			// preference-change broadcast as visibility.
@@ -6779,6 +6781,7 @@ function AppInner(): ReactNode {
 			// The pet window (re)loaded — its localStorage carries no petdex
 			// state: re-push the active pet descriptor alongside the rest.
 			void electronAPI.petActivity?.({ pet: activeCompanionArt() });
+			void electronAPI.petActivity?.({ petBody: companionDecor().body });
 			pushPetChrome();
 		});
 		// Pet-panel commands: quick reply → the active session (same
