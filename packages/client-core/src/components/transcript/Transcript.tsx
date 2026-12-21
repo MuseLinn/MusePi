@@ -2209,6 +2209,7 @@ const EntryRow = memo(function EntryRow({
 							showTokenUsage && usageHere && !streamingLast && !failedHere && showsTurnUsage(msg);
 						const visibleBody = hasVisibleAssistantBody(msg, {
 							results,
+							active,
 							textOnly,
 							suppressThinking,
 							pending: streamingLast,

@@ -53,7 +53,7 @@ import type { RoundFold, ToolRunSummary } from "./round-collapse";
 import { ToolCard } from "./ToolCard";
 import { splitThinkingSentences } from "./thinking-sentences";
 import { type ToolActivityPolicy, toolRowHidden } from "./tool-activity-policy";
-import { resultPicturesOf } from "./tool-media";
+import { isArtifactTool, resultPicturesOf } from "./tool-media";
 import type { TurnFileChange } from "./turn-files.js";
 import { TurnFilesCard } from "./turn-files-card.js";
 import type { TurnSources } from "./turn-sources.js";
@@ -2134,9 +2134,30 @@ export function AssistantBody({
 				}
 				const act = active.get(block.id);
 				const result = results.get(block.id);
+				const livePartial =
+					!result &&
+					act?.partialResult &&
+					typeof act.partialResult === "object" &&
+					"content" in act.partialResult &&
+					Array.isArray((act.partialResult as { content?: unknown }).content)
+						? (act.partialResult as ToolResultMessage)
+						: undefined;
+				const effective = result ?? livePartial;
 				// Failures survive the setting: hiding the one call that broke
-				// turns a diagnosis into silence.
-				if (!botMessageEvent && toolRowHidden(toolPolicy, result)) continue;
+				// turns a diagnosis into silence. In bot mode (`toolPolicy.hidden`),
+				// deliverables (artifact cards, live/completed generated media, and
+				// `run_code` sub-call cards) still surface cleanly without process chrome.
+				const hiddenByPolicy = !botMessageEvent && toolRowHidden(toolPolicy, result);
+				let policyMediaOnly = false;
+				if (hiddenByPolicy) {
+					const isArtifact = isArtifactTool(block.name);
+					const isSingleImageGen = block.name === "generate_image";
+					const hasStandaloneRich =
+						resultPicturesOf(effective).length > 0 ||
+						(block.name === "run_code" && hasRunCodeStandaloneSurface(detailsRecord(effective)));
+					if (!isArtifact && !isSingleImageGen && !hasStandaloneRich) continue;
+					policyMediaOnly = !isArtifact && !(isSingleImageGen && !result);
+				}
 				const args = act?.args ?? block.arguments;
 				blocks.push(
 					<ToolCard
@@ -2156,6 +2177,7 @@ export function AssistantBody({
 						interrupted={!result && act === undefined && !pending && working !== true}
 						partialResult={act?.partialResult}
 						taskCardStyle={taskCardStyle}
+						mediaOnly={policyMediaOnly}
 						onPreviewImage={onPreviewImage}
 						renderMcpApp={renderMcpApp}
 					/>,
@@ -2215,6 +2237,7 @@ export function hasVisibleAssistantBody(
 	message: AssistantMessage,
 	opts: {
 		results: ReadonlyMap<string, ToolResultMessage>;
+		active?: ReadonlyMap<string, ActiveTool>;
 		textOnly?: boolean;
 		suppressThinking?: boolean;
 		pending?: boolean;
@@ -2252,7 +2275,19 @@ export function hasVisibleAssistantBody(
 				if (block.name === "message_bot" || block.name === "message_user") return true;
 				const produced = opts.results.get(block.id);
 				if (!toolRowHidden(opts.toolPolicy, produced)) return true;
-				if (opts.textOnly && resultPicturesOf(produced).length > 0) return true;
+				const act = opts.active?.get(block.id);
+				const livePartial =
+					!produced &&
+					act?.partialResult &&
+					typeof act.partialResult === "object" &&
+					"content" in act.partialResult &&
+					Array.isArray((act.partialResult as { content?: unknown }).content)
+						? (act.partialResult as ToolResultMessage)
+						: undefined;
+				const effective = produced ?? livePartial;
+				if (isArtifactTool(block.name) || block.name === "generate_image") return true;
+				if (resultPicturesOf(effective).length > 0) return true;
+				if (block.name === "run_code" && hasRunCodeStandaloneSurface(detailsRecord(effective))) return true;
 				break;
 			}
 			default:
