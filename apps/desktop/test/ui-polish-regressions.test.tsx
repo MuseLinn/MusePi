@@ -650,22 +650,26 @@ describe("UI polish regressions", () => {
 		rightAnchor.remove();
 	});
 
-	it("anchors command palette pointer-light to the card, keeps win32 scrim translucent, avoids clipping section titles, and idle-mounts right panel shell", () => {
+	it("anchors command palette pointer-light to the card, aligns palette/dialog chrome and win32 scrims, only scrolls on keyboard nav, and idle-mounts right panel shell", () => {
 		const settingsCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-settings.css"), "utf8");
 		const paletteBlock = settingsCss.match(/\.gui-palette \{[\s\S]*?\n\}/)?.[0] ?? "";
 		expect(paletteBlock).toContain("position: relative;");
+		expect(paletteBlock).toContain("border: 1px solid var(--glass-border);");
+		expect(paletteBlock).toContain("box-shadow: var(--glass-shadow);");
 
 		const fallbackCss = readFileSync(
 			resolve(import.meta.dir, "../../../packages/client-core/src/styles/overlay-fallback.css"),
 			"utf8",
 		);
-		expect(fallbackCss).toContain('[data-platform="win32"] .gui-palette-backdrop');
-		expect(fallbackCss).not.toMatch(/\[data-platform="win32"\] :is\([^)]*\.gui-palette-backdrop[^)]*\)/);
+		expect(fallbackCss).toMatch(
+			/\[data-platform="win32"\] :is\([^)]*\.gui-dialog-backdrop[^)]*\.gui-palette-backdrop[^)]*\)\s*\{\s*background-color: color-mix/,
+		);
 
 		const paletteTsx = readFileSync(
 			resolve(import.meta.dir, "../src/plugins/settings-shell/CommandPalette.tsx"),
 			"utf8",
 		);
+		expect(paletteTsx).toContain("if (!scrollActiveIntoViewRef.current) return;");
 		expect(paletteTsx).toContain("if (active === 0) {\n\t\t\tlist.scrollTop = 0;");
 
 		const chatViewTsx = readFileSync(

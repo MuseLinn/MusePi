@@ -69,16 +69,19 @@
 	background-color: var(--color-surface-raised);
 }
 
-[data-platform="win32"] :is(.gui-dialog-backdrop, .gui-task-modal, .gui-cap-drawer-backdrop, .gui-skill-market-dialog-backdrop, .ag-drawer-backdrop, .ss-backdrop, .gui-sketch-veil, .gui-board-focus, .tr-img-lb-backdrop, .gui-onboarding-backdrop, .gui-global-pause--active) {
-	background-color: var(--color-bg);
+/* Modal, drawer, and command-palette scrims on Windows share one translucent
+ * veil (backdrop-filter: none avoids DWM blur burn while keeping workspace
+ * context visible consistently across every dialog). */
+[data-platform="win32"] :is(.gui-dialog-backdrop, .gui-task-modal, .gui-palette-backdrop, .gui-cap-drawer-backdrop, .gui-skill-market-dialog-backdrop, .ag-drawer-backdrop, .ss-backdrop, .gui-sketch-veil, .gui-board-focus) {
+	background-color: color-mix(in oklab, var(--color-bg) 56%, transparent);
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
 }
 
-/* Command palette keeps a soft translucent scrim on Windows (no backdrop-filter
- * blur cost, while keeping the workspace context subtly visible behind it). */
-[data-platform="win32"] .gui-palette-backdrop {
-	background-color: color-mix(in oklab, var(--color-bg) 56%, transparent);
+/* Full-screen takeover surfaces (lightbox, onboarding primer, global pause)
+ * stay opaque on Windows. */
+[data-platform="win32"] :is(.tr-img-lb-backdrop, .gui-onboarding-backdrop, .gui-global-pause--active) {
+	background-color: var(--color-bg);
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
 }

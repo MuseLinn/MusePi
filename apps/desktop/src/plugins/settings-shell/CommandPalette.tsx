@@ -88,6 +88,11 @@ export function CommandPalette({
 	const [rows, setRows] = useState<SearchRow[] | null>(null);
 	const [searching, setSearching] = useState(false);
 	const [active, setActive] = useState(0);
+	// Only keyboard navigation (↑/↓) may scroll the active row into view.
+	// Running scrollIntoView on mouse hover causes hovering near the top/bottom
+	// edge (especially with scroll-margin) to shift rows under the cursor and
+	// trigger a runaway hover-scroll loop.
+	const scrollActiveIntoViewRef = useRef(false);
 	const listRef = useRef<HTMLDivElement | null>(null);
 	const inputRef = useRef<HTMLInputElement | null>(null);
 	// Stay mounted through the exit (Pop/DialogFrame parity): the parent
@@ -216,6 +221,7 @@ export function CommandPalette({
 				const count = listRef.current?.querySelectorAll("[data-palette-row]").length ?? 0;
 				if (count === 0) return;
 				const delta = e.key === "ArrowDown" ? 1 : -1;
+				scrollActiveIntoViewRef.current = true;
 				setActive(n => (n + delta + count) % count);
 			}
 		};
@@ -389,6 +395,8 @@ export function CommandPalette({
 		setActive(current => Math.max(0, Math.min(current, items.length - 1)));
 	}, [items.length]);
 	useEffect(() => {
+		if (!scrollActiveIntoViewRef.current) return;
+		scrollActiveIntoViewRef.current = false;
 		const list = listRef.current;
 		if (!list) return;
 		// Row 0 sits directly below the first section heading ("建议"); calling
@@ -400,6 +408,9 @@ export function CommandPalette({
 		}
 		list.querySelector<HTMLElement>(`[data-palette-row="${active}"]`)?.scrollIntoView({ block: "nearest" });
 	}, [active]);
+	useEffect(() => {
+		if (open && listRef.current) listRef.current.scrollTop = 0;
+	}, [open, tab, queryText]);
 
 	// Row index per section, computed once: a filtered section shrinks without
 	// renumbering the ones after it.
@@ -512,7 +523,10 @@ export function CommandPalette({
 													tabIndex={-1}
 													data-palette-row={idx}
 													className={`gui-palette-row${active === idx ? " gui-palette-row--active" : ""}`}
-													onMouseEnter={() => setActive(idx)}
+													onMouseEnter={() => {
+														scrollActiveIntoViewRef.current = false;
+														setActive(idx);
+													}}
 													onClick={() => run(row.fn)}
 												>
 													<Icon name={row.icon as never} className="h-4 w-4 flex-shrink-0" />

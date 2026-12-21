@@ -6754,32 +6754,29 @@
 	max-height: min(68vh, 540px);
 	display: flex;
 	flex-direction: column;
-	border: 1px solid color-mix(in oklab, var(--glass-border, var(--border)) 95%, transparent);
+	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-2xl);
 	background: var(--glass-bg-strong);
 	/* Dialog-tier glass (the thick rung, same as .gui-dialog): the standard
 	   rung read as a flat dark card over the page. */
 	backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--gui-glass-saturate));
 	-webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--gui-glass-saturate));
-	box-shadow:
-		0 24px 64px rgba(0, 0, 0, 0.44),
-		0 6px 20px rgba(0, 0, 0, 0.24),
-		inset 0 1px 0 color-mix(in oklab, white 10%, transparent);
+	box-shadow: var(--glass-shadow);
 	overflow: hidden;
 	/* Two-phase enter (useTwoPhaseEnter): pending at opacity 0, --entered
-	 * plays gui-menu-in next frame; --closing plays the exit while the
-	 * host keeps the palette mounted (Pop/DialogFrame parity). */
+	 * plays gui-dialog-in next frame; --closing plays gui-dialog-out while the
+	 * host keeps the palette mounted (DialogFrame parity). */
 	opacity: 0;
 	transform-origin: top center;
 }
 
 .gui-palette--entered {
 	opacity: 1;
-	animation: gui-menu-in var(--gui-motion-menu-in) var(--spring);
+	animation: gui-dialog-in 240ms var(--spring-liquid, var(--spring));
 }
 
 .gui-palette--closing {
-	animation: gui-menu-out var(--gui-motion-menu-out) ease-in forwards;
+	animation: gui-dialog-out 140ms ease forwards;
 }
 
 /* Closing through the capsule's shared-surface morph (W470): the palette
@@ -12280,12 +12277,115 @@ body.gui-resizing {
  * only — a class-level `inset` would fight the inline `width`/`height` and
  * silently depend on which of `right`/`width` the cascade drops. */
 .gui-browser-control-frame {
-	border: 2px solid var(--color-accent);
+	overflow: hidden;
+	border: 1.5px solid color-mix(in oklab, var(--color-accent) 42%, transparent);
 	border-radius: var(--radius-lg);
-	box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent) 18%, transparent), 0 8px 32px color-mix(in oklab, var(--color-accent) 12%, transparent);
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 16%, transparent),
+		0 8px 32px color-mix(in oklab, var(--color-accent) 12%, transparent);
 	pointer-events: none;
 	animation: gui-browser-control-in 190ms var(--spring-liquid);
-	transition: border-color 160ms ease, box-shadow 160ms ease;
+	transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+/* Luminous rotating spectrum border + bloom (kimi-code BrowserControlSurface
+ * parity): active during model execution (`data-browser-phase="operating"`),
+ * softly dimmed while holding between tool calls. */
+.gui-browser-control-bloom,
+.gui-browser-control-edge {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	pointer-events: none;
+}
+
+.gui-browser-control-bloom {
+	filter: blur(10px);
+	opacity: 0.42;
+	transition: opacity 260ms ease-out;
+}
+
+.gui-browser-control-edge {
+	overflow: hidden;
+	mask:
+		linear-gradient(#000 0 0) content-box exclude,
+		linear-gradient(#000 0 0);
+	-webkit-mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask-composite: exclude;
+}
+
+.gui-browser-control-band {
+	padding: 5px;
+}
+
+.gui-browser-control-line {
+	padding: 2px;
+	opacity: 0.88;
+	transition: opacity 260ms ease-out;
+}
+
+.gui-browser-control-spectrum {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 200vmax;
+	aspect-ratio: 1;
+	background: conic-gradient(
+		from 0deg,
+		color-mix(in oklab, var(--color-accent) 92%, #38bdf8),
+		#38bdf8,
+		color-mix(in oklab, var(--color-accent) 55%, #a78bfa),
+		color-mix(in oklab, var(--color-accent) 28%, transparent),
+		color-mix(in oklab, var(--color-accent) 92%, #38bdf8)
+	);
+	transform: translate(-50%, -50%);
+	animation: gui-browser-control-spectrum 4.2s linear infinite;
+}
+
+.gui-browser-control-frame[data-browser-phase="holding"] .gui-browser-control-bloom {
+	opacity: 0.16;
+}
+
+.gui-browser-control-frame[data-browser-phase="holding"] .gui-browser-control-line {
+	opacity: 0.48;
+}
+
+.gui-browser-control-frame[data-browser-phase="holding"] .gui-browser-control-spectrum {
+	animation-duration: 9s;
+}
+
+.gui-browser-control-frame[data-blocked="true"] .gui-browser-control-bloom,
+.gui-browser-control-frame[data-blocked="true"] .gui-browser-control-line {
+	opacity: 0;
+}
+
+/* Single-pass luminous scan wave on read/screenshot/inspect actions. */
+.gui-browser-control-scan {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0;
+	height: 84px;
+	border-bottom: 1.5px solid color-mix(in oklab, #38bdf8 78%, var(--color-accent));
+	background: linear-gradient(
+		to bottom,
+		transparent,
+		color-mix(in oklab, var(--color-accent) 16%, transparent) 72%,
+		color-mix(in oklab, #38bdf8 26%, transparent)
+	);
+	pointer-events: none;
+	animation: gui-browser-control-scan 780ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+body.gui-resizing .gui-browser-control-bloom,
+body.gui-resizing .gui-browser-control-line,
+body.gui-window-resizing .gui-browser-control-bloom,
+body.gui-window-resizing .gui-browser-control-line {
+	opacity: 0;
+	transition: none;
 }
 
 /* The page belongs to the agent while it drives this tab: this layer is the
@@ -12305,24 +12405,41 @@ body.gui-resizing {
 	position: absolute;
 	left: 50%;
 	bottom: 12px;
+	z-index: 2;
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	width: max-content;
 	max-width: calc(100% - 24px);
-	padding: 8px 9px;
-	border: 1px solid var(--glass-border);
+	padding: 8px 10px;
 	border-radius: 999px;
-	background: color-mix(in oklab, var(--bg-overlay) var(--gui-glass-overlay), transparent);
-	box-shadow: var(--glass-shadow);
 	color: var(--color-text);
 	transform: translateX(-50%);
 	pointer-events: none;
 }
 
 .gui-browser-control-leading {
+	position: relative;
 	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
 	color: var(--color-accent);
+}
+
+.gui-browser-control-pulse {
+	position: absolute;
+	right: -2px;
+	bottom: -2px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--color-accent);
+	box-shadow: 0 0 0 1.5px var(--color-surface-raised);
+}
+
+.gui-browser-control-frame[data-browser-phase="operating"] .gui-browser-control-pulse {
+	animation: gui-browser-control-pulse 1.4s ease-out infinite;
 }
 
 .gui-browser-control-copy {
@@ -12338,7 +12455,7 @@ body.gui-resizing {
 }
 
 .gui-browser-control-summary {
-	max-width: 160px;
+	max-width: 180px;
 	overflow: hidden;
 	color: var(--color-text-muted);
 	font-size: 9.5px;
@@ -12350,6 +12467,7 @@ body.gui-resizing {
 	color: var(--color-text-muted);
 	font-family: ui-monospace, "SF Mono", "Cascadia Mono", monospace;
 	font-size: 10px;
+	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
 
@@ -12368,6 +12486,7 @@ body.gui-resizing {
 	font-weight: 650;
 	white-space: nowrap;
 	pointer-events: auto;
+	transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .gui-browser-control-takeover:hover:not(:disabled) {
@@ -12411,13 +12530,19 @@ body.gui-resizing {
 }
 
 .gui-browser-control-frame[data-blocked="true"] .gui-browser-control-card {
-	border-color: color-mix(in oklab, var(--color-danger) 55%, transparent);
+	--glass-pane-tint: color-mix(in srgb, var(--color-danger) 14%, var(--glass-pane-tint-step));
+	--glass-pane-band: color-mix(in srgb, var(--color-danger) 35%, var(--glass-pane-band-plain));
 	animation: gui-browser-control-deny 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
 .gui-browser-control-frame[data-blocked="true"] .gui-browser-control-leading,
 .gui-browser-control-frame[data-blocked="true"] .gui-browser-control-title {
 	color: var(--color-danger);
+}
+
+.gui-browser-control-frame[data-blocked="true"] .gui-browser-control-pulse {
+	background: var(--color-danger);
+	animation: none;
 }
 
 .gui-browser-control-frame[data-browser-control="closing"] {
@@ -12439,6 +12564,44 @@ body.gui-resizing {
 	to {
 		opacity: 1;
 		transform: translateY(0);
+	}
+}
+
+@keyframes gui-browser-control-spectrum {
+	to {
+		transform: translate(-50%, -50%) rotate(360deg);
+	}
+}
+
+@keyframes gui-browser-control-scan {
+	from {
+		transform: translateY(-100%);
+		opacity: 1;
+	}
+	85% {
+		opacity: 1;
+	}
+	to {
+		transform: translateY(100vh);
+		opacity: 0;
+	}
+}
+
+@keyframes gui-browser-control-pulse {
+	0% {
+		box-shadow:
+			0 0 0 1.5px var(--color-surface-raised),
+			0 0 0 2px color-mix(in oklab, var(--color-accent) 65%, transparent);
+	}
+	70% {
+		box-shadow:
+			0 0 0 1.5px var(--color-surface-raised),
+			0 0 0 7px transparent;
+	}
+	100% {
+		box-shadow:
+			0 0 0 1.5px var(--color-surface-raised),
+			0 0 0 7px transparent;
 	}
 }
 
@@ -12477,8 +12640,15 @@ body.gui-resizing {
 	}
 }
 
-.gui-motion-off .gui-browser-control-frame {
+.gui-motion-off .gui-browser-control-frame,
+.gui-motion-off .gui-browser-control-spectrum,
+.gui-motion-off .gui-browser-control-scan,
+.gui-motion-off .gui-browser-control-pulse {
 	animation: none;
+}
+
+.gui-motion-off .gui-browser-control-scan {
+	display: none;
 }
 
 .gui-motion-off .gui-browser-control-frame[data-blocked="true"] .gui-browser-control-card {
@@ -12486,8 +12656,14 @@ body.gui-resizing {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-browser-control-frame {
+	.gui-browser-control-frame,
+	.gui-browser-control-spectrum,
+	.gui-browser-control-pulse {
 		animation: none;
+	}
+
+	.gui-browser-control-scan {
+		display: none;
 	}
 
 	/* The refusal still reads: the danger border and copy stay, only the
