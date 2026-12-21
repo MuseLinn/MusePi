@@ -9,7 +9,8 @@
  * true-union polygon.
  *
  * The product state table stays at 31 entries. This module does not add a
- * note series, custom shapes, or the square / hex / house silhouettes.
+ * note series or custom shapes; the full r22 body set (square / hex / house
+ * included) lives in the outlines catalog.
  */
 import { COMPANION_BODY_OUTLINES, type CompanionBodyOutline } from "./companion-body-outlines-data";
 
@@ -107,8 +108,8 @@ function registerOutline(outline: CompanionBodyOutline): void {
 	});
 }
 
-// Default gold sphere and the analytic capsule; remaining C3 outlines
-// come from the approved preview (square / hex / house and notes omitted).
+// Default gold sphere and the analytic capsule; the remaining r22 bodies
+// come from the approved preview outlines (the note family stays omitted).
 registerBody({ name: "sphere", poly: ellipsePoly(1, 1, 128), kind: "solid", gazeShapeMul: 1 });
 registerBody({ name: "capsule", poly: capsulePoly(0.78, 1.08, 128), kind: "balls", gazeShapeMul: 1 });
 for (const outline of COMPANION_BODY_OUTLINES) registerOutline(outline);
