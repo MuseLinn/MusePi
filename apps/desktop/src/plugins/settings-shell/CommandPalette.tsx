@@ -1,17 +1,18 @@
 import type { RpcClient } from "@musepi/client-core";
 import { type TranslationKey, t, tLoose } from "@musepi/client-core";
+import { Segmented, type SegmentedOption } from "@musepi/client-core/src/components/shell/Segmented";
 import { tFor } from "@musepi/client-core/src/i18n/index";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { matchSettingRows, useSettingSearchRows } from "@musepi/client-core/src/lib/settings-search";
 import { TextSearchIndex } from "@musepi/client-core/src/lib/text-search";
 import { useFocusTrap } from "@musepi/client-core/src/lib/use-focus-trap";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
+import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { HeightMorph, Icon, shortcutLabel } from "@musepi/client-ui-primitives";
 import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
-import { ListChecks as ListChecksIconData, Menu as MenuIconData, Rocket as RocketIconData } from "lucide";
-import { MorphIcon } from "morphicons/react";
+import { LayoutGrid, MessageSquare, Rocket, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -29,6 +30,29 @@ interface SearchRow {
 	label: string;
 	count: number;
 	snippet: string;
+}
+
+/** Highlight matched query tokens inline without breaking fuzzy matches. */
+function highlightMatch(text: string, query: string): ReactNode {
+	const tokens = query
+		.trim()
+		.split(/\s+/)
+		.filter(Boolean)
+		.sort((a, b) => b.length - a.length);
+	if (tokens.length === 0) return text;
+	const escaped = tokens.map(tok => tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+	const re = new RegExp(`(${escaped.join("|")})`, "gi");
+	const parts = text.split(re);
+	if (parts.length === 1) return text;
+	return parts.map((part, i) =>
+		i % 2 === 1 ? (
+			<mark key={i} className="gui-palette-mark">
+				{part}
+			</mark>
+		) : (
+			part
+		),
+	);
 }
 
 /**
@@ -223,6 +247,12 @@ export function CommandPalette({
 				const delta = e.key === "ArrowDown" ? 1 : -1;
 				scrollActiveIntoViewRef.current = true;
 				setActive(n => (n + delta + count) % count);
+			} else if ((e.key === "Home" || e.key === "End") && !inputRef.current?.value) {
+				const count = listRef.current?.querySelectorAll("[data-palette-row]").length ?? 0;
+				if (count === 0) return;
+				e.preventDefault();
+				scrollActiveIntoViewRef.current = true;
+				setActive(e.key === "Home" ? 0 : count - 1);
 			}
 		};
 		document.addEventListener("keydown", onKey);
@@ -244,7 +274,10 @@ export function CommandPalette({
 		/** Every language the label was declared in; a query in either one finds
 		 *  the row, so a command keeps its name across a UI language switch. */
 		terms?: readonly string[];
+		/** Keyboard shortcut keycap (formatted with shortcutLabel). */
 		hint?: string;
+		/** Metadata pill (e.g. settings section label or message match count). */
+		tag?: string;
 		snippet?: string;
 		fn(): void;
 	}
@@ -332,7 +365,7 @@ export function CommandPalette({
 		return ranked.slice(0, 12).map(({ row }) => ({
 			icon: "chat-1",
 			label: row.label || untitled,
-			hint: row.count > 0 ? String(row.count) : undefined,
+			tag: row.count > 0 ? String(row.count) : undefined,
 			snippet: row.snippet || undefined,
 			fn: () => onSelectSession(row.sessionId),
 		}));
@@ -352,7 +385,7 @@ export function CommandPalette({
 			items.push({
 				icon: item.icon,
 				label: item.label,
-				hint: t("settings.settings"),
+				tag: t("settings.settings"),
 				fn: () => onOpenSetting(item.id, ""),
 			});
 		}
@@ -360,7 +393,7 @@ export function CommandPalette({
 			items.push({
 				icon: "settings-3",
 				label: tLoose(row.label),
-				hint: pageLabels.get(row.section) ?? t("settings.settings"),
+				tag: pageLabels.get(row.section) ?? t("settings.settings"),
 				snippet: row.description ? tLoose(row.description) : undefined,
 				fn: () => onOpenSetting(row.section, row.key),
 			});
@@ -374,23 +407,43 @@ export function CommandPalette({
 	const matchItems = (items: readonly PaletteItem[]): PaletteItem[] => [
 		...new TextSearchIndex(items, item => ({ fuzzy: item.terms ?? [item.label] })).search(queryText),
 	];
+	const actionRows = matchItems(actions);
+	const panelRows = matchItems(panels);
+	const moreRows = matchItems(more);
+	const actionTotal = actionRows.length + panelRows.length + moreRows.length + settingItems.length;
+	const sessionTotal = sessionRows.length;
+	const allTotal = actionTotal + sessionTotal;
+	const tabOptions: SegmentedOption<PaletteTab>[] = [
+		{ value: "all", label: t("tools.all"), icon: LayoutGrid, badge: queryText && allTotal > 0 ? allTotal : undefined },
+		{
+			value: "actions",
+			label: t("general.actions"),
+			icon: Rocket,
+			badge: queryText && actionTotal > 0 ? actionTotal : undefined,
+		},
+		{
+			value: "sessions",
+			label: t("general.sessions"),
+			icon: MessageSquare,
+			badge: queryText && sessionTotal > 0 ? sessionTotal : undefined,
+		},
+	];
+
 	const sections: { title: string; rows: PaletteItem[] }[] = [];
 	if (tab !== "sessions") {
-		const actionRows = matchItems(actions);
-		const panelRows = matchItems(panels);
-		const moreRows = matchItems(more);
 		if (actionRows.length > 0) sections.push({ title: t("general.suggestions"), rows: actionRows });
 		if (panelRows.length > 0) sections.push({ title: t("general.panels"), rows: panelRows });
 		if (moreRows.length > 0) sections.push({ title: t("general.moreActions"), rows: moreRows });
 		if (settingItems.length > 0) sections.push({ title: t("settings.settings"), rows: settingItems });
 	}
-	if (tab !== "actions") {
+	if (tab !== "actions" && sessionRows.length > 0) {
 		sections.push({
 			title: queryText ? t("general.sessions") : t("general.recentSessions"),
 			rows: sessionRows,
 		});
 	}
 	const items = sections.flatMap(section => section.rows);
+	const rowThumb = useSlidingThumb(open && items[active] ? `${tab}:${queryText}:${active}:${items.length}` : null);
 	useEffect(() => {
 		setActive(current => Math.max(0, Math.min(current, items.length - 1)));
 	}, [items.length]);
@@ -450,7 +503,7 @@ export function CommandPalette({
 				}}
 			>
 				<div className="gui-palette-search">
-					<Icon name="search" className="h-4 w-4 flex-shrink-0 text-[var(--color-text-faint)]" />
+					<Search className="gui-palette-search-icon h-4 w-4" aria-hidden="true" />
 					<input
 						ref={inputRef}
 						role="combobox"
@@ -464,87 +517,121 @@ export function CommandPalette({
 						spellCheck={false}
 						autoComplete="off"
 					/>
+					{query && (
+						<button
+							type="button"
+							tabIndex={-1}
+							className="gui-palette-clear"
+							aria-label={t("settings.clear")}
+							onClick={() => {
+								setQuery("");
+								setSeed("");
+								inputRef.current?.focus();
+							}}
+						>
+							<X className="h-3.5 w-3.5" aria-hidden="true" />
+						</button>
+					)}
 					<kbd className="gui-palette-esc" aria-hidden="true">
 						Esc
 					</kbd>
 				</div>
-				<div className="gui-palette-tabs">
-					{(["all", "actions", "sessions"] as PaletteTab[]).map(id => (
-						<button
-							key={id}
-							type="button"
-							className={`gui-palette-tab${tab === id ? " gui-palette-tab--active" : ""}`}
-							onClick={() => {
-								setTab(id);
-								setActive(0);
-							}}
-						>
-							<MorphIcon
-								icon={id === "all" ? MenuIconData : id === "actions" ? RocketIconData : ListChecksIconData}
-								size={14}
-								spring="snappy"
-								reducedMotion="user"
-								className="h-3.5 w-3.5"
-							/>
-							<span>
-								{id === "all"
-									? t("tools.all")
-									: id === "actions"
-										? t("general.actions")
-										: t("general.sessions")}
-							</span>
-						</button>
-					))}
+				<div className="gui-palette-bar">
+					<Segmented
+						value={tab}
+						options={tabOptions}
+						className="gui-palette-seg"
+						ariaLabel={t("settings.search")}
+						onChange={next => {
+							setTab(next);
+							setActive(0);
+						}}
+					/>
 				</div>
 				<div className="gui-scroll-frame gui-palette-frame">
-					<div className="gui-palette-body" id="gui-palette-listbox" role="listbox" ref={listRef}>
+					<div
+						className="gui-palette-body"
+						id="gui-palette-listbox"
+						role="listbox"
+						ref={listRef}
+						onScroll={rowThumb.onScroll}
+					>
 						{/* 高度形变 (HeightMorph): a tab switch morphs the panel from the
 						 * old body height, instead of snapping to the new one. Only the
 						 * tab is the morph key — typing already streams rows in, and a
 						 * height spring per keystroke would read as jitter. */}
 						<HeightMorph morphKey={tab}>
-							{sections.map((section, sectionIndex) => (
-								<div className="gui-palette-section" key={section.title}>
-									<div className="gui-palette-section-title">{section.title}</div>
-									{section.rows.length === 0 ? (
-										queryText ? (
-											<div className="gui-palette-empty">{searching ? "…" : t("general.noResults")}</div>
-										) : null
-									) : (
-										section.rows.map((row, rowIndex) => {
-											const idx = sectionOffsets[sectionIndex] + rowIndex;
-											return (
-												<button
-													key={`${row.label}-${idx}`}
-													type="button"
-													role="option"
-													id={`gui-palette-option-${idx}`}
-													aria-selected={active === idx}
-													tabIndex={-1}
-													data-palette-row={idx}
-													className={`gui-palette-row${active === idx ? " gui-palette-row--active" : ""}`}
-													onMouseEnter={() => {
-														scrollActiveIntoViewRef.current = false;
-														setActive(idx);
-													}}
-													onClick={() => run(row.fn)}
-												>
-													<Icon name={row.icon as never} className="h-4 w-4 flex-shrink-0" />
-													<span className="min-w-0 flex-1">
-														<span className="block truncate text-left">{row.label}</span>
-														{row.snippet && (
-															<span className="block truncate text-left text-[11.5px] text-[var(--color-text-faint)]">
-																{row.snippet}
-															</span>
-														)}
-													</span>
-													{row.hint && <span className="gui-palette-kbd">{shortcutLabel(row.hint)}</span>}
-												</button>
-											);
-										})
+							{sections.length === 0 ? (
+								<div className="gui-palette-empty">
+									<Search className="gui-palette-empty-icon h-5 w-5" aria-hidden="true" />
+									<span>{searching ? "…" : t("general.noResults")}</span>
+									{queryText && !searching && (
+										<button
+											type="button"
+											tabIndex={-1}
+											className="gui-palette-empty-reset"
+											onClick={() => {
+												setQuery("");
+												setSeed("");
+												setTab("all");
+												inputRef.current?.focus();
+											}}
+										>
+											{t("settings.clear")}
+										</button>
 									)}
 								</div>
-							))}
+							) : (
+								<div className="gui-palette-list" ref={rowThumb.setRoot}>
+									<span className="gui-slide-thumb gui-palette-thumb" ref={rowThumb.thumbRef} aria-hidden="true" />
+									{sections.map((section, sectionIndex) => (
+										<div className="gui-palette-section" key={section.title}>
+											<div className="gui-palette-section-title">
+												<span>{section.title}</span>
+												<span className="gui-palette-section-count">{section.rows.length}</span>
+											</div>
+											{section.rows.map((row, rowIndex) => {
+												const idx = sectionOffsets[sectionIndex] + rowIndex;
+												const isActive = active === idx;
+												return (
+													<button
+														key={`${row.label}-${idx}`}
+														type="button"
+														role="option"
+														id={`gui-palette-option-${idx}`}
+														aria-selected={isActive}
+														tabIndex={-1}
+														data-palette-row={idx}
+														data-thumb-active={isActive ? "" : undefined}
+														className={`gui-palette-row${isActive ? " gui-palette-row--active" : ""}`}
+														onMouseEnter={() => {
+															scrollActiveIntoViewRef.current = false;
+															setActive(idx);
+														}}
+														onClick={() => run(row.fn)}
+													>
+														<span className="gui-palette-row-icon" aria-hidden="true">
+															<Icon name={row.icon as never} className="h-3.5 w-3.5" />
+														</span>
+														<span className="min-w-0 flex-1">
+															<span className="gui-palette-row-label block truncate text-left">
+																{highlightMatch(row.label, queryText)}
+															</span>
+															{row.snippet && (
+																<span className="gui-palette-row-snippet block truncate text-left">
+																	{highlightMatch(row.snippet, queryText)}
+																</span>
+															)}
+														</span>
+														{row.tag && <span className="gui-palette-tag">{row.tag}</span>}
+														{row.hint && <span className="gui-palette-kbd">{shortcutLabel(row.hint)}</span>}
+													</button>
+												);
+											})}
+										</div>
+									))}
+								</div>
+							)}
 						</HeightMorph>
 					</div>
 					<ScrollEdgeBlur edge="top" />

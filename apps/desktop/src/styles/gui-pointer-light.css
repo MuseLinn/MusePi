@@ -301,7 +301,8 @@
 		.gui-action-toast-pane,
 		.gui-update-toast-pane,
 		.gui-btw-card,
-		.gui-suggest-chip
+		.gui-suggest-chip,
+		.gui-agent-island-body
 	) {
 	isolation: isolate;
 }
@@ -317,7 +318,8 @@
 		.gui-action-toast-pane,
 		.gui-update-toast-pane,
 		.gui-btw-card,
-		.gui-suggest-chip
+		.gui-suggest-chip,
+		.gui-agent-island-body
 	)::before {
 	content: "";
 	position: absolute;
@@ -325,7 +327,9 @@
 	border-radius: inherit;
 	padding: 1.5px;
 	pointer-events: none;
-	z-index: 3;
+	/* Float above internal sticky headers, footers, and ScrollEdgeBlur bands
+	 * (z-index: 5) so the 1.5px perimeter rim glow stays crisp all around. */
+	z-index: 20;
 	opacity: var(--gui-ptr-edge-a, 0);
 	background: radial-gradient(
 		260px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
@@ -356,7 +360,8 @@
 		.gui-action-toast-pane,
 		.gui-update-toast-pane,
 		.gui-btw-card,
-		.gui-suggest-chip
+		.gui-suggest-chip,
+		.gui-agent-island-body
 	)::before {
 	background: radial-gradient(
 		260px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
@@ -397,7 +402,8 @@
 		.gui-action-toast-pane,
 		.gui-update-toast-pane,
 		.gui-btw-card,
-		.gui-suggest-chip
+		.gui-suggest-chip,
+		.gui-agent-island-body
 	)::before {
 	display: none;
 }
@@ -414,7 +420,8 @@
 			.gui-action-toast-pane,
 			.gui-update-toast-pane,
 			.gui-btw-card,
-			.gui-suggest-chip
+			.gui-suggest-chip,
+			.gui-agent-island-body
 		)::before {
 		display: none;
 	}
@@ -481,9 +488,9 @@ html[data-prism-rim="on"] .gui-composer-frame:not([data-enhancing])::after {
 	);
 }
 
-html[data-prism-rim="on"] .gui-suggest-chip::before {
+html[data-prism-rim="on"] :is(.gui-suggest-chip, .gui-agent-island-body)::before {
 	background: radial-gradient(
-		160px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
+		180px circle at var(--gui-ptr-x, -9999px) var(--gui-ptr-y, -9999px),
 		var(--gui-prism-s0) 0%,
 		var(--gui-prism-s1) 34%,
 		var(--gui-prism-s2) 62%,
@@ -492,13 +499,13 @@ html[data-prism-rim="on"] .gui-suggest-chip::before {
 }
 
 :is(.gui-motion-off, [data-perf-tier="performance"]) .gui-composer-frame:not([data-enhancing])::after,
-:is(.gui-motion-off, [data-perf-tier="performance"]) .gui-suggest-chip::before {
+:is(.gui-motion-off, [data-perf-tier="performance"]) :is(.gui-suggest-chip, .gui-agent-island-body)::before {
 	display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.gui-composer-frame:not([data-enhancing])::after,
-	.gui-suggest-chip::before {
+	:is(.gui-suggest-chip, .gui-agent-island-body)::before {
 		display: none;
 	}
 }

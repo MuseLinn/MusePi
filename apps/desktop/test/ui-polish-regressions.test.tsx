@@ -665,10 +665,19 @@ describe("UI polish regressions", () => {
 			/\[data-platform="win32"\] :is\([^)]*\.gui-dialog-backdrop[^)]*\.gui-palette-backdrop[^)]*\)\s*\{\s*background-color: color-mix/,
 		);
 
+		const baseCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-base.css"), "utf8");
+		const scrollFrameBlock = baseCss.match(/\.gui-scroll-frame \{[\s\S]*?\n\}/)?.[0] ?? "";
+		expect(scrollFrameBlock).toContain("isolation: isolate;");
+
+		const ptrCss = readFileSync(resolve(import.meta.dir, "../src/styles/gui-pointer-light.css"), "utf8");
+		expect(ptrCss).toContain("z-index: 20;");
+
 		const paletteTsx = readFileSync(
 			resolve(import.meta.dir, "../src/plugins/settings-shell/CommandPalette.tsx"),
 			"utf8",
 		);
+		expect(paletteTsx).toContain("Segmented");
+		expect(paletteTsx).toContain("useSlidingThumb");
 		expect(paletteTsx).toContain("if (!scrollActiveIntoViewRef.current) return;");
 		expect(paletteTsx).toContain("if (active === 0) {\n\t\t\tlist.scrollTop = 0;");
 

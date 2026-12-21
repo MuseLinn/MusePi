@@ -494,6 +494,10 @@ html.gui-glass-adaptive {
  * is unaffected: its page still owns `display` and placement. */
 .gui-scroll-frame {
 	position: relative;
+	/* Contain .gui-edge-blur (z-index: 5) inside this frame's own stacking
+	 * context so scroll-edge fade/blur bands never bleed over a parent card's
+	 * pointer-light border rim (::before). */
+	isolation: isolate;
 }
 
 .gui-edge-blur {
