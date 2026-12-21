@@ -79,8 +79,12 @@ export interface MaximizedSessionCapsuleProps {
 	avatar?: ReactNode;
 	/** Full primary-session `<Transcript>` node (same filtering & rendering as the main chat). */
 	transcriptNode?: ReactNode;
-	/** Full-featured `<SessionComposer hideDecorations />` node (no seasonal theme or pixel pets). */
+	/** Full-featured `<SessionComposer />` node (legacy external slot). */
 	composerNode?: ReactNode;
+	/** Render `<SessionComposer />` with the status strip / drawer embedded
+	 *  directly inside its `.gui-composer-shell-head` (eliminating a 3rd outer
+	 *  border while keeping pixel companions perched cleanly on top). */
+	renderComposer?: (shellHeader: ReactNode) => ReactNode;
 	onSend(text: string): void;
 	onStop(): void;
 	onRestore(): void;
@@ -97,6 +101,7 @@ export function MaximizedSessionCapsule({
 	avatar,
 	transcriptNode,
 	composerNode,
+	renderComposer,
 	onSend,
 	onStop,
 	onRestore,
@@ -112,14 +117,32 @@ export function MaximizedSessionCapsule({
 	// centered at the bottom of the maximized surface across window resizes.
 	useEffect(() => {
 		let resizeRaf = 0;
+		let observedPanel: HTMLElement | null = null;
+		const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => scheduleMeasure()) : null;
+		const syncObserved = (panel: HTMLElement | null): void => {
+			if (observedPanel === panel) return;
+			if (observedPanel) {
+				ro?.unobserve(observedPanel);
+				observedPanel.removeEventListener("transitionend", scheduleMeasure);
+			}
+			observedPanel = panel;
+			if (panel) {
+				ro?.observe(panel);
+				panel.addEventListener("transitionend", scheduleMeasure);
+			}
+		};
 		const measure = (): void => {
 			const panel = document.querySelector<HTMLElement>(".gui-pane-right--maximized");
-			if (!panel) {
+			syncObserved(panel);
+			if (!panel || panel.classList.contains("gui-pane-right--inner--closed")) {
 				setAnchorRect(prev => (prev === null ? prev : null));
 				return;
 			}
 			const rect = panel.getBoundingClientRect();
-			if (rect.width <= 0 || rect.height <= 0) return;
+			if (rect.width <= 0 || rect.height <= 0) {
+				setAnchorRect(prev => (prev === null ? prev : null));
+				return;
+			}
 			const next = {
 				left: Math.round(rect.left),
 				width: Math.round(rect.width),
@@ -137,12 +160,14 @@ export function MaximizedSessionCapsule({
 			});
 		};
 		measure();
-		const panel = document.querySelector<HTMLElement>(".gui-pane-right--maximized");
-		const ro = panel && typeof ResizeObserver !== "undefined" ? new ResizeObserver(scheduleMeasure) : null;
-		if (panel && ro) ro.observe(panel);
+		// Re-check once after the 260ms maximize FLIP spring settles so the
+		// capsule always centers on the final maximized surface rect.
+		const settleTimer = window.setTimeout(scheduleMeasure, 290);
 		window.addEventListener("resize", scheduleMeasure);
 		return () => {
 			if (resizeRaf) cancelAnimationFrame(resizeRaf);
+			window.clearTimeout(settleTimer);
+			syncObserved(null);
 			ro?.disconnect();
 			window.removeEventListener("resize", scheduleMeasure);
 		};
@@ -197,9 +222,133 @@ export function MaximizedSessionCapsule({
 		}
 	};
 
-	const hostStyle = anchorRect
-		? { left: `${anchorRect.left}px`, width: `${anchorRect.width}px`, bottom: `${anchorRect.bottom}px` }
-		: undefined;
+	if (!anchorRect) return null;
+
+	const hostStyle = {
+		left: `${anchorRect.left}px`,
+		width: `${anchorRect.width}px`,
+		bottom: `${anchorRect.bottom}px`,
+	};
+
+	const drawerNode = (
+		<div className="gui-max-capsule__drawer" role="dialog" aria-label={displayName}>
+			<div className="gui-max-capsule__drawer-head">
+				<div className="gui-max-capsule__identity">
+					{avatar && <span className="gui-max-capsule__avatar">{avatar}</span>}
+					<span className="gui-max-capsule__name">{displayName}</span>
+					<span className="gui-max-capsule__pill" data-status={statusKind}>
+						<span className="gui-max-capsule__dot" aria-hidden="true" />
+						<span>{statusLabel}</span>
+					</span>
+				</div>
+				<div className="gui-max-capsule__actions">
+					<button
+						type="button"
+						className="gui-max-capsule__icon-btn"
+						onClick={onRestore}
+						title="还原分栏"
+						aria-label="还原分栏"
+					>
+						<Minimize2 size={14} />
+					</button>
+					<button
+						type="button"
+						className="gui-max-capsule__icon-btn"
+						onClick={() => setExpanded(false)}
+						title="收起会话"
+						aria-label="收起会话"
+					>
+						<ChevronDown size={15} />
+					</button>
+				</div>
+			</div>
+			{pendingApprovals > 0 && (
+				<div className="gui-max-capsule__approval-bar">
+					<ShieldAlert size={14} />
+					<span>当前有 {pendingApprovals} 项待批准操作</span>
+					<button type="button" className="gui-max-capsule__approval-btn" onClick={onRestore}>
+						还原处理
+					</button>
+				</div>
+			)}
+			{transcriptNode ? (
+				<div className="gui-max-capsule__messages gui-max-capsule__messages--transcript">{transcriptNode}</div>
+			) : (
+				<div ref={bodyRef} className="gui-max-capsule__messages">
+					{messages.length === 0 && !streamingText ? (
+						<div className="gui-max-capsule__empty">当前会话暂无消息</div>
+					) : (
+						<>
+							{messages.map(m => (
+								<div key={m.id} className={`gui-max-capsule__msg gui-max-capsule__msg--${m.role}`}>
+									{m.role === "assistant" ? (
+										<div className="gui-max-capsule__md">
+											<Markdown text={m.text} />
+										</div>
+									) : (
+										<span>{m.text}</span>
+									)}
+								</div>
+							))}
+							{streamingText.trim() && (
+								<div className="gui-max-capsule__msg gui-max-capsule__msg--assistant gui-max-capsule__msg--streaming">
+									<div className="gui-max-capsule__md">
+										<Markdown text={streamingText} />
+									</div>
+								</div>
+							)}
+						</>
+					)}
+				</div>
+			)}
+		</div>
+	);
+
+	const statusNode = (
+		<div
+			className="gui-max-capsule__status"
+			role="button"
+			tabIndex={0}
+			aria-expanded={expanded}
+			onClick={() => setExpanded(true)}
+			onKeyDown={e => {
+				if (e.key === "Enter" || e.key === " ") {
+					e.preventDefault();
+					setExpanded(true);
+				}
+			}}
+			title="点击展开当前会话内容"
+		>
+			<div className="gui-max-capsule__status-main">
+				{avatar ? (
+					<span className="gui-max-capsule__avatar">{avatar}</span>
+				) : (
+					<span className="gui-max-capsule__dot" aria-hidden="true" />
+				)}
+				<span className="gui-max-capsule__status-text">{statusSummary}</span>
+			</div>
+			<div className="gui-max-capsule__actions">
+				<button
+					type="button"
+					className="gui-max-capsule__icon-btn"
+					onClick={e => {
+						e.stopPropagation();
+						onRestore();
+					}}
+					title="还原分栏"
+					aria-label="还原分栏"
+				>
+					<Minimize2 size={13} />
+				</button>
+				<span className="gui-max-capsule__chevron" aria-hidden="true">
+					<ChevronUp size={14} />
+				</span>
+			</div>
+		</div>
+	);
+
+	const integrated = Boolean(renderComposer);
+	const headerNode = expanded ? drawerNode : statusNode;
 
 	const node = (
 		<div
@@ -207,186 +356,76 @@ export function MaximizedSessionCapsule({
 			style={hostStyle}
 			data-status={statusKind}
 		>
-			<div
-				className={`gui-max-capsule gui-liquid-glass gui-edge-glow${expanded ? " gui-max-capsule--expanded" : ""}`}
-			>
-				{expanded && (
-					<div className="gui-max-capsule__drawer" role="dialog" aria-label={displayName}>
-						<div className="gui-max-capsule__drawer-head">
-							<div className="gui-max-capsule__identity">
-								{avatar && <span className="gui-max-capsule__avatar">{avatar}</span>}
-								<span className="gui-max-capsule__name">{displayName}</span>
-								<span className="gui-max-capsule__pill" data-status={statusKind}>
-									<span className="gui-max-capsule__dot" aria-hidden="true" />
-									<span>{statusLabel}</span>
-								</span>
-							</div>
-							<div className="gui-max-capsule__actions">
-								<button
-									type="button"
-									className="gui-max-capsule__icon-btn"
-									onClick={onRestore}
-									title="还原分栏"
-									aria-label="还原分栏"
-								>
-									<Minimize2 size={14} />
-								</button>
-								<button
-									type="button"
-									className="gui-max-capsule__icon-btn"
-									onClick={() => setExpanded(false)}
-									title="收起会话"
-									aria-label="收起会话"
-								>
-									<ChevronDown size={15} />
-								</button>
-							</div>
-						</div>
-						{pendingApprovals > 0 && (
-							<div className="gui-max-capsule__approval-bar">
-								<ShieldAlert size={14} />
-								<span>当前有 {pendingApprovals} 项待批准操作</span>
-								<button type="button" className="gui-max-capsule__approval-btn" onClick={onRestore}>
-									还原处理
-								</button>
-							</div>
-						)}
-						{transcriptNode ? (
-							<div className="gui-max-capsule__messages gui-max-capsule__messages--transcript">
-								{transcriptNode}
-							</div>
-						) : (
-							<div ref={bodyRef} className="gui-max-capsule__messages">
-								{messages.length === 0 && !streamingText ? (
-									<div className="gui-max-capsule__empty">当前会话暂无消息</div>
-								) : (
-									<>
-										{messages.map(m => (
-											<div key={m.id} className={`gui-max-capsule__msg gui-max-capsule__msg--${m.role}`}>
-												{m.role === "assistant" ? (
-													<div className="gui-max-capsule__md">
-														<Markdown text={m.text} />
-													</div>
-												) : (
-													<span>{m.text}</span>
-												)}
-											</div>
-										))}
-										{streamingText.trim() && (
-											<div className="gui-max-capsule__msg gui-max-capsule__msg--assistant gui-max-capsule__msg--streaming">
-												<div className="gui-max-capsule__md">
-													<Markdown text={streamingText} />
-												</div>
-											</div>
-										)}
-									</>
-								)}
-							</div>
-						)}
-					</div>
-				)}
-
-				{!expanded && (
-					<div
-						className="gui-max-capsule__status"
-						role="button"
-						tabIndex={0}
-						aria-expanded={expanded}
-						onClick={() => setExpanded(true)}
-						onKeyDown={e => {
-							if (e.key === "Enter" || e.key === " ") {
-								e.preventDefault();
-								setExpanded(true);
-							}
-						}}
-						title="点击展开当前会话内容"
-					>
-						<div className="gui-max-capsule__status-main">
-							{avatar ? (
-								<span className="gui-max-capsule__avatar">{avatar}</span>
-							) : (
-								<span className="gui-max-capsule__dot" aria-hidden="true" />
-							)}
-							<span className="gui-max-capsule__status-text">{statusSummary}</span>
-						</div>
-						<div className="gui-max-capsule__actions">
-							<button
-								type="button"
-								className="gui-max-capsule__icon-btn"
-								onClick={e => {
-									e.stopPropagation();
-									onRestore();
+			{integrated ? (
+				<div
+					className={`gui-max-capsule gui-max-capsule--integrated${expanded ? " gui-max-capsule--expanded" : ""}`}
+				>
+					<div className="gui-max-capsule__composer-slot">{renderComposer?.(headerNode)}</div>
+				</div>
+			) : (
+				<div
+					className={`gui-max-capsule gui-liquid-glass gui-edge-glow${expanded ? " gui-max-capsule--expanded" : ""}`}
+				>
+					{headerNode}
+					{composerNode ? (
+						<div className="gui-max-capsule__composer-slot">{composerNode}</div>
+					) : (
+						<div className="gui-max-capsule__composer gui-edge-glow">
+							<input
+								ref={inputRef}
+								type="text"
+								className="gui-max-capsule__input"
+								value={draft}
+								placeholder={`给 ${displayName} 发消息…`}
+								onChange={e => setDraft(e.target.value)}
+								onInput={e => setDraft(e.currentTarget.value)}
+								onCompositionStart={() => {
+									composingRef.current = true;
 								}}
-								title="还原分栏"
-								aria-label="还原分栏"
-							>
-								<Minimize2 size={13} />
-							</button>
-							<span className="gui-max-capsule__chevron" aria-hidden="true">
-								<ChevronUp size={14} />
-							</span>
-						</div>
-					</div>
-				)}
-
-				{composerNode ? (
-					<div className="gui-max-capsule__composer-slot">{composerNode}</div>
-				) : (
-					<div className="gui-max-capsule__composer gui-edge-glow">
-						<input
-							ref={inputRef}
-							type="text"
-							className="gui-max-capsule__input"
-							value={draft}
-							placeholder={`给 ${displayName} 发消息…`}
-							onChange={e => setDraft(e.target.value)}
-							onInput={e => setDraft(e.currentTarget.value)}
-							onCompositionStart={() => {
-								composingRef.current = true;
-							}}
-							onCompositionEnd={() => {
-								composingRef.current = false;
-							}}
-							onKeyDown={onInputKeyDown}
-						/>
-						{working ? (
-							<div className="gui-max-capsule__composer-btns">
-								{canSend && (
+								onCompositionEnd={() => {
+									composingRef.current = false;
+								}}
+								onKeyDown={onInputKeyDown}
+							/>
+							{working ? (
+								<div className="gui-max-capsule__composer-btns">
+									{canSend && (
+										<button
+											type="button"
+											className="gui-composer-send"
+											onClick={submit}
+											title="发送消息"
+											aria-label="发送消息"
+										>
+											<SendHorizontal size={13} />
+										</button>
+									)}
 									<button
 										type="button"
-										className="gui-composer-send"
-										onClick={submit}
-										title="发送消息"
-										aria-label="发送消息"
+										className="gui-max-capsule__stop-btn"
+										onClick={onStop}
+										title="停止生成"
+										aria-label="停止生成"
 									>
-										<SendHorizontal size={13} />
+										<Square size={11} fill="currentColor" />
 									</button>
-								)}
+								</div>
+							) : (
 								<button
 									type="button"
-									className="gui-max-capsule__stop-btn"
-									onClick={onStop}
-									title="停止生成"
-									aria-label="停止生成"
+									className="gui-composer-send"
+									onClick={submit}
+									disabled={!canSend}
+									title="发送消息"
+									aria-label="发送消息"
 								>
-									<Square size={11} fill="currentColor" />
+									<SendHorizontal size={13} />
 								</button>
-							</div>
-						) : (
-							<button
-								type="button"
-								className="gui-composer-send"
-								onClick={submit}
-								disabled={!canSend}
-								title="发送消息"
-								aria-label="发送消息"
-							>
-								<SendHorizontal size={13} />
-							</button>
-						)}
-					</div>
-				)}
-			</div>
+							)}
+						</div>
+					)}
+				</div>
+			)}
 		</div>
 	);
 

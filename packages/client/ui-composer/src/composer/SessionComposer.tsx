@@ -327,9 +327,14 @@ export interface SessionComposerProps {
 	/** Attachment intake owned by the entry (see `Composer`). A direct mount
 	 *  without it keeps its own state, so the skin stays self-contained. */
 	attachmentsApi?: ReturnType<typeof useAttachments>;
-	/** Suppress seasonal snow/frost overlays, pixel companion pets, and the
-	 *  below-composer stats dock (used in compact floating capsules / side panels). */
+	/** Suppress seasonal snow/frost overlays and the below-composer stats dock
+	 *  (used in compact floating capsules / side panels). */
 	hideDecorations?: boolean;
+	/** Override pixel companion pet visibility independently of `hideDecorations`. */
+	showPets?: boolean;
+	/** Content rendered inside `.gui-composer-shell` right between the outer
+	 *  capsule border and the inner `.gui-composer-frame` border. */
+	shellHeader?: ReactNode;
 }
 
 type ComposerKeyEvent = globalThis.KeyboardEvent & { nativeEvent?: { isComposing?: boolean } };
@@ -415,8 +420,11 @@ export function SessionComposer({
 	onEndVoiceCall,
 	slotHost,
 	hideDecorations = false,
+	showPets,
+	shellHeader = null,
 }: SessionComposerProps): ReactNode {
 	const SlotHost = slotHost ?? NO_SLOT_HOST;
+	const petsAllowed = showPets ?? !hideDecorations;
 	const pet = useCompanionArt();
 	const petStageConfig = usePetStageConfig();
 	// composer 座位槽(dock / left / right):
@@ -2345,17 +2353,15 @@ export function SessionComposer({
 				// selections inside the composer (Cmd/Ctrl+L must not re-quote
 				// what is being typed).
 				chatInput
+				shellHeader={shellHeader}
 				snow={!hideDecorations}
 				petStage={
-					!hideDecorations &&
-					pet.enabled &&
-					petStageConfig.enabled &&
-					companionPlacementShowsComposer(pet.mode) ? (
+					petsAllowed && pet.enabled && petStageConfig.enabled && companionPlacementShowsComposer(pet.mode) ? (
 						<MultiPetStage working={working} petSize={44} />
 					) : null
 				}
 				pet={
-					!hideDecorations && pet.enabled && !petStageConfig.enabled && companionPlacementShowsComposer(pet.mode)
+					petsAllowed && pet.enabled && !petStageConfig.enabled && companionPlacementShowsComposer(pet.mode)
 						? ({ hovered, reaction }) => (
 								// Poking the pet is a local, momentary override of the
 								// agent-derived mood: it never touches the session state,

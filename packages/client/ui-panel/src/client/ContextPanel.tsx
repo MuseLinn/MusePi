@@ -901,10 +901,14 @@ export function ContextPanel({
 		revealBrowserTab(browserHost.activity.tabId);
 		if (!open) onExpandPanel?.();
 	}, [browserHost.agentActivity, browserHost.activity, browserTabs, revealBrowserTab, open, onExpandPanel]);
-	// One resizable width for the whole panel: switching tabs never resizes the
-	// workspace. Width range 260–1200 (openchamber ContextPanel 380–1400,
-	// adapted to the desktop surface).
-	const [width, setWidth] = useState(() => panelWidth());
+	// One resizable width for the whole panel: switching tabs or views never
+	// mutates the user's preferred width (kimi-code usePanelTabs / opencode
+	// width.rs pattern). Effective width is derived non-destructively from
+	// `preferredWidth` clamped to the live layout cap (`widthCap`), so transient
+	// view switches or narrow windows never permanently shrink the panel.
+	const [preferredWidth, setPreferredWidth] = useState(() => panelWidth());
+	const [widthCap, setWidthCap] = useState<number>(MAX_PANEL_WIDTH);
+	const width = Math.min(preferredWidth, widthCap);
 	// Maximize (openchamber fullscreen-surface / proma quick-window parity):
 	// the panel floats over the session column at near-full width/height;
 	// toggling off returns to the persisted width. The toggle itself lives in
@@ -1104,20 +1108,31 @@ export function ContextPanel({
 	 * folded at 1040px). The chat column's left edge plus its own width are the
 	 * fixed quantities, so the budget is derived from them instead.
 	 */
-	const measureCap = useCallback((): number => {
-		// The column to protect is the session card OR the welcome card — the
-		// welcome screen has no transcript, and skipping the budget there let an
-		// open panel crush the empty-state composer.
-		const column = document
-			.querySelector<HTMLElement>(".gui-chat-column, .gui-welcome-card")
-			?.getBoundingClientRect();
+	const measureCap = useCallback((): number | null => {
+		const panel = panelRef.current;
+		const surface = panel?.closest<HTMLElement>(".gui-chat-surface") ?? panel?.parentElement ?? null;
+		const rowRect = panel?.parentElement?.getBoundingClientRect();
+		// Inactive or hidden scenes (e.g. while switching to Settings, Tasks, or
+		// Capabilities) report 0x0 rects. Return null so layout clamping ignores
+		// unlaid-out scenes instead of shrinking or collapsing the panel.
+		if (rowRect && (rowRect.width <= 0 || rowRect.height <= 0)) return null;
+		// The column to protect is the session card OR the welcome card inside
+		// this panel's own chat surface — never a hidden scene elsewhere in DOM.
+		const column = (
+			surface?.querySelector<HTMLElement>(".gui-chat-column, .gui-welcome-card") ??
+			document.querySelector<HTMLElement>(".gui-chat-column, .gui-welcome-card")
+		)?.getBoundingClientRect();
+		if (!column || column.width <= 0 || column.height <= 0) return null;
 		// The panel's parent row is the whole shell row, which INCLUDES the right
 		// icon rail (44px). The panel may only reach the rail's left edge; using
 		// the row's right edge added that rail to the budget and a 1040px window
 		// then kept a 251px panel while the chat column sat at 348px.
-		const rail = document.querySelector(".gui-right-rail")?.getBoundingClientRect();
-		const rowRight = rail ? rail.left : panelRef.current?.parentElement?.getBoundingClientRect().right;
-		if (!column || rowRight === undefined) return MAX_PANEL_WIDTH;
+		const rail = (
+			surface?.querySelector<HTMLElement>(".gui-right-rail") ??
+			document.querySelector<HTMLElement>(".gui-right-rail")
+		)?.getBoundingClientRect();
+		const rowRight = rail && rail.width > 0 ? rail.left : rowRect?.right;
+		if (rowRight === undefined || rowRight <= 0) return null;
 		// `panelRight` is the row's right edge: the panel may occupy everything
 		// between the chat column's end and the shared row's end.
 		return maxPanelWidth(rowRight, column.left);
@@ -1145,7 +1160,7 @@ export function ContextPanel({
 			widthDraggingRef.current = true;
 			resizeStartRef.current = width;
 			resizeWidthRef.current = width;
-			maxWidthRef.current = measureCap();
+			maxWidthRef.current = measureCap() ?? widthCap;
 			// body.gui-resizing freezes text selection, disables width transitions,
 			// and pauses full-tree ChatView ResizeObserver setStates for smooth live drag.
 			document.body.classList.add("gui-resizing");
@@ -1171,11 +1186,11 @@ export function ContextPanel({
 			// would leave the last transient drag width on screen.
 			const panel = panelRef.current;
 			if (panel) panel.style.width = `${Math.max(PANEL_WIDTH_COLLAPSE_PX, settled)}px`;
-			setWidth(settled);
+			setPreferredWidth(settled);
 			writePanelWidth(settled);
 			// Publish the settled footprint now (the occupancy effect was
-			// gated during the drag; setWidth alone may bail out when the
-			// settled value equals the last move value).
+			// gated during the drag; setPreferredWidth alone may bail out when
+			// the settled value equals the last move value).
 			setPanelOccupancy({ open, maximized: getPanelMaximized(), width: settled });
 			// Commit layout while transitions are suppressed, then clear
 			// `body.gui-resizing` synchronously so fold/expand animations never get stuck.
@@ -1205,9 +1220,10 @@ export function ContextPanel({
 		// style, so the write would be invisible. The exit flushes synchronously,
 		// which also makes the budget below measure the docked box.
 		if (maximized) exitPanelMaximized(panelRef.current);
-		maxWidthRef.current = measureCap();
-		const settled = Math.round(Math.min(maxWidthRef.current, Math.max(MIN_PANEL_WIDTH, next)));
-		setWidth(settled);
+		const cap = measureCap() ?? widthCap;
+		maxWidthRef.current = cap;
+		const settled = Math.round(Math.min(cap, Math.max(MIN_PANEL_WIDTH, next)));
+		setPreferredWidth(settled);
 		writePanelWidth(settled);
 	};
 	// 2% of the current width per press, 10% with Shift — the sidebar grip's
@@ -1241,11 +1257,9 @@ export function ContextPanel({
 		const measure = (): void => {
 			rafId = 0;
 			const cap = measureCap();
+			if (cap === null) return;
 			maxWidthRef.current = cap;
-			setWidth(w => {
-				const clamped = Math.min(w, cap);
-				return clamped === w ? w : clamped;
-			});
+			setWidthCap(prev => (prev === cap ? prev : cap));
 			const tooNarrow = !panelFits(cap);
 			setRoomTooNarrow(prev => (prev === tooNarrow ? prev : tooNarrow));
 		};
@@ -1305,6 +1319,14 @@ export function ContextPanel({
 			clearPanelMaximizedGeometry(panel);
 		};
 	}, [maximized, open, snap?.sessionId]);
+	// Collapsing the right panel without clicking Restore first must exit
+	// maximize immediately so the closed pane never retains fixed maximized
+	// geometry (which leaves the floating capsule dangling and shifts the
+	// expand/collapse animation anchor on re-open).
+	useLayoutEffect(() => {
+		if (open || !maximized) return;
+		exitPanelMaximized(panelRef.current, { sync: false, restoreWidth: false });
+	}, [open, maximized]);
 	// Reveal glow (dsh parity): re-activating the tab that is ALREADY on screen
 	// (rail click, shortcut) flashes the pane edge once so the click visibly
 	// lands somewhere. Detected as the active tab's touchedAt advancing while
@@ -1335,7 +1357,7 @@ export function ContextPanel({
 	const sheetOpen = asSheet && open;
 	const panelClass = sheetOpen
 		? `ss-card bm-sheet gui-bot-manage-sheet${className ? ` ${className}` : ""}`
-		: `gui-pane-right gui-pane-right--inner${open && !asSheet ? "" : " gui-pane-right--inner--closed"}${maximized ? " gui-pane-right--maximized" : ""}${revealFlash ? " gui-pane-right--reveal" : ""}${className ? ` ${className}` : ""}`;
+		: `gui-pane-right gui-pane-right--inner${open && !asSheet ? "" : " gui-pane-right--inner--closed"}${maximized && open && !asSheet ? " gui-pane-right--maximized" : ""}${revealFlash ? " gui-pane-right--reveal" : ""}${className ? ` ${className}` : ""}`;
 	// The width seam only exists while the panel is DOCKED. Maximized, the
 	// panel floats over the very card the seam is shared with, so the card's
 	// right edge sits under the panel and the "seam" is a line inside it —

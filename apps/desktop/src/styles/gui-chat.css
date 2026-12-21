@@ -7824,6 +7824,20 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 		box-shadow 180ms ease-out;
 }
 
+/* Integrated mode: SessionComposer's own `.gui-composer-shell` provides the
+ * sole outer liquid-glass capsule border and hosts the status strip / drawer
+ * inside `.gui-composer-shell-head`, so this wrapper stays borderless. */
+.gui-max-capsule--integrated {
+	padding: 0;
+	gap: 0;
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+
 .gui-max-capsule--expanded {
 	width: min(720px, 100%);
 	border-radius: var(--radius-2xl);
@@ -7832,6 +7846,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	box-shadow:
 		0 20px 52px oklch(0 0 0 / 46%),
 		inset 0 1px 0 var(--glass-pane-band);
+}
+
+.gui-max-capsule--integrated.gui-max-capsule--expanded {
+	padding: 0;
+	gap: 0;
+	border-radius: 0;
+	box-shadow: none;
 }
 
 .gui-max-capsule__status {
@@ -8060,6 +8081,19 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 .gui-max-capsule__composer-slot .gui-composer-shell {
 	max-width: 100%;
 	margin: 0;
+}
+
+.gui-max-capsule--integrated .gui-composer-shell > .gui-composer-shell-head {
+	padding: 2px 10px 4px;
+}
+
+.gui-max-capsule--integrated.gui-max-capsule--expanded .gui-composer-shell,
+.gui-max-capsule--integrated.gui-max-capsule--expanded .gui-composer-shell.gui-composer-shell--pill {
+	border-radius: var(--radius-2xl);
+}
+
+.gui-max-capsule--integrated.gui-max-capsule--expanded .gui-composer-shell > .gui-composer-shell-head {
+	padding: 0 4px 6px;
 }
 
 .gui-max-capsule__empty {
@@ -10092,21 +10126,16 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	box-sizing: border-box;
 	width: fit-content;
 	max-width: min(92%, 520px);
-	border: 1px solid var(--glass-hairline);
 	/* One radius for both postures: at pill height (40px) 22px reads as the
-	 * pill's full round; with pods open it is the island card's corner. */
+	 * pill's full round; with pods open it is the island card's corner.
+	 * Fill, edge refraction, lit rim bands and shadow come from `.gui-liquid-glass`
+	 * + `.gui-pane-regular` (liquid-glass.css). */
 	border-radius: var(--radius-3xl);
-	background: color-mix(in srgb, var(--color-surface-raised) 76%, transparent);
-	backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 20px)) saturate(var(--gui-glass-saturate, 140%));
-	box-shadow:
-		inset 0 1px 0 var(--glass-rim-hi),
-		0 6px 18px rgb(0 0 0 / 16%);
 	color: var(--color-text-muted);
 	transition:
 		transform 120ms cubic-bezier(0.2, 0.9, 0.2, 1),
 		background-color 140ms ease,
-		border-color 140ms ease,
+		color 140ms ease,
 		box-shadow 180ms ease;
 }
 .gui-agent-island-body:has(> .gui-agent-island:active),
@@ -10121,22 +10150,25 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 .gui-agent-island-body:has(> .gui-bot-dm-capsule .gui-bot-dm-capsule-seg:focus-visible),
 .gui-agent-island-body:has(> .gui-room-capsule:hover),
 .gui-agent-island-body:has(> .gui-room-capsule:focus-visible) {
-	border-color: var(--glass-rim-hi);
-	background: color-mix(in srgb, var(--color-surface-raised) 92%, transparent);
+	--glass-pane-tint: color-mix(in srgb, var(--color-surface-raised) 82%, transparent);
+	--glass-pane-band: color-mix(in srgb, var(--glass-pane-band-plain) 120%, #fff 12%);
 	color: var(--color-text);
 }
 /* The identity row: the body's first line. It carries no surface of its
- * own any more — the body behind it is the glass. */
+ * own any more — the body behind it is the glass. Centered along the row
+ * so when the live-activity deck below widens the island, the bot identity
+ * stays visually balanced instead of hugging the left edge. */
 .gui-agent-island {
 	display: inline-flex;
 	align-items: center;
+	justify-content: center;
 	gap: 8px;
 	width: 100%;
 	box-sizing: border-box;
 	/* Two-line hierarchy (bot-capsule reference): a 40px row ends inside the
 	 * 52px band at top: 6px, with room for the outer focus ring. */
 	height: 40px;
-	padding: 0 10px 0 7px;
+	padding: 0 12px 0 9px;
 	border: 0;
 	border-radius: inherit;
 	background: transparent;
@@ -10325,8 +10357,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
  * notice tint while a notice is up (the pill keeps the 40px row height),
  * and the measured width morph springs the body to the notice's width. */
 .gui-agent-island-body:has(> .gui-agent-island[data-notice]) {
-	border-color: color-mix(in oklab, var(--color-accent) 34%, var(--glass-hairline));
-	background: color-mix(in srgb, var(--color-surface-raised) 84%, transparent);
+	--glass-pane-tint: color-mix(in srgb, var(--color-accent) 14%, var(--glass-pane-tint-step));
+	--glass-pane-band: color-mix(in srgb, var(--color-accent) 22%, var(--glass-pane-band-plain));
 }
 .gui-agent-island[data-notice] {
 	max-height: 40px;

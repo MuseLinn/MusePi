@@ -239,19 +239,25 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
  * Drop maximize without a morph. The width drag owns the panel's geometry once
  * it starts, so an in-flight morph must not keep writing width underneath it.
  */
-export function exitPanelMaximized(panel: HTMLElement | null): void {
+export function exitPanelMaximized(
+	panel: HTMLElement | null,
+	options?: { sync?: boolean; restoreWidth?: boolean },
+): void {
+	const sync = options?.sync !== false;
+	const restoreWidth = options?.restoreWidth !== false;
 	if (!panel) {
 		setPanelMaximized(false);
 		return;
 	}
 	const inFlight = morphs.get(panel);
 	inFlight?.cancel();
-	flushSync(() => setPanelMaximized(false));
+	if (sync) flushSync(() => setPanelMaximized(false));
+	else setPanelMaximized(false);
 	panel.classList.remove(MAXIMIZED_CLASS);
 	clearPanelMaximizedGeometry(panel);
 	const dockedWidth = inFlight?.dockedWidth || dockedWidths.get(panel) || panel.style.width;
 	clearGeometry(panel);
-	if (dockedWidth) panel.style.width = dockedWidth;
+	if (restoreWidth && dockedWidth) panel.style.width = dockedWidth;
 }
 
 function maximizeButtonFrom(target: EventTarget | null): HTMLButtonElement | null {

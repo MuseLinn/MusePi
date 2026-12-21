@@ -3958,18 +3958,36 @@ export function ChatView({
 			document.removeEventListener("pointerdown", onDown, true);
 		};
 	}, [openIslandPod]);
+	// Freeze resting-height publishing not only while a pod panel is open, but
+	// also throughout its collapse spring: when `openIslandPod` flips back to
+	// null, HeightMorph is still shrinking from the expanded panel height down
+	// to the resting row height. Publishing mid-collapse pushed the transcript's
+	// padding-top down to the expanded height and re-rendered ChatView every
+	// frame, making collapse visibly jump and stutter.
+	const podClosingRef = useRef(false);
+	if (openIslandPod !== null) podClosingRef.current = true;
+	const syncDeckHeightRef = useRef<(() => void) | null>(null);
+	const handleIslandDeckSettled = useCallback((): void => {
+		if (openIslandPod !== null) return;
+		if (!podClosingRef.current) return;
+		podClosingRef.current = false;
+		syncDeckHeightRef.current?.();
+	}, [openIslandPod]);
 	// Publish the deck's resting height onto the transcript scroller (the same
 	// leaf-writer pattern the composer insets use: writing the custom property on
 	// the column would restyle every virtualized row). Observing the deck keeps
-	// the reserved transcript inset in step with the height spring frame by
-	// frame — the morph writes inline heights on the inner body, so the deck's
-	// own box changes and ResizeObserver ticks with it.
+	// the reserved transcript inset in step with resting pod additions/removals
+	// while never moving the transcript during pod panel expand/collapse.
 	useEffect(() => {
 		const deck = islandDeckRef.current;
 		const scroller = transcriptRef.current;
 		if (!deck || !scroller) return undefined;
 		const write = (): void => {
 			if (openIslandPod !== null) return;
+			if (podClosingRef.current) {
+				if (deck.querySelector("[data-morphing='true']") !== null) return;
+				podClosingRef.current = false;
+			}
 			const height = deck.offsetHeight;
 			const value = `${height}px`;
 			if (scroller.style.getPropertyValue("--gui-island-deck-h") !== value) {
@@ -3984,11 +4002,15 @@ export function ChatView({
 			}
 			setIslandDeckRestH(prev => (prev === height ? prev : height));
 		};
+		syncDeckHeightRef.current = write;
 		write();
 		if (typeof ResizeObserver !== "function") return undefined;
 		const observer = new ResizeObserver(write);
 		observer.observe(deck);
-		return () => observer.disconnect();
+		return () => {
+			if (syncDeckHeightRef.current === write) syncDeckHeightRef.current = null;
+			observer.disconnect();
+		};
 	}, [openIslandPod, islandPodIds]);
 	// 「对话在视」id 集,交给地图/轨迹/消息树判离路径。
 	//
@@ -6272,7 +6294,7 @@ export function ChatView({
 											{viewMode === "chat" && (
 												<div
 													ref={islandBodyRef}
-													className="gui-agent-island-body"
+													className={`gui-agent-island-body gui-liquid-glass gui-pane-regular${islandNotice ? " gui-pane-accent" : ""}`}
 													onMouseEnter={islandHoverEnter}
 													onMouseLeave={islandHoverLeave}
 												>
@@ -6503,6 +6525,7 @@ export function ChatView({
 														openId={openIslandPod}
 														onToggle={id => setOpenIslandPod(open => (open === id ? null : id))}
 														deckRef={islandDeckRef}
+														onSettled={handleIslandDeckSettled}
 													/>
 												</div>
 											)}
@@ -7862,6 +7885,7 @@ export function ChatView({
 					/>
 				)}
 				{panelMaximized &&
+					rightPanelOpen &&
 					store &&
 					!roomIsDirect &&
 					!readOnly &&
@@ -7949,9 +7973,16 @@ export function ChatView({
 								/>
 							</CodeHighlightProvider>
 						);
-						const maxComposerNode = sessionComposerProps ? (
-							<SessionComposer {...sessionComposerProps} hideDecorations />
-						) : undefined;
+						const renderMaxComposer = sessionComposerProps
+							? (shellHeader: ReactNode) => (
+									<SessionComposer
+										{...sessionComposerProps}
+										hideDecorations
+										showPets
+										shellHeader={shellHeader}
+									/>
+								)
+							: undefined;
 						return (
 							<MaximizedSessionCapsule
 								displayName={sessionBot?.name?.trim() || agentIdentity.displayName}
@@ -7962,7 +7993,7 @@ export function ChatView({
 								entries={snap?.entries ?? []}
 								avatar={maxAvatar}
 								transcriptNode={maxTranscriptNode}
-								composerNode={maxComposerNode}
+								renderComposer={renderMaxComposer}
 								onSend={text => sendAndCloseJump(text)}
 								onStop={() => {
 									void handleStop();
