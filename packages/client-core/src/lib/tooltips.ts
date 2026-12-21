@@ -257,12 +257,28 @@ function leave(el: Element): void {
 
 function onPointerOver(event: PointerEvent): void {
 	if (event.pointerType === "touch") return;
+	if ((shownEl && !shownEl.isConnected) || (pendingEl && !pendingEl.isConnected)) {
+		if (hoveredEl && !hoveredEl.isConnected) hoveredEl = null;
+		if (focusedEl && !focusedEl.isConnected) focusedEl = null;
+		hide();
+	}
 	if (tipEl && event.target instanceof Node && tipEl.contains(event.target)) {
 		tipHovered = true;
 		return;
 	}
 	const el = findTitled(event.target);
-	if (!el) return;
+	if (!el) {
+		const targetNode = event.target instanceof Node ? event.target : null;
+		if (hoveredEl && (!hoveredEl.isConnected || !targetNode || !hoveredEl.contains(targetNode))) {
+			const prev = hoveredEl;
+			hoveredEl = null;
+			if (dismissedEl === prev) dismissedEl = null;
+			leave(prev);
+		} else if (shownEl && focusedEl !== shownEl && (!targetNode || !shownEl.contains(targetNode))) {
+			hide();
+		}
+		return;
+	}
 	hoveredEl = el;
 	dismissedEl = null;
 	schedule(el);
@@ -301,11 +317,22 @@ function onPointerDown(event: PointerEvent): void {
 	if (event.pointerType !== "touch") {
 		touchFocusEl = null;
 		const el = findTitled(event.target);
-		// Activating a control ends its hover explanation. Keep it dismissed
-		// through the resulting focus event; pointer re-entry can show it again.
-		if (el && (pendingEl === el || shownEl === el || titleEl === el)) {
+		// Activating ANY titled control suppresses the resulting focusin
+		// tooltip (even on a quick click before the hover delay elapsed);
+		// pointer re-entry can show it again.
+		if (el) {
 			dismissedEl = el;
-			hide(false);
+			if (pendingEl === el || shownEl === el || titleEl === el) {
+				hide(false);
+			} else if (pendingEl || shownEl || titleEl) {
+				hoveredEl = null;
+				focusedEl = null;
+				hide();
+			}
+		} else if (pendingEl || shownEl || titleEl) {
+			hoveredEl = null;
+			focusedEl = null;
+			hide();
 		}
 		return;
 	}
@@ -361,7 +388,24 @@ function reposition(): void {
 		hide();
 		return;
 	}
+	const rect = shownEl.getBoundingClientRect();
+	if (rect.width === 0 && rect.height === 0) {
+		hide();
+		return;
+	}
 	placeTooltip(tipEl, shownEl);
+}
+
+function cleanupDisconnected(): void {
+	if (hoveredEl && !hoveredEl.isConnected) hoveredEl = null;
+	if (focusedEl && !focusedEl.isConnected) focusedEl = null;
+	if (dismissedEl && !dismissedEl.isConnected) dismissedEl = null;
+	if (touch && !touch.el.isConnected) touch = null;
+	if ((shownEl && !shownEl.isConnected) || (pendingEl && !pendingEl.isConnected)) {
+		hide();
+	} else if (titleEl && !titleEl.isConnected) {
+		restoreTitle();
+	}
 }
 
 export function initTooltips(): void {
@@ -370,14 +414,30 @@ export function initTooltips(): void {
 	inited = true;
 	ensureTip();
 	titleObserver ??= new MutationObserver(records => {
+		let sawRemoval = false;
 		for (const record of records) {
-			if (record.target instanceof Element) syncTitle(record.target);
+			if (record.type === "attributes" && record.target instanceof Element) {
+				syncTitle(record.target);
+			} else if (record.type === "childList" && record.removedNodes.length > 0) {
+				sawRemoval = true;
+			}
 		}
+		if (sawRemoval) cleanupDisconnected();
 	});
-	titleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["title"], subtree: true });
+	titleObserver.observe(document.documentElement, {
+		attributes: true,
+		attributeFilter: ["title"],
+		childList: true,
+		subtree: true,
+	});
 	document.addEventListener("pointerover", onPointerOver);
 	document.addEventListener("pointerdown", onPointerDown);
 	document.addEventListener("pointerout", onPointerOut);
+	document.documentElement.addEventListener("pointerleave", () => {
+		if (tipHovered) return;
+		hoveredEl = null;
+		if ((shownEl && focusedEl !== shownEl) || (pendingEl && focusedEl !== pendingEl)) hide();
+	});
 	document.addEventListener("pointermove", onPointerMove);
 	document.addEventListener("pointerup", finishTouch);
 	document.addEventListener("pointercancel", finishTouch);

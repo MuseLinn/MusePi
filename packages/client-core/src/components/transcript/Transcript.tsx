@@ -315,6 +315,9 @@ export interface TranscriptProps {
 	/** Pin the current turn's prompt to one line at the top while the turn
 	 *  scrolls (`stickyUserHeader`). Default on. */
 	stickyUserPrompt?: boolean;
+	/** Hide the floating ReplyGuide heading outline pill (used inside compact
+	 *  embedded drawers such as MaximizedSessionCapsule). */
+	disableReplyGuide?: boolean;
 	/** TUI display.smoothStreaming parity: false renders streamed text
 	 *  without the character-level reveal (also applied via the
 	 *  `gui-chat-no-smooth` html class in the desktop GUI). */
@@ -1344,6 +1347,8 @@ interface EntryRowProps {
 	agentGutter?: ReactNode;
 	/** True when this row is the live-streaming assistant message. */
 	streamingLast?: boolean;
+	/** Hide the floating ReplyGuide pill on assistant rows. */
+	disableReplyGuide?: boolean;
 	/** Agent liveness — settles an unpaired tool call as interrupted when the
 	 *  agent is idle, instead of leaving the card pending forever. */
 	working?: boolean;
@@ -2041,6 +2046,7 @@ const EntryRow = memo(function EntryRow({
 	userPlain = false,
 	collapseLongUserMessages = false,
 	streamingLast = false,
+	disableReplyGuide = false,
 	working = false,
 	roundDuration,
 	toolPolicy,
@@ -2240,7 +2246,7 @@ const EntryRow = memo(function EntryRow({
 								onToggleReaction={onToggleReaction}
 								quoteText={msgText(msg)}
 								retryTarget={retryTarget}
-								replyGuide={!streamingLast}
+								replyGuide={!streamingLast && !disableReplyGuide}
 							>
 								{foldHeader}
 								<AssistantBody
@@ -2390,6 +2396,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		defaultRoundFoldExpanded = false,
 		toolCallSummary = true,
 		stickyUserPrompt = false,
+		disableReplyGuide = false,
 		smoothStreaming = true,
 		taskCardStyle = "swarm",
 		hideToolActivity = false,
@@ -4545,6 +4552,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							roomChainNext={roomChainNext}
 							thinkingLevel={thinkingLevel}
 							streamingLast={streamingLast}
+							disableReplyGuide={disableReplyGuide}
 							working={working}
 							roundDuration={roundDuration}
 							onQuote={onQuote}

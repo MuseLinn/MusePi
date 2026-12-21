@@ -69,6 +69,10 @@ function oneLineSummary(text: string): string {
 }
 
 export interface MaximizedSessionCapsuleProps {
+	/** Controls smooth enter/exit presence synced with maximize/restore/collapse. */
+	open?: boolean;
+	/** Fired after the exit transition settles so the caller can unmount. */
+	onExited?: () => void;
 	displayName: string;
 	statusLabel: string;
 	statusKind: "idle" | "working" | "waiting";
@@ -91,6 +95,8 @@ export interface MaximizedSessionCapsuleProps {
 }
 
 export function MaximizedSessionCapsule({
+	open = true,
+	onExited,
 	displayName,
 	statusLabel,
 	statusKind,
@@ -107,15 +113,46 @@ export function MaximizedSessionCapsule({
 	onRestore,
 }: MaximizedSessionCapsuleProps): ReactNode {
 	const [expanded, setExpanded] = useState(false);
+	const [drawerMounted, setDrawerMounted] = useState(false);
+	const [entered, setEntered] = useState(false);
 	const [draft, setDraft] = useState("");
 	const [anchorRect, setAnchorRect] = useState<{ left: number; width: number; bottom: number } | null>(null);
 	const composingRef = useRef(false);
 	const bodyRef = useRef<HTMLDivElement | null>(null);
 	const inputRef = useRef<HTMLInputElement | null>(null);
+	const onExitedRef = useRef(onExited);
+	onExitedRef.current = onExited;
+
+	// Keep the drawer DOM alive briefly while collapsing so the CSS grid row
+	// morph animates smoothly all the way back to 0fr before unmounting.
+	useEffect(() => {
+		if (expanded) {
+			setDrawerMounted(true);
+			return;
+		}
+		const timer = window.setTimeout(() => setDrawerMounted(false), 300);
+		return () => window.clearTimeout(timer);
+	}, [expanded]);
+
+	// Drive smooth enter/exit transitions on maximize, restore, and panel collapse.
+	const hasAnchor = anchorRect !== null;
+	useEffect(() => {
+		if (!open) {
+			setExpanded(false);
+			setEntered(false);
+			const timer = window.setTimeout(() => onExitedRef.current?.(), 240);
+			return () => window.clearTimeout(timer);
+		}
+		if (!hasAnchor) return;
+		const raf = requestAnimationFrame(() => setEntered(true));
+		return () => cancelAnimationFrame(raf);
+	}, [open, hasAnchor]);
 
 	// Track the maximized right panel's bounding box so the capsule stays
 	// centered at the bottom of the maximized surface across window resizes.
 	useEffect(() => {
+		// Freeze the last valid anchor box while the exit transition runs.
+		if (!open) return;
 		let resizeRaf = 0;
 		let observedPanel: HTMLElement | null = null;
 		const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => scheduleMeasure()) : null;
@@ -171,7 +208,7 @@ export function MaximizedSessionCapsule({
 			ro?.disconnect();
 			window.removeEventListener("resize", scheduleMeasure);
 		};
-	}, []);
+	}, [open]);
 
 	// Escape collapses the floating drawer back into the compact capsule.
 	useEffect(() => {
@@ -348,13 +385,24 @@ export function MaximizedSessionCapsule({
 	);
 
 	const integrated = Boolean(renderComposer);
-	const headerNode = expanded ? drawerNode : statusNode;
+	const presenceState = !open ? "closing" : entered ? "open" : "entering";
+	const headerNode = (
+		<div className={`gui-max-capsule__morph${expanded ? " gui-max-capsule__morph--expanded" : ""}`}>
+			<div className="gui-max-capsule__drawer-wrap" aria-hidden={!expanded}>
+				<div className="gui-max-capsule__drawer-inner">{expanded || drawerMounted ? drawerNode : null}</div>
+			</div>
+			<div className="gui-max-capsule__status-wrap" aria-hidden={expanded}>
+				<div className="gui-max-capsule__status-inner">{statusNode}</div>
+			</div>
+		</div>
+	);
 
 	const node = (
 		<div
 			className={`gui-max-capsule-host${expanded ? " gui-max-capsule-host--expanded" : ""}`}
 			style={hostStyle}
 			data-status={statusKind}
+			data-state={presenceState}
 		>
 			{integrated ? (
 				<div

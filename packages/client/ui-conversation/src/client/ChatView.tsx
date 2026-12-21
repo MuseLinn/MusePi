@@ -5377,6 +5377,12 @@ export function ChatView({
 	const [roomMembers, setRoomMembers] = useState<Array<{ id: string; name: string }>>([]);
 	/** A two-member room: its faces are links to those bots' own chats. */
 	const [roomIsDirect, setRoomIsDirect] = useState(false);
+	const maxCapsuleOpen =
+		panelMaximized && rightPanelOpen && Boolean(store) && !roomIsDirect && !readOnly && !focusMode;
+	const [maxCapsulePresent, setMaxCapsulePresent] = useState(false);
+	useEffect(() => {
+		if (maxCapsuleOpen) setMaxCapsulePresent(true);
+	}, [maxCapsuleOpen]);
 	/** The room itself, so its settings pane opens from this conversation rather
 	 *  than only from the lane: the panel needs the notice, the answering rule
 	 *  and the shared list, not just the faces the island draws. */
@@ -7884,12 +7890,10 @@ export function ChatView({
 						onClose={() => closeBtw(btwSessionId)}
 					/>
 				)}
-				{panelMaximized &&
-					rightPanelOpen &&
+				{(maxCapsuleOpen || maxCapsulePresent) &&
 					store &&
 					!roomIsDirect &&
 					!readOnly &&
-					!focusMode &&
 					(() => {
 						const activeTool = snap?.activeTools.size ? snap.activeTools.values().next().value : undefined;
 						const maxStatusLabel = activeTool
@@ -7938,6 +7942,7 @@ export function ChatView({
 									defaultRoundFoldExpanded={defaultRoundFoldExpanded}
 									toolCallSummary={toolCallSummary}
 									stickyUserPrompt={false}
+									disableReplyGuide
 									smoothStreaming={displaySettings["display.smoothStreaming"] !== false}
 									hideToolActivity={displaySettings["display.hideToolActivity"] === true}
 									hideBotToolActivity={
@@ -7985,6 +7990,8 @@ export function ChatView({
 							: undefined;
 						return (
 							<MaximizedSessionCapsule
+								open={maxCapsuleOpen}
+								onExited={() => setMaxCapsulePresent(false)}
 								displayName={sessionBot?.name?.trim() || agentIdentity.displayName}
 								statusLabel={maxStatusLabel}
 								statusKind={maxStatusKind}

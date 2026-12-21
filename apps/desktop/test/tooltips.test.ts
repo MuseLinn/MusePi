@@ -403,6 +403,31 @@ describe("global tooltips", () => {
 		expect(tooltip().style.top).toBe("92px");
 		expect(tooltip().dataset.placement).toBe("top");
 	});
+
+	test("removing a hovered anchor hides its visible tooltip immediately", async () => {
+		vi.useFakeTimers();
+		initTooltips();
+		const element = anchor("点击展开当前会话内容");
+		showWithMouse(element);
+		expect(tooltip().getAttribute("aria-hidden")).toBe("false");
+
+		act(() => element.remove());
+		await Promise.resolve();
+
+		expect(tooltip().getAttribute("aria-hidden")).toBe("true");
+	});
+
+	test("fast-clicking a titled control does not trigger a sticky focus tooltip", () => {
+		vi.useFakeTimers();
+		initTooltips();
+		const element = anchor("Quick click action");
+
+		pointer(element, "pointerdown");
+		act(() => element.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
+		advance(250);
+
+		expect(tooltip().getAttribute("aria-hidden")).toBe("true");
+	});
 });
 
 describe("RailTooltip accessibility", () => {
