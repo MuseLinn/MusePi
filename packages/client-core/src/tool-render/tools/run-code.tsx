@@ -10,9 +10,11 @@
  */
 import type { ReactNode } from "react";
 import { ImageStatusGrid, type ImageStatusSlot } from "../../components/transcript/image-status-grid";
+import { WidgetCard, type WidgetPayload } from "../../components/transcript/widget-standalone";
 import { t } from "../../i18n/index.js";
 import { fmtDuration } from "../../lib/format";
 import { Badges, CodeBlock, InvalidArg, Output, ResultImages, ResultVideo, ResultVideos } from "../parts";
+import { PresentFilesCard, parsePresentedFiles } from "../presented";
 import type { ToolRenderer, ToolRenderProps, ToolResultBlock, ToolResultLike } from "../types";
 import { detailsRecord, isRecord, num, resultTextOf, str, truncate } from "../util";
 
@@ -56,6 +58,24 @@ function imageSlotsOf(details: Record<string, unknown> | null): ImageStatusSlot[
 	return slots;
 }
 
+function widgetsOf(details: Record<string, unknown> | null): WidgetPayload[] {
+	const raw = details?.widgets;
+	if (!Array.isArray(raw)) return [];
+	const out: WidgetPayload[] = [];
+	for (const item of raw) {
+		if (!isRecord(item)) continue;
+		const type = str(item.type);
+		if (!type || !isRecord(item.data)) continue;
+		const title = str(item.title);
+		out.push({
+			type,
+			data: item.data,
+			...(title ? { title } : {}),
+		});
+	}
+	return out;
+}
+
 interface InnerStatusEvent {
 	tool: string;
 	ok: boolean;
@@ -72,9 +92,17 @@ function statusEventsOf(details: Record<string, unknown> | null): InnerStatusEve
 		const tool = str(item.tool) ?? str(item.name) ?? str(item.op) ?? str(item.type) ?? "";
 		if (!tool) continue;
 		const status = str(item.status)?.toLowerCase();
-		const ok = item.ok === false || item.isError === true || status === "error" || status === "failed" ? false : true;
+		const errText = str(item.error);
+		const ok = !(
+			item.ok === false ||
+			item.isError === true ||
+			item.hasError === true ||
+			status === "error" ||
+			status === "failed" ||
+			Boolean(errText)
+		);
 		const durationMs = num(item.durationMs);
-		const detail = str(item.summary) ?? str(item.label) ?? str(item.error) ?? "";
+		const detail = str(item.summary) ?? str(item.label) ?? errText ?? "";
 		out.push({ tool, ok, durationMs, detail });
 	}
 	return out;
@@ -125,7 +153,7 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 	);
 }
 
-function Body({ args, result }: ToolRenderProps): ReactNode {
+function Body({ args, result, host }: ToolRenderProps): ReactNode {
 	const details = detailsRecord(result);
 	const code = str(args.code);
 	const title = str(args.title)?.trim() ?? "";
@@ -159,11 +187,22 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 
 	const mergedImages = withDetailImages(result);
 	const imageSlots = imageSlotsOf(details);
+	const widgets = widgetsOf(details);
+	const presentedFiles = parsePresentedFiles(details?.presentedFiles);
 	const detailVideoUrl = str(details?.videoUrl);
 
 	return (
 		<div className="tv-cells">
 			{imageSlots.length > 0 ? <ImageStatusGrid slots={imageSlots} /> : <ResultImages result={mergedImages} />}
+			{widgets.map((payload, index) => (
+				<WidgetCard
+					key={`${payload.type}-${payload.title ?? index}`}
+					payload={payload}
+					host={host}
+					className="tr-widget-inplace"
+				/>
+			))}
+			{presentedFiles.length > 0 ? <PresentFilesCard files={presentedFiles} host={host} /> : null}
 			{detailVideoUrl ? <ResultVideo src={detailVideoUrl} title={title || undefined} /> : null}
 			<ResultVideos result={result} />
 			{events.length > 0 && (

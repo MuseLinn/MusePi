@@ -12,6 +12,7 @@ import {
 	EVAL_CONCURRENCY_BRIDGE_NAME,
 	EVAL_INTERNAL_BRIDGE_NAMES,
 } from "../bridge-names";
+import { withBridgeTimeoutPause } from "../bridge-timeout";
 import { type EvalBudgetResult, runEvalBudget } from "../budget-bridge";
 import { runEvalCompletion } from "../completion-bridge";
 import { type EvalConcurrencyResult, runEvalConcurrency } from "../concurrency-bridge";
@@ -69,6 +70,44 @@ function toolResultHasError(result: AgentToolResult): boolean {
 	return (result.details as { isError?: unknown }).isError === true;
 }
 
+/** Collect image payloads from both `result.content` image blocks and out-of-context
+ *  `result.details.images` (used by `generate_image` to keep base64 out of model context). */
+function extractToolResultImages(result: AgentToolResult): Array<{ mimeType: string; data: string }> {
+	const out: Array<{ mimeType: string; data: string }> = [];
+	const seen = new Set<string>();
+	for (const content of result.content) {
+		if (content.type === "image" && typeof content.mimeType === "string" && typeof content.data === "string") {
+			const key = `${content.mimeType}:${content.data.slice(0, 64)}:${content.data.length}`;
+			if (!seen.has(key)) {
+				seen.add(key);
+				out.push({ mimeType: content.mimeType, data: content.data });
+			}
+		}
+	}
+	if (result.details && typeof result.details === "object") {
+		const raw = (result.details as { images?: unknown }).images;
+		if (Array.isArray(raw)) {
+			for (const img of raw) {
+				if (
+					img &&
+					typeof img === "object" &&
+					typeof (img as { mimeType?: unknown }).mimeType === "string" &&
+					typeof (img as { data?: unknown }).data === "string"
+				) {
+					const mimeType = (img as { mimeType: string }).mimeType;
+					const data = (img as { data: string }).data;
+					const key = `${mimeType}:${data.slice(0, 64)}:${data.length}`;
+					if (!seen.has(key)) {
+						seen.add(key);
+						out.push({ mimeType, data });
+					}
+				}
+			}
+		}
+	}
+	return out;
+}
+
 function getTool(session: ToolSession, name: string): AgentTool {
 	const tool = session.getToolByName?.(name);
 	if (!tool) {
@@ -111,6 +150,7 @@ function summarizeToolResult(
 	text: string,
 	hasError: boolean,
 	imageBlocks: ReadonlyArray<{ mimeType: string; data: string }> = [],
+	slotId?: string,
 ): JsStatusEvent {
 	const record = (args && typeof args === "object" ? (args as Record<string, unknown>) : {}) as Record<
 		string,
@@ -155,6 +195,8 @@ function summarizeToolResult(
 		case "generate_image":
 			return withError({
 				op: "generate_image",
+				...(slotId ? { slotId } : {}),
+				state: hasError ? "error" : "done",
 				prompt: record.prompt ?? record.subject,
 				aspectRatio: record.aspectRatio ?? record.aspect_ratio,
 				...(imageBlocks.length > 0
@@ -167,6 +209,23 @@ function summarizeToolResult(
 				op: name,
 				prompt: record.prompt,
 				...(typeof details.videoUrl === "string" && details.videoUrl ? { videoUrl: details.videoUrl } : {}),
+			});
+		case "widget": {
+			const widgetType = typeof details.type === "string" ? details.type : "";
+			const widgetData = details.data && typeof details.data === "object" ? details.data : undefined;
+			const widgetTitle = typeof details.title === "string" && details.title.length > 0 ? details.title : undefined;
+			return withError({
+				op: "widget",
+				...(widgetTitle ? { title: widgetTitle } : {}),
+				...(!hasError && widgetType && widgetData
+					? { widget: { type: widgetType, data: widgetData, ...(widgetTitle ? { title: widgetTitle } : {}) } }
+					: {}),
+			});
+		}
+		case "present":
+			return withError({
+				op: "present",
+				...(!hasError && Array.isArray(details.files) ? { files: details.files } : {}),
 			});
 		default:
 			return withError({ op: name, chars: text.length });
@@ -208,25 +267,29 @@ export async function callSessionTool(name: string, args: unknown, options: Tool
 	const tool = getTool(options.session, name);
 	const normalizedArgs = normalizeArgs(args);
 	const toolCallId = `js-${name}-${crypto.randomUUID()}`;
+	const argRecord =
+		normalizedArgs && typeof normalizedArgs === "object" ? (normalizedArgs as Record<string, unknown>) : undefined;
+	if (name === "generate_image") {
+		options.emitStatus?.({
+			op: "generate_image",
+			slotId: toolCallId,
+			state: "generating",
+			prompt: argRecord?.prompt ?? argRecord?.subject,
+			aspectRatio: argRecord?.aspectRatio ?? argRecord?.aspect_ratio,
+		});
+	}
 	try {
-		const result = await tool.execute(
-			toolCallId,
-			normalizedArgs,
-			options.signal,
-			undefined,
-			nestedToolContext(options.context),
+		const result = await withBridgeTimeoutPause(options.emitStatus, () =>
+			tool.execute(toolCallId, normalizedArgs, options.signal, undefined, nestedToolContext(options.context)),
 		);
 		const textBlocks = result.content.filter(
 			(content): content is { type: "text"; text: string } =>
 				content.type === "text" && typeof content.text === "string",
 		);
-		const imageBlocks = result.content.filter(
-			(content): content is { type: "image"; mimeType: string; data: string } =>
-				content.type === "image" && typeof content.mimeType === "string" && typeof content.data === "string",
-		);
+		const imageBlocks = extractToolResultImages(result);
 		const text = textBlocks.map(block => block.text).join("");
 		const hasError = toolResultHasError(result);
-		options.emitStatus?.(summarizeToolResult(name, normalizedArgs, result, text, hasError, imageBlocks));
+		options.emitStatus?.(summarizeToolResult(name, normalizedArgs, result, text, hasError, imageBlocks, toolCallId));
 		if (result.details === undefined && imageBlocks.length === 0 && !hasError) {
 			return text;
 		}
@@ -248,7 +311,16 @@ export async function callSessionTool(name: string, args: unknown, options: Tool
 		const baseMsg = error instanceof Error ? error.message : String(error);
 		options.emitStatus?.({
 			op: name,
+			hasError: true,
 			error: baseMsg,
+			...(name === "generate_image"
+				? {
+						slotId: toolCallId,
+						state: "error",
+						prompt: argRecord?.prompt ?? argRecord?.subject,
+						aspectRatio: argRecord?.aspectRatio ?? argRecord?.aspect_ratio,
+					}
+				: {}),
 		});
 		if (!baseMsg.includes("Expected signature:")) {
 			try {

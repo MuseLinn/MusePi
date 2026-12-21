@@ -224,4 +224,78 @@ describe("code-only bridge gate", () => {
 		const refused = callSessionTool("__agent__", { prompt: "x" }, { session, toolAllowAll: true });
 		await expect(refused).rejects.toThrow("eval-internal machinery");
 	});
+
+	test("surfaces details.images, widget, and present payloads and pauses timeout around host tool calls", async () => {
+		const events: Array<Record<string, unknown>> = [];
+		const imgTool = {
+			name: "generate_image",
+			label: "generate_image",
+			description: "",
+			parameters: {},
+			execute: async () => ({
+				content: [{ type: "text", text: "Generated 1 image" }],
+				details: { images: [{ mimeType: "image/png", data: "Zm9v" }] },
+			}),
+		};
+		const widgetTool = {
+			name: "widget",
+			label: "widget",
+			description: "",
+			parameters: {},
+			execute: async () => ({
+				content: [{ type: "text", text: "Rendered widget" }],
+				details: { type: "html", title: "Gallery", data: { html: "<div>hi</div>" } },
+			}),
+		};
+		const presentTool = {
+			name: "present",
+			label: "present",
+			description: "",
+			parameters: {},
+			execute: async () => ({
+				content: [{ type: "text", text: "Presented" }],
+				details: { files: [{ path: "D:\\Projects\\usagi\\01.png", description: "avatar" }] },
+			}),
+		};
+		const toolsMap = new Map<string, unknown>([
+			["generate_image", imgTool],
+			["widget", widgetTool],
+			["present", presentTool],
+		]);
+		const session = {
+			getToolByName: (name: string) => toolsMap.get(name),
+		} as unknown as ToolSession;
+		const emitStatus = (event: Record<string, unknown>) => {
+			events.push(event);
+		};
+		const imgRes = await callSessionTool(
+			"generate_image",
+			{ prompt: "usagi" },
+			{ session, toolAllowAll: true, emitStatus },
+		);
+		expect(typeof imgRes === "object" && imgRes !== null && "images" in imgRes ? imgRes.images : []).toEqual([
+			{ mimeType: "image/png", data: "Zm9v" },
+		]);
+		await callSessionTool(
+			"widget",
+			{ type: "html", title: "Gallery", data: { html: "<div>hi</div>" } },
+			{ session, toolAllowAll: true, emitStatus },
+		);
+		await callSessionTool(
+			"present",
+			{ files: [{ path: "D:\\Projects\\usagi\\01.png" }] },
+			{ session, toolAllowAll: true, emitStatus },
+		);
+
+		expect(events.some(e => e.op === "timeout-pause")).toBe(true);
+		expect(events.some(e => e.op === "timeout-resume")).toBe(true);
+		expect(events.some(e => e.op === "generate_image" && e.state === "generating")).toBe(true);
+		expect(
+			events.some(
+				e => e.op === "generate_image" && e.state === "done" && Array.isArray(e.images) && e.images.length === 1,
+			),
+		).toBe(true);
+		expect(events.some(e => e.op === "widget" && typeof e.widget === "object" && e.widget !== null)).toBe(true);
+		expect(events.some(e => e.op === "present" && Array.isArray(e.files) && e.files.length === 1)).toBe(true);
+	});
 });

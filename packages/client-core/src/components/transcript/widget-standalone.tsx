@@ -73,18 +73,32 @@ export function latestWidgetFromEntries(entries: readonly unknown[]): WidgetPayl
 		const rec = entry as { type?: unknown; message?: unknown };
 		if (rec.type !== "message") continue;
 		const msg = rec.message as { role?: unknown; toolName?: unknown; details?: unknown; isError?: unknown } | null;
-		if (!msg || typeof msg !== "object" || msg.role !== "toolResult" || msg.toolName !== "widget") continue;
+		if (!msg || typeof msg !== "object" || msg.role !== "toolResult") continue;
 		if (msg.isError === true) continue;
 		const details = msg.details;
 		if (typeof details !== "object" || details === null) continue;
 		const d = details as Record<string, unknown>;
-		const type = typeof d.type === "string" ? d.type : "";
-		if (!type || typeof d.data !== "object" || d.data === null) continue;
-		found = {
-			type,
-			data: d.data as Record<string, unknown>,
-			...(typeof d.title === "string" && d.title.length > 0 ? { title: d.title } : {}),
-		};
+		if (msg.toolName === "widget") {
+			const type = typeof d.type === "string" ? d.type : "";
+			if (!type || typeof d.data !== "object" || d.data === null) continue;
+			found = {
+				type,
+				data: d.data as Record<string, unknown>,
+				...(typeof d.title === "string" && d.title.length > 0 ? { title: d.title } : {}),
+			};
+		} else if (msg.toolName === "run_code" && Array.isArray(d.widgets)) {
+			for (const w of d.widgets) {
+				if (typeof w !== "object" || w === null) continue;
+				const rec = w as Record<string, unknown>;
+				const type = typeof rec.type === "string" ? rec.type : "";
+				if (!type || typeof rec.data !== "object" || rec.data === null) continue;
+				found = {
+					type,
+					data: rec.data as Record<string, unknown>,
+					...(typeof rec.title === "string" && rec.title.length > 0 ? { title: rec.title } : {}),
+				};
+			}
+		}
 	}
 	return found;
 }

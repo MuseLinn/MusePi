@@ -314,7 +314,7 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 	const partial =
 		running && !result ? (typeof partialResult === "string" ? partialResult : messageText(partialResult)) : "";
 	const structuredPartial =
-		(name === "browser" || name === "widget") &&
+		(name === "browser" || name === "widget" || name === "run_code") &&
 		running &&
 		!result &&
 		typeof partialResult === "object" &&
@@ -332,14 +332,21 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 		const payload = widgetPayloadFromResult(effectiveResult);
 		if (payload) return <WidgetCard payload={payload} host={host} className="tr-widget-inplace" />;
 	}
+	const runCodeDetails = name === "run_code" ? detailsRecord(effectiveResult) : null;
+	const runCodeHasRichDisplay =
+		runCodeDetails !== null &&
+		((Array.isArray(runCodeDetails.widgets) && runCodeDetails.widgets.length > 0) ||
+			(Array.isArray(runCodeDetails.imageSlots) && runCodeDetails.imageSlots.length > 0) ||
+			(Array.isArray(runCodeDetails.presentedFiles) && runCodeDetails.presentedFiles.length > 0) ||
+			(typeof runCodeDetails.videoUrl === "string" && runCodeDetails.videoUrl.length > 0));
 	// Artifact cards are the deliverable, not process noise, so they never
 	// start collapsed. The expanded preference only applies to a widget shown
 	// inline (standalone display off).
 	const artifactDefaultOpen = name === "widget" ? widgetDefaultOpen() : true;
-	// Artifact cards own their visualization (widget/board) — leave their
-	// media inside. For every other tool, strip pictures out of the card
-	// content so the fold never re-hides them, and render them inline.
-	const isArtifact = isArtifactTool(name);
+	// Artifact cards own their visualization (widget/board, or a run_code card
+	// carrying its own ImageStatusGrid / WidgetCard / PresentFilesCard) — leave
+	// their media inside so it renders once instead of duplicating above/below.
+	const isArtifact = isArtifactTool(name) || runCodeHasRichDisplay;
 	const { images, cardResult } = hoistToolMedia(effectiveResult, isArtifact);
 	// Computer screenshots live in `details.screenshots` (not content
 	// blocks), so the picture hoist misses them — pull them out here too, and

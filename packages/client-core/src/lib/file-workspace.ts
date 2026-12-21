@@ -61,8 +61,13 @@ function filePreviewBufferKey(path: string): string {
 /** Resolve tree-relative paths without treating Windows or UNC absolute paths
  * as workspace children. Preview state and the unsaved cache use this form. */
 export function resolveFilePreviewPath(cwd: string, path: string): string {
-	if (path.startsWith("/") || path.startsWith("\\\\") || /^[A-Za-z]:[\\/]/.test(path)) return path;
-	return `${cwd.replace(/[\\/]+$/, "")}/${path}`;
+	const trimmed = path.trim();
+	if (trimmed.startsWith("/") || trimmed.startsWith("\\\\") || /^[A-Za-z]:[\\/]/.test(trimmed)) return trimmed;
+	const rel = trimmed.replace(/^(?:\.[\\/])+/, "");
+	const windowsCwd = /^[A-Za-z]:[\\/]/.test(cwd) || cwd.startsWith("\\\\");
+	const sep = windowsCwd ? "\\" : "/";
+	const normalizedRel = windowsCwd ? rel.replace(/\//g, "\\") : rel;
+	return `${cwd.replace(/[\\/]+$/, "")}${sep}${normalizedRel}`;
 }
 
 /**

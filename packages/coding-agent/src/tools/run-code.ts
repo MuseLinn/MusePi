@@ -39,6 +39,7 @@ import { toolWireSchema } from "@musepi/pi-ai/utils/schema";
 import type { BotCodeMode } from "../bots/store";
 import { jsBackend } from "../eval";
 import type { ExecutorBackend, ExecutorBackendResult } from "../eval/backend";
+import { EVAL_TIMEOUT_PAUSE_OP, EVAL_TIMEOUT_RESUME_OP } from "../eval/bridge-timeout";
 import { IdleTimeout } from "../eval/idle-timeout";
 import { defaultEvalSessionId } from "../eval/session-id";
 import type { EvalStatusEvent } from "../eval/types";
@@ -82,7 +83,7 @@ const runCodeSchema = type({
 	),
 	"title?": type("string").describe('short label shown in transcript (e.g. "scan repo")'),
 	"timeout?": type("number").describe(
-		`timeout for this run in seconds; 0 disables the timeout. Defaults to ${TOOL_TIMEOUTS.eval.default}s.`,
+		`timeout for this run in seconds; 0 disables the timeout. Defaults to ${TOOL_TIMEOUTS.run_code.default}s.`,
 	),
 });
 
@@ -98,6 +99,17 @@ export type RunCodeImageSlot = {
 	aspectRatio?: string;
 };
 
+export type RunCodeWidgetPayload = {
+	type: string;
+	data: Record<string, unknown>;
+	title?: string;
+};
+
+export type RunCodePresentedFile = {
+	path: string;
+	description?: string;
+};
+
 export type RunCodeToolDetails = {
 	meta?: OutputMeta;
 	truncated?: boolean;
@@ -107,6 +119,8 @@ export type RunCodeToolDetails = {
 	statusEvents?: EvalStatusEvent[];
 	images?: Array<{ data: string; mimeType: string }>;
 	imageSlots?: RunCodeImageSlot[];
+	widgets?: RunCodeWidgetPayload[];
+	presentedFiles?: RunCodePresentedFile[];
 	videoUrl?: string;
 	isError?: boolean;
 };
@@ -203,13 +217,18 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		session.assertEvalExecutionAllowed?.();
 
 		const timeoutMs =
-			clampTimeout("eval", params.timeout ?? TOOL_TIMEOUTS.eval.default, session.settings.get("tools.maxTimeout")) *
-			1000;
+			clampTimeout(
+				"run_code",
+				params.timeout ?? TOOL_TIMEOUTS.run_code.default,
+				session.settings.get("tools.maxTimeout"),
+			) * 1000;
 		const idle = timeoutMs > 0 ? new IdleTimeout(timeoutMs) : undefined;
 		const combinedSignal = signal && idle ? AbortSignal.any([signal, idle.signal]) : (signal ?? idle?.signal);
 		const statusEvents: EvalStatusEvent[] = [];
 		const collectedImages: Array<{ data: string; mimeType: string }> = [];
 		const collectedSlots: RunCodeImageSlot[] = [];
+		const collectedWidgets: RunCodeWidgetPayload[] = [];
+		const collectedPresentedFiles: RunCodePresentedFile[] = [];
 		let collectedVideoUrl: string | undefined;
 		const startedAt = Date.now();
 		const callableNames = this.#callableNames(session.codeMode);
@@ -232,45 +251,87 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 				reset: false,
 				onChunk: () => undefined,
 				onStatus: event => {
-					// Strip raw base64 payloads from statusEvents so trace rows stay compact
-					// while aggregating images/slots/videoUrl into dedicated media detail fields.
-					const { images: eventImages, videoUrl: eventVideoUrl, ...rest } = event;
-					statusEvents.push(rest);
+					if (event.op === EVAL_TIMEOUT_PAUSE_OP) {
+						idle?.pause();
+						return;
+					}
+					if (event.op === EVAL_TIMEOUT_RESUME_OP) {
+						idle?.resume();
+						return;
+					}
+					// Strip heavy display payloads from statusEvents so trace rows stay compact
+					// while aggregating images/slots/widgets/presentedFiles/videoUrl into dedicated fields.
+					const {
+						images: eventImages,
+						videoUrl: eventVideoUrl,
+						widget: eventWidget,
+						files: eventFiles,
+						...rest
+					} = event;
+					const isGeneratingPlaceholder = event.op === "generate_image" && event.state === "generating";
+					if (!isGeneratingPlaceholder) {
+						statusEvents.push(rest);
+					}
 					let mediaChanged = false;
 					if (event.op === "generate_image") {
+						const slotId = typeof event.slotId === "string" && event.slotId ? event.slotId : undefined;
 						const prompt = typeof event.prompt === "string" ? event.prompt : undefined;
 						const aspectRatio = typeof event.aspectRatio === "string" ? event.aspectRatio : undefined;
 						const errMsg = typeof event.error === "string" ? event.error : undefined;
-						const imgs = Array.isArray(eventImages)
-							? eventImages.filter(
-									(img): img is { data: string; mimeType: string } =>
-										Boolean(img) &&
-										typeof img === "object" &&
-										typeof (img as { data?: unknown }).data === "string" &&
-										typeof (img as { mimeType?: unknown }).mimeType === "string",
-								)
-							: [];
-						if (imgs.length > 0) {
-							for (const img of imgs) {
-								collectedImages.push(img);
-								collectedSlots.push({
-									id: `img-${collectedSlots.length}`,
-									state: "done",
-									src: `data:${img.mimeType};base64,${img.data}`,
-									...(prompt ? { prompt, alt: prompt } : {}),
-									...(aspectRatio ? { aspectRatio } : {}),
-								});
-							}
-							mediaChanged = true;
-						} else if (event.hasError) {
-							collectedSlots.push({
-								id: `img-${collectedSlots.length}`,
-								state: "error",
+						const existingIdx = slotId ? collectedSlots.findIndex(slot => slot.id === slotId) : -1;
+						if (isGeneratingPlaceholder) {
+							const placeholder: RunCodeImageSlot = {
+								id: slotId ?? `img-${collectedSlots.length}`,
+								state: "generating",
 								...(prompt ? { prompt, alt: prompt } : {}),
-								...(errMsg ? { error: errMsg } : {}),
 								...(aspectRatio ? { aspectRatio } : {}),
-							});
+							};
+							if (existingIdx >= 0) collectedSlots[existingIdx] = placeholder;
+							else collectedSlots.push(placeholder);
 							mediaChanged = true;
+						} else {
+							const imgs = Array.isArray(eventImages)
+								? eventImages.filter(
+										(img): img is { data: string; mimeType: string } =>
+											Boolean(img) &&
+											typeof img === "object" &&
+											typeof (img as { data?: unknown }).data === "string" &&
+											typeof (img as { mimeType?: unknown }).mimeType === "string",
+									)
+								: [];
+							if (imgs.length > 0) {
+								const nextSlots: RunCodeImageSlot[] = imgs.map((img, idx) => {
+									collectedImages.push(img);
+									return {
+										id: slotId
+											? imgs.length === 1
+												? slotId
+												: `${slotId}-${idx}`
+											: `img-${collectedSlots.length + idx}`,
+										state: "done",
+										src: `data:${img.mimeType};base64,${img.data}`,
+										...(prompt ? { prompt, alt: prompt } : {}),
+										...(aspectRatio ? { aspectRatio } : {}),
+									};
+								});
+								if (existingIdx >= 0) {
+									collectedSlots.splice(existingIdx, 1, ...nextSlots);
+								} else {
+									collectedSlots.push(...nextSlots);
+								}
+								mediaChanged = true;
+							} else if (event.hasError) {
+								const errorSlot: RunCodeImageSlot = {
+									id: slotId ?? `img-${collectedSlots.length}`,
+									state: "error",
+									...(prompt ? { prompt, alt: prompt } : {}),
+									...(errMsg ? { error: errMsg } : {}),
+									...(aspectRatio ? { aspectRatio } : {}),
+								};
+								if (existingIdx >= 0) collectedSlots[existingIdx] = errorSlot;
+								else collectedSlots.push(errorSlot);
+								mediaChanged = true;
+							}
 						}
 					} else if (
 						(event.op === "generate_video" || event.op === "agnes_video_gen") &&
@@ -279,6 +340,29 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 					) {
 						collectedVideoUrl = eventVideoUrl;
 						mediaChanged = true;
+					} else if (event.op === "widget" && eventWidget && typeof eventWidget === "object") {
+						const rec = eventWidget as { type?: unknown; data?: unknown; title?: unknown };
+						if (typeof rec.type === "string" && rec.type && rec.data && typeof rec.data === "object") {
+							collectedWidgets.push({
+								type: rec.type,
+								data: rec.data as Record<string, unknown>,
+								...(typeof rec.title === "string" && rec.title.length > 0 ? { title: rec.title } : {}),
+							});
+							mediaChanged = true;
+						}
+					} else if (event.op === "present" && Array.isArray(eventFiles)) {
+						for (const file of eventFiles) {
+							if (file && typeof file === "object" && typeof (file as { path?: unknown }).path === "string") {
+								const f = file as { path: string; description?: unknown };
+								collectedPresentedFiles.push({
+									path: f.path,
+									...(typeof f.description === "string" && f.description
+										? { description: f.description }
+										: {}),
+								});
+								mediaChanged = true;
+							}
+						}
 					}
 					if (mediaChanged && onUpdate) {
 						onUpdate({
@@ -288,6 +372,8 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 								statusEvents: [...statusEvents],
 								...(collectedImages.length > 0 ? { images: [...collectedImages] } : {}),
 								...(collectedSlots.length > 0 ? { imageSlots: [...collectedSlots] } : {}),
+								...(collectedWidgets.length > 0 ? { widgets: [...collectedWidgets] } : {}),
+								...(collectedPresentedFiles.length > 0 ? { presentedFiles: [...collectedPresentedFiles] } : {}),
 								...(collectedVideoUrl ? { videoUrl: collectedVideoUrl } : {}),
 							},
 						});
@@ -308,6 +394,8 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 			...(statusEvents.length > 0 ? { statusEvents } : {}),
 			...(collectedImages.length > 0 ? { images: collectedImages } : {}),
 			...(collectedSlots.length > 0 ? { imageSlots: collectedSlots } : {}),
+			...(collectedWidgets.length > 0 ? { widgets: collectedWidgets } : {}),
+			...(collectedPresentedFiles.length > 0 ? { presentedFiles: collectedPresentedFiles } : {}),
 			...(collectedVideoUrl ? { videoUrl: collectedVideoUrl } : {}),
 			...(failed ? { isError: true } : {}),
 		};

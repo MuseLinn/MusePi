@@ -308,7 +308,14 @@ export function jsonSchemaToTsType(schema: unknown, options?: { maxDepth?: numbe
 	return renderSchemaType(schema, 0, ctx, options?.indent ?? 0);
 }
 
-const HIGH_PRIORITY_RUN_CODE_TOOLS = new Set(["present", "generate_image", "inspect_image"]);
+const HIGH_PRIORITY_RUN_CODE_TOOLS = new Set([
+	"present",
+	"generate_image",
+	"inspect_image",
+	"widget",
+	"generate_video",
+	"agnes_video_gen",
+]);
 
 function toolPriority(name: string): number {
 	if (RUN_CODE_ALLOWLIST_SET.has(name) || HIGH_PRIORITY_RUN_CODE_TOOLS.has(name)) return 0;

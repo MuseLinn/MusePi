@@ -77,7 +77,19 @@ export function artifactRowSet(entries: readonly SessionEntry[]): Set<number> {
 		}
 		const owner = owners.get(callId);
 		if (owner === undefined) return;
-		if (resultPicturesOf(message).length > 0) rows.add(owner);
+		if (resultPicturesOf(message).length > 0) {
+			rows.add(owner);
+			return;
+		}
+		if (message.toolName === "run_code" && message.details && typeof message.details === "object") {
+			const d = message.details as Record<string, unknown>;
+			const hasRichDisplay =
+				(Array.isArray(d.widgets) && d.widgets.length > 0) ||
+				(Array.isArray(d.imageSlots) && d.imageSlots.length > 0) ||
+				(Array.isArray(d.presentedFiles) && d.presentedFiles.length > 0) ||
+				(typeof d.videoUrl === "string" && d.videoUrl.length > 0);
+			if (hasRichDisplay) rows.add(owner);
+		}
 	});
 	for (const [row, calls] of artifactCalls) {
 		if (calls.some(callId => !errored.has(callId))) rows.add(row);
