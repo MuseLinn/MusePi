@@ -38,6 +38,8 @@ import { ResultVideo } from "../../tool-render/parts";
 import { type PresentedFile, PresentFilesCard } from "../../tool-render/presented.js";
 import { BotMessageMarker } from "../../tool-render/tools/bot-marker";
 import { type BrowserOperationAction, browserActionLabel } from "../../tool-render/tools/browser-activity";
+import { extractRunCodeRichDisplay } from "../../tool-render/tools/run-code.js";
+import { detailsRecord } from "../../tool-render/util.js";
 import { CanvasJumpCard, extractCanvasJumpBlocks } from "./canvas-jump";
 import { TurnErrorBody } from "./error-notice.js";
 import { type FileCardItem, FileCards } from "./FileCards";
@@ -2107,10 +2109,19 @@ export function AssistantBody({
 					// the reply keeps its media row without the card body
 					// (tool-media is the same read the fold's exemption uses).
 					const produced = results.get(block.id);
+					const runCodeRich =
+						block.name === "run_code" ? extractRunCodeRichDisplay(detailsRecord(produced)) : null;
+					const hasStandaloneRich =
+						resultPicturesOf(produced).length > 0 ||
+						Boolean(
+							runCodeRich &&
+								(runCodeRich.imageSlots.length > 0 ||
+									runCodeRich.widgets.length > 0 ||
+									Boolean(runCodeRich.videoUrl)),
+						);
 					// A failed call is the reason the turn went wrong, so the fold
 					// shows it rather than swallowing it with the rest of the process.
-					if (!botMessageEvent && toolRowHidden(toolPolicy, produced) && resultPicturesOf(produced).length === 0)
-						continue;
+					if (!botMessageEvent && toolRowHidden(toolPolicy, produced) && !hasStandaloneRich) continue;
 					blocks.push(
 						<ToolCard
 							key={block.id}
@@ -2118,8 +2129,8 @@ export function AssistantBody({
 							name={block.name}
 							args={block.arguments}
 							result={produced}
-							host={botMessageEvent ? host : undefined}
-							mediaOnly={resultPicturesOf(produced).length > 0}
+							host={botMessageEvent || hasStandaloneRich ? host : undefined}
+							mediaOnly={hasStandaloneRich}
 							onPreviewImage={onPreviewImage}
 							renderMcpApp={renderMcpApp}
 						/>,

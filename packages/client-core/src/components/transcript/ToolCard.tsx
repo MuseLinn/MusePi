@@ -5,11 +5,14 @@ import { t } from "../../i18n/index.js";
 import { messageText } from "../../lib/format";
 import { collapseStyle, useCollapseHeight } from "../../lib/use-collapse.js";
 import { type McpAppToolCardMeta, mcpAppMetaFromResult } from "../../mcp-apps/tool-card-meta";
+import { ResultVideo } from "../../tool-render/parts";
 import { ToolView } from "../../tool-render/ToolView";
 import { BotMessageMarker, messageBotPeer } from "../../tool-render/tools/bot-marker";
+import { extractRunCodeRichDisplay, stripRunCodeRichDisplay } from "../../tool-render/tools/run-code";
 import type { ToolRenderHost, ToolResultImage } from "../../tool-render/types";
 import { detailsRecord } from "../../tool-render/util";
 import { ImageCardStack } from "./image-card-stack";
+import { ImageStatusGrid } from "./image-status-grid";
 import { Markdown } from "./Markdown";
 import { isArtifactTool, resultPicturesOf, toolShotsOf } from "./tool-media";
 import { toolKind } from "./toolcard-shared";
@@ -332,28 +335,24 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 		const payload = widgetPayloadFromResult(effectiveResult);
 		if (payload) return <WidgetCard payload={payload} host={host} className="tr-widget-inplace" />;
 	}
-	const runCodeDetails = name === "run_code" ? detailsRecord(effectiveResult) : null;
-	const runCodeHasRichDisplay =
-		runCodeDetails !== null &&
-		((Array.isArray(runCodeDetails.widgets) && runCodeDetails.widgets.length > 0) ||
-			(Array.isArray(runCodeDetails.imageSlots) && runCodeDetails.imageSlots.length > 0) ||
-			(Array.isArray(runCodeDetails.presentedFiles) && runCodeDetails.presentedFiles.length > 0) ||
-			(typeof runCodeDetails.videoUrl === "string" && runCodeDetails.videoUrl.length > 0));
+	const runCodeRich = name === "run_code" ? extractRunCodeRichDisplay(detailsRecord(effectiveResult)) : null;
+	const runCodeHasImageSlots = (runCodeRich?.imageSlots.length ?? 0) > 0;
+	const runCodeHasHoistedSurface =
+		runCodeRich !== null &&
+		(runCodeRich.imageSlots.length > 0 || runCodeRich.widgets.length > 0 || Boolean(runCodeRich.videoUrl));
 	// Artifact cards are the deliverable, not process noise, so they never
-	// start collapsed. The expanded preference only applies to a widget shown
-	// inline (standalone display off).
+	// start collapsed. `run_code` hoists its rich cards (ImageStatusGrid /
+	// WidgetCard / ResultVideo) OUTSIDE its developer box so the code row
+	// folds cleanly to one line when done, matching non-PTC mode 1:1.
 	const artifactDefaultOpen = name === "widget" ? widgetDefaultOpen() : true;
-	// Artifact cards own their visualization (widget/board, or a run_code card
-	// carrying its own ImageStatusGrid / WidgetCard / PresentFilesCard) — leave
-	// their media inside so it renders once instead of duplicating above/below.
-	const isArtifact = isArtifactTool(name) || runCodeHasRichDisplay;
-	const { images, cardResult } = hoistToolMedia(effectiveResult, isArtifact);
+	const isArtifact = isArtifactTool(name);
+	const { images, cardResult } = hoistToolMedia(effectiveResult, isArtifact || runCodeHasImageSlots);
 	// Computer screenshots live in `details.screenshots` (not content
 	// blocks), so the picture hoist misses them — pull them out here too, and
 	// blank them from the card result (with a screenshotCount fallback for the
 	// summary badge) so the folded body never duplicates.
-	const shotSrcs = isArtifact ? [] : toolShotsOf(name, effectiveResult);
-	let mediaResult = cardResult;
+	const shotSrcs = isArtifact || runCodeHasImageSlots ? [] : toolShotsOf(name, effectiveResult);
+	let mediaResult = runCodeRich?.hasAny ? stripRunCodeRichDisplay(cardResult) : cardResult;
 	if (shotSrcs.length > 0 && mediaResult) {
 		const details = detailsRecord(mediaResult);
 		mediaResult = { ...mediaResult, details: { ...details, screenshots: [], screenshotCount: shotSrcs.length } };
@@ -368,13 +367,42 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 		})),
 		...shotSrcs.map((src, i) => ({ src, alt: t("tools.computerScreenshotWithCount", { count: String(i + 1) }) })),
 	];
-	// A closed turn's reply keeps its picture without the card (AssistantBody
-	// passes this when the text-only reply is a media row).
+	const hoistedRunCodeNodes = runCodeHasHoistedSurface ? (
+		<>
+			{runCodeRich.imageSlots.length > 0 && (
+				<ImageStatusGrid
+					slots={runCodeRich.imageSlots}
+					onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
+				/>
+			)}
+			{runCodeRich.widgets.map((payload, index) => (
+				<WidgetCard
+					key={`${payload.type}-${payload.title ?? index}`}
+					payload={payload}
+					host={host}
+					className="tr-widget-inplace"
+				/>
+			))}
+			{runCodeRich.videoUrl && <ResultVideo src={runCodeRich.videoUrl} />}
+		</>
+	) : null;
+	// A closed turn's reply keeps its picture/rich cards without the tool card
+	// chrome (AssistantBody passes `mediaOnly` when the fold is closed).
 	const mcpAppMeta = props.renderMcpApp && result ? mcpAppMetaFromResult(name, args, result) : undefined;
 	if (mediaOnly) {
-		return mediaItems.length > 0 ? (
-			<ImageCardStack items={mediaItems} host={host} onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)} />
-		) : null;
+		if (!hoistedRunCodeNodes && mediaItems.length === 0) return null;
+		return (
+			<>
+				{hoistedRunCodeNodes}
+				{mediaItems.length > 0 && (
+					<ImageCardStack
+						items={mediaItems}
+						host={host}
+						onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
+					/>
+				)}
+			</>
+		);
 	}
 	return (
 		<>
@@ -397,6 +425,7 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 				defaultOpen={isArtifact ? artifactDefaultOpen : running === true || interrupted === true}
 				collapseWhenDone={!isArtifact}
 			/>
+			{hoistedRunCodeNodes}
 			{mediaItems.length > 0 && (
 				<ImageCardStack
 					items={mediaItems}

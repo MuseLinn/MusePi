@@ -28,6 +28,37 @@ describe("collectTurnPresented", () => {
 		const results = new Map([["a", { isError: true, details: { files: [{ path: "/w/a.md" }] } }]]);
 		expect(collectTurnPresented(blocks, id => results.get(id))).toEqual([]);
 	});
+
+	it("collects presentedFiles from successful run_code results and ignores failed run_code", () => {
+		const blocks = [
+			{ type: "toolCall", id: "rc-ok", name: "run_code", arguments: { code: "await tools.present(...)" } },
+			{ type: "toolCall", id: "rc-err", name: "run_code", arguments: { code: "throw new Error()" } },
+		];
+		const results = new Map([
+			[
+				"rc-ok",
+				{
+					details: {
+						presentedFiles: [
+							{ path: "D:\\Projects\\usagi-avatars\\usagi-1.png", description: "Happy" },
+							{ path: "D:\\Projects\\usagi-avatars\\usagi-2.png" },
+						],
+					},
+				},
+			],
+			[
+				"rc-err",
+				{
+					isError: true,
+					details: { presentedFiles: [{ path: "D:\\Projects\\usagi-avatars\\ignored.png" }] },
+				},
+			],
+		]);
+		expect(collectTurnPresented(blocks, id => results.get(id))).toEqual([
+			{ path: "D:\\Projects\\usagi-avatars\\usagi-1.png", description: "Happy" },
+			{ path: "D:\\Projects\\usagi-avatars\\usagi-2.png" },
+		]);
+	});
 });
 
 describe("presentedEntryFiles", () => {

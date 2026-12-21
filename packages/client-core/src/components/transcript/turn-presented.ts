@@ -27,18 +27,22 @@ export function collectTurnPresented(
 ): PresentedFile[] {
 	const byPath = new Map<string, PresentedFile>();
 	for (const block of blocks) {
-		if (block.type !== "toolCall" || block.name !== "present") continue;
+		if (block.type !== "toolCall" || (block.name !== "present" && block.name !== "run_code")) continue;
 		const id = block.id ?? "";
 		if (id === "") continue;
 		const result = resultOf(id);
 		if (result === undefined || result.isError === true) continue;
 		const details = isRecord(result.details) ? result.details : null;
 		const source =
-			details && Array.isArray(details.files)
-				? details.files
-				: isRecord(block.arguments) && Array.isArray(block.arguments.files)
-					? block.arguments.files
-					: [];
+			block.name === "run_code"
+				? details && Array.isArray(details.presentedFiles)
+					? details.presentedFiles
+					: []
+				: details && Array.isArray(details.files)
+					? details.files
+					: isRecord(block.arguments) && Array.isArray(block.arguments.files)
+						? block.arguments.files
+						: [];
 		for (const file of parsePresentedFiles(source)) byPath.set(file.path, file);
 	}
 	return [...byPath.values()];

@@ -14,9 +14,17 @@ import { WidgetCard, type WidgetPayload } from "../../components/transcript/widg
 import { t } from "../../i18n/index.js";
 import { fmtDuration } from "../../lib/format";
 import { Badges, CodeBlock, InvalidArg, Output, ResultImages, ResultVideo, ResultVideos } from "../parts";
-import { PresentFilesCard, parsePresentedFiles } from "../presented";
+import { type PresentedFile, PresentFilesCard, parsePresentedFiles } from "../presented";
 import type { ToolRenderer, ToolRenderProps, ToolResultBlock, ToolResultLike } from "../types";
 import { detailsRecord, isRecord, num, resultTextOf, str, truncate } from "../util";
+
+export interface RunCodeRichDisplay {
+	readonly imageSlots: readonly ImageStatusSlot[];
+	readonly widgets: readonly WidgetPayload[];
+	readonly presentedFiles: readonly PresentedFile[];
+	readonly videoUrl: string | null;
+	readonly hasAny: boolean;
+}
 
 function withDetailImages(result: ToolResultLike | undefined): ToolResultLike | undefined {
 	const details = detailsRecord(result);
@@ -74,6 +82,42 @@ function widgetsOf(details: Record<string, unknown> | null): WidgetPayload[] {
 		});
 	}
 	return out;
+}
+
+export function extractRunCodeRichDisplay(details: Record<string, unknown> | null): RunCodeRichDisplay {
+	const imageSlots = imageSlotsOf(details);
+	const widgets = widgetsOf(details);
+	const presentedFiles = parsePresentedFiles(details?.presentedFiles);
+	const videoUrl = str(details?.videoUrl);
+	const hasAny = imageSlots.length > 0 || widgets.length > 0 || presentedFiles.length > 0 || Boolean(videoUrl);
+	return { imageSlots, widgets, presentedFiles, videoUrl, hasAny };
+}
+
+/** Strip rich-display fields already hoisted to standalone cards by ToolCard
+ *  so expanding the collapsed `run_code` row never duplicates images/widgets. */
+export function stripRunCodeRichDisplay<T extends ToolResultLike>(result: T | undefined): T | undefined {
+	if (!result) return result;
+	const details = detailsRecord(result);
+	if (!details) return result;
+	const nextDetails: Record<string, unknown> = { ...details };
+	delete nextDetails.imageSlots;
+	delete nextDetails.widgets;
+	delete nextDetails.presentedFiles;
+	delete nextDetails.videoUrl;
+	delete nextDetails.images;
+	return {
+		...result,
+		content: result.content.filter(block => block.type !== "image"),
+		details: nextDetails,
+	};
+}
+
+/** Collapse accidental base64 image payloads dumped via console.log(JSON.stringify(...)). */
+function sanitizeRunCodeOutput(text: string): string {
+	if (!text) return text;
+	return text
+		.replace(/("data"\s*:\s*")[A-Za-z0-9+/=]{120,}("?)/g, "$1[base64 omitted]$2")
+		.replace(/(data:image\/[a-zA-Z0-9.+-]+;base64,)[A-Za-z0-9+/=]{120,}/g, "$1[base64 omitted]");
 }
 
 interface InnerStatusEvent {
@@ -163,7 +207,7 @@ function Body({ args, result, host }: ToolRenderProps): ReactNode {
 	const truncated = details?.truncated === true;
 	const isError = result?.isError === true || (exitCode !== null && exitCode !== 0);
 	const rawText = resultTextOf(result);
-	const outputText = stripWallTimeFooter(rawText, durationMs !== null && durationMs >= 0);
+	const outputText = sanitizeRunCodeOutput(stripWallTimeFooter(rawText, durationMs !== null && durationMs >= 0));
 
 	if (code === null) {
 		return (
