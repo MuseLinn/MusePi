@@ -308,8 +308,10 @@ export function jsonSchemaToTsType(schema: unknown, options?: { maxDepth?: numbe
 	return renderSchemaType(schema, 0, ctx, options?.indent ?? 0);
 }
 
+const HIGH_PRIORITY_RUN_CODE_TOOLS = new Set(["present", "generate_image", "inspect_image"]);
+
 function toolPriority(name: string): number {
-	if (RUN_CODE_ALLOWLIST_SET.has(name)) return 0;
+	if (RUN_CODE_ALLOWLIST_SET.has(name) || HIGH_PRIORITY_RUN_CODE_TOOLS.has(name)) return 0;
 	if (name.startsWith("mcp__")) return 2;
 	return 1;
 }

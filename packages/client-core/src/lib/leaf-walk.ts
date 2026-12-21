@@ -26,9 +26,18 @@ export interface LeafWalk {
 /** 空路径且可信 —— 被 pin 到会话根(rewind 过第一条 user 消息)时用。 */
 export const EMPTY_TRUSTED_WALK: LeafWalk = { path: [], complete: true };
 
+function isRootUserMessage(entry: { id?: unknown; type?: string; message?: { role?: string } } | undefined): boolean {
+	return (
+		entry?.type === "message" &&
+		entry.message?.role === "user" &&
+		typeof entry.id === "string" &&
+		!entry.id.startsWith("user:optimistic-")
+	);
+}
+
 export function walkLeafPath<T>(entries: readonly T[], leafId: string | null): LeafWalk {
 	const byId = new Map<string, LeafWalkNode>();
-	const byKey = new Map<string, { id?: unknown; parentId?: unknown; type?: string }>();
+	const byKey = new Map<string, { id?: unknown; parentId?: unknown; type?: string; message?: { role?: string } }>();
 	for (const entry of entries) {
 		const e = entry as { id?: string; type?: string; message?: { role?: string } };
 		if (typeof e.id !== "string") continue;
@@ -41,16 +50,19 @@ export function walkLeafPath<T>(entries: readonly T[], leafId: string | null): L
 	// 头部 root 级连续段:从首条目起连续的 parentless 条目(会话序言的
 	// model_change/thinking_level_change 与第一条 user 消息同挂会话根)。
 	// 走到其中任一 parentless 节点都算到达真根;窗口中段的 parentless
-	// 节点(发射端漏打 parentId,2026-09-27 顾问卡回归)不在该段内,
-	// 仍判链断。实机回归(2026-10-01,会话 01a0f81b):序言条目使首条
-	// user 消息不是"最老条目",旧 `cursor === oldestId` 判据把完整链误判
-	// 链断 → 活跃路径过滤整段失效,撤回后的旧分支全部留在转录里。
+	// 非 user 节点(发射端漏打 parentId,2026-09-27 顾问卡回归)不在该段内,
+	// 仍判链断。撤回第 1 轮后重发的新 user 消息在 live 视图里也挂在会话根
+	// (parentId: null),只要会话真根已在窗内(rootRunIds.size > 0),它就是
+	// 合法的根兄弟而非断链。
 	const rootRunIds = new Set<string>();
 	for (const entry of entries) {
 		const e = entry as { id?: unknown; parentId?: unknown };
 		if (typeof e.id !== "string" || typeof e.parentId === "string") break;
 		rootRunIds.add(e.id);
 	}
+	const hasAnyParentLink = entries.some(
+		entry => typeof (entry as { parentId?: unknown } | null)?.parentId === "string",
+	);
 	const path: LeafWalkNode[] = [];
 	const seen = new Set<string>();
 	let cursor = leafId;
@@ -63,10 +75,11 @@ export function walkLeafPath<T>(entries: readonly T[], leafId: string | null): L
 		const entry = byKey.get(cursor);
 		const parent = entry?.parentId;
 		if (typeof parent !== "string") {
-			// parentless:真根仅当它属于头部 root 级连续段(序言同根的
-			// 首条消息);否则某条消息的 parentId 缺失(发射端漏打),链
-			// 在这里断掉。
-			complete = rootRunIds.has(cursor);
+			// parentless:真根 = 头部 root 级连续段,或会话真根已在窗内且拓扑有
+			// 父链时的 root-level user 消息(撤回第 1 轮后重发);中段 parentless
+			// 的 assistant/toolResult/custom_message 或未绑定父节点的乐观回显
+			// 仍判链断。
+			complete = rootRunIds.has(cursor) || (hasAnyParentLink && rootRunIds.size > 0 && isRootUserMessage(entry));
 			break;
 		}
 		if (!byKey.has(parent)) break; // next hop is missing → chain cut
@@ -83,7 +96,7 @@ export function walkLeafPath<T>(entries: readonly T[], leafId: string | null): L
  * 限制),或调用方给出 authoritativePathIds。complete=true 时按活跃
  * 路径过滤;pin 到会话根时第一条 user 消息是 rewind 越过的节点,必须
  * 离开 transcript。无父链的条目(轮标记、合成行)挂在会话根上,永远保留
- * (pinnedToRoot 时的 user 消息除外)。
+ * (pinnedToRoot 或有父链会话中存在多个根 user 兄弟分支时,只保留活跃路径上的 user 消息)。
  *
  * 为什么需要 authoritativePathIds:walk 的可信度取决于加载窗内的
  * parentId 打标,而 live 消息不一定带(见 packages/wire 的 parentId 注释)。
@@ -127,11 +140,17 @@ export function filterVisibleEntries<T>(
 		if (!pinned) return [...entries];
 		return filteredBy(entries, pinned, false);
 	}
+	const hasAnyParentLink = entries.some(
+		entry => typeof (entry as { parentId?: unknown } | null)?.parentId === "string",
+	);
 	return entries.filter(entry => {
 		const e = entry as { id?: unknown; parentId?: unknown; type?: string };
 		if (typeof e.id !== "string") return true;
 		if (typeof e.parentId !== "string") {
-			if (opts.pinnedToRoot && e.type === "message") return false;
+			if (e.type === "message") {
+				if (opts.pinnedToRoot) return false;
+				return hasAnyParentLink ? activePathIds.has(e.id) : true;
+			}
 			return true;
 		}
 		return activePathIds.has(e.id);
@@ -149,6 +168,9 @@ function authoritativeVisible<T>(
 	pathIds: ReadonlySet<string>,
 	pinnedToRoot: boolean,
 ): T[] {
+	const hasAnyParentLink = entries.some(
+		entry => typeof (entry as { parentId?: unknown } | null)?.parentId === "string",
+	);
 	const boundary = entries.findIndex(entry => {
 		const id = (entry as { id?: unknown }).id;
 		return typeof id === "string" && pathIds.has(id);
@@ -159,7 +181,10 @@ function authoritativeVisible<T>(
 			const e = entry as { id?: unknown; parentId?: unknown; type?: string };
 			if (typeof e.id !== "string") return true;
 			if (typeof e.parentId !== "string") {
-				if (pinnedToRoot && e.type === "message") return false;
+				if (e.type === "message") {
+					if (pinnedToRoot) return false;
+					return hasAnyParentLink ? activePathIds.has(e.id) : true;
+				}
 				return true;
 			}
 			return activePathIds.has(e.id);
@@ -173,7 +198,10 @@ function authoritativeVisible<T>(
 			// walk hides nothing (the module's standing rule).
 			if (!walk.complete) return true;
 			if (typeof e.parentId !== "string") {
-				if (pinnedToRoot && e.type === "message") return false;
+				if (e.type === "message") {
+					if (pinnedToRoot) return false;
+					return hasAnyParentLink ? activePathIds.has(e.id) : true;
+				}
 				return true;
 			}
 			return activePathIds.has(e.id);

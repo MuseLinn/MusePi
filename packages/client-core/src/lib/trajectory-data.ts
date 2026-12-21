@@ -210,12 +210,22 @@ export function indexTrajectoryBatch(entries: readonly unknown[]): TrajectoryBat
 	for (let index = 0; index < entries.length; index++) {
 		const raw = entries[index];
 		if (!raw || typeof raw !== "object") continue;
-		const e = raw as { id?: unknown; parentId?: unknown };
+		const e = raw as { id?: unknown; parentId?: unknown; type?: unknown; message?: { role?: unknown } };
 		if (typeof e.id !== "string") continue;
 		if (firstEntryId === undefined) firstEntryId = e.id;
 		if (inRootRun) {
 			if (typeof e.parentId === "string") inRootRun = false;
 			else rootRunIds.add(e.id);
+		} else if (
+			typeof e.parentId !== "string" &&
+			rootRunIds.size > 0 &&
+			e.type === "message" &&
+			e.message?.role === "user"
+		) {
+			// Rewinding Turn 1 and re-sending in a live session stamps the new
+			// root user message with parentId: null — a genuine root sibling,
+			// not a missing-parentId break.
+			rootRunIds.add(e.id);
 		}
 		parentOf.set(e.id, typeof e.parentId === "string" ? e.parentId : null);
 		if (isTurnStart(raw as Parameters<typeof isTurnStart>[0])) {
@@ -350,16 +360,16 @@ export function buildTrajectory(
 			nearestMemo.set(id, result);
 			return result;
 		};
+		const ROOT_BUCKET = "__root__";
 		const buckets = new Map<string, string[]>();
 		const parentStartOf = new Map<string, string | null>();
 		for (const sid of turnStartIds) {
 			const par = nearestStartAncestor(sid);
 			parentStartOf.set(sid, par);
-			if (par !== null) {
-				const arr = buckets.get(par) ?? [];
-				arr.push(sid);
-				buckets.set(par, arr);
-			}
+			const bucketKey = par ?? ROOT_BUCKET;
+			const arr = buckets.get(bucketKey) ?? [];
+			arr.push(sid);
+			buckets.set(bucketKey, arr);
 		}
 		const siblingOf = new Map<string, number>();
 		const siblingsOfParent = new Map<string, number>();
@@ -370,13 +380,13 @@ export function buildTrajectory(
 		turnSiblingIndex = { parentStartOf, siblingOf, siblingsOfParent };
 		return turnSiblingIndex;
 	};
-	/** 轮标签:pathTurn 深度 + 同父兄弟序(兄弟数 > 1 时)。深度链断 =
+	/** 轮标签:pathTurn 深度 + 同父兄弟序(兄弟数 > 1 时,含根级多分支 1-1/1-2)。深度链断 =
 	 *  undefined,调用方回退旧编号(与 pathTurn 同一契约)。 */
 	const turnLabelOf = (turnStartId: string, depth: number | undefined): string | undefined => {
 		if (depth === undefined) return undefined;
 		const idx = siblingIndex();
-		const par = idx.parentStartOf.get(turnStartId) ?? null;
-		if (par !== null && (idx.siblingsOfParent.get(par) ?? 1) > 1) {
+		const bucketKey = idx.parentStartOf.get(turnStartId) ?? "__root__";
+		if ((idx.siblingsOfParent.get(bucketKey) ?? 1) > 1) {
 			const sib = idx.siblingOf.get(turnStartId);
 			if (sib !== undefined) return `${depth}-${sib}`;
 		}

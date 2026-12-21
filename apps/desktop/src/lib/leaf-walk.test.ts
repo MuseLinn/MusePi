@@ -88,12 +88,32 @@ describe("walkLeafPath — chain-cut contracts (regression guards)", () => {
 		expect(visible).toHaveLength(2); // 全显示,一行不藏
 	});
 
-	it("a parentless entry that is NOT the oldest loaded one is a cut, never a root", () => {
+	it("a parentless non-user entry that is NOT the oldest loaded one is a cut, never a root", () => {
 		// 实机回归(顾问卡漏打 parentId):尾卡 parentless 被误判真根 → 活跃
-		// 路径只剩它一行。这里 user:5 无父且不是最老条目。
-		const entries = [msg("user:1", null), msg("assistant:2", "user:1", "assistant"), msg("user:5", null)];
-		const walk = walkLeafPath(entries, "user:5");
+		// 路径只剩它一行。这里 assistant:5 无父且不是最老条目。
+		const entries = [
+			msg("user:1", null),
+			msg("assistant:2", "user:1", "assistant"),
+			msg("assistant:5", null, "assistant"),
+		];
+		const walk = walkLeafPath(entries, "assistant:5");
 		expect(walk.complete).toBe(false);
+	});
+
+	it("rewinding Turn 1 and re-sending a root user message stays complete and hides the old branch", () => {
+		const entries = [
+			msg("user:1", null),
+			msg("assistant:2", "user:1", "assistant"),
+			msg("user:1b", null),
+			msg("assistant:2b", "user:1b", "assistant"),
+		];
+		const walk = walkLeafPath(entries, "assistant:2b");
+		expect(walk.complete).toBe(true);
+		expect(walk.path.map(p => p.id)).toEqual(["user:1b", "assistant:2b"]);
+		const visible = filterVisibleEntries(entries, walk, new Set(walk.path.map(p => p.id)), {
+			pinnedToRoot: false,
+		});
+		expect(visible.map(e => e.id)).toEqual(["user:1b", "assistant:2b"]);
 	});
 });
 

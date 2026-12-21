@@ -113,4 +113,28 @@ describe("session.branchAt", () => {
 		const res = await runBranchAt([user], user, keyOf(user.message!));
 		expect(res.editorText).toBe("edit me");
 	});
+
+	test("resolves custom_message:<tsMs> and live custom:<tsMs> view keys", async () => {
+		const tsIso = "2026-12-20T23:16:54.107Z";
+		const tsMs = Date.parse(tsIso);
+		const user: StubEntry = {
+			id: "u1",
+			type: "message",
+			message: { role: "user", timestamp: tsMs - 1000, content: [{ type: "text", text: "hi" }] },
+		};
+		const advisor = {
+			id: "adv1",
+			type: "custom_message",
+			parentId: "u1",
+			timestamp: tsIso,
+			customType: "advisor",
+			content: "<advisory/>",
+			display: true,
+		} as unknown as StubEntry;
+
+		const res1 = await runBranchAt([user, advisor], advisor, `custom_message:${tsMs}`);
+		expect(res1.ok).toBe(true);
+		const res2 = await runBranchAt([user, advisor], advisor, `custom:${tsMs}`);
+		expect(res2.ok).toBe(true);
+	});
 });

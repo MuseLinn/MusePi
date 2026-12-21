@@ -219,6 +219,45 @@ describe("run_code signature generator", () => {
 		for (const tool of tools) expect(declaration).toContain(tool.name);
 		expect(declaration).toContain("(args: Record<string, unknown>): Promise<ToolCallResult>;");
 	});
+
+	it("preserves built-in tool signatures like present alongside many MCP tools under default budget", () => {
+		const tools = [
+			...Array.from({ length: 80 }, (_, index) => ({
+				name: `mcp__connector_${index % 8}__action_${index}`,
+				parameters: {
+					type: "object",
+					properties: { id: { type: "string" }, payload: { type: "string" } },
+					required: ["id"],
+					additionalProperties: false,
+				},
+			})),
+			{
+				name: "present",
+				parameters: {
+					type: "object",
+					properties: {
+						files: {
+							type: "array",
+							items: {
+								type: "object",
+								properties: {
+									path: { type: "string" },
+									description: { type: "string" },
+								},
+								required: ["path"],
+								additionalProperties: false,
+							},
+						},
+					},
+					required: ["files"],
+					additionalProperties: false,
+				},
+			},
+		];
+		const declaration = renderRunCodeToolsDeclaration(tools);
+		expect(declaration).toContain("present(args: {\n    files: Array<{");
+		expect(declaration).toContain("path: string;");
+	});
 });
 
 describe("run_code signatures in real sessions", () => {

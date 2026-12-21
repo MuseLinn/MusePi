@@ -1,6 +1,8 @@
 import type { AgentTool, AgentToolContext, AgentToolResult } from "@musepi/pi-agent-core";
+import { toolWireSchema } from "@musepi/pi-ai/utils/schema";
 import { INTENT_FIELD } from "@musepi/pi-wire";
 import type { ToolSession } from "../../tools";
+import { jsonSchemaToTsType } from "../../tools/run-code-signatures";
 import { ToolError } from "../../tools/tool-errors";
 import { runEvalAgent } from "../agent-bridge";
 import {
@@ -243,10 +245,27 @@ export async function callSessionTool(name: string, args: unknown, options: Tool
 		}
 		return value;
 	} catch (error) {
+		const baseMsg = error instanceof Error ? error.message : String(error);
 		options.emitStatus?.({
 			op: name,
-			error: error instanceof Error ? error.message : String(error),
+			error: baseMsg,
 		});
+		if (!baseMsg.includes("Expected signature:")) {
+			try {
+				const sig = jsonSchemaToTsType(toolWireSchema(tool), { maxDepth: 4, indent: 0 });
+				if (sig && sig !== "unknown" && sig.length <= 600) {
+					const hint = `${baseMsg}\nExpected signature: tools.${name}(args: ${sig})`;
+					if (error instanceof ToolError) throw new ToolError(hint);
+					const enriched = new Error(hint);
+					if (error instanceof Error && error.stack) enriched.stack = error.stack;
+					throw enriched;
+				}
+			} catch (inner) {
+				if (inner !== error && inner instanceof Error && inner.message.includes("Expected signature:")) {
+					throw inner;
+				}
+			}
+		}
 		throw error;
 	}
 }

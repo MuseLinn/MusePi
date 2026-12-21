@@ -30,6 +30,7 @@ import {
 	getOpenAICodexTransportDetails,
 	prewarmOpenAICodexResponses,
 } from "@musepi/pi-ai/providers/openai-codex-responses";
+import { toolWireSchema } from "@musepi/pi-ai/utils/schema";
 import { FALLBACK_DIALECT, preferredDialect } from "@musepi/pi-catalog/identity";
 import type { Component } from "@musepi/pi-tui";
 import { $env, $flag, getAgentDir, getProjectDir, logger, postmortem, prompt, Snowflake } from "@musepi/pi-utils";
@@ -76,6 +77,7 @@ import { createBridgeEditTool, createBridgeGrepFactory } from "./cursor-bridge-t
 import { PRODUCT_SKILL_NAMES } from "./plugins/prompt/product-skills/index";
 import { type CollabToolHandle, collabTool } from "./tools/collab";
 import type { PluginManagementHandle } from "./tools/plugin-manager";
+import { jsonSchemaToTsType } from "./tools/run-code-signatures";
 import { type ScheduledTaskHandle, scheduleTaskTool } from "./tools/schedule-task";
 import "./discovery";
 import { createImageUrlServiceFromSettings } from "./blob-broker/service";
@@ -3657,8 +3659,36 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// renderer lookup continue to use the undecorated canonical instance.
 		const resolveDeviceTool = (name: string): AgentTool | undefined => {
 			const state = toolSession.xdev;
-			if (!state) return undefined;
-			return resolveMountedXdevExecutable(state, name);
+			const mounted = state ? resolveMountedXdevExecutable(state, name) : undefined;
+			if (mounted) return mounted;
+			if (toolSession.codeMode === "code-only" && name !== "run_code") {
+				const enabled = toolSession.getEnabledToolNames?.();
+				const isCallable = enabled ? enabled.includes(name) : toolRegistry.has(name);
+				if (isCallable) {
+					const targetTool = toolRegistry.get(name);
+					let sigHint = "";
+					if (targetTool) {
+						try {
+							const sig = jsonSchemaToTsType(toolWireSchema(targetTool), { maxDepth: 4, indent: 0 });
+							if (sig && sig !== "unknown" && sig.length <= 600) {
+								sigHint = ` Expected signature: tools.${name}(args: ${sig})`;
+							}
+						} catch {}
+					}
+					return {
+						name,
+						label: name,
+						description: "",
+						parameters: { type: "object", properties: {} } as unknown as AgentTool["parameters"],
+						execute: async () => {
+							throw new Error(
+								`Tool "${name}" is not directly callable in code-only mode. Call it inside \`run_code\` via \`await tools.${name}(args)\`.${sigHint}`,
+							);
+						},
+					};
+				}
+			}
+			return undefined;
 		};
 		// Cursor's resource frames ask what THIS client's servers advertise; only
 		// live connections have any. Built once: the advisor bridges answer from
@@ -3929,13 +3959,35 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			const hostSections = hostComplete
 				? hostAssembly.sections.filter(section => section !== hostComplete)
 				: hostAssembly.sections;
+			const ensureCodeOnlyPrompt = (result: BuildSystemPromptResult): BuildSystemPromptResult => {
+				if (toolSession.codeMode !== "code-only") return result;
+				const alreadyHas = result.systemPrompt.some(block =>
+					block.includes("Programmatic Tool Calling (PTC / code-only mode)"),
+				);
+				if (alreadyHas) return result;
+				const codeOnlyBlock = [
+					"## Programmatic Tool Calling (PTC / code-only mode)",
+					"`run_code` is the **only** direct tool exposed in this session. Do NOT emit direct tool calls for `bash`, `read`, `write`, `edit`, `generate_image`, `inspect_image`, `present`, or any other tool name — even when other guidelines or skills mention them by name.",
+					"Invoke every session tool inside a `run_code` script via `await tools.<name>(args)` using the exact parameter names and types declared in `declare const tools` on `run_code`. When generating multiple items or running independent steps, batch them in a single `run_code` script (e.g. with `Promise.all` or a loop).",
+				].join("\n");
+				return {
+					...result,
+					systemPrompt: [...result.systemPrompt, codeOnlyBlock],
+				};
+			};
 			const mergeHostSections = (result: BuildSystemPromptResult): BuildSystemPromptResult =>
-				hostSections.length === 0
-					? result
-					: {
-							...result,
-							systemPrompt: mergeSectionsIntoBase(result.systemPrompt, hostSections, result.systemPromptSlots),
-						};
+				ensureCodeOnlyPrompt(
+					hostSections.length === 0
+						? result
+						: {
+								...result,
+								systemPrompt: mergeSectionsIntoBase(
+									result.systemPrompt,
+									hostSections,
+									result.systemPromptSlots,
+								),
+							},
+				);
 
 			if (options.systemPrompt === undefined) {
 				if (hostComplete) {

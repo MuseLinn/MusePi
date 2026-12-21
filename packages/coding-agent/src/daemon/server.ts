@@ -2798,10 +2798,12 @@ export class DaemonServer {
 		return text.trim().length > 0 ? text : undefined;
 	}
 
-	/** Resolve a transcript VIEW key ("role:timestamp" or a raw entry id) to
-	 *  the SDK entry id. Shared by every tree-mutation RPC (branchAt /
-	 *  regenerateAt): message entries match by role + timestamp, ask
-	 *  toolResults by toolCallId — the same matching the GUI's view rows use. */
+	/** Resolve a transcript VIEW key ("role:timestamp", "type:timestamp", optional
+	 *  "#n" collision suffix, or a raw entry id) to the SDK entry id. Shared by
+	 *  every tree-mutation RPC (branchAt / regenerateAt): message entries match
+	 *  by role + timestamp (toolResults by toolCallId), and non-message entries
+	 *  (e.g. `custom_message:<ts>` from jsonl-snapshot or `custom:<ts>` /
+	 *  `hookMessage:<ts>` from live MaterializedView) match by type + timestamp. */
 	#resolveViewMessageId(live: LiveSession, messageId: string): string {
 		const entries = (
 			live.agentSession as unknown as { sessionManager: { getEntries(): SessionEntry[] } }
@@ -2811,18 +2813,34 @@ export class DaemonServer {
 		const sep = messageId.indexOf(":");
 		if (sep > 0) {
 			const role = messageId.slice(0, sep);
-			const key = messageId.slice(sep + 1);
-			const hit = entries.find(e => {
-				if (e.type !== "message") return false;
-				// Entries of type "message" need not carry a payload: the SDK
-				// file mixes in bookkeeping records, and an unguarded
-				// `e.message.role` threw on the first one — surfacing to the
-				// user as a dead tree-op button.
-				const m = e.message as { role?: string; timestamp?: number | string; toolCallId?: string } | undefined;
-				if (!m || m.role !== role) return false;
-				return role === "toolResult" ? m.toolCallId === key : String(m.timestamp) === key;
-			});
-			if (hit?.id) return hit.id;
+			const rawKey = messageId.slice(sep + 1);
+			const suffixMatch = rawKey.match(/^(.*)#(\d+)$/);
+			const key = suffixMatch ? suffixMatch[1]! : rawKey;
+			const targetOccurrence = suffixMatch ? Math.max(1, Number(suffixMatch[2])) : 1;
+			let matched = 0;
+			for (const e of entries) {
+				let isMatch = false;
+				if (e.type === "message") {
+					// Entries of type "message" need not carry a payload: the SDK
+					// file mixes in bookkeeping records, and an unguarded
+					// `e.message.role` threw on the first one — surfacing to the
+					// user as a dead tree-op button.
+					const m = e.message as { role?: string; timestamp?: number | string; toolCallId?: string } | undefined;
+					if (m && m.role === role) {
+						isMatch = role === "toolResult" ? m.toolCallId === key : String(m.timestamp) === key;
+					}
+				} else if (
+					e.type === role ||
+					(e.type === "custom_message" && (role === "custom" || role === "hookMessage"))
+				) {
+					const tsMs = typeof e.timestamp === "string" ? Date.parse(e.timestamp) : Number.NaN;
+					isMatch = Number.isFinite(tsMs) && String(tsMs) === key;
+				}
+				if (isMatch) {
+					matched += 1;
+					if (matched === targetOccurrence && e.id) return e.id;
+				}
+			}
 		}
 		throw new Error(`Unknown message: ${messageId}`);
 	}
