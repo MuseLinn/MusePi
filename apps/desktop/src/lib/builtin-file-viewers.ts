@@ -127,7 +127,12 @@ export interface BuiltinViewerDeps {
 	/** Turn a highlighter's ANSI output into preview HTML. */
 	readonly highlightToHtml?: (ansi: string) => string;
 	/** Render a spreadsheet to escaped HTML tables. Absent disables the sheets viewer. */
-	readonly buildSheets?: (bytes: Uint8Array) => { name: string; html: string; truncated: boolean }[] | null;
+	readonly buildSheets?: (
+		bytes: Uint8Array,
+	) =>
+		| { name: string; html: string; truncated: boolean }[]
+		| null
+		| Promise<{ name: string; html: string; truncated: boolean }[] | null>;
 }
 
 /**
@@ -234,7 +239,7 @@ function sheetsViewer(deps: BuiltinViewerDeps): FileViewer {
 		matches: input => input.ext === "xls" || input.ext === "csv" || input.ext === "tsv",
 		render: async (input: ViewerInput) => {
 			if (!deps.buildSheets) return undefined;
-			const sheets = deps.buildSheets(input.bytes);
+			const sheets = await deps.buildSheets(input.bytes);
 			// An encrypted or corrupt workbook declines to the system app.
 			return sheets ? { kind: "sheets", sheets } : undefined;
 		},

@@ -40,6 +40,7 @@ if (process.env.MUSEPI_CDP_PORT) {
 const { probe, probeWeb, restart, start, kill, portOpen, reapOrphanedDaemons, findOrphanedDaemon, adoptDaemon } = require("./daemon.cjs");
 const { createTrayController } = require("./tray.cjs");
 const { GlobalDictation } = require("./global-dictation.cjs");
+const { createSpatialContinuity } = require("./spatial-continuity.cjs");
 const { trayMenuPosition } = require("./tray-position.cjs");
 const { anchoredPetFrame, createPetFrameAnchor } = require("./pet-frame.cjs");
 const {
@@ -5045,9 +5046,11 @@ ipcMain.handle("open-external", async (_event, url) => {
 // ── IPC: reveal a directory in the OS file manager (预设设置"打开目录"等)。
 // 路径来自 daemon 报告(modeDir/project 等),非任意输入。
 ipcMain.handle("shell-open-path", async (_event, dirPath) => {
-	if (typeof dirPath !== "string" || dirPath === "") return { ok: false, error: "empty path" };
+	if (typeof dirPath !== "string" || dirPath === "" || !path.isAbsolute(dirPath)) {
+		return { ok: false, error: "invalid path" };
+	}
 	try {
-		const error = await shell.openPath(dirPath);
+		const error = await shell.openPath(path.normalize(dirPath));
 		return error ? { ok: false, error } : { ok: true };
 	} catch (err) {
 		return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -5112,6 +5115,7 @@ function openMiniChatWindow(sessionId) {
 			preload: path.resolve(__dirname, "preload.cjs"),
 			contextIsolation: true,
 			nodeIntegration: false,
+			sandbox: true,
 		},
 	});
 	const devServer = DEV && process.env.MUSEPI_GUI_DEV === "1" ? "http://127.0.0.1:5173/" : null;
@@ -5268,6 +5272,14 @@ app.whenReady().then(async () => {
 	ensureTray();
 	// Global dictation lives behind the schema switch; it reuses the tray
 	// socket for settings/transcription and never focuses a window.
+	const spatialContinuity = createSpatialContinuity({
+		BrowserWindow,
+		ipcMain,
+		screen,
+		getMainWindow: () => mainWindow,
+	});
+	spatialContinuity.start();
+	app.once("before-quit", () => spatialContinuity.stop());
 	const globalDictation = new GlobalDictation({
 		app,
 		BrowserWindow,
@@ -5281,6 +5293,7 @@ app.whenReady().then(async () => {
 		request: (method, params, timeoutMs) => trayRequest(method, params, timeoutMs),
 		subscribe: cb => onTrayEvent(cb),
 		ensureDaemon: () => ensureDaemonSocket(),
+		onHandoff: win => spatialContinuity.emitHandoffFromWindow(win, "dictation"),
 		log: message => trayLog(`[dictation] ${message}`),
 	});
 	void globalDictation.start();

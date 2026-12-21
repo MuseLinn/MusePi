@@ -2545,11 +2545,13 @@
 	display: flex;
 	align-items: center;
 	justify-content: flex-start;
-	gap: 8px;
-	padding: 4px 8px;
-	border-bottom: 1px solid var(--border);
-	background: var(--color-surface-raised);
+	gap: 6px;
+	min-height: 34px;
+	padding: 2px 8px;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
+	background: transparent;
 	flex-shrink: 0;
+	overflow: hidden;
 }
 
 .gui-filepane-preview-head > .gui-btn,
@@ -2810,6 +2812,12 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;
+	flex-shrink: 0;
+}
+
+.gui-filepane-path-sep {
+	color: var(--color-text-faint);
+	opacity: 0.65;
 	flex-shrink: 0;
 }
 
@@ -3598,49 +3606,13 @@
 	flex: 1;
 }
 
-.gui-filepane-preview-image-bar {
+.gui-filepane-preview-image-body {
+	position: relative;
 	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 6px 8px;
-	border-bottom: 1px solid var(--color-border);
-	font-size: var(--ui-font-size-xs);
-	color: var(--color-text-muted);
-}
-
-.gui-filepane-preview-image-meta {
+	flex-direction: column;
+	min-height: 0;
+	flex: 1;
 	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.gui-filepane-preview-image-scale {
-	margin-left: auto;
-	font-variant-numeric: tabular-nums;
-}
-
-.gui-filepane-preview-image-btn {
-	padding: 2px 8px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-xs);
-	background: var(--color-surface);
-	color: var(--color-text);
-	font-size: var(--ui-font-size-xs);
-	cursor: pointer;
-}
-
-.gui-filepane-preview-image-btn:hover:not(:disabled) {
-	background: var(--color-surface-raised);
-}
-
-.gui-filepane-preview-image-btn:disabled {
-	opacity: 0.5;
-	cursor: default;
-}
-
-.gui-filepane-preview-image-btn[aria-pressed="true"] {
-	border-color: var(--color-accent);
-	color: var(--color-accent);
 }
 
 .gui-filepane-preview-image-viewport {
@@ -3661,9 +3633,12 @@
 
 .gui-filepane-preview-image-inner {
 	display: flex;
+	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	padding: 12px;
+	gap: 10px;
+	padding: 14px 16px 68px;
+	box-sizing: border-box;
 }
 
 .gui-filepane-preview-image-inner.is-fit {
@@ -3685,7 +3660,7 @@
 }
 
 .gui-filepane-preview-image-inner.is-fit .gui-filepane-preview-image-img {
-	max-height: 100%;
+	max-height: calc(100% - 6px);
 	max-width: 100%;
 	object-fit: contain;
 }
@@ -3693,6 +3668,412 @@
 .gui-filepane-preview-image-inner.is-zoomed .gui-filepane-preview-image-img {
 	max-width: none;
 	flex-shrink: 0;
+}
+
+.gui-filepane-preview-image-viewport.is-annotating .gui-filepane-preview-image-stage {
+	cursor: crosshair;
+}
+
+.gui-filepane-preview-image-hint {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	letter-spacing: 0.01em;
+	text-align: center;
+	user-select: none;
+	flex-shrink: 0;
+	opacity: 0.86;
+}
+
+.gui-filepane-preview-image-hint-dot {
+	opacity: 0.45;
+}
+
+.gui-filepane-preview-image-hint-size {
+	font-variant-numeric: tabular-nums;
+	opacity: 0.72;
+}
+
+.gui-filepane-preview-image-stage {
+	position: relative;
+	display: inline-block;
+	max-width: 100%;
+	max-height: calc(100% - 26px);
+	line-height: 0;
+}
+
+/* Unified bottom-center floating liquid-glass dock (material from .gui-liquid-glass) */
+.gui-filepane-preview-image-dock {
+	position: absolute;
+	left: 50%;
+	bottom: 14px;
+	transform: translateX(-50%);
+	z-index: 12;
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 4px 6px;
+	border-radius: 999px;
+	max-width: calc(100% - 24px);
+}
+
+.gui-filepane-preview-image-dock-sep {
+	width: 1px;
+	height: 16px;
+	margin: 0 4px;
+	background: color-mix(in oklab, var(--color-text) 14%, transparent);
+	flex-shrink: 0;
+}
+
+.gui-filepane-preview-image-dock-btn {
+	appearance: none;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	width: 28px;
+	height: 28px;
+	border-radius: 999px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	flex-shrink: 0;
+	transition:
+		background 140ms ease,
+		color 140ms ease,
+		transform 140ms ease;
+}
+
+.gui-filepane-preview-image-dock-btn:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+}
+
+.gui-filepane-preview-image-dock-btn:active:not(:disabled) {
+	transform: scale(0.92);
+}
+
+.gui-filepane-preview-image-dock-btn:disabled {
+	opacity: 0.38;
+	cursor: default;
+}
+
+.gui-filepane-preview-image-dock-btn[aria-pressed="true"] {
+	background: color-mix(in oklab, var(--accent, var(--color-accent)) 20%, transparent);
+	color: var(--accent, var(--color-accent));
+}
+
+.gui-filepane-preview-image-dock-readout {
+	appearance: none;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	font-size: 12px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	min-width: 44px;
+	height: 28px;
+	padding: 0 6px;
+	border-radius: 999px;
+	cursor: pointer;
+	transition: background 140ms ease;
+}
+
+.gui-filepane-preview-image-dock-readout:hover {
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+}
+
+/* Persistent region overlays with smooth selection highlight transitions */
+.gui-filepane-preview-image-selection,
+.gui-filepane-preview-image-saved {
+	position: absolute;
+	z-index: 4;
+	border: 1.5px solid var(--accent, var(--color-accent));
+	background: color-mix(in srgb, var(--accent, var(--color-accent)) 14%, transparent);
+	border-radius: 4px;
+	box-sizing: border-box;
+	padding: 0;
+}
+
+.gui-filepane-preview-image-selection {
+	z-index: 5;
+	pointer-events: none;
+}
+
+.gui-filepane-preview-image-saved {
+	appearance: none;
+	cursor: pointer;
+	transition:
+		background 180ms ease,
+		border-color 180ms ease,
+		box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-filepane-preview-image-saved:hover {
+	background: color-mix(in srgb, var(--accent, var(--color-accent)) 22%, transparent);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, var(--color-accent)) 24%, transparent);
+}
+
+.gui-filepane-preview-image-saved.is-selected {
+	z-index: 6;
+	background: color-mix(in srgb, var(--accent, var(--color-accent)) 24%, transparent);
+	box-shadow:
+		0 0 0 2.5px color-mix(in srgb, var(--accent, var(--color-accent)) 42%, transparent),
+		0 0 18px color-mix(in srgb, var(--accent, var(--color-accent)) 32%, transparent);
+	animation: gui-image-ann-focus 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gui-image-ann-focus {
+	0% {
+		box-shadow:
+			0 0 0 0px color-mix(in srgb, var(--accent, var(--color-accent)) 65%, transparent),
+			0 0 0px color-mix(in srgb, var(--accent, var(--color-accent)) 45%, transparent);
+	}
+	55% {
+		box-shadow:
+			0 0 0 6px color-mix(in srgb, var(--accent, var(--color-accent)) 26%, transparent),
+			0 0 22px color-mix(in srgb, var(--accent, var(--color-accent)) 40%, transparent);
+	}
+	100% {
+		box-shadow:
+			0 0 0 2.5px color-mix(in srgb, var(--accent, var(--color-accent)) 42%, transparent),
+			0 0 18px color-mix(in srgb, var(--accent, var(--color-accent)) 32%, transparent);
+	}
+}
+
+.gui-filepane-preview-image-badge {
+	position: absolute;
+	top: -2px;
+	left: -2px;
+	transform: translateY(-100%);
+	transform-origin: bottom left;
+	padding: 1px 6px;
+	border-radius: 5px;
+	background: var(--accent, var(--color-accent));
+	color: var(--accent-fg, #fff);
+	font-size: 11px;
+	line-height: 16px;
+	font-weight: 600;
+	white-space: nowrap;
+	pointer-events: none;
+	transition:
+		transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 200ms ease;
+}
+
+.gui-filepane-preview-image-saved.is-selected .gui-filepane-preview-image-badge {
+	transform: translateY(calc(-100% - 2px)) scale(1.08);
+	box-shadow: 0 3px 10px color-mix(in srgb, var(--accent, var(--color-accent)) 45%, transparent);
+}
+
+/* Reused liquid-glass annotation popover (clamped inside preview body, glides on switch) */
+.gui-filepane-preview-image-popover {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 20;
+	width: min(312px, calc(100% - 24px));
+	padding: 12px 14px;
+	border-radius: 18px;
+	color: var(--color-text);
+	line-height: normal;
+	opacity: 0;
+	pointer-events: none;
+	visibility: hidden;
+	will-change: transform, opacity;
+	transition:
+		opacity 160ms ease,
+		visibility 0s linear 160ms;
+}
+
+.gui-filepane-preview-image-popover.is-open {
+	opacity: 1;
+	pointer-events: auto;
+	visibility: visible;
+	transition:
+		opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+		visibility 0s linear 0s;
+}
+
+.gui-filepane-preview-image-popover.is-open.is-gliding {
+	transition:
+		transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 180ms ease,
+		visibility 0s linear 0s;
+}
+
+.gui-filepane-preview-image-popover-content {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	animation: gui-image-popover-swap 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gui-image-popover-swap {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.gui-filepane-preview-image-card-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.gui-filepane-preview-image-card-tag {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	height: 20px;
+	padding: 0 7px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--accent, var(--color-accent)) 22%, transparent);
+	color: var(--accent, var(--color-accent));
+	font-size: 11px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-filepane-preview-image-card-text {
+	font-size: 13px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	color: var(--color-text);
+}
+
+.gui-filepane-preview-image-card-input {
+	width: 100%;
+	box-sizing: border-box;
+	resize: vertical;
+	padding: 8px 10px;
+	border: 1px solid color-mix(in oklab, var(--border, var(--color-border)) 82%, transparent);
+	border-radius: 12px;
+	background: color-mix(in oklab, var(--color-bg) 48%, transparent);
+	color: var(--color-text);
+	font-family: inherit;
+	font-size: 12.5px;
+	line-height: 18px;
+	outline: none;
+	transition: border-color 140ms ease;
+}
+
+.gui-filepane-preview-image-card-input::placeholder {
+	color: var(--color-text-muted);
+}
+
+.gui-filepane-preview-image-card-input:focus {
+	border-color: var(--accent, var(--color-accent));
+}
+
+.gui-filepane-preview-image-card-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-filepane-preview-image-card-right {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-filepane-preview-image-mic {
+	appearance: none;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	width: 28px;
+	height: 28px;
+	border-radius: 999px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	transition:
+		background 140ms ease,
+		color 140ms ease;
+}
+
+.gui-filepane-preview-image-mic:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	color: var(--color-text);
+}
+
+.gui-filepane-preview-image-mic.is-recording {
+	background: color-mix(in oklab, #ef4444 18%, transparent);
+	color: #ef4444;
+}
+
+.gui-filepane-preview-image-card-ghost {
+	appearance: none;
+	border: none;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	font-weight: 500;
+	padding: 5px 10px;
+	border-radius: 999px;
+	cursor: pointer;
+	transition:
+		background 140ms ease,
+		color 140ms ease;
+}
+
+.gui-filepane-preview-image-card-ghost:hover {
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	color: var(--color-text);
+}
+
+.gui-filepane-preview-image-card-primary {
+	appearance: none;
+	border: none;
+	border-radius: 999px;
+	background: var(--accent, var(--color-accent));
+	color: var(--accent-fg, #fff);
+	font-size: 12px;
+	font-weight: 600;
+	padding: 5px 14px;
+	cursor: pointer;
+	white-space: nowrap;
+	transition:
+		filter 140ms ease,
+		transform 140ms ease;
+}
+
+.gui-filepane-preview-image-card-primary:hover:not(:disabled) {
+	filter: brightness(1.06);
+}
+
+.gui-filepane-preview-image-card-primary:active:not(:disabled) {
+	transform: scale(0.96);
+}
+
+.gui-filepane-preview-image-card-primary:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-filepane-preview-image-saved,
+	.gui-filepane-preview-image-saved.is-selected,
+	.gui-filepane-preview-image-badge,
+	.gui-filepane-preview-image-popover,
+	.gui-filepane-preview-image-popover-content {
+		animation: none;
+		transition: none;
+	}
 }
 
 .gui-glass-seg .gui-seg-btn {

@@ -60,37 +60,18 @@ function readPersistedModel(): string | null {
 function writePersistedModel(model: string | null): void {
 	if (typeof localStorage === "undefined") return;
 	try {
-		if (model && model.includes("/")) localStorage.setItem(DEFAULT_MODEL_KEY, model);
+		if (model?.includes("/")) localStorage.setItem(DEFAULT_MODEL_KEY, model);
 		else localStorage.removeItem(DEFAULT_MODEL_KEY);
 	} catch {
 		// Ignore quota / unavailable storage.
 	}
 }
 
-// Share the singleton store across independently bundled plugin chunks
-// (chat-view-page.js ↔ panel-side-question-page.js) via globalThis so
-// floating and docked views always stay in sync.
-interface SharedBtwStore {
-	states: Map<string, BtwSessionState>;
-	cancelSeq: Map<string, number>;
-	listeners: Set<() => void>;
-}
-
-const GLOBAL_STORE_KEY = "__musepi_btw_store_v1__";
-const sharedStore: SharedBtwStore = (() => {
-	const g = globalThis as Record<string, unknown>;
-	const existing = g[GLOBAL_STORE_KEY] as SharedBtwStore | undefined;
-	if (existing) return existing;
-	const created: SharedBtwStore = {
-		states: new Map<string, BtwSessionState>(),
-		cancelSeq: new Map<string, number>(),
-		listeners: new Set<() => void>(),
-	};
-	g[GLOBAL_STORE_KEY] = created;
-	return created;
-})();
-
-const { states, cancelSeq, listeners } = sharedStore;
+// Shared across shell and compiled plugins via EXTENSION_HOST_MODULES
+// (`btw-store`), so floating and docked views always stay on one store.
+const states = new Map<string, BtwSessionState>();
+const cancelSeq = new Map<string, number>();
+const listeners = new Set<() => void>();
 
 function notify(): void {
 	for (const listener of listeners) listener();
@@ -182,7 +163,7 @@ export function stopBtwTurn(sessionId: string): void {
 }
 
 export function setBtwModelOverride(sessionId: string | null | undefined, model: string | null): void {
-	const normalized = model && model.trim().includes("/") ? model.trim() : null;
+	const normalized = model?.trim().includes("/") ? model.trim() : null;
 	writePersistedModel(normalized);
 	if (sessionId) {
 		patchState(sessionId, { modelOverride: normalized });

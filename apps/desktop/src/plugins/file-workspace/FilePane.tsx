@@ -3,12 +3,12 @@ import {
 	highlightToCodeHtml,
 	ImageLightbox,
 	Markdown,
+	McpAppFrame,
 	SearchField,
 	Segmented,
 	type SegmentedOption,
 	t,
 	unmarkImageOrigin,
-	veilImageOrigin,
 } from "@musepi/client-core";
 import { dismissActionToastSource, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { owningArtifact, useArtifactIndex } from "@musepi/client-core/src/lib/artifact-index";
@@ -17,12 +17,20 @@ import {
 	type FilePreviewBufferStore,
 	filePreviewPathEquals,
 	filePreviewWorkspacePath,
+	getInlineImagePreview,
+	isInlineImagePreviewPath,
 	panelBrowserPreviewUrl,
 	resolveFilePreviewPath,
 	resolveNativeFilePath,
 	type WorkspaceEntry,
 } from "@musepi/client-core/src/lib/file-workspace";
 import { useChatHighlight } from "@musepi/client-core/src/lib/highlight";
+import {
+	nextImageAnnotationId,
+	requestRemoveImageAnnotation,
+	requestUpdateImageAnnotation,
+	useImageAnnotations,
+} from "@musepi/client-core/src/lib/image-annotations";
 import {
 	type OfficeDraft,
 	parseOfficeDraft,
@@ -39,10 +47,10 @@ import {
 } from "@musepi/client-core/src/lib/view-transition";
 import { directoriesEqual } from "@musepi/client-core/src/lib/workspace-projects";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
+import { addImageToChat } from "@musepi/client-ui-composer/src/composer/add-to-chat";
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { SelectionToolbar } from "@musepi/client-ui-conversation/src/client/SelectionToolbar";
 import { Icon } from "@musepi/client-ui-primitives";
-import { renderAsync as renderDocx } from "docx-preview";
 import {
 	EyeClosed as EyeClosedIconData,
 	Eye as EyeIconData,
@@ -53,8 +61,7 @@ import {
 } from "lucide";
 import {
 	ChevronDown,
-	ClipboardCopy,
-	Download,
+	ChevronRight,
 	ExternalLink,
 	FileArchive,
 	FileAudio,
@@ -70,8 +77,8 @@ import {
 	FileVideo,
 	Folder,
 	Link2,
+	MoreVertical,
 	PanelLeft,
-	PanelRight,
 	Presentation,
 	Quote,
 	RefreshCw,
@@ -80,9 +87,16 @@ import {
 import { MorphIcon } from "morphicons/react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import * as XLSX from "xlsx";
 import { type BuiltinViewerDeps, builtinFileViewers } from "../../lib/builtin-file-viewers";
 import { openExternalUrl, openPathInFileManager } from "../../lib/electron";
+import {
+	loadDocxPreview,
+	loadFileCodeEditor,
+	loadFileMarkdownEditor,
+	loadFileOfficePreview,
+	loadFilePdfPreview,
+	loadXlsx,
+} from "../../lib/file-preview-loaders";
 import { listFileViewers, orderViewers, renderWithViewerList } from "../../lib/file-viewers";
 import {
 	onGitPrefsChanged,
@@ -93,12 +107,13 @@ import {
 } from "../../lib/git-prefs";
 import { htmlPreviewRequiresBuild, inlineHtmlPreviewStyles, withHtmlPreviewBase } from "../../lib/html-preview";
 import { downloadMarkdownDocx } from "../../lib/markdown-docx";
+import { createMcpAppCallbacks } from "../../lib/mcp-apps-client";
 import { type MonacoPeekBuffer, revealEditorLocation } from "../../lib/monaco-lsp";
 import { previewMappingFor } from "../../lib/preview-from-viewer";
-import { FileCodeEditor, type FileEditorSelection } from "./FileCodeEditor";
+import type { FileEditorSelection } from "./FileCodeEditor";
 import { FileDirectoryMenu } from "./FileDirectoryMenu";
-import { FileMarkdownEditor, type FileMarkdownEditorHandle } from "./FileMarkdownEditor";
-import { FileOfficePreview, type OfficeEditorSelection } from "./FileOfficePreview";
+import type { FileMarkdownEditorHandle } from "./FileMarkdownEditor";
+import type { OfficeEditorSelection } from "./FileOfficePreview";
 import { FileOpenWith } from "./FileOpenWith";
 import { ImagePreview } from "./FilePaneImagePreview";
 import { useMarkdownFileNavigation } from "./FilePaneMarkdownNav";
@@ -125,7 +140,10 @@ const HTML_VIEW_SEGMENTS: SegmentedOption<"live" | "source">[] = [
 
 /** The PDFium reader is a real split point: ordinary text and image files do
  * not pay for its engine or plugin graph. */
-const FilePdfPreview = lazy(() => import("./FilePdfPreview"));
+const FilePdfPreview = lazy(loadFilePdfPreview);
+const FileCodeEditor = lazy(loadFileCodeEditor);
+const FileMarkdownEditor = lazy(loadFileMarkdownEditor);
+const FileOfficePreview = lazy(loadFileOfficePreview);
 
 interface PreviewState {
 	path: string;
@@ -143,6 +161,14 @@ interface PreviewState {
 	media?: { kind: "audio" | "video"; url: string };
 	fontUrl?: string;
 	mermaidSource?: string;
+	mcpApp?: {
+		html: string;
+		serverName: string;
+		toolName: string;
+		title?: string;
+		filePath: string;
+		fileName: string;
+	};
 	error?: string;
 	external?: boolean;
 	artifact?: { kind: string; renderer: string; exports?: string[]; errors?: string[] };
@@ -526,6 +552,7 @@ function pathInsideRoot(root: string, path: string): boolean {
 export function FilePane({
 	rpc,
 	cwd: primaryCwd,
+	sessionId,
 	root: activeRoot = null,
 	roots = [],
 	onRootChange,
@@ -546,6 +573,8 @@ export function FilePane({
 	rpc: RpcClient;
 	/** Session primary directory (workspace root of the session). */
 	cwd: string;
+	/** Optional active session id for interactive file-viewer MCP Apps. */
+	sessionId?: string;
 	/** Directory this pane currently browses: the primary root or one of the
 	 *  session's additional working directories. */
 	root?: string | null;
@@ -561,6 +590,7 @@ export function FilePane({
 		nonce: number;
 		pdf?: PdfEditorSelection["anchor"];
 		office?: OfficeEditorSelection["anchor"];
+		imageAnnotationId?: string;
 		quote?: string;
 		line?: number;
 		column?: number;
@@ -608,6 +638,34 @@ export function FilePane({
 	const [entries, setEntries] = useState<WorkspaceEntry[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [preview, setPreview] = useState<PreviewState | null>(null);
+	const mcpAppCallbacks = useMemo(() => {
+		if (!preview?.mcpApp) return undefined;
+		return createMcpAppCallbacks({
+			rpc,
+			serverName: preview.mcpApp.serverName,
+			toolName: preview.mcpApp.toolName,
+			sessionId,
+			cwd: primaryCwd,
+			onSendMessage: async payload => {
+				if (typeof window === "undefined") return { accepted: false };
+				window.dispatchEvent(new CustomEvent("musepi-mcp-app-send-message", { detail: payload }));
+				return { accepted: true };
+			},
+			onOpenLink: url => {
+				if (typeof window !== "undefined" && url) {
+					window.dispatchEvent(new CustomEvent("musepi-open-url", { detail: { url } }));
+				}
+			},
+		});
+	}, [rpc, preview?.mcpApp?.serverName, preview?.mcpApp?.toolName, sessionId, primaryCwd]);
+	const imageAnnotations = useImageAnnotations(
+		preview?.path ?? "",
+		preview
+			? isInlineImagePreviewPath(preview.path)
+				? preview.name
+				: filePreviewWorkspacePath(cwd, preview.path)
+			: undefined,
+	);
 	// The markdown FILE preview's container: its relative links open the target
 	// file in this pane and #fragment links scroll within it (local-asset
 	// resolution, minus what resolveLocalImages already
@@ -649,13 +707,21 @@ export function FilePane({
 		const stage = document.querySelector<HTMLElement>("[data-image-stage]");
 		const origin = prev.originEl?.isConnected ? prev.originEl : null;
 		if (stage && origin && vtAllowed) {
-			morphSurfaceBack(stage, origin, "filepane-image", () => setLightbox(p => (p ? { ...p, open: false } : p)), {
-				surfaceOnly: true,
-				onFinished: () => {
-					veilImageOrigin(origin, prev.src);
-					unmarkImageOrigin();
+			morphSurfaceBack(
+				stage,
+				origin,
+				"filepane-image",
+				() => {
+					unmarkImageOrigin(origin);
+					setLightbox(p => (p ? { ...p, open: false } : p));
 				},
-			});
+				{
+					surfaceOnly: true,
+					onFinished: () => {
+						unmarkImageOrigin();
+					},
+				},
+			);
 			return;
 		}
 		if (vtAllowed) unmarkImageOrigin();
@@ -677,6 +743,7 @@ export function FilePane({
 	/** Workspace-relative directory and clicked segment for the anchored menu. */
 	const [directoryPath, setDirectoryPath] = useState<string | null>(null);
 	const [directoryAnchor, setDirectoryAnchor] = useState<HTMLElement | null>(null);
+	const [previewMenu, setPreviewMenu] = useState<{ x: number; y: number } | null>(null);
 	const [ctx, setCtx] = useState<MenuState | null>(null);
 	const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 	/** List .gitignore'd paths too (shared pref with the Git tab / changes
@@ -903,21 +970,41 @@ export function FilePane({
 		if (!onDirty) return;
 		const path = previewRegPathRef.current;
 		const prev = lastDirtyRef.current;
-		if (prev && prev.path !== path && prev.dirty) onDirty(prev.path, false);
+		if (!onOpenFile && prev && prev.path !== path && prev.dirty) onDirty(prev.path, false);
 		lastDirtyRef.current = path ? { path, dirty } : null;
 		if (path && (prev?.path !== path || prev.dirty !== dirty)) onDirty(path, dirty);
-	}, [dirty, onDirty, preview]);
+	}, [dirty, onDirty, onOpenFile, preview]);
 
 	const openPreview = useCallback(
 		async (entry: WorkspaceEntry): Promise<boolean> => {
 			if (entry.isDir) return false;
-			if (!(await confirmDiscard())) return false;
+			if (onOpenFile) {
+				const buf = editBufRef.current;
+				const currentPath = previewPathRef.current;
+				if (buf && currentPath) stashFilePreviewBuffer(currentPath, buf);
+			} else if (!(await confirmDiscard())) {
+				return false;
+			}
 			const request = ++previewRequestRef.current;
 			setSelectedPath(entry.path);
 			setEdit(null);
 			setFileSelection(null);
 			setPdfSelection(null);
 			previewRegPathRef.current = entry.path;
+			if (isInlineImagePreviewPath(entry.path)) {
+				const inlineImage = getInlineImagePreview(entry.path);
+				if (inlineImage) {
+					setPreview({ path: entry.path, name: inlineImage.name, size: 0, imageUrl: inlineImage.src });
+					return true;
+				}
+				setPreview({
+					path: entry.path,
+					name: entry.name,
+					size: 0,
+					error: "临时图片预览已过期，请从会话消息中重新点击打开。",
+				});
+				return true;
+			}
 			const absPath = resolveFilePreviewPath(cwd, entry.path);
 			// A cached buffer wins over disk after a pane unmount. Every supported
 			// text file opens editable; read-only viewers never seed this state.
@@ -971,7 +1058,7 @@ export function FilePane({
 				return true;
 			}
 		},
-		[rpc, cwd, viewers, confirmDiscard],
+		[rpc, cwd, viewers, onOpenFile, stashFilePreviewBuffer, confirmDiscard],
 	);
 
 	/** In panel mode the tree only registers intent. The selected file tab is
@@ -1026,7 +1113,15 @@ export function FilePane({
 
 	useEffect(() => {
 		if (!activeFile) {
+			previewRequestRef.current += 1;
+			const buffer = editBufRef.current;
+			const path = previewPathRef.current;
+			if (buffer && path) stashFilePreviewBuffer(path, buffer);
 			lastLoadedRef.current = null;
+			previewRegPathRef.current = null;
+			setPreview(null);
+			setEdit(null);
+			setSelectedPath(null);
 			return;
 		}
 		// A tab from another root cannot be resolved against this one.
@@ -1728,113 +1823,117 @@ export function FilePane({
 			 * the hand-rolled search box claimed its fixed share. New file and
 			 * new folder merge into one "+" menu instead of two permanent
 			 * buttons. */}
-			<div className="gui-filepane-head">
-				<SearchField
-					size="compact"
-					className="min-w-0 flex-1"
-					value={query}
-					placeholder={t("settings.search")}
-					ariaLabel={t("settings.searchFiles")}
-					onChange={value => {
-						setQuery(value);
-						setScrollTop(0);
-					}}
-				/>
-				<div className="gui-filepane-actions">
-					<button
-						className="gui-btn gui-btn-icon"
-						type="button"
-						title={t("settings.newFile")}
-						aria-label={t("settings.newFile")}
-						aria-haspopup="menu"
-						aria-expanded={addMenu !== null}
-						onClick={event => {
-							if (addMenu) {
-								setAddMenu(null);
-								return;
-							}
-							const rect = event.currentTarget.getBoundingClientRect();
-							setAddMenu({ x: rect.left, y: rect.bottom + 4 });
-						}}
-					>
-						<Icon name="add" className="h-3.5 w-3.5" />
-					</button>
-					<button
-						className={`gui-btn gui-btn-icon${showIgnored ? " gui-btn-icon--active" : ""}`}
-						type="button"
-						title={t("general.showGitignored")}
-						aria-label={t("general.showGitignored")}
-						aria-pressed={showIgnored}
-						onClick={() => {
-							const next = !showIgnored;
-							setShowIgnored(next);
-							writeShowIgnored(next);
-						}}
-					>
-						<MorphIcon
-							icon={showIgnored ? EyeIconData : EyeOffIconData}
-							size={12}
-							spring="snappy"
-							reducedMotion="user"
+			{(!preview || treeExpanded) && (
+				<>
+					<div className="gui-filepane-head">
+						<SearchField
+							size="compact"
+							className="min-w-0 flex-1"
+							value={query}
+							placeholder={t("settings.search")}
+							ariaLabel={t("settings.searchFiles")}
+							onChange={value => {
+								setQuery(value);
+								setScrollTop(0);
+							}}
 						/>
-					</button>
-					<button
-						className={`gui-btn gui-btn-icon${showHidden ? " gui-btn-icon--active" : ""}`}
-						type="button"
-						title={t("general.showHiddenFiles")}
-						aria-label={t("general.showHiddenFiles")}
-						aria-pressed={showHidden}
-						onClick={() => {
-							const next = !showHidden;
-							setShowHidden(next);
-							writeShowHidden(next);
-						}}
-					>
-						<MorphIcon
-							icon={showHidden ? ScanEyeIconData : EyeClosedIconData}
-							size={12}
-							spring="snappy"
-							reducedMotion="user"
-						/>
-					</button>
-					<button
-						className="gui-btn gui-btn-icon"
-						type="button"
-						onClick={() => void load()}
-						title={t("settings.refresh")}
-					>
-						<RefreshCw size={12} />
-					</button>
-				</div>
-			</div>
-			{/* Working-dir breadcrumb. With several session working directories the
-			 *  leading segment switches which root this pane browses. */}
-			<div className="gui-filepane-path" title={cwd}>
-				{roots.length > 1 ? (
-					<button
-						type="button"
-						className="gui-filepane-path-root flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] hover:text-[var(--color-text)]"
-						aria-haspopup="menu"
-						aria-expanded={rootMenu !== null}
-						title={t("settings.workspaceRootHint")}
-						onClick={event => {
-							if (rootMenu) {
-								setRootMenu(null);
-								return;
-							}
-							const rect = event.currentTarget.getBoundingClientRect();
-							setRootMenu({ x: rect.left, y: rect.bottom + 4 });
-						}}
-					>
-						<Folder size={11} />
-						<span className="truncate">{pathBaseName(cwd)}</span>
-						<ChevronDown size={11} />
-					</button>
-				) : /^[A-Za-z]:[\\/]/.test(cwd) ? null : (
-					<span className="gui-filepane-path-root">~/</span>
-				)}
-				<span className="truncate">{cwd.replace(/^\/Users\/[^/]+\//, "")}</span>
-			</div>
+						<div className="gui-filepane-actions">
+							<button
+								className="gui-btn gui-btn-icon"
+								type="button"
+								title={t("settings.newFile")}
+								aria-label={t("settings.newFile")}
+								aria-haspopup="menu"
+								aria-expanded={addMenu !== null}
+								onClick={event => {
+									if (addMenu) {
+										setAddMenu(null);
+										return;
+									}
+									const rect = event.currentTarget.getBoundingClientRect();
+									setAddMenu({ x: rect.left, y: rect.bottom + 4 });
+								}}
+							>
+								<Icon name="add" className="h-3.5 w-3.5" />
+							</button>
+							<button
+								className={`gui-btn gui-btn-icon${showIgnored ? " gui-btn-icon--active" : ""}`}
+								type="button"
+								title={t("general.showGitignored")}
+								aria-label={t("general.showGitignored")}
+								aria-pressed={showIgnored}
+								onClick={() => {
+									const next = !showIgnored;
+									setShowIgnored(next);
+									writeShowIgnored(next);
+								}}
+							>
+								<MorphIcon
+									icon={showIgnored ? EyeIconData : EyeOffIconData}
+									size={12}
+									spring="snappy"
+									reducedMotion="user"
+								/>
+							</button>
+							<button
+								className={`gui-btn gui-btn-icon${showHidden ? " gui-btn-icon--active" : ""}`}
+								type="button"
+								title={t("general.showHiddenFiles")}
+								aria-label={t("general.showHiddenFiles")}
+								aria-pressed={showHidden}
+								onClick={() => {
+									const next = !showHidden;
+									setShowHidden(next);
+									writeShowHidden(next);
+								}}
+							>
+								<MorphIcon
+									icon={showHidden ? ScanEyeIconData : EyeClosedIconData}
+									size={12}
+									spring="snappy"
+									reducedMotion="user"
+								/>
+							</button>
+							<button
+								className="gui-btn gui-btn-icon"
+								type="button"
+								onClick={() => void load()}
+								title={t("settings.refresh")}
+							>
+								<RefreshCw size={12} />
+							</button>
+						</div>
+					</div>
+					{/* Working-dir breadcrumb. With several session working directories the
+					 *  leading segment switches which root this pane browses. */}
+					<div className="gui-filepane-path" title={cwd}>
+						{roots.length > 1 ? (
+							<button
+								type="button"
+								className="gui-filepane-path-root flex items-center gap-1 border-0 bg-transparent p-0 text-[11px] hover:text-[var(--color-text)]"
+								aria-haspopup="menu"
+								aria-expanded={rootMenu !== null}
+								title={t("settings.workspaceRootHint")}
+								onClick={event => {
+									if (rootMenu) {
+										setRootMenu(null);
+										return;
+									}
+									const rect = event.currentTarget.getBoundingClientRect();
+									setRootMenu({ x: rect.left, y: rect.bottom + 4 });
+								}}
+							>
+								<Folder size={11} />
+								<span className="truncate">{pathBaseName(cwd)}</span>
+								<ChevronDown size={11} />
+							</button>
+						) : /^[A-Za-z]:[\\/]/.test(cwd) ? null : (
+							<span className="gui-filepane-path-root">~/</span>
+						)}
+						<span className="truncate">{cwd.replace(/^\/Users\/[^/]+\//, "")}</span>
+					</div>
+				</>
+			)}
 			{error && <p className="gui-error">{error}</p>}
 			{!entries && !error && <p className="gui-filepane-empty">{t("settings.loading2")}</p>}
 			<div className="gui-filepane-body">
@@ -1944,28 +2043,6 @@ export function FilePane({
 										<Save size={12} />
 									</button>
 								)}
-								{extOf(preview.name) === "md" && (
-									<button
-										type="button"
-										className="gui-btn gui-btn-icon gui-filepane-export-word"
-										title={t(exportingWord ? "settings.exportingWord" : "settings.exportWord")}
-										aria-label={t("settings.exportWord")}
-										disabled={exportingWord}
-										onClick={() => void exportWord()}
-									>
-										<Download size={12} />
-									</button>
-								)}
-								<button
-									type="button"
-									className="gui-btn gui-btn-icon"
-									title={t("settings.copyPath")}
-									onClick={() => {
-										window.electronAPI?.copyText(preview.path).catch(() => {});
-									}}
-								>
-									<ClipboardCopy size={12} />
-								</button>
 								<button
 									type="button"
 									className="gui-btn gui-btn-icon gui-filepane-quote"
@@ -1982,40 +2059,34 @@ export function FilePane({
 								>
 									<Quote size={12} />
 								</button>
-								{preview.htmlLive !== undefined && (
-									<button
-										type="button"
-										className="gui-btn gui-btn-icon"
-										title={t("general.openInPanelBrowser")}
-										aria-label={t("general.openInPanelBrowser")}
-										onClick={() => {
-											const absolute = resolveFilePreviewPath(cwd, preview.path);
-											window.dispatchEvent(
-												new CustomEvent("musepi-open-url", {
-													detail: { url: panelBrowserPreviewUrl(absolute) },
-												}),
-											);
-										}}
-									>
-										<PanelRight size={12} />
-									</button>
-								)}
 								<FileOpenWith path={preview.path} />
+								<button
+									type="button"
+									className="gui-btn gui-btn-icon"
+									title={t("tools.more")}
+									aria-label={t("tools.more")}
+									onClick={event => {
+										const rect = event.currentTarget.getBoundingClientRect();
+										setPreviewMenu({ x: rect.right, y: rect.bottom + 4 });
+									}}
+								>
+									<MoreVertical size={13} />
+								</button>
 							</span>
-							<button
-								type="button"
-								className="gui-btn gui-btn-icon"
-								title={t("settings.close")}
-								onClick={() => {
-									if (onClosePreview) onClosePreview();
-									else
+							{!onClosePreview && (
+								<button
+									type="button"
+									className="gui-btn gui-btn-icon"
+									title={t("settings.close")}
+									onClick={() => {
 										void confirmDiscard().then(ok => {
 											if (ok) setPreview(null);
 										});
-								}}
-							>
-								✕
-							</button>
+									}}
+								>
+									✕
+								</button>
+							)}
 						</div>
 						<div
 							className={`gui-filepane-preview-main${treeExpanded ? " gui-filepane-preview-main--tree-open" : ""}`}
@@ -2103,23 +2174,25 @@ export function FilePane({
 								)}
 								{preview.docxBytes && <DocxPreview data={preview.docxBytes} path={preview.path} />}
 								{preview.office && edit && (
-									<FileOfficePreview
-										key={preview.path}
-										bytes={preview.office.bytes}
-										draft={parseOfficeDraft(edit.text) ?? preview.office.draft}
-										restore={
-											openRequest?.office
-												? {
-														anchor: openRequest.office,
-														quote: openRequest.quote ?? "",
-														nonce: openRequest.nonce,
-													}
-												: undefined
-										}
-										onChange={draft => updateEditText(serializeOfficeDraft(draft))}
-										onSave={() => void saveEdit()}
-										onSelection={setOfficeSelection}
-									/>
+									<Suspense fallback={<p className="gui-filepane-empty">{t("settings.loading2")}</p>}>
+										<FileOfficePreview
+											key={preview.path}
+											bytes={preview.office.bytes}
+											draft={parseOfficeDraft(edit.text) ?? preview.office.draft}
+											restore={
+												openRequest?.office
+													? {
+															anchor: openRequest.office,
+															quote: openRequest.quote ?? "",
+															nonce: openRequest.nonce,
+														}
+													: undefined
+											}
+											onChange={draft => updateEditText(serializeOfficeDraft(draft))}
+											onSave={() => void saveEdit()}
+											onSelection={setOfficeSelection}
+										/>
+									</Suspense>
 								)}
 								{preview.officeSheets && <SheetPreview name={preview.name} sheets={preview.officeSheets} />}
 								{preview.media && (
@@ -2127,11 +2200,82 @@ export function FilePane({
 								)}
 								{preview.fontUrl && <FontPreview url={preview.fontUrl} name={preview.name} />}
 								{preview.mermaidSource !== undefined && <MermaidPreview source={preview.mermaidSource} />}
+								{preview.mcpApp && (
+									<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+										<McpAppFrame
+											serverName={preview.mcpApp.serverName}
+											toolName={preview.mcpApp.toolName}
+											title={preview.mcpApp.title ?? preview.mcpApp.toolName}
+											html={preview.mcpApp.html}
+											surface="aux_pane"
+											toolInput={{ path: preview.mcpApp.filePath, name: preview.mcpApp.fileName }}
+											callbacks={mcpAppCallbacks}
+										/>
+									</div>
+								)}
 								{preview.imageUrl && (
 									<ImagePreview
+										rpc={rpc}
 										src={preview.imageUrl}
 										name={preview.name}
+										annotations={imageAnnotations}
+										activeAnnotationId={
+											openRequest?.imageAnnotationId &&
+											filePreviewPathEquals(cwd, openRequest.path, preview.path)
+												? openRequest.imageAnnotationId
+												: null
+										}
+										activeAnnotationNonce={openRequest?.nonce ?? 0}
 										onOpenLightbox={el => openLightbox(preview.imageUrl!, preview.name, el)}
+										onQuoteRegion={(anchor, comment) => {
+											const displayPath = isInlineImagePreviewPath(preview.path)
+												? preview.name
+												: filePreviewWorkspacePath(cwd, preview.path);
+											const displayContext = createFileQuoteContext({
+												path: displayPath,
+												quote: "",
+												image: {
+													...anchor,
+													id: nextImageAnnotationId(),
+													targetPath: preview.path,
+												},
+												comment,
+											});
+											window.dispatchEvent(
+												new CustomEvent("musepi-gui-quote-append", {
+													detail: { text: "", displayContext },
+												}),
+											);
+											pushActionToast({
+												kind: "info",
+												dedupeKey: "filepane-image-quote",
+												message: "已添加图片区域批注",
+											});
+										}}
+										onUpdateAnnotation={(id, comment) => requestUpdateImageAnnotation(id, comment)}
+										onRemoveAnnotation={id => requestRemoveImageAnnotation(id)}
+										onEditedImage={(dataUrl, scene) => {
+											const editedName = `${preview.name.replace(/\.[^.]+$/, "")}-edited.png`;
+											void addImageToChat({ dataUrl, name: editedName, scene }).then(attached => {
+												if (attached) {
+													pushActionToast({
+														kind: "info",
+														dedupeKey: "filepane-image-edit",
+														message: "已添加到输入框附件",
+													});
+													return;
+												}
+												const link = document.createElement("a");
+												link.href = dataUrl;
+												link.download = editedName;
+												link.click();
+												pushActionToast({
+													kind: "info",
+													dedupeKey: "filepane-image-edit",
+													message: "已导出编辑后的图片",
+												});
+											});
+										}}
 									/>
 								)}
 								{preview.pdfBytes && (
@@ -2242,6 +2386,56 @@ export function FilePane({
 				items={menuItems}
 				onClose={() => setCtx(null)}
 			/>
+			<ContextMenu
+				open={previewMenu !== null && preview !== null}
+				x={previewMenu?.x ?? 0}
+				y={previewMenu?.y ?? 0}
+				items={
+					preview
+						? [
+								{
+									label: t("settings.copyPath"),
+									icon: "copy",
+									onSelect: () => {
+										setPreviewMenu(null);
+										window.electronAPI?.copyText(preview.path).catch(() => {});
+									},
+								},
+								...(extOf(preview.name) === "md"
+									? [
+											{
+												label: t(exportingWord ? "settings.exportingWord" : "settings.exportWord"),
+												icon: "download" as const,
+												disabled: exportingWord,
+												onSelect: () => {
+													setPreviewMenu(null);
+													void exportWord();
+												},
+											},
+										]
+									: []),
+								...(preview.htmlLive !== undefined
+									? [
+											{
+												label: t("general.openInPanelBrowser"),
+												icon: "external" as const,
+												onSelect: () => {
+													setPreviewMenu(null);
+													const absolute = resolveFilePreviewPath(cwd, preview.path);
+													window.dispatchEvent(
+														new CustomEvent("musepi-open-url", {
+															detail: { url: panelBrowserPreviewUrl(absolute) },
+														}),
+													);
+												},
+											},
+										]
+									: []),
+							]
+						: []
+				}
+				onClose={() => setPreviewMenu(null)}
+			/>
 			<FileDirectoryMenu
 				rpc={rpc}
 				cwd={cwd}
@@ -2302,7 +2496,7 @@ function FileBreadcrumb({
 						const directory = parts.slice(0, index + 1).join("/");
 						return (
 							<span className="gui-filepane-path-segment" key={directory}>
-								<span aria-hidden="true">/</span>
+								<ChevronRight size={10} className="gui-filepane-path-sep" aria-hidden="true" />
 								<button
 									type="button"
 									className="gui-filepane-path-part"
@@ -2314,7 +2508,7 @@ function FileBreadcrumb({
 							</span>
 						);
 					})}
-					<span aria-hidden="true">/</span>
+					<ChevronRight size={10} className="gui-filepane-path-sep" aria-hidden="true" />
 				</>
 			)}
 			<span className="gui-filepane-preview-name" title={path}>
@@ -2415,35 +2609,37 @@ function FileEditor({
 }): ReactNode {
 	return (
 		<div className="gui-filepane-editor" hidden={hidden}>
-			{markdownVisual ? (
-				<FileMarkdownEditor
-					ref={markdownEditorRef}
-					path={path}
-					name={name}
-					value={value}
-					onChange={onChange}
-					onSave={onSave}
-					onError={onMarkdownError}
-				/>
-			) : (
-				<FileCodeEditor
-					rpc={rpc}
-					cwd={cwd}
-					path={path}
-					value={value}
-					name={name}
-					onChange={onChange}
-					onSave={onSave}
-					onNavigate={onNavigate}
-					onPositionChange={onPositionChange}
-					onHistoryBack={onHistoryBack}
-					onHistoryForward={onHistoryForward}
-					onLoadFile={onLoadFile}
-					onSaveFile={onSaveFile}
-					onBufferChange={onBufferChange}
-					onSelectionChange={onSelectionChange}
-				/>
-			)}
+			<Suspense fallback={<p className="gui-filepane-empty">{t("settings.loading2")}</p>}>
+				{markdownVisual ? (
+					<FileMarkdownEditor
+						ref={markdownEditorRef}
+						path={path}
+						name={name}
+						value={value}
+						onChange={onChange}
+						onSave={onSave}
+						onError={onMarkdownError}
+					/>
+				) : (
+					<FileCodeEditor
+						rpc={rpc}
+						cwd={cwd}
+						path={path}
+						value={value}
+						name={name}
+						onChange={onChange}
+						onSave={onSave}
+						onNavigate={onNavigate}
+						onPositionChange={onPositionChange}
+						onHistoryBack={onHistoryBack}
+						onHistoryForward={onHistoryForward}
+						onLoadFile={onLoadFile}
+						onSaveFile={onSaveFile}
+						onBufferChange={onBufferChange}
+						onSelectionChange={onSelectionChange}
+					/>
+				)}
+			</Suspense>
 			<div className="gui-filepane-editor-foot">
 				<button
 					type="button"
@@ -2470,14 +2666,19 @@ function DocxPreview({ data, path }: { data: ArrayBuffer; path: string }): React
 		if (!containerRef.current) return;
 		const container = containerRef.current;
 		let cancelled = false;
-		void renderDocx(new Blob([data]), container, undefined, {
-			className: "gui-filepane-docx",
-			inWrapper: true,
-			ignoreWidth: true,
-			ignoreHeight: true,
-			breakPages: true,
-			useBase64URL: true,
-		})
+		setFailed(false);
+		void loadDocxPreview()
+			.then(({ renderAsync }) => {
+				if (cancelled) return;
+				return renderAsync(new Blob([data]), container, undefined, {
+					className: "gui-filepane-docx",
+					inWrapper: true,
+					ignoreWidth: true,
+					ignoreHeight: true,
+					breakPages: true,
+					useBase64URL: true,
+				});
+			})
 			.then(() => {
 				if (cancelled) container.innerHTML = "";
 			})
@@ -2567,12 +2768,13 @@ function SheetPreview({
  *  truncated range. Cell text is escaped here because XLSX.utils.sheet_to_html
  *  does not escape cell values, so a spreadsheet containing markup would
  *  otherwise inject it into the preview. */
-export function buildSheetModels(data: Uint8Array): Array<{
+export async function buildSheetModels(data: Uint8Array): Promise<Array<{
 	name: string;
 	html: string;
 	truncated: boolean;
-}> | null {
-	let wb: XLSX.WorkBook;
+}> | null> {
+	const XLSX = await loadXlsx();
+	let wb: ReturnType<typeof XLSX.read>;
 	try {
 		wb = XLSX.read(data, { type: "array", sheetRows: OFFICE_SHEET_ROWS + 1 });
 	} catch {

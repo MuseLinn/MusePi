@@ -2,6 +2,7 @@ import * as clientCore from "@musepi/client-core";
 import * as modelBrandIcon from "@musepi/client-core/src/components/model-brand-icon";
 import * as sourceGlyph from "@musepi/client-core/src/components/source-glyph";
 import * as transcriptMarkdown from "@musepi/client-core/src/components/transcript/Markdown";
+import * as transcriptMath from "@musepi/client-core/src/components/transcript/math";
 import * as transcript from "@musepi/client-core/src/components/transcript/Transcript";
 import * as clientCoreI18n from "@musepi/client-core/src/i18n/index.js";
 import * as actionToast from "@musepi/client-core/src/lib/action-toast";
@@ -10,10 +11,14 @@ import * as agentSignals from "@musepi/client-core/src/lib/agent-signals";
 import * as botFace from "@musepi/client-core/src/lib/bot-face";
 import * as botIdentity from "@musepi/client-core/src/lib/bot-identity";
 import * as botPhoto from "@musepi/client-core/src/lib/bot-photo";
+import * as btwStore from "@musepi/client-core/src/lib/btw-store";
 import * as capabilityNav from "@musepi/client-core/src/lib/capability-nav";
+import * as devServerAnnounced from "@musepi/client-core/src/lib/dev-server-announced";
 import * as fileWorkspace from "@musepi/client-core/src/lib/file-workspace";
+import * as imageAnnotations from "@musepi/client-core/src/lib/image-annotations";
 import * as managedBrowserHost from "@musepi/client-core/src/lib/managed-browser-host";
 import * as notificationHistory from "@musepi/client-core/src/lib/notification-history";
+import * as notificationRequests from "@musepi/client-core/src/lib/notification-requests";
 import * as panelMaximize from "@musepi/client-core/src/lib/panel-maximize";
 import * as promptDialog from "@musepi/client-core/src/lib/prompt-dialog";
 import * as scheduledTaskNav from "@musepi/client-core/src/lib/scheduled-task-nav";
@@ -27,13 +32,17 @@ import * as viewTransition from "@musepi/client-core/src/lib/view-transition";
 import * as voice from "@musepi/client-core/src/lib/voice";
 import * as i18nUseLocale from "@musepi/client-locale/use-locale";
 import * as agentAvatar from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import * as aoraAvatar from "@musepi/client-ui-composer/src/composer/AoraAvatar";
 import * as avatars from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import * as sketchPad from "@musepi/client-ui-composer/src/composer/SketchPad";
 import * as dialogFrame from "@musepi/client-ui-primitives";
 import * as seasonalTouches from "@musepi/client-ui-primitives";
 import * as useFloatingMenu from "@musepi/client-ui-primitives";
 import * as scrollbarSkins from "@musepi/client-ui-theme/skins";
 import type { ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host-modules";
 import * as electron from "./electron";
+import * as filePreviewLoaders from "./file-preview-loaders";
+import * as markdownDocx from "./markdown-docx";
 import * as monacoLsp from "./monaco-lsp";
 import * as monacoRuntime from "./monaco-runtime";
 import * as motionPref from "./motion-pref";
@@ -97,6 +106,15 @@ const hostModules = {
 	"i18n-use-locale": i18nUseLocale,
 	i18n: clientCoreI18n,
 	"notification-history": notificationHistory,
+	"image-annotations": imageAnnotations,
+	"btw-store": btwStore,
+	"notification-requests": notificationRequests,
+	"dev-server-announced": devServerAnnounced,
+	"composer-aora-avatar": aoraAvatar,
+	"sketch-pad": sketchPad,
+	"transcript-math": transcriptMath,
+	"markdown-docx": markdownDocx,
+	"file-preview-loaders": filePreviewLoaders,
 } satisfies Omit<Record<ExtensionHostModuleKey, unknown>, "slot-host" | "composer">;
 
 import { exposeHostModules, registerHostModule } from "@musepi/client-core/src/lib/host-modules";

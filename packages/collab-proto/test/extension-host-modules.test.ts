@@ -117,5 +117,20 @@ describe("extension host module table", () => {
 		expect(matchExtensionHostModule("@musepi/client-ui-composer/src/composer/avatar-presets")).toBe(
 			"composer-avatars",
 		);
+		expect(matchExtensionHostModule("@musepi/client-ui-composer/src/composer/AoraAvatar")).toBe(
+			"composer-aora-avatar",
+		);
+		expect(
+			matchExtensionHostModule("./AoraAvatar", "D:/app/packages/client/ui-composer/src/composer/CompanionArt.tsx"),
+		).toBe("composer-aora-avatar");
+		expect(matchExtensionHostModule("@musepi/client-ui-composer/src/composer/SketchPad")).toBe("sketch-pad");
+		expect(matchExtensionHostModule("@musepi/client-core/src/components/transcript/math")).toBe("transcript-math");
+		expect(matchExtensionHostModule("@musepi/client-core/src/lib/btw-store")).toBe("btw-store");
+		expect(matchExtensionHostModule("@musepi/client-core/src/lib/notification-requests")).toBe(
+			"notification-requests",
+		);
+		expect(matchExtensionHostModule("@musepi/client-core/src/lib/dev-server-announced")).toBe("dev-server-announced");
+		expect(matchExtensionHostModule("../lib/markdown-docx")).toBe("markdown-docx");
+		expect(matchExtensionHostModule("../lib/file-preview-loaders")).toBe("file-preview-loaders");
 	});
 });

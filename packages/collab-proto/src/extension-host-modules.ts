@@ -165,6 +165,34 @@ export const EXTENSION_HOST_MODULES = [
 	 *  initialized from the localStorage snapshot, so the centre and the
 	 *  inbox drifted to different truths (empty sheet over a full inbox). */
 	{ key: "notification-history", specifier: "@musepi/client-core/src/lib/notification-history" },
+	/** Staged image region annotations shared between ChatView / HeroComposer
+	 *  and the compiled file-workspace plugin preview. */
+	{ key: "image-annotations", specifier: "@musepi/client-core/src/lib/image-annotations" },
+	/** Per-session `/btw` side-question store shared between the floating card
+	 *  (chat-view) and the docked right-panel tab without globalThis bypasses. */
+	{ key: "btw-store", specifier: "@musepi/client-core/src/lib/btw-store" },
+	/** Live pending-request mirrors (secret, connector, MCP auth, mail, handoff)
+	 *  written by the shell and read by the compiled notification-center plugin. */
+	{ key: "notification-requests", specifier: "@musepi/client-core/src/lib/notification-requests" },
+	/** Announced dev-server URLs written by the header dev runner and read by
+	 *  the compiled browser-ui start page. */
+	{ key: "dev-server-announced", specifier: "@musepi/client-core/src/lib/dev-server-announced" },
+	/** Aora avatar renderer: pulls @aora-bot/engine (~2.1 MB raw) + @aora-bot/react.
+	 *  Matched by `composer/AoraAvatar` path suffix so both bare specifier and
+	 *  relative `./AoraAvatar` imports from CompanionArt resolve to the host. */
+	{ key: "composer-aora-avatar", path: "composer/AoraAvatar" },
+	/** SketchPad drawing overlay: pulls konva + react-reconciler (~1.1 MB raw)
+	 *  into file-workspace, chat-view and panel when bundled per plugin. */
+	{ key: "sketch-pad", path: "composer/SketchPad" },
+	/** KaTeX math renderer (~1.66 MB raw) plus its single-shot CSS loader flag. */
+	{ key: "transcript-math", path: "components/transcript/math" },
+	/** Markdown-to-DOCX exporter: its dynamic `import("docx")` (~985 KB raw) is
+	 *  inlined into single-file plugin builds unless delegated to the split host. */
+	{ key: "markdown-docx", path: "lib/markdown-docx" },
+	/** Heavy file-preview engines (PDFium, docx-preview, xlsx): delegated here
+	 *  so the split host serves them on demand instead of inlining megabytes
+	 *  into `file-workspace-page.js`. */
+	{ key: "file-preview-loaders", path: "lib/file-preview-loaders" },
 ] as const satisfies readonly ExtensionHostModuleDeclaration[];
 
 /** One table key. */

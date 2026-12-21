@@ -79,9 +79,10 @@ export default function FileWorkspacePage({
 			: null;
 	return (
 		<FilePane
-			key={panelTab.id}
+			key={selectionKey ?? cwd}
 			rpc={rpc}
 			cwd={cwd}
+			sessionId={sessionId ?? undefined}
 			root={activeRoot}
 			roots={roots}
 			onRootChange={root => {
