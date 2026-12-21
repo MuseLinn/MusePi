@@ -2993,6 +2993,11 @@ export const settings = {
 	"settings.petBody": "Companion body",
 	"settings.petBodyDescription":
 		"Silhouette of the built-in companion, on the desktop pet and above the input box. Bot avatars keep their own bodies.",
+	"settings.petBead": "Bead paint (拼豆)",
+	"settings.petBeadDescription":
+		"Paint the built-in companion as a grid of beads instead of the smooth shell. Face and accessories stay on top.",
+	"settings.petBeadSize": "Bead size",
+	"settings.petBeadSizeDescription": "Cell size, 6–28. Smaller beads, finer grain.",
 	"settings.petDisplayInput": "Top-right of input box",
 	"settings.petDisplayDesktop": "Floating desktop pet",
 	"settings.petDisplayBoth": "Show both",

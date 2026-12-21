@@ -72,7 +72,14 @@ import {
 } from "@musepi/client-core/src/lib/companion";
 // The card previews (BuiltinCompanionArt's gloss/accessory) still read the
 // decor record; the EDITING controls moved to general.tsx CompanionDecorSection.
-import { type CompanionDecor, companionDecor, setCompanionBody } from "@musepi/client-core/src/lib/companion-decor";
+import { BEAD_SIZE_MAX, BEAD_SIZE_MIN, clampBeadSize } from "@musepi/client-core/src/lib/companion-beads";
+import {
+	type CompanionDecor,
+	companionDecor,
+	setCompanionBead,
+	setCompanionBeadSize,
+	setCompanionBody,
+} from "@musepi/client-core/src/lib/companion-decor";
 import { PET_BODY_IDS } from "@musepi/client-core/src/lib/pet-bodies";
 import {
 	BUILTIN_PIXEL_PETS,
@@ -284,6 +291,8 @@ export function CompanionCard({
 							body={cardDecor.body}
 							gloss={cardDecor.gloss}
 							accessory={cardDecor.accessory}
+							bead={cardDecor.bead}
+							beadSize={cardDecor.beadSize}
 						/>
 					) : entry.pixelPet ? (
 						<AnimatedPixelPet pet={entry.pixelPet} state={selected ? "happy" : "idle"} size={48} />
@@ -1122,6 +1131,8 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										gloss={decor.gloss}
 										accessory={decor.accessory}
 										body={decor.body}
+										bead={decor.bead}
+										beadSize={decor.beadSize}
 									/>
 								) : selectedEntry.pixelPet ? (
 									<AnimatedPixelPet pet={selectedEntry.pixelPet} state={studioMood} size={56} />
@@ -1355,6 +1366,8 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 												gloss={decor.gloss}
 												accessory={decor.accessory}
 												body={decor.body}
+												bead={decor.bead}
+												beadSize={decor.beadSize}
 											/>
 										)}
 									</span>
@@ -1374,6 +1387,8 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									gloss={decor.gloss}
 									accessory={decor.accessory}
 									body={decor.body}
+									bead={decor.bead}
+									beadSize={decor.beadSize}
 								/>
 							)}
 						</div>
@@ -1615,6 +1630,47 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 											);
 										})}
 									</div>
+									<div className="gui-settings-row">
+										<div>
+											<div className="gui-settings-row-label">{t("settings.petBead")}</div>
+											<div className="gui-settings-row-desc">{t("settings.petBeadDescription")}</div>
+										</div>
+										<Switch
+											checked={decor.bead}
+											ariaLabel={t("settings.petBead")}
+											onChange={next => {
+												setDecor({ ...decor, bead: next });
+												setCompanionBead(next);
+											}}
+										/>
+									</div>
+									<Reveal open={decor.bead}>
+										<div className="gui-settings-row">
+											<div>
+												<div className="gui-settings-row-label">{t("settings.petBeadSize")}</div>
+												<div className="gui-settings-row-desc">{t("settings.petBeadSizeDescription")}</div>
+											</div>
+											<div className="flex items-center gap-2">
+												<input
+													type="range"
+													min={BEAD_SIZE_MIN}
+													max={BEAD_SIZE_MAX}
+													step={1}
+													value={decor.beadSize}
+													className="gui-range"
+													onChange={e => {
+														const v = clampBeadSize(Number(e.target.value));
+														setDecor({ ...decor, beadSize: v });
+														setCompanionBeadSize(v);
+													}}
+													aria-label={t("settings.petBeadSize")}
+												/>
+												<span className="w-10 text-right text-[12.5px] tabular-nums text-[var(--color-text-muted)]">
+													{decor.beadSize}px
+												</span>
+											</div>
+										</div>
+									</Reveal>
 								</div>
 							)}
 						</Reveal>
@@ -1783,6 +1839,8 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 											gloss={decor.gloss}
 											accessory={decor.accessory}
 											body={decor.body}
+											bead={decor.bead}
+											beadSize={decor.beadSize}
 										/>
 									)}
 								</span>

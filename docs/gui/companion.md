@@ -99,11 +99,15 @@ Gloss is the one decoration that is correct in every context — it makes a flat
 
 **Scope:** decoration exists only on the **builtin vector** companion. An imported Petdex spritesheet is a baked bitmap, so the section says so and disables its switches rather than silently doing nothing.
 
+**Body silhouette.** The builtin companion's r22 body (25 ids — sphere, capsule, and the 23 approved outlines; the note family and `sphereWide` stay out) is a decor-record key (`body`, default the gold sphere, unknown ids fall back to it). The pick lives in companion settings as a visual tile grid and mounts only while the builtin vector art is selected; the desktop pet receives it through the same `pet-activity` push as scale because cross-window localStorage is unreliable under `file://`. Bot avatars are not governed by it — a bot's identity carries its own body style. Headphones remain sphere-only regardless of body.
+
+**Bead paint (拼豆).** An opt-in paint mode (`bead` + `beadSize` in the same record; default off, cell 6, clamped 6–28 from the r22 preview) replaces the smooth shell fill with a grid sampled over the fitted body outline: centres inside the body only, cells inside the rest-pose eye rings painted ivory, body cells shaded by position on the shell palette ramp (resolved live against `--gui-pet-shell-*`), each bead a circle of `r = size × 0.42` under the shared glass highlight. The face, headphones and accessories draw on top exactly as in smooth mode, and the crown-gloss ellipses stand down (the per-bead glass is the highlight). With the switch off, rendering is byte-identical to the smooth shell. It applies to the builtin vector art only (desktop pet, capsule, settings previews); the body picker tiles stay smooth so shapes read clearly. Bot chat avatars keep the smooth shell.
+
 **Effects layers sandwich the rig as siblings**: behind-layer trails occlude correctly under the ball, front-layer sparks ride above it, and neither inherits the body's motion transform, because a trail samples the flight path rather than riding inside it.
 
 ## 8. Where customization lives
 
-The appearance-detail group (gloss toggle and accessory picker) sits in the appearance page's agent avatar style section, directly under the avatar cards, because the pet card there is a live `BuiltinCompanionArt` and the toggle reads back in the grid above it. The section mounts only while the pet preset owns the avatar — the layers exist nowhere else — and it is self-contained (own state, re-resolves on `musepi-pet-changed`), so it works wherever it mounts. The companion page keeps pick, size and import.
+The appearance-detail group (gloss toggle and accessory picker) sits in the appearance page's agent avatar style section, directly under the avatar cards, because the pet card there is a live `BuiltinCompanionArt` and the toggle reads back in the grid above it. The section mounts only while the pet preset owns the avatar — the layers exist nowhere else — and it is self-contained (own state, re-resolves on `musepi-pet-changed`), so it works wherever it mounts. The companion page keeps pick, size and import, plus the body silhouette picker and bead paint controls for the builtin art.
 
 The avatar picker's own card language (`.gui-avatar-grid` / `.gui-avatar-card`) stays in `docs/gui/design.md` §4, since it also serves the non-companion presets.
 

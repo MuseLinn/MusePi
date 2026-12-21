@@ -30,6 +30,7 @@ import {
 	type SpriteMood,
 	spriteMoodOfState,
 } from "@musepi/client-core/src/lib/companion";
+import { type BeadCell, buildBeadGrid } from "@musepi/client-core/src/lib/companion-beads";
 import { gazeShapeMulOf, isKnownBody, polyOf } from "@musepi/client-core/src/lib/companion-body";
 import {
 	type CompanionAccessory,
@@ -505,19 +506,47 @@ function resolveBodyName(name?: string): string {
 	return isKnownBody(name) ? name : "sphere";
 }
 
-/** Fit an r22 outline into the authored sphere radius and emit an SVG path. */
-function shellPathFor(name: string): string {
+/** Fit an r22 outline into the authored sphere radius, in orb-local
+ *  coordinates (the same points `shellPathFor` joins into a path). */
+function scaledBodyPoints(name: string): Array<[number, number]> {
 	const poly = polyOf(name);
 	let max = 0;
 	for (const [x, y] of poly) max = Math.max(max, Math.hypot(x, y));
 	const scale = max > 0 ? ORB_R / max : ORB_R;
-	const parts: string[] = [];
-	for (let i = 0; i < poly.length; i++) {
-		const x = ORB_C + poly[i]![0] * scale;
-		const y = ORB_C + poly[i]![1] * scale;
-		parts.push(`${i === 0 ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`);
-	}
+	return poly.map(([x, y]) => [ORB_C + x * scale, ORB_C + y * scale]);
+}
+
+/** Fit an r22 outline into the authored sphere radius and emit an SVG path. */
+function shellPathFor(name: string): string {
+	const parts = scaledBodyPoints(name).map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`);
 	return `${parts.join(" ")} Z`;
+}
+
+/** Rest-pose eye rings, in orb-local face units — the bead grid's ivory
+ *  holes. Static by design: the animated face strokes draw on top, so a
+ *  blink narrows over the ivory patch instead of the grid re-sampling
+ *  every frame (the preview re-sampled per frame; the product engine
+ *  already owns per-frame DOM writes and must not gain a second one). */
+const REST_EYE_HOLES: Face = faceFor(moodDirection("rest").eyes);
+
+/** Shell palette fallbacks for bead fills — the same literals the shell
+ *  gradient stops carry (companion-palette derivation), so a bead cell
+ *  resolves identically before the palette vars land. */
+const BEAD_SHELL_FALLBACK = {
+	a: "oklch(89.07% 0.0798 79.84deg)",
+	b: "oklch(75.07% 0.1036 79.84deg)",
+	c: "oklch(41.29% 0.0907 79.84deg)",
+} as const;
+
+/** Resolve one bead's two-stop shade recipe to a CSS fill: a color-mix of
+ *  the live shell vars at the preview's palette position. Ivory hole cells
+ *  keep the preview's ivory literal. */
+function beadFill(cell: BeadCell): string {
+	if (cell.ivory) return "#EAE8E7";
+	const { from, to, t } = cell.shade;
+	const fromVar = `var(--gui-pet-shell-${from}, ${BEAD_SHELL_FALLBACK[from]})`;
+	const toVar = `var(--gui-pet-shell-${to}, ${BEAD_SHELL_FALLBACK[to]})`;
+	return `color-mix(in oklab, ${fromVar} ${((1 - t) * 100).toFixed(1)}%, ${toVar} ${(t * 100).toFixed(1)}%)`;
 }
 
 /** 2D shell lean, in degrees, at full horizontal follow attention.
@@ -687,6 +716,7 @@ interface PetGradientIds {
 	wearPlate: string;
 	wearShadow: string;
 	rose: string;
+	beadGlass: string;
 	eye: string;
 	eyeErr: string;
 }
@@ -703,6 +733,7 @@ function petGradientIds(seed: string): PetGradientIds {
 		rose: `${base}-rose`,
 		eye: `${base}-eye`,
 		eyeErr: `${base}-eye-err`,
+		beadGlass: `${base}-bead-glass`,
 	};
 }
 
@@ -723,6 +754,8 @@ function Mascot({
 	finish,
 	accessory = "none",
 	body,
+	bead,
+	beadSize,
 }: {
 	mood: SpriteMood;
 	/** Session state (companion.ts CompanionState). Optional — without it the sprite
@@ -739,6 +772,11 @@ function Mascot({
 	accessory?: CompanionAccessory;
 	/** r22 companion body id (sphere, capsule, bean, …). */
 	body?: string;
+	/** Bead (拼豆) paint mode (companion-beads.ts). Default off — smooth
+	 *  rendering is untouched when omitted/false. */
+	bead?: boolean;
+	/** Bead cell size in face units (clamped 6–28 inside the grid builder). */
+	beadSize?: number;
 }): ReactNode {
 	const bodyName = resolveBodyName(body);
 	const gradientSeed = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -780,6 +818,8 @@ function Mascot({
 				state={state}
 				tier={tier}
 				bodyName={bodyName}
+				bead={bead}
+				beadSize={beadSize}
 				gradients={gradients}
 			/>
 		</svg>
@@ -807,6 +847,8 @@ function Silhouette({
 	state,
 	tier = "full",
 	bodyName = "sphere",
+	bead,
+	beadSize,
 	gradients,
 }: MascotRefs & {
 	/** The shared body unit the effects layer drives (see Mascot). */
@@ -816,11 +858,21 @@ function Silhouette({
 	state?: CompanionState | null;
 	tier?: CompanionEffectTier;
 	bodyName?: string;
+	bead?: boolean;
+	beadSize?: number;
 	gradients: PetGradientIds;
 }): ReactNode {
 	const isSphere = bodyName === "sphere";
 	const showHeadphones = accessory === "headphones" && headphonesAllowedForBody(bodyName);
 	const shellPath = useMemo(() => (isSphere ? "" : shellPathFor(bodyName)), [isSphere, bodyName]);
+	const beadOn = bead === true;
+	// Bead grid over the fitted body outline; static per body+size (the
+	// animated face/accessories draw on top). Null while bead mode is off,
+	// so smooth rendering pays nothing for the feature.
+	const beadGrid = useMemo(
+		() => (beadOn ? buildBeadGrid(scaledBodyPoints(bodyName), REST_EYE_HOLES, beadSize) : null),
+		[beadOn, bodyName, beadSize],
+	);
 	const clipId = `gui-pet-shell-clip-${useId().replace(/:/g, "")}`;
 	// The face yields where an effect OWNS the read: during a dash flight
 	// the body IS a 21% comet head, and a morphing face on it is noise. The
@@ -932,6 +984,13 @@ function Silhouette({
 					<stop offset="0.45" stopColor="var(--color-danger)" />
 					<stop offset="1" stopColor="color-mix(in oklab, var(--color-danger) 60%, #000)" />
 				</radialGradient>
+				{/* Bead glass (拼豆 mode): the preview's shared per-bead highlight —
+				 * liquid glass as bead material, not a second glass sheet. */}
+				<radialGradient id={gradients.beadGlass} cx="0.32" cy="0.28" r="0.72">
+					<stop offset="0" stopColor="#ffffff" stopOpacity="0.55" />
+					<stop offset="0.35" stopColor="#ffffff" stopOpacity="0.14" />
+					<stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+				</radialGradient>
 			</defs>
 			<g className="gui-pet-svg__body">
 				{/* The rig. Orb-local coordinates; shifted into the padded view
@@ -986,11 +1045,42 @@ function Silhouette({
 								</clipPath>
 							)}
 							{/* Shell — the default sphere keeps its authored circle; other
-							 * r22 bodies use the approved outline, scaled to the same radius. */}
+							 * r22 bodies use the approved outline, scaled to the same radius.
+							 * Bead mode keeps the same silhouette element fill-less
+							 * (the preview's bead-silhouette path) and paints the bead
+							 * grid in its place; the inline style outranks the
+							 * stylesheet shell fill. */}
 							{isSphere ? (
-								<circle className="gui-pet-svg__shell" cx={ORB_C} cy={ORB_C} r={ORB_R} />
+								<circle
+									className="gui-pet-svg__shell"
+									cx={ORB_C}
+									cy={ORB_C}
+									r={ORB_R}
+									style={beadOn ? { fill: "none", stroke: "none" } : undefined}
+									data-bead-silhouette={beadOn ? "1" : undefined}
+								/>
 							) : (
-								<path className="gui-pet-svg__shell" d={shellPath} />
+								<path
+									className="gui-pet-svg__shell"
+									d={shellPath}
+									style={beadOn ? { fill: "none", stroke: "none" } : undefined}
+									data-bead-silhouette={beadOn ? "1" : undefined}
+								/>
+							)}
+							{beadGrid && (
+								<g
+									className="gui-pet-svg__beads"
+									data-bead-count={beadGrid.count}
+									data-bead-ivory={beadGrid.ivory}
+									data-bead-size={beadGrid.size}
+								>
+									{beadGrid.beads.map((cell, i) => (
+										<g key={i} transform={`translate(${cell.x} ${cell.y})`}>
+											<circle cx={0} cy={0} r={cell.r} style={{ fill: beadFill(cell) }} />
+											<circle cx={0} cy={0} r={cell.r} fill={paintUrl(gradients.beadGlass)} />
+										</g>
+									))}
+								</g>
 							)}
 							{/* Crown gloss + secondary catch-light + specular sweep:
 							 * cheap sphericity, and the one decoration that is correct
@@ -998,7 +1088,7 @@ function Silhouette({
 							 * a flat silhouette, which is the quieter look some users
 							 * asked for. Non-sphere silhouettes clip the highlights so they
 							 * do not spill past the outline. */}
-							{gloss && (
+							{gloss && !beadOn && (
 								<g clipPath={isSphere ? undefined : `url(#${clipId})`}>
 									<ellipse
 										className="gui-pet-svg__gloss"
@@ -1186,6 +1276,8 @@ export function BuiltinCompanionArt({
 	finish,
 	accessory = "none",
 	body,
+	bead,
+	beadSize,
 }: {
 	mood: SpriteMood;
 	/** Session state — see Mascot. Omit for legacy 7-mood rendering. */
@@ -1201,6 +1293,9 @@ export function BuiltinCompanionArt({
 	accessory?: CompanionAccessory;
 	/** r22 companion body id. Omit for the default sphere. */
 	body?: string;
+	/** Bead (拼豆) paint mode — see Mascot. Default off. */
+	bead?: boolean;
+	beadSize?: number;
 }): ReactNode {
 	return (
 		<Mascot
@@ -1214,6 +1309,8 @@ export function BuiltinCompanionArt({
 			finish={finish}
 			accessory={accessory}
 			body={body}
+			bead={bead}
+			beadSize={beadSize}
 		/>
 	);
 }
@@ -1597,6 +1694,8 @@ export function CompanionArt({
 	finish,
 	accessory,
 	body,
+	bead,
+	beadSize,
 	action = null,
 	direction = "left",
 	onActionEnd,
@@ -1642,6 +1741,10 @@ export function CompanionArt({
 	 *  avatars pass their identity's style instead. Unknown ids fall back to
 	 *  the sphere inside Mascot. Packaged/pixel art ignores it. */
 	body?: string;
+	/** Vector-builtin only: bead (拼豆) paint mode + cell size. Same contract
+	 *  as `body` — packaged/pixel art ignores them. */
+	bead?: boolean;
+	beadSize?: number;
 	/** Packaged art only: one-shot atlas action, walk direction, its end. */
 	action?: CompanionArtAction | null;
 	direction?: "left" | "right";
@@ -1703,6 +1806,8 @@ export function CompanionArt({
 					finish={finish}
 					accessory={accessory}
 					body={body}
+					bead={bead}
+					beadSize={beadSize}
 				/>
 			</div>
 		);

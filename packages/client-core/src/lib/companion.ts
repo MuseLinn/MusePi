@@ -383,6 +383,10 @@ export interface CompanionActivity {
 	 *  under file://. Only the builtin vector art honours it; packaged and
 	 *  pixel pets ignore it. Unknown ids fall back to the sphere. */
 	petBody?: string;
+	/** Bead (拼豆) paint switch + cell size, pushed with `petBody` for the
+	 *  same cross-window reason. Only the builtin vector art honours them. */
+	petBead?: boolean;
+	petBeadSize?: number;
 	/** Desktop capsule style (W480). `classic` keeps the floating body; the
 	 *  capsular styles read this on every push so a settings change lands in
 	 *  the already-open pet window without a reload. */

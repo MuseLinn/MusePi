@@ -6355,9 +6355,13 @@ function AppInner(): ReactNode {
 			return companionBotFor(meta?.agentRole, botIdentitiesRef.current, botPhotosRef.current) ?? null;
 		};
 		const pushPetChrome = (): void => {
+			const decor = companionDecor();
 			void electronAPI.petActivity?.({
 				capsuleStyle: companionCapsuleStyle(),
 				bot: currentPetBot(),
+				petBody: decor.body,
+				petBead: decor.bead,
+				petBeadSize: decor.beadSize,
 			});
 		};
 		const textOf = (content: unknown): string =>
@@ -6684,12 +6688,10 @@ function AppInner(): ReactNode {
 				// (builtin id or full package) so imported theme packages
 				// render in the floating pet (2026-09-21 regression fix).
 				void electronAPI.petActivity?.({ pet: activeCompanionArt() });
-				void electronAPI.petActivity?.({ petBody: companionDecor().body });
 			}
 			// Desktop capsular style + associated bot (W480) follow the same
 			// preference-change broadcast as visibility.
 			pushPetChrome();
-			syncRecentPoll();
 		};
 		// Recent-session list for the pet panel: derive from the tree (top 6
 		// by timestamp) and push on tree change + a light 15s poll. The poll
@@ -6781,7 +6783,6 @@ function AppInner(): ReactNode {
 			// The pet window (re)loaded — its localStorage carries no petdex
 			// state: re-push the active pet descriptor alongside the rest.
 			void electronAPI.petActivity?.({ pet: activeCompanionArt() });
-			void electronAPI.petActivity?.({ petBody: companionDecor().body });
 			pushPetChrome();
 		});
 		// Pet-panel commands: quick reply → the active session (same

@@ -282,6 +282,10 @@ function PetApp(): ReactNode {
 	// the sphere inside the mascot.
 	const [pushedBody, setPushedBody] = useState<string | null>(null);
 	const petBody = pushedBody ?? decor.body;
+	const [pushedBead, setPushedBead] = useState<boolean | null>(null);
+	const [pushedBeadSize, setPushedBeadSize] = useState<number | null>(null);
+	const petBead = pushedBead ?? decor.bead;
+	const petBeadSize = pushedBeadSize ?? decor.beadSize;
 	const [mood, setMood] = useState<CompanionMood>("rest");
 	// The 31-state session reading pushed from the main window. Separate from
 	// `mood` for the same reason the two axes exist at all: the mood picks the
@@ -580,6 +584,8 @@ function PetApp(): ReactNode {
 			// inline, spritesheet data URL and all).
 			const pushed = companionArtFromPush(payload.pet);
 			if (typeof payload.petBody === "string" && payload.petBody) setPushedBody(payload.petBody);
+			if (typeof payload.petBead === "boolean") setPushedBead(payload.petBead);
+			if (typeof payload.petBeadSize === "number" && payload.petBeadSize > 0) setPushedBeadSize(payload.petBeadSize);
 			if (pushed) setPushedPet(pushed);
 			// Main-window scheme push (the reliable path — storage events
 			// don't fire cross-window under file://).
@@ -1834,6 +1840,8 @@ function PetApp(): ReactNode {
 						art={pet}
 						name={capsuleName}
 						body={petBody}
+						bead={petBead}
+						beadSize={petBeadSize}
 						expanded={capsuleExpanded}
 						hideLabel={t("settings.petCapsuleHide")}
 						onHide={hidePet}
@@ -1926,6 +1934,8 @@ function PetApp(): ReactNode {
 									gloss={decor.gloss}
 									accessory={decor.accessory}
 									body={petBody}
+									bead={petBead}
+									beadSize={petBeadSize}
 									frozen={pet.kind === "petdex" && displayMood === "hover"}
 									gazeRef={gazeRef}
 									gestureRef={gestureRef}
