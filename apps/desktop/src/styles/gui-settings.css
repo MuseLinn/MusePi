@@ -6856,6 +6856,18 @@ html.gui-view-transition .gui-palette--vt-leaving {
 	color: var(--color-text-faint);
 }
 
+.gui-palette-spinner {
+	flex-shrink: 0;
+	color: var(--color-text-faint);
+	animation: gui-palette-spin 800ms linear infinite;
+}
+
+@keyframes gui-palette-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
 .gui-palette-clear {
 	display: inline-flex;
 	align-items: center;

@@ -287,3 +287,52 @@ describe("CommandPalette result ordering", () => {
 		expect(labels[2]).toContain("无关会话");
 	});
 });
+
+describe("CommandPalette interaction safeguards", () => {
+	test("ignores Enter while IME composition is active or when focus is on a non-input button", () => {
+		let ran = 0;
+		const host = document.createElement("div");
+		host.id = "root";
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		roots.push(root);
+		hosts.push(host);
+		act(() => root.render(<CommandPalette {...props(true)} onNewSession={() => ran++} />));
+
+		const input = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
+		act(() => {
+			input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }));
+		});
+		expect(ran).toBe(0);
+
+		const configBtn = document.querySelector<HTMLButtonElement>(".gui-palette-config")!;
+		act(() => {
+			configBtn.focus();
+			configBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+		});
+		expect(ran).toBe(0);
+
+		act(() => {
+			input.focus();
+			input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+		});
+		expect(ran).toBe(1);
+	});
+
+	test("highlights fuzzy subsequence matches and switches tabs with Ctrl+1/2/3", async () => {
+		mount();
+		const input = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
+		act(() => {
+			setFieldValue(input, "nwt");
+		});
+		const marks = [...document.querySelectorAll<HTMLElement>("[data-palette-row='0'] mark.gui-palette-mark")];
+		expect(marks.map(m => m.textContent?.toLowerCase()).join("")).toBe("nwt");
+
+		act(() => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "3", ctrlKey: true, bubbles: true, cancelable: true }));
+		});
+		const sessionsBtn = document.querySelector<HTMLButtonElement>('.gui-palette-seg [aria-checked="true"]');
+		expect(sessionsBtn?.textContent).toContain(t("general.sessions"));
+		expect(document.activeElement).toBe(input);
+	});
+});

@@ -12,7 +12,7 @@ import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-ente
 import { HeightMorph, Icon, shortcutLabel } from "@musepi/client-ui-primitives";
 import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
-import { LayoutGrid, MessageSquare, Rocket, Search, X } from "lucide-react";
+import { LayoutGrid, Loader2, MessageSquare, Rocket, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -32,7 +32,7 @@ interface SearchRow {
 	snippet: string;
 }
 
-/** Highlight matched query tokens inline without breaking fuzzy matches. */
+/** Highlight matched query tokens inline, falling back to subsequence chars for fuzzy hits. */
 function highlightMatch(text: string, query: string): ReactNode {
 	const tokens = query
 		.trim()
@@ -43,16 +43,56 @@ function highlightMatch(text: string, query: string): ReactNode {
 	const escaped = tokens.map(tok => tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 	const re = new RegExp(`(${escaped.join("|")})`, "gi");
 	const parts = text.split(re);
-	if (parts.length === 1) return text;
-	return parts.map((part, i) =>
-		i % 2 === 1 ? (
-			<mark key={i} className="gui-palette-mark">
-				{part}
-			</mark>
-		) : (
-			part
-		),
-	);
+	if (parts.length > 1) {
+		return parts.map((part, i) =>
+			i % 2 === 1 ? (
+				<mark key={i} className="gui-palette-mark">
+					{part}
+				</mark>
+			) : (
+				part
+			),
+		);
+	}
+	// Fuzzy subsequence fallback (e.g. "nwt" -> "New Task", "apr" -> "Appearance").
+	const needle = query.trim().replace(/\s+/g, "").toLowerCase();
+	if (!needle) return text;
+	const lower = text.toLowerCase();
+	const matched = new Set<number>();
+	let cursor = 0;
+	for (let i = 0; i < lower.length && cursor < needle.length; i++) {
+		if (lower[i] === needle[cursor]) {
+			matched.add(i);
+			cursor++;
+		}
+	}
+	if (cursor < needle.length) return text;
+	const nodes: ReactNode[] = [];
+	let buf = "";
+	let inMark = false;
+	const flush = (key: number): void => {
+		if (!buf) return;
+		nodes.push(
+			inMark ? (
+				<mark key={key} className="gui-palette-mark">
+					{buf}
+				</mark>
+			) : (
+				buf
+			),
+		);
+		buf = "";
+	};
+	for (let i = 0; i < text.length; i++) {
+		const hit = matched.has(i);
+		if (hit !== inMark) {
+			flush(i);
+			inMark = hit;
+		}
+		buf += text[i];
+	}
+	flush(text.length);
+	return nodes;
 }
 
 /**
@@ -117,6 +157,8 @@ export function CommandPalette({
 	// edge (especially with scroll-margin) to shift rows under the cursor and
 	// trigger a runaway hover-scroll loop.
 	const scrollActiveIntoViewRef = useRef(false);
+	const pointerMovedRef = useRef(false);
+	const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
 	const listRef = useRef<HTMLDivElement | null>(null);
 	const inputRef = useRef<HTMLInputElement | null>(null);
 	// Stay mounted through the exit (Pop/DialogFrame parity): the parent
@@ -145,10 +187,12 @@ export function CommandPalette({
 		if (open) {
 			setVisible(true);
 			setClosing(false);
-			// Re-seed on open only: a ⌘K toggle restores the last query instead
-			// of resetting it under the user's cursor. Anything typed after
-			// this wins.
-			if (seed) setQuery(seed);
+			// Re-seed on open only: a ⌘K toggle restores the last query and
+			// selects it so typing immediately replaces it while arrow keys keep it.
+			if (seed) {
+				setQuery(seed);
+				requestAnimationFrame(() => inputRef.current?.select());
+			}
 			return;
 		}
 		// Capture the query for the next open (openchamber parity: the palette
@@ -187,6 +231,7 @@ export function CommandPalette({
 				setSearching(false);
 				return;
 			}
+			let cancelled = false;
 			setSearching(true);
 			const id = setTimeout(() => {
 				void rpc
@@ -199,6 +244,7 @@ export function CommandPalette({
 						sessions: { sessionId: string; messageCount: number }[];
 					}>("session.search", { query: q, limit: 40 })
 					.then(res => {
+						if (cancelled) return;
 						const counts = new Map((res?.sessions ?? []).map(s => [s.sessionId, s.messageCount]));
 						const labelOf = (id: string): string =>
 							sessions.find(s => s.id === id)?.label ?? t("transcript.untitledSession");
@@ -217,11 +263,15 @@ export function CommandPalette({
 						setSearching(false);
 					})
 					.catch(() => {
+						if (cancelled) return;
 						setRows([]);
 						setSearching(false);
 					});
 			}, 250);
-			return () => clearTimeout(id);
+			return () => {
+				cancelled = true;
+				clearTimeout(id);
+			};
 		}
 		// Closed: defer the reset until the exit animation finished so the
 		// list doesn't collapse mid-fade.
@@ -245,14 +295,22 @@ export function CommandPalette({
 				const count = listRef.current?.querySelectorAll("[data-palette-row]").length ?? 0;
 				if (count === 0) return;
 				const delta = e.key === "ArrowDown" ? 1 : -1;
+				pointerMovedRef.current = false;
 				scrollActiveIntoViewRef.current = true;
 				setActive(n => (n + delta + count) % count);
 			} else if ((e.key === "Home" || e.key === "End") && !inputRef.current?.value) {
 				const count = listRef.current?.querySelectorAll("[data-palette-row]").length ?? 0;
 				if (count === 0) return;
 				e.preventDefault();
+				pointerMovedRef.current = false;
 				scrollActiveIntoViewRef.current = true;
 				setActive(e.key === "Home" ? 0 : count - 1);
+			} else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "1" || e.key === "2" || e.key === "3")) {
+				e.preventDefault();
+				const next: PaletteTab = e.key === "1" ? "all" : e.key === "2" ? "actions" : "sessions";
+				setTab(next);
+				setActive(0);
+				inputRef.current?.focus();
 			}
 		};
 		document.addEventListener("keydown", onKey);
@@ -496,9 +554,18 @@ export function CommandPalette({
 				aria-label={t("settings.search")}
 				onClick={e => e.stopPropagation()}
 				onKeyDown={e => {
-					if (e.key === "Enter") {
+					if (
+						e.key === "Enter" &&
+						!e.defaultPrevented &&
+						!e.nativeEvent.isComposing &&
+						e.keyCode !== 229 &&
+						e.target === inputRef.current
+					) {
 						const item = items[active];
-						if (item) run(item.fn);
+						if (item) {
+							e.preventDefault();
+							run(item.fn);
+						}
 					}
 				}}
 			>
@@ -517,6 +584,7 @@ export function CommandPalette({
 						spellCheck={false}
 						autoComplete="off"
 					/>
+					{searching && <Loader2 className="gui-palette-spinner h-3.5 w-3.5" aria-hidden="true" />}
 					{query && (
 						<button
 							type="button"
@@ -536,7 +604,7 @@ export function CommandPalette({
 						Esc
 					</kbd>
 				</div>
-				<div className="gui-palette-bar">
+				<div className="gui-palette-bar" onMouseDown={e => e.preventDefault()}>
 					<Segmented
 						value={tab}
 						options={tabOptions}
@@ -554,7 +622,17 @@ export function CommandPalette({
 						id="gui-palette-listbox"
 						role="listbox"
 						ref={listRef}
-						onScroll={rowThumb.onScroll}
+						onScroll={() => {
+							pointerMovedRef.current = false;
+							rowThumb.onScroll();
+						}}
+						onPointerMove={e => {
+							const prev = lastPointerRef.current;
+							if (!prev || Math.abs(e.clientX - prev.x) > 1 || Math.abs(e.clientY - prev.y) > 1) {
+								lastPointerRef.current = { x: e.clientX, y: e.clientY };
+								pointerMovedRef.current = true;
+							}
+						}}
 					>
 						{/* 高度形变 (HeightMorph): a tab switch morphs the panel from the
 						 * old body height, instead of snapping to the new one. Only the
@@ -605,6 +683,12 @@ export function CommandPalette({
 														data-thumb-active={isActive ? "" : undefined}
 														className={`gui-palette-row${isActive ? " gui-palette-row--active" : ""}`}
 														onMouseEnter={() => {
+															if (!pointerMovedRef.current || active === idx) return;
+															scrollActiveIntoViewRef.current = false;
+															setActive(idx);
+														}}
+														onMouseMove={() => {
+															if (!pointerMovedRef.current || active === idx) return;
 															scrollActiveIntoViewRef.current = false;
 															setActive(idx);
 														}}
@@ -650,7 +734,7 @@ export function CommandPalette({
 							<kbd>↵</kbd>
 						</span>
 						<span className="gui-palette-hint">
-							<kbd>Esc</kbd>
+							<kbd>{shortcutLabel("⌘1–3")}</kbd>
 						</span>
 					</div>
 				</div>
