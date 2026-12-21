@@ -8,11 +8,16 @@ import { type McpAppToolCardMeta, mcpAppMetaFromResult } from "../../mcp-apps/to
 import { ResultVideo } from "../../tool-render/parts";
 import { ToolView } from "../../tool-render/ToolView";
 import { BotMessageMarker, messageBotPeer } from "../../tool-render/tools/bot-marker";
-import { extractRunCodeRichDisplay, stripRunCodeRichDisplay } from "../../tool-render/tools/run-code";
+import {
+	extractRunCodeRichDisplay,
+	extractRunCodeSubCalls,
+	type RunCodeSubCall,
+	stripRunCodeRichDisplay,
+} from "../../tool-render/tools/run-code";
 import type { ToolRenderHost, ToolResultImage } from "../../tool-render/types";
 import { detailsRecord } from "../../tool-render/util";
 import { ImageCardStack } from "./image-card-stack";
-import { ImageStatusGrid } from "./image-status-grid";
+import { ImageStatusGrid, type ImageStatusSlot } from "./image-status-grid";
 import { Markdown } from "./Markdown";
 import { isArtifactTool, resultPicturesOf, toolShotsOf } from "./tool-media";
 import { toolKind } from "./toolcard-shared";
@@ -261,6 +266,113 @@ function widgetDefaultOpen(): boolean {
 	}
 }
 
+function isVideoTool(name: string): boolean {
+	return name === "agnes_video_gen" || name === "generate_video";
+}
+
+function imageSlotFromSubCall(sub: RunCodeSubCall, parentRunning: boolean): ImageStatusSlot {
+	const argObj = sub.args && typeof sub.args === "object" ? (sub.args as Record<string, unknown>) : {};
+	const prompt =
+		typeof argObj.prompt === "string"
+			? argObj.prompt
+			: typeof argObj.subject === "string"
+				? argObj.subject
+				: undefined;
+	const aspectRatio =
+		typeof argObj.aspectRatio === "string"
+			? argObj.aspectRatio
+			: typeof argObj.aspect_ratio === "string"
+				? argObj.aspect_ratio
+				: undefined;
+	const res = sub.result ?? sub.partialResult;
+	const pics = resultPicturesOf(res);
+	const isErr = sub.result?.isError === true;
+	const errText =
+		isErr && Array.isArray(sub.result?.content)
+			? sub.result.content
+					.filter((c): c is { type: "text"; text: string } => c.type === "text" && typeof c.text === "string")
+					.map(c => c.text)
+					.join(" ")
+					.trim() || undefined
+			: undefined;
+	const state: ImageStatusSlot["state"] =
+		pics.length > 0 ? "done" : isErr ? "error" : parentRunning && sub.running ? "generating" : "queued";
+	const pic = pics[0];
+	const src = pic ? (pic.data.startsWith("blob:") ? pic.data : `data:${pic.mimeType};base64,${pic.data}`) : undefined;
+	return {
+		id: sub.toolCallId,
+		state,
+		src,
+		alt: prompt,
+		prompt,
+		error: errText,
+		aspectRatio,
+	};
+}
+
+/** Render `run_code` nested visual/artifact sub-calls by reusing the exact same
+ *  `ImageStatusGrid` (for 2+ consecutive `generate_image` calls) and `<ToolCard>`
+ *  stack as non-PTC turns — zero duplicated card implementations. */
+function renderRunCodeSubCalls(
+	subCalls: readonly RunCodeSubCall[],
+	opts: {
+		parentRunning: boolean;
+		mediaOnly?: boolean;
+		host?: ToolRenderHost;
+		taskCardStyle?: "swarm" | "classic";
+		onPreviewImage?: ToolCardProps["onPreviewImage"];
+		renderMcpApp?: ToolCardProps["renderMcpApp"];
+	},
+): ReactNode[] {
+	const visible = subCalls.filter(sub => sub.name !== "present");
+	const nodes: ReactNode[] = [];
+	for (let i = 0; i < visible.length; i++) {
+		const sub = visible[i]!;
+		if (sub.name === "generate_image") {
+			let end = i;
+			while (end + 1 < visible.length && visible[end + 1]?.name === "generate_image") end++;
+			if (end > i) {
+				const slots = visible.slice(i, end + 1).map(item => imageSlotFromSubCall(item, opts.parentRunning));
+				const filtered = opts.mediaOnly
+					? slots.filter(slot => slot.state === "done" || slot.state === "error")
+					: slots;
+				if (filtered.length > 0) {
+					nodes.push(
+						<ImageStatusGrid
+							key={`rc-img-group-${sub.toolCallId}`}
+							slots={filtered}
+							onOpen={(idx, list, el) => opts.onPreviewImage?.(list, idx, el)}
+						/>,
+					);
+				}
+				i = end;
+				continue;
+			}
+		}
+		const subRunning = opts.parentRunning && sub.running === true;
+		const subMediaOnly = opts.mediaOnly === true && !isArtifactTool(sub.name) && !isVideoTool(sub.name);
+		nodes.push(
+			<ToolCard
+				key={sub.toolCallId}
+				toolCallId={sub.toolCallId}
+				name={sub.name}
+				args={sub.args}
+				result={sub.result as ToolResultMessage | undefined}
+				partialResult={sub.partialResult}
+				running={subRunning}
+				interrupted={!opts.parentRunning && !sub.result}
+				startedAt={sub.startedAt}
+				host={opts.host}
+				taskCardStyle={opts.taskCardStyle}
+				mediaOnly={subMediaOnly}
+				onPreviewImage={opts.onPreviewImage}
+				renderMcpApp={opts.renderMcpApp}
+			/>,
+		);
+	}
+	return nodes;
+}
+
 /** Wire-type adapter over the shared per-tool renderer stack. Media-carrying
  *  results (read image, generate_image, inspect_image, browser screenshots)
  *  are HOISTED out of the card: the tool card keeps its ZCode fold behavior
@@ -317,7 +429,12 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 	const partial =
 		running && !result ? (typeof partialResult === "string" ? partialResult : messageText(partialResult)) : "";
 	const structuredPartial =
-		(name === "browser" || name === "widget" || name === "run_code") &&
+		(name === "browser" ||
+			name === "widget" ||
+			name === "run_code" ||
+			name === "agnes_video_gen" ||
+			name === "generate_video" ||
+			name === "generate_image") &&
 		running &&
 		!result &&
 		typeof partialResult === "object" &&
@@ -335,24 +452,43 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 		const payload = widgetPayloadFromResult(effectiveResult);
 		if (payload) return <WidgetCard payload={payload} host={host} className="tr-widget-inplace" />;
 	}
-	const runCodeRich = name === "run_code" ? extractRunCodeRichDisplay(detailsRecord(effectiveResult)) : null;
+	const effectiveDetails = name === "run_code" ? detailsRecord(effectiveResult) : null;
+	const runCodeSubCalls = name === "run_code" ? extractRunCodeSubCalls(effectiveDetails) : [];
+	const runCodeRich =
+		name === "run_code" && runCodeSubCalls.length === 0 ? extractRunCodeRichDisplay(effectiveDetails) : null;
+	const runCodeSubNodes =
+		runCodeSubCalls.length > 0
+			? renderRunCodeSubCalls(runCodeSubCalls, {
+					parentRunning: running === true,
+					mediaOnly,
+					host,
+					taskCardStyle,
+					onPreviewImage,
+					renderMcpApp: props.renderMcpApp,
+				})
+			: [];
 	const runCodeHasImageSlots = (runCodeRich?.imageSlots.length ?? 0) > 0;
-	const runCodeHasHoistedSurface =
+	const runCodeHasLegacySurface =
 		runCodeRich !== null &&
 		(runCodeRich.imageSlots.length > 0 || runCodeRich.widgets.length > 0 || Boolean(runCodeRich.videoUrl));
 	// Artifact cards are the deliverable, not process noise, so they never
-	// start collapsed. `run_code` hoists its rich cards (ImageStatusGrid /
-	// WidgetCard / ResultVideo) OUTSIDE its developer box so the code row
-	// folds cleanly to one line when done, matching non-PTC mode 1:1.
+	// start collapsed. `run_code` hoists its nested visual/artifact sub-calls
+	// OUTSIDE its developer box via the shared `<ToolCard>` / `ImageStatusGrid`
+	// stack so the code row folds cleanly to one line when done.
 	const artifactDefaultOpen = name === "widget" ? widgetDefaultOpen() : true;
 	const isArtifact = isArtifactTool(name);
-	const { images, cardResult } = hoistToolMedia(effectiveResult, isArtifact || runCodeHasImageSlots);
+	const { images, cardResult } = hoistToolMedia(
+		effectiveResult,
+		isArtifact || runCodeHasImageSlots || runCodeSubCalls.length > 0,
+	);
 	// Computer screenshots live in `details.screenshots` (not content
 	// blocks), so the picture hoist misses them — pull them out here too, and
 	// blank them from the card result (with a screenshotCount fallback for the
 	// summary badge) so the folded body never duplicates.
-	const shotSrcs = isArtifact || runCodeHasImageSlots ? [] : toolShotsOf(name, effectiveResult);
-	let mediaResult = runCodeRich?.hasAny ? stripRunCodeRichDisplay(cardResult) : cardResult;
+	const shotSrcs =
+		isArtifact || runCodeHasImageSlots || runCodeSubCalls.length > 0 ? [] : toolShotsOf(name, effectiveResult);
+	let mediaResult =
+		runCodeSubCalls.length > 0 || runCodeRich?.hasAny ? stripRunCodeRichDisplay(cardResult) : cardResult;
 	if (shotSrcs.length > 0 && mediaResult) {
 		const details = detailsRecord(mediaResult);
 		mediaResult = { ...mediaResult, details: { ...details, screenshots: [], screenshotCount: shotSrcs.length } };
@@ -367,30 +503,33 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 		})),
 		...shotSrcs.map((src, i) => ({ src, alt: t("tools.computerScreenshotWithCount", { count: String(i + 1) }) })),
 	];
-	const hoistedRunCodeNodes = runCodeHasHoistedSurface ? (
-		<>
-			{runCodeRich.imageSlots.length > 0 && (
-				<ImageStatusGrid
-					slots={runCodeRich.imageSlots}
-					onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
-				/>
-			)}
-			{runCodeRich.widgets.map((payload, index) => (
-				<WidgetCard
-					key={`${payload.type}-${payload.title ?? index}`}
-					payload={payload}
-					host={host}
-					className="tr-widget-inplace"
-				/>
-			))}
-			{runCodeRich.videoUrl && <ResultVideo src={runCodeRich.videoUrl} />}
-		</>
-	) : null;
+	const hoistedRunCodeNodes =
+		runCodeSubNodes.length > 0 ? (
+			<>{runCodeSubNodes}</>
+		) : runCodeHasLegacySurface && runCodeRich ? (
+			<>
+				{runCodeRich.imageSlots.length > 0 && (
+					<ImageStatusGrid
+						slots={runCodeRich.imageSlots}
+						onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
+					/>
+				)}
+				{runCodeRich.widgets.map((payload, index) => (
+					<WidgetCard
+						key={`${payload.type}-${payload.title ?? index}`}
+						payload={payload}
+						host={host}
+						className="tr-widget-inplace"
+					/>
+				))}
+				{runCodeRich.videoUrl && <ResultVideo src={runCodeRich.videoUrl} />}
+			</>
+		) : null;
 	// A closed turn's reply keeps its picture/rich cards without the tool card
 	// chrome (AssistantBody passes `mediaOnly` when the fold is closed).
 	const mcpAppMeta = props.renderMcpApp && result ? mcpAppMetaFromResult(name, args, result) : undefined;
 	if (mediaOnly) {
-		if (!hoistedRunCodeNodes && mediaItems.length === 0) return null;
+		if (!hoistedRunCodeNodes && mediaItems.length === 0 && !mcpAppMeta) return null;
 		return (
 			<>
 				{hoistedRunCodeNodes}
@@ -401,6 +540,7 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 						onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
 					/>
 				)}
+				{mcpAppMeta && props.renderMcpApp ? props.renderMcpApp(mcpAppMeta) : null}
 			</>
 		);
 	}

@@ -33,16 +33,33 @@ export function collectTurnPresented(
 		const result = resultOf(id);
 		if (result === undefined || result.isError === true) continue;
 		const details = isRecord(result.details) ? result.details : null;
+		if (block.name === "run_code") {
+			if (details && Array.isArray(details.subCalls)) {
+				for (const sub of details.subCalls) {
+					if (!isRecord(sub) || sub.name !== "present") continue;
+					const subRes = isRecord(sub.result) ? sub.result : null;
+					if (!subRes || subRes.isError === true) continue;
+					const subDetails = isRecord(subRes.details) ? subRes.details : null;
+					const files =
+						subDetails && Array.isArray(subDetails.files)
+							? subDetails.files
+							: isRecord(sub.args) && Array.isArray(sub.args.files)
+								? sub.args.files
+								: [];
+					for (const file of parsePresentedFiles(files)) byPath.set(file.path, file);
+				}
+			}
+			if (details && Array.isArray(details.presentedFiles)) {
+				for (const file of parsePresentedFiles(details.presentedFiles)) byPath.set(file.path, file);
+			}
+			continue;
+		}
 		const source =
-			block.name === "run_code"
-				? details && Array.isArray(details.presentedFiles)
-					? details.presentedFiles
-					: []
-				: details && Array.isArray(details.files)
-					? details.files
-					: isRecord(block.arguments) && Array.isArray(block.arguments.files)
-						? block.arguments.files
-						: [];
+			details && Array.isArray(details.files)
+				? details.files
+				: isRecord(block.arguments) && Array.isArray(block.arguments.files)
+					? block.arguments.files
+					: [];
 		for (const file of parsePresentedFiles(source)) byPath.set(file.path, file);
 	}
 	return [...byPath.values()];

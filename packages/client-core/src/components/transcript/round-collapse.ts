@@ -83,7 +83,11 @@ export function artifactRowSet(entries: readonly SessionEntry[]): Set<number> {
 		}
 		if (message.toolName === "run_code" && message.details && typeof message.details === "object") {
 			const d = message.details as Record<string, unknown>;
+			const hasSubCallSurface =
+				Array.isArray(d.subCalls) &&
+				d.subCalls.some(sub => sub && typeof sub === "object" && (sub as { name?: unknown }).name !== "present");
 			const hasRichDisplay =
+				hasSubCallSurface ||
 				(Array.isArray(d.widgets) && d.widgets.length > 0) ||
 				(Array.isArray(d.imageSlots) && d.imageSlots.length > 0) ||
 				(Array.isArray(d.presentedFiles) && d.presentedFiles.length > 0) ||

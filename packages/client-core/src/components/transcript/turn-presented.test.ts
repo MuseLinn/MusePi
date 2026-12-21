@@ -29,20 +29,47 @@ describe("collectTurnPresented", () => {
 		expect(collectTurnPresented(blocks, id => results.get(id))).toEqual([]);
 	});
 
-	it("collects presentedFiles from successful run_code results and ignores failed run_code", () => {
+	it("collects present files from run_code subCalls (and legacy presentedFiles) while ignoring failed calls", () => {
 		const blocks = [
-			{ type: "toolCall", id: "rc-ok", name: "run_code", arguments: { code: "await tools.present(...)" } },
+			{ type: "toolCall", id: "rc-sub", name: "run_code", arguments: { code: "await tools.present(...)" } },
+			{ type: "toolCall", id: "rc-legacy", name: "run_code", arguments: { code: "await tools.present(...)" } },
 			{ type: "toolCall", id: "rc-err", name: "run_code", arguments: { code: "throw new Error()" } },
 		];
 		const results = new Map([
 			[
-				"rc-ok",
+				"rc-sub",
 				{
 					details: {
-						presentedFiles: [
-							{ path: "D:\\Projects\\usagi-avatars\\usagi-1.png", description: "Happy" },
-							{ path: "D:\\Projects\\usagi-avatars\\usagi-2.png" },
+						subCalls: [
+							{
+								toolCallId: "js-present-1",
+								name: "present",
+								args: { files: [{ path: "D:\\Projects\\usagi-avatars\\usagi-1.png" }] },
+								result: {
+									isError: false,
+									details: {
+										files: [{ path: "D:\\Projects\\usagi-avatars\\usagi-1.png", description: "Happy" }],
+									},
+								},
+							},
+							{
+								toolCallId: "js-present-err",
+								name: "present",
+								args: { files: [{ path: "D:\\Projects\\usagi-avatars\\bad.png" }] },
+								result: {
+									isError: true,
+									details: { files: [{ path: "D:\\Projects\\usagi-avatars\\bad.png" }] },
+								},
+							},
 						],
+					},
+				},
+			],
+			[
+				"rc-legacy",
+				{
+					details: {
+						presentedFiles: [{ path: "D:\\Projects\\usagi-avatars\\usagi-2.png" }],
 					},
 				},
 			],

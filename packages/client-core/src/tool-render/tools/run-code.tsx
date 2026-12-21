@@ -18,12 +18,54 @@ import { type PresentedFile, PresentFilesCard, parsePresentedFiles } from "../pr
 import type { ToolRenderer, ToolRenderProps, ToolResultBlock, ToolResultLike } from "../types";
 import { detailsRecord, isRecord, num, resultTextOf, str, truncate } from "../util";
 
+export interface RunCodeSubCall {
+	readonly toolCallId: string;
+	readonly name: string;
+	readonly args: unknown;
+	readonly startedAt?: number;
+	readonly running?: boolean;
+	readonly partialResult?: ToolResultLike;
+	readonly result?: ToolResultLike;
+}
+
 export interface RunCodeRichDisplay {
 	readonly imageSlots: readonly ImageStatusSlot[];
 	readonly widgets: readonly WidgetPayload[];
 	readonly presentedFiles: readonly PresentedFile[];
 	readonly videoUrl: string | null;
 	readonly hasAny: boolean;
+}
+
+function asToolResultLike(value: unknown): ToolResultLike | undefined {
+	if (!isRecord(value) || !Array.isArray(value.content)) return undefined;
+	return value as unknown as ToolResultLike;
+}
+
+export function extractRunCodeSubCalls(details: Record<string, unknown> | null): RunCodeSubCall[] {
+	const raw = details?.subCalls;
+	if (!Array.isArray(raw)) return [];
+	const out: RunCodeSubCall[] = [];
+	for (let i = 0; i < raw.length; i++) {
+		const item = raw[i];
+		if (!isRecord(item)) continue;
+		const name = str(item.name);
+		if (!name) continue;
+		const toolCallId = str(item.toolCallId) ?? `sub-${i}`;
+		const startedAt = num(item.startedAt) ?? undefined;
+		const running = item.running === true;
+		const partialResult = asToolResultLike(item.partialResult);
+		const result = asToolResultLike(item.result);
+		out.push({
+			toolCallId,
+			name,
+			args: item.args,
+			...(startedAt !== undefined ? { startedAt } : {}),
+			running,
+			...(partialResult ? { partialResult } : {}),
+			...(result ? { result } : {}),
+		});
+	}
+	return out;
 }
 
 function withDetailImages(result: ToolResultLike | undefined): ToolResultLike | undefined {
@@ -93,6 +135,16 @@ export function extractRunCodeRichDisplay(details: Record<string, unknown> | nul
 	return { imageSlots, widgets, presentedFiles, videoUrl, hasAny };
 }
 
+/** True when a `run_code` result carries hoisted standalone cards (via unified
+ *  `subCalls` or legacy persisted fields) that should survive folded turns. */
+export function hasRunCodeStandaloneSurface(details: Record<string, unknown> | null): boolean {
+	if (!details) return false;
+	const subCalls = extractRunCodeSubCalls(details);
+	if (subCalls.some(sub => sub.name !== "present")) return true;
+	const legacy = extractRunCodeRichDisplay(details);
+	return legacy.imageSlots.length > 0 || legacy.widgets.length > 0 || Boolean(legacy.videoUrl);
+}
+
 /** Strip rich-display fields already hoisted to standalone cards by ToolCard
  *  so expanding the collapsed `run_code` row never duplicates images/widgets. */
 export function stripRunCodeRichDisplay<T extends ToolResultLike>(result: T | undefined): T | undefined {
@@ -100,6 +152,7 @@ export function stripRunCodeRichDisplay<T extends ToolResultLike>(result: T | un
 	const details = detailsRecord(result);
 	if (!details) return result;
 	const nextDetails: Record<string, unknown> = { ...details };
+	delete nextDetails.subCalls;
 	delete nextDetails.imageSlots;
 	delete nextDetails.widgets;
 	delete nextDetails.presentedFiles;

@@ -225,7 +225,7 @@ describe("code-only bridge gate", () => {
 		await expect(refused).rejects.toThrow("eval-internal machinery");
 	});
 
-	test("surfaces details.images, widget, and present payloads and pauses timeout around host tool calls", async () => {
+	test("streams unified __subcall__ start/update/done lifecycles (image, video progress, widget, present, MCP App) and pauses timeout", async () => {
 		const events: Array<Record<string, unknown>> = [];
 		const imgTool = {
 			name: "generate_image",
@@ -236,6 +236,27 @@ describe("code-only bridge gate", () => {
 				content: [{ type: "text", text: "Generated 1 image" }],
 				details: { images: [{ mimeType: "image/png", data: "Zm9v" }] },
 			}),
+		};
+		const videoTool = {
+			name: "agnes_video_gen",
+			label: "agnes_video_gen",
+			description: "",
+			parameters: {},
+			execute: async (
+				_id: string,
+				_args: unknown,
+				_signal?: AbortSignal,
+				onUpdate?: (partial: AgentToolResult) => void,
+			) => {
+				onUpdate?.({
+					content: [{ type: "text", text: "Rendering 45%" }],
+					details: { status: "running", progress: 45, size: "1280x720" },
+				});
+				return {
+					content: [{ type: "text", text: "Video ready" }],
+					details: { status: "succeeded", videoUrl: "https://example.com/v.mp4", durationSeconds: 5 },
+				};
+			},
 		};
 		const widgetTool = {
 			name: "widget",
@@ -257,10 +278,22 @@ describe("code-only bridge gate", () => {
 				details: { files: [{ path: "D:\\Projects\\usagi\\01.png", description: "avatar" }] },
 			}),
 		};
+		const mcpUiTool = {
+			name: "mcp__demo__chart",
+			label: "mcp__demo__chart",
+			description: "",
+			parameters: {},
+			execute: async () => ({
+				content: [{ type: "text", text: "Chart ready" }],
+				details: { ui: { resourceUri: "ui://demo/chart" } },
+			}),
+		};
 		const toolsMap = new Map<string, unknown>([
 			["generate_image", imgTool],
+			["agnes_video_gen", videoTool],
 			["widget", widgetTool],
 			["present", presentTool],
+			["mcp__demo__chart", mcpUiTool],
 		]);
 		const session = {
 			getToolByName: (name: string) => toolsMap.get(name),
@@ -276,6 +309,7 @@ describe("code-only bridge gate", () => {
 		expect(typeof imgRes === "object" && imgRes !== null && "images" in imgRes ? imgRes.images : []).toEqual([
 			{ mimeType: "image/png", data: "Zm9v" },
 		]);
+		await callSessionTool("agnes_video_gen", { prompt: "cat running" }, { session, toolAllowAll: true, emitStatus });
 		await callSessionTool(
 			"widget",
 			{ type: "html", title: "Gallery", data: { html: "<div>hi</div>" } },
@@ -286,16 +320,23 @@ describe("code-only bridge gate", () => {
 			{ files: [{ path: "D:\\Projects\\usagi\\01.png" }] },
 			{ session, toolAllowAll: true, emitStatus },
 		);
+		await callSessionTool("mcp__demo__chart", { metric: "fps" }, { session, toolAllowAll: true, emitStatus });
 
 		expect(events.some(e => e.op === "timeout-pause")).toBe(true);
 		expect(events.some(e => e.op === "timeout-resume")).toBe(true);
-		expect(events.some(e => e.op === "generate_image" && e.state === "generating")).toBe(true);
-		expect(
-			events.some(
-				e => e.op === "generate_image" && e.state === "done" && Array.isArray(e.images) && e.images.length === 1,
-			),
-		).toBe(true);
-		expect(events.some(e => e.op === "widget" && typeof e.widget === "object" && e.widget !== null)).toBe(true);
-		expect(events.some(e => e.op === "present" && Array.isArray(e.files) && e.files.length === 1)).toBe(true);
+		expect(events.some(e => e.op === "__subcall__" && e.phase === "start" && e.name === "generate_image")).toBe(true);
+		expect(events.some(e => e.op === "__subcall__" && e.phase === "done" && e.name === "generate_image")).toBe(true);
+		expect(events.some(e => e.op === "__subcall__" && e.phase === "start" && e.name === "agnes_video_gen")).toBe(
+			true,
+		);
+		expect(events.some(e => e.op === "__subcall__" && e.phase === "update" && e.name === "agnes_video_gen")).toBe(
+			true,
+		);
+		expect(events.some(e => e.op === "__subcall__" && e.phase === "done" && e.name === "agnes_video_gen")).toBe(true);
+		expect(events.some(e => e.op === "__subcall__" && e.phase === "done" && e.name === "widget")).toBe(true);
+		expect(events.some(e => e.op === "__subcall__" && e.phase === "done" && e.name === "present")).toBe(true);
+		expect(events.some(e => e.op === "__subcall__" && e.phase === "done" && e.name === "mcp__demo__chart")).toBe(
+			true,
+		);
 	});
 });

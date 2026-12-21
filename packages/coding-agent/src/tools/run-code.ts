@@ -41,6 +41,7 @@ import { jsBackend } from "../eval";
 import type { ExecutorBackend, ExecutorBackendResult } from "../eval/backend";
 import { EVAL_TIMEOUT_PAUSE_OP, EVAL_TIMEOUT_RESUME_OP } from "../eval/bridge-timeout";
 import { IdleTimeout } from "../eval/idle-timeout";
+import { EVAL_SUBCALL_OP, type WireSubCallResult } from "../eval/js/tool-bridge";
 import { defaultEvalSessionId } from "../eval/session-id";
 import type { EvalStatusEvent } from "../eval/types";
 import runCodeDescription from "../prompts/tools/run_code.md" with { type: "text" };
@@ -89,25 +90,14 @@ const runCodeSchema = type({
 
 export type RunCodeToolParams = typeof runCodeSchema.infer;
 
-export type RunCodeImageSlot = {
-	id: string;
-	state: "queued" | "generating" | "done" | "error";
-	src?: string;
-	alt?: string;
-	prompt?: string;
-	error?: string;
-	aspectRatio?: string;
-};
-
-export type RunCodeWidgetPayload = {
-	type: string;
-	data: Record<string, unknown>;
-	title?: string;
-};
-
-export type RunCodePresentedFile = {
-	path: string;
-	description?: string;
+export type RunCodeSubCallRecord = {
+	toolCallId: string;
+	name: string;
+	args: unknown;
+	startedAt: number;
+	running?: boolean;
+	partialResult?: WireSubCallResult;
+	result?: WireSubCallResult;
 };
 
 export type RunCodeToolDetails = {
@@ -117,11 +107,7 @@ export type RunCodeToolDetails = {
 	exitCode?: number;
 	durationMs?: number;
 	statusEvents?: EvalStatusEvent[];
-	images?: Array<{ data: string; mimeType: string }>;
-	imageSlots?: RunCodeImageSlot[];
-	widgets?: RunCodeWidgetPayload[];
-	presentedFiles?: RunCodePresentedFile[];
-	videoUrl?: string;
+	subCalls?: RunCodeSubCallRecord[];
 	isError?: boolean;
 };
 
@@ -225,11 +211,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 		const idle = timeoutMs > 0 ? new IdleTimeout(timeoutMs) : undefined;
 		const combinedSignal = signal && idle ? AbortSignal.any([signal, idle.signal]) : (signal ?? idle?.signal);
 		const statusEvents: EvalStatusEvent[] = [];
-		const collectedImages: Array<{ data: string; mimeType: string }> = [];
-		const collectedSlots: RunCodeImageSlot[] = [];
-		const collectedWidgets: RunCodeWidgetPayload[] = [];
-		const collectedPresentedFiles: RunCodePresentedFile[] = [];
-		let collectedVideoUrl: string | undefined;
+		const collectedSubCalls: RunCodeSubCallRecord[] = [];
 		const startedAt = Date.now();
 		const callableNames = this.#callableNames(session.codeMode);
 		let result: ExecutorBackendResult;
@@ -259,131 +241,68 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 						idle?.resume();
 						return;
 					}
-					// Strip heavy display payloads from statusEvents so trace rows stay compact
-					// while aggregating images/slots/widgets/presentedFiles/videoUrl into dedicated fields.
-					const {
-						images: eventImages,
-						videoUrl: eventVideoUrl,
-						widget: eventWidget,
-						files: eventFiles,
-						...rest
-					} = event;
-					const isGeneratingPlaceholder = event.op === "generate_image" && event.state === "generating";
-					if (!isGeneratingPlaceholder) {
-						statusEvents.push(rest);
-					}
-					let mediaChanged = false;
-					if (event.op === "generate_image") {
-						const slotId = typeof event.slotId === "string" && event.slotId ? event.slotId : undefined;
-						const prompt = typeof event.prompt === "string" ? event.prompt : undefined;
-						const aspectRatio = typeof event.aspectRatio === "string" ? event.aspectRatio : undefined;
-						const errMsg = typeof event.error === "string" ? event.error : undefined;
-						const existingIdx = slotId ? collectedSlots.findIndex(slot => slot.id === slotId) : -1;
-						if (isGeneratingPlaceholder) {
-							const placeholder: RunCodeImageSlot = {
-								id: slotId ?? `img-${collectedSlots.length}`,
-								state: "generating",
-								...(prompt ? { prompt, alt: prompt } : {}),
-								...(aspectRatio ? { aspectRatio } : {}),
+					if (event.op === EVAL_SUBCALL_OP) {
+						const toolCallId = typeof event.toolCallId === "string" ? event.toolCallId : "";
+						const name = typeof event.name === "string" ? event.name : "";
+						const phase = typeof event.phase === "string" ? event.phase : "";
+						if (!toolCallId || !name) return;
+						const subStartedAt = typeof event.startedAt === "number" ? event.startedAt : Date.now();
+						const idx = collectedSubCalls.findIndex(item => item.toolCallId === toolCallId);
+						if (phase === "start") {
+							const next: RunCodeSubCallRecord = {
+								toolCallId,
+								name,
+								args: event.args,
+								startedAt: subStartedAt,
+								running: true,
 							};
-							if (existingIdx >= 0) collectedSlots[existingIdx] = placeholder;
-							else collectedSlots.push(placeholder);
-							mediaChanged = true;
-						} else {
-							const imgs = Array.isArray(eventImages)
-								? eventImages.filter(
-										(img): img is { data: string; mimeType: string } =>
-											Boolean(img) &&
-											typeof img === "object" &&
-											typeof (img as { data?: unknown }).data === "string" &&
-											typeof (img as { mimeType?: unknown }).mimeType === "string",
-									)
-								: [];
-							if (imgs.length > 0) {
-								const nextSlots: RunCodeImageSlot[] = imgs.map((img, idx) => {
-									collectedImages.push(img);
-									return {
-										id: slotId
-											? imgs.length === 1
-												? slotId
-												: `${slotId}-${idx}`
-											: `img-${collectedSlots.length + idx}`,
-										state: "done",
-										src: `data:${img.mimeType};base64,${img.data}`,
-										...(prompt ? { prompt, alt: prompt } : {}),
-										...(aspectRatio ? { aspectRatio } : {}),
-									};
-								});
-								if (existingIdx >= 0) {
-									collectedSlots.splice(existingIdx, 1, ...nextSlots);
-								} else {
-									collectedSlots.push(...nextSlots);
-								}
-								mediaChanged = true;
-							} else if (event.hasError) {
-								const errorSlot: RunCodeImageSlot = {
-									id: slotId ?? `img-${collectedSlots.length}`,
-									state: "error",
-									...(prompt ? { prompt, alt: prompt } : {}),
-									...(errMsg ? { error: errMsg } : {}),
-									...(aspectRatio ? { aspectRatio } : {}),
-								};
-								if (existingIdx >= 0) collectedSlots[existingIdx] = errorSlot;
-								else collectedSlots.push(errorSlot);
-								mediaChanged = true;
-							}
+							if (idx >= 0) collectedSubCalls[idx] = next;
+							else collectedSubCalls.push(next);
+						} else if (phase === "update") {
+							const partialResult = event.partialResult as WireSubCallResult | undefined;
+							const existing = idx >= 0 ? collectedSubCalls[idx] : undefined;
+							const next: RunCodeSubCallRecord = {
+								toolCallId,
+								name,
+								args: existing?.args ?? event.args,
+								startedAt: existing?.startedAt ?? subStartedAt,
+								running: true,
+								...(partialResult ? { partialResult } : {}),
+							};
+							if (idx >= 0) collectedSubCalls[idx] = next;
+							else collectedSubCalls.push(next);
+						} else if (phase === "done") {
+							const subResult = event.result as WireSubCallResult | undefined;
+							const existing = idx >= 0 ? collectedSubCalls[idx] : undefined;
+							const next: RunCodeSubCallRecord = {
+								toolCallId,
+								name,
+								args: existing?.args ?? event.args,
+								startedAt: existing?.startedAt ?? subStartedAt,
+								running: false,
+								...(subResult ? { result: subResult } : {}),
+							};
+							if (idx >= 0) collectedSubCalls[idx] = next;
+							else collectedSubCalls.push(next);
 						}
-					} else if (
-						(event.op === "generate_video" || event.op === "agnes_video_gen") &&
-						typeof eventVideoUrl === "string" &&
-						eventVideoUrl
-					) {
-						collectedVideoUrl = eventVideoUrl;
-						mediaChanged = true;
-					} else if (event.op === "widget" && eventWidget && typeof eventWidget === "object") {
-						const rec = eventWidget as { type?: unknown; data?: unknown; title?: unknown };
-						if (typeof rec.type === "string" && rec.type && rec.data && typeof rec.data === "object") {
-							collectedWidgets.push({
-								type: rec.type,
-								data: rec.data as Record<string, unknown>,
-								...(typeof rec.title === "string" && rec.title.length > 0 ? { title: rec.title } : {}),
-							});
-							mediaChanged = true;
-						}
-					} else if (event.op === "present" && Array.isArray(eventFiles)) {
-						for (const file of eventFiles) {
-							if (file && typeof file === "object" && typeof (file as { path?: unknown }).path === "string") {
-								const f = file as { path: string; description?: unknown };
-								collectedPresentedFiles.push({
-									path: f.path,
-									...(typeof f.description === "string" && f.description
-										? { description: f.description }
-										: {}),
-								});
-								mediaChanged = true;
-							}
-						}
-					}
-					if (mediaChanged && onUpdate) {
-						onUpdate({
+						onUpdate?.({
 							content: [{ type: "text", text: "" }],
 							details: {
 								durationMs: Date.now() - startedAt,
 								statusEvents: [...statusEvents],
-								...(collectedImages.length > 0 ? { images: [...collectedImages] } : {}),
-								...(collectedSlots.length > 0 ? { imageSlots: [...collectedSlots] } : {}),
-								...(collectedWidgets.length > 0 ? { widgets: [...collectedWidgets] } : {}),
-								...(collectedPresentedFiles.length > 0 ? { presentedFiles: [...collectedPresentedFiles] } : {}),
-								...(collectedVideoUrl ? { videoUrl: collectedVideoUrl } : {}),
+								subCalls: collectedSubCalls.map(item => ({ ...item })),
 							},
 						});
+						return;
 					}
+					statusEvents.push(event);
 				},
 			});
 		} finally {
 			idle?.dispose();
 		}
 
+		const settledSubCalls = collectedSubCalls.map(item => (item.running ? { ...item, running: false } : item));
 		const { text, truncated, totalCodePoints } = truncateRunCodeOutput(result.output);
 		const failed = result.cancelled || (result.exitCode !== undefined && result.exitCode !== 0);
 		const details: RunCodeToolDetails = {
@@ -392,11 +311,7 @@ export class RunCodeTool implements AgentTool<typeof runCodeSchema> {
 			exitCode: result.exitCode,
 			durationMs: Date.now() - startedAt,
 			...(statusEvents.length > 0 ? { statusEvents } : {}),
-			...(collectedImages.length > 0 ? { images: collectedImages } : {}),
-			...(collectedSlots.length > 0 ? { imageSlots: collectedSlots } : {}),
-			...(collectedWidgets.length > 0 ? { widgets: collectedWidgets } : {}),
-			...(collectedPresentedFiles.length > 0 ? { presentedFiles: collectedPresentedFiles } : {}),
-			...(collectedVideoUrl ? { videoUrl: collectedVideoUrl } : {}),
+			...(settledSubCalls.length > 0 ? { subCalls: settledSubCalls } : {}),
 			...(failed ? { isError: true } : {}),
 		};
 		const builder = toolResult<RunCodeToolDetails>(details).content([{ type: "text", text }]);

@@ -143,14 +143,81 @@ function nestedToolContext(context: AgentToolContext | undefined): AgentToolCont
 	return rest;
 }
 
+/** Internal status op emitted by the JS tool bridge to stream full visual/artifact
+ *  sub-tool lifecycles (`start` → `update` → `done`) into `run_code`'s `details.subCalls`. */
+export const EVAL_SUBCALL_OP = "__subcall__";
+
+/** Tools that render a dedicated live/progress or artifact card while executing,
+ *  so we emit a `start` event immediately before `tool.execute()` runs. */
+const LIVE_VISUAL_SUBTOOLS = new Set([
+	"generate_image",
+	"agnes_video_gen",
+	"generate_video",
+	"widget",
+	"board",
+	"library",
+	"goal",
+	"schedule_task",
+	"notify_user",
+	"message_bot",
+	"message_user",
+]);
+
+function hasMcpAppUi(details: Record<string, unknown> | undefined): boolean {
+	if (!details) return false;
+	const ui = details.ui;
+	if (!ui || typeof ui !== "object" || Array.isArray(ui)) return false;
+	const uri = (ui as { resourceUri?: unknown }).resourceUri;
+	return typeof uri === "string" && uri.trim().toLowerCase().startsWith("ui://");
+}
+
+function hasVisualSubcallResult(name: string, result: AgentToolResult): boolean {
+	if (LIVE_VISUAL_SUBTOOLS.has(name) || name === "present") return true;
+	if (extractToolResultImages(result).length > 0) return true;
+	const details =
+		result.details && typeof result.details === "object" && !Array.isArray(result.details)
+			? (result.details as Record<string, unknown>)
+			: undefined;
+	if (!details) return false;
+	if (typeof details.videoUrl === "string" && details.videoUrl.length > 0) return true;
+	if (name === "computer" && Array.isArray(details.screenshots) && details.screenshots.length > 0) return true;
+	if (hasMcpAppUi(details)) return true;
+	return false;
+}
+
+export interface WireSubCallResult {
+	role: "toolResult";
+	toolCallId: string;
+	toolName: string;
+	content: AgentToolResult["content"];
+	details?: unknown;
+	isError?: boolean;
+	timestamp: number;
+}
+
+function toWireToolResult(
+	toolCallId: string,
+	toolName: string,
+	result: AgentToolResult,
+	isError?: boolean,
+): WireSubCallResult {
+	return {
+		role: "toolResult",
+		toolCallId,
+		toolName,
+		content: result.content,
+		...(result.details !== undefined ? { details: result.details } : {}),
+		isError: isError ?? toolResultHasError(result),
+		timestamp: Date.now(),
+	};
+}
+
 function summarizeToolResult(
 	name: string,
 	args: unknown,
 	result: AgentToolResult,
 	text: string,
 	hasError: boolean,
-	imageBlocks: ReadonlyArray<{ mimeType: string; data: string }> = [],
-	slotId?: string,
 ): JsStatusEvent {
 	const record = (args && typeof args === "object" ? (args as Record<string, unknown>) : {}) as Record<
 		string,
@@ -195,37 +262,26 @@ function summarizeToolResult(
 		case "generate_image":
 			return withError({
 				op: "generate_image",
-				...(slotId ? { slotId } : {}),
-				state: hasError ? "error" : "done",
 				prompt: record.prompt ?? record.subject,
 				aspectRatio: record.aspectRatio ?? record.aspect_ratio,
-				...(imageBlocks.length > 0
-					? { images: imageBlocks.map(block => ({ mimeType: block.mimeType, data: block.data })) }
-					: {}),
 			});
 		case "generate_video":
 		case "agnes_video_gen":
 			return withError({
 				op: name,
 				prompt: record.prompt,
-				...(typeof details.videoUrl === "string" && details.videoUrl ? { videoUrl: details.videoUrl } : {}),
 			});
 		case "widget": {
-			const widgetType = typeof details.type === "string" ? details.type : "";
-			const widgetData = details.data && typeof details.data === "object" ? details.data : undefined;
 			const widgetTitle = typeof details.title === "string" && details.title.length > 0 ? details.title : undefined;
 			return withError({
 				op: "widget",
 				...(widgetTitle ? { title: widgetTitle } : {}),
-				...(!hasError && widgetType && widgetData
-					? { widget: { type: widgetType, data: widgetData, ...(widgetTitle ? { title: widgetTitle } : {}) } }
-					: {}),
 			});
 		}
 		case "present":
 			return withError({
 				op: "present",
-				...(!hasError && Array.isArray(details.files) ? { files: details.files } : {}),
+				count: Array.isArray(details.files) ? details.files.length : undefined,
 			});
 		default:
 			return withError({ op: name, chars: text.length });
@@ -267,20 +323,45 @@ export async function callSessionTool(name: string, args: unknown, options: Tool
 	const tool = getTool(options.session, name);
 	const normalizedArgs = normalizeArgs(args);
 	const toolCallId = `js-${name}-${crypto.randomUUID()}`;
-	const argRecord =
-		normalizedArgs && typeof normalizedArgs === "object" ? (normalizedArgs as Record<string, unknown>) : undefined;
-	if (name === "generate_image") {
+	const startedAt = Date.now();
+	let trackedSubcall = LIVE_VISUAL_SUBTOOLS.has(name);
+	if (trackedSubcall) {
 		options.emitStatus?.({
-			op: "generate_image",
-			slotId: toolCallId,
-			state: "generating",
-			prompt: argRecord?.prompt ?? argRecord?.subject,
-			aspectRatio: argRecord?.aspectRatio ?? argRecord?.aspect_ratio,
+			op: EVAL_SUBCALL_OP,
+			phase: "start",
+			toolCallId,
+			name,
+			args: normalizedArgs,
+			startedAt,
 		});
 	}
+	const onSubUpdate = (partial: AgentToolResult): void => {
+		if (!trackedSubcall && hasVisualSubcallResult(name, partial)) {
+			trackedSubcall = true;
+			options.emitStatus?.({
+				op: EVAL_SUBCALL_OP,
+				phase: "start",
+				toolCallId,
+				name,
+				args: normalizedArgs,
+				startedAt,
+			});
+		}
+		if (trackedSubcall) {
+			options.emitStatus?.({
+				op: EVAL_SUBCALL_OP,
+				phase: "update",
+				toolCallId,
+				name,
+				args: normalizedArgs,
+				startedAt,
+				partialResult: toWireToolResult(toolCallId, name, partial, false),
+			});
+		}
+	};
 	try {
 		const result = await withBridgeTimeoutPause(options.emitStatus, () =>
-			tool.execute(toolCallId, normalizedArgs, options.signal, undefined, nestedToolContext(options.context)),
+			tool.execute(toolCallId, normalizedArgs, options.signal, onSubUpdate, nestedToolContext(options.context)),
 		);
 		const textBlocks = result.content.filter(
 			(content): content is { type: "text"; text: string } =>
@@ -289,7 +370,18 @@ export async function callSessionTool(name: string, args: unknown, options: Tool
 		const imageBlocks = extractToolResultImages(result);
 		const text = textBlocks.map(block => block.text).join("");
 		const hasError = toolResultHasError(result);
-		options.emitStatus?.(summarizeToolResult(name, normalizedArgs, result, text, hasError, imageBlocks, toolCallId));
+		options.emitStatus?.(summarizeToolResult(name, normalizedArgs, result, text, hasError));
+		if (trackedSubcall || hasVisualSubcallResult(name, result)) {
+			options.emitStatus?.({
+				op: EVAL_SUBCALL_OP,
+				phase: "done",
+				toolCallId,
+				name,
+				args: normalizedArgs,
+				startedAt,
+				result: toWireToolResult(toolCallId, name, result, hasError),
+			});
+		}
 		if (result.details === undefined && imageBlocks.length === 0 && !hasError) {
 			return text;
 		}
@@ -313,15 +405,25 @@ export async function callSessionTool(name: string, args: unknown, options: Tool
 			op: name,
 			hasError: true,
 			error: baseMsg,
-			...(name === "generate_image"
-				? {
-						slotId: toolCallId,
-						state: "error",
-						prompt: argRecord?.prompt ?? argRecord?.subject,
-						aspectRatio: argRecord?.aspectRatio ?? argRecord?.aspect_ratio,
-					}
-				: {}),
 		});
+		if (trackedSubcall) {
+			options.emitStatus?.({
+				op: EVAL_SUBCALL_OP,
+				phase: "done",
+				toolCallId,
+				name,
+				args: normalizedArgs,
+				startedAt,
+				result: {
+					role: "toolResult",
+					toolCallId,
+					toolName: name,
+					content: [{ type: "text", text: baseMsg }],
+					isError: true,
+					timestamp: Date.now(),
+				},
+			});
+		}
 		if (!baseMsg.includes("Expected signature:")) {
 			try {
 				const sig = jsonSchemaToTsType(toolWireSchema(tool), { maxDepth: 4, indent: 0 });
