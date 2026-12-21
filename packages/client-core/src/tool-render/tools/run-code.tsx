@@ -16,7 +16,7 @@ import { fmtDuration } from "../../lib/format";
 import { Badges, CodeBlock, InvalidArg, Output, ResultImages, ResultVideo, ResultVideos } from "../parts";
 import { type PresentedFile, PresentFilesCard, parsePresentedFiles } from "../presented";
 import type { ToolRenderer, ToolRenderProps, ToolResultBlock, ToolResultLike } from "../types";
-import { detailsRecord, isRecord, num, resultTextOf, str, truncate } from "../util";
+import { detailsRecord, isRecord, num, resultImagesOf, resultTextOf, str, truncate } from "../util";
 
 export interface RunCodeSubCall {
 	readonly toolCallId: string;
@@ -283,14 +283,47 @@ function Body({ args, result, host }: ToolRenderProps): ReactNode {
 	}
 
 	const mergedImages = withDetailImages(result);
+	const subCalls = extractRunCodeSubCalls(details);
 	const imageSlots = imageSlotsOf(details);
 	const widgets = widgetsOf(details);
 	const presentedFiles = parsePresentedFiles(details?.presentedFiles);
-	const detailVideoUrl = str(details?.videoUrl);
+	let detailVideoUrl = str(details?.videoUrl);
+	// Standalone export fallback (when ToolCard hasn't hoisted & stripped `subCalls`).
+	for (const sub of subCalls) {
+		const subRes = sub.result ?? sub.partialResult;
+		const subDetails = detailsRecord(subRes);
+		if (sub.name === "generate_image") {
+			const blocks = resultImagesOf(withDetailImages(subRes));
+			for (let idx = 0; idx < blocks.length; idx++) {
+				const pic = blocks[idx]!;
+				imageSlots.push({
+					id: `${sub.toolCallId}-${idx}`,
+					state: "done",
+					src: pic.data.startsWith("blob:") ? pic.data : `data:${pic.mimeType};base64,${pic.data}`,
+					mimeType: pic.mimeType,
+				});
+			}
+		} else if (sub.name === "widget" && subDetails) {
+			const wType = str(subDetails.type);
+			if (wType && isRecord(subDetails.data)) {
+				const wTitle = str(subDetails.title);
+				widgets.push({ type: wType, data: subDetails.data, ...(wTitle ? { title: wTitle } : {}) });
+			}
+		} else if (sub.name === "present" && subDetails && subRes?.isError !== true) {
+			presentedFiles.push(...parsePresentedFiles(subDetails.files));
+		} else if ((sub.name === "agnes_video_gen" || sub.name === "generate_video") && subDetails) {
+			const vUrl = str(subDetails.videoUrl);
+			if (vUrl) detailVideoUrl = vUrl;
+		}
+	}
 
 	return (
 		<div className="tv-cells">
-			{imageSlots.length > 0 ? <ImageStatusGrid slots={imageSlots} /> : <ResultImages result={mergedImages} />}
+			{imageSlots.length > 0 ? (
+				<ImageStatusGrid slots={imageSlots} host={host} />
+			) : (
+				<ResultImages result={mergedImages} />
+			)}
 			{widgets.map((payload, index) => (
 				<WidgetCard
 					key={`${payload.type}-${payload.title ?? index}`}

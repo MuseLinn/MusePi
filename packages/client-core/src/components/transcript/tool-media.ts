@@ -29,6 +29,8 @@ const ARTIFACT_TOOLS: ReadonlySet<string> = new Set([
 	"message_bot",
 	"message_user",
 	"library",
+	"agnes_video_gen",
+	"generate_video",
 ]);
 
 export function isArtifactTool(name: string): boolean {

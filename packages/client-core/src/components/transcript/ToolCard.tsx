@@ -303,6 +303,7 @@ function imageSlotFromSubCall(sub: RunCodeSubCall, parentRunning: boolean): Imag
 		id: sub.toolCallId,
 		state,
 		src,
+		mimeType: pic?.mimeType,
 		alt: prompt,
 		prompt,
 		error: errText,
@@ -341,6 +342,7 @@ function renderRunCodeSubCalls(
 						<ImageStatusGrid
 							key={`rc-img-group-${sub.toolCallId}`}
 							slots={filtered}
+							host={opts.host}
 							onOpen={(idx, list, el) => opts.onPreviewImage?.(list, idx, el)}
 						/>,
 					);
@@ -505,12 +507,13 @@ export const ToolCard = memo(function ToolCard(props: ToolCardProps): ReactNode 
 	];
 	const hoistedRunCodeNodes =
 		runCodeSubNodes.length > 0 ? (
-			<>{runCodeSubNodes}</>
+			runCodeSubNodes
 		) : runCodeHasLegacySurface && runCodeRich ? (
 			<>
 				{runCodeRich.imageSlots.length > 0 && (
 					<ImageStatusGrid
 						slots={runCodeRich.imageSlots}
+						host={host}
 						onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
 					/>
 				)}

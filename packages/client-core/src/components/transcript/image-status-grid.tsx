@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
+import { type BlobImageItem, useResolvedImageItems } from "../../lib/blob-image";
+import type { ToolRenderHost } from "../../tool-render/types";
 
 export type ImageSlotState = "queued" | "generating" | "done" | "error";
 
@@ -7,6 +9,7 @@ export interface ImageStatusSlot {
 	readonly id: string;
 	readonly state: ImageSlotState;
 	readonly src?: string;
+	readonly mimeType?: string;
 	readonly alt?: string;
 	readonly prompt?: string;
 	readonly error?: string;
@@ -26,20 +29,28 @@ export interface ImageStatusSlot {
  */
 export function ImageStatusGrid({
 	slots,
+	host,
 	onOpen,
 }: {
 	readonly slots: readonly ImageStatusSlot[];
+	/** Host capability that resolves persisted `blob:sha256:` refs to displayable data URLs. */
+	readonly host?: ToolRenderHost;
 	onOpen?(index: number, items: { src: string; alt: string }[], element?: HTMLElement | null): void;
 }): ReactNode {
-	if (slots.length === 0) return null;
-	const gallery = slots
+	const rawGallery: Array<BlobImageItem & { slotIndex: number }> = slots
 		.map((slot, index) => ({ slot, index }))
 		.filter(({ slot }) => slot.state === "done" && Boolean(slot.src))
 		.map(({ slot, index }) => ({
 			src: slot.src!,
+			mimeType: slot.mimeType,
 			alt: slot.alt ?? t("tools.toolResultWithCount", { count: String(index + 1) }),
 			slotIndex: index,
 		}));
+	const gallery = useResolvedImageItems(rawGallery, host);
+	const resolvedSrcBySlot = new Map<number, string>();
+	for (const item of gallery) resolvedSrcBySlot.set(item.slotIndex, item.src);
+
+	if (slots.length === 0) return null;
 
 	const overflowCount = slots.length > 4 ? slots.length - 4 : 0;
 	const visibleSlots = overflowCount > 0 ? slots.slice(0, 4) : slots;
@@ -81,6 +92,7 @@ export function ImageStatusGrid({
 
 				if (slot.state === "done" && slot.src) {
 					const alt = slot.alt ?? t("tools.toolResultWithCount", { count: String(index + 1) });
+					const resolvedSrc = resolvedSrcBySlot.get(index) ?? slot.src;
 					return (
 						<button
 							key={slot.id}
@@ -97,7 +109,7 @@ export function ImageStatusGrid({
 								}
 							}}
 						>
-							<img src={slot.src} alt={alt} loading="lazy" decoding="async" />
+							<img src={resolvedSrc} alt={alt} loading="lazy" decoding="async" />
 							{overflowBadge}
 						</button>
 					);

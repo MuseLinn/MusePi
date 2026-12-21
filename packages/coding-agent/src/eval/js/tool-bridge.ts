@@ -161,6 +161,10 @@ const LIVE_VISUAL_SUBTOOLS = new Set([
 	"notify_user",
 	"message_bot",
 	"message_user",
+	"task",
+	"ask",
+	"request_secret",
+	"request_login",
 ]);
 
 function hasMcpAppUi(details: Record<string, unknown> | undefined): boolean {

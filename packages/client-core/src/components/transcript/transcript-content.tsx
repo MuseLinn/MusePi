@@ -2005,6 +2005,7 @@ export function AssistantBody({
 						id: item.id,
 						state,
 						src,
+						mimeType: pic?.mimeType,
 						alt: prompt,
 						prompt,
 						error: errText,
@@ -2018,6 +2019,7 @@ export function AssistantBody({
 						<ImageStatusGrid
 							key={`img-group-${block.id}`}
 							slots={visibleSlots}
+							host={host}
 							onOpen={(idx, list, el) => onPreviewImage?.(list, idx, el)}
 						/>,
 					);
