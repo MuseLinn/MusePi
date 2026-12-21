@@ -408,6 +408,9 @@ function DemoContent({
 						frozen
 						gloss={decor.gloss}
 						accessory={decor.accessory}
+						body={decor.body}
+						bead={decor.bead}
+						beadSize={decor.beadSize}
 					/>
 				</div>
 			</div>
@@ -433,7 +436,17 @@ function DemoContent({
 			<div className="gui-obo-pers-composer">
 				<div className="gui-obo-pers-input" />
 				<div className="gui-obo-pers-pet" aria-hidden="true">
-					<CompanionArt mood="rest" art={pet} size={16} frozen gloss={decor.gloss} accessory={decor.accessory} />
+					<CompanionArt
+						mood="rest"
+						art={pet}
+						size={16}
+						frozen
+						gloss={decor.gloss}
+						accessory={decor.accessory}
+						body={decor.body}
+						bead={decor.bead}
+						beadSize={decor.beadSize}
+					/>
 				</div>
 			</div>
 		</div>

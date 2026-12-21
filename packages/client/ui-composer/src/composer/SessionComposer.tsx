@@ -2394,6 +2394,9 @@ export function SessionComposer({
 									size={30}
 									gloss={pet.decor.gloss}
 									accessory={pet.decor.accessory}
+									body={pet.decor.body}
+									bead={pet.decor.bead}
+									beadSize={pet.decor.beadSize}
 									interaction={reaction}
 								/>
 							)

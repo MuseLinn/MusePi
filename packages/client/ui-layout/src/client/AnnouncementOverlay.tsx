@@ -480,6 +480,9 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 							size={44}
 							accessory={decor.accessory}
 							gloss={decor.gloss}
+							body={decor.body}
+							bead={decor.bead}
+							beadSize={decor.beadSize}
 						/>
 					)}
 					<div style={{ minWidth: 0, display: "grid", gap: 4 }}>
