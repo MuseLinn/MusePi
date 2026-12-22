@@ -9080,20 +9080,24 @@ export class DaemonSessionHost {
 			// hydration path; live pushes stay the fast path).
 			snap.helpers = helpersForParent(sessionId, this.agentDir()).map(helperCardPayload);
 			snap.projections = this.#projections.snapshot(sessionId);
-			return tailLimit ? applyTailWindow(snap, tailLimit) : snap;
+			return tailLimit
+				? applyTailWindow(snap, tailLimit)
+				: { ...snap, entries: omitHeavyEntryPayloads(snap.entries ?? []) };
 		}
 		// History path: no running session — serve the persisted materialized
 		// snapshot, degrading to a journal replay when the cache is absent.
 		// Archived sessions are by definition idle: a stored isStreaming=true
 		// (daemon shut down mid-stream) must never make the GUI show a phantom
 		// working turn with an un-stoppable stop button.
-		const archivedPause = await readPauseSidecar(sessionId, JOURNAL_DIR);
 		// Watermark stamp: read the journal tail BEFORE building the view, so
 		// a concurrent append can only push records ABOVE the stamped cursor —
 		// the client then sees a (self-healing) gap and catchup replays the
 		// overlap idempotently, instead of the stamp punching a silent hole
 		// over records the snapshot never contained.
-		const tail = await AppendJournal.readTailSeq(path.join(JOURNAL_DIR, `${sessionId}.journal.jsonl`));
+		const [archivedPause, tail] = await Promise.all([
+			readPauseSidecar(sessionId, JOURNAL_DIR),
+			AppendJournal.readTailSeq(path.join(JOURNAL_DIR, `${sessionId}.journal.jsonl`)),
+		]);
 		const idleHistory = (
 			view: MaterializedView,
 			opts?: { seedProjections?: boolean },
@@ -9120,7 +9124,7 @@ export class DaemonSessionHost {
 				sessionId,
 				this.agentDir(),
 			).map(helperCardPayload);
-			return snap;
+			return { ...snap, entries: omitHeavyEntryPayloads(snap.entries ?? []) };
 		};
 		// Tail fast path (LIMIT-style paging): parse only the last
 		// `tailLimit` persisted entries instead of the whole snapshot blob +
@@ -9144,7 +9148,6 @@ export class DaemonSessionHost {
 						const firstKept = snap.entries[0] as { id?: unknown } | undefined;
 						return {
 							...snap,
-							entries: omitHeavyEntryPayloads(snap.entries),
 							tail: {
 								hasMore: tailed.totalEntries > snap.entries.length,
 								beforeId:

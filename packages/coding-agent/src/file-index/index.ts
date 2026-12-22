@@ -22,8 +22,10 @@ import * as path from "node:path";
 import { expandForIndex, expandForQuery } from "../utils/fts-text";
 
 const MAX_FILES = 50_000;
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
-/** Directories never indexed (workspace noise). */
+const MAX_FILE_BYTES = 512 * 1024;
+/** Soft cap on cumulative raw source bytes kept inside file-index.db. */
+const MAX_TOTAL_INDEXED_BYTES = 256 * 1024 * 1024;
+/** Directories never indexed (workspace noise, worktrees, build artifacts). */
 const SKIP_DIRS = new Set([
 	".git",
 	".hg",
@@ -39,6 +41,15 @@ const SKIP_DIRS = new Set([
 	"__pycache__",
 	".turbo",
 	".yarn",
+	".worktrees",
+	".wt",
+	"release",
+	"vendor",
+	"out",
+	"coverage",
+	".tmp",
+	".agent-tmp",
+	".kimi-tmp",
 ]);
 const SKIP_EXT = new Set([
 	".png",
@@ -46,7 +57,9 @@ const SKIP_EXT = new Set([
 	".jpeg",
 	".gif",
 	".webp",
+	".avif",
 	".ico",
+	".svg",
 	".pdf",
 	".zip",
 	".gz",
@@ -57,11 +70,36 @@ const SKIP_EXT = new Set([
 	".woff",
 	".woff2",
 	".ttf",
+	".otf",
 	".icns",
 	".sqlite",
 	".db",
 	".wasm",
+	".map",
+	".lock",
+	".jsonl",
+	".log",
+	".parquet",
+	".bin",
+	".node",
+	".dll",
+	".exe",
+	".so",
+	".dylib",
+	".pdb",
 ]);
+const SKIP_BASENAMES = new Set(["bun.lock", "Cargo.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"]);
+
+/** True for generated/minified bundles that bloat FTS5 without aiding code search. */
+export function shouldSkipIndexedFileName(fileName: string): boolean {
+	if (SKIP_BASENAMES.has(fileName)) return true;
+	const lower = fileName.toLowerCase();
+	const ext = path.extname(lower);
+	if (SKIP_EXT.has(ext)) return true;
+	if (lower.endsWith(".min.js") || lower.endsWith(".min.css")) return true;
+	if (lower.includes(".generated.")) return true;
+	return false;
+}
 
 export interface IndexStatus {
 	enabled: boolean;
@@ -115,7 +153,9 @@ export class FileIndexService {
 		fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 		this.#db = new Database(dbPath);
 		this.#db.run("PRAGMA busy_timeout = 5000");
+		this.#db.run("PRAGMA auto_vacuum = INCREMENTAL");
 		this.#db.run("PRAGMA journal_mode = WAL");
+		this.#db.run("PRAGMA wal_autocheckpoint = 1000");
 		this.#db.run(SCHEMA);
 		using enabledStatement = this.#db.query("SELECT value FROM idx_meta WHERE key = 'enabled'");
 		const row = enabledStatement.get() as { value: string } | undefined;
@@ -200,12 +240,14 @@ export class FileIndexService {
 
 		let files = 0;
 		let tx = 0;
+		let indexedBytes = 0;
 
 		// COMMIT the current batch and open a fresh transaction. Callers
 		// must re-run BEGIN themselves (a dangling open transaction makes
 		// the next scan's BEGIN throw "within a transaction").
 		const commit = (): void => {
 			this.#db.run("COMMIT");
+			tx = 0;
 		};
 
 		const walk = async (abs: string): Promise<void> => {
@@ -216,7 +258,7 @@ export class FileIndexService {
 				return; // unreadable — skip silently
 			}
 			for (const ent of entries) {
-				if (files >= MAX_FILES) {
+				if (files >= MAX_FILES || indexedBytes >= MAX_TOTAL_INDEXED_BYTES) {
 					this.#truncated = true;
 					return;
 				}
@@ -226,8 +268,7 @@ export class FileIndexService {
 					continue;
 				}
 				if (!ent.isFile()) continue;
-				const ext = path.extname(ent.name).toLowerCase();
-				if (SKIP_EXT.has(ext)) continue;
+				if (shouldSkipIndexedFileName(ent.name)) continue;
 				seen.add(p);
 				files++;
 				try {
@@ -236,6 +277,11 @@ export class FileIndexService {
 						skipped++;
 						continue;
 					}
+					if (indexedBytes + st.size > MAX_TOTAL_INDEXED_BYTES) {
+						this.#truncated = true;
+						return;
+					}
+					indexedBytes += st.size;
 					using existingStatement = this.#db.query("SELECT mtime, size FROM idx_files WHERE path = ?");
 					const existing = existingStatement.get(p) as { mtime: number; size: number } | undefined;
 					if (existing && existing.mtime === st.mtimeMs && existing.size === st.size) {
@@ -278,25 +324,57 @@ export class FileIndexService {
 		}
 
 		// Drop rows whose files disappeared since the last scan (chunked —
-		// SQLite binds at most 999 params per statement).
+		// SQLite binds at most 999 params per statement) inside one transaction.
 		using allStatement = this.#db.query("SELECT path FROM idx_files");
 		const all = allStatement.all() as { path: string }[];
 		const gone = all.filter(r => !seen.has(r.path));
 		if (gone.length > 0) {
 			const chunkSize = 400;
-			for (let i = 0; i < gone.length; i += chunkSize) {
-				const chunk = gone.slice(i, i + chunkSize);
-				const placeholders = chunk.map(() => "?").join(",");
-				using deleteFilesStatement = this.#db.query(`DELETE FROM idx_files WHERE path IN (${placeholders})`);
-				deleteFilesStatement.run(...chunk.map(r => r.path));
-				using deleteFtsStatement = this.#db.query(`DELETE FROM idx_fts WHERE path IN (${placeholders})`);
-				deleteFtsStatement.run(...chunk.map(r => r.path));
+			this.#db.run("BEGIN");
+			try {
+				for (let i = 0; i < gone.length; i += chunkSize) {
+					const chunk = gone.slice(i, i + chunkSize);
+					const placeholders = chunk.map(() => "?").join(",");
+					using deleteFilesStatement = this.#db.query(`DELETE FROM idx_files WHERE path IN (${placeholders})`);
+					deleteFilesStatement.run(...chunk.map(r => r.path));
+					using deleteFtsStatement = this.#db.query(`DELETE FROM idx_fts WHERE path IN (${placeholders})`);
+					deleteFtsStatement.run(...chunk.map(r => r.path));
+				}
+				this.#db.run("COMMIT");
+			} catch {
+				try {
+					this.#db.run("ROLLBACK");
+				} catch {
+					// ignore
+				}
 			}
+			this.compact();
+		} else if (indexedBytes > 0) {
+			this.checkpointWal();
 		}
 
 		using countStatement = this.#db.query("SELECT COUNT(*) AS n FROM idx_files");
 		this.#files = (countStatement.get() as { n: number }).n;
 		this.#skipped += skipped;
+	}
+
+	/** Checkpoint WAL to keep the `-wal` sidecar small after large scans. */
+	checkpointWal(): void {
+		try {
+			this.#db.run("PRAGMA wal_checkpoint(TRUNCATE)");
+		} catch {
+			// busy reader — defer until next scan
+		}
+	}
+
+	/** Reclaim freed pages and truncate WAL without blocking normal queries. */
+	compact(maxPages = 2048): void {
+		try {
+			this.#db.run(`PRAGMA incremental_vacuum(${Math.max(1, Math.floor(maxPages))})`);
+		} catch {
+			// auto_vacuum may not be INCREMENTAL on legacy DBs
+		}
+		this.checkpointWal();
 	}
 
 	/** FTS5 prefix search over indexed file contents (snippet from the
