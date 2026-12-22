@@ -106,7 +106,7 @@ function previewApprovalRequest(): ApprovalRequest {
 	return {
 		requestId: "hero-preview-approval",
 		tool: "bash",
-		prompt: `Allow bash\nCommand: rm -rf ./dist`,
+		prompt: `Allow bash\nCommand: rm -rf .tmp/preview-cache`,
 		review: {
 			decision: "reject",
 			reasonCode: "policy-denied",
