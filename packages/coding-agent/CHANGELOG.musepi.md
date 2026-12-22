@@ -4,6 +4,27 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+## [0.8.5-beta.1] - 2026-12-23
+
+### 新功能
+
+- **本地目录插件改为默认拷贝安装并支持软链卸载**：`musepi plugin install <本地目录>` 与 GUI 本地安装默认完整拷贝至托管目录（排除 `node_modules` / `.git`），删除源目录后仍可正常加载与卸载；保留 `musepi plugin link <本地目录>` 作为开发期热重载软链模式。能力中心现允许直接移除受托管的本地软链（仅解除链接与锁记录，不触碰源目录），并为不可卸载项补齐原因提示。
+  - EN: Default local plugin installs to copy and support symlink removal: `musepi plugin install <local-dir>` and GUI local installs now copy into the managed directory by default (excluding `node_modules` / `.git`) so plugins keep working and remain removable even if the source folder moves; `musepi plugin link <local-dir>` stays available for dev symlinks. Capability Center now lets users unlink managed symlinks (without touching the source directory) and explains blocked removals.
+- **回合修改文件卡默认收起并补齐审查入口**：成功回合的 `TurnFilesCard` 默认折叠（失败回合自动展开）并新增顶层「审查」按钮；`PresentFilesCard` 自动去重已在 `TurnFilesCard` 中展示的文件路径，消除回合尾部的重复卡片。
+  - EN: Collapsed `TurnFilesCard` by default with Review action and deduplicated `PresentFilesCard`: successful turns now collapse `TurnFilesCard` by default (failures auto-expand) with a top-level Review button, and `PresentFilesCard` filters out paths already shown in `TurnFilesCard` to eliminate duplicate end-of-turn cards.
+
+### 改进
+
+- **Univer 表格样式按需加载与构建脚本工具链并行化**：移除 `UniverSheetEditor` 的静态样式导入，改由 `fix-dist-html.mjs` 复制至 `dist/univer/sheets.css` 并按需注入（冷启动入口 CSS `2.19 MB → 2.07 MB`，`-122.3 KB`，同时消除启动时 Univer 全局 `scrollbar-color` 重置污染），并在 `check-bundle-budget.ts` 中加入冷启动 CSS 守卫；清理 `.fallowrc.jsonc` 及 35 个零引用一次性历史脚本与 498 KB 迁移数据，新增并行 `scripts/check-tools.ts`（38 项静态检查约 35s 完成）。
+  - EN: Lazy-loaded Univer stylesheet and parallelized check toolchain: removed the static stylesheet import from `UniverSheetEditor`, copied it to `dist/univer/sheets.css` for on-demand injection (cold-boot entry CSS `2.19 MB → 2.07 MB`, `-122.3 KB`, and removed Univer's global `scrollbar-color` reset from cold boot), and guarded cold-boot CSS in `check-bundle-budget.ts`; removed `.fallowrc.jsonc`, 35 unreferenced legacy scripts, and a 498 KB migration table, and added parallel `scripts/check-tools.ts` (38 checks in ~35s).
+
+### 修复
+
+- **紧凑插槽报错隔离、通知中心加载失败详情与 MCP Apps 侧栏过滤**：`conversation.input.*` 紧凑插槽加载失败时不再渲染撑爆工具栏的多行红框，改为极简警告图标胶囊（悬停看摘要、点击跳插件详情）；插件/插槽加载失败通知携带插件名、插槽与错误摘要并去重；右侧面板 `+` 菜单改为仅收录显式声明 `entrypoints` 包含 `aux_pane` 的 MCP App 工具并按 `serverName` 分组。
+  - EN: Compact slot error isolation, actionable load-failed toasts, and strict `aux_pane` filtering: compact `conversation.input.*` slots now degrade to a minimal warning chip instead of a multiline error card that breaks toolbar layout; load-failed notifications now include plugin name, slot, and deduplicated error summaries; the right panel `+` menu now only lists MCP App tools explicitly declaring `aux_pane` in `entrypoints`, grouped by `serverName`.
+- **发布说明、更新弹窗与新功能面板渲染优化**：`localizeUpdateNotes` 与 `localizeChangelogMarkdown` 统一处理 CRLF 换行、HTML 注释、多余空行与历史英文小节标题（双向中英文投影），并支持多行 `- EN:` 条目提升；更新提示、更新弹窗与「新功能」面板去除重复的 `## [version]` 标题，展开当前版本详情时不再重复渲染旧版本历史。
+  - EN: Release notes, update dialog, and What's New polish: unified CRLF normalization, HTML comment stripping, blank-line collapsing, bidirectional English/Chinese category headings, and multi-line `- EN:` promotion across `localizeUpdateNotes` and `localizeChangelogMarkdown`; stripped duplicate `## [version]` headers from update toasts, dialogs, and What's New panels, and stopped duplicating older versions inside the current version's expanded log.
+
 ## [0.8.4] - 2026-12-23
 
 ### 新功能
