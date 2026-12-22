@@ -2167,9 +2167,14 @@ namespace MusePiInstallerHost
                         // innerWidth ≈ 434, which wrapped the description onto four
                         // lines and pushed the option rows out of view.
                         //
-                        // The glass contract: the shared workspace layer (.shell)
-                        // carries the blur, the sidebar is transparent over it, and
-                        // the content card floats with its own smaller blur.
+                        // The glass contract: ONE shared layer (.shell) carries
+                        // the blur; the sidebar is transparent over it, and the
+                        // content card is a tinted solid float over that layer
+                        // with no backdrop-filter of its own — a second filter
+                        // would only re-sample the shell's already-blurred
+                        // output (installer.css: .content is the window's only
+                        // solid face; the Dec 2026 polish removed its blur and
+                        // raised the tint opacity to compensate).
                         string script =
                             "document.querySelector('[data-lang=\"zh-TW\"]').click();" +
                             "JSON.stringify({" +
@@ -2197,7 +2202,7 @@ namespace MusePiInstallerHost
                         // collapsing to ~434 (the pre-fix value on that display).
                         bool ok = ViewportIsUsable(raw)
                                   && raw.Contains("shellGlass\\\":\\\"blur(")
-                                  && raw.Contains("cardGlass\\\":\\\"blur(")
+                                  && raw.Contains("cardGlass\\\":\\\"none")
                                   && raw.Contains("checkedOptions\\\":1")
                                   && raw.Contains("traditionalTitle\\\":\\\"選擇語言")
                                   && raw.Contains("pageCount\\\":5")

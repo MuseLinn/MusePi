@@ -378,22 +378,19 @@ describe("ContextPanel maximize/restore", () => {
 		expect(maximizeButton(panel).getAttribute("aria-pressed")).toBe("false");
 	});
 
-	it("keeps the persisted width when the panel collapses and reopens while maximized", () => {
+	it("exits maximize when the panel collapses and reopens docked at the persisted width", () => {
 		const options: MountOptions = {};
 		const { panel, dockedWidth, rerender } = mountPanel(options);
 		click("maximize");
 		finishFlip(panel);
 
 		rerender({ ...options, open: false });
-		expect(getPanelMaximized()).toBe(true);
-		rerender({ ...options, open: true });
-		expect(panel.classList.contains("gui-pane-right--maximized")).toBe(true);
-		expect(maximizeButton(panel).getAttribute("aria-pressed")).toBe("true");
-
-		click("restore");
-		finishFlip(panel);
+		// Collapsing without Restore drops maximize immediately so the closed
+		// pane never retains fixed maximized geometry.
 		expect(getPanelMaximized()).toBe(false);
-		expect(panel.style.width).toBe(`${dockedWidth}px`);
+		rerender({ ...options, open: true });
+		expect(panel.classList.contains("gui-pane-right--maximized")).toBe(false);
+		expect(maximizeButton(panel).getAttribute("aria-pressed")).toBe("false");
 		expect(panel.getBoundingClientRect().width).toBe(dockedWidth);
 	});
 

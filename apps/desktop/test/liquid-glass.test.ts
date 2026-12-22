@@ -85,10 +85,13 @@ describe("liquid-glass warp wiring", () => {
 		expect(warp).toContain("border-radius: inherit;");
 		expect(warp).toContain("z-index: -1;");
 		const frost = css.match(/\.gui-liquid-glass-frost \{([^}]*)\}/)?.[1] ?? "";
-		// Chromium under-blurs the far edges of the box that carries the blur, so
-		// that box is 2×blur larger than the pane on every side, and its radius
-		// stays concentric (outer radius + inset).
-		expect(frost).toContain("inset: calc(var(--gui-liquid-glass-inset");
+		// The frost box stays flush with the pane (`inset: 0`): oversampling it
+		// outward tripped a Chromium/Electron compositor bug that clipped the
+		// SVG-filtered backdrop to the axis-aligned rect instead of the pill's
+		// rounded corners. The oversampling inset now only sizes the warp map
+		// in the runtime (asserted on LIB below), and the frost radius stays
+		// concentric with the pane.
+		expect(frost).toContain("inset: 0;");
 		expect(frost).toContain("border-radius: inherit;");
 		const src = read(LIB);
 		expect(src).toContain("--gui-liquid-glass-inset");

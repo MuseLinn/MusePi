@@ -105,12 +105,15 @@ describe("ChatView wiring", () => {
 		expect(src).not.toContain("if (current && !roomIsDirect) lastNonDmSessionRef.current = current;");
 	});
 
-	it("seeds the group role synchronously on both DM-open paths", () => {
+	it("seeds the bot lane before a bot-chat switch; DM opens carry their room synchronously", () => {
 		// Without the seed the first frame after the switch still reads the coder
-		// fallback (roomId null) while session.list is in flight, so the tracker
-		// treated the DM session as a non-DM target and close returned nowhere.
+		// fallback while session.list is in flight. DM paths no longer switch the
+		// main session — they open BotDmOverlay over the current chat — so their
+		// room id travels in overlay state on the same tick instead of a group
+		// seed the return tracker would never read.
+		expect(src).toContain('seedAgentRole(sessionId, { id: "bot", ownerId: botId })');
 		expect(src).toContain("const dmRoomId = directRoomId(fromBotId, toBotId);");
-		expect(src).toContain('seedAgentRole(sessionId, { id: "group", ownerId: dmRoomId })');
-		expect(src).toContain('seedAgentRole(sessionId, { id: "group", ownerId: roomId })');
+		expect(src).toContain("roomId: dmRoomId");
+		expect(src.match(/setDmOverlay\(\{/g)?.length).toBe(2);
 	});
 });

@@ -210,7 +210,7 @@ describe("voice frontend streaming", () => {
 			cancel: () => {},
 		}));
 		const stream = start(client, "prefer");
-		for (let index = 0; index < 5; index++) {
+		for (let index = 0; index < 10; index++) {
 			stream.pushAudio(new Float32Array(16_000).fill(0.1));
 			stream.pushAudio(new Float32Array(12_000));
 		}

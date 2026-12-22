@@ -128,7 +128,7 @@ describe("the liquid-glass ladder follows the active theme, not the default pale
 		// continuous surface and no card-coloured patch appears over the stream.
 		expect(bands).not.toContain("background-image");
 		expect(bands).not.toContain("background:");
-		expect(bands).toContain("var(--gui-blur-progressive-1)");
+		expect(bands).toContain("var(--gui-blur-progressive-3)");
 		expect(bands).toContain("backdrop-filter");
 		expect(bands, "fade still paints the old card surface").not.toContain("var(--gui-card-surface-fade)");
 		expect(bands, "fade still paints the raw theme surface").not.toContain("var(--color-surface)");

@@ -240,7 +240,7 @@ describe("page <-> panel bridge", () => {
 	it("keeps the page to one column — no inner workspace list", async () => {
 		const rpc = taskRpc([task("a", "Alpha"), task("b", "Beta")]);
 		const container = await mount(<ScheduledTasksPage rpc={rpc as never} onBack={() => {}} />);
-		expect(container.querySelector(".gui-taskcenter-body") === null).toBe(false);
+		expect(container.querySelector(".gui-scheduled-body") === null).toBe(false);
 		expect(container.querySelectorAll(".gui-scheduled-ws-head")).toHaveLength(0);
 		expect(container.querySelectorAll(".gui-side-panel-row")).toHaveLength(0);
 		expect(container.querySelectorAll(".gui-side-panel-head")).toHaveLength(0);

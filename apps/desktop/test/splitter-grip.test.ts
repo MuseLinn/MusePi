@@ -165,7 +165,7 @@ describe("splitter grip primitive", () => {
 
 	test("reduced motion drops the grip transition", () => {
 		expect(read(SETTINGS)).toMatch(
-			/@media \(prefers-reduced-motion: reduce\) \{\s*\.gui-split-grip \{\s*transition: none;\s*\}\s*\}/,
+			/@media \(prefers-reduced-motion: reduce\) \{\s*\.gui-split-grip,\s*\.gui-resize-guide \{\s*transition: none;\s*\}\s*\}/,
 		);
 	});
 });

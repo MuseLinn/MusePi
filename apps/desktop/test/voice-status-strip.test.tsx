@@ -63,9 +63,10 @@ describe("voice status strip", () => {
 		expect(host.querySelector(".gui-voice-strip-time")?.textContent).toBe("4s");
 		const dots = host.querySelectorAll(".gui-dotlevel-dot");
 		expect(dots.length).toBe(27);
-		// The level travels as one CSS custom property, not per-dot styles.
+		// The level travels as one CSS custom property (perceptually shaped:
+		// 0.5 → 0.816), not per-dot styles.
 		const meter = host.querySelector<HTMLElement>(".gui-dotlevel");
-		expect(meter?.style.getPropertyValue("--voice-level")).toBe("0.5");
+		expect(meter?.style.getPropertyValue("--voice-level")).toBe("0.816");
 		expect(host.querySelector(".gui-voice-strip-meta")?.textContent).toBe("balanced");
 	});
 
@@ -124,9 +125,9 @@ describe("voice mic button", () => {
 		expect(host.querySelector<HTMLButtonElement>("button")?.dataset.state).toBe("idle");
 	});
 
-	test("transcribing shows a spinner instead of a second countdown", () => {
+	test("transcribing shows the orb instead of a second countdown", () => {
 		const host = render(createElement(VoiceButton, { state: "transcribing", onToggle: () => {} }));
-		expect(host.querySelector(".gui-voice-spinner") !== null).toBe(true);
+		expect(host.querySelector('.gui-voice-btn-orb[data-phase="transcribing"]') !== null).toBe(true);
 		expect(host.querySelector(".gui-voice-seconds") === null).toBe(true);
 	});
 });

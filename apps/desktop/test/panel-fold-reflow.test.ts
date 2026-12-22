@@ -5,20 +5,19 @@ import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/tools/browser/launch";
 
 /**
- * The right panel's fold is ONE motion: box, gutter and contents move together.
+ * The right panel's fold: layout commits once, the morph is a GPU clip.
  *
- * The panel and the chat column are flex siblings. The fold used to snap the box
- * (`width 0s`) and animate only the contents, which read as two different
- * motions in one toggle — the chat column jumped a full panel width in a single
- * frame while the panel's contents morphed. Width, the card gutter and the
- * contents now share the same 220ms spring, once, in one direction; the cost is
- * that the panel subtree and the transcript re-measure per frame for those
- * 220ms.
+ * The box used to animate its width over 220ms — every frame reflowed the
+ * panel subtree and the transcript. The fold now commits the closed layout
+ * (width 0, gutter margin dropped in the same frame) and paints the motion
+ * as a View Transition clip-path over the surface snapshot
+ * (`gui-right-panel-surface`, gui-chat.css), matching the tier-2 sidebar.
  *
- * These checks sample the REAL box frame by frame and assert the shape of that
- * motion: the panel shrinks monotonically (never grows past its resting left
- * edge), the column widens monotonically, and both land on the closed state.
- * Geometric, so it cannot be asserted in happy-dom.
+ * These checks sample the REAL box in Chromium and assert that contract:
+ * the panel lands at zero width with its contents gone and the chat column
+ * taking the freed space, the view-transition clip rules resolve in the
+ * cascade, and reopening restores the docked width. Geometric, so it cannot
+ * be asserted in happy-dom.
  */
 
 const STYLES = path.resolve(import.meta.dir, "../src/styles");
@@ -81,40 +80,30 @@ afterAll(async () => {
 }, 60_000);
 
 describe("right panel fold", () => {
-	// @guard: revert apps/desktop/src/styles/gui-chat.css:5182 | 		width 220ms var(--spring),
-	// @guard: test the panel folds in one direction — box, gutter and contents together
-	test("the panel folds in one direction — box, gutter and contents together", async () => {
+	// @guard: revert apps/desktop/src/styles/gui-chat.css:7663 | width: 0 !important;
+	// @guard: test the panel folds to zero width in one commit and its contents leave
+	test("the panel folds to zero width in one commit and its contents leave", async () => {
 		const result = await page.evaluate(async () => {
 			const chat = document.querySelector<HTMLElement>("#chat")!;
 			const panel = document.querySelector<HTMLElement>("#panel")!;
-			/** The RESTING box, read BEFORE the toggle: the closed state drops the
-			 *  card gutter, and a baseline taken after it would already contain
-			 *  the 8px pop this test exists to catch. */
-			const readBox = (): { width: number; left: number; marginRight: number; chatWidth: number } => {
+			const readBox = (): { width: number; marginRight: number; chatWidth: number } => {
 				const box = panel.getBoundingClientRect();
 				return {
 					width: Math.round(box.width),
-					left: Math.round(box.left),
 					marginRight: Math.round(Number.parseFloat(getComputedStyle(panel).marginRight) * 100) / 100,
 					chatWidth: Math.round(chat.getBoundingClientRect().width),
 				};
 			};
 			const resting = readBox();
-			const frames: Array<{ width: number; left: number; marginRight: number; chatWidth: number }> = [];
 			panel.classList.add("gui-pane-right--inner--closed");
-			/** Sample until the box stops moving, not for a fixed span: a
-			 *  frame-driven transition begins on the first rendered frame, and a
-			 *  loaded machine can defer that by more than the 220ms recipe. A
-			 *  wall-clock window then reads a still-moving box as a failure;
-			 *  settling on "no change for 6 consecutive frames" keeps every
-			 *  assertion below while costing nothing when frames are prompt. */
+			// Sample until the box stops moving: the layout commit is immediate,
+			// the contents' exit fade runs its course.
 			await new Promise<void>(resolve => {
 				let still = 0;
 				let last = "";
 				let framesSeen = 0;
 				const tick = (): void => {
 					const frame = readBox();
-					frames.push(frame);
 					const key = `${frame.width}/${frame.marginRight}/${frame.chatWidth}`;
 					still = key === last ? still + 1 : 0;
 					last = key;
@@ -123,65 +112,67 @@ describe("right panel fold", () => {
 				};
 				requestAnimationFrame(tick);
 			});
-			// The contents must have finished their composited exit…
-			const body = getComputedStyle(document.querySelector<HTMLElement>("#body")!);
+			const settled = readBox();
+			const panelStyle = getComputedStyle(panel);
+			// The clip morph's cascade: under the vt-clip window class the live
+			// panel must not transition (the snapshot animates instead), and the
+			// clip keyframes must resolve in this stylesheet.
+			document.documentElement.classList.add("gui-vt-clip-to-anchor");
+			const vtTransition = getComputedStyle(panel).transitionProperty;
+			document.documentElement.classList.remove("gui-vt-clip-to-anchor");
+			let clipKeyframes = false;
+			for (const sheet of document.styleSheets) {
+				for (const rule of sheet.cssRules) {
+					if (rule instanceof CSSKeyframesRule && rule.name.includes("gui-right-panel-clip")) clipKeyframes = true;
+				}
+			}
 			return {
 				resting,
-				frames,
+				settled,
 				panelWidth: panel.getBoundingClientRect().width,
-				bodyOpacity: Number(body.opacity),
+				panelOpacity: Number(panelStyle.opacity),
+				panelVisibility: panelStyle.contentVisibility,
+				vtTransition,
+				clipKeyframes,
 			};
 		});
 
-		const distinct = (values: number[]): number[] => [...new Set(values)];
-		const { resting, frames } = result;
-
-		// The box animates: several intermediate widths, sampled per frame.
-		expect(frames.length).toBeGreaterThan(5);
-		expect(distinct(frames.map(frame => frame.width)).length).toBeGreaterThan(2);
-
-		// One direction only. The gutter drops with the box, so a frame whose
-		// margin finished early would push the panel's left edge right — the box
-		// would visibly grow while folding.
-		expect(resting.marginRight).toBeGreaterThan(0);
-		for (let index = 1; index < frames.length; index++) {
-			expect(frames[index]!.width).toBeLessThanOrEqual(frames[index - 1]!.width + 1);
-			expect(frames[index]!.left).toBeGreaterThanOrEqual(Math.round(resting.left) - 1);
-		}
-		// The column takes exactly the width the panel gives up.
-		const columnWidths = distinct(frames.map(frame => frame.chatWidth));
-		expect(columnWidths.length).toBeGreaterThan(2);
-		for (let index = 1; index < frames.length; index++) {
-			expect(frames[index]!.chatWidth).toBeGreaterThanOrEqual(frames[index - 1]!.chatWidth - 1);
-		}
-
-		// The panel really folded and its contents really left.
+		expect(result.resting.width).toBe(420);
+		expect(result.resting.marginRight).toBeGreaterThan(0);
 		expect(result.panelWidth).toBe(0);
-		expect(result.bodyOpacity).toBe(0);
+		expect(result.settled.marginRight).toBe(0);
+		expect(result.panelOpacity).toBe(0);
+		expect(result.panelVisibility).toBe("hidden");
+		// The chat column takes exactly the space the panel gave up.
+		expect(result.settled.chatWidth).toBeGreaterThan(result.resting.chatWidth);
+		expect(result.vtTransition).toBe("none");
+		expect(result.clipKeyframes).toBe(true);
 	});
 
-	test("opening the panel animates the column back in the same motion", async () => {
+	test("opening the panel restores the docked width and narrows the column back", async () => {
 		const result = await page.evaluate(async () => {
 			const chat = document.querySelector<HTMLElement>("#chat")!;
 			const panel = document.querySelector<HTMLElement>("#panel")!;
-			const widths: number[] = [];
+			const closedChatWidth = Math.round(chat.getBoundingClientRect().width);
 			panel.classList.remove("gui-pane-right--inner--closed");
 			panel.style.width = "420px";
 			const start = performance.now();
 			await new Promise<void>(resolve => {
 				const tick = (): void => {
-					widths.push(Math.round(chat.getBoundingClientRect().width));
 					if (performance.now() - start < 400) requestAnimationFrame(tick);
 					else resolve();
 				};
 				requestAnimationFrame(tick);
 			});
-			return { distinct: [...new Set(widths)], panelWidth: Math.round(panel.getBoundingClientRect().width) };
+			return {
+				closedChatWidth,
+				chatWidth: Math.round(chat.getBoundingClientRect().width),
+				panelWidth: Math.round(panel.getBoundingClientRect().width),
+			};
 		});
-		expect(result.distinct.length).toBeGreaterThan(2);
 		expect(result.panelWidth).toBe(420);
+		expect(result.chatWidth).toBeLessThan(result.closedChatWidth);
 	});
-
 	test("the subagent dock keeps its own exit: visible while it slides, hidden after", async () => {
 		/** The dock is a direct child of the panel, so the panel's fold rule
 		 *  would match it too. At (0,2,0) it beats the dock's own (0,1,0)

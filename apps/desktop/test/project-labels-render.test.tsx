@@ -80,9 +80,13 @@ describe("archived session rows", () => {
 			/>,
 		);
 
-		const archiveToggle = container.querySelector<HTMLButtonElement>(`[aria-label="${t("settings.archive")}"]`);
-		expect(archiveToggle === null).toBe(false);
-		await act(async () => archiveToggle?.click());
+		const viewTrigger = container.querySelector<HTMLButtonElement>(".gui-view-trigger");
+		expect(viewTrigger === null).toBe(false);
+		await act(async () => viewTrigger?.click());
+		await flush();
+		const archiveSwitch = document.querySelector<HTMLButtonElement>(`[aria-label="${t("settings.archivedOnly")}"]`);
+		expect(archiveSwitch === null).toBe(false);
+		await act(async () => archiveSwitch?.click());
 		await flush();
 
 		const folders = [...container.querySelectorAll<HTMLElement>(".gui-archive-row span[title]")];

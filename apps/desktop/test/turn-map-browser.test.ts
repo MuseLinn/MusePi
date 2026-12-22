@@ -152,7 +152,10 @@ async function open(shape: "linear" | "nested", turns = 3): Promise<void> {
 		*,*::before,*::after{animation:none !important;transition:none !important}</style></head>
 		<body><div id="stage"><div id="root"></div></div></body></html>`,
 	);
-	await page.addScriptTag({ content: fixtureSource });
+	// Module script, not classic: the Bun ESM bundle's top-level declarations
+	// (e.g. d3-selection's internal `dispatchEvent`) would otherwise leak onto
+	// `window` and shadow native APIs the theme init relies on.
+	await page.addScriptTag({ content: fixtureSource, type: "module" });
 	await page.waitForSelector(".tm-node", { timeout: 5000 }).catch((error: unknown) => {
 		throw new Error(`map did not mount\n${pageErrors.join("\n")}\n${String(error)}`);
 	});

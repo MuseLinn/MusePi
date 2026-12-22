@@ -2073,20 +2073,20 @@ export function FilePane({
 									<MoreVertical size={13} />
 								</button>
 							</span>
-							{!onClosePreview && (
-								<button
-									type="button"
-									className="gui-btn gui-btn-icon"
-									title={t("settings.close")}
-									onClick={() => {
+							<button
+								type="button"
+								className="gui-btn gui-btn-icon"
+								title={t("settings.close")}
+								onClick={() => {
+									if (onClosePreview) onClosePreview();
+									else
 										void confirmDiscard().then(ok => {
 											if (ok) setPreview(null);
 										});
-									}}
-								>
-									✕
-								</button>
-							)}
+								}}
+							>
+								✕
+							</button>
 						</div>
 						<div
 							className={`gui-filepane-preview-main${treeExpanded ? " gui-filepane-preview-main--tree-open" : ""}`}

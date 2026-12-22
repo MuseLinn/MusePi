@@ -43,7 +43,7 @@ describe("progressive-blur edge bands", () => {
 		expect(css).toContain("--gui-card-surface-veil:");
 	});
 
-	test("both edges grade a single blur layer behind an eased band mask, painting no surface fill", () => {
+	test("the top edge grades a single blur layer behind an eased band mask; the end band stays inert, painting no surface fill", () => {
 		const css = read(CHAT);
 		const block = css.slice(css.indexOf("/* ── Immersive stream feather"), css.indexOf("/* ── Focus mode"));
 		expect(block, "immersive feather block missing").not.toBe("");
@@ -53,16 +53,23 @@ describe("progressive-blur edge bands", () => {
 		// The mask lives on the band: masking a backdrop-filter element
 		// makes Chromium skip the sampling and paint only its tint.
 		expect(layerBody).not.toContain("mask-image");
-		for (const edge of ["top", "end"]) {
-			const band = rule(block, `.gui-chat-fade--${edge} {`);
-			expect(band === null, `${edge} band missing`).toBe(false);
-			expect(band).toContain("mask-image: linear-gradient(");
-			expect(band).toContain(edge === "top" ? "to bottom" : "to top");
-			// W435: the band is pure progressive blur — no card-surface tint that
-			// would paint a second surface over the frameless glass chat column.
-			expect(band).not.toContain("background-image");
-			expect(band).not.toContain("gui-card-surface-fade");
-		}
+		const top = rule(block, ".gui-chat-fade--top {");
+		expect(top === null, "top band missing").toBe(false);
+		expect(top).toContain("mask-image: linear-gradient(");
+		expect(top).toContain("to bottom");
+		// W435: the band is pure progressive blur — no card-surface tint that
+		// would paint a second surface over the frameless glass chat column.
+		expect(top).not.toContain("background-image");
+		expect(top).not.toContain("gui-card-surface-fade");
+		// The end band stays mounted as ChatView's `--chat-composer-inset`
+		// reader but must not blur the full-width strip outside the floating
+		// rounded pill: mask off, layer hidden.
+		const end = rule(block, ".gui-chat-fade--end {");
+		expect(end === null, "end band missing").toBe(false);
+		expect(end).toContain("mask-image: none;");
+		expect(end).not.toContain("background-image");
+		expect(block).toContain(".gui-chat-fade--end .gui-chat-fade-layer {");
+		expect(rule(block, ".gui-chat-fade--end .gui-chat-fade-layer {")).toContain("display: none;");
 		// The content itself feathers to transparent through a bounded mask on
 		// the scroller, driven by the same scroll-shadow attributes.
 		expect(block).toContain('.gui-chat-column .gui-transcript[data-top-scroll="true"]');
@@ -98,10 +105,11 @@ describe("progressive-blur edge bands", () => {
 		expect(mode).not.toContain("var(--color-bg)");
 	});
 
-	test("gui-glass.css is still the last stylesheet", () => {
+	test("gui-visual-effects.css is the last stylesheet, right after gui-glass.css", () => {
 		const css = read(GUI_CSS);
 		const imports = [...css.matchAll(/@import\s+"([^"]+)"/g)].map(m => m[1]);
-		expect(imports[imports.length - 1]).toBe("./gui-glass.css");
+		expect(imports[imports.length - 1]).toBe("./gui-visual-effects.css");
+		expect(imports[imports.length - 2]).toBe("./gui-glass.css");
 	});
 });
 

@@ -1,6 +1,6 @@
 /**
  * `extensions.list` orchestration: the light poll must not import the
- * compiler or touch any collector, the full form runs all seven collectors
+ * compiler or touch any collector, the full form runs all eight collectors
  * concurrently and reports per-collector + cache diagnostics in its profile
  * event.
  */
@@ -117,6 +117,7 @@ describe("extensions.list orchestration and profiling", () => {
 			"slots",
 			"statusBar",
 			"toolViews",
+			"uiThemes",
 			"widgets",
 		]);
 		expect(typeof context?.cache?.compileDiskMisses).toBe("number");

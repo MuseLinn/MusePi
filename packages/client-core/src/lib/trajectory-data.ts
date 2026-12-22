@@ -243,6 +243,72 @@ export function indexTrajectoryBatch(entries: readonly unknown[]): TrajectoryBat
 	return { parentOf, turnStartIds, firstEntryId, rootRunIds };
 }
 
+/** 轮起始兄弟索引:每个轮起始的「最近轮起始祖先」(parentStartOf)、同父兄弟序
+ *  (siblingOf,1..n 按 journal 创建序)与每桶大小(siblingsOfParent)。兄弟 = 同一
+ *  父轮起始下的轮起始集合(含根级桶 "__root__");turnStartIds 的迭代序即条目序
+ *  (indexTrajectoryBatch 按输入顺序插入),分桶后天然有序。 */
+export interface TurnSiblingIndex {
+	parentStartOf: Map<string, string | null>;
+	siblingOf: Map<string, number>;
+	siblingsOfParent: Map<string, number>;
+}
+
+export function buildTurnSiblingIndex(
+	parentOf: ReadonlyMap<string, string | null>,
+	turnStartIds: ReadonlySet<string>,
+): TurnSiblingIndex {
+	const nearestMemo = new Map<string, string | null>();
+	/** 沿父链找最近的轮起始祖先(不含自身)。 */
+	const nearestStartAncestor = (id: string): string | null => {
+		const hit = nearestMemo.get(id);
+		if (hit !== undefined) return hit;
+		let result: string | null = null;
+		let cur = parentOf.get(id);
+		const seen = new Set<string>();
+		while (typeof cur === "string" && !seen.has(cur)) {
+			seen.add(cur);
+			if (turnStartIds.has(cur)) {
+				result = cur;
+				break;
+			}
+			cur = parentOf.get(cur);
+		}
+		nearestMemo.set(id, result);
+		return result;
+	};
+	const ROOT_BUCKET = "__root__";
+	const buckets = new Map<string, string[]>();
+	const parentStartOf = new Map<string, string | null>();
+	for (const sid of turnStartIds) {
+		const par = nearestStartAncestor(sid);
+		parentStartOf.set(sid, par);
+		const bucketKey = par ?? ROOT_BUCKET;
+		const arr = buckets.get(bucketKey) ?? [];
+		arr.push(sid);
+		buckets.set(bucketKey, arr);
+	}
+	const siblingOf = new Map<string, number>();
+	const siblingsOfParent = new Map<string, number>();
+	for (const [par, arr] of buckets) {
+		siblingsOfParent.set(par, arr.length);
+		arr.forEach((sid, i) => siblingOf.set(sid, i + 1));
+	}
+	return { parentStartOf, siblingOf, siblingsOfParent };
+}
+
+/** 每个轮起始的兄弟桶大小(增量派生标签稳定性检查用):轮标签带兄弟后缀 iff
+ *  其桶大小 > 1。后缀与否是全量输入的函数——追加兄弟轮或收缩掉兄弟轮都会翻转
+ *  前缀轮的标签,断点续派生必须在这种翻转发生时改走全量重派生。 */
+export function turnSiblingCountsOf(entries: readonly unknown[]): Map<string, number> {
+	const batch = indexTrajectoryBatch(entries);
+	const idx = buildTurnSiblingIndex(batch.parentOf, batch.turnStartIds);
+	const counts = new Map<string, number>();
+	for (const sid of batch.turnStartIds) {
+		counts.set(sid, idx.siblingsOfParent.get(idx.parentStartOf.get(sid) ?? "__root__") ?? 1);
+	}
+	return counts;
+}
+
 export function buildTrajectory(
 	entries: readonly unknown[],
 	activePath?: ReadonlySet<string>,
@@ -327,59 +393,10 @@ export function buildTrajectory(
 		}
 		return depthMemo.get(id) ?? base;
 	};
-	/** 轮起始的「最近轮起始祖先」+ 兄弟序索引(惰性,一次构建)。兄弟 =
-	 *  同一父轮起始下的轮起始集合,按 journal 创建序编号 1..n;turnStartIds
-	 *  的迭代序即条目序(indexTrajectoryBatch 按输入顺序插入),分桶后天然
-	 *  有序。深度判定的「本批」边界同样适用:索引基于注入的 batch(增量
-	 *  派生经 hooks.batch 拿全量前缀),就地算会把前缀轮误判为无父。 */
-	let turnSiblingIndex:
-		| {
-				parentStartOf: Map<string, string | null>;
-				siblingOf: Map<string, number>;
-				siblingsOfParent: Map<string, number>;
-		  }
-		| undefined;
-	const siblingIndex = () => {
-		if (turnSiblingIndex) return turnSiblingIndex;
-		const nearestMemo = new Map<string, string | null>();
-		/** 沿父链找最近的轮起始祖先(不含自身)。 */
-		const nearestStartAncestor = (id: string): string | null => {
-			const hit = nearestMemo.get(id);
-			if (hit !== undefined) return hit;
-			let result: string | null = null;
-			let cur = parentOf.get(id);
-			const seen = new Set<string>();
-			while (typeof cur === "string" && !seen.has(cur)) {
-				seen.add(cur);
-				if (turnStartIds.has(cur)) {
-					result = cur;
-					break;
-				}
-				cur = parentOf.get(cur);
-			}
-			nearestMemo.set(id, result);
-			return result;
-		};
-		const ROOT_BUCKET = "__root__";
-		const buckets = new Map<string, string[]>();
-		const parentStartOf = new Map<string, string | null>();
-		for (const sid of turnStartIds) {
-			const par = nearestStartAncestor(sid);
-			parentStartOf.set(sid, par);
-			const bucketKey = par ?? ROOT_BUCKET;
-			const arr = buckets.get(bucketKey) ?? [];
-			arr.push(sid);
-			buckets.set(bucketKey, arr);
-		}
-		const siblingOf = new Map<string, number>();
-		const siblingsOfParent = new Map<string, number>();
-		for (const [par, arr] of buckets) {
-			siblingsOfParent.set(par, arr.length);
-			arr.forEach((sid, i) => siblingOf.set(sid, i + 1));
-		}
-		turnSiblingIndex = { parentStartOf, siblingOf, siblingsOfParent };
-		return turnSiblingIndex;
-	};
+	/** 轮起始兄弟序索引(惰性,一次构建;构建基于注入的 batch,增量派生经
+	 *  hooks.batch 拿全量前缀,就地算会把前缀轮误判为无父)。 */
+	let turnSiblingIndex: TurnSiblingIndex | undefined;
+	const siblingIndex = (): TurnSiblingIndex => (turnSiblingIndex ??= buildTurnSiblingIndex(parentOf, turnStartIds));
 	/** 轮标签:pathTurn 深度 + 同父兄弟序(兄弟数 > 1 时,含根级多分支 1-1/1-2)。深度链断 =
 	 *  undefined,调用方回退旧编号(与 pathTurn 同一契约)。 */
 	const turnLabelOf = (turnStartId: string, depth: number | undefined): string | undefined => {

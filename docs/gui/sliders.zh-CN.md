@@ -17,4 +17,4 @@ lang: zh-CN
 
 **滑块适用范围。** 该族覆盖两套阶梯与上述两个原生 range。有四处已发布滑块**有意**留在族外，各自属于独立表面：`.gui-sketch-range`（画板笔宽，`gui-composer.css`）、浏览器设备栏的宽高 range（`gui-browser-toolbar.css`）、截图编辑器的描边宽度（`.gui-shot-weight input`，`ScreenshotEditorDialog.tsx`）与 `.tr-ui-range`（`packages/client-core/src/ui-blocks/ui-blocks.css`）；移动端 `VoicePanel` 的语速是第五处。它们可以在各自的 scope 内收敛到该族；在此之前不得手抄族内几何。桌面端语音设置没有滑块——`tts.rate` 是 schema 数值，渲染成滚动数字。
 
-**可选能量与品牌微着色层（`LadderSliderBase.tsx`、`thinking-tone.ts`、`gui-thinking-slider.css`）。** 调用方可以传入 `energy`（0–1 归一化推理强度）与 `brandTone`（由 `resolveThinkingBrandTone` 解析的轻量模型家族着色）。传入时轨道会渲染 GPU 合成的能量渐变、扫光与 14 颗黄金比例星尘，数值变化时读数做轻微上浮；减弱动效模式下停用扫光与星尘漂移，并保持静态填充与上述全部契约不变。
+**可选能量与品牌微着色层（`LadderSliderBase.tsx`、`thinking-tone.ts`、`gui-thinking-slider.css`）。** 调用方可以传入 `energy`（0–1）与 `brandTone`（`resolveThinkingBrandTone`）来渲染 GPU 合成的能量渐变、扫光、14 颗星尘与读数轻微上浮；减弱动效模式停用扫光与星尘漂移，静态填充保持不变。

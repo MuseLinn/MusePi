@@ -307,8 +307,14 @@ describe("parseChangelog", () => {
 		expect(latest?.content).toContain(`## [${VERSION}]`);
 		expect(previous).toBeDefined();
 
+		// The shipped 0.8.3 stable section (below the betas) is also
+		// semver-newer than beta.2, so the filter yields it alongside the
+		// head beta; exact semver ordering is covered synthetically in
+		// test/changelog.test.ts.
 		const previousVersion = previous ? formatChangelogVersion(previous) : "";
-		expect(getNewEntries(entries, previousVersion)).toEqual([latest]);
+		const newer = getNewEntries(entries, previousVersion);
+		expect(newer).toContain(latest);
+		expect(newer).not.toContain(previous);
 	});
 });
 

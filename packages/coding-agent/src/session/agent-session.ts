@@ -4915,15 +4915,18 @@ export class AgentSession {
 	 * model so a stale config never breaks a side turn.
 	 */
 	#sideChannelModel(override?: string): Model | undefined {
-		const available = this.getAvailableModels();
+		// Available models are fetched lazily: the default follow-session path
+		// (no override, no configured sideChannelModel) must not touch the
+		// registry at all — getAvailable() rebuilds the catalog on every call.
 		const explicit = override?.trim();
 		if (explicit) {
-			const exact = available.find(m => `${m.provider}/${m.id}` === explicit);
+			const exact = this.getAvailableModels().find(m => `${m.provider}/${m.id}` === explicit);
 			if (exact) return exact;
 		}
 		const id = (this.settings.get as (key: string) => unknown)("sideChannelModel") as string | undefined;
 		if (!id?.trim()) return this.model;
 		const trimmed = id.trim();
+		const available = this.getAvailableModels();
 		if (isModelRoleAliasValue(trimmed, this.settings)) {
 			const resolved = resolveModelRoleValue(trimmed, available, { settings: this.settings });
 			return resolved.model ?? this.model;

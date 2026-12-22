@@ -33,6 +33,7 @@ import {
 	type TrajectoryRunState,
 	type TrajectoryStats,
 	type TrajectoryTurnGroup,
+	turnSiblingCountsOf,
 } from "./trajectory-data";
 
 export interface TrajectoryDeriveResult {
@@ -95,6 +96,22 @@ function commonPrefixLen(a: readonly unknown[], b: readonly unknown[]): number {
 	return i;
 }
 
+/** 前缀轮的标签是否会因兄弟桶大小变化而翻转:轮标签带兄弟后缀 iff 同父兄弟
+ *  桶大小 > 1,而桶大小是全量输入的函数(追加兄弟轮 1→2、收缩掉兄弟轮 2→1
+ *  都会翻转已缓存前缀事件的标签)。任一前缀轮起始的该谓词在新旧输入间不同,
+ *  断点拼接即与一次性派生不等价,必须改走全量重派生。 */
+function prefixLabelsStale(oldEntries: readonly unknown[], newEntries: readonly unknown[], base: number): boolean {
+	const oldCounts = turnSiblingCountsOf(oldEntries);
+	const newCounts = turnSiblingCountsOf(newEntries);
+	for (let i = 0; i < base; i++) {
+		const raw = newEntries[i] as { id?: unknown } | null;
+		const id = raw && typeof raw === "object" && typeof raw.id === "string" ? raw.id : undefined;
+		if (id === undefined || !newCounts.has(id)) continue;
+		if ((oldCounts.get(id) ?? 1) > 1 !== (newCounts.get(id) ?? 1) > 1) return true;
+	}
+	return false;
+}
+
 /**
  * 增量派生轨迹事件。输出与一次性 buildTrajectory 共价(契约测试钉死),
  * 零变更调用返回上次结果引用。
@@ -112,7 +129,7 @@ export function deriveTrajectory(
 			// 零变更(新数组身份、同对象序列)——返回上次结果,引用稳定。
 			return cache.result ?? recompute(entries, activePath, cache, sig, probe);
 		}
-		if (cache.checkpoints[base] !== undefined) {
+		if (cache.checkpoints[base] !== undefined && !prefixLabelsStale(cache.input, entries, base)) {
 			return resumeFrom(entries, activePath, cache, sig, base, probe);
 		}
 	}

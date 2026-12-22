@@ -27,30 +27,34 @@ const LAYOUT_TOKENS = fs.readFileSync(
 	path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/generated/layout-tokens.css"),
 	"utf8",
 );
-const CASCADE = [
-	"gui-base.css",
-	"gui-tone.css",
-	"gui-chrome.css",
-	"gui-composer.css",
-	"gui-settings.css",
-	"gui-chat.css",
-	"gui-workspace.css",
-	"gui-creation.css",
-	"gui-pet.css",
-	"gui-board.css",
-	"gui-widgets.css",
-	"gui-misc.css",
-	"gui-side-panel.css",
-	"gui-glass.css",
-]
-	.map(file => fs.readFileSync(path.join(STYLES, file), "utf8"))
-	.join("\n");
+const CASCADE =
+	[
+		"gui-base.css",
+		"gui-tone.css",
+		"gui-chrome.css",
+		"gui-composer.css",
+		"gui-settings.css",
+		"gui-chat.css",
+		"gui-workspace.css",
+		"gui-creation.css",
+		"gui-pet.css",
+		"gui-board.css",
+		"gui-widgets.css",
+		"gui-misc.css",
+		"gui-side-panel.css",
+		"gui-glass.css",
+	]
+		.map(file => fs.readFileSync(path.join(STYLES, file), "utf8"))
+		.join("\n") +
+	// The island body's surface now comes from the shared liquid-glass pane
+	// (ChatView puts gui-liquid-glass + gui-pane-regular on the same element).
+	fs.readFileSync(path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/liquid-glass.css"), "utf8");
 
 const FIXTURE = `
 	<div class="gui-shell gui-chat-column" id="shell" style="height: 620px; width: 760px; position: relative; background: var(--color-surface)">
 		<div class="gui-chat-head">
 			<div class="gui-chat-head-left"></div>
-			<div class="gui-agent-island-body">
+			<div class="gui-agent-island-body gui-liquid-glass gui-pane-regular">
 				<span class="gui-bot-dm-capsule" data-bot-dm-capsule="">
 					<span class="gui-bot-dm-capsule-bot">
 						<button type="button" class="gui-bot-dm-capsule-seg" data-bot-dm-seg="leo">
@@ -100,10 +104,10 @@ async function closeOpacity(): Promise<string> {
 	return page.evaluate(() => getComputedStyle(document.querySelector(".gui-dm-island-close")!).opacity);
 }
 
-async function bodySurface(): Promise<{ background: string; border: string }> {
+async function bodySurface(): Promise<{ background: string; color: string }> {
 	return page.evaluate(() => {
 		const style = getComputedStyle(document.querySelector(".gui-agent-island-body")!);
-		return { background: style.backgroundColor, border: style.borderTopColor };
+		return { background: style.backgroundColor, color: style.color };
 	});
 }
 
@@ -137,7 +141,7 @@ describe("DM island capsule hover surface (W447)", () => {
 		expect(await closeOpacity()).toBe("1");
 		const hovered = await bodySurface();
 		expect(hovered.background).not.toBe(rest.background);
-		expect(hovered.border).not.toBe(rest.border);
+		expect(hovered.color).not.toBe(rest.color);
 	});
 
 	test("hovering the capsule padding (outside the bot name buttons) also reveals the close button", async () => {

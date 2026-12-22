@@ -55,6 +55,7 @@ describe("settings enum options", () => {
 			"btrfs",
 			"auto",
 			"ngrok",
+			"cpolar",
 			"minimal",
 			"low",
 			"medium",

@@ -82,6 +82,9 @@ describe("companion placement semantics", () => {
 
 	test("renders the composer companion for input and both, never for desktop", async () => {
 		bridgeAvailable();
+		// Classic docked pet path: the multi-pet stage (default-on) renders
+		// through the same placement gate but a different slot.
+		localStorage.setItem("musepi-gui-pet-stage-v1", JSON.stringify({ enabled: false }));
 		localStorage.setItem("musepi-gui-pet", "1");
 		localStorage.setItem("musepi-gui-pet-mode", "desktop");
 		let container = await mountComposer();
@@ -100,6 +103,7 @@ describe("companion placement semantics", () => {
 	});
 
 	test("degrades both composer pet in a shell without the desktop bridge", async () => {
+		localStorage.setItem("musepi-gui-pet-stage-v1", JSON.stringify({ enabled: false }));
 		localStorage.setItem("musepi-gui-pet", "1");
 		localStorage.setItem("musepi-gui-pet-mode", "both");
 		delete (window as { electronAPI?: unknown }).electronAPI;

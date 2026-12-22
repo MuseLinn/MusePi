@@ -341,7 +341,7 @@ describe("bot-lane panel writes", () => {
 		await expect(renameBot(rpc as never, "gone", "x")).rejects.toThrow(/no identity/);
 	});
 
-	it("derives the id from the name so the caller never invents one", async () => {
+	it("mints a fresh store-safe id decoupled from the name so the caller never invents one", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
@@ -349,21 +349,22 @@ describe("bot-lane panel writes", () => {
 				return { ok: true };
 			},
 		};
-		await expect(createBot(rpc as never, "Marvin", [])).resolves.toBe("marvin");
-		expect(calls).toEqual([{ method: "bot.upsert", params: { id: "marvin", name: "Marvin" } }]);
+		const BOT_UUIDV7_RE = /^bot-[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+		const id = await createBot(rpc as never, "Marvin", []);
+		expect(id).toMatch(BOT_UUIDV7_RE);
+		expect(calls).toEqual([{ method: "bot.upsert", params: { id, name: "Marvin" } }]);
 	});
 
-	it("folds a name the store's grammar would reject, and suffixes a collision", async () => {
-		const ids: string[] = [];
+	it("mints distinct ids for names the store's grammar would reject, collision or not", async () => {
 		const rpc = {
-			request: async (_method: string, params: unknown) => {
-				ids.push((params as { id: string }).id);
-				return { ok: true };
-			},
+			request: async () => ({ ok: true }),
 		};
-		await createBot(rpc as never, "My Bot!", ["my-bot"]);
-		await createBot(rpc as never, "🤖", []);
-		expect(ids).toEqual(["my-bot-2", "bot"]);
+		const BOT_UUIDV7_RE = /^bot-[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+		const first = await createBot(rpc as never, "My Bot!", ["my-bot"]);
+		const second = await createBot(rpc as never, "🤖", []);
+		expect(first).toMatch(BOT_UUIDV7_RE);
+		expect(second).toMatch(BOT_UUIDV7_RE);
+		expect(first).not.toBe(second);
 	});
 
 	it("refuses a blank name instead of minting an unnamed identity", async () => {
@@ -2235,13 +2236,17 @@ describe("BotLanePanel create", () => {
 		expect(calls.some(call => call.method === "bot.upsert" && (call.params as { name: string }).name === "Bot")).toBe(
 			true,
 		);
-		// The first bot becomes the main one…
+		// The first bot becomes the main one, under the id minted for it…
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		const createdId =
+			upsert?.params && typeof upsert.params === "object" && "id" in upsert.params ? String(upsert.params.id) : "";
+		expect(createdId).toMatch(/^bot-[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 		expect(calls.filter(call => call.method === "bot.flags")).toEqual([
-			{ method: "bot.flags", params: { id: "bot", main: true } },
+			{ method: "bot.flags", params: { id: createdId, main: true } },
 		]);
 		// …and its conversation opens, the reference's announcement.
 		expect(calls.filter(call => call.method === "session.create")).toEqual([
-			{ method: "session.create", params: { botId: "bot" } },
+			{ method: "session.create", params: { botId: createdId } },
 		]);
 		expect(opened).toEqual(["session-new"]);
 	}, 15_000);
@@ -3462,8 +3467,11 @@ describe("first run", () => {
 		expect(commit !== undefined).toBe(true);
 		await click(commit!);
 		await flush(30);
+		const upsert = calls.find(call => call.method === "bot.upsert");
+		const createdId =
+			upsert?.params && typeof upsert.params === "object" && "id" in upsert.params ? String(upsert.params.id) : "";
 		expect(calls.filter(call => call.method === "session.create")).toEqual([
-			{ method: "session.create", params: { botId: "bot" } },
+			{ method: "session.create", params: { botId: createdId } },
 		]);
 		// The chat opening is what takes the person off this page.
 		expect(opened).toEqual(["session-new"]);

@@ -100,6 +100,8 @@ scope:
 | 组件 | 用途 | 何时该用 |
 | --- | --- | --- |
 | `GuiSelect` | 磨砂下拉选择 | 任何枚举选择；两选项时自动渲染成分段控件 |
+| `FeedbackActionButton` | 带 `idle → loading → success / error` 状态机与 `MorphIcon` 过渡的动作按钮 | 任何可验证或短暂性的动作（连接测试、复制、校验、同步）；不要让动作按钮缺少触感反馈 |
+| `PresetCombobox` | 预设选项片 + 可编辑文本输入的组合框 | 端点、模型、模板或任何既有常见预设又允许自定义覆盖的设置 |
 | `ContextMenu` | 统一右键/浮层菜单 | **所有**浮动菜单；不要另发明菜单样式 |
 | `SplitterGrip` | 可调接缝的胶囊握柄 | 任何新分栏；**不要手写 `<span className="gui-split-grip">`** |
 | `WorkspacePageHeader` | 页面级标题头（图标/标题/描述/动作） | 看板、任务中心、能力中心等页面 |
