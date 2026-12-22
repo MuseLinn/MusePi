@@ -29,7 +29,7 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", "target"
 const MAX_SCAN_BYTES = 1024 * 1024;
 
 /** A workspace package and the dependencies its manifest declares. */
-export interface WorkspacePackage {
+interface WorkspacePackage {
 	/** Package name as imported by consumers, e.g. `@musepi/pi-ai`. */
 	name: string;
 	/** Repository-relative directory with forward slashes. */
@@ -39,7 +39,7 @@ export interface WorkspacePackage {
 }
 
 /** One import that the boundary rules reject. */
-export interface BoundaryViolation {
+interface BoundaryViolation {
 	/** Which rule rejected the import. */
 	rule: "undeclared-workspace-import" | "relative-escape" | "reverse-layer";
 	/** Repository-relative source file. */
@@ -51,7 +51,7 @@ export interface BoundaryViolation {
 }
 
 /** Baseline counts keyed by rule, then repository-relative file. */
-export type BoundaryBaseline = Record<string, Record<string, number>>;
+type BoundaryBaseline = Record<string, Record<string, number>>;
 
 function toPosix(value: string): string {
 	return value.split(sep).join("/");
@@ -128,7 +128,7 @@ export function extractSpecifiers(source: string): string[] {
 }
 
 /** Read every workspace manifest under the scanned roots. */
-export function readWorkspacePackages(root: string): WorkspacePackage[] {
+function readWorkspacePackages(root: string): WorkspacePackage[] {
 	const packages: WorkspacePackage[] = [];
 	for (const group of WORKSPACE_DIRS) {
 		const groupDir = join(root, group);
@@ -163,7 +163,7 @@ export function readWorkspacePackages(root: string): WorkspacePackage[] {
 }
 
 /** Resolve a bare specifier to the workspace package that owns it. */
-export function owningPackage(specifier: string, byName: Map<string, WorkspacePackage>): WorkspacePackage | undefined {
+function owningPackage(specifier: string, byName: Map<string, WorkspacePackage>): WorkspacePackage | undefined {
 	const exact = byName.get(specifier);
 	if (exact) return exact;
 	const segments = specifier.split("/");
@@ -172,7 +172,7 @@ export function owningPackage(specifier: string, byName: Map<string, WorkspacePa
 }
 
 /** Evaluate one import against the three boundary rules. */
-export function classifyImport(
+function classifyImport(
 	file: string,
 	specifier: string,
 	owner: WorkspacePackage,
@@ -220,7 +220,7 @@ export function classifyImport(
 }
 
 /** Collect every violation in the workspace. */
-export function findViolations(root: string = DEFAULT_ROOT): BoundaryViolation[] {
+function findViolations(root: string = DEFAULT_ROOT): BoundaryViolation[] {
 	const packages = readWorkspacePackages(root);
 	const byName = new Map(packages.map(pkg => [pkg.name, pkg]));
 	const violations: BoundaryViolation[] = [];
@@ -239,7 +239,7 @@ export function findViolations(root: string = DEFAULT_ROOT): BoundaryViolation[]
 }
 
 /** Apply the recorded baseline, returning only violations that exceed it. */
-export function beyondBaseline(
+function beyondBaseline(
 	violations: BoundaryViolation[],
 	baseline: BoundaryBaseline,
 ): { failing: BoundaryViolation[]; stale: string[] } {

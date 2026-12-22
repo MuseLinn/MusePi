@@ -32,7 +32,7 @@ const CHANGELOG_PATH = "packages/coding-agent/CHANGELOG.musepi.md";
 
 /** The only category headings `[Unreleased]` accepts, in documentation order. */
 export const CHANGELOG_CATEGORIES = ["新功能", "改进", "修复"] as const;
-export type ChangelogCategory = (typeof CHANGELOG_CATEGORIES)[number];
+type ChangelogCategory = (typeof CHANGELOG_CATEGORIES)[number];
 
 /** `## [Unreleased]` — the only section this gate judges. */
 const UNRELEASED_HEADING = /^## \[Unreleased\]/;
@@ -44,7 +44,7 @@ const TOP_BULLET = /^- /;
 /** The bold span that becomes the release-notes card title: `- **title**：…`. */
 const BOLD_TITLE = /^\*\*([^*]+)\*\*/;
 
-export interface CategoryProblem {
+interface CategoryProblem {
 	/** 1-based line number of the offending bullet or heading. */
 	line: number;
 	message: string;

@@ -84,7 +84,7 @@ export interface OverflowProblem {
 }
 
 /** A gitignored stylesheet the guard deliberately did not read. */
-export interface SkippedStylesheet {
+interface SkippedStylesheet {
 	file: string;
 	/** The ignore rule that matched, as `source:line (pattern)`. */
 	rule: string;
@@ -314,7 +314,7 @@ export function auditOverflowAxis(file: string, source: string): OverflowProblem
  * own scroll extent into the parent — the toast's close button proves it), so
  * the fix for a new one is usually to clip rather than to reposition.
  */
-export const CLIPPED_CONTROLS: Readonly<Record<string, string>> = {
+const CLIPPED_CONTROLS: Readonly<Record<string, string>> = {
 	".gui-notification-row-dismiss": "hover-reveal dismiss on a notification card: absolutely positioned over the row",
 	".gui-notification-icon-btn": "notification sheet head action: icon morphs outside its 24px box mid-spring",
 	".gui-notification-head-actions": "the two head actions' row: inherits their extents, so it clips the pair",
@@ -385,7 +385,7 @@ export const SETTLED_RELEASE_SELECTORS: readonly string[] = [
 /** The primitive stylesheets the settled-release audit reads (outside `ROOTS`
  *  on purpose: the axis audit's desktop scope is unchanged, this contract
  *  names its files instead of widening the scan). */
-export const SETTLED_RELEASE_FILES: readonly string[] = [
+const SETTLED_RELEASE_FILES: readonly string[] = [
 	"packages/client/ui-primitives/src/client/Reveal.css",
 	"packages/client/ui-primitives/src/client/FoldRegion.css",
 ];

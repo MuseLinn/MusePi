@@ -40,7 +40,7 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const INDEX_HTML = path.join(REPO_ROOT, "web", "index.html");
 const DESKTOP_PKG = path.join(REPO_ROOT, "apps", "desktop", "package.json");
 
-export function main(): void {
+function main(): void {
 	if (!fs.existsSync(INDEX_HTML) || !fs.existsSync(DESKTOP_PKG)) {
 		console.error("[web-version] missing web/index.html or apps/desktop/package.json");
 		process.exit(2);
