@@ -1276,7 +1276,7 @@ export function resolveLocalImages(
 		}
 		const cached = cache.get(key);
 		if (cached !== undefined) {
-			img.dataset.localSrc = key;
+			if (img.dataset) img.dataset.localSrc = key;
 			img.src = cached;
 			continue;
 		}
@@ -1285,7 +1285,7 @@ export function resolveLocalImages(
 			cacheSet(cache, key, res.dataUrl);
 			// Re-renders replace imgs; skip stale elements.
 			if (img.isConnected && img.getAttribute("src") === src) {
-				img.dataset.localSrc = key;
+				if (img.dataset) img.dataset.localSrc = key;
 				img.src = res.dataUrl;
 			}
 		});

@@ -26,9 +26,18 @@ async function fixture(): Promise<{ repoRoot: string; outputDir: string; binaryP
 		path.join(codingAgentRoot, "node_modules", "node-pty", "package.json"),
 		JSON.stringify({ name: "node-pty" }),
 	);
+	const hostPrebuild = `${process.platform}-${process.arch}`;
 	await Bun.write(
-		path.join(codingAgentRoot, "node_modules", "node-pty", "prebuilds", "win32-x64", "pty.node"),
+		path.join(codingAgentRoot, "node_modules", "node-pty", "prebuilds", hostPrebuild, "pty.node"),
 		"node native asset",
+	);
+	await Bun.write(
+		path.join(codingAgentRoot, "node_modules", "node-pty", "prebuilds", hostPrebuild, "pty.pdb"),
+		"debug symbols",
+	);
+	await Bun.write(
+		path.join(codingAgentRoot, "node_modules", "node-pty", "prebuilds", "freebsd-x64", "pty.node"),
+		"foreign native asset",
 	);
 	for (const [root, name] of [
 		["packages/coding-agent/src/plugins", "daemon-plugin"],
@@ -109,11 +118,22 @@ describe("desktop daemon staging", () => {
 				path.join(options.outputDir, "node_modules", "bun-pty", "rust-pty", "target", "release", "rust_pty.dll"),
 			).text(),
 		).toBe("bun native asset");
+		const hostPrebuild = `${process.platform}-${process.arch}`;
 		expect(
 			await Bun.file(
-				path.join(options.outputDir, "node_modules", "node-pty", "prebuilds", "win32-x64", "pty.node"),
+				path.join(options.outputDir, "node_modules", "node-pty", "prebuilds", hostPrebuild, "pty.node"),
 			).text(),
 		).toBe("node native asset");
+		expect(
+			await Bun.file(
+				path.join(options.outputDir, "node_modules", "node-pty", "prebuilds", hostPrebuild, "pty.pdb"),
+			).exists(),
+		).toBe(false);
+		expect(
+			await Bun.file(
+				path.join(options.outputDir, "node_modules", "node-pty", "prebuilds", "freebsd-x64", "pty.node"),
+			).exists(),
+		).toBe(false);
 		expect(await Bun.file(path.join(options.outputDir, "plugins", "terminal", "pty-bridge.cjs")).text()).toBe(
 			"// staged PTY bridge\n",
 		);

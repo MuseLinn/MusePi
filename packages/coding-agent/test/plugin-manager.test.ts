@@ -99,9 +99,22 @@ describe("plugin_manager tool", () => {
 		expect((result.bundles as Array<{ name: string }>)[0]?.name).toBe("@demo/bundle");
 	});
 
-	test("toggles a row by id and a bundle by name", async () => {
-		expect((await run({ action: "set_plugin", target: "persona", enabled: false })).ok).toBe(true);
-		expect((await run({ action: "set_bundle", target: "@demo/bundle", enabled: true })).ok).toBe(true);
+	test("refuses toggling a row or bundle outside an auto-approved session", async () => {
+		const before = calls.length;
+		const row = await run({ action: "set_plugin", target: "persona", enabled: false });
+		expect(row.ok).toBe(false);
+		expect(row.status).toBe("needs_user");
+		expect(row.deepLink).toBe("app://plugin/persona");
+		const bundle = await run({ action: "set_bundle", target: "@demo/bundle", enabled: true });
+		expect(bundle.ok).toBe(false);
+		expect(bundle.status).toBe("needs_user");
+		expect(bundle.deepLink).toBe("app://plugin/@demo/bundle");
+		expect(calls.length).toBe(before);
+	});
+
+	test("toggles a row by id and a bundle by name when auto-approved", async () => {
+		expect((await run({ action: "set_plugin", target: "persona", enabled: false }, true)).ok).toBe(true);
+		expect((await run({ action: "set_bundle", target: "@demo/bundle", enabled: true }, true)).ok).toBe(true);
 		expect(calls).toContain("row:persona:false");
 		expect(calls).toContain("bundle:@demo/bundle:true");
 	});

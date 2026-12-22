@@ -280,12 +280,12 @@ describe("manage_bot_profile", () => {
 		expect(viaFile.ok).toBe(true);
 		expect(readBotAvatarPhoto("marvin", agentDir)?.mime).toBe("image/jpeg");
 
-		// A file outside the bot's own workspace is refused.
+		// A file inside MusePi's internal data directory is refused.
 		const outside = join(agentDir, "outside.png");
 		writeFileSync(outside, bytes);
 		const rejected = await run(agentDir, { action: "update", avatar: outside });
 		expect(rejected.ok).toBe(false);
-		expect(String(rejected.error)).toMatch(/inside this bot's workspace/);
+		expect(String(rejected.error)).toMatch(/MusePi internal data directory/);
 	});
 
 	test("get and update declare read and auto-approved write tiers", () => {

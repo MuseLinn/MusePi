@@ -122,6 +122,8 @@ const PRODUCT_SKILL_NAMES: readonly string[] = [
 	"board-design",
 	"companion-design",
 	"office",
+	"musepi-migrate",
+	"musepi-automation",
 ];
 
 /** 历史遗留 bundled 技能副本：旧版安装器落盘到 user 级 skills 目录，native
