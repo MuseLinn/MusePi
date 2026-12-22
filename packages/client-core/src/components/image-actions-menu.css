@@ -1,0 +1,99 @@
+.tr-img-more-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border-strong);
+	background: color-mix(in oklab, var(--bg-overlay) 90%, transparent);
+	backdrop-filter: blur(10px);
+	color: var(--fg);
+	cursor: pointer;
+	box-shadow: var(--shadow-sm);
+	transition:
+		opacity 120ms ease,
+		background-color 120ms ease,
+		border-color 120ms ease;
+}
+
+.tr-img-more-btn:hover,
+.tr-img-more-btn:focus-visible,
+.tr-img-more-btn--open {
+	opacity: 1;
+	background: var(--bg-overlay);
+	border-color: var(--fg-muted);
+}
+
+.tr-img-more-btn:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.tr-img-more-btn--floating {
+	position: fixed;
+	z-index: 40;
+}
+
+.tr-img-more-btn--stack {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	z-index: 3;
+	opacity: 0;
+}
+
+.tr-img-stack-card--top:hover .tr-img-more-btn--stack,
+.tr-img-more-btn--stack:focus-visible,
+.tr-img-more-btn--stack.tr-img-more-btn--open {
+	opacity: 1;
+}
+
+.tr-img-more-menu {
+	position: fixed;
+	z-index: 1200;
+	min-width: 168px;
+	padding: 4px;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--border-strong);
+	background: color-mix(in oklab, var(--bg-overlay) 94%, transparent);
+	backdrop-filter: blur(14px);
+	box-shadow: var(--shadow-lg);
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.tr-img-more-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 7px 10px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--fg);
+	font-family: var(--font-ui);
+	font-size: 13px;
+	line-height: 18px;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 110ms ease;
+}
+
+.tr-img-more-item:hover,
+.tr-img-more-item:focus-visible {
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
+}
+
+.tr-img-more-item:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+
+.tr-img-more-item svg {
+	flex: none;
+	color: var(--fg-muted);
+}

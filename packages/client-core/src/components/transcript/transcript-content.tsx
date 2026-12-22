@@ -2084,7 +2084,18 @@ export function AssistantBody({
 						smoothStreaming={smoothStreaming}
 						onImagePreview={
 							onPreviewImage
-								? img => onPreviewImage([{ src: img.currentSrc || img.src, alt: img.alt }], 0, img)
+								? img =>
+										onPreviewImage(
+											[
+												{
+													src: img.currentSrc || img.src,
+													alt: img.alt,
+													...(img.dataset.localSrc ? { localPath: img.dataset.localSrc } : {}),
+												},
+											],
+											0,
+											img,
+										)
 								: undefined
 						}
 						onOpenBot={onOpenBot}

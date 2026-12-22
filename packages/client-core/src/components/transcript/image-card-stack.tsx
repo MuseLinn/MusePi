@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { type BlobImageItem, useResolvedImageItems } from "../../lib/blob-image";
 import type { ToolRenderHost } from "../../tool-render/types";
+import { ImageActionsMenu } from "../image-actions-menu.js";
 import "./image-card-stack.css";
 
 /**
@@ -168,6 +169,9 @@ export function ImageCardStack<T extends BlobImageItem>({
 								decoding="async"
 								onError={() => setMissing(prev => new Set(prev).add(item.src))}
 							/>
+						)}
+						{interactive && (
+							<ImageActionsMenu item={{ src: item.src, alt: item.alt }} className="tr-img-more-btn--stack" />
 						)}
 					</div>
 				);

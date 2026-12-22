@@ -1,10 +1,17 @@
-import { ChevronLeft, ChevronRight, Download, Minus, Pencil, Plus, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, Download, Minus, PanelRightOpen, Pencil, Plus, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.js";
 import { markedImageOrigin, markImageOrigin, unmarkImageOrigin, veilImageOrigin } from "../lib/image-origin.js";
 import { isTopModal, useModalFocus } from "../lib/modal-focus";
 import { oneTakeMotion } from "../lib/motion-tokens.js";
+import {
+	canOpenImageInTab,
+	copyImageItem,
+	downloadImageItem,
+	type ImageActionItem,
+	openImageItemInTab,
+} from "./image-actions.js";
 import { flyFrame, flyImageFrame, type ImageFlightInfo, type MorphRect, motionDisabled } from "./image-morph.js";
 import "./image-lightbox.css";
 
@@ -38,7 +45,7 @@ export function ImageLightbox({
 	originEl,
 	stageName,
 }: {
-	items: readonly { src: string; alt?: string }[];
+	items: readonly ImageActionItem[];
 	/** Currently shown item; null hides the lightbox (no portal). */
 	index: number | null;
 	onClose(): void;
@@ -494,37 +501,26 @@ export function ImageLightbox({
 		setDragging(false);
 	};
 
-	// Download the shown image (ZCode preview parity): refetch the src into
-	// a blob so both data URLs and remote URLs save, name from the mime
-	// type with a timestamp stamp; a failed fetch falls back to opening the
-	// source in a new tab rather than doing nothing.
-	const downloadImage = (item: { src: string; alt?: string }): void => {
-		void (async () => {
-			try {
-				const res = await fetch(item.src);
-				const blob = await res.blob();
-				const ext = blob.type.includes("jpeg")
-					? "jpg"
-					: blob.type.includes("webp")
-						? "webp"
-						: blob.type.includes("gif")
-							? "gif"
-							: blob.type.includes("svg")
-								? "svg"
-								: "png";
-				const d = new Date();
-				const p2 = (n: number): string => String(n).padStart(2, "0");
-				const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
-				const url = URL.createObjectURL(blob);
-				const a = document.createElement("a");
-				a.href = url;
-				a.download = `musepi-image-${stamp}.${ext}`;
-				a.click();
-				setTimeout(() => URL.revokeObjectURL(url), 4000);
-			} catch {
-				window.open(item.src, "_blank");
-			}
-		})();
+	const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
+	const copyResetRef = useRef<number | null>(null);
+	useEffect(
+		() => () => {
+			if (copyResetRef.current !== null) window.clearTimeout(copyResetRef.current);
+		},
+		[],
+	);
+
+	// Download the shown image via shared image-actions helper.
+	const downloadImage = (item: ImageActionItem): void => {
+		downloadImageItem(item);
+	};
+
+	const copyImage = (item: ImageActionItem): void => {
+		void copyImageItem(item).then(ok => {
+			setCopyState(ok ? "copied" : "error");
+			if (copyResetRef.current !== null) window.clearTimeout(copyResetRef.current);
+			copyResetRef.current = window.setTimeout(() => setCopyState("idle"), 1400);
+		});
 	};
 
 	// Content to show: live while open, otherwise the held exit frame.
@@ -592,6 +588,41 @@ export function ImageLightbox({
 							<Pencil size={16} />
 						</button>
 					)}
+					{canOpenImageInTab(shownItem) && (
+						<button
+							type="button"
+							className="tr-img-lb-x"
+							aria-label={t("settings.openImageInTab")}
+							title={t("settings.openImageInTab")}
+							onClick={() => {
+								void openImageItemInTab(shownItem);
+								onClose();
+							}}
+						>
+							<PanelRightOpen size={16} />
+						</button>
+					)}
+					<button
+						type="button"
+						className="tr-img-lb-x"
+						aria-label={
+							copyState === "copied"
+								? t("settings.imageCopied")
+								: copyState === "error"
+									? t("settings.copyImageFailed")
+									: t("settings.copyImage")
+						}
+						title={
+							copyState === "copied"
+								? t("settings.imageCopied")
+								: copyState === "error"
+									? t("settings.copyImageFailed")
+									: t("settings.copyImage")
+						}
+						onClick={() => copyImage(shownItem)}
+					>
+						{copyState === "copied" ? <Check size={16} /> : <Copy size={16} />}
+					</button>
 					<button
 						type="button"
 						className="tr-img-lb-x"

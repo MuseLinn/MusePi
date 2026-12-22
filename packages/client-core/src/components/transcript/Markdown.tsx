@@ -18,6 +18,7 @@ interface MorphIconElement extends HTMLElement {
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { type TranslationKey, t } from "../../i18n/index.js";
 
 const ADVISORY_SEV_KEY: Record<string, TranslationKey> = {
@@ -49,6 +50,8 @@ import {
 	setAnswerMarks,
 } from "../../ui-blocks/answers.js";
 import { isUiBlockLanguage, renderUiBlockFence, splitOpenUiFence } from "../../ui-blocks/render.js";
+import type { ImageActionItem } from "../image-actions.js";
+import { ImageActionsMenu } from "../image-actions-menu.js";
 import { flyFrame, motionDisabled } from "../image-morph";
 import { escapeHtml, highlightToCodeHtml } from "./highlight";
 import { useCodeHighlight } from "./highlight-context";
@@ -1273,6 +1276,7 @@ export function resolveLocalImages(
 		}
 		const cached = cache.get(key);
 		if (cached !== undefined) {
+			img.dataset.localSrc = key;
 			img.src = cached;
 			continue;
 		}
@@ -1280,7 +1284,10 @@ export function resolveLocalImages(
 			if (!res?.dataUrl) return;
 			cacheSet(cache, key, res.dataUrl);
 			// Re-renders replace imgs; skip stale elements.
-			if (img.isConnected && img.getAttribute("src") === src) img.src = res.dataUrl;
+			if (img.isConnected && img.getAttribute("src") === src) {
+				img.dataset.localSrc = key;
+				img.src = res.dataUrl;
+			}
 		});
 	}
 }
@@ -1439,6 +1446,54 @@ export const Markdown = memo(function Markdown({
 	// "展开完整消息" swaps to the full text; the cap only kicks in past
 	// the threshold so normal messages render exactly as before.
 	const [longExpanded, setLongExpanded] = useState(false);
+	const [hoveredImg, setHoveredImg] = useState<{ item: ImageActionItem; top: number; right: number } | null>(null);
+	const imgMenuOpenRef = useRef(false);
+	const hideImgTimerRef = useRef<number | null>(null);
+	const cancelHideImg = useCallback((): void => {
+		if (hideImgTimerRef.current !== null) {
+			window.clearTimeout(hideImgTimerRef.current);
+			hideImgTimerRef.current = null;
+		}
+	}, []);
+	const scheduleHideImg = useCallback((): void => {
+		if (imgMenuOpenRef.current) return;
+		cancelHideImg();
+		hideImgTimerRef.current = window.setTimeout(() => {
+			if (!imgMenuOpenRef.current) setHoveredImg(null);
+		}, 140);
+	}, [cancelHideImg]);
+	useEffect(() => cancelHideImg, [cancelHideImg]);
+	useEffect(() => {
+		if (!hoveredImg) return;
+		const onScroll = (): void => {
+			if (!imgMenuOpenRef.current) setHoveredImg(null);
+		};
+		window.addEventListener("scroll", onScroll, true);
+		return () => window.removeEventListener("scroll", onScroll, true);
+	}, [hoveredImg]);
+	const onMdMouseOver = useCallback(
+		(e: ReactMouseEvent<HTMLDivElement>): void => {
+			if (!onImagePreview) return;
+			const target = e.target as HTMLElement | null;
+			const imgEl = target?.closest<HTMLImageElement>("img");
+			if (!imgEl || !rootRef.current?.contains(imgEl)) return;
+			const rect = imgEl.getBoundingClientRect();
+			if (rect.width < 64 || rect.height < 48) return;
+			cancelHideImg();
+			const src = imgEl.currentSrc || imgEl.src;
+			if (!src) return;
+			setHoveredImg({
+				item: {
+					src,
+					alt: imgEl.alt,
+					...(imgEl.dataset.localSrc ? { localPath: imgEl.dataset.localSrc } : {}),
+				},
+				top: rect.top + 8,
+				right: Math.max(8, window.innerWidth - rect.right + 8),
+			});
+		},
+		[onImagePreview, cancelHideImg],
+	);
 	const truncated = !longExpanded && fullText.length > LONG_TEXT_CHARS;
 	// Budget input feeds BOTH the reveal and every downstream consumer
 	// (render/highlight/images/tail), so the truncated view is internally
@@ -1898,6 +1953,8 @@ export const Markdown = memo(function Markdown({
 					onImagePreview ? " tr-md--image-preview" : ""
 				}`}
 				onClick={onCopy}
+				onMouseOver={onImagePreview ? onMdMouseOver : undefined}
+				onMouseLeave={onImagePreview ? scheduleHideImg : undefined}
 				onInput={onBlockInput}
 			>
 				{fragments.map((fragment, index) =>
@@ -1936,6 +1993,24 @@ export const Markdown = memo(function Markdown({
 					{t("settings.expandFullMessage")}（{fullText.length.toLocaleString()}）
 				</button>
 			)}
+			{hoveredImg &&
+				typeof document !== "undefined" &&
+				createPortal(
+					<div
+						onMouseEnter={cancelHideImg}
+						onMouseLeave={scheduleHideImg}
+						style={{ position: "fixed", top: hoveredImg.top, right: hoveredImg.right, zIndex: 40 }}
+					>
+						<ImageActionsMenu
+							item={hoveredImg.item}
+							onOpenChange={nextOpen => {
+								imgMenuOpenRef.current = nextOpen;
+								if (!nextOpen) scheduleHideImg();
+							}}
+						/>
+					</div>,
+					document.body,
+				)}
 		</>
 	);
 });

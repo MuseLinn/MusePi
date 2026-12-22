@@ -1419,7 +1419,11 @@ interface EntryRowProps {
 	/** Toggle via the host RPC (server mode); absent = legacy local toggle. */
 	onToggleReaction?(emoji: string): void;
 	/** Open the full-size image preview lightbox (transcript-level state). */
-	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
+	onPreviewImage?(
+		images: { src: string; alt: string; localPath?: string }[],
+		index: number,
+		element?: HTMLElement | null,
+	): void;
 	/** Open the full summary for a compaction entry in the host UI. */
 	onOpenCompaction?(entry: Extract<SessionEntry, { type: "compaction" }>): void;
 	/** True when THIS compaction entry's summary panel is the open, focused tab. */
@@ -1659,7 +1663,11 @@ function renderCustomMessage({
 	details: unknown;
 	display: boolean;
 	timestamp: string;
-	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
+	onPreviewImage?(
+		images: { src: string; alt: string; localPath?: string }[],
+		index: number,
+		element?: HTMLElement | null,
+	): void;
 	/** Advisor-card expansion (transcript-level, keyed by the entry id). */
 	advisorOpen?: boolean;
 	onToggleAdvisor?(): void;
@@ -2734,7 +2742,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// Image preview lightbox: full-size view of clicked message images
 	// (all images of the message form the gallery).
 	const [previewImg, setPreviewImg] = useState<{
-		items: { src: string; alt: string }[];
+		items: { src: string; alt: string; localPath?: string }[];
 		/** Null while the WAAPI close flight plays (items/originRect kept). */
 		index: number | null;
 		/** The clicked thumbnail, for the one-take open/close. */
@@ -2745,7 +2753,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	const previewImgRef = useRef(previewImg);
 	previewImgRef.current = previewImg;
 	const openPreview = useCallback(
-		(images: { src: string; alt: string }[], index: number, el?: HTMLElement | null) => {
+		(images: { src: string; alt: string; localPath?: string }[], index: number, el?: HTMLElement | null) => {
 			const picked = images[index];
 			if (picked && onOpenImage?.(picked, el) === true) return;
 			const vt = sharedSurfaceTransitionAllowed();
