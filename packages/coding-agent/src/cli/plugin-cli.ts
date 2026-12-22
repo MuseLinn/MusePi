@@ -455,9 +455,9 @@ async function handleInstall(
 		}
 
 		if (target.type === "local") {
-			// Local paths route to link(): symlink the directory into the plugins
-			// node_modules tree so source edits show up without a reinstall. Matches
-			// `musepi plugin link <path>` so users can use either verb interchangeably.
+			// Local paths default to copying into plugins/node_modules (excluding
+			// node_modules and .git) so moving/deleting the source directory never
+			// breaks the installed plugin. Use `plugin link` for dev symlinks.
 			if (flags.scope) {
 				console.error(
 					chalk.yellow(
@@ -468,27 +468,28 @@ async function handleInstall(
 			if (flags.force) {
 				console.error(
 					chalk.yellow(
-						`Warning: --force has no effect for local path installs (link is already idempotent). Ignoring for ${spec}.`,
+						`Warning: --force has no effect for local path installs (copy replaces any existing install). Ignoring for ${spec}.`,
 					),
 				);
 			}
 			if (flags.dryRun) {
 				if (flags.json) {
-					console.log(JSON.stringify({ dryRun: true, action: "link", path: target.path }, null, 2));
+					console.log(JSON.stringify({ dryRun: true, action: "copy", path: target.path }, null, 2));
 				} else {
-					console.log(chalk.dim(`[dry-run] Would link ${spec}`));
+					console.log(chalk.dim(`[dry-run] Would copy ${spec} into plugins directory`));
 				}
 				continue;
 			}
 			try {
-				const result = await manager.link(target.path);
+				const result = await manager.installLocal(target.path);
 				if (flags.json) {
 					console.log(JSON.stringify(result, null, 2));
 				} else {
-					console.log(chalk.green(`${theme.status.success} Linked ${result.name} from ${spec}`));
+					console.log(chalk.green(`${theme.status.success} Installed ${result.name} from ${spec} (copied)`));
 					if (result.manifest.description) {
 						console.log(chalk.dim(`  ${result.manifest.description}`));
 					}
+					console.log(chalk.dim(`  Tip: for dev symlink hot-reload, use: ${APP_NAME} plugin link ${spec}`));
 					await printCapability(result);
 				}
 			} catch (err) {
@@ -1094,7 +1095,7 @@ ${chalk.bold("Sources:")}
   github:user/repo[#ref]          GitHub shorthand (also gitlab:, bitbucket:, codeberg:, sourcehut:)
   https://github.com/user/repo    Full git URL (https, ssh, or git protocol)
   name@marketplace                Marketplace plugin (see marketplace command)
-  ./path, ../path, /abs, ~/path   Local plugin directory (symlinked, same as plugin link)
+  ./path, ../path, /abs, ~/path   Local plugin directory (copied; use plugin link for dev symlink)
 
 ${chalk.bold("Config Subcommands:")}
   config list <pkg>              List all settings

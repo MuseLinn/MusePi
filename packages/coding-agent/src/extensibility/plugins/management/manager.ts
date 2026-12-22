@@ -705,6 +705,26 @@ export class PluginManager {
 		}
 		options.signal?.throwIfAborted();
 
+		// Local directory installs copy the directory into plugins/node_modules
+		// instead of symlinking or recording a brittle `file:` dependency, so
+		// deleting/moving the user's source folder never breaks the plugin.
+		// Explicit `link:` specs keep symlink dev mode.
+		if (classification.kind === "path") {
+			if (options.dryRun) {
+				return {
+					name: spec.packageName,
+					version: "0.0.0-dryrun",
+					path: "",
+					manifest: { version: "0.0.0-dryrun" },
+					enabledFeatures: spec.features === "*" ? null : (spec.features as string[] | null),
+					enabled: true,
+				};
+			}
+			return classification.spec.startsWith("link:")
+				? await this.link(classification.path)
+				: await this.installLocal(classification.path);
+		}
+
 		await this.#ensurePackageJson();
 
 		if (options.dryRun) {
@@ -938,11 +958,30 @@ export class PluginManager {
 	async uninstall(name: string): Promise<void> {
 		validatePackageName(name);
 		await this.#ensurePackageJson();
+		const pkgJsonPath = getPluginsPackageJson();
+		const deps = await this.#readDeps(pkgJsonPath);
 
-		const run = await this.#packageManager(["bun", "uninstall", name]);
-		if (run.exitCode !== 0) {
-			const detail = run.stderrTail.trim() || run.stdoutTail.trim() || `exit code ${run.exitCode}`;
-			throw new Error(`bun uninstall ${name} failed: ${detail}`);
+		if (name in deps) {
+			const run = await this.#packageManager(["bun", "uninstall", name]);
+			if (run.exitCode !== 0) {
+				const detail = run.stderrTail.trim() || run.stdoutTail.trim() || `exit code ${run.exitCode}`;
+				throw new Error(`bun uninstall ${name} failed: ${detail}`);
+			}
+		}
+
+		// Clean up copied local directories and dev symlinks (never follow symlinks).
+		const installedPath = path.join(getPluginsNodeModules(), name);
+		try {
+			const stats = await fs.promises.lstat(installedPath);
+			if (stats.isSymbolicLink()) {
+				await fs.promises.unlink(installedPath);
+			} else if (stats.isDirectory()) {
+				await fs.promises.rm(installedPath, { recursive: true, force: true });
+			} else {
+				await fs.promises.unlink(installedPath);
+			}
+		} catch (err) {
+			if (!isEnoent(err)) throw err;
 		}
 
 		// Remove from runtime config
@@ -1008,6 +1047,94 @@ export class PluginManager {
 		}
 
 		return plugins;
+	}
+
+	/**
+	 * Copy a local plugin directory into `plugins/node_modules/<name>` so the
+	 * installed plugin stays self-contained even if the user moves or deletes
+	 * the source directory. Excludes `node_modules` and `.git`.
+	 * For symlink-based development hot reload, use {@link link}.
+	 */
+	async installLocal(localPath: string): Promise<InstalledPlugin> {
+		const absolutePath = path.resolve(this.#cwd, localPath);
+		const pkgFilePath = path.join(absolutePath, "package.json");
+		let pkg: { name?: string; version: string; musepi?: PluginManifest; omp?: PluginManifest; pi?: PluginManifest };
+		try {
+			pkg = await Bun.file(pkgFilePath).json();
+		} catch (err) {
+			if (isEnoent(err)) throw new Error(`package.json not found at ${absolutePath}`);
+			throw err;
+		}
+		if (!pkg.name) {
+			throw new Error("package.json must have a name field");
+		}
+		validatePackageName(pkg.name);
+
+		await this.#ensurePluginsDir();
+		const nodeModulesDir = getPluginsNodeModules();
+		const destPath = path.join(nodeModulesDir, pkg.name);
+		const parentDir = path.dirname(destPath);
+		await fs.promises.mkdir(parentDir, { recursive: true });
+
+		// Stage into a sibling temp directory before replacing `destPath`.
+		const stagingDir = await fs.promises.mkdtemp(path.join(parentDir, ".musepi-copy-"));
+		try {
+			await fs.promises.cp(absolutePath, stagingDir, {
+				recursive: true,
+				dereference: false,
+				filter: src => {
+					const rel = path.relative(absolutePath, src);
+					if (!rel) return true;
+					const parts = rel.split(path.sep);
+					return !parts.includes("node_modules") && !parts.includes(".git");
+				},
+			});
+			// Remove any previous symlink (unlink only!) or copied directory.
+			try {
+				const stats = await fs.promises.lstat(destPath);
+				if (stats.isSymbolicLink()) {
+					await fs.promises.unlink(destPath);
+				} else if (stats.isDirectory()) {
+					await fs.promises.rm(destPath, { recursive: true, force: true });
+				} else {
+					await fs.promises.unlink(destPath);
+				}
+			} catch (err) {
+				if (!isEnoent(err)) throw err;
+			}
+			await fs.promises.rename(stagingDir, destPath);
+		} catch (err) {
+			await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+			throw err;
+		}
+
+		// Clear any stale external dependency entry from package.json so a later
+		// `bun install` does not break if the user deletes the source folder.
+		const pkgJsonPath = getPluginsPackageJson();
+		const deps = await this.#readDeps(pkgJsonPath);
+		if (pkg.name in deps) {
+			await this.#removeDependencyEntry(pkgJsonPath, pkg.name);
+		}
+
+		const manifest: PluginManifest = (readPluginBlock(pkg) as PluginManifest | undefined) ?? { version: pkg.version };
+		manifest.version = pkg.version;
+
+		const config = await this.#ensureConfigLoaded();
+		config.plugins[pkg.name] = {
+			version: pkg.version,
+			enabledFeatures: null,
+			enabled: true,
+		};
+		await this.#saveRuntimeConfig();
+
+		return {
+			name: pkg.name,
+			version: pkg.version,
+			path: destPath,
+			manifest,
+			enabledFeatures: null,
+			enabled: true,
+		};
 	}
 
 	/**
