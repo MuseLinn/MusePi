@@ -32,12 +32,14 @@ interface SlotProps {
 
 type OverrideMode = "inherit" | "on" | "off";
 
+type CopyKey = Exclude<keyof typeof enUS, "meta">;
+
 function useCopy() {
 	const locale = useLocale();
 	const dict = locale.startsWith("zh") ? zhCN : enUS;
 	return useCallback(
-		(key: keyof typeof enUS, vars?: Record<string, string | number>): string => {
-			let text = dict[key] ?? enUS[key] ?? key;
+		(key: CopyKey, vars?: Record<string, string | number>): string => {
+			let text: string = dict[key] ?? enUS[key] ?? key;
 			if (vars) {
 				for (const [k, v] of Object.entries(vars)) text = text.replace(`{${k}}`, String(v));
 			}
