@@ -4,6 +4,19 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+## [0.8.4-beta.1] - 2026-12-23
+
+### 新功能
+
+- **内联图片操作菜单、GitHub Runner 回退链与内置迁移/自动化技能**：为正文图片与图片叠卡新增右上角悬停 `⋮` 操作菜单（在标签页中打开 / 复制图片 / 保存图片），Lightbox 同步补齐复制与标签页打开按钮；`musepi github run` 新增 `--fallback-models` 并默认切换至 `opencode-go/muse-ember-1.1`（配活跃免费回退链）；新增 `musepi-migrate` 与 `musepi-automation` 两个内置技能（产品技能 7 → 9）。
+  - EN: Inline image actions, GitHub runner fallback chain, and migration/automation skills: added a hover `⋮` overflow menu on prose images and image card stacks (Open in tab / Copy image / Save image) plus matching Lightbox actions; added `--fallback-models` to `musepi github run` and switched the workflow default to `opencode-go/muse-ember-1.1` with active free fallbacks; added the `musepi-migrate` and `musepi-automation` built-in skills (7 → 9 product skills).
+- **会话树关联回退规划器与自动模型目录同步工作流**：`changes-snapshot.ts` 新增 `turnEntryId` 树节点锚点与纯函数 `computeRevertPlan`（沿活跃分支路径聚合、隔离兄弟分支、识别 `restore`/`delete`/`recreate` 与外部改动冲突）；新增每日定时刷新 `models.json` 并自动提 PR 的 `.github/workflows/sync-models.yml`。
+  - EN: Tree-linked revert planner and automated catalog sync workflow: added `turnEntryId` tree anchors and pure `computeRevertPlan` in `changes-snapshot.ts` (aggregates only along the active branch path, isolates sibling branches, classifies `restore`/`delete`/`recreate` and external-edit conflicts); added `.github/workflows/sync-models.yml` to refresh `models.json` daily via PR.
+
+### 修复
+
+- **CI 门禁、插件多语言元数据与官网文案**：为 `DaemonServer` 新增可选 host hook 防护（修复无完整 mock host 的 3 个 `coding-agent` 测试桶失败），为 `ui-settings-project` 补齐中英文 `meta` 标题/描述，同步更新 `agent-island-pods` 与 `appearance-hero` 陈旧断言，并移除官网误导性的“自带 Key / 不抽成”表述与 `#faq-q4` 下载统计说明。
+  - EN: CI gates, plugin locale metadata, and landing page copy: guarded optional host hooks on `DaemonServer` (fixing 3 `coding-agent` CI test buckets on partial mock hosts), added `meta` title/description to `ui-settings-project` locales, updated drifted `agent-island-pods` and `appearance-hero` assertions, and removed misleading BYO-key copy and the `#faq-q4` raw-download FAQ from the landing page.
 ## [0.8.3] - 2026-12-22
 
 ### 新功能

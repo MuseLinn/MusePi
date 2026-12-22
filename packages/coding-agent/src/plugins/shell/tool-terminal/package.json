@@ -1,6 +1,6 @@
 {
 	"name": "musepi-tool-terminal",
-	"version": "0.8.3",
+	"version": "0.8.4-beta.1",
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
