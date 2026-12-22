@@ -59,6 +59,7 @@ import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar
 import type { GoalDetail } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
 import type { TodoPhaseView } from "@musepi/client-ui-composer/src/composer/todo-panel";
 import { Icon, useSeasonalTouches } from "@musepi/client-ui-primitives";
+import { heroAudio } from "./hero-audio";
 
 /**
  * Five-beat continuous showcase reel for Settings → Appearance Hero:
@@ -422,7 +423,7 @@ export function MockComposer({
 /** Smoothly streams the hero's closing assistant reply using the exact same
  *  reveal engine + active typing-effect preset (`musepi-gui-chat-effect` +
  *  `TAIL_RENDERERS` + `gui-chat-no-smooth`) as the live transcript. */
-function HeroStreamingReply({ text }: { text: string }): ReactNode {
+function HeroStreamingReply({ text, audioOn = false }: { text: string; audioOn?: boolean }): ReactNode {
 	const smoothOn = (() => {
 		try {
 			return !document.documentElement.classList.contains("gui-chat-no-smooth");
@@ -441,6 +442,8 @@ function HeroStreamingReply({ text }: { text: string }): ReactNode {
 	const total = countGraphemes(text);
 	const [shown, setShown] = useState(0);
 	const [done, setDone] = useState(false);
+	const audioRef = useRef(audioOn);
+	audioRef.current = audioOn;
 
 	useEffect(() => {
 		const reduced =
@@ -455,8 +458,13 @@ function HeroStreamingReply({ text }: { text: string }): ReactNode {
 		setShown(0);
 		setDone(false);
 		let arrived = 0;
+		let tickCount = 0;
 		const arrival = window.setInterval(() => {
 			arrived = Math.min(total, arrived + 2 + Math.floor(Math.random() * 2));
+			tickCount += 1;
+			if (audioRef.current && tickCount % 2 === 1) {
+				heroAudio.playStreamTick();
+			}
 			if (arrived >= total) window.clearInterval(arrival);
 		}, 95);
 		const reveal = window.setInterval(() => {
@@ -464,6 +472,7 @@ function HeroStreamingReply({ text }: { text: string }): ReactNode {
 				if (s >= total) {
 					window.clearInterval(reveal);
 					setDone(true);
+					if (audioRef.current) heroAudio.playReplySettle();
 					return total;
 				}
 				return Math.min(arrived, s + nextStep(arrived - s));
@@ -531,6 +540,7 @@ export function MockConversationPreview({
 	activity = "expanded",
 	inputStyle = "frame",
 	heroScene,
+	heroAudioOn = false,
 }: {
 	/** 显示头像 toggle — drives the island's orb (rows carry no avatars). */
 	showAvatars?: boolean;
@@ -557,14 +567,18 @@ export function MockConversationPreview({
 	inputStyle?: ComposerInputStyle;
 	/** Choreographed 5-beat session showcase for the appearance hero. */
 	heroScene?: MockHeroScene;
+	/** Enable action-synchronized Foley sound effects for the Hero showcase. */
+	heroAudioOn?: boolean;
 }): ReactNode {
 	const heroPromptText = t("general.heroSampleUserPrompt");
 	const [typedLen, setTypedLen] = useState(0);
 	const [promptSubmitted, setPromptSubmitted] = useState(false);
 	const [activityRows, setActivityRows] = useState(4);
+	const audioOnRef = useRef(heroAudioOn);
+	audioOnRef.current = heroAudioOn;
 
 	// Beat 1 (`prompt`): start in welcome empty state (centered composer + greeting),
-	// type the prompt, then glide smoothly in one take into the live conversation.
+	// type the prompt with mechanical keystroke foley, then glide smoothly in one take.
 	useEffect(() => {
 		if (heroScene !== "prompt") {
 			setTypedLen(0);
@@ -587,12 +601,14 @@ export function MockConversationPreview({
 		const typer = window.setInterval(() => {
 			n = Math.min(total, n + 2);
 			setTypedLen(n);
+			if (audioOnRef.current) heroAudio.playKeystroke();
 			if (n >= total) window.clearInterval(typer);
-		}, 62);
+		}, 76);
 		const submitTimer = window.setTimeout(() => {
 			window.clearInterval(typer);
 			setTypedLen(0);
 			setPromptSubmitted(true);
+			if (audioOnRef.current) heroAudio.playSendWhoosh();
 		}, 1850);
 		return () => {
 			window.clearInterval(typer);
@@ -600,7 +616,7 @@ export function MockConversationPreview({
 		};
 	}, [heroScene, heroPromptText]);
 
-	// Beat 2 (`working`): reveal activity rows one step at a time instead of dumping all text at once.
+	// Beat 2 (`working`): reveal activity rows one step at a time with synced foley ticks.
 	useEffect(() => {
 		if (heroScene !== "working") {
 			setActivityRows(4);
@@ -615,14 +631,30 @@ export function MockConversationPreview({
 			return;
 		}
 		setActivityRows(1);
-		const t1 = window.setTimeout(() => setActivityRows(2), 700);
-		const t2 = window.setTimeout(() => setActivityRows(3), 1400);
-		const t3 = window.setTimeout(() => setActivityRows(4), 2100);
+		if (audioOnRef.current) heroAudio.playStepTick(0);
+		const t1 = window.setTimeout(() => {
+			setActivityRows(2);
+			if (audioOnRef.current) heroAudio.playStepTick(1);
+		}, 700);
+		const t2 = window.setTimeout(() => {
+			setActivityRows(3);
+			if (audioOnRef.current) heroAudio.playStepTick(2);
+		}, 1400);
+		const t3 = window.setTimeout(() => {
+			setActivityRows(4);
+			if (audioOnRef.current) heroAudio.playStepTick(3);
+		}, 2100);
 		return () => {
 			window.clearTimeout(t1);
 			window.clearTimeout(t2);
 			window.clearTimeout(t3);
 		};
+	}, [heroScene]);
+
+	// Subtle glass morph foley when the avatar island expands, switches pods, or collapses.
+	useEffect(() => {
+		if (!heroScene || heroScene === "prompt") return;
+		if (audioOnRef.current) heroAudio.playGlassMorph(heroScene);
 	}, [heroScene]);
 
 	const inWelcome = heroScene === "prompt" && !promptSubmitted;
@@ -662,7 +694,9 @@ export function MockConversationPreview({
 								<MockActivity open={heroScene === "working"} visibleRows={activityRows} />
 							</div>
 						)}
-						{heroScene === "reply" && <HeroStreamingReply text={t("general.heroSampleReply")} />}
+						{heroScene === "reply" && (
+							<HeroStreamingReply text={t("general.heroSampleReply")} audioOn={heroAudioOn} />
+						)}
 					</>
 				) : (
 					<>

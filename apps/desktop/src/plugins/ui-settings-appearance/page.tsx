@@ -106,6 +106,7 @@ import {
 	userPunkSeed,
 } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
+import { claimFirstVisitHeroAudio, heroAudio } from "@musepi/client-ui-conversation/src/client/hero-audio";
 import {
 	MockConversationPreview,
 	type MockHeroScene,
@@ -146,7 +147,6 @@ import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/gla
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
 import { readVisualEffectsPrefs, type VisualEffectsPrefs, writeVisualEffectPref } from "../../lib/visual-effects";
-import { claimFirstVisitHeroAudio, HeroAmbientBgm, playHeroSceneCue } from "./hero-audio";
 
 const ACCENT_SWATCH: Record<string, string> = {
 	// The "follow theme" swatch paints the ACTIVE theme's own accent, so the
@@ -553,15 +553,14 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 		}
 	};
 	const heroRef = useRef<HTMLDivElement | null>(null);
-	const heroBgmRef = useRef<HeroAmbientBgm | null>(null);
-	const heroCueReadyRef = useRef(false);
 	const [heroScene, setHeroScene] = useState<MockHeroScene>("prompt");
 	const [heroPaused, setHeroPaused] = useState(false);
 	const [heroHovered, setHeroHovered] = useState(false);
 	const [heroOutOfView, setHeroOutOfView] = useState(false);
-	// Only enable BGM + scene SFX automatically on the user's first-ever visit;
-	// every subsequent visit starts muted by default (toggleable anytime).
+	// Only enable BGM + foley automatically on the user's first-ever visit;
+	// every subsequent visit or restart starts muted by default (toggleable anytime).
 	const [heroAudioOn, setHeroAudioOn] = useState<boolean>(() => claimFirstVisitHeroAudio());
+	const heroAudioActive = heroAudioOn && !heroPaused && !heroOutOfView;
 	const heroPlaying = !heroPaused && !heroHovered && !heroOutOfView;
 	const activeHeroBeat = HERO_SCENES.find(s => s.id === heroScene) ?? HERO_SCENES[0]!;
 	useEffect(() => {
@@ -579,28 +578,12 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 		return () => window.clearTimeout(timer);
 	}, [heroScene, heroPlaying, activeHeroBeat.durationMs]);
 	useEffect(() => {
-		const bgm = new HeroAmbientBgm();
-		heroBgmRef.current = bgm;
+		if (heroAudioActive) heroAudio.startBgm();
+		else heroAudio.stopBgm();
 		return () => {
-			bgm.dispose();
-			heroBgmRef.current = null;
+			heroAudio.stopBgm();
 		};
-	}, []);
-	useEffect(() => {
-		const bgm = heroBgmRef.current;
-		if (!bgm) return;
-		if (heroAudioOn && !heroPaused && !heroOutOfView) bgm.start();
-		else bgm.stop();
-	}, [heroAudioOn, heroPaused, heroOutOfView]);
-	useEffect(() => {
-		if (!heroCueReadyRef.current) {
-			heroCueReadyRef.current = true;
-			return;
-		}
-		if (heroAudioOn && !heroPaused && !heroOutOfView) {
-			playHeroSceneCue(heroScene);
-		}
-	}, [heroScene, heroAudioOn, heroPaused, heroOutOfView]);
+	}, [heroAudioActive]);
 	// Default collapsed when scrolling down so it never blocks settings; auto-peeks
 	// briefly whenever an appearance-relevant setting changes, and stays open if pinned.
 	const [stickyCollapsed, setStickyCollapsed] = useState(true);
@@ -717,6 +700,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 						framed
 						inputStyle={composerInputStyle}
 						heroScene={heroScene}
+						heroAudioOn={heroAudioActive}
 					/>
 					<RightRail rpc={null} rightPanelOpen={false} terminalOpen={false} onSelect={noop} />
 				</div>
