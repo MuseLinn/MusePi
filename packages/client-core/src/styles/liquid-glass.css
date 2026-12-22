@@ -124,15 +124,19 @@
 	border-radius: inherit;
 	pointer-events: none;
 }
-/* The frost box: the pane pushed out by the oversampling inset on every side,
- * so the under-blurred far edge falls OUTSIDE the warp's clip. */
+/* The frost box: stays flush with the pane's rounded border box (`inset: 0`).
+ * Oversampling outward by 2×blur triggered a Chromium/Electron compositor bug
+ * where an SVG-filtered `backdrop-filter` child inside an `overflow: hidden`
+ * rounded ancestor got clipped to the axis-aligned rectangle instead of the
+ * pill's rounded corners (leaving blurred rectangular corner bands). Keeping
+ * the frost box at `inset: 0` matches `.mpstats-pill` and keeps the blur
+ * strictly inside the rounded outline without adding a backdrop root. */
 .gui-liquid-glass-frost {
 	position: absolute;
-	inset: calc(var(--gui-liquid-glass-inset, 48px) * -1);
+	inset: 0;
 	display: block;
-	/* The warp clips this box, so the frost's own radius only shapes its own
-	 * backdrop sample; inheriting the pane's radius keeps the two concentric
-	 * where it matters and needs no per-pane measurement in CSS. */
+	/* Inherit the pane's radius so the frost sample and its edge bend stay
+	 * concentric with the rounded outline. */
 	border-radius: inherit;
 	/* Plain frost is the FALLBACK and the base state: the displacement is
 	 * appended by the `[data-lg-filter]` rule below, because an empty
@@ -246,5 +250,37 @@ body.gui-window-resizing .gui-liquid-glass .gui-liquid-glass-frost {
 	.gui-liquid-glass:focus-visible {
 		outline: 2px solid var(--color-accent) !important;
 		outline-offset: calc(-1 * var(--gui-lg-focus-offset)) !important;
+	}
+}
+
+/* ── Tactile press feedback for interactive liquid-glass buttons ── */
+button.gui-liquid-glass:not(:disabled),
+[role="button"].gui-liquid-glass:not([aria-disabled="true"]) {
+	transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button.gui-liquid-glass:not(:disabled):active,
+[role="button"].gui-liquid-glass:not([aria-disabled="true"]):active {
+	transform: scale(0.98);
+}
+
+.gui-motion-off button.gui-liquid-glass,
+.gui-motion-off [role="button"].gui-liquid-glass {
+	transition: none;
+}
+
+.gui-motion-off button.gui-liquid-glass:active,
+.gui-motion-off [role="button"].gui-liquid-glass:active {
+	transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	button.gui-liquid-glass,
+	[role="button"].gui-liquid-glass {
+		transition: none;
+	}
+	button.gui-liquid-glass:active,
+	[role="button"].gui-liquid-glass:active {
+		transform: none;
 	}
 }

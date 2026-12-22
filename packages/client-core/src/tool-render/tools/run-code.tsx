@@ -81,10 +81,21 @@ function withDetailImages(result: ToolResultLike | undefined): ToolResultLike | 
 	return { content: [...result.content, ...extra], details: result.details, isError: result.isError };
 }
 
+const PERSIST_TRUNCATION_MARKER = "[Session persistence truncated large content]";
+
 function imageSlotsOf(details: Record<string, unknown> | null): ImageStatusSlot[] {
 	const raw = details?.imageSlots;
 	if (!Array.isArray(raw)) return [];
+	const detailImages: Array<{ data: string; mimeType: string }> = [];
+	if (Array.isArray(details?.images)) {
+		for (const img of details.images) {
+			if (isRecord(img) && typeof img.data === "string" && typeof img.mimeType === "string") {
+				detailImages.push({ data: img.data, mimeType: img.mimeType });
+			}
+		}
+	}
 	const slots: ImageStatusSlot[] = [];
+	let doneIdx = 0;
 	for (let i = 0; i < raw.length; i++) {
 		const item = raw[i];
 		if (!isRecord(item)) continue;
@@ -95,10 +106,27 @@ function imageSlotsOf(details: Record<string, unknown> | null): ImageStatusSlot[
 				: str(item.src)
 					? "done"
 					: "generating";
+		let src = str(item.src) ?? undefined;
+		let mimeType = str(item.mimeType) ?? undefined;
+		if (state === "done") {
+			const fallback = detailImages[doneIdx];
+			doneIdx += 1;
+			// Legacy sessions persisted `imageSlots[i].src` as a raw `data:image/...`
+			// string that got truncated at 500 KB by session-persistence, while the
+			// companion `details.images[i]` was cleanly externalized to `blob:sha256:`.
+			if ((!src || src.includes(PERSIST_TRUNCATION_MARKER)) && fallback) {
+				src =
+					fallback.data.startsWith("blob:sha256:") || fallback.data.startsWith("data:")
+						? fallback.data
+						: `data:${fallback.mimeType};base64,${fallback.data}`;
+				mimeType = fallback.mimeType;
+			}
+		}
 		slots.push({
 			id: str(item.id) ?? `slot-${i}`,
 			state,
-			src: str(item.src) ?? undefined,
+			src,
+			mimeType,
 			alt: str(item.alt) ?? undefined,
 			prompt: str(item.prompt) ?? undefined,
 			error: str(item.error) ?? undefined,

@@ -596,20 +596,11 @@ body.gui-window-resizing .gui-edge-blur-layer {
 	bottom: 0;
 }
 
-.gui-edge-blur--top .gui-edge-blur-tint {
-	background-image: linear-gradient(
-		to bottom,
-		color-mix(in oklab, var(--gui-card-surface-fade) 58%, transparent) 0,
-		transparent 100%
-	);
-}
-
+.gui-edge-blur--top .gui-edge-blur-tint,
 .gui-edge-blur--end .gui-edge-blur-tint {
-	background-image: linear-gradient(
-		to top,
-		color-mix(in oklab, var(--gui-card-surface-fade) 70%, transparent) 0,
-		transparent 100%
-	);
+	/* Keep progressive edge bands free of opaque surface tint washes so they
+	 * never paint a visible rectangular scrim over transparent/glass lists. */
+	background-image: none;
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

@@ -11,7 +11,11 @@
  * dies after being advertised is revoked instead of leaving a dead link.
  */
 import type { ChildProcess } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { spawn } from "@musepi/pi-utils/nodespawn";
+import { getToolPath, isManagedToolInstalled } from "../utils/tools-manager";
 import {
 	BaseExposure,
 	type ExposureCapabilities,
@@ -60,7 +64,7 @@ export function extractNgrokUrl(output: string): string | null {
  * the signal aborts, or the child exits first.
  */
 export async function startNgrokTunnel(options: NgrokTunnelOptions): Promise<TunnelHandle> {
-	const binary = options.binary ?? "ngrok";
+	const binary = options.binary ?? getToolPath("ngrok") ?? "ngrok";
 	const onStatus = options.onStatus;
 	const { promise, resolve, reject } = Promise.withResolvers<string>();
 
@@ -188,16 +192,31 @@ export class NgrokExposure extends BaseExposure {
 	}
 
 	async probe(): Promise<ExposureStatus> {
-		const binary = this.#options.binary ?? "ngrok";
+		const binary = this.#options.binary ?? getToolPath("ngrok") ?? "ngrok";
 		const ok = await probeNgrokBinary(binary);
-		const status: ExposureStatus = ok
-			? { id: this.id, health: "ready", detail: "public URL changes each start" }
+		if (!ok) {
+			const status: ExposureStatus = {
+				id: this.id,
+				health: "unavailable",
+				detail: `${binary} is not installed`,
+				hint: NGROK_INSTALL.commands[process.platform] ?? NGROK_INSTALL.url,
+				install: NGROK_INSTALL,
+				installable: true,
+			};
+			this.setStatus(status);
+			return status;
+		}
+		const managedBinary = isManagedToolInstalled("ngrok");
+		const hasToken = hasLocalNgrokAuthtoken();
+		const status: ExposureStatus = hasToken
+			? { id: this.id, health: "ready", authState: "authenticated", managedBinary, detail: "public URL changes each start" }
 			: {
 					id: this.id,
-					health: "unavailable",
-					detail: `${binary} is not installed`,
-					hint: NGROK_INSTALL.commands[process.platform] ?? NGROK_INSTALL.url,
-					install: NGROK_INSTALL,
+					health: "degraded",
+					authState: "needs_login",
+					managedBinary,
+					detail: "ngrok authtoken is not configured",
+					hint: NGROK_INSTALL.note,
 				};
 		this.setStatus(status);
 		return status;
@@ -295,4 +314,41 @@ async function probeNgrokBinary(binary: string): Promise<boolean> {
 	child.on("error", () => finish(false));
 	child.on("exit", () => finish(true));
 	return promise;
+}
+
+/** Check standard ngrok config paths for a saved authtoken. */
+export function hasLocalNgrokAuthtoken(): boolean {
+	const home = os.homedir();
+	const candidates = [
+		...(process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA, "ngrok", "ngrok.yml")] : []),
+		path.join(home, ".config", "ngrok", "ngrok.yml"),
+		path.join(home, "Library", "Application Support", "ngrok", "ngrok.yml"),
+		path.join(home, ".ngrok2", "ngrok.yml"),
+	];
+	for (const file of candidates) {
+		try {
+			const text = fs.readFileSync(file, "utf8");
+			if (/^\s*authtoken\s*:\s*\S+/m.test(text)) return true;
+		} catch {
+			// File missing or unreadable.
+		}
+	}
+	return false;
+}
+
+/** Save an ngrok authtoken via `ngrok config add-authtoken <token>` (no shell). */
+export async function configureNgrokAuthtoken(token: string, binary = getToolPath("ngrok") ?? "ngrok"): Promise<void> {
+	const trimmed = token.trim();
+	if (!trimmed) throw new Error("ngrok authtoken is empty");
+	await new Promise<void>((resolve, reject) => {
+		const child = spawn(binary, ["config", "add-authtoken", trimmed], { stdio: ["ignore", "pipe", "pipe"] });
+		let stderr = "";
+		child.stderr?.setEncoding("utf8");
+		child.stderr?.on("data", c => (stderr += c));
+		child.on("error", err => reject(err));
+		child.on("exit", code => {
+			if (code === 0) resolve();
+			else reject(new Error(stderr.trim() || `ngrok config add-authtoken exited with code ${code}`));
+		});
+	});
 }

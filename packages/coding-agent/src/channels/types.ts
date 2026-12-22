@@ -13,6 +13,9 @@ export interface ChannelStatus {
 	state: "off" | "connecting" | "connected" | "waiting_scan" | "error";
 	/** Human-readable detail (e.g. "waiting for QR scan", error message). */
 	detail?: string;
+	/** Optional owning bot id: when set, inbound IM messages route to this bot's
+	 *  session (persona, memory, tools, permissions) instead of a generic session. */
+	botId?: string;
 	/** Config snapshot for the GUI (secrets masked). */
 	config: Record<string, unknown>;
 }
@@ -68,10 +71,17 @@ export interface ChannelIncomingImage {
 	mimeType: string;
 }
 
-/** Everything about an inbound message that is not its content — currently
- *  just the platform message id, which is what a quoted reply needs. */
+/** Everything about an inbound message that is not its content: the
+ *  platform message id (quoted replies / replay dedupe), the sender, a
+ *  self-flag for loop protection, and the platform timestamp. */
 export interface ChannelIncomingMeta {
 	messageId?: string;
+	senderId?: string;
+	senderName?: string;
+	/** True when the platform says the bot itself sent the message. */
+	fromSelf?: boolean;
+	/** Platform timestamp of the message (epoch ms). */
+	at?: number;
 }
 
 /** The adapter-side callback shape (what `attach()` installs). Declared here so

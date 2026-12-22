@@ -135,6 +135,20 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	/** Haptic tap (macOS Taptic Engine) — pattern 0 generic / 1 alignment /
 	 *  2 level-change; no-op on platforms without a haptic device. */
 	haptic: (pattern) => ipcRenderer.invoke("haptic", pattern),
+	/** Spatial continuity: unified global light angle broadcast from main process (~30Hz, 0 IPC at idle). */
+	onSpatialLight: cb => {
+		const listener = (_e, payload) => cb(payload);
+		ipcRenderer.on("spatial:light", listener);
+		return () => ipcRenderer.removeListener("spatial:light", listener);
+	},
+	/** Spatial continuity: cross-window photon handoff arrival into this window. */
+	onSpatialHandoff: cb => {
+		const listener = (_e, payload) => cb(payload);
+		ipcRenderer.on("spatial:handoff", listener);
+		return () => ipcRenderer.removeListener("spatial:handoff", listener);
+	},
+	/** Spatial continuity: emit a photon handoff from the calling companion window to the main window. */
+	emitSpatialHandoff: payload => ipcRenderer.send("spatial:handoff", payload),
 	/** OTA: check for updates (electron-updater; null result = disabled). */
 	checkUpdates: () => ipcRenderer.invoke("updater-check"),
 	/** OTA: follow the stable or beta channel (mirror of `update.channel`). */

@@ -1,4 +1,4 @@
-import { type RpcClient, SearchField, t, useLocale } from "@musepi/client-core";
+import { type RpcClient, SearchField, SlidingNumber, t, useLocale } from "@musepi/client-core";
 import {
 	disintegrateAllNotificationCards,
 	disintegrateNotificationCards,
@@ -225,7 +225,7 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 				<MorphIcon icon={BellIcon} size={16} spring="snappy" reducedMotion="user" className="h-4 w-4" />
 				{unread > 0 && (
 					<span className="gui-notification-badge" aria-hidden="true">
-						{unread > 99 ? "99+" : unread}
+						<SlidingNumber value={unread} format={n => (n > 99 ? "99+" : String(n))} />
 					</span>
 				)}
 			</button>

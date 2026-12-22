@@ -1,6 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
-import { SlidingNumber } from "@musepi/client-core/src/lib/sliding-number";
+import { SlidingNumber, t } from "@musepi/client-core";
 import { Icon, InspectorCard, LiquidPrismGauge, StatTile } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import { DirectoryListEditor } from "@musepi/client-ui-settings-form/src/client/DirectoryListEditor";

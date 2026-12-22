@@ -93,6 +93,47 @@ export class MailDaemonService implements DaemonService {
 		};
 	}
 
+	/**
+	 * Recent mail summaries for the routine mail trigger's incremental
+	 * check. Read-only: one short-lived IMAP search per matching account
+	 * (the transport's existing polling path). `account` matches an account
+	 * id or kind; absent reads every connected account.
+	 */
+	async recentMessages(query: { account?: string; mailbox?: string; limit?: number } = {}) {
+		const svc = this.#svc();
+		const accounts = svc
+			.listAccounts()
+			.filter(account => !query.account || account.id === query.account || account.kind === query.account);
+		const out: Array<{
+			account: string;
+			mailbox: string;
+			uid: number;
+			from: string;
+			subject: string;
+			to: string[];
+			text: string;
+		}> = [];
+		for (const account of accounts) {
+			const rows = await svc.search(
+				account.kind,
+				{ mailbox: query.mailbox ?? "INBOX", limit: Math.min(Math.max(query.limit ?? 20, 1), 50) },
+				account.id,
+			);
+			for (const row of rows) {
+				out.push({
+					account: account.id,
+					mailbox: row.mailbox,
+					uid: row.uid,
+					from: row.from,
+					subject: row.subject,
+					to: row.to,
+					text: `${row.subject}\n${row.from}`,
+				});
+			}
+		}
+		return out;
+	}
+
 	async connect(params: Record<string, unknown> = {}) {
 		const kind = params.kind === "bot" ? "bot" : "user";
 		const address = text(params.address);

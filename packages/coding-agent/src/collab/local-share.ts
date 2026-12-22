@@ -1,4 +1,6 @@
+import * as fs from "node:fs";
 import { networkInterfaces } from "node:os";
+import * as path from "node:path";
 import { settings } from "../config/settings";
 import { ensureLanCertificate } from "./cert";
 import {
@@ -8,15 +10,29 @@ import {
 	lanExposureStatus,
 	type ShareExposure,
 } from "./exposure";
+import { CpolarExposure } from "./cpolar";
 import { NgrokExposure } from "./ngrok";
 import { type RelayServerHandle, type Room, startRelayServer } from "./relay-server";
 import { startTailscaleServe, TailscaleExposure, type TailscaleServeHandle } from "./tailscale-serve";
 import { CloudflaredExposure, type TunnelHandle } from "./tunnel";
 
 const DEFAULT_PORT = 7654;
-// No web dist: the relay serves the join channel only. Every client ships its own
-// UI (desktop shell bundle, Android APK, HarmonyOS rawfile), so there is no page
-// for the relay to hand out.
+
+/** Locate the built mobile-adapted web client (`client-core/dist` or `apps/mobile/dist`). */
+function resolveClientDistDir(): string | undefined {
+	const candidates = [
+		path.resolve(import.meta.dirname, "../../../client-core/dist"),
+		path.resolve(import.meta.dirname, "../../../../apps/mobile/dist"),
+	];
+	for (const candidate of candidates) {
+		try {
+			if (fs.existsSync(path.join(candidate, "index.html"))) return candidate;
+		} catch {
+			// Skip unreadable candidate paths.
+		}
+	}
+	return undefined;
+}
 
 let builtinsRegistered = false;
 
@@ -32,8 +48,9 @@ export function ensureBuiltinExposures(): void {
 		"cloudflared",
 		() => new CloudflaredExposure({ hostname: readSetting("collab.cloudflaredHostname", "") || undefined }),
 	);
-	exposureRegistry.register("ngrok", () => new NgrokExposure());
 	exposureRegistry.register("tailscale", () => new TailscaleExposure());
+	exposureRegistry.register("cpolar", () => new CpolarExposure());
+	exposureRegistry.register("ngrok", () => new NgrokExposure());
 }
 
 export interface LocalShareOptions {
@@ -290,11 +307,13 @@ export class LocalShareManager {
 		// — a person asked for a LAN link — so the relay is told to open, and
 		// `listen-scope.ts` attaches the accept-time check that keeps the bind to
 		// networks they run.
+		const staticDir = resolveClientDistDir();
 		this.relay = await startRelayServer({
 			port: this.#port,
 			host: "0.0.0.0",
 			confirmLan: true,
 			rooms: this.#rooms,
+			staticDir,
 			onStatus: this.#onStatus,
 		});
 		// The self-signed cert must cover EVERY current address (LAN + Tailscale)
@@ -306,6 +325,7 @@ export class LocalShareManager {
 			confirmLan: true,
 			tls: { key: cert.keyPem, cert: cert.certPem },
 			rooms: this.#rooms,
+			staticDir,
 			onStatus: this.#onStatus,
 		});
 		const urlsFor = (ip: string): LanShareUrls => ({
@@ -346,6 +366,7 @@ export class LocalShareManager {
 		this.relay = await startRelayServer({
 			port: this.#port,
 			host: "127.0.0.1",
+			staticDir: resolveClientDistDir(),
 			onStatus: this.#onStatus,
 		});
 		this.exposure = exposure;

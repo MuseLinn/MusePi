@@ -75,6 +75,60 @@ function decodedBase64Length(value: string): number {
 }
 
 /**
+ * Sniff common image MIME types from raw magic bytes. Legacy persisted
+ * image slots externalized as `blob:sha256:` strings carry no companion
+ * `mimeType`, and Chromium refuses to decode `data:application/octet-stream`
+ * inside `<img>`.
+ */
+export function sniffImageMimeType(bytes: Uint8Array): string | undefined {
+	if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+		return "image/png";
+	}
+	if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+		return "image/jpeg";
+	}
+	if (
+		bytes.length >= 6 &&
+		bytes[0] === 0x47 &&
+		bytes[1] === 0x49 &&
+		bytes[2] === 0x46 &&
+		bytes[3] === 0x38 &&
+		(bytes[4] === 0x37 || bytes[4] === 0x39) &&
+		bytes[5] === 0x61
+	) {
+		return "image/gif";
+	}
+	if (
+		bytes.length >= 12 &&
+		bytes[0] === 0x52 &&
+		bytes[1] === 0x49 &&
+		bytes[2] === 0x46 &&
+		bytes[3] === 0x46 &&
+		bytes[8] === 0x57 &&
+		bytes[9] === 0x45 &&
+		bytes[10] === 0x42 &&
+		bytes[11] === 0x50
+	) {
+		return "image/webp";
+	}
+	if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
+		return "image/bmp";
+	}
+	if (bytes.length >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+		const brand = String.fromCharCode(bytes[8]!, bytes[9]!, bytes[10]!, bytes[11]!);
+		if (brand === "avif" || brand === "avis") return "image/avif";
+		if (brand === "heic" || brand === "heix" || brand === "mif1") return "image/heic";
+	}
+	if (bytes.length >= 4) {
+		const head = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.length, 256))).trimStart();
+		if (head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"))) {
+			return "image/svg+xml";
+		}
+	}
+	return undefined;
+}
+
+/**
  * Resolve a `blob:sha256:` image src to a data URL through the host attachment
  * capability. Returns the original src unchanged for anything that is not a
  * blob ref, when the host cannot read blobs, or when the blob is gone — the
@@ -108,7 +162,11 @@ export async function resolveBlobImageSrc(
 		}
 		const bytes = decodePages(pages, total);
 		if (!bytes || bytes.length === 0) return src;
-		const resolved = `data:${mimeType ?? "application/octet-stream"};base64,${toBase64(bytes)}`;
+		const effectiveMime =
+			mimeType && mimeType !== "application/octet-stream"
+				? mimeType
+				: (sniffImageMimeType(bytes) ?? "application/octet-stream");
+		const resolved = `data:${effectiveMime};base64,${toBase64(bytes)}`;
 		cache.set(hash, resolved);
 		if (cache.size > CACHE_MAX) {
 			const oldest = cache.keys().next().value;

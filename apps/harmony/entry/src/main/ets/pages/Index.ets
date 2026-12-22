@@ -27,6 +27,7 @@ import { PREF_KEYS, PrefsStore } from '../common/prefs';
 import { fontScaleStepOf, scaledFontSize } from '../common/font-scale';
 import { inkOn } from '../common/contrast';
 import { deleteCredential, getCredential, putCredential } from '../common/credential-store';
+import { LanDiscoveryScanner, NearbyLanHost } from '../common/lan-discovery';
 import { PairError, resolvePairCode } from '../common/pair-code';
 import { WindowState, windowState } from '../common/window-state';
 import { publishCardData } from '../form/EntryFormAbility';
@@ -466,6 +467,8 @@ struct Index {
 	@Local sheetVisible: boolean = false;
 	@Local pairCode: string = '';
 	@Local pairHost: string = '';
+	@Local nearbyHosts: NearbyLanHost[] = [];
+	private lanScanner: LanDiscoveryScanner = new LanDiscoveryScanner();
 	@Local linkUrl: string = '';
 	@Local linkName: string = '';
 	/** Native session switcher: rows fed by the page, one intent sent back. */
@@ -2768,19 +2771,30 @@ struct Index {
 		});
 	}
 
-	/** Page → native: open the pair-code sheet. */
+	/** Page → native: open the pair-code sheet and listen for nearby LAN beacons. */
 	openPairSheet(): void {
 		this.sheetSchemeDark = this.window.themeDark;
 		this.pairCode = '';
 		this.pairHost = this.lastPairHost;
+		this.nearbyHosts = [];
 		this.sheetKind = 'pair';
 		this.sheetVisible = true;
+		this.lanScanner.start((host: NearbyLanHost) => {
+			const exists = this.nearbyHosts.some((item: NearbyLanHost): boolean => item.address === host.address);
+			if (!exists) {
+				this.nearbyHosts = [...this.nearbyHosts, host];
+			}
+			if (this.pairHost.trim() === '') {
+				this.pairHost = `${host.address}:${host.pairPort}`;
+			}
+		});
 	}
 
 	/** Page → native: open the remote-link sheet, empty.
 	 *  The form is a one-shot hand-off: reusing the previous link would look
 	 *  like a pre-filled suggestion and made a mistyped link reappear. */
 	openLinkSheet(): void {
+		this.lanScanner.stop();
 		this.sheetSchemeDark = this.window.themeDark;
 		this.linkUrl = '';
 		this.linkName = '';
@@ -2793,6 +2807,7 @@ struct Index {
 	 *  unreachable host is reported back by the page, and the values have to
 	 *  stay visible to be corrected. */
 	closeConnectSheet(): void {
+		this.lanScanner.stop();
 		this.sheetVisible = false;
 	}
 
@@ -3435,6 +3450,27 @@ struct Index {
 					.onChange((v: string) => {
 						this.pairCode = v;
 					})
+				if (this.nearbyHosts.length > 0) {
+					Flex({ wrap: FlexWrap.Wrap }) {
+						ForEach(this.nearbyHosts, (host: NearbyLanHost) => {
+							Row({ space: 6 }) {
+								Circle({ width: 6, height: 6 })
+									.fill('#34D399')
+								Text(`${host.name} · ${host.address}`)
+									.fontSize(this.nativeFontSize(12))
+									.fontColor(this.sheetSchemeDark ? '#E5E7EB' : '#1F2937')
+							}
+							.padding({ left: 10, right: 10, top: 6, bottom: 6 })
+							.margin({ right: 8, bottom: 6 })
+							.borderRadius(999)
+							.backgroundColor(this.sheetSchemeDark ? '#1F2937' : '#ECFDF5')
+							.onClick(() => {
+								this.pairHost = `${host.address}:${host.pairPort}`;
+							})
+						}, (host: NearbyLanHost): string => host.address)
+					}
+					.width('100%')
+				}
 				TextInput({ placeholder: $r('app.string.sheet_host_hint'), text: this.pairHost })
 					.height(52)
 					.enterKeyType(EnterKeyType.Done)

@@ -16,12 +16,22 @@
  * inside code is never rendered.
  */
 import katex from "katex";
-import "katex/dist/katex.min.css";
 import { blockGlyph } from "@musepi/client-markdown";
 import { t } from "../../i18n/index.js";
 import { escapeHtml } from "./highlight";
 
+let katexCssRequested = false;
+function ensureKatexStyles(): void {
+	if (katexCssRequested || typeof document === "undefined") return;
+	katexCssRequested = true;
+	const link = document.createElement("link");
+	link.rel = "stylesheet";
+	link.href = "./katex/katex.min.css";
+	document.head.appendChild(link);
+}
+
 const renderKatex = (source: string, displayMode: boolean): string => {
+	ensureKatexStyles();
 	try {
 		return katex.renderToString(source, { displayMode, throwOnError: false, strict: false });
 	} catch {

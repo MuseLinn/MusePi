@@ -16,6 +16,7 @@
  */
 
 export type ExposureHealth = "unavailable" | "starting" | "ready" | "degraded" | "stopped";
+export type ExposureAuthState = "authenticated" | "needs_login" | "anonymous";
 
 export interface ExposureCapabilities {
 	/** Peers must install an app; a plain browser link is not enough. */
@@ -41,11 +42,19 @@ export interface ExposureInstallHint {
 export interface ExposureStatus {
 	id: string;
 	health: ExposureHealth;
+	/** Local sign-in / credential state detected during probe (optional). */
+	authState?: ExposureAuthState;
+	/** Human-readable signed-in target (e.g. Tailscale MagicDNS name or bound hostname). */
+	accountLabel?: string;
 	/** Why the exposure is in this state; set for unavailable/degraded. */
 	detail?: string;
 	/** What the user can do next, in one actionable sentence. */
 	hint?: string;
 	install?: ExposureInstallHint;
+	/** True when MusePi can download and manage this binary on demand. */
+	installable?: boolean;
+	/** True when the active binary is managed inside MusePi's local tools directory. */
+	managedBinary?: boolean;
 	/** Public base URL while ready. Cleared the moment the link is revoked. */
 	url?: string;
 }

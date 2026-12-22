@@ -782,21 +782,68 @@ export function HeaderBar({
 						</span>
 					) : (
 						<span className="sh-header-nav">
-							{PANEL_BUTTONS.map(({ panel, icon, title }) => (
-								<button
-									key={panel}
-									type="button"
-									className={iconClass(activePanel === panel)}
-									onClick={() => onSelectPanel(activePanel === panel ? null : panel)}
-									title={t(title)}
-								>
-									{icon}
-								</button>
-							))}
-							{/* Wide toolbar: when there is no sessions sheet to reach
-							 * settings from (single-session host), and on desktop web,
-							 * whose sheet footer — the mobile-only navigation strip —
-							 * does not render at all. */}
+							{/* Wide web toolbar: keep only high-signal workspace/session controls inline
+							 * and tuck secondary panels (scheduled, marketplace, voice, dock) into the
+							 * same grouped panel menu used on compact/mobile shells so the top bar stays
+							 * calm and never crowds the Workspace directory. */}
+							{PANEL_BUTTONS.filter(b => b.panel === "board" || (focusedSessionId !== null && b.panel === "files")).map(
+								({ panel, icon, title }) => (
+									<button
+										key={panel}
+										type="button"
+										className={iconClass(activePanel === panel)}
+										onClick={() => onSelectPanel(activePanel === panel ? null : panel)}
+										title={t(title)}
+									>
+										{icon}
+									</button>
+								),
+							)}
+							<button
+								ref={panelMenu.anchorRef}
+								type="button"
+								className={iconClass(
+									activePanel !== null && activePanel !== "settings" && activePanel !== "board" && activePanel !== "files",
+								)}
+								onClick={() => setPanelMenuOpen(open => !open)}
+								title={t("general.panels")}
+								aria-haspopup="menu"
+								aria-expanded={panelMenuOpen}
+							>
+								<MoreHorizontal size={14} />
+							</button>
+							{panelMenu.renderMenu(
+								<div className="sh-panel-menu-pop" role="menu" aria-label={t("general.panels")}>
+									<div className="sh-switcher-title">{t("general.panels")}</div>
+									{visiblePanelGroups().map((group, groupIndex) => (
+										<div
+											key={groupIndex}
+											className={
+												groupIndex > 0
+													? "sh-panel-menu-group sh-panel-menu-group--sep"
+													: "sh-panel-menu-group"
+											}
+										>
+											{group.map(({ panel, icon, title }) => (
+												<button
+													key={panel}
+													type="button"
+													role="menuitem"
+													className={
+														activePanel === panel
+															? "sh-switcher-item sh-panel-menu-item sh-switcher-item--cur"
+															: "sh-switcher-item sh-panel-menu-item"
+													}
+													onClick={() => togglePanel(panel)}
+												>
+													{icon}
+													<span>{t(title)}</span>
+												</button>
+											))}
+										</div>
+									))}
+								</div>,
+							)}
 							{(sessions == null || !mobile) && (
 								<button
 									type="button"

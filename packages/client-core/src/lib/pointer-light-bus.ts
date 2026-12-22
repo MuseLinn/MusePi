@@ -88,6 +88,7 @@ export const DEFAULT_AUTO_POINTER_LIGHT_SELECTOR = [
 	".gui-update-toast-pane",
 	".gui-btw-card",
 	".gui-suggest-chip",
+	".gui-agent-island-body",
 ].join(", ");
 
 class PointerLightBus {

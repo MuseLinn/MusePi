@@ -105,21 +105,27 @@ describe("right-rail session gating", () => {
 		for (const id of ["git", "trajectory", "review"]) {
 			expect(bot.has(surfaceLabel(id))).toBe(false);
 		}
-		for (const id of ["files", "notes", "browser", "agents"]) {
+		for (const id of ["files", "browser", "agents"]) {
 			expect(bot.has(surfaceLabel(id))).toBe(true);
 		}
+		// `notes` and `review` are secondary surfaces: they fold into the
+		// overflow menu when rail height is tight instead of crowding the primary axis.
+		expect(bot.has(surfaceLabel("notes"))).toBe(false);
 		const workbench = railLabels(renderRail("session-1", "workbench"));
-		for (const id of ["git", "trajectory", "review"]) {
+		for (const id of ["git", "trajectory", "context"]) {
 			expect(workbench.has(surfaceLabel(id))).toBe(true);
 		}
+		expect(workbench.has(surfaceLabel("review"))).toBe(false);
+		expect(workbench.has(surfaceLabel("notes"))).toBe(false);
 	});
 
 	it("keeps workspace surfaces on the welcome scene", () => {
 		const welcome = railLabels(renderRail(null));
 		// `files` is contributed by the file-workspace plugin tab, not the
 		// registry, so this harness only sees the built-in workspace views.
-		for (const id of ["git", "notes", "browser"]) {
+		for (const id of ["git", "browser"]) {
 			expect(welcome.has(surfaceLabel(id))).toBe(true);
 		}
+		expect(welcome.has(surfaceLabel("notes"))).toBe(false);
 	});
 });

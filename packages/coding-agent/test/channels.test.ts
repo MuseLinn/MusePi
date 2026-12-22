@@ -235,6 +235,45 @@ describe("channel registry", () => {
 		expect(after.config.enabled).toBe(false);
 		expect(after.config.token).toBeUndefined();
 	});
+
+	it("persists botId ownership across configure/start and clears it on unlink", async () => {
+		const fake = new FakeAdapter("feishu");
+		const host: ChannelHost = { handleIncoming: async () => {} };
+		const tmp = `${import.meta.dir}/.channels-test-bot-bind.json`;
+		const registry = new ChannelRegistry({
+			configPath: tmp,
+			host,
+			factories: { feishu: () => fake },
+		});
+		registry.configure("feishu", { appId: "cli_123" }, { botId: "xiaozi" });
+		expect(registry.botIdOf("feishu")).toBe("xiaozi");
+		expect(registry.list()[0].botId).toBe("xiaozi");
+
+		const started = await registry.start("feishu", { botId: "xiaozi" });
+		expect(started.botId).toBe("xiaozi");
+
+		// Reassigning botId without changing credentials must not restart the adapter.
+		const startsBefore = fake.started;
+		registry.configure("feishu", {}, { botId: "coder" });
+		expect(registry.botIdOf("feishu")).toBe("coder");
+		expect(fake.started).toBe(startsBefore);
+
+		await registry.unlink("feishu");
+		expect(registry.botIdOf("feishu")).toBeUndefined();
+		expect(registry.list()[0].botId).toBeUndefined();
+	});
+
+	it("routes unbound inbound messages directly to the owning bot session when resolveBotSession is provided", async () => {
+		const ops = mockOps();
+		ops.resolveBotSession = async kind => (kind === "feishu" ? "bot-session-xiaozi" : null);
+		const replies: string[] = [];
+		const h = new ChannelCommandHandler(ops, async (_k, _f, text) => {
+			replies.push(text);
+		});
+		await h.handleIncoming("feishu", "ou_user1", "你好小紫");
+		expect(ops.sent).toEqual([{ sessionId: "bot-session-xiaozi", text: "你好小紫", images: undefined }]);
+		expect(replies).toEqual([]);
+	});
 });
 
 describe("telegram channel adaptation", () => {

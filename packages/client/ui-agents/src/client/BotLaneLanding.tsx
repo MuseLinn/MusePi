@@ -87,7 +87,6 @@ export function BotLaneLanding({
 			 *  a sentence and those choices. */}
 			<h2 className="gui-bot-firstrun-title">{t("agents.botsLandingTitle")}</h2>
 			<p className="gui-bot-firstrun-body">{t("agents.botsLandingBody")}</p>
-			<WelcomeStatsCard rpc={rpc} scene="bot" bots={ordered} />
 			{ordered.length > 0 ? (
 				<div className="gui-bot-landing-faces">
 					{ordered.map(bot => {
@@ -118,6 +117,7 @@ export function BotLaneLanding({
 					})}
 				</div>
 			) : null}
+			<WelcomeStatsCard rpc={rpc} scene="bot" bots={ordered} />
 		</div>
 	);
 }

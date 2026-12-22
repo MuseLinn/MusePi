@@ -10,7 +10,7 @@ import {
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { RpcClient } from "@musepi/client-core";
-import { type TranslationKey, t } from "@musepi/client-core";
+import { SlidingNumber, type TranslationKey, t } from "@musepi/client-core";
 import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
 import { selectLaunchablePanelTabs, selectPanelTabComponent } from "@musepi/client-core/src/lib/slot-core";
 import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine";
@@ -772,9 +772,9 @@ function SortableRailItem({
 					<span className="gui-right-rail-badge gui-right-rail-badge--order" aria-hidden="true">
 						{orderNumber}
 					</span>
-				) : displayBadge ? (
+				) : displayBadge && badgeCount != null ? (
 					<span className="gui-right-rail-badge gui-right-rail-badge--count" aria-hidden="true">
-						{displayBadge}
+						<SlidingNumber value={badgeCount} format={n => (n > 99 ? "99+" : String(n))} />
 					</span>
 				) : null}
 			</button>

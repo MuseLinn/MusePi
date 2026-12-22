@@ -1,4 +1,5 @@
 import { t } from "@musepi/client-core/src/i18n/index.js";
+import { revealImageAnnotation } from "@musepi/client-core/src/lib/image-annotations";
 import type { DisplayContext } from "@musepi/client-core/src/messages/display-context";
 import {
 	browserAnnotationTargetCount,
@@ -7,14 +8,18 @@ import {
 	withDisplayContextComment,
 } from "@musepi/client-core/src/messages/display-context";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
-import { Eye, EyeOff, FileText, Globe2, MessageSquareQuote, X } from "lucide-react";
+import { Eye, EyeOff, FileText, Globe2, Image as ImageIcon, MessageSquareQuote, Pencil, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 
 type QuoteContext = Exclude<DisplayContext, { kind: "attachment-ref" | "bot-message" }>;
+type ImageQuoteContext = Extract<DisplayContext, { kind: "file-quote" }> & {
+	image: NonNullable<Extract<DisplayContext, { kind: "file-quote" }>["image"]>;
+};
+type GroupKind = QuoteContext["kind"] | "image-quote";
 type ContextEntry = { context: QuoteContext; index: number };
 type ContextGroup = {
-	kind: QuoteContext["kind"];
+	kind: GroupKind;
 	label: string;
 	icon: ReactNode;
 	entries: ContextEntry[];
@@ -22,6 +27,141 @@ type ContextGroup = {
 
 function fileName(path: string): string {
 	return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+}
+
+function isImageFileQuote(context: DisplayContext): context is ImageQuoteContext {
+	return context.kind === "file-quote" && context.image !== undefined;
+}
+
+function ImageQuoteGroupList({
+	entries,
+	onRemove,
+	onChange,
+	onJump,
+}: {
+	entries: ContextEntry[];
+	onRemove(index: number): void;
+	onChange(index: number, context: QuoteContext): void;
+	onJump(): void;
+}): ReactNode {
+	const [editingIndex, setEditingIndex] = useState<number | null>(null);
+	const editInputRef = useRef<HTMLInputElement | null>(null);
+	useEffect(() => {
+		if (editingIndex !== null) editInputRef.current?.focus();
+	}, [editingIndex]);
+
+	// Group image region annotations by their owning image attachment (targetPath or path).
+	const buckets: Array<{
+		key: string;
+		label: string;
+		targetPath: string;
+		items: Array<{ context: ImageQuoteContext; index: number }>;
+	}> = [];
+	const byKey = new Map<string, (typeof buckets)[number]>();
+	for (const entry of entries) {
+		if (!isImageFileQuote(entry.context)) continue;
+		const targetPath = entry.context.image.targetPath ?? entry.context.path;
+		const key = targetPath.replace(/\\/g, "/").toLowerCase();
+		let bucket = byKey.get(key);
+		if (!bucket) {
+			bucket = {
+				key,
+				label: fileName(entry.context.path),
+				targetPath,
+				items: [],
+			};
+			byKey.set(key, bucket);
+			buckets.push(bucket);
+		}
+		bucket.items.push({ context: entry.context, index: entry.index });
+	}
+
+	return (
+		<div className="gui-quote-image-groups">
+			{buckets.map(bucket => (
+				<div key={bucket.key} className="gui-quote-image-group">
+					<button
+						type="button"
+						className="gui-quote-image-group-head"
+						title={bucket.label}
+						onClick={() => {
+							revealImageAnnotation(bucket.targetPath);
+							onJump();
+						}}
+					>
+						<ImageIcon size={13} className="gui-quote-image-group-icon" />
+						<span className="gui-quote-image-group-name">{bucket.label}</span>
+						<span className="gui-quote-image-group-count">{bucket.items.length}</span>
+					</button>
+					<div className="gui-quote-image-group-items">
+						{bucket.items.map(({ context, index }) => {
+							const isEditing = editingIndex === index;
+							return (
+								<div key={context.image.id ?? index} className="gui-quote-image-item">
+									{isEditing ? (
+										<input
+											ref={editInputRef}
+											className="gui-quote-image-item-input"
+											value={context.comment ?? ""}
+											placeholder={t("annotation.commentPlaceholder")}
+											onChange={event =>
+												onChange(index, withDisplayContextComment(context, event.target.value))
+											}
+											onKeyDown={event => {
+												if (event.key === "Enter" || event.key === "Escape") {
+													event.preventDefault();
+													setEditingIndex(null);
+												}
+											}}
+											onBlur={() => setEditingIndex(null)}
+										/>
+									) : (
+										<button
+											type="button"
+											className="gui-quote-image-item-body"
+											onClick={() => {
+												revealImageAnnotation(bucket.targetPath, context.image.id);
+												onJump();
+											}}
+										>
+											{context.comment?.trim() || t("annotation.commentPlaceholder")}
+										</button>
+									)}
+									<div className="gui-quote-image-item-actions">
+										<button
+											type="button"
+											className="gui-quote-image-item-btn"
+											title="编辑评论"
+											aria-label="编辑评论"
+											onClick={event => {
+												event.stopPropagation();
+												setEditingIndex(curr => (curr === index ? null : index));
+											}}
+										>
+											<Pencil size={12} />
+										</button>
+										<button
+											type="button"
+											className="gui-quote-image-item-btn"
+											title={t("general.removeQuote")}
+											aria-label={t("general.removeQuote")}
+											onClick={event => {
+												event.stopPropagation();
+												if (editingIndex === index) setEditingIndex(null);
+												onRemove(index);
+											}}
+										>
+											<Trash2 size={12} />
+										</button>
+									</div>
+								</div>
+							);
+						})}
+					</div>
+				</div>
+			))}
+		</div>
+	);
 }
 
 function QuoteEntry({
@@ -162,18 +302,33 @@ function QuoteGroupChip({
 				<span className="gui-quote-chip-count">{group.entries.length}</span>
 			</button>
 			{menu.renderMenu(
-				<div className="gui-quote-popup" role="dialog" aria-label={group.label}>
-					{group.entries.map(entry => (
-						<QuoteEntry
-							key={entry.index}
-							entry={entry}
-							preview={preview === entry.index}
-							focusComment={Boolean(entry.context.comment?.trim())}
-							onPreview={() => onPreview(entry.index)}
-							onRemove={() => onRemove(entry.index)}
-							onChange={context => onChange(entry.index, context)}
+				<div
+					className={`gui-quote-popup${group.kind === "image-quote" ? " gui-quote-popup--image" : ""}`}
+					role="dialog"
+					aria-label={group.label}
+				>
+					{group.kind === "image-quote" ? (
+						<ImageQuoteGroupList
+							entries={group.entries}
+							onRemove={onRemove}
+							onChange={onChange}
+							onJump={() => {
+								if (open) onToggle();
+							}}
 						/>
-					))}
+					) : (
+						group.entries.map(entry => (
+							<QuoteEntry
+								key={entry.index}
+								entry={entry}
+								preview={preview === entry.index}
+								focusComment={Boolean(entry.context.comment?.trim())}
+								onPreview={() => onPreview(entry.index)}
+								onRemove={() => onRemove(entry.index)}
+								onChange={context => onChange(entry.index, context)}
+							/>
+						))
+					)}
 				</div>,
 			)}
 		</>
@@ -189,26 +344,51 @@ export function QuoteCards({
 	onRemove(index: number): void;
 	onChange(index: number, context: DisplayContext): void;
 }): ReactNode {
-	const [openKind, setOpenKind] = useState<QuoteContext["kind"] | null>(null);
+	const [openKind, setOpenKind] = useState<GroupKind | null>(null);
 	const [preview, setPreview] = useState<number | null>(null);
-	const definitions: Array<Pick<ContextGroup, "kind" | "label" | "icon">> = [
-		{ kind: "file-quote", label: t("general.fileReferences"), icon: <FileText size={13} /> },
-		{ kind: "chat-quote", label: t("general.chatReferences"), icon: <MessageSquareQuote size={13} /> },
-		{ kind: "browser-annotation", label: t("general.browserReferences"), icon: <Globe2 size={13} /> },
+	const definitions: Array<Pick<ContextGroup, "kind" | "label" | "icon"> & { match(c: DisplayContext): boolean }> = [
+		{
+			kind: "image-quote",
+			label: "图片批注",
+			icon: <ImageIcon size={13} />,
+			match: isImageFileQuote,
+		},
+		{
+			kind: "file-quote",
+			label: t("general.fileReferences"),
+			icon: <FileText size={13} />,
+			match: c => c.kind === "file-quote" && !c.image,
+		},
+		{
+			kind: "chat-quote",
+			label: t("general.chatReferences"),
+			icon: <MessageSquareQuote size={13} />,
+			match: c => c.kind === "chat-quote",
+		},
+		{
+			kind: "browser-annotation",
+			label: t("general.browserReferences"),
+			icon: <Globe2 size={13} />,
+			match: c => c.kind === "browser-annotation",
+		},
 	];
 	const groups = definitions
 		.map(definition => ({
-			...definition,
-			entries: contexts.flatMap((context, index) => (context.kind === definition.kind ? [{ context, index }] : [])),
+			kind: definition.kind,
+			label: definition.label,
+			icon: definition.icon,
+			entries: contexts.flatMap((context, index) =>
+				definition.match(context) ? [{ context: context as QuoteContext, index }] : [],
+			),
 		}))
 		.filter(group => group.entries.length > 0);
 	useEffect(() => {
-		if (openKind && !contexts.some(context => context.kind === openKind)) {
+		if (openKind && !groups.some(group => group.kind === openKind)) {
 			setOpenKind(null);
 			setPreview(null);
 		}
-	}, [contexts, openKind]);
-	const toggle = (kind: QuoteContext["kind"]): void => {
+	}, [groups, openKind]);
+	const toggle = (kind: GroupKind): void => {
 		setOpenKind(current => (current === kind ? null : kind));
 		setPreview(null);
 	};

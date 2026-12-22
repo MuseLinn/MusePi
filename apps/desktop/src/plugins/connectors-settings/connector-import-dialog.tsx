@@ -116,6 +116,9 @@ export function ConnectorImportDialog({
 				...(skipped > 0 ? { details: t("settings.connectorsImportSkipped", { count: String(skipped) }) } : {}),
 				dedupeKey: "connector:import",
 			});
+			if (imported > 0 && typeof window !== "undefined") {
+				window.dispatchEvent(new CustomEvent("musepi-mcp-servers-changed"));
+			}
 			onImported();
 			onClose();
 		} catch (applyError) {

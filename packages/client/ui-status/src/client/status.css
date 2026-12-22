@@ -2,12 +2,28 @@
  * Old and new strings share one grid cell: a status change never reflows the
  * surrounding layout. Durations/travel read the shared motion tokens; the
  * fallbacks keep hosts that do not load gui-base.css on the same ladder. */
+.gui-status-text {
+	min-width: 0;
+}
+
+.gui-status-text[data-inline="true"] {
+	display: inline-grid;
+	max-width: 100%;
+	vertical-align: bottom;
+}
+
 .gui-status-text-stack {
 	display: grid;
 	align-items: center;
-/* A slot that has to wrap splits its two lines evenly instead of leaving
+	/* A slot that has to wrap splits its two lines evenly instead of leaving
 	 * one orphan word: a status line is short copy, so balance always applies. */
 	text-wrap: balance;
+}
+
+.gui-status-text[data-inline="true"] .gui-status-text-stack {
+	display: inline-grid;
+	overflow: hidden;
+	text-wrap: nowrap;
 }
 
 .gui-status-text-stack > span {
@@ -15,19 +31,34 @@
 	min-width: 0;
 }
 
-.gui-status-text-current {
-	animation: gui-status-in var(--gui-motion-fade-in, 160ms) ease both;
+.gui-status-text[data-inline="true"] .gui-status-text-stack > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-status-text-current[data-entering="true"] {
+	animation: gui-status-in var(--gui-motion-fade-in, 180ms) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .gui-status-text-leaving {
 	pointer-events: none;
-	animation: gui-status-out var(--gui-motion-fade-out, 160ms) ease both;
+	user-select: none;
+	animation: gui-status-out var(--gui-motion-fade-out, 160ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gui-status-text-leaving::before {
+	content: attr(data-text);
+}
+
+.gui-status-text[data-inline="true"] {
+	--gui-status-slide-y: 4px;
 }
 
 @keyframes gui-status-in {
 	from {
 		opacity: 0;
-		transform: translateY(var(--gui-motion-slide-y, 6px));
+		transform: translateY(var(--gui-status-slide-y, var(--gui-motion-slide-y, 6px)));
 	}
 	to {
 		opacity: 1;
@@ -42,7 +73,7 @@
 	}
 	to {
 		opacity: 0;
-		transform: translateY(calc(-1 * var(--gui-motion-slide-y, 6px)));
+		transform: translateY(calc(-1 * var(--gui-status-slide-y, var(--gui-motion-slide-y, 6px))));
 	}
 }
 
@@ -64,4 +95,3 @@
 		display: none;
 	}
 }
-

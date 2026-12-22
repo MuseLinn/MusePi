@@ -21,6 +21,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { type PairRouteTag, parsePairLink, targetFromPairLink } from "@musepi/client-core/src/lib/connection/pair-link";
 import { connectionPresentation } from "@musepi/client-core/src/lib/connection/presentation";
 import type { CatalogHost } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
 import { type ConnectionTarget, stripToken } from "@musepi/client-core/src/lib/connection/targets";
@@ -103,17 +104,82 @@ export function InstanceManagerDialog({
 }): ReactNode {
 	const { catalog, refresh } = useHostCatalog();
 	const [formOpen, setFormOpen] = useState(false);
+	const [pairInput, setPairInput] = useState("");
+	const [inboundDevices, setInboundDevices] = useState<
+		Array<{ id: string; name?: string; kind?: string; active?: boolean }>
+	>([]);
+	const [revokingId, setRevokingId] = useState<string | null>(null);
 	/** Wizard step, reported by the embedded wizard: advancing it changes the
 	 *  dialog's height, so the frame springs instead of snapping. */
 	useEffect(() => {
 		if (!open) return;
 		setFormOpen(false);
-		// The files can change under a long-lived window; opening is the moment
-		// the user expects the list to be current. `refresh` is a dependency
-		// because the hook guarantees its identity is stable (`useCallback` in
-		// `use-host-catalog.ts`, guarded by `test/use-host-catalog-identity`).
+		setPairInput("");
 		refresh();
-	}, [open, refresh]);
+		if (!rpc || !connected) {
+			setInboundDevices([]);
+			return;
+		}
+		let alive = true;
+		void rpc
+			.request<{ devices?: Array<{ id: string; name?: string; kind?: string; active?: boolean }> }>(
+				"remote-access.devices",
+				{},
+			)
+			.then(res => {
+				if (alive) setInboundDevices(Array.isArray(res?.devices) ? res.devices : []);
+			})
+			.catch(() => {
+				if (alive) setInboundDevices([]);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [open, refresh, rpc, connected]);
+
+	const parsedPair = useMemo(() => {
+		if (!pairInput.trim()) return { ok: false as const, error: null as string | null };
+		try {
+			return { ok: true as const, value: parsePairLink(pairInput) };
+		} catch (err) {
+			return { ok: false as const, error: err instanceof Error ? err.message : String(err) };
+		}
+	}, [pairInput]);
+
+	const routeLabel = (tag: PairRouteTag): string => {
+		switch (tag) {
+			case "lan":
+				return t("settings.routeLan");
+			case "tailscale":
+				return t("settings.routeTailscale");
+			case "tunnel":
+				return t("settings.routeTunnel");
+			default:
+				return t("settings.routeDirect");
+		}
+	};
+
+	const acceptQuickPair = (): void => {
+		if (!parsedPair.ok) return;
+		const target = targetFromPairLink(parsedPair.value);
+		onAddTarget(target);
+		onSwitchHost(target);
+		setPairInput("");
+		onClose();
+	};
+
+	const revokeInboundDevice = async (deviceId: string): Promise<void> => {
+		if (!rpc || revokingId) return;
+		setRevokingId(deviceId);
+		try {
+			const res = await rpc.request<{
+				devices?: Array<{ id: string; name?: string; kind?: string; active?: boolean }>;
+			}>("remote-access.revokeDevice", { deviceId });
+			setInboundDevices(prev => (Array.isArray(res?.devices) ? res.devices : prev.filter(d => d.id !== deviceId)));
+		} finally {
+			setRevokingId(null);
+		}
+	};
 
 	// Token-free compare: the live endpoint may carry `?token=` while the
 	// stored row's `url` never does — a raw compare would leave the
@@ -215,10 +281,48 @@ export function InstanceManagerDialog({
 
 					{hosts.length === 0 && <p className="gui-loc-empty">{t("settings.instanceListEmpty")}</p>}
 
-					{/* One primary action per section: the form is what that action
-					 * opens, not a third block competing with the list. Permanently
-					 * open it made the section tall enough to push the other axis
-					 * below the fold at the narrowest supported width. */}
+					{/* Quick-paste pairing bar: paste a musepi://pair link or host URL
+					 * to add and connect in one step without filling network fields. */}
+					{!formOpen && (
+						<div className="mt-2.5 flex flex-col gap-1.5" data-quick-pair-bar="">
+							<div className="flex items-center gap-1.5">
+								<input
+									type="text"
+									className="gui-collab-channel-input min-w-0 flex-1"
+									value={pairInput}
+									placeholder={t("settings.quickPairPlaceholder")}
+									onChange={e => setPairInput(e.target.value)}
+									onKeyDown={e => {
+										if (e.key === "Enter" && parsedPair.ok) acceptQuickPair();
+									}}
+									autoComplete="off"
+								/>
+								{parsedPair.ok && (
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary gui-btn-sm flex-shrink-0"
+										onClick={acceptQuickPair}
+									>
+										{t("settings.quickPairConnect")}
+									</button>
+								)}
+							</div>
+							{parsedPair.ok ? (
+								<p className="text-[11.5px] text-[var(--color-success)]" role="status">
+									{t("settings.quickPairRecognized", {
+										name: parsedPair.value.name,
+										routes: parsedPair.value.routes.map(routeLabel).join(" / "),
+									})}
+								</p>
+							) : parsedPair.error ? (
+								<p className="text-[11.5px] text-[var(--color-danger)]" role="alert">
+									{parsedPair.error}
+								</p>
+							) : null}
+						</div>
+					)}
+
+					{/* One primary action per section: progressive disclosure for SSH / Docker / WSL. */}
 					{!formOpen ? (
 						<button
 							type="button"
@@ -246,6 +350,33 @@ export function InstanceManagerDialog({
 								onCopy={() => {}}
 							/>
 						</>
+					)}
+
+					{/* Calm by default: only render inbound devices when peers are actually connected. */}
+					{inboundDevices.length > 0 && (
+						<div className="mt-4 border-t border-[var(--border)] pt-3" data-inbound-devices="">
+							<div className="mb-1.5 text-[12px] font-medium text-[var(--color-text-muted)]">
+								{t("settings.inboundConnectedDevices")}
+							</div>
+							<ul className="flex flex-col gap-1">
+								{inboundDevices.map(dev => (
+									<li
+										key={dev.id}
+										className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[12.5px]"
+									>
+										<span className="min-w-0 flex-1 truncate">{dev.name || dev.id}</span>
+										<button
+											type="button"
+											className="gui-btn gui-btn-sm"
+											disabled={revokingId === dev.id}
+											onClick={() => void revokeInboundDevice(dev.id)}
+										>
+											{t("settings.revokeDeviceAction")}
+										</button>
+									</li>
+								))}
+							</ul>
+						</div>
 					)}
 				</section>
 			</div>

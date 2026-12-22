@@ -66,6 +66,7 @@ class GlobalDictation {
 		this.ensureDaemon = deps.ensureDaemon;
 		this.log = deps.log ?? (() => {});
 		this.app = deps.app;
+		this.onHandoff = typeof deps.onHandoff === "function" ? deps.onHandoff : null;
 
 		this.dictationTargets = new Map();
 		this.createKeyMonitor = deps.createKeyMonitor;
@@ -590,6 +591,7 @@ class GlobalDictation {
 			}
 			try {
 				await session.typeText("desktop", text, { deliveryMode: "foreground" });
+				this.onHandoff?.(this.window);
 			} finally {
 				if (hasLease) {
 					try {

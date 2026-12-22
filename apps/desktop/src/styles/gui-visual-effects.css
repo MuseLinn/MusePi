@@ -1,0 +1,292 @@
+/*
+ * Batch-1 High-Taste Visual Effects (loaded last in gui.css):
+ *  1. Ambient Receding (`[data-ambient-receding="on"][data-focus-mode="typing|streaming"]`)
+ *  2. Micro-Optical Suite (`[data-micro-optical="on"]`):
+ *     - Subtle monochrome micro-grain texture on dark L1/L2 glass surfaces
+ *     - Fresnel specular rim polish on composer & glass surfaces
+ *     - Semantic Cognitive Aura (`[data-agent-aura="thinking|tool|approval"]`)
+ *     - Optical Token Reveal + tabular-nums on streaming transcript text
+ *     - Scroll-driven glass density tightening on `.gui-transcript[data-top-scroll="true"]`
+ *  3. Circadian Optical Tone (`[data-circadian-tone="on"]`):
+ *     - Restrained 2–5% oklab warm/cool tint shift across time of day
+ *
+ * Every animated effect respects `.gui-motion-off` and `prefers-reduced-motion: reduce`.
+ */
+
+/* ============================================================================
+   1. AMBIENT RECEDING — peripheral chrome gracefully yields during deep focus
+   ============================================================================ */
+:root[data-ambient-receding="on"] .gui-rail,
+:root[data-ambient-receding="on"] .gui-side-keeper > .gui-pane-side,
+:root[data-ambient-receding="on"] [data-contributed-panel] > .gui-pane-side,
+:root[data-ambient-receding="on"] .gui-pane-right--inner,
+:root[data-ambient-receding="on"] .gui-right-rail {
+	transition:
+		opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+		filter 520ms cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 520ms ease;
+}
+
+:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-rail,
+:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-side-keeper > .gui-pane-side,
+:root[data-ambient-receding="on"][data-focus-mode="typing"] [data-contributed-panel] > .gui-pane-side,
+:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-pane-right--inner,
+:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-right-rail {
+	opacity: 0.52;
+	filter: saturate(0.45);
+}
+
+:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-rail,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-side-keeper > .gui-pane-side,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"] [data-contributed-panel] > .gui-pane-side,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-pane-right--inner,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-right-rail {
+	opacity: 0.68;
+	filter: saturate(0.65);
+}
+
+/* Instant wake on hover or keyboard focus inside any receded pane */
+:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-rail:hover,
+:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-rail:focus-within,
+:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-side-keeper > .gui-pane-side:hover,
+:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-side-keeper > .gui-pane-side:focus-within,
+:root[data-ambient-receding="on"][data-focus-mode="typing"] [data-contributed-panel] > .gui-pane-side:hover,
+:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-pane-right--inner:hover,
+:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-pane-right--inner:focus-within,
+:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-right-rail:hover,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-rail:hover,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-side-keeper > .gui-pane-side:hover,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"] [data-contributed-panel] > .gui-pane-side:hover,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-pane-right--inner:hover,
+:root[data-ambient-receding="on"][data-focus-mode="streaming"] .gui-right-rail:hover {
+	opacity: 1;
+	filter: none;
+}
+
+/* ============================================================================
+   2. MICRO-OPTICAL SUITE
+   ============================================================================ */
+
+/* 2.1 Subtle monochrome micro-grain on dark glass surfaces (eliminates banding) */
+:root[data-micro-optical="on"][data-theme="dark"] .gui-float-card,
+:root[data-micro-optical="on"][data-theme="dark"] .gui-page-card,
+:root[data-micro-optical="on"][data-theme="dark"] .gui-settings-surface,
+:root[data-micro-optical="on"][data-theme="dark"] .gui-composer-shell {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.028'/%3E%3C/svg%3E");
+	background-size: 120px 120px;
+}
+
+/* 2.2 Semantic Cognitive Aura on the Composer shell */
+@property --gui-aura-angle {
+	syntax: "<angle>";
+	initial-value: 0deg;
+	inherits: false;
+}
+
+:root[data-micro-optical="on"] .gui-composer-shell {
+	position: relative;
+}
+
+:root[data-micro-optical="on"][data-agent-aura="thinking"] .gui-composer-shell::before,
+:root[data-micro-optical="on"][data-agent-aura="tool"] .gui-composer-shell::before,
+:root[data-micro-optical="on"][data-agent-aura="approval"] .gui-composer-shell::before {
+	content: "";
+	position: absolute;
+	inset: -1px;
+	border-radius: inherit;
+	padding: 1.5px;
+	pointer-events: none;
+	z-index: 4;
+	-webkit-mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	mask-composite: exclude;
+}
+
+:root[data-micro-optical="on"][data-agent-aura="thinking"] .gui-composer-shell::before {
+	background: conic-gradient(
+		from var(--gui-aura-angle),
+		transparent 18%,
+		color-mix(in oklab, var(--color-accent, #3b82f6) 85%, transparent) 48%,
+		color-mix(in oklab, #38bdf8 70%, var(--color-accent, #3b82f6)) 62%,
+		transparent 86%
+	);
+	animation: gui-cognitive-aura-spin 3.8s linear infinite;
+}
+
+:root[data-micro-optical="on"][data-agent-aura="tool"] .gui-composer-shell::before {
+	background: conic-gradient(
+		from var(--gui-aura-angle),
+		transparent 12%,
+		color-mix(in oklab, #38bdf8 92%, transparent) 42%,
+		color-mix(in oklab, #22d3ee 80%, transparent) 56%,
+		transparent 88%
+	);
+	animation: gui-cognitive-aura-spin 1.7s linear infinite;
+}
+
+:root[data-micro-optical="on"][data-agent-aura="approval"] .gui-composer-shell::before {
+	background: linear-gradient(
+		135deg,
+		rgba(245, 158, 11, 0.88),
+		rgba(251, 191, 36, 0.35),
+		rgba(245, 158, 11, 0.88)
+	);
+	animation: gui-cognitive-aura-breathe 2.2s ease-in-out infinite;
+}
+
+@keyframes gui-cognitive-aura-spin {
+	to {
+		--gui-aura-angle: 360deg;
+	}
+}
+
+@keyframes gui-cognitive-aura-breathe {
+	0%,
+	100% {
+		opacity: 0.55;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+/* 2.3 Optical Token Reveal + tabular-nums stability on transcript numbers & streaming blocks */
+:root[data-micro-optical="on"] .gui-transcript .tr-md {
+	font-variant-numeric: tabular-nums;
+}
+
+:root[data-micro-optical="on"][data-agent-aura="thinking"] .gui-transcript .tr-row--assistant:last-of-type .tr-md > :last-child {
+	animation: gui-optical-reveal 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gui-optical-reveal {
+	from {
+		opacity: 0.72;
+		filter: blur(1.2px);
+	}
+	to {
+		opacity: 1;
+		filter: blur(0);
+	}
+}
+
+/* 2.4 Scroll-driven glass density tightening on chat top chrome & bottom composer */
+:root[data-micro-optical="on"] .gui-transcript[data-top-scroll="true"] ~ .gui-chat-fade--top {
+	opacity: 1;
+	transition: opacity 220ms ease;
+}
+
+:root[data-micro-optical="on"] .gui-transcript[data-bottom-scroll="true"] ~ .gui-composer-wrap .gui-composer-shell {
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--glass-rim-hi) 135%, transparent),
+		0 -8px 28px -12px rgba(0, 0, 0, 0.55),
+		var(--glass-card-shadow);
+}
+
+/* ============================================================================
+   3. CIRCADIAN OPTICAL TONE — restrained 2–5% oklab tint shift on dark cards
+   ============================================================================ */
+:root[data-circadian-tone="on"][data-theme="dark"] .gui-float-card,
+:root[data-circadian-tone="on"][data-theme="dark"] .gui-page-card,
+:root[data-circadian-tone="on"][data-theme="dark"] .gui-pane-right--inner,
+:root[data-circadian-tone="on"][data-theme="dark"] .gui-side-keeper > .gui-pane-side,
+:root[data-circadian-tone="on"][data-theme="dark"] .gui-settings-surface {
+	background-color: color-mix(
+		in oklab,
+		var(--glass-card-bg) calc(100% - var(--gui-circadian-strength, 3%)),
+		var(--gui-circadian-tint, #38bdf8) var(--gui-circadian-strength, 3%)
+	);
+}
+
+/* ============================================================================
+   4. CROSS-WINDOW SPATIAL CONTINUITY & PHOTON HANDOFF
+   ============================================================================ */
+:root[data-spatial-continuity="on"] .gui-composer-shell,
+:root[data-spatial-continuity="on"] .gui-tray-menu {
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--glass-rim-hi) 115%, transparent),
+		inset 0 -1px 0 var(--glass-rim-lo),
+		var(--glass-card-shadow);
+}
+
+.gui-photon-handoff-orb {
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 16px;
+	height: 16px;
+	border-radius: 999px;
+	pointer-events: none;
+	z-index: 9999;
+	will-change: transform, opacity;
+	background: radial-gradient(circle, #ffffff 0%, #38bdf8 46%, rgba(59, 130, 246, 0) 76%);
+	box-shadow: 0 0 22px 5px rgba(56, 189, 248, 0.72);
+}
+
+.gui-composer-shell--handoff-pulse {
+	animation: gui-handoff-receive 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gui-handoff-receive {
+	0% {
+		box-shadow:
+			0 0 0 0 rgba(56, 189, 248, 0.55),
+			var(--glass-card-shadow);
+	}
+	45% {
+		box-shadow:
+			0 0 0 10px rgba(56, 189, 248, 0.14),
+			var(--glass-card-shadow);
+	}
+	100% {
+		box-shadow:
+			0 0 0 18px rgba(56, 189, 248, 0),
+			var(--glass-card-shadow);
+	}
+}
+
+/* Smooth auto-peek polish for the floating appearance preview */
+.gui-appearance-sticky-preview {
+	transition:
+		opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		max-height 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-appearance-sticky-preview--peeking {
+	border-color: color-mix(in oklab, var(--color-accent, #3b82f6) 42%, var(--glass-hairline));
+}
+
+/* ============================================================================
+   REDUCED MOTION & HIGH CONTRAST SAFETY
+   ============================================================================ */
+:root.gui-motion-off .gui-composer-shell::before,
+:root.gui-motion-off .gui-transcript .tr-row--assistant:last-of-type .tr-md > :last-child {
+	animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-composer-shell::before,
+	.gui-transcript .tr-row--assistant:last-of-type .tr-md > :last-child {
+		animation: none !important;
+	}
+	:root[data-ambient-receding="on"] .gui-rail,
+	:root[data-ambient-receding="on"] .gui-side-keeper > .gui-pane-side,
+	:root[data-ambient-receding="on"] .gui-pane-right--inner {
+		transition: none !important;
+	}
+}
+
+@media (prefers-contrast: more) {
+	:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-rail,
+	:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-side-keeper > .gui-pane-side,
+	:root[data-ambient-receding="on"][data-focus-mode="typing"] .gui-pane-right--inner {
+		opacity: 0.85;
+		filter: none;
+	}
+}

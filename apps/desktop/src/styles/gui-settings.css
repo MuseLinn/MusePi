@@ -3250,52 +3250,143 @@
 .gui-dialog.gui-collab-dialog {
 	display: flex;
 	flex-direction: column;
-	width: min(1040px, 94vw);
-	height: auto;
-	max-height: 84vh;
-	border-radius: var(--radius-xl);
-	border: 1px solid var(--border);
-	background: var(--color-surface);
+	width: min(588px, 92vw);
+	/* Fixed dialog height keeps the outer glass frame rock-steady when switching
+	 * tabs while comfortably fitting the portal stage + all 4 network cards
+	 * without clipping or a vertical scrollbar on standard desktop viewports. */
+	height: min(676px, 88vh);
+	max-height: 90vh;
+	border-radius: 22px;
+	border: 1px solid color-mix(in oklab, var(--border) 82%, var(--color-text) 12%);
+	background: color-mix(in oklab, var(--color-surface) 94%, var(--color-surface-raised));
 	box-shadow:
-		inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
-		0 0 0 1px rgba(0, 0, 0, 0.36),
-		0 20px 60px rgba(0, 0, 0, 0.5);
+		inset 0 1px 0 0 rgba(255, 255, 255, 0.3),
+		0 0 0 1px rgba(0, 0, 0, 0.06),
+		0 28px 72px -16px rgba(0, 0, 0, 0.3);
 	overflow: hidden;
 }
 
-/* The morph wrapper is a block by default, which silently disables the
- * scroller's `flex: 1 1 auto`: the two columns then grow past `max-height`
- * and the dialog clips them, so nothing below the fold is reachable (the
- * start action sat there). It must continue the dialog's flex column for the
- * body to shrink and scroll. */
+/* Keep the morph wrapper locked to the dialog's fixed height so tab switches
+ * crossfade cleanly inside a steady frame instead of springing vertically. */
 .gui-dialog.gui-collab-dialog > .gui-dialog-morph {
 	display: flex;
+	flex: 1 1 auto;
 	flex-direction: column;
+	height: 100%;
 	min-height: 0;
 	overflow: hidden;
 }
 
+.gui-collab-dialog-head {
+	padding: 16px 20px 10px;
+	border-bottom: 0;
+	gap: 12px;
+}
+
+.gui-collab-head-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	border-radius: 10px;
+	background: linear-gradient(
+		135deg,
+		color-mix(in oklab, var(--gui-prism-s0, var(--color-accent)) 18%, var(--color-surface-raised)),
+		color-mix(in oklab, var(--gui-prism-s2, var(--color-accent)) 10%, var(--color-surface))
+	);
+	color: var(--color-accent);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.45),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 22%, transparent);
+}
+
 .gui-collab-dialog-title {
 	margin: 0;
-	font-size: var(--ui-font-size-lg);
-	font-weight: 600;
+	font-size: 15.5px;
+	font-weight: 650;
+	letter-spacing: -0.015em;
+}
+
+.gui-portal-head-right {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+/* Liquid-glass segmented switcher */
+.gui-portal-tabs {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised) 82%, var(--color-surface));
+	box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.gui-portal-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 12px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	font-weight: 560;
+	cursor: pointer;
+	transition:
+		background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+		color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-portal-tab:hover:not([data-active="true"]) {
+	color: var(--color-text);
+}
+
+.gui-portal-tab[data-active="true"] {
+	background: var(--color-surface);
+	color: var(--color-text);
+	font-weight: 620;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.6),
+		0 1px 3px rgba(0, 0, 0, 0.08),
+		0 0 0 1px color-mix(in oklab, var(--border) 75%, transparent);
+}
+
+.gui-portal-tab-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+	font-size: 10.5px;
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
 }
 
 /* The body is the only scroller; the footer is a sibling, so the state's one
  * decisive action never scrolls out of reach. */
 .gui-collab-frame {
-	--edge-blur-size: 26px;
+	--edge-blur-size: 20px;
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;
 	min-height: 0;
+	border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
 }
 
-/* The capability's model line: one sentence, above the scroller so it explains
- * both columns without repeating either of them. */
 .gui-collab-lede {
 	margin: 0;
-	padding: 10px 22px 0;
+	padding: 0 20px 12px;
 	font-size: 12px;
 	line-height: 1.5;
 	color: var(--color-text-muted);
@@ -3304,9 +3395,7 @@
 .gui-collab-grid {
 	display: grid;
 	flex: 1 1 auto;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	/* Both columns take the body's height: the divider between them must reach
-	 * the footer instead of stopping where the shorter column's content does. */
+	grid-template-columns: minmax(0, 1fr);
 	align-items: stretch;
 	gap: 0;
 	min-height: 0;
@@ -3321,35 +3410,521 @@
 	justify-content: space-between;
 	gap: 12px;
 	flex: 0 0 auto;
-	padding: 10px 20px;
-	border-top: 1px solid var(--border);
-	background: var(--color-surface);
+	padding: 12px 20px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised) 56%, var(--color-surface));
 }
 
 .gui-collab-foot-action {
 	justify-content: center;
-	min-width: 132px;
-	min-height: 34px;
+	min-width: 138px;
+	min-height: 36px;
+	padding-inline: 18px;
+	border-radius: 11px;
+	font-weight: 600;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.25),
+		0 6px 18px -6px color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+@keyframes gui-portal-pane-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
 }
 
 .gui-collab-col {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	padding: 18px 22px;
+	gap: 14px;
+	padding: 18px 20px 20px;
 	min-width: 0;
+	animation: gui-portal-pane-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.gui-collab-col:first-child {
-	border-right: 1px solid var(--border);
+.gui-collab-channel-col {
+	background: transparent;
+}
+
+/* ── Signal Portal Hero Stage (WebGL Fluid Prism Orb + 3D Orbits) ──────── */
+
+@keyframes gui-portal-orbit-a {
+	from {
+		transform: rotateX(70deg) rotateY(-18deg) rotateZ(0deg);
+	}
+	to {
+		transform: rotateX(70deg) rotateY(-18deg) rotateZ(360deg);
+	}
+}
+
+@keyframes gui-portal-orbit-b {
+	from {
+		transform: rotateX(68deg) rotateY(24deg) rotateZ(360deg);
+	}
+	to {
+		transform: rotateX(68deg) rotateY(24deg) rotateZ(0deg);
+	}
+}
+
+@keyframes gui-portal-breathe {
+	0%, 100% {
+		transform: scale(1);
+		opacity: 0.62;
+	}
+	50% {
+		transform: scale(1.1);
+		opacity: 0.92;
+	}
+}
+
+.gui-portal-stage {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 14px 18px 14px;
+	border-radius: 18px;
+	border: 1px solid color-mix(in oklab, #2dd4bf 26%, var(--border));
+	background:
+		radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--color-text) 5%, transparent) 1px, transparent 1px),
+		linear-gradient(
+			180deg,
+			color-mix(in oklab, var(--color-surface-raised) 72%, var(--color-surface)),
+			var(--color-surface)
+		);
+	background-size: 20px 20px, 100% 100%;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.2),
+		0 12px 32px -16px rgba(15, 23, 42, 0.28);
+	overflow: hidden;
+	cursor: pointer;
+	user-select: none;
+	transition:
+		padding 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+		gap 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-portal-prism-bar {
+	position: absolute;
+	inset: 0 14% auto;
+	height: 1px;
+	background: linear-gradient(
+		90deg,
+		transparent,
+		rgba(45, 212, 191, 0.7),
+		rgba(56, 189, 248, 0.85),
+		rgba(167, 139, 250, 0.78),
+		rgba(251, 146, 60, 0.55),
+		transparent
+	);
+	opacity: 0.85;
+	pointer-events: none;
+}
+
+/* Dual ambient light blobs use pure background-color + transform so CSS
+ * smoothly interpolates every mode & state transition at 60fps (no gradient snap). */
+.gui-portal-ambient {
+	position: absolute;
+	width: 240px;
+	height: 170px;
+	border-radius: 50%;
+	filter: blur(52px);
+	opacity: 0.34;
+	pointer-events: none;
+	will-change: background-color, transform;
+	transition:
+		background-color 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+		transform 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 0.55s ease;
+}
+
+.gui-portal-ambient--a {
+	top: -42px;
+	left: 6%;
+	background-color: #2dd4bf;
+	transform: translate3d(0, 0, 0);
+}
+
+.gui-portal-ambient--b {
+	top: -28px;
+	right: 6%;
+	background-color: #8b5cf6;
+	transform: translate3d(0, 0, 0);
+}
+
+.gui-portal-stage[data-mode="cloudflared"] {
+	border-color: color-mix(in oklab, #38bdf8 30%, var(--border));
+}
+.gui-portal-stage[data-mode="cloudflared"] .gui-portal-ambient--a {
+	background-color: #38bdf8;
+	transform: translate3d(18px, 6px, 0) scale(1.06);
+}
+.gui-portal-stage[data-mode="cloudflared"] .gui-portal-ambient--b {
+	background-color: #fb923c;
+	transform: translate3d(-14px, 8px, 0) scale(1.04);
+}
+
+.gui-portal-stage[data-mode="tailscale"] {
+	border-color: color-mix(in oklab, #a78bfa 32%, var(--border));
+}
+.gui-portal-stage[data-mode="tailscale"] .gui-portal-ambient--a {
+	background-color: #a78bfa;
+	transform: translate3d(12px, -4px, 0) scale(1.05);
+}
+.gui-portal-stage[data-mode="tailscale"] .gui-portal-ambient--b {
+	background-color: #34d399;
+	transform: translate3d(-18px, 4px, 0) scale(1.06);
+}
+
+.gui-portal-stage[data-mode="cpolar"] {
+	border-color: color-mix(in oklab, #f97316 32%, var(--border));
+}
+.gui-portal-stage[data-mode="cpolar"] .gui-portal-ambient--a {
+	background-color: #f97316;
+	transform: translate3d(14px, 4px, 0) scale(1.06);
+}
+.gui-portal-stage[data-mode="cpolar"] .gui-portal-ambient--b {
+	background-color: #fbbf24;
+	transform: translate3d(-14px, -6px, 0) scale(1.05);
+}
+
+.gui-portal-stage[data-mode="other"] {
+	border-color: color-mix(in oklab, #e879f9 28%, var(--border));
+}
+.gui-portal-stage[data-mode="other"] .gui-portal-ambient--a {
+	background-color: #e879f9;
+	transform: translate3d(10px, 6px, 0);
+}
+.gui-portal-stage[data-mode="other"] .gui-portal-ambient--b {
+	background-color: #38bdf8;
+	transform: translate3d(-10px, -4px, 0);
+}
+
+.gui-portal-stage[data-compact="true"] {
+	flex-direction: row;
+	justify-content: flex-start;
+	gap: 12px;
+	padding: 10px 16px;
+	border-color: color-mix(in oklab, #34d399 34%, var(--border));
+}
+.gui-portal-stage[data-compact="true"] .gui-portal-ambient--a {
+	background-color: #34d399;
+	transform: translate3d(-24px, 12px, 0) scale(0.95);
+	opacity: 0.38;
+}
+.gui-portal-stage[data-compact="true"] .gui-portal-ambient--b {
+	background-color: #38bdf8;
+	transform: translate3d(10px, 14px, 0) scale(0.92);
+	opacity: 0.28;
+}
+
+.gui-portal-stage[data-compact="true"] .gui-portal-orb-shell {
+	transform: scale(0.64);
+	margin: -20px -16px;
+}
+
+.gui-portal-stage[data-compact="true"] .gui-portal-stage-copy {
+	align-items: flex-start;
+	text-align: left;
+}
+
+.gui-portal-stage[data-state="error"],
+.gui-portal-stage[data-state="degraded"] {
+	border-color: color-mix(in oklab, #f59e0b 42%, var(--border));
+}
+.gui-portal-stage[data-state="error"] .gui-portal-ambient--a,
+.gui-portal-stage[data-state="degraded"] .gui-portal-ambient--a {
+	background-color: #f59e0b;
+	opacity: 0.38;
+}
+.gui-portal-stage[data-state="error"] .gui-portal-ambient--b,
+.gui-portal-stage[data-state="degraded"] .gui-portal-ambient--b {
+	background-color: #f43f5e;
+	opacity: 0.3;
+}
+
+.gui-portal-aura {
+	position: absolute;
+	inset: -24% 8% auto;
+	height: 150px;
+	background: conic-gradient(
+		from 60deg,
+		rgba(45, 212, 191, 0.24),
+		rgba(56, 189, 248, 0.24),
+		rgba(139, 92, 246, 0.24),
+		rgba(244, 114, 182, 0.18),
+		rgba(251, 191, 36, 0.18),
+		rgba(45, 212, 191, 0.24)
+	);
+	filter: blur(42px);
+	opacity: 0.72;
+	pointer-events: none;
+	animation: gui-portal-breathe 5.5s ease-in-out infinite;
+}
+
+.gui-portal-stage[data-state="error"] .gui-portal-aura,
+.gui-portal-stage[data-state="degraded"] .gui-portal-aura {
+	background: radial-gradient(circle, rgba(245, 158, 11, 0.28), rgba(244, 63, 94, 0.16) 55%, transparent 75%);
+}
+
+.gui-portal-orb-shell {
+	position: relative;
+	display: grid;
+	place-items: center;
+	z-index: 1;
+	perspective: 420px;
+	flex-shrink: 0;
+	transition:
+		transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+		margin 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-portal-tilt-rig {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	transform-style: preserve-3d;
+	transform: rotateX(var(--portal-tilt-x, 0deg)) rotateY(var(--portal-tilt-y, 0deg));
+	will-change: transform;
+}
+
+.gui-portal-sphere-canvas {
+	position: relative;
+	z-index: 2;
+	display: block;
+	pointer-events: none;
+}
+
+.gui-portal-sphere-fallback {
+	position: relative;
+	z-index: 2;
+	width: 66%;
+	height: 66%;
+	border-radius: 50%;
+	box-shadow:
+		inset -6px -8px 16px rgba(15, 23, 42, 0.45),
+		inset 4px 4px 12px rgba(255, 255, 255, 0.42),
+		0 0 28px rgba(56, 189, 248, 0.32),
+		0 0 44px rgba(139, 92, 246, 0.2);
+	transition: background 0.35s ease;
+}
+
+.gui-portal-orbit-3d {
+	position: absolute;
+	inset: -6px;
+	border-radius: 50%;
+	border: 1px solid rgba(148, 163, 184, 0.26);
+	pointer-events: none;
+	transform-style: preserve-3d;
+}
+
+.gui-portal-orbit-3d--a {
+	z-index: 3;
+	border-color: rgba(56, 189, 248, 0.4);
+	animation: gui-portal-orbit-a 11s linear infinite;
+}
+
+.gui-portal-orbit-3d--b {
+	inset: 2px;
+	z-index: 1;
+	border-color: rgba(167, 139, 250, 0.36);
+	animation: gui-portal-orbit-b 15s linear infinite;
+}
+
+.gui-portal-orb-shell[data-state="starting"] .gui-portal-orbit-3d--a {
+	animation-duration: 3.4s;
+}
+
+.gui-portal-orb-shell[data-state="starting"] .gui-portal-orbit-3d--b {
+	animation-duration: 4.8s;
+}
+
+.gui-portal-comet {
+	position: absolute;
+	top: -3px;
+	left: 50%;
+	width: 6px;
+	height: 6px;
+	margin-left: -3px;
+	border-radius: 50%;
+	background: #7dd3fc;
+	box-shadow: 0 0 10px 2px rgba(56, 189, 248, 0.85);
+}
+
+.gui-portal-comet--b {
+	background: #c4b5fd;
+	box-shadow: 0 0 10px 2px rgba(167, 139, 250, 0.85);
+}
+
+.gui-portal-orb-shell[data-state="error"] .gui-portal-orbit-3d--a,
+.gui-portal-orb-shell[data-state="degraded"] .gui-portal-orbit-3d--a {
+	border-color: rgba(251, 191, 36, 0.42);
+}
+
+.gui-portal-orb-shell[data-state="error"] .gui-portal-comet,
+.gui-portal-orb-shell[data-state="degraded"] .gui-portal-comet {
+	background: #fbbf24;
+	box-shadow: 0 0 10px 2px rgba(245, 158, 11, 0.8);
+}
+
+.gui-portal-stage-copy {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 5px;
+	text-align: center;
+}
+
+.gui-portal-stage-title {
+	margin: 0;
+	font-size: 14.5px;
+	font-weight: 650;
+	letter-spacing: -0.015em;
+	color: var(--color-text);
+}
+
+.gui-portal-scope-pill {
+	display: inline-flex;
+	align-items: center;
+	margin: 0;
+	padding: 3px 10px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
+	background: color-mix(in oklab, var(--color-surface) 80%, transparent);
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+@keyframes gui-portal-nearby-pulse {
+	0%, 100% {
+		box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
+	}
+	60% {
+		box-shadow: 0 0 0 6px rgba(52, 211, 153, 0);
+	}
+}
+
+.gui-portal-nearby-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	padding: 3px 10px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in oklab, #34d399 38%, var(--border));
+	background: color-mix(in oklab, #10b981 12%, var(--color-surface));
+	font-size: 11.5px;
+	color: var(--color-text);
+}
+
+.gui-portal-nearby-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: #34d399;
+	flex-shrink: 0;
+	animation: gui-portal-nearby-pulse 2.2s ease-out infinite;
+}
+
+.gui-collab-recovery[data-rate-limited="true"] {
+	border-color: color-mix(in oklab, #d97706 40%, var(--border));
+	background: color-mix(in oklab, #f59e0b 9%, var(--color-surface));
+}
+
+.gui-collab-recovery[data-rate-limited="true"] > svg {
+	color: #d97706;
+}
+
+.gui-collab-recovery-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.gui-portal-inline-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 12px;
+	border-radius: 12px;
+	border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised) 64%, var(--color-surface));
+	animation: gui-portal-panel-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gui-portal-panel-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.gui-portal-inline-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.gui-portal-inline-note {
+	margin: 0;
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	flex: 1 1 200px;
+}
+
+.gui-portal-inline-error {
+	margin: 0;
+	font-size: 11.5px;
+	color: #f59e0b;
+}
+
+.gui-portal-inline-fields {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-portal-inline-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-portal-aura,
+	.gui-portal-orbit-3d,
+	.gui-portal-nearby-dot,
+	.gui-collab-col {
+		animation: none;
+	}
 }
 
 .gui-collab-col-head {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	font-size: 14px;
-	font-weight: 600;
+	font-size: 13.5px;
+	font-weight: 650;
+	letter-spacing: -0.01em;
 }
 
 .gui-collab-col-head h2 {
@@ -3676,22 +4251,78 @@
 	color: var(--color-text-muted);
 }
 
-/* What is being shared is a fact with consequences, but it is a fact, not a
- * heading: a faint label gives it structure so the sentence stops competing
- * with the section title above it. */
+/* Guided 3-step micro-flow so first-time users grasp the sequence in <1s */
+.gui-collab-steps {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 11.5px;
+	color: var(--color-text-faint);
+}
+
+.gui-collab-steps > li {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.gui-collab-steps > li > span {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 17px;
+	height: 17px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 600;
+	background: var(--color-surface-raised);
+	border: 1px solid var(--border);
+	color: var(--color-text-muted);
+}
+
+.gui-collab-steps > li[data-active="true"] {
+	color: var(--color-text);
+	font-weight: 500;
+}
+
+.gui-collab-steps > li[data-active="true"] > span {
+	background: var(--color-accent);
+	border-color: var(--color-accent);
+	color: #fff;
+}
+
+.gui-collab-step-sep {
+	opacity: 0.45;
+	font-size: 12px;
+}
+
+/* What is being shared is a fact with consequences: render as a crisp metadata pill */
 .gui-collab-scope-row {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	gap: 8px;
 	margin: 0;
-	font-size: 12px;
-	line-height: 1.5;
+	padding: 8px 11px;
+	border-radius: 10px;
+	border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised) 65%, transparent);
+	font-size: 11.5px;
+	line-height: 1.45;
 }
 
 .gui-collab-scope-label {
 	flex: 0 0 auto;
-	font-size: 11px;
-	color: var(--color-text-faint);
+	padding: 1px 6px;
+	border-radius: 5px;
+	background: var(--color-surface);
+	border: 1px solid var(--border);
+	font-size: 10.5px;
+	font-weight: 500;
+	color: var(--color-text-muted);
 }
 
 .gui-collab-scope-value {
@@ -3715,7 +4346,8 @@
 .gui-collab-group-head > span {
 	font-size: 12px;
 	font-weight: 600;
-	color: var(--color-text);
+	color: var(--color-text-muted);
+	letter-spacing: 0.01em;
 }
 
 .gui-collab-recheck {
@@ -3725,38 +4357,94 @@
 }
 
 .gui-collab-exposure-list {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+}
+
+/* 5 exposures (LAN + 4 remote tunnels): LAN spans full top row, leaving a balanced 2x2 tunnel grid below. */
+.gui-collab-exposure-list:has(.gui-collab-exposure:nth-child(5)) .gui-collab-exposure:first-child {
+	grid-column: 1 / -1;
+}
+
+@media (max-width: 520px) {
+	.gui-collab-exposure-list {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 
 .gui-collab-exposure {
 	overflow: hidden;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-xl);
-	background: transparent;
+	border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
+	border-radius: 14px;
+	background: color-mix(in oklab, var(--color-surface) 92%, var(--color-surface-raised));
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.35),
+		0 1px 2px rgba(0, 0, 0, 0.03);
 	transition:
-		border-color var(--transition-fast),
-		background-color var(--transition-fast);
+		transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+		background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 0.2s ease;
 }
 
-/* The chosen path must outweigh an optional prerequisite card: an accent tint
- * and border, not a hairline that reads like the three untouched rows. */
+.gui-collab-exposure[data-health="unavailable"]:not([data-selected="true"]) {
+	opacity: 0.72;
+	background: color-mix(in oklab, var(--color-surface-raised) 42%, var(--color-surface));
+}
+
+/* Mode-matched prism elevation: each path echoes its portal orb palette smoothly. */
 .gui-collab-exposure[data-selected="true"] {
-	border-color: var(--color-accent);
-	background: color-mix(in oklab, var(--color-accent) 7%, transparent);
+	transform: translateY(-1px);
+	border-color: color-mix(in oklab, #2dd4bf 50%, #8b5cf6 30%);
+	background-color: color-mix(in oklab, #2dd4bf 8%, var(--color-surface));
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.24),
+		0 0 0 1px rgba(45, 212, 191, 0.18),
+		0 10px 22px -10px rgba(45, 212, 191, 0.28);
+}
+
+.gui-collab-exposure[data-mode="cloudflared"][data-selected="true"] {
+	border-color: color-mix(in oklab, #38bdf8 54%, #fb923c 32%);
+	background-color: color-mix(in oklab, #38bdf8 8%, var(--color-surface));
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.24),
+		0 0 0 1px rgba(56, 189, 248, 0.2),
+		0 10px 22px -10px rgba(56, 189, 248, 0.28);
+}
+
+.gui-collab-exposure[data-mode="tailscale"][data-selected="true"] {
+	border-color: color-mix(in oklab, #a78bfa 54%, #34d399 30%);
+	background-color: color-mix(in oklab, #a78bfa 8%, var(--color-surface));
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.24),
+		0 0 0 1px rgba(167, 139, 250, 0.2),
+		0 10px 22px -10px rgba(167, 139, 250, 0.28);
+}
+
+.gui-collab-exposure[data-mode="cpolar"][data-selected="true"] {
+	border-color: color-mix(in oklab, #f97316 54%, #fbbf24 32%);
+	background-color: color-mix(in oklab, #f97316 8%, var(--color-surface));
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.24),
+		0 0 0 1px rgba(249, 115, 22, 0.2),
+		0 10px 22px -10px rgba(249, 115, 22, 0.28);
 }
 
 .gui-collab-exposure:hover:not([data-selected="true"]) {
-	background: var(--color-surface-raised);
+	transform: translateY(-1px);
+	border-color: color-mix(in oklab, var(--border) 55%, var(--color-text) 24%);
+	background-color: var(--color-surface-raised);
+	opacity: 1;
 }
 
 .gui-collab-exposure-row {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	gap: 10px;
 	width: 100%;
-	padding: 11px 12px;
+	padding: 9px 12px;
 	border: 0;
 	background: transparent;
 	color: inherit;
@@ -3764,16 +4452,57 @@
 	cursor: pointer;
 }
 
+.gui-collab-exposure-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	flex: 0 0 auto;
+	border-radius: 10px;
+	background-color: var(--color-surface-raised);
+	border: 1px solid var(--border);
+	color: var(--color-text-muted);
+	transition:
+		background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+		color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-collab-exposure[data-selected="true"] .gui-collab-exposure-icon {
+	background-color: rgba(45, 212, 191, 0.16);
+	border-color: rgba(45, 212, 191, 0.38);
+	color: #2dd4bf;
+}
+
+.gui-collab-exposure[data-mode="cloudflared"][data-selected="true"] .gui-collab-exposure-icon {
+	background-color: rgba(56, 189, 248, 0.16);
+	border-color: rgba(56, 189, 248, 0.38);
+	color: #38bdf8;
+}
+
+.gui-collab-exposure[data-mode="tailscale"][data-selected="true"] .gui-collab-exposure-icon {
+	background-color: rgba(167, 139, 250, 0.16);
+	border-color: rgba(167, 139, 250, 0.38);
+	color: #a78bfa;
+}
+
+.gui-collab-exposure[data-mode="cpolar"][data-selected="true"] .gui-collab-exposure-icon {
+	background-color: rgba(249, 115, 22, 0.16);
+	border-color: rgba(249, 115, 22, 0.38);
+	color: #fb923c;
+}
+
 .gui-collab-radio {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 14px;
-	height: 14px;
+	width: 16px;
+	height: 16px;
 	flex: 0 0 auto;
-	margin-top: 1px;
-	border: 1px solid var(--border);
+	border: 1.5px solid color-mix(in oklab, var(--border) 65%, var(--color-text) 25%);
 	border-radius: 50%;
+	transition: border-color var(--transition-fast);
 }
 
 .gui-collab-radio[data-on="true"] {
@@ -3781,8 +4510,8 @@
 }
 
 .gui-collab-radio[data-on="true"] > span {
-	width: 6px;
-	height: 6px;
+	width: 8px;
+	height: 8px;
 	border-radius: 50%;
 	background: var(--color-accent);
 }
@@ -3791,14 +4520,44 @@
 	display: flex;
 	flex: 1;
 	flex-direction: column;
-	gap: 3px;
+	gap: 4px;
 	min-width: 0;
+}
+
+.gui-collab-exposure-top {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
 }
 
 .gui-collab-exposure-name {
 	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.gui-collab-health-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 1.5px 7px;
+	border-radius: 999px;
+	font-size: 10.5px;
 	font-weight: 500;
 	line-height: 1.35;
+	background: var(--color-surface-raised);
+	color: var(--color-text-muted);
+}
+
+.gui-collab-health-pill[data-health="ready"] {
+	background: color-mix(in oklab, var(--color-ok) 12%, transparent);
+	color: color-mix(in oklab, var(--color-ok) 85%, var(--color-text));
+}
+
+.gui-collab-health-pill[data-health="degraded"] {
+	background: color-mix(in oklab, #d97706 12%, transparent);
+	color: #b45309;
 }
 
 .gui-collab-exposure-state {
@@ -4112,15 +4871,17 @@
 .gui-collab-qr {
 	display: flex;
 	justify-content: center;
-	padding: 4px 0;
+	padding: 8px 0 4px;
 }
 
 .gui-collab-qr canvas {
-	width: 184px;
-	height: 184px;
-	border-radius: var(--radius-lg);
+	width: 192px;
+	height: 192px;
+	padding: 10px;
+	border-radius: 16px;
 	border: 1px solid var(--border);
 	background: #fff;
+	box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.14);
 }
 
 .gui-collab-actions {
@@ -4153,8 +4914,10 @@
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	padding-top: 14px;
-	border-top: 1px solid var(--border);
+	padding: 12px 14px;
+	border-radius: 12px;
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, var(--color-surface));
 }
 
 .gui-collab-pair-title,
@@ -4169,6 +4932,15 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
+}
+
+.gui-collab-pair-code {
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 22px;
+	font-weight: 700;
+	letter-spacing: 0.22em;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text);
 }
 
 .gui-collab-channels {
@@ -4211,6 +4983,24 @@
 	margin-top: 10px;
 }
 
+.gui-collab-bot-callout {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	padding: 9px 11px;
+	border-radius: 10px;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 20%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 6%, var(--color-surface));
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}
+
+.gui-collab-bot-callout > svg {
+	margin-top: 2px;
+	color: var(--color-accent);
+}
+
 .gui-collab-bots {
 	display: flex;
 	flex-direction: column;
@@ -4218,18 +5008,38 @@
 	margin: 0;
 	padding: 0;
 	list-style: none;
+	border-radius: 14px;
+	border: 1px solid var(--border);
+	background: var(--color-surface);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+	overflow: hidden;
 }
 
 .gui-collab-bot-wrap + .gui-collab-bot-wrap {
-	border-top: 1px solid var(--border);
+	position: relative;
+}
+
+.gui-collab-bot-wrap + .gui-collab-bot-wrap::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 56px;
+	right: 14px;
+	height: 1px;
+	background: var(--border);
 }
 
 .gui-collab-bot {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	min-height: 62px;
-	padding: 10px 2px;
+	min-height: 58px;
+	padding: 10px 14px;
+	transition: background-color var(--transition-fast);
+}
+
+.gui-collab-bot:hover {
+	background: color-mix(in oklab, var(--color-surface-raised) 65%, transparent);
 }
 
 .gui-collab-bot-copy {
@@ -4240,13 +5050,13 @@
 .gui-collab-bot-title {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 7px;
 	font-size: 13px;
-	font-weight: 500;
+	font-weight: 600;
 }
 
 .gui-collab-bot-status {
-	margin-top: 3px;
+	margin-top: 2px;
 	overflow: hidden;
 	font-size: 11px;
 	line-height: 1.4;
@@ -4268,23 +5078,36 @@
 	padding-inline: 7px;
 }
 
-.gui-collab-bot-ico {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 30px;
-	height: 30px;
-	flex-shrink: 0;
-	border-radius: var(--radius-lg);
-	color: #fff;
+/* Official squircle brand badges shared by RemoteAccessDialog & BotChannelsPane */
+.gui-channel-brand-ico {
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.25),
+		0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
-.gui-collab-bot-ico--discord { background: #5865f2; }
-.gui-collab-bot-ico--wechat { background: #07c160; }
-.gui-collab-bot-ico--feishu { background: #3370ff; }
-.gui-collab-bot-ico--lark { background: #00d6b9; }
-.gui-collab-bot-ico--telegram { background: #2aabee; }
-.gui-collab-bot-ico--huawei-today { background: #c7000b; }
+.gui-channel-brand-ico--feishu,
+.gui-channel-brand-ico--lark {
+	background: #ffffff;
+	box-shadow:
+		inset 0 0 0 1px rgba(0, 0, 0, 0.08),
+		0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.gui-channel-brand-ico--wechat {
+	background: linear-gradient(180deg, #09c964 0%, #07b85a 100%);
+}
+
+.gui-channel-brand-ico--telegram {
+	background: linear-gradient(180deg, #32b4f2 0%, #229ed9 100%);
+}
+
+.gui-channel-brand-ico--discord {
+	background: linear-gradient(180deg, #6571f5 0%, #5865f2 100%);
+}
+
+.gui-channel-brand-ico--huawei-today {
+	background: linear-gradient(180deg, #df112d 0%, #c7000b 100%);
+}
 
 .gui-collab-channel-config {
 	display: flex;
@@ -7956,6 +8779,148 @@ body.gui-resizing {
  * full radius is what makes the glass edge read as one bent rim. */
 .gui-pane-head .gui-surface-tab {
 	border-radius: var(--radius-full);
+}
+
+/* Ephemeral inspector/helper tabs (Agent info, Side question, Compaction)
+ * carry a subtle dashed outline so they stay visually distinct from
+ * persistent workspace tabs (Files, Git, Browser, Artifacts). */
+.gui-pane-head .gui-surface-tab--inspector {
+	border: 1px dashed color-mix(in srgb, var(--fg) 18%, transparent);
+	background: color-mix(in srgb, var(--fg) 3%, transparent);
+}
+
+.gui-pane-head .gui-surface-tab--inspector.gui-surface-tab--active {
+	border-style: solid;
+	border-color: color-mix(in srgb, var(--color-accent) 32%, transparent);
+	background: color-mix(in srgb, var(--color-accent) 9%, transparent);
+}
+
+/* Composer controllable right-panel context chip */
+.gui-panel-context-row {
+	display: flex;
+	align-items: center;
+	padding: 0 2px 6px;
+}
+
+.gui-panel-context-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	padding: 2px 6px 2px 8px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
+	background: color-mix(in srgb, var(--fg) 4%, transparent);
+	color: var(--fg-muted);
+	font-size: 11px;
+	line-height: 1.4;
+	transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease, transform 120ms ease;
+	animation: gui-panel-chip-enter 160ms var(--spring-snappy);
+}
+
+.gui-panel-context-chip:hover {
+	border-color: color-mix(in srgb, var(--fg) 20%, transparent);
+	background: color-mix(in srgb, var(--fg) 7%, transparent);
+	color: var(--fg);
+}
+
+.gui-panel-context-chip--dismissed {
+	border-style: dashed;
+	background: transparent;
+	opacity: 0.55;
+	cursor: pointer;
+	padding-right: 8px;
+}
+
+.gui-panel-context-chip--dismissed:hover {
+	opacity: 0.92;
+}
+
+.gui-panel-context-chip--dismissed:active {
+	transform: scale(0.98);
+}
+
+.gui-panel-context-chip-main {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	border: none;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	padding: 0;
+	cursor: pointer;
+}
+
+.gui-panel-context-chip-main:active {
+	transform: scale(0.98);
+}
+
+.gui-panel-context-chip-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 240px;
+}
+
+.gui-panel-context-dismiss {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	border: none;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: inherit;
+	opacity: 0.7;
+	cursor: pointer;
+	padding: 0;
+	transition: opacity 120ms ease, background-color 120ms ease, transform 100ms ease;
+}
+
+.gui-panel-context-dismiss:hover {
+	opacity: 1;
+	background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+.gui-panel-context-dismiss:active {
+	transform: scale(0.92);
+}
+
+/* Shared tactile button style for MCP App frame & error retry actions */
+.gui-mcp-app-btn {
+	background: transparent;
+	border: 1px solid transparent;
+	color: var(--color-text-muted, var(--fg-muted, inherit));
+	cursor: pointer;
+	padding: 2px 7px;
+	border-radius: 6px;
+	font-size: 12px;
+	line-height: 16px;
+	transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 100ms ease;
+}
+
+.gui-mcp-app-btn:hover {
+	background: color-mix(in srgb, var(--fg) 7%, transparent);
+	border-color: color-mix(in srgb, var(--fg) 12%, transparent);
+	color: var(--color-text, var(--fg, inherit));
+}
+
+.gui-mcp-app-btn:active {
+	transform: scale(0.98);
+}
+
+@keyframes gui-panel-chip-enter {
+	from {
+		opacity: 0;
+		transform: translateY(3px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
 }
 
 .gui-surface-tab--entering {

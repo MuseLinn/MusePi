@@ -12,50 +12,107 @@ function motionOff(): boolean {
 	);
 }
 
+const FALLBACK_RETIRE_MS = 260;
+
+export interface StatusTextProps {
+	text: string | null;
+	className?: string;
+	/** Compact single-line inline mode for tight chrome (island, badges, pod rows). */
+	inline?: boolean;
+	/** ARIA role for the wrapper (default `"status"`; use `"none"` inside interactive buttons). */
+	role?: "status" | "none";
+}
+
+interface SlotState {
+	text: string | null;
+	gen: number;
+}
+
 /**
- * One status line that cross-fades when its copy changes. The outgoing and
- * incoming strings share a single grid cell, so a state change never moves
- * the surrounding layout. Durations read the §3 motion tokens and the
- * `gui-motion-off` / `prefers-reduced-motion` paths swap with no frames.
+ * One status line that cross-fades with a subtle vertical slide when its copy
+ * changes. Outgoing and incoming strings share one grid cell so a state change
+ * never moves the surrounding layout.
  *
- * `role="status"` sits on the wrapper and the leaving copy is `aria-hidden`,
- * so assistive tech announces each state exactly once. `text: null` clears
- * the line while its previous copy still fades out.
+ * - First mount renders at rest without an entrance flash (`gen === 0`).
+ * - The leaving layer paints its text via CSS `::before { content: attr(data-text) }`
+ *   with `aria-hidden="true"`, so `textContent` and assistive tech always see
+ *   only the current copy.
+ * - A fallback timer retires the leaving layer if `animationend` never fires.
  */
-export function StatusText({ text, className }: { text: string | null; className?: string }): ReactNode {
-	const [current, setCurrent] = useState(text);
-	const [leaving, setLeaving] = useState<string | null>(null);
+export function StatusText({ text, className, inline = false, role = "status" }: StatusTextProps): ReactNode {
+	const [current, setCurrent] = useState<SlotState>(() => ({ text, gen: 0 }));
+	const [leaving, setLeaving] = useState<{ text: string; gen: number } | null>(null);
 	const previous = useRef(text);
+	const genRef = useRef(0);
+	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	useEffect(() => {
 		if (previous.current === text) return;
 		const outgoing = previous.current;
 		previous.current = text;
+		if (timerRef.current !== null) {
+			clearTimeout(timerRef.current);
+			timerRef.current = null;
+		}
 		if (motionOff()) {
 			setLeaving(null);
-			setCurrent(text);
+			setCurrent({ text, gen: 0 });
 			return;
 		}
-		setLeaving(outgoing);
-		setCurrent(text);
+		const nextGen = genRef.current + 1;
+		genRef.current = nextGen;
+		if (outgoing !== null) {
+			setLeaving({ text: outgoing, gen: nextGen });
+			timerRef.current = setTimeout(() => {
+				timerRef.current = null;
+				setLeaving(prev => (prev?.gen === nextGen ? null : prev));
+			}, FALLBACK_RETIRE_MS);
+		} else {
+			setLeaving(null);
+		}
+		setCurrent({ text, gen: nextGen });
 	}, [text]);
 
+	useEffect(
+		() => () => {
+			if (timerRef.current !== null) {
+				clearTimeout(timerRef.current);
+				timerRef.current = null;
+			}
+		},
+		[],
+	);
+
 	return (
-		<span className={`gui-status-text${className ? ` ${className}` : ""}`} role="status" aria-live="polite">
+		<span
+			className={`gui-status-text${className ? ` ${className}` : ""}`}
+			data-inline={inline ? "true" : undefined}
+			role={role === "status" ? "status" : undefined}
+			aria-live={role === "status" ? "polite" : undefined}
+		>
 			<span className="gui-status-text-stack">
 				{leaving !== null && (
 					<span
-						key={leaving}
+						key={`out-${leaving.gen}`}
 						className="gui-status-text-leaving"
+						data-text={leaving.text}
 						aria-hidden="true"
-						onAnimationEnd={() => setLeaving(null)}
-					>
-						{leaving}
-					</span>
+						onAnimationEnd={() => {
+							if (timerRef.current !== null) {
+								clearTimeout(timerRef.current);
+								timerRef.current = null;
+							}
+							setLeaving(prev => (prev?.gen === leaving.gen ? null : prev));
+						}}
+					/>
 				)}
-				{current !== null && (
-					<span key={current} className="gui-status-text-current">
-						{current}
+				{current.text !== null && (
+					<span
+						key={`in-${current.gen}`}
+						className="gui-status-text-current"
+						data-entering={current.gen > 0 ? "true" : undefined}
+					>
+						{current.text}
 					</span>
 				)}
 			</span>

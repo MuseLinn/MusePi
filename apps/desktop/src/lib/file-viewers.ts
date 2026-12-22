@@ -73,7 +73,17 @@ export type ViewerResult =
 	 */
 	| { readonly kind: "font"; readonly blobUrl: string; readonly mime: string }
 	/** A Mermaid diagram source, rendered by the transcript's diagram renderer. */
-	| { readonly kind: "mermaid"; readonly source: string };
+	| { readonly kind: "mermaid"; readonly source: string }
+	/** An interactive SEP-1865 MCP App file viewer mounted with the JSON-RPC host bridge. */
+	| {
+			readonly kind: "mcp-app";
+			readonly html: string;
+			readonly serverName: string;
+			readonly toolName: string;
+			readonly title?: string;
+			readonly filePath: string;
+			readonly fileName: string;
+	  };
 
 export interface FileViewer {
 	/** Stable id, for diagnostics and for a plugin to claim a slot by name. */

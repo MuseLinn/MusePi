@@ -9,6 +9,7 @@ import type { OfficeQuoteAnchor } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { OfficeWordEditor } from "./OfficeWordEditor";
+import { UniverSheetEditor } from "./UniverSheetEditor";
 
 export interface OfficeEditorSelection {
 	text: string;
@@ -165,6 +166,7 @@ function WorkbookSurface({
 	onChange,
 	onSave,
 }: OfficePreviewProps & { draft: Extract<OfficeDraft, { kind: "workbook" }> }): ReactNode {
+	const [univerFailed, setUniverFailed] = useState(false);
 	const [active, setActive] = useState(() => {
 		if (restore?.anchor.kind !== "workbook") return 0;
 		const anchor = restore.anchor;
@@ -188,6 +190,16 @@ function WorkbookSurface({
 	useEffect(() => {
 		if (restore && surfaceRef.current) restoreOfficeElement(surfaceRef.current, restore);
 	}, [restore, active]);
+	if (!univerFailed && !restore) {
+		return (
+			<UniverSheetEditor
+				draft={draft}
+				onChange={onChange}
+				onSave={onSave}
+				onMountError={() => setUniverFailed(true)}
+			/>
+		);
+	}
 	if (!sheet) return <p className="gui-filepane-preview-note">{t("peer.cannotPreviewFile")}</p>;
 	return (
 		<div className="gui-filepane-sheets">

@@ -262,7 +262,7 @@ import { validateProjectMetadata, writeProjectMirror } from "./creation";
 import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
 import { createExtensionRuntimeTools } from "./plugin-runtime-tools";
-import { usageLedgerFor, usageRowForEntry } from "./services/usage-ledger";
+import { type UsageLedgerRecord, usageLedgerFor, usageRowForEntry } from "./services/usage-ledger";
 import { deriveSessionPresence } from "./session-presence";
 import { summarySidecarPath } from "./summary-sidecar";
 import { ownerDisplayName, workspaceKindOf } from "./workspace-session-kind";
@@ -5184,6 +5184,25 @@ export class DaemonSessionHost {
 		}
 	}
 
+	/**
+	 * Hot-refresh a bot's live session when its `codeMode` changes: `run_code`
+	 * tool assembly and prompt sections are wired at session construction, so an
+	 * idle live session is closed cleanly and will reactivate on the next turn
+	 * with the new mode (zero daemon restart needed). A streaming/busy session
+	 * is left untouched so an in-flight turn is never interrupted.
+	 */
+	refreshBotSessionCodeMode(botId: string): void {
+		try {
+			const sessionId = this.findBotSession(botId);
+			if (!sessionId) return;
+			const live = this.get(sessionId);
+			if (!live || isLiveSessionBusy(live)) return;
+			this.close(sessionId);
+		} catch (error) {
+			logger.warn("bot codeMode refresh failed", { botId, error: String(error) });
+		}
+	}
+
 	/** Send-time variant: resolve the bot from the session header's owner. */
 	async refreshBotModelForSession(sessionId: string): Promise<void> {
 		try {
@@ -5377,12 +5396,21 @@ export class DaemonSessionHost {
 	 *  steward check switches without asking the judge. */
 	readonly #partForceSwitch = new Set<string>();
 
-	/** Resolve (and cache) a live session's part-switching owner, if any. */
+	readonly #ownerUsageBackfillPromises = new Map<string, Promise<void>>();
+
+	/** Resolve (and cache) a live session's part-switching owner, if any.
+	 *  `persistHeaderPatch` writes `owner` into `#store` without mutating
+	 *  `live.view.snapshot().header`, so fall back to the persisted header
+	 *  when the live view carries no owner. */
 	#cachePartOwner(live: LiveSession, sessionId: string): { kind: "bot" | "group"; id: string } | null {
 		const cached = this.#partOwners.get(sessionId);
 		if (cached) return cached;
 		try {
-			const owner = (live.view.snapshot().header as { owner?: SessionOwner })?.owner;
+			const liveOwner = (live.view.snapshot().header as { owner?: SessionOwner })?.owner;
+			const owner =
+				liveOwner?.kind === "bot" || liveOwner?.kind === "group"
+					? liveOwner
+					: (this.#store.load(sessionId)?.header as { owner?: SessionOwner } | undefined)?.owner;
 			if (owner?.kind === "bot" || owner?.kind === "group") {
 				const entry = { kind: owner.kind, id: owner.id };
 				this.#partOwners.set(sessionId, entry);
@@ -5392,6 +5420,62 @@ export class DaemonSessionHost {
 			// Owner resolution is advisory housekeeping.
 		}
 		return null;
+	}
+
+	/** One-time idempotent backfill for bot/group sessions whose turns were
+	 *  recorded as `workbench` before `#cachePartOwner` read `#store`. */
+	async ensureOwnerUsageBackfilled(ledgerPath?: string): Promise<void> {
+		const BACKFILL_KEY = "bot_owner_backfill_v1";
+		const ledger = usageLedgerFor(ledgerPath);
+		if (ledger.hasMeta(BACKFILL_KEY)) return;
+		const cacheKey = ledgerPath ?? "__default__";
+		const existing = this.#ownerUsageBackfillPromises.get(cacheKey);
+		if (existing) return existing;
+		const task = (async () => {
+			try {
+				const ownedBySession = new Map<string, { kind: "bot" | "group"; id: string }>();
+				for (const { sessionId, owner } of this.#sessionOwners()) {
+					if (owner?.kind === "bot" || owner?.kind === "group") {
+						ownedBySession.set(sessionId, { kind: owner.kind, id: owner.id });
+					}
+				}
+				for (const bot of listBots(this.agentDir())) {
+					if (bot.currentSessionId && !ownedBySession.has(bot.currentSessionId)) {
+						ownedBySession.set(bot.currentSessionId, { kind: "bot", id: bot.id });
+					}
+				}
+				if (ownedBySession.size === 0) {
+					ledger.backfillOwnedUsage(BACKFILL_KEY, []);
+					return;
+				}
+				const { listAllSessions } = await import("../session/session-listing");
+				const allSessions = await listAllSessions();
+				const records: UsageLedgerRecord[] = [];
+				for (const session of allSessions) {
+					const owner = ownedBySession.get(session.id);
+					if (!owner || !session.path) continue;
+					try {
+						const raw = fs.readFileSync(session.path, "utf8");
+						for (const line of raw.split("\n")) {
+							if (!line.trim()) continue;
+							try {
+								const row = usageRowForEntry(JSON.parse(line), owner);
+								if (row) records.push(row);
+							} catch {
+								// Skip malformed journal lines.
+							}
+						}
+					} catch {
+						// Skip unreadable transcript files.
+					}
+				}
+				ledger.backfillOwnedUsage(BACKFILL_KEY, records);
+			} finally {
+				this.#ownerUsageBackfillPromises.delete(cacheKey);
+			}
+		})();
+		this.#ownerUsageBackfillPromises.set(cacheKey, task);
+		return task;
 	}
 
 	/** Schedule a context-threshold part steward check after a quiet beat: a
@@ -7509,6 +7593,9 @@ export class DaemonSessionHost {
 		// Header-only change on a snapshot whose entries may be byte-identical
 		// to the last persist — force the JSON row (never throttled, P1-13).
 		this.#store.upsert(sessionId, persisted, null, { force: true });
+		if (patch.owner?.kind === "bot" || patch.owner?.kind === "group") {
+			this.#partOwners.set(sessionId, { kind: patch.owner.kind, id: patch.owner.id });
+		}
 		return true;
 	}
 

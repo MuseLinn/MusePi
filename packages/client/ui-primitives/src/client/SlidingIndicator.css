@@ -1,0 +1,43 @@
+/* ── SlidingIndicator: variable-width tab & nav active indicator ─────────── */
+.gui-sliding-indicator {
+	position: absolute;
+	top: 0;
+	left: 0;
+	pointer-events: none;
+	z-index: 0;
+	width: var(--gui-si-w, 0px);
+	height: var(--gui-si-h, 0px);
+	transform: translate3d(var(--gui-si-x, 0px), var(--gui-si-y, 0px), 0);
+	border-radius: var(--gui-si-radius, var(--radius-lg, 8px));
+	background: var(--gui-si-bg, color-mix(in srgb, var(--fg, currentColor) 8%, transparent));
+	box-shadow: var(--gui-si-shadow, none);
+	will-change: transform, width;
+}
+
+.gui-sliding-indicator[data-variant="underline"] {
+	height: var(--gui-si-thickness, 2px);
+	transform: translate3d(
+		var(--gui-si-x, 0px),
+		calc(var(--gui-si-y, 0px) + var(--gui-si-h, 0px) - var(--gui-si-thickness, 2px)),
+		0
+	);
+	border-radius: 999px;
+	background: var(--gui-si-bg, var(--color-accent, currentColor));
+}
+
+.gui-sliding-indicator[data-armed="true"] {
+	transition:
+		transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		height 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-motion-off .gui-sliding-indicator {
+	transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-sliding-indicator {
+		transition: none !important;
+	}
+}

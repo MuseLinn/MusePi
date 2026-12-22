@@ -79,8 +79,14 @@ export const ROUTINE_EVENT_FIELD_MAX_LENGTH = 100;
 
 /** Named whole-value fields a chat event carries (rakazo `ROUTINE_EVENT_FIELDS.chat`). */
 export const CHAT_EVENT_FIELDS = ["from", "channel"] as const;
-/** Named whole-value fields a git event will carry (rakazo parity; modeled only). */
+/** Named whole-value fields an external channel event carries. */
+export const CHANNEL_EVENT_FIELDS = ["channel", "chat", "sender"] as const;
+/** Named whole-value fields a mail event carries. */
+export const MAIL_EVENT_FIELDS = ["account", "mailbox", "from", "subject"] as const;
+/** Named whole-value fields a git event carries (rakazo parity). */
 export const GIT_EVENT_FIELDS = ["action", "repository", "pull_request", "from", "branch", "result"] as const;
+/** Regex source cap for event triggers (compiled with the `i` flag). */
+export const ROUTINE_EVENT_REGEX_MAX_LENGTH = 500;
 
 /**
  * A bot-to-bot chat message trigger (#W249): fires when a bot posts in a
@@ -99,21 +105,90 @@ export interface ChatTrigger {
 }
 
 /**
- * Modeled-only variants (#W249, firing surface is a later batch): parsed
- * and persisted with their filters, never scheduled, never offered in the
- * UI — so no task can silently pretend to watch a source that cannot
- * fire yet. Shapes mirror the chat filters; `where` fields for git are
- * the named set above, webhook fields come from the request body.
+ * Event-source triggers. `git`/`webhook` fire from the daemon's loopback
+ * webhook endpoints (webhook-server.ts), `channel` fires from inbound IM
+ * messages routed through the channel registry, and `mail` fires from the
+ * incremental mail check (ScheduleService). Each carries its own filters;
+ * `contains` phrases match the event text (any one of them), `where`
+ * narrows on named fields (each list OR-ed, fields AND-ed), and `regex`
+ * is a case-insensitive expression matched against the text.
  */
 export interface GitTrigger {
 	kind: "git";
 	contains?: string[];
+	regex?: string;
 	where?: Record<string, string[]>;
 }
 export interface WebhookTrigger {
 	kind: "webhook";
 	contains?: string[];
+	regex?: string;
 	where?: Record<string, string[]>;
+}
+/**
+ * An inbound external IM message (Telegram/Discord/Feishu/WeChat): `channel`
+ * is the transport kind, `chat` the group/conversation id, `sender` the
+ * sender id and `text` the message body. Absent filters match anything.
+ */
+export interface ChannelTrigger {
+	kind: "channel";
+	/** Transport kind to match, e.g. telegram | discord | feishu | lark | wechat. */
+	channel?: string;
+	/** Group or conversation id. */
+	chat?: string;
+	/** Sender id on the platform. */
+	sender?: string;
+	contains?: string[];
+	regex?: string;
+	where?: Record<string, string[]>;
+}
+/**
+ * New mail observed by the incremental mail check. The first check of a
+ * mailbox only seeds the high-water mark; later checks fire only for
+ * messages newer than it that match the filters, so an unchanged inbox
+ * never wakes the agent.
+ */
+export interface MailTrigger {
+	kind: "mail";
+	/** Account id (or kind, e.g. user/bot); absent watches every connected account. */
+	account?: string;
+	/** Sender address/name substring (case-folded). */
+	from?: string;
+	/** Subject substring (case-folded). */
+	subject?: string;
+	/** Mailbox/folder to watch; default INBOX. */
+	mailbox?: string;
+	contains?: string[];
+	regex?: string;
+	where?: Record<string, string[]>;
+	/** Poll cadence in minutes (clamped 5..1440, default 15). */
+	everyMinutes: number;
+}
+/** An inbound external IM message as a channel trigger's condition reads it. */
+export interface ChannelEventLike {
+	/** Transport kind, e.g. telegram | discord | feishu | lark | wechat. */
+	channel: string;
+	/** Group / conversation id. */
+	chatId: string;
+	/** Sender id on the platform. */
+	sender?: string;
+	text: string;
+}
+/** One new mail summary as a mail trigger's condition reads it. */
+export interface MailEventLike {
+	account?: string;
+	mailbox: string;
+	from: string;
+	subject: string;
+	to?: string[];
+	text?: string;
+}
+/** Persisted check state for one mail trigger. */
+export interface MailCheckState {
+	/** Highest uid observed per `<account>:<mailbox>` stream. */
+	seen?: Record<string, number>;
+	lastCheckedAt?: number;
+	lastError?: string;
 }
 
 /**
@@ -134,6 +209,8 @@ export type ScheduleTrigger =
 			suppressNote?: boolean;
 	  }
 	| ChatTrigger
+	| ChannelTrigger
+	| MailTrigger
 	| GitTrigger
 	| WebhookTrigger;
 
@@ -169,8 +246,69 @@ export function chatTriggerMatches(trigger: ChatTrigger, event: ChatEventLike): 
 	return true;
 }
 
+/** Whether one channel trigger fires on one inbound IM message. */
+export function channelTriggerMatches(trigger: ChannelTrigger, event: ChannelEventLike): boolean {
+	const eq = (want: string | undefined, got: string | undefined): boolean =>
+		!want || (!!got && want.toLowerCase() === got.toLowerCase());
+	if (!eq(trigger.channel, event.channel)) return false;
+	if (!eq(trigger.chat, event.chatId)) return false;
+	if (!eq(trigger.sender, event.sender)) return false;
+	if (trigger.contains?.length) {
+		const haystack = event.text.toLowerCase();
+		if (!trigger.contains.some(phrase => haystack.includes(phrase.toLowerCase()))) return false;
+	}
+	if (trigger.regex && !new RegExp(trigger.regex, "i").test(event.text)) return false;
+	if (trigger.where) {
+		for (const [field, values] of Object.entries(trigger.where)) {
+			const actual =
+				field === "channel"
+					? [event.channel]
+					: field === "chat"
+						? [event.chatId]
+						: field === "sender"
+							? event.sender
+								? [event.sender]
+								: []
+							: [];
+			if (!values.some(want => actual.some(got => got.toLowerCase() === want.toLowerCase()))) return false;
+		}
+	}
+	return true;
+}
+
+/** Whether one mail trigger fires on one new mail summary. */
+export function mailTriggerMatches(trigger: MailTrigger, event: MailEventLike): boolean {
+	if (trigger.from && !event.from.toLowerCase().includes(trigger.from.toLowerCase())) return false;
+	if (trigger.subject && !event.subject.toLowerCase().includes(trigger.subject.toLowerCase())) return false;
+	if (trigger.mailbox && trigger.mailbox.toLowerCase() !== event.mailbox.toLowerCase()) return false;
+	const text = event.text ?? `${event.subject}\n${event.from}`;
+	if (trigger.contains?.length) {
+		const haystack = text.toLowerCase();
+		if (!trigger.contains.some(phrase => haystack.includes(phrase.toLowerCase()))) return false;
+	}
+	if (trigger.regex && !new RegExp(trigger.regex, "i").test(text)) return false;
+	if (trigger.where) {
+		for (const [field, values] of Object.entries(trigger.where)) {
+			const actual =
+				field === "account"
+					? event.account
+						? [event.account]
+						: []
+					: field === "mailbox"
+						? [event.mailbox]
+						: field === "from"
+							? [event.from]
+							: field === "subject"
+								? [event.subject]
+								: [];
+			if (!values.some(want => actual.some(got => got.toLowerCase() === want.toLowerCase()))) return false;
+		}
+	}
+	return true;
+}
+
 /**
- * A webhook/git delivery as a modeled trigger's condition reads it: the
+ * A webhook/git delivery as an event trigger's condition reads it: the
  * text phrases are searched in, and the named fields a `where` clause
  * narrows on. Field values are whole-value matched, case-folded, like the
  * chat trigger's — a phrase in `contains` is the substring surface.
@@ -181,13 +319,14 @@ export interface InboundEventLike {
 }
 
 function inboundTriggerMatches(
-	trigger: { contains?: string[]; where?: Record<string, string[]> },
+	trigger: { contains?: string[]; regex?: string; where?: Record<string, string[]> },
 	event: InboundEventLike,
 ): boolean {
 	if (trigger.contains?.length) {
 		const haystack = event.text.toLowerCase();
 		if (!trigger.contains.some(phrase => haystack.includes(phrase.toLowerCase()))) return false;
 	}
+	if (trigger.regex && !new RegExp(trigger.regex, "i").test(event.text)) return false;
 	if (trigger.where) {
 		for (const [field, values] of Object.entries(trigger.where)) {
 			const raw = event.field(field);
@@ -339,6 +478,8 @@ export interface CronTask {
 		nextRunAt?: number;
 		/** Per-watch-trigger check state, keyed by `watchKey(spec)`. */
 		watch?: Record<string, WatchCheckState>;
+		/** Per-mail-trigger check state, keyed by `mailKey(trigger)`. */
+		mail?: Record<string, MailCheckState>;
 		/** Last chat-triggered fire (epoch ms) — the self-trigger guard's
 		 *  reference point (#W249): the target bot's own posts inside the
 		 *  window after a chat fire never re-fire this task. */
@@ -397,6 +538,22 @@ export function clampWatchEveryMinutes(value: unknown): number {
  *  are built in a fixed field order, so JSON is canonical here. */
 export function watchKey(spec: WatchSpec): string {
 	return JSON.stringify(spec);
+}
+
+/** Stable identity of one mail trigger — the state-map key (canonical key
+ *  order, so equal filter sets share state regardless of authoring order). */
+export function mailKey(trigger: MailTrigger): string {
+	return JSON.stringify({
+		account: trigger.account ?? null,
+		mailbox: trigger.mailbox ?? null,
+		from: trigger.from ?? null,
+		subject: trigger.subject ?? null,
+		contains: trigger.contains ?? null,
+		regex: trigger.regex ?? null,
+		where: trigger.where
+			? Object.fromEntries(Object.entries(trigger.where).sort(([a], [b]) => a.localeCompare(b)))
+			: null,
+	});
 }
 
 type TriggerParse = { triggers: ScheduleTrigger[] } | { error: string };
@@ -598,27 +755,44 @@ function parseEventWhere(
 	return Object.keys(where).length ? { where } : {};
 }
 
-/** A filter with no event trigger to hang on is a authoring error, never a
+/** A filter with no event trigger to hang on is an authoring error, never a
  *  silently-ignored condition (rakazo `routineEventFiltersIssue` parity). */
 function rejectOrphanFilter(t: Record<string, unknown>, kind: string): string | null {
-	return t.contains !== undefined || t.where !== undefined
-		? `contains/where need a chat, git or webhook trigger (not ${kind})`
+	return t.contains !== undefined || t.where !== undefined || t.regex !== undefined
+		? `contains/regex/where need a chat, channel, mail, git or webhook trigger (not ${kind})`
 		: null;
 }
 
+function parseEventWhole(raw: unknown, field: string, kindLabel: string): string | undefined | { error: string } {
+	if (raw === undefined) return undefined;
+	if (typeof raw !== "string" || !raw.trim()) return { error: `${kindLabel} ${field} must be a non-empty string` };
+	const trimmed = raw.trim();
+	if (trimmed.length > ROUTINE_EVENT_FIELD_MAX_LENGTH) {
+		return { error: `${kindLabel} ${field} is at most ${ROUTINE_EVENT_FIELD_MAX_LENGTH} characters` };
+	}
+	return trimmed;
+}
+
+/** Parse a case-insensitive regex source, validating it compiles. */
+function parseEventRegex(raw: unknown, kindLabel: string): { regex?: string } | { error: string } {
+	if (raw === undefined) return {};
+	if (typeof raw !== "string" || !raw.trim()) return { error: `${kindLabel} regex must be a non-empty string` };
+	const regex = raw.trim();
+	if (regex.length > ROUTINE_EVENT_REGEX_MAX_LENGTH) {
+		return { error: `${kindLabel} regex is at most ${ROUTINE_EVENT_REGEX_MAX_LENGTH} characters` };
+	}
+	try {
+		new RegExp(regex, "i");
+	} catch {
+		return { error: `${kindLabel} regex is not a valid regular expression` };
+	}
+	return { regex };
+}
+
 function parseChatTrigger(t: Record<string, unknown>): { trigger: ChatTrigger } | { error: string } {
-	const whole = (raw: unknown, field: string): string | undefined | { error: string } => {
-		if (raw === undefined) return undefined;
-		if (typeof raw !== "string" || !raw.trim()) return { error: `chat ${field} must be a non-empty string` };
-		const trimmed = raw.trim();
-		if (trimmed.length > ROUTINE_EVENT_FIELD_MAX_LENGTH) {
-			return { error: `chat ${field} is at most ${ROUTINE_EVENT_FIELD_MAX_LENGTH} characters` };
-		}
-		return trimmed;
-	};
-	const fromBotId = whole(t.fromBotId, "fromBotId");
+	const fromBotId = parseEventWhole(t.fromBotId, "fromBotId", "chat");
 	if (typeof fromBotId === "object") return fromBotId;
-	const channel = whole(t.channel, "channel");
+	const channel = parseEventWhole(t.channel, "channel", "chat");
 	if (typeof channel === "object") return channel;
 	const contains = parseEventContains(t.contains);
 	if ("error" in contains) return contains;
@@ -638,15 +812,76 @@ function parseChatTrigger(t: Record<string, unknown>): { trigger: ChatTrigger } 
 	};
 }
 
-function parseModeledEventTrigger(
+function parseChannelTrigger(t: Record<string, unknown>): { trigger: ChannelTrigger } | { error: string } {
+	const channel = parseEventWhole(t.channel, "channel", "channel");
+	if (typeof channel === "object") return channel;
+	const chat = parseEventWhole(t.chat, "chat", "channel");
+	if (typeof chat === "object") return chat;
+	const sender = parseEventWhole(t.sender, "sender", "channel");
+	if (typeof sender === "object") return sender;
+	const contains = parseEventContains(t.contains);
+	if ("error" in contains) return contains;
+	const regex = parseEventRegex(t.regex, "channel");
+	if ("error" in regex) return regex;
+	const where = parseEventWhere(t.where, CHANNEL_EVENT_FIELDS, "channel");
+	if ("error" in where) return where;
+	if (!channel && !chat && !sender && !contains.contains && !regex.regex && !where.where) {
+		return { error: "channel trigger needs a channel, chat, sender, keyword, regex, or field condition" };
+	}
+	return {
+		trigger: {
+			kind: "channel",
+			...(channel ? { channel } : {}),
+			...(chat ? { chat } : {}),
+			...(sender ? { sender } : {}),
+			...contains,
+			...regex,
+			...where,
+		},
+	};
+}
+
+function parseMailTrigger(t: Record<string, unknown>): { trigger: MailTrigger } | { error: string } {
+	const account = parseEventWhole(t.account, "account", "mail");
+	if (typeof account === "object") return account;
+	const from = parseEventWhole(t.from, "from", "mail");
+	if (typeof from === "object") return from;
+	const subject = parseEventWhole(t.subject, "subject", "mail");
+	if (typeof subject === "object") return subject;
+	const mailbox = parseEventWhole(t.mailbox, "mailbox", "mail");
+	if (typeof mailbox === "object") return mailbox;
+	const contains = parseEventContains(t.contains);
+	if ("error" in contains) return contains;
+	const regex = parseEventRegex(t.regex, "mail");
+	if ("error" in regex) return regex;
+	const where = parseEventWhere(t.where, MAIL_EVENT_FIELDS, "mail");
+	if ("error" in where) return where;
+	return {
+		trigger: {
+			kind: "mail",
+			...(account ? { account } : {}),
+			...(from ? { from } : {}),
+			...(subject ? { subject } : {}),
+			...(mailbox ? { mailbox } : {}),
+			...contains,
+			...regex,
+			...where,
+			everyMinutes: clampWatchEveryMinutes(t.everyMinutes),
+		},
+	};
+}
+
+function parseInboundEventTrigger(
 	t: Record<string, unknown>,
 	kind: "git" | "webhook",
 ): { trigger: GitTrigger | WebhookTrigger } | { error: string } {
 	const contains = parseEventContains(t.contains);
 	if ("error" in contains) return contains;
+	const regex = parseEventRegex(t.regex, kind);
+	if ("error" in regex) return regex;
 	const where = parseEventWhere(t.where, kind === "git" ? GIT_EVENT_FIELDS : null, kind);
 	if ("error" in where) return where;
-	return { trigger: { kind, ...contains, ...where } as GitTrigger | WebhookTrigger };
+	return { trigger: { kind, ...contains, ...regex, ...where } as GitTrigger | WebhookTrigger };
 }
 
 /**
@@ -696,17 +931,28 @@ export function parseCronTriggers(rawTriggers: unknown, legacySchedule?: unknown
 			triggers.push(parsed.trigger);
 			continue;
 		}
+		if (t.kind === "channel") {
+			const parsed = parseChannelTrigger(t);
+			if ("error" in parsed) return { error: parsed.error };
+			triggers.push(parsed.trigger);
+			continue;
+		}
+		if (t.kind === "mail") {
+			const parsed = parseMailTrigger(t);
+			if ("error" in parsed) return { error: parsed.error };
+			triggers.push(parsed.trigger);
+			continue;
+		}
 		if (t.kind === "git" || t.kind === "webhook") {
-			// Parsed and persisted with filters (#W249); the firing surface is
-			// the daemon's loopback webhook endpoints (webhook-server.ts),
-			// matched by webhookTriggerMatches/gitTriggerMatches above.
-			const parsed = parseModeledEventTrigger(t, t.kind);
+			// The firing surface is the daemon's loopback webhook endpoints
+			// (webhook-server.ts), matched by webhookTriggerMatches/gitTriggerMatches.
+			const parsed = parseInboundEventTrigger(t, t.kind);
 			if ("error" in parsed) return { error: parsed.error };
 			triggers.push(parsed.trigger);
 			continue;
 		}
 		return {
-			error: `unknown trigger kind "${String(t.kind)}" (expected schedule | watch | chat | git | webhook)`,
+			error: `unknown trigger kind "${String(t.kind)}" (expected schedule | watch | chat | channel | mail | git | webhook)`,
 		};
 	}
 	// once rule: a one-off schedule trigger may not sit beside a second
@@ -728,6 +974,13 @@ export function cronStoragePath(): string {
 	const dir = cronFile("crons.json");
 	mkdirSync(dirname(dir), { recursive: true });
 	return dir;
+}
+
+/** Persisted inbound-message dedupe store (channel replay + webhook deliveries). */
+export function inboundSeenPath(): string {
+	const file = cronFile("inbound-seen.json");
+	mkdirSync(dirname(file), { recursive: true });
+	return file;
 }
 
 export function loadCronTasks(): CronTask[] {
@@ -826,6 +1079,7 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 				nextRunAt: typeof st.nextRunAt === "number" ? (st.nextRunAt as number) : undefined,
 				lastChatFireAt: typeof st.lastChatFireAt === "number" ? (st.lastChatFireAt as number) : undefined,
 				watch: sanitizeWatchState(st.watch),
+				mail: sanitizeMailState(st.mail),
 			};
 		})(),
 	};
@@ -898,6 +1152,31 @@ function sanitizeWatchState(raw: unknown): Record<string, WatchCheckState> | und
 			}
 			if (Object.keys(files).length > 0) entry.files = files;
 		}
+		out[key] = entry;
+	}
+	return Object.keys(out).length > 0 ? out : undefined;
+}
+
+const MAIL_SEEN_MAX_STREAMS = 64;
+
+function sanitizeMailState(raw: unknown): Record<string, MailCheckState> | undefined {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+	const out: Record<string, MailCheckState> = {};
+	for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+		if (!value || typeof value !== "object") continue;
+		const m = value as Record<string, unknown>;
+		const entry: MailCheckState = {};
+		if (m.seen && typeof m.seen === "object" && !Array.isArray(m.seen)) {
+			const seen: Record<string, number> = {};
+			for (const [stream, uid] of Object.entries(m.seen as Record<string, unknown>)) {
+				if (typeof uid !== "number" || !Number.isFinite(uid) || uid < 0) continue;
+				seen[stream] = uid;
+				if (Object.keys(seen).length >= MAIL_SEEN_MAX_STREAMS) break;
+			}
+			if (Object.keys(seen).length > 0) entry.seen = seen;
+		}
+		if (typeof m.lastCheckedAt === "number") entry.lastCheckedAt = m.lastCheckedAt;
+		if (typeof m.lastError === "string") entry.lastError = m.lastError;
 		out[key] = entry;
 	}
 	return Object.keys(out).length > 0 ? out : undefined;

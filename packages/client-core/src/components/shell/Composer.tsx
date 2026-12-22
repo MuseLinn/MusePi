@@ -1,4 +1,5 @@
-import { useScrollShadow } from "@musepi/client-ui-primitives/client";
+import { MultiPetStage } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
+import { useScrollShadow, useSeasonalTouches } from "@musepi/client-ui-primitives/client";
 import { type ImageContent, isSttDownloadEvent, type SttModelStatusResponse } from "@musepi/pi-wire";
 import {
 	Brain,
@@ -47,6 +48,7 @@ import type { VoiceCapture } from "../../lib/voice";
 import { startVoiceCapture, transcribeAudio } from "../../lib/voice";
 import { ComposerEditor } from "../composer/ComposerEditor";
 import type { ComposerEditorHandle } from "../composer/composer-editor-types";
+import { ComposerFrostCorners, ComposerSnowCap } from "../ComposerSnowOverlay";
 import { shouldShowChatLoading } from "../transcript/render-units";
 import { AsyncJobBar } from "./AsyncJobBar";
 import { ContextRing } from "./ContextRing";
@@ -983,6 +985,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 	);
 	const model = usePeerSelector(client, s => s.state?.model ?? null);
 	const thinking = usePeerSelector(client, s => s.state?.thinkingLevel ?? null);
+	const seasonal = useSeasonalTouches();
 	const canPrompt = (live || draftSession) && !readOnly;
 	// Voice input (daemon `stt.transcribe`; design 「语音四帧」): recognized
 	// text lands in the textarea draft, editable before sending. The voice
@@ -1572,7 +1575,23 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 			)}
 			{(ttsSnap.phase !== "idle" || ttsSnap.guide || ttsSnap.error !== null) && <TtsBar snap={ttsSnap} tts={tts} />}
 			<AsyncJobBar client={jobsRpc} sessionId={focusedSessionId} />
-			<div className="sh-composer-inner" data-layout={layout} data-expanded={expanded}>
+			<div
+				className="sh-composer-inner"
+				data-layout={layout}
+				data-expanded={expanded}
+				data-season={seasonal.enabled ? seasonal.activeSeason : undefined}
+			>
+				{seasonal.enabled && (layout !== "compact" || expanded) && (
+					<ComposerSnowCap season={seasonal.activeSeason} />
+				)}
+				{seasonal.enabled && <ComposerFrostCorners textLength={text.length} season={seasonal.activeSeason} />}
+				{layout !== "compact" && (
+					<MultiPetStage
+						working={showWorking}
+						petSize={layout === "wide" ? 44 : 36}
+						seasonOverride={seasonal.enabled ? seasonal.activeSeason : null}
+					/>
+				)}
 				<div className="sh-composer-editor">
 					{voice.kind === "guide" ? (
 						<VoiceGuide

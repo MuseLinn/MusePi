@@ -639,6 +639,48 @@ describe("RemoteAccessDialog share lifetime", () => {
 	});
 });
 
+describe("RemoteAccessDialog Cloudflare 429 recovery", () => {
+	test("a Cloudflare 429 refusal explains rate limiting and offers one-click LAN fallback", async () => {
+		const stub = rpcStub({
+			exposures: {
+				default: "cloudflared",
+				exposures: [LAN_READY, { ...CLOUDFLARED_MISSING, health: "ready", install: undefined }],
+			},
+			start: params => {
+				if (params.exposure === "cloudflared") {
+					throw new Error("cloudflared: quick tunnel provisioning failed with status 429");
+				}
+				return {
+					hosting: true,
+					exposure: "lan",
+					webLink: "https://192.168.1.7:7654/#ws://192.168.1.7:7654",
+					health: { health: "ready" },
+				};
+			},
+		});
+		const harness = await renderDialog(stub);
+		try {
+			const dialog = harness.dialog();
+			// Defaults to LAN when LAN is ready; explicitly switch to Cloudflare to test 429 recovery.
+			clickRadio(dialog, "网络方式", "Cloudflare Tunnel");
+			clickButton(dialog, "开始共享");
+			await flush();
+
+			const alert = dialog.querySelector('.gui-collab-share [role="alert"]');
+			expect(alert?.textContent).toContain("429");
+			expect(alert?.textContent).toContain("改用局域网并开启");
+
+			clickButton(dialog, "改用局域网并开启");
+			await flush();
+			const lastStart = stub.calls.filter(call => call.method === "remote-access.start").at(-1);
+			expect(lastStart?.params).toEqual({ mode: "workspace", exposure: "lan" });
+			expect(dialog.querySelector("canvas") === null).toBe(false);
+		} finally {
+			await harness.unmount();
+		}
+	});
+});
+
 describe("RemoteAccessDialog channels", () => {
 	test("a channel-list failure offers retry instead of claiming no channels exist", async () => {
 		const harness = await renderDialog(
@@ -650,6 +692,7 @@ describe("RemoteAccessDialog channels", () => {
 		);
 		try {
 			const dialog = harness.dialog();
+			clickButton(dialog, "聊天渠道");
 			const alert = dialog.querySelector(".gui-collab-channels [role='alert']");
 			expect(alert?.textContent).toContain("无法加载");
 			expect(alert?.textContent).not.toContain("尚未配置渠道");
@@ -670,6 +713,7 @@ describe("RemoteAccessDialog channels", () => {
 		);
 		try {
 			const dialog = harness.dialog();
+			clickButton(dialog, "聊天渠道");
 			const rows = Array.from(dialog.querySelectorAll(".gui-collab-bot"));
 			const discord = rows.find(row => row.textContent?.includes("Discord"));
 			const telegram = rows.find(row => row.textContent?.includes("Telegram"));
@@ -692,7 +736,9 @@ describe("RemoteAccessDialog channels", () => {
 			}),
 		);
 		try {
-			const rows = Array.from(harness.dialog().querySelectorAll(".gui-collab-bot"));
+			const dialog = harness.dialog();
+			clickButton(dialog, "聊天渠道");
+			const rows = Array.from(dialog.querySelectorAll(".gui-collab-bot"));
 			const discord = rows.find(row => row.textContent?.includes("Discord"));
 			const wechat = rows.find(row => row.textContent?.includes("WeChat"));
 			// The choice between six bots turns on what each one costs to set up:
@@ -712,6 +758,7 @@ describe("RemoteAccessDialog channels", () => {
 		);
 		try {
 			const dialog = harness.dialog();
+			clickButton(dialog, "聊天渠道");
 			const configure = dialog.querySelector('button[aria-label="配置 Discord"]');
 			if (!(configure instanceof HTMLButtonElement)) throw new Error("channel-specific configure action missing");
 			act(() => configure.click());

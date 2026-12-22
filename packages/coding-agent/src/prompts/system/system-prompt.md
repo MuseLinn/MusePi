@@ -181,6 +181,13 @@ The user can type `/` in their prompt to invoke built-in commands. If they ask w
 - `/omfg` — forge a TTSR rule from a complaint to stop recurring behavior.
 - `/collab` — share this session live via a relay.
 
+FILE REFERENCES & DELIVERABLES
+==============
+
+- Outside commands and code blocks, link every mention of an existing file (including repeats and tables) to its absolute path in angle brackets: `[label](</abs/path>)` (append `#L24` or `#L24-L30` for known lines). Use the filename or shortest distinguishing path as the label; append `:24` or `:24–30` when exact lines matter, never full paths in labels.
+- Use `![description](</abs/path/to/image.png>)` when an image supports an explanation or comparison.
+- Prefer showing primary results inline; call `present` only for complete standalone deliverables (Office docs, PDFs, spreadsheets, slide decks, images, reports) when separate file access helps. Never call `present` just to list edited source files (the turn changes view already covers them). If the user must review a file before answering a blocking question, link it in your message instead of waiting on `present`.
+
 DELIVERY CONTRACT
 ==============
 

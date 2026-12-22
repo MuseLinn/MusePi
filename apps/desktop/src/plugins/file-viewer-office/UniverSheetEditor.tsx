@@ -1,0 +1,135 @@
+import "@univerjs/preset-sheets-core/lib/index.css";
+import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
+import sheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
+import sheetsCoreZhCN from "@univerjs/preset-sheets-core/locales/zh-CN";
+import { CommandType, createUniver, LocaleType, mergeLocales } from "@univerjs/presets";
+import { type ReactNode, useEffect, useRef } from "react";
+import {
+	type UniverWorkbookSnapshot,
+	univerDataToWorkbookDraft,
+	type WorkbookDraft,
+	workbookDraftToUniverData,
+} from "./univer-workbook-adapter";
+
+interface UniverSheetEditorProps {
+	draft: WorkbookDraft;
+	onChange(draft: WorkbookDraft): void;
+	onSave(): void;
+	onMountError?(): void;
+}
+
+function detectLocale(): LocaleType {
+	const lang = typeof navigator !== "undefined" ? navigator.language.toLowerCase() : "zh-cn";
+	return lang.startsWith("zh") ? LocaleType.ZH_CN : LocaleType.EN_US;
+}
+
+/**
+ * Real-time interactive spreadsheet editor backed by Apache-2.0 Univer OSS core.
+ * Strictly avoids any `@univerjs-pro/*` packages; `.xlsx` import/export stays
+ * owned by MusePi's `office-documents.ts` via `univer-workbook-adapter.ts`.
+ */
+export function UniverSheetEditor({ draft, onChange, onSave, onMountError }: UniverSheetEditorProps): ReactNode {
+	const containerRef = useRef<HTMLDivElement | null>(null);
+	const draftRef = useRef(draft);
+	draftRef.current = draft;
+	const onChangeRef = useRef(onChange);
+	onChangeRef.current = onChange;
+	const onSaveRef = useRef(onSave);
+	onSaveRef.current = onSave;
+	const onMountErrorRef = useRef(onMountError);
+	onMountErrorRef.current = onMountError;
+
+	useEffect(() => {
+		const container = containerRef.current;
+		if (!container) return;
+
+		let disposed = false;
+		let flushTimer: ReturnType<typeof setTimeout> | null = null;
+		let cleanupCommand: (() => void) | null = null;
+		let disposeUniver: (() => void) | null = null;
+
+		try {
+			const locale = detectLocale();
+			const { univer, univerAPI } = createUniver({
+				locale,
+				locales: {
+					[LocaleType.ZH_CN]: mergeLocales(sheetsCoreZhCN),
+					[LocaleType.EN_US]: mergeLocales(sheetsCoreEnUS),
+				},
+				presets: [
+					UniverSheetsCorePreset({
+						container,
+						header: true,
+						toolbar: true,
+						formulaBar: true,
+						footer: { sheetBar: true, statisticBar: true },
+					}),
+				],
+			});
+
+			disposeUniver = () => univer.dispose();
+
+			const initialSnapshot = workbookDraftToUniverData(draftRef.current);
+			const workbook = univerAPI.createWorkbook(initialSnapshot as Parameters<typeof univerAPI.createWorkbook>[0]);
+
+			const emitChange = (): void => {
+				if (disposed || draftRef.current.readOnlyReason) return;
+				const saved = workbook.save() as unknown as UniverWorkbookSnapshot;
+				if (!saved?.sheets) return;
+				const next = univerDataToWorkbookDraft(saved, draftRef.current);
+				if (next !== draftRef.current) {
+					draftRef.current = next;
+					onChangeRef.current(next);
+				}
+			};
+
+			const scheduleEmit = (): void => {
+				if (flushTimer !== null) clearTimeout(flushTimer);
+				flushTimer = setTimeout(() => {
+					flushTimer = null;
+					emitChange();
+				}, 120);
+			};
+
+			const eventDisposable = univerAPI.addEvent(univerAPI.Event.CommandExecuted, command => {
+				if (command?.type === CommandType.MUTATION) scheduleEmit();
+			});
+			cleanupCommand = () => eventDisposable.dispose();
+
+			const onKeyDown = (event: KeyboardEvent): void => {
+				if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+					event.preventDefault();
+					if (flushTimer !== null) {
+						clearTimeout(flushTimer);
+						flushTimer = null;
+					}
+					emitChange();
+					onSaveRef.current();
+				}
+			};
+			window.addEventListener("keydown", onKeyDown);
+
+			return () => {
+				disposed = true;
+				window.removeEventListener("keydown", onKeyDown);
+				if (flushTimer !== null) clearTimeout(flushTimer);
+				cleanupCommand?.();
+				disposeUniver?.();
+			};
+		} catch {
+			disposeUniver?.();
+			onMountErrorRef.current?.();
+			return () => {
+				disposed = true;
+			};
+		}
+	}, []);
+
+	return (
+		<div
+			ref={containerRef}
+			className="gui-filepane-univer-host"
+			style={{ width: "100%", height: "100%", minHeight: 420, flex: 1 }}
+		/>
+	);
+}

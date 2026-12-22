@@ -30,6 +30,7 @@ export interface FilePreviewOpenRequest {
 	nonce: number;
 	pdf?: PdfQuoteAnchor;
 	office?: OfficeQuoteAnchor;
+	imageAnnotationId?: string;
 	quote?: string;
 	line?: number;
 	column?: number;
@@ -62,6 +63,7 @@ function filePreviewBufferKey(path: string): string {
  * as workspace children. Preview state and the unsaved cache use this form. */
 export function resolveFilePreviewPath(cwd: string, path: string): string {
 	const trimmed = path.trim();
+	if (isInlineImagePreviewPath(trimmed)) return trimmed;
 	if (trimmed.startsWith("/") || trimmed.startsWith("\\\\") || /^[A-Za-z]:[\\/]/.test(trimmed)) return trimmed;
 	const rel = trimmed.replace(/^(?:\.[\\/])+/, "");
 	const windowsCwd = /^[A-Za-z]:[\\/]/.test(cwd) || cwd.startsWith("\\\\");
@@ -98,6 +100,7 @@ export function panelBrowserPreviewUrl(absolutePath: string): string {
  * case-insensitively and return slash-separated paths to the daemon. Paths
  * outside the workspace stay absolute and are rejected by the file service. */
 export function filePreviewWorkspacePath(cwd: string, path: string): string {
+	if (isInlineImagePreviewPath(path)) return path;
 	const root = cwd.replace(/\\/g, "/").replace(/\/+$/, "");
 	const candidate = path.replace(/\\/g, "/");
 	const prefix = `${root}/`;
@@ -174,4 +177,88 @@ export interface FileWorkspaceHost {
 	navigateHistory(direction: EditorHistoryDirection): EditorLocation | null;
 	onEditorNavigate(source: EditorLocation, target: EditorLocation): void;
 	onEditorPositionChange(location: EditorLocation): void;
+}
+
+export const INLINE_IMAGE_PREVIEW_PREFIX = "musepi-image://";
+const INLINE_IMAGE_STORAGE_KEY = "musepi-inline-image-previews";
+const INLINE_IMAGE_STORAGE_MAX_CHARS = 1_500_000;
+
+export interface InlineImagePreview {
+	src: string;
+	name: string;
+}
+
+const inlineImagePreviews = new Map<string, InlineImagePreview>();
+const inlineImagePathBySrc = new Map<string, string>();
+let inlineImageSeq = 0;
+let inlineImageHydrated = false;
+
+function hydrateInlineImagePreviews(): void {
+	if (inlineImageHydrated || typeof sessionStorage === "undefined") return;
+	inlineImageHydrated = true;
+	try {
+		const raw = sessionStorage.getItem(INLINE_IMAGE_STORAGE_KEY);
+		if (!raw) return;
+		const parsed = JSON.parse(raw) as Array<[string, InlineImagePreview]>;
+		if (!Array.isArray(parsed)) return;
+		for (const [path, entry] of parsed) {
+			if (typeof path !== "string" || typeof entry?.src !== "string" || typeof entry?.name !== "string") continue;
+			inlineImagePreviews.set(path, entry);
+			inlineImagePathBySrc.set(entry.src, path);
+			const match = /^musepi-image:\/\/(\d+)\//.exec(path);
+			if (match) inlineImageSeq = Math.max(inlineImageSeq, Number(match[1]) || 0);
+		}
+	} catch {
+		// Ignore storage read failures.
+	}
+}
+
+function persistInlineImagePreviews(): void {
+	if (typeof sessionStorage === "undefined") return;
+	try {
+		const entries: Array<[string, InlineImagePreview]> = [];
+		let budget = INLINE_IMAGE_STORAGE_MAX_CHARS;
+		for (const entry of Array.from(inlineImagePreviews.entries()).reverse()) {
+			const cost = entry[0].length + entry[1].src.length + entry[1].name.length;
+			if (cost > budget) continue;
+			budget -= cost;
+			entries.push(entry);
+		}
+		entries.reverse();
+		sessionStorage.setItem(INLINE_IMAGE_STORAGE_KEY, JSON.stringify(entries));
+	} catch {
+		// Ignore quota errors cleanly.
+	}
+}
+
+export function isInlineImagePreviewPath(path: string): boolean {
+	return path.startsWith(INLINE_IMAGE_PREVIEW_PREFIX);
+}
+
+/** Register an in-memory transcript image (data:/blob:/http:) under a stable
+ *  virtual file-tab path so clicking it opens in the right-side FilePane tab. */
+export function registerInlineImagePreview(src: string, name?: string): string {
+	hydrateInlineImagePreviews();
+	const existing = inlineImagePathBySrc.get(src);
+	if (existing && inlineImagePreviews.has(existing)) return existing;
+	const clean = (name?.trim() || "image.png").replace(/[\\/:*?"<>|]+/g, "_");
+	const label = /\.[a-z0-9]{2,5}$/i.test(clean) ? clean : `${clean.slice(0, 36)}.png`;
+	const path = `${INLINE_IMAGE_PREVIEW_PREFIX}${++inlineImageSeq}/${label}`;
+	inlineImagePreviews.set(path, { src, name: label });
+	inlineImagePathBySrc.set(src, path);
+	if (inlineImagePreviews.size > 120) {
+		const oldest = inlineImagePreviews.keys().next().value;
+		if (oldest) {
+			const entry = inlineImagePreviews.get(oldest);
+			if (entry) inlineImagePathBySrc.delete(entry.src);
+			inlineImagePreviews.delete(oldest);
+		}
+	}
+	persistInlineImagePreviews();
+	return path;
+}
+
+export function getInlineImagePreview(path: string): InlineImagePreview | null {
+	hydrateInlineImagePreviews();
+	return inlineImagePreviews.get(path) ?? null;
 }

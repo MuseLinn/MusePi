@@ -89,6 +89,7 @@ import {
 } from "../channels";
 import { loadChannelBindings, saveChannelBindings } from "../channels/bindings";
 import { BUILTIN_PLUGINS, loadChannelPlugins } from "../channels/plugins";
+import { deleteCpolarAuthtoken, storeCpolarAuthtoken } from "../collab/cpolar";
 import { CollabDeviceDirectory } from "../collab/device-directory";
 import { type ExposureStatus, exposureRegistry, LAN_EXPOSURE, lanExposureStatus } from "../collab/exposure";
 import { CollabHost } from "../collab/host";
@@ -100,7 +101,17 @@ import {
 	LocalShareManager,
 	shareCandidateUrls,
 } from "../collab/local-share";
+import { configureNgrokAuthtoken } from "../collab/ngrok";
 import { PairCodes } from "../collab/pair-codes";
+import { startTailscaleLogin } from "../collab/tailscale-serve";
+import {
+	deleteCloudflaredTunnelToken,
+	listCloudflaredTunnelIds,
+	normalizeTunnelHostname,
+	startCloudflaredLogin,
+	storeCloudflaredTunnelToken,
+	tunnelIdFromToken,
+} from "../collab/tunnel";
 import { findConfigFile } from "../config";
 import { resolveProviderModelReference } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
@@ -166,6 +177,7 @@ import {
 import type { ScheduledTaskHandle } from "../tools/schedule-task";
 import type { TodoPhase } from "../tools/todo";
 import { listVideoProviders } from "../tools/video-providers";
+import { installTool, removeManagedTool } from "../utils/tools-manager";
 
 /** The scanner reads the persisted entries behind the snapshot's JSON boundary. */
 type AgentSessionEntries = Parameters<typeof collectPendingToolCalls>[0];
@@ -802,6 +814,7 @@ export class DaemonServer {
 			new UsageService({
 				get: sessionId => this.#host.get(sessionId),
 				ensureRegistry: () => this.#host.ensureRegistry(),
+				ensureOwnerUsageBackfilled: ledgerPath => this.#host.ensureOwnerUsageBackfilled(ledgerPath),
 			}),
 		);
 		this.#services.register(
@@ -908,6 +921,9 @@ export class DaemonServer {
 				onChanged: () => this.#services.get<EventService>("events").broadcastBotsChanged(),
 				onBotModelWritten: botId => {
 					void this.#host.refreshBotSessionModel?.(botId);
+				},
+				onBotCodeModeWritten: botId => {
+					this.#host.refreshBotSessionCodeMode?.(botId);
 				},
 				ensureBotSession: async botId => (await this.#host.createSession({ botId })).sessionId,
 				startBotPart: botId => this.#host.startNewBotPart(botId, "manual"),
@@ -1109,6 +1125,9 @@ export class DaemonServer {
 			// Tool watches (#W297): resolve the cwd's shared MCP manager
 			// (built lazily, connections land in the background) per check.
 			watchToolPort: async cwd => mcpWatchToolPort(await this.#host.ensureMcpManagerForCwd(cwd)),
+			// Mail triggers: incremental read-only check through the mail
+			// service's short-lived IMAP search (no persistent connection).
+			mailRecent: query => this.#services.get<MailDaemonService>("mail").recentMessages(query),
 		});
 		this.#services.register(schedule);
 		this.#services.register(
@@ -1593,8 +1612,14 @@ export class DaemonServer {
 					}
 					return rows;
 				},
-				startSession: async prompt => {
-					const { sessionId } = await this.#host.createSession({});
+				resolveBotSession: async kind => {
+					const botId = this.#channels.botIdOf(kind as ChannelKind);
+					if (!botId) return null;
+					return this.#host.findBotSession(botId) ?? (await this.#host.createSession({ botId })).sessionId;
+				},
+				startSession: async (prompt, kind) => {
+					const botId = kind ? this.#channels.botIdOf(kind as ChannelKind) : undefined;
+					const { sessionId } = await this.#host.createSession(botId ? { botId } : {});
 					if (prompt) await this.#sendToSession(sessionId, prompt);
 					return sessionId;
 				},
@@ -1620,7 +1645,23 @@ export class DaemonServer {
 		this.#channelHandler = handler;
 		this.#channels = new ChannelRegistry({
 			configPath: path.join(SOCKET_DIR, "channels.json"),
-			host: handler,
+			// Every inbound channel message is first offered to routine channel
+			// triggers, then routed through the command handler as before.
+			host: {
+				handleIncoming: async (kind, from, text, images, meta) => {
+					schedule.noteChannelMessage({
+						channel: kind,
+						chatId: from,
+						text,
+						...(meta?.senderId ? { sender: meta.senderId } : {}),
+						...(meta?.senderName ? { senderName: meta.senderName } : {}),
+						...(meta?.messageId ? { messageId: meta.messageId } : {}),
+						...(meta?.fromSelf ? { fromSelf: true } : {}),
+						...(meta?.at !== undefined ? { at: meta.at } : {}),
+					});
+					await handler.handleIncoming(kind, from, text, images, meta);
+				},
+			},
 			factories: {
 				"huawei-today": () => new HuaweiTodayChannel(),
 				discord: () => new DiscordChannel(),
@@ -3450,10 +3491,14 @@ export class DaemonServer {
 			}
 			case "mcp.servers.add": {
 				// 集成页安装：写用户级 mcp.json，保留既有条目。
-				return this.#services.get<McpServersService>("mcpServers").add(params ?? {});
+				const result = await this.#services.get<McpServersService>("mcpServers").add(params ?? {});
+				this.#services.get<EventService>("events").broadcast({ type: "mcp.servers.changed" });
+				return result;
 			}
 			case "mcp.servers.remove": {
-				return this.#services.get<McpServersService>("mcpServers").remove(params ?? {});
+				const result = await this.#services.get<McpServersService>("mcpServers").remove(params ?? {});
+				this.#services.get<EventService>("events").broadcast({ type: "mcp.servers.changed" });
+				return result;
 			}
 			case "mcp.servers.probe": {
 				// 安装前/安装后试连：表单字段直接连，只给 name 则解析已安装配置
@@ -5969,6 +6014,77 @@ export class DaemonServer {
 					],
 				};
 			}
+			case "collab.cloudflared.configure": {
+				const p = (params ?? {}) as { hostname?: string; token?: string; clear?: boolean };
+				if (!this.#host.settings()) await this.#host.ensureRegistry();
+				const hostSettings = this.#host.settings();
+				if (!hostSettings) throw new Error("settings unavailable");
+				if (p.clear) {
+					const ids = await listCloudflaredTunnelIds();
+					for (const id of ids) await deleteCloudflaredTunnelToken(id);
+					hostSettings.set("collab.cloudflaredHostname", "");
+					return { ok: true, configured: false, hostname: "" };
+				}
+				const hostname = normalizeTunnelHostname(p.hostname ?? "");
+				const token = (p.token ?? "").trim();
+				if (!hostname) {
+					throw new Error("Please enter the tunnel hostname");
+				}
+				if (token) {
+					const tunnelId = tunnelIdFromToken(token);
+					if (!tunnelId) {
+						throw new Error("Invalid Cloudflare tunnel token (expected the base64 JSON token from Zero Trust)");
+					}
+					await storeCloudflaredTunnelToken(token);
+				}
+				hostSettings.set("collab.cloudflaredHostname", hostname);
+				const tunnelIds = await listCloudflaredTunnelIds();
+				return { ok: true, configured: tunnelIds.length > 0 && Boolean(hostname), hostname, tunnelIds };
+			}
+			case "collab.cloudflared.login": {
+				const res = await startCloudflaredLogin();
+				return { ok: true, authUrl: res.authUrl };
+			}
+			case "collab.tailscale.login": {
+				const res = await startTailscaleLogin();
+				return { ok: true, ...res };
+			}
+			case "collab.cpolar.configure": {
+				const p = (params ?? {}) as { authtoken?: string; token?: string; clear?: boolean };
+				if (p.clear) {
+					await deleteCpolarAuthtoken();
+					return { ok: true, configured: false };
+				}
+				const token = (p.authtoken ?? p.token ?? "").trim();
+				if (!token) throw new Error("Please enter your cpolar Authtoken");
+				await storeCpolarAuthtoken(token);
+				return { ok: true, configured: true };
+			}
+			case "collab.ngrok.configure": {
+				const p = (params ?? {}) as { authtoken?: string; token?: string };
+				const token = (p.authtoken ?? p.token ?? "").trim();
+				if (!token) throw new Error("Please enter your ngrok Authtoken");
+				await configureNgrokAuthtoken(token);
+				return { ok: true, configured: true };
+			}
+			case "collab.exposure.install": {
+				const p = (params ?? {}) as { exposure?: string };
+				const id = p.exposure;
+				if (id !== "cpolar" && id !== "cloudflared" && id !== "ngrok") {
+					throw new Error(`Automatic download is not supported for ${id ?? "unknown"}`);
+				}
+				const installedPath = await installTool(id);
+				return { ok: true, installed: true, path: installedPath };
+			}
+			case "collab.exposure.remove": {
+				const p = (params ?? {}) as { exposure?: string };
+				const id = p.exposure;
+				if (id !== "cpolar" && id !== "cloudflared" && id !== "ngrok") {
+					throw new Error(`Managed removal is not supported for ${id ?? "unknown"}`);
+				}
+				const removed = await removeManagedTool(id);
+				return { ok: true, removed };
+			}
 			case "collab.stop":
 			case "remote-access.stop": {
 				await this.#stopShare("stopped from gui");
@@ -6049,13 +6165,17 @@ export class DaemonServer {
 				return this.#channels.list();
 			}
 			case "channels.configure": {
-				const p = (params ?? {}) as { kind: string; config?: Record<string, unknown> };
-				this.#channels.configure(p.kind as ChannelKind, p.config ?? {});
+				const p = (params ?? {}) as { kind: string; config?: Record<string, unknown>; botId?: string | null };
+				this.#channels.configure(
+					p.kind as ChannelKind,
+					p.config ?? {},
+					"botId" in p ? { botId: p.botId } : undefined,
+				);
 				return { ok: true };
 			}
 			case "channels.start": {
-				const p = (params ?? {}) as { kind: string };
-				return this.#channels.start(p.kind as ChannelKind);
+				const p = (params ?? {}) as { kind: string; botId?: string | null };
+				return this.#channels.start(p.kind as ChannelKind, "botId" in p ? { botId: p.botId } : undefined);
 			}
 			case "channels.stop": {
 				const p = (params ?? {}) as { kind: string };

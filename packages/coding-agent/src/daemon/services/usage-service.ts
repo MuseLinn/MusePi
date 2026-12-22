@@ -55,6 +55,7 @@ export interface UsageRegistryAccess {
 export interface UsageServiceHostAccess {
 	get(sessionId: string): UsageLiveSession | undefined;
 	ensureRegistry(): Promise<UsageRegistryAccess | null>;
+	ensureOwnerUsageBackfilled?(ledgerPath?: string): Promise<void>;
 }
 
 export interface UsageReportsParams {
@@ -124,10 +125,19 @@ export class UsageService implements DaemonService {
 		return { range: resolved.range, now: this.#now ? this.#now() : resolved.now };
 	}
 
+	async #ensureBackfilled(): Promise<void> {
+		try {
+			await this.#host.ensureOwnerUsageBackfilled?.(this.#ledgerPath);
+		} catch {
+			// Backfill is best-effort; never block usage reads.
+		}
+	}
+
 	/** Hourly-ledger trend for one range: per-bucket sums + span total +
 	 *  the previous same-length span's token total (the delta the page
 	 *  shows beside the total). */
 	async overview(params: UsageLedgerParams = {}) {
+		await this.#ensureBackfilled();
 		const { range, now } = this.#resolve(params);
 		const span = spanOf(range, now);
 		const rows = this.#ledger().rows(span.before, span.to);
@@ -136,6 +146,7 @@ export class UsageService implements DaemonService {
 
 	/** Current-span totals grouped by owner (bot / workbench / room). */
 	async byOwner(params: UsageLedgerParams = {}) {
+		await this.#ensureBackfilled();
 		const { range, now } = this.#resolve(params);
 		const span = spanOf(range, now);
 		const rows = this.#ledger().rows(span.before, span.to);
@@ -144,6 +155,7 @@ export class UsageService implements DaemonService {
 
 	/** Current-span totals grouped by provider (#W360 item 3). */
 	async byProvider(params: UsageLedgerParams = {}) {
+		await this.#ensureBackfilled();
 		const { range, now } = this.#resolve(params);
 		const span = spanOf(range, now);
 		const rows = this.#ledger().rows(span.before, span.to);
@@ -152,6 +164,7 @@ export class UsageService implements DaemonService {
 
 	/** Current-span totals grouped by model (`provider/model-id`). */
 	async byModel(params: UsageLedgerParams = {}) {
+		await this.#ensureBackfilled();
 		const { range, now } = this.#resolve(params);
 		const span = spanOf(range, now);
 		const rows = this.#ledger().rows(span.before, span.to);
@@ -166,6 +179,7 @@ export class UsageService implements DaemonService {
 	 *  (`summarizeRows`/`groupRows` over the model-filtered rows). */
 	async modelDetail(params: UsageLedgerParams = {}) {
 		if (!params.model) throw new Error("usage modelDetail: model (provider/model-id) is required");
+		await this.#ensureBackfilled();
 		const { range, now } = this.#resolve(params);
 		const span = spanOf(range, now);
 		// Exact ledger key wins; a bare-id suffix match keeps the detail
@@ -187,6 +201,7 @@ export class UsageService implements DaemonService {
 
 	/** 53 Monday-weeks of daily totals ending at the current week. */
 	async heatmap(params: UsageLedgerParams = {}) {
+		await this.#ensureBackfilled();
 		const now = this.#now ? this.#now() : typeof params.now === "number" ? params.now : Date.now();
 		const firstMonday = mondayOf(now) - 52 * 7 * DAY_MS;
 		const rows = this.#ledger().rows(hourKeyOf(firstMonday), hourKeyOf(now));

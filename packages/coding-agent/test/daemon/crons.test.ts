@@ -3,10 +3,12 @@ import {
 	type ChatTrigger,
 	type CronSchedule,
 	type CronTask,
+	channelTriggerMatches,
 	chatTriggerMatches,
 	checkWatchTrigger,
 	computeNextRun,
 	createSpecOf,
+	mailTriggerMatches,
 	mergeCronTask,
 	nextCronScheduleRuns,
 	parseCronTriggers,
@@ -15,6 +17,7 @@ import {
 	validateCronTask,
 	type WatchCheckDeps,
 	type WatchSpec,
+	webhookTriggerMatches,
 } from "../../src/daemon/crons";
 
 function task(partial: Partial<CronSchedule> & { kind: CronSchedule["kind"] }): CronTask {
@@ -948,13 +951,13 @@ describe("chat trigger parse + match (#W249)", () => {
 	test("filters without their trigger are refused (schedule/watch carrying contains)", () => {
 		expect(
 			parseCronTriggers([{ kind: "schedule", schedule: { kind: "daily", time: "09:00" }, contains: ["x"] }]),
-		).toMatchObject({ error: expect.stringContaining("need a chat, git or webhook trigger") });
+		).toMatchObject({ error: expect.stringContaining("need a chat, channel, mail, git or webhook trigger") });
 		expect(
 			parseCronTriggers([{ kind: "watch", watch: { kind: "files", paths: ["/a"] }, where: { from: ["x"] } }]),
-		).toMatchObject({ error: expect.stringContaining("need a chat, git or webhook trigger") });
+		).toMatchObject({ error: expect.stringContaining("need a chat, channel, mail, git or webhook trigger") });
 	});
 
-	test("git/webhook parse as modeled filters and never compute a next run", () => {
+	test("git/webhook parse as event filters and never compute a next run", () => {
 		const parsed = parseCronTriggers([
 			{ kind: "git", contains: ["release"], where: { action: ["published"], branch: ["main"] } },
 			{ kind: "webhook", where: { invoice: ["paid"] } },
@@ -969,8 +972,146 @@ describe("chat trigger parse + match (#W249)", () => {
 			error: expect.stringContaining("a git event's fields are"),
 		});
 		if (!("error" in parsed)) {
-			const modeled: CronTask = { ...task({ kind: "daily", time: "09:00" }), triggers: parsed.triggers };
-			expect(computeNextRun(modeled, FROM)).toBeNull();
+			const eventTask: CronTask = { ...task({ kind: "daily", time: "09:00" }), triggers: parsed.triggers };
+			expect(computeNextRun(eventTask, FROM)).toBeNull();
+		}
+	});
+});
+
+describe("channel trigger parse + match", () => {
+	test("parses whole-value fields trimmed, plus contains/regex/where", () => {
+		expect(
+			parseCronTriggers([
+				{
+					kind: "channel",
+					channel: " Telegram ",
+					chat: "-1001",
+					sender: "u42",
+					contains: ["Invoice"],
+					regex: "inv[- ]?\\d+",
+					where: { channel: ["telegram", "discord"] },
+				},
+			]),
+		).toEqual({
+			triggers: [
+				{
+					kind: "channel",
+					channel: "Telegram",
+					chat: "-1001",
+					sender: "u42",
+					contains: ["Invoice"],
+					regex: "inv[- ]?\\d+",
+					where: { channel: ["telegram", "discord"] },
+				},
+			],
+		});
+	});
+
+	test("an unconditional channel trigger and a broken regex are refused whole", () => {
+		expect(parseCronTriggers([{ kind: "channel" }])).toMatchObject({
+			error: expect.stringContaining("channel trigger needs"),
+		});
+		expect(parseCronTriggers([{ kind: "channel", regex: "([invalid" }])).toMatchObject({
+			error: expect.stringContaining("not a valid regular expression"),
+		});
+		expect(parseCronTriggers([{ kind: "channel", where: { subject: ["x"] } }])).toMatchObject({
+			error: expect.stringContaining("fields are"),
+		});
+	});
+
+	test("every given condition must pass; contains is any-of, where lists OR, fields AND", () => {
+		const trigger = {
+			kind: "channel" as const,
+			channel: "telegram",
+			chat: "-1001",
+			sender: "U42",
+			contains: ["missing", "invoice"],
+			regex: "INV[- ]?\\d+",
+			where: { channel: ["discord", "Telegram"] },
+		};
+		const event = { channel: "Telegram", chatId: "-1001", sender: "u42", text: "new invoice INV-81 ready" };
+		expect(channelTriggerMatches(trigger, event)).toBe(true);
+		// Wrong chat, wrong sender, absent sender, and a regex miss each veto.
+		expect(channelTriggerMatches(trigger, { ...event, chatId: "-2002" })).toBe(false);
+		expect(channelTriggerMatches(trigger, { ...event, sender: "u99" })).toBe(false);
+		expect(channelTriggerMatches(trigger, { ...event, sender: undefined })).toBe(false);
+		expect(channelTriggerMatches(trigger, { ...event, text: "invoice ready" })).toBe(false);
+		expect(channelTriggerMatches(trigger, { ...event, channel: "feishu" })).toBe(false);
+	});
+});
+
+describe("mail trigger parse + match", () => {
+	test("parses account/mailbox/from/subject and clamps the cadence", () => {
+		expect(
+			parseCronTriggers([
+				{
+					kind: "mail",
+					account: "user",
+					mailbox: "INBOX",
+					from: "billing",
+					subject: "Invoice",
+					everyMinutes: 99999,
+				},
+			]),
+		).toEqual({
+			triggers: [
+				{
+					kind: "mail",
+					account: "user",
+					mailbox: "INBOX",
+					from: "billing",
+					subject: "Invoice",
+					everyMinutes: 1440,
+				},
+			],
+		});
+		const defaulted = parseCronTriggers([{ kind: "mail" }]);
+		expect(
+			"triggers" in defaulted && defaulted.triggers[0]?.kind === "mail" ? defaulted.triggers[0].everyMinutes : null,
+		).toBe(15);
+	});
+
+	test("from/subject are substrings, mailbox whole-value, where narrows per field", () => {
+		const trigger = {
+			kind: "mail" as const,
+			from: "BILLING",
+			subject: "invoice",
+			mailbox: "inbox",
+			contains: ["overdue"],
+			everyMinutes: 15,
+		};
+		const mail = {
+			account: "acct-1",
+			mailbox: "INBOX",
+			from: "Billing <billing@x.test>",
+			subject: "Invoice #9 overdue",
+			text: "Invoice #9 overdue\nBilling <billing@x.test>",
+		};
+		expect(mailTriggerMatches(trigger, mail)).toBe(true);
+		expect(mailTriggerMatches(trigger, { ...mail, mailbox: "Archive" })).toBe(false);
+		expect(mailTriggerMatches(trigger, { ...mail, from: "someone@x.test" })).toBe(false);
+		expect(mailTriggerMatches({ ...trigger, where: { account: ["acct-2", "acct-1"] } }, mail)).toBe(true);
+		expect(mailTriggerMatches({ ...trigger, where: { account: ["acct-2"] } }, mail)).toBe(false);
+		// Without an explicit text, subject+from is the haystack for contains/regex.
+		expect(mailTriggerMatches(trigger, { ...mail, text: undefined })).toBe(true);
+	});
+
+	test("a bad regex is refused at parse time, never at fire time", () => {
+		expect(parseCronTriggers([{ kind: "mail", from: "x", regex: "(*" }])).toMatchObject({
+			error: expect.stringContaining("not a valid regular expression"),
+		});
+	});
+});
+
+describe("git/webhook regex filter", () => {
+	test("regex parses beside contains and vetoes non-matching deliveries", () => {
+		const parsed = parseCronTriggers([{ kind: "webhook", regex: "hook-\\d+", contains: ["deploy"] }]);
+		expect(parsed).toEqual({ triggers: [{ kind: "webhook", contains: ["deploy"], regex: "hook-\\d+" }] });
+		if ("triggers" in parsed && parsed.triggers[0]?.kind === "webhook") {
+			const trigger = parsed.triggers[0];
+			const event = (text: string) => ({ text, field: () => undefined });
+			expect(webhookTriggerMatches(trigger, event("deploy hook-12 done"))).toBe(true);
+			expect(webhookTriggerMatches(trigger, event("deploy blocked"))).toBe(false);
 		}
 	});
 });

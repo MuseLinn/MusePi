@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented, useLocale } from "@musepi/client-core";
+import { Segmented, SlidingNumber, useLocale } from "@musepi/client-core";
 import {
 	billableTokensOf,
 	type CachedUsageDashboard,
@@ -443,7 +443,9 @@ export function WelcomeStatsCard({
 					>
 						<Bot size={12} className="gui-welcome-stats-pill__muted" aria-hidden="true" />
 						<span className="gui-welcome-stats-pill__item">
-							<span className="tabular-nums font-semibold">{formatCompactCount(displayTokens)}</span>
+							<span className="tabular-nums font-semibold">
+								<SlidingNumber value={displayTokens} format={formatCompactCount} />
+							</span>
 							<span className="gui-welcome-stats-pill__muted">
 								{metricMode === "billable" ? (isZh ? "计费" : "billable") : "tok"}
 							</span>
@@ -452,7 +454,9 @@ export function WelcomeStatsCard({
 							·
 						</span>
 						<span className="gui-welcome-stats-pill__item">
-							<span className="tabular-nums font-semibold">{botTotals.activeBots}</span>
+							<span className="tabular-nums font-semibold">
+								<SlidingNumber value={botTotals.activeBots} />
+							</span>
 							<span className="gui-welcome-stats-pill__muted">{isZh ? "个活跃 Bot" : "active bots"}</span>
 						</span>
 						{botTotals.topBot ? (
@@ -478,7 +482,9 @@ export function WelcomeStatsCard({
 						aria-expanded={false}
 					>
 						<span className="gui-welcome-stats-pill__item">
-							<span className="tabular-nums font-semibold">{formatCompactCount(displayTokens)}</span>
+							<span className="tabular-nums font-semibold">
+								<SlidingNumber value={displayTokens} format={formatCompactCount} />
+							</span>
 							<span className="gui-welcome-stats-pill__muted">
 								{metricMode === "billable" ? (isZh ? "计费 Token" : "billable") : "tok"}
 							</span>
@@ -491,7 +497,9 @@ export function WelcomeStatsCard({
 						{cacheHit !== null ? (
 							<span className="gui-welcome-stats-pill__item">
 								<span className="gui-welcome-stats-pill__muted">{isZh ? "缓存" : "Cache"}</span>
-								<span className="tabular-nums font-semibold">{(cacheHit * 100).toFixed(1)}%</span>
+								<span className="tabular-nums font-semibold">
+									<SlidingNumber value={cacheHit * 100} decimals={1} />%
+								</span>
 							</span>
 						) : null}
 						{bookEq ? (
@@ -587,8 +595,8 @@ export function WelcomeStatsCard({
 							<p className="gui-welcome-stats__empty">
 								{isBotScene
 									? isZh
-										? "暂无 Bot 用量记录，选择下方 Bot 开始对话后将在此统计。"
-										: "No bot usage recorded yet. Start a chat with a bot below to track usage."
+										? "暂无 Bot 用量记录，选择上方 Bot 开始对话后将在此统计。"
+										: "No bot usage recorded yet. Start a chat with a bot above to track usage."
 									: isZh
 										? "暂无本地缓存数据，打开设置 → 使用统计同步后将在此显示。"
 										: "No cached stats yet. Open Settings → Usage to sync."}
@@ -608,21 +616,20 @@ export function WelcomeStatsCard({
 														: "Bot tokens"}
 											</span>
 											<span className="gui-welcome-stats__kpi-val tabular-nums">
-												{formatCompactCount(displayTokens)}
+												<SlidingNumber value={displayTokens} format={formatCompactCount} />
 											</span>
 										</div>
 										<div className="gui-welcome-stats__kpi">
 											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "Bot 调用" : "Bot calls"}</span>
 											<span className="gui-welcome-stats__kpi-val tabular-nums">
-												{botTotals.calls.toLocaleString("en-US")}
+												<SlidingNumber value={botTotals.calls} format={n => n.toLocaleString("en-US")} />
 											</span>
 										</div>
 										<div className="gui-welcome-stats__kpi">
 											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "活跃 Bot" : "Active bots"}</span>
 											<span className="gui-welcome-stats__kpi-val tabular-nums">
-												{bots.length > 0
-													? `${botTotals.activeBots} / ${bots.length}`
-													: botTotals.activeBots}
+												<SlidingNumber value={botTotals.activeBots} />
+												{bots.length > 0 ? ` / ${bots.length}` : null}
 											</span>
 										</div>
 										<div className="gui-welcome-stats__kpi">
@@ -636,12 +643,20 @@ export function WelcomeStatsCard({
 										</div>
 										<div className="gui-welcome-stats__kpi">
 											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "活跃天数" : "Active days"}</span>
-											<span className="gui-welcome-stats__kpi-val tabular-nums">{activeDays}</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">
+												<SlidingNumber value={activeDays} />
+											</span>
 										</div>
 										<div className="gui-welcome-stats__kpi gui-welcome-stats__eng-only">
 											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "缓存命中率" : "Cache hit"}</span>
 											<span className="gui-welcome-stats__kpi-val tabular-nums">
-												{cacheHit === null ? "—" : `${(cacheHit * 100).toFixed(1)}%`}
+												{cacheHit === null ? (
+													"—"
+												) : (
+													<>
+														<SlidingNumber value={cacheHit * 100} decimals={1} />%
+													</>
+												)}
 											</span>
 										</div>
 									</div>
@@ -650,13 +665,16 @@ export function WelcomeStatsCard({
 										<div className="gui-welcome-stats__kpi">
 											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "会话数" : "Sessions"}</span>
 											<span className="gui-welcome-stats__kpi-val tabular-nums">
-												{dashboard?.sessionCount ?? 0}
+												<SlidingNumber value={dashboard?.sessionCount ?? 0} />
 											</span>
 										</div>
 										<div className="gui-welcome-stats__kpi">
 											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "请求数" : "Requests"}</span>
 											<span className="gui-welcome-stats__kpi-val tabular-nums">
-												{(overall?.totalRequests ?? 0).toLocaleString("en-US")}
+												<SlidingNumber
+													value={overall?.totalRequests ?? 0}
+													format={n => n.toLocaleString("en-US")}
+												/>
 											</span>
 										</div>
 										<div className="gui-welcome-stats__kpi">
@@ -670,12 +688,14 @@ export function WelcomeStatsCard({
 														: "Tokens"}
 											</span>
 											<span className="gui-welcome-stats__kpi-val tabular-nums">
-												{formatCompactCount(displayTokens)}
+												<SlidingNumber value={displayTokens} format={formatCompactCount} />
 											</span>
 										</div>
 										<div className="gui-welcome-stats__kpi">
 											<span className="gui-welcome-stats__kpi-lbl">{isZh ? "活跃天数" : "Active days"}</span>
-											<span className="gui-welcome-stats__kpi-val tabular-nums">{activeDays}</span>
+											<span className="gui-welcome-stats__kpi-val tabular-nums">
+												<SlidingNumber value={activeDays} />
+											</span>
 										</div>
 										<button
 											type="button"
@@ -704,7 +724,13 @@ export function WelcomeStatsCard({
 														: "Cache hit · Avg"}
 											</span>
 											<span className="gui-welcome-stats__kpi-val tabular-nums">
-												{shownCacheHit === null ? "—" : `${(shownCacheHit * 100).toFixed(1)}%`}
+												{shownCacheHit === null ? (
+													"—"
+												) : (
+													<>
+														<SlidingNumber value={shownCacheHit * 100} decimals={1} />%
+													</>
+												)}
 											</span>
 										</button>
 										<div className="gui-welcome-stats__kpi">

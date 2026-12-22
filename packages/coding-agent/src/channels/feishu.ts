@@ -90,6 +90,7 @@ export class FeishuChannel implements ChannelAdapter {
 			chat_id?: string;
 			message_type?: string;
 			content?: string;
+			create_time?: string;
 		};
 		sender?: { sender_id?: { open_id?: string }; sender_type?: string };
 	}): Promise<void> {
@@ -123,6 +124,11 @@ export class FeishuChannel implements ChannelAdapter {
 		if (!text.trim() && images.length === 0) return;
 		await this.#onMessage?.(this.kind, chatId, text, images.length > 0 ? images : undefined, {
 			messageId: data.message.message_id,
+			...(data.sender?.sender_id?.open_id ? { senderId: data.sender.sender_id.open_id } : {}),
+			...(data.sender?.sender_type === "app" ? { fromSelf: true } : {}),
+			...(data.message.create_time && Number.isFinite(Number(data.message.create_time))
+				? { at: Number(data.message.create_time) }
+				: {}),
 		});
 	}
 

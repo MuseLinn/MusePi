@@ -76,6 +76,7 @@ import {
 	BOT_AVATAR_LIBRARY_NAME_RE,
 	BOT_AVATAR_PHOTO_MAX_BYTES,
 	BOT_AVATAR_PHOTO_MIMES,
+	BOT_CODE_MODES,
 	BOT_COMPUTER_LEVEL_SET,
 	BOT_COMPUTER_LEVELS,
 	BOT_DEFAULT_MOOD_SET,
@@ -97,6 +98,7 @@ import {
 	listBotAvatarLibrary,
 	listBots,
 	parseBotAvatarPhotoDataUrl,
+	parseBotCodeMode,
 	readBot,
 	readBotAvatarLibraryPhoto,
 	readBotAvatarPhoto,
@@ -166,6 +168,9 @@ export interface BotServiceDeps {
 	 *  host can re-apply it to the bot's already-open conversation (the
 	 *  identity model otherwise only binds at session creation). */
 	onBotModelWritten?(botId: string): void | Promise<void>;
+	/** Called after `bot.upsert` writes a changed `codeMode` so an idle live
+	 *  session can be closed and reactivated with the updated tool assembly. */
+	onBotCodeModeWritten?(botId: string): void | Promise<void>;
 	/** Preset hard-check for `bot.duplicate` (dsbot checkedPreset parity):
 	 *  whether a pinned preset id is in the authoritative usable set.
 	 *  Injected by the host (presets enumeration); absent = no check, the
@@ -483,6 +488,16 @@ function toUpsertIdentity(route: string, params: Record<string, unknown>, agentD
 			identity.computer = { level: level as BotComputerLevel };
 		}
 	}
+	// `codeMode` 四档（off / hybrid / script / code-only；缺席或 null = 跟随全局默认）。
+	// 拒绝非法值而不是静默丢弃，同时兼容旧版布尔值迁移规则。
+	const rawCodeMode = params.codeMode;
+	if (rawCodeMode !== undefined && rawCodeMode !== null) {
+		const parsedCodeMode = parseBotCodeMode(rawCodeMode);
+		if (parsedCodeMode === undefined) {
+			throw new Error(`${route}: codeMode must be one of ${BOT_CODE_MODES.join(", ")}`);
+		}
+		identity.codeMode = parsedCodeMode;
+	}
 	// Chat background （产品自选、无参考实现）: same refuse-don't-drop rule as
 	// permission/computer. An image kind must name an asset that exists in
 	// THIS bot's directory — another bot's file does not satisfy it.
@@ -628,6 +643,13 @@ export class BotService implements DaemonService {
 		if (stored?.model !== identity.model) {
 			try {
 				void Promise.resolve(this.#deps.onBotModelWritten?.(identity.id)).catch(() => {});
+			} catch {
+				// A synchronous throw from the dep must not fail the write.
+			}
+		}
+		if (stored?.codeMode !== identity.codeMode) {
+			try {
+				void Promise.resolve(this.#deps.onBotCodeModeWritten?.(identity.id)).catch(() => {});
 			} catch {
 				// A synchronous throw from the dep must not fail the write.
 			}

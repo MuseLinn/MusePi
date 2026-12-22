@@ -138,6 +138,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/glass";
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
+import { readVisualEffectsPrefs, type VisualEffectsPrefs, writeVisualEffectPref } from "../../lib/visual-effects";
 import { GoalSurfacePreview } from "./GoalSurfacePreview";
 
 const ACCENT_SWATCH: Record<string, string> = {
@@ -507,6 +508,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 	// Glass tint for every pane (settings → 外观 → 玻璃底色): ON lays the shared
 	// neutral tint, OFF leaves only the frost, edge and lift.
 	const [glassTint, setGlassTint] = useState<boolean>(readGlassTint);
+	const [visualEffects, setVisualEffects] = useState<VisualEffectsPrefs>(readVisualEffectsPrefs);
 	const [stageConfig, setStageConfig] = useState<PetStageConfig>(() => readPetStageConfig());
 	useEffect(() => {
 		const syncStage = (): void => setStageConfig(readPetStageConfig());
@@ -537,7 +539,33 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 	};
 	const heroRef = useRef<HTMLDivElement | null>(null);
 	const [heroOutOfView, setHeroOutOfView] = useState(false);
-	const [stickyCollapsed, setStickyCollapsed] = useState(false);
+	// Default collapsed when scrolling down so it never blocks settings; auto-peeks
+	// briefly whenever an appearance-relevant setting changes, and stays open if pinned.
+	const [stickyCollapsed, setStickyCollapsed] = useState(true);
+	const [stickyPinned, setStickyPinned] = useState(false);
+	const [stickyPeeking, setStickyPeeking] = useState(false);
+	const stickyHoverRef = useRef(false);
+	const stickyPeekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const appearanceSignatureRef = useRef<string | null>(null);
+
+	const clearStickyPeekTimer = (): void => {
+		if (stickyPeekTimerRef.current) {
+			clearTimeout(stickyPeekTimerRef.current);
+			stickyPeekTimerRef.current = null;
+		}
+	};
+
+	const scheduleStickyAutoCollapse = (delayMs: number): void => {
+		clearStickyPeekTimer();
+		stickyPeekTimerRef.current = setTimeout(() => {
+			stickyPeekTimerRef.current = null;
+			if (!stickyHoverRef.current) {
+				setStickyCollapsed(true);
+				setStickyPeeking(false);
+			}
+		}, delayMs);
+	};
+
 	useEffect(() => {
 		const el = heroRef.current;
 		if (!el || typeof IntersectionObserver === "undefined") return;
@@ -545,13 +573,62 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			entries => {
 				const entry = entries[0];
 				if (!entry) return;
-				setHeroOutOfView(!entry.isIntersecting && entry.boundingClientRect.bottom < 80);
+				const out = !entry.isIntersecting && entry.boundingClientRect.bottom < 80;
+				setHeroOutOfView(out);
+				if (!out) {
+					clearStickyPeekTimer();
+					setStickyPeeking(false);
+				}
 			},
 			{ threshold: 0.08 },
 		);
 		io.observe(el);
-		return () => io.disconnect();
+		return () => {
+			io.disconnect();
+			clearStickyPeekTimer();
+		};
 	}, []);
+
+	// Auto-peek the floating preview for 2.6s when visual settings change while scrolled down.
+	const appearancePreviewSignature = JSON.stringify([
+		preference,
+		resolved,
+		accent,
+		lightThemeId,
+		darkThemeId,
+		unifiedMode,
+		unifiedThemeId,
+		strongContrast,
+		wallpapersEnabled,
+		wallpaperVeilMode,
+		glassEnabled,
+		glassTint,
+		motion,
+		showAvatars,
+		composerInputStyle,
+		stageConfig.prismRim,
+		stageConfig.prismSpectrum,
+		visualEffects.ambientReceding,
+		visualEffects.microOptical,
+		visualEffects.circadianTone,
+		fontScale,
+		density,
+		uiFont,
+		monoFont,
+		transcriptFont,
+	]);
+	useEffect(() => {
+		if (appearanceSignatureRef.current === null) {
+			appearanceSignatureRef.current = appearancePreviewSignature;
+			return;
+		}
+		if (appearanceSignatureRef.current === appearancePreviewSignature) return;
+		appearanceSignatureRef.current = appearancePreviewSignature;
+		if (!heroOutOfView || stickyPinned) return;
+		setStickyCollapsed(false);
+		setStickyPeeking(true);
+		scheduleStickyAutoCollapse(2600);
+	}, [appearancePreviewSignature, heroOutOfView, stickyPinned]);
 
 	return (
 		<>
@@ -576,10 +653,20 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 				</div>
 			</div>
 
-			{/* Sticky floating mini live-preview when scrolling down through settings below. */}
+			{/* Sticky floating mini live-preview: stays compact by default, auto-peeks on visual changes. */}
 			{heroOutOfView && (
 				<div
-					className={`gui-appearance-sticky-preview gui-liquid-glass gui-pane-thick${stickyCollapsed ? " gui-appearance-sticky-preview--collapsed" : ""}`}
+					className={`gui-appearance-sticky-preview gui-liquid-glass gui-pane-thick${stickyCollapsed ? " gui-appearance-sticky-preview--collapsed" : ""}${stickyPeeking ? " gui-appearance-sticky-preview--peeking" : ""}`}
+					onMouseEnter={() => {
+						stickyHoverRef.current = true;
+						clearStickyPeekTimer();
+					}}
+					onMouseLeave={() => {
+						stickyHoverRef.current = false;
+						if (!stickyCollapsed && !stickyPinned) {
+							scheduleStickyAutoCollapse(1100);
+						}
+					}}
 				>
 					<div className="gui-appearance-sticky-bar">
 						<span className="gui-appearance-sticky-title">
@@ -599,7 +686,17 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							<button
 								type="button"
 								className="gui-appearance-sticky-btn"
-								onClick={() => setStickyCollapsed(v => !v)}
+								onClick={() => {
+									clearStickyPeekTimer();
+									setStickyPeeking(false);
+									if (stickyCollapsed) {
+										setStickyCollapsed(false);
+										setStickyPinned(true);
+									} else {
+										setStickyCollapsed(true);
+										setStickyPinned(false);
+									}
+								}}
 								aria-expanded={!stickyCollapsed}
 							>
 								{stickyCollapsed ? (
@@ -1150,6 +1247,118 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							/>
 						</div>
 					</Reveal>
+					<div className="gui-settings-row">
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">
+								{getLocaleSnapshot().startsWith("zh") ? "认知退场（专注降噪）" : "Ambient Receding"}
+							</div>
+							<div className="gui-settings-row-desc">
+								{getLocaleSnapshot().startsWith("zh")
+									? "连续输入或流式输出时平滑衰减外围面板饱和度，悬停即唤醒"
+									: "Gently dim peripheral sidebars while typing or streaming; hover wakes them instantly"}
+							</div>
+						</div>
+						<Switch
+							checked={visualEffects.ambientReceding}
+							ariaLabel={getLocaleSnapshot().startsWith("zh") ? "认知退场" : "Ambient Receding"}
+							onChange={next => {
+								setVisualEffects(prev => ({ ...prev, ambientReceding: next }));
+								writeVisualEffectPref("ambientReceding", next);
+							}}
+						/>
+					</div>
+					<div className="gui-settings-row">
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">
+								{getLocaleSnapshot().startsWith("zh") ? "微距光学质感" : "Micro-Optical Suite"}
+							</div>
+							<div className="gui-settings-row-desc">
+								{getLocaleSnapshot().startsWith("zh")
+									? "深色微噪点防色带、输入框语义思考光韵、流式光学羽化与滚动玻璃密度"
+									: "Dark micro-grain, semantic Composer cognitive aura, optical token reveal, and scroll-tightened glass"}
+							</div>
+						</div>
+						<Switch
+							checked={visualEffects.microOptical}
+							ariaLabel={getLocaleSnapshot().startsWith("zh") ? "微距光学质感" : "Micro-Optical Suite"}
+							onChange={next => {
+								setVisualEffects(prev => ({ ...prev, microOptical: next }));
+								writeVisualEffectPref("microOptical", next);
+							}}
+						/>
+					</div>
+					<div className="gui-settings-row">
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">
+								{getLocaleSnapshot().startsWith("zh") ? "昼夜色温自适应" : "Circadian Optical Tone"}
+							</div>
+							<div className="gui-settings-row-desc">
+								{getLocaleSnapshot().startsWith("zh")
+									? "暗色模式下随本地时段微调 2%–5% 的玻璃冷暖色温，白天清冽、深夜护眼"
+									: "Subtly shifts dark glass temperature (2%–5% oklab) across the day for comfortable night reading"}
+							</div>
+						</div>
+						<Switch
+							checked={visualEffects.circadianTone}
+							ariaLabel={getLocaleSnapshot().startsWith("zh") ? "昼夜色温自适应" : "Circadian Optical Tone"}
+							onChange={next => {
+								setVisualEffects(prev => ({ ...prev, circadianTone: next }));
+								writeVisualEffectPref("circadianTone", next);
+							}}
+						/>
+					</div>
+					<div className="gui-settings-row">
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">
+								{getLocaleSnapshot().startsWith("zh")
+									? "跨感官微声学与触觉同步"
+									: "Sensory Micro-Audio & Haptic Sync"}
+							</div>
+							<div className="gui-settings-row-desc">
+								{getLocaleSnapshot().startsWith("zh")
+									? "操作确认与长任务落盘时触发极克制的阻尼微声效（macOS 同步触发原生触觉）"
+									: "Aligns subtle damped micro-acoustics and native haptics on confirmations and completed turns"}
+							</div>
+						</div>
+						<Switch
+							checked={visualEffects.sensoryFeedback}
+							ariaLabel={
+								getLocaleSnapshot().startsWith("zh")
+									? "跨感官微声学与触觉同步"
+									: "Sensory Micro-Audio & Haptic Sync"
+							}
+							onChange={next => {
+								setVisualEffects(prev => ({ ...prev, sensoryFeedback: next }));
+								writeVisualEffectPref("sensoryFeedback", next);
+							}}
+						/>
+					</div>
+					<div className="gui-settings-row">
+						<div className="min-w-0 flex-1">
+							<div className="gui-settings-row-label">
+								{getLocaleSnapshot().startsWith("zh")
+									? "跨窗口统一光源与光轨接力"
+									: "Cross-Window Spatial Continuity"}
+							</div>
+							<div className="gui-settings-row-desc">
+								{getLocaleSnapshot().startsWith("zh")
+									? "主窗口、桌宠、托盘与语音胶囊共享桌面虚拟光源，跨窗交付时呈现光轨接力"
+									: "Shares one desktop light direction across windows and renders a photon handoff arc on voice/pet delivery"}
+							</div>
+						</div>
+						<Switch
+							checked={visualEffects.spatialContinuity}
+							ariaLabel={
+								getLocaleSnapshot().startsWith("zh")
+									? "跨窗口统一光源与光轨接力"
+									: "Cross-Window Spatial Continuity"
+							}
+							onChange={next => {
+								setVisualEffects(prev => ({ ...prev, spatialContinuity: next }));
+								writeVisualEffectPref("spatialContinuity", next);
+							}}
+						/>
+					</div>
 					<div className="gui-settings-row">
 						<div className="flex-1">
 							<div className="gui-settings-row-label">{t("settings.showAvatars")}</div>

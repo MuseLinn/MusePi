@@ -29,6 +29,7 @@ import { AppWindow, MessageSquare, Plus, Power, RotateCw, Settings } from "lucid
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { t } from "./i18n/index.js";
+import { mountSpatialLightListener } from "./lib/visual-effects";
 
 // Theme tokens first — the tray window renders without them today, so every
 // var(--color-*) (text, borders, the unified scrollbar thumb) falls back to
@@ -546,5 +547,6 @@ function TrayMenuApp(): ReactNode {
 // import `Menu` directly without this entry side effect.
 if (document.querySelector("[data-tray-menu-root]")) {
 	ensureLiquidGlass();
+	mountSpatialLightListener();
 	createRoot(document.getElementById("root")!).render(<TrayMenuApp />);
 }

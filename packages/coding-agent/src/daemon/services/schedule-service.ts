@@ -3,11 +3,13 @@ import type { AgentSessionEvent } from "../../session/agent-session-events";
 import type { ConfiguredThinkingLevel } from "../../thinking";
 import type { ScheduledTaskHandle } from "../../tools/schedule-task";
 import {
+	type ChannelEventLike,
 	type ChatEventLike,
 	type CronRun,
 	type CronSchedule,
 	type CronStatus,
 	type CronTask,
+	channelTriggerMatches,
 	chatTriggerMatches,
 	checkWatchTrigger,
 	computeNextRun,
@@ -15,9 +17,13 @@ import {
 	defaultWatchDeps,
 	gitTriggerMatches,
 	type InboundEventLike,
+	inboundSeenPath,
 	isCronTaskEnded,
 	loadCronRuns,
 	loadCronTasks,
+	type MailCheckState,
+	mailKey,
+	mailTriggerMatches,
 	mergeCronTask,
 	nextCronScheduleRuns,
 	type ScheduleTarget,
@@ -31,6 +37,7 @@ import {
 	watchKey,
 	webhookTriggerMatches,
 } from "../crons";
+import { InboundSeenStore } from "../inbound-seen";
 
 /** How many routines one inbound delivery may start (rakazo
  *  INBOUND_ROUTINE_MAX caliber): matched first, then capped, so routines
@@ -52,6 +59,21 @@ const MAX_RESULT_SUMMARY = 8_000;
  * still in flight is covered separately by the running guard.
  */
 export const CHAT_SELF_TRIGGER_WINDOW_MS = 10 * 60_000;
+
+/** How long a channel message id stays remembered for replay suppression. */
+export const CHANNEL_SEEN_TTL_MS = 24 * 60 * 60_000;
+
+/** One recent mail summary the incremental mail check reads (wiring maps the
+ *  mail service's search rows onto this). */
+export interface MailMessageSummary {
+	account?: string;
+	mailbox: string;
+	uid: number;
+	from: string;
+	subject: string;
+	to?: string[];
+	text?: string;
+}
 
 /**
  * The text a run's final assistant message carries.
@@ -119,6 +141,11 @@ export interface ScheduleServiceDeps {
 	/** Resolve the MCP tool port for a task cwd (tool watches, #W297).
 	 *  Absent means tool checks fail as recorded watch errors. */
 	watchToolPort?: (cwd: string) => Promise<WatchToolPort | undefined> | WatchToolPort | undefined;
+	/** Recent mail summaries for one account/mailbox (mail triggers). When
+	 *  absent, mail triggers are skipped without error. The daemon wires this
+	 *  to the mail service's read-only IMAP search (incremental polling); an
+	 *  event-push source can call `noteChannelMessage`-style hooks instead. */
+	mailRecent?: (query: { account?: string; mailbox?: string; limit?: number }) => Promise<MailMessageSummary[]>;
 }
 
 export class ScheduleService implements DaemonService {
@@ -142,6 +169,8 @@ export class ScheduleService implements DaemonService {
 	#cronTimer: ReturnType<typeof setInterval> | null = null;
 	#cronStarting = new Set<string>();
 	#cronWatchChecking = new Set<string>();
+	#cronMailChecking = new Set<string>();
+	#channelSeen: InboundSeenStore | null = null;
 
 	constructor(deps: ScheduleServiceDeps) {
 		this.#deps = deps;
@@ -150,6 +179,7 @@ export class ScheduleService implements DaemonService {
 	start(): void {
 		this.#cronTasks = loadCronTasks();
 		this.#cronRuns = loadCronRuns();
+		this.#channelSeen = new InboundSeenStore({ file: inboundSeenPath(), ttlMs: CHANNEL_SEEN_TTL_MS });
 		this.#cronTimer = setInterval(() => this.#cronScan(), 30_000);
 		this.#cronTimer.unref?.();
 	}
@@ -202,6 +232,7 @@ export class ScheduleService implements DaemonService {
 			}
 		}
 		void this.#cronWatchScan();
+		void this.scanMailTriggers();
 	}
 
 	/**
@@ -258,6 +289,134 @@ export class ScheduleService implements DaemonService {
 				this.#cronWatchChecking.delete(task.id);
 			}
 		}
+	}
+
+	/** Run one incremental mail check pass now (the 30s scanner calls this;
+	 *  the daemon may also call it right after a mailbox connects so the
+	 *  first check seeds the high-water mark promptly instead of on the
+	 *  next tick). No new matching mail means no run starts. */
+	scanMailTriggers(): Promise<void> {
+		return this.#cronMailScan();
+	}
+
+	/**
+	 * Read-only incremental mail check: each mail trigger polls its mailbox
+	 * on its own cadence (persisted `lastCheckedAt`), keeps the highest uid
+	 * per `<account>:<mailbox>` stream, and fires only for messages above
+	 * that high-water mark that match the filters. The first check of a
+	 * stream only seeds the mark — existing mail never wakes the model, and
+	 * an unchanged inbox starts no run.
+	 */
+	async #cronMailScan(): Promise<void> {
+		if (!this.#deps.mailRecent) return;
+		const now = Date.now();
+		let dirty = false;
+		for (const task of this.#cronTasks) {
+			if (!task.enabled || this.#cronStarting.has(task.id) || this.#cronMailChecking.has(task.id)) continue;
+			if (isCronTaskEnded(task, now)) continue;
+			const mailTriggers = task.triggers.filter(t => t.kind === "mail");
+			if (mailTriggers.length === 0) continue;
+			this.#cronMailChecking.add(task.id);
+			try {
+				task.state.mail ??= {};
+				let fire: { label: string; note?: string; promptExtra?: string } | null = null;
+				for (const trigger of mailTriggers) {
+					if (trigger.kind !== "mail") continue;
+					const key = mailKey(trigger);
+					const prev = task.state.mail[key];
+					if (prev?.lastCheckedAt !== undefined && now - prev.lastCheckedAt < trigger.everyMinutes * 60_000) {
+						continue;
+					}
+					const next: MailCheckState = { ...prev, lastCheckedAt: now };
+					try {
+						const messages: MailMessageSummary[] = await this.#deps.mailRecent({
+							...(trigger.account ? { account: trigger.account } : {}),
+							mailbox: trigger.mailbox ?? "INBOX",
+							limit: 50,
+						});
+						const baseline = prev?.seen === undefined;
+						const seen: Record<string, number> = { ...(prev?.seen ?? {}) };
+						const fresh: MailMessageSummary[] = [];
+						for (const message of messages) {
+							const stream = `${message.account ?? ""}:${message.mailbox}`;
+							const lastUid = seen[stream] ?? 0;
+							if (message.uid > lastUid) {
+								if (!baseline && mailTriggerMatches(trigger, message)) fresh.push(message);
+								seen[stream] = Math.max(lastUid, message.uid);
+							}
+						}
+						next.seen = seen;
+						delete next.lastError;
+						if (fresh.length > 0 && !fire) {
+							const newest = fresh.reduce((a, b) => (b.uid > a.uid ? b : a));
+							fire = {
+								label: "mail",
+								note: `mail from ${newest.from}: ${newest.subject}`,
+								promptExtra: `Inbound mail (${newest.mailbox}${newest.account ? `, account ${newest.account}` : ""}) from ${newest.from}:\nSubject: ${newest.subject}`,
+							};
+						}
+					} catch (err) {
+						next.lastError = err instanceof Error ? err.message : String(err);
+					}
+					task.state.mail[key] = next;
+					dirty = true;
+				}
+				if (dirty) saveCronTasks(this.#cronTasks);
+				if (fire) {
+					this.#deps.onCronsChanged();
+					void this.#cronRun(task, fire);
+				}
+			} finally {
+				this.#cronMailChecking.delete(task.id);
+			}
+		}
+	}
+
+	/**
+	 * An inbound external channel message (Telegram/Discord/Feishu/WeChat)
+	 * landed: fire every enabled task whose `channel` trigger matches,
+	 * through the same occurrence path as a due schedule (OR semantics).
+	 * Self-trigger guard: adapter-marked self messages never fire. Replay
+	 * guard: a message id is claimed once (persisted TTL store), and a
+	 * message older than the task's creation never fires, so a restart that
+	 * re-fetches pending updates cannot re-run the task. Returns fired ids.
+	 */
+	noteChannelMessage(
+		event: ChannelEventLike & {
+			messageId?: string;
+			fromSelf?: boolean;
+			senderName?: string;
+			at?: number;
+		},
+	): string[] {
+		if (event.fromSelf) return [];
+		const at = event.at ?? Date.now();
+		if (event.messageId) {
+			this.#channelSeen ??= new InboundSeenStore({ file: inboundSeenPath(), ttlMs: CHANNEL_SEEN_TTL_MS });
+			const key = `channel:${event.channel}:${event.chatId}:${event.messageId}`;
+			if (!this.#channelSeen.claim(key)) return [];
+		}
+		const fired: string[] = [];
+		for (const task of this.#cronTasks) {
+			if (fired.length >= INBOUND_ROUTINE_MAX) break;
+			if (!task.enabled || this.#cronStarting.has(task.id) || task.state.lastStatus === "running") continue;
+			if (isCronTaskEnded(task, at)) continue;
+			// A message that predates the task is history, not a new event.
+			if (event.at !== undefined && event.at < task.state.createdAt) continue;
+			const triggers = task.triggers.filter(t => t.kind === "channel");
+			if (triggers.length === 0) continue;
+			if (!triggers.some(t => t.kind === "channel" && channelTriggerMatches(t, event))) continue;
+			saveCronTasks(this.#cronTasks);
+			this.#deps.onCronsChanged();
+			const excerpt = event.text.replace(/\s+/g, " ").trim().slice(0, 120);
+			fired.push(task.id);
+			void this.#cronRun(task, {
+				label: `channel:${event.channel}`,
+				note: `channel ${event.channel} ${event.senderName ?? event.sender ?? event.chatId} in ${event.chatId}: ${excerpt}`,
+				promptExtra: `Inbound ${event.channel} message in chat ${event.chatId}${event.sender ? ` from ${event.senderName ? `${event.senderName} (${event.sender})` : event.sender}` : ""}:\n${event.text}`,
+			});
+		}
+		return fired;
 	}
 
 	/**

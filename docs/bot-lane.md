@@ -411,8 +411,11 @@ answer the same 401, so bot ids are not enumerable through this surface. A verif
 the bot's enabled routines of the matching kind (`contains` phrases against the delivery text; `where` fields
 whole-value — for git: `action`, `repository`, `pull_request`, `from`, `branch`, `result`), fires at most five,
 and answers `{ ok: true, ignored: true }` when nothing matches so senders do not retry. GitHub events outside
-the known list still process (they read as plain `event`). Duplicate deliveries collapse in-process (bounded,
-10-minute TTL — a daemon restart forgets them).
+the known list still process (they read as plain `event`). Duplicate deliveries collapse in a persisted store
+(`webhook-seen.json` beside the bot config: bounded to 4,096 entries, 10-minute TTL, expired keys pruned on
+load and claim), so a daemon restart does not re-fire a redelivery. `GET /api/v1/health` on the same listener
+answers `{ ok: true, service: "musepi-webhook" }`; hit it through your tunnel to prove the path works end to end
+before pointing a provider at it.
 
 The listener binds loopback only; reaching it from the internet is your own tunnel, never a built-in relay.
 Find the port in `~/.musepi/run/webhook.port` (written at daemon start), then either:
@@ -425,6 +428,24 @@ ngrok http <port>
 For GitHub: create a webhook pointing at `https://<your-tunnel-host>/api/v1/bots/<botId>/github` with the
 bot's secret, content type `application/json`, and let GitHub send the events your routines match on
 (`where.action` etc. narrow further). Keep the secret secret — anyone holding it can fire this bot's routines.
+
+### Channel and mail triggers
+
+An event-driven routine can also start from a messaging channel or a mailbox, no bot ownership required:
+
+| Trigger | Fires on | Fields |
+| --- | --- | --- |
+| `channel` | an inbound IM message routed through the channel registry (Telegram, Discord, Feishu/Lark, WeChat) | `channel` (transport kind), `chat` (group/conversation id), `sender`, `contains` phrases, `regex`, `where` |
+| `mail` | a new message above the mailbox's high-water mark, found by the read-only incremental IMAP check | `account` (id or kind), `mailbox` (default `INBOX`), `from`, `subject`, `contains`, `regex`, `where`, `everyMinutes` |
+
+Both narrow the same way: every given condition must pass (`contains` is any-of, case-insensitive; `regex` is
+case-insensitive; `where` lists are OR-ed per field and AND-ed across fields). A channel trigger needs at least
+one filter. Channel replay is suppressed two ways: a claimed message id is remembered in the persisted
+`inbound-seen.json` store (24-hour TTL) and a message older than the task's creation never fires; messages
+the adapters mark as the bot's own (`fromSelf`) are ignored. The mail check seeds each
+`account:mailbox` stream's highest uid on its first look and never fires for existing mail — an unchanged
+inbox starts no run, so the model is only woken when a new message matches. Polling is short-lived IMAP
+search per check (no persistent connection); an event-push source can call the same inbound hook instead.
 
 ## Peer clients
 

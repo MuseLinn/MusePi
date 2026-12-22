@@ -4,9 +4,10 @@ import type { ChannelAdapter, ChannelHost, ChannelInboundSink, ChannelSendPayloa
 
 interface DiscordMessage {
 	id?: string;
-	author?: { id?: string; bot?: boolean };
+	author?: { id?: string; username?: string; bot?: boolean };
 	channel_id?: string;
 	content?: string;
+	timestamp?: string;
 	attachments?: { url?: string; content_type?: string; filename?: string }[];
 }
 
@@ -257,8 +258,12 @@ export class DiscordChannel implements ChannelAdapter {
 			}
 		}
 		const body = notes.length > 0 ? [m.content ?? "", ...notes].filter(Boolean).join("\n") : (m.content ?? "");
+		const parsedAt = m.timestamp ? Date.parse(m.timestamp) : Number.NaN;
 		await this.#onMessage?.(this.kind, from, body, images.length > 0 ? images : undefined, {
 			messageId: m.id,
+			...(m.author?.id ? { senderId: m.author.id } : {}),
+			...(m.author?.username ? { senderName: m.author.username } : {}),
+			...(Number.isFinite(parsedAt) ? { at: parsedAt } : {}),
 		});
 	}
 

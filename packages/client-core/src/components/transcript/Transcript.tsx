@@ -46,7 +46,7 @@ import { t } from "../../i18n/index.js";
 import { useBackLayer } from "../../lib/back-stack";
 import type { ActiveTool } from "../../lib/client";
 import { fmtDuration } from "../../lib/format";
-import { unmarkImageOrigin, veilImageOrigin } from "../../lib/image-origin";
+import { unmarkImageOrigin } from "../../lib/image-origin";
 import { ircPresentation } from "../../lib/irc";
 import { morphSurfaceBack, morphSurfaceFrom, sharedSurfaceTransitionAllowed } from "../../lib/view-transition";
 import type { McpAppToolCardMeta } from "../../mcp-apps/tool-card-meta";
@@ -326,6 +326,10 @@ export interface TranscriptProps {
 	 *  (the transcript lightbox's edit button). Optional — hides the
 	 *  button in hosts without a board. */
 	onEditImage?(src: string): void;
+	/** Optional host override for clicking a transcript image (e.g. desktop
+	 *  opens it inside the right-side file tab). Return `true` to suppress
+	 *  the fullscreen lightbox; omit or return `false` to keep it. */
+	onOpenImage?(image: { src: string; alt: string }, el?: HTMLElement | null): boolean | void;
 	/** Session identity. A CHANGE re-locks the bottom and jumps to the latest
 	 *  position: the transcript stays mounted across sessions, and the
 	 *  following flag only ever loosens on user scrolling, so an opened
@@ -2433,6 +2437,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		onSpeak,
 		onSaveImage,
 		onEditImage,
+		onOpenImage,
 		speakingId,
 		onStopSpeak,
 		branchInfo,
@@ -2739,36 +2744,47 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	} | null>(null);
 	const previewImgRef = useRef(previewImg);
 	previewImgRef.current = previewImg;
-	const openPreview = useCallback((images: { src: string; alt: string }[], index: number, el?: HTMLElement | null) => {
-		const vt = sharedSurfaceTransitionAllowed();
-		const next = {
-			items: images,
-			index,
-			originEl: el ?? null,
-			originRect: vt ? null : (el?.getBoundingClientRect() ?? null),
-		};
-		if (el && vt) morphSurfaceFrom(el, "transcript-image", () => setPreviewImg(next), { surfaceOnly: true });
-		else setPreviewImg(next);
-	}, []);
+	const openPreview = useCallback(
+		(images: { src: string; alt: string }[], index: number, el?: HTMLElement | null) => {
+			const picked = images[index];
+			if (picked && onOpenImage?.(picked, el) === true) return;
+			const vt = sharedSurfaceTransitionAllowed();
+			const next = {
+				items: images,
+				index,
+				originEl: el ?? null,
+				originRect: vt ? null : (el?.getBoundingClientRect() ?? null),
+			};
+			if (el && vt) morphSurfaceFrom(el, "transcript-image", () => setPreviewImg(next), { surfaceOnly: true });
+			else setPreviewImg(next);
+		},
+		[onOpenImage],
+	);
 	const closePreview = useCallback(() => {
 		const prev = previewImgRef.current;
 		if (!prev || prev.index === null) return;
 		const stage = document.querySelector<HTMLElement>("[data-image-stage]");
 		const origin = prev.originEl?.isConnected ? prev.originEl : null;
 		if (stage && origin && sharedSurfaceTransitionAllowed()) {
-			// The origin stays hidden through the flight (the new root
-			// snapshot shows its hole, not a duplicate); restore it when
-			// the transition lands — the lightbox is already unmounted by
-			// then, so its own landing unmark never runs on this path.
-			const shownIdx = prev.index;
-			const shownSrc = prev.items[shownIdx]?.src;
-			morphSurfaceBack(stage, origin, "transcript-image", () => setPreviewImg(null), {
-				surfaceOnly: true,
-				onFinished: () => {
-					veilImageOrigin(origin, shownSrc);
-					unmarkImageOrigin();
+			// Restore the origin BEFORE the new snapshot is captured so
+			// `::view-transition-new(transcript-image)` snapshots the visible
+			// thumbnail (the browser lifts the named origin out of the root
+			// snapshot, so no duplicate ever shows behind the backdrop).
+			morphSurfaceBack(
+				stage,
+				origin,
+				"transcript-image",
+				() => {
+					unmarkImageOrigin(origin);
+					setPreviewImg(null);
 				},
-			});
+				{
+					surfaceOnly: true,
+					onFinished: () => {
+						unmarkImageOrigin();
+					},
+				},
+			);
 			return;
 		}
 		// Only the VT path needs the host to restore the origin here: with

@@ -203,7 +203,7 @@ export { BOT_PERMISSIONS };
  *  script=程序工具只进脚本；code-only=直调只剩 run_code。缺席 = 跟随全局。 */
 export type BotCodeMode = "off" | "hybrid" | "script" | "code-only";
 
-const BOT_CODE_MODES: readonly BotCodeMode[] = ["off", "hybrid", "script", "code-only"];
+export const BOT_CODE_MODES: readonly BotCodeMode[] = ["off", "hybrid", "script", "code-only"];
 
 const BOT_CODE_MODE_SET: ReadonlySet<string> = new Set(BOT_CODE_MODES);
 

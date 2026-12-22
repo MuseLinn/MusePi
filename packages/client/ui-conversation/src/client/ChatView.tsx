@@ -4,12 +4,15 @@ import {
 	CodeHighlightProvider,
 	ComputerViewerPipView,
 	downloadBlob,
+	getActivePanelContextSnapshot,
 	isBranchFormingEntry,
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	motionDisabled,
 	type ReactionEntryView,
 	relTime,
+	resolvePanelContextHintForSend,
 	SessionErrorDock,
+	SlidingNumber,
 	springEasing,
 	ThemeWallpaperLayer,
 	Transcript,
@@ -67,7 +70,6 @@ import {
 	type SecretProxyApprovalRequest,
 	secretProxyApprovalFromPayload,
 } from "@musepi/client-core/src/components/ProxyApprovalCard";
-
 import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/components/SecretCard";
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { hasTruncatedLeadingTurn } from "@musepi/client-core/src/components/transcript/round-collapse";
@@ -118,9 +120,10 @@ import { containingBlockOrigin } from "@musepi/client-core/src/lib/containing-bl
 import { dmReturnTargetFromMemory, rememberLastNonDm } from "@musepi/client-core/src/lib/dm-return";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
-import { FILE_WORKSPACE_SURFACE } from "@musepi/client-core/src/lib/file-workspace";
+import { FILE_WORKSPACE_SURFACE, registerInlineImagePreview } from "@musepi/client-core/src/lib/file-workspace";
 import { useChatHighlight } from "@musepi/client-core/src/lib/highlight";
 import { HISTORY_PAGE_MESSAGES } from "@musepi/client-core/src/lib/history-batch";
+import { syncImageAnnotations } from "@musepi/client-core/src/lib/image-annotations";
 import { useIslandNotice } from "@musepi/client-core/src/lib/island-notice";
 import { type JumpTarget, resolveJumpEntryId } from "@musepi/client-core/src/lib/jump-target";
 import { EMPTY_TRUSTED_WALK, filterVisibleEntries, walkLeafPath } from "@musepi/client-core/src/lib/leaf-walk";
@@ -147,6 +150,7 @@ import { getPanelOccupancy, panelRowWidth, subscribePanelOccupancy } from "@muse
 import { type PendingToolCallWire, pendingToolCallsNotice } from "@musepi/client-core/src/lib/pending-tool-calls";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { rasterizeToBlob } from "@musepi/client-core/src/lib/rasterize";
+import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { roomDisplayName, viewerFirstMembers } from "@musepi/client-core/src/lib/room-settings";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
@@ -194,6 +198,7 @@ import {
 	type DisplayContext,
 	type MessageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
+import { PRESENTED_DELIVERABLES_TYPE, presentedFilesFromEntry } from "@musepi/client-core/src/tool-render/presented";
 import { knowledgeShowOf } from "@musepi/client-core/src/tool-render/tools/knowledge";
 import {
 	BotDirectMessageButton,
@@ -273,12 +278,14 @@ import { TurnMapCanvas } from "@musepi/client-ui-conversation/src/client/TurnMap
 import { TurnNavigator } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
 import { PANEL_SHELL_SLOT, PANEL_TAB_SLOT_PREFIX } from "@musepi/client-ui-layout/client";
 import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
-import { DialogFrame, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { DialogFrame, Icon, Reveal, StatusText } from "@musepi/client-ui-primitives";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import {
+	type AttachmentGetResult,
+	type AttachmentStatResult,
 	type ChatQuoteAnchor,
 	type ContextUsageProjection,
 	entryStartMs,
@@ -501,6 +508,10 @@ export function ChatView({
 	busy,
 	project,
 	onProject,
+	daemonUrl,
+	remoteHosts,
+	onSwitchDevice,
+	onAddDevice,
 	onSubmitNewSession,
 	rightPanelOpen,
 	onOpenFileInPanel,
@@ -602,6 +613,10 @@ export function ChatView({
 	busy: boolean;
 	project: string | null;
 	onProject(action: "folder" | "remote" | "none" | string): void;
+	daemonUrl?: string;
+	remoteHosts?: readonly RemoteHost[];
+	onSwitchDevice?(host: RemoteHost | null): void;
+	onAddDevice?(): void;
 	onSubmitNewSession(
 		text: string,
 		opts?: {
@@ -2186,7 +2201,13 @@ export function ChatView({
 		},
 		[],
 	);
-	// Global Cmd+L (app.tsx) lands here through the shared window event.
+	// Mirror staged image region annotations into the shared store so open
+	// FilePane image tabs keep selection boxes in sync with the composer draft.
+	useEffect(() => {
+		syncImageAnnotations(quotes);
+	}, [quotes]);
+
+	// Global Cmd+L (app.tsx) and right-pane image annotation edits land here.
 	useEffect(() => {
 		const onQuoteAppend = (e: Event): void => {
 			const detail = (e as CustomEvent<{ text?: string; messageId?: string; displayContext?: DisplayContext }>)
@@ -2194,8 +2215,33 @@ export function ChatView({
 			if (detail?.displayContext) setQuotes(current => [...current, detail.displayContext!]);
 			else if (detail?.text) appendQuote(detail.text, detail.messageId);
 		};
+		const onQuoteUpdate = (e: Event): void => {
+			const detail = (e as CustomEvent<{ imageAnnotationId?: string; comment?: string }>).detail;
+			if (!detail?.imageAnnotationId) return;
+			const nextComment = detail.comment?.trim() ?? "";
+			setQuotes(current =>
+				current.map(ctx =>
+					ctx.kind === "file-quote" && ctx.image?.id === detail.imageAnnotationId
+						? { ...ctx, comment: nextComment }
+						: ctx,
+				),
+			);
+		};
+		const onQuoteRemove = (e: Event): void => {
+			const detail = (e as CustomEvent<{ imageAnnotationId?: string }>).detail;
+			if (!detail?.imageAnnotationId) return;
+			setQuotes(current =>
+				current.filter(ctx => !(ctx.kind === "file-quote" && ctx.image?.id === detail.imageAnnotationId)),
+			);
+		};
 		window.addEventListener("musepi-gui-quote-append", onQuoteAppend);
-		return () => window.removeEventListener("musepi-gui-quote-append", onQuoteAppend);
+		window.addEventListener("musepi-gui-quote-update", onQuoteUpdate);
+		window.addEventListener("musepi-gui-quote-remove", onQuoteRemove);
+		return () => {
+			window.removeEventListener("musepi-gui-quote-append", onQuoteAppend);
+			window.removeEventListener("musepi-gui-quote-update", onQuoteUpdate);
+			window.removeEventListener("musepi-gui-quote-remove", onQuoteRemove);
+		};
 	}, [appendQuote]);
 	// File-reveal requests from transcript paths / artifact cards: relayed
 	// into the ContextPanel → FilePane preview. nonce re-triggers the same
@@ -2204,6 +2250,7 @@ export function ChatView({
 		path: string;
 		nonce: number;
 		pdf?: PdfQuoteAnchor;
+		imageAnnotationId?: string;
 		quote?: string;
 		line?: number;
 		column?: number;
@@ -2271,6 +2318,11 @@ export function ChatView({
 	// extension tabs — a raw surface id like "ext:settings" must never reach a
 	// tab title. Shared by every path that opens a rail surface.
 	const tabLabelFor = useCallback((view: string): string => {
+		if (view.startsWith("mcp-app:")) {
+			const appKey = view.slice("mcp-app:".length);
+			const slash = appKey.lastIndexOf("/");
+			return slash >= 0 ? appKey.slice(slash + 1) : appKey;
+		}
 		const ext = view.startsWith("ext:") ? extTabsRef.current.find(x => `ext:${x.slot}` === view) : undefined;
 		return ext ? (ext.label ?? ext.slot) : t((surfaceById(view)?.label ?? view) as TranslationKey);
 	}, []);
@@ -2677,6 +2729,7 @@ export function ChatView({
 					path?: string;
 					pdf?: PdfQuoteAnchor;
 					office?: OfficeQuoteAnchor;
+					imageAnnotationId?: string;
 					quote?: string;
 					line?: number;
 					column?: number;
@@ -2698,6 +2751,7 @@ export function ChatView({
 				nonce: (prev?.nonce ?? 0) + 1,
 				...(detail.pdf ? { pdf: detail.pdf } : {}),
 				...(detail.office ? { office: detail.office } : {}),
+				...(detail.imageAnnotationId ? { imageAnnotationId: detail.imageAnnotationId } : {}),
 				...(detail.quote ? { quote: detail.quote } : {}),
 				...(line ? { line, ...(column ? { column } : {}) } : {}),
 				...(detail.pin === true ? { pin: true } : {}),
@@ -2707,17 +2761,43 @@ export function ChatView({
 		window.addEventListener("musepi-open-file", onOpenFile);
 		return () => window.removeEventListener("musepi-open-file", onOpenFile);
 	}, [onOpenFileInPanel]);
-	// External browser reveal (chat link click → managed browser).
+	// Desktop wide viewport opens transcript images inside a right-side FilePane
+	// tab (region comments + inline SketchPad); phone portrait / narrow viewports
+	// and the mini window keep the shared-element fullscreen lightbox.
+	const openImageInSidePanel = useCallback(
+		(image: { src: string; alt: string }): boolean => {
+			if (mini || !onOpenFileInPanel) return false;
+			if (typeof window !== "undefined" && window.matchMedia("(max-width: 768px)").matches) return false;
+			const virtualPath = registerInlineImagePreview(image.src, image.alt);
+			window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path: virtualPath } }));
+			return true;
+		},
+		[mini, onOpenFileInPanel],
+	);
+	// External browser reveal (chat link click / MCP App ui/open-link → managed browser).
 	useEffect(() => {
 		const onOpenUrl = (ev: Event): void => {
 			const detail = (ev as CustomEvent<{ url?: string }>).detail;
 			const url = detail?.url;
 			if (typeof url !== "string" || !url) return;
 			setOpenBrowserReq(prev => ({ url, nonce: (prev?.nonce ?? 0) + 1 }));
+			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
 		};
 		window.addEventListener("musepi-open-url", onOpenUrl);
 		return () => window.removeEventListener("musepi-open-url", onOpenUrl);
-	}, []);
+	}, [rightPanelOpen, focusMode, onExpandRightPanel]);
+	// MCP App side-pane promotion (InlineMcpAppCard "Open in sidebar" → right panel).
+	useEffect(() => {
+		const onOpenMcpApp = (ev: Event): void => {
+			const detail = (ev as CustomEvent<{ appKey?: string }>).detail;
+			const appKey = detail?.appKey;
+			if (typeof appKey !== "string" || !appKey) return;
+			setActiveView(`mcp-app:${appKey}`);
+			if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+		};
+		window.addEventListener("musepi-open-mcp-app", onOpenMcpApp);
+		return () => window.removeEventListener("musepi-open-mcp-app", onOpenMcpApp);
+	}, [setActiveView, rightPanelOpen, focusMode, onExpandRightPanel]);
 	// ⌘1..8 surface jump: App turns the digit into a select request; the
 	// nonce bump re-fires even when the same surface is requested twice.
 	// Selecting while collapsed expands the panel (rail-click parity).
@@ -2918,19 +2998,102 @@ export function ChatView({
 			// parented to `parentId` for exactly this reason).
 			setCurrentLeafKey(null);
 			setPinnedPathIds(null);
+			// Reverse model ↔ right-panel linkage: when the user keeps the
+			// visible panel-context chip attached in the composer (not dismissed),
+			// attach a concise pointer so the model knows which file/line/diff/page
+			// they are looking at without guessing regexes.
+			const activeSessionId = snap?.sessionId ?? null;
+			const panelSnapshot = getActivePanelContextSnapshot();
+			const panelHint =
+				deliverAs === undefined || deliverAs === "prompt"
+					? resolvePanelContextHintForSend(text, panelSnapshot.focus, activeSessionId, {
+							attached: !panelSnapshot.dismissed,
+						})
+					: null;
+			const outboundText = panelHint ? `${panelHint}\n${text}` : text;
 			// A room routes the line instead of prompting one agent. Only for a
 			// plain prompt: a steer or follow-up is aimed at the turn already
 			// running, which a room does not have.
 			if (roomId && (deliverAs === undefined || deliverAs === "prompt")) {
-				void sendToRoom(text).then(handled => {
-					if (!handled) onSend(text, images, deliverAs, displayContext, videos, parentId, correlation);
+				void sendToRoom(outboundText).then(handled => {
+					if (!handled) onSend(outboundText, images, deliverAs, displayContext, videos, parentId, correlation);
 				});
 				return;
 			}
-			onSend(text, images, deliverAs, displayContext, videos, parentId, correlation);
+			onSend(outboundText, images, deliverAs, displayContext, videos, parentId, correlation);
 		},
-		[onSend, snap?.entries, currentLeafKey, roomId, sendToRoom],
+		[onSend, snap?.entries, snap?.sessionId, currentLeafKey, roomId, sendToRoom],
 	);
+
+	// Auto-preview newly presented deliverables (`present` tool) in the right
+	// panel once the turn finishes (matching dsh turn-end delivery semantics),
+	// and auto-open newly proposed plans (`xd://propose`) immediately for review.
+	// Historical entries present on session mount/switch are seeded as seen so
+	// reloading a transcript never pops open old files or plans.
+	const seenPresentedSessionRef = useRef<string | null | undefined>(undefined);
+	const seenPresentedIdsRef = useRef<Set<string>>(new Set());
+	const seenProposedPlanIdsRef = useRef<Set<string>>(new Set());
+	const pendingPresentedPathRef = useRef<string | null>(null);
+	useEffect(() => {
+		const entries = snap?.entries ?? [];
+		const currentKey = snap?.sessionId ?? null;
+		const extractProposedPlanPath = (entry: SessionEntry): string | null => {
+			if (entry.type !== "message") return null;
+			const msg = entry.message as { role?: unknown; details?: unknown } | undefined;
+			if (msg?.role !== "toolResult" || !msg.details || typeof msg.details !== "object") return null;
+			const details = msg.details as { planExists?: unknown; resolvedPath?: unknown };
+			if (
+				details.planExists === true &&
+				typeof details.resolvedPath === "string" &&
+				details.resolvedPath.length > 0
+			) {
+				return details.resolvedPath;
+			}
+			return null;
+		};
+		if (seenPresentedSessionRef.current !== currentKey) {
+			seenPresentedSessionRef.current = currentKey;
+			pendingPresentedPathRef.current = null;
+			const seededPresented = new Set<string>();
+			const seededPlans = new Set<string>();
+			for (const entry of entries) {
+				if (entry.type === "custom" && entry.customType === PRESENTED_DELIVERABLES_TYPE) {
+					seededPresented.add(entry.id);
+				}
+				if (extractProposedPlanPath(entry) !== null) {
+					seededPlans.add(entry.id);
+				}
+			}
+			seenPresentedIdsRef.current = seededPresented;
+			seenProposedPlanIdsRef.current = seededPlans;
+			return;
+		}
+		if (mini || !onOpenFileInPanel) return;
+		let latestProposedPlanPath: string | null = null;
+		for (const entry of entries) {
+			if (entry.type === "custom" && entry.customType === PRESENTED_DELIVERABLES_TYPE) {
+				if (seenPresentedIdsRef.current.has(entry.id)) continue;
+				seenPresentedIdsRef.current.add(entry.id);
+				const files = presentedFilesFromEntry(entry.data);
+				if (files.length > 0) pendingPresentedPathRef.current = files[0]!.path;
+				continue;
+			}
+			const planPath = extractProposedPlanPath(entry);
+			if (planPath && !seenProposedPlanIdsRef.current.has(entry.id)) {
+				seenProposedPlanIdsRef.current.add(entry.id);
+				latestProposedPlanPath = planPath;
+			}
+		}
+		if (latestProposedPlanPath) {
+			void openFileInPanel(latestProposedPlanPath, { pin: true });
+			return;
+		}
+		if (!snap?.working && pendingPresentedPathRef.current) {
+			const toOpen = pendingPresentedPathRef.current;
+			pendingPresentedPathRef.current = null;
+			void openFileInPanel(toOpen, { pin: true });
+		}
+	}, [snap?.entries, snap?.sessionId, snap?.working, mini, onOpenFileInPanel]);
 
 	// 发送走 ref：sendAndCloseJump 的身份随快照变化，若进依赖数组，听写循环会被
 	// 每帧快照反复停起。ref 每次渲染同步最新回调，循环只随开关与 rpc 重启。
@@ -4922,6 +5085,13 @@ export function ChatView({
 		// to a PNG blob; the overlay compositor merges it with the annotation
 		// marks. The card hides the annotate action when this is absent.
 		rasterizeCard: (element: HTMLElement) => rasterizeToBlob(element, { pixelRatio: 2 }),
+		// Persisted inline images & user-message attachment cards resolve
+		// `blob:sha256:` refs through the daemon's attachment RPCs.
+		attachment: {
+			stat: (hash: string) => rpc.request<AttachmentStatResult>("attachment.stat", { hash }),
+			read: (hash: string, offset?: number, limit?: number) =>
+				rpc.request<AttachmentGetResult | { error: string }>("attachment.get", { hash, offset, limit }),
+		},
 	};
 	// Stop is immediate, matching bare Escape: the daemon keeps queued
 	// messages. A blocking confirm made the button a no-op whenever its
@@ -6023,6 +6193,10 @@ export function ChatView({
 		slotHost: SlotComponentHost,
 		project,
 		onProject,
+		daemonUrl,
+		remoteHosts,
+		onSwitchDevice,
+		onAddDevice,
 		focused: focusMode,
 		onToggleFocus,
 		presetModelId: defaultModelId,
@@ -6477,14 +6651,18 @@ export function ChatView({
 																				aria-hidden="true"
 																			/>
 																			<span className="gui-agent-island-notice-text">
-																				{islandNotice.text}
+																				<StatusText text={islandNotice.text} inline role="none" />
 																			</span>
 																		</span>
 																	) : (
 																		<>
 																			<span className="gui-agent-island-dot" aria-hidden="true" />
 																			<span className="gui-agent-island-status">
-																				{agentIdentity.status.label}
+																				<StatusText
+																					text={agentIdentity.status.label}
+																					inline
+																					role="none"
+																				/>
 																			</span>
 																			{agentLastActivity && (
 																				<>
@@ -6506,7 +6684,7 @@ export function ChatView({
 															</span>
 															{islandDeckHidden && islandPendingCount > 0 ? (
 																<span className="gui-agent-island-badge" aria-hidden="true">
-																	{islandPendingCount}
+																	<SlidingNumber value={islandPendingCount} />
 																</span>
 															) : null}
 														</button>
@@ -6880,6 +7058,7 @@ export function ChatView({
 																			}),
 																		);
 																	}}
+																	onOpenImage={openImageInSidePanel}
 																	/* Chat settings: user message
 																	 * markdown/plain + long-message collapse. */
 																	userPlain={(() => {

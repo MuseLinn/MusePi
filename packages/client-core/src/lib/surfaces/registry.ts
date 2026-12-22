@@ -75,6 +75,18 @@ export const COMPACTION_PANEL_SURFACE = "ext:panel.tab.compaction";
 /** The agent's own session metadata tab, opened from the chat island. */
 export const AGENT_INFO_SURFACE = "session.agent";
 
+const INSPECTOR_SURFACES: ReadonlySet<string> = new Set([
+	AGENT_INFO_SURFACE,
+	COMPACTION_PANEL_SURFACE,
+	"ext:panel.tab.side-question",
+]);
+
+/** Ephemeral inspector / helper tabs that visually separate from persistent
+ *  workspace tabs (files, git, browser, artifacts) in the panel tab strip. */
+export function isInspectorSurface(surfaceId: string): boolean {
+	return INSPECTOR_SURFACES.has(surfaceId);
+}
+
 /** One tab per session (the target and the dedupe key are the session id). */
 export function sessionAgentTabDescriptor(sessionId: string, label: string): PanelTabDescriptor {
 	return {
@@ -187,14 +199,15 @@ export const SURFACES: SurfaceDescriptor[] = [
 		defaultWidthFraction: 0.55,
 	},
 	// Turn review (dsh changes-review parity): one turn's changed files with
-	// their per-operation diffs, opened from the turn-files card. Session-
-	// scoped like trajectory — entries are its data source.
+	// their per-operation diffs, opened on demand from the turn-files card.
+	// Secondary so the primary rail does not duplicate `git` while staying
+	// reachable from the overflow menu and direct card clicks.
 	{
 		id: "review",
 		label: "general.turnReview",
 		description: "surface description review",
 		icon: "history",
-		group: "primary",
+		group: "secondary",
 		availability: "always",
 		requiresSession: true,
 		defaultWidthFraction: 0.55,
@@ -204,7 +217,7 @@ export const SURFACES: SurfaceDescriptor[] = [
 		label: "project knowledge",
 		description: "surface description notes",
 		icon: "book-open",
-		group: "primary",
+		group: "secondary",
 		availability: "always",
 		defaultWidthFraction: 0.5,
 	},

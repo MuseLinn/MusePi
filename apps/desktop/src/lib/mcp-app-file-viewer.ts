@@ -37,7 +37,7 @@ function createMcpAppFileViewer(
 		matches(input) {
 			return matchMcpAppsForFile([app], input.path || input.name).length > 0;
 		},
-		async render() {
+		async render(input) {
 			try {
 				const res = await readMcpAppResource(rpc, {
 					serverName: app.serverName,
@@ -47,7 +47,16 @@ function createMcpAppFileViewer(
 				});
 				const html = extractMcpAppHtml(res.contents);
 				if (html === undefined) return undefined;
-				return { kind: "html", text: html };
+				const epLabel = app.ui?.entrypoints?.find(ep => ep.type === "file")?.label;
+				return {
+					kind: "mcp-app",
+					html,
+					serverName: app.serverName,
+					toolName: app.toolName,
+					title: epLabel || app.toolName,
+					filePath: input.path,
+					fileName: input.name,
+				};
 			} catch {
 				return undefined;
 			}

@@ -23,6 +23,7 @@ import * as path from "node:path";
 import { spawn } from "@musepi/pi-utils/nodespawn";
 import {
 	BaseExposure,
+	type ExposureAuthState,
 	type ExposureCapabilities,
 	type ExposureInstallHint,
 	type ExposureStartOptions,
@@ -68,6 +69,7 @@ export interface TailscaleServeOptions {
 
 export interface TailscaleProbe {
 	available: boolean;
+	authState?: ExposureAuthState;
 	detail: string;
 	hint?: string;
 	install?: ExposureInstallHint;
@@ -179,15 +181,20 @@ export async function probeTailscale(binary = "tailscale"): Promise<TailscalePro
 		};
 	}
 	if (status.backendState !== "Running") {
+		const needsLogin = status.backendState === "NeedsLogin" || status.backendState === "NoState";
 		return {
 			available: false,
+			authState: needsLogin ? "needs_login" : "authenticated",
 			detail: `tailscale is not connected (${status.backendState ?? "unknown state"})`,
-			hint: "Run `tailscale up` yourself and sign in to the tailnet; MusePi never does this for you.",
+			hint: needsLogin
+				? "Sign in to Tailscale to get a permanent HTTPS address (no custom domain needed)."
+				: "Start or reconnect Tailscale, then retry.",
 		};
 	}
 	if (status.magicDnsEnabled === false) {
 		return {
 			available: false,
+			authState: "authenticated",
 			detail: "MagicDNS is disabled for this tailnet",
 			hint: "Enable MagicDNS in the Tailscale admin console (DNS page) so <machine>.<tailnet>.ts.net resolves.",
 		};
@@ -195,11 +202,17 @@ export async function probeTailscale(binary = "tailscale"): Promise<TailscalePro
 	if (!status.dnsName) {
 		return {
 			available: false,
+			authState: "authenticated",
 			detail: "this machine has no MagicDNS name",
 			hint: "Enable MagicDNS in the Tailscale admin console (DNS page), then reconnect Tailscale.",
 		};
 	}
-	return { available: true, detail: `tailnet name ${status.dnsName}`, dnsName: status.dnsName };
+	return {
+		available: true,
+		authState: "authenticated",
+		detail: `tailnet name ${status.dnsName}`,
+		dnsName: status.dnsName,
+	};
 }
 
 /** Ports that already have a Serve entry (TCP map and Web hosts). */
@@ -429,7 +442,8 @@ export class TailscaleExposure extends BaseExposure {
 		if (!probe.available) {
 			this.setStatus({
 				id: this.id,
-				health: "unavailable",
+				health: probe.install ? "unavailable" : "degraded",
+				...(probe.authState ? { authState: probe.authState } : {}),
 				detail: probe.detail,
 				...(probe.hint ? { hint: probe.hint } : {}),
 				...(probe.install ? { install: probe.install } : {}),
@@ -441,6 +455,8 @@ export class TailscaleExposure extends BaseExposure {
 			this.setStatus({
 				id: this.id,
 				health: "degraded",
+				authState: "authenticated",
+				...(probe.dnsName ? { accountLabel: probe.dnsName } : {}),
 				detail: "could not read the existing Tailscale Serve configuration",
 				hint: "Run `tailscale serve status` to check this machine's Serve config, then retry.",
 			});
@@ -450,6 +466,8 @@ export class TailscaleExposure extends BaseExposure {
 			this.setStatus({
 				id: this.id,
 				health: "degraded",
+				authState: "authenticated",
+				...(probe.dnsName ? { accountLabel: probe.dnsName } : {}),
 				detail: "Tailscale Serve already uses both 443 and 8443 on this machine",
 				hint: "Run `tailscale serve status` and stop an entry you no longer need.",
 			});
@@ -460,6 +478,8 @@ export class TailscaleExposure extends BaseExposure {
 		this.setStatus({
 			id: this.id,
 			health: "ready",
+			authState: "authenticated",
+			...(probe.dnsName ? { accountLabel: probe.dnsName } : {}),
 			detail: probe.detail,
 			url: probe.dnsName
 				? `https://${probe.dnsName}${httpsPort === DEFAULT_HTTPS_PORT ? "" : `:${httpsPort}`}`
@@ -500,4 +520,76 @@ export class TailscaleExposure extends BaseExposure {
 		if (handle) await handle.stop().catch(() => {});
 		this.setStatus({ id: this.id, health: this.status().health === "degraded" ? "degraded" : "stopped" });
 	}
+}
+
+const TAILSCALE_AUTH_URL_RE = /https:\/\/login\.tailscale\.com\/[^\s"'<>]+/i;
+
+/**
+ * Initiate Tailscale sign-in (`tailscale up --qr=false`) and return the browser
+ * OAuth URL as soon as Tailscale prints it (or report `alreadyConnected` when
+ * the node is already running).
+ */
+export async function startTailscaleLogin(
+	binary = "tailscale",
+): Promise<{ authUrl: string | null; alreadyConnected: boolean; dnsName?: string }> {
+	const current = await readStatus(binary);
+	if (current.result.missing) {
+		throw new Error(`${binary} is not installed`);
+	}
+	if (current.status?.backendState === "Running") {
+		return {
+			authUrl: null,
+			alreadyConnected: true,
+			...(current.status.dnsName ? { dnsName: current.status.dnsName } : {}),
+		};
+	}
+	try {
+		const parsed = JSON.parse(current.result.stdout || "{}") as Record<string, unknown>;
+		if (typeof parsed.AuthURL === "string" && parsed.AuthURL.startsWith("https://")) {
+			return { authUrl: parsed.AuthURL, alreadyConnected: false };
+		}
+	} catch {
+		// Fall through to `tailscale up`.
+	}
+	return await new Promise((resolve, reject) => {
+		const child = spawn(binary, ["up", "--qr=false"], {
+			stdio: ["ignore", "pipe", "pipe"],
+			detached: true,
+		});
+		let output = "";
+		let settled = false;
+		const finish = (fn: () => void): void => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			child.unref?.();
+			fn();
+		};
+		const scan = (chunk: string): void => {
+			output += chunk;
+			const match = TAILSCALE_AUTH_URL_RE.exec(output);
+			if (match) {
+				finish(() => resolve({ authUrl: match[0], alreadyConnected: false }));
+			}
+		};
+		const timer = setTimeout(() => {
+			finish(() => resolve({ authUrl: TAILSCALE_AUTH_URL_RE.exec(output)?.[0] ?? null, alreadyConnected: false }));
+		}, 6_000);
+		timer.unref?.();
+		child.stdout?.setEncoding("utf8");
+		child.stderr?.setEncoding("utf8");
+		child.stdout?.on("data", scan);
+		child.stderr?.on("data", scan);
+		child.on("error", err => {
+			finish(() => reject(err));
+		});
+		child.on("exit", code => {
+			if (code === 0) {
+				finish(() => resolve({ authUrl: null, alreadyConnected: true }));
+			} else {
+				const detail = lastLine(output);
+				finish(() => reject(new Error(`tailscale up failed: ${detail}`)));
+			}
+		});
+	});
 }

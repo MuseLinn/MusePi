@@ -4,10 +4,13 @@ import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/cl
 import { companionPlacementShowsComposer } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
 import { ComposerFrame } from "@musepi/client-core/src/lib/composer-frame";
+import { stripToken } from "@musepi/client-core/src/lib/connection/targets";
 import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
 import { templateTabForChip } from "@musepi/client-core/src/lib/creation";
+import { syncImageAnnotations } from "@musepi/client-core/src/lib/image-annotations";
 import { type ModeLabelEntry, resolveModeDescription, resolveModeLabel } from "@musepi/client-core/src/lib/mode-label";
 import { projectLabels } from "@musepi/client-core/src/lib/project-label";
+import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 import {
@@ -294,6 +297,10 @@ export function HeroComposer({
 	onDraftChange,
 	attachmentsApi,
 	slotHost,
+	daemonUrl,
+	remoteHosts,
+	onSwitchDevice,
+	onAddDevice,
 }: {
 	/** First prompt; the model/thinking choices made in the composer are
 	 *  carried along so the new session starts with them. planMode/goalMode
@@ -374,6 +381,11 @@ export function HeroComposer({
 	attachmentsApi?: ReturnType<typeof useAttachments>;
 	/** Input-slot renderer injected by the host shell (see SlotHostProps). */
 	slotHost?: ComponentType<SlotHostProps>;
+	/** Active daemon endpoint & saved remote hosts for the Workbench device picker. */
+	daemonUrl?: string;
+	remoteHosts?: readonly RemoteHost[];
+	onSwitchDevice?(host: RemoteHost | null): void;
+	onAddDevice?(): void;
 }): ReactNode {
 	const SlotHost = slotHost ?? NO_SLOT_HOST;
 	const pet = useCompanionArt();
@@ -477,6 +489,9 @@ export function HeroComposer({
 	// Quoted selections and annotations share the session composer's context chips.
 	const [quotes, setQuotes] = useState<DisplayContext[]>([]);
 	useEffect(() => {
+		syncImageAnnotations(quotes);
+	}, [quotes]);
+	useEffect(() => {
 		const onQuoteAppend = (e: Event): void => {
 			const detail = (e as CustomEvent<{ text?: string; messageId?: string; displayContext?: DisplayContext }>)
 				.detail;
@@ -496,8 +511,33 @@ export function HeroComposer({
 			requestAnimationFrame(() => autosize(taRef.current));
 			requestAnimationFrame(() => taRef.current?.focus());
 		};
+		const onQuoteUpdate = (e: Event): void => {
+			const detail = (e as CustomEvent<{ imageAnnotationId?: string; comment?: string }>).detail;
+			if (!detail?.imageAnnotationId) return;
+			const nextComment = detail.comment?.trim() ?? "";
+			setQuotes(current =>
+				current.map(ctx =>
+					ctx.kind === "file-quote" && ctx.image?.id === detail.imageAnnotationId
+						? { ...ctx, comment: nextComment }
+						: ctx,
+				),
+			);
+		};
+		const onQuoteRemove = (e: Event): void => {
+			const detail = (e as CustomEvent<{ imageAnnotationId?: string }>).detail;
+			if (!detail?.imageAnnotationId) return;
+			setQuotes(current =>
+				current.filter(ctx => !(ctx.kind === "file-quote" && ctx.image?.id === detail.imageAnnotationId)),
+			);
+		};
 		window.addEventListener("musepi-gui-quote-append", onQuoteAppend);
-		return () => window.removeEventListener("musepi-gui-quote-append", onQuoteAppend);
+		window.addEventListener("musepi-gui-quote-update", onQuoteUpdate);
+		window.addEventListener("musepi-gui-quote-remove", onQuoteRemove);
+		return () => {
+			window.removeEventListener("musepi-gui-quote-append", onQuoteAppend);
+			window.removeEventListener("musepi-gui-quote-update", onQuoteUpdate);
+			window.removeEventListener("musepi-gui-quote-remove", onQuoteRemove);
+		};
 	}, []);
 	const { requestPaste } = useLongTextPaste(text => {
 		attachPaste({ text, addFiles, setAttachments });
@@ -1007,6 +1047,10 @@ export function HeroComposer({
 	// frosted glass samples real content behind it, and the exit animates.
 	// Single-layer: className carries the visual (gui-proj-menu), the hook
 	// provides portal + position + animation (Pop parity — no nested Pop).
+	const [deviceOpen, setDeviceOpen] = useState(false);
+	const { anchorRef: deviceAnchorRef, renderMenu: renderDeviceMenu } = useFloatingMenu(deviceOpen, setDeviceOpen, {
+		className: "gui-proj-menu",
+	});
 	const { anchorRef: projAnchorRef, renderMenu: renderProjMenu } = useFloatingMenu(projOpen, setProjOpen, {
 		className: "gui-proj-menu",
 	});
@@ -1436,8 +1480,92 @@ export function HeroComposer({
 		sendText(trimmed);
 	};
 
+	const activeDeviceHost = useMemo(() => {
+		if (!daemonUrl || !remoteHosts?.length) return null;
+		const clean = stripToken(daemonUrl);
+		return remoteHosts.find(h => stripToken(h.url) === clean) ?? null;
+	}, [daemonUrl, remoteHosts]);
+
 	const projectChipsRow = onProject ? (
 		<div className="gui-project-row flex w-full min-w-0 items-center gap-1.5">
+			{onSwitchDevice && (
+				<div className="relative z-20 flex-shrink-0" ref={deviceAnchorRef}>
+					<button
+						type="button"
+						className="gui-project-chip"
+						data-workbench-device-picker=""
+						onClick={() => setDeviceOpen(v => !v)}
+						aria-label={t("settings.runDevice")}
+					>
+						<Icon name={activeDeviceHost ? "server" : "computer"} className="h-3.5 w-3.5" />
+						<span className="max-w-[140px] truncate">
+							{activeDeviceHost ? activeDeviceHost.label : t("settings.thisComputer")}
+						</span>
+						<Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />
+					</button>
+					{renderDeviceMenu(
+						<>
+							<button
+								type="button"
+								className={`gui-view-opt ${!activeDeviceHost ? "gui-view-opt--active" : ""}`}
+								onClick={() => {
+									setDeviceOpen(false);
+									if (activeDeviceHost) onSwitchDevice(null);
+								}}
+							>
+								<Icon name="computer" className="h-3.5 w-3.5" />
+								<span className="min-w-0 flex-1 text-left">
+									<span className="block truncate">{t("settings.thisComputer")}</span>
+									<span className="block truncate text-[11px] opacity-60">
+										{t("settings.runOnThisComputer")}
+									</span>
+								</span>
+								{!activeDeviceHost && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
+							</button>
+							{remoteHosts && remoteHosts.length > 0 && (
+								<>
+									<div className="gui-proj-menu-label">{t("settings.pairedDevices")}</div>
+									{remoteHosts.map(host => {
+										const isActive = activeDeviceHost?.id === host.id;
+										return (
+											<button
+												key={host.id}
+												type="button"
+												className={`gui-view-opt ${isActive ? "gui-view-opt--active" : ""}`}
+												title={stripToken(host.url)}
+												onClick={() => {
+													setDeviceOpen(false);
+													if (!isActive) onSwitchDevice(host);
+												}}
+											>
+												<Icon name="server" className="h-3.5 w-3.5" />
+												<span className="min-w-0 flex-1 truncate">{host.label}</span>
+												{isActive && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
+											</button>
+										);
+									})}
+								</>
+							)}
+							{onAddDevice && (
+								<>
+									<div className="gui-proj-menu-sep" />
+									<button
+										type="button"
+										className="gui-view-opt"
+										onClick={() => {
+											setDeviceOpen(false);
+											onAddDevice();
+										}}
+									>
+										<Icon name="add" className="h-3.5 w-3.5" />
+										<span>{t("settings.connectNewDevice")}</span>
+									</button>
+								</>
+							)}
+						</>,
+					)}
+				</div>
+			)}
 			<SlotHost
 				rpc={rpc}
 				slot={HERO_WORKSPACE_SLOT}

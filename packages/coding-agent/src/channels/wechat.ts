@@ -7,6 +7,8 @@ import type { ChannelAdapter, ChannelHost, ChannelInboundSink, ChannelSendPayloa
  *  (type 1), image (type 2), voice (type 3, may carry an ASR transcript) and
  *  file (type 4) items. */
 interface WechatIncomingMsg {
+	message_id?: string;
+	create_time_ms?: number;
 	from_user_id?: string;
 	context_token?: string;
 	item_list?: {
@@ -302,7 +304,12 @@ export class WechatChannel implements ChannelAdapter {
 			const notes = [...fileNotes, ...voiceNotes];
 			const finalText = notes.length > 0 ? (text ? `${text}\n${notes.join("\n")}` : notes.join("\n")) : text;
 			if (!finalText.trim() && images.length === 0) continue;
-			void this.#onMessage?.(this.kind, m.from_user_id, finalText, images).catch(() => {});
+			void this.#onMessage?.(this.kind, m.from_user_id, finalText, images, {
+				...(m.message_id ? { messageId: m.message_id } : {}),
+				senderId: m.from_user_id,
+				...(this.#botId && m.from_user_id === this.#botId ? { fromSelf: true } : {}),
+				...(typeof m.create_time_ms === "number" ? { at: m.create_time_ms } : {}),
+			}).catch(() => {});
 		}
 	}
 

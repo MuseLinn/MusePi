@@ -40,8 +40,28 @@ export interface TaskCenterTask {
 		| { kind: "schedule"; schedule: TaskScheduleShape }
 		| { kind: "watch"; watch: { kind: string }; everyMinutes: number; suppressNote?: boolean }
 		| { kind: "chat"; fromBotId?: string; channel?: string; contains?: string[]; where?: Record<string, string[]> }
-		| { kind: "git"; contains?: string[]; where?: Record<string, string[]> }
-		| { kind: "webhook"; contains?: string[]; where?: Record<string, string[]> }
+		| {
+				kind: "channel";
+				channel?: string;
+				chat?: string;
+				sender?: string;
+				contains?: string[];
+				regex?: string;
+				where?: Record<string, string[]>;
+		  }
+		| {
+				kind: "mail";
+				account?: string;
+				mailbox?: string;
+				from?: string;
+				subject?: string;
+				contains?: string[];
+				regex?: string;
+				where?: Record<string, string[]>;
+				everyMinutes: number;
+		  }
+		| { kind: "git"; contains?: string[]; regex?: string; where?: Record<string, string[]> }
+		| { kind: "webhook"; contains?: string[]; regex?: string; where?: Record<string, string[]> }
 	>;
 	state: {
 		lastStatus?: "idle" | "running" | "success" | "error";
@@ -94,9 +114,29 @@ export function taskTriggersLabel(task: TaskCenterTask): string {
 							]
 								.filter(Boolean)
 								.join(" · ") || t("settings.scheduledTriggerByChat")
-						: trigger.kind === "git"
-							? (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByGit"))
-							: (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByWebhook")),
+						: trigger.kind === "channel"
+							? [
+									trigger.channel ?? null,
+									trigger.chat ? `chat ${trigger.chat}` : null,
+									trigger.sender ? `from ${trigger.sender}` : null,
+									...(trigger.contains?.length ? [trigger.contains.slice(0, 3).join(" · ")] : []),
+									...(trigger.regex ? [`/${trigger.regex}/`] : []),
+								]
+									.filter(Boolean)
+									.join(" · ") || t("settings.scheduledTriggerByChannel")
+							: trigger.kind === "mail"
+								? [
+										trigger.mailbox ?? "INBOX",
+										trigger.from ?? null,
+										trigger.subject ?? null,
+										...(trigger.contains?.length ? [trigger.contains.slice(0, 3).join(" · ")] : []),
+										...(trigger.regex ? [`/${trigger.regex}/`] : []),
+									]
+										.filter(Boolean)
+										.join(" · ") || t("settings.scheduledTriggerByMail")
+								: trigger.kind === "git"
+									? (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByGit"))
+									: (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByWebhook")),
 		)
 		.join(" · ");
 }

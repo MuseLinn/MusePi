@@ -66,7 +66,7 @@ interface Band {
 function readingBand(scroller: HTMLElement): Band {
 	const rect = scroller.getBoundingClientRect();
 	let top = rect.top;
-	for (const el of document.querySelectorAll<HTMLElement>(".gui-island, .gui-header")) {
+	for (const el of document.querySelectorAll<HTMLElement>(".gui-island, .gui-header, .sh-header")) {
 		const head = el.getBoundingClientRect();
 		if (
 			head.height > 0 &&

@@ -407,7 +407,7 @@ bot 的例行任务是 `session` 目标的一个特例：宿主把 `botId` 幂�
 | `POST /api/v1/bots/<botId>/webhook` | `Authorization: Bearer <密钥>`，或 Standard Webhooks / Svix 签名（`webhook-*` / `svix-*` 头，±5 分钟） |
 | `POST /api/v1/bots/<botId>/github` | `X-Hub-Signature-256: sha256=<HMAC-SHA256(密钥, 原始 body)>` |
 
-超过 64 KiB 的 body 先于任何 bot 查询回 413；bot 不存在、密钥缺失、凭据错误统一回同一份 401，bot id 不可经此面枚举。验签通过的投递按对应 kind 的启用例行做收窄匹配（`contains` 短语搜投递文本；`where` 字段整值匹配——git 字段为 `action`、`repository`、`pull_request`、`from`、`branch`、`result`），至多点火 5 条；无命中回 `{ ok: true, ignored: true }`，发送方不会重试。已知清单外的 GitHub 事件同样处理（读作普通 `event`）。重复投递进程内去重（有界集合、10 分钟 TTL——daemon 重启即遗忘）。
+超过 64 KiB 的 body 先于任何 bot 查询回 413；bot 不存在、密钥缺失、凭据错误统一回同一份 401，bot id 不可经此面枚举。验签通过的投递按对应 kind 的启用例行做收窄匹配（`contains` 短语搜投递文本；`where` 字段整值匹配——git 字段为 `action`、`repository`、`pull_request`、`from`、`branch`、`result`），至多点火 5 条；无命中回 `{ ok: true, ignored: true }`，发送方不会重试。已知清单外的 GitHub 事件同样处理（读作普通 `event`）。重复投递落在持久化去重表（bot 配置旁的 `webhook-seen.json`：最多 4,096 条、10 分钟 TTL，加载与认领时清理过期键）里，daemon 重启不会重复点火同一次投递。同一监听上的 `GET /api/v1/health` 返回 `{ ok: true, service: "musepi-webhook" }`——把供应商指过来之前，先经隧道 curl 一次，确认整条路径通。
 
 监听只绑回环；从外网够到它靠你自己的隧道，不内置中继。端口在 `~/.musepi/run/webhook.port`（daemon 启动时写入），然后任选：
 
@@ -417,6 +417,17 @@ ngrok http <端口>
 ```
 
 GitHub 侧：新建 webhook 指向 `https://<你的隧道域名>/api/v1/bots/<botId>/github`，密钥填该 bot 的 webhook 密钥，Content type 选 `application/json`，事件勾选你的例行实际匹配的那些（`where.action` 等再收窄）。密钥不要外泄——持有它的人就能点火这个 bot 的例行任务。
+
+### 外部渠道与邮件触发
+
+事件驱动的例行任务也可以由消息渠道或邮箱点火，不要求归属某个 bot：
+
+| 触发器 | 何时点火 | 字段 |
+| --- | --- | --- |
+| `channel` | 经渠道注册表路由进来的外部 IM 消息（Telegram、Discord、飞书/Lark、微信） | `channel`（传输类型）、`chat`（群/会话 ID）、`sender`、`contains` 关键词、`regex`、`where` |
+| `mail` | 只读增量 IMAP 检查发现高于邮箱高水位的新邮件 | `account`（账号 id 或类型）、`mailbox`（默认 `INBOX`）、`from`、`subject`、`contains`、`regex`、`where`、`everyMinutes` |
+
+两者的收窄方式一致：给定的每个条件都必须通过（`contains` 任一关键词、不区分大小写；`regex` 不区分大小写；`where` 每个字段的列表内 OR、字段之间 AND）。`channel` 触发至少需要一个过滤条件。渠道消息回放有两道防护：认领过的消息 id 记在持久化的 `inbound-seen.json`（24 小时 TTL），早于任务创建时间的旧消息永不点火；适配器标记为 bot 自身发出的消息（`fromSelf`）直接忽略。邮件检查第一次看到某个 `account:mailbox` 流时只记录最高 uid，不会为已有邮件点火——邮箱没变化就不启动运行，只有匹配的新邮件才会唤醒模型。检查用短连接 IMAP 搜索（不保持长连接）；事件推送源也可以改调同一入站钩子。
 
 ## 访客端
 

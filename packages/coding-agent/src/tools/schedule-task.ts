@@ -78,7 +78,7 @@ const scheduleTaskSchema = type({
 	),
 	"schedule?": scheduleSchema.describe('When to run (required for action="create" unless `triggers` is given)'),
 	"triggers?": type("unknown").describe(
-		'Alternative to `schedule`: a trigger list — {kind:"schedule",schedule:{...}} and/or {kind:"watch",watch:{kind:"files",paths:[...]}|{kind:"command",command,track?}|{kind:"tool",toolName,args,track?}|{kind:"http",url,track?},everyMinutes?,suppressNote?} entries. A tool watch calls a read-only MCP tool already connected in the workspace with fixed literal args; `track` (command/tool/http) compares JSON result items by the listed fields only',
+		'Alternative to `schedule`: a trigger list, any of: {kind:"schedule",schedule:{...}}; {kind:"watch",watch:{kind:"files",paths:[...]}|{kind:"command",command,track?}|{kind:"tool",toolName,args,track?}|{kind:"http",url,track?},everyMinutes?,suppressNote?} (a tool watch calls a read-only MCP tool already connected in the workspace with fixed literal args; `track` (command/tool/http) compares JSON result items by the listed fields only); {kind:"chat",fromBotId?,channel?,contains?,where?} (bot-to-bot room message); {kind:"channel",channel?,chat?,sender?,contains?,regex?,where?} (external IM message on telegram/discord/feishu/lark/wechat — channel is the transport kind, chat the group/conversation id, sender the sender id; at least one filter); {kind:"mail",account?,mailbox?,from?,subject?,contains?,regex?,where?,everyMinutes?} (new mail in a mailbox via incremental check; from/subject are substrings, mailbox defaults to INBOX); {kind:"git",contains?,regex?,where?} and {kind:"webhook",contains?,regex?,where?} (verified webhook deliveries). `contains` is any-of substrings, `regex` is a case-insensitive regular expression, `where` is AND-ed whole-value field lists',
 	),
 	"endsAt?": type("string").describe(
 		"ISO 8601 datetime after which the task stops firing (e.g. 2026-12-31T23:59:59+08:00); the task then reads as ended, distinct from disabled",
@@ -216,10 +216,35 @@ export function describeCronSchedule(schedule: CronSchedule): string {
 	return parts.join(" · ");
 }
 
-/** One-line summary per trigger, watch forms included — the string the GUI
+/** One-line summary per trigger, every source included — the string the GUI
  *  card and the tool result both render. */
 export function describeCronTrigger(trigger: ScheduleTrigger): string {
 	if (trigger.kind === "schedule") return describeCronSchedule(trigger.schedule);
+	if (trigger.kind === "channel") {
+		const parts: string[] = [];
+		if (trigger.channel) parts.push(trigger.channel);
+		if (trigger.chat) parts.push(`chat ${trigger.chat}`);
+		if (trigger.sender) parts.push(`from ${trigger.sender}`);
+		if (trigger.contains?.length) parts.push(`contains ${trigger.contains.join(", ")}`);
+		if (trigger.regex) parts.push(`regex /${trigger.regex}/`);
+		if (trigger.where) {
+			for (const [field, values] of Object.entries(trigger.where)) parts.push(`${field}=${values.join("|")}`);
+		}
+		return parts.length ? `channel ${parts.join(" · ")}` : "channel";
+	}
+	if (trigger.kind === "mail") {
+		const parts: string[] = [];
+		if (trigger.account) parts.push(`account ${trigger.account}`);
+		parts.push(trigger.mailbox ?? "INBOX");
+		if (trigger.from) parts.push(`from ${trigger.from}`);
+		if (trigger.subject) parts.push(`subject ${trigger.subject}`);
+		if (trigger.contains?.length) parts.push(`contains ${trigger.contains.join(", ")}`);
+		if (trigger.regex) parts.push(`regex /${trigger.regex}/`);
+		if (trigger.where) {
+			for (const [field, values] of Object.entries(trigger.where)) parts.push(`${field}=${values.join("|")}`);
+		}
+		return `mail ${parts.join(" · ")} (every ${trigger.everyMinutes}m)`;
+	}
 	if (trigger.kind === "chat" || trigger.kind === "git" || trigger.kind === "webhook") {
 		const parts: string[] = [];
 		if (trigger.kind === "chat") {
@@ -227,6 +252,7 @@ export function describeCronTrigger(trigger: ScheduleTrigger): string {
 			if (trigger.channel) parts.push(`in ${trigger.channel}`);
 		}
 		if (trigger.contains?.length) parts.push(`contains ${trigger.contains.join(", ")}`);
+		if (trigger.kind !== "chat" && trigger.regex) parts.push(`regex /${trigger.regex}/`);
 		if (trigger.where) {
 			for (const [field, values] of Object.entries(trigger.where)) parts.push(`${field}=${values.join("|")}`);
 		}
@@ -282,7 +308,7 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 		return lines;
 	},
 	description: prompt.render(
-		"Create or list scheduled tasks and manage personal calendar agenda items / read subscribed ICS calendar events in the desktop 任务中心 (Task Center). Use `create`/`list`/`toggle`/`runNow` for automated agent routines; use `agenda_list`/`agenda_add`/`agenda_toggle`/`agenda_delete` for user to-dos, reminders, and checking calendar events.",
+		"Create or list scheduled tasks and manage personal calendar agenda items / read subscribed ICS calendar events in the desktop 任务中心 (Task Center). Use `create`/`list`/`toggle`/`runNow` for automated agent routines; use `agenda_list`/`agenda_add`/`agenda_toggle`/`agenda_delete` for user to-dos, reminders, and checking calendar events. A routine can be time-driven (`schedule`) or event-driven: `watch` (files/command/tool/http content changes), `chat` (bot room messages), `channel` (incoming Telegram/Discord/Feishu/WeChat messages), `mail` (new mail in a mailbox), `git`/`webhook` (verified webhook deliveries).",
 	),
 	parameters: scheduleTaskSchema,
 	async execute(_toolCallId, params, _onUpdate, ctx) {

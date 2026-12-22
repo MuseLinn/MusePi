@@ -347,4 +347,54 @@ describe("quarter-hour slots + provider dimension (#W360 item 3)", () => {
 		expect(slotGroups).toEqual(legacyGroups);
 		expect(summarizeRows(legacyRows, range, NOW).total).toEqual(summarizeRows(slotRows, range, NOW).total);
 	});
+
+	it("backfillOwnedUsage re-attributes misattributed workbench slots once without double counting", () => {
+		const bfPath = join(dir, "backfill.db");
+		const bf = new UsageLedger(bfPath);
+		const t = Date.parse("2026-01-15T10:15:00.000Z");
+		bf.record({
+			timeMs: t,
+			owner: "workbench",
+			ownerKind: "workbench",
+			provider: "agnes",
+			model: "agnes/agnes-3.0-flash",
+			kind: "turn",
+			input: 100,
+			cacheRead: 20,
+			cacheWrite: 0,
+			output: 30,
+		});
+		bf.record({
+			timeMs: t,
+			owner: "workbench",
+			ownerKind: "workbench",
+			provider: "agnes",
+			model: "agnes/agnes-3.0-flash",
+			kind: "turn",
+			input: 50,
+			cacheRead: 10,
+			cacheWrite: 5,
+			output: 20,
+		});
+		const botRecord = {
+			timeMs: t,
+			owner: "bot-2",
+			ownerKind: "bot" as const,
+			provider: "agnes",
+			model: "agnes/agnes-3.0-flash",
+			kind: "turn",
+			input: 50,
+			cacheRead: 10,
+			cacheWrite: 5,
+			output: 20,
+		};
+		expect(bf.backfillOwnedUsage("bot_owner_backfill_v1", [botRecord])).toBe(1);
+		expect(bf.backfillOwnedUsage("bot_owner_backfill_v1", [botRecord])).toBe(0);
+		const rows = bf.rows("2026-01-15 10", "2026-01-15 10");
+		bf.close();
+		const botRow = rows.find(r => r.owner === "bot-2" && r.ownerKind === "bot");
+		const wbRow = rows.find(r => r.owner === "workbench" && r.ownerKind === "workbench");
+		expect(botRow).toMatchObject({ input: 50, cacheRead: 10, cacheWrite: 5, output: 20, calls: 1 });
+		expect(wbRow).toMatchObject({ input: 100, cacheRead: 20, cacheWrite: 0, output: 30, calls: 1 });
+	});
 });

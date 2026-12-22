@@ -165,6 +165,9 @@ export class PlanModeService implements DaemonService {
 					// approves the plan the user just reviewed.
 					g.sessionManager.appendModeChange("plan", { planFilePath });
 				}
+				const resolvedPath = planFilePath.startsWith("local:")
+					? this.#deps.local.urlToPath(planFilePath, localProtocolOptions)
+					: planFilePath;
 				return {
 					content: [
 						{
@@ -172,7 +175,7 @@ export class PlanModeService implements DaemonService {
 							text: `Plan submitted for approval: ${resolvedTitle}. Waiting for the operator to approve or refine it.`,
 						},
 					],
-					details: { planFilePath, title: resolvedTitle, planExists: true },
+					details: { planFilePath, resolvedPath, title: resolvedTitle, planExists: true },
 				};
 			});
 			// Record the switch: without the journal entry a reload drops plan
@@ -216,11 +219,17 @@ export class PlanModeService implements DaemonService {
 			case "show": {
 				const enabled = g.getPlanModeState()?.enabled === true;
 				const planFilePath = enabled ? await currentPlanPath() : undefined;
-				if (!enabled || !planFilePath) return { enabled, planFilePath: null, content: null, title: null };
+				if (!enabled || !planFilePath) {
+					return { enabled, planFilePath: null, resolvedPath: null, content: null, title: null };
+				}
+				const resolvedPath = planFilePath.startsWith("local:")
+					? this.#deps.local.urlToPath(planFilePath, localProtocolOptions)
+					: planFilePath;
 				const read = await this.#deps.files.read(planFilePath, { localProtocolOptions, cwd });
 				return {
 					enabled,
 					planFilePath,
+					resolvedPath,
 					content: read,
 					...this.#deps.files.resolveTitle({ planContent: read ?? "", planFilePath }),
 				};

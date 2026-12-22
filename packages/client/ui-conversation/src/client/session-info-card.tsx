@@ -31,7 +31,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { fractionPercent, ProgressMeter, type TranslationKey, t, useLocale } from "@musepi/client-core";
+import { fractionPercent, ProgressMeter, SlidingNumber, type TranslationKey, t, useLocale } from "@musepi/client-core";
 import { copyToClipboard, openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { fmtCost, fmtDuration } from "@musepi/client-core/src/lib/format";
 import { requestGitRoot } from "@musepi/client-core/src/lib/git-root";
@@ -70,7 +70,7 @@ import {
 	SESSION_INFO_SLOT,
 	SESSION_INFO_SLOT_PREFIX,
 } from "@musepi/client-ui-conversation/client";
-import { Icon, type IconName, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Icon, type IconName, Reveal, useFlipList, useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { SessionInfoPluginRow, SessionInfoSlotData } from "@musepi/client-ui-slots";
 import type { ContextUsageProjection, SessionEntry, SubagentProgressPayload } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
@@ -654,6 +654,9 @@ export function SessionInfoCard({
 	// Elapsed seconds per agent id, measured from first sighting in this mount
 	// (the wire payload carries no start timestamp).
 	const firstSeenRef = useRef<Map<string, number>>(new Map());
+	const liveAgentsListRef = useRef<HTMLDivElement | null>(null);
+	const liveAgentIds = useMemo(() => liveAgents.map(([id]) => id), [liveAgents]);
+	useFlipList(liveAgentsListRef, liveAgentIds);
 	const [tick, setTick] = useState(0);
 	useEffect(() => {
 		if (!progress || liveAgents.length === 0) return;
@@ -1007,8 +1010,12 @@ export function SessionInfoCard({
 									<span className="gui-session-info-dir-status">{summary}</span>
 									{directory.state === "ready" ? (
 										<span className="gui-session-info-dir-nums">
-											<span className="gui-session-info-num-add">+{directory.added ?? 0}</span>
-											<span className="gui-session-info-num-del">−{directory.removed ?? 0}</span>
+											<span className="gui-session-info-num-add">
+												+<SlidingNumber value={directory.added ?? 0} />
+											</span>
+											<span className="gui-session-info-num-del">
+												−<SlidingNumber value={directory.removed ?? 0} />
+											</span>
 										</span>
 									) : null}
 								</button>
@@ -1051,8 +1058,12 @@ export function SessionInfoCard({
 																<span className="gui-session-info-file-path">{file.path}</span>
 																{!file.binary && (file.added > 0 || file.removed > 0) ? (
 																	<span className="gui-session-info-dir-nums">
-																		<span className="gui-session-info-num-add">+{file.added}</span>
-																		<span className="gui-session-info-num-del">−{file.removed}</span>
+																		<span className="gui-session-info-num-add">
+																			+<SlidingNumber value={file.added} />
+																		</span>
+																		<span className="gui-session-info-num-del">
+																			−<SlidingNumber value={file.removed} />
+																		</span>
 																	</span>
 																) : null}
 															</button>
@@ -1111,12 +1122,12 @@ export function SessionInfoCard({
 							trailing={
 								liveAgents.length > 0 ? (
 									<span className="gui-session-info-count gui-session-info-count--live">
-										{liveAgents.length}
+										<SlidingNumber value={liveAgents.length} />
 									</span>
 								) : undefined
 							}
 						>
-							<div className="gui-session-info-agents">
+							<div ref={liveAgentsListRef} className="gui-session-info-agents">
 								{liveAgents.map(([id, entry]) => {
 									// Same fraction the TUI task card and the peer swarm card use,
 									// so a row reads the same progress everywhere. Floored, capped
@@ -1126,6 +1137,7 @@ export function SessionInfoCard({
 									return (
 										<button
 											key={id}
+											data-flip-key={id}
 											type="button"
 											className={`gui-session-info-agent${blocked ? " gui-session-info-agent--blocked" : ""}`}
 											title={entry.task}

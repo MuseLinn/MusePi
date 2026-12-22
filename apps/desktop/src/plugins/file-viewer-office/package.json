@@ -1,0 +1,13 @@
+{
+	"name": "musepi-file-viewer-office",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Standalone Office document preview and editing plugin (Word, Excel, PowerPoint).",
+	"type": "module",
+	"musepi": {
+		"icon": "📄",
+		"label": "Office Viewer",
+		"description": "Word, Excel, and PowerPoint interactive preview and editing surfaces decoupled from the file workspace.",
+		"extensions": ["./index.ts"]
+	}
+}

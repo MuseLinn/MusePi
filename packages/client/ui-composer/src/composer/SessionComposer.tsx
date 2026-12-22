@@ -1,5 +1,13 @@
 import type { RpcClient } from "@musepi/client-core";
-import { composerPlaceholder, tLoose } from "@musepi/client-core";
+import {
+	composerPlaceholder,
+	dismissActivePanelContext,
+	getActivePanelChipInfo,
+	getActivePanelContextSnapshot,
+	restoreActivePanelContext,
+	subscribeActivePanelFocus,
+	tLoose,
+} from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation/index";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
@@ -14,6 +22,7 @@ import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
 import { type CorrectionSuggestion, suggestCorrection } from "@musepi/client-core/src/lib/dictation-postprocess";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { normalizeQueueSnapshot, type QueueGroup, type QueueSnapshot } from "@musepi/client-core/src/lib/message-queue";
+import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import {
 	clearPromptSuggestion,
 	getPromptSuggestion,
@@ -138,7 +147,7 @@ import { useModes } from "@musepi/client-ui-composer/src/composer/use-modes";
 import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/use-session-design-system";
 import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
-import { eventMatches, HeightMorph, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { eventMatches, HeightMorph, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { ModelRef } from "@musepi/pi-catalog/identity/ref";
 import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
@@ -692,6 +701,33 @@ export function SessionComposer({
 	const promptSuggestion = useSyncExternalStore(subscribePromptSuggestions, () =>
 		sessionId ? getPromptSuggestion(sessionId) : null,
 	);
+	const panelContextSnapshot = useSyncExternalStore(
+		subscribeActivePanelFocus,
+		getActivePanelContextSnapshot,
+		getActivePanelContextSnapshot,
+	);
+	const resolvedPanelChip = !welcome ? getActivePanelChipInfo(panelContextSnapshot.focus, sessionId) : null;
+	const activePanelChip = !panelContextSnapshot.dismissed ? resolvedPanelChip : null;
+	const dismissedPanelChip = panelContextSnapshot.dismissed ? resolvedPanelChip : null;
+	const focusActivePanelTarget = useCallback((): void => {
+		const focus = panelContextSnapshot.focus;
+		if (!focus || typeof window === "undefined") return;
+		if (focus.reviewPath) {
+			window.dispatchEvent(new CustomEvent("musepi-open-review", { detail: { path: focus.reviewPath } }));
+			return;
+		}
+		if (focus.filePath) {
+			void openFileInPanel(focus.filePath, { line: focus.line });
+			return;
+		}
+		if (focus.mcpAppKey) {
+			window.dispatchEvent(new CustomEvent("musepi-open-mcp-app", { detail: { appKey: focus.mcpAppKey } }));
+			return;
+		}
+		if (focus.url) {
+			window.dispatchEvent(new CustomEvent("musepi-open-url", { detail: { url: focus.url } }));
+		}
+	}, [panelContextSnapshot.focus]);
 	const shownSuggestion = visiblePromptSuggestion(promptSuggestion, {
 		draftEmpty: text.length === 0,
 		writable: !welcome,
@@ -2115,11 +2151,25 @@ export function SessionComposer({
 	const hasText = text.trim().length > 0;
 	const canSend = hasText || quotes.length > 0 || attachments.length > 0;
 
+	const enhanceSeqRef = useRef(0);
+	const enhancedTextRef = useRef<string | null>(null);
+	const latestSessionIdRef = useRef(sessionId);
+	latestSessionIdRef.current = sessionId;
+
 	const runEnhance = useCallback((): void => {
 		if (!hasText || enhance === "enhancing") return;
+		const seq = ++enhanceSeqRef.current;
+		const originText = text;
+		const originSession = sessionId;
 		setEnhance("enhancing");
-		void enhancePrompt(text, rpc, sessionId)
+		void enhancePrompt(originText, rpc, originSession)
 			.then(enhanced => {
+				if (seq !== enhanceSeqRef.current) return;
+				if (latestSessionIdRef.current !== originSession || textRef.current !== originText) {
+					setEnhance("idle");
+					return;
+				}
+				enhancedTextRef.current = enhanced;
 				setText(enhanced);
 				// The rewritten prompt is typically longer — re-measure (the
 				// enhanced value lands via state, not onChange, so autosize
@@ -2128,15 +2178,21 @@ export function SessionComposer({
 				setEnhance("enhanced");
 				sfxFor("first");
 			})
-			.catch(() => setEnhance("idle"));
-	}, [hasText, enhance, text]);
+			.catch((err: unknown) => {
+				if (seq !== enhanceSeqRef.current) return;
+				setEnhance("idle");
+				const message = err instanceof Error ? err.message : String(err);
+				if (message) showSlashNotice("error", message);
+			});
+	}, [hasText, enhance, text, rpc, sessionId, showSlashNotice]);
 
-	// Enhanced state decays back to idle once the user edits the prompt.
+	// Enhanced state decays back to idle only after the user edits away from the enhanced text.
 	useEffect(() => {
-		// text.length is only a re-run trigger (any edit decays the state).
-		void text.length;
-		if (enhance === "enhanced") setEnhance("idle");
-	}, [enhance, text.length]);
+		if (enhance === "enhanced" && text !== enhancedTextRef.current) {
+			enhancedTextRef.current = null;
+			setEnhance("idle");
+		}
+	}, [enhance, text]);
 
 	// 引用回复 / Cmd+L 追加引用: quoted texts render as cards above
 	// the input (not raw `> ` text pasted into the box). The count guard
@@ -2703,6 +2759,48 @@ export function SessionComposer({
 						}}
 						onDismiss={() => setEditingPaste(null)}
 					/>
+				)}
+				{(activePanelChip || dismissedPanelChip) && (
+					<div className="gui-panel-context-row">
+						{activePanelChip ? (
+							<span className="gui-panel-context-chip" title={activePanelChip.detail}>
+								<button type="button" className="gui-panel-context-chip-main" onClick={focusActivePanelTarget}>
+									<Icon
+										name={
+											activePanelChip.kind === "browser"
+												? "global"
+												: activePanelChip.kind === "review"
+													? "history"
+													: activePanelChip.kind === "mcp-app"
+														? "apps-2-ai"
+														: "file-text"
+										}
+										className="h-3 w-3 shrink-0"
+									/>
+									<span className="gui-panel-context-chip-label">{activePanelChip.label}</span>
+								</button>
+								<button
+									type="button"
+									className="gui-panel-context-dismiss"
+									onClick={() => dismissActivePanelContext()}
+									aria-label={`${t("settings.close")}: ${activePanelChip.label}`}
+								>
+									<Icon name="close" className="h-2.5 w-2.5" />
+								</button>
+							</span>
+						) : dismissedPanelChip ? (
+							<button
+								type="button"
+								className="gui-panel-context-chip gui-panel-context-chip--dismissed"
+								title={dismissedPanelChip.detail}
+								aria-label={dismissedPanelChip.detail}
+								onClick={() => restoreActivePanelContext()}
+							>
+								<Icon name="add" className="h-3 w-3 shrink-0" />
+								<span className="gui-panel-context-chip-label">{dismissedPanelChip.label}</span>
+							</button>
+						) : null}
+					</div>
 				)}
 				{quotes.length > 0 && (
 					<QuoteCards

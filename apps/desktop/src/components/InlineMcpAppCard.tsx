@@ -122,9 +122,16 @@ export function InlineMcpAppCard({
 					borderRadius: "10px",
 					fontSize: "12px",
 					color: "var(--color-danger, inherit)",
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "space-between",
+					gap: "8px",
 				}}
 			>
-				{t("tools.mcpAppLoadFailed", { error })}
+				<span>{t("tools.mcpAppLoadFailed", { error })}</span>
+				<button type="button" className="gui-mcp-app-btn" onClick={() => void load(true)}>
+					{t("tools.mcpAppsRefresh")}
+				</button>
 			</div>
 		);
 	}

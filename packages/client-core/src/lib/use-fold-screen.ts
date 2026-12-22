@@ -1,19 +1,20 @@
 /**
- * Which foldable screen the page is showing.
+ * Which foldable / multi-pane screen mode the page is showing.
  *
- * HarmonyOS already publishes the posture on `<html data-harmony-fold>`
+ * HarmonyOS already publishes the native posture on `<html data-harmony-fold>`
  * (`folded` / `expanded` / `half` / `dual`), and `fold-posture.css` consumes it
- * for layout. This hook is the React view of the one distinction the shell's
- * information architecture needs — **outer** screen (`folded`: a normal phone,
- * one page at a time) versus **inner** screen (unfolded: room to keep the chat
- * visible behind a centred panel).
+ * for layout. When that attribute is present we honor it directly.
  *
- * The posture is an attribute the native bridge rewrites at any time, so a
- * `MutationObserver` is the honest source. On every other surface the attribute
- * is absent and the answer is "outer" — which is also the phone-shaped default,
- * so a plain browser and an Android phone behave like the outer screen.
+ * On every other surface (Android foldables, iPads/tablets, and resizable
+ * browsers) the attribute is absent. Falling back blindly to `"outer"` meant
+ * unfolding an Android foldable or widening a tablet window never entered
+ * dual-pane `"inner"` mode. Falling back to the live viewport size class
+ * (`width > SHELL_MEDIUM_MAX_PX` and `shortSide > SHELL_COMPACT_MAX_PX`, so a
+ * wide landscape phone stays `"outer"`) keeps every form factor responsive
+ * across live fold/unfold and resize transitions.
  */
 import { useEffect, useState } from "react";
+import { SHELL_COMPACT_MAX_PX, SHELL_MEDIUM_MAX_PX } from "./layout-metrics";
 
 export type FoldScreen = "outer" | "inner";
 
@@ -22,13 +23,17 @@ const INNER_POSTURES = new Set(["expanded", "dual"]);
 function readFoldScreen(): FoldScreen {
 	if (typeof document === "undefined") return "outer";
 	const posture = document.documentElement.dataset.harmonyFold?.trim() ?? "";
-	// `expanded` and `dual` both leave room beside the chat; `folded` and the
-	// laptop-style `half` are one-pane screens. An absent or unknown posture is
-	// the one-pane default, because that is what a browser and a plain phone are.
-	return INNER_POSTURES.has(posture) ? "inner" : "outer";
+	if (posture) {
+		return INNER_POSTURES.has(posture) ? "inner" : "outer";
+	}
+	if (typeof window === "undefined") return "outer";
+	const w = window.innerWidth;
+	const h = window.innerHeight;
+	const shortSide = Math.min(w, h);
+	return w > SHELL_MEDIUM_MAX_PX && shortSide > SHELL_COMPACT_MAX_PX ? "inner" : "outer";
 }
 
-/** React view of the current fold screen, kept live across posture changes. */
+/** React view of the current fold screen, kept live across posture and viewport changes. */
 export function useFoldScreen(): FoldScreen {
 	const [screen, setScreen] = useState<FoldScreen>(readFoldScreen);
 	useEffect(() => {
@@ -39,7 +44,13 @@ export function useFoldScreen(): FoldScreen {
 			attributes: true,
 			attributeFilter: ["data-harmony-fold"],
 		});
-		return () => observer.disconnect();
+		window.addEventListener("resize", sync);
+		window.addEventListener("orientationchange", sync);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener("resize", sync);
+			window.removeEventListener("orientationchange", sync);
+		};
 	}, []);
 	return screen;
 }

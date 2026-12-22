@@ -6,6 +6,10 @@
  * appear here in source order.
  */
 @import "@musepi/client-core/src/styles/liquid-glass.css";
+@import "@musepi/client-core/src/styles/sliding-number.css";
+@import "@musepi/client-ui-status/src/client/status.css";
+@import "@musepi/client-ui-primitives/src/client/SlidingIndicator.css";
+@import "@musepi/client-ui-primitives/src/client/IconSwap.css";
 @import "./gui-base.css";
 /* Card tone semantics: the ramp + the four tone assignments that the board,
  * the collection preview and the widget editor stage all resolve. Declared
@@ -47,3 +51,5 @@
 /* Very last: the global liquid-glass ladder overrides every card/floating
  * surface's fill, hairline, rim and interaction state. */
 @import "./gui-glass.css";
+/* Batch-1 high-taste visual effects (ambient receding, micro-optical, circadian tone). */
+@import "./gui-visual-effects.css";

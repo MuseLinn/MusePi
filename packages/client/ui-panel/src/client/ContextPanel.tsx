@@ -10,7 +10,7 @@ import {
 	useSensors,
 } from "@dnd-kit/core";
 import type { RpcClient } from "@musepi/client-core";
-import { AgentsPanel, type TranslationKey, t } from "@musepi/client-core";
+import { AgentsPanel, SlidingNumber, setActivePanelFocus, type TranslationKey, t } from "@musepi/client-core";
 import { sessionArtifactFiles } from "@musepi/client-core/src/lib/artifact-index";
 import {
 	browserPanelDescriptor,
@@ -82,7 +82,6 @@ import {
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { resolvePanelTabForPath } from "@musepi/client-core/src/lib/resource-tabs";
 import { useShellLayout } from "@musepi/client-core/src/lib/responsive-shell";
-import { SlidingNumber } from "@musepi/client-core/src/lib/sliding-number";
 import { selectLaunchablePanelTabs, selectPanelTabComponent } from "@musepi/client-core/src/lib/slot-core";
 import {
 	resolveManagedBrowserPanelTab,
@@ -93,6 +92,7 @@ import { extTabGlyph, surfaceGlyph } from "@musepi/client-core/src/lib/surface-g
 import {
 	AGENT_INFO_SURFACE,
 	agentTabDescriptor,
+	isInspectorSurface,
 	panelWidth,
 	SURFACES,
 	surfaceById,
@@ -761,9 +761,17 @@ export function ContextPanel({
 			forward: canMoveEditorHistory(editorHistoryRef.current, "forward"),
 		});
 	}, []);
+	const [activeEditorLine, setActiveEditorLine] = useState<{ path: string; line: number } | null>(null);
 	const onEditorPositionChange = useCallback((location: EditorLocation): void => {
 		editorLocationRef.current = location;
 		editorHistoryRef.current = updateEditorHistoryCurrent(editorHistoryRef.current, location);
+		if (typeof location.lineNumber === "number" && location.lineNumber > 0) {
+			setActiveEditorLine(prev =>
+				prev && prev.path === location.path && prev.line === location.lineNumber
+					? prev
+					: { path: location.path, line: location.lineNumber },
+			);
+		}
 	}, []);
 	const openEditorLocation = useCallback(
 		(location: EditorLocation, newInstance: boolean): void => {
@@ -1411,6 +1419,17 @@ export function ContextPanel({
 				if (!closing.has(tab.id)) continue;
 				const managedId = browserTarget(tab);
 				if (managedId) closeBrowserTab(managedId);
+				if (tab.surface.startsWith("mcp-app:")) {
+					const appKey = tab.surface.slice("mcp-app:".length);
+					if (rpc && snap?.sessionId) {
+						void rpc.request("mcp.apps.clearModelContext", { sessionId: snap.sessionId, appKey }).catch(() => {
+							// Best-effort cleanup when closing an MCP App tab.
+						});
+					}
+					if (typeof window !== "undefined") {
+						window.dispatchEvent(new CustomEvent("musepi-mcp-app-closed", { detail: { appKey } }));
+					}
+				}
 			}
 			const nextActive = next.tabs.find(tab => tab.id === next.activeId);
 			const nextManagedId = nextActive ? browserTarget(nextActive) : null;
@@ -1576,48 +1595,60 @@ export function ContextPanel({
 	useEffect(() => {
 		if (!open || !rpc) return;
 		let cancelled = false;
-		void rpc
-			.request<{
-				apps?: readonly {
-					serverName: string;
-					toolName: string;
-					description?: string;
-					ui?: {
-						resourceUri?: string;
-						entrypoints?: readonly { type: string; label?: string }[];
-					};
-				}[];
-			}>("mcp.apps.list", {
-				...(snap?.sessionId ? { sessionId: snap.sessionId } : {}),
-				...(cwd ? { cwd } : {}),
-			})
-			.then(res => {
-				if (cancelled) return;
-				const apps = Array.isArray(res?.apps) ? res.apps : [];
-				const auxApps = apps
-					.filter(app => {
-						if (!app.ui?.resourceUri) return false;
-						const eps = app.ui.entrypoints;
-						if (!eps || eps.length === 0) return true;
-						return eps.some((ep: { type: string }) => ep.type === "aux_pane");
-					})
-					.map(app => {
-						const epLabel = app.ui?.entrypoints?.find(
-							(ep: { type: string; label?: string }) => ep.type === "aux_pane",
-						)?.label;
-						return {
-							appKey: `${app.serverName}/${app.toolName}`,
-							label: epLabel || app.toolName,
-							description: app.description,
+		const refresh = (): void => {
+			void rpc
+				.request<{
+					apps?: readonly {
+						serverName: string;
+						toolName: string;
+						description?: string;
+						ui?: {
+							resourceUri?: string;
+							entrypoints?: readonly { type: string; label?: string }[];
 						};
-					});
-				setLiveMcpApps(auxApps);
-			})
-			.catch(() => {
-				if (!cancelled) setLiveMcpApps([]);
-			});
+					}[];
+				}>("mcp.apps.list", {
+					...(snap?.sessionId ? { sessionId: snap.sessionId } : {}),
+					...(cwd ? { cwd } : {}),
+				})
+				.then(res => {
+					if (cancelled) return;
+					const apps = Array.isArray(res?.apps) ? res.apps : [];
+					const auxApps = apps
+						.filter(app => {
+							if (!app.ui?.resourceUri) return false;
+							const eps = app.ui.entrypoints;
+							if (!eps || eps.length === 0) return true;
+							return eps.some((ep: { type: string }) => ep.type === "aux_pane");
+						})
+						.map(app => {
+							const epLabel = app.ui?.entrypoints?.find(
+								(ep: { type: string; label?: string }) => ep.type === "aux_pane",
+							)?.label;
+							return {
+								appKey: `${app.serverName}/${app.toolName}`,
+								label: epLabel || app.toolName,
+								description: app.description,
+							};
+						});
+					setLiveMcpApps(auxApps);
+				})
+				.catch(() => {
+					if (!cancelled) setLiveMcpApps([]);
+				});
+		};
+		refresh();
+		if (typeof window === "undefined") {
+			return () => {
+				cancelled = true;
+			};
+		}
+		window.addEventListener("focus", refresh);
+		window.addEventListener("musepi-mcp-servers-changed", refresh);
 		return () => {
 			cancelled = true;
+			window.removeEventListener("focus", refresh);
+			window.removeEventListener("musepi-mcp-servers-changed", refresh);
 		};
 	}, [open, rpc, snap?.sessionId, cwd]);
 	// Session-scoped surfaces (context / trajectory / agents) stay listed while
@@ -2199,6 +2230,17 @@ export function ContextPanel({
 					surfaceUnavailable()
 				);
 			})()
+		) : typeof bodyView === "string" && bodyView.startsWith("mcp-app:") ? (
+			(() => {
+				const appKey = bodyView.slice("mcp-app:".length);
+				return renderMcpAppPanel ? (
+					<div className="gui-pane-ext-host flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+						{renderMcpAppPanel(appKey)}
+					</div>
+				) : (
+					surfaceUnavailable()
+				);
+			})()
 		) : bodyView === "agents" || bodyView === "context" ? (
 			<FadeScroll className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2.5 pb-3 pt-1.5">
 				{bodyView === "agents" ? (
@@ -2235,11 +2277,6 @@ export function ContextPanel({
 							<BackgroundJobsSection rpc={rpc} sessionId={snap.sessionId} visible={open} />
 						) : null}
 					</>
-				) : typeof bodyView === "string" && bodyView.startsWith("mcp-app:") ? (
-					(() => {
-						const appKey = bodyView.slice("mcp-app:".length);
-						return renderMcpAppPanel ? renderMcpAppPanel(appKey) : surfaceUnavailable();
-					})()
 				) : bodyView === "context" ? (
 					!snap?.sessionId ? (
 						/* No session: every readout here is session-scoped, so the
@@ -2502,19 +2539,83 @@ export function ContextPanel({
 		const managedId = browserTarget(tab);
 		const managed = managedId ? browserTabs.find(candidate => candidate.id === managedId) : undefined;
 		const registry = surfaceById(tab.surface);
+		const isMcpApp = tab.surface.startsWith("mcp-app:");
 		return {
-			glyph: managedId ? undefined : surfaceGlyph(tab.surface),
+			glyph: managedId || isMcpApp ? undefined : surfaceGlyph(tab.surface),
 			icon: managedId ? (
 				<BrowserPanelTabIcon key={`${managedId}:${managed?.favicon ?? ""}`} favicon={managed?.favicon ?? null} />
+			) : isMcpApp ? (
+				<Icon name="apps-2-ai" className="h-3.5 w-3.5" />
 			) : registry ? (
 				<Icon name={registry.icon as IconName} className="h-3.5 w-3.5" />
 			) : undefined,
+			inspector: isInspectorSurface(tab.surface),
 			agentActive:
 				managedId !== null &&
 				(browserHost.busyTabIds.includes(managedId) ||
 					(browserHost.activity?.status === "dispatched" && browserHost.activity.tabId === managedId)),
 		};
 	};
+
+	// Publish the user's currently focused right-panel target (file path or
+	// managed browser URL) so the chat composer can pass lightweight panel
+	// context to the model on submit.
+	useEffect(() => {
+		if (!open || !activePanelTab) {
+			setActivePanelFocus(null);
+			return;
+		}
+		const managedId = browserTarget(activePanelTab);
+		const managed = managedId ? browserTabs.find(candidate => candidate.id === managedId) : undefined;
+		const target = activePanelTab.target;
+		const isFileTab =
+			activePanelTab.surface === FILE_WORKSPACE_SURFACE ||
+			activePanelTab.surface === "files" ||
+			activePanelTab.surface.startsWith("file");
+		const filePath =
+			isFileTab && typeof target === "string" && target.length > 0 && !target.startsWith("http")
+				? target
+				: undefined;
+		const matchedEditorLine =
+			filePath &&
+			activeEditorLine &&
+			(activeEditorLine.path === filePath || filePath.endsWith(activeEditorLine.path))
+				? activeEditorLine.line
+				: filePath && openRequest?.path === filePath && typeof openRequest.line === "number" && openRequest.line > 0
+					? openRequest.line
+					: undefined;
+		const reviewPath = activePanelTab.surface === "review" && reviewRequest?.path ? reviewRequest.path : undefined;
+		const mcpAppKey = activePanelTab.surface.startsWith("mcp-app:")
+			? activePanelTab.surface.slice("mcp-app:".length)
+			: undefined;
+		const url =
+			managed?.url ??
+			(activePanelTab.surface === "browser" && typeof target === "string" && /^https?:\/\//i.test(target)
+				? target
+				: undefined);
+		setActivePanelFocus({
+			surface: activePanelTab.surface,
+			label: managed?.title || activePanelTab.label,
+			target: target ?? undefined,
+			filePath,
+			line: matchedEditorLine,
+			reviewPath,
+			mcpAppKey,
+			url,
+			sessionId: snap?.sessionId ?? null,
+		});
+	}, [
+		open,
+		activePanelTab,
+		activeEditorLine,
+		openRequest?.path,
+		openRequest?.line,
+		reviewRequest?.path,
+		browserTabs,
+		snap?.sessionId,
+	]);
+
+	useEffect(() => () => setActivePanelFocus(null), []);
 
 	useEffect(() => {
 		if (!sheetOpen) return;
@@ -2666,7 +2767,7 @@ export function ContextPanel({
 							{
 								label: t("general.duplicateTab"),
 								icon: "file-copy-2",
-								disabled: menuTab?.surface === "context",
+								disabled: menuTab?.surface === "context" || Boolean(menuTab?.surface.startsWith("mcp-app:")),
 								onSelect: () => duplicateTab(tabMenu.id),
 							},
 							{

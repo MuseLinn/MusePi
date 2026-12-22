@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { canOpenFileInPanel, openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 export interface PlanShowResult {
 	enabled: boolean;
 	planFilePath: string | null;
+	resolvedPath?: string | null;
 	content: string | null;
 	title: string | null;
 }
@@ -43,6 +45,7 @@ export function PlanPanel({
 	const fetchPlan = (): void => {
 		if (!rpc) return;
 		setLoading(true);
+		setError(null);
 		void rpc
 			.request<PlanShowResult>("session.plan", { sessionId, op: "show" })
 			.then(p => {
@@ -51,10 +54,20 @@ export function PlanPanel({
 				// (e.g. after refine) returns identical content.
 				setPlanText(prev => (prev === null ? p.content : prev));
 			})
-			.catch(() => {})
+			.catch(e => setError(e?.message ?? String(e)))
 			.finally(() => setLoading(false));
 	};
 	useEffect(fetchPlan, [rpc, sessionId]);
+
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent): void => {
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			onClose();
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [onClose]);
 
 	const run = (op: "refine" | "approve" | "exit" | "save", params: Record<string, unknown> = {}): void => {
 		if (!rpc || busy) return;
@@ -90,7 +103,24 @@ export function PlanPanel({
 				<div className="gui-quota-note">…</div>
 			) : plan?.content ? (
 				<div className="gui-plan-body">
-					{plan.planFilePath && <div className="gui-plan-path">{plan.planFilePath}</div>}
+					{plan.planFilePath && (
+						<div
+							className="gui-plan-path"
+							style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}
+						>
+							<span>{plan.planFilePath}</span>
+							{plan.resolvedPath && canOpenFileInPanel() && (
+								<button
+									type="button"
+									className="gui-goal-btn"
+									onClick={() => void openFileInPanel(plan.resolvedPath!, { pin: true })}
+								>
+									<Icon name="file-text" className="h-3 w-3" />
+									{t("general.previewRightPanel")}
+								</button>
+							)}
+						</div>
+					)}
 					<textarea
 						className="gui-plan-content gui-plan-content--edit"
 						value={planText ?? plan.content}
@@ -152,7 +182,9 @@ export function PlanPanel({
 							rows={2}
 							onChange={e => setRefineText(e.target.value)}
 							onKeyDown={e => {
-								if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run("refine", { feedback: refineText });
+								if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && refineText.trim()) {
+									run("refine", { feedback: refineText });
+								}
 							}}
 						/>
 						<button
@@ -166,6 +198,8 @@ export function PlanPanel({
 						</button>
 					</div>
 				</div>
+			) : error ? (
+				<div className="gui-goal-error">{error}</div>
 			) : (
 				<div className="gui-quota-note">
 					{plan?.enabled ? t("general.planNotWrittenYet") : t("general.planModeOff")}

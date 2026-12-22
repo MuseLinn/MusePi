@@ -23,11 +23,14 @@
  * "cloudflared exited with code 0 before providing a tunnel URL".
  */
 import type { ChildProcess } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
 import { spawn } from "@musepi/pi-utils/nodespawn";
 import { CONNECTOR_DIR_NAME } from "../connectors/types";
 import { deleteSecret, encryptedStore, listSecretIds, mergeSecret, readSecretValue } from "../secrets/encrypted-store";
+import { getToolPath, isManagedToolInstalled } from "../utils/tools-manager";
 import {
 	BaseExposure,
 	type ExposureCapabilities,
@@ -114,8 +117,14 @@ export async function probeTunnelReachable(url: string, timeoutMs = PROBE_TIMEOU
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	timer.unref?.();
 	try {
+		const isNgrokHost =
+			host.endsWith(".ngrok-free.app") ||
+			host.endsWith(".ngrok.app") ||
+			host.endsWith(".ngrok-free.io") ||
+			host.endsWith(".ngrok.io");
+		const headers: Record<string, string> = isNgrokHost ? { "ngrok-skip-browser-warning": "musepi" } : {};
 		// A response at all means the path to the edge node works.
-		await fetch(`https://${host}/`, { method: "GET", signal: controller.signal, redirect: "manual" });
+		await fetch(`https://${host}/`, { method: "GET", headers, signal: controller.signal, redirect: "manual" });
 	} catch (err) {
 		throw new TunnelUnreachableError(url, host, err);
 	} finally {
@@ -220,7 +229,7 @@ export function quickTunnelRefusal(output: string): string | null {
  * exits first.
  */
 export async function startCloudflaredTunnel(options: TunnelOptions): Promise<TunnelHandle> {
-	const binary = options.binary ?? "cloudflared";
+	const binary = options.binary ?? getToolPath("cloudflared") ?? "cloudflared";
 	const onStatus = options.onStatus;
 	const { promise, resolve, reject } = Promise.withResolvers<string>();
 	const child = spawnCloudflared(binary, [
@@ -337,7 +346,7 @@ export function normalizeTunnelHostname(value: string): string {
  * configured one, never scraped.
  */
 export async function startNamedCloudflaredTunnel(options: NamedTunnelOptions): Promise<TunnelHandle> {
-	const binary = options.binary ?? "cloudflared";
+	const binary = options.binary ?? getToolPath("cloudflared") ?? "cloudflared";
 	const onStatus = options.onStatus;
 	const hostname = normalizeTunnelHostname(options.hostname);
 	if (!hostname) throw new Error("named Cloudflare tunnel needs a hostname (collab.cloudflaredHostname)");
@@ -578,7 +587,7 @@ export class CloudflaredExposure extends BaseExposure {
 	}
 
 	async probe(): Promise<ExposureStatus> {
-		const binary = this.#options.binary ?? "cloudflared";
+		const binary = this.#options.binary ?? getToolPath("cloudflared") ?? "cloudflared";
 		const version = await probeBinary(binary);
 		if (!version.ok) {
 			this.#set({
@@ -587,9 +596,11 @@ export class CloudflaredExposure extends BaseExposure {
 				detail: `${binary} is not installed`,
 				hint: CLOUDFLARED_INSTALL.commands[process.platform] ?? CLOUDFLARED_INSTALL.url,
 				install: CLOUDFLARED_INSTALL,
+				installable: true,
 			});
 			return this.status();
 		}
+		const managedBinary = isManagedToolInstalled("cloudflared");
 		const hostname = normalizeTunnelHostname(this.#options.hostname ?? "");
 		if (hostname) {
 			this.#mode = "named";
@@ -607,16 +618,35 @@ export class CloudflaredExposure extends BaseExposure {
 				this.#set({
 					id: this.id,
 					health: "degraded",
+					authState: "needs_login",
+					accountLabel: hostname,
 					detail: `named tunnel ${hostname} has no token`,
-					hint: "Create a tunnel in the Cloudflare Zero Trust dashboard, then save its token with `musepi cloudflared save <token>`.",
+					hint: "Create a tunnel in the Cloudflare Zero Trust dashboard, then save its token in Remote Access or via `musepi cloudflared save <token>`.",
 				});
 				return this.status();
 			}
-			this.#set({ id: this.id, health: "ready", detail: `named tunnel ${hostname}`, url: `https://${hostname}` });
+			this.#set({
+				id: this.id,
+				health: "ready",
+				authState: "authenticated",
+				accountLabel: hostname,
+				managedBinary,
+				detail: `named tunnel ${hostname}`,
+				url: `https://${hostname}`,
+			});
 			return this.status();
 		}
 		this.#mode = "quick";
-		this.#set({ id: this.id, health: "ready", detail: "quick tunnel (URL changes each start)" });
+		const hasCert = fs.existsSync(path.join(os.homedir(), ".cloudflared", "cert.pem"));
+		this.#set({
+			id: this.id,
+			health: "ready",
+			authState: hasCert ? "authenticated" : "anonymous",
+			managedBinary,
+			detail: hasCert
+				? "quick tunnel (Cloudflare cert present — configure a hostname to use a fixed tunnel)"
+				: "quick tunnel (URL changes each start)",
+		});
 		return this.status();
 	}
 
@@ -720,6 +750,60 @@ export class CloudflaredExposure extends BaseExposure {
 		if (handle) await handle.close().catch(() => {});
 		this.#set({ id: this.id, health: this.status().health === "degraded" ? "degraded" : "stopped" });
 	}
+}
+
+const CLOUDFLARE_AUTH_URL_RE = /https:\/\/dash\.cloudflare\.com\/[^\s"'<>]+/i;
+
+/**
+ * Trigger `cloudflared tunnel login` so the user can sign into Cloudflare in
+ * their browser. Resolves as soon as the OAuth URL is captured (or after a
+ * short settle window if cloudflared already launched the system browser),
+ * leaving the login process running in the background until authorization finishes.
+ */
+export async function startCloudflaredLogin(binary = getToolPath("cloudflared") ?? "cloudflared"): Promise<{ authUrl: string | null }> {
+	return await new Promise((resolve, reject) => {
+		const child = spawn(binary, ["tunnel", "login"], {
+			stdio: ["ignore", "pipe", "pipe"],
+			detached: true,
+		});
+		let output = "";
+		let settled = false;
+		const finish = (fn: () => void): void => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			child.unref?.();
+			fn();
+		};
+		const scan = (chunk: string): void => {
+			output += chunk;
+			const match = CLOUDFLARE_AUTH_URL_RE.exec(output);
+			if (match) {
+				finish(() => resolve({ authUrl: match[0] }));
+			}
+		};
+		const timer = setTimeout(() => {
+			finish(() => resolve({ authUrl: null }));
+		}, 4_500);
+		timer.unref?.();
+		child.stdout?.setEncoding("utf8");
+		child.stderr?.setEncoding("utf8");
+		child.stdout?.on("data", scan);
+		child.stderr?.on("data", scan);
+		child.on("error", err => {
+			finish(() => reject(new Error(cloudflaredStartError(binary, err))));
+		});
+		child.on("exit", code => {
+			if (code === 0) {
+				finish(() => resolve({ authUrl: CLOUDFLARE_AUTH_URL_RE.exec(output)?.[0] ?? null }));
+			} else {
+				const detail = summarizeTunnelOutput(output);
+				finish(() =>
+					reject(new Error(`cloudflared login failed (exit ${code})${detail ? `: ${detail}` : ""}`)),
+				);
+			}
+		});
+	});
 }
 
 async function probeBinary(binary: string): Promise<{ ok: boolean; detail?: string }> {

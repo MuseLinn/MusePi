@@ -1,5 +1,5 @@
 import { motionDisabled } from "@musepi/client-core";
-import { HeightMorph } from "@musepi/client-ui-primitives";
+import { HeightMorph, SlidingNumber, StatusText } from "@musepi/client-ui-primitives";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 
@@ -164,6 +164,25 @@ export function IslandDeck({
 	);
 }
 
+function renderPodCount(count: string | number): ReactNode {
+	if (typeof count === "number") {
+		return <SlidingNumber value={count} />;
+	}
+	const trimmed = count.trim();
+	const fraction = /^(\d+)\s*\/\s*(\d+)$/.exec(trimmed);
+	if (fraction) {
+		return (
+			<>
+				<SlidingNumber value={Number(fraction[1])} />/<SlidingNumber value={Number(fraction[2])} />
+			</>
+		);
+	}
+	if (/^\d+$/.test(trimmed)) {
+		return <SlidingNumber value={Number(trimmed)} />;
+	}
+	return count;
+}
+
 function IslandPodRow({
 	pod,
 	open,
@@ -248,9 +267,15 @@ function IslandPodRow({
 						{pod.icon}
 					</span>
 				)}
-				<span className="gui-island-pod-label">{pod.label}</span>
-				{pod.meta !== undefined && <span className="gui-island-pod-meta">{pod.meta}</span>}
-				{pod.count !== undefined && <span className="gui-island-pod-count">{pod.count}</span>}
+				<span className="gui-island-pod-label">
+					<StatusText text={pod.label} inline role="none" />
+				</span>
+				{pod.meta !== undefined && (
+					<span className="gui-island-pod-meta">
+						<StatusText text={pod.meta} inline role="none" />
+					</span>
+				)}
+				{pod.count !== undefined && <span className="gui-island-pod-count">{renderPodCount(pod.count)}</span>}
 				<span className="gui-island-pod-chev" aria-hidden="true">
 					{expandable ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
 				</span>

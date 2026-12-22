@@ -382,6 +382,7 @@ import {
 import { startTeamActivityWatcher } from "./lib/team-notifications";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
+import { initVisualEffects, syncAgentAuraFromSnapshot, triggerSensoryFeedback } from "./lib/visual-effects";
 import { WELCOME_MODES_FALLBACK } from "./lib/welcome-modes";
 import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";
 import { faceOf } from "./plugins/bot-lane/panel";
@@ -913,6 +914,7 @@ function AppInner(): ReactNode {
 		} catch {
 			// storage unavailable
 		}
+		return initVisualEffects();
 	}, []);
 	// Scrollbar skin: the bar is native, so a skin only writes its palette and
 	// the `data-scrollbar-skin` attribute on <html>. Re-apply when the picker
@@ -3715,6 +3717,10 @@ function AppInner(): ReactNode {
 				}
 				if (payload?.type === "knowledge.changed") {
 					window.dispatchEvent(new CustomEvent("musepi-notes-changed"));
+					return;
+				}
+				if (payload?.type === "mcp.servers.changed") {
+					window.dispatchEvent(new CustomEvent("musepi-mcp-servers-changed"));
 					return;
 				}
 				if (payload?.type !== "git.statusChanged") return;
@@ -6566,12 +6572,16 @@ function AppInner(): ReactNode {
 					pushMood();
 					pushState();
 					const snap = store?.getSnapshot();
+					syncAgentAuraFromSnapshot(snap);
 					const nowBusy = Boolean(snap?.working || snap?.streaming);
 					if (wasBusy && !nowBusy && snap) {
 						const nextState = companionStateFromSignals(
 							agentSignalsFromSnapshot(snap, { unread: unreadSessionsRef.current.size }),
 						);
-						if (companionMoodOfState(nextState) !== "error") dispatchPetInteraction("complete");
+						if (companionMoodOfState(nextState) !== "error") {
+							dispatchPetInteraction("complete");
+							triggerSensoryFeedback("complete");
+						}
 					}
 					wasBusy = nowBusy;
 					const tools = [...(snap?.activeTools?.values() ?? [])];
@@ -7873,6 +7883,10 @@ function AppInner(): ReactNode {
 										localStorage.setItem("musepi-gui-project", action);
 									}
 								},
+								daemonUrl: url,
+								remoteHosts: hosts,
+								onSwitchDevice: switchHost,
+								onAddDevice: () => requestRemoteAccess(() => setInstanceManagerOpen(true)),
 								onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
 								rightPanelOpen: false,
 								terminalOpen: false,
@@ -8069,15 +8083,11 @@ function AppInner(): ReactNode {
 			connected={status === "open"}
 			onOpenSettings={openSettings}
 			onOpenShortcuts={() => setShortcutsOpen(true)}
-			onOpenRemoteAccess={() => openRemoteAccess("workspace")}
 			onDisconnect={disconnect}
 		/>
 	);
-	// The instance seat: ONE mount, in GuiHeader's leading row. The header
-	// is resident above the keeper/settings siblings, so the pill (and the
-	// bell) stay live while settings fills the column — no second seat in
-	// the settings shell. Opening the manager goes through the one-time
-	// remote-access consent gate.
+	// The instance seat: ONE mount, in GuiHeader's leading row. It now owns
+	// both outbound remote devices and inbound remote access / phone pairing.
 	const instanceControl = (
 		<InstanceButton
 			rpc={rpc ?? null}
@@ -8088,6 +8098,7 @@ function AppInner(): ReactNode {
 			onRemoveHost={removeHost}
 			onReconnect={() => void boot()}
 			onOpenManager={() => requestRemoteAccess(() => setInstanceManagerOpen(true))}
+			onOpenRemoteAccess={() => openRemoteAccess("workspace")}
 			onOpenDisclaimer={viewRemoteDisclaimer}
 			onOpenSettings={() => openSettings()}
 		/>
@@ -8113,25 +8124,7 @@ function AppInner(): ReactNode {
 	/** The rail's footer keeps no instance trigger of its own: that seat
 	 *  moved to the header pill, leaving the account row as the one
 	 *  permanent rail control and the community line below it. */
-	const railFooter = (
-		<>
-			<RailUpdateButton />
-			{/* 「连接手机」is a rail action, not a menu row: pairing is the one thing a
-			 *  person does before the phone can reach this machine, and it opens the
-			 *  same workspace-scope share dialog without duplicating pairing logic. */}
-			<button
-				type="button"
-				className="gui-rail-btn"
-				data-rail-action="connect-phone"
-				title={t("settings.connectPhone")}
-				aria-label={t("settings.connectPhone")}
-				onClick={() => openRemoteAccess("workspace")}
-			>
-				<Icon name="smartphone" className="gui-rail-icon" />
-				<span className="gui-rail-label">{t("settings.connectPhone")}</span>
-			</button>
-		</>
-	);
+	const railFooter = <RailUpdateButton />;
 
 	// One fold/expand toggle for every destination that owns a second-tier
 	// panel (home, task center, capability center, contributed panes). While
@@ -8651,6 +8644,10 @@ function AppInner(): ReactNode {
 															localStorage.setItem("musepi-gui-project", action);
 														}
 													},
+													daemonUrl: url,
+													remoteHosts: hosts,
+													onSwitchDevice: switchHost,
+													onAddDevice: () => requestRemoteAccess(() => setInstanceManagerOpen(true)),
 													onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
 													rightPanelOpen: !rightCollapsed,
 													onOpenFileInPanel: () => {

@@ -74,7 +74,7 @@ function IslandScene({ openId, onToggle }: { openId: string | null; onToggle(id:
 		<div className="gui-goal-preview-island-wrap">
 			<div
 				ref={bodyRef}
-				className="gui-agent-island-body"
+				className="gui-agent-island-body gui-liquid-glass gui-pane-regular"
 				style={{ position: "relative", left: "auto", top: "auto", transform: "none" }}
 			>
 				<PreviewPill onClick={() => onToggle("session-goal")} />

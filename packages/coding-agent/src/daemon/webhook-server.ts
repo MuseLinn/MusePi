@@ -19,8 +19,11 @@
  * - Idempotency: signed deliveries dedupe on the signature-covered id;
  *   bearer deliveries on idempotency headers (then byte-identical body);
  *   GitHub deliveries on the full decoded body (the signature covers only
- *   the body). The dedupe set is process-local (bounded, 10-minute TTL) —
- *   a daemon restart forgets it, which is the documented limit.
+ *   the body). The dedupe set persists under `<agentDir>/webhook-seen.json`
+ *   (bounded, 10-minute TTL, expired entries pruned) so a daemon restart
+ *   does not re-fire a redelivery.
+ * - `GET /api/v1/health` answers `{ok:true}` on the loopback listener so a
+ *   tunnel can be checked end to end (see docs/bot-lane.md).
  * - No match answers `{ok:true, ignored:true}` so senders do not retry.
  *
  * The secret is read fresh from the bot's sidecar file per delivery, so a
@@ -29,10 +32,11 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { getBotWebhookPortFile, logger } from "@musepi/pi-utils";
 import { readBot, readBotWebhookSecret } from "../bots/store";
 import type { InboundEventLike } from "./crons";
+import { InboundSeenStore } from "./inbound-seen";
 
 export const WEBHOOK_MAX_BODY_BYTES = 64 * 1024;
 export const WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 5 * 60;
@@ -310,24 +314,16 @@ function excerptOf(raw: string, payload: Record<string, unknown>): string {
  *  fallback). Returns null when neither binds — non-fatal for the daemon. */
 export async function startBotWebhookServer(
 	deps: WebhookServerDeps,
-	options: { portFile?: string } = {},
+	options: { portFile?: string; seenFile?: string } = {},
 ): Promise<BotWebhookServerHandle | null> {
 	const portFile = options.portFile ?? getBotWebhookPortFile();
-	const seen = new Map<string, number>();
+	const seen = new InboundSeenStore({
+		file: options.seenFile ?? join(deps.agentDir(), "webhook-seen.json"),
+		ttlMs: IDEMPOTENCY_TTL_MS,
+		maxEntries: IDEMPOTENCY_MAX,
+	});
 
-	const claimIdempotency = (key: string): boolean => {
-		const now = Date.now();
-		for (const [k, expires] of seen) {
-			if (expires <= now) seen.delete(k);
-		}
-		if (seen.has(key)) return false;
-		seen.set(key, now + IDEMPOTENCY_TTL_MS);
-		if (seen.size > IDEMPOTENCY_MAX) {
-			const oldest = seen.keys().next().value;
-			if (oldest !== undefined) seen.delete(oldest);
-		}
-		return true;
-	};
+	const claimIdempotency = (key: string): boolean => seen.claim(key);
 
 	const loadTarget = (botId: string): { secret: string } | null => {
 		const agentDir = deps.agentDir();
@@ -338,6 +334,12 @@ export async function startBotWebhookServer(
 
 	const handle = async (request: Request): Promise<Response> => {
 		const url = new URL(request.url);
+		if (url.pathname === "/api/v1/health") {
+			if (request.method !== "GET" && request.method !== "HEAD") {
+				return jsonResponse({ error: "Method not allowed" }, 405);
+			}
+			return jsonResponse({ ok: true, service: "musepi-webhook" });
+		}
 		const match = /^\/api\/v1\/bots\/([^/]+)\/(webhook|github)$/.exec(url.pathname);
 		if (!match) return jsonResponse({ error: "Not found" }, 404);
 		if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);

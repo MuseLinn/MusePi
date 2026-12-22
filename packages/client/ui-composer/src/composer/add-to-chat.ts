@@ -28,7 +28,9 @@
  * one, and the answer is "unavailable" only when no live composer can take the
  * reference.
  */
+
 import { t } from "@musepi/client-core/src/i18n/index.js";
+import type { SketchScene } from "@musepi/client-core/src/lib/sketch-scene";
 
 /** One workspace file the menu can hand over. */
 export interface AddToChatFile {
@@ -43,10 +45,22 @@ export interface AddToChatTarget extends AddToChatFile {
 	isDir: boolean;
 }
 
+/** An in-memory image (e.g. finished side-pane SketchPad edit) to attach directly. */
+export interface AddToChatImage {
+	dataUrl: string;
+	name: string;
+	scene?: SketchScene;
+}
+
 export interface AddToChatFilesApi {
 	/** Stage the file as a chip and resolve with its ordinal mention label;
 	 *  null when this intake cannot upload (no session draft yet). */
 	addWorkspaceFile(file: AddToChatFile): Promise<string | null>;
+}
+
+export interface AddToChatImagesApi {
+	/** Attach an in-memory data-URL image directly to this composer's chips. */
+	addImageDataUrl(image: AddToChatImage): Promise<boolean>;
 }
 
 export interface AddToChatDraftApi {
@@ -65,6 +79,7 @@ export type AddToChatKey = object;
 
 interface Surface {
 	files: AddToChatFilesApi | null;
+	images: AddToChatImagesApi | null;
 	draft: AddToChatDraftApi | null;
 	/** Order of the last user interaction, never wall-clock. */
 	lastUsedAt: number;
@@ -77,7 +92,7 @@ let useClock = 0;
 function surfaceFor(key: AddToChatKey): Surface {
 	const existing = surfaces.get(key);
 	if (existing) return existing;
-	const created: Surface = { files: null, draft: null, lastUsedAt: 0 };
+	const created: Surface = { files: null, images: null, draft: null, lastUsedAt: 0 };
 	surfaces.set(key, created);
 	return created;
 }
@@ -87,7 +102,16 @@ export function registerAddToChatFiles(key: AddToChatKey, api: AddToChatFilesApi
 	surface.files = api;
 	return () => {
 		if (surface.files === api) surface.files = null;
-		if (!surface.files && !surface.draft) surfaces.delete(key);
+		if (!surface.files && !surface.images && !surface.draft) surfaces.delete(key);
+	};
+}
+
+export function registerAddToChatImages(key: AddToChatKey, api: AddToChatImagesApi): () => void {
+	const surface = surfaceFor(key);
+	surface.images = api;
+	return () => {
+		if (surface.images === api) surface.images = null;
+		if (!surface.files && !surface.images && !surface.draft) surfaces.delete(key);
 	};
 }
 
@@ -96,7 +120,7 @@ export function registerAddToChatDraft(key: AddToChatKey, api: AddToChatDraftApi
 	surface.draft = api;
 	return () => {
 		if (surface.draft === api) surface.draft = null;
-		if (!surface.files && !surface.draft) surfaces.delete(key);
+		if (!surface.files && !surface.images && !surface.draft) surfaces.delete(key);
 	};
 }
 
@@ -153,6 +177,32 @@ export function addTextToChat(text: string): boolean {
 	}
 	surface.insertMention(text);
 	return true;
+}
+
+/** Attach an in-memory image (e.g. a finished side-pane SketchPad edit) to
+ *  the active composer. Returns false when no live composer can accept it. */
+export async function addImageToChat(image: AddToChatImage): Promise<boolean> {
+	const surface = resolveImageSurface();
+	if (!surface) return false;
+	try {
+		return await surface.images.addImageDataUrl(image);
+	} catch {
+		return false;
+	}
+}
+
+/** The composer that can take an image attachment: focused first, else most recently used. */
+function resolveImageSurface(): { images: AddToChatImagesApi; draft: AddToChatDraftApi } | null {
+	const live: { images: AddToChatImagesApi; draft: AddToChatDraftApi; lastUsedAt: number }[] = [];
+	for (const surface of surfaces.values()) {
+		if (!surface.images || !surface.draft?.canInsert()) continue;
+		live.push({ images: surface.images, draft: surface.draft, lastUsedAt: surface.lastUsedAt });
+	}
+	const focused = live.find(entry => entry.draft.containsFocus?.() === true);
+	if (focused) return { images: focused.images, draft: focused.draft };
+	let best: (typeof live)[number] | null = null;
+	for (const entry of live) if (!best || entry.lastUsedAt > best.lastUsedAt) best = entry;
+	return best ? { images: best.images, draft: best.draft } : null;
 }
 
 /** The draft that can take literal text: any inserting composer, with or

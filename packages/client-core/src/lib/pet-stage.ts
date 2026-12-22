@@ -173,6 +173,8 @@ export interface PetActorState {
 	leapProgress: number;
 	/** True when released calmly in mid-air so gravity settles into idle (no angry hop). */
 	softDrop?: boolean;
+	/** Remembered horizontal perch saved when a narrow resize pushes the pet inward. */
+	preferredX?: number;
 }
 
 export interface PetPointerSample {
@@ -573,6 +575,33 @@ export function stepPetStage(
 			}
 			if (actor.yOffset >= 0 && actor.vy > 0) {
 				actor.yOffset = 0;
+				const landingTarget = next.find(
+					other =>
+						other.id !== actor.id &&
+						!other.stackedOn &&
+						other.mode !== "thrown" &&
+						Math.abs(other.x - actor.x) < 28,
+				);
+				if (landingTarget) {
+					if (actor.softDrop) {
+						const stacked = stackActorOnto(next, actor.id, landingTarget.id);
+						if (stacked.stacked) {
+							opts.onCollide?.(actor.id, landingTarget.id);
+							return syncStackPositions(stacked.actors);
+						}
+					} else if (actor.vy > 110) {
+						// Fast throw impact: nudge the struck pet gently away and ricochet.
+						const knockDir = actor.x <= landingTarget.x ? 1 : -1;
+						landingTarget.dir = knockDir === 1 ? 1 : -1;
+						landingTarget.x = Math.max(minX, Math.min(maxX, landingTarget.x + knockDir * 14));
+						landingTarget.mode = "idle";
+						landingTarget.poseTimerMs = 900;
+						actor.vx = -knockDir * Math.max(85, Math.abs(actor.vx) * 0.45);
+						actor.vy = -Math.max(115, actor.vy * 0.42);
+						opts.onCollide?.(actor.id, landingTarget.id);
+						continue;
+					}
+				}
 				if (actor.vy > 130) {
 					actor.vy = -actor.vy * (actor.softDrop ? 0.28 : PET_STAGE_THROW_RESTITUTION_Y);
 					actor.vx *= 0.72;
@@ -590,6 +619,30 @@ export function stepPetStage(
 				}
 			}
 			continue;
+		}
+
+		// Smoothly push pets inward when the composer shrinks (resize / fold transition),
+		// remembering their original spot so they hop back when it widens again.
+		if (actor.x > maxX) {
+			if (actor.preferredX === undefined || actor.x > actor.preferredX) {
+				actor.preferredX = actor.x;
+			}
+			actor.x += (maxX - actor.x) * Math.min(1, dtSec * 8);
+			if (Math.abs(maxX - actor.x) < 0.5) actor.x = maxX;
+		} else if (actor.preferredX !== undefined && actor.preferredX > actor.x + 8 && maxX > actor.x + 8) {
+			const targetX = Math.min(actor.preferredX, maxX);
+			if (actor.mode !== "walk" && actor.mode !== "leap" && actor.mode !== "angry") {
+				// Trigger a playful hop back toward the remembered perch once space reopens.
+				actor.dir = 1;
+				actor.mode = "leap";
+				actor.leapProgress = 0;
+			}
+			if (targetX - actor.x < 6) {
+				actor.x = targetX;
+				actor.preferredX = undefined;
+			}
+		} else if (actor.preferredX !== undefined && Math.abs(actor.x - actor.preferredX) < 6) {
+			actor.preferredX = undefined;
 		}
 
 		if (actor.mode === "angry") {

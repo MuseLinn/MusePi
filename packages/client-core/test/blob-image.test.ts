@@ -61,4 +61,18 @@ describe("blob image refs", () => {
 
 		expect(src).toBe(`data:image/png;base64,${Buffer.from(bytes).toString("base64")}`);
 	});
+
+	test("sniffs image MIME type from magic bytes when mimeType is omitted or octet-stream", async () => {
+		const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+		const pngSrc = await resolveBlobImageSrc(`blob:sha256:${"f".repeat(64)}`, undefined, async () =>
+			page(pngBytes, pngBytes.length, 0),
+		);
+		expect(pngSrc).toBe(`data:image/png;base64,${Buffer.from(pngBytes).toString("base64")}`);
+
+		const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+		const jpegSrc = await resolveBlobImageSrc(`blob:sha256:${"0".repeat(64)}`, "application/octet-stream", async () =>
+			page(jpegBytes, jpegBytes.length, 0),
+		);
+		expect(jpegSrc).toBe(`data:image/jpeg;base64,${Buffer.from(jpegBytes).toString("base64")}`);
+	});
 });

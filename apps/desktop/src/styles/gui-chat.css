@@ -1134,6 +1134,8 @@ html.gui-vt-focus .gui-composer-wrap {
 ::view-transition-new(sketch-stage) {
 	animation: none;
 	mix-blend-mode: normal;
+	width: 100%;
+	height: 100%;
 }
 
 ::view-transition-old(composer-image),
@@ -1301,22 +1303,13 @@ html.gui-vt-surface-only::view-transition-new(root),
 	--chat-end-ramp: 24px;
 	bottom: 0;
 	height: calc(var(--chat-composer-inset, 32px) + var(--chat-floating-panel-clearance, 0px) + var(--chat-end-ramp));
-	-webkit-mask-image: linear-gradient(
-		to top,
-		rgb(0 0 0 / 1) 0%,
-		rgb(0 0 0 / 0.72) 28%,
-		rgb(0 0 0 / 0.34) 58%,
-		rgb(0 0 0 / 0.08) 82%,
-		transparent 100%
-	);
-	mask-image: linear-gradient(
-		to top,
-		rgb(0 0 0 / 1) 0%,
-		rgb(0 0 0 / 0.72) 28%,
-		rgb(0 0 0 / 0.34) 58%,
-		rgb(0 0 0 / 0.08) 82%,
-		transparent 100%
-	);
+	-webkit-mask-image: none;
+	mask-image: none;
+}
+/* The end band remains mounted as ChatView's `--chat-composer-inset` reader,
+ * but must not blur the full-width strip outside the floating rounded pill. */
+.gui-chat-fade--end .gui-chat-fade-layer {
+	display: none;
 }
 .gui-chat-body[data-live-tail="true"] .gui-chat-fade--end {
 	--chat-end-ramp: 8px;
@@ -8377,6 +8370,158 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	box-sizing: border-box;
 }
 
+.gui-quote-popup--image {
+	width: min(340px, calc(100vw - 16px));
+	padding: 8px;
+}
+
+.gui-quote-image-groups {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	max-height: min(360px, 55vh);
+	overflow-y: auto;
+}
+
+.gui-quote-image-group {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.gui-quote-image-group + .gui-quote-image-group {
+	padding-top: 8px;
+	border-top: 1px solid var(--border);
+}
+
+.gui-quote-image-group-head {
+	appearance: none;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	width: 100%;
+	padding: 5px 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface-sunken) 70%, transparent);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+	transition: background 120ms ease-out;
+}
+
+.gui-quote-image-group-head:hover {
+	background: var(--color-surface-sunken);
+}
+
+.gui-quote-image-group-icon {
+	flex: none;
+	color: var(--accent, var(--color-accent));
+}
+
+.gui-quote-image-group-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-quote-image-group-count {
+	flex: none;
+	min-width: 18px;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--accent, var(--color-accent)) 14%, transparent);
+	color: var(--accent, var(--color-accent));
+	font-size: 0.6875rem;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.gui-quote-image-group-items {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.gui-quote-image-item {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 4px 2px 8px;
+	border-radius: var(--radius-sm);
+	transition: background 120ms ease-out;
+}
+
+.gui-quote-image-item:hover {
+	background: color-mix(in oklab, var(--color-surface-sunken) 65%, transparent);
+}
+
+.gui-quote-image-item-body {
+	appearance: none;
+	flex: 1;
+	min-width: 0;
+	padding: 5px 2px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	font-size: 0.78rem;
+	line-height: 1.4;
+	text-align: left;
+	cursor: pointer;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-quote-image-item-input {
+	flex: 1;
+	min-width: 0;
+	padding: 4px 6px;
+	border: 1px solid var(--accent, var(--color-accent));
+	border-radius: var(--radius-xs);
+	background: var(--color-bg);
+	color: var(--color-text);
+	font: inherit;
+	font-size: 0.78rem;
+	outline: none;
+}
+
+.gui-quote-image-item-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	opacity: 0.68;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-quote-image-item:hover .gui-quote-image-item-actions {
+	opacity: 1;
+}
+
+.gui-quote-image-item-btn {
+	appearance: none;
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-xs);
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: pointer;
+}
+
+.gui-quote-image-item-btn:hover {
+	background: var(--color-surface-sunken);
+	color: var(--color-text);
+}
+
 .gui-quote-card {
 	display: flex;
 	align-items: flex-start;
@@ -10218,8 +10363,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 .gui-agent-island-body:has(> .gui-bot-dm-capsule .gui-bot-dm-capsule-seg:focus-visible),
 .gui-agent-island-body:has(> .gui-room-capsule:hover),
 .gui-agent-island-body:has(> .gui-room-capsule:focus-visible) {
-	--glass-pane-tint: color-mix(in srgb, var(--color-surface-raised) 82%, transparent);
-	--glass-pane-band: color-mix(in srgb, var(--glass-pane-band-plain) 120%, #fff 12%);
+	--glass-pane-tint: color-mix(in srgb, var(--fg) 8%, var(--glass-pane-tint-step));
 	color: var(--color-text);
 }
 /* The identity row: the body's first line. It carries no surface of its
@@ -10245,6 +10389,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	font-size: var(--ui-font-size-xs);
 	line-height: 1;
 	white-space: nowrap;
+	cursor: pointer;
 }
 /* The orb ships as an inline span around an inline svg; inside the pill it
  * must own exactly its size (a baseline descender would otherwise add ~4px

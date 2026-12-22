@@ -156,6 +156,41 @@ describe("bot webhook server", () => {
 		expect(get.status).toBe(405);
 	});
 
+	it("a redelivery after a restart still collapses as duplicate, and health answers on the same listener", async () => {
+		const health = await post("/api/v1/health", "", {}, "GET");
+		expect(health.status).toBe(200);
+		expect(health.json).toEqual({ ok: true, service: "musepi-webhook" });
+
+		const body = JSON.stringify({ event: "deploy" });
+		const ts = String(Math.floor(Date.now() / 1000));
+		const headers = {
+			"svix-id": "msg_restart",
+			"svix-timestamp": ts,
+			"svix-signature": signSvix("msg_restart", ts, body, secret),
+		};
+		await post("/api/v1/bots/hagen/webhook", body, headers);
+		expect(deliveries).toHaveLength(1);
+
+		// Restart the listener over the same agent dir: the persisted seen
+		// store must still claim the delivery id, so the redelivery the
+		// sender retries after the outage does not fire a second time.
+		await server?.close();
+		server = await startBotWebhookServer(
+			{
+				agentDir: () => agentDir,
+				deliver: input => {
+					deliveries.push({ botId: input.botId, kind: input.kind, note: input.note });
+					return ["task-1"];
+				},
+			},
+			{ portFile: join(agentDir, "webhook.port") },
+		);
+		expect(server).not.toBeNull();
+		const again = await post("/api/v1/bots/hagen/webhook", body, headers);
+		expect(again.json).toMatchObject({ ok: true, duplicate: true });
+		expect(deliveries).toHaveLength(1);
+	});
+
 	it("signature helpers match their documented vectors", () => {
 		const body = Buffer.from('{"a":1}');
 		expect(hasValidGithubSignature(signGithub(body.toString(), "s3cr3t"), "s3cr3t", body)).toBe(true);

@@ -2849,7 +2849,7 @@ export const SETTINGS_SCHEMA = {
 
 	"collab.exposure": {
 		type: "enum",
-		values: ["cloudflared", "ngrok", "tailscale"] as const,
+		values: ["cloudflared", "tailscale", "cpolar", "ngrok"] as const,
 		default: "cloudflared",
 		ui: {
 			tab: "interaction",
@@ -2863,12 +2863,17 @@ export const SETTINGS_SCHEMA = {
 					label: "Cloudflare Tunnel",
 					description: "Quick tunnel with no account, or a named tunnel when a hostname and token are configured",
 				},
-				{ value: "ngrok", label: "ngrok", description: "Public URL; free tier needs a one-time authtoken" },
 				{
 					value: "tailscale",
 					label: "Tailscale Serve",
 					description: "HTTPS link with a real certificate for devices on your tailnet; peers need Tailscale",
 				},
+				{
+					value: "cpolar",
+					label: "cpolar",
+					description: "China-friendly public HTTPS tunnel without a custom domain (needs free Authtoken)",
+				},
+				{ value: "ngrok", label: "ngrok", description: "Public URL; free tier needs a one-time authtoken" },
 			],
 		},
 	},

@@ -78,6 +78,7 @@ export interface PanelShellProps {
 		path: string;
 		nonce: number;
 		pdf?: PdfQuoteAnchor;
+		imageAnnotationId?: string;
 		quote?: string;
 		line?: number;
 		column?: number;

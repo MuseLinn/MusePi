@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented, t, useLocale } from "@musepi/client-core";
+import { Segmented, SlidingNumber, t, useLocale } from "@musepi/client-core";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { workspaceKeyLabels } from "@musepi/client-core/src/lib/project-label";
@@ -1332,14 +1332,14 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 											<span>{t(rangeLabelKey as never)}</span>
 										</span>
 										<span className="gui-usage-hero-cost tabular-nums" title={t("settings.cost")}>
-											{fmtCost(overall.totalCost)}
+											<SlidingNumber value={overall.totalCost} format={fmtCost} />
 										</span>
 									</div>
 									<div className="gui-usage-hero-body">
 										<div className="gui-usage-hero-main">
 											<div className="gui-usage-hero-total">
 												<span className="font-mono text-[32px] font-semibold leading-none tracking-tight tabular-nums">
-													{fmtCompact(metricMode === "billable" ? displayTokens : tweenedTotal)}
+													<SlidingNumber value={displayTokens} format={fmtCompact} />
 												</span>
 												<span className="text-[12px] font-medium text-[var(--color-text-muted)]">
 													{metricMode === "billable" ? (isZh ? "计费 Token" : "Billable") : "Token"}
@@ -1381,25 +1381,31 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 									<div className="gui-usage-hero-kpis">
 										<div className="gui-usage-hero-kpi">
 											<span className="gui-usage-hero-kpi-val tabular-nums">
-												{cacheHitPct == null ? "—" : `${cacheHitPct}%`}
+												{cacheHitPct == null ? (
+													"—"
+												) : (
+													<>
+														<SlidingNumber value={cacheHitPct} />%
+													</>
+												)}
 											</span>
 											<span className="gui-usage-hero-kpi-label">{t("settings.usageCacheHitRate")}</span>
 										</div>
 										<div className="gui-usage-hero-kpi">
 											<span className="gui-usage-hero-kpi-val tabular-nums">
-												{fmtCompact(overall.totalOutputTokens)}
+												<SlidingNumber value={overall.totalOutputTokens} format={fmtCompact} />
 											</span>
 											<span className="gui-usage-hero-kpi-label">{t("settings.usageOutput")}</span>
 										</div>
 										<div className="gui-usage-hero-kpi">
 											<span className="gui-usage-hero-kpi-val tabular-nums">
-												{overall.totalRequests.toLocaleString()}
+												<SlidingNumber value={overall.totalRequests} format={n => n.toLocaleString()} />
 											</span>
 											<span className="gui-usage-hero-kpi-label">{t("settings.usageCalls")}</span>
 										</div>
 										<div className="gui-usage-hero-kpi">
 											<span className="gui-usage-hero-kpi-val tabular-nums">
-												{String(stats.sessionCount ?? 0)}
+												<SlidingNumber value={stats.sessionCount ?? 0} />
 											</span>
 											<span className="gui-usage-hero-kpi-label">{t("settings.sessionCount")}</span>
 										</div>

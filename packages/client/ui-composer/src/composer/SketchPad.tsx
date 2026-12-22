@@ -225,6 +225,7 @@ function inkPathLength(flat: number[]): number {
 export function SketchPad({
 	initialImage = null,
 	initialScene = null,
+	inline = false,
 	onDone,
 	onClose,
 }: {
@@ -236,13 +237,15 @@ export function SketchPad({
 	/** Saved board to reopen (from a board-drawn chip). Restored as live
 	 *  strokes, so every object stays individually editable. */
 	initialScene?: SketchScene | null;
+	/** Embed inside a side-panel tab instead of opening a modal overlay. */
+	inline?: boolean;
 	/** `scene` is the editable snapshot: the composer stores it on the chip so
 	 *  the next click reopens these very strokes instead of the PNG. */
 	onDone(dataUrl: string, scene: SketchScene): void;
 	onClose(): void;
 }): ReactNode {
 	const wrapRef = useRef<HTMLDivElement | null>(null);
-	const veilRef = useModalFocus<HTMLDivElement>(true);
+	const veilRef = useModalFocus<HTMLDivElement>(!inline);
 	const stageRef = useRef<Konva.Stage | null>(null);
 	const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
 	const [tool, setTool] = useState<Tool>("pen");
@@ -587,7 +590,8 @@ export function SketchPad({
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent): void => {
 			const veil = veilRef.current;
-			if (!veil || !isTopModal(veil)) return;
+			if (!veil) return;
+			if (inline ? !veil.contains(document.activeElement) : !isTopModal(veil)) return;
 			if (e.key === "Escape") {
 				e.preventDefault();
 				e.stopPropagation();
@@ -600,7 +604,7 @@ export function SketchPad({
 		};
 		document.addEventListener("keydown", onKey, true);
 		return () => document.removeEventListener("keydown", onKey, true);
-	}, [requestClose, undo, redo, veilRef]);
+	}, [inline, requestClose, undo, redo, veilRef]);
 
 	const onPointerDown = useCallback(
 		(e: Konva.KonvaEventObject<PointerEvent>): void => {
@@ -1036,13 +1040,12 @@ export function SketchPad({
 	return (
 		<div
 			ref={veilRef}
-			className={`gui-sketch-veil${closing ? " gui-sketch-veil--closing" : ""}`}
-			role="dialog"
-			aria-modal="true"
+			className={inline ? "gui-sketch-inline" : `gui-sketch-veil${closing ? " gui-sketch-veil--closing" : ""}`}
+			{...(inline ? {} : { role: "dialog", "aria-modal": "true" as const })}
 			aria-label={t("composer.sketch")}
 		>
-			<div className="gui-sketch-board">
-				<div className="gui-sketch-toolbar">
+			<div className={inline ? "gui-sketch-board gui-sketch-board--inline" : "gui-sketch-board"}>
+				<div className={inline ? "gui-sketch-toolbar gui-liquid-glass gui-pane-regular" : "gui-sketch-toolbar"}>
 					<button
 						type="button"
 						className="gui-btn gui-btn-icon"

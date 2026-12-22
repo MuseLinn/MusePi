@@ -105,6 +105,21 @@ export type OfficeQuoteAnchor =
 	| { kind: "workbook"; sheet: string; startCell: string; endCell: string }
 	| { kind: "presentation"; slide: number; shapeId: string };
 
+/** Normalized 0..1 rectangle inside an image preview for region comments. */
+export interface ImageQuoteAnchor {
+	/** Stable annotation identifier for in-image persistence and jump-to-region. */
+	id?: string;
+	/** Underlying file or virtual preview path (`musepi-image://...`) to reopen. */
+	targetPath?: string;
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	/** Natural pixel size at capture time for readable prompt labels. */
+	naturalWidth?: number;
+	naturalHeight?: number;
+}
+
 /**
  * Locator for a quoted fragment inside the rendered text of the message it
  * came from. Offsets count characters of the message body's text stream (the
@@ -147,6 +162,7 @@ export type DisplayContext =
 			endLine?: number;
 			pdf?: PdfQuoteAnchor;
 			office?: OfficeQuoteAnchor;
+			image?: ImageQuoteAnchor;
 			comment?: string;
 	  }
 	| {

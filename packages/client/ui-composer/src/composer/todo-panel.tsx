@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core/src/i18n/index.js";
-import { Icon } from "@musepi/client-ui-primitives";
-import type { ReactNode } from "react";
+import { Icon, SlidingNumber, useFlipList } from "@musepi/client-ui-primitives";
+import { type ReactNode, useMemo, useRef } from "react";
 
 /** Per-status glyphs for the todo panel rows (TUI todo board parity). */
 const TODO_STATUS_ICONS: Record<string, string> = {
@@ -33,21 +33,32 @@ export function TodoPanel({
 	appendText: string;
 	onAppendChange(value: string): void;
 }): ReactNode {
+	const listRef = useRef<HTMLDivElement | null>(null);
+	const taskKeys = useMemo(
+		() => phases.flatMap(phase => phase.tasks.map((task, i) => `${phase.name}:${task.content}:${i}`)),
+		[phases],
+	);
+	useFlipList(listRef, taskKeys);
+
 	return (
-		<div className="gui-todo-panel" role="region" aria-label={t("transcript.todoList")}>
+		<div ref={listRef} className="gui-todo-panel" role="region" aria-label={t("transcript.todoList")}>
 			{phases.map(phase => (
 				<div key={phase.name} className="gui-todo-phase">
 					<div className="gui-todo-phase-head">
 						<span className="gui-todo-phase-name">{phase.name}</span>
 						<span className="gui-todo-phase-count">
-							{phase.done}/{phase.total}
+							<SlidingNumber value={phase.done} />/<SlidingNumber value={phase.total} />
 						</span>
 					</div>
 					<div className="gui-todo-bar">
 						<div className="gui-todo-fill" style={{ width: `${(phase.done / phase.total) * 100}%` }} />
 					</div>
 					{phase.tasks.map((task, i) => (
-						<div key={i} className={`gui-todo-task gui-todo-task--${task.status}`}>
+						<div
+							key={`${task.content}-${i}`}
+							data-flip-key={`${phase.name}:${task.content}:${i}`}
+							className={`gui-todo-task gui-todo-task--${task.status}`}
+						>
 							<span className="gui-todo-task-icon">{TODO_STATUS_ICONS[task.status] ?? "·"}</span>
 							<span className="min-w-0 flex-1 truncate" title={task.content}>
 								{task.content}

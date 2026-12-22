@@ -7,6 +7,7 @@
  * gated: a peer/export render has no managed browser panel and no clipboard,
  * so those buttons render disabled instead of silently doing nothing.
  */
+import { IconSwap } from "@musepi/client-ui-primitives/client";
 import { ArrowUpRight, Check, ChevronRight, Globe, Link2, PanelRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
@@ -125,7 +126,7 @@ function SourceRow({
 						onCopy(page.url);
 					}}
 				>
-					{copied ? <Check size={12} /> : <Link2 size={12} />}
+					<IconSwap swapped={copied} primary={<Link2 size={12} />} secondary={<Check size={12} />} />
 				</button>
 			</span>
 		</div>

@@ -3,8 +3,11 @@ import type { ChannelHost } from "./types";
 /** Session operations the daemon injects into the command handler. */
 export interface ChannelOps {
 	listSessions(): Promise<{ id: string; title: string }[]>;
-	/** Start a new session, optionally with an opening prompt. */
-	startSession(prompt?: string): Promise<string>;
+	/** Start a new session, optionally with an opening prompt and originating channel kind. */
+	startSession(prompt?: string, kind?: string): Promise<string>;
+	/** Optional: when a channel is owned by a specific bot role, resolve that bot's
+	 *  existing active session so unbound IM messages land directly in the bot's thread. */
+	resolveBotSession?(kind: string): Promise<string | null>;
 	stopSession(id: string): Promise<void>;
 	currentSessionId(): string | null;
 	/** Send a plain prompt to a live session (images = base64 attachments). */
@@ -201,7 +204,17 @@ export class ChannelCommandHandler implements ChannelHost {
 			});
 			return;
 		}
-		const id = await this.#ops.startSession(trimmed || undefined);
+		const botSessionId = await this.#ops.resolveBotSession?.(kind);
+		if (botSessionId) {
+			this.#binding.set(peerKey, botSessionId);
+			this.#save();
+			this.#ops.startTyping?.(botSessionId);
+			await this.#ops.sendPrompt(botSessionId, trimmed, images).catch(err => {
+				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
+			});
+			return;
+		}
+		const id = await this.#ops.startSession(trimmed || undefined, kind);
 		this.#binding.set(peerKey, id);
 		this.#save();
 		if (images && images.length > 0) {
@@ -225,7 +238,7 @@ export class ChannelCommandHandler implements ChannelHost {
 				await say(m.help);
 				return;
 			case "/new": {
-				const id = await this.#ops.startSession(arg || undefined);
+				const id = await this.#ops.startSession(arg || undefined, kind);
 				this.#binding.set(peerKey, id);
 				this.#save();
 				if (arg) this.#ops.startTyping?.(id);

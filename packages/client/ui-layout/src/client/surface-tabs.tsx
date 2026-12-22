@@ -48,6 +48,8 @@ export interface SurfaceTab {
 	dirty?: boolean;
 	/** Replaceable file preview, shown in italics and pinned by double click. */
 	preview?: boolean;
+	/** Ephemeral inspector/helper tab visually separated from workspace tabs. */
+	inspector?: boolean;
 }
 
 export interface SurfaceTabState {
@@ -403,7 +405,8 @@ function SurfaceTabButton({
 			role="tab"
 			aria-selected={active}
 			tabIndex={active ? 0 : -1}
-			className={`gui-surface-tab${active ? " gui-surface-tab--active" : ""}${tab.preview ? " gui-surface-tab--preview" : ""}${tab.dirty ? " gui-surface-tab--dirty" : ""}${isDragging ? " gui-surface-tab--dragging" : ""}${entering ? " gui-surface-tab--entering" : ""}`}
+			className={`gui-surface-tab${active ? " gui-surface-tab--active" : ""}${tab.preview ? " gui-surface-tab--preview" : ""}${tab.inspector ? " gui-surface-tab--inspector" : ""}${tab.dirty ? " gui-surface-tab--dirty" : ""}${isDragging ? " gui-surface-tab--dragging" : ""}${entering ? " gui-surface-tab--entering" : ""}`}
+			data-inspector={tab.inspector ? "true" : undefined}
 			data-motion={entering ? "entering" : undefined}
 			style={{ transform: CSS.Transform.toString(transform), transition }}
 			onClick={() => onActivate(tab.id)}

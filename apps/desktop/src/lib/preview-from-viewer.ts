@@ -31,6 +31,14 @@ interface PreviewFields {
 	media?: { kind: "audio" | "video"; url: string };
 	fontUrl?: string;
 	mermaidSource?: string;
+	mcpApp?: {
+		html: string;
+		serverName: string;
+		toolName: string;
+		title?: string;
+		filePath: string;
+		fileName: string;
+	};
 }
 
 /** What the pane must do with a viewer result: what to show, plus the two
@@ -91,5 +99,18 @@ export function previewMappingFor(result: ViewerResult): PreviewMapping {
 			return { fields: { fontUrl: result.blobUrl } };
 		case "mermaid":
 			return { fields: { mermaidSource: result.source } };
+		case "mcp-app":
+			return {
+				fields: {
+					mcpApp: {
+						html: result.html,
+						serverName: result.serverName,
+						toolName: result.toolName,
+						title: result.title,
+						filePath: result.filePath,
+						fileName: result.fileName,
+					},
+				},
+			};
 	}
 }

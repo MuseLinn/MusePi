@@ -154,6 +154,8 @@ export class TelegramChannel implements ChannelAdapter {
 		message?: {
 			message_id?: number;
 			chat?: { id: number };
+			from?: { id?: number; username?: string; first_name?: string; is_bot?: boolean };
+			date?: number;
 			text?: string;
 			caption?: string;
 			photo?: { file_id: string }[];
@@ -187,6 +189,14 @@ export class TelegramChannel implements ChannelAdapter {
 		const finalText = notes.length > 0 ? (text ? `${text}\n${notes.join("\n")}` : notes.join("\n")) : text;
 		await this.#onMessage?.(this.kind, chatId, finalText, images.length > 0 ? images : undefined, {
 			messageId: msg.message_id === undefined ? undefined : String(msg.message_id),
+			...(msg.from?.id !== undefined ? { senderId: String(msg.from.id) } : {}),
+			...(msg.from?.username
+				? { senderName: msg.from.username }
+				: msg.from?.first_name
+					? { senderName: msg.from.first_name }
+					: {}),
+			...(msg.from?.is_bot === true ? { fromSelf: true } : {}),
+			...(typeof msg.date === "number" ? { at: msg.date * 1000 } : {}),
 		});
 	}
 

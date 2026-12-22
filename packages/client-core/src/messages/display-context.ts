@@ -50,6 +50,23 @@ function isOfficeAnchor(value: unknown): boolean {
 	return value.kind === "presentation" && optionalLine(value.slide) && optionalString(value.shapeId);
 }
 
+const isNormalizedUnit = (value: unknown): boolean =>
+	typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+
+function isImageAnchor(value: unknown): boolean {
+	if (!isRecord(value)) return false;
+	return (
+		optionalString(value.id) &&
+		optionalString(value.targetPath) &&
+		isNormalizedUnit(value.x) &&
+		isNormalizedUnit(value.y) &&
+		isNormalizedUnit(value.width) &&
+		isNormalizedUnit(value.height) &&
+		optionalNumber(value.naturalWidth) &&
+		optionalNumber(value.naturalHeight)
+	);
+}
+
 export function isDisplayContext(value: unknown): value is DisplayContext {
 	if (!isRecord(value)) return false;
 	if (value.kind === "browser-annotation") {
@@ -77,7 +94,8 @@ export function isDisplayContext(value: unknown): value is DisplayContext {
 			optionalLine(value.startLine) &&
 			optionalLine(value.endLine) &&
 			(value.pdf === undefined || isPdfAnchor(value.pdf)) &&
-			(value.office === undefined || isOfficeAnchor(value.office))
+			(value.office === undefined || isOfficeAnchor(value.office)) &&
+			(value.image === undefined || isImageAnchor(value.image))
 		);
 	}
 	return false;
@@ -129,6 +147,7 @@ export function createFileQuoteContext({
 	endLine,
 	pdf,
 	office,
+	image,
 	comment,
 }: {
 	path: string;
@@ -138,6 +157,7 @@ export function createFileQuoteContext({
 	endLine?: number;
 	pdf?: FileQuoteContext["pdf"];
 	office?: FileQuoteContext["office"];
+	image?: FileQuoteContext["image"];
 	comment?: string;
 }): FileQuoteContext {
 	return {
@@ -148,6 +168,7 @@ export function createFileQuoteContext({
 		...(startLine !== undefined && endLine !== undefined ? { startLine, endLine } : {}),
 		...(pdf ? { pdf } : {}),
 		...(office ? { office } : {}),
+		...(image ? { image } : {}),
 		...(comment !== undefined ? { comment } : {}),
 	};
 }
@@ -167,6 +188,20 @@ function chatQuotePrompt(context: ChatQuoteContext): string {
 	return comment ? `${quote}\n\n${comment}` : quote;
 }
 
+/** Compact, readable percentage coordinates for image region comments. */
+export function formatImageRegion(anchor: NonNullable<FileQuoteContext["image"]>): string {
+	const pct = (v: number): number => Math.round(v * 100);
+	const base = `region ${pct(anchor.x)}%,${pct(anchor.y)}% ${pct(anchor.width)}x${pct(anchor.height)}%`;
+	if (anchor.naturalWidth && anchor.naturalHeight) {
+		const px = Math.round(anchor.x * anchor.naturalWidth);
+		const py = Math.round(anchor.y * anchor.naturalHeight);
+		const pw = Math.round(anchor.width * anchor.naturalWidth);
+		const ph = Math.round(anchor.height * anchor.naturalHeight);
+		return `${base} (${px},${py} ${pw}×${ph}px)`;
+	}
+	return base;
+}
+
 function fileQuotePrompt(context: FileQuoteContext): string {
 	const location = context.pdf
 		? ` PDF pages ${context.pdf.startPage}-${context.pdf.endPage}`
@@ -176,12 +211,16 @@ function fileQuotePrompt(context: FileQuoteContext): string {
 				? ` sheet ${context.office.sheet}, cells ${context.office.startCell}:${context.office.endCell}`
 				: context.office?.kind === "presentation"
 					? ` slide ${context.office.slide}, shape ${context.office.shapeId}`
-					: context.startLine !== undefined && context.endLine !== undefined
-						? ` lines ${context.startLine}-${context.endLine}`
-						: "";
-	const source = context.quote
-		? `Comment on this fragment of \`${context.path}\`${location}:\n> ${context.quote.split("\n").join("\n> ")}`
-		: `Workspace file reference: \`${context.path}\``;
+					: context.image
+						? ` ${formatImageRegion(context.image)}`
+						: context.startLine !== undefined && context.endLine !== undefined
+							? ` lines ${context.startLine}-${context.endLine}`
+							: "";
+	const source = context.image
+		? `Comment on this region of \`${context.path}\`${location}:`
+		: context.quote
+			? `Comment on this fragment of \`${context.path}\`${location}:\n> ${context.quote.split("\n").join("\n> ")}`
+			: `Workspace file reference: \`${context.path}\``;
 	const comment = context.comment?.trim();
 	return comment ? `${source}\n\n${comment}` : source;
 }

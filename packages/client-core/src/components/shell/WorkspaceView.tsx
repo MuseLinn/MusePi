@@ -1,6 +1,6 @@
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { PanelLeftClose as PanelLeftCloseIconData, PanelLeft as PanelLeftIconData } from "lucide";
-import { Archive, ChevronRight, Loader2, Pencil, Plus, Square, Trash2 } from "lucide-react";
+import { Archive, ChevronRight, Loader2, Pencil, Plus, Search, Square, Trash2 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
@@ -43,6 +43,7 @@ export function WorkspaceView({
 	mobile?: boolean;
 }): ReactNode {
 	const [sidebarOpen, setSidebarOpen] = useState(true);
+	const [query, setQuery] = useState("");
 	// Collapsed project groups (keyed by cwd; "" = no folder).
 	const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set());
 	// Archive: the shared session-archive store, so the desktop GUI and this
@@ -53,10 +54,18 @@ export function WorkspaceView({
 	const toggleArchive = (id: string): void => {
 		toggleArchived(id);
 	};
-	const visibleSessions = useMemo(
-		() => (archivedView ? sessions : sessions.filter(s => !archived.has(s.id))),
-		[sessions, archived, archivedView],
-	);
+	const activeSessions = useMemo(() => sessions.filter(s => !archived.has(s.id)), [sessions, archived]);
+	const workingCount = useMemo(() => activeSessions.filter(s => s.working).length, [activeSessions]);
+	const visibleSessions = useMemo(() => {
+		const base = archivedView ? sessions : activeSessions;
+		const needle = query.trim().toLowerCase();
+		if (!needle) return base;
+		return base.filter(s => {
+			const name = (s.title ?? "").toLowerCase();
+			const cwd = (s.cwd ?? "").toLowerCase();
+			return name.includes(needle) || cwd.includes(needle);
+		});
+	}, [sessions, activeSessions, archivedView, query]);
 	const groups = useMemo(() => groupByProject(visibleSessions), [visibleSessions]);
 	// Two different silences need two different sentences: a host with no
 	// sessions is not a view hiding all of them. Without the second branch an
@@ -65,28 +74,54 @@ export function WorkspaceView({
 	const emptyHint =
 		sessions.length === 0
 			? t("transcript.noSessionsYet")
-			: !archivedView && visibleSessions.length === 0
+			: !archivedView && activeSessions.length === 0
 				? t("shell.allSessionsArchived")
-				: null;
+				: query.trim() && visibleSessions.length === 0
+					? t("general.noResults")
+					: null;
 	return (
 		<div className="sh-workspace" data-surface={mobile ? "mobile" : undefined}>
 			<aside className={`sh-ws-sidebar${sidebarOpen ? "" : " sh-ws-sidebar--closed"}`}>
-				<button
-					type="button"
-					className="sh-ws-sidebar-toggle"
-					onClick={() => setSidebarOpen(v => !v)}
-					aria-label={sidebarOpen ? t("settings.collapseSessionList") : t("settings.expandSessionList")}
-					title={sidebarOpen ? t("settings.collapseSessionList") : t("settings.expandSessionList")}
-				>
-					<MorphIcon
-						icon={sidebarOpen ? PanelLeftCloseIconData : PanelLeftIconData}
-						size={14}
-						spring="snappy"
-						reducedMotion="user"
-					/>
-				</button>
+				<div className="sh-ws-sidebar-top">
+					<button
+						type="button"
+						className="sh-ws-sidebar-toggle"
+						onClick={() => setSidebarOpen(v => !v)}
+						aria-label={sidebarOpen ? t("settings.collapseSessionList") : t("settings.expandSessionList")}
+						title={sidebarOpen ? t("settings.collapseSessionList") : t("settings.expandSessionList")}
+					>
+						<MorphIcon
+							icon={sidebarOpen ? PanelLeftCloseIconData : PanelLeftIconData}
+							size={14}
+							spring="snappy"
+							reducedMotion="user"
+						/>
+					</button>
+					{sidebarOpen && onCreateSession && (
+						<button
+							type="button"
+							className="sh-ws-sidebar-new"
+							onClick={() => void onCreateSession()}
+							title={t("settings.newSession")}
+						>
+							<Plus size={12} />
+							<span>{t("settings.newSession")}</span>
+						</button>
+					)}
+				</div>
 				{sidebarOpen && (
 					<>
+						<label className="sh-ws-search">
+							<Search size={12} className="sh-ws-search-icon" aria-hidden />
+							<input
+								type="search"
+								className="sh-ws-search-input"
+								value={query}
+								onChange={e => setQuery(e.target.value)}
+								placeholder={t("settings.searchSessions")}
+								aria-label={t("settings.searchSessions")}
+							/>
+						</label>
 						<div className="sh-ws-sidebar-head">{t("settings.projects")}</div>
 						<div className="sh-ws-sidebar-list">
 							{groups.map(group => {
@@ -127,13 +162,31 @@ export function WorkspaceView({
 			</aside>
 			<div className="sh-ws-main">
 				<div className="sh-workspace-head">
-					<h1 className="sh-workspace-title">{t("tools.workspace")}</h1>
-					<p className="sh-workspace-desc">{t("transcript.sessionsMachineTapOne")}</p>
+					<div className="sh-workspace-head-text">
+						<h1 className="sh-workspace-title">{t("tools.workspace")}</h1>
+						<p className="sh-workspace-desc">{t("transcript.sessionsMachineTapOne")}</p>
+						<div className="sh-ws-stats">
+							<span className="sh-ws-stat">
+								{t("settings.active")} · {activeSessions.length}
+							</span>
+							{workingCount > 0 && (
+								<span className="sh-ws-stat sh-ws-stat--working">
+									<Loader2 size={11} className="sh-ws-spin" />
+									{t("settings.working")} · {workingCount}
+								</span>
+							)}
+							{archived.size > 0 && (
+								<span className="sh-ws-stat">
+									{t("settings.archived")} · {archived.size}
+								</span>
+							)}
+						</div>
+					</div>
 					<div className="sh-workspace-actions">
 						{archived.size > 0 && (
 							<button
 								type="button"
-								className="sh-ws-create"
+								className="sh-ws-create sh-ws-create--ghost"
 								onClick={() => setArchivedView(v => !v)}
 								title={archivedView ? t("settings.showActiveSessions") : t("settings.showArchived")}
 							>
@@ -183,7 +236,7 @@ function WorkspaceSideItem({
 	session: WorkspaceSessionInfo;
 	onSelect(sessionId: string): void;
 }): ReactNode {
-	const title = session.title ?? t("transcript.untitledSession");
+	const title = session.title?.trim() || t("transcript.untitledSession");
 	return (
 		<button
 			type="button"
@@ -225,7 +278,8 @@ function WorkspaceCard({
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 	const [deleteBusy, setDeleteBusy] = useState(false);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
-	const title = session.title ?? t("transcript.untitledSession");
+	const isUntitled = !session.title?.trim();
+	const title = isUntitled ? t("transcript.untitledSession") : session.title!.trim();
 	const when = formatWhen(session.updatedAt);
 	// Mobile 列表→会话 morph source/target (M1.10 §3.3 批次 B): the card
 	// title shares the header title's morph id — on the way into a session
@@ -261,7 +315,7 @@ function WorkspaceCard({
 					) : (
 						<span
 							ref={titleMorphRef}
-							className="sh-ws-title"
+							className={`sh-ws-title${isUntitled ? " sh-ws-title--untitled" : ""}`}
 							title={title}
 							data-morph-id={sessionTitleMorphId(session.id)}
 						>

@@ -1,6 +1,6 @@
 import { t } from "@musepi/client-core";
 import { tabAgent } from "@musepi/client-core/src/lib/managed-browser-host";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Icon, StatusText } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -23,6 +23,15 @@ const EXIT_MS = 180;
 /** How long a refused page interaction keeps the capsule in its denial state.
  *  Long enough to read, short enough that the next attempt reads as new. */
 const DENY_MS = 1_400;
+
+/** Actions that read, inspect, or capture the page trigger a single-pass
+ *  luminous scan sweep (kimi-code BrowserControlSurface parity). */
+const SCAN_ACTION_RE =
+	/(?:screenshot|snapshot|capture|read|extract|inspect|eval|script|dom|a11y|accessibility|observe|query|text|html)/i;
+
+function isScanAction(action: string | undefined): boolean {
+	return Boolean(action && SCAN_ACTION_RE.test(action));
+}
 
 export function BrowserControlOverlay({
 	activity,
@@ -70,6 +79,16 @@ export function BrowserControlOverlay({
 	// instead of expiring 1.4s after the first one.
 	const [denied, setDenied] = useState(false);
 	const [denyAt, setDenyAt] = useState(0);
+	// One-shot scan sweeps keyed by activity id so each read/capture step
+	// sweeps across the viewport once without looping while holding.
+	const [scans, setScans] = useState<string[]>([]);
+
+	useEffect(() => {
+		if (!active || !inView || !activity || activity.status !== "dispatched") return;
+		if (!isScanAction(activity.action)) return;
+		const scanKey = `${activity.id}:${activity.at}`;
+		setScans(prev => (prev.includes(scanKey) ? prev : [...prev.slice(-2), scanKey]));
+	}, [active, inView, activity]);
 
 	useEffect(() => {
 		if (active) {
@@ -134,7 +153,7 @@ export function BrowserControlOverlay({
 							zIndex: 1000,
 						}}
 					>
-						<div className="gui-browser-control-card gui-liquid-glass">
+						<div className="gui-browser-control-card gui-liquid-glass gui-pane-thick">
 							<span className="gui-browser-control-leading" aria-hidden>
 								<Icon name="user" className="h-4 w-4" />
 							</span>
@@ -169,6 +188,7 @@ export function BrowserControlOverlay({
 	const seconds = elapsed % 60;
 	const time = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 	const state = closing ? "closing" : inView ? "running" : "out-of-view";
+	const operating = displayActivity.status === "dispatched";
 	// The activity ledger names the tab, not the agent. A subagent's browser
 	// tab carries its operator, so resolve the name from the tab when the
 	// activity itself does not carry one.
@@ -201,6 +221,7 @@ export function BrowserControlOverlay({
 		<div
 			className={`gui-browser-control-frame${inView ? "" : " gui-browser-control-frame--out-of-view"}`}
 			data-browser-control={state}
+			data-browser-phase={operating ? "operating" : "holding"}
 			data-blocked={denied ? "true" : undefined}
 			style={{
 				position: "fixed",
@@ -211,6 +232,29 @@ export function BrowserControlOverlay({
 				zIndex: 1000,
 			}}
 		>
+			{inView && (
+				<>
+					{/* Luminous rotating spectrum border + soft bloom (kimi-code
+					 * BrowserControlSurface parity): clearly separates active model
+					 * execution from calm tab-hold without obstructing page content. */}
+					<div className="gui-browser-control-bloom" aria-hidden="true">
+						<div className="gui-browser-control-edge gui-browser-control-band">
+							<i className="gui-browser-control-spectrum" />
+						</div>
+					</div>
+					<div className="gui-browser-control-edge gui-browser-control-line" aria-hidden="true">
+						<i className="gui-browser-control-spectrum" />
+					</div>
+					{scans.map(scanKey => (
+						<div
+							key={scanKey}
+							className="gui-browser-control-scan"
+							aria-hidden="true"
+							onAnimationEnd={() => setScans(prev => prev.filter(item => item !== scanKey))}
+						/>
+					))}
+				</>
+			)}
 			{blocked && (
 				// The page is the agent's while it drives this tab. This layer is
 				// the only pointer target inside the ring, so clicks, context
@@ -230,19 +274,26 @@ export function BrowserControlOverlay({
 					onDragStart={refuse}
 				/>
 			)}
-			<div className="gui-browser-control-card gui-liquid-glass">
+			<div className="gui-browser-control-card gui-liquid-glass gui-pane-thick">
 				<span className="gui-browser-control-leading" aria-hidden>
 					<Icon name="robot" className="h-4 w-4" />
+					{inView && <span className="gui-browser-control-pulse" />}
 				</span>
 				<span className="gui-browser-control-copy">
 					<span className="gui-browser-control-title" role="status" aria-live="polite">
-						{pending
-							? t("tools.controlPaused")
-							: !inView
-								? t("tools.controlOutOfView")
-								: displayActivity.status === "dispatched"
-									? t("tools.agentOperating")
-									: t("tools.agentHolding")}
+						<StatusText
+							inline
+							role="none"
+							text={
+								pending
+									? t("tools.controlPaused")
+									: !inView
+										? t("tools.controlOutOfView")
+										: displayActivity.status === "dispatched"
+											? t("tools.agentOperating")
+											: t("tools.agentHolding")
+							}
+						/>
 						{agentName && (
 							<span
 								data-browser-agent={agentName}
@@ -258,14 +309,15 @@ export function BrowserControlOverlay({
 						{denied && <span className="sr-only">{t("tools.browserBlockedHint")}</span>}
 					</span>
 					<span className="gui-browser-control-summary" title={displayActivity.summary}>
-						{denied ? (
-							t("tools.browserBlockedHint")
-						) : (
-							<>
-								{displayActivity.domain ? `${displayActivity.domain} · ` : ""}
-								{displayActivity.summary}
-							</>
-						)}
+						<StatusText
+							inline
+							role="none"
+							text={
+								denied
+									? t("tools.browserBlockedHint")
+									: `${displayActivity.domain ? `${displayActivity.domain} · ` : ""}${displayActivity.summary}`
+							}
+						/>
 					</span>
 				</span>
 				<span className="gui-browser-control-time" data-elapsed={elapsed} aria-hidden="true">

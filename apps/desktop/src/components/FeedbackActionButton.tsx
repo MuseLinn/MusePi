@@ -12,6 +12,7 @@ import {
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { triggerSensoryFeedback } from "../lib/visual-effects";
 
 type MorphIconSource = ComponentProps<typeof MorphIcon>["icon"];
 
@@ -84,12 +85,14 @@ export function FeedbackActionButton({
 			const message = res && typeof res === "object" ? res.message : undefined;
 			const next: "success" | "error" = ok ? "success" : "error";
 			setPhase(next);
+			triggerSensoryFeedback(ok ? "complete" : "error");
 			onResult?.(next, message);
 			scheduleReset();
 		} catch (err) {
 			if (!mountedRef.current) return;
 			const message = err instanceof Error ? err.message : String(err);
 			setPhase("error");
+			triggerSensoryFeedback("error");
 			onResult?.("error", message);
 			scheduleReset();
 		}

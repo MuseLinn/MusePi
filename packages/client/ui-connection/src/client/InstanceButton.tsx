@@ -54,6 +54,7 @@ export function InstanceButton({
 	onRemoveHost,
 	onReconnect,
 	onOpenManager,
+	onOpenRemoteAccess,
 	onOpenDisclaimer,
 	onOpenSettings,
 	/** Rail geometry (36px row, label hidden by the rail's narrow CSS): kept
@@ -69,6 +70,7 @@ export function InstanceButton({
 	onRemoveHost(id: string): void;
 	onReconnect(): void;
 	onOpenManager(): void;
+	onOpenRemoteAccess?(): void;
 	onOpenDisclaimer(): void;
 	/** The 设置 row (KiroCrew's dropdown carries one): opens app settings.
 	 *  Optional so hosts without a settings surface simply omit the row. */
@@ -315,6 +317,20 @@ export function InstanceButton({
 				<Icon name="add" className="h-3.5 w-3.5" />
 				<span>{t("settings.addRemoteInstance")}</span>
 			</button>
+			{onOpenRemoteAccess && (
+				<button
+					type="button"
+					className="gui-view-opt"
+					data-instance-remote-access=""
+					onClick={() => {
+						setOpen(false);
+						onOpenRemoteAccess();
+					}}
+				>
+					<Icon name="global" className="h-3.5 w-3.5" />
+					<span>{t("settings.allowOtherDevicesAccess")}</span>
+				</button>
+			)}
 			{onOpenSettings && (
 				<button
 					type="button"

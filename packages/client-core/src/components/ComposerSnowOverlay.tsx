@@ -6,7 +6,7 @@ import { readComposerCaretRatio } from "./composer/composer-smooth-caret";
 const SNOW_CANVAS_HEIGHT = 108;
 const SNOW_CAP_OVERLAP = 34;
 const DEFAULT_SHELL_RADIUS = 16;
-const MAX_DPR = 2;
+const MAX_DPR = 1.5;
 const EDITING_CONTROL_KEYS = new Set(["Backspace", "Delete", "Enter"]);
 const GRAVITY_PX_S2 = 165;
 const FROST_CLEAR_TEXT_LEN = 16;

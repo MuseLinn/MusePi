@@ -32,5 +32,5 @@ export const loadFileMarkdownEditor = memoizeLoader(() =>
 	import("../plugins/file-workspace/FileMarkdownEditor").then(mod => ({ default: mod.FileMarkdownEditor })),
 );
 export const loadFileOfficePreview = memoizeLoader(() =>
-	import("../plugins/file-workspace/FileOfficePreview").then(mod => ({ default: mod.FileOfficePreview })),
+	import("../plugins/file-viewer-office/FileOfficePreview").then(mod => ({ default: mod.FileOfficePreview })),
 );

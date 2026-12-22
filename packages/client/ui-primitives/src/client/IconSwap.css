@@ -1,0 +1,48 @@
+/* ── IconSwap: in-place scale + opacity icon crossfade ─────────────────── */
+.gui-icon-swap {
+	display: inline-grid;
+	place-items: center;
+	line-height: 0;
+}
+
+.gui-icon-swap__layer {
+	grid-area: 1 / 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	transition:
+		opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-icon-swap__primary {
+	opacity: 1;
+	transform: scale(1);
+}
+
+.gui-icon-swap__secondary {
+	opacity: 0;
+	transform: scale(0.72);
+	pointer-events: none;
+}
+
+.gui-icon-swap[data-swapped="true"] .gui-icon-swap__primary {
+	opacity: 0;
+	transform: scale(0.72);
+	pointer-events: none;
+}
+
+.gui-icon-swap[data-swapped="true"] .gui-icon-swap__secondary {
+	opacity: 1;
+	transform: scale(1);
+}
+
+.gui-motion-off .gui-icon-swap__layer {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-icon-swap__layer {
+		transition: none;
+	}
+}

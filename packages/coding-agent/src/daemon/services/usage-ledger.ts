@@ -230,6 +230,11 @@ export class UsageLedger {
 				calls INTEGER NOT NULL DEFAULT 0,
 				PRIMARY KEY (slot, owner, provider, model, kind)
 			)`);
+		this.#db.run(`
+			CREATE TABLE IF NOT EXISTS usage_meta (
+				key TEXT PRIMARY KEY,
+				value TEXT NOT NULL
+			)`);
 		this.#recordSlotStmt = this.#db.prepare(
 			`INSERT INTO usage_slots (slot, owner, owner_kind, provider, model, kind, input, cache_read, cache_write, output, calls)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
@@ -268,6 +273,73 @@ export class UsageLedger {
 					error: error instanceof Error ? error.message : String(error),
 				});
 			}
+		}
+	}
+
+	hasMeta(key: string): boolean {
+		const row = this.#db.query("SELECT 1 AS ok FROM usage_meta WHERE key = ?").get(key) as { ok: number } | null;
+		return row !== null;
+	}
+
+	/**
+	 * Idempotent one-time backfill for bot/room sessions whose turns were
+	 * previously misattributed to `workbench` (when `#cachePartOwner` missed
+	 * store-only `owner` headers) or predated live owner attribution.
+	 *
+	 * Runs inside a single transaction guarded by `usage_meta[metaKey]`:
+	 * inserts each owned record into `usage_slots` and deducts any matching
+	 * misattributed `workbench` slot counts so cross-owner totals stay exact.
+	 */
+	backfillOwnedUsage(metaKey: string, records: readonly UsageLedgerRecord[]): number {
+		if (this.hasMeta(metaKey)) return 0;
+		const deductStmt = this.#db.prepare(
+			`UPDATE usage_slots
+			 SET input = MAX(0, input - ?),
+			     cache_read = MAX(0, cache_read - ?),
+			     cache_write = MAX(0, cache_write - ?),
+			     output = MAX(0, output - ?),
+			     calls = MAX(0, calls - 1)
+			 WHERE slot = ? AND owner = 'workbench' AND owner_kind = 'workbench'
+			   AND provider = ? AND model = ? AND kind = ?`,
+		);
+		const pruneStmt = this.#db.prepare(
+			`DELETE FROM usage_slots
+			 WHERE slot = ? AND owner = 'workbench' AND owner_kind = 'workbench'
+			   AND provider = ? AND model = ? AND kind = ? AND calls <= 0`,
+		);
+		const markStmt = this.#db.prepare("INSERT OR REPLACE INTO usage_meta (key, value) VALUES (?, '1')");
+		const tx = this.#db.transaction((rows: readonly UsageLedgerRecord[]) => {
+			if (this.hasMeta(metaKey)) return 0;
+			let written = 0;
+			for (const row of rows) {
+				if (row.ownerKind !== "bot" && row.ownerKind !== "room") continue;
+				const slot = slotKeyOf(row.timeMs);
+				const provider = row.provider || providerOfModel(row.model);
+				this.#recordSlotStmt.run(
+					slot,
+					row.owner,
+					row.ownerKind,
+					provider,
+					row.model,
+					row.kind,
+					row.input,
+					row.cacheRead,
+					row.cacheWrite,
+					row.output,
+				);
+				deductStmt.run(row.input, row.cacheRead, row.cacheWrite, row.output, slot, provider, row.model, row.kind);
+				pruneStmt.run(slot, provider, row.model, row.kind);
+				written++;
+			}
+			markStmt.run(metaKey);
+			return written;
+		});
+		try {
+			return tx(records);
+		} finally {
+			deductStmt.finalize();
+			pruneStmt.finalize();
+			markStmt.finalize();
 		}
 	}
 

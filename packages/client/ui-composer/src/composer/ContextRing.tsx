@@ -1,7 +1,5 @@
-import { t } from "@musepi/client-core";
+import { SlidingNumber, t } from "@musepi/client-core";
 import { formatTokenCount } from "@musepi/client-core/src/lib/format-tokens";
-import { SlidingNumber } from "@musepi/client-core/src/lib/sliding-number";
-import { CountUp } from "@musepi/client-core/src/widgets/count-up";
 import {
 	AutoCompactThresholdControl,
 	type CompactionThresholdView,
@@ -247,13 +245,13 @@ export function ContextRing({
 					<div className="gui-context-pop-row">
 						<span>{t("general.used")}</span>
 						<span className="gui-context-pop-val">
-							{tokens != null ? <CountUp value={tokens} format={formatTokenCount} /> : "—"}
+							{tokens != null ? <SlidingNumber value={tokens} format={formatTokenCount} /> : "—"}
 						</span>
 					</div>
 					<div className="gui-context-pop-row">
 						<span>{t("general.window")}</span>
 						<span className="gui-context-pop-val">
-							{contextWindow != null ? <CountUp value={contextWindow} format={formatTokenCount} /> : "—"}
+							{contextWindow != null ? <SlidingNumber value={contextWindow} format={formatTokenCount} /> : "—"}
 						</span>
 					</div>
 					<div className="gui-context-pop-row">

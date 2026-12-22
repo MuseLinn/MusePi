@@ -242,20 +242,6 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 	};
 	const svgNS = "http://www.w3.org/2000/svg";
 
-	// Oversampling inset for the frost box, in px: it is 2×blur larger than the
-	// pane on every side (liquid-glass.css) so Chromium's under-blurred far edge
-	// falls outside the warp's clip. Read from the frost layer, which is where
-	// the chain lives, and fall back to the global glass token before it mounts.
-	const blurPx = (): number => {
-		const target = entry.frost ?? pane;
-		const chain = getComputedStyle(target).backdropFilter;
-		const match = /blur\(([\d.]+)px\)/.exec(chain);
-		if (match) return Number.parseFloat(match[1]);
-		const token = getComputedStyle(pane).getPropertyValue("--gui-glass-blur").trim();
-		const parsed = /([\d.]+)px/.exec(token);
-		return parsed ? Number.parseFloat(parsed[1]) : 0;
-	};
-
 	let lastW = 0;
 	let lastH = 0;
 	let lastInset = -1;
@@ -268,7 +254,10 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 		if (width < 2 || height < 2) return;
 		const style = getComputedStyle(pane);
 		const radius = Number.parseFloat(style.borderTopLeftRadius) || 0;
-		const inset = Math.round(blurPx() * 2);
+		// Keep the frost box flush with the pane (`inset = 0`) so Chromium/Electron
+		// never drops the rounded corner clip on an oversampled SVG-filtered
+		// `backdrop-filter` child inside `.gui-liquid-glass-warp`.
+		const inset = 0;
 
 		if (!entry.warp) {
 			// The blur lives on a REAL child, not a pseudo-element: the blurring

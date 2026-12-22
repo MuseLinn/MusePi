@@ -1570,6 +1570,8 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .sh-composer-inner {
+	position: relative;
+	overflow: visible;
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	grid-template-areas:
@@ -1592,6 +1594,121 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 		box-shadow 160ms var(--spring),
 		background 160ms var(--spring),
 		border-radius 220ms var(--spring-liquid);
+}
+
+/* Seasonal snow cap & frost corners anchored strictly out-of-flow so they
+ * never occupy grid tracks inside `.sh-composer-inner` (matching desktop
+ * gui-composer.css). */
+.sh-composer-inner .gui-composer-snow-canvas {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(100% - 33px);
+	width: 100%;
+	height: 108px;
+	overflow: hidden;
+	pointer-events: none;
+	z-index: 3;
+}
+
+.sh-composer-inner .gui-composer-frost {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	overflow: hidden;
+	pointer-events: none;
+	z-index: 0;
+}
+
+.sh-composer-inner .gui-composer-frost-canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+/* Keep interactive composer controls above the frost layer. */
+.sh-composer-inner > .sh-composer-editor,
+.sh-composer-inner > .sh-composer-leading,
+.sh-composer-inner > .sh-composer-actions,
+.sh-composer-inner > .sh-composer-end {
+	position: relative;
+	z-index: 1;
+}
+
+/* Multi-pet composer stage anchored flush to the top rim, matching desktop
+ * per-season offsets (gui-pixel-pet.css). */
+.sh-composer-inner .gui-pet-stage {
+	position: absolute;
+	right: 12px;
+	bottom: calc(100% - 5px);
+	left: auto;
+	width: min(380px, calc(100% - 120px));
+	height: 52px;
+	pointer-events: none;
+	z-index: 4;
+	overflow: visible;
+}
+
+.sh-composer-inner[data-season="spring"] .gui-pet-stage {
+	bottom: calc(100% - 3px);
+}
+
+.sh-composer-inner[data-season="summer"] .gui-pet-stage {
+	bottom: calc(100% - 4px);
+}
+
+.sh-composer-inner[data-season="autumn"] .gui-pet-stage,
+.sh-composer-inner[data-season="winter"] .gui-pet-stage {
+	bottom: calc(100% - 1px);
+}
+
+.sh-composer-inner .gui-pet-stage__actor {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	display: inline-flex;
+	align-items: flex-end;
+	justify-content: center;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	background: transparent;
+	appearance: none;
+	-webkit-appearance: none;
+	box-shadow: none;
+	pointer-events: auto;
+	user-select: none;
+	touch-action: none;
+	transform-origin: 50% 100%;
+	will-change: transform;
+	cursor: grab;
+}
+
+.sh-composer-inner .gui-pet-stage__actor.is-dragging {
+	cursor: grabbing;
+	z-index: 12;
+}
+
+.sh-composer-inner .gui-pet-stage__actor.is-thrown {
+	cursor: grabbing;
+}
+
+.sh-composer-inner .gui-pet-stage__squish {
+	position: relative;
+	display: block;
+	transform-origin: bottom center;
+}
+
+.sh-composer-inner .gui-pet-stage__hat,
+.sh-composer-inner .gui-pet-stage__prop {
+	position: absolute;
+	pointer-events: none;
+}
+
+.sh-composer-inner img.gui-pixel-stage {
+	display: block;
+	image-rendering: pixelated;
+	pointer-events: none;
 }
 
 .sh-composer-editor {
@@ -1620,9 +1737,42 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 .sh-composer-inner[data-layout="compact"][data-expanded="false"] {
 	grid-template-areas: "leading editor end";
 	align-items: center;
-	gap: 4px;
-	padding: 4px 6px;
+	align-content: center;
+	gap: 6px;
+	padding: 6px 10px;
 	border-radius: 999px;
+}
+
+/* Keep any auxiliary non-pill children (voice banners, tips, etc.) spanning
+ * full width so they never push the single-line capsule controls off-center,
+ * mirroring desktop .gui-composer-frame--pill. */
+.sh-composer-inner[data-layout="compact"][data-expanded="false"]
+	> :not(.sh-composer-editor):not(.sh-composer-leading):not(.sh-composer-end):not(.gui-composer-frost):not(
+		.gui-composer-snow-canvas
+	):not(.gui-pet-stage) {
+	grid-column: 1 / -1;
+}
+
+.sh-composer-inner[data-layout="compact"][data-expanded="false"] .sh-composer-editor {
+	align-self: center;
+}
+
+.sh-composer-inner[data-layout="compact"][data-expanded="false"] .sh-composer-input,
+.sh-composer-inner[data-layout="compact"][data-expanded="false"] .musepi-composer-editor .cm-content {
+	min-height: 32px;
+	padding: 6px 2px;
+	line-height: 20px;
+}
+
+.sh-composer-inner[data-layout="compact"][data-expanded="false"] .musepi-composer-editor__placeholder {
+	display: flex;
+	align-items: center;
+	min-height: 32px;
+	padding: 0 2px;
+	line-height: 20px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	overflow: hidden;
 }
 
 .sh-composer-inner[data-layout="compact"][data-expanded="false"] .sh-composer-actions {
@@ -4680,11 +4830,11 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	display: flex;
 	flex-direction: row;
 	align-items: flex-start;
-	gap: 16px;
+	gap: 24px;
 	width: 100%;
-	max-width: 900px;
+	max-width: 1200px;
 	margin: 0 auto;
-	padding: 28px 20px 80px;
+	padding: 24px 24px 80px;
 }
 
 /* Collapsible left rail: compact session list (desktop-shell parity). */
@@ -4693,21 +4843,21 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	flex-direction: column;
 	gap: 6px;
 	flex: 0 0 auto;
-	width: 220px;
+	width: 248px;
 	min-width: 0;
 	position: sticky;
 	top: 16px;
-	max-height: calc(100vh - 32px);
+	max-height: calc(100vh - 88px);
 	overflow: hidden auto;
-	border: 1px solid color-mix(in oklab, var(--fg-muted, var(--muted)) 18%, transparent);
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--fg-muted, var(--muted)) 4%, transparent);
-	padding: 8px;
+	border: 1px solid color-mix(in oklab, var(--fg-muted, var(--muted)) 14%, transparent);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--bg-raised, var(--bg)) 60%, transparent);
+	padding: 10px;
 }
 
 .sh-ws-sidebar--closed {
-	width: 34px;
-	padding: 6px 8px;
+	width: 38px;
+	padding: 6px;
 }
 
 .sh-ws-sidebar-toggle {
@@ -4732,6 +4882,103 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 
 .sh-ws-sidebar-toggle:active {
 	transform: scale(0.92);
+}
+
+.sh-ws-sidebar-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+}
+
+.sh-ws-sidebar-new {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 26px;
+	padding: 0 9px;
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 38%, transparent);
+	background: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 12%, transparent);
+	color: var(--accent, oklch(0.674 0.23 341));
+	font-size: 11.5px;
+	font-weight: 600;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.sh-ws-sidebar-new:hover,
+.sh-ws-sidebar-new:focus-visible {
+	background: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 20%, transparent);
+	border-color: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 58%, transparent);
+}
+
+.sh-ws-search {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 8px;
+	height: 28px;
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in oklab, var(--fg) 10%, transparent);
+	background: color-mix(in oklab, var(--bg) 55%, transparent);
+	color: var(--fg-faint, var(--dim));
+	transition: border-color 120ms ease;
+}
+
+.sh-ws-search:focus-within {
+	border-color: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 55%, transparent);
+}
+
+.sh-ws-search-icon {
+	flex: 0 0 auto;
+	opacity: 0.7;
+}
+
+.sh-ws-search-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	border: none;
+	outline: none;
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	font-size: 12px;
+}
+
+.sh-ws-search-input::placeholder {
+	color: var(--fg-faint, var(--dim));
+}
+
+.sh-ws-stats {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.sh-ws-stat {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 9px;
+	border-radius: 999px;
+	border: 1px solid color-mix(in oklab, var(--fg) 8%, transparent);
+	background: color-mix(in oklab, var(--bg-raised, var(--bg)) 68%, transparent);
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg-muted, var(--muted));
+}
+
+.sh-ws-stat--working {
+	border-color: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 38%, transparent);
+	background: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 12%, transparent);
+	color: var(--accent, oklch(0.674 0.23 341));
+}
+
+.sh-ws-title--untitled {
+	color: var(--fg-muted, var(--muted));
+	font-weight: 500;
 }
 
 .sh-ws-sidebar-head {
@@ -4798,20 +5045,21 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 .sh-ws-side-item {
 	display: flex;
 	align-items: center;
-	gap: 7px;
+	gap: 8px;
 	width: 100%;
-	padding: 5px 6px;
+	padding: 6px 8px;
 	border: none;
 	border-radius: var(--radius-md);
 	background: transparent;
 	text-align: left;
 	cursor: pointer;
 	min-width: 0;
+	transition: background-color 120ms ease, color 120ms ease;
 }
 
 .sh-ws-side-item:hover:not(:disabled),
 .sh-ws-side-item:focus-visible:not(:disabled) {
-	background: color-mix(in oklab, var(--fg-muted, var(--muted)) 8%, transparent);
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
 }
 
 .sh-ws-side-item:disabled {
@@ -4820,15 +5068,15 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .sh-ws-side-item--working {
-	background: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 10%, transparent);
+	background: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 12%, transparent);
 }
 
 .sh-ws-side-dot {
-	width: 7px;
-	height: 7px;
+	width: 6px;
+	height: 6px;
 	border-radius: 50%;
 	flex: 0 0 auto;
-	background: color-mix(in oklab, var(--fg-muted, var(--muted)) 55%, transparent);
+	background: color-mix(in oklab, var(--fg-muted, var(--muted)) 50%, transparent);
 }
 
 .sh-ws-side-dot--paused {
@@ -4837,11 +5085,13 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 
 .sh-ws-side-item--working .sh-ws-side-dot {
 	background: var(--accent, oklch(0.674 0.23 341));
+	box-shadow: 0 0 8px color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 55%, transparent);
 }
 
 .sh-ws-side-title {
 	font-size: 12.5px;
 	font-weight: 500;
+	color: color-mix(in oklab, var(--fg) 90%, transparent);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -4850,9 +5100,12 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .sh-ws-side-time {
-	font-size: 11px;
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
 	color: var(--fg-faint, var(--dim));
+	white-space: nowrap;
 	flex: 0 0 auto;
+	margin-left: 4px;
 }
 
 .sh-ws-sidebar-empty {
@@ -4871,14 +5124,24 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 
 .sh-workspace-head {
 	display: flex;
+	flex-direction: row;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+
+.sh-workspace-head-text {
+	display: flex;
 	flex-direction: column;
 	gap: 4px;
+	min-width: 0;
 }
 
 .sh-workspace-title {
 	font-size: 20px;
 	font-weight: 650;
-	letter-spacing: -0.01em;
+	letter-spacing: -0.015em;
 }
 
 .sh-workspace-desc {
@@ -4888,8 +5151,9 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 
 .sh-workspace-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-	gap: 10px;
+	grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+	gap: 12px;
+	align-items: stretch;
 }
 
 .sh-workspace-empty {
@@ -4953,22 +5217,32 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .sh-ws-card {
+	position: relative;
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	padding: 14px 16px;
+	justify-content: space-between;
+	gap: 12px;
+	height: 100%;
+	padding: 15px 16px 10px;
 	border-radius: var(--radius-xl);
-	border: 1px solid var(--border, oklch(1 0 0 / 9%));
-	background: var(--bg-raised, oklch(1 0 0 / 4%));
-	box-shadow: 0 1px 2px color-mix(in oklab, var(--fg, oklch(0.4 0 0)) 4%, transparent);
-	transition: border-color 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+	border: 1px solid color-mix(in oklab, var(--fg) 8%, transparent);
+	background: linear-gradient(
+		180deg,
+		color-mix(in oklab, var(--bg-raised, oklch(1 0 0 / 5%)) 96%, var(--fg) 4%) 0%,
+		var(--bg-raised, oklch(1 0 0 / 3%)) 100%
+	);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, #fff 8%, transparent),
+		0 2px 6px oklch(0 0 0 / 10%);
+	transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 
 .sh-ws-card-main {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: 10px;
 	width: 100%;
+	min-width: 0;
 	background: none;
 	border: none;
 	padding: 0;
@@ -4980,8 +5254,12 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .sh-ws-card:hover:not(:disabled) {
-	border-color: var(--accent, oklch(0.674 0.23 341));
+	border-color: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 48%, transparent);
 	transform: translateY(-1px);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, #fff 12%, transparent),
+		0 8px 22px oklch(0 0 0 / 18%),
+		0 0 0 1px color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 14%, transparent);
 }
 
 .sh-ws-card:disabled {
@@ -4990,7 +5268,10 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .sh-ws-card--working {
-	border-color: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 55%, transparent);
+	border-color: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 52%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 20%, transparent),
+		0 4px 16px color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 12%, transparent);
 }
 
 .sh-ws-card-top {
@@ -5004,30 +5285,43 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 .sh-ws-card-actions {
 	display: flex;
 	justify-content: flex-end;
-	gap: 6px;
-	border-top: 1px solid var(--border, oklch(1 0 0 / 8%));
-	padding-top: 8px;
-	margin-top: 2px;
+	gap: 4px;
+	border-top: 1px solid color-mix(in oklab, var(--fg) 6%, transparent);
+	padding-top: 7px;
+	margin-top: auto;
+	opacity: 0.72;
+	transition: opacity 140ms ease;
+}
+
+.sh-ws-card:hover .sh-ws-card-actions,
+.sh-ws-card:focus-within .sh-ws-card-actions {
+	opacity: 1;
 }
 
 .sh-ws-action-btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 26px;
-	height: 26px;
+	width: 28px;
+	height: 28px;
 	border-radius: var(--radius-md);
-	border: 1px solid var(--border, oklch(1 0 0 / 9%));
-	background: var(--bg-raised, oklch(1 0 0 / 3%));
-	color: var(--fg-muted, var(--muted));
+	border: none;
+	background: transparent;
+	color: var(--fg-faint, var(--muted));
 	cursor: pointer;
-	transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+	transition: color 120ms ease, background-color 120ms ease, transform 120ms ease;
 }
 
 .sh-ws-action-btn:hover,
 .sh-ws-action-btn:focus-visible {
-	border-color: var(--accent, oklch(0.674 0.23 341));
-	color: var(--accent, oklch(0.674 0.23 341));
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
+	color: var(--fg);
+}
+
+.sh-ws-action-btn:last-child:hover,
+.sh-ws-action-btn:last-child:focus-visible {
+	background: color-mix(in oklab, var(--color-danger, #ef4444) 14%, transparent);
+	color: var(--color-danger, #ef4444);
 }
 
 .sh-ws-action-btn:active {
@@ -5065,6 +5359,18 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 .sh-ws-create:hover {
 	background: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 20%, transparent);
 	transform: translateY(-1px);
+}
+
+.sh-ws-create--ghost {
+	border-color: color-mix(in oklab, var(--fg) 14%, transparent);
+	background: transparent;
+	color: var(--fg-muted, var(--muted));
+}
+
+.sh-ws-create--ghost:hover {
+	border-color: color-mix(in oklab, var(--fg) 26%, transparent);
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+	color: var(--fg);
 }
 
 .sh-workspace-actions {
@@ -5120,13 +5426,22 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 .sh-ws-card-meta {
 	display: flex;
 	align-items: center;
-	gap: 10px;
+	flex-wrap: wrap;
+	gap: 4px 10px;
 	min-width: 0;
 	font-size: 11.5px;
+	line-height: 1.4;
 	color: var(--fg-faint, var(--dim));
 }
 
+.sh-ws-meta {
+	white-space: nowrap;
+	flex: 0 0 auto;
+}
+
 .sh-ws-meta-cwd {
+	flex: 1 1 80px;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;

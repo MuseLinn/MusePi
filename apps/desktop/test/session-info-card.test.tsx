@@ -836,16 +836,15 @@ describe("会话信息卡层级与座位几何", () => {
 		host.remove();
 	});
 
-	it("面板开合的两个方向都过渡宽度，聊天列不会在内容形变时一步跳到位", () => {
-		// The generated width tokens live outside this directory; without them a
-		// `calc()` reading `--gui-card-gutter` resolves to an empty operand.
+	it("面板开合改走 GPU View Transition clip-path，不再对宽度做逐帧 CSS 过渡", () => {
+		const css = fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8");
 		const style = document.createElement("style");
 		style.textContent = [
 			fs.readFileSync(
 				path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/generated/layout-tokens.css"),
 				"utf8",
 			),
-			fs.readFileSync(path.resolve(import.meta.dir, "../src/styles/gui-chat.css"), "utf8"),
+			css,
 		].join("\n");
 		document.head.appendChild(style);
 		const host = document.createElement("div");
@@ -855,16 +854,18 @@ describe("会话信息卡层级与座位几何", () => {
 		document.body.appendChild(host);
 		const [open, closed] = [...host.querySelectorAll<HTMLElement>(".gui-pane-right--inner")];
 
-		// Both directions carry the width: a snap on either side makes the chat
-		// column jump while the panel's own contents animate, which reads as two
-		// unrelated motions in one toggle.
-		expect(/width 220ms/.test(getComputedStyle(open!).transition)).toBe(true);
-		expect(/width 220ms/.test(getComputedStyle(closed!).transition)).toBe(true);
-		// The close side must not hold the box at full width first (the old
-		// `0s 220ms` snap), which moved the jump 220ms later instead of removing it.
-		expect(/0s/.test(getComputedStyle(closed!).transition)).toBe(false);
+		// Layout commits once (no per-frame width CSS transition reflowing the
+		// transcript); both open and close directions morph via GPU clip-path
+		// View Transition snapshots instead.
+		expect(/\bwidth\s+\d+ms/.test(getComputedStyle(open!).transition)).toBe(false);
+		expect(/\bwidth\s+\d+ms/.test(getComputedStyle(closed!).transition)).toBe(false);
+		expect(getComputedStyle(closed!).width).toBe("0px");
+		expect(css).toContain("::view-transition-group(gui-right-panel-surface)");
+		expect(css).toContain("gui-right-panel-clip-from-anchor");
+		expect(css).toContain("gui-right-panel-clip-to-anchor");
 
 		host.remove();
+		style.remove();
 	});
 });
 

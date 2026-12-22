@@ -343,7 +343,7 @@ export function ImageLightbox({
 		morphLiveRef.current = false;
 		closeAnimRef.current?.cancel();
 		closeAnimRef.current = null;
-		if (!originRect || motionDisabled()) return;
+		if (!originRect || stageName || motionDisabled()) return;
 		const img = imgRef.current;
 		const frame = frameRef.current;
 		if (!img || !frame) return;
@@ -528,7 +528,11 @@ export function ImageLightbox({
 	};
 
 	// Content to show: live while open, otherwise the held exit frame.
-	const shown = open ? { items, index: index as number } : lastOpenRef.current;
+	// On the View Transition path (`stageName`), closing MUST unmount
+	// synchronously during the `flushSync` update so the browser captures the
+	// post-close DOM without the lightbox still covering the viewport.
+	if (!open && stageName) lastOpenRef.current = null;
+	const shown = open ? { items, index: index as number } : stageName ? null : lastOpenRef.current;
 	if (!shown || shown.items[shown.index] === undefined) return null;
 	const isClosing = !open && !exited;
 	const shownItem = shown.items[shown.index];
@@ -733,6 +737,7 @@ export function ImageLightbox({
 							className="tr-img-lb-img"
 							src={shownItem.src}
 							alt={shownItem.alt ?? t("settings.attachment")}
+							decoding="sync"
 							draggable={false}
 						/>
 						{pins.map(p => (

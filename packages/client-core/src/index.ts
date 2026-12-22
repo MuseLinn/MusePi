@@ -222,6 +222,27 @@ export {
 	getBuiltinThemeSyntax,
 } from "./lib/builtin-themes";
 export { type ComposerPlaceholderInput, composerPlaceholder } from "./lib/composer-placeholder";
+export {
+	type BotMigrateOptions,
+	type BotMigrationResult,
+	migrateBotBetweenNodes,
+} from "./lib/connection/bot-migrate";
+export {
+	NodeConnectionPool,
+	type NodeConnectionPoolOptions,
+	type NodeConnectionState,
+	type NodePoolEntry,
+	type NodeRpcLike,
+} from "./lib/connection/node-pool";
+export {
+	classifyRoute,
+	encodePairLink,
+	type PairLinkPayload,
+	type PairRouteTag,
+	type ParsedPairLink,
+	parsePairLink,
+	targetFromPairLink,
+} from "./lib/connection/pair-link";
 export * from "./lib/download";
 export {
 	compactAge,
@@ -252,6 +273,22 @@ export {
 	unreadNotificationHistoryCount,
 } from "./lib/notification-history";
 export {
+	type ActivePanelChipInfo,
+	type ActivePanelContextSnapshot,
+	type ActivePanelFocus,
+	dismissActivePanelContext,
+	formatActivePanelContextHint,
+	getActivePanelChipInfo,
+	getActivePanelContextSnapshot,
+	getActivePanelFocus,
+	isActivePanelContextDismissed,
+	resolvePanelContextHintForPrompt,
+	resolvePanelContextHintForSend,
+	restoreActivePanelContext,
+	setActivePanelFocus,
+	subscribeActivePanelFocus,
+} from "./lib/panel-focus-context";
+export {
 	clearPromptSuggestion,
 	getPromptSuggestion,
 	type PromptSuggestionSlot,
@@ -277,6 +314,12 @@ export {
 	useArchivedSessions,
 	writeArchivedSessions,
 } from "./lib/session-archive";
+export {
+	SLIDING_TRACK_LENGTH,
+	SlidingNumber,
+	type SlidingNumberProps,
+	spinDelta,
+} from "./lib/sliding-number";
 export {
 	animateSpring,
 	COMPACT_MORPH_SPRING,

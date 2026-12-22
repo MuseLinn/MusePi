@@ -1,15 +1,17 @@
 import type { RpcClient } from "@musepi/client-core";
 import { fmtDuration, t } from "@musepi/client-core";
+import { encodePairLink } from "@musepi/client-core/src/lib/connection/pair-link";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { QrCode } from "@musepi/client-core/src/lib/qrcode";
 import { channelStateText } from "@musepi/client-core/src/lib/remote-access";
 import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
-import { DialogFrame, Disclosure, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { ChannelBrandIcon, DialogFrame, Disclosure, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
-import type { ReactNode } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { type PortalPointerState, SignalPortalOrb, type SignalPortalMode } from "./SignalPortalOrb";
 
 type ShareScope = "workspace" | "session";
 type ExposureHealth = "unavailable" | "starting" | "ready" | "degraded" | "stopped";
@@ -68,9 +70,13 @@ interface ExposureOption {
 	id: string;
 	label: string;
 	health: ExposureHealth;
+	authState?: "authenticated" | "needs_login" | "anonymous";
+	accountLabel?: string;
 	detail?: string;
 	hint?: string;
 	install?: ExposureInstallHint;
+	installable?: boolean;
+	managedBinary?: boolean;
 	capabilities?: ExposureCapabilities;
 }
 
@@ -147,37 +153,16 @@ function channelQrSrc(raw: string): string {
 	return `data:image/png;base64,${raw}`;
 }
 
-function channelLogo(kind: string): ReactNode {
-	switch (kind) {
-		case "discord":
-			return <Icon name="discord-fill" className="h-4 w-4 text-white" />;
-		case "telegram":
-			return (
-				<svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true" fill="currentColor">
-					<path d="M21.6 3.2 3.2 10.5c-.9.4-.9 1.6 0 1.9l4.7 1.6 1.8 5.7c.2.7 1 .9 1.5.5l2.5-2 4.7 3.5c.7.6 1.8.2 2-.7l2.7-14.5c.3-1.1-.7-2-1.8-1.8z" />
-				</svg>
-			);
-		case "wechat":
-			return (
-				<svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true" fill="currentColor">
-					<path d="M9.2 3C5.5 3 2.7 5.3 2.7 8.3c0 1.6.9 3.1 2.4 4l-.6 2 2.3-1.2c.8.2 1.5.3 2.4.3 3.7 0 6.5-2.3 6.5-5.1S12.9 3 9.2 3zm-2.4 6c-.5 0-.9-.4-.9-.8s.4-.8.9-.8.9.4.9.8-.4.8-.9.8zm4.8 0c-.5 0-.9-.4-.9-.8s.4-.8.9-.8.9.4.9.8-.4.8-.9.8zm5.1 4.2c-2.9 0-5.2 1.9-5.2 4.3S14 21.8 16.8 21.8c.7 0 1.3-.1 1.9-.3l1.9 1-.6-1.7c1.1-.8 1.8-2 1.8-3.3 0-2.4-2.4-4.3-5.3-4.3z" />
-				</svg>
-			);
-		case "feishu":
-		case "lark":
-			return (
-				<svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true" fill="currentColor">
-					<path d="M12 2 3 9l9 4 9-4-9-7zm-7 9.3v2.9L12 18l7-3.8v-2.9L12 15l-7-3.7z" />
-				</svg>
-			);
-		case "huawei-today":
-			return (
-				<svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true" fill="currentColor">
-					<path d="M12 2c1.4 3.2 3 6 7.5 8-4.5 2-6.1 4.8-7.5 8-1.4-3.2-3-6-7.5-8 4.5-2 6.1-4.8 7.5-8z" />
-				</svg>
-			);
+function exposureIconName(id: string): "computer" | "cloud" | "shield-check" | "global" {
+	switch (id) {
+		case "lan":
+			return "computer";
+		case "cloudflared":
+			return "cloud";
+		case "tailscale":
+			return "shield-check";
 		default:
-			return null;
+			return "global";
 	}
 }
 
@@ -204,6 +189,7 @@ export function RemoteAccessDialog({
 	const [error, setError] = useState<string | null>(null);
 	const [errorAction, setErrorAction] = useState<"start" | "pair" | "stop">("start");
 	const [copied, setCopied] = useState(false);
+	const [copiedPairLink, setCopiedPairLink] = useState(false);
 	const { confirm } = useConfirm();
 	const qrRef = useRef<HTMLCanvasElement | null>(null);
 	const [webLink, setWebLink] = useState<string | null>(null);
@@ -224,6 +210,26 @@ export function RemoteAccessDialog({
 	const [busyChannel, setBusyChannel] = useState<string | null>(null);
 	const [plugins, setPlugins] = useState<ChannelPlugin[] | null>(null);
 	const [reloadingPlugins, setReloadingPlugins] = useState(false);
+	const [activeTab, setActiveTab] = useState<"devices" | "channels">("devices");
+	const portalPointerRef = useRef<PortalPointerState>({ x: 0, y: 0, active: false });
+	const [pulseNonce, setPulseNonce] = useState(0);
+	const autoMintedLinkRef = useRef<string | null>(null);
+	const [tailscaleAuthBusy, setTailscaleAuthBusy] = useState(false);
+	const [tailscaleAuthPending, setTailscaleAuthPending] = useState(false);
+	const [tailscaleAuthError, setTailscaleAuthError] = useState<string | null>(null);
+	const [cfConfigOpen, setCfConfigOpen] = useState(false);
+	const [cfHostname, setCfHostname] = useState("");
+	const [cfToken, setCfToken] = useState("");
+	const [cfBusy, setCfBusy] = useState(false);
+	const [cfNotice, setCfNotice] = useState<string | null>(null);
+	const [cpolarToken, setCpolarToken] = useState("");
+	const [cpolarBusy, setCpolarBusy] = useState(false);
+	const [cpolarNotice, setCpolarNotice] = useState<string | null>(null);
+	const [ngrokToken, setNgrokToken] = useState("");
+	const [ngrokBusy, setNgrokBusy] = useState(false);
+	const [ngrokNotice, setNgrokNotice] = useState<string | null>(null);
+	const [installingExposure, setInstallingExposure] = useState<string | null>(null);
+	const [installError, setInstallError] = useState<string | null>(null);
 
 	const refreshChannels = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
@@ -271,9 +277,9 @@ export function RemoteAccessDialog({
 			setExposureId(current => {
 				if (current && res.exposures.some(entry => entry.id === current)) return current;
 				const preferred =
+					res.exposures.find(entry => entry.id === "lan" && entry.health === "ready") ??
 					res.exposures.find(entry => entry.id === res.default && entry.health !== "unavailable") ??
 					res.exposures.find(entry => entry.health === "ready") ??
-					res.exposures.find(entry => entry.id === "lan") ??
 					res.exposures[0];
 				return preferred?.id ?? null;
 			});
@@ -296,6 +302,16 @@ export function RemoteAccessDialog({
 		setPairCode(null);
 		setPairHost(null);
 		setPairCodeExpiresAt(null);
+		autoMintedLinkRef.current = null;
+		setTailscaleAuthPending(false);
+		setTailscaleAuthError(null);
+		setCfConfigOpen(false);
+		setCfNotice(null);
+		setCpolarNotice(null);
+		setNgrokNotice(null);
+		setInstallingExposure(null);
+		setInstallError(null);
+		setActiveTab("devices");
 		void refresh();
 		void refreshExposures();
 		void refreshChannels();
@@ -407,36 +423,45 @@ export function RemoteAccessDialog({
 		}
 	};
 
-	const genPairCode = async (): Promise<void> => {
-		if (!rpc) return;
-		try {
-			const res = await rpc.request<{ code: string; expiresInSeconds: number; lanHost?: string | null }>(
-				"remote-access.pair.generate",
-				{},
-			);
-			setPairCode(res.code);
-			setPairHost(res.lanHost ?? null);
-			setPairCodeExpiresAt(Date.now() + res.expiresInSeconds * 1000);
-			setNow(Date.now());
-		} catch (err) {
-			// A code the phone cannot resolve is worse than no code: say why the
-			// LAN endpoint is unavailable instead of leaving an empty slot.
-			setPairCode(null);
-			setPairHost(null);
-			setPairCodeExpiresAt(null);
-			setErrorAction("pair");
-			setError(err instanceof Error ? err.message : String(err));
-		}
-	};
+	const genPairCode = useCallback(
+		async (silent = false): Promise<void> => {
+			if (!rpc) return;
+			try {
+				const res = await rpc.request<{ code: string; expiresInSeconds: number; lanHost?: string | null }>(
+					"remote-access.pair.generate",
+					{},
+				);
+				setPairCode(res.code);
+				setPairHost(res.lanHost ?? null);
+				setPairCodeExpiresAt(Date.now() + res.expiresInSeconds * 1000);
+				setNow(Date.now());
+			} catch (err) {
+				// A code the phone cannot resolve is worse than no code: say why the
+				// LAN endpoint is unavailable instead of leaving an empty slot.
+				setPairCode(null);
+				setPairHost(null);
+				setPairCodeExpiresAt(null);
+				if (!silent) {
+					setErrorAction("pair");
+					setError(err instanceof Error ? err.message : String(err));
+				}
+			}
+		},
+		[rpc],
+	);
 
-	const startShare = async (): Promise<void> => {
-		if (!rpc || busy || exposureId === null || (initialScope === "session" && !sessionId)) return;
+	const startShare = async (overrideExposureId?: string): Promise<void> => {
+		const targetExposure = overrideExposureId ?? exposureId;
+		if (!rpc || busy || targetExposure === null || (initialScope === "session" && !sessionId)) return;
+		if (overrideExposureId && overrideExposureId !== exposureId) {
+			setExposureId(overrideExposureId);
+		}
 		setBusy(true);
 		setError(null);
 		try {
 			const res = await rpc.request<RemoteAccessInfo>("remote-access.start", {
 				mode: initialScope,
-				exposure: exposureId,
+				exposure: targetExposure,
 				...(initialScope === "session" && sessionId !== null ? { sessionId } : {}),
 			});
 			setInfo({ ...res, hosting: true });
@@ -445,6 +470,7 @@ export function RemoteAccessDialog({
 			setPairCode(null);
 			setPairHost(null);
 			setPairCodeExpiresAt(null);
+			autoMintedLinkRef.current = null;
 		} catch (err) {
 			setErrorAction("start");
 			setError(err instanceof Error ? err.message : String(err));
@@ -482,6 +508,22 @@ export function RemoteAccessDialog({
 		} catch {}
 	};
 
+	const copyComputerPairLink = async (): Promise<void> => {
+		const primary = info?.link || webLink;
+		if (!primary) return;
+		try {
+			const candidates = [webLink].filter((u): u is string => Boolean(u && u !== primary));
+			const pairUri = encodePairLink({
+				name: sessionTitle?.trim() || t("settings.thisComputer"),
+				url: primary,
+				candidates,
+			});
+			await navigator.clipboard.writeText(pairUri);
+			setCopiedPairLink(true);
+			setTimeout(() => setCopiedPairLink(false), 1800);
+		} catch {}
+	};
+
 	const channelFields: Record<string, { key: string; label: string; secret: boolean; optional?: boolean }[]> = {
 		discord: [{ key: "token", label: t("Bot token"), secret: true }],
 		wechat: [{ key: "token", label: t("Token (optional — QR login if empty)"), secret: true, optional: true }],
@@ -505,9 +547,18 @@ export function RemoteAccessDialog({
 		if (!found) return id ?? "";
 		return found.id === "lan" ? t("settings.exposureLan") : found.label;
 	};
-	const healthText = (health: ExposureHealth): string => {
-		switch (health) {
+	const healthText = (entry: ExposureOption): string => {
+		if (entry.health !== "unavailable" && entry.authState === "needs_login") {
+			return t("settings.exposureAuthNeedsLogin");
+		}
+		switch (entry.health) {
 			case "ready":
+				if (entry.authState === "authenticated" && entry.id !== "lan") {
+					return t("settings.exposureAuthSignedIn");
+				}
+				if (entry.authState === "anonymous") {
+					return t("settings.exposureAuthAnonymous");
+				}
 				return t("settings.exposureHealthReady");
 			case "starting":
 				return t("settings.exposureHealthStarting");
@@ -544,7 +595,10 @@ export function RemoteAccessDialog({
 	const degraded = info?.hosting === true && liveHealth === "degraded";
 	const currentExposureId = live ? (info?.exposure ?? exposureId) : exposureId;
 	const selectedExposure = exposures?.find(entry => entry.id === exposureId) ?? null;
-	const exposureAvailable = selectedExposure !== null && selectedExposure.health !== "unavailable";
+	const exposureAvailable =
+		selectedExposure !== null &&
+		selectedExposure.health !== "unavailable" &&
+		selectedExposure.authState !== "needs_login";
 	const hostingScope = info?.mode ?? initialScope;
 	const pairSecondsLeft = pairCodeExpiresAt === null ? null : Math.max(0, Math.ceil((pairCodeExpiresAt - now) / 1000));
 	const shareSecondsLeft = shareExpiresAt === null ? null : Math.max(0, Math.ceil((shareExpiresAt - now) / 1000));
@@ -582,11 +636,14 @@ export function RemoteAccessDialog({
 	const titleIcon = initialScope === "session" ? "share-2" : "global";
 
 	const scrollRef = useRef<HTMLDivElement | null>(null);
+	const inlinePanelRef = useRef<HTMLDivElement | null>(null);
 	useScrollShadow(scrollRef);
 
 	const selectExposure = (id: string): void => {
 		setExposureId(id);
 		setError(null);
+		setInstallError(null);
+		setPulseNonce(n => n + 1);
 	};
 
 	/**
@@ -615,12 +672,322 @@ export function RemoteAccessDialog({
 		});
 	};
 
+	const isCloudflared429 = Boolean(error && /429|too many requests|provisioning failed with status 429/i.test(error));
+	const isCloudflaredBlocked = Boolean(
+		error && /not reachable|trycloudflare\.com is filtered|TunnelUnreachableError/i.test(error),
+	);
+	const isCloudflaredRecoverable = isCloudflared429 || isCloudflaredBlocked;
+	const lanReady = exposures?.some(entry => entry.id === "lan" && entry.health === "ready") ?? false;
+	const tailscaleEntry = exposures?.find(entry => entry.id === "tailscale") ?? null;
+	const tailscaleReady = tailscaleEntry?.health === "ready";
+	const tailscaleCanLogin = Boolean(tailscaleEntry && tailscaleEntry.health !== "ready" && !tailscaleEntry.install);
+	const cloudflaredEntry = exposures?.find(entry => entry.id === "cloudflared") ?? null;
+	const cloudflaredInstalled = Boolean(cloudflaredEntry && !cloudflaredEntry.install);
+	const cpolarEntry = exposures?.find(entry => entry.id === "cpolar") ?? null;
+	const cpolarInstalled = Boolean(cpolarEntry && !cpolarEntry.install);
+	const ngrokEntry = exposures?.find(entry => entry.id === "ngrok") ?? null;
+	const ngrokNeedsLogin = Boolean(ngrokEntry && !ngrokEntry.install && ngrokEntry.authState === "needs_login");
+
+	useEffect(() => {
+		if (!open || !tailscaleAuthPending) return;
+		if (tailscaleReady) {
+			setTailscaleAuthPending(false);
+			setTailscaleAuthError(null);
+			return;
+		}
+		const timer = window.setInterval(() => void refreshExposures(), 2500);
+		return () => window.clearInterval(timer);
+	}, [open, tailscaleAuthPending, tailscaleReady, refreshExposures]);
+
+	const loginTailscale = async (): Promise<void> => {
+		if (!rpc || tailscaleAuthBusy) return;
+		setTailscaleAuthBusy(true);
+		setTailscaleAuthError(null);
+		try {
+			const res = await rpc.request<{ authUrl?: string | null; alreadyConnected?: boolean }>(
+				"collab.tailscale.login",
+				{},
+			);
+			if (res.alreadyConnected) {
+				setTailscaleAuthPending(false);
+				await refreshExposures();
+			} else {
+				if (res.authUrl) void openExternalUrl(res.authUrl);
+				setTailscaleAuthPending(true);
+			}
+		} catch (err) {
+			setTailscaleAuthError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setTailscaleAuthBusy(false);
+		}
+	};
+
+	const loginCloudflared = async (): Promise<void> => {
+		if (!rpc || cfBusy) return;
+		setCfBusy(true);
+		setCfNotice(null);
+		try {
+			const res = await rpc.request<{ authUrl?: string | null }>("collab.cloudflared.login", {});
+			if (res.authUrl) void openExternalUrl(res.authUrl);
+			setCfNotice(t("settings.cloudflaredLoginOpened"));
+		} catch (err) {
+			setCfNotice(err instanceof Error ? err.message : String(err));
+		} finally {
+			setCfBusy(false);
+		}
+	};
+
+	const saveCloudflaredConfig = async (): Promise<void> => {
+		if (!rpc || cfBusy) return;
+		setCfBusy(true);
+		setCfNotice(null);
+		try {
+			await rpc.request("collab.cloudflared.configure", {
+				hostname: cfHostname.trim(),
+				token: cfToken.trim() || undefined,
+			});
+			setCfToken("");
+			setCfConfigOpen(false);
+			await refreshExposures();
+			await startShare("cloudflared");
+		} catch (err) {
+			setCfNotice(err instanceof Error ? err.message : String(err));
+		} finally {
+			setCfBusy(false);
+		}
+	};
+
+	const clearCloudflaredConfig = async (): Promise<void> => {
+		if (!rpc || cfBusy) return;
+		setCfBusy(true);
+		setCfNotice(null);
+		try {
+			await rpc.request("collab.cloudflared.configure", { clear: true });
+			setCfHostname("");
+			setCfToken("");
+			await refreshExposures();
+		} catch (err) {
+			setCfNotice(err instanceof Error ? err.message : String(err));
+		} finally {
+			setCfBusy(false);
+		}
+	};
+
+	const saveCpolarToken = async (): Promise<void> => {
+		if (!rpc || cpolarBusy || !cpolarToken.trim()) return;
+		setCpolarBusy(true);
+		setCpolarNotice(null);
+		try {
+			await rpc.request("collab.cpolar.configure", { authtoken: cpolarToken.trim() });
+			setCpolarToken("");
+			await refreshExposures();
+			await startShare("cpolar");
+		} catch (err) {
+			setCpolarNotice(err instanceof Error ? err.message : String(err));
+		} finally {
+			setCpolarBusy(false);
+		}
+	};
+
+	const clearCpolarToken = async (): Promise<void> => {
+		if (!rpc || cpolarBusy) return;
+		setCpolarBusy(true);
+		setCpolarNotice(null);
+		try {
+			await rpc.request("collab.cpolar.configure", { clear: true });
+			setCpolarToken("");
+			await refreshExposures();
+		} catch (err) {
+			setCpolarNotice(err instanceof Error ? err.message : String(err));
+		} finally {
+			setCpolarBusy(false);
+		}
+	};
+
+	const saveNgrokToken = async (): Promise<void> => {
+		if (!rpc || ngrokBusy || !ngrokToken.trim()) return;
+		setNgrokBusy(true);
+		setNgrokNotice(null);
+		try {
+			await rpc.request("collab.ngrok.configure", { authtoken: ngrokToken.trim() });
+			setNgrokToken("");
+			await refreshExposures();
+			await startShare("ngrok");
+		} catch (err) {
+			setNgrokNotice(err instanceof Error ? err.message : String(err));
+		} finally {
+			setNgrokBusy(false);
+		}
+	};
+
+	const installExposure = async (id: string): Promise<void> => {
+		if (!rpc || installingExposure) return;
+		setInstallingExposure(id);
+		setInstallError(null);
+		try {
+			await rpc.request("collab.exposure.install", { exposure: id });
+			await refreshExposures();
+		} catch (err) {
+			setInstallError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setInstallingExposure(null);
+		}
+	};
+
+	const removeManagedExposure = async (id: string): Promise<void> => {
+		if (!rpc || installingExposure) return;
+		setInstallingExposure(id);
+		setInstallError(null);
+		try {
+			await rpc.request("collab.exposure.remove", { exposure: id });
+			await refreshExposures();
+		} catch (err) {
+			setInstallError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setInstallingExposure(null);
+		}
+	};
+	const connectedChannelCount = (channels ?? []).filter(
+		c => c.state === "connected" || c.state === "connecting" || c.state === "waiting_scan",
+	).length;
+	const portalState: "live" | "starting" | "error" | "degraded" | "idle" = live
+		? "live"
+		: busy
+			? "starting"
+			: error
+				? "error"
+				: degraded
+					? "degraded"
+					: "idle";
+	const portalMode: SignalPortalMode =
+		currentExposureId === "lan" ||
+		currentExposureId === "cloudflared" ||
+		currentExposureId === "tailscale" ||
+		currentExposureId === "cpolar"
+			? currentExposureId
+			: "other";
+
+	useEffect(() => {
+		if (!open || live || activeTab !== "devices") return;
+		const panel = inlinePanelRef.current;
+		if (!panel || typeof panel.scrollIntoView !== "function") return;
+		const id = requestAnimationFrame(() => {
+			panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+		});
+		return () => cancelAnimationFrame(id);
+	}, [open, live, activeTab, exposureId, cfConfigOpen]);
+
+	const prevPortalStateRef = useRef(portalState);
+	useEffect(() => {
+		if (prevPortalStateRef.current !== portalState) {
+			prevPortalStateRef.current = portalState;
+			setPulseNonce(n => n + 1);
+		}
+	}, [portalState]);
+
+	// Auto-arm the 6-digit pair code & UDP 47653 nearby LAN beacon as soon as a
+	// share goes live so phones on the same Wi-Fi discover this host immediately
+	// without an extra click — even when the underlying transport is a public tunnel.
+	useEffect(() => {
+		if (!open || !live || !webLink || !rpc) return;
+		if (autoMintedLinkRef.current === webLink) return;
+		autoMintedLinkRef.current = webLink;
+		void genPairCode(true);
+	}, [open, live, webLink, rpc, genPairCode]);
+
+	// Emit a celebratory chromatic shockwave ripple whenever a new device joins.
+	const connectedPeerCount =
+		(info?.devices?.length ?? 0) + (info?.participants?.filter(p => p.role !== "host").length ?? 0);
+	const prevPeerCountRef = useRef(connectedPeerCount);
+	useEffect(() => {
+		if (connectedPeerCount > prevPeerCountRef.current) {
+			setPulseNonce(n => n + 1);
+		}
+		prevPeerCountRef.current = connectedPeerCount;
+	}, [connectedPeerCount]);
+
+	const onPortalPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+		const rect = event.currentTarget.getBoundingClientRect();
+		if (rect.width <= 0 || rect.height <= 0) return;
+		const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+		const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+		portalPointerRef.current = { x: nx, y: ny, active: true };
+	};
+	const onPortalPointerLeave = (): void => {
+		portalPointerRef.current = { x: 0, y: 0, active: false };
+	};
+	const onPortalClick = (): void => {
+		setPulseNonce(n => n + 1);
+	};
+
 	const errorBlock = error ? (
-		<div className="gui-collab-recovery" role="alert">
+		<div
+			className="gui-collab-recovery"
+			data-rate-limited={isCloudflaredRecoverable ? "true" : undefined}
+			role="alert"
+		>
 			<Icon name="error-warning" className="h-5 w-5" />
 			<div className="gui-collab-recovery-content">
 				<h3>{errorAction === "start" ? t("settings.shareStartFailed") : t("settings.shareActionFailed")}</h3>
-				<p>{t("settings.shareFailedHint")}</p>
+				<p>
+					{isCloudflared429
+						? t("settings.cloudflared429Hint")
+						: isCloudflaredBlocked
+							? t("settings.cloudflaredBlockedHint")
+							: t("settings.shareFailedHint")}
+				</p>
+				{isCloudflaredRecoverable ? (
+					<div className="gui-collab-recovery-actions">
+						{lanReady && exposureId !== "lan" ? (
+							<button
+								type="button"
+								className="gui-btn gui-btn-primary gui-btn-sm"
+								disabled={busy}
+								onClick={() => void startShare("lan")}
+							>
+								<Icon name="computer" className="h-3.5 w-3.5" />
+								<span>{t("settings.switchToLanAndStart")}</span>
+							</button>
+						) : null}
+						{tailscaleReady ? (
+							<button
+								type="button"
+								className="gui-btn gui-btn-sm"
+								disabled={busy}
+								onClick={() => void startShare("tailscale")}
+							>
+								<Icon name="shield-check" className="h-3.5 w-3.5" />
+								<span>{t("settings.switchToTailscaleAndStart")}</span>
+							</button>
+						) : tailscaleCanLogin ? (
+							<button
+								type="button"
+								className="gui-btn gui-btn-sm"
+								disabled={tailscaleAuthBusy}
+								onClick={() => {
+									selectExposure("tailscale");
+									void loginTailscale();
+								}}
+							>
+								<Icon name="shield-check" className="h-3.5 w-3.5" />
+								<span>{t("settings.tailscaleLoginBtn")}</span>
+							</button>
+						) : null}
+						{cloudflaredInstalled ? (
+							<button
+								type="button"
+								className="gui-btn gui-btn-sm"
+								onClick={() => {
+									selectExposure("cloudflared");
+									setCfConfigOpen(true);
+								}}
+							>
+								<Icon name="cloud" className="h-3.5 w-3.5" />
+								<span>{t("settings.cloudflaredConfigToggle")}</span>
+							</button>
+						) : null}
+					</div>
+				) : null}
 				<Disclosure className="gui-collab-technical" summary={t("settings.technicalDetails")}>
 					<pre>{error}</pre>
 				</Disclosure>
@@ -647,24 +1014,92 @@ export function RemoteAccessDialog({
 			label={t("settings.mobileRemoteControl")}
 			className="gui-collab-dialog"
 		>
-			<div className="gui-dialog-head">
-				<h1 className="gui-collab-dialog-title flex items-center gap-2">
-					<Icon name={titleIcon} className="h-4 w-4" />
+			<div className="gui-dialog-head gui-collab-dialog-head">
+				<h1 className="gui-collab-dialog-title flex items-center gap-2.5">
+					<span className="gui-collab-head-badge" aria-hidden="true">
+						<Icon name={titleIcon} className="h-4 w-4" />
+					</span>
 					{t("settings.mobileRemoteControl")}
 				</h1>
-				<button type="button" className="gui-tool-btn" onClick={onClose} aria-label={t("settings.close")}>
-					<Icon name="close" className="h-4 w-4" />
-				</button>
+				<div className="gui-portal-head-right">
+					<div className="gui-portal-tabs" role="tablist" aria-label={t("settings.mobileRemoteControl")}>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={activeTab === "devices"}
+							className="gui-portal-tab"
+							data-active={activeTab === "devices" ? "true" : "false"}
+							onClick={() => setActiveTab("devices")}
+						>
+							<span>{t("settings.portalTabDevices")}</span>
+							{live ? <span className="gui-collab-dot" aria-hidden="true" /> : null}
+						</button>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={activeTab === "channels"}
+							className="gui-portal-tab"
+							data-active={activeTab === "channels" ? "true" : "false"}
+							onClick={() => setActiveTab("channels")}
+						>
+							<span>{t("settings.portalTabChannels")}</span>
+							{connectedChannelCount > 0 ? (
+								<span className="gui-portal-tab-badge">{connectedChannelCount}</span>
+							) : null}
+						</button>
+					</div>
+					<button type="button" className="gui-tool-btn" onClick={onClose} aria-label={t("settings.close")}>
+						<Icon name="close" className="h-4 w-4" />
+					</button>
+				</div>
 			</div>
-			{/* The model, stated once and kept outside the scroller: each column is
-			 * a way in, not an artifact, and this sentence is what makes the two
-			 * read as one capability. */}
+			{/* The model, stated once and kept outside the scroller. */}
 			<p className="gui-collab-lede">{t("settings.remoteAccessModel")}</p>
 			<div className="gui-collab-frame gui-scroll-frame">
-				<div ref={scrollRef} className="gui-collab-grid">
+				<div ref={scrollRef} className="gui-collab-grid gui-portal-body">
+					{activeTab === "devices" ? (
 					<section className="gui-collab-col gui-collab-share">
-						<div className="gui-collab-col-head">
-							<h2>{t("settings.shareLink")}</h2>
+						<div
+							className="gui-portal-stage"
+							data-state={portalState}
+							data-mode={portalMode}
+							data-compact={live ? "true" : "false"}
+							onPointerMove={onPortalPointerMove}
+							onPointerLeave={onPortalPointerLeave}
+							onClick={onPortalClick}
+						>
+							<div className="gui-portal-prism-bar" aria-hidden="true" />
+							<div className="gui-portal-ambient gui-portal-ambient--a" aria-hidden="true" />
+							<div className="gui-portal-ambient gui-portal-ambient--b" aria-hidden="true" />
+							<div className="gui-portal-aura" aria-hidden="true" />
+							<SignalPortalOrb
+								mode={portalMode}
+								state={portalState}
+								size={106}
+								pointerRef={portalPointerRef}
+								pulseNonce={pulseNonce}
+							/>
+							<div className="gui-portal-stage-copy">
+								<h2 className="gui-portal-stage-title">
+									{live
+										? t("settings.portalLiveTitle")
+										: busy
+											? t("settings.portalStartingTitle")
+											: error || degraded
+												? t("settings.portalErrorTitle")
+												: t("settings.portalReadyTitle")}
+								</h2>
+								{live && (currentExposureId === "lan" || pairCode !== null) ? (
+									<p className="gui-portal-nearby-pill">
+										<span className="gui-portal-nearby-dot" aria-hidden="true" />
+										<span>{t("settings.portalNearbyBroadcasting")}</span>
+									</p>
+								) : (
+									<p className="gui-portal-scope-pill">
+										<span>{scopeHint}</span>
+									</p>
+								)}
+							</div>
 						</div>
 						{live ? (
 							<div className="gui-collab-hosting">
@@ -726,6 +1161,16 @@ export function RemoteAccessDialog({
 											<button
 												type="button"
 												className="gui-btn"
+												onClick={() => void copyComputerPairLink()}
+											>
+												<Icon name={copiedPairLink ? "check" : "computer"} className="h-3.5 w-3.5" />
+												<span aria-live="polite">
+													{copiedPairLink ? t("settings.copiedPairLink") : t("settings.copyComputerPairLink")}
+												</span>
+											</button>
+											<button
+												type="button"
+												className="gui-btn"
 												onClick={() => void openExternalUrl(webLink)}
 											>
 												<Icon name="external-link" className="h-3.5 w-3.5" />
@@ -761,6 +1206,29 @@ export function RemoteAccessDialog({
 													{webLink}
 												</code>
 												<span className="gui-collab-pair-hint">{t("settings.shareDirectLinkHint")}</span>
+												{pairCode ? (
+													<Disclosure
+														className="gui-collab-technical gui-portal-nearby-disclosure"
+														summary={t("settings.portalNearbyQuickPair")}
+													>
+														<div className="gui-collab-pair-row">
+															<span className="gui-collab-pair-code">{pairCode}</span>
+															<button
+																type="button"
+																className="gui-btn gui-btn-sm"
+																onClick={() => void genPairCode(false)}
+															>
+																<Icon name="refresh" className="h-3 w-3" />
+																<span>{t("settings.portalRefreshPairCode")}</span>
+															</button>
+														</div>
+														{pairHost ? (
+															<span className="gui-collab-pair-hint">
+																{t("settings.pairCodeWithAddress", { host: pairHost })}
+															</span>
+														) : null}
+													</Disclosure>
+												) : null}
 											</div>
 										)}
 									</>
@@ -796,10 +1264,6 @@ export function RemoteAccessDialog({
 									</div>
 								) : null}
 								{warningBlock}
-								<p className="gui-collab-scope-row">
-									<span className="gui-collab-scope-label">{t("settings.shareScope")}</span>
-									<span className="gui-collab-scope-value">{scopeHint}</span>
-								</p>
 								<div className="gui-collab-exposures">
 									<div className="gui-collab-group-head">
 										<span>{t("settings.shareExposure")}</span>
@@ -853,7 +1317,9 @@ export function RemoteAccessDialog({
 													<div
 														key={entry.id}
 														className="gui-collab-exposure"
+														data-mode={entry.id}
 														data-selected={selected ? "true" : "false"}
+														data-health={entry.health}
 													>
 														<button
 															type="button"
@@ -866,6 +1332,36 @@ export function RemoteAccessDialog({
 															onClick={() => selectExposure(entry.id)}
 															className="gui-collab-exposure-row"
 														>
+															<span className="gui-collab-exposure-icon" aria-hidden="true">
+																<Icon name={exposureIconName(entry.id)} className="h-4 w-4" />
+															</span>
+															<span className="gui-collab-exposure-copy">
+																<span className="gui-collab-exposure-top">
+																	<span className="gui-collab-exposure-name">
+																		{exposureName(entry.id)}
+																	</span>
+																	<span
+																		className="gui-collab-health-pill"
+																		data-health={entry.health}
+																	>
+																		<span
+																			className={`gui-collab-dot${ready ? "" : " gui-collab-dot--off"}`}
+																			aria-hidden="true"
+																		/>
+																		<span>{healthText(entry)}</span>
+																	</span>
+																</span>
+																{facts.length > 0 || entry.accountLabel ? (
+																	<span className="gui-collab-exposure-state">
+																		<span className="gui-collab-exposure-facts">
+																			{[
+																				...facts,
+																				...(entry.accountLabel ? [entry.accountLabel] : []),
+																			].join(" · ")}
+																		</span>
+																	</span>
+																) : null}
+															</span>
 															<span
 																className="gui-collab-radio"
 																data-on={selected ? "true" : "false"}
@@ -873,25 +1369,8 @@ export function RemoteAccessDialog({
 															>
 																{selected ? <span /> : null}
 															</span>
-															<span className="gui-collab-exposure-copy">
-																<span className="gui-collab-exposure-name">
-																	{exposureName(entry.id)}
-																</span>
-																<span className="gui-collab-exposure-state">
-																	<span
-																		className={`gui-collab-dot${ready ? "" : " gui-collab-dot--off"}`}
-																		aria-hidden="true"
-																	/>
-																	<span>{healthText(entry.health)}</span>
-																	{facts.length > 0 ? (
-																		<span className="gui-collab-exposure-facts">
-																			{facts.join(" · ")}
-																		</span>
-																	) : null}
-																</span>
-															</span>
 														</button>
-														{entry.health === "unavailable" && entry.install ? (
+														{entry.health === "unavailable" && entry.install && !entry.installable ? (
 															<Disclosure
 																className="gui-collab-exposure-more"
 																summary={t("settings.exposureInstallTitle", {
@@ -927,6 +1406,204 @@ export function RemoteAccessDialog({
 											})}
 										</div>
 									)}
+									{selectedExposure?.health === "unavailable" && selectedExposure.installable ? (
+										<div ref={inlinePanelRef} className="gui-portal-inline-panel">
+											<div className="gui-portal-inline-head">
+												<span className="gui-portal-inline-note">
+													{t("settings.exposureInstallAutoTip")}
+												</span>
+												{selectedExposure.install?.url ? (
+													<button
+														type="button"
+														className="gui-btn gui-btn-sm"
+														onClick={() => void openExternalUrl(selectedExposure.install?.url ?? "")}
+													>
+														<Icon name="external-link" className="h-3 w-3" />
+														<span>{t("settings.viewInstallGuide")}</span>
+													</button>
+												) : null}
+											</div>
+											{installError ? <p className="gui-portal-inline-error">{installError}</p> : null}
+										</div>
+									) : null}
+									{exposureId === "tailscale" && tailscaleCanLogin ? (
+										<div ref={inlinePanelRef} className="gui-portal-inline-panel">
+											<div className="gui-portal-inline-head">
+												<span className="gui-portal-inline-note">
+													{tailscaleAuthPending
+														? t("settings.tailscaleLoginPending")
+														: t("settings.tailscaleNoDomainTip")}
+												</span>
+											</div>
+											{tailscaleAuthError ? (
+												<p className="gui-portal-inline-error">{tailscaleAuthError}</p>
+											) : null}
+										</div>
+									) : null}
+									{exposureId === "cloudflared" && cloudflaredInstalled ? (
+										<div ref={inlinePanelRef} className="gui-portal-inline-panel">
+											<div className="gui-portal-inline-head">
+												<button
+													type="button"
+													className="gui-btn gui-btn-sm"
+													disabled={cfBusy}
+													onClick={() => void loginCloudflared()}
+												>
+													<Icon name="external-link" className="h-3.5 w-3.5" />
+													<span>{t("settings.cloudflaredBrowserLogin")}</span>
+												</button>
+												<button
+													type="button"
+													className="gui-btn gui-btn-sm"
+													onClick={() => setCfConfigOpen(v => !v)}
+												>
+													<Icon name="settings-3" className="h-3.5 w-3.5" />
+													<span>{t("settings.cloudflaredConfigToggle")}</span>
+												</button>
+												{cloudflaredEntry?.managedBinary ? (
+													<button
+														type="button"
+														className="gui-btn gui-btn-sm"
+														disabled={installingExposure !== null}
+														onClick={() => void removeManagedExposure("cloudflared")}
+													>
+														<span>{t("settings.exposureRemoveManagedBtn")}</span>
+													</button>
+												) : null}
+											</div>
+											{cfConfigOpen ? (
+												<div className="gui-portal-inline-fields">
+													<input
+														type="text"
+														className="gui-input"
+														value={cfHostname}
+														onChange={e => setCfHostname(e.target.value)}
+														placeholder={t("settings.cloudflaredHostnameLabel")}
+														aria-label={t("settings.cloudflaredHostnameLabel")}
+													/>
+													<input
+														type="password"
+														className="gui-input"
+														value={cfToken}
+														onChange={e => setCfToken(e.target.value)}
+														placeholder={t("settings.cloudflaredTokenLabel")}
+														aria-label={t("settings.cloudflaredTokenLabel")}
+													/>
+													<div className="gui-portal-inline-actions">
+														<button
+															type="button"
+															className="gui-btn gui-btn-primary gui-btn-sm"
+															disabled={cfBusy || !cfHostname.trim()}
+															onClick={() => void saveCloudflaredConfig()}
+														>
+															<span>{t("settings.cloudflaredSaveAndStart")}</span>
+														</button>
+														<button
+															type="button"
+															className="gui-btn gui-btn-sm"
+															disabled={cfBusy}
+															onClick={() => void clearCloudflaredConfig()}
+														>
+															<span>{t("settings.cloudflaredClearConfig")}</span>
+														</button>
+													</div>
+												</div>
+											) : null}
+											{cfNotice ? <p className="gui-portal-inline-note">{cfNotice}</p> : null}
+										</div>
+									) : null}
+									{exposureId === "cpolar" && cpolarInstalled ? (
+										<div ref={inlinePanelRef} className="gui-portal-inline-panel">
+											<div className="gui-portal-inline-fields">
+												<input
+													type="password"
+													className="gui-input"
+													value={cpolarToken}
+													onChange={e => setCpolarToken(e.target.value)}
+													placeholder={t("settings.cpolarAuthtokenLabel")}
+													aria-label={t("settings.cpolarAuthtokenLabel")}
+												/>
+												<div className="gui-portal-inline-actions">
+													<button
+														type="button"
+														className="gui-btn gui-btn-primary gui-btn-sm"
+														disabled={cpolarBusy || !cpolarToken.trim()}
+														onClick={() => void saveCpolarToken()}
+													>
+														<span>{t("settings.saveAuthtokenAndStart")}</span>
+													</button>
+													<button
+														type="button"
+														className="gui-btn gui-btn-sm"
+														onClick={() => void openExternalUrl("https://dashboard.cpolar.com/auth")}
+													>
+														<Icon name="external-link" className="h-3.5 w-3.5" />
+														<span>{t("settings.cpolarGetToken")}</span>
+													</button>
+													{cpolarEntry?.authState === "authenticated" ? (
+														<button
+															type="button"
+															className="gui-btn gui-btn-sm"
+															disabled={cpolarBusy}
+															onClick={() => void clearCpolarToken()}
+														>
+															<span>{t("settings.cloudflaredClearConfig")}</span>
+														</button>
+													) : null}
+													{cpolarEntry?.managedBinary ? (
+														<button
+															type="button"
+															className="gui-btn gui-btn-sm"
+															disabled={installingExposure !== null}
+															onClick={() => void removeManagedExposure("cpolar")}
+														>
+															<span>{t("settings.exposureRemoveManagedBtn")}</span>
+														</button>
+													) : null}
+												</div>
+											</div>
+											{cpolarNotice ? <p className="gui-portal-inline-error">{cpolarNotice}</p> : null}
+										</div>
+									) : null}
+									{exposureId === "ngrok" && (ngrokNeedsLogin || ngrokEntry?.managedBinary) ? (
+										<div ref={inlinePanelRef} className="gui-portal-inline-panel">
+											<div className="gui-portal-inline-fields">
+												{ngrokNeedsLogin ? (
+													<input
+														type="password"
+														className="gui-input"
+														value={ngrokToken}
+														onChange={e => setNgrokToken(e.target.value)}
+														placeholder={t("settings.ngrokAuthtokenLabel")}
+														aria-label={t("settings.ngrokAuthtokenLabel")}
+													/>
+												) : null}
+												<div className="gui-portal-inline-actions">
+													{ngrokNeedsLogin ? (
+														<button
+															type="button"
+															className="gui-btn gui-btn-primary gui-btn-sm"
+															disabled={ngrokBusy || !ngrokToken.trim()}
+															onClick={() => void saveNgrokToken()}
+														>
+															<span>{t("settings.saveAuthtokenAndStart")}</span>
+														</button>
+													) : null}
+													{ngrokEntry?.managedBinary ? (
+														<button
+															type="button"
+															className="gui-btn gui-btn-sm"
+															disabled={installingExposure !== null}
+															onClick={() => void removeManagedExposure("ngrok")}
+														>
+															<span>{t("settings.exposureRemoveManagedBtn")}</span>
+														</button>
+													) : null}
+												</div>
+											</div>
+											{ngrokNotice ? <p className="gui-portal-inline-error">{ngrokNotice}</p> : null}
+										</div>
+									) : null}
 									{selectedExposure?.hint || selectedExposure?.detail ? (
 										<Disclosure className="gui-collab-technical" summary={t("settings.technicalDetails")}>
 											{selectedExposure.hint ? <p>{selectedExposure.hint}</p> : null}
@@ -938,11 +1615,13 @@ export function RemoteAccessDialog({
 							</div>
 						)}
 					</section>
+					) : (
 					<section className="gui-collab-col gui-collab-channel-col">
-						<div className="gui-collab-col-head">
-							<h2>{t("settings.useBotChannel")}</h2>
-						</div>
 						<p className="gui-collab-desc">{t("settings.connectChatBotLonger")}</p>
+						<div className="gui-collab-bot-callout">
+							<Icon name="information" className="h-3.5 w-3.5 shrink-0" />
+							<span>{t("settings.channelsMovedToBotHint")}</span>
+						</div>
 						<div className="gui-collab-channels">
 							{channelsError ? (
 								<div className="gui-collab-channel-message" role="alert">
@@ -1005,12 +1684,7 @@ export function RemoteAccessDialog({
 										return (
 											<li key={c.kind} className="gui-collab-bot-wrap">
 												<div className="gui-collab-bot">
-													<span
-														className={`gui-collab-bot-ico gui-collab-bot-ico--${c.kind}`}
-														aria-hidden="true"
-													>
-														{channelLogo(c.kind)}
-													</span>
+													<ChannelBrandIcon kind={c.kind} />
 													<div className="gui-collab-bot-copy">
 														<div className="gui-collab-bot-title">
 															<span>{label}</span>
@@ -1161,6 +1835,7 @@ export function RemoteAccessDialog({
 							</div>
 						</Disclosure>
 					</section>
+					)}
 				</div>
 				<ScrollEdgeBlur edge="top" />
 				<ScrollEdgeBlur edge="end" />
@@ -1188,6 +1863,38 @@ export function RemoteAccessDialog({
 					>
 						<Icon name="refresh" className="h-3.5 w-3.5" />
 						<span>{busy ? t("settings.starting") : t("settings.retry")}</span>
+					</button>
+				) : selectedExposure?.health === "unavailable" && selectedExposure.installable ? (
+					<button
+						type="button"
+						className="gui-btn gui-btn-primary gui-collab-foot-action"
+						disabled={installingExposure !== null}
+						onClick={() => void installExposure(selectedExposure.id)}
+					>
+						<Icon
+							name={installingExposure === selectedExposure.id ? "loader" : "download-cloud"}
+							className={`h-3.5 w-3.5${installingExposure === selectedExposure.id ? " animate-spin" : ""}`}
+						/>
+						<span>
+							{installingExposure === selectedExposure.id
+								? t("settings.exposureInstallAutoBusy")
+								: t("settings.exposureInstallAutoBtn")}
+						</span>
+					</button>
+				) : exposureId === "tailscale" && tailscaleCanLogin ? (
+					<button
+						type="button"
+						className="gui-btn gui-btn-primary gui-collab-foot-action"
+						disabled={tailscaleAuthBusy}
+						onClick={() => void loginTailscale()}
+					>
+						<Icon
+							name={tailscaleAuthBusy ? "loader" : "shield-check"}
+							className={`h-3.5 w-3.5${tailscaleAuthBusy ? " animate-spin" : ""}`}
+						/>
+						<span>
+							{tailscaleAuthBusy ? t("settings.tailscaleLoginOpening") : t("settings.tailscaleLoginBtn")}
+						</span>
 					</button>
 				) : (
 					<button

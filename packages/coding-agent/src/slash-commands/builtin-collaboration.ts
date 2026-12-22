@@ -229,7 +229,7 @@ function presentLanShare(ctx: InteractiveModeContext, started: LocalShareStart, 
 const statusLine = (prefix: string, state: string): string => `${t(prefix)}: ${state}`;
 
 /** Transports `/collab tunnel` accepts inline; any other id comes from `collab.exposure`. */
-const INLINE_TUNNEL_PROVIDERS = new Set(["cloudflared", "ngrok", "tailscale"]);
+const INLINE_TUNNEL_PROVIDERS = new Set(["cloudflared", "tailscale", "cpolar", "ngrok"]);
 
 export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 	{

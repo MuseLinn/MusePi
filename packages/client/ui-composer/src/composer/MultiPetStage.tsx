@@ -375,7 +375,7 @@ export function MultiPetStage({
 		let resizeRaf = 0;
 		const update = (): void => {
 			resizeRaf = 0;
-			if (el.clientWidth === 0) {
+			if (el.clientWidth === 0 && !forceAnimate) {
 				// Hidden inside a `display: none` keeper — pause pet rAF loop.
 				visibleRef.current = false;
 				return;
@@ -383,11 +383,11 @@ export function MultiPetStage({
 			const wasHidden = !visibleRef.current;
 			visibleRef.current = true;
 			stageWidthRef.current = Math.max(160, el.clientWidth - (resolvedHabitat ? 38 : 8));
-			const frame = el.closest<HTMLElement>(".gui-composer-pet-anchor, .gui-composer-frame");
+			const frame = el.closest<HTMLElement>(".gui-composer-pet-anchor, .gui-composer-frame, .sh-composer-inner");
 			const extraLeft = frame
 				? Math.max(0, el.getBoundingClientRect().left - frame.getBoundingClientRect().left)
 				: 180;
-			thrownMinXRef.current = -Math.min(460, Math.max(120, Math.round(extraLeft - 8)));
+			thrownMinXRef.current = -Math.max(120, Math.round(extraLeft - 8));
 			if (wasHidden) wakeLoopRef.current();
 		};
 		update();
@@ -400,7 +400,7 @@ export function MultiPetStage({
 			if (resizeRaf) window.cancelAnimationFrame(resizeRaf);
 			ro.disconnect();
 		};
-	}, [resolvedHabitat]);
+	}, [resolvedHabitat, forceAnimate]);
 
 	// Mirror composer/transcript micro-reactions as subtle emotes on the lead companion.
 	useEffect(() => {
@@ -426,19 +426,24 @@ export function MultiPetStage({
 		if (typeof window === "undefined" || (!allowAmbient && !hasActivePhysics)) return;
 		let raf = 0;
 		let lastTs = performance.now();
+		let cachedNight = isNightHour(new Date().getHours());
+		let lastNightCheckAt = lastTs;
 		const loop = (ts: number): void => {
 			raf = 0;
-			if (!visibleRef.current) return;
+			if (!visibleRef.current || document.hidden) return;
 			const dt = Math.min(50, Math.max(0, ts - lastTs));
 			lastTs = ts;
-			if (!document.hidden && dt > 0) {
+			if (dt > 0) {
+				if (ts - lastNightCheckAt >= 60_000) {
+					cachedNight = isNightHour(new Date().getHours());
+					lastNightCheckAt = ts;
+				}
 				const prev = actorsRef.current;
-				const night = isNightHour(new Date().getHours());
 				const next = stepPetStage(prev, dt, {
 					stageWidth: stageWidthRef.current,
 					thrownMinX: thrownMinXRef.current,
 					working,
-					isNight: night,
+					isNight: cachedNight,
 					draggedId: dragRef.current?.id ?? slingRef.current?.actorId ?? null,
 					onCollide: (_attackerId, hitId) => {
 						showEmote(hitId, "✦");
@@ -454,16 +459,28 @@ export function MultiPetStage({
 			raf = window.requestAnimationFrame(loop);
 		};
 		const wake = (): void => {
-			if (raf || !visibleRef.current) return;
+			if (raf || !visibleRef.current || document.hidden) return;
 			lastTs = performance.now();
 			raf = window.requestAnimationFrame(loop);
 		};
+		const onVisibilityChange = (): void => {
+			if (document.hidden) {
+				if (raf) {
+					window.cancelAnimationFrame(raf);
+					raf = 0;
+				}
+				return;
+			}
+			wake();
+		};
 		wakeLoopRef.current = wake;
-		if (visibleRef.current) {
+		document.addEventListener("visibilitychange", onVisibilityChange);
+		if (visibleRef.current && !document.hidden) {
 			raf = window.requestAnimationFrame(loop);
 		}
 		return () => {
 			wakeLoopRef.current = () => {};
+			document.removeEventListener("visibilitychange", onVisibilityChange);
 			if (raf) window.cancelAnimationFrame(raf);
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -655,16 +672,18 @@ export function MultiPetStage({
 			return;
 		}
 
-		// Calm drop over another pet → tower stack (max 5 high); otherwise
-		// free-fall smoothly under gravity from the release altitude.
+		// Calm drop: if already touching another pet near the rim, stack immediately;
+		// if released from mid-air, free-fall under gravity and stack on landing.
 		commitActors(prev => {
-			const target = prev.find(other => other.id !== actorId && !other.stackedOn && Math.abs(other.x - dropX) < 30);
-			if (target) {
-				const stacked = stackActorOnto(prev, actorId, target.id);
-				if (stacked.stacked) {
-					recordPetInteraction("stack");
-					showEmote(actorId, "★");
-					return stacked.actors;
+			if (dropY >= -6) {
+				const target = prev.find(other => other.id !== actorId && !other.stackedOn && Math.abs(other.x - dropX) < 30);
+				if (target) {
+					const stacked = stackActorOnto(prev, actorId, target.id);
+					if (stacked.stacked) {
+						recordPetInteraction("stack");
+						showEmote(actorId, "★");
+						return stacked.actors;
+					}
 				}
 			}
 			return dropY < -4 ? dropActorFromAir(prev, actorId, dropX, dropY) : unstackActor(prev, actorId, dropX);

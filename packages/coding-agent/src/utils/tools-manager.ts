@@ -1,8 +1,10 @@
+import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { $which, getToolsDir, logger, ptree, TempDir, USER_AGENT } from "@musepi/pi-utils";
 import { extractArchive } from "@musepi/pi-utils/ar";
+import { extractWindowsMsiZipBinary } from "./windows-msi-extract";
 
 const TOOLS_DIR = getToolsDir();
 const TOOL_DOWNLOAD_TIMEOUT_MS = 120_000;
@@ -64,13 +66,25 @@ async function writeResponseBody(
 	}
 }
 
+interface DirectDownloadSpec {
+	url: string;
+	assetName: string;
+	isDirectBinary?: boolean;
+	archiveKind?: "standard" | "msi-zip";
+	downloadBytes?: number;
+	downloadSha256?: string;
+	executableBytes?: number;
+	executableSha256?: string;
+}
+
 interface ToolConfig {
 	name: string;
-	repo: string; // GitHub repo (e.g., "sharkdp/fd")
+	repo?: string; // GitHub repo (e.g., "sharkdp/fd")
 	binaryName: string; // Name of the binary inside the archive
-	tagPrefix: string; // Prefix for tags (e.g., "v" for v1.0.0, "" for 1.0.0)
+	tagPrefix?: string; // Prefix for tags (e.g., "v" for v1.0.0, "" for 1.0.0)
 	isDirectBinary?: boolean; // If true, asset is a direct binary (not an archive)
-	getAssetName: (version: string, plat: string, architecture: string) => string | null;
+	getAssetName?: (version: string, plat: string, architecture: string) => string | null;
+	getDirectDownload?: (plat: string, architecture: string) => DirectDownloadSpec | null;
 }
 
 const TOOLS: Record<string, ToolConfig> = {
@@ -129,6 +143,110 @@ const TOOLS: Record<string, ToolConfig> = {
 			return null;
 		},
 	},
+	cpolar: {
+		name: "cpolar",
+		binaryName: "cpolar",
+		getDirectDownload: (plat, architecture) => {
+			const version = "3.3.18";
+			const base = `https://www.cpolar.com/static/downloads/releases/${version}`;
+			if (plat === "win32" && architecture === "x64") {
+				const assetName = "cpolar-stable-windows-amd64-setup.zip";
+				return {
+					url: `${base}/${assetName}`,
+					assetName,
+					archiveKind: "msi-zip",
+					downloadBytes: 7_603_505,
+					downloadSha256: "fb8cf60289058ee26079f995d2eeea0b21768a742d90c93015afe96e83428830",
+					executableBytes: 19_637_680,
+					executableSha256: "b2d865ee505e842d22ceca5493a872efa893a79b079a7a8ee2bd3aa5343a5c41",
+				};
+			}
+			if (plat === "darwin" && architecture === "arm64") {
+				const assetName = "cpolar-stable-darwin-arm64.tar.gz";
+				return {
+					url: `${base}/${assetName}`,
+					assetName,
+					downloadBytes: 7_224_329,
+					downloadSha256: "08a5f5e708b01576efa453419d0844cbe7fd8ffd4cd9d515edc654defffd19b9",
+					executableBytes: 19_764_592,
+					executableSha256: "77bb1442b74840e071fd9ac66436a47869ef9b385216a075687f5d5cac6d41d3",
+				};
+			}
+			if (plat === "darwin" && architecture === "x64") {
+				const assetName = "cpolar-stable-darwin-amd64.tar.gz";
+				return {
+					url: `${base}/${assetName}`,
+					assetName,
+					downloadBytes: 7_520_764,
+					downloadSha256: "66b4f20558de0de6fe9c2c9c0495aecb71dcbbf73ed830021a3adc0a89120b0c",
+					executableBytes: 19_379_664,
+					executableSha256: "64889b816d82b98953d88bcce4e9056791d291ca7b07db819f4c5f1ee3f9a32d",
+				};
+			}
+			if (plat === "linux" && architecture === "arm64") {
+				const assetName = "cpolar-stable-linux-arm64.tar.gz";
+				return {
+					url: `${base}/${assetName}`,
+					assetName,
+					downloadBytes: 6_855_666,
+					downloadSha256: "8a61a97983f18ae5ffb4b8bac4c9b3d8e2399a6ee101844e7b0b30d7f326157c",
+					executableBytes: 19_017_169,
+					executableSha256: "8d76a1b7e518df45f387f107c7a428079c67ecd9b971a2915c53b947ea9b443a",
+				};
+			}
+			if (plat === "linux" && architecture === "x64") {
+				const assetName = "cpolar-stable-linux-amd64.tar.gz";
+				return {
+					url: `${base}/${assetName}`,
+					assetName,
+					downloadBytes: 7_404_781,
+					downloadSha256: "5cd3320c4369928ccb509c4f5fa2ec3b86151ead77e1b77c1694aa64c43e32e7",
+					executableBytes: 19_328_632,
+					executableSha256: "c076e1109372a3f88031841c5989030e49b6871b54aee3260c796da9122dec05",
+				};
+			}
+			return null;
+		},
+	},
+	cloudflared: {
+		name: "cloudflared",
+		repo: "cloudflare/cloudflared",
+		binaryName: "cloudflared",
+		tagPrefix: "",
+		getAssetName: (_version, plat, architecture) => {
+			if (plat === "win32") {
+				return architecture === "ia32" ? "cloudflared-windows-386.exe" : "cloudflared-windows-amd64.exe";
+			}
+			if (plat === "darwin") {
+				return architecture === "arm64" ? "cloudflared-darwin-arm64.tgz" : "cloudflared-darwin-amd64.tgz";
+			}
+			if (plat === "linux") {
+				return architecture === "arm64" ? "cloudflared-linux-arm64" : "cloudflared-linux-amd64";
+			}
+			return null;
+		},
+	},
+	ngrok: {
+		name: "ngrok",
+		binaryName: "ngrok",
+		getDirectDownload: (plat, architecture) => {
+			if (plat === "win32") {
+				const assetName = "ngrok-v3-stable-windows-amd64.zip";
+				return { url: `https://bin.equinox.io/c/bNyj1mQVY4c/${assetName}`, assetName };
+			}
+			if (plat === "darwin") {
+				const archStr = architecture === "arm64" ? "arm64" : "amd64";
+				const assetName = `ngrok-v3-stable-darwin-${archStr}.zip`;
+				return { url: `https://bin.equinox.io/c/bNyj1mQVY4c/${assetName}`, assetName };
+			}
+			if (plat === "linux") {
+				const archStr = architecture === "arm64" ? "arm64" : "amd64";
+				const assetName = `ngrok-v3-stable-linux-${archStr}.tgz`;
+				return { url: `https://bin.equinox.io/c/bNyj1mQVY4c/${assetName}`, assetName };
+			}
+			return null;
+		},
+	},
 };
 
 // CLI packages installed via uv/pip
@@ -146,7 +264,7 @@ const PYTHON_TOOLS: Record<string, PythonPackageToolConfig> = {
 	},
 };
 
-export type ToolName = "sd" | "sg" | "yt-dlp" | "trafilatura";
+export type ToolName = "sd" | "sg" | "yt-dlp" | "trafilatura" | "cpolar" | "cloudflared" | "ngrok";
 
 // Get the path to a tool (system-wide or in our tools dir)
 export function getToolPath(tool: ToolName): string | null {
@@ -198,6 +316,7 @@ export async function downloadFile(url: string, dest: string, signal?: AbortSign
 	let response: Response;
 	try {
 		response = await fetch(url, {
+			headers: { "User-Agent": USER_AGENT },
 			signal: downloadSignal,
 		});
 		if (!response.ok) {
@@ -214,6 +333,66 @@ export async function downloadFile(url: string, dest: string, signal?: AbortSign
 	}
 }
 
+/** Return true if a MusePi-managed binary for `tool` exists in TOOLS_DIR. */
+export function isManagedToolInstalled(tool: ToolName): boolean {
+	const config = TOOLS[tool];
+	if (!config) return false;
+	const localPath = path.join(TOOLS_DIR, config.binaryName + (os.platform() === "win32" ? ".exe" : ""));
+	return fs.existsSync(localPath);
+}
+
+/** Remove a MusePi-managed binary from TOOLS_DIR (never touches system PATH). */
+export async function removeManagedTool(tool: ToolName): Promise<boolean> {
+	const config = TOOLS[tool];
+	if (!config) return false;
+	const localPath = path.join(TOOLS_DIR, config.binaryName + (os.platform() === "win32" ? ".exe" : ""));
+	if (!fs.existsSync(localPath)) return false;
+	await fs.promises.rm(localPath, { force: true });
+	return true;
+}
+
+function findExtractedBinary(rootDir: string, targetFilename: string): string | null {
+	const lowerTarget = targetFilename.toLowerCase();
+	const queue: string[] = [rootDir];
+	while (queue.length > 0) {
+		const current = queue.shift()!;
+		let entries: fs.Dirent[];
+		try {
+			entries = fs.readdirSync(current, { withFileTypes: true });
+		} catch {
+			continue;
+		}
+		for (const entry of entries) {
+			const full = path.join(current, entry.name);
+			if (entry.isDirectory()) {
+				queue.push(full);
+			} else if (entry.name.toLowerCase() === lowerTarget) {
+				return full;
+			}
+		}
+	}
+	return null;
+}
+
+async function verifyFileIntegrity(
+	filePath: string,
+	label: string,
+	expectedBytes?: number,
+	expectedSha256?: string,
+): Promise<void> {
+	if (expectedBytes === undefined && expectedSha256 === undefined) return;
+	const data = await fs.promises.readFile(filePath);
+	if (expectedBytes !== undefined && data.byteLength !== expectedBytes) {
+		throw new Error(`${label} size mismatch: expected ${expectedBytes} bytes, got ${data.byteLength}`);
+	}
+	if (expectedSha256 !== undefined) {
+		const actualSha = crypto.createHash("sha256").update(data).digest("hex");
+		if (actualSha !== expectedSha256.toLowerCase()) {
+			throw new Error(`${label} SHA-256 verification failed`);
+		}
+	}
+}
+
 // Download and install a tool
 async function downloadTool(tool: ToolName, signal?: AbortSignal): Promise<string> {
 	const config = TOOLS[tool];
@@ -222,25 +401,61 @@ async function downloadTool(tool: ToolName, signal?: AbortSignal): Promise<strin
 	const plat = os.platform();
 	const architecture = os.arch();
 
-	// Get latest version
-	const version = await getLatestVersion(config.repo, signal);
+	let downloadUrl: string;
+	let assetName: string;
+	let isDirectBinary = Boolean(config.isDirectBinary);
+	let archiveKind: "standard" | "msi-zip" = "standard";
+	let downloadBytes: number | undefined;
+	let downloadSha256: string | undefined;
+	let executableBytes: number | undefined;
+	let executableSha256: string | undefined;
 
-	// Get asset name for this platform
-	const assetName = config.getAssetName(version, plat, architecture);
-	if (!assetName) {
-		throw new Error(`Unsupported platform: ${plat}/${architecture}`);
+	if (config.getDirectDownload) {
+		const spec = config.getDirectDownload(plat, architecture);
+		if (!spec) {
+			throw new Error(`Unsupported platform: ${plat}/${architecture}`);
+		}
+		downloadUrl = spec.url;
+		assetName = spec.assetName;
+		if (spec.isDirectBinary !== undefined) isDirectBinary = spec.isDirectBinary;
+		if (spec.archiveKind) archiveKind = spec.archiveKind;
+		downloadBytes = spec.downloadBytes;
+		downloadSha256 = spec.downloadSha256;
+		executableBytes = spec.executableBytes;
+		executableSha256 = spec.executableSha256;
+	} else if (config.repo && config.getAssetName) {
+		const version = await getLatestVersion(config.repo, signal);
+		const resolvedAsset = config.getAssetName(version, plat, architecture);
+		if (!resolvedAsset) {
+			throw new Error(`Unsupported platform: ${plat}/${architecture}`);
+		}
+		assetName = resolvedAsset;
+		downloadUrl = `https://github.com/${config.repo}/releases/download/${config.tagPrefix ?? ""}${version}/${assetName}`;
+	} else {
+		throw new Error(`Tool ${tool} has no download source configured`);
 	}
 
 	// Create tools directory
 	await fs.promises.mkdir(TOOLS_DIR, { recursive: true });
 
-	const downloadUrl = `https://github.com/${config.repo}/releases/download/${config.tagPrefix}${version}/${assetName}`;
 	const binaryExt = plat === "win32" ? ".exe" : "";
 	const binaryPath = path.join(TOOLS_DIR, config.binaryName + binaryExt);
+	const isArchive = /\.(tar\.gz|tgz|zip)$/i.test(assetName);
 
 	// Handle direct binary downloads (no archive extraction needed)
-	if (config.isDirectBinary) {
+	if (isDirectBinary || !isArchive) {
 		await downloadFile(downloadUrl, binaryPath, signal);
+		try {
+			await verifyFileIntegrity(
+				binaryPath,
+				assetName,
+				executableBytes ?? downloadBytes,
+				executableSha256 ?? downloadSha256,
+			);
+		} catch (err) {
+			await fs.promises.rm(binaryPath, { force: true }).catch(() => {});
+			throw err;
+		}
 		if (plat !== "win32") {
 			await fs.promises.chmod(binaryPath, 0o755);
 		}
@@ -255,30 +470,35 @@ async function downloadTool(tool: ToolName, signal?: AbortSignal): Promise<strin
 	const tmp = await TempDir.create("@omp-tools-extract-");
 
 	try {
-		if (!assetName.endsWith(".tar.gz") && !assetName.endsWith(".zip")) {
-			throw new Error(`Unsupported archive format: ${assetName}`);
+		await verifyFileIntegrity(archivePath, assetName, downloadBytes, downloadSha256);
+
+		const expectedName = config.binaryName + binaryExt;
+		let extractedBinary: string | null = null;
+		if (archiveKind === "msi-zip") {
+			if (executableBytes === undefined) {
+				throw new Error(`Missing expected binary size for MSI archive ${assetName}`);
+			}
+			extractedBinary = await extractWindowsMsiZipBinary(archivePath, tmp.path(), expectedName, executableBytes);
+		} else {
+			try {
+				await extractArchive(archivePath, tmp.path());
+			} catch (err) {
+				throw new Error(`Failed to extract ${assetName}: ${err instanceof Error ? err.message : String(err)}`);
+			}
+			extractedBinary = findExtractedBinary(tmp.path(), expectedName);
 		}
 
+		if (!extractedBinary) {
+			throw new Error(`Binary ${expectedName} not found in archive ${assetName}`);
+		}
+
+		await verifyFileIntegrity(extractedBinary, expectedName, executableBytes, executableSha256);
+		await fs.promises.rm(binaryPath, { force: true }).catch(() => {});
 		try {
-			await extractArchive(archivePath, tmp.path());
-		} catch (err) {
-			throw new Error(`Failed to extract ${assetName}: ${err instanceof Error ? err.message : String(err)}`);
-		}
-
-		// Find the binary in extracted files
-		// ast-grep releases the binary directly in the zip, not in a subdirectory
-		let extractedBinary: string;
-		if (tool === "sg") {
-			extractedBinary = path.join(tmp.path(), config.binaryName + binaryExt);
-		} else {
-			const extractedDir = path.join(tmp.path(), assetName.replace(/\.(tar\.gz|zip)$/, ""));
-			extractedBinary = path.join(extractedDir, config.binaryName + binaryExt);
-		}
-
-		if (fs.existsSync(extractedBinary)) {
 			await fs.promises.rename(extractedBinary, binaryPath);
-		} else {
-			throw new Error(`Binary not found in archive: ${extractedBinary}`);
+		} catch {
+			// Cross-device rename fallback (e.g. /tmp on a different mount).
+			await fs.promises.copyFile(extractedBinary, binaryPath);
 		}
 
 		// Make executable (Unix only)
@@ -286,12 +506,24 @@ async function downloadTool(tool: ToolName, signal?: AbortSignal): Promise<strin
 			await fs.promises.chmod(binaryPath, 0o755);
 		}
 	} finally {
-		// Cleanup
-		await tmp.remove();
-		await fs.promises.rm(archivePath, { force: true });
+		// Cleanup — antivirus scanners on Windows can briefly hold staging files;
+		// never let a cleanup EPERM mask a successful install or the original error.
+		try {
+			await tmp.remove();
+		} catch (err) {
+			logger.warn(`Failed to clean up tool staging dir for ${tool}`, {
+				error: err instanceof Error ? err.message : String(err),
+			});
+		}
+		await fs.promises.rm(archivePath, { force: true }).catch(() => {});
 	}
 
 	return binaryPath;
+}
+
+/** Explicitly download and install a managed tool, throwing on error. */
+export async function installTool(tool: ToolName, signal?: AbortSignal): Promise<string> {
+	return await downloadTool(tool, signal);
 }
 
 // Install a Python package via uv (preferred) or pip

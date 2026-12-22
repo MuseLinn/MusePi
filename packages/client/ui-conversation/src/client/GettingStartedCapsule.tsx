@@ -1,4 +1,4 @@
-import { t } from "@musepi/client-core";
+import { SlidingNumber, t } from "@musepi/client-core";
 import { GettingStartedRing } from "@musepi/client-ui-conversation/src/client/GettingStartedPanel";
 import { Icon } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
@@ -73,16 +73,20 @@ export function GettingStartedCapsule({
 				{expanded ? (
 					<>
 						<span className="gui-getting-started-capsule-label">{t("settings.gettingStarted")}</span>
-						<span className="gui-getting-started-capsule-count">{`${done}/${total}`}</span>
+						<span className="gui-getting-started-capsule-count">
+							<SlidingNumber value={done} />/<SlidingNumber value={total} />
+						</span>
 						{streakText ? <span className="gui-getting-started-capsule-streak">{streakText}</span> : null}
 					</>
 				) : (
 					<>
-						<span className="gui-getting-started-capsule-count">{`${done}/${total}`}</span>
+						<span className="gui-getting-started-capsule-count">
+							<SlidingNumber value={done} />/<SlidingNumber value={total} />
+						</span>
 						{streakCurrent >= 1 ? (
 							<span className="gui-getting-started-capsule-streak">
 								<Icon name="calendar-schedule" className="h-2.5 w-2.5" />
-								{streakCurrent}
+								<SlidingNumber value={streakCurrent} />
 							</span>
 						) : null}
 					</>

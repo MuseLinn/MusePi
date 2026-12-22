@@ -65,7 +65,7 @@ function MockAgentIsland({ showAvatar = true }: { showAvatar?: boolean }): React
 	return (
 		<div className="gui-effect-preview-identity">
 			<div
-				className="gui-agent-island-body"
+				className="gui-agent-island-body gui-liquid-glass gui-pane-regular"
 				style={{ position: "relative", left: "auto", top: "auto", transform: "none" }}
 			>
 				<div className="gui-agent-island" data-agent-status="idle" data-agent-role={role.id} title={displayName}>

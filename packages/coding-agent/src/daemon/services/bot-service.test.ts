@@ -680,6 +680,45 @@ describe("BotService model write notification", () => {
 	});
 });
 
+describe("BotService codeMode persistence & notification", () => {
+	it("persists, updates, clears, validates codeMode and notifies on change", () => {
+		const notified: string[] = [];
+		const service = new BotService(tempAgentDir(), {
+			...fakeHost().deps,
+			onBotCodeModeWritten: botId => {
+				notified.push(botId);
+			},
+		});
+		service.upsert({ id: "marvin", name: "Marvin", codeMode: "code-only" });
+		expect(service.get({ id: "marvin" })?.codeMode).toBe("code-only");
+		expect(notified).toEqual(["marvin"]);
+
+		// Same codeMode resent by a rename-shaped upsert: no notification.
+		service.upsert({ id: "marvin", name: "Marvin II", codeMode: "code-only" });
+		expect(service.get({ id: "marvin" })?.codeMode).toBe("code-only");
+		expect(notified).toEqual(["marvin"]);
+
+		// Switching to hybrid persists and notifies.
+		service.upsert({ id: "marvin", name: "Marvin II", codeMode: "hybrid" });
+		expect(service.get({ id: "marvin" })?.codeMode).toBe("hybrid");
+		expect(notified).toEqual(["marvin", "marvin"]);
+
+		// Omitting codeMode clears back to inherit-default and notifies.
+		service.upsert({ id: "marvin", name: "Marvin II" });
+		expect(service.get({ id: "marvin" })?.codeMode).toBeUndefined();
+		expect(notified).toEqual(["marvin", "marvin", "marvin"]);
+
+		// Legacy booleans normalize via parseBotCodeMode.
+		service.upsert({ id: "marvin", name: "Marvin II", codeMode: true });
+		expect(service.get({ id: "marvin" })?.codeMode).toBe("hybrid");
+
+		// Invalid values are refused rather than silently dropped.
+		expect(() => service.upsert({ id: "marvin", name: "Marvin II", codeMode: "bogus" })).toThrow(
+			/codeMode must be one of/,
+		);
+	});
+});
+
 describe("BotService duplicate", () => {
 	it("copies the identity and persona but no marks and no workspace", async () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));

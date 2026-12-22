@@ -60,9 +60,31 @@ export function McpAppFrame({
 	const [initialized, setInitialized] = useState(false);
 	const [height, setHeight] = useState<number>(surface === "inline" ? MCP_APP_INLINE_FALLBACK_HEIGHT_PX : 480);
 	const [displayMode, setDisplayMode] = useState<MCPAppDisplayMode>(surface === "inline" ? "inline" : "fullscreen");
+	const [themeRevision, setThemeRevision] = useState(0);
+
+	// Re-read host theme tokens whenever light/dark mode or theme classes change
+	// so mounted MCP App iframes receive `ui/notifications/host-context-changed`.
+	useEffect(() => {
+		if (typeof document === "undefined" || typeof window === "undefined") return;
+		const bump = () => setThemeRevision(v => v + 1);
+		const observer = new MutationObserver(bump);
+		observer.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ["data-theme", "class", "style"],
+		});
+		const mql = window.matchMedia?.("(prefers-color-scheme: dark)");
+		mql?.addEventListener?.("change", bump);
+		return () => {
+			observer.disconnect();
+			mql?.removeEventListener?.("change", bump);
+		};
+	}, []);
 
 	const sandboxedHtml = useMemo(() => injectMCPAppCspMeta(html), [html]);
-	const hostContext = useMemo(() => readMCPAppHostContext(surface, displayMode), [surface, displayMode]);
+	const hostContext = useMemo(() => {
+		void themeRevision;
+		return readMCPAppHostContext(surface, displayMode);
+	}, [surface, displayMode, themeRevision]);
 
 	// Keep latest callbacks/context in refs so the message listener never re-binds.
 	const callbacksRef = useRef(callbacks);
@@ -138,6 +160,8 @@ export function McpAppFrame({
 
 	const label = title?.trim() || `${serverName}/${toolName}`;
 	const isInline = surface === "inline";
+	const isAuxPane = surface === "aux_pane";
+	const showHeader = !isAuxPane || Boolean(onRefresh);
 
 	return (
 		<div
@@ -147,75 +171,63 @@ export function McpAppFrame({
 				flexDirection: "column",
 				width: "100%",
 				height: isInline ? "auto" : "100%",
-				border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
-				borderRadius: isInline ? "10px" : "8px",
+				border: isAuxPane ? "none" : "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
+				borderRadius: isAuxPane ? 0 : isInline ? "10px" : "8px",
 				overflow: "hidden",
 				background: "transparent",
 			}}
 		>
-			<div
-				style={{
-					display: "flex",
-					alignItems: "center",
-					justifyContent: "space-between",
-					gap: "8px",
-					padding: "6px 10px",
-					borderBottom: "1px solid var(--color-border, rgba(128, 128, 128, 0.16))",
-					fontSize: "12px",
-					lineHeight: "16px",
-					color: "var(--color-text-muted, inherit)",
-				}}
-			>
-				<span
+			{showHeader ? (
+				<div
 					style={{
-						overflow: "hidden",
-						textOverflow: "ellipsis",
-						whiteSpace: "nowrap",
-						fontWeight: 500,
-						color: "var(--color-text, inherit)",
+						display: "flex",
+						alignItems: "center",
+						justifyContent: isAuxPane ? "flex-end" : "space-between",
+						gap: "8px",
+						padding: isAuxPane ? "4px 8px" : "6px 10px",
+						borderBottom: "1px solid var(--color-border, rgba(128, 128, 128, 0.14))",
+						fontSize: "12px",
+						lineHeight: "16px",
+						color: "var(--color-text-muted, inherit)",
 					}}
 				>
-					{label}
-				</span>
-				<div style={{ display: "flex", alignItems: "center", gap: "4px", flexShrink: 0 }}>
-					{onRefresh ? (
-						<button
-							type="button"
-							onClick={onRefresh}
-							aria-label={t("tools.mcpAppsRefresh")}
+					{!isAuxPane ? (
+						<span
 							style={{
-								background: "transparent",
-								border: "none",
-								color: "var(--color-text-muted, inherit)",
-								cursor: "pointer",
-								padding: "2px 6px",
-								borderRadius: "6px",
-								fontSize: "12px",
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+								whiteSpace: "nowrap",
+								fontWeight: 500,
+								color: "var(--color-text, inherit)",
 							}}
 						>
-							{t("tools.mcpAppsRefresh")}
-						</button>
+							{label}
+						</span>
 					) : null}
-					{isInline && onOpenInSidePane ? (
-						<button
-							type="button"
-							onClick={onOpenInSidePane}
-							aria-label={t("tools.mcpAppOpenInSidebar")}
-							style={{
-								background: "transparent",
-								border: "none",
-								color: "var(--color-text-muted, inherit)",
-								cursor: "pointer",
-								padding: "2px 6px",
-								borderRadius: "6px",
-								fontSize: "12px",
-							}}
-						>
-							{t("tools.mcpAppOpenInSidebar")}
-						</button>
-					) : null}
+					<div style={{ display: "flex", alignItems: "center", gap: "4px", flexShrink: 0 }}>
+						{onRefresh ? (
+							<button
+								type="button"
+								className="gui-mcp-app-btn"
+								onClick={onRefresh}
+								aria-label={t("tools.mcpAppsRefresh")}
+							>
+								{t("tools.mcpAppsRefresh")}
+							</button>
+						) : null}
+						{isInline && onOpenInSidePane ? (
+							<button
+								type="button"
+								className="gui-mcp-app-btn"
+								onClick={onOpenInSidePane}
+								aria-label={t("tools.mcpAppOpenInSidebar")}
+							>
+								{t("tools.mcpAppOpenInSidebar")}
+							</button>
+						) : null}
+					</div>
 				</div>
-			</div>
+			) : null}
 			<iframe
 				ref={iframeRef}
 				title={label}

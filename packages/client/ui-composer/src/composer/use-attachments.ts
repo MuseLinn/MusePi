@@ -8,7 +8,12 @@ import {
 	resizeImageDataUrl,
 } from "@musepi/client-core/src/lib/image-resize";
 import { parseSketchScene, type SketchScene, sceneHasImage } from "@musepi/client-core/src/lib/sketch-scene";
-import { type AddToChatFile, registerAddToChatFiles } from "@musepi/client-ui-composer/src/composer/add-to-chat";
+import {
+	type AddToChatFile,
+	type AddToChatImage,
+	registerAddToChatFiles,
+	registerAddToChatImages,
+} from "@musepi/client-ui-composer/src/composer/add-to-chat";
 import { ordinalMentionLabel } from "@musepi/client-ui-composer/src/composer/mention-token";
 import type { AttachmentPutResult } from "@musepi/pi-wire";
 import { useEffect, useRef, useState } from "react";
@@ -549,6 +554,23 @@ export function useAttachments(
 		setAttachments(prev => [...prev, chip]);
 		return ordinalMentionLabel("file", ordinal);
 	};
+	const addImageDataUrl = async (image: AddToChatImage): Promise<boolean> => {
+		const added = await addFiles([dataUrlToFile(image.dataUrl, image.name)]);
+		const first = added[0];
+		if (!first) return false;
+		if (image.scene) {
+			setAttachments(prev => markSketchChip(prev, first.name, image.scene));
+		}
+		return true;
+	};
+	const addImageDataUrlRef = useRef(addImageDataUrl);
+	addImageDataUrlRef.current = addImageDataUrl;
+	useEffect(() => {
+		return registerAddToChatImages(setAttachments, {
+			addImageDataUrl: image => addImageDataUrlRef.current(image),
+		});
+	}, [setAttachments]);
+
 	// Publish the capability to the file menu. Only this intake (session mode,
 	// or the shared entry's intake while a session is live) may stage; the
 	// effect withdraws on unmount so the menu cannot target a dead composer.

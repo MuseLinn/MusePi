@@ -40,6 +40,7 @@ import {
 	resolveInCwd,
 	writeWorkspaceFile,
 } from "../daemon/fs-ops.js";
+import { AttachmentService } from "../daemon/services/attachment-service.js";
 import { t } from "../i18n/index.js";
 import type { InteractiveModeContext } from "../modes/types";
 import { AgentLifecycleManager } from "../registry/agent-lifecycle";
@@ -1347,6 +1348,22 @@ export class CollabHost {
 			// method here: no disk, no session state, no peer bookkeeping.
 			case "ping":
 				return { pong: Date.now() };
+			case "attachment.stat": {
+				const attachments = new AttachmentService();
+				return await attachments.stat(p as { hash?: string });
+			}
+			case "attachment.get": {
+				const attachments = new AttachmentService();
+				const rawLimit = typeof p.limit === "number" && Number.isFinite(p.limit) ? p.limit : 512 * 1024;
+				// Cap each page to 512 KiB decoded (~683 KiB base64) so the JSON +
+				// AES-GCM frame fits cleanly through strict proxies (e.g. cpolar).
+				const limit = Math.max(1, Math.min(Math.floor(rawLimit), 512 * 1024));
+				return await attachments.get({
+					hash: typeof p.hash === "string" ? p.hash : undefined,
+					offset: typeof p.offset === "number" ? p.offset : undefined,
+					limit,
+				});
+			}
 			case "board.list":
 				return { boards: readBoards() };
 			case "board.save": {

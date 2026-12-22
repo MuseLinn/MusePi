@@ -70,8 +70,28 @@ type ScheduleTrigger =
 	| { kind: "schedule"; schedule: CronSchedule }
 	| { kind: "watch"; watch: WatchSpec; everyMinutes: number; suppressNote?: boolean }
 	| { kind: "chat"; fromBotId?: string; channel?: string; contains?: string[]; where?: Record<string, string[]> }
-	| { kind: "git"; contains?: string[]; where?: Record<string, string[]> }
-	| { kind: "webhook"; contains?: string[]; where?: Record<string, string[]> };
+	| {
+			kind: "channel";
+			channel?: string;
+			chat?: string;
+			sender?: string;
+			contains?: string[];
+			regex?: string;
+			where?: Record<string, string[]>;
+	  }
+	| {
+			kind: "mail";
+			account?: string;
+			mailbox?: string;
+			from?: string;
+			subject?: string;
+			contains?: string[];
+			regex?: string;
+			where?: Record<string, string[]>;
+			everyMinutes: number;
+	  }
+	| { kind: "git"; contains?: string[]; regex?: string; where?: Record<string, string[]> }
+	| { kind: "webhook"; contains?: string[]; regex?: string; where?: Record<string, string[]> };
 
 interface CronTask {
 	id: string;
@@ -309,11 +329,31 @@ function triggersLabel(task: CronTask): string {
 							]
 								.filter(Boolean)
 								.join(" · ") || t("settings.scheduledTriggerByChat")
-						: trigger.kind === "git"
-							? (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByGit"))
-							: trigger.kind === "webhook"
-								? (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByWebhook"))
-								: "",
+						: trigger.kind === "channel"
+							? [
+									trigger.channel ?? null,
+									trigger.chat ? `chat ${trigger.chat}` : null,
+									trigger.sender ? `from ${trigger.sender}` : null,
+									...(trigger.contains?.length ? [trigger.contains.slice(0, 3).join(" · ")] : []),
+									...(trigger.regex ? [`/${trigger.regex}/`] : []),
+								]
+									.filter(Boolean)
+									.join(" · ") || t("settings.scheduledTriggerByChannel")
+							: trigger.kind === "mail"
+								? [
+										trigger.mailbox ?? "INBOX",
+										trigger.from ?? null,
+										trigger.subject ?? null,
+										...(trigger.contains?.length ? [trigger.contains.slice(0, 3).join(" · ")] : []),
+										...(trigger.regex ? [`/${trigger.regex}/`] : []),
+									]
+										.filter(Boolean)
+										.join(" · ")
+								: trigger.kind === "git"
+									? (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByGit"))
+									: trigger.kind === "webhook"
+										? (trigger.contains?.join(" · ") ?? t("settings.scheduledTriggerByWebhook"))
+										: "",
 		)
 		.join(" · ");
 	return task.endsAt !== undefined && Date.now() > task.endsAt ? `${base} · ${t("settings.scheduledEnded")}` : base;
@@ -354,6 +394,8 @@ export function runSourceLabel(trigger: string | undefined): string | null {
 		if (sub === "http") return t("settings.scheduledWatchHttp");
 		return trigger;
 	}
+	if (trigger.startsWith("channel:")) return t("settings.scheduledTriggerByChannel");
+	if (trigger === "mail") return t("settings.scheduledTriggerByMail");
 	if (trigger.startsWith("schedule")) return t("settings.scheduledTriggerBySchedule");
 	return trigger;
 }
@@ -1596,13 +1638,50 @@ function chatTriggerValid(t: ScheduleTrigger): boolean {
 	);
 }
 
+function channelTriggerValid(t: ScheduleTrigger): boolean {
+	if (t.kind !== "channel") return true;
+	// At least one condition must narrow the fire — an unconditional channel
+	// trigger would run on every message on every connected channel.
+	const regexOk = !t.regex?.trim() || regexCompiles(t.regex);
+	return (
+		regexOk &&
+		Boolean(
+			t.channel?.trim() ||
+				t.chat?.trim() ||
+				t.sender?.trim() ||
+				t.contains?.some(phrase => phrase.trim() !== "") ||
+				t.regex?.trim() ||
+				(t.where && Object.keys(t.where).length > 0),
+		)
+	);
+}
+
+function mailTriggerValid(t: ScheduleTrigger): boolean {
+	if (t.kind !== "mail") return true;
+	if (t.regex?.trim() && !regexCompiles(t.regex)) return false;
+	return Number.isFinite(t.everyMinutes) && t.everyMinutes >= 5 && t.everyMinutes <= 1440;
+}
+
+function regexCompiles(source: string): boolean {
+	try {
+		new RegExp(source.trim(), "i");
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 function inboundTriggerValid(t: ScheduleTrigger): boolean {
 	if (t.kind !== "git" && t.kind !== "webhook") return true;
 	// At least one condition must narrow the fire — an unconditional inbound
 	// trigger would run on every verified delivery.
-	return Boolean(
-		t.contains?.some(phrase => phrase.trim() !== "") ||
-			(t.where && Object.values(t.where).some(values => values.some(v => v.trim() !== ""))),
+	return (
+		(!t.regex?.trim() || regexCompiles(t.regex)) &&
+		Boolean(
+			t.contains?.some(phrase => phrase.trim() !== "") ||
+				t.regex?.trim() ||
+				(t.where && Object.values(t.where).some(values => values.some(v => v.trim() !== ""))),
+		)
 	);
 }
 
@@ -1619,7 +1698,11 @@ function triggersValid(triggers: readonly ScheduleTrigger[]): boolean {
 				? watchTriggerValid(t)
 				: t.kind === "chat"
 					? chatTriggerValid(t)
-					: inboundTriggerValid(t),
+					: t.kind === "channel"
+						? channelTriggerValid(t)
+						: t.kind === "mail"
+							? mailTriggerValid(t)
+							: inboundTriggerValid(t),
 	);
 }
 
@@ -2027,11 +2110,15 @@ export function CronEditor({
 														? t("settings.scheduledTriggerBySchedule")
 														: trigger.kind === "chat"
 															? t("settings.scheduledTriggerByChat")
-															: trigger.kind === "git"
-																? t("settings.scheduledTriggerByGit")
-																: trigger.kind === "webhook"
-																	? t("settings.scheduledTriggerByWebhook")
-																	: t("settings.scheduledTriggerByWatch")}
+															: trigger.kind === "channel"
+																? t("settings.scheduledTriggerByChannel")
+																: trigger.kind === "mail"
+																	? t("settings.scheduledTriggerByMail")
+																	: trigger.kind === "git"
+																		? t("settings.scheduledTriggerByGit")
+																		: trigger.kind === "webhook"
+																			? t("settings.scheduledTriggerByWebhook")
+																			: t("settings.scheduledTriggerByWatch")}
 												</span>
 												<span className="gui-cron-trigger-summary">
 													{trigger.kind === "schedule"
@@ -2064,7 +2151,31 @@ export function CronEditor({
 																		(trigger.kind === "git"
 																			? t("settings.scheduledTriggerByGit")
 																			: t("settings.scheduledTriggerByWebhook"))
-																	: t("settings.scheduledTriggerByWatch")}
+																	: trigger.kind === "channel"
+																		? [
+																				trigger.channel ?? null,
+																				trigger.chat ?? null,
+																				trigger.sender ?? null,
+																				...(trigger.contains?.length
+																					? [trigger.contains.slice(0, 3).join(" · ")]
+																					: []),
+																				...(trigger.regex ? [`/${trigger.regex}/`] : []),
+																			]
+																				.filter(Boolean)
+																				.join(" · ") || t("settings.scheduledTriggerByChannel")
+																		: trigger.kind === "mail"
+																			? [
+																					trigger.mailbox ?? "INBOX",
+																					trigger.from ?? null,
+																					trigger.subject ?? null,
+																					...(trigger.contains?.length
+																						? [trigger.contains.slice(0, 3).join(" · ")]
+																						: []),
+																					...(trigger.regex ? [`/${trigger.regex}/`] : []),
+																				]
+																					.filter(Boolean)
+																					.join(" · ") || t("settings.scheduledTriggerByMail")
+																			: t("settings.scheduledTriggerByWatch")}
 												</span>
 											</button>
 											<button
@@ -2359,6 +2470,24 @@ export function CronEditor({
 										className="gui-btn gui-scheduled-new"
 										data-cron-git-add=""
 										onClick={() => addTrigger({ kind: "git" })}
+									>
+										{t("settings.scheduledTriggerAdd")}
+									</button>
+									<div className="gui-cron-trigger-menu-group">{t("settings.scheduledTriggerByChannel")}</div>
+									<button
+										type="button"
+										className="gui-btn gui-scheduled-new"
+										data-cron-channel-add=""
+										onClick={() => addTrigger({ kind: "channel" })}
+									>
+										{t("settings.scheduledTriggerAdd")}
+									</button>
+									<div className="gui-cron-trigger-menu-group">{t("settings.scheduledTriggerByMail")}</div>
+									<button
+										type="button"
+										className="gui-btn gui-scheduled-new"
+										data-cron-mail-add=""
+										onClick={() => addTrigger({ kind: "mail", everyMinutes: 15 })}
 									>
 										{t("settings.scheduledTriggerAdd")}
 									</button>
@@ -2667,6 +2796,234 @@ export function CronEditor({
 											</div>
 										</>
 									)}
+									{sel?.kind === "channel" && (
+										<>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-channel-kind`}>
+													{t("settings.scheduledChannelKind")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-channel-kind`}
+													className="gui-task-input"
+													data-cron-channel-kind-edit=""
+													value={sel.channel ?? ""}
+													placeholder={t("settings.scheduledChannelKindPlaceholder")}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															channel: e.target.value || undefined,
+														})
+													}
+												/>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-channel-chat`}>
+													{t("settings.scheduledChannelChat")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-channel-chat`}
+													className="gui-task-input"
+													data-cron-channel-chat-edit=""
+													value={sel.chat ?? ""}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															chat: e.target.value || undefined,
+														})
+													}
+												/>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-channel-sender`}>
+													{t("settings.scheduledChannelSender")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-channel-sender`}
+													className="gui-task-input"
+													data-cron-channel-sender-edit=""
+													value={sel.sender ?? ""}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															sender: e.target.value || undefined,
+														})
+													}
+												/>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-channel-contains`}>
+													{t("settings.scheduledChatContains")}
+												</CronLabel>
+												<textarea
+													id={`${fieldId}-channel-contains`}
+													className="gui-task-input gui-cron-textarea gui-cron-textarea--code"
+													rows={2}
+													data-cron-channel-contains-edit=""
+													value={(sel.contains ?? []).join("\n")}
+													onChange={e => {
+														const phrases = e.target.value
+															.split("\n")
+															.map(line => line.trim())
+															.filter(Boolean)
+															.slice(0, 10);
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															contains: phrases.length ? phrases : undefined,
+														});
+													}}
+												/>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-channel-regex`}>
+													{t("settings.scheduledChannelRegex")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-channel-regex`}
+													className="gui-task-input"
+													data-cron-channel-regex-edit=""
+													value={sel.regex ?? ""}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															regex: e.target.value.trim() || undefined,
+														})
+													}
+												/>
+											</div>
+										</>
+									)}
+									{sel?.kind === "mail" && (
+										<>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-mail-account`}>
+													{t("settings.scheduledMailAccount")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-mail-account`}
+													className="gui-task-input"
+													data-cron-mail-account-edit=""
+													value={sel.account ?? ""}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															account: e.target.value || undefined,
+														})
+													}
+												/>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-mail-mailbox`}>
+													{t("settings.scheduledMailMailbox")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-mail-mailbox`}
+													className="gui-task-input"
+													data-cron-mail-mailbox-edit=""
+													placeholder="INBOX"
+													value={sel.mailbox ?? ""}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															mailbox: e.target.value.trim() || undefined,
+														})
+													}
+												/>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-mail-from`}>
+													{t("settings.scheduledMailFrom")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-mail-from`}
+													className="gui-task-input"
+													data-cron-mail-from-edit=""
+													value={sel.from ?? ""}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															from: e.target.value || undefined,
+														})
+													}
+												/>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-mail-subject`}>
+													{t("settings.scheduledMailSubject")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-mail-subject`}
+													className="gui-task-input"
+													data-cron-mail-subject-edit=""
+													value={sel.subject ?? ""}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															subject: e.target.value || undefined,
+														})
+													}
+												/>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-mail-contains`}>
+													{t("settings.scheduledChatContains")}
+												</CronLabel>
+												<textarea
+													id={`${fieldId}-mail-contains`}
+													className="gui-task-input gui-cron-textarea gui-cron-textarea--code"
+													rows={2}
+													data-cron-mail-contains-edit=""
+													value={(sel.contains ?? []).join("\n")}
+													onChange={e => {
+														const phrases = e.target.value
+															.split("\n")
+															.map(line => line.trim())
+															.filter(Boolean)
+															.slice(0, 10);
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															contains: phrases.length ? phrases : undefined,
+														});
+													}}
+												/>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-mail-regex`}>
+													{t("settings.scheduledChannelRegex")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-mail-regex`}
+													className="gui-task-input"
+													data-cron-mail-regex-edit=""
+													value={sel.regex ?? ""}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															regex: e.target.value.trim() || undefined,
+														})
+													}
+												/>
+											</div>
+											<div className="gui-cron-field gui-cron-every-field">
+												<CronLabel htmlFor={`${fieldId}-mail-every`}>
+													{t("settings.scheduledEveryMinutes")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-mail-every`}
+													className="gui-task-input"
+													type="number"
+													min={5}
+													max={1440}
+													value={sel.everyMinutes}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															everyMinutes: Number(e.target.value) || 15,
+														})
+													}
+												/>
+											</div>
+										</>
+									)}
 									{(sel?.kind === "webhook" || sel?.kind === "git") && (
 										<>
 											<div className="gui-cron-field">
@@ -2694,6 +3051,23 @@ export function CronEditor({
 													}}
 													placeholder={t("settings.scheduledChatContains")}
 													aria-label={t("settings.scheduledChatContains")}
+												/>
+											</div>
+											<div className="gui-cron-field">
+												<CronLabel htmlFor={`${fieldId}-inbound-regex`}>
+													{t("settings.scheduledChannelRegex")}
+												</CronLabel>
+												<input
+													id={`${fieldId}-inbound-regex`}
+													className="gui-task-input"
+													data-cron-inbound-regex-edit=""
+													value={sel.regex ?? ""}
+													onChange={e =>
+														patchTriggerAt(triggers.indexOf(sel), {
+															...sel,
+															regex: e.target.value.trim() || undefined,
+														})
+													}
 												/>
 											</div>
 											{sel.kind === "git" && (

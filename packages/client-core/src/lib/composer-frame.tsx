@@ -2,7 +2,7 @@ import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { closestCenter, DndContext, PointerSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ImageLightbox, SpotlightCard, t, unmarkImageOrigin, veilImageOrigin } from "@musepi/client-core";
+import { ImageLightbox, SpotlightCard, t, unmarkImageOrigin } from "@musepi/client-core";
 import {
 	morphSurfaceBack,
 	morphSurfaceFrom,
@@ -768,15 +768,23 @@ export function ComposerFrame({
 		const trigger = chipEl(id);
 		const stage = document.querySelector<HTMLElement>("[data-image-stage]");
 		if (trigger && stage && vtAllowed) {
-			// Origin restore rides the transition landing (see Transcript).
-			const shownSrc = prev.items[prev.index]?.src;
-			morphSurfaceBack(stage, trigger, "composer-image", () => setPreview(null), {
-				surfaceOnly: true,
-				onFinished: () => {
-					veilImageOrigin(trigger, shownSrc);
-					unmarkImageOrigin();
+			// Restore the origin inside the VT update so the new snapshot
+			// captures the visible thumbnail rather than a hidden hole.
+			morphSurfaceBack(
+				stage,
+				trigger,
+				"composer-image",
+				() => {
+					unmarkImageOrigin(trigger);
+					setPreview(null);
 				},
-			});
+				{
+					surfaceOnly: true,
+					onFinished: () => {
+						unmarkImageOrigin();
+					},
+				},
+			);
 			return;
 		}
 		// VT path without a flight partner: the lightbox exits immediately

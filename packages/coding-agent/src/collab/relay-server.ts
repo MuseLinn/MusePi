@@ -39,9 +39,12 @@
  * any text frames from a client are ignored.
  */
 import { createHash } from "node:crypto";
+import * as fs from "node:fs";
 import type { AddressInfo } from "node:net";
 import * as net from "node:net";
+import * as path from "node:path";
 import * as tls from "node:tls";
+import * as zlib from "node:zlib";
 import { listenHostFor } from "../daemon/listen-scope";
 import type { RelayControlMessage } from "./protocol";
 import { rewriteEnvelopePeer, unpackEnvelope } from "./protocol";
@@ -310,12 +313,10 @@ export interface RelayServerOptions {
 	/** Extra browser origins accepted on the upgrade, on top of same-origin and the bundled app shells. */
 	allowedOrigins?: string[];
 	maxFrameBytes?: number;
-	/** Serve client-core static files (dist/) on plain HTTP so the same port
-	 *  hosts both the browser UI and the WebSocket relay (LAN/tunnel mode). */
-	// No `staticDir`: the relay serves the join channel only. Every client (desktop
-	// shell, Android, HarmonyOS) ships its own UI, so a served page would have exactly
-	// one consumer — a browser on a device with no app — which is no longer a supported
-	// way in.
+	/** Serve client-core static files (dist/) on plain HTTP/HTTPS so the same
+	 *  port hosts both the mobile-adapted browser client and the WebSocket relay
+	 *  (LAN / cpolar / Cloudflare / ngrok / Tailscale Serve). */
+	staticDir?: string;
 	/** TLS key/cert PEM. When set the server accepts wss:// (and https:// for
 	 *  the static UI); the LAN share uses a self-signed certificate so the
 	 *  browser page runs in a secure context (WebCrypto). */
@@ -538,11 +539,145 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 		else connectionsByIp.set(ip, live - 1);
 	}
 
+	const staticRoot = options.staticDir ? path.resolve(options.staticDir) : null;
+	const staticRootPrefix = staticRoot ? `${staticRoot}${path.sep}` : null;
+	const gzipCache = new Map<string, { mtimeMs: number; size: number; gzip: Buffer }>();
+	const STATIC_MIME: Record<string, string> = {
+		".html": "text/html; charset=utf-8",
+		".js": "text/javascript; charset=utf-8",
+		".mjs": "text/javascript; charset=utf-8",
+		".css": "text/css; charset=utf-8",
+		".json": "application/json; charset=utf-8",
+		".webmanifest": "application/manifest+json; charset=utf-8",
+		".svg": "image/svg+xml",
+		".png": "image/png",
+		".jpg": "image/jpeg",
+		".jpeg": "image/jpeg",
+		".webp": "image/webp",
+		".ico": "image/x-icon",
+		".woff2": "font/woff2",
+		".woff": "font/woff",
+		".txt": "text/plain; charset=utf-8",
+		".map": "application/json; charset=utf-8",
+	};
+	const COMPRESSIBLE_EXTS = new Set([".html", ".js", ".mjs", ".css", ".json", ".webmanifest", ".svg", ".txt", ".map"]);
+
+	function serveStatic(
+		socket: net.Socket,
+		method: string,
+		rawTarget: string,
+		headers: Map<string, string>,
+	): void {
+		if (!staticRoot || !staticRootPrefix) {
+			rejectHttp(socket, 426, "websocket upgrade required");
+			return;
+		}
+		let pathname: string;
+		try {
+			pathname = decodeURIComponent(new URL(rawTarget || "/", "http://localhost").pathname);
+		} catch {
+			rejectHttp(socket, 400, "bad request");
+			return;
+		}
+		// Never serve relay WebSocket paths as static HTML.
+		if (ROOM_PATH_RE.test(pathname)) {
+			rejectHttp(socket, 426, "websocket upgrade required");
+			return;
+		}
+		const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+		let resolved = path.resolve(staticRoot, rel);
+		if (resolved !== staticRoot && !resolved.startsWith(staticRootPrefix)) {
+			rejectHttp(socket, 403, "forbidden");
+			return;
+		}
+		let stat: fs.Stats | null = null;
+		try {
+			stat = fs.statSync(resolved);
+			if (stat.isDirectory()) {
+				resolved = path.join(resolved, "index.html");
+				stat = fs.statSync(resolved);
+			}
+		} catch {
+			// SPA fallback only for extension-less navigation routes.
+			if (!path.extname(rel)) {
+				const fallback = path.join(staticRoot, "index.html");
+				try {
+					stat = fs.statSync(fallback);
+					resolved = fallback;
+				} catch {
+					stat = null;
+				}
+			}
+		}
+		if (!stat || !stat.isFile()) {
+			rejectHttp(socket, 404, "not found");
+			return;
+		}
+
+		const ext = path.extname(resolved).toLowerCase();
+		const contentType = STATIC_MIME[ext] ?? "application/octet-stream";
+		const baseName = path.basename(resolved).toLowerCase();
+		const isVolatile = ext === ".html" || baseName === "sw.js" || ext === ".webmanifest";
+		const cacheControl = isVolatile ? "no-cache" : "public, max-age=31536000, immutable";
+		const acceptEncoding = headers.get("accept-encoding") ?? "";
+		const canGzip =
+			COMPRESSIBLE_EXTS.has(ext) &&
+			stat.size >= 1024 &&
+			/\bgzip\b/i.test(acceptEncoding);
+		const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}${canGzip ? "-gzip" : ""}"`;
+
+		if (headers.get("if-none-match") === etag) {
+			const res = [
+				"HTTP/1.1 304 Not Modified",
+				`ETag: ${etag}`,
+				`Cache-Control: ${cacheControl}`,
+				"Vary: Accept-Encoding",
+				"Connection: close",
+				"",
+				"",
+			].join("\r\n");
+			socket.write(res);
+			socket.end();
+			return;
+		}
+
+		let body: Buffer;
+		if (canGzip) {
+			const cached = gzipCache.get(resolved);
+			if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+				body = cached.gzip;
+			} else {
+				const raw = fs.readFileSync(resolved);
+				body = zlib.gzipSync(raw, { level: 6 });
+				gzipCache.set(resolved, { mtimeMs: stat.mtimeMs, size: stat.size, gzip: body });
+			}
+		} else {
+			body = fs.readFileSync(resolved);
+		}
+
+		const responseHeaders = [
+			"HTTP/1.1 200 OK",
+			`Content-Type: ${contentType}`,
+			`Content-Length: ${body.byteLength}`,
+			`ETag: ${etag}`,
+			`Cache-Control: ${cacheControl}`,
+			"Vary: Accept-Encoding",
+			"X-Content-Type-Options: nosniff",
+			...(canGzip ? ["Content-Encoding: gzip"] : []),
+			"Connection: close",
+			"",
+			"",
+		].join("\r\n");
+		socket.write(responseHeaders);
+		if (method !== "HEAD") socket.write(body);
+		socket.end();
+	}
+
 	function handleRequest(socket: net.Socket, headerText: string, ip: string, gate: ConnectionGate): void {
 		const lines = headerText.split("\r\n");
 		const requestLine = lines[0] ?? "";
 		const [method, target] = requestLine.split(" ");
-		if (method !== "GET") return rejectHttp(socket, 405, "method not allowed");
+		if (method !== "GET" && method !== "HEAD") return rejectHttp(socket, 405, "method not allowed");
 		const headers = new Map<string, string>();
 		for (const line of lines.slice(1)) {
 			const colon = line.indexOf(":");
@@ -551,7 +686,7 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 		}
 		const upgrade = headers.get("upgrade");
 		if (upgrade?.toLowerCase() !== "websocket") {
-			return rejectHttp(socket, 426, "websocket upgrade required");
+			return serveStatic(socket, method, target ?? "/", headers);
 		}
 		const key = headers.get("sec-websocket-key");
 		if (!key) return rejectHttp(socket, 400, "missing sec-websocket-key");

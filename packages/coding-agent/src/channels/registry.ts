@@ -6,6 +6,7 @@ interface PersistedChannel {
 	kind: ChannelKind;
 	config: Record<string, unknown>;
 	enabled: boolean;
+	botId?: string;
 }
 
 /** Channel registry: owns config persistence + adapter lifecycle. One adapter
@@ -52,6 +53,12 @@ export class ChannelRegistry {
 		return adapter;
 	}
 
+	/** Owning bot id for a channel kind, if bound to a specific bot role. */
+	botIdOf(kind: ChannelKind): string | undefined {
+		const id = this.#load().find(c => c.kind === kind)?.botId;
+		return typeof id === "string" && id.trim() ? id.trim() : undefined;
+	}
+
 	/** All kinds with their live status (adapters included even when off). */
 	list(): ChannelStatus[] {
 		const kinds = Object.keys(this.#factories) as ChannelKind[];
@@ -60,16 +67,18 @@ export class ChannelRegistry {
 			const adapter = this.#adapter(kind);
 			if (!adapter) throw new Error(`no adapter factory for ${kind}`);
 			const st = adapter.status();
+			const saved = persisted.get(kind);
 			return {
 				...st,
+				...(saved?.botId ? { botId: saved.botId } : {}),
 				// Merge persisted user config UNDER the live status config:
 				// status() carries runtime fields the GUI renders (wechat qrUrl)
 				// and masks secrets (token → ••••1234); persisted config keeps
 				// raw user input that must never surface over RPC.
 				config: {
-					...(persisted.get(kind)?.config ?? {}),
+					...(saved?.config ?? {}),
 					...st.config,
-					enabled: persisted.get(kind)?.enabled ?? false,
+					enabled: saved?.enabled ?? false,
 				},
 			};
 		});
@@ -102,19 +111,27 @@ export class ChannelRegistry {
 		return Object.keys(this.#factories);
 	}
 
-	/** Persist config for a kind (secrets masked in status, kept raw here). */
-	configure(kind: ChannelKind, config: Record<string, unknown>): void {
+	/** Persist config (and optional bot ownership) for a kind. */
+	configure(kind: ChannelKind, config: Record<string, unknown>, options?: { botId?: string | null }): void {
 		const channels = this.#load();
 		const existing = channels.find(c => c.kind === kind);
+		const hasBotPatch = options !== undefined && "botId" in options;
+		const nextBotId = typeof options?.botId === "string" && options.botId.trim() ? options.botId.trim() : undefined;
 		if (existing) {
 			existing.config = { ...existing.config, ...config };
+			if (hasBotPatch) existing.botId = nextBotId;
 		} else {
-			channels.push({ kind, config, enabled: false });
+			channels.push({
+				kind,
+				config,
+				enabled: false,
+				...(hasBotPatch && nextBotId ? { botId: nextBotId } : {}),
+			});
 		}
 		this.#save(channels);
-		// Reconnect if running so the new config takes effect.
+		// Reconnect if running and credentials/transport config changed.
 		const adapter = this.#adapter(kind);
-		if (adapter && this.#isRunning(kind)) {
+		if (adapter && this.#isRunning(kind) && Object.keys(config).length > 0) {
 			void adapter.stop().catch(() => {});
 			void adapter
 				.configure(config)
@@ -127,17 +144,32 @@ export class ChannelRegistry {
 		return this.#adapters.get(kind)?.status().state !== "off";
 	}
 
-	async start(kind: ChannelKind): Promise<ChannelStatus> {
+	async start(kind: ChannelKind, options?: { botId?: string | null }): Promise<ChannelStatus> {
 		const adapter = this.#adapter(kind);
 		if (!adapter) throw new Error(`unknown channel kind: ${kind}`);
 		const channels = this.#load();
 		const persisted = channels.find(c => c.kind === kind);
 		if (persisted) await adapter.configure(persisted.config);
 		await adapter.start();
-		if (persisted) persisted.enabled = true;
-		else channels.push({ kind, config: {}, enabled: true });
+		const hasBotPatch = options !== undefined && "botId" in options;
+		const nextBotId = typeof options?.botId === "string" && options.botId.trim() ? options.botId.trim() : undefined;
+		if (persisted) {
+			persisted.enabled = true;
+			if (hasBotPatch) persisted.botId = nextBotId;
+		} else {
+			channels.push({
+				kind,
+				config: {},
+				enabled: true,
+				...(hasBotPatch && nextBotId ? { botId: nextBotId } : {}),
+			});
+		}
 		this.#save(channels);
-		return adapter.status();
+		const effectiveBotId = persisted ? persisted.botId : nextBotId;
+		return {
+			...adapter.status(),
+			...(effectiveBotId ? { botId: effectiveBotId } : {}),
+		};
 	}
 
 	/** Merge runtime-acquired credentials into the persisted config WITHOUT

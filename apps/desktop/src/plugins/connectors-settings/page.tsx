@@ -146,6 +146,13 @@ function reportOutcome(
 	pushActionToast({ ...outcome, dedupeKey: `connector:${connectorId}:outcome` });
 }
 
+/** Notify right-panel MCP Apps discovery & file viewers that live servers changed. */
+function notifyMcpServersChanged(): void {
+	if (typeof window !== "undefined") {
+		window.dispatchEvent(new CustomEvent("musepi-mcp-servers-changed"));
+	}
+}
+
 /** The connector row a dialog grows out of, when it is on screen. */
 function connectorRowElement(id: string): HTMLElement | null {
 	return document.querySelector<HTMLElement>(`[data-connector-id="${id}"]`);
@@ -367,6 +374,7 @@ export default function ConnectorsSettingsPage({ rpc, onApplyPrompt }: SlotProps
 					if (result.status === "success") {
 						setCliFlow(null);
 						void load();
+						notifyMcpServersChanged();
 					} else if (result.status === "error") {
 						setError(t("settings.connectorsCliAuthFailed", { error: result.error ?? "" }));
 						setCliFlow(null);
@@ -530,6 +538,7 @@ ${connector.category ?? ""}`.toLowerCase();
 					...(approve ? { approve: true } : {}),
 				});
 				await load();
+				notifyMcpServersChanged();
 				if (result.needsApproval) {
 					setApprovalTarget(connector.id);
 					setApprovalArgs(result.args ?? []);
@@ -643,6 +652,7 @@ ${connector.category ?? ""}`.toLowerCase();
 				setTokenValues({});
 				const result = await rpc.request<ConnectResult>("connectors.connect", { id: connector.id });
 				await load();
+				notifyMcpServersChanged();
 				if (result.needsApproval) {
 					setApprovalTarget(connector.id);
 					setApprovalArgs(result.args ?? []);
@@ -728,6 +738,7 @@ ${connector.category ?? ""}`.toLowerCase();
 			try {
 				await rpc.request("connectors.disconnect", { id: connector.id });
 				await load();
+				notifyMcpServersChanged();
 				reportOutcome(
 					{ kind: "info", message: t("settings.connectorsDisconnected", { name: connector.name }) },
 					connector.id,

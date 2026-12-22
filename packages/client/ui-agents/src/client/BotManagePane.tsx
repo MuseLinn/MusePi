@@ -45,6 +45,7 @@ import { ChevronLeft, ChevronRight, Pencil, Settings } from "lucide-react";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BotAppearancePicker } from "./appearance";
 import { BotAvatarLibrary } from "./BotAvatarLibrary";
+import { BotChannelsPane } from "./BotChannelsPane";
 import { BotComputerPane } from "./BotComputerPane";
 import { BotPermissionPane } from "./BotPermissionPane";
 import { BotLookTabs } from "./bot-look-tabs";
@@ -85,6 +86,7 @@ const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
  */
 const TABS = [
 	{ id: "details", labelKey: "agents.botManageTabDetails" },
+	{ id: "channels", labelKey: "agents.botManageTabChannels" },
 	{ id: "library", labelKey: "agents.botManageTabLibrary" },
 ] as const;
 
@@ -1524,6 +1526,10 @@ export function BotManagePane({
 							})}
 						</div>
 					)}
+				</div>
+			) : tab === "channels" ? (
+				<div className="bm-tab-body" key="channels">
+					<BotChannelsPane rpc={rpc} botId={bot.id} botName={bot.name} />
 				</div>
 			) : tab === "library" ? (
 				<div className="bm-tab-body" key="library">
