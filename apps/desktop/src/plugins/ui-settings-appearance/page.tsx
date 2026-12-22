@@ -557,11 +557,20 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 	const [heroPaused, setHeroPaused] = useState(false);
 	const [heroHovered, setHeroHovered] = useState(false);
 	const [heroOutOfView, setHeroOutOfView] = useState(false);
+	const [docHidden, setDocHidden] = useState<boolean>(
+		() => typeof document !== "undefined" && document.visibilityState === "hidden",
+	);
+	useEffect(() => {
+		if (typeof document === "undefined") return;
+		const onVis = (): void => setDocHidden(document.visibilityState === "hidden");
+		document.addEventListener("visibilitychange", onVis);
+		return () => document.removeEventListener("visibilitychange", onVis);
+	}, []);
 	// Only enable BGM + foley automatically on the user's first-ever visit;
 	// every subsequent visit or restart starts muted by default (toggleable anytime).
 	const [heroAudioOn, setHeroAudioOn] = useState<boolean>(() => claimFirstVisitHeroAudio());
-	const heroAudioActive = heroAudioOn && !heroPaused && !heroOutOfView;
-	const heroPlaying = !heroPaused && !heroHovered && !heroOutOfView;
+	const heroAudioActive = heroAudioOn && !heroPaused && !heroOutOfView && !docHidden;
+	const heroPlaying = !heroPaused && !heroHovered && !heroOutOfView && !docHidden;
 	const activeHeroBeat = HERO_SCENES.find(s => s.id === heroScene) ?? HERO_SCENES[0]!;
 	useEffect(() => {
 		const reduced =

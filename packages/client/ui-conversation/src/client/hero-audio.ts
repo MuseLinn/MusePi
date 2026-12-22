@@ -88,6 +88,7 @@ class HeroAudioEngine {
 	#noiseBuf: AudioBuffer | null = null;
 	#bgmTimer: number | null = null;
 	#pulseTimer: number | null = null;
+	#suspendTimer: number | null = null;
 	#scene: MockHeroScene = "prompt";
 	#chordIdx = 0;
 	#pulseIdx = 0;
@@ -133,6 +134,10 @@ class HeroAudioEngine {
 			} catch {
 				return null;
 			}
+		}
+		if (this.#suspendTimer !== null) {
+			window.clearTimeout(this.#suspendTimer);
+			this.#suspendTimer = null;
 		}
 		if (this.#ctx.state === "suspended") {
 			void this.#ctx.resume().catch(() => {});
@@ -205,6 +210,13 @@ class HeroAudioEngine {
 			const now = this.#ctx.currentTime;
 			this.#bgmMaster.gain.cancelScheduledValues(now);
 			this.#bgmMaster.gain.setTargetAtTime(0.0001, now, 0.16);
+			if (this.#suspendTimer !== null) window.clearTimeout(this.#suspendTimer);
+			this.#suspendTimer = window.setTimeout(() => {
+				this.#suspendTimer = null;
+				if (!this.#bgmActive && this.#ctx && this.#ctx.state === "running") {
+					void this.#ctx.suspend().catch(() => {});
+				}
+			}, 260);
 		}
 	}
 

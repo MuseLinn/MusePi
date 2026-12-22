@@ -617,6 +617,7 @@ export function MockConversationPreview({
 	const [denyPressed, setDenyPressed] = useState(false);
 	const [activityRows, setActivityRows] = useState(4);
 	const [closingFlourish, setClosingFlourish] = useState(false);
+	const [turnStartTs, setTurnStartTs] = useState<number>(() => Date.now());
 	const [pointer, setPointer] = useState<{
 		x: number;
 		y: number;
@@ -737,13 +738,18 @@ export function MockConversationPreview({
 			after(720, () => {
 				// Drift slightly aside while typing so text stays unobstructed.
 				moveTo(".gui-effect-preview-input", { rx: 0.72, ry: 0.52, dy: 28, label: lbl("输入", "Type") });
+				// Scale cadence to grapheme count so both Chinese (~27) and English (~81)
+				// finish cleanly inside the ~1.48s typing window before Send is clicked.
+				const stepChars = Math.max(1, Math.ceil(total / 20));
+				const ticks = Math.max(1, Math.ceil(total / stepChars));
+				const stepMs = Math.max(42, Math.min(78, Math.floor(1480 / ticks)));
 				let n = 0;
 				const typer = window.setInterval(() => {
-					n = Math.min(total, n + 2);
+					n = Math.min(total, n + stepChars);
 					setTypedLen(n);
 					if (audioOnRef.current) heroAudio.playKeystroke();
 					if (n >= total) window.clearInterval(typer);
-				}, 76);
+				}, stepMs);
 				intervals.push(typer);
 			});
 			after(2420, () => moveTo(".gui-effect-preview-send", { rx: 0.5, ry: 0.5, label: lbl("发送", "Send") }));
@@ -752,6 +758,7 @@ export function MockConversationPreview({
 					setSendPressed(true);
 					setComposerFocused(false);
 					setTypedLen(0);
+					setTurnStartTs(Date.now());
 					setPromptSubmitted(true);
 					if (audioOnRef.current) heroAudio.playSendWhoosh();
 				});
@@ -850,18 +857,14 @@ export function MockConversationPreview({
 		};
 	}, [heroScene, heroPromptText]);
 
-	const turnStartRef = useRef<number>(Date.now());
 	const inWelcome = heroScene === "prompt" && !promptSubmitted;
 	const islandExpanded = openPodId !== null;
-	const heroActivityRows = useMemo(
-		() => [
-			t("general.heroSampleStep1"),
-			t("general.heroSampleStep2"),
-			t("general.heroSampleStep3"),
-			t("general.heroSampleStep4"),
-		],
-		[],
-	);
+	const heroActivityRows = [
+		t("general.heroSampleStep1"),
+		t("general.heroSampleStep2"),
+		t("general.heroSampleStep3"),
+		t("general.heroSampleStep4"),
+	];
 	const tailWorking =
 		Boolean(heroScene) && !inWelcome && heroScene !== "reply";
 	const tailOrbState: "working" | "waiting" =
@@ -962,7 +965,7 @@ export function MockConversationPreview({
 										visible={tailWorking}
 										phrase={tailPhrase}
 										seed="hero-preview"
-										since={turnStartRef.current}
+										since={turnStartTs}
 										avatar={showAvatars ? <AgentAvatar state={tailOrbState} size={28} /> : undefined}
 									/>
 								</div>
