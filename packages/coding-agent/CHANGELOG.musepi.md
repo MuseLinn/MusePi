@@ -4,6 +4,26 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-23
+
+### 新功能
+
+- **内联图片操作菜单、GitHub Runner 回退链与内置迁移/自动化技能**：为正文图片与图片叠卡新增右上角悬停 `⋮` 操作菜单（在标签页中打开 / 复制图片 / 保存图片），Lightbox 同步补齐复制与标签页打开按钮；`musepi github run` 新增 `--fallback-models` 并默认切换至 `opencode-go/muse-ember-1.1`（配活跃免费回退链）；新增 `musepi-migrate` 与 `musepi-automation` 两个内置技能（产品技能 7 → 9）。
+  - EN: Inline image actions, GitHub runner fallback chain, and migration/automation skills: added a hover `⋮` overflow menu on prose images and image card stacks (Open in tab / Copy image / Save image) plus matching Lightbox actions; added `--fallback-models` to `musepi github run` and switched the workflow default to `opencode-go/muse-ember-1.1` with active free fallbacks; added the `musepi-migrate` and `musepi-automation` built-in skills (7 → 9 product skills).
+- **会话树关联回退规划器、纯函数会话树 ViewModel 与自动模型目录同步工作流**：`changes-snapshot.ts` 新增 `turnEntryId` 树节点锚点与纯函数 `computeRevertPlan`；新增纯函数 `buildSessionTreeViewModel` 与分支安全 `revertPathEntryIds`；新增每日定时刷新 `models.json` 并自动提 PR 的 `.github/workflows/sync-models.yml`。
+  - EN: Tree-linked revert planner, pure session-tree ViewModel, and automated catalog sync: added `turnEntryId` tree anchors and pure `computeRevertPlan` in `changes-snapshot.ts`; added pure `buildSessionTreeViewModel` and branch-safe `revertPathEntryIds`; added `.github/workflows/sync-models.yml` to refresh `models.json` daily via PR.
+
+### 性能
+
+- **会话快照重载荷剥离、冷启动 I/O 并行化与 `file-index.db` 防膨胀治理**：统一 `session.resume` 活会话与冷历史路径的 `omitHeavyEntryPayloads`（40 轮重型合成快照 `9.86 MB → 13.05 KB`，`-99.87%`）并并行化 `readPauseSidecar` 与 `AppendJournal.readTailSeq`；修复 `FileIndexService` 事务计数器 `tx = 0` 未重置、补充噪音目录/文件过滤与 `256 MiB` 水位线、开启 `auto_vacuum = INCREMENTAL` 并增加 `compact()`（`incremental_vacuum` + `wal_checkpoint(TRUNCATE)`）。
+  - EN: Live snapshot omission, parallel resume I/O, and `file-index.db` hygiene: unified `omitHeavyEntryPayloads` across live and cold `session.resume` paths (`9.86 MB → 13.05 KB`, `-99.87%` on a 40-turn heavy snapshot) and parallelized `readPauseSidecar` with `AppendJournal.readTailSeq`; fixed `FileIndexService` missing `tx = 0` reset, expanded skip lists and added a `256 MiB` cap, enabled `auto_vacuum = INCREMENTAL`, and added `compact()` (`incremental_vacuum` + `wal_checkpoint(TRUNCATE)`).
+- **桌面安装包与运行时瘦身**：显式 externalize `@musepi/pi-coding-agent/*` 子路径防止 8 个内置插件内联 `models.json`（staged `plugins/` `45.91 MB → 4.62 MB`，`-89.9%`）；过滤 `node-pty` 非当前平台/架构 prebuilds 与 `.pdb`（`26.75 MB → 5.05 MB`，`-81.1%`）；收敛 `electronLanguages` 至 `en-US` / `zh-CN` / `zh-TW`；将 `[profile.local]` 设为 `strip = "symbols"`；懒加载 `RemoteAccessDialog`（冷启动 entry `1.94 MB → 1.89 MB`）；新增 `apps/desktop/scripts/check-bundle-budget.ts` 守卫。
+  - EN: Desktop packaging and bundle diet: explicitly externalized `@musepi/pi-coding-agent/*` subpaths so bundled plugins no longer inline `models.json` (staged `plugins/` `45.91 MB → 4.62 MB`, `-89.9%`); filtered foreign `node-pty` prebuilds and `.pdb` symbols (`26.75 MB → 5.05 MB`, `-81.1%`); bounded `electronLanguages` to `en-US`/`zh-CN`/`zh-TW`; set `[profile.local]` `strip = "symbols"`; lazy-loaded `RemoteAccessDialog` (cold-boot entry `1.94 MB → 1.89 MB`); added `apps/desktop/scripts/check-bundle-budget.ts`.
+
+### 修复
+
+- **伙伴动画、CI 门禁、插件多语言与官网静态文案**：补齐伙伴 bob 顶点守恒拉伸与受 `obsidian-prism` 启发的 3 阶段眨眼/双击眨眼辅助函数 `blinkStageAt`；修复 `DaemonServer` 可选 host hook 空指针防护、`ui-settings-project` 多语言 `meta` 与类型、`bun.lock` catalog 同步，更新 `agent-island-pods` 与 `appearance-hero` 陈旧断言；同步清理官网 `faq.a3` 静态 HTML 回退文案并移除 `#faq-q4` 下载统计说明。
+  - EN: Companion motion, CI gates, plugin locales, and static landing copy: added volume-conserving top-of-bob stretch and an `obsidian-prism`-inspired 3-stage `blinkStageAt` helper with periodic double-blinks; fixed `DaemonServer` optional host-hook guards, `ui-settings-project` locale `meta` and typing, and `bun.lock` catalog sync; updated drifted `agent-island-pods` and `appearance-hero` assertions; aligned static `faq.a3` fallback copy and removed `#faq-q4`.
 ## [0.8.4-beta.1] - 2026-12-23
 
 ### 新功能
