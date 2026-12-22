@@ -2919,7 +2919,7 @@ export function CronEditor({
 													id={`${fieldId}-mail-mailbox`}
 													className="gui-task-input"
 													data-cron-mail-mailbox-edit=""
-													placeholder="INBOX"
+													placeholder={t("settings.scheduledMailMailboxPlaceholder")}
 													value={sel.mailbox ?? ""}
 													onChange={e =>
 														patchTriggerAt(triggers.indexOf(sel), {

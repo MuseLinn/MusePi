@@ -1195,6 +1195,22 @@ export const settings = {
 	"settings.prismSpectrumIris": "Iris",
 	"settings.prismSpectrumAmber": "Amber",
 	"settings.prismSpectrumMono": "Mono",
+	"settings.ambientReceding": "Ambient Receding",
+	"settings.ambientRecedingDescription":
+		"Gently dim peripheral sidebars while typing or streaming; hover wakes them instantly",
+	"settings.ambientRecedingShort": "Ambient Receding",
+	"settings.microOptical": "Micro-Optical Suite",
+	"settings.microOpticalDescription":
+		"Dark micro-grain, semantic Composer cognitive aura, optical token reveal, and scroll-tightened glass",
+	"settings.circadianTone": "Circadian Optical Tone",
+	"settings.circadianToneDescription":
+		"Subtly shifts dark glass temperature (2%–5% oklab) across the day for comfortable night reading",
+	"settings.sensoryFeedback": "Sensory Micro-Audio & Haptic Sync",
+	"settings.sensoryFeedbackDescription":
+		"Aligns subtle damped micro-acoustics and native haptics on confirmations and completed turns",
+	"settings.spatialContinuity": "Cross-Window Spatial Continuity",
+	"settings.spatialContinuityDescription":
+		"Shares one desktop light direction across windows and renders a photon handoff arc on voice/pet delivery",
 	"settings.customAccent": "Custom accent",
 	"settings.customAccentShort": "Custom",
 	"settings.interfaceFontSize": "Interface font size",
@@ -1514,6 +1530,7 @@ export const settings = {
 	"settings.scheduledChannelRegex": "Regex (optional)",
 	"settings.scheduledMailAccount": "Account id or kind (optional)",
 	"settings.scheduledMailMailbox": "Mailbox (default INBOX)",
+	"settings.scheduledMailMailboxPlaceholder": "INBOX",
 	"settings.scheduledMailFrom": "From contains (optional)",
 	"settings.scheduledMailSubject": "Subject contains (optional)",
 	"settings.scheduledEndsAt": "Ends at",
@@ -3116,6 +3133,7 @@ export const settings = {
 	"settings.agentDesignSaveHint":
 		"The agent only writes the staging folder, never your settings. Refresh candidates, pick a state to try it on, then confirm Apply; one undo is kept.",
 	"settings.agentDesignRefresh": "Refresh candidates",
+	"settings.agentDesignCustomPrompt": "Custom prompt",
 	"settings.agentDesignUseAgent": "Design with an agent",
 	"settings.agentDesignLoading": "Loading candidates…",
 	"settings.agentDesignEmpty":
@@ -8205,6 +8223,20 @@ export const settings = {
 	"settings.previewImageActualSize": "settings.previewImageActualSize",
 	"settings.previewImageFit": "settings.previewImageFit",
 	"settings.previewImageExpand": "settings.previewImageExpand",
+	"settings.previewImageStopDictation": "Stop dictation",
+	"settings.previewImageTranscribing": "Transcribing…",
+	"settings.previewImageLoadingSketchpad": "Loading sketchpad…",
+	"settings.previewImageSketchpad": "Sketchpad",
+	"settings.previewImageRegionHint": "Drag to select a region to add a comment",
+	"settings.previewImageAnnotationLabel": "Annotation #{index}: {comment}",
+	"settings.previewImageAddAnnotation": "Add annotation",
+	"settings.previewImageEditComment": "Edit comment",
+	"settings.previewImageActions": "Image actions",
+	"settings.previewImageZoomToActualSize": "Switch to 100%",
+	"settings.previewImageAnnotateRegion": "Annotate region",
+	"settings.previewImageRegionAdded": "Image region annotation added",
+	"settings.previewImageAddedToComposer": "Added to composer attachments",
+	"settings.previewImageEditedExported": "Exported the edited image",
 	// ── Session info panel (session-info plugin) ──
 	"sessionInfo.title": "Session info",
 	"sessionInfo.model": "Model",
@@ -8968,6 +9000,9 @@ export const settings = {
 	"Browser UI used by /collab links; empty derives from collab.relayUrl; explicit http:// is allowed only for localhost or a private address":
 		"Browser UI used by /collab links; empty derives from collab.relayUrl; explicit http:// is allowed only for localhost or a private address",
 	ngrok: "ngrok",
+	cpolar: "cpolar tunnel",
+	"China-friendly public HTTPS tunnel without a custom domain (needs free Authtoken)":
+		"China-friendly public HTTPS tunnel without a custom domain (needs free Authtoken)",
 	"Fullscreen Session": "Fullscreen Session",
 	"Render the session on the terminal's alternate screen and scroll it in-app (the vim/less idiom) instead of using native scrollback. PgUp/PgDn and the mouse wheel browse the transcript while the composer stays pinned to the bottom.":
 		"Render the session on the terminal's alternate screen and scroll it in-app (the vim/less idiom) instead of using native scrollback. PgUp/PgDn and the mouse wheel browse the transcript while the composer stays pinned to the bottom.",

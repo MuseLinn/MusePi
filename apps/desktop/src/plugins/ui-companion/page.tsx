@@ -1951,7 +1951,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									data-agent-design-open-prompt=""
 									onClick={() => setPromptOpen(open => !open)}
 								>
-									自定义提示词
+									{t("settings.agentDesignCustomPrompt")}
 								</button>
 							</div>
 						</div>

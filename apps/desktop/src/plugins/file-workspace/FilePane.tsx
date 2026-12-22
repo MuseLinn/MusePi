@@ -2249,7 +2249,7 @@ export function FilePane({
 											pushActionToast({
 												kind: "info",
 												dedupeKey: "filepane-image-quote",
-												message: "已添加图片区域批注",
+												message: t("settings.previewImageRegionAdded"),
 											});
 										}}
 										onUpdateAnnotation={(id, comment) => requestUpdateImageAnnotation(id, comment)}
@@ -2261,7 +2261,7 @@ export function FilePane({
 													pushActionToast({
 														kind: "info",
 														dedupeKey: "filepane-image-edit",
-														message: "已添加到输入框附件",
+														message: t("settings.previewImageAddedToComposer"),
 													});
 													return;
 												}
@@ -2272,7 +2272,7 @@ export function FilePane({
 												pushActionToast({
 													kind: "info",
 													dedupeKey: "filepane-image-edit",
-													message: "已导出编辑后的图片",
+													message: t("settings.previewImageEditedExported"),
 												});
 											});
 										}}

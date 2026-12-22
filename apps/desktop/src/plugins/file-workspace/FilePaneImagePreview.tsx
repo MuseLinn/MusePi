@@ -636,9 +636,15 @@ export function ImagePreview({
 			type="button"
 			className={`gui-filepane-preview-image-mic${dictation.phase === "recording" ? " is-recording" : ""}`}
 			title={
-				dictation.phase === "recording" ? "停止听写" : dictation.phase === "transcribing" ? "正在转写…" : "语音输入"
+				dictation.phase === "recording"
+					? t("settings.previewImageStopDictation")
+					: dictation.phase === "transcribing"
+						? t("settings.previewImageTranscribing")
+						: t("settings.voiceInput")
 			}
-			aria-label={dictation.phase === "recording" ? "停止听写" : "语音输入"}
+			aria-label={
+				dictation.phase === "recording" ? t("settings.previewImageStopDictation") : t("settings.voiceInput")
+			}
 			aria-pressed={dictation.phase === "recording"}
 			disabled={dictation.phase === "transcribing"}
 			onClick={() => dictation.toggle()}
@@ -656,7 +662,7 @@ export function ImagePreview({
 	return (
 		<div className="gui-filepane-preview-image">
 			{editMode === "sketch" ? (
-				<Suspense fallback={<div className="gui-pdf-status">正在加载画板…</div>}>
+				<Suspense fallback={<div className="gui-pdf-status">{t("settings.previewImageLoadingSketchpad")}</div>}>
 					<SketchPad
 						inline
 						initialImage={src}
@@ -681,7 +687,7 @@ export function ImagePreview({
 						<div className={`gui-filepane-preview-image-inner${scale === null ? " is-fit" : " is-zoomed"}`}>
 							{(canSelectRegion || natural) && (
 								<div className="gui-filepane-preview-image-hint">
-									{canSelectRegion && <span>拖动框选区域以添加批注</span>}
+									{canSelectRegion && <span>{t("settings.previewImageRegionHint")}</span>}
 									{canSelectRegion && natural && (
 										<span className="gui-filepane-preview-image-hint-dot">·</span>
 									)}
@@ -733,7 +739,10 @@ export function ImagePreview({
 												height: `${item.anchor.height * 100}%`,
 											}}
 											title={item.comment}
-											aria-label={`批注 #${idx + 1}: ${item.comment}`}
+											aria-label={t("settings.previewImageAnnotationLabel", {
+												index: idx + 1,
+												comment: item.comment,
+											})}
 											aria-pressed={isSelected}
 											onPointerDown={event => event.stopPropagation()}
 											onClick={event => {
@@ -804,7 +813,7 @@ export function ImagePreview({
 												className="gui-filepane-preview-image-card-ghost"
 												onClick={cancelPendingRegion}
 											>
-												取消
+												{t("settings.cancel")}
 											</button>
 											<div className="gui-filepane-preview-image-card-right">
 												{micButton}
@@ -814,7 +823,7 @@ export function ImagePreview({
 													disabled={!commentDraft.trim()}
 													onClick={submitRegionComment}
 												>
-													添加批注
+													{t("settings.previewImageAddAnnotation")}
 												</button>
 											</div>
 										</div>
@@ -848,7 +857,7 @@ export function ImagePreview({
 													className="gui-filepane-preview-image-card-ghost"
 													onClick={() => setEditingSelected(false)}
 												>
-													取消
+													{t("settings.cancel")}
 												</button>
 												<div className="gui-filepane-preview-image-card-right">
 													{micButton}
@@ -862,7 +871,7 @@ export function ImagePreview({
 															setEditingSelected(false);
 														}}
 													>
-														保存
+														{t("general.save")}
 													</button>
 												</div>
 											</div>
@@ -886,7 +895,7 @@ export function ImagePreview({
 														setSelectedAnnotationId(null);
 													}}
 												>
-													删除
+													{t("settings.delete")}
 												</button>
 												<button
 													type="button"
@@ -896,7 +905,7 @@ export function ImagePreview({
 														setEditingSelected(true);
 													}}
 												>
-													编辑评论
+													{t("settings.previewImageEditComment")}
 												</button>
 											</div>
 										</>
@@ -910,7 +919,7 @@ export function ImagePreview({
 					<div
 						className="gui-filepane-preview-image-dock gui-liquid-glass gui-pane-regular"
 						role="toolbar"
-						aria-label="图片操作"
+						aria-label={t("settings.previewImageActions")}
 					>
 						<button
 							type="button"
@@ -925,7 +934,7 @@ export function ImagePreview({
 						<button
 							type="button"
 							className="gui-filepane-preview-image-dock-readout"
-							title={scale === null ? "切换 100%" : t("settings.previewImageFit")}
+							title={scale === null ? t("settings.previewImageZoomToActualSize") : t("settings.previewImageFit")}
 							onClick={() => {
 								if (scale === null) zoomAtCenter(1);
 								else setScale(null);
@@ -959,8 +968,8 @@ export function ImagePreview({
 								type="button"
 								className="gui-filepane-preview-image-dock-btn"
 								aria-pressed={annotateMode}
-								title="框选批注"
-								aria-label="框选批注"
+								title={t("settings.previewImageAnnotateRegion")}
+								aria-label={t("settings.previewImageAnnotateRegion")}
 								onClick={() => setAnnotateMode(prev => !prev)}
 							>
 								<MessageSquarePlus size={13} />
@@ -969,8 +978,8 @@ export function ImagePreview({
 						<button
 							type="button"
 							className="gui-filepane-preview-image-dock-btn"
-							title="画板"
-							aria-label="画板"
+							title={t("settings.previewImageSketchpad")}
+							aria-label={t("settings.previewImageSketchpad")}
 							onClick={() => {
 								cancelPendingRegion();
 								setSelectedAnnotationId(null);

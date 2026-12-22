@@ -1249,18 +1249,12 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 					</Reveal>
 					<div className="gui-settings-row">
 						<div className="min-w-0 flex-1">
-							<div className="gui-settings-row-label">
-								{getLocaleSnapshot().startsWith("zh") ? "认知退场（专注降噪）" : "Ambient Receding"}
-							</div>
-							<div className="gui-settings-row-desc">
-								{getLocaleSnapshot().startsWith("zh")
-									? "连续输入或流式输出时平滑衰减外围面板饱和度，悬停即唤醒"
-									: "Gently dim peripheral sidebars while typing or streaming; hover wakes them instantly"}
-							</div>
+							<div className="gui-settings-row-label">{t("settings.ambientReceding")}</div>
+							<div className="gui-settings-row-desc">{t("settings.ambientRecedingDescription")}</div>
 						</div>
 						<Switch
 							checked={visualEffects.ambientReceding}
-							ariaLabel={getLocaleSnapshot().startsWith("zh") ? "认知退场" : "Ambient Receding"}
+							ariaLabel={t("settings.ambientRecedingShort")}
 							onChange={next => {
 								setVisualEffects(prev => ({ ...prev, ambientReceding: next }));
 								writeVisualEffectPref("ambientReceding", next);
@@ -1269,18 +1263,12 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 					</div>
 					<div className="gui-settings-row">
 						<div className="min-w-0 flex-1">
-							<div className="gui-settings-row-label">
-								{getLocaleSnapshot().startsWith("zh") ? "微距光学质感" : "Micro-Optical Suite"}
-							</div>
-							<div className="gui-settings-row-desc">
-								{getLocaleSnapshot().startsWith("zh")
-									? "深色微噪点防色带、输入框语义思考光韵、流式光学羽化与滚动玻璃密度"
-									: "Dark micro-grain, semantic Composer cognitive aura, optical token reveal, and scroll-tightened glass"}
-							</div>
+							<div className="gui-settings-row-label">{t("settings.microOptical")}</div>
+							<div className="gui-settings-row-desc">{t("settings.microOpticalDescription")}</div>
 						</div>
 						<Switch
 							checked={visualEffects.microOptical}
-							ariaLabel={getLocaleSnapshot().startsWith("zh") ? "微距光学质感" : "Micro-Optical Suite"}
+							ariaLabel={t("settings.microOptical")}
 							onChange={next => {
 								setVisualEffects(prev => ({ ...prev, microOptical: next }));
 								writeVisualEffectPref("microOptical", next);
@@ -1289,18 +1277,12 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 					</div>
 					<div className="gui-settings-row">
 						<div className="min-w-0 flex-1">
-							<div className="gui-settings-row-label">
-								{getLocaleSnapshot().startsWith("zh") ? "昼夜色温自适应" : "Circadian Optical Tone"}
-							</div>
-							<div className="gui-settings-row-desc">
-								{getLocaleSnapshot().startsWith("zh")
-									? "暗色模式下随本地时段微调 2%–5% 的玻璃冷暖色温，白天清冽、深夜护眼"
-									: "Subtly shifts dark glass temperature (2%–5% oklab) across the day for comfortable night reading"}
-							</div>
+							<div className="gui-settings-row-label">{t("settings.circadianTone")}</div>
+							<div className="gui-settings-row-desc">{t("settings.circadianToneDescription")}</div>
 						</div>
 						<Switch
 							checked={visualEffects.circadianTone}
-							ariaLabel={getLocaleSnapshot().startsWith("zh") ? "昼夜色温自适应" : "Circadian Optical Tone"}
+							ariaLabel={t("settings.circadianTone")}
 							onChange={next => {
 								setVisualEffects(prev => ({ ...prev, circadianTone: next }));
 								writeVisualEffectPref("circadianTone", next);
@@ -1309,24 +1291,12 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 					</div>
 					<div className="gui-settings-row">
 						<div className="min-w-0 flex-1">
-							<div className="gui-settings-row-label">
-								{getLocaleSnapshot().startsWith("zh")
-									? "跨感官微声学与触觉同步"
-									: "Sensory Micro-Audio & Haptic Sync"}
-							</div>
-							<div className="gui-settings-row-desc">
-								{getLocaleSnapshot().startsWith("zh")
-									? "操作确认与长任务落盘时触发极克制的阻尼微声效（macOS 同步触发原生触觉）"
-									: "Aligns subtle damped micro-acoustics and native haptics on confirmations and completed turns"}
-							</div>
+							<div className="gui-settings-row-label">{t("settings.sensoryFeedback")}</div>
+							<div className="gui-settings-row-desc">{t("settings.sensoryFeedbackDescription")}</div>
 						</div>
 						<Switch
 							checked={visualEffects.sensoryFeedback}
-							ariaLabel={
-								getLocaleSnapshot().startsWith("zh")
-									? "跨感官微声学与触觉同步"
-									: "Sensory Micro-Audio & Haptic Sync"
-							}
+							ariaLabel={t("settings.sensoryFeedback")}
 							onChange={next => {
 								setVisualEffects(prev => ({ ...prev, sensoryFeedback: next }));
 								writeVisualEffectPref("sensoryFeedback", next);
@@ -1335,24 +1305,12 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 					</div>
 					<div className="gui-settings-row">
 						<div className="min-w-0 flex-1">
-							<div className="gui-settings-row-label">
-								{getLocaleSnapshot().startsWith("zh")
-									? "跨窗口统一光源与光轨接力"
-									: "Cross-Window Spatial Continuity"}
-							</div>
-							<div className="gui-settings-row-desc">
-								{getLocaleSnapshot().startsWith("zh")
-									? "主窗口、桌宠、托盘与语音胶囊共享桌面虚拟光源，跨窗交付时呈现光轨接力"
-									: "Shares one desktop light direction across windows and renders a photon handoff arc on voice/pet delivery"}
-							</div>
+							<div className="gui-settings-row-label">{t("settings.spatialContinuity")}</div>
+							<div className="gui-settings-row-desc">{t("settings.spatialContinuityDescription")}</div>
 						</div>
 						<Switch
 							checked={visualEffects.spatialContinuity}
-							ariaLabel={
-								getLocaleSnapshot().startsWith("zh")
-									? "跨窗口统一光源与光轨接力"
-									: "Cross-Window Spatial Continuity"
-							}
+							ariaLabel={t("settings.spatialContinuity")}
 							onChange={next => {
 								setVisualEffects(prev => ({ ...prev, spatialContinuity: next }));
 								writeVisualEffectPref("spatialContinuity", next);
@@ -1513,8 +1471,8 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							if (rpc) void rpc.request("settings.set", { key: "settings.locale", value: next }).catch(() => {});
 						}}
 						options={[
-							{ value: "zh-CN", label: "中文" },
-							{ value: "en-US", label: "English" },
+							{ value: "zh-CN", label: t("settings.languageNameZh") },
+							{ value: "en-US", label: t("settings.languageNameEn") },
 						]}
 					/>
 				</div>

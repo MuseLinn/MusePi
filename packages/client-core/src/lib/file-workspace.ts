@@ -242,9 +242,9 @@ export function registerInlineImagePreview(src: string, name?: string): string {
 	const existing = inlineImagePathBySrc.get(src);
 	if (existing && inlineImagePreviews.has(existing)) return existing;
 	const clean = (name?.trim() || "image.png").replace(/[\\/:*?"<>|]+/g, "_");
-	const label = /\.[a-z0-9]{2,5}$/i.test(clean) ? clean : `${clean.slice(0, 36)}.png`;
-	const path = `${INLINE_IMAGE_PREVIEW_PREFIX}${++inlineImageSeq}/${label}`;
-	inlineImagePreviews.set(path, { src, name: label });
+	const fileName = /\.[a-z0-9]{2,5}$/i.test(clean) ? clean : `${clean.slice(0, 36)}.png`;
+	const path = `${INLINE_IMAGE_PREVIEW_PREFIX}${++inlineImageSeq}/${fileName}`;
+	inlineImagePreviews.set(path, { src, name: fileName });
 	inlineImagePathBySrc.set(src, path);
 	if (inlineImagePreviews.size > 120) {
 		const oldest = inlineImagePreviews.keys().next().value;
