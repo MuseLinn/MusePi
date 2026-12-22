@@ -4,6 +4,13 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+## [0.8.5-beta.2] - 2026-12-23
+
+### 修复
+
+- **CI 回归测试与 GitHub Actions Runner 预编译二进制启动**：更新 `plugin-install-local.test.ts`、`turn-cards.test.tsx` 与 `turn-files-card-ssr.test.tsx` 以对齐默认拷贝安装与 `TurnFilesCard` 默认折叠契约；将 `.github/workflows/musepi.yml` 改为从最新 Release 下载并校验 SHA-256 的预编译 `musepi-linux-x64` 二进制运行，解决源码检出缺少 `pi_natives` 原生模块导致 `@musepi` 失败的问题。
+  - EN: CI regression tests and prebuilt runner binary: updated `plugin-install-local.test.ts`, `turn-cards.test.tsx`, and `turn-files-card-ssr.test.tsx` to match the copy-install default and collapsed-by-default `TurnFilesCard` contract; updated `.github/workflows/musepi.yml` to download and SHA-256-verify the prebuilt `musepi-linux-x64` binary from the latest release instead of running from a checkout without `pi_natives`.
+
 ## [0.8.5-beta.1] - 2026-12-23
 
 ### 新功能
