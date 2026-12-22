@@ -5,7 +5,7 @@ import { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, Width
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import * as XLSX from "xlsx";
-import { FileOfficePreview } from "../src/plugins/file-workspace/FileOfficePreview";
+import { FileOfficePreview } from "../src/plugins/file-viewer-office/FileOfficePreview";
 
 const mounted = new Set<Root>();
 
