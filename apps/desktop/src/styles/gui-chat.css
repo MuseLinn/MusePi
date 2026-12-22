@@ -2188,7 +2188,7 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 		opacity 220ms ease;
 }
 
-.gui-hero-pointer--visible {
+.gui-effect-preview > .gui-hero-pointer.gui-hero-pointer--visible {
 	opacity: 1;
 }
 
