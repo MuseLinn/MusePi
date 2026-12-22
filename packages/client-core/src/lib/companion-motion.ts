@@ -252,10 +252,12 @@ export function motionTransform(
 		const p = wave(period);
 		dy -= amplitude * strength * p;
 		if (motion.squash) {
-			// Squash at the bottom of the arc, stretch at the top. Volume conserved.
-			const amount = motion.squash * strength * Math.max(0, -p);
-			sy = 1 - amount * 0.5;
-			sx = 1 + amount * 0.5;
+			// Squash at the bottom of the arc, stretch softly at the top. Volume conserved.
+			const squashAmount = motion.squash * strength * Math.max(0, -p);
+			const stretchAmount = motion.squash * strength * Math.max(0, p) * 0.55;
+			const deform = squashAmount - stretchAmount;
+			sy = 1 - deform * 0.5;
+			sx = 1 + deform * 0.5;
 		}
 	}
 	if (motion.circle) {
@@ -330,4 +332,27 @@ export function gazeDrift(elapsed: number, base: number): { x: number; y: number
 	const x = base + wander * 0.22 + (dart > 0.96 ? 0.3 : 0);
 	const y = Math.sin(t * 0.37 + 0.9) * 0.28;
 	return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) };
+}
+
+export type BlinkStage = "open" | "half" | "closed";
+
+const SINGLE_BLINK_FRAMES: readonly BlinkStage[] = ["half", "closed", "half"];
+const DOUBLE_BLINK_FRAMES: readonly BlinkStage[] = ["half", "closed", "half", "open", "half", "closed", "half"];
+const BLINK_FRAME_MS = 65;
+
+/**
+ * 3-stage eyelid blink state with periodic double-blink (inspired by
+ * obsidian-prism's `BLINK_SINGLE` / `BLINK_DOUBLE` discrete eyelid cadence).
+ * Returns `"open"` when blinking is disabled (`periodMs <= 0`).
+ */
+export function blinkStageAt(elapsedMs: number, periodMs: number, doubleEvery = 4): BlinkStage {
+	if (!Number.isFinite(periodMs) || periodMs <= 0 || !Number.isFinite(elapsedMs) || elapsedMs < 0) {
+		return "open";
+	}
+	const cycleIndex = Math.floor(elapsedMs / periodMs);
+	const phaseMs = elapsedMs % periodMs;
+	const isDouble = doubleEvery > 0 && cycleIndex > 0 && cycleIndex % doubleEvery === 0;
+	const seq = isDouble ? DOUBLE_BLINK_FRAMES : SINGLE_BLINK_FRAMES;
+	const frameIndex = Math.floor(phaseMs / BLINK_FRAME_MS);
+	return frameIndex < seq.length ? seq[frameIndex]! : "open";
 }
