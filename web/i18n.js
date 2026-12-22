@@ -49,14 +49,14 @@
     "dl.aria": "选择平台",
     "inst.dl": "下载桌面端",
     "inst.get": "下载",
-    "strip.providers": "60+ 模型自带 Key",
+    "strip.providers": "60+ 模型 · 直连官网/本地",
 
     "fact.1.t": "完全开源",
     "fact.1.s": "Apache-2.0 · 无黑盒",
     "fact.2.t": "本地优先",
     "fact.2.s": "会话与密钥留在本机",
-    "fact.3.t": "自带 Key",
-    "fact.3.s": "60+ 模型 · 不抽成",
+    "fact.3.t": "多模型直连",
+    "fact.3.s": "直连各家 API · 本地可跑",
     "fact.4.t": "全端同脑",
     "fact.4.s": "桌面 · 终端 · Android",
 
@@ -108,10 +108,7 @@
     "faq.q2": "支持哪些系统？",
     "faq.a2": "macOS（Apple Silicon）、Windows 10/11（x64 / ARM64）、Linux（AppImage / deb）、Android（测试版 APK）和终端 CLI。AppImage 若缺 FUSE 2，加 <code>APPIMAGE_EXTRACT_AND_RUN=1</code> 启动或改用 <code>.deb</code>。",
     "faq.q3": "需要自己配 Key 吗？数据去哪了？",
-    "faq.a3": "支持 60+ 模型与本地 Ollama / LM Studio，直接走你的 Key，不中转不抽成。会话与密钥默认只存本机；手机通过局域网扫码端到端加密配对。",
-    "faq.q4": "为什么下载量比 GitHub 原始统计少？",
-    "faq.a4": "更新器每次检查都会拉取 <code>latest*.yml</code> 和校验文件，那些不算真实用户下载。本页只累计安装包、APK、扩展包和 CLI 二进制。",
-
+    "faq.a3": "支持 60+ 模型与本地 Ollama / LM Studio，直接走你自己的 API 配置或本地模型，不中转。会话与密钥默认只存本机；手机通过局域网扫码端到端加密配对。",
     "footer.changelog": "更新日志",
     "footer.sandbox": "完整沙盒",
   };
@@ -165,14 +162,14 @@
     "dl.aria": "Choose platform",
     "inst.dl": "Download app",
     "inst.get": "Download",
-    "strip.providers": "60+ models, BYO key",
+    "strip.providers": "60+ models · direct API or local",
 
     "fact.1.t": "Open source",
     "fact.1.s": "Apache-2.0 · inspect everything",
     "fact.2.t": "Local-first",
     "fact.2.s": "Chats & keys stay home",
-    "fact.3.t": "BYO Key",
-    "fact.3.s": "60+ providers · zero markup",
+    "fact.3.t": "Direct APIs",
+    "fact.3.s": "60+ models · local ready",
     "fact.4.t": "One brain",
     "fact.4.s": "Desktop · TUI · Android",
 
@@ -224,10 +221,7 @@
     "faq.q2": "Which platforms are supported?",
     "faq.a2": "macOS (Apple Silicon), Windows 10/11 (x64 / ARM64), Linux (AppImage / deb), Android (beta APK), and terminal CLI. If AppImage lacks FUSE 2, run with <code>APPIMAGE_EXTRACT_AND_RUN=1</code> or install the <code>.deb</code>.",
     "faq.q3": "Do I bring my own API keys?",
-    "faq.a3": "Yes — 60+ providers plus local Ollama / LM Studio, billed directly by them with zero markup. Chats and secrets stay local; Android pairs over LAN QR with E2EE.",
-    "faq.q4": "Why are download counts lower than GitHub's raw total?",
-    "faq.a4": "Auto-updaters constantly fetch <code>latest*.yml</code> and checksum manifests. We exclude those and count only real installers, APKs, extensions, and CLI binaries.",
-
+    "faq.a3": "Connect your own API config across 60+ models or run local Ollama / LM Studio directly — no proxy or hosted relay. Chats and credentials stay local; Android pairs over LAN QR with E2EE.",
     "footer.changelog": "Changelog",
     "footer.sandbox": "Full Sandbox",
   };
