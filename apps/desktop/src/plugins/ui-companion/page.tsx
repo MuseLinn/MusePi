@@ -19,7 +19,7 @@ import {
 	SVG_SET_PREVIEW_STATE,
 	undoCompanionDesignApplication,
 } from "@musepi/client-core/src/lib/companion-designs";
-import { dispatchPetChanged } from "@musepi/client-core/src/lib/companion-events";
+import { dispatchPetChanged, PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import { openNewChat } from "@musepi/client-core/src/lib/notification-nav";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { SVG_MAX_BYTES_SINGLE, type SvgSanitizeError, sanitizeSvg, svgDataUrl } from "@musepi/pi-utils/svg-sanitize";
@@ -72,7 +72,15 @@ import {
 } from "@musepi/client-core/src/lib/companion";
 // The card previews (BuiltinCompanionArt's gloss/accessory) still read the
 // decor record; the EDITING controls moved to general.tsx CompanionDecorSection.
-import { type CompanionDecor, companionDecor } from "@musepi/client-core/src/lib/companion-decor";
+import { BEAD_SIZE_MAX, BEAD_SIZE_MIN, clampBeadSize } from "@musepi/client-core/src/lib/companion-beads";
+import {
+	type CompanionDecor,
+	companionDecor,
+	setCompanionBead,
+	setCompanionBeadSize,
+	setCompanionBody,
+} from "@musepi/client-core/src/lib/companion-decor";
+import { PET_BODY_IDS } from "@musepi/client-core/src/lib/pet-bodies";
 import {
 	BUILTIN_PIXEL_PETS,
 	buildPixelPetDesignPrompt,
@@ -91,7 +99,12 @@ import {
 } from "@musepi/client-core/src/lib/pixel-pets";
 import { AnimatedPixelPet } from "@musepi/client-ui-composer/src/composer/AnimatedPixelPet";
 import { AoraAvatar } from "@musepi/client-ui-composer/src/composer/AoraAvatar";
-import { BuiltinCompanionArt, SpriteSheetArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
+import {
+	BuiltinCompanionArt,
+	CompanionArtBox,
+	SpriteSheetArt,
+	useCompanionDecor,
+} from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { CompanionCapsule } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
 import { PixelPetEditor } from "@musepi/client-ui-composer/src/composer/PixelPetEditor";
 import { GuiSelect, HeightMorph, Icon, Reveal } from "@musepi/client-ui-primitives";
@@ -251,6 +264,7 @@ export function CompanionCard({
 	editLabel?: string;
 	onDelete?(): void;
 }): ReactNode {
+	const cardDecor = useCompanionDecor();
 	return (
 		<SpotlightCard
 			className={`gui-pet-card${selected ? " gui-pet-card--selected" : ""}`}
@@ -272,7 +286,14 @@ export function CompanionCard({
 					{entry.mode === "vector" && entry.renderer === "aora" ? (
 						<AoraAvatar size={48} still />
 					) : entry.mode === "vector" && entry.renderer === "note" ? (
-						<BuiltinCompanionArt mood="rest" />
+						<BuiltinCompanionArt
+							mood="rest"
+							body={cardDecor.body}
+							gloss={cardDecor.gloss}
+							accessory={cardDecor.accessory}
+							bead={cardDecor.bead}
+							beadSize={cardDecor.beadSize}
+						/>
 					) : entry.pixelPet ? (
 						<AnimatedPixelPet pet={entry.pixelPet} state={selected ? "happy" : "idle"} size={48} />
 					) : (
@@ -651,6 +672,18 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 	const [subagentMinis, setSubagentMinis] = useState<boolean>(() => companionSubagentMinisEnabled());
 	const [sizeScale, setSizeScale] = useState<number>(() => companionScale());
 	const [decor, setDecor] = useState<CompanionDecor>(() => companionDecor());
+	// The decor record (gloss/accessory/body/…) is shared with the appearance
+	// page's decor section and the floating pet — re-resolve on the same
+	// broadcasts those surfaces fire so the previews never show a stale pick.
+	useEffect(() => {
+		const refresh = (): void => setDecor(companionDecor());
+		window.addEventListener(PET_CHANGED_EVENT, refresh);
+		window.addEventListener("storage", refresh);
+		return () => {
+			window.removeEventListener(PET_CHANGED_EVENT, refresh);
+			window.removeEventListener("storage", refresh);
+		};
+	}, []);
 	const [dock, setDock] = useState<boolean>(() => localStorage.getItem("musepi-gui-pet-dock") === "1");
 	const [capsuleStyle, setCapsuleStyle] = useState<CompanionCapsuleStyle>(() => companionCapsuleStyle());
 	const [importing, setImporting] = useState(false);
@@ -1097,6 +1130,9 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										mood={STUDIO_MOODS.find(m => m.id === studioMood)?.sprite ?? "rest"}
 										gloss={decor.gloss}
 										accessory={decor.accessory}
+										body={decor.body}
+										bead={decor.bead}
+										beadSize={decor.beadSize}
 									/>
 								) : selectedEntry.pixelPet ? (
 									<AnimatedPixelPet pet={selectedEntry.pixelPet} state={studioMood} size={56} />
@@ -1325,7 +1361,14 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 												smooth={selectedEntry.smooth}
 											/>
 										) : (
-											<BuiltinCompanionArt mood="rest" gloss={decor.gloss} accessory={decor.accessory} />
+											<BuiltinCompanionArt
+												mood="rest"
+												gloss={decor.gloss}
+												accessory={decor.accessory}
+												body={decor.body}
+												bead={decor.bead}
+												beadSize={decor.beadSize}
+											/>
 										)}
 									</span>
 									<span className="gui-pet-capsule-preview__bar">
@@ -1343,6 +1386,9 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									state={previewState}
 									gloss={decor.gloss}
 									accessory={decor.accessory}
+									body={decor.body}
+									bead={decor.bead}
+									beadSize={decor.beadSize}
 								/>
 							)}
 						</div>
@@ -1547,6 +1593,87 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 								)}
 							</div>
 						</div>
+						<Reveal open={selectedEntry?.mode === "vector" && selectedEntry.renderer === "note"}>
+							{selectedEntry?.mode === "vector" && selectedEntry.renderer === "note" && (
+								<div className="gui-settings-group-card">
+									<div className="gui-settings-row">
+										<div>
+											<div className="gui-settings-row-label">{t("settings.petBody")}</div>
+											<div className="gui-settings-row-desc">{t("settings.petBodyDescription")}</div>
+										</div>
+										<span className="gui-pet-body-current">
+											{t(`pet body ${decor.body}` as TranslationKey)}
+										</span>
+									</div>
+									<div className="gui-pet-body-grid" role="radiogroup" aria-label={t("settings.petBody")}>
+										{PET_BODY_IDS.map(id => {
+											const label = t(`pet body ${id}` as TranslationKey);
+											const on = decor.body === id;
+											return (
+												<button
+													key={id}
+													type="button"
+													role="radio"
+													aria-checked={on}
+													aria-label={label}
+													title={label}
+													className={`gui-pet-body-tile${on ? " gui-pet-body-tile--on" : ""}`}
+													onClick={() => {
+														setDecor({ ...decor, body: id });
+														setCompanionBody(id);
+													}}
+												>
+													<CompanionArtBox size={40}>
+														<BuiltinCompanionArt mood="rest" body={id} gloss={decor.gloss} tier="micro" />
+													</CompanionArtBox>
+												</button>
+											);
+										})}
+									</div>
+									<div className="gui-settings-row">
+										<div>
+											<div className="gui-settings-row-label">{t("settings.petBead")}</div>
+											<div className="gui-settings-row-desc">{t("settings.petBeadDescription")}</div>
+										</div>
+										<Switch
+											checked={decor.bead}
+											ariaLabel={t("settings.petBead")}
+											onChange={next => {
+												setDecor({ ...decor, bead: next });
+												setCompanionBead(next);
+											}}
+										/>
+									</div>
+									<Reveal open={decor.bead}>
+										<div className="gui-settings-row">
+											<div>
+												<div className="gui-settings-row-label">{t("settings.petBeadSize")}</div>
+												<div className="gui-settings-row-desc">{t("settings.petBeadSizeDescription")}</div>
+											</div>
+											<div className="flex items-center gap-2">
+												<input
+													type="range"
+													min={BEAD_SIZE_MIN}
+													max={BEAD_SIZE_MAX}
+													step={1}
+													value={decor.beadSize}
+													className="gui-range"
+													onChange={e => {
+														const v = clampBeadSize(Number(e.target.value));
+														setDecor({ ...decor, beadSize: v });
+														setCompanionBeadSize(v);
+													}}
+													aria-label={t("settings.petBeadSize")}
+												/>
+												<span className="w-10 text-right text-[12.5px] tabular-nums text-[var(--color-text-muted)]">
+													{decor.beadSize}px
+												</span>
+											</div>
+										</div>
+									</Reveal>
+								</div>
+							)}
+						</Reveal>
 						<Reveal open={style === "pixel" && pixelImportOpen}>
 							<div className="gui-pixel-import-box" data-pixel-import-panel="">
 								<div className="gui-pixel-import-box__head">
@@ -1707,7 +1834,14 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 											smooth={selectedEntry.smooth}
 										/>
 									) : (
-										<BuiltinCompanionArt mood="rest" gloss={decor.gloss} accessory={decor.accessory} />
+										<BuiltinCompanionArt
+											mood="rest"
+											gloss={decor.gloss}
+											accessory={decor.accessory}
+											body={decor.body}
+											bead={decor.bead}
+											beadSize={decor.beadSize}
+										/>
 									)}
 								</span>
 								<span className="gui-pet-trigger__name">{selectedEntry?.name ?? t("settings.builtinPet")}</span>

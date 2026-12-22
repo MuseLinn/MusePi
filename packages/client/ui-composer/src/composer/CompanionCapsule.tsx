@@ -191,6 +191,9 @@ export function CompanionCapsule({
 	gloss,
 	finish,
 	accessory,
+	body,
+	bead,
+	beadSize,
 	className,
 	style,
 	children,
@@ -206,6 +209,9 @@ export function CompanionCapsule({
 	gloss?: boolean;
 	finish?: CompanionFinish;
 	accessory?: CompanionAccessory;
+	body?: string;
+	bead?: boolean;
+	beadSize?: number;
 	className?: string;
 	style?: CSSProperties;
 	/** Expanded-state chrome (the hide button) rendered inside the same pill. */
@@ -230,6 +236,9 @@ export function CompanionCapsule({
 					gloss={gloss}
 					finish={finish}
 					accessory={accessory}
+					body={body}
+					bead={bead}
+					beadSize={beadSize}
 				/>
 			</span>
 			{kind === "muse" ? (
@@ -262,6 +271,9 @@ export interface CompanionCapsuleWindowProps {
 	state?: CompanionState | null;
 	gloss?: boolean;
 	accessory?: CompanionAccessory;
+	body?: string;
+	bead?: boolean;
+	beadSize?: number;
 	badge?: CompanionCapsuleBadge | null;
 	onPointerDown(event: ReactPointerEvent<HTMLDivElement>): void;
 	onPointerMove(event: ReactPointerEvent<HTMLDivElement>): void;
@@ -288,6 +300,9 @@ export function CompanionCapsuleWindow({
 	state,
 	gloss,
 	accessory,
+	body,
+	bead,
+	beadSize,
 	badge,
 	onPointerDown,
 	onPointerMove,
@@ -332,6 +347,9 @@ export function CompanionCapsuleWindow({
 					mood={mood}
 					state={state}
 					gloss={gloss}
+					body={body}
+					bead={bead}
+					beadSize={beadSize}
 					accessory={accessory}
 				>
 					{expanded ? (

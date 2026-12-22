@@ -6,8 +6,12 @@ import {
 	type CompanionDecor,
 	companionDecor,
 	setCompanionAccessory,
+	setCompanionBead,
+	setCompanionBeadSize,
+	setCompanionBody,
 	setCompanionDecorFlag,
 } from "@musepi/client-core/src/lib/companion-decor";
+import { PET_BODY_IDS } from "@musepi/client-core/src/lib/pet-bodies";
 import { defineGlobal } from "./define-global";
 
 /**
@@ -117,21 +121,23 @@ describe("pet decor — flag table", () => {
 		}
 	});
 
-	test("the boolean flags stay boolean; the accessory stays in its union", () => {
-		// gloss is a flag (toggle row); accessory is a pick-one segmented
-		// control (none/note/headphones) — the settings UI is generated from
-		// these shapes, so a drifted type would break the rows silently.
+	test("the boolean flags stay boolean; the accessory and body stay pick-one unions", () => {
+		// gloss is a flag (toggle row); accessory and body are pick-one
 		for (const [key, value] of Object.entries(COMPANION_DECOR_DEFAULT)) {
 			if (key === "accessory") {
 				expect((COMPANION_ACCESSORIES as readonly string[]).includes(value as string)).toBe(true);
+			} else if (key === "body") {
+				expect((PET_BODY_IDS as readonly string[]).includes(value as string)).toBe(true);
+			} else if (key === "beadSize") {
+				expect(typeof value).toBe("number");
 			} else {
 				expect(typeof value).toBe("boolean");
 			}
 		}
-		// The flag table's key type is Exclude<keyof CompanionDecor, "accessory"> —
-		// TS already makes the accessory unrepresentable there; pin the shape.
+		// The flag table's key type excludes the pick-one keys — TS already
+		// makes them unrepresentable there; pin the shape.
 		expect(COMPANION_DECOR_FLAGS.map(f => f.key)).toEqual(["gloss"]);
-		expect(Object.keys(COMPANION_DECOR_DEFAULT)).toEqual(["gloss", "accessory"]);
+		expect(Object.keys(COMPANION_DECOR_DEFAULT)).toEqual(["gloss", "accessory", "body", "bead", "beadSize"]);
 	});
 
 	test("gloss is on by default — the shell must read as lit out of the box", () => {
@@ -162,5 +168,75 @@ describe("pet decor — flag table", () => {
 		withStorage({ "musepi-gui-pet-decor": JSON.stringify({ accessory: "note", gloss: false }) });
 		expect(companionDecor().accessory).toBe("note");
 		expect(companionDecor().gloss).toBe(false);
+	});
+});
+
+describe("pet decor — body", () => {
+	test("body defaults to the sphere and round-trips through setCompanionBody", () => {
+		withStorage({});
+		expect(companionDecor().body).toBe("sphere");
+		setCompanionBody("star");
+		expect(companionDecor().body).toBe("star");
+		// Switching the body keeps the sibling keys untouched.
+		expect(companionDecor().gloss).toBe(true);
+		expect(companionDecor().accessory).toBe("none");
+	});
+
+	test("an unknown or removed stored body falls back to the sphere, alone", () => {
+		withStorage({ "musepi-gui-pet-decor": JSON.stringify({ body: "noteHint" }) });
+		expect(companionDecor().body).toBe("sphere");
+
+		withStorage({ "musepi-gui-pet-decor": JSON.stringify({ body: 42 }) });
+		expect(companionDecor().body).toBe("sphere");
+
+		// A valid body coexisting with a junk key survives.
+		withStorage({ "musepi-gui-pet-decor": JSON.stringify({ body: "hex", gloss: "yes" }) });
+		expect(companionDecor().body).toBe("hex");
+		expect(companionDecor().gloss).toBe(true);
+	});
+
+	test("setCompanionBody stores the sphere fallback for an unknown id", () => {
+		withStorage({});
+		setCompanionBody("sphereWide");
+		expect(companionDecor().body).toBe("sphere");
+	});
+});
+
+describe("pet decor — bead paint mode", () => {
+	test("bead defaults off with cell size 6 and round-trips both setters", () => {
+		withStorage({});
+		expect(companionDecor().bead).toBe(false);
+		expect(companionDecor().beadSize).toBe(6);
+		setCompanionBead(true);
+		setCompanionBeadSize(14);
+		expect(companionDecor().bead).toBe(true);
+		expect(companionDecor().beadSize).toBe(14);
+		// Sibling keys untouched.
+		expect(companionDecor().body).toBe("sphere");
+		expect(companionDecor().gloss).toBe(true);
+	});
+
+	test("stored bead size clamps to 6–28 and degrades alone", () => {
+		withStorage({ "musepi-gui-pet-decor": JSON.stringify({ bead: true, beadSize: 99, body: "star" }) });
+		expect(companionDecor().beadSize).toBe(28);
+		expect(companionDecor().body).toBe("star");
+
+		withStorage({ "musepi-gui-pet-decor": JSON.stringify({ beadSize: 1 }) });
+		expect(companionDecor().beadSize).toBe(6);
+
+		withStorage({ "musepi-gui-pet-decor": JSON.stringify({ beadSize: "big", bead: true }) });
+		expect(companionDecor().beadSize).toBe(6);
+		expect(companionDecor().bead).toBe(true);
+
+		withStorage({ "musepi-gui-pet-decor": JSON.stringify({ bead: "yes" }) });
+		expect(companionDecor().bead).toBe(false);
+	});
+
+	test("setCompanionBeadSize stores the clamped value", () => {
+		withStorage({});
+		setCompanionBeadSize(1000);
+		expect(companionDecor().beadSize).toBe(28);
+		setCompanionBeadSize(3);
+		expect(companionDecor().beadSize).toBe(6);
 	});
 });

@@ -128,7 +128,7 @@ describe("manage_bot_profile", () => {
 		expect(result.ok).toBe(true);
 		expect(result.avatar).toBe("pet/heart");
 		expect(readBot("marvin", agentDir)?.avatar).toBe("pet/heart");
-		const rejected = await run(agentDir, { action: "update", avatar: "pet/square" });
+		const rejected = await run(agentDir, { action: "update", avatar: "pet/noteHint" });
 		expect(rejected.ok).toBe(false);
 		expect(String(rejected.error)).toMatch(/unknown pet style/i);
 		expect(readBot("marvin", agentDir)?.avatar).toBe("pet/heart");

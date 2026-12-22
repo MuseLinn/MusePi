@@ -4,6 +4,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 新功能
+
+- **伙伴身体可选完整 25 形，并有拼豆画法**：内置矢量伙伴的身体目录补齐获批的 r22 全套 25 个轮廓（卵石、蛋、圆角方、圆柱、六边形、宝石、晶体、楔形、盾、穹顶、拱、水滴、叶、方、火花、花、屋、星等新增，音符家族与 sphereWide 仍不收录），Bot 形象选择器同步可选；设置「迷你界面和伙伴」新增身体形状瓷砖选择（默认金色圆球，桌面宠物与设置预览实时跟随，Bot 头像保留各自形状）；同页新增拼豆画法开关与格子大小滑杆（默认关、格子 6，范围 6–28），开启后身体由一格一格的小圆豆组成、眼洞涂象牙白，脸与配饰仍画在最上面，关闭则与原先的光滑外壳完全一致。
+  - EN: The companion body catalog is now the full approved set of 25 r22 silhouettes, with a bead paint mode. The built-in vector companion gains the 18 missing outlines (pebble, egg, squircle, cylinder, hex, gem, crystal, wedge, shield, dome, arch, teardrop, leaf, square, sparkle, flower, house, star, and more; the note family and sphereWide stay excluded), and the bot look picker offers the same 25. Companion settings gains a visual body-shape tile picker (default gold sphere; the desktop pet and settings previews follow live, bot avatars keep their own bodies) plus a bead paint switch with a cell-size slider (off by default, cell 6, range 6–28) that paints the body as a grid of small beads with ivory eye holes while face and accessories stay on top; off, rendering is exactly the smooth shell as before.
+
 ## [0.8.3] - 2026-12-21
 
 ### 新功能

@@ -45,6 +45,7 @@ import {
 	companionStateFromSignals,
 	effectiveCompanionPlacement,
 } from "@musepi/client-core/src/lib/companion";
+import { companionDecor } from "@musepi/client-core/src/lib/companion-decor";
 import {
 	dispatchPetChanged,
 	dispatchPetInteraction,
@@ -6360,9 +6361,13 @@ function AppInner(): ReactNode {
 			return companionBotFor(meta?.agentRole, botIdentitiesRef.current, botPhotosRef.current) ?? null;
 		};
 		const pushPetChrome = (): void => {
+			const decor = companionDecor();
 			void electronAPI.petActivity?.({
 				capsuleStyle: companionCapsuleStyle(),
 				bot: currentPetBot(),
+				petBody: decor.body,
+				petBead: decor.bead,
+				petBeadSize: decor.beadSize,
 			});
 		};
 		const textOf = (content: unknown): string =>
@@ -6697,7 +6702,6 @@ function AppInner(): ReactNode {
 			// Desktop capsular style + associated bot (W480) follow the same
 			// preference-change broadcast as visibility.
 			pushPetChrome();
-			syncRecentPoll();
 		};
 		// Recent-session list for the pet panel: derive from the tree (top 6
 		// by timestamp) and push on tree change + a light 15s poll. The poll

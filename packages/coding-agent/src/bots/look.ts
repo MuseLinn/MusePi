@@ -83,8 +83,34 @@ export const AORA_BODY_IDS = [
 	"fluff",
 ] as const;
 
-/** Concrete r22 companion bodies, matching the desktop pet style picker. */
-export const PET_BODY_IDS = ["sphere", "capsule", "bean", "tablet", "cloud", "clover", "heart"] as const;
+/** Concrete r22 companion bodies (25, r22 order), matching the desktop pet style picker. */
+export const PET_BODY_IDS = [
+	"sphere",
+	"capsule",
+	"pebble",
+	"bean",
+	"egg",
+	"squircle",
+	"tablet",
+	"cylinder",
+	"hex",
+	"gem",
+	"crystal",
+	"wedge",
+	"shield",
+	"dome",
+	"arch",
+	"cloud",
+	"teardrop",
+	"leaf",
+	"square",
+	"sparkle",
+	"clover",
+	"flower",
+	"heart",
+	"house",
+	"star",
+] as const;
 
 /** Built-in pixel companion styles (`pixel:<id>`), matching `BUILTIN_PIXEL_PETS`. */
 export const PIXEL_PET_BODY_IDS = ["musepi", "deepy", "crab", "cat", "fox", "slime"] as const;

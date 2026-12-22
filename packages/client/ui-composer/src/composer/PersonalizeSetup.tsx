@@ -272,6 +272,9 @@ export function PersonalizeSetup({
 										frozen
 										gloss={decor.gloss}
 										accessory={decor.accessory}
+										body={decor.body}
+										bead={decor.bead}
+										beadSize={decor.beadSize}
 									/>
 								</span>
 								<span className="gui-obo-pet-name">
