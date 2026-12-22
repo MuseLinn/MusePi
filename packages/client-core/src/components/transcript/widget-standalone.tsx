@@ -123,6 +123,7 @@ export function WidgetFullscreen({
 }): ReactNode {
 	const bodyRef = useRef<HTMLDivElement | null>(null);
 	const closingRef = useRef(false);
+	const openAnimRef = useRef<Animation | null>(null);
 	// Latest originRect callback, read through a ref so neither flight depends
 	// on its identity: WidgetCard passes a fresh closure every render, and
 	// keying the open flight on it restarted the FLIP on every parent
@@ -133,11 +134,14 @@ export function WidgetFullscreen({
 	useEffect(() => {
 		originRectRef.current = originRect;
 	}, [originRect]);
-	// True while the panel is scaling between the card and the viewport. The
-	// content is blurred for that window: the flight then animates one composited
-	// transform instead of repainting text and iframes at every intermediate
-	// scale, which is what made the morph read as a stutter.
+	// True while the panel is flying between the card and the viewport.
 	const [flying, setFlying] = useState(false);
+	// Whether an open shared-element flight played (drives synchronized
+	// backdrop & chrome choreography matching ImageLightbox).
+	const [morphActive, setMorphActive] = useState(false);
+	// True during the reverse close flight so backdrop and close button fade
+	// out smoothly in lockstep with the shrinking card.
+	const [closing, setClosing] = useState(false);
 
 	// Open flight: the panel is already laid out at its final size, so fly it
 	// FROM the card's rect (FLIP). Layout effect, so the un-morphed panel never
@@ -151,12 +155,17 @@ export function WidgetFullscreen({
 		if (!body || !origin || motionDisabled()) return;
 		const anim = flyFrame(body, origin, body.getBoundingClientRect());
 		if (!anim) return;
+		openAnimRef.current = anim;
+		setMorphActive(true);
 		setFlying(true);
 		anim.onfinish = () => {
-			// A close started mid-flight owns the blur until the panel is gone.
+			openAnimRef.current = null;
 			if (!closingRef.current) setFlying(false);
 		};
-		return () => anim.cancel();
+		return () => {
+			anim.cancel();
+			if (openAnimRef.current === anim) openAnimRef.current = null;
+		};
 	}, []);
 
 	const requestClose = useCallback(() => {
@@ -169,12 +178,34 @@ export function WidgetFullscreen({
 			onClose();
 			return;
 		}
-		const anim = flyFrame(body, origin, body.getBoundingClientRect(), { reverse: true, fill: "forwards" });
+		// If closing mid-flight, capture the current visual rect and cancel the
+		// open animation so the return flight reverses smoothly instead of
+		// snapping to full size first.
+		const currentVisual = body.getBoundingClientRect();
+		if (openAnimRef.current) {
+			openAnimRef.current.cancel();
+			openAnimRef.current = null;
+		}
+		const layoutRect = body.getBoundingClientRect();
+		const anim = flyFrame(body, origin, layoutRect, { reverse: true, fill: "forwards" });
 		if (!anim) {
 			onClose();
 			return;
 		}
+		// If we reversed mid-flight, start from the visual progress rather than
+		// jumping to the full layout rect.
+		if (Math.abs(currentVisual.width - layoutRect.width) > 1 || Math.abs(currentVisual.top - layoutRect.top) > 1) {
+			const totalSpan = Math.abs(layoutRect.width - origin.width) + Math.abs(layoutRect.height - origin.height);
+			const remainingSpan =
+				Math.abs(currentVisual.width - origin.width) + Math.abs(currentVisual.height - origin.height);
+			if (totalSpan > 1) {
+				const fractionDone = Math.max(0, Math.min(0.95, 1 - remainingSpan / totalSpan));
+				const duration = Number(anim.effect?.getTiming().duration ?? 0);
+				if (duration > 0) anim.currentTime = duration * fractionDone;
+			}
+		}
 		closingRef.current = true;
+		setClosing(true);
 		setFlying(true);
 		anim.onfinish = () => onClose();
 	}, [onClose]);
@@ -188,21 +219,20 @@ export function WidgetFullscreen({
 	}, [requestClose]);
 	return createPortal(
 		<div
-			className="tr-widget-fs"
+			className={`tr-widget-fs${morphActive ? " tr-widget-fs--morph" : ""}${closing ? " tr-widget-fs--closing" : ""}`}
 			role="dialog"
 			aria-modal="true"
+			aria-label={payload.title ?? t("settings.widget")}
 			data-flying={flying ? "true" : "false"}
 			onClick={event => {
 				// The blank area around the panel closes it, like the image preview.
 				if (event.target === event.currentTarget) requestClose();
 			}}
 		>
+			<div className="tr-widget-fs-backdrop" aria-hidden="true" onClick={requestClose} />
 			<button type="button" className="tr-widget-fs-x" aria-label={t("settings.close")} onClick={requestClose}>
 				<X size={16} />
 			</button>
-			<div className="tr-widget-fs-head">
-				<span className="tr-widget-fs-title">{payload.title ?? t("settings.widget")}</span>
-			</div>
 			<div className="tr-widget-fs-body" ref={bodyRef}>
 				<InlineWidget
 					type={payload.type}

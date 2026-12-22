@@ -1479,33 +1479,63 @@
 /* Inline widget card (kimi inline-widget parity): a compact shell around
  * the shared widget registry components. */
 .tv-widget {
-	border: 1px solid var(--tv-border);
+	border: 1px solid color-mix(in srgb, var(--tv-fg) 12%, var(--tv-border));
 	border-radius: var(--radius-xl);
 	background: var(--tv-inset);
+	box-shadow:
+		0 2px 12px color-mix(in srgb, #000 10%, transparent),
+		inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent);
 	overflow: hidden;
+	transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.tv-widget:hover {
+	border-color: color-mix(in srgb, var(--tv-fg) 18%, var(--tv-border));
+	box-shadow:
+		0 4px 18px color-mix(in srgb, #000 14%, transparent),
+		inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent);
 }
 
 .tv-widget-head {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 8px 12px;
-	border-bottom: 1px solid var(--tv-border);
+	min-height: 38px;
+	padding: 8px 14px;
+	background: color-mix(in srgb, var(--tv-fg) 3.5%, transparent);
+	border-bottom: 1px solid color-mix(in srgb, var(--tv-fg) 8%, var(--tv-border));
+}
+
+.tv-widget-dot {
+	flex: 0 0 auto;
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	background: var(--tv-accent, var(--accent, var(--tv-muted)));
+	box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--tv-accent, var(--accent, var(--tv-muted))) 18%, transparent);
 }
 
 .tv-widget-title {
 	font-size: var(--ui-font-size-sm);
-	font-weight: 500;
+	font-weight: 560;
+	letter-spacing: -0.01em;
 	color: var(--tv-fg);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .tv-widget-tag {
+	flex: 0 0 auto;
 	padding: 1px 7px;
 	border-radius: 999px;
-	background: color-mix(in srgb, var(--tv-fg) 10%, transparent);
+	background: color-mix(in srgb, var(--tv-fg) 8%, transparent);
+	border: 1px solid color-mix(in srgb, var(--tv-fg) 10%, transparent);
 	color: var(--tv-muted);
-	font-size: 11px;
+	font-size: 10.5px;
 	font-family: var(--font-mono);
+	letter-spacing: 0.02em;
 }
 
 .tv-widget-body {
@@ -1618,13 +1648,28 @@
 /* Waiting-page status: a page that asks the user to choose answers into the
  * conversation, so the card itself has to say it is still waiting. */
 .tv-widget-ask {
-	padding: 6px 12px;
-	border-top: 1px solid var(--tv-border);
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 7px 14px;
+	background: color-mix(in srgb, var(--tv-accent, var(--accent, var(--tv-fg))) 5%, transparent);
+	border-top: 1px solid color-mix(in srgb, var(--tv-fg) 8%, var(--tv-border));
 	font-size: 11.5px;
 	color: var(--tv-muted);
 }
+.tv-widget-ask::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--tv-accent, var(--accent, var(--tv-muted)));
+}
 .tv-widget-ask--done {
+	background: color-mix(in srgb, var(--tv-ok) 6%, transparent);
 	color: var(--tv-ok);
+}
+.tv-widget-ask--done::before {
+	background: var(--tv-ok);
 }
 
 /* The shared widgets reference the GUI theme tokens; bridge them here

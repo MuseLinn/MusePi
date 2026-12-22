@@ -25,6 +25,7 @@ const FALLBACK: AnnotationOverlayTheme = {
 
 type Probe = {
 	readonly read: (value: string) => string;
+	readonly readShadow: (value: string) => string;
 	readonly readVariable: (name: string) => string;
 	readonly dispose: () => void;
 };
@@ -41,6 +42,12 @@ const createProbe = (): Probe | null => {
 			element.style.backgroundColor = value;
 			const resolved = window.getComputedStyle(element).backgroundColor;
 			return resolved && resolved !== "rgba(0, 0, 0, 0)" ? resolved : "";
+		},
+		readShadow: (value: string): string => {
+			element.style.boxShadow = "";
+			element.style.boxShadow = value;
+			const resolved = window.getComputedStyle(element).boxShadow;
+			return resolved && resolved !== "none" ? resolved : "";
 		},
 		readVariable: (name: string): string =>
 			window.getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
@@ -61,7 +68,8 @@ export const resolveAnnotationOverlayTheme = (colorScheme: "light" | "dark"): An
 		const mix = (token: string, percent: number, fallback: string): string =>
 			probe.read(`color-mix(in srgb, var(${token}) ${percent}%, transparent)`) || fallback;
 
-		const blur = probe.readVariable("--gui-glass-blur") || "24px";
+		const blurRegular = probe.readVariable("--glass-blur-regular") || probe.readVariable("--gui-glass-blur") || "24px";
+		const blurThick = probe.readVariable("--glass-blur-thick") || blurRegular;
 		const saturation = probe.readVariable("--gui-glass-saturate") || "180%";
 		const primary = read("--accent", FALLBACK.primary);
 		// 主色底上的文字:按主色亮度选白或深灰。
@@ -76,10 +84,32 @@ export const resolveAnnotationOverlayTheme = (colorScheme: "light" | "dark"): An
 			return luminance > 0.55 ? "rgb(24, 24, 28)" : "rgb(255, 255, 255)";
 		})();
 
+		const glassPaneTint =
+			read("--glass-pane-tint-regular", "") ||
+			read("--glass-pane-tint", "") ||
+			read("--glass-bg", "") ||
+			mix("--bg-raised", 62, FALLBACK.glassSurface);
+		const glassPaneTintThick =
+			read("--glass-pane-tint-thick", "") ||
+			mix("--bg-raised", 76, glassPaneTint);
+		const glassPaneShadow = probe.readShadow("var(--glass-pane-shadow)");
+		const glassPaneSide = read("--glass-pane-side", "");
+		const glassPaneBand = read("--glass-pane-band", "");
+		const glassPaneBandBottom = read("--glass-pane-band-bottom", "");
+		const glassPaneHairline = read("--glass-pane-hairline", "");
+
 		return {
 			colorScheme,
-			glassSurface: read("--glass-bg", "") || mix("--bg-raised", 62, FALLBACK.glassSurface),
-			glassFilter: `blur(${blur}) saturate(${saturation})`,
+			glassSurface: glassPaneTint,
+			glassFilter: `blur(${blurRegular}) saturate(${saturation})`,
+			glassPaneTint,
+			glassPaneTintThick,
+			glassPaneFilterThick: `blur(${blurThick}) saturate(${saturation})`,
+			...(glassPaneShadow ? { glassPaneShadow } : {}),
+			...(glassPaneSide ? { glassPaneSide } : {}),
+			...(glassPaneBand ? { glassPaneBand } : {}),
+			...(glassPaneBandBottom ? { glassPaneBandBottom } : {}),
+			...(glassPaneHairline ? { glassPaneHairline } : {}),
 			primary,
 			primarySoft: mix("--accent", 16, FALLBACK.primarySoft),
 			primaryFaint: mix("--accent", 10, FALLBACK.primaryFaint),

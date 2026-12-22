@@ -411,6 +411,9 @@ function musepiInsideClipper(el) {
   }
   return false;
 }
+function musepiIsAnnotationNode(el) {
+  return !!(el && el.hasAttribute && el.hasAttribute("data-musepi-annotation"));
+}
 function musepiScan() {
   musepiMeasure.dirty = 0;
   musepiMeasure.positioned = [];
@@ -418,6 +421,7 @@ function musepiScan() {
   var all = document.body ? document.body.getElementsByTagName("*") : [];
   for (var i = 0; i < all.length && i < 5000; i++) {
     var el = all[i];
+    if (musepiIsAnnotationNode(el)) continue;
     var style = getComputedStyle(el);
     var pos = style.position;
     if ((pos === "absolute" || pos === "fixed") && !musepiInsideClipper(el)) musepiMeasure.positioned.push(el);
@@ -438,6 +442,7 @@ function musepiBodyContentHeight(d) {
   var extent = 0;
   var count = 0;
   for (var el = d.firstElementChild; el; el = el.nextElementSibling) {
+    if (musepiIsAnnotationNode(el)) continue;
     var st = getComputedStyle(el);
     if (st.display === "none" || st.position === "absolute" || st.position === "fixed") continue;
     var r = el.getBoundingClientRect();
@@ -519,6 +524,8 @@ function musepiMeasureHeight() {
   return v;
 }
 function musepiReportHeight() {
+  // 批注期间冻结高度上报,避免 overlay 浮层/弹窗触发布局抖动或撑高卡片。
+  if (window.__musepiAnnotateRunning) return;
   try {
     var height = Math.ceil(musepiMeasureHeight());
     if (height === musepiMeasure.lastHeight) return;

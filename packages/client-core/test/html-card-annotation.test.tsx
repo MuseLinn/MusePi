@@ -120,7 +120,39 @@ describe("HTML 卡片标注", () => {
 		}
 		expect(run.shadow.querySelector(".panel-add")?.textContent).toBe(t("annotation.panelAdd"));
 
+		// 选中框与标签必须落在标记层内且排在详情弹窗之前，绝不能压盖详情弹窗。
+		const marksLayer = run.shadow.querySelector<HTMLElement>(".layer--marks");
+		expect(marksLayer).not.toBeNull();
+		const selectedBoxes = marksLayer?.querySelectorAll(".box") ?? [];
+		const selectedLabels = marksLayer?.querySelectorAll(".label") ?? [];
+		expect(selectedBoxes.length).toBeGreaterThanOrEqual(3); // hover + marquee + selected
+		expect(selectedLabels.length).toBeGreaterThanOrEqual(2); // hover + selected
+		expect(marksLayer!.compareDocumentPosition(panel!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+		// 工具栏与详情弹窗均采用液态玻璃材质、明确层级与平滑滑行过渡。
+		const css = run.shadow.querySelector("style")?.textContent ?? "";
+		expect(css).toContain(".layer--marks{z-index:2}");
+		expect(css).toContain(".tools{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:10;");
+		expect(css).toContain(".panel{--tx:0px;--ty:0px;position:fixed;left:0;top:0;z-index:20;");
+		expect(css).toContain(".panel.is-open{opacity:1;");
+		expect(css).toContain(".panel.is-open.is-gliding{transition:transform 280ms");
+		expect(css).toContain(".tools::after,.editor::after,.panel::after{");
+		expect(css).toContain("backdrop-filter:");
+		expect(panel?.classList.contains("is-open")).toBe(true);
+		expect(panel?.classList.contains("is-gliding")).toBe(false);
+
 		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		expect(await run.promise).toBeNull();
+	});
+
+	it("srcDoc 高度探测在标注期间冻结并跳过 data-musepi-annotation 宿主层", async () => {
+		const card = await mountCard();
+		const frame = card.container.querySelector<HTMLIFrameElement>("iframe.gui-widget-html");
+		const srcDoc = frame?.getAttribute("srcdoc") ?? "";
+		expect(srcDoc).toContain("musepiIsAnnotationNode");
+		expect(srcDoc).toContain('hasAttribute("data-musepi-annotation")');
+		expect(srcDoc).toContain("if (window.__musepiAnnotateRunning) return;");
+		await act(async () => card.root.unmount());
+		card.container.remove();
 	});
 });

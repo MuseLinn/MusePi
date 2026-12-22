@@ -97,8 +97,9 @@ export function InlineWidget({
 	return (
 		<div className={`tv-widget${isPage ? " tv-widget--page" : ""}`} ref={rootRef}>
 			<div className="tv-widget-head">
+				<span className="tv-widget-dot" aria-hidden="true" />
 				<span className="tv-widget-title">{title}</span>
-				<span className="tv-widget-tag">{type}</span>
+				{!isPage && <span className="tv-widget-tag">{type}</span>}
 				<span className="tv-widget-actions">
 					{/* Faces portal their own head action here (the annotation entry),
 					 * so it sits with copy/menu/fullscreen instead of on its own row. */}

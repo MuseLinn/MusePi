@@ -4738,21 +4738,44 @@ a.tr-tool-search-title:hover {
 	color: var(--color-text);
 }
 
-/* Fullscreen overlay (image-lightbox parity): dark frosted, content
- * centered, NO white top bar — the title rides a floating pill, the close
- * button floats top-right, so nothing occludes the app's own top edge. */
+/* Fullscreen overlay (image-lightbox parity): theme-aware frosted backdrop
+ * sibling so open/close morph flights and backdrop dimming share one clock,
+ * and the card's own head carries the title & annotation entry (no duplicate
+ * floating title pill). Raised above floating menus/bubbles (--z-menu 4100). */
 .tr-widget-fs {
 	position: fixed;
 	inset: 0;
-	z-index: 3000;
+	z-index: 4200;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	padding: 48px;
-	background: color-mix(in oklab, #000 62%, transparent);
-	backdrop-filter: blur(14px);
-	-webkit-backdrop-filter: blur(14px);
-	animation: tr-fs-in 140ms ease-out;
+}
+
+.tr-widget-fs-backdrop {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	background: color-mix(in oklab, var(--color-bg, #0e0e10) 58%, transparent);
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	animation: tr-fs-in 160ms ease-out;
+}
+
+.tr-widget-fs--morph .tr-widget-fs-backdrop {
+	animation-duration: var(--duration-one-take, 320ms);
+}
+
+.tr-widget-fs--closing {
+	pointer-events: none;
+}
+
+.tr-widget-fs--closing * {
+	pointer-events: none !important;
+}
+
+.tr-widget-fs--closing .tr-widget-fs-backdrop {
+	animation: tr-fs-out var(--duration-one-take, 320ms) ease forwards;
 }
 
 @keyframes tr-fs-in {
@@ -4764,29 +4787,13 @@ a.tr-tool-search-title:hover {
 	}
 }
 
-.tr-widget-fs-head {
-	position: absolute;
-	top: 14px;
-	left: 50%;
-	transform: translateX(-50%);
-	display: flex;
-	align-items: center;
-	max-width: min(70vw, 560px);
-	padding: 4px 14px;
-	border-radius: 999px;
-	border: 1px solid rgba(255, 255, 255, 0.14);
-	background: color-mix(in oklab, #000 42%, transparent);
-	backdrop-filter: blur(8px);
-	-webkit-backdrop-filter: blur(8px);
-}
-
-.tr-widget-fs-title {
-	font-size: 12.5px;
-	font-weight: 550;
-	color: rgba(255, 255, 255, 0.92);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+@keyframes tr-fs-out {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
 }
 
 .tr-widget-fs-x {
@@ -4794,26 +4801,39 @@ a.tr-tool-search-title:hover {
 	/* Below the app's 48px drag header — at 12px the button sat under the
 	 * header controls (on Windows, under the native close button). */
 	top: 60px;
-	right: 12px;
+	right: 16px;
+	z-index: 2;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	width: 32px;
 	height: 32px;
 	border-radius: 999px;
-	border: 1px solid rgba(255, 255, 255, 0.14);
-	background: color-mix(in oklab, #000 42%, transparent);
-	backdrop-filter: blur(8px);
-	-webkit-backdrop-filter: blur(8px);
-	color: rgba(255, 255, 255, 0.85);
+	border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14));
+	background: var(--bg-overlay, color-mix(in oklab, #000 42%, transparent));
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	color: var(--fg, rgba(255, 255, 255, 0.85));
+	cursor: pointer;
 	transition: background 120ms ease;
 }
 
+.tr-widget-fs--morph:not(.tr-widget-fs--closing) .tr-widget-fs-x {
+	animation: tr-fs-in calc(var(--duration-one-take, 320ms) * 0.55) ease-out both
+		calc(var(--duration-one-take, 320ms) * 0.45);
+}
+
+.tr-widget-fs--closing .tr-widget-fs-x {
+	animation: tr-fs-out calc(var(--duration-one-take, 320ms) * 0.4) ease forwards;
+}
+
 .tr-widget-fs-x:hover {
-	background: rgba(255, 255, 255, 0.14);
+	background: var(--bg-inset, rgba(255, 255, 255, 0.14));
 }
 
 .tr-widget-fs-body {
+	position: relative;
+	z-index: 1;
 	width: 100%;
 	max-width: 1080px;
 	/* 全屏 overlay 内滚动:48px×2 padding 后剩余可视高度,内容超高可滚。 */
@@ -4822,6 +4842,7 @@ a.tr-tool-search-title:hover {
 	overflow: overlay;
 	display: flex;
 	justify-content: center;
+	border-radius: var(--radius-xl);
 }
 
 /* 一镜到底 flight: the panel is scaled by WAAPI, so the transform animates one
@@ -4840,14 +4861,27 @@ a.tr-tool-search-title:hover {
 .tr-widget-fs-body .tv-widget {
 	width: 100%;
 	max-width: 1080px;
-}
-
-/* The custom-HTML face grows with the fullscreen viewport but must not
- * exceed the scrollable body height (overflow handled by .tr-widget-fs-body). */
-.tr-widget-fs-body .tv-widget {
 	height: auto;
 	min-height: 0;
+	/* Portaled to document.body outside transcript variables: guarantee an
+	 * opaque theme-matching card surface so light mode never bleeds through
+	 * the frosted backdrop behind the card header. */
+	background: var(--bg-raised, var(--color-surface, var(--tv-inset)));
+	color: var(--fg, var(--color-text, var(--tv-fg)));
+	border-color: var(--border-strong, var(--tv-border));
+	box-shadow: 0 24px 64px oklch(0 0 0 / 28%);
 }
+
+.tr-widget-fs-body .tv-widget-head {
+	background: var(--bg-inset, color-mix(in oklab, var(--fg, #fff) 4%, var(--bg-raised, transparent)));
+	border-bottom-color: var(--border, var(--tv-border));
+	color: var(--fg, var(--color-text, var(--tv-fg)));
+}
+
+.tr-widget-fs-body .tv-widget-title {
+	color: var(--fg, var(--color-text, var(--tv-fg)));
+}
+
 .tr-widget-fs-body .tv-widget-body .gui-widget-html {
 	/* Definite viewport cap (overlay padding 96px + card head/tools/borders
 	 * ~64px): a percentage max-height against this auto-height ancestor
@@ -4856,6 +4890,7 @@ a.tr-tool-search-title:hover {
 	 * body's outer scrollbar. Capped, the face keeps its own scrollbar
 	 * (the height probe's contract: one scroller at a time). */
 	max-height: calc(100vh - 160px);
+	background: var(--bg, var(--color-bg, transparent));
 }
 
 /* ---- user-initiated shell commands (! / !! composer, TUI parity) ---- */

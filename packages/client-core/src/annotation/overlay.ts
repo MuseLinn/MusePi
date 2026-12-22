@@ -33,6 +33,22 @@ export type AnnotationOverlayTheme = {
 	readonly glassSurface: string;
 	/** 现成的 `backdrop-filter` 值;主题无玻璃时为空串。 */
 	readonly glassFilter: string;
+	/** 液态玻璃常规层底色（对齐 `.gui-liquid-glass.gui-pane-regular`）。 */
+	readonly glassPaneTint?: string;
+	/** 液态玻璃厚层底色（对齐 `.gui-liquid-glass.gui-pane-thick`）。 */
+	readonly glassPaneTintThick?: string;
+	/** 液态玻璃厚层模糊滤镜。 */
+	readonly glassPaneFilterThick?: string;
+	/** 液态玻璃外阴影。 */
+	readonly glassPaneShadow?: string;
+	/** 液态玻璃侧边细线。 */
+	readonly glassPaneSide?: string;
+	/** 液态玻璃顶部高光带。 */
+	readonly glassPaneBand?: string;
+	/** 液态玻璃底部高光带。 */
+	readonly glassPaneBandBottom?: string;
+	/** 液态玻璃外侧发丝线。 */
+	readonly glassPaneHairline?: string;
 	readonly border: string;
 	readonly text: string;
 	readonly mutedText: string;
@@ -253,42 +269,79 @@ export const buildAnnotationOverlayScript = (
   ].join(' !important;') + ' !important';
   var shadow = host.attachShadow({ mode: 'closed' });
 
+  var isLight = THEME.colorScheme === 'light';
+  var glassTint = THEME.glassPaneTint || THEME.glassSurface;
+  var glassTintThick = THEME.glassPaneTintThick || THEME.glassSurface;
+  var glassFilter = THEME.glassFilter || 'blur(24px) saturate(180%)';
+  var glassFilterThick = THEME.glassPaneFilterThick || glassFilter;
+  var glassShadow = THEME.glassPaneShadow || (isLight ? '0 14px 36px rgba(15,23,42,.14), 0 2px 8px rgba(15,23,42,.08)' : '0 18px 48px rgba(0,0,0,.46), 0 2px 10px rgba(0,0,0,.28)');
+  var glassSide = THEME.glassPaneSide || (isLight ? 'rgba(15,23,42,.08)' : 'rgba(255,255,255,.10)');
+  var glassBand = THEME.glassPaneBand || (isLight ? 'rgba(255,255,255,.88)' : 'rgba(255,255,255,.22)');
+  var glassBandBottom = THEME.glassPaneBandBottom || (isLight ? 'rgba(255,255,255,.54)' : 'rgba(255,255,255,.08)');
+  var glassHairline = THEME.glassPaneHairline || (isLight ? 'rgba(15,23,42,.10)' : 'rgba(255,255,255,.12)');
+  var glassDivider = isLight ? 'rgba(15,23,42,.09)' : 'rgba(255,255,255,.09)';
+  var glassFieldBg = isLight ? 'rgba(15,23,42,.045)' : 'rgba(255,255,255,.05)';
+  var glassRimShadow = [
+    'inset 1px 0 0 ' + glassSide,
+    'inset -1px 0 0 ' + glassSide,
+    'inset 0 1.5px 0 ' + glassBand,
+    'inset 0 -1.5px 0 ' + glassBandBottom,
+    '0 -0.5px 0 0 ' + glassHairline,
+    '0 0.5px 0 0 ' + glassHairline,
+    'inset 0 1px 2px -1px ' + glassBand,
+    'inset 0 -1px 2px -1px rgba(0,0,0,.24)'
+  ].join(',');
+
   var style = document.createElement('style');
   style.textContent = [
-    ':host{all:initial}',
+    ':host{all:initial;color-scheme:' + (isLight ? 'light' : 'dark') + '}',
     '*{box-sizing:border-box;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}',
-    '.layer{position:fixed;inset:0;pointer-events:none}',
-    '.box{position:fixed;left:0;top:0;display:none;pointer-events:none;border:1.5px solid ' + THEME.primary + ';background:' + THEME.primarySoft + ';border-radius:2px}',
+    '.layer{position:fixed;inset:0;pointer-events:none;z-index:1}',
+    '.layer--marks{z-index:2}',
+    '.box{position:fixed;left:0;top:0;display:none;pointer-events:none;z-index:1;border:1.5px solid ' + THEME.primary + ';background:' + THEME.primarySoft + ';border-radius:3px}',
     // Element-hover box eases from one target rect to the next; marquee and
     // selected outlines use the same .box but stay instant / stable.
     '.box--morph{transition:transform 110ms cubic-bezier(.22,1,.36,1),width 110ms cubic-bezier(.22,1,.36,1),height 110ms cubic-bezier(.22,1,.36,1);will-change:transform,width,height}',
     '@media (prefers-reduced-motion: reduce){.box--morph{transition:none}}',
-    '.label{position:fixed;left:0;top:0;display:none;pointer-events:none;padding:1px 6px;border-radius:4px;background:' + THEME.primary + ';color:' + THEME.primaryContrast + ';font-size:11px;line-height:17px;white-space:nowrap;font-weight:600}',
-    '.tools{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:4px;border-radius:999px;border:1px solid ' + THEME.border + ';background:' + THEME.glassSurface + ';-webkit-backdrop-filter:' + THEME.glassFilter + ';backdrop-filter:' + THEME.glassFilter + ';box-shadow:0 6px 20px rgba(0,0,0,.24);pointer-events:auto}',
-    '.tools button{appearance:none;border:none;background:transparent;color:' + THEME.mutedText + ';border-radius:999px;padding:5px 14px;font-size:12px;line-height:18px;font-weight:500;cursor:pointer;white-space:nowrap}',
-    '.tools button:hover{background:' + THEME.primaryFaint + '}',
-    '.tools button[aria-pressed="true"]{background:' + THEME.primarySoft + ';color:' + THEME.primary + ';font-weight:600}',
-    '.editor{position:fixed;left:0;top:0;display:none;align-items:center;gap:8px;width:min(420px,calc(100vw - 24px));padding:6px;padding-left:16px;border-radius:22px;border:1px solid ' + THEME.border + ';background:' + THEME.glassSurface + ';-webkit-backdrop-filter:' + THEME.glassFilter + ';backdrop-filter:' + THEME.glassFilter + ';box-shadow:0 8px 28px rgba(0,0,0,.3);pointer-events:auto}',
+    '.label{position:fixed;left:0;top:0;display:none;pointer-events:none;z-index:2;padding:1px 6px;border-radius:4px;background:' + THEME.primary + ';color:' + THEME.primaryContrast + ';font-size:11px;line-height:17px;white-space:nowrap;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.22)}',
+    '.tools,.editor,.panel{isolation:isolate}',
+    '.tools::after,.editor::after,.panel::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;box-shadow:' + glassRimShadow + '}',
+    '@keyframes tools-in{from{opacity:0;transform:translate(-50%,-6px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}',
+    '@keyframes panel-swap{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}',
+    '.tools{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:10;display:flex;gap:3px;padding:4px;border-radius:999px;border:none;background:' + glassTint + ';-webkit-backdrop-filter:' + glassFilter + ';backdrop-filter:' + glassFilter + ';box-shadow:' + glassShadow + ';pointer-events:auto;animation:tools-in 180ms cubic-bezier(.22,1,.36,1)}',
+    '.tools button{appearance:none;border:none;background:transparent;color:' + THEME.mutedText + ';border-radius:999px;padding:5px 14px;font-size:12px;line-height:18px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color 140ms ease,color 140ms ease,box-shadow 140ms ease}',
+    '.tools button:hover{background:' + THEME.primaryFaint + ';color:' + THEME.text + '}',
+    '.tools button[aria-pressed="true"]{background:' + THEME.primarySoft + ';color:' + THEME.primary + ';font-weight:600;box-shadow:inset 0 0 0 1px ' + THEME.primarySoft + '}',
+    '.editor{--tx:0px;--ty:0px;position:fixed;left:0;top:0;z-index:20;display:none;align-items:center;gap:8px;width:min(420px,calc(100vw - 24px));padding:6px;padding-left:16px;border-radius:22px;border:none;background:' + glassTintThick + ';-webkit-backdrop-filter:' + glassFilterThick + ';backdrop-filter:' + glassFilterThick + ';box-shadow:' + glassShadow + ';pointer-events:auto;opacity:0;transform:translate3d(var(--tx),calc(var(--ty) + 6px),0) scale(.97);will-change:transform,opacity;transition:opacity 180ms cubic-bezier(.22,1,.36,1),transform 180ms cubic-bezier(.22,1,.36,1)}',
+    '.editor.is-open{opacity:1;transform:translate3d(var(--tx),var(--ty),0) scale(1)}',
+    '.editor.is-open.is-gliding{transition:transform 280ms cubic-bezier(.22,1,.36,1),opacity 180ms ease}',
     '.editor textarea{flex:1;min-width:0;resize:none;border:none;background:transparent;color:' + THEME.text + ';font-size:13px;line-height:20px;outline:none;padding:6px 0;min-height:32px;max-height:104px;display:block}',
     '.editor textarea::placeholder{color:' + THEME.mutedText + '}',
-    '.editor button{appearance:none;border:none;background:' + THEME.primary + ';color:' + THEME.primaryContrast + ';border-radius:999px;width:32px;height:32px;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer}',
+    '.editor button{appearance:none;border:none;background:' + THEME.primary + ';color:' + THEME.primaryContrast + ';border-radius:999px;width:32px;height:32px;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;transition:opacity 140ms ease,transform 140ms ease}',
     '.editor button svg{width:16px;height:16px;display:block}',
     '.editor button[disabled]{opacity:.5;cursor:default}',
-    // 结构化目标卡片:同一份 chrome,给"选中元素"提供可折叠的结构信息。
-    '.panel{position:fixed;left:0;top:0;display:none;flex-direction:column;width:min(360px,calc(100vw - 16px));max-height:min(480px,calc(100vh - 16px));border-radius:16px;border:1px solid ' + THEME.border + ';background:' + THEME.surfaceElevated + ';box-shadow:0 18px 48px rgba(0,0,0,.38);pointer-events:auto;overflow:hidden;color:' + THEME.text + '}',
+    // 结构化目标卡片:对齐宿主液态玻璃厚层弹窗（.gui-liquid-glass.gui-pane-thick）与图片预览共用滑行过渡。
+    '.panel{--tx:0px;--ty:0px;position:fixed;left:0;top:0;z-index:20;display:none;flex-direction:column;width:min(360px,calc(100vw - 16px));max-height:min(480px,calc(100vh - 16px));border-radius:18px;border:none;background:' + glassTintThick + ';-webkit-backdrop-filter:' + glassFilterThick + ';backdrop-filter:' + glassFilterThick + ';box-shadow:' + glassShadow + ';pointer-events:auto;overflow:hidden;color:' + THEME.text + ';opacity:0;transform:translate3d(var(--tx),calc(var(--ty) + 6px),0) scale(.97);will-change:transform,opacity;transition:opacity 180ms cubic-bezier(.22,1,.36,1),transform 180ms cubic-bezier(.22,1,.36,1)}',
+    '.panel.is-open{opacity:1;transform:translate3d(var(--tx),var(--ty),0) scale(1)}',
+    '.panel.is-open.is-gliding{transition:transform 280ms cubic-bezier(.22,1,.36,1),opacity 180ms ease}',
+    '.panel-swap{animation:panel-swap 180ms cubic-bezier(.22,1,.36,1)}',
+    '@media (prefers-reduced-motion: reduce){.tools,.panel-swap{animation:none}.editor,.panel,.editor.is-open.is-gliding,.panel.is-open.is-gliding{transition:none}}',
     '.panel [hidden]{display:none !important}',
-    '.panel-head{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 14px;border-bottom:1px solid ' + THEME.border + ';flex-shrink:0}',
+    '.panel-head{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 14px;border-bottom:1px solid ' + glassDivider + ';flex-shrink:0}',
     '.panel-id{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;overflow:hidden;font-size:12px;line-height:18px}',
     '.panel-tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;color:' + THEME.primary + ';white-space:nowrap}',
     '.panel-classes{color:' + THEME.mutedText + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}',
-    '.panel-close{appearance:none;border:none;background:transparent;color:' + THEME.mutedText + ';width:26px;height:26px;padding:0;border-radius:999px;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer}',
+    '.panel-close{appearance:none;border:none;background:transparent;color:' + THEME.mutedText + ';width:26px;height:26px;padding:0;border-radius:999px;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;transition:background-color 140ms ease,color 140ms ease}',
     '.panel-close:hover{background:' + THEME.primaryFaint + ';color:' + THEME.text + '}',
     '.panel-close svg{width:14px;height:14px;display:block}',
-    '.panel-scroll{overflow:auto;overscroll-behavior:contain;flex:1 1 auto;min-height:0;padding:2px 0}',
-    '.panel-section{border-bottom:1px solid ' + THEME.border + '}',
+    '.panel-scroll{overflow:auto;overscroll-behavior:contain;flex:1 1 auto;min-height:0;padding:2px 0;scrollbar-width:thin;scrollbar-color:' + glassDivider + ' transparent}',
+    '.panel-scroll::-webkit-scrollbar{width:6px;height:6px}',
+    '.panel-scroll::-webkit-scrollbar-track{background:transparent}',
+    '.panel-scroll::-webkit-scrollbar-thumb{background:' + glassDivider + ';border-radius:999px}',
+    '.panel-section{border-bottom:1px solid ' + glassDivider + '}',
     '.panel-section:last-child{border-bottom:none}',
-    '.panel-section-head{appearance:none;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:none;background:transparent;color:' + THEME.mutedText + ';padding:8px 14px;font-size:11px;line-height:16px;font-weight:600;cursor:pointer;text-align:left}',
-    '.panel-section-head:hover{background:' + THEME.primaryFaint + '}',
+    '.panel-section-head{appearance:none;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:none;background:transparent;color:' + THEME.mutedText + ';padding:8px 14px;font-size:11px;line-height:16px;font-weight:600;cursor:pointer;text-align:left;transition:background-color 140ms ease,color 140ms ease}',
+    '.panel-section-head:hover{background:' + THEME.primaryFaint + ';color:' + THEME.text + '}',
     '.panel-chevron{font-size:10px;line-height:1;transition:transform 120ms ease}',
     '.panel-section-head[aria-expanded="false"] .panel-chevron{transform:rotate(-90deg)}',
     '@media (prefers-reduced-motion: reduce){.panel-chevron{transition:none}}',
@@ -297,17 +350,18 @@ export const buildAnnotationOverlayScript = (
     '.panel-key{color:' + THEME.mutedText + '}',
     '.panel-val{color:' + THEME.text + ';font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;white-space:pre-wrap}',
     '.panel-val--text{font-family:inherit}',
-    '.panel-foot{display:flex;flex-direction:column;gap:8px;padding:10px 14px 12px;border-top:1px solid ' + THEME.border + ';flex-shrink:0}',
-    '.panel textarea{width:100%;resize:none;border:1px solid ' + THEME.border + ';border-radius:10px;background:transparent;color:' + THEME.text + ';font-size:12.5px;line-height:18px;outline:none;padding:7px 9px;min-height:34px;max-height:104px;display:block}',
+    '.panel-foot{display:flex;flex-direction:column;gap:8px;padding:10px 14px 12px;border-top:1px solid ' + glassDivider + ';flex-shrink:0}',
+    '.panel textarea{width:100%;resize:none;border:1px solid ' + glassDivider + ';border-radius:12px;background:' + glassFieldBg + ';color:' + THEME.text + ';font-size:12.5px;line-height:18px;outline:none;padding:8px 10px;min-height:36px;max-height:104px;display:block;transition:border-color 140ms ease,background-color 140ms ease}',
     '.panel textarea::placeholder{color:' + THEME.mutedText + '}',
     '.panel textarea:focus{border-color:' + THEME.primary + '}',
     '.panel-toggle{display:flex;align-items:center;gap:7px;font-size:11.5px;line-height:16px;color:' + THEME.mutedText + ';cursor:pointer;user-select:none}',
     '.panel-toggle input{width:14px;height:14px;margin:0;accent-color:' + THEME.primary + ';cursor:pointer;flex-shrink:0}',
     '.panel-actions{display:flex;justify-content:flex-end;gap:8px}',
-    '.panel-actions button{appearance:none;border-radius:999px;font-size:12px;line-height:18px;font-weight:600;padding:6px 14px;cursor:pointer;white-space:nowrap}',
-    '.panel-cancel{border:1px solid ' + THEME.border + ';background:transparent;color:' + THEME.text + '}',
+    '.panel-actions button{appearance:none;border-radius:999px;font-size:12px;line-height:18px;font-weight:600;padding:6px 14px;cursor:pointer;white-space:nowrap;transition:background-color 140ms ease,opacity 140ms ease,transform 120ms ease}',
+    '.panel-cancel{border:1px solid ' + glassDivider + ';background:' + glassFieldBg + ';color:' + THEME.text + '}',
     '.panel-cancel:hover{background:' + THEME.primaryFaint + '}',
     '.panel-add{border:none;background:' + THEME.primary + ';color:' + THEME.primaryContrast + '}',
+    '.panel-add:hover:not([disabled]){opacity:.92}',
     '.panel-add[disabled]{opacity:.5;cursor:default}'
   ].join('');
   shadow.appendChild(style);
@@ -325,13 +379,17 @@ export const buildAnnotationOverlayScript = (
   svg.style.overflow = 'visible';
   shadow.appendChild(svg);
 
+  var marksLayer = document.createElement('div');
+  marksLayer.className = 'layer layer--marks';
+  shadow.appendChild(marksLayer);
+
   var hoverBox = document.createElement('div');
   hoverBox.className = 'box box--morph';
   var hoverLabel = document.createElement('div');
   hoverLabel.className = 'label';
   var marqueeBox = document.createElement('div');
   marqueeBox.className = 'box';
-  shadow.append(hoverBox, hoverLabel, marqueeBox);
+  marksLayer.append(hoverBox, hoverLabel, marqueeBox);
 
   var positionBox = function (node, rect) {
     node.style.display = 'block';
@@ -605,16 +663,25 @@ export const buildAnnotationOverlayScript = (
 
   var lastTargetRect = null;
 
-  /** 注释框放在刚标记的目标下方,并始终保持在屏幕内。 */
-  var positionEditor = function () {
+  /** 注释框放在刚标记的目标下方,并始终保持在屏幕内。首次打开淡入微升,
+   *  已打开状态下切换目标时平滑滑行到新锚点(对齐图片预览批注共用弹窗)。 */
+  var positionEditor = function (glide) {
     if (!lastTargetRect) {
+      editor.classList.remove('is-open', 'is-gliding');
       editor.style.display = 'none';
       return;
     }
-    var wasHidden = editor.style.display === 'none';
-    editor.style.display = 'flex';
-    // 现在已排版完成再量,别在它还藏着的时候量。
-    if (wasHidden) resizeComment();
+    var wasHidden = editor.style.display === 'none' || !editor.classList.contains('is-open');
+    if (wasHidden) {
+      editor.classList.remove('is-open', 'is-gliding');
+      editor.style.display = 'flex';
+      // 现在已排版完成再量,别在它还藏着的时候量。
+      resizeComment();
+    } else if (glide) {
+      editor.classList.add('is-gliding');
+    } else {
+      editor.classList.remove('is-gliding');
+    }
     var box = editor.getBoundingClientRect();
     var left = lastTargetRect.x + lastTargetRect.width / 2 - box.width / 2;
     var top = lastTargetRect.y + lastTargetRect.height + EDITOR_GAP;
@@ -625,7 +692,13 @@ export const buildAnnotationOverlayScript = (
     }
     left = Math.max(8, Math.min(left, window.innerWidth - box.width - 8));
     top = Math.max(8, Math.min(top, window.innerHeight - box.height - 8));
-    editor.style.transform = 'translate(' + Math.round(left) + 'px,' + Math.round(top) + 'px)';
+    editor.style.setProperty('--tx', Math.round(left) + 'px');
+    editor.style.setProperty('--ty', Math.round(top) + 'px');
+    if (wasHidden) {
+      // 强制先提交初始坐标(opacity:0, translateY(+6px)),再切 .is-open 触发入场过渡。
+      void editor.offsetWidth;
+      editor.classList.add('is-open');
+    }
   };
 
   /** 排版后再聚焦:给一个零高度输入框聚焦,光标落在不知哪里。 */
@@ -642,15 +715,25 @@ export const buildAnnotationOverlayScript = (
     return Boolean(selected) || regions.length > 0 || strokes.length > 0;
   };
 
+  var replayPanelSwap = function () {
+    if (!panelSections) return;
+    panelSections.classList.remove('panel-swap');
+    void panelSections.offsetWidth;
+    panelSections.classList.add('panel-swap');
+  };
+
   var syncChrome = function () {
     submit.disabled = !hasTargets();
     if (!hasTargets()) {
       lastTargetRect = null;
+      editor.classList.remove('is-open', 'is-gliding');
       editor.style.display = 'none';
       return;
     }
+    var wasOpen = editor.style.display !== 'none' && editor.classList.contains('is-open');
     renderSections();
-    positionEditor();
+    if (wasOpen) replayPanelSwap();
+    positionEditor(wasOpen);
   };
 
   var syncSelectionVisuals = function () {
@@ -691,7 +774,7 @@ export const buildAnnotationOverlayScript = (
     var badge = document.createElement('div');
     badge.className = 'label';
     badge.textContent = selectorPart(element);
-    shadow.append(outline, badge);
+    marksLayer.append(outline, badge);
     selected = { id: nextId('element'), element: element, description: describe(element), outline: outline, badge: badge };
     syncSelectionVisuals();
     syncChrome();

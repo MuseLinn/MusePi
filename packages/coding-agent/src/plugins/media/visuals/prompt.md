@@ -33,14 +33,11 @@ widget { title?, html?, awaitAnswer? }
 - **字号用 rem/em**：沙箱根字号 = 对话正文，跟随界面字号设置；px 写死会不跟随。
 - **先用成品类，不要自己重写一套**（宿主已注入样式与配色）：
   - `.musepi-box` 面板（嵌套一层降一个色调）、`.musepi-muted` 次要文字
-  - `.musepi-table` 包住 `<table>`（宽了横向滚动）、`.musepi-num` 数字等宽右对齐
   - `.musepi-badge`（`data-tone="success|warning|danger|info"`）、`.musepi-dot`
-  - `.musepi-bar` 横条：`style="--value:62%;--color:var(--chart-2)"`
-  - `.musepi-steps` 包 `<ol>` 编号步骤
   - `.musepi-form` / `.musepi-field` / `.musepi-input` / `.musepi-switch` / `.musepi-segmented`
   - `.musepi-options` / `.musepi-option` / `.musepi-option-sub` / `.musepi-button`
-- **图表**用内联 SVG（部分客户端不加载远程脚本），系列色取 `--chart-1`…`--chart-5`，
-  同一图表最多 5 色，超出用线型区分。
+- **自定义图形**用内联 SVG（部分客户端不加载远程脚本），系列色取 `--chart-1`…`--chart-5`，
+  同一图形最多 5 色。常规柱状图/折线图/表格/步骤列表请直接用回复里的 ` ```ui ` 块，不要在这里手写。
 - 只画成品类覆盖不到的东西时才自己写 CSS；**设了背景色的元素必须同时设文字色**。
 - **选中即引用**：页面里的选区由宿主转成对话引用（页面自己是沙箱，够不到转写记录）。
 - **卡片工作区**：看板上的卡可以读自己目录里的文件——`window.musepiResources.list()` 与

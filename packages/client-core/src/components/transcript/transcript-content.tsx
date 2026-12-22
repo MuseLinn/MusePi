@@ -2107,16 +2107,18 @@ export function AssistantBody({
 				// process unreachable whenever the round produced no fold.
 				if (textOnly) {
 					// A closed 活动 fold reads as the answer: thinking and tool
-					// cards are process. A picture the call produced is output, so
-					// the reply keeps its media row without the card body
-					// (tool-media is the same read the fold's exemption uses).
+					// cards are process. Artifact cards (`widget` / `board` /
+					// `schedule_task` / `notify_user` / `message_bot` / …) and
+					// pictures a call produced are output, so the reply keeps them
+					// visible even when tool activity is hidden (bot mode).
 					const produced = results.get(block.id);
+					const isArtifact = isArtifactTool(block.name);
 					const hasStandaloneRich =
 						resultPicturesOf(produced).length > 0 ||
 						(block.name === "run_code" && hasRunCodeStandaloneSurface(detailsRecord(produced)));
 					// A failed call is the reason the turn went wrong, so the fold
 					// shows it rather than swallowing it with the rest of the process.
-					if (!botMessageEvent && toolRowHidden(toolPolicy, produced) && !hasStandaloneRich) continue;
+					if (!botMessageEvent && !isArtifact && toolRowHidden(toolPolicy, produced) && !hasStandaloneRich) continue;
 					blocks.push(
 						<ToolCard
 							key={block.id}
@@ -2124,8 +2126,8 @@ export function AssistantBody({
 							name={block.name}
 							args={block.arguments}
 							result={produced}
-							host={botMessageEvent || hasStandaloneRich ? host : undefined}
-							mediaOnly={hasStandaloneRich}
+							host={botMessageEvent || isArtifact || hasStandaloneRich ? host : undefined}
+							mediaOnly={!isArtifact && hasStandaloneRich}
 							onPreviewImage={onPreviewImage}
 							renderMcpApp={renderMcpApp}
 						/>,

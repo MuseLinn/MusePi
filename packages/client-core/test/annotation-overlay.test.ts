@@ -254,4 +254,32 @@ describe("annotation overlay panel", () => {
 		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		expect(await run.promise).toBeNull();
 	});
+
+	it("切换选中对象时复用同一弹窗并启用平滑滑行与内容切换动效", async () => {
+		const run = mountOverlay({
+			labels,
+			html: '<div id="hero" class="hero">First</div><button id="cta" class="btn">Second</button>',
+		});
+		const second = document.querySelector<HTMLElement>("#cta")!;
+		const { shadow } = run;
+
+		selectTarget(run);
+		const panel = shadow.querySelector<HTMLElement>(".panel")!;
+		expect(panel.classList.contains("is-open")).toBe(true);
+		expect(panel.classList.contains("is-gliding")).toBe(false);
+		expect(shadow.querySelector(".panel-tag")?.textContent).toBe("div#hero");
+
+		vi.spyOn(document, "elementFromPoint").mockReturnValue(second);
+		second.dispatchEvent(pointer("pointerdown", 240, 260));
+		second.dispatchEvent(pointer("pointerup", 240, 260));
+
+		expect(shadow.querySelector<HTMLElement>(".panel")).toBe(panel);
+		expect(panel.classList.contains("is-open")).toBe(true);
+		expect(panel.classList.contains("is-gliding")).toBe(true);
+		expect(shadow.querySelector(".panel-scroll")?.classList.contains("panel-swap")).toBe(true);
+		expect(shadow.querySelector(".panel-tag")?.textContent).toBe("button#cta");
+
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(await run.promise).toBeNull();
+	});
 });

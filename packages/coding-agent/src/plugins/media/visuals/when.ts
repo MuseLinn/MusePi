@@ -15,12 +15,11 @@
  */
 
 export const WIDGET_RENDER_WHEN =
-	"Use it proactively — do not wait for the user to ask for a visualization — when the answer is mostly data or structure the user would otherwise have to picture:" +
-	" numbers compared across several items (sizes, counts, timings, costs, test or benchmark results)," +
-	" a breakdown or share of a whole, a trend over time, options compared on several criteria," +
-	" a timeline of events, or how components connect." +
-	" Use it too when the answer is about how something looks: a proposed interface change shown as it would appear," +
-	" before and after side by side, or layout options to choose between." +
+	"Use `widget` ONLY when the visual appearance or custom interaction itself IS the answer:" +
+	" a proposed interface change or layout mockup shown as it would appear, before-and-after visual comparisons," +
+	" custom-drawn SVG diagrams/illustrations/mascot graphics, interactive demos/simulators," +
+	" or a tailored decision page that needs `awaitAnswer: true` to hold the turn for user input." +
+	" For structured data — tables, metric comparisons, shares, trends, timelines, steps, or standard multi-choice decisions — use a ` ```ui ` block in your reply instead." +
 	" Do not use it for a few numbers or a short list that reads fine as text, for code, or when the user asked for plain text." +
 	" At most one page per answer." +
 	" Keep the explanation in the response; never restate what the widget already shows.";
