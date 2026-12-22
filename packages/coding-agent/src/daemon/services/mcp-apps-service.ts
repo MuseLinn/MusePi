@@ -49,6 +49,7 @@ export interface McpAppsServiceDeps {
 export interface McpAppToolDescriptor {
 	readonly serverName: string;
 	readonly toolName: string;
+	readonly title?: string;
 	readonly description?: string;
 	readonly ui: MCPAppMeta;
 }
@@ -166,9 +167,12 @@ export class McpAppsService implements DaemonService {
 			for (const tool of tools) {
 				const ui = extractMCPAppMeta(tool);
 				if (!ui) continue;
+				const rawTitle = (tool as { title?: unknown }).title ?? tool.annotations?.title;
+				const title = typeof rawTitle === "string" && rawTitle.trim().length > 0 ? rawTitle.trim() : undefined;
 				apps.push({
 					serverName,
 					toolName: tool.name,
+					...(title !== undefined ? { title } : {}),
 					...(tool.description !== undefined ? { description: tool.description } : {}),
 					ui,
 				});

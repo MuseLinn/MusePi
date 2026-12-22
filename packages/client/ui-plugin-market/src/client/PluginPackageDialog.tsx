@@ -92,7 +92,7 @@ export function PluginPackageDialog({
 								{t("tools.extExperimental")}
 							</span>
 						)}
-						{pkg.removable !== false && (
+						{pkg.removable !== false ? (
 							<button
 								type="button"
 								className="gui-tool-btn"
@@ -103,6 +103,21 @@ export function PluginPackageDialog({
 							>
 								<Icon name="delete-bin" className="h-4 w-4" />
 							</button>
+						) : (
+							<span
+								className="gui-ext-item-tag"
+								title={
+									pkg.removeBlockedReason === "project-scope"
+										? t("tools.removeBlockedProjectScope")
+										: pkg.removeBlockedReason === "missing"
+											? t("tools.removeBlockedMissing")
+											: t("tools.removeBlockedUnmanagedPath")
+								}
+							>
+								{pkg.removeBlockedReason === "project-scope"
+									? t("tools.skillFilterProject")
+									: t("tools.removeBlockedLocalLinkTag")}
+							</span>
 						)}
 						<button type="button" className="gui-tool-btn" onClick={onClose} aria-label={t("settings.close")}>
 							<Icon name="close" className="h-4 w-4" />

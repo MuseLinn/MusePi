@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
 import { SLOT_CATALOG, SLOT_PREFIX_CATALOG } from "@musepi/collab-proto/slot-catalog.generated";
-import { getAgentDir, logger } from "@musepi/pi-utils";
+import { getAgentDir, getPluginsDir, logger } from "@musepi/pi-utils";
 import type { ConfigFieldDesc, PluginCompatibility, PluginComponentDecl, PluginComponentDesc } from "@musepi/pi-wire";
 import { coerceConfigFieldValue, coerceConfigValues } from "@musepi/pi-wire";
 import { invalidateCapabilityCache } from "../../capability";
@@ -14,6 +14,7 @@ import type { LoadExtensionsResult, Extension as RuntimeExtension } from "../../
 import {
 	extensionRemovalFacts,
 	extensionRemovalTarget,
+	indexManagedPluginSymlinks,
 	managedExtensionRoots,
 	removeManagedExtension,
 } from "../../extensibility/extensions-center/removability";
@@ -553,9 +554,10 @@ export class ExtensionService implements DaemonService {
 		// Computed on every list (not folded into getExtensions) because it follows
 		// the active profile's agent dir and the caller's cwd.
 		const removalRoots = managedExtensionRoots({ userAgentDir: getAgentDir(), cwd: this.#deps.cwd() });
+		const removalOpts = { pluginSymlinks: indexManagedPluginSymlinks(getPluginsDir()) };
 		for (const ext of extensions) {
 			if (!isModuleEntryKind(ext.kind)) continue;
-			const facts = extensionRemovalFacts(ext, removalRoots);
+			const facts = extensionRemovalFacts(ext, removalRoots, removalOpts);
 			ext.removable = facts.removable;
 			if (facts.removeBlockedReason) ext.removeBlockedReason = facts.removeBlockedReason;
 			else delete ext.removeBlockedReason;
@@ -1161,9 +1163,10 @@ export class ExtensionService implements DaemonService {
 			throw new Error(`extensions.remove: ${p.id} is not an extension module`);
 		}
 		const roots = managedExtensionRoots({ userAgentDir: getAgentDir(), cwd: this.#deps.cwd() });
-		const target = extensionRemovalTarget(ext, roots);
+		const removalOpts = { pluginsDir: getPluginsDir() };
+		const target = extensionRemovalTarget(ext, roots, removalOpts);
 		if (target === null) {
-			const reason = extensionRemovalFacts(ext, roots).removeBlockedReason ?? "not-removable";
+			const reason = extensionRemovalFacts(ext, roots, removalOpts).removeBlockedReason ?? "not-removable";
 			throw new Error(`extensions.remove: ${p.id} is not removable (${reason})`);
 		}
 		// Unload before deleting: a live fiber holding code from a directory that

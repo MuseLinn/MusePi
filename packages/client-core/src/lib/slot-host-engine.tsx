@@ -73,6 +73,7 @@ import { registerExternalToolRenderers } from "../tool-render/registry";
 import type { ToolRenderer } from "../tool-render/types";
 import { loadExtensionWidgets } from "../widgets/extension-widgets";
 import { registerExternalWidgets } from "../widgets/registry";
+import { dismissActionToastSource, pushActionToast } from "./action-toast";
 import type { SessionArtifactFile } from "./artifact-index";
 import { importCompiledModule } from "./artifact-module";
 import type { FileWorkspaceHost } from "./file-workspace";
@@ -654,6 +655,45 @@ export const ERROR_FALLBACK_SLOT = "error.fallback";
  *  classes so it hides with the inactive panes and takes the card's place
  *  when its own panel is active. Rendered bare it fell into the keeper's
  *  flow and painted below the active card. */
+export function isCompactSlot(slot: string): boolean {
+	return slot.startsWith("conversation.input.") && slot !== "conversation.input.dock";
+}
+
+export function summarizeSlotError(raw: string, maxLen = 140): string {
+	const firstLine =
+		raw
+			.split(/\r?\n/)
+			.map(line => line.replace(/\s+/g, " ").trim())
+			.find(line => line.length > 0) ?? "";
+	if (firstLine.length <= maxLen) return firstLine;
+	return `${firstLine.slice(0, maxLen - 1)}…`;
+}
+
+interface SlotItemLike {
+	label?: string;
+	extensionId?: string;
+	slot: string;
+}
+
+function reportSlotLoadError(item: SlotItemLike, error: string): void {
+	const pluginLabel = item.label ?? item.extensionId ?? item.slot;
+	const summary = summarizeSlotError(error);
+	const dedupeKey = `slot-load-error:${item.extensionId ?? pluginLabel}:${item.slot}`;
+	pushActionToast({
+		kind: "error",
+		title: `${pluginLabel} · ${t("general.guiSlotLoadFailed")}`,
+		message: summary ? `${item.slot} — ${summary}` : item.slot,
+		details: error,
+		url: item.extensionId ? `app://plugin/${item.extensionId}` : "app://view/capability",
+		dedupeKey,
+	});
+}
+
+function clearSlotLoadError(item: SlotItemLike): void {
+	const pluginLabel = item.label ?? item.extensionId ?? item.slot;
+	dismissActionToastSource(`slot-load-error:${item.extensionId ?? pluginLabel}:${item.slot}`);
+}
+
 function sidebarPaneClass(slot: string): string | undefined {
 	if (slot === "sidebar.panel.scheduled") return "gui-pane-side gui-scheduled-slot";
 	if (slot === "sidebar.panel.capability") return "gui-pane-side gui-capability-slot";
@@ -1166,6 +1206,11 @@ export function SlotComponentMount({
 			moduleTeardown.current?.();
 			moduleTeardown.current = null;
 		};
+		if (item.error) {
+			setError(item.error);
+			reportSlotLoadError(item, item.error);
+			return cleanup;
+		}
 		// Synchronous path (materialization parity): a previously
 		// materialized revision renders this same frame, and apply() runs
 		// in this layout effect — before paint, exactly as the async path
@@ -1174,6 +1219,7 @@ export function SlotComponentMount({
 		const cached = key ? slotCompCache.get(key) : undefined;
 		if (cached) {
 			runApply(cached.mod);
+			clearSlotLoadError(item);
 			if (Comp !== cached.Comp) setComp(() => cached.Comp);
 			return cleanup;
 		}
@@ -1182,17 +1228,41 @@ export function SlotComponentMount({
 				const entry = await loadSlotModule(item);
 				if (!alive) return;
 				runApply(entry.mod);
+				clearSlotLoadError(item);
 				// React 19:setState(函数) 会被当作 updater 执行 —— 直接传
 				// Component 会把它调用一次,state 变成执行结果(JSX 元素),
 				// 渲染时 "<Comp />" 报 "got: <div />"。包一层返回组件本身。
 				setComp(() => entry.Comp);
 			} catch (e) {
-				if (alive) setError(String(e));
+				if (alive) {
+					const errText = String(e);
+					setError(errText);
+					reportSlotLoadError(item, errText);
+				}
 			}
 		})();
 		return cleanup;
 	}, [item.code, item.url, item.error, item.extensionId, item.slot, scopeGatedMount]);
 	if (error) {
+		if (isCompactSlot(item.slot)) {
+			const pluginLabel = item.label ?? item.extensionId ?? item.slot;
+			const summary = summarizeSlotError(error, 120);
+			const tooltip = `${pluginLabel} · ${t("general.guiSlotLoadFailed")}${summary ? `: ${summary}` : ""}`;
+			return (
+				<button
+					type="button"
+					className="gui-slot-error-chip"
+					title={tooltip}
+					aria-label={tooltip}
+					onClick={event => {
+						event.stopPropagation();
+						reportSlotLoadError(item, error);
+					}}
+				>
+					<span aria-hidden="true">!</span>
+				</button>
+			);
+		}
 		const surface = (
 			<InlineError
 				className="gui-slot-error"

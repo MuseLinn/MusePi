@@ -50,30 +50,126 @@ function managedEntry(extensionPath: string, roots: readonly string[]): ManagedE
 	return null;
 }
 
+export interface ExtensionRemovalOptions {
+	/** Optional plugins root (`~/.musepi/plugins`) so symlinks managed under
+	 *  `plugins/node_modules` can be safely unlinked without deleting the user's
+	 *  source directory. */
+	readonly pluginsDir?: string;
+	/** Optional pre-indexed symlink entries (`resolvedRealPath` / `linkPath` → `linkPath`)
+	 *  built by {@link indexManagedPluginSymlinks} to avoid rescanning `node_modules`
+	 *  for every row in `extensions.list`. */
+	readonly pluginSymlinks?: ReadonlyMap<string, string>;
+}
+
+/**
+ * Scan `<pluginsDir>/node_modules` once (including `@scope/<name>`) for
+ * symlinked packages and return a map from both the symlink path and its
+ * resolved realpath to the symlink path itself.
+ */
+export function indexManagedPluginSymlinks(pluginsDir: string): Map<string, string> {
+	const index = new Map<string, string>();
+	const nodeModules = path.resolve(pluginsDir, "node_modules");
+	const record = (linkPath: string): void => {
+		let stat: fs.Stats;
+		try {
+			stat = fs.lstatSync(linkPath);
+		} catch {
+			return;
+		}
+		if (!stat.isSymbolicLink()) return;
+		index.set(linkPath, linkPath);
+		try {
+			index.set(fs.realpathSync(linkPath), linkPath);
+		} catch {
+			// Broken symlink still matches by its literal linkPath.
+		}
+	};
+	let entries: fs.Dirent[];
+	try {
+		entries = fs.readdirSync(nodeModules, { withFileTypes: true });
+	} catch {
+		return index;
+	}
+	for (const entry of entries) {
+		const full = path.join(nodeModules, entry.name);
+		if (entry.name.startsWith("@") && entry.isDirectory()) {
+			let scoped: fs.Dirent[];
+			try {
+				scoped = fs.readdirSync(full, { withFileTypes: true });
+			} catch {
+				continue;
+			}
+			for (const child of scoped) record(path.join(full, child.name));
+			continue;
+		}
+		record(full);
+	}
+	return index;
+}
+
+/**
+ * If `extensionPath` points inside a symlinked package directly under
+ * `<pluginsDir>/node_modules` (including `@scope/<name>`), return that
+ * symlink path so `removeManagedExtension` unlinks the link without touching
+ * the external target directory.
+ */
+function managedPluginSymlinkEntry(extensionPath: string, options: ExtensionRemovalOptions): string | null {
+	const index =
+		options.pluginSymlinks ?? (options.pluginsDir ? indexManagedPluginSymlinks(options.pluginsDir) : undefined);
+	if (!index || index.size === 0) return null;
+	const absolute = path.resolve(extensionPath);
+	let targetReal = absolute;
+	try {
+		targetReal = fs.realpathSync(extensionPath);
+	} catch {
+		// Fall back to lexical path matching.
+	}
+	for (const [rootPath, linkPath] of index) {
+		if (absolute === rootPath || absolute.startsWith(`${rootPath}${path.sep}`)) return linkPath;
+		if (targetReal === rootPath || targetReal.startsWith(`${rootPath}${path.sep}`)) return linkPath;
+	}
+	return null;
+}
+
 /**
  * Host facts for one extension list row. Non-module kinds (skills, MCP rows,
  * prompt packs) are not removable here; their own surfaces own deletion.
  */
-export function extensionRemovalFacts(ext: Extension, roots: readonly string[]): ExtensionRemovalFacts {
+export function extensionRemovalFacts(
+	ext: Extension,
+	roots: readonly string[],
+	options?: ExtensionRemovalOptions,
+): ExtensionRemovalFacts {
 	if (!isModuleEntryKind(ext.kind)) return { removable: false };
 	if (ext.builtin) return { removable: false, removeBlockedReason: "builtin" };
 	// A bundled package ships with the client. Its `level` is `native` precisely
 	// so the management face does not pretend it is user-owned.
 	if (ext.source.level === "native") return { removable: false, removeBlockedReason: "bundled" };
-	if (managedEntry(ext.path, roots) === null) return { removable: false, removeBlockedReason: "unmanaged-path" };
-	return { removable: true };
+	if (managedEntry(ext.path, roots) !== null) return { removable: true };
+	if (options && managedPluginSymlinkEntry(ext.path, options) !== null) {
+		return { removable: true };
+	}
+	return { removable: false, removeBlockedReason: "unmanaged-path" };
 }
 
 /**
  * The filesystem target `extensions.remove` deletes, or null when the row is
  * not removable. A directory entry removes the whole directory (the package's
  * supporting modules live beside the entry file); a top-level file removes
- * that file alone.
+ * that file alone; a symlinked package under `plugins/node_modules` returns
+ * the symlink itself so `removeManagedExtension` unlinks without deleting the
+ * user's source directory.
  */
-export function extensionRemovalTarget(ext: Extension, roots: readonly string[]): string | null {
-	if (!extensionRemovalFacts(ext, roots).removable) return null;
+export function extensionRemovalTarget(
+	ext: Extension,
+	roots: readonly string[],
+	options?: ExtensionRemovalOptions,
+): string | null {
+	if (!extensionRemovalFacts(ext, roots, options).removable) return null;
 	const owned = managedEntry(ext.path, roots);
-	return owned === null ? null : path.join(owned.root, owned.entry);
+	if (owned !== null) return path.join(owned.root, owned.entry);
+	if (options) return managedPluginSymlinkEntry(ext.path, options);
+	return null;
 }
 
 /** Delete a validated managed entry. Symlinks are unlinked, never followed. */

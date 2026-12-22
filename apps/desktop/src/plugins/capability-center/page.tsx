@@ -8,6 +8,7 @@ import {
 	publishCapabilityNav,
 	subscribeCapabilityNavAction,
 } from "@musepi/client-core/src/lib/capability-nav";
+import { summarizeSlotError } from "@musepi/client-core/src/lib/slot-host-engine";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { CapabilityCenter } from "@musepi/client-ui-plugin-market/src/client/CapabilityCenter";
 import { MarketplaceView } from "@musepi/client-ui-plugin-market/src/client/MarketplaceView";
@@ -92,16 +93,22 @@ export function CapabilityCenterPage({
 			observer?.disconnect();
 		};
 	}, [tab, skillPane]);
-	const reportPluginsError = useCallback((details: string, title = t("tools.extLoadFailed")): void => {
-		setPluginsError(details);
-		pushActionToast({
-			kind: "error",
-			title,
-			message: t("settings.plugins"),
-			details,
-			dedupeKey: "capability-center:plugins",
-		});
-	}, []);
+	const reportPluginsError = useCallback(
+		(details: string, title = t("tools.extLoadFailed"), pluginName?: string): void => {
+			setPluginsError(details);
+			const summary = summarizeSlotError(details);
+			const prefix = pluginName ?? t("settings.plugins");
+			pushActionToast({
+				kind: "error",
+				title,
+				message: summary ? `${prefix} · ${summary}` : prefix,
+				details,
+				url: pluginName ? `app://plugin/${pluginName}` : "app://view/capability",
+				dedupeKey: pluginName ? `capability-center:plugin:${pluginName}` : "capability-center:plugins",
+			});
+		},
+		[],
+	);
 	const clearPluginsError = useCallback((): void => {
 		setPluginsError(null);
 		dismissActionToastSource("capability-center:plugins");
@@ -163,11 +170,11 @@ export function CapabilityCenterPage({
 				} else {
 					// Load failed: leave the toggle where it was and surface why.
 					setPlugins(prev => prev.map(x => (x.name === p.name ? { ...x, enabled: false } : x)));
-					reportPluginsError(`${p.name}: ${res.error ?? "load failed"}`, t("tools.operationFailed"));
+					reportPluginsError(`${p.name}: ${res.error ?? "load failed"}`, t("tools.operationFailed"), p.name);
 				}
 			})
 			.catch((err: unknown) =>
-				reportPluginsError(err instanceof Error ? err.message : String(err), t("tools.operationFailed")),
+				reportPluginsError(err instanceof Error ? err.message : String(err), t("tools.operationFailed"), p.name),
 			);
 	};
 	// No daemon-side plugin removal RPC (list/packages/setEnabled only) — the

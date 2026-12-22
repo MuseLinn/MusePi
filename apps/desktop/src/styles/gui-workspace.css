@@ -50,6 +50,31 @@
 	font-weight: 600;
 	flex-shrink: 0;
 }
+.gui-slot-error-chip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 1px solid color-mix(in srgb, var(--color-danger) 40%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+	color: var(--color-danger);
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1;
+	white-space: nowrap;
+	flex-shrink: 0;
+	cursor: pointer;
+}
+.gui-slot-error-chip:hover {
+	background: color-mix(in srgb, var(--color-danger) 20%, transparent);
+}
+.gui-slot-error-chip:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
 
 .gui-mode-chip {
 	display: inline-flex;

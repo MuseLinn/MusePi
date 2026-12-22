@@ -497,6 +497,60 @@ const DEFAULT_PANEL_WIDTH = PANEL_WIDTH_DEFAULT_PX;
  * summary are live; the tool views are framed placeholders waiting on
  * their daemon backends (the terminal lives in the bottom dock).
  */
+export interface McpAppListEntry {
+	readonly serverName: string;
+	readonly toolName: string;
+	readonly title?: string;
+	readonly description?: string;
+	readonly ui?: {
+		readonly resourceUri?: string;
+		readonly entrypoints?: readonly { readonly type: string; readonly title?: string; readonly label?: string }[];
+	};
+}
+
+export interface AuxPaneMcpApp {
+	readonly appKey: string;
+	readonly serverName: string;
+	readonly label: string;
+	readonly description?: string;
+}
+
+/**
+ * Filter SEP-1865 MCP App descriptors to tools that explicitly declare an
+ * `aux_pane` entrypoint. Inline-only tools (omitted/empty `entrypoints`) stay
+ * in the conversation transcript instead of flooding the side-panel `+` menu.
+ */
+export function selectAuxPaneMcpApps(apps: readonly McpAppListEntry[]): AuxPaneMcpApp[] {
+	const out: AuxPaneMcpApp[] = [];
+	for (const app of apps) {
+		if (!app.ui?.resourceUri) continue;
+		const auxEp = app.ui.entrypoints?.find(ep => ep.type === "aux_pane");
+		if (!auxEp) continue;
+		const label = auxEp.title?.trim() || auxEp.label?.trim() || app.title?.trim() || app.toolName;
+		out.push({
+			appKey: `${app.serverName}/${app.toolName}`,
+			serverName: app.serverName,
+			label,
+			...(app.description ? { description: app.description } : {}),
+		});
+	}
+	out.sort((a, b) => a.serverName.localeCompare(b.serverName) || a.label.localeCompare(b.label));
+	return out;
+}
+
+/** Group `aux_pane` MCP Apps by `serverName`, preserving sorted order. */
+export function groupMcpAppsByServer(
+	apps: readonly AuxPaneMcpApp[],
+): Array<{ serverName: string; apps: AuxPaneMcpApp[] }> {
+	const groups = new Map<string, AuxPaneMcpApp[]>();
+	for (const app of apps) {
+		const list = groups.get(app.serverName);
+		if (list) list.push(app);
+		else groups.set(app.serverName, [app]);
+	}
+	return [...groups.entries()].map(([serverName, list]) => ({ serverName, apps: list }));
+}
+
 export function ContextPanel({
 	snap,
 	rpc,
@@ -1585,53 +1639,20 @@ export function ContextPanel({
 		() => launchableExtTabs.filter(item => item.slot !== "panel.tab.side-question"),
 		[launchableExtTabs],
 	);
-	const [liveMcpApps, setLiveMcpApps] = useState<
-		readonly {
-			readonly appKey: string;
-			readonly label: string;
-			readonly description?: string;
-		}[]
-	>([]);
+	const [liveMcpApps, setLiveMcpApps] = useState<readonly AuxPaneMcpApp[]>([]);
 	useEffect(() => {
 		if (!open || !rpc) return;
 		let cancelled = false;
 		const refresh = (): void => {
 			void rpc
-				.request<{
-					apps?: readonly {
-						serverName: string;
-						toolName: string;
-						description?: string;
-						ui?: {
-							resourceUri?: string;
-							entrypoints?: readonly { type: string; label?: string }[];
-						};
-					}[];
-				}>("mcp.apps.list", {
+				.request<{ apps?: readonly McpAppListEntry[] }>("mcp.apps.list", {
 					...(snap?.sessionId ? { sessionId: snap.sessionId } : {}),
 					...(cwd ? { cwd } : {}),
 				})
 				.then(res => {
 					if (cancelled) return;
 					const apps = Array.isArray(res?.apps) ? res.apps : [];
-					const auxApps = apps
-						.filter(app => {
-							if (!app.ui?.resourceUri) return false;
-							const eps = app.ui.entrypoints;
-							if (!eps || eps.length === 0) return true;
-							return eps.some((ep: { type: string }) => ep.type === "aux_pane");
-						})
-						.map(app => {
-							const epLabel = app.ui?.entrypoints?.find(
-								(ep: { type: string; label?: string }) => ep.type === "aux_pane",
-							)?.label;
-							return {
-								appKey: `${app.serverName}/${app.toolName}`,
-								label: epLabel || app.toolName,
-								description: app.description,
-							};
-						});
-					setLiveMcpApps(auxApps);
+					setLiveMcpApps(selectAuxPaneMcpApps(apps));
 				})
 				.catch(() => {
 					if (!cancelled) setLiveMcpApps([]);
@@ -2856,17 +2877,25 @@ export function ContextPanel({
 											},
 										};
 									}),
-									...liveMcpApps.map(app => ({
-										label: app.label,
-										description: app.description,
-										icon: "plug" as IconName,
-										onSelect: () => {
-											panelTabs.open(
-												{ surface: `mcp-app:${app.appKey}`, label: app.label },
-												{ column: addMenu.column },
-											);
+									...groupMcpAppsByServer(liveMcpApps).flatMap(group => [
+										{
+											label: group.serverName,
+											icon: "plug" as IconName,
+											divider: true,
+											disabled: true,
 										},
-									})),
+										...group.apps.map(app => ({
+											label: app.label,
+											description: app.description,
+											icon: "plug" as IconName,
+											onSelect: () => {
+												panelTabs.open(
+													{ surface: `mcp-app:${app.appKey}`, label: app.label },
+													{ column: addMenu.column },
+												);
+											},
+										})),
+									]),
 								]
 							: []),
 					]}
@@ -3110,7 +3139,7 @@ export function ContextPanel({
 																...liveMcpApps.map(app => ({
 																	id: `mcp-app:${app.appKey}`,
 																	label: app.label,
-																	hint: "插件",
+																	hint: app.serverName,
 																	icon: <Icon name="plug" className="h-4 w-4" />,
 																	onSelect: () =>
 																		panelTabs.open(
@@ -3270,7 +3299,7 @@ export function ContextPanel({
 												...liveMcpApps.map(app => ({
 													id: `mcp-app:${app.appKey}`,
 													label: app.label,
-													hint: "插件",
+													hint: app.serverName,
 													icon: <Icon name="plug" className="h-4 w-4" />,
 													onSelect: () => onViewChange(`mcp-app:${app.appKey}`),
 												})),

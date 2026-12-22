@@ -462,6 +462,19 @@ interface ModuleCardProps {
 	readOnly?: boolean;
 }
 
+function removeBlockedLabel(reason?: string): string {
+	switch (reason) {
+		case "project-scope":
+			return t("tools.removeBlockedProjectScope");
+		case "missing":
+			return t("tools.removeBlockedMissing");
+		case "unmanaged-path":
+			return t("tools.removeBlockedUnmanagedPath");
+		default:
+			return t("tools.removeBlockedUnmanagedPath");
+	}
+}
+
 function ModulePluginCard({
 	e,
 	rpc,
@@ -507,6 +520,11 @@ function ModulePluginCard({
 					</span>
 					{detail && <span className="gui-ext-item-tag">{e.id}</span>}
 					{e.version && <span className="gui-ext-item-tag">{`v${e.version}`}</span>}
+					{e.removable === false && e.removeBlockedReason === "unmanaged-path" && (
+						<span className="gui-ext-item-tag" title={removeBlockedLabel(e.removeBlockedReason)}>
+							{t("tools.removeBlockedLocalLinkTag")}
+						</span>
+					)}
 					{detail && configCount > 0 && (
 						<span className="gui-ext-item-tag">{t("tools.extConfigCount", { count: configCount })}</span>
 					)}
@@ -581,7 +599,7 @@ function PackagePluginCard({
 			actions={
 				readOnly ? undefined : (
 					<>
-						{pkg.removable !== false && (
+						{pkg.removable !== false ? (
 							<button
 								type="button"
 								className="gui-icon-btn"
@@ -595,6 +613,16 @@ function PackagePluginCard({
 							>
 								<Icon name="delete-bin" className="h-3.5 w-3.5" />
 							</button>
+						) : (
+							<span
+								className="gui-ext-item-tag"
+								title={removeBlockedLabel(pkg.removeBlockedReason)}
+								aria-label={removeBlockedLabel(pkg.removeBlockedReason)}
+							>
+								{pkg.removeBlockedReason === "project-scope"
+									? t("tools.skillFilterProject")
+									: t("tools.removeBlockedLocalLinkTag")}
+							</span>
 						)}
 						<Switch
 							checked={pkg.enabled}
