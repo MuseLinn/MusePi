@@ -197,7 +197,7 @@ export async function runGithubEvent(options: GithubRunOptions = {}): Promise<Gi
 	}
 
 	const { token, isAppToken } = await resolveGithubToken(options, ctx.repo.fullName);
-	const appSlug = options.appSlug?.trim() || process.env.MUSEPI_GITHUB_APP_SLUG?.trim() || "musepi-agent";
+	const appSlug = options.appSlug?.trim() || process.env.MUSEPI_GITHUB_APP_SLUG?.trim() || "musepibot";
 	const api = token
 		? new GithubApiClient({ token, apiBaseUrl: options.apiBaseUrl, fetchImpl: options.fetchImpl })
 		: undefined;

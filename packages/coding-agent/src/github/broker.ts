@@ -270,7 +270,7 @@ export function createGithubTokenBrokerHandler(
 	const expectedIssuer = (config.oidcIssuer?.trim() || GITHUB_OIDC_ISSUER).replace(/\/+$/, "");
 	const jwksUrl = config.jwksUrl?.trim() || GITHUB_OIDC_JWKS_URL;
 	const apiBaseUrl = (config.githubApiBaseUrl?.trim() || DEFAULT_GITHUB_API_BASE_URL).replace(/\/+$/, "");
-	const appSlug = config.appSlug?.trim() || "musepi-agent";
+	const appSlug = config.appSlug?.trim() || "musepibot";
 
 	let cachedJwks: { fetchedAt: number; keys: JwkEntry[] } | undefined;
 

@@ -46,7 +46,7 @@ export default class Github extends Command {
 			default: false,
 		}),
 		"app-slug": Flags.string({
-			description: "GitHub App slug for install guidance and bot commit identity (default: musepi-agent)",
+			description: "GitHub App slug for install guidance and bot commit identity (default: musepibot)",
 		}),
 		audience: Flags.string({
 			description: "Expected GitHub Actions OIDC audience (run/broker; default: musepi-github-agent)",
@@ -98,7 +98,7 @@ export default class Github extends Command {
 	static examples = [
 		"musepi github install",
 		"musepi github install --model openai/gpt-5.2 --mentions @musepi",
-		"musepi github install --token-url https://your-broker/exchange_github_app_token --app-slug musepi-agent",
+		"musepi github install --token-url https://your-broker/exchange_github_app_token --app-slug musepibot",
 		"musepi github run --model anthropic/claude-sonnet-4-5",
 		'GITHUB_APP_ID=12345 GITHUB_APP_PRIVATE_KEY="$(cat app.pem)" musepi github broker --port 8787',
 	];
@@ -191,7 +191,7 @@ export default class Github extends Command {
 		const appSlug = flags["app-slug"]?.trim();
 		const appStep =
 			flags["token-url"] || appSlug
-				? [`  0. Install the GitHub App at https://github.com/apps/${appSlug || "musepi-agent"}`]
+				? [`  0. Install the GitHub App at https://github.com/apps/${appSlug || "musepibot"}`]
 				: [];
 		process.stdout.write(
 			[

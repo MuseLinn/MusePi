@@ -187,7 +187,7 @@ describe("GitHub OIDC token broker", () => {
 		const handler = createGithubTokenBrokerHandler({
 			appId: "12345",
 			privateKeyPem: appPrivatePem,
-			appSlug: "musepi-agent",
+			appSlug: "musepibot",
 			oidcIssuer: "http://localhost:8790",
 			jwksUrl: "http://localhost:8790/.well-known/jwks",
 			githubApiBaseUrl: "http://localhost:8791",
@@ -243,7 +243,7 @@ describe("GitHub OIDC token broker", () => {
 		);
 		expect(r404.status).toBe(404);
 		const body404 = (await r404.json()) as { error?: string };
-		expect(body404.error).toContain("musepi-agent");
+		expect(body404.error).toContain("musepibot");
 	});
 
 	it("revokes temporary GitHub App installation token via DELETE /installation/token", async () => {
