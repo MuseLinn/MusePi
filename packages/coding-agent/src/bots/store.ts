@@ -1260,7 +1260,8 @@ type SharpFactory = (
 let sharpLoader: Promise<SharpFactory | null> | null = null;
 async function loadSharp(): Promise<SharpFactory | null> {
 	if (!sharpLoader) {
-		sharpLoader = import("sharp")
+		const moduleName: string = "sharp";
+		sharpLoader = (import(moduleName) as Promise<unknown>)
 			.then(mod => ((mod as { default?: unknown }).default ?? mod) as SharpFactory)
 			.catch(() => null);
 	}
