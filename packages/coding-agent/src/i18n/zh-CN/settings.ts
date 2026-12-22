@@ -216,6 +216,9 @@ export const settings = {
 	"Read assistant replies aloud — the desktop speaks the settled reply sentence-by-sentence, the terminal speaks it as it streams":
 		"朗读助手回复——桌面端在回复定稿后逐句朗读，终端端在流式输出时直接朗读",
 	ngrok: "ngrok",
+	cpolar: "cpolar 隧道",
+	"China-friendly public HTTPS tunnel without a custom domain (needs free Authtoken)":
+		"国内免域名的公网 HTTPS 隧道（需免费 Authtoken）",
 
 	// ── Settings — labels ────────────────────────────────────
 	"settings.autoCompact": "自动压缩",

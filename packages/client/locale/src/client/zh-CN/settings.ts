@@ -8581,6 +8581,9 @@ export const settings = {
 	"Browser UI used by /collab links; empty derives from collab.relayUrl; explicit http:// is allowed only for localhost or a private address":
 		"/collab 链接使用的浏览器界面；留空则从 collab.relayUrl 推导；显式 http:// 只允许 localhost 或私有地址",
 	ngrok: "ngrok",
+	cpolar: "cpolar 隧道",
+	"China-friendly public HTTPS tunnel without a custom domain (needs free Authtoken)":
+		"国内免域名的公网 HTTPS 隧道（需免费 Authtoken）",
 	"Fullscreen Session": "全屏会话",
 	"Render the session on the terminal's alternate screen and scroll it in-app (the vim/less idiom) instead of using native scrollback. PgUp/PgDn and the mouse wheel browse the transcript while the composer stays pinned to the bottom.":
 		"在终端的备用屏幕上渲染会话并在应用内滚动（vim/less 的做法），不使用终端原生回滚。PgUp/PgDn 与鼠标滚轮浏览记录，输入框始终固定在底部。",
