@@ -10,6 +10,23 @@ const roots: Root[] = [];
 function mount(node: ReturnType<typeof createElement>): void {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
+	// The capsule anchors to the maximized panel's box and renders nothing
+	// until it can measure one — stand in for that panel with a fixed rect.
+	const panel = document.createElement("div");
+	panel.className = "gui-pane-right--maximized";
+	panel.getBoundingClientRect = () =>
+		({
+			x: 100,
+			y: 0,
+			width: 800,
+			height: 600,
+			left: 100,
+			top: 0,
+			right: 900,
+			bottom: 600,
+			toJSON: () => ({}),
+		}) as DOMRect;
+	document.body.appendChild(panel);
 	const root = createRoot(host);
 	roots.push(root);
 	act(() => {
@@ -26,7 +43,6 @@ afterEach(() => {
 	}
 	document.body.innerHTML = "";
 });
-
 function makeEntries(): SessionEntry[] {
 	return [
 		{
@@ -43,7 +59,7 @@ function makeEntries(): SessionEntry[] {
 }
 
 describe("MaximizedSessionCapsule", () => {
-	it("shows status summary in collapsed mode, restores on restore-button click without expanding, and expands on status-strip click", () => {
+	it("shows status summary in collapsed mode, restores on restore-button click without expanding, and expands on status-strip click", async () => {
 		const onRestore = mock(() => {});
 		mount(
 			createElement(MaximizedSessionCapsule, {
@@ -82,9 +98,14 @@ describe("MaximizedSessionCapsule", () => {
 		expect(drawer?.textContent).toContain("帮我检查右侧最大化时的悬浮胶囊");
 		expect(drawer?.textContent).toContain("已经整理好当前状态并支持展开查看。");
 
-		// Pressing Escape collapses back to compact capsule
+		// Pressing Escape collapses back to compact capsule; the drawer DOM is
+		// retained briefly so the collapse morph can finish.
 		act(() => {
 			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		expect(document.body.querySelector(".gui-max-capsule__morph--expanded") === null).toBe(true);
+		await act(async () => {
+			await Bun.sleep(320);
 		});
 		expect(document.body.querySelector(".gui-max-capsule__drawer")).toBeNull();
 	});

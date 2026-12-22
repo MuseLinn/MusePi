@@ -467,15 +467,17 @@ describe("UsageSettingsPage", () => {
 		const ledgerOverviews = () => calls.filter(call => call.method === "usage.overview");
 		expect(ledgerOverviews().at(-1)?.params).toEqual({ range: "7d" });
 
-		// The self-drawn calendar triggers stay inert until Custom is selected.
-		const triggers = [...container.querySelectorAll<HTMLButtonElement>(".gui-usage-cal-trigger")];
-		expect(triggers).toHaveLength(2);
-		expect(triggers[0]!.disabled).toBe(true);
+		// The calendar picker mounts only in Custom mode (HeightMorph expand);
+		// preset ranges have no triggers at all.
+		let triggers = [...container.querySelectorAll<HTMLButtonElement>(".gui-usage-cal-trigger")];
+		expect(triggers).toHaveLength(0);
 		expect(container.querySelector('input[type="date"]') === null).toBe(true);
 
 		await act(async () => buttonByText(container, "Custom")?.click());
 		await flush(12);
 		const expectedDefault = defaultCustomSpan();
+		triggers = [...container.querySelectorAll<HTMLButtonElement>(".gui-usage-cal-trigger")];
+		expect(triggers).toHaveLength(2);
 		expect(triggers[0]!.disabled).toBe(false);
 		expect(ledgerOverviews().at(-1)?.params).toEqual({ from: expectedDefault.from, to: expectedDefault.to });
 
@@ -500,11 +502,11 @@ describe("UsageSettingsPage", () => {
 		expect(ledgerOverviews().at(-1)?.params).toEqual({ from: firstKey, to: secondKey });
 		expect(ledgerOverviews().some(call => call.params.from === secondKey && call.params.to === firstKey)).toBe(false);
 
-		// Back to a preset: trailing window again, triggers inert.
-		await act(async () => buttonByText(container, "7 days")?.click());
-		await flush(12);
+		// Back to a preset: trailing window again, picker unmounted.
+		await act(async () => buttonByText(container, "7d")?.click());
+		await flush(30);
 		expect(ledgerOverviews().at(-1)?.params).toEqual({ range: "7d" });
-		expect(triggers[0]!.disabled).toBe(true);
+		expect(container.querySelectorAll(".gui-usage-cal-trigger")).toHaveLength(0);
 	});
 
 	it("falls back to dashboard-only faces when the ledger endpoints fail", async () => {

@@ -495,11 +495,11 @@ describe("ContextPanel browser projection regressions", () => {
 		expect(host.querySelector(".gui-pane-right") === null).toBe(false);
 		click(host.querySelector(`.gui-pane-tool[aria-label="${t("settings.splitPanel")}"]`)!);
 		openAddMenu(0);
-		click(menuItem(t("project knowledge")));
+		click(menuItem(t("files")));
 		openAddMenu(1);
 		click(menuItem(t("browser")));
 		const managed = getHostState().tabs[0]!;
-		click(panelTabByText("notes"));
+		click(panelTabByText(t("files")));
 		const browserRail = host.querySelector<HTMLButtonElement>(`.gui-right-rail-btn[aria-label="${t("browser")}"]`);
 		expect(browserRail === null).toBe(false);
 		await act(async () => browserRail!.click());
@@ -508,7 +508,7 @@ describe("ContextPanel browser projection regressions", () => {
 			columnActive: [string | null, string | null];
 		};
 		expect(persisted.activeId).toBe(`browser::${managed.id}`);
-		expect(persisted.columnActive).toEqual(["notes::", `browser::${managed.id}`]);
+		expect(persisted.columnActive).toEqual(["files::", `browser::${managed.id}`]);
 	});
 
 	it("Agent reveal preserves the existing browser split column", () => {
@@ -751,8 +751,8 @@ describe("ContextPanel welcome scene", () => {
 		expect(items.length).toBeGreaterThan(0);
 
 		const disabled = items.filter(item => item.disabled);
-		// Session-scoped primaries: context / trajectory / review / agents.
-		expect(disabled).toHaveLength(4);
+		// Session-scoped primaries: context / trajectory / agents.
+		expect(disabled).toHaveLength(3);
 		for (const item of disabled) expect(item.textContent).toContain(t("general.sessionRequired"));
 
 		const files = items.find(item => item.textContent?.includes(t("files")));

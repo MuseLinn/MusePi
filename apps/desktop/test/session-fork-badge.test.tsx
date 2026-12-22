@@ -10,6 +10,7 @@ import {
 	SessionList,
 	type SessionListEntry,
 	type SessionListNode,
+	setAllSubtreesCollapsed,
 } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -35,6 +36,10 @@ async function mount(ui: React.ReactNode): Promise<{ container: HTMLElement; roo
 	const root = createRoot(container);
 	mounted.add(root);
 	await act(async () => root.render(ui));
+	// Subtrees default-collapse (961cd4594): expand every registered subtree so
+	// the children render for the glyph assertions. Expand-all is idempotent,
+	// unlike the fold toggle, whose direction depends on prior test state.
+	await act(async () => setAllSubtreesCollapsed(false));
 	await flush();
 	return { container, root };
 }

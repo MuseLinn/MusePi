@@ -2,6 +2,7 @@
  * Companion Settings → 多宠互动舞台、环境道具与徽章图鉴.
  */
 
+import { t } from "@musepi/client-core";
 import {
 	PET_BOND_CHANGED_EVENT,
 	PET_INTERACTION_CATALOG,
@@ -96,7 +97,7 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 
 	return (
 		<div className="gui-settings-section">
-			<div className="gui-settings-section-title">多宠互动舞台</div>
+			<div className="gui-settings-section-title">{t("settings.petSectionStage")}</div>
 			<div className="gui-settings-group-card">
 				<div className="gui-settings-row">
 					<div className="min-w-0 flex-1">

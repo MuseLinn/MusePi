@@ -111,7 +111,7 @@ async function confirmDialog(): Promise<void> {
 
 describe("session sidebar project registry", () => {
 	it("lists projects from workspace.list even with no legacy project storage", async () => {
-		window.localStorage.setItem("musepi-gui-sidebar-tab", "projects");
+		window.localStorage.setItem("musepi-gui-proj-view", "project");
 		const calls: string[] = [];
 		const rows = [
 			project("/work/alpha", "alpha"),
@@ -163,7 +163,7 @@ describe("session sidebar project registry", () => {
 	});
 
 	it("re-reads the registry when a session brings a new workspace directory", async () => {
-		window.localStorage.setItem("musepi-gui-sidebar-tab", "projects");
+		window.localStorage.setItem("musepi-gui-proj-view", "project");
 		let rows = [project("/work/alpha", "alpha")];
 		const rpc = {
 			async request<T>(method: string): Promise<T> {
@@ -269,7 +269,7 @@ describe("session sidebar project registry", () => {
 	});
 
 	it("edits and deletes a managed project through workspace RPC", async () => {
-		window.localStorage.setItem("musepi-gui-sidebar-tab", "projects");
+		window.localStorage.setItem("musepi-gui-proj-view", "project");
 		const calls: Array<{ method: string; params: unknown }> = [];
 		const rpc = {
 			async request<T>(method: string, params?: unknown): Promise<T> {
@@ -336,7 +336,7 @@ describe("session sidebar project registry", () => {
 	});
 
 	it("hover actions create a session in that project and open the folder with the OS label", async () => {
-		window.localStorage.setItem("musepi-gui-sidebar-tab", "projects");
+		window.localStorage.setItem("musepi-gui-proj-view", "project");
 		const revealed: string[] = [];
 		const created: string[] = [];
 		(window as unknown as { electronAPI?: unknown }).electronAPI = {

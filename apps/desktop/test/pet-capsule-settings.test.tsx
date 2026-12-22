@@ -247,7 +247,11 @@ describe("settings page: desktop capsule style row + preview", () => {
 		const titles = [...page.querySelectorAll<HTMLElement>(".gui-settings-section-title")].map(node =>
 			node.textContent?.trim(),
 		);
-		expect(titles).toEqual([t("settings.petSectionDisplay"), t("settings.petSectionLook")]);
+		expect(titles).toEqual([
+			t("settings.petSectionDisplay"),
+			t("settings.petSectionStage"),
+			t("settings.petSectionLook"),
+		]);
 	});
 });
 

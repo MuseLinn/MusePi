@@ -17,9 +17,12 @@ const { spawn } = require("node:child_process");
 const { test } = require("bun:test");
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "musepi-daemon-test-"));
-const SOCKET_DIR = path.join(os.tmpdir(), "musepi-daemon");
-const WS_PORT_FILE = path.join(SOCKET_DIR, "ws.port");
-const CLIENT_PID_FILE = path.join(SOCKET_DIR, "client.pid");
+// Isolated discovery dir: the shared %TEMP%/musepi-daemon may belong to a live
+// MusePi whose GUI rewrites client.pid mid-test. resetSocketDirForTests points
+// the module at TMP; the test's own path vars follow it.
+let SOCKET_DIR = TMP;
+let WS_PORT_FILE = path.join(SOCKET_DIR, "ws.port");
+let CLIENT_PID_FILE = path.join(SOCKET_DIR, "client.pid");
 
 let passed = 0;
 let failed = 0;
@@ -38,7 +41,12 @@ function assert(cond, msg) {
 
 function loadDaemonModule() {
 	delete require.cache[require.resolve("../electron/daemon.cjs")];
-	return require("../electron/daemon.cjs");
+	const mod = require("../electron/daemon.cjs");
+	mod.resetSocketDirForTests(TMP);
+	SOCKET_DIR = TMP;
+	WS_PORT_FILE = path.join(SOCKET_DIR, "ws.port");
+	CLIENT_PID_FILE = path.join(SOCKET_DIR, "client.pid");
+	return mod;
 }
 
 function snapshotSocketFiles() {

@@ -95,7 +95,7 @@ function rpcFor(rows: ProjectRow[]): unknown {
 }
 
 async function mountSidebar(rows: ProjectRow[], nodes: SessionListNode[]): Promise<HTMLElement> {
-	window.localStorage.setItem("musepi-gui-sidebar-tab", "projects");
+	window.localStorage.setItem("musepi-gui-proj-view", "project");
 	const container = document.createElement("div");
 	document.body.appendChild(container);
 	const root = createRoot(container);

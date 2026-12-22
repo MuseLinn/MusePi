@@ -147,11 +147,17 @@ describe("buildRoundFolds", () => {
 		expect(folds[0]!.commandCount).toBe(1);
 	});
 
-	it("skips rounds with no working span and work without a user message", () => {
+	it("skips rounds with no working span; folds a truncated leading span without a user message", () => {
 		const noWork = [user(1), assistant(2)];
 		expect(buildRoundFolds(noWork, false)).toHaveLength(0);
+		// A window that starts mid-turn (the daemon's tail slice cut the user
+		// message off) folds its leading span from index 0 instead of leaving
+		// the process rows expanded while older history is unavailable.
 		const orphanWork = [bash(1), assistant(2)];
-		expect(buildRoundFolds(orphanWork, false)).toHaveLength(0);
+		const folds = buildRoundFolds(orphanWork, false);
+		expect(folds).toHaveLength(1);
+		expect(folds[0]?.startIdx).toBe(-1);
+		expect(folds[0]?.commandCount).toBe(1);
 	});
 
 	it("works on sessions with NO duration data (old snapshots fold structurally)", () => {

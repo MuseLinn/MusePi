@@ -156,9 +156,11 @@ describe("host module table", () => {
 		expect(code).toContain('missing "panel-maximize"');
 	}, 60_000);
 
-	it("compiles the file workspace page against the shared Monaco runtime and LSP state", async () => {
+	it("compiles the file workspace page against the shared Monaco LSP state", async () => {
 		const { code } = await compileComponentModule(path.resolve("src/plugins/file-workspace/page.tsx"));
-		expect(code).toContain('missing "monaco-runtime"');
+		// The Monaco runtime itself now rides the client-core external; the
+		// page's own host binding is the LSP state module.
 		expect(code).toContain('missing "monaco-lsp"');
+		expect(code).toContain('missing "client-core"');
 	}, 60_000);
 });

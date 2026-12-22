@@ -484,10 +484,13 @@ describe("global dictation trigger setting", () => {
 			root.render(createElement(GlobalDictationSettings, { rpc: asRpc(fake) }));
 			await new Promise(resolve => setTimeout(resolve, 20));
 		});
-		const options = host.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+		// The trigger segmented control is one of two radio groups now (the
+		// HUD preview stage switcher is the other); scope to its four modes.
+		const options = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].filter(option =>
+			["点按", "按住", "双击", "按住或双击"].includes(option.textContent?.trim() ?? ""),
+		);
 		expect(options.length).toBe(4);
-		const hold = [...options].find(option => option.textContent === "按住");
-		expect(hold === undefined).toBe(false);
+		const hold = options.find(option => option.textContent === "按住");
 		await act(async () => hold!.click());
 		expect(fake.calls("settings.set")).toContainEqual({ key: "dictation.globalTrigger", value: "hold" });
 		act(() => root.unmount());

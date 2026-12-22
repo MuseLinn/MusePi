@@ -41,7 +41,9 @@ page.on("console", (message: { type(): string; text(): string }) => {
 	if (message.type() === "error") pageErrors.push(message.text());
 });
 await page.setContent('<!doctype html><html><body><div id="root"></div></body></html>');
-await page.addScriptTag({ content: source });
+// Module script, not classic: the Bun ESM bundle's top-level declarations
+// would otherwise leak onto `window` (see turn-map-browser.test.ts).
+await page.addScriptTag({ content: source, type: "module" });
 
 afterAll(async () => {
 	await browser.close();

@@ -343,7 +343,7 @@ describe("StatusText", () => {
 		act(() => root.render(<StatusText text="second" />));
 
 		const leaving = host.querySelector(".gui-status-text-leaving");
-		expect(leaving?.textContent).toBe("first");
+		expect(leaving?.getAttribute("data-text")).toBe("first");
 		expect(leaving?.getAttribute("aria-hidden")).toBe("true");
 		expect(host.querySelector(".gui-status-text-current")?.textContent).toBe("second");
 
@@ -369,7 +369,7 @@ describe("StatusText", () => {
 		act(() => root.render(<StatusText text="notice" />));
 		act(() => root.render(<StatusText text={null} />));
 		expect(host.querySelector(".gui-status-text-current") === null).toBe(true);
-		expect(host.querySelector(".gui-status-text-leaving")?.textContent).toBe("notice");
+		expect(host.querySelector(".gui-status-text-leaving")?.getAttribute("data-text")).toBe("notice");
 	});
 });
 

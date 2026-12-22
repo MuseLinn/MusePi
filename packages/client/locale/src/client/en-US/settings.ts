@@ -3075,6 +3075,7 @@ export const settings = {
 	"settings.petCapsuleFallbackName": "Companion",
 	"settings.petCapsuleHide": "Hide companion",
 	"settings.petSectionDisplay": "Display",
+	"settings.petSectionStage": "Multi-pet stage",
 	"settings.petSectionLook": "Look",
 	"settings.petSize": "Companion size",
 	"settings.petSizeDescription": "60%–150%",
@@ -6169,6 +6170,36 @@ export const settings = {
 	"Electron accelerator that starts and stops global dictation":
 		"Electron accelerator that starts and stops global dictation",
 	"Global dictation trigger": "Global dictation trigger",
+	"Trigger mode": "Trigger mode",
+	Tap: "Tap",
+	Hold: "Hold",
+	"Double-tap": "Double-tap",
+	"Hold or double-tap": "Hold or double-tap",
+	"Hold and double-tap triggers need Windows, macOS, or Linux (X11).":
+		"Hold and double-tap triggers need Windows, macOS, or Linux (X11).",
+	"Hold the shortcut while speaking; release to transcribe and paste.":
+		"Hold the shortcut while speaking; release to transcribe and paste.",
+	"Double-tap the shortcut to start hands-free, tap again to finish.":
+		"Double-tap the shortcut to start hands-free, tap again to finish.",
+	"Hold to talk, or double-tap to talk hands-free; tap again to finish.":
+		"Hold to talk, or double-tap to talk hands-free; tap again to finish.",
+	"Press the shortcut once to start, press it again to finish.":
+		"Press the shortcut once to start, press it again to finish.",
+	"Hold triggers need an X11 session; on Wayland the shortcut falls back to tap.":
+		"Hold triggers need an X11 session; on Wayland the shortcut falls back to tap.",
+	"Summarize this meeting into three action items…": "Summarize this meeting into three action items…",
+	"sensevoice · 180 ms · cleaned": "sensevoice · 180 ms · cleaned",
+	"Copied to clipboard. Press Ctrl+V to paste manually.": "Copied to clipboard. Press Ctrl+V to paste manually.",
+	"Global dictation capsule preview": "Global dictation capsule preview",
+	"Global dictation capsule preview state": "Global dictation capsule preview state",
+	"Preview listening": "Preview listening",
+	"Preview transcribing": "Preview transcribing",
+	"Preview done": "Preview done",
+	"Preview error": "Preview error",
+	"macOS needs Input Monitoring permission for hold triggers (System Settings → Privacy & Security).":
+		"macOS needs Input Monitoring permission for hold triggers (System Settings → Privacy & Security).",
+	"Start and stop with separate presses, or hold the shortcut while speaking (Windows).":
+		"Start and stop with separate presses, or hold the shortcut while speaking (Windows).",
 	"Press the shortcut twice to start/stop, or hold it while speaking (Windows)":
 		"Press the shortcut twice to start/stop, or hold it while speaking (Windows)",
 	"Speech-to-Text Submit Trigger": "Speech-to-Text Submit Trigger",

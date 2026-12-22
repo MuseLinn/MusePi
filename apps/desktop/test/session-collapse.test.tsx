@@ -52,6 +52,15 @@ describe("session subtree collapse", () => {
 		const parentRow = container.querySelector<HTMLElement>(".gui-session-row");
 		expect(parentRow?.textContent).toContain("Parent p1");
 		expect(container.querySelector("button button") === null).toBe(true);
+		// Subtrees default-collapse: force that state first so the fold clicks
+		// below are deterministic whatever earlier tests left expanded. The
+		// first fold click expands, the second collapses (240ms prune flushed).
+		await act(async () => setAllSubtreesCollapsed(true));
+		await flush(40);
+		expect(container.textContent).not.toContain("Child c1");
+		await act(async () => container.querySelector<HTMLButtonElement>(".gui-tree-fold")?.click());
+		await flush(40);
+		expect(container.textContent).toContain("Child c1");
 		await act(async () => container.querySelector<HTMLButtonElement>(".gui-tree-fold")?.click());
 		const parentItem = parentRow?.closest("li") as HTMLElement | null;
 		expect(parentItem?.style.height).not.toBe("0px");
@@ -59,9 +68,6 @@ describe("session subtree collapse", () => {
 		expect(container.textContent).toContain("Parent p1");
 		expect(container.textContent).not.toContain("Child c1");
 		expect(parentItem?.style.height).not.toBe("0px");
-		await act(async () => container.querySelector<HTMLButtonElement>(".gui-tree-fold")?.click());
-		await flush(40);
-		expect(container.textContent).toContain("Child c1");
 	});
 
 	it("keeps the row's interactive controls siblings, never nested", async () => {
@@ -86,7 +92,7 @@ describe("session subtree collapse", () => {
 	it("keeps the whole title in the DOM so a long one can travel on hover", async () => {
 		const long = "A very long session title that cannot fit the sidebar column in one line at all";
 		const container = await mount(<SessionList nodes={[node("a", long)]} selectedId={null} onSelect={() => {}} />);
-		const inner = container.querySelector<HTMLElement>(".gui-session-title-inner");
+		const inner = container.querySelector<HTMLElement>(".gui-session-title");
 		expect(inner?.textContent).toBe(long);
 		expect(inner?.closest(".gui-session-row-main")?.tagName).toBe("BUTTON");
 	});
@@ -135,6 +141,9 @@ describe("session subtree collapse", () => {
 	});
 
 	it("drives the same global action from the sidebar header", async () => {
+		// The nested tree lives in the project view; the by-status view flattens
+		// rows, where there is no subtree to fold.
+		window.localStorage.setItem("musepi-gui-proj-view", "project");
 		const container = await mount(
 			<SessionSidebar
 				nodes={[parent("p4", "c4"), parent("p5", "c5")]}
@@ -159,17 +168,20 @@ describe("session subtree collapse", () => {
 		);
 		await flush();
 		const toggle = container.querySelectorAll<HTMLButtonElement>(".gui-tab-action")[1];
+		// Subtrees default-collapse, so the header action first expands all…
 		await act(async () => toggle?.click());
 		await flush(40);
 		expect(container.textContent).toContain("Parent p4");
 		expect(container.textContent).toContain("Parent p5");
-		expect(container.textContent).not.toContain("Child c4");
-		expect(container.textContent).not.toContain("Child c5");
-		await act(async () => container.querySelectorAll<HTMLButtonElement>(".gui-tab-action")[1]?.click());
-		await flush(40);
-		expect(hasCollapsedSubtrees()).toBe(false);
 		expect(container.textContent).toContain("Child c4");
 		expect(container.textContent).toContain("Child c5");
+		expect(hasCollapsedSubtrees()).toBe(false);
+		// …and the next click collapses every subtree again.
+		await act(async () => container.querySelectorAll<HTMLButtonElement>(".gui-tab-action")[1]?.click());
+		await flush(40);
+		expect(container.textContent).not.toContain("Child c4");
+		expect(container.textContent).not.toContain("Child c5");
+		expect(hasCollapsedSubtrees()).toBe(true);
 	});
 
 	it("reveals only the selected session's ancestor chain", async () => {

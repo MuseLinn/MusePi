@@ -209,6 +209,12 @@ describe("splash content", () => {
 				return { name: style.animationName, duration: style.animationDuration };
 			}, selector);
 
+		// First paint rests without an entrance flash (gen 0 carries no
+		// data-entering); the fade runs on the token ladder once copy changes.
+		expect(await animation(".gui-status-text-current")).toEqual({ name: "none", duration: "0s" });
+		await page.evaluate(() =>
+			document.querySelector(".gui-status-text-current")?.setAttribute("data-entering", "true"),
+		);
 		expect(await animation(".gui-status-text-current")).toEqual({ name: "gui-status-in", duration: "0.16s" });
 		expect(await animation(".gui-splash-recovery")).toEqual({ name: "gui-splash-recovery-in", duration: "0.16s" });
 

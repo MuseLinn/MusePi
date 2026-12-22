@@ -812,7 +812,9 @@ describe("window drag — one owner for the property", () => {
 				</div>`);
 			const [railBlank, besideCapsule, headerBlank] = await probe([
 				[8, 20],
-				[340, 20],
+				// Beside the fixed header capsule: clear of its frost overspill
+				// (the frost box extends 28px past the command button).
+				[380, 20],
 				[640, 20],
 			]);
 			for (const entry of [railBlank, besideCapsule, headerBlank])

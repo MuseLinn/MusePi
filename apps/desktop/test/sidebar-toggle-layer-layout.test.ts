@@ -136,7 +136,7 @@ interface Metrics {
 	keeperIsolation: string;
 	head: { x: number; y: number; w: number; h: number; top: number } | null;
 	headPadLeft: string;
-	dragH: string | null;
+	firstChildMarginLeft: string;
 	paneBox: { x: number; y: number; w: number; h: number } | null;
 	paneZ: string | null;
 	firstControl: { x: number; y: number; w: number; h: number } | null;
@@ -183,6 +183,7 @@ async function metrics(): Promise<Metrics> {
 			keeperIsolation: keeper ? getComputedStyle(keeper).isolation : "",
 			head: head ? (box(head) as Metrics["head"]) : null,
 			headPadLeft: head ? getComputedStyle(head).paddingLeft : "",
+			firstChildMarginLeft: head?.firstElementChild ? getComputedStyle(head.firstElementChild).marginLeft : "",
 			dragH: drag ? getComputedStyle(drag).height : null,
 			paneBox: pane ? (box(pane) as Metrics["paneBox"]) : null,
 			paneZ: pane ? getComputedStyle(pane).zIndex : null,
@@ -281,7 +282,7 @@ describe("fold toggle head alignment across panels", () => {
 		expect(Math.abs(m.toggle.cy - (m.head!.y + 15))).toBeLessThanOrEqual(1);
 		expect(m.firstControl).not.toBeNull();
 		expect(m.firstControl!.x).toBeGreaterThanOrEqual(m.toggle.right + 5);
-		expect(m.headPadLeft).toBe("42px");
+		expect(m.firstChildMarginLeft).toBe("32px");
 	});
 
 	it("aligns with a contributed panel head (bot lane) inside its resident wrapper", async () => {
@@ -302,7 +303,7 @@ describe("fold toggle head alignment across panels", () => {
 		expect(m.head).not.toBeNull();
 		expect(Math.abs(m.head!.y - m.toggle.y)).toBeLessThanOrEqual(10);
 		expect(Math.abs(m.toggle.cy - (m.head!.y + 15))).toBeLessThanOrEqual(1);
-		expect(m.headPadLeft).toBe("42px");
+		expect(m.firstChildMarginLeft).toBe("32px");
 		const firstTitle = await page.evaluate(
 			() => document.querySelector(".gui-bot-head-title")!.getBoundingClientRect().x,
 		);

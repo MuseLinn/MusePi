@@ -29,7 +29,7 @@ describe("BtwFloatingCard 定位与渲染契约", () => {
 	document.body.appendChild(host);
 	const root = createRoot(host);
 
-	test("卡片 portal 到 document.body，右下锚定且带视口高度上限", async () => {
+	test("卡片 portal 到 document.body，固定定位且带视口高度上限", async () => {
 		await act(async () => {
 			root.render(
 				createElement(BtwFloatingCard, {
@@ -58,12 +58,14 @@ describe("BtwFloatingCard 定位与渲染契约", () => {
 		expect(document.body.contains(card)).toBe(true);
 		// 锚定契约：右下贴底（输入框上方），任何窗口状态下不盖消息区中部。
 		expect(card!.style.position).toBe("fixed");
-		expect(card!.style.bottom).toBe("96px");
-		expect(card!.style.right).toBe("24px");
+		// 定位契约：初始位置由计算得出（居中于聊天列、停靠在输入框上方），
+		// 以 left/top 像素值落位，仍可拖动；不再是右下角固定锚定。
+		expect(card!.style.left).toMatch(/^\d+px$/);
+		expect(card!.style.top).toMatch(/^\d+px$/);
 		// 高度上限：超出内部滚动，不会顶到屏幕上半部。
 		expect(card!.style.maxHeight).toContain("100dvh");
 		expect(card!.getAttribute("aria-label")).toBe("旁路提问");
-		expect(card!.querySelector("[aria-label='停靠到侧栏']") !== null).toBe(true);
+		expect(card!.querySelector("[aria-label='停靠到右侧栏']") !== null).toBe(true);
 		expect(card!.querySelector("[aria-label='旁路提问模型']") !== null).toBe(true);
 		await act(async () => {
 			root.unmount();
@@ -107,7 +109,7 @@ describe("BtwFloatingCard 定位与渲染契约", () => {
 		expect(card.textContent).toContain(ANSWER);
 		const q = card.querySelector(".gui-btw-q")!;
 		expect(card.textContent!.indexOf(ANSWER)).toBeGreaterThan(card.textContent!.indexOf(q.textContent ?? ""));
-		const dockBtn = card.querySelector<HTMLButtonElement>("[aria-label='停靠到侧栏']")!;
+		const dockBtn = card.querySelector<HTMLButtonElement>("[aria-label='停靠到右侧栏']")!;
 		await act(async () => {
 			dockBtn.click();
 		});

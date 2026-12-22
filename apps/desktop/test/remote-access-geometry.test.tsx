@@ -9,14 +9,15 @@ import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/too
  *
  * `DialogFrame` wraps every dialog's children in `.gui-dialog-morph`, whose
  * shared rule is `display: block`. A block wrapper silently voids the body's
- * `flex: 1 1 auto`, so the two columns grew past `max-height: 84vh` and the
- * dialog clipped them with `overflow: hidden`: the start action sat below that
- * edge with no scrollbar and no wheel target — unreachable, not merely
- * off-screen. happy-dom has no layout, so the component suite cannot see it.
+ * `flex: 1 1 auto`, so the column grew past the dialog's fixed height
+ * (`min(676px, 88vh)`) and the dialog clipped it with `overflow: hidden`: the
+ * start action sat below that edge with no scrollbar and no wheel target —
+ * unreachable, not merely off-screen. happy-dom has no layout, so the
+ * component suite cannot see it.
  *
  * Three facts are asserted here, each one geometry the cascade produces:
  *
- *  1. The dialog never exceeds its `84vh` cap.
+ *  1. The dialog never exceeds its fixed height (`min(676px, 88vh)`).
  *  2. The body is the scroller: content taller than the frame yields
  *     `scrollHeight > clientHeight` and moving it actually moves content.
  *  3. The footer does not move when the body scrolls — the decisive action is
@@ -64,7 +65,7 @@ const TOKENS = fs.readFileSync(
 	"utf8",
 );
 
-const EXPOSURE_ROWS = ["Local network", "Cloudflare Tunnel", "ngrok", "Tailscale Serve"]
+const EXPOSURE_ROWS = ["Local network", "Cloudflare Tunnel", "ngrok", "Tailscale Serve", "cpolar"]
 	.map(
 		(name, index) => `
 		<div class="gui-collab-exposure" data-selected="${index === 0 ? "true" : "false"}">
@@ -95,25 +96,6 @@ const EXPOSURE_ROWS = ["Local network", "Cloudflare Tunnel", "ngrok", "Tailscale
 	)
 	.join("");
 
-const CHANNEL_ROWS = ["Huawei Today", "Discord", "WeChat", "Telegram", "Feishu", "Lark"]
-	.map(
-		name => `
-		<li class="gui-collab-bot-wrap">
-			<div class="gui-collab-bot">
-				<span class="gui-collab-bot-ico gui-collab-bot-ico--discord"></span>
-				<div class="gui-collab-bot-copy">
-					<div class="gui-collab-bot-title"><span>${name}</span></div>
-					<div class="gui-collab-bot-status">Not connected</div>
-				</div>
-				<div class="gui-collab-bot-actions">
-					<button type="button" class="gui-btn gui-btn-sm">Connect</button>
-					<button type="button" class="gui-btn gui-btn-sm gui-collab-icon-action">⚙</button>
-				</div>
-			</div>
-		</li>`,
-	)
-	.join("");
-
 function fixture(): string {
 	return `
 		<div class="gui-dialog-backdrop gui-dialog-backdrop--entered">
@@ -123,10 +105,17 @@ function fixture(): string {
 						<h1 class="gui-collab-dialog-title">Remote access</h1>
 						<button type="button" class="gui-tool-btn" aria-label="Close">×</button>
 					</div>
+					<p class="gui-collab-lede">One link for this workspace</p>
 					<div class="gui-collab-frame gui-scroll-frame">
 						<div class="gui-collab-grid">
 							<section class="gui-collab-col gui-collab-share">
-								<div class="gui-collab-col-head"><h2>Phones and browsers</h2></div>
+								<div class="gui-portal-stage" data-state="ready" data-mode="idle">
+									<div style="width: 106px; height: 106px" aria-hidden="true"></div>
+									<div class="gui-portal-stage-copy">
+										<h2 class="gui-portal-stage-title">Ready</h2>
+										<p class="gui-portal-scope-pill"><span>Whole workspace</span></p>
+									</div>
+								</div>
 								<div class="gui-collab-setup">
 									<p class="gui-collab-scope-line">Share the whole workspace — peers see every session</p>
 									<div class="gui-collab-exposures">
@@ -134,12 +123,6 @@ function fixture(): string {
 										<div class="gui-collab-exposure-list">${EXPOSURE_ROWS}</div>
 									</div>
 								</div>
-							</section>
-							<section class="gui-collab-col gui-collab-channel-col">
-								<div class="gui-collab-col-head"><h2>Chat bots</h2></div>
-								<p class="gui-collab-desc">For longer mobile access.</p>
-								<ul class="gui-collab-bots">${CHANNEL_ROWS}</ul>
-								<details class="gui-collab-plugins"><summary><span>Channel plugins</span><span class="gui-collab-plugin-count">6</span></summary></details>
 							</section>
 						</div>
 						<div class="gui-edge-blur gui-edge-blur--top" aria-hidden="true"></div>
@@ -247,11 +230,9 @@ describe("remote access dialog geometry", () => {
 			await mount(width, height);
 			const first = await measure();
 
-			// The dialog is capped at 84vh, so the content must fit by scrolling
-			// rather than by growing past the window. `max-height` caps the
-			// content box, so the 1px borders are outside it — comparing the
-			// border box would fail by exactly those two pixels.
-			expect(first.dialogClientHeight).toBeLessThanOrEqual(Math.round(height * 0.84) + 1);
+			// The dialog height is fixed at min(676px, 88vh): the content box
+			// must not exceed it (the 1px borders sit outside the content box).
+			expect(first.dialogClientHeight).toBeLessThanOrEqual(Math.min(676, Math.round(height * 0.88)) + 1);
 			expect(first.bodyScrollHeight).toBeGreaterThan(first.bodyClientHeight);
 
 			// The action is inside the dialog box, not clipped by its bottom edge.
@@ -268,17 +249,20 @@ describe("remote access dialog geometry", () => {
 			expect(Math.round(scrolled.footTop)).toBe(Math.round(first.footTop));
 			expect(scrolled.actionBottom).toBeLessThanOrEqual(scrolled.dialogBottom);
 
-			// Two 470px columns must not push a horizontal scrollbar.
+			// The single column must not push a horizontal scrollbar.
 			expect(first.columnOverflow).toBe(0);
 		});
 	}
 
-	test("a short dialog whose content fits hides nothing", async () => {
+	test("the fixed-height dialog keeps its frame at tall viewports and scrolls internally", async () => {
 		await mount(1440, 1100);
 		const measured = await measure();
-		// No overflow means the body must not have invented a scroll range; if
-		// it had, the last option would be reachable only by guessing.
-		expect(measured.bodyScrollHeight).toBe(measured.bodyClientHeight);
+		// Fixed height min(676px, 88vh): at a tall viewport the dialog stays at
+		// the 676px cap and the body scrolls inside it — the footer and its
+		// action remain inside the dialog box either way.
+		expect(measured.dialogClientHeight).toBeLessThanOrEqual(Math.min(676, Math.round(1100 * 0.88)) + 1);
+		expect(measured.bodyScrollHeight).toBeGreaterThan(measured.bodyClientHeight);
 		expect(measured.actionBottom).toBeLessThanOrEqual(measured.dialogBottom);
+		expect(measured.footBottom).toBeLessThanOrEqual(measured.dialogBottom);
 	});
 });

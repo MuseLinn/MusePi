@@ -18,7 +18,7 @@ function workbookBytes(sheetRows: Array<Array<unknown>>[], names: string[]): Uin
 }
 
 describe("buildSheetModels", () => {
-	test("escapes markup in cells instead of injecting it into the preview", () => {
+	test("escapes markup in cells instead of injecting it into the preview", async () => {
 		const bytes = workbookBytes(
 			[
 				[
@@ -28,13 +28,13 @@ describe("buildSheetModels", () => {
 			],
 			["Sheet1"],
 		);
-		const sheets = buildSheetModels(bytes)!;
+		const sheets = (await buildSheetModels(bytes))!;
 		expect(sheets).toHaveLength(1);
 		expect(sheets[0]!.html).toContain("&lt;script&gt;");
 		expect(sheets[0]!.html).not.toContain("<script>");
 	});
 
-	test("one model per sheet, in workbook order", () => {
+	test("one model per sheet, in workbook order", async () => {
 		const bytes = workbookBytes(
 			[
 				[["a"], [1]],
@@ -42,33 +42,33 @@ describe("buildSheetModels", () => {
 			],
 			["First", "Second"],
 		);
-		const sheets = buildSheetModels(bytes)!;
+		const sheets = (await buildSheetModels(bytes))!;
 		expect(sheets.map(s => s.name)).toEqual(["First", "Second"]);
 	});
 
-	test("caps a large sheet and flags it truncated", () => {
+	test("caps a large sheet and flags it truncated", async () => {
 		const huge: Array<Array<unknown>> = [["header"]];
 		for (let i = 0; i < 5000; i++) huge.push([i]);
 		const bytes = workbookBytes([huge], ["Big"]);
-		const sheets = buildSheetModels(bytes)!;
+		const sheets = (await buildSheetModels(bytes))!;
 		expect(sheets[0]!.truncated).toBe(true);
 		// The rendered table holds exactly the cap, not the whole sheet.
 		expect(sheets[0]!.html.split("<tr>").length - 1).toBe(1000);
 	});
 
-	test("a sheet under the cap renders complete and untruncated", () => {
+	test("a sheet under the cap renders complete and untruncated", async () => {
 		const bytes = workbookBytes([[["h"], [1], [2]]], ["Small"]);
-		const sheets = buildSheetModels(bytes)!;
+		const sheets = (await buildSheetModels(bytes))!;
 		expect(sheets[0]!.truncated).toBe(false);
 		expect(sheets[0]!.html.split("<tr>").length - 1).toBe(3);
 	});
 
-	test("returns null for non-workbook bytes so the OS app takes over", () => {
+	test("returns null for non-workbook bytes so the OS app takes over", async () => {
 		// SheetJS does not throw on junk — it reads it as a workbook with no
 		// sheets. That degenerate result must read as "nothing to preview"
 		// so the file falls through to the system default app, not an empty
 		// table pretending to be the document.
-		expect(buildSheetModels(new Uint8Array(0)) === null).toBe(true);
-		expect(buildSheetModels(new TextEncoder().encode("<b>not a spreadsheet</b>")) === null).toBe(true);
+		expect((await buildSheetModels(new Uint8Array(0))) === null).toBe(true);
+		expect((await buildSheetModels(new TextEncoder().encode("<b>not a spreadsheet</b>"))) === null).toBe(true);
 	});
 });

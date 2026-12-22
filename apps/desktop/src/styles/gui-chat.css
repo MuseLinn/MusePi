@@ -1214,7 +1214,7 @@ html.gui-vt-surface-only::view-transition-new(root),
  *
  * Focus mode keeps the in-flow variant: there the composer IS the surface,
  * and the morph animation measures its parent to grow into. */
-.gui-composer-wrap--floating {
+.gui-composer-wrap.gui-composer-wrap--floating {
 	position: absolute;
 	inset-inline: 0;
 	bottom: 0;
@@ -7079,7 +7079,7 @@ body.gui-window-resizing .gui-header-spacer {
 }
 
 .gui-pet-card:hover .gui-pet-card__actions,
-.gui-pet-card:focus-within .gui-pet-card__actions {
+.gui-pet-card:has(:focus-visible) .gui-pet-card__actions {
 	opacity: 1;
 	transform: translate3d(0, 0, 0);
 }
@@ -7552,25 +7552,13 @@ body.gui-window-resizing .gui-header-spacer {
 	z-index: -1;
 }
 
-/* Right panel fold: the panel stays mounted and folds to zero width, and the
- * BOX animates with its contents.
- *
- * The box used to snap (`width 0s`): the fold then read as the panel's
- * contents morphing in while the chat column jumped a full panel width in one
- * frame — two different motions in one toggle, and the jump is what the eye
- * caught. Width, the gutter margin and the contents now share the 220ms
- * spring, so the chat column and the session info column beside it change in
- * one motion, once, in one direction. The cost is the layout the snap used to
- * avoid: the panel's subtree and every transcript row re-measure per frame
- * for those 220ms. The motion switch and reduced motion drop the transition
- * entirely, and a width drag keeps `transition: none` so the seam follows the
- * pointer.
- *
- * The margin rides the width: the closed state drops the card gutter, and
- * letting that drop apply on frame 1 while the box is still full-width grew
- * the panel 8px right into the freed gutter before the width moved — the
- * "收起时面板会突然放大一点再收起" report. Both box properties therefore
- * move together. */
+/* Right panel fold: the panel stays mounted and folds to zero width in one
+ * layout commit; the visual morph is the GPU View Transition clip-path on
+ * the surface snapshot below, matching the tier-2 left sidebar instead of
+ * reflowing the transcript per frame. The gutter margin drops in the same
+ * commit as the width, so no frame can show the box grown into the freed
+ * gutter before the width moved — the "收起时面板会突然放大一点再收起"
+ * report. */
 .gui-pane-right--inner {
 	/* Folds commit layout once and animate via GPU View Transition clip-path
 	 * (see `::view-transition-group(gui-right-panel-surface)` below), matching
@@ -8258,7 +8246,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 		background-color 160ms ease-out;
 }
 
-.gui-max-capsule__composer:focus-within {
+.gui-max-capsule__composer:has(:focus-visible) {
 	border-color: color-mix(in oklab, var(--color-accent) 56%, var(--border));
 	background: color-mix(in oklab, var(--bg-inset, var(--color-surface)) 94%, transparent);
 	box-shadow:
@@ -9464,7 +9452,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	isolation: isolate;
 }
 
-.gui-chat-body > :not(.gui-theme-wallpaper) {
+/* Lift in-flow content above the theme wallpaper without restyling the
+ * absolutely-positioned overlays that are also direct children (find bar,
+ * floating composer): `:where()` keeps this selector at class-only
+ * specificity, so any child's own position rule wins over the lift. */
+.gui-chat-body > :where(:not(.gui-theme-wallpaper)) {
 	position: relative;
 	z-index: 1;
 }

@@ -21,13 +21,19 @@ export default function FileWorkspacePage({
 	// Root choice lives in a session-keyed store so a sidebar menu can select it
 	// and a remounted pane reads it back; switching sessions reads its own key.
 	const selectionKey = cwd ? rootSelectionKey(sessionId, cwd) : null;
-	const [selectedRoot, setSelectedRoot] = useState<string | null>(null);
+	const [selectedRoot, setSelectedRoot] = useState<string | null>(() =>
+		selectionKey ? fileRootSelection.get(selectionKey) : null,
+	);
+	// A session switch must not render even one frame with the previous
+	// session's choice (the pane key remounts and would fetch the wrong root),
+	// so reset synchronously during render when the key changes.
+	const [prevSelectionKey, setPrevSelectionKey] = useState(selectionKey);
+	if (prevSelectionKey !== selectionKey) {
+		setPrevSelectionKey(selectionKey);
+		setSelectedRoot(selectionKey ? fileRootSelection.get(selectionKey) : null);
+	}
 	useEffect(() => {
-		if (!selectionKey) {
-			setSelectedRoot(null);
-			return;
-		}
-		setSelectedRoot(fileRootSelection.get(selectionKey));
+		if (!selectionKey) return;
 		return fileRootSelection.subscribe((key, root) => {
 			if (key === selectionKey) setSelectedRoot(root);
 		});

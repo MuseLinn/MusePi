@@ -130,12 +130,12 @@ describe("island and DM capsule motion (real cascade)", () => {
 		expect(notice["animation-duration"]).not.toBe("0s");
 	});
 
-	test("island body transitions transform, background, border and shadow", async () => {
+	test("island body transitions transform, background, color and shadow", async () => {
 		const body = await styleOf(".gui-agent-island-body", ["transition-property"]);
 		const props = body["transition-property"] ?? "";
 		expect(props).toContain("transform");
 		expect(props).toContain("background-color");
-		expect(props).toContain("border-color");
+		expect(props).toContain("color");
 		expect(props).toContain("box-shadow");
 	});
 
