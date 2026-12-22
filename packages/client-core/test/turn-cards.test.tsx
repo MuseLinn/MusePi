@@ -124,6 +124,7 @@ describe("TurnFilesCard", () => {
 
 	it("caps the list and expands the rest from the more button", async () => {
 		const host = await mount(<TurnFilesCard files={many(TURN_FILES_VISIBLE + 2)} onOpenFile={vi.fn()} />);
+		await act(async () => host.querySelector<HTMLButtonElement>(".tr-turn-files-toggle")?.click());
 		expect(host.querySelectorAll(".tr-turn-file").length).toBe(TURN_FILES_VISIBLE);
 		const more = host.querySelector<HTMLButtonElement>(".tr-turn-files-more");
 		expect(more?.textContent).toContain("2");
@@ -153,6 +154,7 @@ describe("TurnFilesCard", () => {
 		const host = await mount(
 			<TurnFilesCard files={[file("notes.md", { added: 0, removed: 0, hasDiff: false })]} onOpenFile={vi.fn()} />,
 		);
+		await act(async () => host.querySelector<HTMLButtonElement>(".tr-turn-files-toggle")?.click());
 		expect(host.querySelector(".tr-turn-file-nodiff")?.textContent).toBeTruthy();
 		expect(host.querySelector(".tr-turn-file-stats")).toBeNull();
 	});
@@ -160,10 +162,12 @@ describe("TurnFilesCard", () => {
 	it("opens the file through the supplied handler, or through the panel event by default", async () => {
 		const onOpenFile = vi.fn();
 		const host = await mount(<TurnFilesCard files={[file("src/a.ts")]} onOpenFile={onOpenFile} />);
+		await act(async () => host.querySelector<HTMLButtonElement>(".tr-turn-files-toggle")?.click());
 		await act(async () => host.querySelector<HTMLButtonElement>(".tr-turn-file-main")?.click());
 		expect(onOpenFile).toHaveBeenCalledWith("src/a.ts");
 
 		const bare = await mount(<TurnFilesCard files={[file("src/a.ts")]} />);
+		await act(async () => bare.querySelector<HTMLButtonElement>(".tr-turn-files-toggle")?.click());
 		const opened: string[] = [];
 		const listener = (event: Event): void => {
 			opened.push((event as CustomEvent<{ path: string }>).detail.path);

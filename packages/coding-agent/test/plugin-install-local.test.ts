@@ -1,12 +1,8 @@
 /**
  * Routing tests for `omp plugin install <local-path>` (#1945).
  *
- * Two layers of coverage:
- *  1. Spy-based: `runPluginCommand` with a local path calls
- *     `PluginManager.link` and NEVER `PluginManager.install` (the npm path
- *     that produced `Invalid package name: .`).
- *  2. End-to-end: with a real on-disk plugin directory, the install routes
- *     through `link` and produces the symlink + lockfile entry users expect.
+ * Local directory installs default to copy (`PluginManager.installLocal`),
+ * while `omp plugin link <local-path>` keeps the explicit symlink dev path.
  *
  * `flags.json` is set everywhere so the renderer takes the JSON branch and
  * avoids the theme (`runPluginCommand` does not initialize the theme on its
@@ -84,15 +80,18 @@ describe("runPluginCommand({ action: 'install', args: [<local>] })", () => {
 	});
 
 	for (const spec of [".", "./pkg", "../pkg", "/abs/pkg", "~/pkg"]) {
-		test(`dispatches ${JSON.stringify(spec)} to link() instead of install()`, async () => {
+		test(`dispatches ${JSON.stringify(spec)} to installLocal() instead of link() or install()`, async () => {
+			const installLocalSpy = spyOn(PluginManager.prototype, "installLocal").mockResolvedValue(FAKE_INSTALLED);
 			const linkSpy = spyOn(PluginManager.prototype, "link").mockResolvedValue(FAKE_INSTALLED);
 			const installSpy = spyOn(PluginManager.prototype, "install").mockResolvedValue(FAKE_INSTALLED);
 			try {
 				await runPluginCommand({ action: "install", args: [spec], flags: { json: true } });
-				expect(linkSpy).toHaveBeenCalledTimes(1);
-				expect(linkSpy.mock.calls[0]?.[0]).toBe(spec);
+				expect(installLocalSpy).toHaveBeenCalledTimes(1);
+				expect(installLocalSpy.mock.calls[0]?.[0]).toBe(spec);
+				expect(linkSpy).not.toHaveBeenCalled();
 				expect(installSpy).not.toHaveBeenCalled();
 			} finally {
+				installLocalSpy.mockRestore();
 				linkSpy.mockRestore();
 				installSpy.mockRestore();
 			}
@@ -130,32 +129,34 @@ describe("runPluginCommand({ action: 'install', args: [<local>] })", () => {
 		}
 	});
 
-	test("--dry-run on a local path neither links nor installs", async () => {
+	test("--dry-run on a local path neither links, copies, nor installs", async () => {
+		const installLocalSpy = spyOn(PluginManager.prototype, "installLocal").mockResolvedValue(FAKE_INSTALLED);
 		const linkSpy = spyOn(PluginManager.prototype, "link").mockResolvedValue(FAKE_INSTALLED);
 		const installSpy = spyOn(PluginManager.prototype, "install").mockResolvedValue(FAKE_INSTALLED);
 		try {
 			await runPluginCommand({ action: "install", args: ["."], flags: { dryRun: true, json: true } });
+			expect(installLocalSpy).not.toHaveBeenCalled();
 			expect(linkSpy).not.toHaveBeenCalled();
 			expect(installSpy).not.toHaveBeenCalled();
 		} finally {
+			installLocalSpy.mockRestore();
 			linkSpy.mockRestore();
 			installSpy.mockRestore();
 		}
 	});
 
-	test("real local plugin directory: install symlinks it like link would", async () => {
+	test("real local plugin directory: install copies it into managed node_modules", async () => {
 		// End-to-end: stage a real plugin folder, route through plugin-cli
-		// (no spies on PluginManager.link), and verify the resulting symlink
-		// + lockfile entry. Pins the contract that local-path installs
-		// symlink rather than copy-install, matching `omp plugin link`.
+		// (no spies on PluginManager.installLocal), and verify a managed copy
+		// + lockfile entry (use `plugin link` for symlinks).
 		const localPlugin = await createLocalPlugin(tmpRoot);
 
 		await runPluginCommand({ action: "install", args: [localPlugin], flags: { json: true } });
 
-		const linkTarget = path.join(tmpRoot, "plugins", "node_modules", "kimi-datasource");
-		const stat = await fs.lstat(linkTarget);
-		expect(stat.isSymbolicLink()).toBe(true);
-		expect(await fs.readlink(linkTarget)).toBe(localPlugin);
+		const targetDir = path.join(tmpRoot, "plugins", "node_modules", "kimi-datasource");
+		const stat = await fs.lstat(targetDir);
+		expect(stat.isSymbolicLink()).toBe(false);
+		expect(stat.isDirectory()).toBe(true);
 
 		const lock = await Bun.file(path.join(tmpRoot, "musepi-plugins.lock.json")).json();
 		expect(lock.plugins["kimi-datasource"]).toEqual({

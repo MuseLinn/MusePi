@@ -31,7 +31,12 @@ describe("TurnFilesCard without a window", () => {
 		Reflect.deleteProperty(globalThis, "window");
 		try {
 			const html = renderToStaticMarkup(
-				<TurnFilesCard files={[{ path: "src/a.ts", added: 1, removed: 0, hasDiff: true }]} />,
+				<TurnFilesCard
+					files={[
+						{ path: "src/a.ts", added: 1, removed: 0, hasDiff: true },
+						{ path: "src/failed.ts", added: 0, removed: 0, hasDiff: false, failed: true },
+					]}
+				/>,
 			);
 			// The row is always the open target; the shared request reports that no
 			// host could answer, so there is nothing to disable up front.
@@ -72,7 +77,7 @@ describe("AssistantBody turn surfaces", () => {
 		const html = body();
 		expect(html).toContain("tr-turn-files");
 		expect(html).toContain("tr-sources");
-		expect(html).toContain("src/a.ts");
+		expect(html).toContain('data-expanded="false"');
 		expect(html).toContain("https://a.test");
 	});
 
