@@ -4,11 +4,6 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
-### 新功能
-
-- **伙伴身体可选完整 25 形，并有拼豆画法**：内置矢量伙伴的身体目录补齐获批的 r22 全套 25 个轮廓（卵石、蛋、圆角方、圆柱、六边形、宝石、晶体、楔形、盾、穹顶、拱、水滴、叶、方、火花、花、屋、星等新增，音符家族与 sphereWide 仍不收录），Bot 形象选择器同步可选；设置「迷你界面和伙伴」新增身体形状瓷砖选择（默认金色圆球，桌面宠物与设置预览实时跟随，Bot 头像保留各自形状）；同页新增拼豆画法开关与格子大小滑杆（默认关、格子 6，范围 6–28），开启后身体由一格一格的小圆豆组成、眼洞涂象牙白，脸与配饰仍画在最上面，关闭则与原先的光滑外壳完全一致。
-  - EN: The companion body catalog is now the full approved set of 25 r22 silhouettes, with a bead paint mode. The built-in vector companion gains the 18 missing outlines (pebble, egg, squircle, cylinder, hex, gem, crystal, wedge, shield, dome, arch, teardrop, leaf, square, sparkle, flower, house, star, and more; the note family and sphereWide stay excluded), and the bot look picker offers the same 25. Companion settings gains a visual body-shape tile picker (default gold sphere; the desktop pet and settings previews follow live, bot avatars keep their own bodies) plus a bead paint switch with a cell-size slider (off by default, cell 6, range 6–28) that paints the body as a grid of small beads with ivory eye holes while face and accessories stay on top; off, rendering is exactly the smooth shell as before.
-
 ## [0.8.3] - 2026-12-21
 
 ### 新功能
@@ -35,6 +30,22 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: Fixed zh-CN auto-title generation replying to the user prompt instead of titling it. Previously, when the UI locale was Simplified Chinese without a custom title prompt, the language directive replaced the base title system prompt so the title model answered the request directly; the directive is now always appended onto the base title prompt.
 - **修复 PTC 模式下误直调工具与 `inspect_image` 缺参崩溃**：为 PTC 预设与 `code-only` 模式的 `run_code` 工具描述补充明确约束，避免模型绕过 `run_code` 直接调用 `generate_image`/`bash`；为 `inspect_image` 补充 `path` 校验与默认 `question` 兜底，并为 provider 文本规范化增加空值保护，修复脚本调用时 `item.text.toWellFormed` 崩溃。
   - EN: Fixed direct tool calls in PTC mode and `inspect_image` missing-argument crashes. Added explicit `code-only` instructions to the PTC preset and `run_code` description so models invoke tools inside `run_code` instead of calling `generate_image` or `bash` directly; added `path` validation and a default `question` fallback in `inspect_image` alongside provider text guards to prevent `item.text.toWellFormed` crashes.
+
+## [0.8.3-beta.3] - 2026-12-22
+
+### 新功能
+
+- **例行任务增强**：新增频道消息与邮件事件触发器，支持关键词与正则表达式过滤，完善触发条件编辑与校验。
+  - EN: Routine task enhancements: added channel-message and email event triggers with keyword and regular-expression filtering, and improved trigger-condition editing and validation.
+- **桌面伙伴升级**：内置伙伴扩展至 25 款造型，新增「拼豆（Bead）」像素绘制模式，并将造型与装饰偏好同步至输入框与预览区域；优化多宠舞台的窗口缩放避让、柔和落位叠叠乐与投掷互动物理效果。
+  - EN: Desktop companion upgrade: built-in companions now offer 25 looks and a new Bead (拼豆) pixel paint mode, and look and decoration preferences sync to the composer and preview areas; the multi-pet stage better avoids resized windows, with softer landing stacks and improved throw-interaction physics.
+- **Office 与文件预览**：将 Office 文档预览与编辑拆分为独立内置插件 `file-viewer-office`（支持 Word、Excel、PowerPoint），并支持对话内联图片直接在右侧文件标签页打开与区域批注。
+  - EN: Office and file preview: Office document preview and editing moved into the standalone built-in plugin `file-viewer-office` (Word, Excel, PowerPoint), and inline images in a conversation can open directly in a file tab on the right with region annotation.
+
+### 改进
+
+- **界面与交互打磨**：精简 Web 与移动端顶栏为分组面板菜单，支持折叠屏与平板视口自适应双栏布局；补齐界面与内置插件的中英文词条，修复多处样式与键盘可访问性问题。
+  - EN: UI and interaction polish: simplified the Web and mobile top bar into a grouped panel menu with an adaptive two-column layout for foldable and tablet viewports; completed Chinese and English strings for the UI and built-in plugins, and fixed several styling and keyboard-accessibility issues.
 
 ## [0.8.3-beta.2] - 2026-12-19
 
