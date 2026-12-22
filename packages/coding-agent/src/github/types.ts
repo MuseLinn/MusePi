@@ -90,6 +90,7 @@ export interface GithubRunOptions {
 	eventPath?: string;
 	repository?: string;
 	model?: string;
+	fallbackModels?: string[];
 	mentions?: string[];
 	allowedAssociations?: string[];
 	allowedUsers?: string[];
@@ -114,6 +115,7 @@ export interface GithubAgentInvocation {
 	cwd: string;
 	prompt: string;
 	model?: string;
+	fallbackModels?: string[];
 	maxTime?: string;
 	githubToken?: string;
 	gitAuthorName?: string;
@@ -133,6 +135,7 @@ export interface GithubInstallOptions {
 	workflowPath?: string;
 	mentions?: string[];
 	model?: string;
+	fallbackModels?: string[];
 	secretName?: string;
 	allowedAssociations?: string[];
 	allowedUsers?: string[];

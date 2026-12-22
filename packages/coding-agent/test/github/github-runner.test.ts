@@ -10,6 +10,7 @@ import {
 	matchAndStripMention,
 	parseGithubEvent,
 	renderGithubWorkflowYaml,
+	resolveGithubModelChain,
 	runGithubEvent,
 } from "../../src/github";
 
@@ -142,12 +143,30 @@ describe("Workflow template and installer", () => {
 
 		const oidcYaml = renderGithubWorkflowYaml({
 			model: "anthropic/claude-sonnet-4-5",
+			fallbackModels: ["opencode-go/beam-contributor", "opencode-go/subq-savant-1.4-free"],
 			tokenUrl: "http://localhost:8787/token",
 			allowedUsers: ["MuseLinn"],
 		});
 		expect(oidcYaml).toContain("id-token: write");
+		expect(oidcYaml).toContain("--fallback-models 'opencode-go/beam-contributor,opencode-go/subq-savant-1.4-free'");
 		expect(oidcYaml).toContain("--token-url 'http://localhost:8787/token'");
 		expect(oidcYaml).toContain("github.actor == 'MuseLinn'");
+	});
+
+	it("deduplicates primary and fallback model chains in priority order", () => {
+		expect(
+			resolveGithubModelChain("opencode-go/muse-ember-1.1", [
+				" ",
+				"opencode-go/beam-contributor",
+				"opencode-go/muse-ember-1.1",
+				"opencode-go/subq-savant-1.4-free",
+				"opencode-go/beam-contributor",
+			]),
+		).toEqual(["opencode-go/muse-ember-1.1", "opencode-go/beam-contributor", "opencode-go/subq-savant-1.4-free"]);
+		expect(resolveGithubModelChain(undefined, ["opencode-go/beam-contributor"])).toEqual([
+			"opencode-go/beam-contributor",
+		]);
+		expect(resolveGithubModelChain(undefined, undefined)).toEqual([]);
 	});
 
 	it("installs workflow into a target directory and respects --dry-run and --force", async () => {
@@ -233,15 +252,19 @@ describe("GitHub runner end-to-end flow", () => {
 		}) as typeof fetch;
 
 		let capturedPrompt = "";
+		let capturedFallbacks: string[] | undefined;
 		const result = await runGithubEvent({
 			cwd: dir,
 			eventName: "issue_comment",
 			eventPath,
 			token: "ghs_test_token",
+			model: "opencode-go/muse-ember-1.1",
+			fallbackModels: ["opencode-go/beam-contributor", "opencode-go/subq-savant-1.4-free"],
 			apiBaseUrl: mockBase,
 			fetchImpl: mockFetch,
 			runAgent: async invocation => {
 				capturedPrompt = invocation.prompt;
+				capturedFallbacks = invocation.fallbackModels;
 				return "Fixed empty input handling and added unit tests.";
 			},
 			log: () => {},
@@ -251,6 +274,7 @@ describe("GitHub runner end-to-end flow", () => {
 		expect(result.replyUrl).toBe(`${mockBase}/MuseLinn/MusePi/issues/12#issuecomment-999`);
 		expect(capturedPrompt).toContain("fix empty input handling");
 		expect(capturedPrompt).toContain("Prior note");
+		expect(capturedFallbacks).toEqual(["opencode-go/beam-contributor", "opencode-go/subq-savant-1.4-free"]);
 		expect(calls.some(c => c.method === "POST" && c.url.endsWith("/reactions"))).toBe(true);
 		const replyCall = calls.find(c => c.method === "POST" && c.url.endsWith("/issues/12/comments"));
 		expect(replyCall?.body).toContain("Fixed empty input handling and added unit tests.");

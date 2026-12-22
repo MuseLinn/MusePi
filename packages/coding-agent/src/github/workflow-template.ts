@@ -3,6 +3,7 @@ import { DEFAULT_ALLOWED_ASSOCIATIONS, DEFAULT_GITHUB_MENTIONS } from "./types";
 export interface WorkflowTemplateOptions {
 	mentions?: readonly string[];
 	model?: string;
+	fallbackModels?: readonly string[];
 	secretName?: string;
 	allowedAssociations?: readonly string[];
 	allowedUsers?: readonly string[];
@@ -68,6 +69,7 @@ export function renderGithubWorkflowYaml(options: WorkflowTemplateOptions = {}):
 			: [...DEFAULT_ALLOWED_ASSOCIATIONS];
 	const allowedUsers = (options.allowedUsers ?? []).map(u => u.trim()).filter(Boolean);
 	const model = options.model?.trim() || "anthropic/claude-sonnet-4-5";
+	const fallbackModels = (options.fallbackModels ?? []).map(m => m.trim()).filter(Boolean);
 	const secretName = options.secretName?.trim() || inferSecretNameForModel(model);
 	const cliCommand = options.cliCommand?.trim() || "bunx @musepi/pi-coding-agent";
 	const useOidcBroker = Boolean(options.tokenUrl?.trim());
@@ -77,6 +79,7 @@ export function renderGithubWorkflowYaml(options: WorkflowTemplateOptions = {}):
 
 	const runFlags: string[] = [
 		`--model '${escapeSingleQuotedYaml(model)}'`,
+		...(fallbackModels.length > 0 ? [`--fallback-models '${escapeSingleQuotedYaml(fallbackModels.join(","))}'`] : []),
 		`--mentions '${escapeSingleQuotedYaml(mentions.join(","))}'`,
 	];
 	if (allowedUsers.length > 0) {

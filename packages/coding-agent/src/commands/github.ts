@@ -25,6 +25,10 @@ export default class Github extends Command {
 			char: "m",
 			description: "Model in provider/id format (e.g. anthropic/claude-sonnet-4-5)",
 		}),
+		"fallback-models": Flags.string({
+			description:
+				"Comma-separated fallback models in provider/id format used if the primary model fails or hits quota limits",
+		}),
 		mentions: Flags.string({
 			description: "Comma-separated trigger mentions (default: @musepi,/musepi)",
 		}),
@@ -106,6 +110,7 @@ export default class Github extends Command {
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Github);
 		const mentions = parseCsvList(flags.mentions);
+		const fallbackModels = parseCsvList(flags["fallback-models"]);
 		const allowedAssociations = parseCsvList(flags["allowed-associations"]);
 		const allowedUsers = parseCsvList(flags["allowed-users"]);
 
@@ -135,6 +140,7 @@ export default class Github extends Command {
 			try {
 				const result = await runGithubEvent({
 					model: flags.model,
+					fallbackModels: fallbackModels.length > 0 ? fallbackModels : undefined,
 					mentions: mentions.length > 0 ? mentions : undefined,
 					allowedAssociations: allowedAssociations.length > 0 ? allowedAssociations : undefined,
 					allowedUsers: allowedUsers.length > 0 ? allowedUsers : undefined,
@@ -170,6 +176,7 @@ export default class Github extends Command {
 			workflowPath: flags["workflow-path"],
 			mentions: mentions.length > 0 ? mentions : undefined,
 			model: flags.model,
+			fallbackModels: fallbackModels.length > 0 ? fallbackModels : undefined,
 			secretName: flags["secret-name"],
 			allowedAssociations: allowedAssociations.length > 0 ? allowedAssociations : undefined,
 			allowedUsers: allowedUsers.length > 0 ? allowedUsers : undefined,

@@ -16,6 +16,26 @@ import type {
 
 const MAX_GITHUB_COMMENT_LENGTH = 60_000;
 
+/**
+ * Normalizes primary model and optional fallback selectors into a deduplicated,
+ * priority-ordered chain.
+ */
+export function resolveGithubModelChain(model?: string, fallbackModels?: readonly string[]): string[] {
+	const seen = new Set<string>();
+	const chain: string[] = [];
+	const push = (raw: string | undefined) => {
+		const trimmed = raw?.trim();
+		if (!trimmed || seen.has(trimmed)) return;
+		seen.add(trimmed);
+		chain.push(trimmed);
+	};
+	push(model);
+	for (const candidate of fallbackModels ?? []) {
+		push(candidate);
+	}
+	return chain;
+}
+
 export function renderGithubRunPrompt(ctx: GithubEventContext, thread?: GithubThreadContext): string {
 	const comments = (thread?.comments ?? []).filter(c => c.id !== ctx.commentId).slice(-15);
 	return prompt.render(githubRunPromptTemplate, {
@@ -90,11 +110,25 @@ async function runHeadlessAgent(input: GithubAgentInvocation): Promise<string> {
 	const settings = await Settings.init({ cwd: input.cwd });
 	settings.override("tools.approvalMode", "yolo");
 
+	const modelChain = resolveGithubModelChain(input.model, input.fallbackModels);
+	const fallbackSelectors = modelChain.slice(1);
+	if (fallbackSelectors.length > 0) {
+		const chains: Record<string, string[]> = { default: fallbackSelectors };
+		if (modelChain[0]) chains[modelChain[0]] = fallbackSelectors;
+		settings.override("retry.fallbackChains", chains);
+	}
+
 	const { session } = await createAgentSession({
 		cwd: input.cwd,
 		settings,
 		sessionManager: SessionManager.inMemory(input.cwd),
-		modelPattern: input.model,
+		modelPattern: modelChain.length > 1 ? modelChain : modelChain[0],
+		...(fallbackSelectors.length > 0
+			? {
+					modelPatternFallbackRole: "default",
+					modelPatternDefaultFallbackChain: fallbackSelectors,
+				}
+			: {}),
 		hasUI: false,
 		enableLsp: false,
 		cacheWarming: false,
@@ -237,6 +271,7 @@ export async function runGithubEvent(options: GithubRunOptions = {}): Promise<Gi
 			cwd,
 			prompt: renderedPrompt,
 			model: options.model,
+			fallbackModels: options.fallbackModels,
 			maxTime: options.maxTime,
 			githubToken: token,
 			...(isAppToken

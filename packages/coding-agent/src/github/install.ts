@@ -19,6 +19,7 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 	const content = renderGithubWorkflowYaml({
 		mentions: options.mentions,
 		model,
+		fallbackModels: options.fallbackModels,
 		secretName,
 		allowedAssociations: options.allowedAssociations,
 		allowedUsers: options.allowedUsers,

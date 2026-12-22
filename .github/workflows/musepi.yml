@@ -47,7 +47,8 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
           bun packages/coding-agent/src/musepi.ts github run \
-            --model 'opencode-go/muse-ember-1.1-free' \
+            --model 'opencode-go/muse-ember-1.1' \
+            --fallback-models 'opencode-go/beam-contributor,opencode-go/iceman-contributor-free,opencode-go/subq-savant-1.4-free' \
             --mentions '@musepi,/musepi' \
             --allowed-associations 'OWNER,MEMBER,COLLABORATOR' \
             --app-slug 'musepibot'
