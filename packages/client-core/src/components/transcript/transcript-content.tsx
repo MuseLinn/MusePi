@@ -2118,7 +2118,8 @@ export function AssistantBody({
 						(block.name === "run_code" && hasRunCodeStandaloneSurface(detailsRecord(produced)));
 					// A failed call is the reason the turn went wrong, so the fold
 					// shows it rather than swallowing it with the rest of the process.
-					if (!botMessageEvent && !isArtifact && toolRowHidden(toolPolicy, produced) && !hasStandaloneRich) continue;
+					if (!botMessageEvent && !isArtifact && toolRowHidden(toolPolicy, produced) && !hasStandaloneRich)
+						continue;
 					blocks.push(
 						<ToolCard
 							key={block.id}

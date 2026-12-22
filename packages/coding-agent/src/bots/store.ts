@@ -1443,7 +1443,10 @@ export async function normalizeBotAvatarPhotoFromInput(
 	const bytes = Buffer.from(rasterMatch[2] ?? "", "base64");
 	if (bytes.length === 0) return { ok: false, error: "photo image is empty" };
 	if (bytes.length > BOT_AVATAR_RAW_FILE_MAX_BYTES) {
-		return { ok: false, error: `photo image is too large (max ${BOT_AVATAR_RAW_FILE_MAX_BYTES / (1024 * 1024)} MiB)` };
+		return {
+			ok: false,
+			error: `photo image is too large (max ${BOT_AVATAR_RAW_FILE_MAX_BYTES / (1024 * 1024)} MiB)`,
+		};
 	}
 	return normalizeRasterAvatar(bytes, mime);
 }

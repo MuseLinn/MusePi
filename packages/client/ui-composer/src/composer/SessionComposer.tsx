@@ -85,7 +85,6 @@ import {
 	reportDictationSnapshot,
 } from "@musepi/client-ui-composer/src/composer/dictation-surface";
 import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
-import { GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LargeTextPasteGesture } from "@musepi/client-ui-composer/src/composer/large-text-paste";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
@@ -99,7 +98,7 @@ import {
 	mentionReferenceContexts,
 	resolveMentionChip,
 } from "@musepi/client-ui-composer/src/composer/mention-token";
-import { GoalChip, PlanChip } from "@musepi/client-ui-composer/src/composer/mode-chips";
+import { PlanChip } from "@musepi/client-ui-composer/src/composer/mode-chips";
 import { PlanPanel } from "@musepi/client-ui-composer/src/composer/plan-panel";
 import { QueuePanel } from "@musepi/client-ui-composer/src/composer/queue-panel";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";

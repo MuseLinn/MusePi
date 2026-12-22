@@ -20,6 +20,8 @@ const PROVIDER_SECRET_MAP: Record<string, string> = {
 	xai: "XAI_API_KEY",
 	groq: "GROQ_API_KEY",
 	mistral: "MISTRAL_API_KEY",
+	"opencode-go": "OPENCODE_API_KEY",
+	"opencode-zen": "OPENCODE_API_KEY",
 };
 
 /**

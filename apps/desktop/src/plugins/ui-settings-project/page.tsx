@@ -393,7 +393,8 @@ export default function ProjectSettingsPage({ rpc, settingsSection }: SlotProps)
 									summary={
 										<div className="flex w-full items-center justify-between gap-4 text-xs">
 											<span className="truncate">
-												{tr("rulesLibrary")} ({tr("tokUnit", { n: budget.rules.usedTokens.toLocaleString() })})
+												{tr("rulesLibrary")} (
+												{tr("tokUnit", { n: budget.rules.usedTokens.toLocaleString() })})
 												{budget.rules.demotedCount > 0 &&
 													` · ${tr("demotedCount", { n: budget.rules.demotedCount })}`}
 											</span>
@@ -409,7 +410,8 @@ export default function ProjectSettingsPage({ rpc, settingsSection }: SlotProps)
 									summary={
 										<div className="flex w-full items-center justify-between gap-4 text-xs">
 											<span className="truncate">
-												{tr("skillsLibrary")} ({tr("tokUnit", { n: budget.skills.usedTokens.toLocaleString() })})
+												{tr("skillsLibrary")} (
+												{tr("tokUnit", { n: budget.skills.usedTokens.toLocaleString() })})
 												{budget.skills.excludedCount > 0 &&
 													` · ${tr("excludedCount", { n: budget.skills.excludedCount })}`}
 											</span>

@@ -1435,9 +1435,11 @@ export const settings = {
 	"settings.scheduledPreflightModeGate": "守门模式（有变化才唤醒模型）",
 	"settings.scheduledPreflightModeOnly": "纯脚本模式（不调用模型）",
 	"settings.scheduledPreflightTimeout": "超时（秒）",
-	"settings.scheduledPreflightHint": "在调用模型前本地执行；标准输出 JSON 支持 { wake, promptExtra, state, summary }。",
+	"settings.scheduledPreflightHint":
+		"在调用模型前本地执行；标准输出 JSON 支持 { wake, promptExtra, state, summary }。",
 	"settings.scheduledWorkbenchWebhook": "工作台 Webhook",
-	"settings.scheduledWorkbenchWebhookHint": "用于非 Bot 例行任务。Bearer/Svix 发往 /api/v1/workbench/webhook，GitHub HMAC 发往 /api/v1/workbench/github。",
+	"settings.scheduledWorkbenchWebhookHint":
+		"用于非 Bot 例行任务。Bearer/Svix 发往 /api/v1/workbench/webhook，GitHub HMAC 发往 /api/v1/workbench/github。",
 	"settings.scheduledWebhookReveal": "显示",
 	"settings.scheduledWebhookHide": "隐藏",
 	"settings.scheduledWebhookCopy": "复制",

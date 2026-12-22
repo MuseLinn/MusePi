@@ -6,7 +6,6 @@ import { copyFor } from "../../approval/matrix";
 import { reviewApproval } from "../../approval/review";
 import type { ApprovalReasonCode } from "../../approval/types";
 import { KeybindingsManager } from "../../config/keybindings";
-import { t } from "../../i18n/index.js";
 import type {
 	CompactOptions,
 	ExtensionActions,
@@ -27,6 +26,7 @@ import type {
 	TerminalInputHandler,
 } from "../../extensibility/extensions";
 import { getSessionSlashCommands } from "../../extensibility/extensions/get-commands-handler";
+import { t } from "../../i18n/index.js";
 import { AskDialogComponent, boundPromptTitle } from "../../modes/components/ask-dialog";
 import { installExtensionComposerShape } from "../../modes/components/composer-shape-registry";
 import { HookEditorComponent } from "../../modes/components/hook-editor";

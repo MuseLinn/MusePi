@@ -89,8 +89,7 @@ export const common: TranslationMap = {
 		"The evidence contains protected information that cannot be sent to the review model.",
 	"The action is too large for automatic review.": "The action is too large for automatic review.",
 	"No usable approval model is configured.": "No usable approval model is configured.",
-	"The approval model failed or did not finish its review.":
-		"The approval model failed or did not finish its review.",
+	"The approval model failed or did not finish its review.": "The approval model failed or did not finish its review.",
 	"The approval model returned an invalid response.": "The approval model returned an invalid response.",
 	"The automatic review timed out.": "The automatic review timed out.",
 	"The conversation changed during the review.": "The conversation changed during the review.",

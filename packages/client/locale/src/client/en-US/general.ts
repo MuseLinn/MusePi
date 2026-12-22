@@ -265,15 +265,18 @@ export const general = {
 	"general.heroSampleTodo2": "Choreograph virtual pointer and scene foley",
 	"general.heroSampleTodo3": "Clear old preview cache and verify frames",
 	"general.heroSampleApprovalPrompt": "Remove .tmp/preview-cache directory",
-	"general.heroSampleApprovalReason": "Approval policy suggested denying recursive deletion; confirm whether to keep comparison frames.",
+	"general.heroSampleApprovalReason":
+		"Approval policy suggested denying recursive deletion; confirm whether to keep comparison frames.",
 	"general.heroSampleStep1": "Read MockConversationPreview.tsx and motion styles",
 	"general.heroSampleStep2": "Wired 5-beat virtual pointer and live island pods",
 	"general.heroSampleStep3": "Ran gui-probe to verify island overlay and cursor",
 	"general.heroSampleStep4": "Inspected old .tmp/preview-cache directory",
-	"general.heroSampleProgressNote": "The 5-beat preview and cursor choreography are ready; checking `.tmp/preview-cache`…",
+	"general.heroSampleProgressNote":
+		"The 5-beat preview and cursor choreography are ready; checking `.tmp/preview-cache`…",
 	"general.heroSampleApprovalDenied": "Denied bash (rm -rf .tmp/preview-cache) — kept comparison frames",
 	"general.heroSampleTailAfterDeny": "Kept comparison frames per your review; wrapping up summary…",
-	"general.heroSampleReply": "The 5-beat Appearance preview is live — you're watching it right now; kept `.tmp/preview-cache` per your review.",
+	"general.heroSampleReply":
+		"The 5-beat Appearance preview is live — you're watching it right now; kept `.tmp/preview-cache` per your review.",
 	"general.heroWelcomeTitle": "What shall we build today?",
 	"general.heroReelPlay": "Play preview",
 	"general.heroReelPause": "Pause preview",

@@ -134,94 +134,94 @@ export function ApprovalCard({
 	};
 	const body = collapsed ? null : (
 		<>
-						{review ? (
-							<p
-								className="gui-approval-reason"
-								role="status"
-								data-review-decision={review.decision}
-								data-review-risk={review.riskLevel ?? undefined}
-								style={{
-									borderLeft: `2px solid ${review.decision === "reject" ? "var(--color-danger, #c44)" : "var(--color-text-faint)"}`,
-									paddingLeft: 8,
-									fontSize: 12,
-									opacity: 0.92,
-								}}
-							>
-								{[
-									review.decision === "reject" ? t("settings.approvalReviewSuggestedDeny") : null,
-									review.model,
-									review.riskLevel === "low"
-										? t("settings.approvalRiskLow")
-										: review.riskLevel === "medium"
-											? t("settings.approvalRiskMedium")
-											: review.riskLevel === "high"
-												? t("settings.approvalRiskHigh")
-												: review.riskLevel === "critical"
-													? t("settings.approvalRiskCritical")
-													: null,
-									review.reason,
-								]
-									.filter(Boolean)
-									.join(" · ")}
-							</p>
-						) : null}
-						{reason && <p className="gui-approval-reason">{reason}</p>}
-						{details && <pre className="gui-approval-prompt">{details}</pre>}
-						<textarea
-							className="gui-approval-note"
-							value={note}
-							rows={1}
-							placeholder={t("general.addNote")}
-							onChange={e => setNote(e.target.value)}
-							onKeyDown={e => {
-								if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-									e.preventDefault();
-									decide(true);
-								}
-							}}
-							spellCheck={false}
-						/>
-						<div className="gui-approval-actions">
-							<button type="button" className="gui-btn gui-btn-approve" onClick={() => decide(true)}>
-								{t("settings.approve")}
-							</button>
-							{onAllowForSession ? (
-								// A quieter control than Approve: it is the same decision
-								// extended in time, not a bigger one, and its scope is what
-								// the title says — this session, this tool.
-								<button
-									type="button"
-									className="gui-btn gui-btn-quiet"
-									title={t("settings.approveForSessionHint")}
-									onClick={() => {
-										sfxFor("approval-ok");
-										haptic(1);
-										onAllowForSession(requestId, tool, note);
-									}}
-								>
-									{t("settings.approveForSession")}
-								</button>
-							) : null}
-							{onAlwaysAllow && alwaysAllow ? (
-								// Persistent extension of Approve, folder-scoped: the title
-								// names the folders so the widening is never implicit.
-								<button
-									type="button"
-									className="gui-btn gui-btn-quiet"
-									title={`${t("settings.approveAlwaysHint")}: ${alwaysAllow.dirs.join(", ")}`}
-									onClick={() => {
-										sfxFor("approval-ok");
-										haptic(1);
-										onAlwaysAllow(requestId);
-									}}
-								>
-									{t("settings.approveAlways")}
-								</button>
-							) : null}
-							<button type="button" className="gui-btn gui-btn-stop" onClick={() => decide(false)}>
-								{t("settings.deny")}
-							</button>
-						</div>
+			{review ? (
+				<p
+					className="gui-approval-reason"
+					role="status"
+					data-review-decision={review.decision}
+					data-review-risk={review.riskLevel ?? undefined}
+					style={{
+						borderLeft: `2px solid ${review.decision === "reject" ? "var(--color-danger, #c44)" : "var(--color-text-faint)"}`,
+						paddingLeft: 8,
+						fontSize: 12,
+						opacity: 0.92,
+					}}
+				>
+					{[
+						review.decision === "reject" ? t("settings.approvalReviewSuggestedDeny") : null,
+						review.model,
+						review.riskLevel === "low"
+							? t("settings.approvalRiskLow")
+							: review.riskLevel === "medium"
+								? t("settings.approvalRiskMedium")
+								: review.riskLevel === "high"
+									? t("settings.approvalRiskHigh")
+									: review.riskLevel === "critical"
+										? t("settings.approvalRiskCritical")
+										: null,
+						review.reason,
+					]
+						.filter(Boolean)
+						.join(" · ")}
+				</p>
+			) : null}
+			{reason && <p className="gui-approval-reason">{reason}</p>}
+			{details && <pre className="gui-approval-prompt">{details}</pre>}
+			<textarea
+				className="gui-approval-note"
+				value={note}
+				rows={1}
+				placeholder={t("general.addNote")}
+				onChange={e => setNote(e.target.value)}
+				onKeyDown={e => {
+					if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+						e.preventDefault();
+						decide(true);
+					}
+				}}
+				spellCheck={false}
+			/>
+			<div className="gui-approval-actions">
+				<button type="button" className="gui-btn gui-btn-approve" onClick={() => decide(true)}>
+					{t("settings.approve")}
+				</button>
+				{onAllowForSession ? (
+					// A quieter control than Approve: it is the same decision
+					// extended in time, not a bigger one, and its scope is what
+					// the title says — this session, this tool.
+					<button
+						type="button"
+						className="gui-btn gui-btn-quiet"
+						title={t("settings.approveForSessionHint")}
+						onClick={() => {
+							sfxFor("approval-ok");
+							haptic(1);
+							onAllowForSession(requestId, tool, note);
+						}}
+					>
+						{t("settings.approveForSession")}
+					</button>
+				) : null}
+				{onAlwaysAllow && alwaysAllow ? (
+					// Persistent extension of Approve, folder-scoped: the title
+					// names the folders so the widening is never implicit.
+					<button
+						type="button"
+						className="gui-btn gui-btn-quiet"
+						title={`${t("settings.approveAlwaysHint")}: ${alwaysAllow.dirs.join(", ")}`}
+						onClick={() => {
+							sfxFor("approval-ok");
+							haptic(1);
+							onAlwaysAllow(requestId);
+						}}
+					>
+						{t("settings.approveAlways")}
+					</button>
+				) : null}
+				<button type="button" className="gui-btn gui-btn-stop" onClick={() => decide(false)}>
+					{t("settings.deny")}
+				</button>
+			</div>
 		</>
 	);
 	if (embedded) {

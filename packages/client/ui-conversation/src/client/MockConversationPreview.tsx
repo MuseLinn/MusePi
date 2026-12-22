@@ -217,7 +217,12 @@ function MockAgentIsland({
 				className="gui-agent-island-body gui-liquid-glass gui-pane-regular"
 				style={{ position: "relative", left: "auto", top: "auto", transform: "none" }}
 			>
-				<div className="gui-agent-island" data-agent-status={statusAttr} data-agent-role={role.id} title={displayName}>
+				<div
+					className="gui-agent-island"
+					data-agent-status={statusAttr}
+					data-agent-role={role.id}
+					title={displayName}
+				>
 					<span className="gui-agent-island-avatar">
 						{showAvatar && <AgentAvatar state={orbState} size={28} />}
 					</span>
@@ -342,7 +347,9 @@ function MockActivity({
 							</div>
 						))}
 						{showMore && (
-							<div className="tr-live-more gui-hero-row-enter">{t("tools.moreLinesWithCount", { count: "6" })}</div>
+							<div className="tr-live-more gui-hero-row-enter">
+								{t("tools.moreLinesWithCount", { count: "6" })}
+							</div>
 						)}
 					</div>
 				)}
@@ -536,18 +543,18 @@ function HeroStreamingReply({
 						) : (
 							<>
 								{sliceGraphemes(display, countGraphemes(display) - cfg.windowSize)}
-								{graphemeSpans(display.slice(sliceGraphemes(display, countGraphemes(display) - cfg.windowSize).length)).map(
-									({ word }, i) => {
-										const r = cfg.render(i, word);
-										return r ? (
-											<span key={i} className={r.cls} style={r.style}>
-												{r.text}
-											</span>
-										) : (
-											<span key={i}>{word}</span>
-										);
-									},
-								)}
+								{graphemeSpans(
+									display.slice(sliceGraphemes(display, countGraphemes(display) - cfg.windowSize).length),
+								).map(({ word }, i) => {
+									const r = cfg.render(i, word);
+									return r ? (
+										<span key={i} className={r.cls} style={r.style}>
+											{r.text}
+										</span>
+									) : (
+										<span key={i}>{word}</span>
+									);
+								})}
 							</>
 						)}
 					</p>
@@ -646,7 +653,8 @@ export function MockConversationPreview({
 			typeof window !== "undefined" &&
 			typeof window.matchMedia === "function" &&
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		const isEn = typeof document !== "undefined" && (document.documentElement.lang || "").toLowerCase().startsWith("en");
+		const isEn =
+			typeof document !== "undefined" && (document.documentElement.lang || "").toLowerCase().startsWith("en");
 		const lbl = (zh: string, en: string): string => (isEn ? en : zh);
 
 		const timers: number[] = [];
@@ -791,7 +799,9 @@ export function MockConversationPreview({
 				setActivityRows(4);
 				if (audioOnRef.current) heroAudio.playStepTick(3);
 			});
-			after(3720, () => moveTo('.gui-island-pod[data-pod="todo"]', { rx: 0.88, ry: 0.5, label: lbl("收起", "Collapse") }));
+			after(3720, () =>
+				moveTo('.gui-island-pod[data-pod="todo"]', { rx: 0.88, ry: 0.5, label: lbl("收起", "Collapse") }),
+			);
 			after(4220, () => {
 				clickNow(lbl("收起", "Collapse"), () => {
 					setOpenPodId(null);
@@ -805,14 +815,18 @@ export function MockConversationPreview({
 			setActivityRows(4);
 			setOpenPodId(null);
 
-			after(500, () => moveTo('.gui-island-pod[data-pod="session-goal"]', { rx: 0.56, ry: 0.5, label: lbl("展开", "Expand") }));
+			after(500, () =>
+				moveTo('.gui-island-pod[data-pod="session-goal"]', { rx: 0.56, ry: 0.5, label: lbl("展开", "Expand") }),
+			);
 			after(1040, () => {
 				clickNow(lbl("展开", "Expand"), () => {
 					setOpenPodId("session-goal");
 					if (audioOnRef.current) heroAudio.playGlassMorph("goal");
 				});
 			});
-			after(3560, () => moveTo('.gui-island-pod[data-pod="session-goal"]', { rx: 0.88, ry: 0.5, label: lbl("收起", "Collapse") }));
+			after(3560, () =>
+				moveTo('.gui-island-pod[data-pod="session-goal"]', { rx: 0.88, ry: 0.5, label: lbl("收起", "Collapse") }),
+			);
 			after(4060, () => {
 				clickNow(lbl("收起", "Collapse"), () => {
 					setOpenPodId(null);
@@ -827,12 +841,16 @@ export function MockConversationPreview({
 			setOpenPodId(null);
 			if (audioOnRef.current) heroAudio.playGlassMorph("approval");
 
-			after(520, () => moveTo('.gui-island-pod[data-pod="approvals"]', { rx: 0.56, ry: 0.5, label: lbl("查看审批", "Review") }));
+			after(520, () =>
+				moveTo('.gui-island-pod[data-pod="approvals"]', { rx: 0.56, ry: 0.5, label: lbl("查看审批", "Review") }),
+			);
 			after(1060, () => {
 				clickNow(lbl("查看审批", "Review"), () => setOpenPodId("approvals"));
 			});
 			// Glide to Deny button (matching policy recommendation) and click to resolve.
-			after(3050, () => moveTo(".gui-approval-actions .gui-btn-stop", { rx: 0.5, ry: 0.5, label: lbl("拒绝", "Deny") }));
+			after(3050, () =>
+				moveTo(".gui-approval-actions .gui-btn-stop", { rx: 0.5, ry: 0.5, label: lbl("拒绝", "Deny") }),
+			);
 			after(3660, () => {
 				clickNow(lbl("拒绝", "Deny"), () => setDenyPressed(true));
 				after(180, () => {
@@ -865,10 +883,8 @@ export function MockConversationPreview({
 		t("general.heroSampleStep3"),
 		t("general.heroSampleStep4"),
 	];
-	const tailWorking =
-		Boolean(heroScene) && !inWelcome && heroScene !== "reply";
-	const tailOrbState: "working" | "waiting" =
-		heroScene === "approval" && !approvalResolved ? "waiting" : "working";
+	const tailWorking = Boolean(heroScene) && !inWelcome && heroScene !== "reply";
+	const tailOrbState: "working" | "waiting" = heroScene === "approval" && !approvalResolved ? "waiting" : "working";
 	const tailPhrase = useMemo<LivePhrase>(() => {
 		if (heroScene === "approval" && approvalResolved) {
 			return { phase: "hero-after-deny", phrases: [t("general.heroSampleTailAfterDeny")] };
@@ -881,10 +897,8 @@ export function MockConversationPreview({
 			toolName: heroScene === "working" ? "bash" : heroScene === "goal" ? "edit" : null,
 		});
 	}, [heroScene, approvalResolved, tailWorking]);
-	const showProgressNote =
-		heroScene === "goal" || (heroScene === "approval" && !approvalResolved);
-	const showDecisionNote =
-		(heroScene === "approval" && approvalResolved) || heroScene === "reply";
+	const showProgressNote = heroScene === "goal" || (heroScene === "approval" && !approvalResolved);
+	const showDecisionNote = (heroScene === "approval" && approvalResolved) || heroScene === "reply";
 
 	const typingInput =
 		inWelcome && (typedLen > 0 || composerFocused) ? (

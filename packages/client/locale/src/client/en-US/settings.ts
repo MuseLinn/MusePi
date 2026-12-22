@@ -1528,9 +1528,11 @@ export const settings = {
 	"settings.scheduledPreflightModeGate": "Gate (wake model only on change)",
 	"settings.scheduledPreflightModeOnly": "Shell only (never call model)",
 	"settings.scheduledPreflightTimeout": "Timeout (seconds)",
-	"settings.scheduledPreflightHint": "Runs locally before calling the model; JSON stdout supports { wake, promptExtra, state, summary }.",
+	"settings.scheduledPreflightHint":
+		"Runs locally before calling the model; JSON stdout supports { wake, promptExtra, state, summary }.",
 	"settings.scheduledWorkbenchWebhook": "Workbench Webhook",
-	"settings.scheduledWorkbenchWebhookHint": "For non-bot tasks. Send Bearer/Svix to /api/v1/workbench/webhook or GitHub HMAC to /api/v1/workbench/github.",
+	"settings.scheduledWorkbenchWebhookHint":
+		"For non-bot tasks. Send Bearer/Svix to /api/v1/workbench/webhook or GitHub HMAC to /api/v1/workbench/github.",
 	"settings.scheduledWebhookReveal": "Reveal",
 	"settings.scheduledWebhookHide": "Hide",
 	"settings.scheduledWebhookCopy": "Copy",

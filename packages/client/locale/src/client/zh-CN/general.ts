@@ -262,7 +262,8 @@ export const general = {
 	"general.heroSampleProgressNote": "五幕互动预览与光标编排已经就绪，正在检查旧缓存 `.tmp/preview-cache`…",
 	"general.heroSampleApprovalDenied": "已拒绝执行 bash（rm -rf .tmp/preview-cache），保留旧缓存对比帧",
 	"general.heroSampleTailAfterDeny": "已保留旧缓存对比帧，正在汇总预览动效说明…",
-	"general.heroSampleReply": "外观页五幕预览动画已经做好啦——你现在看到的正是它自己；旧缓存 `.tmp/preview-cache` 也按你的确认保留了下来。",
+	"general.heroSampleReply":
+		"外观页五幕预览动画已经做好啦——你现在看到的正是它自己；旧缓存 `.tmp/preview-cache` 也按你的确认保留了下来。",
 	"general.heroWelcomeTitle": "今天想一起完成什么？",
 	"general.heroReelPlay": "继续播放",
 	"general.heroReelPause": "暂停预览",

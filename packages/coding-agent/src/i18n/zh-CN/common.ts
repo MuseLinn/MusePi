@@ -89,8 +89,10 @@ export const common = {
 	"The approval policy denied this action.": "审批策略拒绝了此操作。",
 	"This kind of request is always yours to decide.": "此类请求始终需要由你决定。",
 	"A hard safety rule denied this action.": "硬性安全规则已拦截此操作。",
-	"This is a high-risk action without enough trusted user authorization.": "这是高风险操作，且缺少足够的可信用户授权。",
-	"The action or its context is not completely known, so it needs your review.": "操作或其上下文信息不完整，需要由你确认。",
+	"This is a high-risk action without enough trusted user authorization.":
+		"这是高风险操作，且缺少足够的可信用户授权。",
+	"The action or its context is not completely known, so it needs your review.":
+		"操作或其上下文信息不完整，需要由你确认。",
 	"The target or destination of this action could not be confirmed, so it needs your review.":
 		"无法确认此操作的目标或去向，需要由你确认。",
 	"The evidence contains protected information that cannot be sent to the review model.":

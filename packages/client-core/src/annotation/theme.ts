@@ -68,7 +68,8 @@ export const resolveAnnotationOverlayTheme = (colorScheme: "light" | "dark"): An
 		const mix = (token: string, percent: number, fallback: string): string =>
 			probe.read(`color-mix(in srgb, var(${token}) ${percent}%, transparent)`) || fallback;
 
-		const blurRegular = probe.readVariable("--glass-blur-regular") || probe.readVariable("--gui-glass-blur") || "24px";
+		const blurRegular =
+			probe.readVariable("--glass-blur-regular") || probe.readVariable("--gui-glass-blur") || "24px";
 		const blurThick = probe.readVariable("--glass-blur-thick") || blurRegular;
 		const saturation = probe.readVariable("--gui-glass-saturate") || "180%";
 		const primary = read("--accent", FALLBACK.primary);
@@ -89,9 +90,7 @@ export const resolveAnnotationOverlayTheme = (colorScheme: "light" | "dark"): An
 			read("--glass-pane-tint", "") ||
 			read("--glass-bg", "") ||
 			mix("--bg-raised", 62, FALLBACK.glassSurface);
-		const glassPaneTintThick =
-			read("--glass-pane-tint-thick", "") ||
-			mix("--bg-raised", 76, glassPaneTint);
+		const glassPaneTintThick = read("--glass-pane-tint-thick", "") || mix("--bg-raised", 76, glassPaneTint);
 		const glassPaneShadow = probe.readShadow("var(--glass-pane-shadow)");
 		const glassPaneSide = read("--glass-pane-side", "");
 		const glassPaneBand = read("--glass-pane-band", "");

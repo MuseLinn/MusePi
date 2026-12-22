@@ -42,10 +42,10 @@ jobs:
       - name: Run MusePi
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
           bun packages/coding-agent/src/musepi.ts github run \
-            --model 'anthropic/claude-sonnet-4-5' \
+            --model 'opencode-go/kimi-k2.7-code' \
             --mentions '@musepi,/musepi' \
             --allowed-associations 'OWNER,MEMBER,COLLABORATOR' \
             --app-slug 'musepibot'

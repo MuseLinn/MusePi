@@ -99,7 +99,8 @@ class HeroAudioEngine {
 		if (typeof window === "undefined") return null;
 		if (!this.#ctx) {
 			const AudioCtor =
-				window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+				window.AudioContext ??
+				(window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 			if (!AudioCtor) return null;
 			try {
 				const ctx = new AudioCtor();
