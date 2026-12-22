@@ -102,6 +102,12 @@ async function bundleEntry(source: string, destination: string): Promise<void> {
 				{
 					name: "musepi-first-party-host-modules",
 					setup(build) {
+						// Explicitly externalise both bare and subpath imports of the host package
+						// so no Bun version can inline models.json/themes/templates (5.2 MB per plugin).
+						build.onResolve({ filter: /^@musepi\/pi-coding-agent(?:\/|$)/ }, args => ({
+							path: args.path,
+							external: true,
+						}));
 						build.onResolve({ filter: /^\.\.\/\.\.\/modes\/(orchestrate|ultrathink|workflow)$/ }, args => ({
 							path: `@musepi/pi-coding-agent/modes/${args.path.split("/").at(-1)}`,
 							external: true,
@@ -273,11 +279,30 @@ export async function stageDaemon(options: StageDaemonOptions): Promise<void> {
 			await stagePlugin(entry.dir, path.join(tree.destination, entry.name));
 		}
 	}
+	const hostPrebuildPrefix = `${process.platform}-`;
 	for (const packageName of ["bun-pty", "node-pty"]) {
 		const sourceDir = path.dirname(Bun.resolveSync(`${packageName}/package.json`, codingAgentRoot));
 		const destinationDir = path.join(options.outputDir, "node_modules", packageName);
 		await fs.rm(destinationDir, { recursive: true, force: true });
-		await fs.cp(sourceDir, destinationDir, { recursive: true });
+		await fs.cp(sourceDir, destinationDir, {
+			recursive: true,
+			filter: src => {
+				const rel = path.relative(sourceDir, src).replaceAll("\\", "/");
+				if (!rel) return true;
+				if (/\.pdb$/i.test(rel) || /\.map$/i.test(rel)) return false;
+				// Drop foreign OS prebuilds (keep current platform's arch binaries only).
+				const prebuildMatch = /^prebuilds\/([^/]+)(?:\/|$)/.exec(rel);
+				if (prebuildMatch && !prebuildMatch[1].startsWith(hostPrebuildPrefix)) return false;
+				if (
+					packageName === "node-pty" &&
+					prebuildMatch &&
+					prebuildMatch[1] !== `${process.platform}-${process.arch}`
+				) {
+					return false;
+				}
+				return true;
+			},
+		});
 	}
 	const bridgeDestination = path.join(options.outputDir, "plugins", "terminal", "pty-bridge.cjs");
 	await fs.mkdir(path.dirname(bridgeDestination), { recursive: true });

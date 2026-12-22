@@ -57,7 +57,7 @@ inherits = "release"
 lto = "thin"
 codegen-units = 16
 incremental = true
-strip = false
+strip = "symbols"
 
 [profile.dev]
 opt-level = 0
