@@ -34,9 +34,15 @@ for (const required of ["!**/*.pdb", "!node_modules/@musepi/pi-natives/bench/**"
 	}
 }
 
-const stagedPluginsDir = path.join(desktopDir, "vendor", "daemon", "bundled-plugins");
+const stagedPluginsDirs = [
+	path.join(desktopDir, "vendor", "daemon", "plugins"),
+	path.join(desktopDir, "vendor", "daemon", "bundled-plugins"),
+];
 const MAX_PLUGIN_JS_BYTES = 1.5 * 1024 * 1024;
-if (fs.existsSync(stagedPluginsDir)) {
+let checkedPlugins = false;
+for (const stagedPluginsDir of stagedPluginsDirs) {
+	if (!fs.existsSync(stagedPluginsDir)) continue;
+	checkedPlugins = true;
 	for (const entry of fs.readdirSync(stagedPluginsDir, { withFileTypes: true })) {
 		if (!entry.isDirectory()) continue;
 		const jsPath = path.join(stagedPluginsDir, entry.name, "index.js");
@@ -56,5 +62,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-	`desktop packaging budget OK (electronLanguages=${langs.join(",")}, exclusions verified${fs.existsSync(stagedPluginsDir) ? ", staged plugins within 1.5 MB cap" : ""})`,
+	`desktop packaging budget OK (electronLanguages=${langs.join(",")}, exclusions verified${checkedPlugins ? ", staged plugins within 1.5 MB cap" : ""})`,
 );

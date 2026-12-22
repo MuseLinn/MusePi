@@ -192,7 +192,13 @@ import { ConnectDialog } from "@musepi/client-ui-connection/src/client/ConnectDi
 import { ConnectionGate } from "@musepi/client-ui-connection/src/client/ConnectionGate";
 import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
 import { InstanceManagerDialog } from "@musepi/client-ui-connection/src/client/InstanceManagerDialog";
-import { RemoteAccessDialog } from "@musepi/client-ui-connection/src/client/RemoteAccessDialog";
+
+const RemoteAccessDialog = lazy(() =>
+	import("@musepi/client-ui-connection/src/client/RemoteAccessDialog").then(m => ({
+		default: m.RemoteAccessDialog,
+	})),
+);
+
 import { GettingStartedCapsule } from "@musepi/client-ui-conversation/src/client/GettingStartedCapsule";
 import {
 	applyGettingStartedSeeds,
@@ -277,7 +283,17 @@ import {
 	Star,
 } from "lucide";
 import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import {
+	lazy,
+	Suspense,
+	useCallback,
+	useEffect,
+	useMemo,
+	useReducer,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
@@ -9234,15 +9250,19 @@ function AppInner(): ReactNode {
 					onOpenWorkspace={handleOpenRemoteWorkspace}
 				/>
 				<CreationSavedToast saved={creationSaved} rpc={rpc} onDone={() => setCreationSaved(null)} />
-				<RemoteAccessDialog
-					rpc={rpc}
-					sessionId={store?.sessionId ?? null}
-					sessionTitle={activeSessionLabel}
-					initialScope={collabScope}
-					open={collabOpen}
-					onClose={() => setCollabOpen(false)}
-					onOpenDisclaimer={viewRemoteDisclaimer}
-				/>
+				{collabOpen && (
+					<Suspense fallback={null}>
+						<RemoteAccessDialog
+							rpc={rpc}
+							sessionId={store?.sessionId ?? null}
+							sessionTitle={activeSessionLabel}
+							initialScope={collabScope}
+							open={collabOpen}
+							onClose={() => setCollabOpen(false)}
+							onOpenDisclaimer={viewRemoteDisclaimer}
+						/>
+					</Suspense>
+				)}
 				<InstanceManagerDialog
 					open={instanceManagerOpen}
 					onClose={() => setInstanceManagerOpen(false)}
