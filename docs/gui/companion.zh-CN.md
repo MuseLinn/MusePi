@@ -89,7 +89,7 @@ Agent 设计是不可信提案：内置`companion-design`技能（`pack-companio
 
 **配饰是 pick-one 联合类型，不是标志位**（`CompanionAccessory = "none" | "note" | "headphones"`）：穿戴是互斥的，所以分段控件（`.gui-pet-accessory-picker`）不会漂成组合式衣柜——一个状态带一整套完整动画，而不是换贴图。它们作为**静态画面画在 rig 组内部**（`Silhouette`，在脸之后），因此随球缩放、免费跟随身体动效，并且都按 rig 留白授权（带顶点 y≈−4 对 `TOP 24`；音符杆 r≈112 对壳半径 R≈114），不会裁切。漂浮在头顶的挂坠会重演那颗已删除的孤立信标，所以音符是**贴在壳上的贴花**。存储仍是逐键记录，`asAccessory` 把超出联合类型的值降级为 `none`。
 
-**rig 收紧为 `TOP 24 / SIDE 20 / BOTTOM 22`**（约 1.04× 球径，原约 1.28×），球更大且不再用 `margin-bottom` 补偿隐藏天线槽。
+**rig 收紧为 `TOP 24 / SIDE 20 / BOTTOM 22`**（约 1.04× 球径，原为 `HEADROOM 40 / SIDE 26 / FLOOR 30` 约 1.28×）。球在同一个盒子里变大，也不再悬在自己边缘之外，因此不需要再用 `margin-bottom` 补偿那个预留却隐藏的天线槽。
 
 **承载这些控件的设置壳层**——伙伴卡片网格、外观页的头像卡与配饰分段控件——其几何与状态在 `gui-settings.css`，并复用 `.gui-pet-card` 的卡片语言，让两个头像表面读成一套系统。
 
@@ -115,13 +115,13 @@ Agent 设计是不可信提案：内置`companion-design`技能（`pack-companio
 
 ## 9. 引导页个性化
 
-引导页按矢量形象、内置 Petdex、导入包排序，每项渲染真实 `CompanionArt`；光泽与配饰仅作用于矢量形象。右侧预览随所选伙伴更新。
+引导页先列矢量形象，然后是内置 Petdex 预置，最后是导入包，每个选项渲染真实 `CompanionArt`；光泽与配饰控件只作用于矢量形象。右侧预览跟随所选伙伴与装饰。输入模式显示停靠的输入卡伙伴；桌面模式显示独立的伙伴加玻璃气泡。
 
 ## 10. 停靠在输入卡上的伙伴
 
 停在输入卡上的小球是 `.gui-composer-pet`，由上面的容器 clamp 定尺寸。它是可交互的：这个座位历史上是一个 `pointer-events: none` 的装饰物，而当前契约给它命中区、hover 与按压反应，以及第 12 节的戳弄轴。
 
-**显示位置（W551）。** `musepi-gui-pet-mode` 存储 `input`、`desktop` 或 `both`（未知值回退 `input`）。`companionPlacementShowsComposer` 控制输入框伙伴，`companionPlacementShowsDesktop` 控制桌面窗口、推送、拖拽与预览。缺桥时 `both` 经 `resolveCompanionPlacement` 退化为 `input`。设置提供三值，形象类型为「矢量形象」/「雪碧图」。
+**显示位置（W551）。** `musepi-gui-pet-mode` 存储 `input`、`desktop` 或 `both`（输入框伙伴与悬浮伙伴同时在；旧值含义不变，未知值回退 `input`）。`companionPlacementShowsComposer`（`input` | `both`）决定输入框伙伴的可见性；`companionPlacementShowsDesktop`（`desktop` | `both`）决定桌面窗口、活动与关闭推送、拖拽/挂靠、胶囊样式与设置预览。缺少 Electron 伙伴桥时，`both` 经 `resolveCompanionPlacement` 退化为 `input`；`desktop` 保持既有行为。设置提供三值，形象类型选项为「矢量形象」/「雪碧图」。
 
 ## 11. 桌面伙伴窗口
 

@@ -186,20 +186,51 @@ node -e '
    fs.writeFileSync(addListFile, add.join("\n") + "\n");
 ' "$TARBALL_MAP" "$host_tag" "$TARBALL_OVERRIDES" "$TARBALL_ADD_LIST"
 
+# Pin every external (non-workspace) resolution to the version bun.lock
+# locks. The throwaway app has no lockfile, so without this each external
+# range floats to the newest registry release — and a partial upstream
+# publish breaks the smoke through no fault of the packed tarballs (shiki
+# 4.8.0 was published minutes before its @shikijs/*@4.8.0 subpackages
+# existed, failing resolution with `No version matching "4.8.0"`). Locked
+# versions are the ones this repo's own install already fetched; a name
+# locked at two versions cannot be pinned by an override and stays floating.
+LOCKFILE_OVERRIDES="$WORK_DIR/lockfile-overrides.json"
+bun -e '
+   const lock = Bun.JSONC.parse(await Bun.file("bun.lock").text());
+   const pins = {};
+   const ambiguous = new Set();
+   for (const [name, entry] of Object.entries(lock.packages)) {
+      const id = Array.isArray(entry) ? entry[0] : "";
+      const at = id.lastIndexOf("@");
+      if (at <= 0) continue;
+      const version = id.slice(at + 1);
+      if (/^(workspace|file|link|patch|git|npm|portal|catalog):/.test(version)) continue;
+      if (version.includes("/") && !/^\d/.test(version)) continue;
+      if (pins[name] !== undefined && pins[name] !== version) ambiguous.add(name);
+      pins[name] = version;
+   }
+   for (const name of ambiguous) delete pins[name];
+   await Bun.write(process.argv[1], JSON.stringify(pins, null, 2));
+' "$LOCKFILE_OVERRIDES"
+
 TARBALL_APP_DIR="$WORK_DIR/tarball-install"
 mkdir -p "$TARBALL_APP_DIR"
 (
    cd "$TARBALL_APP_DIR"
    bun init -y >/dev/null
 
-   # Write overrides so bun resolves inter-package deps from tarballs, not the registry
-   # (the version under test has not necessarily been published yet).
+   # Overrides: workspace packages resolve from the packed tarballs (the
+   # version under test has not necessarily been published yet); every other
+   # package resolves at its bun.lock-locked version (see LOCKFILE_OVERRIDES
+   # above). Tarball entries win on overlap.
    node -e '
       const fs = require("fs");
       const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-      pkg.overrides = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const lockPins = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const tarballOverrides = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+      pkg.overrides = { ...lockPins, ...tarballOverrides };
       fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2));
-   ' "$TARBALL_OVERRIDES"
+   ' "$LOCKFILE_OVERRIDES" "$TARBALL_OVERRIDES"
 
    tarball_add=()
    while IFS= read -r tarball; do
