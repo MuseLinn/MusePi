@@ -1,5 +1,5 @@
 /**
- * 独立 Office 文件预览与编辑插件（对齐 `dsh` 的 `ui-sidebar-documentpreview` 分层）。
+ * 独立 Office 文件预览与编辑插件：文档预览与侧栏分层，宿主按需懒加载。
  *
  * - 宿主懒加载入口：`apps/desktop/src/lib/file-preview-loaders.ts` (`loadFileOfficePreview`)。
  * - 组件边界：Word (`OfficeWordEditor`)、Excel (`WorkbookSurface`)、PowerPoint (`PresentationSurface`)

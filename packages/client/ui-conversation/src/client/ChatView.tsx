@@ -3026,7 +3026,7 @@ export function ChatView({
 	);
 
 	// Auto-preview newly presented deliverables (`present` tool) in the right
-	// panel once the turn finishes (matching dsh turn-end delivery semantics),
+	// panel once the turn finishes,
 	// and auto-open newly proposed plans (`xd://propose`) immediately for review.
 	// Historical entries present on session mount/switch are seeded as seen so
 	// reloading a transcript never pops open old files or plans.
