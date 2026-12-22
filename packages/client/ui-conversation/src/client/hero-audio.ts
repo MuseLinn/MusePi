@@ -22,19 +22,63 @@ export function claimFirstVisitHeroAudio(): boolean {
 	}
 }
 
-/** Warm, glassy ambient chord progression (Hz): Cmaj9 → Am9 → Fmaj9 → G6. */
-const AMBIENT_CHORDS: ReadonlyArray<readonly number[]> = [
-	[261.63, 329.63, 392.0, 493.88, 587.33],
-	[220.0, 261.63, 329.63, 392.0, 493.88],
-	[174.61, 261.63, 329.63, 392.0, 440.0],
-	[196.0, 293.66, 329.63, 392.0, 440.0],
-];
+/** Per-beat harmonic palettes and filter moods so the BGM tells the story. */
+const SCENE_SCORE: Record<
+	MockHeroScene,
+	{
+		chords: ReadonlyArray<readonly number[]>;
+		cutoffHz: number;
+		pulse?: readonly number[];
+	}
+> = {
+	// Beat 1: Bright, expectant Cmaj9 opening
+	prompt: {
+		chords: [
+			[261.63, 329.63, 392.0, 493.88, 587.33],
+			[261.63, 329.63, 440.0, 493.88, 587.33],
+		],
+		cutoffHz: 760,
+	},
+	// Beat 2: Focused, kinetic Dm9 -> G13 with quiet rhythmic glass pulse
+	working: {
+		chords: [
+			[293.66, 349.23, 440.0, 523.25, 659.25],
+			[196.0, 293.66, 349.23, 440.0, 659.25],
+		],
+		cutoffHz: 940,
+		pulse: [587.33, 659.25, 523.25, 659.25],
+	},
+	// Beat 3: Expansive, steady Fmaj9 -> Em9 milestone progression
+	goal: {
+		chords: [
+			[174.61, 261.63, 329.63, 392.0, 440.0],
+			[164.81, 246.94, 329.63, 392.0, 493.88],
+		],
+		cutoffHz: 840,
+	},
+	// Beat 4: Restrained suspended tension for risk review (darker filter)
+	approval: {
+		chords: [
+			[220.0, 261.63, 311.13, 392.0, 440.0],
+			[174.61, 207.65, 261.63, 329.63, 392.0],
+		],
+		cutoffHz: 510,
+	},
+	// Beat 5: Warm, luminous resolution (bright blooming filter)
+	reply: {
+		chords: [
+			[261.63, 329.63, 392.0, 493.88, 659.25],
+			[196.0, 293.66, 329.63, 493.88, 659.25],
+		],
+		cutoffHz: 1120,
+	},
+};
 
 /**
- * Procedural Web Audio Foley + Ambient BGM engine for the Appearance Hero
- * showcase — synthesizes tactile mechanical keystrokes, send whoosh, glass
- * morphs, staggered step ticks, subtle approval tension, and soft streaming
- * ticks synchronized directly to the Hero's visual choreography.
+ * Procedural Web Audio Foley + Story-Adaptive Ambient BGM engine for the
+ * Appearance Hero showcase — synthesizes tactile pointer clicks, mechanical
+ * keystrokes, send whoosh, glass morphs, staggered step ticks, subtle approval
+ * tension, and soft streaming ticks synchronized directly to the Hero's visuals.
  */
 class HeroAudioEngine {
 	#ctx: AudioContext | null = null;
@@ -43,7 +87,10 @@ class HeroAudioEngine {
 	#foleyMaster: GainNode | null = null;
 	#noiseBuf: AudioBuffer | null = null;
 	#bgmTimer: number | null = null;
+	#pulseTimer: number | null = null;
+	#scene: MockHeroScene = "prompt";
 	#chordIdx = 0;
+	#pulseIdx = 0;
 	#bgmActive = false;
 	#unlockHandler: (() => void) | null = null;
 
@@ -114,16 +161,33 @@ class HeroAudioEngine {
 		this.#unlockHandler = null;
 	}
 
+	setScene(scene: MockHeroScene): void {
+		if (this.#scene === scene) return;
+		this.#scene = scene;
+		this.#chordIdx = 0;
+		this.#pulseIdx = 0;
+		if (!this.#bgmActive || !this.#ctx || !this.#bgmFilter) return;
+		const score = SCENE_SCORE[scene];
+		const now = this.#ctx.currentTime;
+		this.#bgmFilter.frequency.cancelScheduledValues(now);
+		this.#bgmFilter.frequency.setTargetAtTime(score.cutoffHz, now, 0.35);
+		// Immediately voice the new act's chord so the musical shift tracks the cut.
+		this.#playChord();
+		this.#syncPulse();
+	}
+
 	startBgm(): void {
 		if (this.#bgmActive || !soundEnabled()) return;
 		const ctx = this.#ensureCtx();
-		if (!ctx || !this.#bgmMaster) return;
+		if (!ctx || !this.#bgmMaster || !this.#bgmFilter) return;
 		this.#bgmActive = true;
 		const now = ctx.currentTime;
+		this.#bgmFilter.frequency.setTargetAtTime(SCENE_SCORE[this.#scene].cutoffHz, now, 0.2);
 		this.#bgmMaster.gain.cancelScheduledValues(now);
-		this.#bgmMaster.gain.setTargetAtTime(0.032, now, 0.5);
+		this.#bgmMaster.gain.setTargetAtTime(0.036, now, 0.45);
 		this.#playChord();
-		this.#bgmTimer = window.setInterval(() => this.#playChord(), 3800);
+		this.#syncPulse();
+		this.#bgmTimer = window.setInterval(() => this.#playChord(), 3600);
 	}
 
 	stopBgm(): void {
@@ -133,6 +197,10 @@ class HeroAudioEngine {
 			window.clearInterval(this.#bgmTimer);
 			this.#bgmTimer = null;
 		}
+		if (this.#pulseTimer !== null) {
+			window.clearInterval(this.#pulseTimer);
+			this.#pulseTimer = null;
+		}
 		if (this.#ctx && this.#bgmMaster) {
 			const now = this.#ctx.currentTime;
 			this.#bgmMaster.gain.cancelScheduledValues(now);
@@ -140,26 +208,55 @@ class HeroAudioEngine {
 		}
 	}
 
+	#syncPulse(): void {
+		if (this.#pulseTimer !== null) {
+			window.clearInterval(this.#pulseTimer);
+			this.#pulseTimer = null;
+		}
+		const pulseNotes = SCENE_SCORE[this.#scene].pulse;
+		if (!this.#bgmActive || !pulseNotes || pulseNotes.length === 0) return;
+		this.#pulseTimer = window.setInterval(() => {
+			if (!this.#bgmActive || !this.#ctx || !this.#bgmFilter || this.#ctx.state !== "running") return;
+			const notes = SCENE_SCORE[this.#scene].pulse;
+			if (!notes || notes.length === 0) return;
+			const freq = notes[this.#pulseIdx % notes.length]!;
+			this.#pulseIdx += 1;
+			const now = this.#ctx.currentTime;
+			const osc = this.#ctx.createOscillator();
+			const gain = this.#ctx.createGain();
+			osc.type = "sine";
+			osc.frequency.setValueAtTime(freq, now);
+			gain.gain.setValueAtTime(0.0001, now);
+			gain.gain.linearRampToValueAtTime(0.11, now + 0.014);
+			gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+			osc.connect(gain);
+			gain.connect(this.#bgmFilter);
+			osc.start(now);
+			osc.stop(now + 0.26);
+		}, 640);
+	}
+
 	#playChord(): void {
 		if (!this.#bgmActive || !this.#ctx || !this.#bgmFilter || this.#ctx.state !== "running") return;
 		const ctx = this.#ctx;
-		const notes = AMBIENT_CHORDS[this.#chordIdx % AMBIENT_CHORDS.length]!;
+		const score = SCENE_SCORE[this.#scene];
+		const notes = score.chords[this.#chordIdx % score.chords.length]!;
 		this.#chordIdx += 1;
 		const now = ctx.currentTime;
-		const duration = 4.2;
+		const duration = 3.9;
 
 		for (let i = 0; i < notes.length; i++) {
 			const osc = ctx.createOscillator();
 			const gain = ctx.createGain();
 			osc.type = i === 0 ? "triangle" : "sine";
 			osc.frequency.setValueAtTime(notes[i]!, now);
-			const peak = i === 0 ? 0.2 : 0.12;
+			const peak = i === 0 ? 0.21 : 0.12;
 			gain.gain.setValueAtTime(0.0001, now);
-			gain.gain.linearRampToValueAtTime(peak, now + 0.9 + i * 0.08);
+			gain.gain.linearRampToValueAtTime(peak, now + 0.72 + i * 0.07);
 			gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 			osc.connect(gain);
 			gain.connect(this.#bgmFilter);
-			osc.start(now + i * 0.06);
+			osc.start(now + i * 0.055);
 			osc.stop(now + duration + 0.05);
 		}
 	}
@@ -364,26 +461,26 @@ class HeroAudioEngine {
 		osc.stop(now + 0.028);
 	}
 
-	/** Warm two-note settle chord when the streaming reply finishes. */
+	/** Luminous 4-note resolving shimmer synced with the closing visual flourish. */
 	playReplySettle(): void {
 		if (!soundEnabled()) return;
 		const ctx = this.#ensureCtx();
 		if (!ctx || !this.#foleyMaster || ctx.state !== "running") return;
 		const now = ctx.currentTime;
-		const notes = [523.25, 659.25];
+		const notes = [523.25, 659.25, 783.99, 1046.5];
 		notes.forEach((freq, i) => {
-			const t0 = now + i * 0.09;
+			const t0 = now + i * 0.085;
 			const osc = ctx.createOscillator();
 			const gain = ctx.createGain();
 			osc.type = "sine";
 			osc.frequency.setValueAtTime(freq, t0);
 			gain.gain.setValueAtTime(0.0001, t0);
-			gain.gain.linearRampToValueAtTime(0.085, t0 + 0.015);
-			gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+			gain.gain.linearRampToValueAtTime(i === 3 ? 0.075 : 0.09, t0 + 0.018);
+			gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42);
 			osc.connect(gain);
 			gain.connect(this.#foleyMaster!);
 			osc.start(t0);
-			osc.stop(t0 + 0.3);
+			osc.stop(t0 + 0.45);
 		});
 	}
 }

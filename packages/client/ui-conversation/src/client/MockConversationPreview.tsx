@@ -433,7 +433,15 @@ export function MockComposer({
 /** Smoothly streams the hero's closing assistant reply using the exact same
  *  reveal engine + active typing-effect preset (`musepi-gui-chat-effect` +
  *  `TAIL_RENDERERS` + `gui-chat-no-smooth`) as the live transcript. */
-function HeroStreamingReply({ text, audioOn = false }: { text: string; audioOn?: boolean }): ReactNode {
+function HeroStreamingReply({
+	text,
+	audioOn = false,
+	onComplete,
+}: {
+	text: string;
+	audioOn?: boolean;
+	onComplete?: () => void;
+}): ReactNode {
 	const smoothOn = (() => {
 		try {
 			return !document.documentElement.classList.contains("gui-chat-no-smooth");
@@ -454,6 +462,8 @@ function HeroStreamingReply({ text, audioOn = false }: { text: string; audioOn?:
 	const [done, setDone] = useState(false);
 	const audioRef = useRef(audioOn);
 	audioRef.current = audioOn;
+	const onCompleteRef = useRef(onComplete);
+	onCompleteRef.current = onComplete;
 
 	useEffect(() => {
 		const reduced =
@@ -469,6 +479,7 @@ function HeroStreamingReply({ text, audioOn = false }: { text: string; audioOn?:
 		setDone(false);
 		let arrived = 0;
 		let tickCount = 0;
+		let completed = false;
 		const arrival = window.setInterval(() => {
 			arrived = Math.min(total, arrived + 2 + Math.floor(Math.random() * 2));
 			tickCount += 1;
@@ -482,7 +493,11 @@ function HeroStreamingReply({ text, audioOn = false }: { text: string; audioOn?:
 				if (s >= total) {
 					window.clearInterval(reveal);
 					setDone(true);
-					if (audioRef.current) heroAudio.playReplySettle();
+					if (!completed) {
+						completed = true;
+						if (audioRef.current) heroAudio.playReplySettle();
+						onCompleteRef.current?.();
+					}
 					return total;
 				}
 				return Math.min(arrived, s + nextStep(arrived - s));
@@ -590,29 +605,37 @@ export function MockConversationPreview({
 	const [approvalResolved, setApprovalResolved] = useState(false);
 	const [denyPressed, setDenyPressed] = useState(false);
 	const [activityRows, setActivityRows] = useState(4);
+	const [closingFlourish, setClosingFlourish] = useState(false);
 	const [pointer, setPointer] = useState<{
 		x: number;
 		y: number;
 		visible: boolean;
 		clicking: boolean;
 		rippleKey: number;
-	}>({ x: 240, y: 210, visible: false, clicking: false, rippleKey: 0 });
+		label: string;
+	}>({ x: 240, y: 210, visible: false, clicking: false, rippleKey: 0, label: "" });
 	const audioOnRef = useRef(heroAudioOn);
 	audioOnRef.current = heroAudioOn;
 
-	// Unified 5-beat choreography with DOM-measured virtual pointer & authentic
-	// ChatView pod behavior (every live-activity pod starts collapsed at null
-	// and expands/collapses only when the virtual pointer clicks its row).
+	// Unified 5-beat choreography with CUA/BUA-style DOM-measured virtual pointer,
+	// story-adaptive BGM scoring, and authentic ChatView pod defaults (every pod
+	// starts collapsed at null and expands/collapses only when clicked).
 	useEffect(() => {
 		if (!heroScene) {
 			setOpenPodId(null);
-			setPointer(p => (p.visible ? { ...p, visible: false, clicking: false } : p));
+			setClosingFlourish(false);
+			setPointer(p => (p.visible ? { ...p, visible: false, clicking: false, label: "" } : p));
 			return;
 		}
+		heroAudio.setScene(heroScene);
+		setClosingFlourish(false);
+
 		const reduced =
 			typeof window !== "undefined" &&
 			typeof window.matchMedia === "function" &&
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const isEn = typeof document !== "undefined" && (document.documentElement.lang || "").toLowerCase().startsWith("en");
+		const lbl = (zh: string, en: string): string => (isEn ? en : zh);
 
 		const timers: number[] = [];
 		const intervals: number[] = [];
@@ -622,25 +645,33 @@ export function MockConversationPreview({
 
 		const moveTo = (
 			selector: string,
-			opts?: { rx?: number; ry?: number; dx?: number; dy?: number },
+			opts?: { rx?: number; ry?: number; dx?: number; dy?: number; label?: string },
 		): void => {
-			const stage = stageRef.current;
-			if (!stage) return;
-			const target = stage.querySelector<HTMLElement>(selector);
-			if (!target) return;
-			const sr = stage.getBoundingClientRect();
-			const tr = target.getBoundingClientRect();
-			if (sr.width === 0 || tr.width === 0) return;
-			const x = tr.left - sr.left + tr.width * (opts?.rx ?? 0.5) + (opts?.dx ?? 0);
-			const y = tr.top - sr.top + tr.height * (opts?.ry ?? 0.5) + (opts?.dy ?? 0);
-			setPointer(p => ({ ...p, x, y, visible: true }));
+			const measure = (): boolean => {
+				const stage = stageRef.current;
+				if (!stage) return false;
+				const target = stage.querySelector<HTMLElement>(selector);
+				if (!target) return false;
+				const sr = stage.getBoundingClientRect();
+				const tr = target.getBoundingClientRect();
+				if (sr.width === 0 || tr.width === 0) return false;
+				const x = tr.left - sr.left + tr.width * (opts?.rx ?? 0.5) + (opts?.dx ?? 0);
+				const y = tr.top - sr.top + tr.height * (opts?.ry ?? 0.5) + (opts?.dy ?? 0);
+				setPointer(p => ({ ...p, x, y, visible: true, label: opts?.label ?? p.label }));
+				return true;
+			};
+			if (!measure()) {
+				window.requestAnimationFrame(() => {
+					measure();
+				});
+			}
 		};
 
-		const clickNow = (onClick?: () => void): void => {
-			setPointer(p => ({ ...p, visible: true, clicking: true, rippleKey: p.rippleKey + 1 }));
+		const clickNow = (label: string, onClick?: () => void): void => {
+			setPointer(p => ({ ...p, visible: true, clicking: true, rippleKey: p.rippleKey + 1, label }));
 			if (audioOnRef.current) heroAudio.playPointerClick();
 			onClick?.();
-			after(150, () => setPointer(p => ({ ...p, clicking: false })));
+			after(190, () => setPointer(p => ({ ...p, clicking: false })));
 		};
 
 		// Reset per-beat transient UI flags
@@ -662,7 +693,7 @@ export function MockConversationPreview({
 							? "approvals"
 							: null,
 			);
-			setPointer(p => ({ ...p, visible: false, clicking: false }));
+			setPointer(p => ({ ...p, visible: false, clicking: false, label: "" }));
 			return;
 		}
 
@@ -677,21 +708,24 @@ export function MockConversationPreview({
 			const stage = stageRef.current;
 			if (stage) {
 				const sr = stage.getBoundingClientRect();
-				setPointer(p => ({
-					...p,
-					x: sr.width * 0.68,
-					y: sr.height * 0.72,
-					visible: true,
-					clicking: false,
-				}));
+				if (sr.width > 0) {
+					setPointer(p => ({
+						...p,
+						x: sr.width * 0.68,
+						y: sr.height * 0.72,
+						visible: true,
+						clicking: false,
+						label: "",
+					}));
+				}
 			}
-			after(120, () => moveTo(".gui-effect-preview-input", { rx: 0.24, ry: 0.52 }));
+			after(120, () => moveTo(".gui-effect-preview-input", { rx: 0.24, ry: 0.52, label: lbl("点击", "Click") }));
 			after(560, () => {
-				clickNow(() => setComposerFocused(true));
+				clickNow(lbl("输入", "Type"), () => setComposerFocused(true));
 			});
 			after(720, () => {
 				// Drift slightly aside while typing so text stays unobstructed.
-				moveTo(".gui-effect-preview-input", { rx: 0.72, ry: 0.52, dy: 28 });
+				moveTo(".gui-effect-preview-input", { rx: 0.72, ry: 0.52, dy: 28, label: lbl("输入", "Type") });
 				let n = 0;
 				const typer = window.setInterval(() => {
 					n = Math.min(total, n + 2);
@@ -701,9 +735,9 @@ export function MockConversationPreview({
 				}, 76);
 				intervals.push(typer);
 			});
-			after(2420, () => moveTo(".gui-effect-preview-send", { rx: 0.5, ry: 0.5 }));
+			after(2420, () => moveTo(".gui-effect-preview-send", { rx: 0.5, ry: 0.5, label: lbl("发送", "Send") }));
 			after(2880, () => {
-				clickNow(() => {
+				clickNow(lbl("发送", "Send"), () => {
 					setSendPressed(true);
 					setComposerFocused(false);
 					setTypedLen(0);
@@ -723,10 +757,10 @@ export function MockConversationPreview({
 			after(680, () => {
 				setActivityRows(2);
 				if (audioOnRef.current) heroAudio.playStepTick(1);
-				moveTo('.gui-island-pod[data-pod="todo"]', { rx: 0.56, ry: 0.5 });
+				moveTo('.gui-island-pod[data-pod="todo"]', { rx: 0.56, ry: 0.5, label: lbl("展开", "Expand") });
 			});
 			after(1220, () => {
-				clickNow(() => {
+				clickNow(lbl("展开", "Expand"), () => {
 					setOpenPodId("todo");
 					if (audioOnRef.current) heroAudio.playGlassMorph("working");
 				});
@@ -739,9 +773,9 @@ export function MockConversationPreview({
 				setActivityRows(4);
 				if (audioOnRef.current) heroAudio.playStepTick(3);
 			});
-			after(3720, () => moveTo('.gui-island-pod[data-pod="todo"]', { rx: 0.88, ry: 0.5 }));
+			after(3720, () => moveTo('.gui-island-pod[data-pod="todo"]', { rx: 0.88, ry: 0.5, label: lbl("收起", "Collapse") }));
 			after(4220, () => {
-				clickNow(() => {
+				clickNow(lbl("收起", "Collapse"), () => {
 					setOpenPodId(null);
 					if (audioOnRef.current) heroAudio.playGlassMorph("reply");
 				});
@@ -753,16 +787,16 @@ export function MockConversationPreview({
 			setActivityRows(4);
 			setOpenPodId(null);
 
-			after(500, () => moveTo('.gui-island-pod[data-pod="session-goal"]', { rx: 0.56, ry: 0.5 }));
+			after(500, () => moveTo('.gui-island-pod[data-pod="session-goal"]', { rx: 0.56, ry: 0.5, label: lbl("展开", "Expand") }));
 			after(1040, () => {
-				clickNow(() => {
+				clickNow(lbl("展开", "Expand"), () => {
 					setOpenPodId("session-goal");
 					if (audioOnRef.current) heroAudio.playGlassMorph("goal");
 				});
 			});
-			after(3560, () => moveTo('.gui-island-pod[data-pod="session-goal"]', { rx: 0.88, ry: 0.5 }));
+			after(3560, () => moveTo('.gui-island-pod[data-pod="session-goal"]', { rx: 0.88, ry: 0.5, label: lbl("收起", "Collapse") }));
 			after(4060, () => {
-				clickNow(() => {
+				clickNow(lbl("收起", "Collapse"), () => {
 					setOpenPodId(null);
 					if (audioOnRef.current) heroAudio.playGlassMorph("reply");
 				});
@@ -775,14 +809,14 @@ export function MockConversationPreview({
 			setOpenPodId(null);
 			if (audioOnRef.current) heroAudio.playGlassMorph("approval");
 
-			after(520, () => moveTo('.gui-island-pod[data-pod="approvals"]', { rx: 0.56, ry: 0.5 }));
+			after(520, () => moveTo('.gui-island-pod[data-pod="approvals"]', { rx: 0.56, ry: 0.5, label: lbl("查看审批", "Review") }));
 			after(1060, () => {
-				clickNow(() => setOpenPodId("approvals"));
+				clickNow(lbl("查看审批", "Review"), () => setOpenPodId("approvals"));
 			});
 			// Glide to Deny button (matching policy recommendation) and click to resolve.
-			after(3050, () => moveTo(".gui-approval-actions .gui-btn-stop", { rx: 0.5, ry: 0.5 }));
+			after(3050, () => moveTo(".gui-approval-actions .gui-btn-stop", { rx: 0.5, ry: 0.5, label: lbl("拒绝", "Deny") }));
 			after(3660, () => {
-				clickNow(() => setDenyPressed(true));
+				clickNow(lbl("拒绝", "Deny"), () => setDenyPressed(true));
 				after(180, () => {
 					setDenyPressed(false);
 					setOpenPodId(null);
@@ -796,7 +830,7 @@ export function MockConversationPreview({
 			setTypedLen(0);
 			setActivityRows(4);
 			setOpenPodId(null);
-			setPointer(p => ({ ...p, visible: false, clicking: false }));
+			setPointer(p => ({ ...p, visible: false, clicking: false, label: "" }));
 		}
 
 		return () => {
@@ -822,7 +856,7 @@ export function MockConversationPreview({
 				inWelcome ? " gui-effect-preview--welcome" : ""
 			}${islandExpanded ? " gui-effect-preview--island-open" : ""}${
 				denyPressed ? " gui-effect-preview--deny-pressed" : ""
-			}`}
+			}${closingFlourish ? " gui-effect-preview--finale" : ""}`}
 		>
 			<ThemeWallpaperLayer surface="chat" />
 			<MockAgentIsland
@@ -852,7 +886,11 @@ export function MockConversationPreview({
 							</div>
 						)}
 						{heroScene === "reply" && (
-							<HeroStreamingReply text={t("general.heroSampleReply")} audioOn={heroAudioOn} />
+							<HeroStreamingReply
+								text={t("general.heroSampleReply")}
+								audioOn={heroAudioOn}
+								onComplete={() => setClosingFlourish(true)}
+							/>
 						)}
 					</>
 				) : (
@@ -879,6 +917,18 @@ export function MockConversationPreview({
 					sendPressed={sendPressed}
 				/>
 			)}
+			{heroScene && closingFlourish && (
+				<div className="gui-hero-finale" aria-hidden="true">
+					<div className="gui-hero-finale-sweep" />
+					{[18, 32, 46, 58, 72, 84].map((leftPct, i) => (
+						<span
+							key={leftPct}
+							className="gui-hero-finale-mote"
+							style={{ left: `${leftPct}%`, animationDelay: `${i * 90}ms` }}
+						/>
+					))}
+				</div>
+			)}
 			{heroScene && (
 				<div
 					className={`gui-hero-pointer${pointer.visible ? " gui-hero-pointer--visible" : ""}${
@@ -888,15 +938,8 @@ export function MockConversationPreview({
 					aria-hidden="true"
 				>
 					{pointer.rippleKey > 0 && <span key={pointer.rippleKey} className="gui-hero-pointer-ripple" />}
-					<svg className="gui-hero-pointer-svg" viewBox="0 0 20 22" fill="none">
-						<path
-							d="M3.2 2.1L3.2 17.4L7.1 13.7L9.8 19.6L12.3 18.5L9.6 12.6L15.1 12.6L3.2 2.1Z"
-							fill="#18181b"
-							stroke="#ffffff"
-							strokeWidth="1.5"
-							strokeLinejoin="round"
-						/>
-					</svg>
+					<span className="gui-hero-pointer-arrow" />
+					{pointer.label && <span className="gui-hero-pointer-label">{pointer.label}</span>}
 				</div>
 			)}
 		</div>
