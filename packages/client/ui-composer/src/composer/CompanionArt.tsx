@@ -30,7 +30,13 @@ import {
 	type SpriteMood,
 	spriteMoodOfState,
 } from "@musepi/client-core/src/lib/companion";
-import { type BeadCell, buildBeadGrid } from "@musepi/client-core/src/lib/companion-beads";
+import {
+	type BeadCell,
+	type BodyPointLike,
+	beadHolesFromFace,
+	buildBeadGrid,
+	classifyBeadIvory,
+} from "@musepi/client-core/src/lib/companion-beads";
 import { gazeShapeMulOf, isKnownBody, polyOf } from "@musepi/client-core/src/lib/companion-body";
 import {
 	type CompanionAccessory,
@@ -105,6 +111,7 @@ import {
 	type RefObject,
 	useEffect,
 	useId,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -184,6 +191,28 @@ interface MascotRefs {
 	 *  body's `dash` motion does — different clocks would detach the tail
 	 *  from the dot it trails. */
 	entryClockRef: RefObject<number>;
+	/** Live bead (拼豆) rig — registered by Silhouette while bead mode is on,
+	 *  null otherwise. The engine reclassifies this FIXED grid against each
+	 *  frame's live face holes and rewrites only the base-circle fills whose
+	 *  ivory state flipped, so the eyes blink/gaze/morph inside the beads
+	 *  exactly like the r22 preview's per-frame resample — without routing
+	 *  ~1000 cells through React state at 60fps. */
+	beadRef: RefObject<BeadLiveState | null>;
+	/** The latest frame's bead holes (live eye rings + thickened mouth),
+	 *  written by the engine every tick. Silhouette reads it when the grid
+	 *  mounts/remounts (body or size change) so a React re-render paints the
+	 *  CURRENT face, never the rest pose. */
+	beadHolesRef: RefObject<Array<[number, number]>[] | null>;
+}
+
+/** The mounted bead grid the engine paints into: the fixed cells, their
+ *  base-colour circles (the glass siblings never change), the ivory flags
+ *  currently painted, and the group carrying the live count attributes. */
+interface BeadLiveState {
+	beads: BeadCell[];
+	fills: Array<SVGCircleElement | null>;
+	flags: boolean[];
+	group: SVGGElement | null;
 }
 
 /** Blend weight of the mood's `drift` face during idle — subtle on purpose.
@@ -245,6 +274,8 @@ function useMascotEngine(
 	const shellRef = useRef<SVGGElement | null>(null);
 	const gestureTransformRef = useRef<SVGGElement | null>(null);
 	const accessoryRef = useRef<SVGGElement | null>(null);
+	const beadRef = useRef<BeadLiveState | null>(null);
+	const beadHolesRef = useRef<Array<[number, number]>[] | null>(null);
 	const gazeSmooth = useRef(createGazeMotionState());
 	const gestureSmooth = useRef(createCompanionGestureMotion());
 	// ── Cross-direction continuity (refs, NOT effect closure): every mood
@@ -399,6 +430,16 @@ function useMascotEngine(
 			const mouthPts = projectOpenPolyline(mouthQuadPoints(frame, spec), pose);
 			mouthRef.current?.setAttribute("d", toOpenPath(mouthPts));
 			mouthRef.current?.setAttribute("stroke-width", mouthStroke(spec).toFixed(2));
+			// ── bead holes (拼豆): the SAME projected face painted above,
+			// reclassifying the fixed grid for this frame — blink, gaze,
+			// head pose, mood morph and drift included, mouth hole and all
+			// (the r22 preview resamples every frame; so do we). Stored even
+			// while bead mode is off so a later mount paints the current
+			// face, never the rest pose.
+			const beadHoles = beadHolesFromFace(face0, face1, mouthPts, mouthStroke(spec) / 2);
+			beadHolesRef.current = beadHoles;
+			const beadLive = beadRef.current;
+			if (beadLive) applyBeadHoles(beadLive, beadHoles);
 
 			// ── body. The slower head channel rolls the rig toward the pointer;
 			// the faster eye channel stays on the sphere's projected face.
@@ -435,8 +476,16 @@ function useMascotEngine(
 		raf = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(raf);
 	}, [prepped, bodyName]);
-
-	return { eyeRefs: [eye0, eye1], mouthRef, shellRef, gestureTransformRef, accessoryRef, entryClockRef: entryRef };
+	return {
+		eyeRefs: [eye0, eye1],
+		mouthRef,
+		shellRef,
+		gestureTransformRef,
+		accessoryRef,
+		entryClockRef: entryRef,
+		beadRef,
+		beadHolesRef,
+	};
 }
 
 /** Blend two mouth specs. All four numbers are independent, so a plain
@@ -522,11 +571,11 @@ function shellPathFor(name: string): string {
 	return `${parts.join(" ")} Z`;
 }
 
-/** Rest-pose eye rings, in orb-local face units — the bead grid's ivory
- *  holes. Static by design: the animated face strokes draw on top, so a
- *  blink narrows over the ivory patch instead of the grid re-sampling
- *  every frame (the preview re-sampled per frame; the product engine
- *  already owns per-frame DOM writes and must not gain a second one). */
+/** Rest-pose eye rings, in orb-local face units — only the bead grid's
+ *  FIRST-paint holes, before the engine's first tick. From the next frame
+ *  on, the engine reclassifies the fixed grid against the live holes every
+ *  tick (see useMascotEngine), and Silhouette repaints from those latest
+ *  holes on every (re)mount, so this rest pose never persists past mount. */
 const REST_EYE_HOLES: Face = faceFor(moodDirection("rest").eyes);
 
 /** Shell palette fallbacks for bead fills — the same literals the shell
@@ -547,6 +596,27 @@ function beadFill(cell: BeadCell): string {
 	const fromVar = `var(--gui-pet-shell-${from}, ${BEAD_SHELL_FALLBACK[from]})`;
 	const toVar = `var(--gui-pet-shell-${to}, ${BEAD_SHELL_FALLBACK[to]})`;
 	return `color-mix(in oklab, ${fromVar} ${((1 - t) * 100).toFixed(1)}%, ${toVar} ${(t * 100).toFixed(1)}%)`;
+}
+
+/** Paint one frame's live holes into the mounted bead grid: reclassify,
+ *  then rewrite ONLY the base-circle fills whose ivory state flipped (and
+ *  the group's count attributes when the ivory total moved). The glass
+ *  highlight siblings are untouched — they carry no colour of their own. */
+function applyBeadHoles(live: BeadLiveState, holes: readonly (readonly BodyPointLike[])[]): void {
+	const flags = classifyBeadIvory(live.beads, holes);
+	let ivoryN = 0;
+	for (let i = 0; i < flags.length; i++) {
+		const ivory = flags[i]!;
+		if (ivory) ivoryN++;
+		if (live.flags[i] === ivory) continue;
+		live.flags[i] = ivory;
+		const el = live.fills[i];
+		if (el) el.style.fill = beadFill({ ...live.beads[i]!, ivory });
+	}
+	if (live.group) {
+		live.group.setAttribute("data-bead-count", String(live.beads.length - ivoryN));
+		live.group.setAttribute("data-bead-ivory", String(ivoryN));
+	}
 }
 
 /** 2D shell lean, in degrees, at full horizontal follow attention.
@@ -841,6 +911,8 @@ function Silhouette({
 	gestureTransformRef,
 	accessoryRef,
 	entryClockRef,
+	beadRef,
+	beadHolesRef,
 	bodyRef,
 	gloss,
 	accessory,
@@ -866,13 +938,39 @@ function Silhouette({
 	const showHeadphones = accessory === "headphones" && headphonesAllowedForBody(bodyName);
 	const shellPath = useMemo(() => (isSphere ? "" : shellPathFor(bodyName)), [isSphere, bodyName]);
 	const beadOn = bead === true;
-	// Bead grid over the fitted body outline; static per body+size (the
-	// animated face/accessories draw on top). Null while bead mode is off,
-	// so smooth rendering pays nothing for the feature.
+	// The bead GRID (cell positions + shades) is fixed per body+size; only
+	// the ivory classification is live — the engine reclassifies it against
+	// each frame's holes. The rest-pose holes passed here paint frame one,
+	// before the first tick. Null while bead mode is off, so smooth
+	// rendering pays nothing for the feature.
 	const beadGrid = useMemo(
 		() => (beadOn ? buildBeadGrid(scaledBodyPoints(bodyName), REST_EYE_HOLES, beadSize) : null),
 		[beadOn, bodyName, beadSize],
 	);
+	const beadFillRefs = useRef<Array<SVGCircleElement | null>>([]);
+	const beadGroupRef = useRef<SVGGElement | null>(null);
+	// Hand the mounted grid to the frame engine — and paint the LATEST live
+	// holes into the fresh circles before first paint, so a body/size/mood
+	// re-render never flashes the rest pose back. Layout effect, not passive:
+	// it runs after commit, before paint.
+	useLayoutEffect(() => {
+		if (!beadGrid) {
+			beadRef.current = null;
+			return;
+		}
+		const live: BeadLiveState = {
+			beads: beadGrid.beads,
+			fills: beadFillRefs.current,
+			flags: beadGrid.beads.map(b => b.ivory),
+			group: beadGroupRef.current,
+		};
+		beadRef.current = live;
+		const holes = beadHolesRef.current;
+		if (holes) applyBeadHoles(live, holes);
+		return () => {
+			if (beadRef.current === live) beadRef.current = null;
+		};
+	}, [beadGrid, beadRef, beadHolesRef]);
 	const clipId = `gui-pet-shell-clip-${useId().replace(/:/g, "")}`;
 	// The face yields where an effect OWNS the read: during a dash flight
 	// the body IS a 21% comet head, and a morphing face on it is noise. The
@@ -1069,6 +1167,7 @@ function Silhouette({
 							)}
 							{beadGrid && (
 								<g
+									ref={beadGroupRef}
 									className="gui-pet-svg__beads"
 									data-bead-count={beadGrid.count}
 									data-bead-ivory={beadGrid.ivory}
@@ -1076,7 +1175,15 @@ function Silhouette({
 								>
 									{beadGrid.beads.map((cell, i) => (
 										<g key={i} transform={`translate(${cell.x} ${cell.y})`}>
-											<circle cx={0} cy={0} r={cell.r} style={{ fill: beadFill(cell) }} />
+											<circle
+												cx={0}
+												cy={0}
+												r={cell.r}
+												ref={el => {
+													beadFillRefs.current[i] = el;
+												}}
+												style={{ fill: beadFill(cell) }}
+											/>
 											<circle cx={0} cy={0} r={cell.r} fill={paintUrl(gradients.beadGlass)} />
 										</g>
 									))}
@@ -1120,8 +1227,21 @@ function Silhouette({
 							 * because the rig already sits on the sphere centre. All three
 							 * paths are rewritten every frame. */}
 							<g className={faceClass}>
-								<path className="gui-pet-svg__eye" ref={eyeRefs[0]} />
-								<path className="gui-pet-svg__eye" ref={eyeRefs[1]} />
+								{/* Bead mode (r22): the ivory beads ARE the eyes — the filled
+								 * eye paths would cover the live holes and double the blink,
+								 * so they stand down while beads are on. The mouth stroke
+								 * stays, drawn over its own ivory hole. Smooth mode is
+								 * untouched (no style at all). */}
+								<path
+									className="gui-pet-svg__eye"
+									ref={eyeRefs[0]}
+									style={beadOn ? { display: "none" } : undefined}
+								/>
+								<path
+									className="gui-pet-svg__eye"
+									ref={eyeRefs[1]}
+									style={beadOn ? { display: "none" } : undefined}
+								/>
 								<path className="gui-pet-svg__mouth" ref={mouthRef} />
 							</g>
 							{/* ── Wearable accessories (companion-decor.ts CompanionAccessory) ──

@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { BEAD_SIZE_DEFAULT, buildBeadGrid, clampBeadSize, pointInPolygon } from "../src/lib/companion-beads";
+import {
+	BEAD_SIZE_DEFAULT,
+	type BeadCell,
+	beadHolesFromFace,
+	buildBeadGrid,
+	clampBeadSize,
+	classifyBeadIvory,
+	offsetPolyline,
+	pointInPolygon,
+} from "../src/lib/companion-beads";
 import { polyOf } from "../src/lib/companion-body";
+import { faceFor } from "../src/lib/companion-face";
 
 /** Unit square [0,10]x[0,10] — grid math is easy to verify by hand. */
 const SQUARE: Array<[number, number]> = [
@@ -86,5 +96,83 @@ describe("buildBeadGrid", () => {
 		expect(grid.beads).toEqual([]);
 		expect(grid.count).toBe(0);
 		expect(grid.size).toBe(28);
+	});
+});
+
+/** A bead cell at a probe point — shade/radius are irrelevant to classification. */
+function probeBead(x: number, y: number): BeadCell {
+	return { x, y, r: 2, ivory: false, shade: { from: "a", to: "b", t: 0 } };
+}
+
+/** First point (2-unit scan) inside `inside` but outside `outside` — the
+ *  cell whose ivory state MUST flip when the face moves from one pose to
+ *  the other. */
+function findProbe(inside: Array<[number, number]>, outside: Array<[number, number]>): [number, number] {
+	const xs = inside.map(p => p[0]);
+	const ys = inside.map(p => p[1]);
+	for (let y = Math.min(...ys); y <= Math.max(...ys); y += 2) {
+		for (let x = Math.min(...xs); x <= Math.max(...xs); x += 2) {
+			if (pointInPolygon(x, y, inside) && !pointInPolygon(x, y, outside)) return [x, y];
+		}
+	}
+	throw new Error("no probe point distinguishes the two poses");
+}
+
+describe("live bead holes follow the face", () => {
+	test("a blink (closed lash) drops ivory cells the open eye held", () => {
+		const open = faceFor("open");
+		const closed = faceFor("closed");
+		const probe = findProbe(open[0]!, closed[0]!);
+		const bead = probeBead(probe[0], probe[1]);
+		const openHoles = beadHolesFromFace(open[0]!, open[1]!, [], 0);
+		const closedHoles = beadHolesFromFace(closed[0]!, closed[1]!, [], 0);
+		expect(classifyBeadIvory([bead], openHoles)).toEqual([true]);
+		expect(classifyBeadIvory([bead], closedHoles)).toEqual([false]);
+	});
+
+	test("a gaze-translated pose carries its ivory cells with it", () => {
+		const open = faceFor("open");
+		const shifted = open[0]!.map(([x, y]): [number, number] => [x + 24, y + 10]);
+		const probe = findProbe(shifted, open[0]!);
+		const bead = probeBead(probe[0], probe[1]);
+		expect(classifyBeadIvory([bead], beadHolesFromFace(open[0]!, open[1]!, [], 0))).toEqual([false]);
+		expect(classifyBeadIvory([bead], beadHolesFromFace(shifted, [], [], 0))).toEqual([true]);
+	});
+
+	test("the mouth curve thickens into a bead hole along the stroke", () => {
+		const mouth: Array<[number, number]> = [
+			[40, 50],
+			[50, 52],
+			[60, 50],
+		];
+		const holes = beadHolesFromFace([], [], mouth, 4);
+		expect(holes).toHaveLength(1);
+		const poly = holes[0]!;
+		// On the curve and within half the stroke width: ivory.
+		expect(pointInPolygon(50, 52, poly)).toBe(true);
+		expect(pointInPolygon(50, 55, poly)).toBe(true);
+		// Beyond the thickened stroke: shell.
+		expect(pointInPolygon(50, 60, poly)).toBe(false);
+		expect(classifyBeadIvory([probeBead(50, 52), probeBead(50, 62)], holes)).toEqual([true, false]);
+	});
+
+	test("offsetPolyline degenerates to nothing below two points", () => {
+		expect(offsetPolyline([], 4)).toEqual([]);
+		expect(offsetPolyline([[1, 2]], 4)).toEqual([]);
+		// Two points still thicken into a capped capsule around the segment.
+		const capsule = offsetPolyline(
+			[
+				[0, 0],
+				[20, 0],
+			],
+			3,
+		);
+		expect(capsule.length).toBeGreaterThan(4);
+		expect(pointInPolygon(10, 0, capsule)).toBe(true);
+		expect(pointInPolygon(10, 6, capsule)).toBe(false);
+	});
+
+	test("degenerate rings never become holes", () => {
+		expect(beadHolesFromFace([], [[0, 0]], [[5, 5]], 4)).toEqual([]);
 	});
 });

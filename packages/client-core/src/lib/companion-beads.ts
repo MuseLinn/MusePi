@@ -4,7 +4,9 @@
  *
  * The smooth shell path is replaced by a grid of small circles sampled over
  * the body polygon: only cells whose centre falls inside the body survive,
- * cells inside a face hole (the rest-pose eye rings) paint ivory, and every
+ * cells inside a face hole paint ivory at the CURRENT frame (the renderer
+ * reclassifies the fixed grid from the live eye rings and mouth curve every
+ * frame — see `beadHolesFromFace` / `classifyBeadIvory` below), and every
  * other cell takes the shell palette by position — the same radial palette
  * ramp the preview used (light at 0.34/0.26, falling to the dark stop),
  * expressed here as a two-stop recipe the renderer resolves against the
@@ -129,4 +131,111 @@ export function buildBeadGrid(
 		}
 	}
 	return { beads, count: bodyN, ivory: ivoryN, size, bbox: { minX, minY, maxX, maxY } };
+}
+
+/**
+ * Thicken an open centreline into a closed polygon (`offsetPolyline` in the
+ * r22 preview engine): offset both sides by `halfThick` along the local
+ * perpendicular, joined by semicircular caps at the ends. This is how the
+ * preview turns the mouth curve into a bead hole (`max(1.6, sw / 2)`).
+ * Degenerate centrelines (< 2 points) yield no polygon.
+ */
+export function offsetPolyline(
+	centerline: readonly BodyPointLike[],
+	halfThick: number,
+	capSteps = 14,
+): Array<[number, number]> {
+	const n = centerline.length;
+	if (n < 2) return [];
+	const half = Math.max(0, halfThick || 0);
+	const tangent = (i: number): [number, number] => {
+		let x1: number, y1: number, x2: number, y2: number;
+		if (i <= 0) {
+			[x1, y1] = centerline[0]!;
+			[x2, y2] = centerline[1]!;
+		} else if (i >= n - 1) {
+			[x1, y1] = centerline[n - 2]!;
+			[x2, y2] = centerline[n - 1]!;
+		} else {
+			[x1, y1] = centerline[i - 1]!;
+			[x2, y2] = centerline[i + 1]!;
+		}
+		const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+		return [(x2 - x1) / len, (y2 - y1) / len];
+	};
+	const left: Array<[number, number]> = [];
+	const right: Array<[number, number]> = [];
+	for (let i = 0; i < n; i++) {
+		const [x, y] = centerline[i]!;
+		const [dx, dy] = tangent(i);
+		left.push([x + dy * half, y - dx * half]);
+		right.push([x - dy * half, y + dx * half]);
+	}
+	const wrapPi = (a: number): number => {
+		while (a <= -Math.PI) a += 2 * Math.PI;
+		while (a > Math.PI) a -= 2 * Math.PI;
+		return a;
+	};
+	// True half-cap: |sweep| ≤ π, sweeping the outward side of the end point.
+	const semicircle = (
+		centre: BodyPointLike,
+		from: BodyPointLike,
+		to: BodyPointLike,
+		outward: readonly [number, number],
+	): Array<[number, number]> => {
+		const a0 = Math.atan2(from[1] - centre[1], from[0] - centre[0]);
+		const a1 = Math.atan2(to[1] - centre[1], to[0] - centre[0]);
+		let sweep = wrapPi(a1 - a0);
+		const mid = a0 + sweep / 2;
+		if (Math.cos(mid) * outward[0] + Math.sin(mid) * outward[1] < 0) {
+			sweep = sweep > 0 ? sweep - 2 * Math.PI : sweep + 2 * Math.PI;
+		}
+		sweep = Math.max(-Math.PI, Math.min(Math.PI, sweep));
+		const pts: Array<[number, number]> = [];
+		for (let i = 1; i < capSteps; i++) {
+			const ang = a0 + (sweep * i) / capSteps;
+			pts.push([centre[0]! + half * Math.cos(ang), centre[1]! + half * Math.sin(ang)]);
+		}
+		return pts;
+	};
+	const te = tangent(n - 1);
+	const ts = tangent(0);
+	const endCap = semicircle(centerline[n - 1]!, left[n - 1]!, right[n - 1]!, te);
+	const startCap = semicircle(centerline[0]!, right[0]!, left[0]!, [-ts[0], -ts[1]]);
+	return left.concat(endCap, right.slice().reverse(), startCap);
+}
+
+/**
+ * The live bead holes for one frame (the preview's per-frame `holes`):
+ * the two eye rings plus the mouth curve thickened by half the mouth
+ * stroke width (floored at the preview's 1.6). Rings with fewer than 3
+ * points and centrelines with fewer than 2 are dropped — the caller feeds
+ * the same projected rings the filled face paths paint from, so the ivory
+ * tracks blink, gaze, head pose, mood and drift by construction.
+ */
+export function beadHolesFromFace(
+	eye0: readonly BodyPointLike[],
+	eye1: readonly BodyPointLike[],
+	mouthPts: readonly BodyPointLike[],
+	mouthHalfWidth: number,
+): Array<[number, number]>[] {
+	const holes: Array<[number, number]>[] = [];
+	for (const ring of [eye0, eye1]) {
+		if (ring && ring.length >= 3) holes.push(ring.map(p => [p[0], p[1]] as [number, number]));
+	}
+	if (mouthPts && mouthPts.length >= 2) {
+		const mouth = offsetPolyline(mouthPts, Math.max(1.6, mouthHalfWidth || 0));
+		if (mouth.length >= 3) holes.push(mouth);
+	}
+	return holes;
+}
+
+/**
+ * Reclassify the FIXED bead grid against one frame's holes: the returned
+ * flags align with `beads` (true = inside some hole = ivory). The grid
+ * itself never moves — only this classification changes per frame.
+ */
+export function classifyBeadIvory(beads: readonly BeadCell[], holes: readonly (readonly BodyPointLike[])[]): boolean[] {
+	const holePts = (holes ?? []).filter(h => h && h.length >= 3);
+	return beads.map(b => holePts.some(hp => pointInPolygon(b.x, b.y, hp)));
 }
