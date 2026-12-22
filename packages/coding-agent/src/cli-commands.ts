@@ -103,6 +103,11 @@ export const commands: CommandEntry[] = [
 		help: commandHelp.gcHelp,
 	},
 	{
+		name: "github",
+		load: () => import("./commands/github").then(m => m.default),
+		help: commandHelp.githubHelp,
+	},
+	{
 		name: "grep",
 		load: () => import("./commands/grep").then(m => m.default),
 		help: commandHelp.grepHelp,

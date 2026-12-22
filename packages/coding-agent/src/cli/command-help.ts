@@ -62,6 +62,10 @@ export const galleryHelp = {
 
 export const gcHelp = { description: "Run storage garbage collection" } satisfies CommandMetadata;
 
+export const githubHelp = {
+	description: "Set up or run MusePi inside GitHub Actions (@musepi in Issues and PRs)",
+} satisfies CommandMetadata;
+
 export const grepHelp = { description: "Test grep tool" } satisfies CommandMetadata;
 
 export const grievancesHelp = {
