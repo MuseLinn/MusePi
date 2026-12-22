@@ -88,14 +88,23 @@
 			"output": "release",
 			"buildResources": "build"
 		},
+		"electronLanguages": [
+			"en-US",
+			"zh-CN",
+			"zh-TW"
+		],
 		"files": [
 			"dist/**/*",
 			"electron/**/*",
 			"!electron/haptic-helper.m",
 			"vendor/**/*",
+			"!**/*.pdb",
 			"build/icon.png",
 			"node_modules/@musepi/pi-natives/**/*",
 			"!node_modules/@musepi/pi-natives/bench/**",
+			"!node_modules/@musepi/pi-natives/scripts/**",
+			"!node_modules/@musepi/pi-natives/src/**",
+			"!node_modules/@musepi/pi-natives/**/*.ts",
 			"node_modules/koffi/**/*",
 			"node_modules/@koromix/**/*"
 		],

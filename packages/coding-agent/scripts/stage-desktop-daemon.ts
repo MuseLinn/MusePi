@@ -102,6 +102,12 @@ async function bundleEntry(source: string, destination: string): Promise<void> {
 				{
 					name: "musepi-first-party-host-modules",
 					setup(build) {
+						// Explicitly externalise both bare and subpath imports of the host package
+						// so no Bun version can inline models.json/themes/templates (5.2 MB per plugin).
+						build.onResolve({ filter: /^@musepi\/pi-coding-agent(?:\/|$)/ }, args => ({
+							path: args.path,
+							external: true,
+						}));
 						build.onResolve({ filter: /^\.\.\/\.\.\/modes\/(orchestrate|ultrathink|workflow)$/ }, args => ({
 							path: `@musepi/pi-coding-agent/modes/${args.path.split("/").at(-1)}`,
 							external: true,
