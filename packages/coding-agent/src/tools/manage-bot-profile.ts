@@ -27,12 +27,15 @@ import {
 import {
 	type BotIdentity,
 	botHasAvatarPhoto,
+	isAvatarInlinePhotoInput,
+	isAvatarPhotoFilePath,
+	normalizeAndWriteBotAvatarPhotoFromFile,
+	normalizeAndWriteBotAvatarPhotoFromInput,
 	readBot,
+	readBotAvatarPhoto,
 	readBotPersona,
 	resolveBotWorkspace,
 	writeBot,
-	writeBotAvatarPhotoFromDataUrl,
-	writeBotAvatarPhotoFromFile,
 	writeBotPersonaPart,
 } from "../bots/store";
 import type { AgentToolResult, CustomTool, CustomToolContext } from "../extensibility/custom-tools/types";
@@ -40,6 +43,9 @@ import type { AgentToolResult, CustomTool, CustomToolContext } from "../extensib
 const manageBotProfileSchema = type({
 	action: type('"get" | "update"').describe(
 		"get returns this bot's name, title, description, avatar, colour, model and the legal families, styles and colours; update writes only the fields you send",
+	),
+	"includeAvatarImage?": type("boolean").describe(
+		"With action=get, set true to also attach this bot's current custom photo avatar as an image block so you can visually inspect it",
 	),
 	"name?": type("string").describe("new display name, 1 to 40 characters after trimming"),
 	"title?": type("string").describe(
@@ -49,7 +55,7 @@ const manageBotProfileSchema = type({
 		"one sentence saying what this bot is for — the sentence the lane row shows; at most 80 characters after trimming; an empty string clears it",
 	),
 	"avatar?": type("string").describe(
-		"face token from the catalogue: a family (orbs, pet, hex, spark, punk, aora) or aora/<shape>; or a photo: a data URL, or an image file path inside your workspace (.png/.jpg/.webp/.gif, up to 256 KiB) — either stores the photo and wears it",
+		"face token from the catalogue: a family (orbs, pet, hex, spark, punk, aora) or aora/<shape>; or a photo: a data URL (png/jpeg/webp/gif/svg), raw <svg> markup, or a local image/SVG file path (.png/.jpg/.webp/.gif/.svg — oversized images are auto-resized and SVGs are rasterized to PNG)",
 	),
 	"color?": type("string").describe("one of the twelve catalogue hex colours"),
 	"model?": type("string").describe(
@@ -71,8 +77,16 @@ export interface ManageBotProfileHandle {
 	onChanged?(): void;
 }
 
-function jsonResult(value: unknown): AgentToolResult<any, any> {
-	return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
+function jsonResult(value: unknown, image?: { bytes: Buffer; mime: string } | null): AgentToolResult<any, any> {
+	const content: AgentToolResult<any, any>["content"] = [{ type: "text", text: JSON.stringify(value, null, 2) }];
+	if (image) {
+		content.push({
+			type: "image",
+			data: image.bytes.toString("base64"),
+			mimeType: image.mime,
+		});
+	}
+	return { content };
 }
 
 function profileSnapshot(bot: BotIdentity, agentDir: string) {
@@ -84,6 +98,7 @@ function profileSnapshot(bot: BotIdentity, agentDir: string) {
 		title: bot.title ?? "",
 		description: bot.description ?? "",
 		avatar: bot.avatar ?? "",
+		hasAvatarPhoto: botHasAvatarPhoto(bot.id, agentDir),
 		color: bot.color ?? "",
 		model: bot.model ?? "",
 		persona,
@@ -91,11 +106,11 @@ function profileSnapshot(bot: BotIdentity, agentDir: string) {
 	};
 }
 
-function applyUpdate(
+async function applyUpdate(
 	bot: BotIdentity,
 	params: BotProfileParams,
 	agentDir: string,
-): { ok: true; bot: BotIdentity } | { ok: false; error: string } {
+): Promise<{ ok: true; bot: BotIdentity } | { ok: false; error: string }> {
 	const next: BotIdentity = { ...bot };
 	let changed = false;
 
@@ -138,15 +153,19 @@ function applyUpdate(
 		// already inside this bot's workspace) is stored first and worn as
 		// the `photo` token — the same two shapes the reference islands
 		// accept, bounded by the same mime/size rules as the picker upload.
-		if (avatar.startsWith("data:")) {
-			const stored = writeBotAvatarPhotoFromDataUrl(bot.id, avatar, agentDir);
+		if (isAvatarInlinePhotoInput(avatar)) {
+			const stored = await normalizeAndWriteBotAvatarPhotoFromInput(bot.id, avatar, agentDir);
 			if (!stored.ok) return stored;
 			next.avatar = "photo";
 			changed = true;
-		} else if (/\.(png|jpe?g|webp|gif)$/i.test(avatar)) {
+		} else if (isAvatarPhotoFilePath(avatar)) {
 			const workspace = resolveBotWorkspace(bot, agentDir);
 			if ("error" in workspace) return { ok: false, error: workspace.error };
-			const stored = writeBotAvatarPhotoFromFile(bot.id, avatar, workspace.path, agentDir);
+			const stored = await normalizeAndWriteBotAvatarPhotoFromFile(bot.id, avatar, {
+				baseDir: workspace.path,
+				agentDir,
+				callerBotId: bot.id,
+			});
 			if (!stored.ok) return stored;
 			next.avatar = "photo";
 			changed = true;
@@ -225,7 +244,7 @@ export function createManageBotProfileTool(handle: ManageBotProfileHandle): Cust
 		label: "Bot profile",
 		loadMode: "essential",
 		description:
-			"Read or update this bot's display name, role label (title), purpose sentence (description), avatar, colour and model. get returns the current values (including title, description and model) plus the families, Aora styles and colours you may legally set. update writes only the fields you send — you may change your own model (provider/id, optional :level thinking suffix; empty clears to the inherited default), but not your preset, workspace or flags, and never another bot. The avatar also accepts a photo as a data URL or an image file path inside your workspace. Optional identity, soul and user fields replace the matching persona note. Allowed in this bot's own session without a confirmation prompt; invalid values are rejected.",
+			"Read or update this bot's display name, role label (title), purpose sentence (description), avatar, colour and model. get returns the current values (including title, description, model and hasAvatarPhoto) plus the families, Aora styles and colours you may legally set; pass includeAvatarImage: true to also attach your current custom photo avatar as an image block. update writes only the fields you send — you may change your own model (provider/id, optional :level thinking suffix; empty clears to the inherited default), but not your preset, workspace or flags, and never another bot. The avatar accepts a catalogue token, a photo data URL, raw <svg> markup, or a local image/SVG file path (oversized images are auto-resized and SVGs are rasterized to PNG). Optional identity, soul and user fields replace the matching persona note. Allowed in this bot's own session without a confirmation prompt; invalid values are rejected.",
 		parameters: manageBotProfileSchema,
 		approval: (args: unknown) => {
 			const action =
@@ -249,8 +268,11 @@ export function createManageBotProfileTool(handle: ManageBotProfileHandle): Cust
 					error: `unknown bot "${handle.botId}": this tool only works in that bot's own session`,
 				});
 			}
-			if (params.action === "get") return jsonResult(profileSnapshot(bot, agentDir));
-			const result = applyUpdate(bot, params, agentDir);
+			if (params.action === "get") {
+				const photo = params.includeAvatarImage ? readBotAvatarPhoto(bot.id, agentDir) : null;
+				return jsonResult(profileSnapshot(bot, agentDir), photo);
+			}
+			const result = await applyUpdate(bot, params, agentDir);
 			if (!result.ok) return jsonResult(result);
 			handle.onChanged?.();
 			return jsonResult(profileSnapshot(result.bot, agentDir));

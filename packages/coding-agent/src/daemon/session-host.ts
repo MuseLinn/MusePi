@@ -114,6 +114,7 @@ import { placeBotInSection, readBotSections, writeBotSections } from "../bots/se
 import { pickBotSessions, pickGroupSessions } from "../bots/session-lookup";
 import { judgeBotPartAction } from "../bots/steward";
 import {
+	type BotAvatarPhotoMime,
 	type BotCodeMode,
 	type BotIdentity,
 	botHasAvatarPhoto,
@@ -121,7 +122,11 @@ import {
 	botWorkspaceDir,
 	deleteBot,
 	ensureMainBot,
+	isAvatarInlinePhotoInput,
+	isAvatarPhotoFilePath,
 	listBots,
+	normalizeBotAvatarPhotoFromFile,
+	normalizeBotAvatarPhotoFromInput,
 	parseBotCodeMode,
 	readBot,
 	readBotPersona,
@@ -129,8 +134,7 @@ import {
 	resolveBotWorkspace,
 	setBotCurrentPart,
 	writeBot,
-	writeBotAvatarPhotoFromDataUrl,
-	writeBotAvatarPhotoFromFile,
+	writeBotAvatarPhoto,
 	writeBotPersonaPart,
 } from "../bots/store";
 import { renderBotTeamSection } from "../bots/team-prompt";
@@ -2447,7 +2451,7 @@ export class DaemonSessionHost {
 			},
 			resolveBot: target => this.#resolveBotTargetFor(target, self),
 			resolveGroup: target => this.#resolveGroupTarget(target),
-			createBot: input => {
+			createBot: async input => {
 				const dir = agentDir();
 				// A template is laid under the explicit fields; an unknown id is
 				// refused with the usable ids rather than minting a blank bot.
@@ -2463,21 +2467,52 @@ export class DaemonSessionHost {
 					}
 					fields = applyBotTemplate(input, template);
 				}
-				if (fields.avatar) {
-					const valid = validateBotAvatar(fields.avatar, input.name);
-					if (!valid.ok) return { error: valid.error };
-				}
-				if (fields.color && !isLegalBotTint(fields.color)) {
-					return { error: `color "${fields.color}" is not one of the twelve bot tints` };
+				let resolvedColor: string | undefined;
+				if (fields.color) {
+					const trimmedColor = fields.color.trim();
+					if (trimmedColor) {
+						if (!isLegalBotTint(trimmedColor)) {
+							return { error: `color "${fields.color}" is not one of the twelve bot tints` };
+						}
+						resolvedColor = matchingTint(trimmedColor);
+					}
 				}
 				const id = freeBotId(
 					fields.name,
 					listBots(dir).map(bot => bot.id),
 				);
-				if ((fields.avatar === "photo" || fields.avatar?.startsWith("photo:")) && !botHasAvatarPhoto(id, dir)) {
-					return {
-						error: "no photo has been uploaded for this bot yet; upload one from its appearance picker in the app first",
-					};
+				let resolvedAvatar: string | undefined;
+				let pendingPhoto: { bytes: Buffer; mime: BotAvatarPhotoMime } | null = null;
+				if (fields.avatar) {
+					const trimmedAvatar = fields.avatar.trim();
+					if (isAvatarInlinePhotoInput(trimmedAvatar)) {
+						const normalized = await normalizeBotAvatarPhotoFromInput(trimmedAvatar);
+						if (!normalized.ok) return { error: normalized.error };
+						pendingPhoto = { bytes: normalized.bytes, mime: normalized.mime };
+						resolvedAvatar = "photo";
+					} else if (isAvatarPhotoFilePath(trimmedAvatar)) {
+						const caller = readBot(self, dir);
+						const callerWs = caller ? resolveBotWorkspace(caller, dir) : null;
+						const baseDir = callerWs && "path" in callerWs ? callerWs.path : botWorkspaceDir(self, dir);
+						const normalized = await normalizeBotAvatarPhotoFromFile(trimmedAvatar, {
+							baseDir,
+							agentDir: dir,
+							callerBotId: self,
+							targetBotId: id,
+						});
+						if (!normalized.ok) return { error: normalized.error };
+						pendingPhoto = { bytes: normalized.bytes, mime: normalized.mime };
+						resolvedAvatar = "photo";
+					} else if (trimmedAvatar) {
+						const valid = validateBotAvatar(trimmedAvatar, input.name);
+						if (!valid.ok) return { error: valid.error };
+						if ((trimmedAvatar === "photo" || trimmedAvatar.startsWith("photo:")) && !botHasAvatarPhoto(id, dir)) {
+							return {
+								error: "no photo has been uploaded for this bot yet; pass a data URL, raw <svg>, or local image/SVG path instead",
+							};
+						}
+						resolvedAvatar = trimmedAvatar;
+					}
 				}
 				const identity: BotIdentity = {
 					id,
@@ -2490,8 +2525,8 @@ export class DaemonSessionHost {
 					...(fields.extraWorkspaces && fields.extraWorkspaces.length > 0
 						? { extraWorkspaces: fields.extraWorkspaces }
 						: {}),
-					...(fields.avatar ? { avatar: fields.avatar } : {}),
-					...(fields.color ? { color: fields.color } : {}),
+					...(resolvedAvatar ? { avatar: resolvedAvatar } : {}),
+					...(resolvedColor ? { color: resolvedColor } : {}),
 				};
 				// The same workspace law the session-create path enforces, checked
 				// at write time (like `bot.upsert`): a bot that could never start
@@ -2515,6 +2550,7 @@ export class DaemonSessionHost {
 					if (!sectionPlan.ok) return { error: sectionPlan.error };
 				}
 				writeBot(identity, dir);
+				if (pendingPhoto) writeBotAvatarPhoto(id, pendingPhoto.bytes, pendingPhoto.mime, dir);
 				if (sectionPlan?.ok && sectionPlan.changed) writeBotSections(sectionPlan.sections, dir);
 				// Same first-main rule as bot.upsert: a tool-created first bot
 				// becomes the lane's default entry instead of leaving it main-less.
@@ -2802,7 +2838,7 @@ export class DaemonSessionHost {
 				if (!bot) return { error: `no bot "${botId}" exists` };
 				return { bot: { ...bot }, persona: readBotPersona(botId, dir) };
 			},
-			updateBot: input => {
+			updateBot: async input => {
 				const dir = agentDir();
 				const current = readBot(input.botId, dir);
 				if (!current) return { error: `no bot "${input.botId}" exists` };
@@ -2816,29 +2852,43 @@ export class DaemonSessionHost {
 					name = trimmed;
 				}
 				let avatar = current.avatar;
+				let pendingPhoto: { bytes: Buffer; mime: BotAvatarPhotoMime } | null = null;
 				if (input.avatar !== undefined) {
 					const trimmed = input.avatar.trim();
-					// A supplied photo (data URL, or an image file inside the
-					// target bot's own workspace) is stored first and worn as
-					// `photo` — the same shapes manage_bot_profile accepts
-					// for a bot's own face, never a file from another bot's
-					// folder (containment is against the target workspace).
-					if (trimmed.startsWith("data:")) {
-						const stored = writeBotAvatarPhotoFromDataUrl(input.botId, trimmed, dir);
-						if (!stored.ok) return { error: stored.error };
+					// Relative image/SVG paths resolve from the calling bot's workspace
+					// so the Main Bot can apply a batch of user-supplied or generated
+					// images across teammates, while still blocking internal data dirs
+					// and other private bots' workspaces.
+					if (isAvatarInlinePhotoInput(trimmed)) {
+						const normalized = await normalizeBotAvatarPhotoFromInput(trimmed);
+						if (!normalized.ok) return { error: normalized.error };
+						pendingPhoto = { bytes: normalized.bytes, mime: normalized.mime };
 						avatar = "photo";
-					} else if (/\.(png|jpe?g|webp|gif)$/i.test(trimmed)) {
-						const workspace = resolveBotWorkspace(current, dir);
-						if ("error" in workspace) return { error: workspace.error };
-						const stored = writeBotAvatarPhotoFromFile(input.botId, trimmed, workspace.path, dir);
-						if (!stored.ok) return { error: stored.error };
+					} else if (isAvatarPhotoFilePath(trimmed)) {
+						const caller = readBot(self, dir);
+						const callerWs = caller ? resolveBotWorkspace(caller, dir) : null;
+						const targetWs = resolveBotWorkspace(current, dir);
+						const baseDir =
+							callerWs && "path" in callerWs
+								? callerWs.path
+								: "path" in targetWs
+									? targetWs.path
+									: botWorkspaceDir(self, dir);
+						const normalized = await normalizeBotAvatarPhotoFromFile(trimmed, {
+							baseDir,
+							agentDir: dir,
+							callerBotId: self,
+							targetBotId: input.botId,
+						});
+						if (!normalized.ok) return { error: normalized.error };
+						pendingPhoto = { bytes: normalized.bytes, mime: normalized.mime };
 						avatar = "photo";
 					} else {
 						const valid = validateBotAvatar(trimmed, input.botId);
 						if (!valid.ok) return { error: valid.error };
 						if ((trimmed === "photo" || trimmed.startsWith("photo:")) && !botHasAvatarPhoto(input.botId, dir)) {
 							return {
-								error: "no photo has been uploaded for this bot yet; upload one from its appearance picker in the app first, or pass a data URL or workspace image path instead",
+								error: "no photo has been uploaded for this bot yet; pass a data URL, raw <svg>, or local image/SVG path instead",
 							};
 						}
 						avatar = trimmed || undefined;
@@ -2887,6 +2937,7 @@ export class DaemonSessionHost {
 					if (!sectionPlan.ok) return { error: sectionPlan.error };
 				}
 				writeBot(next, dir);
+				if (pendingPhoto) writeBotAvatarPhoto(input.botId, pendingPhoto.bytes, pendingPhoto.mime, dir);
 				if (sectionPlan?.ok && sectionPlan.changed) writeBotSections(sectionPlan.sections, dir);
 				const failedParts: string[] = [];
 				for (const part of ["identity", "soul", "user"] as const) {

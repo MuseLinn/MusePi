@@ -1216,6 +1216,358 @@ export function writeBotAvatarPhotoFromFile(
 	return { ok: true, mime };
 }
 
+const BOT_AVATAR_TARGET_PX = 256;
+const BOT_AVATAR_PASSTHROUGH_MAX_PX = 512;
+const BOT_AVATAR_RAW_FILE_MAX_BYTES = 20 * 1024 * 1024;
+const BOT_AVATAR_RAW_SVG_MAX_BYTES = 2 * 1024 * 1024;
+const SVG_DATA_URL_RE = /^data:image\/svg\+xml(?:;charset=[^;,]+)?(;base64)?,([\s\S]+)$/i;
+const RASTER_DATA_URL_RE = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/i;
+const AVATAR_FILE_EXT_RE = /\.(png|jpe?g|webp|gif|svg)$/i;
+const RAW_SVG_START_RE = /^(?:<\?xml[\s\S]*?\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i;
+
+/** Whether `value` is a data URL or inline `<svg>` markup intended as a photo avatar. */
+export function isAvatarInlinePhotoInput(value: string): boolean {
+	const trimmed = value.trim();
+	return trimmed.startsWith("data:") || RAW_SVG_START_RE.test(trimmed);
+}
+
+/** Whether `value` looks like a local image or SVG file path (not a URL or bare token). */
+export function isAvatarPhotoFilePath(value: string): boolean {
+	const trimmed = value.trim();
+	if (!trimmed || trimmed.startsWith("data:")) return false;
+	return AVATAR_FILE_EXT_RE.test(trimmed);
+}
+
+type SharpFactory = (
+	input: Buffer | Uint8Array,
+	options?: { density?: number; animated?: boolean },
+) => {
+	rotate(): ReturnType<SharpFactory>;
+	resize(
+		width: number,
+		height: number,
+		options?: {
+			fit?: "cover" | "contain" | "inside" | "fill";
+			position?: string;
+			background?: { r: number; g: number; b: number; alpha: number };
+		},
+	): ReturnType<SharpFactory>;
+	png(options?: { compressionLevel?: number; palette?: boolean }): { toBuffer(): Promise<Buffer> };
+	webp(options?: { quality?: number }): { toBuffer(): Promise<Buffer> };
+	jpeg(options?: { quality?: number }): { toBuffer(): Promise<Buffer> };
+};
+
+let sharpLoader: Promise<SharpFactory | null> | null = null;
+async function loadSharp(): Promise<SharpFactory | null> {
+	if (!sharpLoader) {
+		sharpLoader = import("sharp")
+			.then(mod => ((mod as { default?: unknown }).default ?? mod) as SharpFactory)
+			.catch(() => null);
+	}
+	return sharpLoader;
+}
+
+function sanitizeSvgForRaster(svgText: string): { ok: true; svg: string } | { ok: false; error: string } {
+	const trimmed = svgText.trim();
+	if (!trimmed) return { ok: false, error: "SVG avatar is empty" };
+	if (Buffer.byteLength(trimmed, "utf8") > BOT_AVATAR_RAW_SVG_MAX_BYTES) {
+		return { ok: false, error: `SVG avatar is too large (max ${BOT_AVATAR_RAW_SVG_MAX_BYTES / (1024 * 1024)} MiB)` };
+	}
+	if (!RAW_SVG_START_RE.test(trimmed)) {
+		return { ok: false, error: "SVG avatar must start with an <svg> element" };
+	}
+	if (/<script[\s>]/i.test(trimmed)) {
+		return { ok: false, error: "SVG avatar must not contain <script> elements" };
+	}
+	if (/\b(?:xlink:)?href\s*=\s*["']\s*https?:\/\//i.test(trimmed) || /url\(\s*["']?\s*https?:\/\//i.test(trimmed)) {
+		return { ok: false, error: "SVG avatar must be self-contained and must not reference remote http(s) URLs" };
+	}
+	return { ok: true, svg: trimmed };
+}
+
+async function rasterizeSvgToAvatar(
+	svgText: string,
+): Promise<{ ok: true; bytes: Buffer; mime: BotAvatarPhotoMime } | { ok: false; error: string }> {
+	const checked = sanitizeSvgForRaster(svgText);
+	if (!checked.ok) return checked;
+	const sharp = await loadSharp();
+	if (!sharp) {
+		return { ok: false, error: "SVG avatar rasterization is unavailable in this build; pass a PNG/JPEG/WebP image" };
+	}
+	try {
+		const svgBuf = Buffer.from(checked.svg, "utf8");
+		const png = await sharp(svgBuf, { density: 144 })
+			.resize(BOT_AVATAR_TARGET_PX, BOT_AVATAR_TARGET_PX, {
+				fit: "contain",
+				background: { r: 0, g: 0, b: 0, alpha: 0 },
+			})
+			.png({ compressionLevel: 9 })
+			.toBuffer();
+		if (png.length > 0 && png.length <= BOT_AVATAR_PHOTO_MAX_BYTES) {
+			return { ok: true, bytes: png, mime: "image/png" };
+		}
+		for (const quality of [86, 72, 56]) {
+			const webp = await sharp(svgBuf, { density: 144 })
+				.resize(BOT_AVATAR_TARGET_PX, BOT_AVATAR_TARGET_PX, {
+					fit: "contain",
+					background: { r: 0, g: 0, b: 0, alpha: 0 },
+				})
+				.webp({ quality })
+				.toBuffer();
+			if (webp.length > 0 && webp.length <= BOT_AVATAR_PHOTO_MAX_BYTES) {
+				return { ok: true, bytes: webp, mime: "image/webp" };
+			}
+		}
+		return { ok: false, error: `rasterized SVG avatar exceeded ${BOT_AVATAR_PHOTO_MAX_BYTES / 1024} KiB` };
+	} catch (error) {
+		return {
+			ok: false,
+			error: `SVG avatar could not be rasterized: ${error instanceof Error ? error.message : String(error)}`,
+		};
+	}
+}
+
+async function normalizeRasterAvatar(
+	bytes: Buffer,
+	mime: BotAvatarPhotoMime,
+): Promise<{ ok: true; bytes: Buffer; mime: BotAvatarPhotoMime } | { ok: false; error: string }> {
+	if (bytes.length === 0) return { ok: false, error: "photo image is empty" };
+	// Fast path: already within byte ceiling and reasonable pixel bounds
+	// (preserves animated GIFs and small crisp PNGs without re-encoding).
+	if (bytes.length <= BOT_AVATAR_PHOTO_MAX_BYTES) {
+		try {
+			const meta = await new Bun.Image(bytes).metadata();
+			if (meta.width <= BOT_AVATAR_PASSTHROUGH_MAX_PX && meta.height <= BOT_AVATAR_PASSTHROUGH_MAX_PX) {
+				return { ok: true, bytes, mime };
+			}
+		} catch {
+			// Fall through to resize/re-encode or keep small valid bytes if decoder rejects exotic header.
+			return { ok: true, bytes, mime };
+		}
+	}
+
+	const sharp = await loadSharp();
+	if (sharp) {
+		try {
+			const webp86 = await sharp(bytes)
+				.rotate()
+				.resize(BOT_AVATAR_TARGET_PX, BOT_AVATAR_TARGET_PX, { fit: "cover", position: "centre" })
+				.webp({ quality: 86 })
+				.toBuffer();
+			if (webp86.length > 0 && webp86.length <= BOT_AVATAR_PHOTO_MAX_BYTES) {
+				// Prefer PNG when the source was PNG/GIF and stays comfortably small & lossless.
+				if (mime === "image/png") {
+					const png = await sharp(bytes)
+						.rotate()
+						.resize(BOT_AVATAR_TARGET_PX, BOT_AVATAR_TARGET_PX, { fit: "cover", position: "centre" })
+						.png({ compressionLevel: 9 })
+						.toBuffer();
+					if (png.length > 0 && png.length <= BOT_AVATAR_PHOTO_MAX_BYTES && png.length <= webp86.length * 1.5) {
+						return { ok: true, bytes: png, mime: "image/png" };
+					}
+				}
+				return { ok: true, bytes: webp86, mime: "image/webp" };
+			}
+			for (const quality of [72, 56, 42]) {
+				const webp = await sharp(bytes)
+					.rotate()
+					.resize(BOT_AVATAR_TARGET_PX, BOT_AVATAR_TARGET_PX, { fit: "cover", position: "centre" })
+					.webp({ quality })
+					.toBuffer();
+				if (webp.length > 0 && webp.length <= BOT_AVATAR_PHOTO_MAX_BYTES) {
+					return { ok: true, bytes: webp, mime: "image/webp" };
+				}
+			}
+		} catch {
+			// Fall through to Bun.Image below.
+		}
+	}
+
+	// Fallback when sharp is absent or fails on a specific input: Bun.Image native pipeline.
+	try {
+		for (const quality of [86, 72, 56]) {
+			const encoded = await new Bun.Image(bytes)
+				.resize(BOT_AVATAR_TARGET_PX, BOT_AVATAR_TARGET_PX, { fit: "inside" })
+				.webp({ quality })
+				.bytes();
+			if (encoded.length > 0 && encoded.length <= BOT_AVATAR_PHOTO_MAX_BYTES) {
+				return { ok: true, bytes: Buffer.from(encoded), mime: "image/webp" };
+			}
+		}
+		const jpeg = await new Bun.Image(bytes)
+			.resize(BOT_AVATAR_TARGET_PX, BOT_AVATAR_TARGET_PX, { fit: "inside" })
+			.jpeg({ quality: 72 })
+			.bytes();
+		if (jpeg.length > 0 && jpeg.length <= BOT_AVATAR_PHOTO_MAX_BYTES) {
+			return { ok: true, bytes: Buffer.from(jpeg), mime: "image/jpeg" };
+		}
+	} catch (error) {
+		return {
+			ok: false,
+			error: `photo image could not be resized: ${error instanceof Error ? error.message : String(error)}`,
+		};
+	}
+
+	return { ok: false, error: `photo image is too large (max ${BOT_AVATAR_PHOTO_MAX_BYTES / 1024} KiB after resize)` };
+}
+
+/**
+ * Validate and normalize an inline avatar input (raster data URL, SVG data URL,
+ * or raw `<svg>...</svg>` markup) into a ≤256 KiB raster image ready to store.
+ */
+export async function normalizeBotAvatarPhotoFromInput(
+	input: string,
+): Promise<{ ok: true; bytes: Buffer; mime: BotAvatarPhotoMime } | { ok: false; error: string }> {
+	const trimmed = input.trim();
+	if (RAW_SVG_START_RE.test(trimmed)) {
+		return rasterizeSvgToAvatar(trimmed);
+	}
+	const svgMatch = SVG_DATA_URL_RE.exec(trimmed);
+	if (svgMatch) {
+		const isBase64 = Boolean(svgMatch[1]);
+		const payload = svgMatch[2] ?? "";
+		let svgText: string;
+		try {
+			svgText = isBase64 ? Buffer.from(payload, "base64").toString("utf8") : decodeURIComponent(payload);
+		} catch {
+			return { ok: false, error: "SVG data URL could not be decoded" };
+		}
+		return rasterizeSvgToAvatar(svgText);
+	}
+	const rasterMatch = RASTER_DATA_URL_RE.exec(trimmed);
+	if (!rasterMatch) {
+		return { ok: false, error: "photo data URL must be a png, jpeg, webp, gif, or svg image" };
+	}
+	const mime = rasterMatch[1].toLowerCase() as BotAvatarPhotoMime;
+	if (!(mime in BOT_AVATAR_PHOTO_MIMES)) return { ok: false, error: "unsupported photo image type" };
+	const bytes = Buffer.from(rasterMatch[2] ?? "", "base64");
+	if (bytes.length === 0) return { ok: false, error: "photo image is empty" };
+	if (bytes.length > BOT_AVATAR_RAW_FILE_MAX_BYTES) {
+		return { ok: false, error: `photo image is too large (max ${BOT_AVATAR_RAW_FILE_MAX_BYTES / (1024 * 1024)} MiB)` };
+	}
+	return normalizeRasterAvatar(bytes, mime);
+}
+
+/**
+ * Validate and normalize a local image/SVG file into a ≤256 KiB raster avatar.
+ *
+ * Relative paths resolve against `options.baseDir` (typically the calling bot's
+ * workspace). Absolute local paths are allowed (e.g. user attachments, desktop
+ * folders, generated images) EXCEPT MusePi's internal agent data directory and
+ * other private bots' workspaces.
+ */
+export async function normalizeBotAvatarPhotoFromFile(
+	filePath: string,
+	options: {
+		baseDir: string;
+		agentDir?: string;
+		callerBotId?: string;
+		targetBotId?: string;
+	},
+): Promise<{ ok: true; bytes: Buffer; mime: BotAvatarPhotoMime } | { ok: false; error: string }> {
+	const value = filePath.trim();
+	if (/^https?:\/\//i.test(value)) {
+		return {
+			ok: false,
+			error: "remote http(s) URLs are not downloaded directly; save the image locally first or pass a data URL",
+		};
+	}
+	if (/^[\\/]{2}/.test(value)) {
+		return { ok: false, error: "network UNC paths are not read as avatar photos; copy the image locally first" };
+	}
+	const ext = extname(value).slice(1).toLowerCase();
+	const isSvg = ext === "svg";
+	const mime = PHOTO_EXT_TO_MIME[ext];
+	if (!isSvg && !mime) {
+		return { ok: false, error: "photo file must be a png, jpeg, webp, gif, or svg image" };
+	}
+	const dir = options.agentDir ?? getAgentDir();
+	let realFile: string;
+	try {
+		realFile = realpathSync(isAbsolute(value) ? value : resolve(options.baseDir, value));
+	} catch {
+		return { ok: false, error: `photo file not found: ${filePath}` };
+	}
+	let info: ReturnType<typeof statSync>;
+	try {
+		info = statSync(realFile);
+	} catch {
+		return { ok: false, error: `photo file could not be read: ${filePath}` };
+	}
+	if (!info.isFile()) {
+		return { ok: false, error: `photo path is not a file: ${filePath}` };
+	}
+	// Block MusePi internal data directories (bot identities, secrets, sessions, etc.).
+	if (botAgentDataPath(realFile, dir)) {
+		return { ok: false, error: "photo file cannot be read from MusePi internal data directory" };
+	}
+	// Block reading from another private bot's workspace.
+	const allowedIds = new Set([options.callerBotId, options.targetBotId].filter((v): v is string => Boolean(v)));
+	for (const other of listBots(dir)) {
+		if (other.private !== true || allowedIds.has(other.id)) continue;
+		const otherWs = resolveBotWorkspace(other, dir);
+		if ("error" in otherWs) continue;
+		try {
+			const realOtherWs = realpathSync(otherWs.path);
+			if (pathIsWithin(realOtherWs, realFile)) {
+				return {
+					ok: false,
+					error: `"${other.name}" is a private bot and its files cannot be used as another bot's avatar`,
+				};
+			}
+		} catch {
+			// Uncreated private workspace cannot contain realFile.
+		}
+	}
+	const sizeCap = isSvg ? BOT_AVATAR_RAW_SVG_MAX_BYTES : BOT_AVATAR_RAW_FILE_MAX_BYTES;
+	if (info.size > sizeCap) {
+		return { ok: false, error: `photo file is too large (max ${sizeCap / (1024 * 1024)} MiB)` };
+	}
+	let raw: Buffer;
+	try {
+		raw = readFileSync(realFile);
+	} catch {
+		return { ok: false, error: `photo file could not be read: ${filePath}` };
+	}
+	if (raw.length === 0) return { ok: false, error: "photo image is empty" };
+	if (isSvg) {
+		return rasterizeSvgToAvatar(raw.toString("utf8"));
+	}
+	return normalizeRasterAvatar(raw, mime!);
+}
+
+export async function normalizeAndWriteBotAvatarPhotoFromInput(
+	id: string,
+	input: string,
+	agentDir: string = getAgentDir(),
+): Promise<{ ok: true; mime: BotAvatarPhotoMime } | { ok: false; error: string }> {
+	const normalized = await normalizeBotAvatarPhotoFromInput(input);
+	if (!normalized.ok) return normalized;
+	writeBotAvatarPhoto(id, normalized.bytes, normalized.mime, agentDir);
+	return { ok: true, mime: normalized.mime };
+}
+
+export async function normalizeAndWriteBotAvatarPhotoFromFile(
+	id: string,
+	filePath: string,
+	options: {
+		baseDir: string;
+		agentDir?: string;
+		callerBotId?: string;
+	},
+): Promise<{ ok: true; mime: BotAvatarPhotoMime } | { ok: false; error: string }> {
+	const agentDir = options.agentDir ?? getAgentDir();
+	const normalized = await normalizeBotAvatarPhotoFromFile(filePath, {
+		baseDir: options.baseDir,
+		agentDir,
+		callerBotId: options.callerBotId,
+		targetBotId: id,
+	});
+	if (!normalized.ok) return normalized;
+	writeBotAvatarPhoto(id, normalized.bytes, normalized.mime, agentDir);
+	return { ok: true, mime: normalized.mime };
+}
+
 /** Write the photo, replacing any previous one (old extension removed). */
 export function writeBotAvatarPhoto(
 	id: string,

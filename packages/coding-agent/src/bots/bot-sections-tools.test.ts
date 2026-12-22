@@ -187,9 +187,9 @@ describe("bot sections through the real host and BotService", () => {
 
 		// Host boundary (what MCP/other callers use) re-checks main on the
 		// stored identity for both write entry points: a direct call refuses too.
-		const directUpdate = writer.updateBot({ botId: "coder", section: "Other" });
+		const directUpdate = await writer.updateBot({ botId: "coder", section: "Other" });
 		expect("error" in directUpdate && directUpdate.error).toContain("only the main bot");
-		const directCreate = writer.createBot({ name: "Rogue", section: "Other" });
+		const directCreate = await writer.createBot({ name: "Rogue", section: "Other" });
 		expect("error" in directCreate && directCreate.error).toContain("only the main bot");
 		expect(readBot("rogue", agentDir)).toBeNull();
 		expect(service.sections()).toEqual(baseline);

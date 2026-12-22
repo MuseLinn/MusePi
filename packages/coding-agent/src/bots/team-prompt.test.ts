@@ -52,4 +52,15 @@ describe("renderBotTeamSection", () => {
 		// for the familiar discovery name learns where the team actually is.
 		expect(text).toContain("`list_agents`");
 	});
+
+	test("points to manage_bot_profile without injecting volatile avatar/color snapshots", () => {
+		const text = renderBotTeamSection({
+			bot: writer,
+			bots: [chief, writer],
+			groups: [],
+		});
+		expect(text).toContain("manage_bot_profile");
+		expect(text).not.toContain("当前形象");
+		expect(text).not.toContain("主题色：");
+	});
 });

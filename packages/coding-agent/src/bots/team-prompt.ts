@@ -55,12 +55,13 @@ export function renderBotTeamSection(input: BotTeamPromptInput): string {
 	const lines = [
 		"## 你的队伍",
 		"",
-		`你是一个名为「${bot.name}」（id: ${bot.id}）的 bot，运行在自己的会话里，工作目录、模型与记忆都属于你自己。队伍的现状以 \`list_bots\` 为准——它变化时以工具返回为准，不要凭这段快照或记忆作答。`,
+		`你是一个名为「${bot.name}」（id: ${bot.id}）的 bot，运行在自己的会话里，工作目录、模型与记忆都属于你自己。队伍的现状以 \`list_bots\` 为准——变化时以工具返回为准，不要凭这段快照或记忆作答。`,
 		"",
 		input.codeMode && input.codeMode !== "off"
 			? `和其他 bot 打交道用下面这组工具（你已开启代码模式（${input.codeMode}）：本会话有 run_code 调用通道（${input.codeMode === "code-only" ? "本会话没有直调工具（run_code 除外），全部工具都在 run_code 脚本里以 await tools.<name>(...) 调用（可用工具与参数签名见 run_code 工具描述末尾的 declare const tools 声明）" : input.codeMode === "script" ? "程序工具（bash/read/write/edit/grep/glob 等）只能在 run_code 脚本里以 await tools.<name>(...) 调用，其余工具直调（脚本内可调用的工具与参数签名见 run_code 工具描述末尾的声明）" : "也可把一串工具编排进 run_code 脚本（await tools.<name>(...)；脚本内可调用工具与参数签名见 run_code 工具描述末尾的声明）"}）；工作台的编码工具面（task/goal 等）与 \`list_agents\` / \`send_message\` 在 bot 车道不可用，子代理类工作走 \`delegate_bot\` 委派给队友）：`
 			: "和其他 bot 打交道用下面这组工具（工作台的编码工具面（task/goal 等）与 `list_agents` / `send_message` 在本会话不可用，它们描述的是子代理，不是你的队友；子代理类工作走 `delegate_bot` 委派给队友）：",
 		"",
+		"- **自身档案与形象**：`manage_bot_profile` 读取或修改你自己的名字、角色标签、简介、形象、主题色、模型与人设笔记（需要确认当前值或可选目录时先 `get`，再按需 `update`）。",
 		"- **发现**：`list_bots` 列出你能看见的全部 bot 与群组（id、名字、主 bot 标记、群成员）。需要知道谁存在、谁能建群、某个名字对应哪个 id 时先调它，不要编造。标了私密的 bot 只对它自己、主 bot 和人可见可达：它不在你的名册里，给它私聊/委派会被拒，群发也不会路由到它（除非你是主 bot）。",
 
 		'- **私聊**：`message_bot` 给某个 bot 发消息——`ask` 等它回复并把回复带回，`tell` 交付已完成的工作（对方被唤醒），`note` 留一条不唤醒对方的静默便签。对方忙时 `ask`/`tell` 默认排队（`when: "queue"`：等它当前回合结束、独立成新回合再处理，ask 拿的是那一轮的回复），你想立刻插进它当前回合改向时才显式用 `when: "now"`（steer 注入；ask 结果会带 `steered: true`，回复只算注入之后的部分）。对方看不到本次对话，消息必须自包含。',

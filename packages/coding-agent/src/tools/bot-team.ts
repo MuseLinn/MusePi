@@ -122,7 +122,10 @@ export interface BotTeamHandle {
 		/** Optional sidebar section name/id; a new name creates the section.
 		 *  Empty string leaves the new bot ungrouped. */
 		section?: string;
-	}): { botId: string; name: string; warning?: string } | { error: string };
+	}):
+		| Promise<{ botId: string; name: string; warning?: string } | { error: string }>
+		| { botId: string; name: string; warning?: string }
+		| { error: string };
 	/** Write one new room over already-resolved member ids. */
 	createGroup(input: {
 		name: string;
@@ -219,7 +222,10 @@ export interface BotTeamHandle {
 		/** Move the bot into a sidebar section by name or id (creates the
 		 *  section for a new name); empty string removes it from its section. */
 		section?: string;
-	}): { botId: string; name: string; warning?: string } | { error: string };
+	}):
+		| Promise<{ botId: string; name: string; warning?: string } | { error: string }>
+		| { botId: string; name: string; warning?: string }
+		| { error: string };
 	/** Hand out one tracked delegation and wake the receiver (non-blocking). */
 	delegateBot(input: {
 		fromBotId: string;
@@ -372,6 +378,10 @@ const createBotSchema = type({
 	"description?": type("string").describe(
 		"One sentence saying what this bot is for; shown in the lane list and search.",
 	),
+	"avatar?": type("string").describe(
+		"Optional face token from the manage_bot_profile catalogue, or a photo as a data URL, raw <svg> markup, or local image/SVG file path (relative paths start in your workspace; oversized images are auto-resized and SVGs are rasterized to PNG).",
+	),
+	"color?": type("string").describe("Optional theme colour: one of the twelve catalogue hex values."),
 	"identity?": type("string").describe("IDENTITY.md: who this bot is. Becomes part of its system prompt."),
 	"soul?": type("string").describe("SOUL.md: how this bot behaves and what it should not do."),
 	"user?": type("string").describe("USER.md: who this bot serves."),
@@ -415,11 +425,13 @@ export function createCreateBotTool(handle: BotTeamHandle): CustomTool<typeof cr
 					error: `a bot named "${clash.name}" already exists (id "${clash.id}"); message it, or pick a different name`,
 				});
 			}
-			const created = handle.createBot({
+			const created = await handle.createBot({
 				name,
 				...(params.template?.trim() ? { template: params.template.trim() } : {}),
 				...(params.title?.trim() ? { title: params.title.trim() } : {}),
 				...(params.description?.trim() ? { description: params.description.trim() } : {}),
+				...(params.avatar?.trim() ? { avatar: params.avatar.trim() } : {}),
+				...(params.color?.trim() ? { color: params.color.trim() } : {}),
 				...(params.model?.trim() ? { model: params.model.trim() } : {}),
 				...(params.preset?.trim() ? { preset: params.preset.trim() } : {}),
 				...(params.workspace?.trim() ? { workspace: params.workspace.trim() } : {}),
@@ -1106,7 +1118,7 @@ const updateBotSchema = type({
 	"title?": type("string").describe("Short role label. Empty clears it."),
 	"description?": type("string").describe("One sentence saying what this bot is for. Empty clears it."),
 	"avatar?": type("string").describe(
-		"Face token from the manage_bot_profile catalogue, or a photo as a data URL / image file path inside the target bot's workspace. Empty clears it.",
+		"Face token from the manage_bot_profile catalogue, or a photo as a data URL, raw <svg> markup, or local image/SVG file path (relative paths start in your workspace; oversized images are auto-resized and SVGs are rasterized to PNG). Empty clears it.",
 	),
 	"color?": type("string").describe("One of the twelve catalogue hex colours. Empty clears it."),
 	"model?": type("string").describe(
@@ -1188,7 +1200,7 @@ export function createUpdateBotTool(handle: BotTeamHandle): CustomTool<typeof up
 			if (fields === 0) {
 				return textResult({ ok: false, error: "update needs at least one field to change" });
 			}
-			const updated = handle.updateBot(patch);
+			const updated = await handle.updateBot(patch);
 			if ("error" in updated) return textResult({ ok: false, error: updated.error });
 			handle.onChanged?.();
 			return textResult({
