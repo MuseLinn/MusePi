@@ -236,7 +236,9 @@ describe("pet-stage physics", () => {
 		}
 		expect(sawMidAir).toBe(true);
 		expect(sawAngry).toBe(false);
-		expect(actors.find(a => a.id === cat.id)?.yOffset).toBe(0);
+		// The crab sits on the same perch, so the calm drop lands on it and stacks (stacked height -25).
+		expect(actors.find(a => a.id === cat.id)?.stackedOn).toBe(crab.id);
+		expect(actors.find(a => a.id === cat.id)?.yOffset).toBe(-25);
 		expect(actors.find(a => a.id === cat.id)?.mode).toBe("idle");
 		expect(actors.find(a => a.id === crab.id)?.mode).not.toBe("thrown");
 	});

@@ -51,6 +51,9 @@ afterAll(() => {
 
 async function renderWorkspace(mobile: boolean): Promise<void> {
 	window.Capacitor = { isNativePlatform: () => mobile };
+	// happy-dom defaults to a 1024x768 desktop viewport; phone navigation tests need a phone-sized viewport.
+	Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: mobile ? 390 : 1024 });
+	Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: mobile ? 844 : 768 });
 	window.location.hash = LINK;
 	vi.spyOn(CollabSocket.prototype, "send").mockImplementation(() => {});
 	vi.spyOn(PeerClient.prototype, "connect").mockImplementation(function (this: PeerClient) {

@@ -4927,7 +4927,7 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	transition: border-color 120ms ease;
 }
 
-.sh-ws-search:focus-within {
+.sh-ws-search:has(:focus-visible) {
 	border-color: color-mix(in oklab, var(--accent, oklch(0.674 0.23 341)) 55%, transparent);
 }
 
@@ -5294,7 +5294,7 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .sh-ws-card:hover .sh-ws-card-actions,
-.sh-ws-card:focus-within .sh-ws-card-actions {
+.sh-ws-card:has(:focus-visible) .sh-ws-card-actions {
 	opacity: 1;
 }
 

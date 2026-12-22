@@ -55,15 +55,15 @@ afterEach(() => {
 });
 
 describe("HeaderBar narrow-phone panel collapse (≤520px)", () => {
-	it("wide layout keeps the four individual panel buttons", () => {
+	it("wide layout keeps Board inline and groups the secondary panels behind the panels menu", () => {
 		const client = liveClient();
 		mockMatchMedia(false);
 		const html = renderToStaticMarkup(<HeaderBar {...props(client)} />);
-		// Four panel entries render as separate icon buttons (each with a title).
+		// Board stays inline; Task Center and the other secondary panels live in the grouped panels menu.
 		expect(html).toContain('title="Board"');
-		expect(html).toContain('title="Task Center"');
-		expect(html).toContain('title="Workspace"');
-		expect(html).toContain('title="Right sidebar"');
+		expect(html).toContain('title="Panels"');
+		expect(html).not.toContain('title="Task Center"');
+		expect(html).not.toContain('title="Workspace"');
 		// No collapsed menu.
 		expect(html).not.toContain("sh-panel-menu-pop");
 	});
