@@ -13,6 +13,8 @@ export const PRODUCT_SKILL_NAMES: readonly string[] = [
 	"board-design",
 	"companion-design",
 	"office",
+	"musepi-migrate",
+	"musepi-automation",
 ];
 
 /** Package marker: the discovery provider owns this package's file skills. */
