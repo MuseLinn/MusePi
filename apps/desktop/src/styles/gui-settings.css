@@ -3256,7 +3256,7 @@
 	 * without clipping or a vertical scrollbar on standard desktop viewports. */
 	height: min(676px, 88vh);
 	max-height: 90vh;
-	border-radius: 22px;
+	border-radius: var(--radius-3xl);
 	border: 1px solid color-mix(in oklab, var(--border) 82%, var(--color-text) 12%);
 	background: color-mix(in oklab, var(--color-surface) 94%, var(--color-surface-raised));
 	box-shadow:
@@ -3289,7 +3289,7 @@
 	justify-content: center;
 	width: 30px;
 	height: 30px;
-	border-radius: 10px;
+	border-radius: var(--radius-lg);
 	background: linear-gradient(
 		135deg,
 		color-mix(in oklab, var(--gui-prism-s0, var(--color-accent)) 18%, var(--color-surface-raised)),
@@ -3420,7 +3420,7 @@
 	min-width: 138px;
 	min-height: 36px;
 	padding-inline: 18px;
-	border-radius: 11px;
+	border-radius: var(--radius-xl);
 	font-weight: 600;
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.25),
@@ -3490,7 +3490,7 @@
 	justify-content: center;
 	gap: 8px;
 	padding: 14px 18px 14px;
-	border-radius: 18px;
+	border-radius: var(--radius-2xl);
 	border: 1px solid color-mix(in oklab, #2dd4bf 26%, var(--border));
 	background:
 		radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--color-text) 5%, transparent) 1px, transparent 1px),
@@ -3858,7 +3858,7 @@
 	flex-direction: column;
 	gap: 8px;
 	padding: 10px 12px;
-	border-radius: 12px;
+	border-radius: var(--radius-xl);
 	border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
 	background: color-mix(in oklab, var(--color-surface-raised) 64%, var(--color-surface));
 	animation: gui-portal-panel-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
@@ -4307,7 +4307,7 @@
 	gap: 8px;
 	margin: 0;
 	padding: 8px 11px;
-	border-radius: 10px;
+	border-radius: var(--radius-lg);
 	border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
 	background: color-mix(in oklab, var(--color-surface-raised) 65%, transparent);
 	font-size: 11.5px;
@@ -4317,7 +4317,7 @@
 .gui-collab-scope-label {
 	flex: 0 0 auto;
 	padding: 1px 6px;
-	border-radius: 5px;
+	border-radius: var(--radius-sm);
 	background: var(--color-surface);
 	border: 1px solid var(--border);
 	font-size: 10.5px;
@@ -4376,7 +4376,7 @@
 .gui-collab-exposure {
 	overflow: hidden;
 	border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
-	border-radius: 14px;
+	border-radius: var(--radius-xl);
 	background: color-mix(in oklab, var(--color-surface) 92%, var(--color-surface-raised));
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.35),
@@ -4459,7 +4459,7 @@
 	width: 32px;
 	height: 32px;
 	flex: 0 0 auto;
-	border-radius: 10px;
+	border-radius: var(--radius-lg);
 	background-color: var(--color-surface-raised);
 	border: 1px solid var(--border);
 	color: var(--color-text-muted);
@@ -4878,7 +4878,7 @@
 	width: 192px;
 	height: 192px;
 	padding: 10px;
-	border-radius: 16px;
+	border-radius: var(--radius-2xl);
 	border: 1px solid var(--border);
 	background: #fff;
 	box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.14);
@@ -4915,7 +4915,7 @@
 	flex-direction: column;
 	gap: 8px;
 	padding: 12px 14px;
-	border-radius: 12px;
+	border-radius: var(--radius-xl);
 	border: 1px solid var(--border);
 	background: color-mix(in oklab, var(--color-surface-raised) 60%, var(--color-surface));
 }
@@ -4988,7 +4988,7 @@
 	align-items: flex-start;
 	gap: 7px;
 	padding: 9px 11px;
-	border-radius: 10px;
+	border-radius: var(--radius-lg);
 	border: 1px solid color-mix(in oklab, var(--color-accent) 20%, var(--border));
 	background: color-mix(in oklab, var(--color-accent) 6%, var(--color-surface));
 	font-size: 11.5px;
@@ -5008,7 +5008,7 @@
 	margin: 0;
 	padding: 0;
 	list-style: none;
-	border-radius: 14px;
+	border-radius: var(--radius-xl);
 	border: 1px solid var(--border);
 	background: var(--color-surface);
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
@@ -7867,7 +7867,7 @@ html.gui-view-transition .gui-palette--vt-leaving {
 
 .gui-palette-mark {
 	padding: 0 2px;
-	border-radius: 3px;
+	border-radius: var(--radius-xs);
 	background: color-mix(in oklab, var(--color-accent) 20%, transparent);
 	color: inherit;
 	font-weight: 600;
@@ -8896,7 +8896,7 @@ body.gui-resizing {
 	color: var(--color-text-muted, var(--fg-muted, inherit));
 	cursor: pointer;
 	padding: 2px 7px;
-	border-radius: 6px;
+	border-radius: var(--radius-md);
 	font-size: 12px;
 	line-height: 16px;
 	transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 100ms ease;

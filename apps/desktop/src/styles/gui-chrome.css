@@ -3792,7 +3792,7 @@
 	z-index: 4;
 	border: 1.5px solid var(--accent, var(--color-accent));
 	background: color-mix(in srgb, var(--accent, var(--color-accent)) 14%, transparent);
-	border-radius: 4px;
+	border-radius: var(--radius-sm);
 	box-sizing: border-box;
 	padding: 0;
 }
@@ -3851,7 +3851,7 @@
 	transform: translateY(-100%);
 	transform-origin: bottom left;
 	padding: 1px 6px;
-	border-radius: 5px;
+	border-radius: var(--radius-sm);
 	background: var(--accent, var(--color-accent));
 	color: var(--accent-fg, #fff);
 	font-size: 11px;
@@ -3877,7 +3877,7 @@
 	z-index: 20;
 	width: min(312px, calc(100% - 24px));
 	padding: 12px 14px;
-	border-radius: 18px;
+	border-radius: var(--radius-2xl);
 	color: var(--color-text);
 	line-height: normal;
 	opacity: 0;
@@ -3958,7 +3958,7 @@
 	resize: vertical;
 	padding: 8px 10px;
 	border: 1px solid color-mix(in oklab, var(--border, var(--color-border)) 82%, transparent);
-	border-radius: 12px;
+	border-radius: var(--radius-xl);
 	background: color-mix(in oklab, var(--color-bg) 48%, transparent);
 	color: var(--color-text);
 	font-family: inherit;
