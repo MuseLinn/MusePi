@@ -322,7 +322,6 @@ export type AutocompleteProviderFactory = (current: AutocompleteProvider) => Aut
  * UI context for extensions to request interactive UI.
  * Each mode (interactive, RPC, print) provides its own implementation.
  */
-// fallow-ignore-next-line code-duplication
 // Parallel to HookUIContext: extensions expose a strictly larger UI surface
 // (custom editor component, header/footer, widgets, theming, terminal input)
 // and may be invoked from event handlers that have already taken the agent
@@ -556,7 +555,6 @@ export interface CompactOptions {
 /**
  * GenerateContext passed to extension event handlers.
  */
-// fallow-ignore-next-line code-duplication
 // Parallel to HookContext: extensions expose a strictly larger runtime
 // surface (model registry, system prompt, shutdown, full session manager
 // access). Field overlap is incidental; merging into a base would require
@@ -783,7 +781,6 @@ export interface ExtensionMcpServerRegistry {
  * Extended context for command handlers.
  * Includes session control methods only safe in user-initiated commands.
  */
-// fallow-ignore-next-line code-duplication
 // Parallel to HookCommandContext: same method names, different invariants —
 // extension commands additionally permit `switchSession` and `reload`,
 // which hooks must not call to avoid deadlocking the agent loop.
@@ -1461,7 +1458,6 @@ export type AssistantThinkingRenderer = (
 // Command Registration
 // ============================================================================
 
-// fallow-ignore-next-line code-duplication
 // Parallel to HookAPI's RegisteredCommand: extensions add
 // `getArgumentCompletions` and bind handlers to ExtensionCommandContext.
 export interface RegisteredCommand {

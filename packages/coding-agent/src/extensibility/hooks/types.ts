@@ -52,7 +52,6 @@ export type { ExecOptions, ExecResult } from "../../exec/exec";
  * UI context for hooks to request interactive UI from the harness.
  * Each mode (interactive, RPC, print) provides its own implementation.
  */
-// fallow-ignore-next-line code-duplication
 // Parallel to ExtensionUIContext: hooks expose a deliberately narrower UI
 // surface — no terminal-input listener, no editor component override, no
 // theme management — because hooks are invoked from inside the agent loop
@@ -170,7 +169,6 @@ export interface HookUIContext {
  * Context passed to hook event handlers.
  * For command handlers, see HookCommandContext which extends this with session control methods.
  */
-// fallow-ignore-next-line code-duplication
 // Parallel to ExtensionContext: hooks see a narrower runtime context (no
 // model registry mutation, no system prompt access, no shutdown). The
 // overlap in field names is intentional API symmetry; widening hooks to
@@ -203,7 +201,6 @@ export interface HookContext {
  * These methods are not available in event handlers because they can cause
  * deadlocks when called from within the agent loop (e.g., tool_call, context events).
  */
-// fallow-ignore-next-line code-duplication
 // Parallel to ExtensionCommandContext: hooks intentionally omit
 // `switchSession`, `reload`, `compact`, and `getContextUsage` — those are
 // safe only from extension command handlers, not from the hook execution
@@ -464,7 +461,6 @@ export type HookMessageRenderer<T = unknown> = (
 /**
  * Command registration options.
  */
-// fallow-ignore-next-line code-duplication
 // Parallel to extensions' RegisteredCommand: hooks bind to
 // HookCommandContext and have no argument-completion hook.
 export interface RegisteredCommand {

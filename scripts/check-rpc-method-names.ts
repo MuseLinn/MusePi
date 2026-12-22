@@ -40,9 +40,9 @@ const ROUTE_SOURCES = [
 	["packages/coding-agent/src/collab/host.ts", "#rpcDispatch(method: string", "switch (method)"],
 ] as const;
 /** GUI surfaces that speak a host RPC contract. */
-export const CLIENT_ROOTS = ["apps/desktop/src", "packages/client-core/src", "packages/coding-agent/src/plugins"];
+const CLIENT_ROOTS = ["apps/desktop/src", "packages/client-core/src", "packages/coding-agent/src/plugins"];
 /** Route-name arrays a client relies on without sending them inline. */
-export const ROUTE_LISTS = [
+const ROUTE_LISTS = [
 	{ file: "packages/client-core/src/lib/daemon-version.ts", exported: "REQUIRED_DAEMON_METHODS" },
 ] as const;
 /** The calls that carry a route name on these clients. */
@@ -283,7 +283,7 @@ export function declaredMethods(root: string): Map<string, string[]> {
 }
 
 /** Every literal route a client sends or declares, with each place it appears. */
-export function methodUses(root: string): Map<string, string[]> {
+function methodUses(root: string): Map<string, string[]> {
 	const uses = clientMethods(root);
 	for (const [method, places] of declaredMethods(root)) {
 		const existing = uses.get(method) ?? [];

@@ -46,13 +46,13 @@ const ALLOWED_RE =
 const DEFINITION_RE = /(?:^|[{;\n])\s*(--radius[\w-]*)\s*:/gm;
 const REFERENCE_RE = /var\(\s*(--radius[\w-]*)\s*[,)]/g;
 
-export interface Violation {
+interface Violation {
 	file: string;
 	line: number;
 	value: string;
 }
 
-export interface UndefinedRef {
+interface UndefinedRef {
 	file: string;
 	line: number;
 	token: string;
@@ -77,7 +77,7 @@ function listCssFiles(dir: string, out: string[] = []): string[] {
 	return out;
 }
 
-export function definedRadiusTokens(source: string): Set<string> {
+function definedRadiusTokens(source: string): Set<string> {
 	const defined = new Set<string>();
 	for (const match of source.matchAll(DEFINITION_RE)) {
 		if (match[1]) defined.add(match[1]);

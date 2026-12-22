@@ -24,7 +24,6 @@ packages/snapcompact/research/results/
 **/*.node
 
 # Per-host scratch the pi codebase uses for parallel agents / worktrees.
-.fallow/
 .worktrees/
 .wt/
 .opencode/
