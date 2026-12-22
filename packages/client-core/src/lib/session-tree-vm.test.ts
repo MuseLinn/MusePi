@@ -38,10 +38,7 @@ describe("buildSessionTreeViewModel", () => {
 	});
 
 	it("terminates cleanly on cyclic parent links", () => {
-		const entries = [
-			msg("x", "y", "user", "cycle 1"),
-			msg("y", "x", "assistant", "cycle 2"),
-		];
+		const entries = [msg("x", "y", "user", "cycle 1"), msg("y", "x", "assistant", "cycle 2")];
 		const vm = buildSessionTreeViewModel(entries, "y");
 		expect(vm.activePathIds.size).toBe(2);
 		expect(vm.revertableTurnIds).toEqual(["x"]);

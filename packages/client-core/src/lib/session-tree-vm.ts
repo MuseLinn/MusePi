@@ -30,10 +30,7 @@ export interface SessionTreeViewModel {
  * Walk `entryId → parentId` from `startId` upward (cycle-guarded) and return
  * the ancestor chain ordered leaf → root.
  */
-export function walkEntryAncestry(
-	parentOf: ReadonlyMap<string, string | null>,
-	startId: string | null,
-): string[] {
+export function walkEntryAncestry(parentOf: ReadonlyMap<string, string | null>, startId: string | null): string[] {
 	const chain: string[] = [];
 	const seen = new Set<string>();
 	let cursor = startId;
