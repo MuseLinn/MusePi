@@ -633,4 +633,42 @@ export const SEAM_ROWS: readonly SeamRow[] = [
 			"同文件头部；远程访问对话框内的已连接设备列表与按设备吊销，独占该席位；宿主不保留内建副本，停用/编译失败时列表消失",
 		],
 	},
+	{
+		domain: "项目级配置与 Token 预算服务（`projectConfig`）",
+		anchor: [
+			{ pkg: "@musepi/pi-coding-agent", path: "src/daemon/services/project-config-service.ts" },
+			"（`ProjectConfigService`；预算引擎在 `src/extensibility/token-budget.ts`）",
+		],
+		declaration: [
+			"同文件头部；权威写盘在 `<config>/projects/<id>.json`（原子重命名），只读兼容 `.musepi/plugin-overrides.json`，优先级 `builtin < global < repo < local`；变更失效缓存、广播 `extensions.changed` 并原地热刷新对应项目活跃会话的系统提示词",
+		],
+	},
+	{
+		domain: "客户端只读自省工具（`client_introspect`）",
+		anchor: [
+			{ pkg: "@musepi/pi-coding-agent", path: "src/tools/client-introspect.ts" },
+			"（`ClientIntrospectTool` / `CLIENT_DEEP_LINK_SPECS`）",
+		],
+		declaration: [
+			"同文件头部；只读投影扩展元数据、Token 预算、项目列表与规范化 `app://` 路由，绝不暴露规则/技能正文或密钥；写操作经 HITL `app://` 深链交还用户在 UI 确认",
+		],
+	},
+	{
+		domain: "客户端受控深链注册表（`app://` / `file://`）",
+		anchor: [
+			{ pkg: "@musepi/client-core", path: "src/lib/deep-link/registry.ts" },
+			"（`deepLinkRegistry` / `subscribeDeepLink` / `dispatchDeepLink`）",
+		],
+		declaration: [
+			"同文件头部；严格白名单校验 `app://` 与 `file://` URI（禁止外部协议与 XSS），供聊天气泡胶囊、`<action-card>` 与 `<plugin-card>` 统一分发至桌面壳导航、能力中心聚焦与面板展开",
+		],
+	},
+	{
+		kind: "slot",
+		domain: "Cordis 项目设置页（`settings.section`，id `project`）",
+		anchor: [{ pkg: "musepi-ui-settings-project", path: "index.ts" }, "（`page.tsx` 为设置页实现）"],
+		declaration: [
+			"同文件头部；多工作区目录、分层扩展覆写开关（继承/启用/禁用）、确定性 Token 预算仪表盘与超限一键禁用治理；停用时槽位与「项目」导航项随之消失",
+		],
+	},
 ];

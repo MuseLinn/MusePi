@@ -8286,3 +8286,158 @@ a.tr-tool-search-title:hover {
 		margin-top: 3px;
 	}
 }
+
+/* ---- Deep Link Capsules & Controlled Action/Plugin Cards ---- */
+.tr-deeplink-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	padding: 1px 7px;
+	margin: 0 1px;
+	vertical-align: baseline;
+	font: inherit;
+	font-size: 0.9em;
+	line-height: 1.45;
+	color: var(--accent);
+	background: color-mix(in oklab, var(--accent) 10%, transparent);
+	border: 1px solid color-mix(in oklab, var(--accent) 28%, transparent);
+	border-radius: var(--radius-full, var(--radius-md));
+	cursor: pointer;
+	transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.tr-deeplink-chip:hover,
+.tr-deeplink-chip:focus-visible {
+	background: color-mix(in oklab, var(--accent) 18%, transparent);
+	border-color: color-mix(in oklab, var(--accent) 48%, transparent);
+	outline: none;
+}
+
+.tr-deeplink-glyph {
+	flex: none;
+	font-size: 0.88em;
+	opacity: 0.85;
+}
+
+.tr-deeplink-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tr-action-card,
+.tr-plugin-card {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 8px 0;
+	padding: 10px 12px;
+	background: color-mix(in oklab, var(--surface-2, var(--bg-elevated, transparent)) 82%, transparent);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+}
+
+.tr-action-card--info {
+	border-color: color-mix(in oklab, var(--accent) 40%, var(--border));
+}
+
+.tr-action-card--warning {
+	border-color: color-mix(in oklab, var(--warn, #d97706) 45%, var(--border));
+}
+
+.tr-action-card--error {
+	border-color: color-mix(in oklab, var(--danger, #dc2626) 45%, var(--border));
+}
+
+.tr-action-card--success {
+	border-color: color-mix(in oklab, var(--success, #16a34a) 45%, var(--border));
+}
+
+.tr-action-card-main,
+.tr-plugin-card-main {
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+	min-width: 0;
+	flex: 1;
+}
+
+.tr-action-card-icon,
+.tr-plugin-card-icon {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	font-size: 13px;
+	color: var(--accent);
+	background: color-mix(in oklab, var(--accent) 12%, transparent);
+	border-radius: var(--radius-md);
+}
+
+.tr-action-card-copy,
+.tr-plugin-card-copy {
+	min-width: 0;
+	flex: 1;
+}
+
+.tr-plugin-card-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.tr-action-card-title,
+.tr-plugin-card-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--fg);
+	line-height: 1.35;
+}
+
+.tr-plugin-card-badge {
+	padding: 0 6px;
+	font-size: 10.5px;
+	line-height: 1.5;
+	color: var(--fg-muted);
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
+	border-radius: var(--radius-sm);
+}
+
+.tr-action-card-desc,
+.tr-plugin-card-note {
+	margin-top: 2px;
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--fg-muted);
+	overflow-wrap: anywhere;
+}
+
+.tr-action-card-cta,
+.tr-plugin-card-cta {
+	flex: none;
+	padding: 5px 11px;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--accent);
+	background: color-mix(in oklab, var(--accent) 12%, transparent);
+	border: 1px solid color-mix(in oklab, var(--accent) 32%, transparent);
+	border-radius: var(--radius-md);
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.tr-action-card-cta:hover,
+.tr-action-card-cta:focus-visible,
+.tr-plugin-card-cta:hover,
+.tr-plugin-card-cta:focus-visible {
+	background: color-mix(in oklab, var(--accent) 22%, transparent);
+	border-color: color-mix(in oklab, var(--accent) 52%, transparent);
+	outline: none;
+}

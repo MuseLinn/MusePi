@@ -879,6 +879,32 @@ function InstalledSkillsPane({
 		reload();
 	}, [reload]);
 
+	// Deep-link focus (`app://skill/<name>`): auto-open the matching skill drawer once loaded.
+	const pendingFocusSkillRef = useRef<string | null>(null);
+	useEffect(() => {
+		const onFocus = (event: Event): void => {
+			const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail;
+			if (detail?.kind !== "skill" || !detail.id) return;
+			const target = detail.id;
+			if (skills?.some(s => s.name === target)) {
+				setDrawerName(target);
+				pendingFocusSkillRef.current = null;
+			} else {
+				pendingFocusSkillRef.current = target;
+			}
+		};
+		window.addEventListener("musepi-focus-extension", onFocus);
+		return () => window.removeEventListener("musepi-focus-extension", onFocus);
+	}, [skills]);
+	useEffect(() => {
+		const pending = pendingFocusSkillRef.current;
+		if (!pending || !skills) return;
+		if (skills.some(s => s.name === pending)) {
+			setDrawerName(pending);
+			pendingFocusSkillRef.current = null;
+		}
+	}, [skills]);
+
 	// 更新检查是显式动作：进入技能页检查一次，之后由页头按钮触发。
 	// （每次启停/删除后的列表刷新不再顺带打远端。）
 	useEffect(() => {

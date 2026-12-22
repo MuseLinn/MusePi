@@ -73,6 +73,11 @@ export const transcript = {
 	"transcript.botNoteUnknownSender": "Another bot",
 	// ── Transcript ────────────────────────────────────────────────────────────
 	"transcript.redacted": " · redacted",
+	"transcript.deeplinkOpen": "Open",
+	"transcript.deeplinkManage": "Manage",
+	"transcript.deeplinkConfigure": "Configure",
+	"transcript.deeplinkPlugin": "plugin",
+	"transcript.deeplinkProject": "project",
 	"transcript.turnUsage": "Usage this turn",
 	"transcript.usageProviderModel": "Provider / Model",
 	"transcript.usageUncachedInput": "Uncached input",

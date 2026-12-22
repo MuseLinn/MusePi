@@ -1,0 +1,15 @@
+{
+	"name": "musepi-ui-settings-project",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Project-scoped workspace directories, extension override switches, and progressive-disclosure token budget panel.",
+	"type": "module",
+	"musepi": {
+		"icon": "📁",
+		"label": "MusePi Project Settings",
+		"description": "Multi-root folders, per-project extension overrides, and token budget governance.",
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

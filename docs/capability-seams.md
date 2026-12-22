@@ -60,6 +60,9 @@
 | 会话终端服务（`sessionTerminals`） | `packages/coding-agent/src/plugins/shell/terminal/session-terminals.ts`（host 插件组件，`SessionTerminalsPlugin`；核心在 `daemon/session-terminals.ts`） | 同文件头部；核心会话终端记录/屏幕渲染/接管与交还状态机单实例，daemon 的 `terminal.*` RPC 与 agent 的 `terminal_*` 工具共用；launcher 经 `terminal:deps` 读 daemon 设置与 prepare，包外回退见 `daemon/services/terminal-service.ts` 头部 |
 | DeepSeek 会话导入服务（`deepseekChatImport`） | `packages/coding-agent/src/plugins/session/deepseek-chat-import/index.ts`（host 插件，`DeepseekChatImportPlugin`；核心在 `daemon/services/deepseek-chat-import-service.ts`） | 同文件头部；官网导出 ZIP 经流式解压、账号经请求-轮询-下载状态机取导出，写会话归核心；账号令牌只从进程环境读；插件缺席时 daemon 注册同型核心作回退 |
 | 远程设备目录服务（`collabDevices`） | `packages/coding-agent/src/plugins/runtime/collab-devices/index.ts`（host 插件，`CollabDevicesPlugin`；目录本体在 `collab/device-directory.ts`） | 同文件头部；collab peer 的 hello 设备声明在此绑定/合并/吊销，daemon 的 `remote-access.devices` / `remote-access.revokeDevice` 路由读它；内存态，daemon 重启遗忘（含吊销）；插件缺席时 daemon 自有目录回退 |
+| 项目级配置与 Token 预算服务（`projectConfig`） | `packages/coding-agent/src/daemon/services/project-config-service.ts`（`ProjectConfigService`；预算引擎在 `src/extensibility/token-budget.ts`） | 同文件头部；权威写盘在 `<config>/projects/<id>.json`（原子重命名），只读兼容 `.musepi/plugin-overrides.json`，优先级 `builtin < global < repo < local`；变更失效缓存、广播 `extensions.changed` 并原地热刷新对应项目活跃会话的系统提示词 |
+| 客户端只读自省工具（`client_introspect`） | `packages/coding-agent/src/tools/client-introspect.ts`（`ClientIntrospectTool` / `CLIENT_DEEP_LINK_SPECS`） | 同文件头部；只读投影扩展元数据、Token 预算、项目列表与规范化 `app://` 路由，绝不暴露规则/技能正文或密钥；写操作经 HITL `app://` 深链交还用户在 UI 确认 |
+| 客户端受控深链注册表（`app://` / `file://`） | `packages/client-core/src/lib/deep-link/registry.ts`（`deepLinkRegistry` / `subscribeDeepLink` / `dispatchDeepLink`） | 同文件头部；严格白名单校验 `app://` 与 `file://` URI（禁止外部协议与 XSS），供聊天气泡胶囊、`<action-card>` 与 `<plugin-card>` 统一分发至桌面壳导航、能力中心聚焦与面板展开 |
 
 ### 插槽（UI 位置可被占据）
 
@@ -100,6 +103,7 @@
 | computer-use provider 槽位 | `packages/coding-agent/src/tools/computer/provider-slot.ts`（`ComputerProvider` / `ComputerProviderSlot` / `registerComputerProvider`） | 同文件头部；槽位只锁 provider 名，工具面由 provider 自己注册，disposer 先停止接单再等待其自有工作（owner 释放上限 3s）；`ComputerSessionSnapshot.computerProvider` 记接单中的 provider，空槽或释放中为 `builtin` |
 | DeepSeek 导入区块（`import.deepseek`，single） | `apps/desktop/src/plugins/ui-deepseek-import/index.ts`（`page.tsx` 为区块实现） | 同文件头部；导入对话框顶部的 DeepSeek 官网会话区块（ZIP 上传 / 账号导入），独占该席位；宿主不保留内建副本，停用/编译失败时区块消失 |
 | 远程设备列表（`remoteAccess.devices`，single） | `apps/desktop/src/plugins/ui-collab-devices/index.ts`（`page.tsx` 为列表实现） | 同文件头部；远程访问对话框内的已连接设备列表与按设备吊销，独占该席位；宿主不保留内建副本，停用/编译失败时列表消失 |
+| Cordis 项目设置页（`settings.section`，id `project`） | `apps/desktop/src/plugins/ui-settings-project/index.ts`（`page.tsx` 为设置页实现） | 同文件头部；多工作区目录、分层扩展覆写开关（继承/启用/禁用）、确定性 Token 预算仪表盘与超限一键禁用治理；停用时槽位与「项目」导航项随之消失 |
 <!-- END GENERATED capability-seams -->
 
 存量声明按「触及时顺手补」推进，不做批量回填；新增能力无声明不得过评审。

@@ -192,6 +192,18 @@ export function CapabilityCenterPage({
 	);
 	useEffect(() => () => clearCapabilityNav(), []);
 
+	// Deep-link focus (`app://skill/<name>`): ensure the installed skills sub-pane is active so the drawer opens.
+	useEffect(() => {
+		const onFocus = (event: Event): void => {
+			const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail;
+			if (detail?.kind === "skill" && detail.id) {
+				setSkillPane("installed");
+			}
+		};
+		window.addEventListener("musepi-focus-extension", onFocus);
+		return () => window.removeEventListener("musepi-focus-extension", onFocus);
+	}, []);
+
 	return (
 		<div className="gui-agents-center gui-capability-page">
 			<WorkspacePageHeader

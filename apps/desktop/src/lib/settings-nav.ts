@@ -49,7 +49,8 @@ export type SectionId =
 	| "usage"
 	| "migration"
 	| "browser"
-	| "modes";
+	| "modes"
+	| "project";
 
 /** Capability names entry points use, which are NOT section ids: they must go
  *  through SECTION_ALIAS to reach a page. Kept in the type so `openSettings`

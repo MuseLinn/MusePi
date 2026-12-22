@@ -72,6 +72,11 @@ export const transcript = {
 	"transcript.botNoteUnknownSender": "另一个 bot",
 	// ── Transcript ────────────────────────────────────────────────────────────
 	"transcript.redacted": " · 已隐去",
+	"transcript.deeplinkOpen": "打开",
+	"transcript.deeplinkManage": "管理",
+	"transcript.deeplinkConfigure": "配置",
+	"transcript.deeplinkPlugin": "插件",
+	"transcript.deeplinkProject": "项目",
 	"transcript.turnUsage": "本轮用量",
 	"transcript.usageProviderModel": "提供方 / 模型",
 	"transcript.usageUncachedInput": "未缓存输入",

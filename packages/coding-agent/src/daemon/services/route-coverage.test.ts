@@ -49,6 +49,7 @@ import { ModelsService } from "./models-service";
 import { PlanModeService } from "./plan-mode-service";
 import { PluginInstallService } from "./plugin-install-service";
 import { PresetsService } from "./presets-service";
+import { ProjectConfigService } from "./project-config-service";
 import { ProvidersService } from "./providers-service";
 import { HostServices } from "./registry";
 import { RemoteService } from "./remote-service";
@@ -474,6 +475,7 @@ function buildRegistry(): HostServices {
 			sessionDirectories: () => undefined,
 		}),
 	);
+	services.register(new ProjectConfigService({ configRootDir: () => mkdtempSync(join(tmpdir(), "musepi-projcfg-")) }));
 	return services;
 }
 

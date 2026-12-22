@@ -3,6 +3,7 @@ import type { ConfinedArgv, SandboxPolicy } from "@musepi/sandbox";
 import type { ConnectorConnectOutcome } from "../connectors/connect-outcome";
 import type { CustomToolContext } from "../extensibility/custom-tools/types";
 import type { ExtensionUIContext } from "../extensibility/extensions/types";
+import type { ClientIntrospectHandle } from "./client-introspect";
 import type { CollabToolHandle } from "./collab";
 import type { ScheduledTaskHandle } from "./schedule-task";
 
@@ -35,6 +36,8 @@ declare module "@musepi/pi-agent-core" {
 		 *  `request`. The card decides; this runs the same `connect` the settings
 		 *  page does. Absent in standalone TUI/CLI sessions. */
 		connectorRequests?: { connect(id: string): Promise<ConnectorConnectOutcome> };
+		/** Daemon-injected read-only introspection handle for `client_introspect`. */
+		clientIntrospect?: ClientIntrospectHandle;
 		/** Daemon-injected `sandbox` service (`musepi-sandbox`). Absent hosts cannot
 		 *  confine at all, which a mode that promised a boundary must treat as a
 		 *  refusal rather than as permission to run loose. */
@@ -53,6 +56,7 @@ export class ToolContextStore {
 	#hasUI = false;
 	#toolNames: string[] = [];
 	#connectorRequests: { connect(id: string): Promise<ConnectorConnectOutcome> } | undefined;
+	#clientIntrospect: ClientIntrospectHandle | undefined;
 	#sandbox: SandboxSurface | undefined;
 
 	constructor(private readonly getBaseContext: () => CustomToolContext) {}
@@ -65,6 +69,7 @@ export class ToolContextStore {
 			toolNames: this.#toolNames,
 			toolCall,
 			...(this.#connectorRequests ? { connectorRequests: this.#connectorRequests } : {}),
+			...(this.#clientIntrospect ? { clientIntrospect: this.#clientIntrospect } : {}),
 			...(this.#sandbox ? { sandbox: this.#sandbox } : {}),
 		};
 	}
@@ -77,6 +82,11 @@ export class ToolContextStore {
 	/** Connector enablement for the agent-facing request path. */
 	setConnectorRequests(port: { connect(id: string): Promise<ConnectorConnectOutcome> } | undefined): void {
 		this.#connectorRequests = port;
+	}
+
+	/** Read-only client introspection handle for `client_introspect`. */
+	setClientIntrospect(port: ClientIntrospectHandle | undefined): void {
+		this.#clientIntrospect = port;
 	}
 
 	/** The `sandbox` service, when the host mounted the plugin that provides it. */

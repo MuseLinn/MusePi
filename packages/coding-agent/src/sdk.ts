@@ -138,6 +138,7 @@ import {
 	setActiveSkills,
 } from "./extensibility/skills";
 import { type FileSlashCommand, loadSlashCommands as loadSlashCommandsInternal } from "./extensibility/slash-commands";
+import { isBlockedMcpName, type ProjectPromptOverlay } from "./extensibility/token-budget";
 import type { HindsightSessionState } from "./hindsight/state";
 import { InternalUrlRouter, LocalProtocolHandler, type LocalProtocolOptions } from "./internal-urls";
 import { setSharedLspEnabled } from "./lsp/client";
@@ -277,6 +278,7 @@ import {
 } from "./tools";
 import { agnesVideoGenTool } from "./tools/agnes-video-gen";
 import { isMCPToolName, normalizeToolNames } from "./tools/builtin-names";
+import type { ClientIntrospectHandle } from "./tools/client-introspect";
 import { ToolContextStore } from "./tools/context";
 import { isIrcEnabled } from "./tools/coordination";
 import { generateVideoTool } from "./tools/generate-video";
@@ -800,6 +802,10 @@ export interface CreateAgentSessionResult {
 	setToolUIContext: (uiContext: ExtensionUIContext, hasUI: boolean) => void;
 	/** Inject connector enablement for `connector_catalog` action `request`. */
 	setConnectorRequests?: (port: { connect(id: string): Promise<ConnectorConnectOutcome> }) => void;
+	/** Inject read-only client introspection handle for `client_introspect`. */
+	setClientIntrospect?: (port: ClientIntrospectHandle | undefined) => void;
+	/** Inject project-level extension/budget overlay resolver applied during system prompt assembly. */
+	setProjectPromptOverlay?: (resolver: (() => Promise<ProjectPromptOverlay | null>) | undefined) => void;
 	/** MCP manager for server lifecycle management (undefined if MCP disabled) */
 	mcpManager?: MCPManager;
 	/** Warning if session was restored with a different model than saved */
@@ -3752,6 +3758,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// assembly (same activeTools and toolRefs-bearing context object), so
 		// context text functions see the identical view as section text functions.
 		let latestPromptContextOptions: PromptContextOptions | undefined;
+		let projectPromptOverlayResolver: (() => Promise<ProjectPromptOverlay | null>) | undefined;
 		const rebuildSystemPrompt = async (
 			toolNames: string[],
 			tools: Map<string, AgentTool>,
@@ -3826,11 +3833,19 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			const projection = projectMountedMCPXdevGuidance(
 				collectMountedMCPToolRoutes(toolSession.xdev ? listXdevTools(toolSession.xdev) : []),
 			);
+			const projectOverlay = projectPromptOverlayResolver
+				? await projectPromptOverlayResolver().catch(() => null)
+				: null;
+			const blockedMcpServers =
+				projectOverlay && (projectOverlay.disabledMcpNames.size > 0 || projectOverlay.excludedMcpNames.size > 0)
+					? new Set([...projectOverlay.disabledMcpNames, ...projectOverlay.excludedMcpNames])
+					: null;
 			// Sorted {name, instructions} pairs with the 4000-char cap applied
 			// here — the plugin renderer frames the section and never truncates.
 			const mcpServerInstructions =
 				serverInstructions && serverInstructions.size > 0
 					? Array.from(serverInstructions)
+							.filter(([name]) => !blockedMcpServers || !isBlockedMcpName(name, blockedMcpServers))
 							.sort(([a], [b]) => a.localeCompare(b))
 							.map(([name, instructions]) => ({
 								name,
@@ -3840,13 +3855,50 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 										: instructions,
 							}))
 					: [];
+			const effectiveToolNames = blockedMcpServers
+				? toolNames.filter(name => !isBlockedMcpName(name, blockedMcpServers))
+				: toolNames;
 			// Owned/in-band tool dialects (non-native) require the full functions-
 			// namespace catalog; native tool calling lets the compact name list suffice.
 			const nativeTools = resolveDialect(settings.get("tools.format"), agent?.state.model ?? model) === undefined;
 			const promptTools = projectSystemPromptToolMetadata(
 				tools,
-				nativeTools && !inlineToolDescriptors ? { mode: "compact", toolNames } : { mode: "full" },
+				nativeTools && !inlineToolDescriptors
+					? { mode: "compact", toolNames: effectiveToolNames }
+					: { mode: "full" },
 			);
+			const baseSkills = session?.skills ?? skills;
+			const effectiveSkills =
+				projectOverlay && (projectOverlay.disabledSkillNames.size > 0 || projectOverlay.excludedSkillNames.size > 0)
+					? baseSkills.filter(
+							s =>
+								!projectOverlay.disabledSkillNames.has(s.name) &&
+								!projectOverlay.excludedSkillNames.has(s.name),
+						)
+					: baseSkills;
+			const effectiveRules = projectOverlay
+				? rulebookRules.filter(r => !projectOverlay.disabledRuleNames.has(r.name))
+				: rulebookRules;
+			const effectiveAlwaysApplyRules = projectOverlay
+				? alwaysApplyRules.filter(r => {
+						if (projectOverlay.disabledRuleNames.has(r.name)) return false;
+						if (projectOverlay.demotedRuleNames.has(r.name)) return false;
+						return true;
+					})
+				: alwaysApplyRules;
+			const demotedPointerRules = projectOverlay
+				? alwaysApplyRules
+						.filter(
+							r => !projectOverlay.disabledRuleNames.has(r.name) && projectOverlay.demotedRuleNames.has(r.name),
+						)
+						.map(r => ({
+							name: r.name,
+							path: r.path,
+							description: `Demoted to pointer due to project token budget (rule://${r.name})`,
+						}))
+				: [];
+			const combinedRules =
+				demotedPointerRules.length > 0 ? [...effectiveRules, ...demotedPointerRules] : effectiveRules;
 			const projectContextState = {
 				contextFiles,
 				workspaceTree: await workspaceTreePromise,
@@ -3870,12 +3922,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					: "",
 				resolvedCustomPrompt: options.customSystemPrompt,
 				interfaceLabel: options.interfaceLabel,
-				skills: session?.skills ?? skills,
+				skills: effectiveSkills,
 				contextFiles,
 				tools: promptTools,
-				toolNames,
-				rules: rulebookRules,
-				alwaysApplyRules,
+				toolNames: effectiveToolNames,
+				rules: combinedRules,
+				alwaysApplyRules: effectiveAlwaysApplyRules,
 				resolvedAppendSystemPrompt: options.appendSystemPrompt,
 				skillsSettings: settings.getGroup("skills"),
 				inlineToolDescriptors,
@@ -3905,6 +3957,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				renderMermaid: settings.get("tui.renderMermaid"),
 				activeRepoContext,
 				projectContextOwnedByHost: true,
+				...(projectOverlay?.promptNotice ? { projectTokenBudgetNotice: projectOverlay.promptNotice } : {}),
 			});
 
 			// Prompt host 装配(核心提示词插件化):活动工具集与 wire 名映射
@@ -4370,6 +4423,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		};
 		const setConnectorRequests = (port: { connect(id: string): Promise<ConnectorConnectOutcome> }) => {
 			toolContextStore.setConnectorRequests(port);
+		};
+		const setClientIntrospect = (port: ClientIntrospectHandle | undefined) => {
+			toolContextStore.setClientIntrospect(port);
+		};
+		const setProjectPromptOverlay = (resolver: (() => Promise<ProjectPromptOverlay | null>) | undefined) => {
+			projectPromptOverlayResolver = resolver;
 		};
 
 		const initialTools = initialToolNames
@@ -5460,6 +5519,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			promptHost,
 			setToolUIContext,
 			setConnectorRequests,
+			setClientIntrospect,
+			setProjectPromptOverlay,
 			mcpManager,
 			modelFallbackMessage,
 			lspServers,

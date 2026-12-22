@@ -98,6 +98,7 @@ import {
 	shouldRestartForMissingExtensions,
 	shouldRestartForMissingMethods,
 } from "@musepi/client-core/src/lib/daemon-version";
+import { deepLinkRegistry, subscribeDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { invalidateGitStatuses } from "@musepi/client-core/src/lib/git-status-cache";
 import {
 	SIDEBAR_WIDTH_DEFAULT_PX,
@@ -2688,6 +2689,93 @@ function AppInner(): ReactNode {
 		window.addEventListener("musepi-gui-open-bot-settings", onOpenBotSettings);
 		return () => window.removeEventListener("musepi-gui-open-bot-settings", onOpenBotSettings);
 	}, [openSettings]);
+	// Centralized deep link dispatcher (`app://...` / validated `file://...` from chat pills & cards).
+	useEffect(() => {
+		return subscribeDeepLink(link => {
+			void deepLinkRegistry.resolve(link.normalized, {
+				openSettings: (section, options) => {
+					openSettings(section, options?.projectId ?? options?.highlight, options?.group);
+				},
+				openProject: (projectId, tab) => {
+					openSettings("project", projectId, tab);
+				},
+				openPlugin: (id, options) => {
+					if (capabilityAvailable) {
+						setCapabilityTab("plugins");
+						viewSwapRef.current("capability");
+						window.dispatchEvent(
+							new CustomEvent("musepi-focus-extension", {
+								detail: { kind: "plugin", id, projectId: options?.projectId },
+							}),
+						);
+						return;
+					}
+					openSettings("skills", id);
+				},
+				openSkill: (name, options) => {
+					if (capabilityAvailable) {
+						setCapabilityTab("skills");
+						viewSwapRef.current("capability");
+						window.dispatchEvent(
+							new CustomEvent("musepi-focus-extension", {
+								detail: { kind: "skill", id: name, projectId: options?.projectId },
+							}),
+						);
+						return;
+					}
+					openSettings("skills", name);
+				},
+				openMcp: serverName => {
+					openSettings("connectors", serverName);
+				},
+				openPanel: (panelId, options) => {
+					if (rightCollapsedRef.current || rightTargetCollapsedRef.current) morphRightCollapsed(false);
+					setPanelSelect({ id: panelId, nonce: ++panelSelectNonce.current });
+					window.dispatchEvent(
+						new CustomEvent("musepi-open-panel", { detail: { panelId, focus: options?.focus === true } }),
+					);
+				},
+				openSession: sessionId => {
+					if (isSessionArchived(sessionId)) unarchiveSession(sessionId);
+					void openSessionRef.current(sessionId);
+				},
+				openView: dest => {
+					if (dest === "new-chat") {
+						startNewTaskRef.current("persistent");
+						return;
+					}
+					const viewMap: Record<
+						string,
+						"artifacts" | "board" | "capability" | "chat" | "notifications" | "prboard" | "scheduled" | undefined
+					> = {
+						artifacts: "artifacts",
+						board: "board",
+						capability: "capability",
+						chat: "chat",
+						notifications: "notifications",
+						pr: "prboard",
+						prboard: "prboard",
+						tasks: "scheduled",
+						scheduled: "scheduled",
+					};
+					const mapped = viewMap[dest];
+					if (mapped) viewSwapRef.current(mapped);
+				},
+				openFile: (filePath, options) => {
+					window.dispatchEvent(
+						new CustomEvent("musepi-open-file", {
+							detail: {
+								path: filePath,
+								...(options?.line ? { line: options.line } : {}),
+								...(options?.endLine ? { endLine: options.endLine } : {}),
+							},
+						}),
+					);
+					return { ok: true };
+				},
+			});
+		});
+	}, [capabilityAvailable, openSettings]);
 	// Command palette (⌘K / sidebar 搜索): quick actions + session search.
 	// A capsule click morphs the palette out of the capsule (and back on
 	// close); ⌘K and menu invocations open plainly.

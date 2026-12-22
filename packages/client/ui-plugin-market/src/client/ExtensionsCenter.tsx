@@ -398,6 +398,32 @@ export function ExtensionsCenter({
 
 	const selected = useMemo(() => (extensions ?? []).find(e => e.id === selectedId) ?? null, [extensions, selectedId]);
 
+	// Deep-link focus (`musepi-focus-extension`): switch to inventory and select the matching extension.
+	useEffect(() => {
+		const onFocus = (event: Event): void => {
+			const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail;
+			if (!detail?.id) return;
+			const target = detail.id;
+			const match = (extensions ?? []).find(e => {
+				if (
+					detail.kind &&
+					e.kind !== detail.kind &&
+					!(detail.kind === "plugin" && (e.kind === "plugin-module" || e.kind === "extension-module"))
+				) {
+					return false;
+				}
+				return e.id === target || e.name === target || e.packageName === target;
+			});
+			if (match) {
+				setView("inventory");
+				setTab("all");
+				setSelectedId(match.id);
+			}
+		};
+		window.addEventListener("musepi-focus-extension", onFocus);
+		return () => window.removeEventListener("musepi-focus-extension", onFocus);
+	}, [extensions]);
+
 	// Detail content (lazy): skills → SKILL.md via skills.read; context
 	// files → fs.read; other kinds have no content file (inspector only).
 	useEffect(() => {

@@ -161,6 +161,7 @@ import type { Settings } from "../config/settings";
 import type { CustomTool } from "../extensibility/custom-tools/types";
 import type { Skill } from "../extensibility/skills";
 import type { FileSlashCommand } from "../extensibility/slash-commands";
+import type { ProjectPromptOverlay } from "../extensibility/token-budget";
 import { FileIndexService } from "../file-index";
 import { GoalContinuationController } from "../goals/continuation-controller";
 import { goalFromModeData } from "../goals/state";
@@ -247,6 +248,7 @@ import {
 	createUpdateBotTool,
 	createUpdateGroupTool,
 } from "../tools/bot-team";
+import type { ClientIntrospectHandle } from "../tools/client-introspect";
 import type { CollabToolHandle } from "../tools/collab";
 import { computerHolders } from "../tools/computer/holder";
 import { createManageBotProfileTool } from "../tools/manage-bot-profile";
@@ -1867,6 +1869,49 @@ export class DaemonSessionHost {
 		return await port(id);
 	}
 
+	/** Read-only client introspection port injected by DaemonServer (scoped per session cwd). */
+	#clientIntrospectPort: ((cwd: string) => ClientIntrospectHandle) | null = null;
+
+	setClientIntrospectPort(port: ((cwd: string) => ClientIntrospectHandle) | null): void {
+		this.#clientIntrospectPort = port;
+	}
+
+	/** Project-level prompt overlay resolver injected by DaemonServer (scoped per session cwd). */
+	#projectPromptOverlayPort: ((cwd: string) => Promise<ProjectPromptOverlay | null>) | null = null;
+
+	setProjectPromptOverlayPort(port: ((cwd: string) => Promise<ProjectPromptOverlay | null>) | null): void {
+		this.#projectPromptOverlayPort = port;
+	}
+
+	/** Resolves a session cwd to its owning workspace projectId (if any). */
+	#projectIdResolver: ((cwd: string) => Promise<string | null>) | null = null;
+
+	setProjectIdResolver(resolver: ((cwd: string) => Promise<string | null>) | null): void {
+		this.#projectIdResolver = resolver;
+	}
+
+	/** Hot-refresh base system prompts only for live sessions belonging to `projectId`. */
+	async refreshProjectConfigForProject(projectId: string): Promise<number> {
+		const resolver = this.#projectIdResolver;
+		if (!resolver || !projectId) return 0;
+		let refreshed = 0;
+		for (const live of this.#sessions.values()) {
+			try {
+				const sessionProjectId = await resolver(live.cwd);
+				if (sessionProjectId !== projectId) continue;
+				await live.agentSession.refreshBaseSystemPrompt();
+				refreshed++;
+			} catch (err) {
+				logger.warn("projectConfig: live session prompt refresh failed", {
+					sessionId: live.sessionId,
+					projectId,
+					err: String(err),
+				});
+			}
+		}
+		return refreshed;
+	}
+
 	/**
 	 * 自动审批裁决的落盘账本。
 	 *
@@ -2506,7 +2551,10 @@ export class DaemonSessionHost {
 					} else if (trimmedAvatar) {
 						const valid = validateBotAvatar(trimmedAvatar, input.name);
 						if (!valid.ok) return { error: valid.error };
-						if ((trimmedAvatar === "photo" || trimmedAvatar.startsWith("photo:")) && !botHasAvatarPhoto(id, dir)) {
+						if (
+							(trimmedAvatar === "photo" || trimmedAvatar.startsWith("photo:")) &&
+							!botHasAvatarPhoto(id, dir)
+						) {
 							return {
 								error: "no photo has been uploaded for this bot yet; pass a data URL, raw <svg>, or local image/SVG path instead",
 							};
@@ -4906,6 +4954,8 @@ export class DaemonSessionHost {
 			parentId,
 			pauseGate,
 			result.setConnectorRequests,
+			result.setClientIntrospect,
+			result.setProjectPromptOverlay,
 		);
 		liveRef.current = live;
 		sessionBus.setSessionId(live.sessionId);
@@ -6334,6 +6384,8 @@ export class DaemonSessionHost {
 			null,
 			pauseGate,
 			result.setConnectorRequests,
+			result.setClientIntrospect,
+			result.setProjectPromptOverlay,
 		);
 		if (resumedBot && resumedBotId) {
 			void this.#applyBotConnectorDefaults(live, resumedBotId);
@@ -6355,6 +6407,8 @@ export class DaemonSessionHost {
 		parentId: string | null = null,
 		pauseGate: AgentPauseGate,
 		setConnectorRequests?: (port: { connect(id: string): Promise<ConnectorConnectOutcome> }) => void,
+		setClientIntrospect?: (port: ClientIntrospectHandle | undefined) => void,
+		setProjectPromptOverlay?: (resolver: (() => Promise<ProjectPromptOverlay | null>) | undefined) => void,
 	): Promise<LiveSession> {
 		// GUI approval gate: enable UI so the wrapper's approval select is
 		// reachable, then inject the bridge context that pauses tool calls
@@ -6697,6 +6751,14 @@ export class DaemonSessionHost {
 		setConnectorRequests?.({
 			connect: id => this.#connectorConnect(id),
 		});
+		if (setClientIntrospect) {
+			const port = this.#clientIntrospectPort;
+			setClientIntrospect(port ? port(cwd) : undefined);
+		}
+		if (setProjectPromptOverlay) {
+			const overlayPort = this.#projectPromptOverlayPort;
+			setProjectPromptOverlay(overlayPort ? () => overlayPort(cwd) : undefined);
+		}
 		// Keep the first session's registry for provider/model management RPCs
 		// that legitimately run outside any live session.
 		this.#registry ??= agentSession.modelRegistry;

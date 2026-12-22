@@ -38,6 +38,7 @@ import {
 } from "@musepi/client-markdown";
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { dispatchPetInteraction } from "../../lib/companion-events";
+import { buildDeepLink, deepLinkRegistry, dispatchDeepLink } from "../../lib/deep-link/registry";
 import { electronBridge } from "../../lib/electron-bridge";
 import { StreamInkFeatherController } from "../../lib/stream-ink-highlights";
 import {
@@ -64,7 +65,7 @@ import {
 	renderDiagramSync,
 	renderMermaidAsyncHtml,
 } from "./mermaid";
-import { compactPathLabel, type FileTarget, isInlineCodeFilePath, scanPathRefs } from "./path-refs";
+import { compactPathLabel, type FileTarget, isInlineCodeFilePath, parseFileTarget, scanPathRefs } from "./path-refs";
 
 import "../../ui-blocks/ui-blocks.css";
 import { useStreamingReveal } from "./use-streaming-reveal";
@@ -151,6 +152,101 @@ function safeHref(href: string): string | null {
 	if (/^(?:https?:|mailto:)/i.test(trimmed)) return trimmed;
 	if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return null; // unknown scheme (javascript:, data:, …)
 	return trimmed; // relative / fragment
+}
+
+const CARD_ALLOWED_TONES = new Set(["neutral", "info", "warning", "success", "error"]);
+const PLUGIN_CARD_ACTIONS = new Set(["open", "configure", "enable-hint"]);
+const ACTION_CARD_ATTRS = new Set(["href", "title", "description", "tone", "cta"]);
+const PLUGIN_CARD_ATTRS = new Set(["id", "action", "note", "label", "project"]);
+const KIND_ICON_GLYPH: Record<string, string> = {
+	settings: "⚙",
+	project: "▦",
+	plugin: "◈",
+	skill: "✦",
+	mcp: "⇄",
+	panel: "◫",
+	session: "▤",
+	view: "◉",
+	file: "▤",
+};
+
+function parseCardAttrs(rawAttrs: string, allowed: ReadonlySet<string>): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const match of rawAttrs.matchAll(/([a-zA-Z][a-zA-Z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+		const key = (match[1] ?? "").toLowerCase();
+		if (!allowed.has(key)) continue;
+		out[key] = unescapeHtml(match[2] ?? match[3] ?? "").trim();
+	}
+	return out;
+}
+
+function renderDeepLinkChipHtml(uri: string, innerHtml: string, kind: string): string {
+	const safeKind = /^[a-z]+$/.test(kind) ? kind : "view";
+	const glyph = KIND_ICON_GLYPH[safeKind] ?? "↗";
+	const escapedUri = escapeHtml(uri);
+	const attrs = [
+		`type="button"`,
+		`class="tr-deeplink-chip tr-deeplink-chip--${safeKind}"`,
+		`data-deeplink="${escapedUri}"`,
+		`title="${escapedUri}"`,
+	].join(" ");
+	return `<button ${attrs}><span class="tr-deeplink-glyph" aria-hidden="true">${glyph}</span><span class="tr-deeplink-label">${innerHtml}</span></button>`;
+}
+
+function renderActionCardHtml(attrsRaw: string, bodyRaw: string): string | null {
+	const attrs = parseCardAttrs(attrsRaw, ACTION_CARD_ATTRS);
+	const parsed = attrs.href ? deepLinkRegistry.parse(attrs.href) : null;
+	if (!parsed) return null;
+	const tone = attrs.tone && CARD_ALLOWED_TONES.has(attrs.tone.toLowerCase()) ? attrs.tone.toLowerCase() : "neutral";
+	const desc = deepLinkRegistry.describe(parsed.normalized);
+	const title = attrs.title || desc?.label || parsed.normalized;
+	const bodyText = (attrs.description || unescapeHtml(bodyRaw).trim()).slice(0, 320);
+	const cta = attrs.cta || t("transcript.deeplinkOpen");
+	const glyph = KIND_ICON_GLYPH[parsed.kind] ?? "↗";
+	return (
+		`<div class="tr-action-card tr-action-card--${tone}" data-deeplink-card="${escapeHtml(parsed.kind)}">` +
+		`<div class="tr-action-card-main">` +
+		`<span class="tr-action-card-icon" aria-hidden="true">${glyph}</span>` +
+		`<div class="tr-action-card-copy">` +
+		`<div class="tr-action-card-title">${escapeHtml(title)}</div>` +
+		(bodyText ? `<div class="tr-action-card-desc">${escapeHtml(bodyText)}</div>` : "") +
+		`</div>` +
+		`</div>` +
+		`<button type="button" class="tr-action-card-cta" data-deeplink="${escapeHtml(parsed.normalized)}" title="${escapeHtml(parsed.normalized)}">${escapeHtml(cta)}</button>` +
+		`</div>`
+	);
+}
+
+function renderPluginCardHtml(attrsRaw: string, bodyRaw: string): string | null {
+	const attrs = parseCardAttrs(attrsRaw, PLUGIN_CARD_ATTRS);
+	const id = attrs.id ?? "";
+	const action = attrs.action && PLUGIN_CARD_ACTIONS.has(attrs.action) ? attrs.action : "open";
+	const uri = buildDeepLink.plugin(id, attrs.project || undefined);
+	const parsed = deepLinkRegistry.parse(uri);
+	if (!parsed || !id) return null;
+	const label = attrs.label || id;
+	const note = (attrs.note || unescapeHtml(bodyRaw).trim()).slice(0, 260);
+	const ctaLabel =
+		action === "configure"
+			? t("transcript.deeplinkConfigure")
+			: action === "enable-hint"
+				? t("transcript.deeplinkManage")
+				: t("transcript.deeplinkOpen");
+	return (
+		`<div class="tr-plugin-card" data-plugin-card-id="${escapeHtml(id)}">` +
+		`<div class="tr-plugin-card-main">` +
+		`<span class="tr-plugin-card-icon" aria-hidden="true">◈</span>` +
+		`<div class="tr-plugin-card-copy">` +
+		`<div class="tr-plugin-card-head">` +
+		`<span class="tr-plugin-card-title">${escapeHtml(label)}</span>` +
+		`<span class="tr-plugin-card-badge">${escapeHtml(parsed.query.project ? t("transcript.deeplinkProject") : t("transcript.deeplinkPlugin"))}</span>` +
+		`</div>` +
+		(note ? `<div class="tr-plugin-card-note">${escapeHtml(note)}</div>` : "") +
+		`</div>` +
+		`</div>` +
+		`<button type="button" class="tr-plugin-card-cta" data-deeplink="${escapeHtml(parsed.normalized)}" title="${escapeHtml(parsed.normalized)}">${ctaLabel}</button>` +
+		`</div>`
+	);
 }
 
 /** Tags that survive sanitized raw HTML (GitHub issue/PR body vocabulary:
@@ -402,6 +498,25 @@ const md = new Marked({
 				}
 				if (out.length > 0) return out.join("\n");
 			}
+			// Controlled interactive cards (allowlisted tags/attributes + validated `app://`/`file://` URIs).
+			if (/^\s*<(?:action-card|plugin-card)\b/i.test(text)) {
+				const cards: string[] = [];
+				const cardRe = /<(action-card|plugin-card)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1\s*>)/gi;
+				let matchedAny = false;
+				for (const m of text.matchAll(cardRe)) {
+					matchedAny = true;
+					const tagName = (m[1] ?? "").toLowerCase();
+					const rendered =
+						tagName === "action-card"
+							? renderActionCardHtml(m[2] ?? "", m[3] ?? "")
+							: renderPluginCardHtml(m[2] ?? "", m[3] ?? "");
+					if (rendered) cards.push(rendered);
+					else cards.push(escapeHtml(unescapeHtml(m[0])));
+				}
+				if (matchedAny) return cards.join("\n");
+				// Unclosed streaming tag: emit escaped text rather than corrupt DOM.
+				return escapeHtml(unescapeHtml(text));
+			}
 			const cleaned = text.replace(/<\/?(?:advisory|span|text)\b(?:\s[^>]*)?\s*\/?>/gi, "");
 			if (cleaned === "") return "";
 			if (allowRawHtml) {
@@ -451,12 +566,25 @@ const md = new Marked({
 		link({ href, title, tokens }) {
 			const inner = this.parser.parseInline(tokens);
 			const url = href ?? "";
-			// Local file paths (`[x](/abs/path.ts)`, `./rel`, `~/`, `file://`)
-			// become clickable spans that open in the system default app via
-			// the desktop bridge; peers render them as inert text.
+			// Controlled client UI deep links (`app://...` and validated `file://...#L10-L20`).
+			const deepLink = deepLinkRegistry.parse(url);
+			if (deepLink) {
+				if (deepLink.kind === "file") {
+					const path = deepLink.params.path ?? "";
+					const lineAttr = deepLink.params.line ? ` data-open-line="${deepLink.params.line}"` : "";
+					const endAttr = deepLink.params.endLine ? ` data-open-end-line="${deepLink.params.endLine}"` : "";
+					return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}>${inner}</span>`;
+				}
+				return renderDeepLinkChipHtml(deepLink.normalized, inner, deepLink.kind);
+			}
+			// Local file paths (`[x](/abs/path.ts)`, `./rel`, `~/`)
+			// become clickable spans that open in the host preview panel / default app.
 			if (isLocalFilePath(url)) {
-				const path = url.startsWith("file://") ? url.slice("file://".length) : url;
-				return `<span class="tr-path" data-open-path="${escapeHtml(path)}">${inner}</span>`;
+				const parsed = parseFileTarget(url);
+				const path = parsed?.path ?? (url.startsWith("file://") ? url.slice("file://".length) : url);
+				const lineAttr = parsed?.line ? ` data-open-line="${parsed.line}"` : "";
+				const endAttr = parsed?.endLine ? ` data-open-end-line="${parsed.endLine}"` : "";
+				return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}>${inner}</span>`;
 			}
 			const safe = safeHref(url);
 			if (safe === null) return inner;
@@ -1426,6 +1554,13 @@ export const Markdown = memo(function Markdown({
 					onImagePreview(imgEl);
 					return;
 				}
+			}
+			const deepLinkEl = target.closest<HTMLElement>("[data-deeplink]");
+			if (deepLinkEl) {
+				e.preventDefault();
+				const uri = deepLinkEl.getAttribute("data-deeplink") ?? "";
+				dispatchDeepLink(uri);
+				return;
 			}
 			// Chat link → managed in-app browser (proma AgentBrowserLinkProvider
 			// parity): http(s) link clicks dispatch musepi-open-url so ChatView can

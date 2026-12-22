@@ -18,7 +18,7 @@ import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { ConfigFormRenderer } from "@musepi/client-ui-settings-form/src/client/ConfigFormRenderer";
 import { coerceConfigValues, resolveLocalizedText } from "@musepi/pi-wire";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PluginDetailDialog } from "./PluginDetailDialog";
 import { PluginPackageDialog } from "./PluginPackageDialog";
 import { readPluginPackages } from "./plugin-management";
@@ -800,6 +800,35 @@ export function UnifiedPluginsView({
 		if (variant === "cards") onInventoryCountChange?.(totalPluginCount);
 	}, [variant, totalPluginCount, onInventoryCountChange]);
 	const detailItem = detailId ? (modules.find(e => e.id === detailId) ?? null) : null;
+
+	// Deep-link focus (`app://plugin/<id>`): open the matching plugin detail dialog once loaded.
+	const pendingFocusPluginRef = useRef<string | null>(null);
+	useEffect(() => {
+		const matchPlugin = (target: string): ExtensionItem | undefined =>
+			modules.find(e => e.id === target || e.name === target || e.packageName === target);
+		const onFocus = (event: Event): void => {
+			const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail;
+			if (detail?.kind !== "plugin" || !detail.id) return;
+			const found = matchPlugin(detail.id);
+			if (found) {
+				setDetailId(found.id);
+				pendingFocusPluginRef.current = null;
+			} else {
+				pendingFocusPluginRef.current = detail.id;
+			}
+		};
+		window.addEventListener("musepi-focus-extension", onFocus);
+		return () => window.removeEventListener("musepi-focus-extension", onFocus);
+	}, [modules]);
+	useEffect(() => {
+		const pending = pendingFocusPluginRef.current;
+		if (!pending) return;
+		const found = modules.find(e => e.id === pending || e.name === pending || e.packageName === pending);
+		if (found) {
+			setDetailId(found.id);
+			pendingFocusPluginRef.current = null;
+		}
+	}, [modules]);
 
 	// dsh inventory planes: a preset's flattened composition is the session
 	// plane; builtin entries outside that composition are global. The switcher

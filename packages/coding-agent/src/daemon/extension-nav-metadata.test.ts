@@ -113,6 +113,9 @@ function makeHarness(options: { disabled?: string[] } = {}) {
 		setOnBotsActivity: () => {},
 		setMcpAuthFlow: () => {},
 		setConnectorConnectPort: () => {},
+		setProjectIdResolver: () => {},
+		setClientIntrospectPort: () => {},
+		setProjectPromptOverlayPort: () => {},
 		setBotRoutineDisabler: () => {},
 	} as unknown as DaemonSessionHost;
 	const server = new DaemonServer(host);

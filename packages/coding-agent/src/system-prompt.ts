@@ -675,6 +675,8 @@ export interface BuildSystemPromptOptions {
 	xdevTools?: Array<{ name: string; summary: string; dynamic?: boolean }>;
 	/** Full docs + JSON schema for every `xd://`-mounted tool, inlined into the protocol section so no discovery `read` is needed. */
 	xdevDocs?: string;
+	/** Optional project-level token budget notice (demoted/excluded items + deep link). */
+	projectTokenBudgetNotice?: string;
 	/** Interface label surfaced in the role line, e.g. "terminal (TUI)" or
 	 *  "desktop (GUI)". Omitted for an unqualified "MusePi" brand. */
 	interfaceLabel?: string;
@@ -744,6 +746,7 @@ export async function buildSystemPrompt(options: BuildSystemPromptOptions = {}):
 		xdevTools = [],
 		xdevDocs = "",
 		interfaceLabel,
+		projectTokenBudgetNotice,
 		hideWorkbenchCommands = false,
 		activeRepoContext: providedActiveRepoContext,
 		projectContextOwnedByHost = false,
@@ -1037,6 +1040,7 @@ export async function buildSystemPrompt(options: BuildSystemPromptOptions = {}):
 		hasDynamicXdevTools: xdevTools.some(mounted => mounted.dynamic === true),
 		xdevDocs,
 		interfaceLabel,
+		projectTokenBudgetNotice: projectTokenBudgetNotice ?? "",
 		hideWorkbenchCommands,
 	};
 	const rendered = prompt.render(resolvedCustomPrompt ? customSystemPromptTemplate : systemPromptTemplate, data);

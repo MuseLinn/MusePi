@@ -1890,6 +1890,7 @@ export const settings = {
 	"settings.view": "View",
 	"settings.archive": "Archive",
 	"settings.context": "Context",
+	"settings.project": "Project",
 	"settings.viewSort": "View and sort",
 	"settings.theme": "Theme",
 	"settings.accent": "Accent",

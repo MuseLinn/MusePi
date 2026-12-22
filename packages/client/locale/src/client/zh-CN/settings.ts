@@ -1788,6 +1788,7 @@ export const settings = {
 	"settings.view": "视图",
 	"settings.archive": "归档",
 	"settings.context": "上下文",
+	"settings.project": "项目",
 	"settings.viewSort": "查看和排序",
 	"settings.theme": "主题",
 	"settings.accent": "强调色",

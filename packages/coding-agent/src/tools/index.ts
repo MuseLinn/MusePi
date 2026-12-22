@@ -19,6 +19,7 @@ import { BrowserTool } from "./browser";
 import { BrowserHandoffTool } from "./browser-handoff";
 import { type BuiltinToolName, type HiddenToolName, normalizeToolNames } from "./builtin-names";
 import { CheckpointTool, RewindTool } from "./checkpoint";
+import { ClientIntrospectTool } from "./client-introspect";
 import { ComputerTool } from "./computer";
 import { ComputerHandoffTool } from "./computer-handoff";
 import { ConnectorCatalogTool } from "./connector-catalog";
@@ -192,6 +193,7 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	// session starts, so the toggle only applies to sessions created after it.
 	notify_user: s => (s.settings.get("notifyUser") ? new NotifyUserTool(s) : null),
 	connector_catalog: () => new ConnectorCatalogTool(),
+	client_introspect: () => new ClientIntrospectTool(),
 	settings: s => new SettingsTool(s),
 	web_search: s => new WebSearchTool(s),
 	write: s => new WriteTool(s),

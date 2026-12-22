@@ -319,12 +319,30 @@ export function createPluginManagerTools(
 						if (p.target === undefined)
 							return jsonResult({ ok: false, error: "set_plugin needs target (row id)" });
 						if (p.enabled === undefined) return jsonResult({ ok: false, error: "set_plugin needs enabled" });
+						if (ctx.autoApprove !== true) {
+							return jsonResult({
+								ok: false,
+								status: "needs_user",
+								deepLink: `app://plugin/${p.target}`,
+								error: "toggling a plugin changes host state and requires user confirmation",
+								nextStep: `Emit <plugin-card id="${p.target}" action="enable-hint" /> or link to app://plugin/${p.target} so the user toggles it in the UI.`,
+							});
+						}
 						return jsonResult(await handle.setPlugin(p.target, p.enabled));
 					}
 					case "set_bundle": {
 						if (p.target === undefined)
 							return jsonResult({ ok: false, error: "set_bundle needs target (bundle name)" });
 						if (p.enabled === undefined) return jsonResult({ ok: false, error: "set_bundle needs enabled" });
+						if (ctx.autoApprove !== true) {
+							return jsonResult({
+								ok: false,
+								status: "needs_user",
+								deepLink: `app://plugin/${p.target}`,
+								error: "toggling a bundle changes host state and requires user confirmation",
+								nextStep: `Emit <plugin-card id="${p.target}" action="enable-hint" /> or link to app://plugin/${p.target} so the user toggles it in the UI.`,
+							});
+						}
 						return jsonResult(await handle.setBundle(p.target, p.enabled));
 					}
 					case "install_bundle": {

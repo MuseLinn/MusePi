@@ -378,6 +378,7 @@ import {
 	setVersionExemption,
 } from "../extensibility/plugins/compat/compatibility-store";
 import { mergePluginTrackRows, uninstallIdentityOf } from "../extensibility/plugins/profile/plugin-management";
+import { buildProjectPromptOverlay } from "../extensibility/token-budget";
 import { setKnowledgeChangeListener } from "../knowledge/store";
 import { LocalAgentsService } from "../local-agents/service";
 import { USER_INTERRUPT_LABEL } from "../session/messages";
@@ -445,6 +446,7 @@ import { ModelsService } from "./services/models-service";
 import { PlanModeService } from "./services/plan-mode-service";
 import { PluginInstallService } from "./services/plugin-install-service";
 import { PresetsService } from "./services/presets-service";
+import { type BaseExtensionSnapshot, ProjectConfigService } from "./services/project-config-service";
 import { ProvidersService } from "./services/providers-service";
 import { HostServices } from "./services/registry";
 import { RemoteService } from "./services/remote-service";
@@ -1568,6 +1570,148 @@ export class DaemonServer {
 				},
 			}),
 		);
+		this.#services.register(
+			new ProjectConfigService({
+				onChanged: projectId => {
+					this.#services.get<ExtensionService>("extensions").invalidateCaches();
+					this.#services.get<EventService>("events").broadcast({
+						type: "extensions.changed",
+						projectId,
+					});
+					void this.#host.refreshProjectConfigForProject(projectId);
+				},
+				isReadonlyExtension: async extensionId => {
+					const all = await this.#services.get<ExtensionService>("extensions").getExtensions();
+					return all.some(ext => {
+						const mappedId =
+							ext.kind === "plugin-module" || ext.kind === "extension-module"
+								? `plugin:${ext.packageName ?? ext.name}`
+								: `${ext.kind}:${ext.name}`;
+						return (
+							(mappedId === extensionId || ext.id === extensionId) &&
+							(ext.readonly === true || ext.host?.readonly === true)
+						);
+					});
+				},
+				resolveProjectRoot: async projectId => {
+					const { workspaces } = await this.#services.get<WorkspaceService>("workspaces").listWorkspaces();
+					return workspaces.find(w => w.id === projectId)?.root;
+				},
+				listBaseExtensions: async () => {
+					const all = await this.#services.get<ExtensionService>("extensions").getExtensions();
+					const out: BaseExtensionSnapshot[] = [];
+					const seen = new Set<string>();
+					for (const ext of all) {
+						const kind =
+							ext.kind === "plugin-module" || ext.kind === "extension-module"
+								? "plugin"
+								: ext.kind === "skill" || ext.kind === "rule" || ext.kind === "mcp" || ext.kind === "hook"
+									? ext.kind
+									: null;
+						if (!kind) continue;
+						const name = kind === "plugin" ? (ext.packageName ?? ext.name) : ext.name;
+						const id = `${kind}:${name}`;
+						if (seen.has(id)) continue;
+						seen.add(id);
+						const sourceScope =
+							ext.builtin === true || ext.source.level === "native"
+								? "builtin"
+								: ext.source.level === "project"
+									? "project"
+									: "global";
+						const approxIndex = Math.max(8, Math.ceil((name.length + (ext.description?.length ?? 0)) / 3));
+						out.push({
+							id,
+							kind,
+							name,
+							displayName: ext.displayName || name,
+							...(ext.description ? { description: ext.description } : {}),
+							sourceScope,
+							globalEnabled: ext.state === "active",
+							...(ext.disabledReason ? { defaultDisabledReason: ext.disabledReason } : {}),
+							...(ext.readonly === true || ext.host?.readonly === true ? { readonly: true } : {}),
+							...(kind !== "plugin" && ext.packageName ? { parentPluginId: `plugin:${ext.packageName}` } : {}),
+							...(sourceScope === "project" && ext.path ? { workspaceRoot: path.dirname(ext.path) } : {}),
+							indexTokens: approxIndex,
+							fullTokens:
+								kind === "mcp"
+									? Math.max(approxIndex, 320)
+									: kind === "rule"
+										? Math.max(approxIndex, 240)
+										: approxIndex,
+							...(kind === "skill"
+								? { sourceUri: `skill://${name}` }
+								: kind === "rule"
+									? { sourceUri: `rule://${name}` }
+									: {}),
+						});
+					}
+					return out;
+				},
+			}),
+		);
+		const normWorkspacePath = (p: string): string => {
+			const slashed = path.resolve(p).replace(/\\/g, "/").replace(/\/+$/, "");
+			return /^[A-Za-z]:\//.test(slashed) ? slashed.toLowerCase() : slashed;
+		};
+		const resolveProjectForCwd = async (cwd: string): Promise<{ id: string; root: string } | null> => {
+			if (!cwd) return null;
+			const target = normWorkspacePath(cwd);
+			const { workspaces } = await this.#services.get<WorkspaceService>("workspaces").listWorkspaces();
+			let best: { id: string; root: string; len: number } | null = null;
+			for (const w of workspaces) {
+				const candidates = [w.root, ...w.additionalDirs];
+				for (const dir of candidates) {
+					if (!dir) continue;
+					const normDir = normWorkspacePath(dir);
+					if (target === normDir || target.startsWith(`${normDir}/`)) {
+						if (!best || normDir.length > best.len) {
+							best = { id: w.id, root: w.root, len: normDir.length };
+						}
+					}
+				}
+			}
+			return best ? { id: best.id, root: best.root } : null;
+		};
+		this.#host.setProjectIdResolver(async cwd => (await resolveProjectForCwd(cwd))?.id ?? null);
+		this.#host.setClientIntrospectPort(cwd => ({
+			listExtensions: async options => {
+				const projectId = options?.projectId ?? (await resolveProjectForCwd(cwd))?.id ?? null;
+				const { extensions } = await this.#services.get<ProjectConfigService>("projectConfig").summary({
+					projectId,
+					...(options?.kind ? { kind: options.kind } : {}),
+					...(options?.scope ? { scope: options.scope } : {}),
+					...(options?.enabled !== undefined ? { enabled: options.enabled } : {}),
+					...(options?.query ? { query: options.query } : {}),
+				});
+				return extensions;
+			},
+			getBudget: async options => {
+				const projectId = options?.projectId ?? (await resolveProjectForCwd(cwd))?.id ?? null;
+				return await this.#services.get<ProjectConfigService>("projectConfig").tokenBudget({
+					projectId,
+					...(options?.workspaceFilter ? { workspaceFilter: options.workspaceFilter } : {}),
+				});
+			},
+			listProjects: async () => {
+				const { workspaces } = await this.#services.get<WorkspaceService>("workspaces").listWorkspaces();
+				return workspaces.map(w => ({
+					id: w.id,
+					name: w.name,
+					root: w.root,
+					additionalDirCount: w.additionalDirs.length,
+					deepLink: `app://project/${w.id}`,
+				}));
+			},
+		}));
+		this.#host.setProjectPromptOverlayPort(async cwd => {
+			const resolved = await resolveProjectForCwd(cwd);
+			if (!resolved) return null;
+			const state = await this.#services
+				.get<ProjectConfigService>("projectConfig")
+				.resolveProjectState(resolved.id, { primaryRoot: resolved.root });
+			return buildProjectPromptOverlay(state.extensions, state.budget);
+		});
 		this.#services.register(
 			new CredentialService({
 				storePath: path.join(getAgentDir(), "credentials.json"),
@@ -4211,6 +4355,27 @@ export class DaemonServer {
 				// 轻量轮询参数必须透传：`components:false` 省掉编译产物，
 				// 否则每 10s 一次的轮询会推几十 MB。
 				return this.#services.get<ExtensionService>("extensions").list(params);
+			}
+			case "extensions.summary": {
+				return this.#services.get<ProjectConfigService>("projectConfig").summary(params);
+			}
+			case "projectConfig.get": {
+				return this.#services.get<ProjectConfigService>("projectConfig").get(params);
+			}
+			case "projectConfig.extensions": {
+				return this.#services.get<ProjectConfigService>("projectConfig").extensions(params);
+			}
+			case "projectConfig.tokenBudget": {
+				return this.#services.get<ProjectConfigService>("projectConfig").tokenBudget(params);
+			}
+			case "projectConfig.setExtensionOverride": {
+				return this.#services.get<ProjectConfigService>("projectConfig").setExtensionOverride(params);
+			}
+			case "projectConfig.clearExtensionOverride": {
+				return this.#services.get<ProjectConfigService>("projectConfig").clearExtensionOverride(params);
+			}
+			case "projectConfig.setTokenBudgets": {
+				return this.#services.get<ProjectConfigService>("projectConfig").setTokenBudgets(params);
 			}
 			case "extensions.nav": {
 				// 轻量导航元数据（左栏目的地 + keyed 槽位座位键）：只读模块清单与
