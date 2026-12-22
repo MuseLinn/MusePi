@@ -4,33 +4,6 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
-## [0.8.3] - 2026-12-21
-
-### 新功能
-
-- **声明式 GUI 主题插件与分层壁纸**：支持从 `~/.musepi/agent/themes/gui/` 与内置/第三方插件自动发现声明式 JSONC 主题与分层壁纸，支持热重载、一键导入/导出当前主题，以及壁纸可读性遮罩调节。
-  - EN: Declarative GUI theme plugins and layered wallpapers. JSONC themes and layered wallpapers are discovered automatically from `~/.musepi/agent/themes/gui/` and plugins with live hot-reload, one-click import/export of the current theme, and adjustable wallpaper readability scrims.
-- **外观设置滚动悬浮实时预览**：滚动离开顶部外观预览区后，页面顶部自动吸顶呈现紧凑毛玻璃实时预览条，修改下方任意主题、壁纸或输入框配置均可即时看到效果，并支持一键收起与返回顶部。
-  - EN: Sticky live preview dock in Appearance settings. Scrolling past the top hero preview pins a compact liquid-glass live preview bar at the top of the settings pane so theme, wallpaper, and composer changes stay visible in real time, with one-click collapse and jump-to-top controls.
-
-### 改进
-
-- **统一旁路提问与最大化悬浮胶囊输入体验**：旁路提问浮窗支持拖拽定位、固定开关与显隐动效；侧边提问面板与最大化悬浮对话胶囊统一采用与主会话一致的胶囊输入框与消息转录样式。
-  - EN: Unified side-question and maximized floating capsule composers. The floating `/btw` window supports drag repositioning, pin-on-blur, and smooth open/close transitions; the side-question panel and maximized floating capsule now share the main session's pill composer and transcript rendering.
-- **外观预览对齐与目标卡去重**：修复外观顶部预览在胶囊模式下的两行错位并移除多余底边线；Agent 岛目标卡嵌入模式去除重复标题、状态与关闭按钮，补全 Token 用量进度条，消除与收起箭头的按钮重叠。
-  - EN: Accurate capsule preview and deduplicated Agent Island goal card. Fixed the two-row pill composer layout mismatch and stray bottom divider in the Appearance hero preview; the embedded Agent Island goal card drops duplicate title, status, and close controls, adds a token budget progress bar, and eliminates the close/collapse button overlap.
-- **插件市场合集转场与更新反馈优化**：合集卡片展开转场期间延迟焦点并避免大面积模糊重算，减少偶发卡顿与闪烁；从合集内打开第三方插件时正确以合集条目为共享元素起点，插件更新补充过渡动效。
-  - EN: Smoother marketplace collection morphs and plugin update feedback. Collection sheet expansion defers focus and avoids heavy full-viewport backdrop recomputation during the morph to prevent stutter and flicker; opening a plugin from a collection transitions from the collection row itself, and plugin updates show progress animations.
-
-### 修复
-
-- **空闲会话里给最新消息点 👍 会唤醒 Bot 继续处理**：此前没有待答卡时 👍 只留一条安静备注，Bot 不会立刻回应；现在当 👍 新落在最新一条 assistant 消息上、会话 live 且空闲、没有待处理的用户卡片、且距上次反应唤醒超过 30 秒时，安静备注之后还会启动一个隐藏的肯定语义回合——消息在提问或提议做某事时 👍 即同意、请继续，纯粹通知一件事时只简短确认、不要开始新工作。忙碌、冷却内、旧消息、撤回和已关闭的会话维持只记备注、不启回合，已关闭的会话不会为了 👍 被激活。
-  - EN: A 👍 on the newest message now wakes an idle session. With no pending card to settle, 👍 previously left only a quiet note and the bot never answered right away; now, when a newly added 👍 lands on the newest assistant message of a live, idle session with no pending user card and no reaction wake in the last 30 seconds, a hidden affirmative follow-up turn starts after the note — 👍 means yes/go ahead when the message asked or proposed something, and a brief confirmation only when it merely reported something. Busy, cooling-down, older-message, withdrawal and closed-session taps stay quiet-note-only, and a closed session is never activated for a 👍.
-- **修复中文界面自动标题生成误回复正文的问题**：此前界面语言为简体中文且未配置自定义标题提示词时，语言指令会覆盖默认标题系统提示词，导致标题模型把首条消息当作普通对话回复；现改为始终追加在默认标题提示词之后，确保稳定输出简短标题。
-  - EN: Fixed zh-CN auto-title generation replying to the user prompt instead of titling it. Previously, when the UI locale was Simplified Chinese without a custom title prompt, the language directive replaced the base title system prompt so the title model answered the request directly; the directive is now always appended onto the base title prompt.
-- **修复 PTC 模式下误直调工具与 `inspect_image` 缺参崩溃**：为 PTC 预设与 `code-only` 模式的 `run_code` 工具描述补充明确约束，避免模型绕过 `run_code` 直接调用 `generate_image`/`bash`；为 `inspect_image` 补充 `path` 校验与默认 `question` 兜底，并为 provider 文本规范化增加空值保护，修复脚本调用时 `item.text.toWellFormed` 崩溃。
-  - EN: Fixed direct tool calls in PTC mode and `inspect_image` missing-argument crashes. Added explicit `code-only` instructions to the PTC preset and `run_code` description so models invoke tools inside `run_code` instead of calling `generate_image` or `bash` directly; added `path` validation and a default `question` fallback in `inspect_image` alongside provider text guards to prevent `item.text.toWellFormed` crashes.
-
 ## [0.8.3-beta.3] - 2026-12-22
 
 ### 新功能
@@ -217,6 +190,33 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: MCP servers that close during a reconnect are no longer reported as connected, and the crash breaker no longer misses the drop: a close arriving while an attempt is still settling (for example the server answers `tools/list` and drops its stream) is no longer swallowed by the pending reconnect promise. The manager waits for the attempt to settle, removes the connection if it is the one that closed, and re-enters the crash breaker so automatic reconnects stop or continue as the burst limit dictates, and status or wait calls never receive a dead connection.
 - **二级面板的折叠展开按钮不再浮在启动过场或页面标题上**：它回到面板槽自己的显示层，启动过场、对话框与菜单会按正常绘制顺序盖住它；停靠、悬停预览与折叠三态保持同一位置。会话、任务中心、能力中心与 Bot 车道的面板头都让按钮排在首个控件同一行，折叠后页面标题让出前导位置，不再和按钮叠在一起。
   - EN: The second-tier panel fold button no longer floats over the boot splash or page titles. It sits on the panel slot's own layer, so the splash, dialogs and menus cover it normally, and keeps one fixed position across docked, hover-previewed and folded states. Home, Task Center, Capability Center and the bot lane line it up on the first control row, and while folded the page header leaves its leading lane clear so the title starts after the button.
+
+## [0.8.3] - 2026-12-21
+
+### 新功能
+
+- **声明式 GUI 主题插件与分层壁纸**：支持从 `~/.musepi/agent/themes/gui/` 与内置/第三方插件自动发现声明式 JSONC 主题与分层壁纸，支持热重载、一键导入/导出当前主题，以及壁纸可读性遮罩调节。
+  - EN: Declarative GUI theme plugins and layered wallpapers. JSONC themes and layered wallpapers are discovered automatically from `~/.musepi/agent/themes/gui/` and plugins with live hot-reload, one-click import/export of the current theme, and adjustable wallpaper readability scrims.
+- **外观设置滚动悬浮实时预览**：滚动离开顶部外观预览区后，页面顶部自动吸顶呈现紧凑毛玻璃实时预览条，修改下方任意主题、壁纸或输入框配置均可即时看到效果，并支持一键收起与返回顶部。
+  - EN: Sticky live preview dock in Appearance settings. Scrolling past the top hero preview pins a compact liquid-glass live preview bar at the top of the settings pane so theme, wallpaper, and composer changes stay visible in real time, with one-click collapse and jump-to-top controls.
+
+### 改进
+
+- **统一旁路提问与最大化悬浮胶囊输入体验**：旁路提问浮窗支持拖拽定位、固定开关与显隐动效；侧边提问面板与最大化悬浮对话胶囊统一采用与主会话一致的胶囊输入框与消息转录样式。
+  - EN: Unified side-question and maximized floating capsule composers. The floating `/btw` window supports drag repositioning, pin-on-blur, and smooth open/close transitions; the side-question panel and maximized floating capsule now share the main session's pill composer and transcript rendering.
+- **外观预览对齐与目标卡去重**：修复外观顶部预览在胶囊模式下的两行错位并移除多余底边线；Agent 岛目标卡嵌入模式去除重复标题、状态与关闭按钮，补全 Token 用量进度条，消除与收起箭头的按钮重叠。
+  - EN: Accurate capsule preview and deduplicated Agent Island goal card. Fixed the two-row pill composer layout mismatch and stray bottom divider in the Appearance hero preview; the embedded Agent Island goal card drops duplicate title, status, and close controls, adds a token budget progress bar, and eliminates the close/collapse button overlap.
+- **插件市场合集转场与更新反馈优化**：合集卡片展开转场期间延迟焦点并避免大面积模糊重算，减少偶发卡顿与闪烁；从合集内打开第三方插件时正确以合集条目为共享元素起点，插件更新补充过渡动效。
+  - EN: Smoother marketplace collection morphs and plugin update feedback. Collection sheet expansion defers focus and avoids heavy full-viewport backdrop recomputation during the morph to prevent stutter and flicker; opening a plugin from a collection transitions from the collection row itself, and plugin updates show progress animations.
+
+### 修复
+
+- **空闲会话里给最新消息点 👍 会唤醒 Bot 继续处理**：此前没有待答卡时 👍 只留一条安静备注，Bot 不会立刻回应；现在当 👍 新落在最新一条 assistant 消息上、会话 live 且空闲、没有待处理的用户卡片、且距上次反应唤醒超过 30 秒时，安静备注之后还会启动一个隐藏的肯定语义回合——消息在提问或提议做某事时 👍 即同意、请继续，纯粹通知一件事时只简短确认、不要开始新工作。忙碌、冷却内、旧消息、撤回和已关闭的会话维持只记备注、不启回合，已关闭的会话不会为了 👍 被激活。
+  - EN: A 👍 on the newest message now wakes an idle session. With no pending card to settle, 👍 previously left only a quiet note and the bot never answered right away; now, when a newly added 👍 lands on the newest assistant message of a live, idle session with no pending user card and no reaction wake in the last 30 seconds, a hidden affirmative follow-up turn starts after the note — 👍 means yes/go ahead when the message asked or proposed something, and a brief confirmation only when it merely reported something. Busy, cooling-down, older-message, withdrawal and closed-session taps stay quiet-note-only, and a closed session is never activated for a 👍.
+- **修复中文界面自动标题生成误回复正文的问题**：此前界面语言为简体中文且未配置自定义标题提示词时，语言指令会覆盖默认标题系统提示词，导致标题模型把首条消息当作普通对话回复；现改为始终追加在默认标题提示词之后，确保稳定输出简短标题。
+  - EN: Fixed zh-CN auto-title generation replying to the user prompt instead of titling it. Previously, when the UI locale was Simplified Chinese without a custom title prompt, the language directive replaced the base title system prompt so the title model answered the request directly; the directive is now always appended onto the base title prompt.
+- **修复 PTC 模式下误直调工具与 `inspect_image` 缺参崩溃**：为 PTC 预设与 `code-only` 模式的 `run_code` 工具描述补充明确约束，避免模型绕过 `run_code` 直接调用 `generate_image`/`bash`；为 `inspect_image` 补充 `path` 校验与默认 `question` 兜底，并为 provider 文本规范化增加空值保护，修复脚本调用时 `item.text.toWellFormed` 崩溃。
+  - EN: Fixed direct tool calls in PTC mode and `inspect_image` missing-argument crashes. Added explicit `code-only` instructions to the PTC preset and `run_code` description so models invoke tools inside `run_code` instead of calling `generate_image` or `bash` directly; added `path` validation and a default `question` fallback in `inspect_image` alongside provider text guards to prevent `item.text.toWellFormed` crashes.
 
 ## [0.8.2] - 2026-12-17
 

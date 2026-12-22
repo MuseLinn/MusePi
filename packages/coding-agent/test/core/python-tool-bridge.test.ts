@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
+import { isEvalTimeoutControlEvent } from "@musepi/pi-coding-agent/eval/bridge-timeout";
 import {
 	disposePyToolBridge,
 	ensurePyToolBridge,
@@ -105,8 +106,11 @@ describe("Python tool bridge HTTP server", () => {
 		try {
 			const res = await call(info, { session: "err-session", run: "run-err", name: "boom", args: {} });
 			expect(res.status).toBe(200);
-			const body = await res.json();
-			expect(body).toEqual({ ok: false, error: "kapow" });
+			const body = (await res.json()) as { ok: boolean; error?: string };
+			expect(body.ok).toBe(false);
+			// The bridge appends an "Expected signature:" hint so script authors
+			// can correct the call; the tool's own message stays first.
+			expect(body.error).toStartWith("kapow");
 		} finally {
 			unregister();
 		}
@@ -148,8 +152,11 @@ describe("Python tool bridge HTTP server", () => {
 				args: { path: "foo.ts" },
 			});
 			expect(res.status).toBe(200);
-			expect(statusEvents).toHaveLength(1);
-			expect(statusEvents[0]!.op).toBe("read");
+			// timeout-pause/resume are watchdog-control events on the same
+			// channel; production consumers drop them before rendering.
+			const toolEvents = statusEvents.filter(event => !isEvalTimeoutControlEvent(event));
+			expect(toolEvents).toHaveLength(1);
+			expect(toolEvents[0]!.op).toBe("read");
 		} finally {
 			unregister();
 		}

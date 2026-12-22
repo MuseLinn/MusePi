@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "bun:test";
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult } from "@musepi/pi-agent-core";
 import { Settings } from "@musepi/pi-coding-agent/config/settings";
-import { callSessionTool } from "@musepi/pi-coding-agent/eval/js/tool-bridge";
+import { isEvalTimeoutControlEvent } from "@musepi/pi-coding-agent/eval/bridge-timeout";
+import { callSessionTool, type JsStatusEvent } from "@musepi/pi-coding-agent/eval/js/tool-bridge";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
 import { INTENT_FIELD } from "@musepi/pi-wire";
 
@@ -32,6 +33,12 @@ function createSession(tools: AgentTool[]): ToolSession {
 	};
 }
 
+/** Tool-summary status events with watchdog timeout-control events dropped,
+ *  mirroring production consumers (see eval/bridge-timeout.ts). */
+function toolStatusEvents(statuses: Array<Record<string, unknown>>) {
+	return statuses.filter(event => !isEvalTimeoutControlEvent(event as JsStatusEvent));
+}
+
 describe("callSessionTool", () => {
 	it("injects js intent and summarizes text results", async () => {
 		const execute = vi.fn().mockResolvedValue({
@@ -52,14 +59,17 @@ describe("callSessionTool", () => {
 		);
 
 		expect(result).toBe("hello");
+		// The bridge always passes an onUpdate callback for live subcall streaming.
 		expect(execute).toHaveBeenCalledWith(
 			expect.stringMatching(/^js-read-/),
 			{ path: "/tmp/demo.txt", [INTENT_FIELD]: "js prelude" },
 			undefined,
-			undefined,
+			expect.any(Function),
 			undefined,
 		);
-		expect(statuses).toEqual([expect.objectContaining({ op: "read", path: "/tmp/demo.txt", chars: 5 })]);
+		expect(toolStatusEvents(statuses)).toEqual([
+			expect.objectContaining({ op: "read", path: "/tmp/demo.txt", chars: 5 }),
+		]);
 	});
 
 	it("returns structured tool results when details or images are present", async () => {
@@ -102,7 +112,7 @@ describe("callSessionTool", () => {
 			details: { serverName: "demo", mcpToolName: "fail", isError: true },
 			hasError: true,
 		});
-		expect(statuses).toEqual([
+		expect(toolStatusEvents(statuses)).toEqual([
 			expect.objectContaining({
 				op: "mcp__demo_fail",
 				chars: 16,
@@ -132,7 +142,7 @@ describe("callSessionTool", () => {
 			details: undefined,
 			hasError: true,
 		});
-		expect(statuses).toEqual([
+		expect(toolStatusEvents(statuses)).toEqual([
 			expect.objectContaining({
 				op: "custom",
 				chars: 16,
