@@ -205,6 +205,42 @@ class HeroAudioEngine {
 		thock.stop(now + 0.034);
 	}
 
+	/** Crisp, whisper-soft mouse/trackpad click for the virtual pointer. */
+	playPointerClick(): void {
+		if (!soundEnabled()) return;
+		const ctx = this.#ensureCtx();
+		if (!ctx || !this.#foleyMaster || !this.#noiseBuf || ctx.state !== "running") return;
+		const now = ctx.currentTime;
+
+		const noise = ctx.createBufferSource();
+		noise.buffer = this.#noiseBuf;
+		const hp = ctx.createBiquadFilter();
+		hp.type = "highpass";
+		hp.frequency.setValueAtTime(2400, now);
+		const nGain = ctx.createGain();
+		nGain.gain.setValueAtTime(0.0001, now);
+		nGain.gain.linearRampToValueAtTime(0.16, now + 0.0015);
+		nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.014);
+		noise.connect(hp);
+		hp.connect(nGain);
+		nGain.connect(this.#foleyMaster);
+		noise.start(now);
+		noise.stop(now + 0.018);
+
+		const snap = ctx.createOscillator();
+		const sGain = ctx.createGain();
+		snap.type = "sine";
+		snap.frequency.setValueAtTime(1650, now);
+		snap.frequency.exponentialRampToValueAtTime(520, now + 0.016);
+		sGain.gain.setValueAtTime(0.0001, now);
+		sGain.gain.linearRampToValueAtTime(0.11, now + 0.002);
+		sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
+		snap.connect(sGain);
+		sGain.connect(this.#foleyMaster);
+		snap.start(now);
+		snap.stop(now + 0.022);
+	}
+
 	/** Enter thump + airy glide whoosh when the welcome composer docks & sends. */
 	playSendWhoosh(): void {
 		if (!soundEnabled()) return;

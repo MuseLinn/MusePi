@@ -312,10 +312,10 @@ const HERO_RAIL: readonly RailItem[] = [
 ];
 
 const HERO_SCENES: ReadonlyArray<{ id: MockHeroScene; labelKey: TranslationKey; durationMs: number }> = [
-	{ id: "prompt", labelKey: "general.heroScenePrompt", durationMs: 3800 },
-	{ id: "working", labelKey: "general.heroSceneWorking", durationMs: 4400 },
-	{ id: "goal", labelKey: "general.heroSceneGoal", durationMs: 3600 },
-	{ id: "approval", labelKey: "general.heroSceneApproval", durationMs: 4200 },
+	{ id: "prompt", labelKey: "general.heroScenePrompt", durationMs: 4800 },
+	{ id: "working", labelKey: "general.heroSceneWorking", durationMs: 5400 },
+	{ id: "goal", labelKey: "general.heroSceneGoal", durationMs: 4800 },
+	{ id: "approval", labelKey: "general.heroSceneApproval", durationMs: 5400 },
 	{ id: "reply", labelKey: "general.heroSceneReply", durationMs: 5200 },
 ];
 

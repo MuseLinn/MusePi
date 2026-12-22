@@ -125,10 +125,14 @@ function MockAgentIsland({
 	showAvatar = true,
 	heroScene,
 	promptSubmitted = false,
+	openPodId = null,
+	approvalResolved = false,
 }: {
 	showAvatar?: boolean;
 	heroScene?: MockHeroScene;
 	promptSubmitted?: boolean;
+	openPodId?: string | null;
+	approvalResolved?: boolean;
 }): ReactNode {
 	const role = DEFAULT_AGENT_ROLE;
 	const displayName = agentDisplayName(role);
@@ -160,6 +164,7 @@ function MockAgentIsland({
 			});
 			return pod ? [pod] : [];
 		}
+		if (approvalResolved) return [];
 		const pod = approvalsIslandPod({
 			count: 1,
 			approvals: [previewApprovalRequest()],
@@ -169,30 +174,24 @@ function MockAgentIsland({
 			onAlwaysAllow: previewNoop,
 		});
 		return pod ? [pod] : [];
-	}, [heroScene]);
+	}, [heroScene, approvalResolved]);
 
-	const openPodId =
-		heroScene === "working"
-			? "todo"
-			: heroScene === "goal"
-				? "session-goal"
-				: heroScene === "approval"
-					? "approvals"
-					: null;
-
-	useMorphWidth(bodyRef, `hero:${heroScene ?? "static"}:${openPodId ?? ""}`, { maxWidth: 420 });
+	useMorphWidth(bodyRef, `hero:${heroScene ?? "static"}:${openPodId ?? ""}:${approvalResolved ? "1" : "0"}`, {
+		maxWidth: 420,
+	});
 
 	const isIdlePrompt = !heroScene || (heroScene === "prompt" && !promptSubmitted);
+	const waitingApproval = heroScene === "approval" && !approvalResolved;
 	const statusAttr = isIdlePrompt
 		? "idle"
-		: heroScene === "approval"
+		: waitingApproval
 			? "waiting"
 			: heroScene === "reply"
 				? "streaming"
 				: "working";
 	const orbState = isIdlePrompt
 		? "listening"
-		: heroScene === "approval"
+		: waitingApproval
 			? "waiting"
 			: heroScene === "reply"
 				? "composing"
@@ -205,7 +204,7 @@ function MockAgentIsland({
 				? t("general.agentIslandRunningTool", { tool: "bash" })
 				: heroScene === "goal"
 					? t("general.goalStatusActive")
-					: heroScene === "approval"
+					: waitingApproval
 						? t("settings.approvalReviewSuggestedDeny")
 						: t("general.agentIslandWorking");
 
@@ -350,6 +349,8 @@ export function MockComposer({
 	inputStyle = "frame",
 	voiceActive,
 	onVoiceHoldStart,
+	focused = false,
+	sendPressed = false,
 }: {
 	mic?: ReactNode;
 	/** Input-area override; defaults to the localized placeholder. */
@@ -364,6 +365,10 @@ export function MockComposer({
 	voiceActive?: "recording" | "transcribing";
 	/** Callback fired after a stationary long-press inside the preview composer. */
 	onVoiceHoldStart?: () => void;
+	/** Highlight composer border when clicked by the Hero virtual pointer. */
+	focused?: boolean;
+	/** Momentary press highlight when the Hero virtual pointer clicks Send. */
+	sendPressed?: boolean;
 }): ReactNode {
 	const seasonal = useSeasonalTouches();
 	const pill = inputStyle === "pill";
@@ -387,7 +392,9 @@ export function MockComposer({
 			{overlays}
 			{seasonal.enabled && <ComposerSnowCap season={seasonal.activeSeason} />}
 			<div
-				className={`gui-effect-preview-composer gui-composer-frame${pill ? " gui-composer-frame--pill" : ""}`}
+				className={`gui-effect-preview-composer gui-composer-frame${pill ? " gui-composer-frame--pill" : ""}${
+					focused ? " gui-effect-preview-composer--focused" : ""
+				}`}
 				data-composer-form={pill ? "pill" : "frame"}
 			>
 				{seasonal.enabled && <ComposerFrostCorners textLength={0} season={seasonal.activeSeason} />}
@@ -411,7 +418,10 @@ export function MockComposer({
 					<span className="gui-effect-preview-chip">{t("preview statusbar model")}</span>
 					{mic}
 					{!pill && <span className="gui-effect-preview-spacer" />}
-					<span className="gui-effect-preview-send" aria-hidden>
+					<span
+						className={`gui-effect-preview-send${sendPressed ? " gui-effect-preview-send--pressed" : ""}`}
+						aria-hidden
+					>
 						<Icon name="send-plane" className="h-3.5 w-3.5" />
 					</span>
 				</div>
@@ -571,110 +581,257 @@ export function MockConversationPreview({
 	heroAudioOn?: boolean;
 }): ReactNode {
 	const heroPromptText = t("general.heroSampleUserPrompt");
+	const stageRef = useRef<HTMLDivElement | null>(null);
 	const [typedLen, setTypedLen] = useState(0);
 	const [promptSubmitted, setPromptSubmitted] = useState(false);
+	const [composerFocused, setComposerFocused] = useState(false);
+	const [sendPressed, setSendPressed] = useState(false);
+	const [openPodId, setOpenPodId] = useState<string | null>(null);
+	const [approvalResolved, setApprovalResolved] = useState(false);
+	const [denyPressed, setDenyPressed] = useState(false);
 	const [activityRows, setActivityRows] = useState(4);
+	const [pointer, setPointer] = useState<{
+		x: number;
+		y: number;
+		visible: boolean;
+		clicking: boolean;
+		rippleKey: number;
+	}>({ x: 240, y: 210, visible: false, clicking: false, rippleKey: 0 });
 	const audioOnRef = useRef(heroAudioOn);
 	audioOnRef.current = heroAudioOn;
 
-	// Beat 1 (`prompt`): start in welcome empty state (centered composer + greeting),
-	// type the prompt with mechanical keystroke foley, then glide smoothly in one take.
+	// Unified 5-beat choreography with DOM-measured virtual pointer & authentic
+	// ChatView pod behavior (every live-activity pod starts collapsed at null
+	// and expands/collapses only when the virtual pointer clicks its row).
 	useEffect(() => {
-		if (heroScene !== "prompt") {
-			setTypedLen(0);
-			setPromptSubmitted(true);
+		if (!heroScene) {
+			setOpenPodId(null);
+			setPointer(p => (p.visible ? { ...p, visible: false, clicking: false } : p));
 			return;
 		}
-		const total = countGraphemes(heroPromptText);
 		const reduced =
 			typeof window !== "undefined" &&
 			typeof window.matchMedia === "function" &&
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+		const timers: number[] = [];
+		const intervals: number[] = [];
+		const after = (ms: number, fn: () => void): void => {
+			timers.push(window.setTimeout(fn, ms));
+		};
+
+		const moveTo = (
+			selector: string,
+			opts?: { rx?: number; ry?: number; dx?: number; dy?: number },
+		): void => {
+			const stage = stageRef.current;
+			if (!stage) return;
+			const target = stage.querySelector<HTMLElement>(selector);
+			if (!target) return;
+			const sr = stage.getBoundingClientRect();
+			const tr = target.getBoundingClientRect();
+			if (sr.width === 0 || tr.width === 0) return;
+			const x = tr.left - sr.left + tr.width * (opts?.rx ?? 0.5) + (opts?.dx ?? 0);
+			const y = tr.top - sr.top + tr.height * (opts?.ry ?? 0.5) + (opts?.dy ?? 0);
+			setPointer(p => ({ ...p, x, y, visible: true }));
+		};
+
+		const clickNow = (onClick?: () => void): void => {
+			setPointer(p => ({ ...p, visible: true, clicking: true, rippleKey: p.rippleKey + 1 }));
+			if (audioOnRef.current) heroAudio.playPointerClick();
+			onClick?.();
+			after(150, () => setPointer(p => ({ ...p, clicking: false })));
+		};
+
+		// Reset per-beat transient UI flags
+		setComposerFocused(false);
+		setSendPressed(false);
+		setApprovalResolved(false);
+		setDenyPressed(false);
+
 		if (reduced) {
 			setTypedLen(0);
 			setPromptSubmitted(true);
+			setActivityRows(4);
+			setOpenPodId(
+				heroScene === "working"
+					? "todo"
+					: heroScene === "goal"
+						? "session-goal"
+						: heroScene === "approval"
+							? "approvals"
+							: null,
+			);
+			setPointer(p => ({ ...p, visible: false, clicking: false }));
 			return;
 		}
-		setTypedLen(0);
-		setPromptSubmitted(false);
-		let n = 0;
-		const typer = window.setInterval(() => {
-			n = Math.min(total, n + 2);
-			setTypedLen(n);
-			if (audioOnRef.current) heroAudio.playKeystroke();
-			if (n >= total) window.clearInterval(typer);
-		}, 76);
-		const submitTimer = window.setTimeout(() => {
-			window.clearInterval(typer);
+
+		if (heroScene === "prompt") {
+			const total = countGraphemes(heroPromptText);
+			setOpenPodId(null);
 			setTypedLen(0);
+			setPromptSubmitted(false);
+			setActivityRows(4);
+
+			// Enter gently from lower-right, glide onto composer input and click to focus.
+			const stage = stageRef.current;
+			if (stage) {
+				const sr = stage.getBoundingClientRect();
+				setPointer(p => ({
+					...p,
+					x: sr.width * 0.68,
+					y: sr.height * 0.72,
+					visible: true,
+					clicking: false,
+				}));
+			}
+			after(120, () => moveTo(".gui-effect-preview-input", { rx: 0.24, ry: 0.52 }));
+			after(560, () => {
+				clickNow(() => setComposerFocused(true));
+			});
+			after(720, () => {
+				// Drift slightly aside while typing so text stays unobstructed.
+				moveTo(".gui-effect-preview-input", { rx: 0.72, ry: 0.52, dy: 28 });
+				let n = 0;
+				const typer = window.setInterval(() => {
+					n = Math.min(total, n + 2);
+					setTypedLen(n);
+					if (audioOnRef.current) heroAudio.playKeystroke();
+					if (n >= total) window.clearInterval(typer);
+				}, 76);
+				intervals.push(typer);
+			});
+			after(2420, () => moveTo(".gui-effect-preview-send", { rx: 0.5, ry: 0.5 }));
+			after(2880, () => {
+				clickNow(() => {
+					setSendPressed(true);
+					setComposerFocused(false);
+					setTypedLen(0);
+					setPromptSubmitted(true);
+					if (audioOnRef.current) heroAudio.playSendWhoosh();
+				});
+				after(180, () => setSendPressed(false));
+			});
+		} else if (heroScene === "working") {
+			// Authentic ChatView default: todo pod starts collapsed (`openPodId = null`).
 			setPromptSubmitted(true);
-			if (audioOnRef.current) heroAudio.playSendWhoosh();
-		}, 1850);
+			setTypedLen(0);
+			setOpenPodId(null);
+			setActivityRows(1);
+			if (audioOnRef.current) heroAudio.playStepTick(0);
+
+			after(680, () => {
+				setActivityRows(2);
+				if (audioOnRef.current) heroAudio.playStepTick(1);
+				moveTo('.gui-island-pod[data-pod="todo"]', { rx: 0.56, ry: 0.5 });
+			});
+			after(1220, () => {
+				clickNow(() => {
+					setOpenPodId("todo");
+					if (audioOnRef.current) heroAudio.playGlassMorph("working");
+				});
+			});
+			after(1620, () => {
+				setActivityRows(3);
+				if (audioOnRef.current) heroAudio.playStepTick(2);
+			});
+			after(2320, () => {
+				setActivityRows(4);
+				if (audioOnRef.current) heroAudio.playStepTick(3);
+			});
+			after(3720, () => moveTo('.gui-island-pod[data-pod="todo"]', { rx: 0.88, ry: 0.5 }));
+			after(4220, () => {
+				clickNow(() => {
+					setOpenPodId(null);
+					if (audioOnRef.current) heroAudio.playGlassMorph("reply");
+				});
+			});
+		} else if (heroScene === "goal") {
+			// Authentic ChatView default: session-goal pod starts collapsed.
+			setPromptSubmitted(true);
+			setTypedLen(0);
+			setActivityRows(4);
+			setOpenPodId(null);
+
+			after(500, () => moveTo('.gui-island-pod[data-pod="session-goal"]', { rx: 0.56, ry: 0.5 }));
+			after(1040, () => {
+				clickNow(() => {
+					setOpenPodId("session-goal");
+					if (audioOnRef.current) heroAudio.playGlassMorph("goal");
+				});
+			});
+			after(3560, () => moveTo('.gui-island-pod[data-pod="session-goal"]', { rx: 0.88, ry: 0.5 }));
+			after(4060, () => {
+				clickNow(() => {
+					setOpenPodId(null);
+					if (audioOnRef.current) heroAudio.playGlassMorph("reply");
+				});
+			});
+		} else if (heroScene === "approval") {
+			// Authentic ChatView default: approvals pod starts collapsed with warning pulse.
+			setPromptSubmitted(true);
+			setTypedLen(0);
+			setActivityRows(4);
+			setOpenPodId(null);
+			if (audioOnRef.current) heroAudio.playGlassMorph("approval");
+
+			after(520, () => moveTo('.gui-island-pod[data-pod="approvals"]', { rx: 0.56, ry: 0.5 }));
+			after(1060, () => {
+				clickNow(() => setOpenPodId("approvals"));
+			});
+			// Glide to Deny button (matching policy recommendation) and click to resolve.
+			after(3050, () => moveTo(".gui-approval-actions .gui-btn-stop", { rx: 0.5, ry: 0.5 }));
+			after(3660, () => {
+				clickNow(() => setDenyPressed(true));
+				after(180, () => {
+					setDenyPressed(false);
+					setOpenPodId(null);
+					setApprovalResolved(true);
+					if (audioOnRef.current) heroAudio.playGlassMorph("reply");
+				});
+			});
+		} else {
+			// Beat 5 (`reply`): fade virtual pointer away so focus stays on live streaming reply.
+			setPromptSubmitted(true);
+			setTypedLen(0);
+			setActivityRows(4);
+			setOpenPodId(null);
+			setPointer(p => ({ ...p, visible: false, clicking: false }));
+		}
+
 		return () => {
-			window.clearInterval(typer);
-			window.clearTimeout(submitTimer);
+			for (const id of timers) window.clearTimeout(id);
+			for (const id of intervals) window.clearInterval(id);
 		};
 	}, [heroScene, heroPromptText]);
 
-	// Beat 2 (`working`): reveal activity rows one step at a time with synced foley ticks.
-	useEffect(() => {
-		if (heroScene !== "working") {
-			setActivityRows(4);
-			return;
-		}
-		const reduced =
-			typeof window !== "undefined" &&
-			typeof window.matchMedia === "function" &&
-			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		if (reduced) {
-			setActivityRows(4);
-			return;
-		}
-		setActivityRows(1);
-		if (audioOnRef.current) heroAudio.playStepTick(0);
-		const t1 = window.setTimeout(() => {
-			setActivityRows(2);
-			if (audioOnRef.current) heroAudio.playStepTick(1);
-		}, 700);
-		const t2 = window.setTimeout(() => {
-			setActivityRows(3);
-			if (audioOnRef.current) heroAudio.playStepTick(2);
-		}, 1400);
-		const t3 = window.setTimeout(() => {
-			setActivityRows(4);
-			if (audioOnRef.current) heroAudio.playStepTick(3);
-		}, 2100);
-		return () => {
-			window.clearTimeout(t1);
-			window.clearTimeout(t2);
-			window.clearTimeout(t3);
-		};
-	}, [heroScene]);
-
-	// Subtle glass morph foley when the avatar island expands, switches pods, or collapses.
-	useEffect(() => {
-		if (!heroScene || heroScene === "prompt") return;
-		if (audioOnRef.current) heroAudio.playGlassMorph(heroScene);
-	}, [heroScene]);
-
 	const inWelcome = heroScene === "prompt" && !promptSubmitted;
-	const islandExpanded = heroScene === "working" || heroScene === "goal" || heroScene === "approval";
+	const islandExpanded = openPodId !== null;
 	const typingInput =
-		inWelcome && typedLen > 0 ? (
+		inWelcome && (typedLen > 0 || composerFocused) ? (
 			<span className="gui-hero-composer-typing">
-				{sliceGraphemes(heroPromptText, typedLen)}
+				{typedLen > 0 ? sliceGraphemes(heroPromptText, typedLen) : null}
 				<span className="gui-hero-composer-caret" aria-hidden="true" />
 			</span>
 		) : undefined;
 
 	return (
 		<div
+			ref={stageRef}
 			className={`gui-effect-preview${framed ? " gui-effect-preview--session" : ""}${
 				inWelcome ? " gui-effect-preview--welcome" : ""
-			}${islandExpanded ? " gui-effect-preview--island-open" : ""}`}
+			}${islandExpanded ? " gui-effect-preview--island-open" : ""}${
+				denyPressed ? " gui-effect-preview--deny-pressed" : ""
+			}`}
 		>
 			<ThemeWallpaperLayer surface="chat" />
-			<MockAgentIsland showAvatar={showAvatars} heroScene={heroScene} promptSubmitted={promptSubmitted} />
+			<MockAgentIsland
+				showAvatar={showAvatars}
+				heroScene={heroScene}
+				promptSubmitted={promptSubmitted}
+				openPodId={openPodId}
+				approvalResolved={approvalResolved}
+			/>
 			{heroScene && (
 				<div className={`gui-hero-welcome${inWelcome ? "" : " gui-hero-welcome--exit"}`} aria-hidden={!inWelcome}>
 					{showAvatars && <AgentAvatar state="listening" size={38} />}
@@ -714,7 +871,34 @@ export function MockConversationPreview({
 					</>
 				)}
 			</div>
-			{composer ?? <MockComposer inputStyle={inputStyle} input={typingInput} />}
+			{composer ?? (
+				<MockComposer
+					inputStyle={inputStyle}
+					input={typingInput}
+					focused={composerFocused}
+					sendPressed={sendPressed}
+				/>
+			)}
+			{heroScene && (
+				<div
+					className={`gui-hero-pointer${pointer.visible ? " gui-hero-pointer--visible" : ""}${
+						pointer.clicking ? " gui-hero-pointer--clicking" : ""
+					}`}
+					style={{ transform: `translate3d(${pointer.x}px, ${pointer.y}px, 0)` }}
+					aria-hidden="true"
+				>
+					{pointer.rippleKey > 0 && <span key={pointer.rippleKey} className="gui-hero-pointer-ripple" />}
+					<svg className="gui-hero-pointer-svg" viewBox="0 0 20 22" fill="none">
+						<path
+							d="M3.2 2.1L3.2 17.4L7.1 13.7L9.8 19.6L12.3 18.5L9.6 12.6L15.1 12.6L3.2 2.1Z"
+							fill="#18181b"
+							stroke="#ffffff"
+							strokeWidth="1.5"
+							strokeLinejoin="round"
+						/>
+					</svg>
+				</div>
+			)}
 		</div>
 	);
 }
