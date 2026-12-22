@@ -94,12 +94,18 @@ const gifMode = argv.includes("--gif");
 /** Point 1: the stylesheets the renderer links, in the renderer's order. */
 function stylesheetText() {
 	const gui = readFileSync(join(STYLES, "gui.css"), "utf8").replace(/@import\s+"([^"]+)";/g, (_match, name) => {
-		const file =
-			name === "@musepi/client-core/src/styles/liquid-glass.css"
-				? join(CORE_STYLES, "liquid-glass.css")
-				: name.startsWith("./")
-					? join(STYLES, name)
-					: null;
+		let file: string | null = null;
+		if (name.startsWith("@musepi/client-core/")) {
+			file = join(REPO_ROOT, "packages", "client-core", name.slice("@musepi/client-core/".length));
+		} else if (name.startsWith("@musepi/client-")) {
+			const rest = name.slice("@musepi/client-".length);
+			const slash = rest.indexOf("/");
+			if (slash > 0) {
+				file = join(REPO_ROOT, "packages", "client", rest.slice(0, slash), rest.slice(slash + 1));
+			}
+		} else if (name.startsWith("./")) {
+			file = join(STYLES, name);
+		}
 		if (!file || !existsSync(file)) throw new Error(`gui.css imports a missing or unsupported sheet: ${name}`);
 		return readFileSync(file, "utf8");
 	});
