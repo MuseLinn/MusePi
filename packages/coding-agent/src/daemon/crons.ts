@@ -46,7 +46,7 @@ export interface CronSchedule {
 	timezone?: string;
 }
 
-export type CronStatus = "idle" | "running" | "success" | "error";
+export type CronStatus = "idle" | "running" | "success" | "error" | "skipped";
 
 /**
  * What a watch trigger watches. `files` fingerprints name+size+mtime per
@@ -83,8 +83,17 @@ export const CHAT_EVENT_FIELDS = ["from", "channel"] as const;
 export const CHANNEL_EVENT_FIELDS = ["channel", "chat", "sender"] as const;
 /** Named whole-value fields a mail event carries. */
 export const MAIL_EVENT_FIELDS = ["account", "mailbox", "from", "subject"] as const;
-/** Named whole-value fields a git event carries (rakazo parity). */
-export const GIT_EVENT_FIELDS = ["action", "repository", "pull_request", "from", "branch", "result"] as const;
+/** Named whole-value fields a git event carries (rakazo parity + event/label). */
+export const GIT_EVENT_FIELDS = [
+	"event",
+	"action",
+	"repository",
+	"pull_request",
+	"from",
+	"branch",
+	"result",
+	"label",
+] as const;
 /** Regex source cap for event triggers (compiled with the `i` flag). */
 export const ROUTINE_EVENT_REGEX_MAX_LENGTH = 500;
 
@@ -429,6 +438,27 @@ export interface ScheduleCreateSpec {
 	botId?: string;
 }
 
+/**
+ * Zero-token shell preflight attached to a routine (OpenCode AutomationShell
+ * pattern). Runs a fixed shell command before waking the model (`mode: "gate"`)
+ * or instead of waking the model (`mode: "only"`). Event payloads and persisted
+ * state travel on stdin JSON — never interpolated into the command string.
+ */
+export interface CronPreflight {
+	/** Fixed shell command run in the task's cwd. */
+	command: string;
+	/** "gate" (default) wakes the model only when preflight passes; "only" never wakes the model. */
+	mode?: "gate" | "only";
+	/** Max execution duration in ms (clamped 1_000..300_000, default 30_000). */
+	timeoutMs?: number;
+}
+
+export const PREFLIGHT_TIMEOUT_MIN_MS = 1_000;
+export const PREFLIGHT_TIMEOUT_MAX_MS = 300_000;
+export const PREFLIGHT_TIMEOUT_DEFAULT_MS = 30_000;
+export const PREFLIGHT_MAX_COMMAND_LENGTH = 4_000;
+export const PREFLIGHT_MAX_OUTPUT_BYTES = 32 * 1024;
+
 export interface CronTask {
 	id: string;
 	name: string;
@@ -458,6 +488,8 @@ export interface CronTask {
 	 *  conversation; only the notification, the companion bubble and the rail's
 	 *  glow are skipped, so a chatty routine does not become a feed. */
 	silent?: boolean;
+	/** Optional zero-token shell preflight gate or shell-only action. */
+	preflight?: CronPreflight;
 	/**
 	 * @deprecated Legacy owner field, kept readable so an existing crons.json
 	 * keeps working. A record carrying it resolves to
@@ -484,6 +516,8 @@ export interface CronTask {
 		 *  reference point (#W249): the target bot's own posts inside the
 		 *  window after a chat fire never re-fire this task. */
 		lastChatFireAt?: number;
+		/** JSON state persisted across preflight runs (returned as `{ state }` from preflight stdout). */
+		preflightState?: unknown;
 	};
 }
 
@@ -1067,6 +1101,7 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 			? (o.thinkingLevel as CronTask["thinkingLevel"])
 			: undefined,
 		silent: o.silent === true ? true : undefined,
+		preflight: sanitizePreflight(o.preflight),
 		state: (() => {
 			const st = (o.state ?? {}) as Record<string, unknown>;
 			return {
@@ -1080,9 +1115,52 @@ function sanitizeCronTask(t: unknown): CronTask | null {
 				lastChatFireAt: typeof st.lastChatFireAt === "number" ? (st.lastChatFireAt as number) : undefined,
 				watch: sanitizeWatchState(st.watch),
 				mail: sanitizeMailState(st.mail),
+				...(st.preflightState !== undefined && isJsonLiteral(st.preflightState, 0)
+					? { preflightState: st.preflightState }
+					: {}),
 			};
 		})(),
 	};
+}
+
+export function sanitizePreflight(raw: unknown): CronPreflight | undefined {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+	const p = raw as Record<string, unknown>;
+	if (typeof p.command !== "string" || !p.command.trim()) return undefined;
+	const command = p.command.trim();
+	if (command.length > PREFLIGHT_MAX_COMMAND_LENGTH) return undefined;
+	const mode = p.mode === "only" ? "only" : "gate";
+	const timeoutMs =
+		typeof p.timeoutMs === "number" && Number.isFinite(p.timeoutMs)
+			? Math.min(PREFLIGHT_TIMEOUT_MAX_MS, Math.max(PREFLIGHT_TIMEOUT_MIN_MS, Math.round(p.timeoutMs)))
+			: undefined;
+	return {
+		command,
+		...(mode === "only" ? { mode: "only" } : { mode: "gate" }),
+		...(timeoutMs !== undefined ? { timeoutMs } : {}),
+	};
+}
+
+export function validatePreflight(raw: unknown): { ok: boolean; error?: string } {
+	if (raw === undefined || raw === null) return { ok: true };
+	if (typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "preflight must be an object" };
+	const p = raw as Record<string, unknown>;
+	if (typeof p.command !== "string" || !p.command.trim()) {
+		return { ok: false, error: "preflight.command required" };
+	}
+	if (p.command.trim().length > PREFLIGHT_MAX_COMMAND_LENGTH) {
+		return { ok: false, error: `preflight.command too long (> ${PREFLIGHT_MAX_COMMAND_LENGTH})` };
+	}
+	if (p.mode !== undefined && p.mode !== "gate" && p.mode !== "only") {
+		return { ok: false, error: "preflight.mode must be gate | only" };
+	}
+	if (
+		p.timeoutMs !== undefined &&
+		(typeof p.timeoutMs !== "number" || !Number.isFinite(p.timeoutMs) || p.timeoutMs <= 0)
+	) {
+		return { ok: false, error: "preflight.timeoutMs must be a positive number" };
+	}
+	return { ok: true };
 }
 
 /** Well-formed targets only (same shape rules as validateCronTask). */
@@ -1222,8 +1300,15 @@ export function validateCronTask(t: unknown): { ok: boolean; error?: string } {
 	if (!t || typeof t !== "object") return { ok: false, error: "task required" };
 	const o = t as Record<string, unknown>;
 	if (typeof o.name !== "string" || !o.name.trim()) return { ok: false, error: "name required" };
-	if (typeof o.prompt !== "string" || !o.prompt.trim()) return { ok: false, error: "prompt required" };
-	if (o.prompt.length > MAX_PROMPT) return { ok: false, error: `prompt too long (> ${MAX_PROMPT})` };
+	const pfCheck = validatePreflight(o.preflight);
+	if (!pfCheck.ok) return pfCheck;
+	const shellOnly = sanitizePreflight(o.preflight)?.mode === "only";
+	if (!shellOnly && (typeof o.prompt !== "string" || !o.prompt.trim())) {
+		return { ok: false, error: "prompt required" };
+	}
+	if (typeof o.prompt === "string" && o.prompt.length > MAX_PROMPT) {
+		return { ok: false, error: `prompt too long (> ${MAX_PROMPT})` };
+	}
 	// A destination is optional (an older record has none), but a malformed one is
 	// refused rather than stored: a task whose target cannot be read would run
 	// somewhere the editor never showed.
@@ -1292,8 +1377,13 @@ export function mergeCronTask(existing: CronTask | undefined, t: CronTask, now: 
 				// Absent rather than false, so an existing record that never had
 				// the field does not gain one on every save.
 				silent: t.silent === true ? true : undefined,
+				preflight: sanitizePreflight(t.preflight),
 				state: { ...t.state, createdAt: now },
 			};
+	if ("preflight" in t) {
+		merged.preflight = sanitizePreflight(t.preflight);
+	}
+	if (typeof merged.prompt !== "string") merged.prompt = "";
 	if (incomingTriggers) merged.triggers = incomingTriggers;
 	else if (existing) merged.triggers = existing.triggers;
 	// Write-back convergence: a legacy `schedule` key carried in by the
@@ -2058,3 +2148,193 @@ export const defaultWatchDeps: WatchCheckDeps = {
 		return { status: res.status, body: await res.text() };
 	},
 };
+
+export interface PreflightInput {
+	taskId: string;
+	taskName: string;
+	trigger?: string;
+	note?: string;
+	now: number;
+	state: unknown;
+	event?: Record<string, unknown>;
+}
+
+export interface PreflightResult {
+	ok: boolean;
+	/** Whether to proceed and wake the model session (`false` skips model execution). */
+	wake: boolean;
+	/** Optional extra context produced by preflight to prepend to the agent prompt. */
+	promptExtra?: string;
+	/** Optional one-line summary for run history (`skipped` / `only` / `error`). */
+	summary?: string;
+	/** Optional next JSON state persisted onto `task.state.preflightState`. */
+	nextState?: unknown;
+	hasNextState?: boolean;
+	error?: string;
+}
+
+export type PreflightCommandExec = (params: {
+	command: string;
+	cwd: string;
+	stdin: string;
+	timeoutMs: number;
+}) => Promise<{ exitCode: number | null; stdout: string; stderr: string; timedOut?: boolean }>;
+
+function truncateUtf8(text: string, maxBytes: number): string {
+	if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
+	const encoded = Buffer.from(text, "utf8").subarray(0, maxBytes);
+	return `${encoded.toString("utf8")}…`;
+}
+
+export const defaultPreflightExec: PreflightCommandExec = async ({ command, cwd, stdin, timeoutMs }) => {
+	const shellCmd =
+		process.platform === "win32"
+			? [Bun.which("pwsh") ? "pwsh" : "powershell", "-NoProfile", "-Command", command]
+			: ["sh", "-c", command];
+	const proc = Bun.spawn({
+		cmd: shellCmd,
+		cwd,
+		stdin: new TextEncoder().encode(stdin),
+		stdout: "pipe",
+		stderr: "pipe",
+		windowsHide: true,
+	});
+	let timedOut = false;
+	const guard = setTimeout(() => {
+		timedOut = true;
+		try {
+			proc.kill();
+		} catch {
+			// already exited
+		}
+	}, timeoutMs);
+	try {
+		const [exitCode, stdout, stderr] = await Promise.all([
+			proc.exited.catch(() => null),
+			new Response(proc.stdout).text(),
+			new Response(proc.stderr).text(),
+		]);
+		return { exitCode, stdout, stderr, timedOut };
+	} finally {
+		clearTimeout(guard);
+	}
+};
+
+/**
+ * Execute a routine's zero-token shell preflight command.
+ *
+ * Protocol:
+ * - Input JSON (`{ taskId, taskName, trigger, note, now, state, event }`) is fed via stdin.
+ * - Non-zero exit or timeout fails the run without waking the model.
+ * - `mode === "only"`: succeeds with zero model tokens; if stdout is a JSON object with `state`,
+ *   persists it; `summary` comes from `obj.summary` or trimmed stdout.
+ * - `mode === "gate"` (default):
+ *   - If trimmed stdout parses as a JSON object with `typeof wake === "boolean"`, honours `wake`,
+ *     optional `promptExtra`, optional `summary`, and optional `state`.
+ *   - Otherwise: empty stdout ⇒ `wake: false` (skipped, 0 tokens); non-empty stdout ⇒ `wake: true`
+ *     and passes stdout as `Preflight output:\n<stdout>`.
+ */
+export async function runPreflightCommand(
+	preflight: CronPreflight,
+	input: PreflightInput,
+	cwd: string,
+	exec: PreflightCommandExec = defaultPreflightExec,
+): Promise<PreflightResult> {
+	const mode = preflight.mode === "only" ? "only" : "gate";
+	const timeoutMs = preflight.timeoutMs ?? PREFLIGHT_TIMEOUT_DEFAULT_MS;
+	let stdinJson: string;
+	try {
+		stdinJson = JSON.stringify(input);
+	} catch {
+		stdinJson = JSON.stringify({
+			taskId: input.taskId,
+			taskName: input.taskName,
+			trigger: input.trigger,
+			note: input.note,
+			now: input.now,
+		});
+	}
+	try {
+		const res = await exec({ command: preflight.command, cwd, stdin: stdinJson, timeoutMs });
+		const stdout = truncateUtf8(res.stdout.trim(), PREFLIGHT_MAX_OUTPUT_BYTES);
+		const stderr = truncateUtf8(res.stderr.trim(), 2_000);
+		if (res.timedOut) {
+			return { ok: false, wake: false, error: `preflight timed out after ${timeoutMs}ms` };
+		}
+		if (res.exitCode !== 0) {
+			return {
+				ok: false,
+				wake: false,
+				error: stderr || stdout || `preflight exited with code ${res.exitCode ?? "null"}`,
+			};
+		}
+
+		let parsedObj: Record<string, unknown> | null = null;
+		if (stdout.startsWith("{") && stdout.endsWith("}")) {
+			try {
+				const parsed: unknown = JSON.parse(stdout);
+				if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+					parsedObj = parsed as Record<string, unknown>;
+				}
+			} catch {
+				// treat as plain text output
+			}
+		}
+
+		const hasNextState = parsedObj !== null && "state" in parsedObj && isJsonLiteral(parsedObj.state, 0);
+		const nextState = hasNextState ? parsedObj!.state : undefined;
+
+		if (mode === "only") {
+			const summary =
+				typeof parsedObj?.summary === "string" && parsedObj.summary.trim()
+					? parsedObj.summary.trim()
+					: stdout || "preflight completed (0 tokens)";
+			return {
+				ok: true,
+				wake: false,
+				summary: summary.slice(0, 500),
+				...(hasNextState ? { hasNextState: true, nextState } : {}),
+			};
+		}
+
+		if (parsedObj && typeof parsedObj.wake === "boolean") {
+			const promptExtra =
+				typeof parsedObj.promptExtra === "string" && parsedObj.promptExtra.trim()
+					? parsedObj.promptExtra.trim()
+					: undefined;
+			const summary =
+				typeof parsedObj.summary === "string" && parsedObj.summary.trim()
+					? parsedObj.summary.trim().slice(0, 500)
+					: parsedObj.wake
+						? undefined
+						: "preflight skipped (wake=false)";
+			return {
+				ok: true,
+				wake: parsedObj.wake,
+				promptExtra,
+				summary,
+				...(hasNextState ? { hasNextState: true, nextState } : {}),
+			};
+		}
+
+		if (!stdout) {
+			return {
+				ok: true,
+				wake: false,
+				summary: "preflight skipped (empty output)",
+			};
+		}
+
+		return {
+			ok: true,
+			wake: true,
+			promptExtra: `Preflight output:\n${stdout}`,
+		};
+	} catch (err) {
+		return {
+			ok: false,
+			wake: false,
+			error: err instanceof Error ? err.message : String(err),
+		};
+	}
+}

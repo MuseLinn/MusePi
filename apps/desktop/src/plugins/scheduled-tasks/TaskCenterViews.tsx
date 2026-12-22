@@ -64,7 +64,7 @@ export interface TaskCenterTask {
 		| { kind: "webhook"; contains?: string[]; regex?: string; where?: Record<string, string[]> }
 	>;
 	state: {
-		lastStatus?: "idle" | "running" | "success" | "error";
+		lastStatus?: "idle" | "running" | "success" | "error" | "skipped";
 		lastError?: string;
 		nextRunAt?: number;
 	};

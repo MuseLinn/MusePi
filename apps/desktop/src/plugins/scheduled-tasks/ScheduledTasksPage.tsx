@@ -93,6 +93,12 @@ type ScheduleTrigger =
 	| { kind: "git"; contains?: string[]; regex?: string; where?: Record<string, string[]> }
 	| { kind: "webhook"; contains?: string[]; regex?: string; where?: Record<string, string[]> };
 
+interface CronPreflight {
+	command: string;
+	mode?: "gate" | "only";
+	timeoutMs?: number;
+}
+
 interface CronTask {
 	id: string;
 	name: string;
@@ -101,6 +107,8 @@ interface CronTask {
 	/** Epoch ms after which the task stops firing (ended state). */
 	endsAt?: number;
 	prompt: string;
+	/** Optional zero-token shell precheck before waking the model. */
+	preflight?: CronPreflight;
 	cwd: string;
 	/** The bot this routine belongs to; absent = a plain cwd-bound task. */
 	botId?: string;
@@ -115,7 +123,7 @@ interface CronTask {
 	state: {
 		createdAt: number;
 		lastRunAt?: number;
-		lastStatus?: "idle" | "running" | "success" | "error";
+		lastStatus?: "idle" | "running" | "success" | "error" | "skipped";
 		lastError?: string;
 		lastSessionId?: string;
 		/** What the most recent run last said, recorded by the daemon. */
@@ -179,7 +187,7 @@ function seedTask(task: CronTask): CronTask {
 		});
 		return cloneFilter(t);
 	});
-	return { ...task, triggers };
+	return { ...task, triggers, ...(task.preflight ? { preflight: { ...task.preflight } } : {}) };
 }
 
 interface CronRun {
@@ -445,6 +453,7 @@ const STATUS_CLASS: Record<string, string> = {
 	success: "gui-cron-status--ok",
 	error: "gui-cron-status--err",
 	running: "gui-cron-status--run",
+	skipped: "gui-cron-status--skip",
 };
 
 export function ScheduledTasksPage({
@@ -1230,6 +1239,20 @@ export function ScheduledTasksPage({
 									</label>
 									<span>{t("settings.scheduledEnabled")}</span>
 								</div>
+								{selected.preflight?.command && (
+									<div className="gui-scheduled-detail-prompt" data-cron-detail-preflight="">
+										<span className="gui-scheduled-detail-status-key">
+											{t("settings.scheduledPreflight")} (
+											{selected.preflight.mode === "only"
+												? t("settings.scheduledPreflightModeOnly")
+												: t("settings.scheduledPreflightModeGate")}
+											)
+										</span>
+										<p className="gui-scheduled-detail-prompt-text">
+											<code>{selected.preflight.command}</code>
+										</p>
+									</div>
+								)}
 								<div className="gui-scheduled-detail-prompt">
 									<span className="gui-scheduled-detail-status-key">{t("settings.scheduledPrompt")}</span>
 									<p className="gui-scheduled-detail-prompt-text">{selected.prompt || "—"}</p>
@@ -1777,6 +1800,14 @@ export function CronEditor({
 	const [chatContainsText, setChatContainsText] = useState("");
 	const [chatChannel, setChatChannel] = useState("");
 	const [models, setModels] = useState<Array<{ id: string; provider: string; name?: string }>>([]);
+	const [wbWebhook, setWbWebhook] = useState<{
+		secret: string | null;
+		url: string | null;
+		path: string;
+		githubPath: string;
+	} | null>(null);
+	const [wbWebhookRevealed, setWbWebhookRevealed] = useState(false);
+	const [wbWebhookBusy, setWbWebhookBusy] = useState(false);
 	// DialogFrame stays mounted so it can play its exit animation, so this
 	// editor outlives a close and its `useState` seed only runs once. Every
 	// open hands in a NEW task object (a template, a fresh draft, an edit
@@ -1852,6 +1883,33 @@ export function CronEditor({
 			alive = false;
 		};
 	}, [rpc]);
+
+	const isBotOwned = Boolean(draft.botId || draft.create?.botId);
+	const hasInboundWebhook = triggers.some(tr => tr.kind === "webhook" || tr.kind === "git");
+	const isShellOnly = Boolean(draft.preflight?.command?.trim() && draft.preflight?.mode === "only");
+
+	useEffect(() => {
+		if (!open || !rpc || isBotOwned || !hasInboundWebhook) return;
+		let alive = true;
+		void rpc
+			.request("cron.webhookSecret")
+			.then(res => {
+				if (!alive) return;
+				const r = res as { secret?: string | null; url?: string | null; path?: string; githubPath?: string } | null;
+				if (r) {
+					setWbWebhook({
+						secret: r.secret ?? null,
+						url: r.url ?? null,
+						path: r.path ?? "/api/v1/workbench/webhook",
+						githubPath: r.githubPath ?? "/api/v1/workbench/github",
+					});
+				}
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [open, rpc, isBotOwned, hasInboundWebhook]);
 
 	// Cron next-run preview: computed by the daemon's own parser via
 	// cron.nextRuns (timezone + idle-window semantics included) so the
@@ -1951,7 +2009,7 @@ export function CronEditor({
 									/>
 								</div>
 								<div className="gui-cron-field">
-									<CronLabel htmlFor={`${fieldId}-prompt`} required>
+									<CronLabel htmlFor={`${fieldId}-prompt`} required={!isShellOnly}>
 										{t("settings.scheduledPrompt")}
 									</CronLabel>
 									<textarea
@@ -1961,9 +2019,88 @@ export function CronEditor({
 										value={draft.prompt}
 										onChange={e => patch({ prompt: e.target.value })}
 										placeholder={t("settings.scheduledPromptPlaceholder")}
-										aria-required="true"
+										aria-required={!isShellOnly}
 									/>
 								</div>
+								<Disclosure
+									className="gui-cron-field"
+									summaryClassName="gui-cron-label"
+									defaultOpen={Boolean(draft.preflight?.command?.trim())}
+									summary={t("settings.scheduledPreflight")}
+								>
+									<div className="gui-cron-field" style={{ marginTop: 6 }}>
+										<input
+											id={`${fieldId}-preflight-cmd`}
+											className="gui-task-input"
+											data-cron-preflight-command=""
+											value={draft.preflight?.command ?? ""}
+											onChange={e => {
+												const command = e.target.value;
+												patch({
+													preflight: command
+														? {
+																command,
+																mode: draft.preflight?.mode ?? "gate",
+																...(draft.preflight?.timeoutMs
+																	? { timeoutMs: draft.preflight.timeoutMs }
+																	: {}),
+															}
+														: undefined,
+												});
+											}}
+											placeholder={t("settings.scheduledPreflightCommandPlaceholder")}
+											aria-label={t("settings.scheduledPreflightCommand")}
+										/>
+										{draft.preflight?.command?.trim() && (
+											<div className="gui-cron-field-row" style={{ marginTop: 6 }}>
+												<div className="gui-cron-field">
+													<span className="gui-cron-label">{t("settings.scheduledPreflightMode")}</span>
+													<GuiSelect
+														className="gui-settings-select"
+														value={draft.preflight.mode ?? "gate"}
+														onChange={v =>
+															patch({
+																preflight: { ...draft.preflight!, mode: v as "gate" | "only" },
+															})
+														}
+														ariaLabel={t("settings.scheduledPreflightMode")}
+														options={[
+															{ value: "gate", label: t("settings.scheduledPreflightModeGate") },
+															{ value: "only", label: t("settings.scheduledPreflightModeOnly") },
+														]}
+													/>
+												</div>
+												<div className="gui-cron-field">
+													<CronLabel htmlFor={`${fieldId}-preflight-timeout`}>
+														{t("settings.scheduledPreflightTimeout")}
+													</CronLabel>
+													<input
+														id={`${fieldId}-preflight-timeout`}
+														className="gui-task-input"
+														type="number"
+														min={1}
+														max={300}
+														data-cron-preflight-timeout=""
+														value={Math.round((draft.preflight.timeoutMs ?? 30_000) / 1000)}
+														onChange={e => {
+															const sec = Number(e.target.value);
+															patch({
+																preflight: {
+																	...draft.preflight!,
+																	timeoutMs:
+																		Number.isFinite(sec) && sec > 0
+																			? Math.min(300, Math.max(1, Math.round(sec))) * 1000
+																			: undefined,
+																},
+															});
+														}}
+													/>
+												</div>
+											</div>
+										)}
+										<span className="gui-cron-hint">{t("settings.scheduledPreflightHint")}</span>
+									</div>
+								</Disclosure>
 							</section>
 							<section className="gui-cron-section" data-cron-section="run">
 								<div className="gui-cron-section-head">
@@ -3053,48 +3190,202 @@ export function CronEditor({
 													aria-label={t("settings.scheduledChatContains")}
 												/>
 											</div>
-											<div className="gui-cron-field">
-												<CronLabel htmlFor={`${fieldId}-inbound-regex`}>
-													{t("settings.scheduledChannelRegex")}
-												</CronLabel>
-												<input
-													id={`${fieldId}-inbound-regex`}
-													className="gui-task-input"
-													data-cron-inbound-regex-edit=""
-													value={sel.regex ?? ""}
-													onChange={e =>
-														patchTriggerAt(triggers.indexOf(sel), {
-															...sel,
-															regex: e.target.value.trim() || undefined,
-														})
-													}
-												/>
-											</div>
-											{sel.kind === "git" && (
-												<div className="gui-cron-field-grid">
-													{(
-														["action", "repository", "pull_request", "from", "branch", "result"] as const
-													).map(field => (
-														<div className="gui-cron-field" key={field}>
-															<CronLabel htmlFor={`${fieldId}-git-${field}`}>{field}</CronLabel>
-															<input
-																id={`${fieldId}-git-${field}`}
-																className="gui-task-input"
-																data-cron-git-where={field}
-																value={sel.where?.[field]?.[0] ?? ""}
-																onChange={e => {
-																	const value = e.target.value;
-																	const where = { ...(sel.where ?? {}) };
-																	if (value.trim()) where[field] = [value.trim()];
-																	else delete where[field];
-																	patchTriggerAt(triggers.indexOf(sel), {
-																		...sel,
-																		where: Object.keys(where).length > 0 ? where : undefined,
-																	});
-																}}
-															/>
+											<Disclosure
+												className="gui-cron-field"
+												summaryClassName="gui-cron-label"
+												defaultOpen={Boolean(sel.regex || (sel.where && Object.keys(sel.where).length > 0))}
+												summary={t("settings.scheduledAdvancedFilters")}
+											>
+												<div className="gui-cron-field" style={{ marginTop: 6 }}>
+													<CronLabel htmlFor={`${fieldId}-inbound-regex`}>
+														{t("settings.scheduledChannelRegex")}
+													</CronLabel>
+													<input
+														id={`${fieldId}-inbound-regex`}
+														className="gui-task-input"
+														data-cron-inbound-regex-edit=""
+														value={sel.regex ?? ""}
+														onChange={e =>
+															patchTriggerAt(triggers.indexOf(sel), {
+																...sel,
+																regex: e.target.value.trim() || undefined,
+															})
+														}
+													/>
+												</div>
+												{sel.kind === "git" && (
+													<div className="gui-cron-field-grid" style={{ marginTop: 6 }}>
+														{(
+															[
+																"event",
+																"action",
+																"repository",
+																"pull_request",
+																"from",
+																"branch",
+																"result",
+																"label",
+															] as const
+														).map(field => (
+															<div className="gui-cron-field" key={field}>
+																<CronLabel htmlFor={`${fieldId}-git-${field}`}>{field}</CronLabel>
+																<input
+																	id={`${fieldId}-git-${field}`}
+																	className="gui-task-input"
+																	data-cron-git-where={field}
+																	value={sel.where?.[field]?.[0] ?? ""}
+																	onChange={e => {
+																		const value = e.target.value;
+																		const where = { ...(sel.where ?? {}) };
+																		if (value.trim()) where[field] = [value.trim()];
+																		else delete where[field];
+																		patchTriggerAt(triggers.indexOf(sel), {
+																			...sel,
+																			where: Object.keys(where).length > 0 ? where : undefined,
+																		});
+																	}}
+																/>
+															</div>
+														))}
+													</div>
+												)}
+											</Disclosure>
+											{!isBotOwned && rpc && wbWebhook && (
+												<div className="gui-cron-field" data-cron-workbench-webhook="">
+													<span className="gui-cron-label">{t("settings.scheduledWorkbenchWebhook")}</span>
+													{wbWebhook.url && (
+														<div className="gui-cron-hint" data-cron-workbench-webhook-endpoint="">
+															{t("settings.scheduledWebhookEndpoint")}:{" "}
+															<code>
+																{wbWebhook.url}
+																{sel.kind === "git" ? wbWebhook.githubPath : wbWebhook.path}
+															</code>
 														</div>
-													))}
+													)}
+													{wbWebhook.secret ? (
+														<div
+															style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}
+														>
+															<div className="gui-cron-hint">
+																{t("settings.scheduledWebhookSecret")}:{" "}
+																<code data-cron-workbench-webhook-secret="">
+																	{wbWebhookRevealed ? wbWebhook.secret : "••••••••••••"}
+																</code>
+															</div>
+															<div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+																<button
+																	type="button"
+																	className="gui-btn gui-btn--sm"
+																	onClick={() => setWbWebhookRevealed(v => !v)}
+																>
+																	{wbWebhookRevealed
+																		? t("settings.scheduledWebhookHide")
+																		: t("settings.scheduledWebhookReveal")}
+																</button>
+																<button
+																	type="button"
+																	className="gui-btn gui-btn--sm"
+																	onClick={() =>
+																		void navigator.clipboard
+																			?.writeText(wbWebhook.secret ?? "")
+																			.catch(() => {})
+																	}
+																>
+																	{t("settings.scheduledWebhookCopy")}
+																</button>
+																<button
+																	type="button"
+																	className="gui-btn gui-btn--sm"
+																	disabled={wbWebhookBusy}
+																	onClick={() => {
+																		setWbWebhookBusy(true);
+																		void rpc
+																			.request("cron.webhookSecretRotate")
+																			.then(res => {
+																				const r = res as {
+																					secret?: string;
+																					url?: string | null;
+																				} | null;
+																				if (r?.secret) {
+																					setWbWebhook(prev =>
+																						prev
+																							? {
+																									...prev,
+																									secret: r.secret!,
+																									url: r.url ?? prev.url,
+																								}
+																							: prev,
+																					);
+																					setWbWebhookRevealed(true);
+																				}
+																			})
+																			.catch(() => {})
+																			.finally(() => setWbWebhookBusy(false));
+																	}}
+																>
+																	{t("settings.scheduledWebhookRotate")}
+																</button>
+																<button
+																	type="button"
+																	className="gui-btn gui-btn--sm"
+																	disabled={wbWebhookBusy}
+																	onClick={() => {
+																		setWbWebhookBusy(true);
+																		void rpc
+																			.request("cron.webhookSecretRevoke")
+																			.then(() => {
+																				setWbWebhook(prev =>
+																					prev ? { ...prev, secret: null } : prev,
+																				);
+																				setWbWebhookRevealed(false);
+																			})
+																			.catch(() => {})
+																			.finally(() => setWbWebhookBusy(false));
+																	}}
+																>
+																	{t("settings.scheduledWebhookRevoke")}
+																</button>
+															</div>
+														</div>
+													) : (
+														<div style={{ marginTop: 4 }}>
+															<button
+																type="button"
+																className="gui-btn gui-btn--sm"
+																disabled={wbWebhookBusy}
+																onClick={() => {
+																	setWbWebhookBusy(true);
+																	void rpc
+																		.request("cron.webhookSecretRotate")
+																		.then(res => {
+																			const r = res as {
+																				secret?: string;
+																				url?: string | null;
+																			} | null;
+																			if (r?.secret) {
+																				setWbWebhook(prev =>
+																					prev
+																						? {
+																								...prev,
+																								secret: r.secret!,
+																								url: r.url ?? prev.url,
+																							}
+																						: prev,
+																				);
+																				setWbWebhookRevealed(true);
+																			}
+																		})
+																		.catch(() => {})
+																		.finally(() => setWbWebhookBusy(false));
+																}}
+															>
+																{t("settings.scheduledWebhookIssue")}
+															</button>
+														</div>
+													)}
+													<span className="gui-cron-hint">
+														{t("settings.scheduledWorkbenchWebhookHint")}
+													</span>
 												</div>
 											)}
 										</>
@@ -3370,7 +3661,9 @@ export function CronEditor({
 					<button
 						type="button"
 						className="gui-btn gui-btn--primary gui-scheduled-new"
-						disabled={busy || !draft.name.trim() || !draft.prompt.trim() || !triggersValid(triggers)}
+						disabled={
+							busy || !draft.name.trim() || (!isShellOnly && !draft.prompt.trim()) || !triggersValid(triggers)
+						}
 						onClick={() => {
 							const cleaned = triggers.map(trigger => {
 								if (trigger.kind === "chat") {
@@ -3396,7 +3689,15 @@ export function CronEditor({
 										: undefined;
 								return { ...trigger, schedule: { ...trigger.schedule, idleWindow: clean } };
 							});
-							onSave({ ...draft, triggers: cleaned });
+							const preflightCmd = draft.preflight?.command.trim();
+							const cleanedPreflight = preflightCmd
+								? {
+										command: preflightCmd,
+										mode: draft.preflight?.mode ?? "gate",
+										...(draft.preflight?.timeoutMs ? { timeoutMs: draft.preflight.timeoutMs } : {}),
+									}
+								: undefined;
+							onSave({ ...draft, triggers: cleaned, preflight: cleanedPreflight });
 						}}
 					>
 						{t("general.save")}

@@ -940,7 +940,11 @@ export function createSubagentSettings(
 	// (injected after session creation) when one exists. Without a UI the child
 	// would fail closed on the first prompt, so `inherit` falls back to yolo.
 	// `task.approvalMode: yolo` keeps the historical headless behavior.
-	const inheritedApprovalMode = (baseSettings.get("tools.approvalMode") ?? "yolo") as "always-ask" | "write" | "yolo";
+	const inheritedApprovalMode = (baseSettings.get("tools.approvalMode") ?? "yolo") as
+		| "always-ask"
+		| "write"
+		| "review"
+		| "yolo";
 	const subagentApprovalMode =
 		baseSettings.get("task.approvalMode") === "yolo" || !parentHasUI ? "yolo" : inheritedApprovalMode;
 	return Settings.isolated(

@@ -1,13 +1,16 @@
 import { type } from "@musepi/musepi-type";
 import { prompt } from "@musepi/pi-utils";
 import {
+	type CronPreflight,
 	type CronSchedule,
 	type CronTask,
 	describeTarget,
 	isCronTaskEnded,
 	parseCronTriggers,
 	type ScheduleTrigger,
+	sanitizePreflight,
 	targetOf,
+	validatePreflight,
 } from "../daemon/crons";
 import type { AgendaItem, CalendarFeed } from "../daemon/services/agenda-service";
 
@@ -55,6 +58,7 @@ const scheduleTaskSchema = type({
 			"list",
 			"toggle",
 			"runNow",
+			"delete",
 			"agenda_list",
 			"agenda_add",
 			"agenda_toggle",
@@ -62,7 +66,7 @@ const scheduleTaskSchema = type({
 			"agenda_event_upsert",
 		)
 		.describe(
-			'"create" adds or updates a scheduled task, "list" shows tasks, "toggle" enables/disables a task, "runNow" runs one immediately; "agenda_list" reads calendar agenda items & external calendar events, "agenda_add" adds/updates a personal agenda item, "agenda_toggle" marks an agenda item done/undone, "agenda_delete" removes an agenda item, "agenda_event_upsert" creates/updates an event on a writable CalDAV calendar',
+			'"create" adds or updates a scheduled task, "list" shows tasks, "toggle" enables/disables a task, "runNow" runs one immediately, "delete" permanently removes a task; "agenda_list" reads calendar agenda items & external calendar events, "agenda_add" adds/updates a personal agenda item, "agenda_toggle" marks an agenda item done/undone, "agenda_delete" removes an agenda item, "agenda_event_upsert" creates/updates an event on a writable CalDAV calendar',
 		),
 	"name?": type("string").describe('Task name, shown in the task center (required for action="create")'),
 	"title?": type("string").describe("Agenda item or calendar event title"),
@@ -98,6 +102,17 @@ const scheduleTaskSchema = type({
 		.describe(
 			'Where each run lands. "this_chat" keeps adding turns to THIS conversation (default: a routine that reports back here); "new_once" opens one conversation for the task and reuses it; "new" opens a fresh one each run',
 		),
+	"preflight?": type({
+		command: type("string").describe(
+			"Fixed shell command run with 0 model tokens before waking the agent (event + state JSON arrive on stdin)",
+		),
+		"mode?": type
+			.enumerated("gate", "only")
+			.describe(
+				'"gate" (default) wakes the model only when preflight outputs text or {"wake":true}; "only" runs the shell command without ever waking the model',
+			),
+		"timeoutMs?": type("number").describe("Optional timeout in ms (1000..300000, default 30000)"),
+	}).describe("Optional zero-token shell preflight gate or shell-only action"),
 });
 
 /**
@@ -126,12 +141,16 @@ export interface ScheduledTaskHandle {
 		target?: ScheduleTargetChoice;
 		/** The calling conversation, used when `target` is `this_chat`. */
 		sessionId?: string;
+		/** Optional zero-token shell preflight gate or shell-only action. */
+		preflight?: CronPreflight;
 	}): Promise<CronTask>;
 	list(): Promise<CronTask[]>;
 	/** Enable/disable one task; omitted `enabled` flips the current state. */
 	toggle(id: string, enabled?: boolean): Promise<CronTask>;
 	/** Fire one occurrence now (fire-and-forget, source label `manual`). */
 	runNow(id: string): Promise<CronTask>;
+	/** Permanently remove one task without deleting its conversation history. */
+	delete?(id: string): Promise<CronTask | void>;
 	/** Current workspace, used when the call omits `cwd`. */
 	defaultCwd(): string;
 	/** Optional personal calendar agenda & subscribed ICS feeds bridge. */
@@ -166,6 +185,7 @@ interface ScheduleTaskDetails {
 		| "list"
 		| "toggle"
 		| "runNow"
+		| "delete"
 		| "agenda_list"
 		| "agenda_add"
 		| "agenda_toggle"
@@ -281,6 +301,9 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 		const a = (args ?? {}) as { action?: string };
 		// Listing tasks or reading calendar agenda/feeds is harmless.
 		if (a.action === "list" || a.action === "agenda_list") return { tier: "read" };
+		if (a.action === "delete") {
+			return { tier: "write", reason: "Permanently deletes a scheduled task from the task center." };
+		}
 		if (a.action?.startsWith("agenda_")) {
 			return { tier: "write", reason: "Modifies personal calendar agenda items in the task center." };
 		}
@@ -295,8 +318,10 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 			time?: string;
 			schedule?: CronSchedule;
 			triggers?: unknown;
+			preflight?: { command?: string; mode?: string; timeoutMs?: number };
 		};
 		const lines = [`Action: ${a.action ?? "create"}`];
+		if ((a as { id?: string }).id) lines.push(`ID: ${(a as { id?: string }).id}`);
 		if (a.name) lines.push(`Name: ${a.name}`);
 		if (a.title) lines.push(`Title: ${a.title}`);
 		if (a.date) lines.push(`Date: ${a.date}${a.time ? ` ${a.time}` : ""}`);
@@ -305,10 +330,14 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 			const parsed = parseCronTriggers(a.triggers);
 			if ("triggers" in parsed) lines.push(`Triggers: ${describeCronTriggers(parsed.triggers)}`);
 		}
+		if (a.preflight?.command?.trim()) {
+			const mode = a.preflight.mode === "only" ? "shell-only (0 tokens)" : "gate (0-token precheck)";
+			lines.push(`Preflight (${mode}): ${a.preflight.command.trim()}`);
+		}
 		return lines;
 	},
 	description: prompt.render(
-		"Create or list scheduled tasks and manage personal calendar agenda items / read subscribed ICS calendar events in the desktop 任务中心 (Task Center). Use `create`/`list`/`toggle`/`runNow` for automated agent routines; use `agenda_list`/`agenda_add`/`agenda_toggle`/`agenda_delete` for user to-dos, reminders, and checking calendar events. A routine can be time-driven (`schedule`) or event-driven: `watch` (files/command/tool/http content changes), `chat` (bot room messages), `channel` (incoming Telegram/Discord/Feishu/WeChat messages), `mail` (new mail in a mailbox), `git`/`webhook` (verified webhook deliveries).",
+		"Create, update, list, toggle, run, or delete scheduled tasks and manage personal calendar agenda items / read subscribed ICS calendar events in the desktop 任务中心 (Task Center). Use `create`/`list`/`toggle`/`runNow`/`delete` for automated agent routines; use `agenda_list`/`agenda_add`/`agenda_toggle`/`agenda_delete` for user to-dos, reminders, and checking calendar events. A routine can be time-driven (`schedule`) or event-driven: `watch` (files/command/tool/http content changes), `chat` (bot room messages), `channel` (incoming Telegram/Discord/Feishu/WeChat messages), `mail` (new mail in a mailbox), `git`/`webhook` (verified webhook deliveries).",
 	),
 	parameters: scheduleTaskSchema,
 	async execute(_toolCallId, params, _onUpdate, ctx) {
@@ -537,7 +566,7 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 			}
 		}
 
-		if (params.action === "toggle" || params.action === "runNow") {
+		if (params.action === "toggle" || params.action === "runNow" || params.action === "delete") {
 			const id = params.id?.trim();
 			if (!id) {
 				return {
@@ -547,6 +576,21 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 				};
 			}
 			try {
+				if (params.action === "delete") {
+					if (!handle.delete) {
+						return {
+							content: [{ type: "text", text: "Deleting scheduled tasks is unavailable in this daemon." }],
+							details: { action: "delete" },
+							isError: true,
+						};
+					}
+					const removed = await handle.delete(id);
+					const label = removed ? `"${removed.name}" (${removed.id})` : `(${id})`;
+					return {
+						content: [{ type: "text", text: `Deleted scheduled task ${label}.` }],
+						details: { action: "delete", taskId: id },
+					};
+				}
 				if (params.action === "toggle") {
 					const task = await handle.toggle(id, params.enabled);
 					const ended = isCronTaskEnded(task, Date.now());
@@ -572,11 +616,12 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 					details: { action: "runNow", taskId: task.id },
 				};
 			} catch (error) {
+				const verb = params.action === "toggle" ? "toggle" : params.action === "delete" ? "delete" : "run";
 				return {
 					content: [
 						{
 							type: "text",
-							text: `Could not ${params.action === "toggle" ? "toggle" : "run"} the task: ${error instanceof Error ? error.message : String(error)}`,
+							text: `Could not ${verb} the task: ${error instanceof Error ? error.message : String(error)}`,
 						},
 					],
 					details: { action: params.action },
@@ -587,10 +632,24 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 
 		// action === "create"
 		const name = params.name?.trim();
-		const taskPrompt = params.prompt?.trim();
-		if (!name || !taskPrompt) {
+		const pfCheck = validatePreflight(params.preflight);
+		if (!pfCheck.ok) {
 			return {
-				content: [{ type: "text", text: "`name` and `prompt` are required to create a scheduled task." }],
+				content: [{ type: "text", text: `Invalid preflight: ${pfCheck.error}` }],
+				details: { action: "create" },
+				isError: true,
+			};
+		}
+		const preflight = sanitizePreflight(params.preflight);
+		const taskPrompt = params.prompt?.trim() ?? "";
+		if (!name || (!taskPrompt && preflight?.mode !== "only")) {
+			return {
+				content: [
+					{
+						type: "text",
+						text: "`name` and `prompt` are required to create a scheduled task (prompt may be omitted when preflight.mode is 'only').",
+					},
+				],
 				details: { action: "create" },
 				isError: true,
 			};
@@ -638,6 +697,7 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 				// Defaults to this chat: "every night at 22:00" said to an agent
 				// means "and tell me here", not "start a stranger conversation".
 				target: params.target ?? "this_chat",
+				...(preflight ? { preflight } : {}),
 			});
 			const summary = describeCronTriggers(task.triggers);
 			const next = task.state.nextRunAt;
@@ -645,6 +705,7 @@ export const scheduleTaskTool: CustomTool<typeof scheduleTaskSchema, ScheduleTas
 				`Scheduled task "${task.name}" ${params.id ? "updated" : "created"}.`,
 				`- id: ${task.id}`,
 				`- schedule: ${summary}`,
+				...(task.preflight ? [`- preflight (${task.preflight.mode ?? "gate"}): ${task.preflight.command}`] : []),
 				next ? `- next run: ${new Date(next).toLocaleString()}` : "- next run: not scheduled (disabled)",
 				...(task.endsAt !== undefined ? [`- ends: ${new Date(task.endsAt).toLocaleString()}`] : []),
 				...((task.create?.botId ?? task.botId) ? [`- bot: ${task.create?.botId ?? task.botId}`] : []),

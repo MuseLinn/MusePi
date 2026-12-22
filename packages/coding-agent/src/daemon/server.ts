@@ -156,7 +156,11 @@ import {
 } from "../session/foreign-session-import";
 import type { ForeignSessionInfo, ForeignSessionSource } from "../session/foreign-session-store";
 import { importedRecord, loadImportLedger, recordImportedSession } from "../session/import-ledger";
-import { SKILL_PROMPT_MESSAGE_TYPE } from "../session/messages";
+import {
+	hasUiBlockRepairSignature,
+	SKILL_PROMPT_MESSAGE_TYPE,
+	UI_BLOCK_REPAIR_MESSAGE_TYPE,
+} from "../session/messages";
 import { botAgentFacts, groupAgentFacts, isBotHeader, sessionKindOf, sessionOwnerOf } from "../session/session-kind";
 import { executeAcpBuiltinSlashCommand } from "../slash-commands/acp-builtins";
 import { lookupBuiltinSlashCommand } from "../slash-commands/builtin-registry";
@@ -169,8 +173,10 @@ import { parseConfiguredThinkingLevel } from "../thinking";
 import type { CollabToolHandle } from "../tools/collab";
 import {
 	DEFAULT_IMAGE_MODELS,
+	extractCustomMediaProvidersFromModelsConfig,
 	getExtensionMediaProviders,
 	IMAGE_PROVIDER_CHOICES,
+	mergeCustomMediaProviders,
 	parseCustomMediaProviders,
 	VIDEO_PROVIDER_CHOICES,
 } from "../tools/image-providers";
@@ -499,7 +505,12 @@ import { UpdateAdmissionLock } from "./update-admission";
 import { summarizeUpdateTasks } from "./update-tasks";
 import { mcpWatchToolPort } from "./watch-tool-port";
 import type { WebRouteRegistry } from "./web-routes";
-import { startBotWebhookServer } from "./webhook-server";
+import {
+	readWorkbenchWebhookSecret,
+	revokeWorkbenchWebhookSecret,
+	rotateWorkbenchWebhookSecret,
+	startBotWebhookServer,
+} from "./webhook-server";
 import { type DaemonWsHandle, startDaemonWs } from "./ws-transport";
 
 export type {
@@ -619,14 +630,15 @@ export class DaemonServer {
 	}
 
 	/** A verified inbound delivery from the webhook listener: fire the
-	 *  bot's matching routines through the schedule service (the one
-	 *  occurrence path). */
+	 *  bot's (or workbench's when `botId` is omitted) matching routines through
+	 *  the schedule service (the one occurrence path). */
 	deliverRoutineInbound(input: {
-		botId: string;
+		botId?: string;
 		kind: "git" | "webhook";
 		event: InboundEventLike;
 		note: string;
 		promptExtra: string;
+		eventPayload?: Record<string, unknown>;
 	}): string[] {
 		return this.#services.get<ScheduleService>("schedule").deliverInbound(input);
 	}
@@ -5410,6 +5422,45 @@ export class DaemonServer {
 				});
 				return { accepted: true };
 			}
+			case "session.uiRepair": {
+				const p = (params ?? {}) as {
+					sessionId: string;
+					text: string;
+					auto?: boolean;
+					signature?: string;
+				};
+				const trimmed = typeof p.text === "string" ? p.text.trim() : "";
+				if (!trimmed) return { accepted: false };
+				this.#updateAdmission.assertAdmitted();
+				const live = this.#host.get(p.sessionId) ?? (await this.#host.activate(p.sessionId));
+				await this.#host.subscribe(p.sessionId, conn);
+				const auto = Boolean(p.auto);
+				const sig = typeof p.signature === "string" && p.signature.trim() ? p.signature.trim() : undefined;
+				if (auto) {
+					if (live.agentSession.isStreaming) return { accepted: false, busy: true };
+					if (sig && hasUiBlockRepairSignature(live.agentSession.sessionManager.getEntries(), sig)) {
+						return { accepted: true, duplicate: true };
+					}
+				}
+				void live.agentSession
+					.promptCustomMessage(
+						{
+							customType: UI_BLOCK_REPAIR_MESSAGE_TYPE,
+							content: trimmed,
+							display: false,
+							attribution: "agent",
+							details: { auto, ...(sig ? { signature: sig } : {}) },
+						},
+						auto ? undefined : { streamingBehavior: "followUp" },
+					)
+					.catch(err => {
+						logger.warn("session.uiRepair background delivery failed", {
+							sessionId: p.sessionId,
+							error: err instanceof Error ? err.message : String(err),
+						});
+					});
+				return { accepted: true };
+			}
 			case "session.branchAt": {
 				// Non-destructive branch (TUI navigateTree /tree parity): move
 				// the session's leaf IN PLACE — the target node stays on the
@@ -6741,6 +6792,12 @@ export class DaemonServer {
 			case "stt.historyClear": {
 				return this.#services.get<SpeechService>("speech").sttHistoryClear();
 			}
+			case "stt.cloudStatus": {
+				return this.#services.get<SpeechService>("speech").sttCloudStatus(params ?? {});
+			}
+			case "stt.cloudTest": {
+				return this.#services.get<SpeechService>("speech").sttCloudTest(params ?? {});
+			}
 			case "tts.rewrite": {
 				// 实现归 SpeechService（语音模型下载/识别/合成语义不变）。
 				return this.#services.get<SpeechService>("speech").ttsRewrite(params ?? {});
@@ -7944,7 +8001,9 @@ export class DaemonServer {
 					});
 				}
 				const rpcSettings = await this.#settingsForRpc();
-				const customEntries = parseCustomMediaProviders(rpcSettings.get("providers.customMedia"))
+				const legacyMedia = parseCustomMediaProviders(rpcSettings.get("providers.customMedia"));
+				const modelsConfigMedia = extractCustomMediaProvidersFromModelsConfig(ModelsConfigFile.tryLoad().value);
+				const customEntries = mergeCustomMediaProviders(legacyMedia, modelsConfigMedia)
 					.filter(entry => !seenIds.has(entry.id))
 					.flatMap(entry =>
 						entry.kinds.map(kind => {
@@ -8708,6 +8767,26 @@ export class DaemonServer {
 			}
 			case "bot.webhookEndpoint": {
 				return this.#services.get<BotService>("bots").webhookEndpoint();
+			}
+			case "cron.webhookSecret": {
+				return {
+					secret: readWorkbenchWebhookSecret(this.#host.agentDir()),
+					url: this.#botWebhookUrl,
+					path: "/api/v1/workbench/webhook",
+					githubPath: "/api/v1/workbench/github",
+				};
+			}
+			case "cron.webhookSecretRotate": {
+				return {
+					secret: rotateWorkbenchWebhookSecret(this.#host.agentDir()),
+					url: this.#botWebhookUrl,
+					path: "/api/v1/workbench/webhook",
+					githubPath: "/api/v1/workbench/github",
+				};
+			}
+			case "cron.webhookSecretRevoke": {
+				revokeWorkbenchWebhookSecret(this.#host.agentDir());
+				return { ok: true };
 			}
 			case "bot.localDiscovery": {
 				return this.#services.get<BotService>("bots").localDiscovery();

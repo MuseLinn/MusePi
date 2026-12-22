@@ -15,7 +15,7 @@ import {
 let agentDir: string;
 let server: BotWebhookServerHandle | null = null;
 let secret = "";
-const deliveries: Array<{ botId: string; kind: string; note: string }> = [];
+const deliveries: Array<{ botId?: string; kind: string; note: string }> = [];
 
 function signSvix(id: string, timestamp: string, body: string, key: string): string {
 	const mac = createHmac("sha256", key).update(`${id}.${timestamp}.`).update(body).digest("base64");
@@ -222,5 +222,69 @@ describe("webhook secret sidecar", () => {
 		expect(revealed.path).toBe("/api/v1/bots/hagen/webhook");
 		svc.webhookSecretRevoke({ id: "hagen" });
 		expect(svc.webhookSecret({ id: "hagen" }).secret).toBeNull();
+	});
+
+	it("workbench webhook routes verify workbench secret, extract event/label fields, and build structured GitHub context", async () => {
+		const {
+			formatGithubPromptContext,
+			githubEventFields,
+			readWorkbenchWebhookSecret,
+			revokeWorkbenchWebhookSecret,
+			rotateWorkbenchWebhookSecret,
+		} = await import("../../src/daemon/webhook-server");
+		expect(readWorkbenchWebhookSecret(agentDir)).toBeNull();
+		const wbSecret = rotateWorkbenchWebhookSecret(agentDir);
+		expect(readWorkbenchWebhookSecret(agentDir)).toBe(wbSecret);
+
+		const ghPayload = {
+			action: "created",
+			repository: { full_name: "acme/widgets" },
+			sender: { login: "alice" },
+			issue: {
+				number: 42,
+				title: "Fix webhook routing",
+				state: "open",
+				body: "Detailed issue description.",
+				pull_request: { merged_at: null },
+				labels: [{ name: "automation" }, { name: "priority:high" }],
+			},
+			comment: {
+				user: { login: "alice" },
+				body: "@musepi please implement this",
+			},
+		};
+		const body = JSON.stringify(ghPayload);
+		const fields = githubEventFields(ghPayload, "issue_comment");
+		expect(fields.get("event")).toEqual(["issue_comment", "pull_request_comment"]);
+		expect(fields.get("label")).toEqual(["automation", "priority:high"]);
+		expect(fields.get("pull_request")).toEqual([42]);
+
+		const ctx = formatGithubPromptContext("issue_comment", ghPayload);
+		expect(ctx).toContain("issue_comment (pull_request) (created)");
+		expect(ctx).toContain("Repository: acme/widgets");
+		expect(ctx).toContain("Labels: automation, priority:high");
+		expect(ctx).toContain("@musepi please implement this");
+
+		const ok = await post("/api/v1/workbench/github", body, {
+			"x-hub-signature-256": signGithub(body, wbSecret),
+			"x-github-event": "issue_comment",
+		});
+		expect(ok.status).toBe(200);
+		expect(deliveries.at(-1)?.botId).toBeUndefined();
+		expect(deliveries.at(-1)?.kind).toBe("git");
+
+		const wbBearer = await post("/api/v1/workbench/webhook", JSON.stringify({ text: "ci-ok" }), {
+			authorization: `Bearer ${wbSecret}`,
+		});
+		expect(wbBearer.status).toBe(200);
+		expect(deliveries.at(-1)?.botId).toBeUndefined();
+		expect(deliveries.at(-1)?.kind).toBe("webhook");
+
+		revokeWorkbenchWebhookSecret(agentDir);
+		expect(readWorkbenchWebhookSecret(agentDir)).toBeNull();
+		const revoked = await post("/api/v1/workbench/webhook", JSON.stringify({ text: "after-revoke" }), {
+			authorization: `Bearer ${wbSecret}`,
+		});
+		expect(revoked.status).toBe(401);
 	});
 });

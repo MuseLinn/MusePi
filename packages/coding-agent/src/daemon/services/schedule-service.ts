@@ -26,6 +26,8 @@ import {
 	mailTriggerMatches,
 	mergeCronTask,
 	nextCronScheduleRuns,
+	type PreflightCommandExec,
+	runPreflightCommand,
 	type ScheduleTarget,
 	saveCronRuns,
 	saveCronTasks,
@@ -43,6 +45,16 @@ import { InboundSeenStore } from "../inbound-seen";
  *  INBOUND_ROUTINE_MAX caliber): matched first, then capped, so routines
  *  this delivery does not start never crowd out one it does. */
 export const INBOUND_ROUTINE_MAX = 5;
+
+/** Per-task FIFO queue cap for inbound events arriving while a run is already in flight. */
+export const MAX_QUEUED_RUNS_PER_TASK = 16;
+
+interface CronRunOrigin {
+	label: string;
+	note?: string;
+	promptExtra?: string;
+	eventPayload?: Record<string, unknown>;
+}
 
 import type { DaemonService } from "./types";
 
@@ -146,6 +158,8 @@ export interface ScheduleServiceDeps {
 	 *  to the mail service's read-only IMAP search (incremental polling); an
 	 *  event-push source can call `noteChannelMessage`-style hooks instead. */
 	mailRecent?: (query: { account?: string; mailbox?: string; limit?: number }) => Promise<MailMessageSummary[]>;
+	/** Optional command runner override for zero-token shell preflight (tests). */
+	preflightExec?: PreflightCommandExec;
 }
 
 export class ScheduleService implements DaemonService {
@@ -170,6 +184,7 @@ export class ScheduleService implements DaemonService {
 	#cronStarting = new Set<string>();
 	#cronWatchChecking = new Set<string>();
 	#cronMailChecking = new Set<string>();
+	#pendingRuns = new Map<string, CronRunOrigin[]>();
 	#channelSeen: InboundSeenStore | null = null;
 
 	constructor(deps: ScheduleServiceDeps) {
@@ -187,6 +202,7 @@ export class ScheduleService implements DaemonService {
 	stop(): void {
 		if (this.#cronTimer) clearInterval(this.#cronTimer);
 		this.#cronTimer = null;
+		this.#pendingRuns.clear();
 	}
 
 	/** Session ids owned by scheduled tasks (run history + last run per
@@ -465,17 +481,21 @@ export class ScheduleService implements DaemonService {
 	 * the bot can see what arrived. Returns the fired task ids.
 	 */
 	deliverInbound(input: {
-		botId: string;
+		botId?: string;
 		kind: "git" | "webhook";
 		event: InboundEventLike;
 		note: string;
 		promptExtra: string;
+		eventPayload?: Record<string, unknown>;
 	}): string[] {
 		const fired: string[] = [];
+		const now = Date.now();
 		for (const task of this.#cronTasks) {
 			if (fired.length >= INBOUND_ROUTINE_MAX) break;
-			if (!task.enabled || this.#cronStarting.has(task.id) || task.state.lastStatus === "running") continue;
-			if (isCronTaskEnded(task, Date.now())) continue;
+			if (!task.enabled) continue;
+			if (isCronTaskEnded(task, now)) continue;
+			// Scoped routing: bot deliveries hit only that bot's routines;
+			// workbench deliveries (`botId === undefined`) hit only non-bot routines.
 			if (targetBotIdOf(task) !== input.botId) continue;
 			const triggers = task.triggers.filter(t => t.kind === input.kind);
 			if (triggers.length === 0) continue;
@@ -484,14 +504,43 @@ export class ScheduleService implements DaemonService {
 					? triggers.some(t => t.kind === "git" && gitTriggerMatches(t, input.event))
 					: triggers.some(t => t.kind === "webhook" && webhookTriggerMatches(t, input.event));
 			if (!matches) continue;
-			fired.push(task.id);
-			void this.#cronRun(task, {
+			const origin: CronRunOrigin = {
 				label: input.kind,
 				note: input.note,
 				promptExtra: input.promptExtra,
-			});
+				...(input.eventPayload ? { eventPayload: input.eventPayload } : {}),
+			};
+			if (this.#cronStarting.has(task.id) || task.state.lastStatus === "running") {
+				const queue = this.#pendingRuns.get(task.id) ?? [];
+				if (queue.length < MAX_QUEUED_RUNS_PER_TASK) {
+					queue.push(origin);
+					this.#pendingRuns.set(task.id, queue);
+					fired.push(task.id);
+				}
+				continue;
+			}
+			fired.push(task.id);
+			void this.#cronRun(task, origin);
 		}
 		return fired;
+	}
+
+	/** Drain the next queued inbound run for `taskId`, if any. */
+	#drainQueue(taskId: string): void {
+		const queue = this.#pendingRuns.get(taskId);
+		if (!queue || queue.length === 0) {
+			this.#pendingRuns.delete(taskId);
+			return;
+		}
+		const task = this.#cronTasks.find(t => t.id === taskId);
+		if (!task || !task.enabled || isCronTaskEnded(task, Date.now())) {
+			this.#pendingRuns.delete(taskId);
+			return;
+		}
+		if (this.#cronStarting.has(taskId) || task.state.lastStatus === "running") return;
+		const next = queue.shift()!;
+		if (queue.length === 0) this.#pendingRuns.delete(taskId);
+		void this.#cronRun(task, next);
 	}
 
 	/**
@@ -547,7 +596,7 @@ export class ScheduleService implements DaemonService {
 
 	/** Execute one scheduled task in a fresh session bound to its cwd.
 	 *  `origin` stamps the firing trigger onto the run record. */
-	async #cronRun(task: CronTask, origin?: { label: string; note?: string; promptExtra?: string }): Promise<void> {
+	async #cronRun(task: CronTask, origin?: CronRunOrigin): Promise<void> {
 		if (this.#cronStarting.has(task.id)) return;
 		this.#cronStarting.add(task.id);
 		const startedAt = Date.now();
@@ -570,8 +619,59 @@ export class ScheduleService implements DaemonService {
 		task.state.nextRunAt = computeNextRun(task, startedAt) ?? undefined;
 		saveCronTasks(this.#cronTasks);
 		this.#deps.onCronsChanged();
+		const finish = (status: CronStatus, error?: string, summary?: string): void => {
+			if (run.finishedAt !== undefined) return; // already settled (abort raced agent_end)
+			run.status = status;
+			run.finishedAt = Date.now();
+			run.error = error;
+			// What the run said, so a reader who only sees the note learns the
+			// outcome instead of having to open the conversation to find out.
+			// The turn itself is the record; this is its headline.
+			run.summary = summary;
+			task.state.lastStatus = status;
+			task.state.lastError = error;
+			task.state.lastResult = summary;
+			saveCronRuns(this.#cronRuns);
+			saveCronTasks(this.#cronTasks);
+			this.#cronStarting.delete(task.id);
+			this.#deps.onCronsChanged();
+			this.#drainQueue(task.id);
+		};
 		let live: ScheduleLiveSession | undefined;
 		try {
+			let effectivePromptExtra = origin?.promptExtra;
+			if (task.preflight) {
+				const pf = await runPreflightCommand(
+					task.preflight,
+					{
+						taskId: task.id,
+						taskName: task.name,
+						trigger: origin?.label,
+						note: origin?.note,
+						now: startedAt,
+						state: task.state.preflightState ?? null,
+						...(origin?.eventPayload ? { event: origin.eventPayload } : {}),
+					},
+					task.cwd || process.cwd(),
+					this.#deps.preflightExec,
+				);
+				if (pf.hasNextState) {
+					task.state.preflightState = pf.nextState;
+				}
+				if (!pf.ok) {
+					finish("error", pf.error ?? "preflight failed", pf.summary);
+					return;
+				}
+				if (!pf.wake) {
+					finish(task.preflight.mode === "only" ? "success" : "skipped", undefined, pf.summary);
+					return;
+				}
+				if (pf.promptExtra) {
+					effectivePromptExtra = effectivePromptExtra
+						? `${effectivePromptExtra}\n\n${pf.promptExtra}`
+						: pf.promptExtra;
+				}
+			}
 			// A task owned by a bot runs IN that bot: same conversation, same
 			// persona, same working folder. The other options are not sent beside
 			// `botId` because the host refuses them there — the identity owns the
@@ -583,23 +683,6 @@ export class ScheduleService implements DaemonService {
 			run.sessionId = sessionId;
 			task.state.lastSessionId = sessionId;
 			saveCronTasks(this.#cronTasks);
-			const finish = (status: CronStatus, error?: string, summary?: string): void => {
-				if (run.finishedAt !== undefined) return; // already settled (abort raced agent_end)
-				run.status = status;
-				run.finishedAt = Date.now();
-				run.error = error;
-				// What the run said, so a reader who only sees the note learns the
-				// outcome instead of having to open the conversation to find out.
-				// The turn itself is the record; this is its headline.
-				run.summary = summary;
-				task.state.lastStatus = status;
-				task.state.lastError = error;
-				task.state.lastResult = summary;
-				saveCronRuns(this.#cronRuns);
-				saveCronTasks(this.#cronTasks);
-				this.#cronStarting.delete(task.id);
-				this.#deps.onCronsChanged();
-			};
 			const unsubscribe = live.agentSession.subscribe(e => {
 				if (e.type !== "agent_end") return;
 				unsubscribe();
@@ -619,18 +702,10 @@ export class ScheduleService implements DaemonService {
 				}
 			});
 			await live.agentSession.sendUserMessage(
-				origin?.promptExtra ? `${origin.promptExtra}\n\n${task.prompt}` : task.prompt,
+				effectivePromptExtra ? `${effectivePromptExtra}\n\n${task.prompt}` : task.prompt,
 			);
 		} catch (err) {
-			run.status = "error";
-			run.finishedAt = Date.now();
-			run.error = err instanceof Error ? err.message : String(err);
-			task.state.lastStatus = "error";
-			task.state.lastError = run.error;
-			saveCronRuns(this.#cronRuns);
-			saveCronTasks(this.#cronTasks);
-			this.#cronStarting.delete(task.id);
-			this.#deps.onCronsChanged();
+			finish("error", err instanceof Error ? err.message : String(err));
 		}
 	}
 
@@ -703,6 +778,7 @@ export class ScheduleService implements DaemonService {
 					...(input.botId && choice !== "this_chat" ? { create: { botId: input.botId } } : {}),
 					...(input.model ? { model: input.model } : {}),
 					...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
+					...(input.preflight ? { preflight: input.preflight } : {}),
 					state: { createdAt: Date.now() },
 				};
 				// Same validator the RPC path uses — a bad schedule must fail
@@ -721,6 +797,12 @@ export class ScheduleService implements DaemonService {
 				const task = this.#cronTasks.find(t => t.id === id);
 				if (!task) throw new Error(`unknown task "${id}"`);
 				void this.#cronRun(task, { label: "manual" });
+				return task;
+			},
+			delete: async id => {
+				const task = this.#cronTasks.find(t => t.id === id);
+				if (!task) throw new Error(`unknown task "${id}"`);
+				await this.deleteTask({ id, cleanup: "none" });
 				return task;
 			},
 			defaultCwd: () => fallbackCwd,
@@ -777,6 +859,7 @@ export class ScheduleService implements DaemonService {
 	async deleteTask(params: unknown): Promise<{ tasks: CronTask[] }> {
 		const { id, cleanup } = (params ?? {}) as { id?: string; cleanup?: "none" | "archive" | "delete" };
 		if (!id) throw new Error("cron.delete: id required");
+		this.#pendingRuns.delete(id);
 		const task = this.#cronTasks.find(t => t.id === id);
 		// A bot-owned routine delivers into that bot's ONE conversation — its
 		// sessions are the bot's chat, not the routine's own run sessions. Never

@@ -199,6 +199,7 @@ describe("schedule_task tool", () => {
 		// toggle/runNow arm unattended execution exactly like create.
 		expect(approval({ action: "toggle" })).toMatchObject({ tier: "write" });
 		expect(approval({ action: "runNow" })).toMatchObject({ tier: "write" });
+		expect(approval({ action: "delete" })).toMatchObject({ tier: "write" });
 	});
 
 	test("toggle flips state through the handle", async () => {
@@ -234,6 +235,24 @@ describe("schedule_task tool", () => {
 		);
 		expect(ran).toEqual(["cron-1"]);
 		expect(textOf(result as never)).toContain("triggered now");
+	});
+
+	test("delete removes the task through the handle", async () => {
+		const { handle } = fakeHandle();
+		const deleted: string[] = [];
+		handle.delete = async id => {
+			deleted.push(id);
+			return task({ id, name: "old task" });
+		};
+		const result = await scheduleTaskTool.execute(
+			"t8b",
+			{ action: "delete", id: "cron-1" } as never,
+			undefined,
+			ctxWith(handle) as never,
+		);
+		expect(deleted).toEqual(["cron-1"]);
+		expect(textOf(result as never)).toContain("Deleted scheduled task");
+		expect(textOf(result as never)).toContain("old task");
 	});
 
 	test("endsAt ISO string is converted and botId passes through", async () => {

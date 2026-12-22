@@ -30,8 +30,8 @@
  * rotation takes effect on the very next request — there is no cache to
  * race (the minimal rotation protection for a single-file store).
  */
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getBotWebhookPortFile, logger } from "@musepi/pi-utils";
 import { readBot, readBotWebhookSecret } from "../bots/store";
@@ -39,6 +39,34 @@ import type { InboundEventLike } from "./crons";
 import { InboundSeenStore } from "./inbound-seen";
 
 export const WEBHOOK_MAX_BODY_BYTES = 64 * 1024;
+const WORKBENCH_WEBHOOK_SECRET_FILE = "workbench-webhook-secret";
+
+/** Read the workbench-scoped webhook secret (for non-bot tasks in the task center). */
+export function readWorkbenchWebhookSecret(agentDir: string): string | null {
+	try {
+		const secret = readFileSync(join(agentDir, WORKBENCH_WEBHOOK_SECRET_FILE), "utf8").trim();
+		return secret || null;
+	} catch {
+		return null;
+	}
+}
+
+/** Issue/rotate the workbench-scoped webhook secret. */
+export function rotateWorkbenchWebhookSecret(agentDir: string): string {
+	const secret = `wh_${randomBytes(24).toString("base64url")}`;
+	mkdirSync(agentDir, { recursive: true });
+	writeFileSync(join(agentDir, WORKBENCH_WEBHOOK_SECRET_FILE), `${secret}\n`, { encoding: "utf8", mode: 0o600 });
+	return secret;
+}
+
+/** Revoke the workbench-scoped webhook secret (idempotent). */
+export function revokeWorkbenchWebhookSecret(agentDir: string): void {
+	try {
+		rmSync(join(agentDir, WORKBENCH_WEBHOOK_SECRET_FILE), { force: true });
+	} catch {
+		// Already gone
+	}
+}
 export const WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 5 * 60;
 
 function timingSafeStringEqual(a: string, b: string): boolean {
@@ -181,7 +209,10 @@ export function jsonEventField(payload: Record<string, unknown>, name: string): 
  * reads them: the PR a change belongs to, the branch, the sender, and how
  * CI ended (conclusion/state).
  */
-export function githubEventFields(payload: Record<string, unknown>): Map<string, string | string[] | number[]> {
+export function githubEventFields(
+	payload: Record<string, unknown>,
+	eventName?: string,
+): Map<string, string | string[] | number[]> {
 	const pullRequest = asRecord(payload.pull_request);
 	const issue = asRecord(payload.issue);
 	const run =
@@ -204,13 +235,30 @@ export function githubEventFields(payload: Record<string, unknown>): Map<string,
 			].filter((n): n is number => safeInteger(n) !== undefined),
 		),
 	];
+	const labelNames = [
+		...new Set(
+			[
+				textOf(asRecord(payload.label)?.name),
+				...(Array.isArray(issue?.labels) ? issue.labels.map(l => textOf(asRecord(l)?.name)) : []),
+				...(Array.isArray(pullRequest?.labels) ? pullRequest.labels.map(l => textOf(asRecord(l)?.name)) : []),
+			].filter((v): v is string => v !== undefined),
+		),
+	];
 	const fields = new Map<string, string | string[] | number[]>();
 	const set = (key: string, value: string | string[] | number[] | undefined): void => {
 		if (value !== undefined && value !== "" && !(Array.isArray(value) && value.length === 0)) fields.set(key, value);
 	};
+	if (eventName) {
+		if (eventName === "issue_comment" && issue?.pull_request) {
+			set("event", ["issue_comment", "pull_request_comment"]);
+		} else {
+			set("event", eventName);
+		}
+	}
 	set("action", textOf(payload.action));
 	set("repository", textOf(asRecord(payload.repository)?.full_name));
 	if (pulls.length) fields.set("pull_request", pulls);
+	if (labelNames.length) fields.set("label", labelNames);
 	set("from", textOf(asRecord(payload.sender)?.login));
 	set(
 		"branch",
@@ -229,6 +277,115 @@ export function githubEventFields(payload: Record<string, unknown>): Map<string,
 			(statusBranches.length || safeSha(payload.sha) ? textOf(payload.state) : undefined),
 	);
 	return fields;
+}
+
+const GITHUB_BODY_EXCERPT_MAX = 6_000;
+const GITHUB_PROMPT_CONTEXT_MAX = 16_000;
+
+function clipBlock(text: string | undefined, max: number): string | undefined {
+	if (!text) return undefined;
+	const trimmed = text.trim();
+	if (!trimmed) return undefined;
+	return trimmed.length > max ? `${trimmed.slice(0, max)}\n…(truncated)` : trimmed;
+}
+
+/**
+ * Build a structured Markdown context block for a GitHub webhook delivery so
+ * the agent receives full titles, URLs, labels, issue/PR bodies, and comment
+ * bodies instead of a raw JSON snippet cut off at 2,000 characters.
+ */
+export function formatGithubPromptContext(eventName: string, payload: Record<string, unknown>): string {
+	const repo = textOf(asRecord(payload.repository)?.full_name);
+	const action = textOf(payload.action);
+	const sender = textOf(asRecord(payload.sender)?.login);
+	const issue = asRecord(payload.issue);
+	const pr = asRecord(payload.pull_request);
+	const comment = asRecord(payload.comment);
+	const review = asRecord(payload.review);
+	const run =
+		asRecord(payload.workflow_run) ??
+		asRecord(payload.workflow_job) ??
+		asRecord(payload.check_suite) ??
+		asRecord(payload.check_run);
+	const isPrComment = eventName === "issue_comment" && Boolean(issue?.pull_request);
+	const semanticEvent = isPrComment ? "issue_comment (pull_request)" : eventName;
+
+	const lines: string[] = [`Inbound GitHub event: ${semanticEvent}${action ? ` (${action})` : ""}`];
+	if (repo) lines.push(`- Repository: ${repo}`);
+	if (sender) lines.push(`- Sender: ${sender}`);
+
+	const labelNames = [
+		...new Set(
+			[
+				textOf(asRecord(payload.label)?.name),
+				...(Array.isArray(issue?.labels) ? issue.labels.map(l => textOf(asRecord(l)?.name)) : []),
+				...(Array.isArray(pr?.labels) ? pr.labels.map(l => textOf(asRecord(l)?.name)) : []),
+			].filter((v): v is string => v !== undefined),
+		),
+	];
+	if (labelNames.length) lines.push(`- Labels: ${labelNames.join(", ")}`);
+
+	const subject = pr ?? issue;
+	if (subject) {
+		const kindLabel = pr || issue?.pull_request ? "Pull Request" : "Issue";
+		const num = safeInteger(subject.number);
+		const title = textOf(subject.title);
+		const url = textOf(subject.html_url);
+		const state = textOf(subject.state);
+		const draft = subject.draft === true ? " (draft)" : "";
+		lines.push(
+			`- ${kindLabel}: ${num !== undefined ? `#${num} ` : ""}${title ?? ""}${state ? ` [${state}${draft}]` : ""}`.trim(),
+		);
+		if (url) lines.push(`- URL: ${url}`);
+		if (pr) {
+			const head = textOf(asRecord(pr.head)?.ref);
+			const base = textOf(asRecord(pr.base)?.ref);
+			if (head || base) lines.push(`- Branch: ${head ?? "?"} -> ${base ?? "?"}`);
+		}
+		const subjectBody = clipBlock(textOf(subject.body), GITHUB_BODY_EXCERPT_MAX);
+		if (subjectBody) {
+			lines.push("", `### ${kindLabel} Body`, subjectBody);
+		}
+	}
+
+	if (comment) {
+		const commentUrl = textOf(comment.html_url);
+		const commentAuthor = textOf(asRecord(comment.user)?.login);
+		if (commentUrl) lines.push(`- Comment URL: ${commentUrl}`);
+		const commentBody = clipBlock(textOf(comment.body), GITHUB_BODY_EXCERPT_MAX);
+		if (commentBody) {
+			lines.push("", `### Comment${commentAuthor ? ` by @${commentAuthor}` : ""}`, commentBody);
+		}
+	}
+
+	if (review) {
+		const reviewState = textOf(review.state);
+		const reviewUrl = textOf(review.html_url);
+		if (reviewState) lines.push(`- Review State: ${reviewState}`);
+		if (reviewUrl) lines.push(`- Review URL: ${reviewUrl}`);
+		const reviewBody = clipBlock(textOf(review.body), GITHUB_BODY_EXCERPT_MAX);
+		if (reviewBody) {
+			lines.push("", "### Review Body", reviewBody);
+		}
+	}
+
+	if (run) {
+		const name = textOf(run.name);
+		const conclusion = textOf(run.conclusion) ?? textOf(run.status);
+		const runUrl = textOf(run.html_url);
+		const headBranch = textOf(run.head_branch);
+		if (name) lines.push(`- Workflow/Check: ${name}`);
+		if (conclusion) lines.push(`- Result: ${conclusion}`);
+		if (headBranch) lines.push(`- Branch: ${headBranch}`);
+		if (runUrl) lines.push(`- Run URL: ${runUrl}`);
+	}
+
+	if (!subject && !comment && !review && !run) {
+		lines.push("", JSON.stringify(payload).slice(0, 4_000));
+	}
+
+	const full = lines.join("\n");
+	return full.length > GITHUB_PROMPT_CONTEXT_MAX ? `${full.slice(0, GITHUB_PROMPT_CONTEXT_MAX)}\n…(truncated)` : full;
 }
 
 async function readBoundedBytes(request: Request, max: number): Promise<Uint8Array | null> {
@@ -262,13 +419,14 @@ const IDEMPOTENCY_TTL_MS = 10 * 60_000;
 
 export interface WebhookServerDeps {
 	agentDir(): string;
-	/** Fire matched routines of one bot; returns fired task ids. */
+	/** Fire matched routines of one bot (or workbench when `botId` is omitted); returns fired task ids. */
 	deliver(input: {
-		botId: string;
+		botId?: string;
 		kind: "git" | "webhook";
 		event: InboundEventLike;
 		note: string;
 		promptExtra: string;
+		eventPayload?: Record<string, unknown>;
 	}): string[];
 }
 
@@ -325,10 +483,15 @@ export async function startBotWebhookServer(
 
 	const claimIdempotency = (key: string): boolean => seen.claim(key);
 
-	const loadTarget = (botId: string): { secret: string } | null => {
+	const loadBotTarget = (botId: string): { secret: string } | null => {
 		const agentDir = deps.agentDir();
 		if (!readBot(botId, agentDir)) return null;
 		const secret = readBotWebhookSecret(botId, agentDir);
+		return secret ? { secret } : null;
+	};
+
+	const loadWorkbenchTarget = (): { secret: string } | null => {
+		const secret = readWorkbenchWebhookSecret(deps.agentDir());
 		return secret ? { secret } : null;
 	};
 
@@ -340,17 +503,19 @@ export async function startBotWebhookServer(
 			}
 			return jsonResponse({ ok: true, service: "musepi-webhook" });
 		}
-		const match = /^\/api\/v1\/bots\/([^/]+)\/(webhook|github)$/.exec(url.pathname);
-		if (!match) return jsonResponse({ error: "Not found" }, 404);
+		const botMatch = /^\/api\/v1\/bots\/([^/]+)\/(webhook|github)$/.exec(url.pathname);
+		const workbenchMatch = botMatch ? null : /^\/api\/v1\/workbench\/(webhook|github)$/.exec(url.pathname);
+		if (!botMatch && !workbenchMatch) return jsonResponse({ error: "Not found" }, 404);
 		if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
-		const botId = decodeURIComponent(match[1]!);
-		const kind = match[2] as "webhook" | "github";
+		const botId = botMatch ? decodeURIComponent(botMatch[1]!) : undefined;
+		const kind = (botMatch ? botMatch[2] : workbenchMatch![1]) as "webhook" | "github";
+		const scopeKey = botId ?? "workbench";
 
-		// Size gate BEFORE any bot lookup, so the 413 reveals nothing.
+		// Size gate BEFORE any bot/secret lookup, so the 413 reveals nothing.
 		const bytes = await readBoundedBytes(request, WEBHOOK_MAX_BODY_BYTES);
 		if (bytes === null) return jsonResponse({ error: "Payload too large" }, 413);
 
-		const target = loadTarget(botId);
+		const target = botId !== undefined ? loadBotTarget(botId) : loadWorkbenchTarget();
 		if (!target) return unauthorized();
 
 		const rawText = new TextDecoder().decode(bytes);
@@ -386,15 +551,16 @@ export async function startBotWebhookServer(
 				request.headers.get("svix-id")?.trim() ||
 				(typeof payload.id === "string" || typeof payload.event_id === "string" ? rawText : "") ||
 				undefined;
-			if (idempotencyKey && !claimIdempotency(`${botId}:webhook:${idempotencyKey}`)) {
+			if (idempotencyKey && !claimIdempotency(`${scopeKey}:webhook:${idempotencyKey}`)) {
 				return jsonResponse({ ok: true, duplicate: true });
 			}
 			const fired = deps.deliver({
-				botId,
+				...(botId !== undefined ? { botId } : {}),
 				kind: "webhook",
 				event,
 				note: `webhook: ${excerptOf(rawText, payload).replace(/\s+/g, " ").slice(0, 200)}`,
 				promptExtra: `Inbound webhook payload:\n${excerptOf(rawText, payload)}`,
+				eventPayload: payload,
 			});
 			return fired.length ? jsonResponse({ ok: true, routines: fired }) : jsonResponse({ ok: true, ignored: true });
 		}
@@ -409,23 +575,25 @@ export async function startBotWebhookServer(
 				? (new URLSearchParams(rawText).get("payload") ?? "")
 				: rawText;
 		const payload = parseWebhookPayload(body, contentType);
-		const fields = githubEventFields(payload);
 		const eventName = githubEventName(request.headers.get("x-github-event") ?? undefined);
+		const fields = githubEventFields(payload, eventName);
 		const event: InboundEventLike = {
 			text: `${body}\n${JSON.stringify(payload)}`,
 			field: name => fields.get(name),
 		};
 		// The signature covers only the body, so key on it: a replay with a
 		// fresh delivery id still dedupes.
-		if (!claimIdempotency(`${botId}:github:${body}`)) {
+		if (!claimIdempotency(`${scopeKey}:github:${body}`)) {
 			return jsonResponse({ ok: true, duplicate: true });
 		}
+		const structuredContext = formatGithubPromptContext(eventName, payload);
 		const fired = deps.deliver({
-			botId,
+			...(botId !== undefined ? { botId } : {}),
 			kind: "git",
 			event,
 			note: `github ${eventName}: ${excerptOf(body, payload).replace(/\s+/g, " ").slice(0, 200)}`,
-			promptExtra: `Inbound GitHub event (${eventName}):\n${excerptOf(body, payload)}`,
+			promptExtra: structuredContext,
+			eventPayload: { githubEvent: eventName, ...payload },
 		});
 		return fired.length ? jsonResponse({ ok: true, routines: fired }) : jsonResponse({ ok: true, ignored: true });
 	};
