@@ -32,6 +32,7 @@
 </head>
 <body>
   <a class="mp-skip" href="#home" data-i18n="a11y.skip">跳到主要内容</a>
+  <div class="mp-scroll-progress" id="mp-scroll-progress" aria-hidden="true"></div>
 
   <!-- ===== 极简顶栏 ===== -->
   <header class="mp-topbar" id="topbar">
@@ -43,6 +44,7 @@
       </a>
 
       <nav class="mp-nav" id="mp-nav" aria-label="主导航" data-i18n-aria="nav.aria">
+        <a href="#reel" class="mp-nav-link" data-i18n="nav.reel">原理片</a>
         <a href="#features" class="mp-nav-link" data-i18n="nav.features">能力</a>
         <a href="#companions" class="mp-nav-link" data-i18n="nav.companions">伙伴</a>
         <a href="#opensource" class="mp-nav-link" data-i18n="nav.opensource">数据</a>
@@ -80,9 +82,28 @@
       </div>
 
       <div class="mp-container mp-hero-inner">
-        <!-- 交互剧场：无边框开放空间，主角动态响应四周浮动局部界面 -->
+        <!-- motion-frames 极简画框角标 -->
+        <div class="mp-stage-chrome" aria-hidden="true">
+          <span class="mp-chrome-stamp">MUSEPI STUDIO <i></i></span>
+          <span class="mp-chrome-right"><span class="mp-chrome-rule"></span>APACHE-2.0 · 0.8.5</span>
+        </div>
+
+        <!-- 交互剧场：无边框开放空间 + 多速率同心轨道（motion-frames 景深） -->
         <div class="mp-theatre" id="mp-theatre" data-scene="fork" data-playing="true">
           <div class="mp-theatre-glow" aria-hidden="true"></div>
+          <div class="mp-motion-rings" aria-hidden="true">
+            <span class="mp-mring r1"></span>
+            <span class="mp-mring r2"></span>
+            <span class="mp-mring r3"></span>
+            <div class="mp-ring-labels">
+              <span class="rl-1">BRANCH</span>
+              <span class="rl-2">BOT TEAM</span>
+              <span class="rl-3">QUOTE</span>
+              <span class="rl-4">SYNC</span>
+              <span class="rl-5">VAULT</span>
+              <span class="rl-6">PLUGINS</span>
+            </div>
+          </div>
           <svg class="mp-theatre-beam" viewBox="0 0 920 380" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="mpBeamGrad" x1="0" y1="0" x2="1" y2="0">
@@ -152,7 +173,7 @@
                 <span class="mp-sq-pet" data-companion-slot="pixel:deepy"></span>
                 <span class="mp-sq-pet" data-companion-slot="pixel:cat"></span>
               </div>
-              <div class="mp-float-sub" data-i18n="sc.squad.sub">82+ 形象 · 独立模型与权限</div>
+              <div class="mp-float-sub" data-i18n="sc.squad.sub">@musepi runner · 5.6s 实跑</div>
             </article>
             <article class="mp-float mp-float--lb mp-float--capsule">
               <span class="mp-dm-dots"><i style="background:#3ec5a8"></i><i style="background:#9b7bf7"></i></span>
@@ -190,6 +211,8 @@
               <span class="mp-sync-pill is-on">TUI</span>
               <span class="mp-sync-arrow">⇄</span>
               <span class="mp-sync-pill is-on">Android</span>
+              <span class="mp-sync-arrow">⇄</span>
+              <span class="mp-sync-pill is-on">Harmony</span>
             </article>
             <article class="mp-float mp-float--lb mp-float--pill">
               <span class="mp-float-dot is-ok"></span>
@@ -212,7 +235,7 @@
             </article>
             <article class="mp-float mp-float--rb mp-float--pill">
               <span class="mp-accent">⟳</span>
-              <span>Cordis Hot-Reload · 65 plugins</span>
+              <span data-i18n="sc.vault.budget">项目级覆写 · Token 预算仪表盘</span>
             </article>
           </div>
 
@@ -233,7 +256,7 @@
           <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" data-scene-btn="sync"><span data-i18n="sc.sync.label">终端同脑</span><i></i></button>
           <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" data-scene-btn="vault"><span data-i18n="sc.vault.label">本机密钥</span><i></i></button>
           <button class="mp-scene-pill" type="button" role="tab" aria-selected="false" data-scene-btn="pets"><span data-i18n="sc.pets.label">伙伴登场</span><i></i></button>
-          <button class="mp-play-toggle" id="mp-play-toggle" type="button" aria-pressed="false" aria-label="暂停动画" data-i18n-aria="stage.pauseAria">
+          <button class="mp-play-toggle" id="mp-play-toggle" type="button" aria-label="暂停动画" data-i18n-aria="stage.pauseAria">
             <svg class="ico-pause" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1"/><rect x="9.5" y="2.5" width="3" height="11" rx="1"/></svg>
             <svg class="ico-play" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8l8.5 5.2-8.5 5.2z"/></svg>
           </button>
@@ -294,7 +317,105 @@
           <div><strong data-i18n="fact.1.t">完全开源</strong><span data-i18n="fact.1.s">Apache-2.0 · 无黑盒</span></div>
           <div><strong data-i18n="fact.2.t">本地优先</strong><span data-i18n="fact.2.s">会话与密钥留在本机</span></div>
           <div><strong data-i18n="fact.3.t">多模型直连</strong><span data-i18n="fact.3.s">直连各家 API · 本地可跑</span></div>
-          <div><strong data-i18n="fact.4.t">全端同脑</strong><span data-i18n="fact.4.s">桌面 · 终端 · Android</span></div>
+          <div><strong data-i18n="fact.4.t">全端同脑</strong><span data-i18n="fact.4.s">桌面 · 终端 · Android · 鸿蒙</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Code-to-Video 三幕动态原理片（纯 CSS @keyframes · 零视频流量） ===== -->
+    <section class="mp-section mp-reel-sec" id="reel" aria-labelledby="reel-heading">
+      <div class="mp-container">
+        <div class="mp-reel-head mp-reveal">
+          <div>
+            <p class="mp-eyebrow">CODE-TO-VIDEO · 03 ACTS</p>
+            <h2 class="mp-h2" id="reel-heading" data-i18n="reel.h2">三幕看懂 MusePi 怎么干活</h2>
+            <p class="mp-sub" data-i18n="reel.sub">纯确定性 CSS 关键帧编排——不加载 MP4，第 0 帧即海报，随时可暂停或切幕细看。</p>
+          </div>
+          <div class="mp-reel-ctrl">
+            <div class="mp-reel-tabs" role="tablist" aria-label="原理片章节" data-i18n-aria="reel.tabsAria">
+              <button class="mp-reel-tab is-active" type="button" role="tab" aria-selected="true" data-reel-btn="0">01 <em>Workbench</em></button>
+              <button class="mp-reel-tab" type="button" role="tab" aria-selected="false" data-reel-btn="1">02 <em>Automate</em></button>
+              <button class="mp-reel-tab" type="button" role="tab" aria-selected="false" data-reel-btn="2">03 <em>Extend</em></button>
+            </div>
+            <button class="mp-play-toggle" id="mp-reel-toggle" type="button" aria-label="暂停原理片" data-i18n-aria="reel.pauseAria">
+              <svg class="ico-pause" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1"/><rect x="9.5" y="2.5" width="3" height="11" rx="1"/></svg>
+              <svg class="ico-play" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8l8.5 5.2-8.5 5.2z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="mp-reel-frame mp-reveal" id="mp-reel" data-act="0" data-playing="true">
+          <div class="mp-reel-topbar" aria-hidden="true">
+            <span class="mp-reel-rec"><i></i><span id="mp-reel-label">ACT 01 / WORKBENCH</span></span>
+            <span class="mp-reel-tc"><span id="mp-reel-clock">00:00</span> / 00:18</span>
+          </div>
+
+          <!-- Act 0: 会话树锚点与安全文件回退 -->
+          <div class="mp-reel-scene is-active" data-reel-scene="0" aria-hidden="false">
+            <div class="mp-reel-copy">
+              <span class="mp-reel-num">01</span>
+              <h3 data-i18n="reel.a1.t">分叉、回退与代码变更同一棵树</h3>
+              <p data-i18n="reel.a1.p">每轮文件快照绑定 `turnEntryId` 树节点：沿当前活跃分支聚合，隔离兄弟分支；回退前预检外部冲突，避免盲目覆盖。</p>
+              <div class="mp-reel-tags"><span>turnEntryId</span><span>computeRevertPlan</span><span>TurnFilesCard</span></div>
+            </div>
+            <div class="mp-reel-canvas mp-rc-tree" aria-hidden="true">
+              <div class="rc-grid"></div>
+              <div class="rc-node n1">u1 · prompt</div>
+              <div class="rc-node n2">a1 · edit (+28/-6)</div>
+              <div class="rc-node n3 is-ghost">b1 · sibling kept</div>
+              <div class="rc-node n4 is-hot">a2 · revert plan ✓</div>
+              <svg class="rc-wires" viewBox="0 0 380 220" preserveAspectRatio="none" fill="none">
+                <path class="rc-w-base" d="M70 50 H170 C200 50 205 110 235 110 H315" />
+                <path class="rc-w-branch" d="M170 50 C200 50 205 170 235 170 H305" />
+                <path class="rc-w-pulse" d="M70 50 H170 C200 50 205 110 235 110 H315" />
+              </svg>
+              <div class="rc-scan"></div>
+            </div>
+          </div>
+
+          <!-- Act 1: GitHub Runner @musepi & 例行任务 -->
+          <div class="mp-reel-scene" data-reel-scene="1" aria-hidden="true">
+            <div class="mp-reel-copy">
+              <span class="mp-reel-num">02</span>
+              <h3 data-i18n="reel.a2.t">评论区 @musepi，5.6 秒拉起预编译 Runner</h3>
+              <p data-i18n="reel.a2.p">GitHub Actions 自动拉取 SHA-256 校验的 `musepi-linux-x64` 二进制（免编译），默认主模型加免费回退链；本地例行任务支持零 Token 预检。</p>
+              <div class="mp-reel-tags"><span>@musepi</span><span>SHA256SUMS</span><span>opencode-go</span></div>
+            </div>
+            <div class="mp-reel-canvas mp-rc-runner" aria-hidden="true">
+              <div class="rc-grid"></div>
+              <div class="rc-step s1"><b>#comment</b><span>@musepi fix flaky test</span></div>
+              <div class="rc-arrow a1"></div>
+              <div class="rc-step s2"><b>sha256sum</b><span>musepi-linux-x64 · OK</span></div>
+              <div class="rc-arrow a2"></div>
+              <div class="rc-step s3 is-ok"><b>runner · 5.6s</b><span>fallback ready · done ✓</span></div>
+              <div class="rc-meter"><i></i></div>
+            </div>
+          </div>
+
+          <!-- Act 2: 项目级 Token 预算与本地插件拷贝 -->
+          <div class="mp-reel-scene" data-reel-scene="2" aria-hidden="true">
+            <div class="mp-reel-copy">
+              <span class="mp-reel-num">03</span>
+              <h3 data-i18n="reel.a3.t">项目级上下文隔离、预算仪表盘与原生插件</h3>
+              <p data-i18n="reel.a3.p">按项目热覆写技能/规则/MCP 并可视化 Token 预算，超限自动降级；本地目录默认拷贝安装，MCP Apps 严格按 `aux_pane` 分组挂载。</p>
+              <div class="mp-reel-tags"><span>projectConfig</span><span>token-budget</span><span>aux_pane</span></div>
+            </div>
+            <div class="mp-reel-canvas mp-rc-budget" aria-hidden="true">
+              <div class="rc-grid"></div>
+              <div class="rc-bar-row"><span>Skills</span><div class="rc-track"><i class="b1"></i></div><em>18%</em></div>
+              <div class="rc-bar-row"><span>Rules</span><div class="rc-track"><i class="b2"></i></div><em>24%</em></div>
+              <div class="rc-bar-row"><span>MCP</span><div class="rc-track"><i class="b3"></i></div><em>14%</em></div>
+              <div class="rc-pill-row">
+                <span>builtin</span><span>global</span><span>repo</span><span class="is-hi">local</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="mp-reel-timeline" aria-hidden="true">
+            <span class="mp-reel-prog" data-reel-prog="0"><i></i></span>
+            <span class="mp-reel-prog" data-reel-prog="1"><i></i></span>
+            <span class="mp-reel-prog" data-reel-prog="2"><i></i></span>
+          </div>
         </div>
       </div>
     </section>

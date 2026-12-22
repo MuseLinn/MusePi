@@ -36,6 +36,7 @@
 
   --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
   --sans: "Inter", "PingFang SC", "Microsoft YaHei UI", "HarmonyOS Sans SC", system-ui, -apple-system, sans-serif;
+  --serif: "Iowan Old Style", "Charter", "Georgia", "Songti SC", "STSong", serif;
 
   --container: 1020px;
   --bar-h: 60px;
@@ -78,7 +79,40 @@ code { font-family: var(--mono); }
 .mp-container--narrow { max-width: 780px; }
 
 .mp-accent { color: var(--accent); }
+.mp-serif-accent {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  padding-left: 0.04em;
+}
 .mp-ok { color: var(--ok); }
+
+/* ===== 滚动进度发丝线（Scroll-Driven Animation + fallback） ===== */
+.mp-scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 120;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(224, 169, 74, 0.25), var(--accent), var(--accent-hi));
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    @keyframes mp-scroll-prog {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+    .mp-scroll-progress {
+      animation: mp-scroll-prog auto linear;
+      animation-timeline: scroll(root block);
+    }
+  }
+}
 .is-add { color: #67dfa0; font-style: normal; }
 .is-del { color: var(--del); font-style: normal; }
 
@@ -248,6 +282,15 @@ code { font-family: var(--mono); }
 }
 .mp-section--compact {
   padding-block: clamp(32px, 5vw, 56px);
+}
+
+.mp-eyebrow {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.2em;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-bottom: 8px;
 }
 
 .mp-h2 {
@@ -995,11 +1038,32 @@ code { font-family: var(--mono); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  html { scroll-behavior: auto; }
+  .mp-reveal { opacity: 1; transform: none; transition: none; }
+  .mp-chart-line { stroke-dashoffset: 0; transition: none; }
+  .mp-mote,
+  .mp-theatre-glow,
+  .mp-beam-path,
+  .mp-mascot-aura,
+  .mp-mascot-body,
+  .mp-mring,
+  .mp-ring-labels,
+  .ft-fork,
+  .ft-n.is-end,
+  .fs-pet,
+  .fs-pulse i,
+  .fs-capsule,
+  .fq-hit::before,
+  .fq-fly,
+  .fv-dot,
+  .fv-chip.is-lock,
+  .mp-pet-sprite-wrap,
+  .mp-pet-sheet,
+  .mp-pet-note,
+  .mp-pet-zzz,
+  .rc-scan,
+  .rc-w-pulse,
+  .rc-meter i {
+    animation: none !important;
   }
-  .mp-reveal { opacity: 1; transform: none; }
 }

@@ -718,7 +718,10 @@
   function setPlaying(next) {
     playing = Boolean(next);
     if (theatre) theatre.setAttribute("data-playing", playing ? "true" : "false");
-    if (playBtn) playBtn.setAttribute("aria-pressed", playing ? "false" : "true");
+    if (playBtn) {
+      playBtn.setAttribute("data-paused", playing ? "false" : "true");
+      playBtn.setAttribute("aria-label", t(playing ? "stage.pauseAria" : "reel.playAria", playing ? "Pause" : "Play"));
+    }
     scheduleNext();
   }
 
@@ -1233,11 +1236,86 @@
     });
   });
 
-  /* ---------- 顶栏滚动 & 移动菜单 & Reveal ---------- */
+  /* ---------- 顶栏滚动 & Scroll Progress Fallback & 移动菜单 & Reveal ---------- */
   var topbar = document.getElementById("topbar");
+  var scrollProgress = document.getElementById("mp-scroll-progress");
+  var supportsScrollTimeline = typeof CSS !== "undefined" && CSS.supports && CSS.supports("animation-timeline", "scroll()");
   window.addEventListener("scroll", function () {
     if (topbar) topbar.classList.toggle("is-scrolled", window.scrollY > 12);
+    if (scrollProgress && !supportsScrollTimeline && !reduceMotion) {
+      var scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      var pct = scrollable > 0 ? Math.max(0, Math.min(1, window.scrollY / scrollable)) : 0;
+      scrollProgress.style.transform = "scaleX(" + pct.toFixed(4) + ")";
+    }
   }, { passive: true });
+
+  /* ---------- Code-to-Video 三幕原理片（#reel） ---------- */
+  var reelFrame = document.getElementById("mp-reel");
+  var reelToggle = document.getElementById("mp-reel-toggle");
+  var reelLabel = document.getElementById("mp-reel-label");
+  var reelClock = document.getElementById("mp-reel-clock");
+  var reelBtns = Array.prototype.slice.call(document.querySelectorAll("[data-reel-btn]"));
+  var reelScenes = Array.prototype.slice.call(document.querySelectorAll("[data-reel-scene]"));
+  var reelProgs = Array.prototype.slice.call(document.querySelectorAll("[data-reel-prog]"));
+  var REEL_LABELS = ["ACT 01 / WORKBENCH", "ACT 02 / AUTOMATE", "ACT 03 / EXTEND"];
+  var REEL_ACT_MS = 6000;
+  var reelAct = 0;
+  var reelPlaying = !reduceMotion;
+  var reelTimer = null;
+
+  function renderReel(idx) {
+    reelAct = ((idx % 3) + 3) % 3;
+    if (reelFrame) {
+      reelFrame.setAttribute("data-act", String(reelAct));
+      reelFrame.setAttribute("data-playing", reelPlaying ? "true" : "false");
+    }
+    if (reelLabel) reelLabel.textContent = REEL_LABELS[reelAct];
+    if (reelClock) reelClock.textContent = "00:" + String(reelAct * 6).padStart(2, "0");
+    reelBtns.forEach(function (btn, i) {
+      var active = i === reelAct;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    reelScenes.forEach(function (scene, i) {
+      var active = i === reelAct;
+      scene.classList.toggle("is-active", active);
+      scene.setAttribute("aria-hidden", active ? "false" : "true");
+    });
+    reelProgs.forEach(function (bar, i) {
+      bar.classList.toggle("is-done", i < reelAct);
+      bar.classList.remove("is-active");
+      void bar.offsetWidth;
+      if (i === reelAct) bar.classList.add("is-active");
+    });
+  }
+  function scheduleReel() {
+    if (reelTimer) { clearTimeout(reelTimer); reelTimer = null; }
+    if (!reelPlaying || !reelFrame) return;
+    reelTimer = setTimeout(function () {
+      renderReel(reelAct + 1);
+      scheduleReel();
+    }, REEL_ACT_MS);
+  }
+  if (reelFrame) {
+    reelBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        renderReel(Number(btn.getAttribute("data-reel-btn")) || 0);
+        scheduleReel();
+      });
+    });
+    if (reelToggle) {
+      reelToggle.setAttribute("data-paused", reelPlaying ? "false" : "true");
+      reelToggle.addEventListener("click", function () {
+        reelPlaying = !reelPlaying;
+        reelToggle.setAttribute("data-paused", reelPlaying ? "false" : "true");
+        reelToggle.setAttribute("aria-label", t(reelPlaying ? "reel.pauseAria" : "reel.playAria", reelPlaying ? "Pause reel" : "Play reel"));
+        renderReel(reelAct);
+        scheduleReel();
+      });
+    }
+    renderReel(0);
+    scheduleReel();
+  }
 
   var navToggle = document.getElementById("nav-toggle");
   var nav = document.getElementById("mp-nav");
