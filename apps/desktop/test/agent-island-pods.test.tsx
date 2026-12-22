@@ -219,7 +219,7 @@ describe("island pods", () => {
 		await unmount();
 	});
 
-	it("jumps to the docked approval card instead of duplicating the decision", async () => {
+	it("expands pending approvals inline inside the pod", async () => {
 		const { rpc } = makeRpc();
 		const store = new GuiSessionStore(
 			"session-1",
@@ -233,19 +233,13 @@ describe("island pods", () => {
 		const { host, unmount } = await mount(store, rpc);
 		const approvals = host.querySelector<HTMLButtonElement>('.gui-island-pod[data-pod="approvals"]');
 		expect(approvals === null).toBe(false);
-		expect(approvals?.getAttribute("aria-expanded") === null).toBe(true);
+		expect(approvals?.getAttribute("aria-expanded")).toBe("false");
 		expect(approvals?.querySelector(".gui-island-pod-count")?.textContent).toBe("1");
-		let jumps = 0;
-		const onJump = (): void => {
-			jumps += 1;
-		};
-		window.addEventListener("musepi-gui-focus-approvals", onJump);
-		try {
-			await act(async () => approvals!.click());
-			expect(jumps).toBe(1);
-		} finally {
-			window.removeEventListener("musepi-gui-focus-approvals", onJump);
-		}
+		await act(async () => approvals!.click());
+		expect(approvals?.getAttribute("aria-expanded")).toBe("true");
+		const panel = host.querySelector(".gui-island-approvals");
+		expect(panel === null).toBe(false);
+		expect(panel?.textContent).toContain("bash");
 		await unmount();
 	});
 

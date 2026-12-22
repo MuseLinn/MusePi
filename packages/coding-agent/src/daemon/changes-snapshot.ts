@@ -60,12 +60,109 @@ export interface TurnFileSnapshot {
 
 export interface TurnSnapshot {
 	seq: number;
+	/** Optional session-tree entry id of the user turn that produced this snapshot.
+	 *  When present, revert planning walks only the active branch ancestry instead
+	 *  of colliding across sibling branches on flat `seq`. */
+	turnEntryId?: string;
 	startedAt: number;
 	endedAt: number;
 	cwd: string;
 	/** Canonical repo root owning this turn's blob refs, when object-stored. */
 	root?: string | null;
 	files: TurnFileSnapshot[];
+}
+
+export type RevertFileAction = "restore" | "delete" | "recreate";
+
+export interface RevertPlanFile {
+	/** Canonical absolute path. */
+	path: string;
+	/** Workspace-relative display path. */
+	display: string;
+	/**
+	 * `restore`: overwrite current file with earliest pre-image along the reverted path.
+	 * `delete`: remove a file that did not exist before the target turn.
+	 * `recreate`: recreate a file that was deleted during the reverted turns.
+	 */
+	action: RevertFileAction;
+	/** Content to write back when `action !== "delete"`; `null` when deleting. */
+	targetContent: string | null;
+	/** Latest post-image recorded on the reverted path (used for conflict checks). */
+	expectedCurrent: string | null;
+	/** True when the live file on disk differs from `expectedCurrent` (external edit). */
+	conflict: boolean;
+	/** True when any turn on the path marked this file binary or oversized. */
+	unsafe: boolean;
+}
+
+/**
+ * Pure tree-aware revert planner for a session branch path.
+ *
+ * Given the snapshots belonging to the session, the set of `turnEntryId` values
+ * lying strictly between the target node and the current active leaf (inclusive
+ * of the turns to undo), and a reader for live disk content, returns a per-file
+ * revert plan with external-edit conflict detection.
+ *
+ * Sibling branches are never included because filtering keys on `pathEntryIds`.
+ */
+export function computeRevertPlan(
+	snapshots: readonly TurnSnapshot[],
+	pathEntryIds: ReadonlySet<string>,
+	resolveTexts: (
+		snapshot: TurnSnapshot,
+		file: TurnFileSnapshot,
+	) => { original: string | null; modified: string | null },
+	readLiveFile: (absPath: string) => string | null,
+): RevertPlanFile[] {
+	const matching = snapshots
+		.filter(s => s.turnEntryId !== undefined && pathEntryIds.has(s.turnEntryId))
+		.sort((a, b) => a.seq - b.seq);
+
+	interface Aggregated {
+		path: string;
+		display: string;
+		earliestOriginal: string | null;
+		latestModified: string | null;
+		unsafe: boolean;
+	}
+	const byPath = new Map<string, Aggregated>();
+	for (const snap of matching) {
+		for (const file of snap.files) {
+			const key = canonicalPath(file.path);
+			const texts = resolveTexts(snap, file);
+			const existing = byPath.get(key);
+			if (!existing) {
+				byPath.set(key, {
+					path: file.path,
+					display: file.display,
+					earliestOriginal: texts.original,
+					latestModified: texts.modified,
+					unsafe: file.binary || file.oversized,
+				});
+			} else {
+				existing.latestModified = texts.modified;
+				existing.unsafe = existing.unsafe || file.binary || file.oversized;
+			}
+		}
+	}
+
+	const plan: RevertPlanFile[] = [];
+	for (const entry of byPath.values()) {
+		const live = readLiveFile(entry.path);
+		const conflict = entry.unsafe ? false : live !== entry.latestModified;
+		const action: RevertFileAction =
+			entry.earliestOriginal === null ? "delete" : entry.latestModified === null ? "recreate" : "restore";
+		plan.push({
+			path: entry.path,
+			display: entry.display,
+			action,
+			targetContent: entry.earliestOriginal,
+			expectedCurrent: entry.latestModified,
+			conflict,
+			unsafe: entry.unsafe,
+		});
+	}
+	return plan.sort((a, b) => a.display.localeCompare(b.display));
 }
 
 export interface TurnFileSummary {

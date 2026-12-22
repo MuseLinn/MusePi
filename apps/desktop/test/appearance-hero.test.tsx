@@ -68,9 +68,17 @@ describe("appearance hero", () => {
 		expect(scope.querySelectorAll(".gui-effect-preview--session")).toHaveLength(1);
 	});
 
-	it("shows the resting activity fold, like a finished turn", () => {
+	it("shows the resting activity fold when leaving the welcome prompt scene", () => {
 		const scope = mount();
 		const hero = scope.querySelector(".gui-effect-preview--session");
+		expect(hero === null).toBe(false);
+		// The hero opens on the prompt welcome beat; selecting the finished reply
+		// tab renders the resting collapsed activity fold without expanding rows.
+		const replyTab = [...scope.querySelectorAll<HTMLButtonElement>('.gui-appearance-hero-scenes [role="tab"]')].at(
+			-1,
+		);
+		expect(replyTab !== undefined).toBe(true);
+		act(() => replyTab?.click());
 		expect(hero?.querySelector(".tr-round-fold") !== null).toBe(true);
 		expect(hero?.querySelector(".tr-activity-preview-rows") === null).toBe(true);
 	});
@@ -79,6 +87,10 @@ describe("appearance hero", () => {
 		const scope = mount();
 		const hero = scope.querySelector(".gui-effect-preview--session");
 		if (!hero) throw new Error("hero missing");
+		const replyTab = [...scope.querySelectorAll<HTMLButtonElement>('.gui-appearance-hero-scenes [role="tab"]')].at(
+			-1,
+		);
+		act(() => replyTab?.click());
 		const fold = hero.querySelector(".tr-round-fold");
 		const foldRow = fold?.closest(".tr-row");
 		const replyRow = [...hero.querySelectorAll<HTMLElement>(".tr-row--assistant")].at(-1);
