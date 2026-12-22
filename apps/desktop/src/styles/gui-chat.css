@@ -2012,10 +2012,12 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 	mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
 }
 
-/* Subtle depth focus when a real island pod card is expanded over the chat. */
+/* Subtle depth focus when a real island pod card is expanded over the chat.
+ * The island floats above the transcript via absolute positioning, so expanding
+ * or collapsing a pod never pushes or reflows the conversation rows underneath. */
 .gui-effect-preview--session.gui-effect-preview--island-open > .gui-effect-preview-body {
-	opacity: 0.48;
-	filter: saturate(0.88);
+	opacity: 0.56;
+	filter: saturate(0.9);
 }
 
 /* Head band: pinned over the scroller like `.gui-chat-head`, center-aligned. */
@@ -2024,11 +2026,35 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 	top: 0;
 	left: 0;
 	right: 0;
-	z-index: 4;
+	z-index: 8;
 	padding: calc(8px * var(--gui-density, 1)) 12px 2px;
 	display: flex;
 	justify-content: center;
 	transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Approval decision pill rendered inline in the hero transcript right after
+ * the virtual pointer clicks Deny, preserving narrative continuity into Reply. */
+.gui-hero-decision-note {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin: 2px 0 4px;
+	padding: 4px 10px;
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in oklab, var(--danger, #e5534b) 32%, var(--border));
+	background: color-mix(in oklab, var(--danger, #e5534b) 8%, var(--color-surface-raised));
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	line-height: 1.4;
+}
+
+.gui-hero-decision-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--danger, #e5534b);
+	flex: none;
 }
 
 .gui-effect-preview--session.gui-effect-preview--welcome .gui-effect-preview-identity {
@@ -13287,7 +13313,7 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	isolation: isolate;
 }
 
-.gui-effect-preview > :not(.gui-theme-wallpaper):not(.gui-hero-pointer):not(.gui-hero-finale):not(.gui-hero-welcome) {
+:where(.gui-effect-preview > :not(.gui-theme-wallpaper)) {
 	position: relative;
 	z-index: 1;
 }

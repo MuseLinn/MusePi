@@ -7,11 +7,11 @@ import type { GuiScenario } from "../gui-probe-helpers";
 import { mount, sleep } from "../gui-probe-helpers";
 
 const BEATS: ReadonlyArray<{ id: MockHeroScene; ms: number }> = [
-	{ id: "prompt", ms: 3400 },
-	{ id: "working", ms: 4600 },
-	{ id: "goal", ms: 4300 },
-	{ id: "approval", ms: 4300 },
-	{ id: "reply", ms: 3600 },
+	{ id: "prompt", ms: 3800 },
+	{ id: "working", ms: 4700 },
+	{ id: "goal", ms: 4400 },
+	{ id: "approval", ms: 5000 },
+	{ id: "reply", ms: 3800 },
 ];
 
 function HeroReelStage() {
@@ -41,23 +41,27 @@ export default {
 			return undefined;
 		},
 		steps: [
-			{ waitMs: 3200 },
-			{ waitMs: 4600 },
-			{ waitMs: 4300 },
-			{ waitMs: 4300 },
 			{ waitMs: 3800 },
+			{ waitMs: 4700 },
+			{ waitMs: 4400 },
+			{ waitMs: 5000 },
+			{ waitMs: 4000 },
 		],
 		async measure(body) {
 			const pointer = body.querySelector<HTMLElement>(".gui-hero-pointer");
 			const arrow = body.querySelector<HTMLElement>(".gui-hero-pointer-arrow");
 			const label = body.querySelector<HTMLElement>(".gui-hero-pointer-label");
+			const identity = body.querySelector<HTMLElement>(".gui-effect-preview-identity");
 			const ps = pointer ? getComputedStyle(pointer) : null;
+			const is = identity ? getComputedStyle(identity) : null;
 			const rect = arrow ? arrow.getBoundingClientRect() : null;
 			return {
 				pointerMounted: Boolean(pointer),
 				pointerPosition: ps?.position ?? "none",
 				pointerOpacity: ps?.opacity ?? "none",
 				pointerZIndex: ps?.zIndex ?? "none",
+				identityPosition: is?.position ?? "none",
+				identityZIndex: is?.zIndex ?? "none",
 				arrowWidth: rect ? Math.round(rect.width) : 0,
 				arrowHeight: rect ? Math.round(rect.height) : 0,
 				labelText: label?.textContent?.trim() ?? "",
@@ -67,6 +71,7 @@ export default {
 			pointerMounted: true,
 			pointerPosition: "absolute",
 			pointerOpacity: "1",
+			identityPosition: "absolute",
 		},
 	},
 } satisfies Record<string, GuiScenario>;

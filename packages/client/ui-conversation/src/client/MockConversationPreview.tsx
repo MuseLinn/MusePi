@@ -44,6 +44,8 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./preview";
 import { ComposerFrostCorners, ComposerSnowCap } from "@musepi/client-core/src/components/ComposerSnowOverlay";
+import { type LivePhrase, livePhraseFor } from "@musepi/client-core/src/components/transcript/live-phrase";
+import { TailPresence } from "@musepi/client-core/src/components/transcript/TailPresence";
 import { agentDisplayName, agentRoleLabel, DEFAULT_AGENT_ROLE } from "@musepi/client-core/src/lib/agent-role";
 import type { ApprovalRequest } from "@musepi/client-core/src/lib/approval-request";
 import type { ComposerInputStyle } from "@musepi/client-core/src/lib/composer-input-style";
@@ -312,12 +314,21 @@ export function MockActivityFoldRow({ open = false }: { open?: boolean }): React
  *  `.tr-row--assistant` (no `--railed`): the preview has no per-row orb rail,
  *  so reserving one indented the fold header 40px past the reply it belongs
  *  to (W525). All preview rows keep the same empty-gutter column. */
-function MockActivity({ open, visibleRows = 4 }: { open: boolean; visibleRows?: number }): ReactNode {
-	const rows = [
+function MockActivity({
+	open,
+	visibleRows = 4,
+	customRows,
+}: {
+	open: boolean;
+	visibleRows?: number;
+	customRows?: string[];
+}): ReactNode {
+	const rows = customRows ?? [
 		t("general.previewActivityEdit"),
 		t("general.previewActivityCommand"),
 		t("general.previewActivityRead"),
 	];
+	const showMore = !customRows && visibleRows >= 4;
 	return (
 		<div className="tr-row tr-row--assistant">
 			<div className="tr-gutter" />
@@ -330,7 +341,7 @@ function MockActivity({ open, visibleRows = 4 }: { open: boolean; visibleRows?: 
 								{row}
 							</div>
 						))}
-						{visibleRows >= 4 && (
+						{showMore && (
 							<div className="tr-live-more gui-hero-row-enter">{t("tools.moreLinesWithCount", { count: "6" })}</div>
 						)}
 					</div>
@@ -839,8 +850,39 @@ export function MockConversationPreview({
 		};
 	}, [heroScene, heroPromptText]);
 
+	const turnStartRef = useRef<number>(Date.now());
 	const inWelcome = heroScene === "prompt" && !promptSubmitted;
 	const islandExpanded = openPodId !== null;
+	const heroActivityRows = useMemo(
+		() => [
+			t("general.heroSampleStep1"),
+			t("general.heroSampleStep2"),
+			t("general.heroSampleStep3"),
+			t("general.heroSampleStep4"),
+		],
+		[],
+	);
+	const tailWorking =
+		Boolean(heroScene) && !inWelcome && heroScene !== "reply";
+	const tailOrbState: "working" | "waiting" =
+		heroScene === "approval" && !approvalResolved ? "waiting" : "working";
+	const tailPhrase = useMemo<LivePhrase>(() => {
+		if (heroScene === "approval" && approvalResolved) {
+			return { phase: "hero-after-deny", phrases: [t("general.heroSampleTailAfterDeny")] };
+		}
+		return livePhraseFor({
+			working: tailWorking,
+			streaming: false,
+			approvals: heroScene === "approval" && !approvalResolved ? 1 : 0,
+			paused: false,
+			toolName: heroScene === "working" ? "bash" : heroScene === "goal" ? "edit" : null,
+		});
+	}, [heroScene, approvalResolved, tailWorking]);
+	const showProgressNote =
+		heroScene === "goal" || (heroScene === "approval" && !approvalResolved);
+	const showDecisionNote =
+		(heroScene === "approval" && approvalResolved) || heroScene === "reply";
+
 	const typingInput =
 		inWelcome && (typedLen > 0 || composerFocused) ? (
 			<span className="gui-hero-composer-typing">
@@ -882,7 +924,27 @@ export function MockConversationPreview({
 						)}
 						{heroScene !== "prompt" && (
 							<div key="hero-activity" className="gui-hero-row-enter">
-								<MockActivity open={heroScene === "working"} visibleRows={activityRows} />
+								<MockActivity
+									open={heroScene === "working"}
+									visibleRows={activityRows}
+									customRows={heroActivityRows}
+								/>
+							</div>
+						)}
+						{showProgressNote && (
+							<div key="hero-progress" className="gui-hero-row-enter">
+								<MockAssistantRow markdown={t("general.heroSampleProgressNote")} />
+							</div>
+						)}
+						{showDecisionNote && (
+							<div key="hero-decision" className="tr-row tr-row--assistant gui-hero-row-enter">
+								<div className="tr-gutter" />
+								<div className="tr-body">
+									<div className="gui-hero-decision-note">
+										<span className="gui-hero-decision-dot" aria-hidden="true" />
+										<span>{t("general.heroSampleApprovalDenied")}</span>
+									</div>
+								</div>
 							</div>
 						)}
 						{heroScene === "reply" && (
@@ -892,6 +954,20 @@ export function MockConversationPreview({
 								onComplete={() => setClosingFlourish(true)}
 							/>
 						)}
+						<div className="tr-row tr-row--assistant">
+							<div className="tr-gutter" />
+							<div className="tr-body">
+								<div className="tr-ghost-working">
+									<TailPresence
+										visible={tailWorking}
+										phrase={tailPhrase}
+										seed="hero-preview"
+										since={turnStartRef.current}
+										avatar={showAvatars ? <AgentAvatar state={tailOrbState} size={28} /> : undefined}
+									/>
+								</div>
+							</div>
+						</div>
 					</>
 				) : (
 					<>
