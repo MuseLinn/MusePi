@@ -7,7 +7,7 @@ export type WorkbookDraft = Extract<OfficeDraft, { kind: "workbook" }>;
  * Kept independent of `@univerjs/core` so this adapter stays testable and
  * decoupled from the UI preset; never depends on `@univerjs-pro/*`.
  */
-export interface UniverCellData {
+interface UniverCellData {
 	/** Raw cell value (string or number). */
 	v?: string | number | boolean | null;
 	/** Optional formula string (starts with `=`). */
@@ -16,9 +16,9 @@ export interface UniverCellData {
 	t?: 1 | 2 | 3;
 }
 
-export type UniverCellMatrix = Record<number, Record<number, UniverCellData>>;
+type UniverCellMatrix = Record<number, Record<number, UniverCellData>>;
 
-export interface UniverWorksheetSnapshot {
+interface UniverWorksheetSnapshot {
 	id: string;
 	name: string;
 	rowCount: number;

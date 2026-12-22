@@ -15,6 +15,8 @@
     "apps/desktop": {
       "entry": [
         "src/main.tsx",
+        "src/dictation-main.tsx",
+        "src/tray-menu-main.tsx",
         "electron/main.cjs",
         "electron/**/*.{ts,cjs}",
         "src/plugins/**/index.ts",

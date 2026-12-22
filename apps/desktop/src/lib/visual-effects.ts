@@ -21,8 +21,8 @@ export type VisualEffectPrefKey =
 	| "circadianTone"
 	| "sensoryFeedback"
 	| "spatialContinuity";
-export type AgentAuraState = "idle" | "thinking" | "tool" | "approval";
-export type FocusModeState = "idle" | "typing" | "streaming";
+type AgentAuraState = "idle" | "thinking" | "tool" | "approval";
+type FocusModeState = "idle" | "typing" | "streaming";
 export type SensoryCueKind = "tap" | "settle" | "complete" | "error";
 
 const STORAGE_KEYS: Record<VisualEffectPrefKey, string> = {
@@ -70,7 +70,7 @@ export function readVisualEffectsPrefs(): VisualEffectsPrefs {
 	};
 }
 
-export function applyVisualEffectPref(key: VisualEffectPrefKey, enabled: boolean): void {
+function applyVisualEffectPref(key: VisualEffectPrefKey, enabled: boolean): void {
 	document.documentElement.dataset[DATASET_KEYS[key]] = enabled ? "on" : "off";
 	if (key === "circadianTone") {
 		if (enabled) applyCircadianOpticalTokens();
@@ -90,7 +90,7 @@ export function writeVisualEffectPref(key: VisualEffectPrefKey, enabled: boolean
 	applyVisualEffectPref(key, enabled);
 }
 
-export function applyCircadianOpticalTokens(now: Date = new Date()): void {
+function applyCircadianOpticalTokens(now: Date = new Date()): void {
 	const mins = now.getHours() * 60 + now.getMinutes();
 	const warmth = Math.abs(mins - 720) / 720;
 	const root = document.documentElement;
@@ -204,7 +204,7 @@ function getSpatialApi(): SpatialElectronApi | undefined {
 	return (window as unknown as { electronAPI?: SpatialElectronApi }).electronAPI;
 }
 
-export function emitSpatialHandoff(kind = "pet"): void {
+function emitSpatialHandoff(kind = "pet"): void {
 	if (typeof document !== "undefined" && document.documentElement.dataset.spatialContinuity === "off") return;
 	try {
 		getSpatialApi()?.emitSpatialHandoff?.({ kind });
