@@ -57,15 +57,12 @@ blueprint 组件一样可用的要点：
 - 根元素撑满视口：`html, body { height: 100%; margin: 0; }`，内容用
   flex/grid 布局——**不要固定像素宽**（卡尺寸可变）。
 - 数据从 `window.musepiWidgetData` 读（agent 塞的 `data` 字段），不要
-  硬编码。旧名 `window.__WIDGET_DATA__` 仍然可用，但新写的面一律用
-  `musepiWidgetData`；数据更新时宿主推 `musepi-widget-data` 消息并
-  派发同名 CustomEvent（旧的 `omp-widget-data` 仍会派发一次）。
+  硬编码；数据更新时宿主推 `musepi-widget-data` 消息并派发同名 CustomEvent。
 
 ### 样式
 - **两套主题**（深色为主）：`.musepi-theme-dark body { … }` +
   `.musepi-theme-light body { … }`，所有有颜色的元素都要两套（铁律，
-  宿主热切换会重建 iframe）。旧的 `.omp-theme-*` 类名仍在，但新写的
-  面一律用 `musepi-theme-*`。
+  宿主热切换会重建 iframe）。
 - 深底配浅字、浅底配深字（对比度 ≥4.5:1）；设了 `background` 的元素
   必须同时设 `color`。
 - 配色用 CSS 变量组织（`:root { --bg; --fg; --accent }`，两套主题换值），
@@ -154,7 +151,7 @@ button.onclick = function () { musepiSubmit("用户选了 A 档：74% 抬升色"
 
 ### 检查清单
 - [ ] 两套主题都有、对比度够
-- [ ] 数据来自 `__WIDGET_DATA__` 而非硬编码
+- [ ] 数据来自 `window.musepiWidgetData` 而非硬编码
 - [ ] 布局自适应卡尺寸（flex/grid，无固定像素墙）
 - [ ] 交互有反馈、高度上报正确
 - [ ] 选择类面用了 `.musepi-options` / `.musepi-option` 和宿主注入的配色变量

@@ -4,6 +4,8 @@
  * Handles `musepi plugin <command>` subcommands for plugin lifecycle management.
  */
 
+import { existsSync, readFileSync } from "node:fs";
+import * as path from "node:path";
 import { APP_NAME, getProjectDir } from "@musepi/pi-utils";
 import chalk from "@musepi/pi-utils/chalk";
 import { resolveOrDefaultProjectRegistryPath } from "../discovery/helpers";
@@ -34,8 +36,50 @@ async function printCapability(plugin: InstalledPlugin): Promise<void> {
 		const { describePluginCapability } = await import("../extensibility/plugins/management/capability-report");
 		const report = await describePluginCapability(plugin);
 		console.log(chalk.dim(`  ${report.summary}`));
-	} catch {
-		// Advisory: see the doc comment above.
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error(chalk.dim(`  (Capability report unavailable: ${message})`));
+	}
+}
+
+/** Match an unmatched plugin query against foreign `plugin.json` names inside installed plugins. */
+export function findSuggestedPluginName(
+	plugins: ReadonlyArray<{ name: string; path?: string }>,
+	query: string,
+): string | undefined {
+	const needle = query.trim();
+	if (!needle) return undefined;
+	for (const plugin of plugins) {
+		if (!plugin.path) continue;
+		for (const rel of ["plugin.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json"]) {
+			const manifestPath = path.join(plugin.path, rel);
+			if (!existsSync(manifestPath)) continue;
+			try {
+				const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as { name?: unknown };
+				if (typeof parsed.name === "string" && parsed.name === needle) {
+					return plugin.name;
+				}
+			} catch {
+				// Ignore unreadable or malformed manifests while searching hints.
+			}
+		}
+	}
+	return undefined;
+}
+
+function reportPluginNotFound(
+	pluginName: string,
+	actionHint: string,
+	plugins: ReadonlyArray<{ name: string; path?: string }>,
+): void {
+	console.error(chalk.red(`Plugin "${pluginName}" not found`));
+	const suggestion = findSuggestedPluginName(plugins, pluginName);
+	if (suggestion && suggestion !== pluginName) {
+		console.error(
+			chalk.dim(
+				`  Did you mean "${suggestion}"? Try: ${APP_NAME} plugin ${actionHint.replace("<name>", suggestion)}`,
+			),
+		);
 	}
 }
 
@@ -711,7 +755,7 @@ async function handleFeatures(
 	const plugin = plugins.find(p => p.name === pluginName);
 
 	if (!plugin) {
-		console.error(chalk.red(`Plugin "${pluginName}" not found`));
+		reportPluginNotFound(pluginName, "features <name>", plugins);
 		process.exit(1);
 	}
 
@@ -816,7 +860,7 @@ async function handleConfig(
 	const plugin = plugins.find(p => p.name === pluginName);
 
 	if (!plugin) {
-		console.error(chalk.red(`Plugin "${pluginName}" not found`));
+		reportPluginNotFound(pluginName, `config ${subcommand} <name>`, plugins);
 		process.exit(1);
 	}
 
@@ -1008,6 +1052,11 @@ async function handleSetEnabled(
 			}
 		} catch (err) {
 			console.error(chalk.red(`${theme.status.error} Failed to ${action} ${name}: ${err}`));
+			const listed = await manager.list().catch(() => []);
+			const suggestion = findSuggestedPluginName(listed, name);
+			if (suggestion && suggestion !== name) {
+				console.error(chalk.dim(`  Did you mean "${suggestion}"? Try: ${APP_NAME} plugin ${action} ${suggestion}`));
+			}
 			process.exit(1);
 		}
 	}

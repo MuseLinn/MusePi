@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import sharp from "sharp";
 import { isolateDaemonDirForTest } from "../../test/helpers/daemon-dir";
 import { MODELS_YML } from "../../test/helpers/daemon-models";
 import {
@@ -42,7 +41,17 @@ async function makeLargeNoisyPng(size = 800): Promise<Buffer> {
 	// Pseudo-random RGB noise does not compress well in PNG, guaranteeing > 256 KiB raw bytes.
 	const raw = Buffer.allocUnsafe(size * size * 3);
 	for (let i = 0; i < raw.length; i += 1) raw[i] = (i * 73 + (i >> 3) * 19) & 0xff;
-	return sharp(raw, { raw: { width: size, height: size, channels: 3 } })
+	const sharpModule: string = "sharp";
+	const mod = (await import(sharpModule)) as {
+		default: (
+			input: Buffer,
+			opts: { raw: { width: number; height: number; channels: number } },
+		) => {
+			png(opts: { compressionLevel: number }): { toBuffer(): Promise<Buffer> };
+		};
+	};
+	return mod
+		.default(raw, { raw: { width: size, height: size, channels: 3 } })
 		.png({ compressionLevel: 0 })
 		.toBuffer();
 }

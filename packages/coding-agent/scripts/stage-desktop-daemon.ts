@@ -244,6 +244,8 @@ export async function stageDaemon(options: StageDaemonOptions): Promise<void> {
 		},
 	];
 	await fs.mkdir(options.outputDir, { recursive: true });
+	// Prune obsolete legacy flat dir (`bundled-plugins/` was replaced by `plugins/` + `desktop-plugins/`).
+	await fs.rm(path.join(options.outputDir, "bundled-plugins"), { recursive: true, force: true });
 	const clearedDestinations = new Set<string>();
 	await fs.copyFile(options.binaryPath, path.join(options.outputDir, path.basename(options.binaryPath)));
 	for (const tree of pluginTrees) {

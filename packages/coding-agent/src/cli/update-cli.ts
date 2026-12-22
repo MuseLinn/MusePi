@@ -4,6 +4,7 @@
  * Handles `musepi update` to check for and install updates.
  * Uses the installer that owns the active musepi executable when it can be detected.
  */
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -51,6 +52,101 @@ const NPM_REGISTRY = "https://registry.npmjs.org/";
 const GITHUB_API = "https://api.github.com";
 const RELEASE_METADATA_TIMEOUT_MS = 30_000;
 const BINARY_DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
+const GH_AUTH_TOKEN_TIMEOUT_MS = 2_500;
+
+export interface ResolveGitHubTokenDeps {
+	envToken?: string;
+	hasGh?: () => boolean;
+	runGhAuthToken?: () => string;
+}
+
+/**
+ * Resolve a GitHub token for release metadata requests:
+ * `GITHUB_TOKEN` / `GH_TOKEN` first, then a low-timeout `gh auth token` probe
+ * when `gh` is on PATH. Failures return `undefined` silently (never throws or prints).
+ */
+export function resolveGitHubToken(deps: ResolveGitHubTokenDeps = {}): string | undefined {
+	const envToken = (deps.envToken !== undefined ? deps.envToken : $env.GITHUB_TOKEN || $env.GH_TOKEN)?.trim();
+	if (envToken) return envToken;
+	const hasGh = deps.hasGh ?? (() => Boolean($which("gh")));
+	if (!hasGh()) return undefined;
+	try {
+		const raw = deps.runGhAuthToken
+			? deps.runGhAuthToken()
+			: execFileSync("gh", ["auth", "token"], {
+					encoding: "utf8",
+					timeout: GH_AUTH_TOKEN_TIMEOUT_MS,
+					stdio: ["ignore", "pipe", "ignore"],
+				});
+		const token = raw.trim();
+		return token.length > 0 ? token : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Parse a `SHA256SUMS.txt` file and return the lowercase 64-hex digest for `binaryName`. */
+export function parseSha256SumForBinary(checksumsText: string, binaryName: string): string | undefined {
+	for (const line of checksumsText.split(/\r?\n/)) {
+		const match = /^([0-9a-f]{64})\s+\*?(.+?)\s*$/i.exec(line.trim());
+		if (!match) continue;
+		const digest = match[1]?.toLowerCase();
+		const entryName = match[2]?.trim();
+		if (digest && entryName === binaryName) return `sha256:${digest}`;
+	}
+	return undefined;
+}
+
+/** Rate-limit-free stable version lookup via the HTML redirect on `/releases/latest`. */
+async function getLatestStableVersionFromRedirect(timeoutMs: number, fetchImpl: Fetch = fetch): Promise<string> {
+	const response = await fetchImpl(`https://github.com/${REPO}/releases/latest`, {
+		method: "HEAD",
+		redirect: "manual",
+		signal: withTimeoutSignal(timeoutMs),
+	});
+	const location = response.headers.get("location") ?? "";
+	const match = /\/releases\/tag\/v([^/?#\s]+)$/.exec(location);
+	if (!match?.[1]) {
+		throw new Error(`Failed to resolve latest release tag from redirect (HTTP ${response.status})`);
+	}
+	return match[1];
+}
+
+/** Rate-limit-free release asset resolution using `SHA256SUMS.txt` + HEAD content-length. */
+export async function getReleaseBinaryAssetFromChecksums(
+	expectedVersion: string,
+	binaryName: string,
+	fetchImpl: Fetch = fetch,
+): Promise<ReleaseBinaryAsset> {
+	const tag = `v${expectedVersion}`;
+	const channel = releaseChannelForVersion(expectedVersion);
+	const releaseTag = channel === "beta" ? "channel-beta" : tag;
+	const baseUrl = `https://github.com/${REPO}/releases/download/${releaseTag}`;
+	const sumsRes = await fetchImpl(`${baseUrl}/SHA256SUMS.txt`, {
+		signal: withTimeoutSignal(RELEASE_METADATA_TIMEOUT_MS),
+	});
+	if (!sumsRes.ok) {
+		throw new Error(`Failed to fetch SHA256SUMS.txt for ${releaseTag}: HTTP ${sumsRes.status}`);
+	}
+	const digest = parseSha256SumForBinary(await sumsRes.text(), binaryName);
+	if (!digest) {
+		throw new Error(`SHA256SUMS.txt for ${releaseTag} does not contain a valid sha256 entry for ${binaryName}`);
+	}
+	const url = `${baseUrl}/${binaryName}`;
+	const headRes = await fetchImpl(url, {
+		method: "HEAD",
+		signal: withTimeoutSignal(RELEASE_METADATA_TIMEOUT_MS),
+	});
+	if (!headRes.ok) {
+		throw new Error(`Failed to probe binary asset ${binaryName}: HTTP ${headRes.status}`);
+	}
+	const rawSize = headRes.headers.get("content-length");
+	const size = rawSize ? Number.parseInt(rawSize, 10) : Number.NaN;
+	if (!Number.isFinite(size) || size <= 0) {
+		throw new Error(`Binary asset ${binaryName} has no valid Content-Length header`);
+	}
+	return { url, size, digest };
+}
 
 /**
  * Core native addon package. Bumped in lock-step with {@link PACKAGE} so the
@@ -235,11 +331,11 @@ export function resolveReleaseBinaryAsset(
 	};
 }
 
-async function getReleaseBinaryAsset(
+export async function getReleaseBinaryAsset(
 	expectedVersion: string,
 	binaryName: string,
 	fetchImpl: Fetch = fetch,
-	githubToken: string | undefined = $env.GITHUB_TOKEN || $env.GH_TOKEN,
+	githubToken: string | undefined = resolveGitHubToken(),
 ): Promise<ReleaseBinaryAsset> {
 	const tag = `v${expectedVersion}`;
 	const channel = releaseChannelForVersion(expectedVersion);
@@ -263,9 +359,13 @@ async function getReleaseBinaryAsset(
 		throw err;
 	}
 	if ((response.status === 403 && !githubToken) || response.status === 429) {
-		throw new Error(
-			"GitHub API rate limit exceeded while fetching release metadata; retry later or set GITHUB_TOKEN or GH_TOKEN",
-		);
+		try {
+			return await getReleaseBinaryAssetFromChecksums(expectedVersion, binaryName, fetchImpl);
+		} catch {
+			throw new Error(
+				"GitHub API rate limit exceeded while fetching release metadata; retry later or set GITHUB_TOKEN or GH_TOKEN",
+			);
+		}
 	}
 	if (!response.ok) {
 		throw new Error(`Failed to fetch GitHub release metadata: ${response.statusText}`);
@@ -856,7 +956,7 @@ async function getLatestReleaseFromGitHub(timeoutMs: number, channel: ReleaseCha
 		Accept: "application/vnd.github+json",
 		"X-GitHub-Api-Version": "2022-11-28",
 	};
-	const githubToken = $env.GITHUB_TOKEN || $env.GH_TOKEN;
+	const githubToken = resolveGitHubToken();
 	if (githubToken) headers.Authorization = `Bearer ${githubToken}`;
 
 	let response: Response;
@@ -875,6 +975,19 @@ async function getLatestReleaseFromGitHub(timeoutMs: number, channel: ReleaseCha
 		throw err;
 	}
 	if ((response.status === 403 && !githubToken) || response.status === 429) {
+		if (channel === "stable") {
+			try {
+				const version = await getLatestStableVersionFromRedirect(timeoutMs);
+				return {
+					tag: `v${version}`,
+					version,
+					dist: "binary",
+					packages: CURRENT_PACKAGES,
+				};
+			} catch {
+				// Fall through to the original rate-limit error below.
+			}
+		}
 		throw new Error(
 			"GitHub API rate limit exceeded while fetching release metadata; retry later or set GITHUB_TOKEN or GH_TOKEN",
 		);

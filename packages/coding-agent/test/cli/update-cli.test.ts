@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import {
 	getLatestRelease,
+	getReleaseBinaryAsset,
+	parseSha256SumForBinary,
 	releaseBinaryName,
 	resolveConfiguredUpdateChannel,
+	resolveGitHubToken,
 	runUpdateCommand,
 } from "../../src/cli/update-cli";
 import { Settings } from "../../src/config/settings";
@@ -236,5 +239,85 @@ describe("releaseBinaryName", () => {
 	it("rejects platforms and architectures the release does not serve", () => {
 		expect(() => releaseBinaryName("freebsd" as NodeJS.Platform, "x64", false)).toThrow("Unsupported platform");
 		expect(() => releaseBinaryName("linux", "ia32", false)).toThrow("Unsupported architecture");
+	});
+});
+
+describe("GitHub rate-limit fallbacks", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it("prefers env token and falls back silently to gh auth token", () => {
+		expect(resolveGitHubToken({ envToken: "env-tok", hasGh: () => true, runGhAuthToken: () => "gh-tok" })).toBe(
+			"env-tok",
+		);
+		expect(resolveGitHubToken({ envToken: "", hasGh: () => true, runGhAuthToken: () => "gh-tok\n" })).toBe("gh-tok");
+		expect(
+			resolveGitHubToken({
+				envToken: "",
+				hasGh: () => true,
+				runGhAuthToken: () => {
+					throw new Error("not logged in");
+				},
+			}),
+		).toBeUndefined();
+		expect(resolveGitHubToken({ envToken: "", hasGh: () => false })).toBeUndefined();
+	});
+
+	it("resolves stable latest version via HTML redirect when GitHub API returns 429", async () => {
+		const fetchStub = Object.assign(
+			async (input: FetchInput) => {
+				const url = String(input);
+				if (url === "https://registry.npmjs.org/@musepi/pi-coding-agent/latest") {
+					return new Response(null, { status: 404 });
+				}
+				if (url === "https://api.github.com/repos/MuseLinn/MusePi/releases/latest") {
+					return new Response(null, { status: 429, statusText: "Too Many Requests" });
+				}
+				if (url === "https://github.com/MuseLinn/MusePi/releases/latest") {
+					return new Response(null, {
+						status: 302,
+						headers: { location: "https://github.com/MuseLinn/MusePi/releases/tag/v0.8.3" },
+					});
+				}
+				throw new Error(`Unexpected URL: ${url}`);
+			},
+			{ preconnect: globalThis.fetch.preconnect },
+		);
+		vi.spyOn(globalThis, "fetch").mockImplementation(fetchStub);
+
+		const release = await getLatestRelease({ channel: "stable" });
+		expect(release).toMatchObject({ tag: "v0.8.3", version: "0.8.3", dist: "binary" });
+	});
+
+	it("falls back to SHA256SUMS.txt on 429 and refuses missing checksums", async () => {
+		const hex = "a".repeat(64);
+		expect(parseSha256SumForBinary(`${hex}  musepi-linux-x64\n`, "musepi-linux-x64")).toBe(`sha256:${hex}`);
+		expect(parseSha256SumForBinary(`${hex}  other-file\n`, "musepi-linux-x64")).toBeUndefined();
+
+		const fetchOk = async (input: FetchInput, init?: FetchInit) => {
+			const url = String(input);
+			if (url.includes("/api.github.com/")) return new Response(null, { status: 429 });
+			if (url.endsWith("/SHA256SUMS.txt")) return new Response(`${hex}  musepi-linux-x64\n`, { status: 200 });
+			if (init?.method === "HEAD" && url.endsWith("/musepi-linux-x64")) {
+				return new Response(null, { status: 200, headers: { "content-length": "123456" } });
+			}
+			throw new Error(`Unexpected URL: ${url}`);
+		};
+		const asset = await getReleaseBinaryAsset("0.8.3", "musepi-linux-x64", fetchOk, "tok");
+		expect(asset).toEqual({
+			url: "https://github.com/MuseLinn/MusePi/releases/download/v0.8.3/musepi-linux-x64",
+			size: 123456,
+			digest: `sha256:${hex}`,
+		});
+
+		const fetchBadSum = async (input: FetchInput) => {
+			const url = String(input);
+			if (url.includes("/api.github.com/")) return new Response(null, { status: 429 });
+			return new Response(`${"b".repeat(64)}  unrelated-binary\n`, { status: 200 });
+		};
+		await expect(getReleaseBinaryAsset("0.8.3", "musepi-linux-x64", fetchBadSum, "tok")).rejects.toThrow(
+			/rate limit/i,
+		);
 	});
 });
