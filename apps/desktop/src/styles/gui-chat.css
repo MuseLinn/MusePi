@@ -8424,6 +8424,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	gap: 8px;
 	max-height: min(360px, 55vh);
 	overflow-y: auto;
+	overflow-x: clip;
 }
 
 .gui-quote-image-group {
