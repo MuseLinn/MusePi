@@ -2173,7 +2173,7 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 }
 
 /* CUA/BUA-style luminous virtual pointer overlay for the Appearance Hero. */
-.gui-hero-pointer {
+.gui-effect-preview > .gui-hero-pointer {
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -2260,7 +2260,7 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 }
 
 /* Closing liquid-glass prism flourish when Beat 5 finishes streaming. */
-.gui-hero-finale {
+.gui-effect-preview > .gui-hero-finale {
 	position: absolute;
 	inset: 0;
 	z-index: 15;
@@ -13287,7 +13287,7 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	isolation: isolate;
 }
 
-.gui-effect-preview > :not(.gui-theme-wallpaper) {
+.gui-effect-preview > :not(.gui-theme-wallpaper):not(.gui-hero-pointer):not(.gui-hero-finale):not(.gui-hero-welcome) {
 	position: relative;
 	z-index: 1;
 }
