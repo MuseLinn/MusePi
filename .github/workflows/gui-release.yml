@@ -44,6 +44,11 @@ jobs:
               if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
                  bun scripts/check-version-coherence.ts --tag "${GITHUB_REF_NAME}"
               fi
+         - name: Require successful main CI for the tagged commit
+           if: startsWith(github.ref, 'refs/tags/v')
+           env:
+              GH_TOKEN: ${{ github.token }}
+           run: bun scripts/ci-require-workflow-success.ts CI "$GITHUB_SHA"
 
    package_desktop:
       name: "MusePi: ${{ matrix.target_id }}"
@@ -218,11 +223,6 @@ jobs:
            id: bun
            with:
               bun-version-file: "package.json"
-         - name: Require successful main CI for the tagged commit
-           env:
-              GH_TOKEN: ${{ github.token }}
-           run: bun scripts/ci-require-workflow-success.ts CI "$GITHUB_SHA"
-
          - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
            with:
               pattern: musepi-*
@@ -239,35 +239,27 @@ jobs:
               fi
               bun scripts/gui-release-channel.ts merge-windows dist "$channel"
 
-         - name: Generate release notes
+         - name: Generate release notes and OTA update-manifest
            shell: bash
            run: |
               set -euo pipefail
-              assets_tag="${GITHUB_REF_NAME}"
-              if [[ "${GITHUB_REF_NAME}" == *-beta.* ]]; then
-                assets_tag=channel-beta
-              fi
               app_version="$(node -p "require('./apps/desktop/package.json').version")"
-              bun scripts/render-release-notes.ts \
-                --version "${app_version}" \
-                --tag "${GITHUB_REF_NAME}" \
-                --assets-tag "${assets_tag}" \
-                --out dist/RELEASE_NOTES.md \
-                --ota-out dist/RELEASE_NOTES.ota.md
-
-         - name: Generate OTA update-manifest
-           shell: bash
-           run: |
-              set -euo pipefail
-              export RELEASE_TAG="${GITHUB_REF_NAME}"
-              if [[ "${GITHUB_REF_NAME}" == *-beta.* ]]; then
-                export RELEASE_TAG=channel-beta
-              fi
-              node --input-type=module <<'EOF'
+              generate_notes_and_manifest() {
+                local assets_tag="$1"
+                local notes_out="$2"
+                local ota_out="$3"
+                local manifest_out="$4"
+                bun scripts/render-release-notes.ts \
+                  --version "${app_version}" \
+                  --tag "${GITHUB_REF_NAME}" \
+                  --assets-tag "${assets_tag}" \
+                  --out "${notes_out}" \
+                  --ota-out "${ota_out}"
+                RELEASE_TAG="${assets_tag}" OTA_NOTES="${ota_out}" MANIFEST_OUT="${manifest_out}" node --input-type=module <<'EOF'
               import fs from "node:fs";
               const pkg = JSON.parse(fs.readFileSync("apps/desktop/package.json", "utf8"));
               const releaseTag = process.env.RELEASE_TAG;
-              const notes = fs.readFileSync("dist/RELEASE_NOTES.ota.md", "utf8").trim();
+              const notes = fs.readFileSync(process.env.OTA_NOTES, "utf8").trim();
               const asset = (name) => `https://github.com/MuseLinn/MusePi/releases/download/${releaseTag}/${name}`;
               const manifest = {
                 version: pkg.version,
@@ -281,20 +273,28 @@ jobs:
                 },
                 notes,
               };
-              fs.writeFileSync("apps/desktop/update-manifest.json", JSON.stringify(manifest, null, "\t") + "\n");
-              console.log("update-manifest:", manifest.version, manifest.url);
+              fs.writeFileSync(process.env.MANIFEST_OUT, JSON.stringify(manifest, null, "\t") + "\n");
+              console.log("update-manifest:", releaseTag, manifest.version, manifest.url);
               EOF
-              cp apps/desktop/update-manifest.json dist/update-manifest.json
+              }
+              # Immutable versioned release (both stable vX.Y.Z and beta vX.Y.Z-beta.N)
+              generate_notes_and_manifest "${GITHUB_REF_NAME}" dist/RELEASE_NOTES.md dist/RELEASE_NOTES.ota.md dist/update-manifest.json
+              cp dist/update-manifest.json apps/desktop/update-manifest.json
+              # For beta tags, also prepare rolling channel-beta feed manifest for existing OTA clients
+              if [[ "${GITHUB_REF_NAME}" == *-beta.* ]]; then
+                mkdir -p dist-channel
+                generate_notes_and_manifest channel-beta dist-channel/RELEASE_NOTES.md dist-channel/RELEASE_NOTES.ota.md dist-channel/update-manifest.json
+              fi
 
          - name: Reject beta channel rollback
            if: contains(github.ref_name, '-beta.')
            shell: bash
-           run: bun scripts/gui-release-channel.ts check-promotion dist/update-manifest.json --remote
+           run: bun scripts/gui-release-channel.ts check-promotion dist-channel/update-manifest.json --remote
 
-         - name: Upload release assets
+         - name: Upload immutable release assets
            uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
            with:
-              tag_name: ${{ contains(github.ref_name, '-beta.') && 'channel-beta' || github.ref_name }}
+              tag_name: ${{ github.ref_name }}
               prerelease: ${{ contains(github.ref_name, '-beta.') }}
               files: |
                 dist/*.dmg
@@ -306,6 +306,23 @@ jobs:
                 dist/*.yml
                 dist/update-manifest.json
               body_path: dist/RELEASE_NOTES.md
+
+         - name: Update rolling channel-beta OTA release
+           if: contains(github.ref_name, '-beta.')
+           uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+           with:
+              tag_name: channel-beta
+              prerelease: true
+              files: |
+                dist/*.dmg
+                dist/*.zip
+                dist/*.AppImage
+                dist/*.deb
+                dist/*-setup.exe
+                dist/*.apk
+                dist/*.yml
+                dist-channel/update-manifest.json
+              body_path: dist-channel/RELEASE_NOTES.md
 
          - name: Verify published update manifest
            shell: bash

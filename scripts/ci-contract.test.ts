@@ -341,19 +341,30 @@ describe("CI runtime and delivery contracts", () => {
 		expect(update?.if).toContain("exists == 'true'");
 	});
 
-	it("does not publish GUI assets before main CI succeeds for the tagged commit", () => {
+	it("does not build or publish GUI assets before main CI succeeds for the tagged commit", () => {
 		const workflow = readYaml(".github/workflows/gui-release.yml");
-		const steps = allSteps(workflow.jobs?.publish);
-		expect(steps.some(step => step.run?.includes("scripts/ci-require-workflow-success.ts CI"))).toBe(true);
+		const gateSteps = allSteps(workflow.jobs?.version_gate);
+		expect(gateSteps.some(step => step.run?.includes("scripts/ci-require-workflow-success.ts CI"))).toBe(true);
+		expect(workflow.jobs?.package_desktop?.needs).toContain("version_gate");
 	});
 
-	it("publishes beta CLI and GUI assets to the shared prerelease channel", () => {
-		for (const file of [".github/workflows/ci.yml", ".github/workflows/gui-release.yml"]) {
-			const steps = allSteps(readYaml(file));
-			const release = steps.find(step => step.uses?.startsWith("softprops/action-gh-release@"));
-			expect(release?.with?.tag_name, file).toContain("channel-beta");
-			expect(release?.with?.prerelease, file).toContain("-beta.");
-		}
+	it("publishes immutable beta GUI releases and keeps the shared channel-beta prerelease updated", () => {
+		const ciSteps = allSteps(readYaml(".github/workflows/ci.yml"));
+		const ciRelease = ciSteps.find(step => step.uses?.startsWith("softprops/action-gh-release@"));
+		expect(ciRelease?.with?.tag_name, ".github/workflows/ci.yml").toContain("channel-beta");
+		expect(ciRelease?.with?.prerelease, ".github/workflows/ci.yml").toContain("-beta.");
+
+		const guiSteps = allSteps(readYaml(".github/workflows/gui-release.yml").jobs?.publish);
+		const immutable = guiSteps.find(
+			step =>
+				step.uses?.startsWith("softprops/action-gh-release@") && step.with?.tag_name === "${{ github.ref_name }}",
+		);
+		const channel = guiSteps.find(
+			step => step.uses?.startsWith("softprops/action-gh-release@") && step.with?.tag_name === "channel-beta",
+		);
+		expect(immutable?.with?.prerelease).toContain("-beta.");
+		expect(channel?.if).toContain("-beta.");
+		expect(channel?.with?.prerelease).toBe(true);
 	});
 
 	it("keeps beta releases out of the stable Homebrew formula", () => {
