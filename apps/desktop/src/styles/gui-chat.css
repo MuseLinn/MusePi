@@ -2187,7 +2187,7 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 	width: 1.5px;
 	height: 13px;
 	margin-left: 2px;
-	border-radius: 1px;
+	border-radius: var(--radius-xs);
 	background: var(--color-accent);
 	animation: gui-hero-caret-blink 780ms steps(2, end) infinite;
 }
