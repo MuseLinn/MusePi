@@ -106,7 +106,10 @@ import {
 	userPunkSeed,
 } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
-import { MockConversationPreview } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
+import {
+	MockConversationPreview,
+	type MockHeroScene,
+} from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
 import {
 	readTurnNavPref,
 	TURN_NAV_CHANGED_EVENT,
@@ -129,6 +132,8 @@ import {
 	Eye,
 	Monitor as MonitorIcon,
 	Moon as MoonIcon,
+	Pause,
+	Play,
 	RefreshCw,
 	Sun as SunIcon,
 	Upload,
@@ -139,7 +144,6 @@ import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/gla
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
 import { readVisualEffectsPrefs, type VisualEffectsPrefs, writeVisualEffectPref } from "../../lib/visual-effects";
-import { GoalSurfacePreview } from "./GoalSurfacePreview";
 
 const ACCENT_SWATCH: Record<string, string> = {
 	// The "follow theme" swatch paints the ACTIVE theme's own accent, so the
@@ -302,6 +306,14 @@ const HERO_RAIL: readonly RailItem[] = [
 		onSelect: noop,
 	},
 	{ id: "board", label: "settings.board", icon: "layout-column", onSelect: noop },
+];
+
+const HERO_SCENES: ReadonlyArray<{ id: MockHeroScene; labelKey: TranslationKey; durationMs: number }> = [
+	{ id: "prompt", labelKey: "general.heroScenePrompt", durationMs: 3800 },
+	{ id: "working", labelKey: "general.heroSceneWorking", durationMs: 4400 },
+	{ id: "goal", labelKey: "general.heroSceneGoal", durationMs: 3600 },
+	{ id: "approval", labelKey: "general.heroSceneApproval", durationMs: 4200 },
+	{ id: "reply", labelKey: "general.heroSceneReply", durationMs: 5200 },
 ];
 
 export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): ReactNode {
@@ -538,7 +550,26 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 		}
 	};
 	const heroRef = useRef<HTMLDivElement | null>(null);
+	const [heroScene, setHeroScene] = useState<MockHeroScene>("prompt");
+	const [heroPaused, setHeroPaused] = useState(false);
+	const [heroHovered, setHeroHovered] = useState(false);
 	const [heroOutOfView, setHeroOutOfView] = useState(false);
+	const heroPlaying = !heroPaused && !heroHovered && !heroOutOfView;
+	const activeHeroBeat = HERO_SCENES.find(s => s.id === heroScene) ?? HERO_SCENES[0]!;
+	useEffect(() => {
+		const reduced =
+			typeof window !== "undefined" &&
+			typeof window.matchMedia === "function" &&
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		if (reduced || !heroPlaying) return;
+		const timer = window.setTimeout(() => {
+			setHeroScene(prev => {
+				const idx = HERO_SCENES.findIndex(s => s.id === prev);
+				return HERO_SCENES[(idx + 1) % HERO_SCENES.length]!.id;
+			});
+		}, activeHeroBeat.durationMs);
+		return () => window.clearTimeout(timer);
+	}, [heroScene, heroPlaying, activeHeroBeat.durationMs]);
 	// Default collapsed when scrolling down so it never blocks settings; auto-peeks
 	// briefly whenever an appearance-relevant setting changes, and stays open if pinned.
 	const [stickyCollapsed, setStickyCollapsed] = useState(true);
@@ -636,7 +667,14 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			 * fonts, spacing, transparency and the avatar switches reach it through
 			 * the same components and tokens the app uses, so it answers every row
 			 * below instead of illustrating one of them. ── */}
-			<div ref={heroRef} className="gui-appearance-hero" role="img" aria-label={t("settings.appearancePreview")}>
+			<div
+				ref={heroRef}
+				className="gui-appearance-hero"
+				role="region"
+				aria-label={t("settings.appearancePreview")}
+				onMouseEnter={() => setHeroHovered(true)}
+				onMouseLeave={() => setHeroHovered(false)}
+			>
 				{/* The app shell around the session: the real left rail and right
 				 * rail, with the chat card between them — its side panel folded,
 				 * which is a real state of the app. `inert` keeps a preview from
@@ -646,10 +684,38 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 					<MockConversationPreview
 						showAvatars={showAvatars}
 						framed
-						activity="collapsed"
 						inputStyle={composerInputStyle}
+						heroScene={heroScene}
 					/>
 					<RightRail rpc={null} rightPanelOpen={false} terminalOpen={false} onSelect={noop} />
+				</div>
+				<div className="gui-appearance-hero-reel">
+					<button
+						type="button"
+						className="gui-appearance-hero-play"
+						onClick={() => setHeroPaused(p => !p)}
+						aria-label={heroPaused ? t("general.heroReelPlay") : t("general.heroReelPause")}
+						title={heroPaused ? t("general.heroReelPlay") : t("general.heroReelPause")}
+					>
+						{heroPaused ? <Play size={11} aria-hidden="true" /> : <Pause size={11} aria-hidden="true" />}
+					</button>
+					<div className="gui-appearance-hero-scenes" role="tablist" aria-label={t("settings.appearancePreview")}>
+						{HERO_SCENES.map(item => {
+							const active = heroScene === item.id;
+							return (
+								<button
+									key={item.id}
+									type="button"
+									role="tab"
+									aria-selected={active}
+									className={`gui-appearance-hero-scene-btn${active ? " gui-appearance-hero-scene-btn--active" : ""}`}
+									onClick={() => setHeroScene(item.id)}
+								>
+									<span className="gui-appearance-hero-scene-label">{t(item.labelKey)}</span>
+								</button>
+							);
+						})}
+					</div>
 				</div>
 			</div>
 
@@ -1341,16 +1407,6 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 					</div>
 					<SlotComponentHost rpc={rpc ?? null} slot="settings.item.appearance.seasonal" />
 				</div>
-			</div>
-
-			{/* ── 目标出现位置 — where an active workbench goal is managed:
-			 * the schema select plus its live preview (the real island pill +
-			 * deck and the real composer chip + card, both explorable), so the
-			 * choice is judged by the surfaces themselves. The goal's own
-			 * switches stay in Tasks → Modes. ── */}
-			<div className="gui-settings-section">
-				<div className="gui-settings-section-title">{t("general.goalSurfacePreview")}</div>
-				<GoalSurfacePreview rpc={rpc ?? null} />
 			</div>
 
 			{/* ── Agent 头像 — the conversation avatar's animation style. The

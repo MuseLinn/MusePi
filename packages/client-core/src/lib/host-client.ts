@@ -174,6 +174,16 @@ export class HostClient implements SessionClient {
 		});
 	}
 
+	async sendUiRepair(text: string, options?: { auto?: boolean; signature?: string }): Promise<void> {
+		if (!this.#sessionId) return;
+		await this.#rpc("session.uiRepair", {
+			sessionId: this.#sessionId,
+			text,
+			auto: options?.auto,
+			signature: options?.signature,
+		});
+	}
+
 	sendThinkingLevel(level: string | undefined): void {
 		if (!this.#sessionId) return;
 		void this.#rpc("session.thinking", { sessionId: this.#sessionId, level });
@@ -527,11 +537,32 @@ export class HostClient implements SessionClient {
 			case "approval-request": {
 				const record = asRecord(payload);
 				if (!record || !("requestId" in record) || typeof record.requestId !== "string") return;
+				const rawReview = asRecord(record.review);
+				const review =
+					rawReview &&
+					(rawReview.decision === "manual" || rawReview.decision === "reject") &&
+					typeof rawReview.reasonCode === "string" &&
+					typeof rawReview.reason === "string"
+						? {
+								decision: rawReview.decision as "manual" | "reject",
+								reasonCode: rawReview.reasonCode,
+								reason: rawReview.reason,
+								...(rawReview.riskLevel === "low" ||
+								rawReview.riskLevel === "medium" ||
+								rawReview.riskLevel === "high" ||
+								rawReview.riskLevel === "critical" ||
+								rawReview.riskLevel === null
+									? { riskLevel: rawReview.riskLevel as "low" | "medium" | "high" | "critical" | null }
+									: {}),
+								...(typeof rawReview.model === "string" ? { model: rawReview.model } : {}),
+							}
+						: undefined;
 				this.#approvalRequest = {
 					requestId: record.requestId,
 					tool: typeof record.tool === "string" ? record.tool : "tool",
 					args: record.args,
 					prompt: typeof record.prompt === "string" ? record.prompt : null,
+					...(review ? { review } : {}),
 				};
 				break;
 			}

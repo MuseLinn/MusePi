@@ -212,10 +212,6 @@ export interface SessionComposerProps {
 	contextUsage?: ContextUsageProjection | null;
 	/** Goal/plan switches, pushed by the daemon's `sessionMode` projection. */
 	sessionMode?: SessionModeProjection | null;
-	/** Where the workbench goal lives (goal.surface setting): "composer" keeps
-	 *  the goal chip + detail card here; "island" moves it to the agent island
-	 *  pod and hides both. Absent = composer (the historical surface). */
-	goalSurface?: "composer" | "island";
 	/** Agent companion mood (伙伴) — derived by ChatView from the session
 	 *  snapshot; the pet renders only when enabled + input mode. */
 	companionMood?: CompanionMood;
@@ -384,7 +380,6 @@ export function SessionComposer({
 	working,
 	contextUsage = null,
 	sessionMode = null,
-	goalSurface = "composer",
 	companionMood,
 	companionState,
 	onSend,
@@ -1114,12 +1109,6 @@ export function SessionComposer({
 		{ align: "right" },
 	);
 
-	// Goal detail card (TUI /goal menu + show parity): an anchored floating
-	// panel under the goal chip — lifecycle actions + budget live here, not
-	// on a binary toggle. Declared before the Escape handler so it can close.
-	const [goalOpen, setGoalOpen] = useState(false);
-	const goalAnchorRef = useRef<HTMLDivElement | null>(null);
-	const { renderMenu: renderGoalMenu } = useFloatingMenu(goalOpen, v => setGoalOpen(v), { align: "right" });
 	// Plan review panel (TUI plan-approval overlay parity): anchored under
 	// the plan chip — approve/refine/exit, plan file read-only.
 	const [planOpen, setPlanOpen] = useState(false);
@@ -1127,7 +1116,7 @@ export function SessionComposer({
 	const { renderMenu: renderPlanMenu } = useFloatingMenu(planOpen, v => setPlanOpen(v), { align: "right" });
 
 	useEffect(() => {
-		if (!usagePanel.open && !contextPanel?.open && !goalOpen && !planOpen) return;
+		if (!usagePanel.open && !contextPanel?.open && !planOpen) return;
 		const onKey = (e: globalThis.KeyboardEvent): void => {
 			if (e.key !== "Escape") return;
 			// Claim the key (lib/escape-stop): an open popover owns Escape,
@@ -1135,12 +1124,11 @@ export function SessionComposer({
 			e.preventDefault();
 			setUsagePanel(s => ({ ...s, open: false }));
 			setContextPanel(s => (s ? { ...s, open: false } : s));
-			setGoalOpen(false);
 			setPlanOpen(false);
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [usagePanel.open, contextPanel?.open, goalOpen, planOpen]);
+	}, [usagePanel.open, contextPanel?.open, planOpen]);
 
 	// ── Retry last failed turn (TUI /retry parity) ─────────────────────────
 	// The engine decides whether there is anything to retry (no failed turn
@@ -2342,19 +2330,6 @@ export function SessionComposer({
 			 * animation plays — open flags drive them). */}
 			<AutoresearchPanel open={arPanel} onClose={closeArPanel} rpc={rpc} cwd={cwd} />
 			<DebugToolsPanel open={debugPanel} onClose={closeDebugPanel} rpc={rpc} sessionId={sessionId} />
-			{/* Goal detail card — anchored floating panel under the goal chip
-			 * (same shape as the quota/context cards): full objective, usage/
-			 * budget, and lifecycle actions, opened from the chip. */}
-			{goalSurface !== "island" && goalOpen
-				? renderGoalMenu(
-						<GoalDetailCard
-							rpc={rpc}
-							sessionId={sessionId}
-							onClose={() => setGoalOpen(false)}
-							onChanged={refreshModes}
-						/>,
-					)
-				: null}
 			{/* Plan review panel (TUI plan-approval overlay parity): plan file +
 			 * approve/refine/exit, anchored under the plan chip. */}
 			{planOpen
@@ -2620,20 +2595,8 @@ export function SessionComposer({
 						)}
 
 						{/* Mode chips sit IN the button row, right of the thinking
-						 * selector (not above the input): plan/goal state is one
-						 * of the composer's toggles. */}
-						<div ref={goalAnchorRef}>
-							{goalSurface !== "island" &&
-								(modes?.goalMode?.enabled === true || modes?.goalMode?.status === "paused" || goalArmed) && (
-									<GoalChip
-										armed={goalArmed}
-										paused={modes?.goalMode?.enabled === false}
-										objective={modes?.goalMode?.objective ?? ""}
-										onToggle={toggleGoalMode}
-										onOpen={() => setGoalOpen(true)}
-									/>
-								)}
-						</div>
+						 * selector (not above the input): plan state is one
+						 * of the composer's toggles (workbench goals live on the agent island). */}
 						{modes?.planMode === true && (
 							<div ref={planAnchorRef}>
 								<PlanChip onOpen={() => setPlanOpen(true)} />

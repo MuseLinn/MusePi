@@ -1165,6 +1165,13 @@ export interface ToolApprovalRequest {
 	tool: string;
 	args: unknown;
 	prompt: string | null;
+	review?: {
+		decision: "manual" | "reject";
+		reasonCode: string;
+		reason: string;
+		riskLevel?: "low" | "medium" | "high" | "critical" | null;
+		model?: string;
+	};
 }
 
 export type PeerFrame =
@@ -1186,6 +1193,9 @@ export type PeerFrame =
 			device?: { id: string; name?: string; kind?: string; platform?: string; browser?: string };
 	  }
 	| { t: "prompt"; text: string; images?: ImageContent[] }
+	/** Host-initiated or manual GenUI repair diagnostic. Delivered as a hidden
+	 *  developer-facing custom message (`display: false`) instead of a user bubble. */
+	| { t: "ui-repair"; text: string; auto?: boolean; signature?: string }
 	/** Session-level config from a writable peer (thinking ladder; design 二期 F2).
 	 *  The host sanitizes via parseConfiguredThinkingLevel and mirrors the new
 	 *  state back through the regular `state` broadcast — the UI never

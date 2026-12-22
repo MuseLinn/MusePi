@@ -81,9 +81,11 @@ export function ApprovalCard({
 	onAllowForSession,
 	onAlwaysAllow,
 	alwaysAllow,
+	review,
 	collapsed = false,
 	onToggleCollapsed,
 	badge,
+	embedded = false,
 }: {
 	requestId: string;
 	tool: string;
@@ -99,12 +101,22 @@ export function ApprovalCard({
 	onAlwaysAllow?(requestId: string): void;
 	/** The daemon's folder-grant offer for this request, when one applies. */
 	alwaysAllow?: { dirs: string[]; scope: "bot" | "group"; roomId?: string };
+	/** Optional automatic-review diagnostic displayed when review escalated or suggested rejection. */
+	review?: {
+		decision: "manual" | "reject";
+		reasonCode: string;
+		reason: string;
+		riskLevel?: "low" | "medium" | "high" | "critical" | null;
+		model?: string;
+	};
 	/** Fold the body behind the one-line header. Pending cards start open. */
 	collapsed?: boolean;
 	/** Present when the header is clickable to fold/unfold. */
 	onToggleCollapsed?(): void;
 	/** Optional queue marker ("2 / 3") shown beside the title. */
 	badge?: string;
+	/** Embedded inside an Agent Island pod: omit outer card frame and duplicate "Approval required" heading. */
+	embedded?: boolean;
 }): ReactNode {
 	// Notify once per pending card (browser blocks audio before a gesture).
 	// requestId is the per-card identity — the effect must re-run when the
@@ -120,27 +132,39 @@ export function ApprovalCard({
 		haptic(approved ? 1 : 2);
 		onDecide(requestId, approved, note);
 	};
-	return (
-		<div className="gui-approval-wrap">
-			<div
-				className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-approval-card"
-				style={CARD_STYLE}
-				role="alert"
-			>
-				<FoldHead
-					collapsed={collapsed}
-					onToggleCollapsed={onToggleCollapsed}
-					badge={badge}
-					leading={<ShieldAlert size={14} className="gui-approval-icon" aria-hidden />}
-				>
-					<span className="gui-approval-id">
-						<span className="gui-approval-title">{t("settings.approvalRequired")}</span>
-						<span className="gui-approval-tool">{tool}</span>
-						{origin && <span className="gui-approval-origin">{origin}</span>}
-					</span>
-				</FoldHead>
-				{collapsed ? null : (
-					<>
+	const body = collapsed ? null : (
+		<>
+						{review ? (
+							<p
+								className="gui-approval-reason"
+								role="status"
+								data-review-decision={review.decision}
+								data-review-risk={review.riskLevel ?? undefined}
+								style={{
+									borderLeft: `2px solid ${review.decision === "reject" ? "var(--color-danger, #c44)" : "var(--color-text-faint)"}`,
+									paddingLeft: 8,
+									fontSize: 12,
+									opacity: 0.92,
+								}}
+							>
+								{[
+									review.decision === "reject" ? t("settings.approvalReviewSuggestedDeny") : null,
+									review.model,
+									review.riskLevel === "low"
+										? t("settings.approvalRiskLow")
+										: review.riskLevel === "medium"
+											? t("settings.approvalRiskMedium")
+											: review.riskLevel === "high"
+												? t("settings.approvalRiskHigh")
+												: review.riskLevel === "critical"
+													? t("settings.approvalRiskCritical")
+													: null,
+									review.reason,
+								]
+									.filter(Boolean)
+									.join(" · ")}
+							</p>
+						) : null}
 						{reason && <p className="gui-approval-reason">{reason}</p>}
 						{details && <pre className="gui-approval-prompt">{details}</pre>}
 						<textarea
@@ -198,8 +222,40 @@ export function ApprovalCard({
 								{t("settings.deny")}
 							</button>
 						</div>
-					</>
-				)}
+		</>
+	);
+	if (embedded) {
+		return (
+			<div className="gui-approval-card--embedded" role="alert">
+				<div className="gui-approval-embedded-head">
+					<span className="gui-approval-tool">{tool}</span>
+					{origin && <span className="gui-approval-origin">{origin}</span>}
+					{badge && <span className="gui-approval-origin">{badge}</span>}
+				</div>
+				{body}
+			</div>
+		);
+	}
+	return (
+		<div className="gui-approval-wrap">
+			<div
+				className="gui-ask-card gui-liquid-glass gui-ask-card--entered gui-approval-card"
+				style={CARD_STYLE}
+				role="alert"
+			>
+				<FoldHead
+					collapsed={collapsed}
+					onToggleCollapsed={onToggleCollapsed}
+					badge={badge}
+					leading={<ShieldAlert size={14} className="gui-approval-icon" aria-hidden />}
+				>
+					<span className="gui-approval-id">
+						<span className="gui-approval-title">{t("settings.approvalRequired")}</span>
+						<span className="gui-approval-tool">{tool}</span>
+						{origin && <span className="gui-approval-origin">{origin}</span>}
+					</span>
+				</FoldHead>
+				{body}
 			</div>
 		</div>
 	);

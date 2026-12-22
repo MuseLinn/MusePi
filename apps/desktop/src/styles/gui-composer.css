@@ -4865,7 +4865,7 @@ textarea.gui-input,
 /* Keep auxiliary direct children (e.g. empty HeightMorph, slash/magic tips,
  * voice overlays) spanning full width so they never create a stray row gap
  * below the single-line pill controls or shift the buttons off-center. */
-.gui-composer-frame--pill > :not(.musepi-composer-editor):not(.gui-ta-stack):not(.gui-composer-row):not(.gui-composer-frost):not(.gui-spotlight-glow):not(.gui-composer-pet) {
+.gui-composer-frame--pill:not(.gui-effect-preview-composer) > :not(.musepi-composer-editor):not(.gui-ta-stack):not(.gui-composer-row):not(.gui-composer-frost):not(.gui-spotlight-glow):not(.gui-composer-pet) {
 	grid-column: 1 / -1;
 }
 

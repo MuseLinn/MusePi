@@ -32,6 +32,7 @@ import {
 	graphemeSpans,
 	Markdown,
 	nextStep,
+	type RpcClient,
 	STREAMING_REVEAL_FRAME_MS,
 	sliceGraphemes,
 	TAIL_RENDERERS,
@@ -40,37 +41,183 @@ import {
 } from "@musepi/client-core";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./preview";
 import { ComposerFrostCorners, ComposerSnowCap } from "@musepi/client-core/src/components/ComposerSnowOverlay";
 import { agentDisplayName, agentRoleLabel, DEFAULT_AGENT_ROLE } from "@musepi/client-core/src/lib/agent-role";
+import type { ApprovalRequest } from "@musepi/client-core/src/lib/approval-request";
 import type { ComposerInputStyle } from "@musepi/client-core/src/lib/composer-input-style";
+import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import { useComposerVoiceHold } from "@musepi/client-core/src/lib/use-composer-voice-hold";
+import { IslandDeck, type IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
+import {
+	approvalsIslandPod,
+	sessionGoalIslandPod,
+	todoIslandPod,
+} from "@musepi/client-ui-agents/src/client/island-pods";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import type { GoalDetail } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
+import type { TodoPhaseView } from "@musepi/client-ui-composer/src/composer/todo-panel";
 import { Icon, useSeasonalTouches } from "@musepi/client-ui-primitives";
 
 /**
- * Agent island for the mock — the real `.gui-agent-island` control, centered
- * in its own band because the chat's absolutely-positioned head row has no
- * counterpart here. Same two-line reading as the chat's: the 28px orb beside a
- * copy column whose first line is the agent name + lane tag and whose second
- * line is the state dot, live state and recency. `showAvatar` is the 显示头像
- * toggle: it drops the orb and keeps the copy, exactly as the real island
- * behaves.
+ * Five-beat continuous showcase reel for Settings → Appearance Hero:
+ * prompt → working (real TodoPanel pod) → goal (real GoalDetailCard pod) →
+ * approval (real ApprovalCard pod with review warning) → reply (streaming).
  */
-function MockAgentIsland({ showAvatar = true }: { showAvatar?: boolean }): ReactNode {
+export type MockHeroScene = "prompt" | "working" | "goal" | "approval" | "reply";
+
+const previewNoop = (): void => {};
+
+function previewGoalDetail(): GoalDetail {
+	return {
+		enabled: true,
+		objective: t("general.goalSurfacePreviewObjective"),
+		status: "active",
+		tokensUsed: 123_400,
+		tokenBudget: 200_000,
+		timeUsedSeconds: 754,
+	};
+}
+
+const previewGoalRpc = {
+	request: async (): Promise<unknown> => previewGoalDetail(),
+} as unknown as RpcClient;
+
+function previewTodoPhases(): TodoPhaseView[] {
+	return [
+		{
+			name: t("general.heroSampleTodoPhase"),
+			done: 2,
+			total: 3,
+			tasks: [
+				{ content: t("general.heroSampleTodo1"), status: "completed" },
+				{ content: t("general.heroSampleTodo2"), status: "completed" },
+				{ content: t("general.heroSampleTodo3"), status: "in_progress" },
+			],
+		},
+	];
+}
+
+function previewApprovalRequest(): ApprovalRequest {
+	return {
+		requestId: "hero-preview-approval",
+		tool: "bash",
+		prompt: `Allow bash\nCommand: rm -rf ./dist`,
+		review: {
+			decision: "reject",
+			reasonCode: "policy-denied",
+			reason: t("general.heroSampleApprovalReason"),
+			riskLevel: "high",
+			model: "magpie/decider",
+		},
+	};
+}
+
+/**
+ * Agent island for the mock — the real `.gui-agent-island-body` + `.gui-agent-island`
+ * + real `IslandDeck` + `useMorphWidth`, so width & height morphs and every
+ * expanded pod card (`TodoPanel`, `GoalDetailCard`, `ApprovalCard`) are the exact
+ * live components from the chat surface.
+ */
+function MockAgentIsland({
+	showAvatar = true,
+	heroScene,
+	promptSubmitted = false,
+}: {
+	showAvatar?: boolean;
+	heroScene?: MockHeroScene;
+	promptSubmitted?: boolean;
+}): ReactNode {
 	const role = DEFAULT_AGENT_ROLE;
 	const displayName = agentDisplayName(role);
 	const roleLabel = agentRoleLabel(role);
+	const bodyRef = useRef<HTMLDivElement | null>(null);
+
+	const pods = useMemo<IslandPodModel[]>(() => {
+		if (!heroScene || heroScene === "prompt" || heroScene === "reply") return [];
+		if (heroScene === "working") {
+			const pod = todoIslandPod({
+				phases: previewTodoPhases(),
+				total: 3,
+				done: 2,
+				hasActive: true,
+				current: t("general.heroSampleTodo3"),
+				appendText: "",
+				onAppendChange: previewNoop,
+				onOp: previewNoop,
+			});
+			return pod ? [pod] : [];
+		}
+		if (heroScene === "goal") {
+			const pod = sessionGoalIslandPod({
+				detail: previewGoalDetail(),
+				rpc: previewGoalRpc,
+				sessionId: "hero-preview",
+				onChanged: previewNoop,
+				onClose: previewNoop,
+			});
+			return pod ? [pod] : [];
+		}
+		const pod = approvalsIslandPod({
+			count: 1,
+			approvals: [previewApprovalRequest()],
+			onJump: previewNoop,
+			onDecide: previewNoop,
+			onAllowForSession: previewNoop,
+			onAlwaysAllow: previewNoop,
+		});
+		return pod ? [pod] : [];
+	}, [heroScene]);
+
+	const openPodId =
+		heroScene === "working"
+			? "todo"
+			: heroScene === "goal"
+				? "session-goal"
+				: heroScene === "approval"
+					? "approvals"
+					: null;
+
+	useMorphWidth(bodyRef, `hero:${heroScene ?? "static"}:${openPodId ?? ""}`, { maxWidth: 420 });
+
+	const isIdlePrompt = !heroScene || (heroScene === "prompt" && !promptSubmitted);
+	const statusAttr = isIdlePrompt
+		? "idle"
+		: heroScene === "approval"
+			? "waiting"
+			: heroScene === "reply"
+				? "streaming"
+				: "working";
+	const orbState = isIdlePrompt
+		? "listening"
+		: heroScene === "approval"
+			? "waiting"
+			: heroScene === "reply"
+				? "composing"
+				: "working";
+	const statusText = isIdlePrompt
+		? t("general.agentIslandIdle")
+		: heroScene === "prompt"
+			? t("general.agentIslandWorking")
+			: heroScene === "working"
+				? t("general.agentIslandRunningTool", { tool: "bash" })
+				: heroScene === "goal"
+					? t("general.goalStatusActive")
+					: heroScene === "approval"
+						? t("settings.approvalReviewSuggestedDeny")
+						: t("general.agentIslandWorking");
+
 	return (
 		<div className="gui-effect-preview-identity">
 			<div
+				ref={bodyRef}
 				className="gui-agent-island-body gui-liquid-glass gui-pane-regular"
 				style={{ position: "relative", left: "auto", top: "auto", transform: "none" }}
 			>
-				<div className="gui-agent-island" data-agent-status="idle" data-agent-role={role.id} title={displayName}>
+				<div className="gui-agent-island" data-agent-status={statusAttr} data-agent-role={role.id} title={displayName}>
 					<span className="gui-agent-island-avatar">
-						{showAvatar && <AgentAvatar state="listening" size={28} />}
+						{showAvatar && <AgentAvatar state={orbState} size={28} />}
 					</span>
 					<span className="gui-agent-island-copy">
 						<span className="gui-agent-island-line">
@@ -79,12 +226,17 @@ function MockAgentIsland({ showAvatar = true }: { showAvatar?: boolean }): React
 						</span>
 						<span className="gui-agent-island-meta">
 							<span className="gui-agent-island-dot" aria-hidden="true" />
-							<span className="gui-agent-island-status">{t("general.agentIslandIdle")}</span>
-							<span className="gui-agent-island-sep" aria-hidden="true" />
-							<span className="gui-agent-island-time">{t("transcript.justNow")}</span>
+							<span className="gui-agent-island-status">{statusText}</span>
+							{isIdlePrompt && (
+								<>
+									<span className="gui-agent-island-sep" aria-hidden="true" />
+									<span className="gui-agent-island-time">{t("transcript.justNow")}</span>
+								</>
+							)}
 						</span>
 					</span>
 				</div>
+				{heroScene && <IslandDeck pods={pods} openId={openPodId} onToggle={previewNoop} />}
 			</div>
 		</div>
 	);
@@ -160,18 +312,27 @@ export function MockActivityFoldRow({ open = false }: { open?: boolean }): React
  *  `.tr-row--assistant` (no `--railed`): the preview has no per-row orb rail,
  *  so reserving one indented the fold header 40px past the reply it belongs
  *  to (W525). All preview rows keep the same empty-gutter column. */
-function MockActivity({ open }: { open: boolean }): ReactNode {
+function MockActivity({ open, visibleRows = 4 }: { open: boolean; visibleRows?: number }): ReactNode {
+	const rows = [
+		t("general.previewActivityEdit"),
+		t("general.previewActivityCommand"),
+		t("general.previewActivityRead"),
+	];
 	return (
 		<div className="tr-row tr-row--assistant">
 			<div className="tr-gutter" />
 			<div className="tr-body">
 				<MockActivityFoldRow open={open} />
-				{open && (
+				{open && visibleRows > 0 && (
 					<div className="tr-activity-preview-rows">
-						<div className="tr-activity-preview-row">{t("general.previewActivityEdit")}</div>
-						<div className="tr-activity-preview-row">{t("general.previewActivityCommand")}</div>
-						<div className="tr-activity-preview-row">{t("general.previewActivityRead")}</div>
-						<div className="tr-live-more">{t("tools.moreLinesWithCount", { count: "6" })}</div>
+						{rows.slice(0, visibleRows).map((row, i) => (
+							<div key={i} className="tr-activity-preview-row gui-hero-row-enter">
+								{row}
+							</div>
+						))}
+						{visibleRows >= 4 && (
+							<div className="tr-live-more gui-hero-row-enter">{t("tools.moreLinesWithCount", { count: "6" })}</div>
+						)}
 					</div>
 				)}
 			</div>
@@ -258,12 +419,107 @@ export function MockComposer({
 	);
 }
 
+/** Smoothly streams the hero's closing assistant reply using the exact same
+ *  reveal engine + active typing-effect preset (`musepi-gui-chat-effect` +
+ *  `TAIL_RENDERERS` + `gui-chat-no-smooth`) as the live transcript. */
+function HeroStreamingReply({ text }: { text: string }): ReactNode {
+	const smoothOn = (() => {
+		try {
+			return !document.documentElement.classList.contains("gui-chat-no-smooth");
+		} catch {
+			return true;
+		}
+	})();
+	const effect = (() => {
+		try {
+			const v = localStorage.getItem("musepi-gui-chat-effect");
+			return v === "burst" || v === "shimmer" || v === "glitch" || v === "flip" || v === "ink" ? v : "typewriter";
+		} catch {
+			return "typewriter";
+		}
+	})();
+	const total = countGraphemes(text);
+	const [shown, setShown] = useState(0);
+	const [done, setDone] = useState(false);
+
+	useEffect(() => {
+		const reduced =
+			typeof window !== "undefined" &&
+			typeof window.matchMedia === "function" &&
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		if (!smoothOn || reduced) {
+			setShown(total);
+			setDone(true);
+			return;
+		}
+		setShown(0);
+		setDone(false);
+		let arrived = 0;
+		const arrival = window.setInterval(() => {
+			arrived = Math.min(total, arrived + 2 + Math.floor(Math.random() * 2));
+			if (arrived >= total) window.clearInterval(arrival);
+		}, 95);
+		const reveal = window.setInterval(() => {
+			setShown(s => {
+				if (s >= total) {
+					window.clearInterval(reveal);
+					setDone(true);
+					return total;
+				}
+				return Math.min(arrived, s + nextStep(arrived - s));
+			});
+		}, STREAMING_REVEAL_FRAME_MS);
+		return () => {
+			window.clearInterval(arrival);
+			window.clearInterval(reveal);
+		};
+	}, [text, total, smoothOn, effect]);
+
+	const display = smoothOn ? sliceGraphemes(text, shown) : text;
+	const eff = done ? "typewriter" : effect;
+	const effectCls = eff === "shimmer" ? " gui-chat-effect-shimmer" : "";
+	const cfg = TAIL_RENDERERS[eff];
+
+	return (
+		<div className="tr-row tr-row--assistant gui-hero-row-enter">
+			<div className="tr-gutter" />
+			<div className="tr-body">
+				<div className={`tr-md gui-typewriter${done ? "" : " gui-typewriter--live"}${effectCls}`}>
+					<p>
+						{!cfg || !smoothOn || done || countGraphemes(display) <= cfg.windowSize ? (
+							display || "…"
+						) : (
+							<>
+								{sliceGraphemes(display, countGraphemes(display) - cfg.windowSize)}
+								{graphemeSpans(display.slice(sliceGraphemes(display, countGraphemes(display) - cfg.windowSize).length)).map(
+									({ word }, i) => {
+										const r = cfg.render(i, word);
+										return r ? (
+											<span key={i} className={r.cls} style={r.style}>
+												{r.text}
+											</span>
+										) : (
+											<span key={i}>{word}</span>
+										);
+									},
+								)}
+							</>
+						)}
+					</p>
+				</div>
+			</div>
+		</div>
+	);
+}
+
 /** Assembled simulated conversation: agent island → sample user turn →
  *  活动 fold → sample assistant reply, over the mock composer. Setting
  *  toggles drive the chrome (island orb / info status bar);
  *  `extraMessages` appends rows before the composer (voice accumulates
  *  dictated user messages there); `composer` replaces the static mock input
- *  card with a live one. */
+ *  card with a live one. When `heroScene` is supplied (Settings → 外观 Hero),
+ *  the island and transcript play a cohesive 5-beat session showcase using the
+ *  real IslandDeck + pod cards. */
 export function MockConversationPreview({
 	showAvatars = true,
 	userMarkdown,
@@ -274,6 +530,7 @@ export function MockConversationPreview({
 	framed = false,
 	activity = "expanded",
 	inputStyle = "frame",
+	heroScene,
 }: {
 	/** 显示头像 toggle — drives the island's orb (rows carry no avatars). */
 	showAvatars?: boolean;
@@ -298,25 +555,132 @@ export function MockConversationPreview({
 	/** Composer form shown by the mock composer (appearance hero passes the
 	 *  live input-style preference; voice-test's live-mic mock keeps frame). */
 	inputStyle?: ComposerInputStyle;
+	/** Choreographed 5-beat session showcase for the appearance hero. */
+	heroScene?: MockHeroScene;
 }): ReactNode {
+	const heroPromptText = t("general.heroSampleUserPrompt");
+	const [typedLen, setTypedLen] = useState(0);
+	const [promptSubmitted, setPromptSubmitted] = useState(false);
+	const [activityRows, setActivityRows] = useState(4);
+
+	// Beat 1 (`prompt`): start in welcome empty state (centered composer + greeting),
+	// type the prompt, then glide smoothly in one take into the live conversation.
+	useEffect(() => {
+		if (heroScene !== "prompt") {
+			setTypedLen(0);
+			setPromptSubmitted(true);
+			return;
+		}
+		const total = countGraphemes(heroPromptText);
+		const reduced =
+			typeof window !== "undefined" &&
+			typeof window.matchMedia === "function" &&
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		if (reduced) {
+			setTypedLen(0);
+			setPromptSubmitted(true);
+			return;
+		}
+		setTypedLen(0);
+		setPromptSubmitted(false);
+		let n = 0;
+		const typer = window.setInterval(() => {
+			n = Math.min(total, n + 2);
+			setTypedLen(n);
+			if (n >= total) window.clearInterval(typer);
+		}, 62);
+		const submitTimer = window.setTimeout(() => {
+			window.clearInterval(typer);
+			setTypedLen(0);
+			setPromptSubmitted(true);
+		}, 1850);
+		return () => {
+			window.clearInterval(typer);
+			window.clearTimeout(submitTimer);
+		};
+	}, [heroScene, heroPromptText]);
+
+	// Beat 2 (`working`): reveal activity rows one step at a time instead of dumping all text at once.
+	useEffect(() => {
+		if (heroScene !== "working") {
+			setActivityRows(4);
+			return;
+		}
+		const reduced =
+			typeof window !== "undefined" &&
+			typeof window.matchMedia === "function" &&
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		if (reduced) {
+			setActivityRows(4);
+			return;
+		}
+		setActivityRows(1);
+		const t1 = window.setTimeout(() => setActivityRows(2), 700);
+		const t2 = window.setTimeout(() => setActivityRows(3), 1400);
+		const t3 = window.setTimeout(() => setActivityRows(4), 2100);
+		return () => {
+			window.clearTimeout(t1);
+			window.clearTimeout(t2);
+			window.clearTimeout(t3);
+		};
+	}, [heroScene]);
+
+	const inWelcome = heroScene === "prompt" && !promptSubmitted;
+	const islandExpanded = heroScene === "working" || heroScene === "goal" || heroScene === "approval";
+	const typingInput =
+		inWelcome && typedLen > 0 ? (
+			<span className="gui-hero-composer-typing">
+				{sliceGraphemes(heroPromptText, typedLen)}
+				<span className="gui-hero-composer-caret" aria-hidden="true" />
+			</span>
+		) : undefined;
+
 	return (
-		<div className={`gui-effect-preview${framed ? " gui-effect-preview--session" : ""}`}>
+		<div
+			className={`gui-effect-preview${framed ? " gui-effect-preview--session" : ""}${
+				inWelcome ? " gui-effect-preview--welcome" : ""
+			}${islandExpanded ? " gui-effect-preview--island-open" : ""}`}
+		>
 			<ThemeWallpaperLayer surface="chat" />
-			<MockAgentIsland showAvatar={showAvatars} />
+			<MockAgentIsland showAvatar={showAvatars} heroScene={heroScene} promptSubmitted={promptSubmitted} />
+			{heroScene && (
+				<div className={`gui-hero-welcome${inWelcome ? "" : " gui-hero-welcome--exit"}`} aria-hidden={!inWelcome}>
+					{showAvatars && <AgentAvatar state="listening" size={38} />}
+					<div className="gui-hero-welcome-title">{t("general.heroWelcomeTitle")}</div>
+				</div>
+			)}
 			<div className="gui-effect-preview-body">
-				<MockUserRow markdown={userMarkdown ?? t("general.previewUserMessage")} />
-				{/* One block, both fold states: the collapsed header is the resting
-				 * form a finished turn keeps; `open` shows the rows the toggle
-				 * reveals. The hero uses the resting form, a live-turn demo the
-				 * opened one. */}
-				<MockActivity open={activity === "expanded"} />
-				<MockAssistantRow
-					markdown={assistantMarkdown ?? t("general.previewAgentMessage")}
-					actions={assistantActions}
-				/>
-				{extraMessages}
+				{heroScene ? (
+					<>
+						{!inWelcome && (
+							<div key="hero-user" className="gui-hero-row-enter">
+								<MockUserRow markdown={heroPromptText} />
+							</div>
+						)}
+						{heroScene !== "prompt" && (
+							<div key="hero-activity" className="gui-hero-row-enter">
+								<MockActivity open={heroScene === "working"} visibleRows={activityRows} />
+							</div>
+						)}
+						{heroScene === "reply" && <HeroStreamingReply text={t("general.heroSampleReply")} />}
+					</>
+				) : (
+					<>
+						<MockUserRow markdown={userMarkdown ?? t("general.previewUserMessage")} />
+						{/* One block, both fold states: the collapsed header is the resting
+						 * form a finished turn keeps; `open` shows the rows the toggle
+						 * reveals. The hero uses the resting form, a live-turn demo the
+						 * opened one. */}
+						<MockActivity open={activity === "expanded"} />
+						<MockAssistantRow
+							markdown={assistantMarkdown ?? t("general.previewAgentMessage")}
+							actions={assistantActions}
+						/>
+						{extraMessages}
+					</>
+				)}
 			</div>
-			{composer ?? <MockComposer inputStyle={inputStyle} />}
+			{composer ?? <MockComposer inputStyle={inputStyle} input={typingInput} />}
 		</div>
 	);
 }

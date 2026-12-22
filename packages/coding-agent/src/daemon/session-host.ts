@@ -6553,6 +6553,7 @@ export class DaemonSessionHost {
 					}
 					const context = collectReviewContext(owner.agentSession.messages);
 					const currentModel = owner.agentSession.model;
+					let modelLabel: string | undefined;
 					const decided = await reviewApproval(deps, {
 						action: {
 							tool: input.tool,
@@ -6563,7 +6564,9 @@ export class DaemonSessionHost {
 						context,
 						...(currentModel ? { currentModel } : {}),
 						...(input.signal ? { signal: input.signal } : {}),
-						onModel: () => {},
+						onModel: label => {
+							modelLabel = label;
+						},
 					});
 					return {
 						decision: decided.decision,
@@ -6571,6 +6574,8 @@ export class DaemonSessionHost {
 						reason: copyFor(decided.reasonCode),
 						riskLevel: decided.riskLevel ?? null,
 						authorization: decided.authorization ?? null,
+						...(modelLabel ? { model: modelLabel } : {}),
+						...(decided.hardFloor ? { hardFloor: true } : {}),
 						context: decided.context,
 					};
 				},

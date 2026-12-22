@@ -77,6 +77,33 @@ export const common = {
 	"Use /agents to browse": "使用 /agents 浏览",
 	"Use /agents to manage": "使用 /agents 管理",
 	"Tip: Use /help to see all commands": "提示：使用 /help 查看所有命令",
+	"Reviewing {0}…": "正在审查 {0}…",
+	"Reviewing {0} ({1})…": "正在审查 {0}（{1}）…",
+	Review: "自动审查",
+	"Review suggested deny": "审查建议拒绝",
+	"low risk": "低风险",
+	"medium risk": "中风险",
+	"high risk": "高风险",
+	"critical risk": "极高风险",
+	"The risk review approved this action once.": "风险审查已单次放行此操作。",
+	"The approval policy denied this action.": "审批策略拒绝了此操作。",
+	"This kind of request is always yours to decide.": "此类请求始终需要由你决定。",
+	"A hard safety rule denied this action.": "硬性安全规则已拦截此操作。",
+	"This is a high-risk action without enough trusted user authorization.": "这是高风险操作，且缺少足够的可信用户授权。",
+	"The action or its context is not completely known, so it needs your review.": "操作或其上下文信息不完整，需要由你确认。",
+	"The target or destination of this action could not be confirmed, so it needs your review.":
+		"无法确认此操作的目标或去向，需要由你确认。",
+	"The evidence contains protected information that cannot be sent to the review model.":
+		"上下文包含受保护信息，无法发送给审查模型。",
+	"The action is too large for automatic review.": "操作内容过大，无法自动审查。",
+	"No usable approval model is configured.": "未配置可用的审批模型。",
+	"The approval model failed or did not finish its review.": "审批模型调用失败或未能完成审查。",
+	"The approval model returned an invalid response.": "审批模型返回了无效响应。",
+	"The automatic review timed out.": "自动审查已超时。",
+	"The conversation changed during the review.": "审查期间对话内容已发生变化。",
+	"The action evidence changed during the review.": "审查期间操作证据已发生变化。",
+	"The approval was cancelled.": "审批已取消。",
+	"The automatic review was withdrawn.": "自动审查已撤回。",
 } as const;
 
 /** Key union for the common domain (mirrors the peer-client locale split). */

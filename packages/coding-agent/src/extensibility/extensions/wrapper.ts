@@ -343,12 +343,30 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 			//      which is keyed by the diagnostic code and never the model's
 			//      rationale.
 			let settledByReview = false;
+			let reviewSummary:
+				| {
+						decision: "manual" | "reject";
+						reasonCode: string;
+						reason: string;
+						riskLevel?: "low" | "medium" | "high" | "critical" | null;
+						model?: string;
+				  }
+				| undefined;
 			if (
 				approvalMode === "review" &&
 				pendingSafetyChecks.length === 0 &&
 				typeof uiContext.reviewApproval === "function"
 			) {
-				let reviewed: { decision: "allow" | "reject" | "manual"; reasonCode: string; reason: string } | undefined;
+				let reviewed:
+					| {
+							decision: "allow" | "reject" | "manual";
+							reasonCode: string;
+							reason: string;
+							riskLevel?: "low" | "medium" | "high" | "critical" | null;
+							model?: string;
+							hardFloor?: boolean;
+					  }
+					| undefined;
 				try {
 					reviewed = await uiContext.reviewApproval({
 						tool: this.tool.name,
@@ -363,14 +381,31 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 					reviewed = undefined;
 				}
 				if (reviewed?.decision === "reject") {
-					await emitApprovalResolved(false, reviewed.reason);
-					throw new Error(`Tool call denied by review: ${this.tool.name}\n\n${reviewed.reason}`);
-				}
-				if (reviewed?.decision === "allow") {
+					if (reviewed.hardFloor === true || reviewed.reasonCode === "hard-denied") {
+						await emitApprovalResolved(false, reviewed.reason);
+						throw new Error(`Tool call denied by review: ${this.tool.name}\n\n${reviewed.reason}`);
+					}
+					// Non-hard-floor model rejections escalate to a warning card so the user
+					// retains final override authority.
+					reviewSummary = {
+						decision: "reject",
+						reasonCode: reviewed.reasonCode,
+						reason: reviewed.reason,
+						...(reviewed.riskLevel !== undefined ? { riskLevel: reviewed.riskLevel } : {}),
+						...(reviewed.model ? { model: reviewed.model } : {}),
+					};
+				} else if (reviewed?.decision === "allow") {
 					await emitApprovalResolved(true, `approved by review: ${reviewed.reasonCode}`);
 					settledByReview = true;
+				} else if (reviewed?.decision === "manual") {
+					reviewSummary = {
+						decision: "manual",
+						reasonCode: reviewed.reasonCode,
+						reason: reviewed.reason,
+						...(reviewed.riskLevel !== undefined ? { riskLevel: reviewed.riskLevel } : {}),
+						...(reviewed.model ? { model: reviewed.model } : {}),
+					};
 				}
-				// `manual` (or no reviewer): fall through to the card.
 			}
 			// The two answers are display text, so they follow the interface language.
 			// The host learns what this dialog is from `purpose`, not from the labels —
@@ -384,6 +419,7 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 					choice = await uiContext.select(safetyPrompt, [approveLabel, denyLabel], {
 						purpose: "approval",
 						toolArgs: resolvedArgs,
+						...(reviewSummary ? { review: reviewSummary } : {}),
 					});
 				} catch (err) {
 					await emitApprovalResolved(false, err instanceof Error ? err.message : "approval aborted");

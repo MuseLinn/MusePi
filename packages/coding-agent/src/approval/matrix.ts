@@ -15,6 +15,7 @@
  * - 缺证据不提升风险：`null` 风险等级走人工，不是走拒绝。
  */
 
+import { t } from "../i18n";
 import type {
 	ApprovalDecision,
 	ApprovalReasonCode,
@@ -75,7 +76,7 @@ const REASON_COPY: Record<ApprovalReasonCode, string> = {
 
 /** 诊断码 → 一句话。未知码回落到"证据不完整"，因为那是最保守的解释。 */
 export function copyFor(code: ApprovalReasonCode | undefined): string {
-	return (code && REASON_COPY[code]) || REASON_COPY["evidence-incomplete"];
+	return t((code && REASON_COPY[code]) || REASON_COPY["evidence-incomplete"]);
 }
 
 /**

@@ -1,7 +1,12 @@
 import type { Component, OverlayHandle, TUI } from "@musepi/pi-tui";
 import { Container, Spacer, Text } from "@musepi/pi-tui";
 import type { CollabUiRequestDraft, CollabUiSelectItem } from "@musepi/pi-wire";
+import { collectReviewContext } from "../../approval/context";
+import { copyFor } from "../../approval/matrix";
+import { reviewApproval } from "../../approval/review";
+import type { ApprovalReasonCode } from "../../approval/types";
 import { KeybindingsManager } from "../../config/keybindings";
+import { t } from "../../i18n/index.js";
 import type {
 	CompactOptions,
 	ExtensionActions,
@@ -102,6 +107,53 @@ export class ExtensionUiController {
 		// Create and set hook & tool UI context
 		const uiContext: ExtensionUIContext = {
 			timeoutStartsOnPresentation: true,
+			reviewApproval: async input => {
+				let modelLabel: string | undefined;
+				this.ctx.setWorkingMessage(t("Reviewing {0}…", input.tool));
+				try {
+					const context = collectReviewContext(this.ctx.session.messages);
+					const currentModel = this.ctx.session.model;
+					const decided = await reviewApproval(
+						{
+							registry: this.ctx.session.modelRegistry,
+							settings: this.ctx.session.settings,
+						},
+						{
+							action: {
+								tool: input.tool,
+								arguments: input.args,
+								cwd: this.ctx.sessionManager.getCwd(),
+								sessionId: this.ctx.sessionManager.getSessionId(),
+							},
+							context,
+							...(currentModel ? { currentModel } : {}),
+							...(input.signal ? { signal: input.signal } : {}),
+							onModel: label => {
+								modelLabel = label;
+								this.ctx.setWorkingMessage(t("Reviewing {0} ({1})…", input.tool, label));
+							},
+						},
+					);
+					return {
+						decision: decided.decision,
+						reasonCode: decided.reasonCode,
+						reason: copyFor(decided.reasonCode),
+						riskLevel: decided.riskLevel ?? null,
+						...(modelLabel ? { model: modelLabel } : {}),
+						...(decided.hardFloor ? { hardFloor: true } : {}),
+					};
+				} catch (error) {
+					const code = (error as { code?: ApprovalReasonCode })?.code ?? "model-failed";
+					return {
+						decision: "manual",
+						reasonCode: code,
+						reason: copyFor(code),
+						...(modelLabel ? { model: modelLabel } : {}),
+					};
+				} finally {
+					this.ctx.setWorkingMessage(undefined);
+				}
+			},
 			select: (title, options, dialogOptions) => this.showCollabAwareSelector(title, options, dialogOptions),
 			confirm: (title, message, dialogOptions) => this.showHookConfirm(title, message, dialogOptions),
 			input: (title, placeholder, dialogOptions) => this.showHookInput(title, placeholder, dialogOptions),
@@ -625,18 +677,40 @@ export class ExtensionUiController {
 		dialogOptions?: InteractiveSelectorDialogOptions,
 		extra?: { slider?: HookSelectorSlider },
 	): Promise<string | undefined> {
+		const review = dialogOptions?.review;
+		const reviewHelp = review
+			? [
+					review.decision === "reject" ? t("Review suggested deny") : t("Review"),
+					review.model,
+					review.riskLevel ? t(`${review.riskLevel} risk`) : null,
+					review.reason,
+				]
+					.filter(Boolean)
+					.join(" · ")
+			: undefined;
+		const mergedHelpText = [reviewHelp, dialogOptions?.helpText].filter(Boolean).join("\n") || undefined;
+		const defaultIndex =
+			dialogOptions?.initialIndex ?? (review?.decision === "reject" && options.length > 1 ? 1 : undefined);
+		const effectiveOptions =
+			mergedHelpText !== dialogOptions?.helpText || defaultIndex !== dialogOptions?.initialIndex
+				? {
+						...dialogOptions,
+						...(mergedHelpText !== undefined ? { helpText: mergedHelpText } : {}),
+						...(defaultIndex !== undefined ? { initialIndex: defaultIndex } : {}),
+					}
+				: dialogOptions;
 		const request: CollabUiRequestDraft = {
 			kind: "select",
 			title,
 			options: toWireSelectOptions(options),
-			initialIndex: dialogOptions?.initialIndex,
-			selectionMarker: dialogOptions?.selectionMarker,
-			checkedIndices: dialogOptions?.checkedIndices ? [...dialogOptions.checkedIndices] : undefined,
-			markableCount: dialogOptions?.markableCount,
-			helpText: dialogOptions?.helpText,
+			initialIndex: effectiveOptions?.initialIndex,
+			selectionMarker: effectiveOptions?.selectionMarker,
+			checkedIndices: effectiveOptions?.checkedIndices ? [...effectiveOptions.checkedIndices] : undefined,
+			markableCount: effectiveOptions?.markableCount,
+			helpText: effectiveOptions?.helpText,
 		};
-		return this.#raceCollabDialog(request, dialogOptions?.signal, signal =>
-			this.showHookSelector(title, options, { ...dialogOptions, signal }, extra),
+		return this.#raceCollabDialog(request, effectiveOptions?.signal, signal =>
+			this.showHookSelector(title, options, { ...effectiveOptions, signal }, extra),
 		);
 	}
 

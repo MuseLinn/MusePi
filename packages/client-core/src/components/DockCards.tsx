@@ -42,6 +42,7 @@ export function DockedApprovalCard({
 					tool={approval.tool}
 					prompt={approval.prompt}
 					alwaysAllow={approval.alwaysAllow}
+					review={approval.review}
 					onDecide={onDecide}
 					onAllowForSession={onAllowForSession}
 					onAlwaysAllow={onAlwaysAllow}

@@ -67,4 +67,34 @@ export const common: TranslationMap = {
 	"common.unknown": "unknown",
 	"common.useAgentsBrowse": "Use /agents to browse",
 	"common.useAgentsManage": "Use /agents to manage",
+	"Reviewing {0}…": "Reviewing {0}…",
+	"Reviewing {0} ({1})…": "Reviewing {0} ({1})…",
+	Review: "Review",
+	"Review suggested deny": "Review suggested deny",
+	"low risk": "low risk",
+	"medium risk": "medium risk",
+	"high risk": "high risk",
+	"critical risk": "critical risk",
+	"The risk review approved this action once.": "The risk review approved this action once.",
+	"The approval policy denied this action.": "The approval policy denied this action.",
+	"This kind of request is always yours to decide.": "This kind of request is always yours to decide.",
+	"A hard safety rule denied this action.": "A hard safety rule denied this action.",
+	"This is a high-risk action without enough trusted user authorization.":
+		"This is a high-risk action without enough trusted user authorization.",
+	"The action or its context is not completely known, so it needs your review.":
+		"The action or its context is not completely known, so it needs your review.",
+	"The target or destination of this action could not be confirmed, so it needs your review.":
+		"The target or destination of this action could not be confirmed, so it needs your review.",
+	"The evidence contains protected information that cannot be sent to the review model.":
+		"The evidence contains protected information that cannot be sent to the review model.",
+	"The action is too large for automatic review.": "The action is too large for automatic review.",
+	"No usable approval model is configured.": "No usable approval model is configured.",
+	"The approval model failed or did not finish its review.":
+		"The approval model failed or did not finish its review.",
+	"The approval model returned an invalid response.": "The approval model returned an invalid response.",
+	"The automatic review timed out.": "The automatic review timed out.",
+	"The conversation changed during the review.": "The conversation changed during the review.",
+	"The action evidence changed during the review.": "The action evidence changed during the review.",
+	"The approval was cancelled.": "The approval was cancelled.",
+	"The automatic review was withdrawn.": "The automatic review was withdrawn.",
 };

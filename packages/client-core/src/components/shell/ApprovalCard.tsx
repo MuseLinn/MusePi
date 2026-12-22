@@ -17,6 +17,38 @@ export function ApprovalCard({ client }: { client: SessionClient }): ReactNode {
 		<div className="sh-approval" role="alertdialog" aria-label={t("shell.approvalNeeded")}>
 			<div className="sh-approval-title">{t("shell.approvalNeeded")}</div>
 			<div className="sh-approval-tool">{approval.tool}</div>
+			{approval.review ? (
+				<div
+					className="sh-approval-review"
+					role="status"
+					data-review-decision={approval.review.decision}
+					data-review-risk={approval.review.riskLevel ?? undefined}
+					style={{
+						borderLeft: `2px solid ${approval.review.decision === "reject" ? "var(--color-danger, #c44)" : "var(--color-text-faint)"}`,
+						paddingLeft: 8,
+						margin: "4px 0 6px",
+						fontSize: 12,
+						opacity: 0.92,
+					}}
+				>
+					{[
+						approval.review.decision === "reject" ? t("settings.approvalReviewSuggestedDeny") : null,
+						approval.review.model,
+						approval.review.riskLevel === "low"
+							? t("settings.approvalRiskLow")
+							: approval.review.riskLevel === "medium"
+								? t("settings.approvalRiskMedium")
+								: approval.review.riskLevel === "high"
+									? t("settings.approvalRiskHigh")
+									: approval.review.riskLevel === "critical"
+										? t("settings.approvalRiskCritical")
+										: null,
+						approval.review.reason,
+					]
+						.filter(Boolean)
+						.join(" · ")}
+				</div>
+			) : null}
 			{approval.prompt && <pre className="sh-approval-prompt">{approval.prompt}</pre>}
 			<div className="sh-approval-actions">
 				<button

@@ -83,6 +83,14 @@ export interface PendingApproval {
 	 * {@link ApprovalBridgebridgeOptions.grants}).
 	 */
 	alwaysAllow?: { dirs: string[]; scope: "bot" | "group"; roomId?: string };
+	/** Optional automatic-review summary displayed on the manual approval card. */
+	review?: {
+		decision: "manual" | "reject";
+		reasonCode: string;
+		reason: string;
+		riskLevel?: RiskLevel | null;
+		model?: string;
+	};
 	/** Two-phase grant preparation for an always-allow answer (bridge-internal;
 	 *  set at record creation when an alwaysAllow offer exists). */
 	prepareAlways?: () => Promise<{ verifySync(): boolean; commit(): Promise<void> }>;
@@ -283,6 +291,13 @@ export function approvalRequestPayload(record: PendingApproval): {
 	args: unknown;
 	prompt?: string;
 	alwaysAllow?: { dirs: string[]; scope: "bot" | "group"; roomId?: string };
+	review?: {
+		decision: "manual" | "reject";
+		reasonCode: string;
+		reason: string;
+		riskLevel?: RiskLevel | null;
+		model?: string;
+	};
 } {
 	return {
 		requestId: record.requestId,
@@ -290,6 +305,7 @@ export function approvalRequestPayload(record: PendingApproval): {
 		args: null,
 		prompt: record.prompt,
 		...(record.alwaysAllow ? { alwaysAllow: record.alwaysAllow } : {}),
+		...(record.review ? { review: record.review } : {}),
 	};
 }
 
@@ -774,6 +790,7 @@ export type ApprovalReviewer = (input: {
 	riskLevel?: RiskLevel | null;
 	authorization?: AuthorizationLevel | null;
 	model?: string;
+	hardFloor?: boolean;
 	context?: ContextLine[];
 }>;
 
@@ -1154,6 +1171,7 @@ export function createApprovalBridge(
 				prompt: title,
 				args: dialogOptions?.toolArgs,
 				...(alwaysOffer ? { alwaysAllow: alwaysOffer } : {}),
+				...(dialogOptions?.review ? { review: dialogOptions.review } : {}),
 				...(alwaysOffer && grantOwner && bridgeOptions.grants
 					? { prepareAlways: () => bridgeOptions.grants!.prepare(grantOwner, alwaysOffer.dirs) }
 					: {}),
@@ -1253,6 +1271,9 @@ export function createApprovalBridge(
 				decision: result.decision,
 				reasonCode: result.reasonCode,
 				reason: result.reason || copyFor(result.reasonCode),
+				...(result.riskLevel !== undefined ? { riskLevel: result.riskLevel } : {}),
+				...(result.model ? { model: result.model } : {}),
+				...(result.hardFloor ? { hardFloor: true } : {}),
 			};
 		},
 		confirm: () => Promise.resolve(false),

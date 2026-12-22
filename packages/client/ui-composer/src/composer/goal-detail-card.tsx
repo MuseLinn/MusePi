@@ -46,6 +46,7 @@ export function GoalDetailCard({
 	onClose,
 	onChanged,
 	embedded = false,
+	initialDetail = null,
 }: {
 	rpc: RpcClient | null;
 	sessionId: string;
@@ -55,17 +56,21 @@ export function GoalDetailCard({
 	/** Embedded inside an Agent Island pod: the pod header already renders the
 	 *  icon, objective, status, and collapse chevron, so omit duplicate chrome. */
 	embedded?: boolean;
+	/** Optional preloaded goal snapshot so embedded pods paint without an async flash. */
+	initialDetail?: GoalDetail | null;
 }): ReactNode {
-	const [detail, setDetail] = useState<GoalDetail | null>(null);
-	const [loading, setLoading] = useState(true);
+	const [detail, setDetail] = useState<GoalDetail | null>(initialDetail);
+	const [loading, setLoading] = useState(initialDetail === null);
 	const [budgetEditing, setBudgetEditing] = useState(false);
-	const [budgetValue, setBudgetValue] = useState("");
+	const [budgetValue, setBudgetValue] = useState(
+		initialDetail?.tokenBudget != null ? String(initialDetail.tokenBudget) : "",
+	);
 	const [error, setError] = useState<string | null>(null);
 	const budgetRef = useRef<HTMLInputElement | null>(null);
 
 	const fetchDetail = (): void => {
 		if (!rpc) return;
-		setLoading(true);
+		if (!initialDetail) setLoading(true);
 		void rpc
 			.request<GoalDetail>("session.goal", { sessionId, op: "show" })
 			.then(d => {

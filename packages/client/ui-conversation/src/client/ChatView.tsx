@@ -3755,24 +3755,8 @@ export function ChatView({
 	useEffect(() => {
 		setOpenIslandPod(null);
 	}, [store?.sessionId]);
-	// Goal surface choice (settings: goal.surface): the workbench goal lives
-	// on the composer chip+card by default, or as an island pod when the
-	// person opts in — never both. Room goals always ride the island (the
-	// reference group-goal surface), independent of this setting.
-	const [goalSurface, setGoalSurface] = useState<"composer" | "island">("composer");
-	useEffect(() => {
-		if (!rpc) return;
-		let alive = true;
-		void rpc
-			.request<Record<string, unknown>>("settings.get", { keys: ["goal.surface"] })
-			.then(res => {
-				if (alive) setGoalSurface(res?.["goal.surface"] === "island" ? "island" : "composer");
-			})
-			.catch(() => {});
-		return () => {
-			alive = false;
-		};
-	}, [rpc]);
+	// Workbench goals always live on the agent island alongside live
+	// approvals, tasks, jobs, learning, and memory review pods.
 	const [sessionGoalDetail, setSessionGoalDetail] = useState<GoalDetail | null>(null);
 	const refreshSessionGoal = useCallback((): void => {
 		if (!rpc || !store?.sessionId) return;
@@ -3782,9 +3766,9 @@ export function ChatView({
 			.catch(() => setSessionGoalDetail(null));
 	}, [rpc, store?.sessionId]);
 	useEffect(() => {
-		if (goalSurface === "island" && agentRole.id === "coder") refreshSessionGoal();
+		if (agentRole.id === "coder") refreshSessionGoal();
 		else setSessionGoalDetail(null);
-	}, [goalSurface, agentRole.id, refreshSessionGoal]);
+	}, [agentRole.id, refreshSessionGoal]);
 	/**
 	 * Open a bot's own conversation (works pod's receiver jump, private-chat
 	 * faces). `session.create { botId }` is idempotent — one conversation
@@ -3978,18 +3962,20 @@ export function ChatView({
 		? botWorks.filter(work => work.fromBotId === sessionBotId || work.toBotId === sessionBotId)
 		: [];
 	const islandPods: IslandPodModel[] = [
-		goalSurface === "island"
-			? sessionGoalIslandPod({
-					detail: sessionGoalDetail,
-					rpc,
-					sessionId: store?.sessionId ?? "",
-					onChanged: refreshSessionGoal,
-					onClose: () => setOpenIslandPod(null),
-				})
-			: null,
+		sessionGoalIslandPod({
+			detail: sessionGoalDetail,
+			rpc,
+			sessionId: store?.sessionId ?? "",
+			onChanged: refreshSessionGoal,
+			onClose: () => setOpenIslandPod(null),
+		}),
 		approvalsIslandPod({
 			count: snap?.approvals.length ?? 0,
+			approvals: snap?.approvals,
 			onJump: () => window.dispatchEvent(new Event("musepi-gui-focus-approvals")),
+			onDecide: onDecideApproval,
+			onAllowForSession: onAllowApprovalForSession,
+			onAlwaysAllow: onAlwaysAllowApproval,
 		}),
 		asksIslandPod({
 			count: asks.length,
@@ -5771,7 +5757,7 @@ export function ChatView({
 		roomGoalPods.length +
 		pendingWorkQuestions +
 		botLearnings.length +
-		(goalSurface === "island" && sessionGoalDetail?.enabled ? 1 : 0);
+		(sessionGoalDetail?.enabled ? 1 : 0);
 	const islandDeckHidden =
 		agentIdentity.status.key === "idle" &&
 		!islandNotice &&
@@ -6221,7 +6207,6 @@ export function ChatView({
 				// Goal/plan switches are pushed (the daemon samples them after the
 				// RPC that writes them), so the badges never wait on a timer.
 				sessionMode: (snap?.projections?.get("sessionMode") as SessionModeProjection | undefined) ?? null,
-				goalSurface,
 				entries: snap?.entries ?? [],
 				companionMood: companionMoodFromSession({
 					working: snap?.working ?? false,

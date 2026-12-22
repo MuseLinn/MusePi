@@ -1,6 +1,8 @@
 import type { AsyncJobItem } from "@musepi/client-core";
 import { fmtDuration, jobStartMs, jobTypeLabel } from "@musepi/client-core";
+import { ApprovalCard } from "@musepi/client-core/src/components/ApprovalCard";
 import { t } from "@musepi/client-core/src/i18n/index.js";
+import type { ApprovalRequest } from "@musepi/client-core/src/lib/approval-request";
 import type { IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
 import { type GoalDetail, GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
 import type { TodoPhaseView } from "@musepi/client-ui-composer/src/composer/todo-panel";
@@ -377,7 +379,16 @@ export function sessionGoalIslandPod({
 		label: detail.objective,
 		meta: detail.status === "paused" ? t("general.goalStatusPaused") : t("general.goalStatusActive"),
 		panelLabel: t("general.goalMode"),
-		panel: <GoalDetailCard rpc={rpc} sessionId={sessionId} onClose={onClose} onChanged={onChanged} embedded />,
+		panel: (
+			<GoalDetailCard
+				rpc={rpc}
+				sessionId={sessionId}
+				onClose={onClose}
+				onChanged={onChanged}
+				embedded
+				initialDetail={detail}
+			/>
+		),
 	};
 }
 
@@ -608,20 +619,76 @@ export function connectionIslandPod({
 }
 
 /**
- * A pending approval is a JUMP, not a second decision surface: the decision
- * stays on the docked approval card above the composer, and the row brings it
- * into view. Same rule as the Agent tab's approvals row.
+ * Pending tool approvals on the agent island.
+ *
+ * When `approvals` and `onDecide` are provided, expanding the pod renders the
+ * shared `ApprovalCard` right inside the island so the user can act without
+ * scrolling back to the composer dock (both surfaces share the same
+ * `requestId` settlement state). Callers that only pass `{ count, onJump }`
+ * keep the jump behavior.
  */
-export function approvalsIslandPod({ count, onJump }: { count: number; onJump(): void }): IslandPodModel | null {
-	if (count <= 0) return null;
+export function approvalsIslandPod({
+	count,
+	approvals,
+	onJump,
+	onDecide,
+	onAllowForSession,
+	onAlwaysAllow,
+}: {
+	count: number;
+	approvals?: readonly ApprovalRequest[];
+	onJump(): void;
+	onDecide?(requestId: string, approved: boolean, note?: string): void;
+	onAllowForSession?(requestId: string, tool: string, note?: string): void;
+	onAlwaysAllow?(requestId: string): void;
+}): IslandPodModel | null {
+	const items = approvals ?? [];
+	const total = count > 0 ? count : items.length;
+	if (total <= 0) return null;
+	const hasReject = items.some(item => item.review?.decision === "reject");
+	const tone = hasReject ? "danger" : "warn";
+	const meta = hasReject
+		? t("settings.approvalReviewSuggestedDeny")
+		: items[0]?.review?.riskLevel === "low"
+			? t("settings.approvalRiskLow")
+			: items[0]?.review?.riskLevel === "medium"
+				? t("settings.approvalRiskMedium")
+				: items[0]?.review?.riskLevel === "high"
+					? t("settings.approvalRiskHigh")
+					: items[0]?.review?.riskLevel === "critical"
+						? t("settings.approvalRiskCritical")
+						: items[0]?.tool;
+	const canInline = items.length > 0 && typeof onDecide === "function";
 	return {
 		id: "approvals",
-		dotTone: "warn",
+		dotTone: tone,
 		icon: <ShieldAlert size={14} />,
 		label: t("shell.approvalNeeded"),
-		count: String(count),
-		tone: "warn",
+		...(meta ? { meta } : {}),
+		count: String(total),
+		tone,
 		panelLabel: t("shell.approvalNeeded"),
-		onJump,
+		...(canInline
+			? {
+					panel: (
+						<div className="gui-island-approvals">
+							{items.slice(0, 6).map(approval => (
+								<ApprovalCard
+									key={approval.requestId}
+									requestId={approval.requestId}
+									tool={approval.tool}
+									prompt={approval.prompt}
+									alwaysAllow={approval.alwaysAllow}
+									review={approval.review}
+									onDecide={onDecide}
+									onAllowForSession={onAllowForSession}
+									onAlwaysAllow={onAlwaysAllow}
+									embedded
+								/>
+							))}
+						</div>
+					),
+				}
+			: { onJump }),
 	};
 }

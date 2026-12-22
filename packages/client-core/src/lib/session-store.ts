@@ -436,6 +436,8 @@ export class GuiSessionStore {
 				requestId: approval.requestId,
 				tool: approval.tool,
 				prompt: approval.prompt,
+				...(approval.alwaysAllow ? { alwaysAllow: approval.alwaysAllow } : {}),
+				...(approval.review ? { review: approval.review } : {}),
 			});
 			this.#recordSeededApproval(approval.requestId, approval.tool, approval.prompt);
 		}
@@ -1430,6 +1432,13 @@ export class GuiSessionStore {
 				tool?: unknown;
 				prompt?: unknown;
 				alwaysAllow?: { dirs?: unknown; scope?: unknown; roomId?: unknown };
+				review?: {
+					decision?: unknown;
+					reasonCode?: unknown;
+					reason?: unknown;
+					riskLevel?: unknown;
+					model?: unknown;
+				};
 			};
 			if (typeof p?.requestId !== "string") return false;
 			const offer = p.alwaysAllow;
@@ -1444,11 +1453,32 @@ export class GuiSessionStore {
 							...(typeof offer.roomId === "string" ? { roomId: offer.roomId } : {}),
 						}
 					: undefined;
+			const rawReview = p.review;
+			const review =
+				rawReview &&
+				(rawReview.decision === "manual" || rawReview.decision === "reject") &&
+				typeof rawReview.reasonCode === "string" &&
+				typeof rawReview.reason === "string"
+					? {
+							decision: rawReview.decision as "manual" | "reject",
+							reasonCode: rawReview.reasonCode,
+							reason: rawReview.reason,
+							...(rawReview.riskLevel === "low" ||
+							rawReview.riskLevel === "medium" ||
+							rawReview.riskLevel === "high" ||
+							rawReview.riskLevel === "critical" ||
+							rawReview.riskLevel === null
+								? { riskLevel: rawReview.riskLevel as "low" | "medium" | "high" | "critical" | null }
+								: {}),
+							...(typeof rawReview.model === "string" ? { model: rawReview.model } : {}),
+						}
+					: undefined;
 			this.#approvals.set(p.requestId, {
 				requestId: p.requestId,
 				tool: typeof p.tool === "string" ? p.tool : "unknown",
 				prompt: typeof p.prompt === "string" ? p.prompt : undefined,
 				...(alwaysAllow ? { alwaysAllow } : {}),
+				...(review ? { review } : {}),
 			});
 			// The agent is asking the user a question (approval request). The
 			// centre note carries the decision identity — see #dispatchApprovalNote.

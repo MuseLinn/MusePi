@@ -8,4 +8,12 @@ export interface ApprovalRequest {
 	/** Persistent folder-grant offer (#W360 item 1): present only for a direct
 	 *  bot/group file-tool request escaping the workspace roots. */
 	alwaysAllow?: { dirs: string[]; scope: "bot" | "group"; roomId?: string };
+	/** Optional automatic-review diagnostic shown on the manual approval card. */
+	review?: {
+		decision: "manual" | "reject";
+		reasonCode: string;
+		reason: string;
+		riskLevel?: "low" | "medium" | "high" | "critical" | null;
+		model?: string;
+	};
 }

@@ -246,6 +246,16 @@ export interface ExtensionUIDialogOptions {
 	 * every non-approval select.
 	 */
 	toolArgs?: unknown;
+	/** Optional automatic-review metadata passed to the manual approval card
+	 *  when review escalated to human confirmation (including overrideable
+	 *  model-suggested rejections). */
+	review?: {
+		decision: "manual" | "reject";
+		reasonCode: string;
+		reason: string;
+		riskLevel?: "low" | "medium" | "high" | "critical" | null;
+		model?: string;
+	};
 	/** Invoked when the UI times out while waiting for a selection/input */
 	onTimeout?: () => void;
 	/** Invoked when the UI-managed timeout countdown starts */
@@ -340,7 +350,14 @@ export interface ExtensionUIContext {
 		prompt: string;
 		reason?: string;
 		signal?: AbortSignal;
-	}): Promise<{ decision: "allow" | "reject" | "manual"; reasonCode: string; reason: string }>;
+	}): Promise<{
+		decision: "allow" | "reject" | "manual";
+		reasonCode: string;
+		reason: string;
+		riskLevel?: "low" | "medium" | "high" | "critical" | null;
+		model?: string;
+		hardFloor?: boolean;
+	}>;
 	/** Show a selector and return the selected label, even when an option also includes a description. */
 	select(
 		title: string,

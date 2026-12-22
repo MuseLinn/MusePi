@@ -2903,11 +2903,54 @@ background: color-mix(in oklab, var(--fg) 12%, transparent);
 
 .gui-goal-panel--embedded {
 	width: 100%;
+	min-width: 300px;
 	padding: 2px 0 0;
 	border: 0;
 	border-radius: 0;
 	background: transparent;
 	gap: 8px;
+}
+
+.gui-goal-panel--embedded .gui-goal-meta {
+	white-space: nowrap;
+}
+
+.gui-goal-panel--embedded .gui-goal-actions {
+	flex-wrap: nowrap;
+}
+
+.gui-goal-panel--embedded .gui-goal-btn {
+	white-space: nowrap;
+}
+
+.gui-island-approvals {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 310px;
+}
+
+.gui-approval-card--embedded {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-top: 2px;
+}
+
+.gui-approval-card--embedded + .gui-approval-card--embedded {
+	padding-top: 10px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
+}
+
+.gui-approval-embedded-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: var(--ui-font-size-xs);
+}
+
+.gui-approval-card--embedded .gui-approval-actions {
+	flex-wrap: nowrap;
 }
 
 .gui-goal-status {
