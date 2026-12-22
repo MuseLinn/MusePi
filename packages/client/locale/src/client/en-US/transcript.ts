@@ -9,10 +9,11 @@ export const transcript = {
 	"transcript.uiBlockAnswerNote": "Note",
 	"annotation.quoteSelection": "Quote the selection",
 	"transcript.uiBlockRepair": "Ask the agent to fix it",
+	"transcript.uiBlockRepairSent": "Repair requested",
 	"transcript.uiBlockRepairRequest":
-		"This block did not draw. Fix it, keeping the intent:\n\n```ui\n{source}\n```\n\nErrors:\n{errors}",
+		"This block did not draw. Fix it and re-emit it as a ```ui fence, keeping the intent:\n\n```text\n{source}\n```\n\nErrors:\n{errors}",
 	"transcript.uiBlockRepairRequestMany":
-		"This reply has {count} blocks that did not draw. Fix them together, keeping the intent:\n\n{blocks}",
+		"This reply has {count} blocks that did not draw. Fix them together and re-emit them as ```ui fences, keeping the intent:\n\n{blocks}",
 	"transcript.uiBlockRepairErrors": "Errors:",
 	"transcript.uiBlockEmpty": "This block has nothing to show.",
 	"transcript.uiBlockPartial": "This block could not draw {count} part(s):",

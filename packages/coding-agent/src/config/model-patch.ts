@@ -184,6 +184,7 @@ export function toModelSpec<TApi extends Api>(model: Model<TApi>): ModelSpec<TAp
  */
 export interface ModelPatch {
 	name?: string;
+	kind?: "chat" | "image" | "video" | "decision";
 	reasoning?: boolean;
 	thinking?: ThinkingConfig;
 	input?: ("text" | "image" | "video")[];
@@ -217,6 +218,7 @@ type ModelTransportPolicy = "merge" | "replace";
 export function applyModelPatch(base: Model<Api>, patch: ModelPatch, transport: ModelTransportPolicy): Model<Api> {
 	const result = { ...base };
 	if (patch.name !== undefined) result.name = patch.name;
+	if (patch.kind !== undefined) (result as { kind?: ModelPatch["kind"] }).kind = patch.kind;
 	if (patch.reasoning !== undefined) result.reasoning = patch.reasoning;
 	if (patch.thinking !== undefined) result.thinking = patch.thinking;
 	if (patch.input !== undefined) result.input = patch.input;

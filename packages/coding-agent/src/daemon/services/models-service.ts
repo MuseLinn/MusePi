@@ -107,15 +107,24 @@ export class ModelsService implements DaemonService {
 		// Session-less model catalog (welcome-composer preselect): the
 		// shared registry lists what's available without a live session;
 		// the chosen id is applied via session.setModel once the session
-		// exists.
+		// exists. Dedicated decision models are opt-in (`includeDecision: true`)
+		// so chat pickers stay clean while the approval-model picker can list them.
+		const p = (params ?? {}) as { includeDecision?: boolean };
 		const registry = await this.host.ensureRegistry();
 		if (!registry) return [];
 		await registry.refreshIfStale();
 		const available = registry.getAvailable();
 		const fallback = pickDefaultAvailableModel(available);
-		return available.map(model =>
+		const rows = available.map(model =>
 			modelDetailRow(model, registry.getProviderLabel(model.provider), fallback !== undefined && model === fallback),
 		);
+		if (p.includeDecision === true) {
+			const decisionRows = (registry.getAvailableDecisionModels?.() ?? []).map(model =>
+				modelDetailRow(model, registry.getProviderLabel(model.provider), false),
+			);
+			return [...decisionRows, ...rows];
+		}
+		return rows;
 	}
 
 	async refreshRuntime(params: unknown): Promise<unknown> {
@@ -364,6 +373,7 @@ function modelDetailRow(
 		id: string;
 		name?: string;
 		provider?: string;
+		kind?: "chat" | "image" | "video" | "decision";
 		contextWindow?: number | null;
 		maxTokens?: number | null;
 		cost?: { input?: number; output?: number };
@@ -378,6 +388,7 @@ function modelDetailRow(
 	name: string;
 	provider: string;
 	providerLabel: string;
+	kind?: "chat" | "image" | "video" | "decision";
 	contextWindow: number | null;
 	maxTokens: number | null;
 	costInput: number;
@@ -406,6 +417,7 @@ function modelDetailRow(
 		// The picker falls back to the id when the label is empty, so an
 		// extension that declares none keeps the previous behavior.
 		providerLabel: providerLabel ?? provider,
+		...(model.kind !== undefined ? { kind: model.kind } : {}),
 		contextWindow: model.contextWindow ?? null,
 		maxTokens: model.maxTokens ?? null,
 		costInput: model.cost?.input ?? 0,

@@ -20,6 +20,7 @@ import { logger } from "@musepi/pi-utils";
 import type { ModelRegistry } from "../config/model-registry";
 import { getModelMatchPreferences, resolveModelRoleValue } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
+import { callDecisionModelForReview, resolveDecisionProtocol } from "./decision-client";
 import {
 	type ContextLine,
 	matrixDecision,
@@ -110,6 +111,8 @@ export interface ReviewDeps {
 	settings: Settings;
 	/** 读一个目标文件的元信息（只读探查用）；缺席则探查只回答"不可用"。 */
 	inspectTarget?: (path: string, signal?: AbortSignal) => Promise<unknown>;
+	/** 测试/自定义宿主可注入 fetch 实现（供决策模型调用）。 */
+	fetchImpl?: typeof fetch;
 }
 
 /**
@@ -130,7 +133,8 @@ export function resolveApprovalModel(
 	const selector = typeof configured === "string" ? configured.trim() : "";
 	if (selector === "none") return null;
 	if (selector !== "") {
-		const resolved = resolveModelRoleValue(selector, deps.registry.getAvailable(), {
+		const candidates = [...(deps.registry.getAvailableDecisionModels?.() ?? []), ...deps.registry.getAvailable()];
+		const resolved = resolveModelRoleValue(selector, candidates, {
 			settings: deps.settings,
 			matchPreferences: getModelMatchPreferences(deps.settings),
 		});
@@ -234,68 +238,83 @@ export async function reviewApproval(
 	}
 	const redacted = JSON.stringify(redactValue(structure));
 
-	let messages: Message[] = [{ role: "user", content: [{ type: "text", text: redacted }], timestamp: Date.now() }];
-	let inputLength = redacted.length;
-	let inspectionsUsed = 0;
 	let verdict: ReviewVerdict | undefined;
 	let evidenceIncomplete = false;
+	const decisionProtocol = resolveDecisionProtocol(model as { api?: string; kind?: string });
 
-	for (;;) {
-		if (inspectionsUsed > INSPECT_MAX_CALLS)
-			throw reviewError("input-limit", "The review used up its inspection budget");
-		let response: AssistantMessage;
-		try {
-			response = await completeSimple(
-				model,
-				{ systemPrompt: [REVIEW_SYSTEM], messages: messages as never },
-				{
-					apiKey: deps.registry.resolver(model, action.sessionId),
-					maxTokens: Math.min(
-						(model as { defaultMaxTokens?: number }).defaultMaxTokens ?? REVIEW_MAX_TOKENS,
-						REVIEW_MAX_TOKENS,
-					),
-					disableReasoning: true,
-					// 贪心解码：裁决是一个判断，不是一次创作。自由采样的模型会
-					// 发明不存在的授权引用。
-					temperature: 0,
-					...(input.signal ? { signal: input.signal } : {}),
-				},
-			);
-		} catch (error) {
+	if (decisionProtocol !== null) {
+		verdict = await callDecisionModelForReview({
+			protocol: decisionProtocol,
+			baseUrl: model.baseUrl,
+			modelId: model.id,
+			apiKey,
+			headers: model.headers,
+			redactedInput: redacted,
+			signal: input.signal,
+			fetchImpl: deps.fetchImpl,
+		});
+	} else {
+		let messages: Message[] = [{ role: "user", content: [{ type: "text", text: redacted }], timestamp: Date.now() }];
+		let inputLength = redacted.length;
+		let inspectionsUsed = 0;
+
+		for (;;) {
+			if (inspectionsUsed > INSPECT_MAX_CALLS)
+				throw reviewError("input-limit", "The review used up its inspection budget");
+			let response: AssistantMessage;
+			try {
+				response = await completeSimple(
+					model,
+					{ systemPrompt: [REVIEW_SYSTEM], messages: messages as never },
+					{
+						apiKey: deps.registry.resolver(model, action.sessionId),
+						maxTokens: Math.min(
+							(model as { defaultMaxTokens?: number }).defaultMaxTokens ?? REVIEW_MAX_TOKENS,
+							REVIEW_MAX_TOKENS,
+						),
+						disableReasoning: true,
+						// 贪心解码：裁决是一个判断，不是一次创作。自由采样的模型会
+						// 发明不存在的授权引用。
+						temperature: 0,
+						...(input.signal ? { signal: input.signal } : {}),
+					},
+				);
+			} catch (error) {
+				if (input.signal?.aborted) throw reviewError("cancelled", "Approval review was cancelled");
+				throw reviewError("model-failed", error instanceof Error ? error.message : "The approval model failed");
+			}
 			if (input.signal?.aborted) throw reviewError("cancelled", "Approval review was cancelled");
-			throw reviewError("model-failed", error instanceof Error ? error.message : "The approval model failed");
+			if (response.stopReason === "error") throw reviewError("model-failed", "The approval model failed");
+			const output = textOf(response);
+			const inspection = parseInspection(output);
+			if (inspection === undefined) {
+				verdict = parseReview(output);
+				break;
+			}
+			inspectionsUsed += 1;
+			const result = await runInspection(deps, inspection, action, context, input.signal);
+			if (result.incomplete === true) evidenceIncomplete = true;
+			const item = { kind: inspection.kind, ...(inspection.target ? { target: inspection.target } : {}), result };
+			const itemRaw = JSON.stringify({ evidence: [item] });
+			if (itemRaw.length + inputLength > INPUT_MAX) {
+				throw reviewError("input-limit", "The action and context are too large for automatic review");
+			}
+			if (containsRegisteredSecret(itemRaw)) {
+				throw reviewError(
+					"protected-evidence",
+					"The inspection result contains protected information; review it manually",
+				);
+			}
+			const itemText = JSON.stringify(redactValue({ evidence: [item] }));
+			inputLength += output.length + itemText.length;
+			// 把模型自己的探查请求原样回放，让后续轮次看到同一段历史。
+			const replay = JSON.stringify(redactValue({ inspect: inspection }));
+			messages = [
+				...messages,
+				{ role: "assistant", content: [{ type: "text", text: replay }], timestamp: Date.now() } as Message,
+				{ role: "user", content: [{ type: "text", text: itemText }], timestamp: Date.now() },
+			];
 		}
-		if (input.signal?.aborted) throw reviewError("cancelled", "Approval review was cancelled");
-		if (response.stopReason === "error") throw reviewError("model-failed", "The approval model failed");
-		const output = textOf(response);
-		const inspection = parseInspection(output);
-		if (inspection === undefined) {
-			verdict = parseReview(output);
-			break;
-		}
-		inspectionsUsed += 1;
-		const result = await runInspection(deps, inspection, action, context, input.signal);
-		if (result.incomplete === true) evidenceIncomplete = true;
-		const item = { kind: inspection.kind, ...(inspection.target ? { target: inspection.target } : {}), result };
-		const itemRaw = JSON.stringify({ evidence: [item] });
-		if (itemRaw.length + inputLength > INPUT_MAX) {
-			throw reviewError("input-limit", "The action and context are too large for automatic review");
-		}
-		if (containsRegisteredSecret(itemRaw)) {
-			throw reviewError(
-				"protected-evidence",
-				"The inspection result contains protected information; review it manually",
-			);
-		}
-		const itemText = JSON.stringify(redactValue({ evidence: [item] }));
-		inputLength += output.length + itemText.length;
-		// 把模型自己的探查请求原样回放，让后续轮次看到同一段历史。
-		const replay = JSON.stringify(redactValue({ inspect: inspection }));
-		messages = [
-			...messages,
-			{ role: "assistant", content: [{ type: "text", text: replay }], timestamp: Date.now() } as Message,
-			{ role: "user", content: [{ type: "text", text: itemText }], timestamp: Date.now() },
-		];
 	}
 
 	// 裁决落定前再校验一次：证据漂移让这次裁决作废，而不是被当成"差不多"。

@@ -8,9 +8,15 @@
  */
 import { type } from "@musepi/musepi-type";
 import { untilAborted } from "@musepi/pi-utils";
+import { ModelsConfigFile } from "../config/models-config";
 import type { CustomTool } from "../extensibility/custom-tools/types";
 import { agnesVideoGenTool } from "./agnes-video-gen";
-import { buildOpenAICompatMediaUrl, parseCustomMediaProviders } from "./image-providers";
+import {
+	buildOpenAICompatMediaUrl,
+	extractCustomMediaProvidersFromModelsConfig,
+	mergeCustomMediaProviders,
+	parseCustomMediaProviders,
+} from "./image-providers";
 import {
 	candidateVideoProviders,
 	getVideoProvider,
@@ -63,8 +69,10 @@ export const generateVideoTool: CustomTool<typeof generateVideoSchema, VideoGene
 			const configuredModels = ctx.settings?.get?.("providers.videoModels") as
 				| Readonly<Record<string, string>>
 				| undefined;
-			const customVideoProviders = parseCustomMediaProviders(ctx.settings?.get?.("providers.customMedia")).filter(
-				entry => entry.kinds.includes("video"),
+			const legacyMedia = parseCustomMediaProviders(ctx.settings?.get?.("providers.customMedia"));
+			const modelsConfigMedia = extractCustomMediaProvidersFromModelsConfig(ModelsConfigFile.tryLoad().value);
+			const customVideoProviders = mergeCustomMediaProviders(legacyMedia, modelsConfigMedia).filter(entry =>
+				entry.kinds.includes("video"),
 			);
 			const customVideoById = new Map(customVideoProviders.map(entry => [entry.id, entry]));
 			const requested = params.provider?.trim() || undefined;

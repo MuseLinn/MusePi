@@ -42,9 +42,20 @@ function signature(errors: readonly string[]): string {
 	return (hash >>> 0).toString(36);
 }
 
+export interface UiBlockRepairMeta {
+	/** True when triggered automatically after a reply settles; false on manual click. */
+	auto: boolean;
+	/** Stable hash of the failing diagnostics so the host can deduplicate across devices. */
+	signature: string;
+}
+
 export interface UiBlockAnswerDetail {
-	/** The message text to send as the user's next turn. */
+	/** The message text to send to the agent. */
 	text: string;
+	/** Present when this event is a renderer-originated repair diagnostic rather
+	 *  than a user decision: hosts deliver it as a hidden developer-role custom
+	 *  message (`display: false`) instead of a user chat bubble. */
+	repair?: UiBlockRepairMeta;
 }
 
 interface BlockAnswers {
@@ -83,16 +94,19 @@ const failures = new Map<string, { source: string; errors: readonly string[] }>(
  *  repeat it, and an automatic repair spends that one chance too. */
 const sentRepairs = new Set<string>();
 
-function emitRepair(text: string): void {
+function emitRepair(text: string, repair: UiBlockRepairMeta): void {
 	if (typeof window !== "undefined") {
-		window.dispatchEvent(new CustomEvent<UiBlockAnswerDetail>(UI_BLOCK_ANSWER_EVENT, { detail: { text } }));
+		window.dispatchEvent(new CustomEvent<UiBlockAnswerDetail>(UI_BLOCK_ANSWER_EVENT, { detail: { text, repair } }));
 	}
 }
 
 function setRepairSpent(button: Element, spent: boolean): void {
 	const element = button as HTMLElement;
 	if (element.dataset) element.dataset.uiSent = spent ? "true" : "false";
-	if (typeof HTMLButtonElement !== "undefined" && button instanceof HTMLButtonElement) button.disabled = spent;
+	if (typeof HTMLButtonElement !== "undefined" && button instanceof HTMLButtonElement) {
+		button.disabled = spent;
+		button.textContent = t(spent ? "transcript.uiBlockRepairSent" : "transcript.uiBlockRepair");
+	}
 }
 
 export function rememberBlockFailure(hash: string, source: string, errors: readonly string[]): void {
@@ -184,7 +198,7 @@ function repairTextMany(failures: readonly { source: string; errors: readonly st
 	const blocks = failures
 		.map(
 			(failure, index) =>
-				`${index + 1}.\n\n\`\`\`ui\n${failure.source}\n\`\`\`\n\n${t("transcript.uiBlockRepairErrors")}\n${failure.errors.join("\n")}`,
+				`${index + 1}.\n\n\`\`\`text\n${failure.source}\n\`\`\`\n\n${t("transcript.uiBlockRepairErrors")}\n${failure.errors.join("\n")}`,
 		)
 		.join("\n\n");
 	return t("transcript.uiBlockRepairRequestMany", { count: String(failures.length), blocks });
@@ -218,7 +232,11 @@ export function autoRepairFailedBlocks(root: ParentNode): void {
 	}
 	for (const item of batch) sentRepairs.add(item.hash);
 	const only = batch[0]?.failure;
-	emitRepair(batch.length === 1 && only ? repairText(only) : repairTextMany(batch.map(item => item.failure)));
+	const batchSignature = signature(batch.flatMap(item => item.failure.errors));
+	emitRepair(batch.length === 1 && only ? repairText(only) : repairTextMany(batch.map(item => item.failure)), {
+		auto: true,
+		signature: batchSignature,
+	});
 }
 
 /** Compose the message a block sends. Empty when nothing was chosen. */
@@ -369,7 +387,7 @@ export function handleAnswerClick(target: Element): boolean {
 		if (sentRepairs.has(hash)) return true;
 		sentRepairs.add(hash);
 		setRepairSpent(repair, true);
-		emitRepair(repairText(failure));
+		emitRepair(repairText(failure), { auto: false, signature: signature(failure.errors) });
 		return true;
 	}
 	const link = target.closest<HTMLElement>("[data-ui-link-send]");

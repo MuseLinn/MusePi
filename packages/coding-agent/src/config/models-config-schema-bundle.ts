@@ -89,8 +89,10 @@ export const getModelsConfigSchemaBundle = once(() => {
 	const ApiCompatSchema = OpenAICompatSchema.and(BedrockCompatSchema);
 
 	const ApiSchema = type(
-		'"openai-completions" | "openai-responses" | "openai-codex-responses" | "azure-openai-responses" | "anthropic-messages" | "bedrock-converse-stream" | "google-generative-ai" | "google-gemini-cli" | "google-vertex"',
+		'"openai-completions" | "openai-responses" | "openai-codex-responses" | "azure-openai-responses" | "anthropic-messages" | "bedrock-converse-stream" | "google-generative-ai" | "google-gemini-cli" | "google-vertex" | "openai-images" | "openai-videos" | "openai-decisions" | "system-one"',
 	);
+
+	const ModelKindSchema = type('"chat" | "image" | "video" | "decision"');
 
 	const EffortSchema = type('"minimal" | "low" | "medium" | "high" | "xhigh" | "max"');
 
@@ -171,6 +173,7 @@ export const getModelsConfigSchemaBundle = once(() => {
 	const ModelDefinitionSchema = type({
 		id: "string",
 		"name?": "string",
+		"kind?": ModelKindSchema,
 		"api?": ApiSchema,
 		"baseUrl?": "string",
 		"reasoning?": "boolean",
@@ -227,6 +230,7 @@ export const getModelsConfigSchemaBundle = once(() => {
 
 	const ModelOverrideSchema = type({
 		"name?": "string",
+		"kind?": ModelKindSchema,
 		"reasoning?": "boolean",
 		"thinking?": ModelThinkingSchema,
 		"input?": '("text" | "image" | "video")[]',
@@ -328,6 +332,7 @@ export const getModelsConfigSchemaBundle = once(() => {
 
 	return {
 		OpenAICompatSchema,
+		ModelKindSchema,
 		ModelOverrideSchema,
 		ProviderDiscoverySchema,
 		ProviderAuthSchema,

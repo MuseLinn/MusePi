@@ -26,6 +26,7 @@ interface CatalogModelRow {
 	name?: string;
 	provider: string;
 	providerLabel?: string;
+	kind?: "chat" | "image" | "video" | "decision";
 }
 
 /** Built-in role order; user-defined `modelRoles` keys follow in record order. */
@@ -47,7 +48,18 @@ export function approvalModelOptions(
 	for (const role of roleNames) {
 		options.push({ value: `@${role}`, label: `@${role}`, group: t("settings.approvalModelRoles") });
 	}
-	for (const model of models) {
+	const decisionModels = models.filter(model => model.kind === "decision");
+	const regularModels = models.filter(model => model.kind !== "decision");
+	for (const model of decisionModels) {
+		if (!model.id || !model.provider) continue;
+		const baseGroup = model.providerLabel || model.provider;
+		options.push({
+			value: `${model.provider}/${model.id}`,
+			label: model.name ?? model.id,
+			group: `${baseGroup} · Decision`,
+		});
+	}
+	for (const model of regularModels) {
 		if (!model.id || !model.provider) continue;
 		options.push({
 			value: `${model.provider}/${model.id}`,
@@ -97,7 +109,7 @@ export function ApprovalModelPicker({
 		if (!rpc) return;
 		let alive = true;
 		void rpc
-			.request<CatalogModelRow[]>("models.listAvailable", {})
+			.request<CatalogModelRow[]>("models.listAvailable", { includeDecision: true })
 			.then(rows => {
 				if (alive) setModels(Array.isArray(rows) ? rows : []);
 			})

@@ -55,6 +55,9 @@ export interface SessionClient {
 	subscribe(listener: () => void): () => void;
 	getSnapshot(): PeerSnapshot;
 	sendPrompt(text: string, images?: ImageContent[]): Promise<void>;
+	/** Deliver a hidden renderer diagnostic (`display: false` custom message)
+	 *  asking the agent to repair a broken GenUI block without inserting a user bubble. */
+	sendUiRepair?(text: string, options?: { auto?: boolean; signature?: string }): Promise<void>;
 
 	/** Session-level config (thinking ladder) — sanitized host-side; the UI
 	 *  updates from the returned `state` broadcast, never optimistically. */
@@ -384,6 +387,15 @@ export class PeerClient {
 			t: "prompt",
 			text,
 			images: images && images.length > 0 ? images : undefined,
+		});
+	}
+
+	async sendUiRepair(text: string, options?: { auto?: boolean; signature?: string }): Promise<void> {
+		this.#socket.send({
+			t: "ui-repair",
+			text,
+			auto: options?.auto,
+			signature: options?.signature,
 		});
 	}
 

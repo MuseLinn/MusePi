@@ -1295,12 +1295,21 @@ function Session({
 	}, []);
 
 	// A block's collected choice arrives as one message (see ui-blocks/answers):
-	// the peer shell delivers it exactly like a typed prompt.
+	// user decisions travel as a normal prompt, whereas renderer-originated
+	// repair diagnostics go through `sendUiRepair` (`display: false` custom
+	// message) so they never appear as a synthetic user bubble.
 	useEffect(() => {
 		const onAnswer = (event: Event): void => {
-			const detail = (event as CustomEvent<{ text?: unknown }>).detail;
+			const detail = (event as CustomEvent<{ text?: unknown; repair?: { auto?: boolean; signature?: string } }>)
+				.detail;
 			const text = typeof detail?.text === "string" ? detail.text : "";
 			if (!text) return;
+			if (detail?.repair && client.sendUiRepair) {
+				void client.sendUiRepair(text, detail.repair).catch(error => {
+					console.error("[ui-block] repair failed:", error);
+				});
+				return;
+			}
 			void client.sendPrompt(text).catch(error => {
 				console.error("[ui-block] answer failed:", error);
 			});

@@ -333,6 +333,33 @@ export type NormalizedCustomMessagePayload<T = unknown> = Pick<
 /** Custom message type for hidden interrupted-thinking continuity context. */
 export const INTERRUPTED_THINKING_MESSAGE_TYPE = "interrupted-thinking";
 
+/** Custom message type for hidden GenUI block repair diagnostics.
+ *  Delivered to the model as a developer-role message (`display: false`,
+ *  `attribution: "agent"`) so broken UI blocks can self-heal without injecting
+ *  synthetic user bubbles into the transcript. */
+export const UI_BLOCK_REPAIR_MESSAGE_TYPE = "ui-block-repair";
+
+/** Whether the session already recorded an automatic repair for `signature`. */
+export function hasUiBlockRepairSignature(
+	entries: readonly { type?: string; customType?: unknown; details?: unknown }[],
+	signature: string,
+): boolean {
+	if (!signature) return false;
+	for (const entry of entries) {
+		if (entry.type !== "custom_message" || entry.customType !== UI_BLOCK_REPAIR_MESSAGE_TYPE) continue;
+		const details = entry.details;
+		if (
+			details !== null &&
+			typeof details === "object" &&
+			"signature" in details &&
+			(details as { signature?: unknown }).signature === signature
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
 /** Metadata persisted with a hidden interrupted-thinking continuity message. */
 export interface InterruptedThinkingDetails {
 	interruptedAt: number;

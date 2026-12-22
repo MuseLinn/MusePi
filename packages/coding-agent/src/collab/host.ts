@@ -46,7 +46,12 @@ import type { InteractiveModeContext } from "../modes/types";
 import { AgentLifecycleManager } from "../registry/agent-lifecycle";
 import { type AgentRef, AgentRegistry } from "../registry/agent-registry";
 import type { AgentSessionEvent } from "../session/agent-session";
-import { stripImagesFromMessage, USER_INTERRUPT_LABEL } from "../session/messages";
+import {
+	hasUiBlockRepairSignature,
+	stripImagesFromMessage,
+	UI_BLOCK_REPAIR_MESSAGE_TYPE,
+	USER_INTERRUPT_LABEL,
+} from "../session/messages";
 import type { SessionEntry as StoredSessionEntry } from "../session/session-entries";
 import { TASK_SUBAGENT_LIFECYCLE_CHANNEL, TASK_SUBAGENT_PROGRESS_CHANNEL } from "../task/types";
 import { parseConfiguredThinkingLevel } from "../thinking.js";
@@ -681,6 +686,9 @@ export class CollabHost {
 			case "prompt":
 				this.#handlePrompt(frame.text, frame.images, fromPeer);
 				break;
+			case "ui-repair":
+				this.#handleUiRepair(frame.text, frame.auto, frame.signature, fromPeer);
+				break;
 			case "config":
 				this.#handleConfig(frame.thinkingLevel, frame.model, fromPeer);
 				break;
@@ -1078,6 +1086,35 @@ export class CollabHost {
 			.catch(err => {
 				logger.warn("collab peer prompt failed", { error: String(err) });
 				this.#socket?.send({ t: "error", message: `prompt failed: ${String(err)}` }, fromPeer);
+			});
+	}
+
+	#handleUiRepair(text: string, auto: boolean | undefined, signature: string | undefined, fromPeer: number): void {
+		const peer = this.#peers.get(fromPeer);
+		if (!peer?.canWrite) {
+			this.#rejectReadOnly("repairing UI blocks", fromPeer);
+			return;
+		}
+		const trimmed = text.trim();
+		if (!trimmed) return;
+		const sig = typeof signature === "string" && signature.trim() ? signature.trim() : undefined;
+		if (auto) {
+			if (this.#ctx.session.isStreaming) return;
+			if (sig && hasUiBlockRepairSignature(this.#ctx.session.sessionManager.getEntries(), sig)) return;
+		}
+		this.#ctx.session
+			.promptCustomMessage(
+				{
+					customType: UI_BLOCK_REPAIR_MESSAGE_TYPE,
+					content: trimmed,
+					display: false,
+					attribution: "agent",
+					details: { auto: Boolean(auto), ...(sig ? { signature: sig } : {}) },
+				},
+				auto ? undefined : { streamingBehavior: "followUp" },
+			)
+			.catch(err => {
+				logger.warn("collab peer ui-repair failed", { error: String(err) });
 			});
 	}
 

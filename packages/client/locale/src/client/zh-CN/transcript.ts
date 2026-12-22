@@ -7,9 +7,11 @@ export const transcript = {
 	"transcript.uiBlockAnswerNote": "补充说明",
 	"annotation.quoteSelection": "引用选中的内容",
 	"transcript.uiBlockRepair": "让 agent 修一下",
+	"transcript.uiBlockRepairSent": "已请求修复",
 	"transcript.uiBlockRepairRequest":
-		"这块界面没画出来，请修好它并保留原有意图：\n\n```ui\n{source}\n```\n\n错误：\n{errors}",
-	"transcript.uiBlockRepairRequestMany": "这段回复有 {count} 块界面没画出来，请一起修好并保留原有意图：\n\n{blocks}",
+		"这块界面没画出来，请修好它并用 ```ui 代码块重新输出，保留原有意图：\n\n```text\n{source}\n```\n\n错误：\n{errors}",
+	"transcript.uiBlockRepairRequestMany":
+		"这段回复有 {count} 块界面没画出来，请一起修好并用 ```ui 代码块重新输出，保留原有意图：\n\n{blocks}",
 	"transcript.uiBlockRepairErrors": "错误：",
 	"transcript.uiBlockEmpty": "这块界面没有可显示的内容。",
 	"transcript.uiBlockPartial": "这块界面有 {count} 处没能画出：",

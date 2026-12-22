@@ -413,7 +413,11 @@ export {
 } from "./mcp-apps/tool-card-meta";
 export * from "./tool-render";
 export { DiffBlock, type DiffLayout } from "./tool-render/parts";
-export { UI_BLOCK_ANSWER_EVENT, type UiBlockAnswerDetail } from "./ui-blocks/answers";
+export {
+	UI_BLOCK_ANSWER_EVENT,
+	type UiBlockAnswerDetail,
+	type UiBlockRepairMeta,
+} from "./ui-blocks/answers";
 export { type ExtensionWidgetArtifact, loadExtensionWidgets } from "./widgets/extension-widgets";
 export type { BoardWidget, WidgetDef, WidgetField, WidgetTone } from "./widgets/registry";
 export {

@@ -19,6 +19,7 @@ import {
 
 interface Sent {
 	text: string;
+	repair?: { auto: boolean; signature: string };
 }
 
 const dispatched: Sent[] = [];
@@ -26,7 +27,7 @@ const dispatched: Sent[] = [];
 beforeEach(() => {
 	dispatched.length = 0;
 	(globalThis as { window?: unknown }).window = {
-		dispatchEvent: (event: CustomEvent<{ text: string }>) => {
+		dispatchEvent: (event: CustomEvent<Sent>) => {
 			if (event.type === UI_BLOCK_ANSWER_EVENT) dispatched.push(event.detail);
 			return true;
 		},
@@ -157,7 +158,7 @@ describe("delegated clicks", () => {
 });
 
 describe("repairing a block that never drew", () => {
-	test("the repair message quotes the source and the reasons", async () => {
+	test("the repair message quotes the source in a text fence and tags manual repair metadata", async () => {
 		const { rememberBlockFailure, handleAnswerClick, UI_BLOCK_ANSWER_EVENT } = await import("./answers");
 		rememberBlockFailure("broken", 'root = Stack([Card(title: "x")])', ["title: arguments are positional"]);
 		const button = {
@@ -165,9 +166,14 @@ describe("repairing a block that never drew", () => {
 			closest: (selector: string) => (selector === "[data-ui-repair]" ? button : null),
 		};
 		expect(handleAnswerClick(button as unknown as Element)).toBe(true);
-		const sent = dispatched.at(-1)?.text ?? "";
+		const detail = dispatched.at(-1);
+		const sent = detail?.text ?? "";
 		expect(sent).toContain('root = Stack([Card(title: "x")])');
 		expect(sent).toContain("arguments are positional");
+		expect(sent).toContain("```text\n");
+		expect(sent).not.toContain("```ui\n");
+		expect(detail?.repair?.auto).toBe(false);
+		expect(detail?.repair?.signature).toBeTruthy();
 		expect(UI_BLOCK_ANSWER_EVENT).toBe("musepi-ui-block-answer");
 	});
 
@@ -189,7 +195,7 @@ describe("automatic repair", () => {
 				hashes.map(hash => ({ getAttribute: (name: string) => (name === "data-ui-repair" ? hash : null) })),
 		}) as unknown as ParentNode;
 
-	test("one failed signature repairs once, then stops", async () => {
+	test("one failed signature repairs once with auto metadata, then stops", async () => {
 		const { rememberBlockFailure, autoRepairFailedBlocks, UI_BLOCK_ANSWER_EVENT } = await import("./answers");
 		const store = new Map<string, string>();
 		(globalThis as { localStorage?: unknown }).localStorage = {
@@ -201,6 +207,9 @@ describe("automatic repair", () => {
 		autoRepairFailedBlocks(repairRoot(["auto1"]));
 		expect(dispatched).toHaveLength(1);
 		expect(dispatched[0]?.text).toContain('root = Stack([Card(title: "x")])');
+		expect(dispatched[0]?.text).not.toContain("```ui\n");
+		expect(dispatched[0]?.repair?.auto).toBe(true);
+		expect(dispatched[0]?.repair?.signature).toBeTruthy();
 		// the same failure, seen again after a re-render or a reload, must not loop
 		autoRepairFailedBlocks(repairRoot(["auto1"]));
 		expect(dispatched).toHaveLength(1);
@@ -213,6 +222,7 @@ describe("automatic repair", () => {
 		autoRepairFailedBlocks(repairRoot(["auto2"]));
 		expect(dispatched).toHaveLength(1);
 		expect(dispatched[0]?.text).toContain("unknown component Bogus");
+		expect(dispatched[0]?.repair?.auto).toBe(true);
 	});
 
 	test("a block this build never saw is not repaired", async () => {
@@ -242,6 +252,9 @@ describe("automatic repair", () => {
 		expect(dispatched).toHaveLength(1);
 		expect(dispatched[0]?.text).toContain('Bogus("one")');
 		expect(dispatched[0]?.text).toContain('Bogus("two")');
+		expect(dispatched[0]?.text).not.toContain("```ui\n");
+		expect(dispatched[0]?.repair?.auto).toBe(true);
+		expect(dispatched[0]?.repair?.signature).toBeTruthy();
 		// One commit later the same buttons are still in the DOM; the batch has
 		// already spent its single chance.
 		autoRepairFailedBlocks(root as unknown as ParentNode);

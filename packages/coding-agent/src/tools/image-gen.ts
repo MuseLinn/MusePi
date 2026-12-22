@@ -32,6 +32,7 @@ import {
 	untilAborted,
 } from "@musepi/pi-utils";
 import { isAuthenticated, type ModelRegistry } from "../config/model-registry";
+import { ModelsConfigFile } from "../config/models-config";
 import { settings } from "../config/settings";
 import type { CustomTool } from "../extensibility/custom-tools/types";
 import { resolveXAIHttpCredentials } from "../lib/xai-http";
@@ -41,10 +42,12 @@ import {
 	AUTO_IMAGE_PROVIDER_ORDER,
 	buildOpenAICompatMediaUrl,
 	type CustomMediaProviderEntry,
+	extractCustomMediaProvidersFromModelsConfig,
 	getExtensionMediaProvider,
 	getExtensionMediaProviders,
 	type ImageProvider,
 	isImageProviderId,
+	mergeCustomMediaProviders,
 	parseCustomMediaProviders,
 } from "./image-providers";
 
@@ -1317,8 +1320,10 @@ export const imageGenTool: CustomTool<typeof imageGenSchema, ImageGenToolDetails
 	async execute(_toolCallId, params, _onUpdate, ctx, signal) {
 		return untilAborted(signal, async () => {
 			const sessionId = ctx.sessionManager.getSessionId();
-			const customImageProviders = parseCustomMediaProviders(ctx.settings?.get?.("providers.customMedia")).filter(
-				entry => entry.kinds.includes("image"),
+			const legacyMedia = parseCustomMediaProviders(ctx.settings?.get?.("providers.customMedia"));
+			const modelsConfigMedia = extractCustomMediaProvidersFromModelsConfig(ModelsConfigFile.tryLoad().value);
+			const customImageProviders = mergeCustomMediaProviders(legacyMedia, modelsConfigMedia).filter(entry =>
+				entry.kinds.includes("image"),
 			);
 			const customImageById = new Map(customImageProviders.map(entry => [entry.id, entry]));
 			const configuredImageModels = ctx.settings?.get?.("providers.imageModels") as

@@ -70,6 +70,18 @@ describe("approvalModelOptions", () => {
 		const opts = approvalModelOptions("retired/model", undefined, []);
 		expect(opts.some(o => o.value === "retired/model")).toBe(true);
 	});
+
+	it("places dedicated decision models before regular models under a Decision group", () => {
+		const opts = approvalModelOptions("", undefined, [
+			...models,
+			{ id: "fast-decider", name: "Fast Decider", provider: "magpie", providerLabel: "Magpie", kind: "decision" },
+		]);
+		const decisionIdx = opts.findIndex(o => o.value === "magpie/fast-decider");
+		const regularIdx = opts.findIndex(o => o.value === "openai/gpt-5");
+		expect(decisionIdx).toBeGreaterThan(-1);
+		expect(decisionIdx).toBeLessThan(regularIdx);
+		expect(opts[decisionIdx]?.group).toBe("Magpie · Decision");
+	});
 });
 
 describe("ApprovalModelPicker", () => {

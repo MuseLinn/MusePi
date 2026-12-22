@@ -122,6 +122,7 @@ setCodexAttestationProvider(generateCodexAttestation);
 /** Result of loading custom models config. */
 interface CustomModelsResult {
 	models?: CustomModelOverlay[];
+	decisionModels?: CustomModelOverlay[];
 	overrides?: Map<string, ProviderOverride>;
 	modelOverrides?: Map<string, Map<string, ModelOverride>>;
 	keylessProviders?: Set<string>;
@@ -213,6 +214,7 @@ export class ModelRegistry {
 	#customProviderLabels: Map<string, string> = new Map();
 	#discoverableProviders: DiscoveryProviderConfig[] = [];
 	#customModelOverlays: CustomModelOverlay[] = [];
+	#decisionModelOverlays: CustomModelOverlay[] = [];
 	#providerOverrides: Map<string, ProviderOverride> = new Map();
 	#modelOverrides: Map<string, Map<string, ModelOverride>> = new Map();
 	#configError: ConfigError | undefined = undefined;
@@ -651,6 +653,7 @@ export class ModelRegistry {
 		// Load custom config first (to know which providers to override).
 		const {
 			models: customModels = [],
+			decisionModels = [],
 			overrides = new Map(),
 			modelOverrides = new Map(),
 			keylessProviders = new Set(),
@@ -664,6 +667,7 @@ export class ModelRegistry {
 		this.#customProviderLabels = providerLabels;
 		this.#discoverableProviders = discoverableProviders;
 		this.#customModelOverlays = customModels;
+		this.#decisionModelOverlays = decisionModels;
 		this.#providerOverrides = overrides;
 		this.#modelOverrides = modelOverrides;
 
@@ -1257,8 +1261,10 @@ export class ModelRegistry {
 			}
 		}
 
+		const parsed = this.#parseModels(value);
 		return {
-			models: this.#parseModels(value),
+			models: parsed.chatModels,
+			decisionModels: parsed.decisionModels,
 			overrides,
 			modelOverrides: allModelOverrides,
 			keylessProviders,
@@ -1843,8 +1849,9 @@ export class ModelRegistry {
 		});
 	}
 
-	#parseModels(config: ModelsConfig): CustomModelOverlay[] {
-		const models: CustomModelOverlay[] = [];
+	#parseModels(config: ModelsConfig): { chatModels: CustomModelOverlay[]; decisionModels: CustomModelOverlay[] } {
+		const chatModels: CustomModelOverlay[] = [];
+		const decisionModels: CustomModelOverlay[] = [];
 		for (const [providerName, providerConfig] of Object.entries(config.providers ?? {})) {
 			const modelDefs = providerConfig.models ?? [];
 			if (modelDefs.length === 0) continue; // Override-only, no custom models
@@ -1869,10 +1876,25 @@ export class ModelRegistry {
 					modelDef as CustomModelDefinitionLike,
 				);
 				if (!model) continue;
-				models.push(model);
+				const api = model.api as string;
+				if (
+					model.kind === "image" ||
+					model.kind === "video" ||
+					api === "openai-images" ||
+					api === "openai-videos"
+				) {
+					// Media generation models are bridged through image-providers.ts
+					// and must not pollute the chat model catalog.
+					continue;
+				}
+				if (model.kind === "decision" || api === "openai-decisions" || api === "system-one") {
+					decisionModels.push({ ...model, kind: "decision" });
+					continue;
+				}
+				chatModels.push(model);
 			}
 		}
-		return models;
+		return { chatModels, decisionModels };
 	}
 
 	#modelsForProviderLookup(provider: string): Model<Api>[] {
@@ -1944,6 +1966,33 @@ export class ModelRegistry {
 		}
 		const availableProviders = new Set(this.#knownStaticProviders().filter(isProviderAvailable));
 		return this.#composeStaticModels(availableProviders);
+	}
+
+	/** Get dedicated decision models declared in models.yml (excluded from chat pickers). */
+	getDecisionModels(): Model<Api>[] {
+		return this.#decisionModelOverlays.map(overlay => {
+			const built = buildModel({
+				id: overlay.id,
+				name: overlay.name ?? overlay.id,
+				api: overlay.api,
+				provider: overlay.provider,
+				baseUrl: overlay.baseUrl,
+				reasoning: false,
+				input: overlay.input ?? ["text"],
+				cost: overlay.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: overlay.contextWindow ?? null,
+				maxTokens: overlay.maxTokens ?? null,
+				headers: overlay.headers,
+				compat: overlay.compat,
+			} as ModelSpec<Api>);
+			return Object.assign(built, { kind: "decision" as const });
+		});
+	}
+
+	/** Get decision models whose provider has auth configured (or is keyless). */
+	getAvailableDecisionModels(): Model<Api>[] {
+		const isProviderAvailable = this.#createProviderAvailabilityCheck();
+		return this.getDecisionModels().filter(model => isProviderAvailable(model.provider));
 	}
 
 	/**

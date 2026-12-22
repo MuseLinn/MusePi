@@ -240,3 +240,94 @@ export function buildOpenAICompatMediaUrl(
 	if (/\/v1$/i.test(trimmed)) return `${trimmed}${path}`;
 	return `${trimmed}/v1${path}`;
 }
+
+/**
+ * Extract image/video media provider entries from a loaded `models.yml` object.
+ *
+ * A provider qualifies when it has a valid http(s) `baseUrl` and at least one
+ * model whose `kind` is `"image"` / `"video"` or whose `api` (model- or
+ * provider-level) is `"openai-images"` / `"openai-videos"`.
+ */
+export function extractCustomMediaProvidersFromModelsConfig(config: unknown): CustomMediaProviderEntry[] {
+	if (!config || typeof config !== "object" || Array.isArray(config)) return [];
+	const providers = (config as { providers?: unknown }).providers;
+	if (!providers || typeof providers !== "object" || Array.isArray(providers)) return [];
+	const out: CustomMediaProviderEntry[] = [];
+	for (const [rawId, rawProvider] of Object.entries(providers as Record<string, unknown>)) {
+		if (!rawProvider || typeof rawProvider !== "object" || Array.isArray(rawProvider)) continue;
+		const id = rawId.trim().toLowerCase();
+		if (!id || !/^[a-z0-9][a-z0-9_-]*$/.test(id)) continue;
+		if (isImageProviderId(id) || BUILTIN_VIDEO_ID_SET.has(id)) continue;
+		const provider = rawProvider as {
+			label?: unknown;
+			baseUrl?: unknown;
+			api?: unknown;
+			models?: unknown;
+		};
+		const rawBaseUrl = typeof provider.baseUrl === "string" ? provider.baseUrl.trim() : "";
+		if (!/^https?:\/\//i.test(rawBaseUrl)) continue;
+		const baseUrl = rawBaseUrl.replace(/\/+$/, "");
+		const providerApi = typeof provider.api === "string" ? provider.api : undefined;
+		const rawModels = Array.isArray(provider.models) ? provider.models : [];
+		const kinds: ("image" | "video")[] = [];
+		const models: string[] = [];
+		for (const rawModel of rawModels) {
+			if (!rawModel || typeof rawModel !== "object" || Array.isArray(rawModel)) continue;
+			const model = rawModel as { id?: unknown; kind?: unknown; api?: unknown; baseUrl?: unknown };
+			const modelId = typeof model.id === "string" ? model.id.trim() : "";
+			if (!modelId) continue;
+			const api = typeof model.api === "string" ? model.api : providerApi;
+			const kind: "image" | "video" | undefined =
+				model.kind === "image" || api === "openai-images"
+					? "image"
+					: model.kind === "video" || api === "openai-videos"
+						? "video"
+						: undefined;
+			if (!kind) continue;
+			if (!kinds.includes(kind)) kinds.push(kind);
+			if (!models.includes(modelId)) models.push(modelId);
+		}
+		if (kinds.length === 0) continue;
+		const label = typeof provider.label === "string" && provider.label.trim() ? provider.label.trim() : id;
+		const kind = kinds[0]!;
+		const apiStyle: "openai-images" | "openai-videos" = kind === "video" ? "openai-videos" : "openai-images";
+		out.push({ id, label, kind, kinds, apiStyle, baseUrl, models });
+	}
+	return out;
+}
+
+/**
+ * Merge legacy `providers.customMedia` entries with entries derived from `models.yml`.
+ * Legacy entries win on id collision so existing settings remain strictly backward-compatible.
+ */
+export function mergeCustomMediaProviders(
+	legacy: readonly CustomMediaProviderEntry[],
+	fromModelsConfig: readonly CustomMediaProviderEntry[],
+): CustomMediaProviderEntry[] {
+	const byId = new Map<string, CustomMediaProviderEntry>();
+	for (const entry of legacy) {
+		byId.set(entry.id, entry);
+	}
+	for (const entry of fromModelsConfig) {
+		const existing = byId.get(entry.id);
+		if (!existing) {
+			byId.set(entry.id, entry);
+			continue;
+		}
+		// Keep legacy baseUrl/label, but union any newly declared kinds/models from models.yml.
+		const mergedKinds = [...existing.kinds];
+		for (const k of entry.kinds) {
+			if (!mergedKinds.includes(k)) mergedKinds.push(k);
+		}
+		const mergedModels = [...existing.models];
+		for (const m of entry.models) {
+			if (!mergedModels.includes(m)) mergedModels.push(m);
+		}
+		byId.set(entry.id, {
+			...existing,
+			kinds: mergedKinds,
+			models: mergedModels,
+		});
+	}
+	return [...byId.values()];
+}
