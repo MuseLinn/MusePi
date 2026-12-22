@@ -393,6 +393,7 @@ export const transcript = {
 	"transcript.turnFilesMoreWithCount": "还有 {count} 个文件",
 	"transcript.turnFilesMoreOne": "还有 1 个文件",
 	"transcript.turnFilesShowLess": "收起",
+	"transcript.turnFilesReview": "审查",
 	"transcript.turnFilesDiffUnavailable": "此文件的改动无法逐项展示",
 	"transcript.turnFilesNoDiffShort": "无逐行改动",
 	"transcript.turnFilesRebuilding": "正在加载本轮改动…",

@@ -5,7 +5,7 @@
  * The card is not a diff viewer — a file whose tool result carried no diff
  * (a plain write) says so instead of pretending the change has no lines.
  */
-import { CircleX, FileDiff, FileText } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleX, FileDiff, FileText } from "lucide-react";
 import type { ReactNode } from "react";
 import { memo, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -28,11 +28,13 @@ export const TurnFilesCard = memo(function TurnFilesCard({
 	 *  which reports failure by itself when no host can answer. */
 	onOpenFile?: (path: string) => Promise<unknown> | void;
 }): ReactNode {
-	const [expanded, setExpanded] = useState(false);
+	const failedCount = files.filter(file => file.failed === true).length;
+	const [expanded, setExpanded] = useState(failedCount > 0);
+	const [showAll, setShowAll] = useState(false);
 	if (files.length === 0 && !pending) return null;
 	const totals = turnFileTotals(files);
-	const shown = expanded ? files : files.slice(0, TURN_FILES_VISIBLE);
-	const hidden = files.length - shown.length;
+	const shown = !expanded ? [] : showAll ? files : files.slice(0, TURN_FILES_VISIBLE);
+	const hidden = expanded ? files.length - shown.length : 0;
 	const open = onOpenFile ?? openFileInPanel;
 	// Row click opens the turn review when the host has one (dsh
 	// changes-review parity); hosts without the surface keep the file-open
@@ -43,23 +45,44 @@ export const TurnFilesCard = memo(function TurnFilesCard({
 		if (canReview) openReviewFromChat(path);
 		else void open(path);
 	};
-	const failedCount = files.filter(file => file.failed === true).length;
+	const firstReviewable = files.find(file => file.failed !== true)?.path;
 	const title =
 		files.length === 1
 			? t("transcript.turnFilesTitleOne", { count: "1" })
 			: t("transcript.turnFilesTitleWithCount", { count: String(files.length) });
 	return (
-		<div className="tr-turn-files">
+		<div className="tr-turn-files" data-expanded={expanded ? "true" : "false"}>
 			{files.length > 0 && (
 				<div className="tr-turn-files-head">
-					<FileDiff size={12} className="tr-turn-files-icon" aria-hidden="true" />
-					<span className="tr-turn-files-title">{title}</span>
-					{totals.added > 0 && <span className="tr-turn-files-add">+{totals.added}</span>}
-					{totals.removed > 0 && <span className="tr-turn-files-remove">−{totals.removed}</span>}
-					{failedCount > 0 && (
-						<span className="tr-turn-files-failed">
-							{t("transcript.turnFilesFailedWithCount", { count: String(failedCount) })}
-						</span>
+					<button
+						type="button"
+						className="tr-turn-files-toggle"
+						aria-expanded={expanded}
+						onClick={() => setExpanded(prev => !prev)}
+					>
+						<FileDiff size={12} className="tr-turn-files-icon" aria-hidden="true" />
+						<span className="tr-turn-files-title">{title}</span>
+						{totals.added > 0 && <span className="tr-turn-files-add">+{totals.added}</span>}
+						{totals.removed > 0 && <span className="tr-turn-files-remove">−{totals.removed}</span>}
+						{failedCount > 0 && (
+							<span className="tr-turn-files-failed">
+								{t("transcript.turnFilesFailedWithCount", { count: String(failedCount) })}
+							</span>
+						)}
+						{expanded ? (
+							<ChevronDown size={13} className="tr-turn-files-chevron" aria-hidden="true" />
+						) : (
+							<ChevronRight size={13} className="tr-turn-files-chevron" aria-hidden="true" />
+						)}
+					</button>
+					{canReview && firstReviewable !== undefined && (
+						<button
+							type="button"
+							className="tr-turn-files-review"
+							onClick={() => openReviewFromChat(firstReviewable)}
+						>
+							{t("transcript.turnFilesReview")}
+						</button>
 					)}
 				</div>
 			)}
@@ -101,14 +124,14 @@ export const TurnFilesCard = memo(function TurnFilesCard({
 				);
 			})}
 			{hidden > 0 && (
-				<button type="button" className="tr-turn-files-more" onClick={() => setExpanded(true)}>
+				<button type="button" className="tr-turn-files-more" onClick={() => setShowAll(true)}>
 					{hidden === 1
 						? t("transcript.turnFilesMoreOne")
 						: t("transcript.turnFilesMoreWithCount", { count: String(hidden) })}
 				</button>
 			)}
-			{expanded && files.length > TURN_FILES_VISIBLE && (
-				<button type="button" className="tr-turn-files-more" onClick={() => setExpanded(false)}>
+			{expanded && showAll && files.length > TURN_FILES_VISIBLE && (
+				<button type="button" className="tr-turn-files-more" onClick={() => setShowAll(false)}>
 					{t("transcript.turnFilesShowLess")}
 				</button>
 			)}

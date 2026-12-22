@@ -57,8 +57,12 @@ describe("turn files card (#W380)", () => {
 		expect(div.querySelectorAll("button.tr-turn-file-main")).toHaveLength(1);
 	});
 
-	it("shows plain-write rows with the no-diff note right-aligned, no stats", () => {
+	it("collapses successful plain-write turns to a single header bar until expanded", () => {
 		const div = renderCard([{ path: "docs/new.md", added: 0, removed: 0, hasDiff: false }]);
+		expect(div.querySelector(".tr-turn-file-main")).toBeNull();
+		const toggle = div.querySelector<HTMLButtonElement>(".tr-turn-files-toggle");
+		expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+		act(() => toggle?.click());
 		expect(div.querySelector(".tr-turn-file-nodiff")?.textContent).toBe(t("transcript.turnFilesNoDiffShort"));
 		expect(div.querySelector(".tr-turn-file-stats")).toBeNull();
 	});

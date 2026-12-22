@@ -2215,14 +2215,28 @@ export function AssistantBody({
 				/>
 			) : null}
 			{!pending &&
-				(turnFiles !== undefined && turnFiles.length > 0 ? (
-					<TurnFilesCard files={turnFiles} />
-				) : artifacts !== undefined ? (
-					<FileCards items={artifacts} />
-				) : null)}
-			{!pending && presented !== undefined && presented.length > 0 && (
-				<PresentFilesCard files={presented} host={host} />
-			)}
+				(() => {
+					const hasTurnFiles = turnFiles !== undefined && turnFiles.length > 0;
+					const turnFilePaths = hasTurnFiles
+						? new Set(turnFiles.map(file => file.path.replaceAll("\\", "/")))
+						: null;
+					const uniquePresented =
+						presented !== undefined && presented.length > 0
+							? turnFilePaths
+								? presented.filter(file => !turnFilePaths.has(file.path.replaceAll("\\", "/")))
+								: presented
+							: [];
+					return (
+						<>
+							{hasTurnFiles ? (
+								<TurnFilesCard files={turnFiles} />
+							) : artifacts !== undefined ? (
+								<FileCards items={artifacts} />
+							) : null}
+							{uniquePresented.length > 0 && <PresentFilesCard files={uniquePresented} host={host} />}
+						</>
+					);
+				})()}
 			{!pending && sources !== undefined && <TurnSourcesCard sources={sources} />}
 			{/* The live ticker moved to the tail presence row: one live timer per
 			 *  session, so a streaming reply no longer carries a second one. A

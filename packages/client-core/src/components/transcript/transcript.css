@@ -5816,6 +5816,49 @@ a.tr-tool-search-title:hover {
 	font-weight: 500;
 }
 
+.tr-turn-files-toggle {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.tr-turn-files-chevron {
+	flex: none;
+	color: var(--fg-muted);
+}
+
+.tr-turn-files-review {
+	flex: none;
+	padding: 2px 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: none;
+	color: var(--fg-muted);
+	font-size: 11px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.tr-turn-files-review:hover {
+	color: var(--fg);
+	background: var(--color-hover);
+}
+
+.tr-turn-files-review:focus-visible,
+.tr-turn-files-toggle:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
 .tr-turn-files-icon {
 	flex: none;
 	color: var(--accent);

@@ -395,6 +395,7 @@ export const transcript = {
 	"transcript.turnFilesMoreWithCount": "{count} more files",
 	"transcript.turnFilesMoreOne": "1 more file",
 	"transcript.turnFilesShowLess": "Show less",
+	"transcript.turnFilesReview": "Review",
 	"transcript.turnFilesDiffUnavailable": "This file’s changes can’t be shown line by line",
 	"transcript.turnFilesNoDiffShort": "no line diff",
 	"transcript.turnFilesRebuilding": "Loading this turn’s changes…",
