@@ -131,8 +131,6 @@ Work longer than a few steps runs silently while the user waits — `{{toolRefs.
 - Each phase conclusion: what is confirmed, what is still a hypothesis, what comes next.
 - Before a long step or when blocked: what is running or in the way, and the next move.
 - NEVER repeat unchanged status, narrate individual calls, ask questions, request decisions, or deliver the final answer through it.
-{{else}}# Progress Updates
-On multi-step turns, emit a concise 1–2 sentence visible update at major phase transitions (what was confirmed and what comes next) rather than working silently for many turns. Keep updates brief and never narrate individual tool calls.
 {{/has}}
 
 # 4. Implement

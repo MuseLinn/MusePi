@@ -110,11 +110,12 @@ describe("probeTailscale", () => {
 		expect(probe.install?.url).toContain("tailscale.com");
 	});
 
-	it("names `tailscale up` when the node is not logged in", async () => {
+	it("reports needs_login and a sign-in hint when the node is not logged in", async () => {
 		const { binary } = fakeBinary({ status: { BackendState: "NeedsLogin", Self: {} } });
 		const probe = await probeTailscale(binary);
 		expect(probe.available).toBe(false);
-		expect(probe.hint).toContain("tailscale up");
+		expect(probe.authState).toBe("needs_login");
+		expect(probe.hint).toContain("Sign in to Tailscale");
 	});
 
 	it("names MagicDNS when it is disabled", async () => {
