@@ -49,8 +49,6 @@ function channelQrSrc(raw: string): string {
 	return `data:image/png;base64,${raw}`;
 }
 
-
-
 /**
  * Per-bot IM channel binding surface inside BotManagePane.
  *

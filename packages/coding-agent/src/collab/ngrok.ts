@@ -209,7 +209,13 @@ export class NgrokExposure extends BaseExposure {
 		const managedBinary = isManagedToolInstalled("ngrok");
 		const hasToken = hasLocalNgrokAuthtoken();
 		const status: ExposureStatus = hasToken
-			? { id: this.id, health: "ready", authState: "authenticated", managedBinary, detail: "public URL changes each start" }
+			? {
+					id: this.id,
+					health: "ready",
+					authState: "authenticated",
+					managedBinary,
+					detail: "public URL changes each start",
+				}
 			: {
 					id: this.id,
 					health: "degraded",

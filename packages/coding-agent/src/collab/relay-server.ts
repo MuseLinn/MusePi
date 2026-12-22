@@ -562,12 +562,7 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 	};
 	const COMPRESSIBLE_EXTS = new Set([".html", ".js", ".mjs", ".css", ".json", ".webmanifest", ".svg", ".txt", ".map"]);
 
-	function serveStatic(
-		socket: net.Socket,
-		method: string,
-		rawTarget: string,
-		headers: Map<string, string>,
-	): void {
+	function serveStatic(socket: net.Socket, method: string, rawTarget: string, headers: Map<string, string>): void {
 		if (!staticRoot || !staticRootPrefix) {
 			rejectHttp(socket, 426, "websocket upgrade required");
 			return;
@@ -620,10 +615,7 @@ export function startRelayServer(options: RelayServerOptions): Promise<RelayServ
 		const isVolatile = ext === ".html" || baseName === "sw.js" || ext === ".webmanifest";
 		const cacheControl = isVolatile ? "no-cache" : "public, max-age=31536000, immutable";
 		const acceptEncoding = headers.get("accept-encoding") ?? "";
-		const canGzip =
-			COMPRESSIBLE_EXTS.has(ext) &&
-			stat.size >= 1024 &&
-			/\bgzip\b/i.test(acceptEncoding);
+		const canGzip = COMPRESSIBLE_EXTS.has(ext) && stat.size >= 1024 && /\bgzip\b/i.test(acceptEncoding);
 		const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}${canGzip ? "-gzip" : ""}"`;
 
 		if (headers.get("if-none-match") === etag) {

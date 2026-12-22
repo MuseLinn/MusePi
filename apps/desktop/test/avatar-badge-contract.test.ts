@@ -6,7 +6,8 @@ import { join } from "node:path";
  * Contract: the crown and the pinned mood reach every IDENTITY surface
  * (tiles, rows, panes, settings heads) through AgentAvatar — hosts pass
  * props, none draws its own chief mark. Conversation chrome (the island
- * pill, its transcript tail echo, the room face stack, the DM capsule)
+ * pill, its transcript tail echo, the maximized capsule avatar, the room
+ * face stack, the DM capsule)
  * carries NO corner marks at all: those faces are wayfinding, not
  * identity badges, and the island is where the crown visibly crowded the
  * small face (user report, #W231).
@@ -52,8 +53,8 @@ describe("the crown badge is passed, not drawn per host", () => {
 		expect(occurrences(MANAGE, "pinnedMood={bot.defaultMood}")).toBe(2);
 	});
 
-	test("the conversation island and tail faces carry the pin but no crown", () => {
-		expect(occurrences(CHAT_VIEW, "pinnedMood={sessionBot?.defaultMood}")).toBe(2);
+	test("the conversation island, tail and maximized-capsule faces carry the pin but no crown", () => {
+		expect(occurrences(CHAT_VIEW, "pinnedMood={sessionBot?.defaultMood}")).toBe(3);
 		expect(occurrences(CHAT_VIEW, 'badge={sessionBot?.main === true ? "crown" : undefined}')).toBe(0);
 		expect(occurrences(CHAT_VIEW, "modelBadge")).toBe(0);
 	});

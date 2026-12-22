@@ -249,9 +249,7 @@ export async function startCpolarTunnel(options: {
 		cleanupTempConfig();
 		const tail = output.trim().split("\n").filter(Boolean).at(-1) ?? "";
 		resolveExit(`${binary} exited with code ${code}`);
-		finish(() =>
-			reject(new Error(`${binary} exited with code ${code}${tail ? ` (${tail.slice(-240)})` : ""}`)),
-		);
+		finish(() => reject(new Error(`${binary} exited with code ${code}${tail ? ` (${tail.slice(-240)})` : ""}`)));
 	});
 
 	const onAbort = (): void => {

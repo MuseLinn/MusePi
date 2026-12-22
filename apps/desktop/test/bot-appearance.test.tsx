@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { BOT_TINTS } from "@musepi/client-core/src/lib/bot-tints";
+import { PET_BODY_IDS } from "@musepi/client-core/src/lib/pet-bodies";
 import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
 import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -89,11 +90,11 @@ describe("BotAppearancePicker", () => {
 		);
 		// No second step: a non-Aora selection still shows every styled tile.
 		expect(container.querySelectorAll("[data-bot-aora-shape]").length).toBe(71);
-		expect(container.querySelectorAll("[data-bot-pet-body]").length).toBe(7);
+		expect(container.querySelectorAll("[data-bot-pet-body]").length).toBe(25);
 		expect(container.querySelectorAll("[data-bot-pixel-pet]").length).toBe(6);
-		// 4 style-less faces (orbs/hex/spark/punk) + 7 pet bodies + 6 pixel pets + 71 aora shapes.
+		// 4 style-less faces (orbs/hex/spark/punk) + 25 pet bodies + 6 pixel pets + 71 aora shapes.
 		expect(container.querySelectorAll("[data-bot-face-id]").length).toBe(4);
-		expect(container.querySelectorAll(".gui-bot-look-flat [role='radio']").length).toBe(88);
+		expect(container.querySelectorAll(".gui-bot-look-flat [role='radio']").length).toBe(106);
 	});
 
 	it("offers the built-in pixel pets in the flat grid", async () => {
@@ -140,15 +141,7 @@ describe("BotAppearancePicker", () => {
 			/>,
 		);
 		const bodies = [...container.querySelectorAll<HTMLButtonElement>("[data-bot-pet-body]")];
-		expect(bodies.map(button => button.dataset.botPetBody)).toEqual([
-			"sphere",
-			"capsule",
-			"bean",
-			"tablet",
-			"cloud",
-			"clover",
-			"heart",
-		]);
+		expect(bodies.map(button => button.dataset.botPetBody)).toEqual([...PET_BODY_IDS]);
 		expect(container.querySelector("[data-bot-pet-body='heart']")?.getAttribute("aria-checked")).toBe("true");
 		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-pet-body='bean']")?.click());
 		await flush(2);

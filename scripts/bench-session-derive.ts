@@ -31,7 +31,7 @@ function buildEntries(turns: number): SessionEntry[] {
 				role: "assistant",
 				timestamp: t * 1000 + 1,
 				content: [
-					{ type: "text", text: `answer ${t} ` + "prose ".repeat(30) },
+					{ type: "text", text: `answer ${t} ${"prose ".repeat(30)}` },
 					{ type: "toolCall", id: `c${t}`, name: "edit", arguments: { content: `[src/f${t}.ts]` } },
 				],
 			},

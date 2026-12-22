@@ -3,6 +3,7 @@ import { networkInterfaces } from "node:os";
 import * as path from "node:path";
 import { settings } from "../config/settings";
 import { ensureLanCertificate } from "./cert";
+import { CpolarExposure } from "./cpolar";
 import {
 	type ExposureRegistry,
 	type ExposureStatus,
@@ -10,7 +11,6 @@ import {
 	lanExposureStatus,
 	type ShareExposure,
 } from "./exposure";
-import { CpolarExposure } from "./cpolar";
 import { NgrokExposure } from "./ngrok";
 import { type RelayServerHandle, type Room, startRelayServer } from "./relay-server";
 import { startTailscaleServe, TailscaleExposure, type TailscaleServeHandle } from "./tailscale-serve";

@@ -15,8 +15,9 @@
  * code fences/spans are consumed by their own tokenizers first, so math
  * inside code is never rendered.
  */
-import katex from "katex";
+
 import { blockGlyph } from "@musepi/client-markdown";
+import katex from "katex";
 import { t } from "../../i18n/index.js";
 import { escapeHtml } from "./highlight";
 

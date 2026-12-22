@@ -999,7 +999,7 @@ export class GuiSessionStore {
 		const sig = `${pending.text}\u0000${pending.images?.length ?? 0}`;
 		for (let i = entries.length - 1; i >= Math.max(0, entries.length - 20); i -= 1) {
 			const entry = entries[i];
-			if (!entry || entry.type !== "message" || entry.message.role !== "user") continue;
+			if (entry?.type !== "message" || entry.message.role !== "user") continue;
 			const echoed = (entry.message as { requestIdentity?: unknown }).requestIdentity;
 			if (pending.requestIdentity && typeof echoed === "string" && echoed === pending.requestIdentity) {
 				return true;

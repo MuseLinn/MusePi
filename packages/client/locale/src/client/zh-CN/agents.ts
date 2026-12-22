@@ -271,7 +271,8 @@ export const agents = {
 	"agents.botManageTabChannels": "渠道",
 	"agents.botManageTabLibrary": "资料库",
 	"agents.botManageTabLibraryWithCount": "资料库 · {count} 个文件",
-	"agents.botChannelsDesc": "接入飞书、Telegram、微信等聊天渠道后，消息将直接路由给 {name}，沿用它的记忆、人设与权限边界。",
+	"agents.botChannelsDesc":
+		"接入飞书、Telegram、微信等聊天渠道后，消息将直接路由给 {name}，沿用它的记忆、人设与权限边界。",
 	"agents.botChannelBoundHere": "已绑定到此 Bot",
 	"agents.botChannelBoundOther": "已绑定至 {botId}",
 	"agents.botChannelBindHereAction": "转绑到此 Bot",

@@ -760,7 +760,9 @@ const CLOUDFLARE_AUTH_URL_RE = /https:\/\/dash\.cloudflare\.com\/[^\s"'<>]+/i;
  * short settle window if cloudflared already launched the system browser),
  * leaving the login process running in the background until authorization finishes.
  */
-export async function startCloudflaredLogin(binary = getToolPath("cloudflared") ?? "cloudflared"): Promise<{ authUrl: string | null }> {
+export async function startCloudflaredLogin(
+	binary = getToolPath("cloudflared") ?? "cloudflared",
+): Promise<{ authUrl: string | null }> {
 	return await new Promise((resolve, reject) => {
 		const child = spawn(binary, ["tunnel", "login"], {
 			stdio: ["ignore", "pipe", "pipe"],
@@ -798,9 +800,7 @@ export async function startCloudflaredLogin(binary = getToolPath("cloudflared") 
 				finish(() => resolve({ authUrl: CLOUDFLARE_AUTH_URL_RE.exec(output)?.[0] ?? null }));
 			} else {
 				const detail = summarizeTunnelOutput(output);
-				finish(() =>
-					reject(new Error(`cloudflared login failed (exit ${code})${detail ? `: ${detail}` : ""}`)),
-				);
+				finish(() => reject(new Error(`cloudflared login failed (exit ${code})${detail ? `: ${detail}` : ""}`)));
 			}
 		});
 	});

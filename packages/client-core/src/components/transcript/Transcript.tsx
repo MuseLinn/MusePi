@@ -3434,9 +3434,9 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			const botPeerOf = (row: RenderRow): { id: string; name: string } | null => {
 				if (row.kind !== "entry") return null;
 				const entry = entries[row.entryIdx];
-				if (!entry || entry.type !== "message" || entry.message.role !== "user") return null;
+				if (entry?.type !== "message" || entry.message.role !== "user") return null;
 				const ctx = normalizeDisplayContexts(entry.message.displayContext).find(c => c.kind === "bot-message");
-				if (!ctx || ctx.kind !== "bot-message") return null;
+				if (ctx?.kind !== "bot-message") return null;
 				return { id: ctx.fromBotId, name: ctx.fromName };
 			};
 			// Non-visual bookkeeping entries (model_change, thinking_level_change,

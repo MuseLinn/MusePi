@@ -281,7 +281,8 @@ export const agents = {
 	"agents.botManageTabChannels": "Channels",
 	"agents.botManageTabLibrary": "Library",
 	"agents.botManageTabLibraryWithCount": "Library · {count} files",
-	"agents.botChannelsDesc": "Connect Feishu, Telegram, WeChat or other IM channels directly to {name} with its own memory, persona and permissions.",
+	"agents.botChannelsDesc":
+		"Connect Feishu, Telegram, WeChat or other IM channels directly to {name} with its own memory, persona and permissions.",
 	"agents.botChannelBoundHere": "Bound to this bot",
 	"agents.botChannelBoundOther": "Bound to {botId}",
 	"agents.botChannelBindHereAction": "Bind to this bot",

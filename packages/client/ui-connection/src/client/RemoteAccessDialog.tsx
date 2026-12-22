@@ -9,9 +9,9 @@ import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine"
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { ChannelBrandIcon, DialogFrame, Disclosure, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
-import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type PortalPointerState, SignalPortalOrb, type SignalPortalMode } from "./SignalPortalOrb";
+import { type PortalPointerState, type SignalPortalMode, SignalPortalOrb } from "./SignalPortalOrb";
 
 type ShareScope = "workspace" | "session";
 type ExposureHealth = "unavailable" | "starting" | "ready" | "degraded" | "stopped";
@@ -1058,783 +1058,792 @@ export function RemoteAccessDialog({
 			<div className="gui-collab-frame gui-scroll-frame">
 				<div ref={scrollRef} className="gui-collab-grid gui-portal-body">
 					{activeTab === "devices" ? (
-					<section className="gui-collab-col gui-collab-share">
-						<div
-							className="gui-portal-stage"
-							data-state={portalState}
-							data-mode={portalMode}
-							data-compact={live ? "true" : "false"}
-							onPointerMove={onPortalPointerMove}
-							onPointerLeave={onPortalPointerLeave}
-							onClick={onPortalClick}
-						>
-							<div className="gui-portal-prism-bar" aria-hidden="true" />
-							<div className="gui-portal-ambient gui-portal-ambient--a" aria-hidden="true" />
-							<div className="gui-portal-ambient gui-portal-ambient--b" aria-hidden="true" />
-							<div className="gui-portal-aura" aria-hidden="true" />
-							<SignalPortalOrb
-								mode={portalMode}
-								state={portalState}
-								size={106}
-								pointerRef={portalPointerRef}
-								pulseNonce={pulseNonce}
-							/>
-							<div className="gui-portal-stage-copy">
-								<h2 className="gui-portal-stage-title">
-									{live
-										? t("settings.portalLiveTitle")
-										: busy
-											? t("settings.portalStartingTitle")
-											: error || degraded
-												? t("settings.portalErrorTitle")
-												: t("settings.portalReadyTitle")}
-								</h2>
-								{live && (currentExposureId === "lan" || pairCode !== null) ? (
-									<p className="gui-portal-nearby-pill">
-										<span className="gui-portal-nearby-dot" aria-hidden="true" />
-										<span>{t("settings.portalNearbyBroadcasting")}</span>
-									</p>
-								) : (
-									<p className="gui-portal-scope-pill">
-										<span>{scopeHint}</span>
-									</p>
-								)}
+						<section className="gui-collab-col gui-collab-share">
+							<div
+								className="gui-portal-stage"
+								data-state={portalState}
+								data-mode={portalMode}
+								data-compact={live ? "true" : "false"}
+								onPointerMove={onPortalPointerMove}
+								onPointerLeave={onPortalPointerLeave}
+								onClick={onPortalClick}
+							>
+								<div className="gui-portal-prism-bar" aria-hidden="true" />
+								<div className="gui-portal-ambient gui-portal-ambient--a" aria-hidden="true" />
+								<div className="gui-portal-ambient gui-portal-ambient--b" aria-hidden="true" />
+								<div className="gui-portal-aura" aria-hidden="true" />
+								<SignalPortalOrb
+									mode={portalMode}
+									state={portalState}
+									size={106}
+									pointerRef={portalPointerRef}
+									pulseNonce={pulseNonce}
+								/>
+								<div className="gui-portal-stage-copy">
+									<h2 className="gui-portal-stage-title">
+										{live
+											? t("settings.portalLiveTitle")
+											: busy
+												? t("settings.portalStartingTitle")
+												: error || degraded
+													? t("settings.portalErrorTitle")
+													: t("settings.portalReadyTitle")}
+									</h2>
+									{live && (currentExposureId === "lan" || pairCode !== null) ? (
+										<p className="gui-portal-nearby-pill">
+											<span className="gui-portal-nearby-dot" aria-hidden="true" />
+											<span>{t("settings.portalNearbyBroadcasting")}</span>
+										</p>
+									) : (
+										<p className="gui-portal-scope-pill">
+											<span>{scopeHint}</span>
+										</p>
+									)}
+								</div>
 							</div>
-						</div>
-						{live ? (
-							<div className="gui-collab-hosting">
-								<div className="gui-collab-status">
-									<span className="gui-collab-dot" aria-hidden="true" />
-									<span>{t("settings.shareWaitingGuests")}</span>
-									<span className="gui-collab-status-meta">
-										{hostingScope === "workspace" ? t("tools.workspace") : t("general.currentSession")} ·{" "}
-										{exposureName(currentExposureId)}
-									</span>
-									{shareSecondsLeft !== null && shareSecondsLeft > 0 ? (
-										<span className="gui-collab-status-deadline">
-											{t("settings.shareEndsIn", { time: fmtDuration(shareSecondsLeft * 1000) })}
+							{live ? (
+								<div className="gui-collab-hosting">
+									<div className="gui-collab-status">
+										<span className="gui-collab-dot" aria-hidden="true" />
+										<span>{t("settings.shareWaitingGuests")}</span>
+										<span className="gui-collab-status-meta">
+											{hostingScope === "workspace" ? t("tools.workspace") : t("general.currentSession")} ·{" "}
+											{exposureName(currentExposureId)}
 										</span>
+										{shareSecondsLeft !== null && shareSecondsLeft > 0 ? (
+											<span className="gui-collab-status-deadline">
+												{t("settings.shareEndsIn", { time: fmtDuration(shareSecondsLeft * 1000) })}
+											</span>
+										) : null}
+									</div>
+									{(info?.participants?.length ?? 0) > 0 && (info?.devices?.length ?? 0) === 0 ? (
+										<div className="gui-collab-participants">
+											{(info?.participants ?? []).map(p => (
+												<span key={`${p.role}:${p.name}`} className="gui-collab-participant">
+													<span>{p.name}</span>
+													<span className="gui-collab-participant-sep" aria-hidden="true">
+														·
+													</span>
+													<span>
+														{p.role === "host"
+															? t("settings.participantHost")
+															: t("settings.participantDevice")}
+													</span>
+													{p.readOnly ? (
+														<span className="gui-collab-participant-lock">
+															<Icon name="lock-2" className="h-3 w-3" aria-hidden="true" />
+															{t("general.readOnly")}
+														</span>
+													) : null}
+												</span>
+											))}
+										</div>
+									) : null}
+									<SlotComponentHost rpc={rpc} slot="remoteAccess.devices" />
+									{error ? errorBlock : null}
+									{warningBlock}
+									{webLink ? (
+										<>
+											<div className="gui-collab-qr">
+												<canvas ref={qrRef} aria-label={t("settings.scanQrCode")} />
+											</div>
+											<div className="gui-collab-actions">
+												<button
+													type="button"
+													className="gui-btn gui-btn-primary"
+													onClick={() => void copyLink()}
+												>
+													<Icon name={copied ? "check" : "file-copy"} className="h-3.5 w-3.5" />
+													<span aria-live="polite">
+														{copied ? t("settings.copied") : t("settings.copyLink")}
+													</span>
+												</button>
+												<button
+													type="button"
+													className="gui-btn"
+													onClick={() => void copyComputerPairLink()}
+												>
+													<Icon name={copiedPairLink ? "check" : "computer"} className="h-3.5 w-3.5" />
+													<span aria-live="polite">
+														{copiedPairLink
+															? t("settings.copiedPairLink")
+															: t("settings.copyComputerPairLink")}
+													</span>
+												</button>
+												<button
+													type="button"
+													className="gui-btn"
+													onClick={() => void openExternalUrl(webLink)}
+												>
+													<Icon name="external-link" className="h-3.5 w-3.5" />
+													<span>{t("settings.openShareInBrowser")}</span>
+												</button>
+											</div>
+											{currentExposureId === "lan" ? (
+												<div className="gui-collab-pair">
+													<span className="gui-collab-pair-title">
+														{t("settings.useMusepiMobilePair")}
+													</span>
+													<div className="gui-collab-pair-row">
+														<span className="gui-collab-pair-code">{pairCode ?? "——————"}</span>
+														<button type="button" className="gui-btn" onClick={() => void genPairCode()}>
+															<Icon name="refresh" className="h-3.5 w-3.5" />
+															<span>{t("settings.getCode")}</span>
+														</button>
+													</div>
+													<span className="gui-collab-pair-hint">
+														{pairHost
+															? t("settings.pairCodeWithAddress", { host: pairHost })
+															: pairSecondsLeft === null
+																? t("settings.enter6DigitCodeMusepiMobile")
+																: pairSecondsLeft > 0
+																	? t("settings.singleUseExpiresSWithSeconds", {
+																			seconds: String(pairSecondsLeft),
+																		})
+																	: t("settings.codeHasExpiredGet")}
+													</span>
+												</div>
+											) : (
+												<div className="gui-collab-pair">
+													<span className="gui-collab-pair-title">{t("settings.shareDirectLink")}</span>
+													<code className="select-text break-all rounded-lg border border-[var(--border)] bg-[var(--color-surface-raised)] p-2 font-mono text-[11px] text-[var(--color-text-muted)]">
+														{webLink}
+													</code>
+													<span className="gui-collab-pair-hint">{t("settings.shareDirectLinkHint")}</span>
+													{pairCode ? (
+														<Disclosure
+															className="gui-collab-technical gui-portal-nearby-disclosure"
+															summary={t("settings.portalNearbyQuickPair")}
+														>
+															<div className="gui-collab-pair-row">
+																<span className="gui-collab-pair-code">{pairCode}</span>
+																<button
+																	type="button"
+																	className="gui-btn gui-btn-sm"
+																	onClick={() => void genPairCode(false)}
+																>
+																	<Icon name="refresh" className="h-3 w-3" />
+																	<span>{t("settings.portalRefreshPairCode")}</span>
+																</button>
+															</div>
+															{pairHost ? (
+																<span className="gui-collab-pair-hint">
+																	{t("settings.pairCodeWithAddress", { host: pairHost })}
+																</span>
+															) : null}
+														</Disclosure>
+													) : null}
+												</div>
+											)}
+										</>
 									) : null}
 								</div>
-								{(info?.participants?.length ?? 0) > 0 && (info?.devices?.length ?? 0) === 0 ? (
-									<div className="gui-collab-participants">
-										{(info?.participants ?? []).map(p => (
-											<span key={`${p.role}:${p.name}`} className="gui-collab-participant">
-												<span>{p.name}</span>
-												<span className="gui-collab-participant-sep" aria-hidden="true">
-													·
-												</span>
-												<span>
-													{p.role === "host"
-														? t("settings.participantHost")
-														: t("settings.participantDevice")}
-												</span>
-												{p.readOnly ? (
-													<span className="gui-collab-participant-lock">
-														<Icon name="lock-2" className="h-3 w-3" aria-hidden="true" />
-														{t("general.readOnly")}
-													</span>
-												) : null}
-											</span>
-										))}
-									</div>
-								) : null}
-								<SlotComponentHost rpc={rpc} slot="remoteAccess.devices" />
-								{error ? errorBlock : null}
-								{warningBlock}
-								{webLink ? (
-									<>
-										<div className="gui-collab-qr">
-											<canvas ref={qrRef} aria-label={t("settings.scanQrCode")} />
-										</div>
-										<div className="gui-collab-actions">
-											<button
-												type="button"
-												className="gui-btn gui-btn-primary"
-												onClick={() => void copyLink()}
-											>
-												<Icon name={copied ? "check" : "file-copy"} className="h-3.5 w-3.5" />
-												<span aria-live="polite">
-													{copied ? t("settings.copied") : t("settings.copyLink")}
-												</span>
-											</button>
-											<button
-												type="button"
-												className="gui-btn"
-												onClick={() => void copyComputerPairLink()}
-											>
-												<Icon name={copiedPairLink ? "check" : "computer"} className="h-3.5 w-3.5" />
-												<span aria-live="polite">
-													{copiedPairLink ? t("settings.copiedPairLink") : t("settings.copyComputerPairLink")}
-												</span>
-											</button>
-											<button
-												type="button"
-												className="gui-btn"
-												onClick={() => void openExternalUrl(webLink)}
-											>
-												<Icon name="external-link" className="h-3.5 w-3.5" />
-												<span>{t("settings.openShareInBrowser")}</span>
-											</button>
-										</div>
-										{currentExposureId === "lan" ? (
-											<div className="gui-collab-pair">
-												<span className="gui-collab-pair-title">{t("settings.useMusepiMobilePair")}</span>
-												<div className="gui-collab-pair-row">
-													<span className="gui-collab-pair-code">{pairCode ?? "——————"}</span>
-													<button type="button" className="gui-btn" onClick={() => void genPairCode()}>
-														<Icon name="refresh" className="h-3.5 w-3.5" />
-														<span>{t("settings.getCode")}</span>
-													</button>
-												</div>
-												<span className="gui-collab-pair-hint">
-													{pairHost
-														? t("settings.pairCodeWithAddress", { host: pairHost })
-														: pairSecondsLeft === null
-															? t("settings.enter6DigitCodeMusepiMobile")
-															: pairSecondsLeft > 0
-																? t("settings.singleUseExpiresSWithSeconds", {
-																		seconds: String(pairSecondsLeft),
-																	})
-																: t("settings.codeHasExpiredGet")}
-												</span>
+							) : (
+								<div className="gui-collab-setup">
+									{degraded ? (
+										<div className="gui-collab-recovery" role="alert">
+											<Icon name="error-warning" className="h-5 w-5" />
+											<div className="gui-collab-recovery-content">
+												<h3>{t("settings.shareDegraded")}</h3>
+												<p>{t("settings.shareDegradedHint")}</p>
 											</div>
-										) : (
-											<div className="gui-collab-pair">
-												<span className="gui-collab-pair-title">{t("settings.shareDirectLink")}</span>
-												<code className="select-text break-all rounded-lg border border-[var(--border)] bg-[var(--color-surface-raised)] p-2 font-mono text-[11px] text-[var(--color-text-muted)]">
-													{webLink}
-												</code>
-												<span className="gui-collab-pair-hint">{t("settings.shareDirectLinkHint")}</span>
-												{pairCode ? (
+										</div>
+									) : null}
+									{info?.lastEnd ? (
+										<div className="gui-collab-scope-summary" role="status">
+											<Icon name="information" className="h-4 w-4" />
+											<div>
+												<h3>{t("settings.shareEnded")}</h3>
+												<p>{shareEndReason(info.lastEnd)}</p>
+												<p>{info.lastEnd.hint ?? t("settings.shareEndedNextStep")}</p>
+												{info.lastEnd.detail ? (
 													<Disclosure
-														className="gui-collab-technical gui-portal-nearby-disclosure"
-														summary={t("settings.portalNearbyQuickPair")}
+														className="gui-collab-technical"
+														summary={t("settings.technicalDetails")}
 													>
-														<div className="gui-collab-pair-row">
-															<span className="gui-collab-pair-code">{pairCode}</span>
-															<button
-																type="button"
-																className="gui-btn gui-btn-sm"
-																onClick={() => void genPairCode(false)}
-															>
-																<Icon name="refresh" className="h-3 w-3" />
-																<span>{t("settings.portalRefreshPairCode")}</span>
-															</button>
-														</div>
-														{pairHost ? (
-															<span className="gui-collab-pair-hint">
-																{t("settings.pairCodeWithAddress", { host: pairHost })}
-															</span>
-														) : null}
+														<pre>{info.lastEnd.detail}</pre>
 													</Disclosure>
 												) : null}
 											</div>
-										)}
-									</>
-								) : null}
-							</div>
-						) : (
-							<div className="gui-collab-setup">
-								{degraded ? (
-									<div className="gui-collab-recovery" role="alert">
-										<Icon name="error-warning" className="h-5 w-5" />
-										<div className="gui-collab-recovery-content">
-											<h3>{t("settings.shareDegraded")}</h3>
-											<p>{t("settings.shareDegradedHint")}</p>
 										</div>
-									</div>
-								) : null}
-								{info?.lastEnd ? (
-									<div className="gui-collab-scope-summary" role="status">
-										<Icon name="information" className="h-4 w-4" />
-										<div>
-											<h3>{t("settings.shareEnded")}</h3>
-											<p>{shareEndReason(info.lastEnd)}</p>
-											<p>{info.lastEnd.hint ?? t("settings.shareEndedNextStep")}</p>
-											{info.lastEnd.detail ? (
-												<Disclosure
-													className="gui-collab-technical"
-													summary={t("settings.technicalDetails")}
-												>
-													<pre>{info.lastEnd.detail}</pre>
-												</Disclosure>
-											) : null}
+									) : null}
+									{warningBlock}
+									<div className="gui-collab-exposures">
+										<div className="gui-collab-group-head">
+											<span>{t("settings.shareExposure")}</span>
+											<button
+												type="button"
+												className="gui-tool-btn gui-collab-recheck"
+												disabled={busy || exposuresLoading}
+												aria-label={t("settings.recheckExposures")}
+												title={t("settings.recheckExposures")}
+												onClick={() => void refreshExposures()}
+											>
+												<Icon
+													name="refresh"
+													className={`h-3.5 w-3.5${exposuresLoading ? " animate-spin" : ""}`}
+												/>
+											</button>
 										</div>
-									</div>
-								) : null}
-								{warningBlock}
-								<div className="gui-collab-exposures">
-									<div className="gui-collab-group-head">
-										<span>{t("settings.shareExposure")}</span>
-										<button
-											type="button"
-											className="gui-tool-btn gui-collab-recheck"
-											disabled={busy || exposuresLoading}
-											aria-label={t("settings.recheckExposures")}
-											title={t("settings.recheckExposures")}
-											onClick={() => void refreshExposures()}
-										>
-											<Icon
-												name="refresh"
-												className={`h-3.5 w-3.5${exposuresLoading ? " animate-spin" : ""}`}
-											/>
-										</button>
-									</div>
-									{exposuresError ? (
-										<div className="gui-collab-channel-message" role="alert">
-											<Icon name="error-warning" className="h-4 w-4" />
-											<div>
-												<strong>{t("settings.exposuresLoadFailed")}</strong>
-												<p>{t("settings.exposuresLoadFailedHint")}</p>
-												<button
-													type="button"
-													className="gui-btn gui-btn-sm"
-													onClick={() => void refreshExposures()}
-												>
-													<Icon name="refresh" className="h-3 w-3" />
-													<span>{t("settings.retry")}</span>
-												</button>
-											</div>
-										</div>
-									) : exposures === null && exposuresLoading ? (
-										<div className="gui-collab-loading">
-											<Icon name="loader" className="h-3.5 w-3.5 animate-spin" />
-											<span>{t("settings.loadingExposures")}</span>
-										</div>
-									) : (
-										<div
-											role="radiogroup"
-											aria-label={t("settings.shareExposure")}
-											className="gui-collab-exposure-list"
-											onKeyDown={onExposureKeyDown}
-										>
-											{(exposures ?? []).map(entry => {
-												const selected = entry.id === exposureId;
-												const ready = entry.health === "ready";
-												const facts = exposureFacts(entry);
-												return (
-													<div
-														key={entry.id}
-														className="gui-collab-exposure"
-														data-mode={entry.id}
-														data-selected={selected ? "true" : "false"}
-														data-health={entry.health}
+										{exposuresError ? (
+											<div className="gui-collab-channel-message" role="alert">
+												<Icon name="error-warning" className="h-4 w-4" />
+												<div>
+													<strong>{t("settings.exposuresLoadFailed")}</strong>
+													<p>{t("settings.exposuresLoadFailedHint")}</p>
+													<button
+														type="button"
+														className="gui-btn gui-btn-sm"
+														onClick={() => void refreshExposures()}
 													>
-														<button
-															type="button"
-															role="radio"
-															aria-checked={selected}
-															// A radio group is one tab stop: arrows move the
-															// selection, so every option must not be tabbed to.
-															tabIndex={selected ? 0 : -1}
-															disabled={busy}
-															onClick={() => selectExposure(entry.id)}
-															className="gui-collab-exposure-row"
+														<Icon name="refresh" className="h-3 w-3" />
+														<span>{t("settings.retry")}</span>
+													</button>
+												</div>
+											</div>
+										) : exposures === null && exposuresLoading ? (
+											<div className="gui-collab-loading">
+												<Icon name="loader" className="h-3.5 w-3.5 animate-spin" />
+												<span>{t("settings.loadingExposures")}</span>
+											</div>
+										) : (
+											<div
+												role="radiogroup"
+												aria-label={t("settings.shareExposure")}
+												className="gui-collab-exposure-list"
+												onKeyDown={onExposureKeyDown}
+											>
+												{(exposures ?? []).map(entry => {
+													const selected = entry.id === exposureId;
+													const ready = entry.health === "ready";
+													const facts = exposureFacts(entry);
+													return (
+														<div
+															key={entry.id}
+															className="gui-collab-exposure"
+															data-mode={entry.id}
+															data-selected={selected ? "true" : "false"}
+															data-health={entry.health}
 														>
-															<span className="gui-collab-exposure-icon" aria-hidden="true">
-																<Icon name={exposureIconName(entry.id)} className="h-4 w-4" />
-															</span>
-															<span className="gui-collab-exposure-copy">
-																<span className="gui-collab-exposure-top">
-																	<span className="gui-collab-exposure-name">
-																		{exposureName(entry.id)}
-																	</span>
-																	<span
-																		className="gui-collab-health-pill"
-																		data-health={entry.health}
-																	>
-																		<span
-																			className={`gui-collab-dot${ready ? "" : " gui-collab-dot--off"}`}
-																			aria-hidden="true"
-																		/>
-																		<span>{healthText(entry)}</span>
-																	</span>
+															<button
+																type="button"
+																role="radio"
+																aria-checked={selected}
+																// A radio group is one tab stop: arrows move the
+																// selection, so every option must not be tabbed to.
+																tabIndex={selected ? 0 : -1}
+																disabled={busy}
+																onClick={() => selectExposure(entry.id)}
+																className="gui-collab-exposure-row"
+															>
+																<span className="gui-collab-exposure-icon" aria-hidden="true">
+																	<Icon name={exposureIconName(entry.id)} className="h-4 w-4" />
 																</span>
-																{facts.length > 0 || entry.accountLabel ? (
-																	<span className="gui-collab-exposure-state">
-																		<span className="gui-collab-exposure-facts">
-																			{[
-																				...facts,
-																				...(entry.accountLabel ? [entry.accountLabel] : []),
-																			].join(" · ")}
+																<span className="gui-collab-exposure-copy">
+																	<span className="gui-collab-exposure-top">
+																		<span className="gui-collab-exposure-name">
+																			{exposureName(entry.id)}
+																		</span>
+																		<span
+																			className="gui-collab-health-pill"
+																			data-health={entry.health}
+																		>
+																			<span
+																				className={`gui-collab-dot${ready ? "" : " gui-collab-dot--off"}`}
+																				aria-hidden="true"
+																			/>
+																			<span>{healthText(entry)}</span>
 																		</span>
 																	</span>
-																) : null}
-															</span>
-															<span
-																className="gui-collab-radio"
-																data-on={selected ? "true" : "false"}
-																aria-hidden="true"
-															>
-																{selected ? <span /> : null}
-															</span>
-														</button>
-														{entry.health === "unavailable" && entry.install && !entry.installable ? (
-															<Disclosure
-																className="gui-collab-exposure-more"
-																summary={t("settings.exposureInstallTitle", {
-																	name: exposureName(entry.id),
-																})}
-															>
-																<div className="gui-collab-install-body">
-																	<p>{t("settings.exposureInstallNote")}</p>
-																	{entry.install?.note ? (
-																		<p className="gui-collab-install-source">{entry.install.note}</p>
+																	{facts.length > 0 || entry.accountLabel ? (
+																		<span className="gui-collab-exposure-state">
+																			<span className="gui-collab-exposure-facts">
+																				{[
+																					...facts,
+																					...(entry.accountLabel ? [entry.accountLabel] : []),
+																				].join(" · ")}
+																			</span>
+																		</span>
 																	) : null}
-																	{Object.entries(entry.install?.commands ?? {}).map(
-																		([platform, command]) => (
-																			<div key={platform} className="gui-collab-platform">
-																				<span>{PLATFORM_NAMES[platform] ?? platform}</span>
-																				<code>{command}</code>
-																			</div>
-																		),
-																	)}
-																	<button
-																		type="button"
-																		className="gui-btn gui-btn-sm"
-																		onClick={() => void openExternalUrl(entry.install?.url ?? "")}
-																	>
-																		<Icon name="external-link" className="h-3 w-3" />
-																		<span>{t("settings.viewInstallGuide")}</span>
-																	</button>
-																</div>
-															</Disclosure>
-														) : null}
+																</span>
+																<span
+																	className="gui-collab-radio"
+																	data-on={selected ? "true" : "false"}
+																	aria-hidden="true"
+																>
+																	{selected ? <span /> : null}
+																</span>
+															</button>
+															{entry.health === "unavailable" && entry.install && !entry.installable ? (
+																<Disclosure
+																	className="gui-collab-exposure-more"
+																	summary={t("settings.exposureInstallTitle", {
+																		name: exposureName(entry.id),
+																	})}
+																>
+																	<div className="gui-collab-install-body">
+																		<p>{t("settings.exposureInstallNote")}</p>
+																		{entry.install?.note ? (
+																			<p className="gui-collab-install-source">
+																				{entry.install.note}
+																			</p>
+																		) : null}
+																		{Object.entries(entry.install?.commands ?? {}).map(
+																			([platform, command]) => (
+																				<div key={platform} className="gui-collab-platform">
+																					<span>{PLATFORM_NAMES[platform] ?? platform}</span>
+																					<code>{command}</code>
+																				</div>
+																			),
+																		)}
+																		<button
+																			type="button"
+																			className="gui-btn gui-btn-sm"
+																			onClick={() => void openExternalUrl(entry.install?.url ?? "")}
+																		>
+																			<Icon name="external-link" className="h-3 w-3" />
+																			<span>{t("settings.viewInstallGuide")}</span>
+																		</button>
+																	</div>
+																</Disclosure>
+															) : null}
+														</div>
+													);
+												})}
+											</div>
+										)}
+										{selectedExposure?.health === "unavailable" && selectedExposure.installable ? (
+											<div ref={inlinePanelRef} className="gui-portal-inline-panel">
+												<div className="gui-portal-inline-head">
+													<span className="gui-portal-inline-note">
+														{t("settings.exposureInstallAutoTip")}
+													</span>
+													{selectedExposure.install?.url ? (
+														<button
+															type="button"
+															className="gui-btn gui-btn-sm"
+															onClick={() => void openExternalUrl(selectedExposure.install?.url ?? "")}
+														>
+															<Icon name="external-link" className="h-3 w-3" />
+															<span>{t("settings.viewInstallGuide")}</span>
+														</button>
+													) : null}
+												</div>
+												{installError ? <p className="gui-portal-inline-error">{installError}</p> : null}
+											</div>
+										) : null}
+										{exposureId === "tailscale" && tailscaleCanLogin ? (
+											<div ref={inlinePanelRef} className="gui-portal-inline-panel">
+												<div className="gui-portal-inline-head">
+													<span className="gui-portal-inline-note">
+														{tailscaleAuthPending
+															? t("settings.tailscaleLoginPending")
+															: t("settings.tailscaleNoDomainTip")}
+													</span>
+												</div>
+												{tailscaleAuthError ? (
+													<p className="gui-portal-inline-error">{tailscaleAuthError}</p>
+												) : null}
+											</div>
+										) : null}
+										{exposureId === "cloudflared" && cloudflaredInstalled ? (
+											<div ref={inlinePanelRef} className="gui-portal-inline-panel">
+												<div className="gui-portal-inline-head">
+													<button
+														type="button"
+														className="gui-btn gui-btn-sm"
+														disabled={cfBusy}
+														onClick={() => void loginCloudflared()}
+													>
+														<Icon name="external-link" className="h-3.5 w-3.5" />
+														<span>{t("settings.cloudflaredBrowserLogin")}</span>
+													</button>
+													<button
+														type="button"
+														className="gui-btn gui-btn-sm"
+														onClick={() => setCfConfigOpen(v => !v)}
+													>
+														<Icon name="settings-3" className="h-3.5 w-3.5" />
+														<span>{t("settings.cloudflaredConfigToggle")}</span>
+													</button>
+													{cloudflaredEntry?.managedBinary ? (
+														<button
+															type="button"
+															className="gui-btn gui-btn-sm"
+															disabled={installingExposure !== null}
+															onClick={() => void removeManagedExposure("cloudflared")}
+														>
+															<span>{t("settings.exposureRemoveManagedBtn")}</span>
+														</button>
+													) : null}
+												</div>
+												{cfConfigOpen ? (
+													<div className="gui-portal-inline-fields">
+														<input
+															type="text"
+															className="gui-input"
+															value={cfHostname}
+															onChange={e => setCfHostname(e.target.value)}
+															placeholder={t("settings.cloudflaredHostnameLabel")}
+															aria-label={t("settings.cloudflaredHostnameLabel")}
+														/>
+														<input
+															type="password"
+															className="gui-input"
+															value={cfToken}
+															onChange={e => setCfToken(e.target.value)}
+															placeholder={t("settings.cloudflaredTokenLabel")}
+															aria-label={t("settings.cloudflaredTokenLabel")}
+														/>
+														<div className="gui-portal-inline-actions">
+															<button
+																type="button"
+																className="gui-btn gui-btn-primary gui-btn-sm"
+																disabled={cfBusy || !cfHostname.trim()}
+																onClick={() => void saveCloudflaredConfig()}
+															>
+																<span>{t("settings.cloudflaredSaveAndStart")}</span>
+															</button>
+															<button
+																type="button"
+																className="gui-btn gui-btn-sm"
+																disabled={cfBusy}
+																onClick={() => void clearCloudflaredConfig()}
+															>
+																<span>{t("settings.cloudflaredClearConfig")}</span>
+															</button>
+														</div>
 													</div>
-												);
-											})}
-										</div>
-									)}
-									{selectedExposure?.health === "unavailable" && selectedExposure.installable ? (
-										<div ref={inlinePanelRef} className="gui-portal-inline-panel">
-											<div className="gui-portal-inline-head">
-												<span className="gui-portal-inline-note">
-													{t("settings.exposureInstallAutoTip")}
-												</span>
-												{selectedExposure.install?.url ? (
-													<button
-														type="button"
-														className="gui-btn gui-btn-sm"
-														onClick={() => void openExternalUrl(selectedExposure.install?.url ?? "")}
-													>
-														<Icon name="external-link" className="h-3 w-3" />
-														<span>{t("settings.viewInstallGuide")}</span>
-													</button>
 												) : null}
+												{cfNotice ? <p className="gui-portal-inline-note">{cfNotice}</p> : null}
 											</div>
-											{installError ? <p className="gui-portal-inline-error">{installError}</p> : null}
-										</div>
-									) : null}
-									{exposureId === "tailscale" && tailscaleCanLogin ? (
-										<div ref={inlinePanelRef} className="gui-portal-inline-panel">
-											<div className="gui-portal-inline-head">
-												<span className="gui-portal-inline-note">
-													{tailscaleAuthPending
-														? t("settings.tailscaleLoginPending")
-														: t("settings.tailscaleNoDomainTip")}
-												</span>
-											</div>
-											{tailscaleAuthError ? (
-												<p className="gui-portal-inline-error">{tailscaleAuthError}</p>
-											) : null}
-										</div>
-									) : null}
-									{exposureId === "cloudflared" && cloudflaredInstalled ? (
-										<div ref={inlinePanelRef} className="gui-portal-inline-panel">
-											<div className="gui-portal-inline-head">
-												<button
-													type="button"
-													className="gui-btn gui-btn-sm"
-													disabled={cfBusy}
-													onClick={() => void loginCloudflared()}
-												>
-													<Icon name="external-link" className="h-3.5 w-3.5" />
-													<span>{t("settings.cloudflaredBrowserLogin")}</span>
-												</button>
-												<button
-													type="button"
-													className="gui-btn gui-btn-sm"
-													onClick={() => setCfConfigOpen(v => !v)}
-												>
-													<Icon name="settings-3" className="h-3.5 w-3.5" />
-													<span>{t("settings.cloudflaredConfigToggle")}</span>
-												</button>
-												{cloudflaredEntry?.managedBinary ? (
-													<button
-														type="button"
-														className="gui-btn gui-btn-sm"
-														disabled={installingExposure !== null}
-														onClick={() => void removeManagedExposure("cloudflared")}
-													>
-														<span>{t("settings.exposureRemoveManagedBtn")}</span>
-													</button>
-												) : null}
-											</div>
-											{cfConfigOpen ? (
+										) : null}
+										{exposureId === "cpolar" && cpolarInstalled ? (
+											<div ref={inlinePanelRef} className="gui-portal-inline-panel">
 												<div className="gui-portal-inline-fields">
-													<input
-														type="text"
-														className="gui-input"
-														value={cfHostname}
-														onChange={e => setCfHostname(e.target.value)}
-														placeholder={t("settings.cloudflaredHostnameLabel")}
-														aria-label={t("settings.cloudflaredHostnameLabel")}
-													/>
 													<input
 														type="password"
 														className="gui-input"
-														value={cfToken}
-														onChange={e => setCfToken(e.target.value)}
-														placeholder={t("settings.cloudflaredTokenLabel")}
-														aria-label={t("settings.cloudflaredTokenLabel")}
+														value={cpolarToken}
+														onChange={e => setCpolarToken(e.target.value)}
+														placeholder={t("settings.cpolarAuthtokenLabel")}
+														aria-label={t("settings.cpolarAuthtokenLabel")}
 													/>
 													<div className="gui-portal-inline-actions">
 														<button
 															type="button"
 															className="gui-btn gui-btn-primary gui-btn-sm"
-															disabled={cfBusy || !cfHostname.trim()}
-															onClick={() => void saveCloudflaredConfig()}
-														>
-															<span>{t("settings.cloudflaredSaveAndStart")}</span>
-														</button>
-														<button
-															type="button"
-															className="gui-btn gui-btn-sm"
-															disabled={cfBusy}
-															onClick={() => void clearCloudflaredConfig()}
-														>
-															<span>{t("settings.cloudflaredClearConfig")}</span>
-														</button>
-													</div>
-												</div>
-											) : null}
-											{cfNotice ? <p className="gui-portal-inline-note">{cfNotice}</p> : null}
-										</div>
-									) : null}
-									{exposureId === "cpolar" && cpolarInstalled ? (
-										<div ref={inlinePanelRef} className="gui-portal-inline-panel">
-											<div className="gui-portal-inline-fields">
-												<input
-													type="password"
-													className="gui-input"
-													value={cpolarToken}
-													onChange={e => setCpolarToken(e.target.value)}
-													placeholder={t("settings.cpolarAuthtokenLabel")}
-													aria-label={t("settings.cpolarAuthtokenLabel")}
-												/>
-												<div className="gui-portal-inline-actions">
-													<button
-														type="button"
-														className="gui-btn gui-btn-primary gui-btn-sm"
-														disabled={cpolarBusy || !cpolarToken.trim()}
-														onClick={() => void saveCpolarToken()}
-													>
-														<span>{t("settings.saveAuthtokenAndStart")}</span>
-													</button>
-													<button
-														type="button"
-														className="gui-btn gui-btn-sm"
-														onClick={() => void openExternalUrl("https://dashboard.cpolar.com/auth")}
-													>
-														<Icon name="external-link" className="h-3.5 w-3.5" />
-														<span>{t("settings.cpolarGetToken")}</span>
-													</button>
-													{cpolarEntry?.authState === "authenticated" ? (
-														<button
-															type="button"
-															className="gui-btn gui-btn-sm"
-															disabled={cpolarBusy}
-															onClick={() => void clearCpolarToken()}
-														>
-															<span>{t("settings.cloudflaredClearConfig")}</span>
-														</button>
-													) : null}
-													{cpolarEntry?.managedBinary ? (
-														<button
-															type="button"
-															className="gui-btn gui-btn-sm"
-															disabled={installingExposure !== null}
-															onClick={() => void removeManagedExposure("cpolar")}
-														>
-															<span>{t("settings.exposureRemoveManagedBtn")}</span>
-														</button>
-													) : null}
-												</div>
-											</div>
-											{cpolarNotice ? <p className="gui-portal-inline-error">{cpolarNotice}</p> : null}
-										</div>
-									) : null}
-									{exposureId === "ngrok" && (ngrokNeedsLogin || ngrokEntry?.managedBinary) ? (
-										<div ref={inlinePanelRef} className="gui-portal-inline-panel">
-											<div className="gui-portal-inline-fields">
-												{ngrokNeedsLogin ? (
-													<input
-														type="password"
-														className="gui-input"
-														value={ngrokToken}
-														onChange={e => setNgrokToken(e.target.value)}
-														placeholder={t("settings.ngrokAuthtokenLabel")}
-														aria-label={t("settings.ngrokAuthtokenLabel")}
-													/>
-												) : null}
-												<div className="gui-portal-inline-actions">
-													{ngrokNeedsLogin ? (
-														<button
-															type="button"
-															className="gui-btn gui-btn-primary gui-btn-sm"
-															disabled={ngrokBusy || !ngrokToken.trim()}
-															onClick={() => void saveNgrokToken()}
+															disabled={cpolarBusy || !cpolarToken.trim()}
+															onClick={() => void saveCpolarToken()}
 														>
 															<span>{t("settings.saveAuthtokenAndStart")}</span>
 														</button>
-													) : null}
-													{ngrokEntry?.managedBinary ? (
 														<button
 															type="button"
 															className="gui-btn gui-btn-sm"
-															disabled={installingExposure !== null}
-															onClick={() => void removeManagedExposure("ngrok")}
+															onClick={() => void openExternalUrl("https://dashboard.cpolar.com/auth")}
 														>
-															<span>{t("settings.exposureRemoveManagedBtn")}</span>
+															<Icon name="external-link" className="h-3.5 w-3.5" />
+															<span>{t("settings.cpolarGetToken")}</span>
 														</button>
-													) : null}
+														{cpolarEntry?.authState === "authenticated" ? (
+															<button
+																type="button"
+																className="gui-btn gui-btn-sm"
+																disabled={cpolarBusy}
+																onClick={() => void clearCpolarToken()}
+															>
+																<span>{t("settings.cloudflaredClearConfig")}</span>
+															</button>
+														) : null}
+														{cpolarEntry?.managedBinary ? (
+															<button
+																type="button"
+																className="gui-btn gui-btn-sm"
+																disabled={installingExposure !== null}
+																onClick={() => void removeManagedExposure("cpolar")}
+															>
+																<span>{t("settings.exposureRemoveManagedBtn")}</span>
+															</button>
+														) : null}
+													</div>
 												</div>
+												{cpolarNotice ? <p className="gui-portal-inline-error">{cpolarNotice}</p> : null}
 											</div>
-											{ngrokNotice ? <p className="gui-portal-inline-error">{ngrokNotice}</p> : null}
-										</div>
-									) : null}
-									{selectedExposure?.hint || selectedExposure?.detail ? (
-										<Disclosure className="gui-collab-technical" summary={t("settings.technicalDetails")}>
-											{selectedExposure.hint ? <p>{selectedExposure.hint}</p> : null}
-											{selectedExposure.detail ? <pre>{selectedExposure.detail}</pre> : null}
-										</Disclosure>
-									) : null}
-								</div>
-								{error ? errorBlock : null}
-							</div>
-						)}
-					</section>
-					) : (
-					<section className="gui-collab-col gui-collab-channel-col">
-						<p className="gui-collab-desc">{t("settings.connectChatBotLonger")}</p>
-						<div className="gui-collab-bot-callout">
-							<Icon name="information" className="h-3.5 w-3.5 shrink-0" />
-							<span>{t("settings.channelsMovedToBotHint")}</span>
-						</div>
-						<div className="gui-collab-channels">
-							{channelsError ? (
-								<div className="gui-collab-channel-message" role="alert">
-									<Icon name="error-warning" className="h-4 w-4" />
-									<div>
-										<strong>{t("settings.channelsLoadFailed")}</strong>
-										<p>{t("settings.channelsLoadFailedHint")}</p>
-										<button
-											type="button"
-											className="gui-btn gui-btn-sm"
-											onClick={() => void refreshChannels()}
-										>
-											<Icon name="refresh" className="h-3 w-3" />
-											<span>{t("settings.retry")}</span>
-										</button>
-									</div>
-								</div>
-							) : channels === null ? (
-								<div className="gui-collab-loading">
-									<Icon name="loader" className="h-3.5 w-3.5 animate-spin" />
-									<span>{t("settings.loadingChannels")}</span>
-								</div>
-							) : channels.length === 0 ? (
-								<div className="gui-collab-loading">{t("settings.noChannelsConfigured")}</div>
-							) : (
-								<ul className="gui-collab-bots">
-									{channels.map(c => {
-										const label =
-											plugins?.find(plugin => plugin.kind === c.kind)?.label ??
-											CHANNEL_NAMES[c.kind] ??
-											c.kind;
-										const on =
-											c.state === "connected" || c.state === "connecting" || c.state === "waiting_scan";
-										const fields = channelFields[c.kind];
-										const needsForm = !!fields && fields.some(field => !field.optional);
-										const qrUrl = typeof c.config?.qrUrl === "string" ? c.config.qrUrl : "";
-										const waitingScan = c.state === "waiting_scan";
-										const channelBusy = busyChannel === c.kind;
-										const stateKind = channelStateText(c.state, c.detail);
-										// What "Connect" will ask for decides which row is worth
-										// opening now: a bot token is a detour, a scan is one tap.
-										const needsCredentials = !!fields?.some(field => !field.optional);
-										const offHint = needsCredentials
-											? t("settings.channelNeedsCredentials")
-											: fields
-												? t("settings.channelScansToConnect")
-												: null;
-										const stateText =
-											stateKind === "connected"
-												? (c.detail ?? t("settings.connected"))
-												: stateKind === "connecting"
-													? (c.detail ?? t("settings.connecting"))
-													: stateKind === "waiting"
-														? (c.detail ?? t("settings.waitingForScan"))
-														: stateKind === "detail"
-															? c.detail
-															: offHint
-																? `${t("settings.notConnected")} · ${offHint}`
-																: t("settings.notConnected");
-										return (
-											<li key={c.kind} className="gui-collab-bot-wrap">
-												<div className="gui-collab-bot">
-													<ChannelBrandIcon kind={c.kind} />
-													<div className="gui-collab-bot-copy">
-														<div className="gui-collab-bot-title">
-															<span>{label}</span>
-															{c.state === "connected" ? (
-																<span className="gui-collab-dot" aria-hidden="true" />
-															) : null}
-														</div>
-														<div className="gui-collab-bot-status">{stateText}</div>
-													</div>
-													{on ? (
-														<div className="gui-collab-bot-actions">
-															<button
-																type="button"
-																className="gui-btn gui-btn-sm"
-																disabled={channelBusy || c.state === "connecting"}
-																aria-label={t("settings.stopChannelWithName", { name: label })}
-																onClick={() => void stopChannel(c.kind)}
-															>
-																{channelBusy ? t("settings.stopping") : t("settings.stop")}
-															</button>
-															<button
-																type="button"
-																className="gui-btn gui-btn-sm gui-collab-icon-action"
-																title={t("settings.unlinkChannelWithName", { name: label })}
-																aria-label={t("settings.unlinkChannelWithName", { name: label })}
-																disabled={channelBusy}
-																onClick={() => void unlinkChannel(c.kind)}
-															>
-																<Icon name="link-unlink-m" className="h-3.5 w-3.5" />
-															</button>
-														</div>
-													) : (
-														<div className="gui-collab-bot-actions">
-															<button
-																type="button"
-																className="gui-btn gui-btn-sm"
-																disabled={channelBusy}
-																aria-label={t("settings.connectChannelWithName", { name: label })}
-																onClick={() => {
-																	if (needsForm) toggleConfig(c.kind);
-																	else void startChannel(c.kind);
-																}}
-															>
-																{channelBusy ? t("settings.connecting") : t("settings.connect")}
-															</button>
-															{fields ? (
-																<button
-																	type="button"
-																	className="gui-btn gui-btn-sm gui-collab-icon-action"
-																	title={t("settings.configureChannelWithName", { name: label })}
-																	aria-label={t("settings.configureChannelWithName", { name: label })}
-																	aria-expanded={expandedKind === c.kind}
-																	onClick={() => toggleConfig(c.kind)}
-																>
-																	<Icon name="settings-3" className="h-3.5 w-3.5" />
-																</button>
-															) : null}
-														</div>
-													)}
-												</div>
-												<Reveal open={waitingScan && !!qrUrl}>
-													{qrUrl ? (
-														<div className="gui-collab-channel-qr">
-															<img src={channelQrSrc(qrUrl)} alt={t("WeChat login QR")} />
-															<span>{c.detail ?? t("settings.scanQrCode")}</span>
-														</div>
+										) : null}
+										{exposureId === "ngrok" && (ngrokNeedsLogin || ngrokEntry?.managedBinary) ? (
+											<div ref={inlinePanelRef} className="gui-portal-inline-panel">
+												<div className="gui-portal-inline-fields">
+													{ngrokNeedsLogin ? (
+														<input
+															type="password"
+															className="gui-input"
+															value={ngrokToken}
+															onChange={e => setNgrokToken(e.target.value)}
+															placeholder={t("settings.ngrokAuthtokenLabel")}
+															aria-label={t("settings.ngrokAuthtokenLabel")}
+														/>
 													) : null}
-												</Reveal>
-												{startErrors[c.kind] ? (
-													<div className="gui-collab-error" role="alert">
-														<Icon name="error-warning" className="h-4 w-4" />
-														<span>{startErrors[c.kind]}</span>
-													</div>
-												) : null}
-												<Reveal open={expandedKind === c.kind && !!fields}>
-													{fields ? (
-														<div className="gui-collab-channel-config">
-															{fields.map(field => (
-																<label key={field.key} className="gui-collab-channel-field">
-																	<span>{field.label}</span>
-																	<input
-																		className="gui-collab-channel-input"
-																		type={field.secret ? "password" : "text"}
-																		aria-label={field.label}
-																		required={!field.optional}
-																		value={configDraft[field.key] ?? ""}
-																		onChange={event =>
-																			setConfigDraft(draft => ({
-																				...draft,
-																				[field.key]: event.target.value,
-																			}))
-																		}
-																		autoComplete="off"
-																	/>
-																</label>
-															))}
+													<div className="gui-portal-inline-actions">
+														{ngrokNeedsLogin ? (
 															<button
 																type="button"
 																className="gui-btn gui-btn-primary gui-btn-sm"
-																disabled={
-																	channelBusy ||
-																	!fields.every(
-																		field => field.optional || (configDraft[field.key] ?? "").trim(),
-																	)
-																}
-																onClick={() => void saveConfig(c.kind)}
+																disabled={ngrokBusy || !ngrokToken.trim()}
+																onClick={() => void saveNgrokToken()}
 															>
-																{channelBusy ? t("settings.connecting") : t("settings.saveStart")}
+																<span>{t("settings.saveAuthtokenAndStart")}</span>
 															</button>
+														) : null}
+														{ngrokEntry?.managedBinary ? (
+															<button
+																type="button"
+																className="gui-btn gui-btn-sm"
+																disabled={installingExposure !== null}
+																onClick={() => void removeManagedExposure("ngrok")}
+															>
+																<span>{t("settings.exposureRemoveManagedBtn")}</span>
+															</button>
+														) : null}
+													</div>
+												</div>
+												{ngrokNotice ? <p className="gui-portal-inline-error">{ngrokNotice}</p> : null}
+											</div>
+										) : null}
+										{selectedExposure?.hint || selectedExposure?.detail ? (
+											<Disclosure className="gui-collab-technical" summary={t("settings.technicalDetails")}>
+												{selectedExposure.hint ? <p>{selectedExposure.hint}</p> : null}
+												{selectedExposure.detail ? <pre>{selectedExposure.detail}</pre> : null}
+											</Disclosure>
+										) : null}
+									</div>
+									{error ? errorBlock : null}
+								</div>
+							)}
+						</section>
+					) : (
+						<section className="gui-collab-col gui-collab-channel-col">
+							<p className="gui-collab-desc">{t("settings.connectChatBotLonger")}</p>
+							<div className="gui-collab-bot-callout">
+								<Icon name="information" className="h-3.5 w-3.5 shrink-0" />
+								<span>{t("settings.channelsMovedToBotHint")}</span>
+							</div>
+							<div className="gui-collab-channels">
+								{channelsError ? (
+									<div className="gui-collab-channel-message" role="alert">
+										<Icon name="error-warning" className="h-4 w-4" />
+										<div>
+											<strong>{t("settings.channelsLoadFailed")}</strong>
+											<p>{t("settings.channelsLoadFailedHint")}</p>
+											<button
+												type="button"
+												className="gui-btn gui-btn-sm"
+												onClick={() => void refreshChannels()}
+											>
+												<Icon name="refresh" className="h-3 w-3" />
+												<span>{t("settings.retry")}</span>
+											</button>
+										</div>
+									</div>
+								) : channels === null ? (
+									<div className="gui-collab-loading">
+										<Icon name="loader" className="h-3.5 w-3.5 animate-spin" />
+										<span>{t("settings.loadingChannels")}</span>
+									</div>
+								) : channels.length === 0 ? (
+									<div className="gui-collab-loading">{t("settings.noChannelsConfigured")}</div>
+								) : (
+									<ul className="gui-collab-bots">
+										{channels.map(c => {
+											const label =
+												plugins?.find(plugin => plugin.kind === c.kind)?.label ??
+												CHANNEL_NAMES[c.kind] ??
+												c.kind;
+											const on =
+												c.state === "connected" || c.state === "connecting" || c.state === "waiting_scan";
+											const fields = channelFields[c.kind];
+											const needsForm = !!fields && fields.some(field => !field.optional);
+											const qrUrl = typeof c.config?.qrUrl === "string" ? c.config.qrUrl : "";
+											const waitingScan = c.state === "waiting_scan";
+											const channelBusy = busyChannel === c.kind;
+											const stateKind = channelStateText(c.state, c.detail);
+											// What "Connect" will ask for decides which row is worth
+											// opening now: a bot token is a detour, a scan is one tap.
+											const needsCredentials = !!fields?.some(field => !field.optional);
+											const offHint = needsCredentials
+												? t("settings.channelNeedsCredentials")
+												: fields
+													? t("settings.channelScansToConnect")
+													: null;
+											const stateText =
+												stateKind === "connected"
+													? (c.detail ?? t("settings.connected"))
+													: stateKind === "connecting"
+														? (c.detail ?? t("settings.connecting"))
+														: stateKind === "waiting"
+															? (c.detail ?? t("settings.waitingForScan"))
+															: stateKind === "detail"
+																? c.detail
+																: offHint
+																	? `${t("settings.notConnected")} · ${offHint}`
+																	: t("settings.notConnected");
+											return (
+												<li key={c.kind} className="gui-collab-bot-wrap">
+													<div className="gui-collab-bot">
+														<ChannelBrandIcon kind={c.kind} />
+														<div className="gui-collab-bot-copy">
+															<div className="gui-collab-bot-title">
+																<span>{label}</span>
+																{c.state === "connected" ? (
+																	<span className="gui-collab-dot" aria-hidden="true" />
+																) : null}
+															</div>
+															<div className="gui-collab-bot-status">{stateText}</div>
+														</div>
+														{on ? (
+															<div className="gui-collab-bot-actions">
+																<button
+																	type="button"
+																	className="gui-btn gui-btn-sm"
+																	disabled={channelBusy || c.state === "connecting"}
+																	aria-label={t("settings.stopChannelWithName", { name: label })}
+																	onClick={() => void stopChannel(c.kind)}
+																>
+																	{channelBusy ? t("settings.stopping") : t("settings.stop")}
+																</button>
+																<button
+																	type="button"
+																	className="gui-btn gui-btn-sm gui-collab-icon-action"
+																	title={t("settings.unlinkChannelWithName", { name: label })}
+																	aria-label={t("settings.unlinkChannelWithName", { name: label })}
+																	disabled={channelBusy}
+																	onClick={() => void unlinkChannel(c.kind)}
+																>
+																	<Icon name="link-unlink-m" className="h-3.5 w-3.5" />
+																</button>
+															</div>
+														) : (
+															<div className="gui-collab-bot-actions">
+																<button
+																	type="button"
+																	className="gui-btn gui-btn-sm"
+																	disabled={channelBusy}
+																	aria-label={t("settings.connectChannelWithName", { name: label })}
+																	onClick={() => {
+																		if (needsForm) toggleConfig(c.kind);
+																		else void startChannel(c.kind);
+																	}}
+																>
+																	{channelBusy ? t("settings.connecting") : t("settings.connect")}
+																</button>
+																{fields ? (
+																	<button
+																		type="button"
+																		className="gui-btn gui-btn-sm gui-collab-icon-action"
+																		title={t("settings.configureChannelWithName", { name: label })}
+																		aria-label={t("settings.configureChannelWithName", {
+																			name: label,
+																		})}
+																		aria-expanded={expandedKind === c.kind}
+																		onClick={() => toggleConfig(c.kind)}
+																	>
+																		<Icon name="settings-3" className="h-3.5 w-3.5" />
+																	</button>
+																) : null}
+															</div>
+														)}
+													</div>
+													<Reveal open={waitingScan && !!qrUrl}>
+														{qrUrl ? (
+															<div className="gui-collab-channel-qr">
+																<img src={channelQrSrc(qrUrl)} alt={t("WeChat login QR")} />
+																<span>{c.detail ?? t("settings.scanQrCode")}</span>
+															</div>
+														) : null}
+													</Reveal>
+													{startErrors[c.kind] ? (
+														<div className="gui-collab-error" role="alert">
+															<Icon name="error-warning" className="h-4 w-4" />
+															<span>{startErrors[c.kind]}</span>
 														</div>
 													) : null}
-												</Reveal>
-											</li>
-										);
-									})}
-								</ul>
-							)}
-						</div>
-						<Disclosure
-							className="gui-collab-plugins"
-							summary={
-								<>
-									<span>{t("settings.channelPlugins")}</span>
-									<span className="gui-collab-plugin-count">{plugins?.length ?? 0}</span>
-								</>
-							}
-						>
-							<div className="gui-collab-plugin-body">
-								<button
-									type="button"
-									className="gui-btn gui-btn-sm"
-									disabled={reloadingPlugins}
-									onClick={() => void reloadPlugins().catch(() => {})}
-								>
-									<Icon name="refresh" className={`h-3 w-3${reloadingPlugins ? " animate-spin" : ""}`} />
-									<span>{reloadingPlugins ? t("settings.loading") : t("settings.reloadPlugins")}</span>
-								</button>
-								<div className="gui-collab-plugin-list">
-									{(plugins ?? []).map(plugin => (
-										<span key={plugin.kind} title={plugin.origin}>
-											{plugin.label}
-										</span>
-									))}
-									{(plugins ?? []).length === 0 ? (
-										<span className="gui-collab-no-plugins">{t("settings.noPlugins")}</span>
-									) : null}
-								</div>
+													<Reveal open={expandedKind === c.kind && !!fields}>
+														{fields ? (
+															<div className="gui-collab-channel-config">
+																{fields.map(field => (
+																	<label key={field.key} className="gui-collab-channel-field">
+																		<span>{field.label}</span>
+																		<input
+																			className="gui-collab-channel-input"
+																			type={field.secret ? "password" : "text"}
+																			aria-label={field.label}
+																			required={!field.optional}
+																			value={configDraft[field.key] ?? ""}
+																			onChange={event =>
+																				setConfigDraft(draft => ({
+																					...draft,
+																					[field.key]: event.target.value,
+																				}))
+																			}
+																			autoComplete="off"
+																		/>
+																	</label>
+																))}
+																<button
+																	type="button"
+																	className="gui-btn gui-btn-primary gui-btn-sm"
+																	disabled={
+																		channelBusy ||
+																		!fields.every(
+																			field =>
+																				field.optional || (configDraft[field.key] ?? "").trim(),
+																		)
+																	}
+																	onClick={() => void saveConfig(c.kind)}
+																>
+																	{channelBusy ? t("settings.connecting") : t("settings.saveStart")}
+																</button>
+															</div>
+														) : null}
+													</Reveal>
+												</li>
+											);
+										})}
+									</ul>
+								)}
 							</div>
-						</Disclosure>
-					</section>
+							<Disclosure
+								className="gui-collab-plugins"
+								summary={
+									<>
+										<span>{t("settings.channelPlugins")}</span>
+										<span className="gui-collab-plugin-count">{plugins?.length ?? 0}</span>
+									</>
+								}
+							>
+								<div className="gui-collab-plugin-body">
+									<button
+										type="button"
+										className="gui-btn gui-btn-sm"
+										disabled={reloadingPlugins}
+										onClick={() => void reloadPlugins().catch(() => {})}
+									>
+										<Icon name="refresh" className={`h-3 w-3${reloadingPlugins ? " animate-spin" : ""}`} />
+										<span>{reloadingPlugins ? t("settings.loading") : t("settings.reloadPlugins")}</span>
+									</button>
+									<div className="gui-collab-plugin-list">
+										{(plugins ?? []).map(plugin => (
+											<span key={plugin.kind} title={plugin.origin}>
+												{plugin.label}
+											</span>
+										))}
+										{(plugins ?? []).length === 0 ? (
+											<span className="gui-collab-no-plugins">{t("settings.noPlugins")}</span>
+										) : null}
+									</div>
+								</div>
+							</Disclosure>
+						</section>
 					)}
 				</div>
 				<ScrollEdgeBlur edge="top" />

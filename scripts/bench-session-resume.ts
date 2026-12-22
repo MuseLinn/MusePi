@@ -36,7 +36,7 @@ function entry(i: number): unknown {
 		timestamp: `2026-12-11T00:${String(i % 60).padStart(2, "0")}:00.000Z`,
 		message: {
 			role,
-			content: role === "user" ? `question ${i} with some prose` : `answer ${i} ` + "prose ".repeat(30),
+			content: role === "user" ? `question ${i} with some prose` : `answer ${i} ${"prose ".repeat(30)}`,
 			...(role === "assistant" ? { timestamp: i } : {}),
 		},
 	};

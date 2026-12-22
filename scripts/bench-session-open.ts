@@ -21,7 +21,7 @@ function entry(i: number): unknown {
 		timestamp: `2026-12-11T00:${String(i % 60).padStart(2, "0")}:00.000Z`,
 		message: {
 			role,
-			content: role === "user" ? `question ${i} with some prose` : `answer ${i} ` + "prose ".repeat(30),
+			content: role === "user" ? `question ${i} with some prose` : `answer ${i} ${"prose ".repeat(30)}`,
 			...(role === "assistant" ? { timestamp: i } : {}),
 		},
 	};
@@ -47,7 +47,7 @@ function heavyEntry(i: number): unknown {
 	const base = entry(i) as { message: Record<string, unknown> };
 	if ((base.message.role as string) === "assistant") {
 		base.message.content = [
-			{ type: "text", text: `answer ${i} ` + "prose ".repeat(30) },
+			{ type: "text", text: `answer ${i} ${"prose ".repeat(30)}` },
 			{ type: "toolCall", id: `c${i}`, name: "bash", arguments: { command: "build" } },
 		];
 		base.message.details = { output: 'log line with [brackets] and "quotes"\n'.repeat(40) };

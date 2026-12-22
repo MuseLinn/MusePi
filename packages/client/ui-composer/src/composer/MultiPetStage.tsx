@@ -676,7 +676,9 @@ export function MultiPetStage({
 		// if released from mid-air, free-fall under gravity and stack on landing.
 		commitActors(prev => {
 			if (dropY >= -6) {
-				const target = prev.find(other => other.id !== actorId && !other.stackedOn && Math.abs(other.x - dropX) < 30);
+				const target = prev.find(
+					other => other.id !== actorId && !other.stackedOn && Math.abs(other.x - dropX) < 30,
+				);
 				if (target) {
 					const stacked = stackActorOnto(prev, actorId, target.id);
 					if (stacked.stacked) {

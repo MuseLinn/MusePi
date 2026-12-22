@@ -301,7 +301,9 @@ describe("CommandPalette interaction safeguards", () => {
 
 		const input = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
 		act(() => {
-			input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }));
+			input.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }),
+			);
 		});
 		expect(ran).toBe(0);
 
@@ -329,7 +331,9 @@ describe("CommandPalette interaction safeguards", () => {
 		expect(marks.map(m => m.textContent?.toLowerCase()).join("")).toBe("nwt");
 
 		act(() => {
-			document.dispatchEvent(new KeyboardEvent("keydown", { key: "3", ctrlKey: true, bubbles: true, cancelable: true }));
+			document.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "3", ctrlKey: true, bubbles: true, cancelable: true }),
+			);
 		});
 		const sessionsBtn = document.querySelector<HTMLButtonElement>('.gui-palette-seg [aria-checked="true"]');
 		expect(sessionsBtn?.textContent).toContain(t("general.sessions"));

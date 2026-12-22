@@ -786,24 +786,27 @@ export function HeaderBar({
 							 * and tuck secondary panels (scheduled, marketplace, voice, dock) into the
 							 * same grouped panel menu used on compact/mobile shells so the top bar stays
 							 * calm and never crowds the Workspace directory. */}
-							{PANEL_BUTTONS.filter(b => b.panel === "board" || (focusedSessionId !== null && b.panel === "files")).map(
-								({ panel, icon, title }) => (
-									<button
-										key={panel}
-										type="button"
-										className={iconClass(activePanel === panel)}
-										onClick={() => onSelectPanel(activePanel === panel ? null : panel)}
-										title={t(title)}
-									>
-										{icon}
-									</button>
-								),
-							)}
+							{PANEL_BUTTONS.filter(
+								b => b.panel === "board" || (focusedSessionId !== null && b.panel === "files"),
+							).map(({ panel, icon, title }) => (
+								<button
+									key={panel}
+									type="button"
+									className={iconClass(activePanel === panel)}
+									onClick={() => onSelectPanel(activePanel === panel ? null : panel)}
+									title={t(title)}
+								>
+									{icon}
+								</button>
+							))}
 							<button
 								ref={panelMenu.anchorRef}
 								type="button"
 								className={iconClass(
-									activePanel !== null && activePanel !== "settings" && activePanel !== "board" && activePanel !== "files",
+									activePanel !== null &&
+										activePanel !== "settings" &&
+										activePanel !== "board" &&
+										activePanel !== "files",
 								)}
 								onClick={() => setPanelMenuOpen(open => !open)}
 								title={t("general.panels")}

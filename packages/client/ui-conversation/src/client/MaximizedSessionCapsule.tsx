@@ -44,7 +44,7 @@ function recentDrawerMessages(entries: readonly SessionEntry[], limit = 24): Dra
 	const out: DrawerMessage[] = [];
 	for (let i = 0; i < entries.length; i++) {
 		const entry = entries[i];
-		if (!entry || entry.type !== "message") continue;
+		if (entry?.type !== "message") continue;
 		const msg = entry.message as { role?: string; content?: unknown } | undefined;
 		if (!msg || (msg.role !== "user" && msg.role !== "assistant")) continue;
 		const text = extractEntryText(msg.content);

@@ -305,7 +305,12 @@ export function CommandPalette({
 				pointerMovedRef.current = false;
 				scrollActiveIntoViewRef.current = true;
 				setActive(e.key === "Home" ? 0 : count - 1);
-			} else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "1" || e.key === "2" || e.key === "3")) {
+			} else if (
+				(e.ctrlKey || e.metaKey) &&
+				!e.altKey &&
+				!e.shiftKey &&
+				(e.key === "1" || e.key === "2" || e.key === "3")
+			) {
 				e.preventDefault();
 				const next: PaletteTab = e.key === "1" ? "all" : e.key === "2" ? "actions" : "sessions";
 				setTab(next);
@@ -472,7 +477,12 @@ export function CommandPalette({
 	const sessionTotal = sessionRows.length;
 	const allTotal = actionTotal + sessionTotal;
 	const tabOptions: SegmentedOption<PaletteTab>[] = [
-		{ value: "all", label: t("tools.all"), icon: LayoutGrid, badge: queryText && allTotal > 0 ? allTotal : undefined },
+		{
+			value: "all",
+			label: t("tools.all"),
+			icon: LayoutGrid,
+			badge: queryText && allTotal > 0 ? allTotal : undefined,
+		},
 		{
 			value: "actions",
 			label: t("general.actions"),
@@ -661,7 +671,11 @@ export function CommandPalette({
 								</div>
 							) : (
 								<div className="gui-palette-list" ref={rowThumb.setRoot}>
-									<span className="gui-slide-thumb gui-palette-thumb" ref={rowThumb.thumbRef} aria-hidden="true" />
+									<span
+										className="gui-slide-thumb gui-palette-thumb"
+										ref={rowThumb.thumbRef}
+										aria-hidden="true"
+									/>
 									{sections.map((section, sectionIndex) => (
 										<div className="gui-palette-section" key={section.title}>
 											<div className="gui-palette-section-title">
@@ -708,7 +722,9 @@ export function CommandPalette({
 															)}
 														</span>
 														{row.tag && <span className="gui-palette-tag">{row.tag}</span>}
-														{row.hint && <span className="gui-palette-kbd">{shortcutLabel(row.hint)}</span>}
+														{row.hint && (
+															<span className="gui-palette-kbd">{shortcutLabel(row.hint)}</span>
+														)}
 													</button>
 												);
 											})}

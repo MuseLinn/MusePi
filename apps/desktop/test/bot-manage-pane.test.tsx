@@ -929,7 +929,7 @@ describe("W522 local engine model/effort confirmation and ladder", () => {
 		expect(document.body.textContent).not.toContain(t("agents.botEngineConfirmPrivate"));
 		// Old blob-template line is gone: the target is structured instead.
 		expect(document.body.textContent).not.toContain(
-			t("agents.botEngineConfirmModel").split("{model}")[0] + "mock/alpha",
+			`${t("agents.botEngineConfirmModel").split("{model}")[0]}mock/alpha`,
 		);
 	});
 
