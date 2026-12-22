@@ -4,6 +4,33 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-22
+
+### 新功能
+
+- **项目级扩展管理、Token 预算与双向深链**：新增项目设置页（多工作区目录、分层扩展覆写开关 `builtin < global < repo < local`、确定性 Token 预算仪表盘与超限降级/排除）、`client_introspect` 只读自省工具、受控 `app://` / `file://` 深链注册表与聊天内 `<action-card>` / `<plugin-card>` 卡片；变更原地热刷新对应项目活跃会话的系统提示词且项目间隔离，写操作经 HITL 交由用户在 UI 确认。
+  - EN: Project-scoped extension management, token budgets, and bidirectional deep links: added the Project Settings page (multi-root folders, layered `builtin < global < repo < local` overrides, deterministic token budget dashboard with over-budget demotion/exclusion), the read-only `client_introspect` tool, a validated `app://` / `file://` deep-link registry, and inline `<action-card>` / `<plugin-card>` transcript cards; changes hot-refresh only the matching project's active sessions, and state changes remain user-confirmed in the UI.
+- **GitHub 身份、按仓库绑定与 Actions Runner**：接入会话级 GitHub 身份与多账号切换，支持按仓库绑定账号及 noreply 提交身份；新增 `musepi github run/install/broker` 与 `.github/workflows/musepi.yml`，支持在 Issue / PR 评论中通过 `@musepi` / `/musepi` 触发自动化任务（默认对齐 `musepibot` 与 `opencode-go`）。
+  - EN: GitHub identity, per-repository bindings, and Actions runner: wired session-level GitHub identity with multi-account switching, per-repo bindings and noreply commit identities; added `musepi github run/install/broker` and `.github/workflows/musepi.yml` to trigger runs via `@musepi` / `/musepi` in Issue / PR comments (defaulting to `musepibot` and `opencode-go`).
+- **声明式 GUI 主题插件、分层壁纸与外观实时预览**：支持从 `~/.musepi/agent/themes/gui/` 与插件自动发现声明式 JSONC 主题与分层壁纸（热重载、导入/导出、可读性遮罩调节）；滚动离开外观顶部预览后自动吸顶呈现紧凑毛玻璃实时预览条。
+  - EN: Declarative GUI theme plugins, layered wallpapers, and sticky live preview: automatically discover JSONC themes and layered wallpapers from `~/.musepi/agent/themes/gui/` and plugins (hot-reload, import/export, readability scrims); scrolling past the top Appearance hero pins a compact liquid-glass live preview dock.
+- **桌面伙伴升级**：内置伙伴扩展至 25 款造型，新增「拼豆（Bead）」像素绘制模式及 Agent 设计的多状态 SVG 包（含严格白名单消毒与试穿/撤销）；优化多宠舞台缩放避让与互动物理效果。
+  - EN: Desktop companion upgrade: built-in companions now offer 25 silhouettes, a Bead pixel paint mode, and agent-designed multi-state SVG packages (strict allowlist sanitizer plus try-on and undo); improved multi-pet stage resize avoidance and throw physics.
+- **凭据保险库增强与外部凭据来源**：新增本地凭证代理（`proxy` 交付，含审批与审计库）、支付卡与联系人保存/一次性确认填表、按 Bot 授权与额外登录字段/站点，以及 1Password / Bitwarden / Bitwarden Secrets Manager 只读接入。
+  - EN: Vault enhancements and external credential providers: added local credential proxy delivery (with approval and audit log), payment card and contact storage with one-use fill confirmation, per-bot grants plus extra login fields/origins, and read-only 1Password / Bitwarden / Bitwarden Secrets Manager integration.
+- **例行任务、审批裁决、自定义媒体与 Office 预览**：例行任务新增频道/邮件事件触发、工作台 Webhook 密钥管理与零 Token 预检（`only`/`gate`）；审批支持独立决策模型客户端（`openai-decisions`/`system-one`）；支持自定义图像/视频 provider 与云端 STT 测试路由；Office 预览拆分为独立内置插件 `file-viewer-office`，对话内联图片支持右侧标签页打开与区域批注。
+  - EN: Routines, approval review, custom media, and Office preview: added channel/email triggers, workbench webhook secret management, and zero-token preflight (`only`/`gate`) for routine tasks; added dedicated decision-model review client (`openai-decisions`/`system-one`); added custom image/video providers and cloud STT status/test routes; split Office preview into `file-viewer-office` and enabled inline image opening and region annotation.
+
+### 改进
+
+- **界面、交互与预设收敛**：统一 `/btw` 浮窗与最大化悬浮胶囊输入体验，精简 Web/移动端顶栏为分组面板菜单并支持折叠屏双栏自适应；图片预览新增底部缩放条，对话/地图切换移至右上角，模型列表切模型后保持打开，每轮回复显示用量页脚；补齐 Chat/Minimal 预设显式禁用清单，新增插件市场合集转场与自动修复 UI 块（`session.uiRepair`）。
+  - EN: UI, interaction, and preset tightening: unified `/btw` floating window and maximized capsule composer, simplified Web/mobile top bar into a grouped panel menu with foldable two-column adaptation; added bottom zoom bar to image preview, moved Chat/Map toggle to top-right, kept model list open when switching models, and showed usage footers on every turn; completed Chat/Minimal explicit denylists, smoothed marketplace collection morphs, and added automatic UI block repair (`session.uiRepair`).
+
+### 修复
+
+- **Windows 安装包冒烟、CI 与交互回归修复**：合入 PR #64（`fix/windows-installer-smoke-and-ci`），修复 Windows 安装器冒烟、文档配对与桌面/客户端回归测试；修复中文界面自动标题误回复正文、PTC 误直调工具与 `inspect_image` 缺参崩溃、空闲会话 👍 唤醒、长回合折叠裁剪边界、Agent 标签页花费冻结与 Bot 表情回应同步；补齐 `stt.cloudStatus`/`stt.cloudTest` 路由与 `cron.webhookSecret*` 路由登记并清理仓库 Biome 格式/lint 错误。
+  - EN: Windows installer smoke, CI, and interaction regression fixes: merged PR #64 (`fix/windows-installer-smoke-and-ci`), fixing Windows installer smoke, docs pairing, and desktop/client regressions; fixed zh-CN auto-title replying instead of titling, direct tool calls in PTC mode, `inspect_image` missing-arg crashes, idle 👍 wake, long-turn fold boundaries, frozen Agent-tab spend, and bot reaction syncing; wired `stt.cloudStatus`/`stt.cloudTest` routes, registered `cron.webhookSecret*`, and resolved repo-wide Biome format/lint errors.
+
 ## [0.8.3-beta.4] - 2026-12-22
 
 ### 新功能
@@ -204,33 +231,6 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: MCP servers that close during a reconnect are no longer reported as connected, and the crash breaker no longer misses the drop: a close arriving while an attempt is still settling (for example the server answers `tools/list` and drops its stream) is no longer swallowed by the pending reconnect promise. The manager waits for the attempt to settle, removes the connection if it is the one that closed, and re-enters the crash breaker so automatic reconnects stop or continue as the burst limit dictates, and status or wait calls never receive a dead connection.
 - **二级面板的折叠展开按钮不再浮在启动过场或页面标题上**：它回到面板槽自己的显示层，启动过场、对话框与菜单会按正常绘制顺序盖住它；停靠、悬停预览与折叠三态保持同一位置。会话、任务中心、能力中心与 Bot 车道的面板头都让按钮排在首个控件同一行，折叠后页面标题让出前导位置，不再和按钮叠在一起。
   - EN: The second-tier panel fold button no longer floats over the boot splash or page titles. It sits on the panel slot's own layer, so the splash, dialogs and menus cover it normally, and keeps one fixed position across docked, hover-previewed and folded states. Home, Task Center, Capability Center and the bot lane line it up on the first control row, and while folded the page header leaves its leading lane clear so the title starts after the button.
-
-## [0.8.3] - 2026-12-21
-
-### 新功能
-
-- **声明式 GUI 主题插件与分层壁纸**：支持从 `~/.musepi/agent/themes/gui/` 与内置/第三方插件自动发现声明式 JSONC 主题与分层壁纸，支持热重载、一键导入/导出当前主题，以及壁纸可读性遮罩调节。
-  - EN: Declarative GUI theme plugins and layered wallpapers. JSONC themes and layered wallpapers are discovered automatically from `~/.musepi/agent/themes/gui/` and plugins with live hot-reload, one-click import/export of the current theme, and adjustable wallpaper readability scrims.
-- **外观设置滚动悬浮实时预览**：滚动离开顶部外观预览区后，页面顶部自动吸顶呈现紧凑毛玻璃实时预览条，修改下方任意主题、壁纸或输入框配置均可即时看到效果，并支持一键收起与返回顶部。
-  - EN: Sticky live preview dock in Appearance settings. Scrolling past the top hero preview pins a compact liquid-glass live preview bar at the top of the settings pane so theme, wallpaper, and composer changes stay visible in real time, with one-click collapse and jump-to-top controls.
-
-### 改进
-
-- **统一旁路提问与最大化悬浮胶囊输入体验**：旁路提问浮窗支持拖拽定位、固定开关与显隐动效；侧边提问面板与最大化悬浮对话胶囊统一采用与主会话一致的胶囊输入框与消息转录样式。
-  - EN: Unified side-question and maximized floating capsule composers. The floating `/btw` window supports drag repositioning, pin-on-blur, and smooth open/close transitions; the side-question panel and maximized floating capsule now share the main session's pill composer and transcript rendering.
-- **外观预览对齐与目标卡去重**：修复外观顶部预览在胶囊模式下的两行错位并移除多余底边线；Agent 岛目标卡嵌入模式去除重复标题、状态与关闭按钮，补全 Token 用量进度条，消除与收起箭头的按钮重叠。
-  - EN: Accurate capsule preview and deduplicated Agent Island goal card. Fixed the two-row pill composer layout mismatch and stray bottom divider in the Appearance hero preview; the embedded Agent Island goal card drops duplicate title, status, and close controls, adds a token budget progress bar, and eliminates the close/collapse button overlap.
-- **插件市场合集转场与更新反馈优化**：合集卡片展开转场期间延迟焦点并避免大面积模糊重算，减少偶发卡顿与闪烁；从合集内打开第三方插件时正确以合集条目为共享元素起点，插件更新补充过渡动效。
-  - EN: Smoother marketplace collection morphs and plugin update feedback. Collection sheet expansion defers focus and avoids heavy full-viewport backdrop recomputation during the morph to prevent stutter and flicker; opening a plugin from a collection transitions from the collection row itself, and plugin updates show progress animations.
-
-### 修复
-
-- **空闲会话里给最新消息点 👍 会唤醒 Bot 继续处理**：此前没有待答卡时 👍 只留一条安静备注，Bot 不会立刻回应；现在当 👍 新落在最新一条 assistant 消息上、会话 live 且空闲、没有待处理的用户卡片、且距上次反应唤醒超过 30 秒时，安静备注之后还会启动一个隐藏的肯定语义回合——消息在提问或提议做某事时 👍 即同意、请继续，纯粹通知一件事时只简短确认、不要开始新工作。忙碌、冷却内、旧消息、撤回和已关闭的会话维持只记备注、不启回合，已关闭的会话不会为了 👍 被激活。
-  - EN: A 👍 on the newest message now wakes an idle session. With no pending card to settle, 👍 previously left only a quiet note and the bot never answered right away; now, when a newly added 👍 lands on the newest assistant message of a live, idle session with no pending user card and no reaction wake in the last 30 seconds, a hidden affirmative follow-up turn starts after the note — 👍 means yes/go ahead when the message asked or proposed something, and a brief confirmation only when it merely reported something. Busy, cooling-down, older-message, withdrawal and closed-session taps stay quiet-note-only, and a closed session is never activated for a 👍.
-- **修复中文界面自动标题生成误回复正文的问题**：此前界面语言为简体中文且未配置自定义标题提示词时，语言指令会覆盖默认标题系统提示词，导致标题模型把首条消息当作普通对话回复；现改为始终追加在默认标题提示词之后，确保稳定输出简短标题。
-  - EN: Fixed zh-CN auto-title generation replying to the user prompt instead of titling it. Previously, when the UI locale was Simplified Chinese without a custom title prompt, the language directive replaced the base title system prompt so the title model answered the request directly; the directive is now always appended onto the base title prompt.
-- **修复 PTC 模式下误直调工具与 `inspect_image` 缺参崩溃**：为 PTC 预设与 `code-only` 模式的 `run_code` 工具描述补充明确约束，避免模型绕过 `run_code` 直接调用 `generate_image`/`bash`；为 `inspect_image` 补充 `path` 校验与默认 `question` 兜底，并为 provider 文本规范化增加空值保护，修复脚本调用时 `item.text.toWellFormed` 崩溃。
-  - EN: Fixed direct tool calls in PTC mode and `inspect_image` missing-argument crashes. Added explicit `code-only` instructions to the PTC preset and `run_code` description so models invoke tools inside `run_code` instead of calling `generate_image` or `bash` directly; added `path` validation and a default `question` fallback in `inspect_image` alongside provider text guards to prevent `item.text.toWellFormed` crashes.
 
 ## [0.8.2] - 2026-12-17
 

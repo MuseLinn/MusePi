@@ -31,7 +31,7 @@ export const Shell = nativeBindings.Shell;
 
 // functions
 export const __musepiInstallTokioRuntime = nativeBindings.__musepiInstallTokioRuntime;
-export const __piNativesV0_8_3_beta_4 = nativeBindings.__piNativesV0_8_3_beta_4;
+export const __piNativesV0_8_3 = nativeBindings.__piNativesV0_8_3;
 export const astEdit = nativeBindings.astEdit;
 export const astGrep = nativeBindings.astGrep;
 export const astMatch = nativeBindings.astMatch;
