@@ -13,32 +13,52 @@ import {
 	releaseSummaryPrefix,
 } from "@musepi/client-core/src/i18n/release-notes";
 
-export function localizeUpdateNotes(markdown: string, locale: string): string {
+export interface LocalizeUpdateNotesOptions {
+	/** Drop the leading `## [x.y.z] - date` heading when the host UI already
+	 *  renders the version label above the notes (e.g. toast/dialog headers). */
+	stripVersionHeading?: boolean;
+}
+
+/** Drop a single leading `## [version]` heading line (and blank lines after it). */
+export function stripLeadingVersionHeading(markdown: string): string {
+	return markdown.replace(/^\s*##\s+\[[^\]]+\][^\r\n]*(?:\r?\n)+/, "").trim();
+}
+
+/** Collapse runs of 3+ newlines left behind after stripping child `- EN:` lines. */
+function normalizeBlankLines(markdown: string): string {
+	return markdown
+		.replace(/\r?\n/g, "\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.replace(/^\n+|\n+$/g, "");
+}
+
+export function localizeUpdateNotes(markdown: string, locale: string, options?: LocalizeUpdateNotesOptions): string {
+	if (markdown === "") return "";
 	const english = locale.toLowerCase().startsWith("en");
 	const summaryPrefix = releaseSummaryPrefix("zh-CN");
-	const lines = markdown.split("\n");
+	const lines = markdown.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/);
 	const out: string[] = [];
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i] ?? "";
 		if (/^\s*- EN: /.test(line)) continue;
-		if (english) {
-			const heading = line.match(/^###\s+(.+?)\s*$/);
-			const translated = heading ? localizeReleaseHeading(heading[1], locale) : undefined;
+		const heading = line.match(/^###\s+(.+?)\s*$/);
+		if (heading) {
+			const translated = localizeReleaseHeading(heading[1], locale);
 			if (translated) {
 				out.push(`### ${translated}`);
 				continue;
 			}
-			if (line.startsWith(summaryPrefix)) {
-				out.push(localizeReleaseSummary(line.slice(summaryPrefix.length), locale));
-				continue;
-			}
+		}
+		if (english && line.startsWith(summaryPrefix)) {
+			out.push(localizeReleaseSummary(line.slice(summaryPrefix.length), locale));
+			continue;
 		}
 		if (english && /^-\s+\S/.test(line)) {
 			// Multi-line entries put the `- EN:` child after their
-			// continuation block — scan forward until the next bullet.
+			// continuation block — scan forward until the next bullet or heading.
 			let j = i + 1;
 			let enLine: string | undefined;
-			while (j < lines.length && !/^-\s/.test(lines[j] ?? "")) {
+			while (j < lines.length && !/^-\s/.test(lines[j] ?? "") && !/^#{1,6}\s/.test(lines[j] ?? "")) {
 				const match = (lines[j] ?? "").match(/^\s*- EN: (.*)$/);
 				if (match) {
 					enLine = match[1] ?? "";
@@ -54,5 +74,6 @@ export function localizeUpdateNotes(markdown: string, locale: string): string {
 		}
 		out.push(line);
 	}
-	return out.join("\n");
+	const result = normalizeBlankLines(out.join("\n"));
+	return options?.stripVersionHeading ? stripLeadingVersionHeading(result) : result;
 }

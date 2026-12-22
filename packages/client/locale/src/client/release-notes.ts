@@ -31,12 +31,23 @@ const SUMMARY_LABELS = new Map<string, readonly [TranslationKey, TranslationKey]
 	SUMMARY_LABEL_KEYS.map(([one, many]) => [tFor("zh-CN", one), [one, many] as const]),
 );
 
-/** Category whose canonical Chinese heading names `heading`, if any. */
+/** Historical English aliases for older released sections. */
+const ENGLISH_HEADING_ALIASES: Record<string, ReleaseCategory> = {
+	added: "added",
+	changed: "changed",
+	improved: "changed",
+	fixed: "fixed",
+};
+
+/** Category whose canonical Chinese or historical English heading names `heading`. */
 export function releaseCategoryOfHeading(heading: string): ReleaseCategory | undefined {
+	const trimmed = heading.trim();
 	for (const [category, key] of Object.entries(CATEGORY_HEADING_KEYS)) {
-		if (tFor("zh-CN", key) === heading) return category as ReleaseCategory;
+		if (tFor("zh-CN", key) === trimmed || tFor("en-US", key).toLowerCase() === trimmed.toLowerCase()) {
+			return category as ReleaseCategory;
+		}
 	}
-	return undefined;
+	return ENGLISH_HEADING_ALIASES[trimmed.toLowerCase()];
 }
 
 /** Localized text for a canonical Chinese category heading, or undefined when

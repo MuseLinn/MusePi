@@ -6,6 +6,8 @@
  * Electron installer build):
  * - `electronLanguages` stays constrained instead of bundling all 55 locales (~49 MB);
  * - `.pdb` debug symbols and pi-natives source/bench trees stay excluded;
+ * - if `dist/index.html` exists, its cold-boot stylesheet stays free of lazy
+ *   Univer CSS (which must ship separately at `dist/univer/sheets.css`);
  * - if `vendor/daemon/bundled-plugins` is present, no single staged plugin
  *   bundle exceeds 1.5 MB (catches `@musepi/pi-coding-agent/*` host inlining).
  */
@@ -53,6 +55,34 @@ for (const stagedPluginsDir of stagedPluginsDirs) {
 				`Staged plugin ${entry.name}/index.js is ${(bytes / 1024 / 1024).toFixed(2)} MB (> 1.50 MB cap — likely inlining host package)`,
 			);
 		}
+	}
+}
+
+const distDir = path.join(desktopDir, "dist");
+const indexHtmlPath = path.join(distDir, "index.html");
+if (fs.existsSync(indexHtmlPath)) {
+	const html = fs.readFileSync(indexHtmlPath, "utf8");
+	const cssMatch = html.match(/<link rel="stylesheet" href="\.\/([^"]+\.css)">/);
+	if (cssMatch) {
+		const entryCssPath = path.join(distDir, cssMatch[1]);
+		if (fs.existsSync(entryCssPath)) {
+			const entryCss = fs.readFileSync(entryCssPath, "utf8");
+			if (entryCss.includes(".univer-sr-only") || entryCss.includes("--univer-tw-")) {
+				errors.push(
+					`Cold-boot stylesheet ${cssMatch[1]} contains lazy Univer CSS (remove static @univerjs CSS import)`,
+				);
+			}
+			const MAX_ENTRY_CSS_BYTES = 2.1 * 1024 * 1024;
+			if (entryCss.length > MAX_ENTRY_CSS_BYTES) {
+				errors.push(
+					`Cold-boot stylesheet ${cssMatch[1]} is ${(entryCss.length / 1024 / 1024).toFixed(2)} MB (> 2.10 MB cap)`,
+				);
+			}
+		}
+	}
+	const univerCssPath = path.join(distDir, "univer", "sheets.css");
+	if (!fs.existsSync(univerCssPath)) {
+		errors.push("Missing lazy Univer stylesheet at dist/univer/sheets.css (run build:fix)");
 	}
 }
 

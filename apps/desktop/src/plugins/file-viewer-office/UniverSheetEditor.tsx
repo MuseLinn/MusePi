@@ -1,4 +1,3 @@
-import "@univerjs/preset-sheets-core/lib/index.css";
 import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
 import sheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
 import sheetsCoreZhCN from "@univerjs/preset-sheets-core/locales/zh-CN";
@@ -10,6 +9,22 @@ import {
 	type WorkbookDraft,
 	workbookDraftToUniverData,
 } from "./univer-workbook-adapter";
+
+/**
+ * Load Univer's stylesheet on demand instead of statically importing it:
+ * Bun's CSS splitter hoists statically imported CSS from lazy chunks into the
+ * cold-boot entry stylesheet (~122 KB minified + a global `*{scrollbar-color}`
+ * reset). `fix-dist-html.mjs` copies the CSS into `dist/univer/sheets.css`.
+ */
+let univerCssRequested = false;
+function ensureUniverStyles(): void {
+	if (univerCssRequested || typeof document === "undefined") return;
+	univerCssRequested = true;
+	const link = document.createElement("link");
+	link.rel = "stylesheet";
+	link.href = "./univer/sheets.css";
+	document.head.appendChild(link);
+}
 
 interface UniverSheetEditorProps {
 	draft: WorkbookDraft;
@@ -42,6 +57,7 @@ export function UniverSheetEditor({ draft, onChange, onSave, onMountError }: Uni
 	useEffect(() => {
 		const container = containerRef.current;
 		if (!container) return;
+		ensureUniverStyles();
 
 		let disposed = false;
 		let flushTimer: ReturnType<typeof setTimeout> | null = null;

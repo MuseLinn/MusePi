@@ -12,7 +12,8 @@
  * rename is needed.
  */
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 // VERBOSE=1 prints every touched file; default prints one summary line per
@@ -98,3 +99,16 @@ for (const file of petFiles) {
 	if (VERBOSE) console.log(`dist/pets/${file}`);
 }
 console.log(`dist: ${petFiles.length} pet sprite(s) shipped`);
+
+// Univer spreadsheet CSS is loaded lazily by UniverSheetEditor instead of
+// statically imported (which caused Bun's CSS splitter to hoist ~122 KB and a
+// global `*{scrollbar-color}` reset into the cold-boot entry stylesheet).
+const require = createRequire(import.meta.url);
+const univerCssSrc = require.resolve("@univerjs/preset-sheets-core/lib/index.css");
+if (existsSync(univerCssSrc)) {
+	const univerDst = `${dir}univer/`;
+	mkdirSync(univerDst, { recursive: true });
+	copyFileSync(univerCssSrc, `${univerDst}sheets.css`);
+	if (VERBOSE) console.log("dist/univer/sheets.css");
+	console.log("dist: univer lazy stylesheet shipped");
+}

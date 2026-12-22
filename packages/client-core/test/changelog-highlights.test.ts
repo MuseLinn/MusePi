@@ -285,4 +285,22 @@ describe("localizeChangelogMarkdown", () => {
 				"asset-policy row + inline media provider (M3 3.7c): a new single-select on the welcome page. The value lands with the send.",
 		});
 	});
+
+	test("zh-CN localizes historical English headings and collapses blank lines", () => {
+		const legacy =
+			"## [0.5.0] - 2026-09-28\n\n### Added\n\n- **甲**：说明。\n  - EN: A.\n\n\n### Fixed\n\n- **乙**：修复。\n  - EN: B.\n";
+		const zh = localizeChangelogMarkdown(legacy, "zh-CN");
+		expect(zh).toContain("### 新功能");
+		expect(zh).toContain("### 修复");
+		expect(zh).not.toContain("EN:");
+		expect(zh).not.toContain("\n\n\n");
+	});
+
+	test("en-US promotes multi-line bullets with their EN child", () => {
+		const multi =
+			"## [0.9.0] - 2026-12-23\n\n### 新功能\n\n- **标题**：第一行\n  第二行。\n  - EN: English multi-line.";
+		const en = localizeChangelogMarkdown(multi, "en-US");
+		expect(en).toContain("- **标题**：English multi-line.");
+		expect(en).not.toContain("第二行");
+	});
 });

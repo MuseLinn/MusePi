@@ -19,6 +19,7 @@ import { activeCompanionArt } from "@musepi/client-core/src/lib/companion";
 import { changelogMatchesAppVersion } from "@musepi/client-core/src/lib/daemon-version";
 import { checkAppUpdates, getShellVersion, openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { onboardingPending } from "@musepi/client-core/src/lib/onboarding";
+import { stripLeadingVersionHeading } from "@musepi/client-core/src/lib/update-notes";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { CompanionArt, useCompanionDecor } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { Reveal, useGuiModalOpen } from "@musepi/client-ui-primitives";
@@ -169,7 +170,7 @@ function OlderVersionRow({
 			</button>
 			{mounted && (
 				<Reveal open={expanded}>
-					<Markdown text={entry.markdown} />
+					<Markdown text={stripLeadingVersionHeading(entry.markdown)} />
 				</Reveal>
 			)}
 		</div>
@@ -527,7 +528,7 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 					)}
 					{fullLogMounted && (
 						<Reveal open={showFullLog}>
-							<Markdown text={localized} />
+							<Markdown text={stripLeadingVersionHeading(current.markdown)} />
 						</Reveal>
 					)}
 					{older.length > 0 && (

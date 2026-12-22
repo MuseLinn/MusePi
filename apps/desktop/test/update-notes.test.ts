@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { localizeUpdateNotes } from "@musepi/client-core/src/lib/update-notes";
+import { localizeUpdateNotes, stripLeadingVersionHeading } from "@musepi/client-core/src/lib/update-notes";
 
 /**
  * OTA notes contract: the manifest ships one bilingual string (Chinese bullet
@@ -79,5 +79,28 @@ describe("localizeUpdateNotes", () => {
 		);
 		expect(localizeUpdateNotes("本次发布：4 项其他变更", "en-US")).toBe("This release: 4 other changes");
 		expect(localizeUpdateNotes("本次发布：无用户可见变更", "en-US")).toBe("This release: no user-visible changes");
+	});
+
+	test("normalizes CRLF, strips HTML comments, and collapses extra blank lines", () => {
+		const dirty =
+			"<!-- internal note -->\r\n## [0.8.5-beta.1] - 2026-12-23\r\n\r\n\r\n### Added\r\n\r\n- **标题**：中文。\r\n  - EN: **Title**: English.\r\n\r\n\r\n\r\n- **二**：第二条。";
+		const zh = localizeUpdateNotes(dirty, "zh-CN", { stripVersionHeading: true });
+		expect(zh).not.toContain("internal note");
+		expect(zh).not.toContain("## [0.8.5-beta.1]");
+		expect(zh).not.toContain("\r");
+		expect(zh).not.toContain("\n\n\n");
+		expect(zh).toContain("### 新功能");
+		expect(zh).toContain("- **标题**：中文。");
+		expect(zh).not.toContain("EN:");
+
+		const en = localizeUpdateNotes(dirty, "en-US", { stripVersionHeading: true });
+		expect(en).not.toContain("## [0.8.5-beta.1]");
+		expect(en).toContain("### New features");
+		expect(en).toContain("- **Title**: English.");
+	});
+
+	test("stripLeadingVersionHeading removes only the leading version heading", () => {
+		expect(stripLeadingVersionHeading("## [0.8.5] - 2026-12-23\n\n### 修复\n\n- A")).toBe("### 修复\n\n- A");
+		expect(stripLeadingVersionHeading("### 修复\n\n- A")).toBe("### 修复\n\n- A");
 	});
 });

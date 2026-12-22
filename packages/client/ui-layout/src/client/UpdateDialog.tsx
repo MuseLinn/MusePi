@@ -368,7 +368,7 @@ export function UpdateDialog(): ReactNode {
 				: mode === "manual"
 					? manualBody
 					: t(UPDATE_ERROR_BODY_KEYS[failureInfo?.kind ?? "install"]);
-	const localizedNotes = notes ? localizeUpdateNotes(notes, locale) : null;
+	const localizedNotes = notes ? localizeUpdateNotes(notes, locale, { stripVersionHeading: true }) : null;
 
 	// DialogFrame is ALWAYS rendered (never conditionally mounted) — it owns
 	// the 180ms exit animation internally; unmounting it here would kill the

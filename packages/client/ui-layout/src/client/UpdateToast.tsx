@@ -159,7 +159,7 @@ export function UpdateToast(): ReactNode {
 	const percent = Math.min(100, Math.round(progress?.percent ?? 0));
 	const total = progress?.total ?? 0;
 	const speed = progress?.bytesPerSecond ?? 0;
-	const localizedNotes = notes ? localizeUpdateNotes(notes, locale) : null;
+	const localizedNotes = notes ? localizeUpdateNotes(notes, locale, { stripVersionHeading: true }) : null;
 	const hasNotes = localizedNotes !== null && localizedNotes.trim().length > 0;
 	/** Count of requests still running, for the idle-handoff hint. */
 	const hint = restartHint(state?.restart);

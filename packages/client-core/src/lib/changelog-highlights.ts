@@ -106,11 +106,11 @@ function extractHighlight(line: string): { title: string; description: string } 
  */
 export function localizeChangelogMarkdown(markdown: string, locale: string): string {
 	const english = !locale.toLowerCase().startsWith("zh");
-	if (!english) return markdown.replace(/^[ \t]+- EN:.*(?:\r?\n|$)/gm, "");
 	const lines = markdown.split(/\r?\n/);
 	const out: string[] = [];
 	for (let index = 0; index < lines.length; index += 1) {
 		const line = lines[index] ?? "";
+		if (/^[ \t]+- EN:/.test(line)) continue;
 		const heading = line.match(/^###\s+(.+?)\s*$/);
 		if (heading) {
 			const translated = localizeReleaseHeading(heading[1], locale);
@@ -119,16 +119,32 @@ export function localizeChangelogMarkdown(markdown: string, locale: string): str
 				continue;
 			}
 		}
-		const child = lines[index + 1]?.match(/^[ \t]+- EN:\s?(.*)$/);
-		if (line.startsWith("- ") && child) {
-			const title = line.match(/^-\s+(\*\*[^*]+\*\*)/)?.[1];
-			out.push(title ? `- ${title}：${child[1]?.trim() ?? ""}` : `- ${child[1]?.trim() ?? ""}`);
-			index += 1;
-			continue;
+		if (english && line.startsWith("- ")) {
+			// Multi-line entries put the `- EN:` child after their
+			// continuation block — scan forward until the next bullet or heading.
+			let j = index + 1;
+			let enBody: string | undefined;
+			while (j < lines.length && !(lines[j] ?? "").startsWith("- ") && !/^#{1,6}\s/.test(lines[j] ?? "")) {
+				const match = (lines[j] ?? "").match(/^[ \t]+- EN:\s?(.*)$/);
+				if (match) {
+					enBody = match[1]?.trim() ?? "";
+					break;
+				}
+				j += 1;
+			}
+			if (enBody !== undefined) {
+				const title = line.match(/^-\s+(\*\*[^*]+\*\*)/)?.[1];
+				out.push(title ? `- ${title}：${enBody}` : `- ${enBody}`);
+				index = j;
+				continue;
+			}
 		}
 		out.push(line);
 	}
-	return out.join("\n");
+	return out
+		.join("\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.replace(/^\n+|\n+$/g, "");
 }
 
 /** Parse startup changelog markdown into per-version highlight sections.
