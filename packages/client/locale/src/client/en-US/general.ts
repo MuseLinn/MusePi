@@ -270,6 +270,8 @@ export const general = {
 	"general.heroWelcomeTitle": "What shall we build today?",
 	"general.heroReelPlay": "Play preview",
 	"general.heroReelPause": "Pause preview",
+	"general.heroReelMute": "Mute preview audio",
+	"general.heroReelUnmute": "Unmute preview audio",
 	"general.goalStatusPaused": "paused",
 	"general.goalStatusComplete": "complete",
 	"general.goalStatusBudgetLimited": "budget limited",

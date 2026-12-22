@@ -137,6 +137,8 @@ import {
 	RefreshCw,
 	Sun as SunIcon,
 	Upload,
+	Volume2,
+	VolumeX,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -144,6 +146,7 @@ import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/gla
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
 import { readVisualEffectsPrefs, type VisualEffectsPrefs, writeVisualEffectPref } from "../../lib/visual-effects";
+import { claimFirstVisitHeroAudio, HeroAmbientBgm, playHeroSceneCue } from "./hero-audio";
 
 const ACCENT_SWATCH: Record<string, string> = {
 	// The "follow theme" swatch paints the ACTIVE theme's own accent, so the
@@ -550,10 +553,15 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 		}
 	};
 	const heroRef = useRef<HTMLDivElement | null>(null);
+	const heroBgmRef = useRef<HeroAmbientBgm | null>(null);
+	const heroCueReadyRef = useRef(false);
 	const [heroScene, setHeroScene] = useState<MockHeroScene>("prompt");
 	const [heroPaused, setHeroPaused] = useState(false);
 	const [heroHovered, setHeroHovered] = useState(false);
 	const [heroOutOfView, setHeroOutOfView] = useState(false);
+	// Only enable BGM + scene SFX automatically on the user's first-ever visit;
+	// every subsequent visit starts muted by default (toggleable anytime).
+	const [heroAudioOn, setHeroAudioOn] = useState<boolean>(() => claimFirstVisitHeroAudio());
 	const heroPlaying = !heroPaused && !heroHovered && !heroOutOfView;
 	const activeHeroBeat = HERO_SCENES.find(s => s.id === heroScene) ?? HERO_SCENES[0]!;
 	useEffect(() => {
@@ -570,6 +578,29 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 		}, activeHeroBeat.durationMs);
 		return () => window.clearTimeout(timer);
 	}, [heroScene, heroPlaying, activeHeroBeat.durationMs]);
+	useEffect(() => {
+		const bgm = new HeroAmbientBgm();
+		heroBgmRef.current = bgm;
+		return () => {
+			bgm.dispose();
+			heroBgmRef.current = null;
+		};
+	}, []);
+	useEffect(() => {
+		const bgm = heroBgmRef.current;
+		if (!bgm) return;
+		if (heroAudioOn && !heroPaused && !heroOutOfView) bgm.start();
+		else bgm.stop();
+	}, [heroAudioOn, heroPaused, heroOutOfView]);
+	useEffect(() => {
+		if (!heroCueReadyRef.current) {
+			heroCueReadyRef.current = true;
+			return;
+		}
+		if (heroAudioOn && !heroPaused && !heroOutOfView) {
+			playHeroSceneCue(heroScene);
+		}
+	}, [heroScene, heroAudioOn, heroPaused, heroOutOfView]);
 	// Default collapsed when scrolling down so it never blocks settings; auto-peeks
 	// briefly whenever an appearance-relevant setting changes, and stays open if pinned.
 	const [stickyCollapsed, setStickyCollapsed] = useState(true);
@@ -698,6 +729,16 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 						title={heroPaused ? t("general.heroReelPlay") : t("general.heroReelPause")}
 					>
 						{heroPaused ? <Play size={11} aria-hidden="true" /> : <Pause size={11} aria-hidden="true" />}
+					</button>
+					<button
+						type="button"
+						className="gui-appearance-hero-play"
+						onClick={() => setHeroAudioOn(on => !on)}
+						aria-label={heroAudioOn ? t("general.heroReelMute") : t("general.heroReelUnmute")}
+						title={heroAudioOn ? t("general.heroReelMute") : t("general.heroReelUnmute")}
+						aria-pressed={heroAudioOn}
+					>
+						{heroAudioOn ? <Volume2 size={12} aria-hidden="true" /> : <VolumeX size={12} aria-hidden="true" />}
 					</button>
 					<div className="gui-appearance-hero-scenes" role="tablist" aria-label={t("settings.appearancePreview")}>
 						{HERO_SCENES.map(item => {

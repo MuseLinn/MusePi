@@ -259,6 +259,8 @@ export const general = {
 	"general.heroWelcomeTitle": "今天想一起完成什么？",
 	"general.heroReelPlay": "继续播放",
 	"general.heroReelPause": "暂停预览",
+	"general.heroReelMute": "静音预览音效",
+	"general.heroReelUnmute": "开启预览音效",
 	"general.goalStatusPaused": "已暂停",
 	"general.goalStatusComplete": "已完成",
 	"general.goalStatusBudgetLimited": "预算受限",
