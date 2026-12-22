@@ -4,6 +4,20 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+## [0.8.3-beta.4] - 2026-12-22
+
+### 新功能
+
+- **项目级扩展管理、Token 预算与双向深链**：新增项目设置页（多工作区目录、分层扩展覆写开关 `builtin < global < repo < local`、确定性 Token 预算仪表盘与超限降级/排除）、`client_introspect` 只读自省工具、受控 `app://` / `file://` 深链注册表与聊天内 `<action-card>` / `<plugin-card>` 卡片；变更会原地热刷新对应项目活跃会话的系统提示词且项目间隔离，写操作经 HITL 交由用户在 UI 确认。
+  - EN: Project-scoped extension management, token budgets, and bidirectional deep links: added the Project Settings page (multi-root folders, layered `builtin < global < repo < local` overrides, deterministic token budget dashboard with over-budget demotion/exclusion), the read-only `client_introspect` tool, a validated `app://` / `file://` deep-link registry, and inline `<action-card>` / `<plugin-card>` transcript cards; changes hot-refresh only the matching project's active sessions, and state changes remain user-confirmed in the UI.
+- **GitHub Actions Runner 与 OIDC App Broker**：新增 `musepi github run/install/broker` 与 `.github/workflows/musepi.yml`，支持在 Issue / PR 评论中通过 `@musepi` / `/musepi` 触发自动化任务，默认 GitHub App slug 对齐 `musepibot` 并直接从仓库检出执行。
+  - EN: GitHub Actions runner and OIDC App broker: added `musepi github run/install/broker` and `.github/workflows/musepi.yml` to trigger runs via `@musepi` / `/musepi` in Issue / PR comments, aligned the default GitHub App slug to `musepibot`, and ran the repository workflow directly from checkout.
+
+### 修复
+
+- **Windows 安装包冒烟与 beta.3 回归修复**：合入 PR #64（`fix/windows-installer-smoke-and-ci`），修复 Windows 安装器冒烟、桌面/客户端回归测试、文档配对与安装锁文件约束。
+  - EN: Windows installer smoke and beta.3 regression fixes: merged PR #64 (`fix/windows-installer-smoke-and-ci`), fixing the Windows installer smoke test, desktop/client regression tests, docs pairing, and install lockfile pins.
+
 ## [0.8.3-beta.3] - 2026-12-22
 
 ### 新功能
