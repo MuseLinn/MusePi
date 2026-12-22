@@ -1,4 +1,8 @@
 {
+	"meta": {
+		"title": "项目设置",
+		"description": "管理项目工作区目录、分层扩展覆写开关与 Token 预算。"
+	},
 	"title": "项目设置",
 	"subtitle": "管理项目工作区目录、分层扩展覆写开关与 Token 预算。",
 	"noProjects": "暂无已注册项目。",

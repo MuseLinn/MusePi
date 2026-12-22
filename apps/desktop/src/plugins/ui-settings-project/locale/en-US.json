@@ -1,4 +1,8 @@
 {
+	"meta": {
+		"title": "Project Settings",
+		"description": "Manage workspace folders, per-project extension overrides, and token budgets."
+	},
 	"title": "Project Settings",
 	"subtitle": "Manage workspace folders, per-project extension overrides, and token budgets.",
 	"noProjects": "No projects registered yet.",

@@ -1685,8 +1685,8 @@ export class DaemonServer {
 			}
 			return best ? { id: best.id, root: best.root } : null;
 		};
-		this.#host.setProjectIdResolver(async cwd => (await resolveProjectForCwd(cwd))?.id ?? null);
-		this.#host.setClientIntrospectPort(cwd => ({
+		this.#host.setProjectIdResolver?.(async cwd => (await resolveProjectForCwd(cwd))?.id ?? null);
+		this.#host.setClientIntrospectPort?.(cwd => ({
 			listExtensions: async options => {
 				const projectId = options?.projectId ?? (await resolveProjectForCwd(cwd))?.id ?? null;
 				const { extensions } = await this.#services.get<ProjectConfigService>("projectConfig").summary({
@@ -1716,7 +1716,7 @@ export class DaemonServer {
 				}));
 			},
 		}));
-		this.#host.setProjectPromptOverlayPort(async cwd => {
+		this.#host.setProjectPromptOverlayPort?.(async cwd => {
 			const resolved = await resolveProjectForCwd(cwd);
 			if (!resolved) return null;
 			const state = await this.#services
