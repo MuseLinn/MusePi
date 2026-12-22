@@ -8,7 +8,9 @@ Load before adding or modifying any settings UI, form control, interactive butto
 - Curated presets + custom override (endpoints, models, templates): use `PresetCombobox` (`apps/desktop/src/components/PresetCombobox.tsx`). Never force users to memorize and hand-type well-known URLs or model IDs.
 - Open text inputs must always carry a concrete `placeholder` example and concise helper description.
 
-## 2. Progressive disclosure
+## 2. Progressive disclosure & thick-backend / light-frontend
+- Keep full capability (CRUD, filters, preflight/automation hooks, structured errors) in the daemon, schema, and model-facing tools so every workflow can be driven conversationally.
+- Keep the default UI surface light: show only the 1–2 primary decisions in the default / simplified layout (e.g., *when it fires + what it does*). Put advanced knobs (`regex`, `where` fields, preflight commands, webhook secrets, timeouts) inside `<Disclosure>` (default-collapsed when unset) or gate them to the full layout mode.
 - Dependent fields must never sit flat and visible when their parent mode/toggle is off.
 - In `settings-schema.ts`, attach a declarative `condition: { key, equals }` (or `notEquals` / `in`) on every dependent key.
 - In custom React settings cards, wrap conditional blocks in `<Reveal open={...}>` (or `<HeightMorph>` when unmounting sensitive forms). Never hard-toggle height with bare `{open && <div/>}`.

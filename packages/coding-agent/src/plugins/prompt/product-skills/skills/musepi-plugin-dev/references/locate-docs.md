@@ -2,6 +2,8 @@
 
 **本表只在 MusePi 仓库 clone 内有效。** 发行包不带 `docs/`；在仓库外开发时改用运行时可观测的事实：`settings.schema` 的字段、`plugin_manager` 的 `list_plugins`、`~/.musepi/` 下的实际文件、`--help`。不要按这些路径去找文件，也不要声称读过读不到的文件。
 
+在仓内编辑任何目录前，先读根 `AGENTS.md` 以及目标目录就近的子包 `AGENTS.md` / `README.md`。
+
 | 任务 | 位置 |
 | --- | --- |
 | 插件 API 全貌、事件名、命令上下文 | `docs/extensions.md` |

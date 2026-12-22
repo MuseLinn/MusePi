@@ -44,7 +44,7 @@ export async function apply(ctx: PluginAPI, config?: Record<string, unknown>): P
 
 平铺 `pi.*` 只存在于 foreign 扩展（Pi/omp/Claude Code/Codex）的兼容适配面；MusePi 插件里没有它。
 
-纯声明式资源无需写入口代码：主题包可在清单 `musepi.themes` 声明零 JS 的 JSONC 主题与壁纸；插件包内嵌的 `skills/<name>/SKILL.md` 与 `commands/<name>.md` 由 `musepi-plugins` provider 自动发现，启停随插件生命周期联动，不必拷到用户目录。
+纯声明式资源无需写入口代码：主题包可在清单 `musepi.themes`（或兼容 Antigravity 的 `plugin.json` + `themes/*.json`）声明零 JS 的 JSONC 主题与壁纸；插件包内嵌的 `skills/<name>/SKILL.md` 与 `commands/<name>.md` 由 `musepi-plugins` provider 自动发现，启停随插件生命周期联动，不必拷到用户目录。
 
 ## 作用域
 

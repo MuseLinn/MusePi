@@ -12,8 +12,7 @@ GUI（Electron，可固定看板到桌面）+ 云端协作渲染。回答产品�
 
 ## 产品构成
 
-- **TUI/CLI**：`musepi` 命令启动终端会话；斜杠命令（`/board` 看板、`/theme`
-  创建/定制 GUI 主题与壁纸，走 `skill://theme`、`/pause` 暂停、`/steer` 转向、`/tasks` 任务、`/extensions` 扩展）。
+- **TUI/CLI**：`musepi` 命令启动终端会话；斜杠命令（`/board` 看板、`/pause` 暂停、`/steer` 转向、`/tasks` 任务、`/extensions` 扩展；`/theme` 创建/定制 GUI 主题与壁纸，走 `skill://theme`，TUI/ACP/GUI 通用）。
 - **桌面 GUI**（Electron）——daemon 架构：GUI 连 daemon
   （端口 8300）驱动会话；`musepi --gui` 或应用启动。
 - **看板（dashboard）**：widget 卡片墙——GUI 侧栏「看板」进入（画布随窗口自适应缩放 + ChromaGrid 组光效）；`board` 工具读写（list/get/schema/save，agent 可建板/加卡）；卡片可拖拽/缩放（网格 92×44、gutter 12）；组件即卡（无外框）。
@@ -26,21 +25,18 @@ GUI（Electron，可固定看板到桌面）+ 云端协作渲染。回答产品�
 - 主题：GUI 声明式主题与壁纸 `~/.musepi/agent/themes/gui/`（区别于 TUI 主题 `~/.musepi/agent/themes/`）
 - 技能：`~/.musepi/agent/skills/<name>/SKILL.md`（用户级，设置里可开关）；插件自带的技能/命令直接随插件包由宿主发现并联动启停，不再落盘到用户技能目录
 - 旧 Pi/omp 扩展：`~/.musepi/agent/extensions/<name>/index.ts`；MCP：`.mcp.json`
-- **预设（modes）**：`~/.musepi/modes/<id>.json` —— 命名预设 = 扩展工具集白名单
-  + 提示词区块 + settings 覆盖（内置 standard / minimal 模板首次访问自动生成）
-- 上下文：从 cwd 向上找 `AGENTS.md`（项目约定）
+- **预设（presets）**：`~/.musepi/presets/<id>.json`（旧目录 `~/.musepi/modes` 已停用且不再回退读取）——命名预设 = 插件行组合 + 提示词区块 + settings 覆盖（内置 standard / minimal 模板首次访问自动生成）
+- 上下文：从 cwd 向上找 `AGENTS.md`（仓内开发时优先读目标目录就近的子包 `AGENTS.md`）
 - 看板数据：`~/.musepi/boards/boards.json`（daemon 共享看板存储，GUI 同源）
 
 ## 常见问答要点
 
 - **给 MusePi 加功能/工具/命令/hook/插件（开发插件）**：读 `musepi-plugin-dev`
-  skill（`skill://musepi-plugin-dev`）——默认 MusePi 插件包、Cordis 原型、`plugin_manager` 安装、六种形态 + 文档路由表。
-- **预设（Work/Design/Minimal）是什么**：预设 = 扩展白名单 + 提示词区块
-  + settings 覆盖的组合（`~/.musepi/modes/<id>.json`；目录名是历史遗留，
-  语义就是预设）。GUI 欢迎页（输入框上方项目选择旁）chip 选择，创建会话时
+  skill（`skill://musepi-plugin-dev`）——默认交付 Cordis 插件包，用 `cordis_inspect` 查真实契约、`plugin_manager` 安装启用，按 references 路由表查细节。
+- **预设（Work/Design/Minimal）是什么**：预设 = 插件行组合 + 提示词区块
+  + settings 覆盖（Modes v2，存于 `~/.musepi/presets/<id>.json`；旧目录 `~/.musepi/modes` 已停用且不再回退读取）。GUI 欢迎页（输入框上方项目选择旁）chip 选择，创建会话时
   应用；TUI/CLI 用 `--preset <id>` 启动，会话内 `/preset` 查看当前预设；
-  设置 → 智能体 → 预设 管理（卡片面板，校验/删除；`presets.validate` 供
-  agent 自检）。极简模板 = `extensions: []` + promptComplete（固定提示词）+
+  设置 → 智能体 → 预设 管理（卡片面板，校验/删除；模型侧走 `list_presets` / `save_preset` / `validate_preset`，daemon RPC `presets.validate`）。极简模板 = `extensions: []` + promptComplete（固定提示词）+
   关压缩。
 - **扩展中心两个分类**：OMP Extension Packages（OMP 生态扩展包，`extensions:`
   设置/`--extension`）+ MusePi Plugins（自有 Cordis 插件系统：插件包 + manifest，

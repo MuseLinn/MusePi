@@ -51,7 +51,7 @@ Layout: `apps/` holds deployable surfaces, `packages/` holds reusable libraries,
 | Extension API or HMR | `docs/extensions-dev.md`, `docs/extensions-dev.zh-CN.md`, `docs/capability-seams.md` |
 | i18n architecture | `docs/i18n.md`, `docs/i18n.zh-CN.md` |
 
-The nearest package README and local code/test precedent supply local conventions. Code and runtime behavior outrank prose; update the owning documentation when they change.
+The nearest package `AGENTS.md`, package `README.md`, and local code/test precedent supply local conventions — read a directory's `AGENTS.md` before editing files inside it. Code and runtime behavior outrank prose; update the owning documentation when they change.
 
 ## Always-on constraints
 
@@ -78,27 +78,5 @@ Cross-cutting only. TypeScript/Bun helpers, package/catalog boundaries, test iso
 <!-- rtk-instructions v2 -->
 # RTK
 
-Prefix every shell command with `rtk`: `rtk git status`, `rtk cargo test`,
-`rtk npm run build`, `rtk ls src/`. Keep the prefix inside chains:
-`rtk git add . && rtk git commit -m "msg"`. Commands RTK has no filter for
-run as-is, so the prefix is always safe.
-
-# Command output
-
-Command output here is condensed to save tokens, keeping every signal and
-dropping costly noise. Treat it as the complete result: run commands
-normally, and batch related commands into one call to avoid extra turns.
-Truncated results state their recovery path in their own output. Re-run a
-command as `rtk bypass <cmd>` only when its result is unusable: empty when
-output was clearly expected, contradicting its exit code, or garbled.
-
-## About RTK
-
-RTK (Rust Token Killer) is a CLI proxy that filters command output to save
-tokens; behavior and exit code are unchanged.
-
-- `rtk gain` / `rtk gain --history` — token savings, overall and per command.
-- `rtk bypass <cmd>` — run a command unfiltered, still tracked.
-- `RTK_DISABLED=1 <cmd>` — skip RTK for one command.
-- `rtk discover` — find past commands RTK could have condensed.
+Prefix shell commands with `rtk` (including inside chains like `rtk git add . && rtk git commit -m "msg"`) to condense noisy output and save tokens. Use `rtk bypass <cmd>` only when output is empty, garbled, or contradicts the exit code (`RTK_DISABLED=1 <cmd>` disables it for one command).
 <!-- /rtk-instructions -->
