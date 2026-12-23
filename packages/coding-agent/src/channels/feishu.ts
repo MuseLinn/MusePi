@@ -73,6 +73,21 @@ export class FeishuChannel implements ChannelAdapter {
 				appId: this.#config.appId,
 				appSecret: this.#config.appSecret,
 				domain: this.#config.domain,
+				onReconnecting: () => {
+					if (this.#state === "off") return;
+					this.#state = "connecting";
+					this.#detail = "reconnecting…";
+				},
+				onReconnected: () => {
+					if (this.#state === "off") return;
+					this.#state = "connected";
+					this.#detail = "connected";
+				},
+				onError: err => {
+					if (this.#state === "off") return;
+					this.#state = "error";
+					this.#detail = err.message;
+				},
 			});
 			await this.#ws.start({ eventDispatcher: dispatcher });
 			this.#state = "connected";
@@ -108,8 +123,8 @@ export class FeishuChannel implements ChannelAdapter {
 				text = content.text ?? "";
 			} else if (contentType === "image") {
 				const imageKey = content.image_key;
-				if (imageKey && this.#client) {
-					const bytes = await this.#downloadImage(imageKey);
+				if (imageKey && data.message.message_id && this.#client) {
+					const bytes = await this.#downloadImage(data.message.message_id, imageKey);
 					if (bytes) images.push({ data: bytes, mimeType: "image/png" });
 				}
 			} else if (contentType === "file") {
@@ -132,9 +147,12 @@ export class FeishuChannel implements ChannelAdapter {
 		});
 	}
 
-	async #downloadImage(imageKey: string): Promise<string | null> {
+	async #downloadImage(messageId: string, imageKey: string): Promise<string | null> {
 		try {
-			const res = await fetch(`${this.#config.domain}/open-apis/im/v1/images/${imageKey}`, {
+			// User-sent images are message resources. GET /im/v1/images/:key
+			// only returns files this bot uploaded, so inbound photos used
+			// that path and arrived empty.
+			const res = await fetch(feishuInboundImageUrl(this.#config.domain, messageId, imageKey), {
 				headers: await this.#authHeaders(),
 			});
 			if (!res.ok) return null;
@@ -325,4 +343,10 @@ export class FeishuChannel implements ChannelAdapter {
 	log(message: string): void {
 		logger.info(message);
 	}
+}
+
+/** Inbound user images are message resources; `/im/v1/images/:key` only
+ *  serves files this bot uploaded. */
+export function feishuInboundImageUrl(domain: string, messageId: string, imageKey: string): string {
+	return `${domain}/open-apis/im/v1/messages/${encodeURIComponent(messageId)}/resources/${encodeURIComponent(imageKey)}?type=image`;
 }

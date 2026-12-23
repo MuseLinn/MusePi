@@ -1,11 +1,17 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { saveChannelBindings } from "../src/channels/bindings";
 import { chunkText } from "../src/channels/chunk";
 import { DiscordChannel } from "../src/channels/discord";
+import { feishuInboundImageUrl } from "../src/channels/feishu";
 import { ChannelCommandHandler, type ChannelOps, channelFailureText } from "../src/channels/handler";
 import { HuaweiTodayChannel } from "../src/channels/huawei-today";
 import { ChannelRegistry } from "../src/channels/registry";
 import { TelegramChannel, toTelegramHtml } from "../src/channels/telegram";
 import type { ChannelAdapter, ChannelHost, ChannelKind } from "../src/channels/types";
+import { WechatChannel } from "../src/channels/wechat";
 
 function mockOps(): ChannelOps & {
 	sent: { sessionId: string; text: string; images?: { data: string; mimeType: string }[] }[];
@@ -129,6 +135,17 @@ describe("channel command handler", () => {
 		expect(texts.at(-1)).toBe("No session to stop.");
 	});
 
+	it("drops the bot's own messages and redelivered copies of the same message id", async () => {
+		const ops = mockOps();
+		const h = new ChannelCommandHandler(ops, async () => {});
+		await h.handleIncoming("telegram", "u-1", "/switch s1");
+		await h.handleIncoming("telegram", "u-1", "loop", undefined, { fromSelf: true, messageId: "m-self" });
+		expect(ops.sent).toEqual([]);
+		await h.handleIncoming("telegram", "u-1", "once", undefined, { messageId: "m-1" });
+		await h.handleIncoming("telegram", "u-1", "once", undefined, { messageId: "m-1" });
+		expect(ops.sent).toEqual([{ sessionId: "s1", text: "once" }]);
+	});
+
 	it("forwards image attachments to the bound session", async () => {
 		const ops = mockOps();
 		const h = new ChannelCommandHandler(ops, async () => {});
@@ -236,6 +253,18 @@ describe("channel registry", () => {
 		expect(after.config.token).toBeUndefined();
 	});
 
+	it("writes channels.json owner-only so bot tokens are not world-readable", () => {
+		const dir = mkdtempSync(join(tmpdir(), "musepi-channels-"));
+		const configPath = join(dir, "channels.json");
+		const registry = new ChannelRegistry({
+			configPath,
+			host: { handleIncoming: async () => {} },
+			factories: { telegram: () => new FakeAdapter("telegram") },
+		});
+		registry.configure("telegram", { token: "secret-bot-token" });
+		expect(statSync(configPath).mode & 0o777).toBe(0o600);
+	});
+
 	it("persists botId ownership across configure/start and clears it on unlink", async () => {
 		const fake = new FakeAdapter("feishu");
 		const host: ChannelHost = { handleIncoming: async () => {} };
@@ -276,6 +305,15 @@ describe("channel registry", () => {
 	});
 });
 
+describe("channel binding persistence", () => {
+	it("writes channel-bindings.json owner-only", () => {
+		const dir = mkdtempSync(join(tmpdir(), "musepi-channel-bindings-"));
+		const path = join(dir, "channel-bindings.json");
+		saveChannelBindings(path, { bindings: { "telegram:u-1": "s1" } });
+		expect(statSync(path).mode & 0o777).toBe(0o600);
+	});
+});
+
 describe("telegram channel adaptation", () => {
 	it("renders markdown to Telegram HTML and escapes markup", () => {
 		expect(toTelegramHtml("a < b & c > d")).toBe("a &lt; b &amp; c &gt; d");
@@ -303,6 +341,24 @@ describe("telegram channel adaptation", () => {
 			expect(calls.some(x => x.url.includes("sendChatAction") && x.fields?.includes("action"))).toBe(true);
 			await c.stopTyping("42");
 			await c.stop();
+		} finally {
+			globalThis.fetch = original;
+		}
+	});
+
+	it("refuses to report connected when getMe rejects the bot token", async () => {
+		const original = globalThis.fetch;
+		globalThis.fetch = (async (url: unknown) => {
+			if (String(url).includes("/getMe")) {
+				return new Response(JSON.stringify({ ok: false, description: "Unauthorized" }), { status: 401 });
+			}
+			return new Response(JSON.stringify({ ok: true, result: [] }), { status: 200 });
+		}) as typeof fetch;
+		try {
+			const c = new TelegramChannel();
+			await c.configure({ token: "bad" });
+			await expect(c.start()).rejects.toThrow(/getMe/);
+			expect(c.status().state).toBe("error");
 		} finally {
 			globalThis.fetch = original;
 		}
@@ -437,6 +493,87 @@ describe("discord channel adaptation", () => {
 			expect(sent.join("").length).toBeGreaterThan(4000);
 			for (const s of sent) expect(s.length).toBeLessThanOrEqual(2000);
 		} finally {
+			globalThis.fetch = original;
+		}
+	});
+
+	it("waits out a 429 and retries the same JSON send", async () => {
+		const original = globalThis.fetch;
+		let posts = 0;
+		globalThis.fetch = (async () => {
+			posts++;
+			if (posts === 1) {
+				return new Response(JSON.stringify({ retry_after: 0.01 }), {
+					status: 429,
+					headers: { "retry-after": "0.01" },
+				});
+			}
+			return new Response("{}", { status: 200 });
+		}) as unknown as typeof fetch;
+		try {
+			await withDiscord(async c => {
+				await c.send({ to: "c1", text: "hello" });
+			});
+			expect(posts).toBe(2);
+		} finally {
+			globalThis.fetch = original;
+		}
+	});
+});
+
+describe("feishu inbound images", () => {
+	it("downloads user images as message resources, not bot-uploaded image keys", () => {
+		expect(feishuInboundImageUrl("https://open.feishu.cn", "om_1", "img_2")).toBe(
+			"https://open.feishu.cn/open-apis/im/v1/messages/om_1/resources/img_2?type=image",
+		);
+	});
+});
+
+describe("wechat inbound metadata", () => {
+	it("forwards message id and sender so replies can quote and skip the bot's own messages", async () => {
+		const original = globalThis.fetch;
+		let polls = 0;
+		globalThis.fetch = (async (url: unknown) => {
+			const href = String(url);
+			if (href.includes("/getupdates")) {
+				polls++;
+				if (polls === 1) {
+					return new Response(
+						JSON.stringify({
+							ret: 0,
+							buf: "next",
+							messages: [
+								{
+									message_id: "wx-9",
+									from_user_id: "user-1",
+									item_list: [{ type: 1, text_item: { text: "hello" } }],
+								},
+							],
+						}),
+						{ status: 200 },
+					);
+				}
+				return new Response(JSON.stringify({ ret: 0, buf: "next", messages: [] }), { status: 200 });
+			}
+			return new Response("{}", { status: 200 });
+		}) as typeof fetch;
+		const seen: { text: string; messageId?: string; senderId?: string }[] = [];
+		const channel = new WechatChannel();
+		channel.attach({
+			handleIncoming: async (_kind, _from, text, _images, meta) => {
+				seen.push({ text, messageId: meta?.messageId, senderId: meta?.senderId });
+			},
+		});
+		try {
+			await channel.configure({ token: "bot-token" });
+			await channel.start();
+			const deadline = Date.now() + 2_000;
+			while (seen.length === 0 && Date.now() < deadline) {
+				await new Promise(resolve => setTimeout(resolve, 20));
+			}
+			expect(seen).toEqual([{ text: "hello", messageId: "wx-9", senderId: "user-1" }]);
+		} finally {
+			await channel.stop();
 			globalThis.fetch = original;
 		}
 	});
