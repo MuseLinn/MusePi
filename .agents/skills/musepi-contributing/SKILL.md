@@ -29,7 +29,7 @@ release 模板与硬性规范，供 agent 代表用户起草与执行提交流�
 1. **PR body 必须包含用户本人写的一句话**（解释改了什么、为什么）——生成的
    摘要/粘贴的 agent 记录/纯 checklist 都不满足。提交前向用户要这一句。
 2. **PR 三段式 + checklist**：`## What` / `## Why`（关联 issue 用 `fixes #N`）/
-   `## Testing`；勾选 `bun check` 通过、本地实测、用户可见变更更新 CHANGELOG。
+   `## Testing`；勾选 `bun check` 通过、本地实测、用户可见变更更新 CHANGELOG。大段验证报告、前后截图或性能表改用 GitHub PR Artifacts（`ui-walkthrough` / `benchmarks` / `verification-report`，禁原样贴私人聊天记录），见 `.agents/rules/git.md`。
 3. **不要为即将自己实现的工作开 issue**——维护者可能并行抢做。
 4. **major/跨包改动先讨论**（Discord/issue），不要直接大 PR。
 5. **AI 辅助提交四约束**：限范围拒绝无关改动、逐文件 review 并理解行为、
