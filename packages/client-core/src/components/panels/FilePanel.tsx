@@ -1,10 +1,11 @@
 import type { WorkspaceEntry } from "@musepi/pi-wire";
 import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import type { SessionClient } from "../../lib/client";
 import { type FilePreviewResult, readFilePreview, releaseFilePreview } from "../../lib/file-preview";
+import { useListWindow } from "../../lib/use-list-window";
 import { ConfirmDialog } from "../shell/ConfirmDialog";
 import { FilePreviewBody } from "./FilePreviewBody";
 
@@ -43,6 +44,9 @@ export function FilePanel({ client, cwd, readOnly }: FilePanelProps): ReactNode 
 	const [pendingDelete, setPendingDelete] = useState<WorkspaceEntry | null>(null);
 
 	const workspaceRoot = cwd ?? rootPath;
+	const treeRef = useRef<HTMLDivElement | null>(null);
+	const flatRows = useMemo(() => flattenVisible(tree), [tree]);
+	const treeWindow = useListWindow(treeRef, flatRows.length, 28);
 
 	const load = useCallback(async (): Promise<void> => {
 		try {
@@ -167,16 +171,17 @@ export function FilePanel({ client, cwd, readOnly }: FilePanelProps): ReactNode 
 				</div>
 			)}
 			<div className="sh-files-body" data-selected={selected !== null ? "true" : undefined}>
-				<div className="sh-files-tree">
+				<div className="sh-files-tree" ref={treeRef}>
 					{tree === null ? (
 						<p className="sh-panel-state">{t("settings.loading2")}</p>
 					) : (
 						<ul className="sh-tree">
-							{tree.map(node => (
+							{treeWindow.padTop > 0 && <li aria-hidden style={{ height: treeWindow.padTop }} />}
+							{flatRows.slice(treeWindow.start, treeWindow.end).map(({ node, depth }) => (
 								<TreeRow
 									key={node.path}
 									node={node}
-									depth={0}
+									depth={depth}
 									selected={selected?.path === node.path}
 									onToggle={(n: TreeNode) => setTree(current => setExpanded(current, n.path))}
 									onOpen={openFile}
@@ -194,6 +199,7 @@ export function FilePanel({ client, cwd, readOnly }: FilePanelProps): ReactNode 
 									onDelete={del}
 								/>
 							))}
+							{treeWindow.padBottom > 0 && <li aria-hidden style={{ height: treeWindow.padBottom }} />}
 						</ul>
 					)}
 				</div>
@@ -351,31 +357,18 @@ function TreeRow({
 					</button>
 				</span>
 			)}
-			{node.children !== null && node.expanded && node.children.length > 0 && (
-				<ul className="sh-tree">
-					{node.children.map(child => (
-						<TreeRow
-							key={child.path}
-							node={child}
-							depth={depth + 1}
-							selected={selected}
-							onToggle={onToggle}
-							onOpen={onOpen}
-							readOnly={readOnly}
-							busy={busy}
-							renaming={renaming}
-							renameValue={renameValue}
-							onRenameValue={onRenameValue}
-							onRenameStart={onRenameStart}
-							onRenameCancel={onRenameCancel}
-							onRenameCommit={onRenameCommit}
-							onDelete={onDelete}
-						/>
-					))}
-				</ul>
-			)}
 		</li>
 	);
+}
+
+function flattenVisible(nodes: TreeNode[] | null, depth = 0): Array<{ node: TreeNode; depth: number }> {
+	if (nodes === null) return [];
+	const out: Array<{ node: TreeNode; depth: number }> = [];
+	for (const node of nodes) {
+		out.push({ node, depth });
+		if (node.children !== null && node.expanded) out.push(...flattenVisible(node.children, depth + 1));
+	}
+	return out;
 }
 
 function buildTree(entries: WorkspaceEntry[]): TreeNode[] {

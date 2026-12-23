@@ -8714,6 +8714,12 @@ button.traj-error-note:hover {
 	gap: 6px;
 }
 
+.gui-pr-window {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
 .gui-pr-list-row {
 	border: 1px solid var(--color-border);
 	background: var(--color-surface, transparent);
