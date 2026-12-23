@@ -11,6 +11,7 @@ interface ChannelInfo {
 	state: string;
 	detail?: string;
 	botId?: string;
+	capability?: "chat" | "push-only";
 	config: Record<string, unknown>;
 }
 
@@ -19,6 +20,15 @@ interface ChannelPlugin {
 	label: string;
 	origin: string;
 	registered: boolean;
+	capability?: "chat" | "push-only";
+	description?: string;
+}
+
+interface PairingRequest {
+	kind: string;
+	senderId: string;
+	code: string;
+	expiresAt: number;
 }
 
 const CHANNEL_NAMES: Record<string, string> = {
@@ -69,6 +79,7 @@ export function BotChannelsPane({
 	const { confirm } = useConfirm();
 	const [channels, setChannels] = useState<ChannelInfo[] | null>(null);
 	const [plugins, setPlugins] = useState<ChannelPlugin[] | null>(null);
+	const [pairing, setPairing] = useState<PairingRequest[]>([]);
 	const [error, setError] = useState(false);
 	const [expandedKind, setExpandedKind] = useState<string | null>(null);
 	const [configDraft, setConfigDraft] = useState<Record<string, string>>({});
@@ -77,12 +88,14 @@ export function BotChannelsPane({
 
 	const refresh = useCallback(async (): Promise<void> => {
 		try {
-			const [list, pluginList] = await Promise.all([
+			const [list, pluginList, pending] = await Promise.all([
 				rpc.request<ChannelInfo[]>("channels.list", {}),
 				rpc.request<ChannelPlugin[]>("channels.plugins", {}).catch(() => null),
+				rpc.request<PairingRequest[]>("channels.pairing.list", {}).catch(() => []),
 			]);
 			setChannels(list);
 			if (pluginList) setPlugins(pluginList);
+			setPairing(Array.isArray(pending) ? pending : []);
 			setError(false);
 		} catch {
 			setError(true);
@@ -106,17 +119,28 @@ export function BotChannelsPane({
 		feishu: [
 			{ key: "appId", label: t("App ID"), secret: false },
 			{ key: "appSecret", label: t("App Secret"), secret: true },
+			{ key: "allowFrom", label: t("Allowed sender IDs (optional)"), secret: false, optional: true },
 		],
 		lark: [
 			{ key: "appId", label: t("App ID"), secret: false },
 			{ key: "appSecret", label: t("App Secret"), secret: true },
+			{ key: "allowFrom", label: t("Allowed sender IDs (optional)"), secret: false, optional: true },
 		],
-		wechat: [{ key: "token", label: t("Token (optional — QR login if empty)"), secret: true, optional: true }],
-		telegram: [{ key: "token", label: t("Bot token (from @BotFather)"), secret: true }],
-		discord: [{ key: "token", label: t("Bot token"), secret: true }],
+		wechat: [
+			{ key: "token", label: t("Token (optional — QR login if empty)"), secret: true, optional: true },
+			{ key: "allowFrom", label: t("Allowed sender IDs (optional)"), secret: false, optional: true },
+		],
+		telegram: [
+			{ key: "token", label: t("Bot token (from @BotFather)"), secret: true },
+			{ key: "allowFrom", label: t("Allowed sender IDs (optional)"), secret: false, optional: true },
+		],
+		discord: [
+			{ key: "token", label: t("Bot token"), secret: true },
+			{ key: "allowFrom", label: t("Allowed sender IDs (optional)"), secret: false, optional: true },
+		],
 		"huawei-today": [
-			{ key: "apiKey", label: t("PERSONAL-API-KEY"), secret: true },
-			{ key: "uid", label: t("PERSONAL-UID"), secret: false },
+			{ key: "authCode", label: t("负一屏 authCode"), secret: true },
+			{ key: "apiUrl", label: t("Upload URL (optional)"), secret: false, optional: true },
 		],
 	};
 
@@ -204,6 +228,27 @@ export function BotChannelsPane({
 			<p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
 				{t("agents.botChannelsDesc", { name: botName })}
 			</p>
+			{pairing.length > 0 ? (
+				<div className="gui-collab-channel-message">
+					<strong>{t("Pending IM pairing")}</strong>
+					{pairing.map(item => (
+						<p key={`${item.kind}:${item.code}`}>
+							{item.kind} · {item.senderId} · {item.code}{" "}
+							<button
+								type="button"
+								className="gui-btn gui-btn-sm"
+								onClick={() =>
+									void rpc
+										.request("channels.pairing.approve", { kind: item.kind, code: item.code })
+										.then(() => refresh())
+								}
+							>
+								{t("Approve pairing")}
+							</button>
+						</p>
+					))}
+				</div>
+			) : null}
 			{error ? (
 				<div className="gui-collab-channel-message" role="alert">
 					<Icon name="error-warning" className="h-4 w-4" />
@@ -226,7 +271,9 @@ export function BotChannelsPane({
 			) : (
 				<ul className="gui-collab-bots">
 					{channels.map(c => {
-						const label = plugins?.find(p => p.kind === c.kind)?.label ?? CHANNEL_NAMES[c.kind] ?? c.kind;
+						const plugin = plugins?.find(p => p.kind === c.kind);
+						const label = plugin?.label ?? CHANNEL_NAMES[c.kind] ?? c.kind;
+						const pushOnly = (c.capability ?? plugin?.capability) === "push-only";
 						const on = c.state === "connected" || c.state === "connecting" || c.state === "waiting_scan";
 						const ownedHere = c.botId === botId;
 						const ownedElsewhere = Boolean(c.botId && c.botId !== botId);
@@ -264,7 +311,9 @@ export function BotChannelsPane({
 												<span className="gui-collab-dot" aria-hidden="true" />
 											) : null}
 										</div>
-										<div className="gui-collab-bot-status">{statusLine}</div>
+										<div className="gui-collab-bot-status">
+											{pushOnly ? `${t("Push-only")} · ${statusLine}` : statusLine}
+										</div>
 									</div>
 									{on && ownedHere ? (
 										<div className="gui-collab-bot-actions">

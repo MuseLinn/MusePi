@@ -103,9 +103,11 @@ export class FeishuChannel implements ChannelAdapter {
 		message?: {
 			message_id?: string;
 			chat_id?: string;
+			chat_type?: string;
 			message_type?: string;
 			content?: string;
 			create_time?: string;
+			mentions?: { id?: { open_id?: string }; name?: string }[];
 		};
 		sender?: { sender_id?: { open_id?: string }; sender_type?: string };
 	}): Promise<void> {
@@ -137,6 +139,7 @@ export class FeishuChannel implements ChannelAdapter {
 			text = data.message?.content ?? "";
 		}
 		if (!text.trim() && images.length === 0) return;
+		const chatType = data.message.chat_type === "group" ? "group" : "dm";
 		await this.#onMessage?.(this.kind, chatId, text, images.length > 0 ? images : undefined, {
 			messageId: data.message.message_id,
 			...(data.sender?.sender_id?.open_id ? { senderId: data.sender.sender_id.open_id } : {}),
@@ -144,6 +147,8 @@ export class FeishuChannel implements ChannelAdapter {
 			...(data.message.create_time && Number.isFinite(Number(data.message.create_time))
 				? { at: Number(data.message.create_time) }
 				: {}),
+			chatType,
+			mentioned: chatType === "dm" ? true : (data.message.mentions?.length ?? 0) > 0,
 		});
 	}
 

@@ -309,6 +309,8 @@ export class WechatChannel implements ChannelAdapter {
 				senderId: m.from_user_id,
 				...(this.#botId && m.from_user_id === this.#botId ? { fromSelf: true } : {}),
 				...(typeof m.create_time_ms === "number" ? { at: m.create_time_ms } : {}),
+				chatType: "dm",
+				mentioned: true,
 			}).catch(() => {});
 		}
 	}

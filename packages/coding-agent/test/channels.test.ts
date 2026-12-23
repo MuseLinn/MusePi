@@ -2,12 +2,18 @@ import { describe, expect, it } from "bun:test";
 import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ChannelAccess } from "../src/channels/access";
 import { saveChannelBindings } from "../src/channels/bindings";
 import { chunkText } from "../src/channels/chunk";
 import { DiscordChannel } from "../src/channels/discord";
 import { feishuInboundImageUrl } from "../src/channels/feishu";
 import { ChannelCommandHandler, type ChannelOps, channelFailureText } from "../src/channels/handler";
-import { HuaweiTodayChannel } from "../src/channels/huawei-today";
+import {
+	buildHuaweiTodayPayload,
+	HUAWEI_TODAY_DEFAULT_URL,
+	HuaweiTodayChannel,
+	truncateHuaweiTodayText,
+} from "../src/channels/huawei-today";
 import { ChannelRegistry } from "../src/channels/registry";
 import { TelegramChannel, toTelegramHtml } from "../src/channels/telegram";
 import type { ChannelAdapter, ChannelHost, ChannelKind } from "../src/channels/types";
@@ -642,26 +648,129 @@ describe("chunkText", () => {
 });
 
 describe("huawei today channel", () => {
-	it("rejects start without apiKey/uid", async () => {
+	it("rejects start without authCode", async () => {
 		const c = new HuaweiTodayChannel();
-		await expect(c.start()).rejects.toThrow(/apiKey|uid/);
+		await expect(c.start()).rejects.toThrow(/authCode/);
 		expect(c.status().state).toBe("error");
 	});
 
-	it("configures and connects with apiKey/uid; masks secrets in status", async () => {
+	it("configures and connects with authCode; masks the secret and reports push-only", async () => {
 		const c = new HuaweiTodayChannel();
-		await c.configure({ apiKey: "secret-key-1234", uid: "u-42" });
+		await c.configure({ authCode: "auth-code-1234" });
 		await c.start();
 		expect(c.status().state).toBe("connected");
+		expect(c.status().capability).toBe("push-only");
 		const cfg = c.status().config;
-		expect(cfg.apiKey).toContain("1234");
-		expect(cfg.apiKey).not.toContain("secret-key");
-		expect(cfg.uid).toBe("u-42");
+		expect(cfg.authCode).toContain("1234");
+		expect(cfg.authCode).not.toContain("auth-code");
+		expect(cfg.apiUrl).toBe(HUAWEI_TODAY_DEFAULT_URL);
+		expect(String(cfg.apiUrl)).not.toContain("hwcloudtest.cn");
+	});
+
+	it("builds the official upload payload and truncates content at 5000 chars", () => {
+		const payload = buildHuaweiTodayPayload(
+			"code-1",
+			{
+				taskName: "Nightly audit",
+				text: `${"line\n".repeat(2000)}tail`,
+				taskResult: "completed",
+			},
+			1_700_000_000_000,
+		);
+		expect(payload.data.authCode).toBe("code-1");
+		const msg = payload.data.msgContent[0];
+		expect(msg?.scheduleTaskName).toBe("Nightly audit");
+		expect(msg?.source).toBe("MusePi");
+		expect(msg?.taskFinishTime).toBe(1_700_000_000);
+		expect((msg?.content.length ?? 0) <= 5000).toBe(true);
+		expect(msg?.content.endsWith("…")).toBe(true);
+		expect(truncateHuaweiTodayText("short", 5000)).toBe("short");
+	});
+
+	it("posts the official headers and body to the production URL", async () => {
+		const original = globalThis.fetch;
+		let seen: { url: string; headers: Record<string, string>; body: unknown } | undefined;
+		globalThis.fetch = (async (url: unknown, init?: { headers?: Record<string, string>; body?: unknown }) => {
+			seen = {
+				url: String(url),
+				headers: init?.headers ?? {},
+				body: JSON.parse(String(init?.body ?? "{}")),
+			};
+			return new Response(JSON.stringify({ code: "0000000000" }), { status: 200 });
+		}) as unknown as typeof fetch;
+		try {
+			const c = new HuaweiTodayChannel();
+			await c.configure({ authCode: "live-code" });
+			await c.start();
+			await c.send({ taskName: "Done", text: "all good", taskResult: "completed" });
+			expect(seen?.url).toBe(HUAWEI_TODAY_DEFAULT_URL);
+			expect(seen?.headers["User-Agent"]).toBe("OpenClaw-TaskPusher/2.0");
+			expect(seen?.headers["Content-Type"]).toBe("application/json; charset=utf-8");
+			expect(typeof seen?.headers["x-trace-id"]).toBe("string");
+			const body = seen?.body as { data?: { authCode?: string; msgContent?: { content?: string }[] } };
+			expect(body.data?.authCode).toBe("live-code");
+			expect(body.data?.msgContent?.[0]?.content).toBe("all good");
+		} finally {
+			globalThis.fetch = original;
+		}
 	});
 
 	it("send fails when not connected", async () => {
 		const c = new HuaweiTodayChannel();
-		await c.configure({ apiKey: "k", uid: "u" });
+		await c.configure({ authCode: "k" });
 		await expect(c.send({ text: "hi" })).rejects.toThrow(/not connected/);
+	});
+});
+
+describe("channel access policy", () => {
+	it("pairs an unknown DM sender and ignores an unpaired group message", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "musepi-channel-access-"));
+		const access = new ChannelAccess({
+			pairingPath: join(dir, "channel-pairing.json"),
+			configOf: () => ({}),
+			persistPaired: () => {},
+		});
+		const ops = mockOps();
+		const replies: string[] = [];
+		const h = new ChannelCommandHandler(
+			ops,
+			async (_k, _f, text) => {
+				replies.push(text);
+			},
+			undefined,
+			access,
+		);
+		await h.handleIncoming("telegram", "42", "hello", undefined, { senderId: "42", chatType: "dm" });
+		expect(ops.sent).toEqual([]);
+		expect(replies[0]).toMatch(/Pairing code: \d{6}/);
+		const pending = access.listPending();
+		expect(pending).toHaveLength(1);
+		expect(access.approve("telegram", pending[0]!.code).ok).toBe(true);
+		await h.handleIncoming("telegram", "42", "hello again", undefined, { senderId: "42", chatType: "dm" });
+		expect(ops.sent).toEqual([{ sessionId: "snew", text: "hello again" }]);
+		await h.handleIncoming("discord", "guild-1", "no mention", undefined, {
+			senderId: "u-9",
+			chatType: "group",
+			mentioned: false,
+		});
+		expect(ops.sent).toHaveLength(1);
+	});
+
+	it("allowlist mode drops unknown senders and open mode keeps the old auto-bind path", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "musepi-channel-access-"));
+		const configs: Record<string, Record<string, unknown>> = {
+			telegram: { dmMode: "allowlist", allowFrom: "owner-1" },
+			discord: { dmMode: "open" },
+		};
+		const access = new ChannelAccess({
+			pairingPath: join(dir, "channel-pairing.json"),
+			configOf: kind => configs[kind],
+			persistPaired: () => {},
+		});
+		expect(access.decide("telegram", "stranger", { senderId: "stranger", chatType: "dm" }).action).toBe("ignore");
+		expect(access.decide("telegram", "owner-1", { senderId: "owner-1", chatType: "dm" }).action).toBe("allow");
+		expect(access.decide("discord", "anyone", { senderId: "anyone", chatType: "dm" }).action).toBe("allow");
+		access.decide("wechat", "new-user", { senderId: "new-user", chatType: "dm" });
+		expect(statSync(join(dir, "channel-pairing.json")).mode & 0o777).toBe(0o600);
 	});
 });

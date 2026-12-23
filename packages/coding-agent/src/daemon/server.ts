@@ -77,6 +77,7 @@ import { AsyncJobManager } from "../async/job-manager";
 import { transcriptHasBegun } from "../bots/opening";
 import { reset as resetCapabilities } from "../capability";
 import {
+	ChannelAccess,
 	ChannelCommandHandler,
 	type ChannelKind,
 	ChannelRegistry,
@@ -1754,6 +1755,25 @@ export class DaemonServer {
 		this.#startExtensionWatcher();
 		// Bot/notification channels (CollabDialog "use bot channel" + task
 		// completion pushes). Persisted config lives in the daemon dir.
+		this.#channelAccess = new ChannelAccess({
+			pairingPath: path.join(SOCKET_DIR, "channel-pairing.json"),
+			configOf: kind => {
+				try {
+					const parsed: unknown = JSON.parse(fs.readFileSync(path.join(SOCKET_DIR, "channels.json"), "utf8"));
+					if (!Array.isArray(parsed)) return undefined;
+					const row = parsed.find(
+						(item): item is { kind: string; config?: Record<string, unknown> } =>
+							!!item && typeof item === "object" && (item as { kind?: unknown }).kind === kind,
+					);
+					return row?.config;
+				} catch {
+					return undefined;
+				}
+			},
+			persistPaired: (kind, pairedFrom) => {
+				this.#channels.configure(kind as ChannelKind, { pairedFrom });
+			},
+		});
 		const handler = new ChannelCommandHandler(
 			{
 				listSessions: async () => {
@@ -1797,6 +1817,7 @@ export class DaemonServer {
 				load: () => loadChannelBindings(path.join(SOCKET_DIR, "channel-bindings.json")),
 				save: snapshot => saveChannelBindings(path.join(SOCKET_DIR, "channel-bindings.json"), snapshot),
 			},
+			this.#channelAccess,
 		);
 		this.#channelHandler = handler;
 		this.#channels = new ChannelRegistry({
@@ -1805,16 +1826,18 @@ export class DaemonServer {
 			// triggers, then routed through the command handler as before.
 			host: {
 				handleIncoming: async (kind, from, text, images, meta) => {
-					schedule.noteChannelMessage({
-						channel: kind,
-						chatId: from,
-						text,
-						...(meta?.senderId ? { sender: meta.senderId } : {}),
-						...(meta?.senderName ? { senderName: meta.senderName } : {}),
-						...(meta?.messageId ? { messageId: meta.messageId } : {}),
-						...(meta?.fromSelf ? { fromSelf: true } : {}),
-						...(meta?.at !== undefined ? { at: meta.at } : {}),
-					});
+					if (this.#channelAccess.decide(kind, from, meta).action === "allow") {
+						schedule.noteChannelMessage({
+							channel: kind,
+							chatId: from,
+							text,
+							...(meta?.senderId ? { sender: meta.senderId } : {}),
+							...(meta?.senderName ? { senderName: meta.senderName } : {}),
+							...(meta?.messageId ? { messageId: meta.messageId } : {}),
+							...(meta?.fromSelf ? { fromSelf: true } : {}),
+							...(meta?.at !== undefined ? { at: meta.at } : {}),
+						});
+					}
 					await handler.handleIncoming(kind, from, text, images, meta);
 				},
 			},
@@ -1949,6 +1972,8 @@ export class DaemonServer {
 
 	/** Bot/notification channels (wechat/discord/huawei-today…). */
 	#channels: ChannelRegistry;
+	/** Owner allowlist / DM pairing for inbound IM. */
+	#channelAccess: ChannelAccess;
 	/** Command router reference — reply routing + typing target lookup. */
 	#channelHandler: ChannelCommandHandler;
 	/** Sessions with an active channel typing indicator (started when a
@@ -6405,6 +6430,14 @@ export class DaemonServer {
 			case "channels.stop": {
 				const p = (params ?? {}) as { kind: string };
 				return this.#channels.stop(p.kind as ChannelKind);
+			}
+			case "channels.pairing.list": {
+				return this.#channelAccess.listPending();
+			}
+			case "channels.pairing.approve": {
+				const p = (params ?? {}) as { kind?: string; code?: string };
+				if (!p.kind || !p.code) throw new Error("channels.pairing.approve needs kind and code");
+				return this.#channelAccess.approve(p.kind, p.code);
 			}
 			case "channels.unlink": {
 				// 解绑: stop + drop persisted config/credentials (GUI confirm

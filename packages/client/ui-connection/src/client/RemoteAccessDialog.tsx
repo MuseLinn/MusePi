@@ -525,20 +525,31 @@ export function RemoteAccessDialog({
 	};
 
 	const channelFields: Record<string, { key: string; label: string; secret: boolean; optional?: boolean }[]> = {
-		discord: [{ key: "token", label: t("Bot token"), secret: true }],
-		wechat: [{ key: "token", label: t("Token (optional — QR login if empty)"), secret: true, optional: true }],
-		"huawei-today": [
-			{ key: "apiKey", label: t("PERSONAL-API-KEY"), secret: true },
-			{ key: "uid", label: t("PERSONAL-UID"), secret: false },
+		discord: [
+			{ key: "token", label: t("Bot token"), secret: true },
+			{ key: "allowFrom", label: t("Allowed sender IDs (optional)"), secret: false, optional: true },
 		],
-		telegram: [{ key: "token", label: t("Bot token (from @BotFather)"), secret: true }],
+		wechat: [
+			{ key: "token", label: t("Token (optional — QR login if empty)"), secret: true, optional: true },
+			{ key: "allowFrom", label: t("Allowed sender IDs (optional)"), secret: false, optional: true },
+		],
+		"huawei-today": [
+			{ key: "authCode", label: t("负一屏 authCode"), secret: true },
+			{ key: "apiUrl", label: t("Upload URL (optional)"), secret: false, optional: true },
+		],
+		telegram: [
+			{ key: "token", label: t("Bot token (from @BotFather)"), secret: true },
+			{ key: "allowFrom", label: t("Allowed sender IDs (optional)"), secret: false, optional: true },
+		],
 		feishu: [
 			{ key: "appId", label: t("App ID"), secret: false },
 			{ key: "appSecret", label: t("App Secret"), secret: true },
+			{ key: "allowFrom", label: t("Allowed sender IDs (optional)"), secret: false, optional: true },
 		],
 		lark: [
 			{ key: "appId", label: t("App ID"), secret: false },
 			{ key: "appSecret", label: t("App Secret"), secret: true },
+			{ key: "allowFrom", label: t("Allowed sender IDs (optional)"), secret: false, optional: true },
 		],
 	};
 

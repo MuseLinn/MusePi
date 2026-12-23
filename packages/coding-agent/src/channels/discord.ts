@@ -6,9 +6,12 @@ interface DiscordMessage {
 	id?: string;
 	author?: { id?: string; username?: string; bot?: boolean };
 	channel_id?: string;
+	guild_id?: string;
 	content?: string;
 	timestamp?: string;
 	attachments?: { url?: string; content_type?: string; filename?: string }[];
+	mentions?: { id?: string }[];
+	mention_everyone?: boolean;
 }
 
 /** Minimal Discord bot adapter — no discord.js dependency. Implements the
@@ -259,11 +262,16 @@ export class DiscordChannel implements ChannelAdapter {
 		}
 		const body = notes.length > 0 ? [m.content ?? "", ...notes].filter(Boolean).join("\n") : (m.content ?? "");
 		const parsedAt = m.timestamp ? Date.parse(m.timestamp) : Number.NaN;
+		const chatType = m.guild_id ? "group" : "dm";
+		const mentioned =
+			chatType === "dm" || m.mention_everyone === true || (m.mentions ?? []).some(user => user.id === this.#selfId);
 		await this.#onMessage?.(this.kind, from, body, images.length > 0 ? images : undefined, {
 			messageId: m.id,
 			...(m.author?.id ? { senderId: m.author.id } : {}),
 			...(m.author?.username ? { senderName: m.author.username } : {}),
 			...(Number.isFinite(parsedAt) ? { at: parsedAt } : {}),
+			chatType,
+			mentioned,
 		});
 	}
 
