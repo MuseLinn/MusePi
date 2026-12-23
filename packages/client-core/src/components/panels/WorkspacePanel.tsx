@@ -96,26 +96,38 @@ function ChangesTab({ client, cwd }: { client: SessionClient; cwd: string | null
 	const [openPath, setOpenPath] = useState<string | null>(null);
 	const [diff, setDiff] = useState<string | null>(null);
 	const [diffErr, setDiffErr] = useState(false);
+	const loadGen = useRef(0);
+	const diffGen = useRef(0);
 
 	const load = useCallback((): void => {
+		const gen = ++loadGen.current;
 		setLoading(true);
 		setFailed(false);
 		client
 			.rpc<GitStatus>("git.status", { cwd, numstat: true })
 			.then(res => {
+				if (gen !== loadGen.current) return;
 				setState(res?.error ? null : res);
 				if (!res || res.error) setFailed(true);
 			})
 			.catch(() => {
+				if (gen !== loadGen.current) return;
 				// collab-direct transport has no git.* — guide, don't hang
 				setFailed(true);
 				setState(null);
 			})
-			.finally(() => setLoading(false));
+			.finally(() => {
+				if (gen !== loadGen.current) return;
+				setLoading(false);
+			});
 	}, [client, cwd]);
 
 	useEffect(() => {
 		load();
+		return () => {
+			loadGen.current += 1;
+			diffGen.current += 1;
+		};
 	}, [load]);
 
 	const toggleFile = (path: string): void => {
@@ -124,17 +136,22 @@ function ChangesTab({ client, cwd }: { client: SessionClient; cwd: string | null
 			setDiff(null);
 			return;
 		}
+		const gen = ++diffGen.current;
 		setOpenPath(path);
 		setDiff(null);
 		setDiffErr(false);
 		client
 			.rpc<GitDiff>("git.diff", { cwd, path })
 			.then(res => {
+				if (gen !== diffGen.current) return;
 				const text = [res.staged, res.unstaged].filter(Boolean).join("\n").trim();
 				setDiff(text.length > 0 ? text : null);
 				if (!text) setDiffErr(true);
 			})
-			.catch(() => setDiffErr(true));
+			.catch(() => {
+				if (gen !== diffGen.current) return;
+				setDiffErr(true);
+			});
 	};
 
 	if (failed) {
@@ -221,22 +238,34 @@ function TerminalTab({ client }: { client: SessionClient }): ReactNode {
 	const [rows, setRows] = useState<HostTerminalSummary[] | null>(null);
 	const [failed, setFailed] = useState(false);
 	const [loading, setLoading] = useState(true);
+	const loadGen = useRef(0);
 
 	const load = useCallback((): void => {
+		const gen = ++loadGen.current;
 		setLoading(true);
 		setFailed(false);
 		client
 			.rpc<{ terminals?: HostTerminalSummary[] }>("terminal.list")
-			.then(res => setRows(Array.isArray(res?.terminals) ? res.terminals : []))
+			.then(res => {
+				if (gen !== loadGen.current) return;
+				setRows(Array.isArray(res?.terminals) ? res.terminals : []);
+			})
 			.catch(() => {
+				if (gen !== loadGen.current) return;
 				setFailed(true);
 				setRows(null);
 			})
-			.finally(() => setLoading(false));
+			.finally(() => {
+				if (gen !== loadGen.current) return;
+				setLoading(false);
+			});
 	}, [client]);
 
 	useEffect(() => {
 		load();
+		return () => {
+			loadGen.current += 1;
+		};
 	}, [load]);
 
 	if (failed) {
@@ -302,22 +331,34 @@ function NotesTab({
 	const [failed, setFailed] = useState(false);
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
+	const loadGen = useRef(0);
 
 	const load = useCallback((): void => {
+		const gen = ++loadGen.current;
 		setLoading(true);
 		setFailed(false);
 		client
 			.rpc<{ notes?: ProjectNoteRow[] }>("notes.list", cwd ? { cwd } : {})
-			.then(res => setNotes(Array.isArray(res?.notes) ? res.notes : []))
+			.then(res => {
+				if (gen !== loadGen.current) return;
+				setNotes(Array.isArray(res?.notes) ? res.notes : []);
+			})
 			.catch(() => {
+				if (gen !== loadGen.current) return;
 				setFailed(true);
 				setNotes(null);
 			})
-			.finally(() => setLoading(false));
+			.finally(() => {
+				if (gen !== loadGen.current) return;
+				setLoading(false);
+			});
 	}, [client, cwd]);
 
 	useEffect(() => {
 		load();
+		return () => {
+			loadGen.current += 1;
+		};
 	}, [load]);
 
 	const createNote = (): void => {
@@ -425,22 +466,34 @@ function McpTab({ client }: { client: SessionClient }): ReactNode {
 	const [servers, setServers] = useState<McpServerRow[] | null>(null);
 	const [failed, setFailed] = useState(false);
 	const [loading, setLoading] = useState(true);
+	const loadGen = useRef(0);
 
 	const load = useCallback((): void => {
+		const gen = ++loadGen.current;
 		setLoading(true);
 		setFailed(false);
 		client
 			.rpc<{ servers?: McpServerRow[] }>("mcp.servers.list")
-			.then(res => setServers(Array.isArray(res?.servers) ? res.servers : []))
+			.then(res => {
+				if (gen !== loadGen.current) return;
+				setServers(Array.isArray(res?.servers) ? res.servers : []);
+			})
 			.catch(() => {
+				if (gen !== loadGen.current) return;
 				setFailed(true);
 				setServers(null);
 			})
-			.finally(() => setLoading(false));
+			.finally(() => {
+				if (gen !== loadGen.current) return;
+				setLoading(false);
+			});
 	}, [client]);
 
 	useEffect(() => {
 		load();
+		return () => {
+			loadGen.current += 1;
+		};
 	}, [load]);
 
 	if (failed) {
