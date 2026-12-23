@@ -719,6 +719,24 @@ describe("BotService codeMode persistence & notification", () => {
 	});
 });
 
+describe("BotService permission write notification", () => {
+	it("notifies only when the stored permission changes", () => {
+		const notified: string[] = [];
+		const service = new BotService(tempAgentDir(), {
+			...fakeHost().deps,
+			onBotPermissionWritten: botId => {
+				notified.push(botId);
+			},
+		});
+		service.upsert({ id: "marvin", name: "Marvin", permission: "review" });
+		expect(notified).toEqual(["marvin"]);
+		service.upsert({ id: "marvin", name: "Marvin II", permission: "review" });
+		expect(notified).toEqual(["marvin"]);
+		service.upsert({ id: "marvin", name: "Marvin II", permission: "yolo" });
+		expect(notified).toEqual(["marvin", "marvin"]);
+	});
+});
+
 describe("BotService duplicate", () => {
 	it("copies the identity and persona but no marks and no workspace", async () => {
 		const agentDir = mkdtempSync(join(tmpdir(), "botsvc-"));
