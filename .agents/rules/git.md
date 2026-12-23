@@ -21,6 +21,18 @@ A request to change the repository authorizes local commits for that change; do 
 - A handoff or cleanup requires the worktree's scoped work to be committed and its tree clean, including untracked files. Before removing it, confirm its content is in the target branch by comparing files/blobs — ancestry alone is not evidence when the history is squashed — and confirm no other session owns it. Never delete a branch or worktree another session owns; report it instead.
 - After the work is merged, remove its worktree. Keep the audit record the mission tooling owns (for example `.tower/comms/`).
 
+## PR artifacts
+
+Publish bulky verification reports, before/after screenshots, and benchmark tables via GitHub Pull Request Artifacts (`gh pr-artifact publish`, installed via `gh extension install github/gh-pr-artifact`, or GitHub MCP `pull_request_artifacts` v2.3.0+) instead of flooding PR comments.
+
+- Standard artifact names (republishing the same name replaces the artifact and binds it to the latest commit):
+  - `ui-walkthrough` — UI / desktop changes (Markdown + screenshots/recordings)
+  - `benchmarks` — performance / cold-start comparisons (HTML or Markdown tables)
+  - `verification-report` — test results, risks, and verdict
+- Command form (use `--body-file` on Windows PowerShell): `gh pr-artifact publish <PR_URL> --name <name> --body-file <file> [--attach <file>]`.
+- Keep PR bodies concise (summary + verdict); never paste verbatim private chat logs into public PR bodies or Artifacts.
+- If the extension or Public Preview is unavailable on a target repository, fall back to a concise summary inside the PR body.
+
 These are the session's own git commands. Product code that spawns git or jj keeps using the central utilities named in `.agents/rules/code-quality.md`.
 
 Closed execution plans and specs under `docs/superpowers/` are historical records. Where one disagrees with this rule, this rule wins.
