@@ -17,9 +17,30 @@
  */
 
 import { blockGlyph } from "@musepi/client-markdown";
-import katex from "katex";
 import { t } from "../../i18n/index.js";
 import { escapeHtml } from "./highlight";
+
+type KatexLib = typeof import("katex").default;
+let katexPromise: Promise<KatexLib> | null = null;
+let katexLib: KatexLib | null = null;
+
+/** Await the lazy KaTeX renderer. Tests that pin the sync HTML contract wait here first. */
+export function preloadKatex(): Promise<KatexLib> {
+	return loadKatex();
+}
+
+export function isKatexReady(): boolean {
+	return katexLib !== null;
+}
+
+function loadKatex(): Promise<KatexLib> {
+	if (katexLib) return Promise.resolve(katexLib);
+	katexPromise ??= import("katex").then(mod => {
+		katexLib = mod.default;
+		return katexLib;
+	});
+	return katexPromise;
+}
 
 let katexCssRequested = false;
 function ensureKatexStyles(): void {
@@ -33,8 +54,12 @@ function ensureKatexStyles(): void {
 
 const renderKatex = (source: string, displayMode: boolean): string => {
 	ensureKatexStyles();
+	if (!katexLib) {
+		void loadKatex();
+		return escapeHtml(source);
+	}
 	try {
-		return katex.renderToString(source, { displayMode, throwOnError: false, strict: false });
+		return katexLib.renderToString(source, { displayMode, throwOnError: false, strict: false });
 	} catch {
 		// Last-resort fallback: never break the message on unparseable math.
 		return escapeHtml(source);

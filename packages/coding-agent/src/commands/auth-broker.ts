@@ -3,14 +3,19 @@
  */
 
 import { Args, Command, Flags, renderCommandHelp } from "@musepi/pi-utils/cli";
-import {
-	AUTH_BROKER_ACTIONS,
-	type AuthBrokerAction,
-	type AuthBrokerCommandArgs,
-	runAuthBrokerCommand,
-} from "../cli/auth-broker-cli";
+import type { AuthBrokerAction, AuthBrokerCommandArgs } from "../cli/auth-broker-cli";
 import { authBrokerHelp as commandHelp } from "../cli/command-help";
-import { initTheme } from "../render/theme/theme";
+
+const AUTH_BROKER_ACTIONS: readonly AuthBrokerAction[] = [
+	"serve",
+	"token",
+	"login",
+	"logout",
+	"import",
+	"migrate",
+	"status",
+	"list",
+];
 
 export default class AuthBroker extends Command {
 	static description = commandHelp.description;
@@ -94,6 +99,10 @@ export default class AuthBroker extends Command {
 				dryRun: flags["dry-run"],
 			},
 		};
+		const [{ initTheme }, { runAuthBrokerCommand }] = await Promise.all([
+			import("../render/theme/theme"),
+			import("../cli/auth-broker-cli"),
+		]);
 		await initTheme();
 		await runAuthBrokerCommand(cmd);
 	}

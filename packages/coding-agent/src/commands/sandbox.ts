@@ -2,7 +2,9 @@
 
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { sandboxHelp as commandHelp } from "../cli/command-help";
-import { runSandboxCommand, SANDBOX_ACTIONS, type SandboxAction, type SandboxCommandArgs } from "../cli/sandbox-cli";
+import type { SandboxAction, SandboxCommandArgs } from "../cli/sandbox-cli";
+
+const SANDBOX_ACTIONS = ["doctor"] as const;
 
 export default class Sandbox extends Command {
 	static description = commandHelp.description;
@@ -24,6 +26,7 @@ export default class Sandbox extends Command {
 			action: (args.action ?? "doctor") as SandboxAction,
 			flags: { json: flags.json },
 		};
+		const { runSandboxCommand } = await import("../cli/sandbox-cli");
 		const result = await runSandboxCommand(command);
 		if (result.exitCode !== 0) process.exitCode = result.exitCode;
 	}

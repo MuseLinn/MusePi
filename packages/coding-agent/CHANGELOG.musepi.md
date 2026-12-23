@@ -36,6 +36,10 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 - **设置导航按用途分组，窄栏搜索也能命中具体设置项**：设置侧栏从「基础设置」一长列改为基础 / 对话 / 工作区 / Agent 能力 / 数据与统计五组，模型与供应商归入 Agent 能力；窗口变窄后的搜索浮层与宽栏搜索共用同一套 schema 行匹配，点选后仍打开所属页面并定位到该行。
   - EN: Settings nav grouped by purpose, and the narrow-rail search now hits individual settings: the settings sidebar splits the former long Basic list into Basics / Conversation / Workspace / Agent capabilities / Data & statistics, with Models & providers under Agent capabilities; the collapsed search popup uses the same schema-row matching as the wide nav, and choosing a hit still opens the owning page and scrolls to that row.
+### 改进
+
+- **子命令帮助与公式渲染按需加载**：`musepi <command> --help` 只加载该命令的参数元数据，不再连带启动主题、原生模块或完整 agent 运行时；对话里的 KaTeX 在首次出现公式时再加载，冷启动预加载脚本从 5.12 MB 降到 4.85 MB。
+  - EN: Faster subcommand help and on-demand math rendering: `musepi <command> --help` now loads only that command's argument metadata instead of the theme, native addons, or full agent runtime; transcript KaTeX loads on the first formula, shrinking the cold-boot preload script from 5.12 MB to 4.85 MB.
 
 ## [0.8.5-beta.3] - 2026-12-23
 

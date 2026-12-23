@@ -4,7 +4,6 @@
 
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { grievancesHelp as commandHelp } from "../cli/command-help";
-import { cleanGrievances, listGrievances, pushGrievances } from "../cli/grievances-cli";
 
 export default class Grievances extends Command {
 	static description = commandHelp.description;
@@ -39,6 +38,7 @@ export default class Grievances extends Command {
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Grievances);
+		const { cleanGrievances, listGrievances, pushGrievances } = await import("../cli/grievances-cli");
 		if (args.action === "clean") {
 			await cleanGrievances({ id: flags.id, tool: flags.tool, all: flags.all, json: flags.json });
 			return;

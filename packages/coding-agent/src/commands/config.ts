@@ -4,8 +4,7 @@
 
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { configHelp as commandHelp } from "../cli/command-help";
-import { type ConfigAction, type ConfigCommandArgs, runConfigCommand } from "../cli/config-cli";
-import { initTheme } from "../render/theme/theme";
+import type { ConfigAction, ConfigCommandArgs } from "../cli/config-cli";
 
 const ACTIONS: ConfigAction[] = ["list", "get", "set", "reset", "path", "init-xdg"];
 
@@ -46,6 +45,10 @@ export default class Config extends Command {
 			},
 		};
 
+		const [{ initTheme }, { runConfigCommand }] = await Promise.all([
+			import("../render/theme/theme"),
+			import("../cli/config-cli"),
+		]);
 		await initTheme();
 		await runConfigCommand(cmd);
 	}

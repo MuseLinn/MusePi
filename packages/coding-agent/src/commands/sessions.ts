@@ -6,10 +6,9 @@
  * and CI can enumerate what exists without launching the TUI.
  */
 
-import { APP_NAME } from "@musepi/pi-utils";
 import { Command, Flags } from "@musepi/pi-utils/cli";
+import { APP_NAME } from "@musepi/pi-utils/dirs";
 import { sessionsHelp as commandHelp } from "../cli/command-help";
-import { resolveSessionsArgs, runSessionsList } from "../cli/sessions-cli";
 
 export default class Sessions extends Command {
 	static description = commandHelp.description;
@@ -43,6 +42,7 @@ export default class Sessions extends Command {
 
 	async run(): Promise<void> {
 		const { flags } = await this.parse(Sessions);
+		const { resolveSessionsArgs, runSessionsList } = await import("../cli/sessions-cli");
 		const args = resolveSessionsArgs(
 			{
 				cwd: flags.cwd,

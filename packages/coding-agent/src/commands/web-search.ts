@@ -4,8 +4,8 @@
 
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { searchHelp as commandHelp } from "../cli/command-help";
-import { runSearchCommand, type SearchCommandArgs } from "../cli/web-search-cli";
-import { SEARCH_PROVIDER_ORDER } from "../web/search/provider";
+import type { SearchCommandArgs } from "../cli/web-search-cli";
+import { SEARCH_PROVIDER_ORDER } from "../web/search/types";
 
 const PROVIDERS: Array<string> = ["auto", ...SEARCH_PROVIDER_ORDER];
 
@@ -38,6 +38,7 @@ export default class Search extends Command {
 			expanded: !flags.compact,
 		};
 
+		const { runSearchCommand } = await import("../cli/web-search-cli");
 		await runSearchCommand(cmd);
 	}
 }

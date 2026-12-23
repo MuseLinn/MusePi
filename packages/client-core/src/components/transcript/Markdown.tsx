@@ -58,7 +58,7 @@ import { useCodeHighlight } from "./highlight-context";
 import { parseInlineRefs } from "./inline-refs";
 import { isLocalImageSrc, localImagePath } from "./local-image.js";
 import { isLocalFilePath } from "./markdown-shared";
-import { displayMathSource, mathExtensions, renderDisplayHtml } from "./math";
+import { displayMathSource, isKatexReady, mathExtensions, preloadKatex, renderDisplayHtml } from "./math";
 import {
 	diagramBlockSource,
 	emitDiagramBlock,
@@ -761,6 +761,17 @@ function TableFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLa
 function MathFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLabels }): ReactNode {
 	const latex = displayMathSource(hash);
 	const Block = markdownBlockDef("math")?.Component;
+	const [, setKatexTick] = useState(0);
+	useEffect(() => {
+		if (isKatexReady()) return;
+		let cancelled = false;
+		void preloadKatex().then(() => {
+			if (!cancelled) setKatexTick(tick => tick + 1);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 	if (latex === undefined || !Block) return null;
 	return (
 		<Block
@@ -1446,6 +1457,7 @@ export const Markdown = memo(function Markdown({
 	// "展开完整消息" swaps to the full text; the cap only kicks in past
 	// the threshold so normal messages render exactly as before.
 	const [longExpanded, setLongExpanded] = useState(false);
+	const [katexReady, setKatexReady] = useState(isKatexReady);
 	const [hoveredImg, setHoveredImg] = useState<{ item: ImageActionItem; top: number; right: number } | null>(null);
 	const imgMenuOpenRef = useRef(false);
 	const hideImgTimerRef = useRef<number | null>(null);
@@ -1463,6 +1475,17 @@ export const Markdown = memo(function Markdown({
 		}, 140);
 	}, [cancelHideImg]);
 	useEffect(() => cancelHideImg, [cancelHideImg]);
+	useEffect(() => {
+		if (katexReady) return;
+		if (!/\$|\\\(|\\\[/.test(fullText)) return;
+		let cancelled = false;
+		void preloadKatex().then(() => {
+			if (!cancelled) setKatexReady(true);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [fullText, katexReady]);
 	useEffect(() => {
 		if (!hoveredImg) return;
 		const onScroll = (): void => {

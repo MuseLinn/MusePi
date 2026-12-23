@@ -4,7 +4,7 @@
 
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { psHelp as commandHelp } from "../cli/command-help";
-import { type PsAction, type PsCommandArgs, runPsCommand } from "../cli/ps-cli";
+import type { PsAction, PsCommandArgs } from "../cli/ps-cli";
 
 const ACTIONS: PsAction[] = ["list", "info", "logs", "stop", "kill", "restart"];
 
@@ -63,6 +63,7 @@ export default class Ps extends Command {
 				timeout: flags.timeout,
 			},
 		};
+		const { runPsCommand } = await import("../cli/ps-cli");
 		await runPsCommand(cmd);
 	}
 }

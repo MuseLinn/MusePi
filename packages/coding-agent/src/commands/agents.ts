@@ -3,9 +3,8 @@
  */
 
 import { Args, Command, Flags, renderCommandHelp } from "@musepi/pi-utils/cli";
-import { type AgentsAction, type AgentsCommandArgs, runAgentsCommand } from "../cli/agents-cli";
+import type { AgentsAction, AgentsCommandArgs } from "../cli/agents-cli";
 import { agentsHelp as commandHelp } from "../cli/command-help";
-import { initTheme } from "../render/theme/theme";
 
 const ACTIONS: AgentsAction[] = ["unpack"];
 
@@ -52,6 +51,10 @@ export default class Agents extends Command {
 			},
 		};
 
+		const [{ initTheme }, { runAgentsCommand }] = await Promise.all([
+			import("../render/theme/theme"),
+			import("../cli/agents-cli"),
+		]);
 		await initTheme();
 		await runAgentsCommand(cmd);
 	}

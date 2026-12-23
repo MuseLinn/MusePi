@@ -4,7 +4,18 @@
 
 import { Command, Flags } from "@musepi/pi-utils/cli";
 import { galleryHelp as commandHelp } from "../cli/command-help";
-import { GALLERY_STATE_TOKENS, type GalleryState, parseGalleryStates, runGalleryCommand } from "../cli/gallery-cli";
+import type { GalleryState } from "../cli/gallery-cli";
+
+const GALLERY_STATE_TOKENS = [
+	"streaming",
+	"streaming args",
+	"progress",
+	"in progress",
+	"success",
+	"done",
+	"error",
+	"failed",
+];
 
 export default class Gallery extends Command {
 	static description = commandHelp.description;
@@ -38,6 +49,7 @@ export default class Gallery extends Command {
 
 	async run(): Promise<void> {
 		const { flags } = await this.parse(Gallery);
+		const { parseGalleryStates, runGalleryCommand } = await import("../cli/gallery-cli");
 		let states: GalleryState[] | undefined;
 		try {
 			states = parseGalleryStates(flags.state);

@@ -2,13 +2,9 @@
  * Get the API key or OAuth token for a provider.
  */
 
-import { PROVIDER_REGISTRY } from "@musepi/pi-ai";
 import chalk from "@musepi/pi-utils/chalk";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { tokenHelp as commandHelp } from "../cli/command-help";
-import { isAuthenticated, ModelRegistry } from "../config/model-registry";
-import { discoverAuthStorage } from "../sdk";
-import { getAvailableAuthMethods } from "../web/search/providers/perplexity-auth";
 
 export default class Token extends Command {
 	static description = commandHelp.description;
@@ -52,6 +48,17 @@ export default class Token extends Command {
 		const providerName = args.provider ?? "";
 		const provider = providerName.toLowerCase();
 
+		const [
+			{ discoverAuthStorage },
+			{ isAuthenticated, ModelRegistry },
+			{ getAvailableAuthMethods },
+			{ PROVIDER_REGISTRY },
+		] = await Promise.all([
+			import("../sdk"),
+			import("../config/model-registry"),
+			import("../web/search/providers/perplexity-auth"),
+			import("@musepi/pi-ai"),
+		]);
 		const authStorage = await discoverAuthStorage();
 		try {
 			if (flags.list || flags.account !== undefined) {
