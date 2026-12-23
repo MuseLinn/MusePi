@@ -61,7 +61,12 @@ scope:
 
 未接 OIDC token broker 时，评论与提交使用内置 `GITHUB_TOKEN`（身份为 `github-actions[bot]`），且受 GitHub 防死循环规则限制，由 `GITHUB_TOKEN` 创建/推送的 PR 不会自动触发后续 CI。
 
-如需显示自定义 GitHub App 身份（如 `musepibot[bot]`）并让 bot 提的 PR 自动触发 CI：
+如需使用官方公开的 **MusePiBot** 身份（`musepibot[bot]`）并让 bot 提的 PR 自动触发 CI：
+
+1. 将 [MusePiBot](https://github.com/apps/musepibot) 安装到目标仓库。
+2. 运行 `musepi github install`（交互向导默认使用托管 OIDC broker `https://musepi-github-broker.universe-yuan.workers.dev/exchange_github_app_token` 与 `--app-slug musepibot`，并自动开启 `id-token: write`）。
+
+如需自行托管私有 GitHub App 身份：
 
 1. 创建具备 `Contents`、`Issues`、`Pull requests` 读写权限的 GitHub App，在 **Advanced** 中切换为 **Public**，并安装到目标仓库。
 2. 在 `tools/github-broker/`（`worker.ts` + `wrangler.toml`）将无状态 Web Crypto broker 部署到 Cloudflare Workers（或自行运行 `musepi github broker`）：

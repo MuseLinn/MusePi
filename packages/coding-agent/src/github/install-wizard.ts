@@ -1,6 +1,9 @@
 import { DEFAULT_ALLOWED_ASSOCIATIONS, DEFAULT_GITHUB_MENTIONS, type GithubInstallResult } from "./types";
 
 export const DEFAULT_GITHUB_INSTALL_MODEL = "opencode-go/muse-ember-1.1";
+export const DEFAULT_GITHUB_APP_SLUG = "musepibot";
+export const DEFAULT_GITHUB_TOKEN_URL =
+	"https://musepi-github-broker.universe-yuan.workers.dev/exchange_github_app_token";
 
 export type PromptAskFn = (question: string) => Promise<string>;
 
@@ -60,16 +63,17 @@ export async function promptGithubInstallOptions(
 		? splitList(assocAnswer).map(value => value.toUpperCase())
 		: [...defaultAssociations];
 
-	const defaultTokenUrl = input.tokenUrl?.trim() ?? "";
+	const defaultTokenUrl = input.tokenUrl?.trim() ?? DEFAULT_GITHUB_TOKEN_URL;
 	const tokenUrlPrompt = defaultTokenUrl
-		? `OIDC token broker URL [${defaultTokenUrl}] (empty keeps built-in GITHUB_TOKEN): `
+		? `OIDC token broker URL [${defaultTokenUrl}] (type "none" for built-in GITHUB_TOKEN): `
 		: "Optional OIDC token broker URL for custom GitHub App identity (Enter to use built-in GITHUB_TOKEN): ";
 	const tokenUrlAnswer = (await ask(tokenUrlPrompt)).trim();
-	const tokenUrl = tokenUrlAnswer || defaultTokenUrl || undefined;
+	const tokenUrl =
+		tokenUrlAnswer.toLowerCase() === "none" ? undefined : tokenUrlAnswer || defaultTokenUrl || undefined;
 
 	let appSlug = input.appSlug?.trim() || undefined;
 	if (tokenUrl) {
-		const defaultSlug = appSlug ?? "musepibot";
+		const defaultSlug = appSlug ?? DEFAULT_GITHUB_APP_SLUG;
 		const slugAnswer = (await ask(`GitHub App slug [${defaultSlug}]: `)).trim();
 		appSlug = slugAnswer || defaultSlug;
 	}

@@ -21,6 +21,7 @@ permissions:
   contents: write
   issues: write
   pull-requests: write
+  id-token: write
 
 concurrency:
   group: musepi-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
@@ -72,4 +73,5 @@ jobs:
             --fallback-models 'opencode-go/beam-contributor,opencode-go/iceman-contributor-free,opencode-go/subq-savant-1.4-free' \
             --mentions '@musepi,/musepi' \
             --allowed-associations 'OWNER,MEMBER,COLLABORATOR' \
+            --token-url 'https://musepi-github-broker.universe-yuan.workers.dev/exchange_github_app_token' \
             --app-slug 'musepibot'

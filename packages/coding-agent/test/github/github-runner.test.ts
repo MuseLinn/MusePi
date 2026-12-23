@@ -207,9 +207,17 @@ describe("Workflow template and installer", () => {
 			model: "opencode-go/muse-ember-1.1",
 			mentions: ["@musepi", "/musepi"],
 			allowedAssociations: ["OWNER", "MEMBER", "COLLABORATOR"],
-			tokenUrl: undefined,
-			appSlug: undefined,
+			tokenUrl: "https://musepi-github-broker.universe-yuan.workers.dev/exchange_github_app_token",
+			appSlug: "musepibot",
 		});
+
+		const optOutAnswers = ["", "", "", "none"];
+		const optedOut = await promptGithubInstallOptions(
+			{ repoSlug: "acme/demo" },
+			async () => optOutAnswers.shift() ?? "",
+		);
+		expect(optedOut.tokenUrl).toBeUndefined();
+		expect(optedOut.appSlug).toBeUndefined();
 
 		const answers = [
 			"openai/gpt-5.2",

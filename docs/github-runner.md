@@ -60,7 +60,12 @@ The default workflow requests:
 
 Without an OIDC token broker, replies and commits use `GITHUB_TOKEN` (authored as `github-actions[bot]`), and GitHub will not trigger follow-up CI workflows from PRs opened by `GITHUB_TOKEN`.
 
-To use a custom GitHub App identity (such as `musepibot[bot]`) and allow bot-opened PRs to trigger CI:
+To use the official public **MusePiBot** identity (`musepibot[bot]`) so bot-opened PRs can trigger CI:
+
+1. Install [MusePiBot](https://github.com/apps/musepibot) on the target repository.
+2. Run `musepi github install` (the interactive wizard defaults to the hosted OIDC broker `https://musepi-github-broker.universe-yuan.workers.dev/exchange_github_app_token` and `--app-slug musepibot`, adding `id-token: write`).
+
+To self-host your own GitHub App identity instead:
 
 1. Create a GitHub App with `Contents`, `Issues`, and `Pull requests` read/write permissions, switch it to **Public** under **Advanced**, and install it on the target repositories.
 2. Deploy the stateless Web Crypto broker from `tools/github-broker/` (`worker.ts` + `wrangler.toml`) to Cloudflare Workers (or run `musepi github broker`):
