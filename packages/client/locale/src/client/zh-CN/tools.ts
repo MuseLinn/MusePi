@@ -2654,6 +2654,14 @@ export const tools = {
 	"tools.helperStopping": "停止中…",
 	"tools.helperStoppedNote": "帮手在完成前被停止了，没有返回结果。",
 	"tools.helperFailedFallback": "帮手未能完成，没有更多信息。",
+	// 插件静态声明清单与运行时注册详情
+	"tools.extDeclaredInventory": "静态声明清单",
+	"tools.extRuntimeRegistered": "运行时已注册（Fiber）",
+	"tools.extNoDeclaredItems": "无静态声明项",
+	"tools.extNotActiveRuntime": "停用中（启用后显示实时挂载项）",
+	"tools.extCapabilityVerdictRunnable": "可运行",
+	"tools.extCapabilityVerdictPartial": "部分支持",
+	"tools.extCapabilityVerdictIncompatible": "不兼容",
 } as const;
 
 /** Key union for the tools domain (source of truth). */

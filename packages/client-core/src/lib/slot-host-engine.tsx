@@ -89,8 +89,8 @@ import {
 import type { PanelShellProps } from "./panel-shell";
 import type { RpcClient, StreamEvent } from "./rpc";
 import { type ChainSelect, electChainWinner } from "./slot-core";
-import type { ExtensionDestinationItem, SlotComponent } from "./slot-registry";
-import { useExtensionNav, useExtensionRegistry, useSlotComponents } from "./slot-registry";
+import type { ExtensionDestinationItem, ExtensionItem, SlotComponent } from "./slot-registry";
+import { getLatestExtensionItems, useExtensionNav, useExtensionRegistry, useSlotComponents } from "./slot-registry";
 
 export const hostReactBindings = {
 	...React,
@@ -675,23 +675,64 @@ interface SlotItemLike {
 	slot: string;
 }
 
-function reportSlotLoadError(item: SlotItemLike, error: string): void {
-	const pluginLabel = item.label ?? item.extensionId ?? item.slot;
+function normalizePluginId(raw: string): string {
+	const cleaned = raw.replace(/\\/g, "/");
+	const nmIdx = cleaned.lastIndexOf("/node_modules/");
+	if (nmIdx >= 0) {
+		const tail = cleaned.slice(nmIdx + "/node_modules/".length);
+		const parts = tail.split("/");
+		if (parts[0]?.startsWith("@") && parts[1]) return `${parts[0]}/${parts[1]}`;
+		if (parts[0]) return parts[0];
+	}
+	return raw;
+}
+
+/**
+ * Resolve a readable plugin display name from the live extension registry,
+ * avoiding generic fallback labels like "插件" or raw filesystem paths.
+ */
+export function resolvePluginDisplayName(
+	extensionId?: string,
+	fallbackLabel?: string,
+	extensions: readonly ExtensionItem[] = getLatestExtensionItems(),
+): { pluginId: string; pluginName: string } {
+	if (extensionId) {
+		const hit = extensions.find(
+			e => e.id === extensionId || e.path === extensionId || e.name === extensionId || e.packageName === extensionId,
+		);
+		if (hit) {
+			return {
+				pluginId: hit.packageName || hit.id || hit.name,
+				pluginName: hit.displayName || hit.packageName || hit.name,
+			};
+		}
+		const normalized = normalizePluginId(extensionId);
+		return { pluginId: normalized, pluginName: fallbackLabel || normalized };
+	}
+	const label = fallbackLabel || "unknown-plugin";
+	return { pluginId: label, pluginName: label };
+}
+
+export function reportSlotLoadError(item: SlotItemLike, error: string): void {
+	const { pluginId, pluginName } = resolvePluginDisplayName(item.extensionId, item.label);
 	const summary = summarizeSlotError(error);
-	const dedupeKey = `slot-load-error:${item.extensionId ?? pluginLabel}:${item.slot}`;
+	const dedupeKey = `slot-load-error:${item.extensionId ?? pluginName}:${item.slot}`;
 	pushActionToast({
 		kind: "error",
-		title: `${pluginLabel} · ${t("general.guiSlotLoadFailed")}`,
+		origin: "app",
+		title: `${pluginName} · ${t("general.guiSlotLoadFailed")}`,
 		message: summary ? `${item.slot} — ${summary}` : item.slot,
 		details: error,
-		url: item.extensionId ? `app://plugin/${item.extensionId}` : "app://view/capability",
+		group: `plugin-failure:${pluginId}`,
+		meta: { pluginId, pluginName, phase: "slot-mount", slot: item.slot },
+		url: `/capability?tab=plugins&plugin=${encodeURIComponent(pluginId)}`,
 		dedupeKey,
 	});
 }
 
 function clearSlotLoadError(item: SlotItemLike): void {
-	const pluginLabel = item.label ?? item.extensionId ?? item.slot;
-	dismissActionToastSource(`slot-load-error:${item.extensionId ?? pluginLabel}:${item.slot}`);
+	const { pluginName } = resolvePluginDisplayName(item.extensionId, item.label);
+	dismissActionToastSource(`slot-load-error:${item.extensionId ?? pluginName}:${item.slot}`);
 }
 
 function sidebarPaneClass(slot: string): string | undefined {

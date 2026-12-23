@@ -39,6 +39,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { logger } from "@musepi/pi-utils";
+import type { PluginRuntimeInventory } from "@musepi/pi-wire";
 import type { Settings } from "../../../config/settings";
 import { discoverBundledPluginPaths } from "../../../discovery/builtin";
 import { getExtensionNameFromPath } from "../../../discovery/helpers";
@@ -64,6 +65,7 @@ import {
 	mountPlugin,
 	pluginEntryAcceptsConfig,
 } from "./mount";
+import { extractRuntimeInventory } from "./runtime-inventory";
 import { defaultSessionConfigReader } from "./session-loader";
 
 /** One mounted host package, with what a reload needs to replace it. */
@@ -99,6 +101,7 @@ export interface HostPluginInspection {
 	readonly fiberState?: string;
 	readonly effectLabels: string[];
 	readonly error?: string;
+	readonly runtimeInventory?: PluginRuntimeInventory;
 }
 
 /**
@@ -549,6 +552,7 @@ export function inspectHostPlugins(): readonly HostPluginInspection[] {
 			...(state === undefined ? {} : { fiberState: fiberStateName(state) }),
 			effectLabels: state === FIBER_STATE_FAILED ? [] : (fiber?.getEffects?.() ?? []).map(effect => effect.label),
 			...(record.error === undefined ? {} : { error: record.error }),
+			runtimeInventory: extractRuntimeInventory(record.mounted.extension),
 		};
 	});
 }

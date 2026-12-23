@@ -100,10 +100,19 @@ export function CapabilityCenterPage({
 			const prefix = pluginName ?? t("settings.plugins");
 			pushActionToast({
 				kind: "error",
+				origin: "app",
 				title,
 				message: summary ? `${prefix} · ${summary}` : prefix,
 				details,
-				url: pluginName ? `app://plugin/${pluginName}` : "app://view/capability",
+				...(pluginName
+					? {
+							group: `plugin-failure:${pluginName}`,
+							meta: { pluginId: pluginName, pluginName, phase: "plugin-action" },
+						}
+					: {}),
+				url: pluginName
+					? `/capability?tab=plugins&plugin=${encodeURIComponent(pluginName)}`
+					: "/capability?tab=plugins",
 				dedupeKey: pluginName ? `capability-center:plugin:${pluginName}` : "capability-center:plugins",
 			});
 		},

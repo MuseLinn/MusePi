@@ -29,10 +29,13 @@
 import * as path from "node:path";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
 import { logger } from "@musepi/pi-utils";
+import type { PluginStaticInventory } from "@musepi/pi-wire";
 import type { CompatFormatSummary } from "../compat/format-providers";
 import type { DshBundleInventory } from "../dsh/dsh-bundle";
 import { ensureCompatService } from "../runtime/root-services";
 import type { InstalledPlugin } from "../runtime/types";
+import { type SlotScanResult, scanPluginSlots } from "./slot-static-scanner";
+import { buildPluginStaticInventory } from "./static-inventory";
 
 /** How a plugin fared against this host's runtime. */
 export type PluginCapabilityVerdict = "runnable" | "partial" | "incompatible";
@@ -69,6 +72,8 @@ export interface PluginCapabilityReport {
 	 * look like an empty install.
 	 */
 	readonly formats?: readonly CompatFormatSummary[];
+	/** Static declaration inventory read from disk without executing plugin code. */
+	readonly declared?: PluginStaticInventory;
 	/** One sentence in the person’s language, ready to render. */
 	readonly summary: string;
 }
@@ -149,35 +154,6 @@ function readExtensionEntries(manifest: PackageJsonDeps | undefined): { entry: s
 }
 
 /**
- * Scan an installed plugin's entry source for slot names it registers into.
- *
- * A textual scan, not an import: the point is to learn what a plugin *asks* for
- * before it runs, so a slot this host does not mount can be reported as absent
- * rather than showing up as a component that never appears. A plugin that
- * computes its slot name at runtime cannot be read this way, which is why a
- * missing hit is never treated as proof of compatibility.
- */
-async function readRegisteredSlots(entryPath: string): Promise<string[]> {
-	try {
-		const source = await Bun.file(entryPath).text();
-		// Both spellings appear in the wild: `slots.register({ name: 'panel.tab.x' })`
-		// and `slots.inject('settings.tab.y', …)`.
-		const pattern = /["'`]([a-z]+(?:\.[a-z]+)+)["'`]/g;
-		const found = new Set<string>();
-		for (const match of source.matchAll(pattern)) {
-			const candidate = match[1];
-			if (candidate !== undefined) found.add(candidate);
-		}
-		return [...found];
-	} catch (err) {
-		// A missing or unreadable entry is reported through the entry check below,
-		// not here: this scan is a best-effort addition to it.
-		logger.debug("plugin capability: could not read entry for slot scan", { entryPath, err });
-		return [];
-	}
-}
-
-/**
  * Judge an installed plugin against this host.
  *
  * The dependency side reads the installed package's own `package.json`, because
@@ -210,16 +186,39 @@ export async function describePluginCapability(plugin: InstalledPlugin): Promise
 
 	// Entry check. A declared entry that is not on disk means the package
 	// published something it cannot load: that is load-blocking, not partial.
-	for (const { entry } of readExtensionEntries(manifestJson)) {
+	const declaredEntries = readExtensionEntries(manifestJson);
+	const mergedSlots = new Set<string>();
+	const mergedUiModules = new Set<string>();
+	let dynamicSlotCalls = 0;
+	for (const { entry } of declaredEntries) {
 		const entryPath = path.isAbsolute(entry) ? entry : path.join(plugin.path, entry);
 		if (!(await Bun.file(entryPath).exists())) {
 			missing.push(`entry ${entry}`);
 			continue;
 		}
-		for (const slot of await readRegisteredSlots(entryPath)) {
+		const scan = await scanPluginSlots(entryPath, plugin.path);
+		dynamicSlotCalls += scan.dynamicSlotCalls;
+		for (const slot of scan.slots) {
+			mergedSlots.add(slot);
 			if (!isHostedSlot(slot)) unhostedSlots.push(slot);
 		}
+		for (const mod of scan.uiModules) mergedUiModules.add(mod);
 	}
+	const combinedScan: SlotScanResult = {
+		slots: [...mergedSlots],
+		uiModules: [...mergedUiModules],
+		dynamicSlotCalls,
+	};
+	const declared =
+		plugin.path !== ""
+			? buildPluginStaticInventory({
+					pluginPath: plugin.path,
+					packageJson: manifestJson as Record<string, unknown> | undefined,
+					extensionEntries: declaredEntries.map(e => e.entry),
+					slotScan: combinedScan,
+					isHostedSlot,
+				})
+			: undefined;
 
 	// A bundle contributes rows rather than registering a plugin, so its rows
 	// are read separately and never change the verdict on their own: the package
@@ -269,6 +268,7 @@ export async function describePluginCapability(plugin: InstalledPlugin): Promise
 		unhostedSlots: [...new Set(unhostedSlots)],
 		...(bundle ? { bundle } : {}),
 		...(formats.length > 0 ? { formats } : {}),
+		...(declared ? { declared } : {}),
 		summary: summarize(settled, missing, unhostedSlots, bundle, formats),
 	};
 }

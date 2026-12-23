@@ -1,5 +1,6 @@
 import { Markdown, t } from "@musepi/client-core";
 import { AskCard } from "@musepi/client-core/src/components/AskCard";
+import { dispatchDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { safeInternalUrl } from "@musepi/client-core/src/lib/notification-format";
 import type { NotificationHistoryEntry } from "@musepi/client-core/src/lib/notification-history";
 import {
@@ -591,16 +592,43 @@ export function NotificationDetailPanel({
 				)}
 				{(safeInternalUrl(entry.url) || entry.actions?.length) && (
 					<div className="gui-notification-detail-actions">
-						{safeInternalUrl(entry.url) && (
-							<a className="gui-notification-detail-link" href={safeInternalUrl(entry.url) ?? undefined}>
-								<Icon name="external-link" className="h-3.5 w-3.5" />
-								{t("shell.notificationOpenLink")}
-							</a>
-						)}
+						{safeInternalUrl(entry.url) &&
+							(() => {
+								const url = safeInternalUrl(entry.url)!;
+								return (
+									<a
+										className="gui-notification-detail-link"
+										href={url}
+										onClick={event => {
+											if (url.startsWith("/capability")) {
+												event.preventDefault();
+												const parsed = new URL(url, "https://musepi.local");
+												const plugin = parsed.searchParams.get("plugin");
+												dispatchDeepLink(plugin ? `app://plugin/${plugin}` : "app://view/capability");
+											}
+										}}
+									>
+										<Icon name="external-link" className="h-3.5 w-3.5" />
+										{t("shell.notificationOpenLink")}
+									</a>
+								);
+							})()}
 						{entry.actions?.map(action => {
 							const safeUrl = action.url ? safeInternalUrl(action.url) : null;
 							return safeUrl ? (
-								<a key={action.id} className="gui-notification-detail-link" href={safeUrl}>
+								<a
+									key={action.id}
+									className="gui-notification-detail-link"
+									href={safeUrl}
+									onClick={event => {
+										if (safeUrl.startsWith("/capability")) {
+											event.preventDefault();
+											const parsed = new URL(safeUrl, "https://musepi.local");
+											const plugin = parsed.searchParams.get("plugin");
+											dispatchDeepLink(plugin ? `app://plugin/${plugin}` : "app://view/capability");
+										}
+									}}
+								>
 									{action.label}
 								</a>
 							) : (
