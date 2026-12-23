@@ -117,6 +117,47 @@ function trackPrRowPointer(event: ReactPointerEvent<HTMLElement>): void {
 	event.currentTarget.style.setProperty("--pr-row-y", `${event.clientY - rect.top}px`);
 }
 
+const GITHUB_LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
+
+function githubAvatarUrl(login?: string): string | null {
+	const raw = (login ?? "").trim();
+	if (!raw || raw.endsWith("[bot]") || !GITHUB_LOGIN_RE.test(raw)) return null;
+	return `https://github.com/${raw}.png?size=64`;
+}
+
+/** Real GitHub avatar with offline/error initial fallback; `musepibot[bot]` renders the MusePi brand mark. */
+function PrAvatar({ login, size = "md" }: { login?: string; size?: "sm" | "md" }): ReactNode {
+	const [failed, setFailed] = useState(false);
+	const isBot = isMusepiBotLogin(login);
+	const url = !isBot && !failed ? githubAvatarUrl(login) : null;
+	const cls = size === "sm" ? "gui-pr-avatar gui-pr-avatar--sm" : "gui-pr-avatar";
+	if (isBot) {
+		return (
+			<span className={`${cls} gui-pr-avatar--bot`} aria-hidden="true" title="musepibot[bot]">
+				π
+			</span>
+		);
+	}
+	if (url) {
+		return (
+			<img
+				src={url}
+				alt=""
+				aria-hidden="true"
+				loading="lazy"
+				referrerPolicy="no-referrer"
+				className={`${cls} gui-pr-avatar--img`}
+				onError={() => setFailed(true)}
+			/>
+		);
+	}
+	return (
+		<span className={cls} aria-hidden="true">
+			{(login ?? "?").slice(0, 1).toUpperCase()}
+		</span>
+	);
+}
+
 function isMusepiBotLogin(login?: string): boolean {
 	const normalized = (login ?? "").trim().toLowerCase();
 	return normalized === "musepibot[bot]" || normalized === "musepibot";
@@ -957,6 +998,7 @@ function ReviewList({ reviews }: { reviews: GhReview[] }): ReactNode {
 					className="gui-pr-comment"
 				>
 					<span className="gui-pr-comment-meta">
+						<PrAvatar login={review.author?.login} size="sm" />
 						<strong>{review.author?.login}</strong>
 						<span>{reviewStateLabel(review.state)}</span>
 						{(review.submittedAt ?? review.createdAt) && (
@@ -1126,6 +1168,7 @@ function CommentList({ comments }: { comments: GhComment[] }): ReactNode {
 			{comments.slice(0, 20).map((c, i) => (
 				<article key={`${c.author?.login ?? "comment"}-${i}`} className="gui-pr-comment">
 					<span className="gui-pr-comment-meta">
+						<PrAvatar login={c.author?.login} size="sm" />
 						<strong>{c.author?.login}</strong>
 						{c.createdAt && <span>{new Date(c.createdAt).toLocaleString()}</span>}
 					</span>
@@ -1351,19 +1394,13 @@ function AiSummaryCard({
 	);
 }
 
-/** Manual AI review handoff: queues a review request (PR context + a
- *  `gh pr diff` instruction for the agent's own tools) into the composer.
- *  Nothing runs — and no token is spent — until the user sends it in
- *  chat; the agent then reviews with full tool access and can publish
- *  via `gh pr review`. This is the manual counterpart of the reference
- *  board's always-on 自动审查 rail row. */
 /** Opens a fresh local session pre-loaded with PR review instructions (never pollutes the current chat). */
 function startNewPrReviewSession(detail: GhPrDetail, cwd: string): void {
 	const diffStat =
 		detail.additions !== undefined && detail.deletions !== undefined
 			? ` (+${detail.additions} −${detail.deletions}${detail.changedFiles !== undefined ? `, ${detail.changedFiles} files` : ""})`
 			: "";
-	const promptText =
+	const reviewInstructions =
 		`Please review GitHub PR #${detail.number} “${detail.title}” (${detail.url})${diffStat}, ` +
 		`${detail.headRefName} → ${detail.baseRefName}.\n\n` +
 		`Use gh pr diff ${detail.number} to read the full diff. Check correctness, regression risk and test gaps; ` +
@@ -1377,7 +1414,7 @@ function startNewPrReviewSession(detail: GhPrDetail, cwd: string): void {
 				title: detail.title,
 				url: detail.url,
 				headRefName: detail.headRefName,
-				promptText,
+				promptText: reviewInstructions,
 			},
 		}),
 	);
@@ -1722,9 +1759,7 @@ function PrDetail({
 					/>
 					<section className="gui-pr-body-card gui-edge-glow">
 						<div className="gui-pr-body-head">
-							<span className="gui-pr-avatar" aria-hidden="true">
-								{(detail.author?.login ?? "?").slice(0, 1).toUpperCase()}
-							</span>
+							<PrAvatar login={detail.author?.login} />
 							<strong>{detail.author?.login}</strong>
 							{Number.isFinite(createdMs) && <span>{relTime(createdMs)}</span>}
 						</div>
@@ -2906,6 +2941,7 @@ function PrPane({
 												{pr.isDraft ? "D" : pr.state === "MERGED" ? "M" : pr.state === "CLOSED" ? "X" : "O"}
 											</span>
 											<span className="gui-pr-row-number">#{pr.number}</span>
+											<PrAvatar login={pr.author?.login} size="sm" />
 											<span className="gui-pr-row-author">{pr.author?.login}</span>
 											{pr.number === data.pr?.number && (
 												<span className="gui-pr-current-branch">{t("pr current branch")}</span>
@@ -3205,9 +3241,7 @@ function IssueDetail({
 					/>
 					<section className="gui-pr-body-card gui-edge-glow">
 						<div className="gui-pr-body-head">
-							<span className="gui-pr-avatar" aria-hidden="true">
-								{(detail.author?.login ?? "?").slice(0, 1).toUpperCase()}
-							</span>
+							<PrAvatar login={detail.author?.login} />
 							<strong>{detail.author?.login}</strong>
 							{Number.isFinite(createdMs) && <span>{relTime(createdMs)}</span>}
 						</div>

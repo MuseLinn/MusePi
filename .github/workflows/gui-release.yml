@@ -10,6 +10,12 @@ on:
       tags:
          - "v*"
    workflow_dispatch:
+      inputs:
+         targets:
+            description: "Comma-separated target_ids to build (blank = all 5 platforms)"
+            required: false
+            type: string
+            default: ""
 
 concurrency:
    group: gui-release-${{ github.ref }}
@@ -52,6 +58,7 @@ jobs:
 
    package_desktop:
       name: "MusePi: ${{ matrix.target_id }}"
+      if: ${{ inputs.targets == '' || contains(format(',{0},', inputs.targets), format(',{0},', matrix.target_id)) }}
       needs: [version_gate]
       strategy:
          fail-fast: false
