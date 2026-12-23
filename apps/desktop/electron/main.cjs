@@ -3341,14 +3341,12 @@ ipcMain.handle("bubbles-advance-mode", () => {
 // the renderer decodes the data URL to fill width/height.
 const { execFile, execFileSync, spawn } = require("node:child_process");
 const { readPetPackage } = require("./pet-package.cjs");
+const { isAppLocalNavigation, isExternalHttpUrl } = require("./navigation-policy.cjs");
+const { containedPath, extractZip } = require("./zip-extract.cjs");
 
 async function importPetdexFromZip(zipPath) {
 	const dest = path.join(app.getPath("userData"), "pets", `pet-${Date.now()}`);
-	fs.mkdirSync(dest, { recursive: true });
-	await new Promise((resolve, reject) => {
-		// windowsHide: GUI 主进程无控制台，tar 是控制台程序，缺它每次导入弹 conhost。
-		execFile("tar", ["-xf", zipPath, "-C", dest], { windowsHide: true }, (err) => (err ? reject(err) : resolve()));
-	});
+	await extractZip(zipPath, dest);
 	return readPetPackage(dest, "Petdex pet");
 }
 
@@ -3506,13 +3504,15 @@ ipcMain.handle("pet-install-url", async (_event, zipUrl) => {
 // ecosystem exists.
 async function importScrollbarSkinFromZip(zipPath) {
 	const dest = path.join(app.getPath("userData"), "scrollbar-skins", `skin-${Date.now()}`);
-	fs.mkdirSync(dest, { recursive: true });
-	await new Promise((resolve, reject) => {
-		execFile("tar", ["-xf", zipPath, "-C", dest], { windowsHide: true }, (err) => (err ? reject(err) : resolve()));
-	});
-	const jsonPath = path.join(dest, "scrollbar.json");
+	try {
+		await extractZip(zipPath, dest);
+	} catch (err) {
+		return { error: err instanceof Error ? err.message : String(err) };
+	}
+	const jsonPath = containedPath(dest, "scrollbar.json");
 	let meta;
 	try {
+		if (!jsonPath) return { error: "invalid-scrollbar-skin" };
 		meta = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
 	} catch {
 		return { error: "invalid-scrollbar-skin" };
@@ -3520,8 +3520,8 @@ async function importScrollbarSkinFromZip(zipPath) {
 	let pacGlyph = null;
 	const glyphRel = typeof meta.pacGlyphPath === "string" ? meta.pacGlyphPath : null;
 	if (glyphRel) {
-		const glyphPath = path.join(dest, glyphRel);
-		if (!fs.existsSync(glyphPath)) return { error: "missing-pac-glyph" };
+		const glyphPath = containedPath(dest, glyphRel);
+		if (!glyphPath || !fs.statSync(glyphPath).isFile()) return { error: "missing-pac-glyph" };
 		pacGlyph = `data:image/svg+xml;base64,${fs.readFileSync(glyphPath).toString("base64")}`;
 	}
 	return {
@@ -3741,16 +3741,15 @@ async function createWindow() {
 	// (shell.openExternal) — the managed in-app browser (WebContentsView)
 	// is driven separately via managed-browser IPC, not window navigation.
 	mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-		if (/^https?:/i.test(url)) void shell.openExternal(url);
+		if (isExternalHttpUrl(url)) void shell.openExternal(url);
 		return { action: "deny" };
 	});
 	mainWindow.webContents.on("will-navigate", (event, url) => {
 		// Allow the app's own routes; everything else leaves via the
 		// system browser (defense-in-depth for links that bypass target=_blank).
-		if (/^https?:/i.test(url) && !url.startsWith("http://localhost") && !url.startsWith("http://127.0.0.1")) {
-			event.preventDefault();
-			void shell.openExternal(url);
-		}
+		if (isAppLocalNavigation(url)) return;
+		event.preventDefault();
+		if (isExternalHttpUrl(url)) void shell.openExternal(url);
 	});
 
 	// Renderer crash → reload, but a crash LOOP must not spin a fresh renderer
@@ -4882,7 +4881,9 @@ ipcMain.handle("open-with", async (_event, payload) => {
 	const data = payload ?? {};
 	const app = typeof data.app === "string" ? data.app : "";
 	const dirPath = typeof data.path === "string" ? data.path : "";
-	if (!dirPath) return false;
+	if (!dirPath || !path.isAbsolute(dirPath) || dirPath.startsWith("-")) return false;
+	if (app.startsWith("-")) return false;
+	if (app && process.platform !== "darwin" && (!path.isAbsolute(app) || !fs.existsSync(app))) return false;
 	// Isolated Electron verification: exercise the real preload and IPC route
 	// without launching an external application. Unset in normal builds.
 	if (process.env.MUSEPI_TEST_OPEN_WITH_CAPTURE) {
@@ -5034,7 +5035,7 @@ ipcMain.handle("open-in-apps", async () => {
 
 ipcMain.handle("open-external", async (_event, url) => {
 	// https/http 外网 + macOS 系统设置深链(权限面板授权跳转)。
-	if (typeof url !== "string" || !/^(https?:\/\/|x-apple\.systempreferences:)/i.test(url)) return false;
+	if (typeof url !== "string" || !(isExternalHttpUrl(url) || /^x-apple\.systempreferences:/i.test(url))) return false;
 	try {
 		await shell.openExternal(url);
 		return true;

@@ -102,6 +102,7 @@ TUI `recap.enabled`/`recap.idleSeconds`(schema tab `interaction`、group Notific
 - **主动唤醒**:`electron/main.cjs` `powerMonitor.on("resume")`(app ready 后注册,electron#32576)→ 各窗口 `app-power-resume` → renderer 收到即触发恢复(visibilitychange/online 在 macOS 唤醒不保证触发)。
 - **兜底**:共享 `ErrorBoundary` 原语(client-core `components/common/error-boundary.tsx`;桌面根预置在 components/ErrorBoundary.tsx)根崩溃渲染整页 `CrashScreen`,不再无边界静默卸载根树(冻结特征:CPU 空闲、console 活、点击死)。区域作用域(会话列、页面目的地、设置)与槽位按条目挂载共用同一原语的区域/行内作用域——见 design.zh-CN.md §错误界面。每次捕获先写诊断环(`reportGuiError`)再渲染错误脸。
 - **服务端心跳**(`ws-transport.ts`):15s PING、3 次 PONG 超时 destroy 连接(清死连接订阅/缓冲区,`teardown` 同步清 interval)。
+- **回环 WS / 渲染器 Host 检查**:回环 daemon WebSocket 仍无 bearer token,但升级会拒绝非回环 `Host`,以及不是回环、`file:` 或 `null` 的浏览器 `Origin`。compat 渲染器 HTTP 服务采用同一 Host 规则,`/__daemon.json` 还拒绝外来 `Origin`。LAN 配对端点仍绑 `0.0.0.0`,改为按对端限制失败的 `pair.resolve` 次数。
 - 验证:真实 Electron + CDP 杀 daemon 模拟掉线 → UI 恢复可交互、无 error bar、renderer 日志含恢复路径;暂停状态重连后一致。
 
 ## 1d-bis. 连接状态与端点(2026-11-22)

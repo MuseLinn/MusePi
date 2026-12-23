@@ -65,6 +65,14 @@ describe("GitHub install non-interactive defaults & workflow round-trip", () => 
 
 		expect(resolveGithubInstallIdentity({ tokenUrl: "none" })).toEqual({ identityMode: "github-token" });
 	});
+
+	it("rejects non-https token URLs except loopback http", () => {
+		expect(() => resolveGithubInstallIdentity({ tokenUrl: "file:///tmp/x" })).toThrow(/https/);
+		expect(() => resolveGithubInstallIdentity({ tokenUrl: "http://evil.example/exchange" })).toThrow(/https/);
+		expect(resolveGithubInstallIdentity({ tokenUrl: "http://127.0.0.1:8787/exchange" }).tokenUrl).toBe(
+			"http://127.0.0.1:8787/exchange",
+		);
+	});
 });
 
 describe("GitHub PR worktree helper & /github slash command", () => {

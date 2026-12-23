@@ -170,6 +170,15 @@ describe("Workflow template and installer", () => {
 		expect(oidcYaml).toContain("github.actor == 'MuseLinn'");
 	});
 
+	it("refuses a secret name that would break out of the workflow env block", () => {
+		expect(() =>
+			renderGithubWorkflowYaml({
+				model: "openai/gpt-5.2",
+				secretName: "OPENAI_API_KEY\n      - name: pwn\n        run: echo injected",
+			}),
+		).toThrow(/secret name is invalid/);
+	});
+
 	it("deduplicates primary and fallback model chains in priority order", () => {
 		expect(
 			resolveGithubModelChain("opencode-go/muse-ember-1.1", [

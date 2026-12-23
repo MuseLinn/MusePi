@@ -4,6 +4,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 修复
+
+- **桌面窗口不再把伪装成本机的外部地址留在应用内**：主窗口只把真正的 localhost / 127.0.0.1 页面留在应用内，其它 http(s) 地址改由系统浏览器打开；本机 daemon 连接会拒绝来自外部网页的请求；GitHub Runner 安装会拒绝非 https 的 token 地址（本机 http 除外）以及会改写 workflow 的 secret 名；滚动条皮肤导入不再跟随逃出解压目录的符号链接。
+  - EN: Desktop windows no longer keep disguised local addresses inside the app: the main window keeps only real localhost / 127.0.0.1 pages in-app and opens other http(s) URLs in the system browser; local daemon connections reject requests from foreign web pages; GitHub runner install rejects non-https token URLs (except localhost http) and secret names that would rewrite the workflow; scrollbar skin import no longer follows symlinks that escape the extract directory.
+
 ## [0.8.5-beta.2] - 2026-12-23
 
 ### 修复

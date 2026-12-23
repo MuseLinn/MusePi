@@ -55,6 +55,27 @@ function escapeSingleQuotedYaml(value: string): string {
 	return value.replace(/'/g, "''");
 }
 
+/** Broker URLs written into the workflow must be https, or http on loopback. */
+export function assertGithubTokenUrl(tokenUrl: string): void {
+	let parsed: URL;
+	try {
+		parsed = new URL(tokenUrl);
+	} catch {
+		throw new Error(`GitHub token URL is invalid: ${tokenUrl}`);
+	}
+	if (parsed.username || parsed.password) {
+		throw new Error("GitHub token URL must not include credentials");
+	}
+	const loopback =
+		parsed.hostname === "localhost" ||
+		parsed.hostname === "127.0.0.1" ||
+		parsed.hostname === "[::1]" ||
+		parsed.hostname === "::1";
+	if (parsed.protocol === "https:") return;
+	if (parsed.protocol === "http:" && loopback) return;
+	throw new Error("GitHub token URL must be https, or http on localhost");
+}
+
 function buildMentionCondition(mentions: readonly string[]): string {
 	const checks = mentions.map(m => `contains(github.event.comment.body, '${escapeSingleQuotedYaml(m)}')`);
 	return checks.join(" || ");
@@ -87,10 +108,15 @@ export function renderGithubWorkflowYaml(options: WorkflowTemplateOptions = {}):
 	const model = options.model?.trim() || DEFAULT_GITHUB_INSTALL_MODEL;
 	const fallbackModels = (options.fallbackModels ?? []).map(m => m.trim()).filter(Boolean);
 	const secretName = options.secretName?.trim() || inferSecretNameForModel(model);
+	if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(secretName)) {
+		throw new Error(`GitHub Actions secret name is invalid: ${secretName}`);
+	}
 	const cliCommand = options.cliCommand?.trim();
 	const useStandaloneBinary = !cliCommand;
 	const appSlug = options.appSlug?.trim();
-	const useOidcBroker = Boolean(options.tokenUrl?.trim());
+	const tokenUrl = options.tokenUrl?.trim();
+	if (tokenUrl) assertGithubTokenUrl(tokenUrl);
+	const useOidcBroker = Boolean(tokenUrl);
 	const reviewTrigger: GithubReviewTriggerPolicy =
 		options.reviewTrigger === "pr_open" || options.reviewTrigger === "every_push"
 			? options.reviewTrigger
@@ -124,8 +150,8 @@ export function renderGithubWorkflowYaml(options: WorkflowTemplateOptions = {}):
 	} else {
 		runFlags.push(`--allowed-associations '${escapeSingleQuotedYaml(allowedAssociations.join(","))}'`);
 	}
-	if (useOidcBroker && options.tokenUrl) {
-		runFlags.push(`--token-url '${escapeSingleQuotedYaml(options.tokenUrl.trim())}'`);
+	if (useOidcBroker && tokenUrl) {
+		runFlags.push(`--token-url '${escapeSingleQuotedYaml(tokenUrl)}'`);
 	}
 	if (appSlug) {
 		runFlags.push(`--app-slug '${escapeSingleQuotedYaml(appSlug)}'`);

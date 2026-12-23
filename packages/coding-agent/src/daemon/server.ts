@@ -102,7 +102,7 @@ import {
 	shareCandidateUrls,
 } from "../collab/local-share";
 import { configureNgrokAuthtoken } from "../collab/ngrok";
-import { PairCodes } from "../collab/pair-codes";
+import { PairCodes, PairResolveLimiter } from "../collab/pair-codes";
 import { startTailscaleLogin } from "../collab/tailscale-serve";
 import {
 	deleteCloudflaredTunnelToken,
@@ -1942,6 +1942,7 @@ export class DaemonServer {
 	 *  the code; the mobile app resolves it against the LAN pair endpoint
 	 *  (pair.resolve) to obtain the full collab link without typing it. */
 	#pairCodes = new PairCodes();
+	#pairResolveLimiter = new PairResolveLimiter();
 	/** LAN pair endpoint (ws://0.0.0.0:8301) — resolves pair codes only. */
 	#pairWs: DaemonWsHandle | null = null;
 	/** LAN discovery beacon, armed alongside the pair endpoint (see lan-beacon.ts). */
@@ -2068,9 +2069,15 @@ export class DaemonServer {
 						return;
 					}
 					const code = typeof req.params?.code === "string" ? req.params.code : "";
+					const peer = conn.remoteAddress ?? "unknown";
+					if (!this.#pairResolveLimiter.allowed(peer)) {
+						conn.send({ error: { message: "too many pair attempts" } });
+						return;
+					}
 					// Spent, not merely read: a resolved code is gone (see PairCodes).
 					const webLink = this.#pairCodes.spend(code);
 					if (!webLink) {
+						this.#pairResolveLimiter.fail(peer);
 						conn.send({ error: { message: "invalid or expired pair code" } });
 						return;
 					}

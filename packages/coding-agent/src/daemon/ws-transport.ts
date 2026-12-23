@@ -19,6 +19,7 @@ import {
 	RelayProtocolError,
 	type WsFrame,
 } from "../collab/relay-server";
+import { isAllowedLoopbackHostHeader, isAllowedLoopbackOrigin } from "./loopback-guard";
 import { type DaemonConnection, MAX_REQUEST_BYTES } from "./server";
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -154,6 +155,21 @@ export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsH
 				logger.warn("ws auth rejected", { remote: socket.remoteAddress ?? null });
 				return rejectHttp(socket, 401, "unauthorized");
 			}
+		} else if (
+			(options.host ?? "127.0.0.1") === "127.0.0.1" ||
+			options.host === "localhost" ||
+			options.host === "::1"
+		) {
+			// Loopback WS has no bearer token. Reject browser drive-by Origins
+			// and DNS-rebinding Host headers; LAN pair binds 0.0.0.0 and skips this.
+			if (!isAllowedLoopbackHostHeader(headers.get("host"))) {
+				logger.warn("ws host rejected", { host: headers.get("host") ?? null });
+				return rejectHttp(socket, 403, "forbidden");
+			}
+			if (!isAllowedLoopbackOrigin(headers.get("origin"))) {
+				logger.warn("ws origin rejected", { origin: headers.get("origin") ?? null });
+				return rejectHttp(socket, 403, "forbidden");
+			}
 		}
 
 		const accept = acceptKey(key);
@@ -168,6 +184,7 @@ export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsH
 
 		const conn: DaemonConnection = {
 			id: `ws${++connCounter}`,
+			remoteAddress: socket.remoteAddress,
 			send: message => {
 				if (!socket.destroyed) {
 					socket.write(encodeFrame(OP_TEXT, new TextEncoder().encode(JSON.stringify(message))));

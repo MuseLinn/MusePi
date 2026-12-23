@@ -1387,6 +1387,8 @@ export interface DaemonConnection {
 	send(message: unknown): void;
 	/** Bytes buffered on the transport's write side (backpressure probe). */
 	writableLength?: () => number;
+	/** Peer address when the transport knows it (WebSocket); unix sockets omit it. */
+	remoteAddress?: string;
 }
 
 /**
