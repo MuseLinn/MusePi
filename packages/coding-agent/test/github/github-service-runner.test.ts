@@ -9,6 +9,7 @@ import {
 	DEFAULT_GITHUB_INSTALL_MODEL,
 	DEFAULT_GITHUB_TOKEN_URL,
 	installGithubWorkflow,
+	normalizeGithubTokenUrl,
 	parseGithubWorkflowYaml,
 	parsePrNumber,
 	resolveGithubInstallIdentity,
@@ -64,6 +65,63 @@ describe("GitHub install non-interactive defaults & workflow round-trip", () => 
 		expect(parsed.secretName).toBe("OPENCODE_API_KEY");
 
 		expect(resolveGithubInstallIdentity({ tokenUrl: "none" })).toEqual({ identityMode: "github-token" });
+	});
+
+	it("accepts a custom https token URL and writes it into the workflow", async () => {
+		const dir = await makeTempDir("musepi-gh-token-url-ok-");
+		const tokenUrl = "https://broker.example/exchange_github_app_token";
+		expect(normalizeGithubTokenUrl(tokenUrl)).toBe(tokenUrl);
+		expect(resolveGithubInstallIdentity({ tokenUrl })).toEqual({
+			identityMode: "app",
+			tokenUrl,
+			appSlug: DEFAULT_GITHUB_APP_SLUG,
+		});
+		const res = await installGithubWorkflow({ cwd: dir, tokenUrl });
+		expect(res.tokenUrl).toBe(tokenUrl);
+		expect(res.content).toContain(`--token-url '${tokenUrl}'`);
+		expect(await fs.readFile(path.join(dir, ".github", "workflows", "musepi.yml"), "utf8")).toContain(
+			`--token-url '${tokenUrl}'`,
+		);
+	});
+
+	it("rejects non-https, invalid, and YAML-injectable token URLs before writing the workflow", async () => {
+		const rejected = [
+			"http://127.0.0.1:9/exchange",
+			"file:///tmp/exchange",
+			"javascript:alert(1)",
+			"not a url",
+			"https://broker.example/exchange\npermissions: write-all",
+			"https://broker.example/exchange\r\nrun: evil",
+			"https://broker.example/ex change",
+			"https://user:pass@broker.example/exchange",
+			"https://broker.example/exchange'",
+		];
+		for (const tokenUrl of rejected) {
+			expect(() => normalizeGithubTokenUrl(tokenUrl)).toThrow(/https URL/);
+			expect(() => resolveGithubInstallIdentity({ tokenUrl })).toThrow(/https URL/);
+		}
+
+		const dir = await makeTempDir("musepi-gh-token-url-bad-");
+		await expect(installGithubWorkflow({ cwd: dir, tokenUrl: "http://127.0.0.1:9/exchange" })).rejects.toThrow(
+			/https URL/,
+		);
+		expect(await fs.exists(path.join(dir, ".github", "workflows", "musepi.yml"))).toBe(false);
+
+		const svc = new GitHubService(
+			{ cwd: () => dir, registry: () => undefined },
+			{
+				ghPath: () => "gh",
+				runGh: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
+			},
+		);
+		const setup = (await svc.runnerSetup({
+			cwd: dir,
+			identityMode: "app",
+			tokenUrl: "http://127.0.0.1:9/exchange",
+			deliveryMode: "write-only",
+		})) as { error?: string };
+		expect(setup.error).toMatch(/https URL/);
+		expect(await fs.exists(path.join(dir, ".github", "workflows", "musepi.yml"))).toBe(false);
 	});
 });
 

@@ -9,6 +9,30 @@ import {
 	type GithubReviewTriggerPolicy,
 } from "./types";
 
+const TOKEN_URL_UNSAFE = /[\u0000-\u001F\u007F\s'"\\]/;
+
+/**
+ * Accepts an OIDC broker URL that is safe to persist in the generated workflow.
+ * Requires `https:`, a parseable absolute URL, and no whitespace, quotes, or
+ * control characters that could break out of the YAML `--token-url` scalar.
+ */
+export function normalizeGithubTokenUrl(value: string): string {
+	const trimmed = value.trim();
+	if (!trimmed || TOKEN_URL_UNSAFE.test(trimmed) || trimmed.length > 2048) {
+		throw new Error("Token URL must be an https URL without whitespace, quotes, or control characters.");
+	}
+	let parsed: URL;
+	try {
+		parsed = new URL(trimmed);
+	} catch {
+		throw new Error("Token URL must be an https URL.");
+	}
+	if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password) {
+		throw new Error("Token URL must be an https URL.");
+	}
+	return trimmed;
+}
+
 export interface WorkflowTemplateOptions {
 	mentions?: readonly string[];
 	model?: string;
@@ -90,7 +114,8 @@ export function renderGithubWorkflowYaml(options: WorkflowTemplateOptions = {}):
 	const cliCommand = options.cliCommand?.trim();
 	const useStandaloneBinary = !cliCommand;
 	const appSlug = options.appSlug?.trim();
-	const useOidcBroker = Boolean(options.tokenUrl?.trim());
+	const tokenUrl = options.tokenUrl?.trim() ? normalizeGithubTokenUrl(options.tokenUrl) : undefined;
+	const useOidcBroker = Boolean(tokenUrl);
 	const reviewTrigger: GithubReviewTriggerPolicy =
 		options.reviewTrigger === "pr_open" || options.reviewTrigger === "every_push"
 			? options.reviewTrigger
@@ -124,8 +149,8 @@ export function renderGithubWorkflowYaml(options: WorkflowTemplateOptions = {}):
 	} else {
 		runFlags.push(`--allowed-associations '${escapeSingleQuotedYaml(allowedAssociations.join(","))}'`);
 	}
-	if (useOidcBroker && options.tokenUrl) {
-		runFlags.push(`--token-url '${escapeSingleQuotedYaml(options.tokenUrl.trim())}'`);
+	if (useOidcBroker && tokenUrl) {
+		runFlags.push(`--token-url '${escapeSingleQuotedYaml(tokenUrl)}'`);
 	}
 	if (appSlug) {
 		runFlags.push(`--app-slug '${escapeSingleQuotedYaml(appSlug)}'`);
