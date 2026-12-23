@@ -1324,6 +1324,14 @@ export class GuiSessionStore {
 					(ev.payload as { message?: { timestamp?: unknown } }).message?.timestamp
 			) {
 				collapsed[collapsed.length - 1] = ev;
+			} else if (
+				prev &&
+				(prev.payload as AgentEvent | undefined)?.type === "tool_execution_update" &&
+				(ev.payload as AgentEvent | undefined)?.type === "tool_execution_update" &&
+				(prev.payload as { toolCallId?: unknown }).toolCallId ===
+					(ev.payload as { toolCallId?: unknown }).toolCallId
+			) {
+				collapsed[collapsed.length - 1] = ev;
 			} else {
 				collapsed.push(ev);
 			}
@@ -1688,6 +1696,7 @@ export class GuiSessionStore {
 					args: unknown;
 					intent?: string;
 				};
+				this.#activeTools = new Map(this.#activeTools);
 				this.#activeTools.set(t.toolCallId, {
 					toolCallId: t.toolCallId,
 					toolName: t.toolName,
@@ -1706,15 +1715,22 @@ export class GuiSessionStore {
 				};
 				const existing = this.#activeTools.get(t.toolCallId);
 				if (existing) {
-					existing.args = t.args ?? existing.args;
-					existing.partialResult = t.partialResult;
-					this.#activeTools.set(t.toolCallId, existing);
+					// New object + new Map: EntryRow memo compares active.get(id)
+					// by reference, and in-place mutation left the streaming
+					// tool card frozen until some other snapshot field moved.
+					this.#activeTools = new Map(this.#activeTools);
+					this.#activeTools.set(t.toolCallId, {
+						...existing,
+						args: t.args ?? existing.args,
+						partialResult: t.partialResult,
+					});
 				}
 				break;
 			}
 			case "tool_execution_end": {
 				const t = ev as { type: "tool_execution_end"; toolCallId: string; isError?: boolean };
 				const toolName = this.#activeTools.get(t.toolCallId)?.toolName;
+				this.#activeTools = new Map(this.#activeTools);
 				this.#activeTools.delete(t.toolCallId);
 				// Tool result arrived — soft tick (effects prefs gate it).
 				sfxFor("tool");
