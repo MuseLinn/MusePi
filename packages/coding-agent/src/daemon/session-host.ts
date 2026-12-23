@@ -5313,6 +5313,43 @@ export class DaemonSessionHost {
 		}
 	}
 
+	/**
+	 * Push a bot's updated `permission` straight into its live session(s) so
+	 * switching modes takes effect mid-run instead of only on the next resume.
+	 * When tightened/loosened to `yolo`, currently pending *tool* approvals
+	 * resolve immediately; secret/proxy/mail/connector/ask prompts stay manual.
+	 */
+	refreshBotSessionPermission(botId: string): void {
+		try {
+			const bot = readBot(botId, this.agentDir());
+			if (!bot) return;
+			const targets = new Set<string>();
+			const primary = this.findBotSession(botId);
+			if (primary) targets.add(primary);
+			for (const [sessionId, live] of this.#sessions) {
+				const owner = this.#cachePartOwner(live, sessionId);
+				if (owner?.kind === "bot" && owner.id === botId) targets.add(sessionId);
+			}
+			for (const sessionId of targets) {
+				const live = this.get(sessionId);
+				if (!live) continue;
+				const settings = live.agentSession.settings as unknown as {
+					override(path: string, value: unknown): void;
+				};
+				for (const [key, value] of botPermissionSettings(bot.permission)) {
+					settings.override(key, value);
+				}
+				if (bot.permission === "yolo") {
+					for (const record of [...live.approvals.pending.values()]) {
+						record.resolve(true);
+					}
+				}
+			}
+		} catch (error) {
+			logger.warn("bot permission refresh failed", { botId, error: String(error) });
+		}
+	}
+
 	/** Send-time variant: resolve the bot from the session header's owner. */
 	async refreshBotModelForSession(sessionId: string): Promise<void> {
 		try {

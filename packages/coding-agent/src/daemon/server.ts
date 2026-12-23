@@ -947,6 +947,9 @@ export class DaemonServer {
 				onBotCodeModeWritten: botId => {
 					this.#host.refreshBotSessionCodeMode?.(botId);
 				},
+				onBotPermissionWritten: botId => {
+					this.#host.refreshBotSessionPermission?.(botId);
+				},
 				ensureBotSession: async botId => (await this.#host.createSession({ botId })).sessionId,
 				startBotPart: botId => this.#host.startNewBotPart(botId, "manual"),
 				sessionIsFresh: sessionId => {
