@@ -71,6 +71,7 @@ export class ChannelRegistry {
 			const saved = persisted.get(kind);
 			return {
 				...st,
+				capability: st.capability ?? (kind === "huawei-today" ? "push-only" : "chat"),
 				...(saved?.botId ? { botId: saved.botId } : {}),
 				// Merge persisted user config UNDER the live status config:
 				// status() carries runtime fields the GUI renders (wechat qrUrl)

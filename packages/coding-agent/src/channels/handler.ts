@@ -1,3 +1,4 @@
+import type { ChannelAccess } from "./access";
 import type { ChannelHost, ChannelIncomingMeta } from "./types";
 
 /** Session operations the daemon injects into the command handler. */
@@ -130,6 +131,7 @@ export class ChannelCommandHandler implements ChannelHost {
 	 *  redeliver after a reconnect; without this a replay starts a second turn. */
 	readonly #seenMessageIds = new Map<string, number>();
 	readonly #persist?: { load(): ChannelBindingSnapshot; save(snapshot: ChannelBindingSnapshot): void };
+	readonly #access?: ChannelAccess;
 	static readonly DEDUP_TTL_MS = 10 * 60 * 1000;
 	static readonly DEDUP_MAX = 2_000;
 
@@ -137,10 +139,12 @@ export class ChannelCommandHandler implements ChannelHost {
 		ops: ChannelOps,
 		reply: (kind: string, from: string, text: string) => Promise<void>,
 		persist?: { load(): ChannelBindingSnapshot; save(snapshot: ChannelBindingSnapshot): void },
+		access?: ChannelAccess,
 	) {
 		this.#ops = ops;
 		this.#replyFn = reply;
 		this.#persist = persist;
+		this.#access = access;
 		for (const [key, sessionId] of Object.entries(persist?.load().bindings ?? {})) {
 			this.#binding.set(key, sessionId);
 		}
@@ -189,9 +193,15 @@ export class ChannelCommandHandler implements ChannelHost {
 	): Promise<void> {
 		if (meta?.fromSelf) return;
 		if (meta?.messageId && this.#isDuplicate(kind, meta.messageId)) return;
+		const decision = this.#access?.decide(kind, from, meta);
+		if (decision?.action === "ignore") return;
 		const m = MESSAGES[langOf(kind)];
 		const reply = (target: string, body: string): Promise<void> => this.#replyFn(kind, target, body);
 		const say = (body: string): Promise<void> => reply(from, body);
+		if (decision?.action === "pair") {
+			await say(decision.reply);
+			return;
+		}
 		const peerKey = `${kind}:${from}`;
 		if (meta?.messageId) this.#lastMessageIds.set(peerKey, meta.messageId);
 		const trimmed = text.trim();
