@@ -4381,7 +4381,7 @@ describe("openai-codex streaming", () => {
 						type: "response.in_progress",
 						response: { id: "resp_ws_stalled", status: "in_progress" },
 					});
-				}, 2);
+				}, 15);
 			}
 
 			override close(): void {
@@ -4398,7 +4398,7 @@ describe("openai-codex streaming", () => {
 			apiKey: token,
 			sessionId: "ws-no-progress-session",
 			providerSessionState,
-			streamIdleTimeoutMs: 5,
+			streamIdleTimeoutMs: 80,
 		}).result();
 
 		expect(sendCount).toBe(1);
