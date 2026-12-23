@@ -10,6 +10,17 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: Desktop windows no longer keep disguised local addresses inside the app: the main window keeps only real localhost / 127.0.0.1 pages in-app and opens other http(s) URLs in the system browser; local daemon connections reject requests from foreign web pages; GitHub runner install rejects non-https token URLs (except localhost http) and secret names that would rewrite the workflow; scrollbar skin import no longer follows symlinks that escape the extract directory.
 - **本机界面连接 daemon 需要本次启动令牌**：桌面壳从仅本用户可读的 `ws.token` 读取令牌再连 WebSocket；扩展产物服务只向本机页面回显 Origin；Markdown 本地图片只读取工作区、数据目录或你刚选过的路径。
   - EN: Local GUI connections to the daemon now require the boot token: the desktop shell reads the user-only `ws.token` before opening the WebSocket; the extension artifact server reflects Origin only for local pages; Markdown local images are read only from the workspace, the data directory, or a path you just picked.
+## [0.8.5-beta.3] - 2026-12-23
+
+### 新功能
+
+- **代码审查工作流与个人/仓库设置继承**：`pr-board` 新增 `Agents` 审查者分组、分段检查进度条与耗时、测试文件评审线程默认折叠、`添加到对话` 与可折叠的 `ReviewChatDock` 面板；设置中新增 `codeReview.*` 偏好（`collapseTestFiles` / `triggerPolicy` / `severityThreshold` / `instructions`）并支持仓库级覆盖或继承个人默认。
+  - EN: Code review UX and personal-to-repo settings inheritance: added an `Agents` reviewer group, proportional checks progress bar with elapsed time, collapsed-by-default test-file review threads, `Add to chat`, and a collapsible `ReviewChatDock` in `pr-board`; added `codeReview.*` preferences (`collapseTestFiles`, `triggerPolicy`, `severityThreshold`, `instructions`) with repo-level inheritance or override.
+
+### 修复
+
+- **打包版左栏插件消失、主机模块导出缺失与更新器缓存/说明显示**：`extensions.list` 轻量轮询改为保留匹配版本的导航与插槽元数据，防止打包版桌面端左栏插件在轮询后消失；补齐 `@musepi/pi-coding-agent/*` 缺失导出并加入 `stage-desktop-daemon.ts` 导出校验门禁，避免重复挂载 `scope: "host"` 插件；更新器改用按 URL 分键的清单缓存并在切换通道时清理缓存与旧状态，更新说明改为有界滚动容器避免被 `line-clamp` 截断。同时包含 PR #67 的 Windows 安装器升级修复（避免旧文件卸载返回码 `2` 卡死、版本检测与清洁安装选项）。
+  - EN: Packaged left-rail plugins, missing host exports, and updater cache/notes fixes: preserved version-matched nav and slot metadata across lightweight `extensions.list` polls so packaged left-rail plugins no longer vanish; added missing `@musepi/pi-coding-agent/*` exports with a release gate in `stage-desktop-daemon.ts` and skipped redundant `scope: "host"` plugin mounts; keyed the updater manifest cache by URL and cleared stale state on channel switches, and rendered update notes in a bounded scrollable container instead of clamping. Also ships the PR #67 Windows installer recovery fixes (preventing exit-code-`2` uninstall dead-ends, version detection, and clean-install option).
 
 ## [0.8.5-beta.2] - 2026-12-23
 
