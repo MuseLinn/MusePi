@@ -4,6 +4,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 修复
+
+- **检出 PR 工作树时不再写到仓库外，切换项目后工作区不再显示过期结果**：检出 GitHub PR 到本地工作树时，目标目录必须落在当前仓库内；若只能以 detached HEAD 检出，界面不再显示一个并未签出的分支名。GitHub OIDC 令牌交换会拒绝非法仓库名。切换会话或项目后，工作区面板和 GitHub Runner 卡片会丢掉迟到的旧结果。
+  - EN: Checking out a pull request worktree stays inside the repository, and switching projects no longer shows stale workspace results: the worktree target must resolve inside the current repository, a detached fallback no longer reports a branch that was not checked out, GitHub OIDC token exchange rejects illegal repository names, and the workspace panel plus GitHub Runner card drop late results after a session or project switch.
+
 ## [0.8.5-beta.2] - 2026-12-23
 
 ### 修复
