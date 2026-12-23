@@ -230,9 +230,9 @@ describe("remote access dialog geometry", () => {
 			await mount(width, height);
 			const first = await measure();
 
-			// The dialog height is fixed at min(676px, 88vh): the content box
+			// The dialog height is fixed at min(700px, 88vh): the content box
 			// must not exceed it (the 1px borders sit outside the content box).
-			expect(first.dialogClientHeight).toBeLessThanOrEqual(Math.min(676, Math.round(height * 0.88)) + 1);
+			expect(first.dialogClientHeight).toBeLessThanOrEqual(Math.min(700, Math.round(height * 0.88)) + 1);
 			expect(first.bodyScrollHeight).toBeGreaterThan(first.bodyClientHeight);
 
 			// The action is inside the dialog box, not clipped by its bottom edge.
@@ -257,10 +257,10 @@ describe("remote access dialog geometry", () => {
 	test("the fixed-height dialog keeps its frame at tall viewports and scrolls internally", async () => {
 		await mount(1440, 1100);
 		const measured = await measure();
-		// Fixed height min(676px, 88vh): at a tall viewport the dialog stays at
-		// the 676px cap and the body scrolls inside it — the footer and its
+		// Fixed height min(700px, 88vh): at a tall viewport the dialog stays at
+		// the 700px cap and the body scrolls inside it — the footer and its
 		// action remain inside the dialog box either way.
-		expect(measured.dialogClientHeight).toBeLessThanOrEqual(Math.min(676, Math.round(1100 * 0.88)) + 1);
+		expect(measured.dialogClientHeight).toBeLessThanOrEqual(Math.min(700, Math.round(1100 * 0.88)) + 1);
 		expect(measured.bodyScrollHeight).toBeGreaterThan(measured.bodyClientHeight);
 		expect(measured.actionBottom).toBeLessThanOrEqual(measured.dialogBottom);
 		expect(measured.footBottom).toBeLessThanOrEqual(measured.dialogBottom);
