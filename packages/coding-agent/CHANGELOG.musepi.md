@@ -4,6 +4,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 改进
+
+- **设置导航按用途分组，窄栏搜索也能命中具体设置项**：设置侧栏从「基础设置」一长列改为基础 / 对话 / 工作区 / Agent 能力 / 数据与统计五组，模型与供应商归入 Agent 能力；窗口变窄后的搜索浮层与宽栏搜索共用同一套 schema 行匹配，点选后仍打开所属页面并定位到该行。
+  - EN: Settings nav grouped by purpose, and the narrow-rail search now hits individual settings: the settings sidebar splits the former long Basic list into Basics / Conversation / Workspace / Agent capabilities / Data & statistics, with Models & providers under Agent capabilities; the collapsed search popup uses the same schema-row matching as the wide nav, and choosing a hit still opens the owning page and scrolls to that row.
+
 ## [0.8.5-beta.3] - 2026-12-23
 
 ### 新功能
@@ -15,10 +20,6 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 - **打包版左栏插件消失、主机模块导出缺失与更新器缓存/说明显示**：`extensions.list` 轻量轮询改为保留匹配版本的导航与插槽元数据，防止打包版桌面端左栏插件在轮询后消失；补齐 `@musepi/pi-coding-agent/*` 缺失导出并加入 `stage-desktop-daemon.ts` 导出校验门禁，避免重复挂载 `scope: "host"` 插件；更新器改用按 URL 分键的清单缓存并在切换通道时清理缓存与旧状态，更新说明改为有界滚动容器避免被 `line-clamp` 截断。同时包含 PR #67 的 Windows 安装器升级修复（避免旧文件卸载返回码 `2` 卡死、版本检测与清洁安装选项）。
   - EN: Packaged left-rail plugins, missing host exports, and updater cache/notes fixes: preserved version-matched nav and slot metadata across lightweight `extensions.list` polls so packaged left-rail plugins no longer vanish; added missing `@musepi/pi-coding-agent/*` exports with a release gate in `stage-desktop-daemon.ts` and skipped redundant `scope: "host"` plugin mounts; keyed the updater manifest cache by URL and cleared stale state on channel switches, and rendered update notes in a bounded scrollable container instead of clamping. Also ships the PR #67 Windows installer recovery fixes (preventing exit-code-`2` uninstall dead-ends, version detection, and clean-install option).
-### 改进
-
-- **设置导航按用途分组，窄栏搜索也能命中具体设置项**：设置侧栏从「基础设置」一长列改为基础 / 对话 / 工作区 / Agent 能力 / 数据与统计五组，模型与供应商归入 Agent 能力；窗口变窄后的搜索浮层与宽栏搜索共用同一套 schema 行匹配，点选后仍打开所属页面并定位到该行。
-  - EN: Settings nav grouped by purpose, and the narrow-rail search now hits individual settings: the settings sidebar splits the former long Basic list into Basics / Conversation / Workspace / Agent capabilities / Data & statistics, with Models & providers under Agent capabilities; the collapsed search popup uses the same schema-row matching as the wide nav, and choosing a hit still opens the owning page and scrolls to that row.
 
 ## [0.8.5-beta.2] - 2026-12-23
 
