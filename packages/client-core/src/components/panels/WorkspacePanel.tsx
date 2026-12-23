@@ -268,7 +268,11 @@ function TerminalTab({ client }: { client: SessionClient }): ReactNode {
 					<div className="sh-changes-file">
 						<Terminal size={13} aria-hidden />
 						<span className="sh-changes-path">{term.title || term.id}</span>
-						{term.state === "exited" ? <span className="sh-changes-x">exit {term.exitCode ?? "?"}</span> : null}
+						{term.state === "exited" ? (
+							<span className="sh-changes-x">
+								{t("tools.exitWithCode", { code: String(term.exitCode ?? "?") })}
+							</span>
+						) : null}
 					</div>
 				</div>
 			))}
