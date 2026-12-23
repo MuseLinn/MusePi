@@ -7925,7 +7925,6 @@ button.traj-error-note:hover {
 .gui-pr-toolbar {
 	display: flex;
 	align-items: center;
-	border-bottom: 1px solid var(--border);
 	margin-bottom: 6px;
 }
 
@@ -7955,17 +7954,21 @@ button.traj-error-note:hover {
 	position: relative;
 }
 
-.gui-prboard-season-pill {
+.gui-prboard-season-icon {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	padding: 2px 8px;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
 	border-radius: var(--radius-full, var(--radius-md));
-	font-size: 11px;
-	font-weight: 500;
 	color: var(--gui-season-tint, var(--color-accent));
-	background: color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 12%, transparent);
-	border: 1px solid color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 28%, transparent);
+	background: color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 10%, transparent);
+	transition: transform 200ms ease, background-color 200ms ease;
+}
+
+.gui-prboard-season-icon:hover {
+	background: color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 18%, transparent);
+	transform: rotate(12deg);
 }
 
 .gui-prboard-shell[data-season="winter"],
@@ -8028,23 +8031,7 @@ button.traj-error-note:hover {
 	padding: 0 var(--gui-page-inset) var(--gui-page-inset);
 }
 
-/* Whisper-quiet seasonal ambient wash & hairline along the top edge (filter rail stays crisp). */
-.gui-prboard-body[data-season]::before {
-	content: "";
-	position: absolute;
-	inset: 0 0 auto 0;
-	height: 1px;
-	pointer-events: none;
-	z-index: 2;
-	background: linear-gradient(
-		90deg,
-		transparent 0%,
-		color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 45%, transparent) 38%,
-		color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 22%, transparent) 72%,
-		transparent 100%
-	);
-}
-
+/* Whisper-quiet seasonal ambient wash (no redundant horizontal rule; filter rail stays crisp). */
 .gui-prboard-body[data-season]::after {
 	content: "";
 	position: absolute;
@@ -8054,6 +8041,97 @@ button.traj-error-note:hover {
 	background:
 		radial-gradient(520px circle at 92% -6%, var(--gui-season-wash, transparent), transparent 68%),
 		radial-gradient(380px circle at 18% 106%, color-mix(in oklab, var(--gui-season-wash, transparent) 55%, transparent), transparent 72%);
+}
+
+/* Seasonal settle & crystalline frost shimmer on the filter rail's active sliding thumb. */
+.gui-prboard-body[data-season="winter"] .gui-pr-thumb-group {
+	--slide-thumb-bg: linear-gradient(
+		135deg,
+		color-mix(in oklab, #7dd3fc 20%, color-mix(in oklab, var(--color-accent) 10%, transparent)) 0%,
+		color-mix(in oklab, var(--color-accent) 14%, transparent) 100%
+	);
+	--slide-thumb-shadow: inset 0 0 0 1px color-mix(in oklab, #7dd3fc 38%, transparent),
+		0 1px 4px color-mix(in oklab, #0284c7 10%, transparent);
+}
+
+.gui-prboard-body[data-season="spring"] .gui-pr-thumb-group {
+	--slide-thumb-bg: linear-gradient(
+		135deg,
+		color-mix(in oklab, #f9a8d4 22%, transparent) 0%,
+		color-mix(in oklab, var(--color-accent) 12%, transparent) 100%
+	);
+	--slide-thumb-shadow: inset 0 0 0 1px color-mix(in oklab, #f472b6 36%, transparent),
+		0 1px 4px color-mix(in oklab, #db2777 10%, transparent);
+}
+
+.gui-prboard-body[data-season="summer"] .gui-pr-thumb-group {
+	--slide-thumb-bg: linear-gradient(
+		135deg,
+		color-mix(in oklab, #6ee7b7 20%, transparent) 0%,
+		color-mix(in oklab, var(--color-accent) 12%, transparent) 100%
+	);
+	--slide-thumb-shadow: inset 0 0 0 1px color-mix(in oklab, #34d399 36%, transparent),
+		0 1px 4px color-mix(in oklab, #059669 10%, transparent);
+}
+
+.gui-prboard-body[data-season="autumn"] .gui-pr-thumb-group {
+	--slide-thumb-bg: linear-gradient(
+		135deg,
+		color-mix(in oklab, #fdba74 24%, transparent) 0%,
+		color-mix(in oklab, var(--color-accent) 12%, transparent) 100%
+	);
+	--slide-thumb-shadow: inset 0 0 0 1px color-mix(in oklab, #fb923c 38%, transparent),
+		0 1px 4px color-mix(in oklab, #c2410c 10%, transparent);
+}
+
+.gui-prboard-body[data-season] .gui-pr-thumb-group .gui-slide-thumb {
+	overflow: hidden;
+}
+
+.gui-prboard-body[data-season] .gui-pr-thumb-group .gui-slide-thumb::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	border-radius: inherit;
+	background: linear-gradient(
+		112deg,
+		transparent 24%,
+		color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 28%, white 35%) 48%,
+		transparent 72%
+	);
+	transform: translateX(-110%);
+	opacity: 0;
+	animation: gui-season-thumb-sheen 4.8s ease-in-out infinite;
+}
+
+@keyframes gui-season-thumb-sheen {
+	0%,
+	72% {
+		transform: translateX(-110%);
+		opacity: 0;
+	}
+	82% {
+		opacity: 0.72;
+	}
+	100% {
+		transform: translateX(110%);
+		opacity: 0;
+	}
+}
+
+.gui-motion-off .gui-prboard-body[data-season] .gui-pr-thumb-group .gui-slide-thumb::after,
+.gui-motion-off .gui-prboard-season-icon:hover {
+	animation: none;
+	transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-prboard-body[data-season] .gui-pr-thumb-group .gui-slide-thumb::after,
+	.gui-prboard-season-icon:hover {
+		animation: none;
+		transform: none;
+	}
 }
 
 .gui-prboard-body[data-season] > * {

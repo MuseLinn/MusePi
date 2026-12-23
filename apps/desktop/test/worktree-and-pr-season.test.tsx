@@ -5,14 +5,16 @@ import { writeSeasonalEnabled, writeSeasonalMode } from "@musepi/client-ui-primi
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { PrBoardPage } from "../src/plugins/pr-board/PrBoardPage";
+import { clearPrBoardCaches, PrCenter } from "../src/plugins/pr-board/pr-center";
 
 afterEach(() => {
 	document.body.innerHTML = "";
 	localStorage.clear();
+	clearPrBoardCaches();
 });
 
-describe("PrBoardPage seasonal touches", () => {
-	it("applies data-season and subtle seasonal pill when enabled, and omits them when disabled", async () => {
+describe("PrBoardPage seasonal icon, single-row Segmented tabs, and SWR cache", () => {
+	it("renders icon-only seasonal glyph and header-row Segmented tabs without redundant toolbar", async () => {
 		const rpc = {
 			request: async (method: string) => {
 				if (method === "workspace.list") return { workspaces: [] };
@@ -33,20 +35,88 @@ describe("PrBoardPage seasonal touches", () => {
 
 		const shell = container.querySelector<HTMLElement>(".gui-prboard-shell");
 		const body = container.querySelector<HTMLElement>(".gui-prboard-body");
-		const pill = container.querySelector<HTMLElement>(".gui-prboard-season-pill");
+		const seasonIcon = container.querySelector<HTMLElement>(".gui-prboard-season-icon");
 		expect(shell?.dataset.season).toBe("winter");
 		expect(body?.dataset.season).toBe("winter");
-		expect(pill).not.toBeNull();
+		expect(seasonIcon).not.toBeNull();
+		// Icon-only: zero text clutter
+		expect(seasonIcon?.textContent?.trim()).toBe("");
+		// Single header row carries the Segmented PR/Issues switcher
+		expect(container.querySelector(".gui-workspace-header-actions")).not.toBeNull();
+		expect(container.querySelector(".gui-pr-toolbar")).toBeNull();
 
 		await act(async () => {
 			writeSeasonalEnabled(false);
 		});
 		expect(shell?.dataset.season).toBeUndefined();
 		expect(body?.dataset.season).toBeUndefined();
-		expect(container.querySelector(".gui-prboard-season-pill")).toBeNull();
+		expect(container.querySelector(".gui-prboard-season-icon")).toBeNull();
 
 		await act(async () => {
 			root.unmount();
+		});
+	});
+
+	it("renders cached PR list immediately on remount while revalidating in the background", async () => {
+		let resolveSecond: ((v: unknown) => void) | null = null;
+		let callCount = 0;
+		const rpc = {
+			request: (method: string) => {
+				if (method === "github.prs") {
+					callCount++;
+					if (callCount === 1) {
+						return Promise.resolve({
+							prs: [
+								{
+									number: 101,
+									title: "Cached instant PR",
+									state: "OPEN",
+									isDraft: false,
+									author: { login: "MuseLinn" },
+									headRefName: "feat/cache",
+									baseRefName: "main",
+									createdAt: "2026-12-23T09:00:00Z",
+									updatedAt: "2026-12-23T11:00:00Z",
+									url: "https://github.com/acme/demo/pull/101",
+								},
+							],
+						});
+					}
+					return new Promise(resolve => {
+						resolveSecond = resolve;
+					});
+				}
+				if (method === "github.prView") return Promise.resolve({ pr: null });
+				if (method === "github.authStatus") return Promise.resolve({ authenticated: true, login: "MuseLinn" });
+				return Promise.resolve({});
+			},
+		} as unknown as RpcClient;
+
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+
+		await act(async () => {
+			root.render(<PrCenter rpc={rpc} cwd="/repo" repoSlug="acme/demo" hideToolbar />);
+			await Promise.resolve();
+			await Promise.resolve();
+		});
+		expect(container.textContent).toContain("Cached instant PR");
+
+		await act(async () => {
+			root.unmount();
+		});
+		const root2 = createRoot(container);
+		// Second mount receives a pending RPC, yet MUST display the cached row instantly!
+		await act(async () => {
+			root2.render(<PrCenter rpc={rpc} cwd="/repo" repoSlug="acme/demo" hideToolbar />);
+		});
+		expect(container.textContent).toContain("Cached instant PR");
+
+		resolveSecond?.({ prs: [] });
+		await act(async () => {
+			await Promise.resolve();
+			root2.unmount();
 		});
 	});
 });

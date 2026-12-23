@@ -28,14 +28,16 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
+import { Segmented, t } from "@musepi/client-core";
 import { directoriesEqual, listProjects } from "@musepi/client-core/src/lib/workspace-projects";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { type SeasonId, useSeasonalTouches } from "@musepi/client-ui-primitives/client";
 import { Flower2, Leaf, Snowflake, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { ALL_REPOS_SELECTION, PrCenter, type RepoPickerModel } from "./pr-center";
+import { ALL_REPOS_SELECTION, PrCenter, type PrCenterTab, type RepoPickerModel } from "./pr-center";
+
+const PR_CENTER_TAB_KEY = "musepi-gui-prcenter-tab";
 
 const SEASON_META: Record<
 	SeasonId,
@@ -122,6 +124,21 @@ export function PrBoardPage({ rpc }: { rpc: RpcClient | null; onBack(): void }):
 	const seasonal = useSeasonalTouches();
 	const seasonBadge = seasonal.enabled ? SEASON_META[seasonal.activeSeason] : null;
 	const SeasonIcon = seasonBadge?.icon ?? null;
+	const [tab, setTab] = useState<PrCenterTab>(() => {
+		try {
+			return localStorage.getItem(PR_CENTER_TAB_KEY) === "issues" ? "issues" : "prs";
+		} catch {
+			return "prs";
+		}
+	});
+	const pickTab = (next: PrCenterTab): void => {
+		setTab(next);
+		try {
+			localStorage.setItem(PR_CENTER_TAB_KEY, next);
+		} catch {
+			// convenience only
+		}
+	};
 	const [locals, setLocals] = useState<LocalProject[]>(() => knownProjects().map(dir => ({ dir, slug: null })));
 	const [remoteSlugs, setRemoteSlugs] = useState<string[]>([]);
 	const [picked, setPicked] = useState<string | null>(() => readBoardPick());
@@ -206,11 +223,25 @@ export function PrBoardPage({ rpc }: { rpc: RpcClient | null; onBack(): void }):
 				title={t("pr board")}
 				meta={
 					seasonBadge && SeasonIcon ? (
-						<span className="gui-prboard-season-pill" title={t(seasonBadge.labelKey)}>
-							<SeasonIcon className="h-3 w-3 flex-none" aria-hidden="true" />
-							<span>{t(seasonBadge.labelKey)}</span>
+						<span
+							className="gui-prboard-season-icon"
+							title={t(seasonBadge.labelKey)}
+							aria-label={t(seasonBadge.labelKey)}
+						>
+							<SeasonIcon className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
 						</span>
 					) : undefined
+				}
+				actions={
+					<Segmented
+						ariaLabel={t("settings.pullRequests")}
+						value={tab}
+						onChange={pickTab}
+						options={[
+							{ value: "prs", label: t("pull requests") },
+							{ value: "issues", label: t("issues") },
+						]}
+					/>
 				}
 			/>
 			<div
@@ -224,6 +255,9 @@ export function PrBoardPage({ rpc }: { rpc: RpcClient | null; onBack(): void }):
 						repoSlug={centerRepoSlug}
 						aggregateRepos={aggregateRepos}
 						picker={picker}
+						tab={tab}
+						onTabChange={pickTab}
+						hideToolbar
 					/>
 				) : (
 					<div className="gui-prboard-empty">
