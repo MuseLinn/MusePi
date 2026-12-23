@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
+import { dispatchDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { githubCommitIdentity, isValidGitEmail } from "@musepi/client-core/src/lib/git-identity";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
@@ -10,10 +11,18 @@ import {
 	writeUserAvatarMode,
 } from "@musepi/client-core/src/lib/user-avatar";
 import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
-import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
+import { Disclosure, GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
+import {
+	Eye as EyeIconData,
+	EyeOff as EyeOffIconData,
+	KeyRound as KeyRoundIconData,
+	ShieldCheck as ShieldCheckIconData,
+} from "lucide";
+import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FeedbackActionButton } from "../../components/FeedbackActionButton";
 import { openExternalUrl } from "../../lib/electron";
 import {
 	type ChangesView,
@@ -111,6 +120,8 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [auth, setAuth] = useState<GitAuthState | null>(null);
 	const [authLoading, setAuthLoading] = useState(false);
 	const [flow, setFlow] = useState<GitDeviceFlow | null>(null);
+	const lastFlowRef = useRef<GitDeviceFlow | null>(null);
+	if (flow) lastFlowRef.current = flow;
 	const [flowError, setFlowError] = useState<string | null>(null);
 	const pollRef = useRef<number | null>(null);
 
@@ -245,6 +256,7 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [accounts, setAccounts] = useState<GitAccountRow[] | null>(null);
 	const [patHost, setPatHost] = useState("");
 	const [patToken, setPatToken] = useState("");
+	const [showPatToken, setShowPatToken] = useState(false);
 	const [patBusy, setPatBusy] = useState(false);
 	const [patError, setPatError] = useState<string | null>(null);
 	const [accountBusy, setAccountBusy] = useState<string | null>(null);
@@ -393,10 +405,10 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		}
 	};
 
-	const connectPat = async (): Promise<void> => {
-		if (!rpc || patBusy) return;
+	const connectPat = async (): Promise<{ ok: boolean; message?: string }> => {
+		if (!rpc || patBusy) return { ok: false };
 		const token = patToken.trim();
-		if (!token) return;
+		if (!token) return { ok: false };
 		setPatBusy(true);
 		setPatError(null);
 		try {
@@ -408,11 +420,15 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				setPatToken("");
 				setPatHost("");
 				await Promise.all([refreshAccounts(), refreshAuth(), refreshBindings()]);
-			} else {
-				setPatError(res?.error ?? t("general.patConnectFailed"));
+				return { ok: true };
 			}
+			const msg = res?.error ?? t("general.patConnectFailed");
+			setPatError(msg);
+			return { ok: false, message: msg };
 		} catch (err) {
-			setPatError(err instanceof Error ? err.message : String(err));
+			const msg = err instanceof Error ? err.message : String(err);
+			setPatError(msg);
+			return { ok: false, message: msg };
 		} finally {
 			setPatBusy(false);
 		}
@@ -576,15 +592,19 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						</div>
 						<div className="flex shrink-0 flex-col items-end gap-1.5">
 							{!authHasAllExtraScopes && (
-								<button
-									type="button"
+								<FeedbackActionButton
+									idleLabel={t("general.githubReauthorizeScopes")}
+									loadingLabel={t("settings.loading")}
+									successLabel={t("general.waitingApproval")}
+									idleIcon={ShieldCheckIconData}
 									className="gui-btn"
-									data-git-auth-reauthorize=""
+									dataAttrs={{ "data-git-auth-reauthorize": "" }}
 									disabled={authLoading || flow !== null}
-									onClick={() => void startFlow(["gist", "workflow"])}
-								>
-									{t("general.githubReauthorizeScopes")}
-								</button>
+									onAction={async () => {
+										await startFlow(["gist", "workflow"]);
+										return { ok: true };
+									}}
+								/>
 							)}
 							<button
 								type="button"
@@ -601,32 +621,56 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						<div className="gui-settings-row-desc">{auth?.detail || t("general.notAuthenticatedViaGh")}</div>
 					</div>
 				)}
-				{flow && (
-					<div className="gui-github-flow">
-						<div className="gui-github-flow-title">{t("general.authorizeDevice")}</div>
-						<div className="gui-github-flow-hint">{t("general.githubDeviceFlowHint")}</div>
-						<div className="gui-github-flow-code-row">
-							<DeviceCode code={flow.userCode} />
+				<div className="mt-2 flex flex-wrap items-center gap-3 px-1 text-[12px]">
+					<button
+						type="button"
+						className="gui-link inline-flex items-center gap-1"
+						data-git-link-project-runner=""
+						onClick={() => dispatchDeepLink("app://settings/project#github")}
+					>
+						<Icon name="sparkling" className="h-3.5 w-3.5" />
+						<span>{t("general.gitQuickLinksProjectRunner")}</span>
+					</button>
+					<button
+						type="button"
+						className="gui-link inline-flex items-center gap-1"
+						data-git-link-pr-board=""
+						onClick={() => dispatchDeepLink("app://view/pr")}
+					>
+						<Icon name="git-pull-request" className="h-3.5 w-3.5" />
+						<span>{t("general.gitQuickLinksPrBoard")}</span>
+					</button>
+				</div>
+				<Reveal open={flow !== null}>
+					{lastFlowRef.current && (
+						<div className="gui-github-flow">
+							<div className="gui-github-flow-title">{t("general.authorizeDevice")}</div>
+							<div className="gui-github-flow-hint">{t("general.githubDeviceFlowHint")}</div>
+							<div className="gui-github-flow-code-row">
+								<DeviceCode code={lastFlowRef.current.userCode} />
+							</div>
+							<div className="gui-github-flow-actions">
+								<button
+									type="button"
+									className="gui-btn gui-btn-primary"
+									onClick={() =>
+										lastFlowRef.current && void openExternalUrl(lastFlowRef.current.verificationUri)
+									}
+								>
+									<Icon name="external-link" className="h-3.5 w-3.5" />
+									{t("general.openGithub")}
+								</button>
+								<button type="button" className="gui-link" onClick={stopFlow}>
+									{t("settings.cancel")}
+								</button>
+							</div>
+							<div className="gui-github-flow-waiting">
+								<span className="gui-flow-spinner" aria-hidden="true" />
+								{t("general.waitingApproval")}
+							</div>
 						</div>
-						<div className="gui-github-flow-actions">
-							<button
-								type="button"
-								className="gui-btn gui-btn-primary"
-								onClick={() => void openExternalUrl(flow.verificationUri)}
-							>
-								<Icon name="external-link" className="h-3.5 w-3.5" />
-								{t("general.openGithub")}
-							</button>
-							<button type="button" className="gui-link" onClick={stopFlow}>
-								{t("settings.cancel")}
-							</button>
-						</div>
-						<div className="gui-github-flow-waiting">
-							<span className="gui-flow-spinner" aria-hidden="true" />
-							{t("general.waitingApproval")}
-						</div>
-					</div>
-				)}
+					)}
+				</Reveal>
 				{flowError && <div className="mt-2 text-[12.5px] text-[var(--color-danger)]">{flowError}</div>}
 				{!auth?.authenticated && !flow && (
 					<div className="mt-2 flex justify-center">
@@ -728,143 +772,185 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						</div>
 					)}
 
-					<div className="gui-settings-section-title mt-4">{t("general.patConnect")}</div>
-					<div className="gui-settings-section-desc">{t("general.patConnectDescription")}</div>
-					<div className="flex flex-wrap items-center gap-2">
-						<input
-							type="text"
-							className="gui-input gui-git-pat-host"
-							placeholder={t("general.patHostPlaceholder")}
-							value={patHost}
-							onChange={e => setPatHost(e.target.value)}
-							spellCheck={false}
-						/>
-						<input
-							type="password"
-							className="gui-input gui-git-pat-token"
-							placeholder={t("general.patTokenPlaceholder")}
-							value={patToken}
-							onChange={e => setPatToken(e.target.value)}
-							spellCheck={false}
-						/>
-						<button
-							type="button"
-							className="gui-btn gui-btn-primary"
-							disabled={patBusy || patToken.trim().length === 0}
-							onClick={() => void connectPat()}
+					<div className="mt-4">
+						<Disclosure
+							defaultOpen={accounts.some(account => account.host !== "github.com")}
+							summary={
+								<span className="text-[13px] font-medium text-[var(--color-text-muted)]">
+									{t("general.patConnect")}
+								</span>
+							}
 						>
-							{patBusy ? t("settings.loading") : t("general.patConnectAction")}
-						</button>
+							<div className="mt-2 space-y-2">
+								<div className="gui-settings-section-desc">{t("general.patConnectDescription")}</div>
+								<div className="flex flex-wrap items-center gap-2">
+									<input
+										type="text"
+										className="gui-input gui-git-pat-host"
+										placeholder={t("general.patHostPlaceholder")}
+										value={patHost}
+										onChange={e => setPatHost(e.target.value)}
+										spellCheck={false}
+									/>
+									<div className="relative flex min-w-[200px] flex-1 items-center">
+										<input
+											type={showPatToken ? "text" : "password"}
+											className="gui-input gui-secret-input gui-git-pat-token w-full"
+											placeholder={t("general.patTokenPlaceholder")}
+											value={patToken}
+											onChange={e => setPatToken(e.target.value)}
+											spellCheck={false}
+											autoComplete="off"
+										/>
+										<button
+											type="button"
+											className="gui-secret-toggle"
+											aria-label={showPatToken ? t("general.gitHideToken") : t("general.gitShowToken")}
+											title={showPatToken ? t("general.gitHideToken") : t("general.gitShowToken")}
+											onClick={() => setShowPatToken(v => !v)}
+										>
+											<MorphIcon
+												icon={showPatToken ? EyeOffIconData : EyeIconData}
+												size={14}
+												spring="snappy"
+												reducedMotion="user"
+											/>
+										</button>
+									</div>
+									<FeedbackActionButton
+										idleLabel={t("general.patConnectAction")}
+										loadingLabel={t("settings.loading")}
+										successLabel={t("general.gitAccountActive")}
+										idleIcon={KeyRoundIconData}
+										className="gui-btn gui-btn-primary"
+										disabled={patBusy || patToken.trim().length === 0}
+										onAction={connectPat}
+									/>
+								</div>
+								{patError && <div className="text-[12.5px] text-[var(--color-danger)]">{patError}</div>}
+							</div>
+						</Disclosure>
 					</div>
-					{patError && <div className="mt-2 text-[12.5px] text-[var(--color-danger)]">{patError}</div>}
 				</div>
 			)}
 
 			{bindings !== null && (
 				<div className="gui-settings-section">
-					<div className="gui-settings-section-title">{t("general.gitRepoBindings")}</div>
-					<div className="gui-settings-section-desc">{t("general.gitRepoBindingsDescription")}</div>
-					{bindings.length === 0 ? (
-						<div className="gui-settings-row">
-							<div className="gui-settings-row-desc">{t("general.noGitRepoBindings")}</div>
-						</div>
-					) : (
-						bindings.map(binding => {
-							const bound = accounts?.find(account => account.id === binding.accountId);
-							const active = accounts?.find(account => account.host === binding.host && account.active);
-							const login = binding.accountLogin ?? bound?.login;
-							const noreply = bound ? githubCommitIdentity(bound)?.email : undefined;
-							return (
-								<div
-									key={binding.key}
-									className="gui-github-card"
-									data-git-repo-binding={binding.key}
-									data-git-repo-binding-kind={binding.kind}
-								>
-									<div className="min-w-0 flex-1">
-										<div className="flex items-center gap-1.5">
-											<Icon name="github" className="h-3.5 w-3.5 shrink-0" />
-											<span className="break-all font-medium">{repoBindingLabel(binding.key)}</span>
-											<span className="shrink-0 text-[12px] text-[var(--color-text-muted)]">
-												→ @{login ?? t("general.gitRepoBindingUnknownAccount")}
-											</span>
-											{bound?.active && <span className="gui-badge">{t("general.gitAccountActive")}</span>}
-											{(!bound || bound.invalidReason) && (
-												<span className="gui-badge" data-git-repo-binding-invalid="">
-													{t("general.gitAccountInvalid")}
-												</span>
-											)}
-										</div>
-										<div className="text-[12px] text-[var(--color-text-muted)]">
-											{!bound?.active && active
-												? t("general.gitRepoBindingActiveOverride", {
-														login: active.login ?? t("transcript.unknown"),
-													})
-												: null}
-											{noreply ? `${!bound?.active && active ? " · " : ""}${noreply}` : null}
-										</div>
-									</div>
-									<div className="flex shrink-0 items-center justify-end gap-1.5">
-										<button
-											type="button"
-											className="gui-btn"
-											data-git-repo-binding-clear={binding.key}
-											disabled={bindingBusy}
-											onClick={() => void clearRepositoryBinding(binding.key)}
-										>
-											{t("general.gitRepoBindingClear")}
-										</button>
-									</div>
+					<Disclosure
+						defaultOpen={bindings.length > 0}
+						summary={
+							<span className="gui-settings-section-title">
+								{bindings.length === 0 ? t("general.gitRepoBindingsEmptyToggle") : t("general.gitRepoBindings")}
+							</span>
+						}
+					>
+						<div className="mt-2">
+							<div className="gui-settings-section-desc">{t("general.gitRepoBindingsDescription")}</div>
+							{bindings.length === 0 ? (
+								<div className="gui-settings-row">
+									<div className="gui-settings-row-desc">{t("general.noGitRepoBindings")}</div>
 								</div>
-							);
-						})
-					)}
-					<div className="gui-settings-row">
-						<div className="gui-settings-row-desc">
-							{t("general.gitRepoBindingFallback", { accounts: activeAccountsText })}
+							) : (
+								bindings.map(binding => {
+									const bound = accounts?.find(account => account.id === binding.accountId);
+									const active = accounts?.find(account => account.host === binding.host && account.active);
+									const login = binding.accountLogin ?? bound?.login;
+									const noreply = bound ? githubCommitIdentity(bound)?.email : undefined;
+									return (
+										<div
+											key={binding.key}
+											className="gui-github-card"
+											data-git-repo-binding={binding.key}
+											data-git-repo-binding-kind={binding.kind}
+										>
+											<div className="min-w-0 flex-1">
+												<div className="flex items-center gap-1.5">
+													<Icon name="github" className="h-3.5 w-3.5 shrink-0" />
+													<span className="break-all font-medium">{repoBindingLabel(binding.key)}</span>
+													<span className="shrink-0 text-[12px] text-[var(--color-text-muted)]">
+														→ @{login ?? t("general.gitRepoBindingUnknownAccount")}
+													</span>
+													{bound?.active && (
+														<span className="gui-badge">{t("general.gitAccountActive")}</span>
+													)}
+													{(!bound || bound.invalidReason) && (
+														<span className="gui-badge" data-git-repo-binding-invalid="">
+															{t("general.gitAccountInvalid")}
+														</span>
+													)}
+												</div>
+												<div className="text-[12px] text-[var(--color-text-muted)]">
+													{!bound?.active && active
+														? t("general.gitRepoBindingActiveOverride", {
+																login: active.login ?? t("transcript.unknown"),
+															})
+														: null}
+													{noreply ? `${!bound?.active && active ? " · " : ""}${noreply}` : null}
+												</div>
+											</div>
+											<div className="flex shrink-0 items-center justify-end gap-1.5">
+												<button
+													type="button"
+													className="gui-btn"
+													data-git-repo-binding-clear={binding.key}
+													disabled={bindingBusy}
+													onClick={() => void clearRepositoryBinding(binding.key)}
+												>
+													{t("general.gitRepoBindingClear")}
+												</button>
+											</div>
+										</div>
+									);
+								})
+							)}
+							<div className="gui-settings-row">
+								<div className="gui-settings-row-desc">
+									{t("general.gitRepoBindingFallback", { accounts: activeAccountsText })}
+								</div>
+							</div>
+							<div className="mt-2 flex flex-wrap items-center gap-2">
+								<input
+									type="text"
+									className="gui-input gui-git-repo-binding-repo"
+									data-git-repo-binding-repo=""
+									placeholder={t("general.gitRepoBindingRepoPlaceholder")}
+									value={bindingRepo}
+									onChange={e => setBindingRepo(e.target.value)}
+									spellCheck={false}
+								/>
+								<div className="gui-git-repo-binding-account" data-git-repo-binding-account="">
+									<GuiSelect
+										ariaLabel={t("general.gitRepoBindingAccountPlaceholder")}
+										disabled={!accounts || accounts.length === 0}
+										value={bindingAccountId}
+										onChange={setBindingAccountId}
+										options={
+											!accounts || accounts.length === 0
+												? [{ value: "", label: t("general.gitRepoBindingAccountPlaceholder") }]
+												: accounts.map(account => ({
+														value: account.id,
+														label: `${account.login ?? t("transcript.unknown")} · ${account.host}`,
+													}))
+										}
+									/>
+								</div>
+								<button
+									type="button"
+									className="gui-btn gui-btn-primary"
+									data-git-repo-binding-set=""
+									disabled={bindingBusy || bindingRepo.trim().length === 0 || !bindingAccountId}
+									onClick={() => void bindRepository()}
+								>
+									{bindingBusy ? t("settings.loading") : t("general.gitRepoBindingSet")}
+								</button>
+							</div>
+							{bindingError && (
+								<div className="mt-2 text-[12.5px] text-[var(--color-danger)]" role="alert">
+									{bindingError}
+								</div>
+							)}
 						</div>
-					</div>
-					<div className="mt-2 flex flex-wrap items-center gap-2">
-						<input
-							type="text"
-							className="gui-input gui-git-repo-binding-repo"
-							data-git-repo-binding-repo=""
-							placeholder={t("general.gitRepoBindingRepoPlaceholder")}
-							value={bindingRepo}
-							onChange={e => setBindingRepo(e.target.value)}
-							spellCheck={false}
-						/>
-						<div className="gui-git-repo-binding-account" data-git-repo-binding-account="">
-							<GuiSelect
-								ariaLabel={t("general.gitRepoBindingAccountPlaceholder")}
-								disabled={!accounts || accounts.length === 0}
-								value={bindingAccountId}
-								onChange={setBindingAccountId}
-								options={
-									!accounts || accounts.length === 0
-										? [{ value: "", label: t("general.gitRepoBindingAccountPlaceholder") }]
-										: accounts.map(account => ({
-												value: account.id,
-												label: `${account.login ?? t("transcript.unknown")} · ${account.host}`,
-											}))
-								}
-							/>
-						</div>
-						<button
-							type="button"
-							className="gui-btn gui-btn-primary"
-							data-git-repo-binding-set=""
-							disabled={bindingBusy || bindingRepo.trim().length === 0 || !bindingAccountId}
-							onClick={() => void bindRepository()}
-						>
-							{bindingBusy ? t("settings.loading") : t("general.gitRepoBindingSet")}
-						</button>
-					</div>
-					{bindingError && (
-						<div className="mt-2 text-[12.5px] text-[var(--color-danger)]" role="alert">
-							{bindingError}
-						</div>
-					)}
+					</Disclosure>
 				</div>
 			)}
 

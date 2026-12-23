@@ -170,7 +170,15 @@ export default {
 			activeRow: "github.com/human",
 			setActiveTargets: ["github.com/bot"],
 			activeId: "github.com/human",
-			calls: ["github.authStatus", "github.accountList", "git.identity", "github.accountSetActive", "github.authStatus"],
+			calls: [
+				"github.authStatus",
+				"github.accountList",
+				"github.repoBindingList",
+				"git.identity",
+				"github.accountSetActive",
+				"github.authStatus",
+				"github.repoBindingList",
+			],
 		},
 	},
 	"w528-github-accounts-identity": {

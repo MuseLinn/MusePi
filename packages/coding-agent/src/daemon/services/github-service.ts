@@ -16,6 +16,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { type Api, completeSimple, type Model } from "@musepi/pi-ai";
 import { isModelRoleAliasValue, resolveModelRoleValue, resolveRoleSelection } from "../../config/model-resolver";
+import {
+	checkoutGithubPrWorktree,
+	inferSecretNameForModel,
+	installGithubWorkflow,
+	parseGithubWorkflowYaml,
+	parsePrNumber,
+	resolveDefaultGithubInstallModel,
+} from "../../github";
 import { resolveSessionSummaryModel } from "../../session/summary-model";
 import { probeRepoOrigin } from "../../utils/github-agent-auth";
 import {
@@ -44,6 +52,7 @@ import {
 	validateGitHubToken,
 } from "../git-accounts";
 import { canonicalRepoRemoteKey, isRemoteUrl, parseRemoteOrigin, parseRepoRemoteKey } from "../git-origin";
+import { runGit, runGitRead } from "../git-runner";
 import { gitTokenVaultErrorText } from "../git-token-vault";
 import {
 	classifyNetworkError,
@@ -201,6 +210,9 @@ export class GitHubService implements DaemonService {
 		"github.authLogout": "authLogout",
 		"github.repoInfo": "repoInfo",
 		"github.repoList": "repoList",
+		"github.runnerStatus": "runnerStatus",
+		"github.runnerSetup": "runnerSetup",
+		"github.prCheckoutWorktree": "prCheckoutWorktree",
 	} as const;
 
 	constructor(
@@ -211,6 +223,7 @@ export class GitHubService implements DaemonService {
 		private readonly deps: {
 			fetch?: (url: string, init?: RequestInit) => Promise<Response>;
 			ghPath?: () => string | null;
+			runGh?: typeof runGh;
 			lookupIdentity?: (token: string) => Promise<{ login?: string; email?: string; userId?: number } | null>;
 		} = {},
 	) {}
@@ -221,6 +234,10 @@ export class GitHubService implements DaemonService {
 
 	#gh(): string | null {
 		return (this.deps.ghPath ?? ghPath)();
+	}
+
+	#runGh(...args: Parameters<typeof runGh>): ReturnType<typeof runGh> {
+		return (this.deps.runGh ?? runGh)(...args);
 	}
 
 	async #lookupIdentity(token: string): Promise<{ login?: string; email?: string; userId?: number } | null> {
@@ -1196,5 +1213,291 @@ export class GitHubService implements DaemonService {
 			...cleared,
 			...(allExited ? {} : { detail: details.join("\n").slice(0, 500) || "gh auth logout failed" }),
 		};
+	}
+
+	/** Best-effort lookup of whether a local provider API key exists (never returns the value). */
+	async #localSecretValue(providerOrModel: string | undefined, secretName: string): Promise<string | undefined> {
+		const envVal = process.env[secretName]?.trim();
+		if (envVal) return envVal;
+		const slashIdx = providerOrModel?.indexOf("/") ?? -1;
+		const provider = slashIdx > 0 ? providerOrModel!.slice(0, slashIdx).trim().toLowerCase() : undefined;
+		if (!provider) return undefined;
+		const authStorage = this.host.registry?.()?.authStorage as
+			| { getApiKey?: (p: string) => Promise<string | undefined> }
+			| undefined;
+		if (!authStorage?.getApiKey) return undefined;
+		try {
+			const val = await authStorage.getApiKey(provider);
+			return val?.trim() || undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
+	/** Probes the current repository's `@musepi` GitHub Runner setup (workflow file,
+	 *  remote secret existence by name only, default-branch protection, and local key availability). */
+	async runnerStatus(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { cwd?: string; repo?: string; model?: string };
+		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
+		const origin = probeRepoOrigin(cwd);
+		const repoRoot = origin.root ? path.resolve(origin.root) : null;
+		const slug = validRepoSlug(p.repo) ?? origin.slug ?? null;
+		const workflowPath = path.join(repoRoot ?? cwd, ".github", "workflows", "musepi.yml");
+
+		let workflowExists = false;
+		let workflow: ReturnType<typeof parseGithubWorkflowYaml> | null = null;
+		if (repoRoot) {
+			try {
+				const text = await fs.promises.readFile(workflowPath, "utf8");
+				workflowExists = true;
+				workflow = parseGithubWorkflowYaml(text);
+			} catch {
+				workflowExists = false;
+			}
+		}
+
+		const resolvedModel = workflow?.model ?? resolveDefaultGithubInstallModel(p.model);
+		const secretName = workflow?.secretName ?? inferSecretNameForModel(resolvedModel);
+
+		if (!repoRoot && !slug) {
+			return {
+				isGitRepo: false,
+				repoRoot: null,
+				slug: null,
+				defaultBranch: null,
+				defaultBranchProtected: null,
+				dirty: false,
+				workflowExists: false,
+				workflowPath,
+				workflow: null,
+				ghInstalled: this.#gh() !== null,
+				ghAuthenticated: false,
+				secretName,
+				secretConfigured: null,
+				localSecretAvailable: Boolean(await this.#localSecretValue(resolvedModel, secretName)),
+				status: "no-repo",
+			};
+		}
+
+		const statusRes = repoRoot ? await runGitRead(repoRoot, ["status", "--short"]) : null;
+		const dirty = Boolean(statusRes && statusRes.exitCode === 0 && statusRes.stdout.trim().length > 0);
+		const ghInstalled = this.#gh() !== null;
+		let ghAuthenticated = false;
+		let defaultBranch: string | null = null;
+		let defaultBranchProtected: boolean | null = null;
+		let secretConfigured: boolean | null = null;
+		let secretsList: string[] = [];
+
+		if (ghInstalled) {
+			const repoFlag = slug ? ["--repo", slug] : [];
+			const repoViewArgs = slug
+				? ["repo", "view", slug, "--json", "defaultBranchRef,nameWithOwner"]
+				: ["repo", "view", "--json", "defaultBranchRef,nameWithOwner"];
+			const [secretsRes, repoRes] = await Promise.all([
+				this.#runGh(repoRoot ?? cwd, ["secret", "list", ...repoFlag, "--json", "name"]),
+				this.#runGh(repoRoot ?? cwd, repoViewArgs),
+			]);
+			if (secretsRes.exitCode === 0) {
+				ghAuthenticated = true;
+				try {
+					const rows = JSON.parse(secretsRes.stdout) as Array<{ name?: string }>;
+					secretsList = rows.map(r => r.name ?? "").filter(Boolean);
+					secretConfigured = secretsList.includes(secretName);
+				} catch {
+					secretConfigured = null;
+				}
+			}
+			if (repoRes.exitCode === 0) {
+				ghAuthenticated = true;
+				try {
+					const info = JSON.parse(repoRes.stdout) as { defaultBranchRef?: { name?: string } };
+					defaultBranch = info.defaultBranchRef?.name ?? null;
+				} catch {
+					defaultBranch = null;
+				}
+			}
+			if (slug && defaultBranch) {
+				const protRes = await this.#runGh(repoRoot ?? cwd, [
+					"api",
+					`repos/${slug}/branches/${encodeURIComponent(defaultBranch)}/protection`,
+				]);
+				if (protRes.exitCode === 0) defaultBranchProtected = true;
+				else if (protRes.stderr.includes("404") || protRes.stdout.includes("Branch not protected"))
+					defaultBranchProtected = false;
+			}
+		}
+
+		const localSecretAvailable = Boolean(await this.#localSecretValue(resolvedModel, secretName));
+		let status: "ready" | "missing-secret" | "local-only" | "not-configured" = "not-configured";
+		if (!workflowExists) status = "not-configured";
+		else if (secretConfigured === false) status = "missing-secret";
+		else if (dirty) status = "local-only";
+		else status = "ready";
+
+		return {
+			isGitRepo: Boolean(repoRoot),
+			repoRoot,
+			slug,
+			defaultBranch,
+			defaultBranchProtected,
+			dirty,
+			workflowExists,
+			workflowPath,
+			workflow,
+			ghInstalled,
+			ghAuthenticated,
+			secretName,
+			secretConfigured,
+			secretsList,
+			localSecretAvailable,
+			status,
+		};
+	}
+
+	/** Generates/updates `.github/workflows/musepi.yml`, optionally writes the
+	 *  Actions Secret over stdin (never argv/logs), and optionally commits to a
+	 *  branch and opens a setup PR when the default branch is protected. */
+	async runnerSetup(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as {
+			cwd?: string;
+			repo?: string;
+			model?: string;
+			identityMode?: "app" | "github-token";
+			mentions?: string[];
+			allowedAssociations?: string[];
+			allowedUsers?: string[];
+			fallbackModels?: string[];
+			tokenUrl?: string;
+			appSlug?: string;
+			secretName?: string;
+			syncLocalSecret?: boolean;
+			secretValue?: string;
+			deliveryMode?: "write-only" | "branch-pr";
+		};
+		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
+		const origin = probeRepoOrigin(cwd);
+		const repoRoot = origin.root ? path.resolve(origin.root) : cwd;
+		const slug = validRepoSlug(p.repo) ?? origin.slug ?? null;
+		const deliveryMode = p.deliveryMode === "branch-pr" ? "branch-pr" : "write-only";
+
+		if (deliveryMode === "branch-pr") {
+			const statusRes = await runGitRead(repoRoot, ["status", "--short"]);
+			if (statusRes.exitCode !== 0) return { error: "not a git repository" };
+			if (statusRes.stdout.trim().length > 0) {
+				return { error: "Working tree has uncommitted changes; commit them or choose write-only mode." };
+			}
+		}
+
+		let installed: Awaited<ReturnType<typeof installGithubWorkflow>>;
+		try {
+			installed = await installGithubWorkflow({
+				cwd: repoRoot,
+				model: p.model,
+				mentions: p.mentions,
+				allowedAssociations: p.allowedAssociations,
+				allowedUsers: p.allowedUsers,
+				fallbackModels: p.fallbackModels,
+				secretName: p.secretName,
+				tokenUrl: p.identityMode === "github-token" ? undefined : p.tokenUrl,
+				useGithubToken: p.identityMode === "github-token",
+				appSlug: p.appSlug,
+				force: true,
+			});
+		} catch (err) {
+			return { error: err instanceof Error ? err.message : String(err) };
+		}
+
+		let secretSynced = false;
+		let secretError: string | undefined;
+		const explicitSecret = typeof p.secretValue === "string" ? p.secretValue.trim() : "";
+		if (explicitSecret || p.syncLocalSecret === true) {
+			const value = explicitSecret || (await this.#localSecretValue(installed.model, installed.secretName));
+			if (!value) {
+				secretError = `No local API key found for ${installed.secretName}`;
+			} else {
+				const repoFlag = slug ? ["--repo", slug] : [];
+				const setRes = await this.#runGh(
+					repoRoot,
+					["secret", "set", installed.secretName, ...repoFlag],
+					15_000,
+					value,
+				);
+				if (setRes.exitCode === 0) secretSynced = true;
+				else secretError = setRes.stderr.trim() || `Failed to set secret ${installed.secretName}`;
+			}
+		}
+
+		let prUrl: string | undefined;
+		let branch: string | undefined;
+		if (deliveryMode === "branch-pr") {
+			branch = "chore/setup-musepi-runner";
+			const checkoutRes = await runGit(repoRoot, ["checkout", "-B", branch]);
+			if (checkoutRes.exitCode !== 0) {
+				return { error: checkoutRes.stderr.trim() || `Failed to create branch ${branch}` };
+			}
+			const addRes = await runGit(repoRoot, ["add", ".github/workflows/musepi.yml"]);
+			if (addRes.exitCode !== 0) {
+				return { error: addRes.stderr.trim() || "Failed to stage workflow file" };
+			}
+			const commitRes = await runGit(repoRoot, ["commit", "-m", "ci: add @musepi GitHub runner workflow"]);
+			if (commitRes.exitCode !== 0) {
+				return { error: commitRes.stderr.trim() || "Failed to commit workflow file" };
+			}
+			const pushRes = await runGit(repoRoot, ["push", "-u", "origin", branch], 30_000);
+			if (pushRes.exitCode !== 0) {
+				return { error: pushRes.stderr.trim() || `Failed to push branch ${branch}` };
+			}
+			const repoFlag = slug ? ["--repo", slug] : [];
+			const prRes = await runGh(repoRoot, [
+				"pr",
+				"create",
+				"--title",
+				"ci: add @musepi GitHub runner workflow",
+				"--body",
+				`Adds \`.github/workflows/musepi.yml\` configured with \`${installed.model}\` (${installed.identityMode === "app" ? `MusePiBot OIDC` : "built-in GITHUB_TOKEN"}).`,
+				"--head",
+				branch,
+				...repoFlag,
+			]);
+			if (prRes.exitCode === 0) {
+				prUrl = prRes.stdout.trim();
+			} else {
+				return {
+					ok: false,
+					workflowPath: installed.workflowPath,
+					branch,
+					secretSynced,
+					error: prRes.stderr.trim() || "Failed to create pull request",
+				};
+			}
+		}
+
+		return {
+			ok: true,
+			workflowPath: installed.workflowPath,
+			model: installed.model,
+			secretName: installed.secretName,
+			identityMode: installed.identityMode,
+			tokenUrl: installed.tokenUrl,
+			appSlug: installed.appSlug,
+			secretSynced,
+			...(secretError ? { secretError } : {}),
+			...(branch ? { branch } : {}),
+			...(prUrl ? { prUrl } : {}),
+		};
+	}
+
+	/** Checks out a GitHub PR head into an isolated local linked worktree. */
+	async prCheckoutWorktree(params: unknown): Promise<unknown> {
+		const p = (params ?? {}) as { cwd?: string; repo?: string; number?: number | string; worktreeDir?: string };
+		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
+		const prNumber = parsePrNumber(p.number);
+		if (prNumber === null) return { error: "Valid PR number required" };
+		return checkoutGithubPrWorktree({
+			cwd,
+			repo: p.repo,
+			number: prNumber,
+			worktreeDir: p.worktreeDir,
+		});
 	}
 }

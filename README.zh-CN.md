@@ -74,6 +74,14 @@ bun run musepi
 
 稳定版发布同时把公开的 workspace 软件包发布到 npm。用 `npm install -g @musepi/pi-coding-agent` 安装 CLI（`musepi` 通过 `PATH` 里的 Bun 运行，需要 1.5.0 或更新版本），用 `musepi plugin install musepi-memory-musemem` 安装第一个可发布宿主插件。预发布与 beta 通道构建不会进入 npm，发布运行会跳过 registry 上已存在的版本。
 
+### GitHub `@musepi` Runner 与本地 Worktree 接力
+
+1. 在目标仓库安装 [MusePiBot](https://github.com/apps/musepibot)。
+2. 运行 `musepi github install`（或在会话内输入 `/github install`，或在桌面端打开 **项目设置 → GitHub @musepi Runner**）。
+3. 在仓库 Secrets 填入**你自己的**模型 API Key（例如 `OPENCODE_API_KEY`）并提交 `.github/workflows/musepi.yml`。之后在任意 Issue 或 PR 下评论 `@musepi <任务>` 即可触发，并用 `musepi github pr <number>`、`/github pr <number>` 或 PR 看板按钮一键检出到本地独立 Worktree 继续精修。
+
+安全门禁、权限与自托管 broker 详情见 [docs/github-runner.zh-CN.md](docs/github-runner.zh-CN.md)。
+
 ## 主要能力
 
 ### 桌面工作台

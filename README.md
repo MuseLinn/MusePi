@@ -74,6 +74,14 @@ Prebuilt binaries carry their own runtime; only a from-source install needs Bun 
 
 Stable releases also publish the public workspace packages to npm. Install the CLI with `npm install -g @musepi/pi-coding-agent` (`musepi` runs through the Bun on your `PATH`, 1.5.0 or newer), and install the first publishable host plugin with `musepi plugin install musepi-memory-musemem`. Pre-releases and beta channel builds never go to npm, and a publish run skips every version already on the registry.
 
+### GitHub `@musepi` Runner & local worktree handoff
+
+1. Install [MusePiBot](https://github.com/apps/musepibot) on your repository.
+2. Run `musepi github install` (or `/github install` in-session, or open **Project Settings → GitHub @musepi Runner**).
+3. Add your own model API key secret (for example `OPENCODE_API_KEY`) and commit `.github/workflows/musepi.yml`. Comment `@musepi <task>` on any Issue or PR, then hand off any PR back to a local linked worktree with `musepi github pr <number>`, `/github pr <number>`, or the PR board button.
+
+See [docs/github-runner.md](docs/github-runner.md) for security, authorization, and self-hosted broker details.
+
 ## What is included
 
 ### Desktop workbench

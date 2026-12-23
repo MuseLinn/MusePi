@@ -1,9 +1,13 @@
-import { DEFAULT_ALLOWED_ASSOCIATIONS, DEFAULT_GITHUB_MENTIONS, type GithubInstallResult } from "./types";
+import {
+	DEFAULT_ALLOWED_ASSOCIATIONS,
+	DEFAULT_GITHUB_APP_SLUG,
+	DEFAULT_GITHUB_INSTALL_MODEL,
+	DEFAULT_GITHUB_MENTIONS,
+	DEFAULT_GITHUB_TOKEN_URL,
+	type GithubInstallResult,
+} from "./types";
 
-export const DEFAULT_GITHUB_INSTALL_MODEL = "opencode-go/muse-ember-1.1";
-export const DEFAULT_GITHUB_APP_SLUG = "musepibot";
-export const DEFAULT_GITHUB_TOKEN_URL =
-	"https://musepi-github-broker.universe-yuan.workers.dev/exchange_github_app_token";
+export { DEFAULT_GITHUB_APP_SLUG, DEFAULT_GITHUB_INSTALL_MODEL, DEFAULT_GITHUB_TOKEN_URL };
 
 export type PromptAskFn = (question: string) => Promise<string>;
 

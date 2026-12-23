@@ -35,6 +35,7 @@ export interface FeedbackActionButtonProps {
 	resetMs?: number;
 	className?: string;
 	title?: string;
+	dataAttrs?: Record<`data-${string}`, string>;
 	onAction: () => Promise<ActionFeedbackResult | boolean | void> | ActionFeedbackResult | boolean | void;
 	onResult?: (phase: "success" | "error", message?: string) => void;
 }
@@ -51,6 +52,7 @@ export function FeedbackActionButton({
 	resetMs = 2600,
 	className = "",
 	title,
+	dataAttrs,
 	onAction,
 	onResult,
 }: FeedbackActionButtonProps): ReactNode {
@@ -122,6 +124,7 @@ export function FeedbackActionButton({
 			disabled={disabled || phase === "loading"}
 			title={title}
 			aria-busy={phase === "loading"}
+			{...dataAttrs}
 			onClick={() => void handleClick()}
 		>
 			<MorphIcon

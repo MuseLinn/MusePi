@@ -67,7 +67,7 @@ export const DEEP_LINK_SPECS: readonly DeepLinkSpec[] = [
 	},
 ] as const;
 
-export const ALLOWED_PROJECT_TABS = new Set(["general", "roots", "extensions", "budget"]);
+export const ALLOWED_PROJECT_TABS = new Set(["general", "roots", "extensions", "budget", "github"]);
 export const ALLOWED_VIEWS = new Set(["chat", "board", "pr", "tasks", "capability", "notifications", "new-chat"]);
 export const ALLOWED_BUILTIN_PANELS = new Set([
 	"files",

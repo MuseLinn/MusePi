@@ -2705,6 +2705,51 @@ function AppInner(): ReactNode {
 		window.addEventListener("musepi-gui-open-bot-settings", onOpenBotSettings);
 		return () => window.removeEventListener("musepi-gui-open-bot-settings", onOpenBotSettings);
 	}, [openSettings]);
+	// PR board local-worktree handoff: checkout succeeded → switch workspace
+	// context to the linked worktree, start a fresh composer session, and
+	// attach a compact PR reference card.
+	useEffect(() => {
+		const onOpenWorktreeSession = (event: Event): void => {
+			const detail = (
+				event as CustomEvent<{
+					cwd?: string;
+					branch?: string;
+					number?: number;
+					title?: string;
+					url?: string;
+					headRefName?: string;
+				}>
+			).detail;
+			const targetCwd = detail?.cwd?.trim();
+			if (!targetCwd) return;
+			setProject(targetCwd);
+			try {
+				localStorage.setItem("musepi-gui-project", targetCwd);
+			} catch {
+				// Storage unavailable; React state still owns the selection.
+			}
+			window.dispatchEvent(new CustomEvent("musepi-gui-project-added", { detail: targetCwd }));
+			window.dispatchEvent(new CustomEvent("musepi-gui-projects-changed"));
+			startNewTaskRef.current("persistent");
+			if (detail.number) {
+				const refLines = [
+					`Continue work on PR #${detail.number}${detail.title ? `: ${detail.title}` : ""}`,
+					detail.branch
+						? `Branch: ${detail.branch}${detail.headRefName ? ` (head: ${detail.headRefName})` : ""}`
+						: "",
+					detail.url ? `URL: ${detail.url}` : "",
+				]
+					.filter(Boolean)
+					.join("\n");
+				window.setTimeout(() => {
+					window.dispatchEvent(new CustomEvent("musepi-gui-quote-append", { detail: { text: refLines } }));
+				}, 80);
+			}
+		};
+		window.addEventListener("musepi-open-worktree-session", onOpenWorktreeSession);
+		return () => window.removeEventListener("musepi-open-worktree-session", onOpenWorktreeSession);
+	}, []);
+
 	// Centralized deep link dispatcher (`app://...` / validated `file://...` from chat pills & cards).
 	useEffect(() => {
 		return subscribeDeepLink(link => {

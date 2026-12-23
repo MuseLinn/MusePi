@@ -28,7 +28,9 @@ English | [中文](github-runner.zh-CN.md)
    musepi github install --model opencode-go/muse-ember-1.1 --yes
    ```
 
-   You can also ask MusePi in-session ("set up `@musepi` for this repository") — the `musepi-help` skill guides the Agent to run `musepi github install` and list the exact Secrets URL and remaining click steps.
+   You can also configure a repository inside MusePi via `/github install`, `/github status`, or `/github pr <number>`, in **Project Settings → GitHub @musepi Runner** (supports `gh secret set` via stdin and creating a setup PR on protected branches), or from the **PR Board** (`@musepi` filter, quick dispatch presets, and one-click checkout into a local linked worktree).
+
+   Both interactive and non-interactive `musepi github install` invocations default to the hosted **MusePiBot** OIDC broker (`id-token: write`). Pass `--use-github-token` (or `--token-url none`) to opt into built-in `GITHUB_TOKEN` instead.
 
    By default, the generated workflow downloads the latest **stable** standalone binary (`musepi-linux-x64`) from `https://github.com/MuseLinn/MusePi/releases/latest/download/` and verifies it against `SHA256SUMS.txt` before execution. Pass `--cli-command "bunx @musepi/pi-coding-agent"` only if you explicitly want to run through Bun/npm instead.
 

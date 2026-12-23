@@ -8,10 +8,13 @@ import { postmortem } from "@musepi/pi-utils";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { githubHelp as commandHelp } from "../cli/command-help";
 import {
+	checkoutGithubPrWorktree,
 	formatGithubInstallNextSteps,
 	installGithubWorkflow,
 	parseCsvList,
+	parsePrNumber,
 	promptGithubInstallOptions,
+	resolveDefaultGithubInstallModel,
 	runGithubEvent,
 	startGithubTokenBrokerServer,
 } from "../github";
@@ -22,10 +25,15 @@ export default class Github extends Command {
 
 	static args = {
 		action: Args.string({
-			description: "install (workflow), run (inside GitHub Actions), or broker (OIDC token exchange server)",
+			description:
+				"install (workflow), run (inside GitHub Actions), broker (OIDC token exchange server), or pr (checkout PR worktree)",
 			required: false,
-			options: ["install", "run", "broker"],
+			options: ["install", "run", "broker", "pr"],
 			default: "install",
+		}),
+		target: Args.string({
+			description: "PR number when action is `pr` (e.g. 42 or #42)",
+			required: false,
 		}),
 	};
 
@@ -69,7 +77,7 @@ export default class Github extends Command {
 		}),
 		"cli-command": Flags.string({
 			description:
-				"CLI invocation used inside the generated workflow (install; default: bunx @musepi/pi-coding-agent)",
+				"Optional CLI invocation override inside the generated workflow (default: download verified musepi-linux-x64 release binary with SHA256SUMS.txt)",
 		}),
 		prompt: Flags.string({
 			char: "p",
@@ -115,9 +123,11 @@ export default class Github extends Command {
 
 	static examples = [
 		"musepi github install",
-		"musepi github install --model openai/gpt-5.2 --mentions @musepi",
+		"musepi github install --model opencode-go/muse-ember-1.1 --yes",
+		"musepi github install --use-github-token --yes",
 		"musepi github install --token-url https://your-broker/exchange_github_app_token --app-slug musepibot",
-		"musepi github run --model anthropic/claude-sonnet-4-5",
+		"musepi github pr 42",
+		"musepi github run --model opencode-go/muse-ember-1.1",
 		'GITHUB_APP_ID=12345 GITHUB_APP_PRIVATE_KEY="$(cat app.pem)" musepi github broker --port 8787',
 	];
 
@@ -186,21 +196,59 @@ export default class Github extends Command {
 			return;
 		}
 
+		if (args.action === "pr") {
+			const prNumber = parsePrNumber(args.target);
+			if (prNumber === null) {
+				process.stderr.write("Error: valid PR number required (usage: musepi github pr <number>)\n");
+				await postmortem.quit(1);
+				return;
+			}
+			const result = await checkoutGithubPrWorktree({
+				cwd: process.cwd(),
+				repo: flags.repository,
+				number: prNumber,
+			});
+			if ("error" in result) {
+				process.stderr.write(`Error: ${result.error}\n`);
+				await postmortem.quit(1);
+				return;
+			}
+			process.stdout.write(
+				[
+					`${result.reused ? "Reused" : "Checked out"} PR #${result.number}: ${result.title}`,
+					`  Worktree: ${result.worktreePath}`,
+					`  Branch:   ${result.branch} (head: ${result.headRefName})`,
+					result.url ? `  URL:      ${result.url}` : "",
+					"",
+					`Continue locally: cd "${result.worktreePath}" && musepi`,
+					"",
+				]
+					.filter(Boolean)
+					.join("\n"),
+			);
+			return;
+		}
+
 		let model = flags.model;
 		let installMentions = mentions.length > 0 ? mentions : undefined;
 		let installAssociations = allowedAssociations.length > 0 ? allowedAssociations : undefined;
 		let tokenUrl = flags["token-url"];
+		let useGithubToken = flags["use-github-token"] ?? false;
 		let appSlug = flags["app-slug"];
 
 		const shouldPrompt =
-			!flags["dry-run"] && !flags.yes && !flags.model && Boolean(process.stdin.isTTY && process.stdout.isTTY);
+			!flags["dry-run"] &&
+			!flags.yes &&
+			!flags.model &&
+			!useGithubToken &&
+			Boolean(process.stdin.isTTY && process.stdout.isTTY);
 		if (shouldPrompt) {
 			const origin = probeRepoOrigin(process.cwd());
 			const rl = createInterface({ input: process.stdin, output: process.stdout });
 			try {
 				const answers = await promptGithubInstallOptions(
 					{
-						model,
+						model: resolveDefaultGithubInstallModel(model),
 						mentions: installMentions,
 						allowedAssociations: installAssociations,
 						tokenUrl,
@@ -213,8 +261,14 @@ export default class Github extends Command {
 				model = answers.model;
 				installMentions = answers.mentions;
 				installAssociations = answers.allowedAssociations;
-				tokenUrl = answers.tokenUrl;
-				appSlug = answers.appSlug;
+				if (!answers.tokenUrl) {
+					useGithubToken = true;
+					tokenUrl = undefined;
+					appSlug = undefined;
+				} else {
+					tokenUrl = answers.tokenUrl;
+					appSlug = answers.appSlug;
+				}
 			} finally {
 				rl.close();
 			}
@@ -229,6 +283,7 @@ export default class Github extends Command {
 			allowedAssociations: installAssociations,
 			allowedUsers: allowedUsers.length > 0 ? allowedUsers : undefined,
 			tokenUrl,
+			useGithubToken,
 			appSlug,
 			cliCommand: flags["cli-command"],
 			force: flags.force ?? false,
@@ -240,6 +295,8 @@ export default class Github extends Command {
 			return;
 		}
 
-		process.stdout.write(formatGithubInstallNextSteps(installed, { tokenUrl, appSlug }));
+		process.stdout.write(
+			formatGithubInstallNextSteps(installed, { tokenUrl: installed.tokenUrl, appSlug: installed.appSlug }),
+		);
 	}
 }

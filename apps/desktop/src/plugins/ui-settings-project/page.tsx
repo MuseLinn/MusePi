@@ -19,6 +19,7 @@ import type {
 } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { pickDirectory } from "../../lib/electron";
+import { GithubRunnerCard } from "./GithubRunnerCard";
 import enUS from "./locale/en-US.json";
 import zhCN from "./locale/zh-CN.json";
 
@@ -153,6 +154,14 @@ export default function ProjectSettingsPage({ rpc, settingsSection }: SlotProps)
 		void refreshState();
 	}, [refreshState]);
 
+	useEffect(() => {
+		if (settingsSection?.group !== "github") return;
+		const timer = window.setTimeout(() => {
+			document.getElementById("github-runner")?.scrollIntoView({ behavior: "smooth", block: "start" });
+		}, 120);
+		return () => window.clearTimeout(timer);
+	}, [settingsSection?.group, activeProject?.id]);
+
 	const setOverride = useCallback(
 		async (extId: string, mode: OverrideMode) => {
 			if (!rpc || !activeProject) return;
@@ -256,12 +265,12 @@ export default function ProjectSettingsPage({ rpc, settingsSection }: SlotProps)
 						{item.budgetStatus !== "disabled" && (
 							<button
 								type="button"
-								className="border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+								className="border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--fg-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--fg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50"
 								style={{ borderRadius: "var(--radius-sm)" }}
 								disabled={busyId === item.id}
 								onClick={() => void setOverride(item.id, "off")}
 							>
-								{tr("disableHere")}
+								{busyId === item.id ? tr("ghStatusChecking") : tr("disableHere")}
 							</button>
 						)}
 						<button
@@ -281,7 +290,21 @@ export default function ProjectSettingsPage({ rpc, settingsSection }: SlotProps)
 		<div className="space-y-5">
 			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div>
-					<h2 className="text-xl font-semibold text-[var(--fg)]">{activeProject.name}</h2>
+					<div className="flex flex-wrap items-center gap-2">
+						<h2 className="text-xl font-semibold text-[var(--fg)]">{activeProject.name}</h2>
+						{activeProject.gitRemote && (
+							<button
+								type="button"
+								className="inline-flex items-center gap-1 border border-[var(--border)] bg-[color-mix(in_oklab,var(--fg)_6%,transparent)] px-2 py-0.5 text-xs text-[var(--fg-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--fg)]"
+								style={{ borderRadius: "var(--radius-full, var(--radius-md))" }}
+								title={tr("openPrBoard")}
+								onClick={() => dispatchDeepLink("app://view/pr")}
+							>
+								<Icon name="github" className="h-3 w-3" />
+								<span>{activeProject.gitRemote}</span>
+							</button>
+						)}
+					</div>
 					<p className="mt-0.5 text-sm text-[var(--fg-muted)]">{tr("subtitle")}</p>
 				</div>
 				{projects.length > 1 && (
@@ -325,6 +348,13 @@ export default function ProjectSettingsPage({ rpc, settingsSection }: SlotProps)
 					}}
 				/>
 			</InspectorCard>
+
+			<GithubRunnerCard
+				rpc={rpc}
+				projectRoot={activeProject.root}
+				gitRemote={activeProject.gitRemote}
+				tr={(key, vars) => tr(key as CopyKey, vars)}
+			/>
 
 			<InspectorCard
 				variant="hero"

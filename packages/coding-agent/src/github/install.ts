@@ -1,10 +1,56 @@
 import * as path from "node:path";
 import { getProjectDir } from "@musepi/pi-utils";
 import { probeRepoOrigin } from "../utils/github-agent-auth";
-import type { GithubInstallOptions, GithubInstallResult } from "./types";
+import {
+	DEFAULT_GITHUB_APP_SLUG,
+	DEFAULT_GITHUB_INSTALL_MODEL,
+	DEFAULT_GITHUB_TOKEN_URL,
+	type GithubInstallOptions,
+	type GithubInstallResult,
+} from "./types";
 import { inferSecretNameForModel, renderGithubWorkflowYaml } from "./workflow-template";
 
 const DEFAULT_WORKFLOW_REL_PATH = path.join(".github", "workflows", "musepi.yml");
+
+function normalizeModelSelector(value: string | undefined): string | undefined {
+	const trimmed = value?.trim();
+	if (!trimmed?.includes("/")) return undefined;
+	return trimmed;
+}
+
+/**
+ * Resolves the default `provider/id` model for `musepi github install`.
+ * Prefers an explicit value, then `MUSEPI_MODEL` if it carries `provider/id`,
+ * and finally `DEFAULT_GITHUB_INSTALL_MODEL`.
+ */
+export function resolveDefaultGithubInstallModel(explicitOrActive?: string): string {
+	return (
+		normalizeModelSelector(explicitOrActive) ??
+		normalizeModelSelector(process.env.MUSEPI_MODEL) ??
+		DEFAULT_GITHUB_INSTALL_MODEL
+	);
+}
+
+/**
+ * Resolves identity configuration for `installGithubWorkflow`.
+ * Unless `useGithubToken` is true or `tokenUrl` is explicitly `"none"`,
+ * installs default to the hosted MusePiBot OIDC broker.
+ */
+export function resolveGithubInstallIdentity(options: {
+	tokenUrl?: string;
+	appSlug?: string;
+	useGithubToken?: boolean;
+}): { identityMode: "app" | "github-token"; tokenUrl?: string; appSlug?: string } {
+	const rawTokenUrl = options.tokenUrl?.trim();
+	if (options.useGithubToken === true || rawTokenUrl?.toLowerCase() === "none") {
+		return { identityMode: "github-token" };
+	}
+	return {
+		identityMode: "app",
+		tokenUrl: rawTokenUrl || DEFAULT_GITHUB_TOKEN_URL,
+		appSlug: options.appSlug?.trim() || DEFAULT_GITHUB_APP_SLUG,
+	};
+}
 
 export async function installGithubWorkflow(options: GithubInstallOptions = {}): Promise<GithubInstallResult> {
 	const cwd = options.cwd ?? getProjectDir();
@@ -14,8 +60,13 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 		? path.resolve(cwd, options.workflowPath)
 		: path.join(repoRoot, DEFAULT_WORKFLOW_REL_PATH);
 
-	const model = options.model?.trim() || "anthropic/claude-sonnet-4-5";
+	const model = resolveDefaultGithubInstallModel(options.model);
 	const secretName = options.secretName?.trim() || inferSecretNameForModel(model);
+	const identity = resolveGithubInstallIdentity({
+		tokenUrl: options.tokenUrl,
+		appSlug: options.appSlug,
+		useGithubToken: options.useGithubToken,
+	});
 	const content = renderGithubWorkflowYaml({
 		mentions: options.mentions,
 		model,
@@ -23,8 +74,8 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 		secretName,
 		allowedAssociations: options.allowedAssociations,
 		allowedUsers: options.allowedUsers,
-		tokenUrl: options.tokenUrl,
-		appSlug: options.appSlug,
+		tokenUrl: identity.tokenUrl,
+		appSlug: identity.appSlug,
 		cliCommand: options.cliCommand,
 	});
 
@@ -32,7 +83,11 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 		return {
 			workflowPath,
 			repoSlug: origin.slug,
+			model,
 			secretName,
+			identityMode: identity.identityMode,
+			tokenUrl: identity.tokenUrl,
+			appSlug: identity.appSlug,
 			written: false,
 			content,
 		};
@@ -47,7 +102,11 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 	return {
 		workflowPath,
 		repoSlug: origin.slug,
+		model,
 		secretName,
+		identityMode: identity.identityMode,
+		tokenUrl: identity.tokenUrl,
+		appSlug: identity.appSlug,
 		written: true,
 		content,
 	};
