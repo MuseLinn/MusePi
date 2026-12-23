@@ -1395,6 +1395,10 @@ export interface DaemonConnection {
 	writableLength?: () => number;
 	/** Peer address when the transport knows it (WebSocket); unix sockets omit it. */
 	remoteAddress?: string;
+	/** Remote-access authorization scope for this connection (defaults to `"owner"`). */
+	accessScope?: "owner" | "viewer";
+	/** Device grant ID when authenticated via `RemoteAccessGrantStore`. */
+	grantId?: string;
 }
 
 /**

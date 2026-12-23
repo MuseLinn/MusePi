@@ -396,6 +396,7 @@ import { isFileIndexBackendEnabled } from "../tools/file-backend";
 import type { PluginEntryRow, PluginManagementHandle } from "../tools/plugin-manager";
 import { openPath } from "../utils/open";
 import { installWindowsSpawnGuard } from "../utils/windows-spawn-guard";
+import { isMethodAllowedForScope, RemoteAccessGrantStore } from "./access-grants";
 import { type ArtifactServerHandle, startArtifactServer, tryStartArtifactServer } from "./artifact-server";
 import type { InboundEventLike } from "./crons";
 import { applyPendingFullRestore } from "./full-backup";
@@ -597,6 +598,8 @@ export class DaemonServer {
 	 *  desktop-shell extension reports it so the GUI shell knows where the
 	 *  runtime-served content lives. */
 	#webUrl: string | null = null;
+	#webSurface: "desktop" | "compat" | null = null;
+	readonly #gatewayGrants = new RemoteAccessGrantStore();
 	/** Loopback bot-MCP endpoint (set by startDaemon after the MCP listener
 	 *  binds; null when it could not). Reported to the settings face so the
 	 *  person can point an MCP client at this bot. */
@@ -612,6 +615,14 @@ export class DaemonServer {
 
 	setWebUrl(url: string | null): void {
 		this.#webUrl = url;
+	}
+
+	setWebSurface(surface: "desktop" | "compat" | null): void {
+		this.#webSurface = surface;
+	}
+
+	gatewayGrants(): RemoteAccessGrantStore {
+		return this.#gatewayGrants;
 	}
 
 	setBotMcpUrl(url: string | null): void {
@@ -3132,6 +3143,10 @@ export class DaemonServer {
 	}
 
 	async handle(method: string, params: unknown, conn: DaemonConnection): Promise<unknown> {
+		const scope = conn.accessScope ?? "owner";
+		if (!isMethodAllowedForScope(method, scope)) {
+			throw new Error(`forbidden: ${method} requires owner access`);
+		}
 		switch (method) {
 			case "ping": {
 				// Transport-neutral alias of `system.ping`: the peer client's
@@ -6394,15 +6409,49 @@ export class DaemonServer {
 					...(current.warning ? { warning: current.warning } : {}),
 				};
 			}
+			case "remote-access.gateway.status": {
+				return {
+					enabled: this.#webUrl !== null && this.#webSurface === "desktop",
+					url: this.#webUrl,
+					surface: this.#webSurface,
+					devices: this.#gatewayGrants.list(),
+				};
+			}
+			case "remote-access.grant.create": {
+				const p = (params ?? {}) as { name?: string; scope?: "owner" | "viewer"; ttlMinutes?: number };
+				if (typeof p.name !== "string" || !p.name.trim()) throw new Error("device name required");
+				return this.#gatewayGrants.createGrant({
+					name: p.name,
+					scope: p.scope === "viewer" ? "viewer" : "owner",
+					ttlMinutes: p.ttlMinutes,
+				});
+			}
+			case "remote-access.grant.list": {
+				return { grants: this.#gatewayGrants.list() };
+			}
+			case "remote-access.grant.revoke": {
+				const p = (params ?? {}) as { grantId?: string };
+				if (!p.grantId) throw new Error("grantId required");
+				const disconnected = this.#gatewayGrants.revoke(p.grantId);
+				return { ok: true, disconnected, grants: this.#gatewayGrants.list() };
+			}
 			case "remote-access.devices": {
-				return { devices: (await this.#resolveDeviceDirectory()).list() };
+				const legacy = (await this.#resolveDeviceDirectory()).list();
+				return { devices: [...this.#gatewayGrants.list(), ...legacy] };
 			}
 			case "remote-access.revokeDevice": {
 				const p = (params ?? {}) as { deviceId?: string };
 				if (!p.deviceId) throw new Error("deviceId required");
+				if (p.deviceId.startsWith("gw_") || this.#gatewayGrants.has(p.deviceId)) {
+					const disconnected = this.#gatewayGrants.revoke(p.deviceId);
+					const legacy =
+						getHostService<{ directory: CollabDeviceDirectory }>("collabDevices")?.directory ??
+						this.#ownDeviceDirectory;
+					return { ok: true, disconnected, devices: [...this.#gatewayGrants.list(), ...legacy.list()] };
+				}
 				const directory = await this.#resolveDeviceDirectory();
 				const disconnected = this.#collab?.host.revokeDevice(p.deviceId) ?? directory.revoke(p.deviceId).length;
-				return { ok: true, disconnected, devices: directory.list() };
+				return { ok: true, disconnected, devices: [...this.#gatewayGrants.list(), ...directory.list()] };
 			}
 			case "collab.pair.generate":
 			case "remote-access.pair.generate": {
@@ -9203,6 +9252,7 @@ export async function startDaemon(
 							wsPort: wsHandle?.port,
 							token: wsToken,
 							requireAuth: true,
+							grantStore: server.gatewayGrants(),
 							ws: {
 								onMessage: (conn, text) => void handleRpcLine(server, text, conn),
 								onClose: connId => {
@@ -9225,6 +9275,7 @@ export async function startDaemon(
 	// The desktop-shell extension reports the served origin so the GUI shell
 	// (and any extension center) sees where the runtime-served content lives.
 	server.setWebUrl(webHandle?.url ?? null);
+	server.setWebSurface(webHandle ? webSurface : null);
 	server.setWebRoutes(webHandle?.routes ?? null);
 	// Compiled extension artifacts get an origin of their own: the renderer
 	// holds a URL per module and revalidates it over HTTP instead of receiving

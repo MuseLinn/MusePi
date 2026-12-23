@@ -14,6 +14,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import * as path from "node:path";
 import { logger } from "@musepi/pi-utils";
+import type { AccessScope, RemoteAccessGrantStore } from "./access-grants";
 import { isPrivateAddress, lanRequested } from "./listen-scope";
 import { isAllowedLoopbackHostHeader, isAllowedLoopbackOrigin, isLoopbackHostname } from "./loopback-guard";
 import type { DaemonConnection } from "./server";
@@ -58,11 +59,15 @@ export interface DaemonWebOptions {
 	wsPort?: number;
 	/** Bearer token for the daemon WS. Required when `requireAuth` is true. */
 	token?: string;
+	/** Optional scoped per-device grant store (`owner` / `viewer` tokens with live revocation). */
+	grantStore?: RemoteAccessGrantStore;
 }
 
 interface GatewayWsData {
 	connId: string;
 	remoteAddress?: string;
+	accessScope: AccessScope;
+	grantId?: string;
 	conn: DaemonConnection | null;
 	closed: boolean;
 }
@@ -356,25 +361,66 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 		throw new Error("startDaemonWeb: requireAuth needs a non-empty token");
 	}
 	const authToken = options.token ?? "";
-	const sessionCookieValue = requireAuth ? createHmac("sha256", randomBytes(32)).update(authToken).digest("hex") : "";
+	const grantStore = options.grantStore;
+	const cookieKey = requireAuth ? randomBytes(32) : Buffer.alloc(0);
+	const signSessionCookie = (principalId: string): string =>
+		`${principalId}.${createHmac("sha256", cookieKey).update(principalId).digest("hex")}`;
 	const loginFailures = new Map<string, { count: number; resetAt: number }>();
 	const textDecoder = new TextDecoder();
 	const wsBridge = options.ws;
 	const maxRequestBytes = wsBridge?.maxRequestBytes ?? DEFAULT_MAX_REQUEST_BYTES;
 	let wsCounter = 0;
 
-	const isAuthenticated = (req: Request, allowQueryToken = false): boolean => {
-		if (!requireAuth) return true;
+	const authenticateTokenValue = (
+		token: string,
+	): { principalId: string; scope: AccessScope; grantId?: string } | null => {
+		if (!token) return null;
+		if (timingSafeEqualStr(token, authToken)) {
+			return { principalId: "master", scope: "owner" };
+		}
+		const grant = grantStore?.authenticateToken(token);
+		if (grant) {
+			return { principalId: grant.id, scope: grant.scope, grantId: grant.id };
+		}
+		return null;
+	};
+
+	const authenticateRequest = (
+		req: Request,
+		allowQueryToken = false,
+	): { principalId: string; scope: AccessScope; grantId?: string } | null => {
+		if (!requireAuth) return { principalId: "local", scope: "owner" };
 		const cookie = readCookie(req, SESSION_COOKIE);
-		if (cookie && timingSafeEqualStr(cookie, sessionCookieValue)) return true;
+		if (cookie) {
+			const dot = cookie.indexOf(".");
+			if (dot > 0) {
+				const principalId = cookie.slice(0, dot);
+				const expected = signSessionCookie(principalId);
+				if (timingSafeEqualStr(cookie, expected)) {
+					if (principalId === "master") {
+						return { principalId: "master", scope: "owner" };
+					}
+					const active = grantStore?.isGrantActive(principalId);
+					if (active) {
+						return { principalId: active.id, scope: active.scope, grantId: active.id };
+					}
+				}
+			}
+		}
 		const bearer = extractBearerToken(req);
-		if (bearer && timingSafeEqualStr(bearer, authToken)) return true;
+		if (bearer) {
+			const hit = authenticateTokenValue(bearer);
+			if (hit) return hit;
+		}
 		if (allowQueryToken) {
 			const url = new URL(req.url);
 			const queryToken = url.searchParams.get("token");
-			if (queryToken && timingSafeEqualStr(queryToken, authToken)) return true;
+			if (queryToken) {
+				const hit = authenticateTokenValue(queryToken);
+				if (hit) return hit;
+			}
 		}
-		return false;
+		return null;
 	};
 
 	const checkLoginRateLimit = (ip: string): boolean => {
@@ -444,13 +490,16 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 				logger.warn(`web ws refused cross-origin ${originHeader ?? "unknown"}`);
 				return new Response("forbidden", { status: 403 });
 			}
-			if (!isAuthenticated(req, true)) {
+			const auth = authenticateRequest(req, true);
+			if (!auth) {
 				return new Response("unauthorized", { status: 401 });
 			}
 			const upgraded = srv.upgrade(req, {
 				data: {
 					connId: `webws${++wsCounter}`,
 					remoteAddress: peer,
+					accessScope: auth.scope,
+					grantId: auth.grantId,
 					conn: null,
 					closed: false,
 				},
@@ -459,7 +508,12 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 			return new Response("websocket upgrade failed", { status: 400 });
 		}
 		if (requireAuth && url.pathname === AUTH_STATUS_PATH && req.method === "GET") {
-			return jsonResponse({ authenticated: isAuthenticated(req), authRequired: true });
+			const auth = authenticateRequest(req);
+			return jsonResponse({
+				authenticated: auth !== null,
+				authRequired: true,
+				...(auth ? { scope: auth.scope } : {}),
+			});
 		}
 		if (requireAuth && url.pathname === AUTH_LOGIN_PATH && req.method === "POST") {
 			if (!isSameOriginRequest(req)) {
@@ -476,14 +530,20 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 			} catch {
 				token = "";
 			}
-			if (!token || !timingSafeEqualStr(token, authToken)) {
+			const auth = authenticateTokenValue(token);
+			if (!auth) {
 				recordLoginFailure(clientKey);
 				return jsonResponse({ error: "invalid token" }, 401);
 			}
 			loginFailures.delete(clientKey);
-			const cookieParts = [`${SESSION_COOKIE}=${sessionCookieValue}`, "HttpOnly", "SameSite=Lax", "Path=/"];
+			const cookieParts = [
+				`${SESSION_COOKIE}=${signSessionCookie(auth.principalId)}`,
+				"HttpOnly",
+				"SameSite=Lax",
+				"Path=/",
+			];
 			if (isSecureRequest(req, url)) cookieParts.push("Secure");
-			return jsonResponse({ ok: true }, 200, { "set-cookie": cookieParts.join("; ") });
+			return jsonResponse({ ok: true, scope: auth.scope }, 200, { "set-cookie": cookieParts.join("; ") });
 		}
 		if (requireAuth && url.pathname === AUTH_LOGOUT_PATH && req.method === "POST") {
 			if (!isSameOriginRequest(req)) {
@@ -509,7 +569,7 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 		// In auth-gated mode, matched routes require auth while unmatched paths
 		// still fall through to public SPA static assets.
 		if (routeTable?.matches(url.pathname)) {
-			if (requireAuth && !isAuthenticated(req)) {
+			if (requireAuth && !authenticateRequest(req)) {
 				return jsonResponse({ error: "unauthorized" }, 401);
 			}
 			const handled = await routeTable.dispatch(req);
@@ -552,6 +612,8 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 						const conn: DaemonConnection = {
 							id: ws.data.connId,
 							remoteAddress: ws.data.remoteAddress,
+							accessScope: ws.data.accessScope,
+							grantId: ws.data.grantId,
 							send: message => {
 								if (ws.readyState === 1) {
 									ws.send(JSON.stringify(message));
@@ -560,7 +622,16 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 							writableLength: () => ws.getBufferedAmount(),
 						};
 						ws.data.conn = conn;
-						logger.debug("web ws connection open", { connId: conn.id });
+						if (ws.data.grantId) {
+							grantStore?.attachConnection(ws.data.grantId, conn.id, () => {
+								try {
+									ws.close(4003, "device revoked");
+								} catch {
+									// socket already closing
+								}
+							});
+						}
+						logger.debug("web ws connection open", { connId: conn.id, scope: ws.data.accessScope });
 					},
 					message(ws, raw) {
 						const conn = ws.data.conn;
@@ -580,6 +651,9 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 					close(ws) {
 						if (ws.data.closed) return;
 						ws.data.closed = true;
+						if (ws.data.grantId) {
+							grantStore?.detachConnection(ws.data.connId);
+						}
 						logger.info("web ws connection closed", { connId: ws.data.connId });
 						wsBridge.onClose(ws.data.connId);
 					},
