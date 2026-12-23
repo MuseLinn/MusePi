@@ -4,7 +4,13 @@ import * as path from "node:path";
 import { EXTENSION_SLOT_DECLARATION, EXTENSION_SLOT_NAMES } from "@musepi/collab-proto/extension-slots";
 import { SLOT_CATALOG, SLOT_PREFIX_CATALOG } from "@musepi/collab-proto/slot-catalog.generated";
 import { getAgentDir, getPluginsDir, logger } from "@musepi/pi-utils";
-import type { ConfigFieldDesc, PluginCompatibility, PluginComponentDecl, PluginComponentDesc } from "@musepi/pi-wire";
+import type {
+	ConfigFieldDesc,
+	PluginCompatibility,
+	PluginComponentDecl,
+	PluginComponentDesc,
+	PluginRuntimeInventory,
+} from "@musepi/pi-wire";
 import { coerceConfigFieldValue, coerceConfigValues } from "@musepi/pi-wire";
 import { invalidateCapabilityCache } from "../../capability";
 import { isModuleEntryKind, LEGACY_EXTENSION_MODULE_KIND, PLUGIN_MODULE_KIND } from "../../capability/extension-module";
@@ -615,6 +621,7 @@ export class ExtensionService implements DaemonService {
 						compatibility?: PluginCompatibility;
 						fiberState?: string;
 						effectLabels: string[];
+						runtimeInventory?: PluginRuntimeInventory;
 						components: Map<string, { fiberState?: string; effectLabels: string[] }>;
 					}
 			  >
@@ -628,6 +635,7 @@ export class ExtensionService implements DaemonService {
 					...(i.compatibility ? { compatibility: i.compatibility } : {}),
 					fiberState: i.fiberState,
 					effectLabels: i.effectLabels,
+					...(i.runtimeInventory ? { runtimeInventory: i.runtimeInventory } : {}),
 					components: new Map(
 						i.components.map(c => [c.id, { fiberState: c.fiberState, effectLabels: c.effectLabels }]),
 					),
@@ -642,6 +650,7 @@ export class ExtensionService implements DaemonService {
 				inspectedByName.set(i.name, {
 					fiberState: i.fiberState,
 					effectLabels: i.effectLabels,
+					...(i.runtimeInventory ? { runtimeInventory: i.runtimeInventory } : {}),
 					components: new Map(),
 				});
 			}
@@ -693,6 +702,9 @@ export class ExtensionService implements DaemonService {
 					effects: inspected.effectLabels.length,
 					operational: ext.state === "active" ? "running" : "stopped",
 				};
+			}
+			if (inspected.runtimeInventory) {
+				ext.runtimeInventory = inspected.runtimeInventory;
 			}
 			if (!inspected.compatibility) continue;
 			const gate = inspected.compatibility;

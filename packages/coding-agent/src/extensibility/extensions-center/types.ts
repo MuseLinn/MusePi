@@ -9,6 +9,8 @@ import type {
 	PluginComponentDesc,
 	PluginConfigValues,
 	PluginResources,
+	PluginRuntimeInventory,
+	PluginStaticInventory,
 } from "@musepi/pi-wire";
 import type { SourceMeta } from "../../capability/types";
 import type { ExtensionHostBinding } from "../extensions/plugin-manifest";
@@ -160,6 +162,10 @@ export interface Extension {
 	 *  结构化拒绝的证据面（GUI 渲染归因与豁免入口）,exempted = 放行但
 	 *  如实标注。兼容（无未满足 peer）无此项。 */
 	compatibility?: PluginCompatibility;
+	/** Live Cordis Fiber registration inventory (when mounted). */
+	runtimeInventory?: PluginRuntimeInventory;
+	/** Static declaration inventory read from disk without executing code. */
+	declared?: PluginStaticInventory;
 	/** Raw item data for inspector */
 	raw: unknown;
 }

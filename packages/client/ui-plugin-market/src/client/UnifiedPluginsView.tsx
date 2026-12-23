@@ -17,7 +17,7 @@ import { PluginInstallDialog } from "@musepi/client-ui-plugin-market/src/client/
 import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { ConfigFormRenderer } from "@musepi/client-ui-settings-form/src/client/ConfigFormRenderer";
-import { coerceConfigValues, resolveLocalizedText } from "@musepi/pi-wire";
+import { coerceConfigValues, type PluginStaticInventory, resolveLocalizedText } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PluginDetailDialog } from "./PluginDetailDialog";
 import { PluginPackageDialog } from "./PluginPackageDialog";
@@ -85,6 +85,7 @@ export interface PluginPackageEntry {
 	tools: number;
 	commands: number;
 	handlers: number;
+	declared?: PluginStaticInventory;
 }
 
 /** 来源类别标签（skill 管理 levelLabel 同款判定）：provider 属内置体系

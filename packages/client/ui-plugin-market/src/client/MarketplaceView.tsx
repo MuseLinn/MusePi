@@ -1,4 +1,4 @@
-import type { RpcClient } from "@musepi/client-core";
+import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import {
 	loadMarketplaceDetailPreference,
 	type MarketplaceCardAction,
@@ -17,6 +17,45 @@ import {
 	type MarketplaceDetailEntry,
 } from "@musepi/client-ui-plugin-market/src/client/MarketplaceDetailDialog";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+
+/**
+ * Convert a GitHub-topic discovered card into a `plugins.install` git spec.
+ * Returns `null` for curated/custom marketplace entries that belong to `marketplace.*`.
+ */
+export function resolveTopicInstallSpec(entry: Pick<MarketplaceCardEntry, "marketplace" | "repo">): string | null {
+	if (entry.marketplace !== "github-topic" || !entry.repo) return null;
+	const trimmed = entry.repo.trim();
+	return trimmed ? `github:${trimmed}` : null;
+}
+
+const TOPIC_INSTALL_TIMEOUT_MS = 180_000;
+
+async function installViaPluginRpc(rpc: RpcClient, spec: string): Promise<{ version?: string }> {
+	let installId = "";
+	let unlisten: (() => void) | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		const done = new Promise<{ version?: string }>((resolve, reject) => {
+			timer = setTimeout(() => reject(new Error(`Timed out installing ${spec}`)), TOPIC_INSTALL_TIMEOUT_MS);
+			unlisten = rpc.addEventListener((event: StreamEvent) => {
+				const payload = event.payload as
+					| { type?: string; installId?: string; state?: string; message?: string; version?: string }
+					| undefined;
+				if (payload?.type !== "plugins.install.state" || !installId || payload.installId !== installId) return;
+				if (payload.state === "done") resolve({ version: payload.version });
+				else if (payload.state === "failed") reject(new Error(payload.message || `Failed to install ${spec}`));
+				else if (payload.state === "cancelled") reject(new Error(`Cancelled installing ${spec}`));
+			});
+		});
+		const started = await rpc.request<{ installId: string }>("plugins.install", { spec });
+		installId = started?.installId ?? "";
+		if (!installId) throw new Error(`plugins.install returned no installId for ${spec}`);
+		return await done;
+	} finally {
+		if (timer !== undefined) clearTimeout(timer);
+		unlisten?.();
+	}
+}
 
 /** Browse, install and inspect marketplace plugins. The detail dialog reads
  * complete metadata through marketplace.detail; only its plugin id is persisted
@@ -48,6 +87,13 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	useEffect(() => {
 		if (!rpc || !detail) return;
+		// GitHub-topic candidates are not backed by a registered marketplace source;
+		// their metadata is already loaded from `marketplace.topic`.
+		if (detail.marketplace === "github-topic") {
+			setDetailError(null);
+			setDetailLoading(false);
+			return;
+		}
 		const key = `${detail.name}@${detail.marketplace ?? "default"}`;
 		let active = true;
 		setDetailError(null);
@@ -144,22 +190,29 @@ export function MarketplaceView({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		const marketplace = action.entry.marketplace ?? "default";
 
 		if (action.kind === "install") {
+			const topicSpec = resolveTopicInstallSpec(action.entry);
 			const version = action.entry.version;
 			const ok = await confirm(
 				version !== undefined && version.length > 0
-					? t("peer.marketplaceInstallConfirmWithVersion", { name, version, source: marketplace })
-					: t("peer.marketplaceInstallConfirm", { name, source: marketplace }),
+					? t("peer.marketplaceInstallConfirmWithVersion", { name, version, source: topicSpec ?? marketplace })
+					: t("peer.marketplaceInstallConfirm", { name, source: topicSpec ?? marketplace }),
 				t("peer.pluginInstall"),
 			);
 			if (!ok) return;
 			setActiveAction("install");
 			setDetailError(null);
 			try {
-				await rpc.request("marketplace.install", { name, marketplace, expectedVersion: version });
+				let installedVersion = version;
+				if (topicSpec !== null) {
+					const result = await installViaPluginRpc(rpc, topicSpec);
+					if (result.version) installedVersion = result.version;
+				} else {
+					await rpc.request("marketplace.install", { name, marketplace, expectedVersion: version });
+				}
 				detailCacheRef.current.delete(`${name}@${marketplace}`);
 				if (detail?.name === name && detail.marketplace === marketplace) {
 					setDetail(current =>
-						current ? { ...current, installed: true, enabled: true, installedVersion: version } : current,
+						current ? { ...current, installed: true, enabled: true, installedVersion } : current,
 					);
 				}
 			} catch (error: unknown) {
