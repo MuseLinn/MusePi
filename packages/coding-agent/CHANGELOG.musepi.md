@@ -15,6 +15,10 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 - **打包版左栏插件消失、主机模块导出缺失与更新器缓存/说明显示**：`extensions.list` 轻量轮询改为保留匹配版本的导航与插槽元数据，防止打包版桌面端左栏插件在轮询后消失；补齐 `@musepi/pi-coding-agent/*` 缺失导出并加入 `stage-desktop-daemon.ts` 导出校验门禁，避免重复挂载 `scope: "host"` 插件；更新器改用按 URL 分键的清单缓存并在切换通道时清理缓存与旧状态，更新说明改为有界滚动容器避免被 `line-clamp` 截断。同时包含 PR #67 的 Windows 安装器升级修复（避免旧文件卸载返回码 `2` 卡死、版本检测与清洁安装选项）。
   - EN: Packaged left-rail plugins, missing host exports, and updater cache/notes fixes: preserved version-matched nav and slot metadata across lightweight `extensions.list` polls so packaged left-rail plugins no longer vanish; added missing `@musepi/pi-coding-agent/*` exports with a release gate in `stage-desktop-daemon.ts` and skipped redundant `scope: "host"` plugin mounts; keyed the updater manifest cache by URL and cleared stale state on channel switches, and rendered update notes in a bounded scrollable container instead of clamping. Also ships the PR #67 Windows installer recovery fixes (preventing exit-code-`2` uninstall dead-ends, version detection, and clean-install option).
+### 改进
+
+- **分支列表、提交身份与切换分支不再卡住守护进程**：`git.branches`、`git.identity`、`git.checkout` 以及提交前读取本地身份改为异步 git 调用，侧栏与设置页在慢磁盘或网络文件系统上刷新时，其它会话的 RPC 仍能继续处理。git 读/写完成后立即清掉超时杀进程计时器，避免短时间内堆积大量空转定时器。
+  - EN: Branch lists, commit identity, and branch switches no longer stall the daemon: `git.branches`, `git.identity`, `git.checkout`, and the local identity reads before commit now spawn git asynchronously, so other sessions keep handling RPCs while the sidebar or Git settings refresh on a slow disk or network filesystem. Kill-guard timers are cleared as soon as each git process exits, so a burst of git RPCs no longer leaves a pile of idle timeouts.
 
 ## [0.8.5-beta.2] - 2026-12-23
 
