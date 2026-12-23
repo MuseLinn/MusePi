@@ -11,6 +11,11 @@ on:
         description: 'Task prompt for MusePi'
         required: true
         type: string
+      tag:
+        description: 'Optional release tag override (e.g. v0.8.5-beta.2); empty uses latest stable'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -35,17 +40,22 @@ jobs:
 
       - name: Download MusePi CLI binary
         env:
-          GH_TOKEN: ${{ github.token }}
+          MUSEPI_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           BIN_DIR="${RUNNER_TEMP}/musepi-bin"
           mkdir -p "$BIN_DIR"
-          curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
-            "https://github.com/MuseLinn/MusePi/releases/latest/download/musepi-linux-x64" \
-            -o "$BIN_DIR/musepi"
-          curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
-            "https://github.com/MuseLinn/MusePi/releases/latest/download/SHA256SUMS.txt" \
-            -o "$BIN_DIR/SHA256SUMS.txt"
+          if [ -n "${MUSEPI_TAG}" ]; then
+            if [[ ! "${MUSEPI_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "Invalid release tag: ${MUSEPI_TAG}" >&2
+              exit 1
+            fi
+            BASE_URL="https://github.com/MuseLinn/MusePi/releases/download/${MUSEPI_TAG}"
+          else
+            BASE_URL="https://github.com/MuseLinn/MusePi/releases/latest/download"
+          fi
+          curl -fsSL "${BASE_URL}/musepi-linux-x64" -o "$BIN_DIR/musepi"
+          curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "$BIN_DIR/SHA256SUMS.txt"
           EXPECTED="$(awk '$2 == "musepi-linux-x64" {print $1}' "$BIN_DIR/SHA256SUMS.txt")"
           test -n "$EXPECTED"
           echo "${EXPECTED}  ${BIN_DIR}/musepi" | sha256sum -c -

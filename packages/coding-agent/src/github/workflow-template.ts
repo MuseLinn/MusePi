@@ -8,8 +8,11 @@ export interface WorkflowTemplateOptions {
 	allowedAssociations?: readonly string[];
 	allowedUsers?: readonly string[];
 	tokenUrl?: string;
+	appSlug?: string;
 	cliCommand?: string;
 }
+
+const DEFAULT_RELEASE_REPO = "MuseLinn/MusePi";
 
 const PROVIDER_SECRET_MAP: Record<string, string> = {
 	anthropic: "ANTHROPIC_API_KEY",
@@ -71,7 +74,9 @@ export function renderGithubWorkflowYaml(options: WorkflowTemplateOptions = {}):
 	const model = options.model?.trim() || "anthropic/claude-sonnet-4-5";
 	const fallbackModels = (options.fallbackModels ?? []).map(m => m.trim()).filter(Boolean);
 	const secretName = options.secretName?.trim() || inferSecretNameForModel(model);
-	const cliCommand = options.cliCommand?.trim() || "bunx @musepi/pi-coding-agent";
+	const cliCommand = options.cliCommand?.trim();
+	const useStandaloneBinary = !cliCommand;
+	const appSlug = options.appSlug?.trim();
 	const useOidcBroker = Boolean(options.tokenUrl?.trim());
 
 	const mentionExpr = buildMentionCondition(mentions);
@@ -90,6 +95,9 @@ export function renderGithubWorkflowYaml(options: WorkflowTemplateOptions = {}):
 	if (useOidcBroker && options.tokenUrl) {
 		runFlags.push(`--token-url '${escapeSingleQuotedYaml(options.tokenUrl.trim())}'`);
 	}
+	if (appSlug) {
+		runFlags.push(`--app-slug '${escapeSingleQuotedYaml(appSlug)}'`);
+	}
 
 	const permissionsLines = [
 		"  contents: write",
@@ -97,6 +105,36 @@ export function renderGithubWorkflowYaml(options: WorkflowTemplateOptions = {}):
 		"  pull-requests: write",
 		...(useOidcBroker ? ["  id-token: write"] : []),
 	];
+
+	const installSteps = useStandaloneBinary
+		? [
+				"      - name: Download MusePi CLI binary",
+				"        env:",
+				"          MUSEPI_TAG: ${{ inputs.tag }}",
+				"        run: |",
+				"          set -euo pipefail",
+				'          BIN_DIR="${RUNNER_TEMP}/musepi-bin"',
+				'          mkdir -p "$BIN_DIR"',
+				'          if [ -n "${MUSEPI_TAG}" ]; then',
+				'            if [[ ! "${MUSEPI_TAG}" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then',
+				'              echo "Invalid release tag: ${MUSEPI_TAG}" >&2',
+				"              exit 1",
+				"            fi",
+				`            BASE_URL="https://github.com/${DEFAULT_RELEASE_REPO}/releases/download/\${MUSEPI_TAG}"`,
+				"          else",
+				`            BASE_URL="https://github.com/${DEFAULT_RELEASE_REPO}/releases/latest/download"`,
+				"          fi",
+				'          curl -fsSL "${BASE_URL}/musepi-linux-x64" -o "$BIN_DIR/musepi"',
+				'          curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "$BIN_DIR/SHA256SUMS.txt"',
+				`          EXPECTED="$(awk '$2 == "musepi-linux-x64" {print $1}' "$BIN_DIR/SHA256SUMS.txt")"`,
+				'          test -n "$EXPECTED"',
+				'          echo "${EXPECTED}  ${BIN_DIR}/musepi" | sha256sum -c -',
+				'          chmod +x "$BIN_DIR/musepi"',
+				'          echo "$BIN_DIR" >> "$GITHUB_PATH"',
+			]
+		: ["      - name: Setup Bun", "        uses: oven-sh/setup-bun@v2"];
+
+	const runCommand = useStandaloneBinary ? "musepi" : cliCommand;
 
 	return [
 		"name: MusePi",
@@ -112,6 +150,15 @@ export function renderGithubWorkflowYaml(options: WorkflowTemplateOptions = {}):
 		"        description: 'Task prompt for MusePi'",
 		"        required: true",
 		"        type: string",
+		...(useStandaloneBinary
+			? [
+					"      tag:",
+					"        description: 'Optional release tag override (e.g. v0.8.5-beta.2); empty uses latest stable'",
+					"        required: false",
+					"        type: string",
+					"        default: ''",
+				]
+			: []),
 		"",
 		"permissions:",
 		...permissionsLines,
@@ -132,15 +179,14 @@ export function renderGithubWorkflowYaml(options: WorkflowTemplateOptions = {}):
 		"        with:",
 		"          fetch-depth: 0",
 		"",
-		"      - name: Setup Bun",
-		"        uses: oven-sh/setup-bun@v2",
+		...installSteps,
 		"",
 		"      - name: Run MusePi",
 		"        env:",
 		"          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
 		`          ${secretName}: \${{ secrets.${secretName} }}`,
 		"        run: |",
-		`          ${cliCommand} github run \\`,
+		`          ${runCommand} github run \\`,
 		...runFlags.map((flag, idx) => `            ${flag}${idx < runFlags.length - 1 ? " \\" : ""}`),
 		"",
 	].join("\n");

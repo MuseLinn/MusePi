@@ -139,17 +139,30 @@ describe("Workflow template and installer", () => {
 		const basicYaml = renderGithubWorkflowYaml({ model: "openai/gpt-5.2" });
 		expect(basicYaml).toContain("OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}");
 		expect(basicYaml).not.toContain("id-token: write");
-		expect(basicYaml).toContain("bunx @musepi/pi-coding-agent github run");
+		expect(basicYaml).toContain("releases/latest/download");
+		expect(basicYaml).toContain("SHA256SUMS.txt");
+		expect(basicYaml).toContain("sha256sum -c -");
+		expect(basicYaml).toContain("musepi github run");
+		expect(basicYaml).toContain("Optional release tag override");
+
+		const bunxYaml = renderGithubWorkflowYaml({
+			model: "openai/gpt-5.2",
+			cliCommand: "bunx @musepi/pi-coding-agent",
+		});
+		expect(bunxYaml).toContain("oven-sh/setup-bun@v2");
+		expect(bunxYaml).toContain("bunx @musepi/pi-coding-agent github run");
 
 		const oidcYaml = renderGithubWorkflowYaml({
 			model: "anthropic/claude-sonnet-4-5",
 			fallbackModels: ["opencode-go/beam-contributor", "opencode-go/subq-savant-1.4-free"],
 			tokenUrl: "http://localhost:8787/token",
+			appSlug: "musepibot",
 			allowedUsers: ["MuseLinn"],
 		});
 		expect(oidcYaml).toContain("id-token: write");
 		expect(oidcYaml).toContain("--fallback-models 'opencode-go/beam-contributor,opencode-go/subq-savant-1.4-free'");
 		expect(oidcYaml).toContain("--token-url 'http://localhost:8787/token'");
+		expect(oidcYaml).toContain("--app-slug 'musepibot'");
 		expect(oidcYaml).toContain("github.actor == 'MuseLinn'");
 	});
 

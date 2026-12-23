@@ -24,6 +24,7 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 		allowedAssociations: options.allowedAssociations,
 		allowedUsers: options.allowedUsers,
 		tokenUrl: options.tokenUrl,
+		appSlug: options.appSlug,
 		cliCommand: options.cliCommand,
 	});
 
