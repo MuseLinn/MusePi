@@ -82,6 +82,9 @@ export class MaterializedView {
 	 *  as {@link #messages}: a start/end pair for one note yields one entry. */
 	readonly #customMessages = new Map<string, CustomMessageEntry>();
 	#entries: SessionEntry[] = [];
+	/** id → index in `#entries`. Content upserts of a 500-message session used
+	 *  to `indexOf` the previous object on every token; the map keeps that O(1). */
+	readonly #indexById = new Map<string, number>();
 	/** Topology revision: bumped ONLY when the entry LIST shape changes
 	 *  (#entries.push / prependEntries) — never on a content upsert, where
 	 *  id/parentId are immutable on the replacement object. Consumers with
@@ -202,7 +205,7 @@ export class MaterializedView {
 			} else if (entry.type === "custom_message") {
 				view.#customMessages.set(entry.id, entry);
 			}
-			view.#entries.push(entry);
+			view.#pushEntry(entry);
 		}
 		if (Array.isArray(snap.agents) && snap.agents.length > 0) {
 			view.#mainAgent = snap.agents[0] as AgentSnapshot;
@@ -238,7 +241,7 @@ export class MaterializedView {
 					timestamp: this.#now(),
 					thinkingLevel: event.thinkingLevel ?? null,
 				};
-				this.#entries.push(entry);
+				this.#pushEntry(entry);
 				this.#structureRev += 1;
 				this.#entriesRev += 1;
 				this.#dirtyEntries.add(entry);
@@ -257,7 +260,7 @@ export class MaterializedView {
 					display: true,
 					details: { rules: event.rules },
 				};
-				this.#entries.push(entry);
+				this.#pushEntry(entry);
 				this.#structureRev += 1;
 				this.#entriesRev += 1;
 				this.#dirtyEntries.add(entry);
@@ -297,7 +300,7 @@ export class MaterializedView {
 					details: { attempt: event.attempt },
 				};
 				this.#customMessages.set(entry.id, entry);
-				this.#entries.push(entry);
+				this.#pushEntry(entry);
 				this.#structureRev += 1;
 				this.#entriesRev += 1;
 				this.#dirtyEntries.add(entry);
@@ -397,7 +400,7 @@ export class MaterializedView {
 					errorMessage: message.errorMessage ?? "Request was aborted",
 				},
 			};
-			this.#entries[index] = updated;
+			this.#replaceAt(index, updated);
 			this.#messages.set(entry.id, updated);
 			this.#entriesRev += 1;
 			this.#dirtyEntries.add(updated);
@@ -419,8 +422,8 @@ export class MaterializedView {
 			// in-place write froze the row at its message_start frame.
 			const updated: MessageEntry = { ...existing, message };
 			this.#messages.set(key, updated);
-			const idx = this.#entries.indexOf(existing);
-			if (idx !== -1) this.#entries[idx] = updated;
+			const idx = this.#indexOfId(existing.id);
+			if (idx !== -1) this.#replaceAt(idx, updated);
 			// Content upsert: id/parentId unchanged — topology (#structureRev)
 			// stays put; only the array content moved, so the snapshot array
 			// must be re-emitted (new entry object inside).
@@ -440,7 +443,7 @@ export class MaterializedView {
 		};
 		this.#attachToSplicedCard(entry, message.role);
 		this.#messages.set(key, entry);
-		this.#entries.push(entry);
+		this.#pushEntry(entry);
 		this.#structureRev += 1;
 		this.#entriesRev += 1;
 		this.#dirtyEntries.add(entry);
@@ -509,9 +512,9 @@ export class MaterializedView {
 		};
 		this.#customMessages.set(key, entry);
 		if (existing) {
-			const idx = this.#entries.indexOf(existing);
+			const idx = this.#indexOfId(existing.id);
 			if (idx !== -1) {
-				this.#entries[idx] = entry;
+				this.#replaceAt(idx, entry);
 				// Same-key replacement (start/end frame pair): same reasoning
 				// as #upsertMessage — content only, no topology change.
 				this.#entriesRev += 1;
@@ -522,7 +525,7 @@ export class MaterializedView {
 		// Two cards in a row splice the same way a reply does: the second one's
 		// stamped parent is the nearest MESSAGE ancestor, not the first card.
 		this.#attachToSplicedCard(entry, message.role);
-		this.#entries.push(entry);
+		this.#pushEntry(entry);
 		this.#structureRev += 1;
 		this.#entriesRev += 1;
 		this.#dirtyEntries.add(entry);
@@ -563,6 +566,7 @@ export class MaterializedView {
 			this.#dirtyEntries.add(e);
 		}
 		this.#entries = [...fresh, ...this.#entries];
+		this.#rebuildIndex();
 		this.#structureRev += 1;
 		this.#entriesRev += 1;
 		return fresh[0]?.id ?? null;
@@ -577,18 +581,45 @@ export class MaterializedView {
 	 * record is untouched, and a snapshot reload simply un-stitches.
 	 */
 	setEntryParentId(entryId: string, parentId: string | null): boolean {
-		const idx = this.#entries.findIndex(e => e.id === entryId);
+		const idx = this.#indexOfId(entryId);
 		if (idx === -1) return false;
 		const current = this.#entries[idx];
 		if (!current || current.parentId === parentId) return true;
 		const updated = { ...current, parentId };
-		this.#entries[idx] = updated;
+		this.#replaceAt(idx, updated);
 		if (updated.type === "message") this.#messages.set(messageKey(updated.message), updated);
 		else if (updated.type === "custom_message") this.#customMessages.set(updated.id, updated);
 		this.#dirtyEntries.add(updated);
 		this.#structureRev += 1;
 		this.#entriesRev += 1;
 		return true;
+	}
+
+	#pushEntry(entry: SessionEntry): void {
+		this.#indexById.set(entry.id, this.#entries.length);
+		this.#entries.push(entry);
+	}
+
+	#replaceAt(index: number, entry: SessionEntry): void {
+		const previous = this.#entries[index];
+		if (previous && previous.id !== entry.id) this.#indexById.delete(previous.id);
+		this.#entries[index] = entry;
+		this.#indexById.set(entry.id, index);
+	}
+
+	#indexOfId(id: string): number {
+		const idx = this.#indexById.get(id);
+		if (idx !== undefined && this.#entries[idx]?.id === id) return idx;
+		this.#rebuildIndex();
+		return this.#indexById.get(id) ?? -1;
+	}
+
+	#rebuildIndex(): void {
+		this.#indexById.clear();
+		for (let i = 0; i < this.#entries.length; i++) {
+			const entry = this.#entries[i];
+			if (entry) this.#indexById.set(entry.id, i);
+		}
 	}
 
 	/** Oldest loaded entry id (history-paging cursor fallback), or null when

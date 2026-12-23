@@ -15,6 +15,10 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 - **打包版左栏插件消失、主机模块导出缺失与更新器缓存/说明显示**：`extensions.list` 轻量轮询改为保留匹配版本的导航与插槽元数据，防止打包版桌面端左栏插件在轮询后消失；补齐 `@musepi/pi-coding-agent/*` 缺失导出并加入 `stage-desktop-daemon.ts` 导出校验门禁，避免重复挂载 `scope: "host"` 插件；更新器改用按 URL 分键的清单缓存并在切换通道时清理缓存与旧状态，更新说明改为有界滚动容器避免被 `line-clamp` 截断。同时包含 PR #67 的 Windows 安装器升级修复（避免旧文件卸载返回码 `2` 卡死、版本检测与清洁安装选项）。
   - EN: Packaged left-rail plugins, missing host exports, and updater cache/notes fixes: preserved version-matched nav and slot metadata across lightweight `extensions.list` polls so packaged left-rail plugins no longer vanish; added missing `@musepi/pi-coding-agent/*` exports with a release gate in `stage-desktop-daemon.ts` and skipped redundant `scope: "host"` plugin mounts; keyed the updater manifest cache by URL and cleared stale state on channel switches, and rendered update notes in a bounded scrollable container instead of clamping. Also ships the PR #67 Windows installer recovery fixes (preventing exit-code-`2` uninstall dead-ends, version detection, and clean-install option).
+### 改进
+
+- **流式回复与长会话刷新**：流式 Markdown 的围栏/行内标记扫描改为只读新增字符，长回复不再按行重扫全文；转录拓扑表按结构版本复用，token 刷新不再拆掉历史行 memo；工具输出帧合并为窗口内最新快照，活动工具对象按帧替换以便卡片跟上部分结果。
+  - EN: Streaming replies and long-session refresh: streaming Markdown fence and inline-marker scans now read only newly arrived characters, so a long reply no longer rescans the whole prefix on every line; transcript topology maps reuse the structure revision so token flushes keep historical row memoization; tool-output frames coalesce to the latest snapshot in the window, and active-tool objects are replaced per frame so cards follow partial results.
 
 ## [0.8.5-beta.2] - 2026-12-23
 

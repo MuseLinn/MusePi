@@ -6976,6 +6976,7 @@ export function ChatView({
 																<Transcript
 																	key={store?.sessionId ?? ""}
 																	entries={visibleEntries}
+																	structureRev={snap?.structureRev}
 																	sessionKey={store?.sessionId ?? ""}
 																	registerComposerInsetReader={registerComposerInsetReader}
 																	/* The branch bar lists siblings that are OFF the
@@ -8089,6 +8090,7 @@ export function ChatView({
 								<Transcript
 									key={`max-${store.sessionId}`}
 									entries={visibleEntries}
+									structureRev={snap?.structureRev}
 									sessionKey={store.sessionId}
 									branchEntries={snap?.entries ?? []}
 									stream={null}
