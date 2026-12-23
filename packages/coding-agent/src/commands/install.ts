@@ -22,8 +22,7 @@ import { existsSync } from "node:fs";
 import * as path from "node:path";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { installHelp as commandHelp } from "../cli/command-help";
-import { type PluginAction, type PluginCommandArgs, runPluginCommand } from "../cli/plugin-cli";
-import { initTheme } from "../render/theme/theme";
+import type { PluginAction, PluginCommandArgs } from "../cli/plugin-cli";
 
 /**
  * Heuristic used to decide whether `musepi install <target>` should `link` a
@@ -70,6 +69,10 @@ export default class Install extends Command {
 			process.exit(1);
 		}
 
+		const [{ initTheme }, { runPluginCommand }] = await Promise.all([
+			import("../render/theme/theme"),
+			import("../cli/plugin-cli"),
+		]);
 		await initTheme();
 
 		// Split into local-paths (→ link) and remote specs (→ install). Each batch

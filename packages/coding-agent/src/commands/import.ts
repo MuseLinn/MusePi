@@ -8,15 +8,9 @@
  * `persistForeignSession`. The foreign agent never needs to be running.
  */
 
-import { getAgentDir } from "@musepi/pi-utils";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
+import { getAgentDir } from "@musepi/pi-utils/dirs";
 import { importHelp as commandHelp } from "../cli/command-help";
-import {
-	createForeignSessionStore,
-	foreignSessionSourceName,
-	foreignSessionSources,
-	persistForeignSession,
-} from "../session/foreign-session-import";
 import type { ForeignSessionSource } from "../session/foreign-session-store";
 
 export default class Import extends Command {
@@ -49,9 +43,10 @@ export default class Import extends Command {
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Import);
+		const { foreignSessionSources } = await import("../session/foreign-session-import");
 
 		if (flags.list) {
-			this.#listSources(flags.json ?? false);
+			await this.#listSources(flags.json ?? false);
 			return;
 		}
 
@@ -81,11 +76,14 @@ export default class Import extends Command {
 		await this.#importSession(source, args.id, flags.cwd, flags.json ?? false);
 	}
 
-	#listSources(json: boolean): void {
-		const sources = foreignSessionSources().map(source => ({
-			source,
-			name: this.#sourceName(source),
-		}));
+	async #listSources(json: boolean): Promise<void> {
+		const { foreignSessionSources } = await import("../session/foreign-session-import");
+		const sources = await Promise.all(
+			foreignSessionSources().map(async source => ({
+				source,
+				name: await this.#sourceName(source),
+			})),
+		);
 		if (json) {
 			process.stdout.write(`${JSON.stringify(sources, null, 2)}\n`);
 			return;
@@ -97,6 +95,7 @@ export default class Import extends Command {
 	}
 
 	async #listSessions(source: ForeignSessionSource, json: boolean): Promise<void> {
+		const { createForeignSessionStore } = await import("../session/foreign-session-import");
 		const store = createForeignSessionStore(source);
 		let sessions: Awaited<ReturnType<typeof store.list>>;
 		try {
@@ -129,7 +128,7 @@ export default class Import extends Command {
 			process.stdout.write(`No ${source} sessions found.\n`);
 			return;
 		}
-		process.stdout.write(`${sessions.length} session(s) from ${this.#sourceName(source)}:\n`);
+		process.stdout.write(`${sessions.length} session(s) from ${await this.#sourceName(source)}:\n`);
 		for (const s of sessions.slice(0, 100)) {
 			const count = s.messageCount ? ` (${s.messageCount} msgs)` : "";
 			const title = s.title ? ` — ${s.title}` : "";
@@ -144,6 +143,7 @@ export default class Import extends Command {
 		cwd: string | undefined,
 		json: boolean,
 	): Promise<void> {
+		const { createForeignSessionStore, persistForeignSession } = await import("../session/foreign-session-import");
 		const store = createForeignSessionStore(source);
 		let sessions: Awaited<ReturnType<typeof store.list>>;
 		try {
@@ -167,7 +167,7 @@ export default class Import extends Command {
 		}
 
 		const sessionDir = cwd ?? getAgentDir();
-		process.stdout.write(`Importing ${this.#displayName(match)} from ${this.#sourceName(source)}...\n`);
+		process.stdout.write(`Importing ${this.#displayName(match)} from ${await this.#sourceName(source)}...\n`);
 		const imported = await persistForeignSession(store, match, {
 			fallbackCwd: cwd ?? getAgentDir(),
 			sessionDir,
@@ -193,7 +193,8 @@ export default class Import extends Command {
 		return info.title || info.firstMessage || info.id;
 	}
 
-	#sourceName(source: ForeignSessionSource): string {
+	async #sourceName(source: ForeignSessionSource): Promise<string> {
+		const { foreignSessionSourceName } = await import("../session/foreign-session-import");
 		return foreignSessionSourceName(source);
 	}
 }

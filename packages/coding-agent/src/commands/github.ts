@@ -4,24 +4,10 @@
  */
 
 import { createInterface } from "node:readline/promises";
-import { postmortem } from "@musepi/pi-utils";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
+import * as postmortem from "@musepi/pi-utils/postmortem";
 import { githubHelp as commandHelp } from "../cli/command-help";
-import {
-	checkoutGithubPrWorktree,
-	formatGithubInstallNextSteps,
-	type GithubReviewSeverity,
-	type GithubReviewTriggerPolicy,
-	installGithubWorkflow,
-	parseCsvList,
-	parsePathSeverityRules,
-	parsePrNumber,
-	promptGithubInstallOptions,
-	resolveDefaultGithubInstallModel,
-	runGithubEvent,
-	startGithubTokenBrokerServer,
-} from "../github";
-import { probeRepoOrigin } from "../utils/github-agent-auth";
+import type { GithubReviewSeverity, GithubReviewTriggerPolicy } from "../github";
 
 export default class Github extends Command {
 	static description = commandHelp.description;
@@ -154,6 +140,19 @@ export default class Github extends Command {
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Github);
+		const {
+			checkoutGithubPrWorktree,
+			formatGithubInstallNextSteps,
+			installGithubWorkflow,
+			parseCsvList,
+			parsePathSeverityRules,
+			parsePrNumber,
+			promptGithubInstallOptions,
+			resolveDefaultGithubInstallModel,
+			runGithubEvent,
+			startGithubTokenBrokerServer,
+		} = await import("../github");
+		const { probeRepoOrigin } = await import("../utils/github-agent-auth");
 		const mentions = parseCsvList(flags.mentions);
 		const fallbackModels = parseCsvList(flags["fallback-models"]);
 		const allowedAssociations = parseCsvList(flags["allowed-associations"]);

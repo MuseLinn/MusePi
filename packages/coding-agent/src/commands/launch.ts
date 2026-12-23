@@ -3,9 +3,7 @@
  */
 
 import { Command } from "@musepi/pi-utils/cli";
-import { type Args as ParsedArgs, parseArgs, reportCliUsageError } from "../cli/args";
-import { runRootCommand } from "../main";
-import { prepareAcpTerminalAuthArgs } from "../modes/acp/terminal-auth";
+import type { Args as ParsedArgs } from "../cli/args";
 import { launchHelp } from "./launch-help";
 
 export default class Index extends Command {
@@ -18,6 +16,8 @@ export default class Index extends Command {
 	static strict = false;
 
 	async run(): Promise<void> {
+		const [{ parseArgs, reportCliUsageError }, { prepareAcpTerminalAuthArgs }, { runRootCommand }] =
+			await Promise.all([import("../cli/args"), import("../modes/acp/terminal-auth"), import("../main")]);
 		const { args } = prepareAcpTerminalAuthArgs(this.argv);
 		let parsed: ParsedArgs;
 		try {

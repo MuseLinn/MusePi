@@ -4,8 +4,7 @@
 
 import { Command, Flags } from "@musepi/pi-utils/cli";
 import { shellHelp as commandHelp } from "../cli/command-help";
-import { runShellCommand, type ShellCommandArgs } from "../cli/shell-cli";
-import { initTheme } from "../render/theme/theme";
+import type { ShellCommandArgs } from "../cli/shell-cli";
 
 export default class Shell extends Command {
 	static description = commandHelp.description;
@@ -24,6 +23,10 @@ export default class Shell extends Command {
 			noSnapshot: flags["no-snapshot"],
 		};
 
+		const [{ initTheme }, { runShellCommand }] = await Promise.all([
+			import("../render/theme/theme"),
+			import("../cli/shell-cli"),
+		]);
 		await initTheme();
 		await runShellCommand(cmd);
 	}

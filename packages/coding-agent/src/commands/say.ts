@@ -9,16 +9,11 @@
  * model into the worker's cache.
  */
 
-import { getProjectDir } from "@musepi/pi-utils";
 import chalk from "@musepi/pi-utils/chalk";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
+import { getProjectDir } from "@musepi/pi-utils/dirs";
 import { sayHelp as commandHelp } from "../cli/command-help";
-import { Settings, settings } from "../config/settings";
 import { TTS_LOCAL_VOICE_VALUES } from "../tts/models";
-import { SpeakableStream } from "../tts/speakable";
-import { StreamingAudioPlayer } from "../tts/streaming-player";
-import { shutdownTtsClient, ttsClient } from "../tts/tts-client";
-import { encodeWav } from "../tts/wav";
 
 export default class Say extends Command {
 	static description = commandHelp.description;
@@ -46,6 +41,19 @@ export default class Say extends Command {
 			process.exit(1);
 		}
 
+		const [
+			{ Settings, settings },
+			{ SpeakableStream },
+			{ StreamingAudioPlayer },
+			{ shutdownTtsClient, ttsClient },
+			{ encodeWav },
+		] = await Promise.all([
+			import("../config/settings"),
+			import("../tts/speakable"),
+			import("../tts/streaming-player"),
+			import("../tts/tts-client"),
+			import("../tts/wav"),
+		]);
 		await Settings.init({ cwd: getProjectDir() });
 		const model = flags.model ?? settings.get("tts.localModel");
 		const voice = flags.voice ?? settings.get("tts.localVoice");

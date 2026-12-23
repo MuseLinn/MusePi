@@ -1,6 +1,5 @@
-import { postmortem } from "@musepi/pi-utils";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
-import { runCleanseCommand } from "../cleanse";
+import * as postmortem from "@musepi/pi-utils/postmortem";
 import { cleanseHelp as commandHelp } from "../cli/command-help";
 import { CliUsageError } from "../cli/usage-error";
 
@@ -48,6 +47,7 @@ export default class Cleanse extends Command {
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Cleanse);
 		if (flags.agents <= 0) throw new CliUsageError("--agents must be a positive integer");
+		const { runCleanseCommand } = await import("../cleanse");
 		const result = await runCleanseCommand({
 			maxAgents: flags.agents,
 			model: flags.model,

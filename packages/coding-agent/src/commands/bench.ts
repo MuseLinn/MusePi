@@ -1,5 +1,4 @@
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
-import { runBenchCommand } from "../cli/bench-cli";
 import { benchHelp as commandHelp } from "../cli/command-help";
 import { SERVICE_TIER_OPENAI_VALUES } from "../config/service-tier";
 
@@ -44,6 +43,7 @@ export default class Bench extends Command {
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Bench);
+		const { runBenchCommand } = await import("../cli/bench-cli");
 		await runBenchCommand({
 			models: args.models ?? [],
 			flags: {

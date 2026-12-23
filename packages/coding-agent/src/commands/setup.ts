@@ -3,16 +3,14 @@
  */
 
 import { Args, Command, Flags, renderCommandHelp } from "@musepi/pi-utils/cli";
-import { parseArgs } from "../cli/args";
-import { runSetupCommand, type SetupCommandArgs, type SetupComponent } from "../cli/setup-cli";
+import type { Args as ParsedLaunchArgs } from "../cli/args";
+import type { SetupCommandArgs, SetupComponent } from "../cli/setup-cli";
 import { t } from "../i18n/index.js";
-import { runRootCommand } from "../main";
-import { initTheme } from "../render/theme/theme";
 
 const COMPONENTS: SetupComponent[] = ["python", "speech"];
 
 export interface OnboardingSetupDependencies {
-	runRoot?: typeof runRootCommand;
+	runRoot?: (parsed: ParsedLaunchArgs, rawArgs: string[], options?: { forceSetupWizard?: boolean }) => Promise<void>;
 	stdinIsTTY?: boolean;
 	stdoutIsTTY?: boolean;
 	writeStderr?: (text: string) => void;
@@ -27,7 +25,9 @@ export async function runOnboardingSetup(deps: OnboardingSetupDependencies = {})
 		(deps.exit ?? process.exit)(1);
 		return;
 	}
-	await (deps.runRoot ?? runRootCommand)(parseArgs([]), [], { forceSetupWizard: true });
+	const runRoot = deps.runRoot ?? (await import("../main")).runRootCommand;
+	const { parseArgs } = await import("../cli/args");
+	await runRoot(parseArgs([]), [], { forceSetupWizard: true });
 }
 
 export default class Setup extends Command {
@@ -71,6 +71,10 @@ export default class Setup extends Command {
 				check: flags.check,
 			},
 		};
+		const [{ initTheme }, { runSetupCommand }] = await Promise.all([
+			import("../render/theme/theme"),
+			import("../cli/setup-cli"),
+		]);
 		await initTheme();
 		await runSetupCommand(cmd);
 	}
