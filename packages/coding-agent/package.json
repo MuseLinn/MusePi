@@ -166,6 +166,10 @@
       "types": "./src/autoresearch/tools/*.ts",
       "import": "./src/autoresearch/tools/*.ts"
     },
+    "./board/*": {
+      "types": "./src/board/*.ts",
+      "import": "./src/board/*.ts"
+    },
     "./capability": {
       "types": "./src/capability/index.ts",
       "import": "./src/capability/index.ts"
@@ -189,6 +193,10 @@
     "./cli/gallery-fixtures/*": {
       "types": "./src/cli/gallery-fixtures/*.ts",
       "import": "./src/cli/gallery-fixtures/*.ts"
+    },
+    "./collab/*": {
+      "types": "./src/collab/*.ts",
+      "import": "./src/collab/*.ts"
     },
     "./commands/*": {
       "types": "./src/commands/*.ts",
@@ -258,6 +266,14 @@
       "types": "./src/connectors/bundled-catalog.ts",
       "import": "./src/connectors/bundled-catalog.ts"
     },
+    "./daemon/services/deepseek-chat-import-service": {
+      "types": "./src/daemon/services/deepseek-chat-import-service.ts",
+      "import": "./src/daemon/services/deepseek-chat-import-service.ts"
+    },
+    "./daemon/session-terminals": {
+      "types": "./src/daemon/session-terminals.ts",
+      "import": "./src/daemon/session-terminals.ts"
+    },
     "./daemon/terminal-provider": {
       "types": "./src/daemon/terminal-provider.ts",
       "import": "./src/daemon/terminal-provider.ts"
@@ -281,6 +297,10 @@
     "./debug/*": {
       "types": "./src/debug/*.ts",
       "import": "./src/debug/*.ts"
+    },
+    "./design/*": {
+      "types": "./src/design/*.ts",
+      "import": "./src/design/*.ts"
     },
     "./discovery": {
       "types": "./src/discovery/index.ts",
@@ -478,6 +498,10 @@
       "types": "./src/memory-backend/*.ts",
       "import": "./src/memory-backend/*.ts"
     },
+    "./mnemopi/*": {
+      "types": "./src/mnemopi/*.ts",
+      "import": "./src/mnemopi/*.ts"
+    },
     "./modes": {
       "types": "./src/modes/index.ts",
       "import": "./src/modes/index.ts"
@@ -517,6 +541,10 @@
     "./modes/rpc/*": {
       "types": "./src/modes/rpc/*.ts",
       "import": "./src/modes/rpc/*.ts"
+    },
+    "./musepi/swarm/*": {
+      "types": "./src/musepi/swarm/*.ts",
+      "import": "./src/musepi/swarm/*.ts"
     },
     "./modes/setup-wizard": {
       "types": "./src/modes/setup-wizard/index.ts",
@@ -599,6 +627,10 @@
       "types": "./src/session/*.ts",
       "import": "./src/session/*.ts"
     },
+    "./sharpshooter/*": {
+      "types": "./src/sharpshooter/*.ts",
+      "import": "./src/sharpshooter/*.ts"
+    },
     "./slash-commands/*": {
       "types": "./src/slash-commands/*.ts",
       "import": "./src/slash-commands/*.ts"
@@ -650,6 +682,10 @@
     "./utils/*": {
       "types": "./src/utils/*.ts",
       "import": "./src/utils/*.ts"
+    },
+    "./voice/engine-registry": {
+      "types": "./src/voice/engine-registry.ts",
+      "import": "./src/voice/engine-registry.ts"
     },
     "./web/*": {
       "types": "./src/web/*.ts",

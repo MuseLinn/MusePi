@@ -273,4 +273,17 @@ describe("extensions.nav and light extensions.list", () => {
 		expect(nav.slotKeys).not.toContain("main#scheduled");
 		expect(nav.slotKeys).toContain("main#board");
 	}, 60_000);
+
+	it("omits nav metadata on light list without MUSEPI_PLUGIN_ARTIFACTS instead of wiping to []", async () => {
+		delete process.env.MUSEPI_PLUGIN_ARTIFACTS;
+		const { rpc } = makeHarness();
+		const light = (await rpc("extensions.list", { components: false })) as {
+			destinations?: Array<{ id: string }>;
+			slotKeys?: string[];
+			version?: string;
+		};
+		expect(light.destinations).toBeUndefined();
+		expect(light.slotKeys).toBeUndefined();
+		expect(typeof light.version).toBe("string");
+	}, 60_000);
 });

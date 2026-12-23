@@ -10,6 +10,7 @@ import { invalidateCapabilityCache } from "../../capability";
 import { isModuleEntryKind, LEGACY_EXTENSION_MODULE_KIND, PLUGIN_MODULE_KIND } from "../../capability/extension-module";
 import { pluginEntryId, pluginNameOfEntryId, setPluginEnabledIn } from "../../capability/plugin-identity";
 import type { Settings } from "../../config/settings";
+import type { ExtensionDestination } from "../../extensibility/destinations";
 import type { LoadExtensionsResult, Extension as RuntimeExtension } from "../../extensibility/extensions/types";
 import {
 	extensionRemovalFacts,
@@ -292,6 +293,12 @@ export class ExtensionService implements DaemonService {
 	 *  Extension Control Center's 10 capability kinds, TUI parity).
 	 *  Invalidated by the mutation RPCs below. */
 	#extensionsCache: { at: number; extensions: Extension[] } | null = null;
+
+	/** Last full nav snapshot (`destinations` + `slotKeys`), keyed by `version`.
+	 *  Packaged builds without `MUSEPI_PLUGIN_ARTIFACTS` cannot answer nav from a
+	 *  manifest; reusing the verified full-list snapshot stops the 10 s light poll
+	 *  from wiping rail destinations back to `[]`. */
+	#lastFullNav: { version: string; destinations: ExtensionDestination[]; slotKeys: string[] } | null = null;
 
 	/** In-flight loads. The TTL caches only hold FINISHED results, so a burst
 	 *  of RPCs during startup (session list + extensions.list + presets) each
@@ -827,14 +834,22 @@ export class ExtensionService implements DaemonService {
 		// every component graph just to throw the output away.
 		const lightOnly = (params as { components?: unknown } | undefined)?.components === false;
 		if (lightOnly) {
-			// Rail metadata from the build manifest: no plugin load, no compile.
-			// The full list reconciles any contribution the manifest cannot see.
-			const { collectDestinations, collectDeclaredSlotKeys } = await import("../extension-artifact-compiler");
-			const collectRows = extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path }));
-			const destinations = await collectDestinations(collectRows, this.#deps.cwd(), { manifestOnly: true });
-			mark("destinations");
-			const slotKeys = collectDeclaredSlotKeys(collectRows);
-			mark("slotKeys");
+			const cachedNav = this.#lastFullNav && this.#lastFullNav.version === version ? this.#lastFullNav : null;
+			let destinations: ExtensionDestination[] | undefined;
+			let slotKeys: string[] | undefined;
+			if (cachedNav) {
+				destinations = cachedNav.destinations;
+				slotKeys = cachedNav.slotKeys;
+			} else if (process.env.MUSEPI_PLUGIN_ARTIFACTS) {
+				// Rail metadata from the build manifest: no plugin load, no compile.
+				// The full list reconciles any contribution the manifest cannot see.
+				const { collectDestinations, collectDeclaredSlotKeys } = await import("../extension-artifact-compiler");
+				const collectRows = extensions.map(e => ({ kind: e.kind, state: e.state, path: e.path }));
+				destinations = await collectDestinations(collectRows, this.#deps.cwd(), { manifestOnly: true });
+				mark("destinations");
+				slotKeys = collectDeclaredSlotKeys(collectRows);
+				mark("slotKeys");
+			}
 			if (profile) {
 				logger.info("extensions.list phases", {
 					marks: [...marks, ["total", Math.round(performance.now() - listStartedAt)]],
@@ -847,8 +862,8 @@ export class ExtensionService implements DaemonService {
 				tabs,
 				providers,
 				version,
-				destinations,
-				slotKeys,
+				...(destinations !== undefined ? { destinations } : {}),
+				...(slotKeys !== undefined ? { slotKeys } : {}),
 			};
 		}
 		const {
@@ -909,6 +924,7 @@ export class ExtensionService implements DaemonService {
 		// Seat keys of the compiled set: authoritative for the rail's built-in
 		// gates once the full payload lands (third-party plugins included).
 		const slotKeys = slotKeysOfComponents(components);
+		this.#lastFullNav = { version, destinations, slotKeys };
 		mark("registry");
 		const artifacts =
 			(params as { delivery?: unknown } | undefined)?.delivery === "url" ? this.#deps.artifacts?.() : undefined;
@@ -990,6 +1006,12 @@ export class ExtensionService implements DaemonService {
 			marks.push([label, Math.round(now - lastAt)]);
 			lastAt = now;
 		};
+		if (!process.env.MUSEPI_PLUGIN_ARTIFACTS && this.#lastFullNav) {
+			return {
+				destinations: this.#lastFullNav.destinations,
+				slotKeys: this.#lastFullNav.slotKeys,
+			};
+		}
 		const cwd = this.#deps.cwd();
 		let settings = this.#deps.settings();
 		if (!settings) {
@@ -1625,6 +1647,7 @@ export class ExtensionService implements DaemonService {
 		this.#extensionsCache = null;
 		this.#runtimeLoadCache = null;
 		this.#pluginsCache = null;
+		this.#lastFullNav = null;
 	}
 
 	/** 宿主侧 marketplace.install/remove 的插件缓存失效入口（这两个 case 属
@@ -1645,6 +1668,7 @@ export class ExtensionService implements DaemonService {
 	invalidateExtensionsCache(): void {
 		this.#extensionsCache = null;
 		this.#runtimeLoadCache = null;
+		this.#lastFullNav = null;
 		// Discovery sits on the capability TTL cache — clear it too or a
 		// removed extension keeps being discovered for the TTL window and
 		// design.systems.list replays a stale system (M3 §3.7d unload path).

@@ -530,16 +530,17 @@ function startRegistryStore(rpc: RpcClient): void {
 			.request<ExtensionRegistryData | null>("extensions.list", { components: false })
 			.then(res => {
 				if (!alive() || !res) return;
-				const metaChanged = applyNav(st, res);
 				if (!st.data || st.version === null || res.version !== st.version) {
+					const metaChanged = applyNav(st, res);
 					if (metaChanged) notifyRegistry(st);
 					loadFull();
 					return;
 				}
-				if (!metaChanged && sameLightPayload(st.data, res)) return;
+				if (sameLightPayload(st.data, res)) return;
 				// Merge the fresh light rows over the full payload: slot consumers
-				// keep their compiled components, the list keeps its state.
-				st.data = { ...st.data, ...res, components: st.data.components };
+				// keep their compiled components and authoritative nav metadata.
+				const { destinations: _d, slotKeys: _s, ...lightFields } = res;
+				st.data = { ...st.data, ...lightFields, components: st.data.components };
 				notifyRegistry(st);
 			})
 			.catch(() => {
@@ -671,12 +672,18 @@ export function useSlotComponents(rpc: RpcClient | null, slot: string, entryKey?
  */
 export function useSlotClaimed(rpc: RpcClient | null, slot: string, entryKey?: string): boolean {
 	const { data, meta } = useRegistrySnapshot(rpc);
-	const slotKeys = meta?.slotKeys;
+	const navSlotKeys = meta?.slotKeys;
+	const dataSlotKeys = data?.slotKeys;
 	const components = data?.components;
+	const hasFullData = data !== null;
 	return useMemo(() => {
-		if (slotKeys !== undefined) return slotSeatClaimed(slotKeys, slot, entryKey);
-		return slotComponentsFor(components ?? [], slot, entryKey).length > 0;
-	}, [slotKeys, components, slot, entryKey]);
+		if (hasFullData) {
+			if (dataSlotKeys !== undefined) return slotSeatClaimed(dataSlotKeys, slot, entryKey);
+			return slotComponentsFor(components ?? [], slot, entryKey).length > 0;
+		}
+		if (navSlotKeys !== undefined) return slotSeatClaimed(navSlotKeys, slot, entryKey);
+		return false;
+	}, [hasFullData, dataSlotKeys, navSlotKeys, components, slot, entryKey]);
 }
 
 /** Pick compiled components whose slot starts with a namespace prefix

@@ -342,6 +342,32 @@ let artifactCacheGeneration = 0;
  *  panel's repeated RPCs reuse the instance. */
 const EXTENSION_LOAD_TTL_MS = 30 * 60_000;
 
+const hostScopeEntryCache = new Map<string, boolean>();
+
+function isHostScopePluginEntry(entryPath: string): boolean {
+	const cached = hostScopeEntryCache.get(entryPath);
+	if (cached !== undefined) return cached;
+	let dir = path.dirname(path.resolve(entryPath));
+	let result = false;
+	for (let depth = 0; depth < 3; depth++) {
+		const manifestPath = path.join(dir, "package.json");
+		if (existsSync(manifestPath)) {
+			try {
+				const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as { musepi?: { scope?: unknown } };
+				result = parsed?.musepi?.scope === "host";
+			} catch {
+				result = false;
+			}
+			break;
+		}
+		const parent = path.dirname(dir);
+		if (parent === dir) break;
+		dir = parent;
+	}
+	hostScopeEntryCache.set(entryPath, result);
+	return result;
+}
+
 /** Drop every cached entry (install / uninstall / enable / disable / HMR). */
 export function invalidateExtensionLoadCache(): void {
 	artifactCacheGeneration += 1;
@@ -349,12 +375,14 @@ export function invalidateExtensionLoadCache(): void {
 	extensionLoadInflight.clear();
 	contributionLoadInflight.clear();
 	contributionMemCache.clear();
+	hostScopeEntryCache.clear();
 }
 
 /** Drop one entry (its factory or a module in its graph changed). */
 export function invalidateExtensionLoad(entryPath: string): void {
 	artifactCacheGeneration += 1;
 	extensionLoadCache.delete(entryPath);
+	hostScopeEntryCache.delete(entryPath);
 	for (const key of extensionLoadInflight.keys()) {
 		if (key.endsWith(`\0${entryPath}`)) extensionLoadInflight.delete(key);
 	}
@@ -868,6 +896,11 @@ async function writeContributionCache(
 
 /** Contribution collectors read declarations; workspace entries can hit the disk declaration cache. */
 async function loadContributionExtension(entryPath: string, cwd: string): Promise<Extension | null> {
+	// Host-scope plugins (`musepi.scope === "host"`) are mounted once by
+	// `ensureHostPlugins` and contribute no GUI slots/views/destinations.
+	// Re-mounting them through `loadSessionPlugins` here only triggers
+	// duplicate backend/setting registration warnings on packaged boots.
+	if (isHostScopePluginEntry(entryPath)) return null;
 	const key = `${cwd}\0${entryPath}`;
 	const mem = contributionMemCache.get(key);
 	if (mem !== undefined) {
