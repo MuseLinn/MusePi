@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { ChannelBindingSnapshot } from "./handler";
 
@@ -19,5 +19,6 @@ export function loadChannelBindings(path: string): ChannelBindingSnapshot {
 
 export function saveChannelBindings(path: string, snapshot: ChannelBindingSnapshot): void {
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, JSON.stringify(snapshot, null, "\t"));
+	writeFileSync(path, JSON.stringify(snapshot, null, "\t"), { mode: 0o600 });
+	chmodSync(path, 0o600);
 }

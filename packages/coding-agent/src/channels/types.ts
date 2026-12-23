@@ -18,6 +18,8 @@ export type ChannelKind =
 	| "dingtalk"
 	| "qq";
 
+export type ChannelCapability = "chat" | "push-only";
+
 export interface ChannelStatus {
 	kind: ChannelKind;
 	state: "off" | "connecting" | "connected" | "waiting_scan" | "error";
@@ -26,6 +28,8 @@ export interface ChannelStatus {
 	/** Optional owning bot id: when set, inbound IM messages route to this bot's
 	 *  session (persona, memory, tools, permissions) instead of a generic session. */
 	botId?: string;
+	/** `chat` is bidirectional IM; `push-only` never receives user messages. */
+	capability?: ChannelCapability;
 	/** Config snapshot for the GUI (secrets masked). */
 	config: Record<string, unknown>;
 }
@@ -94,6 +98,10 @@ export interface ChannelIncomingMeta {
 	fromSelf?: boolean;
 	/** Platform timestamp of the message (epoch ms). */
 	at?: number;
+	/** DM vs group/guild/channel. Missing means DM. */
+	chatType?: "dm" | "group";
+	/** True when a group message @mentioned this bot. */
+	mentioned?: boolean;
 	/** Forum topic, Discord/Slack thread, or Feishu thread id. */
 	threadId?: string;
 }

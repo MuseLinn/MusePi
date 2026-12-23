@@ -26,8 +26,12 @@ export interface FeishuChannelClient {
 export interface FeishuNormalizedMessage {
 	messageId: string;
 	chatId: string;
+	chatType?: "p2p" | "group";
 	senderId: string;
 	senderName?: string;
+	senderType?: string;
+	mentionAll?: boolean;
+	mentionedBot?: boolean;
 	content: string;
 	rawContentType: string;
 	resources: { type: string; fileKey: string; fileName?: string }[];
@@ -113,17 +117,21 @@ export class FeishuChannel implements ChannelAdapter {
 				void this.#handleMessage(msg).catch(() => {});
 			});
 			channel.on("reconnecting", () => {
+				if (this.#state === "off") return;
 				this.#state = "connecting";
 				this.#detail = "reconnecting…";
 			});
 			channel.on("reconnected", () => {
+				if (this.#state === "off") return;
 				this.#state = "connected";
 				this.#detail = "connected";
 			});
 			channel.on("error", err => {
-				logger.warn(`${this.kind} channel error`, {
-					error: err instanceof Error ? err.message : String(err),
-				});
+				const message = err instanceof Error ? err.message : String(err);
+				logger.warn(`${this.kind} channel error`, { error: message });
+				if (this.#state === "off") return;
+				this.#state = "error";
+				this.#detail = message;
 			});
 			await channel.connect();
 			this.#channel = channel;
@@ -160,15 +168,18 @@ export class FeishuChannel implements ChannelAdapter {
 		}
 		const text = notes.length > 0 ? [msg.content, ...notes].filter(Boolean).join("\n") : msg.content;
 		if (!text.trim() && images.length === 0) return;
+		const chatType = msg.chatType === "group" ? "group" : "dm";
 		await this.#onMessage?.(this.kind, chatId, text, images.length > 0 ? images : undefined, {
 			messageId: msg.messageId,
 			...(msg.senderId ? { senderId: msg.senderId } : {}),
 			...(msg.senderName ? { senderName: msg.senderName } : {}),
+			...(msg.senderType === "app" ? { fromSelf: true } : {}),
 			...(msg.threadId ? { threadId: msg.threadId } : {}),
 			...(Number.isFinite(msg.createTime) ? { at: msg.createTime } : {}),
+			chatType,
+			mentioned: chatType === "dm" ? true : msg.mentionedBot === true || msg.mentionAll === true,
 		});
 	}
-
 	async stop(): Promise<void> {
 		await this.#channel?.disconnect().catch(() => {});
 		this.#channel = null;
@@ -247,4 +258,10 @@ export class FeishuChannel implements ChannelAdapter {
 	log(message: string): void {
 		logger.info(message);
 	}
+}
+
+/** Inbound user images are message resources; `/im/v1/images/:key` only
+ *  serves files this bot uploaded. */
+export function feishuInboundImageUrl(domain: string, messageId: string, imageKey: string): string {
+	return `${domain}/open-apis/im/v1/messages/${encodeURIComponent(messageId)}/resources/${encodeURIComponent(imageKey)}?type=image`;
 }

@@ -10,6 +10,8 @@ import {
 	installGithubWorkflow,
 	matchAndStripMention,
 	parseGithubEvent,
+	parseGithubWorkflowYaml,
+	parsePathSeverityRules,
 	promptGithubInstallOptions,
 	renderGithubWorkflowYaml,
 	resolveGithubModelChain,
@@ -157,15 +159,24 @@ describe("Workflow template and installer", () => {
 		const oidcYaml = renderGithubWorkflowYaml({
 			model: "anthropic/claude-sonnet-4-5",
 			fallbackModels: ["opencode-go/beam-contributor", "opencode-go/subq-savant-1.4-free"],
-			tokenUrl: "http://localhost:8787/token",
+			tokenUrl: "https://localhost:8787/token",
 			appSlug: "musepibot",
 			allowedUsers: ["MuseLinn"],
 		});
 		expect(oidcYaml).toContain("id-token: write");
 		expect(oidcYaml).toContain("--fallback-models 'opencode-go/beam-contributor,opencode-go/subq-savant-1.4-free'");
-		expect(oidcYaml).toContain("--token-url 'http://localhost:8787/token'");
+		expect(oidcYaml).toContain("--token-url 'https://localhost:8787/token'");
 		expect(oidcYaml).toContain("--app-slug 'musepibot'");
 		expect(oidcYaml).toContain("github.actor == 'MuseLinn'");
+	});
+
+	it("refuses a secret name that would break out of the workflow env block", () => {
+		expect(() =>
+			renderGithubWorkflowYaml({
+				model: "openai/gpt-5.2",
+				secretName: "OPENAI_API_KEY\n      - name: pwn\n        run: echo injected",
+			}),
+		).toThrow(/secret name is invalid/);
 	});
 
 	it("deduplicates primary and fallback model chains in priority order", () => {
@@ -373,5 +384,84 @@ describe("GitHub runner end-to-end flow", () => {
 			fetchImpl: mockFetch,
 		});
 		expect(token).toBe("ghs_app_installation_token");
+	});
+});
+
+describe("Auto-review trigger policy and severity rules", () => {
+	it("parses pull_request events without mention when autoReview is enabled", () => {
+		const rules = parsePathSeverityRules("src/auth/:critical,tests/:low");
+		expect(rules).toEqual([
+			{ pathPrefix: "src/auth/", severity: "critical" },
+			{ pathPrefix: "tests/", severity: "low" },
+		]);
+		const skipped = parseGithubEvent({
+			eventName: "pull_request",
+			repository: "MuseLinn/MusePi",
+			payload: {
+				pull_request: {
+					number: 88,
+					title: "Tighten session lock",
+					body: "No mention here",
+					author_association: "OWNER",
+					head: { ref: "feat/lock" },
+					base: { ref: "main" },
+					user: { login: "MuseLinn" },
+				},
+			},
+		});
+		expect(skipped.context).toBeUndefined();
+
+		const parsed = parseGithubEvent({
+			eventName: "pull_request",
+			repository: "MuseLinn/MusePi",
+			autoReview: true,
+			severityThreshold: "high",
+			pathSeverityRules: rules,
+			reviewInstructions: "Check lock release ordering.",
+			payload: {
+				pull_request: {
+					number: 88,
+					title: "Tighten session lock",
+					body: "No mention here",
+					author_association: "OWNER",
+					head: { ref: "feat/lock" },
+					base: { ref: "main" },
+					user: { login: "MuseLinn" },
+				},
+			},
+		});
+		expect(parsed.skipReason).toBeUndefined();
+		expect(parsed.context?.isPullRequest).toBe(true);
+		expect(parsed.context?.instruction).toContain("high");
+		expect(parsed.context?.instruction).toContain("Do NOT approve, merge, or push commits");
+		expect(parsed.context?.instruction).toContain("src/auth/");
+		expect(parsed.context?.instruction).toContain("Check lock release ordering.");
+	});
+
+	it("renders and round-trips pr_open and every_push workflows with fork protection", () => {
+		const yamlOpen = renderGithubWorkflowYaml({
+			model: "opencode-go/muse-ember-1.1",
+			reviewTrigger: "pr_open",
+			severityThreshold: "high",
+			reviewInstructions: "Focus on edge cases.",
+			pathSeverityRules: [{ pathPrefix: "apps/desktop/", severity: "medium" }],
+		});
+		expect(yamlOpen).toContain("types: [opened, ready_for_review]");
+		expect(yamlOpen).toContain("github.event.pull_request.head.repo.full_name == github.repository");
+		expect(yamlOpen).toContain("--auto-review");
+		expect(yamlOpen).toContain("MUSEPI_REVIEW_INSTRUCTIONS:");
+
+		const parsedOpen = parseGithubWorkflowYaml(yamlOpen);
+		expect(parsedOpen.reviewTrigger).toBe("pr_open");
+		expect(parsedOpen.severityThreshold).toBe("high");
+		expect(parsedOpen.reviewInstructions).toBe("Focus on edge cases.");
+		expect(parsedOpen.pathSeverityRules).toEqual([{ pathPrefix: "apps/desktop/", severity: "medium" }]);
+
+		const yamlPush = renderGithubWorkflowYaml({
+			model: "opencode-go/muse-ember-1.1",
+			reviewTrigger: "every_push",
+		});
+		expect(yamlPush).toContain("types: [opened, ready_for_review, synchronize]");
+		expect(parseGithubWorkflowYaml(yamlPush).reviewTrigger).toBe("every_push");
 	});
 });

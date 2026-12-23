@@ -62,12 +62,15 @@ const fs = require("node:fs");
 const nodePath = require("node:path");
 const {
 	classifyUpdateError,
+	createManifestCache,
 	idleRestartStep,
 	isMissingUpdateFeedError,
 	isNewerVersion,
+	manifestMatchesVersion,
 	normalizeUpdateChannel,
 	releaseChannelForVersion,
 	releaseDownloadUrl,
+	isAllowedInstallerUrl,
 	shouldAutoRestart,
 	updateFeedForChannel,
 	updateInFlightCount,
@@ -162,39 +165,14 @@ function manifestUrl() {
  * Success is cached (shared by the enriched checkForUpdates result and the
  * updater-notes IPC); failures are not, so an offline first ask retries.
  */
-let manifestCache;
-let manifestInFlight = null;
+const manifestStore = createManifestCache({ getUrl: manifestUrl, log });
 
-/** Fetch and cache the release manifest ({notes, url, downloads}). */
-function fetchManifest() {
-	if (manifestCache !== undefined) return Promise.resolve(manifestCache);
-	if (!manifestInFlight) {
-		manifestInFlight = (async () => {
-			try {
-				const res = await fetch(manifestUrl(), { signal: AbortSignal.timeout(8_000) });
-				if (!res.ok) {
-					log("manifest fetch failed:", res.status);
-					return null;
-				}
-				const data = await res.json();
-				const rawDownloads = data?.downloads && typeof data.downloads === "object" && !Array.isArray(data.downloads) ? data.downloads : {};
-				manifestCache = {
-					notes: typeof data?.notes === "string" && data.notes ? data.notes : null,
-					url: typeof data?.url === "string" && data.url ? data.url : "",
-					downloads: Object.fromEntries(
-						Object.entries(rawDownloads).filter(([, value]) => typeof value === "string" && value),
-					),
-				};
-				return manifestCache;
-			} catch (err) {
-				log("manifest fetch error:", err?.message ?? err);
-				return null;
-			} finally {
-				manifestInFlight = null;
-			}
-		})();
-	}
-	return manifestInFlight;
+function clearManifestCache() {
+	manifestStore.clear();
+}
+
+function fetchManifest(options = {}) {
+	return manifestStore.load(options);
 }
 
 function fetchManifestNotes() {
@@ -386,6 +364,7 @@ function applyChannelFeed() {
 function setChannel(value) {
 	requestedChannel = normalizeUpdateChannel(value);
 	writePreferences();
+	clearManifestCache();
 	// A new feed means a new target: the armed watchdog pointed at the old one.
 	stopIdleWatch("channel change");
 	return { channel: applyChannelFeed() };
@@ -698,14 +677,18 @@ function setAutoRestart(value) {
  * machine; the renderer listens to updater-state for live updates.
  */
 async function checkForUpdates() {
-	// Kick the manifest fetch beside the feed check so the enriched result rarely
-	// waits on a second round-trip (and the toast's updater-notes ask hits cache).
-	const manifestPromise = fetchManifest();
+	// Always bypass cache on an explicit update check so a channel switch or a
+	// newly published release never mixes stale notes with a newer feed version.
+	const manifestPromise = fetchManifest({ force: true });
 	try {
 		const result = await autoUpdater.checkForUpdates();
 		const latest = result?.updateInfo?.version ?? null;
 		const current = app.getVersion();
-		const meta = await manifestPromise;
+		let meta = await manifestPromise;
+		if (meta?.version && latest && meta.version !== latest) {
+			meta = await fetchManifest({ force: true });
+		}
+		const notesMatch = manifestMatchesVersion(meta, latest);
 		const newer = isNewerVersion(latest, current);
 		log("check: current", current, "latest", latest, "newer", newer, "otaCapable", otaCapable());
 		return {
@@ -713,9 +696,9 @@ async function checkForUpdates() {
 			newer,
 			latest,
 			current,
-			notes: meta?.notes ?? null,
+			notes: notesMatch ? (meta?.notes ?? null) : null,
 			/** Platform-matched installer, or the releases page when none is published. */
-			url: releaseDownloadUrl(meta, process.platform, process.arch, RELEASES_PAGE),
+			url: notesMatch ? releaseDownloadUrl(meta, process.platform, process.arch, RELEASES_PAGE) : RELEASES_PAGE,
 			/** false ⇒ Squirrel cannot install here (ad-hoc signed macOS build);
 			 *  the renderer must offer the manual installer instead. */
 			otaCapable: otaCapable(),
@@ -795,6 +778,10 @@ function downloadInstaller(url) {
 	if (!targetUrl) {
 		log("downloadInstaller: no url");
 		return Promise.resolve({ ok: false, error: "no installer url" });
+	}
+	if (!isAllowedInstallerUrl(targetUrl)) {
+		log("downloadInstaller: rejected url");
+		return Promise.resolve({ ok: false, error: "installer url is not a MusePi GitHub release" });
 	}
 	let fileName = "";
 	try {
@@ -940,6 +927,7 @@ module.exports = {
 	quitAndInstall,
 	fetchManifestNotes,
 	fetchManifestMeta,
+	clearManifestCache,
 	otaCapable,
 	detectSigning,
 	setChannel,

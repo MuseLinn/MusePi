@@ -125,10 +125,13 @@ export class SlackChannel implements ChannelAdapter {
 		const thread = event.thread_ts ?? event.ts;
 		if (thread) this.#lastThreads.set(channel, thread);
 		if (event.ts) this.#lastTs.set(channel, event.ts);
+		const chatType = event.channel_type === "im" ? "dm" : "group";
 		await this.#onMessage?.(this.kind, channel, event.text, undefined, {
 			messageId: event.ts,
 			...(event.user ? { senderId: event.user } : {}),
 			...(thread ? { threadId: thread } : {}),
+			chatType,
+			mentioned: chatType === "dm" ? true : event.type === "app_mention",
 		});
 	}
 

@@ -242,4 +242,38 @@ describe("extension registry prefetch and light navigation metadata", () => {
 		expect(host.getAttribute("data-board")).toBe("false");
 		dispose();
 	});
+
+	it("keeps authoritative destinations and slotKeys when a same-version light poll returns empty or omitted nav", async () => {
+		const fake = makeRpc((method, params) => {
+			if (method === "extensions.nav") {
+				return { destinations: [], slotKeys: [] };
+			}
+			if (method === "extensions.list" && (params as { delivery?: string } | undefined)?.delivery === "url") {
+				return fullPayload({
+					version: "v1",
+					destinations: [{ id: "prboard", label: "settings.prBoard", icon: "git-pull-request", order: 30 }],
+					slotKeys: ["main#scheduled", "main#board"],
+					components: [{ slot: "main", key: "scheduled", extensionId: "x", code: "export default 1;" }],
+				});
+			}
+			if (method === "extensions.list" && (params as { components?: boolean } | undefined)?.components === false) {
+				return {
+					extensions: [],
+					tabs: [],
+					providers: [],
+					version: "v1",
+					destinations: [],
+					slotKeys: [],
+				};
+			}
+			return null;
+		});
+		const dispose = prefetchExtensionRegistry(fake.rpc);
+		const host = await mount(fake.rpc);
+		await flush();
+		expect(host.getAttribute("data-ids")).toBe("prboard");
+		expect(host.getAttribute("data-scheduled")).toBe("true");
+		expect(host.getAttribute("data-board")).toBe("true");
+		dispose();
+	});
 });

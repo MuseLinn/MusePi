@@ -1,4 +1,5 @@
-import type { ChannelHost } from "./types";
+import type { ChannelAccess } from "./access";
+import type { ChannelHost, ChannelIncomingMeta } from "./types";
 
 /** Session operations the daemon injects into the command handler. */
 export interface ChannelOps {
@@ -129,17 +130,25 @@ export class ChannelCommandHandler implements ChannelHost {
 	/** `${kind}:${from}` → last inbound message id, so the reply can quote the
 	 *  message it actually answers (not merely the newest one in the chat). */
 	readonly #lastMessageIds = new Map<string, string>();
+	/** `${kind}:${messageId}` of recently handled inbound events. Platforms
+	 *  redeliver after a reconnect; without this a replay starts a second turn. */
+	readonly #seenMessageIds = new Map<string, number>();
 	readonly #lastThreadIds = new Map<string, string>();
 	readonly #persist?: { load(): ChannelBindingSnapshot; save(snapshot: ChannelBindingSnapshot): void };
+	readonly #access?: ChannelAccess;
+	static readonly DEDUP_TTL_MS = 10 * 60 * 1000;
+	static readonly DEDUP_MAX = 2_000;
 
 	constructor(
 		ops: ChannelOps,
 		reply: (kind: string, from: string, text: string) => Promise<void>,
 		persist?: { load(): ChannelBindingSnapshot; save(snapshot: ChannelBindingSnapshot): void },
+		access?: ChannelAccess,
 	) {
 		this.#ops = ops;
 		this.#replyFn = reply;
 		this.#persist = persist;
+		this.#access = access;
 		for (const [key, sessionId] of Object.entries(persist?.load().bindings ?? {})) {
 			this.#binding.set(key, sessionId);
 		}
@@ -186,11 +195,19 @@ export class ChannelCommandHandler implements ChannelHost {
 		from: string,
 		text: string,
 		images?: { data: string; mimeType: string }[],
-		meta?: { messageId?: string; threadId?: string },
+		meta?: ChannelIncomingMeta,
 	): Promise<void> {
+		if (meta?.fromSelf) return;
+		if (meta?.messageId && this.#isDuplicate(kind, meta.messageId)) return;
+		const decision = this.#access?.decide(kind, from, meta);
+		if (decision?.action === "ignore") return;
 		const m = MESSAGES[langOf(kind)];
 		const reply = (target: string, body: string): Promise<void> => this.#replyFn(kind, target, body);
 		const say = (body: string): Promise<void> => reply(from, body);
+		if (decision?.action === "pair") {
+			await say(decision.reply);
+			return;
+		}
 		const peerKey = `${kind}:${from}`;
 		if (meta?.messageId) this.#lastMessageIds.set(peerKey, meta.messageId);
 		if (meta?.threadId) this.#lastThreadIds.set(peerKey, meta.threadId);
@@ -312,5 +329,23 @@ export class ChannelCommandHandler implements ChannelHost {
 			default:
 				await say(m.unknown(cmd));
 		}
+	}
+
+	#isDuplicate(kind: string, messageId: string): boolean {
+		const now = Date.now();
+		if (this.#seenMessageIds.size >= ChannelCommandHandler.DEDUP_MAX) {
+			for (const [key, at] of this.#seenMessageIds) {
+				if (now - at > ChannelCommandHandler.DEDUP_TTL_MS) this.#seenMessageIds.delete(key);
+			}
+			if (this.#seenMessageIds.size >= ChannelCommandHandler.DEDUP_MAX) {
+				const oldest = this.#seenMessageIds.keys().next().value;
+				if (oldest !== undefined) this.#seenMessageIds.delete(oldest);
+			}
+		}
+		const key = `${kind}:${messageId}`;
+		const seenAt = this.#seenMessageIds.get(key);
+		if (seenAt !== undefined && now - seenAt <= ChannelCommandHandler.DEDUP_TTL_MS) return true;
+		this.#seenMessageIds.set(key, now);
+		return false;
 	}
 }

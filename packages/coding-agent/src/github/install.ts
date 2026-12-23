@@ -8,7 +8,7 @@ import {
 	type GithubInstallOptions,
 	type GithubInstallResult,
 } from "./types";
-import { inferSecretNameForModel, renderGithubWorkflowYaml } from "./workflow-template";
+import { inferSecretNameForModel, normalizeGithubTokenUrl, renderGithubWorkflowYaml } from "./workflow-template";
 
 const DEFAULT_WORKFLOW_REL_PATH = path.join(".github", "workflows", "musepi.yml");
 
@@ -47,7 +47,7 @@ export function resolveGithubInstallIdentity(options: {
 	}
 	return {
 		identityMode: "app",
-		tokenUrl: rawTokenUrl || DEFAULT_GITHUB_TOKEN_URL,
+		tokenUrl: normalizeGithubTokenUrl(rawTokenUrl || DEFAULT_GITHUB_TOKEN_URL),
 		appSlug: options.appSlug?.trim() || DEFAULT_GITHUB_APP_SLUG,
 	};
 }
@@ -77,6 +77,10 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 		tokenUrl: identity.tokenUrl,
 		appSlug: identity.appSlug,
 		cliCommand: options.cliCommand,
+		reviewTrigger: options.reviewTrigger,
+		severityThreshold: options.severityThreshold,
+		reviewInstructions: options.reviewInstructions,
+		pathSeverityRules: options.pathSeverityRules,
 	});
 
 	if (options.dryRun) {
@@ -88,6 +92,10 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 			identityMode: identity.identityMode,
 			tokenUrl: identity.tokenUrl,
 			appSlug: identity.appSlug,
+			reviewTrigger: options.reviewTrigger,
+			severityThreshold: options.severityThreshold,
+			reviewInstructions: options.reviewInstructions,
+			pathSeverityRules: options.pathSeverityRules,
 			written: false,
 			content,
 		};
@@ -107,6 +115,10 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 		identityMode: identity.identityMode,
 		tokenUrl: identity.tokenUrl,
 		appSlug: identity.appSlug,
+		reviewTrigger: options.reviewTrigger,
+		severityThreshold: options.severityThreshold,
+		reviewInstructions: options.reviewInstructions,
+		pathSeverityRules: options.pathSeverityRules,
 		written: true,
 		content,
 	};

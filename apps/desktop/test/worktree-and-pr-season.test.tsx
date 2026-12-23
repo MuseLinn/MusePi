@@ -179,4 +179,27 @@ describe("PrBoardPage seasonal icon, single-row Segmented tabs, and SWR cache", 
 			root.unmount();
 		});
 	});
+
+	test("classifies review agents, test file paths, and check elapsed durations", async () => {
+		const { formatElapsedDuration, isReviewAgentLogin, isTestFilePath } = await import(
+			"../src/plugins/pr-board/pr-center"
+		);
+		expect(isReviewAgentLogin("musepibot[bot]")).toBe(true);
+		expect(isReviewAgentLogin("copilot-pull-request-reviewer")).toBe(true);
+		expect(isReviewAgentLogin("chatgpt-codex-connector")).toBe(true);
+		expect(isReviewAgentLogin("MuseLinn")).toBe(false);
+
+		expect(isTestFilePath("apps/desktop/test/foo.test.tsx")).toBe(true);
+		expect(isTestFilePath("packages/core/src/__tests__/bar.ts")).toBe(true);
+		expect(isTestFilePath("scripts/helper_test.go")).toBe(true);
+		expect(isTestFilePath("apps/desktop/src/app.tsx")).toBe(false);
+
+		expect(
+			formatElapsedDuration([
+				{ startedAt: "2026-12-23T12:00:00Z", completedAt: "2026-12-23T12:00:40Z" },
+				{ startedAt: "2026-12-23T12:00:10Z", completedAt: "2026-12-23T12:01:37Z" },
+			]),
+		).toBe("01:37");
+		expect(formatElapsedDuration([])).toBeNull();
+	});
 });

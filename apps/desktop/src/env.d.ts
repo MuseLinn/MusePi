@@ -51,6 +51,7 @@ interface Window {
 		 *  blocks a page-level fetch). `status: null` = no answer at all. */
 		probeDevServer?(url: string): Promise<{ status: number | null }>;
 		probeDaemonPort(): Promise<number | null>;
+		probeDaemonToken(): Promise<string | null>;
 		startDaemon(port: number): Promise<number>;
 		restartDaemon(port: number): Promise<number>;
 		/**

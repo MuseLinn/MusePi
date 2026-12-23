@@ -47,6 +47,8 @@ English | [中文](github-runner.zh-CN.md)
 
 `parseGithubEvent` accepts `issue_comment`, `pull_request_review_comment`, `issues`, `pull_request`, `workflow_dispatch`, and `schedule`. The default workflow enables `issue_comment`, `pull_request_review_comment`, and `workflow_dispatch`.
 
+You can also opt into automated `pull_request` code reviews (comment-only — never auto-approve or auto-merge) via `--review-trigger pr_open` (`opened`, `ready_for_review`) or `--review-trigger every_push` (adds `synchronize`), paired with `--severity-threshold` (`critical` / `high` / `medium` / `low`), `--path-severity-rules` (`prefix:severity,...`), and `--review-instructions` (passed through `MUSEPI_REVIEW_INSTRUCTIONS`). Personal defaults live in **Settings → Git → Code review defaults** (`codeReview.*`) and are inherited by **Project Settings → GitHub @musepi Runner** unless overridden per repository. Fork PRs are blocked from receiving repository secrets (`head.repo.full_name == github.repository`).
+
 Each run bills the API key configured in the target repository's Actions Secrets—not the commenting user's personal subscription. Unauthorized users are blocked at two layers:
 
 1. The workflow `if:` condition skips the job before the runner starts or receives secrets unless `author_association` is in `OWNER`, `MEMBER`, or `COLLABORATOR` (or `github.actor` matches `--allowed-users`).
@@ -79,7 +81,7 @@ To self-host your own GitHub App identity instead:
    npx wrangler deploy
    ```
 
-3. Re-generate the workflow with `--token-url <broker-url>/exchange_github_app_token --app-slug <slug>`, which adds `id-token: write`. Temporary installation tokens are revoked in `finally` after the run finishes.
+3. Re-generate the workflow with `--token-url <broker-url>/exchange_github_app_token --app-slug <slug>`, which adds `id-token: write`. Temporary installation tokens are revoked in `finally` after the run finishes. The token URL must be `https:`, or `http:` on localhost; other schemes are rejected before the workflow is written. GitHub Actions secret names must match `[A-Za-z_][A-Za-z0-9_]*`.
 
 ## Comparison with OpenCode, Claude Code, and Codex
 

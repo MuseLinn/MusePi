@@ -17,6 +17,7 @@ interface WorkflowJob {
 	needs?: string[];
 	if?: string;
 	outputs?: Record<string, string>;
+	strategy?: { matrix?: unknown };
 	"runs-on"?: string;
 	"timeout-minutes"?: number;
 	steps?: WorkflowStep[];
@@ -377,6 +378,23 @@ describe("CI runtime and delivery contracts", () => {
 		const upload = steps.findIndex(step => step.uses?.startsWith("softprops/action-gh-release@"));
 		const verify = steps.findIndex(step => step.run?.includes("gui-release-channel.ts verify-published"));
 		expect(verify).toBeGreaterThan(upload);
+	});
+
+	it("never references matrix context inside job-level if expressions and resolves gui-release matrix dynamically", () => {
+		const workflowDir = path.join(repoRoot, ".github/workflows");
+		const entries = fs.readdirSync(workflowDir).filter(name => name.endsWith(".yml") || name.endsWith(".yaml"));
+		for (const name of entries) {
+			const wf = readYaml(`.github/workflows/${name}`);
+			for (const [jobId, job] of Object.entries(wf.jobs ?? {})) {
+				if (typeof job.if === "string") {
+					expect(job.if, `${name}:${jobId}`).not.toMatch(/\bmatrix\./);
+				}
+			}
+		}
+
+		const gui = readYaml(".github/workflows/gui-release.yml");
+		expect(gui.jobs?.version_gate?.outputs?.matrix).toBe("${{ steps.resolve_matrix.outputs.matrix }}");
+		expect(gui.jobs?.package_desktop?.strategy?.matrix).toBe("${{ fromJson(needs.version_gate.outputs.matrix) }}");
 	});
 });
 

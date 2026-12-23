@@ -17,7 +17,7 @@ it("serves a published module with an ETag and revalidates it to 304", async () 
 		const first = await fetch(url);
 		expect(first.status).toBe(200);
 		expect(first.headers.get("cache-control")).toBe("no-cache");
-		expect(first.headers.get("access-control-allow-origin")).toBe("*");
+		expect(first.headers.get("access-control-allow-origin")).toBeNull();
 		expect(await first.text()).toContain("export const A = 1;");
 		const etag = first.headers.get("etag");
 		expect(etag).toBeTruthy();
@@ -97,5 +97,26 @@ it("streams a published file and revalidates it by size and mtime", async () => 
 	} finally {
 		await server.close();
 		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+it("reflects a loopback Origin and refuses a foreign Origin", async () => {
+	const server = startArtifactServer();
+	try {
+		const url = server.publish("slot-cors", "export const A = 1;");
+		const allowed = await fetch(url, { headers: { origin: "null" } });
+		expect(allowed.status).toBe(200);
+		expect(allowed.headers.get("access-control-allow-origin")).toBe("null");
+		expect(allowed.headers.get("access-control-allow-origin")).not.toBe("*");
+
+		const loopback = await fetch(url, { headers: { origin: "http://127.0.0.1:5173" } });
+		expect(loopback.status).toBe(200);
+		expect(loopback.headers.get("access-control-allow-origin")).toBe("http://127.0.0.1:5173");
+
+		const foreign = await fetch(url, { headers: { origin: "https://evil.example" } });
+		expect(foreign.status).toBe(403);
+		expect(foreign.headers.get("access-control-allow-origin")).toBeNull();
+	} finally {
+		await server.close();
 	}
 });

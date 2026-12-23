@@ -14,7 +14,7 @@
  * added — see the daemon design decisions.
  */
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
@@ -77,6 +77,7 @@ import { AsyncJobManager } from "../async/job-manager";
 import { transcriptHasBegun } from "../bots/opening";
 import { reset as resetCapabilities } from "../capability";
 import {
+	ChannelAccess,
 	ChannelCommandHandler,
 	type ChannelKind,
 	ChannelRegistry,
@@ -106,7 +107,7 @@ import {
 	shareCandidateUrls,
 } from "../collab/local-share";
 import { configureNgrokAuthtoken } from "../collab/ngrok";
-import { PairCodes } from "../collab/pair-codes";
+import { PairCodes, PairResolveLimiter } from "../collab/pair-codes";
 import { startTailscaleLogin } from "../collab/tailscale-serve";
 import {
 	deleteCloudflaredTunnelToken,
@@ -1758,6 +1759,25 @@ export class DaemonServer {
 		this.#startExtensionWatcher();
 		// Bot/notification channels (CollabDialog "use bot channel" + task
 		// completion pushes). Persisted config lives in the daemon dir.
+		this.#channelAccess = new ChannelAccess({
+			pairingPath: path.join(SOCKET_DIR, "channel-pairing.json"),
+			configOf: kind => {
+				try {
+					const parsed: unknown = JSON.parse(fs.readFileSync(path.join(SOCKET_DIR, "channels.json"), "utf8"));
+					if (!Array.isArray(parsed)) return undefined;
+					const row = parsed.find(
+						(item): item is { kind: string; config?: Record<string, unknown> } =>
+							!!item && typeof item === "object" && (item as { kind?: unknown }).kind === kind,
+					);
+					return row?.config;
+				} catch {
+					return undefined;
+				}
+			},
+			persistPaired: (kind, pairedFrom) => {
+				this.#channels.configure(kind as ChannelKind, { pairedFrom });
+			},
+		});
 		const handler = new ChannelCommandHandler(
 			{
 				listSessions: async () => {
@@ -1801,6 +1821,7 @@ export class DaemonServer {
 				load: () => loadChannelBindings(path.join(SOCKET_DIR, "channel-bindings.json")),
 				save: snapshot => saveChannelBindings(path.join(SOCKET_DIR, "channel-bindings.json"), snapshot),
 			},
+			this.#channelAccess,
 		);
 		this.#channelHandler = handler;
 		this.#channels = new ChannelRegistry({
@@ -1809,16 +1830,18 @@ export class DaemonServer {
 			// triggers, then routed through the command handler as before.
 			host: {
 				handleIncoming: async (kind, from, text, images, meta) => {
-					schedule.noteChannelMessage({
-						channel: kind,
-						chatId: from,
-						text,
-						...(meta?.senderId ? { sender: meta.senderId } : {}),
-						...(meta?.senderName ? { senderName: meta.senderName } : {}),
-						...(meta?.messageId ? { messageId: meta.messageId } : {}),
-						...(meta?.fromSelf ? { fromSelf: true } : {}),
-						...(meta?.at !== undefined ? { at: meta.at } : {}),
-					});
+					if (this.#channelAccess.decide(kind, from, meta).action === "allow") {
+						schedule.noteChannelMessage({
+							channel: kind,
+							chatId: from,
+							text,
+							...(meta?.senderId ? { sender: meta.senderId } : {}),
+							...(meta?.senderName ? { senderName: meta.senderName } : {}),
+							...(meta?.messageId ? { messageId: meta.messageId } : {}),
+							...(meta?.fromSelf ? { fromSelf: true } : {}),
+							...(meta?.at !== undefined ? { at: meta.at } : {}),
+						});
+					}
 					await handler.handleIncoming(kind, from, text, images, meta);
 				},
 			},
@@ -1950,6 +1973,7 @@ export class DaemonServer {
 	 *  the code; the mobile app resolves it against the LAN pair endpoint
 	 *  (pair.resolve) to obtain the full collab link without typing it. */
 	#pairCodes = new PairCodes();
+	#pairResolveLimiter = new PairResolveLimiter();
 	/** LAN pair endpoint (ws://0.0.0.0:8301) — resolves pair codes only. */
 	#pairWs: DaemonWsHandle | null = null;
 	/** LAN discovery beacon, armed alongside the pair endpoint (see lan-beacon.ts). */
@@ -1957,6 +1981,8 @@ export class DaemonServer {
 
 	/** Bot/notification channels (wechat/discord/huawei-today…). */
 	#channels: ChannelRegistry;
+	/** Owner allowlist / DM pairing for inbound IM. */
+	#channelAccess: ChannelAccess;
 	/** Command router reference — reply routing + typing target lookup. */
 	#channelHandler: ChannelCommandHandler;
 	/** Sessions with an active channel typing indicator (started when a
@@ -2081,9 +2107,15 @@ export class DaemonServer {
 						return;
 					}
 					const code = typeof req.params?.code === "string" ? req.params.code : "";
+					const peer = conn.remoteAddress ?? "unknown";
+					if (!this.#pairResolveLimiter.allowed(peer)) {
+						conn.send({ error: { message: "too many pair attempts" } });
+						return;
+					}
 					// Spent, not merely read: a resolved code is gone (see PairCodes).
 					const webLink = this.#pairCodes.spend(code);
 					if (!webLink) {
+						this.#pairResolveLimiter.fail(peer);
 						conn.send({ error: { message: "invalid or expired pair code" } });
 						return;
 					}
@@ -6419,6 +6451,14 @@ export class DaemonServer {
 				const p = (params ?? {}) as { kind: string };
 				return this.#channels.stop(p.kind as ChannelKind);
 			}
+			case "channels.pairing.list": {
+				return this.#channelAccess.listPending();
+			}
+			case "channels.pairing.approve": {
+				const p = (params ?? {}) as { kind?: string; code?: string };
+				if (!p.kind || !p.code) throw new Error("channels.pairing.approve needs kind and code");
+				return this.#channelAccess.approve(p.kind, p.code);
+			}
 			case "channels.unlink": {
 				// 解绑: stop + drop persisted config/credentials (GUI confirm
 				// dialog sits in front of this — the next start needs a fresh
@@ -9006,7 +9046,7 @@ function rendererDistDir(): string {
 
 export async function startDaemon(
 	options: DaemonOptions & { parentPid?: number } = {},
-): Promise<{ socketPath: string; wsPort?: number; webUrl?: string; close: () => Promise<void> }> {
+): Promise<{ socketPath: string; wsPort?: number; wsToken?: string; webUrl?: string; close: () => Promise<void> }> {
 	// Windows: every Bun.spawn child (git/gh/shell/powershell) opens a new
 	// console window unless windowsHide is set. Patch the globals once so no
 	// spawn site (current or future) can leak a terminal popup from the
@@ -9128,14 +9168,16 @@ export async function startDaemon(
 	// over WebSocket text frames). Browsers cannot speak unix sockets, so the
 	// GUI connects here; the unix socket stays the local CLI path.
 	let wsHandle: DaemonWsHandle | null = null;
-	if (options.wsPort !== undefined) {
-		// A remote token opts the daemon into listening on all interfaces
-		// with mandatory bearer auth — the remote-instance switcher's
-		// security gate. Without it the WS stays loopback-only (local GUI).
-		const remote = options.remoteToken ? { host: "0.0.0.0" as const, authToken: options.remoteToken } : undefined;
+	// Loopback GUI connections present a per-boot token. `--remote-token`
+	// reuses that secret and also binds all interfaces; without it the WS
+	// stays on loopback. Pair uses a separate unauthenticated endpoint.
+	const wsToken = options.wsPort !== undefined ? (options.remoteToken ?? randomBytes(32).toString("hex")) : undefined;
+	if (options.wsPort !== undefined && wsToken) {
+		const remote = options.remoteToken ? { host: "0.0.0.0" as const } : undefined;
 		try {
 			wsHandle = await startDaemonWs({
 				port: options.wsPort,
+				authToken: wsToken,
 				...(remote ?? {}),
 				onMessage: (conn, text) => void handleRpcLine(server, text, conn),
 				onClose: connId => {
@@ -9161,7 +9203,7 @@ export async function startDaemon(
 				port: options.webPort,
 				distDir: rendererDistDir(),
 				wsPort: wsHandle?.port,
-				token: options.remoteToken,
+				token: wsToken,
 			});
 		} catch (err) {
 			logger.warn(`compat renderer unavailable (fall back to local bundle): ${String(err)}`);
@@ -9254,11 +9296,24 @@ export async function startDaemon(
 	// daemon without probing ports (opencode model: GUI auto-connects,
 	// manual URL entry is only the fallback).
 	const portFile = path.join(path.dirname(socketPath), "ws.port");
+	const tokenFile = path.join(path.dirname(socketPath), "ws.token");
 	if (wsHandle) {
 		try {
 			await fs.promises.writeFile(portFile, String(wsHandle.port), "utf8");
 		} catch {
 			// non-fatal: discovery just falls back to probing
+		}
+	}
+	if (wsToken) {
+		try {
+			await fs.promises.writeFile(tokenFile, wsToken, { encoding: "utf8", mode: 0o600 });
+			try {
+				await fs.promises.chmod(tokenFile, 0o600);
+			} catch {
+				// Windows ignores POSIX modes; the file still lives in the daemon dir.
+			}
+		} catch {
+			// non-fatal: local clients that cannot read the token fail closed
 		}
 	}
 	// Persist the served compat-renderer origin (web.port) so the desktop
@@ -9290,6 +9345,11 @@ export async function startDaemon(
 		closing ??= (async () => {
 			try {
 				await fs.promises.unlink(portFile);
+			} catch {
+				// already gone
+			}
+			try {
+				await fs.promises.unlink(tokenFile);
 			} catch {
 				// already gone
 			}
@@ -9373,6 +9433,7 @@ export async function startDaemon(
 	return {
 		socketPath,
 		wsPort: wsHandle?.port,
+		wsToken,
 		webUrl: webHandle?.url,
 		close,
 	};

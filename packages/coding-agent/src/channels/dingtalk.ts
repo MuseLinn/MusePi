@@ -142,10 +142,13 @@ export class DingtalkChannel implements ChannelAdapter {
 		const text = body.text?.content?.trim() ?? "";
 		if (!from || !text) return;
 		if (body.sessionWebhook) this.#webhooks.set(from, body.sessionWebhook);
+		const chatType = body.conversationType === "2" ? "group" : "dm";
 		await this.#onMessage?.(this.kind, from, text, undefined, {
 			messageId: body.msgId ?? messageId,
 			...(body.senderStaffId ? { senderId: body.senderStaffId } : {}),
 			...(body.senderNick ? { senderName: body.senderNick } : {}),
+			chatType,
+			mentioned: true,
 		});
 	}
 

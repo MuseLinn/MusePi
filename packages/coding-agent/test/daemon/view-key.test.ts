@@ -15,6 +15,7 @@ import { AppendJournal } from "../../src/daemon/journal";
 import { startDaemon } from "../../src/daemon/server";
 import { computeDefaultSessionDir } from "../../src/session/session-paths";
 import { FileSessionStorage } from "../../src/session/session-storage";
+import { daemonWsUrl } from "../helpers/daemon-ws";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "../helpers/isolate-agent-dir";
 
 interface WireMessage {
@@ -50,8 +51,8 @@ function makeRpc(ws: WebSocket): RpcCall {
 	};
 }
 
-async function openWs(port: number): Promise<WebSocket> {
-	const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+async function openWs(daemon: { wsPort?: number; wsToken?: string }): Promise<WebSocket> {
+	const ws = new WebSocket(daemonWsUrl(daemon));
 	await new Promise<void>((resolve, reject) => {
 		ws.addEventListener("open", () => resolve(), { once: true });
 		ws.addEventListener("error", () => reject(new Error("ws connect failed")), { once: true });
@@ -79,7 +80,7 @@ describe("daemon snapshot id space (messageKey)", () => {
 		cleanup.push(async () => {
 			await daemon.close();
 		});
-		const ws = await openWs(daemon.wsPort!);
+		const ws = await openWs(daemon);
 		const call = makeRpc(ws);
 		const sessionId = crypto.randomUUID();
 		const t = Date.now();
@@ -162,7 +163,7 @@ describe("daemon snapshot id space (messageKey)", () => {
 		cleanup.push(async () => {
 			await daemon.close();
 		});
-		const ws = await openWs(daemon.wsPort!);
+		const ws = await openWs(daemon);
 		const call = makeRpc(ws);
 		const sessionId = crypto.randomUUID();
 		const t = Date.now();
@@ -267,7 +268,7 @@ ${lines.join("\n")}
 		cleanup.push(async () => {
 			await daemon.close();
 		});
-		const ws = await openWs(daemon.wsPort!);
+		const ws = await openWs(daemon);
 		const call = makeRpc(ws);
 		const sessionId = crypto.randomUUID();
 		const t = Date.now();

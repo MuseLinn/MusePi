@@ -3,7 +3,6 @@ main = "worker.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
 preview_urls = true
-
 # Workers Builds runs `wrangler preview` on pull-request branches. Wrangler
 # refuses that command unless this table exists; an empty table is enough.
 [previews]

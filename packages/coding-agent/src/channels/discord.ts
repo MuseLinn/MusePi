@@ -10,6 +10,8 @@ interface DiscordMessage {
 	content?: string;
 	timestamp?: string;
 	attachments?: { url?: string; content_type?: string; filename?: string }[];
+	mentions?: { id?: string }[];
+	mention_everyone?: boolean;
 	message_reference?: { message_id?: string };
 }
 
@@ -342,11 +344,16 @@ export class DiscordChannel implements ChannelAdapter {
 		}
 		const body = notes.length > 0 ? [m.content ?? "", ...notes].filter(Boolean).join("\n") : (m.content ?? "");
 		const parsedAt = m.timestamp ? Date.parse(m.timestamp) : Number.NaN;
+		const chatType = m.guild_id ? "group" : "dm";
+		const mentioned =
+			chatType === "dm" || m.mention_everyone === true || (m.mentions ?? []).some(user => user.id === this.#selfId);
 		await this.#onMessage?.(this.kind, from, body, images.length > 0 ? images : undefined, {
 			messageId: m.id,
 			...(m.author?.id ? { senderId: m.author.id } : {}),
 			...(m.author?.username ? { senderName: m.author.username } : {}),
 			...(Number.isFinite(parsedAt) ? { at: parsedAt } : {}),
+			chatType,
+			mentioned,
 			...(from !== (m.channel_id ?? from) ? { threadId: from } : {}),
 		});
 	}
@@ -504,9 +511,39 @@ export class DiscordChannel implements ChannelAdapter {
 	async #postMessage(url: string, body: string | FormData, contentType?: string): Promise<void> {
 		const headers: Record<string, string> = { Authorization: `Bot ${this.#token}` };
 		if (contentType) headers["Content-Type"] = contentType;
-		const res = await fetch(url, { method: "POST", headers, body });
-		if (!res.ok)
-			throw new Error(`discord send failed: ${res.status} ${(await res.text().catch(() => "")).slice(0, 160)}`);
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const res = await fetch(url, { method: "POST", headers, body });
+			if (res.ok) return;
+			const text = await res.text().catch(() => "");
+			// FormData bodies are consumed by fetch, so a retry would send an
+			// empty payload. JSON posts can be replayed as-is.
+			if (res.status === 429 && attempt < 2 && typeof body === "string") {
+				await this.#sleep(this.#retryAfterMs(res, text));
+				continue;
+			}
+			throw new Error(`discord send failed: ${res.status} ${text.slice(0, 160)}`);
+		}
+	}
+
+	#retryAfterMs(res: Response, body: string): number {
+		const header = Number(res.headers.get("retry-after"));
+		if (Number.isFinite(header) && header > 0) return Math.min(header * 1000, 60_000);
+		try {
+			const parsed = JSON.parse(body) as { retry_after?: number };
+			if (typeof parsed.retry_after === "number" && parsed.retry_after > 0) {
+				return Math.min(parsed.retry_after * 1000, 60_000);
+			}
+		} catch {
+			// Discord sometimes returns a non-JSON 429 body.
+		}
+		return 1_000;
+	}
+
+	#sleep(ms: number): Promise<void> {
+		return new Promise(resolve => {
+			const timer = setTimeout(resolve, ms);
+			timer.unref?.();
+		});
 	}
 
 	/** Native typing indicator (Discord REST typing endpoint). The client shows

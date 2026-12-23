@@ -4,6 +4,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { parsePluginComponents } from "@musepi/pi-wire";
 import { compileComponentModule } from "../src/daemon/extension-artifact-compiler";
+import { collectBundledPiEntries } from "./legacy-pi-virtual-module";
 import { pluginPackageDirs } from "./plugin-package-dirs";
 
 export interface StageDaemonOptions {
@@ -308,6 +309,35 @@ export async function stageDaemon(options: StageDaemonOptions): Promise<void> {
 	await fs.mkdir(path.dirname(bridgeDestination), { recursive: true });
 	await fs.copyFile(path.join(codingAgentRoot, "src", "daemon", "pty-bridge.cjs"), bridgeDestination);
 	await assertStagedPluginLayout(options.outputDir);
+	await assertStagedPluginHostImports(path.join(options.outputDir, "plugins"));
+}
+
+/**
+ * Release gate: every externalized `@musepi/pi-*` JS import inside staged
+ * daemon plugins must exist in `collectBundledPiEntries()` (the compiled
+ * binary's `omp-legacy-pi-modules` registry). Otherwise a plugin builds green
+ * and fails with "Cannot find package '@musepi/pi-coding-agent'" at runtime.
+ */
+export async function assertStagedPluginHostImports(pluginsRoot: string): Promise<void> {
+	const stat = await fs.stat(pluginsRoot).catch(() => null);
+	if (!stat?.isDirectory()) return;
+	const bundledKeys = new Set((await collectBundledPiEntries()).map(entry => entry.key));
+	const missing: string[] = [];
+	const importRe = /(?:from|import)\s*\(?["'](@musepi\/pi-coding-agent(?:\/[^"'`]+)?)["']/g;
+	const glob = new Bun.Glob("**/*.js");
+	for await (const rel of glob.scan({ cwd: pluginsRoot, onlyFiles: true })) {
+		const source = await Bun.file(path.join(pluginsRoot, rel)).text();
+		for (const match of source.matchAll(importRe)) {
+			const spec = match[1];
+			if (!spec || bundledKeys.has(spec)) continue;
+			missing.push(`${rel} -> ${spec}`);
+		}
+	}
+	if (missing.length > 0) {
+		throw new Error(
+			`Staged daemon plugins import host modules missing from omp-legacy-pi-modules:\n  ${missing.sort().join("\n  ")}`,
+		);
+	}
 }
 
 /**

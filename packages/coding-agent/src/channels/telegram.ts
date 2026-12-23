@@ -80,6 +80,7 @@ export class TelegramChannel implements ChannelAdapter {
 	/** Telegram's typing indicator expires after ~5s. */
 	static readonly TYPING_REFRESH_MS = 4_000;
 	#token = "";
+	#botUsername = "";
 	/** Per-chat typing heartbeats — cleared in stopTyping()/stop(). */
 	#typingTimers = new Map<string, ReturnType<typeof setInterval>>();
 	#state: ChannelStatus["state"] = "off";
@@ -106,6 +107,15 @@ export class TelegramChannel implements ChannelAdapter {
 			throw new Error(this.#detail);
 		}
 		this.#stopped = false;
+		this.#state = "connecting";
+		this.#detail = "connecting…";
+		try {
+			await this.#getMe();
+		} catch (err) {
+			this.#state = "error";
+			this.#detail = err instanceof Error ? err.message : String(err);
+			throw err;
+		}
 		this.#state = "connected";
 		this.#detail = "connected";
 		this.#polling = true;
@@ -116,6 +126,20 @@ export class TelegramChannel implements ChannelAdapter {
 				this.#detail = "polling stopped";
 			}
 		});
+	}
+
+	async #getMe(): Promise<void> {
+		const res = await fetch(`${TelegramChannel.API}${this.#token}/getMe`);
+		const body = await res.text().catch(() => "");
+		if (!res.ok) throw new TelegramError("getMe", res.status, body);
+		let parsed: { ok?: boolean; result?: { username?: string } } = {};
+		try {
+			parsed = JSON.parse(body) as { ok?: boolean; result?: { username?: string } };
+		} catch {
+			parsed = {};
+		}
+		if (parsed.ok !== true) throw new TelegramError("getMe", res.status, body || "getMe rejected the bot token");
+		this.#botUsername = typeof parsed.result?.username === "string" ? parsed.result.username : "";
 	}
 
 	async #pollLoop(): Promise<void> {
@@ -181,6 +205,7 @@ export class TelegramChannel implements ChannelAdapter {
 			document?: { file_id: string; file_name?: string };
 			voice?: { file_id?: string };
 			sticker?: { file_id?: string };
+			entities?: { type?: string; offset?: number; length?: number }[];
 		};
 	}): Promise<void> {
 		this.#offset = Math.max(this.#offset, u.update_id + 1);
@@ -208,6 +233,7 @@ export class TelegramChannel implements ChannelAdapter {
 		if (msg.voice) notes.push("🎙 语音消息（当前无法转写，请以文字发送）");
 		if (msg.sticker) notes.push("[sticker]");
 		const finalText = notes.length > 0 ? (text ? `${text}\n${notes.join("\n")}` : notes.join("\n")) : text;
+		const chatType = msg.chat.type === "private" || msg.chat.type === undefined ? "dm" : "group";
 		await this.#onMessage?.(this.kind, chatId, finalText, images.length > 0 ? images : undefined, {
 			messageId: msg.message_id === undefined ? undefined : String(msg.message_id),
 			...(msg.from?.id !== undefined ? { senderId: String(msg.from.id) } : {}),
@@ -218,8 +244,15 @@ export class TelegramChannel implements ChannelAdapter {
 					: {}),
 			...(msg.from?.is_bot === true ? { fromSelf: true } : {}),
 			...(typeof msg.date === "number" ? { at: msg.date * 1000 } : {}),
+			chatType,
+			mentioned: chatType === "dm" ? true : this.#telegramMentioned(finalText, msg.entities),
 			...(typeof msg.message_thread_id === "number" ? { threadId: String(msg.message_thread_id) } : {}),
 		});
+	}
+
+	#telegramMentioned(text: string, entities?: { type?: string; offset?: number; length?: number }[]): boolean {
+		if (this.#botUsername && text.toLowerCase().includes(`@${this.#botUsername.toLowerCase()}`)) return true;
+		return (entities ?? []).some(entity => entity.type === "mention" || entity.type === "text_mention");
 	}
 
 	async #downloadFile(fileId: string): Promise<string | null> {

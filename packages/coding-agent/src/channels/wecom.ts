@@ -152,9 +152,12 @@ export class WecomChannel implements ChannelAdapter {
 				? (body.voice?.content ?? "")
 				: (body.text?.content ?? (body.msgtype ? `[${body.msgtype}]` : ""));
 		if (!text.trim()) return;
+		const chatType = body.chattype === "group" ? "group" : "dm";
 		await this.#onMessage?.(this.kind, from, text, undefined, {
 			messageId: body.msgid,
 			...(body.from?.userid ? { senderId: body.from.userid } : {}),
+			chatType,
+			mentioned: true,
 		});
 	}
 

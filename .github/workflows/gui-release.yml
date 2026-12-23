@@ -38,6 +38,8 @@ jobs:
    version_gate:
       name: Verify tag matches the version the tree carries
       runs-on: ubuntu-22.04
+      outputs:
+         matrix: ${{ steps.resolve_matrix.outputs.matrix }}
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
          - uses: ./.github/actions/bun-install
@@ -55,54 +57,36 @@ jobs:
            env:
               GH_TOKEN: ${{ github.token }}
            run: bun scripts/ci-require-workflow-success.ts CI "$GITHUB_SHA"
+         - name: Resolve target matrix
+           id: resolve_matrix
+           shell: bash
+           env:
+              INPUT_TARGETS: ${{ github.event.inputs.targets || '' }}
+           run: |
+              bun -e '
+              import fs from "node:fs";
+              const all = [
+                { os: "macos-15", target_id: "darwin-arm64", native_targets: "darwin-arm64", builder: "mac", artifact_ext: "dmg", artifact_glob: "apps/desktop/release/*.dmg" },
+                { os: "ubuntu-22.04", target_id: "linux-x64", native_targets: "linux-x64-baseline", builder: "linux", artifact_glob: "apps/desktop/release/*" },
+                { os: "ubuntu-24.04-arm", target_id: "linux-arm64", native_targets: "linux-arm64", builder: "linux", artifact_glob: "apps/desktop/release/*" },
+                { os: "windows-2022", target_id: "win32-x64", native_targets: "win32-x64-modern", builder: "win", artifact_ext: "exe", artifact_glob: "apps/desktop/release/*.exe" },
+                { os: "windows-11-arm", target_id: "win32-arm64", native_targets: "win32-arm64", builder: "win", artifact_ext: "exe", artifact_glob: "apps/desktop/release/*arm64*.exe", arch_flag: "--arm64" },
+              ];
+              const filter = (process.env.INPUT_TARGETS || "").split(",").map(s => s.trim()).filter(Boolean);
+              const include = filter.length > 0 ? all.filter(t => filter.includes(t.target_id)) : all;
+              if (include.length === 0) {
+                console.error("No matching targets for:", filter);
+                process.exit(1);
+              }
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include })}\n`);
+              '
 
    package_desktop:
       name: "MusePi: ${{ matrix.target_id }}"
-      if: ${{ inputs.targets == '' || contains(format(',{0},', inputs.targets), format(',{0},', matrix.target_id)) }}
       needs: [version_gate]
       strategy:
          fail-fast: false
-         matrix:
-            include:
-               - {
-                    os: macos-15,
-                    target_id: darwin-arm64,
-                    native_targets: darwin-arm64,
-                    builder: mac,
-                    artifact_ext: dmg,
-                    artifact_glob: "apps/desktop/release/*.dmg",
-                 }
-               - {
-                    os: ubuntu-22.04,
-                    target_id: linux-x64,
-                    native_targets: linux-x64-baseline,
-                    builder: linux,
-                    artifact_glob: "apps/desktop/release/*",
-                 }
-               - {
-                    os: ubuntu-24.04-arm,
-                    target_id: linux-arm64,
-                    native_targets: linux-arm64,
-                    builder: linux,
-                    artifact_glob: "apps/desktop/release/*",
-                 }
-               - {
-                    os: windows-2022,
-                    target_id: win32-x64,
-                    native_targets: win32-x64-modern,
-                    builder: win,
-                    artifact_ext: exe,
-                    artifact_glob: "apps/desktop/release/*.exe",
-                 }
-               - {
-                    os: windows-11-arm,
-                    target_id: win32-arm64,
-                    native_targets: win32-arm64,
-                    builder: win,
-                    artifact_ext: exe,
-                    artifact_glob: "apps/desktop/release/*arm64*.exe",
-                    arch_flag: "--arm64",
-                 }
+         matrix: ${{ fromJson(needs.version_gate.outputs.matrix) }}
       runs-on: ${{ matrix.os }}
       env:
          MACOS_SIGNING: ${{ secrets.APPLE_CERTIFICATE_P12 != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER_ID != '' && secrets.APPLE_API_KEY != '' }}

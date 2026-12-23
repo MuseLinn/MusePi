@@ -762,19 +762,23 @@ export class GitHubService implements DaemonService {
 			const gh = this.#gh();
 			if (gh === null) return { exit: -1, out: "", err: "gh CLI not installed" };
 			const proc = Bun.spawn({ cmd: [gh, ...args], stdout: "pipe", stderr: "pipe", env, windowsHide: true });
-			setTimeout(() => {
+			const timer = setTimeout(() => {
 				try {
 					proc.kill();
 				} catch {
 					// already exited
 				}
 			}, 10_000);
-			const [exit, out, err] = await Promise.all([
-				proc.exited.catch(() => null),
-				new Response(proc.stdout).text(),
-				new Response(proc.stderr).text(),
-			]);
-			return { exit: exit ?? -1, out, err };
+			try {
+				const [exit, out, err] = await Promise.all([
+					proc.exited.catch(() => null),
+					new Response(proc.stdout).text(),
+					new Response(proc.stderr).text(),
+				]);
+				return { exit: exit ?? -1, out, err };
+			} finally {
+				clearTimeout(timer);
+			}
 		};
 		// Daemon-owned active account wins over the gh keyring. Validate it
 		// with a bounded `/user` probe: a 401/403 downgrades the card to
@@ -1194,14 +1198,20 @@ export class GitHubService implements DaemonService {
 				stderr: "pipe",
 				windowsHide: true,
 			});
-			setTimeout(() => {
+			const timer = setTimeout(() => {
 				try {
 					proc.kill();
 				} catch {
 					// already exited
 				}
 			}, 10_000);
-			const [exit, err] = await Promise.all([proc.exited.catch(() => null), new Response(proc.stderr).text()]);
+			let exit: number | null = null;
+			let err = "";
+			try {
+				[exit, err] = await Promise.all([proc.exited.catch(() => null), new Response(proc.stderr).text()]);
+			} finally {
+				clearTimeout(timer);
+			}
 			if (exit !== 0) {
 				allExited = false;
 				const detail = err.trim();
@@ -1373,6 +1383,10 @@ export class GitHubService implements DaemonService {
 			syncLocalSecret?: boolean;
 			secretValue?: string;
 			deliveryMode?: "write-only" | "branch-pr";
+			reviewTrigger?: "mention" | "pr_open" | "every_push";
+			severityThreshold?: "critical" | "high" | "medium" | "low";
+			reviewInstructions?: string;
+			pathSeverityRules?: Array<{ pathPrefix: string; severity: "critical" | "high" | "medium" | "low" }>;
 		};
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
 		const origin = probeRepoOrigin(cwd);
@@ -1401,6 +1415,10 @@ export class GitHubService implements DaemonService {
 				tokenUrl: p.identityMode === "github-token" ? undefined : p.tokenUrl,
 				useGithubToken: p.identityMode === "github-token",
 				appSlug: p.appSlug,
+				reviewTrigger: p.reviewTrigger,
+				severityThreshold: p.severityThreshold,
+				reviewInstructions: p.reviewInstructions,
+				pathSeverityRules: p.pathSeverityRules,
 				force: true,
 			});
 		} catch (err) {

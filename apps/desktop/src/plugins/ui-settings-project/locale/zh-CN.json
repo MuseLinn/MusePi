@@ -80,5 +80,17 @@
 	"ghMentionsPlaceholder": "@musepi, /musepi",
 	"ghAllowedAssociationsPlaceholder": "OWNER, MEMBER, COLLABORATOR",
 	"ghFallbackModelsPlaceholder": "opencode-go/beam-contributor, opencode-go/iceman-contributor-free",
-	"ghAppSlugPlaceholder": "musepibot"
+	"ghAppSlugPlaceholder": "musepibot",
+	"ghReviewTrigger": "自动审查触发",
+	"ghFollowPersonal": "跟随个人默认（{value}）",
+	"ghTriggerMention": "仅 @musepi",
+	"ghTriggerPrOpen": "PR 打开时",
+	"ghTriggerEveryPush": "每次推送",
+	"ghSeverityThreshold": "最低报告严重度",
+	"ghSeverityCritical": "严重",
+	"ghSeverityHigh": "高",
+	"ghSeverityMedium": "中",
+	"ghSeverityLow": "低",
+	"ghReviewInstructions": "仓库审查说明",
+	"ghReviewInstructionsPlaceholder": "留空则继承全局审查说明"
 }

@@ -29,6 +29,7 @@ import {
 	sortPrs,
 	stripHtmlComments,
 } from "@musepi/client-core/src/lib/pr-status";
+import { useListWindow } from "@musepi/client-core/src/lib/use-list-window";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import { Disclosure, GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
@@ -38,6 +39,7 @@ import {
 	ChevronRight as ChevronRightIconData,
 	GitBranch as GitBranchIconData,
 	GitPullRequest as GitPullRequestIconData,
+	MessageSquarePlus as MessageSquarePlusIconData,
 	Sparkles as SparklesIconData,
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
@@ -109,6 +111,26 @@ export function clearPrBoardCaches(): void {
 	PR_LIST_CACHE.clear();
 	ISSUE_LIST_CACHE.clear();
 	PR_DETAIL_CACHE.clear();
+}
+
+function WindowedRows<T>({
+	items,
+	rowH,
+	children,
+}: {
+	items: readonly T[];
+	rowH: number;
+	children: (item: T) => ReactNode;
+}): ReactNode {
+	const anchorRef = useRef<HTMLDivElement | null>(null);
+	const win = useListWindow(anchorRef, items.length, rowH);
+	return (
+		<div ref={anchorRef} className="gui-pr-window">
+			{win.padTop > 0 && <div aria-hidden style={{ height: win.padTop }} />}
+			{items.slice(win.start, win.end).map(children)}
+			{win.padBottom > 0 && <div aria-hidden style={{ height: win.padBottom }} />}
+		</div>
+	);
 }
 
 function trackPrRowPointer(event: ReactPointerEvent<HTMLElement>): void {
@@ -765,6 +787,61 @@ interface GhCheck {
 	completedAt?: string;
 }
 
+const KNOWN_REVIEW_AGENTS = new Set([
+	"musepibot",
+	"copilot-pull-request-reviewer",
+	"chatgpt-codex-connector",
+	"coderabbitai",
+]);
+
+/** Pure helper: returns true for automated review bots/agents. */
+export function isReviewAgentLogin(login: string | undefined): boolean {
+	if (!login) return false;
+	const lower = login.trim().toLowerCase();
+	return lower.endsWith("[bot]") || KNOWN_REVIEW_AGENTS.has(lower);
+}
+
+/** Pure helper: returns true for test/spec file paths collapsed by default in reviews. */
+export function isTestFilePath(filePath: string | undefined): boolean {
+	if (!filePath) return false;
+	const normalized = filePath.trim().replaceAll("\\", "/");
+	if (!normalized) return false;
+	return (
+		/(?:^|\/)(?:__tests__|tests?|spec)\//i.test(normalized) ||
+		/\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(normalized) ||
+		/(?:^|\/)(?:test_[^/]+\.py|[^/]+_test\.py|[^/]+_test\.go)$/i.test(normalized)
+	);
+}
+
+/** Pure helper: computes elapsed duration label from check timestamps. */
+export function formatElapsedDuration(
+	checks: ReadonlyArray<{ startedAt?: string; completedAt?: string }>,
+	nowMs = Date.now(),
+): string | null {
+	let minStart = Number.POSITIVE_INFINITY;
+	let maxEnd = 0;
+	let anyPending = false;
+	for (const c of checks) {
+		const s = c.startedAt ? Date.parse(c.startedAt) : Number.NaN;
+		if (Number.isFinite(s) && s > 0) minStart = Math.min(minStart, s);
+		const e = c.completedAt ? Date.parse(c.completedAt) : Number.NaN;
+		if (Number.isFinite(e) && e > 0 && !c.completedAt?.startsWith("0001-01-01")) {
+			maxEnd = Math.max(maxEnd, e);
+		} else if (Number.isFinite(s) && s > 0) {
+			anyPending = true;
+		}
+	}
+	if (!Number.isFinite(minStart)) return null;
+	const end = anyPending ? Math.max(nowMs, maxEnd) : maxEnd;
+	if (!end || end < minStart) return null;
+	const totalSec = Math.max(1, Math.floor((end - minStart) / 1000));
+	const h = Math.floor(totalSec / 3600);
+	const m = Math.floor((totalSec % 3600) / 60);
+	const sec = totalSec % 60;
+	const pad = (n: number): string => String(n).padStart(2, "0");
+	return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+}
+
 /** Bucket → the dot/label pair this shell already uses for check state.
  *  Exported so the probe renders what the list renders: a copy of this map in
  *  the scenario would keep passing while the real one drifted. */
@@ -834,11 +911,21 @@ function PrChecksList({
 	}, [rpc, cwd, number, loading]);
 	const total = checks?.length ?? 0;
 	const failing = (checks ?? []).filter(c => checkBucketClass(c.bucket) === "failure").length;
+	const passing = (checks ?? []).filter(c => checkBucketClass(c.bucket) === "success").length;
+	const pending = (checks ?? []).filter(c => checkBucketClass(c.bucket) === "pending").length;
 	// Summary counts come from the rollup the detail payload already
 	// carries; after the first fetch the per-check list is the source.
 	const summary = rollupCheckCounts(rollup);
 	const shownTotal = checks !== null ? total : summary.total;
 	const shownFailing = checks !== null ? failing : summary.failure;
+	const shownPassing = checks !== null ? passing : summary.success;
+	const shownPending = checks !== null ? pending : summary.pending;
+	const elapsed =
+		checks !== null
+			? formatElapsedDuration(checks)
+			: Array.isArray(rollup)
+				? formatElapsedDuration(rollup as Array<{ startedAt?: string; completedAt?: string }>)
+				: null;
 	return (
 		<div className="gui-pr-checks">
 			<button
@@ -850,11 +937,45 @@ function PrChecksList({
 					setOpen(v => !v);
 				}}
 			>
-				<Icon name={open ? "arrow-down-s" : "arrow-right-s"} className="h-3 w-3 flex-shrink-0" />
+				<MorphIcon
+					icon={open ? ChevronDownIconData : ChevronRightIconData}
+					size={12}
+					spring="snappy"
+					reducedMotion="user"
+				/>
 				<span>{t("pr checks")}</span>
-				{shownTotal > 0 && <span className="gui-pr-checks-count">{shownTotal}</span>}
+				{shownTotal > 0 && (
+					<>
+						<span className="gui-pr-checks-count">
+							{t("general.prChecksSummary", { done: shownPassing + shownFailing, total: shownTotal })}
+						</span>
+						<span className="gui-pr-checks-bar" aria-hidden="true">
+							{shownPassing > 0 && (
+								<span
+									className="gui-pr-checks-bar-seg gui-pr-checks-bar-seg--pass"
+									style={{ width: `${(shownPassing / shownTotal) * 100}%` }}
+								/>
+							)}
+							{shownFailing > 0 && (
+								<span
+									className="gui-pr-checks-bar-seg gui-pr-checks-bar-seg--fail"
+									style={{ width: `${(shownFailing / shownTotal) * 100}%` }}
+								/>
+							)}
+							{shownPending > 0 && (
+								<span
+									className="gui-pr-checks-bar-seg gui-pr-checks-bar-seg--pending"
+									style={{ width: `${(shownPending / shownTotal) * 100}%` }}
+								/>
+							)}
+						</span>
+					</>
+				)}
 				{shownFailing > 0 && (
 					<span className="gui-pr-checks-failing">{t("pr checks failing count", { count: shownFailing })}</span>
+				)}
+				{elapsed && (
+					<span className="gui-pr-checks-elapsed">{t("general.prChecksElapsed", { duration: elapsed })}</span>
 				)}
 			</button>
 			{open ? (
@@ -987,7 +1108,13 @@ function reviewStateLabel(state: string): string {
 	}
 }
 
-function ReviewList({ reviews }: { reviews: GhReview[] }): ReactNode {
+function ReviewList({
+	reviews,
+	onAddToChat,
+}: {
+	reviews: GhReview[];
+	onAddToChat?: (quote: { author: string; body: string }) => void;
+}): ReactNode {
 	if (reviews.length === 0) return null;
 	return (
 		<div className="gui-pr-detail-section gui-pr-reviews">
@@ -1003,6 +1130,16 @@ function ReviewList({ reviews }: { reviews: GhReview[] }): ReactNode {
 						<span>{reviewStateLabel(review.state)}</span>
 						{(review.submittedAt ?? review.createdAt) && (
 							<time>{new Date(review.submittedAt ?? review.createdAt!).toLocaleString()}</time>
+						)}
+						{onAddToChat && review.body.trim() && (
+							<button
+								type="button"
+								className="gui-pr-add-chat-btn"
+								onClick={() => onAddToChat({ author: review.author?.login ?? "reviewer", body: review.body })}
+							>
+								<Icon name="chat-new" className="h-3 w-3" />
+								<span>{t("general.prAddToChat")}</span>
+							</button>
 						)}
 					</span>
 					{review.body.trim() && (
@@ -1065,13 +1202,20 @@ function ReviewCommentList({
 	number,
 	comments,
 	error,
+	collapseTestFiles = true,
+	onAddToChat,
 }: {
 	number: number;
 	comments: GhPrReviewComment[];
 	error?: string;
+	collapseTestFiles?: boolean;
+	onAddToChat?: (quote: { author: string; body: string; path?: string }) => void;
 }): ReactNode {
+	const [testsExpanded, setTestsExpanded] = useState(false);
 	if (comments.length === 0 && !error) return null;
 	const threads = groupReviewThreads(comments);
+	const regularThreads = collapseTestFiles ? threads.filter(th => !isTestFilePath(th.root.path)) : threads;
+	const testThreads = collapseTestFiles ? threads.filter(th => isTestFilePath(th.root.path)) : [];
 	const quote = (comment: GhPrReviewComment): void => {
 		const path = workspaceReviewPath(comment.path);
 		if (!path) return;
@@ -1083,6 +1227,76 @@ function ReviewCommentList({
 		});
 		window.dispatchEvent(new CustomEvent("musepi-gui-quote-append", { detail: { text: "", displayContext } }));
 	};
+	const renderThread = ({ root, replies }: { root: GhPrReviewComment; replies: GhPrReviewComment[] }) => {
+		const path = workspaceReviewPath(root.path);
+		const canOpen = path !== null && root.side === "RIGHT" && root.line !== null && !root.outdated;
+		return (
+			<article key={root.id} className="gui-pr-review-thread">
+				<div className="gui-pr-review-location">
+					<span className="gui-pr-review-path">
+						{root.path}
+						{root.line !== null ? `:${root.line}` : ""}
+					</span>
+					{root.outdated && <span className="gui-pr-review-outdated">{t("pr review outdated")}</span>}
+				</div>
+				<ReviewCommentBody comment={root} />
+				<div className="gui-pr-review-actions">
+					<button
+						type="button"
+						className="gui-pane-action gui-pr-review-open"
+						disabled={!canOpen}
+						title={canOpen ? t("pr open code at line") : t("pr review line unavailable")}
+						onClick={() => {
+							if (!canOpen || !path || root.line === null) return;
+							window.dispatchEvent(
+								new CustomEvent("musepi-open-file", {
+									detail: { path, line: root.line, column: 1, pin: true },
+								}),
+							);
+						}}
+					>
+						<Icon name="code" className="h-3.5 w-3.5" />
+						<span>{t("pr open code")}</span>
+					</button>
+					<button
+						type="button"
+						className="gui-pane-action gui-pr-review-quote"
+						disabled={!path}
+						onClick={() => quote(root)}
+					>
+						<Icon name="chat-1" className="h-3.5 w-3.5" />
+						<span>{t("pr quote review")}</span>
+					</button>
+					{onAddToChat && (
+						<button
+							type="button"
+							className="gui-pane-action gui-pr-add-chat-btn"
+							onClick={() => onAddToChat({ author: root.author.login, body: root.body, path: root.path })}
+						>
+							<Icon name="chat-new" className="h-3.5 w-3.5" />
+							<span>{t("general.prAddToChat")}</span>
+						</button>
+					)}
+					{root.url && (
+						<button type="button" className="gui-pane-action" onClick={() => void openExternalUrl(root.url)}>
+							<Icon name="external-link" className="h-3.5 w-3.5" />
+							<span>{t("open in browser")}</span>
+						</button>
+					)}
+				</div>
+				{root.diffHunk && (
+					<Disclosure className="gui-pr-review-diff" summary={t("pr review diff")}>
+						<pre>{root.diffHunk}</pre>
+					</Disclosure>
+				)}
+				{replies.map(reply => (
+					<div key={reply.id} className="gui-pr-comment gui-pr-review-reply">
+						<ReviewCommentBody comment={reply} />
+					</div>
+				))}
+			</article>
+		);
+	};
 	return (
 		<div className="gui-pr-detail-section gui-pr-review-discussions">
 			<span className="gui-pr-detail-label">{t("pr review discussions {count}", { count: threads.length })}</span>
@@ -1091,76 +1305,40 @@ function ReviewCommentList({
 					{t("pr review comments unavailable")}: {error}
 				</p>
 			)}
-			{threads.map(({ root, replies }) => {
-				const path = workspaceReviewPath(root.path);
-				const canOpen = path !== null && root.side === "RIGHT" && root.line !== null && !root.outdated;
-				return (
-					<article key={root.id} className="gui-pr-review-thread">
-						<div className="gui-pr-review-location">
-							<span className="gui-pr-review-path">
-								{root.path}
-								{root.line !== null ? `:${root.line}` : ""}
-							</span>
-							{root.outdated && <span className="gui-pr-review-outdated">{t("pr review outdated")}</span>}
-						</div>
-						<ReviewCommentBody comment={root} />
-						<div className="gui-pr-review-actions">
-							<button
-								type="button"
-								className="gui-pane-action gui-pr-review-open"
-								disabled={!canOpen}
-								title={canOpen ? t("pr open code at line") : t("pr review line unavailable")}
-								onClick={() => {
-									if (!canOpen || !path || root.line === null) return;
-									window.dispatchEvent(
-										new CustomEvent("musepi-open-file", {
-											detail: { path, line: root.line, column: 1, pin: true },
-										}),
-									);
-								}}
-							>
-								<Icon name="code" className="h-3.5 w-3.5" />
-								<span>{t("pr open code")}</span>
-							</button>
-							<button
-								type="button"
-								className="gui-pane-action gui-pr-review-quote"
-								disabled={!path}
-								onClick={() => quote(root)}
-							>
-								<Icon name="chat-1" className="h-3.5 w-3.5" />
-								<span>{t("pr quote review")}</span>
-							</button>
-							{root.url && (
-								<button
-									type="button"
-									className="gui-pane-action"
-									onClick={() => void openExternalUrl(root.url)}
-								>
-									<Icon name="external-link" className="h-3.5 w-3.5" />
-									<span>{t("open in browser")}</span>
-								</button>
-							)}
-						</div>
-						{root.diffHunk && (
-							<Disclosure className="gui-pr-review-diff" summary={t("pr review diff")}>
-								<pre>{root.diffHunk}</pre>
-							</Disclosure>
-						)}
-						{replies.map(reply => (
-							<div key={reply.id} className="gui-pr-comment gui-pr-review-reply">
-								<ReviewCommentBody comment={reply} />
-							</div>
-						))}
-					</article>
-				);
-			})}
+			{regularThreads.map(renderThread)}
+			{testThreads.length > 0 && (
+				<div className="gui-pr-test-collapse">
+					<button
+						type="button"
+						className="gui-pr-checks-toggle"
+						aria-expanded={testsExpanded}
+						onClick={() => setTestsExpanded(v => !v)}
+					>
+						<MorphIcon
+							icon={testsExpanded ? ChevronDownIconData : ChevronRightIconData}
+							size={12}
+							spring="snappy"
+							reducedMotion="user"
+						/>
+						<span>{t("general.prTestFilesCollapsed", { count: testThreads.length })}</span>
+					</button>
+					<Reveal open={testsExpanded}>
+						<div className="mt-2 flex flex-col gap-2">{testThreads.map(renderThread)}</div>
+					</Reveal>
+				</div>
+			)}
 		</div>
 	);
 }
 
 /** Comment list shared by the PR and issue detail panes. */
-function CommentList({ comments }: { comments: GhComment[] }): ReactNode {
+function CommentList({
+	comments,
+	onAddToChat,
+}: {
+	comments: GhComment[];
+	onAddToChat?: (quote: { author: string; body: string }) => void;
+}): ReactNode {
 	return (
 		<div className="gui-pr-detail-section">
 			<span className="gui-pr-detail-label">{t("pr comments {count}", { count: comments.length })}</span>
@@ -1171,6 +1349,16 @@ function CommentList({ comments }: { comments: GhComment[] }): ReactNode {
 						<PrAvatar login={c.author?.login} size="sm" />
 						<strong>{c.author?.login}</strong>
 						{c.createdAt && <span>{new Date(c.createdAt).toLocaleString()}</span>}
+						{onAddToChat && c.body.trim() && (
+							<button
+								type="button"
+								className="gui-pr-add-chat-btn"
+								onClick={() => onAddToChat({ author: c.author?.login ?? "commenter", body: c.body })}
+							>
+								<Icon name="chat-new" className="h-3 w-3" />
+								<span>{t("general.prAddToChat")}</span>
+							</button>
+						)}
 					</span>
 					<div className="gui-pr-comment-body">
 						<Markdown text={stripHtmlComments(c.body)} allowHtml />
@@ -1420,6 +1608,93 @@ function startNewPrReviewSession(detail: GhPrDetail, cwd: string): void {
 	);
 }
 
+/** Collapsible bottom-docked review chat drawer anchored inside a PR detail view. */
+function ReviewChatDock({
+	targetLabel,
+	quotes,
+	onRemoveQuote,
+	open,
+	onToggle,
+	onSend,
+}: {
+	targetLabel: string;
+	quotes: ReadonlyArray<{ author: string; body: string; path?: string }>;
+	onRemoveQuote(index: number): void;
+	open: boolean;
+	onToggle(): void;
+	onSend(draft: string): void;
+}): ReactNode {
+	const [draft, setDraft] = useState("");
+	const submit = (): void => {
+		if (!draft.trim() && quotes.length === 0) return;
+		onSend(draft.trim());
+		setDraft("");
+	};
+	return (
+		<div className="gui-pr-review-dock gui-edge-glow" data-pr-review-dock>
+			<button
+				type="button"
+				className="gui-pr-review-dock-head"
+				aria-expanded={open}
+				aria-label={open ? t("general.prReviewDockCollapse") : t("general.prReviewDockExpand")}
+				onClick={onToggle}
+			>
+				<MorphIcon
+					icon={open ? ChevronDownIconData : ChevronRightIconData}
+					size={14}
+					spring="snappy"
+					reducedMotion="user"
+				/>
+				<span>{t("general.prReviewDockTitle", { target: targetLabel })}</span>
+				{quotes.length > 0 && <span className="gui-pr-agent-count">{quotes.length}</span>}
+			</button>
+			<Reveal open={open}>
+				<div className="gui-pr-review-dock-body">
+					{quotes.length > 0 && (
+						<div className="gui-pr-review-dock-quotes">
+							{quotes.map((q, idx) => (
+								<div key={`${q.author}-${idx}`} className="flex items-center gap-1">
+									<span className="gui-pr-review-dock-quote min-w-0 flex-1">
+										@{q.author}
+										{q.path ? ` (${q.path})` : ""}: {q.body.replace(/\s+/g, " ").slice(0, 120)}
+									</span>
+									<button
+										type="button"
+										className="gui-chip-x"
+										aria-label={t("general.remove")}
+										onClick={() => onRemoveQuote(idx)}
+									>
+										×
+									</button>
+								</div>
+							))}
+						</div>
+					)}
+					<div className="flex items-center gap-2">
+						<input
+							type="text"
+							className="gui-input min-w-0 flex-1 text-xs"
+							value={draft}
+							placeholder={t("general.prReviewDockPlaceholder")}
+							onChange={e => setDraft(e.target.value)}
+							onKeyDown={e => {
+								if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+									e.preventDefault();
+									submit();
+								}
+							}}
+						/>
+						<button type="button" className="gui-btn gui-btn-primary text-xs" onClick={submit}>
+							<MorphIcon icon={MessageSquarePlusIconData} size={13} spring="snappy" reducedMotion="user" />
+							<span>{t("general.prReviewDockNewChat")}</span>
+						</button>
+					</div>
+				</div>
+			</Reveal>
+		</div>
+	);
+}
+
 /** PR detail preview: fetched per selected list row; hosts the actions the
  *  list doesn't have — merge (method picker + two-step confirm), close/reopen,
  *  label/reviewer adds. `onChanged` refreshes the parent list after a mutation. */
@@ -1448,8 +1723,29 @@ function PrDetail({
 	const [actionError, setActionError] = useState<string | null>(null);
 	const [labelInput, setLabelInput] = useState("");
 	const [reviewerInput, setReviewerInput] = useState("");
+	const [collapseTestFiles, setCollapseTestFiles] = useState(true);
+	const [dockOpen, setDockOpen] = useState(false);
+	const [dockQuotes, setDockQuotes] = useState<Array<{ author: string; body: string; path?: string }>>([]);
 	const requestSeq = useRef(0);
 	const mounted = useRef(true);
+	useEffect(() => {
+		let alive = true;
+		void rpc
+			.request<Record<string, unknown> | null>("settings.get", { keys: ["codeReview.collapseTestFiles"] })
+			.then(values => {
+				if (alive && typeof values?.["codeReview.collapseTestFiles"] === "boolean") {
+					setCollapseTestFiles(values["codeReview.collapseTestFiles"]);
+				}
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+		};
+	}, [rpc]);
+	const addToChat = useCallback((quote: { author: string; body: string; path?: string }): void => {
+		setDockQuotes(prev => [...prev, quote]);
+		setDockOpen(true);
+	}, []);
 	useEffect(() => {
 		return () => {
 			mounted.current = false;
@@ -1767,18 +2063,54 @@ function PrDetail({
 							<Markdown text={stripHtmlComments(detail.body?.trim() || t("pr no description"))} allowHtml />
 						</div>
 					</section>
-					<ReviewList reviews={detail.reviews ?? []} />
+					<ReviewList reviews={detail.reviews ?? []} onAddToChat={addToChat} />
 					<ReviewCommentList
 						number={detail.number}
 						comments={detail.reviewComments ?? []}
 						error={detail.reviewCommentsError}
+						collapseTestFiles={collapseTestFiles}
+						onAddToChat={addToChat}
 					/>
-					<CommentList comments={detail.comments} />
+					<CommentList comments={detail.comments} onAddToChat={addToChat} />
 					{open && !detail.isDraft && (
 						<ReviewComposer busy={busy} onSubmit={postReview} storageKey={repoKey(cwd, `pr-review-${number}`)} />
 					)}
 					<MusepiDispatchBar rpc={rpc} cwd={cwd} repoSlug={repoSlug} onDispatch={postComment} />
 					<CommentComposer busy={busy} onSubmit={postComment} storageKey={repoKey(cwd, `pr-comment-${number}`)} />
+					<ReviewChatDock
+						targetLabel={`${repoSlug ?? ""} #${detail.number}`.trim()}
+						quotes={dockQuotes}
+						onRemoveQuote={idx => setDockQuotes(prev => prev.filter((_, i) => i !== idx))}
+						open={dockOpen}
+						onToggle={() => setDockOpen(v => !v)}
+						onSend={draft => {
+							const quoteBlock = dockQuotes
+								.map(q => `> @${q.author}${q.path ? ` (${q.path})` : ""}: ${q.body.trim()}`)
+								.join("\n\n");
+							const reviewPrompt = [
+								`Reviewing PR #${detail.number} "${detail.title}" (${detail.url}):`,
+								quoteBlock,
+								draft,
+							]
+								.filter(Boolean)
+								.join("\n\n");
+							window.dispatchEvent(
+								new CustomEvent("musepi-open-worktree-session", {
+									detail: {
+										cwd: cwd || undefined,
+										keepProject: true,
+										number: detail.number,
+										title: detail.title,
+										url: detail.url,
+										headRefName: detail.headRefName,
+										promptText: reviewPrompt,
+									},
+								}),
+							);
+							setDockQuotes([]);
+							setDockOpen(false);
+						}}
+					/>
 				</div>
 				<aside className="gui-pr-meta-rail">
 					<MetaSection title={t("pr ai review")}>
@@ -1814,42 +2146,79 @@ function PrDetail({
 							/>
 						</div>
 					</MetaSection>
-					<MetaSection title={t("pr reviewers")}>
-						{detail.reviewers.length > 0 ? (
-							<div className="flex flex-wrap gap-1">
-								{detail.reviewers.map(r => (
-									<span key={r.login} className="gui-issue-label">
-										{r.login}
-										{open && (
-											<button
-												type="button"
-												className="gui-chip-x"
-												title={`${t("general.remove")} ${r.login}`}
-												aria-label={`${t("general.remove")} ${r.login}`}
-												onClick={() => removeReviewer(r.login)}
-											>
-												×
-											</button>
-										)}
-									</span>
-								))}
-							</div>
-						) : (
-							<span className="gui-pr-rail-none">{t("pr meta none")}</span>
-						)}
-						{open && (
-							<input
-								className="gui-pr-add-input"
-								value={reviewerInput}
-								onChange={e => setReviewerInput(e.target.value)}
-								onKeyDown={e => {
-									if (e.key === "Enter") addReviewers();
-								}}
-								placeholder={t("pr add reviewers placeholder")}
-								aria-label={t("pr add reviewers placeholder")}
-							/>
-						)}
-					</MetaSection>
+					{(() => {
+						const agentCounts = new Map<string, number>();
+						for (const r of detail.reviewers) {
+							if (isReviewAgentLogin(r.login)) agentCounts.set(r.login, agentCounts.get(r.login) ?? 0);
+						}
+						for (const rv of detail.reviews ?? []) {
+							const login = rv.author?.login;
+							if (login && isReviewAgentLogin(login)) agentCounts.set(login, (agentCounts.get(login) ?? 0) + 1);
+						}
+						for (const rc of detail.reviewComments ?? []) {
+							const login = rc.author?.login;
+							if (login && isReviewAgentLogin(login)) agentCounts.set(login, (agentCounts.get(login) ?? 0) + 1);
+						}
+						for (const cm of detail.comments ?? []) {
+							const login = cm.author?.login;
+							if (login && isReviewAgentLogin(login)) agentCounts.set(login, (agentCounts.get(login) ?? 0) + 1);
+						}
+						const humanReviewers = detail.reviewers.filter(r => !isReviewAgentLogin(r.login));
+						const agents = [...agentCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+						return (
+							<>
+								{agents.length > 0 && (
+									<MetaSection title={t("general.prReviewAgents")}>
+										<div className="flex flex-col gap-1">
+											{agents.map(([login, count]) => (
+												<div key={login} className="gui-pr-agent-row">
+													<PrAvatar login={login} size="sm" />
+													<span className="min-w-0 flex-1 truncate">{login}</span>
+													<span className="gui-pr-agent-count">{count}</span>
+												</div>
+											))}
+										</div>
+									</MetaSection>
+								)}
+								<MetaSection title={t("pr reviewers")}>
+									{humanReviewers.length > 0 ? (
+										<div className="flex flex-wrap gap-1">
+											{humanReviewers.map(r => (
+												<span key={r.login} className="gui-issue-label">
+													{r.login}
+													{open && (
+														<button
+															type="button"
+															className="gui-chip-x"
+															title={`${t("general.remove")} ${r.login}`}
+															aria-label={`${t("general.remove")} ${r.login}`}
+															onClick={() => removeReviewer(r.login)}
+														>
+															×
+														</button>
+													)}
+												</span>
+											))}
+										</div>
+									) : (
+										<span className="gui-pr-rail-none">{t("pr meta none")}</span>
+									)}
+									{open && (
+										<input
+											className="gui-pr-add-input"
+											value={reviewerInput}
+											onChange={e => setReviewerInput(e.target.value)}
+											onKeyDown={e => {
+												if (e.key === "Enter") addReviewers();
+											}}
+											placeholder={t("pr add reviewers placeholder")}
+											aria-label={t("pr add reviewers placeholder")}
+										/>
+									)}
+								</MetaSection>
+							</>
+						);
+					})()}
 					<MetaSection title={t("pr assignees")}>
 						{detail.assignees.length > 0 ? (
 							<span className="gui-pr-rail-value">{detail.assignees.map(a => a.login).join(", ")}</span>
@@ -2908,108 +3277,119 @@ function PrPane({
 							{filteredPrs.length === 0 && (
 								<div className="gui-pr-load-state">{t("general.noOpenPullRequests")}</div>
 							)}
-							{filteredPrs.map(pr => (
-								<button
-									key={keyOf(pr)}
-									type="button"
-									className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(pr) ? " gui-changes-row--active" : ""}${selected.has(keyOf(pr)) ? " gui-pr-list-row--checked" : ""}`}
-									onClick={() => pickPr(pr)}
-									onPointerMove={trackPrRowPointer}
-								>
-									<span
-										role="checkbox"
-										aria-checked={selected.has(keyOf(pr))}
-										aria-label={t("pr bulk select row", { number: pr.number })}
-										tabIndex={0}
-										className={`gui-pr-row-check${selected.has(keyOf(pr)) ? " gui-pr-row-check--on" : ""}`}
-										onClick={event => {
-											event.stopPropagation();
-											toggleSelected(keyOf(pr));
-										}}
-										onKeyDown={event => {
-											if (event.key !== "Enter" && event.key !== " ") return;
-											event.preventDefault();
-											event.stopPropagation();
-											toggleSelected(keyOf(pr));
-										}}
+							<WindowedRows items={filteredPrs} rowH={78}>
+								{pr => (
+									<button
+										key={keyOf(pr)}
+										type="button"
+										className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(pr) ? " gui-changes-row--active" : ""}${selected.has(keyOf(pr)) ? " gui-pr-list-row--checked" : ""}`}
+										onClick={() => pickPr(pr)}
+										onPointerMove={trackPrRowPointer}
 									>
-										{selected.has(keyOf(pr)) ? <Icon name="check" className="h-3 w-3" /> : null}
-									</span>
-									<span className="gui-pr-list-copy">
-										<span className="gui-pr-row-head">
-											<span className={`gui-changes-badge gui-pr-badge--${prVisualState(pr)}`}>
-												{pr.isDraft ? "D" : pr.state === "MERGED" ? "M" : pr.state === "CLOSED" ? "X" : "O"}
+										<span
+											role="checkbox"
+											aria-checked={selected.has(keyOf(pr))}
+											aria-label={t("pr bulk select row", { number: pr.number })}
+											tabIndex={0}
+											className={`gui-pr-row-check${selected.has(keyOf(pr)) ? " gui-pr-row-check--on" : ""}`}
+											onClick={event => {
+												event.stopPropagation();
+												toggleSelected(keyOf(pr));
+											}}
+											onKeyDown={event => {
+												if (event.key !== "Enter" && event.key !== " ") return;
+												event.preventDefault();
+												event.stopPropagation();
+												toggleSelected(keyOf(pr));
+											}}
+										>
+											{selected.has(keyOf(pr)) ? <Icon name="check" className="h-3 w-3" /> : null}
+										</span>
+										<span className="gui-pr-list-copy">
+											<span className="gui-pr-row-head">
+												<span className={`gui-changes-badge gui-pr-badge--${prVisualState(pr)}`}>
+													{pr.isDraft
+														? "D"
+														: pr.state === "MERGED"
+															? "M"
+															: pr.state === "CLOSED"
+																? "X"
+																: "O"}
+												</span>
+												<span className="gui-pr-row-number">#{pr.number}</span>
+												<PrAvatar login={pr.author?.login} size="sm" />
+												<span className="gui-pr-row-author">{pr.author?.login}</span>
+												{pr.number === data.pr?.number && (
+													<span className="gui-pr-current-branch">{t("pr current branch")}</span>
+												)}
+												{(() => {
+													const badge = musepiPrBadgeState(pr);
+													if (!badge) return null;
+													const stateLabel =
+														badge === "running"
+															? t("general.prMusepiRunning")
+															: badge === "passed"
+																? t("general.prMusepiPassed")
+																: t("general.prMusepiReview");
+													return (
+														<span
+															className="inline-flex shrink-0 items-center gap-1 border border-[color-mix(in_oklab,var(--accent)_35%,transparent)] bg-[color-mix(in_oklab,var(--accent)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]"
+															style={{ borderRadius: "var(--radius-full, var(--radius-md))" }}
+														>
+															<span>{t("general.prMusepiBadge")}</span>
+															<span className="opacity-75">· {stateLabel}</span>
+														</span>
+													);
+												})()}
+												<span className="gui-pr-row-time">
+													{relTime(Date.parse(pr.updatedAt ?? pr.createdAt ?? ""))}
+												</span>
 											</span>
-											<span className="gui-pr-row-number">#{pr.number}</span>
-											<PrAvatar login={pr.author?.login} size="sm" />
-											<span className="gui-pr-row-author">{pr.author?.login}</span>
-											{pr.number === data.pr?.number && (
-												<span className="gui-pr-current-branch">{t("pr current branch")}</span>
-											)}
-											{(() => {
-												const badge = musepiPrBadgeState(pr);
-												if (!badge) return null;
-												const stateLabel =
-													badge === "running"
-														? t("general.prMusepiRunning")
-														: badge === "passed"
-															? t("general.prMusepiPassed")
-															: t("general.prMusepiReview");
-												return (
-													<span
-														className="inline-flex shrink-0 items-center gap-1 border border-[color-mix(in_oklab,var(--accent)_35%,transparent)] bg-[color-mix(in_oklab,var(--accent)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]"
-														style={{ borderRadius: "var(--radius-full, var(--radius-md))" }}
-													>
-														<span>{t("general.prMusepiBadge")}</span>
-														<span className="opacity-75">· {stateLabel}</span>
+											<span className="gui-pr-list-title" title={pr.title}>
+												{pr.title}
+											</span>
+											<span className="gui-pr-list-meta">
+												{pr.repoSlug && (
+													<span className="gui-pr-row-repo" title={pr.repoSlug}>
+														{pr.repoSlug}
 													</span>
-												);
-											})()}
-											<span className="gui-pr-row-time">
-												{relTime(Date.parse(pr.updatedAt ?? pr.createdAt ?? ""))}
-											</span>
-										</span>
-										<span className="gui-pr-list-title" title={pr.title}>
-											{pr.title}
-										</span>
-										<span className="gui-pr-list-meta">
-											{pr.repoSlug && (
-												<span className="gui-pr-row-repo" title={pr.repoSlug}>
-													{pr.repoSlug}
-												</span>
-											)}
-											<PrDiffStat pr={pr} showFiles />
-											<PrRowChecks rollup={pr.statusCheckRollup} />
-											{(pr.comments?.length ?? 0) > 0 && (
-												<span className="flex flex-shrink-0 items-center gap-1">
-													<Icon name="chat-1" className="h-3 w-3" />
-													{pr.comments?.length ?? 0}
-												</span>
-											)}
-											{(pr.labels ?? []).slice(0, 2).map(label => (
+												)}
+												<PrDiffStat pr={pr} showFiles />
+												<PrRowChecks rollup={pr.statusCheckRollup} />
+												{(pr.comments?.length ?? 0) > 0 && (
+													<span className="flex flex-shrink-0 items-center gap-1">
+														<Icon name="chat-1" className="h-3 w-3" />
+														{pr.comments?.length ?? 0}
+													</span>
+												)}
+												{(pr.labels ?? []).slice(0, 2).map(label => (
+													<span
+														key={label.name}
+														className="gui-issue-label"
+														style={
+															label.color
+																? {
+																		background: `#${label.color}22`,
+																		color: `#${label.color}`,
+																		borderColor: `#${label.color}44`,
+																	}
+																: undefined
+														}
+													>
+														{label.name}
+													</span>
+												))}
 												<span
-													key={label.name}
-													className="gui-issue-label"
-													style={
-														label.color
-															? {
-																	background: `#${label.color}22`,
-																	color: `#${label.color}`,
-																	borderColor: `#${label.color}44`,
-																}
-															: undefined
-													}
+													className="gui-pr-list-branches"
+													title={`${pr.headRefName} → ${pr.baseRefName}`}
 												>
-													{label.name}
+													{pr.headRefName} → {pr.baseRefName}
 												</span>
-											))}
-											<span className="gui-pr-list-branches" title={`${pr.headRefName} → ${pr.baseRefName}`}>
-												{pr.headRefName} → {pr.baseRefName}
 											</span>
 										</span>
-									</span>
-								</button>
-							))}
+									</button>
+								)}
+							</WindowedRows>
 						</>
 					) : (
 						<div className="min-h-0 flex-1 px-1 py-1" aria-busy="true">
@@ -3577,61 +3957,63 @@ function IssuesPane({
 									<span className="min-w-0 flex-1 truncate text-left">{t("general.prOpenLink")}</span>
 								</button>
 							)}
-							{filteredIssues.map(issue => (
-								<button
-									key={keyOf(issue)}
-									type="button"
-									className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(issue) ? " gui-changes-row--active" : ""}`}
-									onClick={() => pickIssue(issue)}
-									onPointerMove={trackPrRowPointer}
-								>
-									<span className="gui-pr-list-copy">
-										<span className="gui-pr-row-head">
-											<span
-												className={`gui-changes-badge ${isOpenState(issue.state) ? "gui-pr-badge--open" : "gui-pr-badge--closed"}`}
-											>
-												{isOpenState(issue.state) ? "O" : "C"}
-											</span>
-											<span className="gui-pr-row-number">#{issue.number}</span>
-											<span className="gui-pr-row-author">{issue.author?.login}</span>
-											<span className="gui-pr-row-time">{relTime(Date.parse(issue.updatedAt))}</span>
-										</span>
-										<span className="gui-pr-list-title" title={issue.title}>
-											{issue.title}
-										</span>
-										<span className="gui-pr-list-meta">
-											{issue.repoSlug && (
-												<span className="gui-pr-row-repo" title={issue.repoSlug}>
-													{issue.repoSlug}
-												</span>
-											)}
-											{issue.labels.slice(0, 3).map(label => (
+							<WindowedRows items={filteredIssues} rowH={72}>
+								{issue => (
+									<button
+										key={keyOf(issue)}
+										type="button"
+										className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(issue) ? " gui-changes-row--active" : ""}`}
+										onClick={() => pickIssue(issue)}
+										onPointerMove={trackPrRowPointer}
+									>
+										<span className="gui-pr-list-copy">
+											<span className="gui-pr-row-head">
 												<span
-													key={label.name}
-													className="gui-issue-label"
-													style={
-														label.color
-															? {
-																	background: `#${label.color}22`,
-																	color: `#${label.color}`,
-																	borderColor: `#${label.color}44`,
-																}
-															: undefined
-													}
+													className={`gui-changes-badge ${isOpenState(issue.state) ? "gui-pr-badge--open" : "gui-pr-badge--closed"}`}
 												>
-													{label.name}
+													{isOpenState(issue.state) ? "O" : "C"}
 												</span>
-											))}
-											{issue.comments.length > 0 && (
-												<span>
-													<Icon name="chat-1" className="h-3 w-3" />
-													{issue.comments.length}
-												</span>
-											)}
+												<span className="gui-pr-row-number">#{issue.number}</span>
+												<span className="gui-pr-row-author">{issue.author?.login}</span>
+												<span className="gui-pr-row-time">{relTime(Date.parse(issue.updatedAt))}</span>
+											</span>
+											<span className="gui-pr-list-title" title={issue.title}>
+												{issue.title}
+											</span>
+											<span className="gui-pr-list-meta">
+												{issue.repoSlug && (
+													<span className="gui-pr-row-repo" title={issue.repoSlug}>
+														{issue.repoSlug}
+													</span>
+												)}
+												{issue.labels.slice(0, 3).map(label => (
+													<span
+														key={label.name}
+														className="gui-issue-label"
+														style={
+															label.color
+																? {
+																		background: `#${label.color}22`,
+																		color: `#${label.color}`,
+																		borderColor: `#${label.color}44`,
+																	}
+																: undefined
+														}
+													>
+														{label.name}
+													</span>
+												))}
+												{issue.comments.length > 0 && (
+													<span>
+														<Icon name="chat-1" className="h-3 w-3" />
+														{issue.comments.length}
+													</span>
+												)}
+											</span>
 										</span>
-									</span>
-								</button>
-							))}
+									</button>
+								)}
+							</WindowedRows>
 							{filteredIssues.length === 0 && <div className="gui-pr-load-state">{t("no open issues")}</div>}
 						</>
 					) : (

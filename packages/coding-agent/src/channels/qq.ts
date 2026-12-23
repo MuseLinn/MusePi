@@ -197,6 +197,8 @@ export class QqChannel implements ChannelAdapter {
 				? { senderId: data.author.member_openid ?? data.author.user_openid }
 				: {}),
 			...(data.author?.username ? { senderName: data.author.username } : {}),
+			chatType: group ? "group" : "dm",
+			mentioned: true,
 		});
 	}
 

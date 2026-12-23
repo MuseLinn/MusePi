@@ -12,6 +12,7 @@
 import * as path from "node:path";
 import { logger } from "@musepi/pi-utils";
 import { isPrivateAddress, lanRequested } from "./listen-scope";
+import { isAllowedLoopbackHostHeader, isAllowedLoopbackOrigin, isLoopbackHostname } from "./loopback-guard";
 import { RouteTable, type WebRouteRegistry } from "./web-routes";
 
 export interface DaemonWebOptions {
@@ -34,8 +35,8 @@ export interface DaemonWebOptions {
 	/** Daemon JSON-RPC WebSocket port — served to the renderer via
 	 *  `/__daemon.json` so the compat shell can connect as a host. */
 	wsPort?: number;
-	/** Bearer token for the daemon WS (required when remote; the renderer
-	 *  passes it as `?token=` — browsers cannot set WS headers). */
+	/** Bearer token for the daemon WS. The renderer passes it as `?token=`
+	 *  because browsers cannot set WS headers. */
 	token?: string;
 }
 
@@ -269,8 +270,25 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 					return new Response("forbidden", { status: 403 });
 				}
 			}
+			const hostHeader = req.headers.get("host") ?? undefined;
+			if (!wideBind && !isAllowedLoopbackHostHeader(hostHeader)) {
+				logger.warn(`web handle refused Host ${hostHeader ?? "missing"}: not loopback`);
+				return new Response("forbidden", { status: 403 });
+			}
+			if (wideBind) {
+				const hostname = hostHeader?.startsWith("[")
+					? hostHeader.slice(1, hostHeader.indexOf("]"))
+					: (hostHeader ?? "").replace(/:\d+$/, "");
+				if (!hostname || (!isLoopbackHostname(hostname) && !isPrivateAddress(hostname))) {
+					logger.warn(`web handle refused Host ${hostHeader ?? "missing"}: DNS rebinding`);
+					return new Response("forbidden", { status: 403 });
+				}
+			}
 			const url = new URL(req.url);
 			if (url.pathname === DAEMON_CONFIG_PATH) {
+				if (!isAllowedLoopbackOrigin(req.headers.get("origin") ?? undefined) && !wideBind) {
+					return new Response("forbidden", { status: 403 });
+				}
 				const config = daemonWebConfig(options);
 				return new Response(config, {
 					headers: { "content-type": "application/json; charset=utf-8" },

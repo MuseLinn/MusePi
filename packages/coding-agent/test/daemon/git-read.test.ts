@@ -13,6 +13,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { startDaemon } from "../../src/daemon/server";
+import { daemonWsUrl } from "../helpers/daemon-ws";
 
 async function tmpRepo(): Promise<string> {
 	const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "daemon-git-read-"));
@@ -52,7 +53,7 @@ async function call<T>(repo: string, method: string, params: Record<string, unkn
 		wsPort: 0,
 	});
 	try {
-		const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+		const ws = new WebSocket(daemonWsUrl(daemon));
 		await new Promise(r => ws.addEventListener("open", r, { once: true }));
 		const res = await new Promise<any>(resolve => {
 			ws.addEventListener("message", ev => resolve(JSON.parse((ev as MessageEvent).data as string)), { once: true });

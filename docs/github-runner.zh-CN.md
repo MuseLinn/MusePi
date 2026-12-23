@@ -48,6 +48,8 @@ scope:
 
 `parseGithubEvent` 支持 `issue_comment`、`pull_request_review_comment`、`issues`、`pull_request`、`workflow_dispatch` 与 `schedule`。默认模板启用 `issue_comment`、`pull_request_review_comment` 与 `workflow_dispatch`。
 
+也可通过 `--review-trigger pr_open`（`opened` / `ready_for_review`）或 `--review-trigger every_push`（额外包含 `synchronize`）开启 `pull_request` 自动代码审查（**仅评论，不自动审批/合并**），并搭配 `--severity-threshold`（`critical` / `high` / `medium` / `low`）、`--path-severity-rules`（`prefix:severity,...`）与 `--review-instructions`（经 `MUSEPI_REVIEW_INSTRUCTIONS` 环境变量注入）。全局默认值位于 **设置 → Git → 代码审查默认偏好**（`codeReview.*`），单仓库在 **项目设置 → GitHub @musepi Runner** 中默认继承并支持逐项覆写。来自 fork 的 PR 已被阻断（`head.repo.full_name == github.repository`），不会接触仓库 Secrets。
+
 每次运行消耗的是目标仓库 Secrets 里配置的 API Key，而不是评论者个人的本地订阅。未授权用户会被两层门禁拦截：
 
 1. Workflow 的 `if:` 条件要求评论者 `author_association` 属于 `OWNER`、`MEMBER` 或 `COLLABORATOR`（或 `github.actor` 在 `--allowed-users` 白名单内），否则 job 根本不会启动，也不会接触任何 secret。
@@ -80,7 +82,7 @@ scope:
    npx wrangler deploy
    ```
 
-3. 重新生成 workflow 时传 `--token-url <broker-url>/exchange_github_app_token --app-slug <slug>`，模板会自动加上 `id-token: write`。临时 installation token 在任务结束后的 `finally` 中自动吊销。
+3. 重新生成 workflow 时传 `--token-url <broker-url>/exchange_github_app_token --app-slug <slug>`，模板会自动加上 `id-token: write`。临时 installation token 在任务结束后的 `finally` 中自动吊销。token URL 必须是 `https:`，或 localhost 上的 `http:`；其他 scheme 会在写入 workflow 之前被拒绝。GitHub Actions secret 名称必须匹配 `[A-Za-z_][A-Za-z0-9_]*`。
 
 ## 与 OpenCode、Claude Code、Codex 的对比
 

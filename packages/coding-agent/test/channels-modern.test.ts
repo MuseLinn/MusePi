@@ -479,3 +479,179 @@ describe("new official IM channels", () => {
 		}
 	});
 });
+
+describe("IM channel access-policy metadata", () => {
+	it("maps Feishu NormalizedMessage chatType, mentionedBot, and mentionAll accurately", async () => {
+		let onMessage: ((msg: FeishuNormalizedMessage) => unknown) | undefined;
+		const fake: FeishuChannelClient = {
+			connect: async () => {},
+			disconnect: async () => {},
+			on: ((name: string, handler: (msg: FeishuNormalizedMessage) => unknown) => {
+				if (name === "message") onMessage = handler;
+			}) as FeishuChannelClient["on"],
+			send: async () => ({ messageId: "out-1" }),
+			stream: async () => ({ messageId: "stream-1" }),
+			downloadResource: async () => Buffer.from("img"),
+		};
+		const channel = new FeishuChannel("feishu", () => fake);
+		await channel.configure({ appId: "cli_1", appSecret: "secret" });
+		const seen: { chatType?: string; mentioned?: boolean }[] = [];
+		channel.attach({
+			handleIncoming: async (_k, _f, _t, _i, meta) => {
+				seen.push({ chatType: meta?.chatType, mentioned: meta?.mentioned });
+			},
+		});
+		await channel.start();
+		const base = {
+			chatId: "oc_1",
+			senderId: "ou_1",
+			content: "hi",
+			rawContentType: "text",
+			resources: [],
+			createTime: 1,
+		};
+		await onMessage?.({ ...base, messageId: "m1", chatType: "p2p" });
+		await onMessage?.({ ...base, messageId: "m2", chatType: "group", mentionedBot: false, mentionAll: false });
+		await onMessage?.({ ...base, messageId: "m3", chatType: "group", mentionedBot: true, mentionAll: false });
+		await onMessage?.({ ...base, messageId: "m4", chatType: "group", mentionedBot: false, mentionAll: true });
+		expect(seen).toEqual([
+			{ chatType: "dm", mentioned: true },
+			{ chatType: "group", mentioned: false },
+			{ chatType: "group", mentioned: true },
+			{ chatType: "group", mentioned: true },
+		]);
+		await channel.stop();
+	});
+
+	it("forwards chatType and mentioned for Slack, WeCom, DingTalk, and QQ", async () => {
+		FakeSocket.instances = [];
+		const originalWs = globalThis.WebSocket;
+		const originalFetch = globalThis.fetch;
+		globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+		globalThis.fetch = (async (url: unknown) => {
+			if (String(url).includes("apps.connections.open")) {
+				return new Response(JSON.stringify({ ok: true, url: "wss://slack.test/socket" }), { status: 200 });
+			}
+			if (String(url).includes("/gateway/connections/open")) {
+				return new Response(JSON.stringify({ endpoint: "wss://dingtalk.test", ticket: "t1" }), { status: 200 });
+			}
+			if (String(url).includes("getAppAccessToken")) {
+				return new Response(JSON.stringify({ access_token: "tok", expires_in: 7200 }), { status: 200 });
+			}
+			if (String(url).includes("/gateway")) {
+				return new Response(JSON.stringify({ url: "wss://api.bot.qq.com/websocket/" }), { status: 200 });
+			}
+			return new Response("{}", { status: 200 });
+		}) as typeof fetch;
+		try {
+			const slackMeta: { chatType?: string; mentioned?: boolean }[] = [];
+			const slack = new SlackChannel();
+			await slack.configure({ botToken: "xoxb-1", appToken: "xapp-1" });
+			slack.attach({
+				handleIncoming: async (_k, _f, _t, _i, meta) => {
+					slackMeta.push({ chatType: meta?.chatType, mentioned: meta?.mentioned });
+				},
+			});
+			await slack.start();
+			const sws = FakeSocket.instances.at(-1);
+			sws?.emit({
+				type: "events_api",
+				payload: { event: { type: "message", channel_type: "channel", text: "nope", channel: "C1", ts: "1" } },
+			});
+			sws?.emit({
+				type: "events_api",
+				payload: { event: { type: "app_mention", channel_type: "channel", text: "hi", channel: "C1", ts: "2" } },
+			});
+			sws?.emit({
+				type: "events_api",
+				payload: { event: { type: "message", channel_type: "im", text: "dm", channel: "D1", ts: "3" } },
+			});
+			await new Promise(resolve => setTimeout(resolve, 10));
+			expect(slackMeta).toEqual([
+				{ chatType: "group", mentioned: false },
+				{ chatType: "group", mentioned: true },
+				{ chatType: "dm", mentioned: true },
+			]);
+			await slack.stop();
+
+			const wecomMeta: { chatType?: string; mentioned?: boolean }[] = [];
+			const wecom = new WecomChannel();
+			await wecom.configure({ botId: "bot", secret: "sec" });
+			wecom.attach({
+				handleIncoming: async (_k, _f, _t, _i, meta) => {
+					wecomMeta.push({ chatType: meta?.chatType, mentioned: meta?.mentioned });
+				},
+			});
+			const wecomStart = wecom.start();
+			await new Promise(resolve => setTimeout(resolve, 10));
+			const wws = FakeSocket.instances.at(-1);
+			const sub = JSON.parse(wws?.sent[0] ?? "{}") as { headers?: { req_id?: string } };
+			wws?.emit({ headers: { req_id: sub.headers?.req_id }, errcode: 0, errmsg: "ok" });
+			await wecomStart;
+			wws?.emit({
+				cmd: "aibot_msg_callback",
+				body: {
+					msgid: "wm1",
+					chattype: "group",
+					chatid: "g1",
+					from: { userid: "u1" },
+					msgtype: "text",
+					text: { content: "hi" },
+				},
+			});
+			await new Promise(resolve => setTimeout(resolve, 10));
+			expect(wecomMeta).toEqual([{ chatType: "group", mentioned: true }]);
+			await wecom.stop();
+
+			const dtMeta: { chatType?: string; mentioned?: boolean }[] = [];
+			const dt = new DingtalkChannel();
+			await dt.configure({ clientId: "id", clientSecret: "sec" });
+			dt.attach({
+				handleIncoming: async (_k, _f, _t, _i, meta) => {
+					dtMeta.push({ chatType: meta?.chatType, mentioned: meta?.mentioned });
+				},
+			});
+			await dt.start();
+			const dws = FakeSocket.instances.at(-1);
+			dws?.emit({
+				type: "CALLBACK",
+				headers: { topic: "/v1.0/im/bot/messages/get", messageId: "dm1" },
+				data: JSON.stringify({
+					conversationId: "g1",
+					conversationType: "2",
+					msgId: "dm1",
+					text: { content: "hi" },
+				}),
+			});
+			await new Promise(resolve => setTimeout(resolve, 10));
+			expect(dtMeta).toEqual([{ chatType: "group", mentioned: true }]);
+			await dt.stop();
+
+			const qqMeta: { chatType?: string; mentioned?: boolean }[] = [];
+			const qq = new QqChannel();
+			await qq.configure({ appId: "app", clientSecret: "sec" });
+			qq.attach({
+				handleIncoming: async (_k, _f, _t, _i, meta) => {
+					qqMeta.push({ chatType: meta?.chatType, mentioned: meta?.mentioned });
+				},
+			});
+			const qqStart = qq.start();
+			await new Promise(resolve => setTimeout(resolve, 10));
+			const qws = FakeSocket.instances.at(-1);
+			qws?.emit({ op: 10, d: { heartbeat_interval: 45000 } });
+			qws?.emit({ op: 0, t: "READY", d: { session_id: "sess" } });
+			await qqStart;
+			qws?.emit({
+				op: 0,
+				t: "GROUP_AT_MESSAGE_CREATE",
+				d: { id: "qm1", group_openid: "grp-1", content: "hi", author: { member_openid: "mem-1" } },
+			});
+			await new Promise(resolve => setTimeout(resolve, 10));
+			expect(qqMeta).toEqual([{ chatType: "group", mentioned: true }]);
+			await qq.stop();
+		} finally {
+			globalThis.WebSocket = originalWs;
+			globalThis.fetch = originalFetch;
+		}
+	});
+});

@@ -5545,11 +5545,15 @@
 	margin-top: 8px;
 }
 .gui-update-result-notes {
-	max-width: 520px;
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 5;
-	overflow: hidden;
+	width: 100%;
+	max-width: 560px;
+	max-height: 180px;
+	overflow-y: auto;
+	overflow-x: clip;
+	padding: 10px 12px;
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+	border: 1px solid var(--border);
 	font-size: 12.5px;
 	line-height: 1.6;
 	color: var(--color-text-muted);

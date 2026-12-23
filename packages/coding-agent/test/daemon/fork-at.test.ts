@@ -23,6 +23,7 @@ import { JOURNAL_DIR } from "../../src/daemon/session-host";
 import { ViewStore, viewStorePath } from "../../src/daemon/view-store";
 import { computeDefaultSessionDir } from "../../src/session/session-paths";
 import { FileSessionStorage } from "../../src/session/session-storage";
+import { daemonWsUrl } from "../helpers/daemon-ws";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "../helpers/isolate-agent-dir";
 
 interface WireMessage {
@@ -51,8 +52,8 @@ function makeRpc(ws: WebSocket): (method: string, params?: unknown) => Promise<a
 		});
 }
 
-async function openWs(port: number): Promise<WebSocket> {
-	const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+async function openWs(daemon: { wsPort?: number; wsToken?: string }): Promise<WebSocket> {
+	const ws = new WebSocket(daemonWsUrl(daemon));
 	await new Promise((resolve, reject) => {
 		ws.addEventListener("open", resolve, { once: true });
 		ws.addEventListener("error", reject, { once: true });
@@ -119,7 +120,7 @@ describe("daemon session.forkAt", () => {
 			cleanup.push(async () => {
 				await daemon.close();
 			});
-			const ws = await openWs(daemon.wsPort!);
+			const ws = await openWs(daemon);
 			const call = makeRpc(ws);
 			const sessionId = crypto.randomUUID();
 			const sessionDir = computeDefaultSessionDir(tmp, new FileSessionStorage());
@@ -241,7 +242,7 @@ describe("daemon session.forkAt", () => {
 			cleanup.push(async () => {
 				await daemon.close();
 			});
-			const ws = await openWs(daemon.wsPort!);
+			const ws = await openWs(daemon);
 			const call = makeRpc(ws);
 			const sessionId = crypto.randomUUID();
 			const sessionDir = computeDefaultSessionDir(tmp, new FileSessionStorage());

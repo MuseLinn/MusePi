@@ -9,6 +9,7 @@ import {
 	DEFAULT_GITHUB_INSTALL_MODEL,
 	DEFAULT_GITHUB_TOKEN_URL,
 	installGithubWorkflow,
+	normalizeGithubTokenUrl,
 	parseGithubWorkflowYaml,
 	parsePrNumber,
 	resolveGithubInstallIdentity,
@@ -64,6 +65,63 @@ describe("GitHub install non-interactive defaults & workflow round-trip", () => 
 		expect(parsed.secretName).toBe("OPENCODE_API_KEY");
 
 		expect(resolveGithubInstallIdentity({ tokenUrl: "none" })).toEqual({ identityMode: "github-token" });
+	});
+
+	it("accepts a custom https token URL and writes it into the workflow", async () => {
+		const dir = await makeTempDir("musepi-gh-token-url-ok-");
+		const tokenUrl = "https://broker.example/exchange_github_app_token";
+		expect(normalizeGithubTokenUrl(tokenUrl)).toBe(tokenUrl);
+		expect(resolveGithubInstallIdentity({ tokenUrl })).toEqual({
+			identityMode: "app",
+			tokenUrl,
+			appSlug: DEFAULT_GITHUB_APP_SLUG,
+		});
+		const res = await installGithubWorkflow({ cwd: dir, tokenUrl });
+		expect(res.tokenUrl).toBe(tokenUrl);
+		expect(res.content).toContain(`--token-url '${tokenUrl}'`);
+		expect(await fs.readFile(path.join(dir, ".github", "workflows", "musepi.yml"), "utf8")).toContain(
+			`--token-url '${tokenUrl}'`,
+		);
+	});
+
+	it("rejects non-https, invalid, and YAML-injectable token URLs before writing the workflow", async () => {
+		const rejected = [
+			"http://127.0.0.1:9/exchange",
+			"file:///tmp/exchange",
+			"javascript:alert(1)",
+			"not a url",
+			"https://broker.example/exchange\npermissions: write-all",
+			"https://broker.example/exchange\r\nrun: evil",
+			"https://broker.example/ex change",
+			"https://user:pass@broker.example/exchange",
+			"https://broker.example/exchange'",
+		];
+		for (const tokenUrl of rejected) {
+			expect(() => normalizeGithubTokenUrl(tokenUrl)).toThrow(/https URL/);
+			expect(() => resolveGithubInstallIdentity({ tokenUrl })).toThrow(/https URL/);
+		}
+
+		const dir = await makeTempDir("musepi-gh-token-url-bad-");
+		await expect(installGithubWorkflow({ cwd: dir, tokenUrl: "http://127.0.0.1:9/exchange" })).rejects.toThrow(
+			/https URL/,
+		);
+		expect(await fs.exists(path.join(dir, ".github", "workflows", "musepi.yml"))).toBe(false);
+
+		const svc = new GitHubService(
+			{ cwd: () => dir, registry: () => undefined },
+			{
+				ghPath: () => "gh",
+				runGh: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
+			},
+		);
+		const setup = (await svc.runnerSetup({
+			cwd: dir,
+			identityMode: "app",
+			tokenUrl: "http://127.0.0.1:9/exchange",
+			deliveryMode: "write-only",
+		})) as { error?: string };
+		expect(setup.error).toMatch(/https URL/);
+		expect(await fs.exists(path.join(dir, ".github", "workflows", "musepi.yml"))).toBe(false);
 	});
 });
 
@@ -195,6 +253,65 @@ describe("GitHub PR worktree helper & /github slash command", () => {
 		expect(path.resolve(second.worktreePath)).toBe(path.resolve(first.worktreePath));
 
 		git(cloneDir, ["worktree", "remove", "--force", first.worktreePath]);
+	});
+
+	it("rejects a worktreeDir that resolves outside the repository root", async () => {
+		const dir = await makeTempDir("musepi-gh-wt-escape-");
+		const added: string[] = [];
+		const res = await checkoutGithubPrWorktree({
+			cwd: dir,
+			number: 1,
+			worktreeDir: "../outside-wt",
+			runGhImpl: async () => ({
+				exitCode: 0,
+				stdout: JSON.stringify({
+					number: 1,
+					title: "escape",
+					url: "https://github.com/acme/demo/pull/1",
+					headRefName: "escape",
+					baseRefName: "main",
+				}),
+				stderr: "",
+			}),
+			listWorktrees: async () => [],
+			runGitReadImpl: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
+			addWorktree: async (_cwd, wtPath) => {
+				added.push(wtPath);
+			},
+		});
+		expect("error" in res).toBe(true);
+		if ("error" in res) expect(res.error).toContain("inside the repository root");
+		expect(added).toEqual([]);
+	});
+
+	it("reports an empty branch when falling back to a detached PR worktree", async () => {
+		const dir = await makeTempDir("musepi-gh-wt-detach-");
+		let attempts = 0;
+		const res = await checkoutGithubPrWorktree({
+			cwd: dir,
+			number: 9,
+			runGhImpl: async () => ({
+				exitCode: 0,
+				stdout: JSON.stringify({
+					number: 9,
+					title: "detach",
+					url: "https://github.com/acme/demo/pull/9",
+					headRefName: "feat/detach",
+					baseRefName: "main",
+				}),
+				stderr: "",
+			}),
+			listWorktrees: async () => [],
+			runGitReadImpl: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
+			addWorktree: async (_cwd, _wtPath, _branch, opts) => {
+				attempts += 1;
+				if (!opts?.detach) throw new Error("branch pr/9 already exists");
+			},
+		});
+		expect(attempts).toBe(2);
+		expect("ok" in res && res.ok).toBe(true);
+		if (!("ok" in res)) return;
+		expect(res.branch).toBe("");
 	});
 });
 
