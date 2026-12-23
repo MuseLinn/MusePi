@@ -20,6 +20,8 @@ export const LEGACY_ROUTES: readonly string[] = [
 	"changes.ops",
 	"channels.configure",
 	"channels.list",
+	"channels.pairing.approve",
+	"channels.pairing.list",
 	"channels.plugins",
 	"channels.reloadPlugins",
 	"channels.start",
