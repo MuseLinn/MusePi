@@ -54,6 +54,10 @@ export function sessionNoticeForEvent(
 ): SessionNoticeAction | null {
 	switch (event.type) {
 		case "notice":
+			// Internal virtual-device mount inventory (`xd://: mounted N devices`) is
+			// operational telemetry, not a user-facing notification; suppress info-level
+			// xdev notices so they do not flood the notification center on every session.
+			if (event.source === "xdev" && event.level === "info") return null;
 			return {
 				toast: {
 					kind: event.level,

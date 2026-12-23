@@ -171,6 +171,9 @@ export interface BotServiceDeps {
 	/** Called after `bot.upsert` writes a changed `codeMode` so an idle live
 	 *  session can be closed and reactivated with the updated tool assembly. */
 	onBotCodeModeWritten?(botId: string): void | Promise<void>;
+	/** Called after `bot.upsert` writes a changed `permission` so live sessions
+	 *  pick up the updated approval mode immediately without waiting for resume. */
+	onBotPermissionWritten?(botId: string): void | Promise<void>;
 	/** Preset hard-check for `bot.duplicate` (dsbot checkedPreset parity):
 	 *  whether a pinned preset id is in the authoritative usable set.
 	 *  Injected by the host (presets enumeration); absent = no check, the
@@ -650,6 +653,13 @@ export class BotService implements DaemonService {
 		if (stored?.codeMode !== identity.codeMode) {
 			try {
 				void Promise.resolve(this.#deps.onBotCodeModeWritten?.(identity.id)).catch(() => {});
+			} catch {
+				// A synchronous throw from the dep must not fail the write.
+			}
+		}
+		if (stored?.permission !== identity.permission) {
+			try {
+				void Promise.resolve(this.#deps.onBotPermissionWritten?.(identity.id)).catch(() => {});
 			} catch {
 				// A synchronous throw from the dep must not fail the write.
 			}

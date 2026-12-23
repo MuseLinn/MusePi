@@ -26,6 +26,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **Bot 权限切换即时生效，并停止 `xd://` 挂载信息刷屏通知中心**：在运行中切换 Bot 权限档位会立即写入活跃会话的 `tools.approvalMode`（切到全放行时自动放行当前挂起的非敏感工具审批）；信息级的 `xd://: mounted N devices` 与未连接的华为负一屏推送不再刷屏通知中心与日志。
+  - EN: Bot permission changes now apply live to open sessions and `xd://` mount telemetry no longer floods the notification center: updating a bot's permission immediately updates `tools.approvalMode` on live sessions (auto-approving pending non-sensitive tool prompts when switched to `yolo`), info-level `xd://` mount notices stay out of the notification center, and task-completion pushes skip disconnected `huawei-today` channels.
 - **桌面窗口不再把伪装成本机的外部地址留在应用内**：主窗口只把真正的 localhost / 127.0.0.1 页面留在应用内，其它 http(s) 地址改由系统浏览器打开；本机 daemon 连接会拒绝来自外部网页的请求；GitHub Runner 安装会拒绝非 https 的 token 地址以及会改写 workflow 的 secret 名；滚动条皮肤导入不再跟随逃出解压目录的符号链接。
   - EN: Desktop windows no longer keep disguised local addresses inside the app: the main window keeps only real localhost / 127.0.0.1 pages in-app and opens other http(s) URLs in the system browser; local daemon connections reject requests from foreign web pages; GitHub runner install rejects non-https token URLs and secret names that would rewrite the workflow; scrollbar skin import no longer follows symlinks that escape the extract directory.
 - **本机界面连接 daemon 需要本次启动令牌**：桌面壳从仅本用户可读的 `ws.token` 读取令牌再连 WebSocket；扩展产物服务只向本机页面回显 Origin；Markdown 本地图片只读取工作区、数据目录或你刚选过的路径。
