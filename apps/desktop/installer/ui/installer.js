@@ -47,6 +47,7 @@ function selectLanguage(option, notifyHost = true) {
 	for (const item of langOptions) {
 		item.setAttribute("aria-checked", String(item === option));
 	}
+	applyInstallRelation(currentInstalledVersion, currentRelation);
 	if (notifyHost) send(`language:${selectedLanguage}`);
 }
 
@@ -89,6 +90,11 @@ titlebar.addEventListener("mousedown", event => {
 const pathInput = document.getElementById("path");
 const desktopCheckbox = document.getElementById("chk-desktop");
 const startMenuCheckbox = document.getElementById("chk-startmenu");
+const cleanCheckbox = document.getElementById("chk-clean");
+const cleanInstallRow = document.getElementById("clean-install-row");
+const installStatusBanner = document.getElementById("install-status");
+const installButton = document.getElementById("btn-install");
+const cleanRetryButton = document.getElementById("btn-clean-retry");
 const launchCheckbox = document.getElementById("chk-launch");
 const cancelButton = document.getElementById("btn-cancel");
 const cancelConfirm = document.getElementById("cancel-confirm");
@@ -97,16 +103,66 @@ const cancelKeepButton = document.getElementById("btn-cancel-keep");
 let installing = false;
 /** Set by the host once the installer accepted the answers. */
 let upgradeMode = false;
+let currentAppVersion = "";
+let currentInstalledVersion = "";
+let currentRelation = "fresh";
 
-function beginInstall() {
+function setButtonLabel(button, label) {
+	if (!button) return;
+	for (const node of button.childNodes) {
+		if (node.nodeType === 3 && node.nodeValue.trim()) {
+			node.nodeValue = `${label}\n`;
+			return;
+		}
+	}
+	button.textContent = label;
+}
+
+function applyInstallRelation(installedVersion, relation) {
+	currentInstalledVersion = installedVersion || "";
+	currentRelation = relation || "fresh";
+	if (!installStatusBanner || !cleanInstallRow) return;
+	if (!currentInstalledVersion || currentRelation === "fresh") {
+		installStatusBanner.hidden = true;
+		installStatusBanner.dataset.relation = "fresh";
+		cleanInstallRow.hidden = true;
+		if (cleanCheckbox) cleanCheckbox.checked = false;
+		setButtonLabel(installButton, locale.install);
+		return;
+	}
+	const key =
+		currentRelation === "downgrade"
+			? "statusDowngrade"
+			: currentRelation === "repair"
+				? "statusRepair"
+				: "statusUpgrade";
+	installStatusBanner.textContent = locale[key]
+		.replace("{installed}", currentInstalledVersion)
+		.replace("{next}", currentAppVersion || "");
+	installStatusBanner.dataset.relation = currentRelation;
+	installStatusBanner.hidden = false;
+	cleanInstallRow.hidden = false;
+	if (cleanCheckbox) cleanCheckbox.checked = currentRelation === "downgrade";
+	const btnKey =
+		currentRelation === "downgrade"
+			? "installDowngrade"
+			: currentRelation === "repair"
+				? "installRepair"
+				: "installUpgrade";
+	setButtonLabel(installButton, locale[btnKey]);
+}
+
+function beginInstall(forceClean = false) {
 	if (installing) return;
 	installing = true;
+	const cleanInstall = forceClean === true || Boolean(cleanCheckbox && cleanCheckbox.checked);
 	resetProgress();
 	showPage("progress");
 	send("install", {
 		path: pathInput.value,
 		desktopShortcut: desktopCheckbox.checked,
 		startMenu: startMenuCheckbox.checked,
+		cleanInstall,
 		language: selectedLanguage,
 	});
 	if (!host) {
@@ -119,9 +175,13 @@ function beginInstall() {
 	}
 }
 
-document.getElementById("btn-install").addEventListener("click", beginInstall);
-document.getElementById("btn-retry").addEventListener("click", beginInstall);
+installButton.addEventListener("click", () => beginInstall(false));
+document.getElementById("btn-retry").addEventListener("click", () => beginInstall(false));
+if (cleanRetryButton) cleanRetryButton.addEventListener("click", () => beginInstall(true));
 document.getElementById("btn-browse").addEventListener("click", () => send("pick-directory"));
+pathInput.addEventListener("change", () => {
+	if (pathInput.value.trim()) send(`probe-path:${pathInput.value.trim()}`);
+});
 
 document.getElementById("btn-finish").addEventListener("click", () => {
 	send(launchCheckbox.checked ? "launch" : "finish");
@@ -235,11 +295,16 @@ function handleHostMessage(message) {
 			const option = langOptions.find(item => item.dataset.lang === language) || langOptions[0];
 			selectLanguage(option, false);
 			if (message.appVersion) {
+				currentAppVersion = message.appVersion;
 				document.getElementById("app-version").textContent = locale.version.replace("{version}", message.appVersion);
 			}
 			if (message.defaultPath) pathInput.value = message.defaultPath;
+			applyInstallRelation(message.installedVersion || "", message.installRelation || "fresh");
 			break;
 		}
+		case "install-info":
+			applyInstallRelation(message.installedVersion || "", message.installRelation || "fresh");
+			break;
 		case "progress":
 			if (message.phase === "preparing") {
 				setPhase(locale.preparing);
@@ -318,6 +383,7 @@ function showRetryable(text) {
 	document.getElementById("error-message").textContent = text;
 	document.getElementById("error-back").hidden = false;
 	document.getElementById("error-close").hidden = true;
+	if (cleanRetryButton) cleanRetryButton.hidden = !currentInstalledVersion;
 	document.getElementById("btn-retry").hidden = false;
 	showPage("error");
 }
@@ -331,6 +397,7 @@ function showFinished(title, text) {
 	document.getElementById("error-message").textContent = text;
 	document.getElementById("error-back").hidden = true;
 	document.getElementById("error-close").hidden = false;
+	if (cleanRetryButton) cleanRetryButton.hidden = true;
 	document.getElementById("btn-retry").hidden = true;
 	showPage("error");
 }

@@ -644,10 +644,22 @@ namespace MusePiInstallerHost
                 SetLanguage(message.Substring("language:".Length));
                 return;
             }
+            if (message.StartsWith("probe-path:", StringComparison.Ordinal))
+            {
+                string probeTarget = message.Substring("probe-path:".Length).Trim();
+                PostInstallInfo(probeTarget);
+                return;
+            }
             if (message == "ui-ready")
             {
-                Post("{\"type\":\"ready\",\"appVersion\":\"" + Escape(AppVersion())
-                     + "\",\"defaultPath\":\"" + Escape(DefaultInstallPath())
+                string defaultPath = DefaultInstallPath();
+                string installedVersion = DetectInstalledVersion(defaultPath);
+                string appVersion = AppVersion();
+                string relation = CompareVersions(installedVersion, appVersion);
+                Post("{\"type\":\"ready\",\"appVersion\":\"" + Escape(appVersion)
+                     + "\",\"defaultPath\":\"" + Escape(defaultPath)
+                     + "\",\"installedVersion\":\"" + Escape(installedVersion)
+                     + "\",\"installRelation\":\"" + Escape(relation)
                      + "\",\"language\":\"" + Escape(_language) + "\"}");
                 if (_options.UiFlow) StartHarnessFlow();
                 return;
@@ -758,6 +770,147 @@ namespace MusePiInstallerHost
             return "MusePi Setup";
         }
 
+        private void PostInstallInfo(string target)
+        {
+            string installedVersion = DetectInstalledVersion(target);
+            string appVersion = AppVersion();
+            string relation = CompareVersions(installedVersion, appVersion);
+            Post("{\"type\":\"install-info\",\"path\":\"" + Escape(target)
+                 + "\",\"installedVersion\":\"" + Escape(installedVersion)
+                 + "\",\"installRelation\":\"" + Escape(relation) + "\"}");
+        }
+
+        internal static string DetectInstalledVersion(string target)
+        {
+            if (!string.IsNullOrEmpty(target))
+            {
+                try
+                {
+                    string exePath = Path.Combine(target, "MusePi.exe");
+                    if (File.Exists(exePath))
+                    {
+                        FileVersionInfo info = FileVersionInfo.GetVersionInfo(exePath);
+                        if (!string.IsNullOrEmpty(info.ProductVersion)) return info.ProductVersion.Trim();
+                    }
+                }
+                catch (Exception) { }
+            }
+            const string uninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+            try
+            {
+                using (RegistryKey root = Registry.CurrentUser.OpenSubKey(uninstallRoot))
+                {
+                    if (root == null) return "";
+                    foreach (string name in root.GetSubKeyNames())
+                    {
+                        using (RegistryKey key = Registry.CurrentUser.OpenSubKey(uninstallRoot + "\\" + name))
+                        {
+                            if (key == null) continue;
+                            string uninstallString = key.GetValue("UninstallString") as string;
+                            if (!string.IsNullOrEmpty(target) && UninstallPointsInto(uninstallString, target))
+                            {
+                                string v = key.GetValue("DisplayVersion") as string;
+                                if (!string.IsNullOrEmpty(v)) return v.Trim();
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception) { }
+            return "";
+        }
+
+        /// <summary>
+        /// Semver-aware comparison returning "fresh", "upgrade", "repair", or "downgrade".
+        /// Handles prerelease suffixes like "0.8.5-beta.2" vs "0.8.4".
+        /// </summary>
+        internal static string CompareVersions(string installed, string incoming)
+        {
+            if (string.IsNullOrEmpty(installed)) return "fresh";
+            int[] instCore;
+            string instPre;
+            int[] nextCore;
+            string nextPre;
+            if (!TryParseSemver(installed, out instCore, out instPre)
+                || !TryParseSemver(incoming, out nextCore, out nextPre))
+            {
+                return string.Equals(installed.Trim(), (incoming ?? "").Trim(), StringComparison.OrdinalIgnoreCase)
+                    ? "repair"
+                    : "upgrade";
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                if (nextCore[i] > instCore[i]) return "upgrade";
+                if (nextCore[i] < instCore[i]) return "downgrade";
+            }
+            bool instStable = string.IsNullOrEmpty(instPre);
+            bool nextStable = string.IsNullOrEmpty(nextPre);
+            if (instStable && nextStable) return "repair";
+            if (!instStable && nextStable) return "upgrade";
+            if (instStable && !nextStable) return "downgrade";
+            int cmp = ComparePrerelease(instPre, nextPre);
+            if (cmp < 0) return "upgrade";
+            if (cmp > 0) return "downgrade";
+            return "repair";
+        }
+
+        private static bool TryParseSemver(string raw, out int[] core, out string pre)
+        {
+            core = new int[] { 0, 0, 0 };
+            pre = "";
+            if (string.IsNullOrEmpty(raw)) return false;
+            string cleaned = raw.Trim();
+            if (cleaned.StartsWith("v", StringComparison.OrdinalIgnoreCase)) cleaned = cleaned.Substring(1);
+            int plus = cleaned.IndexOf('+');
+            if (plus >= 0) cleaned = cleaned.Substring(0, plus);
+            int dash = cleaned.IndexOf('-');
+            if (dash >= 0)
+            {
+                pre = cleaned.Substring(dash + 1);
+                cleaned = cleaned.Substring(0, dash);
+            }
+            string[] parts = cleaned.Split('.');
+            if (parts.Length < 2) return false;
+            for (int i = 0; i < 3 && i < parts.Length; i++)
+            {
+                int val;
+                if (!int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out val) || val < 0)
+                    return false;
+                core[i] = val;
+            }
+            return true;
+        }
+
+        private static int ComparePrerelease(string a, string b)
+        {
+            string[] ap = a.Split('.');
+            string[] bp = b.Split('.');
+            int max = Math.Max(ap.Length, bp.Length);
+            for (int i = 0; i < max; i++)
+            {
+                if (i >= ap.Length) return -1;
+                if (i >= bp.Length) return 1;
+                int ai;
+                int bi;
+                bool aNum = int.TryParse(ap[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out ai);
+                bool bNum = int.TryParse(bp[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out bi);
+                if (aNum && bNum)
+                {
+                    if (ai != bi) return ai < bi ? -1 : 1;
+                }
+                else if (aNum != bNum)
+                {
+                    return aNum ? -1 : 1;
+                }
+                else
+                {
+                    int s = string.Compare(ap[i], bp[i], StringComparison.OrdinalIgnoreCase);
+                    if (s != 0) return s < 0 ? -1 : 1;
+                }
+            }
+            return 0;
+        }
+
         private void PickDirectory()
         {
             using (FolderBrowserDialog dialog = new FolderBrowserDialog())
@@ -766,8 +919,9 @@ namespace MusePiInstallerHost
                 dialog.SelectedPath = DefaultInstallPath();
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
-                    Post("{\"type\":\"directory-picked\",\"path\":\""
-                         + Escape(Path.Combine(dialog.SelectedPath, "MusePi")) + "\"}");
+                    string picked = Path.Combine(dialog.SelectedPath, "MusePi");
+                    Post("{\"type\":\"directory-picked\",\"path\":\"" + Escape(picked) + "\"}");
+                    PostInstallInfo(picked);
                 }
             }
         }
@@ -777,6 +931,7 @@ namespace MusePiInstallerHost
             string target = DefaultInstallPath();
             string desktopShortcut = "1";
             string startMenu = "1";
+            string cleanInstall = "0";
             try
             {
                 JavaScriptSerializer serializer = new JavaScriptSerializer();
@@ -790,6 +945,7 @@ namespace MusePiInstallerHost
                     if (!string.IsNullOrEmpty(value)) SetLanguage(value);
                     desktopShortcut = GetBoolFlag(payload, "desktopShortcut");
                     startMenu = GetBoolFlag(payload, "startMenu");
+                    cleanInstall = GetBoolFlagDefault(payload, "cleanInstall", false);
                 }
             }
             catch (Exception)
@@ -805,7 +961,7 @@ namespace MusePiInstallerHost
             _installStartedUtc = DateTime.UtcNow;
             Post("{\"type\":\"progress\",\"phase\":\"preparing\"}");
 
-            Thread worker = new Thread(delegate() { PrepareAndInstall(target, desktopShortcut, startMenu); });
+            Thread worker = new Thread(delegate() { PrepareAndInstall(target, desktopShortcut, startMenu, cleanInstall); });
             worker.IsBackground = true;
             worker.Start();
         }
@@ -814,7 +970,7 @@ namespace MusePiInstallerHost
         /// Validate, hand the answers to the installer, then follow the silent
         /// install until the installer marks it done. Runs off the UI thread.
         /// </summary>
-        private void PrepareAndInstall(string target, string desktopShortcut, string startMenu)
+        private void PrepareAndInstall(string target, string desktopShortcut, string startMenu, string cleanInstall)
         {
             try
             {
@@ -828,15 +984,20 @@ namespace MusePiInstallerHost
                 _target = target;
                 _targetHadFiles = DirectoryHasFiles(target);
                 ValidateDirectory(target);
-                // Before the installer may touch anything: an upgrade that fails
-                // halfway must be able to put the previous version back, and the
-                // only moment its files are intact is now.
-                if (_targetHadFiles)
+                // Clean install explicitly replaces the app directory instead of
+                // duplicating 1.2 GB into a rollback backup (user data in ~/.musepi
+                // is never touched).
+                bool isClean = cleanInstall == "1";
+                if (_targetHadFiles && !isClean)
                 {
                     Post("{\"type\":\"progress\",\"phase\":\"backingUp\"}");
                     PrepareUpgradeBackup(target);
                 }
-                WriteAnswers(_options.AnswersPath, target, _language, desktopShortcut, startMenu);
+                else
+                {
+                    _upgradeBackupReady = false;
+                }
+                WriteAnswers(_options.AnswersPath, target, _language, desktopShortcut, startMenu, cleanInstall);
                 Post("{\"type\":\"progress\",\"phase\":\"awaiting\",\"upgrade\":"
                      + (_targetHadFiles ? "true" : "false") + "}");
                 WatchInstall();
@@ -1455,6 +1616,12 @@ namespace MusePiInstallerHost
         internal static void WriteAnswers(
             string answersFile, string path, string language, string desktopShortcut, string startMenu)
         {
+            WriteAnswers(answersFile, path, language, desktopShortcut, startMenu, "0");
+        }
+
+        internal static void WriteAnswers(
+            string answersFile, string path, string language, string desktopShortcut, string startMenu, string cleanInstall)
+        {
             if (string.IsNullOrEmpty(answersFile))
             {
                 answersFile = Path.Combine(HostOptions.DefaultStateDirectory(), "answers.ini");
@@ -1467,11 +1634,20 @@ namespace MusePiInstallerHost
             builder.AppendLine("language=" + language);
             builder.AppendLine("desktopShortcut=" + desktopShortcut);
             builder.AppendLine("startMenu=" + startMenu);
+            builder.AppendLine("cleanInstall=" + (cleanInstall == "1" ? "1" : "0"));
 
             string staging = answersFile + ".tmp";
             File.WriteAllText(staging, builder.ToString(), new UTF8Encoding(false));
             if (File.Exists(answersFile)) File.Delete(answersFile);
             File.Move(staging, answersFile);
+        }
+
+        private static string GetBoolFlagDefault(Dictionary<string, object> payload, string key, bool fallback)
+        {
+            object value;
+            if (!payload.TryGetValue(key, out value) || value == null) return fallback ? "1" : "0";
+            if (value is bool) return ((bool)value) ? "1" : "0";
+            return fallback ? "1" : "0";
         }
 
         private static string GetString(Dictionary<string, object> payload, string key)
@@ -1684,6 +1860,13 @@ namespace MusePiInstallerHost
             Require(!UninstallPointsInto("", "C:\\Programs\\MusePi"), "an empty uninstall string matches nothing");
             Require(!UninstallPointsInto("\"C:\\Programs\\MusePi\\Uninstall MusePi.exe\"", ""),
                     "an empty target matches nothing");
+
+            Require(CompareVersions("", "0.8.4") == "fresh", "empty installed version is fresh");
+            Require(CompareVersions("0.8.2", "0.8.4") == "upgrade", "0.8.2 -> 0.8.4 is upgrade");
+            Require(CompareVersions("0.8.4", "0.8.4") == "repair", "0.8.4 -> 0.8.4 is repair");
+            Require(CompareVersions("0.8.5-beta.2", "0.8.4") == "downgrade", "0.8.5-beta.2 -> 0.8.4 is downgrade");
+            Require(CompareVersions("0.8.4-beta.1", "0.8.4") == "upgrade", "prerelease -> stable is upgrade");
+            Require(CompareVersions("0.8.4-beta.1", "0.8.4-beta.2") == "upgrade", "beta.1 -> beta.2 is upgrade");
 
             DateTime started = new DateTime(2026, 11, 21, 10, 0, 0, DateTimeKind.Utc);
             Require(ShouldRemoveShortcut(false, started.AddSeconds(5), started),
