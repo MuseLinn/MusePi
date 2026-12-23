@@ -1957,6 +1957,9 @@ export function ChatView({
 		if (activeSubagentCount === 0) return undefined;
 		return t("transcript.presenceSubagentsRunning", { count: String(activeSubagentCount) });
 	}, [isBotLane, runningHelpers.length, activeSubagentCount]);
+	/* The transcript derives a round's trace and hands it up; the desktop owns
+	 * the dialog shell, so the shared layer never reaches for a desktop one. */
+	const [turnTrace, setTurnTrace] = useState<TurnTrace | null>(null);
 	const tailDetailNode = useMemo(() => {
 		if (!snap?.working) return undefined;
 		if (isBotLane) {
@@ -2561,9 +2564,6 @@ export function ChatView({
 	// of leaving the user on a tab they just asked to close.
 	const agentInfoTabOpen =
 		activePanelTab?.surface === AGENT_INFO_SURFACE && activePanelTab.target === (store?.sessionId ?? null);
-	/* The transcript derives a round's trace and hands it up; the desktop owns
-	 * the dialog shell, so the shared layer never reaches for a desktop one. */
-	const [turnTrace, setTurnTrace] = useState<TurnTrace | null>(null);
 	const agentInfoExpanded = agentInfoTabOpen && rightPanelOpen && !focusMode;
 	/* The AVATAR is the morph's shared element — not the island.
 	 *
