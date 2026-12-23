@@ -4574,6 +4574,9 @@ button.presence-pop-row:focus-visible {
 
 .presence-pop-stop {
 	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	padding: 3px 8px;
 	border: 0;
 	border-radius: var(--radius-md);
@@ -4581,6 +4584,8 @@ button.presence-pop-row:focus-visible {
 	color: var(--fg-muted);
 	font-size: 11.5px;
 	font-weight: 500;
+	line-height: 1.3;
+	white-space: nowrap;
 	cursor: pointer;
 }
 

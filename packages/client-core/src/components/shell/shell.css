@@ -11286,8 +11286,9 @@ button.bm-row:focus-visible {
 }
 
 .bm-activity-filter--active {
-	background: var(--color-bg-active);
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
 	color: var(--fg);
+	font-weight: 600;
 }
 
 .bm-activity-cap {

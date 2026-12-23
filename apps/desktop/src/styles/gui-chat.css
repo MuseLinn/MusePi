@@ -11439,7 +11439,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	padding: 0 2px 4px;
+	padding: 2px 2px 5px;
 	border-bottom: 0.5px solid var(--border);
 }
 .gui-island-helpers-title {

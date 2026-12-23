@@ -477,8 +477,8 @@ export function BotTailDetail({
 										disabled={stopping}
 										onClick={() => void handleStop(helper.helperId)}
 									>
-										<Square size={10} aria-hidden="true" />{" "}
-										{stopping ? t("tools.helperStopping") : t("tools.helperStop")}
+										<Square size={10} aria-hidden="true" />
+										{stopping ? t("agents.botActivityStopping") : t("agents.botActivityStop")}
 									</button>
 								) : null}
 							</div>
