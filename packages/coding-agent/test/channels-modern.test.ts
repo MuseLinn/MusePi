@@ -6,7 +6,7 @@ import { ChannelCommandHandler, type ChannelOps } from "../src/channels/handler"
 import { QqChannel } from "../src/channels/qq";
 import { SlackChannel } from "../src/channels/slack";
 import { isPrivateTelegramChat, TelegramChannel } from "../src/channels/telegram";
-import { WechatChannel } from "../src/channels/wechat";
+import { isTrustedWechatMediaUrl, trustedIlinkBase, WechatChannel } from "../src/channels/wechat";
 import { WecomChannel } from "../src/channels/wecom";
 import { BUNDLED_CONNECTORS } from "../src/connectors/bundled-catalog";
 
@@ -174,7 +174,7 @@ describe("discord interactions", () => {
 			static instances: FakeGatewaySocket[] = [];
 			readyState = 1;
 			onopen: (() => void) | null = null;
-			onmessage: ((e: { data: string }) => void) | null = null;
+			onmessage: ((e: { data: unknown }) => void) | null = null;
 			onerror: (() => void) | null = null;
 			onclose: (() => void) | null = null;
 			constructor(readonly url: string) {
@@ -277,8 +277,9 @@ describe("wechat ilink protocol 3", () => {
 class FakeSocket {
 	static instances: FakeSocket[] = [];
 	readyState = 1;
+	terminated = false;
 	onopen: (() => void) | null = null;
-	onmessage: ((e: { data: string }) => void) | null = null;
+	onmessage: ((e: { data: unknown }) => void) | null = null;
 	onerror: (() => void) | null = null;
 	onclose: (() => void) | null = null;
 	readonly sent: string[] = [];
@@ -292,6 +293,10 @@ class FakeSocket {
 	close(): void {
 		this.readyState = 3;
 		this.onclose?.();
+	}
+	terminate(): void {
+		this.terminated = true;
+		this.close();
 	}
 	emit(payload: unknown): void {
 		this.onmessage?.({ data: JSON.stringify(payload) });
@@ -342,45 +347,39 @@ describe("new official IM channels", () => {
 
 	it("dedupes WeCom msgid and replies with the callback req_id", async () => {
 		FakeSocket.instances = [];
-		const originalWs = globalThis.WebSocket;
-		globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
-		try {
-			const channel = new WecomChannel();
-			await channel.configure({ botId: "bot", secret: "sec" });
-			const seen: string[] = [];
-			channel.attach({
-				handleIncoming: async (_k, _f, text) => {
-					seen.push(text);
-				},
-			});
-			const starting = channel.start();
-			await new Promise(resolve => setTimeout(resolve, 10));
-			const ws = FakeSocket.instances.at(-1);
-			if (!ws) throw new Error("wecom socket missing");
-			const subscribe = JSON.parse(ws.sent[0] ?? "{}") as { headers?: { req_id?: string } };
-			ws.emit({ headers: { req_id: subscribe.headers?.req_id }, errcode: 0, errmsg: "ok" });
-			await starting;
-			const inbound = {
-				cmd: "aibot_msg_callback",
-				headers: { req_id: "r1" },
-				body: {
-					msgid: "m1",
-					chattype: "single",
-					from: { userid: "u1" },
-					msgtype: "text",
-					text: { content: "ping" },
-				},
-			};
-			ws.emit(inbound);
-			ws.emit(inbound);
-			await new Promise(resolve => setTimeout(resolve, 10));
-			expect(seen).toEqual(["ping"]);
-			await channel.send({ to: "u1", text: "pong" });
-			expect(ws.sent.some(frame => frame.includes("aibot_respond_msg") && frame.includes("r1"))).toBe(true);
-			await channel.stop();
-		} finally {
-			globalThis.WebSocket = originalWs;
-		}
+		const channel = new WecomChannel({ createSocket: url => new FakeSocket(url) });
+		await channel.configure({ botId: "bot", secret: "sec" });
+		const seen: string[] = [];
+		channel.attach({
+			handleIncoming: async (_k, _f, text) => {
+				seen.push(text);
+			},
+		});
+		const starting = channel.start();
+		await new Promise(resolve => setTimeout(resolve, 10));
+		const ws = FakeSocket.instances.at(-1);
+		if (!ws) throw new Error("wecom socket missing");
+		const subscribe = JSON.parse(ws.sent[0] ?? "{}") as { headers?: { req_id?: string } };
+		ws.emit({ headers: { req_id: subscribe.headers?.req_id }, errcode: 0, errmsg: "ok" });
+		await starting;
+		const inbound = {
+			cmd: "aibot_msg_callback",
+			headers: { req_id: "r1" },
+			body: {
+				msgid: "m1",
+				chattype: "single",
+				from: { userid: "u1" },
+				msgtype: "text",
+				text: { content: "ping" },
+			},
+		};
+		ws.emit(inbound);
+		ws.emit(inbound);
+		await new Promise(resolve => setTimeout(resolve, 10));
+		expect(seen).toEqual(["ping"]);
+		await channel.send({ to: "u1", text: "pong" });
+		expect(ws.sent.some(frame => frame.includes("aibot_respond_msg") && frame.includes("r1"))).toBe(true);
+		await channel.stop();
 	});
 
 	it("acks DingTalk callbacks and replies through the session webhook", async () => {
@@ -575,7 +574,7 @@ describe("IM channel access-policy metadata", () => {
 			await slack.stop();
 
 			const wecomMeta: { chatType?: string; mentioned?: boolean }[] = [];
-			const wecom = new WecomChannel();
+			const wecom = new WecomChannel({ createSocket: url => new FakeSocket(url) });
 			await wecom.configure({ botId: "bot", secret: "sec" });
 			wecom.attach({
 				handleIncoming: async (_k, _f, _t, _i, meta) => {
@@ -652,6 +651,251 @@ describe("IM channel access-policy metadata", () => {
 		} finally {
 			globalThis.WebSocket = originalWs;
 			globalThis.fetch = originalFetch;
+		}
+	});
+});
+
+describe("ds-bot hardening: wecom heartbeat/TTL and wechat iLink URL allowlist", () => {
+	it("falls back to aibot_send_msg once passive req_id expires past TTL margin", async () => {
+		FakeSocket.instances = [];
+		let clock = 1_000_000;
+		const channel = new WecomChannel({
+			createSocket: url => new FakeSocket(url),
+			now: () => clock,
+		});
+		await channel.configure({ botId: "bot", secret: "sec" });
+		const starting = channel.start();
+		await new Promise(resolve => setTimeout(resolve, 10));
+		const ws = FakeSocket.instances.at(-1)!;
+		const sub = JSON.parse(ws.sent[0] ?? "{}") as { headers?: { req_id?: string } };
+		ws.emit({ headers: { req_id: sub.headers?.req_id }, errcode: 0, errmsg: "ok" });
+		await starting;
+
+		ws.emit({
+			cmd: "aibot_msg_callback",
+			headers: { req_id: "r-ttl" },
+			body: {
+				msgid: "m-ttl",
+				chattype: "group",
+				chatid: "grp-ttl",
+				from: { userid: "u1" },
+				msgtype: "text",
+				text: { content: "hi" },
+			},
+		});
+		await new Promise(resolve => setTimeout(resolve, 10));
+
+		await channel.send({ to: "grp-ttl", text: "passive reply" });
+		const firstSend = JSON.parse(ws.sent.at(-1) ?? "{}") as { cmd?: string; headers?: { req_id?: string } };
+		expect(firstSend.cmd).toBe("aibot_respond_msg");
+		expect(firstSend.headers?.req_id).toBe("r-ttl");
+
+		clock += WecomChannel.PASSIVE_REPLY_TTL_MS - WecomChannel.PASSIVE_REPLY_MARGIN_MS;
+		await channel.send({ to: "grp-ttl", text: "active fallback" });
+		const secondSend = JSON.parse(ws.sent.at(-1) ?? "{}") as { cmd?: string; body?: { chatid?: string } };
+		expect(secondSend.cmd).toBe("aibot_send_msg");
+		expect(secondSend.body?.chatid).toBe("grp-ttl");
+		await channel.stop();
+	});
+
+	it("clears stale passive req_id after socket close and reconnect", async () => {
+		FakeSocket.instances = [];
+		const channel = new WecomChannel({
+			createSocket: url => new FakeSocket(url),
+		});
+		await channel.configure({ botId: "bot", secret: "sec" });
+		const starting = channel.start();
+		await new Promise(resolve => setTimeout(resolve, 10));
+		const ws1 = FakeSocket.instances.at(-1)!;
+		const sub1 = JSON.parse(ws1.sent[0] ?? "{}") as { headers?: { req_id?: string } };
+		ws1.emit({ headers: { req_id: sub1.headers?.req_id }, errcode: 0, errmsg: "ok" });
+		await starting;
+
+		ws1.emit({
+			cmd: "aibot_msg_callback",
+			headers: { req_id: "r-old" },
+			body: {
+				msgid: "m-old",
+				chattype: "group",
+				chatid: "grp-re",
+				from: { userid: "u1" },
+				msgtype: "text",
+				text: { content: "hi" },
+			},
+		});
+		await new Promise(resolve => setTimeout(resolve, 10));
+
+		ws1.close();
+		await new Promise(resolve => setTimeout(resolve, 2100));
+		const ws2 = FakeSocket.instances.at(-1)!;
+		expect(ws2).not.toBe(ws1);
+		const sub2 = JSON.parse(ws2.sent[0] ?? "{}") as { headers?: { req_id?: string } };
+		ws2.emit({ headers: { req_id: sub2.headers?.req_id }, errcode: 0, errmsg: "ok" });
+		await new Promise(resolve => setTimeout(resolve, 10));
+
+		await channel.send({ to: "grp-re", text: "after reconnect" });
+		const sent = JSON.parse(ws2.sent.at(-1) ?? "{}") as { cmd?: string; body?: { chatid?: string } };
+		expect(sent.cmd).toBe("aibot_send_msg");
+		expect(sent.body?.chatid).toBe("grp-re");
+		await channel.stop();
+	});
+
+	it("terminates socket after two unanswered pings and stays alive when receipts arrive", async () => {
+		FakeSocket.instances = [];
+		const channel = new WecomChannel({
+			createSocket: url => new FakeSocket(url),
+			pingMs: 25,
+		});
+		await channel.configure({ botId: "bot", secret: "sec" });
+		const starting = channel.start();
+		await new Promise(resolve => setTimeout(resolve, 10));
+		const ws1 = FakeSocket.instances.at(-1)!;
+		const sub1 = JSON.parse(ws1.sent[0] ?? "{}") as { headers?: { req_id?: string } };
+		ws1.emit({ headers: { req_id: sub1.headers?.req_id }, errcode: 0, errmsg: "ok" });
+		await starting;
+
+		// Wait long enough for 3 ticks (ping1, ping2, terminate).
+		await new Promise(resolve => setTimeout(resolve, 110));
+		expect(ws1.terminated).toBe(true);
+		await channel.stop();
+
+		// Now verify receipts keep the socket alive.
+		FakeSocket.instances = [];
+		const alive = new WecomChannel({
+			createSocket: url => new FakeSocket(url),
+			pingMs: 25,
+		});
+		await alive.configure({ botId: "bot", secret: "sec" });
+		const startingAlive = alive.start();
+		await new Promise(resolve => setTimeout(resolve, 10));
+		const ws2 = FakeSocket.instances.at(-1)!;
+		const sub2 = JSON.parse(ws2.sent[0] ?? "{}") as { headers?: { req_id?: string } };
+		ws2.emit({ headers: { req_id: sub2.headers?.req_id }, errcode: 0, errmsg: "ok" });
+		await startingAlive;
+
+		for (let i = 0; i < 4; i++) {
+			await new Promise(resolve => setTimeout(resolve, 30));
+			const ping = ws2.sent
+				.map(raw => JSON.parse(raw) as { cmd?: string; headers?: { req_id?: string } })
+				.filter(f => f.cmd === "ping")
+				.at(-1);
+			if (ping?.headers?.req_id) ws2.emit({ headers: { req_id: ping.headers.req_id }, errcode: 0 });
+		}
+		expect(ws2.terminated).toBe(false);
+		expect(alive.status().state).toBe("connected");
+		await alive.stop();
+	});
+
+	it("validates official WeChat iLink base and media URLs strictly", () => {
+		expect(trustedIlinkBase("https://sz.ilinkai.weixin.qq.com/")).toBe("https://sz.ilinkai.weixin.qq.com");
+		expect(trustedIlinkBase("https://ilinkai.wechat.com:443")).toBe("https://ilinkai.wechat.com:443");
+		expect(trustedIlinkBase("https://evil.example/")).toBeUndefined();
+		expect(trustedIlinkBase("https://ilinkai.weixin.qq.com.evil.com/")).toBeUndefined();
+		expect(trustedIlinkBase("http://ilinkai.weixin.qq.com/")).toBeUndefined();
+		expect(trustedIlinkBase("https://user:pass@ilinkai.weixin.qq.com/")).toBeUndefined();
+		expect(trustedIlinkBase("https://127.0.0.1/.weixin.qq.com")).toBeUndefined();
+		expect(trustedIlinkBase("https://ilinkai.weixin.qq.com/?x=1")).toBeUndefined();
+
+		expect(isTrustedWechatMediaUrl("https://novac2c.cdn.weixin.qq.com/c2c/download?p=1")).toBe(true);
+		expect(isTrustedWechatMediaUrl("https://mmbiz.qpic.cn/foo")).toBe(true);
+		expect(isTrustedWechatMediaUrl("https://evil.example/x.png?r=.weixin.qq.com")).toBe(false);
+		expect(isTrustedWechatMediaUrl("http://novac2c.cdn.weixin.qq.com/c2c/download")).toBe(false);
+	});
+
+	it("ignores untrusted redirect_host/baseurl and adopts valid official baseurl during QR login", async () => {
+		const originalFetch = globalThis.fetch;
+		const originalSetInterval = globalThis.setInterval;
+		const originalClearInterval = globalThis.clearInterval;
+		const hitUrls: string[] = [];
+		const pollFns: (() => void)[] = [];
+		let scenario: "evil" | "official" = "evil";
+		let pollStep = 0;
+
+		globalThis.setInterval = ((fn: () => void, ms?: number) => {
+			if (ms === 3000) {
+				pollFns.push(fn);
+				return { unref: () => {} } as unknown as ReturnType<typeof setInterval>;
+			}
+			return originalSetInterval(fn, ms);
+		}) as typeof setInterval;
+		globalThis.clearInterval = ((id: ReturnType<typeof setInterval>) => {
+			if (id && typeof id === "object" && "unref" in id) return;
+			originalClearInterval(id);
+		}) as typeof clearInterval;
+		globalThis.fetch = (async (url: unknown) => {
+			const u = String(url);
+			hitUrls.push(u);
+			if (u.includes("get_bot_qrcode")) {
+				return new Response(JSON.stringify({ qrcode: "qr-1", qrcode_img_content: "https://weixin.qq.com/q" }), {
+					status: 200,
+				});
+			}
+			if (u.includes("get_qrcode_status")) {
+				pollStep += 1;
+				if (scenario === "evil") {
+					if (pollStep === 1) {
+						return new Response(
+							JSON.stringify({ status: "scaned_but_redirect", redirect_host: "http://evil.test" }),
+							{ status: 200 },
+						);
+					}
+					return new Response(
+						JSON.stringify({
+							status: "confirmed",
+							bot_token: "bt-1",
+							ilink_bot_id: "bot-1",
+							baseurl: "https://evil.test",
+						}),
+						{ status: 200 },
+					);
+				}
+				return new Response(
+					JSON.stringify({
+						status: "confirmed",
+						bot_token: "bt-2",
+						ilink_bot_id: "bot-2",
+						baseurl: "https://sz.ilinkai.weixin.qq.com/",
+					}),
+					{ status: 200 },
+				);
+			}
+			return new Response(JSON.stringify({ ret: 0, msgs: [] }), { status: 200 });
+		}) as typeof fetch;
+
+		try {
+			// Scenario 1: untrusted redirect_host and baseurl must be ignored.
+			const evilCh = new WechatChannel();
+			await evilCh.start();
+			expect(pollFns.length).toBe(1);
+			pollFns[0]?.();
+			await new Promise(resolve => setTimeout(resolve, 15));
+			pollFns[0]?.();
+			await new Promise(resolve => setTimeout(resolve, 30));
+			expect(hitUrls.some(u => u.includes("evil.test"))).toBe(false);
+			expect(hitUrls.some(u => u === "https://ilinkai.weixin.qq.com/ilink/bot/getupdates")).toBe(true);
+			expect(
+				hitUrls
+					.filter(u => u.includes("get_qrcode_status"))
+					.every(u => u.startsWith("https://ilinkai.weixin.qq.com/")),
+			).toBe(true);
+			await evilCh.stop();
+
+			// Scenario 2: valid official baseurl is adopted.
+			hitUrls.length = 0;
+			pollFns.length = 0;
+			pollStep = 0;
+			scenario = "official";
+			const okCh = new WechatChannel();
+			await okCh.start();
+			expect(pollFns.length).toBe(1);
+			pollFns[0]?.();
+			await new Promise(resolve => setTimeout(resolve, 30));
+			expect(hitUrls.some(u => u === "https://sz.ilinkai.weixin.qq.com/ilink/bot/getupdates")).toBe(true);
+			await okCh.stop();
+		} finally {
+			globalThis.fetch = originalFetch;
+			globalThis.setInterval = originalSetInterval;
+			globalThis.clearInterval = originalClearInterval;
 		}
 	});
 });

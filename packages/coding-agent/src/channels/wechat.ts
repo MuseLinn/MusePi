@@ -41,6 +41,59 @@ function parseAesKey(raw: string): Buffer {
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
+const OFFICIAL_WECHAT_HOST_RE = /(^|\.)(wechat|weixin)\.qq\.com$/i;
+const OFFICIAL_WECHAT_COM_RE = /(^|\.)wechat\.com$/i;
+const OFFICIAL_WECHAT_CDN_HOSTS = new Set([
+	"wx.qlogo.cn",
+	"thirdwx.qlogo.cn",
+	"res.wx.qq.com",
+	"mmbiz.qpic.cn",
+	"mmbiz.qlogo.cn",
+]);
+
+function isOfficialWechatHostname(hostname: string): boolean {
+	return OFFICIAL_WECHAT_HOST_RE.test(hostname) || OFFICIAL_WECHAT_COM_RE.test(hostname);
+}
+
+/** Validate a server-supplied iLink API/QR redirect base URL so a compromised
+ *  QR endpoint cannot redirect API traffic or credentials to arbitrary hosts. */
+export function trustedIlinkBase(raw: unknown): string | undefined {
+	if (typeof raw !== "string") return undefined;
+	const trimmed = raw.trim();
+	if (!trimmed || trimmed.includes("?") || trimmed.includes("#")) return undefined;
+	let url: URL;
+	try {
+		url = new URL(trimmed);
+	} catch {
+		return undefined;
+	}
+	if (url.protocol !== "https:") return undefined;
+	if (url.username !== "" || url.password !== "") return undefined;
+	if (url.search !== "" || url.hash !== "") return undefined;
+	if (url.port !== "" && url.port !== "443") return undefined;
+	if (!isOfficialWechatHostname(url.hostname)) return undefined;
+	return trimmed.replace(/\/+$/, "");
+}
+
+/** Validate an inbound media download or outbound CDN upload URL against
+ *  official WeChat/Tencent HTTPS hosts. */
+export function isTrustedWechatMediaUrl(raw: unknown): boolean {
+	if (typeof raw !== "string") return false;
+	const trimmed = raw.trim();
+	if (!trimmed) return false;
+	let url: URL;
+	try {
+		url = new URL(trimmed);
+	} catch {
+		return false;
+	}
+	if (url.protocol !== "https:") return false;
+	if (url.username !== "" || url.password !== "") return false;
+	if (url.port !== "" && url.port !== "443") return false;
+	const hostname = url.hostname.toLowerCase();
+	return isOfficialWechatHostname(hostname) || OFFICIAL_WECHAT_CDN_HOSTS.has(hostname);
+}
+
 /** Sniff PNG/JPEG/GIF/WebP from magic bytes (no mime lib needed). */
 function sniffImageType(buf: Buffer): string {
 	if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "image/png";
@@ -224,9 +277,13 @@ export class WechatChannel implements ChannelAdapter {
 			return;
 		}
 		if (status === "scaned_but_redirect" && data.redirect_host) {
-			this.#qrPollBase = data.redirect_host.startsWith("http")
-				? data.redirect_host
-				: `https://${data.redirect_host}`;
+			const candidate = data.redirect_host.includes("://") ? data.redirect_host : `https://${data.redirect_host}`;
+			const trusted = trustedIlinkBase(candidate);
+			if (trusted) {
+				this.#qrPollBase = trusted;
+			} else {
+				logger.warn("wechat ignored untrusted redirect_host", { redirectHost: data.redirect_host });
+			}
 			this.#detail = "scanned — confirm on the phone";
 			return;
 		}
@@ -252,8 +309,13 @@ export class WechatChannel implements ChannelAdapter {
 		this.#botToken = token;
 		this.#botId = botId;
 		if (!this.#localTokens.includes(token)) this.#localTokens.unshift(token);
-		if (typeof baseurl === "string" && baseurl.startsWith("https://")) {
-			this.#apiBase = baseurl;
+		if (typeof baseurl === "string" && baseurl.trim() !== "") {
+			const trusted = trustedIlinkBase(baseurl);
+			if (trusted) {
+				this.#apiBase = trusted;
+			} else {
+				logger.warn("wechat ignored untrusted baseurl", { baseurl });
+			}
 		}
 		if (!this.#uin) {
 			this.#uin = Buffer.from(String(randomBytes(4).readUInt32BE(0)), "utf-8").toString("base64");
@@ -403,7 +465,7 @@ export class WechatChannel implements ChannelAdapter {
 		media?: { encrypt_query_param?: string; aes_key?: string; full_url?: string };
 	}): Promise<Buffer> {
 		if (img.url) {
-			if (!WechatChannel.ALLOWED_CDN_HOSTS.some(h => img.url!.includes(h))) {
+			if (!isTrustedWechatMediaUrl(img.url)) {
 				throw new Error(`image url host not allowed: ${img.url}`);
 			}
 			const res = await fetch(img.url);
@@ -414,6 +476,9 @@ export class WechatChannel implements ChannelAdapter {
 			throw new Error("image_item has neither url nor media");
 		}
 		const cdnBase = "https://novac2c.cdn.weixin.qq.com/c2c";
+		if (img.media.full_url && !isTrustedWechatMediaUrl(img.media.full_url)) {
+			throw new Error(`cdn url host not allowed: ${img.media.full_url}`);
+		}
 		const url =
 			img.media.full_url ??
 			`${cdnBase}/download?encrypted_query_param=${encodeURIComponent(img.media.encrypt_query_param!)}`;
@@ -510,6 +575,9 @@ export class WechatChannel implements ChannelAdapter {
 		})) as { upload_full_url?: string; upload_param?: string };
 		const uploadUrl = urlResp.upload_full_url?.trim() || urlResp.upload_param;
 		if (!uploadUrl) throw new Error("wechat getuploadurl returned no upload URL");
+		if (!isTrustedWechatMediaUrl(uploadUrl)) {
+			throw new Error(`wechat upload url host not allowed: ${uploadUrl}`);
+		}
 		const cipher = createCipheriv("aes-128-ecb", aeskey, null);
 		const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
 		const res = await fetch(uploadUrl, {

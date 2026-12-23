@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { logger } from "@musepi/pi-utils";
+import WsWebSocket from "ws";
 import { chunkText } from "./chunk";
 import type { ChannelAdapter, ChannelHost, ChannelInboundSink, ChannelSendPayload, ChannelStatus } from "./types";
 
@@ -19,27 +20,73 @@ interface WecomFrame {
 	};
 }
 
+export interface WecomSocketLike {
+	readonly readyState: number;
+	send(data: string): void;
+	close(code?: number, reason?: string): void;
+	terminate?(): void;
+	on?(event: string, listener: (...args: unknown[]) => void): void;
+	onopen?: ((...args: unknown[]) => void) | null;
+	onmessage?: ((event: { data: unknown }) => void) | null;
+	onerror?: ((...args: unknown[]) => void) | null;
+	onclose?: ((...args: unknown[]) => void) | null;
+}
+
+export interface WecomChannelOptions {
+	createSocket?: (url: string) => WecomSocketLike;
+	pingMs?: number;
+	passiveReplyTtlMs?: number;
+	passiveReplyMarginMs?: number;
+	now?: () => number;
+}
+
+interface PassiveReqEntry {
+	reqId: string;
+	receivedAt: number;
+	expiresAt: number;
+}
+
 /** WeCom 智能机器人 over the official WebSocket long connection
- *  (`wss://openws.work.weixin.qq.com`). No public callback URL and no
- *  payload encryption. Inbound `msgid`s are remembered so a redelivery
- *  cannot start a second turn. */
+ *  (`wss://openws.work.weixin.qq.com`). Uses `ws` unconditionally because the
+ *  gateway matches `Connection`/`Upgrade` headers case-sensitively and `ws`
+ *  exposes `terminate()` to clear blackholed sockets. Tracks ping receipts and
+ *  expires passive callback `req_id`s back to active `aibot_send_msg`. */
 export class WecomChannel implements ChannelAdapter {
 	readonly kind = "wecom" as const;
 	static readonly WS_URL = "wss://openws.work.weixin.qq.com";
 	static readonly TEXT_CHUNK = 2000;
 	static readonly PING_MS = 30_000;
+	static readonly HEARTBEAT_MISS_LIMIT = 2;
+	static readonly PASSIVE_REPLY_TTL_MS = 5 * 60_000;
+	static readonly PASSIVE_REPLY_MARGIN_MS = 30_000;
+	static readonly MAX_REPLY_REQS = 1000;
+	readonly #createSocket: (url: string) => WecomSocketLike;
+	readonly #pingMs: number;
+	readonly #passiveReplyTtlMs: number;
+	readonly #passiveReplyMarginMs: number;
+	readonly #now: () => number;
 	#botId = "";
 	#secret = "";
 	#state: ChannelStatus["state"] = "off";
 	#detail: string | undefined;
-	#socket: WebSocket | null = null;
+	#socket: WecomSocketLike | null = null;
+	#socketGen = 0;
 	#pingTimer: ReturnType<typeof setInterval> | null = null;
+	#pendingPings = new Set<string>();
 	#stopped = false;
 	#reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 	#onMessage: ChannelInboundSink | null = null;
 	#seen = new Set<string>();
-	#replyReq = new Map<string, string>();
+	#replyReq = new Map<string, PassiveReqEntry>();
 	#chatIds = new Map<string, string>();
+
+	constructor(options?: WecomChannelOptions) {
+		this.#createSocket = options?.createSocket ?? (url => new WsWebSocket(url) as unknown as WecomSocketLike);
+		this.#pingMs = options?.pingMs ?? WecomChannel.PING_MS;
+		this.#passiveReplyTtlMs = options?.passiveReplyTtlMs ?? WecomChannel.PASSIVE_REPLY_TTL_MS;
+		this.#passiveReplyMarginMs = options?.passiveReplyMarginMs ?? WecomChannel.PASSIVE_REPLY_MARGIN_MS;
+		this.#now = options?.now ?? (() => Date.now());
+	}
 
 	async configure(config: Record<string, unknown>): Promise<void> {
 		this.#botId = typeof config.botId === "string" ? config.botId : "";
@@ -60,11 +107,26 @@ export class WecomChannel implements ChannelAdapter {
 
 	#connect(): Promise<void> {
 		return new Promise((resolve, reject) => {
-			const ws = new WebSocket(WecomChannel.WS_URL);
+			const gen = ++this.#socketGen;
+			this.#stopPing();
+			this.#replyReq.clear();
+			const ws = this.#createSocket(WecomChannel.WS_URL);
 			this.#socket = ws;
 			let handshake = false;
+			let settled = false;
 			const reqId = randomBytes(8).toString("hex");
-			ws.onopen = () => {
+			const settleResolve = () => {
+				if (settled) return;
+				settled = true;
+				resolve();
+			};
+			const settleReject = (err: Error) => {
+				if (settled) return;
+				settled = true;
+				reject(err);
+			};
+			const onOpen = () => {
+				if (this.#socketGen !== gen || this.#socket !== ws) return;
 				ws.send(
 					JSON.stringify({
 						cmd: "aibot_subscribe",
@@ -73,45 +135,94 @@ export class WecomChannel implements ChannelAdapter {
 					}),
 				);
 			};
-			ws.onmessage = event => {
+			const onMessage = (rawData: unknown) => {
+				if (this.#socketGen !== gen || this.#socket !== ws) return;
 				let frame: WecomFrame;
 				try {
-					frame = JSON.parse(String(event.data)) as WecomFrame;
+					frame = JSON.parse(String(rawData)) as WecomFrame;
 				} catch {
 					return;
 				}
-				if (!handshake && frame.headers?.req_id === reqId) {
+				const frameReqId = frame.headers?.req_id;
+				if (!handshake && frameReqId === reqId) {
 					if (frame.errcode && frame.errcode !== 0) {
-						reject(new Error(`wecom subscribe failed: ${frame.errmsg ?? frame.errcode}`));
+						settleReject(new Error(`wecom subscribe failed: ${frame.errmsg ?? frame.errcode}`));
 						ws.close();
 						return;
 					}
 					handshake = true;
 					this.#state = "connected";
 					this.#detail = "connected";
-					this.#startPing();
-					resolve();
+					this.#startPing(gen, ws);
+					settleResolve();
+					return;
+				}
+				if (frameReqId && this.#pendingPings.has(frameReqId)) {
+					this.#pendingPings.clear();
 					return;
 				}
 				if (frame.cmd === "aibot_msg_callback") void this.#handleMessage(frame).catch(() => {});
 			};
-			ws.onerror = () => {
-				if (!handshake) reject(new Error("wecom websocket connection failed"));
+			const onError = () => {
+				if (this.#socketGen !== gen || this.#socket !== ws) return;
+				if (!handshake) settleReject(new Error("wecom websocket connection failed"));
 			};
-			ws.onclose = () => {
+			const onClose = () => {
+				if (this.#socketGen !== gen) return;
 				this.#stopPing();
-				this.#socket = null;
+				this.#replyReq.clear();
+				if (this.#socket === ws) this.#socket = null;
+				if (!handshake) settleReject(new Error("wecom websocket closed before subscribe"));
 				if (!this.#stopped) this.#scheduleReconnect();
 			};
+			if (typeof ws.on === "function") {
+				ws.on("open", onOpen);
+				ws.on("message", data => onMessage(data));
+				ws.on("error", onError);
+				ws.on("close", onClose);
+			} else {
+				ws.onopen = onOpen;
+				ws.onmessage = event => onMessage(event.data);
+				ws.onerror = onError;
+				ws.onclose = onClose;
+			}
 		});
 	}
 
-	#startPing(): void {
+	#terminateSocket(ws: WecomSocketLike): void {
+		try {
+			if (typeof ws.terminate === "function") ws.terminate();
+			else ws.close();
+		} catch {
+			// Best-effort teardown for an already-closed socket.
+		}
+	}
+
+	#startPing(gen: number, ws: WecomSocketLike): void {
 		this.#stopPing();
-		this.#pingTimer = setInterval(() => {
-			this.#send({ cmd: "ping", headers: { req_id: randomBytes(6).toString("hex") } });
-		}, WecomChannel.PING_MS);
-		this.#pingTimer.unref?.();
+		const timer = setInterval(() => {
+			if (this.#stopped || this.#socketGen !== gen || this.#socket !== ws) {
+				clearInterval(timer);
+				return;
+			}
+			if (ws.readyState !== 1 || this.#pendingPings.size >= WecomChannel.HEARTBEAT_MISS_LIMIT) {
+				logger.warn("wecom heartbeat lost, terminating socket and reconnecting", {
+					unansweredPings: this.#pendingPings.size,
+					readyState: ws.readyState,
+				});
+				this.#stopPing();
+				this.#replyReq.clear();
+				this.#socket = null;
+				this.#terminateSocket(ws);
+				if (!this.#stopped) this.#scheduleReconnect();
+				return;
+			}
+			const pingId = randomBytes(6).toString("hex");
+			this.#pendingPings.add(pingId);
+			this.#send({ cmd: "ping", headers: { req_id: pingId } });
+		}, this.#pingMs);
+		timer.unref?.();
+		this.#pingTimer = timer;
 	}
 
 	#stopPing(): void {
@@ -119,6 +230,7 @@ export class WecomChannel implements ChannelAdapter {
 			clearInterval(this.#pingTimer);
 			this.#pingTimer = null;
 		}
+		this.#pendingPings.clear();
 	}
 
 	#scheduleReconnect(): void {
@@ -135,6 +247,32 @@ export class WecomChannel implements ChannelAdapter {
 		this.#reconnectTimer.unref?.();
 	}
 
+	#rememberPassiveReqId(key: string, reqId: string): void {
+		const trimmed = reqId.trim();
+		if (!trimmed) return;
+		const receivedAt = this.#now();
+		const expiresAt = receivedAt + this.#passiveReplyTtlMs - this.#passiveReplyMarginMs;
+		if (expiresAt <= receivedAt) return;
+		this.#replyReq.delete(key);
+		this.#replyReq.set(key, { reqId: trimmed, receivedAt, expiresAt });
+		while (this.#replyReq.size > WecomChannel.MAX_REPLY_REQS) {
+			const oldest = this.#replyReq.keys().next().value;
+			if (oldest === undefined) break;
+			this.#replyReq.delete(oldest);
+		}
+	}
+
+	#activePassiveReqId(to: string): string | undefined {
+		const entry = this.#replyReq.get(to);
+		if (!entry) return undefined;
+		const now = this.#now();
+		if (now < entry.receivedAt || now >= entry.expiresAt) {
+			this.#replyReq.delete(to);
+			return undefined;
+		}
+		return entry.reqId;
+	}
+
 	async #handleMessage(frame: WecomFrame): Promise<void> {
 		const body = frame.body;
 		if (!body) return;
@@ -145,7 +283,7 @@ export class WecomChannel implements ChannelAdapter {
 		}
 		const from = body.chattype === "group" && body.chatid ? body.chatid : (body.from?.userid ?? "");
 		if (!from) return;
-		if (frame.headers?.req_id) this.#replyReq.set(from, frame.headers.req_id);
+		if (frame.headers?.req_id) this.#rememberPassiveReqId(from, frame.headers.req_id);
 		this.#chatIds.set(from, body.chatid ?? from);
 		const text =
 			body.msgtype === "voice"
@@ -165,7 +303,7 @@ export class WecomChannel implements ChannelAdapter {
 		if (this.#state !== "connected") throw new Error("wecom channel not connected");
 		const to = payload.to;
 		if (!to) throw new Error("wecom send needs a target chat id");
-		const reqId = this.#replyReq.get(to);
+		const reqId = this.#activePassiveReqId(to);
 		for (const chunk of chunkText(payload.text, WecomChannel.TEXT_CHUNK)) {
 			if (reqId) {
 				this.#send({
@@ -193,13 +331,19 @@ export class WecomChannel implements ChannelAdapter {
 
 	async stop(): Promise<void> {
 		this.#stopped = true;
+		this.#socketGen += 1;
 		this.#stopPing();
+		this.#replyReq.clear();
 		if (this.#reconnectTimer) {
 			clearTimeout(this.#reconnectTimer);
 			this.#reconnectTimer = null;
 		}
-		this.#socket?.close();
+		const ws = this.#socket;
 		this.#socket = null;
+		if (ws) {
+			if (ws.readyState === 1) ws.close();
+			else this.#terminateSocket(ws);
+		}
 		this.#state = "off";
 		this.#detail = undefined;
 	}
