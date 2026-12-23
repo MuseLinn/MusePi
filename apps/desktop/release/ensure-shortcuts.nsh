@@ -59,16 +59,30 @@
 ; the -Command body uses double quotes only at the PS-string level.
 !macro customCheckAppRunning
   Push $0
-  ; Any process with an executable under $INSTDIR? (exit 0 = found)
-  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "if ((Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith('$INSTDIR', 'CurrentCultureIgnoreCase') }).Count -gt 0) { exit 0 } else { exit 1 }"`
-  Pop $0
-  ${if} $0 == 0
-    ; Graceful close first (allow the app to exit without explicit kill)
-    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith('$INSTDIR', 'CurrentCultureIgnoreCase') } | ForEach-Object { Stop-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue }"`
-    Sleep 1000
-    ; Force-close any that ignored the graceful stop (files in use)
-    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith('$INSTDIR', 'CurrentCultureIgnoreCase') } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
-    Sleep 300
+  Push $1
+  Push $2
+  StrCpy $1 "$INSTDIR"
+  StrCpy $2 $1 1 -1
+  ${if} $2 != "\"
+    StrCpy $1 "$1\"
   ${endif}
+  ; Stop only processes owned by this install directory (ExecutablePath or
+  ; CommandLine referencing $INSTDIR\) — never kill unrelated ~/.musepi/bin
+  ; TUI/CLI daemons. Retry up to 3 rounds so DLL/asar handles release cleanly.
+  StrCpy $2 0
+  ${Do}
+    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "$$p = '$1'; $$procs = @(Get-CimInstance Win32_Process | Where-Object { ($$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, 'CurrentCultureIgnoreCase')) -or ($$_.CommandLine -and $$_.CommandLine.IndexOf($$p, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and $$_.Name -ne 'powershell.exe' -and $$_.Name -ne 'cmd.exe' -and $$_.Name -ne 'MusePiInstallerHost.exe' -and $$_.Name -ne 'MusePiSetup.exe') }); if ($$procs.Count -eq 0) { exit 0 }; $$procs | ForEach-Object { Stop-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 700; $$left = @(Get-CimInstance Win32_Process | Where-Object { ($$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, 'CurrentCultureIgnoreCase')) -or ($$_.CommandLine -and $$_.CommandLine.IndexOf($$p, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and $$_.Name -ne 'powershell.exe' -and $$_.Name -ne 'cmd.exe' -and $$_.Name -ne 'MusePiInstallerHost.exe' -and $$_.Name -ne 'MusePiSetup.exe') }); if ($$left.Count -eq 0) { exit 0 }; $$left | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }; exit 1"`
+    Pop $0
+    ${if} $0 == 0
+      ${ExitDo}
+    ${endif}
+    IntOp $2 $2 + 1
+    ${if} $2 >= 3
+      ${ExitDo}
+    ${endif}
+    Sleep 800
+  ${Loop}
+  Pop $2
+  Pop $1
   Pop $0
 !macroend

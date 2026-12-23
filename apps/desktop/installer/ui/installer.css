@@ -243,6 +243,27 @@ body {
     max-width: 360px;
 }
 
+.install-status {
+    margin-top: 14px;
+    padding: 8px 12px;
+    border-radius: var(--radius-lg);
+    font-size: 12.5px;
+    line-height: 1.45;
+    border: 1px solid color-mix(in oklab, var(--accent) 32%, transparent);
+    background: color-mix(in oklab, var(--accent) 10%, transparent);
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+}
+.install-status[data-relation="downgrade"] {
+    border-color: color-mix(in oklab, var(--warn) 45%, transparent);
+    background: color-mix(in oklab, var(--warn) 12%, transparent);
+}
+.install-status[data-relation="repair"] {
+    border-color: var(--glass-border);
+    background: oklch(1 0 0 / 5%);
+    color: var(--fg-muted);
+}
+
 /* ── 玻璃卡片单选（语言）──────────────────────────────────────────── */
 .langs { margin-top: 24px; display: flex; flex-direction: column; gap: 8px; }
 

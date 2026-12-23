@@ -104,6 +104,7 @@
                 <h2 id="h-location">选择安装位置</h2>
                 <p class="lede">安装到本机后可用桌面快捷方式启动。配置与会话数据单独存放，卸载时保留。</p>
             </div>
+            <div class="install-status" id="install-status" hidden></div>
             <div class="field">
                 <label class="caption" for="path">目标文件夹</label>
                 <div class="pathrow">
@@ -118,6 +119,10 @@
             <label class="checkline">
                 <input type="checkbox" id="chk-startmenu" checked />
                 添加到开始菜单
+            </label>
+            <label class="checkline" id="clean-install-row" hidden>
+                <input type="checkbox" id="chk-clean" />
+                清洁安装（清理旧程序与残留缓存，保留 ~/.musepi 数据）
             </label>
             <div class="footer">
                 <button class="btn btn-ghost" data-back="language">上一步</button>
@@ -192,6 +197,7 @@
             <div class="footer">
                 <button class="btn btn-ghost" data-back="location" id="error-back">返回</button>
                 <button class="btn btn-ghost" id="error-close" hidden>关闭</button>
+                <button class="btn btn-ghost" id="btn-clean-retry" hidden>清洁重装</button>
                 <button class="btn btn-primary" id="btn-retry">重试</button>
             </div>
         </section>

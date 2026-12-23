@@ -90,6 +90,9 @@
       ; 安装前的目标目录体量。宿主用它作增量基线，因此用户选了一个已有内容的
       ; 目录时，"已写入"也只算本次真正写下的部分。
       Call MusePublishBaseline
+      ${If} $MuseCleanInstall == "1"
+        Call MusePerformCleanPrepare
+      ${EndIf}
       ; 在页面创建之前切静默：原生进度页/完成页从此不存在。
       SetSilent silent
     ${ElseIf} $MuseHostDecision == "cancel"
@@ -108,6 +111,7 @@ Var MuseInstallPath
 Var MuseLanguage
 Var MuseDesktopShortcut
 Var MuseStartMenu
+Var MuseCleanInstall
 Var MuseAnswersFile
 Var MuseStatusFile
 Var MuseHostStatusFile
@@ -132,6 +136,7 @@ FunctionEnd
 ; ──────────────────────────────────────────────────────────────────────
 Function MusePrepareHostChannel
   StrCpy $MuseDriven "0"
+  StrCpy $MuseCleanInstall "0"
   StrCpy $MuseHostDecision ""
 
   ; customInit 早于模板自己的插件目录初始化，提取宿主前必须显式创建。
@@ -363,6 +368,8 @@ Function MuseApplyHostAnswers
       StrCpy $MuseDesktopShortcut $4
     ${ElseIf} $3 == "startMenu"
       StrCpy $MuseStartMenu $4
+    ${ElseIf} $3 == "cleanInstall"
+      StrCpy $MuseCleanInstall $4
     ${EndIf}
   ${Loop}
 
@@ -382,6 +389,60 @@ Function MuseApplyHostAnswers
     StrCpy $LANGUAGE 1028
   ${EndIf}
 FunctionEnd
+
+; 清洁安装前先停止占用并清空旧程序目录与待更新安装包缓存（绝不动 ~\.musepi）。
+Function MusePerformCleanPrepare
+  !ifmacrodef customCheckAppRunning
+    !insertmacro customCheckAppRunning
+  !endif
+  ; Guard against wiping an unrelated user folder: only clear $INSTDIR when it
+  ; actually holds an existing MusePi installation (never touches ~\.musepi).
+  ${If} $INSTDIR != ""
+  ${AndIf} ${FileExists} "$INSTDIR\MusePi.exe"
+    RMDir /r "$INSTDIR"
+    CreateDirectory "$INSTDIR"
+  ${ElseIf} $INSTDIR != ""
+  ${AndIf} ${FileExists} "$INSTDIR\Uninstall MusePi.exe"
+    RMDir /r "$INSTDIR"
+    CreateDirectory "$INSTDIR"
+  ${EndIf}
+  ${If} ${FileExists} "$LOCALAPPDATA\@musepidesktop-app-updater\pending\*.*"
+    RMDir /r "$LOCALAPPDATA\@musepidesktop-app-updater\pending"
+  ${EndIf}
+FunctionEnd
+
+; 覆盖 electron-builder 默认 handleUninstallResult 的「弹英文 MessageBox 并 exit 2 死路」：
+; 当旧版本卸载器因文件锁/残损目录返回非零（如 exit 2）时，记录回退标记、重新清理
+; $INSTDIR 下的残留进程并继续覆盖安装，避免把用户卡死在旧版本。
+!macro museHandleUninstallFallback
+  ${If} $R0 != 0
+    Push $R1
+    ${If} $MuseStatusFile != ""
+      FileOpen $R1 "$MuseStatusFile" a
+      ${If} $R1 != ""
+        FileWrite $R1 "uninstallFallback=$R0$\r$\n"
+        FileClose $R1
+      ${EndIf}
+    ${EndIf}
+    Pop $R1
+    DetailPrint "Previous uninstaller exited with $R0; falling back to in-place replacement."
+    !ifmacrodef customCheckAppRunning
+      !insertmacro customCheckAppRunning
+    !endif
+    ${If} $MuseCleanInstall == "1"
+      Call MusePerformCleanPrepare
+    ${EndIf}
+    ClearErrors
+  ${EndIf}
+!macroend
+
+!macro customUnInstallCheck
+  !insertmacro museHandleUninstallFallback
+!macroend
+
+!macro customUnInstallCheckCurrentUser
+  !insertmacro museHandleUninstallFallback
+!macroend
 
 !endif
 
