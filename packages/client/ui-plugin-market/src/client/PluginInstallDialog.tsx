@@ -74,13 +74,25 @@ interface ApplyState {
 
 const MAX_OUTPUT_LINES = 400;
 
+const ARCHIVE_DROP_RE = /\.(?:tgz|tar\.gz|tar|zip)$/i;
+
 /**
- * Archive shapes a drop may carry. A folder is always accepted (it has no
- * extension to match), so the pattern only judges files: these are the archive
- * extensions bun can install from, and a trailing Windows path separator is
- * allowed so a dropped folder matches too.
+ * Check whether a dropped filesystem path is an installable plugin source.
+ * Electron reports dropped directories without a trailing slash, so accept
+ * explicit directories, trailing separators, supported archives, or basenames
+ * without a file extension (ignoring a leading dot like `.plugin`).
  */
-const DROP_ACCEPTED = /(?:\.(?:tgz|tar\.gz|tar|zip)|[\\/])$/i;
+export function isAcceptedPluginDropPath(filePath: string, isDirectory?: boolean): boolean {
+	const trimmed = filePath.trim();
+	if (trimmed === "") return false;
+	if (ARCHIVE_DROP_RE.test(trimmed)) return true;
+	if (isDirectory === true || /[\\/]$/.test(trimmed)) return true;
+	const normalized = trimmed.replace(/\\/g, "/");
+	const base = normalized.slice(normalized.lastIndexOf("/") + 1);
+	if (base === "") return true;
+	const dot = base.lastIndexOf(".");
+	return dot <= 0;
+}
 
 export function PluginInstallDialog({
 	rpc,
@@ -227,6 +239,8 @@ export function PluginInstallDialog({
 			// `getAsFile` rather than `files`: Electron needs the File object itself
 			// to read a filesystem path off it, and the path is not on the transfer.
 			const dropped = item?.getAsFile();
+			const isDir =
+				typeof item?.webkitGetAsEntry === "function" ? item.webkitGetAsEntry()?.isDirectory === true : false;
 			const path = dropped
 				? ((window as unknown as { electronAPI?: ElectronAPI }).electronAPI?.getDroppedFilePath?.(dropped) ?? "")
 				: "";
@@ -239,7 +253,7 @@ export function PluginInstallDialog({
 			// can read; anything else (a .docx, a .png) is refused here so the
 			// person learns it immediately instead of from a package-manager error
 			// about a spec it could not resolve.
-			if (!DROP_ACCEPTED.test(path)) {
+			if (!isAcceptedPluginDropPath(path, isDir)) {
 				setError(t("settings.pluginInstallDropUnsupported"));
 				return;
 			}
