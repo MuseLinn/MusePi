@@ -595,6 +595,9 @@ export function ContextPanel({
 	bot,
 	onBotSaved,
 	renderBotManagePane,
+	botManageTabRequest,
+	onJumpToSessionEntry,
+	onOpenFileInPanel,
 	renderComposer,
 	renderMcpAppPanel,
 }: PanelShellProps): ReactNode {
@@ -2119,9 +2122,12 @@ export function ContextPanel({
 							bot,
 							sessionId: snap?.sessionId,
 							activeTools: snap?.activeTools,
+							tabRequest: botManageTabRequest,
 							onSaved: onBotSaved,
 							onOpenKnowledge: () => onViewChange?.("notes"),
 							onOpenSession,
+							onJumpToTurn: onJumpToSessionEntry,
+							onOpenFileInPanel,
 						})}
 					</FadeScroll>
 				) : (

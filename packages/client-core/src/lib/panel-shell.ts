@@ -24,10 +24,13 @@ export interface BotManagePaneProps {
 	computerEnabled?: boolean;
 	activeTools?: ReadonlyMap<string, { toolCallId: string; toolName: string; partialResult?: unknown }>;
 	approvalWaiting?: boolean;
+	tabRequest?: { tab: "details" | "activity" | "channels" | "library"; nonce: number } | null;
 	onComputerChanged?(enabled: boolean): void;
 	onSaved?(next: BotIdentity): void;
 	onOpenKnowledge?(): void;
 	onOpenSession?(sessionId: string): void;
+	onJumpToTurn?(sessionId: string, entryId: string): void;
+	onOpenFileInPanel?(path: string): void;
 }
 
 export interface PanelShellProps {
@@ -167,6 +170,12 @@ export interface PanelShellProps {
 	 *  still lives with the computer cluster on desktop). Absent renders
 	 *  the unavailable-identity state. */
 	renderBotManagePane?(props: BotManagePaneProps): ReactNode;
+	/** Nonce-bumped request to switch the BotManagePane active tab (e.g. to "activity"). */
+	botManageTabRequest?: BotManagePaneProps["tabRequest"];
+	/** Jump to a specific message inside a bot conversation (current or archived part). */
+	onJumpToSessionEntry?(sessionId: string, entryId: string): void;
+	/** Open a file path inside the right-side Files panel. */
+	onOpenFileInPanel?(path: string): void;
 	/** Desktop composer renderer forwarded to side-session surfaces. Typed
 	 *  loosely on purpose: the concrete props type lives in ui-composer,
 	 *  which client-core cannot depend on (cycle). */

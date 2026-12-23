@@ -4288,25 +4288,375 @@ a.tr-tool-search-title:hover {
 	font-size: 12px;
 }
 
-.presence-detail {
-	/* Own line: it is a child of the wrapping row, so `flex-basis: 100%` pushes
-	 * it under the phrase instead of competing with it for width (which
-	 * squeezed the phrase to "正在…"). */
-	flex: 0 0 100%;
-	width: 100%;
+.presence-badge {
+	flex: 0 0 auto;
+	color: var(--fg-muted);
+	font-size: 12px;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.presence-chevron {
+	flex: 0 0 auto;
+	color: var(--fg-faint);
+	transform: rotate(180deg);
+	transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.presence-chevron[data-open="true"] {
+	transform: rotate(0deg);
+}
+
+@keyframes presence-dot-pulse {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.48;
+		transform: scale(0.86);
+	}
+}
+
+.presence-pop-pulse {
+	flex: 0 0 auto;
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	background: var(--accent);
+	animation: presence-dot-pulse 1800ms ease-in-out infinite;
+}
+
+.presence-pop-pill {
+	flex: 0 0 auto;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: var(--accent-muted);
+	color: var(--accent);
+	font-size: 10.5px;
+	font-weight: 500;
+	line-height: 16px;
+	white-space: nowrap;
+}
+
+.presence-pop-head-left {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.presence-pop-label-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 2px 4px;
+}
+
+.presence-pop-hint {
+	color: var(--fg-faint);
+	font-size: 10.5px;
+	white-space: nowrap;
+}
+
+.presence-pop-gauge {
+	flex: 0 0 auto;
+	width: 56px;
+	height: 4px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
 	overflow: hidden;
-	height: var(--h, 0px);
-	transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.presence-detail-inner {
-	margin-top: 8px;
-	padding: 10px 12px;
+.presence-pop-gauge-fill {
+	display: block;
+	height: 100%;
+	border-radius: var(--radius-full);
+	background: var(--accent);
+}
+
+.presence-pop-gauge-fill--model {
+	background: color-mix(in oklab, var(--fg) 38%, transparent);
+}
+
+.presence-pop-meta--live {
+	font-style: italic;
+}
+
+.presence-pop-tokens {
+	margin-left: auto;
+	color: var(--fg-faint);
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.presence-pop-delta-add {
+	color: var(--ok);
+	font-family: var(--font-mono);
+}
+
+.presence-pop-delta-del {
+	color: var(--err);
+	font-family: var(--font-mono);
+}
+
+/* Upward L2 liquid-glass popover anchored above `.presence-toggle` via MenuPopup.
+ * Surface fill, frost, and edge lighting come solely from `.gui-liquid-glass.gui-pane-regular`
+ * (no custom background wash or diagonal sheen). */
+.presence-popover {
+	min-width: 320px;
+	width: 380px;
+	max-width: min(420px, calc(100vw - 16px));
+	padding: 0;
 	border-radius: var(--radius-xl);
-	background: var(--bg-inset);
 }
 
-/* Rows the host puts inside the detail card (what this turn is running). */
+.presence-popover-inner {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px;
+}
+
+.presence-pop-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 2px 4px;
+}
+
+.presence-pop-title {
+	color: var(--fg);
+	font-size: 12.5px;
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.presence-pop-timer {
+	flex: 0 0 auto;
+	color: var(--fg-faint);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.presence-pop-split {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 0 4px;
+}
+
+.presence-pop-legend {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	color: var(--fg-faint);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.presence-pop-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.presence-pop-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-full);
+	background: var(--fg-faint);
+}
+
+.presence-pop-dot--tools {
+	background: var(--accent);
+}
+
+.presence-pop-dot--model {
+	background: color-mix(in oklab, var(--fg) 45%, transparent);
+}
+
+.presence-pop-section {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.presence-pop-label {
+	padding: 2px 4px;
+	color: var(--fg-faint);
+	font-size: 11px;
+	font-weight: 500;
+}
+
+/* Borderless L3 row (matches .gui-context-item): spacing, weight, and subtle hover fill only. */
+.presence-pop-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 30px;
+	padding: 5px 6px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	font-size: 12.5px;
+	text-align: left;
+	min-width: 0;
+}
+
+button.presence-pop-row {
+	cursor: pointer;
+}
+
+button.presence-pop-row:not(:disabled):hover,
+button.presence-pop-row:not(:disabled):focus-visible {
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+}
+
+button.presence-pop-row:focus-visible {
+	outline: 1.5px solid var(--ring);
+	outline-offset: 1px;
+}
+
+.presence-pop-icon {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: var(--radius-md);
+	background: var(--color-bg-subtle);
+	color: var(--fg-muted);
+}
+
+.presence-pop-main {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.presence-pop-name {
+	color: var(--fg);
+	font-size: 12.5px;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.presence-pop-sub {
+	color: var(--fg-muted);
+	font-size: 11.5px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.presence-pop-meta {
+	flex: 0 0 auto;
+	color: var(--fg-faint);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.presence-pop-stop {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	color: var(--fg-muted);
+	font-size: 11.5px;
+	font-weight: 500;
+	line-height: 1.3;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.presence-pop-stop:not(:disabled):hover,
+.presence-pop-stop:not(:disabled):focus-visible {
+	background: var(--color-danger-soft);
+	color: var(--color-danger);
+}
+
+.presence-pop-stop:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.presence-pop-error {
+	padding: 2px 6px;
+	color: var(--color-danger);
+	font-size: 11.5px;
+}
+
+.presence-pop-summary {
+	padding: 4px 6px;
+	color: var(--fg-muted);
+	font-size: 12px;
+	line-height: 1.45;
+}
+
+.presence-pop-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 6px 4px 2px;
+	border-top: 1px solid var(--border);
+}
+
+.presence-pop-foot-meta {
+	color: var(--fg-faint);
+	font-size: 11.5px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.presence-pop-action {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	margin-left: auto;
+	padding: 3px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--accent);
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.presence-pop-action:not(:disabled):hover,
+.presence-pop-action:not(:disabled):focus-visible {
+	background: var(--accent-muted);
+}
+
+.presence-pop-action:focus-visible {
+	outline: 1.5px solid var(--ring);
+	outline-offset: 1px;
+}
+
+/* Legacy line helpers kept for any external detail callers. */
 .presence-detail-line {
 	display: flex;
 	align-items: baseline;
@@ -4342,8 +4692,10 @@ a.tr-tool-search-title:hover {
 	.presence-band {
 		display: none;
 	}
-	.presence-detail {
+	.presence-chevron,
+	.presence-pop-pulse {
 		transition: none;
+		animation: none;
 	}
 	.presence,
 	.presence-phrase {
@@ -4355,8 +4707,10 @@ a.tr-tool-search-title:hover {
 	display: none;
 }
 
-.gui-motion-off .presence-detail {
+.gui-motion-off .presence-chevron,
+.gui-motion-off .presence-pop-pulse {
 	transition: none;
+	animation: none;
 }
 
 .gui-motion-off .presence,

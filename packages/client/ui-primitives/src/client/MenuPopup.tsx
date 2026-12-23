@@ -1,4 +1,4 @@
-import { useFloatingMenu } from "@musepi/client-ui-primitives";
+import { type MenuSide, useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 
 /** Menu popup mount duration (must match gui-menu-in/-out keyframes). */
@@ -34,6 +34,7 @@ export function MenuPopup({
 	onOpenChange,
 	portal = true,
 	align = "left",
+	side,
 	flipMode,
 	material = true,
 }: {
@@ -48,6 +49,8 @@ export function MenuPopup({
 	portal?: boolean;
 	/** Which edge of the anchor the menu aligns to. */
 	align?: "left" | "right";
+	/** Preferred side relative to the anchor ("top" opens upward first). */
+	side?: MenuSide;
 	/** Vertical flip policy (see useFloatingMenu): "overflow" hangs below
 	 *  the anchor and flips up only on bottom overflow — the select shape. */
 	flipMode?: "roomy" | "overflow";
@@ -55,5 +58,7 @@ export function MenuPopup({
 	 *  only when the content is its own glass pane (getting-started). */
 	material?: boolean;
 }): ReactNode {
-	return useFloatingMenu(open, onOpenChange, { className, align, anchor, flipMode, material }).renderMenu(children);
+	return useFloatingMenu(open, onOpenChange, { className, align, anchor, side, flipMode, material }).renderMenu(
+		children,
+	);
 }

@@ -11402,6 +11402,160 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	font-size: var(--ui-font-size-xs);
 	text-align: center;
 }
+/* Running bot background helpers (`run_subagent`, max 4 concurrent) inside the top Agent Island. */
+@keyframes gui-island-dot-breathe {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.45;
+		transform: scale(0.84);
+	}
+}
+.gui-island-dot[data-tone="accent"],
+.gui-island-helper-dot {
+	background: var(--accent);
+	animation: gui-island-dot-breathe 1800ms ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+	.gui-island-dot[data-tone="accent"],
+	.gui-island-helper-dot {
+		animation: none;
+	}
+}
+.gui-motion-off .gui-island-dot[data-tone="accent"],
+.gui-motion-off .gui-island-helper-dot {
+	animation: none;
+}
+.gui-island-helpers {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.gui-island-helpers-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 2px 2px 5px;
+	border-bottom: 0.5px solid var(--border);
+}
+.gui-island-helpers-title {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+}
+.gui-island-helpers-cap {
+	color: var(--color-text-faint);
+	font-family: var(--font-mono);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+}
+.gui-island-helpers-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.gui-island-helper {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 6px;
+	border-radius: var(--radius-lg);
+	min-width: 0;
+}
+.gui-island-helper:hover {
+	background: color-mix(in oklab, var(--fg) 5%, transparent);
+}
+.gui-island-helper-dot {
+	flex: 0 0 auto;
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+}
+.gui-island-helper-main {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+.gui-island-helper-name {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.gui-island-helper-progress {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.gui-island-helper-stop {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 3px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	cursor: pointer;
+}
+.gui-island-helper-stop:not(:disabled):hover,
+.gui-island-helper-stop:not(:disabled):focus-visible {
+	background: var(--color-danger-soft);
+	color: var(--color-danger);
+}
+.gui-island-helper-stop:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+.gui-island-helper-error {
+	padding: 2px 6px;
+	color: var(--color-danger);
+	font-size: var(--ui-font-size-xs);
+}
+.gui-island-helpers-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 6px 2px 0;
+	border-top: 0.5px solid var(--border);
+}
+.gui-island-helpers-hint {
+	color: var(--color-text-faint);
+	font-size: var(--ui-font-size-xs);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-island-helpers-link {
+	flex: 0 0 auto;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--accent);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	cursor: pointer;
+}
+.gui-island-helpers-link:not(:disabled):hover,
+.gui-island-helpers-link:not(:disabled):focus-visible {
+	background: var(--accent-muted);
+}
 .gui-island-goal-objective {
 	font-size: var(--ui-font-size-sm);
 	line-height: 1.45;

@@ -44,6 +44,7 @@ import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { ChevronLeft, ChevronRight, Pencil, Settings } from "lucide-react";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BotAppearancePicker } from "./appearance";
+import { BotActivityPane } from "./BotActivityPane";
 import { BotAvatarLibrary } from "./BotAvatarLibrary";
 import { BotChannelsPane } from "./BotChannelsPane";
 import { BotComputerPane } from "./BotComputerPane";
@@ -86,6 +87,7 @@ const FACE_IDS: readonly string[] = AVATAR_PRESETS.map(preset => preset.id);
  */
 const TABS = [
 	{ id: "details", labelKey: "agents.botManageTabDetails" },
+	{ id: "activity", labelKey: "agents.botManageTabActivity" },
 	{ id: "channels", labelKey: "agents.botManageTabChannels" },
 	{ id: "library", labelKey: "agents.botManageTabLibrary" },
 ] as const;
@@ -167,10 +169,13 @@ export function BotManagePane({
 	computerEnabled,
 	activeTools,
 	approvalWaiting = false,
+	tabRequest,
 	onComputerChanged,
 	onSaved,
 	onOpenKnowledge,
 	onOpenSession,
+	onJumpToTurn,
+	onOpenFileInPanel,
 }: {
 	rpc: RpcClient;
 	bot: BotIdentity;
@@ -180,6 +185,12 @@ export function BotManagePane({
 	 *  it the chat stays on the archived session, whose still-live agent keeps
 	 *  answering with the previous engine. */
 	onOpenSession?(sessionId: string): void;
+	/** Nonce-bumped request to switch the active tab (e.g. from TailPresence or Agent Island). */
+	tabRequest?: { tab: BotTab; nonce: number } | null;
+	/** Jump to a specific message inside a bot conversation (current or rolled part). */
+	onJumpToTurn?(sessionId: string, entryId: string): void;
+	/** Open an artifact path inside the right-side Files panel. */
+	onOpenFileInPanel?(path: string): void;
 	/** Whether this conversation offers the `computer` tool. Absent means the
 	 *  caller has no computer surface, and the tab says so instead of
 	 *  pretending it is off. */
@@ -202,6 +213,13 @@ export function BotManagePane({
 	const heroRef = useRef<HTMLElement | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [tab, setTab] = useState<BotTab>("details");
+	useEffect(() => {
+		if (!tabRequest) return;
+		setTab(tabRequest.tab);
+		setAppearOpen(false);
+		setComputerOpen(false);
+		setPage({ id: "home" });
+	}, [tabRequest?.nonce, tabRequest?.tab]);
 	const [memoryFileCount, setMemoryFileCount] = useState(0);
 	const [computerOn, setComputerOn] = useState(computerEnabled === true);
 	const [computerWindowOpen, setComputerWindowOpen] = useState(false);
@@ -1526,6 +1544,16 @@ export function BotManagePane({
 							})}
 						</div>
 					)}
+				</div>
+			) : tab === "activity" ? (
+				<div className="bm-tab-body" key="activity">
+					<BotActivityPane
+						rpc={rpc}
+						botId={bot.id}
+						sessionId={sessionId}
+						onJumpToTurn={onJumpToTurn}
+						onOpenFileInPanel={onOpenFileInPanel}
+					/>
 				</div>
 			) : tab === "channels" ? (
 				<div className="bm-tab-body" key="channels">

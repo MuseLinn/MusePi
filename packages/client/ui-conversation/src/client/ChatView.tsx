@@ -42,7 +42,7 @@ import {
 	type CredentialUseRequest,
 } from "@musepi/client-core/src/components/CredentialUseCard";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "@musepi/client-core/src/components/DockCards";
-import { HelperCard, type HelperCardData } from "@musepi/client-core/src/components/HelperCard";
+import type { HelperCardData } from "@musepi/client-core/src/components/HelperCard";
 import {
 	MailConnectCard,
 	type MailConnectOAuthOutcome,
@@ -177,7 +177,6 @@ import {
 	surfaceRequiresSession,
 } from "@musepi/client-core/src/lib/surfaces/registry";
 import { setDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
-import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
 import { transcriptPathIds } from "@musepi/client-core/src/lib/turn-map-path";
 import { type UsePanelTabsResult, usePanelTabs } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
@@ -218,6 +217,7 @@ import {
 	connectionIslandPod,
 	groupGoalIslandPod,
 	groupHoldIslandPod,
+	helpersIslandPod,
 	type IslandMemoryReview,
 	type IslandPendingLearning,
 	type IslandWorkView,
@@ -273,6 +273,11 @@ import {
 	SessionInfoCard,
 	sessionInfoSeat,
 } from "@musepi/client-ui-conversation/src/client/session-info-card";
+import {
+	activeSubagentsOf,
+	BotTailDetail,
+	WorkbenchTailDetail,
+} from "@musepi/client-ui-conversation/src/client/TailPresenceDetail";
 import { TerminalPanel } from "@musepi/client-ui-conversation/src/client/TerminalPanel";
 import { TurnMapCanvas } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { TurnNavigator } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
@@ -1912,30 +1917,99 @@ export function ChatView({
 			? null
 			: t("transcript.activityDate", { date: `${date.getMonth() + 1}/${date.getDate()}` });
 	}, [snap?.entries, nowMs]);
-	/* What this turn is running, for the tail presence's expandable card: the
-	 * counts by family plus the newest running call's own name. Read from the
-	 * same `activeTools` the transcript renders, so the card and the tool rows
-	 * can never disagree about what is in flight. */
-	const tailDetailNode = useMemo(() => {
-		const tools = [...(snap?.activeTools?.values() ?? [])];
-		if (tools.length === 0) return undefined;
-		let files = 0;
-		let commands = 0;
-		for (const tool of tools) {
-			const kind = toolActivityKind(tool.toolName);
-			if (kind === "reading" || kind === "writing") files += 1;
-			else if (kind === "running-commands") commands += 1;
+	/* Dual-mode tail presence collaboration badge & upward L2 glass popover body:
+	 * Workbench gets live trace split bar, active `task` subagents (clicking opens
+	 * the right-side SubagentPanel drawer), recent 5–6 steps piercing `run_code`
+	 * subCalls, and changed-file summary; Bot gets calm assistant phrasing with
+	 * active `run_subagent` helpers, one-click stop, and Activity pane shortcut. */
+	const isBotLane = toolLaneOf(agentRole) === "bot";
+	const [botManageTabRequest, setBotManageTabRequest] = useState<{
+		tab: "details" | "activity" | "channels" | "library";
+		nonce: number;
+	} | null>(null);
+	const botManageTabNonceRef = useRef(0);
+	const openBotActivityPane = useCallback((): void => {
+		botManageTabNonceRef.current += 1;
+		setBotManageTabRequest({ tab: "activity", nonce: botManageTabNonceRef.current });
+		setActiveView("session-agent");
+		if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+	}, [rightPanelOpen, focusMode, onExpandRightPanel]);
+	const runningHelpers = useMemo(() => helperCards.filter(helper => helper.status === "running"), [helperCards]);
+	const activeSubagentCount = useMemo(
+		() => (snap ? activeSubagentsOf(snap.agents, snap.lifecycle).length : 0),
+		[snap],
+	);
+	const currentTurnAnchor = useMemo(() => {
+		const entries = snap?.entries ?? [];
+		for (let i = entries.length - 1; i >= 0; i--) {
+			const entry = entries[i];
+			if (entry?.type === "message" && entry.message.role === "user") {
+				return { index: i, ts: entryStartMs(entry) };
+			}
 		}
-		const newest = tools[tools.length - 1];
+		return null;
+	}, [snap?.entries]);
+	const tailBadgeNode = useMemo(() => {
+		if (isBotLane) {
+			if (runningHelpers.length === 0) return undefined;
+			return t("transcript.presenceHelpersRunning", { count: String(runningHelpers.length) });
+		}
+		if (activeSubagentCount === 0) return undefined;
+		return t("transcript.presenceSubagentsRunning", { count: String(activeSubagentCount) });
+	}, [isBotLane, runningHelpers.length, activeSubagentCount]);
+	/* The transcript derives a round's trace and hands it up; the desktop owns
+	 * the dialog shell, so the shared layer never reaches for a desktop one. */
+	const [turnTrace, setTurnTrace] = useState<TurnTrace | null>(null);
+	const tailDetailNode = useMemo(() => {
+		if (!snap?.working) return undefined;
+		if (isBotLane) {
+			return (
+				<BotTailDetail
+					runningHelpers={runningHelpers}
+					activeTools={snap.activeTools}
+					entries={snap.entries}
+					turnStartIdx={currentTurnAnchor?.index ?? 0}
+					streaming={snap.streaming}
+					paused={snap.state?.paused === true}
+					approvals={snap.approvals.length}
+					readOnly={readOnly}
+					onStopHelper={stopHelper}
+					onOpenActivityPane={openBotActivityPane}
+				/>
+			);
+		}
+		if (currentTurnAnchor === null && snap.activeTools.size === 0) return undefined;
 		return (
-			<>
-				<div className="presence-detail-line">
-					{t("transcript.presenceSteps", { files: String(files), commands: String(commands) })}
-				</div>
-				<div className="presence-detail-line presence-detail-tool">{newest?.toolName}</div>
-			</>
+			<WorkbenchTailDetail
+				entries={snap.entries}
+				activeTools={snap.activeTools}
+				agents={snap.agents}
+				progress={snap.progress}
+				lifecycle={snap.lifecycle}
+				turnStartIdx={currentTurnAnchor?.index ?? 0}
+				turnStartMs={currentTurnAnchor?.ts ?? Date.now()}
+				onOpenAgent={id => {
+					store?.markAgentViewed(id);
+					setPanelAgentId(id);
+					setActiveView("agents");
+					if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+				}}
+				onOpenTrace={setTurnTrace}
+			/>
 		);
-	}, [snap?.activeTools]);
+	}, [
+		snap,
+		isBotLane,
+		runningHelpers,
+		currentTurnAnchor,
+		readOnly,
+		stopHelper,
+		openBotActivityPane,
+		store,
+		rightPanelOpen,
+		focusMode,
+		onExpandRightPanel,
+	]);
 	// Resizable terminal dock (drag the top edge).
 	const [dockHeight, setDockHeight] = useState(176);
 	// Dock side (bottom vs right). The TerminalPanel stays mounted across
@@ -2119,12 +2193,33 @@ export function ChatView({
 			window.removeEventListener("paste", onPaste, true);
 		};
 	}, []);
+	// Pending jump requested from BotActivityPane for a different/archived session part.
+	const pendingPartJumpRef = useRef<{ sessionId: string; entryId: string } | null>(null);
 	// Jump requests (message tree / trajectory / canvas / branch bar): the
 	// Transcript owns window expansion — a jump into the folded window
 	// mounts the target row first, then scrolls + flashes (previously the
 	// raw querySelector missed unmounted rows and fell back to scrollTop 0).
 	const [jumpRequest, setJumpRequest] = useState<{ entryId: string; nonce: number } | null>(null);
 	const jumpNonceRef = useRef(0);
+	useEffect(() => {
+		const pending = pendingPartJumpRef.current;
+		if (!pending || store?.sessionId !== pending.sessionId) return;
+		pendingPartJumpRef.current = null;
+		jumpNonceRef.current += 1;
+		setJumpRequest({ entryId: pending.entryId, nonce: jumpNonceRef.current });
+	}, [store?.sessionId]);
+	const handleJumpToSessionEntry = useCallback(
+		(targetSessionId: string, entryId: string): void => {
+			if (targetSessionId === store?.sessionId) {
+				jumpNonceRef.current += 1;
+				setJumpRequest({ entryId, nonce: jumpNonceRef.current });
+				return;
+			}
+			pendingPartJumpRef.current = { sessionId: targetSessionId, entryId };
+			onOpenSession?.(targetSessionId);
+		},
+		[store?.sessionId, onOpenSession],
+	);
 	// requestJump is defined further down (after loadOlder — the TurnNavigator may
 	// target a turn above the loaded window, so a jump pages older chunks in
 	// first; see the callback below the paging helper).
@@ -2469,9 +2564,6 @@ export function ChatView({
 	// of leaving the user on a tab they just asked to close.
 	const agentInfoTabOpen =
 		activePanelTab?.surface === AGENT_INFO_SURFACE && activePanelTab.target === (store?.sessionId ?? null);
-	/* The transcript derives a round's trace and hands it up; the desktop owns
-	 * the dialog shell, so the shared layer never reaches for a desktop one. */
-	const [turnTrace, setTurnTrace] = useState<TurnTrace | null>(null);
 	const agentInfoExpanded = agentInfoTabOpen && rightPanelOpen && !focusMode;
 	/* The AVATAR is the morph's shared element — not the island.
 	 *
@@ -4012,6 +4104,12 @@ export function ChatView({
 			onAbandon: workId => actOnBotWork("bot.workAbandon", workId),
 			onNudge: nudgeBotWork,
 			onOpenBotChat: botId => void openBotChat(botId),
+		}),
+		helpersIslandPod({
+			helpers: helperCards,
+			readOnly,
+			onStop: stopHelper,
+			onOpenActivity: openBotActivityPane,
 		}),
 		learningIslandPod({
 			items: sessionBotId ? botLearnings : [],
@@ -5753,6 +5851,7 @@ export function ChatView({
 		(snap?.approvals.length ?? 0) +
 		asks.length +
 		runningJobs.length +
+		runningHelpers.length +
 		(todoBoard.hasActive ? 1 : 0) +
 		roomGoalPods.length +
 		pendingWorkQuestions +
@@ -5761,6 +5860,7 @@ export function ChatView({
 	const islandDeckHidden =
 		agentIdentity.status.key === "idle" &&
 		!islandNotice &&
+		runningHelpers.length === 0 &&
 		// A dropped connection is exactly when the deck must stay readable:
 		// the connection pod carries the state and its remedy.
 		(connectionState === undefined || connectionState === "open") &&
@@ -7277,6 +7377,7 @@ export function ChatView({
 																					tintFromText(name.trim() ? name : botId)
 																			: undefined
 																	}
+																	tailBadge={tailBadgeNode}
 																	tailDetail={tailDetailNode}
 																	onOpenTrace={setTurnTrace}
 																	approvals={snap?.approvals.length ?? 0}
@@ -7560,21 +7661,8 @@ export function ChatView({
 											: "gui-composer-wrap gui-composer-wrap--hero flex min-h-0 flex-1 flex-col justify-center"
 								}
 							>
-								{helperCards.length > 0 && (
-									<div className="gui-helper-stack" role="region" aria-label={t("tools.helperRegionLabel")}>
-										{helperCards.map(helper => (
-											<HelperCard
-												key={helper.helperId}
-												helper={helper}
-												onStop={
-													!readOnly && helper.status === "running"
-														? () => stopHelper(helper.helperId)
-														: undefined
-												}
-											/>
-										))}
-									</div>
-								)}
+								{/* Background helpers converge to top Agent Island, TailPresence popover,
+								 * and right-side Activity pane rather than stacking above the composer. */}
 								{/* Jump-back dock (TUI navigateTree parity, 2026-08-25):
 								 * a floating card above the input — shows the target of the
 								 * last 撤回 (non-destructive branchAt leaf move) with an
@@ -7885,6 +7973,11 @@ export function ChatView({
 							rpc={rpc}
 							panelShell={{
 								renderBotManagePane,
+								botManageTabRequest,
+								onJumpToSessionEntry: handleJumpToSessionEntry,
+								onOpenFileInPanel: path => {
+									void openFileInPanel(path, { pin: true });
+								},
 								renderComposer,
 								renderMcpAppPanel,
 								snap,

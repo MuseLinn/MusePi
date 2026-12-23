@@ -15,6 +15,13 @@
 import { t } from "../../i18n/index.js";
 import { type StructuredToolKind, type ToolActivityKind, toolActivityKind } from "../../lib/tool-activity";
 
+/** A lightweight view of a `run_code` nested sub-call for live status piercing. */
+export interface TailSubCallSignal {
+	name: string;
+	running?: boolean;
+	args?: unknown;
+}
+
 /** The facts the presence line reads. `Transcript` owns `working` / `streaming`;
  *  the host supplies `approvals` and `paused` because the transcript itself
  *  does not receive them. */
@@ -26,6 +33,10 @@ export interface TailSignals {
 	toolName?: string | null;
 	/** A structured kind the caller already holds (the transcript's ToolKind). */
 	toolKind?: StructuredToolKind | string | null;
+	/** Streaming partial tool result (used to pierce `run_code` `subCalls`). */
+	partialResult?: unknown;
+	/** Optional pre-extracted `run_code` sub-calls. */
+	subCalls?: readonly TailSubCallSignal[] | null;
 }
 
 export interface LivePhrase {
@@ -61,16 +72,120 @@ function labels(keys: readonly string[]): string[] {
 	return keys.map(key => t(key as Parameters<typeof t>[0]));
 }
 
+const SPECIALIZED_SUBCALL_PHRASES: Readonly<Record<string, { phase: string; keys: readonly string[] }>> = {
+	generateimage: {
+		phase: "subcall:generate-image",
+		keys: ["transcript.phaseGeneratingImage", "transcript.altRefiningImage"],
+	},
+	imagegen: {
+		phase: "subcall:generate-image",
+		keys: ["transcript.phaseGeneratingImage", "transcript.altRefiningImage"],
+	},
+	generatevideo: {
+		phase: "subcall:generate-video",
+		keys: ["transcript.phaseGeneratingVideo", "transcript.altRenderingVideo"],
+	},
+	videogen: {
+		phase: "subcall:generate-video",
+		keys: ["transcript.phaseGeneratingVideo", "transcript.altRenderingVideo"],
+	},
+	widget: {
+		phase: "subcall:widget",
+		keys: ["transcript.phaseBuildingWidget", "transcript.altPreparingView"],
+	},
+	renderwidget: {
+		phase: "subcall:widget",
+		keys: ["transcript.phaseBuildingWidget", "transcript.altPreparingView"],
+	},
+	task: {
+		phase: "subcall:task",
+		keys: ["transcript.phaseDelegatingTask", "transcript.altCoordinatingSubtask"],
+	},
+	runsubagent: {
+		phase: "subcall:task",
+		keys: ["transcript.phaseDelegatingTask", "transcript.altCoordinatingSubtask"],
+	},
+	delegatebot: {
+		phase: "subcall:task",
+		keys: ["transcript.phaseDelegatingTask", "transcript.altCoordinatingSubtask"],
+	},
+	ask: { phase: "awaiting", keys: AWAITING_KEYS },
+	askuser: { phase: "awaiting", keys: AWAITING_KEYS },
+	askuserquestion: { phase: "awaiting", keys: AWAITING_KEYS },
+};
+
+function normalizeKey(name: string | null | undefined): string {
+	return (name ?? "")
+		.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, "")
+		.trim()
+		.toLowerCase()
+		.replace(/[_\-\s]+/g, "");
+}
+
+/** Extract `run_code` sub-calls from explicit signal or streaming `partialResult.details.subCalls`. */
+export function extractLiveSubCalls(signals: Pick<TailSignals, "subCalls" | "partialResult">): TailSubCallSignal[] {
+	const raw =
+		Array.isArray(signals.subCalls) && signals.subCalls.length > 0
+			? signals.subCalls
+			: (() => {
+					const pr = signals.partialResult;
+					if (!pr || typeof pr !== "object") return undefined;
+					const details = (pr as { details?: unknown }).details;
+					if (!details || typeof details !== "object") return undefined;
+					const subCalls = (details as { subCalls?: unknown }).subCalls;
+					return Array.isArray(subCalls) ? subCalls : undefined;
+				})();
+	if (!raw) return [];
+	const out: TailSubCallSignal[] = [];
+	for (const item of raw) {
+		if (!item || typeof item !== "object") continue;
+		const rec = item as { name?: unknown; running?: unknown; args?: unknown };
+		if (typeof rec.name !== "string" || !rec.name.trim()) continue;
+		out.push({
+			name: rec.name.trim(),
+			running: rec.running === true,
+			...(rec.args !== undefined ? { args: rec.args } : {}),
+		});
+	}
+	return out;
+}
+
+/**
+ * When the active tool is `run_code` (PTC) with streaming `subCalls`, pierce
+ * through to the latest running sub-call (falling back to the latest entry)
+ * so the presence line names the actual step instead of generic code execution.
+ */
+function pierceRunCodeSubCall(signals: TailSignals): LivePhrase | null {
+	if (normalizeKey(signals.toolName) !== "runcode") return null;
+	const subs = extractLiveSubCalls(signals);
+	if (subs.length === 0) return null;
+	let chosen: TailSubCallSignal | undefined;
+	for (let i = subs.length - 1; i >= 0; i--) {
+		if (subs[i]!.running) {
+			chosen = subs[i];
+			break;
+		}
+	}
+	chosen ??= subs[subs.length - 1];
+	if (!chosen) return null;
+	const special = SPECIALIZED_SUBCALL_PHRASES[normalizeKey(chosen.name)];
+	if (special) return { phase: special.phase, phrases: labels(special.keys) };
+	const kind = toolActivityKind(chosen.name);
+	return { phase: `tool:${kind}`, phrases: labels(BY_KIND[kind]) };
+}
+
 /**
  * The phase and its phrases. Priority: paused → awaiting an approval →
- * streaming a reply → a running tool → thinking. Each step is the state a
- * person would name first if they glanced at the row.
+ * streaming a reply → a running tool (piercing `run_code` subCalls) → thinking.
+ * Each step is the state a person would name first if they glanced at the row.
  */
 export function livePhraseFor(signals: TailSignals): LivePhrase {
 	if (signals.paused) return { phase: "paused", phrases: labels(PAUSED_KEYS) };
 	if (signals.approvals > 0) return { phase: "awaiting", phrases: labels(AWAITING_KEYS) };
 	if (signals.streaming) return { phase: "reply", phrases: labels(REPLY_KEYS) };
 	if (!signals.working) return { phase: "idle", phrases: labels(IDLE_KEYS) };
+	const pierced = pierceRunCodeSubCall(signals);
+	if (pierced) return pierced;
 	const kind = toolActivityKind(signals.toolName, signals.toolKind);
 	if (kind === "working" && !signals.toolName) {
 		return { phase: "thinking", phrases: labels(BY_KIND.thinking) };

@@ -40,6 +40,26 @@ function fakeHost(botSessions: Record<string, string> = {}, refuse: string[] = [
 }
 
 describe("BotService works", () => {
+	it("aggregates bot activity via bot.activity.list and rejects invalid bot ids", () => {
+		const agentDir = tempAgentDir();
+		const service = new BotService(agentDir);
+		service.upsert({ id: "chief", name: "Chief" });
+		service.upsert({ id: "writer", name: "Writer" });
+		const w = createBotWork({ fromBotId: "chief", toBotId: "writer", task: "Write changelog" }, agentDir, 2_000);
+		updateBotWork(w.id, { status: "done", reply: "Ready" }, agentDir, 3_000);
+
+		const result = service.activityList({ botId: "chief" });
+		expect(result.running).toHaveLength(0);
+		expect(result.items).toHaveLength(1);
+		expect(result.items[0]).toMatchObject({
+			id: `work:${w.id}`,
+			kind: "work",
+			status: "completed",
+			routeLabel: "Chief → Writer",
+		});
+		expect(() => service.activityList({ botId: "../escape" })).toThrow(/^bot\.activity\.list:/);
+	});
+
 	it("lists delegations involving a bot, with names resolved, newest first", () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);

@@ -384,6 +384,7 @@ function extractSnapshotText(content: unknown): string {
  */
 export { snapshotFromJsonl } from "./jsonl-snapshot";
 
+import type { ActivitySessionEntry } from "../bots/activity";
 import { listComputerAccessGrants, revokeComputerAccessGrant } from "../computer/access-store";
 import { ModelsConfigFile } from "../config/models-config";
 import {
@@ -980,6 +981,24 @@ export class DaemonServer {
 					else await agent.prompt(text, { synthetic: true });
 				},
 				listAllRoutines: () => this.#services.get<ScheduleService>("schedule").list().tasks,
+				listAllRoutineRuns: () => this.#services.get<ScheduleService>("schedule").allRuns(),
+				botSessionIds: botId => {
+					const ids = new Set<string>();
+					const primary = this.#host.findBotSession(botId);
+					if (primary) ids.add(primary);
+					for (const row of this.#host.viewStore.list()) {
+						if (row.owner?.kind === "bot" && row.owner.id === botId) ids.add(row.sessionId);
+					}
+					return [...ids];
+				},
+				readSessionEntries: sessionId => {
+					const live = this.#host.get(sessionId);
+					if (live) {
+						return live.agentSession.sessionManager.getEntries() as unknown as ActivitySessionEntry[];
+					}
+					const loaded = this.#host.viewStore.load(sessionId);
+					return (loaded?.entries ?? []) as unknown as ActivitySessionEntry[];
+				},
 				mcpEndpoint: () => this.#botMcpUrl,
 				webhookEndpoint: () => this.#botWebhookUrl,
 				cancelBotWork: workId => this.#host.cancelWorkById(workId),
@@ -9049,6 +9068,16 @@ export class DaemonServer {
 			}
 			case "bot.works": {
 				return this.#services.get<BotService>("bots").works((params ?? {}) as { id?: unknown });
+			}
+			case "bot.activity.list": {
+				return this.#services.get<BotService>("bots").activityList(
+					(params ?? {}) as {
+						botId?: unknown;
+						limit?: unknown;
+						kinds?: unknown;
+						beforeTimestamp?: unknown;
+					},
+				);
 			}
 			case "bot.workCancel": {
 				return this.#services.get<BotService>("bots").workCancel((params ?? {}) as { workId?: unknown });
