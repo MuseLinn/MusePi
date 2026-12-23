@@ -268,7 +268,7 @@ describe("channel registry", () => {
 			factories: { telegram: () => new FakeAdapter("telegram") },
 		});
 		registry.configure("telegram", { token: "secret-bot-token" });
-		expect(statSync(configPath).mode & 0o777).toBe(0o600);
+		if (process.platform !== "win32") expect(statSync(configPath).mode & 0o777).toBe(0o600);
 	});
 
 	it("persists botId ownership across configure/start and clears it on unlink", async () => {
@@ -316,7 +316,7 @@ describe("channel binding persistence", () => {
 		const dir = mkdtempSync(join(tmpdir(), "musepi-channel-bindings-"));
 		const path = join(dir, "channel-bindings.json");
 		saveChannelBindings(path, { bindings: { "telegram:u-1": "s1" } });
-		expect(statSync(path).mode & 0o777).toBe(0o600);
+		if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
 	});
 });
 
@@ -771,6 +771,8 @@ describe("channel access policy", () => {
 		expect(access.decide("telegram", "owner-1", { senderId: "owner-1", chatType: "dm" }).action).toBe("allow");
 		expect(access.decide("discord", "anyone", { senderId: "anyone", chatType: "dm" }).action).toBe("allow");
 		access.decide("wechat", "new-user", { senderId: "new-user", chatType: "dm" });
-		expect(statSync(join(dir, "channel-pairing.json")).mode & 0o777).toBe(0o600);
+		if (process.platform !== "win32") {
+			expect(statSync(join(dir, "channel-pairing.json")).mode & 0o777).toBe(0o600);
+		}
 	});
 });

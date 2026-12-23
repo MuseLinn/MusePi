@@ -4,12 +4,35 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 新功能
+
+- **IM 通道默认启用机主配对与发送者白名单**：未知私聊发送者只会收到一次性配对码，须在 Bot 渠道页批准后才能驱动本机会话；群聊默认要求 @机器人；可在通道配置里填写 `allowFrom`，或把 `dmMode` 设为 `allowlist` / `open` / `disabled`。
+  - EN: IM channels now default to owner pairing and a sender allowlist: an unknown DM sender only receives a one-time pairing code and cannot drive a local session until the owner approves it on the bot Channels pane; group chats require an @mention by default; channel config accepts `allowFrom`, or `dmMode` of `allowlist` / `open` / `disabled`.
+
+### 改进
+
+- **分支列表、提交身份与切换分支不再卡住守护进程**：`git.branches`、`git.identity`、`git.checkout` 以及提交前读取本地身份改为异步 git 调用，侧栏与设置页在慢磁盘或网络文件系统上刷新时，其它会话的 RPC 仍能继续处理。git 读/写完成后立即清掉超时杀进程计时器，避免短时间内堆积大量空转定时器。
+  - EN: Branch lists, commit identity, and branch switches no longer stall the daemon: `git.branches`, `git.identity`, `git.checkout`, and the local identity reads before commit now spawn git asynchronously, so other sessions keep handling RPCs while the sidebar or Git settings refresh on a slow disk or network filesystem. Kill-guard timers are cleared as soon as each git process exits, so a burst of git RPCs no longer leaves a pile of idle timeouts.
+- **长列表只挂载可见窗口**：PR/议题看板、工作区变更列表和对端文件树在条目很多时只渲染视口附近的行，滚动时再补上后续行，避免一次挂上成百上千个节点。
+  - EN: Long lists mount only the visible window: the PR/issue board, workspace changes list, and peer file tree render the rows near the viewport and fill in later rows while scrolling, so a large board no longer mounts hundreds of nodes at once.
+- **回合差异快照一次读完全部变更文件**：整树对比改为对每个修订跑一次 `git cat-file --batch`，不再为每个文件单独 `git show`。
+  - EN: Turn diff snapshots read every changed blob in one `git cat-file --batch` per revision, instead of spawning `git show` once per file.
+
 ### 修复
 
-- **桌面窗口不再把伪装成本机的外部地址留在应用内**：主窗口只把真正的 localhost / 127.0.0.1 页面留在应用内，其它 http(s) 地址改由系统浏览器打开；本机 daemon 连接会拒绝来自外部网页的请求；GitHub Runner 安装会拒绝非 https 的 token 地址（本机 http 除外）以及会改写 workflow 的 secret 名；滚动条皮肤导入不再跟随逃出解压目录的符号链接。
-  - EN: Desktop windows no longer keep disguised local addresses inside the app: the main window keeps only real localhost / 127.0.0.1 pages in-app and opens other http(s) URLs in the system browser; local daemon connections reject requests from foreign web pages; GitHub runner install rejects non-https token URLs (except localhost http) and secret names that would rewrite the workflow; scrollbar skin import no longer follows symlinks that escape the extract directory.
+- **桌面窗口不再把伪装成本机的外部地址留在应用内**：主窗口只把真正的 localhost / 127.0.0.1 页面留在应用内，其它 http(s) 地址改由系统浏览器打开；本机 daemon 连接会拒绝来自外部网页的请求；GitHub Runner 安装会拒绝非 https 的 token 地址以及会改写 workflow 的 secret 名；滚动条皮肤导入不再跟随逃出解压目录的符号链接。
+  - EN: Desktop windows no longer keep disguised local addresses inside the app: the main window keeps only real localhost / 127.0.0.1 pages in-app and opens other http(s) URLs in the system browser; local daemon connections reject requests from foreign web pages; GitHub runner install rejects non-https token URLs and secret names that would rewrite the workflow; scrollbar skin import no longer follows symlinks that escape the extract directory.
 - **本机界面连接 daemon 需要本次启动令牌**：桌面壳从仅本用户可读的 `ws.token` 读取令牌再连 WebSocket；扩展产物服务只向本机页面回显 Origin；Markdown 本地图片只读取工作区、数据目录或你刚选过的路径。
   - EN: Local GUI connections to the daemon now require the boot token: the desktop shell reads the user-only `ws.token` before opening the WebSocket; the extension artifact server reflects Origin only for local pages; Markdown local images are read only from the workspace, the data directory, or a path you just picked.
+- **检出 PR 工作树时不再写到仓库外，切换项目后工作区不再显示过期结果**：检出 GitHub PR 到本地工作树时，目标目录必须落在当前仓库内；若只能以 detached HEAD 检出，界面不再显示一个并未签出的分支名。GitHub OIDC 令牌交换会拒绝非法仓库名。切换会话或项目后，工作区面板和 GitHub Runner 卡片会丢掉迟到的旧结果。
+  - EN: Checking out a pull request worktree stays inside the repository, and switching projects no longer shows stale workspace results: the worktree target must resolve inside the current repository, a detached fallback no longer reports a branch that was not checked out, GitHub OIDC token exchange rejects illegal repository names, and the workspace panel plus GitHub Runner card drop late results after a session or project switch.
+- **展开桌宠消息卡片时控件留在窗口内，安装 GitHub Runner 时拒绝非 https 令牌地址**：展开气泡列表的过程中，窗口按当前可见高度留出边距，卡片和按钮不再画出窗口底边。写入工作流的令牌交换地址必须是不含空白或引号的 https URL。
+  - EN: Expanding pet message cards keeps the controls inside the window, and GitHub Runner setup rejects a non-https token URL: while the bubble list expands, the window follows the painted stack height with its padding, so cards and buttons stay inside the bottom edge, and a workflow token URL must be an https URL without whitespace or quotes.
+- **IM 通道入站去重、自回声丢弃与凭据文件权限**：同一 `message_id` 的平台重投不再二次驱动会话；`fromSelf` 消息不再进入命令路由；微信通道现在把 `messageId`/`senderId` 交给处理器；Telegram 启动先 `getMe` 校验 token，失败不再显示已连接；Discord 文本发送遇到 429 会按 `retry_after` 重试；飞书入站图片改走消息资源下载接口；`channels.json` 与 `channel-bindings.json` 以 `0600` 落盘。
+  - EN: IM channel inbound dedupe, self-echo drop, and credential file mode: a redelivered `message_id` no longer starts a second turn; `fromSelf` messages no longer enter command routing; the WeChat adapter now forwards `messageId`/`senderId` to the handler; Telegram start validates the token with `getMe` and no longer reports connected on failure; Discord JSON sends retry HTTP 429 using `retry_after`; Feishu inbound images download through the message-resource API; `channels.json` and `channel-bindings.json` are written mode `0600`.
+- **华为负一屏改为官方生产推送协议并标明仅推送**：默认地址改为 `hiboard-claw-drcn.ai.dbankcloud.cn` 的 today-task 上传接口，鉴权改为请求体里的 `authCode`，不再默认打到 `hwcloudtest.cn` 测试域，也不再要求旧的 `apiKey`/`uid` 请求头；渠道元数据将该通道标为单向推送，而不是双向聊天。
+  - EN: Huawei Today now uses the official production push protocol and is marked push-only: the default URL is the today-task upload endpoint on `hiboard-claw-drcn.ai.dbankcloud.cn`, auth is the `authCode` in the JSON body, the `hwcloudtest.cn` test host is no longer the default, legacy `apiKey`/`uid` headers are gone, and channel metadata labels the adapter as one-way push rather than bidirectional chat.
+
 ## [0.8.5-beta.3] - 2026-12-23
 
 ### 新功能
@@ -21,29 +44,6 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 - **打包版左栏插件消失、主机模块导出缺失与更新器缓存/说明显示**：`extensions.list` 轻量轮询改为保留匹配版本的导航与插槽元数据，防止打包版桌面端左栏插件在轮询后消失；补齐 `@musepi/pi-coding-agent/*` 缺失导出并加入 `stage-desktop-daemon.ts` 导出校验门禁，避免重复挂载 `scope: "host"` 插件；更新器改用按 URL 分键的清单缓存并在切换通道时清理缓存与旧状态，更新说明改为有界滚动容器避免被 `line-clamp` 截断。同时包含 PR #67 的 Windows 安装器升级修复（避免旧文件卸载返回码 `2` 卡死、版本检测与清洁安装选项）。
   - EN: Packaged left-rail plugins, missing host exports, and updater cache/notes fixes: preserved version-matched nav and slot metadata across lightweight `extensions.list` polls so packaged left-rail plugins no longer vanish; added missing `@musepi/pi-coding-agent/*` exports with a release gate in `stage-desktop-daemon.ts` and skipped redundant `scope: "host"` plugin mounts; keyed the updater manifest cache by URL and cleared stale state on channel switches, and rendered update notes in a bounded scrollable container instead of clamping. Also ships the PR #67 Windows installer recovery fixes (preventing exit-code-`2` uninstall dead-ends, version detection, and clean-install option).
-- **检出 PR 工作树时不再写到仓库外，切换项目后工作区不再显示过期结果**：检出 GitHub PR 到本地工作树时，目标目录必须落在当前仓库内；若只能以 detached HEAD 检出，界面不再显示一个并未签出的分支名。GitHub OIDC 令牌交换会拒绝非法仓库名。切换会话或项目后，工作区面板和 GitHub Runner 卡片会丢掉迟到的旧结果。
-  - EN: Checking out a pull request worktree stays inside the repository, and switching projects no longer shows stale workspace results: the worktree target must resolve inside the current repository, a detached fallback no longer reports a branch that was not checked out, GitHub OIDC token exchange rejects illegal repository names, and the workspace panel plus GitHub Runner card drop late results after a session or project switch.
-- **展开桌宠消息卡片时控件留在窗口内，安装 GitHub Runner 时拒绝非 https 令牌地址**：展开气泡列表的过程中，窗口按当前可见高度留出边距，卡片和按钮不再画出窗口底边。写入工作流的令牌交换地址必须是不含空白或引号的 https URL。
-  - EN: Expanding pet message cards keeps the controls inside the window, and GitHub Runner setup rejects a non-https token URL: while the bubble list expands, the window follows the painted stack height with its padding, so cards and buttons stay inside the bottom edge, and a workflow token URL must be an https URL without whitespace or quotes.
-### 改进
-
-- **分支列表、提交身份与切换分支不再卡住守护进程**：`git.branches`、`git.identity`、`git.checkout` 以及提交前读取本地身份改为异步 git 调用，侧栏与设置页在慢磁盘或网络文件系统上刷新时，其它会话的 RPC 仍能继续处理。git 读/写完成后立即清掉超时杀进程计时器，避免短时间内堆积大量空转定时器。
-  - EN: Branch lists, commit identity, and branch switches no longer stall the daemon: `git.branches`, `git.identity`, `git.checkout`, and the local identity reads before commit now spawn git asynchronously, so other sessions keep handling RPCs while the sidebar or Git settings refresh on a slow disk or network filesystem. Kill-guard timers are cleared as soon as each git process exits, so a burst of git RPCs no longer leaves a pile of idle timeouts.
-- **长列表只挂载可见窗口**：PR/议题看板、工作区变更列表和对端文件树在条目很多时只渲染视口附近的行，滚动时再补上后续行，避免一次挂上成百上千个节点。
-  - EN: Long lists mount only the visible window: the PR/issue board, workspace changes list, and peer file tree render the rows near the viewport and fill in later rows while scrolling, so a large board no longer mounts hundreds of nodes at once.
-- **回合差异快照一次读完全部变更文件**：整树对比改为对每个修订跑一次 `git cat-file --batch`，不再为每个文件单独 `git show`。
-  - EN: Turn diff snapshots read every changed blob in one `git cat-file --batch` per revision, instead of spawning `git show` once per file.
-### 新功能
-
-- **IM 通道默认启用机主配对与发送者白名单**：未知私聊发送者只会收到一次性配对码，须在 Bot 渠道页批准后才能驱动本机会话；群聊默认要求 @机器人；可在通道配置里填写 `allowFrom`，或把 `dmMode` 设为 `allowlist` / `open` / `disabled`。
-  - EN: IM channels now default to owner pairing and a sender allowlist: an unknown DM sender only receives a one-time pairing code and cannot drive a local session until the owner approves it on the bot Channels pane; group chats require an @mention by default; channel config accepts `allowFrom`, or `dmMode` of `allowlist` / `open` / `disabled`.
-
-### 修复
-
-- **IM 通道入站去重、自回声丢弃与凭据文件权限**：同一 `message_id` 的平台重投不再二次驱动会话；`fromSelf` 消息不再进入命令路由；微信通道现在把 `messageId`/`senderId` 交给处理器；Telegram 启动先 `getMe` 校验 token，失败不再显示已连接；Discord 文本发送遇到 429 会按 `retry_after` 重试；飞书入站图片改走消息资源下载接口；`channels.json` 与 `channel-bindings.json` 以 `0600` 落盘。
-  - EN: IM channel inbound dedupe, self-echo drop, and credential file mode: a redelivered `message_id` no longer starts a second turn; `fromSelf` messages no longer enter command routing; the WeChat adapter now forwards `messageId`/`senderId` to the handler; Telegram start validates the token with `getMe` and no longer reports connected on failure; Discord JSON sends retry HTTP 429 using `retry_after`; Feishu inbound images download through the message-resource API; `channels.json` and `channel-bindings.json` are written mode `0600`.
-- **华为负一屏改为官方生产推送协议并标明仅推送**：默认地址改为 `hiboard-claw-drcn.ai.dbankcloud.cn` 的 today-task 上传接口，鉴权改为请求体里的 `authCode`，不再默认打到 `hwcloudtest.cn` 测试域，也不再要求旧的 `apiKey`/`uid` 请求头；渠道元数据将该通道标为单向推送，而不是双向聊天。
-  - EN: Huawei Today now uses the official production push protocol and is marked push-only: the default URL is the today-task upload endpoint on `hiboard-claw-drcn.ai.dbankcloud.cn`, auth is the `authCode` in the JSON body, the `hwcloudtest.cn` test host is no longer the default, legacy `apiKey`/`uid` headers are gone, and channel metadata labels the adapter as one-way push rather than bidirectional chat.
 
 ## [0.8.5-beta.2] - 2026-12-23
 

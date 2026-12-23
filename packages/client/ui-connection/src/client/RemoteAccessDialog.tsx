@@ -92,6 +92,13 @@ interface ChannelInfo {
 	config: Record<string, unknown>;
 }
 
+interface PairingRequest {
+	kind: string;
+	senderId: string;
+	code: string;
+	expiresAt: number;
+}
+
 interface ChannelPlugin {
 	kind: string;
 	label: string;
@@ -203,6 +210,7 @@ export function RemoteAccessDialog({
 	const [now, setNow] = useState(() => Date.now());
 	const [copiedView, setCopiedView] = useState(false);
 	const [channels, setChannels] = useState<ChannelInfo[] | null>(null);
+	const [pairing, setPairing] = useState<PairingRequest[]>([]);
 	const [channelsError, setChannelsError] = useState(false);
 	const [expandedKind, setExpandedKind] = useState<string | null>(null);
 	const [configDraft, setConfigDraft] = useState<Record<string, string>>({});
@@ -234,8 +242,12 @@ export function RemoteAccessDialog({
 	const refreshChannels = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
 		try {
-			const list = await rpc.request<ChannelInfo[]>("channels.list", {});
+			const [list, pending] = await Promise.all([
+				rpc.request<ChannelInfo[]>("channels.list", {}),
+				rpc.request<PairingRequest[]>("channels.pairing.list", {}).catch(() => []),
+			]);
 			setChannels(list);
+			setPairing(Array.isArray(pending) ? pending : []);
 			setChannelsError(false);
 		} catch {
 			setChannelsError(true);
@@ -1640,6 +1652,27 @@ export function RemoteAccessDialog({
 								<span>{t("settings.channelsMovedToBotHint")}</span>
 							</div>
 							<div className="gui-collab-channels">
+								{pairing.length > 0 ? (
+									<div className="gui-collab-channel-message">
+										<strong>{t("Pending IM pairing")}</strong>
+										{pairing.map(item => (
+											<p key={`${item.kind}:${item.code}`}>
+												{item.kind} · {item.senderId} · {item.code}{" "}
+												<button
+													type="button"
+													className="gui-btn gui-btn-sm"
+													onClick={() =>
+														void rpc
+															?.request("channels.pairing.approve", { kind: item.kind, code: item.code })
+															.then(() => refreshChannels())
+													}
+												>
+													{t("Approve pairing")}
+												</button>
+											</p>
+										))}
+									</div>
+								) : null}
 								{channelsError ? (
 									<div className="gui-collab-channel-message" role="alert">
 										<Icon name="error-warning" className="h-4 w-4" />
