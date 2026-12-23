@@ -632,6 +632,7 @@ import {
 	mailSendRequestPayload,
 	oneTimeCodeRequestPayload,
 	type PendingApproval,
+	type PendingSecret,
 	secretProxyApprovalPayload,
 	secretRequestPayload,
 } from "./approval-bridge";
@@ -1959,6 +1960,11 @@ export class DaemonSessionHost {
 	/** Agent turn started (agent_start) — DaemonServer cancels a pending
 	 *  after-idle memory review for this session's workspace. */
 	onAgentStart: ((live: LiveSession) => void) | null = null;
+	/** Tool approval lifecycle hooks — DaemonServer forwards pending prompts to
+	 *  any IM peers bound to the session so phone users can reply 1/2. */
+	onApprovalRequest: ((live: LiveSession, record: PendingApproval) => void) | null = null;
+	onApprovalResolved: ((live: LiveSession, requestId: string, approved: boolean) => void) | null = null;
+	onSecretRequest: ((live: LiveSession, record: PendingSecret) => void) | null = null;
 	constructor(options: DaemonOptions = {}) {
 		this.#options = options;
 		this.#liveBudgetPolicy = normalizeLiveBudgetPolicy(options.liveBudget?.policy);
@@ -6433,6 +6439,7 @@ export class DaemonSessionHost {
 						// subscriber socket died; removed on close
 					}
 				}
+				this.onApprovalRequest?.(live, record);
 			},
 			record => {
 				// ask tool questions / custom input (TUI ask parity): push the
@@ -6461,6 +6468,7 @@ export class DaemonSessionHost {
 						// subscriber socket died; removed on close
 					}
 				}
+				this.onApprovalResolved?.(live, requestId, approved);
 			},
 			requestId => {
 				for (const send of live.subscribers.values()) {
@@ -6482,6 +6490,7 @@ export class DaemonSessionHost {
 							// subscriber socket died; removed on close
 						}
 					}
+					this.onSecretRequest?.(live, record);
 				},
 				onSecretResolved: requestId => {
 					for (const send of live.subscribers.values()) {
@@ -6974,6 +6983,7 @@ export class DaemonSessionHost {
 						// subscriber socket died; removed on close
 					}
 				}
+				this.onApprovalRequest?.(live, record);
 			},
 			// Broadcast a wire event (journal + materialized view + subscribers)
 			// without touching agent state. Used by RPC paths whose side effects
@@ -9760,6 +9770,16 @@ export class DaemonSessionHost {
 	 *  #options.cwd 未设置时由 FileService 落到 homedir）。 */
 	get workspaceFallbackCwd(): string | undefined {
 		return this.#options.cwd;
+	}
+
+	/** Resolve a pending tool approval from an IM reply. Returns false if the
+	 *  session or request is already gone/settled. */
+	resolveToolApproval(sessionId: string, requestId: string, approved: boolean): boolean {
+		const live = this.#sessions.get(sessionId);
+		const record = live?.approvals.pending.get(requestId);
+		if (!record) return false;
+		record.resolve(approved);
+		return true;
 	}
 
 	/** Replay recently settled cards to a connection that may have fetched the

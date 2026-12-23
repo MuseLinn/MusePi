@@ -1,9 +1,15 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { QrCode } from "@musepi/client-core/src/lib/qrcode";
-import { channelStateText } from "@musepi/client-core/src/lib/remote-access";
-import { ChannelBrandIcon, Icon } from "@musepi/client-ui-primitives";
+import {
+	channelDetailKey,
+	channelStateText,
+	FEISHU_PERMISSIONS_JSON,
+	shortSenderId,
+} from "@musepi/client-core/src/lib/remote-access";
+import { ChannelBrandIcon, Disclosure, Icon } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 interface ChannelInfo {
@@ -89,6 +95,8 @@ export function BotChannelsPane({
 	const [configDraft, setConfigDraft] = useState<Record<string, string>>({});
 	const [startErrors, setStartErrors] = useState<Record<string, string>>({});
 	const [busyKind, setBusyKind] = useState<string | null>(null);
+	const [pinDraft, setPinDraft] = useState("");
+	const [copiedScopes, setCopiedScopes] = useState(false);
 
 	const refresh = useCallback(async (): Promise<void> => {
 		try {
@@ -248,30 +256,83 @@ export function BotChannelsPane({
 		}
 	};
 
+	const submitWechatPin = async (): Promise<void> => {
+		const code = pinDraft.trim();
+		if (!code || busyKind) return;
+		setBusyKind("wechat");
+		try {
+			await rpc.request("channels.configure", { kind: "wechat", config: { verifyCode: code }, botId });
+			setPinDraft("");
+		} catch (err) {
+			setStartErrors(prev => ({ ...prev, wechat: err instanceof Error ? err.message : String(err) }));
+		} finally {
+			await refresh();
+			setBusyKind(null);
+		}
+	};
+
+	const copyFeishuScopes = async (): Promise<void> => {
+		try {
+			await navigator.clipboard.writeText(FEISHU_PERMISSIONS_JSON);
+			setCopiedScopes(true);
+			window.setTimeout(() => setCopiedScopes(false), 1800);
+		} catch {
+			// clipboard blocked
+		}
+	};
+
+	const pairingAction = async (kind: string, code: string, action: "approve" | "reject"): Promise<void> => {
+		try {
+			await rpc.request(action === "approve" ? "channels.pairing.approve" : "channels.pairing.reject", {
+				kind,
+				code,
+			});
+		} finally {
+			await refresh();
+		}
+	};
+
 	return (
 		<div className="flex flex-col gap-3 px-1 py-1" data-bot-channels-pane="">
 			<p className="text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
 				{t("agents.botChannelsDesc", { name: botName })}
 			</p>
 			{pairing.length > 0 ? (
-				<div className="gui-collab-channel-message">
-					<strong>{t("Pending IM pairing")}</strong>
-					{pairing.map(item => (
-						<p key={`${item.kind}:${item.code}`}>
-							{item.kind} · {item.senderId} · {item.code}{" "}
-							<button
-								type="button"
-								className="gui-btn gui-btn-sm"
-								onClick={() =>
-									void rpc
-										.request("channels.pairing.approve", { kind: item.kind, code: item.code })
-										.then(() => refresh())
-								}
-							>
-								{t("Approve pairing")}
-							</button>
-						</p>
-					))}
+				<div className="gui-im-pairing-card">
+					<div className="gui-im-pairing-head">
+						<Icon name="shield-keyhole" className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+						<span>{t("settings.imPairingTitle")}</span>
+						<span className="gui-im-pairing-count">{pairing.length}</span>
+					</div>
+					<div className="gui-im-pairing-list">
+						{pairing.map(item => (
+							<div key={`${item.kind}:${item.code}`} className="gui-im-pairing-item">
+								<div className="gui-im-pairing-meta">
+									<ChannelBrandIcon kind={item.kind} />
+									<span className="gui-im-pairing-sender" title={`${item.kind} · ${item.senderId}`}>
+										{CHANNEL_NAMES[item.kind] ?? item.kind} · {shortSenderId(item.senderId)}
+									</span>
+									<span className="gui-im-pairing-code">{item.code}</span>
+								</div>
+								<div className="gui-im-pairing-actions">
+									<button
+										type="button"
+										className="gui-btn gui-btn-sm"
+										onClick={() => void pairingAction(item.kind, item.code, "reject")}
+									>
+										{t("settings.imPairingReject")}
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary gui-btn-sm"
+										onClick={() => void pairingAction(item.kind, item.code, "approve")}
+									>
+										{t("settings.imPairingApprove")}
+									</button>
+								</div>
+							</div>
+						))}
+					</div>
 				</div>
 			) : null}
 			{error ? (
@@ -308,16 +369,22 @@ export function BotChannelsPane({
 						const waitingScan = c.state === "waiting_scan";
 						const busy = busyKind === c.kind;
 						const stateKind = channelStateText(c.state, c.detail);
+						const detailKey = channelDetailKey(c.detail);
+						const localizedDetail = detailKey ? t(detailKey) : c.detail;
 						const baseState =
 							stateKind === "connected"
-								? (c.detail ?? t("settings.connected"))
+								? (localizedDetail ?? t("settings.connected"))
 								: stateKind === "connecting"
-									? (c.detail ?? t("settings.connecting"))
+									? (localizedDetail ?? t("settings.connecting"))
 									: stateKind === "waiting"
-										? (c.detail ?? t("settings.waitingForScan"))
+										? (localizedDetail ?? t("settings.waitingForScan"))
 										: stateKind === "detail"
-											? c.detail
+											? localizedDetail
 											: t("settings.notConnected");
+						const requiredFields = fields?.filter(f => !f.optional) ?? [];
+						const optionalFields = fields?.filter(f => f.optional) ?? [];
+						const needsPin = c.kind === "wechat" && Boolean(c.config?.needsVerifyCode);
+						const isFeishuLike = c.kind === "feishu" || c.kind === "lark";
 						const ownershipSuffix = ownedHere
 							? t("agents.botChannelBoundHere")
 							: ownedElsewhere
@@ -403,7 +470,27 @@ export function BotChannelsPane({
 								{waitingScan && qrUrl ? (
 									<div className="gui-collab-channel-qr">
 										<img src={channelQrSrc(qrUrl)} alt={t("WeChat login QR")} />
-										<span>{c.detail ?? t("settings.scanQrCode")}</span>
+										<span>{localizedDetail ?? t("settings.scanQrCode")}</span>
+										{needsPin ? (
+											<div className="gui-im-pin-row">
+												<input
+													className="gui-collab-channel-input"
+													type="text"
+													value={pinDraft}
+													placeholder={t("settings.imWechatPinPlaceholder")}
+													onChange={e => setPinDraft(e.target.value)}
+													autoComplete="off"
+												/>
+												<button
+													type="button"
+													className="gui-btn gui-btn-primary gui-btn-sm"
+													disabled={busy || !pinDraft.trim()}
+													onClick={() => void submitWechatPin()}
+												>
+													{t("settings.imWechatPinSubmit")}
+												</button>
+											</div>
+										) : null}
 									</div>
 								) : null}
 								{startErrors[c.kind] ? (
@@ -414,14 +501,52 @@ export function BotChannelsPane({
 								) : null}
 								{expandedKind === c.kind && fields ? (
 									<div className="gui-collab-channel-config">
-										{fields.map(field => (
+										{isFeishuLike ? (
+											<div className="gui-im-guide-card">
+												<div className="gui-im-guide-title">{t("settings.imFeishuGuideTitle")}</div>
+												<ol className="gui-im-guide-steps">
+													<li>{t("settings.imFeishuGuideStep1")}</li>
+													<li>{t("settings.imFeishuGuideStep2")}</li>
+													<li>{t("settings.imFeishuGuideStep3")}</li>
+												</ol>
+												<div className="gui-im-guide-actions">
+													<button
+														type="button"
+														className="gui-btn gui-btn-sm"
+														onClick={() =>
+															openExternalUrl(
+																c.kind === "lark"
+																	? "https://open.larksuite.com/app"
+																	: "https://open.feishu.cn/app",
+															)
+														}
+													>
+														<Icon name="external-link" className="h-3 w-3" />
+														<span>{t("settings.imFeishuOpenConsole")}</span>
+													</button>
+													<button
+														type="button"
+														className="gui-btn gui-btn-sm"
+														onClick={() => void copyFeishuScopes()}
+													>
+														<Icon name={copiedScopes ? "check" : "file-copy"} className="h-3 w-3" />
+														<span>
+															{copiedScopes
+																? t("settings.imFeishuCopied")
+																: t("settings.imFeishuCopyScopes")}
+														</span>
+													</button>
+												</div>
+											</div>
+										) : null}
+										{requiredFields.map(field => (
 											<label key={field.key} className="gui-collab-channel-field">
 												<span>{field.label}</span>
 												<input
 													className="gui-collab-channel-input"
 													type={field.secret ? "password" : "text"}
 													aria-label={field.label}
-													required={!field.optional}
+													required
 													value={configDraft[field.key] ?? ""}
 													placeholder={
 														typeof c.config?.[field.key] === "string"
@@ -435,12 +560,43 @@ export function BotChannelsPane({
 												/>
 											</label>
 										))}
+										{optionalFields.length > 0 ? (
+											<Disclosure
+												className="gui-im-advanced"
+												summary={<span>{t("settings.imAdvancedOptions")}</span>}
+											>
+												<div className="gui-im-advanced-body">
+													{optionalFields.map(field => (
+														<label key={field.key} className="gui-collab-channel-field">
+															<span>{field.label}</span>
+															<input
+																className="gui-collab-channel-input"
+																type={field.secret ? "password" : "text"}
+																aria-label={field.label}
+																value={configDraft[field.key] ?? ""}
+																placeholder={
+																	typeof c.config?.[field.key] === "string"
+																		? (c.config[field.key] as string)
+																		: ""
+																}
+																onChange={e =>
+																	setConfigDraft(prev => ({
+																		...prev,
+																		[field.key]: e.target.value,
+																	}))
+																}
+																autoComplete="off"
+															/>
+														</label>
+													))}
+												</div>
+											</Disclosure>
+										) : null}
 										<button
 											type="button"
 											className="gui-btn gui-btn-primary gui-btn-sm"
 											disabled={
-												busy ||
-												!fields.every(field => field.optional || (configDraft[field.key] ?? "").trim())
+												busy || !requiredFields.every(field => (configDraft[field.key] ?? "").trim())
 											}
 											onClick={() => void saveAndConnect(c.kind)}
 										>

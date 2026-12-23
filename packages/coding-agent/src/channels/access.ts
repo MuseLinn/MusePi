@@ -67,15 +67,18 @@ export class ChannelAccess {
 	readonly #pairingPath: string;
 	readonly #configOf: (kind: string) => Record<string, unknown> | undefined;
 	readonly #persistPaired: (kind: string, pairedFrom: string[]) => void;
+	readonly #onPairingRequested?: (req: ChannelPairingRequest) => void;
 
 	constructor(options: {
 		pairingPath: string;
 		configOf: (kind: string) => Record<string, unknown> | undefined;
 		persistPaired: (kind: string, pairedFrom: string[]) => void;
+		onPairingRequested?: (req: ChannelPairingRequest) => void;
 	}) {
 		this.#pairingPath = options.pairingPath;
 		this.#configOf = options.configOf;
 		this.#persistPaired = options.persistPaired;
+		this.#onPairingRequested = options.onPairingRequested;
 	}
 
 	policyFor(kind: string): ChannelAccessPolicy {
@@ -125,6 +128,16 @@ export class ChannelAccess {
 		return { ok: true, senderId: match.senderId };
 	}
 
+	reject(kind: string, code: string): { ok: true; senderId: string } | { ok: false; error: string } {
+		const file = this.#load();
+		const now = Date.now();
+		const match = file.pending.find(item => item.kind === kind && item.code === code && item.expiresAt > now);
+		if (!match) return { ok: false, error: "pairing code is invalid or expired" };
+		file.pending = file.pending.filter(item => item !== match && item.expiresAt > now);
+		this.#save(file);
+		return { ok: true, senderId: match.senderId };
+	}
+
 	#issue(kind: string, senderId: string): ChannelPairingRequest {
 		const file = this.#load();
 		const now = Date.now();
@@ -139,6 +152,11 @@ export class ChannelAccess {
 		};
 		file.pending.push(request);
 		this.#save(file);
+		try {
+			this.#onPairingRequested?.(request);
+		} catch {
+			// Best-effort notification; pairing record is already persisted.
+		}
 		return request;
 	}
 

@@ -225,6 +225,11 @@ export class ChannelRegistry {
 		}
 	}
 
+	/** True when an adapter for `kind` is instantiated and connected. */
+	isConnected(kind: ChannelKind): boolean {
+		return this.#adapters.get(kind)?.status().state === "connected";
+	}
+
 	/** Push/send through a running adapter. */
 	async send(kind: ChannelKind, payload: Parameters<ChannelAdapter["send"]>[0]): Promise<void> {
 		const adapter = this.#adapter(kind);

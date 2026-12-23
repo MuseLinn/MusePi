@@ -1777,6 +1777,14 @@ export class DaemonServer {
 			persistPaired: (kind, pairedFrom) => {
 				this.#channels.configure(kind as ChannelKind, { pairedFrom });
 			},
+			onPairingRequested: req => {
+				const sender = req.senderId.length > 18 ? `${req.senderId.slice(0, 16)}…` : req.senderId;
+				this.#services.get<EventService>("events").broadcastExtensionNotification("im-pairing", {
+					kind: "info",
+					title: `IM 配对请求 (${req.kind})`,
+					text: `发送者 ${sender} 请求配对，配对码：${req.code}。请在 Bot 渠道页批准或拒绝。`,
+				});
+			},
 		});
 		const handler = new ChannelCommandHandler(
 			{
@@ -1813,6 +1821,8 @@ export class DaemonServer {
 				// Native typing indicator toward every peer bound to the session
 				// (wechat sendtyping); #pushChannelReplies stops it on reply.
 				startTyping: sessionId => this.#startChannelTyping(sessionId),
+				resolveApproval: (sessionId, requestId, approved) =>
+					this.#host.resolveToolApproval(sessionId, requestId, approved),
 			},
 			(kind, from, text) => this.#channels.send(kind as ChannelKind, { to: from, text }),
 			{
@@ -1896,6 +1906,21 @@ export class DaemonServer {
 		// review waits for the conversation to go quiet again.
 		host.onAgentStart = live => {
 			this.#memoryReview.cancel(this.#memoryReviewKey(live));
+		};
+		host.onApprovalRequest = (live, record) => {
+			void this.#channelHandler
+				.notifyApprovalRequest(live.sessionId, {
+					requestId: record.requestId,
+					tool: record.tool,
+					prompt: record.prompt,
+				})
+				.catch(() => {});
+		};
+		host.onApprovalResolved = (live, requestId) => {
+			this.#channelHandler.notifyApprovalResolved(live.sessionId, requestId);
+		};
+		host.onSecretRequest = (live, record) => {
+			void this.#channelHandler.notifySensitiveApproval(live.sessionId, "secret", record.name).catch(() => {});
 		};
 		void this.#channels.startAll().catch(() => {});
 		// Hot-pluggable channel plugins: scan ~/.musepi/agent/channels/*.ts
@@ -2316,6 +2341,7 @@ export class DaemonServer {
 		const title = snap.header?.title ?? snap.state.sessionName ?? "MusePi task";
 		const text = snap.header?.model ? `Model: ${snap.header.model}` : "";
 		for (const kind of ["huawei-today"] as const) {
+			if (!this.#channels.isConnected(kind)) continue;
 			await this.#channels
 				.send(kind, {
 					taskName: title,
@@ -6458,6 +6484,11 @@ export class DaemonServer {
 				const p = (params ?? {}) as { kind?: string; code?: string };
 				if (!p.kind || !p.code) throw new Error("channels.pairing.approve needs kind and code");
 				return this.#channelAccess.approve(p.kind, p.code);
+			}
+			case "channels.pairing.reject": {
+				const p = (params ?? {}) as { kind?: string; code?: string };
+				if (!p.kind || !p.code) throw new Error("channels.pairing.reject needs kind and code");
+				return this.#channelAccess.reject(p.kind, p.code);
 			}
 			case "channels.unlink": {
 				// 解绑: stop + drop persisted config/credentials (GUI confirm

@@ -4,7 +4,12 @@ import { encodePairLink } from "@musepi/client-core/src/lib/connection/pair-link
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { QrCode } from "@musepi/client-core/src/lib/qrcode";
-import { channelStateText } from "@musepi/client-core/src/lib/remote-access";
+import {
+	channelDetailKey,
+	channelStateText,
+	FEISHU_PERMISSIONS_JSON,
+	shortSenderId,
+} from "@musepi/client-core/src/lib/remote-access";
 import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { ChannelBrandIcon, DialogFrame, Disclosure, Icon, Reveal } from "@musepi/client-ui-primitives";
@@ -222,6 +227,10 @@ export function RemoteAccessDialog({
 	const [busyChannel, setBusyChannel] = useState<string | null>(null);
 	const [plugins, setPlugins] = useState<ChannelPlugin[] | null>(null);
 	const [reloadingPlugins, setReloadingPlugins] = useState(false);
+	const [bots, setBots] = useState<{ id: string; name: string; main?: boolean }[]>([]);
+	const [targetBotId, setTargetBotId] = useState<string>("");
+	const [pinDraft, setPinDraft] = useState("");
+	const [copiedScopes, setCopiedScopes] = useState(false);
 	const [activeTab, setActiveTab] = useState<"devices" | "channels">("devices");
 	const portalPointerRef = useRef<PortalPointerState>({ x: 0, y: 0, active: false });
 	const [pulseNonce, setPulseNonce] = useState(0);
@@ -246,12 +255,20 @@ export function RemoteAccessDialog({
 	const refreshChannels = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
 		try {
-			const [list, pending] = await Promise.all([
+			const [list, pending, botList] = await Promise.all([
 				rpc.request<ChannelInfo[]>("channels.list", {}),
 				rpc.request<PairingRequest[]>("channels.pairing.list", {}).catch(() => []),
+				rpc.request<{ id: string; name: string; main?: boolean }[]>("bot.list", {}).catch(() => []),
 			]);
 			setChannels(list);
 			setPairing(Array.isArray(pending) ? pending : []);
+			if (Array.isArray(botList)) {
+				setBots(botList);
+				setTargetBotId(current => {
+					if (current && botList.some(b => b.id === current)) return current;
+					return botList.find(b => b.main)?.id ?? botList[0]?.id ?? "";
+				});
+			}
 			setChannelsError(false);
 		} catch {
 			setChannelsError(true);
@@ -384,9 +401,10 @@ export function RemoteAccessDialog({
 		if (!rpc || busyChannel) return;
 		setBusyChannel(kind);
 		setStartErrors(errors => ({ ...errors, [kind]: "" }));
+		const botPatch = targetBotId ? { botId: targetBotId } : {};
 		try {
-			await rpc.request("channels.configure", { kind, config: configDraft });
-			await rpc.request("channels.start", { kind });
+			await rpc.request("channels.configure", { kind, config: configDraft, ...botPatch });
+			await rpc.request("channels.start", { kind, ...botPatch });
 			setExpandedKind(null);
 			setConfigDraft({});
 		} catch (err) {
@@ -401,13 +419,52 @@ export function RemoteAccessDialog({
 		if (!rpc || busyChannel) return;
 		setBusyChannel(kind);
 		setStartErrors(errors => ({ ...errors, [kind]: "" }));
+		const botPatch = targetBotId ? { botId: targetBotId } : {};
 		try {
-			await rpc.request("channels.start", { kind });
+			await rpc.request("channels.start", { kind, ...botPatch });
 		} catch (err) {
 			setStartErrors(errors => ({ ...errors, [kind]: err instanceof Error ? err.message : String(err) }));
 		} finally {
 			await refreshChannels();
 			setBusyChannel(null);
+		}
+	};
+
+	const submitWechatPin = async (): Promise<void> => {
+		const code = pinDraft.trim();
+		if (!rpc || !code || busyChannel) return;
+		setBusyChannel("wechat");
+		const botPatch = targetBotId ? { botId: targetBotId } : {};
+		try {
+			await rpc.request("channels.configure", { kind: "wechat", config: { verifyCode: code }, ...botPatch });
+			setPinDraft("");
+		} catch (err) {
+			setStartErrors(errors => ({ ...errors, wechat: err instanceof Error ? err.message : String(err) }));
+		} finally {
+			await refreshChannels();
+			setBusyChannel(null);
+		}
+	};
+
+	const copyFeishuScopes = async (): Promise<void> => {
+		try {
+			await navigator.clipboard.writeText(FEISHU_PERMISSIONS_JSON);
+			setCopiedScopes(true);
+			window.setTimeout(() => setCopiedScopes(false), 1800);
+		} catch {
+			// clipboard blocked
+		}
+	};
+
+	const pairingAction = async (kind: string, code: string, action: "approve" | "reject"): Promise<void> => {
+		if (!rpc) return;
+		try {
+			await rpc.request(action === "approve" ? "channels.pairing.approve" : "channels.pairing.reject", {
+				kind,
+				code,
+			});
+		} finally {
+			await refreshChannels();
 		}
 	};
 
@@ -1672,30 +1729,63 @@ export function RemoteAccessDialog({
 					) : (
 						<section className="gui-collab-col gui-collab-channel-col">
 							<p className="gui-collab-desc">{t("settings.connectChatBotLonger")}</p>
-							<div className="gui-collab-bot-callout">
-								<Icon name="information" className="h-3.5 w-3.5 shrink-0" />
-								<span>{t("settings.channelsMovedToBotHint")}</span>
-							</div>
+							{bots.length > 0 ? (
+								<div className="gui-im-target-bot">
+									<span>{t("settings.imTargetBot")}</span>
+									<select
+										value={targetBotId}
+										aria-label={t("settings.imTargetBot")}
+										onChange={event => setTargetBotId(event.target.value)}
+									>
+										<option value="">{t("settings.imTargetBotNone")}</option>
+										{bots.map(bot => (
+											<option key={bot.id} value={bot.id}>
+												{bot.name}
+											</option>
+										))}
+									</select>
+								</div>
+							) : null}
 							<div className="gui-collab-channels">
 								{pairing.length > 0 ? (
-									<div className="gui-collab-channel-message">
-										<strong>{t("Pending IM pairing")}</strong>
-										{pairing.map(item => (
-											<p key={`${item.kind}:${item.code}`}>
-												{item.kind} · {item.senderId} · {item.code}{" "}
-												<button
-													type="button"
-													className="gui-btn gui-btn-sm"
-													onClick={() =>
-														void rpc
-															?.request("channels.pairing.approve", { kind: item.kind, code: item.code })
-															.then(() => refreshChannels())
-													}
-												>
-													{t("Approve pairing")}
-												</button>
-											</p>
-										))}
+									<div className="gui-im-pairing-card">
+										<div className="gui-im-pairing-head">
+											<Icon name="shield-keyhole" className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+											<span>{t("settings.imPairingTitle")}</span>
+											<span className="gui-im-pairing-count">{pairing.length}</span>
+										</div>
+										<div className="gui-im-pairing-list">
+											{pairing.map(item => (
+												<div key={`${item.kind}:${item.code}`} className="gui-im-pairing-item">
+													<div className="gui-im-pairing-meta">
+														<ChannelBrandIcon kind={item.kind} />
+														<span
+															className="gui-im-pairing-sender"
+															title={`${item.kind} · ${item.senderId}`}
+														>
+															{CHANNEL_NAMES[item.kind] ?? item.kind} · {shortSenderId(item.senderId)}
+														</span>
+														<span className="gui-im-pairing-code">{item.code}</span>
+													</div>
+													<div className="gui-im-pairing-actions">
+														<button
+															type="button"
+															className="gui-btn gui-btn-sm"
+															onClick={() => void pairingAction(item.kind, item.code, "reject")}
+														>
+															{t("settings.imPairingReject")}
+														</button>
+														<button
+															type="button"
+															className="gui-btn gui-btn-primary gui-btn-sm"
+															onClick={() => void pairingAction(item.kind, item.code, "approve")}
+														>
+															{t("settings.imPairingApprove")}
+														</button>
+													</div>
+												</div>
+											))}
+										</div>
 									</div>
 								) : null}
 								{channelsError ? (
@@ -1744,18 +1834,24 @@ export function RemoteAccessDialog({
 												: fields
 													? t("settings.channelScansToConnect")
 													: null;
+											const detailKey = channelDetailKey(c.detail);
+											const localizedDetail = detailKey ? t(detailKey) : c.detail;
 											const stateText =
 												stateKind === "connected"
-													? (c.detail ?? t("settings.connected"))
+													? (localizedDetail ?? t("settings.connected"))
 													: stateKind === "connecting"
-														? (c.detail ?? t("settings.connecting"))
+														? (localizedDetail ?? t("settings.connecting"))
 														: stateKind === "waiting"
-															? (c.detail ?? t("settings.waitingForScan"))
+															? (localizedDetail ?? t("settings.waitingForScan"))
 															: stateKind === "detail"
-																? c.detail
+																? localizedDetail
 																: offHint
 																	? `${t("settings.notConnected")} · ${offHint}`
 																	: t("settings.notConnected");
+											const requiredFields = fields?.filter(field => !field.optional) ?? [];
+											const optionalFields = fields?.filter(field => field.optional) ?? [];
+											const needsPin = c.kind === "wechat" && Boolean(c.config?.needsVerifyCode);
+											const isFeishuLike = c.kind === "feishu" || c.kind === "lark";
 											return (
 												<li key={c.kind} className="gui-collab-bot-wrap">
 													<div className="gui-collab-bot">
@@ -1826,7 +1922,27 @@ export function RemoteAccessDialog({
 														{qrUrl ? (
 															<div className="gui-collab-channel-qr">
 																<img src={channelQrSrc(qrUrl)} alt={t("WeChat login QR")} />
-																<span>{c.detail ?? t("settings.scanQrCode")}</span>
+																<span>{localizedDetail ?? t("settings.scanQrCode")}</span>
+																{needsPin ? (
+																	<div className="gui-im-pin-row">
+																		<input
+																			className="gui-collab-channel-input"
+																			type="text"
+																			value={pinDraft}
+																			placeholder={t("settings.imWechatPinPlaceholder")}
+																			onChange={event => setPinDraft(event.target.value)}
+																			autoComplete="off"
+																		/>
+																		<button
+																			type="button"
+																			className="gui-btn gui-btn-primary gui-btn-sm"
+																			disabled={channelBusy || !pinDraft.trim()}
+																			onClick={() => void submitWechatPin()}
+																		>
+																			{t("settings.imWechatPinSubmit")}
+																		</button>
+																	</div>
+																) : null}
 															</div>
 														) : null}
 													</Reveal>
@@ -1839,14 +1955,57 @@ export function RemoteAccessDialog({
 													<Reveal open={expandedKind === c.kind && !!fields}>
 														{fields ? (
 															<div className="gui-collab-channel-config">
-																{fields.map(field => (
+																{isFeishuLike ? (
+																	<div className="gui-im-guide-card">
+																		<div className="gui-im-guide-title">
+																			{t("settings.imFeishuGuideTitle")}
+																		</div>
+																		<ol className="gui-im-guide-steps">
+																			<li>{t("settings.imFeishuGuideStep1")}</li>
+																			<li>{t("settings.imFeishuGuideStep2")}</li>
+																			<li>{t("settings.imFeishuGuideStep3")}</li>
+																		</ol>
+																		<div className="gui-im-guide-actions">
+																			<button
+																				type="button"
+																				className="gui-btn gui-btn-sm"
+																				onClick={() =>
+																					openExternalUrl(
+																						c.kind === "lark"
+																							? "https://open.larksuite.com/app"
+																							: "https://open.feishu.cn/app",
+																					)
+																				}
+																			>
+																				<Icon name="external-link" className="h-3 w-3" />
+																				<span>{t("settings.imFeishuOpenConsole")}</span>
+																			</button>
+																			<button
+																				type="button"
+																				className="gui-btn gui-btn-sm"
+																				onClick={() => void copyFeishuScopes()}
+																			>
+																				<Icon
+																					name={copiedScopes ? "check" : "file-copy"}
+																					className="h-3 w-3"
+																				/>
+																				<span>
+																					{copiedScopes
+																						? t("settings.imFeishuCopied")
+																						: t("settings.imFeishuCopyScopes")}
+																				</span>
+																			</button>
+																		</div>
+																	</div>
+																) : null}
+																{requiredFields.map(field => (
 																	<label key={field.key} className="gui-collab-channel-field">
 																		<span>{field.label}</span>
 																		<input
 																			className="gui-collab-channel-input"
 																			type={field.secret ? "password" : "text"}
 																			aria-label={field.label}
-																			required={!field.optional}
+																			required
 																			value={configDraft[field.key] ?? ""}
 																			onChange={event =>
 																				setConfigDraft(draft => ({
@@ -1858,14 +2017,40 @@ export function RemoteAccessDialog({
 																		/>
 																	</label>
 																))}
+																{optionalFields.length > 0 ? (
+																	<Disclosure
+																		className="gui-im-advanced"
+																		summary={<span>{t("settings.imAdvancedOptions")}</span>}
+																	>
+																		<div className="gui-im-advanced-body">
+																			{optionalFields.map(field => (
+																				<label key={field.key} className="gui-collab-channel-field">
+																					<span>{field.label}</span>
+																					<input
+																						className="gui-collab-channel-input"
+																						type={field.secret ? "password" : "text"}
+																						aria-label={field.label}
+																						value={configDraft[field.key] ?? ""}
+																						onChange={event =>
+																							setConfigDraft(draft => ({
+																								...draft,
+																								[field.key]: event.target.value,
+																							}))
+																						}
+																						autoComplete="off"
+																					/>
+																				</label>
+																			))}
+																		</div>
+																	</Disclosure>
+																) : null}
 																<button
 																	type="button"
 																	className="gui-btn gui-btn-primary gui-btn-sm"
 																	disabled={
 																		channelBusy ||
-																		!fields.every(
-																			field =>
-																				field.optional || (configDraft[field.key] ?? "").trim(),
+																		!requiredFields.every(field =>
+																			(configDraft[field.key] ?? "").trim(),
 																		)
 																	}
 																	onClick={() => void saveConfig(c.kind)}
@@ -1922,7 +2107,7 @@ export function RemoteAccessDialog({
 				<button type="button" className="gui-remote-disclaimer-link" onClick={onOpenDisclaimer}>
 					{t("settings.viewRemoteDisclaimer")}
 				</button>
-				{live ? (
+				{activeTab !== "devices" ? null : live ? (
 					<button
 						type="button"
 						className="gui-btn gui-btn-stop gui-collab-foot-action"

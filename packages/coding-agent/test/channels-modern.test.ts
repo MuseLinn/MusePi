@@ -1,4 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ChannelAccess } from "../src/channels/access";
 import { DingtalkChannel } from "../src/channels/dingtalk";
 import { DiscordChannel, discordSlashToCommand } from "../src/channels/discord";
 import { FeishuChannel, type FeishuChannelClient, type FeishuNormalizedMessage } from "../src/channels/feishu";
@@ -897,5 +901,91 @@ describe("ds-bot hardening: wecom heartbeat/TTL and wechat iLink URL allowlist",
 			globalThis.setInterval = originalSetInterval;
 			globalThis.clearInterval = originalClearInterval;
 		}
+	});
+});
+
+describe("IM pairing notifications, reject, and tool approval replies", () => {
+	it("emits onPairingRequested once per new sender and removes pending entries on reject", () => {
+		const dir = mkdtempSync(join(tmpdir(), "im-pairing-reject-"));
+		try {
+			const events: { kind: string; senderId: string; code: string }[] = [];
+			const access = new ChannelAccess({
+				pairingPath: join(dir, "pairing.json"),
+				configOf: () => ({}),
+				persistPaired: () => {},
+				onPairingRequested: req => {
+					events.push({ kind: req.kind, senderId: req.senderId, code: req.code });
+				},
+			});
+			const first = access.decide("wechat", "u1", { senderId: "u1", chatType: "dm" });
+			expect(first.action).toBe("pair");
+			expect(events).toHaveLength(1);
+			// Duplicate pending message from the same sender reuses the code without re-notifying.
+			const second = access.decide("wechat", "u1", { senderId: "u1", chatType: "dm" });
+			expect(second.action).toBe("pair");
+			expect(events).toHaveLength(1);
+
+			const rejected = access.reject("wechat", events[0]!.code);
+			expect(rejected).toEqual({ ok: true, senderId: "u1" });
+			expect(access.listPending()).toEqual([]);
+			expect(access.reject("wechat", events[0]!.code).ok).toBe(false);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("forwards tool approval prompts and handles 1/2 replies without sending them to the LLM", async () => {
+		const prompts: string[] = [];
+		const replies: string[] = [];
+		const resolved: { sessionId: string; requestId: string; approved: boolean }[] = [];
+		let desktopAlreadyHandled = false;
+		const handler = new ChannelCommandHandler(
+			{
+				...mockOps(),
+				sendPrompt: async (_sid, text) => {
+					prompts.push(text);
+				},
+				resolveApproval: (sessionId, requestId, approved) => {
+					if (desktopAlreadyHandled) return false;
+					resolved.push({ sessionId, requestId, approved });
+					return true;
+				},
+			},
+			async (_kind, _from, text) => {
+				replies.push(text);
+			},
+		);
+		await handler.handleIncoming("wechat", "wx-u1", "run test");
+		expect(prompts).toEqual([]);
+		await handler.notifyApprovalRequest("s1", {
+			requestId: "req-1",
+			tool: "bash",
+			prompt: "Command: bun test",
+		});
+		expect(replies.at(-1)).toContain("需要审批：bash");
+		expect(replies.at(-1)).toContain("1. 允许一次");
+
+		// Replying "1" approves and does NOT reach sendPrompt.
+		await handler.handleIncoming("wechat", "wx-u1", "1");
+		expect(resolved).toEqual([{ sessionId: "s1", requestId: "req-1", approved: true }]);
+		expect(replies.at(-1)).toContain("已允许一次");
+		expect(prompts).toEqual([]);
+
+		// Replying "2" rejects.
+		await handler.notifyApprovalRequest("s1", { requestId: "req-2", tool: "bash", prompt: "rm -rf tmp" });
+		await handler.handleIncoming("wechat", "wx-u1", "2");
+		expect(resolved.at(-1)).toEqual({ sessionId: "s1", requestId: "req-2", approved: false });
+		expect(replies.at(-1)).toContain("已拒绝");
+
+		// Already handled on desktop.
+		await handler.notifyApprovalRequest("s1", { requestId: "req-3", tool: "bash" });
+		desktopAlreadyHandled = true;
+		await handler.handleIncoming("wechat", "wx-u1", "1");
+		expect(replies.at(-1)).toContain("已在电脑端处理");
+
+		// Sensitive approvals clearly point to desktop.
+		await handler.notifySensitiveApproval("s1", "secret", "OPENAI_API_KEY");
+		expect(replies.at(-1)).toContain("电脑端确认");
+		expect(replies.at(-1)).toContain("OPENAI_API_KEY");
 	});
 });
