@@ -5,10 +5,12 @@ import * as path from "node:path";
 import {
 	checkEventAuthorization,
 	exchangeOidcForGithubAppToken,
+	formatGithubInstallNextSteps,
 	inferSecretNameForModel,
 	installGithubWorkflow,
 	matchAndStripMention,
 	parseGithubEvent,
+	promptGithubInstallOptions,
 	renderGithubWorkflowYaml,
 	resolveGithubModelChain,
 	runGithubEvent,
@@ -197,6 +199,54 @@ describe("Workflow template and installer", () => {
 		const overwritten = await installGithubWorkflow({ cwd: dir, model: "openai/gpt-5.2", force: true });
 		expect(overwritten.written).toBe(true);
 		expect(await Bun.file(overwritten.workflowPath).text()).toContain("OPENAI_API_KEY");
+	});
+
+	it("runs interactive install wizard with defaults and custom broker values", async () => {
+		const defaults = await promptGithubInstallOptions({ repoSlug: "acme/demo" }, async () => "");
+		expect(defaults).toEqual({
+			model: "opencode-go/muse-ember-1.1",
+			mentions: ["@musepi", "/musepi"],
+			allowedAssociations: ["OWNER", "MEMBER", "COLLABORATOR"],
+			tokenUrl: undefined,
+			appSlug: undefined,
+		});
+
+		const answers = [
+			"openai/gpt-5.2",
+			"@bot, /bot",
+			"owner, collaborator",
+			"https://broker.example/exchange_github_app_token",
+			"custom-bot",
+		];
+		const custom = await promptGithubInstallOptions({}, async () => answers.shift() ?? "");
+		expect(custom).toEqual({
+			model: "openai/gpt-5.2",
+			mentions: ["@bot", "/bot"],
+			allowedAssociations: ["OWNER", "COLLABORATOR"],
+			tokenUrl: "https://broker.example/exchange_github_app_token",
+			appSlug: "custom-bot",
+		});
+
+		const withoutApp = formatGithubInstallNextSteps({
+			workflowPath: "/repo/.github/workflows/musepi.yml",
+			repoSlug: "acme/demo",
+			secretName: "OPENCODE_API_KEY",
+		});
+		expect(withoutApp).toContain(
+			"1. Add secret `OPENCODE_API_KEY` in https://github.com/acme/demo/settings/secrets/actions",
+		);
+		expect(withoutApp).not.toContain("github.com/apps/");
+
+		const withApp = formatGithubInstallNextSteps(
+			{
+				workflowPath: "/repo/.github/workflows/musepi.yml",
+				repoSlug: "acme/demo",
+				secretName: "OPENAI_API_KEY",
+			},
+			{ tokenUrl: "https://broker.example/token", appSlug: "musepibot" },
+		);
+		expect(withApp).toContain("1. Install the GitHub App at https://github.com/apps/musepibot");
+		expect(withApp).toContain("2. Add secret `OPENAI_API_KEY`");
 	});
 });
 

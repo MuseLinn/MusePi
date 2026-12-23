@@ -1,5 +1,5 @@
 # Consistency record for github-runner.md / github-runner.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/github-runner
-github-runner.md: 769f01403c66c1328d0bfa2227ebfc1586608358
-github-runner.zh-CN.md: b94f49bb823053002bd329dd5b3687cde263d900
+github-runner.md: cde4b99ac265b221e03e7e3b3e91b180db764df4
+github-runner.zh-CN.md: 8c28bbed0a99cfdb76300beced35e03af0f51a3f

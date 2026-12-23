@@ -22,8 +22,14 @@ scope:
 1. 生成 `.github/workflows/musepi.yml`：
 
    ```bash
-   musepi github install --model opencode-go/muse-ember-1.1
+   # 交互向导（TTY 环境，回车接受默认值）
+   musepi github install
+
+   # 非交互 / CI / 会话内自动执行
+   musepi github install --model opencode-go/muse-ember-1.1 --yes
    ```
+
+   也可以直接在 MusePi 会话里说「帮我给这个仓库配置 `@musepi`」——`musepi-help` 技能会引导 Agent 执行 `musepi github install`，并把需要填写的 Secret 与链接清单列出来。
 
    默认模板会从 `https://github.com/MuseLinn/MusePi/releases/latest/download/` 下载最新**正式版**单文件二进制 `musepi-linux-x64`，并在运行前用 `SHA256SUMS.txt` 做 SHA-256 校验。仅在明确希望通过 Bun/npm 运行时才传 `--cli-command "bunx @musepi/pi-coding-agent"`。
 

@@ -1,5 +1,5 @@
 # Consistency record for index.md / index.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/index
-index.md: 7e31aec02290ccea9ad7aaca02534be07d9c730a
-index.zh-CN.md: 7f7133fed86114e5a3dd20065c2125a08e1155bb
+index.md: 50abe1f6abecd3c2d53d9105fe88530a98780b81
+index.zh-CN.md: 68dd187afaf26c6bb789fae48e7b6742c5d30d66

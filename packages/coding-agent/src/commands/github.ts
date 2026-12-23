@@ -3,10 +3,19 @@
  * and stateless OIDC-to-GitHub-App token broker.
  */
 
+import { createInterface } from "node:readline/promises";
 import { postmortem } from "@musepi/pi-utils";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { githubHelp as commandHelp } from "../cli/command-help";
-import { installGithubWorkflow, parseCsvList, runGithubEvent, startGithubTokenBrokerServer } from "../github";
+import {
+	formatGithubInstallNextSteps,
+	installGithubWorkflow,
+	parseCsvList,
+	promptGithubInstallOptions,
+	runGithubEvent,
+	startGithubTokenBrokerServer,
+} from "../github";
+import { probeRepoOrigin } from "../utils/github-agent-auth";
 
 export default class Github extends Command {
 	static description = commandHelp.description;
@@ -97,6 +106,11 @@ export default class Github extends Command {
 			description: "Preview generated workflow (install) or rendered prompt without running the model (run)",
 			default: false,
 		}),
+		yes: Flags.boolean({
+			char: "y",
+			description: "Skip interactive prompts and use flags/defaults (install)",
+			default: false,
+		}),
 	};
 
 	static examples = [
@@ -172,16 +186,50 @@ export default class Github extends Command {
 			return;
 		}
 
+		let model = flags.model;
+		let installMentions = mentions.length > 0 ? mentions : undefined;
+		let installAssociations = allowedAssociations.length > 0 ? allowedAssociations : undefined;
+		let tokenUrl = flags["token-url"];
+		let appSlug = flags["app-slug"];
+
+		const shouldPrompt =
+			!flags["dry-run"] && !flags.yes && !flags.model && Boolean(process.stdin.isTTY && process.stdout.isTTY);
+		if (shouldPrompt) {
+			const origin = probeRepoOrigin(process.cwd());
+			const rl = createInterface({ input: process.stdin, output: process.stdout });
+			try {
+				const answers = await promptGithubInstallOptions(
+					{
+						model,
+						mentions: installMentions,
+						allowedAssociations: installAssociations,
+						tokenUrl,
+						appSlug,
+						repoSlug: origin.slug,
+					},
+					question => rl.question(question),
+					line => process.stdout.write(`${line}\n`),
+				);
+				model = answers.model;
+				installMentions = answers.mentions;
+				installAssociations = answers.allowedAssociations;
+				tokenUrl = answers.tokenUrl;
+				appSlug = answers.appSlug;
+			} finally {
+				rl.close();
+			}
+		}
+
 		const installed = await installGithubWorkflow({
 			workflowPath: flags["workflow-path"],
-			mentions: mentions.length > 0 ? mentions : undefined,
-			model: flags.model,
+			mentions: installMentions,
+			model,
 			fallbackModels: fallbackModels.length > 0 ? fallbackModels : undefined,
 			secretName: flags["secret-name"],
-			allowedAssociations: allowedAssociations.length > 0 ? allowedAssociations : undefined,
+			allowedAssociations: installAssociations,
 			allowedUsers: allowedUsers.length > 0 ? allowedUsers : undefined,
-			tokenUrl: flags["token-url"],
-			appSlug: flags["app-slug"],
+			tokenUrl,
+			appSlug,
 			cliCommand: flags["cli-command"],
 			force: flags.force ?? false,
 			dryRun: flags["dry-run"] ?? false,
@@ -192,25 +240,6 @@ export default class Github extends Command {
 			return;
 		}
 
-		const secretsUrl = installed.repoSlug
-			? `https://github.com/${installed.repoSlug}/settings/secrets/actions`
-			: "GitHub Repository Settings → Secrets and variables → Actions";
-		const appSlug = flags["app-slug"]?.trim();
-		const appStep =
-			flags["token-url"] || appSlug
-				? [`  0. Install the GitHub App at https://github.com/apps/${appSlug || "musepibot"}`]
-				: [];
-		process.stdout.write(
-			[
-				`Created GitHub Actions workflow: ${installed.workflowPath}`,
-				"",
-				"Next steps:",
-				...appStep,
-				`  1. Add secret \`${installed.secretName}\` in ${secretsUrl}`,
-				"  2. Commit and push the workflow file to your default branch",
-				"  3. Mention `@musepi` in any Issue or Pull Request comment to trigger a run",
-				"",
-			].join("\n"),
-		);
+		process.stdout.write(formatGithubInstallNextSteps(installed, { tokenUrl, appSlug }));
 	}
 }

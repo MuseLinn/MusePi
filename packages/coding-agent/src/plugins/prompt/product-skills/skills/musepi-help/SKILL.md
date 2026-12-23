@@ -56,6 +56,7 @@ GUI（Electron，可固定看板到桌面）+ 云端协作渲染。回答产品�
   hover 悬浮的，平时透明。
 - **许可/订阅**：MusePi 无内置订阅；模型密钥走 provider 配置
   （`~/.musepi/agent/config.yml`）。
+- **给 GitHub 仓库配置 `@musepi`（GitHub Actions Runner）**：在目标仓库根目录运行 `musepi github install`（交互向导选择模型与权限；非交互加 `--model <provider/id> --yes`），会生成 `.github/workflows/musepi.yml`（默认下载最新正式版 `musepi-linux-x64` 并校验 `SHA256SUMS.txt`）。完成后把命令输出的 Secret 名与仓库 `settings/secrets/actions` 链接列给用户，提醒提交推送 workflow 即可；如需自定义 Bot 身份（`musepibot[bot]`）并让 bot PR 自动触发 CI，再说明可选的 OIDC token broker（`--token-url` + `--app-slug`）。
 
 ## 回答纪律
 
