@@ -117,7 +117,13 @@ function wrapPkcs1InPkcs8(pkcs1Der: Uint8Array): Uint8Array<ArrayBuffer> {
 }
 
 function decodePemToDer(pem: string): { kind: "pkcs8" | "pkcs1"; der: Uint8Array<ArrayBuffer> } {
-	const normalized = pem.replace(/\\n/g, "\n").trim();
+	let normalized = pem.replace(/\\n/g, "\n").trim();
+	if (
+		(normalized.startsWith('"') && normalized.endsWith('"')) ||
+		(normalized.startsWith("'") && normalized.endsWith("'"))
+	) {
+		normalized = normalized.slice(1, -1).trim();
+	}
 	const isPkcs1 = normalized.includes("BEGIN RSA PRIVATE KEY");
 	const isPkcs8 = normalized.includes("BEGIN PRIVATE KEY");
 	if (!isPkcs1 && !isPkcs8) {
@@ -341,8 +347,10 @@ export function createGithubTokenBrokerHandler(
 			return jsonResponse({ error: "Invalid or expired OIDC token" }, 403);
 		}
 
+		let stage = "create_app_jwt";
 		try {
 			const appJwt = await createGithubAppJwt(config.appId, config.privateKeyPem);
+			stage = "lookup_installation";
 			const installRes = await fetchFn(`${apiBaseUrl}/repos/${repository.owner}/${repository.repo}/installation`, {
 				headers: {
 					Authorization: `Bearer ${appJwt}`,
@@ -370,6 +378,7 @@ export function createGithubTokenBrokerHandler(
 				return jsonResponse({ error: "GitHub App installation response missing id" }, 502);
 			}
 
+			stage = "mint_token";
 			const scopeBody = repository.id ? { repository_ids: [repository.id] } : { repositories: [repository.repo] };
 			const tokenRes = await fetchFn(`${apiBaseUrl}/app/installations/${installation.id}/access_tokens`, {
 				method: "POST",
@@ -393,9 +402,14 @@ export function createGithubTokenBrokerHandler(
 				return jsonResponse({ error: "GitHub installation token response missing token" }, 502);
 			}
 			return jsonResponse({ token: minted.token, expires_at: minted.expires_at });
-		} catch {
+		} catch (err) {
+			const errorName = err instanceof Error ? err.name : "UnknownError";
 			return jsonResponse(
-				{ error: `Failed to exchange GitHub App token for ${repository.owner}/${repository.repo}` },
+				{
+					error: `Failed to exchange GitHub App token for ${repository.owner}/${repository.repo}`,
+					stage,
+					reason: errorName,
+				},
 				502,
 			);
 		}
