@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { getExtensionArtifactPortFile, logger } from "@musepi/pi-utils";
+import { isAllowedLoopbackHostHeader, isAllowedLoopbackOrigin } from "./loopback-guard";
 
 export interface ArtifactServerHandle {
 	/** Origin this handle publishes under, e.g. `http://127.0.0.1:54321`. */
@@ -68,14 +69,24 @@ export function startArtifactServer(
 		const key = pathname.slice(ARTIFACT_PATH.length);
 		const entry = ARTIFACT_KEY.test(key) ? entries.get(key) : undefined;
 		if (!entry) return new Response(null, { status: 404 });
-		const headers = {
+		if (!isAllowedLoopbackHostHeader(request.headers.get("host") ?? undefined)) {
+			return new Response(null, { status: 403 });
+		}
+		const requestOrigin = request.headers.get("origin");
+		if (!isAllowedLoopbackOrigin(requestOrigin ?? undefined)) {
+			return new Response(null, { status: 403 });
+		}
+		const headers: Record<string, string> = {
 			"content-type": entry.contentType,
 			"cache-control": "no-cache",
 			etag: entry.etag,
-			// The desktop renderer is a `file://` document; its fetches carry an
-			// opaque origin the loopback server must admit explicitly.
-			"access-control-allow-origin": "*",
+			vary: "Origin",
 		};
+		// The desktop renderer is a `file://` document (Origin `null`). Reflect
+		// only that origin or another loopback origin — never `*`.
+		if (requestOrigin) {
+			headers["access-control-allow-origin"] = requestOrigin.trim() === "file://" ? "null" : requestOrigin;
+		}
 		if (request.headers.get("if-none-match") === entry.etag) {
 			return new Response(null, { status: 304, headers });
 		}

@@ -11,12 +11,12 @@ let cachedKey: string | undefined;
 let cachedHandler: ((request: Request) => Promise<Response>) | undefined;
 
 function getHandler(env: Env): (request: Request) => Promise<Response> {
-	const key = [
+	const key = JSON.stringify([
 		env.GITHUB_APP_ID ?? "",
-		env.GITHUB_APP_PRIVATE_KEY ? "set" : "missing",
+		env.GITHUB_APP_PRIVATE_KEY ?? "",
 		env.MUSEPI_GITHUB_APP_SLUG ?? "",
 		env.MUSEPI_GITHUB_OIDC_AUDIENCE ?? "",
-	].join("|");
+	]);
 	if (cachedHandler && cachedKey === key) {
 		return cachedHandler;
 	}

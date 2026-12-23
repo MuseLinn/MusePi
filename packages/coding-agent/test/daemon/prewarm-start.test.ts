@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import * as os from "node:os";
 import * as path from "node:path";
 import { startDaemon } from "../../src/daemon/server";
+import { daemonWsUrl } from "../helpers/daemon-ws";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "../helpers/isolate-agent-dir";
 
 let isolatedAgentDir = "";
@@ -19,7 +20,7 @@ test("starts SDK prewarming only when the client asks after first paint", async 
 		socketPath: path.join(os.tmpdir(), `musepi-prewarm-${process.pid}.sock`),
 		wsPort: 0,
 	});
-	const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+	const ws = new WebSocket(daemonWsUrl(daemon));
 	const pending = new Map<
 		number,
 		{ resolve(value: { ready?: boolean; started?: boolean }): void; reject(error: Error): void }

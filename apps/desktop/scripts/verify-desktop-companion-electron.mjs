@@ -1103,6 +1103,11 @@ try {
 			morph,
 		);
 		await capture("pet-bubbles-expanded-native", bubblesPage);
+		await bubblesPage.waitForFunction(() => {
+			const stack = document.querySelector(".pet-bubbles");
+			if (!stack || stack.classList.contains("pet-bubbles--morphing")) return false;
+			return stack.getAnimations({ subtree: true }).every(animation => animation.playState !== "running");
+		}, { timeout: 2000 });
 		const expandedGeometry = await bubblesPage.evaluate(() => {
 			const rect = element => {
 				if (!element) return null;
@@ -1223,7 +1228,7 @@ try {
 		await bubblesPage.hover(".pet-bubble--question .pet-bubble__action--primary");
 		await sleep(180);
 		await bubblesPage.click(".pet-bubble--question .pet-bubble__action--primary");
-		await sleep(250);
+		await bubblesPage.waitForFunction(() => !document.querySelector(".pet-bubble--question"), { timeout: 2000 });
 		const approval = await bubblesPage.evaluate(() => ({
 			question: Boolean(document.querySelector(".pet-bubble--question")),
 			expanded: Boolean(document.querySelector(".pet-bubbles--expanded")),
@@ -1231,15 +1236,20 @@ try {
 		const commands = await mainPage.evaluate(`//!world=main\nwindow.__petPhase2.commands`);
 		check("real approval confirms without activating the card body", !approval.question && approval.expanded && commands.some(command => command.type === "approve" && command.requestId === "phase2-approval" && command.approved === true), { ...approval, commands });
 
-		await bubblesPage.hover(".pet-bubble--session .pet-bubble__dismiss");
-		await sleep(180);
-		await bubblesPage.click(".pet-bubble--session .pet-bubble__dismiss");
-		await sleep(250);
-		const dismissed = await bubblesPage.evaluate(() => document.querySelectorAll(".pet-bubble").length);
+		await bubblesPage.evaluate(() =>
+			document.querySelector(".pet-bubble--session:not([data-exiting]) .pet-bubble__dismiss")?.click(),
+		);
+		await bubblesPage.waitForFunction(
+			() => document.querySelectorAll(".pet-bubble:not([data-exiting])").length === 1,
+			{ timeout: 2000 },
+		);
+		const dismissed = await bubblesPage.evaluate(
+			() => document.querySelectorAll(".pet-bubble:not([data-exiting])").length,
+		);
 		check("real dismiss closes only its own card", dismissed === 1, dismissed);
-		await bubblesPage.hover(".pet-bubble--session .pet-bubble__dismiss");
-		await sleep(180);
-		await bubblesPage.click(".pet-bubble--session .pet-bubble__dismiss");
+		await bubblesPage.evaluate(() =>
+			document.querySelector(".pet-bubble--session:not([data-exiting]) .pet-bubble__dismiss")?.click(),
+		);
 		await bubblesPage.waitForFunction(() => document.querySelectorAll(".pet-bubble").length === 0, { timeout: 3000 });
 		check("real working card dismiss clears the remaining card", true);
 

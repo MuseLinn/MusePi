@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	classifyUpdateError,
 	idleRestartStep,
+	isAllowedInstallerUrl,
 	isMissingUpdateFeedError,
 	isNetworkError,
 	isNewerVersion,
@@ -338,5 +339,16 @@ describe("shouldAutoRestart", () => {
 
 	test("respects the setting being off", () => {
 		expect(shouldAutoRestart({ ...downloaded, autoRestart: false })).toBe(false);
+	});
+});
+
+describe("manual installer URL allowlist", () => {
+	test("accepts MusePi GitHub release URLs and rejects other hosts", () => {
+		expect(isAllowedInstallerUrl("https://github.com/MuseLinn/MusePi/releases/latest")).toBe(true);
+		expect(isAllowedInstallerUrl("https://github.com/MuseLinn/MusePi/releases/download/v1.0.0/MusePi.dmg")).toBe(
+			true,
+		);
+		expect(isAllowedInstallerUrl("https://evil.example/MusePi.dmg")).toBe(false);
+		expect(isAllowedInstallerUrl("http://github.com/MuseLinn/MusePi/releases/latest")).toBe(false);
 	});
 });

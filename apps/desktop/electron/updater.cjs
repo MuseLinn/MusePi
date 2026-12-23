@@ -70,6 +70,7 @@ const {
 	normalizeUpdateChannel,
 	releaseChannelForVersion,
 	releaseDownloadUrl,
+	isAllowedInstallerUrl,
 	shouldAutoRestart,
 	updateFeedForChannel,
 	updateInFlightCount,
@@ -777,6 +778,10 @@ function downloadInstaller(url) {
 	if (!targetUrl) {
 		log("downloadInstaller: no url");
 		return Promise.resolve({ ok: false, error: "no installer url" });
+	}
+	if (!isAllowedInstallerUrl(targetUrl)) {
+		log("downloadInstaller: rejected url");
+		return Promise.resolve({ ok: false, error: "installer url is not a MusePi GitHub release" });
 	}
 	let fileName = "";
 	try {

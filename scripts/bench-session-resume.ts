@@ -73,7 +73,8 @@ const daemon = await startDaemon({
 	cwd: workCwd,
 });
 try {
-	const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+	const token = daemon.wsToken ? `?token=${encodeURIComponent(daemon.wsToken)}` : "";
+	const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}${token}`);
 	await new Promise(r => ws.addEventListener("open", r, { once: true }));
 	let nextId = 1;
 	const rpc = (method: string, params: unknown): Promise<any> =>

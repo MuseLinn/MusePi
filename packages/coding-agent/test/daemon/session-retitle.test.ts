@@ -16,6 +16,7 @@ import * as path from "node:path";
 import { startDaemon } from "../../src/daemon/server";
 import { computeDefaultSessionDir } from "../../src/session/session-paths";
 import { FileSessionStorage } from "../../src/session/session-storage";
+import { daemonWsUrl } from "../helpers/daemon-ws";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "../helpers/isolate-agent-dir";
 
 type RpcCall = (method: string, params?: unknown) => Promise<unknown>;
@@ -45,8 +46,8 @@ function makeRpc(ws: WebSocket): RpcCall {
 	};
 }
 
-async function openWs(port: number): Promise<WebSocket> {
-	const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+async function openWs(daemon: { wsPort?: number; wsToken?: string }): Promise<WebSocket> {
+	const ws = new WebSocket(daemonWsUrl(daemon));
 	await new Promise<void>((resolve, reject) => {
 		ws.addEventListener("open", () => resolve(), { once: true });
 		ws.addEventListener("error", () => reject(new Error("ws connect failed")), {
@@ -110,7 +111,7 @@ describe("session.retitle", () => {
 		cleanup.push(async () => {
 			await daemon.close();
 		});
-		const ws = await openWs(daemon.wsPort!);
+		const ws = await openWs(daemon);
 		cleanup.push(async () => {
 			ws.close();
 			await fs.promises.rm(tmp, { recursive: true, force: true });

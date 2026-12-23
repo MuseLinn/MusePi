@@ -22,6 +22,7 @@ import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 import { startDaemon } from "../../src/daemon/server";
+import { daemonWsUrl } from "../helpers/daemon-ws";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "../helpers/isolate-agent-dir";
 
 type RpcCall = (method: string, params?: unknown) => Promise<unknown>;
@@ -29,6 +30,7 @@ type RpcCall = (method: string, params?: unknown) => Promise<unknown>;
 interface DaemonHandle {
 	close(): Promise<void>;
 	wsPort?: number;
+	wsToken?: string;
 }
 
 /** Minimal JSON-RPC client over the daemon's WS transport. */
@@ -57,8 +59,8 @@ function makeRpc(ws: WebSocket): RpcCall {
 	};
 }
 
-async function openRpc(port: number): Promise<{ ws: WebSocket; rpc: RpcCall }> {
-	const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+async function openRpc(handle: DaemonHandle): Promise<{ ws: WebSocket; rpc: RpcCall }> {
+	const ws = new WebSocket(daemonWsUrl(handle));
 	const rpc = makeRpc(ws);
 	await new Promise<void>((resolve, reject) => {
 		ws.addEventListener("open", () => resolve());
@@ -150,7 +152,7 @@ async function bootDaemon(): Promise<{
 	})) as DaemonHandle;
 	handles.push(handle);
 	const boundPort = handle.wsPort ?? port;
-	const { ws, rpc } = await openRpc(boundPort);
+	const { ws, rpc } = await openRpc(handle);
 	sockets.push(ws);
 	return { handle, port: boundPort, rpc, ws, exited: () => exited };
 }

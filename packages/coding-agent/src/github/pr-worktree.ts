@@ -44,6 +44,27 @@ function normalizePathKey(p: string): string {
 	return path.resolve(p).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 }
 
+/** True when `target` resolves to `repoRoot` or a path strictly inside it. */
+export function isPathInsideRepo(repoRoot: string, target: string): boolean {
+	const root = normalizePathKey(repoRoot);
+	const resolved = normalizePathKey(target);
+	return resolved === root || resolved.startsWith(`${root}/`);
+}
+
+function resolveWorktreeTargetDir(
+	repoRoot: string,
+	prNumber: number,
+	worktreeDir: string | undefined,
+): { targetDir: string } | { error: string } {
+	const targetDir = worktreeDir
+		? path.resolve(repoRoot, worktreeDir)
+		: path.join(repoRoot, ".worktrees", `pr-${prNumber}`);
+	if (!isPathInsideRepo(repoRoot, targetDir)) {
+		return { error: "worktreeDir must stay inside the repository root" };
+	}
+	return { targetDir };
+}
+
 /**
  * Fetches a GitHub PR head into a local linked worktree (`.worktrees/pr-<n>`
  * under the repo root by default), reusing an existing worktree when present.
@@ -89,9 +110,9 @@ export async function checkoutGithubPrWorktree(
 	const headRefName = typeof pr.headRefName === "string" && pr.headRefName ? pr.headRefName : `pr-${prNumber}`;
 	const baseRefName = typeof pr.baseRefName === "string" && pr.baseRefName ? pr.baseRefName : "main";
 
-	const targetDir = options.worktreeDir
-		? path.resolve(repoRoot, options.worktreeDir)
-		: path.join(repoRoot, ".worktrees", `pr-${prNumber}`);
+	const resolvedTarget = resolveWorktreeTargetDir(repoRoot, prNumber, options.worktreeDir);
+	if ("error" in resolvedTarget) return resolvedTarget;
+	const targetDir = resolvedTarget.targetDir;
 	const targetKey = normalizePathKey(targetDir);
 	const localBranch = `pr/${prNumber}`;
 
@@ -159,7 +180,7 @@ export async function checkoutGithubPrWorktree(
 				ok: true,
 				reused: false,
 				worktreePath: targetDir,
-				branch: localBranch,
+				branch: "",
 				number: prNumber,
 				title,
 				url,

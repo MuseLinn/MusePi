@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as os from "node:os";
 import * as path from "node:path";
 import { startDaemon } from "../../src/daemon/server";
+import { daemonWsUrl } from "../helpers/daemon-ws";
 import { isolateAgentDirForTest, restoreAgentDirForTest } from "../helpers/isolate-agent-dir";
 
 let isolatedDir: string;
@@ -34,7 +35,7 @@ describe("session.contextUsage windowStats", () => {
 			wsPort: 0,
 		});
 		try {
-			const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+			const ws = new WebSocket(daemonWsUrl(daemon));
 			await new Promise(r => ws.addEventListener("open", r, { once: true }));
 			let nextId = 1;
 			const rpc = (method: string, params: unknown): Promise<any> =>

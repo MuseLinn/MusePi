@@ -7,6 +7,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { startDaemon } from "../../src/daemon/server";
+import { daemonWsUrl } from "../helpers/daemon-ws";
 
 async function tmpRepo(): Promise<string> {
 	const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "daemon-git-"));
@@ -31,7 +32,7 @@ describe("daemon git branch RPCs", () => {
 		const repo = await tmpRepo();
 		const daemon = await startDaemon({ socketPath: path.join(repo, "d.sock"), wsPort: 0 });
 		try {
-			const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+			const ws = new WebSocket(daemonWsUrl(daemon));
 			await new Promise(r => ws.addEventListener("open", r, { once: true }));
 			const res = await new Promise<any>(resolve => {
 				ws.addEventListener("message", ev => resolve(JSON.parse((ev as MessageEvent).data as string)), {
@@ -58,7 +59,7 @@ describe("daemon git branch RPCs", () => {
 		run(["checkout", "-q", "main"]);
 		const daemon = await startDaemon({ socketPath: path.join(repo, "d.sock"), wsPort: 0 });
 		try {
-			const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+			const ws = new WebSocket(daemonWsUrl(daemon));
 			await new Promise(r => ws.addEventListener("open", r, { once: true }));
 			const res = await new Promise<any>(resolve => {
 				ws.addEventListener("message", ev => resolve(JSON.parse((ev as MessageEvent).data as string)), {
@@ -79,7 +80,7 @@ describe("daemon git branch RPCs", () => {
 		const repo = await tmpRepo();
 		const daemon = await startDaemon({ socketPath: path.join(repo, "d.sock"), wsPort: 0 });
 		try {
-			const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+			const ws = new WebSocket(daemonWsUrl(daemon));
 			await new Promise(r => ws.addEventListener("open", r, { once: true }));
 			const call = (id: number, method: string, params: unknown): Promise<any> =>
 				new Promise(resolve => {

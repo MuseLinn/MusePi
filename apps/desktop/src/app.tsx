@@ -519,6 +519,51 @@ async function probeDaemonPort(): Promise<number | null> {
 	}
 }
 
+/** Per-boot loopback daemon token from the shell (ws.token). */
+async function probeDaemonToken(): Promise<string | null> {
+	if (!isElectron()) return null;
+	try {
+		const { electronAPI } = window as unknown as {
+			electronAPI: { probeDaemonToken?(): Promise<string | null> };
+		};
+		const token = await electronAPI.probeDaemonToken?.();
+		return typeof token === "string" && token.length > 0 ? token : null;
+	} catch {
+		return null;
+	}
+}
+
+function withWsToken(url: string, token: string): string {
+	const parsed = new URL(url);
+	if (parsed.searchParams.has("token")) return url;
+	parsed.searchParams.set("token", token);
+	return parsed.toString();
+}
+
+/**
+ * Attach the local daemon token when this endpoint is the shell's own
+ * loopback daemon. SSH / WSL / Docker rows keep their own tokens, and a
+ * URL that already carries `?token=` is left alone.
+ */
+async function withLocalDaemonToken(url: string): Promise<string> {
+	if (!isElectron() || !isLoopbackUrl(url)) return url;
+	try {
+		if (new URL(url).searchParams.has("token")) return url;
+	} catch {
+		return url;
+	}
+	const port = daemonPortOf(url, DEFAULT_PORT);
+	const probed = await probeDaemonPort();
+	if (probed !== null && probed !== port) return url;
+	const token = await probeDaemonToken();
+	return token ? withWsToken(url, token) : url;
+}
+
+async function withLocalDaemonAuth(targetUrls: string | readonly string[]): Promise<string | readonly string[]> {
+	if (typeof targetUrls === "string") return withLocalDaemonToken(targetUrls);
+	return Promise.all(targetUrls.map(url => withLocalDaemonToken(url)));
+}
+
 /** Is anything listening on this loopback port? Asked before a WebSocket
  *  handshake, whose timeout otherwise lands on the boot path when the daemon is
  *  not running yet. Unknown shapes answer `true` so the caller keeps trying. */
@@ -3566,7 +3611,7 @@ function AppInner(): ReactNode {
 			setError(null);
 			setConnectError(null);
 			setStatus("connecting");
-			const client = new RpcClient(targetUrls);
+			const client = new RpcClient(await withLocalDaemonAuth(targetUrls));
 			rpcRef.current = client;
 			client.onStatus = phase => {
 				if (phase === "closed") {
@@ -3889,7 +3934,9 @@ function AppInner(): ReactNode {
 				invalidateGitStatuses(roots);
 			});
 			const reachedUrl = client.connectedUrl;
-			localStorage.setItem("musepi-gui-url", reachedUrl);
+			// Local tokens rotate every daemon boot; persist the token-free
+			// loopback URL and re-read ws.token on the next connect.
+			localStorage.setItem("musepi-gui-url", isLoopbackUrl(reachedUrl) ? stripToken(reachedUrl) : reachedUrl);
 			// Reaching an endpoint clears a previous failure and records which
 			// target boot should try next time. Only a row whose own endpoint
 			// answered becomes the chosen row: boot walks discovered ports for
@@ -4054,9 +4101,10 @@ function AppInner(): ReactNode {
 				// REQUIRED_DAEMON_METHODS 里的方法,有缺失就同样重启。
 				// 探测失败(方法不存在)与其它错误区分开 —— 只有"确实
 				// 答不上来"才算缺失,避免把参数错/权限错误判成陈旧。
-				// Token-bearing URLs are user-configured remote instances (the
-				// instance switcher): the version gate must NOT restart them.
-				if (isElectron() && isLocalUrl(u) && !new URL(u).searchParams.has("token")) {
+				// The version gate restarts only this shell's own daemon. SSH /
+				// WSL / Docker loopback forwards keep their own process.
+				const localDaemonPort = await probeDaemonPort();
+				if (isElectron() && isLocalUrl(u) && daemonPortOf(u, DEFAULT_PORT) === (localDaemonPort ?? DEFAULT_PORT)) {
 					setBootPhase("gate");
 					const rpc = rpcRef.current;
 					const api = (

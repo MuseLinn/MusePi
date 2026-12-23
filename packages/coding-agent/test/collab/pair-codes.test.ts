@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { PAIR_CODE_TTL_MS, PairCodes } from "@musepi/pi-coding-agent/collab/pair-codes";
+import { PAIR_CODE_TTL_MS, PairCodes, PairResolveLimiter } from "@musepi/pi-coding-agent/collab/pair-codes";
 
 /**
  * Pair codes are the no-camera way into a LAN share: the desktop shows six
@@ -67,5 +67,17 @@ describe("PairCodes", () => {
 
 	test("unknown codes resolve to null rather than throwing", () => {
 		expect(new PairCodes().spend("000000")).toBe(null);
+	});
+
+	test("pair resolve limiter locks a peer after repeated failures", () => {
+		const limiter = new PairResolveLimiter();
+		const now = 1_000_000;
+		for (let i = 0; i < 8; i++) {
+			expect(limiter.allowed("10.0.0.8", now)).toBe(true);
+			limiter.fail("10.0.0.8", now);
+		}
+		expect(limiter.allowed("10.0.0.8", now)).toBe(false);
+		expect(limiter.allowed("10.0.0.9", now)).toBe(true);
+		expect(limiter.allowed("10.0.0.8", now + 60_000)).toBe(true);
 	});
 });
