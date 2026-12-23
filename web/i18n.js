@@ -40,6 +40,9 @@
     "sc.vault.ok": "密钥不落明文，仅进程内注入",
     "sc.vault.budget": "项目级覆写 · Token 预算仪表盘",
 
+    "hc.sub": "branch · diff · runner",
+    "hc.prompt": "分叉！修改！验证！直接发版！",
+
     "sc.pets.label": "伙伴登场",
     "sc.pets.tag": "雪碧图 · 像素精灵 · 矢量球体 · 在线可画",
 
@@ -166,6 +169,9 @@
     "sc.vault.label": "Secrets",
     "sc.vault.ok": "No plaintext · injected per process",
     "sc.vault.budget": "Project overrides · Token budget",
+
+    "hc.sub": "branch · diff · runner",
+    "hc.prompt": "Fork! Edit! Check! Ship!",
 
     "sc.pets.label": "Companions",
     "sc.pets.tag": "Spritesheet · pixel pets · vector orbs",

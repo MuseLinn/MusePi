@@ -88,48 +88,68 @@
           <span class="mp-chrome-right"><span class="mp-chrome-rule"></span>APACHE-2.0 · 0.8.5</span>
         </div>
 
-        <!-- 交互剧场：无边框开放空间 + 多速率同心轨道（motion-frames 景深） -->
-        <div class="mp-theatre" id="mp-theatre" data-scene="fork" data-playing="true">
+        <!-- 交互剧场：Hex 风格 3D 叠层真实产品微窗口 + 发光活体主角迸射灵感火花 -->
+        <div class="mp-theatre mp-theatre--collage" id="mp-theatre" data-scene="fork" data-playing="true">
           <div class="mp-theatre-glow" aria-hidden="true"></div>
           <div class="mp-motion-rings" aria-hidden="true">
             <span class="mp-mring r1"></span>
             <span class="mp-mring r2"></span>
             <span class="mp-mring r3"></span>
-            <div class="mp-ring-labels">
-              <span class="rl-1">BRANCH</span>
-              <span class="rl-2">BOT TEAM</span>
-              <span class="rl-3">QUOTE</span>
-              <span class="rl-4">SYNC</span>
-              <span class="rl-5">VAULT</span>
-              <span class="rl-6">PLUGINS</span>
+          </div>
+
+          <!-- 后台真实产品微窗口叠层（Hex 式景深与因果张力） -->
+          <div class="mp-collage-back" aria-hidden="true">
+            <div class="mp-win mp-win--gh">
+              <div class="mp-win-head"><span class="mp-win-dot is-ok"></span><b>MuseLinn/MusePi</b><em>now</em></div>
+              <div class="mp-win-title"><b>#412</b> @musepi fix flaky test</div>
+              <div class="mp-win-meta"><span class="mp-wtag is-ok">5.6s ✓</span><span>opencode-go · SHA256</span></div>
+            </div>
+            <div class="mp-win mp-win--bot">
+              <div class="mp-win-head"><span class="mp-dm-dots"><i style="background:#3ec5a8"></i><i style="background:#a284ff"></i></span><b>#release-0.8</b><em>DM ×2</em></div>
+              <div class="mp-win-line"><b class="is-teal">Coder</b> 已改好，请看回退方案</div>
+              <div class="mp-win-line is-muted"><b>Review</b> 树锚点通过，零覆盖 ✓</div>
+            </div>
+            <div class="mp-win mp-win--diff">
+              <div class="mp-win-head"><span class="mp-win-dot"></span><b>TurnFilesCard</b><em>+42 −9</em></div>
+              <div class="mp-win-code"><span class="is-add">+ turnEntryId</span><span class="is-del">− flat seq</span></div>
+            </div>
+            <div class="mp-win mp-win--budget">
+              <div class="mp-win-head"><span class="mp-win-dot is-teal"></span><b>Token Budget</b><em>56%</em></div>
+              <div class="mp-win-bars"><i style="width:58%;background:var(--accent)"></i><i style="width:72%;background:var(--teal)"></i><i style="width:42%;background:var(--violet)"></i></div>
             </div>
           </div>
-          <svg class="mp-theatre-beam" viewBox="0 0 920 380" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="mpBeamGrad" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stop-color="#e0a94a" stop-opacity="0"/>
-                <stop offset="50%" stop-color="#f3c875" stop-opacity="0.9"/>
-                <stop offset="100%" stop-color="#e0a94a" stop-opacity="0"/>
-              </linearGradient>
-            </defs>
-            <path class="mp-beam-path p-left-top" d="M 460 190 Q 335 120 220 112" />
-            <path class="mp-beam-path p-left-bot" d="M 460 190 Q 345 250 245 270" />
-            <path class="mp-beam-path p-right-top" d="M 460 190 Q 585 118 705 112" />
-            <path class="mp-beam-path p-right-bot" d="M 460 190 Q 580 250 685 268" />
-          </svg>
 
           <!-- 浮动脉冲信号点 -->
           <span class="mp-spark-fly" id="mp-spark-fly" aria-hidden="true"></span>
 
-          <!-- 中央活体主角 + 围绕的行星伙伴（无外圆环） -->
+          <!-- 中央发光活体主角 + 迸射能量射线 -->
           <div class="mp-mascot-anchor" id="mp-mascot-anchor">
             <div class="mp-orbit-stage" id="mp-orbit-stage" aria-hidden="true"></div>
+            <div class="mp-energy-rays" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
             <button class="mp-mascot-btn" id="mp-mascot-btn" type="button" aria-label="点击 MusePi 互动并切换场景" data-i18n-aria="stage.mascotAria">
               <span class="mp-mascot-aura" aria-hidden="true"></span>
               <span class="mp-mascot-burst" aria-hidden="true"></span>
               <span class="mp-mascot-body" id="mp-mascot-body"></span>
               <span class="mp-mascot-ping" id="mp-mascot-ping" aria-hidden="true">♪</span>
             </button>
+          </div>
+
+          <!-- 前景焦点：MusePi 实时输入卡（被主角能量火花击中） -->
+          <div class="mp-hero-composer" aria-hidden="true">
+            <div class="mp-hc-head">
+              <span class="mp-hc-app"><i></i>MusePi</span>
+              <span class="mp-hc-sub" data-i18n="hc.sub">branch · diff · runner</span>
+            </div>
+            <div class="mp-hc-prompt">
+              <span class="mp-hc-text" id="mp-hc-text" data-i18n="hc.prompt">分叉！修改！验证！直接发版！</span><span class="mp-hc-caret"></span>
+              <span class="mp-hc-sparks"><i></i><i></i><i></i><i></i><i></i></span>
+            </div>
+            <div class="mp-hc-foot">
+              <span class="mp-hc-model">muse-ember-1.1 <em>High</em></span>
+              <span class="mp-hc-send">↑</span>
+            </div>
           </div>
 
           <!-- 场景 0：对话分叉（局部浮动卡片） -->
