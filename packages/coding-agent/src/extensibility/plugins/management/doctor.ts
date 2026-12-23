@@ -1,8 +1,9 @@
 import { $which } from "@musepi/pi-utils";
 import { theme } from "../../../render/theme/theme";
-import type { DoctorCheck } from "../runtime/types";
+import type { DoctorCheck, InstalledPlugin } from "../runtime/types";
+import { describePluginCapability } from "./capability-report";
 
-export async function runDoctorChecks(): Promise<DoctorCheck[]> {
+export async function runDoctorChecks(plugins: readonly InstalledPlugin[] = []): Promise<DoctorCheck[]> {
 	const checks: DoctorCheck[] = [];
 
 	// Check external tools
@@ -35,6 +36,23 @@ export async function runDoctorChecks(): Promise<DoctorCheck[]> {
 			status: hasKey ? "ok" : "warning",
 			message: hasKey ? "Configured" : `Not set - ${key.description} unavailable`,
 		});
+	}
+
+	for (const plugin of plugins) {
+		try {
+			const report = await describePluginCapability(plugin);
+			checks.push({
+				name: `plugin:${plugin.name}:capability`,
+				status: report.verdict === "incompatible" ? "error" : report.verdict === "partial" ? "warning" : "ok",
+				message: `${report.verdict} — ${report.summary}`,
+			});
+		} catch (err) {
+			checks.push({
+				name: `plugin:${plugin.name}:capability`,
+				status: "warning",
+				message: `Capability check failed: ${err instanceof Error ? err.message : String(err)}`,
+			});
+		}
 	}
 
 	return checks;

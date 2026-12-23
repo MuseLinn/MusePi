@@ -24,8 +24,89 @@ import { PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIco
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import { SETTINGS_EXTENSION_SLOT, SETTINGS_ITEM_SLOT_PREFIX } from "@musepi/client-ui-settings/client";
 import { Switch } from "@musepi/client-ui-settings-form";
+import type { PluginRuntimeInventory, PluginStaticInventory } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import { type PluginPackageEntry, sourceLevelLabel } from "./UnifiedPluginsView";
+
+const DECLARED_SURFACE_ORDER: ReadonlyArray<keyof PluginStaticInventory["counts"]> = [
+	"skills",
+	"agents",
+	"rules",
+	"commands",
+	"mcpServers",
+	"hooks",
+	"extensions",
+	"slots",
+	"uiModules",
+	"assets",
+];
+
+function mergeRuntimeInventories(modules: readonly ExtensionItem[]): PluginRuntimeInventory | null {
+	const active = modules.map(m => m.runtimeInventory).filter((v): v is PluginRuntimeInventory => v !== undefined);
+	if (active.length === 0) return null;
+	const uniq = (fn: (inv: PluginRuntimeInventory) => readonly string[]): string[] =>
+		[...new Set(active.flatMap(fn))].sort();
+	const tools = uniq(i => i.tools);
+	const toolViews = uniq(i => i.toolViews);
+	const commands = uniq(i => i.commands);
+	const settings = uniq(i => i.settings);
+	const slots = uniq(i => i.slots);
+	const rpc = uniq(i => i.rpc);
+	const systemPromptSections = uniq(i => i.systemPromptSections);
+	const subagents = uniq(i => i.subagents);
+	const widgets = uniq(i => i.widgets);
+	const services = uniq(i => i.services);
+	return {
+		tools,
+		toolViews,
+		commands,
+		settings,
+		slots,
+		rpc,
+		systemPromptSections,
+		subagents,
+		widgets,
+		services,
+		counts: {
+			tools: tools.length,
+			toolViews: toolViews.length,
+			commands: commands.length,
+			settings: settings.length,
+			slots: slots.length,
+			rpc: rpc.length,
+			systemPromptSections: systemPromptSections.length,
+			subagents: subagents.length,
+			widgets: widgets.length,
+			services: services.length,
+		},
+	};
+}
+
+function renderRuntimeTags(inv: PluginRuntimeInventory): ReactNode {
+	const groups: Array<[string, readonly string[]]> = [
+		["tools", inv.tools],
+		["toolViews", inv.toolViews],
+		["commands", inv.commands],
+		["settings", inv.settings],
+		["slots", inv.slots],
+		["rpc", inv.rpc],
+		["systemPrompt", inv.systemPromptSections],
+		["subagents", inv.subagents],
+		["widgets", inv.widgets],
+		["services", inv.services],
+	];
+	const nonEmpty = groups.filter(([, list]) => list.length > 0);
+	if (nonEmpty.length === 0) return null;
+	return (
+		<div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+			{nonEmpty.map(([label, list]) => (
+				<span key={label} className="gui-ext-item-tag" title={list.join(", ")}>
+					{`${label}: ${list.length}`}
+				</span>
+			))}
+		</div>
+	);
+}
 
 export function PluginPackageDialog({
 	open,
@@ -151,6 +232,54 @@ export function PluginPackageDialog({
 								</span>
 							</div>
 						) : null}
+						{pkg.declared && (
+							<div className="gui-ext-detail-section">
+								<div className="gui-ext-detail-label">{t("tools.extDeclaredInventory")}</div>
+								{DECLARED_SURFACE_ORDER.some(k => (pkg.declared?.counts[k] ?? 0) > 0) ? (
+									<div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+										{DECLARED_SURFACE_ORDER.filter(k => (pkg.declared?.counts[k] ?? 0) > 0).map(k => (
+											<span key={k} className="gui-ext-item-tag">
+												{`${k}: ${pkg.declared?.counts[k]}`}
+											</span>
+										))}
+									</div>
+								) : (
+									<div className="gui-ext-plugins-desc">{t("tools.extNoDeclaredItems")}</div>
+								)}
+								{pkg.declared.items.slots.length > 0 && (
+									<div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+										{pkg.declared.items.slots.map(s => (
+											<span
+												key={s.name}
+												className={`gui-ext-item-tag${s.hosted ? "" : " gui-ext-item-tag--experimental"}`}
+											>
+												{s.hosted ? s.name : `${s.name} (unhosted)`}
+											</span>
+										))}
+									</div>
+								)}
+							</div>
+						)}
+						<div className="gui-ext-detail-section">
+							<div className="gui-ext-detail-label">{t("tools.extRuntimeRegistered")}</div>
+							{(() => {
+								if (!pkg.enabled) {
+									return <div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>;
+								}
+								const merged = mergeRuntimeInventories(modules);
+								const fiberStates = [...new Set(modules.map(m => m.runtime?.fiberState).filter(Boolean))];
+								return (
+									<>
+										{fiberStates.length > 0 && (
+											<div className="gui-ext-plugins-desc">
+												{`${t("tools.extFiberState")}: ${fiberStates.join(" / ")}`}
+											</div>
+										)}
+										{merged ? renderRuntimeTags(merged) : <div className="gui-ext-plugins-desc">—</div>}
+									</>
+								);
+							})()}
+						</div>
 						{modules.length > 0 && (
 							<div className="gui-ext-detail-section">
 								<div className="gui-ext-detail-label">

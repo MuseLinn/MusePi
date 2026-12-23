@@ -232,6 +232,48 @@ describe("describePluginCapability", () => {
 		expect(report.missing.join(" ")).toContain("missing.ts");
 	});
 
+	it("does not downgrade a plugin with JSDoc ctx.tools or dotted strings like config.json", async () => {
+		const { plugin } = await writeFixture({
+			"package.json": JSON.stringify({
+				name: "clean-plugin",
+				version: "1.2.0",
+				musepi: { extensions: ["src/index.ts"] },
+			}),
+			"plugin.json": JSON.stringify({
+				$schema: AGENT_PLUGIN_MANIFEST_SCHEMA,
+				name: "clean-plugin",
+				version: "1.2.0",
+			}),
+			"mcp.json": JSON.stringify({
+				mcpServers: {
+					rea: { command: "npx", args: ["-y", "rea-agents@latest"] },
+					craft: { command: "node", args: ["scripts/craft-bridge-mcp.mjs"] },
+				},
+			}),
+			"skills/demo/SKILL.md": "---\nname: demo\ndescription: demo\n---\n",
+			"src/index.ts": `
+				/** Uses ctx.tools.register and config.json; fake slot panel.tab.comment */
+				const cfg = "config.json";
+				const dotted = "a.b.c";
+				export function apply(ctx: any) {
+					ctx.slots.register({ slot: "panel.tab.real", moduleUrl: "./ui/panel.tsx" });
+					ctx.tools.registerView("demo_tool", { moduleUrl: "./ui/view.tsx" });
+					return cfg + dotted;
+				}
+			`,
+		});
+
+		const report = await describePluginCapability(plugin);
+		expect(report.verdict).toBe("runnable");
+		expect(report.unhostedSlots).toEqual([]);
+		expect(report.declared?.counts.skills).toBe(1);
+		expect(report.declared?.counts.mcpServers).toBe(2);
+		expect(report.declared?.counts.extensions).toBe(1);
+		expect(report.declared?.counts.slots).toBe(1);
+		expect(report.declared?.counts.uiModules).toBe(2);
+		expect(report.declared?.items.slots).toEqual([{ name: "panel.tab.real", hosted: true }]);
+	});
+
 	it("accepts every slot the host declares, without a copy of the list", async () => {
 		// The check used to carry its own list of exact names and prefix
 		// families. It matched, and would have gone on matching right up until a

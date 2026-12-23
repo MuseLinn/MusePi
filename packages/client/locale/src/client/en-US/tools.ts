@@ -2729,4 +2729,12 @@ export const tools = {
 	"tools.helperStopping": "Stopping…",
 	"tools.helperStoppedNote": "This helper was stopped before it finished, so it returned no result.",
 	"tools.helperFailedFallback": "The helper failed without more details.",
+	// Plugin static declaration & runtime Fiber inventory
+	"tools.extDeclaredInventory": "Declared Inventory",
+	"tools.extRuntimeRegistered": "Registered at Runtime (Fiber)",
+	"tools.extNoDeclaredItems": "No static declarations",
+	"tools.extNotActiveRuntime": "Disabled (enable to inspect live registrations)",
+	"tools.extCapabilityVerdictRunnable": "Runnable",
+	"tools.extCapabilityVerdictPartial": "Partial",
+	"tools.extCapabilityVerdictIncompatible": "Incompatible",
 } as const satisfies Record<ToolsKey, string>;

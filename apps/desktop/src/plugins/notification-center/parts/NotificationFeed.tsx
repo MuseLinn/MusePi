@@ -101,11 +101,20 @@ function kindLabelOf(entry: NotificationHistoryEntry): string {
  * The fallback is the note kind, which is what the reader can act on.
  */
 function stackLabelOf(entry: NotificationHistoryEntry): string {
+	if (entry.meta?.pluginName) return entry.meta.pluginName;
 	const source = entry.source ?? "";
 	const separator = source.indexOf(":");
 	if (separator < 0) return kindLabelOf(entry);
 	const head = source.slice(0, separator);
 	const tail = source.slice(separator + 1);
+	if (
+		head === "plugin-error" ||
+		head === "plugin-load-error" ||
+		head === "slot-load-error" ||
+		head === "plugin-failure"
+	) {
+		return tail.split(":")[0] || kindLabelOf(entry);
+	}
 	if (head === "session") {
 		const feature = tail.split(":").filter(Boolean).pop() ?? "";
 		if (feature === "retry") return t("shell.notificationSourceRetry");

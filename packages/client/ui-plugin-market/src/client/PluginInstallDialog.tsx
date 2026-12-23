@@ -24,12 +24,28 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 type InstallPhase = "idle" | "inspecting" | "installing" | "done" | "failed" | "cancelled";
 
+import type { PluginStaticInventory } from "@musepi/pi-wire";
+
 interface PluginCapabilityReport {
 	verdict: "runnable" | "partial" | "incompatible";
 	missing: string[];
 	unhostedSlots: string[];
+	declared?: PluginStaticInventory;
 	summary: string;
 }
+
+const INSTALL_DECLARED_ORDER: ReadonlyArray<keyof PluginStaticInventory["counts"]> = [
+	"skills",
+	"agents",
+	"rules",
+	"commands",
+	"mcpServers",
+	"hooks",
+	"extensions",
+	"slots",
+	"uiModules",
+	"assets",
+];
 
 interface InstallView {
 	installId: string;
@@ -364,11 +380,40 @@ export function PluginInstallDialog({
 
 				{phase === "done" && view?.capability !== undefined && (
 					<div className="gui-ext-detail-section">
-						<div className="gui-ext-detail-label">
-							{t("settings.pluginInstallDoneWithName", {
-								name: view.name ?? view.spec,
-							})}
+						<div
+							className="gui-ext-detail-label"
+							style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}
+						>
+							<span>
+								{t("settings.pluginInstallDoneWithName", {
+									name: view.name ?? view.spec,
+								})}
+							</span>
+							<span
+								className={`gui-ext-item-tag${
+									view.capability.verdict === "incompatible"
+										? " gui-ext-item-tag--err"
+										: view.capability.verdict === "partial"
+											? " gui-ext-item-tag--experimental"
+											: ""
+								}`}
+							>
+								{view.capability.verdict === "runnable"
+									? t("tools.extCapabilityVerdictRunnable")
+									: view.capability.verdict === "partial"
+										? t("tools.extCapabilityVerdictPartial")
+										: t("tools.extCapabilityVerdictIncompatible")}
+							</span>
 						</div>
+						{view.capability.declared && (
+							<div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+								{INSTALL_DECLARED_ORDER.filter(k => (view.capability?.declared?.counts[k] ?? 0) > 0).map(k => (
+									<span key={k} className="gui-ext-item-tag">
+										{`${k}: ${view.capability?.declared?.counts[k]}`}
+									</span>
+								))}
+							</div>
+						)}
 						<div className="gui-ext-plugins-desc">{view.capability.summary}</div>
 						{applyLine !== null && <div className="gui-ext-plugins-desc">{applyLine}</div>}
 					</div>
