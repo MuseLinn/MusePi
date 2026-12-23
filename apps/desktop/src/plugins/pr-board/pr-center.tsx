@@ -38,11 +38,84 @@ import {
 	ChevronRight as ChevronRightIconData,
 	GitBranch as GitBranchIconData,
 	GitPullRequest as GitPullRequestIconData,
+	Sparkles as SparklesIconData,
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FeedbackActionButton } from "../../components/FeedbackActionButton";
+
+const PR_CACHE_TTL_MS = 30 * 60_000;
+const PR_CACHE_PREFIX = "musepi-pr-swr-v1:";
+
+interface PrListSnapshot {
+	at: number;
+	data: {
+		pr: GhPr | null;
+		prs: GhPr[];
+		branch: string | null;
+		ahead: number;
+		branches: string[];
+	};
+	viewer: string | null;
+	repoNotes: { slug: string; error: string }[];
+	aggregateTruncated: boolean;
+}
+
+interface IssueListSnapshot {
+	at: number;
+	issues: GhIssue[];
+	repoNotes: { slug: string; error: string }[];
+	aggregateTruncated: boolean;
+}
+
+const PR_LIST_CACHE = new Map<string, PrListSnapshot>();
+const ISSUE_LIST_CACHE = new Map<string, IssueListSnapshot>();
+const PR_DETAIL_CACHE = new Map<string, { at: number; detail: GhPrDetail | null }>();
+
+function readSwrCache<T extends { at: number }>(mem: Map<string, T>, key: string, persist = true): T | null {
+	const hit = mem.get(key);
+	if (hit && Date.now() - hit.at < PR_CACHE_TTL_MS) return hit;
+	if (!persist) return null;
+	try {
+		const raw = localStorage.getItem(`${PR_CACHE_PREFIX}${key}`);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw) as T;
+		if (parsed && typeof parsed.at === "number" && Date.now() - parsed.at < PR_CACHE_TTL_MS) {
+			mem.set(key, parsed);
+			return parsed;
+		}
+	} catch {
+		// storage unavailable or malformed
+	}
+	return null;
+}
+
+function writeSwrCache<T extends { at: number }>(mem: Map<string, T>, key: string, value: T, persist = true): void {
+	mem.set(key, value);
+	if (!persist) return;
+	try {
+		const serialized = JSON.stringify(value);
+		if (serialized.length <= 160_000) {
+			localStorage.setItem(`${PR_CACHE_PREFIX}${key}`, serialized);
+		}
+	} catch {
+		// quota exceeded — keep memory cache only
+	}
+}
+
+/** Clear in-memory PR board SWR caches (used by tests). */
+export function clearPrBoardCaches(): void {
+	PR_LIST_CACHE.clear();
+	ISSUE_LIST_CACHE.clear();
+	PR_DETAIL_CACHE.clear();
+}
+
+function trackPrRowPointer(event: ReactPointerEvent<HTMLElement>): void {
+	const rect = event.currentTarget.getBoundingClientRect();
+	event.currentTarget.style.setProperty("--pr-row-x", `${event.clientX - rect.left}px`);
+	event.currentTarget.style.setProperty("--pr-row-y", `${event.clientY - rect.top}px`);
+}
 
 function isMusepiBotLogin(login?: string): boolean {
 	const normalized = (login ?? "").trim().toLowerCase();
@@ -152,7 +225,10 @@ function MusepiDispatchBar({
 	return (
 		<div className="space-y-2 py-2">
 			<div className="flex flex-wrap items-center gap-1.5">
-				<span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-text-muted)]">
+				<span
+					className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-text-muted)]"
+					title={t("general.prMusepiQuickBarHint")}
+				>
 					<Icon name="sparkling" className="h-3 w-3 text-[var(--accent)]" />
 					<span>{t("general.prMusepiQuickBar")}</span>
 				</span>
@@ -177,7 +253,7 @@ function MusepiDispatchBar({
 			<Reveal open={setupPrompt !== null}>
 				{setupPrompt && (
 					<div
-						className="space-y-2 border border-[color-mix(in_oklab,var(--accent)_35%,var(--border))] bg-[color-mix(in_oklab,var(--accent)_7%,transparent)] p-3 text-xs"
+						className="gui-edge-glow space-y-2 border border-[color-mix(in_oklab,var(--accent)_35%,var(--border))] bg-[color-mix(in_oklab,var(--accent)_7%,transparent)] p-3 text-xs"
 						style={{ borderRadius: "var(--radius-md)" }}
 					>
 						<div className="font-medium text-[var(--fg)]">{t("general.prMusepiSetupTitle")}</div>
@@ -1240,7 +1316,7 @@ function AiSummaryCard({
 			.finally(() => setLoading(false));
 	};
 	return (
-		<section className="gui-pr-ai-summary">
+		<section className="gui-pr-ai-summary gui-edge-glow">
 			<div className="gui-pr-ai-summary-head">
 				<Icon name="ai-generate-2" className="h-3.5 w-3.5 flex-none" />
 				<span>{t("pr ai summary")}</span>
@@ -1281,17 +1357,30 @@ function AiSummaryCard({
  *  chat; the agent then reviews with full tool access and can publish
  *  via `gh pr review`. This is the manual counterpart of the reference
  *  board's always-on 自动审查 rail row. */
-function askAgentToReview(detail: GhPrDetail): void {
+/** Opens a fresh local session pre-loaded with PR review instructions (never pollutes the current chat). */
+function startNewPrReviewSession(detail: GhPrDetail, cwd: string): void {
 	const diffStat =
 		detail.additions !== undefined && detail.deletions !== undefined
 			? ` (+${detail.additions} −${detail.deletions}${detail.changedFiles !== undefined ? `, ${detail.changedFiles} files` : ""})`
 			: "";
-	const text =
+	const promptText =
 		`Please review GitHub PR #${detail.number} “${detail.title}” (${detail.url})${diffStat}, ` +
 		`${detail.headRefName} → ${detail.baseRefName}.\n\n` +
 		`Use gh pr diff ${detail.number} to read the full diff. Check correctness, regression risk and test gaps; ` +
 		`report findings first, and publish with gh pr review only when the verdict is clear.`;
-	window.dispatchEvent(new CustomEvent("musepi-gui-quote-append", { detail: { text } }));
+	window.dispatchEvent(
+		new CustomEvent("musepi-open-worktree-session", {
+			detail: {
+				cwd: cwd || undefined,
+				keepProject: true,
+				number: detail.number,
+				title: detail.title,
+				url: detail.url,
+				headRefName: detail.headRefName,
+				promptText,
+			},
+		}),
+	);
 }
 
 /** PR detail preview: fetched per selected list row; hosts the actions the
@@ -1310,7 +1399,11 @@ function PrDetail({
 	number: number;
 	onChanged(): void;
 }): ReactNode {
-	const [detail, setDetail] = useState<GhPrDetail | null | undefined>(undefined);
+	const detailCacheKey = `${repoSlug ?? cwd}#${number}`;
+	const [detail, setDetail] = useState<GhPrDetail | null | undefined>(() => {
+		const hit = readSwrCache(PR_DETAIL_CACHE, detailCacheKey, false);
+		return hit ? hit.detail : undefined;
+	});
 	const [error, setError] = useState<string | null>(null);
 	const [method, setMethod] = useState<"merge" | "squash" | "rebase">("squash");
 	const [confirming, setConfirming] = useState(false);
@@ -1329,19 +1422,25 @@ function PrDetail({
 	const load = useCallback((): void => {
 		if (!mounted.current) return;
 		const seq = ++requestSeq.current;
-		setDetail(undefined);
+		const hit = readSwrCache(PR_DETAIL_CACHE, detailCacheKey, false);
+		if (!hit) setDetail(undefined);
 		setError(null);
 		void rpc
 			.request<{ pr?: GhPrDetail | null; error?: string }>("github.prView", ghParams(cwd, repoSlug, { number }))
 			.then(res => {
 				if (seq !== requestSeq.current) return;
-				if (res?.error) setError(res.error);
-				else setDetail(res?.pr ?? null);
+				if (res?.error) {
+					if (!hit) setError(res.error);
+				} else {
+					const next = res?.pr ?? null;
+					writeSwrCache(PR_DETAIL_CACHE, detailCacheKey, { at: Date.now(), detail: next }, false);
+					setDetail(next);
+				}
 			})
 			.catch(() => {
-				if (seq === requestSeq.current) setError(t("general.requestFailed"));
+				if (seq === requestSeq.current && !hit) setError(t("general.requestFailed"));
 			});
-	}, [rpc, cwd, number]);
+	}, [rpc, cwd, repoSlug, number, detailCacheKey]);
 	useEffect(load, [load]);
 	const act = useCallback(
 		async (call: () => Promise<{ ok?: boolean; error?: string } | null>): Promise<void> => {
@@ -1621,7 +1720,7 @@ function PrDetail({
 						number={detail.number}
 						rollup={detail.statusCheckRollup}
 					/>
-					<section className="gui-pr-body-card">
+					<section className="gui-pr-body-card gui-edge-glow">
 						<div className="gui-pr-body-head">
 							<span className="gui-pr-avatar" aria-hidden="true">
 								{(detail.author?.login ?? "?").slice(0, 1).toUpperCase()}
@@ -1648,14 +1747,37 @@ function PrDetail({
 				</div>
 				<aside className="gui-pr-meta-rail">
 					<MetaSection title={t("pr ai review")}>
-						<button
-							type="button"
-							className="gui-pane-action !w-auto px-2"
-							onClick={() => askAgentToReview(detail)}
-						>
-							<Icon name="chat-1" className="h-3.5 w-3.5" />
-							<span>{t("pr ai review action")}</span>
-						</button>
+						<div className="flex flex-col gap-1.5">
+							<button
+								type="button"
+								className="gui-btn gui-edge-glow flex w-full items-center justify-start gap-1.5 px-2.5 text-[12px]"
+								onClick={() => startNewPrReviewSession(detail, cwd)}
+							>
+								<Icon name="chat-new" className="h-3.5 w-3.5 flex-none" />
+								<span className="truncate">{t("general.prReviewNewSession")}</span>
+							</button>
+							<FeedbackActionButton
+								idleLabel={t("general.prReviewAssignBot")}
+								successLabel={t("general.prReviewAssigned")}
+								idleIcon={SparklesIconData}
+								className="gui-btn gui-edge-glow flex w-full items-center justify-start gap-1.5 px-2.5 text-[12px]"
+								onAction={async () => {
+									const hasLocalCheckout = Boolean(cwd && cwd !== ALL_REPOS_SELECTION && cwd !== repoSlug);
+									const status = await rpc
+										.request<{ status?: string; error?: string }>("github.runnerStatus", {
+											...(hasLocalCheckout ? { cwd } : {}),
+											...(repoSlug ? { repo: repoSlug } : {}),
+										})
+										.catch(() => null);
+									if (status && (status.status === "not-configured" || status.status === "missing-secret")) {
+										dispatchDeepLink("app://settings/project#github");
+										return { ok: false, message: t("general.prMusepiSetupTitle") };
+									}
+									const ok = await postComment(t("general.prMusepiPresetReviewPrompt"));
+									return ok ? { ok: true } : { ok: false };
+								}}
+							/>
+						</div>
 					</MetaSection>
 					<MetaSection title={t("pr reviewers")}>
 						{detail.reviewers.length > 0 ? (
@@ -2275,23 +2397,27 @@ function PrPane({
 	query: string;
 	onQueryChange(next: string): void;
 }): ReactNode {
+	const prCacheKey = aggregateRepos
+		? `agg:${aggregateRepos.slice(0, AGGREGATE_REPO_CAP).join(",")}`
+		: `repo:${repoSlug ?? cwd}`;
+	const initialPrCache = readSwrCache(PR_LIST_CACHE, prCacheKey);
 	const [data, setData] = useState<{
 		pr: GhPr | null;
 		prs: GhPr[];
 		branch: string | null;
 		ahead: number;
 		branches: string[];
-	} | null>(null);
+	} | null>(() => initialPrCache?.data ?? null);
 	const [error, setError] = useState<string | null>(null);
 	const [selectedKey, setSelectedKey] = useState<string | null>(null);
 	/** Aggregate mode only: per-repo load failures + cap note, shown above the
 	 *  list so one bad repo never blanks or blocks the merged rows. */
-	const [repoNotes, setRepoNotes] = useState<{ slug: string; error: string }[]>([]);
-	const [aggregateTruncated, setAggregateTruncated] = useState(false);
+	const [repoNotes, setRepoNotes] = useState<{ slug: string; error: string }[]>(() => initialPrCache?.repoNotes ?? []);
+	const [aggregateTruncated, setAggregateTruncated] = useState(() => initialPrCache?.aggregateTruncated ?? false);
 	const [loading, setLoading] = useState(false);
-	const [loadedAt, setLoadedAt] = useState<number | null>(null);
+	const [loadedAt, setLoadedAt] = useState<number | null>(() => initialPrCache?.at ?? null);
 	/** The authenticated GitHub login, or null when gh cannot say who it is. */
-	const [viewer, setViewer] = useState<string | null>(null);
+	const [viewer, setViewer] = useState<string | null>(() => initialPrCache?.viewer ?? null);
 	const listRequestSeq = useRef(0);
 	const { narrow, paneRef } = useNarrowPrPane();
 	const load = useCallback((): void => {
@@ -2332,19 +2458,29 @@ function PrPane({
 					for (const item of res.prs ?? []) merged.push({ ...item, repoSlug: slug });
 				}
 				merged.sort((a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
-				setRepoNotes(notes);
-				setAggregateTruncated(merged.length > AGGREGATE_ITEM_CAP);
-				setError(null);
-				setData({
+				const nextData = {
 					pr: null,
 					prs: merged.slice(0, AGGREGATE_ITEM_CAP),
 					branch: null,
 					ahead: 0,
 					branches: [],
-				});
+				};
+				const nextViewer = authRes?.authenticated && authRes.login ? authRes.login : null;
+				const nextAt = Date.now();
+				setRepoNotes(notes);
+				setAggregateTruncated(merged.length > AGGREGATE_ITEM_CAP);
+				setError(null);
+				setData(nextData);
 				applyViewer(authRes);
-				setLoadedAt(Date.now());
+				setLoadedAt(nextAt);
 				setLoading(false);
+				writeSwrCache(PR_LIST_CACHE, prCacheKey, {
+					at: nextAt,
+					data: nextData,
+					viewer: nextViewer,
+					repoNotes: notes,
+					aggregateTruncated: merged.length > AGGREGATE_ITEM_CAP,
+				});
 			});
 			return;
 		}
@@ -2379,20 +2515,36 @@ function PrPane({
 					? t("general.requestFailed")
 					: (statusRes?.error ?? listRes.error ?? null),
 			);
-			setRepoNotes([]);
-			setAggregateTruncated(false);
-			setData({
+			const nextData = {
 				pr: statusRes?.pr === undefined ? null : statusRes.pr,
 				prs: listRes?.prs ?? [],
 				branch: gitRes?.branch ?? null,
 				ahead: gitRes?.ahead ?? 0,
 				branches: branchesRes?.branches ?? [],
-			});
+			};
+			const nextViewer = authRes?.authenticated && authRes.login ? authRes.login : null;
+			const nextAt = Date.now();
+			const nextError =
+				listRes === null || (local && statusRes === null)
+					? t("general.requestFailed")
+					: (statusRes?.error ?? listRes.error ?? null);
+			setRepoNotes([]);
+			setAggregateTruncated(false);
+			setData(nextData);
 			applyViewer(authRes);
-			setLoadedAt(Date.now());
+			setLoadedAt(nextAt);
 			setLoading(false);
+			if (!nextError) {
+				writeSwrCache(PR_LIST_CACHE, prCacheKey, {
+					at: nextAt,
+					data: nextData,
+					viewer: nextViewer,
+					repoNotes: [],
+					aggregateTruncated: false,
+				});
+			}
 		});
-	}, [rpc, cwd, repoSlug, aggregateRepos]);
+	}, [rpc, cwd, repoSlug, aggregateRepos, prCacheKey]);
 	const refresh = useFocusRefreshedLoad(load);
 	const pr = data?.pr ?? null;
 	/** The scope tree is the ONE state filter: it narrows the single
@@ -2409,7 +2561,8 @@ function PrPane({
 			saved === "closed" ||
 			saved === "mine" ||
 			saved === "assigned" ||
-			saved === "reviewing"
+			saved === "reviewing" ||
+			saved === "musepi"
 			? saved
 			: "open";
 	});
@@ -2668,7 +2821,7 @@ function PrPane({
 								<>
 									<button
 										type="button"
-										className="gui-pr-create-toggle"
+										className="gui-pr-create-toggle gui-edge-glow"
 										aria-expanded={createOpen}
 										onClick={toggleCreate}
 									>
@@ -2726,6 +2879,7 @@ function PrPane({
 									type="button"
 									className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(pr) ? " gui-changes-row--active" : ""}${selected.has(keyOf(pr)) ? " gui-pr-list-row--checked" : ""}`}
 									onClick={() => pickPr(pr)}
+									onPointerMove={trackPrRowPointer}
 								>
 									<span
 										role="checkbox"
@@ -3049,7 +3203,7 @@ function IssueDetail({
 						number={detail.number}
 						stamp={detail.updatedAt ?? detail.createdAt ?? ""}
 					/>
-					<section className="gui-pr-body-card">
+					<section className="gui-pr-body-card gui-edge-glow">
 						<div className="gui-pr-body-head">
 							<span className="gui-pr-avatar" aria-hidden="true">
 								{(detail.author?.login ?? "?").slice(0, 1).toUpperCase()}
@@ -3177,12 +3331,18 @@ function IssuesPane({
 		setAuthorFilter(next);
 		writeStorage(repoKey(cwd, "issue-author"), next);
 	};
-	const [issues, setIssues] = useState<GhIssue[] | null>(null);
+	const issueCacheKey = aggregateRepos
+		? `agg:${aggregateRepos.slice(0, AGGREGATE_REPO_CAP).join(",")}:${labelFilter}:${authorFilter}`
+		: `repo:${repoSlug ?? cwd}:${labelFilter}:${authorFilter}`;
+	const initialIssueCache = readSwrCache(ISSUE_LIST_CACHE, issueCacheKey);
+	const [issues, setIssues] = useState<GhIssue[] | null>(() => initialIssueCache?.issues ?? null);
 	const [error, setError] = useState<string | null>(null);
-	const [repoNotes, setRepoNotes] = useState<{ slug: string; error: string }[]>([]);
-	const [aggregateTruncated, setAggregateTruncated] = useState(false);
+	const [repoNotes, setRepoNotes] = useState<{ slug: string; error: string }[]>(
+		() => initialIssueCache?.repoNotes ?? [],
+	);
+	const [aggregateTruncated, setAggregateTruncated] = useState(() => initialIssueCache?.aggregateTruncated ?? false);
 	const [loading, setLoading] = useState(false);
-	const [loadedAt, setLoadedAt] = useState<number | null>(null);
+	const [loadedAt, setLoadedAt] = useState<number | null>(() => initialIssueCache?.at ?? null);
 	const [selectedKey, setSelectedKey] = useState<string | null>(null);
 	const listRequestSeq = useRef(0);
 	const { narrow, paneRef } = useNarrowPrPane();
@@ -3220,12 +3380,20 @@ function IssuesPane({
 					for (const item of res.issues ?? []) merged.push({ ...item, repoSlug: slug });
 				}
 				merged.sort((a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
+				const nextIssues = merged.slice(0, AGGREGATE_ITEM_CAP);
+				const nextAt = Date.now();
 				setRepoNotes(notes);
 				setAggregateTruncated(merged.length > AGGREGATE_ITEM_CAP);
 				setError(null);
-				setIssues(merged.slice(0, AGGREGATE_ITEM_CAP));
-				setLoadedAt(Date.now());
+				setIssues(nextIssues);
+				setLoadedAt(nextAt);
 				setLoading(false);
+				writeSwrCache(ISSUE_LIST_CACHE, issueCacheKey, {
+					at: nextAt,
+					issues: nextIssues,
+					repoNotes: notes,
+					aggregateTruncated: merged.length > AGGREGATE_ITEM_CAP,
+				});
 			});
 			return;
 		}
@@ -3235,12 +3403,22 @@ function IssuesPane({
 			.request<{ issues?: GhIssue[]; error?: string }>("github.issues", ghParams(cwd, repoSlug, filterParams))
 			.then(res => {
 				if (seq !== listRequestSeq.current) return;
+				const nextIssues = res?.issues ?? [];
+				const nextAt = Date.now();
 				setRepoNotes([]);
 				setAggregateTruncated(false);
-				setIssues(res?.issues ?? []);
+				setIssues(nextIssues);
 				setError(res?.error ?? null);
-				setLoadedAt(Date.now());
+				setLoadedAt(nextAt);
 				setLoading(false);
+				if (!res?.error) {
+					writeSwrCache(ISSUE_LIST_CACHE, issueCacheKey, {
+						at: nextAt,
+						issues: nextIssues,
+						repoNotes: [],
+						aggregateTruncated: false,
+					});
+				}
 			})
 			.catch(err => {
 				if (seq === listRequestSeq.current) {
@@ -3248,7 +3426,7 @@ function IssuesPane({
 					setLoading(false);
 				}
 			});
-	}, [rpc, cwd, repoSlug, aggregateRepos, labelFilter, authorFilter]);
+	}, [rpc, cwd, repoSlug, aggregateRepos, labelFilter, authorFilter, issueCacheKey]);
 	const refresh = useFocusRefreshedLoad(load);
 	const allIssues = issues ?? [];
 	const filteredIssues = allIssues
@@ -3371,6 +3549,7 @@ function IssuesPane({
 									type="button"
 									className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(issue) ? " gui-changes-row--active" : ""}`}
 									onClick={() => pickIssue(issue)}
+									onPointerMove={trackPrRowPointer}
 								>
 									<span className="gui-pr-list-copy">
 										<span className="gui-pr-row-head">
@@ -3495,7 +3674,7 @@ export function isLinkQuery(query: string): boolean {
 }
 
 /** PR surface tabs: pull requests / issues (choice persisted locally). */
-type PrCenterTab = "prs" | "issues";
+export type PrCenterTab = "prs" | "issues";
 const PR_CENTER_TAB_KEY = "musepi-gui-prcenter-tab";
 
 /** PR/issue center body — hosted full-page by the main-view board page. */
@@ -3505,6 +3684,9 @@ export function PrCenter({
 	repoSlug,
 	aggregateRepos,
 	picker,
+	tab: controlledTab,
+	onTabChange,
+	hideToolbar = false,
 }: {
 	rpc: RpcClient;
 	cwd: string;
@@ -3514,14 +3696,20 @@ export function PrCenter({
 	aggregateRepos?: string[] | null;
 	/** Repo picker model; omitted in tests/embeds. */
 	picker?: RepoPickerModel | null;
+	/** Optional controlled tab when the hosting page renders the switcher in its header row. */
+	tab?: PrCenterTab;
+	onTabChange?(next: PrCenterTab): void;
+	/** Omit the redundant subtab bar when the hosting header renders the switcher. */
+	hideToolbar?: boolean;
 }): ReactNode {
-	const [tab, setTab] = useState<PrCenterTab>(() => {
+	const [innerTab, setInnerTab] = useState<PrCenterTab>(() => {
 		try {
 			return localStorage.getItem(PR_CENTER_TAB_KEY) === "issues" ? "issues" : "prs";
 		} catch {
 			return "prs";
 		}
 	});
+	const tab = controlledTab ?? innerTab;
 	// 搜索词在两个子页间共享：切换 tab 不换词，列表各自解释（编号/标题/链接）。
 	// Persisted with the tab choice — leaving and returning to the board
 	// restores the scan the reader was in the middle of.
@@ -3531,7 +3719,8 @@ export function PrCenter({
 		writeStorage("musepi-gui-prcenter-query", next);
 	};
 	const pick = (next: PrCenterTab): void => {
-		setTab(next);
+		if (onTabChange) onTabChange(next);
+		else setInnerTab(next);
 		try {
 			localStorage.setItem(PR_CENTER_TAB_KEY, next);
 		} catch {
@@ -3540,28 +3729,30 @@ export function PrCenter({
 	};
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<div className="gui-pr-toolbar">
-				<div className="gui-pane-subtabs" role="tablist" aria-label={t("settings.pullRequests")}>
-					<button
-						type="button"
-						role="tab"
-						aria-selected={tab === "prs"}
-						className={`gui-pane-subtab${tab === "prs" ? " gui-pane-subtab--active" : ""}`}
-						onClick={() => pick("prs")}
-					>
-						{t("pull requests")}
-					</button>
-					<button
-						type="button"
-						role="tab"
-						aria-selected={tab === "issues"}
-						className={`gui-pane-subtab${tab === "issues" ? " gui-pane-subtab--active" : ""}`}
-						onClick={() => pick("issues")}
-					>
-						{t("issues")}
-					</button>
+			{!hideToolbar && (
+				<div className="gui-pr-toolbar">
+					<div className="gui-pane-subtabs" role="tablist" aria-label={t("settings.pullRequests")}>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={tab === "prs"}
+							className={`gui-pane-subtab${tab === "prs" ? " gui-pane-subtab--active" : ""}`}
+							onClick={() => pick("prs")}
+						>
+							{t("pull requests")}
+						</button>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={tab === "issues"}
+							className={`gui-pane-subtab${tab === "issues" ? " gui-pane-subtab--active" : ""}`}
+							onClick={() => pick("issues")}
+						>
+							{t("issues")}
+						</button>
+					</div>
 				</div>
-			</div>
+			)}
 			<div className="flex min-h-0 flex-1 flex-col">
 				{tab === "prs" ? (
 					<PrPane

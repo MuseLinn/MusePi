@@ -2718,31 +2718,40 @@ function AppInner(): ReactNode {
 					title?: string;
 					url?: string;
 					headRefName?: string;
+					keepProject?: boolean;
+					promptText?: string;
 				}>
 			).detail;
 			const targetCwd = detail?.cwd?.trim();
-			if (!targetCwd) return;
-			setProject(targetCwd);
-			try {
-				localStorage.setItem("musepi-gui-project", targetCwd);
-			} catch {
-				// Storage unavailable; React state still owns the selection.
+			if (targetCwd && !detail?.keepProject) {
+				setProject(targetCwd);
+				try {
+					localStorage.setItem("musepi-gui-project", targetCwd);
+				} catch {
+					// Storage unavailable; React state still owns the selection.
+				}
+				window.dispatchEvent(new CustomEvent("musepi-gui-project-added", { detail: targetCwd }));
+				window.dispatchEvent(new CustomEvent("musepi-gui-projects-changed"));
+			} else if (!targetCwd && !detail?.keepProject) {
+				return;
 			}
-			window.dispatchEvent(new CustomEvent("musepi-gui-project-added", { detail: targetCwd }));
-			window.dispatchEvent(new CustomEvent("musepi-gui-projects-changed"));
 			startNewTaskRef.current("persistent");
-			if (detail.number) {
-				const refLines = [
-					`Continue work on PR #${detail.number}${detail.title ? `: ${detail.title}` : ""}`,
-					detail.branch
-						? `Branch: ${detail.branch}${detail.headRefName ? ` (head: ${detail.headRefName})` : ""}`
-						: "",
-					detail.url ? `URL: ${detail.url}` : "",
-				]
-					.filter(Boolean)
-					.join("\n");
+			const text =
+				detail?.promptText?.trim() ||
+				(detail?.number
+					? [
+							`Continue work on PR #${detail.number}${detail.title ? `: ${detail.title}` : ""}`,
+							detail.branch
+								? `Branch: ${detail.branch}${detail.headRefName ? ` (head: ${detail.headRefName})` : ""}`
+								: "",
+							detail.url ? `URL: ${detail.url}` : "",
+						]
+							.filter(Boolean)
+							.join("\n")
+					: "");
+			if (text) {
 				window.setTimeout(() => {
-					window.dispatchEvent(new CustomEvent("musepi-gui-quote-append", { detail: { text: refLines } }));
+					window.dispatchEvent(new CustomEvent("musepi-gui-quote-append", { detail: { text } }));
 				}, 80);
 			}
 		};
