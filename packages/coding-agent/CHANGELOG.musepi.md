@@ -4,17 +4,6 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
-## [0.8.5-beta.3] - 2026-12-23
-
-### 新功能
-
-- **代码审查工作流与个人/仓库设置继承**：`pr-board` 新增 `Agents` 审查者分组、分段检查进度条与耗时、测试文件评审线程默认折叠、`添加到对话` 与可折叠的 `ReviewChatDock` 面板；设置中新增 `codeReview.*` 偏好（`collapseTestFiles` / `triggerPolicy` / `severityThreshold` / `instructions`）并支持仓库级覆盖或继承个人默认。
-  - EN: Code review UX and personal-to-repo settings inheritance: added an `Agents` reviewer group, proportional checks progress bar with elapsed time, collapsed-by-default test-file review threads, `Add to chat`, and a collapsible `ReviewChatDock` in `pr-board`; added `codeReview.*` preferences (`collapseTestFiles`, `triggerPolicy`, `severityThreshold`, `instructions`) with repo-level inheritance or override.
-
-### 修复
-
-- **打包版左栏插件消失、主机模块导出缺失与更新器缓存/说明显示**：`extensions.list` 轻量轮询改为保留匹配版本的导航与插槽元数据，防止打包版桌面端左栏插件在轮询后消失；补齐 `@musepi/pi-coding-agent/*` 缺失导出并加入 `stage-desktop-daemon.ts` 导出校验门禁，避免重复挂载 `scope: "host"` 插件；更新器改用按 URL 分键的清单缓存并在切换通道时清理缓存与旧状态，更新说明改为有界滚动容器避免被 `line-clamp` 截断。同时包含 PR #67 的 Windows 安装器升级修复（避免旧文件卸载返回码 `2` 卡死、版本检测与清洁安装选项）。
-  - EN: Packaged left-rail plugins, missing host exports, and updater cache/notes fixes: preserved version-matched nav and slot metadata across lightweight `extensions.list` polls so packaged left-rail plugins no longer vanish; added missing `@musepi/pi-coding-agent/*` exports with a release gate in `stage-desktop-daemon.ts` and skipped redundant `scope: "host"` plugin mounts; keyed the updater manifest cache by URL and cleared stale state on channel switches, and rendered update notes in a bounded scrollable container instead of clamping. Also ships the PR #67 Windows installer recovery fixes (preventing exit-code-`2` uninstall dead-ends, version detection, and clean-install option).
 ### 新功能
 
 - **IM 通道默认启用机主配对与发送者白名单**：未知私聊发送者只会收到一次性配对码，须在 Bot 渠道页批准后才能驱动本机会话；群聊默认要求 @机器人；可在通道配置里填写 `allowFrom`，或把 `dmMode` 设为 `allowlist` / `open` / `disabled`。
@@ -26,6 +15,18 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: IM channel inbound dedupe, self-echo drop, and credential file mode: a redelivered `message_id` no longer starts a second turn; `fromSelf` messages no longer enter command routing; the WeChat adapter now forwards `messageId`/`senderId` to the handler; Telegram start validates the token with `getMe` and no longer reports connected on failure; Discord JSON sends retry HTTP 429 using `retry_after`; Feishu inbound images download through the message-resource API; `channels.json` and `channel-bindings.json` are written mode `0600`.
 - **华为负一屏改为官方生产推送协议并标明仅推送**：默认地址改为 `hiboard-claw-drcn.ai.dbankcloud.cn` 的 today-task 上传接口，鉴权改为请求体里的 `authCode`，不再默认打到 `hwcloudtest.cn` 测试域，也不再要求旧的 `apiKey`/`uid` 请求头；渠道元数据将该通道标为单向推送，而不是双向聊天。
   - EN: Huawei Today now uses the official production push protocol and is marked push-only: the default URL is the today-task upload endpoint on `hiboard-claw-drcn.ai.dbankcloud.cn`, auth is the `authCode` in the JSON body, the `hwcloudtest.cn` test host is no longer the default, legacy `apiKey`/`uid` headers are gone, and channel metadata labels the adapter as one-way push rather than bidirectional chat.
+
+## [0.8.5-beta.3] - 2026-12-23
+
+### 新功能
+
+- **代码审查工作流与个人/仓库设置继承**：`pr-board` 新增 `Agents` 审查者分组、分段检查进度条与耗时、测试文件评审线程默认折叠、`添加到对话` 与可折叠的 `ReviewChatDock` 面板；设置中新增 `codeReview.*` 偏好（`collapseTestFiles` / `triggerPolicy` / `severityThreshold` / `instructions`）并支持仓库级覆盖或继承个人默认。
+  - EN: Code review UX and personal-to-repo settings inheritance: added an `Agents` reviewer group, proportional checks progress bar with elapsed time, collapsed-by-default test-file review threads, `Add to chat`, and a collapsible `ReviewChatDock` in `pr-board`; added `codeReview.*` preferences (`collapseTestFiles`, `triggerPolicy`, `severityThreshold`, `instructions`) with repo-level inheritance or override.
+
+### 修复
+
+- **打包版左栏插件消失、主机模块导出缺失与更新器缓存/说明显示**：`extensions.list` 轻量轮询改为保留匹配版本的导航与插槽元数据，防止打包版桌面端左栏插件在轮询后消失；补齐 `@musepi/pi-coding-agent/*` 缺失导出并加入 `stage-desktop-daemon.ts` 导出校验门禁，避免重复挂载 `scope: "host"` 插件；更新器改用按 URL 分键的清单缓存并在切换通道时清理缓存与旧状态，更新说明改为有界滚动容器避免被 `line-clamp` 截断。同时包含 PR #67 的 Windows 安装器升级修复（避免旧文件卸载返回码 `2` 卡死、版本检测与清洁安装选项）。
+  - EN: Packaged left-rail plugins, missing host exports, and updater cache/notes fixes: preserved version-matched nav and slot metadata across lightweight `extensions.list` polls so packaged left-rail plugins no longer vanish; added missing `@musepi/pi-coding-agent/*` exports with a release gate in `stage-desktop-daemon.ts` and skipped redundant `scope: "host"` plugin mounts; keyed the updater manifest cache by URL and cleared stale state on channel switches, and rendered update notes in a bounded scrollable container instead of clamping. Also ships the PR #67 Windows installer recovery fixes (preventing exit-code-`2` uninstall dead-ends, version detection, and clean-install option).
 
 ## [0.8.5-beta.2] - 2026-12-23
 
