@@ -45,31 +45,79 @@ async function loadBlobModule(source: string): Promise<unknown> {
 	}
 }
 
+const ARTIFACT_PATH_PREFIX = "/extensions/artifacts/";
+
+function isLoopbackOrAnyHost(hostname: string): boolean {
+	const bare = hostname
+		.trim()
+		.toLowerCase()
+		.replace(/^\[|\]$/g, "");
+	if (bare === "localhost" || bare === "::1" || bare === "0.0.0.0") return true;
+	return /^127(?:\.\d{1,3}){3}$/.test(bare);
+}
+
+/**
+ * Rewrite loopback/wildcard `/extensions/artifacts/*` URLs to the active
+ * HTTP(S) page origin so remote browser sessions behind Tailscale, tunnels,
+ * or reverse proxies load compiled plugin modules same-origin with cookies.
+ * Leaves `file://` (Electron desktop) and non-artifact URLs untouched.
+ */
+export function resolveArtifactUrl(
+	rawUrl: string,
+	pageLocation?: { protocol: string; origin?: string; hostname: string },
+): string {
+	const loc = pageLocation ?? (typeof window !== "undefined" ? window.location : undefined);
+	if (!loc || (loc.protocol !== "http:" && loc.protocol !== "https:") || !loc.origin || loc.origin === "null") {
+		return rawUrl;
+	}
+	try {
+		const parsed = new URL(rawUrl, loc.origin);
+		if (parsed.pathname.startsWith(ARTIFACT_PATH_PREFIX) && isLoopbackOrAnyHost(parsed.hostname)) {
+			return `${loc.origin}${parsed.pathname}${parsed.search}`;
+		}
+	} catch {
+		return rawUrl;
+	}
+	return rawUrl;
+}
+
 export async function importCompiledModule(artifact: { code?: string; url?: string }): Promise<unknown> {
 	// An HTTP-served shell imports the module URL directly — except while the
 	// document runs from a dev server: a dev page's CSP (`script-src-elem`
 	// without the artifact origin) blocks a fetched module URL, and the whole
 	// surface then fails to mount. The blob below is how a `file://` document
 	// already imports a cross-origin module, and it works under that CSP.
-	const devDocument = window.location.port !== "" && window.location.hostname !== "";
-	const direct = artifact.url !== undefined && window.location.protocol !== "file:" && !devDocument;
-	const key = artifact.url ?? (artifact.code ? `code:${artifact.code}` : null);
+	const resolvedUrl = artifact.url ? resolveArtifactUrl(artifact.url) : undefined;
+	const pageOrigin = typeof window !== "undefined" ? window.location.origin : undefined;
+	const sameOrigin =
+		resolvedUrl !== undefined &&
+		typeof pageOrigin === "string" &&
+		pageOrigin.length > 0 &&
+		pageOrigin !== "null" &&
+		resolvedUrl.startsWith(`${pageOrigin}/`);
+	const devDocument = typeof window !== "undefined" && window.location.port !== "" && window.location.hostname !== "";
+	const direct =
+		resolvedUrl !== undefined &&
+		typeof window !== "undefined" &&
+		window.location.protocol !== "file:" &&
+		(sameOrigin || !devDocument);
+	const key = resolvedUrl ?? (artifact.code ? `code:${artifact.code}` : null);
 	if (key !== null) {
 		const hit = moduleCache.get(key);
 		if (hit) return hit;
 	}
 	const task = (async () => {
-		if (direct && artifact.url) {
-			return (await import(/* @vite-ignore */ artifact.url)) as unknown;
+		if (direct && resolvedUrl) {
+			return (await import(/* @vite-ignore */ resolvedUrl)) as unknown;
 		}
-		const source = artifact.url ? await fetchSource(artifact.url) : (artifact.code ?? "");
+		const source = resolvedUrl ? await fetchSource(resolvedUrl) : (artifact.code ?? "");
 		return loadBlobModule(source);
 	})();
 	if (key !== null) {
 		// Release the predecessor revision of this slot (URL keys only): its
 		// module object stays alive for current holders, but the cache stops
 		// handing it out.
-		if (artifact.url) {
+		if (resolvedUrl) {
 			const prefix = artifactIdentityPrefix(key);
 			if (prefix !== null) {
 				for (const existing of [...moduleCache.keys()]) {

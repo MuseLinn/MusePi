@@ -21,6 +21,7 @@ import {
 	type SessionState,
 	type SubagentLifecyclePayload,
 	type SubagentProgressPayload,
+	type WorkspaceSessionInfo,
 } from "@musepi/pi-wire";
 import { laneOfHeader, showsCompactionMarks } from "../components/shell/session-lane.js";
 import { dismissActionToastSource, pushActionToast } from "./action-toast.js";
@@ -79,6 +80,7 @@ export class HostClient implements SessionClient {
 
 	// Session state (mirrors PeerClient's internal state).
 	#sessionId: string | null = null;
+	#workspace: WorkspaceSessionInfo[] | null = null;
 	#header: SessionHeader | null = null;
 	#entries: SessionEntry[] = [];
 	#state: SessionState | null = null;
@@ -154,7 +156,7 @@ export class HostClient implements SessionClient {
 			compacting: this.#compacting,
 			roundDurations: this.#roundDurations,
 			readOnly: false,
-			workspace: null,
+			workspace: this.#workspace,
 			focusedSessionId: this.#sessionId,
 			uiRequest: this.#uiRequest,
 			uiRequestPending: false,
@@ -256,8 +258,54 @@ export class HostClient implements SessionClient {
 			.catch(() => {});
 	}
 
-	selectWorkspaceSession(_sessionId: string | null): void {
-		// No-op: host-mode has a single session (no workspace directory).
+	selectWorkspaceSession(sessionId: string | null): void {
+		const previous = this.#sessionId;
+		if (previous && previous !== sessionId) {
+			void this.#rpc("session.unsubscribe", { sessionId: previous }).catch(() => {});
+		}
+		if (sessionId === null) {
+			this.#sessionId = null;
+			this.#header = null;
+			this.#entries = [];
+			this.#state = null;
+			this.#agents = [];
+			this.#progress = new Map();
+			this.#lifecycle = new Map();
+			this.#stream = null;
+			this.#streamDone = false;
+			this.#activeTools = new Map();
+			this.#working = false;
+			this.#compacting = false;
+			this.#roundDurations = new Map();
+			this.#uiRequest = null;
+			this.#approvalRequest = null;
+			this.#phase = "workspace";
+			this.#notify();
+			void this.#refreshWorkspace();
+			return;
+		}
+		if (previous === sessionId && this.#phase === "live") return;
+		this.#sessionId = sessionId;
+		this.#header = null;
+		this.#entries = [];
+		this.#state = null;
+		this.#agents = [];
+		this.#progress = new Map();
+		this.#lifecycle = new Map();
+		this.#stream = null;
+		this.#streamDone = false;
+		this.#activeTools = new Map();
+		this.#working = false;
+		this.#compacting = false;
+		this.#roundDurations = new Map();
+		this.#uiRequest = null;
+		this.#approvalRequest = null;
+		this.#notify();
+		void this.#subscribeSession(sessionId).catch(err => {
+			this.#phase = "ended";
+			this.#endedReason = err instanceof Error ? err.message : String(err);
+			this.#notify();
+		});
 	}
 
 	sendUiResponse(reqId: number, value?: string): void {
@@ -304,7 +352,19 @@ export class HostClient implements SessionClient {
 	}
 
 	rpc<T>(method: string, params?: unknown, opts?: { timeoutMs?: number }): Promise<T> {
-		return this.#rpc(method, params, opts) as Promise<T>;
+		const promise = this.#rpc(method, params, opts) as Promise<T>;
+		if (
+			method === "session.create" ||
+			method === "session.delete" ||
+			method === "session.rename" ||
+			method === "session.abort"
+		) {
+			return promise.then(result => {
+				void this.#refreshWorkspace();
+				return result;
+			});
+		}
+		return promise;
 	}
 
 	/**
@@ -330,8 +390,8 @@ export class HostClient implements SessionClient {
 		return false;
 	}
 
-	get workspace(): null {
-		return null;
+	get workspace(): readonly WorkspaceSessionInfo[] | null {
+		return this.#workspace;
 	}
 
 	get focusedSessionId(): string | null {
@@ -377,66 +437,117 @@ export class HostClient implements SessionClient {
 		}
 	}
 
+	#applyWorkspaceRows(rows: unknown): WorkspaceSessionInfo[] {
+		const list = Array.isArray(rows)
+			? (rows as Array<{
+					id: string;
+					title?: string | null;
+					cwd?: string | null;
+					messageCount?: number;
+					working?: boolean;
+					paused?: boolean;
+					live?: boolean;
+					updatedAt?: number | string;
+					timestamp?: number | string;
+					agentRole?: { id?: string; name?: string; ownerId?: string; dm?: boolean };
+				}>)
+			: [];
+		const mapped: WorkspaceSessionInfo[] = list.map(row => {
+			const rawTs = row.updatedAt ?? row.timestamp;
+			const updatedAt =
+				typeof rawTs === "number"
+					? rawTs
+					: typeof rawTs === "string"
+						? Date.parse(rawTs) || Date.now()
+						: Date.now();
+			const roleId = row.agentRole?.id;
+			const owner: { kind: "bot" | "group"; id: string } | undefined =
+				roleId === "bot" || roleId === "group" ? { kind: roleId, id: row.agentRole?.ownerId ?? row.id } : undefined;
+			return {
+				id: row.id,
+				title: typeof row.title === "string" ? row.title : null,
+				cwd: typeof row.cwd === "string" ? row.cwd : null,
+				messageCount: typeof row.messageCount === "number" ? row.messageCount : 0,
+				working: row.working === true,
+				paused: row.paused === true,
+				live: row.live === true,
+				updatedAt,
+				...(owner ? { owner } : {}),
+				...(typeof row.agentRole?.name === "string" ? { ownerName: row.agentRole.name } : {}),
+				...(row.agentRole?.dm === true ? { dm: true } : {}),
+			};
+		});
+		this.#workspace = mapped;
+		this.#notify();
+		return mapped;
+	}
+
+	async #refreshWorkspace(): Promise<WorkspaceSessionInfo[]> {
+		const rows = await this.#rpc("session.list", {});
+		return this.#applyWorkspaceRows(rows);
+	}
+
+	async #subscribeSession(sessionId: string): Promise<void> {
+		this.#sessionId = sessionId;
+		const result = (await this.#rpc("session.subscribe", { sessionId })) as {
+			initial: {
+				header: SessionHeader;
+				entries: SessionEntry[];
+				state: SessionState;
+				agents: AgentSnapshot[];
+				activeTools?: Array<{
+					toolCallId: string;
+					toolName: string;
+					args?: unknown;
+					intent?: string;
+					/** Opaque tool partial result (objects included). */
+					partialResult?: unknown;
+				}>;
+				agentsProgress?: Array<{ id: string; progress: SubagentProgressPayload }>;
+			};
+		};
+		// Guard against switching sessions while subscribe was in flight.
+		if (this.#sessionId !== sessionId) return;
+		const initial = result.initial;
+		this.#header = initial.header;
+		this.#entries = initial.entries;
+		this.#state = initial.state;
+		this.#agents = initial.agents;
+		this.#working = initial.state?.isStreaming === true;
+		for (const tool of initial.activeTools ?? []) {
+			this.#activeTools.set(tool.toolCallId, {
+				toolCallId: tool.toolCallId,
+				toolName: tool.toolName,
+				args: tool.args,
+				intent: tool.intent,
+				partialResult: tool.partialResult,
+				startedAt: Date.now(),
+			});
+		}
+		for (const ap of initial.agentsProgress ?? []) {
+			this.#progress.set(ap.id, ap.progress);
+		}
+		this.#phase = "live";
+		this.#notify();
+	}
+
 	async #bootstrap(): Promise<void> {
 		try {
-			// 1. List sessions and pick the most recent.
-			const sessions = (await this.#rpc("session.list", {})) as Array<{
-				id: string;
-			}>;
+			// 1. Load workspace sessions and pick the most recent.
+			// Call #rpc directly so #subscribeSession fires in the same microtask tick.
+			const sessions = this.#applyWorkspaceRows(await this.#rpc("session.list", {}));
 			let sessionId = sessions[0]?.id;
 			if (!sessionId) {
 				// No sessions yet — create one (cwd defaults daemon-side).
 				const created = (await this.#rpc("session.create", {})) as { id: string };
 				sessionId = created.id;
+				void this.#refreshWorkspace();
 			}
 
-			// 2. Subscribe to the session (initial snapshot + live events).
-			this.#sessionId = sessionId;
-			// The model catalogue, read alongside the subscription so the sheet has
-			// something to offer the first time it opens. Not awaited: a slow or
-			// failing catalogue must not delay the transcript, and an empty list
-			// simply means no switcher.
+			// 2. The model catalogue, read alongside the subscription so the sheet
+			// has something to offer the first time it opens.
 			void this.#loadHostModels();
-			const result = (await this.#rpc("session.subscribe", { sessionId })) as {
-				initial: {
-					header: SessionHeader;
-					entries: SessionEntry[];
-					state: SessionState;
-					agents: AgentSnapshot[];
-					activeTools?: Array<{
-						toolCallId: string;
-						toolName: string;
-						args?: unknown;
-						intent?: string;
-						/** Opaque tool partial result (objects included). */
-						partialResult?: unknown;
-					}>;
-					agentsProgress?: Array<{ id: string; progress: SubagentProgressPayload }>;
-				};
-			};
-
-			// 3. Apply initial state.
-			const initial = result.initial;
-			this.#header = initial.header;
-			this.#entries = initial.entries;
-			this.#state = initial.state;
-			this.#agents = initial.agents;
-			this.#working = initial.state?.isStreaming === true;
-			for (const tool of initial.activeTools ?? []) {
-				this.#activeTools.set(tool.toolCallId, {
-					toolCallId: tool.toolCallId,
-					toolName: tool.toolName,
-					args: tool.args,
-					intent: tool.intent,
-					partialResult: tool.partialResult,
-					startedAt: Date.now(),
-				});
-			}
-			for (const ap of initial.agentsProgress ?? []) {
-				this.#progress.set(ap.id, ap.progress);
-			}
-			this.#phase = "live";
-			this.#notify();
+			await this.#subscribeSession(sessionId);
 		} catch (err) {
 			this.#phase = "ended";
 			this.#endedReason = err instanceof Error ? err.message : String(err);

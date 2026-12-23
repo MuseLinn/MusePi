@@ -75,7 +75,7 @@ import { loadExtensionWidgets } from "../widgets/extension-widgets";
 import { registerExternalWidgets } from "../widgets/registry";
 import { dismissActionToastSource, pushActionToast } from "./action-toast";
 import type { SessionArtifactFile } from "./artifact-index";
-import { importCompiledModule } from "./artifact-module";
+import { importCompiledModule, resolveArtifactUrl } from "./artifact-module";
 import type { FileWorkspaceHost } from "./file-workspace";
 import { fmtTokens } from "./format";
 import { exposeHostModules, registerHostModule } from "./host-modules";
@@ -1186,7 +1186,7 @@ export function SlotComponentMount({
 		let alive = true;
 		if (item.css) style.textContent = item.css;
 		else if (item.cssUrl) {
-			void fetch(item.cssUrl)
+			void fetch(resolveArtifactUrl(item.cssUrl))
 				.then(res => (res.ok ? res.text() : ""))
 				.then(text => {
 					if (alive && text) style.textContent = text;

@@ -192,9 +192,16 @@ export function App(): ReactNode {
 			try {
 				const res = await fetch("/__daemon.json");
 				if (res.ok) {
-					const config = (await res.json()) as { wsUrl?: string; token?: string };
+					const config = (await res.json()) as { wsUrl?: string; wsPath?: string; token?: string };
 					if (config.wsUrl && current()) {
 						connectHost(config.wsUrl, config.token);
+						setBootRestorePending(false);
+						return;
+					}
+					if (config.wsPath && current()) {
+						const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+						const wsUrl = `${proto}//${window.location.host}${config.wsPath.startsWith("/") ? config.wsPath : `/${config.wsPath}`}`;
+						connectHost(wsUrl, config.token);
 						setBootRestorePending(false);
 						return;
 					}

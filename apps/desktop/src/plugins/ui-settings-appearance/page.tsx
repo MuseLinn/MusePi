@@ -147,6 +147,7 @@ import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/gla
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
 import { readVisualEffectsPrefs, type VisualEffectsPrefs, writeVisualEffectPref } from "../../lib/visual-effects";
+import { isRemoteWebBrowser } from "../../lib/web-gateway";
 
 const ACCENT_SWATCH: Record<string, string> = {
 	// The "follow theme" swatch paints the ACTIVE theme's own accent, so the
@@ -1256,30 +1257,32 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							/>
 						</div>
 					</div>
-					<div className="gui-settings-row">
-						<div>
-							<div className="gui-settings-row-label">{t("settings.windowTransparency")}</div>
-							<div className="gui-settings-row-desc">{t("settings.windowTransparencyDescription")}</div>
+					{!isRemoteWebBrowser() && (
+						<div className="gui-settings-row">
+							<div>
+								<div className="gui-settings-row-label">{t("settings.windowTransparency")}</div>
+								<div className="gui-settings-row-desc">{t("settings.windowTransparencyDescription")}</div>
+							</div>
+							<Switch
+								checked={glassEnabled}
+								ariaLabel={t("settings.windowTransparency")}
+								onChange={next => {
+									setGlassEnabled(next);
+									setPref("musepi-gui-glass-enabled", next ? "1" : "0");
+									// OFF = opaque panes: a global 100% overlay beats every
+									// per-rule translucency; ON restores the slider level.
+									if (next) {
+										document.documentElement.style.removeProperty("--gui-glass-overlay");
+									} else {
+										document.documentElement.style.setProperty("--gui-glass-overlay", "100%");
+										document.documentElement.classList.remove("gui-glass-adaptive");
+									}
+									// Desktop shell: mirror onto the native window material.
+									applyGlassMaterial(next);
+								}}
+							/>
 						</div>
-						<Switch
-							checked={glassEnabled}
-							ariaLabel={t("settings.windowTransparency")}
-							onChange={next => {
-								setGlassEnabled(next);
-								setPref("musepi-gui-glass-enabled", next ? "1" : "0");
-								// OFF = opaque panes: a global 100% overlay beats every
-								// per-rule translucency; ON restores the slider level.
-								if (next) {
-									document.documentElement.style.removeProperty("--gui-glass-overlay");
-								} else {
-									document.documentElement.style.setProperty("--gui-glass-overlay", "100%");
-									document.documentElement.classList.remove("gui-glass-adaptive");
-								}
-								// Desktop shell: mirror onto the native window material.
-								applyGlassMaterial(next);
-							}}
-						/>
-					</div>
+					)}
 					<div className="gui-settings-row">
 						<div>
 							<div className="gui-settings-row-label">{t("settings.glassTint")}</div>

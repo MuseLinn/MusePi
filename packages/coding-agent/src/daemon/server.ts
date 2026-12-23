@@ -396,6 +396,7 @@ import { isFileIndexBackendEnabled } from "../tools/file-backend";
 import type { PluginEntryRow, PluginManagementHandle } from "../tools/plugin-manager";
 import { openPath } from "../utils/open";
 import { installWindowsSpawnGuard } from "../utils/windows-spawn-guard";
+import { isMethodAllowedForScope, RemoteAccessGrantStore } from "./access-grants";
 import { type ArtifactServerHandle, startArtifactServer, tryStartArtifactServer } from "./artifact-server";
 import type { InboundEventLike } from "./crons";
 import { applyPendingFullRestore } from "./full-backup";
@@ -597,6 +598,8 @@ export class DaemonServer {
 	 *  desktop-shell extension reports it so the GUI shell knows where the
 	 *  runtime-served content lives. */
 	#webUrl: string | null = null;
+	#webSurface: "desktop" | "compat" | null = null;
+	readonly #gatewayGrants = new RemoteAccessGrantStore();
 	/** Loopback bot-MCP endpoint (set by startDaemon after the MCP listener
 	 *  binds; null when it could not). Reported to the settings face so the
 	 *  person can point an MCP client at this bot. */
@@ -612,6 +615,14 @@ export class DaemonServer {
 
 	setWebUrl(url: string | null): void {
 		this.#webUrl = url;
+	}
+
+	setWebSurface(surface: "desktop" | "compat" | null): void {
+		this.#webSurface = surface;
+	}
+
+	gatewayGrants(): RemoteAccessGrantStore {
+		return this.#gatewayGrants;
 	}
 
 	setBotMcpUrl(url: string | null): void {
@@ -3127,6 +3138,10 @@ export class DaemonServer {
 	}
 
 	async handle(method: string, params: unknown, conn: DaemonConnection): Promise<unknown> {
+		const scope = conn.accessScope ?? "owner";
+		if (!isMethodAllowedForScope(method, scope)) {
+			throw new Error(`forbidden: ${method} requires owner access`);
+		}
 		switch (method) {
 			case "ping": {
 				// Transport-neutral alias of `system.ping`: the peer client's
@@ -6389,15 +6404,49 @@ export class DaemonServer {
 					...(current.warning ? { warning: current.warning } : {}),
 				};
 			}
+			case "remote-access.gateway.status": {
+				return {
+					enabled: this.#webUrl !== null && this.#webSurface === "desktop",
+					url: this.#webUrl,
+					surface: this.#webSurface,
+					devices: this.#gatewayGrants.list(),
+				};
+			}
+			case "remote-access.grant.create": {
+				const p = (params ?? {}) as { name?: string; scope?: "owner" | "viewer"; ttlMinutes?: number };
+				if (typeof p.name !== "string" || !p.name.trim()) throw new Error("device name required");
+				return this.#gatewayGrants.createGrant({
+					name: p.name,
+					scope: p.scope === "viewer" ? "viewer" : "owner",
+					ttlMinutes: p.ttlMinutes,
+				});
+			}
+			case "remote-access.grant.list": {
+				return { grants: this.#gatewayGrants.list() };
+			}
+			case "remote-access.grant.revoke": {
+				const p = (params ?? {}) as { grantId?: string };
+				if (!p.grantId) throw new Error("grantId required");
+				const disconnected = this.#gatewayGrants.revoke(p.grantId);
+				return { ok: true, disconnected, grants: this.#gatewayGrants.list() };
+			}
 			case "remote-access.devices": {
-				return { devices: (await this.#resolveDeviceDirectory()).list() };
+				const legacy = (await this.#resolveDeviceDirectory()).list();
+				return { devices: [...this.#gatewayGrants.list(), ...legacy] };
 			}
 			case "remote-access.revokeDevice": {
 				const p = (params ?? {}) as { deviceId?: string };
 				if (!p.deviceId) throw new Error("deviceId required");
+				if (p.deviceId.startsWith("gw_") || this.#gatewayGrants.has(p.deviceId)) {
+					const disconnected = this.#gatewayGrants.revoke(p.deviceId);
+					const legacy =
+						getHostService<{ directory: CollabDeviceDirectory }>("collabDevices")?.directory ??
+						this.#ownDeviceDirectory;
+					return { ok: true, disconnected, devices: [...this.#gatewayGrants.list(), ...legacy.list()] };
+				}
 				const directory = await this.#resolveDeviceDirectory();
 				const disconnected = this.#collab?.host.revokeDevice(p.deviceId) ?? directory.revoke(p.deviceId).length;
-				return { ok: true, disconnected, devices: directory.list() };
+				return { ok: true, disconnected, devices: [...this.#gatewayGrants.list(), ...directory.list()] };
 			}
 			case "collab.pair.generate":
 			case "remote-access.pair.generate": {
@@ -9020,13 +9069,16 @@ function startSdkPrewarm(): void {
 		});
 }
 
-/** Resolve the renderer dist dir the compat HTTP server serves. Env
- *  MUSEPI_RENDERER_DIST overrides; defaults to the workspace sibling
- *  client-core/dist (dev layout). A missing dist is non-fatal —
- *  startDaemonWeb throws and the shell falls back to its local bundle. */
-function rendererDistDir(): string {
-	const fromEnv = process.env.MUSEPI_RENDERER_DIST;
-	if (fromEnv) return fromEnv;
+/** Resolve the renderer dist dir the HTTP server serves.
+ *  - `desktop`: `MUSEPI_DESKTOP_DIST` → `MUSEPI_RENDERER_DIST` → sibling `apps/desktop/dist`.
+ *  - `compat`: `MUSEPI_RENDERER_DIST` → sibling `client-core/dist`.
+ *  A missing dist is non-fatal — startDaemonWeb throws and the shell falls back. */
+function resolveRendererDistDir(surface: "desktop" | "compat"): string {
+	if (surface === "desktop" && process.env.MUSEPI_DESKTOP_DIST) return process.env.MUSEPI_DESKTOP_DIST;
+	if (process.env.MUSEPI_RENDERER_DIST) return process.env.MUSEPI_RENDERER_DIST;
+	if (surface === "desktop") {
+		return path.resolve(import.meta.dir, "../../../../apps/desktop", "dist");
+	}
 	return path.resolve(import.meta.dir, "../../../client-core", "dist");
 }
 
@@ -9150,14 +9202,17 @@ export async function startDaemon(
 	const sockets = new Set<net.Socket>();
 	let connCounter = 0;
 
+	const webSurface: "desktop" | "compat" =
+		options.webSurface ?? (options.remoteToken && options.webPort !== undefined ? "desktop" : "compat");
 	// Optional browser-reachable transport: ws://127.0.0.1:wsPort (JSON-RPC
 	// over WebSocket text frames). Browsers cannot speak unix sockets, so the
 	// GUI connects here; the unix socket stays the local CLI path.
 	let wsHandle: DaemonWsHandle | null = null;
 	// Loopback GUI connections present a per-boot token. `--remote-token`
 	// reuses that secret and also binds all interfaces; without it the WS
-	// stays on loopback. Pair uses a separate unauthenticated endpoint.
-	const wsToken = options.wsPort !== undefined ? (options.remoteToken ?? randomBytes(32).toString("hex")) : undefined;
+	// stays on loopback. Desktop gateway mode shares the same token.
+	const needsWsToken = options.wsPort !== undefined || (options.webPort !== undefined && webSurface === "desktop");
+	const wsToken = needsWsToken ? (options.remoteToken ?? randomBytes(32).toString("hex")) : undefined;
 	if (options.wsPort !== undefined && wsToken) {
 		const remote = options.remoteToken ? { host: "0.0.0.0" as const } : undefined;
 		try {
@@ -9177,27 +9232,45 @@ export async function startDaemon(
 		}
 	}
 
-	// Loopback HTTP static renderer — the "runtime serves the web renderer"
-	// half of the desktop-compat chain: the Electron compat shell
-	// loadURLs this origin and overlays the desktop frame over the served
-	// content. Optional (webPort); a missing renderer dist is non-fatal —
-	// the shell falls back to its local bundle.
+	// HTTP static renderer + optional single-origin desktop web gateway.
+	// Missing renderer dist is non-fatal (compat shell falls back to its local bundle).
 	let webHandle: DaemonWebHandle | null = null;
 	if (options.webPort !== undefined) {
 		try {
-			webHandle = await startDaemonWeb({
-				port: options.webPort,
-				distDir: rendererDistDir(),
-				wsPort: wsHandle?.port,
-				token: wsToken,
-			});
+			webHandle =
+				webSurface === "desktop"
+					? await startDaemonWeb({
+							port: options.webPort,
+							distDir: resolveRendererDistDir("desktop"),
+							surface: "desktop",
+							confirmLan: options.webLan === true,
+							wsPort: wsHandle?.port,
+							token: wsToken,
+							requireAuth: true,
+							grantStore: server.gatewayGrants(),
+							ws: {
+								onMessage: (conn, text) => void handleRpcLine(server, text, conn),
+								onClose: connId => {
+									host.disconnect(connId);
+									server.dropGlobalEventTarget(connId);
+								},
+								maxRequestBytes: MAX_REQUEST_BYTES,
+							},
+						})
+					: await startDaemonWeb({
+							port: options.webPort,
+							distDir: resolveRendererDistDir("compat"),
+							wsPort: wsHandle?.port,
+							token: wsToken,
+						});
 		} catch (err) {
-			logger.warn(`compat renderer unavailable (fall back to local bundle): ${String(err)}`);
+			logger.warn(`${webSurface} renderer unavailable (fall back to local bundle): ${String(err)}`);
 		}
 	}
 	// The desktop-shell extension reports the served origin so the GUI shell
 	// (and any extension center) sees where the runtime-served content lives.
 	server.setWebUrl(webHandle?.url ?? null);
+	server.setWebSurface(webHandle ? webSurface : null);
 	server.setWebRoutes(webHandle?.routes ?? null);
 	// Compiled extension artifacts get an origin of their own: the renderer
 	// holds a URL per module and revalidates it over HTTP instead of receiving
@@ -9234,7 +9307,7 @@ export async function startDaemon(
 		unregisterArtifacts = webHandle.routes?.register({
 			kind: "prefix",
 			path: "/extensions/artifacts/",
-			handler: request => artifacts.handle(request),
+			handler: request => artifacts.handle(request, { trustGatewayOrigin: webSurface === "desktop" }),
 		});
 	}
 	server.setArtifactServer(artifacts);
