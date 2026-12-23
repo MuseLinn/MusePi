@@ -26,6 +26,7 @@ import { SVG_MAX_BYTES_SINGLE, type SvgSanitizeError, sanitizeSvg, svgDataUrl } 
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { prefillComposer } from "../../lib/composer-prefill";
+import { isElectron } from "../../lib/electron";
 import { PetStageSettingsSection } from "./pet-stage-section";
 import "@musepi/client-ui-composer/src/i18n-companion-style";
 import {
@@ -590,7 +591,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 	const { confirm } = useConfirm();
 	const [enabled, setEnabled] = useState<boolean>(() => companionEnabled());
 	const [mode, setMode] = useState<CompanionPlacement>(() => companionPlacement());
-	const showsDesktop = companionPlacementShowsDesktop(mode);
+	const showsDesktop = isElectron() && companionPlacementShowsDesktop(mode);
 	const [selectedArtId, setSelectedPetId] = useState<string>(() => companionArtId());
 	const [petdex, setPetdex] = useState<SpritePackage[]>(() => loadSpritePackages());
 	const [customPixelPets, setCustomPixelPets] = useState<PixelPetDefinition[]>(() => loadCustomPixelPets());
@@ -1255,27 +1256,29 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									</span>
 								</div>
 							</div>
-							<div className="gui-settings-row">
-								<div>
-									<div className="gui-settings-row-label">{t("settings.displayPosition")}</div>
-									<div className="gui-settings-row-desc">{t("settings.displayPositionDescription")}</div>
+							{isElectron() && (
+								<div className="gui-settings-row">
+									<div>
+										<div className="gui-settings-row-label">{t("settings.displayPosition")}</div>
+										<div className="gui-settings-row-desc">{t("settings.displayPositionDescription")}</div>
+									</div>
+									<GuiSelect
+										className="gui-input gui-pet-mode-select"
+										value={mode}
+										onChange={v => {
+											const next = v as CompanionPlacement;
+											setMode(next);
+											setPref("musepi-gui-pet-mode", next);
+										}}
+										ariaLabel={t("settings.displayPosition")}
+										options={[
+											{ value: "input", label: t("settings.petDisplayInput") },
+											{ value: "desktop", label: t("settings.petDisplayDesktop") },
+											{ value: "both", label: t("settings.petDisplayBoth") },
+										]}
+									/>
 								</div>
-								<GuiSelect
-									className="gui-input gui-pet-mode-select"
-									value={mode}
-									onChange={v => {
-										const next = v as CompanionPlacement;
-										setMode(next);
-										setPref("musepi-gui-pet-mode", next);
-									}}
-									ariaLabel={t("settings.displayPosition")}
-									options={[
-										{ value: "input", label: t("settings.petDisplayInput") },
-										{ value: "desktop", label: t("settings.petDisplayDesktop") },
-										{ value: "both", label: t("settings.petDisplayBoth") },
-									]}
-								/>
-							</div>
+							)}
 							{showsDesktop && (
 								<>
 									<div className="gui-settings-row gui-pet-capsule-row" data-pet-capsule-setting>

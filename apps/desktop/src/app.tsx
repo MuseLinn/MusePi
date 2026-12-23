@@ -402,7 +402,13 @@ import { startTeamActivityWatcher } from "./lib/team-notifications";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
 import { initVisualEffects, syncAgentAuraFromSnapshot, triggerSensoryFeedback } from "./lib/visual-effects";
-import { clearHashToken, isWebHostedDocument, probeWebGateway, type WebGatewayProbeResult } from "./lib/web-gateway";
+import {
+	clearHashToken,
+	isWebHostedDocument,
+	logoutWebGateway,
+	probeWebGateway,
+	type WebGatewayProbeResult,
+} from "./lib/web-gateway";
 import { WELCOME_MODES_FALLBACK } from "./lib/welcome-modes";
 import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";
 import { faceOf } from "./plugins/bot-lane/panel";
@@ -4450,6 +4456,12 @@ function AppInner(): ReactNode {
 		rpcRef.current = null;
 		setRpc(null);
 		setStatus("idle");
+		if (webGatewayRef.current?.authRequired) {
+			void logoutWebGateway();
+			const next = { ...webGatewayRef.current, authenticated: false };
+			webGatewayRef.current = next;
+			setWebGateway(next);
+		}
 		// The distinction this exists for: an intentional disconnect is not a
 		// failure, so the gate must show the connection manager, not 无法连接.
 		setDisconnectedByUser(true);
@@ -8353,6 +8365,7 @@ function AppInner(): ReactNode {
 			onOpenSettings={openSettings}
 			onOpenShortcuts={() => setShortcutsOpen(true)}
 			onDisconnect={disconnect}
+			disconnectLabel={webGateway?.authRequired ? t("shell.webGatewaySignOut") : undefined}
 		/>
 	);
 	// The instance seat: ONE mount, in GuiHeader's leading row. It now owns

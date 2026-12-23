@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { clearHashToken, extractHashToken, probeWebGateway, sameOriginWsUrl } from "../src/lib/web-gateway";
+import {
+	clearHashToken,
+	extractHashToken,
+	logoutWebGateway,
+	probeWebGateway,
+	sameOriginWsUrl,
+} from "../src/lib/web-gateway";
 
 describe("web-gateway helpers", () => {
 	it("maps HTTP(S) origins to same-origin WS(S) URLs", () => {
@@ -104,6 +110,19 @@ describe("web-gateway helpers", () => {
 			authRequired: true,
 			authenticated: false,
 			surface: "desktop",
+		});
+	});
+
+	it("posts to /__auth/logout and swallows network failures gracefully", async () => {
+		const calls: string[] = [];
+		await logoutWebGateway(async (input, init) => {
+			calls.push(`${init?.method ?? "GET"} ${String(input)}`);
+			return new Response(JSON.stringify({ ok: true }));
+		});
+		expect(calls).toEqual(["POST /__auth/logout"]);
+
+		await logoutWebGateway(async () => {
+			throw new Error("offline");
 		});
 	});
 });

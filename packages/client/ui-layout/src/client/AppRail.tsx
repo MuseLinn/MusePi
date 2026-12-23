@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { punkAvatarUri, t, tLoose } from "@musepi/client-core";
-import { getUpdateState, onUpdateState, type UpdaterState } from "@musepi/client-core/src/lib/electron";
+import { getUpdateState, isElectron, onUpdateState, type UpdaterState } from "@musepi/client-core/src/lib/electron";
 import { type GitUser, readGitUser } from "@musepi/client-core/src/lib/git-user";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import {
@@ -215,6 +215,7 @@ export function UserAccountButton({
 	onOpenShortcuts,
 	onOpenRemoteAccess,
 	onDisconnect,
+	disconnectLabel,
 	compact = true,
 }: {
 	rpc: RpcClient | null;
@@ -228,6 +229,7 @@ export function UserAccountButton({
 	 *  needs an open session and cannot replace it. */
 	onOpenRemoteAccess?(): void;
 	onDisconnect(): void;
+	disconnectLabel?: string;
 	/** Rail geometry (36px square) vs the sidebar footer's inline control. */
 	compact?: boolean;
 }): ReactNode {
@@ -236,12 +238,14 @@ export function UserAccountButton({
 	const user = useGitUser(rpc, cwd);
 	const label = t("general.accountMenu");
 	const close = (): void => setOpen(false);
+	const desktopShell = isElectron();
 	// Persistent update row (OpenMausBot profile-menu parity): the toast can
 	// be dismissed, the account menu cannot lose the update. Phase label and
 	// the face badge both derive from the live main-process updater state;
 	// every row opens the manual update dialog (musepi-open-update).
 	const [upd, setUpd] = useState<UpdaterState | null>(null);
 	useEffect(() => {
+		if (!desktopShell) return;
 		let cancelled = false;
 		void getUpdateState().then(s => {
 			if (!cancelled && s) setUpd(s);
@@ -251,7 +255,7 @@ export function UserAccountButton({
 			cancelled = true;
 			unsub();
 		};
-	}, []);
+	}, [desktopShell]);
 	const updStatus = upd?.status ?? "idle";
 	const updLabel =
 		updStatus === "downloaded"
@@ -302,17 +306,19 @@ export function UserAccountButton({
 					<div className="gui-account-name">{user?.name || t("general.user")}</div>
 					{user?.email ? <div className="gui-account-mail">{user.email}</div> : null}
 				</div>
-				<button
-					type="button"
-					className="gui-menu-item"
-					onClick={() => {
-						close();
-						window.dispatchEvent(new CustomEvent("musepi-open-update"));
-					}}
-				>
-					<Icon name="download" className="h-3.5 w-3.5" />
-					<span>{updLabel}</span>
-				</button>
+				{desktopShell && (
+					<button
+						type="button"
+						className="gui-menu-item"
+						onClick={() => {
+							close();
+							window.dispatchEvent(new CustomEvent("musepi-open-update"));
+						}}
+					>
+						<Icon name="download" className="h-3.5 w-3.5" />
+						<span>{updLabel}</span>
+					</button>
+				)}
 				<button
 					type="button"
 					className="gui-menu-item"
@@ -364,7 +370,7 @@ export function UserAccountButton({
 					}}
 				>
 					<Icon name="close" className="h-3.5 w-3.5" />
-					<span>{t("settings.disconnect")}</span>
+					<span>{disconnectLabel ?? t("settings.disconnect")}</span>
 				</button>
 			</MenuPopup>
 		</div>
