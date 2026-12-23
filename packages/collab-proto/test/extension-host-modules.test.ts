@@ -112,6 +112,11 @@ describe("extension host module table", () => {
 		expect(matchExtensionHostModule("@musepi/client-core/src/components/source-glyph")).toBe("source-glyph");
 		expect(matchExtensionHostModule("@musepi/client-locale/use-locale")).toBe("i18n-use-locale");
 		expect(matchExtensionHostModule("@musepi/client-locale")).toBe("i18n");
+		expect(matchExtensionHostModule("@musepi/client-locale/client")).toBe("i18n");
+		expect(
+			matchExtensionHostModule("./sprite", "D:/app/packages/client/ui-primitives/src/client/oc-icons/Icon.tsx"),
+		).toBe("oc-icons-sprite");
+		expect(matchExtensionHostModule("@dnd-kit/core")).toBe("dnd-kit-core");
 		expect(matchExtensionHostModule("./index.js", "D:/app/packages/client/locale/src/client/release-notes.ts")).toBe(
 			"i18n",
 		);

@@ -1,3 +1,4 @@
+import * as dndKitCore from "@dnd-kit/core";
 import * as clientCore from "@musepi/client-core";
 import * as modelBrandIcon from "@musepi/client-core/src/components/model-brand-icon";
 import * as sourceGlyph from "@musepi/client-core/src/components/source-glyph";
@@ -38,6 +39,7 @@ import * as sketchPad from "@musepi/client-ui-composer/src/composer/SketchPad";
 import * as dialogFrame from "@musepi/client-ui-primitives";
 import * as seasonalTouches from "@musepi/client-ui-primitives";
 import * as useFloatingMenu from "@musepi/client-ui-primitives";
+import * as ocIconsSprite from "@musepi/client-ui-primitives/src/client/oc-icons/sprite";
 import * as scrollbarSkins from "@musepi/client-ui-theme/skins";
 import type { ExtensionHostModuleKey } from "@musepi/collab-proto/extension-host-modules";
 import * as electron from "./electron";
@@ -115,6 +117,8 @@ const hostModules = {
 	"transcript-math": transcriptMath,
 	"markdown-docx": markdownDocx,
 	"file-preview-loaders": filePreviewLoaders,
+	"oc-icons-sprite": ocIconsSprite,
+	"dnd-kit-core": dndKitCore,
 } satisfies Omit<Record<ExtensionHostModuleKey, unknown>, "slot-host" | "composer">;
 
 import { exposeHostModules, registerHostModule } from "@musepi/client-core/src/lib/host-modules";

@@ -193,6 +193,12 @@ export const EXTENSION_HOST_MODULES = [
 	 *  so the split host serves them on demand instead of inlining megabytes
 	 *  into `file-workspace-page.js`. */
 	{ key: "file-preview-loaders", path: "lib/file-preview-loaders" },
+	/** Shared SVG icon sprite dictionary (~112 KB raw, already in the desktop
+	 *  renderer bundle; previously duplicated into 56/66 compiled plugins). */
+	{ key: "oc-icons-sprite", path: "oc-icons/sprite" },
+	/** Drag-and-drop runtime (~102 KB raw, already in the desktop renderer
+	 *  bundle; previously duplicated into 16/66 compiled plugins). */
+	{ key: "dnd-kit-core", specifier: "@dnd-kit/core" },
 ] as const satisfies readonly ExtensionHostModuleDeclaration[];
 
 /** One table key. */
@@ -205,7 +211,7 @@ const MODULE_EXTENSION = /\.(?:tsx?|m?js|cjs)$/;
 const CLIENT_CORE_I18N_KEY = "i18n";
 const CLIENT_CORE_I18N_SUFFIX = "/i18n";
 const CLIENT_CORE_SRC_SEGMENT = "/client-core/src/";
-const CLIENT_LOCALE_PKG_SPECIFIER = "@musepi/client-locale";
+const CLIENT_LOCALE_PKG_SPECIFIERS = new Set(["@musepi/client-locale", "@musepi/client-locale/client"]);
 const CLIENT_LOCALE_SRC_SUFFIX = "/client/locale/src/client";
 
 function normalize(request: string): string {
@@ -248,7 +254,7 @@ export function matchExtensionHostModule(request: string, importer?: string): Ex
 	// A relative `../i18n` is only the shared module when the importer lives
 	// inside client-core: another package's `../i18n` is a different module
 	// and must keep its own copy.
-	if (normalized === CLIENT_LOCALE_PKG_SPECIFIER) {
+	if (CLIENT_LOCALE_PKG_SPECIFIERS.has(normalized)) {
 		return CLIENT_CORE_I18N_KEY;
 	}
 	if (normalized.endsWith(CLIENT_CORE_I18N_SUFFIX) && normalizedImporter?.includes(CLIENT_CORE_SRC_SEGMENT)) {

@@ -623,7 +623,7 @@ const HOST_MODULE_RELATIVE_FILTER = new RegExp(
 const HOST_MODULE_BARE_FILTER = new RegExp(
 	`^(?:${alternation(
 		HOST_MODULE_DECLARATIONS.flatMap(entry => (entry.specifier ? [escapeRegExp(entry.specifier)] : [])),
-	)}|@musepi/client-locale)$`,
+	)}|@musepi/client-locale(?:/client)?)$`,
 );
 const HOST_MODULE_LOCALE_INDEX_FILTER = /^\.\/index(?:\.(?:tsx?|mjs|cjs|js))?$/;
 
