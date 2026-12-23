@@ -4,6 +4,18 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+## [0.8.5-beta.3] - 2026-12-23
+
+### 新功能
+
+- **代码审查工作流与个人/仓库设置继承**：`pr-board` 新增 `Agents` 审查者分组、分段检查进度条与耗时、测试文件评审线程默认折叠、`添加到对话` 与可折叠的 `ReviewChatDock` 面板；设置中新增 `codeReview.*` 偏好（`collapseTestFiles` / `triggerPolicy` / `severityThreshold` / `instructions`）并支持仓库级覆盖或继承个人默认。
+  - EN: Code review UX and personal-to-repo settings inheritance: added an `Agents` reviewer group, proportional checks progress bar with elapsed time, collapsed-by-default test-file review threads, `Add to chat`, and a collapsible `ReviewChatDock` in `pr-board`; added `codeReview.*` preferences (`collapseTestFiles`, `triggerPolicy`, `severityThreshold`, `instructions`) with repo-level inheritance or override.
+
+### 修复
+
+- **打包版左栏插件消失、主机模块导出缺失与更新器缓存/说明显示**：`extensions.list` 轻量轮询改为保留匹配版本的导航与插槽元数据，防止打包版桌面端左栏插件在轮询后消失；补齐 `@musepi/pi-coding-agent/*` 缺失导出并加入 `stage-desktop-daemon.ts` 导出校验门禁，避免重复挂载 `scope: "host"` 插件；更新器改用按 URL 分键的清单缓存并在切换通道时清理缓存与旧状态，更新说明改为有界滚动容器避免被 `line-clamp` 截断。同时包含 PR #67 的 Windows 安装器升级修复（避免旧文件卸载返回码 `2` 卡死、版本检测与清洁安装选项）。
+  - EN: Packaged left-rail plugins, missing host exports, and updater cache/notes fixes: preserved version-matched nav and slot metadata across lightweight `extensions.list` polls so packaged left-rail plugins no longer vanish; added missing `@musepi/pi-coding-agent/*` exports with a release gate in `stage-desktop-daemon.ts` and skipped redundant `scope: "host"` plugin mounts; keyed the updater manifest cache by URL and cleared stale state on channel switches, and rendered update notes in a bounded scrollable container instead of clamping. Also ships the PR #67 Windows installer recovery fixes (preventing exit-code-`2` uninstall dead-ends, version detection, and clean-install option).
+
 ## [0.8.5-beta.2] - 2026-12-23
 
 ### 修复
