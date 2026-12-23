@@ -19,9 +19,10 @@
  *      crossfade on rotation, and a short fade-out beat before unmount
  *      (the `mounted`/`leaving` pair below) — never a hard cut either way.
  */
+import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { ChevronUp } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
-import { collapseStyle, useCollapseHeight } from "../../lib/use-collapse.js";
 import type { LivePhrase } from "./live-phrase";
 import { phraseAt, phraseHoldMs } from "./live-phrase";
 import { useWorkingNow } from "./use-working-now";
@@ -46,6 +47,8 @@ export interface TailPresenceProps {
 	since?: number;
 	/** Milliseconds since the last new activity, when the host knows it. */
 	quietMs?: number;
+	/** Optional lightweight collaboration counter slot (e.g. subagents or helpers). */
+	badge?: ReactNode;
 	/** The expandable body: what this turn is running. */
 	detail?: ReactNode;
 	detailLabel?: string;
@@ -87,6 +90,7 @@ export function TailPresence({
 	seed,
 	since,
 	quietMs,
+	badge,
 	detail,
 	detailLabel,
 	className,
@@ -95,7 +99,6 @@ export function TailPresence({
 	const [sheenDelay] = useState(() => `-${Date.now() % SHEEN_PERIOD_MS}ms`);
 	const now = useWorkingNow(visible && since !== undefined);
 	const current = useRotatingPhrase(phrase, seed, visible);
-	const bodyRef = useRef<HTMLDivElement>(null);
 	const toggleRef = useRef<HTMLButtonElement>(null);
 	const detailId = useId();
 	const expandable = detail !== undefined;
@@ -114,6 +117,7 @@ export function TailPresence({
 			setLeaving(false);
 			return;
 		}
+		setOpen(false);
 		if (!mounted) return;
 		setLeaving(true);
 		const timer = setTimeout(() => {
@@ -123,25 +127,9 @@ export function TailPresence({
 		return () => clearTimeout(timer);
 	}, [visible, mounted]);
 
-	useCollapseHeight(open, bodyRef);
-
 	useEffect(() => {
 		if (!expandable) setOpen(false);
 	}, [expandable]);
-
-	useEffect(() => {
-		if (!open) return;
-		const fold = (event: KeyboardEvent): void => {
-			if (event.key !== "Escape" || event.defaultPrevented) return;
-			const inside = Boolean(bodyRef.current?.contains(document.activeElement));
-			if (!inside && document.activeElement && document.activeElement !== document.body) return;
-			event.preventDefault();
-			setOpen(false);
-			if (inside) toggleRef.current?.focus();
-		};
-		document.addEventListener("keydown", fold);
-		return () => document.removeEventListener("keydown", fold);
-	}, [open]);
 
 	if (!mounted) return null;
 
@@ -184,6 +172,7 @@ export function TailPresence({
 						onClick={() => setOpen(shown => !shown)}
 					>
 						{status}
+						<ChevronUp size={13} className="presence-chevron" data-open={open || undefined} aria-hidden="true" />
 					</button>
 				) : (
 					<span className="presence-slot">{status}</span>
@@ -194,6 +183,14 @@ export function TailPresence({
 							·
 						</span>
 						<span className="presence-timer">{elapsed}</span>
+					</>
+				)}
+				{badge !== undefined && badge !== null && (
+					<>
+						<span className="presence-sep" aria-hidden="true">
+							·
+						</span>
+						<span className="presence-badge">{badge}</span>
 					</>
 				)}
 				{quiet !== null && (
@@ -212,16 +209,23 @@ export function TailPresence({
 				{phrase.phrases[0] ?? ""}
 			</span>
 			{expandable && (
-				<div
-					ref={bodyRef}
-					id={detailId}
-					role="region"
-					aria-label={detailLabel ?? t("transcript.presenceDetailLabel")}
-					className="presence-detail"
-					style={collapseStyle(open)}
+				<MenuPopup
+					open={open && !leaving}
+					onOpenChange={setOpen}
+					anchor={toggleRef.current}
+					side="top"
+					align="left"
+					className="presence-popover"
 				>
-					<div className="presence-detail-inner">{detail}</div>
-				</div>
+					<div
+						id={detailId}
+						role="region"
+						aria-label={detailLabel ?? t("transcript.presenceDetailLabel")}
+						className="presence-popover-inner"
+					>
+						{detail}
+					</div>
+				</MenuPopup>
 			)}
 		</div>
 	);

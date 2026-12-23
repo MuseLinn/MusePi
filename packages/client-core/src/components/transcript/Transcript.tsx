@@ -278,6 +278,8 @@ export interface TranscriptProps {
 	 *  color for that bot (its configured color, else the name-hash fallback).
 	 *  Omitted leaves bot names in the muted speaker tone. */
 	roomSpeakerTint?(botId: string, name: string): string | undefined;
+	/** Optional collaboration count slot shown beside the tail timer. */
+	tailBadge?: ReactNode;
 	/** The expandable body under the tail presence: what this turn is running.
 	 *  Omitted means the row is not a button. */
 	tailDetail?: ReactNode;
@@ -2402,6 +2404,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		tailAvatar,
 		roomAvatar,
 		roomSpeakerTint,
+		tailBadge,
 		tailDetail,
 		approvals = 0,
 		paused = false,
@@ -4953,6 +4956,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 								approvals,
 								paused,
 								toolName: newestActiveTool?.toolName ?? null,
+								partialResult: newestActiveTool?.partialResult,
 							})}
 							seed={sessionKey ?? ""}
 							since={lastUserTs}
@@ -4963,6 +4967,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							 * 「暂无新输出」. */
 							quietMs={stream === null && newestActiveTool === undefined ? quietSince(entries) : undefined}
 							avatar={tailAvatar}
+							badge={tailBadge}
 							detail={tailDetail}
 						/>
 					</div>

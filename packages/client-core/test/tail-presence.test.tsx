@@ -133,14 +133,53 @@ describe("tail presence stylesheet contract", () => {
 		expect(sheen).toContain("inset: 0");
 	});
 
-	it("puts the detail card on its own line instead of squeezing the phrase", () => {
-		// The bug this pins: `.presence-detail` is a child of the horizontal
-		// flex row, so `width: 100%` made it compete for the row's width and the
-		// phrase collapsed to "正在…". It must wrap to its own line.
-		const row = /\.presence\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-		expect(row).toContain("flex-wrap: wrap");
-		const detail = /\.presence-detail\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-		expect(detail).toContain("flex: 0 0 100%");
+	it("anchors the upward L2 glass popover cleanly with no diagonal sheen wash", () => {
+		const pop = /\.presence-popover\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
+		expect(pop).toContain("min-width: 320px");
+		expect(pop).toContain("var(--radius-xl)");
+		expect(pop).not.toContain("linear-gradient");
+		const row = /\.presence-pop-row\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
+		expect(row).toContain("border: 0");
+	});
+
+	it("renders optional collaboration badge slot next to the timer", () => {
+		expect(render()).not.toContain("presence-badge");
+		const withBadge = render({ badge: "2 个子智能体协作中" });
+		expect(withBadge).toContain("presence-badge");
+		expect(withBadge).toContain("2 个子智能体协作中");
+	});
+
+	it("opens upward L2 liquid-glass popover on click and closes on Escape returning focus", async () => {
+		const { act } = await import("react");
+		const { createRoot } = await import("react-dom/client");
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		try {
+			await act(async () => {
+				root.render(<TailPresence visible phrase={phrase} seed="s1" detail={<span>popover body</span>} />);
+			});
+			const toggle = host.querySelector(".presence-toggle") as HTMLButtonElement;
+			expect(toggle === null).toBe(false);
+			expect(document.querySelector(".presence-popover") === null).toBe(true);
+			await act(async () => {
+				toggle.click();
+			});
+			const popover = document.querySelector(".presence-popover");
+			expect(popover === null).toBe(false);
+			expect(popover?.classList.contains("gui-liquid-glass")).toBe(true);
+			expect(popover?.textContent).toContain("popover body");
+			await act(async () => {
+				document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+			});
+			expect(document.activeElement).toBe(toggle);
+			expect(toggle.getAttribute("aria-expanded")).toBe("false");
+		} finally {
+			await act(async () => {
+				root.unmount();
+			});
+			host.remove();
+		}
 	});
 
 	it("drops the sheen when motion is off", () => {

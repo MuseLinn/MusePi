@@ -113,7 +113,7 @@ export interface MenuPoint {
  * RIGHT edge to the anchor's left edge, aligns its top with the anchor and
  * clamps into the viewport both axes.
  */
-export type MenuSide = "bottom" | "left" | "right";
+export type MenuSide = "bottom" | "top" | "left" | "right";
 
 const SIDEWAYS_CLIP = new Set(["hidden", "clip", "auto", "scroll", "overlay"]);
 
@@ -394,7 +394,11 @@ export function useFloatingMenu(
 		const roomAbove = r.top;
 		const roomBelow = bottomEdge - r.bottom;
 		const roomierAbove = roomAbove > roomBelow;
-		const up = flip && (flipMode === "overflow" ? flipUpForBottomOverflow && roomierAbove : roomierAbove);
+		const flipDownForTopOverflow = r.top - gap - menuH < MENU_EDGE_PAD && roomBelow > roomAbove;
+		const up =
+			side === "top"
+				? !(flip && flipDownForTopOverflow)
+				: flip && (flipMode === "overflow" ? flipUpForBottomOverflow && roomierAbove : roomierAbove);
 		// Height clamp: never extend past the edge on the opening side (a tall
 		// attach menu anchored near the top opened upward and clipped at the
 		// viewport top). The wrapper scrolls (inline overflowY) when its content
@@ -544,6 +548,7 @@ export function useFloatingMenu(
 			// so the target cannot mark it.
 			e.preventDefault();
 			close();
+			if (anchorEl instanceof HTMLElement) anchorEl.focus();
 		};
 		document.addEventListener("mousedown", onDocDown);
 		document.addEventListener("keydown", onKey);

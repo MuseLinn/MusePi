@@ -177,7 +177,6 @@ import {
 	surfaceRequiresSession,
 } from "@musepi/client-core/src/lib/surfaces/registry";
 import { setDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
-import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
 import { transcriptPathIds } from "@musepi/client-core/src/lib/turn-map-path";
 import { type UsePanelTabsResult, usePanelTabs } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
@@ -273,6 +272,11 @@ import {
 	SessionInfoCard,
 	sessionInfoSeat,
 } from "@musepi/client-ui-conversation/src/client/session-info-card";
+import {
+	activeSubagentsOf,
+	BotTailDetail,
+	WorkbenchTailDetail,
+} from "@musepi/client-ui-conversation/src/client/TailPresenceDetail";
 import { TerminalPanel } from "@musepi/client-ui-conversation/src/client/TerminalPanel";
 import { TurnMapCanvas } from "@musepi/client-ui-conversation/src/client/TurnMapCanvas";
 import { TurnNavigator } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
@@ -1912,30 +1916,89 @@ export function ChatView({
 			? null
 			: t("transcript.activityDate", { date: `${date.getMonth() + 1}/${date.getDate()}` });
 	}, [snap?.entries, nowMs]);
-	/* What this turn is running, for the tail presence's expandable card: the
-	 * counts by family plus the newest running call's own name. Read from the
-	 * same `activeTools` the transcript renders, so the card and the tool rows
-	 * can never disagree about what is in flight. */
-	const tailDetailNode = useMemo(() => {
-		const tools = [...(snap?.activeTools?.values() ?? [])];
-		if (tools.length === 0) return undefined;
-		let files = 0;
-		let commands = 0;
-		for (const tool of tools) {
-			const kind = toolActivityKind(tool.toolName);
-			if (kind === "reading" || kind === "writing") files += 1;
-			else if (kind === "running-commands") commands += 1;
+	/* Dual-mode tail presence collaboration badge & upward L2 glass popover body:
+	 * Workbench gets live trace split bar, active `task` subagents (clicking opens
+	 * the right-side SubagentPanel drawer), recent 5–6 steps piercing `run_code`
+	 * subCalls, and changed-file summary; Bot gets calm assistant phrasing with
+	 * active `run_subagent` helpers, one-click stop, and Activity pane shortcut. */
+	const isBotLane = toolLaneOf(agentRole) === "bot";
+	const openBotActivityPane = useCallback((): void => {
+		setActiveView("session-agent");
+		if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+	}, [rightPanelOpen, focusMode, onExpandRightPanel]);
+	const runningHelpers = useMemo(() => helperCards.filter(helper => helper.status === "running"), [helperCards]);
+	const activeSubagentCount = useMemo(
+		() => (snap ? activeSubagentsOf(snap.agents, snap.lifecycle).length : 0),
+		[snap],
+	);
+	const currentTurnAnchor = useMemo(() => {
+		const entries = snap?.entries ?? [];
+		for (let i = entries.length - 1; i >= 0; i--) {
+			const entry = entries[i];
+			if (entry?.type === "message" && entry.message.role === "user") {
+				return { index: i, ts: entryStartMs(entry) };
+			}
 		}
-		const newest = tools[tools.length - 1];
+		return null;
+	}, [snap?.entries]);
+	const tailBadgeNode = useMemo(() => {
+		if (isBotLane) {
+			if (runningHelpers.length === 0) return undefined;
+			return t("transcript.presenceHelpersRunning", { count: String(runningHelpers.length) });
+		}
+		if (activeSubagentCount === 0) return undefined;
+		return t("transcript.presenceSubagentsRunning", { count: String(activeSubagentCount) });
+	}, [isBotLane, runningHelpers.length, activeSubagentCount]);
+	const tailDetailNode = useMemo(() => {
+		if (!snap?.working) return undefined;
+		if (isBotLane) {
+			return (
+				<BotTailDetail
+					runningHelpers={runningHelpers}
+					activeTools={snap.activeTools}
+					entries={snap.entries}
+					turnStartIdx={currentTurnAnchor?.index ?? 0}
+					streaming={snap.streaming}
+					paused={snap.state?.paused === true}
+					approvals={snap.approvals.length}
+					readOnly={readOnly}
+					onStopHelper={stopHelper}
+					onOpenActivityPane={openBotActivityPane}
+				/>
+			);
+		}
+		if (currentTurnAnchor === null && snap.activeTools.size === 0) return undefined;
 		return (
-			<>
-				<div className="presence-detail-line">
-					{t("transcript.presenceSteps", { files: String(files), commands: String(commands) })}
-				</div>
-				<div className="presence-detail-line presence-detail-tool">{newest?.toolName}</div>
-			</>
+			<WorkbenchTailDetail
+				entries={snap.entries}
+				activeTools={snap.activeTools}
+				agents={snap.agents}
+				progress={snap.progress}
+				lifecycle={snap.lifecycle}
+				turnStartIdx={currentTurnAnchor?.index ?? 0}
+				turnStartMs={currentTurnAnchor?.ts ?? Date.now()}
+				onOpenAgent={id => {
+					store?.markAgentViewed(id);
+					setPanelAgentId(id);
+					setActiveView("agents");
+					if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
+				}}
+				onOpenTrace={setTurnTrace}
+			/>
 		);
-	}, [snap?.activeTools]);
+	}, [
+		snap,
+		isBotLane,
+		runningHelpers,
+		currentTurnAnchor,
+		readOnly,
+		stopHelper,
+		openBotActivityPane,
+		store,
+		rightPanelOpen,
+		focusMode,
+		onExpandRightPanel,
+	]);
 	// Resizable terminal dock (drag the top edge).
 	const [dockHeight, setDockHeight] = useState(176);
 	// Dock side (bottom vs right). The TerminalPanel stays mounted across
@@ -7277,6 +7340,7 @@ export function ChatView({
 																					tintFromText(name.trim() ? name : botId)
 																			: undefined
 																	}
+																	tailBadge={tailBadgeNode}
 																	tailDetail={tailDetailNode}
 																	onOpenTrace={setTurnTrace}
 																	approvals={snap?.approvals.length ?? 0}
