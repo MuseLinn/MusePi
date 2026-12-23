@@ -1,9 +1,13 @@
+import { type BlinkStage, blinkStageAt } from "@musepi/client-core/src/lib/companion-motion";
 import {
 	buildPixelPetCycleFrames,
 	type PixelPetDefinition,
 	type PixelPetFrameName,
 } from "@musepi/client-core/src/lib/pixel-pets";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
+
+const IDLE_BLINK_PERIOD_MS = 4200;
+const BLINK_STAGE_SCALE_Y: Record<BlinkStage, number> = { open: 1, half: 0.93, closed: 0.86 };
 
 function prefersReducedMotion(): boolean {
 	if (typeof window === "undefined") return false;
@@ -41,6 +45,18 @@ export function AnimatedPixelPet({
 }): ReactNode {
 	const cycle = useMemo(() => buildPixelPetCycleFrames(pet, state), [pet, state]);
 	const [frameIdx, setFrameIdx] = useState(0);
+	const [blinkStage, setBlinkStage] = useState<BlinkStage>("open");
+
+	useEffect(() => {
+		setBlinkStage("open");
+		if (paused || state !== "idle" || typeof window === "undefined" || prefersReducedMotion()) return;
+		const start = performance.now();
+		const id = window.setInterval(() => {
+			if (document.hidden || prefersReducedMotion()) return;
+			setBlinkStage(blinkStageAt(performance.now() - start, IDLE_BLINK_PERIOD_MS));
+		}, 65);
+		return () => window.clearInterval(id);
+	}, [paused, state]);
 
 	useEffect(() => {
 		setFrameIdx(0);
@@ -70,6 +86,10 @@ export function AnimatedPixelPet({
 
 	const src = cycle.urls[frameIdx % cycle.urls.length] ?? cycle.urls[0]!;
 	const animClass = paused ? "" : ` gui-pixel-anim--${state}`;
+	const blinkStyle: CSSProperties | undefined =
+		blinkStage === "open"
+			? undefined
+			: { transform: `scaleY(${BLINK_STAGE_SCALE_Y[blinkStage]})`, transformOrigin: "50% 65%" };
 	return (
 		<img
 			src={src}
@@ -77,10 +97,18 @@ export function AnimatedPixelPet({
 			width={size}
 			height={size}
 			className={`gui-pixel-stage${animClass}${className ? ` ${className}` : ""}`}
-			style={{ width: size, height: size, imageRendering: "pixelated", objectFit: "contain", ...style }}
+			style={{
+				width: size,
+				height: size,
+				imageRendering: "pixelated",
+				objectFit: "contain",
+				...blinkStyle,
+				...style,
+			}}
 			draggable={false}
 			data-pixel-pet={pet.id}
 			data-pixel-state={state}
+			data-blink-stage={blinkStage}
 		/>
 	);
 }

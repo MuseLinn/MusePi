@@ -1,5 +1,5 @@
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
-import { ChevronDown, CircleAlert, FolderGit2, RefreshCw } from "lucide-react";
+import { ChevronDown, FolderGit2, Plug, Plus, RefreshCw, StickyNote, Terminal, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
@@ -7,25 +7,21 @@ import type { SessionClient } from "../../lib/client";
 import { FilePanel } from "./FilePanel";
 
 /**
- * Workspace panel (design frame 「工作区五标签」): one entry, five tabs —
- * changes / files / terminal / notes / MCP. Changes + files are live over the
- * existing RPCs (daemon `git.status`/`git.diff`/fs.*); terminal / notes / MCP
- * need host data channels that don't exist yet, so they render greyed and
- * inert rather than as fake tabs (design rule: no pretend controls).
- *
- * The `files` tab simply embeds the previous FilePanel so nothing regresses.
- * Git RPCs are daemon-transport only — a collab-direct peer gets a guide
- * state instead of a spinner that can never finish.
+ * Workspace panel (design frame 「工作区五标签」): one entry, five live tabs —
+ * changes / files / terminal / notes / MCP. Every tab speaks directly to an
+ * existing daemon RPC (`git.*`, `fs.*`, `terminal.list`, `notes.*`,
+ * `mcp.servers.list`). On a collab-direct peer that lacks those routes, each
+ * tab degrades cleanly to a guide state instead of hanging or faking controls.
  */
 
 type WorkspaceTab = "changes" | "files" | "terminal" | "notes" | "mcp";
 
-const TABS: ReadonlyArray<{ id: WorkspaceTab; label: string; disabled?: boolean }> = [
+const TABS: ReadonlyArray<{ id: WorkspaceTab; label: string }> = [
 	{ id: "changes", label: t("tools.changes") },
 	{ id: "files", label: t("settings.files") },
-	{ id: "terminal", label: t("settings.terminal"), disabled: true },
-	{ id: "notes", label: t("tools.notes"), disabled: true },
-	{ id: "mcp", label: t("settings.mcp"), disabled: true },
+	{ id: "terminal", label: t("settings.terminal") },
+	{ id: "notes", label: t("tools.notes") },
+	{ id: "mcp", label: t("settings.mcp") },
 ];
 
 interface GitStatusFile {
@@ -68,31 +64,25 @@ export function WorkspacePanel({
 	return (
 		<div ref={rootRef} className="sh-wspanel">
 			<div className="sh-wspanel-tabs" role="tablist" aria-label={t("tools.workspace")}>
-				{TABS.map(item =>
-					item.disabled ? (
-						<span key={item.id} className="sh-wspanel-tab sh-wspanel-tab--off" aria-disabled>
-							{item.label}
-						</span>
-					) : (
-						<button
-							key={item.id}
-							type="button"
-							role="tab"
-							aria-selected={tab === item.id}
-							className={`sh-wspanel-tab${tab === item.id ? " sh-wspanel-tab--on" : ""}`}
-							onClick={() => setTab(item.id)}
-						>
-							{item.label}
-						</button>
-					),
-				)}
+				{TABS.map(item => (
+					<button
+						key={item.id}
+						type="button"
+						role="tab"
+						aria-selected={tab === item.id}
+						className={`sh-wspanel-tab${tab === item.id ? " sh-wspanel-tab--on" : ""}`}
+						onClick={() => setTab(item.id)}
+					>
+						{item.label}
+					</button>
+				))}
 			</div>
 			<div className="sh-wspanel-body">
 				{tab === "changes" && <ChangesTab client={client} cwd={cwd} />}
 				{tab === "files" && <FilePanel client={client} cwd={cwd} readOnly={readOnly} />}
-				{tab === "terminal" && <DisabledTab label={t("settings.terminal")} />}
-				{tab === "notes" && <DisabledTab label={t("tools.notes")} />}
-				{tab === "mcp" && <DisabledTab label={t("settings.mcp")} />}
+				{tab === "terminal" && <TerminalTab client={client} />}
+				{tab === "notes" && <NotesTab client={client} cwd={cwd} readOnly={readOnly} />}
+				{tab === "mcp" && <McpTab client={client} />}
 			</div>
 		</div>
 	);
@@ -217,13 +207,267 @@ function ChangesTab({ client, cwd }: { client: SessionClient; cwd: string | null
 	);
 }
 
-/** Placeholder for tabs that need a host data channel that doesn't exist yet. */
-function DisabledTab({ label }: { label: string }): ReactNode {
+interface HostTerminalSummary {
+	id: string;
+	title?: string;
+	cwd?: string;
+	state?: "running" | "exited";
+	exitCode?: number;
+}
+
+/** Active host terminals list via daemon `terminal.list`. Interactive PTY
+ *  typing stays on the desktop shell. */
+function TerminalTab({ client }: { client: SessionClient }): ReactNode {
+	const [rows, setRows] = useState<HostTerminalSummary[] | null>(null);
+	const [failed, setFailed] = useState(false);
+	const [loading, setLoading] = useState(true);
+
+	const load = useCallback((): void => {
+		setLoading(true);
+		setFailed(false);
+		client
+			.rpc<{ terminals?: HostTerminalSummary[] }>("terminal.list")
+			.then(res => setRows(Array.isArray(res?.terminals) ? res.terminals : []))
+			.catch(() => {
+				setFailed(true);
+				setRows(null);
+			})
+			.finally(() => setLoading(false));
+	}, [client]);
+
+	useEffect(() => {
+		load();
+	}, [load]);
+
+	if (failed) {
+		return (
+			<div className="sh-wspanel-guide">
+				<Terminal size={20} aria-hidden />
+				<p>{t("settings.terminal")}</p>
+				<p className="sh-wspanel-guide-sub">{t("settings.needsHostChannel")}</p>
+			</div>
+		);
+	}
+
 	return (
-		<div className="sh-wspanel-guide sh-wspanel-guide--off">
-			<CircleAlert size={20} aria-hidden />
-			<p>{label}</p>
-			<p className="sh-wspanel-guide-sub">{t("settings.needsHostChannel")}</p>
+		<div className="sh-changes">
+			<div className="sh-changes-head">
+				<span className="sh-changes-branch">{t("settings.terminal")}</span>
+				<button type="button" className="sh-changes-reload" onClick={load} title={t("settings.refresh")}>
+					<RefreshCw size={13} className={loading ? "sh-ws-spin" : undefined} />
+				</button>
+			</div>
+			{!loading && (rows?.length ?? 0) === 0 && (
+				<div className="sh-wspanel-guide">
+					<Terminal size={18} aria-hidden />
+					<p className="sh-wspanel-guide-sub">{t("settings.needsHostChannel")}</p>
+				</div>
+			)}
+			{(rows ?? []).map(term => (
+				<div key={term.id} className="sh-changes-item">
+					<div className="sh-changes-file">
+						<Terminal size={13} aria-hidden />
+						<span className="sh-changes-path">{term.title || term.id}</span>
+						{term.state === "exited" ? <span className="sh-changes-x">exit {term.exitCode ?? "?"}</span> : null}
+					</div>
+				</div>
+			))}
+		</div>
+	);
+}
+
+interface ProjectNoteRow {
+	id: string;
+	body: string;
+	createdAt?: string;
+	updatedAt?: string;
+}
+
+/** Per-project markdown notes via daemon `notes.list` / `notes.create` / `notes.delete`. */
+function NotesTab({
+	client,
+	cwd,
+	readOnly,
+}: {
+	client: SessionClient;
+	cwd: string | null;
+	readOnly: boolean;
+}): ReactNode {
+	const [notes, setNotes] = useState<ProjectNoteRow[] | null>(null);
+	const [draft, setDraft] = useState("");
+	const [failed, setFailed] = useState(false);
+	const [loading, setLoading] = useState(true);
+	const [saving, setSaving] = useState(false);
+
+	const load = useCallback((): void => {
+		setLoading(true);
+		setFailed(false);
+		client
+			.rpc<{ notes?: ProjectNoteRow[] }>("notes.list", cwd ? { cwd } : {})
+			.then(res => setNotes(Array.isArray(res?.notes) ? res.notes : []))
+			.catch(() => {
+				setFailed(true);
+				setNotes(null);
+			})
+			.finally(() => setLoading(false));
+	}, [client, cwd]);
+
+	useEffect(() => {
+		load();
+	}, [load]);
+
+	const createNote = (): void => {
+		const body = draft.trim();
+		if (!body || readOnly || saving) return;
+		setSaving(true);
+		client
+			.rpc("notes.create", { ...(cwd ? { cwd } : {}), body })
+			.then(() => {
+				setDraft("");
+				load();
+			})
+			.catch(() => setFailed(true))
+			.finally(() => setSaving(false));
+	};
+
+	const removeNote = (id: string): void => {
+		if (readOnly) return;
+		client
+			.rpc("notes.delete", { ...(cwd ? { cwd } : {}), id })
+			.then(() => load())
+			.catch(() => setFailed(true));
+	};
+
+	if (failed) {
+		return (
+			<div className="sh-wspanel-guide">
+				<StickyNote size={20} aria-hidden />
+				<p>{t("tools.notes")}</p>
+				<p className="sh-wspanel-guide-sub">{t("settings.needsHostChannel")}</p>
+			</div>
+		);
+	}
+
+	return (
+		<div className="sh-changes">
+			<div className="sh-changes-head">
+				<span className="sh-changes-branch">{t("tools.notes")}</span>
+				<button type="button" className="sh-changes-reload" onClick={load} title={t("settings.refresh")}>
+					<RefreshCw size={13} className={loading ? "sh-ws-spin" : undefined} />
+				</button>
+			</div>
+			{!readOnly && (
+				<div className="sh-changes-item" style={{ display: "flex", gap: 6, padding: "6px 0" }}>
+					<input
+						type="text"
+						value={draft}
+						onChange={e => setDraft(e.target.value)}
+						onKeyDown={e => {
+							if (e.key === "Enter") createNote();
+						}}
+						placeholder={t("tools.notes")}
+						aria-label={t("tools.notes")}
+						className="gui-input"
+						style={{ flex: 1, minWidth: 0 }}
+					/>
+					<button
+						type="button"
+						className="sh-changes-reload"
+						onClick={createNote}
+						disabled={saving || !draft.trim()}
+						title={t("general.save")}
+					>
+						<Plus size={13} />
+					</button>
+				</div>
+			)}
+			{!loading && (notes?.length ?? 0) === 0 && <p className="sh-changes-empty">—</p>}
+			{(notes ?? []).map(note => (
+				<div key={note.id} className="sh-changes-item">
+					<div className="sh-changes-file" style={{ alignItems: "flex-start" }}>
+						<StickyNote size={13} aria-hidden style={{ marginTop: 3, flexShrink: 0 }} />
+						<span className="sh-changes-path" style={{ whiteSpace: "pre-wrap" }}>
+							{note.body}
+						</span>
+						{!readOnly && (
+							<button
+								type="button"
+								className="sh-changes-reload"
+								onClick={() => removeNote(note.id)}
+								title={t("settings.delete")}
+								aria-label={t("settings.delete")}
+							>
+								<Trash2 size={12} />
+							</button>
+						)}
+					</div>
+				</div>
+			))}
+		</div>
+	);
+}
+
+interface McpServerRow {
+	name: string;
+	transport: "stdio" | "http" | "sse";
+	url?: string;
+	command?: string;
+	enabled?: boolean;
+	source?: string;
+}
+
+/** Configured and discovered MCP servers via daemon `mcp.servers.list` (no tokens). */
+function McpTab({ client }: { client: SessionClient }): ReactNode {
+	const [servers, setServers] = useState<McpServerRow[] | null>(null);
+	const [failed, setFailed] = useState(false);
+	const [loading, setLoading] = useState(true);
+
+	const load = useCallback((): void => {
+		setLoading(true);
+		setFailed(false);
+		client
+			.rpc<{ servers?: McpServerRow[] }>("mcp.servers.list")
+			.then(res => setServers(Array.isArray(res?.servers) ? res.servers : []))
+			.catch(() => {
+				setFailed(true);
+				setServers(null);
+			})
+			.finally(() => setLoading(false));
+	}, [client]);
+
+	useEffect(() => {
+		load();
+	}, [load]);
+
+	if (failed) {
+		return (
+			<div className="sh-wspanel-guide">
+				<Plug size={20} aria-hidden />
+				<p>{t("settings.mcp")}</p>
+				<p className="sh-wspanel-guide-sub">{t("settings.needsHostChannel")}</p>
+			</div>
+		);
+	}
+
+	return (
+		<div className="sh-changes">
+			<div className="sh-changes-head">
+				<span className="sh-changes-branch">{t("settings.mcp")}</span>
+				<button type="button" className="sh-changes-reload" onClick={load} title={t("settings.refresh")}>
+					<RefreshCw size={13} className={loading ? "sh-ws-spin" : undefined} />
+				</button>
+			</div>
+			{!loading && (servers?.length ?? 0) === 0 && <p className="sh-changes-empty">—</p>}
+			{(servers ?? []).map(server => (
+				<div key={`${server.source ?? "local"}:${server.name}`} className="sh-changes-item">
+					<div className="sh-changes-file">
+						<Plug size={13} aria-hidden style={{ flexShrink: 0 }} />
+						<span className="sh-changes-path">{server.name}</span>
+						<span className="sh-changes-x">{server.transport}</span>
+						{server.source ? <span className="sh-changes-x">{server.source}</span> : null}
+					</div>
+				</div>
+			))}
 		</div>
 	);
 }

@@ -111,6 +111,10 @@ describe("extension host module table", () => {
 		expect(matchExtensionHostModule("@musepi/client-core/src/components/model-brand-icon")).toBe("model-brand-icon");
 		expect(matchExtensionHostModule("@musepi/client-core/src/components/source-glyph")).toBe("source-glyph");
 		expect(matchExtensionHostModule("@musepi/client-locale/use-locale")).toBe("i18n-use-locale");
+		expect(matchExtensionHostModule("@musepi/client-locale")).toBe("i18n");
+		expect(matchExtensionHostModule("./index.js", "D:/app/packages/client/locale/src/client/release-notes.ts")).toBe(
+			"i18n",
+		);
 		expect(matchExtensionHostModule("@musepi/client-ui-composer/src/composer/AgentAvatar")).toBe(
 			"composer-agent-avatar",
 		);

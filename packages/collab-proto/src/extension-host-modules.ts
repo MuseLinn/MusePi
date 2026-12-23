@@ -205,6 +205,8 @@ const MODULE_EXTENSION = /\.(?:tsx?|m?js|cjs)$/;
 const CLIENT_CORE_I18N_KEY = "i18n";
 const CLIENT_CORE_I18N_SUFFIX = "/i18n";
 const CLIENT_CORE_SRC_SEGMENT = "/client-core/src/";
+const CLIENT_LOCALE_PKG_SPECIFIER = "@musepi/client-locale";
+const CLIENT_LOCALE_SRC_SUFFIX = "/client/locale/src/client";
 
 function normalize(request: string): string {
 	const path = request.split(/[?#]/)[0] ?? request;
@@ -246,6 +248,9 @@ export function matchExtensionHostModule(request: string, importer?: string): Ex
 	// A relative `../i18n` is only the shared module when the importer lives
 	// inside client-core: another package's `../i18n` is a different module
 	// and must keep its own copy.
+	if (normalized === CLIENT_LOCALE_PKG_SPECIFIER) {
+		return CLIENT_CORE_I18N_KEY;
+	}
 	if (normalized.endsWith(CLIENT_CORE_I18N_SUFFIX) && normalizedImporter?.includes(CLIENT_CORE_SRC_SEGMENT)) {
 		return CLIENT_CORE_I18N_KEY;
 	}
@@ -256,6 +261,9 @@ export function matchExtensionHostModule(request: string, importer?: string): Ex
 	if (normalized.startsWith(".") && normalizedImporter !== undefined) {
 		const dir = normalizedImporter.slice(0, normalizedImporter.lastIndexOf("/"));
 		if (dir.length > 0) candidates.push(collapseSegments(`${dir}/${normalized}`));
+	}
+	if (candidates.some(candidate => candidate.endsWith(CLIENT_LOCALE_SRC_SUFFIX))) {
+		return CLIENT_CORE_I18N_KEY;
 	}
 	for (const entry of EXTENSION_HOST_MODULES) {
 		if ("specifier" in entry && entry.specifier !== undefined) {

@@ -623,8 +623,9 @@ const HOST_MODULE_RELATIVE_FILTER = new RegExp(
 const HOST_MODULE_BARE_FILTER = new RegExp(
 	`^(?:${alternation(
 		HOST_MODULE_DECLARATIONS.flatMap(entry => (entry.specifier ? [escapeRegExp(entry.specifier)] : [])),
-	)})$`,
+	)}|@musepi/client-locale)$`,
 );
+const HOST_MODULE_LOCALE_INDEX_FILTER = /^\.\/index(?:\.(?:tsx?|mjs|cjs|js))?$/;
 
 /**
  * The table entry may be absent when the renderer predates a newly declared
@@ -651,6 +652,10 @@ function hostModulesPlugin(): BunPlugin {
 				return key === undefined ? undefined : { path: key, namespace: HOST_MODULE_NAMESPACE };
 			});
 			build.onResolve({ filter: HOST_MODULE_BARE_FILTER }, args => {
+				const key = matchExtensionHostModule(args.path, args.importer);
+				return key === undefined ? undefined : { path: key, namespace: HOST_MODULE_NAMESPACE };
+			});
+			build.onResolve({ filter: HOST_MODULE_LOCALE_INDEX_FILTER }, args => {
 				const key = matchExtensionHostModule(args.path, args.importer);
 				return key === undefined ? undefined : { path: key, namespace: HOST_MODULE_NAMESPACE };
 			});
