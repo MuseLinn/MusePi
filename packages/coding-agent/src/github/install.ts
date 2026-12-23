@@ -77,6 +77,10 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 		tokenUrl: identity.tokenUrl,
 		appSlug: identity.appSlug,
 		cliCommand: options.cliCommand,
+		reviewTrigger: options.reviewTrigger,
+		severityThreshold: options.severityThreshold,
+		reviewInstructions: options.reviewInstructions,
+		pathSeverityRules: options.pathSeverityRules,
 	});
 
 	if (options.dryRun) {
@@ -88,6 +92,10 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 			identityMode: identity.identityMode,
 			tokenUrl: identity.tokenUrl,
 			appSlug: identity.appSlug,
+			reviewTrigger: options.reviewTrigger,
+			severityThreshold: options.severityThreshold,
+			reviewInstructions: options.reviewInstructions,
+			pathSeverityRules: options.pathSeverityRules,
 			written: false,
 			content,
 		};
@@ -107,6 +115,10 @@ export async function installGithubWorkflow(options: GithubInstallOptions = {}):
 		identityMode: identity.identityMode,
 		tokenUrl: identity.tokenUrl,
 		appSlug: identity.appSlug,
+		reviewTrigger: options.reviewTrigger,
+		severityThreshold: options.severityThreshold,
+		reviewInstructions: options.reviewInstructions,
+		pathSeverityRules: options.pathSeverityRules,
 		written: true,
 		content,
 	};

@@ -213,6 +213,10 @@ export async function runGithubEvent(options: GithubRunOptions = {}): Promise<Gi
 		repository,
 		mentions: options.mentions,
 		customPrompt: options.customPrompt,
+		autoReview: options.autoReview,
+		severityThreshold: options.severityThreshold,
+		reviewInstructions: options.reviewInstructions ?? process.env.MUSEPI_REVIEW_INSTRUCTIONS,
+		pathSeverityRules: options.pathSeverityRules,
 	});
 	if (parsed.skipReason || !parsed.context) {
 		const reason = parsed.skipReason ?? "Event did not match trigger criteria.";

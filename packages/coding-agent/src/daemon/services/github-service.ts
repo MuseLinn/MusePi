@@ -1373,6 +1373,10 @@ export class GitHubService implements DaemonService {
 			syncLocalSecret?: boolean;
 			secretValue?: string;
 			deliveryMode?: "write-only" | "branch-pr";
+			reviewTrigger?: "mention" | "pr_open" | "every_push";
+			severityThreshold?: "critical" | "high" | "medium" | "low";
+			reviewInstructions?: string;
+			pathSeverityRules?: Array<{ pathPrefix: string; severity: "critical" | "high" | "medium" | "low" }>;
 		};
 		const cwd = p.cwd && p.cwd.trim() !== "" ? path.resolve(p.cwd) : this.host.cwd();
 		const origin = probeRepoOrigin(cwd);
@@ -1401,6 +1405,10 @@ export class GitHubService implements DaemonService {
 				tokenUrl: p.identityMode === "github-token" ? undefined : p.tokenUrl,
 				useGithubToken: p.identityMode === "github-token",
 				appSlug: p.appSlug,
+				reviewTrigger: p.reviewTrigger,
+				severityThreshold: p.severityThreshold,
+				reviewInstructions: p.reviewInstructions,
+				pathSeverityRules: p.pathSeverityRules,
 				force: true,
 			});
 		} catch (err) {

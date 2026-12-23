@@ -1,12 +1,61 @@
 import {
 	DEFAULT_ALLOWED_ASSOCIATIONS,
 	DEFAULT_GITHUB_MENTIONS,
+	DEFAULT_GITHUB_SEVERITY_THRESHOLD,
 	type GithubAuthorizationResult,
 	type GithubEventContext,
+	type GithubPathSeverityRule,
 	type GithubRepoRef,
 	type GithubReviewCommentContext,
+	type GithubReviewSeverity,
 	type SupportedGithubEventName,
 } from "./types";
+
+const VALID_SEVERITIES = new Set<GithubReviewSeverity>(["critical", "high", "medium", "low"]);
+
+/** Parses `prefix:severity,prefix:severity` into validated path severity rules. */
+export function parsePathSeverityRules(raw: string | undefined): GithubPathSeverityRule[] {
+	if (!raw) return [];
+	const rules: GithubPathSeverityRule[] = [];
+	for (const part of raw.split(",")) {
+		const trimmed = part.trim();
+		if (!trimmed) continue;
+		const colonIdx = trimmed.lastIndexOf(":");
+		if (colonIdx <= 0) continue;
+		const pathPrefix = trimmed.slice(0, colonIdx).trim();
+		const severity = trimmed
+			.slice(colonIdx + 1)
+			.trim()
+			.toLowerCase() as GithubReviewSeverity;
+		if (!pathPrefix || !VALID_SEVERITIES.has(severity)) continue;
+		rules.push({ pathPrefix, severity });
+	}
+	return rules;
+}
+
+function buildAutoReviewInstruction(options: {
+	severityThreshold?: GithubReviewSeverity;
+	reviewInstructions?: string;
+	pathSeverityRules?: readonly GithubPathSeverityRule[];
+}): string {
+	const threshold = options.severityThreshold ?? DEFAULT_GITHUB_SEVERITY_THRESHOLD;
+	const lines: string[] = [
+		"Perform a concise, evidence-based code review of this pull request.",
+		`Report findings at severity **${threshold}** or higher (critical / high / medium / low).`,
+		"Do NOT approve, merge, or push commits — post review findings as comments only.",
+	];
+	if (options.pathSeverityRules && options.pathSeverityRules.length > 0) {
+		lines.push("Path-specific severity overrides:");
+		for (const rule of options.pathSeverityRules) {
+			lines.push(`- \`${rule.pathPrefix}\`: report at **${rule.severity}** or higher`);
+		}
+	}
+	const extra = options.reviewInstructions?.trim();
+	if (extra) {
+		lines.push("Additional repository review instructions:", extra);
+	}
+	return lines.join("\n");
+}
 
 const SUPPORTED_EVENTS = new Set<SupportedGithubEventName>([
 	"issue_comment",
@@ -145,6 +194,10 @@ export function parseGithubEvent(input: {
 	repository?: string;
 	mentions?: readonly string[];
 	customPrompt?: string;
+	autoReview?: boolean;
+	severityThreshold?: GithubReviewSeverity;
+	reviewInstructions?: string;
+	pathSeverityRules?: readonly GithubPathSeverityRule[];
 }): { context?: GithubEventContext; skipReason?: string } {
 	if (!SUPPORTED_EVENTS.has(input.eventName as SupportedGithubEventName)) {
 		return { skipReason: `Unsupported GitHub event "${input.eventName}".` };
@@ -279,11 +332,19 @@ export function parseGithubEvent(input: {
 		const base = asRecord(pr?.base);
 		const combined = `${title}\n${body}`.trim();
 		const mentionMatch = matchAndStripMention(combined, mentions);
-		if (!mentionMatch.matched && !input.customPrompt) {
+		if (!mentionMatch.matched && !input.customPrompt && !input.autoReview) {
 			return {
 				skipReason: `Pull request does not mention any of [${mentions.join(", ")}] and no custom prompt was provided.`,
 			};
 		}
+		const autoInstruction =
+			!mentionMatch.matched && !input.customPrompt && input.autoReview
+				? buildAutoReviewInstruction({
+						severityThreshold: input.severityThreshold,
+						reviewInstructions: input.reviewInstructions,
+						pathSeverityRules: input.pathSeverityRules,
+					})
+				: undefined;
 		return {
 			context: {
 				eventName,
@@ -297,7 +358,7 @@ export function parseGithubEvent(input: {
 				headRef: asString(head?.ref),
 				baseRef: asString(base?.ref),
 				rawPrompt: combined,
-				instruction: input.customPrompt?.trim() || mentionMatch.stripped || combined,
+				instruction: input.customPrompt?.trim() || autoInstruction || mentionMatch.stripped || combined,
 				matchedMention: mentionMatch.mention,
 			},
 		};
