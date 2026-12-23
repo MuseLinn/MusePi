@@ -4,9 +4,9 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 
 [vars]
+GITHUB_APP_ID = "6286636"
 MUSEPI_GITHUB_APP_SLUG = "musepibot"
 MUSEPI_GITHUB_OIDC_AUDIENCE = "musepi-github-agent"
 
-# Configure secrets via Wrangler (never commit values):
-#   npx wrangler secret put GITHUB_APP_ID
+# Configure secret via Wrangler or Cloudflare Dashboard (never commit value):
 #   npx wrangler secret put GITHUB_APP_PRIVATE_KEY
