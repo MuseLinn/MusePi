@@ -4,10 +4,16 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+## [0.8.5-beta.4] - 2026-12-24
+
 ### 新功能
 
-- **IM 通道默认启用机主配对与发送者白名单**：未知私聊发送者只会收到一次性配对码，须在 Bot 渠道页批准后才能驱动本机会话；群聊默认要求 @机器人；可在通道配置里填写 `allowFrom`，或把 `dmMode` 设为 `allowlist` / `open` / `disabled`。
-  - EN: IM channels now default to owner pairing and a sender allowlist: an unknown DM sender only receives a one-time pairing code and cannot drive a local session until the owner approves it on the bot Channels pane; group chats require an @mention by default; channel config accepts `allowFrom`, or `dmMode` of `allowlist` / `open` / `disabled`.
+- **IM 渠道管理体验重构与飞书一键扫码接入**：桌面端与 Bot 渠道页共享新版主从式渠道管理界面，支持飞书/Lark 官方一键扫码创建机器人、微信解绑并清除本地凭据、机主配对审批与发送者白名单（`allowFrom` / `dmMode`），群聊默认要求 @机器人，并让 Bot 感知当前对话来自哪个 IM 渠道。
+  - EN: Redesigned IM channel management with Feishu/Lark one-click QR setup: the remote-access dialog and Bot Channels pane now share a master-detail manager supporting official Feishu/Lark one-click QR registration, WeChat unlink with credential cleanup, owner pairing and sender allowlists (`allowFrom` / `dmMode`), @mention requirement in groups, and IM channel awareness for bots.
+- **单源桌面 Web 网关与分级访问授权**：守护进程新增统一单源桌面 Web 网关（HttpOnly 会话 Cookie 登录、WebSocket 与产物同源代理），并支持按设备签发与即时吊销的 `owner` / `viewer` 分级访问授权；`HostClient` 同步补齐工作区会话列表与直连主机链接支持。
+  - EN: Unified single-origin desktop web gateway and scoped device grants: added a single-origin daemon gateway (HttpOnly cookie sign-in, same-origin WebSocket and artifact proxy) with per-device `owner` / `viewer` access grants and instant revocation, plus workspace session parity and direct host links in `HostClient`.
+- **实时任务浮窗、Bot 活动面板与插件能力清单**：展开执行状态栏时支持向上弹出液态玻璃详情浮窗并透传 `run_code` 子调用进度，Bot 辅助任务收敛至 Agent 灵动岛并在 `BotManagePane` 新增「活动」标签页；同时新增词法级插槽扫描器、静态/运行时插件清单、CLI 能力输出与更清晰的加载失败归因。
+  - EN: Live task popover, Bot activity tab, and plugin capability inventory: added an upward liquid-glass `TailPresence` detail popover with `run_code` sub-call visibility, converged Bot helpers into the Agent Island with a new `BotManagePane` Activity tab, and added a lexical slot scanner, static/runtime plugin inventory, CLI capability output, and failure attribution.
 - **Slack、企业微信、钉钉与 QQ 官方机器人渠道**：桌面端可通过 Socket Mode、智能机器人长连接、钉钉 Stream 与 QQ Bot API v2 网关把这些会话绑到 Bot，无需公网回调地址。([#90](https://github.com/MuseLinn/MusePi/issues/90))
   - EN: Official Slack, WeCom, DingTalk, and QQ bot channels: the desktop app can bind those chats to a bot over Socket Mode, WeCom long-connection, DingTalk Stream, and the QQ Bot API v2 gateway, without a public callback URL. ([#90](https://github.com/MuseLinn/MusePi/issues/90))
 
@@ -40,6 +46,10 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: GitHub broker preview builds now include Wrangler preview config: `wrangler.toml` sets `preview_urls` and an empty `[previews]` table so Workers Builds can run `wrangler preview` on pull-request branches. ([#71](https://github.com/MuseLinn/MusePi/issues/71))
 - **Bot 权限切换即时生效，并停止 `xd://` 挂载信息刷屏通知中心**：在运行中切换 Bot 权限档位会立即写入活跃会话的 `tools.approvalMode`（切到全放行时自动放行当前挂起的非敏感工具审批）；信息级的 `xd://: mounted N devices` 与未连接的华为负一屏推送不再刷屏通知中心与日志。
   - EN: Bot permission changes now apply live to open sessions and `xd://` mount telemetry no longer floods the notification center: updating a bot's permission immediately updates `tools.approvalMode` on live sessions (auto-approving pending non-sensitive tool prompts when switched to `yolo`), info-level `xd://` mount notices stay out of the notification center, and task-completion pushes skip disconnected `huawei-today` channels.
+- **局域网远程访问支持浏览器界面并过滤虚拟网卡地址**：打包与发布流程现同步携带 `peer-web` 前端资源，修复局域网浏览器访问返回 `426 websocket upgrade required` 的问题；配对码地址改用 `findLanIpv4()` 过滤 Clash/TUN（`198.18.0.0/15`）等虚拟网卡，直接展示真实局域网 IP。
+  - EN: LAN remote access serves the browser UI and filters virtual network adapters: daemon staging and release builds now bundle `peer-web` assets (fixing `426 websocket upgrade required` in LAN browsers), and pairing codes reuse `findLanIpv4()` to skip Clash/TUN (`198.18.0.0/15`) and virtual interfaces so the real LAN IP is displayed.
+- **Bot 运行期切换权限模式即时生效**：正在运行的 Bot 会话切换权限模式后立即作用于后续工具审批，不再沿用旧模式重复弹出权限确认；同时抑制无关的 `xdev` 挂载通知刷屏。
+  - EN: Live Bot permission mode changes take effect immediately: switching permission mode on a running Bot session now applies to pending and subsequent tool checks immediately instead of continuing to prompt under the previous mode, and suppresses noisy unrelated `xdev` mount notices.
 - **桌面窗口不再把伪装成本机的外部地址留在应用内**：主窗口只把真正的 localhost / 127.0.0.1 页面留在应用内，其它 http(s) 地址改由系统浏览器打开；本机 daemon 连接会拒绝来自外部网页的请求；GitHub Runner 安装会拒绝非 https 的 token 地址以及会改写 workflow 的 secret 名；滚动条皮肤导入不再跟随逃出解压目录的符号链接。
   - EN: Desktop windows no longer keep disguised local addresses inside the app: the main window keeps only real localhost / 127.0.0.1 pages in-app and opens other http(s) URLs in the system browser; local daemon connections reject requests from foreign web pages; GitHub runner install rejects non-https token URLs and secret names that would rewrite the workflow; scrollbar skin import no longer follows symlinks that escape the extract directory.
 - **本机界面连接 daemon 需要本次启动令牌**：桌面壳从仅本用户可读的 `ws.token` 读取令牌再连 WebSocket；扩展产物服务只向本机页面回显 Origin；Markdown 本地图片只读取工作区、数据目录或你刚选过的路径。

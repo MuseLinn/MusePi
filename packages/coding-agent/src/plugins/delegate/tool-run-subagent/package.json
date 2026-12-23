@@ -1,6 +1,6 @@
 {
 	"name": "musepi-tool-run-subagent",
-	"version": "0.8.5-beta.3",
+	"version": "0.8.5-beta.4",
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
