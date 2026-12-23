@@ -126,6 +126,7 @@ export function GithubRunnerCard({ rpc, projectRoot, gitRemote, tr }: GithubRunn
 					keys: ["codeReview.triggerPolicy", "codeReview.severityThreshold", "codeReview.instructions"],
 				})
 				.catch(() => null);
+			if (gen !== refreshGen.current) return;
 			if (prefs) {
 				const trig = prefs["codeReview.triggerPolicy"];
 				const sev = prefs["codeReview.severityThreshold"];
