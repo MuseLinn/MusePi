@@ -1,19 +1,29 @@
 /**
- * Loopback HTTP static server for the renderer bundle — the "runtime serves
- * the web renderer" half of the desktop-compat chain. The daemon serves
- * the built `client-core` SPA at http://127.0.0.1:<webPort>/; the Electron
- * compat shell `loadURL`s it and overlays the desktop frame (the wrapper that
- * leaves the served content authoritative).
+ * HTTP static server and optional single-origin desktop gateway for the daemon.
  *
- * Plain GET / static assets only. The JSON-RPC WS stays on the existing
- * net.createServer transport (ws-transport.ts) — Bun.serve's http compat
- * layer drops bytes on upgraded sockets, so upgrades must never reach here.
+ * In `compat` mode (default), serves the built `client-core` SPA over loopback
+ * HTTP for the Electron compat shell (`loadURL`), while the JSON-RPC WS stays
+ * on `ws-transport.ts`.
+ *
+ * In `desktop` gateway mode (`surface: "desktop"`, `requireAuth: true`, `ws`),
+ * serves the full `apps/desktop` SPA, `/__auth/*` cookie login/logout/status,
+ * same-origin `/ws` JSON-RPC WebSocket upgrades (via Bun.serve native
+ * websocket support), `/extensions/artifacts/*`, and plugin routes on one
+ * HTTP(S) origin behind Tailscale Serve, Cloudflare Tunnel, or a reverse proxy.
  */
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import * as path from "node:path";
 import { logger } from "@musepi/pi-utils";
 import { isPrivateAddress, lanRequested } from "./listen-scope";
 import { isAllowedLoopbackHostHeader, isAllowedLoopbackOrigin, isLoopbackHostname } from "./loopback-guard";
-import { RouteTable, type WebRouteRegistry } from "./web-routes";
+import type { DaemonConnection } from "./server";
+import { RouteTable, rejectionForOrigin, requestEffectiveOrigin, type WebRouteRegistry } from "./web-routes";
+
+export interface DaemonWebWsBridge {
+	onMessage(conn: DaemonConnection, text: string): void;
+	onClose(connId: string): void;
+	maxRequestBytes?: number;
+}
 
 export interface DaemonWebOptions {
 	/** Port to bind. 0 picks a free ephemeral port. */
@@ -30,14 +40,94 @@ export interface DaemonWebOptions {
 	 * that drops any peer whose addresses are not on a private network.
 	 */
 	confirmLan?: boolean;
-	/** Absolute path to the renderer dist directory (client-core/dist). */
+	/** Absolute path to the renderer dist directory (`apps/desktop/dist` or `client-core/dist`). */
 	distDir: string;
+	/** Which frontend bundle this listener serves (default `"compat"`). */
+	surface?: "desktop" | "compat";
+	/** Require token authentication (HttpOnly session cookie or Bearer token) for
+	 *  `/ws`, `/extensions/artifacts/*`, and plugin routes. Never exposes the raw
+	 *  token in `/__daemon.json`. */
+	requireAuth?: boolean;
+	/** Allow non-loopback `Host` headers (Tailscale `*.ts.net`, Cloudflare Tunnel,
+	 *  reverse proxy). Defaults to `options.requireAuth === true`. */
+	allowForwardedHost?: boolean;
+	/** Optional same-origin JSON-RPC WebSocket bridge served at `/ws`. */
+	ws?: DaemonWebWsBridge;
 	/** Daemon JSON-RPC WebSocket port — served to the renderer via
-	 *  `/__daemon.json` so the compat shell can connect as a host. */
+	 *  `/__daemon.json` in legacy compat mode. */
 	wsPort?: number;
-	/** Bearer token for the daemon WS. The renderer passes it as `?token=`
-	 *  because browsers cannot set WS headers. */
+	/** Bearer token for the daemon WS. Required when `requireAuth` is true. */
 	token?: string;
+}
+
+interface GatewayWsData {
+	connId: string;
+	remoteAddress?: string;
+	conn: DaemonConnection | null;
+	closed: boolean;
+}
+
+const SESSION_COOKIE = "musepi_web_session";
+const AUTH_STATUS_PATH = "/__auth/status";
+const AUTH_LOGIN_PATH = "/__auth/login";
+const AUTH_LOGOUT_PATH = "/__auth/logout";
+const WS_PATH = "/ws";
+const DEFAULT_MAX_REQUEST_BYTES = 16 * 1024 * 1024;
+const LOGIN_RATE_LIMIT_MAX = 10;
+const LOGIN_RATE_LIMIT_WINDOW_MS = 60_000;
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+	const bufA = Buffer.from(a);
+	const bufB = Buffer.from(b);
+	if (bufA.length !== bufB.length) return false;
+	return timingSafeEqual(bufA, bufB);
+}
+
+function readCookie(req: Request, name: string): string | null {
+	const header = req.headers.get("cookie");
+	if (!header) return null;
+	for (const part of header.split(";")) {
+		const eq = part.indexOf("=");
+		if (eq === -1) continue;
+		const key = part.slice(0, eq).trim();
+		if (key === name) {
+			try {
+				return decodeURIComponent(part.slice(eq + 1).trim());
+			} catch {
+				return part.slice(eq + 1).trim();
+			}
+		}
+	}
+	return null;
+}
+
+function extractBearerToken(req: Request): string | null {
+	const auth = req.headers.get("authorization");
+	if (!auth) return null;
+	const match = /^Bearer\s+(.+)$/i.exec(auth);
+	return match?.[1]?.trim() || null;
+}
+
+function isSameOriginRequest(req: Request): boolean {
+	const expected = requestEffectiveOrigin(req);
+	if (!expected) return false;
+	return rejectionForOrigin(req, expected) === null;
+}
+
+function isSecureRequest(req: Request, url: URL): boolean {
+	const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+	return forwardedProto === "https" || url.protocol === "https:";
+}
+
+function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
+	return new Response(JSON.stringify(body), {
+		status,
+		headers: {
+			"content-type": "application/json; charset=utf-8",
+			"cache-control": "no-store",
+			...(extraHeaders ?? {}),
+		},
+	});
 }
 
 export interface DaemonWebHandle {
@@ -196,9 +286,16 @@ export function compatSlotHostScript(): string {
 `;
 }
 
-/** Boot config for the served renderer: where the daemon WS lives and the
- *  bearer token to present. Absent `wsUrl` → no host-mode (ConnectScreen). */
+/** Boot config for the served renderer. Gateway mode (`requireAuth`) never
+ *  includes the bearer token or a hardcoded loopback WS URL. */
 export function daemonWebConfig(options: DaemonWebOptions): string {
+	if (options.requireAuth === true) {
+		return JSON.stringify({
+			surface: options.surface ?? "desktop",
+			wsPath: options.ws ? WS_PATH : undefined,
+			authRequired: true,
+		});
+	}
 	return JSON.stringify({
 		wsUrl: options.wsPort ? `ws://127.0.0.1:${options.wsPort}/` : undefined,
 		token: options.token,
@@ -208,13 +305,27 @@ export function daemonWebConfig(options: DaemonWebOptions): string {
 const MIME: Record<string, string> = {
 	".html": "text/html; charset=utf-8",
 	".js": "text/javascript; charset=utf-8",
+	".mjs": "text/javascript; charset=utf-8",
+	".cjs": "text/javascript; charset=utf-8",
 	".css": "text/css; charset=utf-8",
 	".json": "application/json; charset=utf-8",
 	".svg": "image/svg+xml",
 	".png": "image/png",
+	".webp": "image/webp",
+	".jpg": "image/jpeg",
+	".jpeg": "image/jpeg",
+	".gif": "image/gif",
 	".ico": "image/x-icon",
+	".wasm": "application/wasm",
 	".webmanifest": "application/manifest+json",
+	".woff": "font/woff",
 	".woff2": "font/woff2",
+	".ttf": "font/ttf",
+	".mp3": "audio/mpeg",
+	".wav": "audio/wav",
+	".ogg": "audio/ogg",
+	".xml": "application/xml; charset=utf-8",
+	".txt": "text/plain; charset=utf-8",
 };
 
 function safeDistPath(distDir: string, urlPath: string): string {
@@ -230,13 +341,63 @@ function safeDistPath(distDir: string, urlPath: string): string {
 }
 
 /**
- * Serve the renderer bundle over loopback HTTP. SPA fallback: any non-asset
+ * Serve the renderer bundle over HTTP (and optionally host same-origin `/ws`
+ * JSON-RPC + cookie auth in desktop gateway mode). SPA fallback: any non-asset
  * path (no extension) returns index.html so client-side routing works.
  */
 export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonWebHandle> {
 	if (!options.distDir || !(await Bun.file(path.join(options.distDir, "index.html")).exists())) {
 		throw new Error(`renderer dist not found at ${options.distDir} (build client-core first)`);
 	}
+	const requireAuth = options.requireAuth === true;
+	const surface = options.surface ?? "compat";
+	const allowForwardedHost = options.allowForwardedHost ?? requireAuth;
+	if (requireAuth && !options.token) {
+		throw new Error("startDaemonWeb: requireAuth needs a non-empty token");
+	}
+	const authToken = options.token ?? "";
+	const sessionCookieValue = requireAuth ? createHmac("sha256", randomBytes(32)).update(authToken).digest("hex") : "";
+	const loginFailures = new Map<string, { count: number; resetAt: number }>();
+	const textDecoder = new TextDecoder();
+	const wsBridge = options.ws;
+	const maxRequestBytes = wsBridge?.maxRequestBytes ?? DEFAULT_MAX_REQUEST_BYTES;
+	let wsCounter = 0;
+
+	const isAuthenticated = (req: Request, allowQueryToken = false): boolean => {
+		if (!requireAuth) return true;
+		const cookie = readCookie(req, SESSION_COOKIE);
+		if (cookie && timingSafeEqualStr(cookie, sessionCookieValue)) return true;
+		const bearer = extractBearerToken(req);
+		if (bearer && timingSafeEqualStr(bearer, authToken)) return true;
+		if (allowQueryToken) {
+			const url = new URL(req.url);
+			const queryToken = url.searchParams.get("token");
+			if (queryToken && timingSafeEqualStr(queryToken, authToken)) return true;
+		}
+		return false;
+	};
+
+	const checkLoginRateLimit = (ip: string): boolean => {
+		const now = Date.now();
+		const entry = loginFailures.get(ip);
+		if (!entry) return true;
+		if (now >= entry.resetAt) {
+			loginFailures.delete(ip);
+			return true;
+		}
+		return entry.count < LOGIN_RATE_LIMIT_MAX;
+	};
+
+	const recordLoginFailure = (ip: string): void => {
+		const now = Date.now();
+		const entry = loginFailures.get(ip);
+		if (!entry || now >= entry.resetAt) {
+			loginFailures.set(ip, { count: 1, resetAt: now + LOGIN_RATE_LIMIT_WINDOW_MS });
+			return;
+		}
+		entry.count += 1;
+	};
+
 	const bindHost = resolveBindHost(options);
 	// Layer 3 only when the bind is wide. `listen-scope.ts` explains why the
 	// check exists; the note there about checking BOTH ends cannot be honoured
@@ -247,30 +408,19 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 	// server reports one — the handler reads the variable, not a value captured
 	// at construction.
 	let routeTable: RouteTable | undefined;
-	let server: ReturnType<typeof Bun.serve> | undefined;
-	server = Bun.serve({
-		hostname: bindHost,
-		port: options.port,
-		async fetch(req) {
-			// Layer 3 for a wide bind. `Bun.serve` exposes no `connection` event,
-			// so the check runs at the head of the fetch path: a refused peer is
-			// answered 403 before reaching a plugin route, the SPA or
-			// `__daemon.json` (which carries the bearer token).
-			//
-			// This checks the REMOTE end only. `requestIP` reports the peer, not
-			// the local address of this connection, so the "both ends private"
-			// rule `listen-scope.ts` describes for `node:net` listeners is applied
-			// here in its half-form. The missing half is covered by the bind
-			// address: a wide bind accepts on every interface, and the remote
-			// check is what refuses a stranger.
-			if (wideBind) {
-				const peer = server?.requestIP(req)?.address;
-				if (!isPrivateAddress(peer)) {
-					logger.warn(`web handle refused ${peer ?? "unknown"}: not a private network`);
-					return new Response("forbidden", { status: 403 });
-				}
-			}
-			const hostHeader = req.headers.get("host") ?? undefined;
+	let server: Bun.Server<GatewayWsData> | undefined;
+	const fetchHandler = async (req: Request, srv: Bun.Server<GatewayWsData>): Promise<Response> => {
+		const peer = srv.requestIP(req)?.address;
+		// Layer 3 for a wide bind. `Bun.serve` exposes no `connection` event,
+		// so the check runs at the head of the fetch path: a refused peer is
+		// answered 403 before reaching a plugin route, the SPA or
+		// `__daemon.json`.
+		if (wideBind && !isPrivateAddress(peer)) {
+			logger.warn(`web handle refused ${peer ?? "unknown"}: not a private network`);
+			return new Response("forbidden", { status: 403 });
+		}
+		const hostHeader = req.headers.get("host") ?? undefined;
+		if (!allowForwardedHost) {
 			if (!wideBind && !isAllowedLoopbackHostHeader(hostHeader)) {
 				logger.warn(`web handle refused Host ${hostHeader ?? "missing"}: not loopback`);
 				return new Response("forbidden", { status: 403 });
@@ -284,54 +434,168 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 					return new Response("forbidden", { status: 403 });
 				}
 			}
-			const url = new URL(req.url);
-			if (url.pathname === DAEMON_CONFIG_PATH) {
-				if (!isAllowedLoopbackOrigin(req.headers.get("origin") ?? undefined) && !wideBind) {
-					return new Response("forbidden", { status: 403 });
-				}
-				const config = daemonWebConfig(options);
-				return new Response(config, {
-					headers: { "content-type": "application/json; charset=utf-8" },
-				});
+		}
+		const url = new URL(req.url);
+		if (wsBridge && url.pathname === WS_PATH && req.method === "GET") {
+			const originHeader = req.headers.get("origin") ?? undefined;
+			const originAllowed =
+				requireAuth || wideBind ? isSameOriginRequest(req) : isAllowedLoopbackOrigin(originHeader);
+			if (!originAllowed) {
+				logger.warn(`web ws refused cross-origin ${originHeader ?? "unknown"}`);
+				return new Response("forbidden", { status: 403 });
 			}
-			// Plugin routes before the static/SPA path: an unmatched `/api/x`
-			// would otherwise fall through to the SPA fallback and answer with
-			// index.html, which reads to the plugin as "my route returned HTML".
-			const handled = await routeTable?.dispatch(req);
-			if (handled !== undefined) return handled;
-			const isRoot = url.pathname === "/";
-			const filePath = isRoot
-				? path.join(options.distDir, "index.html")
-				: safeDistPath(options.distDir, url.pathname);
-			let file = Bun.file(filePath);
-			if (!isRoot && !(await file.exists()) && !path.extname(filePath)) {
-				// SPA fallback for client-route paths (no extension).
-				file = Bun.file(path.join(options.distDir, "index.html"));
+			if (!isAuthenticated(req, true)) {
+				return new Response("unauthorized", { status: 401 });
 			}
-			// Compat shell: `?shell=1` (Electron compat) gets the compat slot
-			// host injected — the daemon-hosted extension components for
-			// conversation.chat.node. Plain browsers (collab peers) never see it.
-			if (isRoot && url.searchParams.get("shell") === "1" && filePath.endsWith("index.html")) {
-				const html = await file.text();
-				const withHost = html.includes("</head>")
-					? html.replace("</head>", `${compatSlotHostScript()}</head>`)
-					: html + compatSlotHostScript();
-				return new Response(withHost, {
-					headers: { "content-type": "text/html; charset=utf-8" },
-				});
-			}
-			return new Response(file, {
-				headers: {
-					"content-type": MIME[path.extname(filePath).toLowerCase()] ?? "application/octet-stream",
+			const upgraded = srv.upgrade(req, {
+				data: {
+					connId: `webws${++wsCounter}`,
+					remoteAddress: peer,
+					conn: null,
+					closed: false,
 				},
 			});
-		},
-	});
-	logger.info(`renderer served at http://127.0.0.1:${server.port}/ (compat shell target)`);
+			if (upgraded) return undefined as unknown as Response;
+			return new Response("websocket upgrade failed", { status: 400 });
+		}
+		if (requireAuth && url.pathname === AUTH_STATUS_PATH && req.method === "GET") {
+			return jsonResponse({ authenticated: isAuthenticated(req), authRequired: true });
+		}
+		if (requireAuth && url.pathname === AUTH_LOGIN_PATH && req.method === "POST") {
+			if (!isSameOriginRequest(req)) {
+				return jsonResponse({ error: "cross-origin login rejected" }, 403);
+			}
+			const clientKey = peer ?? "unknown";
+			if (!checkLoginRateLimit(clientKey)) {
+				return jsonResponse({ error: "too many attempts" }, 429);
+			}
+			let token = "";
+			try {
+				const body = (await req.json()) as { token?: unknown };
+				token = typeof body?.token === "string" ? body.token.trim() : "";
+			} catch {
+				token = "";
+			}
+			if (!token || !timingSafeEqualStr(token, authToken)) {
+				recordLoginFailure(clientKey);
+				return jsonResponse({ error: "invalid token" }, 401);
+			}
+			loginFailures.delete(clientKey);
+			const cookieParts = [`${SESSION_COOKIE}=${sessionCookieValue}`, "HttpOnly", "SameSite=Lax", "Path=/"];
+			if (isSecureRequest(req, url)) cookieParts.push("Secure");
+			return jsonResponse({ ok: true }, 200, { "set-cookie": cookieParts.join("; ") });
+		}
+		if (requireAuth && url.pathname === AUTH_LOGOUT_PATH && req.method === "POST") {
+			if (!isSameOriginRequest(req)) {
+				return jsonResponse({ error: "cross-origin logout rejected" }, 403);
+			}
+			const cookieParts = [`${SESSION_COOKIE}=`, "HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=0"];
+			if (isSecureRequest(req, url)) cookieParts.push("Secure");
+			return jsonResponse({ ok: true }, 200, { "set-cookie": cookieParts.join("; ") });
+		}
+		if (url.pathname === DAEMON_CONFIG_PATH) {
+			if (!requireAuth && !isAllowedLoopbackOrigin(req.headers.get("origin") ?? undefined) && !wideBind) {
+				return new Response("forbidden", { status: 403 });
+			}
+			const config = daemonWebConfig(options);
+			return new Response(config, {
+				headers: {
+					"content-type": "application/json; charset=utf-8",
+					"cache-control": "no-store",
+				},
+			});
+		}
+		// Plugin routes and extension artifacts run before the static/SPA path.
+		// In auth-gated mode, matched routes require auth while unmatched paths
+		// still fall through to public SPA static assets.
+		if (routeTable?.matches(url.pathname)) {
+			if (requireAuth && !isAuthenticated(req)) {
+				return jsonResponse({ error: "unauthorized" }, 401);
+			}
+			const handled = await routeTable.dispatch(req);
+			if (handled !== undefined) return handled;
+		}
+		const isRoot = url.pathname === "/";
+		const filePath = isRoot ? path.join(options.distDir, "index.html") : safeDistPath(options.distDir, url.pathname);
+		let file = Bun.file(filePath);
+		if (!isRoot && !(await file.exists()) && !path.extname(filePath)) {
+			// SPA fallback for client-route paths (no extension).
+			file = Bun.file(path.join(options.distDir, "index.html"));
+		}
+		// Compat shell: `?shell=1` (Electron compat) gets the compat slot
+		// host injected — never in desktop surface mode (the desktop bundle
+		// already owns its own slot host).
+		if (surface !== "desktop" && isRoot && url.searchParams.get("shell") === "1" && filePath.endsWith("index.html")) {
+			const html = await file.text();
+			const withHost = html.includes("</head>")
+				? html.replace("</head>", `${compatSlotHostScript()}</head>`)
+				: html + compatSlotHostScript();
+			return new Response(withHost, {
+				headers: { "content-type": "text/html; charset=utf-8" },
+			});
+		}
+		return new Response(file, {
+			headers: {
+				"content-type": MIME[path.extname(filePath).toLowerCase()] ?? "application/octet-stream",
+			},
+		});
+	};
+	server = wsBridge
+		? Bun.serve<GatewayWsData>({
+				hostname: bindHost,
+				port: options.port,
+				fetch: fetchHandler,
+				websocket: {
+					idleTimeout: 60,
+					sendPings: true,
+					open(ws) {
+						const conn: DaemonConnection = {
+							id: ws.data.connId,
+							remoteAddress: ws.data.remoteAddress,
+							send: message => {
+								if (ws.readyState === 1) {
+									ws.send(JSON.stringify(message));
+								}
+							},
+							writableLength: () => ws.getBufferedAmount(),
+						};
+						ws.data.conn = conn;
+						logger.debug("web ws connection open", { connId: conn.id });
+					},
+					message(ws, raw) {
+						const conn = ws.data.conn;
+						if (!conn) return;
+						const bytes = typeof raw === "string" ? Buffer.byteLength(raw, "utf8") : raw.byteLength;
+						if (bytes > maxRequestBytes) {
+							conn.send({
+								jsonrpc: "2.0",
+								id: null,
+								error: { code: -32600, message: "Request too large" },
+							});
+							return;
+						}
+						const text = typeof raw === "string" ? raw : textDecoder.decode(raw);
+						wsBridge.onMessage(conn, text);
+					},
+					close(ws) {
+						if (ws.data.closed) return;
+						ws.data.closed = true;
+						logger.info("web ws connection closed", { connId: ws.data.connId });
+						wsBridge.onClose(ws.data.connId);
+					},
+				},
+			})
+		: Bun.serve<GatewayWsData>({
+				hostname: bindHost,
+				port: options.port,
+				fetch: fetchHandler,
+			});
+	const modeLabel = surface === "desktop" ? "desktop web gateway" : "compat shell target";
+	logger.info(`renderer served at http://127.0.0.1:${server.port}/ (${modeLabel})`);
 	const port = server.port ?? options.port;
 	// Now that the real port is known (0 = ephemeral), the table can name the
 	// origin it will compare `Origin` headers against.
-	const table = new RouteTable(`http://${bindHost}:${port}`);
+	const table = new RouteTable(`http://${bindHost}:${port}`, { allowRequestOrigin: requireAuth });
 	routeTable = table;
 	return {
 		port,

@@ -44,7 +44,7 @@ export interface ArtifactServerHandle {
 	 */
 	prunePrefix(prefix: string, except?: ReadonlySet<string>): void;
 	/** Answer one artifact request (mounted on a host's route table). */
-	handle(request: Request): Response;
+	handle(request: Request, options?: { trustGatewayOrigin?: boolean }): Response;
 	/** Publish under another origin — the daemon web server's, when it is the
 	 *  one serving the renderer, so a module URL is same-origin with the page. */
 	setOrigin(origin: string): void;
@@ -63,18 +63,21 @@ export function startArtifactServer(
 	const host = options.host ?? "127.0.0.1";
 	const entries = new Map<string, { body?: string; file?: string; etag: string; contentType: string }>();
 	let origin = `http://${host}:0`;
-	const handle = (request: Request): Response => {
+	const handle = (request: Request, handleOptions?: { trustGatewayOrigin?: boolean }): Response => {
 		const { pathname } = new URL(request.url);
 		if (!pathname.startsWith(ARTIFACT_PATH)) return new Response(null, { status: 404 });
 		const key = pathname.slice(ARTIFACT_PATH.length);
 		const entry = ARTIFACT_KEY.test(key) ? entries.get(key) : undefined;
 		if (!entry) return new Response(null, { status: 404 });
-		if (!isAllowedLoopbackHostHeader(request.headers.get("host") ?? undefined)) {
-			return new Response(null, { status: 403 });
-		}
+		const trustGatewayOrigin = handleOptions?.trustGatewayOrigin === true;
 		const requestOrigin = request.headers.get("origin");
-		if (!isAllowedLoopbackOrigin(requestOrigin ?? undefined)) {
-			return new Response(null, { status: 403 });
+		if (!trustGatewayOrigin) {
+			if (!isAllowedLoopbackHostHeader(request.headers.get("host") ?? undefined)) {
+				return new Response(null, { status: 403 });
+			}
+			if (!isAllowedLoopbackOrigin(requestOrigin ?? undefined)) {
+				return new Response(null, { status: 403 });
+			}
 		}
 		const headers: Record<string, string> = {
 			"content-type": entry.contentType,
@@ -83,8 +86,9 @@ export function startArtifactServer(
 			vary: "Origin",
 		};
 		// The desktop renderer is a `file://` document (Origin `null`). Reflect
-		// only that origin or another loopback origin — never `*`.
-		if (requestOrigin) {
+		// only that origin or another loopback origin — never `*`. Same-origin
+		// gateway requests need no CORS header.
+		if (!trustGatewayOrigin && requestOrigin) {
 			headers["access-control-allow-origin"] = requestOrigin.trim() === "file://" ? "null" : requestOrigin;
 		}
 		if (request.headers.get("if-none-match") === entry.etag) {
@@ -98,7 +102,7 @@ export function startArtifactServer(
 			: Bun.serve({
 					port: options.port ?? 0,
 					hostname: host,
-					fetch: handle,
+					fetch: request => handle(request),
 				});
 	if (server) origin = `http://${host}:${server.port}`;
 	return {

@@ -662,10 +662,15 @@ export interface DaemonOptions {
 	socketPath?: string;
 	/** Optional WebSocket port (browser-reachable JSON-RPC transport). */
 	wsPort?: number;
-	/** Optional loopback HTTP port serving the renderer bundle (client-core
-	 *  dist) — the "runtime serves the web renderer" half.
-	 *  The Electron compat shell loadURLs this origin; the WS stays on wsPort. */
+	/** Optional HTTP port serving a renderer bundle (desktop web UI or compat
+	 *  client-core bundle). */
 	webPort?: number;
+	/** Which renderer bundle `--web-port` serves. Defaults to `"compat"`, or
+	 *  `"desktop"` when `--remote-token` is set with `--web-port`. */
+	webSurface?: "desktop" | "compat";
+	/** Allow `--web-port` to bind LAN interfaces (private networks only;
+	 *  requires token auth in desktop mode). */
+	webLan?: boolean;
 	cwd?: string;
 	/**
 	 * Remote-access token. When set, the WS transport binds all interfaces

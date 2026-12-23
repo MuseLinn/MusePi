@@ -298,6 +298,7 @@ import { flushSync } from "react-dom";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
 import { Composer } from "./components/Composer";
+import { WebGatewayAuthGate } from "./components/WebGatewayAuthGate";
 import { type CuaAvatarCapture, type CuaHolderEntry, CuaIndicatorAvatarCapture } from "./cua-indicator-avatars";
 import { createAppOpenBridge } from "./lib/app-install";
 import {
@@ -401,6 +402,7 @@ import { startTeamActivityWatcher } from "./lib/team-notifications";
 import { syncUpdateChannel } from "./lib/update-channel";
 import { useMotionExtensions } from "./lib/use-motion-extensions";
 import { initVisualEffects, syncAgentAuraFromSnapshot, triggerSensoryFeedback } from "./lib/visual-effects";
+import { clearHashToken, isWebHostedDocument, probeWebGateway, type WebGatewayProbeResult } from "./lib/web-gateway";
 import { WELCOME_MODES_FALLBACK } from "./lib/welcome-modes";
 import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";
 import { faceOf } from "./plugins/bot-lane/panel";
@@ -1096,6 +1098,8 @@ function AppInner(): ReactNode {
 	const [disconnectedByUser, setDisconnectedByUser] = useState(false);
 	const [lastAttemptFailed, setLastAttemptFailed] = useState(false);
 	const [url, setUrl] = useState<string>(INITIAL_URL);
+	const [webGateway, setWebGateway] = useState<WebGatewayProbeResult | null>(null);
+	const webGatewayRef = useRef<WebGatewayProbeResult | null>(null);
 	const [rpc, setRpc] = useState<RpcClient | null>(null);
 	/**
 	 * The legacy host slice of the target list — one source of truth.
@@ -3935,8 +3939,11 @@ function AppInner(): ReactNode {
 			});
 			const reachedUrl = client.connectedUrl;
 			// Local tokens rotate every daemon boot; persist the token-free
-			// loopback URL and re-read ws.token on the next connect.
-			localStorage.setItem("musepi-gui-url", isLoopbackUrl(reachedUrl) ? stripToken(reachedUrl) : reachedUrl);
+			// loopback URL and re-read ws.token on the next connect. Web-hosted
+			// gateway sessions connect same-origin and never overwrite stored targets.
+			if (!webGatewayRef.current) {
+				localStorage.setItem("musepi-gui-url", isLoopbackUrl(reachedUrl) ? stripToken(reachedUrl) : reachedUrl);
+			}
 			// Reaching an endpoint clears a previous failure and records which
 			// target boot should try next time. Only a row whose own endpoint
 			// answered becomes the chosen row: boot walks discovered ports for
@@ -4252,6 +4259,34 @@ function AppInner(): ReactNode {
 		// leave `lastAttemptFailed` false and render the calm manager.
 		let outcome: BootOutcome;
 		try {
+			if (!isElectron() && isWebHostedDocument()) {
+				const gw = await probeWebGateway({ onClearHash: () => clearHashToken() });
+				if (gw) {
+					webGatewayRef.current = gw;
+					setWebGateway(gw);
+					setUrl(gw.wsUrl);
+					if (gw.authRequired && !gw.authenticated) {
+						setDisconnectedByUser(false);
+						setLastAttemptFailed(false);
+						return;
+					}
+					outcome = await runBootAttempt(
+						async settle => {
+							setDisconnectedByUser(false);
+							setLastAttemptFailed(false);
+							if (await tryUrl(gw.wsUrl)) {
+								settle(true, gw.wsUrl);
+								return;
+							}
+							settle(false, gw.wsUrl, connectErrorRef.current ?? t("settings.cannotReachLocalDaemon"));
+						},
+						{ at: gw.wsUrl, reason: t("settings.cannotReachLocalDaemon") },
+					);
+					if (outcome.threw) setConnectError(outcome.reason);
+					recordBootOutcome(outcome.ok, outcome.at, outcome.reason ?? undefined);
+					return;
+				}
+			}
 			outcome = await runBootAttempt(
 				async settle => {
 					// A closed port cannot answer a handshake: skip the attempt instead of
@@ -6352,7 +6387,9 @@ function AppInner(): ReactNode {
 			// endpoint, so a restart does not silently go back to the default.
 			const targetUrl = host ? buildWsUrl(host) : localTargetUrl(DEFAULT_PORT);
 			setUrl(targetUrl);
-			localStorage.setItem("musepi-gui-url", targetUrl);
+			if (!webGatewayRef.current) {
+				localStorage.setItem("musepi-gui-url", targetUrl);
+			}
 			void connect(targetUrl).catch(() => {
 				// error already surfaced via connectError
 			});
@@ -7607,6 +7644,20 @@ function AppInner(): ReactNode {
 		}
 	}, [sessionMeta]);
 
+	const handleWebGatewayAuthenticated = useCallback((): void => {
+		const gw = webGatewayRef.current;
+		if (!gw) return;
+		const next: WebGatewayProbeResult = { ...gw, authenticated: true };
+		webGatewayRef.current = next;
+		setWebGateway(next);
+		setDisconnectedByUser(false);
+		setLastAttemptFailed(false);
+		setConnectError(null);
+		void connect(next.wsUrl).catch(() => {
+			// error surfaced via connectError
+		});
+	}, [connect]);
+
 	// ── Boot / error page (opencode-style: splash while starting, error
 	// only when the local daemon can't be reached at all) ───────────────
 	// Splash gates on `booting` ALONE — not `!rpc && booting`: rpc connects
@@ -7625,6 +7676,14 @@ function AppInner(): ReactNode {
 		);
 	}
 	if (!rpc) {
+		if (webGateway?.authRequired && !webGateway.authenticated) {
+			return (
+				<>
+					<WebGatewayAuthGate onAuthenticated={handleWebGatewayAuthenticated} />
+					{splashLayer}
+				</>
+			);
+		}
 		// One gate, one decision: `ConnectionGate` maps the connection facts to
 		// a surface, so a deliberate disconnect can never render the failure copy.
 		// The splash layer (above) cross-fades over whatever boot settled on.

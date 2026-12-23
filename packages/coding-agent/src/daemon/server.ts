@@ -9025,13 +9025,16 @@ function startSdkPrewarm(): void {
 		});
 }
 
-/** Resolve the renderer dist dir the compat HTTP server serves. Env
- *  MUSEPI_RENDERER_DIST overrides; defaults to the workspace sibling
- *  client-core/dist (dev layout). A missing dist is non-fatal —
- *  startDaemonWeb throws and the shell falls back to its local bundle. */
-function rendererDistDir(): string {
-	const fromEnv = process.env.MUSEPI_RENDERER_DIST;
-	if (fromEnv) return fromEnv;
+/** Resolve the renderer dist dir the HTTP server serves.
+ *  - `desktop`: `MUSEPI_DESKTOP_DIST` → `MUSEPI_RENDERER_DIST` → sibling `apps/desktop/dist`.
+ *  - `compat`: `MUSEPI_RENDERER_DIST` → sibling `client-core/dist`.
+ *  A missing dist is non-fatal — startDaemonWeb throws and the shell falls back. */
+function resolveRendererDistDir(surface: "desktop" | "compat"): string {
+	if (surface === "desktop" && process.env.MUSEPI_DESKTOP_DIST) return process.env.MUSEPI_DESKTOP_DIST;
+	if (process.env.MUSEPI_RENDERER_DIST) return process.env.MUSEPI_RENDERER_DIST;
+	if (surface === "desktop") {
+		return path.resolve(import.meta.dir, "../../../../apps/desktop", "dist");
+	}
 	return path.resolve(import.meta.dir, "../../../client-core", "dist");
 }
 
@@ -9155,14 +9158,17 @@ export async function startDaemon(
 	const sockets = new Set<net.Socket>();
 	let connCounter = 0;
 
+	const webSurface: "desktop" | "compat" =
+		options.webSurface ?? (options.remoteToken && options.webPort !== undefined ? "desktop" : "compat");
 	// Optional browser-reachable transport: ws://127.0.0.1:wsPort (JSON-RPC
 	// over WebSocket text frames). Browsers cannot speak unix sockets, so the
 	// GUI connects here; the unix socket stays the local CLI path.
 	let wsHandle: DaemonWsHandle | null = null;
 	// Loopback GUI connections present a per-boot token. `--remote-token`
 	// reuses that secret and also binds all interfaces; without it the WS
-	// stays on loopback. Pair uses a separate unauthenticated endpoint.
-	const wsToken = options.wsPort !== undefined ? (options.remoteToken ?? randomBytes(32).toString("hex")) : undefined;
+	// stays on loopback. Desktop gateway mode shares the same token.
+	const needsWsToken = options.wsPort !== undefined || (options.webPort !== undefined && webSurface === "desktop");
+	const wsToken = needsWsToken ? (options.remoteToken ?? randomBytes(32).toString("hex")) : undefined;
 	if (options.wsPort !== undefined && wsToken) {
 		const remote = options.remoteToken ? { host: "0.0.0.0" as const } : undefined;
 		try {
@@ -9182,22 +9188,38 @@ export async function startDaemon(
 		}
 	}
 
-	// Loopback HTTP static renderer — the "runtime serves the web renderer"
-	// half of the desktop-compat chain: the Electron compat shell
-	// loadURLs this origin and overlays the desktop frame over the served
-	// content. Optional (webPort); a missing renderer dist is non-fatal —
-	// the shell falls back to its local bundle.
+	// HTTP static renderer + optional single-origin desktop web gateway.
+	// Missing renderer dist is non-fatal (compat shell falls back to its local bundle).
 	let webHandle: DaemonWebHandle | null = null;
 	if (options.webPort !== undefined) {
 		try {
-			webHandle = await startDaemonWeb({
-				port: options.webPort,
-				distDir: rendererDistDir(),
-				wsPort: wsHandle?.port,
-				token: wsToken,
-			});
+			webHandle =
+				webSurface === "desktop"
+					? await startDaemonWeb({
+							port: options.webPort,
+							distDir: resolveRendererDistDir("desktop"),
+							surface: "desktop",
+							confirmLan: options.webLan === true,
+							wsPort: wsHandle?.port,
+							token: wsToken,
+							requireAuth: true,
+							ws: {
+								onMessage: (conn, text) => void handleRpcLine(server, text, conn),
+								onClose: connId => {
+									host.disconnect(connId);
+									server.dropGlobalEventTarget(connId);
+								},
+								maxRequestBytes: MAX_REQUEST_BYTES,
+							},
+						})
+					: await startDaemonWeb({
+							port: options.webPort,
+							distDir: resolveRendererDistDir("compat"),
+							wsPort: wsHandle?.port,
+							token: wsToken,
+						});
 		} catch (err) {
-			logger.warn(`compat renderer unavailable (fall back to local bundle): ${String(err)}`);
+			logger.warn(`${webSurface} renderer unavailable (fall back to local bundle): ${String(err)}`);
 		}
 	}
 	// The desktop-shell extension reports the served origin so the GUI shell
@@ -9239,7 +9261,7 @@ export async function startDaemon(
 		unregisterArtifacts = webHandle.routes?.register({
 			kind: "prefix",
 			path: "/extensions/artifacts/",
-			handler: request => artifacts.handle(request),
+			handler: request => artifacts.handle(request, { trustGatewayOrigin: webSurface === "desktop" }),
 		});
 	}
 	server.setArtifactServer(artifacts);
