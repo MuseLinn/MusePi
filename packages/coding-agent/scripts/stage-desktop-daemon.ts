@@ -308,6 +308,20 @@ export async function stageDaemon(options: StageDaemonOptions): Promise<void> {
 	const bridgeDestination = path.join(options.outputDir, "plugins", "terminal", "pty-bridge.cjs");
 	await fs.mkdir(path.dirname(bridgeDestination), { recursive: true });
 	await fs.copyFile(path.join(codingAgentRoot, "src", "daemon", "pty-bridge.cjs"), bridgeDestination);
+	// Stage built peer web client (client-core/dist) so packaged desktop LAN/tunnel
+	// shares serve the full browser UI instead of returning HTTP 426.
+	const peerWebSource = path.join(options.repoRoot, "packages", "client-core", "dist");
+	const peerWebIndex = path.join(peerWebSource, "index.html");
+	const peerWebDest = path.join(options.outputDir, "peer-web");
+	if (
+		await fs
+			.stat(peerWebIndex)
+			.then(s => s.isFile())
+			.catch(() => false)
+	) {
+		await fs.rm(peerWebDest, { recursive: true, force: true });
+		await fs.cp(peerWebSource, peerWebDest, { recursive: true });
+	}
 	await assertStagedPluginLayout(options.outputDir);
 	await assertStagedPluginHostImports(path.join(options.outputDir, "plugins"));
 }
