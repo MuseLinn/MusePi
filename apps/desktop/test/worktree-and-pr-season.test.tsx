@@ -38,19 +38,19 @@ describe("PrBoardPage seasonal icon, single-row Segmented tabs, and SWR cache", 
 		const seasonIcon = container.querySelector<HTMLElement>(".gui-prboard-season-icon");
 		expect(shell?.dataset.season).toBe("winter");
 		expect(body?.dataset.season).toBe("winter");
-		expect(seasonIcon).not.toBeNull();
+		expect(Boolean(seasonIcon)).toBe(true);
 		// Icon-only: zero text clutter
 		expect(seasonIcon?.textContent?.trim()).toBe("");
 		// Single header row carries the Segmented PR/Issues switcher
-		expect(container.querySelector(".gui-workspace-header-actions")).not.toBeNull();
-		expect(container.querySelector(".gui-pr-toolbar")).toBeNull();
+		expect(Boolean(container.querySelector(".gui-workspace-header-actions"))).toBe(true);
+		expect(container.querySelector(".gui-pr-toolbar") === null).toBe(true);
 
 		await act(async () => {
 			writeSeasonalEnabled(false);
 		});
 		expect(shell?.dataset.season).toBeUndefined();
 		expect(body?.dataset.season).toBeUndefined();
-		expect(container.querySelector(".gui-prboard-season-icon")).toBeNull();
+		expect(container.querySelector(".gui-prboard-season-icon") === null).toBe(true);
 
 		await act(async () => {
 			root.unmount();
