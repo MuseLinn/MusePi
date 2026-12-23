@@ -555,6 +555,6 @@ export class WechatChannel implements ChannelAdapter {
 
 	/** Registry wiring: incoming messages → command handler. */
 	attach(host: ChannelHost): void {
-		this.#onMessage = (kind, from, text, images) => host.handleIncoming(kind, from, text, images);
+		this.#onMessage = (kind, from, text, images, meta) => host.handleIncoming(kind, from, text, images, meta);
 	}
 }

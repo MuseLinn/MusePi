@@ -4,6 +4,11 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 修复
+
+- **IM 通道入站去重、自回声丢弃与凭据文件权限**：同一 `message_id` 的平台重投不再二次驱动会话；`fromSelf` 消息不再进入命令路由；微信通道现在把 `messageId`/`senderId` 交给处理器；Telegram 启动先 `getMe` 校验 token，失败不再显示已连接；Discord 文本发送遇到 429 会按 `retry_after` 重试；飞书入站图片改走消息资源下载接口；`channels.json` 与 `channel-bindings.json` 以 `0600` 落盘。
+  - EN: IM channel inbound dedupe, self-echo drop, and credential file mode: a redelivered `message_id` no longer starts a second turn; `fromSelf` messages no longer enter command routing; the WeChat adapter now forwards `messageId`/`senderId` to the handler; Telegram start validates the token with `getMe` and no longer reports connected on failure; Discord JSON sends retry HTTP 429 using `retry_after`; Feishu inbound images download through the message-resource API; `channels.json` and `channel-bindings.json` are written mode `0600`.
+
 ## [0.8.5-beta.2] - 2026-12-23
 
 ### 修复

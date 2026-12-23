@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { ChannelAdapter, ChannelKind, ChannelRegistryOptions, ChannelStatus } from "./types";
 
@@ -36,7 +36,8 @@ export class ChannelRegistry {
 
 	#save(channels: PersistedChannel[]): void {
 		mkdirSync(dirname(this.#configPath), { recursive: true });
-		writeFileSync(this.#configPath, JSON.stringify(channels, null, "\t"));
+		writeFileSync(this.#configPath, JSON.stringify(channels, null, "\t"), { mode: 0o600 });
+		chmodSync(this.#configPath, 0o600);
 	}
 
 	#adapter(kind: ChannelKind): ChannelAdapter | null {

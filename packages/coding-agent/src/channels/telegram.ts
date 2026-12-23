@@ -89,6 +89,15 @@ export class TelegramChannel implements ChannelAdapter {
 			throw new Error(this.#detail);
 		}
 		this.#stopped = false;
+		this.#state = "connecting";
+		this.#detail = "connecting…";
+		try {
+			await this.#getMe();
+		} catch (err) {
+			this.#state = "error";
+			this.#detail = err instanceof Error ? err.message : String(err);
+			throw err;
+		}
 		this.#state = "connected";
 		this.#detail = "connected";
 		this.#polling = true;
@@ -99,6 +108,19 @@ export class TelegramChannel implements ChannelAdapter {
 				this.#detail = "polling stopped";
 			}
 		});
+	}
+
+	async #getMe(): Promise<void> {
+		const res = await fetch(`${TelegramChannel.API}${this.#token}/getMe`);
+		const body = await res.text().catch(() => "");
+		if (!res.ok) throw new TelegramError("getMe", res.status, body);
+		let ok = false;
+		try {
+			ok = (JSON.parse(body) as { ok?: boolean }).ok === true;
+		} catch {
+			ok = false;
+		}
+		if (!ok) throw new TelegramError("getMe", res.status, body || "getMe rejected the bot token");
 	}
 
 	async #pollLoop(): Promise<void> {
