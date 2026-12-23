@@ -119,4 +119,64 @@ describe("PrBoardPage seasonal icon, single-row Segmented tabs, and SWR cache", 
 			root2.unmount();
 		});
 	});
+
+	it("renders GitHub user avatar img and MusePi brand mark for musepibot[bot]", async () => {
+		const rpc = {
+			request: (method: string) => {
+				if (method === "github.prs") {
+					return Promise.resolve({
+						prs: [
+							{
+								number: 1,
+								title: "Bot PR",
+								state: "OPEN",
+								isDraft: false,
+								author: { login: "musepibot[bot]" },
+								headRefName: "bot/fix",
+								baseRefName: "main",
+								createdAt: "2026-12-23T09:00:00Z",
+								updatedAt: "2026-12-23T11:00:00Z",
+								url: "https://github.com/acme/demo/pull/1",
+							},
+							{
+								number: 2,
+								title: "Human PR",
+								state: "OPEN",
+								isDraft: false,
+								author: { login: "MuseLinn" },
+								headRefName: "feat/human",
+								baseRefName: "main",
+								createdAt: "2026-12-23T09:00:00Z",
+								updatedAt: "2026-12-23T10:00:00Z",
+								url: "https://github.com/acme/demo/pull/2",
+							},
+						],
+					});
+				}
+				if (method === "github.prView") return Promise.resolve({ pr: null });
+				if (method === "github.authStatus") return Promise.resolve({ authenticated: true, login: "MuseLinn" });
+				return Promise.resolve({});
+			},
+		} as unknown as RpcClient;
+
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+
+		await act(async () => {
+			root.render(<PrCenter rpc={rpc} cwd="/repo" repoSlug="acme/demo" hideToolbar />);
+			await Promise.resolve();
+			await Promise.resolve();
+		});
+
+		const botAvatar = container.querySelector(".gui-pr-avatar--bot");
+		const imgAvatar = container.querySelector<HTMLImageElement>("img.gui-pr-avatar--img");
+		expect(Boolean(botAvatar)).toBe(true);
+		expect(botAvatar?.textContent?.trim()).toBe("π");
+		expect(imgAvatar?.getAttribute("src")).toBe("https://github.com/MuseLinn.png?size=64");
+
+		await act(async () => {
+			root.unmount();
+		});
+	});
 });
