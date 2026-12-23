@@ -93,29 +93,8 @@ export class GitService implements DaemonService {
 		// event loop once (see git.status).
 		const p = (params ?? {}) as { cwd?: unknown; graph?: unknown; limit?: unknown; skip?: unknown };
 		const cwd = path.resolve(typeof p.cwd === "string" && p.cwd.length > 0 ? p.cwd : this.cwd());
-		const run = (args: string[]): Promise<{ exitCode: number | null; stdout: string; stderr: string }> => {
-			const proc = Bun.spawn({
-				cmd: ["git", ...args],
-				cwd,
-				stdout: "pipe",
-				stderr: "pipe",
-				windowsHide: true,
-			});
-			// Belt-and-braces: a hung git (network FS, hooks) must
-			// never pin the RPC open forever.
-			setTimeout(() => {
-				try {
-					proc.kill();
-				} catch {
-					// already exited
-				}
-			}, 10_000);
-			return Promise.all([
-				proc.exited.catch(() => null),
-				new Response(proc.stdout).text(),
-				new Response(proc.stderr).text(),
-			]).then(([exitCode, stdout, stderr]) => ({ exitCode, stdout, stderr }));
-		};
+		const run = (args: string[]): Promise<{ exitCode: number | null; stdout: string; stderr: string }> =>
+			runGitRead(cwd, args, 10_000);
 		if (p.graph === true) {
 			const res = await run(["log", "--graph", "--all", "--oneline", "--decorate", "-n", "60"]);
 			if (res.exitCode !== 0) return { error: "not a git repository" };
@@ -408,29 +387,8 @@ export class GitService implements DaemonService {
 		// and the probes run concurrently instead of serially.
 		const p = (params ?? {}) as { ignored?: boolean; numstat?: boolean; cwd?: unknown };
 		const cwd = path.resolve(typeof p.cwd === "string" && p.cwd.length > 0 ? p.cwd : this.cwd());
-		const run = (args: string[]): Promise<{ exitCode: number | null; stdout: string; stderr: string }> => {
-			const proc = Bun.spawn({
-				cmd: ["git", ...args],
-				cwd,
-				stdout: "pipe",
-				stderr: "pipe",
-				windowsHide: true,
-			});
-			// Belt-and-braces: a hung git (network FS, hooks) must
-			// never pin the RPC open forever.
-			setTimeout(() => {
-				try {
-					proc.kill();
-				} catch {
-					// already exited
-				}
-			}, 10_000);
-			return Promise.all([
-				proc.exited.catch(() => null),
-				new Response(proc.stdout).text(),
-				new Response(proc.stderr).text(),
-			]).then(([exitCode, stdout, stderr]) => ({ exitCode, stdout, stderr }));
-		};
+		const run = (args: string[]): Promise<{ exitCode: number | null; stdout: string; stderr: string }> =>
+			runGitRead(cwd, args, 10_000);
 		const [root, branchRaw, aheadRaw, statusRaw, stagedNumstatRaw, workingNumstatRaw] = await Promise.all([
 			run(["rev-parse", "--show-toplevel"]),
 			run(["branch", "--show-current"]),
@@ -531,22 +489,8 @@ export class GitService implements DaemonService {
 		const cwd = path.resolve(
 			typeof p.cwd === "string" && (p.cwd as string).length > 0 ? (p.cwd as string) : this.cwd(),
 		);
-		const proc = Bun.spawn({
-			cmd: ["git", "add", "--", ...paths],
-			cwd,
-			stdout: "pipe",
-			stderr: "pipe",
-			windowsHide: true,
-		});
-		setTimeout(() => {
-			try {
-				proc.kill();
-			} catch {
-				// already exited
-			}
-		}, 10_000);
-		const [exit, err] = await Promise.all([proc.exited.catch(() => null), new Response(proc.stderr).text()]);
-		if (exit !== 0) return { error: err.trim() || "git add failed" };
+		const added = await runGit(cwd, ["add", "--", ...paths], 10_000);
+		if (added.exitCode !== 0) return { error: added.stderr.trim() || "git add failed" };
 		return { ok: true };
 	}
 
@@ -557,32 +501,11 @@ export class GitService implements DaemonService {
 		const cwd = path.resolve(
 			typeof p.cwd === "string" && (p.cwd as string).length > 0 ? (p.cwd as string) : this.cwd(),
 		);
-		const proc = Bun.spawn({
-			cmd: ["git", "restore", "--staged", "--", ...paths],
-			cwd,
-			stdout: "pipe",
-			stderr: "pipe",
-			windowsHide: true,
-		});
-		setTimeout(() => {
-			try {
-				proc.kill();
-			} catch {
-				// already exited
-			}
-		}, 10_000);
-		const [exit] = await Promise.all([proc.exited.catch(() => null), new Response(proc.stderr).text()]);
-		if (exit !== 0) {
+		const restored = await runGit(cwd, ["restore", "--staged", "--", ...paths], 10_000);
+		if (restored.exitCode !== 0) {
 			// Older git (pre-2.23) lacks restore — fall back to reset.
-			const proc2 = Bun.spawn({
-				cmd: ["git", "reset", "HEAD", "--", ...paths],
-				cwd,
-				stdout: "pipe",
-				stderr: "pipe",
-				windowsHide: true,
-			});
-			const [exit2, err2] = await Promise.all([proc2.exited.catch(() => null), new Response(proc2.stderr).text()]);
-			if (exit2 !== 0) return { error: err2.trim() || "git unstage failed" };
+			const reset = await runGit(cwd, ["reset", "HEAD", "--", ...paths], 10_000);
+			if (reset.exitCode !== 0) return { error: reset.stderr.trim() || "git unstage failed" };
 		}
 		return { ok: true };
 	}
@@ -610,20 +533,18 @@ export class GitService implements DaemonService {
 		let name = identity.name;
 		let email = identity.email;
 		if (!name || !email) {
-			const readLocal = (key: string): string | undefined => {
-				const res = Bun.spawnSync({
-					cmd: ["git", "config", "--local", "--get", key],
-					cwd,
-					stdout: "pipe",
-					stderr: "pipe",
-					windowsHide: true,
-				});
+			const readLocal = async (key: string): Promise<string | undefined> => {
+				const res = await runGitRead(cwd, ["config", "--local", "--get", key]);
 				if (res.exitCode !== 0) return undefined;
-				const value = res.stdout.toString().trim();
+				const value = res.stdout.trim();
 				return value === "" ? undefined : value;
 			};
-			name ??= readLocal("user.name");
-			email ??= readLocal("user.email");
+			const [localName, localEmail] = await Promise.all([
+				name ? Promise.resolve(undefined) : readLocal("user.name"),
+				email ? Promise.resolve(undefined) : readLocal("user.email"),
+			]);
+			name ??= localName;
+			email ??= localEmail;
 			if (!name || !email) {
 				const bound = resolveBoundGithubAccount(cwd, getAgentDir());
 				const boundIdentity = bound ? githubCommitIdentity(bound.account) : null;
@@ -635,58 +556,38 @@ export class GitService implements DaemonService {
 		if (name) args.push("-c", `user.name=${name}`);
 		if (email) args.push("-c", `user.email=${email}`);
 		const [subject, ...body] = message.trim().split("\n");
-		const proc = Bun.spawn({
-			cmd: ["git", ...args, "commit", "-m", subject, ...(body.length ? ["-m", body.join("\n").trim()] : [])],
+		const committed = await runGit(
 			cwd,
-			stdout: "pipe",
-			stderr: "pipe",
-			windowsHide: true,
-		});
-		setTimeout(() => {
-			try {
-				proc.kill();
-			} catch {
-				// already exited
-			}
-		}, 15_000);
-		const [exit, out, err] = await Promise.all([
-			proc.exited.catch(() => null),
-			new Response(proc.stdout).text(),
-			new Response(proc.stderr).text(),
-		]);
-		if (exit !== 0) return { error: err.trim() || out.trim() || "git commit failed" };
-		return { ok: true, summary: (out.toString() || err.toString()).trim() };
+			[...args, "commit", "-m", subject ?? "", ...(body.length ? ["-m", body.join("\n").trim()] : [])],
+			15_000,
+		);
+		if (committed.exitCode !== 0) {
+			return { error: committed.stderr.trim() || committed.stdout.trim() || "git commit failed" };
+		}
+		return { ok: true, summary: (committed.stdout || committed.stderr).trim() };
 	}
 
 	async branches(params: unknown): Promise<unknown> {
 		// Local branch list + current branch for the welcome/new-session
 		// branch selector. Runs in the caller's
 		// cwd; not a git repo → { error }.
+		// Async spawn: spawnSync here froze every daemon connection for
+		// the duration of both git processes (same class of stall as
+		// git.log / git.status).
 		const p = (params ?? {}) as { cwd?: unknown };
 		const cwd = path.resolve(typeof p.cwd === "string" && p.cwd.length > 0 ? p.cwd : this.cwd());
-		const current = Bun.spawnSync({
-			cmd: ["git", "branch", "--show-current"],
-			cwd,
-			stdout: "pipe",
-			stderr: "pipe",
-			windowsHide: true,
-		});
-		const list = Bun.spawnSync({
-			cmd: ["git", "for-each-ref", "refs/heads", "--format=%(refname:short)"],
-			cwd,
-			stdout: "pipe",
-			stderr: "pipe",
-			windowsHide: true,
-		});
+		const [current, list] = await Promise.all([
+			runGitRead(cwd, ["branch", "--show-current"]),
+			runGitRead(cwd, ["for-each-ref", "refs/heads", "--format=%(refname:short)"]),
+		]);
 		if (current.exitCode !== 0 || list.exitCode !== 0) return { error: "not a git repository" };
 		const branches = list.stdout
-			.toString()
 			.trim()
 			.split("\n")
 			.filter(Boolean)
 			.sort((a, b) => a.localeCompare(b));
 		return {
-			current: current.stdout.toString().trim() || null,
+			current: current.stdout.trim() || null,
 			branches,
 		};
 	}
@@ -698,24 +599,22 @@ export class GitService implements DaemonService {
 		// own identity (local) or inherits the machine's (global).
 		const p = (params ?? {}) as { cwd?: unknown };
 		const cwd = path.resolve(typeof p.cwd === "string" && p.cwd.length > 0 ? p.cwd : this.cwd());
-		const read = (args: string[]): { exitCode: number; stdout: string } => {
-			const res = Bun.spawnSync({
-				cmd: ["git", ...args],
-				cwd,
-				stdout: "pipe",
-				stderr: "pipe",
-				windowsHide: true,
-			});
-			return { exitCode: res.exitCode ?? 1, stdout: res.stdout.toString().trim() };
+		const read = async (args: string[]): Promise<{ exitCode: number; stdout: string }> => {
+			const res = await runGitRead(cwd, args);
+			return { exitCode: res.exitCode ?? 1, stdout: res.stdout.trim() };
 		};
-		const root = read(["rev-parse", "--show-toplevel"]);
 		// Outside a repo git still knows the machine-wide identity —
 		// `git config user.*` resolves global/system without a
 		// repository, so a non-repo cwd degrades to that instead of
-		// reporting nothing.
-		const name = read(["config", "user.name"]).stdout || null;
-		const email = read(["config", "user.email"]).stdout || null;
-		const localEmail = read(["config", "--local", "--get", "user.email"]);
+		// reporting nothing. The four probes are independent.
+		const [root, nameRaw, emailRaw, localEmail] = await Promise.all([
+			read(["rev-parse", "--show-toplevel"]),
+			read(["config", "user.name"]),
+			read(["config", "user.email"]),
+			read(["config", "--local", "--get", "user.email"]),
+		]);
+		const name = nameRaw.stdout || null;
+		const email = emailRaw.stdout || null;
 		const source =
 			root.exitCode !== 0
 				? ("global" as const)
@@ -753,31 +652,13 @@ export class GitService implements DaemonService {
 		const p = (params ?? {}) as { cwd?: unknown };
 		const cwd = path.resolve(typeof p.cwd === "string" && p.cwd.length > 0 ? p.cwd : this.cwd());
 		const { env: authEnv, auth } = await this.gitAuthEnv(cwd);
-		const run = (args: string[]): Promise<{ exitCode: number | null; stdout: string; stderr: string }> => {
-			const proc = Bun.spawn({
-				cmd: ["git", ...args],
-				cwd,
-				...(authEnv ? { env: authEnv } : {}),
-				stdout: "pipe",
-				stderr: "pipe",
-				windowsHide: true,
-			});
-			setTimeout(() => {
-				try {
-					proc.kill();
-				} catch {
-					// already exited
-				}
-			}, 30_000);
-			return Promise.all([
-				proc.exited.catch(() => null),
-				new Response(proc.stdout).text(),
-				new Response(proc.stderr).text(),
-			]).then(([exitCode, stdout, stderr]) => ({
-				exitCode,
-				stdout: redactGithubAuthText(stdout, auth),
-				stderr: redactGithubAuthText(stderr, auth),
-			}));
+		const run = async (args: string[]): Promise<{ exitCode: number | null; stdout: string; stderr: string }> => {
+			const res = await runGit(cwd, args, 30_000, authEnv);
+			return {
+				exitCode: res.exitCode,
+				stdout: redactGithubAuthText(res.stdout, auth),
+				stderr: redactGithubAuthText(res.stderr, auth),
+			};
 		};
 		let res = await run(["push"]);
 		if (
@@ -910,14 +791,8 @@ export class GitService implements DaemonService {
 		const branch = typeof p.branch === "string" && p.branch.length > 0 ? p.branch : "";
 		if (!branch) throw new Error("branch required");
 		const cwd = path.resolve(typeof p.cwd === "string" && p.cwd.length > 0 ? p.cwd : this.cwd());
-		const proc = Bun.spawnSync({
-			cmd: p.create === true ? ["git", "checkout", "-b", branch] : ["git", "checkout", branch],
-			cwd,
-			stdout: "pipe",
-			stderr: "pipe",
-			windowsHide: true,
-		});
-		if (proc.exitCode !== 0) return { error: proc.stderr.toString().trim() || "git checkout failed" };
+		const proc = await runGit(cwd, p.create === true ? ["checkout", "-b", branch] : ["checkout", branch], 30_000);
+		if (proc.exitCode !== 0) return { error: proc.stderr.trim() || "git checkout failed" };
 		return { ok: true };
 	}
 

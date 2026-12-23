@@ -29,19 +29,23 @@ export async function runGit(
 		stderr: "pipe",
 		windowsHide: true,
 	});
-	setTimeout(() => {
+	const guard = setTimeout(() => {
 		try {
 			proc.kill();
 		} catch {
 			// already exited
 		}
 	}, timeoutMs);
-	const [exitCode, stdout, stderr] = await Promise.all([
-		proc.exited.catch(() => null),
-		new Response(proc.stdout).text(),
-		new Response(proc.stderr).text(),
-	]);
-	return { exitCode, stdout, stderr };
+	try {
+		const [exitCode, stdout, stderr] = await Promise.all([
+			proc.exited.catch(() => null),
+			new Response(proc.stdout).text(),
+			new Response(proc.stderr).text(),
+		]);
+		return { exitCode, stdout, stderr };
+	} finally {
+		clearTimeout(guard);
+	}
 }
 
 /**
@@ -119,6 +123,43 @@ export async function runGitRead(
 			new Response(proc.stderr).text(),
 		]);
 		return { exitCode, stdout, stderr };
+	} finally {
+		clearTimeout(guard);
+	}
+}
+
+/**
+ * Read git stdout as bytes. `cat-file --batch` sizes are byte counts, so a
+ * UTF-8 decode of the whole stream would desynchronize the next header.
+ */
+export async function runGitReadBytes(
+	cwd: string,
+	args: readonly string[],
+	stdinText: string,
+	timeoutMs = 15_000,
+): Promise<{ exitCode: number | null; stdout: Uint8Array; stderr: string }> {
+	const proc = Bun.spawn({
+		cmd: ["git", ...args],
+		cwd,
+		stdin: new Response(stdinText),
+		stdout: "pipe",
+		stderr: "pipe",
+		windowsHide: true,
+	});
+	const guard = setTimeout(() => {
+		try {
+			proc.kill();
+		} catch {
+			// already exited
+		}
+	}, timeoutMs);
+	try {
+		const [exitCode, stdout, stderr] = await Promise.all([
+			proc.exited.catch(() => null),
+			new Response(proc.stdout).arrayBuffer(),
+			new Response(proc.stderr).text(),
+		]);
+		return { exitCode, stdout: new Uint8Array(stdout), stderr };
 	} finally {
 		clearTimeout(guard);
 	}
