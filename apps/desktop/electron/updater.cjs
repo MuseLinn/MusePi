@@ -62,9 +62,11 @@ const fs = require("node:fs");
 const nodePath = require("node:path");
 const {
 	classifyUpdateError,
+	createManifestCache,
 	idleRestartStep,
 	isMissingUpdateFeedError,
 	isNewerVersion,
+	manifestMatchesVersion,
 	normalizeUpdateChannel,
 	releaseChannelForVersion,
 	releaseDownloadUrl,
@@ -162,65 +164,14 @@ function manifestUrl() {
  * Success is cached (shared by the enriched checkForUpdates result and the
  * updater-notes IPC); failures are not, so an offline first ask retries.
  */
-let manifestCache;
-let manifestCacheUrl = null;
-let manifestInFlight = null;
-let manifestInFlightUrl = null;
+const manifestStore = createManifestCache({ getUrl: manifestUrl, log });
 
-/** Clear cached release manifest (called whenever the update channel changes). */
 function clearManifestCache() {
-	manifestCache = undefined;
-	manifestCacheUrl = null;
-	manifestInFlight = null;
-	manifestInFlightUrl = null;
+	manifestStore.clear();
 }
 
-/** Fetch and cache the release manifest ({version, notes, url, downloads}). */
 function fetchManifest(options = {}) {
-	const url = manifestUrl();
-	const force = options && options.force === true;
-	if (!force && manifestCache !== undefined && manifestCacheUrl === url) {
-		return Promise.resolve(manifestCache);
-	}
-	if (!force && manifestInFlight && manifestInFlightUrl === url) {
-		return manifestInFlight;
-	}
-	const requestPromise = (async () => {
-		try {
-			const res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
-			if (!res.ok) {
-				log("manifest fetch failed:", res.status);
-				return null;
-			}
-			const data = await res.json();
-			const rawDownloads = data?.downloads && typeof data.downloads === "object" && !Array.isArray(data.downloads) ? data.downloads : {};
-			const parsed = {
-				version: typeof data?.version === "string" && data.version ? data.version : null,
-				notes: typeof data?.notes === "string" && data.notes ? data.notes : null,
-				url: typeof data?.url === "string" && data.url ? data.url : "",
-				downloads: Object.fromEntries(
-					Object.entries(rawDownloads).filter(([, value]) => typeof value === "string" && value),
-				),
-			};
-			// Ignore a late response from a previous channel URL.
-			if (manifestUrl() === url) {
-				manifestCache = parsed;
-				manifestCacheUrl = url;
-			}
-			return parsed;
-		} catch (err) {
-			log("manifest fetch error:", err?.message ?? err);
-			return null;
-		} finally {
-			if (manifestInFlight === requestPromise) {
-				manifestInFlight = null;
-				manifestInFlightUrl = null;
-			}
-		}
-	})();
-	manifestInFlight = requestPromise;
-	manifestInFlightUrl = url;
-	return requestPromise;
+	return manifestStore.load(options);
 }
 
 function fetchManifestNotes() {
@@ -736,7 +687,7 @@ async function checkForUpdates() {
 		if (meta?.version && latest && meta.version !== latest) {
 			meta = await fetchManifest({ force: true });
 		}
-		const notesMatch = !meta?.version || !latest || meta.version === latest;
+		const notesMatch = manifestMatchesVersion(meta, latest);
 		const newer = isNewerVersion(latest, current);
 		log("check: current", current, "latest", latest, "newer", newer, "otaCapable", otaCapable());
 		return {
