@@ -11,6 +11,8 @@
  * falls through unchanged.
  */
 
+import { isElectron } from "./electron";
+
 export interface WebGatewayProbeResult {
 	wsUrl: string;
 	authRequired: boolean;
@@ -26,6 +28,11 @@ export type WebGatewayLoginResult =
 export function isWebHostedDocument(loc?: Pick<Location, "protocol">): boolean {
 	const current = loc ?? (typeof window !== "undefined" ? window.location : undefined);
 	return current?.protocol === "http:" || current?.protocol === "https:";
+}
+
+/** True when running in a plain browser over HTTP(S) without the Electron preload bridge. */
+export function isRemoteWebBrowser(loc?: Pick<Location, "protocol">): boolean {
+	return isWebHostedDocument(loc) && !isElectron();
 }
 
 /** Build the same-origin WebSocket URL for `wsPath` (`https:` → `wss:`). */

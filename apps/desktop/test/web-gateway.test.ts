@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
 	clearHashToken,
 	extractHashToken,
+	isRemoteWebBrowser,
 	logoutWebGateway,
 	probeWebGateway,
 	sameOriginWsUrl,
@@ -124,5 +125,12 @@ describe("web-gateway helpers", () => {
 		await logoutWebGateway(async () => {
 			throw new Error("offline");
 		});
+	});
+
+	it("detects plain HTTP(S) browsers separately from file:// and Electron shells", () => {
+		expect(isRemoteWebBrowser({ protocol: "https:" })).toBe(true);
+		expect(isRemoteWebBrowser({ protocol: "http:" })).toBe(true);
+		expect(isRemoteWebBrowser({ protocol: "file:" })).toBe(false);
+		expect(isRemoteWebBrowser({ protocol: "about:" })).toBe(false);
 	});
 });

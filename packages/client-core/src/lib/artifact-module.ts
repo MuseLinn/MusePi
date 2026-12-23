@@ -64,10 +64,12 @@ function isLoopbackOrAnyHost(hostname: string): boolean {
  */
 export function resolveArtifactUrl(
 	rawUrl: string,
-	pageLocation?: { protocol: string; origin: string; hostname: string },
+	pageLocation?: { protocol: string; origin?: string; hostname: string },
 ): string {
 	const loc = pageLocation ?? (typeof window !== "undefined" ? window.location : undefined);
-	if (!loc || (loc.protocol !== "http:" && loc.protocol !== "https:")) return rawUrl;
+	if (!loc || (loc.protocol !== "http:" && loc.protocol !== "https:") || !loc.origin || loc.origin === "null") {
+		return rawUrl;
+	}
 	try {
 		const parsed = new URL(rawUrl, loc.origin);
 		if (parsed.pathname.startsWith(ARTIFACT_PATH_PREFIX) && isLoopbackOrAnyHost(parsed.hostname)) {
@@ -86,10 +88,13 @@ export async function importCompiledModule(artifact: { code?: string; url?: stri
 	// surface then fails to mount. The blob below is how a `file://` document
 	// already imports a cross-origin module, and it works under that CSP.
 	const resolvedUrl = artifact.url ? resolveArtifactUrl(artifact.url) : undefined;
+	const pageOrigin = typeof window !== "undefined" ? window.location.origin : undefined;
 	const sameOrigin =
 		resolvedUrl !== undefined &&
-		typeof window !== "undefined" &&
-		resolvedUrl.startsWith(`${window.location.origin}/`);
+		typeof pageOrigin === "string" &&
+		pageOrigin.length > 0 &&
+		pageOrigin !== "null" &&
+		resolvedUrl.startsWith(`${pageOrigin}/`);
 	const devDocument = typeof window !== "undefined" && window.location.port !== "" && window.location.hostname !== "";
 	const direct =
 		resolvedUrl !== undefined &&

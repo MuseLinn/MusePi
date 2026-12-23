@@ -143,11 +143,11 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { isElectron } from "../../lib/electron";
 import { applyGlassMaterial, readGlassTint, writeGlassTint } from "../../lib/glass";
 import { applyMotionPreference } from "../../lib/motion-pref";
 import { SlotComponentHost, type SlotComponentProps } from "../../lib/slot-host";
 import { readVisualEffectsPrefs, type VisualEffectsPrefs, writeVisualEffectPref } from "../../lib/visual-effects";
+import { isRemoteWebBrowser } from "../../lib/web-gateway";
 
 const ACCENT_SWATCH: Record<string, string> = {
 	// The "follow theme" swatch paints the ACTIVE theme's own accent, so the
@@ -1257,7 +1257,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							/>
 						</div>
 					</div>
-					{isElectron() && (
+					{!isRemoteWebBrowser() && (
 						<div className="gui-settings-row">
 							<div>
 								<div className="gui-settings-row-label">{t("settings.windowTransparency")}</div>

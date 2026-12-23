@@ -437,20 +437,22 @@ export class HostClient implements SessionClient {
 		}
 	}
 
-	async #refreshWorkspace(): Promise<WorkspaceSessionInfo[]> {
-		const rows = (await this.#rpc("session.list", {})) as Array<{
-			id: string;
-			title?: string | null;
-			cwd?: string | null;
-			messageCount?: number;
-			working?: boolean;
-			paused?: boolean;
-			live?: boolean;
-			updatedAt?: number | string;
-			timestamp?: number | string;
-			agentRole?: { id?: string; name?: string; ownerId?: string; dm?: boolean };
-		}>;
-		const mapped: WorkspaceSessionInfo[] = (Array.isArray(rows) ? rows : []).map(row => {
+	#applyWorkspaceRows(rows: unknown): WorkspaceSessionInfo[] {
+		const list = Array.isArray(rows)
+			? (rows as Array<{
+					id: string;
+					title?: string | null;
+					cwd?: string | null;
+					messageCount?: number;
+					working?: boolean;
+					paused?: boolean;
+					live?: boolean;
+					updatedAt?: number | string;
+					timestamp?: number | string;
+					agentRole?: { id?: string; name?: string; ownerId?: string; dm?: boolean };
+				}>)
+			: [];
+		const mapped: WorkspaceSessionInfo[] = list.map(row => {
 			const rawTs = row.updatedAt ?? row.timestamp;
 			const updatedAt =
 				typeof rawTs === "number"
@@ -478,6 +480,11 @@ export class HostClient implements SessionClient {
 		this.#workspace = mapped;
 		this.#notify();
 		return mapped;
+	}
+
+	async #refreshWorkspace(): Promise<WorkspaceSessionInfo[]> {
+		const rows = await this.#rpc("session.list", {});
+		return this.#applyWorkspaceRows(rows);
 	}
 
 	async #subscribeSession(sessionId: string): Promise<void> {
@@ -527,7 +534,8 @@ export class HostClient implements SessionClient {
 	async #bootstrap(): Promise<void> {
 		try {
 			// 1. Load workspace sessions and pick the most recent.
-			const sessions = await this.#refreshWorkspace();
+			// Call #rpc directly so #subscribeSession fires in the same microtask tick.
+			const sessions = this.#applyWorkspaceRows(await this.#rpc("session.list", {}));
 			let sessionId = sessions[0]?.id;
 			if (!sessionId) {
 				// No sessions yet — create one (cwd defaults daemon-side).

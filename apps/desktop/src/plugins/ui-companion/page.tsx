@@ -26,7 +26,7 @@ import { SVG_MAX_BYTES_SINGLE, type SvgSanitizeError, sanitizeSvg, svgDataUrl } 
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { prefillComposer } from "../../lib/composer-prefill";
-import { isElectron } from "../../lib/electron";
+import { isRemoteWebBrowser } from "../../lib/web-gateway";
 import { PetStageSettingsSection } from "./pet-stage-section";
 import "@musepi/client-ui-composer/src/i18n-companion-style";
 import {
@@ -591,7 +591,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 	const { confirm } = useConfirm();
 	const [enabled, setEnabled] = useState<boolean>(() => companionEnabled());
 	const [mode, setMode] = useState<CompanionPlacement>(() => companionPlacement());
-	const showsDesktop = isElectron() && companionPlacementShowsDesktop(mode);
+	const showsDesktop = !isRemoteWebBrowser() && companionPlacementShowsDesktop(mode);
 	const [selectedArtId, setSelectedPetId] = useState<string>(() => companionArtId());
 	const [petdex, setPetdex] = useState<SpritePackage[]>(() => loadSpritePackages());
 	const [customPixelPets, setCustomPixelPets] = useState<PixelPetDefinition[]>(() => loadCustomPixelPets());
@@ -1256,7 +1256,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									</span>
 								</div>
 							</div>
-							{isElectron() && (
+							{!isRemoteWebBrowser() && (
 								<div className="gui-settings-row">
 									<div>
 										<div className="gui-settings-row-label">{t("settings.displayPosition")}</div>
