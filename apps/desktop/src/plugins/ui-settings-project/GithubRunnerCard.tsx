@@ -10,7 +10,7 @@ import {
 	KeyRound as KeyRoundIconData,
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { FeedbackActionButton } from "../../components/FeedbackActionButton";
 import { PresetCombobox, type PresetOption } from "../../components/PresetCombobox";
 import { openExternalUrl } from "../../lib/electron";
@@ -82,14 +82,17 @@ export function GithubRunnerCard({ rpc, projectRoot, gitRemote, tr }: GithubRunn
 	const [showSecret, setShowSecret] = useState(false);
 	const [showManualSecret, setShowManualSecret] = useState(false);
 	const [actionNote, setActionNote] = useState<{ ok: boolean; text: string } | null>(null);
+	const refreshGen = useRef(0);
 
 	const refresh = useCallback(async () => {
 		if (!rpc || !projectRoot) return;
+		const gen = ++refreshGen.current;
 		try {
 			const res = await rpc.request<RunnerStatusResponse>("github.runnerStatus", {
 				cwd: projectRoot,
 				...(gitRemote ? { repo: gitRemote } : {}),
 			});
+			if (gen !== refreshGen.current) return;
 			setStatus(res);
 			if (res.workflow) {
 				if (res.workflow.model) setModel(res.workflow.model);
@@ -102,12 +105,16 @@ export function GithubRunnerCard({ rpc, projectRoot, gitRemote, tr }: GithubRunn
 				if (res.workflow.appSlug) setAppSlug(res.workflow.appSlug);
 			}
 		} catch {
+			if (gen !== refreshGen.current) return;
 			setStatus(null);
 		}
 	}, [rpc, projectRoot, gitRemote]);
 
 	useEffect(() => {
 		void refresh();
+		return () => {
+			refreshGen.current += 1;
+		};
 	}, [refresh]);
 
 	if (!status || (!status.isGitRepo && !status.workflowExists)) return null;
