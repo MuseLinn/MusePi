@@ -138,6 +138,48 @@ export class ChannelAccess {
 		return { ok: true, senderId: match.senderId };
 	}
 
+	/** Pair a verified owner sender directly (e.g. Feishu one-click QR creator open_id). */
+	pairDirect(kind: string, senderId: string): void {
+		const normalized = senderId.trim();
+		if (!normalized) return;
+		const file = this.#load();
+		const next = [...new Set([...(file.paired[kind] ?? []), normalized])];
+		file.paired[kind] = next;
+		this.#save(file);
+		this.#persistPaired(kind, next);
+	}
+
+	/** Return merged paired sender IDs per channel (or for a single channel kind). */
+	listPaired(kind?: string): Record<string, string[]> {
+		const file = this.#load();
+		if (kind) {
+			const merged = [
+				...new Set([...parseAllowFrom(this.#configOf(kind)?.pairedFrom), ...(file.paired[kind] ?? [])]),
+			];
+			return { [kind]: merged };
+		}
+		const out: Record<string, string[]> = {};
+		for (const [k, ids] of Object.entries(file.paired)) {
+			const merged = [...new Set([...parseAllowFrom(this.#configOf(k)?.pairedFrom), ...(ids ?? [])])];
+			if (merged.length > 0) out[k] = merged;
+		}
+		return out;
+	}
+
+	/** Revoke a previously paired sender ID from a channel. */
+	revokePaired(kind: string, senderId: string): boolean {
+		const normalized = senderId.trim();
+		if (!normalized) return false;
+		const file = this.#load();
+		const current = [...new Set([...parseAllowFrom(this.#configOf(kind)?.pairedFrom), ...(file.paired[kind] ?? [])])];
+		const next = current.filter(id => id !== normalized);
+		if (next.length === current.length) return false;
+		file.paired[kind] = next;
+		this.#save(file);
+		this.#persistPaired(kind, next);
+		return true;
+	}
+
 	#issue(kind: string, senderId: string): ChannelPairingRequest {
 		const file = this.#load();
 		const now = Date.now();

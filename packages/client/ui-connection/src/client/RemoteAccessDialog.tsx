@@ -4,18 +4,13 @@ import { encodePairLink } from "@musepi/client-core/src/lib/connection/pair-link
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { QrCode } from "@musepi/client-core/src/lib/qrcode";
-import {
-	channelDetailKey,
-	channelStateText,
-	FEISHU_PERMISSIONS_JSON,
-	shortSenderId,
-} from "@musepi/client-core/src/lib/remote-access";
 import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
-import { ChannelBrandIcon, DialogFrame, Disclosure, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { DialogFrame, Disclosure, Icon } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ImChannelsManager } from "./ImChannelsManager";
 import { type PortalPointerState, type SignalPortalMode, SignalPortalOrb } from "./SignalPortalOrb";
 
 type ShareScope = "workspace" | "session";
@@ -93,36 +88,7 @@ interface ExposuresInfo {
 interface ChannelInfo {
 	kind: string;
 	state: string;
-	detail?: string;
-	config: Record<string, unknown>;
 }
-
-interface PairingRequest {
-	kind: string;
-	senderId: string;
-	code: string;
-	expiresAt: number;
-}
-
-interface ChannelPlugin {
-	kind: string;
-	label: string;
-	origin: string;
-	registered: boolean;
-}
-
-const CHANNEL_NAMES: Record<string, string> = {
-	discord: "Discord",
-	wechat: "WeChat",
-	telegram: "Telegram",
-	feishu: "Feishu",
-	lark: "Lark",
-	"huawei-today": "Huawei Today",
-	slack: "Slack",
-	wecom: "WeCom",
-	dingtalk: "DingTalk",
-	qq: "QQ",
-};
 
 const PLATFORM_NAMES: Record<string, string> = {
 	darwin: "macOS",
@@ -147,26 +113,6 @@ function drawQr(canvas: HTMLCanvasElement, text: string): void {
 			if (qr.module(x, y)) ctx.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
 		}
 	}
-}
-
-/** iLink's qrcode_img_content is a URL to encode, not an image URL. */
-function channelQrSrc(raw: string): string {
-	if (raw.startsWith("data:")) return raw;
-	if (/^https?:\/\//i.test(raw)) {
-		if (/\.(png|jpe?g|gif|webp)([?#]|$)/i.test(raw)) return raw;
-		const qr = QrCode.encodeText(raw, "M");
-		const cells: string[] = [];
-		for (let y = 0; y < qr.size; y++) {
-			for (let x = 0; x < qr.size; x++) {
-				if (qr.module(x, y)) cells.push(`M${x} ${y}h1v1h-1z`);
-			}
-		}
-		const svg =
-			`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${qr.size} ${qr.size}" shape-rendering="crispEdges">` +
-			`<rect width="100%" height="100%" fill="#fff"/><path d="${cells.join("")}" fill="#000"/></svg>`;
-		return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-	}
-	return `data:image/png;base64,${raw}`;
 }
 
 function exposureIconName(id: string): "computer" | "cloud" | "shield-check" | "global" {
@@ -218,19 +164,7 @@ export function RemoteAccessDialog({
 	const [pairCodeExpiresAt, setPairCodeExpiresAt] = useState<number | null>(null);
 	const [now, setNow] = useState(() => Date.now());
 	const [copiedView, setCopiedView] = useState(false);
-	const [channels, setChannels] = useState<ChannelInfo[] | null>(null);
-	const [pairing, setPairing] = useState<PairingRequest[]>([]);
-	const [channelsError, setChannelsError] = useState(false);
-	const [expandedKind, setExpandedKind] = useState<string | null>(null);
-	const [configDraft, setConfigDraft] = useState<Record<string, string>>({});
-	const [startErrors, setStartErrors] = useState<Record<string, string>>({});
-	const [busyChannel, setBusyChannel] = useState<string | null>(null);
-	const [plugins, setPlugins] = useState<ChannelPlugin[] | null>(null);
-	const [reloadingPlugins, setReloadingPlugins] = useState(false);
-	const [bots, setBots] = useState<{ id: string; name: string; main?: boolean }[]>([]);
-	const [targetBotId, setTargetBotId] = useState<string>("");
-	const [pinDraft, setPinDraft] = useState("");
-	const [copiedScopes, setCopiedScopes] = useState(false);
+	const [connectedChannelCount, setConnectedChannelCount] = useState(0);
 	const [activeTab, setActiveTab] = useState<"devices" | "channels">("devices");
 	const portalPointerRef = useRef<PortalPointerState>({ x: 0, y: 0, active: false });
 	const [pulseNonce, setPulseNonce] = useState(0);
@@ -252,36 +186,15 @@ export function RemoteAccessDialog({
 	const [installingExposure, setInstallingExposure] = useState<string | null>(null);
 	const [installError, setInstallError] = useState<string | null>(null);
 
-	const refreshChannels = useCallback(async (): Promise<void> => {
+	const refreshChannelCount = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
 		try {
-			const [list, pending, botList] = await Promise.all([
-				rpc.request<ChannelInfo[]>("channels.list", {}),
-				rpc.request<PairingRequest[]>("channels.pairing.list", {}).catch(() => []),
-				rpc.request<{ id: string; name: string; main?: boolean }[]>("bot.list", {}).catch(() => []),
-			]);
-			setChannels(list);
-			setPairing(Array.isArray(pending) ? pending : []);
-			if (Array.isArray(botList)) {
-				setBots(botList);
-				setTargetBotId(current => {
-					if (current && botList.some(b => b.id === current)) return current;
-					return botList.find(b => b.main)?.id ?? botList[0]?.id ?? "";
-				});
-			}
-			setChannelsError(false);
+			const list = await rpc.request<ChannelInfo[]>("channels.list", {});
+			setConnectedChannelCount(
+				list.filter(c => c.state === "connected" || c.state === "connecting" || c.state === "waiting_scan").length,
+			);
 		} catch {
-			setChannelsError(true);
-		}
-	}, [rpc]);
-
-	const refreshPlugins = useCallback(async (): Promise<void> => {
-		if (!rpc) return;
-		try {
-			const list = await rpc.request<ChannelPlugin[]>("channels.plugins", {});
-			setPlugins(list);
-		} catch {
-			setPlugins([]);
+			// leave badge unchanged on transient failure
 		}
 	}, [rpc]);
 
@@ -347,9 +260,8 @@ export function RemoteAccessDialog({
 		setActiveTab("devices");
 		void refresh();
 		void refreshExposures();
-		void refreshChannels();
-		void refreshPlugins();
-	}, [open, initialScope, refresh, refreshExposures, refreshChannels, refreshPlugins]);
+		void refreshChannelCount();
+	}, [open, initialScope, refresh, refreshExposures, refreshChannelCount]);
 
 	useEffect(() => {
 		if (webLink && qrRef.current) drawQr(qrRef.current, webLink);
@@ -364,13 +276,6 @@ export function RemoteAccessDialog({
 		return () => window.clearInterval(timer);
 	}, [open, info?.hosting, rpc, refresh]);
 
-	const pendingChannel = (channels ?? []).some(c => c.state === "connecting" || c.state === "waiting_scan");
-	useEffect(() => {
-		if (!open || !pendingChannel || !rpc) return;
-		const timer = window.setInterval(() => void refreshChannels(), 2000);
-		return () => window.clearInterval(timer);
-	}, [open, pendingChannel, rpc, refreshChannels]);
-
 	const shareExpiresAt = info?.hosting === true ? (info.expiresAt ?? null) : null;
 	useEffect(() => {
 		// One ticker for every countdown the panel shows (pair code, share TTL);
@@ -379,122 +284,6 @@ export function RemoteAccessDialog({
 		const timer = window.setInterval(() => setNow(Date.now()), 1000);
 		return () => window.clearInterval(timer);
 	}, [pairCodeExpiresAt, shareExpiresAt]);
-
-	const reloadPlugins = async (): Promise<void> => {
-		if (!rpc || reloadingPlugins) return;
-		setReloadingPlugins(true);
-		try {
-			await rpc.request("channels.reloadPlugins", {});
-			await Promise.all([refreshChannels(), refreshPlugins()]);
-		} finally {
-			setReloadingPlugins(false);
-		}
-	};
-
-	const toggleConfig = (kind: string): void => {
-		if (expandedKind !== kind) setConfigDraft({});
-		setExpandedKind(expandedKind === kind ? null : kind);
-		setStartErrors(errors => ({ ...errors, [kind]: "" }));
-	};
-
-	const saveConfig = async (kind: string): Promise<void> => {
-		if (!rpc || busyChannel) return;
-		setBusyChannel(kind);
-		setStartErrors(errors => ({ ...errors, [kind]: "" }));
-		const botPatch = targetBotId ? { botId: targetBotId } : {};
-		try {
-			await rpc.request("channels.configure", { kind, config: configDraft, ...botPatch });
-			await rpc.request("channels.start", { kind, ...botPatch });
-			setExpandedKind(null);
-			setConfigDraft({});
-		} catch (err) {
-			setStartErrors(errors => ({ ...errors, [kind]: err instanceof Error ? err.message : String(err) }));
-		} finally {
-			await refreshChannels();
-			setBusyChannel(null);
-		}
-	};
-
-	const startChannel = async (kind: string): Promise<void> => {
-		if (!rpc || busyChannel) return;
-		setBusyChannel(kind);
-		setStartErrors(errors => ({ ...errors, [kind]: "" }));
-		const botPatch = targetBotId ? { botId: targetBotId } : {};
-		try {
-			await rpc.request("channels.start", { kind, ...botPatch });
-		} catch (err) {
-			setStartErrors(errors => ({ ...errors, [kind]: err instanceof Error ? err.message : String(err) }));
-		} finally {
-			await refreshChannels();
-			setBusyChannel(null);
-		}
-	};
-
-	const submitWechatPin = async (): Promise<void> => {
-		const code = pinDraft.trim();
-		if (!rpc || !code || busyChannel) return;
-		setBusyChannel("wechat");
-		const botPatch = targetBotId ? { botId: targetBotId } : {};
-		try {
-			await rpc.request("channels.configure", { kind: "wechat", config: { verifyCode: code }, ...botPatch });
-			setPinDraft("");
-		} catch (err) {
-			setStartErrors(errors => ({ ...errors, wechat: err instanceof Error ? err.message : String(err) }));
-		} finally {
-			await refreshChannels();
-			setBusyChannel(null);
-		}
-	};
-
-	const copyFeishuScopes = async (): Promise<void> => {
-		try {
-			await navigator.clipboard.writeText(FEISHU_PERMISSIONS_JSON);
-			setCopiedScopes(true);
-			window.setTimeout(() => setCopiedScopes(false), 1800);
-		} catch {
-			// clipboard blocked
-		}
-	};
-
-	const pairingAction = async (kind: string, code: string, action: "approve" | "reject"): Promise<void> => {
-		if (!rpc) return;
-		try {
-			await rpc.request(action === "approve" ? "channels.pairing.approve" : "channels.pairing.reject", {
-				kind,
-				code,
-			});
-		} finally {
-			await refreshChannels();
-		}
-	};
-
-	const stopChannel = async (kind: string): Promise<void> => {
-		if (!rpc || busyChannel) return;
-		setBusyChannel(kind);
-		try {
-			await rpc.request("channels.stop", { kind });
-		} catch (err) {
-			setStartErrors(errors => ({ ...errors, [kind]: err instanceof Error ? err.message : String(err) }));
-		} finally {
-			await refreshChannels();
-			setBusyChannel(null);
-		}
-	};
-
-	const unlinkChannel = async (kind: string): Promise<void> => {
-		if (!rpc || busyChannel) return;
-		const ok = await confirm(t("settings.unlinkChannelConfirm"), t("settings.unlink"), { destructive: true });
-		if (!ok) return;
-		setBusyChannel(kind);
-		try {
-			await rpc.request("channels.unlink", { kind });
-		} catch (err) {
-			setStartErrors(errors => ({ ...errors, [kind]: err instanceof Error ? err.message : String(err) }));
-		} finally {
-			await refreshChannels();
-			setBusyChannel(null);
-		}
-	};
 
 	const genPairCode = useCallback(
 		async (silent = false): Promise<void> => {
@@ -952,9 +741,6 @@ export function RemoteAccessDialog({
 			setInstallingExposure(null);
 		}
 	};
-	const connectedChannelCount = (channels ?? []).filter(
-		c => c.state === "connected" || c.state === "connecting" || c.state === "waiting_scan",
-	).length;
 	const portalState: "live" | "starting" | "error" | "degraded" | "idle" = live
 		? "live"
 		: busy
@@ -1728,375 +1514,7 @@ export function RemoteAccessDialog({
 						</section>
 					) : (
 						<section className="gui-collab-col gui-collab-channel-col">
-							<p className="gui-collab-desc">{t("settings.connectChatBotLonger")}</p>
-							{bots.length > 0 ? (
-								<div className="gui-im-target-bot">
-									<span>{t("settings.imTargetBot")}</span>
-									<select
-										value={targetBotId}
-										aria-label={t("settings.imTargetBot")}
-										onChange={event => setTargetBotId(event.target.value)}
-									>
-										<option value="">{t("settings.imTargetBotNone")}</option>
-										{bots.map(bot => (
-											<option key={bot.id} value={bot.id}>
-												{bot.name}
-											</option>
-										))}
-									</select>
-								</div>
-							) : null}
-							<div className="gui-collab-channels">
-								{pairing.length > 0 ? (
-									<div className="gui-im-pairing-card">
-										<div className="gui-im-pairing-head">
-											<Icon name="shield-keyhole" className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-											<span>{t("settings.imPairingTitle")}</span>
-											<span className="gui-im-pairing-count">{pairing.length}</span>
-										</div>
-										<div className="gui-im-pairing-list">
-											{pairing.map(item => (
-												<div key={`${item.kind}:${item.code}`} className="gui-im-pairing-item">
-													<div className="gui-im-pairing-meta">
-														<ChannelBrandIcon kind={item.kind} />
-														<span
-															className="gui-im-pairing-sender"
-															title={`${item.kind} · ${item.senderId}`}
-														>
-															{CHANNEL_NAMES[item.kind] ?? item.kind} · {shortSenderId(item.senderId)}
-														</span>
-														<span className="gui-im-pairing-code">{item.code}</span>
-													</div>
-													<div className="gui-im-pairing-actions">
-														<button
-															type="button"
-															className="gui-btn gui-btn-sm"
-															onClick={() => void pairingAction(item.kind, item.code, "reject")}
-														>
-															{t("settings.imPairingReject")}
-														</button>
-														<button
-															type="button"
-															className="gui-btn gui-btn-primary gui-btn-sm"
-															onClick={() => void pairingAction(item.kind, item.code, "approve")}
-														>
-															{t("settings.imPairingApprove")}
-														</button>
-													</div>
-												</div>
-											))}
-										</div>
-									</div>
-								) : null}
-								{channelsError ? (
-									<div className="gui-collab-channel-message" role="alert">
-										<Icon name="error-warning" className="h-4 w-4" />
-										<div>
-											<strong>{t("settings.channelsLoadFailed")}</strong>
-											<p>{t("settings.channelsLoadFailedHint")}</p>
-											<button
-												type="button"
-												className="gui-btn gui-btn-sm"
-												onClick={() => void refreshChannels()}
-											>
-												<Icon name="refresh" className="h-3 w-3" />
-												<span>{t("settings.retry")}</span>
-											</button>
-										</div>
-									</div>
-								) : channels === null ? (
-									<div className="gui-collab-loading">
-										<Icon name="loader" className="h-3.5 w-3.5 animate-spin" />
-										<span>{t("settings.loadingChannels")}</span>
-									</div>
-								) : channels.length === 0 ? (
-									<div className="gui-collab-loading">{t("settings.noChannelsConfigured")}</div>
-								) : (
-									<ul className="gui-collab-bots">
-										{channels.map(c => {
-											const label =
-												plugins?.find(plugin => plugin.kind === c.kind)?.label ??
-												CHANNEL_NAMES[c.kind] ??
-												c.kind;
-											const on =
-												c.state === "connected" || c.state === "connecting" || c.state === "waiting_scan";
-											const fields = channelFields[c.kind];
-											const needsForm = !!fields && fields.some(field => !field.optional);
-											const qrUrl = typeof c.config?.qrUrl === "string" ? c.config.qrUrl : "";
-											const waitingScan = c.state === "waiting_scan";
-											const channelBusy = busyChannel === c.kind;
-											const stateKind = channelStateText(c.state, c.detail);
-											// What "Connect" will ask for decides which row is worth
-											// opening now: a bot token is a detour, a scan is one tap.
-											const needsCredentials = !!fields?.some(field => !field.optional);
-											const offHint = needsCredentials
-												? t("settings.channelNeedsCredentials")
-												: fields
-													? t("settings.channelScansToConnect")
-													: null;
-											const detailKey = channelDetailKey(c.detail);
-											const localizedDetail = detailKey ? t(detailKey) : c.detail;
-											const stateText =
-												stateKind === "connected"
-													? (localizedDetail ?? t("settings.connected"))
-													: stateKind === "connecting"
-														? (localizedDetail ?? t("settings.connecting"))
-														: stateKind === "waiting"
-															? (localizedDetail ?? t("settings.waitingForScan"))
-															: stateKind === "detail"
-																? localizedDetail
-																: offHint
-																	? `${t("settings.notConnected")} · ${offHint}`
-																	: t("settings.notConnected");
-											const requiredFields = fields?.filter(field => !field.optional) ?? [];
-											const optionalFields = fields?.filter(field => field.optional) ?? [];
-											const needsPin = c.kind === "wechat" && Boolean(c.config?.needsVerifyCode);
-											const isFeishuLike = c.kind === "feishu" || c.kind === "lark";
-											return (
-												<li key={c.kind} className="gui-collab-bot-wrap">
-													<div className="gui-collab-bot">
-														<ChannelBrandIcon kind={c.kind} />
-														<div className="gui-collab-bot-copy">
-															<div className="gui-collab-bot-title">
-																<span>{label}</span>
-																{c.state === "connected" ? (
-																	<span className="gui-collab-dot" aria-hidden="true" />
-																) : null}
-															</div>
-															<div className="gui-collab-bot-status">{stateText}</div>
-														</div>
-														{on ? (
-															<div className="gui-collab-bot-actions">
-																<button
-																	type="button"
-																	className="gui-btn gui-btn-sm"
-																	disabled={channelBusy || c.state === "connecting"}
-																	aria-label={t("settings.stopChannelWithName", { name: label })}
-																	onClick={() => void stopChannel(c.kind)}
-																>
-																	{channelBusy ? t("settings.stopping") : t("settings.stop")}
-																</button>
-																<button
-																	type="button"
-																	className="gui-btn gui-btn-sm gui-collab-icon-action"
-																	title={t("settings.unlinkChannelWithName", { name: label })}
-																	aria-label={t("settings.unlinkChannelWithName", { name: label })}
-																	disabled={channelBusy}
-																	onClick={() => void unlinkChannel(c.kind)}
-																>
-																	<Icon name="link-unlink-m" className="h-3.5 w-3.5" />
-																</button>
-															</div>
-														) : (
-															<div className="gui-collab-bot-actions">
-																<button
-																	type="button"
-																	className="gui-btn gui-btn-sm"
-																	disabled={channelBusy}
-																	aria-label={t("settings.connectChannelWithName", { name: label })}
-																	onClick={() => {
-																		if (needsForm) toggleConfig(c.kind);
-																		else void startChannel(c.kind);
-																	}}
-																>
-																	{channelBusy ? t("settings.connecting") : t("settings.connect")}
-																</button>
-																{fields ? (
-																	<button
-																		type="button"
-																		className="gui-btn gui-btn-sm gui-collab-icon-action"
-																		title={t("settings.configureChannelWithName", { name: label })}
-																		aria-label={t("settings.configureChannelWithName", {
-																			name: label,
-																		})}
-																		aria-expanded={expandedKind === c.kind}
-																		onClick={() => toggleConfig(c.kind)}
-																	>
-																		<Icon name="settings-3" className="h-3.5 w-3.5" />
-																	</button>
-																) : null}
-															</div>
-														)}
-													</div>
-													<Reveal open={waitingScan && !!qrUrl}>
-														{qrUrl ? (
-															<div className="gui-collab-channel-qr">
-																<img src={channelQrSrc(qrUrl)} alt={t("WeChat login QR")} />
-																<span>{localizedDetail ?? t("settings.scanQrCode")}</span>
-																{needsPin ? (
-																	<div className="gui-im-pin-row">
-																		<input
-																			className="gui-collab-channel-input"
-																			type="text"
-																			value={pinDraft}
-																			placeholder={t("settings.imWechatPinPlaceholder")}
-																			onChange={event => setPinDraft(event.target.value)}
-																			autoComplete="off"
-																		/>
-																		<button
-																			type="button"
-																			className="gui-btn gui-btn-primary gui-btn-sm"
-																			disabled={channelBusy || !pinDraft.trim()}
-																			onClick={() => void submitWechatPin()}
-																		>
-																			{t("settings.imWechatPinSubmit")}
-																		</button>
-																	</div>
-																) : null}
-															</div>
-														) : null}
-													</Reveal>
-													{startErrors[c.kind] ? (
-														<div className="gui-collab-error" role="alert">
-															<Icon name="error-warning" className="h-4 w-4" />
-															<span>{startErrors[c.kind]}</span>
-														</div>
-													) : null}
-													<Reveal open={expandedKind === c.kind && !!fields}>
-														{fields ? (
-															<div className="gui-collab-channel-config">
-																{isFeishuLike ? (
-																	<div className="gui-im-guide-card">
-																		<div className="gui-im-guide-title">
-																			{t("settings.imFeishuGuideTitle")}
-																		</div>
-																		<ol className="gui-im-guide-steps">
-																			<li>{t("settings.imFeishuGuideStep1")}</li>
-																			<li>{t("settings.imFeishuGuideStep2")}</li>
-																			<li>{t("settings.imFeishuGuideStep3")}</li>
-																		</ol>
-																		<div className="gui-im-guide-actions">
-																			<button
-																				type="button"
-																				className="gui-btn gui-btn-sm"
-																				onClick={() =>
-																					openExternalUrl(
-																						c.kind === "lark"
-																							? "https://open.larksuite.com/app"
-																							: "https://open.feishu.cn/app",
-																					)
-																				}
-																			>
-																				<Icon name="external-link" className="h-3 w-3" />
-																				<span>{t("settings.imFeishuOpenConsole")}</span>
-																			</button>
-																			<button
-																				type="button"
-																				className="gui-btn gui-btn-sm"
-																				onClick={() => void copyFeishuScopes()}
-																			>
-																				<Icon
-																					name={copiedScopes ? "check" : "file-copy"}
-																					className="h-3 w-3"
-																				/>
-																				<span>
-																					{copiedScopes
-																						? t("settings.imFeishuCopied")
-																						: t("settings.imFeishuCopyScopes")}
-																				</span>
-																			</button>
-																		</div>
-																	</div>
-																) : null}
-																{requiredFields.map(field => (
-																	<label key={field.key} className="gui-collab-channel-field">
-																		<span>{field.label}</span>
-																		<input
-																			className="gui-collab-channel-input"
-																			type={field.secret ? "password" : "text"}
-																			aria-label={field.label}
-																			required
-																			value={configDraft[field.key] ?? ""}
-																			onChange={event =>
-																				setConfigDraft(draft => ({
-																					...draft,
-																					[field.key]: event.target.value,
-																				}))
-																			}
-																			autoComplete="off"
-																		/>
-																	</label>
-																))}
-																{optionalFields.length > 0 ? (
-																	<Disclosure
-																		className="gui-im-advanced"
-																		summary={<span>{t("settings.imAdvancedOptions")}</span>}
-																	>
-																		<div className="gui-im-advanced-body">
-																			{optionalFields.map(field => (
-																				<label key={field.key} className="gui-collab-channel-field">
-																					<span>{field.label}</span>
-																					<input
-																						className="gui-collab-channel-input"
-																						type={field.secret ? "password" : "text"}
-																						aria-label={field.label}
-																						value={configDraft[field.key] ?? ""}
-																						onChange={event =>
-																							setConfigDraft(draft => ({
-																								...draft,
-																								[field.key]: event.target.value,
-																							}))
-																						}
-																						autoComplete="off"
-																					/>
-																				</label>
-																			))}
-																		</div>
-																	</Disclosure>
-																) : null}
-																<button
-																	type="button"
-																	className="gui-btn gui-btn-primary gui-btn-sm"
-																	disabled={
-																		channelBusy ||
-																		!requiredFields.every(field =>
-																			(configDraft[field.key] ?? "").trim(),
-																		)
-																	}
-																	onClick={() => void saveConfig(c.kind)}
-																>
-																	{channelBusy ? t("settings.connecting") : t("settings.saveStart")}
-																</button>
-															</div>
-														) : null}
-													</Reveal>
-												</li>
-											);
-										})}
-									</ul>
-								)}
-							</div>
-							<Disclosure
-								className="gui-collab-plugins"
-								summary={
-									<>
-										<span>{t("settings.channelPlugins")}</span>
-										<span className="gui-collab-plugin-count">{plugins?.length ?? 0}</span>
-									</>
-								}
-							>
-								<div className="gui-collab-plugin-body">
-									<button
-										type="button"
-										className="gui-btn gui-btn-sm"
-										disabled={reloadingPlugins}
-										onClick={() => void reloadPlugins().catch(() => {})}
-									>
-										<Icon name="refresh" className={`h-3 w-3${reloadingPlugins ? " animate-spin" : ""}`} />
-										<span>{reloadingPlugins ? t("settings.loading") : t("settings.reloadPlugins")}</span>
-									</button>
-									<div className="gui-collab-plugin-list">
-										{(plugins ?? []).map(plugin => (
-											<span key={plugin.kind} title={plugin.origin}>
-												{plugin.label}
-											</span>
-										))}
-										{(plugins ?? []).length === 0 ? (
-											<span className="gui-collab-no-plugins">{t("settings.noPlugins")}</span>
-										) : null}
-									</div>
-								</div>
-							</Disclosure>
+							<ImChannelsManager rpc={rpc} showPluginsFooter onActiveCountChange={setConnectedChannelCount} />
 						</section>
 					)}
 				</div>

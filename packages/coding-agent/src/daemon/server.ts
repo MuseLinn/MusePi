@@ -84,7 +84,9 @@ import {
 	channelFailureText,
 	DingtalkChannel,
 	DiscordChannel,
+	type FeishuEdition,
 	FeishuChannel,
+	FeishuRegistrationManager,
 	HuaweiTodayChannel,
 	QqChannel,
 	SlackChannel,
@@ -1874,6 +1876,13 @@ export class DaemonServer {
 				qq: () => new QqChannel(),
 			},
 		});
+		this.#feishuRegistration = new FeishuRegistrationManager({
+			onComplete: async ({ kind, appId, appSecret, openId, botId }) => {
+				this.#channels.configure(kind, { appId, appSecret }, botId ? { botId } : undefined);
+				if (openId) this.#channelAccess.pairDirect(kind, openId);
+				await this.#channels.start(kind, botId ? { botId } : undefined);
+			},
+		});
 		// agent_end → channel reply pushes (wechat "正在输入" stop + final
 		// answer) + task-completion pushes (huawei today-screen).
 		host.onAgentEnd = (live, event) => {
@@ -2008,6 +2017,8 @@ export class DaemonServer {
 	#channels: ChannelRegistry;
 	/** Owner allowlist / DM pairing for inbound IM. */
 	#channelAccess: ChannelAccess;
+	/** Official Feishu / Lark one-click QR app registration manager. */
+	#feishuRegistration: FeishuRegistrationManager;
 	/** Command router reference — reply routing + typing target lookup. */
 	#channelHandler: ChannelCommandHandler;
 	/** Sessions with an active channel typing indicator (started when a
@@ -2236,6 +2247,7 @@ export class DaemonServer {
 	/** Stop every pending memory review. Called on daemon shutdown. */
 	disposeMemoryReviews(): void {
 		this.#memoryReview.dispose();
+		this.#feishuRegistration.dispose();
 	}
 
 	/** The memory root key shared by review scheduling and cancellation. */
@@ -6489,6 +6501,34 @@ export class DaemonServer {
 				const p = (params ?? {}) as { kind?: string; code?: string };
 				if (!p.kind || !p.code) throw new Error("channels.pairing.reject needs kind and code");
 				return this.#channelAccess.reject(p.kind, p.code);
+			}
+			case "channels.access.list": {
+				const p = (params ?? {}) as { kind?: string };
+				return { paired: this.#channelAccess.listPaired(p.kind) };
+			}
+			case "channels.access.revoke": {
+				const p = (params ?? {}) as { kind?: string; senderId?: string };
+				if (!p.kind || !p.senderId) throw new Error("channels.access.revoke needs kind and senderId");
+				return { ok: this.#channelAccess.revokePaired(p.kind, p.senderId) };
+			}
+			case "channels.feishu.registerStart": {
+				const p = (params ?? {}) as { edition?: string; botId?: string; botName?: string };
+				const edition: FeishuEdition = p.edition === "lark" ? "lark" : "feishu";
+				return this.#feishuRegistration.start({
+					edition,
+					...(p.botId ? { botId: p.botId } : {}),
+					...(p.botName ? { botName: p.botName } : {}),
+				});
+			}
+			case "channels.feishu.registerStatus": {
+				const p = (params ?? {}) as { id?: string };
+				if (!p.id) throw new Error("channels.feishu.registerStatus needs id");
+				return this.#feishuRegistration.status(p.id);
+			}
+			case "channels.feishu.registerCancel": {
+				const p = (params ?? {}) as { id?: string };
+				this.#feishuRegistration.cancel(p.id);
+				return { ok: true };
 			}
 			case "channels.unlink": {
 				// 解绑: stop + drop persisted config/credentials (GUI confirm
