@@ -18,12 +18,25 @@ import { CloudflaredExposure, type TunnelHandle } from "./tunnel";
 
 const DEFAULT_PORT = 7654;
 
-/** Locate the built mobile-adapted web client (`client-core/dist` or `apps/mobile/dist`). */
-function resolveClientDistDir(): string | undefined {
-	const candidates = [
-		path.resolve(import.meta.dirname, "../../../client-core/dist"),
-		path.resolve(import.meta.dirname, "../../../../apps/mobile/dist"),
-	];
+/** Locate the built mobile-adapted peer web client served alongside the LAN/tunnel relay. */
+export function resolveClientDistDir(
+	options: { execPath?: string; moduleDir?: string; cwd?: string; env?: NodeJS.ProcessEnv } = {},
+): string | undefined {
+	const env = options.env ?? process.env;
+	const execPath = options.execPath ?? process.execPath;
+	const moduleDir = options.moduleDir ?? import.meta.dirname;
+	const cwd = options.cwd ?? process.cwd();
+	const candidates: string[] = [];
+	const override = env.MUSEPI_PEER_WEB_DIR?.trim();
+	if (override) candidates.push(path.resolve(override));
+	candidates.push(
+		path.resolve(path.dirname(execPath), "peer-web"),
+		path.resolve(moduleDir, "../peer-web"),
+		path.resolve(moduleDir, "../../peer-web"),
+		path.resolve(moduleDir, "../../../client-core/dist"),
+		path.resolve(moduleDir, "../../../../apps/mobile/dist"),
+		path.resolve(cwd, "packages/client-core/dist"),
+	);
 	for (const candidate of candidates) {
 		try {
 			if (fs.existsSync(path.join(candidate, "index.html"))) return candidate;
