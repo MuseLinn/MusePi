@@ -196,6 +196,65 @@ describe("GitHub PR worktree helper & /github slash command", () => {
 
 		git(cloneDir, ["worktree", "remove", "--force", first.worktreePath]);
 	});
+
+	it("rejects a worktreeDir that resolves outside the repository root", async () => {
+		const dir = await makeTempDir("musepi-gh-wt-escape-");
+		const added: string[] = [];
+		const res = await checkoutGithubPrWorktree({
+			cwd: dir,
+			number: 1,
+			worktreeDir: "../outside-wt",
+			runGhImpl: async () => ({
+				exitCode: 0,
+				stdout: JSON.stringify({
+					number: 1,
+					title: "escape",
+					url: "https://github.com/acme/demo/pull/1",
+					headRefName: "escape",
+					baseRefName: "main",
+				}),
+				stderr: "",
+			}),
+			listWorktrees: async () => [],
+			runGitReadImpl: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
+			addWorktree: async (_cwd, wtPath) => {
+				added.push(wtPath);
+			},
+		});
+		expect("error" in res).toBe(true);
+		if ("error" in res) expect(res.error).toContain("inside the repository root");
+		expect(added).toEqual([]);
+	});
+
+	it("reports an empty branch when falling back to a detached PR worktree", async () => {
+		const dir = await makeTempDir("musepi-gh-wt-detach-");
+		let attempts = 0;
+		const res = await checkoutGithubPrWorktree({
+			cwd: dir,
+			number: 9,
+			runGhImpl: async () => ({
+				exitCode: 0,
+				stdout: JSON.stringify({
+					number: 9,
+					title: "detach",
+					url: "https://github.com/acme/demo/pull/9",
+					headRefName: "feat/detach",
+					baseRefName: "main",
+				}),
+				stderr: "",
+			}),
+			listWorktrees: async () => [],
+			runGitReadImpl: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
+			addWorktree: async (_cwd, _wtPath, _branch, opts) => {
+				attempts += 1;
+				if (!opts?.detach) throw new Error("branch pr/9 already exists");
+			},
+		});
+		expect(attempts).toBe(2);
+		expect("ok" in res && res.ok).toBe(true);
+		if (!("ok" in res)) return;
+		expect(res.branch).toBe("");
+	});
 });
 
 describe("GitHubService runnerStatus & runnerSetup CLI contracts", () => {

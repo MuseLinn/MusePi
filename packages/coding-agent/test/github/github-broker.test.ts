@@ -83,6 +83,9 @@ describe("GitHub OIDC token broker", () => {
 			id: 12345,
 		});
 		expect(() => parseRepositoryClaim({ repository: "invalid" })).toThrow();
+		expect(() => parseRepositoryClaim({ repository: "MuseLinn/.." })).toThrow();
+		expect(() => parseRepositoryClaim({ repository: "../etc" })).toThrow();
+		expect(() => parseRepositoryClaim({ repository: "MuseLinn/foo/../../bar" })).toThrow();
 	});
 
 	it("signs a verifiable RS256 GitHub App JWT from PEM", async () => {
