@@ -8,6 +8,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 - **检出 PR 工作树时不再写到仓库外，切换项目后工作区不再显示过期结果**：检出 GitHub PR 到本地工作树时，目标目录必须落在当前仓库内；若只能以 detached HEAD 检出，界面不再显示一个并未签出的分支名。GitHub OIDC 令牌交换会拒绝非法仓库名。切换会话或项目后，工作区面板和 GitHub Runner 卡片会丢掉迟到的旧结果。
   - EN: Checking out a pull request worktree stays inside the repository, and switching projects no longer shows stale workspace results: the worktree target must resolve inside the current repository, a detached fallback no longer reports a branch that was not checked out, GitHub OIDC token exchange rejects illegal repository names, and the workspace panel plus GitHub Runner card drop late results after a session or project switch.
+- **展开桌宠消息卡片时控件留在窗口内，安装 GitHub Runner 时拒绝非 https 令牌地址**：展开气泡列表的过程中，窗口按当前可见高度留出边距，卡片和按钮不再画出窗口底边。写入工作流的令牌交换地址必须是不含空白或引号的 https URL。
+  - EN: Expanding pet message cards keeps the controls inside the window, and GitHub Runner setup rejects a non-https token URL: while the bubble list expands, the window follows the painted stack height with its padding, so cards and buttons stay inside the bottom edge, and a workflow token URL must be an https URL without whitespace or quotes.
 
 ## [0.8.5-beta.2] - 2026-12-23
 
