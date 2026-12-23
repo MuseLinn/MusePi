@@ -217,6 +217,7 @@ export const TAB_GROUPS: Record<SettingTab, readonly string[]> = {
 		"Agent",
 		"Language",
 		"Git",
+		"Code Review",
 		"Privacy",
 	],
 	voice: ["Speech"],
