@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { isMethodAllowedForScope, RemoteAccessGrantStore } from "./access-grants";
@@ -163,6 +163,11 @@ describe("access-grants", () => {
 
 	it("enforces owner vs viewer scopes end-to-end through startDaemon RPC", async () => {
 		const dir = await mkdtemp(path.join(tmpdir(), "musepi-grant-daemon-"));
+		const distDir = path.join(dir, "dist");
+		await mkdir(distDir, { recursive: true });
+		await writeFile(path.join(distDir, "index.html"), "<!doctype html><title>MusePi</title>");
+		const prevDist = process.env.MUSEPI_DESKTOP_DIST;
+		process.env.MUSEPI_DESKTOP_DIST = distDir;
 		const socketPath = path.join(dir, "daemon.sock");
 		const daemon = await startDaemon({
 			socketPath,
@@ -219,6 +224,8 @@ describe("access-grants", () => {
 			).json()) as { authenticated: boolean };
 			expect(afterStatus.authenticated).toBe(false);
 		} finally {
+			if (prevDist === undefined) delete process.env.MUSEPI_DESKTOP_DIST;
+			else process.env.MUSEPI_DESKTOP_DIST = prevDist;
 			await daemon.close();
 			await rm(dir, { recursive: true, force: true });
 		}

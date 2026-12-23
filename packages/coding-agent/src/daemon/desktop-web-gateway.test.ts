@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { startArtifactServer } from "./artifact-server";
@@ -246,6 +246,11 @@ describe("desktop web gateway (single-origin HTTP + WS + cookie auth)", () => {
 
 	it("runs end-to-end through startDaemon in desktop web mode", async () => {
 		const dir = await mkdtemp(path.join(tmpdir(), "musepi-gateway-e2e-"));
+		const distDir = path.join(dir, "dist");
+		await mkdir(distDir, { recursive: true });
+		await writeFile(path.join(distDir, "index.html"), "<!doctype html><title>MusePi</title>");
+		const prevDist = process.env.MUSEPI_DESKTOP_DIST;
+		process.env.MUSEPI_DESKTOP_DIST = distDir;
 		const socketPath = path.join(dir, "daemon.sock");
 		const daemon = await startDaemon({
 			socketPath,
@@ -297,6 +302,8 @@ describe("desktop web gateway (single-origin HTTP + WS + cookie auth)", () => {
 			expect(ping).toBeTruthy();
 			expect(DESKTOP_DIST.endsWith("dist")).toBe(true);
 		} finally {
+			if (prevDist === undefined) delete process.env.MUSEPI_DESKTOP_DIST;
+			else process.env.MUSEPI_DESKTOP_DIST = prevDist;
 			await daemon.close();
 			await rm(dir, { recursive: true, force: true });
 		}
