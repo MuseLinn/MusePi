@@ -288,6 +288,23 @@ function updateManifestUrlForVersion(version, requested) {
 	return updateManifestUrlForChannel(releaseChannelForVersion(version, requested));
 }
 
+/** GitHub release pages and asset hosts the manual installer download may fetch. */
+function isAllowedInstallerUrl(url) {
+	if (typeof url !== "string" || !url.trim()) return false;
+	let parsed;
+	try {
+		parsed = new URL(url.trim());
+	} catch {
+		return false;
+	}
+	if (parsed.protocol !== "https:") return false;
+	const host = parsed.hostname.toLowerCase();
+	if (host === "github.com") {
+		return parsed.pathname === "/MuseLinn/MusePi/releases" || parsed.pathname.startsWith("/MuseLinn/MusePi/releases/");
+	}
+	return host === "objects.githubusercontent.com" || host.endsWith(".githubusercontent.com");
+}
+
 function releaseDownloadUrl(manifest, platform, arch, releasesPage) {
 	const downloads = manifest?.downloads;
 	const targeted = downloads?.[`${platform}-${arch}`];
@@ -395,6 +412,7 @@ module.exports = {
 	releaseDownloadUrl,
 	createManifestCache,
 	manifestMatchesVersion,
+	isAllowedInstallerUrl,
 	isNewerVersion,
 	updateFeedForChannel,
 	updateFeedForVersion,

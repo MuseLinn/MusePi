@@ -29,6 +29,7 @@ import {
 	sortPrs,
 	stripHtmlComments,
 } from "@musepi/client-core/src/lib/pr-status";
+import { useListWindow } from "@musepi/client-core/src/lib/use-list-window";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
 import { Disclosure, GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
@@ -110,6 +111,26 @@ export function clearPrBoardCaches(): void {
 	PR_LIST_CACHE.clear();
 	ISSUE_LIST_CACHE.clear();
 	PR_DETAIL_CACHE.clear();
+}
+
+function WindowedRows<T>({
+	items,
+	rowH,
+	children,
+}: {
+	items: readonly T[];
+	rowH: number;
+	children: (item: T) => ReactNode;
+}): ReactNode {
+	const anchorRef = useRef<HTMLDivElement | null>(null);
+	const win = useListWindow(anchorRef, items.length, rowH);
+	return (
+		<div ref={anchorRef} className="gui-pr-window">
+			{win.padTop > 0 && <div aria-hidden style={{ height: win.padTop }} />}
+			{items.slice(win.start, win.end).map(children)}
+			{win.padBottom > 0 && <div aria-hidden style={{ height: win.padBottom }} />}
+		</div>
+	);
 }
 
 function trackPrRowPointer(event: ReactPointerEvent<HTMLElement>): void {
@@ -3256,108 +3277,119 @@ function PrPane({
 							{filteredPrs.length === 0 && (
 								<div className="gui-pr-load-state">{t("general.noOpenPullRequests")}</div>
 							)}
-							{filteredPrs.map(pr => (
-								<button
-									key={keyOf(pr)}
-									type="button"
-									className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(pr) ? " gui-changes-row--active" : ""}${selected.has(keyOf(pr)) ? " gui-pr-list-row--checked" : ""}`}
-									onClick={() => pickPr(pr)}
-									onPointerMove={trackPrRowPointer}
-								>
-									<span
-										role="checkbox"
-										aria-checked={selected.has(keyOf(pr))}
-										aria-label={t("pr bulk select row", { number: pr.number })}
-										tabIndex={0}
-										className={`gui-pr-row-check${selected.has(keyOf(pr)) ? " gui-pr-row-check--on" : ""}`}
-										onClick={event => {
-											event.stopPropagation();
-											toggleSelected(keyOf(pr));
-										}}
-										onKeyDown={event => {
-											if (event.key !== "Enter" && event.key !== " ") return;
-											event.preventDefault();
-											event.stopPropagation();
-											toggleSelected(keyOf(pr));
-										}}
+							<WindowedRows items={filteredPrs} rowH={78}>
+								{pr => (
+									<button
+										key={keyOf(pr)}
+										type="button"
+										className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(pr) ? " gui-changes-row--active" : ""}${selected.has(keyOf(pr)) ? " gui-pr-list-row--checked" : ""}`}
+										onClick={() => pickPr(pr)}
+										onPointerMove={trackPrRowPointer}
 									>
-										{selected.has(keyOf(pr)) ? <Icon name="check" className="h-3 w-3" /> : null}
-									</span>
-									<span className="gui-pr-list-copy">
-										<span className="gui-pr-row-head">
-											<span className={`gui-changes-badge gui-pr-badge--${prVisualState(pr)}`}>
-												{pr.isDraft ? "D" : pr.state === "MERGED" ? "M" : pr.state === "CLOSED" ? "X" : "O"}
+										<span
+											role="checkbox"
+											aria-checked={selected.has(keyOf(pr))}
+											aria-label={t("pr bulk select row", { number: pr.number })}
+											tabIndex={0}
+											className={`gui-pr-row-check${selected.has(keyOf(pr)) ? " gui-pr-row-check--on" : ""}`}
+											onClick={event => {
+												event.stopPropagation();
+												toggleSelected(keyOf(pr));
+											}}
+											onKeyDown={event => {
+												if (event.key !== "Enter" && event.key !== " ") return;
+												event.preventDefault();
+												event.stopPropagation();
+												toggleSelected(keyOf(pr));
+											}}
+										>
+											{selected.has(keyOf(pr)) ? <Icon name="check" className="h-3 w-3" /> : null}
+										</span>
+										<span className="gui-pr-list-copy">
+											<span className="gui-pr-row-head">
+												<span className={`gui-changes-badge gui-pr-badge--${prVisualState(pr)}`}>
+													{pr.isDraft
+														? "D"
+														: pr.state === "MERGED"
+															? "M"
+															: pr.state === "CLOSED"
+																? "X"
+																: "O"}
+												</span>
+												<span className="gui-pr-row-number">#{pr.number}</span>
+												<PrAvatar login={pr.author?.login} size="sm" />
+												<span className="gui-pr-row-author">{pr.author?.login}</span>
+												{pr.number === data.pr?.number && (
+													<span className="gui-pr-current-branch">{t("pr current branch")}</span>
+												)}
+												{(() => {
+													const badge = musepiPrBadgeState(pr);
+													if (!badge) return null;
+													const stateLabel =
+														badge === "running"
+															? t("general.prMusepiRunning")
+															: badge === "passed"
+																? t("general.prMusepiPassed")
+																: t("general.prMusepiReview");
+													return (
+														<span
+															className="inline-flex shrink-0 items-center gap-1 border border-[color-mix(in_oklab,var(--accent)_35%,transparent)] bg-[color-mix(in_oklab,var(--accent)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]"
+															style={{ borderRadius: "var(--radius-full, var(--radius-md))" }}
+														>
+															<span>{t("general.prMusepiBadge")}</span>
+															<span className="opacity-75">· {stateLabel}</span>
+														</span>
+													);
+												})()}
+												<span className="gui-pr-row-time">
+													{relTime(Date.parse(pr.updatedAt ?? pr.createdAt ?? ""))}
+												</span>
 											</span>
-											<span className="gui-pr-row-number">#{pr.number}</span>
-											<PrAvatar login={pr.author?.login} size="sm" />
-											<span className="gui-pr-row-author">{pr.author?.login}</span>
-											{pr.number === data.pr?.number && (
-												<span className="gui-pr-current-branch">{t("pr current branch")}</span>
-											)}
-											{(() => {
-												const badge = musepiPrBadgeState(pr);
-												if (!badge) return null;
-												const stateLabel =
-													badge === "running"
-														? t("general.prMusepiRunning")
-														: badge === "passed"
-															? t("general.prMusepiPassed")
-															: t("general.prMusepiReview");
-												return (
-													<span
-														className="inline-flex shrink-0 items-center gap-1 border border-[color-mix(in_oklab,var(--accent)_35%,transparent)] bg-[color-mix(in_oklab,var(--accent)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]"
-														style={{ borderRadius: "var(--radius-full, var(--radius-md))" }}
-													>
-														<span>{t("general.prMusepiBadge")}</span>
-														<span className="opacity-75">· {stateLabel}</span>
+											<span className="gui-pr-list-title" title={pr.title}>
+												{pr.title}
+											</span>
+											<span className="gui-pr-list-meta">
+												{pr.repoSlug && (
+													<span className="gui-pr-row-repo" title={pr.repoSlug}>
+														{pr.repoSlug}
 													</span>
-												);
-											})()}
-											<span className="gui-pr-row-time">
-												{relTime(Date.parse(pr.updatedAt ?? pr.createdAt ?? ""))}
-											</span>
-										</span>
-										<span className="gui-pr-list-title" title={pr.title}>
-											{pr.title}
-										</span>
-										<span className="gui-pr-list-meta">
-											{pr.repoSlug && (
-												<span className="gui-pr-row-repo" title={pr.repoSlug}>
-													{pr.repoSlug}
-												</span>
-											)}
-											<PrDiffStat pr={pr} showFiles />
-											<PrRowChecks rollup={pr.statusCheckRollup} />
-											{(pr.comments?.length ?? 0) > 0 && (
-												<span className="flex flex-shrink-0 items-center gap-1">
-													<Icon name="chat-1" className="h-3 w-3" />
-													{pr.comments?.length ?? 0}
-												</span>
-											)}
-											{(pr.labels ?? []).slice(0, 2).map(label => (
+												)}
+												<PrDiffStat pr={pr} showFiles />
+												<PrRowChecks rollup={pr.statusCheckRollup} />
+												{(pr.comments?.length ?? 0) > 0 && (
+													<span className="flex flex-shrink-0 items-center gap-1">
+														<Icon name="chat-1" className="h-3 w-3" />
+														{pr.comments?.length ?? 0}
+													</span>
+												)}
+												{(pr.labels ?? []).slice(0, 2).map(label => (
+													<span
+														key={label.name}
+														className="gui-issue-label"
+														style={
+															label.color
+																? {
+																		background: `#${label.color}22`,
+																		color: `#${label.color}`,
+																		borderColor: `#${label.color}44`,
+																	}
+																: undefined
+														}
+													>
+														{label.name}
+													</span>
+												))}
 												<span
-													key={label.name}
-													className="gui-issue-label"
-													style={
-														label.color
-															? {
-																	background: `#${label.color}22`,
-																	color: `#${label.color}`,
-																	borderColor: `#${label.color}44`,
-																}
-															: undefined
-													}
+													className="gui-pr-list-branches"
+													title={`${pr.headRefName} → ${pr.baseRefName}`}
 												>
-													{label.name}
+													{pr.headRefName} → {pr.baseRefName}
 												</span>
-											))}
-											<span className="gui-pr-list-branches" title={`${pr.headRefName} → ${pr.baseRefName}`}>
-												{pr.headRefName} → {pr.baseRefName}
 											</span>
 										</span>
-									</span>
-								</button>
-							))}
+									</button>
+								)}
+							</WindowedRows>
 						</>
 					) : (
 						<div className="min-h-0 flex-1 px-1 py-1" aria-busy="true">
@@ -3925,61 +3957,63 @@ function IssuesPane({
 									<span className="min-w-0 flex-1 truncate text-left">{t("general.prOpenLink")}</span>
 								</button>
 							)}
-							{filteredIssues.map(issue => (
-								<button
-									key={keyOf(issue)}
-									type="button"
-									className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(issue) ? " gui-changes-row--active" : ""}`}
-									onClick={() => pickIssue(issue)}
-									onPointerMove={trackPrRowPointer}
-								>
-									<span className="gui-pr-list-copy">
-										<span className="gui-pr-row-head">
-											<span
-												className={`gui-changes-badge ${isOpenState(issue.state) ? "gui-pr-badge--open" : "gui-pr-badge--closed"}`}
-											>
-												{isOpenState(issue.state) ? "O" : "C"}
-											</span>
-											<span className="gui-pr-row-number">#{issue.number}</span>
-											<span className="gui-pr-row-author">{issue.author?.login}</span>
-											<span className="gui-pr-row-time">{relTime(Date.parse(issue.updatedAt))}</span>
-										</span>
-										<span className="gui-pr-list-title" title={issue.title}>
-											{issue.title}
-										</span>
-										<span className="gui-pr-list-meta">
-											{issue.repoSlug && (
-												<span className="gui-pr-row-repo" title={issue.repoSlug}>
-													{issue.repoSlug}
-												</span>
-											)}
-											{issue.labels.slice(0, 3).map(label => (
+							<WindowedRows items={filteredIssues} rowH={72}>
+								{issue => (
+									<button
+										key={keyOf(issue)}
+										type="button"
+										className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(issue) ? " gui-changes-row--active" : ""}`}
+										onClick={() => pickIssue(issue)}
+										onPointerMove={trackPrRowPointer}
+									>
+										<span className="gui-pr-list-copy">
+											<span className="gui-pr-row-head">
 												<span
-													key={label.name}
-													className="gui-issue-label"
-													style={
-														label.color
-															? {
-																	background: `#${label.color}22`,
-																	color: `#${label.color}`,
-																	borderColor: `#${label.color}44`,
-																}
-															: undefined
-													}
+													className={`gui-changes-badge ${isOpenState(issue.state) ? "gui-pr-badge--open" : "gui-pr-badge--closed"}`}
 												>
-													{label.name}
+													{isOpenState(issue.state) ? "O" : "C"}
 												</span>
-											))}
-											{issue.comments.length > 0 && (
-												<span>
-													<Icon name="chat-1" className="h-3 w-3" />
-													{issue.comments.length}
-												</span>
-											)}
+												<span className="gui-pr-row-number">#{issue.number}</span>
+												<span className="gui-pr-row-author">{issue.author?.login}</span>
+												<span className="gui-pr-row-time">{relTime(Date.parse(issue.updatedAt))}</span>
+											</span>
+											<span className="gui-pr-list-title" title={issue.title}>
+												{issue.title}
+											</span>
+											<span className="gui-pr-list-meta">
+												{issue.repoSlug && (
+													<span className="gui-pr-row-repo" title={issue.repoSlug}>
+														{issue.repoSlug}
+													</span>
+												)}
+												{issue.labels.slice(0, 3).map(label => (
+													<span
+														key={label.name}
+														className="gui-issue-label"
+														style={
+															label.color
+																? {
+																		background: `#${label.color}22`,
+																		color: `#${label.color}`,
+																		borderColor: `#${label.color}44`,
+																	}
+																: undefined
+														}
+													>
+														{label.name}
+													</span>
+												))}
+												{issue.comments.length > 0 && (
+													<span>
+														<Icon name="chat-1" className="h-3 w-3" />
+														{issue.comments.length}
+													</span>
+												)}
+											</span>
 										</span>
-									</span>
-								</button>
-							))}
+									</button>
+								)}
+							</WindowedRows>
 							{filteredIssues.length === 0 && <div className="gui-pr-load-state">{t("no open issues")}</div>}
 						</>
 					) : (

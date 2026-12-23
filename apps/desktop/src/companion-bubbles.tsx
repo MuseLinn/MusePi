@@ -597,8 +597,9 @@ export function CompanionBubbles(): ReactNode {
 		return () => window.clearInterval(timer);
 	}, [bubbles]);
 
-	// Measure only the stack. The pet-side control lives in another window.
-	// Layout boxes avoid feeding entrance transforms back into window size.
+	// Measure the painted stack and its visible controls. The pet-side
+	// control lives in another window. Entrance transforms can push a
+	// button past the stack box, so the native window follows that union.
 	// The morph effect reuses this report every frame and after unlocking.
 	// The stack first appears after an activity push, so every instance is
 	// observed the moment it is found: a layout-only change (hover, reply row
@@ -620,28 +621,44 @@ export function CompanionBubbles(): ReactNode {
 		const report = (): void => {
 			observe();
 			const bodyStyle = getComputedStyle(document.body);
-			let w = 0;
-			let h = parseFloat(bodyStyle.paddingTop) + parseFloat(bodyStyle.paddingBottom);
-			for (const el of document.querySelectorAll<HTMLElement>(MEASURED)) {
+			const padTop = parseFloat(bodyStyle.paddingTop);
+			const padBottom = parseFloat(bodyStyle.paddingBottom);
+			let top = Infinity;
+			let left = Infinity;
+			let right = -Infinity;
+			let bottom = -Infinity;
+			const include = (el: HTMLElement): void => {
 				const r = el.getBoundingClientRect();
+				if (r.width <= 0 || r.height <= 0) return;
+				top = Math.min(top, r.top);
+				left = Math.min(left, r.left);
+				right = Math.max(right, r.right);
+				bottom = Math.max(bottom, r.bottom);
+			};
+			for (const el of document.querySelectorAll<HTMLElement>(MEASURED)) {
+				include(el);
 				const animating =
-					typeof el.getAnimations === "function" && el.getAnimations().some(a => a.playState === "running");
-				const style = getComputedStyle(el);
-				w = Math.max(w, animating ? el.offsetWidth : r.width);
-				h +=
-					(animating ? el.offsetHeight : r.height) + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+					typeof el.getAnimations === "function" &&
+					el.getAnimations({ subtree: true }).some(a => a.playState === "running");
 				if (animating && !awaitingEnd.has(el)) {
 					awaitingEnd.add(el);
-					el.addEventListener(
-						"animationend",
-						() => {
-							awaitingEnd.delete(el);
-							report();
-						},
-						{ once: true },
-					);
+					const settle = (): void => {
+						awaitingEnd.delete(el);
+						report();
+					};
+					el.addEventListener("animationend", settle, { once: true });
+					el.addEventListener("transitionend", settle, { once: true });
 				}
 			}
+			for (const el of document.querySelectorAll<HTMLElement>(
+				".pet-bubble button, .pet-bubbles__clear, .pet-bubble__dismiss",
+			)) {
+				if (el.getClientRects().length === 0) continue;
+				if (el.closest(".gui-collapse:not(.gui-collapse--open)")) continue;
+				include(el);
+			}
+			const w = right > left ? right - left : 0;
+			const h = bottom > top ? Math.max(0, top) + (bottom - top) + padBottom : padTop + padBottom;
 			void bridge.setBubblesContentSize?.({ width: Math.ceil(w), height: Math.ceil(h) });
 		};
 		reportContentSizeRef.current = report;
@@ -868,6 +885,7 @@ export function CompanionBubbles(): ReactNode {
 	 *  session cards now). */
 	const confirmBubble = (b: Bubble): void => {
 		if (b.requestId) {
+			dismissedRequestIdsRef.current.add(b.requestId);
 			void bridge?.petApprove?.(b.requestId, true);
 			exitItems([`b:${b.id}`]);
 			return;
@@ -877,6 +895,7 @@ export function CompanionBubbles(): ReactNode {
 
 	const denyBubble = (b: Bubble): void => {
 		if (!b.requestId) return;
+		dismissedRequestIdsRef.current.add(b.requestId);
 		void bridge?.petApprove?.(b.requestId, false);
 		exitItems([`b:${b.id}`]);
 	};

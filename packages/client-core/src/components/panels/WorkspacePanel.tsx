@@ -1,9 +1,10 @@
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { ChevronDown, FolderGit2, Plug, Plus, RefreshCw, StickyNote, Terminal, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import type { SessionClient } from "../../lib/client";
+import { useListWindow } from "../../lib/use-list-window";
 import { FilePanel } from "./FilePanel";
 
 /**
@@ -96,27 +97,56 @@ function ChangesTab({ client, cwd }: { client: SessionClient; cwd: string | null
 	const [openPath, setOpenPath] = useState<string | null>(null);
 	const [diff, setDiff] = useState<string | null>(null);
 	const [diffErr, setDiffErr] = useState(false);
+	const loadGen = useRef(0);
+	const diffGen = useRef(0);
+	const listRef = useRef<HTMLDivElement | null>(null);
 
 	const load = useCallback((): void => {
+		const gen = ++loadGen.current;
 		setLoading(true);
 		setFailed(false);
 		client
 			.rpc<GitStatus>("git.status", { cwd, numstat: true })
 			.then(res => {
+				if (gen !== loadGen.current) return;
 				setState(res?.error ? null : res);
 				if (!res || res.error) setFailed(true);
 			})
 			.catch(() => {
+				if (gen !== loadGen.current) return;
 				// collab-direct transport has no git.* — guide, don't hang
 				setFailed(true);
 				setState(null);
 			})
-			.finally(() => setLoading(false));
+			.finally(() => {
+				if (gen !== loadGen.current) return;
+				setLoading(false);
+			});
 	}, [client, cwd]);
 
 	useEffect(() => {
 		load();
+		return () => {
+			loadGen.current += 1;
+			diffGen.current += 1;
+		};
 	}, [load]);
+
+	const flatChanges = useMemo(() => {
+		const groups: { title: string; rows: GitStatusFile[] }[] = [
+			{ title: t("general.staged"), rows: state?.staged ?? [] },
+			{ title: t("general.unstaged"), rows: state?.unstaged ?? [] },
+			{ title: t("general.untracked"), rows: state?.untracked ?? [] },
+		];
+		const items: Array<{ kind: "header"; title: string } | { kind: "file"; title: string; row: GitStatusFile }> = [];
+		for (const group of groups) {
+			if (group.rows.length === 0) continue;
+			items.push({ kind: "header", title: group.title });
+			for (const row of group.rows) items.push({ kind: "file", title: group.title, row });
+		}
+		return items;
+	}, [state]);
+	const changeWindow = useListWindow(listRef, flatChanges.length, 32);
 
 	const toggleFile = (path: string): void => {
 		if (openPath === path) {
@@ -124,17 +154,22 @@ function ChangesTab({ client, cwd }: { client: SessionClient; cwd: string | null
 			setDiff(null);
 			return;
 		}
+		const gen = ++diffGen.current;
 		setOpenPath(path);
 		setDiff(null);
 		setDiffErr(false);
 		client
 			.rpc<GitDiff>("git.diff", { cwd, path })
 			.then(res => {
+				if (gen !== diffGen.current) return;
 				const text = [res.staged, res.unstaged].filter(Boolean).join("\n").trim();
 				setDiff(text.length > 0 ? text : null);
 				if (!text) setDiffErr(true);
 			})
-			.catch(() => setDiffErr(true));
+			.catch(() => {
+				if (gen !== diffGen.current) return;
+				setDiffErr(true);
+			});
 	};
 
 	if (failed) {
@@ -147,12 +182,7 @@ function ChangesTab({ client, cwd }: { client: SessionClient; cwd: string | null
 		);
 	}
 
-	const groups: { title: string; rows: GitStatusFile[] }[] = [
-		{ title: t("general.staged"), rows: state?.staged ?? [] },
-		{ title: t("general.unstaged"), rows: state?.unstaged ?? [] },
-		{ title: t("general.untracked"), rows: state?.untracked ?? [] },
-	];
-	const total = groups.reduce((n, g) => n + g.rows.length, 0);
+	const total = (state?.staged?.length ?? 0) + (state?.unstaged?.length ?? 0) + (state?.untracked?.length ?? 0);
 
 	return (
 		<div className="sh-changes">
@@ -169,40 +199,44 @@ function ChangesTab({ client, cwd }: { client: SessionClient; cwd: string | null
 				</button>
 			</div>
 			{!loading && total === 0 && <p className="sh-changes-empty">{t("settings.noPendingChanges")}</p>}
-			{groups.map(
-				group =>
-					group.rows.length > 0 && (
-						<div key={group.title} className="sh-changes-group">
-							<p className="sh-changes-group-title">{group.title}</p>
-							{group.rows.map(row => (
-								<div key={`${group.title}:${row.path}`} className="sh-changes-item">
-									<button
-										type="button"
-										className="sh-changes-file"
-										onClick={() => toggleFile(row.path)}
-										aria-expanded={openPath === row.path}
-									>
-										<span className={`sh-changes-x sh-changes-x--${row.status[0] ?? "m"}`}>{row.status}</span>
-										<span className="sh-changes-path">{row.path}</span>
-										<ChevronDown
-											size={13}
-											className={`tr-chev${openPath === row.path ? " tr-chev--open" : ""}`}
-											aria-hidden
-										/>
-									</button>
-									{openPath === row.path &&
-										(diffErr ? (
-											<p className="sh-changes-differr">{t("settings.diffUnavailable")}</p>
-										) : diff === null ? (
-											<p className="sh-changes-differr">…</p>
-										) : (
-											<pre className="sh-changes-diff">{diff}</pre>
-										))}
-								</div>
-							))}
+			<div className="sh-changes-list" ref={listRef}>
+				{changeWindow.padTop > 0 && <div aria-hidden style={{ height: changeWindow.padTop }} />}
+				{flatChanges.slice(changeWindow.start, changeWindow.end).map(item =>
+					item.kind === "header" ? (
+						<p key={`h:${item.title}`} className="sh-changes-group-title">
+							{item.title}
+						</p>
+					) : (
+						<div key={`${item.title}:${item.row.path}`} className="sh-changes-item">
+							<button
+								type="button"
+								className="sh-changes-file"
+								onClick={() => toggleFile(item.row.path)}
+								aria-expanded={openPath === item.row.path}
+							>
+								<span className={`sh-changes-x sh-changes-x--${item.row.status[0] ?? "m"}`}>
+									{item.row.status}
+								</span>
+								<span className="sh-changes-path">{item.row.path}</span>
+								<ChevronDown
+									size={13}
+									className={`tr-chev${openPath === item.row.path ? " tr-chev--open" : ""}`}
+									aria-hidden
+								/>
+							</button>
+							{openPath === item.row.path &&
+								(diffErr ? (
+									<p className="sh-changes-differr">{t("settings.diffUnavailable")}</p>
+								) : diff === null ? (
+									<p className="sh-changes-differr">…</p>
+								) : (
+									<pre className="sh-changes-diff">{diff}</pre>
+								))}
 						</div>
 					),
-			)}
+				)}
+				{changeWindow.padBottom > 0 && <div aria-hidden style={{ height: changeWindow.padBottom }} />}
+			</div>
 		</div>
 	);
 }
@@ -221,22 +255,34 @@ function TerminalTab({ client }: { client: SessionClient }): ReactNode {
 	const [rows, setRows] = useState<HostTerminalSummary[] | null>(null);
 	const [failed, setFailed] = useState(false);
 	const [loading, setLoading] = useState(true);
+	const loadGen = useRef(0);
 
 	const load = useCallback((): void => {
+		const gen = ++loadGen.current;
 		setLoading(true);
 		setFailed(false);
 		client
 			.rpc<{ terminals?: HostTerminalSummary[] }>("terminal.list")
-			.then(res => setRows(Array.isArray(res?.terminals) ? res.terminals : []))
+			.then(res => {
+				if (gen !== loadGen.current) return;
+				setRows(Array.isArray(res?.terminals) ? res.terminals : []);
+			})
 			.catch(() => {
+				if (gen !== loadGen.current) return;
 				setFailed(true);
 				setRows(null);
 			})
-			.finally(() => setLoading(false));
+			.finally(() => {
+				if (gen !== loadGen.current) return;
+				setLoading(false);
+			});
 	}, [client]);
 
 	useEffect(() => {
 		load();
+		return () => {
+			loadGen.current += 1;
+		};
 	}, [load]);
 
 	if (failed) {
@@ -302,22 +348,34 @@ function NotesTab({
 	const [failed, setFailed] = useState(false);
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
+	const loadGen = useRef(0);
 
 	const load = useCallback((): void => {
+		const gen = ++loadGen.current;
 		setLoading(true);
 		setFailed(false);
 		client
 			.rpc<{ notes?: ProjectNoteRow[] }>("notes.list", cwd ? { cwd } : {})
-			.then(res => setNotes(Array.isArray(res?.notes) ? res.notes : []))
+			.then(res => {
+				if (gen !== loadGen.current) return;
+				setNotes(Array.isArray(res?.notes) ? res.notes : []);
+			})
 			.catch(() => {
+				if (gen !== loadGen.current) return;
 				setFailed(true);
 				setNotes(null);
 			})
-			.finally(() => setLoading(false));
+			.finally(() => {
+				if (gen !== loadGen.current) return;
+				setLoading(false);
+			});
 	}, [client, cwd]);
 
 	useEffect(() => {
 		load();
+		return () => {
+			loadGen.current += 1;
+		};
 	}, [load]);
 
 	const createNote = (): void => {
@@ -425,22 +483,34 @@ function McpTab({ client }: { client: SessionClient }): ReactNode {
 	const [servers, setServers] = useState<McpServerRow[] | null>(null);
 	const [failed, setFailed] = useState(false);
 	const [loading, setLoading] = useState(true);
+	const loadGen = useRef(0);
 
 	const load = useCallback((): void => {
+		const gen = ++loadGen.current;
 		setLoading(true);
 		setFailed(false);
 		client
 			.rpc<{ servers?: McpServerRow[] }>("mcp.servers.list")
-			.then(res => setServers(Array.isArray(res?.servers) ? res.servers : []))
+			.then(res => {
+				if (gen !== loadGen.current) return;
+				setServers(Array.isArray(res?.servers) ? res.servers : []);
+			})
 			.catch(() => {
+				if (gen !== loadGen.current) return;
 				setFailed(true);
 				setServers(null);
 			})
-			.finally(() => setLoading(false));
+			.finally(() => {
+				if (gen !== loadGen.current) return;
+				setLoading(false);
+			});
 	}, [client]);
 
 	useEffect(() => {
 		load();
+		return () => {
+			loadGen.current += 1;
+		};
 	}, [load]);
 
 	if (failed) {

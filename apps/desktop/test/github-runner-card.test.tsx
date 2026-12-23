@@ -79,4 +79,81 @@ describe("GithubRunnerCard", () => {
 			host.remove();
 		}
 	});
+
+	it("ignores a late runnerStatus result after projectRoot changes", async () => {
+		let releaseFirst: ((value: unknown) => void) | undefined;
+		const first = new Promise(resolve => {
+			releaseFirst = resolve;
+		});
+		const rpc = {
+			request: async (_method: string, params: { cwd?: string }) => {
+				if (params.cwd === "/old") {
+					await first;
+					return {
+						isGitRepo: true,
+						repoRoot: "/old",
+						slug: "acme/old",
+						defaultBranch: "main",
+						defaultBranchProtected: false,
+						dirty: false,
+						workflowExists: true,
+						workflowPath: "/old/.github/workflows/musepi.yml",
+						workflow: { identityMode: "app" },
+						ghInstalled: true,
+						ghAuthenticated: true,
+						secretName: "OPENCODE_API_KEY",
+						secretConfigured: true,
+						localSecretAvailable: false,
+						status: "ready",
+					};
+				}
+				return {
+					isGitRepo: true,
+					repoRoot: "/new",
+					slug: "acme/new",
+					defaultBranch: "main",
+					defaultBranchProtected: false,
+					dirty: false,
+					workflowExists: false,
+					workflowPath: "/new/.github/workflows/musepi.yml",
+					workflow: null,
+					ghInstalled: true,
+					ghAuthenticated: true,
+					secretName: "OPENCODE_API_KEY",
+					secretConfigured: false,
+					localSecretAvailable: false,
+					status: "not-configured",
+				};
+			},
+		} as unknown as RpcClient;
+
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		try {
+			await act(async () => {
+				root.render(<GithubRunnerCard rpc={rpc} projectRoot="/old" gitRemote="acme/old" tr={tr} />);
+			});
+			await act(async () => {
+				root.render(<GithubRunnerCard rpc={rpc} projectRoot="/new" gitRemote="acme/new" tr={tr} />);
+			});
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 20));
+			});
+			expect(host.textContent).toContain("Not enabled");
+			expect(host.textContent?.includes("MusePiBot ready")).toBe(false);
+
+			await act(async () => {
+				releaseFirst?.({});
+				await new Promise(resolve => setTimeout(resolve, 20));
+			});
+			expect(host.textContent).toContain("Not enabled");
+			expect(host.textContent?.includes("MusePiBot ready")).toBe(false);
+		} finally {
+			await act(async () => {
+				root.unmount();
+			});
+			host.remove();
+		}
+	});
 });

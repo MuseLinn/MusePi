@@ -27,15 +27,16 @@ interface RawWs {
 	close(): Promise<void>;
 }
 
-async function connectWs(port: number): Promise<RawWs> {
+async function connectWs(port: number, token?: string): Promise<RawWs> {
 	const socket = net.connect({ host: "127.0.0.1", port });
 	await new Promise<void>((resolve, reject) => {
 		socket.once("connect", resolve);
 		socket.once("error", reject);
 	});
 	const key = crypto.randomBytes(16).toString("base64");
+	const target = token ? `/?token=${encodeURIComponent(token)}` : "/";
 	socket.write(
-		"GET / HTTP/1.1\r\n" +
+		`GET ${target} HTTP/1.1\r\n` +
 			`Host: 127.0.0.1:${port}\r\n` +
 			"Upgrade: websocket\r\n" +
 			"Connection: Upgrade\r\n" +
@@ -171,7 +172,7 @@ describe("daemon WebSocket transport", () => {
 		const daemon = await startDaemon({ socketPath: path.join(dir, "d.sock"), wsPort: 0 });
 		try {
 			expect(daemon.wsPort).toBeGreaterThan(0);
-			const ws = await connectWs(daemon.wsPort!);
+			const ws = await connectWs(daemon.wsPort!, daemon.wsToken);
 			const res = await rpc(ws, 1, "system.meta");
 			expect(res).toMatchObject({ jsonrpc: "2.0", id: 1 });
 			// Narrow the raw RPC envelope before reading fields (the transport
@@ -199,7 +200,7 @@ describe("daemon WebSocket transport", () => {
 		const dir = await tmpDir();
 		const daemon = await startDaemon({ socketPath: path.join(dir, "d.sock"), wsPort: 0 });
 		try {
-			const ws = await connectWs(daemon.wsPort!);
+			const ws = await connectWs(daemon.wsPort!, daemon.wsToken);
 			const created = (await rpc(ws, 1, "session.create", {})) as { result: { sessionId: string } };
 			const sessionId = created.result.sessionId;
 
@@ -229,7 +230,7 @@ describe("daemon WebSocket transport", () => {
 		const dir = await tmpDir();
 		const daemon = await startDaemon({ socketPath: path.join(dir, "d.sock"), wsPort: 0 });
 		try {
-			const ws = await connectWs(daemon.wsPort!);
+			const ws = await connectWs(daemon.wsPort!, daemon.wsToken);
 			await rpc(ws, 1, "system.meta");
 			// Close code 1000 as a raw big-endian u16 — must NOT go through the
 			// UTF-8 path (U+00E8 encodes to two bytes and shifts the code).
@@ -241,6 +242,21 @@ describe("daemon WebSocket transport", () => {
 					? new DataView(closeFrame.payload.buffer, closeFrame.payload.byteOffset).getUint16(0, false)
 					: -1;
 			expect(code).toBe(1000);
+		} finally {
+			await daemon.close();
+		}
+	});
+
+	test("loopback upgrade without the bearer token is rejected", async () => {
+		const dir = await tmpDir();
+		const daemon = await startDaemon({ socketPath: path.join(dir, "d.sock"), wsPort: 0 });
+		try {
+			expect(daemon.wsToken).toBeTruthy();
+			const written = await Bun.file(path.join(dir, "ws.token")).text();
+			expect(written.trim()).toBe(daemon.wsToken ?? "");
+			await expect(connectWs(daemon.wsPort!)).rejects.toThrow(/401/);
+			const ws = await connectWs(daemon.wsPort!, daemon.wsToken);
+			await ws.close();
 		} finally {
 			await daemon.close();
 		}

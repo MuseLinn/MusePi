@@ -31,6 +31,7 @@ import { viewStorePath } from "../../src/daemon/view-store";
 import { groupWorkspaceDir } from "../../src/groups/store";
 import { isolateDaemonDirForTest } from "../helpers/daemon-dir";
 import { MODELS_YML } from "../helpers/daemon-models";
+import { daemonWsUrl } from "../helpers/daemon-ws";
 import {
 	isolateAgentDirForTest,
 	isolateConfigRootForTest,
@@ -98,7 +99,7 @@ async function daemonRpc(): Promise<RpcFixture> {
 		await daemon.close();
 		await fs.promises.rm(tmp, { recursive: true, force: true });
 	});
-	const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+	const ws = new WebSocket(daemonWsUrl(daemon));
 	await new Promise((resolve, reject) => {
 		ws.addEventListener("open", resolve, { once: true });
 		ws.addEventListener("error", reject, { once: true });

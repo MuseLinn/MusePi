@@ -8,7 +8,7 @@ import {
 	type GithubInstallOptions,
 	type GithubInstallResult,
 } from "./types";
-import { inferSecretNameForModel, renderGithubWorkflowYaml } from "./workflow-template";
+import { inferSecretNameForModel, normalizeGithubTokenUrl, renderGithubWorkflowYaml } from "./workflow-template";
 
 const DEFAULT_WORKFLOW_REL_PATH = path.join(".github", "workflows", "musepi.yml");
 
@@ -47,7 +47,7 @@ export function resolveGithubInstallIdentity(options: {
 	}
 	return {
 		identityMode: "app",
-		tokenUrl: rawTokenUrl || DEFAULT_GITHUB_TOKEN_URL,
+		tokenUrl: normalizeGithubTokenUrl(rawTokenUrl || DEFAULT_GITHUB_TOKEN_URL),
 		appSlug: options.appSlug?.trim() || DEFAULT_GITHUB_APP_SLUG,
 	};
 }
