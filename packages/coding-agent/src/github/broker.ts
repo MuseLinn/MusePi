@@ -174,6 +174,14 @@ export function parseRepositoryClaim(payload: OidcJwtPayload): ParsedRepositoryC
 	if (parts.length !== 2 || !parts[0] || !parts[1]) {
 		throw new Error("Repository claim is invalid.");
 	}
+	// Same charset as daemon `validRepoSlug`: reject `.` / `..` and other
+	// path segments before they are interpolated into GitHub API URLs.
+	if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(parts[0]) || !/^[A-Za-z0-9._-]+$/.test(parts[1])) {
+		throw new Error("Repository claim is invalid.");
+	}
+	if (parts[1] === "." || parts[1] === "..") {
+		throw new Error("Repository claim is invalid.");
+	}
 	const rawId = payload.repository_id;
 	let id: number | undefined;
 	if (typeof rawId === "number" && Number.isInteger(rawId) && rawId > 0) {

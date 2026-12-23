@@ -159,15 +159,24 @@ describe("Workflow template and installer", () => {
 		const oidcYaml = renderGithubWorkflowYaml({
 			model: "anthropic/claude-sonnet-4-5",
 			fallbackModels: ["opencode-go/beam-contributor", "opencode-go/subq-savant-1.4-free"],
-			tokenUrl: "http://localhost:8787/token",
+			tokenUrl: "https://localhost:8787/token",
 			appSlug: "musepibot",
 			allowedUsers: ["MuseLinn"],
 		});
 		expect(oidcYaml).toContain("id-token: write");
 		expect(oidcYaml).toContain("--fallback-models 'opencode-go/beam-contributor,opencode-go/subq-savant-1.4-free'");
-		expect(oidcYaml).toContain("--token-url 'http://localhost:8787/token'");
+		expect(oidcYaml).toContain("--token-url 'https://localhost:8787/token'");
 		expect(oidcYaml).toContain("--app-slug 'musepibot'");
 		expect(oidcYaml).toContain("github.actor == 'MuseLinn'");
+	});
+
+	it("refuses a secret name that would break out of the workflow env block", () => {
+		expect(() =>
+			renderGithubWorkflowYaml({
+				model: "openai/gpt-5.2",
+				secretName: "OPENAI_API_KEY\n      - name: pwn\n        run: echo injected",
+			}),
+		).toThrow(/secret name is invalid/);
 	});
 
 	it("deduplicates primary and fallback model chains in priority order", () => {

@@ -32,7 +32,8 @@ import * as fsSync from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { runGitRead } from "./git-runner";
+import { parseCatFileBatch } from "./git-cat-file-batch";
+import { runGitRead, runGitReadBytes } from "./git-runner";
 
 /** Sidecar path for one session's persisted turn snapshots (JSONL). */
 export function turnChangesSidecarPath(sessionId: string, dir: string): string {
@@ -293,7 +294,7 @@ const gitNumstat: NumstatFn = async files => {
  *  at the repo root, so a turn cwd in a subdirectory still snapshots the
  *  whole tree and ls-files/diff paths are root-relative. Null when the cwd
  *  is not inside a usable repository. */
-const gitCaptureTree: CaptureTreeFn = async cwd => {
+export const gitCaptureTree: CaptureTreeFn = async cwd => {
 	const top = await runGitRead(cwd, ["rev-parse", "--show-toplevel"], 10_000).catch(() => null);
 	if (top?.exitCode !== 0) return null;
 	const root = canonicalPath(top.stdout.trim());
@@ -325,11 +326,29 @@ const gitCaptureTree: CaptureTreeFn = async cwd => {
 	return { sha: stash.stdout.trim() || null, root, untracked, oversized };
 };
 
+/** One `git cat-file --batch` for every `rev:path`. Falls back to per-path
+ *  `git show` only when the batch process itself fails, so a missing blob
+ *  still becomes null rather than aborting the turn snapshot. */
+async function readGitBlobs(root: string, rev: string, rels: readonly string[]): Promise<Array<string | null>> {
+	if (rels.length === 0) return [];
+	const stdin = `${rels.map(rel => `${rev}:${rel}`).join("\n")}\n`;
+	const batch = await runGitReadBytes(root, ["cat-file", "--batch"], stdin, 15_000).catch(() => null);
+	if (batch && batch.exitCode === 0) {
+		return parseCatFileBatch(batch.stdout, rels.length).map(blob => (blob.missing ? null : blob.text));
+	}
+	const out: Array<string | null> = [];
+	for (const rel of rels) {
+		const res = await runGitRead(root, ["show", `${rev}:${rel}`], 10_000).catch(() => null);
+		out.push(res && res.exitCode === 0 ? res.stdout : null);
+	}
+	return out;
+}
+
 /** Default tree delta: tracked changes between the two stash commits (null
  *  sha = HEAD's tree), plus the untracked symmetric/content delta. Texts
  *  come from the commits themselves, so the end state is the capture
  *  instant, not whatever the worktree does later. */
-const gitTreeDiff: TreeDiffFn = async (cwd, start, end) => {
+export const gitTreeDiff: TreeDiffFn = async (cwd, start, end) => {
 	const out: TreeDiffEntry[] = [];
 	// Diff/show run at the repository root: `--name-only` paths are
 	// root-relative regardless of the turn cwd.
@@ -339,12 +358,12 @@ const gitTreeDiff: TreeDiffFn = async (cwd, start, end) => {
 	if (revA !== revB) {
 		const names = await runGitRead(root, ["diff", "--name-only", "-z", revA, revB], 15_000).catch(() => null);
 		if (names && names.exitCode === 0) {
-			const show = async (rev: string, rel: string): Promise<string | null> => {
-				const res = await runGitRead(root, ["show", `${rev}:${rel}`], 10_000).catch(() => null);
-				return res && res.exitCode === 0 ? res.stdout : null;
-			};
-			for (const rel of names.stdout.split("\0").filter(Boolean).slice(0, MAX_FILES_PER_TURN)) {
-				const [original, modified] = await Promise.all([show(revA, rel), show(revB, rel)]);
+			const rels = names.stdout.split("\0").filter(Boolean).slice(0, MAX_FILES_PER_TURN);
+			const [before, after] = await Promise.all([readGitBlobs(root, revA, rels), readGitBlobs(root, revB, rels)]);
+			for (let i = 0; i < rels.length; i++) {
+				const rel = rels[i]!;
+				const original = before[i] ?? null;
+				const modified = after[i] ?? null;
 				const tooBig = (text: string | null): boolean =>
 					text !== null && Buffer.byteLength(text, "utf8") > MAX_FILE_BYTES;
 				const oversized = tooBig(original) || tooBig(modified);

@@ -76,7 +76,7 @@ export default class Serve extends Command {
 			process.stdout.write(
 				remoteToken
 					? `browser GUI: ws://0.0.0.0:${boundWsPort} (remote, token required)\n`
-					: `browser GUI: ws://127.0.0.1:${boundWsPort}\n`,
+					: `browser GUI: ws://127.0.0.1:${boundWsPort} (token required; see ws.token)\n`,
 			);
 		}
 		if (webUrl) {

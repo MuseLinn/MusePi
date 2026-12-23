@@ -82,7 +82,7 @@ scope:
    npx wrangler deploy
    ```
 
-3. 重新生成 workflow 时传 `--token-url <broker-url>/exchange_github_app_token --app-slug <slug>`，模板会自动加上 `id-token: write`。临时 installation token 在任务结束后的 `finally` 中自动吊销。
+3. 重新生成 workflow 时传 `--token-url <broker-url>/exchange_github_app_token --app-slug <slug>`，模板会自动加上 `id-token: write`。临时 installation token 在任务结束后的 `finally` 中自动吊销。token URL 必须是 `https:`，或 localhost 上的 `http:`；其他 scheme 会在写入 workflow 之前被拒绝。GitHub Actions secret 名称必须匹配 `[A-Za-z_][A-Za-z0-9_]*`。
 
 ## 与 OpenCode、Claude Code、Codex 的对比
 

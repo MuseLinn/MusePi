@@ -309,6 +309,8 @@ export class WechatChannel implements ChannelAdapter {
 				senderId: m.from_user_id,
 				...(this.#botId && m.from_user_id === this.#botId ? { fromSelf: true } : {}),
 				...(typeof m.create_time_ms === "number" ? { at: m.create_time_ms } : {}),
+				chatType: "dm",
+				mentioned: true,
 			}).catch(() => {});
 		}
 	}
@@ -555,6 +557,6 @@ export class WechatChannel implements ChannelAdapter {
 
 	/** Registry wiring: incoming messages → command handler. */
 	attach(host: ChannelHost): void {
-		this.#onMessage = (kind, from, text, images) => host.handleIncoming(kind, from, text, images);
+		this.#onMessage = (kind, from, text, images, meta) => host.handleIncoming(kind, from, text, images, meta);
 	}
 }

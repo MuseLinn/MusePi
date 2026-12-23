@@ -1,3 +1,5 @@
+import { randomInt } from "node:crypto";
+
 /**
  * Short-lived, single-use pairing codes for the MusePi mobile app.
  *
@@ -36,7 +38,7 @@ export class PairCodes {
 		this.prune(now);
 		let code = "";
 		do {
-			code = String(Math.floor(100000 + Math.random() * 900000));
+			code = String(randomInt(100000, 1000000));
 		} while (this.#entries.has(code));
 		const expiresAt = now + PAIR_CODE_TTL_MS;
 		this.#entries.set(code, { webLink, expiresAt });
@@ -71,5 +73,33 @@ export class PairCodes {
 	/** Live (unspent, unexpired) code count. */
 	get size(): number {
 		return this.#entries.size;
+	}
+}
+
+const PAIR_RESOLVE_WINDOW_MS = 60_000;
+const PAIR_RESOLVE_MAX_FAILURES = 8;
+
+/** Per-peer failure budget for `pair.resolve`. Six-digit codes are guessable
+ *  on a LAN unless failed attempts are capped. */
+export class PairResolveLimiter {
+	#failures = new Map<string, { count: number; resetAt: number }>();
+
+	allowed(peer: string, now = Date.now()): boolean {
+		const entry = this.#failures.get(peer);
+		if (!entry) return true;
+		if (entry.resetAt <= now) {
+			this.#failures.delete(peer);
+			return true;
+		}
+		return entry.count < PAIR_RESOLVE_MAX_FAILURES;
+	}
+
+	fail(peer: string, now = Date.now()): void {
+		const entry = this.#failures.get(peer);
+		if (!entry || entry.resetAt <= now) {
+			this.#failures.set(peer, { count: 1, resetAt: now + PAIR_RESOLVE_WINDOW_MS });
+			return;
+		}
+		entry.count += 1;
 	}
 }

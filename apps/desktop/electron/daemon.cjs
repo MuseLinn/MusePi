@@ -26,6 +26,7 @@ const { spawn, spawnSync } = require("node:child_process");
 // (see there).
 let SOCKET_DIR = process.env.MUSEPI_DAEMON_DIR || path.join(os.tmpdir(), "musepi-daemon");
 let PORT_FILE = path.join(SOCKET_DIR, "ws.port");
+let TOKEN_FILE = path.join(SOCKET_DIR, "ws.token");
 let WEB_PORT_FILE = path.join(SOCKET_DIR, "web.port");
 let CLIENT_PID_FILE = path.join(SOCKET_DIR, "client.pid");
 const STARTUP_TIMEOUT_MS = 60_000;
@@ -54,6 +55,7 @@ let REGISTRY_DIR = path.join(SOCKET_DIR, "managed");
 function resetSocketDirForTests(dir) {
 	SOCKET_DIR = dir ?? process.env.MUSEPI_DAEMON_DIR ?? path.join(os.tmpdir(), "musepi-daemon");
 	PORT_FILE = path.join(SOCKET_DIR, "ws.port");
+	TOKEN_FILE = path.join(SOCKET_DIR, "ws.token");
 	WEB_PORT_FILE = path.join(SOCKET_DIR, "web.port");
 	CLIENT_PID_FILE = path.join(SOCKET_DIR, "client.pid");
 	REGISTRY_DIR = path.join(SOCKET_DIR, "managed");
@@ -82,6 +84,16 @@ function probe() {
 	try {
 		const port = Number.parseInt(fs.readFileSync(PORT_FILE, "utf8").trim(), 10);
 		return Number.isInteger(port) && port > 0 ? port : null;
+	} catch {
+		return null;
+	}
+}
+
+/** Per-boot daemon WebSocket token from ws.token, or null when absent. */
+function probeToken() {
+	try {
+		const token = fs.readFileSync(TOKEN_FILE, "utf8").trim();
+		return token.length > 0 ? token : null;
 	} catch {
 		return null;
 	}
@@ -1042,6 +1054,7 @@ async function restart(port, env = {}) {
 
 module.exports = {
 	probe,
+	probeToken,
 	probeWeb,
 	start,
 	restart,
@@ -1063,6 +1076,7 @@ module.exports = {
 	adoptDaemon,
 	SOCKET_DIR,
 	PORT_FILE,
+	TOKEN_FILE,
 	WEB_PORT_FILE,
 	CLIENT_PID_FILE,
 	REGISTRY_DIR,

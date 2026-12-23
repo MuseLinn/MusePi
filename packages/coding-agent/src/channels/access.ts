@@ -1,0 +1,173 @@
+import { randomInt } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import type { ChannelIncomingMeta } from "./types";
+
+export type ChannelDmMode = "pair" | "allowlist" | "open" | "disabled";
+
+export interface ChannelAccessPolicy {
+	dmMode: ChannelDmMode;
+	allowFrom: string[];
+	pairedFrom: string[];
+	requireMention: boolean;
+}
+
+export interface ChannelPairingRequest {
+	kind: string;
+	senderId: string;
+	code: string;
+	expiresAt: number;
+}
+
+export type ChannelAccessDecision =
+	| { action: "allow" }
+	| { action: "ignore" }
+	| { action: "pair"; code: string; reply: string };
+
+interface PairingFile {
+	pending: ChannelPairingRequest[];
+	paired: Record<string, string[]>;
+}
+
+const PAIRING_TTL_MS = 10 * 60 * 1000;
+
+export function parseAllowFrom(value: unknown): string[] {
+	if (Array.isArray(value)) {
+		return value
+			.filter((item): item is string => typeof item === "string")
+			.map(item => item.trim())
+			.filter(Boolean);
+	}
+	if (typeof value === "string") {
+		return value
+			.split(/[,\s]+/)
+			.map(item => item.trim())
+			.filter(Boolean);
+	}
+	return [];
+}
+
+export function parseDmMode(value: unknown): ChannelDmMode {
+	return value === "allowlist" || value === "open" || value === "disabled" || value === "pair" ? value : "pair";
+}
+
+export function policyFromConfig(config: Record<string, unknown> | undefined): ChannelAccessPolicy {
+	return {
+		dmMode: parseDmMode(config?.dmMode),
+		allowFrom: parseAllowFrom(config?.allowFrom),
+		pairedFrom: parseAllowFrom(config?.pairedFrom),
+		requireMention: config?.requireMention !== false,
+	};
+}
+
+/** Per-channel owner allowlist and DM pairing. Default is pair: an unknown
+ *  DM sender gets a one-time code and cannot start a session until the
+ *  owner approves it. Groups also require an @mention unless disabled. */
+export class ChannelAccess {
+	readonly #pairingPath: string;
+	readonly #configOf: (kind: string) => Record<string, unknown> | undefined;
+	readonly #persistPaired: (kind: string, pairedFrom: string[]) => void;
+
+	constructor(options: {
+		pairingPath: string;
+		configOf: (kind: string) => Record<string, unknown> | undefined;
+		persistPaired: (kind: string, pairedFrom: string[]) => void;
+	}) {
+		this.#pairingPath = options.pairingPath;
+		this.#configOf = options.configOf;
+		this.#persistPaired = options.persistPaired;
+	}
+
+	policyFor(kind: string): ChannelAccessPolicy {
+		const policy = policyFromConfig(this.#configOf(kind));
+		const stored = this.#load().paired[kind] ?? [];
+		return { ...policy, pairedFrom: [...new Set([...policy.pairedFrom, ...stored])] };
+	}
+
+	decide(kind: string, from: string, meta?: ChannelIncomingMeta): ChannelAccessDecision {
+		if (kind === "huawei-today") return { action: "ignore" };
+		const policy = this.policyFor(kind);
+		if (policy.dmMode === "disabled") return { action: "ignore" };
+		const senderId = meta?.senderId?.trim() || from;
+		const chatType = meta?.chatType ?? "dm";
+		if (chatType === "group" && policy.requireMention && meta?.mentioned !== true) {
+			return { action: "ignore" };
+		}
+		if (policy.dmMode === "open") return { action: "allow" };
+		if (policy.allowFrom.includes(senderId) || policy.pairedFrom.includes(senderId)) {
+			return { action: "allow" };
+		}
+		if (policy.dmMode === "allowlist") return { action: "ignore" };
+		if (chatType === "group") return { action: "ignore" };
+		const pending = this.#issue(kind, senderId);
+		return {
+			action: "pair",
+			code: pending.code,
+			reply: pairingReply(kind, pending.code),
+		};
+	}
+
+	listPending(): ChannelPairingRequest[] {
+		const now = Date.now();
+		return this.#load().pending.filter(item => item.expiresAt > now);
+	}
+
+	approve(kind: string, code: string): { ok: true; senderId: string } | { ok: false; error: string } {
+		const file = this.#load();
+		const now = Date.now();
+		const match = file.pending.find(item => item.kind === kind && item.code === code && item.expiresAt > now);
+		if (!match) return { ok: false, error: "pairing code is invalid or expired" };
+		file.pending = file.pending.filter(item => item !== match && item.expiresAt > now);
+		const next = [...new Set([...(file.paired[kind] ?? []), match.senderId])];
+		file.paired[kind] = next;
+		this.#save(file);
+		this.#persistPaired(kind, next);
+		return { ok: true, senderId: match.senderId };
+	}
+
+	#issue(kind: string, senderId: string): ChannelPairingRequest {
+		const file = this.#load();
+		const now = Date.now();
+		file.pending = file.pending.filter(item => item.expiresAt > now);
+		const existing = file.pending.find(item => item.kind === kind && item.senderId === senderId);
+		if (existing) return existing;
+		const request: ChannelPairingRequest = {
+			kind,
+			senderId,
+			code: String(randomInt(100000, 1000000)),
+			expiresAt: now + PAIRING_TTL_MS,
+		};
+		file.pending.push(request);
+		this.#save(file);
+		return request;
+	}
+
+	#load(): PairingFile {
+		try {
+			const parsed: unknown = JSON.parse(readFileSync(this.#pairingPath, "utf8"));
+			if (parsed && typeof parsed === "object") {
+				const rec = parsed as Partial<PairingFile>;
+				return {
+					pending: Array.isArray(rec.pending) ? rec.pending : [],
+					paired: rec.paired && typeof rec.paired === "object" ? rec.paired : {},
+				};
+			}
+		} catch {
+			// missing/corrupt → empty
+		}
+		return { pending: [], paired: {} };
+	}
+
+	#save(file: PairingFile): void {
+		mkdirSync(dirname(this.#pairingPath), { recursive: true });
+		writeFileSync(this.#pairingPath, JSON.stringify(file, null, "\t"), { mode: 0o600 });
+		chmodSync(this.#pairingPath, 0o600);
+	}
+}
+
+function pairingReply(kind: string, code: string): string {
+	if (kind === "wechat" || kind === "feishu" || kind === "lark") {
+		return `需要机主批准后才能使用。配对码：${code}（10 分钟内有效）。请在 MusePi 的 Bot 渠道页批准该配对。`;
+	}
+	return `This bot needs owner approval. Pairing code: ${code} (valid 10 minutes). Approve it on the MusePi bot Channels pane.`;
+}

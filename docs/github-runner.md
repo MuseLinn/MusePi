@@ -81,7 +81,7 @@ To self-host your own GitHub App identity instead:
    npx wrangler deploy
    ```
 
-3. Re-generate the workflow with `--token-url <broker-url>/exchange_github_app_token --app-slug <slug>`, which adds `id-token: write`. Temporary installation tokens are revoked in `finally` after the run finishes.
+3. Re-generate the workflow with `--token-url <broker-url>/exchange_github_app_token --app-slug <slug>`, which adds `id-token: write`. Temporary installation tokens are revoked in `finally` after the run finishes. The token URL must be `https:`, or `http:` on localhost; other schemes are rejected before the workflow is written. GitHub Actions secret names must match `[A-Za-z_][A-Za-z0-9_]*`.
 
 ## Comparison with OpenCode, Claude Code, and Codex
 

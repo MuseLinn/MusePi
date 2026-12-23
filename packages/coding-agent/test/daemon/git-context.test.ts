@@ -13,6 +13,7 @@ import * as path from "node:path";
 import { startDaemon } from "../../src/daemon/server";
 import { GitContextService } from "../../src/daemon/services/git-context-service";
 import { readGitContext } from "../../src/git/context";
+import { daemonWsUrl } from "../helpers/daemon-ws";
 
 const tempDirs: string[] = [];
 
@@ -186,7 +187,7 @@ describe("git.context", () => {
 			wsPort: 0,
 		});
 		try {
-			const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+			const ws = new WebSocket(daemonWsUrl(daemon));
 			await new Promise(resolve => ws.addEventListener("open", resolve, { once: true }));
 			const response = await new Promise<{ result?: { available?: boolean; files?: { path: string }[] } }>(
 				resolve => {
