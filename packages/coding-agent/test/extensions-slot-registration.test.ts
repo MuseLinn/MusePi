@@ -78,9 +78,10 @@ describe("desktop slot registration", () => {
 		expect(light.components).toBeUndefined();
 		expect(typeof light.version).toBe("string");
 		expect(Array.isArray(light.extensions)).toBe(true);
-		// Rail metadata rides on the light shape (manifest-derived; empty when
-		// no build manifest is staged, but always an array).
-		expect(Array.isArray(light.destinations)).toBe(true);
-		expect(Array.isArray(light.slotKeys)).toBe(true);
+		// Rail metadata rides on the light shape only when a build manifest or
+		// full-list snapshot can back it; otherwise omit rather than returning
+		// a false empty [] that wipes packaged rail destinations.
+		expect(light.destinations === undefined || Array.isArray(light.destinations)).toBe(true);
+		expect(light.slotKeys === undefined || Array.isArray(light.slotKeys)).toBe(true);
 	}, 120_000);
 });
