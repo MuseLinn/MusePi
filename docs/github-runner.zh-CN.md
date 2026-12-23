@@ -29,7 +29,9 @@ scope:
    musepi github install --model opencode-go/muse-ember-1.1 --yes
    ```
 
-   也可以直接在 MusePi 会话里说「帮我给这个仓库配置 `@musepi`」——`musepi-help` 技能会引导 Agent 执行 `musepi github install`，并把需要填写的 Secret 与链接清单列出来。
+   也可以直接在 MusePi 内通过 `/github install`、`/github status`、`/github pr <number>`，或在桌面端 **项目设置 → GitHub @musepi Runner**（支持通过 stdin 调 `gh secret set` 同步 Secret，以及在受保护分支上自动创建接入 PR），或在 **PR 看板**（`@musepi` 筛选、快捷派发芯片与一键检出到本地 Worktree 接力）完成配置与协作。
+
+   交互与非交互 `musepi github install` 现已统一默认启用托管 **MusePiBot** OIDC broker（含 `id-token: write`）；仅在显式传 `--use-github-token` 或 `--token-url none` 时切换为内置 `GITHUB_TOKEN`。
 
    默认模板会从 `https://github.com/MuseLinn/MusePi/releases/latest/download/` 下载最新**正式版**单文件二进制 `musepi-linux-x64`，并在运行前用 `SHA256SUMS.txt` 做 SHA-256 校验。仅在明确希望通过 Bun/npm 运行时才传 `--cli-command "bunx @musepi/pi-coding-agent"`。
 

@@ -18,6 +18,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { Markdown, relTime, SearchField, type TranslationKey, t } from "@musepi/client-core";
+import { dispatchDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { copyToClipboard, openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import {
 	branchToTitle,
@@ -30,10 +31,199 @@ import {
 } from "@musepi/client-core/src/lib/pr-status";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
-import { Disclosure, GuiSelect, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Disclosure, GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
+import {
+	ChevronDown as ChevronDownIconData,
+	ChevronRight as ChevronRightIconData,
+	GitBranch as GitBranchIconData,
+	GitPullRequest as GitPullRequestIconData,
+} from "lucide";
+import { MorphIcon } from "morphicons/react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { FeedbackActionButton } from "../../components/FeedbackActionButton";
+
+function isMusepiBotLogin(login?: string): boolean {
+	const normalized = (login ?? "").trim().toLowerCase();
+	return normalized === "musepibot[bot]" || normalized === "musepibot";
+}
+
+function isMusepiMentioned(comments?: unknown[]): boolean {
+	if (!Array.isArray(comments)) return false;
+	return comments.some(item => {
+		const body = typeof item === "object" && item !== null ? (item as { body?: unknown }).body : undefined;
+		return typeof body === "string" && /(?:^|\s)[@/]?musepi\b/i.test(body);
+	});
+}
+
+function isMusepiPr(pr: GhPr): boolean {
+	return isMusepiBotLogin(pr.author?.login) || isMusepiMentioned(pr.comments);
+}
+
+function isMusepiIssue(issue: GhIssue): boolean {
+	return isMusepiBotLogin(issue.author?.login) || isMusepiMentioned(issue.comments);
+}
+
+function musepiPrBadgeState(pr: GhPr): "running" | "passed" | "review" | null {
+	const checks = Array.isArray(pr.statusCheckRollup)
+		? (pr.statusCheckRollup as Array<{ name?: unknown; state?: unknown; status?: unknown; conclusion?: unknown }>)
+		: [];
+	const musepiChecks = checks.filter(check => /musepi/i.test(String(check.name ?? "")));
+	if (musepiChecks.some(c => /IN_PROGRESS|QUEUED|PENDING|WAITING/i.test(String(c.status ?? c.state ?? "")))) {
+		return "running";
+	}
+	if (musepiChecks.some(c => /SUCCESS/i.test(String(c.conclusion ?? c.state ?? "")))) {
+		return isMusepiBotLogin(pr.author?.login) && pr.state === "OPEN" ? "review" : "passed";
+	}
+	if (isMusepiBotLogin(pr.author?.login)) {
+		return pr.state === "OPEN" ? "review" : "passed";
+	}
+	if (isMusepiMentioned(pr.comments)) return "review";
+	return null;
+}
+
+function MusepiDispatchBar({
+	rpc,
+	cwd,
+	repoSlug,
+	onDispatch,
+}: {
+	rpc: RpcClient;
+	cwd: string;
+	repoSlug: string | null | undefined;
+	onDispatch(body: string): Promise<boolean>;
+}): ReactNode {
+	const [busyPreset, setBusyPreset] = useState<string | null>(null);
+	const [setupPrompt, setSetupPrompt] = useState<{
+		secretName: string;
+		missingSecret: boolean;
+		localSecretAvailable: boolean;
+		defaultBranchProtected: boolean | null;
+	} | null>(null);
+	const [dispatchNote, setDispatchNote] = useState<string | null>(null);
+
+	const presets = [
+		{
+			id: "investigate",
+			label: t("general.prMusepiPresetInvestigate"),
+			prompt: t("general.prMusepiPresetInvestigatePrompt"),
+		},
+		{ id: "fix", label: t("general.prMusepiPresetFix"), prompt: t("general.prMusepiPresetFixPrompt") },
+		{ id: "review", label: t("general.prMusepiPresetReview"), prompt: t("general.prMusepiPresetReviewPrompt") },
+	];
+
+	const handlePreset = async (id: string, prompt: string): Promise<void> => {
+		if (busyPreset) return;
+		setBusyPreset(id);
+		setDispatchNote(null);
+		try {
+			const hasLocalCheckout = Boolean(cwd && cwd !== ALL_REPOS_SELECTION && cwd !== repoSlug);
+			const runnerParams: Record<string, unknown> = {
+				...(hasLocalCheckout ? { cwd } : {}),
+				...(repoSlug ? { repo: repoSlug } : {}),
+			};
+			const status = await rpc
+				.request<{
+					workflowExists?: boolean;
+					secretConfigured?: boolean | null;
+					secretName?: string;
+					localSecretAvailable?: boolean;
+					defaultBranchProtected?: boolean | null;
+				}>("github.runnerStatus", runnerParams)
+				.catch(() => null);
+			if (status && (!status.workflowExists || status.secretConfigured === false)) {
+				setSetupPrompt({
+					secretName: status.secretName ?? "OPENCODE_API_KEY",
+					missingSecret: Boolean(status.workflowExists && status.secretConfigured === false),
+					localSecretAvailable: Boolean(status.localSecretAvailable),
+					defaultBranchProtected: status.defaultBranchProtected ?? null,
+				});
+				return;
+			}
+			setSetupPrompt(null);
+			const ok = await onDispatch(prompt);
+			if (ok) setDispatchNote(t("general.prMusepiDispatchSent"));
+		} finally {
+			setBusyPreset(null);
+		}
+	};
+
+	return (
+		<div className="space-y-2 py-2">
+			<div className="flex flex-wrap items-center gap-1.5">
+				<span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-text-muted)]">
+					<Icon name="sparkling" className="h-3 w-3 text-[var(--accent)]" />
+					<span>{t("general.prMusepiQuickBar")}</span>
+				</span>
+				{presets.map(preset => (
+					<button
+						key={preset.id}
+						type="button"
+						className="border border-[var(--border)] bg-[color-mix(in_oklab,var(--fg)_4%,transparent)] px-2 py-0.5 text-[11px] text-[var(--fg-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--fg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50"
+						style={{ borderRadius: "var(--radius-full, var(--radius-md))" }}
+						disabled={busyPreset !== null}
+						onClick={() => void handlePreset(preset.id, preset.prompt)}
+					>
+						{busyPreset === preset.id ? t("settings.loading") : preset.label}
+					</button>
+				))}
+				{dispatchNote && (
+					<span className="text-[11px] text-[var(--success,#16a34a)]" role="status">
+						{dispatchNote}
+					</span>
+				)}
+			</div>
+			<Reveal open={setupPrompt !== null}>
+				{setupPrompt && (
+					<div
+						className="space-y-2 border border-[color-mix(in_oklab,var(--accent)_35%,var(--border))] bg-[color-mix(in_oklab,var(--accent)_7%,transparent)] p-3 text-xs"
+						style={{ borderRadius: "var(--radius-md)" }}
+					>
+						<div className="font-medium text-[var(--fg)]">{t("general.prMusepiSetupTitle")}</div>
+						<div className="text-[var(--fg-muted)]">
+							{setupPrompt.missingSecret
+								? t("general.prMusepiSetupMissingSecret", { secret: setupPrompt.secretName })
+								: t("general.prMusepiSetupDesc")}
+						</div>
+						<div className="flex flex-wrap items-center gap-2">
+							<FeedbackActionButton
+								idleLabel={t("general.prMusepiSetupAction")}
+								successLabel={t("general.prMusepiSetupDone")}
+								idleIcon={GitPullRequestIconData}
+								className="gui-btn gui-btn-primary"
+								onAction={async () => {
+									const hasLocalCheckout = Boolean(cwd && cwd !== ALL_REPOS_SELECTION && cwd !== repoSlug);
+									const res = await rpc.request<{ ok?: boolean; error?: string; prUrl?: string }>(
+										"github.runnerSetup",
+										{
+											...(hasLocalCheckout ? { cwd } : {}),
+											...(repoSlug ? { repo: repoSlug } : {}),
+											deliveryMode:
+												setupPrompt.defaultBranchProtected === false ? "write-only" : "branch-pr",
+											syncLocalSecret: setupPrompt.localSecretAvailable,
+										},
+									);
+									if (!res?.ok) return { ok: false, message: res?.error };
+									if (res.prUrl) void openExternalUrl(res.prUrl);
+									setSetupPrompt(null);
+									return { ok: true };
+								}}
+							/>
+							<button
+								type="button"
+								className="gui-btn"
+								onClick={() => dispatchDeepLink("app://settings/project#github")}
+							>
+								{t("general.prMusepiSetupOpenProject")}
+							</button>
+						</div>
+					</div>
+				)}
+			</Reveal>
+		</div>
+	);
+}
 
 /**
  * Board memory. Everything a reader sets while scanning — scope, sort,
@@ -1293,6 +1483,50 @@ function PrDetail({
 					{Number.isFinite(createdMs) && <span>{relTime(createdMs)}</span>}
 				</div>
 				<div className="gui-pr-detail-actions">
+					{Boolean(cwd && cwd !== ALL_REPOS_SELECTION && cwd !== repoSlug) && (
+						<FeedbackActionButton
+							idleLabel={t("general.prCheckoutWorktree")}
+							loadingLabel={t("settings.loading")}
+							successLabel={t("general.prCheckoutWorktreeDone")}
+							errorLabel={t("general.prCheckoutWorktreeFailed")}
+							idleIcon={GitBranchIconData}
+							className="gui-btn gui-btn-primary"
+							onAction={async () => {
+								const res = await rpc.request<{
+									ok?: boolean;
+									error?: string;
+									worktreePath?: string;
+									branch?: string;
+									number?: number;
+									title?: string;
+									url?: string;
+									headRefName?: string;
+								}>("github.prCheckoutWorktree", {
+									cwd,
+									...(repoSlug ? { repo: repoSlug } : {}),
+									number: detail.number,
+								});
+								if (!res?.ok || !res.worktreePath) {
+									const msg = res?.error ?? t("general.prCheckoutWorktreeFailed");
+									setActionError(msg);
+									return { ok: false, message: msg };
+								}
+								window.dispatchEvent(
+									new CustomEvent("musepi-open-worktree-session", {
+										detail: {
+											cwd: res.worktreePath,
+											branch: res.branch,
+											number: res.number ?? detail.number,
+											title: res.title ?? detail.title,
+											url: res.url ?? detail.url,
+											headRefName: res.headRefName ?? detail.headRefName,
+										},
+									}),
+								);
+								return { ok: true };
+							}}
+						/>
+					)}
 					{open && !detail.isDraft && (
 						<span className="gui-pr-merge-row">
 							<GuiSelect<"merge" | "squash" | "rebase">
@@ -1409,6 +1643,7 @@ function PrDetail({
 					{open && !detail.isDraft && (
 						<ReviewComposer busy={busy} onSubmit={postReview} storageKey={repoKey(cwd, `pr-review-${number}`)} />
 					)}
+					<MusepiDispatchBar rpc={rpc} cwd={cwd} repoSlug={repoSlug} onDispatch={postComment} />
 					<CommentComposer busy={busy} onSubmit={postComment} storageKey={repoKey(cwd, `pr-comment-${number}`)} />
 				</div>
 				<aside className="gui-pr-meta-rail">
@@ -1823,7 +2058,7 @@ function ThumbGroup({
  * the size of the list you would get by clicking it, not a server estimate that
  * can disagree with the filter.
  */
-type PrScope = "all" | "open" | "merged" | "closed" | "draft" | "mine" | "assigned" | "reviewing";
+type PrScope = "all" | "open" | "merged" | "closed" | "draft" | "mine" | "assigned" | "reviewing" | "musepi";
 
 const PR_SCOPE_ORDER: { scope: PrScope; labelKey: string }[] = [
 	{ scope: "open", labelKey: "state open" },
@@ -1833,6 +2068,7 @@ const PR_SCOPE_ORDER: { scope: PrScope; labelKey: string }[] = [
 	{ scope: "mine", labelKey: "pr scope mine" },
 	{ scope: "assigned", labelKey: "pr scope assigned" },
 	{ scope: "reviewing", labelKey: "pr scope reviewing" },
+	{ scope: "musepi", labelKey: "general.prScopeMusepi" },
 ];
 
 /** Does `pr` belong to `scope`? `all` is the escape hatch; the rest are exact. */
@@ -1854,6 +2090,8 @@ function inScope(pr: GhPr, scope: PrScope, viewer: string | null): boolean {
 			return (pr.assignees ?? []).some(a => a.login === viewer);
 		case "reviewing":
 			return (pr.reviewRequests ?? []).some(r => r.login === viewer || r.slug !== undefined);
+		case "musepi":
+			return isMusepiPr(pr);
 	}
 }
 
@@ -2440,12 +2678,15 @@ function PrPane({
 											{t("no pr for branch")}
 											{data.ahead > 0 && <> · {t("pr ahead count", { count: data.ahead })}</>}
 										</span>
-										<Icon
-											name={createOpen ? "arrow-down-s" : "arrow-right-s"}
+										<MorphIcon
+											icon={createOpen ? ChevronDownIconData : ChevronRightIconData}
+											size={14}
+											spring="snappy"
+											reducedMotion="user"
 											className="h-3.5 w-3.5 flex-shrink-0"
 										/>
 									</button>
-									{createOpen && (
+									<Reveal open={createOpen}>
 										<PrCreateForm
 											rpc={rpc}
 											cwd={cwd}
@@ -2458,7 +2699,7 @@ function PrPane({
 												void openExternalUrl(url);
 											}}
 										/>
-									)}
+									</Reveal>
 								</>
 							)}
 							{linkQuery && (
@@ -2515,6 +2756,25 @@ function PrPane({
 											{pr.number === data.pr?.number && (
 												<span className="gui-pr-current-branch">{t("pr current branch")}</span>
 											)}
+											{(() => {
+												const badge = musepiPrBadgeState(pr);
+												if (!badge) return null;
+												const stateLabel =
+													badge === "running"
+														? t("general.prMusepiRunning")
+														: badge === "passed"
+															? t("general.prMusepiPassed")
+															: t("general.prMusepiReview");
+												return (
+													<span
+														className="inline-flex shrink-0 items-center gap-1 border border-[color-mix(in_oklab,var(--accent)_35%,transparent)] bg-[color-mix(in_oklab,var(--accent)_10%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]"
+														style={{ borderRadius: "var(--radius-full, var(--radius-md))" }}
+													>
+														<span>{t("general.prMusepiBadge")}</span>
+														<span className="opacity-75">· {stateLabel}</span>
+													</span>
+												);
+											})()}
 											<span className="gui-pr-row-time">
 												{relTime(Date.parse(pr.updatedAt ?? pr.createdAt ?? ""))}
 											</span>
@@ -2802,6 +3062,7 @@ function IssueDetail({
 						</div>
 					</section>
 					<CommentList comments={detail.comments} />
+					<MusepiDispatchBar rpc={rpc} cwd={cwd} repoSlug={repoSlug} onDispatch={postComment} />
 					<CommentComposer
 						busy={busy}
 						onSubmit={postComment}
@@ -2898,11 +3159,11 @@ function IssuesPane({
 	onQueryChange(next: string): void;
 }): ReactNode {
 	// Filters and selection persist per repo, same contract as the PR pane.
-	const [state, setState] = useState<"open" | "closed" | "all">(() => {
+	const [state, setState] = useState<"open" | "closed" | "all" | "musepi">(() => {
 		const saved = readStorage(repoKey(cwd, "issue-state"));
-		return saved === "closed" || saved === "all" ? saved : "open";
+		return saved === "closed" || saved === "all" || saved === "musepi" ? saved : "open";
 	});
-	const pickState = (next: "open" | "closed" | "all"): void => {
+	const pickState = (next: "open" | "closed" | "all" | "musepi"): void => {
 		setState(next);
 		writeStorage(repoKey(cwd, "issue-state"), next);
 	};
@@ -2992,9 +3253,15 @@ function IssuesPane({
 	const allIssues = issues ?? [];
 	const filteredIssues = allIssues
 		.filter(i => matchesQuery(query, i.number, i.title))
-		.filter(i => state === "all" || isOpenState(i.state) === (state === "open"));
-	const issueStateCount = (target: "open" | "closed" | "all"): number =>
-		target === "all" ? allIssues.length : allIssues.filter(i => isOpenState(i.state) === (target === "open")).length;
+		.filter(i =>
+			state === "all" ? true : state === "musepi" ? isMusepiIssue(i) : isOpenState(i.state) === (state === "open"),
+		);
+	const issueStateCount = (target: "open" | "closed" | "all" | "musepi"): number =>
+		target === "all"
+			? allIssues.length
+			: target === "musepi"
+				? allIssues.filter(isMusepiIssue).length
+				: allIssues.filter(i => isOpenState(i.state) === (target === "open")).length;
 	// Derived selection, same precedence as the PR pane (pick, saved, first);
 	// keyed `<repo>#<number>` because numbers collide across repos.
 	const keyOf = (item: GhIssue): string => `${item.repoSlug ?? repoSlug ?? cwd}#${item.number}`;
@@ -3025,6 +3292,7 @@ function IssuesPane({
 						{ value: "open", labelKey: "state open" },
 						{ value: "closed", labelKey: "state closed" },
 						{ value: "all", labelKey: "state all" },
+						{ value: "musepi", labelKey: "general.prScopeMusepi" },
 					] as const
 				).map(option => (
 					<ScopeRow
