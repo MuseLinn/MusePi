@@ -3,14 +3,10 @@
  */
 
 import { Args, Command, Flags, renderCommandHelp } from "@musepi/pi-utils/cli";
-import {
-	AUTH_GATEWAY_ACTIONS,
-	type AuthGatewayAction,
-	type AuthGatewayCommandArgs,
-	runAuthGatewayCommand,
-} from "../cli/auth-gateway-cli";
+import type { AuthGatewayAction, AuthGatewayCommandArgs } from "../cli/auth-gateway-cli";
 import { authGatewayHelp as commandHelp } from "../cli/command-help";
-import { initTheme } from "../render/theme/theme";
+
+const AUTH_GATEWAY_ACTIONS: readonly AuthGatewayAction[] = ["serve", "token", "status", "check"];
 
 export default class AuthGateway extends Command {
 	static description = commandHelp.description;
@@ -64,6 +60,10 @@ export default class AuthGateway extends Command {
 				strict: flags.strict,
 			},
 		};
+		const [{ initTheme }, { runAuthGatewayCommand }] = await Promise.all([
+			import("../render/theme/theme"),
+			import("../cli/auth-gateway-cli"),
+		]);
 		await initTheme();
 		await runAuthGatewayCommand(cmd);
 	}

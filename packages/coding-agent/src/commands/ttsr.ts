@@ -9,14 +9,11 @@ import * as path from "node:path";
  */
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { ttsrHelp as commandHelp } from "../cli/command-help";
-import {
-	runTtsrCommand,
-	TTSR_ACTIONS,
-	TTSR_SOURCES,
-	type TtsrCommandArgs,
-	type TtsrScanArgs,
-	type TtsrTestArgs,
-} from "../cli/ttsr-cli";
+import type { TtsrCommandArgs, TtsrScanArgs, TtsrTestArgs } from "../cli/ttsr-cli";
+
+const TTSR_ACTIONS = ["test", "list", "scan"] as const;
+const TTSR_SOURCES = ["text", "thinking", "tool"] as const;
+
 import type { TtsrMatchSource } from "../export/ttsr";
 
 export default class Ttsr extends Command {
@@ -120,6 +117,7 @@ export default class Ttsr extends Command {
 			json: flags.json,
 		};
 
+		const { runTtsrCommand } = await import("../cli/ttsr-cli");
 		await runTtsrCommand(cmd);
 	}
 }

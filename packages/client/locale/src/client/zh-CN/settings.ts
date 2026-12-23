@@ -500,6 +500,8 @@ export const settings = {
 	"settings.compactionModelId": "压缩模型 ID（可选）",
 	"settings.roleModelsDescription": "为 default、advisor 等角色预设模型，新会话按角色自动选择（与 /model 命令对齐）",
 	"settings.basicSettings": "基础设置",
+	"settings.conversationSettings": "对话",
+	"settings.workspaceSettings": "工作区",
 	"settings.tasksSubagents": "任务与子智能体",
 	"settings.tasksSubagentsSettings": "任务模式、子智能体参数、隔离与命令/技能（与终端设置面板同源）",
 	"settings.interactionSettingsDescription":

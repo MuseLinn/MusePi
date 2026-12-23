@@ -77,6 +77,48 @@ describe("GuiSessionStore flush batching", () => {
 		expect(snap.working).toBe(true);
 	});
 
+	test("consecutive tool_execution_update frames for one call collapse to the latest partial", async () => {
+		const store = new GuiSessionStore("batch-tools", emptySnapshot(), "/work");
+		store.apply({
+			kind: "event",
+			seq: 1,
+			payload: {
+				type: "tool_execution_start",
+				toolCallId: "bash-1",
+				toolName: "bash",
+				args: { command: "echo" },
+			},
+		} as never);
+		await flush();
+		const first = store.getSnapshot().activeTools.get("bash-1");
+		store.apply({
+			kind: "event",
+			seq: 2,
+			payload: {
+				type: "tool_execution_update",
+				toolCallId: "bash-1",
+				args: { command: "echo" },
+				partialResult: { content: [{ type: "text", text: "a" }] },
+			},
+		} as never);
+		store.apply({
+			kind: "event",
+			seq: 3,
+			payload: {
+				type: "tool_execution_update",
+				toolCallId: "bash-1",
+				args: { command: "echo" },
+				partialResult: { content: [{ type: "text", text: "ab" }] },
+			},
+		} as never);
+		await flush();
+		const latest = store.getSnapshot().activeTools.get("bash-1");
+		expect(latest).not.toBe(first);
+		expect((latest?.partialResult as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text).toBe(
+			"ab",
+		);
+	});
+
 	test("an approval still applies synchronously — latency is UI-critical", async () => {
 		// The batch window must not delay the dialog: the user is blocked on it.
 		const store = new GuiSessionStore("batch-4", emptySnapshot(), "/work");

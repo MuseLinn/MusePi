@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
+	advanceFenceMarkers,
+	emptyFenceMarkerState,
+	fenceMarkerStateBalanced,
 	inlineMarkersBalanced,
 	markdownCodeBlock,
 	renderStreamingMarkdown,
@@ -195,5 +198,80 @@ describe("inlineMarkersBalanced", () => {
 	it("ignores escaped markers", () => {
 		expect(inlineMarkersBalanced("a\\*b")).toBe(true);
 		expect(inlineMarkersBalanced("\\*未闭合")).toBe(true);
+	});
+});
+
+describe("streaming fence scan", () => {
+	it("matches a full prefix scan at every fence toggle", () => {
+		const text = "intro\n```ts\nconst x = 1;\n```\n$$\na+b\n$$\n";
+		const fences = emptyFenceMarkerState();
+		for (let i = 1; i <= text.length; i++) {
+			advanceFenceMarkers(fences, text, i);
+			expect(fenceMarkerStateBalanced(fences)).toBe(
+				(() => {
+					let code = 0;
+					let math = 0;
+					const s = text.slice(0, i);
+					for (let j = 0; j < s.length; j++) {
+						const c = s[j];
+						if (c === "`" && s[j + 1] === "`" && s[j + 2] === "`") {
+							code = code === 0 ? 1 : 0;
+							j += 2;
+						} else if (c === "~" && s[j + 1] === "~" && s[j + 2] === "~") {
+							code = code === 0 ? 1 : 0;
+							j += 2;
+						} else if (c === "$" && s[j + 1] === "$") {
+							math = math === 0 ? 1 : 0;
+							j += 1;
+						}
+					}
+					return code === 0 && math === 0;
+				})(),
+			);
+		}
+	});
+});
+
+describe("incremental streaming cuts", () => {
+	it("does not cut a newline that was inside still-open emphasis after later tokens close it", () => {
+		// Rechecking an earlier tail newline with marker counts from the grown
+		// end used to treat `**open\\ninside**` as a safe cut and emit raw `**`.
+		const chunks = [
+			"aaa\n",
+			"aaa\nbbb",
+			"aaa\nbbb\nstill **open\ninside",
+			"aaa\nbbb\nstill **open\ninside** more",
+			"aaa\nbbb\nstill **open\ninside** more\nclosed",
+		];
+		let state = null as ReturnType<typeof renderStreamingMarkdown>["state"];
+		for (const text of chunks) {
+			const incremental = renderStreamingMarkdown(text, true, state);
+			const cold = renderStreamingMarkdown(text, true, null);
+			expect(incremental.html).toBe(cold.html);
+			expect(incremental.tail).toBe(cold.tail);
+			state = incremental.state;
+		}
+	});
+
+	it("streams a 1200-line reply without re-parsing the frozen head", () => {
+		const lines: string[] = [];
+		for (let i = 0; i < 1200; i++) {
+			lines.push(`第 ${i} 行：边界扫描只读新增字符 session_listing.scan_${i}`);
+		}
+		const full = lines.join("\n");
+		let state = null as ReturnType<typeof renderStreamingMarkdown>["state"];
+		const start = Bun.nanoseconds();
+		for (let len = 16; len < full.length; len += 16) {
+			state = renderStreamingMarkdown(full.slice(0, len), true, state).state;
+		}
+		const last = renderStreamingMarkdown(full, true, state);
+		const elapsedMs = (Bun.nanoseconds() - start) / 1e6;
+		const cold = renderStreamingMarkdown(full, true, null);
+		expect(last.html).toBe(cold.html);
+		expect(last.tail).toBe(cold.tail);
+		// Baseline on this tree before the incremental fence/marker resume was
+		// ~540ms for the same fixture; 400ms leaves CI headroom while still
+		// failing a return to per-newline prefix rescans.
+		expect(elapsedMs).toBeLessThan(400);
 	});
 });

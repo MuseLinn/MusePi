@@ -1,7 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { beforeAll, describe, expect, it } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Markdown, markdownCodeBlock, renderStreamingMarkdown } from "../src/components/transcript/Markdown";
-import { displayMathSource } from "../src/components/transcript/math";
+import { displayMathSource, preloadKatex } from "../src/components/transcript/math";
 import {
 	diagramBlockSource,
 	mermaidFallbackHtml,
@@ -108,6 +108,10 @@ describe("Transcript Markdown", () => {
 });
 
 describe("Transcript LaTeX math", () => {
+	beforeAll(async () => {
+		await preloadKatex();
+	});
+
 	it("renders inline $...$ math with remark-math rules", () => {
 		const html = renderMarkdown("税前金额：$\\text{¥}2{,}000$ 元");
 		expect(html).toContain('<span class="katex">');

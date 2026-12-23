@@ -2,12 +2,10 @@
  * Generate and optionally push a commit with changelog updates.
  */
 
-import { postmortem } from "@musepi/pi-utils";
 import { Command, Flags } from "@musepi/pi-utils/cli";
+import * as postmortem from "@musepi/pi-utils/postmortem";
 import { commitHelp as commandHelp } from "../cli/command-help";
-import { CommitAbortedError, runCommitCommand } from "../commit";
 import type { CommitCommandArgs } from "../commit/types";
-import { initTheme } from "../render/theme/theme";
 
 export default class Commit extends Command {
 	static description = commandHelp.description;
@@ -32,6 +30,10 @@ export default class Commit extends Command {
 			model: flags.model,
 		};
 
+		const [{ initTheme }, { CommitAbortedError, runCommitCommand }] = await Promise.all([
+			import("../render/theme/theme"),
+			import("../commit"),
+		]);
 		await initTheme();
 		// The agentic commit flow opens keep-alive sockets to the model provider
 		// and spins up an AgentSession with background async-job + extension

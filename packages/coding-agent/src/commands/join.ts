@@ -3,11 +3,9 @@
  * immediately runs `/join <link>`.
  */
 
-import { APP_NAME } from "@musepi/pi-utils";
 import { Args, Command } from "@musepi/pi-utils/cli";
-import { parseArgs } from "../cli/args";
+import { APP_NAME } from "@musepi/pi-utils/dirs";
 import { joinHelp as commandHelp } from "../cli/command-help";
-import { runRootCommand } from "../main";
 
 export default class Join extends Command {
 	static description = commandHelp.description;
@@ -33,6 +31,7 @@ export default class Join extends Command {
 			process.exitCode = 1;
 			return;
 		}
+		const [{ parseArgs }, { runRootCommand }] = await Promise.all([import("../cli/args"), import("../main")]);
 		const parsed = parseArgs([]);
 		parsed.join = link;
 		await runRootCommand(parsed, []);

@@ -4,7 +4,6 @@
 
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { usageHelp as commandHelp } from "../cli/command-help";
-import { runUsageCommand } from "../cli/usage-cli";
 
 export default class Usage extends Command {
 	static description = commandHelp.description;
@@ -43,6 +42,7 @@ export default class Usage extends Command {
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Usage);
+		const { runUsageCommand } = await import("../cli/usage-cli");
 		await runUsageCommand({
 			action: args.action,
 			json: flags.json,

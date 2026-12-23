@@ -247,6 +247,12 @@ export interface TranscriptProps {
 	 *  "4 branches" (the count comes from the caller's full map) and opened to
 	 *  nothing. Defaults to `entries` for callers that render everything. */
 	branchEntries?: readonly SessionEntry[];
+	/** Topology revision of the session entries. Content upserts during a
+	 *  token stream leave this unchanged, so O(n) topology maps keyed on it
+	 *  stay referentially stable and memoized rows skip the flush. Tool
+	 *  result lookup still follows `entries`: a result body can land on a
+	 *  content upsert without a structure change. */
+	structureRev?: number;
 	stream: AssistantMessage | null;
 	streamDone: boolean;
 	activeTools: ReadonlyMap<string, ActiveTool>;
@@ -2386,6 +2392,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	const {
 		entries,
 		branchEntries,
+		structureRev,
 		stream,
 		streamDone,
 		activeTools,
@@ -2452,6 +2459,16 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		renderTranscriptNode,
 		renderMcpApp,
 	} = props;
+	// Content upserts replace the entries array without changing list shape.
+	// Hosts that pass structureRev keep topology memos quiet across tokens;
+	// hosts that omit it keep the previous entries-identity dependency.
+	// Result bodies are content, not topology, so the results map keys on
+	// `entries` and still refreshes when a toolResult upserts in place.
+	const topologyKey = structureRev ?? entries;
+	const entriesRef = useRef(entries);
+	entriesRef.current = entries;
+	const branchEntriesRef = useRef(branchEntries);
+	branchEntriesRef.current = branchEntries;
 
 	// Transcript-reading preferences (Settings → 聊天 → 会话): work-details
 	// mode, collapse timing, and folded replies. Read here rather than
@@ -2504,7 +2521,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	const retryTargets = useMemo(() => {
 		const map = new Map<string, { id: string; text: string }>();
 		let lastUser: { id: string; text: string } | null = null;
-		for (const entry of entries) {
+		for (const entry of entriesRef.current) {
 			if (entry.type !== "message") continue;
 			if (entry.message.role === "user") {
 				lastUser = { id: entry.id, text: msgText(entry.message) };
@@ -2513,7 +2530,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			}
 		}
 		return map;
-	}, [entries]);
+	}, [topologyKey]);
 
 	// ── Layer-1 branch topology (session-tree nav) ─────────────────────
 	// Children index over the FULL entries by parentId (wire seam tags it
@@ -2522,7 +2539,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	const branchChildren = useMemo(() => {
 		const map = new Map<string, SessionEntry[]>();
 		if (!branchInfo) return map;
-		for (const entry of branchEntries ?? entries) {
+		for (const entry of branchEntriesRef.current ?? entriesRef.current) {
 			// 分叉条只数会话分叉(message);custom 簿记/展示卡保留直接父链,
 			// 后 parent 到最近 message 祖先,计入会让每条消息都亮"2 个分支"。
 			if (!isBranchFormingEntry(entry)) continue;
@@ -2533,7 +2550,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			else map.set(pid, [entry]);
 		}
 		return map;
-	}, [entries, branchEntries, branchInfo]);
+	}, [topologyKey, branchInfo]);
 	// Short label for a branch-switch button (first text line of a message).
 	const entryLabelOf = useCallback((e: SessionEntry): string => {
 		if (e.type !== "message") return e.type;
@@ -2829,15 +2846,15 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		[onEditImage],
 	);
 	const firstCompactionIdx = useMemo(
-		() => (collapseCompacted ? entries.findIndex(e => e.type === "compaction") : -1),
-		[entries, collapseCompacted],
+		() => (collapseCompacted ? entriesRef.current.findIndex(e => e.type === "compaction") : -1),
+		[topologyKey, collapseCompacted],
 	);
 	const folding = collapseCompacted && !compactedOpen && firstCompactionIdx > 0;
 
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	// Anchored chat quotes carried by the entries: the layer re-finds each
 	// fragment in its source message body whenever a row mounts or changes.
-	const quoteMarks = useMemo(() => collectQuoteMarks(entries), [entries]);
+	const quoteMarks = useMemo(() => collectQuoteMarks(entriesRef.current), [topologyKey]);
 	// M1.3 scroll-anchor state machine (scroll-anchor.ts):
 	// `following` is the user's scrolling INTENT — only real user input flips
 	// it; programmatic stick-to-bottom writes and layout scroll events only
@@ -2919,12 +2936,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// setting applies as before (the parity test pins that case).
 	const liveFromIdx = useMemo(() => {
 		if (!working) return Number.MAX_SAFE_INTEGER;
-		for (let i = entries.length - 1; i >= 0; i--) {
-			const e = entries[i];
+		const list = entriesRef.current;
+		for (let i = list.length - 1; i >= 0; i--) {
+			const e = list[i];
 			if (e?.type === "message" && e.message.role === "user") return i + 1;
 		}
 		return Number.MAX_SAFE_INTEGER;
-	}, [entries, working]);
+	}, [topologyKey, working]);
 	// Optional tail trim for the in-flight span (0 = unlimited, the default):
 	// a turn that runs for minutes streams a row per tool call and scrolls the
 	// work away. Only that span qualifies — a settled turn belongs to its round
@@ -4127,11 +4145,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// the row whose text is still growing).
 	const lastAssistantIdx = useMemo(() => {
 		let idx = -1;
-		entries.forEach((e, i) => {
+		entriesRef.current.forEach((e, i) => {
 			if (e.type === "message" && e.message.role === "assistant") idx = i;
 		});
 		return idx;
-	}, [entries]);
+	}, [topologyKey]);
 	// Bot-chat read tracking (#W479, dsbot semantics): a person's prompt is a
 	// message entry in 1:1 lanes and a room-message line in rooms/DMs. Any
 	// later assistant message or bot room line consumes it; until then the
@@ -4139,7 +4157,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	const botChatReplyTracking = useMemo(() => {
 		let lastAgentIdx = -1;
 		let lastPromptIdx = -1;
-		entries.forEach((e, i) => {
+		entriesRef.current.forEach((e, i) => {
 			if (e.type === "message") {
 				if (e.message.role === "assistant") lastAgentIdx = i;
 				else if (e.message.role === "user") lastPromptIdx = i;
@@ -4150,11 +4168,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			}
 		});
 		return { lastAgentIdx, lastPromptIdx };
-	}, [entries]);
+	}, [topologyKey]);
 	// Round anchor for the live ticker: the LAST user message timestamp
 	// — the round's start, data-driven so a session
 	// switch mid-round resumes the count instead of restarting it.
-	const lastUserTs = useMemo(() => lastUserMessageTs(entries), [entries]);
+	const lastUserTs = useMemo(() => lastUserMessageTs(entriesRef.current), [topologyKey]);
 	// Round-true tail: the last assistant entry must BELONG to the current
 	// round (timestamp >= the last user message). Right after a send the
 	// previous round's final message is still the last assistant entry —

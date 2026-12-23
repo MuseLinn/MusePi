@@ -2,10 +2,9 @@
  * List, search, and refresh available models.
  */
 
-import { APP_NAME } from "@musepi/pi-utils";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
+import { APP_NAME } from "@musepi/pi-utils/dirs";
 import { modelsHelp as commandHelp } from "../cli/command-help";
-import { resolveModelsArgs, runModelsCommand } from "../cli/models-cli";
 
 export default class Models extends Command {
 	static description = commandHelp.description;
@@ -46,6 +45,7 @@ export default class Models extends Command {
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Models);
+		const { resolveModelsArgs, runModelsCommand } = await import("../cli/models-cli");
 		const { action, pattern } = resolveModelsArgs(args.action, args.pattern);
 		await runModelsCommand({
 			action,

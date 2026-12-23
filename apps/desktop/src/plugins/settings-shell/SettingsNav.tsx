@@ -401,12 +401,21 @@ const PLUGIN_OWNED_SECTIONS: ReadonlySet<string> = new Set([
 	"media",
 ]);
 
-/** ZCode-style grouped navigation: 基础设置 / 智能体 / 数据与统计. The
- * openchamber-parity tabs (chat / notifications / sessions / shortcuts /
- * agents) are backed by live settings; hooks (extensions RPC), 索引库
- * (session.search) and 使用统计 (packages/stats) complete the capability
- * groups. Evaluated at render so the labels follow locale switches (a
- * module-level const would freeze the first locale's strings). */
+/** Stable group ids so extension pages append to Agent capabilities even
+ *  after the nav grows extra groups. Titles stay render-time `t()` so a
+ *  locale switch cannot freeze the first language. */
+export type SettingsNavGroupId = "basic" | "conversation" | "workspace" | "agent" | "data";
+
+export interface SettingsNavGroup {
+	id: SettingsNavGroupId;
+	title: string;
+	items: SectionDef[];
+}
+
+/** Grouped navigation: app chrome, conversation behaviour, workspace tools,
+ *  agent capabilities, then data. Evaluated at render so the labels follow
+ *  locale switches (a module-level const would freeze the first locale's
+ *  strings). */
 export function navGroups(
 	extTabs: ReadonlyArray<{
 		id?: string;
@@ -422,9 +431,10 @@ export function navGroups(
 	 *  full list (static rosters) omit it; a live registry passes false while
 	 *  the first read is still in flight. */
 	options: { contributionsKnown?: boolean } = {},
-): { title: string; items: SectionDef[] }[] {
-	const groups: { title: string; items: SectionDef[] }[] = [
+): SettingsNavGroup[] {
+	const groups: SettingsNavGroup[] = [
 		{
+			id: "basic",
 			title: t("settings.basicSettings"),
 			items: [
 				{ id: "overview", icon: "eye", label: t("settings.overview"), enabled: true },
@@ -432,23 +442,38 @@ export function navGroups(
 				{ id: "appearance", icon: "palette", label: t("settings.appearance"), enabled: true },
 				{ id: "notifications", icon: "notification-3", label: t("settings.notificationsSound"), enabled: true },
 				{ id: "pet", icon: "robot-2", label: t("settings.agentCompanion"), enabled: true },
-				{ id: "session-memory", icon: "brain", label: t("settings.sessionMemory"), enabled: true },
-				{ id: "git", icon: "git-branch", label: t("general.gitSettings"), enabled: true },
 				{ id: "shortcuts", icon: "command", label: t("general.shortcuts"), enabled: true },
-				{ id: "model", icon: "ai-agent", label: t("settings.modelSettings"), enabled: true },
-				{ id: "interaction", icon: "shuffle", label: t("settings.interaction"), enabled: true },
-				{ id: "voice", icon: "mic", label: t("voice settings"), enabled: true },
-				{ id: "context", icon: "stack", label: t("settings.context"), enabled: true },
-				{ id: "project", icon: "folder", label: t("settings.project"), enabled: true },
-				{ id: "shell", icon: "terminal-window", label: t("settings.shell"), enabled: true },
-				{ id: "tools", icon: "plug-2", label: t("settings.tools"), enabled: true },
-				{ id: "media", icon: "image-download", label: t("settings.imageVideoGeneration"), enabled: true },
-				{ id: "files", icon: "file-text", label: t("general.filesLsp"), enabled: true },
 			],
 		},
 		{
+			id: "conversation",
+			title: t("settings.conversationSettings"),
+			items: [
+				{ id: "session-memory", icon: "brain", label: t("settings.sessionMemory"), enabled: true },
+				{ id: "interaction", icon: "shuffle", label: t("settings.interaction"), enabled: true },
+				{ id: "voice", icon: "mic", label: t("voice settings"), enabled: true },
+				{ id: "context", icon: "stack", label: t("settings.context"), enabled: true },
+				{ id: "modes", icon: "stack", label: t("settings.modesTitle"), enabled: true },
+			],
+		},
+		{
+			id: "workspace",
+			title: t("settings.workspaceSettings"),
+			items: [
+				{ id: "project", icon: "folder", label: t("settings.project"), enabled: true },
+				{ id: "git", icon: "git-branch", label: t("general.gitSettings"), enabled: true },
+				{ id: "files", icon: "file-text", label: t("general.filesLsp"), enabled: true },
+				{ id: "shell", icon: "terminal-window", label: t("settings.shell"), enabled: true },
+				{ id: "tools", icon: "plug-2", label: t("settings.tools"), enabled: true },
+				{ id: "browser", icon: "compass-3", label: t("settings.browser"), enabled: true },
+				{ id: "media", icon: "image-download", label: t("settings.imageVideoGeneration"), enabled: true },
+			],
+		},
+		{
+			id: "agent",
 			title: t("settings.agentCapabilities"),
 			items: [
+				{ id: "model", icon: "ai-agent", label: t("settings.modelSettings"), enabled: true },
 				{ id: "skills", icon: "sparkling", label: t("tools.extensionsPlugins"), enabled: true },
 				{ id: "subagents", icon: "user", label: t("settings.tasksSubagents"), enabled: true },
 				{ id: "bots", icon: "robot", label: t("settings.botManagement"), enabled: true },
@@ -456,11 +481,10 @@ export function navGroups(
 				{ id: "secrets", icon: "key", label: t("settings.secrets"), enabled: true },
 				{ id: "commands", icon: "terminal-box", label: t("settings.commands"), enabled: true },
 				{ id: "hooks", icon: "node-tree", label: t("settings.hooks"), enabled: true },
-				{ id: "modes", icon: "stack", label: t("settings.modesTitle"), enabled: true },
-				{ id: "browser", icon: "compass-3", label: t("settings.browser"), enabled: true },
 			],
 		},
 		{
+			id: "data",
 			title: t("settings.dataStatistics"),
 			items: [
 				{ id: "indexes", icon: "book", label: t("settings.indexLibrary"), enabled: true },
@@ -510,7 +534,8 @@ export function navGroups(
 			});
 			continue;
 		}
-		groups[1]!.items.push({
+		const agentGroup = groups.find(group => group.id === "agent");
+		agentGroup?.items.push({
 			id: `ext:${sectionId}`,
 			icon: iconOf(c.icon) ?? "plug",
 			label: c.label ?? sectionId,
@@ -556,10 +581,7 @@ export function navGroups(
  *  item's label or one of its keyword entries (see SECTION_SEARCH_TERMS).
  *  Shared by the inline search box and the collapsed-mode floating panel so
  *  both surfaces rank sections identically. */
-function filterNavGroups(
-	groups: { title: string; items: SectionDef[] }[],
-	query: string,
-): { title: string; items: SectionDef[] }[] {
+function filterNavGroups(groups: SettingsNavGroup[], query: string): SettingsNavGroup[] {
 	const q = query.trim().toLowerCase();
 	if (!q) return groups;
 	return groups
@@ -741,8 +763,28 @@ export function SettingsNav({
 								/>
 							</div>
 							<div className="gui-settings-search-pop-results">
+								{settingMatches.length > 0 && (
+									<div className="mb-0.5">
+										<div className="gui-settings-search-pop-group">{t("settings.matchingSettings")}</div>
+										{settingMatches.map(row => (
+											<button
+												key={row.key}
+												type="button"
+												className="gui-settings-search-pop-item gui-settings-nav--setting"
+												title={`${pageLabel(row.section)}${row.group ? ` · ${tLoose(row.group)}` : ""}`}
+												onClick={() => {
+													onSelectRow?.(row.section, row.key);
+													closeSearch();
+												}}
+											>
+												<Icon name="settings-3" className="h-4 w-4 flex-none" />
+												<span className="min-w-0 flex-1 truncate text-left">{tLoose(row.label)}</span>
+											</button>
+										))}
+									</div>
+								)}
 								{filterNavGroups(groups, query).map(group => (
-									<div key={group.title} className="mb-0.5">
+									<div key={group.id} className="mb-0.5">
 										<div className="gui-settings-search-pop-group">{group.title}</div>
 										{group.items.map(item => (
 											<button
@@ -760,7 +802,7 @@ export function SettingsNav({
 										))}
 									</div>
 								))}
-								{query.trim() && filterNavGroups(groups, query).length === 0 && (
+								{query.trim() && settingMatches.length === 0 && filterNavGroups(groups, query).length === 0 && (
 									<div className="gui-settings-search-pop-empty">{t("general.noResults")}</div>
 								)}
 							</div>
@@ -825,7 +867,7 @@ export function SettingsNav({
 					</div>
 				)}
 				{filterNavGroups(groups, collapsedNav ? "" : query).map(group => (
-					<div key={group.title} className="mb-1">
+					<div key={group.id} className="mb-1">
 						<div className="gui-settings-nav-group">{group.title}</div>
 						{group.items.map(item => (
 							<button

@@ -2,11 +2,9 @@
  * List and clean up agent-managed git worktrees under `~/.musepi/wt`.
  */
 
-import { getProjectDir } from "@musepi/pi-utils";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
+import { getProjectDir } from "@musepi/pi-utils/dirs";
 import { worktreeHelp as commandHelp } from "../cli/command-help";
-import { clearWorktrees, listWorktrees } from "../cli/worktree-cli";
-import { Settings } from "../config/settings";
 
 export default class Worktree extends Command {
 	static description = commandHelp.description;
@@ -49,6 +47,10 @@ export default class Worktree extends Command {
 		// Load settings so the `worktree.base` override is applied before we scan
 		// — otherwise this command would inspect ~/.musepi/wt while the agent created
 		// its worktrees under the configured base.
+		const [{ Settings }, { clearWorktrees, listWorktrees }] = await Promise.all([
+			import("../config/settings"),
+			import("../cli/worktree-cli"),
+		]);
 		await Settings.init({ cwd: getProjectDir() });
 		if (args.action === "clear") {
 			await clearWorktrees({

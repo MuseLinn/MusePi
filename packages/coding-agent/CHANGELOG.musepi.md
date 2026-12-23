@@ -13,6 +13,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 改进
 
+- **流式回复与长会话刷新**：流式 Markdown 的围栏/行内标记扫描改为只读新增字符，长回复不再按行重扫全文；转录拓扑表按结构版本复用，token 刷新不再拆掉历史行 memo；工具输出帧合并为窗口内最新快照，活动工具对象按帧替换以便卡片跟上部分结果。
+  - EN: Streaming replies and long-session refresh: streaming Markdown fence and inline-marker scans now read only newly arrived characters, so a long reply no longer rescans the whole prefix on every line; transcript topology maps reuse the structure revision so token flushes keep historical row memoization; tool-output frames coalesce to the latest snapshot in the window, and active-tool objects are replaced per frame so cards follow partial results.
 - **分支列表、提交身份与切换分支不再卡住守护进程**：`git.branches`、`git.identity`、`git.checkout` 以及提交前读取本地身份改为异步 git 调用，侧栏与设置页在慢磁盘或网络文件系统上刷新时，其它会话的 RPC 仍能继续处理。git 读/写完成后立即清掉超时杀进程计时器，避免短时间内堆积大量空转定时器。
   - EN: Branch lists, commit identity, and branch switches no longer stall the daemon: `git.branches`, `git.identity`, `git.checkout`, and the local identity reads before commit now spawn git asynchronously, so other sessions keep handling RPCs while the sidebar or Git settings refresh on a slow disk or network filesystem. Kill-guard timers are cleared as soon as each git process exits, so a burst of git RPCs no longer leaves a pile of idle timeouts.
 - **长列表只挂载可见窗口**：PR/议题看板、工作区变更列表和对端文件树在条目很多时只渲染视口附近的行，滚动时再补上后续行，避免一次挂上成百上千个节点。
@@ -25,6 +27,10 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: Telegram topics, draft streaming, and quoted replies: private chats can show in-progress text with `sendMessageDraft`, and sends keep `message_thread_id` plus `reply_parameters`. ([#88](https://github.com/MuseLinn/MusePi/issues/88))
 - **Discord 注册斜杠命令并处理 Interactions**：READY 后批量注册 `/help` `/new` `/list` `/switch` `/stop` `/now`，网关接收 `INTERACTION_CREATE`，公会消息回复进线程。([#89](https://github.com/MuseLinn/MusePi/issues/89))
   - EN: Discord slash commands and Interactions: after READY the bot bulk-registers `/help` `/new` `/list` `/switch` `/stop` `/now`, handles `INTERACTION_CREATE` on the same gateway, and answers guild prompts in threads. ([#89](https://github.com/MuseLinn/MusePi/issues/89))
+- **设置导航按用途分组，窄栏搜索也能命中具体设置项**：设置侧栏从「基础设置」一长列改为基础 / 对话 / 工作区 / Agent 能力 / 数据与统计五组，模型与供应商归入 Agent 能力；窗口变窄后的搜索浮层与宽栏搜索共用同一套 schema 行匹配，点选后仍打开所属页面并定位到该行。
+  - EN: Settings nav grouped by purpose, and the narrow-rail search now hits individual settings: the settings sidebar splits the former long Basic list into Basics / Conversation / Workspace / Agent capabilities / Data & statistics, with Models & providers under Agent capabilities; the collapsed search popup uses the same schema-row matching as the wide nav, and choosing a hit still opens the owning page and scrolls to that row.
+- **子命令帮助与公式渲染按需加载**：`musepi <command> --help` 只加载该命令的参数元数据，不再连带启动主题、原生模块或完整 agent 运行时；对话里的 KaTeX 在首次出现公式时再加载，冷启动预加载脚本从 5.12 MB 降到 4.85 MB。
+  - EN: Faster subcommand help and on-demand math rendering: `musepi <command> --help` now loads only that command's argument metadata instead of the theme, native addons, or full agent runtime; transcript KaTeX loads on the first formula, shrinking the cold-boot preload script from 5.12 MB to 4.85 MB.
 
 ### 修复
 
