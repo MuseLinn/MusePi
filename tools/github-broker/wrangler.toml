@@ -1,0 +1,11 @@
+name = "musepi-github-broker"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+MUSEPI_GITHUB_APP_SLUG = "musepibot"
+MUSEPI_GITHUB_OIDC_AUDIENCE = "musepi-github-agent"
+
+# Configure secrets via Wrangler (never commit values):
+#   npx wrangler secret put GITHUB_APP_ID
+#   npx wrangler secret put GITHUB_APP_PRIVATE_KEY

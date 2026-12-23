@@ -62,9 +62,17 @@ Without an OIDC token broker, replies and commits use `GITHUB_TOKEN` (authored a
 
 To use a custom GitHub App identity (such as `musepibot[bot]`) and allow bot-opened PRs to trigger CI:
 
-1. Create a GitHub App with `Contents`, `Issues`, and `Pull requests` read/write permissions and install it on the target repositories.
-2. Deploy the stateless Web Crypto broker (`musepi github broker` or the Fetch handler in `packages/coding-agent/src/github/broker.ts`) with `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY`.
-3. Re-generate the workflow with `--token-url <broker-url> --app-slug <slug>`, which adds `id-token: write`. Temporary installation tokens are revoked in `finally` after the run finishes.
+1. Create a GitHub App with `Contents`, `Issues`, and `Pull requests` read/write permissions, switch it to **Public** under **Advanced**, and install it on the target repositories.
+2. Deploy the stateless Web Crypto broker from `tools/github-broker/` (`worker.ts` + `wrangler.toml`) to Cloudflare Workers (or run `musepi github broker`):
+
+   ```bash
+   cd tools/github-broker
+   npx wrangler secret put GITHUB_APP_ID
+   npx wrangler secret put GITHUB_APP_PRIVATE_KEY
+   npx wrangler deploy
+   ```
+
+3. Re-generate the workflow with `--token-url <broker-url>/exchange_github_app_token --app-slug <slug>`, which adds `id-token: write`. Temporary installation tokens are revoked in `finally` after the run finishes.
 
 ## Comparison with OpenCode, Claude Code, and Codex
 

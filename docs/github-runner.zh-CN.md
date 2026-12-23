@@ -63,9 +63,17 @@ scope:
 
 如需显示自定义 GitHub App 身份（如 `musepibot[bot]`）并让 bot 提的 PR 自动触发 CI：
 
-1. 创建具备 `Contents`、`Issues`、`Pull requests` 读写权限的 GitHub App，并安装到目标仓库。
-2. 部署无状态 Web Crypto broker（`musepi github broker` 或复用 `packages/coding-agent/src/github/broker.ts` 的 Fetch handler），配置 `GITHUB_APP_ID` 与 `GITHUB_APP_PRIVATE_KEY`。
-3. 重新生成 workflow 时传 `--token-url <broker-url> --app-slug <slug>`，模板会自动加上 `id-token: write`。临时 installation token 在任务结束后的 `finally` 中自动吊销。
+1. 创建具备 `Contents`、`Issues`、`Pull requests` 读写权限的 GitHub App，在 **Advanced** 中切换为 **Public**，并安装到目标仓库。
+2. 在 `tools/github-broker/`（`worker.ts` + `wrangler.toml`）将无状态 Web Crypto broker 部署到 Cloudflare Workers（或自行运行 `musepi github broker`）：
+
+   ```bash
+   cd tools/github-broker
+   npx wrangler secret put GITHUB_APP_ID
+   npx wrangler secret put GITHUB_APP_PRIVATE_KEY
+   npx wrangler deploy
+   ```
+
+3. 重新生成 workflow 时传 `--token-url <broker-url>/exchange_github_app_token --app-slug <slug>`，模板会自动加上 `id-token: write`。临时 installation token 在任务结束后的 `finally` 中自动吊销。
 
 ## 与 OpenCode、Claude Code、Codex 的对比
 
