@@ -1,6 +1,7 @@
 name = "musepi-github-broker"
 main = "worker.ts"
 compatibility_date = "2026-12-01"
+workers_dev = true
 
 [vars]
 MUSEPI_GITHUB_APP_SLUG = "musepibot"
