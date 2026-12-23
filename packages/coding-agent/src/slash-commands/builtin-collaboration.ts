@@ -15,12 +15,20 @@ import type { SettingPath, SettingValue } from "../config/settings";
 import { settings } from "../config/settings";
 import { parseExportArgs } from "../export/html/args";
 import { shareSession } from "../export/share";
+import {
+	checkoutGithubPrWorktree,
+	formatGithubInstallNextSteps,
+	installGithubWorkflow,
+	parseGithubWorkflowYaml,
+	parsePrNumber,
+} from "../github";
 import { t } from "../i18n/index.js";
 import type { InteractiveModeContext } from "../modes/types";
 import { extractLastCodeBlock, extractLastCommand } from "../modes/utils/copy-targets";
 import { theme } from "../render/theme/theme";
 import { urlHyperlinkAlways } from "../tui";
 import { copyToClipboard } from "../utils/clipboard";
+import { probeRepoOrigin } from "../utils/github-agent-auth";
 import { refreshStatusLine } from "./builtin-modes";
 import { CollabQrCodeComponent } from "./helpers/collab-qrcode";
 import { commandConsumed, errorMessage, parseSubcommand, usage } from "./helpers/parse";
@@ -803,6 +811,82 @@ export const BUILTIN_COLLABORATION_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpe
 			}
 			runtime.ctx.showStatus("Usage: /copy [code|cmd]");
 			runtime.ctx.editor.setText("");
+		},
+	},
+	{
+		name: "github",
+		icon: "share",
+		description: "Set up @musepi GitHub Runner, inspect status, or check out a PR into a worktree",
+		acpDescription: "Manage GitHub @musepi runner and PR worktrees",
+		acpInputHint: "<install|status|pr <number>>",
+		allowArgs: true,
+		subcommands: [
+			{ name: "install", description: "Generate .github/workflows/musepi.yml", usage: "[model]" },
+			{ name: "status", description: "Check .github/workflows/musepi.yml and repo slug" },
+			{ name: "pr", description: "Check out a PR into an isolated local worktree", usage: "<number>" },
+		],
+		handle: async (command, runtime) => {
+			const parts = command.args.trim().split(/\s+/).filter(Boolean);
+			const sub = (parts[0] ?? "status").toLowerCase();
+			if (sub === "status") {
+				const origin = probeRepoOrigin(runtime.cwd);
+				const root = origin.root ?? runtime.cwd;
+				const wfPath = `${root}/.github/workflows/musepi.yml`;
+				const file = Bun.file(wfPath);
+				if (!(await file.exists())) {
+					runtime.output(
+						`No .github/workflows/musepi.yml found (${origin.slug ?? root}). Run /github install to set it up.`,
+					);
+					return;
+				}
+				const parsed = parseGithubWorkflowYaml(await file.text());
+				runtime.output(
+					[
+						`GitHub @musepi Runner: configured${origin.slug ? ` (${origin.slug})` : ""}`,
+						`  Workflow: ${wfPath}`,
+						`  Model:    ${parsed.model ?? "unknown"}`,
+						`  Identity: ${parsed.identityMode === "app" ? `MusePiBot (${parsed.appSlug ?? "musepibot"})` : "built-in GITHUB_TOKEN"}`,
+						`  Secret:   ${parsed.secretName ?? "unknown"}`,
+					].join("\n"),
+				);
+				return;
+			}
+			if (sub === "install") {
+				const model = parts[1];
+				try {
+					const installed = await installGithubWorkflow({
+						cwd: runtime.cwd,
+						model,
+						force: false,
+					});
+					runtime.output(
+						formatGithubInstallNextSteps(installed, {
+							tokenUrl: installed.tokenUrl,
+							appSlug: installed.appSlug,
+						}),
+					);
+				} catch (err) {
+					runtime.output(`GitHub install failed: ${errorMessage(err)}`);
+				}
+				return;
+			}
+			if (sub === "pr") {
+				const prNumber = parsePrNumber(parts[1]);
+				if (prNumber === null) {
+					runtime.output("Usage: /github pr <number>");
+					return;
+				}
+				const result = await checkoutGithubPrWorktree({ cwd: runtime.cwd, number: prNumber });
+				if ("error" in result) {
+					runtime.output(`Failed to check out PR #${prNumber}: ${result.error}`);
+					return;
+				}
+				runtime.output(
+					`${result.reused ? "Reused" : "Checked out"} PR #${result.number}: ${result.title}\n  Worktree: ${result.worktreePath}\n  Branch: ${result.branch}`,
+				);
+				return;
+			}
+			runtime.output("Usage: /github <install [model]|status|pr <number>>");
 		},
 	},
 ];

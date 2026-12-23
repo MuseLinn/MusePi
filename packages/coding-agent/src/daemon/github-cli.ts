@@ -165,6 +165,7 @@ export async function runGh(
 	cwd: string,
 	args: string[],
 	timeoutMs = 15_000,
+	stdinText?: string,
 ): Promise<{ exitCode: number | null; stdout: string; stderr: string }> {
 	const gh = ghPath();
 	if (gh === null) return { exitCode: null, stdout: "", stderr: "gh CLI not installed" };
@@ -175,6 +176,7 @@ export async function runGh(
 	const proc = Bun.spawn({
 		cmd: [gh, ...args],
 		cwd,
+		stdin: stdinText !== undefined ? new Response(stdinText) : undefined,
 		stdout: "pipe",
 		stderr: "pipe",
 		env: account

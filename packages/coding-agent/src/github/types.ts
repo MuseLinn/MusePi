@@ -18,6 +18,11 @@ export type GithubAuthorAssociation =
 
 export const DEFAULT_GITHUB_MENTIONS = ["@musepi", "/musepi"] as const;
 
+export const DEFAULT_GITHUB_INSTALL_MODEL = "opencode-go/muse-ember-1.1";
+export const DEFAULT_GITHUB_APP_SLUG = "musepibot";
+export const DEFAULT_GITHUB_TOKEN_URL =
+	"https://musepi-github-broker.universe-yuan.workers.dev/exchange_github_app_token";
+
 export const DEFAULT_ALLOWED_ASSOCIATIONS: readonly GithubAuthorAssociation[] = [
 	"OWNER",
 	"MEMBER",
@@ -140,6 +145,7 @@ export interface GithubInstallOptions {
 	allowedAssociations?: string[];
 	allowedUsers?: string[];
 	tokenUrl?: string;
+	useGithubToken?: boolean;
 	appSlug?: string;
 	cliCommand?: string;
 	force?: boolean;
@@ -149,7 +155,11 @@ export interface GithubInstallOptions {
 export interface GithubInstallResult {
 	workflowPath: string;
 	repoSlug: string | null;
+	model: string;
 	secretName: string;
+	identityMode: "app" | "github-token";
+	tokenUrl?: string;
+	appSlug?: string;
 	written: boolean;
 	content: string;
 }

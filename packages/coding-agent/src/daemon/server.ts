@@ -4937,6 +4937,15 @@ export class DaemonServer {
 				// 实现归 GitHubService（github.* 面语义不变）。
 				return this.#services.get<GitHubService>("github").repoList(params ?? {});
 			}
+			case "github.runnerStatus": {
+				return this.#services.get<GitHubService>("github").runnerStatus(params ?? {});
+			}
+			case "github.runnerSetup": {
+				return this.#services.get<GitHubService>("github").runnerSetup(params ?? {});
+			}
+			case "github.prCheckoutWorktree": {
+				return this.#services.get<GitHubService>("github").prCheckoutWorktree(params ?? {});
+			}
 			case "github.prChecks": {
 				return this.#services.get<GitHubService>("github").prChecks(params ?? {});
 			}
