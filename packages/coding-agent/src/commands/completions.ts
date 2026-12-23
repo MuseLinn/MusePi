@@ -5,11 +5,10 @@
  * (see `cli/completion-gen.ts`), so it never drifts from the actual CLI surface.
  */
 
-import { APP_NAME, VERSION } from "@musepi/pi-utils";
 import { Args, type CliConfig, Command, type CommandCtor } from "@musepi/pi-utils/cli";
+import { APP_NAME, VERSION } from "@musepi/pi-utils/dirs";
 import { completionsHelp as commandHelp } from "../cli/command-help";
-import { buildSpec, generateCompletion, type Shell } from "../cli/completion-gen";
-import { commands } from "../cli-commands";
+import type { Shell } from "../cli/completion-gen";
 
 /** Entry name of the default command whose flags become top-level completions. */
 const ROOT_COMMAND = "launch";
@@ -17,6 +16,10 @@ const SHELLS = ["bash", "zsh", "fish"] as const;
 
 /** Generate a completion script from the live command registry. */
 export async function generateLiveCompletion(shell: Shell): Promise<string> {
+	const [{ commands }, { buildSpec, generateCompletion }] = await Promise.all([
+		import("../cli-commands"),
+		import("../cli/completion-gen"),
+	]);
 	const loaded = await Promise.all(commands.map(async entry => ({ entry, Cmd: await entry.load() })));
 	const map = new Map<string, CommandCtor>();
 	const aliasMap = new Map<string, readonly string[]>();

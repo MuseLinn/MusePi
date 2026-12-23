@@ -182,6 +182,11 @@ export class EventController {
 	// delta before the snapshot is coalesced away.
 	#pendingMessageUpdate: Extract<AgentSessionEvent, { type: "message_update" }> | undefined = undefined;
 	#messageUpdateTimer: NodeJS.Timeout | undefined = undefined;
+	/** Latest `tool_execution_update` per call, flushed on the same cadence as
+	 *  message updates. Partial bash/task frames are cumulative, so only the
+	 *  newest snapshot needs to rebuild the card. */
+	#pendingToolUpdates = new Map<string, Extract<AgentSessionEvent, { type: "tool_execution_update" }>>();
+	#toolUpdateTimer: NodeJS.Timeout | undefined = undefined;
 	/** Tail of the serialized dispatch chain; see #runSerialized. */
 	#dispatchTail: Promise<void> = Promise.resolve();
 	/** Whether a chained run is currently in flight (awaiting its own awaits). */
@@ -300,6 +305,11 @@ export class EventController {
 			this.#messageUpdateTimer = undefined;
 		}
 		this.#pendingMessageUpdate = undefined;
+		if (this.#toolUpdateTimer) {
+			clearTimeout(this.#toolUpdateTimer);
+			this.#toolUpdateTimer = undefined;
+		}
+		this.#pendingToolUpdates.clear();
 		this.#streamingReveal.stop();
 		this.#toolArgsReveal.stop();
 		this.#setTerminalProgress(false);
@@ -524,8 +534,13 @@ export class EventController {
 				this.#enqueueMessageUpdate(event);
 				return;
 			}
+			if (event.type === "tool_execution_update") {
+				this.#enqueueToolUpdate(event);
+				return;
+			}
 			await this.#runSerialized(async () => {
 				await this.#flushPendingMessageUpdate();
+				await this.#flushPendingToolUpdates();
 				await this.handleEvent(event);
 			});
 		});
@@ -628,6 +643,32 @@ export class EventController {
 		this.#pendingMessageUpdate = undefined;
 		await this.handleEvent(event);
 	}
+
+	#enqueueToolUpdate(event: Extract<AgentSessionEvent, { type: "tool_execution_update" }>): void {
+		this.#pendingToolUpdates.set(event.toolCallId, event);
+		if (this.#toolUpdateTimer) return;
+		this.#toolUpdateTimer = setTimeout(() => {
+			this.#toolUpdateTimer = undefined;
+			void this.#runSerialized(async () => {
+				await this.#flushPendingToolUpdates();
+			}).catch(err => {
+				logger.warn("Tool update flush rejected", {
+					error: err instanceof Error ? err.message : String(err),
+				});
+			});
+		}, EventController.#MESSAGE_UPDATE_COALESCE_MS);
+	}
+
+	async #flushPendingToolUpdates(): Promise<void> {
+		if (this.#toolUpdateTimer) {
+			clearTimeout(this.#toolUpdateTimer);
+			this.#toolUpdateTimer = undefined;
+		}
+		if (this.#pendingToolUpdates.size === 0) return;
+		const pending = [...this.#pendingToolUpdates.values()];
+		this.#pendingToolUpdates.clear();
+		for (const event of pending) await this.handleEvent(event);
+	}
 	/**
 	 * Clear every transcript-anchored/turn-scoped piece of state. Used by the
 	 * session focus proxy when re-pointing the transcript at another session:
@@ -640,6 +681,11 @@ export class EventController {
 			this.#messageUpdateTimer = undefined;
 		}
 		this.#pendingMessageUpdate = undefined;
+		if (this.#toolUpdateTimer) {
+			clearTimeout(this.#toolUpdateTimer);
+			this.#toolUpdateTimer = undefined;
+		}
+		this.#pendingToolUpdates.clear();
 		this.#resetReadGroup();
 		this.#lastVisibleBlockCount = 0;
 		this.#renderedCustomMessages.clear();

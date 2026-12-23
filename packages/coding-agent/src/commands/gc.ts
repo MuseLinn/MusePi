@@ -4,7 +4,7 @@
 
 import { Command, Flags } from "@musepi/pi-utils/cli";
 import { gcHelp as commandHelp } from "../cli/command-help";
-import { collectGcErrors, type GcCommandArgs, runGcCommand } from "../cli/gc-cli";
+import type { GcCommandArgs } from "../cli/gc-cli";
 
 export default class Gc extends Command {
 	static description = commandHelp.description;
@@ -49,6 +49,7 @@ export default class Gc extends Command {
 				tmpSessionRetentionHours: flags["tmp-session-retention-hours"],
 			},
 		};
+		const { collectGcErrors, runGcCommand } = await import("../cli/gc-cli");
 		const result = await runGcCommand(cmd);
 		const errors = collectGcErrors(result);
 		if (errors.length > 0) {

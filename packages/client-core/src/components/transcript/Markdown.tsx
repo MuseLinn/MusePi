@@ -58,7 +58,7 @@ import { useCodeHighlight } from "./highlight-context";
 import { parseInlineRefs } from "./inline-refs";
 import { isLocalImageSrc, localImagePath } from "./local-image.js";
 import { isLocalFilePath } from "./markdown-shared";
-import { displayMathSource, mathExtensions, renderDisplayHtml } from "./math";
+import { displayMathSource, isKatexReady, mathExtensions, preloadKatex, renderDisplayHtml } from "./math";
 import {
 	diagramBlockSource,
 	emitDiagramBlock,
@@ -761,6 +761,17 @@ function TableFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLa
 function MathFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLabels }): ReactNode {
 	const latex = displayMathSource(hash);
 	const Block = markdownBlockDef("math")?.Component;
+	const [, setKatexTick] = useState(0);
+	useEffect(() => {
+		if (isKatexReady()) return;
+		let cancelled = false;
+		void preloadKatex().then(() => {
+			if (!cancelled) setKatexTick(tick => tick + 1);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 	if (latex === undefined || !Block) return null;
 	return (
 		<Block
@@ -906,6 +917,10 @@ export interface StreamingRenderState {
 	 *  streaming on a device, a single commit spent ~41ms of script time. */
 	scannedTo?: number;
 	markers?: InlineMarkerState;
+	fences?: FenceMarkerState;
+	/** Joined HTML of `blocks`, reused so an append concatenates only newly
+	 *  promoted blocks instead of mapping the whole frozen head. */
+	html?: string;
 }
 
 /** Are emphasis, links, inline code and autolinks closed before `s` ends?
@@ -948,8 +963,9 @@ export function inlineMarkerStateBalanced(state: InlineMarkerState): boolean {
 	);
 }
 
-/** Advance `state` over `s` starting at `state.at`. Mutates and returns it. */
-export function advanceInlineMarkers(state: InlineMarkerState, s: string): InlineMarkerState {
+/** Advance `state` over `s` from `state.at` up to `end` (default: `s.length`).
+ *  Mutates and returns it. Never rewinds: a shorter `end` is a no-op. */
+export function advanceInlineMarkers(state: InlineMarkerState, s: string, end: number = s.length): InlineMarkerState {
 	const closeRun = (): void => {
 		if (state.run === 0) return;
 		const top = state.runStack[state.runStack.length - 1];
@@ -957,7 +973,9 @@ export function advanceInlineMarkers(state: InlineMarkerState, s: string): Inlin
 		else state.runStack.push(state.run);
 		state.run = 0;
 	};
-	for (let i = state.at; i < s.length; i++) {
+	const limit = Math.min(end, s.length);
+	if (state.at >= limit) return state;
+	for (let i = state.at; i < limit; i++) {
 		const c = s[i];
 		if (c === "\\") {
 			i++;
@@ -993,8 +1011,59 @@ export function advanceInlineMarkers(state: InlineMarkerState, s: string): Inlin
 				closeRun();
 		}
 	}
-	state.at = s.length;
+	state.at = limit;
 	closeRun();
+	return state;
+}
+
+/** Fence/math balance of a growing prefix. `code`/`math` are 0 or 1. */
+export interface FenceMarkerState {
+	code: number;
+	math: number;
+	at: number;
+}
+
+export function emptyFenceMarkerState(): FenceMarkerState {
+	return { code: 0, math: 0, at: 0 };
+}
+
+export function fenceMarkerStateBalanced(state: FenceMarkerState): boolean {
+	return state.code === 0 && state.math === 0;
+}
+
+/** Advance fence/math toggles from `state.at` up to `end`. Never rewinds past
+ *  a completed toggle. An incomplete opener at the scan edge (` `` `, `~`,
+ *  `$`) is left unconsumed so the next append can still form the fence. */
+export function advanceFenceMarkers(state: FenceMarkerState, s: string, end: number = s.length): FenceMarkerState {
+	const limit = Math.min(end, s.length);
+	if (state.at >= limit) return state;
+	let i = state.at;
+	while (i < limit) {
+		const c = s[i];
+		if (c === "`" || c === "~") {
+			if (i + 2 >= limit) {
+				state.at = i;
+				return state;
+			}
+			if (s[i + 1] === c && s[i + 2] === c) {
+				state.code = state.code === 0 ? 1 : 0;
+				i += 3;
+				continue;
+			}
+		} else if (c === "$") {
+			if (i + 1 >= limit) {
+				state.at = i;
+				return state;
+			}
+			if (s[i + 1] === "$") {
+				state.math = state.math === 0 ? 1 : 0;
+				i += 2;
+				continue;
+			}
+		}
+		i += 1;
+	}
+	state.at = limit;
 	return state;
 }
 
@@ -1063,19 +1132,60 @@ function streamingBoundaryAt(
 	text: string,
 	i: number,
 	markers?: InlineMarkerState,
+	fences?: FenceMarkerState,
 ): { end: number; weak: boolean } | null {
 	if (text[i] !== NEWLINE) return null;
 	if (text[i + 1] === NEWLINE) {
-		if (!fencesBalanced(text.slice(0, i + 2))) return null;
+		if (fences ? !fenceMarkerStateBalanced(fences) : !fencesBalanced(text.slice(0, i + 2))) return null;
 		return { end: i + 2, weak: false };
 	}
 	const prefix = text.slice(0, i + 1);
-	if (!fencesBalanced(prefix)) return null;
+	if (fences ? !fenceMarkerStateBalanced(fences) : !fencesBalanced(prefix)) return null;
 	// A caller scanning a growing tail passes the state it already advanced, so
 	// the inline-balance question is an O(1) read rather than a rescan of the
 	// whole prefix.
 	if (markers ? !inlineMarkerStateBalanced(markers) : !inlineMarkersBalanced(prefix)) return null;
 	return { end: i + 1, weak: true };
+}
+
+/** Promote every newly completed streaming block in `text`, resuming marker
+ *  scans from `markers.at` / `fences.at`. Only newlines at or after the
+ *  resume offset are considered: balance at an earlier newline is a property
+ *  of that prefix and cannot change when later tokens arrive. */
+function promoteStreamingBlocks(
+	text: string,
+	blocks: Array<{ start: number; end: number; html: string; weak?: boolean }>,
+	tailStart: number,
+	markers: InlineMarkerState,
+	fences: FenceMarkerState,
+	uiSettled: boolean,
+	uiRepair: boolean,
+	allowHtml: boolean,
+	html: string,
+): { html: string; tailStart: number } {
+	const resume = Math.max(tailStart, markers.at, fences.at);
+	for (let i = resume; i < text.length; i++) {
+		if (text[i] !== NEWLINE) continue;
+		const blank = text[i + 1] === NEWLINE;
+		const cutEnd = blank ? i + 2 : i + 1;
+		advanceFenceMarkers(fences, text, cutEnd);
+		advanceInlineMarkers(markers, text, cutEnd);
+		const b = streamingBoundaryAt(text, i, markers, fences);
+		if (b === null) continue;
+		const blockHtml = parseMarkdown(text.slice(tailStart, b.end), uiSettled, uiRepair, allowHtml);
+		blocks.push({
+			start: tailStart,
+			end: b.end,
+			weak: b.weak,
+			html: blockHtml,
+		});
+		html += blockHtml;
+		tailStart = b.end;
+		if (blank) i += 1;
+	}
+	advanceFenceMarkers(fences, text);
+	advanceInlineMarkers(markers, text);
+	return { html, tailStart };
 }
 
 /** Parse one markdown region with the ui-fence state that belongs to this
@@ -1175,37 +1285,49 @@ export function renderStreamingMarkdown(
 			// re-appends when the cut moves past its own prefix, so promoted
 			// text is not re-animated.
 			const blocks = prev.blocks;
-			let tailStart = prev.tailStart ?? 0;
-			// Resume the boundary scan instead of restarting it. `streamingBoundaryAt`
-			// re-derives fence/inline balance by scanning `text.slice(0, i)` at every
-			// newline, so a tail with N lines cost O(N^2) per append. The marker state
-			// carries the scan forward, so only the new delta is read.
+			const tailStart = prev.tailStart ?? 0;
+			// Resume the boundary scan from the previous offset. Rechecking
+			// newlines already inside the tail rewound marker counts onto a
+			// later prefix and could cut through still-open emphasis; it also
+			// re-walked the whole tail on every token.
 			const markers = prev.markers
 				? { ...prev.markers, runStack: [...prev.markers.runStack] }
 				: emptyInlineMarkerState();
-			if (markers.at < tailStart || markers.at > text.length) {
+			const fences = prev.fences ? { ...prev.fences } : emptyFenceMarkerState();
+			if (!prev.markers || markers.at > text.length) {
 				Object.assign(markers, emptyInlineMarkerState());
-				markers.at = tailStart;
+				advanceInlineMarkers(markers, text, tailStart);
 			}
-			for (let i = tailStart; i < text.length; i++) {
-				if (text[i] !== "\n") continue;
-				advanceInlineMarkers(markers, text.slice(0, i + 1));
-				const b = streamingBoundaryAt(text, i, markers);
-				if (b === null) continue;
-				blocks.push({
-					start: tailStart,
-					end: b.end,
-					weak: b.weak,
-					html: parseMarkdown(text.slice(tailStart, b.end), uiSettled, uiRepair, allowHtml),
-				});
-				tailStart = b.end;
-				if (!b.weak) i += 1; // skip the second \n of a blank-line cut
+			if (!prev.fences || fences.at > text.length) {
+				Object.assign(fences, emptyFenceMarkerState());
+				advanceFenceMarkers(fences, text, tailStart);
 			}
-			advanceInlineMarkers(markers, text);
+			const promoted = promoteStreamingBlocks(
+				text,
+				blocks,
+				tailStart,
+				markers,
+				fences,
+				uiSettled,
+				uiRepair,
+				allowHtml,
+				prev.html ?? blocks.map(b => b.html).join(""),
+			);
 			return {
-				html: blocks.map(b => b.html).join(""),
-				tail: text.slice(tailStart),
-				state: { text, blocks, tailStart, uiSettled, uiRepair, allowHtml, scannedTo: text.length, markers },
+				html: promoted.html,
+				tail: text.slice(promoted.tailStart),
+				state: {
+					text,
+					blocks,
+					tailStart: promoted.tailStart,
+					uiSettled,
+					uiRepair,
+					allowHtml,
+					scannedTo: text.length,
+					markers,
+					fences,
+					html: promoted.html,
+				},
 			};
 		}
 		// First streaming frame / non-append growth: parse once, split into
@@ -1214,23 +1336,24 @@ export function renderStreamingMarkdown(
 		// tail — returned raw, same as the incremental path, so an open fence
 		// never snaps into a code block on the very first frame.
 		const blocks: Array<{ start: number; end: number; html: string; weak?: boolean }> = [];
-		let from = 0;
-		for (let i = 0; i < text.length; i++) {
-			const b = streamingBoundaryAt(text, i);
-			if (b === null) continue;
-			blocks.push({
-				start: from,
-				end: b.end,
-				weak: b.weak,
-				html: parseMarkdown(text.slice(from, b.end), uiSettled, uiRepair, allowHtml),
-			});
-			from = b.end;
-			if (!b.weak) i += 1;
-		}
+		const markers = emptyInlineMarkerState();
+		const fences = emptyFenceMarkerState();
+		const promoted = promoteStreamingBlocks(text, blocks, 0, markers, fences, uiSettled, uiRepair, allowHtml, "");
 		return {
-			html: blocks.map(b => b.html).join(""),
-			tail: text.slice(from),
-			state: { text, blocks, tailStart: from, uiSettled, uiRepair, allowHtml },
+			html: promoted.html,
+			tail: text.slice(promoted.tailStart),
+			state: {
+				text,
+				blocks,
+				tailStart: promoted.tailStart,
+				uiSettled,
+				uiRepair,
+				allowHtml,
+				scannedTo: text.length,
+				markers,
+				fences,
+				html: promoted.html,
+			},
 		};
 	} catch {
 		return { html: "", tail: text, state: null };
@@ -1446,6 +1569,7 @@ export const Markdown = memo(function Markdown({
 	// "展开完整消息" swaps to the full text; the cap only kicks in past
 	// the threshold so normal messages render exactly as before.
 	const [longExpanded, setLongExpanded] = useState(false);
+	const [katexReady, setKatexReady] = useState(isKatexReady);
 	const [hoveredImg, setHoveredImg] = useState<{ item: ImageActionItem; top: number; right: number } | null>(null);
 	const imgMenuOpenRef = useRef(false);
 	const hideImgTimerRef = useRef<number | null>(null);
@@ -1463,6 +1587,17 @@ export const Markdown = memo(function Markdown({
 		}, 140);
 	}, [cancelHideImg]);
 	useEffect(() => cancelHideImg, [cancelHideImg]);
+	useEffect(() => {
+		if (katexReady) return;
+		if (!/\$|\\\(|\\\[/.test(fullText)) return;
+		let cancelled = false;
+		void preloadKatex().then(() => {
+			if (!cancelled) setKatexReady(true);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [fullText, katexReady]);
 	useEffect(() => {
 		if (!hoveredImg) return;
 		const onScroll = (): void => {

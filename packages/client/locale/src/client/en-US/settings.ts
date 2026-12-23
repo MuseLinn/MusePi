@@ -539,6 +539,8 @@ export const settings = {
 	"settings.roleModelsDescription":
 		"Preset models for roles such as default and advisor; new sessions pick automatically per role (aligned with the /model command)",
 	"settings.basicSettings": "Basic settings",
+	"settings.conversationSettings": "Conversation",
+	"settings.workspaceSettings": "Workspace",
 	"settings.tasksSubagents": "Tasks & subagents",
 	"settings.tasksSubagentsSettings":
 		"Task mode, subagent parameters, isolation, and commands/skills (same source as the terminal settings panel)",

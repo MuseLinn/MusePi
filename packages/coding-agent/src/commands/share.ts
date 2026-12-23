@@ -7,14 +7,9 @@
  * `share.redactSecrets`.
  */
 
-import { getAgentDir } from "@musepi/pi-utils";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
+import { getAgentDir } from "@musepi/pi-utils/dirs";
 import { shareHelp as commandHelp } from "../cli/command-help";
-import { Settings } from "../config/settings";
-import { shareSession } from "../export/share";
-import { buildSecretObfuscator } from "../secrets";
-import { resolveResumableSession } from "../session/session-listing";
-import { SessionManager } from "../session/session-manager";
 
 export default class Share extends Command {
 	static description = commandHelp.description;
@@ -33,6 +28,19 @@ export default class Share extends Command {
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Share);
+		const [
+			{ Settings },
+			{ shareSession },
+			{ buildSecretObfuscator },
+			{ resolveResumableSession },
+			{ SessionManager },
+		] = await Promise.all([
+			import("../config/settings"),
+			import("../export/share"),
+			import("../secrets"),
+			import("../session/session-listing"),
+			import("../session/session-manager"),
+		]);
 
 		const sessionArg = args.session ?? "";
 		let sessionPath = sessionArg;

@@ -100,7 +100,42 @@ function shrinkWalk(value: unknown, stringCap: number, arrayLimit: number): unkn
  * only string leaves and array tails change; discriminator fields, ids, and
  * other small metadata pass through untouched.
  */
+/** Sum of string and key lengths. JSON can expand a code unit to `\uXXXX`
+ *  (6 bytes), so a total under `MAX/6` is safely below the replication cap
+ *  without paying `JSON.stringify` on every streaming `message_update`. */
+function replicationCharCount(value: unknown, cap: number): number {
+	const walk = (node: unknown): number => {
+		if (node === null || node === undefined) return 0;
+		switch (typeof node) {
+			case "string":
+				return node.length;
+			case "object": {
+				if (Array.isArray(node)) {
+					let total = 0;
+					for (const item of node) {
+						total += walk(item);
+						if (total > cap) return total;
+					}
+					return total;
+				}
+				let total = 0;
+				for (const key in node as Record<string, unknown>) {
+					total += key.length + walk((node as Record<string, unknown>)[key]);
+					if (total > cap) return total;
+				}
+				return total;
+			}
+			default:
+				return 0;
+		}
+	};
+	return walk(value);
+}
+
+const SHRINK_STRINGIFY_SKIP_CHARS = Math.floor(MAX_REPLICATED_PAYLOAD_BYTES / 6);
+
 export function shrinkForReplication<T>(value: T): T {
+	if (replicationCharCount(value, SHRINK_STRINGIFY_SKIP_CHARS) <= SHRINK_STRINGIFY_SKIP_CHARS) return value;
 	if (JSON.stringify(value).length <= MAX_REPLICATED_PAYLOAD_BYTES) return value;
 	let shrunk: unknown = value;
 	for (const pass of SHRINK_PASSES) {

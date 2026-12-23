@@ -6,11 +6,8 @@
 
 import * as os from "node:os";
 import * as path from "node:path";
-import { getAgentDir } from "@musepi/pi-utils";
 import { Command } from "@musepi/pi-utils/cli";
-import { AssemblyManifestError, assemblySessionState, filterExtensionPaths } from "../assembly/index.ts";
-import { loadAssemblyManifest } from "../assembly/manifest.ts";
-import { discoverSessionExtensionPaths } from "../sdk.ts";
+import { getAgentDir } from "@musepi/pi-utils/dirs";
 
 export default class Index extends Command {
 	static description = "Inspect the musepi assembly manifest and surface configuration";
@@ -41,9 +38,11 @@ export default class Index extends Command {
 		let manifest: import("../assembly/types.ts").AssemblyManifest | null = null;
 		let manifestPath: string | null = null;
 		try {
+			const { loadAssemblyManifest } = await import("../assembly/manifest.ts");
 			manifest = await loadAssemblyManifest(cwd, home);
 			manifestPath = manifest ? this.findManifestPath(cwd, home) : null;
 		} catch (err) {
+			const { AssemblyManifestError } = await import("../assembly/index.ts");
 			const msg = err instanceof AssemblyManifestError ? err.message : String(err);
 			process.stderr.write(`[assembly] manifest parse error: ${msg}\n`);
 			process.exitCode = 1;
@@ -65,6 +64,7 @@ export default class Index extends Command {
 			lines.push("no manifest — all extensions unmanaged (soft-fail)");
 		}
 
+		const { assemblySessionState } = await import("../assembly/index.ts");
 		const existing = assemblySessionState.lastVerify;
 		if (existing) {
 			const nFatal = existing.fatalIssues.length;
@@ -79,8 +79,10 @@ export default class Index extends Command {
 	private async cmdVerify(cwd: string, home: string): Promise<void> {
 		let manifest: import("../assembly/types.ts").AssemblyManifest | null = null;
 		try {
+			const { loadAssemblyManifest } = await import("../assembly/manifest.ts");
 			manifest = await loadAssemblyManifest(cwd, home);
 		} catch (err) {
+			const { AssemblyManifestError } = await import("../assembly/index.ts");
 			const msg = err instanceof AssemblyManifestError ? err.message : String(err);
 			process.stderr.write(`[assembly] manifest parse error: ${msg}\n`);
 			process.exitCode = 1;
@@ -90,6 +92,8 @@ export default class Index extends Command {
 		// Discover current extension paths to validate manifest selectors.
 		const { Settings: S } = await import("../config/settings.ts");
 		const resolved = await S.init({ cwd, agentDir: getAgentDir() });
+		const { discoverSessionExtensionPaths } = await import("../sdk.ts");
+		const { filterExtensionPaths } = await import("../assembly/index.ts");
 		const paths = await discoverSessionExtensionPaths({}, cwd, resolved);
 		const filtered = filterExtensionPaths(paths, manifest, resolved);
 		const removed = new Set(paths.filter(p => !filtered.includes(p)));

@@ -2,11 +2,9 @@
  * Test grep tool.
  */
 
-import { GrepOutputMode } from "@musepi/pi-natives";
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { grepHelp as commandHelp } from "../cli/command-help";
-import { type GrepCommandArgs, runGrepCommand } from "../cli/grep-cli";
-import { initTheme } from "../render/theme/theme";
+import type { GrepCommandArgs } from "../cli/grep-cli";
 
 export default class Grep extends Command {
 	static description = commandHelp.description;
@@ -26,6 +24,7 @@ export default class Grep extends Command {
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Grep);
+		const { GrepOutputMode } = await import("@musepi/pi-natives");
 
 		const mode: GrepCommandArgs["mode"] = flags.count
 			? GrepOutputMode.Count
@@ -43,6 +42,10 @@ export default class Grep extends Command {
 			gitignore: !flags["no-gitignore"],
 		};
 
+		const [{ initTheme }, { runGrepCommand }] = await Promise.all([
+			import("../render/theme/theme"),
+			import("../cli/grep-cli"),
+		]);
 		await initTheme();
 		await runGrepCommand(cmd);
 	}

@@ -8,10 +8,10 @@
  * first field. The import surface is kept deliberately narrow so a TAB press
  * doesn't pay for the full agent boot.
  */
-import { type GeneratedProvider, getBundledModels, getBundledProviders } from "@musepi/pi-catalog/models";
+
+import type { GeneratedProvider } from "@musepi/pi-catalog/models";
 import { Command } from "@musepi/pi-utils/cli";
 import { completeHelp as commandHelp } from "../cli/command-help";
-import { SessionManager } from "../session/session-manager";
 
 export default class Complete extends Command {
 	static hidden = commandHelp.hidden;
@@ -22,7 +22,7 @@ export default class Complete extends Command {
 		const kind = argv[0];
 		const prefix = argv.length > 1 ? argv[argv.length - 1] : "";
 		if (kind === "models") {
-			completeModels(prefix);
+			await completeModels(prefix);
 		} else if (kind === "sessions") {
 			await completeSessions(prefix);
 		}
@@ -34,7 +34,8 @@ function clean(text: string): string {
 	return text.replace(/[\t\r\n]+/g, " ").trim();
 }
 
-function completeModels(prefix: string): void {
+async function completeModels(prefix: string): Promise<void> {
+	const { getBundledModels, getBundledProviders } = await import("@musepi/pi-catalog/models");
 	const needle = prefix.toLowerCase();
 	const seen = new Set<string>();
 	const lines: string[] = [];
@@ -56,6 +57,7 @@ function completeModels(prefix: string): void {
 }
 
 async function completeSessions(prefix: string): Promise<void> {
+	const { SessionManager } = await import("../session/session-manager");
 	const sessions = await SessionManager.list(process.cwd());
 	const lines: string[] = [];
 	for (const session of sessions) {

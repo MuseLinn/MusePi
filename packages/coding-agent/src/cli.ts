@@ -32,9 +32,7 @@ import { interceptUnhandledRejections } from "@musepi/pi-utils/postmortem";
 import { setProcessName } from "@musepi/pi-utils/process-name";
 import { declareWorkerHostEntry, installWorkerInbox, isWorkerHostSelector } from "@musepi/pi-utils/worker-host";
 import { BLOB_BROKER_WORKER_ARG } from "./blob-broker/protocol";
-import { installProfileAlias, resolveProfileAliasCommandFromProcess } from "./cli/profile-alias";
 import { extractProfileFlags } from "./cli/profile-bootstrap";
-import { startJsEvalProcess } from "./eval/js/process-entry";
 import type { WorkerInbound as JsWorkerInbound, WorkerOutbound as JsWorkerOutbound } from "./eval/js/worker-protocol";
 import { DAEMON_BROKER_WORKER_ARG } from "./launch/protocol";
 import { TERMINAL_OUTPUT_WORKER_ARG } from "./launch/terminal-output-worker-protocol";
@@ -214,11 +212,10 @@ async function runWorkerEntrypoint(arg: string | undefined): Promise<boolean> {
 		return true;
 	}
 	if (arg === JS_EVAL_PROCESS_ARG) {
-		// The bootstrap-safe interceptor seam is linked statically so this selector
-		// cannot load profile-scoped environment state after dispatch has begun.
 		// The JS evaluator forwards user-controlled payloads (tool-call args,
 		// display outputs); a non-serializable one must fail that cell, not
 		// SIGKILL the kernel and erase the eval session's state.
+		const { startJsEvalProcess } = await import("./eval/js/process-entry");
 		await runIpcSubprocessWorker<JsWorkerInbound, JsWorkerOutbound>(
 			transport => startJsEvalProcess(transport, interceptUnhandledRejections),
 			{ rethrowConnectedSendErrors: true },
@@ -423,6 +420,7 @@ export async function runCli(argv: string[]): Promise<void> {
 			if (!profile) {
 				throw new Error("--alias requires --profile <name> or MUSEPI_HOME");
 			}
+			const { installProfileAlias, resolveProfileAliasCommandFromProcess } = await import("./cli/profile-alias");
 			const result = await installProfileAlias({
 				profile,
 				aliasName: extracted.aliasName,
@@ -471,11 +469,17 @@ export async function runCli(argv: string[]): Promise<void> {
 		await runSmokeTest();
 		return;
 	}
+	// `--version` prints before the command table and CLI runner load. Profile
+	// bootstrap has already validated `--home` / `MUSEPI_HOME`.
+	if (resolvedArgv[0] === "--version" || resolvedArgv[0] === "-v") {
+		process.stdout.write(`${APP_NAME}/${process.env.MUSEPI_VERSION ?? VERSION}\n`);
+		return;
+	}
 	const [{ run }, { commands, resolveCliArgv }] = await Promise.all([
 		import("@musepi/pi-utils/cli"),
 		import("./cli-commands"),
 	]);
-	// --help and --version are handled by run() directly, don't rewrite those.
+	// --help is handled by run() directly, don't rewrite those.
 	// Everything else that isn't a known subcommand routes to "launch".
 	const resolved = resolveCliArgv(resolvedArgv);
 	if ("error" in resolved) {

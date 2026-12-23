@@ -4,8 +4,7 @@
 
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { pluginHelp as commandHelp } from "../cli/command-help";
-import { type PluginAction, type PluginCommandArgs, runPluginCommand } from "../cli/plugin-cli";
-import { initTheme } from "../render/theme/theme";
+import type { PluginAction, PluginCommandArgs } from "../cli/plugin-cli";
 
 const ACTIONS: PluginAction[] = [
 	"install",
@@ -76,6 +75,10 @@ export default class Plugin extends Command {
 			},
 		};
 
+		const [{ initTheme }, { runPluginCommand }] = await Promise.all([
+			import("../render/theme/theme"),
+			import("../cli/plugin-cli"),
+		]);
 		await initTheme();
 		await runPluginCommand(cmd);
 	}

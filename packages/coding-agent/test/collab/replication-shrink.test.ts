@@ -279,6 +279,18 @@ describe("shrinkForReplication (#3740 review)", () => {
 		expect(shrinkForReplication(small)).toBe(small);
 	});
 
+	it("passes a growing streaming message_update through by reference", () => {
+		const event = {
+			type: "message_update",
+			message: {
+				role: "assistant",
+				content: [{ type: "text", text: "token ".repeat(400) }],
+				timestamp: 1,
+			},
+		};
+		expect(shrinkForReplication(event)).toBe(event);
+	});
+
 	it("clamps a single giant string under the cap with an elision marker", () => {
 		const giant = { content: "x".repeat(5 * 1024 * 1024) };
 		const shrunk = shrinkForReplication(giant);

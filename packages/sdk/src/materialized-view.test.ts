@@ -454,6 +454,23 @@ describe("MaterializedView structureRev / snapshot reference suppression (P1-12)
 		expect(snap.entries.map(e => e.id).join(",")).toBe("user:1000,user:2000");
 	});
 
+	test("content upsert after prepend still replaces the shifted entry", () => {
+		const view = MaterializedView.replay("s1", "/tmp", []);
+		view.apply(userMsg(1000, "live"));
+		view.prependEntries(oldEntries(["old-1"], 1));
+		view.apply({
+			type: "message_update",
+			message: { role: "user", content: "live-2", timestamp: 1000 },
+		} as AgentEvent);
+		const snap = view.snapshot();
+		expect(snap.entries).toHaveLength(2);
+		const live = snap.entries[1];
+		expect(live?.type).toBe("message");
+		if (live?.type === "message") {
+			expect((live.message as { content?: unknown }).content).toBe("live-2");
+		}
+	});
+
 	test("prependEntries bumps both revisions (list shape changed)", () => {
 		const view = MaterializedView.replay("s1", "/tmp", []);
 		view.apply(userMsg(1000));

@@ -1,6 +1,6 @@
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { tinyModelsHelp as commandHelp } from "../cli/command-help";
-import { runTinyModelsCommand, type TinyModelsAction, type TinyModelsCommandArgs } from "../cli/tiny-models-cli";
+import type { TinyModelsAction, TinyModelsCommandArgs } from "../cli/tiny-models-cli";
 
 const ACTIONS: TinyModelsAction[] = ["download", "list"];
 
@@ -31,6 +31,7 @@ export default class TinyModels extends Command {
 				json: flags.json,
 			},
 		};
+		const { runTinyModelsCommand } = await import("../cli/tiny-models-cli");
 		await runTinyModelsCommand(command);
 	}
 }

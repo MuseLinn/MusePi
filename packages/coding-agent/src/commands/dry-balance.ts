@@ -1,6 +1,5 @@
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { dryBalanceHelp as commandHelp } from "../cli/command-help";
-import { runDryBalanceCommand } from "../cli/dry-balance-cli";
 
 export default class DryBalance extends Command {
 	static description = commandHelp.description;
@@ -29,6 +28,7 @@ export default class DryBalance extends Command {
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(DryBalance);
+		const { runDryBalanceCommand } = await import("../cli/dry-balance-cli");
 		await runDryBalanceCommand({
 			model: args.model,
 			flags: {

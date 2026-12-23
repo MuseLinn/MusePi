@@ -2,7 +2,9 @@
 
 import { Args, Command, Flags } from "@musepi/pi-utils/cli";
 import { imagesHelp as commandHelp } from "../cli/command-help";
-import { IMAGES_ACTIONS, type ImagesAction, type ImagesCommandArgs, runImagesCommand } from "../cli/images-cli";
+import type { ImagesAction, ImagesCommandArgs } from "../cli/images-cli";
+
+const IMAGES_ACTIONS = ["status", "doctor", "probe", "purge"] as const;
 
 export default class Images extends Command {
 	static description = commandHelp.description;
@@ -42,6 +44,7 @@ export default class Images extends Command {
 				timeout: flags.timeout,
 			},
 		};
+		const { runImagesCommand } = await import("../cli/images-cli");
 		const result = await runImagesCommand(command);
 		if (result.exitCode !== 0) process.exitCode = result.exitCode;
 	}

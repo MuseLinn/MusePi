@@ -4,8 +4,7 @@
 
 import { Args, Command } from "@musepi/pi-utils/cli";
 import { readHelp as commandHelp } from "../cli/command-help";
-import { type ReadCommandArgs, runReadCommand } from "../cli/read-cli";
-import { initTheme } from "../render/theme/theme";
+import type { ReadCommandArgs } from "../cli/read-cli";
 
 export default class Read extends Command {
 	static description = commandHelp.description;
@@ -33,6 +32,10 @@ export default class Read extends Command {
 		const cmd: ReadCommandArgs = {
 			path: args.path ?? "",
 		};
+		const [{ initTheme }, { runReadCommand }] = await Promise.all([
+			import("../render/theme/theme"),
+			import("../cli/read-cli"),
+		]);
 		await initTheme();
 		await runReadCommand(cmd);
 	}
