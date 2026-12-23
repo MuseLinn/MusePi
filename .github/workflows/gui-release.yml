@@ -117,6 +117,11 @@ jobs:
            working-directory: packages/coding-agent
            run: bun run build
 
+         - name: Build peer web client (client-core)
+           if: matrix.builder == 'mac' || matrix.builder == 'linux' || matrix.builder == 'win'
+           working-directory: packages/client-core
+           run: bun run build
+
          - name: Stage daemon binary and bundled plugins into GUI vendor
            if: matrix.builder == 'mac' || matrix.builder == 'linux' || matrix.builder == 'win'
            run: |
