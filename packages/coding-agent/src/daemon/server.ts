@@ -2140,16 +2140,11 @@ export class DaemonServer {
 		}
 	}
 
-	/** The LAN address a phone should dial. The pair endpoint binds 0.0.0.0, so
-	 *  the reachable identity is one of this machine's IPv4 addresses; the first
-	 *  non-internal one is the usual Wi-Fi/Ethernet address. */
+	/** The LAN address a phone should dial. Reuses `findLanIpv4()` so virtual
+	 *  adapters (Hyper-V/WSL/Docker/TUN) and benchmark ranges (198.18.0.0/15)
+	 *  never shadow the real Wi-Fi/Ethernet address. */
 	#pairLanHost(): string | null {
-		for (const addresses of Object.values(os.networkInterfaces())) {
-			for (const address of addresses ?? []) {
-				if (address.family === "IPv4" && !address.internal) return address.address;
-			}
-		}
-		return null;
+		return findLanIpv4();
 	}
 
 	/**
