@@ -1035,4 +1035,20 @@ describe("PrCenter issue workspace", () => {
 		expect(host.querySelector(".gui-pr-ai-summary-body")?.textContent).toContain("TL;DR");
 		expect(calls.filter(call => call.method === "github.summary").length).toBe(1);
 	});
+
+	test("a long issue list mounts only the visible window", async () => {
+		const issues = Array.from({ length: 80 }, (_, index) => issue(index + 1));
+		const rpc = {
+			request: (method: string) => {
+				if (method === "github.issues") return Promise.resolve({ issues });
+				if (method === "github.issueView") return Promise.resolve({ issue: issues[0] });
+				return Promise.resolve({});
+			},
+		} as unknown as RpcClient;
+		await render(rpc);
+		const titles = [...host.querySelectorAll(".gui-pr-list-title")].map(node => node.textContent);
+		expect(titles.includes("Issue 1")).toBe(true);
+		expect(titles.includes("Issue 80")).toBe(false);
+		expect(titles.length).toBeLessThan(40);
+	});
 });

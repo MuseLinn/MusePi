@@ -19,6 +19,10 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 - **分支列表、提交身份与切换分支不再卡住守护进程**：`git.branches`、`git.identity`、`git.checkout` 以及提交前读取本地身份改为异步 git 调用，侧栏与设置页在慢磁盘或网络文件系统上刷新时，其它会话的 RPC 仍能继续处理。git 读/写完成后立即清掉超时杀进程计时器，避免短时间内堆积大量空转定时器。
   - EN: Branch lists, commit identity, and branch switches no longer stall the daemon: `git.branches`, `git.identity`, `git.checkout`, and the local identity reads before commit now spawn git asynchronously, so other sessions keep handling RPCs while the sidebar or Git settings refresh on a slow disk or network filesystem. Kill-guard timers are cleared as soon as each git process exits, so a burst of git RPCs no longer leaves a pile of idle timeouts.
+- **长列表只挂载可见窗口**：PR/议题看板、工作区变更列表和对端文件树在条目很多时只渲染视口附近的行，滚动时再补上后续行，避免一次挂上成百上千个节点。
+  - EN: Long lists mount only the visible window: the PR/issue board, workspace changes list, and peer file tree render the rows near the viewport and fill in later rows while scrolling, so a large board no longer mounts hundreds of nodes at once.
+- **回合差异快照一次读完全部变更文件**：整树对比改为对每个修订跑一次 `git cat-file --batch`，不再为每个文件单独 `git show`。
+  - EN: Turn diff snapshots read every changed blob in one `git cat-file --batch` per revision, instead of spawning `git show` once per file.
 
 ## [0.8.5-beta.2] - 2026-12-23
 
