@@ -32,6 +32,10 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: IM channel inbound dedupe, self-echo drop, and credential file mode: a redelivered `message_id` no longer starts a second turn; `fromSelf` messages no longer enter command routing; the WeChat adapter now forwards `messageId`/`senderId` to the handler; Telegram start validates the token with `getMe` and no longer reports connected on failure; Discord JSON sends retry HTTP 429 using `retry_after`; Feishu inbound images download through the message-resource API; `channels.json` and `channel-bindings.json` are written mode `0600`.
 - **华为负一屏改为官方生产推送协议并标明仅推送**：默认地址改为 `hiboard-claw-drcn.ai.dbankcloud.cn` 的 today-task 上传接口，鉴权改为请求体里的 `authCode`，不再默认打到 `hwcloudtest.cn` 测试域，也不再要求旧的 `apiKey`/`uid` 请求头；渠道元数据将该通道标为单向推送，而不是双向聊天。
   - EN: Huawei Today now uses the official production push protocol and is marked push-only: the default URL is the today-task upload endpoint on `hiboard-claw-drcn.ai.dbankcloud.cn`, auth is the `authCode` in the JSON body, the `hwcloudtest.cn` test host is no longer the default, legacy `apiKey`/`uid` headers are gone, and channel metadata labels the adapter as one-way push rather than bidirectional chat.
+### 改进
+
+- **设置导航按用途分组，窄栏搜索也能命中具体设置项**：设置侧栏从「基础设置」一长列改为基础 / 对话 / 工作区 / Agent 能力 / 数据与统计五组，模型与供应商归入 Agent 能力；窗口变窄后的搜索浮层与宽栏搜索共用同一套 schema 行匹配，点选后仍打开所属页面并定位到该行。
+  - EN: Settings nav grouped by purpose, and the narrow-rail search now hits individual settings: the settings sidebar splits the former long Basic list into Basics / Conversation / Workspace / Agent capabilities / Data & statistics, with Models & providers under Agent capabilities; the collapsed search popup uses the same schema-row matching as the wide nav, and choosing a hit still opens the owning page and scrolls to that row.
 
 ## [0.8.5-beta.3] - 2026-12-23
 
