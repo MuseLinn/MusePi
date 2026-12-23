@@ -1,18 +1,31 @@
 import type { ChannelAccess } from "./access";
 import type { ChannelHost, ChannelIncomingMeta } from "./types";
 
+/** Originating IM channel metadata forwarded alongside inbound prompts. */
+export interface ChannelMessageOrigin {
+	kind: string;
+	chatType?: "dm" | "group";
+	senderName?: string;
+	senderId?: string;
+}
+
 /** Session operations the daemon injects into the command handler. */
 export interface ChannelOps {
 	listSessions(): Promise<{ id: string; title: string }[]>;
 	/** Start a new session, optionally with an opening prompt and originating channel kind. */
-	startSession(prompt?: string, kind?: string): Promise<string>;
+	startSession(prompt?: string, kind?: string, origin?: ChannelMessageOrigin): Promise<string>;
 	/** Optional: when a channel is owned by a specific bot role, resolve that bot's
 	 *  existing active session so unbound IM messages land directly in the bot's thread. */
 	resolveBotSession?(kind: string): Promise<string | null>;
 	stopSession(id: string): Promise<void>;
 	currentSessionId(): string | null;
 	/** Send a plain prompt to a live session (images = base64 attachments). */
-	sendPrompt(sessionId: string, text: string, images?: { data: string; mimeType: string }[]): Promise<void>;
+	sendPrompt(
+		sessionId: string,
+		text: string,
+		images?: { data: string; mimeType: string }[],
+		origin?: ChannelMessageOrigin,
+	): Promise<void>;
 	/** Native "typing…" indicator toward every peer bound to this session
 	 *  (no-op for adapters without one). The daemon stops it when the agent
 	 *  reply is pushed back (server #pushChannelReplies). */
@@ -298,6 +311,12 @@ export class ChannelCommandHandler implements ChannelHost {
 		// Plain message (optionally with image attachments) → bound session;
 		// unbound senders get a fresh session bound automatically (Telegram-DM
 		// parity) instead of a dead end telling them to learn /commands first.
+		const origin: ChannelMessageOrigin = {
+			kind,
+			chatType: meta?.chatType ?? "dm",
+			...(meta?.senderName ? { senderName: meta.senderName } : {}),
+			...(meta?.senderId ? { senderId: meta.senderId } : { senderId: from }),
+		};
 		const sessionId = this.#binding.get(peerKey);
 		if (sessionId) {
 			const pending = this.#pendingApprovals.get(sessionId);
@@ -324,7 +343,7 @@ export class ChannelCommandHandler implements ChannelHost {
 				}
 			}
 			this.#ops.startTyping?.(sessionId);
-			await this.#ops.sendPrompt(sessionId, trimmed, images).catch(err => {
+			await this.#ops.sendPrompt(sessionId, trimmed, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
 			return;
@@ -334,17 +353,17 @@ export class ChannelCommandHandler implements ChannelHost {
 			this.#binding.set(peerKey, botSessionId);
 			this.#save();
 			this.#ops.startTyping?.(botSessionId);
-			await this.#ops.sendPrompt(botSessionId, trimmed, images).catch(err => {
+			await this.#ops.sendPrompt(botSessionId, trimmed, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
 			return;
 		}
-		const id = await this.#ops.startSession(trimmed || undefined, kind);
+		const id = await this.#ops.startSession(trimmed || undefined, kind, origin);
 		this.#binding.set(peerKey, id);
 		this.#save();
 		if (images && images.length > 0) {
 			this.#ops.startTyping?.(id);
-			await this.#ops.sendPrompt(id, trimmed, images).catch(err => {
+			await this.#ops.sendPrompt(id, trimmed, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
 		}

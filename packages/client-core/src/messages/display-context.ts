@@ -267,6 +267,7 @@ export function browserAnnotationTargetCount(context: BrowserAnnotationContext):
 export function displayContextQuote(context: DisplayContext): string {
 	if (context.kind === "attachment-ref") return context.name;
 	if (context.kind === "bot-message") return context.fromName;
+	if (context.kind === "im-channel") return context.channel;
 	return context.kind === "browser-annotation" ? context.prompt : context.quote;
 }
 
@@ -285,7 +286,8 @@ export function textWithoutDisplayContext(text: string, value: MessageDisplayCon
 		// A bot-message record is the same shape: the `[Sender]` header line
 		// stays in the body exactly as the model read it; the record only
 		// says where the received marker capsule hangs.
-		if (context.kind === "attachment-ref" || context.kind === "bot-message") continue;
+		if (context.kind === "attachment-ref" || context.kind === "bot-message" || context.kind === "im-channel")
+			continue;
 		if (context.kind !== "browser-annotation") {
 			const prefix = quotablePrompt(context);
 			if (remaining.startsWith(prefix)) remaining = remaining.slice(prefix.length).replace(/^\n{1,2}/, "");

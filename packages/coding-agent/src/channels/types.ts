@@ -28,6 +28,8 @@ export interface ChannelStatus {
 	/** Optional owning bot id: when set, inbound IM messages route to this bot's
 	 *  session (persona, memory, tools, permissions) instead of a generic session. */
 	botId?: string;
+	/** Whether this channel has a saved configuration or is currently active. */
+	configured?: boolean;
 	/** `chat` is bidirectional IM; `push-only` never receives user messages. */
 	capability?: ChannelCapability;
 	/** Config snapshot for the GUI (secrets masked). */

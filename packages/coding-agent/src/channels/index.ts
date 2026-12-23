@@ -10,7 +10,13 @@ export {
 	type FeishuRegistrationSnapshot,
 	type FeishuRegistrationState,
 } from "./feishu-registration";
-export { type ChannelBindingSnapshot, ChannelCommandHandler, type ChannelOps, channelFailureText } from "./handler";
+export {
+	type ChannelBindingSnapshot,
+	ChannelCommandHandler,
+	type ChannelMessageOrigin,
+	type ChannelOps,
+	channelFailureText,
+} from "./handler";
 export {
 	buildHuaweiTodayPayload,
 	HuaweiTodayChannel,

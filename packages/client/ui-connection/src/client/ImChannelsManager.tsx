@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 interface ChannelInfo {
 	kind: string;
 	state: string;
+	configured?: boolean;
 	detail?: string;
 	botId?: string;
 	capability?: "chat" | "push-only";
@@ -409,10 +410,21 @@ function channelQrSrc(raw: string): string {
 }
 
 function hasSavedConfig(c: ChannelInfo): boolean {
+	if (typeof c.configured === "boolean") return c.configured || c.state !== "off";
 	if (c.state !== "off") return true;
 	if (c.config?.enabled === true) return true;
 	for (const [k, v] of Object.entries(c.config ?? {})) {
-		if (k === "enabled" || k === "domain" || k === "pairedFrom" || k === "qrUrl" || k === "needsVerifyCode") continue;
+		if (
+			k === "enabled" ||
+			k === "domain" ||
+			k === "pairedFrom" ||
+			k === "qrUrl" ||
+			k === "qrCode" ||
+			k === "needsVerifyCode" ||
+			k === "apiUrl"
+		) {
+			continue;
+		}
 		if (typeof v === "string" && v.trim().length > 0) return true;
 	}
 	return false;
@@ -508,6 +520,7 @@ export function ImChannelsManager({
 	const [selectedBotId, setSelectedBotId] = useState<string>(fixedBotId ?? "");
 	const [loadError, setLoadError] = useState(false);
 	const [view, setView] = useState<ManagerView>(null);
+	const [navDir, setNavDir] = useState<"none" | "forward" | "back">("none");
 
 	// Form & action state
 	const [configDraft, setConfigDraft] = useState<Record<string, string>>({});
@@ -675,6 +688,7 @@ export function ImChannelsManager({
 				if (snap.status === "connected") {
 					feishuRegIdRef.current = null;
 					await refresh();
+					setNavDir("forward");
 					setView({ mode: "detail", kind: snap.kind });
 				}
 			} catch {
@@ -716,6 +730,7 @@ export function ImChannelsManager({
 		setConfigDraft({});
 		setPinDraft("");
 		setFeishuRegError(null);
+		setNavDir("back");
 		setView(null);
 	};
 
@@ -726,6 +741,7 @@ export function ImChannelsManager({
 		setFeishuRegError(null);
 		setFeishuMode("qr");
 		setFeishuEdition("feishu");
+		setNavDir("forward");
 		setView({ mode: "setup", platform });
 	};
 
@@ -734,6 +750,7 @@ export function ImChannelsManager({
 		setActionError(null);
 		setConfigDraft({});
 		setPinDraft("");
+		setNavDir("forward");
 		setView({ mode: "detail", kind });
 	};
 
@@ -747,6 +764,7 @@ export function ImChannelsManager({
 			await rpc.request("channels.start", { kind, ...botPatch });
 			setConfigDraft({});
 			await refresh();
+			setNavDir("forward");
 			setView({ mode: "detail", kind });
 		} catch (err) {
 			setActionError(err instanceof Error ? err.message : String(err));
@@ -806,6 +824,7 @@ export function ImChannelsManager({
 		try {
 			await rpc.request("channels.unlink", { kind });
 			await refresh();
+			setNavDir("back");
 			setView(null);
 		} catch (err) {
 			setActionError(err instanceof Error ? err.message : String(err));
@@ -1038,147 +1057,152 @@ export function ImChannelsManager({
 
 		return (
 			<div className="gui-im-mgr">
-				<button type="button" className="gui-im-back" onClick={goBack}>
-					<Icon name="arrow-left-s" className="h-4 w-4" />
-					<ChannelBrandIcon kind={channel.kind} size="sm" />
-					<span>{label}</span>
-					<span className="gui-im-back-status">
-						<span className="gui-im-status-dot" data-state={statusDotTone(channel.state)} />
-						<span>{localizedChannelState(channel)}</span>
-					</span>
-				</button>
+				<div key={`detail:${channel.kind}`} className="gui-im-view" data-dir={navDir}>
+					<button type="button" className="gui-im-back" onClick={goBack}>
+						<Icon name="arrow-left-s" className="h-4 w-4" />
+						<ChannelBrandIcon kind={channel.kind} size="sm" />
+						<span>{label}</span>
+						<span className="gui-im-back-status">
+							<span className="gui-im-status-dot" data-state={statusDotTone(channel.state)} />
+							<span>{localizedChannelState(channel)}</span>
+						</span>
+					</button>
 
-				<div className="gui-im-card">
-					<div className="gui-im-row">
-						<span className="gui-im-row-label">{t("settings.imEnableChannel")}</span>
-						<div className="gui-im-row-control">
-							<Switch
-								checked={on}
-								disabled={busy}
-								ariaLabel={t("settings.imEnableChannel")}
-								onChange={next => {
-									if (next) void startChannel(channel.kind);
-									else void stopChannel(channel.kind);
-								}}
-							/>
-						</div>
-					</div>
-					{!fixedBotId && bots.length > 0 ? (
+					<div className="gui-im-card">
 						<div className="gui-im-row">
-							<span className="gui-im-row-label">{t("settings.imTargetBotLabel")}</span>
+							<span className="gui-im-row-label">{t("settings.imEnableChannel")}</span>
 							<div className="gui-im-row-control">
-								<GuiSelect
-									ariaLabel={t("settings.imTargetBotLabel")}
-									value={channel.botId ?? ""}
-									options={botOptions}
+								<Switch
+									checked={on}
 									disabled={busy}
-									onChange={next => void bindBot(channel.kind, next)}
+									ariaLabel={t("settings.imEnableChannel")}
+									onChange={next => {
+										if (next) void startChannel(channel.kind);
+										else void stopChannel(channel.kind);
+									}}
 								/>
 							</div>
 						</div>
-					) : fixedBotId ? (
-						<div className="gui-im-row">
-							<span className="gui-im-row-label">{t("settings.imTargetBotLabel")}</span>
-							<div className="gui-im-row-control">
-								{ownedElsewhere ? (
-									<button
-										type="button"
-										className="gui-btn gui-btn-sm"
+						{!fixedBotId && bots.length > 0 ? (
+							<div className="gui-im-row">
+								<span className="gui-im-row-label">{t("settings.imTargetBotLabel")}</span>
+								<div className="gui-im-row-control">
+									<GuiSelect
+										ariaLabel={t("settings.imTargetBotLabel")}
+										value={channel.botId ?? ""}
+										options={botOptions}
 										disabled={busy}
-										onClick={() => void bindBot(channel.kind, fixedBotId)}
-									>
-										{t("agents.botChannelBindHereAction")}
-									</button>
-								) : (
-									<span className="gui-im-static-val">
-										{ownedHere ? t("agents.botChannelBoundHere") : (fixedBotName ?? fixedBotId)}
-									</span>
-								)}
+										onChange={next => void bindBot(channel.kind, next)}
+									/>
+								</div>
 							</div>
+						) : fixedBotId ? (
+							<div className="gui-im-row">
+								<span className="gui-im-row-label">{t("settings.imTargetBotLabel")}</span>
+								<div className="gui-im-row-control">
+									{ownedElsewhere ? (
+										<button
+											type="button"
+											className="gui-btn gui-btn-sm"
+											disabled={busy}
+											onClick={() => void bindBot(channel.kind, fixedBotId)}
+										>
+											{t("agents.botChannelBindHereAction")}
+										</button>
+									) : (
+										<span className="gui-im-static-val">
+											{ownedHere ? t("agents.botChannelBoundHere") : (fixedBotName ?? fixedBotId)}
+										</span>
+									)}
+								</div>
+							</div>
+						) : null}
+					</div>
+
+					<Reveal open={channel.kind === "wechat" && channel.state === "waiting_scan" && Boolean(qrUrl)}>
+						<div className="gui-im-card">{renderWechatQrBlock(channel)}</div>
+					</Reveal>
+
+					{actionError ? (
+						<div className="gui-collab-error" role="alert">
+							<Icon name="error-warning" className="h-4 w-4" />
+							<span>{actionError}</span>
 						</div>
 					) : null}
-				</div>
 
-				<Reveal open={channel.kind === "wechat" && channel.state === "waiting_scan" && Boolean(qrUrl)}>
-					<div className="gui-im-card">{renderWechatQrBlock(channel)}</div>
-				</Reveal>
+					{renderPairingCard(channelPairings)}
 
-				{actionError ? (
-					<div className="gui-collab-error" role="alert">
-						<Icon name="error-warning" className="h-4 w-4" />
-						<span>{actionError}</span>
-					</div>
-				) : null}
+					{pairedIds.length > 0 ? (
+						<section className="gui-im-section">
+							<h3 className="gui-im-section-title">{t("settings.imPairedAccounts")}</h3>
+							<div className="gui-im-card">
+								{pairedIds.map(senderId => (
+									<div key={senderId} className="gui-im-row gui-im-row--compact">
+										<span className="gui-im-paired-id" title={senderId}>
+											{shortSenderId(senderId)}
+										</span>
+										<button
+											type="button"
+											className="gui-btn gui-btn-sm gui-im-danger-btn"
+											onClick={() => void revokePaired(channel.kind, senderId)}
+										>
+											{t("settings.imRemoveAccount")}
+										</button>
+									</div>
+								))}
+							</div>
+						</section>
+					) : null}
 
-				{renderPairingCard(channelPairings)}
-
-				{pairedIds.length > 0 ? (
-					<section className="gui-im-section">
-						<h3 className="gui-im-section-title">{t("settings.imPairedAccounts")}</h3>
-						<div className="gui-im-card">
-							{pairedIds.map(senderId => (
-								<div key={senderId} className="gui-im-row gui-im-row--compact">
-									<span className="gui-im-paired-id" title={senderId}>
-										{shortSenderId(senderId)}
-									</span>
+					{fields.length > 0 ? (
+						<Disclosure
+							className="gui-im-card gui-im-disclosure-card"
+							summary={t("settings.imUpdateCredentials")}
+						>
+							<div className="gui-im-disclosure-body">
+								{fields.map(field => (
+									<div key={field.key} className="gui-im-row">
+										<span className="gui-im-row-label">{field.label()}</span>
+										<div className="gui-im-row-control">
+											<SecretInput
+												ariaLabel={field.label()}
+												secret={field.secret}
+												value={configDraft[field.key] ?? ""}
+												placeholder={
+													typeof channel.config?.[field.key] === "string"
+														? (channel.config[field.key] as string)
+														: field.placeholder?.()
+												}
+												onChange={val => setConfigDraft(prev => ({ ...prev, [field.key]: val }))}
+											/>
+										</div>
+									</div>
+								))}
+								<div className="gui-im-form-foot">
 									<button
 										type="button"
-										className="gui-btn gui-btn-sm gui-im-danger-btn"
-										onClick={() => void revokePaired(channel.kind, senderId)}
+										className="gui-btn gui-btn-primary gui-btn-sm"
+										disabled={busy || !canSubmitFields}
+										onClick={() => void saveAndConnect(channel.kind)}
 									>
-										{t("settings.imRemoveAccount")}
+										{busy ? t("settings.connecting") : t("settings.saveStart")}
 									</button>
 								</div>
-							))}
-						</div>
-					</section>
-				) : null}
-
-				{fields.length > 0 ? (
-					<Disclosure className="gui-im-card gui-im-disclosure-card" summary={t("settings.imUpdateCredentials")}>
-						<div className="gui-im-disclosure-body">
-							{fields.map(field => (
-								<div key={field.key} className="gui-im-row">
-									<span className="gui-im-row-label">{field.label()}</span>
-									<div className="gui-im-row-control">
-										<SecretInput
-											ariaLabel={field.label()}
-											secret={field.secret}
-											value={configDraft[field.key] ?? ""}
-											placeholder={
-												typeof channel.config?.[field.key] === "string"
-													? (channel.config[field.key] as string)
-													: field.placeholder?.()
-											}
-											onChange={val => setConfigDraft(prev => ({ ...prev, [field.key]: val }))}
-										/>
-									</div>
-								</div>
-							))}
-							<div className="gui-im-form-foot">
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary gui-btn-sm"
-									disabled={busy || !canSubmitFields}
-									onClick={() => void saveAndConnect(channel.kind)}
-								>
-									{busy ? t("settings.connecting") : t("settings.saveStart")}
-								</button>
 							</div>
-						</div>
-					</Disclosure>
-				) : null}
+						</Disclosure>
+					) : null}
 
-				<div className="gui-im-card">
-					<button
-						type="button"
-						className="gui-im-danger-row"
-						disabled={busy}
-						onClick={() => void unlinkChannel(channel.kind)}
-					>
-						<Icon name="delete-bin" className="h-3.5 w-3.5" />
-						<span>{t("settings.imRemoveChannel")}</span>
-					</button>
+					<div className="gui-im-card">
+						<button
+							type="button"
+							className="gui-im-danger-row"
+							disabled={busy}
+							onClick={() => void unlinkChannel(channel.kind)}
+						>
+							<Icon name="delete-bin" className="h-3.5 w-3.5" />
+							<span>{t("settings.imRemoveChannel")}</span>
+						</button>
+					</div>
 				</div>
 			</div>
 		);
@@ -1216,233 +1240,165 @@ export function ImChannelsManager({
 
 		return (
 			<div className="gui-im-mgr">
-				<button type="button" className="gui-im-back" onClick={goBack}>
-					<Icon name="arrow-left-s" className="h-4 w-4" />
-					<span>{channelLabel(view.platform, plugins)}</span>
-				</button>
+				<div key={`setup:${view.platform}`} className="gui-im-view" data-dir={navDir}>
+					<button type="button" className="gui-im-back" onClick={goBack}>
+						<Icon name="arrow-left-s" className="h-4 w-4" />
+						<span>{channelLabel(view.platform, plugins)}</span>
+					</button>
 
-				<div className="gui-im-hero">
-					<ChannelBrandIcon kind={isFeishuGroup ? feishuEdition : view.platform} />
-					<div className="gui-im-guide">
-						<ol className="gui-im-steps">
-							{guide.steps.map(step => (
-								<li key={step}>{step}</li>
-							))}
-						</ol>
-						{guide.consoleUrl ? (
-							<div className="gui-im-guide-links">
-								<button
-									type="button"
-									className="gui-im-link-btn"
-									onClick={() => openExternalUrl(guide.consoleUrl!)}
-								>
-									<Icon name="external-link" className="h-3 w-3" />
-									<span>{t("settings.imOpenConsoleWithName", { name: guide.consoleLabel ?? "" })}</span>
-								</button>
-								{isFeishuGroup && feishuMode === "manual" ? (
-									<button type="button" className="gui-im-link-btn" onClick={() => void copyFeishuScopes()}>
-										<IconSwap
-											swapped={copiedScopes}
-											primary={<Icon name="file-copy" className="h-3 w-3" />}
-											secondary={<Icon name="check" className="h-3 w-3" />}
-										/>
-										<span>
-											{copiedScopes ? t("settings.imFeishuCopied") : t("settings.imFeishuCopyScopes")}
-										</span>
+					<div className="gui-im-hero">
+						<ChannelBrandIcon kind={isFeishuGroup ? feishuEdition : view.platform} />
+						<div className="gui-im-guide">
+							<ol className="gui-im-steps">
+								{guide.steps.map(step => (
+									<li key={step}>{step}</li>
+								))}
+							</ol>
+							{guide.consoleUrl ? (
+								<div className="gui-im-guide-links">
+									<button
+										type="button"
+										className="gui-im-link-btn"
+										onClick={() => openExternalUrl(guide.consoleUrl!)}
+									>
+										<Icon name="external-link" className="h-3 w-3" />
+										<span>{t("settings.imOpenConsoleWithName", { name: guide.consoleLabel ?? "" })}</span>
 									</button>
-								) : null}
+									{isFeishuGroup && feishuMode === "manual" ? (
+										<button type="button" className="gui-im-link-btn" onClick={() => void copyFeishuScopes()}>
+											<IconSwap
+												swapped={copiedScopes}
+												primary={<Icon name="file-copy" className="h-3 w-3" />}
+												secondary={<Icon name="check" className="h-3 w-3" />}
+											/>
+											<span>
+												{copiedScopes ? t("settings.imFeishuCopied") : t("settings.imFeishuCopyScopes")}
+											</span>
+										</button>
+									) : null}
+								</div>
+							) : null}
+						</div>
+					</div>
+
+					<div className="gui-im-card">
+						{!fixedBotId && bots.length > 0 ? (
+							<div className="gui-im-row">
+								<span className="gui-im-row-label">{t("settings.imTargetBotLabel")}</span>
+								<div className="gui-im-row-control">
+									<GuiSelect
+										ariaLabel={t("settings.imTargetBotLabel")}
+										value={selectedBotId}
+										options={botOptions}
+										onChange={setSelectedBotId}
+									/>
+								</div>
+							</div>
+						) : fixedBotId ? (
+							<div className="gui-im-row">
+								<span className="gui-im-row-label">{t("settings.imTargetBotLabel")}</span>
+								<div className="gui-im-row-control">
+									<span className="gui-im-static-val">{fixedBotName ?? fixedBotId}</span>
+								</div>
 							</div>
 						) : null}
-					</div>
-				</div>
 
-				<div className="gui-im-card">
-					{!fixedBotId && bots.length > 0 ? (
-						<div className="gui-im-row">
-							<span className="gui-im-row-label">{t("settings.imTargetBotLabel")}</span>
-							<div className="gui-im-row-control">
-								<GuiSelect
-									ariaLabel={t("settings.imTargetBotLabel")}
-									value={selectedBotId}
-									options={botOptions}
-									onChange={setSelectedBotId}
-								/>
-							</div>
-						</div>
-					) : fixedBotId ? (
-						<div className="gui-im-row">
-							<span className="gui-im-row-label">{t("settings.imTargetBotLabel")}</span>
-							<div className="gui-im-row-control">
-								<span className="gui-im-static-val">{fixedBotName ?? fixedBotId}</span>
-							</div>
-						</div>
-					) : null}
-
-					{isFeishuGroup ? (
-						<>
-							<div className="gui-im-row">
-								<span className="gui-im-row-label">{t("settings.imFeishuEdition")}</span>
-								<div className="gui-im-row-control">
-									<Segmented<FeishuEdition>
-										ariaLabel={t("settings.imFeishuEdition")}
-										value={feishuEdition}
-										options={[
-											{ value: "feishu", label: t("settings.imPlatformFeishu") },
-											{ value: "lark", label: "Lark" },
-										]}
-										onChange={setFeishuEdition}
-									/>
-								</div>
-							</div>
-							<div className="gui-im-row">
-								<span className="gui-im-row-label">{t("settings.imFeishuConnectMode")}</span>
-								<div className="gui-im-row-control">
-									<Segmented<FeishuMode>
-										ariaLabel={t("settings.imFeishuConnectMode")}
-										value={feishuMode}
-										options={[
-											{ value: "qr", label: t("settings.imFeishuModeQr") },
-											{ value: "manual", label: t("settings.imFeishuModeManual") },
-										]}
-										onChange={setFeishuMode}
-									/>
-								</div>
-							</div>
-						</>
-					) : null}
-
-					{isWechat ? renderWechatQrBlock(wechatInfo) : null}
-
-					{isFeishuGroup ? (
-						<>
-							<Reveal open={feishuMode === "qr"}>
-								<div className="gui-im-qr-section">
-									<div
-										className="gui-im-qr-frame"
-										data-state={
-											regNeedsRefresh
-												? "error"
-												: regState === "connected"
-													? "connected"
-													: feishuReg?.qrUrl
-														? "ready"
-														: "starting"
-										}
-									>
-										{regState === "connected" ? (
-											<div className="gui-im-qr-done">
-												<Icon name="check" className="h-9 w-9" />
-											</div>
-										) : feishuReg?.qrUrl && !regNeedsRefresh ? (
-											<img
-												className="gui-im-qr-img"
-												src={channelQrSrc(feishuReg.qrUrl)}
-												alt={t("settings.imFeishuQrCaption")}
-											/>
-										) : (
-											<span className="gui-im-qr-shimmer" aria-hidden="true" />
-										)}
-									</div>
-									<p className="gui-im-qr-caption" data-error={regNeedsRefresh ? "true" : undefined}>
-										{regQrCaption}
-									</p>
-									<div className="gui-im-qr-actions">
-										{feishuReg?.qrUrl && !regNeedsRefresh ? (
-											<button
-												type="button"
-												className="gui-btn gui-btn-sm"
-												onClick={() => openExternalUrl(feishuReg.qrUrl!)}
-											>
-												<Icon name="external-link" className="h-3 w-3" />
-												<span>{t("settings.imFeishuOpenInBrowser")}</span>
-											</button>
-										) : null}
-										{regNeedsRefresh ? (
-											<button
-												type="button"
-												className="gui-btn gui-btn-primary gui-btn-sm"
-												disabled={feishuRegBusy}
-												onClick={() => void startFeishuQr(feishuEdition)}
-											>
-												<Icon name="refresh" className="h-3 w-3" />
-												<span>{t("settings.imRefreshQr")}</span>
-											</button>
-										) : null}
-									</div>
-								</div>
-							</Reveal>
-							<Reveal open={feishuMode === "manual"}>
-								<div className="gui-im-fields-body">
-									{requiredFields.map(field => (
-										<div key={field.key} className="gui-im-row">
-											<span className="gui-im-row-label">{field.label()}</span>
-											<div className="gui-im-row-control">
-												<SecretInput
-													ariaLabel={field.label()}
-													secret={field.secret}
-													value={configDraft[field.key] ?? ""}
-													placeholder={field.placeholder?.()}
-													onChange={val => setConfigDraft(prev => ({ ...prev, [field.key]: val }))}
-												/>
-											</div>
-										</div>
-									))}
-									{optionalFields.length > 0 ? (
-										<Disclosure className="gui-im-advanced" summary={t("settings.imAdvancedOptions")}>
-											<div className="gui-im-advanced-body">
-												{optionalFields.map(field => (
-													<div key={field.key} className="gui-im-row">
-														<span className="gui-im-row-label">{field.label()}</span>
-														<div className="gui-im-row-control">
-															<SecretInput
-																ariaLabel={field.label()}
-																secret={field.secret}
-																value={configDraft[field.key] ?? ""}
-																placeholder={field.placeholder?.()}
-																onChange={val =>
-																	setConfigDraft(prev => ({ ...prev, [field.key]: val }))
-																}
-															/>
-														</div>
-													</div>
-												))}
-											</div>
-										</Disclosure>
-									) : null}
-									<div className="gui-im-form-foot">
-										{actionError ? <span className="gui-im-form-err">{actionError}</span> : <span />}
-										<button
-											type="button"
-											className="gui-btn gui-btn-primary gui-btn-sm"
-											disabled={busy || !canSubmit}
-											onClick={() => void saveAndConnect(targetKind)}
-										>
-											{busy ? t("settings.connecting") : t("settings.connect")}
-										</button>
-									</div>
-								</div>
-							</Reveal>
-						</>
-					) : !isWechat ? (
-						<div className="gui-im-fields-body">
-							{requiredFields.map(field => (
-								<div key={field.key} className="gui-im-row">
-									<span className="gui-im-row-label">{field.label()}</span>
+						{isFeishuGroup ? (
+							<>
+								<div className="gui-im-row">
+									<span className="gui-im-row-label">{t("settings.imFeishuEdition")}</span>
 									<div className="gui-im-row-control">
-										<SecretInput
-											ariaLabel={field.label()}
-											secret={field.secret}
-											value={configDraft[field.key] ?? ""}
-											placeholder={field.placeholder?.()}
-											onChange={val => setConfigDraft(prev => ({ ...prev, [field.key]: val }))}
+										<Segmented<FeishuEdition>
+											ariaLabel={t("settings.imFeishuEdition")}
+											value={feishuEdition}
+											options={[
+												{ value: "feishu", label: t("settings.imPlatformFeishu") },
+												{ value: "lark", label: "Lark" },
+											]}
+											onChange={setFeishuEdition}
 										/>
 									</div>
 								</div>
-							))}
-							{optionalFields.length > 0 ? (
-								<Disclosure className="gui-im-advanced" summary={t("settings.imAdvancedOptions")}>
-									<div className="gui-im-advanced-body">
-										{optionalFields.map(field => (
+								<div className="gui-im-row">
+									<span className="gui-im-row-label">{t("settings.imFeishuConnectMode")}</span>
+									<div className="gui-im-row-control">
+										<Segmented<FeishuMode>
+											ariaLabel={t("settings.imFeishuConnectMode")}
+											value={feishuMode}
+											options={[
+												{ value: "qr", label: t("settings.imFeishuModeQr") },
+												{ value: "manual", label: t("settings.imFeishuModeManual") },
+											]}
+											onChange={setFeishuMode}
+										/>
+									</div>
+								</div>
+							</>
+						) : null}
+
+						{isWechat ? renderWechatQrBlock(wechatInfo) : null}
+
+						{isFeishuGroup ? (
+							<>
+								<Reveal open={feishuMode === "qr"}>
+									<div className="gui-im-qr-section">
+										<div
+											className="gui-im-qr-frame"
+											data-state={
+												regNeedsRefresh
+													? "error"
+													: regState === "connected"
+														? "connected"
+														: feishuReg?.qrUrl
+															? "ready"
+															: "starting"
+											}
+										>
+											{regState === "connected" ? (
+												<div className="gui-im-qr-done">
+													<Icon name="check" className="h-9 w-9" />
+												</div>
+											) : feishuReg?.qrUrl && !regNeedsRefresh ? (
+												<img
+													className="gui-im-qr-img"
+													src={channelQrSrc(feishuReg.qrUrl)}
+													alt={t("settings.imFeishuQrCaption")}
+												/>
+											) : (
+												<span className="gui-im-qr-shimmer" aria-hidden="true" />
+											)}
+										</div>
+										<p className="gui-im-qr-caption" data-error={regNeedsRefresh ? "true" : undefined}>
+											{regQrCaption}
+										</p>
+										<div className="gui-im-qr-actions">
+											{feishuReg?.qrUrl && !regNeedsRefresh ? (
+												<button
+													type="button"
+													className="gui-btn gui-btn-sm"
+													onClick={() => openExternalUrl(feishuReg.qrUrl!)}
+												>
+													<Icon name="external-link" className="h-3 w-3" />
+													<span>{t("settings.imFeishuOpenInBrowser")}</span>
+												</button>
+											) : null}
+											{regNeedsRefresh ? (
+												<button
+													type="button"
+													className="gui-btn gui-btn-primary gui-btn-sm"
+													disabled={feishuRegBusy}
+													onClick={() => void startFeishuQr(feishuEdition)}
+												>
+													<Icon name="refresh" className="h-3 w-3" />
+													<span>{t("settings.imRefreshQr")}</span>
+												</button>
+											) : null}
+										</div>
+									</div>
+								</Reveal>
+								<Reveal open={feishuMode === "manual"}>
+									<div className="gui-im-fields-body">
+										{requiredFields.map(field => (
 											<div key={field.key} className="gui-im-row">
 												<span className="gui-im-row-label">{field.label()}</span>
 												<div className="gui-im-row-control">
@@ -1456,66 +1412,137 @@ export function ImChannelsManager({
 												</div>
 											</div>
 										))}
+										{optionalFields.length > 0 ? (
+											<Disclosure className="gui-im-advanced" summary={t("settings.imAdvancedOptions")}>
+												<div className="gui-im-advanced-body">
+													{optionalFields.map(field => (
+														<div key={field.key} className="gui-im-row">
+															<span className="gui-im-row-label">{field.label()}</span>
+															<div className="gui-im-row-control">
+																<SecretInput
+																	ariaLabel={field.label()}
+																	secret={field.secret}
+																	value={configDraft[field.key] ?? ""}
+																	placeholder={field.placeholder?.()}
+																	onChange={val =>
+																		setConfigDraft(prev => ({ ...prev, [field.key]: val }))
+																	}
+																/>
+															</div>
+														</div>
+													))}
+												</div>
+											</Disclosure>
+										) : null}
+										<div className="gui-im-form-foot">
+											{actionError ? <span className="gui-im-form-err">{actionError}</span> : <span />}
+											<button
+												type="button"
+												className="gui-btn gui-btn-primary gui-btn-sm"
+												disabled={busy || !canSubmit}
+												onClick={() => void saveAndConnect(targetKind)}
+											>
+												{busy ? t("settings.connecting") : t("settings.connect")}
+											</button>
+										</div>
 									</div>
-								</Disclosure>
-							) : null}
-							<div className="gui-im-form-foot">
-								{actionError ? <span className="gui-im-form-err">{actionError}</span> : <span />}
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary gui-btn-sm"
-									disabled={busy || !canSubmit}
-									onClick={() => void saveAndConnect(targetKind)}
-								>
-									{busy ? t("settings.connecting") : t("settings.connect")}
-								</button>
+								</Reveal>
+							</>
+						) : !isWechat ? (
+							<div className="gui-im-fields-body">
+								{requiredFields.map(field => (
+									<div key={field.key} className="gui-im-row">
+										<span className="gui-im-row-label">{field.label()}</span>
+										<div className="gui-im-row-control">
+											<SecretInput
+												ariaLabel={field.label()}
+												secret={field.secret}
+												value={configDraft[field.key] ?? ""}
+												placeholder={field.placeholder?.()}
+												onChange={val => setConfigDraft(prev => ({ ...prev, [field.key]: val }))}
+											/>
+										</div>
+									</div>
+								))}
+								{optionalFields.length > 0 ? (
+									<Disclosure className="gui-im-advanced" summary={t("settings.imAdvancedOptions")}>
+										<div className="gui-im-advanced-body">
+											{optionalFields.map(field => (
+												<div key={field.key} className="gui-im-row">
+													<span className="gui-im-row-label">{field.label()}</span>
+													<div className="gui-im-row-control">
+														<SecretInput
+															ariaLabel={field.label()}
+															secret={field.secret}
+															value={configDraft[field.key] ?? ""}
+															placeholder={field.placeholder?.()}
+															onChange={val => setConfigDraft(prev => ({ ...prev, [field.key]: val }))}
+														/>
+													</div>
+												</div>
+											))}
+										</div>
+									</Disclosure>
+								) : null}
+								<div className="gui-im-form-foot">
+									{actionError ? <span className="gui-im-form-err">{actionError}</span> : <span />}
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary gui-btn-sm"
+										disabled={busy || !canSubmit}
+										onClick={() => void saveAndConnect(targetKind)}
+									>
+										{busy ? t("settings.connecting") : t("settings.connect")}
+									</button>
+								</div>
 							</div>
-						</div>
+						) : null}
+					</div>
+
+					{isWechat && optionalFields.length > 0 ? (
+						<Disclosure className="gui-im-card gui-im-disclosure-card" summary={t("settings.imAdvancedOptions")}>
+							<div className="gui-im-disclosure-body">
+								{optionalFields.map(field => (
+									<div key={field.key} className="gui-im-row">
+										<span className="gui-im-row-label">{field.label()}</span>
+										<div className="gui-im-row-control">
+											<SecretInput
+												ariaLabel={field.label()}
+												secret={field.secret}
+												value={configDraft[field.key] ?? ""}
+												placeholder={field.placeholder?.()}
+												onChange={val => setConfigDraft(prev => ({ ...prev, [field.key]: val }))}
+											/>
+										</div>
+									</div>
+								))}
+								<div className="gui-im-form-foot">
+									{actionError ? <span className="gui-im-form-err">{actionError}</span> : <span />}
+									<button
+										type="button"
+										className="gui-btn gui-btn-primary gui-btn-sm"
+										disabled={busy}
+										onClick={() => void saveAndConnect("wechat")}
+									>
+										{busy ? t("settings.connecting") : t("settings.saveStart")}
+									</button>
+								</div>
+							</div>
+						</Disclosure>
 					) : null}
 				</div>
-
-				{isWechat && optionalFields.length > 0 ? (
-					<Disclosure className="gui-im-card gui-im-disclosure-card" summary={t("settings.imAdvancedOptions")}>
-						<div className="gui-im-disclosure-body">
-							{optionalFields.map(field => (
-								<div key={field.key} className="gui-im-row">
-									<span className="gui-im-row-label">{field.label()}</span>
-									<div className="gui-im-row-control">
-										<SecretInput
-											ariaLabel={field.label()}
-											secret={field.secret}
-											value={configDraft[field.key] ?? ""}
-											placeholder={field.placeholder?.()}
-											onChange={val => setConfigDraft(prev => ({ ...prev, [field.key]: val }))}
-										/>
-									</div>
-								</div>
-							))}
-							<div className="gui-im-form-foot">
-								{actionError ? <span className="gui-im-form-err">{actionError}</span> : <span />}
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary gui-btn-sm"
-									disabled={busy}
-									onClick={() => void saveAndConnect("wechat")}
-								>
-									{busy ? t("settings.connecting") : t("settings.saveStart")}
-								</button>
-							</div>
-						</div>
-					</Disclosure>
-				) : null}
 			</div>
 		);
 	}
 
 	// ── Level 1: Overview (Master) ──
 	const byKind = new Map(channels.map(c => [c.kind, c]));
-	const activeChannels = channels.filter(c => hasSavedConfig(c));
-	const pushOnlyChannels = channels.filter(c => {
+	const isPushOnly = (c: ChannelInfo): boolean => {
 		const plugin = plugins?.find(p => p.kind === c.kind);
 		return (c.capability ?? plugin?.capability) === "push-only";
-	});
+	};
+	const activeChannels = channels.filter(c => !isPushOnly(c) && hasSavedConfig(c));
+	const pushOnlyChannels = channels.filter(c => isPushOnly(c));
 	const extraChatKinds = channels
 		.map(c => c.kind)
 		.filter(k => {
@@ -1537,157 +1564,167 @@ export function ImChannelsManager({
 
 	return (
 		<div className="gui-im-mgr">
-			{renderPairingCard(pairing)}
+			<div key="overview" className="gui-im-view" data-dir={navDir}>
+				{renderPairingCard(pairing)}
 
-			{activeChannels.length > 0 ? (
-				<section className="gui-im-section">
-					<h3 className="gui-im-section-title">{t("settings.imConnectedSection")}</h3>
-					<div className="gui-im-card">
-						{activeChannels.map(c => {
-							const label = channelLabel(c.kind, plugins);
-							const owner = botNameOf(c.botId);
-							const waiting = pairing.filter(p => p.kind === c.kind).length;
-							const ownerNote = fixedBotId
-								? c.botId === fixedBotId
-									? t("agents.botChannelBoundHere")
-									: c.botId
-										? t("agents.botChannelBoundOther", { botId: owner ?? c.botId })
-										: null
-								: owner
-									? t("settings.imTalksToBot", { bot: owner })
-									: null;
-							return (
-								<button
-									key={c.kind}
-									type="button"
-									className="gui-im-connected-row"
-									onClick={() => openDetail(c.kind)}
-								>
-									<ChannelBrandIcon kind={c.kind} />
-									<span className="gui-im-connected-copy">
-										<span className="gui-im-connected-name">{label}</span>
-										<span className="gui-im-connected-status">
-											<span className="gui-im-status-dot" data-state={statusDotTone(c.state)} />
-											<span>{[localizedChannelState(c), ownerNote].filter(Boolean).join(" · ")}</span>
-										</span>
-									</span>
-									{waiting > 0 ? <span className="gui-im-pairing-count">{waiting}</span> : null}
-									<Icon name="arrow-right-s" className="h-4 w-4 text-[var(--color-text-faint)]" />
-								</button>
-							);
-						})}
-					</div>
-				</section>
-			) : null}
-
-			<section className="gui-im-section">
-				<h3 className="gui-im-section-title">
-					{activeChannels.length > 0 ? t("settings.imAddPlatform") : t("settings.imChoosePlatform")}
-				</h3>
-				<div className="gui-im-platform-grid">
-					{platformEntries.map(entry => {
-						const added = countForPlatform(entry);
-						const brandKind = entry === "feishu-group" ? "feishu" : entry;
-						const label = channelLabel(entry, plugins);
-						const isQrFirst = entry === "wechat" || entry === "feishu-group";
-						const onTileClick = (): void => {
-							if (entry !== "feishu-group" && added > 0) {
-								openDetail(entry);
-							} else {
-								openSetup(entry);
-							}
-						};
-						return (
-							<div key={entry} className="gui-im-platform-tile" data-connected={added > 0 ? "true" : undefined}>
-								<button type="button" className="gui-im-platform-main" onClick={onTileClick}>
-									<ChannelBrandIcon kind={brandKind} size="sm" />
-									<span className="gui-im-platform-copy">
-										<span className="gui-im-platform-name">{label}</span>
-										{added > 0 ? (
-											<span className="gui-im-platform-meta">
-												{t("settings.imPlatformAddedCount", { count: added })}
-											</span>
-										) : isQrFirst ? (
-											<span className="gui-im-platform-meta">{t("settings.imPlatformQrHint")}</span>
-										) : null}
-									</span>
-								</button>
-								<button type="button" className="gui-im-platform-btn" onClick={onTileClick}>
-									{added > 0 && entry !== "feishu-group" ? t("settings.imManage") : t("settings.connect")}
-								</button>
-							</div>
-						);
-					})}
-				</div>
-			</section>
-
-			{pushOnlyChannels.length > 0 ? (
-				<section className="gui-im-section">
-					<h3 className="gui-im-section-title">{t("settings.imPushOnlySection")}</h3>
-					<div className="gui-im-platform-grid">
-						{pushOnlyChannels.map(c => {
-							const active = hasSavedConfig(c);
-							const label = channelLabel(c.kind, plugins);
-							return (
-								<div key={c.kind} className="gui-im-platform-tile" data-connected={active ? "true" : undefined}>
+				{activeChannels.length > 0 ? (
+					<section className="gui-im-section">
+						<h3 className="gui-im-section-title">{t("settings.imConnectedSection")}</h3>
+						<div className="gui-im-card">
+							{activeChannels.map(c => {
+								const label = channelLabel(c.kind, plugins);
+								const owner = botNameOf(c.botId);
+								const waiting = pairing.filter(p => p.kind === c.kind).length;
+								const ownerNote = fixedBotId
+									? c.botId === fixedBotId
+										? t("agents.botChannelBoundHere")
+										: c.botId
+											? t("agents.botChannelBoundOther", { botId: owner ?? c.botId })
+											: null
+									: owner
+										? t("settings.imTalksToBot", { bot: owner })
+										: null;
+								return (
 									<button
+										key={c.kind}
 										type="button"
-										className="gui-im-platform-main"
-										onClick={() => (active ? openDetail(c.kind) : openSetup(c.kind))}
+										className="gui-im-connected-row"
+										onClick={() => openDetail(c.kind)}
 									>
-										<ChannelBrandIcon kind={c.kind} size="sm" />
+										<ChannelBrandIcon kind={c.kind} />
+										<span className="gui-im-connected-copy">
+											<span className="gui-im-connected-name">{label}</span>
+											<span className="gui-im-connected-status">
+												<span className="gui-im-status-dot" data-state={statusDotTone(c.state)} />
+												<span>{[localizedChannelState(c), ownerNote].filter(Boolean).join(" · ")}</span>
+											</span>
+										</span>
+										{waiting > 0 ? <span className="gui-im-pairing-count">{waiting}</span> : null}
+										<Icon name="arrow-right-s" className="h-4 w-4 text-[var(--color-text-faint)]" />
+									</button>
+								);
+							})}
+						</div>
+					</section>
+				) : null}
+
+				<section className="gui-im-section">
+					<h3 className="gui-im-section-title">
+						{activeChannels.length > 0 ? t("settings.imAddPlatform") : t("settings.imChoosePlatform")}
+					</h3>
+					<div className="gui-im-platform-grid">
+						{platformEntries.map(entry => {
+							const added = countForPlatform(entry);
+							const brandKind = entry === "feishu-group" ? "feishu" : entry;
+							const label = channelLabel(entry, plugins);
+							const isQrFirst = entry === "wechat" || entry === "feishu-group";
+							const onTileClick = (): void => {
+								if (entry !== "feishu-group" && added > 0) {
+									openDetail(entry);
+								} else {
+									openSetup(entry);
+								}
+							};
+							return (
+								<div
+									key={entry}
+									className="gui-im-platform-tile"
+									data-connected={added > 0 ? "true" : undefined}
+								>
+									<button type="button" className="gui-im-platform-main" onClick={onTileClick}>
+										<ChannelBrandIcon kind={brandKind} size="sm" />
 										<span className="gui-im-platform-copy">
 											<span className="gui-im-platform-name">{label}</span>
-											<span className="gui-im-platform-meta">{t("Push-only")}</span>
+											{added > 0 ? (
+												<span className="gui-im-platform-meta">
+													{t("settings.imPlatformAddedCount", { count: added })}
+												</span>
+											) : isQrFirst ? (
+												<span className="gui-im-platform-meta">{t("settings.imPlatformQrHint")}</span>
+											) : null}
 										</span>
 									</button>
-									<button
-										type="button"
-										className="gui-im-platform-btn"
-										onClick={() => (active ? openDetail(c.kind) : openSetup(c.kind))}
-									>
-										{active ? t("settings.imManage") : t("settings.connect")}
+									<button type="button" className="gui-im-platform-btn" onClick={onTileClick}>
+										{added > 0 && entry !== "feishu-group" ? t("settings.imManage") : t("settings.connect")}
 									</button>
 								</div>
 							);
 						})}
 					</div>
 				</section>
-			) : null}
 
-			{showPluginsFooter ? (
-				<Disclosure
-					className="gui-collab-plugins"
-					summary={
-						<>
-							<span>{t("settings.channelPlugins")}</span>
-							<span className="gui-collab-plugin-count">{plugins?.length ?? 0}</span>
-						</>
-					}
-				>
-					<div className="gui-collab-plugin-body">
-						<button
-							type="button"
-							className="gui-btn gui-btn-sm"
-							disabled={reloadingPlugins}
-							onClick={() => void reloadPlugins().catch(() => {})}
-						>
-							<Icon name="refresh" className={`h-3 w-3${reloadingPlugins ? " animate-spin" : ""}`} />
-							<span>{reloadingPlugins ? t("settings.loading") : t("settings.reloadPlugins")}</span>
-						</button>
-						<div className="gui-collab-plugin-list">
-							{(plugins ?? []).map(plugin => (
-								<span key={plugin.kind} title={plugin.origin}>
-									{plugin.label}
-								</span>
-							))}
-							{(plugins ?? []).length === 0 ? (
-								<span className="gui-collab-no-plugins">{t("settings.noPlugins")}</span>
-							) : null}
+				{pushOnlyChannels.length > 0 ? (
+					<section className="gui-im-section">
+						<h3 className="gui-im-section-title">{t("settings.imPushOnlySection")}</h3>
+						<div className="gui-im-platform-grid">
+							{pushOnlyChannels.map(c => {
+								const active = hasSavedConfig(c);
+								const label = channelLabel(c.kind, plugins);
+								return (
+									<div
+										key={c.kind}
+										className="gui-im-platform-tile"
+										data-connected={active ? "true" : undefined}
+									>
+										<button
+											type="button"
+											className="gui-im-platform-main"
+											onClick={() => (active ? openDetail(c.kind) : openSetup(c.kind))}
+										>
+											<ChannelBrandIcon kind={c.kind} size="sm" />
+											<span className="gui-im-platform-copy">
+												<span className="gui-im-platform-name">{label}</span>
+												<span className="gui-im-platform-meta">{t("Push-only")}</span>
+											</span>
+										</button>
+										<button
+											type="button"
+											className="gui-im-platform-btn"
+											onClick={() => (active ? openDetail(c.kind) : openSetup(c.kind))}
+										>
+											{active ? t("settings.imManage") : t("settings.connect")}
+										</button>
+									</div>
+								);
+							})}
 						</div>
-					</div>
-				</Disclosure>
-			) : null}
+					</section>
+				) : null}
+
+				{showPluginsFooter ? (
+					<Disclosure
+						className="gui-collab-plugins"
+						summary={
+							<>
+								<span>{t("settings.channelPlugins")}</span>
+								<span className="gui-collab-plugin-count">{plugins?.length ?? 0}</span>
+							</>
+						}
+					>
+						<div className="gui-collab-plugin-body">
+							<button
+								type="button"
+								className="gui-btn gui-btn-sm"
+								disabled={reloadingPlugins}
+								onClick={() => void reloadPlugins().catch(() => {})}
+							>
+								<Icon name="refresh" className={`h-3 w-3${reloadingPlugins ? " animate-spin" : ""}`} />
+								<span>{reloadingPlugins ? t("settings.loading") : t("settings.reloadPlugins")}</span>
+							</button>
+							<div className="gui-collab-plugin-list">
+								{(plugins ?? []).map(plugin => (
+									<span key={plugin.kind} title={plugin.origin}>
+										{plugin.label}
+									</span>
+								))}
+								{(plugins ?? []).length === 0 ? (
+									<span className="gui-collab-no-plugins">{t("settings.noPlugins")}</span>
+								) : null}
+							</div>
+						</div>
+					</Disclosure>
+				) : null}
+			</div>
 		</div>
 	);
 }

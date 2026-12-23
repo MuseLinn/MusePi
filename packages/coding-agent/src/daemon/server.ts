@@ -80,6 +80,7 @@ import {
 	ChannelAccess,
 	ChannelCommandHandler,
 	type ChannelKind,
+	type ChannelMessageOrigin,
 	ChannelRegistry,
 	channelFailureText,
 	DingtalkChannel,
@@ -1807,10 +1808,10 @@ export class DaemonServer {
 					if (!botId) return null;
 					return this.#host.findBotSession(botId) ?? (await this.#host.createSession({ botId })).sessionId;
 				},
-				startSession: async (prompt, kind) => {
+				startSession: async (prompt, kind, origin) => {
 					const botId = kind ? this.#channels.botIdOf(kind as ChannelKind) : undefined;
 					const { sessionId } = await this.#host.createSession(botId ? { botId } : {});
-					if (prompt) await this.#sendToSession(sessionId, prompt);
+					if (prompt) await this.#sendToSession(sessionId, prompt, undefined, origin);
 					return sessionId;
 				},
 				stopSession: id => Promise.resolve(this.#host.close(id)),
@@ -1819,7 +1820,7 @@ export class DaemonServer {
 					const first = it.next();
 					return first.done ? null : first.value;
 				},
-				sendPrompt: (sessionId, text, images) => this.#sendToSession(sessionId, text, images),
+				sendPrompt: (sessionId, text, images, origin) => this.#sendToSession(sessionId, text, images, origin),
 				// Native typing indicator toward every peer bound to the session
 				// (wechat sendtyping); #pushChannelReplies stops it on reply.
 				startTyping: sessionId => this.#startChannelTyping(sessionId),
@@ -2225,7 +2226,12 @@ export class DaemonServer {
 	/** Send a user message to a session (reactivating history sessions),
 	 *  mirroring the session.send RPC path. `images` are base64 attachments
 	 *  forwarded from IM channels (wechat/discord). */
-	async #sendToSession(sessionId: string, text: string, images?: { data: string; mimeType: string }[]): Promise<void> {
+	async #sendToSession(
+		sessionId: string,
+		text: string,
+		images?: { data: string; mimeType: string }[],
+		origin?: ChannelMessageOrigin,
+	): Promise<void> {
 		const live = this.#host.get(sessionId) ?? (await this.#host.activate(sessionId));
 		const content =
 			images && images.length > 0
@@ -2238,7 +2244,16 @@ export class DaemonServer {
 			const textPart = typeof content === "string" ? content : (content.find(c => c.type === "text")?.text ?? "");
 			if (textPart) live.agentSession.maybeStartTitleGeneration(textPart);
 		}
-		await live.agentSession.sendUserMessage(content);
+		const displayContext = origin
+			? ({
+					kind: "im-channel" as const,
+					channel: origin.kind,
+					...(origin.chatType ? { chatType: origin.chatType } : {}),
+					...(origin.senderName ? { senderName: origin.senderName } : {}),
+					...(origin.senderId ? { senderId: origin.senderId } : {}),
+				} satisfies MessageDisplayContext)
+			: undefined;
+		await live.agentSession.sendUserMessage(content, displayContext ? { displayContext } : undefined);
 	}
 
 	/** Refresh the session's intent summary after a turn ends. Fire-and-forget:

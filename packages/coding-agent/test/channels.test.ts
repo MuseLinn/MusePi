@@ -234,10 +234,22 @@ describe("channel registry", () => {
 	});
 
 	it("persistRuntimeConfig merges without touching the adapter; unlink drops config", async () => {
-		const fake = new FakeAdapter("wechat");
-		// Runtime status config (qrUrl) must win over persisted config even
-		// while a fresh token lands underneath it.
-		fake.status = () => ({ kind: "wechat", state: "connected", config: { qrUrl: "https://qr" } });
+		let connected = true;
+		const makeFake = () => {
+			const a = new FakeAdapter("wechat");
+			a.status = () => ({
+				kind: "wechat",
+				state: connected ? "connected" : "off",
+				config: connected ? { qrUrl: "https://qr" } : {},
+			});
+			const origStop = a.stop.bind(a);
+			a.stop = async () => {
+				connected = false;
+				await origStop();
+			};
+			return a;
+		};
+		const fake = makeFake();
 		const host: ChannelHost = { handleIncoming: async () => {} };
 		const registry = new ChannelRegistry({
 			configPath: `${import.meta.dir}/.channels-test-unlink.json`,
@@ -256,7 +268,39 @@ describe("channel registry", () => {
 		await registry.unlink("wechat");
 		const after = registry.list()[0];
 		expect(after.config.enabled).toBe(false);
+		expect(after.configured).toBe(false);
 		expect(after.config.token).toBeUndefined();
+	});
+
+	it("evicts cached adapter instances on unlink so stale in-memory tokens/QR never survive", async () => {
+		let created = 0;
+		const dir = mkdtempSync(join(tmpdir(), "musepi-channels-evict-"));
+		const registry = new ChannelRegistry({
+			configPath: join(dir, "channels.json"),
+			host: { handleIncoming: async () => {} },
+			factories: {
+				wechat: () => {
+					created += 1;
+					const instance = created;
+					const adapter = new FakeAdapter("wechat");
+					adapter.status = () => ({
+						kind: "wechat",
+						state: adapter.state,
+						config: instance === 1 ? { qrUrl: "https://stale-qr", token: "tok-1" } : {},
+					});
+					return adapter;
+				},
+			},
+		});
+		registry.configure("wechat", { token: "tok-1" });
+		expect(registry.list()[0].configured).toBe(true);
+		expect(registry.list()[0].config.qrUrl).toBe("https://stale-qr");
+		await registry.unlink("wechat");
+		const after = registry.list()[0];
+		expect(after.configured).toBe(false);
+		expect(after.config.qrUrl).toBeUndefined();
+		expect(after.config.token).toBeUndefined();
+		expect(created).toBe(2);
 	});
 
 	it("writes channels.json owner-only so bot tokens are not world-readable", () => {

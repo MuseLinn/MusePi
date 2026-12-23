@@ -71,6 +71,7 @@ export class ChannelRegistry {
 			const saved = persisted.get(kind);
 			return {
 				...st,
+				configured: Boolean(saved) || st.state !== "off",
 				capability: st.capability ?? (kind === "huawei-today" ? "push-only" : "chat"),
 				...(saved?.botId ? { botId: saved.botId } : {}),
 				// Merge persisted user config UNDER the live status config:
@@ -192,10 +193,13 @@ export class ChannelRegistry {
 	 *  Destructive, hence the GUI confirm-dialog in front of the RPC. */
 	async unlink(kind: ChannelKind): Promise<ChannelStatus> {
 		const adapter = this.#adapter(kind);
-		if (adapter) await adapter.stop().catch(() => {});
+		if (adapter) {
+			await adapter.stop().catch(() => {});
+			this.#adapters.delete(kind);
+		}
 		const channels = this.#load().filter(c => c.kind !== kind);
 		this.#save(channels);
-		return adapter?.status() ?? { kind, state: "off", config: {} };
+		return { kind, state: "off", configured: false, config: {} };
 	}
 
 	async stop(kind: ChannelKind): Promise<ChannelStatus> {

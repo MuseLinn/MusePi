@@ -21,6 +21,8 @@ export interface FeishuChannelClient {
 		opts?: { replyTo?: string; replyInThread?: boolean },
 	): Promise<{ messageId: string }>;
 	downloadResource(fileKey: string, type: "image" | "file"): Promise<Buffer>;
+	addReaction?(messageId: string, emojiType: string): Promise<string>;
+	removeReaction?(messageId: string, reactionId: string): Promise<void>;
 }
 
 export interface FeishuNormalizedMessage {
@@ -78,6 +80,8 @@ export class FeishuChannel implements ChannelAdapter {
 	/** Last incoming message id per chat — replies quote it (thread reply). */
 	#lastMessageIds = new Map<string, string>();
 	#lastThreadIds = new Map<string, string>();
+	#lastChatTypes = new Map<string, "p2p" | "group">();
+	#typingReactions = new Map<string, { messageId: string; reactionId: string }>();
 
 	constructor(kind: "feishu" | "lark" = "feishu", factory: FeishuChannelFactory = defaultFactory) {
 		this.kind = kind;
@@ -88,8 +92,6 @@ export class FeishuChannel implements ChannelAdapter {
 		feishu: "https://open.feishu.cn",
 		lark: "https://open.larksuite.com",
 	};
-	/** 飞书 bot 无「正在输入」开放接口（仅客户端内建状态），故不实现 typing。 */
-	static readonly SUPPORTS_TYPING = false;
 
 	async configure(config: Record<string, unknown>): Promise<void> {
 		this.#config = {
@@ -146,8 +148,11 @@ export class FeishuChannel implements ChannelAdapter {
 
 	async #handleMessage(msg: FeishuNormalizedMessage): Promise<void> {
 		const chatId = msg.chatId || "unknown";
+		const chatType = msg.chatType === "group" ? "group" : "p2p";
+		this.#lastChatTypes.set(chatId, chatType);
 		if (msg.messageId) this.#lastMessageIds.set(chatId, msg.messageId);
 		if (msg.threadId) this.#lastThreadIds.set(chatId, msg.threadId);
+		else this.#lastThreadIds.delete(chatId);
 		const images: { data: string; mimeType: string }[] = [];
 		const notes: string[] = [];
 		for (const resource of msg.resources ?? []) {
@@ -168,7 +173,7 @@ export class FeishuChannel implements ChannelAdapter {
 		}
 		const text = notes.length > 0 ? [msg.content, ...notes].filter(Boolean).join("\n") : msg.content;
 		if (!text.trim() && images.length === 0) return;
-		const chatType = msg.chatType === "group" ? "group" : "dm";
+		const replyChatType = msg.chatType === "group" ? "group" : "dm";
 		await this.#onMessage?.(this.kind, chatId, text, images.length > 0 ? images : undefined, {
 			messageId: msg.messageId,
 			...(msg.senderId ? { senderId: msg.senderId } : {}),
@@ -176,15 +181,40 @@ export class FeishuChannel implements ChannelAdapter {
 			...(msg.senderType === "app" ? { fromSelf: true } : {}),
 			...(msg.threadId ? { threadId: msg.threadId } : {}),
 			...(Number.isFinite(msg.createTime) ? { at: msg.createTime } : {}),
-			chatType,
-			mentioned: chatType === "dm" ? true : msg.mentionedBot === true || msg.mentionAll === true,
+			chatType: replyChatType,
+			mentioned: replyChatType === "dm" ? true : msg.mentionedBot === true || msg.mentionAll === true,
 		});
 	}
 	async stop(): Promise<void> {
+		this.#typingReactions.clear();
+		this.#lastChatTypes.clear();
+		this.#lastMessageIds.clear();
+		this.#lastThreadIds.clear();
 		await this.#channel?.disconnect().catch(() => {});
 		this.#channel = null;
 		this.#state = "off";
 		this.#detail = undefined;
+	}
+
+	async startTyping(to: string): Promise<void> {
+		if (this.#state !== "connected" || !this.#channel?.addReaction) return;
+		if (this.#typingReactions.has(to)) return;
+		const messageId = this.#lastMessageIds.get(to);
+		if (!messageId) return;
+		try {
+			const reactionId = await this.#channel.addReaction(messageId, "OnIt");
+			if (reactionId) this.#typingReactions.set(to, { messageId, reactionId });
+		} catch {
+			// Best-effort processing indicator; never block the turn.
+		}
+	}
+
+	async stopTyping(to: string): Promise<void> {
+		const active = this.#typingReactions.get(to);
+		if (!active) return;
+		this.#typingReactions.delete(to);
+		if (!this.#channel?.removeReaction) return;
+		await this.#channel.removeReaction(active.messageId, active.reactionId).catch(() => {});
 	}
 
 	status(): ChannelStatus {
@@ -206,14 +236,20 @@ export class FeishuChannel implements ChannelAdapter {
 		if (!to) throw new Error(`${this.kind} send needs a target chat id`);
 		const replyTo = payload.replyTo ?? this.#lastMessageIds.get(to);
 		const threadId = payload.threadId ?? this.#lastThreadIds.get(to);
-		const opts = {
-			...(replyTo ? { replyTo } : {}),
-			...(threadId || replyTo ? { replyInThread: true } : {}),
-		};
+		const chatType = this.#lastChatTypes.get(to) ?? "p2p";
+		// DM replies should appear directly in the 1-on-1 chat stream (no forced
+		// collapsed thread box). Only reply inside a thread when the user actually
+		// spoke inside one; groups without a thread quote-reply without collapsing.
+		const opts: { replyTo?: string; replyInThread?: boolean } = threadId
+			? { ...(replyTo ? { replyTo } : {}), replyInThread: true }
+			: chatType === "group" && replyTo
+				? { replyTo }
+				: {};
 		if (payload.images && payload.images.length > 0) {
 			await this.#channel.send(to, { image: { source: Buffer.from(payload.images[0].data, "base64") } }, opts);
 			if (payload.text.trim()) await this.#sendMarkdown(to, payload.text, opts);
 			this.#lastMessageIds.delete(to);
+			this.#lastThreadIds.delete(to);
 			return;
 		}
 		if (payload.files && payload.files.length > 0) {
@@ -224,10 +260,12 @@ export class FeishuChannel implements ChannelAdapter {
 			);
 			if (payload.text.trim()) await this.#sendMarkdown(to, payload.text, opts);
 			this.#lastMessageIds.delete(to);
+			this.#lastThreadIds.delete(to);
 			return;
 		}
 		await this.#sendMarkdown(to, payload.text, opts);
 		this.#lastMessageIds.delete(to);
+		this.#lastThreadIds.delete(to);
 	}
 
 	async #sendMarkdown(to: string, text: string, opts: { replyTo?: string; replyInThread?: boolean }): Promise<void> {

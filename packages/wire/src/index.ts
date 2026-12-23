@@ -201,6 +201,19 @@ export type DisplayContext =
 			context?: string;
 			/** Cross-bot relay hop count (W340 D3); absent on legacy records. */
 			hop?: number;
+	  }
+	| {
+			/**
+			 * Provenance for messages delivered from an external IM channel
+			 * (Feishu, Lark, WeChat, Telegram, Discord, Slack, WeCom, DingTalk, QQ).
+			 * Kept out of desktop prose and injected into the LLM request by
+			 * `convertToLlm` so the bot knows where the user is chatting from.
+			 */
+			kind: "im-channel";
+			channel: string;
+			chatType?: "dm" | "group";
+			senderName?: string;
+			senderId?: string;
 	  };
 
 export type MessageDisplayContext = DisplayContext | DisplayContext[];

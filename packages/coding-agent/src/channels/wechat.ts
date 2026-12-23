@@ -680,6 +680,9 @@ export class WechatChannel implements ChannelAdapter {
 			clearTimeout(this.#loopTimer);
 			this.#loopTimer = null;
 		}
+		this.#qrUrl = "";
+		this.#qrCode = "";
+		this.#needsVerifyCode = false;
 		this.#state = "off";
 		this.#detail = undefined;
 	}

@@ -12,7 +12,7 @@ import { Eye, EyeOff, FileText, Globe2, Image as ImageIcon, MessageSquareQuote, 
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 
-type QuoteContext = Exclude<DisplayContext, { kind: "attachment-ref" | "bot-message" }>;
+type QuoteContext = Exclude<DisplayContext, { kind: "attachment-ref" | "bot-message" | "im-channel" }>;
 type ImageQuoteContext = Extract<DisplayContext, { kind: "file-quote" }> & {
 	image: NonNullable<Extract<DisplayContext, { kind: "file-quote" }>["image"]>;
 };

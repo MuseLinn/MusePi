@@ -13,6 +13,7 @@ import { isPrivateTelegramChat, TelegramChannel } from "../src/channels/telegram
 import { isTrustedWechatMediaUrl, trustedIlinkBase, WechatChannel } from "../src/channels/wechat";
 import { WecomChannel } from "../src/channels/wecom";
 import { BUNDLED_CONNECTORS } from "../src/connectors/bundled-catalog";
+import { convertToLlm } from "../src/session/messages";
 
 function mockOps(): ChannelOps {
 	return {
@@ -987,5 +988,104 @@ describe("IM pairing notifications, reject, and tool approval replies", () => {
 		await handler.notifySensitiveApproval("s1", "secret", "OPENAI_API_KEY");
 		expect(replies.at(-1)).toContain("电脑端确认");
 		expect(replies.at(-1)).toContain("OPENAI_API_KEY");
+	});
+});
+
+describe("feishu DM reply format, OnIt reaction, and IM channel awareness", () => {
+	it("avoids replyInThread in p2p DMs, quotes without collapsing in groups, and toggles OnIt reaction", async () => {
+		const calls: { to: string; opts?: { replyTo?: string; replyInThread?: boolean } }[] = [];
+		const reactions: string[] = [];
+		let onMessage: ((msg: FeishuNormalizedMessage) => unknown) | undefined;
+		const fake: FeishuChannelClient = {
+			connect: async () => {},
+			disconnect: async () => {},
+			on: ((name: string, handler: (msg: FeishuNormalizedMessage) => unknown) => {
+				if (name === "message") onMessage = handler;
+			}) as FeishuChannelClient["on"],
+			send: async () => ({ messageId: "out-1" }),
+			stream: async (to, input, opts) => {
+				await input.markdown({ append: async () => {} });
+				calls.push({ to, opts });
+				return { messageId: "stream-1" };
+			},
+			downloadResource: async () => Buffer.from("img"),
+			addReaction: async (messageId, emojiType) => {
+				reactions.push(`+${messageId}:${emojiType}`);
+				return "rx-1";
+			},
+			removeReaction: async (messageId, reactionId) => {
+				reactions.push(`-${messageId}:${reactionId}`);
+			},
+		};
+		const channel = new FeishuChannel("feishu", () => fake);
+		await channel.configure({ appId: "cli_1", appSecret: "secret" });
+		channel.attach({ handleIncoming: async () => {} });
+		await channel.start();
+
+		// 1) p2p DM without threadId → direct markdown card (no collapsed thread box)
+		await onMessage?.({
+			messageId: "m-dm",
+			chatId: "oc_dm",
+			chatType: "p2p",
+			senderId: "ou_1",
+			content: "hello",
+			rawContentType: "text",
+			resources: [],
+			createTime: 1,
+		});
+		await channel.startTyping("oc_dm");
+		await channel.stopTyping("oc_dm");
+		await channel.send({ to: "oc_dm", text: "hi" });
+		expect(calls[0]).toEqual({ to: "oc_dm", opts: {} });
+		expect(reactions).toEqual(["+m-dm:OnIt", "-m-dm:rx-1"]);
+
+		// 2) group chat without threadId → quote reply without replyInThread
+		await onMessage?.({
+			messageId: "m-grp",
+			chatId: "oc_grp",
+			chatType: "group",
+			senderId: "ou_2",
+			mentionedBot: true,
+			content: "status?",
+			rawContentType: "text",
+			resources: [],
+			createTime: 2,
+		});
+		await channel.send({ to: "oc_grp", text: "all good" });
+		expect(calls[1]).toEqual({ to: "oc_grp", opts: { replyTo: "m-grp" } });
+
+		await channel.stop();
+	});
+
+	it("prepends IM provenance in convertToLlm without altering desktop user messages", () => {
+		const imMsg = {
+			role: "user" as const,
+			content: "你知道我是用飞书给你发消息的吗",
+			displayContext: {
+				kind: "im-channel" as const,
+				channel: "feishu",
+				chatType: "dm" as const,
+				senderName: "Alice",
+			},
+			timestamp: 1,
+		};
+		const desktopMsg = {
+			role: "user" as const,
+			content: "hello from desktop",
+			timestamp: 2,
+		};
+		const out = convertToLlm([imMsg, desktopMsg]);
+		expect(out).toHaveLength(2);
+		const firstText =
+			typeof out[0].content === "string"
+				? out[0].content
+				: ((out[0].content as { type: string; text?: string }[]).find(p => p.type === "text")?.text ?? "");
+		expect(firstText).toContain("[Inbound IM: Feishu DM from Alice");
+		expect(firstText).toContain("你知道我是用飞书给你发消息的吗");
+		const secondText =
+			typeof out[1].content === "string"
+				? out[1].content
+				: ((out[1].content as { type: string; text?: string }[]).find(p => p.type === "text")?.text ?? "");
+		expect(secondText).toBe("hello from desktop");
 	});
 });
