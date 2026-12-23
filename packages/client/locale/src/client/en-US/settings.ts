@@ -2944,7 +2944,8 @@ export const settings = {
 	"settings.imWechatPinSubmit": "Submit PIN",
 	"settings.imFeishuGuideTitle": "Quick setup",
 	"settings.imFeishuGuideStep1": "Create a custom app with Bot capability in the developer console.",
-	"settings.imFeishuGuideStep2": "Enable Long Connection, subscribe to im.message.receive_v1, and grant message scopes.",
+	"settings.imFeishuGuideStep2":
+		"Enable Long Connection, subscribe to im.message.receive_v1, and grant message scopes.",
 	"settings.imFeishuGuideStep3": "Publish a version, then paste App ID and App Secret below.",
 	"settings.imFeishuOpenConsole": "Open console",
 	"settings.imFeishuCopyScopes": "Copy scopes JSON",
@@ -2991,11 +2992,13 @@ export const settings = {
 	"settings.imGuideWechat1": "Pick which bot replies to incoming WeChat messages.",
 	"settings.imGuideWechat2": "Scan the QR code with WeChat on your phone and confirm.",
 	"settings.imGuideFeishuQr1": "Choose Feishu or Lark and the target bot.",
-	"settings.imGuideFeishuQr2": "Scan with Feishu/Lark to automatically create a bot, apply scopes, and connect over WebSocket.",
+	"settings.imGuideFeishuQr2":
+		"Scan with Feishu/Lark to automatically create a bot, apply scopes, and connect over WebSocket.",
 	"settings.imGuideFeishuManual1": "Create a custom app in the developer console and enable Bot capability.",
 	"settings.imGuideFeishuManual2": "Grant messaging read/send scopes (or paste the JSON below).",
 	"settings.imGuideFeishuManual3": "Copy App ID and App Secret from Credentials & Basic Info.",
-	"settings.imGuideFeishuManual4": "Switch Event Subscription to Long Connection, add im.message.receive_v1, and publish a version.",
+	"settings.imGuideFeishuManual4":
+		"Switch Event Subscription to Long Connection, add im.message.receive_v1, and publish a version.",
 	"settings.imGuideTelegram1": "Open @BotFather in Telegram and send /newbot.",
 	"settings.imGuideTelegram2": "Follow the prompts to name your bot and copy the Bot Token.",
 	"settings.imGuideTelegram3": "Paste the token below and click Connect.",
