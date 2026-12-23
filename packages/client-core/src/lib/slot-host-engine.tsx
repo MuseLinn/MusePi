@@ -1427,7 +1427,7 @@ export function useExtensionWidgets(rpc: RpcClient | null): void {
 export function useExtensionDestinations(rpc: RpcClient | null): ExtensionDestinationItem[] {
 	const data = useExtensionRegistry(rpc);
 	const nav = useExtensionNav(rpc);
-	const destinations = nav?.destinations ?? data?.destinations;
+	const destinations = data !== null ? (data.destinations ?? nav?.destinations) : nav?.destinations;
 	return useMemo(() => destinations ?? EMPTY_DESTINATIONS, [destinations]);
 }
 

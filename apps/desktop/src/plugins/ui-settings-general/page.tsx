@@ -326,9 +326,14 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 		if (channel === updateChannel) return;
 		const previous = updateChannel;
 		setUpdateChannelState(channel);
+		setUpdateResult(null);
+		setUpdateErrorDetail(null);
+		setUpdateStatus(t("settings.aboutNotChecked"));
 		void rpc
 			.request("settings.set", { key: "update.channel", value: channel })
-			.then(() => dispatchSettingsChanged("update.channel"))
+			.then(() => {
+				dispatchSettingsChanged("update.channel");
+			})
 			.catch(error => {
 				setUpdateChannelState(previous);
 				pushActionToast({

@@ -296,6 +296,80 @@ function releaseDownloadUrl(manifest, platform, arch, releasesPage) {
 	return releasesPage;
 }
 
+/**
+ * URL-keyed release manifest cache with explicit invalidation on channel
+ * switch and version-mismatch rejection so stale stable notes can never be
+ * paired with a beta feed version (or vice versa).
+ */
+function createManifestCache({ getUrl, fetchImpl = fetch, timeoutMs = 8_000, log = () => {} }) {
+	let cache;
+	let cacheUrl = null;
+	let inFlight = null;
+	let inFlightUrl = null;
+
+	function clear() {
+		cache = undefined;
+		cacheUrl = null;
+		inFlight = null;
+		inFlightUrl = null;
+	}
+
+	function load(options = {}) {
+		const url = getUrl();
+		const force = Boolean(options && options.force === true);
+		if (!force && cache !== undefined && cacheUrl === url) {
+			return Promise.resolve(cache);
+		}
+		if (!force && inFlight && inFlightUrl === url) {
+			return inFlight;
+		}
+		const requestPromise = (async () => {
+			try {
+				const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
+				if (!res.ok) {
+					log("manifest fetch failed:", res.status);
+					return null;
+				}
+				const data = await res.json();
+				const rawDownloads =
+					data?.downloads && typeof data.downloads === "object" && !Array.isArray(data.downloads)
+						? data.downloads
+						: {};
+				const parsed = {
+					version: typeof data?.version === "string" && data.version ? data.version : null,
+					notes: typeof data?.notes === "string" && data.notes ? data.notes : null,
+					url: typeof data?.url === "string" && data.url ? data.url : "",
+					downloads: Object.fromEntries(
+						Object.entries(rawDownloads).filter(([, value]) => typeof value === "string" && value),
+					),
+				};
+				if (getUrl() === url) {
+					cache = parsed;
+					cacheUrl = url;
+				}
+				return parsed;
+			} catch (err) {
+				log("manifest fetch error:", err?.message ?? err);
+				return null;
+			} finally {
+				if (inFlight === requestPromise) {
+					inFlight = null;
+					inFlightUrl = null;
+				}
+			}
+		})();
+		inFlight = requestPromise;
+		inFlightUrl = url;
+		return requestPromise;
+	}
+
+	return { load, clear };
+}
+
+function manifestMatchesVersion(meta, latestVersion) {
+	return !meta?.version || !latestVersion || meta.version === latestVersion;
+}
+
 module.exports = {
 	UPDATE_OPERATIONS,
 	NETWORK_ERROR_PATTERN,
@@ -319,6 +393,8 @@ module.exports = {
 	UPDATE_CHANNELS,
 	releaseChannelForVersion,
 	releaseDownloadUrl,
+	createManifestCache,
+	manifestMatchesVersion,
 	isNewerVersion,
 	updateFeedForChannel,
 	updateFeedForVersion,
