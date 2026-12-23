@@ -217,6 +217,7 @@ export const TAB_GROUPS: Record<SettingTab, readonly string[]> = {
 		"Agent",
 		"Language",
 		"Git",
+		"Code Review",
 		"Privacy",
 	],
 	voice: ["Speech"],
@@ -799,6 +800,59 @@ export const SETTINGS_SCHEMA = {
 			group: "Git",
 			label: "Enable Git Integration",
 			description: "Show git branch, status, and PR information in the TUI and watch repository metadata.",
+		},
+	},
+	"codeReview.collapseTestFiles": {
+		type: "boolean",
+		default: true,
+		ui: {
+			tab: "interaction",
+			group: "Code Review",
+			label: "Collapse Test Files by Default",
+			description: "Collapse test and spec file diffs when opening a pull request review.",
+		},
+	},
+	"codeReview.triggerPolicy": {
+		type: "enum",
+		values: ["mention", "pr_open", "every_push"] as const,
+		default: "mention",
+		ui: {
+			tab: "interaction",
+			group: "Code Review",
+			label: "Default Auto-Review Trigger",
+			description: "Default trigger policy inherited by repositories that do not specify an override.",
+			options: [
+				{ value: "mention", label: "@musepi mention only" },
+				{ value: "pr_open", label: "On PR open" },
+				{ value: "every_push", label: "On every push" },
+			],
+		},
+	},
+	"codeReview.severityThreshold": {
+		type: "enum",
+		values: ["critical", "high", "medium", "low"] as const,
+		default: "medium",
+		ui: {
+			tab: "interaction",
+			group: "Code Review",
+			label: "Minimum Finding Severity",
+			description: "Default minimum severity reported during automated PR reviews.",
+			options: [
+				{ value: "critical", label: "Critical" },
+				{ value: "high", label: "High" },
+				{ value: "medium", label: "Medium" },
+				{ value: "low", label: "Low" },
+			],
+		},
+	},
+	"codeReview.instructions": {
+		type: "string",
+		default: "",
+		ui: {
+			tab: "interaction",
+			group: "Code Review",
+			label: "Global Review Instructions",
+			description: "Default instructions appended to automated code reviews across repositories.",
 		},
 	},
 

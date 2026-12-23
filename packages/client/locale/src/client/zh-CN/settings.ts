@@ -8719,6 +8719,22 @@ export const settings = {
 	"settings.splashMascotOrbName": "香槟球体（动态表情）",
 	"settings.splashMascotAoraName": "Aora 角色",
 	"settings.splashMascotCustomSuffix": "（自定义）",
+	"Collapse Test Files by Default": "默认折叠测试文件",
+	"Collapse test and spec file diffs when opening a pull request review.":
+		"打开拉取请求审查时自动折叠测试与 spec 文件差异。",
+	"Default Auto-Review Trigger": "默认自动审查触发",
+	"Default trigger policy inherited by repositories that do not specify an override.":
+		"未单独覆写的仓库继承的默认自动审查触发策略。",
+	"@musepi mention only": "仅 @musepi 提及",
+	"On PR open": "PR 打开时",
+	"On every push": "每次推送",
+	"Minimum Finding Severity": "最低报告严重度",
+	"Default minimum severity reported during automated PR reviews.": "自动 PR 代码审查默认报告的最低严重度。",
+	Critical: "严重",
+	"Global Review Instructions": "全局审查说明",
+	"Default instructions appended to automated code reviews across repositories.":
+		"跨仓库附加到自动代码审查的默认说明。",
+	"Code Review": "代码审查",
 } as const;
 
 /** Key union for the settings domain (source of truth). */

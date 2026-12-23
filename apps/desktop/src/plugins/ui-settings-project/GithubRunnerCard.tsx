@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented } from "@musepi/client-core";
-import { Icon, InspectorCard, Reveal } from "@musepi/client-ui-primitives";
+import { GuiSelect, Icon, InspectorCard, Reveal } from "@musepi/client-ui-primitives";
 import { Disclosure } from "@musepi/client-ui-primitives/src/client/Disclosure";
 import {
 	Eye as EyeIconData,
@@ -44,6 +44,9 @@ interface RunnerStatusResponse {
 		tokenUrl?: string;
 		appSlug?: string;
 		identityMode: "app" | "github-token";
+		reviewTrigger?: "mention" | "pr_open" | "every_push";
+		severityThreshold?: "critical" | "high" | "medium" | "low";
+		reviewInstructions?: string;
 	} | null;
 	ghInstalled: boolean;
 	ghAuthenticated: boolean;
@@ -78,6 +81,16 @@ export function GithubRunnerCard({ rpc, projectRoot, gitRemote, tr }: GithubRunn
 	const [fallbackModels, setFallbackModels] = useState("");
 	const [tokenUrl, setTokenUrl] = useState(DEFAULT_TOKEN_URL);
 	const [appSlug, setAppSlug] = useState(DEFAULT_APP_SLUG);
+	const [reviewTrigger, setReviewTrigger] = useState<"personal" | "mention" | "pr_open" | "every_push">("personal");
+	const [severityThreshold, setSeverityThreshold] = useState<"personal" | "critical" | "high" | "medium" | "low">(
+		"personal",
+	);
+	const [reviewInstructions, setReviewInstructions] = useState("");
+	const [personalDefaults, setPersonalDefaults] = useState<{
+		trigger: "mention" | "pr_open" | "every_push";
+		severity: "critical" | "high" | "medium" | "low";
+		instructions: string;
+	}>({ trigger: "mention", severity: "medium", instructions: "" });
 	const [secretValue, setSecretValue] = useState("");
 	const [showSecret, setShowSecret] = useState(false);
 	const [showManualSecret, setShowManualSecret] = useState(false);
@@ -100,6 +113,25 @@ export function GithubRunnerCard({ rpc, projectRoot, gitRemote, tr }: GithubRunn
 				if (res.workflow.fallbackModels?.length) setFallbackModels(res.workflow.fallbackModels.join(", "));
 				if (res.workflow.tokenUrl) setTokenUrl(res.workflow.tokenUrl);
 				if (res.workflow.appSlug) setAppSlug(res.workflow.appSlug);
+				if (res.workflow.reviewTrigger) setReviewTrigger(res.workflow.reviewTrigger);
+				if (res.workflow.severityThreshold) setSeverityThreshold(res.workflow.severityThreshold);
+				if (typeof res.workflow.reviewInstructions === "string")
+					setReviewInstructions(res.workflow.reviewInstructions);
+			}
+			const prefs = await rpc
+				.request<Record<string, unknown> | null>("settings.get", {
+					keys: ["codeReview.triggerPolicy", "codeReview.severityThreshold", "codeReview.instructions"],
+				})
+				.catch(() => null);
+			if (prefs) {
+				const trig = prefs["codeReview.triggerPolicy"];
+				const sev = prefs["codeReview.severityThreshold"];
+				setPersonalDefaults({
+					trigger: trig === "pr_open" || trig === "every_push" ? trig : "mention",
+					severity: sev === "critical" || sev === "high" || sev === "low" ? sev : "medium",
+					instructions:
+						typeof prefs["codeReview.instructions"] === "string" ? prefs["codeReview.instructions"] : "",
+				});
 			}
 		} catch {
 			setStatus(null);
@@ -137,6 +169,9 @@ export function GithubRunnerCard({ rpc, projectRoot, gitRemote, tr }: GithubRunn
 	const runSetup = async (opts: { deliveryMode: "write-only" | "branch-pr"; syncSecret: boolean }) => {
 		if (!rpc) return { ok: false };
 		setActionNote(null);
+		const resolvedTrigger = reviewTrigger === "personal" ? personalDefaults.trigger : reviewTrigger;
+		const resolvedSeverity = severityThreshold === "personal" ? personalDefaults.severity : severityThreshold;
+		const resolvedInstructions = reviewInstructions.trim() || personalDefaults.instructions.trim() || undefined;
 		const res = await rpc.request<RunnerSetupResponse>("github.runnerSetup", {
 			cwd: projectRoot,
 			...(status.slug ? { repo: status.slug } : {}),
@@ -145,6 +180,9 @@ export function GithubRunnerCard({ rpc, projectRoot, gitRemote, tr }: GithubRunn
 			mentions: splitCsv(mentions),
 			allowedAssociations: splitCsv(allowedAssociations),
 			fallbackModels: splitCsv(fallbackModels),
+			reviewTrigger: resolvedTrigger,
+			severityThreshold: resolvedSeverity,
+			...(resolvedInstructions ? { reviewInstructions: resolvedInstructions } : {}),
 			...(identityMode === "app"
 				? { tokenUrl: tokenUrl.trim() || DEFAULT_TOKEN_URL, appSlug: appSlug.trim() || DEFAULT_APP_SLUG }
 				: {}),
@@ -351,6 +389,60 @@ export function GithubRunnerCard({ rpc, projectRoot, gitRemote, tr }: GithubRunn
 									value={fallbackModels}
 									placeholder={tr("ghFallbackModelsPlaceholder")}
 									onChange={e => setFallbackModels(e.target.value)}
+								/>
+							</label>
+							<label className="space-y-1 text-xs">
+								<span className="text-[var(--fg-muted)]">{tr("ghReviewTrigger")}</span>
+								<GuiSelect
+									ariaLabel={tr("ghReviewTrigger")}
+									value={reviewTrigger}
+									onChange={v => setReviewTrigger(v as "personal" | "mention" | "pr_open" | "every_push")}
+									options={[
+										{
+											value: "personal",
+											label: tr("ghFollowPersonal", {
+												value:
+													personalDefaults.trigger === "pr_open"
+														? tr("ghTriggerPrOpen")
+														: personalDefaults.trigger === "every_push"
+															? tr("ghTriggerEveryPush")
+															: tr("ghTriggerMention"),
+											}),
+										},
+										{ value: "mention", label: tr("ghTriggerMention") },
+										{ value: "pr_open", label: tr("ghTriggerPrOpen") },
+										{ value: "every_push", label: tr("ghTriggerEveryPush") },
+									]}
+								/>
+							</label>
+							<label className="space-y-1 text-xs">
+								<span className="text-[var(--fg-muted)]">{tr("ghSeverityThreshold")}</span>
+								<GuiSelect
+									ariaLabel={tr("ghSeverityThreshold")}
+									value={severityThreshold}
+									onChange={v =>
+										setSeverityThreshold(v as "personal" | "critical" | "high" | "medium" | "low")
+									}
+									options={[
+										{
+											value: "personal",
+											label: tr("ghFollowPersonal", { value: personalDefaults.severity }),
+										},
+										{ value: "critical", label: tr("ghSeverityCritical") },
+										{ value: "high", label: tr("ghSeverityHigh") },
+										{ value: "medium", label: tr("ghSeverityMedium") },
+										{ value: "low", label: tr("ghSeverityLow") },
+									]}
+								/>
+							</label>
+							<label className="space-y-1 text-xs sm:col-span-2">
+								<span className="text-[var(--fg-muted)]">{tr("ghReviewInstructions")}</span>
+								<textarea
+									className="gui-input w-full text-xs"
+									rows={2}
+									value={reviewInstructions}
+									placeholder={tr("ghReviewInstructionsPlaceholder")}
+									onChange={e => setReviewInstructions(e.target.value)}
 								/>
 							</label>
 							<div className="sm:col-span-2">

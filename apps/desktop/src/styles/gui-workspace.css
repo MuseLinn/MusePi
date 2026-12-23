@@ -9182,3 +9182,136 @@ button.traj-error-note:hover {
 		display: none;
 	}
 }
+
+.gui-pr-checks-bar {
+	display: inline-flex;
+	align-items: center;
+	width: 64px;
+	height: 5px;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-sunken, var(--color-border));
+	overflow: clip;
+}
+
+.gui-pr-checks-bar-seg {
+	height: 100%;
+	display: block;
+}
+
+.gui-pr-checks-bar-seg--pass {
+	background: var(--color-success, #22c55e);
+}
+
+.gui-pr-checks-bar-seg--fail {
+	background: var(--color-danger, #ef4444);
+}
+
+.gui-pr-checks-bar-seg--pending {
+	background: var(--color-warning, #f59e0b);
+}
+
+.gui-pr-checks-elapsed {
+	margin-left: auto;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-faint);
+}
+
+.gui-pr-agent-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+.gui-pr-agent-count {
+	margin-left: auto;
+	padding: 0 6px;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-sunken, transparent);
+	border: 1px solid var(--color-border);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-faint);
+}
+
+.gui-pr-add-chat-btn {
+	margin-left: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 7px;
+	border-radius: var(--radius-full);
+	border: 1px solid transparent;
+	background: transparent;
+	color: var(--color-text-faint);
+	font-size: 11.5px;
+	cursor: pointer;
+}
+
+.gui-pr-add-chat-btn:hover,
+.gui-pr-add-chat-btn:focus-visible {
+	color: var(--color-text);
+	border-color: var(--color-border);
+	background: var(--color-surface-sunken, transparent);
+}
+
+.gui-pr-test-collapse {
+	padding: 6px 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-sunken, transparent);
+}
+
+.gui-pr-review-dock {
+	position: sticky;
+	bottom: 0;
+	z-index: 5;
+	margin-top: 12px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface);
+	overflow: clip;
+}
+
+.gui-pr-review-dock-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 8px 12px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--color-text);
+	background: transparent;
+	border: 0;
+	cursor: pointer;
+}
+
+.gui-pr-review-dock-body {
+	padding: 0 12px 10px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-pr-review-dock-quotes {
+	max-height: 110px;
+	overflow-y: auto;
+	overflow-x: clip;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.gui-pr-review-dock-quote {
+	padding: 4px 8px;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--color-border);
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	overflow: clip;
+	text-overflow: ellipsis;
+}

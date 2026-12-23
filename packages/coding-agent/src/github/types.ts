@@ -16,6 +16,17 @@ export type GithubAuthorAssociation =
 	| "MANNEQUIN"
 	| "NONE";
 
+export type GithubReviewTriggerPolicy = "mention" | "pr_open" | "every_push";
+export type GithubReviewSeverity = "critical" | "high" | "medium" | "low";
+
+export interface GithubPathSeverityRule {
+	pathPrefix: string;
+	severity: GithubReviewSeverity;
+}
+
+export const DEFAULT_GITHUB_REVIEW_TRIGGER: GithubReviewTriggerPolicy = "mention";
+export const DEFAULT_GITHUB_SEVERITY_THRESHOLD: GithubReviewSeverity = "medium";
+
 export const DEFAULT_GITHUB_MENTIONS = ["@musepi", "/musepi"] as const;
 
 export const DEFAULT_GITHUB_INSTALL_MODEL = "opencode-go/muse-ember-1.1";
@@ -107,6 +118,10 @@ export interface GithubRunOptions {
 	oidcAudience?: string;
 	appSlug?: string;
 	apiBaseUrl?: string;
+	autoReview?: boolean;
+	severityThreshold?: GithubReviewSeverity;
+	reviewInstructions?: string;
+	pathSeverityRules?: GithubPathSeverityRule[];
 	dryRun?: boolean;
 	/** Optional override for running the agent (used by tests). */
 	runAgent?: (input: GithubAgentInvocation) => Promise<string>;
@@ -148,6 +163,10 @@ export interface GithubInstallOptions {
 	useGithubToken?: boolean;
 	appSlug?: string;
 	cliCommand?: string;
+	reviewTrigger?: GithubReviewTriggerPolicy;
+	severityThreshold?: GithubReviewSeverity;
+	reviewInstructions?: string;
+	pathSeverityRules?: GithubPathSeverityRule[];
 	force?: boolean;
 	dryRun?: boolean;
 }
@@ -160,6 +179,10 @@ export interface GithubInstallResult {
 	identityMode: "app" | "github-token";
 	tokenUrl?: string;
 	appSlug?: string;
+	reviewTrigger?: GithubReviewTriggerPolicy;
+	severityThreshold?: GithubReviewSeverity;
+	reviewInstructions?: string;
+	pathSeverityRules?: GithubPathSeverityRule[];
 	written: boolean;
 	content: string;
 }

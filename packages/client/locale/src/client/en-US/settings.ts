@@ -9106,4 +9106,21 @@ export const settings = {
 	"settings.splashMascotOrbName": "Champagne orb (live face)",
 	"settings.splashMascotAoraName": "Aora character",
 	"settings.splashMascotCustomSuffix": "(custom)",
+	"Collapse Test Files by Default": "Collapse Test Files by Default",
+	"Collapse test and spec file diffs when opening a pull request review.":
+		"Collapse test and spec file diffs when opening a pull request review.",
+	"Default Auto-Review Trigger": "Default Auto-Review Trigger",
+	"Default trigger policy inherited by repositories that do not specify an override.":
+		"Default trigger policy inherited by repositories that do not specify an override.",
+	"@musepi mention only": "@musepi mention only",
+	"On PR open": "On PR open",
+	"On every push": "On every push",
+	"Minimum Finding Severity": "Minimum Finding Severity",
+	"Default minimum severity reported during automated PR reviews.":
+		"Default minimum severity reported during automated PR reviews.",
+	Critical: "Critical",
+	"Global Review Instructions": "Global Review Instructions",
+	"Default instructions appended to automated code reviews across repositories.":
+		"Default instructions appended to automated code reviews across repositories.",
+	"Code Review": "Code Review",
 } as const satisfies Record<SettingsKey, string>;

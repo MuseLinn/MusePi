@@ -10,8 +10,11 @@ import { githubHelp as commandHelp } from "../cli/command-help";
 import {
 	checkoutGithubPrWorktree,
 	formatGithubInstallNextSteps,
+	type GithubReviewSeverity,
+	type GithubReviewTriggerPolicy,
 	installGithubWorkflow,
 	parseCsvList,
+	parsePathSeverityRules,
 	parsePrNumber,
 	promptGithubInstallOptions,
 	resolveDefaultGithubInstallModel,
@@ -96,6 +99,24 @@ export default class Github extends Command {
 		"max-time": Flags.string({
 			description: "Maximum session duration (run; e.g. 10m)",
 		}),
+		"review-trigger": Flags.string({
+			description: "PR review trigger policy for generated workflow (mention | pr_open | every_push)",
+			options: ["mention", "pr_open", "every_push"],
+		}),
+		"auto-review": Flags.boolean({
+			description: "Allow pull_request events without an @musepi mention to run a review-only pass (run)",
+			default: false,
+		}),
+		"severity-threshold": Flags.string({
+			description: "Minimum finding severity to report (critical | high | medium | low)",
+			options: ["critical", "high", "medium", "low"],
+		}),
+		"review-instructions": Flags.string({
+			description: "Custom code review instructions (install/run; run also reads MUSEPI_REVIEW_INSTRUCTIONS)",
+		}),
+		"path-severity-rules": Flags.string({
+			description: "Comma-separated pathPrefix:severity overrides (e.g. src/auth/:high,tests/:low)",
+		}),
 		port: Flags.integer({
 			description: "Listening port for OIDC token broker server (broker; default: 8787)",
 			default: 8787,
@@ -177,6 +198,10 @@ export default class Github extends Command {
 					useGithubToken: flags["use-github-token"] ?? false,
 					oidcAudience: flags.audience,
 					appSlug: flags["app-slug"],
+					autoReview: flags["auto-review"] ?? false,
+					severityThreshold: flags["severity-threshold"] as GithubReviewSeverity | undefined,
+					reviewInstructions: flags["review-instructions"],
+					pathSeverityRules: parsePathSeverityRules(flags["path-severity-rules"]),
 					dryRun: flags["dry-run"] ?? false,
 					log: msg => process.stderr.write(`${msg}\n`),
 				});
@@ -286,6 +311,10 @@ export default class Github extends Command {
 			useGithubToken,
 			appSlug,
 			cliCommand: flags["cli-command"],
+			reviewTrigger: flags["review-trigger"] as GithubReviewTriggerPolicy | undefined,
+			severityThreshold: flags["severity-threshold"] as GithubReviewSeverity | undefined,
+			reviewInstructions: flags["review-instructions"],
+			pathSeverityRules: parsePathSeverityRules(flags["path-severity-rules"]),
 			force: flags.force ?? false,
 			dryRun: flags["dry-run"] ?? false,
 		});

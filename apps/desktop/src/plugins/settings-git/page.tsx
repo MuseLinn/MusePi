@@ -976,6 +976,12 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			</div>
 
 			<div className="gui-settings-section">
+				<div className="gui-settings-section-title">{t("general.codeReviewPrefsTitle")}</div>
+				<div className="gui-settings-section-desc">{t("general.codeReviewPrefsDesc")}</div>
+				<CodeReviewPrefsCard rpc={rpc} />
+			</div>
+
+			<div className="gui-settings-section">
 				<div className="flex items-center justify-between gap-3">
 					<div className="min-w-0">
 						<div className="gui-settings-section-title">{t("general.identities")}</div>
@@ -1125,6 +1131,131 @@ export function GitPrefsRow(): ReactNode {
 						writeShowIgnored(next);
 					}}
 				/>
+			</div>
+		</div>
+	);
+}
+
+/** Personal code review defaults inherited by repositories without overrides. */
+function CodeReviewPrefsCard({ rpc }: { rpc: RpcClient | null }): ReactNode {
+	const [collapseTests, setCollapseTests] = useState(true);
+	const [triggerPolicy, setTriggerPolicy] = useState<"mention" | "pr_open" | "every_push">("mention");
+	const [severity, setSeverity] = useState<"critical" | "high" | "medium" | "low">("medium");
+	const [instructions, setInstructions] = useState("");
+	const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	useEffect(() => {
+		if (!rpc) return;
+		let alive = true;
+		void rpc
+			.request<Record<string, unknown> | null>("settings.get", {
+				keys: [
+					"codeReview.collapseTestFiles",
+					"codeReview.triggerPolicy",
+					"codeReview.severityThreshold",
+					"codeReview.instructions",
+				],
+			})
+			.then(values => {
+				if (!alive || !values) return;
+				if (typeof values["codeReview.collapseTestFiles"] === "boolean") {
+					setCollapseTests(values["codeReview.collapseTestFiles"]);
+				}
+				const trig = values["codeReview.triggerPolicy"];
+				if (trig === "mention" || trig === "pr_open" || trig === "every_push") setTriggerPolicy(trig);
+				const sev = values["codeReview.severityThreshold"];
+				if (sev === "critical" || sev === "high" || sev === "medium" || sev === "low") setSeverity(sev);
+				if (typeof values["codeReview.instructions"] === "string") {
+					setInstructions(values["codeReview.instructions"]);
+				}
+			})
+			.catch(() => {});
+		return () => {
+			alive = false;
+			if (saveTimer.current) clearTimeout(saveTimer.current);
+		};
+	}, [rpc]);
+
+	const writeSetting = (key: string, value: unknown): void => {
+		void rpc?.request("settings.set", { key, value }).catch(() => {});
+	};
+
+	return (
+		<div className="gui-settings-group-card">
+			<div className="gui-settings-row">
+				<div>
+					<div className="gui-settings-row-label">{t("general.codeReviewCollapseTests")}</div>
+					<div className="gui-settings-row-desc">{t("general.codeReviewCollapseTestsDesc")}</div>
+				</div>
+				<Switch
+					checked={collapseTests}
+					ariaLabel={t("general.codeReviewCollapseTests")}
+					disabled={!rpc}
+					onChange={next => {
+						setCollapseTests(next);
+						writeSetting("codeReview.collapseTestFiles", next);
+					}}
+				/>
+			</div>
+			<div className="gui-settings-row">
+				<div>
+					<div className="gui-settings-row-label">{t("general.codeReviewTrigger")}</div>
+					<div className="gui-settings-row-desc">{t("general.codeReviewTriggerDesc")}</div>
+				</div>
+				<Segmented<"mention" | "pr_open" | "every_push">
+					ariaLabel={t("general.codeReviewTrigger")}
+					value={triggerPolicy}
+					options={[
+						{ value: "mention", label: t("general.codeReviewTriggerMention") },
+						{ value: "pr_open", label: t("general.codeReviewTriggerPrOpen") },
+						{ value: "every_push", label: t("general.codeReviewTriggerEveryPush") },
+					]}
+					onChange={next => {
+						setTriggerPolicy(next);
+						writeSetting("codeReview.triggerPolicy", next);
+					}}
+				/>
+			</div>
+			<div className="gui-settings-row">
+				<div>
+					<div className="gui-settings-row-label">{t("general.codeReviewSeverity")}</div>
+					<div className="gui-settings-row-desc">{t("general.codeReviewSeverityDesc")}</div>
+				</div>
+				<Segmented<"critical" | "high" | "medium" | "low">
+					ariaLabel={t("general.codeReviewSeverity")}
+					value={severity}
+					options={[
+						{ value: "critical", label: t("general.codeReviewSeverityCritical") },
+						{ value: "high", label: t("general.codeReviewSeverityHigh") },
+						{ value: "medium", label: t("general.codeReviewSeverityMedium") },
+						{ value: "low", label: t("general.codeReviewSeverityLow") },
+					]}
+					onChange={next => {
+						setSeverity(next);
+						writeSetting("codeReview.severityThreshold", next);
+					}}
+				/>
+			</div>
+			<div className="gui-settings-row">
+				<div className="w-full">
+					<div className="gui-settings-row-label">{t("general.codeReviewInstructions")}</div>
+					<div className="gui-settings-row-desc">{t("general.codeReviewInstructionsDesc")}</div>
+					<textarea
+						className="gui-input mt-2 w-full text-[12.5px]"
+						rows={3}
+						value={instructions}
+						disabled={!rpc}
+						placeholder={t("general.codeReviewInstructionsPlaceholder")}
+						onChange={e => {
+							const next = e.target.value;
+							setInstructions(next);
+							if (saveTimer.current) clearTimeout(saveTimer.current);
+							saveTimer.current = setTimeout(() => {
+								writeSetting("codeReview.instructions", next);
+							}, 350);
+						}}
+					/>
+				</div>
 			</div>
 		</div>
 	);

@@ -80,5 +80,17 @@
 	"ghMentionsPlaceholder": "@musepi, /musepi",
 	"ghAllowedAssociationsPlaceholder": "OWNER, MEMBER, COLLABORATOR",
 	"ghFallbackModelsPlaceholder": "opencode-go/beam-contributor, opencode-go/iceman-contributor-free",
-	"ghAppSlugPlaceholder": "musepibot"
+	"ghAppSlugPlaceholder": "musepibot",
+	"ghReviewTrigger": "Auto-review trigger",
+	"ghFollowPersonal": "Follow personal default ({value})",
+	"ghTriggerMention": "@musepi only",
+	"ghTriggerPrOpen": "On PR open",
+	"ghTriggerEveryPush": "On every push",
+	"ghSeverityThreshold": "Minimum severity",
+	"ghSeverityCritical": "Critical",
+	"ghSeverityHigh": "High",
+	"ghSeverityMedium": "Medium",
+	"ghSeverityLow": "Low",
+	"ghReviewInstructions": "Repository review instructions",
+	"ghReviewInstructionsPlaceholder": "Leave blank to inherit global instructions"
 }
