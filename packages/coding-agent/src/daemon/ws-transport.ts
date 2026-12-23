@@ -41,11 +41,12 @@ export interface DaemonWsOptions {
 	/** Bind host. Defaults to loopback; the mobile pair endpoint passes "0.0.0.0". */
 	host?: string;
 	/**
-	 * Required bearer token. Every connection must present it via the
+	 * Bearer token. Every connection must present it via the
 	 * `Authorization: Bearer <token>` header (Node/Electron clients) or the
 	 * `?token=<token>` query param on the WebSocket URL (browsers cannot set
 	 * headers). Verified with a constant-time compare; rejected with 401.
-	 * Absent => no auth (loopback-only transports stay compatible).
+	 * The daemon WS always sets this. The LAN pair endpoint omits it and
+	 * relies on pair codes instead.
 	 */
 	authToken?: string;
 	/** One complete text message from a client (a JSON-RPC request line). */
@@ -149,19 +150,12 @@ export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsH
 		if (upgrade?.toLowerCase() !== "websocket") return rejectHttp(socket, 426, "websocket upgrade required");
 		const key = headers.get("sec-websocket-key");
 		if (!key) return rejectHttp(socket, 400, "missing sec-websocket-key");
-		if (options.authToken) {
-			const presented = requestToken(requestLine, headers);
-			if (!presented || !timingSafeEqualStr(presented, options.authToken)) {
-				logger.warn("ws auth rejected", { remote: socket.remoteAddress ?? null });
-				return rejectHttp(socket, 401, "unauthorized");
-			}
-		} else if (
-			(options.host ?? "127.0.0.1") === "127.0.0.1" ||
-			options.host === "localhost" ||
-			options.host === "::1"
-		) {
-			// Loopback WS has no bearer token. Reject browser drive-by Origins
-			// and DNS-rebinding Host headers; LAN pair binds 0.0.0.0 and skips this.
+		const loopbackBind =
+			(options.host ?? "127.0.0.1") === "127.0.0.1" || options.host === "localhost" || options.host === "::1";
+		if (loopbackBind) {
+			// Loopback bind is not authentication. Reject DNS-rebinding Host
+			// headers and browser drive-by Origins even when a bearer token is
+			// also required. LAN pair binds 0.0.0.0 and skips this.
 			if (!isAllowedLoopbackHostHeader(headers.get("host"))) {
 				logger.warn("ws host rejected", { host: headers.get("host") ?? null });
 				return rejectHttp(socket, 403, "forbidden");
@@ -169,6 +163,13 @@ export async function startDaemonWs(options: DaemonWsOptions): Promise<DaemonWsH
 			if (!isAllowedLoopbackOrigin(headers.get("origin"))) {
 				logger.warn("ws origin rejected", { origin: headers.get("origin") ?? null });
 				return rejectHttp(socket, 403, "forbidden");
+			}
+		}
+		if (options.authToken) {
+			const presented = requestToken(requestLine, headers);
+			if (!presented || !timingSafeEqualStr(presented, options.authToken)) {
+				logger.warn("ws auth rejected", { remote: socket.remoteAddress ?? null });
+				return rejectHttp(socket, 401, "unauthorized");
 			}
 		}
 

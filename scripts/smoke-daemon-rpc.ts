@@ -5,8 +5,19 @@
  * Exits 0 on success, 1 on any step failure. No LLM keys required —
  * creates a session and snapshots it without sending a turn.
  */
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 const port = Number(process.argv[2] ?? 17777);
-const url = `ws://127.0.0.1:${port}`;
+const tokenFile = join(process.env.MUSEPI_DAEMON_DIR || join(tmpdir(), "musepi-daemon"), "ws.token");
+let token = "";
+try {
+	token = readFileSync(tokenFile, "utf8").trim();
+} catch {
+	token = "";
+}
+const url = token ? `ws://127.0.0.1:${port}/?token=${encodeURIComponent(token)}` : `ws://127.0.0.1:${port}`;
 let seq = 0;
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; method: string };

@@ -37,7 +37,8 @@ const win32Native = createWindowsNative({ log: msg => console.log(`[pet] ${msg}`
 if (process.env.MUSEPI_CDP_PORT) {
 	app.commandLine.appendSwitch("remote-debugging-port", process.env.MUSEPI_CDP_PORT);
 }
-const { probe, probeWeb, restart, start, kill, portOpen, reapOrphanedDaemons, findOrphanedDaemon, adoptDaemon } = require("./daemon.cjs");
+const { probe, probeToken, probeWeb, restart, start, kill, portOpen, reapOrphanedDaemons, findOrphanedDaemon, adoptDaemon } = require("./daemon.cjs");
+const { rememberPickedPath, readFileDataUrl } = require("./read-file-data-url.cjs");
 const { createTrayController } = require("./tray.cjs");
 const { GlobalDictation } = require("./global-dictation.cjs");
 const { createSpatialContinuity } = require("./spatial-continuity.cjs");
@@ -2247,7 +2248,11 @@ async function connectTraySocket() {
 	}
 	if (!trayWs || trayWs.readyState === 3 /* CLOSED */) {
 		try {
-			trayWs = new WebSocket(`ws://127.0.0.1:${port}`);
+			const token = probeToken();
+			const trayUrl = token
+				? `ws://127.0.0.1:${port}?token=${encodeURIComponent(token)}`
+				: `ws://127.0.0.1:${port}`;
+			trayWs = new WebSocket(trayUrl);
 		} catch {
 			trayWs = null;
 		}
@@ -4476,6 +4481,7 @@ if (process.env.MUSEPI_NO_AUTO_UPDATE !== "1") {
 // ── IPC: daemon lifecycle (daemon_probe / daemon_start equivalents) ──────
 
 ipcMain.handle("daemon-probe", () => probe());
+ipcMain.handle("daemon-ws-token", () => probeToken());
 ipcMain.handle("daemon-port-open", (_event, port) => portOpen(Number(port)));
 // A stale listener on the port (an orphaned daemon from a previous GUI
 // that wasn't torn down) makes the fresh spawn exit immediately with
@@ -4813,37 +4819,14 @@ function pathIsInside(candidate, root) {
 
 // ── IPC: read a local image file as a data URL (markdown ![](/abs/path)
 //    parity with bitfun's local-image support). Extension whitelist + size
-//    cap keep this from becoming an arbitrary-file reader; `~` expands to
-//    the home dir. Returns { dataUrl } or { error }.
-
-const IMAGE_EXT_MIME = {
-	png: "image/png",
-	jpg: "image/jpeg",
-	jpeg: "image/jpeg",
-	gif: "image/gif",
-	webp: "image/webp",
-	avif: "image/avif",
-	svg: "image/svg+xml",
-	bmp: "image/bmp",
-	ico: "image/x-icon",
-};
-const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+//    cap stay; the canonical path must also sit inside a workspace, the
+//    data root, or a native-dialog pick. Returns { dataUrl } or { error }.
 
 ipcMain.handle("gui-read-file-data-url", async (_event, filePath) => {
-	try {
-		if (typeof filePath !== "string" || filePath === "") return { error: "empty path" };
-		const expanded = filePath.startsWith("~/") ? path.join(os.homedir(), filePath.slice(2)) : filePath;
-		const ext = path.extname(expanded).slice(1).toLowerCase();
-		const mime = IMAGE_EXT_MIME[ext];
-		if (!mime) return { error: "unsupported type" };
-		const st = await fs.promises.stat(expanded);
-		if (!st.isFile()) return { error: "not a file" };
-		if (st.size > IMAGE_MAX_BYTES) return { error: "too large" };
-		const buf = await fs.promises.readFile(expanded);
-		return { dataUrl: `data:${mime};base64,${buf.toString("base64")}` };
-	} catch (err) {
-		return { error: err instanceof Error ? err.message : String(err) };
-	}
+	return readFileDataUrl(filePath, {
+		configRoot: currentDataRoot(),
+		userDataDir: app.getPath("userData"),
+	});
 });
 
 // ── IPC: full-screen capture for the composer 截屏 flow (kimicode parity:
@@ -5143,7 +5126,9 @@ ipcMain.handle("dialog-open-directory", async () => {
 		properties: ["openDirectory", "createDirectory"],
 		message: "选择项目文件夹",
 	});
-	return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
+	const picked = result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
+	if (picked) rememberPickedPath(picked);
+	return picked;
 });
 
 // Multi-folder variant for a bot's workspaces: one dialog can pick several
@@ -5156,7 +5141,9 @@ ipcMain.handle("dialog-open-directories", async () => {
 		message: "选择工作目录（可多选）",
 	});
 	if (result.canceled) return [];
-	return result.filePaths.filter(filePath => typeof filePath === "string" && path.isAbsolute(filePath));
+	const picked = result.filePaths.filter(filePath => typeof filePath === "string" && path.isAbsolute(filePath));
+	for (const filePath of picked) rememberPickedPath(filePath);
+	return picked;
 });
 
 // A general file picker for the renderer (bot import today).
@@ -5176,7 +5163,9 @@ ipcMain.handle("dialog-open-files", async (_event, input) => {
 		...(accept.length > 0 ? { filters: [{ name: "Files", extensions: accept }] } : {}),
 	});
 	if (result.canceled) return [];
-	return result.filePaths.filter(filePath => path.isAbsolute(filePath));
+	const picked = result.filePaths.filter(filePath => path.isAbsolute(filePath));
+	for (const filePath of picked) rememberPickedPath(filePath);
+	return picked;
 });
 
 // The mirror of `dialog-open-files`: save text the renderer produced.

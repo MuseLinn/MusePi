@@ -12,6 +12,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { startDaemon } from "../../src/daemon/server";
 import { worktreeSegment } from "../../src/utils/session-worktree";
+import { daemonWsUrl } from "../helpers/daemon-ws";
 
 let worktreeBase: string;
 
@@ -53,7 +54,7 @@ describe("daemon worktree.create", () => {
 		const repo = await tmpRepo();
 		const daemon = await startDaemon({ socketPath: path.join(repo, "d.sock"), wsPort: 0 });
 		try {
-			const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+			const ws = new WebSocket(daemonWsUrl(daemon));
 			await new Promise(r => ws.addEventListener("open", r, { once: true }));
 
 			const res = await call(ws, 1, "worktree.create", { cwd: repo, branch: "feat/wt" });
@@ -92,7 +93,7 @@ describe("daemon worktree.create", () => {
 		const repo = await tmpRepo();
 		const daemon = await startDaemon({ socketPath: path.join(repo, "d.sock"), wsPort: 0 });
 		try {
-			const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+			const ws = new WebSocket(daemonWsUrl(daemon));
 			await new Promise(r => ws.addEventListener("open", r, { once: true }));
 
 			const first = await call(ws, 1, "worktree.create", { cwd: repo, branch: "same" });
@@ -117,7 +118,7 @@ describe("daemon worktree.create", () => {
 		run(["branch", "existing"]);
 		const daemon = await startDaemon({ socketPath: path.join(repo, "d.sock"), wsPort: 0 });
 		try {
-			const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+			const ws = new WebSocket(daemonWsUrl(daemon));
 			await new Promise(r => ws.addEventListener("open", r, { once: true }));
 			const res = await call(ws, 1, "worktree.create", {
 				cwd: repo,
@@ -144,7 +145,7 @@ describe("daemon worktree.create", () => {
 		const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "daemon-nogit-"));
 		const daemon = await startDaemon({ socketPath: path.join(dir, "d.sock"), wsPort: 0 });
 		try {
-			const ws = new WebSocket(`ws://127.0.0.1:${daemon.wsPort}`);
+			const ws = new WebSocket(daemonWsUrl(daemon));
 			await new Promise(r => ws.addEventListener("open", r, { once: true }));
 			const res = await call(ws, 1, "worktree.create", { cwd: dir, branch: "x" });
 			expect(res.result.error).toContain("Not a git repository");

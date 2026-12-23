@@ -669,9 +669,10 @@ export interface DaemonOptions {
 	cwd?: string;
 	/**
 	 * Remote-access token. When set, the WS transport binds all interfaces
-	 * and REQUIRES this token on every connection (Authorization: Bearer
+	 * and requires this token on every connection (Authorization: Bearer
 	 * header, or `?token=` on the WebSocket URL for browsers that cannot
-	 * set headers). Absent => loopback-only, no auth (current behavior).
+	 * set headers). Absent => loopback-only, with a per-boot token written
+	 * to `ws.token` beside `ws.port`.
 	 */
 	remoteToken?: string;
 	/**

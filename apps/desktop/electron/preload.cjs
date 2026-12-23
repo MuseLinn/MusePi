@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	},
 	/** Port of a running daemon (ws.port file), or null. */
 	probeDaemonPort: () => ipcRenderer.invoke("daemon-probe"),
+	/** Per-boot loopback daemon WebSocket token (ws.token), or null. */
+	probeDaemonToken: () => ipcRenderer.invoke("daemon-ws-token"),
 	/** Cheap TCP check before attempting a WebSocket handshake: a closed port
 	 *  makes the handshake wait for its timeout, which sits on the boot path. */
 	daemonPortOpen: (port) => ipcRenderer.invoke("daemon-port-open", port),

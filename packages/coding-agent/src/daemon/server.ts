@@ -14,7 +14,7 @@
  * added — see the daemon design decisions.
  */
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
@@ -9000,7 +9000,7 @@ function rendererDistDir(): string {
 
 export async function startDaemon(
 	options: DaemonOptions & { parentPid?: number } = {},
-): Promise<{ socketPath: string; wsPort?: number; webUrl?: string; close: () => Promise<void> }> {
+): Promise<{ socketPath: string; wsPort?: number; wsToken?: string; webUrl?: string; close: () => Promise<void> }> {
 	// Windows: every Bun.spawn child (git/gh/shell/powershell) opens a new
 	// console window unless windowsHide is set. Patch the globals once so no
 	// spawn site (current or future) can leak a terminal popup from the
@@ -9122,14 +9122,16 @@ export async function startDaemon(
 	// over WebSocket text frames). Browsers cannot speak unix sockets, so the
 	// GUI connects here; the unix socket stays the local CLI path.
 	let wsHandle: DaemonWsHandle | null = null;
-	if (options.wsPort !== undefined) {
-		// A remote token opts the daemon into listening on all interfaces
-		// with mandatory bearer auth — the remote-instance switcher's
-		// security gate. Without it the WS stays loopback-only (local GUI).
-		const remote = options.remoteToken ? { host: "0.0.0.0" as const, authToken: options.remoteToken } : undefined;
+	// Loopback GUI connections present a per-boot token. `--remote-token`
+	// reuses that secret and also binds all interfaces; without it the WS
+	// stays on loopback. Pair uses a separate unauthenticated endpoint.
+	const wsToken = options.wsPort !== undefined ? (options.remoteToken ?? randomBytes(32).toString("hex")) : undefined;
+	if (options.wsPort !== undefined && wsToken) {
+		const remote = options.remoteToken ? { host: "0.0.0.0" as const } : undefined;
 		try {
 			wsHandle = await startDaemonWs({
 				port: options.wsPort,
+				authToken: wsToken,
 				...(remote ?? {}),
 				onMessage: (conn, text) => void handleRpcLine(server, text, conn),
 				onClose: connId => {
@@ -9155,7 +9157,7 @@ export async function startDaemon(
 				port: options.webPort,
 				distDir: rendererDistDir(),
 				wsPort: wsHandle?.port,
-				token: options.remoteToken,
+				token: wsToken,
 			});
 		} catch (err) {
 			logger.warn(`compat renderer unavailable (fall back to local bundle): ${String(err)}`);
@@ -9248,11 +9250,24 @@ export async function startDaemon(
 	// daemon without probing ports (opencode model: GUI auto-connects,
 	// manual URL entry is only the fallback).
 	const portFile = path.join(path.dirname(socketPath), "ws.port");
+	const tokenFile = path.join(path.dirname(socketPath), "ws.token");
 	if (wsHandle) {
 		try {
 			await fs.promises.writeFile(portFile, String(wsHandle.port), "utf8");
 		} catch {
 			// non-fatal: discovery just falls back to probing
+		}
+	}
+	if (wsToken) {
+		try {
+			await fs.promises.writeFile(tokenFile, wsToken, { encoding: "utf8", mode: 0o600 });
+			try {
+				await fs.promises.chmod(tokenFile, 0o600);
+			} catch {
+				// Windows ignores POSIX modes; the file still lives in the daemon dir.
+			}
+		} catch {
+			// non-fatal: local clients that cannot read the token fail closed
 		}
 	}
 	// Persist the served compat-renderer origin (web.port) so the desktop
@@ -9284,6 +9299,11 @@ export async function startDaemon(
 		closing ??= (async () => {
 			try {
 				await fs.promises.unlink(portFile);
+			} catch {
+				// already gone
+			}
+			try {
+				await fs.promises.unlink(tokenFile);
 			} catch {
 				// already gone
 			}
@@ -9367,6 +9387,7 @@ export async function startDaemon(
 	return {
 		socketPath,
 		wsPort: wsHandle?.port,
+		wsToken,
 		webUrl: webHandle?.url,
 		close,
 	};

@@ -35,8 +35,8 @@ export interface DaemonWebOptions {
 	/** Daemon JSON-RPC WebSocket port — served to the renderer via
 	 *  `/__daemon.json` so the compat shell can connect as a host. */
 	wsPort?: number;
-	/** Bearer token for the daemon WS (required when remote; the renderer
-	 *  passes it as `?token=` — browsers cannot set WS headers). */
+	/** Bearer token for the daemon WS. The renderer passes it as `?token=`
+	 *  because browsers cannot set WS headers. */
 	token?: string;
 }
 
