@@ -37,6 +37,7 @@ const VIEWER_ALLOWED_METHODS = new Set<string>([
 	"attachment.stat",
 	"attachment.get",
 	"bot.list",
+	"bot.activity.list",
 	"group.list",
 	"board.list",
 	"board.read",

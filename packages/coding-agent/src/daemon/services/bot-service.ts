@@ -50,9 +50,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
 import { freeBotId } from "@musepi/pi-utils/bot-id";
-import type { SessionPresencePhase } from "@musepi/pi-wire";
+import type { BotActivityKind, BotActivityListResult, SessionPresencePhase } from "@musepi/pi-wire";
+import { BOT_ACTIVITY_KINDS } from "@musepi/pi-wire";
 import { YAML } from "bun";
 import { writeManagedSkill } from "../../autolearn/managed-skills";
+import { type ActivitySessionEntry, aggregateBotActivity } from "../../bots/activity";
 import {
 	botSkillsDir,
 	listBotSkillNames,
@@ -127,7 +129,7 @@ import { sanitizeCustomLocalAgents } from "../../local-agents/custom";
 import type { LocalDiscoverySource } from "../../local-agents/local-discovery";
 import { sanitizeLocalAgentProfiles } from "../../local-agents/profiles";
 import { readApprovalGrants, removeApprovalGrant } from "../approval-grants-store";
-import { type CronTask, createSpecOf, targetOf } from "../crons";
+import { type CronRun, type CronTask, createSpecOf, targetOf } from "../crons";
 import type { DaemonService } from "./types";
 
 /** The host surface delete needs; structural so the service stays unit-testable. */
@@ -183,6 +185,12 @@ export interface BotServiceDeps {
 	 *  routine section (the service owns the owned-filter). Absent =
 	 *  exports carry no routines (identity-only hosts). */
 	listAllRoutines?(): readonly CronTask[];
+	/** Full cron run history for `bot.activity.list`. */
+	listAllRoutineRuns?(): readonly CronRun[];
+	/** Every session owned by a bot (current + rolled parts + host lookup). */
+	botSessionIds?(botId: string): readonly string[];
+	/** Read entries for a bot-owned session (live memory first, viewStore fallback). */
+	readSessionEntries?(sessionId: string): readonly ActivitySessionEntry[];
 	/** Loopback MCP endpoint URL for the settings face; null when the MCP
 	 *  listener could not bind. */
 	mcpEndpoint?(): string | null;
@@ -571,6 +579,7 @@ export class BotService implements DaemonService {
 		"bot.localDiscovery": "localDiscovery",
 		"bot.localDiscoveryPackage": "localDiscoveryPackage",
 		"bot.works": "works",
+		"bot.activity.list": "activityList",
 		"bot.workCancel": "workCancel",
 		"bot.workResume": "workResume",
 		"bot.workAbandon": "workAbandon",
@@ -1457,6 +1466,38 @@ export class BotService implements DaemonService {
 			fromName: readBot(work.fromBotId, agentDir)?.name ?? work.fromBotId,
 			toName: readBot(work.toBotId, agentDir)?.name ?? work.toBotId,
 		}));
+	}
+
+	/** Read-only unified activity feed for one bot (`bot.activity.list`). */
+	activityList(
+		params: { botId?: unknown; limit?: unknown; kinds?: unknown; beforeTimestamp?: unknown } = {},
+	): BotActivityListResult {
+		const botId = assertBotId("bot.activity.list", params.botId);
+		const limit = typeof params.limit === "number" && Number.isFinite(params.limit) ? params.limit : undefined;
+		const beforeTimestamp =
+			typeof params.beforeTimestamp === "number" && Number.isFinite(params.beforeTimestamp)
+				? params.beforeTimestamp
+				: undefined;
+		let kinds: BotActivityKind[] | undefined;
+		if (Array.isArray(params.kinds)) {
+			const validSet = new Set<string>(BOT_ACTIVITY_KINDS);
+			kinds = params.kinds.filter((item): item is BotActivityKind => typeof item === "string" && validSet.has(item));
+		}
+		return aggregateBotActivity(
+			{
+				botId,
+				...(limit !== undefined ? { limit } : {}),
+				...(kinds ? { kinds } : {}),
+				...(beforeTimestamp !== undefined ? { beforeTimestamp } : {}),
+			},
+			{
+				agentDir: this.#dir(),
+				listAllRoutines: this.#deps.listAllRoutines,
+				listAllRoutineRuns: this.#deps.listAllRoutineRuns,
+				botSessionIds: this.#deps.botSessionIds,
+				readSessionEntries: this.#deps.readSessionEntries,
+			},
+		);
 	}
 
 	async workCancel(params: { workId?: unknown } = {}): Promise<{ workId: string; status: string }> {

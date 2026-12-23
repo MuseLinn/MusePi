@@ -11244,6 +11244,411 @@ button.bm-row:focus-visible {
 	color: var(--color-text-muted);
 }
 
+/* ── BotManagePane Activity tab (`BotActivityPane`) ──────────────────────
+ * Calm, borderless L3 timeline: zero backdrop-filter (Win32/Linux right-panel
+ * safety), zero nested solid borders, tokens.css variables & --radius-* only. */
+.bm-activity {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 4px 2px 16px;
+}
+
+.bm-activity-toolbar {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.bm-activity-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+}
+
+.bm-activity-filter {
+	padding: 3px 8px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--fg-muted);
+	font: inherit;
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.bm-activity-filter:not(:disabled):hover,
+.bm-activity-filter:not(:disabled):focus-visible {
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+	color: var(--fg);
+}
+
+.bm-activity-filter--active {
+	background: var(--color-bg-active);
+	color: var(--fg);
+}
+
+.bm-activity-cap {
+	color: var(--fg-faint);
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+	padding: 0 4px;
+}
+
+.bm-activity-group {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.bm-activity-group-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 4px 6px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 600;
+	text-align: left;
+	cursor: pointer;
+}
+
+button.bm-activity-group-head:not(:disabled):hover,
+button.bm-activity-group-head:not(:disabled):focus-visible {
+	background: color-mix(in oklab, var(--fg) 4%, transparent);
+}
+
+.bm-activity-group-head--static {
+	cursor: default;
+}
+
+.bm-activity-group-title {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.bm-activity-group-count {
+	flex: 0 0 auto;
+	color: var(--fg-faint);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+}
+
+.bm-activity-chev {
+	flex: 0 0 auto;
+	color: var(--fg-faint);
+	transform: rotate(-90deg);
+	transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bm-activity-chev--open {
+	transform: rotate(0deg);
+}
+
+@keyframes bm-activity-pulse-kf {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.45;
+		transform: scale(0.84);
+	}
+}
+
+@keyframes bm-activity-spin-kf {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.bm-activity-pulse {
+	flex: 0 0 auto;
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-full);
+	background: var(--accent);
+	animation: bm-activity-pulse-kf 1800ms ease-in-out infinite;
+}
+
+.bm-activity-spin {
+	animation: bm-activity-spin-kf 1100ms linear infinite;
+}
+
+.bm-activity-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.bm-activity-item {
+	display: flex;
+	flex-direction: column;
+	border-radius: var(--radius-xl);
+}
+
+.bm-activity-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 4px;
+	border-radius: var(--radius-xl);
+}
+
+.bm-activity-row:hover {
+	background: color-mix(in oklab, var(--fg) 5%, transparent);
+}
+
+.bm-activity-row-hit {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: flex-start;
+	gap: 9px;
+	min-width: 0;
+	padding: 6px 4px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.bm-activity-row-hit:focus-visible {
+	outline: 1.5px solid var(--ring);
+	outline-offset: 1px;
+}
+
+.bm-activity-tile {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: var(--radius-lg);
+	background: var(--color-bg-subtle);
+	color: var(--fg-muted);
+}
+
+.bm-activity-tile--running {
+	background: var(--accent-muted);
+	color: var(--accent);
+}
+
+.bm-activity-main {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.bm-activity-top {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.bm-activity-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: var(--fg);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.35;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.bm-activity-tag {
+	flex: 0 0 auto;
+	padding: 1px 5px;
+	border-radius: var(--radius-sm);
+	background: var(--color-bg-subtle);
+	color: var(--fg-muted);
+	font-size: 10.5px;
+	line-height: 14px;
+	white-space: nowrap;
+}
+
+.bm-activity-summary {
+	color: var(--fg-muted);
+	font-size: 12px;
+	line-height: 1.4;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.bm-activity-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	color: var(--fg-faint);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.bm-activity-route {
+	font-family: var(--font-ui);
+	color: var(--fg-muted);
+}
+
+.bm-activity-status--failed {
+	font-family: var(--font-ui);
+	color: var(--err);
+}
+
+.bm-activity-status--stopped {
+	font-family: var(--font-ui);
+	color: var(--fg-muted);
+}
+
+.bm-activity-stop {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 4px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	color: var(--fg-muted);
+	font-size: 11px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.bm-activity-stop:not(:disabled):hover,
+.bm-activity-stop:not(:disabled):focus-visible {
+	background: var(--color-danger-soft);
+	color: var(--color-danger);
+}
+
+.bm-activity-stop:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.bm-activity-recap {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0 6px 6px 41px;
+	padding: 8px 10px;
+	border-radius: var(--radius-lg);
+	background: var(--color-bg-subtle);
+}
+
+.bm-activity-recap-text {
+	color: var(--fg-muted);
+	font-size: 12px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.bm-activity-artifacts {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.bm-activity-artifacts-label {
+	color: var(--fg-faint);
+	font-size: 10.5px;
+	font-weight: 500;
+}
+
+.bm-activity-artifact {
+	align-self: flex-start;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+	color: var(--accent);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.bm-activity-artifact:not(:disabled):hover,
+.bm-activity-artifact:not(:disabled):focus-visible {
+	background: var(--accent-muted);
+}
+
+.bm-activity-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	padding: 28px 12px;
+	color: var(--fg-faint);
+	font-size: 12.5px;
+	text-align: center;
+}
+
+.bm-activity-error {
+	color: var(--err);
+}
+
+.bm-activity-more {
+	align-self: center;
+	padding: 5px 12px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+	color: var(--fg-muted);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.bm-activity-more:not(:disabled):hover,
+.bm-activity-more:not(:disabled):focus-visible {
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
+	color: var(--fg);
+}
+
+.bm-activity-more:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bm-activity-chev,
+	.bm-activity-pulse,
+	.bm-activity-spin {
+		transition: none;
+		animation: none;
+	}
+}
+
+.gui-motion-off .bm-activity-chev,
+.gui-motion-off .bm-activity-pulse,
+.gui-motion-off .bm-activity-spin {
+	transition: none;
+	animation: none;
+}
+
 /* A routine row: the name owns the width, the two actions sit after it. They
  * are 44px hit targets because they are the only controls on the row. */
 .bm-routine-row {

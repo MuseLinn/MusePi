@@ -825,6 +825,11 @@ export class ScheduleService implements DaemonService {
 		return { tasks: this.#cronTasks, runs: this.#cronRuns.slice(-20) };
 	}
 
+	/** Full in-memory run history (read-only) for cross-source activity aggregation. */
+	allRuns(): readonly CronRun[] {
+		return this.#cronRuns;
+	}
+
 	/** RPC cron.upsert：校验并创建/合并一个例行任务。 */
 	upsert(params: unknown): { tasks: CronTask[]; task: CronTask } {
 		const { task } = (params ?? {}) as { task?: unknown };

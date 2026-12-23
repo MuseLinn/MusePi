@@ -1,12 +1,14 @@
 import type { AsyncJobItem } from "@musepi/client-core";
 import { fmtDuration, jobStartMs, jobTypeLabel } from "@musepi/client-core";
 import { ApprovalCard } from "@musepi/client-core/src/components/ApprovalCard";
+import type { HelperCardData } from "@musepi/client-core/src/components/HelperCard";
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import type { ApprovalRequest } from "@musepi/client-core/src/lib/approval-request";
 import type { IslandPodModel } from "@musepi/client-ui-agents/src/client/island-deck";
 import { type GoalDetail, GoalDetailCard } from "@musepi/client-ui-composer/src/composer/goal-detail-card";
 import type { TodoPhaseView } from "@musepi/client-ui-composer/src/composer/todo-panel";
 import { TodoPanel } from "@musepi/client-ui-composer/src/composer/todo-panel";
+import { BOT_HELPER_MAX_ACTIVE } from "@musepi/pi-wire";
 import {
 	ArrowRightLeft,
 	Brain,
@@ -18,11 +20,13 @@ import {
 	RotateCcw,
 	ShieldAlert,
 	Sparkles,
+	Square,
 	Target,
 	Terminal,
 	WifiOff,
 	X,
 } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 /**
  * The island's pods, one per piece of session status.
@@ -423,6 +427,128 @@ function workStatusLabel(status: string): string {
 		default:
 			return status;
 	}
+}
+
+function firstHelperLine(text: string): string {
+	return text.split(/\r?\n/, 1)[0]?.trim() ?? "";
+}
+
+function HelpersIslandPanel({
+	helpers,
+	readOnly,
+	onStop,
+	onOpenActivity,
+}: {
+	helpers: readonly HelperCardData[];
+	readOnly: boolean;
+	onStop?(helperId: string): Promise<void>;
+	onOpenActivity?(): void;
+}): ReactNode {
+	const [stoppingIds, setStoppingIds] = useState<ReadonlySet<string>>(new Set());
+	const [error, setError] = useState<string | null>(null);
+
+	const handleStop = async (helperId: string): Promise<void> => {
+		if (!onStop || stoppingIds.has(helperId)) return;
+		setError(null);
+		setStoppingIds(prev => {
+			const next = new Set(prev);
+			next.add(helperId);
+			return next;
+		});
+		try {
+			await onStop(helperId);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setStoppingIds(prev => {
+				const next = new Set(prev);
+				next.delete(helperId);
+				return next;
+			});
+		}
+	};
+
+	return (
+		<div className="gui-island-helpers" role="region" aria-label={t("tools.helperRegionLabel")}>
+			<div className="gui-island-helpers-head">
+				<span className="gui-island-helpers-title">{t("tools.helperRegionLabel")}</span>
+				<span className="gui-island-helpers-cap">
+					{helpers.length}/{BOT_HELPER_MAX_ACTIVE}
+				</span>
+			</div>
+			<div className="gui-island-helpers-list">
+				{helpers.map(helper => {
+					const stopping = stoppingIds.has(helper.helperId);
+					const subtitle = helper.progress?.trim() || firstHelperLine(helper.task);
+					return (
+						<div key={helper.helperId} className="gui-island-helper" data-helper-id={helper.helperId}>
+							<span className="gui-island-helper-dot" aria-hidden="true" />
+							<div className="gui-island-helper-main">
+								<div className="gui-island-helper-name">{helper.name}</div>
+								{subtitle ? (
+									<div className="gui-island-helper-progress" title={subtitle}>
+										{subtitle}
+									</div>
+								) : null}
+							</div>
+							{!readOnly && onStop ? (
+								<button
+									type="button"
+									className="gui-island-helper-stop"
+									disabled={stopping}
+									onClick={() => void handleStop(helper.helperId)}
+								>
+									<Square size={10} aria-hidden="true" />{" "}
+									{stopping ? t("tools.helperStopping") : t("agents.botActivityStop")}
+								</button>
+							) : null}
+						</div>
+					);
+				})}
+			</div>
+			{error ? <div className="gui-island-helper-error">{error}</div> : null}
+			<div className="gui-island-helpers-foot">
+				<span className="gui-island-helpers-hint">{t("agents.helpersIslandFooterHint")}</span>
+				{onOpenActivity ? (
+					<button type="button" className="gui-island-helpers-link" onClick={onOpenActivity}>
+						{t("agents.helpersIslandOpenActivity")}
+					</button>
+				) : null}
+			</div>
+		</div>
+	);
+}
+
+/**
+ * Running bot background helpers (`run_subagent`, max 4 active) converged onto
+ * the top Agent Island instead of stacking cards above the composer.
+ */
+export function helpersIslandPod({
+	helpers,
+	readOnly = false,
+	onStop,
+	onOpenActivity,
+}: {
+	helpers: readonly HelperCardData[];
+	readOnly?: boolean;
+	onStop?(helperId: string): Promise<void>;
+	onOpenActivity?(): void;
+}): IslandPodModel | null {
+	const running = helpers.filter(helper => helper.status === "running").slice(0, BOT_HELPER_MAX_ACTIVE);
+	if (running.length === 0) return null;
+	return {
+		id: "helpers",
+		icon: <Sparkles size={14} />,
+		dotTone: "accent",
+		label: t("agents.helpersIslandRunning", {
+			count: String(running.length),
+			max: String(BOT_HELPER_MAX_ACTIVE),
+		}),
+		panelLabel: t("tools.helperRegionLabel"),
+		panel: (
+			<HelpersIslandPanel helpers={running} readOnly={readOnly} onStop={onStop} onOpenActivity={onOpenActivity} />
+		),
+	};
 }
 
 /**

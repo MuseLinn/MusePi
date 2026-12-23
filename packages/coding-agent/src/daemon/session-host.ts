@@ -8378,14 +8378,16 @@ export class DaemonSessionHost {
 		payload: HelperCardPayload,
 	): void {
 		const live = this.#sessions.get(parentSessionId);
-		if (!live) return;
-		for (const send of live.subscribers.values()) {
-			try {
-				send({ kind, seq: 0, payload });
-			} catch {
-				// subscriber socket died; removed on close
+		if (live) {
+			for (const send of live.subscribers.values()) {
+				try {
+					send({ kind, seq: 0, payload });
+				} catch {
+					// subscriber socket died; removed on close
+				}
 			}
 		}
+		this.#notifyBotsActivity();
 	}
 
 	#helperAttachmentsFromParent(parentLive: LiveSession): {

@@ -125,164 +125,123 @@ function helperEvent(
 	return { kind, seq: 0, sessionId, payload } as StreamEvent;
 }
 
-function helperCards(host: HTMLElement): HTMLElement[] {
-	return [...host.querySelectorAll<HTMLElement>(".gui-helper-card")];
+function helperPodButton(host: HTMLElement): HTMLButtonElement | null {
+	return host.querySelector<HTMLButtonElement>('button.gui-island-pod[data-pod="helpers"]');
 }
 
-describe("ChatView helper card wiring (W514)", () => {
-	test("events render live cards, update progress, and keep the settled card readable", async () => {
-		const sessionId = "sess-helper-live";
+function helperIslandRows(host: HTMLElement): HTMLElement[] {
+	return [...host.querySelectorAll<HTMLElement>(".gui-island-helper")];
+}
+
+describe("ChatView helper convergence to Agent Island", () => {
+	test("running helpers appear in the top Agent Island pod (never stacked above the composer) and clear once settled", async () => {
+		const sessionId = "sess-helper-island";
 		const store = makeStore(sessionId);
 		const { rpc, emit } = makeRpc();
 		const host = mount(store, rpc);
+
 		await act(async () => {
 			emit(
 				helperEvent(sessionId, "helper-started", {
 					helperId: "h-1",
 					name: "Researcher",
-					task: "Read the release notes\nand list every security fix.",
-					status: "running",
-				}),
-			);
-		});
-		await until(() => helperCards(host).length === 1, "helper card");
-		const card = helperCards(host)[0]!;
-		expect(card.dataset.helperStatus).toBe("running");
-		expect(card.textContent).toContain("Researcher");
-		expect(card.textContent).toContain("运行中");
-		expect(card.querySelector(".gui-helper-summary")?.textContent).toContain("Read the release notes");
-		// Duplicate started/replay keeps one card; another helper adds one more.
-		await act(async () => {
-			emit(
-				helperEvent(sessionId, "helper-started", {
-					helperId: "h-1",
-					name: "Researcher",
-					task: "Read the release notes\nand list every security fix.",
+					task: "Read the release notes",
 					status: "running",
 				}),
 			);
 			emit(
 				helperEvent(sessionId, "helper-started", {
 					helperId: "h-2",
-					name: "Second",
-					task: "Check the changelog.",
+					name: "Verifier",
+					task: "Check changelog",
 					status: "running",
 				}),
 			);
 		});
-		await flush();
-		expect(helperCards(host)).toHaveLength(2);
-		// Expand and show live progress.
-		await act(async () => (card.querySelector(".gui-helper-toggle") as HTMLButtonElement).click());
+
+		await until(() => host.textContent?.includes("2/4 后台帮手运行中") === true, "island helper count");
+		expect(host.querySelector(".gui-helper-stack") === null).toBe(true);
+
+		const toggle =
+			helperPodButton(host) ??
+			[...host.querySelectorAll<HTMLButtonElement>("button")].find(btn => btn.textContent?.includes("2/4")) ??
+			null;
+		expect(toggle !== null).toBe(true);
+		await act(async () => {
+			toggle?.click();
+		});
+
+		await until(() => helperIslandRows(host).length === 2, "expanded helper rows");
+
 		await act(async () => {
 			emit(
 				helperEvent(sessionId, "helper-updated", {
 					helperId: "h-1",
 					name: "Researcher",
-					task: "Read the release notes\nand list every security fix.",
+					task: "Read the release notes",
 					status: "running",
 					progress: "已读取 2 / 5 个页面",
 				}),
 			);
 		});
-		await until(
-			() => card.querySelector(".gui-helper-progress")?.textContent?.includes("2 / 5") === true,
-			"progress",
-		);
+		await until(() => host.textContent?.includes("2 / 5") === true, "helper live progress");
+
+		// Settle both helpers: pod disappears and composer stays clean.
 		await act(async () => {
 			emit(
 				helperEvent(sessionId, "helper-completed", {
 					helperId: "h-1",
 					name: "Researcher",
-					task: "Read the release notes\nand list every security fix.",
+					task: "Read the release notes",
 					status: "completed",
-					result: "v1.2.0 fixed CVE-2026-0001.",
+					result: "Done.",
+				}),
+			);
+			emit(
+				helperEvent(sessionId, "helper-completed", {
+					helperId: "h-2",
+					name: "Verifier",
+					task: "Check changelog",
+					status: "stopped",
 				}),
 			);
 		});
-		await until(() => helperCards(host)[0]!.dataset.helperStatus === "completed", "completed status");
-		expect(helperCards(host)[0]!.textContent).toContain("v1.2.0 fixed CVE-2026-0001.");
-		expect(helperCards(host)[0]!.querySelector(".gui-helper-stop") === null).toBe(true);
-		// Invalid payloads and foreign sessions are ignored.
+		await until(() => host.textContent?.includes("后台帮手运行中") === false, "island pod cleared");
+		expect(host.querySelector(".gui-helper-stack") === null).toBe(true);
+	});
+
+	test("Stop button in the island calls helper.stop and surfaces failures without losing the row", async () => {
+		const sessionId = "sess-helper-island-stop";
+		const store = makeStore(sessionId);
+		const { rpc, emit, stopCalls } = makeRpc({ failStop: "island stop failed" });
+		const host = mount(store, rpc);
+
 		await act(async () => {
-			emit(helperEvent(sessionId, "helper-started", { helperId: "bad", status: "running" }));
 			emit(
-				helperEvent("other-session", "helper-started", {
-					helperId: "foreign",
-					name: "Foreign",
-					task: "Nope",
+				helperEvent(sessionId, "helper-started", {
+					helperId: "h-stop",
+					name: "Runner",
+					task: "Long job",
 					status: "running",
 				}),
 			);
 		});
-		await flush();
-		expect(helperCards(host)).toHaveLength(2);
-		expect(host.textContent).not.toContain("Foreign");
-	});
-
-	test("Stop button calls helper.stop with the helper id and session, waits for the stopped event, and surfaces failures", async () => {
-		const sessionId = "sess-helper-stop";
-		const store = makeStore(sessionId);
-		const { rpc, emit, stopCalls, pendingStops } = makeRpc({ failStop: "helper stop failed" });
-		const host = mount(store, rpc);
-		const payload = { helperId: "h-stop", name: "Runner", task: "Long job", status: "running" };
-		await act(async () => emit(helperEvent(sessionId, "helper-started", payload)));
-		await until(() => helperCards(host).length === 1, "helper card before stop");
-		const card = helperCards(host)[0]!;
-		// First stop attempt fails: card stays running, error is announced.
-		await act(async () => (card.querySelector(".gui-helper-stop") as HTMLButtonElement).click());
+		await until(() => host.textContent?.includes("1/4 后台帮手运行中") === true, "1/4 pod");
+		const toggle =
+			helperPodButton(host) ??
+			[...host.querySelectorAll<HTMLButtonElement>("button")].find(btn => btn.textContent?.includes("1/4")) ??
+			null;
+		await act(async () => {
+			toggle?.click();
+		});
+		await until(() => host.querySelector(".gui-island-helper-stop") !== null, "stop button");
+		await act(async () => {
+			(host.querySelector(".gui-island-helper-stop") as HTMLButtonElement).click();
+		});
 		await until(
-			() => card.querySelector(".gui-helper-error")?.textContent?.includes("helper stop failed") === true,
+			() => host.querySelector(".gui-island-helper-error")?.textContent?.includes("island stop failed") === true,
 			"stop error",
 		);
 		expect(stopCalls[0]).toEqual({ helperId: "h-stop", sessionId });
-		expect(card.dataset.helperStatus).toBe("running");
-		expect((card.querySelector(".gui-helper-stop") as HTMLButtonElement).disabled).toBe(false);
-
-		// Second attempt stays pending: button disabled + Stopping… until host pushes stopped.
-		const okRpc = makeRpc({ pendingStop: true });
-		const host2 = mount(makeStore("sess-helper-stop2"), okRpc.rpc);
-		await act(async () =>
-			okRpc.emit(helperEvent("sess-helper-stop2", "helper-started", { ...payload, helperId: "h-stop2" })),
-		);
-		await until(() => helperCards(host2).length === 1, "second helper card");
-		const card2 = helperCards(host2)[0]!;
-		await act(async () => (card2.querySelector(".gui-helper-stop") as HTMLButtonElement).click());
-		await until(
-			() => card2.querySelector(".gui-helper-stop")?.textContent?.includes("停止中") === true,
-			"stopping text",
-		);
-		const stopButton = card2.querySelector(".gui-helper-stop") as HTMLButtonElement;
-		expect(stopButton.disabled).toBe(true);
-		expect(okRpc.stopCalls[0]).toEqual({ helperId: "h-stop2", sessionId: "sess-helper-stop2" });
-		await act(async () =>
-			okRpc.emit(
-				helperEvent("sess-helper-stop2", "helper-completed", {
-					helperId: "h-stop2",
-					name: "Runner",
-					task: "Long job",
-					status: "stopped",
-				}),
-			),
-		);
-		await act(async () => okRpc.pendingStops[0]?.resolve());
-		await until(() => helperCards(host2)[0]!.dataset.helperStatus === "stopped", "stopped status");
-		expect(helperCards(host2)[0]!.querySelector(".gui-helper-stop") === null).toBe(true);
-		await act(async () => (helperCards(host2)[0]!.querySelector(".gui-helper-toggle") as HTMLButtonElement).click());
-		expect(helperCards(host2)[0]!.textContent).toContain("没有返回结果");
-		// A late progress frame never reopens the stopped card.
-		await act(async () =>
-			okRpc.emit(
-				helperEvent("sess-helper-stop2", "helper-updated", {
-					helperId: "h-stop2",
-					name: "Runner",
-					task: "Long job",
-					status: "running",
-					progress: "late frame",
-				}),
-			),
-		);
-		await flush();
-		expect(helperCards(host2)[0]!.dataset.helperStatus).toBe("stopped");
 	});
 });

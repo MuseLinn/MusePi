@@ -42,7 +42,7 @@ import {
 	type CredentialUseRequest,
 } from "@musepi/client-core/src/components/CredentialUseCard";
 import { DockedApprovalCard, DockedAskCard, DockedSecretCard } from "@musepi/client-core/src/components/DockCards";
-import { HelperCard, type HelperCardData } from "@musepi/client-core/src/components/HelperCard";
+import type { HelperCardData } from "@musepi/client-core/src/components/HelperCard";
 import {
 	MailConnectCard,
 	type MailConnectOAuthOutcome,
@@ -217,6 +217,7 @@ import {
 	connectionIslandPod,
 	groupGoalIslandPod,
 	groupHoldIslandPod,
+	helpersIslandPod,
 	type IslandMemoryReview,
 	type IslandPendingLearning,
 	type IslandWorkView,
@@ -1922,7 +1923,14 @@ export function ChatView({
 	 * subCalls, and changed-file summary; Bot gets calm assistant phrasing with
 	 * active `run_subagent` helpers, one-click stop, and Activity pane shortcut. */
 	const isBotLane = toolLaneOf(agentRole) === "bot";
+	const [botManageTabRequest, setBotManageTabRequest] = useState<{
+		tab: "details" | "activity" | "channels" | "library";
+		nonce: number;
+	} | null>(null);
+	const botManageTabNonceRef = useRef(0);
 	const openBotActivityPane = useCallback((): void => {
+		botManageTabNonceRef.current += 1;
+		setBotManageTabRequest({ tab: "activity", nonce: botManageTabNonceRef.current });
 		setActiveView("session-agent");
 		if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
 	}, [rightPanelOpen, focusMode, onExpandRightPanel]);
@@ -2182,12 +2190,33 @@ export function ChatView({
 			window.removeEventListener("paste", onPaste, true);
 		};
 	}, []);
+	// Pending jump requested from BotActivityPane for a different/archived session part.
+	const pendingPartJumpRef = useRef<{ sessionId: string; entryId: string } | null>(null);
 	// Jump requests (message tree / trajectory / canvas / branch bar): the
 	// Transcript owns window expansion — a jump into the folded window
 	// mounts the target row first, then scrolls + flashes (previously the
 	// raw querySelector missed unmounted rows and fell back to scrollTop 0).
 	const [jumpRequest, setJumpRequest] = useState<{ entryId: string; nonce: number } | null>(null);
 	const jumpNonceRef = useRef(0);
+	useEffect(() => {
+		const pending = pendingPartJumpRef.current;
+		if (!pending || store?.sessionId !== pending.sessionId) return;
+		pendingPartJumpRef.current = null;
+		jumpNonceRef.current += 1;
+		setJumpRequest({ entryId: pending.entryId, nonce: jumpNonceRef.current });
+	}, [store?.sessionId]);
+	const handleJumpToSessionEntry = useCallback(
+		(targetSessionId: string, entryId: string): void => {
+			if (targetSessionId === store?.sessionId) {
+				jumpNonceRef.current += 1;
+				setJumpRequest({ entryId, nonce: jumpNonceRef.current });
+				return;
+			}
+			pendingPartJumpRef.current = { sessionId: targetSessionId, entryId };
+			onOpenSession?.(targetSessionId);
+		},
+		[store?.sessionId, onOpenSession],
+	);
 	// requestJump is defined further down (after loadOlder — the TurnNavigator may
 	// target a turn above the loaded window, so a jump pages older chunks in
 	// first; see the callback below the paging helper).
@@ -4076,6 +4105,12 @@ export function ChatView({
 			onNudge: nudgeBotWork,
 			onOpenBotChat: botId => void openBotChat(botId),
 		}),
+		helpersIslandPod({
+			helpers: helperCards,
+			readOnly,
+			onStop: stopHelper,
+			onOpenActivity: openBotActivityPane,
+		}),
 		learningIslandPod({
 			items: sessionBotId ? botLearnings : [],
 			onDecide: decideLearning,
@@ -5816,6 +5851,7 @@ export function ChatView({
 		(snap?.approvals.length ?? 0) +
 		asks.length +
 		runningJobs.length +
+		runningHelpers.length +
 		(todoBoard.hasActive ? 1 : 0) +
 		roomGoalPods.length +
 		pendingWorkQuestions +
@@ -5824,6 +5860,7 @@ export function ChatView({
 	const islandDeckHidden =
 		agentIdentity.status.key === "idle" &&
 		!islandNotice &&
+		runningHelpers.length === 0 &&
 		// A dropped connection is exactly when the deck must stay readable:
 		// the connection pod carries the state and its remedy.
 		(connectionState === undefined || connectionState === "open") &&
@@ -7624,21 +7661,8 @@ export function ChatView({
 											: "gui-composer-wrap gui-composer-wrap--hero flex min-h-0 flex-1 flex-col justify-center"
 								}
 							>
-								{helperCards.length > 0 && (
-									<div className="gui-helper-stack" role="region" aria-label={t("tools.helperRegionLabel")}>
-										{helperCards.map(helper => (
-											<HelperCard
-												key={helper.helperId}
-												helper={helper}
-												onStop={
-													!readOnly && helper.status === "running"
-														? () => stopHelper(helper.helperId)
-														: undefined
-												}
-											/>
-										))}
-									</div>
-								)}
+								{/* Background helpers converge to top Agent Island, TailPresence popover,
+								 * and right-side Activity pane rather than stacking above the composer. */}
 								{/* Jump-back dock (TUI navigateTree parity, 2026-08-25):
 								 * a floating card above the input — shows the target of the
 								 * last 撤回 (non-destructive branchAt leaf move) with an
@@ -7949,6 +7973,11 @@ export function ChatView({
 							rpc={rpc}
 							panelShell={{
 								renderBotManagePane,
+								botManageTabRequest,
+								onJumpToSessionEntry: handleJumpToSessionEntry,
+								onOpenFileInPanel: path => {
+									void openFileInPanel(path, { pin: true });
+								},
 								renderComposer,
 								renderMcpAppPanel,
 								snap,
