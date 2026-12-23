@@ -193,7 +193,7 @@ export function PromptProvider({ children }: { children: ReactNode }): ReactNode
 				{state &&
 					createPortal(
 						<div
-							className={`gui-dialog-backdrop${
+							className={`gui-dialog-backdrop gui-dialog-backdrop--confirm${
 								phase === "enter"
 									? " gui-dialog-backdrop--pending"
 									: phase === "closing"

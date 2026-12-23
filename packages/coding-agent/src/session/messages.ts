@@ -1337,13 +1337,16 @@ function convertOne(m: AgentMessage, interruptedNext: boolean): Message[] {
 		}
 		case "branchSummary":
 		case "compactionSummary":
-		case "user":
 		case "developer":
 		case "toolResult": {
 			// Core roles share one transformer with agent-core —
 			// duplicating them here is how snapcompact frames once
 			// silently fell off the provider request.
 			const converted = convertMessageToLlm(m);
+			return converted ? [converted] : [];
+		}
+		case "user": {
+			const converted = convertMessageToLlm(withImChannelContext(m));
 			return converted ? [converted] : [];
 		}
 		default:
@@ -1376,6 +1379,43 @@ function convertOneCached(m: AgentMessage, interruptedNext: boolean): Message[] 
  * Owner mutations (prune/shake/strip-images) invalidate the affected message
  * through the shared registry before the next pass.
  */
+const IM_CHANNEL_DISPLAY_NAMES: Record<string, string> = {
+	feishu: "Feishu",
+	lark: "Lark",
+	wechat: "WeChat",
+	telegram: "Telegram",
+	discord: "Discord",
+	slack: "Slack",
+	wecom: "WeCom",
+	dingtalk: "DingTalk",
+	qq: "QQ",
+};
+
+/** Prepend a concise per-message provenance header when a user message arrived
+ *  from an external IM channel so the model knows where its reply will land
+ *  without cluttering the desktop transcript. Pure function of `m` (cache-safe). */
+function withImChannelContext(m: UserMessage): UserMessage {
+	const raw = (m as { displayContext?: unknown }).displayContext;
+	if (!raw) return m;
+	const entries = Array.isArray(raw) ? raw : [raw];
+	const im = entries.find(
+		(entry): entry is { kind: "im-channel"; channel: string; chatType?: "dm" | "group"; senderName?: string } =>
+			!!entry &&
+			typeof entry === "object" &&
+			(entry as { kind?: unknown }).kind === "im-channel" &&
+			typeof (entry as { channel?: unknown }).channel === "string",
+	);
+	if (!im) return m;
+	const label = IM_CHANNEL_DISPLAY_NAMES[im.channel] ?? im.channel;
+	const chatLabel = im.chatType === "group" ? "group chat" : "DM";
+	const senderPart = im.senderName ? ` from ${im.senderName}` : "";
+	const prefix = `[Inbound IM: ${label} ${chatLabel}${senderPart} — reply is delivered directly to ${label}; keep formatting mobile/IM-friendly and do not ask the user to click desktop-only UI]\n`;
+	if (typeof m.content === "string") {
+		return { ...m, content: `${prefix}${m.content}` };
+	}
+	return { ...m, content: [{ type: "text", text: prefix }, ...m.content] };
+}
+
 export function convertToLlm(messages: AgentMessage[]): Message[] {
 	const len = messages.length;
 	const memo = convertArrayCache.get(messages);

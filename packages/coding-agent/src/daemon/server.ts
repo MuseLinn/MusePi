@@ -80,13 +80,20 @@ import {
 	ChannelAccess,
 	ChannelCommandHandler,
 	type ChannelKind,
+	type ChannelMessageOrigin,
 	ChannelRegistry,
 	channelFailureText,
+	DingtalkChannel,
 	DiscordChannel,
 	FeishuChannel,
+	type FeishuEdition,
+	FeishuRegistrationManager,
 	HuaweiTodayChannel,
+	QqChannel,
+	SlackChannel,
 	TelegramChannel,
 	WechatChannel,
+	WecomChannel,
 } from "../channels";
 import { loadChannelBindings, saveChannelBindings } from "../channels/bindings";
 import { BUILTIN_PLUGINS, loadChannelPlugins } from "../channels/plugins";
@@ -1787,6 +1794,14 @@ export class DaemonServer {
 			persistPaired: (kind, pairedFrom) => {
 				this.#channels.configure(kind as ChannelKind, { pairedFrom });
 			},
+			onPairingRequested: req => {
+				const sender = req.senderId.length > 18 ? `${req.senderId.slice(0, 16)}…` : req.senderId;
+				this.#services.get<EventService>("events").broadcastExtensionNotification("im-pairing", {
+					kind: "info",
+					title: `IM 配对请求 (${req.kind})`,
+					text: `发送者 ${sender} 请求配对，配对码：${req.code}。请在 Bot 渠道页批准或拒绝。`,
+				});
+			},
 		});
 		const handler = new ChannelCommandHandler(
 			{
@@ -1807,10 +1822,10 @@ export class DaemonServer {
 					if (!botId) return null;
 					return this.#host.findBotSession(botId) ?? (await this.#host.createSession({ botId })).sessionId;
 				},
-				startSession: async (prompt, kind) => {
+				startSession: async (prompt, kind, origin) => {
 					const botId = kind ? this.#channels.botIdOf(kind as ChannelKind) : undefined;
 					const { sessionId } = await this.#host.createSession(botId ? { botId } : {});
-					if (prompt) await this.#sendToSession(sessionId, prompt);
+					if (prompt) await this.#sendToSession(sessionId, prompt, undefined, origin);
 					return sessionId;
 				},
 				stopSession: id => Promise.resolve(this.#host.close(id)),
@@ -1819,10 +1834,12 @@ export class DaemonServer {
 					const first = it.next();
 					return first.done ? null : first.value;
 				},
-				sendPrompt: (sessionId, text, images) => this.#sendToSession(sessionId, text, images),
+				sendPrompt: (sessionId, text, images, origin) => this.#sendToSession(sessionId, text, images, origin),
 				// Native typing indicator toward every peer bound to the session
 				// (wechat sendtyping); #pushChannelReplies stops it on reply.
 				startTyping: sessionId => this.#startChannelTyping(sessionId),
+				resolveApproval: (sessionId, requestId, approved) =>
+					this.#host.resolveToolApproval(sessionId, requestId, approved),
 			},
 			(kind, from, text) => this.#channels.send(kind as ChannelKind, { to: from, text }),
 			{
@@ -1868,6 +1885,17 @@ export class DaemonServer {
 				telegram: () => new TelegramChannel(),
 				feishu: () => new FeishuChannel("feishu"),
 				lark: () => new FeishuChannel("lark"),
+				slack: () => new SlackChannel(),
+				wecom: () => new WecomChannel(),
+				dingtalk: () => new DingtalkChannel(),
+				qq: () => new QqChannel(),
+			},
+		});
+		this.#feishuRegistration = new FeishuRegistrationManager({
+			onComplete: async ({ kind, appId, appSecret, openId, botId }) => {
+				this.#channels.configure(kind, { appId, appSecret }, botId ? { botId } : undefined);
+				if (openId) this.#channelAccess.pairDirect(kind, openId);
+				await this.#channels.start(kind, botId ? { botId } : undefined);
 			},
 		});
 		// agent_end → channel reply pushes (wechat "正在输入" stop + final
@@ -1902,6 +1930,21 @@ export class DaemonServer {
 		// review waits for the conversation to go quiet again.
 		host.onAgentStart = live => {
 			this.#memoryReview.cancel(this.#memoryReviewKey(live));
+		};
+		host.onApprovalRequest = (live, record) => {
+			void this.#channelHandler
+				.notifyApprovalRequest(live.sessionId, {
+					requestId: record.requestId,
+					tool: record.tool,
+					prompt: record.prompt,
+				})
+				.catch(() => {});
+		};
+		host.onApprovalResolved = (live, requestId) => {
+			this.#channelHandler.notifyApprovalResolved(live.sessionId, requestId);
+		};
+		host.onSecretRequest = (live, record) => {
+			void this.#channelHandler.notifySensitiveApproval(live.sessionId, "secret", record.name).catch(() => {});
 		};
 		void this.#channels.startAll().catch(() => {});
 		// Hot-pluggable channel plugins: scan ~/.musepi/agent/channels/*.ts
@@ -1989,6 +2032,8 @@ export class DaemonServer {
 	#channels: ChannelRegistry;
 	/** Owner allowlist / DM pairing for inbound IM. */
 	#channelAccess: ChannelAccess;
+	/** Official Feishu / Lark one-click QR app registration manager. */
+	#feishuRegistration: FeishuRegistrationManager;
 	/** Command router reference — reply routing + typing target lookup. */
 	#channelHandler: ChannelCommandHandler;
 	/** Sessions with an active channel typing indicator (started when a
@@ -2049,7 +2094,12 @@ export class DaemonServer {
 		if (!text.trim()) return;
 		for (const peer of peers) {
 			await this.#channels
-				.send(peer.kind as ChannelKind, { to: peer.from, text, replyTo: peer.messageId })
+				.send(peer.kind as ChannelKind, {
+					to: peer.from,
+					text,
+					replyTo: peer.messageId,
+					...(peer.threadId ? { threadId: peer.threadId } : {}),
+				})
 				.catch(err => {
 					logger.warn(`channel reply push failed (${peer.kind})`, {
 						error: err instanceof Error ? err.message : String(err),
@@ -2185,7 +2235,12 @@ export class DaemonServer {
 	/** Send a user message to a session (reactivating history sessions),
 	 *  mirroring the session.send RPC path. `images` are base64 attachments
 	 *  forwarded from IM channels (wechat/discord). */
-	async #sendToSession(sessionId: string, text: string, images?: { data: string; mimeType: string }[]): Promise<void> {
+	async #sendToSession(
+		sessionId: string,
+		text: string,
+		images?: { data: string; mimeType: string }[],
+		origin?: ChannelMessageOrigin,
+	): Promise<void> {
 		const live = this.#host.get(sessionId) ?? (await this.#host.activate(sessionId));
 		const content =
 			images && images.length > 0
@@ -2198,7 +2253,16 @@ export class DaemonServer {
 			const textPart = typeof content === "string" ? content : (content.find(c => c.type === "text")?.text ?? "");
 			if (textPart) live.agentSession.maybeStartTitleGeneration(textPart);
 		}
-		await live.agentSession.sendUserMessage(content);
+		const displayContext = origin
+			? ({
+					kind: "im-channel" as const,
+					channel: origin.kind,
+					...(origin.chatType ? { chatType: origin.chatType } : {}),
+					...(origin.senderName ? { senderName: origin.senderName } : {}),
+					...(origin.senderId ? { senderId: origin.senderId } : {}),
+				} satisfies MessageDisplayContext)
+			: undefined;
+		await live.agentSession.sendUserMessage(content, displayContext ? { displayContext } : undefined);
 	}
 
 	/** Refresh the session's intent summary after a turn ends. Fire-and-forget:
@@ -2207,6 +2271,7 @@ export class DaemonServer {
 	/** Stop every pending memory review. Called on daemon shutdown. */
 	disposeMemoryReviews(): void {
 		this.#memoryReview.dispose();
+		this.#feishuRegistration.dispose();
 	}
 
 	/** The memory root key shared by review scheduling and cancellation. */
@@ -6493,6 +6558,39 @@ export class DaemonServer {
 				const p = (params ?? {}) as { kind?: string; code?: string };
 				if (!p.kind || !p.code) throw new Error("channels.pairing.approve needs kind and code");
 				return this.#channelAccess.approve(p.kind, p.code);
+			}
+			case "channels.pairing.reject": {
+				const p = (params ?? {}) as { kind?: string; code?: string };
+				if (!p.kind || !p.code) throw new Error("channels.pairing.reject needs kind and code");
+				return this.#channelAccess.reject(p.kind, p.code);
+			}
+			case "channels.access.list": {
+				const p = (params ?? {}) as { kind?: string };
+				return { paired: this.#channelAccess.listPaired(p.kind) };
+			}
+			case "channels.access.revoke": {
+				const p = (params ?? {}) as { kind?: string; senderId?: string };
+				if (!p.kind || !p.senderId) throw new Error("channels.access.revoke needs kind and senderId");
+				return { ok: this.#channelAccess.revokePaired(p.kind, p.senderId) };
+			}
+			case "channels.feishu.registerStart": {
+				const p = (params ?? {}) as { edition?: string; botId?: string; botName?: string };
+				const edition: FeishuEdition = p.edition === "lark" ? "lark" : "feishu";
+				return this.#feishuRegistration.start({
+					edition,
+					...(p.botId ? { botId: p.botId } : {}),
+					...(p.botName ? { botName: p.botName } : {}),
+				});
+			}
+			case "channels.feishu.registerStatus": {
+				const p = (params ?? {}) as { id?: string };
+				if (!p.id) throw new Error("channels.feishu.registerStatus needs id");
+				return this.#feishuRegistration.status(p.id);
+			}
+			case "channels.feishu.registerCancel": {
+				const p = (params ?? {}) as { id?: string };
+				this.#feishuRegistration.cancel(p.id);
+				return { ok: true };
 			}
 			case "channels.unlink": {
 				// 解绑: stop + drop persisted config/credentials (GUI confirm

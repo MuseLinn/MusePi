@@ -67,15 +67,18 @@ export class ChannelAccess {
 	readonly #pairingPath: string;
 	readonly #configOf: (kind: string) => Record<string, unknown> | undefined;
 	readonly #persistPaired: (kind: string, pairedFrom: string[]) => void;
+	readonly #onPairingRequested?: (req: ChannelPairingRequest) => void;
 
 	constructor(options: {
 		pairingPath: string;
 		configOf: (kind: string) => Record<string, unknown> | undefined;
 		persistPaired: (kind: string, pairedFrom: string[]) => void;
+		onPairingRequested?: (req: ChannelPairingRequest) => void;
 	}) {
 		this.#pairingPath = options.pairingPath;
 		this.#configOf = options.configOf;
 		this.#persistPaired = options.persistPaired;
+		this.#onPairingRequested = options.onPairingRequested;
 	}
 
 	policyFor(kind: string): ChannelAccessPolicy {
@@ -125,6 +128,58 @@ export class ChannelAccess {
 		return { ok: true, senderId: match.senderId };
 	}
 
+	reject(kind: string, code: string): { ok: true; senderId: string } | { ok: false; error: string } {
+		const file = this.#load();
+		const now = Date.now();
+		const match = file.pending.find(item => item.kind === kind && item.code === code && item.expiresAt > now);
+		if (!match) return { ok: false, error: "pairing code is invalid or expired" };
+		file.pending = file.pending.filter(item => item !== match && item.expiresAt > now);
+		this.#save(file);
+		return { ok: true, senderId: match.senderId };
+	}
+
+	/** Pair a verified owner sender directly (e.g. Feishu one-click QR creator open_id). */
+	pairDirect(kind: string, senderId: string): void {
+		const normalized = senderId.trim();
+		if (!normalized) return;
+		const file = this.#load();
+		const next = [...new Set([...(file.paired[kind] ?? []), normalized])];
+		file.paired[kind] = next;
+		this.#save(file);
+		this.#persistPaired(kind, next);
+	}
+
+	/** Return merged paired sender IDs per channel (or for a single channel kind). */
+	listPaired(kind?: string): Record<string, string[]> {
+		const file = this.#load();
+		if (kind) {
+			const merged = [
+				...new Set([...parseAllowFrom(this.#configOf(kind)?.pairedFrom), ...(file.paired[kind] ?? [])]),
+			];
+			return { [kind]: merged };
+		}
+		const out: Record<string, string[]> = {};
+		for (const [k, ids] of Object.entries(file.paired)) {
+			const merged = [...new Set([...parseAllowFrom(this.#configOf(k)?.pairedFrom), ...(ids ?? [])])];
+			if (merged.length > 0) out[k] = merged;
+		}
+		return out;
+	}
+
+	/** Revoke a previously paired sender ID from a channel. */
+	revokePaired(kind: string, senderId: string): boolean {
+		const normalized = senderId.trim();
+		if (!normalized) return false;
+		const file = this.#load();
+		const current = [...new Set([...parseAllowFrom(this.#configOf(kind)?.pairedFrom), ...(file.paired[kind] ?? [])])];
+		const next = current.filter(id => id !== normalized);
+		if (next.length === current.length) return false;
+		file.paired[kind] = next;
+		this.#save(file);
+		this.#persistPaired(kind, next);
+		return true;
+	}
+
 	#issue(kind: string, senderId: string): ChannelPairingRequest {
 		const file = this.#load();
 		const now = Date.now();
@@ -139,6 +194,11 @@ export class ChannelAccess {
 		};
 		file.pending.push(request);
 		this.#save(file);
+		try {
+			this.#onPairingRequested?.(request);
+		} catch {
+			// Best-effort notification; pairing record is already persisted.
+		}
 		return request;
 	}
 

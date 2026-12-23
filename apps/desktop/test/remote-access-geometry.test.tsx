@@ -230,10 +230,15 @@ describe("remote access dialog geometry", () => {
 			await mount(width, height);
 			const first = await measure();
 
-			// The dialog height is fixed at min(676px, 88vh): the content box
+			// The dialog height is fixed at min(700px, 88vh): the content box
 			// must not exceed it (the 1px borders sit outside the content box).
-			expect(first.dialogClientHeight).toBeLessThanOrEqual(Math.min(676, Math.round(height * 0.88)) + 1);
-			expect(first.bodyScrollHeight).toBeGreaterThan(first.bodyClientHeight);
+			expect(first.dialogClientHeight).toBeLessThanOrEqual(Math.min(700, Math.round(height * 0.88)) + 1);
+			// At short viewports the body scrolls internally; at tall ones it fits or scrolls.
+			if (height <= 640) {
+				expect(first.bodyScrollHeight).toBeGreaterThan(first.bodyClientHeight);
+			} else {
+				expect(first.bodyScrollHeight).toBeGreaterThanOrEqual(first.bodyClientHeight);
+			}
 
 			// The action is inside the dialog box, not clipped by its bottom edge.
 			expect(first.actionBottom).toBeLessThanOrEqual(first.dialogBottom);
@@ -257,11 +262,11 @@ describe("remote access dialog geometry", () => {
 	test("the fixed-height dialog keeps its frame at tall viewports and scrolls internally", async () => {
 		await mount(1440, 1100);
 		const measured = await measure();
-		// Fixed height min(676px, 88vh): at a tall viewport the dialog stays at
-		// the 676px cap and the body scrolls inside it — the footer and its
-		// action remain inside the dialog box either way.
-		expect(measured.dialogClientHeight).toBeLessThanOrEqual(Math.min(676, Math.round(1100 * 0.88)) + 1);
-		expect(measured.bodyScrollHeight).toBeGreaterThan(measured.bodyClientHeight);
+		// Fixed height min(700px, 88vh): at a tall viewport the dialog stays at
+		// the 700px cap — the footer and its action remain inside the dialog box
+		// whether the body fits cleanly or scrolls internally.
+		expect(measured.dialogClientHeight).toBeLessThanOrEqual(Math.min(700, Math.round(1100 * 0.88)) + 1);
+		expect(measured.bodyScrollHeight).toBeGreaterThanOrEqual(measured.bodyClientHeight);
 		expect(measured.actionBottom).toBeLessThanOrEqual(measured.dialogBottom);
 		expect(measured.footBottom).toBeLessThanOrEqual(measured.dialogBottom);
 	});

@@ -1,22 +1,38 @@
 import type { ChannelAccess } from "./access";
 import type { ChannelHost, ChannelIncomingMeta } from "./types";
 
+/** Originating IM channel metadata forwarded alongside inbound prompts. */
+export interface ChannelMessageOrigin {
+	kind: string;
+	chatType?: "dm" | "group";
+	senderName?: string;
+	senderId?: string;
+}
+
 /** Session operations the daemon injects into the command handler. */
 export interface ChannelOps {
 	listSessions(): Promise<{ id: string; title: string }[]>;
 	/** Start a new session, optionally with an opening prompt and originating channel kind. */
-	startSession(prompt?: string, kind?: string): Promise<string>;
+	startSession(prompt?: string, kind?: string, origin?: ChannelMessageOrigin): Promise<string>;
 	/** Optional: when a channel is owned by a specific bot role, resolve that bot's
 	 *  existing active session so unbound IM messages land directly in the bot's thread. */
 	resolveBotSession?(kind: string): Promise<string | null>;
 	stopSession(id: string): Promise<void>;
 	currentSessionId(): string | null;
 	/** Send a plain prompt to a live session (images = base64 attachments). */
-	sendPrompt(sessionId: string, text: string, images?: { data: string; mimeType: string }[]): Promise<void>;
+	sendPrompt(
+		sessionId: string,
+		text: string,
+		images?: { data: string; mimeType: string }[],
+		origin?: ChannelMessageOrigin,
+	): Promise<void>;
 	/** Native "typing…" indicator toward every peer bound to this session
 	 *  (no-op for adapters without one). The daemon stops it when the agent
 	 *  reply is pushed back (server #pushChannelReplies). */
 	startTyping?(sessionId: string): void;
+	/** Resolve a pending tool approval from an IM reply (`1` / `2`). Returns
+	 *  true when the prompt was settled here, false if already handled. */
+	resolveApproval?(sessionId: string, requestId: string, approved: boolean): boolean;
 }
 
 /** Serializable chat↔session binding snapshot (daemon persists it to disk so
@@ -34,6 +50,9 @@ function langOf(kind: string): Lang {
 		case "feishu":
 		case "lark":
 		case "huawei-today":
+		case "wecom":
+		case "dingtalk":
+		case "qq":
 			return "zh";
 		default:
 			return "en";
@@ -105,6 +124,30 @@ export function channelFailureText(kind: string, stop: "aborted" | "error", reas
 	return stop === "aborted" ? m.aborted : m.failed(reason ?? "");
 }
 
+/** Parse a concise IM reply answering a pending numbered tool approval. */
+function parseImApprovalReply(text: string): boolean | null {
+	const normalized = text.trim().toLowerCase();
+	if (
+		normalized === "1" ||
+		normalized === "允许" ||
+		normalized === "批准" ||
+		normalized === "allow" ||
+		normalized === "yes"
+	) {
+		return true;
+	}
+	if (
+		normalized === "2" ||
+		normalized === "拒绝" ||
+		normalized === "deny" ||
+		normalized === "no" ||
+		normalized === "reject"
+	) {
+		return false;
+	}
+	return null;
+}
+
 /** Short display id: full session ids are untypeable on a phone keyboard. */
 function shortId(id: string): string {
 	return id.length > 8 ? id.slice(0, 8) : id;
@@ -130,8 +173,10 @@ export class ChannelCommandHandler implements ChannelHost {
 	/** `${kind}:${messageId}` of recently handled inbound events. Platforms
 	 *  redeliver after a reconnect; without this a replay starts a second turn. */
 	readonly #seenMessageIds = new Map<string, number>();
+	readonly #lastThreadIds = new Map<string, string>();
 	readonly #persist?: { load(): ChannelBindingSnapshot; save(snapshot: ChannelBindingSnapshot): void };
 	readonly #access?: ChannelAccess;
+	readonly #pendingApprovals = new Map<string, { requestId: string; tool: string }[]>();
 	static readonly DEDUP_TTL_MS = 10 * 60 * 1000;
 	static readonly DEDUP_MAX = 2_000;
 
@@ -152,8 +197,8 @@ export class ChannelCommandHandler implements ChannelHost {
 
 	/** Peers (channel + sender) bound to a session — the daemon pushes agent
 	 *  replies and stops the typing indicator for exactly these. */
-	peersFor(sessionId: string): { kind: string; from: string; messageId?: string }[] {
-		const peers: { kind: string; from: string; messageId?: string }[] = [];
+	peersFor(sessionId: string): { kind: string; from: string; messageId?: string; threadId?: string }[] {
+		const peers: { kind: string; from: string; messageId?: string; threadId?: string }[] = [];
 		for (const [key, sid] of this.#binding) {
 			if (sid !== sessionId) continue;
 			const sep = key.indexOf(":");
@@ -161,6 +206,7 @@ export class ChannelCommandHandler implements ChannelHost {
 				kind: key.slice(0, sep),
 				from: key.slice(sep + 1),
 				messageId: this.#lastMessageIds.get(key),
+				threadId: this.#lastThreadIds.get(key),
 			});
 		}
 		return peers;
@@ -174,10 +220,60 @@ export class ChannelCommandHandler implements ChannelHost {
 			if (sid === sessionId) {
 				this.#binding.delete(key);
 				this.#lastMessageIds.delete(key);
+				this.#lastThreadIds.delete(key);
 				changed = true;
 			}
 		}
+		this.#pendingApprovals.delete(sessionId);
 		if (changed) this.#save();
+	}
+
+	/** Push a numbered tool-approval prompt (`1` allow / `2` reject) to every
+	 *  IM peer bound to `sessionId` (ds-bot parity). */
+	async notifyApprovalRequest(
+		sessionId: string,
+		req: { requestId: string; tool: string; prompt?: string },
+	): Promise<void> {
+		const peers = this.peersFor(sessionId);
+		if (peers.length === 0) return;
+		const queue = this.#pendingApprovals.get(sessionId) ?? [];
+		if (!queue.some(item => item.requestId === req.requestId)) {
+			queue.push({ requestId: req.requestId, tool: req.tool });
+			this.#pendingApprovals.set(sessionId, queue);
+		}
+		const rawSummary = (req.prompt ?? "").trim();
+		const summary = rawSummary.length > 300 ? `${rawSummary.slice(0, 300)}…` : rawSummary;
+		for (const peer of peers) {
+			const zh = langOf(peer.kind) === "zh";
+			const body = zh
+				? `⚠️ 需要审批：${req.tool}${summary ? `\n${summary}` : ""}\n1. 允许一次\n2. 拒绝\n（直接回复 1 或 2）`
+				: `⚠️ Approval needed: ${req.tool}${summary ? `\n${summary}` : ""}\n1. Allow once\n2. Reject\n(Reply 1 or 2)`;
+			await this.#replyFn(peer.kind, peer.from, body).catch(() => {});
+		}
+	}
+
+	/** Drop a settled approval so a late `1` / `2` reply does not target it. */
+	notifyApprovalResolved(sessionId: string, requestId: string): void {
+		const queue = this.#pendingApprovals.get(sessionId);
+		if (!queue) return;
+		const next = queue.filter(item => item.requestId !== requestId);
+		if (next.length === 0) this.#pendingApprovals.delete(sessionId);
+		else this.#pendingApprovals.set(sessionId, next);
+	}
+
+	/** Notify bound IM peers that a secret/privacy approval requires desktop
+	 *  confirmation instead of silently waiting with no feedback. */
+	async notifySensitiveApproval(sessionId: string, kind: "secret" | "privacy", label?: string): Promise<void> {
+		const peers = this.peersFor(sessionId);
+		if (peers.length === 0) return;
+		for (const peer of peers) {
+			const zh = langOf(peer.kind) === "zh";
+			const tag = label?.trim() ? (zh ? `（${label.trim()}）` : ` (${label.trim()})`) : "";
+			const body = zh
+				? `🔒 需要你在电脑端确认${kind === "secret" ? "密钥请求" : "隐私操作"}${tag}，IM 端不支持直接放行。`
+				: `🔒 Desktop confirmation required for ${kind === "secret" ? "secret request" : "privacy approval"}${tag} — cannot be approved from IM.`;
+			await this.#replyFn(peer.kind, peer.from, body).catch(() => {});
+		}
 	}
 
 	#save(): void {
@@ -204,6 +300,8 @@ export class ChannelCommandHandler implements ChannelHost {
 		}
 		const peerKey = `${kind}:${from}`;
 		if (meta?.messageId) this.#lastMessageIds.set(peerKey, meta.messageId);
+		if (meta?.threadId) this.#lastThreadIds.set(peerKey, meta.threadId);
+		else this.#lastThreadIds.delete(peerKey);
 		const trimmed = text.trim();
 		if (!trimmed && (!images || images.length === 0)) return;
 		if (trimmed.startsWith("/")) {
@@ -213,10 +311,39 @@ export class ChannelCommandHandler implements ChannelHost {
 		// Plain message (optionally with image attachments) → bound session;
 		// unbound senders get a fresh session bound automatically (Telegram-DM
 		// parity) instead of a dead end telling them to learn /commands first.
+		const origin: ChannelMessageOrigin = {
+			kind,
+			chatType: meta?.chatType ?? "dm",
+			...(meta?.senderName ? { senderName: meta.senderName } : {}),
+			...(meta?.senderId ? { senderId: meta.senderId } : { senderId: from }),
+		};
 		const sessionId = this.#binding.get(peerKey);
 		if (sessionId) {
+			const pending = this.#pendingApprovals.get(sessionId);
+			if (pending && pending.length > 0 && (!images || images.length === 0)) {
+				const approvalDecision = parseImApprovalReply(trimmed);
+				if (approvalDecision !== null) {
+					const entry = pending.shift()!;
+					if (pending.length === 0) this.#pendingApprovals.delete(sessionId);
+					const handled = this.#ops.resolveApproval?.(sessionId, entry.requestId, approvalDecision) ?? false;
+					const zh = langOf(kind) === "zh";
+					const ack = !handled
+						? zh
+							? "ℹ️ 该审批已在电脑端处理。"
+							: "ℹ️ Already handled on desktop."
+						: approvalDecision
+							? zh
+								? "✅ 已允许一次。"
+								: "✅ Allowed once."
+							: zh
+								? "❌ 已拒绝。"
+								: "❌ Rejected.";
+					await say(ack);
+					return;
+				}
+			}
 			this.#ops.startTyping?.(sessionId);
-			await this.#ops.sendPrompt(sessionId, trimmed, images).catch(err => {
+			await this.#ops.sendPrompt(sessionId, trimmed, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
 			return;
@@ -226,17 +353,17 @@ export class ChannelCommandHandler implements ChannelHost {
 			this.#binding.set(peerKey, botSessionId);
 			this.#save();
 			this.#ops.startTyping?.(botSessionId);
-			await this.#ops.sendPrompt(botSessionId, trimmed, images).catch(err => {
+			await this.#ops.sendPrompt(botSessionId, trimmed, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
 			return;
 		}
-		const id = await this.#ops.startSession(trimmed || undefined, kind);
+		const id = await this.#ops.startSession(trimmed || undefined, kind, origin);
 		this.#binding.set(peerKey, id);
 		this.#save();
 		if (images && images.length > 0) {
 			this.#ops.startTyping?.(id);
-			await this.#ops.sendPrompt(id, trimmed, images).catch(err => {
+			await this.#ops.sendPrompt(id, trimmed, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
 		}

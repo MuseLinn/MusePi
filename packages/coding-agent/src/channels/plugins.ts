@@ -82,6 +82,34 @@ export const BUILTIN_PLUGINS: PluginDescriptor[] = [
 		origin: "builtin",
 		capability: "push-only",
 	},
+	{
+		kind: "slack",
+		label: "Slack",
+		description: "Socket Mode bot — threads and streaming replies",
+		origin: "builtin",
+		capability: "chat",
+	},
+	{
+		kind: "wecom",
+		label: "WeCom",
+		description: "智能机器人 long-connection — no public callback URL",
+		origin: "builtin",
+		capability: "chat",
+	},
+	{
+		kind: "dingtalk",
+		label: "DingTalk",
+		description: "Stream Mode robot — session webhook replies",
+		origin: "builtin",
+		capability: "chat",
+	},
+	{
+		kind: "qq",
+		label: "QQ",
+		description: "Official Bot API v2 gateway — C2C and group @",
+		origin: "builtin",
+		capability: "chat",
+	},
 ];
 
 /** Scan a plugin directory for channel plugin modules (.ts/.js, default export).

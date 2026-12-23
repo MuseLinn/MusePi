@@ -693,7 +693,8 @@ describe("RemoteAccessDialog channels", () => {
 		try {
 			const dialog = harness.dialog();
 			clickButton(dialog, "聊天渠道");
-			const alert = dialog.querySelector(".gui-collab-channels [role='alert']");
+			await flush();
+			const alert = dialog.querySelector(".gui-im-mgr [role='alert']");
 			expect(alert?.textContent).toContain("无法加载");
 			expect(alert?.textContent).not.toContain("尚未配置渠道");
 			expect(Array.from(alert?.querySelectorAll("button") ?? []).some(el => el.textContent === "重试")).toBe(true);
@@ -702,7 +703,7 @@ describe("RemoteAccessDialog channels", () => {
 		}
 	});
 
-	test("a channel states whether it is running instead of relying on an unlabelled dot", async () => {
+	test("a connected channel appears in the connected list with status text instead of an unlabelled dot", async () => {
 		const harness = await renderDialog(
 			rpcStub({
 				channelsList: () => [
@@ -714,19 +715,17 @@ describe("RemoteAccessDialog channels", () => {
 		try {
 			const dialog = harness.dialog();
 			clickButton(dialog, "聊天渠道");
-			const rows = Array.from(dialog.querySelectorAll(".gui-collab-bot"));
-			const discord = rows.find(row => row.textContent?.includes("Discord"));
-			const telegram = rows.find(row => row.textContent?.includes("Telegram"));
-			// Every channel used to carry a 7px grey dot and no words, so six
-			// never-configured rows looked like six configured ones.
-			expect(discord?.textContent).toContain("未连接");
+			await flush();
+			const connectedRows = Array.from(dialog.querySelectorAll(".gui-im-connected-row"));
+			const telegram = connectedRows.find(row => row.textContent?.includes("Telegram"));
 			expect(telegram?.textContent).toContain("已连接");
+			expect(connectedRows.some(row => row.textContent?.includes("Discord"))).toBe(false);
 		} finally {
 			await harness.unmount();
 		}
 	});
 
-	test("an idle channel says what connecting will ask for", async () => {
+	test("QR-first channels advertise QR setup on the platform tile", async () => {
 		const harness = await renderDialog(
 			rpcStub({
 				channelsList: () => [
@@ -738,13 +737,12 @@ describe("RemoteAccessDialog channels", () => {
 		try {
 			const dialog = harness.dialog();
 			clickButton(dialog, "聊天渠道");
-			const rows = Array.from(dialog.querySelectorAll(".gui-collab-bot"));
-			const discord = rows.find(row => row.textContent?.includes("Discord"));
-			const wechat = rows.find(row => row.textContent?.includes("WeChat"));
-			// The choice between six bots turns on what each one costs to set up:
-			// a bot token is a detour, a QR scan is one tap.
-			expect(discord?.textContent).toContain("需填写凭据");
-			expect(wechat?.textContent).toContain("扫码登录");
+			await flush();
+			const tiles = Array.from(dialog.querySelectorAll(".gui-im-platform-tile"));
+			const discord = tiles.find(tile => tile.textContent?.includes("Discord"));
+			const wechat = tiles.find(tile => tile.textContent?.includes("微信"));
+			expect(discord?.textContent).toContain("连接");
+			expect(wechat?.textContent).toContain("扫码");
 		} finally {
 			await harness.unmount();
 		}
@@ -759,10 +757,14 @@ describe("RemoteAccessDialog channels", () => {
 		try {
 			const dialog = harness.dialog();
 			clickButton(dialog, "聊天渠道");
-			const configure = dialog.querySelector('button[aria-label="配置 Discord"]');
-			if (!(configure instanceof HTMLButtonElement)) throw new Error("channel-specific configure action missing");
-			act(() => configure.click());
-			expect(configure.getAttribute("aria-expanded")).toBe("true");
+			await flush();
+			const tiles = Array.from(dialog.querySelectorAll(".gui-im-platform-tile"));
+			const discord = tiles.find(tile => tile.textContent?.includes("Discord"));
+			const connect = discord?.querySelector<HTMLButtonElement>(".gui-im-platform-btn");
+			if (!connect) throw new Error("channel-specific connect action missing");
+			act(() => connect.click());
+			await flush();
+			expect(dialog.querySelector(".gui-im-back")?.textContent).toContain("Discord");
 			expect(dialog.querySelector('input[aria-label="Bot 令牌"]') === null).toBe(false);
 		} finally {
 			await harness.unmount();

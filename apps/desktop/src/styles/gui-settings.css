@@ -3250,11 +3250,11 @@
 .gui-dialog.gui-collab-dialog {
 	display: flex;
 	flex-direction: column;
-	width: min(588px, 92vw);
+	width: min(656px, 92vw);
 	/* Fixed dialog height keeps the outer glass frame rock-steady when switching
 	 * tabs while comfortably fitting the portal stage + all 4 network cards
-	 * without clipping or a vertical scrollbar on standard desktop viewports. */
-	height: min(676px, 88vh);
+	 * and the 2-column IM platform directory without clipping. */
+	height: min(700px, 88vh);
 	max-height: 90vh;
 	border-radius: var(--radius-3xl);
 	border: 1px solid color-mix(in oklab, var(--border) 82%, var(--color-text) 12%);
@@ -5109,6 +5109,22 @@
 	background: linear-gradient(180deg, #df112d 0%, #c7000b 100%);
 }
 
+.gui-channel-brand-ico--slack {
+	background: #4a154b;
+}
+
+.gui-channel-brand-ico--wecom {
+	background: linear-gradient(180deg, #2b7de9 0%, #1a6ad4 100%);
+}
+
+.gui-channel-brand-ico--dingtalk {
+	background: linear-gradient(180deg, #3aa0ff 0%, #0089ff 100%);
+}
+
+.gui-channel-brand-ico--qq {
+	background: linear-gradient(180deg, #12b7f5 0%, #0099ff 100%);
+}
+
 .gui-collab-channel-config {
 	display: flex;
 	flex-direction: column;
@@ -5170,6 +5186,173 @@
 .gui-collab-channel-qr span {
 	font-size: 12px;
 	color: var(--color-text-muted);
+}
+
+.gui-im-pairing-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 12px 14px;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 32%, var(--border));
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-accent) 6%, var(--color-surface-raised));
+}
+
+.gui-im-pairing-head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-im-pairing-count {
+	margin-left: auto;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+	color: var(--color-accent);
+	font-size: 11px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-im-pairing-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-im-pairing-item {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 9px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+}
+
+.gui-im-pairing-meta {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.gui-im-pairing-sender {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+.gui-im-pairing-code {
+	flex-shrink: 0;
+	padding: 2px 7px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--color-surface-raised);
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text);
+}
+
+.gui-im-pairing-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
+.gui-im-target-bot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 8px 11px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised);
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+.gui-im-target-bot select {
+	min-width: 140px;
+	max-width: 240px;
+	padding: 4px 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+	color: var(--color-text);
+	font-size: 12px;
+}
+
+.gui-im-guide-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}
+
+.gui-im-guide-title {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-im-guide-steps {
+	margin: 0;
+	padding-left: 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.gui-im-guide-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 2px;
+}
+
+.gui-im-pin-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	margin-top: 4px;
+}
+
+.gui-im-advanced {
+	margin-top: 2px;
+}
+
+.gui-im-advanced .gui-disclosure-summary {
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+.gui-im-advanced-body {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-top: 6px;
 }
 
 .gui-collab-plugins {
@@ -5237,6 +5420,647 @@
 .gui-collab-dialog input:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 2px;
+}
+
+/* ── Master-detail IM Connections Manager (DS Bot parity) ─────────────── */
+
+.gui-im-mgr {
+	container-type: inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	width: 100%;
+	min-width: 0;
+}
+
+.gui-im-view {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	min-width: 0;
+}
+
+.gui-im-view[data-dir="forward"] {
+	animation: gui-im-slide-in-right 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-im-view[data-dir="back"] {
+	animation: gui-im-slide-in-left 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gui-im-slide-in-right {
+	from {
+		opacity: 0;
+		transform: translateX(16px);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0);
+	}
+}
+
+@keyframes gui-im-slide-in-left {
+	from {
+		opacity: 0;
+		transform: translateX(-16px);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0);
+	}
+}
+
+.gui-im-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-im-section-title {
+	margin: 0;
+	padding: 0 4px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--color-text-muted);
+}
+
+.gui-im-card {
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface);
+	overflow: hidden;
+}
+
+.gui-im-connected-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 58px;
+	padding: 10px 14px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	text-align: left;
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+}
+
+.gui-im-connected-row + .gui-im-connected-row {
+	border-top: 1px solid var(--border);
+}
+
+.gui-im-connected-row:hover {
+	background: color-mix(in oklab, var(--color-surface-raised) 70%, transparent);
+}
+
+.gui-im-connected-copy {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gui-im-connected-name {
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-im-connected-status {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-im-status-dot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	background: var(--color-text-faint);
+}
+
+.gui-im-status-dot[data-state="ready"] {
+	background: var(--color-success, #22c55e);
+}
+
+.gui-im-status-dot[data-state="error"] {
+	background: var(--color-danger, #ef4444);
+}
+
+.gui-im-status-dot[data-state="connecting"] {
+	background: var(--color-warning, #f59e0b);
+	animation: gui-im-breathe 1.4s ease-in-out infinite;
+}
+
+.gui-im-status-dot[data-state="off"] {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px var(--color-text-faint);
+}
+
+@keyframes gui-im-breathe {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+.gui-im-platform-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+}
+
+.gui-im-platform-tile {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 56px;
+	padding: 8px 10px 8px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface);
+	transition:
+		border-color var(--transition-fast),
+		background-color var(--transition-fast);
+}
+
+.gui-im-platform-tile:hover {
+	border-color: color-mix(in oklab, var(--border) 60%, var(--color-text) 25%);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, var(--color-surface));
+}
+
+.gui-im-platform-tile[data-connected="true"] {
+	border-color: color-mix(in oklab, var(--color-accent) 30%, var(--border));
+}
+
+.gui-im-platform-main {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-im-platform-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.gui-im-platform-name {
+	font-size: 13px;
+	font-weight: 550;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-im-platform-meta {
+	font-size: 11px;
+	color: var(--color-text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-im-platform-btn {
+	flex: none;
+	height: 26px;
+	padding: 0 11px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background-color var(--transition-fast),
+		border-color var(--transition-fast);
+}
+
+.gui-im-platform-btn:hover {
+	border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 12%, var(--color-surface-raised));
+}
+
+.gui-im-back {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	align-self: flex-start;
+	padding: 4px 8px 4px 2px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--color-text);
+	font-size: 13.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+}
+
+.gui-im-back:hover {
+	background: color-mix(in oklab, var(--color-surface-raised) 80%, transparent);
+}
+
+.gui-im-back-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	margin-left: 4px;
+	font-size: 11.5px;
+	font-weight: 400;
+	color: var(--color-text-muted);
+}
+
+.gui-im-hero {
+	display: flex;
+	align-items: flex-start;
+	gap: 14px;
+	padding: 2px 4px 4px;
+}
+
+.gui-im-guide {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+}
+
+.gui-im-steps {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: gui-im-step;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gui-im-steps > li {
+	counter-increment: gui-im-step;
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+}
+
+.gui-im-steps > li::before {
+	content: counter(gui-im-step);
+	flex: none;
+	width: 19px;
+	height: 19px;
+	margin-top: 1px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-surface-raised) 90%, var(--color-text) 10%);
+	color: var(--color-text);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 19px;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-im-guide-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	margin-left: 28px;
+}
+
+.gui-im-link-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--color-accent);
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.gui-im-link-btn:hover {
+	text-decoration: underline;
+}
+
+.gui-im-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	min-height: 50px;
+	padding: 9px 14px;
+}
+
+.gui-im-row--compact {
+	min-height: 44px;
+}
+
+.gui-im-row + .gui-im-row,
+.gui-im-fields-body > .gui-im-row,
+.gui-im-row + .gui-im-fields-body,
+.gui-im-disclosure-body > .gui-im-row + .gui-im-row {
+	border-top: 1px solid var(--border);
+}
+
+.gui-im-row-label {
+	flex: 0 0 auto;
+	font-size: 12.5px;
+	font-weight: 500;
+	color: var(--color-text);
+}
+
+.gui-im-row-control {
+	display: flex;
+	flex: 0 1 60%;
+	justify-content: flex-end;
+	align-items: center;
+	min-width: 0;
+}
+
+.gui-im-static-val {
+	font-size: 12.5px;
+	color: var(--color-text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-im-input {
+	width: 100%;
+	min-width: 0;
+	padding: 7px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	outline: none;
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	font-size: 12.5px;
+	transition: border-color var(--transition-fast);
+}
+
+.gui-im-input:focus {
+	border-color: var(--color-accent);
+}
+
+.gui-im-secret-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+	width: 100%;
+	min-width: 0;
+}
+
+.gui-im-secret-wrap .gui-im-input {
+	padding-right: 32px;
+}
+
+.gui-im-secret-toggle {
+	position: absolute;
+	right: 6px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-im-secret-toggle:hover {
+	color: var(--color-text);
+}
+
+.gui-im-fields-body {
+	display: flex;
+	flex-direction: column;
+}
+
+.gui-im-fields-body .gui-im-advanced {
+	padding: 4px 14px 8px;
+	border-top: 1px solid var(--border);
+}
+
+.gui-im-form-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 10px 14px;
+	border-top: 1px solid var(--border);
+}
+
+.gui-im-form-err {
+	flex: 1;
+	min-width: 0;
+	font-size: 11.5px;
+	color: var(--color-danger, #ef4444);
+	overflow-wrap: anywhere;
+}
+
+.gui-im-qr-section {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	padding: 20px 14px 22px;
+	border-top: 1px solid var(--border);
+}
+
+.gui-im-qr-frame {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 184px;
+	height: 184px;
+	padding: 10px;
+	border-radius: var(--radius-xl);
+	background: #ffffff;
+	box-shadow:
+		inset 0 0 0 1px rgba(0, 0, 0, 0.08),
+		0 6px 20px -8px rgba(0, 0, 0, 0.25);
+}
+
+.gui-im-qr-img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: var(--radius-sm);
+}
+
+.gui-im-qr-shimmer {
+	position: relative;
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: var(--radius-md);
+	background: rgba(15, 23, 42, 0.08);
+	overflow: hidden;
+}
+
+.gui-im-qr-shimmer::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.6) 50%, transparent 80%);
+	transform: translateX(-100%);
+	animation: gui-im-sheen 1.4s linear infinite;
+}
+
+.gui-im-qr-frame[data-state="error"] .gui-im-qr-shimmer::after {
+	animation: none;
+	display: none;
+}
+
+@keyframes gui-im-sheen {
+	100% {
+		transform: translateX(100%);
+	}
+}
+
+.gui-im-qr-done {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	color: #16a34a;
+}
+
+.gui-im-qr-caption {
+	margin: 0;
+	max-width: 320px;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	text-align: center;
+}
+
+.gui-im-qr-caption[data-error="true"] {
+	color: var(--color-danger, #ef4444);
+}
+
+.gui-im-qr-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+}
+
+.gui-im-disclosure-card {
+	padding: 0;
+}
+
+.gui-im-disclosure-card .gui-disclosure-summary {
+	padding: 11px 14px;
+	font-size: 12.5px;
+	font-weight: 500;
+	color: var(--color-text-muted);
+}
+
+.gui-im-disclosure-body {
+	display: flex;
+	flex-direction: column;
+	border-top: 1px solid var(--border);
+}
+
+.gui-im-paired-id {
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 12px;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-im-danger-btn:hover {
+	color: var(--color-danger, #ef4444);
+	border-color: color-mix(in oklab, var(--color-danger, #ef4444) 40%, var(--border));
+}
+
+.gui-im-danger-row {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	width: 100%;
+	min-height: 44px;
+	padding: 8px 14px;
+	border: 0;
+	background: transparent;
+	color: var(--color-danger, #ef4444);
+	font-size: 12.5px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background-color var(--transition-fast);
+}
+
+.gui-im-danger-row:hover {
+	background: color-mix(in oklab, var(--color-danger, #ef4444) 10%, transparent);
+}
+
+@container (max-width: 459px) {
+	.gui-im-platform-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.gui-im-row {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 7px;
+	}
+
+	.gui-im-row-control {
+		flex: none;
+		width: 100%;
+		justify-content: flex-start;
+	}
+
+	.gui-im-guide-links {
+		margin-left: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-im-status-dot,
+	.gui-im-qr-shimmer::after,
+	.gui-im-view[data-dir="forward"],
+	.gui-im-view[data-dir="back"] {
+		animation: none;
+	}
 }
 
 .gui-dialog.gui-remote-disclaimer-dialog {

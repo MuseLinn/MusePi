@@ -8,6 +8,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 - **IM 通道默认启用机主配对与发送者白名单**：未知私聊发送者只会收到一次性配对码，须在 Bot 渠道页批准后才能驱动本机会话；群聊默认要求 @机器人；可在通道配置里填写 `allowFrom`，或把 `dmMode` 设为 `allowlist` / `open` / `disabled`。
   - EN: IM channels now default to owner pairing and a sender allowlist: an unknown DM sender only receives a one-time pairing code and cannot drive a local session until the owner approves it on the bot Channels pane; group chats require an @mention by default; channel config accepts `allowFrom`, or `dmMode` of `allowlist` / `open` / `disabled`.
+- **Slack、企业微信、钉钉与 QQ 官方机器人渠道**：桌面端可通过 Socket Mode、智能机器人长连接、钉钉 Stream 与 QQ Bot API v2 网关把这些会话绑到 Bot，无需公网回调地址。([#90](https://github.com/MuseLinn/MusePi/issues/90))
+  - EN: Official Slack, WeCom, DingTalk, and QQ bot channels: the desktop app can bind those chats to a bot over Socket Mode, WeCom long-connection, DingTalk Stream, and the QQ Bot API v2 gateway, without a public callback URL. ([#90](https://github.com/MuseLinn/MusePi/issues/90))
 
 ### 改进
 
@@ -19,6 +21,12 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
   - EN: Long lists mount only the visible window: the PR/issue board, workspace changes list, and peer file tree render the rows near the viewport and fill in later rows while scrolling, so a large board no longer mounts hundreds of nodes at once.
 - **回合差异快照一次读完全部变更文件**：整树对比改为对每个修订跑一次 `git cat-file --batch`，不再为每个文件单独 `git show`。
   - EN: Turn diff snapshots read every changed blob in one `git cat-file --batch` per revision, instead of spawning `git show` once per file.
+- **飞书/Lark 改走官方 Channel SDK 与 lark-cli**：机器人通道改用 `createLarkChannel` 的 WebSocket、卡片/线程回复和流式输出；连接器目录把远程 MCP 标为弃用，并增加 Lark CLI 行。([#86](https://github.com/MuseLinn/MusePi/issues/86))
+  - EN: Feishu/Lark now use the official Channel SDK and lark-cli: the bot channel uses `createLarkChannel` WebSocket receive, card/thread replies, and streaming output; the connector catalog marks remote MCP deprecated and adds a Lark CLI row. ([#86](https://github.com/MuseLinn/MusePi/issues/86))
+- **Telegram 支持话题、草稿流式回复与引用回复**：私聊可用 `sendMessageDraft` 显示生成中内容，发送时带上 `message_thread_id` 与 `reply_parameters`。([#88](https://github.com/MuseLinn/MusePi/issues/88))
+  - EN: Telegram topics, draft streaming, and quoted replies: private chats can show in-progress text with `sendMessageDraft`, and sends keep `message_thread_id` plus `reply_parameters`. ([#88](https://github.com/MuseLinn/MusePi/issues/88))
+- **Discord 注册斜杠命令并处理 Interactions**：READY 后批量注册 `/help` `/new` `/list` `/switch` `/stop` `/now`，网关接收 `INTERACTION_CREATE`，公会消息回复进线程。([#89](https://github.com/MuseLinn/MusePi/issues/89))
+  - EN: Discord slash commands and Interactions: after READY the bot bulk-registers `/help` `/new` `/list` `/switch` `/stop` `/now`, handles `INTERACTION_CREATE` on the same gateway, and answers guild prompts in threads. ([#89](https://github.com/MuseLinn/MusePi/issues/89))
 - **设置导航按用途分组，窄栏搜索也能命中具体设置项**：设置侧栏从「基础设置」一长列改为基础 / 对话 / 工作区 / Agent 能力 / 数据与统计五组，模型与供应商归入 Agent 能力；窗口变窄后的搜索浮层与宽栏搜索共用同一套 schema 行匹配，点选后仍打开所属页面并定位到该行。
   - EN: Settings nav grouped by purpose, and the narrow-rail search now hits individual settings: the settings sidebar splits the former long Basic list into Basics / Conversation / Workspace / Agent capabilities / Data & statistics, with Models & providers under Agent capabilities; the collapsed search popup uses the same schema-row matching as the wide nav, and choosing a hit still opens the owning page and scrolls to that row.
 - **子命令帮助与公式渲染按需加载**：`musepi <command> --help` 只加载该命令的参数元数据，不再连带启动主题、原生模块或完整 agent 运行时；对话里的 KaTeX 在首次出现公式时再加载，冷启动预加载脚本从 5.12 MB 降到 4.85 MB。
@@ -26,6 +34,10 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
+- **微信 iLink 对齐当前 ClawBot 协议**：请求头改为 `iLink-App-Id: bot` 与版本 `196608`，二维码改为 POST，并处理 PIN、IDC 跳转与轮询退避。([#91](https://github.com/MuseLinn/MusePi/issues/91))
+  - EN: WeChat iLink now matches the current ClawBot protocol: requests send `iLink-App-Id: bot` and client version `196608`, QR login uses POST, and PIN, IDC redirect, and poll backoff are handled. ([#91](https://github.com/MuseLinn/MusePi/issues/91))
+- **GitHub broker 预览构建补齐 Wrangler 预览配置**：`wrangler.toml` 打开 `preview_urls` 并声明空的 `[previews]`，以便 Workers Builds 在 PR 分支上运行 `wrangler preview`。([#71](https://github.com/MuseLinn/MusePi/issues/71))
+  - EN: GitHub broker preview builds now include Wrangler preview config: `wrangler.toml` sets `preview_urls` and an empty `[previews]` table so Workers Builds can run `wrangler preview` on pull-request branches. ([#71](https://github.com/MuseLinn/MusePi/issues/71))
 - **Bot 权限切换即时生效，并停止 `xd://` 挂载信息刷屏通知中心**：在运行中切换 Bot 权限档位会立即写入活跃会话的 `tools.approvalMode`（切到全放行时自动放行当前挂起的非敏感工具审批）；信息级的 `xd://: mounted N devices` 与未连接的华为负一屏推送不再刷屏通知中心与日志。
   - EN: Bot permission changes now apply live to open sessions and `xd://` mount telemetry no longer floods the notification center: updating a bot's permission immediately updates `tools.approvalMode` on live sessions (auto-approving pending non-sensitive tool prompts when switched to `yolo`), info-level `xd://` mount notices stay out of the notification center, and task-completion pushes skip disconnected `huawei-today` channels.
 - **桌面窗口不再把伪装成本机的外部地址留在应用内**：主窗口只把真正的 localhost / 127.0.0.1 页面留在应用内，其它 http(s) 地址改由系统浏览器打开；本机 daemon 连接会拒绝来自外部网页的请求；GitHub Runner 安装会拒绝非 https 的 token 地址以及会改写 workflow 的 secret 名；滚动条皮肤导入不再跟随逃出解压目录的符号链接。

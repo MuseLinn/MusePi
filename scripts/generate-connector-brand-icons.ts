@@ -101,6 +101,7 @@ const SLUGS: Record<string, string[]> = {
 	feishu: [],
 	lark: [],
 	"feishu-cli": [],
+	"lark-cli": [],
 };
 
 /**
@@ -112,6 +113,8 @@ const SLUGS: Record<string, string[]> = {
 const VENDOR_ICONS: Record<string, string> = {
 	feishu: "https://www.feishu.cn/favicon.ico",
 	"feishu-cli": "https://www.feishu.cn/favicon.ico",
+	"lark-cli":
+		"https://p16-hera-overseas.larksuitecdn.com/tos-mya-i-lojyj5t9n9/9b87226605154fb7b8141a9c94de22e9.png~tplv-lojyj5t9n9-origin.image",
 	lark: "https://p16-hera-overseas.larksuitecdn.com/tos-mya-i-lojyj5t9n9/9b87226605154fb7b8141a9c94de22e9.png~tplv-lojyj5t9n9-origin.image",
 	amap: "https://a.amap.com/pc/static/favicon.ico",
 	attio: "https://attio.com/favicon.ico",

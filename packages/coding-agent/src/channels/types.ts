@@ -6,7 +6,17 @@
  * ChannelCommandHandler (/help /new /list /stop …), which the daemon wires to
  * its session operations. Huawei today-screen is push-only (task results). */
 
-export type ChannelKind = "wechat" | "discord" | "huawei-today" | "feishu" | "lark" | "telegram";
+export type ChannelKind =
+	| "wechat"
+	| "discord"
+	| "huawei-today"
+	| "feishu"
+	| "lark"
+	| "telegram"
+	| "slack"
+	| "wecom"
+	| "dingtalk"
+	| "qq";
 
 export type ChannelCapability = "chat" | "push-only";
 
@@ -18,6 +28,8 @@ export interface ChannelStatus {
 	/** Optional owning bot id: when set, inbound IM messages route to this bot's
 	 *  session (persona, memory, tools, permissions) instead of a generic session. */
 	botId?: string;
+	/** Whether this channel has a saved configuration or is currently active. */
+	configured?: boolean;
 	/** `chat` is bidirectional IM; `push-only` never receives user messages. */
 	capability?: ChannelCapability;
 	/** Config snapshot for the GUI (secrets masked). */
@@ -58,6 +70,8 @@ export interface ChannelSendPayload {
 	 *  the exact message beats quoting "whatever arrived last" — in a busy group
 	 *  chat the answer otherwise hangs under an unrelated line. */
 	replyTo?: string;
+	/** IM: forum topic / thread / Slack thread_ts to keep the reply in. */
+	threadId?: string;
 	/** Image attachments (base64 data) — Discord sends them as message
 	 *  attachments; WeChat uploads them to its CDN (AES-128-ECB) and sends
 	 *  IMAGE items. */
@@ -90,6 +104,8 @@ export interface ChannelIncomingMeta {
 	chatType?: "dm" | "group";
 	/** True when a group message @mentioned this bot. */
 	mentioned?: boolean;
+	/** Forum topic, Discord/Slack thread, or Feishu thread id. */
+	threadId?: string;
 }
 
 /** The adapter-side callback shape (what `attach()` installs). Declared here so

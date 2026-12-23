@@ -32,6 +32,18 @@ export function isEntityParseError(err: unknown): boolean {
 	);
 }
 
+/** Private chats have a positive id; groups and channels are negative. */
+export function isPrivateTelegramChat(chatId: string): boolean {
+	const n = Number(chatId);
+	return Number.isFinite(n) && n > 0;
+}
+
+let telegramDraftSeq = 1;
+function nextTelegramDraftId(): number {
+	telegramDraftSeq = telegramDraftSeq >= 2_147_483_646 ? 1 : telegramDraftSeq + 1;
+	return telegramDraftSeq;
+}
+
 /** Escape the three characters Telegram's HTML parse mode treats as markup. */
 function escapeHtml(text: string): string {
 	return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -78,6 +90,11 @@ export class TelegramChannel implements ChannelAdapter {
 	#stopped = false;
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#onMessage: ChannelInboundSink | null = null;
+	/** Last inbound topic / reply target per chat, so drafts and the final
+	 *  send stay in the same forum thread. */
+	#lastThreadIds = new Map<string, number>();
+	#lastReplyIds = new Map<string, number>();
+	#draftIds = new Map<string, number>();
 
 	async configure(config: Record<string, unknown>): Promise<void> {
 		this.#token = typeof config.token === "string" ? config.token : "";
@@ -154,7 +171,8 @@ export class TelegramChannel implements ChannelAdapter {
 			update_id: number;
 			message?: {
 				message_id?: number;
-				chat?: { id: number };
+				message_thread_id?: number;
+				chat?: { id: number; type?: string };
 				text?: string;
 				caption?: string;
 				photo?: { file_id: string }[];
@@ -177,6 +195,7 @@ export class TelegramChannel implements ChannelAdapter {
 		update_id: number;
 		message?: {
 			message_id?: number;
+			message_thread_id?: number;
 			chat?: { id: number; type?: string };
 			from?: { id?: number; username?: string; first_name?: string; is_bot?: boolean };
 			date?: number;
@@ -193,6 +212,8 @@ export class TelegramChannel implements ChannelAdapter {
 		const msg = u.message;
 		if (!msg?.chat) return;
 		const chatId = String(msg.chat.id);
+		if (typeof msg.message_thread_id === "number") this.#lastThreadIds.set(chatId, msg.message_thread_id);
+		if (typeof msg.message_id === "number") this.#lastReplyIds.set(chatId, msg.message_id);
 		const text = msg.text ?? msg.caption ?? "";
 		const images: { data: string; mimeType: string }[] = [];
 		const notes: string[] = [];
@@ -225,6 +246,7 @@ export class TelegramChannel implements ChannelAdapter {
 			...(typeof msg.date === "number" ? { at: msg.date * 1000 } : {}),
 			chatType,
 			mentioned: chatType === "dm" ? true : this.#telegramMentioned(finalText, msg.entities),
+			...(typeof msg.message_thread_id === "number" ? { threadId: String(msg.message_thread_id) } : {}),
 		});
 	}
 
@@ -275,10 +297,14 @@ export class TelegramChannel implements ChannelAdapter {
 		if (this.#state !== "connected") throw new Error("telegram channel not connected");
 		const to = payload.to;
 		if (!to) throw new Error("telegram send needs a target chat id");
+		const threadId =
+			payload.threadId ?? (this.#lastThreadIds.has(to) ? String(this.#lastThreadIds.get(to)) : undefined);
+		const replyTo = payload.replyTo ?? (this.#lastReplyIds.has(to) ? String(this.#lastReplyIds.get(to)) : undefined);
 		if (payload.images && payload.images.length > 0) {
 			for (const [idx, img] of payload.images.entries()) {
 				const form = new FormData();
 				form.append("chat_id", to);
+				this.#appendThreadAndReply(form, threadId, idx === 0 ? replyTo : undefined);
 				// A caption rides the FIRST photo only (Telegram repeats it on every
 				// message of an album otherwise).
 				if (idx === 0 && payload.text.trim()) {
@@ -294,6 +320,7 @@ export class TelegramChannel implements ChannelAdapter {
 			for (const file of payload.files) {
 				const form = new FormData();
 				form.append("chat_id", to);
+				this.#appendThreadAndReply(form, threadId, replyTo);
 				form.append("caption", file.name);
 				form.append("document", new Blob([Buffer.from(file.data, "base64")], { type: file.mimeType }), file.name);
 				await this.#post("sendDocument", form);
@@ -302,9 +329,10 @@ export class TelegramChannel implements ChannelAdapter {
 		}
 		// Chunked, not truncated — slice() silently dropped the tail of long
 		// agent replies (Telegram caps a single message at 4096 chars).
-		for (const chunk of chunkText(payload.text, TelegramChannel.TEXT_CHUNK)) {
+		for (const [idx, chunk] of chunkText(payload.text, TelegramChannel.TEXT_CHUNK).entries()) {
 			const part = new FormData();
 			part.append("chat_id", to);
+			this.#appendThreadAndReply(part, threadId, idx === 0 ? replyTo : undefined);
 			part.append("text", toTelegramHtml(chunk));
 			part.append("parse_mode", "HTML");
 			try {
@@ -316,10 +344,32 @@ export class TelegramChannel implements ChannelAdapter {
 				if (!isEntityParseError(err)) throw err;
 				const plain = new FormData();
 				plain.append("chat_id", to);
+				this.#appendThreadAndReply(plain, threadId, idx === 0 ? replyTo : undefined);
 				plain.append("text", chunk);
 				await this.#sendWithRetry("sendMessage", plain);
 			}
 		}
+	}
+
+	#appendThreadAndReply(form: FormData, threadId?: string, replyTo?: string): void {
+		if (threadId) form.append("message_thread_id", threadId);
+		if (replyTo) form.append("reply_parameters", JSON.stringify({ message_id: Number(replyTo) }));
+	}
+
+	/** Private chats can stream a partial answer with sendMessageDraft; the
+	 *  draft is ephemeral and send() still posts the persisted reply. */
+	async sendDraft(to: string, text: string, threadId?: string): Promise<void> {
+		if (this.#state !== "connected") return;
+		if (!isPrivateTelegramChat(to)) return;
+		const draftId = this.#draftIds.get(to) ?? nextTelegramDraftId();
+		this.#draftIds.set(to, draftId);
+		const form = new FormData();
+		form.append("chat_id", to);
+		form.append("draft_id", String(draftId));
+		form.append("text", text.slice(0, TelegramChannel.TEXT_CHUNK));
+		const thread = threadId ?? (this.#lastThreadIds.has(to) ? String(this.#lastThreadIds.get(to)) : undefined);
+		if (thread) form.append("message_thread_id", thread);
+		await this.#post("sendMessageDraft", form).catch(() => {});
 	}
 
 	/** Native typing indicator (Telegram sendChatAction). The client shows
@@ -328,10 +378,11 @@ export class TelegramChannel implements ChannelAdapter {
 		if (this.#state !== "connected" || this.#typingTimers.has(to)) return;
 		try {
 			await this.#sendChatAction(to, "typing");
-			const timer = setInterval(
-				() => void this.#sendChatAction(to, "typing").catch(() => {}),
-				TelegramChannel.TYPING_REFRESH_MS,
-			);
+			await this.sendDraft(to, "");
+			const timer = setInterval(() => {
+				void this.#sendChatAction(to, "typing").catch(() => {});
+				void this.sendDraft(to, "").catch(() => {});
+			}, TelegramChannel.TYPING_REFRESH_MS);
 			timer.unref?.();
 			this.#typingTimers.set(to, timer);
 		} catch {
@@ -351,6 +402,8 @@ export class TelegramChannel implements ChannelAdapter {
 		const form = new FormData();
 		form.append("chat_id", to);
 		form.append("action", action);
+		const thread = this.#lastThreadIds.get(to);
+		if (thread !== undefined) form.append("message_thread_id", String(thread));
 		await this.#post("sendChatAction", form);
 	}
 

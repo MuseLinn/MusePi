@@ -41,6 +41,59 @@ function parseAesKey(raw: string): Buffer {
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
+const OFFICIAL_WECHAT_HOST_RE = /(^|\.)(wechat|weixin)\.qq\.com$/i;
+const OFFICIAL_WECHAT_COM_RE = /(^|\.)wechat\.com$/i;
+const OFFICIAL_WECHAT_CDN_HOSTS = new Set([
+	"wx.qlogo.cn",
+	"thirdwx.qlogo.cn",
+	"res.wx.qq.com",
+	"mmbiz.qpic.cn",
+	"mmbiz.qlogo.cn",
+]);
+
+function isOfficialWechatHostname(hostname: string): boolean {
+	return OFFICIAL_WECHAT_HOST_RE.test(hostname) || OFFICIAL_WECHAT_COM_RE.test(hostname);
+}
+
+/** Validate a server-supplied iLink API/QR redirect base URL so a compromised
+ *  QR endpoint cannot redirect API traffic or credentials to arbitrary hosts. */
+export function trustedIlinkBase(raw: unknown): string | undefined {
+	if (typeof raw !== "string") return undefined;
+	const trimmed = raw.trim();
+	if (!trimmed || trimmed.includes("?") || trimmed.includes("#")) return undefined;
+	let url: URL;
+	try {
+		url = new URL(trimmed);
+	} catch {
+		return undefined;
+	}
+	if (url.protocol !== "https:") return undefined;
+	if (url.username !== "" || url.password !== "") return undefined;
+	if (url.search !== "" || url.hash !== "") return undefined;
+	if (url.port !== "" && url.port !== "443") return undefined;
+	if (!isOfficialWechatHostname(url.hostname)) return undefined;
+	return trimmed.replace(/\/+$/, "");
+}
+
+/** Validate an inbound media download or outbound CDN upload URL against
+ *  official WeChat/Tencent HTTPS hosts. */
+export function isTrustedWechatMediaUrl(raw: unknown): boolean {
+	if (typeof raw !== "string") return false;
+	const trimmed = raw.trim();
+	if (!trimmed) return false;
+	let url: URL;
+	try {
+		url = new URL(trimmed);
+	} catch {
+		return false;
+	}
+	if (url.protocol !== "https:") return false;
+	if (url.username !== "" || url.password !== "") return false;
+	if (url.port !== "" && url.port !== "443") return false;
+	const hostname = url.hostname.toLowerCase();
+	return isOfficialWechatHostname(hostname) || OFFICIAL_WECHAT_CDN_HOSTS.has(hostname);
+}
+
 /** Sniff PNG/JPEG/GIF/WebP from magic bytes (no mime lib needed). */
 function sniffImageType(buf: Buffer): string {
 	if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "image/png";
@@ -64,6 +117,11 @@ export class WechatChannel implements ChannelAdapter {
 	readonly kind = "wechat" as const;
 	static readonly BASE_URL = "https://ilinkai.weixin.qq.com";
 	static readonly QR_CODE_URL = `${WechatChannel.BASE_URL}/ilink/bot/get_bot_qrcode?bot_type=3`;
+	/** Official ClawBot / openclaw-weixin protocol 3.0.0. */
+	static readonly PROTOCOL_VERSION = "3.0.0";
+	/** `0x00MMNNPP` for 3.0.0 → 196608. */
+	static readonly CLIENT_VERSION = "196608";
+	static readonly APP_ID = "bot";
 	static readonly ALLOWED_CDN_HOSTS = [".weixin.qq.com"];
 	static readonly UPLOAD_IMAGE = 1;
 	static readonly UPLOAD_FILE = 3;
@@ -103,10 +161,28 @@ export class WechatChannel implements ChannelAdapter {
 	/** Per-sender typing heartbeats — cleared in stopTyping()/stop(). */
 	#typingTimers = new Map<string, ReturnType<typeof setInterval>>();
 	#onMessage: ChannelInboundSink | null = null;
+	#verifyCode = "";
+	#needsVerifyCode = false;
+	#qrPollBase = WechatChannel.BASE_URL;
+	#pollBackoffMs = 0;
+	#localTokens: string[] = [];
 
 	async configure(config: Record<string, unknown>): Promise<void> {
 		// Token can be pre-supplied (reuse across restarts); empty = QR login.
 		if (typeof config.token === "string" && config.token) this.#botToken = config.token;
+		if (typeof config.verifyCode === "string") this.#verifyCode = config.verifyCode.trim();
+	}
+
+	#appHeaders(extra?: Record<string, string>): Record<string, string> {
+		return {
+			"iLink-App-Id": WechatChannel.APP_ID,
+			"iLink-App-ClientVersion": WechatChannel.CLIENT_VERSION,
+			...extra,
+		};
+	}
+
+	#baseInfo(): { channel_version: string; bot_agent: string } {
+		return { channel_version: `${WechatChannel.PROTOCOL_VERSION}/musepi`, bot_agent: "MusePi" };
 	}
 
 	async start(): Promise<void> {
@@ -142,13 +218,28 @@ export class WechatChannel implements ChannelAdapter {
 	}
 
 	async #fetchQr(): Promise<void> {
-		const res = await fetch(`${this.#apiBase}/ilink/bot/get_bot_qrcode?bot_type=3`, {
+		if (!this.#uin) {
+			this.#uin = Buffer.from(String(randomBytes(4).readUInt32BE(0)), "utf-8").toString("base64");
+		}
+		const tokens = [...this.#localTokens];
+		if (this.#botToken && !tokens.includes(this.#botToken)) tokens.unshift(this.#botToken);
+		const res = await fetch(`${WechatChannel.BASE_URL}/ilink/bot/get_bot_qrcode?bot_type=3`, {
+			method: "POST",
+			headers: this.#appHeaders({
+				"Content-Type": "application/json",
+				AuthorizationType: "ilink_bot_token",
+				"X-WECHAT-UIN": this.#uin,
+			}),
+			body: JSON.stringify({ local_token_list: tokens.slice(0, 10) }),
 			signal: AbortSignal.timeout(10_000),
 		});
 		if (!res.ok) throw new Error(`wechat QR fetch failed: HTTP ${res.status}`);
 		const data = (await res.json()) as { qrcode?: string; qrcode_img_content?: string };
 		if (!data.qrcode || !data.qrcode_img_content) throw new Error("wechat QR response missing fields");
 		this.#qrCode = data.qrcode;
+		this.#qrPollBase = WechatChannel.BASE_URL;
+		this.#needsVerifyCode = false;
+		this.#verifyCode = "";
 		// NOTE: qrcode_img_content is the URL the QR must ENCODE (the WeChat
 		// scan target), not an image — the GUI rasterizes it with its built-in
 		// QR encoder (CollabDialog channelQrSrc).
@@ -156,15 +247,12 @@ export class WechatChannel implements ChannelAdapter {
 	}
 
 	async #pollQrStatus(): Promise<void> {
-		const res = await fetch(
-			`${this.#apiBase}/ilink/bot/get_qrcode_status?qrcode=${encodeURIComponent(this.#qrCode)}`,
-			{
-				// Protocol header (OpenClaw/official SDK parity): without it the
-				// status endpoint can refuse the poll.
-				headers: { "iLink-App-ClientVersion": "1" },
-				signal: AbortSignal.timeout(10_000),
-			},
-		);
+		const params = new URLSearchParams({ qrcode: this.#qrCode });
+		if (this.#verifyCode) params.set("verify_code", this.#verifyCode);
+		const res = await fetch(`${this.#qrPollBase}/ilink/bot/get_qrcode_status?${params.toString()}`, {
+			headers: this.#appHeaders(),
+			signal: AbortSignal.timeout(40_000),
+		});
 		if (!res.ok) throw new Error(`wechat QR status failed: HTTP ${res.status}`);
 		const data = (await res.json()) as {
 			status?: string;
@@ -172,58 +260,92 @@ export class WechatChannel implements ChannelAdapter {
 			ilink_bot_id?: string;
 			ilink_user_id?: string;
 			baseurl?: string;
+			redirect_host?: string;
 		};
-		// Dead code: re-fetch so the GUI's 2s status poll surfaces a FRESH QR
-		// instead of sitting on "scan the QR" forever.
-		if (data.status === "expired") {
-			this.#detail = "QR expired — fetching a new one";
+		const status = data.status ?? "";
+		if (status === "expired" || status === "verify_code_blocked") {
+			this.#detail = status === "expired" ? "QR expired — fetching a new one" : "PIN blocked — fetching a new QR";
+			this.#verifyCode = "";
+			this.#needsVerifyCode = false;
 			await this.#fetchQr();
 			this.#detail = "scan the QR with WeChat";
 			return;
 		}
-		// Scanned (not yet confirmed): surface the mid-state so the user knows
-		// the scan registered and the phone needs a confirm tap.
-		if (data.status === "scaned" || data.status === "scaned_but_redirect") {
+		if (status.includes("need_verifycode")) {
+			this.#needsVerifyCode = true;
+			this.#detail = "enter the PIN shown on the phone";
+			return;
+		}
+		if (status === "scaned_but_redirect" && data.redirect_host) {
+			const candidate = data.redirect_host.includes("://") ? data.redirect_host : `https://${data.redirect_host}`;
+			const trusted = trustedIlinkBase(candidate);
+			if (trusted) {
+				this.#qrPollBase = trusted;
+			} else {
+				logger.warn("wechat ignored untrusted redirect_host", { redirectHost: data.redirect_host });
+			}
+			this.#detail = "scanned — confirm on the phone";
+			return;
+		}
+		if (status === "scaned") {
+			this.#verifyCode = "";
+			this.#needsVerifyCode = false;
 			this.#detail = "scanned — confirm on the phone";
 		}
-		// Scanned-and-confirmed carries the credentials + the regional API
-		// base for this session (IDC redirect).
-		if (data.bot_token && data.ilink_bot_id) {
-			this.#botToken = data.bot_token;
-			this.#botId = data.ilink_bot_id;
-			if (typeof data.baseurl === "string" && data.baseurl.startsWith("https://")) {
-				this.#apiBase = data.baseurl;
+		if (status === "binded_redirect") {
+			if (this.#botToken) {
+				this.#finishLogin(this.#botToken, this.#botId || "bound", data.baseurl);
+				return;
 			}
-			// X-WECHAT-UIN (protocol spec): random uint32 as a decimal string,
-			// base64-encoded — carried on every authorized POST.
-			this.#uin = Buffer.from(String(randomBytes(4).readUInt32BE(0)), "utf-8").toString("base64");
-			// Persist the fresh bot_token (issue: 停止后重启动要重扫码) — the
-			// registry merges it into channels.json without restarting us.
-			this.#persistCredentials?.(this.#botToken);
-			if (this.#pollTimer) {
-				clearInterval(this.#pollTimer);
-				this.#pollTimer = null;
-			}
-			this.#state = "connected";
-			this.#detail = "connected";
-			this.#startMessageLoop();
+			this.#detail = "already bound — start again with the saved token";
+			return;
 		}
+		if (data.bot_token && data.ilink_bot_id) {
+			this.#finishLogin(data.bot_token, data.ilink_bot_id, data.baseurl);
+		}
+	}
+
+	#finishLogin(token: string, botId: string, baseurl?: string): void {
+		this.#botToken = token;
+		this.#botId = botId;
+		if (!this.#localTokens.includes(token)) this.#localTokens.unshift(token);
+		if (typeof baseurl === "string" && baseurl.trim() !== "") {
+			const trusted = trustedIlinkBase(baseurl);
+			if (trusted) {
+				this.#apiBase = trusted;
+			} else {
+				logger.warn("wechat ignored untrusted baseurl", { baseurl });
+			}
+		}
+		if (!this.#uin) {
+			this.#uin = Buffer.from(String(randomBytes(4).readUInt32BE(0)), "utf-8").toString("base64");
+		}
+		this.#persistCredentials?.(this.#botToken);
+		if (this.#pollTimer) {
+			clearInterval(this.#pollTimer);
+			this.#pollTimer = null;
+		}
+		this.#state = "connected";
+		this.#detail = "connected";
+		this.#startMessageLoop();
 	}
 
 	#startMessageLoop(): void {
 		// Announce the poller (protocol msg/notifystart): the server tracks
 		// per-account online state from it. Failures are non-fatal.
-		void this.#post("/ilink/bot/msg/notifystart", { base_info: { channel_version: "1.0.0" } }).catch(() => {});
+		void this.#post("/ilink/bot/msg/notifystart", { base_info: this.#baseInfo() }).catch(() => {});
 		const tick = async (): Promise<void> => {
 			if (this.#stopped) return;
 			try {
 				await this.#getUpdates();
+				this.#pollBackoffMs = 0;
 			} catch (err) {
 				logger.warn("wechat getupdates failed", {
 					error: err instanceof Error ? err.message : String(err),
 				});
+				this.#pollBackoffMs = this.#pollBackoffMs === 0 ? 1000 : Math.min(this.#pollBackoffMs * 2, 30_000);
 			}
-			if (!this.#stopped) this.#loopTimer = setTimeout(() => void tick(), 200);
+			if (!this.#stopped) this.#loopTimer = setTimeout(() => void tick(), this.#pollBackoffMs || 200);
 		};
 		void tick();
 	}
@@ -231,12 +353,12 @@ export class WechatChannel implements ChannelAdapter {
 	async #post(path: string, body: unknown): Promise<unknown> {
 		const res = await fetch(`${this.#apiBase}${path}`, {
 			method: "POST",
-			headers: {
+			headers: this.#appHeaders({
 				"Content-Type": "application/json",
 				AuthorizationType: "ilink_bot_token",
 				Authorization: `Bearer ${this.#botToken}`,
 				"X-WECHAT-UIN": this.#uin,
-			},
+			}),
 			body: JSON.stringify(body),
 			// getupdates is a ~35s long poll server-side; everything else
 			// returns fast. 45s covers the poll plus transport slack without
@@ -250,7 +372,7 @@ export class WechatChannel implements ChannelAdapter {
 	async #getUpdates(): Promise<void> {
 		const data = (await this.#post("/ilink/bot/getupdates", {
 			get_updates_buf: this.#updatesBuf,
-			base_info: { channel_version: "1.0.0" },
+			base_info: this.#baseInfo(),
 		})) as {
 			ret?: number;
 			errcode?: number;
@@ -343,7 +465,7 @@ export class WechatChannel implements ChannelAdapter {
 		media?: { encrypt_query_param?: string; aes_key?: string; full_url?: string };
 	}): Promise<Buffer> {
 		if (img.url) {
-			if (!WechatChannel.ALLOWED_CDN_HOSTS.some(h => img.url!.includes(h))) {
+			if (!isTrustedWechatMediaUrl(img.url)) {
 				throw new Error(`image url host not allowed: ${img.url}`);
 			}
 			const res = await fetch(img.url);
@@ -354,6 +476,9 @@ export class WechatChannel implements ChannelAdapter {
 			throw new Error("image_item has neither url nor media");
 		}
 		const cdnBase = "https://novac2c.cdn.weixin.qq.com/c2c";
+		if (img.media.full_url && !isTrustedWechatMediaUrl(img.media.full_url)) {
+			throw new Error(`cdn url host not allowed: ${img.media.full_url}`);
+		}
 		const url =
 			img.media.full_url ??
 			`${cdnBase}/download?encrypted_query_param=${encodeURIComponent(img.media.encrypt_query_param!)}`;
@@ -450,6 +575,9 @@ export class WechatChannel implements ChannelAdapter {
 		})) as { upload_full_url?: string; upload_param?: string };
 		const uploadUrl = urlResp.upload_full_url?.trim() || urlResp.upload_param;
 		if (!uploadUrl) throw new Error("wechat getuploadurl returned no upload URL");
+		if (!isTrustedWechatMediaUrl(uploadUrl)) {
+			throw new Error(`wechat upload url host not allowed: ${uploadUrl}`);
+		}
 		const cipher = createCipheriv("aes-128-ecb", aeskey, null);
 		const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
 		const res = await fetch(uploadUrl, {
@@ -488,7 +616,7 @@ export class WechatChannel implements ChannelAdapter {
 				const cfg = (await this.#post("/ilink/bot/getconfig", {
 					ilink_user_id: to,
 					context_token: this.#contextTokens.get(to) ?? "",
-					base_info: { channel_version: "1.0.0" },
+					base_info: this.#baseInfo(),
 				})) as { typing_ticket?: string };
 				ticket = cfg.typing_ticket ?? "";
 				if (!ticket) return;
@@ -521,7 +649,7 @@ export class WechatChannel implements ChannelAdapter {
 			ilink_user_id: to,
 			typing_ticket: typingTicket,
 			status,
-			base_info: { channel_version: "1.0.0" },
+			base_info: this.#baseInfo(),
 		});
 	}
 
@@ -534,6 +662,7 @@ export class WechatChannel implements ChannelAdapter {
 				token: this.#botToken ? `••••${this.#botToken.slice(-4)}` : "",
 				qrUrl: this.#qrUrl || undefined,
 				qrCode: this.#qrCode || undefined,
+				needsVerifyCode: this.#needsVerifyCode || undefined,
 			},
 		};
 	}
@@ -551,6 +680,9 @@ export class WechatChannel implements ChannelAdapter {
 			clearTimeout(this.#loopTimer);
 			this.#loopTimer = null;
 		}
+		this.#qrUrl = "";
+		this.#qrCode = "";
+		this.#needsVerifyCode = false;
 		this.#state = "off";
 		this.#detail = undefined;
 	}

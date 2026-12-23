@@ -3634,6 +3634,11 @@ textarea.gui-input,
 	-webkit-backdrop-filter: blur(6px);
 }
 
+/* Confirmation/prompt overlays stack above DialogFrame modals (e.g. unlink inside RemoteAccessDialog). */
+.gui-dialog-backdrop--confirm {
+	z-index: calc(var(--z-modal) + 10);
+}
+
 /* Dialog enter/exit (DialogFrame): two-phase enter — the frame paints at
  * opacity 0 first (no animation class) so the frosted backdrop composites
  * before the fade starts; --entered runs the scale/fade-in, --closing the

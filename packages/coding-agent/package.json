@@ -55,6 +55,7 @@
     "@deepseek-ai/cordis": "catalog:",
     "@deepseek-ai/node-addon-system": "^0.1.2",
     "@deepseek-ai/schemastery": "^3.19.0",
+    "@larksuiteoapi/node-sdk": "^1.74.0",
     "@musepi/collab-proto": "workspace:*",
     "@musepi/hashline": "catalog:",
     "@musepi/library": "workspace:*",
@@ -99,6 +100,7 @@
     "onnxruntime-node": "catalog:",
     "opencc-js": "^1.0.5",
     "puppeteer-core": "catalog:",
+    "ws": "^8.21.0",
     "yaml": "catalog:"
   },
   "optionalDependencies": {
@@ -107,8 +109,8 @@
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^20.12.0",
-    "@larksuiteoapi/node-sdk": "^1.73.0",
     "@types/bun": "catalog:",
+    "@types/ws": "^8.18.1",
     "react": "catalog:"
   },
   "engines": {
