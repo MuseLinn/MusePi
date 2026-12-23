@@ -14,8 +14,22 @@ import {
 	TTS_COMPONENT_TIERS,
 	TTS_TIER_META,
 } from "@musepi/client-ui-settings-form/src/client/voice-model-picker";
-import { isSttDownloadEvent, isTtsDownloadEvent } from "@musepi/pi-wire";
+import { isSttDownloadEvent, isTtsDownloadEvent, type PluginStaticInventory } from "@musepi/pi-wire";
 import { type ReactNode, useState } from "react";
+
+const DETAIL_DECLARED_ORDER: ReadonlyArray<keyof PluginStaticInventory["counts"]> = [
+	"skills",
+	"agents",
+	"rules",
+	"commands",
+	"mcpServers",
+	"hooks",
+	"extensions",
+	"slots",
+	"uiModules",
+	"assets",
+];
+
 import {
 	builtinDescription,
 	builtinDisplayName,
@@ -452,6 +466,53 @@ export function PluginDetailDialog({
 							)}
 						</dl>
 						<CompatibilitySection item={item} rpc={rpc} onError={onError} />
+						{item.declared && (
+							<div className="gui-ext-detail-section">
+								<div className="gui-ext-detail-label">{t("tools.extDeclaredInventory")}</div>
+								{DETAIL_DECLARED_ORDER.some(k => (item.declared?.counts[k] ?? 0) > 0) ? (
+									<div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+										{DETAIL_DECLARED_ORDER.filter(k => (item.declared?.counts[k] ?? 0) > 0).map(k => (
+											<span key={k} className="gui-ext-item-tag">
+												{`${k}: ${item.declared?.counts[k]}`}
+											</span>
+										))}
+									</div>
+								) : (
+									<div className="gui-ext-plugins-desc">{t("tools.extNoDeclaredItems")}</div>
+								)}
+							</div>
+						)}
+						{item.runtimeInventory && (
+							<div className="gui-ext-detail-section">
+								<div className="gui-ext-detail-label">{t("tools.extRuntimeRegistered")}</div>
+								{item.state !== "active" ? (
+									<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
+								) : (
+									<div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
+										{(
+											[
+												["tools", item.runtimeInventory.tools],
+												["toolViews", item.runtimeInventory.toolViews],
+												["commands", item.runtimeInventory.commands],
+												["settings", item.runtimeInventory.settings],
+												["slots", item.runtimeInventory.slots],
+												["rpc", item.runtimeInventory.rpc],
+												["systemPrompt", item.runtimeInventory.systemPromptSections],
+												["subagents", item.runtimeInventory.subagents],
+												["widgets", item.runtimeInventory.widgets],
+												["services", item.runtimeInventory.services],
+											] as const
+										)
+											.filter(([, list]) => list.length > 0)
+											.map(([label, list]) => (
+												<span key={label} className="gui-ext-item-tag" title={list.join(", ")}>
+													{`${label}: ${list.length}`}
+												</span>
+											))}
+									</div>
+								)}
+							</div>
+						)}
 						{item.trigger && (
 							<div className="gui-ext-detail-section">
 								<div className="gui-ext-detail-label">{t("tools.trigger")}</div>

@@ -81,14 +81,50 @@ export function rejectionForOrigin(req: Request, origin: string): string | null 
 	return `cross-origin request from ${parsed}`;
 }
 
+/**
+ * Derive the origin the client sees, honoring a single `x-forwarded-proto`
+ * hop (`http`/`https` only) and the `Host` header. Used by gateway mode when
+ * the daemon sits behind Tailscale Serve, Cloudflare Tunnel, or a reverse proxy.
+ */
+export function requestEffectiveOrigin(req: Request): string | null {
+	let parsedUrl: URL;
+	try {
+		parsedUrl = new URL(req.url);
+	} catch {
+		return null;
+	}
+	const rawProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+	const proto = rawProto === "https" || rawProto === "http" ? `${rawProto}:` : parsedUrl.protocol;
+	const host = req.headers.get("host")?.trim() || parsedUrl.host;
+	if (!host) return null;
+	try {
+		return new URL(`${proto}//${host}`).origin;
+	} catch {
+		return null;
+	}
+}
+
 /** The route table behind a running web server. */
 export class RouteTable implements WebRouteRegistry {
 	readonly origin: string;
+	readonly #allowRequestOrigin: boolean;
 	readonly #exact = new Map<string, WebRouteHandler>();
 	#prefixes: Array<{ path: string; handler: WebRouteHandler }> = [];
 
-	constructor(origin: string) {
+	constructor(origin: string, options?: { allowRequestOrigin?: boolean }) {
 		this.origin = origin;
+		this.#allowRequestOrigin = options?.allowRequestOrigin === true;
+	}
+
+	/** Whether a registered exact or prefix route matches `pathname`. */
+	matches(pathname: string): boolean {
+		if (this.#exact.has(pathname)) return true;
+		for (const { path: prefix } of this.#prefixes) {
+			if (pathname === prefix || pathname.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	register(route: WebRoute): () => void {
@@ -148,7 +184,8 @@ export class RouteTable implements WebRouteRegistry {
 	}
 
 	async #guard(req: Request, pathname: string, handler: WebRouteHandler): Promise<Response> {
-		const rejection = rejectionForOrigin(req, this.origin);
+		const expectedOrigin = this.#allowRequestOrigin ? (requestEffectiveOrigin(req) ?? this.origin) : this.origin;
+		const rejection = rejectionForOrigin(req, expectedOrigin);
 		if (rejection !== null) {
 			return new Response(JSON.stringify({ error: rejection }), {
 				status: 403,

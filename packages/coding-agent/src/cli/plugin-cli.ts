@@ -8,8 +8,10 @@ import { existsSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import { APP_NAME, getProjectDir } from "@musepi/pi-utils";
 import chalk from "@musepi/pi-utils/chalk";
+import type { PluginStaticInventory } from "@musepi/pi-wire";
 import { resolveOrDefaultProjectRegistryPath } from "../discovery/helpers";
 import { PluginManager, parseSettingValue, validateSetting } from "../extensibility/plugins";
+import type { PluginCapabilityReport } from "../extensibility/plugins/management/capability-report";
 import {
 	getInstalledPluginsRegistryPath,
 	getMarketplacesCacheDir,
@@ -25,21 +27,56 @@ import { packPlugin } from "./plugin-pack";
 // Types
 // =============================================================================
 
-/**
- * Print the install-time capability report when the CLI knows the installed
- * package. Advisory only: a report failure must not turn a completed install
- * into an error, and JSON output keeps its schema (the daemon carries the full
- * object; a CLI consumer that needs it reads the plugin record).
- */
-async function printCapability(plugin: InstalledPlugin): Promise<void> {
+const DECLARED_ORDER: ReadonlyArray<keyof PluginStaticInventory["counts"]> = [
+	"skills",
+	"agents",
+	"rules",
+	"commands",
+	"mcpServers",
+	"hooks",
+	"extensions",
+	"slots",
+	"uiModules",
+	"assets",
+];
+
+/** Format non-zero static declaration counts into a single compact line. */
+export function formatDeclaredCountsLine(declared: PluginStaticInventory | undefined): string {
+	if (!declared) return "none";
+	const parts: string[] = [];
+	for (const key of DECLARED_ORDER) {
+		const n = declared.counts[key];
+		if (n > 0) parts.push(`${key}: ${n}`);
+	}
+	return parts.length > 0 ? parts.join(" · ") : "none";
+}
+
+async function resolveCapability(plugin: InstalledPlugin): Promise<PluginCapabilityReport | undefined> {
 	try {
 		const { describePluginCapability } = await import("../extensibility/plugins/management/capability-report");
-		const report = await describePluginCapability(plugin);
-		console.log(chalk.dim(`  ${report.summary}`));
+		return await describePluginCapability(plugin);
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		console.error(chalk.dim(`  (Capability report unavailable: ${message})`));
+		return undefined;
 	}
+}
+
+function renderVerdictBadge(verdict: PluginCapabilityReport["verdict"]): string {
+	if (verdict === "runnable") return chalk.green(`${theme.status.success} runnable`);
+	if (verdict === "partial") return chalk.yellow(`${theme.status.warning} partial`);
+	return chalk.red(`${theme.status.error} incompatible`);
+}
+
+/**
+ * Print the install-time declared inventory and capability verdict.
+ */
+async function printCapability(plugin: InstalledPlugin): Promise<PluginCapabilityReport | undefined> {
+	const report = await resolveCapability(plugin);
+	if (!report) return undefined;
+	console.log(chalk.dim(`  Declared: ${formatDeclaredCountsLine(report.declared)}`));
+	console.log(`  Verdict: ${renderVerdictBadge(report.verdict)} ${chalk.dim(report.summary)}`);
+	return report;
 }
 
 /** Match an unmatched plugin query against foreign `plugin.json` names inside installed plugins. */
@@ -442,11 +479,25 @@ async function handleInstall(
 					force: flags.force,
 					scope: flags.scope,
 				});
-				console.log(
-					chalk.green(
-						`${theme.status.success} Installed ${target.name} from ${target.marketplace} (${entry.version})`,
-					),
-				);
+				const pseudoPlugin: InstalledPlugin = {
+					name: target.name,
+					version: entry.version,
+					path: entry.installPath,
+					manifest: { version: entry.version },
+					enabledFeatures: null,
+					enabled: entry.enabled !== false,
+				};
+				if (flags.json) {
+					const capability = await resolveCapability(pseudoPlugin);
+					console.log(JSON.stringify({ ...entry, ...(capability ? { capability } : {}) }, null, 2));
+				} else {
+					console.log(
+						chalk.green(
+							`${theme.status.success} Installed ${target.name} from ${target.marketplace} (${entry.version})`,
+						),
+					);
+					await printCapability(pseudoPlugin);
+				}
 			} catch (err) {
 				console.error(chalk.red(`${theme.status.error} Failed to install ${spec}: ${err}`));
 				process.exit(1);
@@ -483,7 +534,8 @@ async function handleInstall(
 			try {
 				const result = await manager.installLocal(target.path);
 				if (flags.json) {
-					console.log(JSON.stringify(result, null, 2));
+					const capability = await resolveCapability(result);
+					console.log(JSON.stringify({ ...result, ...(capability ? { capability } : {}) }, null, 2));
 				} else {
 					console.log(chalk.green(`${theme.status.success} Installed ${result.name} from ${spec} (copied)`));
 					if (result.manifest.description) {
@@ -513,7 +565,12 @@ async function handleInstall(
 			const result = await manager.install(spec, { force: flags.force, dryRun: flags.dryRun });
 
 			if (flags.json) {
-				console.log(JSON.stringify(result, null, 2));
+				if (flags.dryRun) {
+					console.log(JSON.stringify(result, null, 2));
+				} else {
+					const capability = await resolveCapability(result);
+					console.log(JSON.stringify({ ...result, ...(capability ? { capability } : {}) }, null, 2));
+				}
 			} else {
 				if (flags.dryRun) {
 					console.log(chalk.dim(`[dry-run] Would install ${spec}`));
@@ -626,10 +683,20 @@ async function handleList(manager: PluginManager, flags: { json?: boolean }): Pr
 		console.log(chalk.bold("npm Plugins:\n"));
 		for (const plugin of npmPlugins) {
 			const status = plugin.enabled ? chalk.green(theme.status.enabled) : chalk.dim(theme.status.disabled);
-			const nameVersion = `${plugin.name}@${plugin.version}`;
+			const report = await resolveCapability(plugin);
+			const verdictTag =
+				report?.verdict === "incompatible"
+					? chalk.red(" [incompatible]")
+					: report?.verdict === "partial"
+						? chalk.yellow(" [partial]")
+						: "";
+			const nameVersion = `${plugin.name}@${plugin.version}${verdictTag}`;
 			console.log(`${status} ${nameVersion}`);
 			if (plugin.manifest.description) {
 				console.log(chalk.dim(`  ${plugin.manifest.description}`));
+			}
+			if (report?.declared) {
+				console.log(chalk.dim(`  Declared: ${formatDeclaredCountsLine(report.declared)}`));
 			}
 			if (plugin.enabledFeatures && plugin.enabledFeatures.length > 0) {
 				console.log(chalk.dim(`  Features: ${plugin.enabledFeatures.join(", ")}`));
@@ -670,7 +737,8 @@ async function handleLink(manager: PluginManager, paths: string[], flags: { json
 		const result = await manager.link(paths[0]);
 
 		if (flags.json) {
-			console.log(JSON.stringify(result, null, 2));
+			const capability = await resolveCapability(result);
+			console.log(JSON.stringify({ ...result, ...(capability ? { capability } : {}) }, null, 2));
 		} else {
 			console.log(chalk.green(`${theme.status.success} Linked ${result.name} from ${paths[0]}`));
 			await printCapability(result);

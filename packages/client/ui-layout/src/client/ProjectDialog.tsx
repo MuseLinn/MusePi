@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { pickDirectory } from "@musepi/client-core/src/lib/electron";
+import { isElectron, pickDirectory } from "@musepi/client-core/src/lib/electron";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import {
 	createProject,
@@ -461,7 +461,7 @@ export function ProjectDialog({
 	]);
 
 	const choosePrimary = async (): Promise<void> => {
-		if (effectiveHost) {
+		if (effectiveHost || !isElectron()) {
 			setRemotePick("primary");
 			return;
 		}
@@ -903,7 +903,7 @@ export function ProjectDialog({
 							setError(null);
 						}}
 						onPick={() => {
-							if (effectiveHost) {
+							if (effectiveHost || !isElectron()) {
 								setRemotePick("source");
 								return Promise.resolve(null);
 							}

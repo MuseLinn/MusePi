@@ -1,10 +1,45 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { getActiveProfile, getPluginsDir } from "@musepi/pi-utils";
-import { parsePluginExperimental } from "@musepi/pi-wire";
+import { type PluginStaticInventory, parsePluginExperimental } from "@musepi/pi-wire";
+import { describePluginCapability } from "../management/capability-report";
 import { readInstalledPluginsRegistry } from "../marketplace/registry";
 import { parsePluginId } from "../marketplace/types";
 import { getAllPlugins } from "../runtime/loader";
 import { listInstalledBundles, profileDirFor, readProfileComposition } from "./profile-composition";
+
+const declaredCache = new Map<string, { mtimeMs: number; declared?: PluginStaticInventory }>();
+
+async function readCachedDeclared(plugin: {
+	name: string;
+	version: string;
+	path: string;
+	enabled: boolean;
+}): Promise<PluginStaticInventory | undefined> {
+	if (!plugin.path) return undefined;
+	let mtimeMs = 0;
+	try {
+		mtimeMs = fs.statSync(path.join(plugin.path, "package.json")).mtimeMs;
+	} catch {
+		return undefined;
+	}
+	const hit = declaredCache.get(plugin.path);
+	if (hit && hit.mtimeMs === mtimeMs) return hit.declared;
+	try {
+		const report = await describePluginCapability({
+			name: plugin.name,
+			version: plugin.version,
+			path: plugin.path,
+			manifest: { version: plugin.version },
+			enabledFeatures: null,
+			enabled: plugin.enabled,
+		});
+		declaredCache.set(plugin.path, { mtimeMs, declared: report.declared });
+		return report.declared;
+	} catch {
+		return undefined;
+	}
+}
 
 export interface PluginManagementPackage {
 	name: string;
@@ -38,6 +73,8 @@ export interface PluginManagementPackage {
 	/** Marketplace id when the package came from one; removal must clear that
 	 *  registry too, not only the npm tree. */
 	marketplace?: string;
+	/** Static declaration inventory cached by package path + package.json mtime. */
+	declared?: PluginStaticInventory;
 }
 
 /** Package name → marketplace identity, read from the installed registries. */
@@ -194,6 +231,7 @@ export async function listPluginManagementPackages(
 	const rows = new Map<string, PluginManagementPackage>();
 	for (const plugin of installed) {
 		const marketplace = marketplaceByName.get(plugin.name);
+		const declared = await readCachedDeclared(plugin);
 		rows.set(plugin.name, {
 			name: plugin.name,
 			version: plugin.version,
@@ -217,6 +255,7 @@ export async function listPluginManagementPackages(
 						: 0,
 			management: "package",
 			track: "extension",
+			...(declared ? { declared } : {}),
 			...(marketplace ? { marketplace: marketplace.marketplace } : {}),
 			...(plugin.scope === "user" || marketplace !== undefined
 				? { removable: true }

@@ -49,6 +49,44 @@ export function hashLink(): PeerLink {
 	return href.slice(index + 1);
 }
 
+/**
+ * Parse a direct daemon WebSocket link (`ws://...`, `wss://...`, or
+ * `musepi-host://host[:port][/path][?token=...]`). Returns `null` for collab
+ * room links so existing peer links continue routing through `PeerClient`.
+ */
+export function parseDirectHostLink(raw: string): { wsUrl: string; token?: string } | null {
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+	if (/^wss?:\/\//i.test(trimmed)) {
+		try {
+			const parsed = new URL(trimmed);
+			const token = parsed.searchParams.get("token")?.trim() || undefined;
+			parsed.searchParams.delete("token");
+			// Collab relay links carry `/r/<roomId>` — leave those to PeerClient.
+			if (/^\/r\/[A-Za-z0-9_-]{10,64}/.test(parsed.pathname)) return null;
+			return { wsUrl: parsed.toString(), ...(token ? { token } : {}) };
+		} catch {
+			return null;
+		}
+	}
+	if (/^musepi-host:\/\//i.test(trimmed)) {
+		try {
+			const parsed = new URL(trimmed.replace(/^musepi-host:\/\//i, "https://"));
+			const token = parsed.searchParams.get("token")?.trim() || undefined;
+			parsed.searchParams.delete("token");
+			const isLocal =
+				parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost" || parsed.hostname === "::1";
+			const proto = isLocal ? "ws:" : "wss:";
+			const pathname = parsed.pathname === "/" ? "/ws" : parsed.pathname;
+			const search = parsed.search;
+			return { wsUrl: `${proto}//${parsed.host}${pathname}${search}`, ...(token ? { token } : {}) };
+		} catch {
+			return null;
+		}
+	}
+	return null;
+}
+
 export interface UseConnectionOptions {
 	/** Storage key for the peer's display name. */
 	nameKey: string;
@@ -104,6 +142,24 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 
 	const connect = useCallback(
 		(link: string, name: string): void => {
+			// Direct daemon host links route straight to the unified JSON-RPC HostClient.
+			const direct = parseDirectHostLink(link);
+			if (direct) {
+				++generationRef.current;
+				autoRestoreRef.current = true;
+				const next = new HostClient(direct.wsUrl, direct.token);
+				next.connect();
+				hostRef.current = { wsUrl: direct.wsUrl, token: direct.token };
+				credsRef.current = { link, name };
+				setConnectError(null);
+				stageConnectMorph();
+				clientRef.current = next;
+				setClient(prev => {
+					prev?.close();
+					return next;
+				});
+				return;
+			}
 			// One connection per link — see the module comment.
 			const current = clientRef.current;
 			if (

@@ -18,10 +18,14 @@ import type {
 	PluginComponentDesc,
 	PluginConfigValues,
 	PluginResources,
+	PluginRuntimeInventory,
+	PluginStaticInventory,
 } from "@musepi/pi-wire";
 import { resolveLocalizedText } from "@musepi/pi-wire";
 import { useEffect, useMemo, useState } from "react";
+import { t } from "../i18n/index.js";
 import type { ExtensionWidgetArtifact } from "../widgets/extension-widgets";
+import { dismissActionToastSource, pushActionToast } from "./action-toast";
 import { importCompiledModule } from "./artifact-module";
 import type { RpcClient } from "./rpc";
 import { slotComponentsByPrefix, slotComponentsFor } from "./slot-core";
@@ -200,6 +204,10 @@ export interface ExtensionItem {
 	/** 兼容性预检判定（回退保护②;incompatible = 结构化拒绝的证据面,
 	 *  exempted = 精确版本豁免放行,GUI 归因段据此渲染 + 提供豁免入口）。 */
 	compatibility?: PluginCompatibility;
+	/** Live Cordis Fiber registration inventory (when mounted). */
+	runtimeInventory?: PluginRuntimeInventory;
+	/** Static declaration inventory read from disk without executing code. */
+	declared?: PluginStaticInventory;
 }
 
 /**
@@ -333,6 +341,57 @@ interface RegistryStoreState {
 }
 
 const registryStores = new WeakMap<RpcClient, RegistryStoreState>();
+let latestExtensions: ExtensionItem[] = [];
+
+/** Latest `extensions.list` rows seen by any active client registry store. */
+export function getLatestExtensionItems(): readonly ExtensionItem[] {
+	return latestExtensions;
+}
+
+function summarizePluginLoadError(raw: string, maxLen = 140): string {
+	const firstLine =
+		raw
+			.split(/\r?\n/)
+			.map(line => line.replace(/\s+/g, " ").trim())
+			.find(line => line.length > 0) ?? "";
+	if (firstLine.length <= maxLen) return firstLine;
+	return `${firstLine.slice(0, maxLen - 1)}…`;
+}
+
+function classifyPluginLoadPhase(raw: string): "preflight-compat" | "entry-import" | "cordis-apply" {
+	if (/compat|peer/i.test(raw)) return "preflight-compat";
+	if (/import|enoent|cannot find|module not found/i.test(raw)) return "entry-import";
+	return "cordis-apply";
+}
+
+/**
+ * Emit idempotent notification-center errors for enabled extensions with `loadError`,
+ * and automatically dismiss resolved notifications once they recover (`active` without error).
+ */
+export function syncPluginLoadErrorToasts(extensions: readonly ExtensionItem[]): void {
+	for (const ext of extensions) {
+		const pluginId = ext.packageName || ext.id || ext.name;
+		const dedupeKey = `plugin-load-error:${pluginId}`;
+		if (ext.state !== "disabled" && ext.loadError) {
+			const pluginName = ext.displayName || ext.packageName || ext.name;
+			const phase = classifyPluginLoadPhase(ext.loadError);
+			const summary = summarizePluginLoadError(ext.loadError);
+			pushActionToast({
+				kind: "error",
+				origin: "app",
+				title: `${pluginName} · ${t("tools.extLoadFailed")}`,
+				message: summary ? `${phase} — ${summary}` : phase,
+				details: ext.loadError,
+				group: `plugin-failure:${pluginId}`,
+				meta: { pluginId, pluginName, phase },
+				url: `/capability?tab=plugins&plugin=${encodeURIComponent(pluginId)}`,
+				dedupeKey,
+			});
+		} else if (!ext.loadError && ext.state === "active") {
+			dismissActionToastSource(dedupeKey);
+		}
+	}
+}
 
 const POLL_MS = 10_000;
 
@@ -484,6 +543,10 @@ function startRegistryStore(rpc: RpcClient): void {
 					void importCompiledModule(chat).catch(() => undefined);
 				}
 				st.version = res.version ?? null;
+				if (Array.isArray(res.extensions)) {
+					latestExtensions = res.extensions;
+					syncPluginLoadErrorToasts(res.extensions);
+				}
 				const metaChanged = applyNav(st, res);
 				const dataChanged = res !== st.data;
 				if (dataChanged) st.data = res;
@@ -541,6 +604,10 @@ function startRegistryStore(rpc: RpcClient): void {
 				// keep their compiled components and authoritative nav metadata.
 				const { destinations: _d, slotKeys: _s, ...lightFields } = res;
 				st.data = { ...st.data, ...lightFields, components: st.data.components };
+				if (Array.isArray(res.extensions)) {
+					latestExtensions = res.extensions;
+					syncPluginLoadErrorToasts(res.extensions);
+				}
 				notifyRegistry(st);
 			})
 			.catch(() => {

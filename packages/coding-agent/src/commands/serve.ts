@@ -17,7 +17,14 @@ export default class Serve extends Command {
 	static flags = {
 		port: Flags.integer({ description: "WebSocket port for browser GUI connections" }),
 		"web-port": Flags.integer({
-			description: "HTTP port serving the renderer bundle (compat shell target)",
+			description: "HTTP port serving the renderer bundle (desktop web gateway or compat shell target)",
+		}),
+		"web-surface": Flags.string({
+			options: ["desktop", "compat"],
+			description: "Web UI bundle to serve on --web-port (desktop or compat)",
+		}),
+		"web-lan": Flags.boolean({
+			description: "Bind --web-port on LAN interfaces (private networks only, requires token auth)",
 		}),
 		"remote-token": Flags.string({
 			description:
@@ -48,6 +55,8 @@ export default class Serve extends Command {
 		if (webPort !== undefined && (webPort < 0 || webPort > 65535)) {
 			throw new Error(`Invalid --web-port: ${webPort}`);
 		}
+		const webSurface = flags["web-surface"] as "desktop" | "compat" | undefined;
+		const webLan = flags["web-lan"] === true;
 		const remoteToken = flags["remote-token"];
 		if (remoteToken !== undefined && remoteToken.length < 16) {
 			throw new Error("--remote-token must be at least 16 characters");
@@ -67,6 +76,8 @@ export default class Serve extends Command {
 		} = await startDaemon({
 			wsPort,
 			webPort,
+			webSurface,
+			webLan,
 			remoteToken,
 			parentPid,
 		});
@@ -80,7 +91,12 @@ export default class Serve extends Command {
 			);
 		}
 		if (webUrl) {
-			process.stdout.write(`renderer (compat shell): ${webUrl}\n`);
+			const effectiveSurface = webSurface ?? (remoteToken ? "desktop" : "compat");
+			process.stdout.write(
+				effectiveSurface === "desktop"
+					? `desktop web UI: ${webUrl} (same-origin /ws, token required)\n`
+					: `renderer (compat shell): ${webUrl}\n`,
+			);
 		}
 		process.stdout.write("press Ctrl+C to stop\n");
 

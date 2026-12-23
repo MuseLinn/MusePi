@@ -187,6 +187,7 @@ export function MarketplaceGrid({
 					version: p.version,
 					description: p.description,
 					homepage: p.homepage,
+					repository: `https://github.com/${p.repo}`,
 					license: p.license,
 					icon: p.icon,
 					repo: p.repo,

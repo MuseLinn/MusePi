@@ -1460,6 +1460,30 @@ export class PluginManager {
 					}
 				}
 			}
+
+			// Capability & static declaration check (incompatible -> error, partial -> warning, runnable -> ok)
+			try {
+				const { describePluginCapability } = await import("./capability-report");
+				const report = await describePluginCapability({
+					name,
+					version: pluginPkg.version,
+					path: pluginPath,
+					manifest: manifest ?? { version: pluginPkg.version },
+					enabledFeatures: runtimeState?.enabledFeatures ?? null,
+					enabled: runtimeState?.enabled !== false,
+				});
+				checks.push({
+					name: `plugin:${name}:capability`,
+					status: report.verdict === "incompatible" ? "error" : report.verdict === "partial" ? "warning" : "ok",
+					message: `${report.verdict} — ${report.summary}`,
+				});
+			} catch (err) {
+				checks.push({
+					name: `plugin:${name}:capability`,
+					status: "warning",
+					message: `Capability check failed: ${err instanceof Error ? err.message : String(err)}`,
+				});
+			}
 		}
 
 		return checks;

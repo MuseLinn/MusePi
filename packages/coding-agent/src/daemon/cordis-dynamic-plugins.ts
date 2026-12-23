@@ -50,7 +50,12 @@ import * as path from "node:path";
 import type { Context, Fiber, Plugin } from "@deepseek-ai/cordis";
 import type { KeyId } from "@musepi/pi-tui";
 import { logger } from "@musepi/pi-utils";
-import { type PluginCompatibility, type PluginComponentDecl, parsePluginComponents } from "@musepi/pi-wire";
+import {
+	type PluginCompatibility,
+	type PluginComponentDecl,
+	type PluginRuntimeInventory,
+	parsePluginComponents,
+} from "@musepi/pi-wire";
 import { getExtensionNameFromPath } from "../discovery/helpers";
 import { hasCordisListeners } from "../extensibility/extensions/bus-listeners";
 import { DynamicExtensionLoadError } from "../extensibility/extensions/dynamic-extension-error";
@@ -85,6 +90,7 @@ import {
 } from "../extensibility/plugins/runtime/cordis-entry";
 import { FIBER_STATE_FAILED, fiberStateName } from "../extensibility/plugins/runtime/fiber-state";
 import type { PluginRuntimeTarget } from "../extensibility/plugins/runtime/mount";
+import { extractRuntimeInventory } from "../extensibility/plugins/runtime/runtime-inventory";
 import { EventBus } from "../utils/event-bus";
 import type { DaemonHostContext } from "./host-context";
 import { forgetRegisteredWidget } from "./registered-widgets";
@@ -151,6 +157,8 @@ export interface DynamicPluginInspection {
 	/** 兼容性预检判定（回退保护②）：incompatible = 结构化拒绝的证据面,
 	 *  exempted = 放行但如实标注。兼容（无未满足 peer）无此项。 */
 	compatibility?: PluginCompatibility;
+	/** Live Cordis Fiber registration inventory for this mounted plugin. */
+	runtimeInventory?: PluginRuntimeInventory;
 	/** 清单声明的组件装载面（无组件声明 = 空数组）。 */
 	components: DynamicComponentInspection[];
 }
@@ -1514,6 +1522,7 @@ export class CordisDynamicPluginRuntime {
 					: [],
 			error: record.error,
 			compatibility: record.compatibility,
+			...(record.extension ? { runtimeInventory: extractRuntimeInventory(record.extension) } : {}),
 			components: [...record.components.values()].map(component => ({
 				id: component.id,
 				status: component.status,
