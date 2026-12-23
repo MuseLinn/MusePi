@@ -189,18 +189,26 @@ export async function runGh(
 			: undefined,
 		windowsHide: true,
 	});
-	setTimeout(() => {
+	const timer = setTimeout(() => {
 		try {
 			proc.kill();
 		} catch {
 			// already exited
 		}
 	}, timeoutMs);
-	const [exitCode, stdout, rawStderr] = await Promise.all([
-		proc.exited.catch(() => null),
-		new Response(proc.stdout).text(),
-		new Response(proc.stderr).text(),
-	]);
+	timer.unref?.();
+	let exitCode: number | null;
+	let stdout: string;
+	let rawStderr: string;
+	try {
+		[exitCode, stdout, rawStderr] = await Promise.all([
+			proc.exited.catch(() => null),
+			new Response(proc.stdout).text(),
+			new Response(proc.stderr).text(),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
 	return {
 		exitCode,
 		stdout,

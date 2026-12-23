@@ -223,6 +223,7 @@ export class GitHubService implements DaemonService {
 		private readonly deps: {
 			fetch?: (url: string, init?: RequestInit) => Promise<Response>;
 			ghPath?: () => string | null;
+			runGh?: typeof runGh;
 			lookupIdentity?: (token: string) => Promise<{ login?: string; email?: string; userId?: number } | null>;
 		} = {},
 	) {}
@@ -233,6 +234,10 @@ export class GitHubService implements DaemonService {
 
 	#gh(): string | null {
 		return (this.deps.ghPath ?? ghPath)();
+	}
+
+	#runGh(...args: Parameters<typeof runGh>): ReturnType<typeof runGh> {
+		return (this.deps.runGh ?? runGh)(...args);
 	}
 
 	async #lookupIdentity(token: string): Promise<{ login?: string; email?: string; userId?: number } | null> {
@@ -1285,9 +1290,12 @@ export class GitHubService implements DaemonService {
 
 		if (ghInstalled) {
 			const repoFlag = slug ? ["--repo", slug] : [];
+			const repoViewArgs = slug
+				? ["repo", "view", slug, "--json", "defaultBranchRef,nameWithOwner"]
+				: ["repo", "view", "--json", "defaultBranchRef,nameWithOwner"];
 			const [secretsRes, repoRes] = await Promise.all([
-				runGh(repoRoot ?? cwd, ["secret", "list", ...repoFlag, "--json", "name"]),
-				runGh(repoRoot ?? cwd, ["repo", "view", ...repoFlag, "--json", "defaultBranchRef,nameWithOwner"]),
+				this.#runGh(repoRoot ?? cwd, ["secret", "list", ...repoFlag, "--json", "name"]),
+				this.#runGh(repoRoot ?? cwd, repoViewArgs),
 			]);
 			if (secretsRes.exitCode === 0) {
 				ghAuthenticated = true;
@@ -1309,7 +1317,7 @@ export class GitHubService implements DaemonService {
 				}
 			}
 			if (slug && defaultBranch) {
-				const protRes = await runGh(repoRoot ?? cwd, [
+				const protRes = await this.#runGh(repoRoot ?? cwd, [
 					"api",
 					`repos/${slug}/branches/${encodeURIComponent(defaultBranch)}/protection`,
 				]);
@@ -1408,7 +1416,12 @@ export class GitHubService implements DaemonService {
 				secretError = `No local API key found for ${installed.secretName}`;
 			} else {
 				const repoFlag = slug ? ["--repo", slug] : [];
-				const setRes = await runGh(repoRoot, ["secret", "set", installed.secretName, ...repoFlag], 15_000, value);
+				const setRes = await this.#runGh(
+					repoRoot,
+					["secret", "set", installed.secretName, ...repoFlag],
+					15_000,
+					value,
+				);
 				if (setRes.exitCode === 0) secretSynced = true;
 				else secretError = setRes.stderr.trim() || `Failed to set secret ${installed.secretName}`;
 			}
