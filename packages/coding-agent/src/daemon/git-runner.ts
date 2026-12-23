@@ -29,19 +29,23 @@ export async function runGit(
 		stderr: "pipe",
 		windowsHide: true,
 	});
-	setTimeout(() => {
+	const guard = setTimeout(() => {
 		try {
 			proc.kill();
 		} catch {
 			// already exited
 		}
 	}, timeoutMs);
-	const [exitCode, stdout, stderr] = await Promise.all([
-		proc.exited.catch(() => null),
-		new Response(proc.stdout).text(),
-		new Response(proc.stderr).text(),
-	]);
-	return { exitCode, stdout, stderr };
+	try {
+		const [exitCode, stdout, stderr] = await Promise.all([
+			proc.exited.catch(() => null),
+			new Response(proc.stdout).text(),
+			new Response(proc.stderr).text(),
+		]);
+		return { exitCode, stdout, stderr };
+	} finally {
+		clearTimeout(guard);
+	}
 }
 
 /**
