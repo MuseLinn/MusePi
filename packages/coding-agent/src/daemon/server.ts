@@ -81,11 +81,15 @@ import {
 	type ChannelKind,
 	ChannelRegistry,
 	channelFailureText,
+	DingtalkChannel,
 	DiscordChannel,
 	FeishuChannel,
 	HuaweiTodayChannel,
+	QqChannel,
+	SlackChannel,
 	TelegramChannel,
 	WechatChannel,
+	WecomChannel,
 } from "../channels";
 import { loadChannelBindings, saveChannelBindings } from "../channels/bindings";
 import { BUILTIN_PLUGINS, loadChannelPlugins } from "../channels/plugins";
@@ -1831,6 +1835,10 @@ export class DaemonServer {
 				telegram: () => new TelegramChannel(),
 				feishu: () => new FeishuChannel("feishu"),
 				lark: () => new FeishuChannel("lark"),
+				slack: () => new SlackChannel(),
+				wecom: () => new WecomChannel(),
+				dingtalk: () => new DingtalkChannel(),
+				qq: () => new QqChannel(),
 			},
 		});
 		// agent_end → channel reply pushes (wechat "正在输入" stop + final
@@ -2009,7 +2017,12 @@ export class DaemonServer {
 		if (!text.trim()) return;
 		for (const peer of peers) {
 			await this.#channels
-				.send(peer.kind as ChannelKind, { to: peer.from, text, replyTo: peer.messageId })
+				.send(peer.kind as ChannelKind, {
+					to: peer.from,
+					text,
+					replyTo: peer.messageId,
+					...(peer.threadId ? { threadId: peer.threadId } : {}),
+				})
 				.catch(err => {
 					logger.warn(`channel reply push failed (${peer.kind})`, {
 						error: err instanceof Error ? err.message : String(err),

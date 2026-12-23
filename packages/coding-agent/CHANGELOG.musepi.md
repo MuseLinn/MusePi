@@ -4,6 +4,27 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 新功能
+
+- **Slack、企业微信、钉钉与 QQ 官方机器人渠道**：桌面端可通过 Socket Mode、智能机器人长连接、钉钉 Stream 与 QQ Bot API v2 网关把这些会话绑到 Bot，无需公网回调地址。([#90](https://github.com/MuseLinn/MusePi/issues/90))
+  - EN: Official Slack, WeCom, DingTalk, and QQ bot channels: the desktop app can bind those chats to a bot over Socket Mode, WeCom long-connection, DingTalk Stream, and the QQ Bot API v2 gateway, without a public callback URL. ([#90](https://github.com/MuseLinn/MusePi/issues/90))
+
+### 改进
+
+- **飞书/Lark 改走官方 Channel SDK 与 lark-cli**：机器人通道改用 `createLarkChannel` 的 WebSocket、卡片/线程回复和流式输出；连接器目录把远程 MCP 标为弃用，并增加 Lark CLI 行。([#86](https://github.com/MuseLinn/MusePi/issues/86))
+  - EN: Feishu/Lark now use the official Channel SDK and lark-cli: the bot channel uses `createLarkChannel` WebSocket receive, card/thread replies, and streaming output; the connector catalog marks remote MCP deprecated and adds a Lark CLI row. ([#86](https://github.com/MuseLinn/MusePi/issues/86))
+- **Telegram 支持话题、草稿流式回复与引用回复**：私聊可用 `sendMessageDraft` 显示生成中内容，发送时带上 `message_thread_id` 与 `reply_parameters`。([#88](https://github.com/MuseLinn/MusePi/issues/88))
+  - EN: Telegram topics, draft streaming, and quoted replies: private chats can show in-progress text with `sendMessageDraft`, and sends keep `message_thread_id` plus `reply_parameters`. ([#88](https://github.com/MuseLinn/MusePi/issues/88))
+- **Discord 注册斜杠命令并处理 Interactions**：READY 后批量注册 `/help` `/new` `/list` `/switch` `/stop` `/now`，网关接收 `INTERACTION_CREATE`，公会消息回复进线程。([#89](https://github.com/MuseLinn/MusePi/issues/89))
+  - EN: Discord slash commands and Interactions: after READY the bot bulk-registers `/help` `/new` `/list` `/switch` `/stop` `/now`, handles `INTERACTION_CREATE` on the same gateway, and answers guild prompts in threads. ([#89](https://github.com/MuseLinn/MusePi/issues/89))
+
+### 修复
+
+- **微信 iLink 对齐当前 ClawBot 协议**：请求头改为 `iLink-App-Id: bot` 与版本 `196608`，二维码改为 POST，并处理 PIN、IDC 跳转与轮询退避。([#91](https://github.com/MuseLinn/MusePi/issues/91))
+  - EN: WeChat iLink now matches the current ClawBot protocol: requests send `iLink-App-Id: bot` and client version `196608`, QR login uses POST, and PIN, IDC redirect, and poll backoff are handled. ([#91](https://github.com/MuseLinn/MusePi/issues/91))
+- **GitHub broker 预览构建补齐 Wrangler 预览配置**：`wrangler.toml` 打开 `preview_urls` 并声明空的 `[previews]`，以便 Workers Builds 在 PR 分支上运行 `wrangler preview`。([#71](https://github.com/MuseLinn/MusePi/issues/71))
+  - EN: GitHub broker preview builds now include Wrangler preview config: `wrangler.toml` sets `preview_urls` and an empty `[previews]` table so Workers Builds can run `wrangler preview` on pull-request branches. ([#71](https://github.com/MuseLinn/MusePi/issues/71))
+
 ## [0.8.5-beta.2] - 2026-12-23
 
 ### 修复

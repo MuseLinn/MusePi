@@ -106,6 +106,10 @@ const CHANNEL_NAMES: Record<string, string> = {
 	feishu: "Feishu",
 	lark: "Lark",
 	"huawei-today": "Huawei Today",
+	slack: "Slack",
+	wecom: "WeCom",
+	dingtalk: "DingTalk",
+	qq: "QQ",
 };
 
 const PLATFORM_NAMES: Record<string, string> = {
@@ -526,7 +530,10 @@ export function RemoteAccessDialog({
 
 	const channelFields: Record<string, { key: string; label: string; secret: boolean; optional?: boolean }[]> = {
 		discord: [{ key: "token", label: t("Bot token"), secret: true }],
-		wechat: [{ key: "token", label: t("Token (optional — QR login if empty)"), secret: true, optional: true }],
+		wechat: [
+			{ key: "token", label: t("Token (optional — QR login if empty)"), secret: true, optional: true },
+			{ key: "verifyCode", label: t("Phone PIN (when WeChat asks)"), secret: false, optional: true },
+		],
 		"huawei-today": [
 			{ key: "apiKey", label: t("PERSONAL-API-KEY"), secret: true },
 			{ key: "uid", label: t("PERSONAL-UID"), secret: false },
@@ -539,6 +546,22 @@ export function RemoteAccessDialog({
 		lark: [
 			{ key: "appId", label: t("App ID"), secret: false },
 			{ key: "appSecret", label: t("App Secret"), secret: true },
+		],
+		slack: [
+			{ key: "botToken", label: t("Bot token (xoxb-)"), secret: true },
+			{ key: "appToken", label: t("App-level token (xapp-)"), secret: true },
+		],
+		wecom: [
+			{ key: "botId", label: t("Bot ID"), secret: false },
+			{ key: "secret", label: t("Secret"), secret: true },
+		],
+		dingtalk: [
+			{ key: "clientId", label: t("Client ID / AppKey"), secret: false },
+			{ key: "clientSecret", label: t("Client Secret"), secret: true },
+		],
+		qq: [
+			{ key: "appId", label: t("App ID"), secret: false },
+			{ key: "clientSecret", label: t("Client Secret"), secret: true },
 		],
 	};
 

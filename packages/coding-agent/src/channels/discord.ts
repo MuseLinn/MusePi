@@ -6,9 +6,76 @@ interface DiscordMessage {
 	id?: string;
 	author?: { id?: string; username?: string; bot?: boolean };
 	channel_id?: string;
+	guild_id?: string;
 	content?: string;
 	timestamp?: string;
 	attachments?: { url?: string; content_type?: string; filename?: string }[];
+	message_reference?: { message_id?: string };
+}
+
+interface DiscordInteraction {
+	id?: string;
+	token?: string;
+	type?: number;
+	channel_id?: string;
+	guild_id?: string;
+	member?: { user?: { id?: string; username?: string; bot?: boolean } };
+	user?: { id?: string; username?: string; bot?: boolean };
+	data?: { name?: string; options?: { name?: string; value?: string | number }[] };
+}
+
+/** Slash commands registered on READY. Names match ChannelCommandHandler. */
+export const DISCORD_SLASH_COMMANDS = [
+	{ name: "help", description: "Show MusePi channel commands", type: 1 },
+	{
+		name: "new",
+		description: "Start a new session",
+		type: 1,
+		options: [{ name: "prompt", description: "Opening prompt", type: 3, required: false }],
+	},
+	{ name: "list", description: "List sessions", type: 1 },
+	{
+		name: "switch",
+		description: "Bind this chat to a session",
+		type: 1,
+		options: [{ name: "target", description: "Session ordinal or id", type: 3, required: true }],
+	},
+	{
+		name: "stop",
+		description: "Stop a session",
+		type: 1,
+		options: [{ name: "target", description: "Session ordinal or id", type: 3, required: false }],
+	},
+	{
+		name: "now",
+		description: "Send a prompt to the bound session",
+		type: 1,
+		options: [{ name: "text", description: "Prompt text", type: 3, required: true }],
+	},
+] as const;
+
+/** Map a Discord slash invocation onto the existing `/command` text surface. */
+export function discordSlashToCommand(name: string, options?: { name?: string; value?: string | number }[]): string {
+	const value = (key: string): string => {
+		const found = options?.find(option => option.name === key)?.value;
+		return found === undefined ? "" : String(found);
+	};
+	switch (name) {
+		case "help":
+			return "/help";
+		case "new":
+			return value("prompt") ? `/new ${value("prompt")}` : "/new";
+		case "list":
+			return "/list";
+		case "switch":
+			return `/switch ${value("target")}`.trim();
+		case "stop":
+			return value("target") ? `/stop ${value("target")}` : "/stop";
+		case "now":
+			return `/now ${value("text")}`.trim();
+		default:
+			return `/${name}`;
+	}
 }
 
 /** Minimal Discord bot adapter — no discord.js dependency. Implements the
@@ -38,6 +105,10 @@ export class DiscordChannel implements ChannelAdapter {
 	#stopped = false;
 	/** Injected by the registry at construction: (kind, from, text, images). */
 	#onMessage: ChannelInboundSink | null = null;
+	#applicationId = "";
+	#commandsRegistered = false;
+	/** Guild prompt → thread channel created for the agent reply. */
+	#replyChannels = new Map<string, string>();
 
 	static readonly GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json";
 	static readonly TEXT_CHUNK = 2000;
@@ -136,9 +207,11 @@ export class DiscordChannel implements ChannelAdapter {
 					};
 					this.#selfId = ready.user?.id ?? "";
 					this.#sessionId = ready.session_id ?? "";
+					this.#applicationId = (ready as { application?: { id?: string } }).application?.id ?? this.#selfId;
 					if (ready.resume_gateway_url) this.#resumeUrl = ready.resume_gateway_url;
 					handshake = true;
 					this.#markConnected();
+					void this.#registerSlashCommands();
 					resolve();
 					return;
 				}
@@ -150,6 +223,9 @@ export class DiscordChannel implements ChannelAdapter {
 				}
 				if (msg.op === 0 && msg.t === "MESSAGE_CREATE") {
 					void this.#handleMessage(msg.d as DiscordMessage).catch(() => {});
+				}
+				if (msg.op === 0 && msg.t === "INTERACTION_CREATE") {
+					void this.#handleInteraction(msg.d as DiscordInteraction).catch(() => {});
 				}
 			};
 			ws.onerror = () => {
@@ -233,7 +309,14 @@ export class DiscordChannel implements ChannelAdapter {
 	 *  attachments, forward (text + images) to the command handler. */
 	async #handleMessage(m: DiscordMessage): Promise<void> {
 		if (!m.author || m.author.bot || m.author.id === this.#selfId) return;
-		const from = m.channel_id ?? "unknown";
+		let from = m.channel_id ?? "unknown";
+		if (m.guild_id && m.id && m.channel_id) {
+			const threadId = await this.#ensureThread(m.channel_id, m.id, m.content ?? "MusePi");
+			if (threadId) {
+				this.#replyChannels.set(m.channel_id, threadId);
+				from = threadId;
+			}
+		}
 		const images: { data: string; mimeType: string }[] = [];
 		const notes: string[] = [];
 		for (const a of m.attachments ?? []) {
@@ -264,7 +347,83 @@ export class DiscordChannel implements ChannelAdapter {
 			...(m.author?.id ? { senderId: m.author.id } : {}),
 			...(m.author?.username ? { senderName: m.author.username } : {}),
 			...(Number.isFinite(parsedAt) ? { at: parsedAt } : {}),
+			...(from !== (m.channel_id ?? from) ? { threadId: from } : {}),
 		});
+	}
+
+	async #registerSlashCommands(): Promise<void> {
+		if (this.#commandsRegistered || !this.#applicationId) return;
+		try {
+			const res = await fetch(`${DiscordChannel.REST}/applications/${this.#applicationId}/commands`, {
+				method: "PUT",
+				headers: { Authorization: `Bot ${this.#token}`, "Content-Type": "application/json" },
+				body: JSON.stringify(DISCORD_SLASH_COMMANDS),
+			});
+			if (res.ok) this.#commandsRegistered = true;
+			else {
+				logger.warn("discord slash command registration failed", {
+					status: res.status,
+					body: (await res.text().catch(() => "")).slice(0, 160),
+				});
+			}
+		} catch (err) {
+			logger.warn("discord slash command registration failed", {
+				error: err instanceof Error ? err.message : String(err),
+			});
+		}
+	}
+
+	async #handleInteraction(interaction: DiscordInteraction): Promise<void> {
+		if (interaction.type === 1 && interaction.id && interaction.token) {
+			await fetch(`${DiscordChannel.REST}/interactions/${interaction.id}/${interaction.token}/callback`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ type: 1 }),
+			}).catch(() => {});
+			return;
+		}
+		if (interaction.type !== 2 || !interaction.data?.name) return;
+		const user = interaction.member?.user ?? interaction.user;
+		if (user?.bot) return;
+		if (interaction.id && interaction.token) {
+			await fetch(`${DiscordChannel.REST}/interactions/${interaction.id}/${interaction.token}/callback`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ type: 5 }),
+			}).catch(() => {});
+		}
+		const from = interaction.channel_id ?? "unknown";
+		const text = discordSlashToCommand(interaction.data.name, interaction.data.options);
+		await this.#onMessage?.(this.kind, from, text, undefined, {
+			messageId: interaction.id,
+			...(user?.id ? { senderId: user.id } : {}),
+			...(user?.username ? { senderName: user.username } : {}),
+		});
+		if (interaction.token) {
+			await fetch(`${DiscordChannel.REST}/webhooks/${this.#applicationId}/${interaction.token}/messages/@original`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ content: "Working…" }),
+			}).catch(() => {});
+		}
+	}
+
+	async #ensureThread(channelId: string, messageId: string, name: string): Promise<string | null> {
+		try {
+			const res = await fetch(`${DiscordChannel.REST}/channels/${channelId}/messages/${messageId}/threads`, {
+				method: "POST",
+				headers: { Authorization: `Bot ${this.#token}`, "Content-Type": "application/json" },
+				body: JSON.stringify({
+					name: name.trim().slice(0, 80) || "MusePi",
+					auto_archive_duration: 60,
+				}),
+			});
+			if (!res.ok) return null;
+			const data = (await res.json()) as { id?: string };
+			return typeof data.id === "string" ? data.id : null;
+		} catch {
+			return null;
+		}
 	}
 
 	async stop(): Promise<void> {
@@ -282,6 +441,8 @@ export class DiscordChannel implements ChannelAdapter {
 		this.#sessionId = "";
 		this.#resumeUrl = "";
 		this.#lastSeq = null;
+		this.#commandsRegistered = false;
+		this.#replyChannels.clear();
 		this.#state = "off";
 		this.#detail = undefined;
 	}
@@ -297,9 +458,10 @@ export class DiscordChannel implements ChannelAdapter {
 
 	async send(payload: ChannelSendPayload): Promise<void> {
 		if (this.#state !== "connected") throw new Error("discord channel not connected");
-		const to = payload.to;
+		const to = payload.threadId ?? (payload.to ? (this.#replyChannels.get(payload.to) ?? payload.to) : undefined);
 		if (!to) throw new Error("discord send needs a target channel id");
 		const url = `${DiscordChannel.REST}/channels/${to}/messages`;
+		const replyTo = payload.replyTo;
 		// Chunked, not truncated — an attachment used to drag the text back
 		// into a silent slice() (Discord caps a message at 2000 chars).
 		const chunks = chunkText(payload.text, DiscordChannel.TEXT_CHUNK);
@@ -330,8 +492,12 @@ export class DiscordChannel implements ChannelAdapter {
 			}
 			return;
 		}
-		for (const chunk of chunks) {
-			await this.#postMessage(url, JSON.stringify({ content: chunk }), "application/json");
+		for (const [idx, chunk] of chunks.entries()) {
+			const body =
+				idx === 0 && replyTo
+					? JSON.stringify({ content: chunk, message_reference: { message_id: replyTo } })
+					: JSON.stringify({ content: chunk });
+			await this.#postMessage(url, body, "application/json");
 		}
 	}
 

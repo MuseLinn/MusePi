@@ -5109,6 +5109,22 @@
 	background: linear-gradient(180deg, #df112d 0%, #c7000b 100%);
 }
 
+.gui-channel-brand-ico--slack {
+	background: #4a154b;
+}
+
+.gui-channel-brand-ico--wecom {
+	background: linear-gradient(180deg, #2b7de9 0%, #1a6ad4 100%);
+}
+
+.gui-channel-brand-ico--dingtalk {
+	background: linear-gradient(180deg, #3aa0ff 0%, #0089ff 100%);
+}
+
+.gui-channel-brand-ico--qq {
+	background: linear-gradient(180deg, #12b7f5 0%, #0099ff 100%);
+}
+
 .gui-collab-channel-config {
 	display: flex;
 	flex-direction: column;

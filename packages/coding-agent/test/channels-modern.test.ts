@@ -1,0 +1,481 @@
+import { describe, expect, it } from "bun:test";
+import { DingtalkChannel } from "../src/channels/dingtalk";
+import { DiscordChannel, discordSlashToCommand } from "../src/channels/discord";
+import { FeishuChannel, type FeishuChannelClient, type FeishuNormalizedMessage } from "../src/channels/feishu";
+import { ChannelCommandHandler, type ChannelOps } from "../src/channels/handler";
+import { QqChannel } from "../src/channels/qq";
+import { SlackChannel } from "../src/channels/slack";
+import { isPrivateTelegramChat, TelegramChannel } from "../src/channels/telegram";
+import { WechatChannel } from "../src/channels/wechat";
+import { WecomChannel } from "../src/channels/wecom";
+import { BUNDLED_CONNECTORS } from "../src/connectors/bundled-catalog";
+
+function mockOps(): ChannelOps {
+	return {
+		listSessions: async () => [],
+		startSession: async () => "s1",
+		stopSession: async () => {},
+		currentSessionId: () => "s1",
+		sendPrompt: async () => {},
+	};
+}
+
+describe("channel reply threading metadata", () => {
+	it("keeps the inbound thread id on the peer used for the agent reply", async () => {
+		const h = new ChannelCommandHandler(mockOps(), async () => {});
+		await h.handleIncoming("telegram", "42", "/new", undefined, { messageId: "9", threadId: "77" });
+		expect(h.peersFor("s1")).toEqual([{ kind: "telegram", from: "42", messageId: "9", threadId: "77" }]);
+	});
+});
+
+describe("feishu channel sdk adapter", () => {
+	it("connects through the injected Channel SDK and streams a markdown reply", async () => {
+		const sent: { to: string; text: string; replyTo?: string }[] = [];
+		let onMessage: ((msg: FeishuNormalizedMessage) => unknown) | undefined;
+		const fake: FeishuChannelClient = {
+			connect: async () => {},
+			disconnect: async () => {},
+			on: ((name: string, handler: (msg: FeishuNormalizedMessage) => unknown) => {
+				if (name === "message") onMessage = handler;
+			}) as FeishuChannelClient["on"],
+			send: async () => ({ messageId: "out-1" }),
+			stream: async (to, input, opts) => {
+				let text = "";
+				await input.markdown({
+					append: async chunk => {
+						text += chunk;
+					},
+				});
+				sent.push({ to, text, replyTo: opts?.replyTo });
+				return { messageId: "stream-1" };
+			},
+			downloadResource: async () => Buffer.from("img"),
+		};
+		const channel = new FeishuChannel("feishu", () => fake);
+		await channel.configure({ appId: "cli_1", appSecret: "secret" });
+		const seen: { text: string; threadId?: string }[] = [];
+		channel.attach({
+			handleIncoming: async (_kind, _from, text, _images, meta) => {
+				seen.push({ text, threadId: meta?.threadId });
+			},
+		});
+		await channel.start();
+		await onMessage?.({
+			messageId: "m1",
+			chatId: "oc_1",
+			senderId: "ou_1",
+			content: "hello",
+			rawContentType: "text",
+			resources: [],
+			threadId: "omt_1",
+			createTime: 1,
+		});
+		expect(seen).toEqual([{ text: "hello", threadId: "omt_1" }]);
+		await channel.send({ to: "oc_1", text: "answer", replyTo: "m1", threadId: "omt_1" });
+		expect(sent).toEqual([{ to: "oc_1", text: "answer", replyTo: "m1" }]);
+		await channel.stop();
+	});
+});
+
+describe("feishu catalog migration", () => {
+	it("features lark-cli rows and marks the remote MCP rows deprecated", () => {
+		const byId = new Map(BUNDLED_CONNECTORS.map(entry => [String(entry.id), entry]));
+		const feishuCli = byId.get("feishu-cli") as { cli?: { account?: { packageName?: string } }; docsUrl?: string };
+		const larkCli = byId.get("lark-cli") as { cli?: { account?: { packageName?: string } } };
+		expect(feishuCli.cli?.account?.packageName).toBe("@larksuite/cli");
+		expect(larkCli.cli?.account?.packageName).toBe("@larksuite/cli");
+		expect(String(byId.get("feishu")?.description).toLowerCase()).toContain("deprecated");
+		expect(String(byId.get("lark")?.description).toLowerCase()).toContain("deprecated");
+		expect(String(feishuCli.docsUrl)).toContain("larksuite/cli");
+	});
+});
+
+describe("telegram 2026 drafts and topics", () => {
+	it("treats positive chat ids as private chats that can receive drafts", () => {
+		expect(isPrivateTelegramChat("42")).toBe(true);
+		expect(isPrivateTelegramChat("-1001")).toBe(false);
+	});
+
+	it("forwards message_thread_id and sends drafts plus reply_parameters", async () => {
+		const calls: { method: string; fields: Record<string, string> }[] = [];
+		let servedUpdate = false;
+		const original = globalThis.fetch;
+		globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
+			const method = String(url).split("/").at(-1)?.split("?")[0] ?? "";
+			const fields: Record<string, string> = {};
+			if (init?.body instanceof FormData) {
+				for (const [key, value] of init.body.entries()) {
+					if (typeof value === "string") fields[key] = value;
+				}
+			}
+			calls.push({ method, fields });
+			if (method === "getUpdates") {
+				if (servedUpdate) return new Response(JSON.stringify({ ok: true, result: [] }), { status: 200 });
+				servedUpdate = true;
+				return new Response(
+					JSON.stringify({
+						ok: true,
+						result: [
+							{
+								update_id: 1,
+								message: {
+									message_id: 9,
+									message_thread_id: 77,
+									chat: { id: 42, type: "private" },
+									text: "hi",
+									from: { id: 42 },
+								},
+							},
+						],
+					}),
+					{ status: 200 },
+				);
+			}
+			return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+		}) as typeof fetch;
+		try {
+			const channel = new TelegramChannel();
+			await channel.configure({ token: "tok" });
+			const seen: { threadId?: string; messageId?: string }[] = [];
+			channel.attach({
+				handleIncoming: async (_k, _f, _t, _i, meta) => {
+					seen.push({ threadId: meta?.threadId, messageId: meta?.messageId });
+				},
+			});
+			await channel.start();
+			await new Promise(resolve => setTimeout(resolve, 40));
+			expect(seen[0]?.threadId).toBe("77");
+			await channel.startTyping("42");
+			expect(calls.some(call => call.method === "sendMessageDraft" && call.fields.chat_id === "42")).toBe(true);
+			await channel.send({ to: "42", text: "done", replyTo: "9", threadId: "77" });
+			const outbound = calls.find(call => call.method === "sendMessage" && call.fields.text);
+			expect(outbound?.fields.message_thread_id).toBe("77");
+			expect(outbound?.fields.reply_parameters).toContain("9");
+			await channel.stopTyping("42");
+			await channel.stop();
+		} finally {
+			globalThis.fetch = original;
+		}
+	});
+});
+
+describe("discord interactions", () => {
+	it("maps slash commands onto the existing /command text", () => {
+		expect(discordSlashToCommand("help")).toBe("/help");
+		expect(discordSlashToCommand("new", [{ name: "prompt", value: "ship it" }])).toBe("/new ship it");
+		expect(discordSlashToCommand("switch", [{ name: "target", value: "2" }])).toBe("/switch 2");
+	});
+
+	it("registers slash commands on READY and routes INTERACTION_CREATE", async () => {
+		const urls: string[] = [];
+		const originalFetch = globalThis.fetch;
+		const originalWs = globalThis.WebSocket;
+		class FakeGatewaySocket {
+			static instances: FakeGatewaySocket[] = [];
+			readyState = 1;
+			onopen: (() => void) | null = null;
+			onmessage: ((e: { data: string }) => void) | null = null;
+			onerror: (() => void) | null = null;
+			onclose: (() => void) | null = null;
+			constructor(readonly url: string) {
+				FakeGatewaySocket.instances.push(this);
+			}
+			send(): void {}
+			close(): void {
+				this.readyState = 3;
+				this.onclose?.();
+			}
+			emit(payload: unknown): void {
+				this.onmessage?.({ data: JSON.stringify(payload) });
+			}
+		}
+		globalThis.WebSocket = FakeGatewaySocket as unknown as typeof WebSocket;
+		globalThis.fetch = (async (url: unknown) => {
+			urls.push(String(url));
+			return new Response("{}", { status: 200 });
+		}) as typeof fetch;
+		try {
+			const channel = new DiscordChannel();
+			await channel.configure({ token: "tok" });
+			const seen: string[] = [];
+			channel.attach({
+				handleIncoming: async (_k, _f, text) => {
+					seen.push(text);
+				},
+			});
+			const starting = channel.start();
+			const ws = FakeGatewaySocket.instances.at(-1);
+			if (!ws) throw new Error("gateway socket was never opened");
+			ws.emit({ op: 10, d: { heartbeat_interval: 41250 } });
+			ws.emit({
+				op: 0,
+				t: "READY",
+				d: { user: { id: "bot-1" }, session_id: "sess-1", application: { id: "app-1" } },
+			});
+			await starting;
+			expect(urls.some(url => url.includes("/applications/app-1/commands"))).toBe(true);
+			ws.emit({
+				op: 0,
+				t: "INTERACTION_CREATE",
+				d: {
+					id: "i1",
+					token: "tok-1",
+					type: 2,
+					channel_id: "c1",
+					user: { id: "u1", username: "ada" },
+					data: { name: "new", options: [{ name: "prompt", value: "hello" }] },
+				},
+			});
+			await new Promise(resolve => setTimeout(resolve, 20));
+			expect(seen).toEqual(["/new hello"]);
+			expect(urls.some(url => url.includes("/interactions/i1/tok-1/callback"))).toBe(true);
+			await channel.stop();
+		} finally {
+			globalThis.fetch = originalFetch;
+			globalThis.WebSocket = originalWs;
+		}
+	});
+});
+
+describe("wechat ilink protocol 3", () => {
+	it("POSTs the QR request with protocol 3 headers and local_token_list", async () => {
+		const calls: { url: string; method?: string; headers?: Record<string, string>; body?: string }[] = [];
+		const original = globalThis.fetch;
+		globalThis.fetch = (async (
+			url: unknown,
+			init?: { method?: string; headers?: Record<string, string>; body?: unknown },
+		) => {
+			calls.push({
+				url: String(url),
+				method: init?.method,
+				headers: init?.headers,
+				body: typeof init?.body === "string" ? init.body : undefined,
+			});
+			if (String(url).includes("get_bot_qrcode")) {
+				return new Response(JSON.stringify({ qrcode: "qr", qrcode_img_content: "https://weixin.qq.com/x" }), {
+					status: 200,
+				});
+			}
+			return new Response(JSON.stringify({ status: "wait" }), { status: 200 });
+		}) as typeof fetch;
+		try {
+			const channel = new WechatChannel();
+			await channel.start();
+			const qr = calls.find(call => call.url.includes("get_bot_qrcode"));
+			expect(qr?.method).toBe("POST");
+			expect(qr?.headers?.["iLink-App-Id"]).toBe("bot");
+			expect(qr?.headers?.["iLink-App-ClientVersion"]).toBe("196608");
+			expect(qr?.body).toContain("local_token_list");
+			expect(channel.status().state).toBe("waiting_scan");
+			await channel.stop();
+		} finally {
+			globalThis.fetch = original;
+		}
+	});
+});
+
+class FakeSocket {
+	static instances: FakeSocket[] = [];
+	readyState = 1;
+	onopen: (() => void) | null = null;
+	onmessage: ((e: { data: string }) => void) | null = null;
+	onerror: (() => void) | null = null;
+	onclose: (() => void) | null = null;
+	readonly sent: string[] = [];
+	constructor(readonly url: string) {
+		FakeSocket.instances.push(this);
+		queueMicrotask(() => this.onopen?.());
+	}
+	send(data: string): void {
+		this.sent.push(data);
+	}
+	close(): void {
+		this.readyState = 3;
+		this.onclose?.();
+	}
+	emit(payload: unknown): void {
+		this.onmessage?.({ data: JSON.stringify(payload) });
+	}
+}
+
+describe("new official IM channels", () => {
+	it("acks Slack envelopes and keeps the assistant thread on send", async () => {
+		FakeSocket.instances = [];
+		const originalWs = globalThis.WebSocket;
+		const originalFetch = globalThis.fetch;
+		const posts: Record<string, unknown>[] = [];
+		globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+		globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
+			if (String(url).includes("apps.connections.open")) {
+				return new Response(JSON.stringify({ ok: true, url: "wss://slack.test/socket" }), { status: 200 });
+			}
+			if (typeof init?.body === "string") posts.push(JSON.parse(init.body) as Record<string, unknown>);
+			return new Response(JSON.stringify({ ok: true, ts: "1.2" }), { status: 200 });
+		}) as typeof fetch;
+		try {
+			const channel = new SlackChannel();
+			await channel.configure({ botToken: "xoxb-1", appToken: "xapp-1" });
+			const seen: { text: string; threadId?: string }[] = [];
+			channel.attach({
+				handleIncoming: async (_k, _f, text, _i, meta) => {
+					seen.push({ text, threadId: meta?.threadId });
+				},
+			});
+			await channel.start();
+			const ws = FakeSocket.instances.at(-1);
+			ws?.emit({
+				envelope_id: "e1",
+				type: "events_api",
+				payload: { event: { type: "message", text: "hello", channel: "C1", user: "U1", ts: "10.1" } },
+			});
+			await new Promise(resolve => setTimeout(resolve, 10));
+			expect(ws?.sent.some(frame => frame.includes("e1"))).toBe(true);
+			expect(seen).toEqual([{ text: "hello", threadId: "10.1" }]);
+			await channel.send({ to: "C1", text: "reply", threadId: "10.1" });
+			expect(posts.some(body => body.thread_ts === "10.1" && body.text === "reply")).toBe(true);
+			await channel.stop();
+		} finally {
+			globalThis.WebSocket = originalWs;
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	it("dedupes WeCom msgid and replies with the callback req_id", async () => {
+		FakeSocket.instances = [];
+		const originalWs = globalThis.WebSocket;
+		globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+		try {
+			const channel = new WecomChannel();
+			await channel.configure({ botId: "bot", secret: "sec" });
+			const seen: string[] = [];
+			channel.attach({
+				handleIncoming: async (_k, _f, text) => {
+					seen.push(text);
+				},
+			});
+			const starting = channel.start();
+			await new Promise(resolve => setTimeout(resolve, 10));
+			const ws = FakeSocket.instances.at(-1);
+			if (!ws) throw new Error("wecom socket missing");
+			const subscribe = JSON.parse(ws.sent[0] ?? "{}") as { headers?: { req_id?: string } };
+			ws.emit({ headers: { req_id: subscribe.headers?.req_id }, errcode: 0, errmsg: "ok" });
+			await starting;
+			const inbound = {
+				cmd: "aibot_msg_callback",
+				headers: { req_id: "r1" },
+				body: {
+					msgid: "m1",
+					chattype: "single",
+					from: { userid: "u1" },
+					msgtype: "text",
+					text: { content: "ping" },
+				},
+			};
+			ws.emit(inbound);
+			ws.emit(inbound);
+			await new Promise(resolve => setTimeout(resolve, 10));
+			expect(seen).toEqual(["ping"]);
+			await channel.send({ to: "u1", text: "pong" });
+			expect(ws.sent.some(frame => frame.includes("aibot_respond_msg") && frame.includes("r1"))).toBe(true);
+			await channel.stop();
+		} finally {
+			globalThis.WebSocket = originalWs;
+		}
+	});
+
+	it("acks DingTalk callbacks and replies through the session webhook", async () => {
+		FakeSocket.instances = [];
+		const originalWs = globalThis.WebSocket;
+		const originalFetch = globalThis.fetch;
+		const webhookBodies: string[] = [];
+		globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+		globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
+			if (String(url).includes("/gateway/connections/open")) {
+				return new Response(JSON.stringify({ endpoint: "wss://dingtalk.test", ticket: "t1" }), { status: 200 });
+			}
+			if (typeof init?.body === "string") webhookBodies.push(init.body);
+			return new Response("{}", { status: 200 });
+		}) as typeof fetch;
+		try {
+			const channel = new DingtalkChannel();
+			await channel.configure({ clientId: "id", clientSecret: "sec" });
+			const seen: string[] = [];
+			channel.attach({
+				handleIncoming: async (_k, _f, text) => {
+					seen.push(text);
+				},
+			});
+			await channel.start();
+			const ws = FakeSocket.instances.at(-1);
+			ws?.emit({
+				type: "CALLBACK",
+				headers: { topic: "/v1.0/im/bot/messages/get", messageId: "mid-1" },
+				data: JSON.stringify({
+					conversationId: "cid-1",
+					msgId: "msg-1",
+					senderStaffId: "staff-1",
+					sessionWebhook: "https://oapi.dingtalk.com/robot/sendBySession?session=1",
+					text: { content: "你好" },
+				}),
+			});
+			await new Promise(resolve => setTimeout(resolve, 10));
+			expect(ws?.sent.some(frame => frame.includes("mid-1"))).toBe(true);
+			expect(seen).toEqual(["你好"]);
+			await channel.send({ to: "cid-1", text: "收到" });
+			expect(webhookBodies.some(body => body.includes("收到"))).toBe(true);
+			await channel.stop();
+		} finally {
+			globalThis.WebSocket = originalWs;
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	it("identifies on the QQ gateway and passively replies with msg_id", async () => {
+		FakeSocket.instances = [];
+		const originalWs = globalThis.WebSocket;
+		const originalFetch = globalThis.fetch;
+		const sends: Record<string, unknown>[] = [];
+		globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket;
+		globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
+			if (String(url).includes("getAppAccessToken")) {
+				return new Response(JSON.stringify({ access_token: "tok", expires_in: 7200 }), { status: 200 });
+			}
+			if (String(url).includes("/gateway")) {
+				return new Response(JSON.stringify({ url: "wss://api.bot.qq.com/websocket/" }), { status: 200 });
+			}
+			if (typeof init?.body === "string") sends.push(JSON.parse(init.body) as Record<string, unknown>);
+			return new Response("{}", { status: 200 });
+		}) as typeof fetch;
+		try {
+			const channel = new QqChannel();
+			await channel.configure({ appId: "app", clientSecret: "sec" });
+			const seen: string[] = [];
+			channel.attach({
+				handleIncoming: async (_k, _f, text) => {
+					seen.push(text);
+				},
+			});
+			const starting = channel.start();
+			await new Promise(resolve => setTimeout(resolve, 10));
+			const ws = FakeSocket.instances.at(-1);
+			if (!ws) throw new Error("qq socket missing");
+			ws.emit({ op: 10, d: { heartbeat_interval: 45000 } });
+			ws.emit({ op: 0, t: "READY", d: { session_id: "sess" } });
+			await starting;
+			expect(ws.sent.some(frame => frame.includes("QQBot tok"))).toBe(true);
+			ws.emit({
+				op: 0,
+				t: "C2C_MESSAGE_CREATE",
+				d: { id: "msg-9", content: "hi", author: { user_openid: "user-1" } },
+			});
+			await new Promise(resolve => setTimeout(resolve, 10));
+			expect(seen).toEqual(["hi"]);
+			await channel.send({ to: "user-1", text: "hello", replyTo: "msg-9" });
+			expect(sends.some(body => body.msg_id === "msg-9" && body.content === "hello")).toBe(true);
+			await channel.stop();
+		} finally {
+			globalThis.WebSocket = originalWs;
+			globalThis.fetch = originalFetch;
+		}
+	});
+});

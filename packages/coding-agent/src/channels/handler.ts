@@ -33,6 +33,9 @@ function langOf(kind: string): Lang {
 		case "feishu":
 		case "lark":
 		case "huawei-today":
+		case "wecom":
+		case "dingtalk":
+		case "qq":
 			return "zh";
 		default:
 			return "en";
@@ -126,6 +129,7 @@ export class ChannelCommandHandler implements ChannelHost {
 	/** `${kind}:${from}` → last inbound message id, so the reply can quote the
 	 *  message it actually answers (not merely the newest one in the chat). */
 	readonly #lastMessageIds = new Map<string, string>();
+	readonly #lastThreadIds = new Map<string, string>();
 	readonly #persist?: { load(): ChannelBindingSnapshot; save(snapshot: ChannelBindingSnapshot): void };
 
 	constructor(
@@ -143,8 +147,8 @@ export class ChannelCommandHandler implements ChannelHost {
 
 	/** Peers (channel + sender) bound to a session — the daemon pushes agent
 	 *  replies and stops the typing indicator for exactly these. */
-	peersFor(sessionId: string): { kind: string; from: string; messageId?: string }[] {
-		const peers: { kind: string; from: string; messageId?: string }[] = [];
+	peersFor(sessionId: string): { kind: string; from: string; messageId?: string; threadId?: string }[] {
+		const peers: { kind: string; from: string; messageId?: string; threadId?: string }[] = [];
 		for (const [key, sid] of this.#binding) {
 			if (sid !== sessionId) continue;
 			const sep = key.indexOf(":");
@@ -152,6 +156,7 @@ export class ChannelCommandHandler implements ChannelHost {
 				kind: key.slice(0, sep),
 				from: key.slice(sep + 1),
 				messageId: this.#lastMessageIds.get(key),
+				threadId: this.#lastThreadIds.get(key),
 			});
 		}
 		return peers;
@@ -165,6 +170,7 @@ export class ChannelCommandHandler implements ChannelHost {
 			if (sid === sessionId) {
 				this.#binding.delete(key);
 				this.#lastMessageIds.delete(key);
+				this.#lastThreadIds.delete(key);
 				changed = true;
 			}
 		}
@@ -180,13 +186,15 @@ export class ChannelCommandHandler implements ChannelHost {
 		from: string,
 		text: string,
 		images?: { data: string; mimeType: string }[],
-		meta?: { messageId?: string },
+		meta?: { messageId?: string; threadId?: string },
 	): Promise<void> {
 		const m = MESSAGES[langOf(kind)];
 		const reply = (target: string, body: string): Promise<void> => this.#replyFn(kind, target, body);
 		const say = (body: string): Promise<void> => reply(from, body);
 		const peerKey = `${kind}:${from}`;
 		if (meta?.messageId) this.#lastMessageIds.set(peerKey, meta.messageId);
+		if (meta?.threadId) this.#lastThreadIds.set(peerKey, meta.threadId);
+		else this.#lastThreadIds.delete(peerKey);
 		const trimmed = text.trim();
 		if (!trimmed && (!images || images.length === 0)) return;
 		if (trimmed.startsWith("/")) {

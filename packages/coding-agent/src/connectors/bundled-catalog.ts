@@ -565,12 +565,13 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 		name: "飞书",
 		category: "business",
 		verified: "oauth",
-		docsUrl: "https://open.feishu.cn/document/mcp_open_tools/developers-call-remote-mcp-server",
-		description: "Docs, messages, and people in Feishu.",
-		descriptionZh: "飞书的云文档、消息与成员。",
+		docsUrl: "https://open.feishu.cn/document/mcp_open_tools/end-user-call-remote-mcp-server",
+		description: "Deprecated remote MCP for Feishu docs, messages, and people.",
+		descriptionZh: "已弃用的飞书远程 MCP，覆盖云文档、消息与成员。",
 		details:
-			"Cloud documents, messages and people in Feishu, through the vendor's own remote server. Sign-in registers a client automatically, so nothing has to be created in the Feishu console first.",
-		detailsZh: "通过飞书自己的远程服务访问云文档、消息与成员。登录时自动注册客户端，不需要先去飞书后台创建应用。",
+			"Feishu marks this remote MCP flow deprecated. Prefer the 飞书 (CLI) connector, which uses the official lark-cli device-flow sign-in. This row stays so an already-enabled remote MCP connection keeps working.",
+		detailsZh:
+			"飞书已将这条远程 MCP 标为弃用。请改用「飞书 (CLI)」：走官方 lark-cli 设备授权。本行保留，已启用的远程 MCP 连接仍可继续使用。",
 		examples: ["Search our docs for the onboarding checklist", "What did the team say in this group last week?"],
 		examplesZh: ["在文档里搜一下入职清单", "上周这个群里团队说了什么？"],
 		...oauth("https://mcp.feishu.cn/mcp"),
@@ -583,24 +584,19 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 		examplesZh: ["在 Lark 文档里搜一下入职清单"],
 		verified: "oauth",
 		docsUrl: "https://open.larksuite.com/document/mcp_open_tools/developers-call-remote-mcp-server",
-		description: "Docs, messages, and people in Lark.",
-		descriptionZh: "Lark 的云文档、消息与成员。",
+		description: "Deprecated remote MCP for Lark docs, messages, and people.",
+		descriptionZh: "已弃用的 Lark 远程 MCP，覆盖云文档、消息与成员。",
 		details:
-			"Cloud documents, messages and people in Lark, the international edition. The flow is the same as Feishu's, on the larksuite.com domain.",
-		detailsZh: "Lark 国际版的云文档、消息与成员。流程与飞书相同，走 larksuite.com 域名。",
+			"Lark marks this remote MCP flow deprecated. Prefer the Lark (CLI) connector, which uses the official lark-cli on the larksuite.com domain. This row stays so an already-enabled remote MCP connection keeps working.",
+		detailsZh:
+			"Lark 已将这条远程 MCP 标为弃用。请改用「Lark (CLI)」：走官方 lark-cli，域名是 larksuite.com。本行保留，已启用的远程 MCP 连接仍可继续使用。",
 		...oauth("https://mcp.larksuite.com/mcp"),
 	},
 	{
-		// The CLI-shaped sibling of the `feishu` remote row above: same vendor,
-		// different surface. The remote row stays for browser OAuth; this one
-		// installs the vendor-pinned lark-cli and drives its app-link + device
-		// sign-in through the managed CLI account service. The two rows coexist
-		// on purpose (kind distinguishes them in the UI) until the remote row's
-		// usage says it can retire.
 		id: "feishu-cli",
 		name: "飞书 (CLI)",
 		category: "business",
-		docsUrl: "https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/",
+		docsUrl: "https://github.com/larksuite/cli",
 		description: "Docs, messages, and people in Feishu, via the official lark-cli.",
 		descriptionZh: "通过官方 lark-cli 访问飞书的云文档、消息与成员。",
 		details:
@@ -612,6 +608,33 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 			"What did the team say in this group last week?",
 		],
 		examplesZh: ["在飞书文档里搜一下入职清单", "上周这个群里团队说了什么？"],
+		cli: {
+			versionCheck: { command: "lark-cli --version", minVersion: "1.0.0" },
+			account: {
+				packageName: "@larksuite/cli",
+				version: "1.0.101",
+				installScript: "scripts/install.js",
+				link: ["config", "init", "--new"],
+				signIn: ["auth", "login", "--json"],
+				signOut: ["auth", "logout", "--json"],
+				check: ["auth", "status", "--verify", "--json"],
+				allowedLinkHosts: ["feishu.cn", "larksuite.com"],
+			},
+		},
+	},
+	{
+		id: "lark-cli",
+		name: "Lark (CLI)",
+		category: "business",
+		docsUrl: "https://github.com/larksuite/cli",
+		description: "Docs, messages, and people in Lark, via the official lark-cli.",
+		descriptionZh: "通过官方 lark-cli 访问 Lark 的云文档、消息与成员。",
+		details:
+			"Lark through the vendor's own lark-cli, installed pinned into an isolated prefix. Linking creates/selects an app in the browser; sign-in is a device grant; credentials stay in lark-cli's own config, shared with your terminal.",
+		detailsZh:
+			"通过官方 lark-cli 访问 Lark：CLI 固定版本装进隔离目录，绑定应用走浏览器链接页，登录走设备授权，凭据留在 lark-cli 自身配置里，与终端共用同一份。",
+		examples: ["Search Lark docs for the onboarding checklist"],
+		examplesZh: ["在 Lark 文档里搜一下入职清单"],
 		cli: {
 			versionCheck: { command: "lark-cli --version", minVersion: "1.0.0" },
 			account: {

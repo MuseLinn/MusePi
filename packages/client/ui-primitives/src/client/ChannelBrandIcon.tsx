@@ -82,6 +82,45 @@ export function ChannelBrandIcon({ kind, size = "md", className }: ChannelBrandI
 					</svg>
 				</span>
 			);
+		case "slack":
+			return (
+				<span className={baseClass} aria-hidden="true">
+					<svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none">
+						<path d="M9.1 3.5a1.85 1.85 0 0 0 0 3.7h1.85V5.35A1.85 1.85 0 0 0 9.1 3.5Z" fill="#E01E5A" />
+						<path d="M9.1 8.2H5.35A1.85 1.85 0 1 0 5.35 11.9H9.1A1.85 1.85 0 0 0 9.1 8.2Z" fill="#E01E5A" />
+						<path d="M20.5 9.1a1.85 1.85 0 0 0-3.7 0v1.85h1.85A1.85 1.85 0 0 0 20.5 9.1Z" fill="#36C5F0" />
+						<path d="M15.8 9.1V5.35A1.85 1.85 0 1 0 12.1 5.35V9.1A1.85 1.85 0 0 0 15.8 9.1Z" fill="#36C5F0" />
+						<path d="M14.9 20.5a1.85 1.85 0 0 0 0-3.7H13.05v1.85A1.85 1.85 0 0 0 14.9 20.5Z" fill="#2EB67D" />
+						<path d="M14.9 15.8h3.75A1.85 1.85 0 1 0 18.65 12.1H14.9A1.85 1.85 0 0 0 14.9 15.8Z" fill="#2EB67D" />
+						<path d="M3.5 14.9a1.85 1.85 0 0 0 3.7 0V13.05H5.35A1.85 1.85 0 0 0 3.5 14.9Z" fill="#ECB22E" />
+						<path d="M8.2 14.9v3.75A1.85 1.85 0 1 0 11.9 18.65V14.9A1.85 1.85 0 0 0 8.2 14.9Z" fill="#ECB22E" />
+					</svg>
+				</span>
+			);
+		case "wecom":
+			return (
+				<span className={baseClass} aria-hidden="true">
+					<svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="#FFFFFF">
+						<path d="M8.2 6.2c-3.1 0-5.6 2.1-5.6 4.7 0 1.5.8 2.8 2.1 3.7l-.5 1.8 2-.1c.6.2 1.3.3 2 .3 3.1 0 5.6-2.1 5.6-4.7S11.3 6.2 8.2 6.2Zm8.3 3.3c-.3 0-.6 0-.9.1 1.5 1 2.4 2.5 2.4 4.2 0 2.9-2.8 5.2-6.2 5.2-.4 0-.8 0-1.2-.1l.3 1.3 1.8-.9c.5.1 1 .2 1.5.2 3.1 0 5.6-2.1 5.6-4.7s-2.5-4.7-5.6-4.7c-.2 0-.4 0-.7.1.9-.4 2-.7 3-.7Z" />
+					</svg>
+				</span>
+			);
+		case "dingtalk":
+			return (
+				<span className={baseClass} aria-hidden="true">
+					<svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="#FFFFFF">
+						<path d="M12.2 3.4 4.6 7.1c-.5.2-.6.9-.2 1.3l6.3 5.2-2.2 6.4c-.2.6.5 1.1 1 .7l9.7-7.3c.5-.4.4-1.2-.2-1.4l-4.3-1.5 2.3-5.6c.3-.7-.5-1.3-1.1-.9Z" />
+					</svg>
+				</span>
+			);
+		case "qq":
+			return (
+				<span className={baseClass} aria-hidden="true">
+					<svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="#FFFFFF">
+						<path d="M12 3.4c-2.7 0-4.8 2.4-4.8 5.4 0 .7.1 1.4.4 2-.9.6-1.6 1.6-1.8 2.8-.7.3-1.2.9-1.2 1.6 0 .6.4 1.1 1 1.3.3 1.6 1.5 2.9 3.1 3.5-.2.5-.3 1-.3 1.5 0 .6.4 1.1 1 1.1h5.2c.6 0 1-.5 1-1.1 0-.5-.1-1-.3-1.5 1.6-.6 2.8-1.9 3.1-3.5.6-.2 1-.7 1-1.3 0-.7-.5-1.3-1.2-1.6-.2-1.2-.9-2.2-1.8-2.8.3-.6.4-1.3.4-2 0-3-2.1-5.4-4.8-5.4Z" />
+					</svg>
+				</span>
+			);
 		case "huawei-today":
 			return (
 				<span className={baseClass} aria-hidden="true">

@@ -45,6 +45,20 @@ export const BUILTIN_PLUGINS: PluginDescriptor[] = [
 	{ kind: "feishu", label: "Feishu", description: "Long-connection bot — text/images/files", origin: "builtin" },
 	{ kind: "lark", label: "Lark", description: "International Feishu (open.larksuite.com)", origin: "builtin" },
 	{ kind: "huawei-today", label: "Huawei Today", description: "负一屏 task-result push", origin: "builtin" },
+	{ kind: "slack", label: "Slack", description: "Socket Mode bot — threads and streaming replies", origin: "builtin" },
+	{
+		kind: "wecom",
+		label: "WeCom",
+		description: "智能机器人 long-connection — no public callback URL",
+		origin: "builtin",
+	},
+	{
+		kind: "dingtalk",
+		label: "DingTalk",
+		description: "Stream Mode robot — session webhook replies",
+		origin: "builtin",
+	},
+	{ kind: "qq", label: "QQ", description: "Official Bot API v2 gateway — C2C and group @", origin: "builtin" },
 ];
 
 /** Scan a plugin directory for channel plugin modules (.ts/.js, default export).

@@ -28,6 +28,10 @@ const CHANNEL_NAMES: Record<string, string> = {
 	telegram: "Telegram",
 	discord: "Discord",
 	"huawei-today": "Huawei Today",
+	slack: "Slack",
+	wecom: "WeCom",
+	dingtalk: "DingTalk",
+	qq: "QQ",
 };
 
 function channelQrSrc(raw: string): string {
@@ -52,7 +56,7 @@ function channelQrSrc(raw: string): string {
 /**
  * Per-bot IM channel binding surface inside BotManagePane.
  *
- * Feishu, Lark, Telegram, Discord, WeChat and Huawei Today belong to a bot role
+ * Feishu, Lark, Telegram, Discord, WeChat, Slack, WeCom, DingTalk, QQ and Huawei Today belong to a bot role
  * (persona, memory, tools, permissions) rather than to a raw workspace tunnel.
  * Connecting or configuring a channel here writes `botId` on the daemon channel
  * entry so inbound messages route directly to this bot's session.
@@ -111,12 +115,31 @@ export function BotChannelsPane({
 			{ key: "appId", label: t("App ID"), secret: false },
 			{ key: "appSecret", label: t("App Secret"), secret: true },
 		],
-		wechat: [{ key: "token", label: t("Token (optional — QR login if empty)"), secret: true, optional: true }],
+		wechat: [
+			{ key: "token", label: t("Token (optional — QR login if empty)"), secret: true, optional: true },
+			{ key: "verifyCode", label: t("Phone PIN (when WeChat asks)"), secret: false, optional: true },
+		],
 		telegram: [{ key: "token", label: t("Bot token (from @BotFather)"), secret: true }],
 		discord: [{ key: "token", label: t("Bot token"), secret: true }],
 		"huawei-today": [
 			{ key: "apiKey", label: t("PERSONAL-API-KEY"), secret: true },
 			{ key: "uid", label: t("PERSONAL-UID"), secret: false },
+		],
+		slack: [
+			{ key: "botToken", label: t("Bot token (xoxb-)"), secret: true },
+			{ key: "appToken", label: t("App-level token (xapp-)"), secret: true },
+		],
+		wecom: [
+			{ key: "botId", label: t("Bot ID"), secret: false },
+			{ key: "secret", label: t("Secret"), secret: true },
+		],
+		dingtalk: [
+			{ key: "clientId", label: t("Client ID / AppKey"), secret: false },
+			{ key: "clientSecret", label: t("Client Secret"), secret: true },
+		],
+		qq: [
+			{ key: "appId", label: t("App ID"), secret: false },
+			{ key: "clientSecret", label: t("Client Secret"), secret: true },
 		],
 	};
 

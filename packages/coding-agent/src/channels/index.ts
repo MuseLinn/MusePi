@@ -1,8 +1,12 @@
+export { DingtalkChannel } from "./dingtalk";
 export { DiscordChannel } from "./discord";
 export { FeishuChannel } from "./feishu";
 export { type ChannelBindingSnapshot, ChannelCommandHandler, type ChannelOps, channelFailureText } from "./handler";
 export { HuaweiTodayChannel } from "./huawei-today";
+export { QqChannel } from "./qq";
 export { ChannelRegistry } from "./registry";
+export { SlackChannel } from "./slack";
 export { TelegramChannel } from "./telegram";
 export * from "./types";
 export { WechatChannel } from "./wechat";
+export { WecomChannel } from "./wecom";
