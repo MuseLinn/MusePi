@@ -40,9 +40,15 @@ import {
 	GitPullRequest as GitPullRequestIconData,
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FeedbackActionButton } from "../../components/FeedbackActionButton";
+
+function trackPrRowPointer(event: ReactPointerEvent<HTMLElement>): void {
+	const rect = event.currentTarget.getBoundingClientRect();
+	event.currentTarget.style.setProperty("--pr-row-x", `${event.clientX - rect.left}px`);
+	event.currentTarget.style.setProperty("--pr-row-y", `${event.clientY - rect.top}px`);
+}
 
 function isMusepiBotLogin(login?: string): boolean {
 	const normalized = (login ?? "").trim().toLowerCase();
@@ -152,7 +158,10 @@ function MusepiDispatchBar({
 	return (
 		<div className="space-y-2 py-2">
 			<div className="flex flex-wrap items-center gap-1.5">
-				<span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-text-muted)]">
+				<span
+					className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-text-muted)]"
+					title={t("general.prMusepiQuickBarHint")}
+				>
 					<Icon name="sparkling" className="h-3 w-3 text-[var(--accent)]" />
 					<span>{t("general.prMusepiQuickBar")}</span>
 				</span>
@@ -177,7 +186,7 @@ function MusepiDispatchBar({
 			<Reveal open={setupPrompt !== null}>
 				{setupPrompt && (
 					<div
-						className="space-y-2 border border-[color-mix(in_oklab,var(--accent)_35%,var(--border))] bg-[color-mix(in_oklab,var(--accent)_7%,transparent)] p-3 text-xs"
+						className="gui-edge-glow space-y-2 border border-[color-mix(in_oklab,var(--accent)_35%,var(--border))] bg-[color-mix(in_oklab,var(--accent)_7%,transparent)] p-3 text-xs"
 						style={{ borderRadius: "var(--radius-md)" }}
 					>
 						<div className="font-medium text-[var(--fg)]">{t("general.prMusepiSetupTitle")}</div>
@@ -1240,7 +1249,7 @@ function AiSummaryCard({
 			.finally(() => setLoading(false));
 	};
 	return (
-		<section className="gui-pr-ai-summary">
+		<section className="gui-pr-ai-summary gui-edge-glow">
 			<div className="gui-pr-ai-summary-head">
 				<Icon name="ai-generate-2" className="h-3.5 w-3.5 flex-none" />
 				<span>{t("pr ai summary")}</span>
@@ -1621,7 +1630,7 @@ function PrDetail({
 						number={detail.number}
 						rollup={detail.statusCheckRollup}
 					/>
-					<section className="gui-pr-body-card">
+					<section className="gui-pr-body-card gui-edge-glow">
 						<div className="gui-pr-body-head">
 							<span className="gui-pr-avatar" aria-hidden="true">
 								{(detail.author?.login ?? "?").slice(0, 1).toUpperCase()}
@@ -1650,12 +1659,16 @@ function PrDetail({
 					<MetaSection title={t("pr ai review")}>
 						<button
 							type="button"
-							className="gui-pane-action !w-auto px-2"
+							className="gui-pane-action gui-edge-glow !w-auto px-2"
+							title={t("general.prLocalReviewHint")}
 							onClick={() => askAgentToReview(detail)}
 						>
 							<Icon name="chat-1" className="h-3.5 w-3.5" />
 							<span>{t("pr ai review action")}</span>
 						</button>
+						<p className="mt-1 text-[11px] leading-snug text-[var(--color-text-faint)]">
+							{t("general.prLocalReviewHint")}
+						</p>
 					</MetaSection>
 					<MetaSection title={t("pr reviewers")}>
 						{detail.reviewers.length > 0 ? (
@@ -2668,7 +2681,7 @@ function PrPane({
 								<>
 									<button
 										type="button"
-										className="gui-pr-create-toggle"
+										className="gui-pr-create-toggle gui-edge-glow"
 										aria-expanded={createOpen}
 										onClick={toggleCreate}
 									>
@@ -2726,6 +2739,7 @@ function PrPane({
 									type="button"
 									className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(pr) ? " gui-changes-row--active" : ""}${selected.has(keyOf(pr)) ? " gui-pr-list-row--checked" : ""}`}
 									onClick={() => pickPr(pr)}
+									onPointerMove={trackPrRowPointer}
 								>
 									<span
 										role="checkbox"
@@ -3049,7 +3063,7 @@ function IssueDetail({
 						number={detail.number}
 						stamp={detail.updatedAt ?? detail.createdAt ?? ""}
 					/>
-					<section className="gui-pr-body-card">
+					<section className="gui-pr-body-card gui-edge-glow">
 						<div className="gui-pr-body-head">
 							<span className="gui-pr-avatar" aria-hidden="true">
 								{(detail.author?.login ?? "?").slice(0, 1).toUpperCase()}
@@ -3371,6 +3385,7 @@ function IssuesPane({
 									type="button"
 									className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(issue) ? " gui-changes-row--active" : ""}`}
 									onClick={() => pickIssue(issue)}
+									onPointerMove={trackPrRowPointer}
 								>
 									<span className="gui-pr-list-copy">
 										<span className="gui-pr-row-head">

@@ -31,9 +31,24 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { directoriesEqual, listProjects } from "@musepi/client-core/src/lib/workspace-projects";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
+import { type SeasonId, useSeasonalTouches } from "@musepi/client-ui-primitives/client";
+import { Flower2, Leaf, Snowflake, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { ALL_REPOS_SELECTION, PrCenter, type RepoPickerModel } from "./pr-center";
+
+const SEASON_META: Record<
+	SeasonId,
+	{
+		icon: typeof Snowflake;
+		labelKey: "general.seasonWinter" | "general.seasonSpring" | "general.seasonSummer" | "general.seasonAutumn";
+	}
+> = {
+	winter: { icon: Snowflake, labelKey: "general.seasonWinter" },
+	spring: { icon: Flower2, labelKey: "general.seasonSpring" },
+	summer: { icon: Sun, labelKey: "general.seasonSummer" },
+	autumn: { icon: Leaf, labelKey: "general.seasonAutumn" },
+};
 
 /** The board's own memory: which selection it was last left on. */
 const BOARD_PROJECT_KEY = "musepi-prboard-project";
@@ -104,6 +119,9 @@ function resolveSelection(
 }
 
 export function PrBoardPage({ rpc }: { rpc: RpcClient | null; onBack(): void }): ReactNode {
+	const seasonal = useSeasonalTouches();
+	const seasonBadge = seasonal.enabled ? SEASON_META[seasonal.activeSeason] : null;
+	const SeasonIcon = seasonBadge?.icon ?? null;
 	const [locals, setLocals] = useState<LocalProject[]>(() => knownProjects().map(dir => ({ dir, slug: null })));
 	const [remoteSlugs, setRemoteSlugs] = useState<string[]>([]);
 	const [picked, setPicked] = useState<string | null>(() => readBoardPick());
@@ -179,9 +197,26 @@ export function PrBoardPage({ rpc }: { rpc: RpcClient | null; onBack(): void }):
 	const aggregateRepos = selection === ALL_VALUE ? repos.map(repo => repo.slug) : null;
 
 	return (
-		<div className="flex h-full min-h-0 flex-col">
-			<WorkspacePageHeader icon="git-pull-request" title={t("pr board")} />
-			<div className="gui-prboard-body min-h-0 flex-1">
+		<div
+			className="gui-prboard-shell flex h-full min-h-0 flex-col"
+			data-season={seasonal.enabled ? seasonal.activeSeason : undefined}
+		>
+			<WorkspacePageHeader
+				icon="git-pull-request"
+				title={t("pr board")}
+				meta={
+					seasonBadge && SeasonIcon ? (
+						<span className="gui-prboard-season-pill" title={t(seasonBadge.labelKey)}>
+							<SeasonIcon className="h-3 w-3 flex-none" aria-hidden="true" />
+							<span>{t(seasonBadge.labelKey)}</span>
+						</span>
+					) : undefined
+				}
+			/>
+			<div
+				className="gui-prboard-body min-h-0 flex-1"
+				data-season={seasonal.enabled ? seasonal.activeSeason : undefined}
+			>
 				{rpc && selection !== null ? (
 					<PrCenter
 						rpc={rpc}

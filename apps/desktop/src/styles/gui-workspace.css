@@ -7951,7 +7951,73 @@ button.traj-error-note:hover {
 	font-size: 12.5px;
 }
 
+.gui-prboard-shell {
+	position: relative;
+}
+
+.gui-prboard-season-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border-radius: var(--radius-full, var(--radius-md));
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--gui-season-tint, var(--color-accent));
+	background: color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 12%, transparent);
+	border: 1px solid color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 28%, transparent);
+}
+
+.gui-prboard-shell[data-season="winter"],
+.gui-prboard-body[data-season="winter"] {
+	--gui-season-tint: #0284c7;
+	--gui-season-wash: rgba(125, 211, 252, 0.14);
+}
+
+[data-theme="dark"] .gui-prboard-shell[data-season="winter"],
+[data-theme="dark"] .gui-prboard-body[data-season="winter"] {
+	--gui-season-tint: #7dd3fc;
+	--gui-season-wash: rgba(125, 211, 252, 0.12);
+}
+
+.gui-prboard-shell[data-season="spring"],
+.gui-prboard-body[data-season="spring"] {
+	--gui-season-tint: #db2777;
+	--gui-season-wash: rgba(249, 168, 212, 0.16);
+}
+
+[data-theme="dark"] .gui-prboard-shell[data-season="spring"],
+[data-theme="dark"] .gui-prboard-body[data-season="spring"] {
+	--gui-season-tint: #f9a8d4;
+	--gui-season-wash: rgba(249, 168, 212, 0.12);
+}
+
+.gui-prboard-shell[data-season="summer"],
+.gui-prboard-body[data-season="summer"] {
+	--gui-season-tint: #059669;
+	--gui-season-wash: rgba(110, 231, 183, 0.14);
+}
+
+[data-theme="dark"] .gui-prboard-shell[data-season="summer"],
+[data-theme="dark"] .gui-prboard-body[data-season="summer"] {
+	--gui-season-tint: #6ee7b7;
+	--gui-season-wash: rgba(110, 231, 183, 0.11);
+}
+
+.gui-prboard-shell[data-season="autumn"],
+.gui-prboard-body[data-season="autumn"] {
+	--gui-season-tint: #c2410c;
+	--gui-season-wash: rgba(253, 186, 116, 0.16);
+}
+
+[data-theme="dark"] .gui-prboard-shell[data-season="autumn"],
+[data-theme="dark"] .gui-prboard-body[data-season="autumn"] {
+	--gui-season-tint: #fdba74;
+	--gui-season-wash: rgba(253, 186, 116, 0.12);
+}
+
 .gui-prboard-body {
+	position: relative;
 	width: 100%;
 	container-type: inline-size;
 	/* The page root never scrolls: the three columns own their scrolls. */
@@ -7960,6 +8026,80 @@ button.traj-error-note:hover {
 	/* The header owns the page inset; the body matches it instead of adding the
 	 * old `px-4` on top of a header that was already inset. */
 	padding: 0 var(--gui-page-inset) var(--gui-page-inset);
+}
+
+/* Whisper-quiet seasonal ambient wash & hairline along the top edge (filter rail stays crisp). */
+.gui-prboard-body[data-season]::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto 0;
+	height: 1px;
+	pointer-events: none;
+	z-index: 2;
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 45%, transparent) 38%,
+		color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 22%, transparent) 72%,
+		transparent 100%
+	);
+}
+
+.gui-prboard-body[data-season]::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	z-index: 0;
+	background:
+		radial-gradient(520px circle at 92% -6%, var(--gui-season-wash, transparent), transparent 68%),
+		radial-gradient(380px circle at 18% 106%, color-mix(in oklab, var(--gui-season-wash, transparent) 55%, transparent), transparent 72%);
+}
+
+.gui-prboard-body[data-season] > * {
+	position: relative;
+	z-index: 1;
+}
+
+/* Subtle pointer-light chase glow on PR list rows without colliding with ::before selection bar. */
+.gui-pr-list-row {
+	isolation: isolate;
+}
+
+.gui-pr-list-row::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	pointer-events: none;
+	z-index: 0;
+	opacity: 0;
+	transition: opacity 180ms ease;
+	background: radial-gradient(
+		220px circle at var(--pr-row-x, 50%) var(--pr-row-y, 50%),
+		color-mix(in oklab, var(--gui-season-tint, var(--color-accent)) 14%, transparent),
+		transparent 70%
+	);
+}
+
+.gui-pr-list-row:hover::after,
+.gui-pr-list-row:focus-visible::after {
+	opacity: 1;
+}
+
+.gui-pr-list-row > * {
+	position: relative;
+	z-index: 1;
+}
+
+.gui-motion-off .gui-pr-list-row::after {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-pr-list-row::after {
+		display: none;
+	}
 }
 
 /* 无工作区时的引导空态（曾经挂着一个永远的「加载中…」——这里没有任何

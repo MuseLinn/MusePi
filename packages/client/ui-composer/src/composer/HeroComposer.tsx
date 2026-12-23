@@ -807,14 +807,31 @@ export function HeroComposer({
 		});
 	}, [thinkingEfforts, thinkingModelDefault, presetThinkingLevel]);
 	const [tipKey] = useState<(typeof TIP_KEYS)[number]>(() => TIP_KEYS[Math.floor(Math.random() * TIP_KEYS.length)]!);
-	// Git branch selector: current branch +
-	// local branch list for the active project; hidden outside a repo.
+	// Git branch & worktree selector: current branch + local branches +
+	// linked worktrees for the active project; hidden outside a repo.
 	const [branchInfo, setBranchInfo] = useState<{ current: string | null; branches: string[] } | null>(null);
+	const [worktrees, setWorktrees] = useState<
+		Array<{ name: string; branch: string; path: string; head: string; prunable?: boolean }>
+	>([]);
 	const [branchOpen, setBranchOpen] = useState(false);
+	const [wtCreateOpen, setWtCreateOpen] = useState(false);
+	const [wtBranchDraft, setWtBranchDraft] = useState("");
+	const [creatingWorktree, setCreatingWorktree] = useState(false);
+	const [wtError, setWtError] = useState<string | null>(null);
+
+	useEffect(() => {
+		if (!branchOpen) {
+			setWtCreateOpen(false);
+			setWtError(null);
+		}
+	}, [branchOpen]);
+
+	const normalizeWtPath = (p: string): string => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
 	useEffect(() => {
 		if (!rpc || !project) {
 			setBranchInfo(null);
+			setWorktrees([]);
 			return;
 		}
 		let cancelled = false;
@@ -832,6 +849,22 @@ export function HeroComposer({
 				})
 				.catch(() => {
 					if (!cancelled) setBranchInfo(null);
+				});
+			void rpc
+				.request<{
+					worktrees?: Array<{ name: string; branch: string; path: string; head: string; prunable?: boolean }>;
+					error?: string;
+				}>("git.worktrees", { cwd: project })
+				.then(res => {
+					if (cancelled) return;
+					if (!res || "error" in res || !Array.isArray(res.worktrees)) {
+						setWorktrees([]);
+						return;
+					}
+					setWorktrees(res.worktrees.filter(entry => entry && typeof entry.path === "string" && !entry.prunable));
+				})
+				.catch(() => {
+					if (!cancelled) setWorktrees([]);
 				});
 		};
 		load();
@@ -865,6 +898,44 @@ export function HeroComposer({
 		},
 		[rpc, project, switchingBranch],
 	);
+	const createWorktree = useCallback(async (): Promise<void> => {
+		if (!rpc || !project || creatingWorktree) return;
+		setCreatingWorktree(true);
+		setWtError(null);
+		const branchName = wtBranchDraft.trim();
+		try {
+			const res = (await rpc.request("worktree.create", {
+				cwd: project,
+				...(branchName ? { branch: branchName } : {}),
+				createBranch: true,
+			})) as { path?: string; branch?: string; error?: string } | undefined;
+			if (!res || res.error || !res.path) {
+				setWtError(res?.error ?? t("general.requestFailed"));
+				return;
+			}
+			const createdPath = res.path;
+			const createdLabel = res.branch || projectName(createdPath);
+			setWtBranchDraft("");
+			setWtCreateOpen(false);
+			setBranchOpen(false);
+			onProject?.(createdPath);
+			window.dispatchEvent(new CustomEvent("musepi-gui-project-added", { detail: createdPath }));
+			window.dispatchEvent(
+				new CustomEvent("musepi-gui-toast", {
+					detail: { text: t("general.gitWorktreeCreated", { name: createdLabel }), kind: "success" },
+				}),
+			);
+		} catch (err) {
+			setWtError(err instanceof Error ? err.message : t("general.requestFailed"));
+		} finally {
+			setCreatingWorktree(false);
+		}
+	}, [rpc, project, creatingWorktree, wtBranchDraft, onProject]);
+	const currentWtIndex =
+		project && worktrees.length > 0
+			? worktrees.findIndex(w => normalizeWtPath(w.path) === normalizeWtPath(project))
+			: -1;
+	const inLinkedWorktree = worktrees.length > 1 && currentWtIndex > 0;
 	// Draft suggestions: user-curated
 	// via 设置 → 预设提示词 (lib/suggestions — localStorage + change event);
 	// builtins fall back to the i18n-keyed defaults. Collapsed shows the
@@ -1724,32 +1795,120 @@ export function HeroComposer({
 						className="gui-project-chip"
 						onClick={() => setBranchOpen(v => !v)}
 						aria-label={t("general.gitBranch")}
-						title={t("general.gitBranch")}
+						title={
+							inLinkedWorktree && project
+								? t("general.gitWorktreeCurrentTooltip", { path: project })
+								: t("general.gitBranch")
+						}
 					>
-						<Icon name="git-branch" className="h-3.5 w-3.5" />
+						<Icon name={inLinkedWorktree ? "git-fork" : "git-branch"} className="h-3.5 w-3.5" />
 						<span className="max-w-[160px] truncate">{branchInfo.current ?? "—"}</span>
 						<Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />
 					</button>
 					{renderBranchMenu(
-						branchInfo.branches.map(b => (
+						<>
+							{worktrees.length > 1 && (
+								<>
+									<div className="px-2.5 pt-1 pb-0.5 text-[10.5px] font-medium text-[var(--color-text-faint)]">
+										{t("general.gitWorktreeSection")}
+									</div>
+									{worktrees.map((wt, idx) => {
+										const active = project ? normalizeWtPath(wt.path) === normalizeWtPath(project) : false;
+										const label = wt.branch || wt.name;
+										const kind = idx === 0 ? t("general.gitWorktreeMain") : t("general.gitWorktreeLinked");
+										return (
+											<button
+												key={wt.path}
+												type="button"
+												className={`gui-view-opt${active ? " gui-view-opt--active" : ""}`}
+												title={wt.path}
+												onClick={() => {
+													setBranchOpen(false);
+													if (!active) onProject?.(wt.path);
+												}}
+											>
+												<Icon
+													name={idx === 0 ? "folder" : "git-fork"}
+													className="h-3.5 w-3.5 flex-shrink-0"
+												/>
+												<span className="min-w-0 flex-1 truncate">{label}</span>
+												<span className="text-[10.5px] text-[var(--color-text-faint)]">{kind}</span>
+												{active && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
+											</button>
+										);
+									})}
+									<div className="my-1 border-t border-[var(--color-border)]" />
+								</>
+							)}
 							<button
-								key={b}
 								type="button"
-								className={`gui-view-opt${b === branchInfo.current ? " gui-view-opt--active" : ""}`}
-								disabled={switchingBranch}
+								className="gui-view-opt"
+								aria-expanded={wtCreateOpen}
 								onClick={() => {
-									if (b === branchInfo.current) {
-										setBranchOpen(false);
-										return;
-									}
-									void switchBranch(b);
+									setWtError(null);
+									setWtCreateOpen(v => !v);
 								}}
 							>
-								<Icon name="git-branch" className="h-3.5 w-3.5" />
-								<span className="min-w-0 flex-1 truncate">{b}</span>
-								{b === branchInfo.current && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
+								<Icon name="git-fork" className="h-3.5 w-3.5 flex-shrink-0" />
+								<span className="min-w-0 flex-1 truncate">{t("general.gitWorktreeNew")}</span>
+								<Icon name={wtCreateOpen ? "arrow-up-s" : "add"} className="h-3 w-3 opacity-60" />
 							</button>
-						)),
+							<Reveal open={wtCreateOpen}>
+								<div className="space-y-1.5 px-2.5 pb-2 pt-1">
+									<input
+										type="text"
+										value={wtBranchDraft}
+										disabled={creatingWorktree}
+										placeholder={t("general.gitWorktreeBranchPlaceholder")}
+										className="w-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-[12px] text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
+										style={{ borderRadius: "var(--radius-md)" }}
+										onChange={e => {
+											setWtBranchDraft(e.target.value);
+											if (wtError) setWtError(null);
+										}}
+										onKeyDown={e => {
+											if (e.key === "Enter") {
+												e.preventDefault();
+												void createWorktree();
+											}
+										}}
+									/>
+									{wtError && <div className="text-[11px] text-[var(--color-danger,#f87171)]">{wtError}</div>}
+									<button
+										type="button"
+										disabled={creatingWorktree}
+										className="w-full bg-[var(--color-accent)] px-2 py-1 text-[11.5px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+										style={{ borderRadius: "var(--radius-md)" }}
+										onClick={() => void createWorktree()}
+									>
+										{creatingWorktree ? t("settings.loading") : t("general.gitWorktreeCreateAction")}
+									</button>
+								</div>
+							</Reveal>
+							<div className="my-1 border-t border-[var(--color-border)]" />
+							<div className="px-2.5 pt-0.5 pb-0.5 text-[10.5px] font-medium text-[var(--color-text-faint)]">
+								{t("general.gitWorktreeBranchesSection")}
+							</div>
+							{branchInfo.branches.map(b => (
+								<button
+									key={b}
+									type="button"
+									className={`gui-view-opt${b === branchInfo.current ? " gui-view-opt--active" : ""}`}
+									disabled={switchingBranch}
+									onClick={() => {
+										if (b === branchInfo.current) {
+											setBranchOpen(false);
+											return;
+										}
+										void switchBranch(b);
+									}}
+								>
+									<Icon name="git-branch" className="h-3.5 w-3.5" />
+									<span className="min-w-0 flex-1 truncate">{b}</span>
+									{b === branchInfo.current && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
+								</button>
+							))}
+						</>,
 					)}
 				</div>
 			)}
