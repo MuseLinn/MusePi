@@ -26,7 +26,8 @@
  * destination and a floating bar would only cover the transcript.
  */
 
-import { isMobileShell } from "./capacitor";
+import type { ClientSurfaceDisplayContext } from "@musepi/pi-wire";
+import { isHarmonyShell, isMobileShell, isNativeShell } from "./capacitor";
 
 /**
  * No hovering capability — the honest finger-first signal.
@@ -189,4 +190,54 @@ export function subscribeSurfaceChange(listener: () => void): () => void {
 		window.removeEventListener("resize", listener);
 		window.removeEventListener("orientationchange", listener);
 	};
+}
+
+function detectDesktopPlatform(): string | undefined {
+	if (typeof navigator === "undefined") return undefined;
+	const raw = `${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`.toLowerCase();
+	if (raw.includes("win")) return "Windows";
+	if (raw.includes("mac")) return "macOS";
+	if (raw.includes("linux")) return "Linux";
+	return undefined;
+}
+
+function detectMobilePlatform(): string | undefined {
+	if (typeof navigator === "undefined") return undefined;
+	const ua = (navigator.userAgent ?? "").toLowerCase();
+	if (ua.includes("iphone") || ua.includes("ipad") || ua.includes("ipod") || ua.includes("ios")) return "iOS";
+	if (ua.includes("android")) return "Android";
+	return undefined;
+}
+
+/** Detect the first-party client surface for lightweight per-turn model provenance. */
+export function detectClientSurface(): ClientSurfaceDisplayContext {
+	if (isHarmonyShell()) {
+		return { kind: "client-surface", surface: "harmony", platform: "HarmonyOS" };
+	}
+	if (isNativeShell()) {
+		const platform = detectMobilePlatform();
+		return { kind: "client-surface", surface: "mobile", ...(platform ? { platform } : {}) };
+	}
+	if (typeof window !== "undefined" && "electronAPI" in window) {
+		let isMini = false;
+		try {
+			isMini =
+				new URLSearchParams(window.location.search).get("mini") === "1" ||
+				(typeof document !== "undefined" && document.querySelector(".gui-mini-chat") !== null);
+		} catch {
+			isMini = false;
+		}
+		const platform = detectDesktopPlatform();
+		return {
+			kind: "client-surface",
+			surface: isMini ? "mini-chat" : "desktop",
+			...(platform ? { platform } : {}),
+		};
+	}
+	if (isMobileSurface()) {
+		const platform = detectMobilePlatform();
+		return { kind: "client-surface", surface: "mobile", ...(platform ? { platform } : {}) };
+	}
+	const platform = detectDesktopPlatform();
+	return { kind: "client-surface", surface: "web", ...(platform ? { platform } : {}) };
 }

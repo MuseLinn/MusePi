@@ -28,6 +28,12 @@ export { ChannelRegistry } from "./registry";
 export { SlackChannel } from "./slack";
 export { ChannelStreamBridge, type StreamPeer, type StreamPeerProvider, type StreamTransport } from "./stream-bridge";
 export { TelegramChannel } from "./telegram";
+export {
+	type ChannelReplyTarget,
+	ChannelTurnRouter,
+	extractImChannelTargetsFromMessages,
+	peerKeyOfTarget,
+} from "./turn-routing";
 export * from "./types";
 export { WechatChannel } from "./wechat";
 export { WecomChannel } from "./wecom";

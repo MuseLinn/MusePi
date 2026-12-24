@@ -10320,30 +10320,6 @@ body.gui-resizing {
 	animation: none !important;
 }
 
-/* Companion (pet) avatar preset inside the agent-avatar slot. The slot's
- * size arrives as `--gui-pet-size` from the call site (20 toolbar/header,
- * 64 chat) because it is a semantic size, not a stylesheet constant — but
- * the BOX itself is owned here, not by an inline width: the transcript grid
- * reserves a 40px gutter for the avatar, so a stray inline 64px would
- * overflow the column the layout set aside for it. Height leads (the slot
- * is a fixed-size avatar, so the ball must fit inside it) and the width
- * follows from the SVG's own ratio. */
-.gui-avatar-pet {
-	display: inline-block;
-	vertical-align: top;
-	height: var(--gui-pet-size, 20px);
-	width: auto;
-	/* Click-to-react (2026-09-20): poking the avatar plays a transient
-	 * reaction; the cursor is the affordance. */
-	cursor: pointer;
-}
-
-.gui-avatar-pet > .gui-pet {
-	--gui-pet-height: var(--gui-pet-size, 20px);
-	width: auto;
-	height: var(--gui-pet-size, 20px);
-}
-
 .gui-avatar-opt {
 	display: inline-flex;
 	align-items: center;

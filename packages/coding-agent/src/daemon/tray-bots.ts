@@ -34,6 +34,12 @@ export interface TrayBotRow {
 	 *  renderer with the same face grammar the bot lane uses. */
 	avatar?: string;
 	color?: string;
+	/** Look overrides carried through so the tray draws the exact same face
+	 *  as the bot lane (ink colour, companion material, pinned mood, photo). */
+	mascotFaceColor?: "white" | "black";
+	material?: "fluffy" | "matte" | "metallic";
+	defaultMood?: string;
+	photoSrc?: string;
 	/** Most recent activity across the bot's sessions, ISO. */
 	updatedAt?: string;
 }
@@ -45,6 +51,10 @@ export interface TrayBotIdentityFact {
 	title?: string;
 	avatar?: string;
 	color?: string;
+	mascotFaceColor?: "white" | "black";
+	material?: "fluffy" | "matte" | "metallic";
+	defaultMood?: string;
+	photoSrc?: string;
 	main?: boolean;
 	hidden?: boolean;
 	currentSessionId?: string;
@@ -123,6 +133,10 @@ export function projectTrayBots(facts: TrayBotFacts): TrayBotRow[] {
 			...(current ? { sessionId: current.sessionId } : {}),
 			...(bot.avatar ? { avatar: bot.avatar } : {}),
 			...(bot.color ? { color: bot.color } : {}),
+			...(bot.mascotFaceColor ? { mascotFaceColor: bot.mascotFaceColor } : {}),
+			...(bot.material ? { material: bot.material } : {}),
+			...(bot.defaultMood ? { defaultMood: bot.defaultMood } : {}),
+			...(bot.photoSrc ? { photoSrc: bot.photoSrc } : {}),
 			...(lastAt > 0 ? { updatedAt: new Date(lastAt).toISOString() } : {}),
 			lastAt,
 			main: bot.main === true,

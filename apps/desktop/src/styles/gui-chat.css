@@ -10339,28 +10339,6 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	color: var(--color-text);
 }
 
-/* Idle orb cycling (AgentAvatar): stacked frames crossfade 500ms. */
-.gui-agent-avatar-cycle {
-	position: relative;
-	display: inline-block;
-}
-
-.gui-agent-avatar-cycle > .gui-agent-avatar-frame:first-child {
-	position: relative;
-}
-
-.gui-agent-avatar-frame {
-	position: absolute;
-	inset: 0;
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity 500ms ease;
-}
-
-.gui-agent-avatar-frame--active {
-	opacity: 1;
-}
-
 /* ── Round 4: provider multi-credential logout dropdown ────────────── */
 .gui-creds-menu {
 	position: absolute;

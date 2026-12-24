@@ -1090,7 +1090,10 @@ export function UserText({
 /** The display-context kinds that render as a card above the message body.
  *  `bot-message` is excluded: it renders as the received marker capsule,
  *  never as a quote card. */
-type DisplayContextCardKind = Exclude<DisplayContext, { kind: "attachment-ref" | "bot-message" | "im-channel" }>;
+type DisplayContextCardKind = Exclude<
+	DisplayContext,
+	{ kind: "attachment-ref" | "bot-message" | "im-channel" | "client-surface" }
+>;
 
 function DisplayContextCard({
 	context,
@@ -1202,7 +1205,10 @@ export function UserMsgContent({
 	const cards = contexts
 		.filter(
 			(context): context is DisplayContextCardKind =>
-				context.kind !== "attachment-ref" && context.kind !== "bot-message" && context.kind !== "im-channel",
+				context.kind !== "attachment-ref" &&
+				context.kind !== "bot-message" &&
+				context.kind !== "im-channel" &&
+				context.kind !== "client-surface",
 		)
 		.map((context, index) => (
 			<DisplayContextCard key={`${context.kind}-${index}`} context={context} onJumpToMessage={onJumpToMessage} />

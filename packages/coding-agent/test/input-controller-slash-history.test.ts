@@ -139,7 +139,10 @@ describe("input controller — slash command history (#3148)", () => {
 
 		await editor.onSubmit?.("/id");
 
-		expect(prompt).toHaveBeenCalledWith("/id", { images: [image] });
+		expect(prompt).toHaveBeenCalledWith("/id", {
+			images: [image],
+			displayContext: { kind: "client-surface", surface: "tui" },
+		});
 		expect(addToHistory).toHaveBeenCalledWith("/id");
 		expect(onInputCallback).not.toHaveBeenCalled();
 		expect(editor.pendingImages).toEqual([]);

@@ -397,9 +397,71 @@
  * 这些规则在 18:41 提交之后、误截断之前新增;内容来自 dist CSS(压缩),
  * 选择器与声明与构建时完全一致,仅重排为多行格式。 */
 
-.gui-agent-avatar-cycle>.gui-agent-avatar-frame:first-child
-{
-	position:relative;
+/* Shared AgentAvatar rendering rules (single source of truth for main
+ * window, pet window, and tray menu). */
+
+/* Companion (pet) avatar preset inside the agent-avatar slot. The slot's
+ * size arrives as `--gui-pet-size` from the call site (20 toolbar/header,
+ * 64 chat) because it is a semantic size, not a stylesheet constant — but
+ * the BOX itself is owned here, not by an inline width: the transcript grid
+ * reserves a 40px gutter for the avatar, so a stray inline 64px would
+ * overflow the column the layout set aside for it. Height leads (the slot
+ * is a fixed-size avatar, so the ball must fit inside it) and the width
+ * follows from the SVG's own ratio. */
+.gui-avatar-pet {
+	display: inline-block;
+	vertical-align: top;
+	height: var(--gui-pet-size, 20px);
+	width: auto;
+	/* Click-to-react (2026-09-20): poking the avatar plays a transient
+	 * reaction; the cursor is the affordance. */
+	cursor: pointer;
+}
+
+.gui-avatar-pet > .gui-pet {
+	--gui-pet-height: var(--gui-pet-size, 20px);
+	width: auto;
+	height: var(--gui-pet-size, 20px);
+}
+
+/* An uploaded photo face: a round picture filling the avatar box; the
+ * letter disc stands in while the image has not loaded. */
+.gui-agent-avatar-photo {
+	display: block;
+	border-radius: 9999px;
+	object-fit: cover;
+}
+
+.gui-agent-avatar-photo-fallback {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 9999px;
+	color: var(--color-surface);
+	font-weight: 600;
+	line-height: 1;
+}
+
+/* Idle orb cycling (AgentAvatar): stacked frames crossfade 500ms. */
+.gui-agent-avatar-cycle {
+	position: relative;
+	display: inline-block;
+}
+
+.gui-agent-avatar-cycle > .gui-agent-avatar-frame:first-child {
+	position: relative;
+}
+
+.gui-agent-avatar-frame {
+	position: absolute;
+	inset: 0;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 500ms ease;
+}
+
+.gui-agent-avatar-frame--active {
+	opacity: 1;
 }
 .gui-border-beam.gui-border-beam--pet
 {

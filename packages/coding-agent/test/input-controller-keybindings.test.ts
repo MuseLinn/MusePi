@@ -607,6 +607,7 @@ describe("InputController keybinding setup", () => {
 		expect(ctx.locallySubmittedUserSignatures.has("follow up after current response\u00000")).toBe(true);
 		expect(spies.prompt).toHaveBeenCalledWith("follow up after current response", {
 			streamingBehavior: "followUp",
+			displayContext: { kind: "client-surface", surface: "tui" },
 		});
 		expect(spies.updatePendingMessagesDisplay).toHaveBeenCalledTimes(1);
 	});
@@ -620,8 +621,10 @@ describe("InputController keybinding setup", () => {
 		await controller.handleFollowUp();
 
 		expect(ctx.locallySubmittedUserSignatures.has("plain idle submit\u00000")).toBe(true);
-		// Idle submit calls prompt() with no streamingBehavior (images forwarded, undefined here).
-		expect(spies.prompt).toHaveBeenCalledWith("plain idle submit", { images: undefined });
+		expect(spies.prompt).toHaveBeenCalledWith("plain idle submit", {
+			images: undefined,
+			displayContext: { kind: "client-surface", surface: "tui" },
+		});
 	});
 
 	it("surfaces and recovers from an idle follow-up dispatch failure", async () => {

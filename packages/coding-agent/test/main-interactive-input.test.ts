@@ -158,7 +158,11 @@ describe("submitInteractiveInput", () => {
 
 		await submitInteractiveInput(mode, session, input);
 
-		expect(session.prompt).toHaveBeenCalledWith("loop prompt", { images: undefined, streamingBehavior: "followUp" });
+		expect(session.prompt).toHaveBeenCalledWith("loop prompt", {
+			images: undefined,
+			streamingBehavior: "followUp",
+			displayContext: { kind: "client-surface", surface: "tui" },
+		});
 		expect(mode.showError).not.toHaveBeenCalled();
 	});
 
@@ -181,6 +185,7 @@ describe("submitInteractiveInput", () => {
 		expect(session.prompt).toHaveBeenCalledWith("interrupt now", {
 			images: undefined,
 			streamingBehavior: "steer",
+			displayContext: { kind: "client-surface", surface: "tui" },
 		});
 		expect(mode.showError).not.toHaveBeenCalled();
 	});
@@ -231,7 +236,11 @@ describe("submitInteractiveInput", () => {
 
 		await submitInteractiveInput(mode, session, input);
 
-		expect(session.prompt).toHaveBeenCalledWith("loop prompt", { images: undefined, streamingBehavior: "followUp" });
+		expect(session.prompt).toHaveBeenCalledWith("loop prompt", {
+			images: undefined,
+			streamingBehavior: "followUp",
+			displayContext: { kind: "client-surface", surface: "tui" },
+		});
 		expect(session.promptCustomMessage).not.toHaveBeenCalled();
 		expect(mode.finishPendingSubmission).toHaveBeenCalledWith(input);
 		expect(mode.showError).not.toHaveBeenCalled();

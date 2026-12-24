@@ -8,6 +8,7 @@ import type { MessageDisplayContext } from "@musepi/pi-wire";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { setLocale, t } from "../../i18n/index.js";
+import { textWithoutDisplayContext, withClientSurfaceContext } from "../../messages/display-context";
 import { UserMsgContent } from "./transcript-content";
 
 const initialLocale = (() => {
@@ -239,6 +240,36 @@ describe("user body attachment references", () => {
 		expect(dmOrigin).toBeTruthy();
 		expect(dmOrigin?.querySelector(".gui-channel-brand-ico--wechat.gui-channel-brand-ico--xs")).toBeTruthy();
 		expect(dmOrigin?.textContent).toContain(t("settings.imPlatformWechat"));
+	});
+
+	it("keeps client-surface provenance invisible on local bubbles and preserves explicit provenance", () => {
+		const div = render("hello from desktop", {
+			kind: "client-surface",
+			surface: "desktop",
+			platform: "Windows",
+		});
+		expect(div.querySelector(".tr-quote-card") === null).toBe(true);
+		expect(div.querySelector(".tr-im-origin") === null).toBe(true);
+		expect(div.textContent).toContain("hello from desktop");
+		expect(
+			textWithoutDisplayContext("hello from desktop", {
+				kind: "client-surface",
+				surface: "desktop",
+				platform: "Windows",
+			}),
+		).toBe("hello from desktop");
+
+		// Explicit im-channel and voice provenance are never overridden.
+		const imCtx: MessageDisplayContext = { kind: "im-channel", channel: "wechat", peerId: "wx_1" };
+		expect(withClientSurfaceContext(imCtx, { kind: "client-surface", surface: "desktop" })).toBe(imCtx);
+		const voiceCtx: MessageDisplayContext = { kind: "client-surface", surface: "voice" };
+		expect(withClientSurfaceContext(voiceCtx, { kind: "client-surface", surface: "desktop" })).toBe(voiceCtx);
+
+		// Composes cleanly alongside a chat-quote context.
+		const quoteCtx: MessageDisplayContext = { kind: "chat-quote", quote: "prior line" };
+		expect(
+			withClientSurfaceContext(quoteCtx, { kind: "client-surface", surface: "desktop", platform: "Windows" }),
+		).toEqual([quoteCtx, { kind: "client-surface", surface: "desktop", platform: "Windows" }]);
 	});
 
 	it("draws no marker for an ordinary user message (#W213 workbench parity)", () => {

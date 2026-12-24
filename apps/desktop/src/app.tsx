@@ -160,6 +160,7 @@ import {
 	setSplitRatio,
 	splitPane,
 } from "@musepi/client-core/src/lib/split-tree";
+import { detectClientSurface } from "@musepi/client-core/src/lib/surface";
 import { readHiddenSurfaces, readSurfaceOrder, surfaceById } from "@musepi/client-core/src/lib/surfaces/registry";
 import { isDockOpen, setDockOpen, toggleDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
 import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
@@ -171,7 +172,11 @@ import {
 	withViewTransition,
 } from "@musepi/client-core/src/lib/view-transition";
 import { createProject, type WorkspaceMutationResult } from "@musepi/client-core/src/lib/workspace-projects";
-import { createChatQuoteContext, createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
+import {
+	createChatQuoteContext,
+	createFileQuoteContext,
+	withClientSurfaceContext,
+} from "@musepi/client-core/src/messages/display-context";
 import { BotLaneLanding } from "@musepi/client-ui-agents/src/client/BotLaneLanding";
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
@@ -5740,9 +5745,11 @@ function AppInner(): ReactNode {
 			// daemon 事件流回推——否则 reactivate 历史会话 / agent 思考
 			// 准备慢时,输入框已清空但气泡要等 message_start 才出现,用户
 			// 感觉"没发送"。
+			const resolvedDisplayContext =
+				deliverAs === "continue" ? displayContext : withClientSurfaceContext(displayContext, detectClientSurface());
 			const store = storeRef.current;
 			if (store && store.sessionId === id && !deliverAs) {
-				store.optimisticEcho(text, images, displayContext, parentId, requestIdentity);
+				store.optimisticEcho(text, images, resolvedDisplayContext, parentId, requestIdentity);
 			}
 			try {
 				// Refresh the tree/metadata right after the daemon ACCEPTS the
@@ -5756,7 +5763,7 @@ function AppInner(): ReactNode {
 					clientId,
 					clientRequestId,
 					...(deliverAs ? { deliverAs } : {}),
-					...(displayContext ? { displayContext } : {}),
+					...(resolvedDisplayContext ? { displayContext: resolvedDisplayContext } : {}),
 					...(images && images.length > 0 ? { images } : {}),
 					...(videos && videos.length > 0 ? { videos } : {}),
 				});

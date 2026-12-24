@@ -268,7 +268,21 @@ export function displayContextQuote(context: DisplayContext): string {
 	if (context.kind === "attachment-ref") return context.name;
 	if (context.kind === "bot-message") return context.fromName;
 	if (context.kind === "im-channel") return context.channel;
+	if (context.kind === "client-surface") return context.surface;
 	return context.kind === "browser-annotation" ? context.prompt : context.quote;
+}
+
+/** Merge a `client-surface` provenance entry into an existing displayContext
+ *  without duplicating or overriding explicit `im-channel` / `client-surface` provenance. */
+export function withClientSurfaceContext(
+	existing: MessageDisplayContext | undefined,
+	surfaceContext: Extract<DisplayContext, { kind: "client-surface" }>,
+): MessageDisplayContext {
+	const entries = normalizeDisplayContexts(existing);
+	if (entries.some(entry => entry.kind === "client-surface" || entry.kind === "im-channel")) {
+		return existing!;
+	}
+	return entries.length > 0 ? [...entries, surfaceContext] : surfaceContext;
 }
 
 /** Compact, locale-neutral source coordinates for quote cards and transcripts. */
@@ -286,7 +300,12 @@ export function textWithoutDisplayContext(text: string, value: MessageDisplayCon
 		// A bot-message record is the same shape: the `[Sender]` header line
 		// stays in the body exactly as the model read it; the record only
 		// says where the received marker capsule hangs.
-		if (context.kind === "attachment-ref" || context.kind === "bot-message" || context.kind === "im-channel")
+		if (
+			context.kind === "attachment-ref" ||
+			context.kind === "bot-message" ||
+			context.kind === "im-channel" ||
+			context.kind === "client-surface"
+		)
 			continue;
 		if (context.kind !== "browser-annotation") {
 			const prefix = quotablePrompt(context);

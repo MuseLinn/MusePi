@@ -3,6 +3,35 @@
 Generated from `packages/coding-agent/CHANGELOG.musepi.md` (latest 10 releases) by `bun run gen:recent-changelog`.
 Full history: https://muselinn.github.io/MusePi/changelog.html
 
+## [0.8.5-beta.5] - 2026-12-24
+
+### 新功能
+
+- **IM 渠道统一能力矩阵、实时流式输出与跨端可点击审批卡片**：为全部内置 IM 渠道补齐标准化 `capabilities` 契约、实时流式桥接（飞书/Lark 流式卡片、Slack 原生流与编辑回退、Telegram 私聊草稿与群聊编辑、Discord 消息编辑流、企业微信被动流式帧）、可点击审批/选择交互卡片（飞书、Telegram、Discord、Slack 点击后自动与桌面端双向同步结算，其余渠道平滑回退为 `1` / `2` 文本回复），以及入站文件/语音落盘与语音识别接入（飞书文档评论/表情/入群事件、QQ/Slack `file_share`/微信文件 AES 解密、钉钉语音转写与 Markdown 发送）；桌面端渠道详情展示活跃能力徽标，对话消息上方显示来源渠道标签。
+  - EN: Unified IM channel capabilities, live streaming, and cross-device interactive approvals: added a normalized `capabilities` contract across all built-in IM adapters, a live `ChannelStreamBridge` (Feishu/Lark streaming cards, Slack native streams with edit fallback, Telegram DM drafts and group edits, Discord edit streaming, WeCom passive stream frames), clickable approval/choice cards synced both ways with desktop (Feishu, Telegram, Discord, Slack, falling back to `1`/`2` text elsewhere), and inbound file/voice materialization (Feishu doc comments/reactions/bot-added events, QQ/Slack `file_share`/WeChat AES file decryption, DingTalk voice recognition and Markdown sends); the desktop detail view surfaces active capability badges and user messages show a subtle IM origin pill.
+- **IM 同平台多账号绑定、品牌图标精修与 Bot 管理全局视图**：支持在同一平台接入多个独立机器人账号（如 `feishu` / `feishu#2`，支持自定义账号备注），各账号拥有独立凭据、配对池与目标 Bot 归属；Bot 渠道页可一键改绑已有账号或新增专属账号，`设置 → Bot 管理` 新增「IM 渠道」总览视图统一调度全部账号；QQ、华为、微信、Discord 切换为 `simple-icons` 原版矢量，飞书、Lark、钉钉、企业微信重绘为平滑贝塞尔轮廓。
+  - EN: Multi-account IM channels, official brand icons, and unified Bot-management view: added backward-compatible per-platform multi-instance support (`feishu`, `feishu#2`, … with custom labels, isolated credentials, pairing pools, and bot routing), one-click rebind inside each Bot's Channels pane, a new `IM Channels` tab inside `Settings → Bot management` for global orchestration, exact `simple-icons` marks for QQ/Huawei/WeChat/Discord, and smooth Bézier silhouettes for Feishu/Lark/DingTalk/WeCom.
+- **双层实时语音通话与输入框空草稿语音/发送复用**: 工作台与 Bot/群聊模式均接入统一 `voiceCall.*` 服务（优先使用实时全双工对话并将代码/工具操作异步委派给后端会话，不可用时自动回退至通用 STT + 摘要播报 + TTS 回合模式）；输入框为空时主按钮自动切换为语音对话入口，通话中在输入框上方展示可折叠的实时字幕浮层，挂断后在对话流写入开始/结束分割线与可展开的语音转写摘要卡；同时去掉 `TS`/`JS`/`CSS`/`MD` 文件图标的实心底框、修复可点击文件胶囊细描边一致性，并恢复普通反引号行内代码为标准 Markdown 渲染。
+  - EN: Two-layer live voice calls and shared voice/send composer slot: Workbench, Bot, and Group modes now share the unified `voiceCall.*` service (preferring realtime full-duplex conversation with asynchronous backend delegation and falling back seamlessly to universal STT + condensed spoken summary + TTS turn mode). Empty drafts swap the primary composer button to the voice call trigger, active calls show a collapsible floating live-caption overlay above the composer, and ended calls persist start/stop dividers plus an expandable transcript summary card. File type badges also replace heavy solid boxes on `TS`/`JS`/`CSS`/`MD` with balanced boxless/outline icons, restore consistent hairline borders on clickable file pills, and keep ordinary backtick inline code as plain Markdown.
+
+### 改进
+
+- **Bot 与 IM 卡片边缘微光及消息来源徽标**：Bot 与 IM 渠道卡片新增悬停边缘光效，对话流中的 IM 与远程协作用户消息展示品牌/设备来源徽标，方便快速区分消息入口。
+  - EN: Edge-glow on Bot/IM cards and brand/device origin pills on user bubbles: added subtle hover edge-glow to Bot and IM channel cards, and displayed brand/device origin pills on IM and remote-collab user messages in the transcript.
+- **精简应用内近期更新日志与自动化归档**：应用内与安装包的更新日志切换为仅包含最近 10 个版本的精简文件，完整历史通过在线更新日志页面查看；发布页自动汇总非机器人贡献者致谢与变更列表。
+  - EN: Slim in-app recent changelog and automatic archiving: bundled in-app and package changelogs now ship a slim file covering the latest 10 releases with full history linked online, and release notes automatically credit non-bot contributors and link pull requests.
+- **设置页统一 Button/Card 基础组件，重设计媒体供应商页并补齐 Hooks 管理界面**：在 `@musepi/client-ui-primitives` 中收敛统一的 `Button` 与 `Card` 组件并迁移设置页插件；重做图片/视频生成供应商设置页（双能力卡片、筛选与自定义供应商工具栏、自动保存模型下拉框）；接入完整 Hooks 管理 RPC 与可视化创建/查看界面。
+  - EN: Unified Button/Card settings primitives, redesigned Media Providers, and wired Hooks management: consolidated shared `Button` and `Card` primitives in `@musepi/client-ui-primitives` across desktop settings plugins, redesigned the image/video generation providers page (unified dual-capability cards, filter and custom-provider toolbar, auto-saving model selectors), and wired full Hooks management RPCs with a visual editor and viewer.
+- **聊天文件胶囊显示类型图标，Shell 命令支持语法高亮与路径跳转**：对话正文、`file://` 链接和用户附件胶囊按文件后缀显示彩色类型标记（如 `TS` / `TSX` / `JS` / `M↓` / `{}` / `PY` / `RS` / `CSS` / `$_`），同时保留纯文件名复制与无障碍语义；`bash` 工具卡片与 `!cmd` 命令卡片新增轻量语法高亮（命令、参数、操作符、字符串、环境变量、变量、注释）并支持点击命令中的文件路径直接跳转预览。
+  - EN: File-type badges on transcript file chips, plus syntax highlighting and clickable paths in shell commands: prose chips, `file://` links, and attachment chips now show colored extension badges (`TS`, `TSX`, `JS`, `M↓`, `{}`, `PY`, `RS`, `CSS`, `$_`, etc.) while keeping clean `textContent` for copy-paste and screen readers; `bash` tool cards and `!cmd` cards now highlight shell tokens and turn file paths into clickable links that open in the preview panel.
+
+### 修复
+
+- **微信扫码登录状态竞态、机主自动配对与配对后跨端闭环反馈**：微信扫码轮询改为单飞长轮询并在连接完成后立即清除二维码与忽略过期响应，同时将扫码本人（`ilink_user_id`）直接自动配对；守护进程新增 `channels.changed` 实时广播与 `channels.testMessage` 连通测试接口，配对与已配对列表保留并展示发送者昵称，批准配对后自动向 IM 端发送确认欢迎消息并重放被拦截的首条消息，桌面端以克制的 iOS 风格呈现「已批准」微反馈、扫码信任脚注与「发送测试消息」行，所有区块均通过 `Reveal` 平滑展开与收起。
+  - EN: WeChat QR login state race, owner auto-pairing, and post-pairing cross-device feedback: switched WeChat QR polling to single-flight sequential long-polling that clears QR state on login and ignores stale responses, auto-paired the scanning owner (`ilink_user_id`), broadcast `channels.changed` for live updates, added `channels.testMessage` connectivity pings, persisted and displayed sender names across pairing and paired accounts, sent reverse confirmation messages on approval/QR setup while auto-replaying the stashed first message, and surfaced restrained iOS-style `Approved` feedback, QR trust footnotes, and `Reveal` transitions on desktop.
+- **修复托盘菜单 Bot 头像空白，按回合隔离 IM 回复并统一全端来源感知**：托盘菜单补齐伙伴头像样式与上传照片/外观属性透传，各类 Bot 头像均能正常显示；绑定 IM 渠道的会话改为按回合定向推送输入状态、流式预览、审批卡与回复，桌面端对话不再泄露到 IM 频道，同时在每轮请求中以缓存友好方式向模型标明当前客户端或 IM 来源。
+  - EN: Fixed blank tray-menu Bot avatars, isolated per-turn IM replies, and unified client-surface provenance: loaded missing companion/photo avatar styles and look overrides in the tray menu so all Bot avatar types render properly; scoped IM typing indicators, live streaming, approval cards, and replies strictly to the IM turn that initiated them so desktop turns never leak into IM; and added cache-friendly per-turn surface provenance so bots always know which client or IM channel the user is conversing from.
+
 ## [0.8.5-beta.4] - 2026-12-24
 
 ### 新功能
@@ -100,6 +129,20 @@ Full history: https://muselinn.github.io/MusePi/changelog.html
 - **发布说明、更新弹窗与新功能面板渲染优化**：`localizeUpdateNotes` 与 `localizeChangelogMarkdown` 统一处理 CRLF 换行、HTML 注释、多余空行与历史英文小节标题（双向中英文投影），并支持多行 `- EN:` 条目提升；更新提示、更新弹窗与「新功能」面板去除重复的 `## [version]` 标题，展开当前版本详情时不再重复渲染旧版本历史。
   - EN: Release notes, update dialog, and What's New polish: unified CRLF normalization, HTML comment stripping, blank-line collapsing, bidirectional English/Chinese category headings, and multi-line `- EN:` promotion across `localizeUpdateNotes` and `localizeChangelogMarkdown`; stripped duplicate `## [version]` headers from update toasts, dialogs, and What's New panels, and stopped duplicating older versions inside the current version's expanded log.
 
+## [0.8.4-beta.1] - 2026-12-23
+
+### 新功能
+
+- **内联图片操作菜单、GitHub Runner 回退链与内置迁移/自动化技能**：为正文图片与图片叠卡新增右上角悬停 `⋮` 操作菜单（在标签页中打开 / 复制图片 / 保存图片），Lightbox 同步补齐复制与标签页打开按钮；`musepi github run` 新增 `--fallback-models` 并默认切换至 `opencode-go/muse-ember-1.1`（配活跃免费回退链）；新增 `musepi-migrate` 与 `musepi-automation` 两个内置技能（产品技能 7 → 9）。
+  - EN: Inline image actions, GitHub runner fallback chain, and migration/automation skills: added a hover `⋮` overflow menu on prose images and image card stacks (Open in tab / Copy image / Save image) plus matching Lightbox actions; added `--fallback-models` to `musepi github run` and switched the workflow default to `opencode-go/muse-ember-1.1` with active free fallbacks; added the `musepi-migrate` and `musepi-automation` built-in skills (7 → 9 product skills).
+- **会话树关联回退规划器与自动模型目录同步工作流**：`changes-snapshot.ts` 新增 `turnEntryId` 树节点锚点与纯函数 `computeRevertPlan`（沿活跃分支路径聚合、隔离兄弟分支、识别 `restore`/`delete`/`recreate` 与外部改动冲突）；新增每日定时刷新 `models.json` 并自动提 PR 的 `.github/workflows/sync-models.yml`。
+  - EN: Tree-linked revert planner and automated catalog sync workflow: added `turnEntryId` tree anchors and pure `computeRevertPlan` in `changes-snapshot.ts` (aggregates only along the active branch path, isolates sibling branches, classifies `restore`/`delete`/`recreate` and external-edit conflicts); added `.github/workflows/sync-models.yml` to refresh `models.json` daily via PR.
+
+### 修复
+
+- **CI 门禁、插件多语言元数据与官网文案**：为 `DaemonServer` 新增可选 host hook 防护（修复无完整 mock host 的 3 个 `coding-agent` 测试桶失败），为 `ui-settings-project` 补齐中英文 `meta` 标题/描述，同步更新 `agent-island-pods` 与 `appearance-hero` 陈旧断言，并移除官网误导性的“自带 Key / 不抽成”表述与 `#faq-q4` 下载统计说明。
+  - EN: CI gates, plugin locale metadata, and landing page copy: guarded optional host hooks on `DaemonServer` (fixing 3 `coding-agent` CI test buckets on partial mock hosts), added `meta` title/description to `ui-settings-project` locales, updated drifted `agent-island-pods` and `appearance-hero` assertions, and removed misleading BYO-key copy and the `#faq-q4` raw-download FAQ from the landing page.
+
 ## [0.8.4] - 2026-12-23
 
 ### 新功能
@@ -120,47 +163,6 @@ Full history: https://muselinn.github.io/MusePi/changelog.html
 
 - **伙伴动画、CI 门禁、插件多语言与官网静态文案**：补齐伙伴 bob 顶点守恒拉伸与受 `obsidian-prism` 启发的 3 阶段眨眼/双击眨眼辅助函数 `blinkStageAt`；修复 `DaemonServer` 可选 host hook 空指针防护、`ui-settings-project` 多语言 `meta` 与类型、`bun.lock` catalog 同步，更新 `agent-island-pods` 与 `appearance-hero` 陈旧断言；同步清理官网 `faq.a3` 静态 HTML 回退文案并移除 `#faq-q4` 下载统计说明。
   - EN: Companion motion, CI gates, plugin locales, and static landing copy: added volume-conserving top-of-bob stretch and an `obsidian-prism`-inspired 3-stage `blinkStageAt` helper with periodic double-blinks; fixed `DaemonServer` optional host-hook guards, `ui-settings-project` locale `meta` and typing, and `bun.lock` catalog sync; updated drifted `agent-island-pods` and `appearance-hero` assertions; aligned static `faq.a3` fallback copy and removed `#faq-q4`.
-
-## [0.8.4-beta.1] - 2026-12-23
-
-### 新功能
-
-- **内联图片操作菜单、GitHub Runner 回退链与内置迁移/自动化技能**：为正文图片与图片叠卡新增右上角悬停 `⋮` 操作菜单（在标签页中打开 / 复制图片 / 保存图片），Lightbox 同步补齐复制与标签页打开按钮；`musepi github run` 新增 `--fallback-models` 并默认切换至 `opencode-go/muse-ember-1.1`（配活跃免费回退链）；新增 `musepi-migrate` 与 `musepi-automation` 两个内置技能（产品技能 7 → 9）。
-  - EN: Inline image actions, GitHub runner fallback chain, and migration/automation skills: added a hover `⋮` overflow menu on prose images and image card stacks (Open in tab / Copy image / Save image) plus matching Lightbox actions; added `--fallback-models` to `musepi github run` and switched the workflow default to `opencode-go/muse-ember-1.1` with active free fallbacks; added the `musepi-migrate` and `musepi-automation` built-in skills (7 → 9 product skills).
-- **会话树关联回退规划器与自动模型目录同步工作流**：`changes-snapshot.ts` 新增 `turnEntryId` 树节点锚点与纯函数 `computeRevertPlan`（沿活跃分支路径聚合、隔离兄弟分支、识别 `restore`/`delete`/`recreate` 与外部改动冲突）；新增每日定时刷新 `models.json` 并自动提 PR 的 `.github/workflows/sync-models.yml`。
-  - EN: Tree-linked revert planner and automated catalog sync workflow: added `turnEntryId` tree anchors and pure `computeRevertPlan` in `changes-snapshot.ts` (aggregates only along the active branch path, isolates sibling branches, classifies `restore`/`delete`/`recreate` and external-edit conflicts); added `.github/workflows/sync-models.yml` to refresh `models.json` daily via PR.
-
-### 修复
-
-- **CI 门禁、插件多语言元数据与官网文案**：为 `DaemonServer` 新增可选 host hook 防护（修复无完整 mock host 的 3 个 `coding-agent` 测试桶失败），为 `ui-settings-project` 补齐中英文 `meta` 标题/描述，同步更新 `agent-island-pods` 与 `appearance-hero` 陈旧断言，并移除官网误导性的“自带 Key / 不抽成”表述与 `#faq-q4` 下载统计说明。
-  - EN: CI gates, plugin locale metadata, and landing page copy: guarded optional host hooks on `DaemonServer` (fixing 3 `coding-agent` CI test buckets on partial mock hosts), added `meta` title/description to `ui-settings-project` locales, updated drifted `agent-island-pods` and `appearance-hero` assertions, and removed misleading BYO-key copy and the `#faq-q4` raw-download FAQ from the landing page.
-
-## [0.8.3] - 2026-12-22
-
-### 新功能
-
-- **项目级扩展管理、Token 预算与双向深链**：新增项目设置页（多工作区目录、分层扩展覆写开关 `builtin < global < repo < local`、确定性 Token 预算仪表盘与超限降级/排除）、`client_introspect` 只读自省工具、受控 `app://` / `file://` 深链注册表与聊天内 `<action-card>` / `<plugin-card>` 卡片；变更原地热刷新对应项目活跃会话的系统提示词且项目间隔离，写操作经 HITL 交由用户在 UI 确认。
-  - EN: Project-scoped extension management, token budgets, and bidirectional deep links: added the Project Settings page (multi-root folders, layered `builtin < global < repo < local` overrides, deterministic token budget dashboard with over-budget demotion/exclusion), the read-only `client_introspect` tool, a validated `app://` / `file://` deep-link registry, and inline `<action-card>` / `<plugin-card>` transcript cards; changes hot-refresh only the matching project's active sessions, and state changes remain user-confirmed in the UI.
-- **GitHub 身份、按仓库绑定与 Actions Runner**：接入会话级 GitHub 身份与多账号切换，支持按仓库绑定账号及 noreply 提交身份；新增 `musepi github run/install/broker` 与 `.github/workflows/musepi.yml`，支持在 Issue / PR 评论中通过 `@musepi` / `/musepi` 触发自动化任务（默认对齐 `musepibot` 与 `opencode-go`）。
-  - EN: GitHub identity, per-repository bindings, and Actions runner: wired session-level GitHub identity with multi-account switching, per-repo bindings and noreply commit identities; added `musepi github run/install/broker` and `.github/workflows/musepi.yml` to trigger runs via `@musepi` / `/musepi` in Issue / PR comments (defaulting to `musepibot` and `opencode-go`).
-- **声明式 GUI 主题插件、分层壁纸与外观实时预览**：支持从 `~/.musepi/agent/themes/gui/` 与插件自动发现声明式 JSONC 主题与分层壁纸（热重载、导入/导出、可读性遮罩调节）；滚动离开外观顶部预览后自动吸顶呈现紧凑毛玻璃实时预览条。
-  - EN: Declarative GUI theme plugins, layered wallpapers, and sticky live preview: automatically discover JSONC themes and layered wallpapers from `~/.musepi/agent/themes/gui/` and plugins (hot-reload, import/export, readability scrims); scrolling past the top Appearance hero pins a compact liquid-glass live preview dock.
-- **桌面伙伴升级**：内置伙伴扩展至 25 款造型，新增「拼豆（Bead）」像素绘制模式及 Agent 设计的多状态 SVG 包（含严格白名单消毒与试穿/撤销）；优化多宠舞台缩放避让与互动物理效果。
-  - EN: Desktop companion upgrade: built-in companions now offer 25 silhouettes, a Bead pixel paint mode, and agent-designed multi-state SVG packages (strict allowlist sanitizer plus try-on and undo); improved multi-pet stage resize avoidance and throw physics.
-- **凭据保险库增强与外部凭据来源**：新增本地凭证代理（`proxy` 交付，含审批与审计库）、支付卡与联系人保存/一次性确认填表、按 Bot 授权与额外登录字段/站点，以及 1Password / Bitwarden / Bitwarden Secrets Manager 只读接入。
-  - EN: Vault enhancements and external credential providers: added local credential proxy delivery (with approval and audit log), payment card and contact storage with one-use fill confirmation, per-bot grants plus extra login fields/origins, and read-only 1Password / Bitwarden / Bitwarden Secrets Manager integration.
-- **例行任务、审批裁决、自定义媒体与 Office 预览**：例行任务新增频道/邮件事件触发、工作台 Webhook 密钥管理与零 Token 预检（`only`/`gate`）；审批支持独立决策模型客户端（`openai-decisions`/`system-one`）；支持自定义图像/视频 provider 与云端 STT 测试路由；Office 预览拆分为独立内置插件 `file-viewer-office`，对话内联图片支持右侧标签页打开与区域批注。
-  - EN: Routines, approval review, custom media, and Office preview: added channel/email triggers, workbench webhook secret management, and zero-token preflight (`only`/`gate`) for routine tasks; added dedicated decision-model review client (`openai-decisions`/`system-one`); added custom image/video providers and cloud STT status/test routes; split Office preview into `file-viewer-office` and enabled inline image opening and region annotation.
-
-### 改进
-
-- **界面、交互与预设收敛**：统一 `/btw` 浮窗与最大化悬浮胶囊输入体验，精简 Web/移动端顶栏为分组面板菜单并支持折叠屏双栏自适应；图片预览新增底部缩放条，对话/地图切换移至右上角，模型列表切模型后保持打开，每轮回复显示用量页脚；补齐 Chat/Minimal 预设显式禁用清单，新增插件市场合集转场与自动修复 UI 块（`session.uiRepair`）。
-  - EN: UI, interaction, and preset tightening: unified `/btw` floating window and maximized capsule composer, simplified Web/mobile top bar into a grouped panel menu with foldable two-column adaptation; added bottom zoom bar to image preview, moved Chat/Map toggle to top-right, kept model list open when switching models, and showed usage footers on every turn; completed Chat/Minimal explicit denylists, smoothed marketplace collection morphs, and added automatic UI block repair (`session.uiRepair`).
-
-### 修复
-
-- **Windows 安装包冒烟、CI 与交互回归修复**：合入 PR #64（`fix/windows-installer-smoke-and-ci`），修复 Windows 安装器冒烟、文档配对与桌面/客户端回归测试；修复中文界面自动标题误回复正文、PTC 误直调工具与 `inspect_image` 缺参崩溃、空闲会话 👍 唤醒、长回合折叠裁剪边界、Agent 标签页花费冻结与 Bot 表情回应同步；补齐 `stt.cloudStatus`/`stt.cloudTest` 路由与 `cron.webhookSecret*` 路由登记并清理仓库 Biome 格式/lint 错误。
-  - EN: Windows installer smoke, CI, and interaction regression fixes: merged PR #64 (`fix/windows-installer-smoke-and-ci`), fixing Windows installer smoke, docs pairing, and desktop/client regressions; fixed zh-CN auto-title replying instead of titling, direct tool calls in PTC mode, `inspect_image` missing-arg crashes, idle 👍 wake, long-turn fold boundaries, frozen Agent-tab spend, and bot reaction syncing; wired `stt.cloudStatus`/`stt.cloudTest` routes, registered `cron.webhookSecret*`, and resolved repo-wide Biome format/lint errors.
 
 ## [0.8.3-beta.4] - 2026-12-22
 

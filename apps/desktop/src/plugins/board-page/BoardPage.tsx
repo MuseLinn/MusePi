@@ -1,5 +1,6 @@
 import { isTopModal, SpotlightCard, t, useModalFocus } from "@musepi/client-core";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
+import { detectClientSurface } from "@musepi/client-core/src/lib/surface";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { morphSurfaceBack, morphSurfaceFrom, surfaceName } from "@musepi/client-core/src/lib/view-transition";
 import { WidgetErrorBoundary } from "@musepi/client-core/src/widgets/error-boundary";
@@ -1231,7 +1232,11 @@ export function BoardPage({
 		try {
 			const res = (await rpc.request("session.create", { cwd })) as { sessionId: string };
 			const prompt = `${text}。把生成的组件加进当前看板「${active.title}」（board id: ${active.id}）：先 board get 该 id 拿到现有组件列表，在现有组件基础上追加/修改本次生成的，再用 board save 整体写回（保留现有组件，不要新建看板、不要动其他看板）。`;
-			await rpc.request("session.send", { sessionId: res.sessionId, text: prompt });
+			await rpc.request("session.send", {
+				sessionId: res.sessionId,
+				text: prompt,
+				displayContext: detectClientSurface(),
+			});
 			// Poll for the agent's board.save to land (3 min cap).
 			const deadline = Date.now() + 180_000;
 			let changed = false;
