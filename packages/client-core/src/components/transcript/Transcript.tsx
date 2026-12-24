@@ -31,6 +31,12 @@ function hapticTap(): void {
 }
 
 import {
+	VOICE_CALL_EVENT_CUSTOM_TYPE,
+	VOICE_CALL_SUMMARY_CUSTOM_TYPE,
+	type VoiceCallEventDetails,
+	type VoiceCallSummaryDetails,
+} from "@musepi/pi-wire";
+import {
 	type CSSProperties,
 	createContext,
 	Fragment,
@@ -96,13 +102,6 @@ import {
 	timelineWheelScrollIntent,
 } from "./scroll-anchor";
 import { pickStickyUserEntry, type StickyUserCandidate } from "./sticky-user-message";
-import {
-	VOICE_CALL_EVENT_CUSTOM_TYPE,
-	VOICE_CALL_SUMMARY_CUSTOM_TYPE,
-	type VoiceCallEventDetails,
-	type VoiceCallSummaryDetails,
-} from "@musepi/pi-wire";
-import { VoiceCallEventDivider, VoiceCallSummaryCard } from "./VoiceCallCard";
 import { TailPresence } from "./TailPresence";
 import { ToolCard } from "./ToolCard";
 import { type ToolActivityPolicy, type ToolLane, toolActivityPolicy } from "./tool-activity-policy";
@@ -148,6 +147,7 @@ import { collectTurnFiles, type TurnFileChange } from "./turn-files.js";
 import { collectTurnPresented, mergePresentedFiles, presentedEntryFiles } from "./turn-presented.js";
 import { collectTurnSources, type TurnSources } from "./turn-sources.js";
 import { buildTurnTrace, type TurnTrace } from "./turn-trace";
+import { VoiceCallEventDivider, VoiceCallSummaryCard } from "./VoiceCallCard";
 
 export {
 	isBranchFormingEntry,

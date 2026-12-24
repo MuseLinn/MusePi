@@ -58,9 +58,7 @@ import {
 	COMPOSER_RIGHT_SLOT,
 } from "@musepi/client-ui-composer/client";
 import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
-import type { VoiceCallStateSnapshot } from "@musepi/pi-wire";
 import { AutoresearchPanel } from "@musepi/client-ui-composer/src/composer/AutoresearchPanel";
-import { VoiceCallPanel } from "@musepi/client-ui-composer/src/composer/VoiceCallPanel";
 import {
 	EnhanceButton,
 	type EnhanceState,
@@ -145,12 +143,18 @@ import {
 } from "@musepi/client-ui-composer/src/composer/use-long-text-paste";
 import { useModes } from "@musepi/client-ui-composer/src/composer/use-modes";
 import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/use-session-design-system";
+import { VoiceCallPanel } from "@musepi/client-ui-composer/src/composer/VoiceCallPanel";
 import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
 import { eventMatches, HeightMorph, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { ModelRef } from "@musepi/pi-catalog/identity/ref";
-import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
+import type {
+	ContextUsageProjection,
+	SessionEntry,
+	SessionModeProjection,
+	VoiceCallStateSnapshot,
+} from "@musepi/pi-wire";
 import type { ComponentType, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 

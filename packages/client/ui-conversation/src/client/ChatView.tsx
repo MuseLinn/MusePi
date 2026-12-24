@@ -183,7 +183,6 @@ import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useStore } from "@musepi/client-core/src/lib/use-store";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
-import { useVoiceCall } from "./use-voice-call";
 import {
 	createIncrementalSpeaker,
 	type IncrementalSpeaker,
@@ -311,6 +310,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { BotDmOverlay } from "./BotDmOverlay";
+import { useVoiceCall } from "./use-voice-call";
 
 type HeroComposerProps = ComponentProps<typeof HeroComposer>;
 type ChatComposerProps = ({ mode?: "session" } & SessionComposerProps) | ({ mode: "hero" } & HeroComposerProps);
