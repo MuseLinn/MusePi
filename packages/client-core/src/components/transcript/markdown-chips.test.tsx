@@ -80,21 +80,35 @@ describe("assistant markdown chipify (#W375)", () => {
 		expect(seen).toEqual([{ path: "src/main.ts", line: 42 }]);
 	});
 
-	it("attaches per-file-type badge data attributes without polluting textContent", () => {
-		const div = renderMarkdown("查看 `src/index.ts` 与 [说明](file:///D:/repo/README.md)");
-		const inlineChip = div.querySelector<HTMLButtonElement>("button[data-open-path='src/index.ts']");
-		expect(inlineChip?.dataset.fileKind).toBe("ts");
-		expect(inlineChip?.dataset.fileGlyph).toBe("TS");
-		expect(inlineChip?.textContent).toBe("index.ts");
+	it("uses standardized icon attributes for known types and glyph fallback only for unknown ones", () => {
+		const div = renderMarkdown(
+			"查看 `src/index.ts`、`src/App.tsx`、`board.kicad_pcb` 与 [说明](file:///D:/repo/README.md)",
+		);
+		const tsChip = div.querySelector<HTMLButtonElement>("button[data-open-path='src/index.ts']");
+		expect(tsChip?.dataset.fileKind).toBe("ts");
+		expect(tsChip?.dataset.fileIcon).toBe("ts");
+		expect(tsChip?.dataset.fileGlyph).toBeUndefined();
+		expect(tsChip?.textContent).toBe("index.ts");
+
+		const tsxChip = div.querySelector<HTMLButtonElement>("button[data-open-path='src/App.tsx']");
+		expect(tsxChip?.dataset.fileKind).toBe("tsx");
+		expect(tsxChip?.dataset.fileIcon).toBe("react");
+		expect(tsxChip?.dataset.fileGlyph).toBeUndefined();
+
+		const fallbackChip = div.querySelector<HTMLButtonElement>("button[data-open-path='board.kicad_pcb']");
+		expect(fallbackChip?.dataset.fileKind).toBe("fallback");
+		expect(fallbackChip?.dataset.fileIcon).toBeUndefined();
+		expect(fallbackChip?.dataset.fileGlyph).toBe("PCB");
 
 		const linkChip = div.querySelector<HTMLElement>("span.tr-path[data-open-path='D:/repo/README.md']");
 		expect(linkChip?.dataset.fileKind).toBe("md");
-		expect(linkChip?.dataset.fileGlyph).toBe("M↓");
+		expect(linkChip?.dataset.fileIcon).toBe("md");
+		expect(linkChip?.dataset.fileGlyph).toBeUndefined();
 		expect(linkChip?.textContent).toBe("说明");
 
 		const pathLink = renderMarkdown("[changelog.d/README.md](file:///D:/repo/changelog.d/README.md)");
 		const outer = pathLink.querySelector<HTMLElement>("span.tr-path[data-open-path='D:/repo/changelog.d/README.md']");
-		expect(outer?.dataset.fileGlyph).toBe("M↓");
+		expect(outer?.dataset.fileIcon).toBe("md");
 		expect(outer?.querySelectorAll(".tr-inline-ref").length).toBe(0);
 	});
 });

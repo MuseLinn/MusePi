@@ -865,7 +865,8 @@ function UserTextWithRefs({
 					type="button"
 					className={`tr-inline-ref tr-inline-ref--${span.isDir ? "folder" : "file"} tr-inline-ref--path tr-inline-ref--action`}
 					data-file-kind={badge?.kind}
-					data-file-glyph={badge?.glyph}
+					data-file-icon={badge?.icon}
+					data-file-glyph={badge?.icon ? undefined : badge?.glyph}
 					title={span.display}
 					aria-label={span.display}
 					onClick={() =>
@@ -910,7 +911,8 @@ function UserTextWithRefs({
 						key={ref.start}
 						className={`tr-inline-ref tr-inline-ref--${ref.kind}`}
 						data-file-kind={fileBadge?.kind}
-						data-file-glyph={fileBadge?.glyph}
+						data-file-icon={fileBadge?.icon}
+						data-file-glyph={fileBadge?.icon ? undefined : fileBadge?.glyph}
 					>
 						{label}
 					</span>

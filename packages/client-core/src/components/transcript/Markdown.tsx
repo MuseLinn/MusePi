@@ -579,7 +579,13 @@ const md = new Marked({
 					const endAttr = deepLink.params.endLine ? ` data-open-end-line="${deepLink.params.endLine}"` : "";
 					const badge = fileTypeBadge(path, path.endsWith("/") || path.endsWith("\\"));
 					const badgeAttr = badge
-						? ` data-file-kind="${badge.kind}" data-file-glyph="${escapeHtml(badge.glyph)}"`
+						? ` data-file-kind="${badge.kind}"${
+								badge.icon
+									? ` data-file-icon="${badge.icon}"`
+									: badge.glyph
+										? ` data-file-glyph="${escapeHtml(badge.glyph)}"`
+										: ""
+							}`
 						: "";
 					return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}${badgeAttr}>${inner}</span>`;
 				}
@@ -594,7 +600,13 @@ const md = new Marked({
 				const endAttr = parsed?.endLine ? ` data-open-end-line="${parsed.endLine}"` : "";
 				const badge = fileTypeBadge(path, parsed?.isDir ?? (path.endsWith("/") || path.endsWith("\\")));
 				const badgeAttr = badge
-					? ` data-file-kind="${badge.kind}" data-file-glyph="${escapeHtml(badge.glyph)}"`
+					? ` data-file-kind="${badge.kind}"${
+							badge.icon
+								? ` data-file-icon="${badge.icon}"`
+								: badge.glyph
+									? ` data-file-glyph="${escapeHtml(badge.glyph)}"`
+									: ""
+						}`
 					: "";
 				return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}${badgeAttr}>${inner}</span>`;
 			}
@@ -1465,7 +1477,8 @@ function pathChipButton(target: FileTarget): HTMLButtonElement {
 	const badge = fileTypeBadge(target.path, target.isDir);
 	if (badge) {
 		btn.dataset.fileKind = badge.kind;
-		btn.dataset.fileGlyph = badge.glyph;
+		if (badge.icon) btn.dataset.fileIcon = badge.icon;
+		else if (badge.glyph) btn.dataset.fileGlyph = badge.glyph;
 	}
 	btn.title = target.display;
 	btn.setAttribute("aria-label", target.display);
