@@ -490,6 +490,8 @@ export const COLLAB_PROMPT_MESSAGE_TYPE = "collab-prompt";
 /** `details` shape of `custom_message` entries with `customType === "collab-prompt"`. */
 export interface CollabPromptDetails {
 	from?: string;
+	deviceKind?: string;
+	devicePlatform?: string;
 }
 
 /** Wire form of a TTSR rule (rule violation → stream rewind + inject). */

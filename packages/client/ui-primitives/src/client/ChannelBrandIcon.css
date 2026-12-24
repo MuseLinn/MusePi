@@ -1,0 +1,74 @@
+/* Official squircle brand badges shared by RemoteAccessDialog, BotChannelsPane & transcript origin pills */
+.gui-channel-brand-ico {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.25),
+		0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.gui-channel-brand-ico--xs {
+	width: 15px;
+	height: 15px;
+	border-radius: var(--radius-sm);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.gui-channel-brand-ico--xs > svg {
+	width: 10px;
+	height: 10px;
+}
+
+.gui-channel-brand-ico--sm {
+	width: 28px;
+	height: 28px;
+	border-radius: var(--radius-lg);
+}
+
+.gui-channel-brand-ico--md {
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-xl);
+}
+
+.gui-channel-brand-ico--feishu,
+.gui-channel-brand-ico--lark {
+	background: #ffffff;
+	box-shadow:
+		inset 0 0 0 1px rgba(0, 0, 0, 0.08),
+		0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.gui-channel-brand-ico--wechat {
+	background: linear-gradient(180deg, #09c964 0%, #07b85a 100%);
+}
+
+.gui-channel-brand-ico--telegram {
+	background: linear-gradient(180deg, #32b4f2 0%, #229ed9 100%);
+}
+
+.gui-channel-brand-ico--discord {
+	background: linear-gradient(180deg, #6571f5 0%, #5865f2 100%);
+}
+
+.gui-channel-brand-ico--huawei-today {
+	background: linear-gradient(180deg, #df112d 0%, #c7000b 100%);
+}
+
+.gui-channel-brand-ico--slack {
+	background: #4a154b;
+}
+
+.gui-channel-brand-ico--wecom {
+	background: linear-gradient(180deg, #2b7de9 0%, #1a6ad4 100%);
+}
+
+.gui-channel-brand-ico--dingtalk {
+	background: linear-gradient(180deg, #3aa0ff 0%, #0089ff 100%);
+}
+
+.gui-channel-brand-ico--qq {
+	background: linear-gradient(180deg, #12b7f5 0%, #0099ff 100%);
+}

@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
+import "./ChannelBrandIcon.css";
 
 export interface ChannelBrandIconProps {
 	kind: string;
-	size?: "sm" | "md";
+	size?: "xs" | "sm" | "md";
 	className?: string;
 }
 
@@ -22,8 +23,7 @@ function baseChannelKind(kind: string): string {
  */
 export function ChannelBrandIcon({ kind, size = "md", className }: ChannelBrandIconProps): ReactNode {
 	const baseKind = baseChannelKind(kind);
-	const boxClass = size === "sm" ? "h-7 w-7 rounded-[8px]" : "h-[34px] w-[34px] rounded-[10px]";
-	const baseClass = `gui-channel-brand-ico gui-channel-brand-ico--${baseKind} ${boxClass} inline-flex shrink-0 items-center justify-center${className ? ` ${className}` : ""}`;
+	const baseClass = `gui-channel-brand-ico gui-channel-brand-ico--${baseKind} gui-channel-brand-ico--${size}${className ? ` ${className}` : ""}`;
 
 	switch (baseKind) {
 		case "feishu":

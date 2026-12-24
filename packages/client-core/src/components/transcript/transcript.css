@@ -8842,14 +8842,41 @@ button.presence-pop-row:focus-visible {
 .tr-im-origin {
 	display: inline-flex;
 	align-items: center;
+	align-self: flex-end;
 	gap: 4px;
 	margin-bottom: 4px;
-	padding: 1px 7px;
+	margin-inline-start: auto;
+	padding: 1px 6px 1px 2px;
 	border-radius: var(--radius-full);
-	border: 1px solid color-mix(in oklab, var(--line, currentColor) 22%, transparent);
-	background: color-mix(in oklab, var(--surface-raised, transparent) 50%, transparent);
+	border: 0.5px solid color-mix(in oklab, var(--line, currentColor) 26%, transparent);
+	background: color-mix(in oklab, var(--surface-raised, transparent) 72%, transparent);
 	color: var(--ink-muted, inherit);
-	font-size: 11px;
-	line-height: 1.5;
+	font-size: 10.5px;
+	font-weight: 500;
+	line-height: 1.4;
 	width: fit-content;
+	max-width: 100%;
+	vertical-align: middle;
+}
+
+.tr-im-origin-ico {
+	flex: none;
+}
+
+.tr-im-origin-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tr-device-origin {
+	padding-inline-start: 5px;
+}
+
+.tr-device-origin-ico {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	opacity: 0.85;
 }

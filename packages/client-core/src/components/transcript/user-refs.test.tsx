@@ -214,19 +214,31 @@ describe("user body attachment references", () => {
 		expect(opened).toEqual([["marvin", "hagen"]]);
 	});
 
-	it("renders a subtle origin pill for im-channel messages without a quote card", () => {
-		const div = render("hello from feishu", {
+	it("renders a subtle origin pill with brand icon for im-channel messages without a quote card", () => {
+		const groupDiv = render("hello from feishu", {
 			kind: "im-channel",
-			channel: "feishu",
+			channel: "feishu#2",
 			chatType: "group",
 			senderName: "Alice",
 		});
-		const origin = div.querySelector<HTMLElement>(".tr-im-origin");
-		expect(origin).toBeTruthy();
-		expect(origin?.getAttribute("data-channel")).toBe("feishu");
-		expect(origin?.textContent).toContain("Alice");
-		expect(div.textContent).toContain("hello from feishu");
-		expect(div.querySelector(".tr-quote-card")).toBeNull();
+		const groupOrigin = groupDiv.querySelector<HTMLElement>(".tr-im-origin");
+		expect(groupOrigin).toBeTruthy();
+		expect(groupOrigin?.getAttribute("data-channel")).toBe("feishu#2");
+		expect(groupOrigin?.getAttribute("title")).toContain("Alice");
+		expect(groupOrigin?.querySelector(".gui-channel-brand-ico--feishu.gui-channel-brand-ico--xs")).toBeTruthy();
+		expect(groupOrigin?.textContent).toContain("Alice");
+		expect(groupDiv.textContent).toContain("hello from feishu");
+		expect(groupDiv.querySelector(".tr-quote-card")).toBeNull();
+
+		const dmDiv = render("hello from wechat", {
+			kind: "im-channel",
+			channel: "wechat",
+			chatType: "dm",
+		});
+		const dmOrigin = dmDiv.querySelector<HTMLElement>(".tr-im-origin");
+		expect(dmOrigin).toBeTruthy();
+		expect(dmOrigin?.querySelector(".gui-channel-brand-ico--wechat.gui-channel-brand-ico--xs")).toBeTruthy();
+		expect(dmOrigin?.textContent).toContain(t("settings.imPlatformWechat"));
 	});
 
 	it("draws no marker for an ordinary user message (#W213 workbench parity)", () => {

@@ -405,7 +405,10 @@ export class CollabHost {
 	#sessionId = "";
 	#unsubscribe?: () => void;
 	#workspaceUnsubscribe?: () => void;
-	#peers = new Map<number, { name: string; canWrite: boolean; deviceId?: string }>();
+	#peers = new Map<
+		number,
+		{ name: string; canWrite: boolean; deviceId?: string; deviceKind?: string; devicePlatform?: string }
+	>();
 	#uiReqSeq = 0;
 	#pendingUi = new Map<number, { request: CollabUiRequest; settle(result: CollabPeerUiResult): void }>();
 	#lastStateJson = "";
@@ -770,7 +773,13 @@ export class CollabHost {
 			}
 			throw error;
 		}
-		this.#peers.set(fromPeer, { name: cleanName, canWrite, deviceId });
+		const deviceKind =
+			typeof device?.kind === "string" && device.kind.trim() ? device.kind.trim().slice(0, 32) : undefined;
+		const devicePlatform =
+			typeof device?.platform === "string" && device.platform.trim()
+				? device.platform.trim().slice(0, 64)
+				: undefined;
+		this.#peers.set(fromPeer, { name: cleanName, canWrite, deviceId, deviceKind, devicePlatform });
 
 		// Workspace mode: the peer lands on the session directory instead of
 		// a live transcript; it picks a session with `workspace-select`.
@@ -1066,7 +1075,11 @@ export class CollabHost {
 		const name = peer.name;
 		const content: string | (TextContent | ImageContent)[] =
 			images && images.length > 0 ? [{ type: "text", text }, ...images] : text;
-		const details: CollabPromptDetails = { from: name };
+		const details: CollabPromptDetails = {
+			from: name,
+			...(peer.deviceKind ? { deviceKind: peer.deviceKind } : {}),
+			...(peer.devicePlatform ? { devicePlatform: peer.devicePlatform } : {}),
+		};
 		if (this.#ctx.session.isStreaming) {
 			this.#ctx.updatePendingMessagesDisplay();
 			this.#ctx.ui.requestRender();
