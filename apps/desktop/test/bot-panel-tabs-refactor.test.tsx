@@ -2,6 +2,7 @@ import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { ApprovalCard } from "@musepi/client-core/src/components/ApprovalCard";
 import { BotActivityPane } from "@musepi/client-ui-agents/src/client/BotActivityPane";
 import { BotComputerPane } from "@musepi/client-ui-agents/src/client/BotComputerPane";
 import { BotLibraryPane } from "@musepi/client-ui-agents/src/client/BotLibraryPane";
@@ -177,6 +178,120 @@ describe("BotPermissionPane refactor", () => {
 			host.querySelector<HTMLButtonElement>("[data-audit-error] button")?.click();
 		});
 		await until(() => host.querySelector('.bm-card [data-outcome="allowed-once"]') !== null, "audit recovered");
+	});
+
+	it("renders expired audit outcomes and manages global Allow/Block tool rules", async () => {
+		let rules: Array<{ tool: string; policy: "allow" | "prompt" | "deny" }> = [{ tool: "bash", policy: "deny" }];
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const rpc = {
+			request: async (method: string, params?: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.grants") return { grants: [] };
+				if (method === "approval.audit") {
+					return {
+						records: [
+							{
+								id: "aud-exp-1",
+								tool: "bash",
+								at: Date.now() - 60_000,
+								outcome: "expired",
+								reasonCode: "unattended-expired",
+								reason: "Expired",
+							},
+						],
+					};
+				}
+				if (method === "approval.rules.list") return { mode: "write", entries: rules };
+				if (method === "approval.rules.set") {
+					const p = params as { tool: string; policy: "allow" | "prompt" | "deny" };
+					rules = [...rules.filter(r => r.tool !== p.tool), { tool: p.tool, policy: p.policy }].sort((a, b) =>
+						a.tool.localeCompare(b.tool),
+					);
+					return { ok: true, mode: "write", entries: rules };
+				}
+				if (method === "approval.rules.remove") {
+					const p = params as { tool: string };
+					rules = rules.filter(r => r.tool !== p.tool);
+					return { ok: true, removed: true, mode: "write", entries: rules };
+				}
+				return {};
+			},
+		} as unknown as RpcClient;
+
+		const host = await mount(<BotPermissionPane rpc={rpc} botId="bot-1" value={undefined} onChange={() => {}} />);
+		await until(() => host.querySelector('[data-outcome="expired"]') !== null, "expired audit row rendered");
+		expect(host.querySelector('[data-outcome="expired"]')?.textContent).toContain(
+			t("agents.botManagePermissionOutcomeExpired"),
+		);
+		await until(() => host.querySelector('[data-global-rule="bash"]') !== null, "initial global rule rendered");
+
+		const input = host.querySelector<HTMLInputElement>("[data-rule-tool-input]");
+		expect(input).not.toBeNull();
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, "write");
+			input!.focus();
+			for (const type of ["keydown", "keypress", "input", "keyup"] as const) {
+				input!.dispatchEvent(new window.KeyboardEvent(type, { bubbles: true, key: "e" }));
+			}
+		});
+		await act(async () => {
+			host
+				.querySelector<HTMLFormElement>(".bm-rules-add")
+				?.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+		});
+		await until(() => host.querySelector('[data-global-rule="write"]') !== null, "added write rule");
+
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>('[data-rule-remove="bash"]')?.click();
+		});
+		await until(() => host.querySelector('[data-global-rule="bash"]') === null, "removed bash rule");
+		expect(calls.some(c => c.method === "approval.rules.set")).toBe(true);
+		expect(calls.some(c => c.method === "approval.rules.remove")).toBe(true);
+	});
+});
+
+describe("ApprovalCard countdown and onceOnly safety ceiling", () => {
+	it("shows unattended origin badge and urgent countdown pill when expiresAt is within 5m", async () => {
+		const host = await mount(
+			<ApprovalCard
+				requestId="req-1"
+				tool="bash"
+				prompt="Allow tool: bash\nCommand: ls"
+				runOrigin="routine"
+				expiresAt={Date.now() + 90_000}
+				onDecide={() => {}}
+				onAllowForSession={() => {}}
+				onAlwaysAllow={() => {}}
+				alwaysAllow={{ dirs: ["/tmp"], scope: "bot" }}
+			/>,
+		);
+		const origin = host.querySelector('[data-approval-origin="routine"]');
+		expect(origin?.textContent).toBe(t("settings.approvalOriginRoutine"));
+		const countdown = host.querySelector("[data-approval-countdown]");
+		expect(countdown).not.toBeNull();
+		expect(countdown?.getAttribute("data-urgent")).toBe("true");
+		expect(host.textContent).toContain(t("settings.approveForSession"));
+		expect(host.textContent).toContain(t("settings.approveAlways"));
+	});
+
+	it("hides session and always-allow actions and shows one-time notice when onceOnly is true", async () => {
+		const host = await mount(
+			<ApprovalCard
+				requestId="req-2"
+				tool="bash"
+				prompt="Allow tool: bash\nCommand: rm -rf /tmp/x"
+				onceOnly={true}
+				onDecide={() => {}}
+				onAllowForSession={() => {}}
+				onAlwaysAllow={() => {}}
+				alwaysAllow={{ dirs: ["/tmp"], scope: "bot" }}
+			/>,
+		);
+		expect(host.querySelector("[data-approval-once-only]")?.textContent).toBe(t("settings.approvalOnceOnlyNotice"));
+		expect(host.textContent).not.toContain(t("settings.approveForSession"));
+		expect(host.textContent).not.toContain(t("settings.approveAlways"));
+		expect(host.textContent).toContain(t("settings.approve"));
+		expect(host.textContent).toContain(t("settings.deny"));
 	});
 });
 

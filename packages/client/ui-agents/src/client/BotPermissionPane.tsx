@@ -32,11 +32,18 @@ interface PermissionChoice {
 	tone: "strict" | "normal" | "loose";
 }
 
+type GlobalRulePolicy = "allow" | "prompt" | "deny";
+
+interface GlobalRuleEntry {
+	tool: string;
+	policy: GlobalRulePolicy;
+}
+
 interface PermissionRow {
 	id: string;
 	tool: string;
 	at: number;
-	outcome: "allowed-once" | "rejected" | "manual" | "cancelled" | "superseded";
+	outcome: "allowed-once" | "rejected" | "manual" | "cancelled" | "superseded" | "expired";
 	reasonCode: string;
 	reason: string;
 	riskLevel?: string | null;
@@ -120,6 +127,8 @@ function outcomeLabel(outcome: PermissionRow["outcome"]): string {
 			return t("agents.botManagePermissionOutcomeCancelled");
 		case "superseded":
 			return t("agents.botManagePermissionOutcomeSuperseded");
+		case "expired":
+			return t("agents.botManagePermissionOutcomeExpired");
 		default:
 			return outcome;
 	}
@@ -148,8 +157,14 @@ export function BotPermissionPane({
 	const [rows, setRows] = useState<PermissionRow[] | null>(null);
 	const [failed, setFailed] = useState(false);
 	const [grants, setGrants] = useState<Array<{ dir: string; createdAt: number }> | null>(null);
+	const [rules, setRules] = useState<GlobalRuleEntry[] | null>(null);
+	const [ruleToolInput, setRuleToolInput] = useState("");
+	const [rulePolicyInput, setRulePolicyInput] = useState<GlobalRulePolicy>("deny");
+	const [rulesBusy, setRulesBusy] = useState(false);
+	const [rulesError, setRulesError] = useState(false);
 	const auditReqRef = useRef(0);
 	const grantsReqRef = useRef(0);
+	const rulesReqRef = useRef(0);
 
 	const loadGrants = useCallback(async (): Promise<void> => {
 		const reqId = ++grantsReqRef.current;
@@ -181,6 +196,62 @@ export function BotPermissionPane({
 		},
 		[rpc, botId],
 	);
+
+	const loadRules = useCallback(async (): Promise<void> => {
+		const reqId = ++rulesReqRef.current;
+		try {
+			const res = await rpc.request<{ entries?: GlobalRuleEntry[] }>("approval.rules.list", {});
+			if (reqId !== rulesReqRef.current) return;
+			setRules(Array.isArray(res?.entries) ? res.entries : []);
+			setRulesError(false);
+		} catch {
+			if (reqId !== rulesReqRef.current) return;
+			setRules([]);
+		}
+	}, [rpc]);
+
+	const saveRule = useCallback(
+		async (tool: string, policy: GlobalRulePolicy): Promise<boolean> => {
+			const trimmed = tool.trim();
+			if (!trimmed) return false;
+			const reqId = ++rulesReqRef.current;
+			setRulesBusy(true);
+			setRulesError(false);
+			try {
+				const res = await rpc.request<{ entries?: GlobalRuleEntry[] }>("approval.rules.set", {
+					tool: trimmed,
+					policy,
+				});
+				if (reqId !== rulesReqRef.current) return false;
+				setRules(Array.isArray(res?.entries) ? res.entries : []);
+				return true;
+			} catch {
+				if (reqId === rulesReqRef.current) setRulesError(true);
+				return false;
+			} finally {
+				if (reqId === rulesReqRef.current) setRulesBusy(false);
+			}
+		},
+		[rpc],
+	);
+
+	const removeRule = useCallback(
+		async (tool: string): Promise<void> => {
+			const reqId = ++rulesReqRef.current;
+			setRulesBusy(true);
+			setRulesError(false);
+			try {
+				const res = await rpc.request<{ entries?: GlobalRuleEntry[] }>("approval.rules.remove", { tool });
+				if (reqId !== rulesReqRef.current) return;
+				setRules(Array.isArray(res?.entries) ? res.entries : []);
+			} catch {
+				if (reqId === rulesReqRef.current) setRulesError(true);
+			} finally {
+				if (reqId === rulesReqRef.current) setRulesBusy(false);
+			}
+		},
+		[rpc],
+	);
 	const now = Date.now();
 
 	const load = useCallback(async (): Promise<void> => {
@@ -203,11 +274,13 @@ export function BotPermissionPane({
 	useEffect(() => {
 		void load();
 		void loadGrants();
+		void loadRules();
 		return () => {
 			auditReqRef.current += 1;
 			grantsReqRef.current += 1;
+			rulesReqRef.current += 1;
 		};
-	}, [load, loadGrants]);
+	}, [load, loadGrants, loadRules]);
 
 	const all = useMemo(() => choices(reviewAvailable === true), [reviewAvailable]);
 	const current = value ?? null;
@@ -279,6 +352,93 @@ export function BotPermissionPane({
 						</ul>
 					</div>
 				)}
+			</section>
+
+			<section className="bm-section" data-global-approval-rules="">
+				<div className="bm-section-label">{t("agents.botManageGlobalRules")}</div>
+				<p className="bm-permission-hint">{t("agents.botManageGlobalRulesHint")}</p>
+				<div className="bm-card">
+					<form
+						className="bm-rules-add"
+						onSubmit={event => {
+							event.preventDefault();
+							void saveRule(ruleToolInput, rulePolicyInput).then(ok => {
+								if (ok) setRuleToolInput("");
+							});
+						}}
+					>
+						<input
+							type="text"
+							className="bm-rules-input"
+							value={ruleToolInput}
+							onChange={e => setRuleToolInput(e.target.value)}
+							placeholder={t("agents.botManageGlobalRulesPlaceholder")}
+							aria-label={t("agents.botManageGlobalRulesPlaceholder")}
+							disabled={busy || rulesBusy}
+							data-rule-tool-input=""
+						/>
+						<select
+							className="bm-rules-select"
+							value={rulePolicyInput}
+							onChange={e => setRulePolicyInput(e.target.value as GlobalRulePolicy)}
+							disabled={busy || rulesBusy}
+							data-rule-policy-input=""
+						>
+							<option value="deny">{t("agents.botManageGlobalRulesDeny")}</option>
+							<option value="prompt">{t("agents.botManageGlobalRulesPrompt")}</option>
+							<option value="allow">{t("agents.botManageGlobalRulesAllow")}</option>
+						</select>
+						<button
+							type="submit"
+							className="gui-btn gui-btn-quiet"
+							disabled={busy || rulesBusy || !ruleToolInput.trim()}
+							data-rule-add=""
+						>
+							{t("agents.botManageGlobalRulesAdd")}
+						</button>
+					</form>
+					{rules && rules.length > 0 ? (
+						<ul className="bm-audit-list">
+							{rules.map(entry => (
+								<li
+									key={entry.tool}
+									className="bm-audit-row"
+									data-global-rule={entry.tool}
+									data-rule-policy={entry.policy}
+								>
+									<span className="bm-audit-tool">{entry.tool}</span>
+									<select
+										className="bm-rules-select"
+										value={entry.policy}
+										aria-label={entry.tool}
+										disabled={busy || rulesBusy}
+										onChange={e => void saveRule(entry.tool, e.target.value as GlobalRulePolicy)}
+									>
+										<option value="deny">{t("agents.botManageGlobalRulesDeny")}</option>
+										<option value="prompt">{t("agents.botManageGlobalRulesPrompt")}</option>
+										<option value="allow">{t("agents.botManageGlobalRulesAllow")}</option>
+									</select>
+									<button
+										type="button"
+										className="gui-btn gui-btn-quiet"
+										disabled={busy || rulesBusy}
+										data-rule-remove={entry.tool}
+										onClick={() => void removeRule(entry.tool)}
+									>
+										{t("agents.botManageGlobalRulesRemove")}
+									</button>
+								</li>
+							))}
+						</ul>
+					) : rules !== null ? (
+						<p className="bm-empty bm-rules-empty">{t("agents.botManageGlobalRulesEmpty")}</p>
+					) : null}
+				</div>
+				{rulesError ? (
+					<p className="bm-activity-error" role="alert" data-rules-error="">
+						{t("agents.botManageGlobalRulesError")}
+					</p>
+				) : null}
 			</section>
 
 			<section className="bm-section">

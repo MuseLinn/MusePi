@@ -1,8 +1,9 @@
 import { t } from "@musepi/client-core";
 import { FoldHead } from "@musepi/client-core/src/components/DockFold";
+import type { ApprovalRunOrigin } from "@musepi/client-core/src/lib/approval-request";
 import { haptic } from "@musepi/client-core/src/lib/haptic";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
-import { ShieldAlert } from "lucide-react";
+import { Clock, ShieldAlert } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 
 /**
@@ -73,6 +74,33 @@ function splitPrompt(prompt: string | undefined): ApprovalDetail {
  *  column like the secret card it sits beside. */
 const CARD_STYLE: CSSProperties = { width: "100%", maxWidth: 460, marginLeft: 0 };
 
+const URGENT_EXPIRY_MS = 5 * 60_000;
+
+function formatCountdown(remainingMs: number): string {
+	const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+	const minutes = Math.floor(totalSeconds / 60);
+	const seconds = totalSeconds % 60;
+	if (minutes > 0) {
+		return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+	}
+	return `${seconds}s`;
+}
+
+function runOriginLabel(origin: ApprovalRunOrigin | undefined): string | null {
+	switch (origin) {
+		case "routine":
+			return t("settings.approvalOriginRoutine");
+		case "webhook":
+			return t("settings.approvalOriginWebhook");
+		case "delegation":
+			return t("settings.approvalOriginDelegation");
+		case "channel":
+			return t("settings.approvalOriginChannel");
+		default:
+			return null;
+	}
+}
+
 export function ApprovalCard({
 	requestId,
 	tool,
@@ -82,6 +110,9 @@ export function ApprovalCard({
 	onAlwaysAllow,
 	alwaysAllow,
 	review,
+	runOrigin,
+	expiresAt,
+	onceOnly = false,
 	collapsed = false,
 	onToggleCollapsed,
 	badge,
@@ -109,6 +140,12 @@ export function ApprovalCard({
 		riskLevel?: "low" | "medium" | "high" | "critical" | null;
 		model?: string;
 	};
+	/** Run origin that triggered this approval (interactive vs unattended). */
+	runOrigin?: ApprovalRunOrigin;
+	/** Epoch ms when an unattended approval automatically expires. */
+	expiresAt?: number;
+	/** Safety ceiling: hides session/always-allow actions and requires one-time approval. */
+	onceOnly?: boolean;
 	/** Fold the body behind the one-line header. Pending cards start open. */
 	collapsed?: boolean;
 	/** Present when the header is clickable to fold/unfold. */
@@ -126,6 +163,23 @@ export function ApprovalCard({
 	}, [requestId]);
 	// Note is per-card: a fresh approval starts with an empty field.
 	const [note, setNote] = useState("");
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		if (expiresAt === undefined) return;
+		setNow(Date.now());
+		const timer = setInterval(() => {
+			setNow(Date.now());
+		}, 1000);
+		return () => clearInterval(timer);
+	}, [expiresAt, requestId]);
+	const remainingMs = expiresAt !== undefined ? Math.max(0, expiresAt - now) : null;
+	const countdownLabel =
+		remainingMs === null
+			? null
+			: remainingMs === 0
+				? t("settings.approvalExpired")
+				: t("settings.approvalExpiresIn", { time: formatCountdown(remainingMs) });
+	const unattendedOriginText = runOriginLabel(runOrigin);
 	const { reason, origin, details } = splitPrompt(prompt);
 	const decide = (approved: boolean): void => {
 		sfxFor(approved ? "approval-ok" : "approval-deny");
@@ -181,11 +235,16 @@ export function ApprovalCard({
 				}}
 				spellCheck={false}
 			/>
+			{onceOnly ? (
+				<p className="gui-approval-once-only" data-approval-once-only="">
+					{t("settings.approvalOnceOnlyNotice")}
+				</p>
+			) : null}
 			<div className="gui-approval-actions">
 				<button type="button" className="gui-btn gui-btn-approve" onClick={() => decide(true)}>
 					{t("settings.approve")}
 				</button>
-				{onAllowForSession ? (
+				{!onceOnly && onAllowForSession ? (
 					// A quieter control than Approve: it is the same decision
 					// extended in time, not a bigger one, and its scope is what
 					// the title says — this session, this tool.
@@ -202,7 +261,7 @@ export function ApprovalCard({
 						{t("settings.approveForSession")}
 					</button>
 				) : null}
-				{onAlwaysAllow && alwaysAllow ? (
+				{!onceOnly && onAlwaysAllow && alwaysAllow ? (
 					// Persistent extension of Approve, folder-scoped: the title
 					// names the folders so the widening is never implicit.
 					<button
@@ -224,12 +283,28 @@ export function ApprovalCard({
 			</div>
 		</>
 	);
+	const countdownPill = countdownLabel ? (
+		<span
+			className="gui-approval-countdown"
+			data-approval-countdown=""
+			data-urgent={remainingMs !== null && remainingMs <= URGENT_EXPIRY_MS ? "true" : undefined}
+		>
+			<Clock size={11} aria-hidden />
+			<span>{countdownLabel}</span>
+		</span>
+	) : null;
 	if (embedded) {
 		return (
 			<div className="gui-approval-card--embedded" role="alert">
 				<div className="gui-approval-embedded-head">
 					<span className="gui-approval-tool">{tool}</span>
+					{unattendedOriginText && (
+						<span className="gui-approval-origin" data-approval-origin={runOrigin}>
+							{unattendedOriginText}
+						</span>
+					)}
 					{origin && <span className="gui-approval-origin">{origin}</span>}
+					{countdownPill}
 					{badge && <span className="gui-approval-origin">{badge}</span>}
 				</div>
 				{body}
@@ -252,7 +327,13 @@ export function ApprovalCard({
 					<span className="gui-approval-id">
 						<span className="gui-approval-title">{t("settings.approvalRequired")}</span>
 						<span className="gui-approval-tool">{tool}</span>
+						{unattendedOriginText && (
+							<span className="gui-approval-origin" data-approval-origin={runOrigin}>
+								{unattendedOriginText}
+							</span>
+						)}
 						{origin && <span className="gui-approval-origin">{origin}</span>}
+						{countdownPill}
 					</span>
 				</FoldHead>
 				{body}

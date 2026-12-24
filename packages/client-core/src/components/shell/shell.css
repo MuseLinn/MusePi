@@ -12557,8 +12557,68 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	color: var(--color-danger, #d9534f);
 }
 
-.bm-audit-row[data-outcome="manual"] .bm-audit-outcome {
+.bm-audit-row[data-outcome="manual"] .bm-audit-outcome,
+.bm-audit-row[data-outcome="expired"] .bm-audit-outcome {
 	color: var(--color-warning, #c8871f);
+}
+
+.bm-rules-add {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 10px;
+}
+
+.bm-rules-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 28px;
+	padding: 0 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--color-bg-subtle);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+	font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.bm-rules-select {
+	flex: none;
+	height: 28px;
+	padding: 0 6px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--color-bg-subtle);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+}
+
+.bm-rules-empty {
+	padding: 6px 12px 10px;
+	margin: 0;
+}
+
+.gui-approval-countdown {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-approval-countdown[data-urgent="true"] {
+	background: color-mix(in oklab, var(--color-warning, #c8871f) 18%, transparent);
+	color: var(--color-warning, #c8871f);
+}
+
+.gui-approval-once-only {
+	margin: 2px 0 6px;
+	font-size: 11.5px;
+	color: var(--color-text-muted);
 }
 
 .bm-audit-risk {

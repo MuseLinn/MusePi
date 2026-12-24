@@ -1439,6 +1439,9 @@ export class GuiSessionStore {
 				requestId?: unknown;
 				tool?: unknown;
 				prompt?: unknown;
+				origin?: unknown;
+				expiresAt?: unknown;
+				onceOnly?: unknown;
 				alwaysAllow?: { dirs?: unknown; scope?: unknown; roomId?: unknown };
 				review?: {
 					decision?: unknown;
@@ -1481,12 +1484,25 @@ export class GuiSessionStore {
 							...(typeof rawReview.model === "string" ? { model: rawReview.model } : {}),
 						}
 					: undefined;
+			const origin =
+				p.origin === "interactive" ||
+				p.origin === "routine" ||
+				p.origin === "webhook" ||
+				p.origin === "delegation" ||
+				p.origin === "channel"
+					? p.origin
+					: undefined;
+			const expiresAt = typeof p.expiresAt === "number" && Number.isFinite(p.expiresAt) ? p.expiresAt : undefined;
+			const onceOnly = p.onceOnly === true ? true : undefined;
 			this.#approvals.set(p.requestId, {
 				requestId: p.requestId,
 				tool: typeof p.tool === "string" ? p.tool : "unknown",
 				prompt: typeof p.prompt === "string" ? p.prompt : undefined,
 				...(alwaysAllow ? { alwaysAllow } : {}),
 				...(review ? { review } : {}),
+				...(origin ? { origin } : {}),
+				...(expiresAt !== undefined ? { expiresAt } : {}),
+				...(onceOnly ? { onceOnly } : {}),
 			});
 			// The agent is asking the user a question (approval request). The
 			// centre note carries the decision identity — see #dispatchApprovalNote.
