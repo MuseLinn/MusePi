@@ -40,7 +40,7 @@ export function segmentFitWidth(items: readonly SegmentBox[]): number {
 	let widest = 0;
 	for (const item of items) {
 		const need = item.label
-			? item.label.scrollWidth + (item.chromeWidth ?? Math.max(0, item.clientWidth - item.label.clientWidth)) + 2
+			? item.label.scrollWidth + (item.chromeWidth ?? Math.max(0, item.clientWidth - item.label.clientWidth))
 			: item.clientWidth;
 		widest = Math.max(widest, need);
 	}
