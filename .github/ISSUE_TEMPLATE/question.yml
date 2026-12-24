@@ -20,6 +20,8 @@ body:
     attributes:
       label: Topic
       options:
+        - Desktop App (GUI)
+        - Bot / IM Channels
         - Provider setup / Login
         - Custom models (models.yml)
         - Extensions

@@ -42,6 +42,8 @@ body:
         - Linux
         - Windows (native)
         - Windows (WSL)
+        - Android / HarmonyOS
+        - Web
     validations:
       required: true
 
@@ -49,8 +51,8 @@ body:
     id: version
     attributes:
       label: MusePi version
-      description: Output of `musepi --version`
-      placeholder: "e.g. 0.4.21"
+      description: Output of `musepi --version` or Desktop Settings → About
+      placeholder: "e.g. 0.8.5"
     validations:
       required: true
 
@@ -58,10 +60,8 @@ body:
     id: bun-version
     attributes:
       label: Bun version
-      description: Output of `bun --version`
-      placeholder: "e.g. 1.3.8"
-    validations:
-      required: true
+      description: CLI only — output of `bun --version` (leave blank if using Desktop installer)
+      placeholder: "e.g. 1.3.x"
 
   - type: dropdown
     id: provider
@@ -92,6 +92,8 @@ body:
       label: Area
       description: Which part of MusePi is affected?
       options:
+        - Desktop App (GUI)
+        - Bot / IM Channels
         - TUI / Display
         - Authentication / Login
         - Model selection
