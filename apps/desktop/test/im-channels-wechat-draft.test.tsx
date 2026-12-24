@@ -237,7 +237,7 @@ describe("ImChannelsManager WeChat unauthenticated QR setup draft cleanup", () =
 		const { container } = await mountManager(mock.rpc);
 
 		const row = container.querySelector<HTMLButtonElement>(".gui-im-connected-row");
-		expect(row).not.toBeNull();
+		expect(row !== null).toBe(true);
 		await act(async () => {
 			row?.click();
 		});
@@ -247,7 +247,7 @@ describe("ImChannelsManager WeChat unauthenticated QR setup draft cleanup", () =
 		expect(staticVal).toBe(t("settings.imPendingScanBind"));
 
 		const cancelBtn = container.querySelector<HTMLButtonElement>('[data-im-channel-remove="cancel"]');
-		expect(cancelBtn).not.toBeNull();
+		expect(cancelBtn !== null).toBe(true);
 		expect(cancelBtn?.textContent).toContain(t("settings.imCancelConnect"));
 
 		await act(async () => {

@@ -81,9 +81,9 @@ function formatCountdown(remainingMs: number): string {
 	const minutes = Math.floor(totalSeconds / 60);
 	const seconds = totalSeconds % 60;
 	if (minutes > 0) {
-		return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+		return t("voiceCall.durationMinSec", { m: minutes, s: String(seconds).padStart(2, "0") });
 	}
-	return `${seconds}s`;
+	return t("voiceCall.durationSec", { s: seconds });
 }
 
 function runOriginLabel(origin: ApprovalRunOrigin | undefined): string | null {

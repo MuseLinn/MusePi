@@ -237,7 +237,7 @@ describe("BotPermissionPane refactor", () => {
 		await until(() => host.querySelector('[data-global-rule="bash"]') !== null, "initial global rule rendered");
 
 		const input = host.querySelector<HTMLInputElement>("[data-rule-tool-input]");
-		expect(input).not.toBeNull();
+		expect(input !== null).toBe(true);
 		await act(async () => {
 			Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, "write");
 			input!.focus();
@@ -283,7 +283,7 @@ describe("ApprovalCard countdown and onceOnly safety ceiling", () => {
 		const origin = host.querySelector('[data-approval-origin="routine"]');
 		expect(origin?.textContent).toBe(t("settings.approvalOriginRoutine"));
 		const countdown = host.querySelector("[data-approval-countdown]");
-		expect(countdown).not.toBeNull();
+		expect(countdown !== null).toBe(true);
 		expect(countdown?.getAttribute("data-urgent")).toBe("true");
 		expect(host.textContent).toContain(t("settings.approveForSession"));
 		expect(host.textContent).toContain(t("settings.approveAlways"));

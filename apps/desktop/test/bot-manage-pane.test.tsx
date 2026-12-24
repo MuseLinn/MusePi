@@ -187,8 +187,8 @@ describe("BotManagePane", () => {
 		await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-settings-open]")?.click());
 		await until(() => container.querySelector('[data-bot-manage-page="settings"]') !== null, "settings page");
 		// Settings subpage drops the duplicated identity card, name/title inputs, and 12-color swatches.
-		expect(container.querySelector(".bm-settings-id")).toBeNull();
-		expect(container.querySelector("[data-bot-manage-look]")).toBeNull();
+		expect(container.querySelector(".bm-settings-id") === null).toBe(true);
+		expect(container.querySelector("[data-bot-manage-look]") === null).toBe(true);
 		expect(container.querySelectorAll(".gui-agent-avatar-badge").length).toBe(0);
 	});
 

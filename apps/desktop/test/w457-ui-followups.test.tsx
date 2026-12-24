@@ -176,7 +176,7 @@ describe("W457 bot manage pane", () => {
 		expect(page.querySelectorAll("input[type='checkbox']").length).toBe(0);
 		expect(page.querySelectorAll(".bm-input, .bm-textarea, .bm-select").length).toBe(0);
 		expect(page.querySelector("[data-workspace-picker]") !== null).toBe(true);
-		expect(page.querySelector("[data-bot-manage-look]")).toBeNull();
+		expect(page.querySelector("[data-bot-manage-look]") === null).toBe(true);
 		expect(page.querySelectorAll(".gui-input").length).toBe(1);
 		expect(page.querySelectorAll(".gui-select-trigger").length).toBe(1);
 		expect(page.querySelectorAll(".gui-toggle").length).toBe(2);
