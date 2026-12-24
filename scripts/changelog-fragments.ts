@@ -21,13 +21,13 @@ import { checkChangelogCategories } from "./check-changelog-categories.ts";
 import { checkChangelogVoice } from "./check-changelog-voice.ts";
 import { isEntryBlock, sectionBlockRanges } from "./render-release-notes.ts";
 
-export const DEFAULT_FRAGMENTS_DIR = "changelog.d";
-export const DEFAULT_CHANGELOG_PATH = "packages/coding-agent/CHANGELOG.musepi.md";
-export const DEFAULT_ARCHIVE_PATH = "packages/coding-agent/CHANGELOG.archive.md";
-export const MAIN_CHANGELOG_BUDGET_BYTES = 1024 * 1024;
-export const MIN_RETAINED_RELEASES = 5;
+const DEFAULT_FRAGMENTS_DIR = "changelog.d";
+const DEFAULT_CHANGELOG_PATH = "packages/coding-agent/CHANGELOG.musepi.md";
+const DEFAULT_ARCHIVE_PATH = "packages/coding-agent/CHANGELOG.archive.md";
+const MAIN_CHANGELOG_BUDGET_BYTES = 1024 * 1024;
+const MIN_RETAINED_RELEASES = 5;
 
-export const CANONICAL_CATEGORIES = ["新功能", "改进", "修复"] as const;
+const CANONICAL_CATEGORIES = ["新功能", "改进", "修复"] as const;
 export type ChangelogCategory = (typeof CANONICAL_CATEGORIES)[number];
 
 const CATEGORY_ALIASES: Record<string, ChangelogCategory> = {
@@ -53,7 +53,7 @@ const ANY_RELEASE_HEADING = /^## \[/;
 const RELEASED_HEADING = /^## \[(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\](?:\s*-\s*.*)?$/;
 const SECTION_HEADING = /^###\s+(.+?)\s*$/;
 
-export interface FragmentProblem {
+interface FragmentProblem {
 	line: number;
 	message: string;
 }
@@ -64,7 +64,7 @@ export interface ParsedFragment {
 	problems: FragmentProblem[];
 }
 
-export interface FragmentFile {
+interface FragmentFile {
 	filename: string;
 	path: string;
 	content: string;
@@ -483,7 +483,7 @@ export function archiveExcessChangelogSections(
 	};
 }
 
-export function loadFragmentFiles(dir: string = DEFAULT_FRAGMENTS_DIR): FragmentFile[] {
+function loadFragmentFiles(dir: string = DEFAULT_FRAGMENTS_DIR): FragmentFile[] {
 	if (!fs.existsSync(dir)) return [];
 	const entries = fs.readdirSync(dir, { withFileTypes: true });
 	return entries
