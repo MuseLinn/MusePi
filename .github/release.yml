@@ -1,0 +1,33 @@
+# Configuration for GitHub's automatically generated release notes.
+# Used as the structured source for PR lists, @contributor credits, and new
+# contributors in `scripts/render-release-notes.ts --fetch-contributors`.
+
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot
+      - dependabot[bot]
+      - github-actions[bot]
+      - renovate[bot]
+      - copilot-pull-request-reviewer
+      - chatgpt-codex-connector
+
+  categories:
+    - title: 新功能 / Features
+      labels:
+        - feat
+        - feature
+        - enhancement
+    - title: 修复 / Bug Fixes
+      labels:
+        - fix
+        - bug
+    - title: 文档 / Documentation
+      labels:
+        - docs
+        - documentation
+    - title: 其他变更 / Other Changes
+      labels:
+        - "*"

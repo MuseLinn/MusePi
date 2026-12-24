@@ -62,14 +62,14 @@ export function getPackageDir(): string | undefined {
 }
 
 /**
- * Path to MusePi's own `CHANGELOG.musepi.md` release notes, or `undefined`
+ * Path to MusePi's slim bundled `CHANGELOG.recent.md` release notes, or `undefined`
  * when the package directory cannot be resolved (e.g. inside `bun --compile`
  * binaries that don't bundle package assets). Callers MUST skip changelog
  * parsing when this is undefined; see issue #1423.
  */
 export function getChangelogPath(): string | undefined {
 	const packageDir = getPackageDir();
-	return packageDir ? path.resolve(packageDir, "CHANGELOG.musepi.md") : undefined;
+	return packageDir ? path.resolve(packageDir, "CHANGELOG.recent.md") : undefined;
 }
 
 // =============================================================================

@@ -16,6 +16,7 @@ import { join, relative, sep } from "node:path";
 import { buildToolViews } from "../packages/client-core/scripts/build-tool-views";
 import { buildPluginConfigArtifacts } from "../packages/coding-agent/scripts/gen-plugin-config";
 import { buildCapabilitySeams } from "./gen-capability-seams";
+import { buildRecentChangelog } from "./gen-recent-changelog";
 import { buildSlotCatalog } from "./gen-slot-catalog";
 
 const ROOT = join(import.meta.dir, "..");
@@ -45,6 +46,11 @@ const ARTIFACTS: GeneratedArtifact[] = [
 		path: "docs/capability-seams.md",
 		command: "bun run gen:capability-seams",
 		build: buildCapabilitySeams,
+	},
+	{
+		path: "packages/coding-agent/CHANGELOG.recent.md",
+		command: "bun run gen:recent-changelog",
+		build: () => buildRecentChangelog(),
 	},
 ];
 

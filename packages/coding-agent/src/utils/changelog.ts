@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { getLastChangelogVersionPath, isEnoent, logger } from "@musepi/pi-utils";
-import bundledMusepiChangelogPath from "../../CHANGELOG.musepi.md" with { type: "file" };
+import bundledMusepiChangelogPath from "../../CHANGELOG.recent.md" with { type: "file" };
 import type { SettingValue } from "../config/settings";
 
 export interface ChangelogEntry {

@@ -31,6 +31,7 @@ export const TOOL_CHECKS: readonly ToolCheck[] = [
 	{ name: "check-changelog-i18n", cmd: ["bun", "scripts/check-changelog-i18n.ts"] },
 	{ name: "check-changelog-voice", cmd: ["bun", "scripts/check-changelog-voice.ts"] },
 	{ name: "check-changelog-categories", cmd: ["bun", "scripts/check-changelog-categories.ts"] },
+	{ name: "check-changelog-fragments", cmd: ["bun", "scripts/changelog-fragments.ts", "--check"] },
 	{ name: "check-comment-provenance", cmd: ["bun", "scripts/check-comment-provenance.ts"] },
 	{ name: "check-tool-prompts", cmd: ["bun", "scripts/check-tool-prompts.ts"] },
 	{ name: "check-css-structure", cmd: ["bun", "scripts/check-css-structure.ts"] },

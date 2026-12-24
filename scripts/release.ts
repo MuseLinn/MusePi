@@ -10,8 +10,10 @@
  */
 import { $, Glob } from "bun";
 import { compareVersions } from "../packages/utils/src/version.ts";
+import { consumeFragmentsForRelease, enforceChangelogArchiveBudget } from "./changelog-fragments";
 import { runChangelogFixer } from "./fix-changelogs";
 import { generateNixBunDeps, resolveNixBunDepsGenerator } from "./gen-nix-bun";
+import { writeRecentChangelog } from "./gen-recent-changelog";
 import { cmdTag, TAG_USAGE } from "./release-tag";
 import {
 	familyVersion,
@@ -514,6 +516,13 @@ async function cmdRelease(versionOrBump: string, familyId: string = RELEASED_FAM
 		// release has no section to promote, so promoting one would consume
 		// unreleased product notes under a version no user-facing surface ships.
 		console.log("Updating CHANGELOGs...");
+		const consumed = await consumeFragmentsForRelease();
+		if (consumed.consumedFiles.length > 0) {
+			console.log(
+				`  Consumed ${consumed.consumedFiles.length} fragment(s): ${consumed.addedCount} added, ` +
+					`${consumed.skippedDuplicates} duplicate(s) skipped`,
+			);
+		}
 		// Omit `since` so the fixer resolves its own baseline: the `clog` tag (last
 		// authoritative rewrite) when newer than `latestTag`, else `latestTag`. This
 		// keeps a release run from re-promoting bullets a prior `--recover` restored.
@@ -526,6 +535,15 @@ async function cmdRelease(versionOrBump: string, familyId: string = RELEASED_FAM
 			);
 		}
 		await updateChangelogsForRelease(version);
+		const archived = await enforceChangelogArchiveBudget();
+		if (archived.movedVersions.length > 0) {
+			console.log(
+				`  Archived ${archived.movedVersions.join(", ")} -> CHANGELOG.archive.md ` +
+					`(main: ${Math.round(archived.mainBytes / 1024)} KB)`,
+			);
+		}
+		const recent = await writeRecentChangelog();
+		console.log(`  Generated ${recent.path} (${Math.round(recent.bytes / 1024)} KB)`);
 		console.log();
 	}
 

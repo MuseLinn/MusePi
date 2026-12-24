@@ -21,9 +21,16 @@ A request to change the repository authorizes local commits for that change; do 
 - A handoff or cleanup requires the worktree's scoped work to be committed and its tree clean, including untracked files. Before removing it, confirm its content is in the target branch by comparing files/blobs — ancestry alone is not evidence when the history is squashed — and confirm no other session owns it. Never delete a branch or worktree another session owns; report it instead.
 - After the work is merged, remove its worktree. Keep the audit record the mission tooling owns (for example `.tower/comms/`).
 
+## Merging pull requests
+
+Green CI (`CI required`) is necessary but not sufficient to merge. Before merging any pull request, fetch and inspect every unresolved review thread (including automated reviewers such as Copilot and Codex), not only top-level comments or check statuses:
+
+- Valid findings must be fixed (and re-verified) before merge; declined or outdated findings must be justified explicitly in the thread or PR report before resolving.
+- If an automated reviewer failed to run (for example quota exhaustion), record that it did not review the PR rather than treating its absence as approval.
+
 ## PR artifacts
 
-Publish bulky verification reports, before/after screenshots, and benchmark tables via GitHub Pull Request Artifacts (`gh pr-artifact publish`, installed via `gh extension install github/gh-pr-artifact`, or GitHub MCP `pull_request_artifacts` v2.3.0+) instead of flooding PR comments.
+Publish bulky verification reports, before/after screenshots, and benchmark tables via GitHub Pull Request Artifacts (`gh pr-artifact publish`, installed via `gh extension install github/gh-pr-artifact`, or GitHub MCP tools `pull_request_artifact_read` / `pull_request_artifact_write` with `method: publish` when the `pull_request_artifacts` feature flag is enabled on v2.3.0+) instead of flooding PR comments.
 
 - Standard artifact names (republishing the same name replaces the artifact and binds it to the latest commit):
   - `ui-walkthrough` — UI / desktop changes (Markdown + screenshots/recordings)
