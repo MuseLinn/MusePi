@@ -6,6 +6,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import BotSettingsPage from "../src/plugins/bot-lane/bot-settings-page";
 import type { BotRow, BotSectionRow } from "../src/plugins/bot-lane/panel";
+import { setFieldValue } from "./input-driver";
 
 /**
  * Settings → Bot management (the team page). These contracts pin the team IA:
@@ -174,6 +175,21 @@ function makeRpc(
 				return { url: null };
 			case "connectors.list":
 				return { servers: [] };
+			case "channels.list":
+				return [
+					{
+						kind: "feishu",
+						platform: "feishu",
+						label: "主飞书",
+						state: "connected",
+						botId: "chief",
+						config: { enabled: true },
+					},
+				];
+			case "channels.plugins":
+				return [];
+			case "channels.pairing.list":
+				return [];
 			default:
 				return {};
 		}
@@ -238,18 +254,8 @@ function rowIds(container: ParentNode): string[] {
 
 async function setSearch(container: HTMLElement, value: string): Promise<void> {
 	const input = container.querySelector<HTMLInputElement>(".gui-bot-team-search input")!;
-	await act(async () => {
-		const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-		setter?.call(input, value);
-		input.dispatchEvent(new Event("input", { bubbles: true }));
-	});
+	await act(async () => setFieldValue(input, value));
 	await flush(3);
-}
-
-function setFieldValue(input: HTMLInputElement, value: string): void {
-	const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-	setter?.call(input, value);
-	input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 async function click(container: ParentNode, selector: string): Promise<void> {
@@ -475,11 +481,7 @@ describe("BotSettingsPage (Settings → Bot team)", () => {
 		await until(() => document.querySelector(".gui-bot-settings") !== null, "create dialog");
 
 		const nameInput = document.querySelector<HTMLInputElement>(".gui-bot-settings-name-input")!;
-		await act(async () => {
-			const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-			setter?.call(nameInput, "Nova");
-			nameInput.dispatchEvent(new Event("input", { bubbles: true }));
-		});
+		await act(async () => setFieldValue(nameInput, "Nova"));
 		await flush(3);
 		const commit = [...document.querySelectorAll<HTMLElement>(".gui-bot-settings .gui-btn-primary")].find(
 			button => (button as HTMLButtonElement).disabled === false,
@@ -750,5 +752,23 @@ describe("BotSettingsPage (Settings → Bot team)", () => {
 		await click(container, "[data-bot-team-new]");
 		await until(() => document.querySelector(".gui-bot-settings") !== null, "create dialog from empty state");
 		expect(document.querySelector<HTMLInputElement>(".gui-bot-settings-name-input")?.value).toBe("Bot");
+	});
+
+	it("switches to the IM channels overview tab and displays configured accounts", async () => {
+		const state = teamState();
+		const { rpc } = makeRpc(state);
+		const container = await mount(<BotSettingsPage rpc={rpc as never} />);
+		await until(() => container.querySelector("[data-bot-team-row]") !== null, "roster rows");
+
+		const channelsTab = [...container.querySelectorAll<HTMLButtonElement>("[data-bot-team-view-toggle] button")].find(
+			button => button.textContent?.includes(t("settings.botTeamViewChannels")),
+		);
+		expect(channelsTab !== undefined).toBe(true);
+		await act(async () => channelsTab!.click());
+		await until(() => container.querySelector("[data-bot-team-channels]") !== null, "channels tab container");
+		await until(
+			() => container.querySelector("[data-bot-team-channels]")?.textContent?.includes("主飞书") === true,
+			"configured feishu account",
+		);
 	});
 });
