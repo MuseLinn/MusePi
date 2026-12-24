@@ -902,4 +902,46 @@ describe("RemoteAccessDialog channels", () => {
 			await harness.unmount();
 		}
 	});
+
+	test("lists multiple accounts per platform with inline bot selectors in global view", async () => {
+		const stub = rpcStub({
+			channelsList: () => [
+				{
+					kind: "feishu",
+					platform: "feishu",
+					label: "主飞书",
+					state: "connected",
+					detail: "connected",
+					botId: "b1",
+					config: {},
+				},
+				{
+					kind: "feishu#2",
+					platform: "feishu",
+					label: "研发飞书",
+					state: "connected",
+					detail: "connected",
+					botId: "b2",
+					config: {},
+				},
+			],
+		});
+		const harness = await renderDialog(stub);
+		try {
+			const dialog = harness.dialog();
+			clickButton(dialog, "聊天渠道");
+			await flush();
+			const rows = Array.from(dialog.querySelectorAll(".gui-im-connected-item"));
+			expect(rows).toHaveLength(2);
+			expect(rows[0]?.textContent).toContain("主飞书");
+			expect(rows[1]?.textContent).toContain("研发飞书");
+			const feishuTile = Array.from(dialog.querySelectorAll(".gui-im-platform-tile")).find(tile =>
+				tile.textContent?.includes("飞书"),
+			);
+			expect(feishuTile?.textContent).toContain("已添加 2 个");
+			expect(feishuTile?.textContent).toContain("新增账号");
+		} finally {
+			await harness.unmount();
+		}
+	});
 });

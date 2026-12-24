@@ -1213,7 +1213,10 @@ export function UserMsgContent({
 					dingtalk: t("settings.imPlatformDingtalk"),
 					qq: "QQ",
 				};
-				const channelName = names[imChannel.channel] ?? imChannel.channel;
+				const baseChannel = imChannel.channel.includes("#")
+					? imChannel.channel.slice(0, imChannel.channel.indexOf("#"))
+					: imChannel.channel;
+				const channelName = names[baseChannel] ?? baseChannel;
 				const base =
 					imChannel.chatType === "group"
 						? t("transcript.imOriginGroup", { channel: channelName })

@@ -1908,17 +1908,19 @@ export class DaemonServer {
 			factories: {
 				"huawei-today": () => new HuaweiTodayChannel(),
 				discord: () => new DiscordChannel(),
-				wechat: () =>
-					new WechatChannel({
+				wechat: ctx => {
+					const instanceId = (ctx.instanceId ?? "wechat") as ChannelKind;
+					return new WechatChannel({
 						// QR-login bot_token flows into channels.json (registry
 						// persistRuntimeConfig) — 停止 then only disconnects; the next
 						// start() reconnects with the saved token instead of a re-scan.
 						persistCredentials: (token, meta) => {
-							this.#channels.persistRuntimeConfig("wechat", { token });
-							if (meta?.ownerUserId) this.#channelAccess.pairDirect("wechat", meta.ownerUserId);
+							this.#channels.persistRuntimeConfig(instanceId, { token });
+							if (meta?.ownerUserId) this.#channelAccess.pairDirect(instanceId, meta.ownerUserId);
 							this.#services.get<EventService>("events").broadcastChannelsChanged();
 						},
-					}),
+					});
+				},
 				telegram: () => new TelegramChannel(),
 				feishu: () => new FeishuChannel("feishu"),
 				lark: () => new FeishuChannel("lark"),
@@ -1930,16 +1932,21 @@ export class DaemonServer {
 		});
 		this.#channelStreamBridge = new ChannelStreamBridge(handler, this.#channels);
 		this.#feishuRegistration = new FeishuRegistrationManager({
-			onComplete: async ({ kind, appId, appSecret, openId, botId }) => {
-				this.#channels.configure(kind, { appId, appSecret }, botId ? { botId } : undefined);
-				if (openId) this.#channelAccess.pairDirect(kind, openId);
-				await this.#channels.start(kind, botId ? { botId } : undefined);
+			onComplete: async ({ kind, appId, appSecret, openId, botId, channelId, label, createNew }) => {
+				const targetId = (channelId ?? (createNew ? this.#channels.nextInstanceId(kind) : kind)) as ChannelKind;
+				const opts: { botId?: string | null; label?: string | null } = {};
+				if (botId !== undefined) opts.botId = botId;
+				if (label !== undefined) opts.label = label;
+				this.#channels.configure(targetId, { appId, appSecret }, Object.keys(opts).length > 0 ? opts : undefined);
+				if (openId) this.#channelAccess.pairDirect(targetId, openId);
+				await this.#channels.start(targetId, Object.keys(opts).length > 0 ? opts : undefined);
 				if (openId) {
 					void this.#channelHandler
-						.sendPairingWelcome(kind, openId, this.#botNameForChannel(kind), false)
+						.sendPairingWelcome(targetId, openId, this.#botNameForChannel(targetId), false)
 						.catch(() => {});
 				}
 				this.#services.get<EventService>("events").broadcastChannelsChanged();
+				return { channelId: targetId };
 			},
 		});
 		// agent_end → channel reply pushes (wechat "正在输入" stop + final
@@ -6612,20 +6619,57 @@ export class DaemonServer {
 			case "channels.list": {
 				return this.#channels.list();
 			}
+			case "channels.create": {
+				const p = (params ?? {}) as {
+					platform?: string;
+					label?: string | null;
+					botId?: string | null;
+					config?: Record<string, unknown>;
+					start?: boolean;
+				};
+				if (!p.platform?.trim()) throw new Error("channels.create needs platform");
+				const id = this.#channels.nextInstanceId(p.platform.trim()) as ChannelKind;
+				const opts: { botId?: string | null; label?: string | null } = {};
+				if ("botId" in p) opts.botId = p.botId;
+				if ("label" in p) opts.label = p.label;
+				this.#channels.configure(id, p.config ?? {}, Object.keys(opts).length > 0 ? opts : undefined);
+				try {
+					const status = p.start
+						? await this.#channels.start(id, Object.keys(opts).length > 0 ? opts : undefined)
+						: undefined;
+					return { id, ...(status ? { status } : {}) };
+				} finally {
+					this.#services.get<EventService>("events").broadcastChannelsChanged();
+				}
+			}
 			case "channels.configure": {
-				const p = (params ?? {}) as { kind: string; config?: Record<string, unknown>; botId?: string | null };
+				const p = (params ?? {}) as {
+					kind: string;
+					config?: Record<string, unknown>;
+					botId?: string | null;
+					label?: string | null;
+				};
+				const opts: { botId?: string | null; label?: string | null } = {};
+				if ("botId" in p) opts.botId = p.botId;
+				if ("label" in p) opts.label = p.label;
 				this.#channels.configure(
 					p.kind as ChannelKind,
 					p.config ?? {},
-					"botId" in p ? { botId: p.botId } : undefined,
+					Object.keys(opts).length > 0 ? opts : undefined,
 				);
 				this.#services.get<EventService>("events").broadcastChannelsChanged();
 				return { ok: true };
 			}
 			case "channels.start": {
-				const p = (params ?? {}) as { kind: string; botId?: string | null };
+				const p = (params ?? {}) as { kind: string; botId?: string | null; label?: string | null };
+				const opts: { botId?: string | null; label?: string | null } = {};
+				if ("botId" in p) opts.botId = p.botId;
+				if ("label" in p) opts.label = p.label;
 				try {
-					return await this.#channels.start(p.kind as ChannelKind, "botId" in p ? { botId: p.botId } : undefined);
+					return await this.#channels.start(
+						p.kind as ChannelKind,
+						Object.keys(opts).length > 0 ? opts : undefined,
+					);
 				} finally {
 					this.#services.get<EventService>("events").broadcastChannelsChanged();
 				}
@@ -6695,12 +6739,22 @@ export class DaemonServer {
 				return result;
 			}
 			case "channels.feishu.registerStart": {
-				const p = (params ?? {}) as { edition?: string; botId?: string; botName?: string };
+				const p = (params ?? {}) as {
+					edition?: string;
+					botId?: string;
+					botName?: string;
+					channelId?: string;
+					label?: string;
+					createNew?: boolean;
+				};
 				const edition: FeishuEdition = p.edition === "lark" ? "lark" : "feishu";
 				return this.#feishuRegistration.start({
 					edition,
 					...(p.botId ? { botId: p.botId } : {}),
 					...(p.botName ? { botName: p.botName } : {}),
+					...(p.channelId ? { channelId: p.channelId } : {}),
+					...(p.label ? { label: p.label } : {}),
+					...(p.createNew ? { createNew: p.createNew } : {}),
 				});
 			}
 			case "channels.feishu.registerStatus": {

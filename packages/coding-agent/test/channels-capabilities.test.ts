@@ -894,4 +894,85 @@ describe("materializeIncomingFiles and cross-device approval sync", () => {
 			rmSync(tmp, { recursive: true, force: true });
 		}
 	});
+
+	it("supports multi-account per-platform instances with isolated host routing and labels", async () => {
+		const tmp = mkdtempSync(path.join(os.tmpdir(), "musepi-im-multi-"));
+		try {
+			const seenKinds: string[] = [];
+			const createFake = () => {
+				let sink:
+					| ((kind: string, from: string, text: string, images?: never, meta?: never) => Promise<void>)
+					| null = null;
+				let state: "off" | "connected" = "off";
+				return {
+					kind: "feishu" as const,
+					attach(host: { handleIncoming: typeof sink }) {
+						sink = host.handleIncoming;
+					},
+					async configure() {},
+					async start() {
+						state = "connected";
+					},
+					async stop() {
+						state = "off";
+					},
+					async send() {},
+					status() {
+						return { kind: "feishu" as const, state, config: {} };
+					},
+					async simulateInbound(text: string) {
+						await sink?.("feishu", "oc_1", text);
+					},
+				};
+			};
+			const adapters: ReturnType<typeof createFake>[] = [];
+			const registry = new ChannelRegistry({
+				configPath: path.join(tmp, "channels.json"),
+				host: {
+					handleIncoming: async (kind, _from, text) => {
+						seenKinds.push(`${kind}:${text}`);
+					},
+				},
+				factories: {
+					feishu: () => {
+						const adapter = createFake();
+						adapters.push(adapter);
+						return adapter;
+					},
+				},
+			});
+
+			const firstId = registry.nextInstanceId("feishu");
+			expect(firstId).toBe("feishu");
+			registry.configure(firstId as "feishu", { appId: "a1" }, { botId: "bot-a", label: "主飞书" });
+			await registry.start(firstId as "feishu");
+
+			const secondId = registry.nextInstanceId("feishu");
+			expect(secondId).toBe("feishu#2");
+			registry.configure(secondId as "feishu", { appId: "a2" }, { botId: "bot-b", label: "研发飞书" });
+			await registry.start(secondId as "feishu");
+
+			const list = registry.list();
+			const feishuRows = list.filter(c => c.platform === "feishu");
+			expect(feishuRows).toHaveLength(2);
+			expect(feishuRows.map(c => ({ kind: c.kind as string, label: c.label, botId: c.botId }))).toEqual([
+				{ kind: "feishu", label: "主飞书", botId: "bot-a" },
+				{ kind: "feishu#2", label: "研发飞书", botId: "bot-b" },
+			]);
+
+			// Inbound messages route with the exact instance id so bot/session bindings stay isolated.
+			await adapters[0]!.simulateInbound("hi-a");
+			await adapters[1]!.simulateInbound("hi-b");
+			expect(seenKinds).toEqual(["feishu:hi-a", "feishu#2:hi-b"]);
+
+			// Unlinking the second instance leaves the first untouched.
+			await registry.unlink("feishu#2" as "feishu");
+			const afterUnlink = registry.list().filter(c => c.platform === "feishu");
+			expect(afterUnlink).toHaveLength(1);
+			expect(afterUnlink[0]?.kind).toBe("feishu");
+			expect(afterUnlink[0]?.botId).toBe("bot-a");
+		} finally {
+			rmSync(tmp, { recursive: true, force: true });
+		}
+	});
 });

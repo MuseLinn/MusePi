@@ -20,6 +20,13 @@ export type ChannelKind =
 	| "dingtalk"
 	| "qq";
 
+/** Extract the base platform key from a single- or multi-instance channel id
+ *  (e.g. `feishu#2` → `feishu`, `wechat` → `wechat`). */
+export function channelPlatformOf(kindOrId: string): string {
+	const idx = kindOrId.indexOf("#");
+	return idx > 0 ? kindOrId.slice(0, idx) : kindOrId;
+}
+
 export type ChannelCapability = "chat" | "push-only";
 
 export type ChannelStreamingMode = "native-card" | "draft" | "edit" | "none";
@@ -78,7 +85,12 @@ export function defaultChannelCapabilities(
 }
 
 export interface ChannelStatus {
+	/** Instance identifier (`feishu`, `feishu#2`, `wechat`, …). */
 	kind: ChannelKind;
+	/** Underlying platform key (`feishu`, `wechat`, …). Defaults to `channelPlatformOf(kind)`. */
+	platform?: string;
+	/** Optional user-facing account label (e.g. "研发飞书", "个人微信"). */
+	label?: string;
 	state: "off" | "connecting" | "connected" | "waiting_scan" | "error";
 	/** Human-readable detail (e.g. "waiting for QR scan", error message). */
 	detail?: string;
@@ -310,6 +322,8 @@ export interface ChannelRegistryOptions {
 			ChannelKind,
 			(registry: {
 				host: ChannelHost;
+				/** Instance identifier for multi-account adapters (e.g. `wechat#2`). */
+				instanceId?: string;
 				/** Merge runtime-acquired credentials (wechat QR bot_token) into
 				 *  the persisted config WITHOUT touching a running adapter. */
 				persistRuntimeConfig(kind: ChannelKind, patch: Record<string, unknown>): void;
