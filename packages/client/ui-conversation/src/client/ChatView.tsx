@@ -1630,7 +1630,7 @@ export function ChatView({
 	/** Active two-layer voice call controller (Workbench + Bot + Group).
 	 *  In `realtime` mode the daemon Talker owns audio; in `turn` mode
 	 *  `useVoiceCall` drives dictation and condensed spoken summaries. */
-	const sendAndCloseJumpRef = useRef<(text: string) => void>(() => {});
+	const sendAndCloseJumpRef = useRef<(text: string, displayContext?: MessageDisplayContext) => void>(() => {});
 	const lastAssistantText = useMemo(() => {
 		if (!snap) return "";
 		for (let i = snap.entries.length - 1; i >= 0; i -= 1) {
@@ -1668,7 +1668,7 @@ export function ChatView({
 				? (displaySettings["tts.localVoice"] as string)
 				: undefined,
 		ttsRate: typeof displaySettings["tts.rate"] === "number" ? (displaySettings["tts.rate"] as number) : undefined,
-		onSendUtterance: text => sendAndCloseJumpRef.current(text),
+		onSendUtterance: text => sendAndCloseJumpRef.current(text, { kind: "client-surface", surface: "voice" }),
 		onError: message => dispatchNotification("error", { lastMessage: message }),
 	});
 	const voiceMode = Boolean(voiceCall.call);
@@ -3238,7 +3238,7 @@ export function ChatView({
 	}, [snap?.entries, snap?.sessionId, snap?.working, mini, onOpenFileInPanel]);
 
 	// Sync latest sendAndCloseJump callback for useVoiceCall turn-mode utterances.
-	sendAndCloseJumpRef.current = sendAndCloseJump;
+	sendAndCloseJumpRef.current = (text, displayContext) => sendAndCloseJump(text, undefined, undefined, displayContext);
 
 	// 保存为图片 → the export dialog (options + live preview) owns the
 	// rasterization; the transcript row's save button just opens it.

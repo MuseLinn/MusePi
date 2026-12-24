@@ -910,7 +910,10 @@ export class InputController {
 			if (this.#isLocalExtensionCommand(text)) {
 				this.ctx.editor.clearDraft(text);
 				try {
-					await this.ctx.session.prompt(text, { images: inputImages });
+					await this.ctx.session.prompt(text, {
+						images: inputImages,
+						displayContext: { kind: "client-surface", surface: "tui" },
+					});
 				} catch (error) {
 					this.ctx.editor.setCollapsedText(text);
 					this.ctx.showError(error instanceof Error ? error.message : String(error));
@@ -934,7 +937,12 @@ export class InputController {
 				try {
 					await this.ctx.withLocalSubmission(
 						text,
-						() => this.ctx.session.prompt(text, { streamingBehavior: "steer", images }),
+						() =>
+							this.ctx.session.prompt(text, {
+								streamingBehavior: "steer",
+								images,
+								displayContext: { kind: "client-surface", surface: "tui" },
+							}),
 						{ imageCount: images?.length ?? 0 },
 					);
 				} catch (error) {
@@ -999,7 +1007,12 @@ export class InputController {
 				try {
 					await this.ctx.withLocalSubmission(
 						text,
-						() => this.ctx.session.prompt(text, { streamingBehavior: "steer", images }),
+						() =>
+							this.ctx.session.prompt(text, {
+								streamingBehavior: "steer",
+								images,
+								displayContext: { kind: "client-surface", surface: "tui" },
+							}),
 						{
 							imageCount: images?.length ?? 0,
 						},
@@ -1468,7 +1481,12 @@ export class InputController {
 			try {
 				await this.ctx.withLocalSubmission(
 					text,
-					() => this.ctx.session.prompt(text, { streamingBehavior: "followUp", images }),
+					() =>
+						this.ctx.session.prompt(text, {
+							streamingBehavior: "followUp",
+							images,
+							displayContext: { kind: "client-surface", surface: "tui" },
+						}),
 					{ imageCount: images?.length ?? 0 },
 				);
 			} catch (error) {
@@ -1482,9 +1500,17 @@ export class InputController {
 		// Not streaming — just submit normally
 		this.ctx.editor.clearDraft(text);
 		try {
-			await this.ctx.withLocalSubmission(text, () => this.ctx.session.prompt(text, { images }), {
-				imageCount: images?.length ?? 0,
-			});
+			await this.ctx.withLocalSubmission(
+				text,
+				() =>
+					this.ctx.session.prompt(text, {
+						images,
+						displayContext: { kind: "client-surface", surface: "tui" },
+					}),
+				{
+					imageCount: images?.length ?? 0,
+				},
+			);
 		} catch (error) {
 			restoreOnError(error);
 		}

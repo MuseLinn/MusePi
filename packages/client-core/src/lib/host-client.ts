@@ -34,6 +34,7 @@ import type {
 	SessionClient,
 	TranscriptResult,
 } from "./client.js";
+import { detectClientSurface } from "./surface.js";
 
 interface PendingRpc {
 	resolve: (value: unknown) => void;
@@ -171,6 +172,7 @@ export class HostClient implements SessionClient {
 			text,
 			clientId: this.#clientId,
 			clientRequestId: crypto.randomUUID(),
+			displayContext: detectClientSurface(),
 			images: images && images.length > 0 ? images : undefined,
 			deliverAs: "prompt",
 		});

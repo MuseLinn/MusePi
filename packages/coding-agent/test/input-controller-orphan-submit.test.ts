@@ -154,6 +154,7 @@ describe("InputController orphaned submit", () => {
 		expect(spies.prompt).toHaveBeenCalledWith("do not lose me", {
 			streamingBehavior: "steer",
 			images: undefined,
+			displayContext: { kind: "client-surface", surface: "tui" },
 		});
 		expect(spies.steer).not.toHaveBeenCalled();
 		// Delivery protection: the prompted message is marked as locally submitted.
@@ -213,7 +214,11 @@ describe("InputController orphaned submit", () => {
 
 		await editor.onSubmit?.("look at this");
 
-		expect(spies.prompt).toHaveBeenCalledWith("look at this", { streamingBehavior: "steer", images: [image] });
+		expect(spies.prompt).toHaveBeenCalledWith("look at this", {
+			streamingBehavior: "steer",
+			images: [image],
+			displayContext: { kind: "client-surface", surface: "tui" },
+		});
 		expect(ctx.locallySubmittedUserSignatures.has("look at this\u00001")).toBe(true);
 		expect(ctx.editor.pendingImages.length).toBe(0);
 	});
@@ -336,6 +341,7 @@ describe("InputController orphaned submit", () => {
 				expect(promptSpy).toHaveBeenCalledWith(forwardedText, {
 					streamingBehavior: "steer",
 					images: undefined,
+					displayContext: { kind: "client-surface", surface: "tui" },
 				});
 				expect(titleSpy).toHaveBeenCalledWith(forwardedText);
 			}

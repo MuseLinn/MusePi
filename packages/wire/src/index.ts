@@ -208,13 +208,34 @@ export type DisplayContext =
 			 * (Feishu, Lark, WeChat, Telegram, Discord, Slack, WeCom, DingTalk, QQ).
 			 * Kept out of desktop prose and injected into the LLM request by
 			 * `convertToLlm` so the bot knows where the user is chatting from.
+			 * Optional peer/message/thread fields also anchor per-turn reply routing
+			 * so local turns on the same bound session never leak to IM.
 			 */
 			kind: "im-channel";
 			channel: string;
+			peerId?: string;
 			chatType?: "dm" | "group";
 			senderName?: string;
 			senderId?: string;
+			messageId?: string;
+			threadId?: string;
+	  }
+	| {
+			/**
+			 * Provenance for messages sent from a first-party MusePi client surface
+			 * (desktop app, mini-chat, web browser, mobile/HarmonyOS shell, TUI, or
+			 * voice call). Kept out of local desktop prose and projected into a
+			 * compact per-message origin header by `convertToLlm` so the model
+			 * always knows the active surface without mutating the static system prompt.
+			 */
+			kind: "client-surface";
+			surface: ClientSurfaceKind;
+			platform?: string;
 	  };
+
+export type ClientSurfaceKind = "desktop" | "mini-chat" | "web" | "mobile" | "harmony" | "tui" | "voice";
+
+export type ClientSurfaceDisplayContext = Extract<DisplayContext, { kind: "client-surface" }>;
 
 export type MessageDisplayContext = DisplayContext | DisplayContext[];
 

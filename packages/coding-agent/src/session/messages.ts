@@ -26,7 +26,7 @@ import type {
 } from "@musepi/pi-ai";
 import * as AIError from "@musepi/pi-ai/error";
 import { isRecord, logger, prompt } from "@musepi/pi-utils";
-import { COLLAB_PROMPT_MESSAGE_TYPE } from "@musepi/pi-wire";
+import { COLLAB_PROMPT_MESSAGE_TYPE, type CollabPromptDetails } from "@musepi/pi-wire";
 import userInterjectionTemplate from "../prompts/steering/user-interjection.md" with { type: "text" };
 import { formatTitleConversationContext, type TitleConversationTurn } from "../tiny/message-preproc";
 
@@ -1301,7 +1301,12 @@ function convertOne(m: AgentMessage, interruptedNext: boolean): Message[] {
 			if (!isCustomMessageContent(m.content)) return [];
 			if (isSteeringUserMessage(m)) {
 				const converted = convertMessageToLlm(wrapSteeringUserMessage(m));
-				return converted ? [converted] : [];
+				if (!converted) return [];
+				return [
+					m.customType === COLLAB_PROMPT_MESSAGE_TYPE
+						? withCollabOriginContext(converted, m.details as CollabPromptDetails | undefined)
+						: converted,
+				];
 			}
 			if (isUserInvokedSkillPrompt(m)) {
 				return [
@@ -1312,6 +1317,10 @@ function convertOne(m: AgentMessage, interruptedNext: boolean): Message[] {
 						timestamp: m.timestamp,
 					},
 				];
+			}
+			if (m.customType === COLLAB_PROMPT_MESSAGE_TYPE) {
+				const converted = convertMessageToLlm(m);
+				return converted ? [withCollabOriginContext(converted, m.details as CollabPromptDetails | undefined)] : [];
 			}
 			const split = convertImageBearingCustomMessage(m);
 			if (split) return split;
@@ -1346,7 +1355,7 @@ function convertOne(m: AgentMessage, interruptedNext: boolean): Message[] {
 			return converted ? [converted] : [];
 		}
 		case "user": {
-			const converted = convertMessageToLlm(withImChannelContext(m));
+			const converted = convertMessageToLlm(withMessageOriginContext(m));
 			return converted ? [converted] : [];
 		}
 		default:
@@ -1391,10 +1400,54 @@ const IM_CHANNEL_DISPLAY_NAMES: Record<string, string> = {
 	qq: "QQ",
 };
 
-/** Prepend a concise per-message provenance header when a user message arrived
- *  from an external IM channel so the model knows where its reply will land
- *  without cluttering the desktop transcript. Pure function of `m` (cache-safe). */
-function withImChannelContext(m: UserMessage): UserMessage {
+const CLIENT_SURFACE_HEADERS: Record<string, (platform: string) => string> = {
+	desktop: plat =>
+		`[Source: MusePi Desktop app${plat} — reply is rendered in the desktop client with rich Markdown and clickable file links]\n`,
+	"mini-chat": plat =>
+		`[Source: MusePi Desktop mini-chat${plat} — reply is rendered in a compact floating window; keep answers concise]\n`,
+	web: plat => `[Source: MusePi Web client${plat} — reply is rendered in the browser]\n`,
+	mobile: plat =>
+		`[Source: MusePi Mobile app${plat} — reply is rendered on a phone screen; keep formatting compact and mobile-friendly]\n`,
+	harmony: plat =>
+		`[Source: MusePi HarmonyOS app${plat} — reply is rendered on a HarmonyOS/mobile screen; keep formatting compact and mobile-friendly]\n`,
+	tui: plat =>
+		`[Source: MusePi Terminal (TUI)${plat} — reply is rendered in a terminal; prefer clean terminal-friendly formatting]\n`,
+	voice: plat =>
+		`[Source: MusePi Voice call${plat} — reply will be spoken aloud; keep answers concise and conversational]\n`,
+};
+
+function prependProvenancePrefix<T extends { content: string | (TextContent | ImageContent | VideoContent)[] }>(
+	message: T,
+	prefix: string,
+): T {
+	if (typeof message.content === "string") {
+		return { ...message, content: `${prefix}${message.content}` };
+	}
+	return { ...message, content: [{ type: "text", text: prefix }, ...message.content] };
+}
+
+function withCollabOriginContext(message: Message, details: CollabPromptDetails | undefined): Message {
+	if (message.role !== "user" || !details) return message;
+	const from = typeof details.from === "string" && details.from.trim() ? details.from.trim() : undefined;
+	const deviceKind =
+		typeof details.deviceKind === "string" && details.deviceKind.trim() ? details.deviceKind.trim() : undefined;
+	const devicePlatform =
+		typeof details.devicePlatform === "string" && details.devicePlatform.trim()
+			? details.devicePlatform.trim()
+			: undefined;
+	if (!from && !deviceKind && !devicePlatform) return message;
+	const deviceParts = [deviceKind, devicePlatform].filter((part): part is string => Boolean(part));
+	const devicePart = deviceParts.length > 0 ? ` (${deviceParts.join(", ")})` : "";
+	const fromPart = from ? ` from ${from}` : "";
+	const prefix = `[Source: Remote Collab${devicePart}${fromPart} — reply is mirrored to the connected remote client]\n`;
+	return prependProvenancePrefix(message, prefix);
+}
+
+/** Prepend a concise per-message provenance header when a user message carries
+ *  IM channel or client-surface provenance so the model always knows the active
+ *  surface without cluttering local transcripts or mutating the static system
+ *  prompt. Pure function of `m` (cache-safe). */
+function withMessageOriginContext(m: UserMessage): UserMessage {
 	const raw = (m as { displayContext?: unknown }).displayContext;
 	if (!raw) return m;
 	const entries = Array.isArray(raw) ? raw : [raw];
@@ -1405,15 +1458,31 @@ function withImChannelContext(m: UserMessage): UserMessage {
 			(entry as { kind?: unknown }).kind === "im-channel" &&
 			typeof (entry as { channel?: unknown }).channel === "string",
 	);
-	if (!im) return m;
-	const label = IM_CHANNEL_DISPLAY_NAMES[im.channel] ?? im.channel;
-	const chatLabel = im.chatType === "group" ? "group chat" : "DM";
-	const senderPart = im.senderName ? ` from ${im.senderName}` : "";
-	const prefix = `[Inbound IM: ${label} ${chatLabel}${senderPart} — reply is delivered directly to ${label}; keep formatting mobile/IM-friendly and do not ask the user to click desktop-only UI]\n`;
-	if (typeof m.content === "string") {
-		return { ...m, content: `${prefix}${m.content}` };
+	if (im) {
+		const label = IM_CHANNEL_DISPLAY_NAMES[im.channel] ?? im.channel;
+		const chatLabel = im.chatType === "group" ? "group chat" : "DM";
+		const senderPart = im.senderName ? ` from ${im.senderName}` : "";
+		const prefix = `[Inbound IM: ${label} ${chatLabel}${senderPart} — reply is delivered directly to ${label}; keep formatting mobile/IM-friendly and do not ask the user to click desktop-only UI]\n`;
+		return prependProvenancePrefix(m, prefix);
 	}
-	return { ...m, content: [{ type: "text", text: prefix }, ...m.content] };
+	const surfaceEntry = entries.find(
+		(entry): entry is { kind: "client-surface"; surface: string; platform?: string } =>
+			!!entry &&
+			typeof entry === "object" &&
+			(entry as { kind?: unknown }).kind === "client-surface" &&
+			typeof (entry as { surface?: unknown }).surface === "string",
+	);
+	if (surfaceEntry) {
+		const buildHeader = CLIENT_SURFACE_HEADERS[surfaceEntry.surface];
+		if (buildHeader) {
+			const plat =
+				typeof surfaceEntry.platform === "string" && surfaceEntry.platform.trim()
+					? ` (${surfaceEntry.platform.trim()})`
+					: "";
+			return prependProvenancePrefix(m, buildHeader(plat));
+		}
+	}
+	return m;
 }
 
 export function convertToLlm(messages: AgentMessage[]): Message[] {

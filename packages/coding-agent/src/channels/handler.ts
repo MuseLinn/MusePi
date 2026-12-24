@@ -1,4 +1,5 @@
 import type { ChannelAccess } from "./access";
+import type { ChannelReplyTarget } from "./turn-routing";
 import {
 	type ChannelActionCallback,
 	type ChannelActionPrompt,
@@ -13,9 +14,12 @@ import {
 /** Originating IM channel metadata forwarded alongside inbound prompts. */
 export interface ChannelMessageOrigin {
 	kind: string;
+	from: string;
 	chatType?: "dm" | "group";
 	senderName?: string;
 	senderId?: string;
+	messageId?: string;
+	threadId?: string;
 }
 
 /** Session operations the daemon injects into the command handler. */
@@ -35,10 +39,10 @@ export interface ChannelOps {
 		images?: { data: string; mimeType: string }[],
 		origin?: ChannelMessageOrigin,
 	): Promise<void>;
-	/** Native "typing…" indicator toward every peer bound to this session
-	 *  (no-op for adapters without one). The daemon stops it when the agent
-	 *  reply is pushed back (server #pushChannelReplies). */
-	startTyping?(sessionId: string): void;
+	/** Native "typing…" indicator toward the originating peer (or active turn
+	 *  targets when omitted; no-op for adapters without one). The daemon stops
+	 *  it when the agent reply is pushed back (server #pushChannelReplies). */
+	startTyping?(sessionId: string, target?: ChannelReplyTarget): void;
 	/** Resolve a pending tool approval from an IM reply (`1` / `2`) or button click.
 	 *  Returns true when the prompt was settled here, false if already handled. */
 	resolveApproval?(sessionId: string, requestId: string, approved: boolean): boolean;
@@ -266,14 +270,15 @@ export class ChannelCommandHandler implements ChannelHost {
 		if (changed) this.#save();
 	}
 
-	/** Push an interactive approval card to every IM peer bound to `sessionId`,
-	 *  falling back to a numbered `1` / `2` text reply when the adapter does not
-	 *  support buttons. */
+	/** Push an interactive approval card to the target IM peers (falling back to
+	 *  all bound peers when `targets` is omitted for legacy callers), using a
+	 *  numbered `1` / `2` text reply when the adapter does not support buttons. */
 	async notifyApprovalRequest(
 		sessionId: string,
 		req: { requestId: string; tool: string; prompt?: string },
+		targets?: readonly ChannelReplyTarget[],
 	): Promise<void> {
-		const peers = this.peersFor(sessionId);
+		const peers = targets !== undefined ? targets : this.peersFor(sessionId);
 		if (peers.length === 0) return;
 		const queue = this.#pendingApprovals.get(sessionId) ?? [];
 		let entry = queue.find(item => item.requestId === req.requestId);
@@ -391,10 +396,16 @@ export class ChannelCommandHandler implements ChannelHost {
 		}
 	}
 
-	/** Notify bound IM peers that a secret/privacy approval requires desktop
-	 *  confirmation instead of silently waiting with no feedback. */
-	async notifySensitiveApproval(sessionId: string, kind: "secret" | "privacy", label?: string): Promise<void> {
-		const peers = this.peersFor(sessionId);
+	/** Notify target IM peers (falling back to all bound peers when `targets`
+	 *  is omitted) that a secret/privacy approval requires desktop confirmation
+	 *  instead of silently waiting with no feedback. */
+	async notifySensitiveApproval(
+		sessionId: string,
+		kind: "secret" | "privacy",
+		label?: string,
+		targets?: readonly ChannelReplyTarget[],
+	): Promise<void> {
+		const peers = targets !== undefined ? targets : this.peersFor(sessionId);
 		if (peers.length === 0) return;
 		for (const peer of peers) {
 			const zh = langOf(peer.kind) === "zh";
@@ -519,9 +530,18 @@ export class ChannelCommandHandler implements ChannelHost {
 		}
 		const origin: ChannelMessageOrigin = {
 			kind,
+			from,
 			chatType: meta?.chatType ?? "dm",
 			...(meta?.senderName ? { senderName: meta.senderName } : {}),
 			...(meta?.senderId ? { senderId: meta.senderId } : { senderId: from }),
+			...(meta?.messageId ? { messageId: meta.messageId } : {}),
+			...(meta?.threadId ? { threadId: meta.threadId } : {}),
+		};
+		const typingTarget: ChannelReplyTarget = {
+			kind,
+			from,
+			...(meta?.messageId ? { messageId: meta.messageId } : {}),
+			...(meta?.threadId ? { threadId: meta.threadId } : {}),
 		};
 		const sessionId = this.#binding.get(peerKey);
 		if (sessionId) {
@@ -554,7 +574,7 @@ export class ChannelCommandHandler implements ChannelHost {
 				}
 			}
 			const promptText = await this.#appendMaterializedFiles(sessionId, trimmed, meta?.files);
-			this.#ops.startTyping?.(sessionId);
+			this.#ops.startTyping?.(sessionId, typingTarget);
 			await this.#ops.sendPrompt(sessionId, promptText, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
@@ -565,7 +585,7 @@ export class ChannelCommandHandler implements ChannelHost {
 			this.#binding.set(peerKey, botSessionId);
 			this.#save();
 			const promptText = await this.#appendMaterializedFiles(botSessionId, trimmed, meta?.files);
-			this.#ops.startTyping?.(botSessionId);
+			this.#ops.startTyping?.(botSessionId, typingTarget);
 			await this.#ops.sendPrompt(botSessionId, promptText, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
@@ -576,10 +596,12 @@ export class ChannelCommandHandler implements ChannelHost {
 		this.#save();
 		if ((images && images.length > 0) || hasFiles) {
 			const promptText = await this.#appendMaterializedFiles(id, trimmed, meta?.files);
-			this.#ops.startTyping?.(id);
+			this.#ops.startTyping?.(id, typingTarget);
 			await this.#ops.sendPrompt(id, promptText, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
+		} else if (trimmed) {
+			this.#ops.startTyping?.(id, typingTarget);
 		}
 		await say(m.newBound(shortId(id), Boolean(trimmed || hasFiles)));
 	}
@@ -596,10 +618,13 @@ export class ChannelCommandHandler implements ChannelHost {
 				await say(m.help);
 				return;
 			case "/new": {
-				const id = await this.#ops.startSession(arg || undefined, kind);
+				const origin: ChannelMessageOrigin | undefined = arg
+					? { kind, from, chatType: "dm", senderId: from }
+					: undefined;
+				const id = await this.#ops.startSession(arg || undefined, kind, origin);
 				this.#binding.set(peerKey, id);
 				this.#save();
-				if (arg) this.#ops.startTyping?.(id);
+				if (arg) this.#ops.startTyping?.(id, { kind, from });
 				await say(m.newBound(shortId(id), Boolean(arg)));
 				return;
 			}
@@ -655,8 +680,14 @@ export class ChannelCommandHandler implements ChannelHost {
 					await say(m.nowNeedsBinding);
 					return;
 				}
-				this.#ops.startTyping?.(sessionId);
-				await this.#ops.sendPrompt(sessionId, arg);
+				const target: ChannelReplyTarget = { kind, from };
+				this.#ops.startTyping?.(sessionId, target);
+				await this.#ops.sendPrompt(sessionId, arg, undefined, {
+					kind,
+					from,
+					chatType: "dm",
+					senderId: from,
+				});
 				return;
 			}
 			default:

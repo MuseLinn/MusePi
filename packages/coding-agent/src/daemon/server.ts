@@ -82,7 +82,9 @@ import {
 	type ChannelKind,
 	type ChannelMessageOrigin,
 	ChannelRegistry,
+	type ChannelReplyTarget,
 	ChannelStreamBridge,
+	ChannelTurnRouter,
 	channelFailureText,
 	DingtalkChannel,
 	DiscordChannel,
@@ -91,6 +93,7 @@ import {
 	FeishuRegistrationManager,
 	HuaweiTodayChannel,
 	materializeIncomingFiles,
+	peerKeyOfTarget,
 	QqChannel,
 	SlackChannel,
 	TelegramChannel,
@@ -1868,9 +1871,8 @@ export class DaemonServer {
 					return first.done ? null : first.value;
 				},
 				sendPrompt: (sessionId, text, images, origin) => this.#sendToSession(sessionId, text, images, origin),
-				// Native typing indicator toward every peer bound to the session
-				// (wechat sendtyping); #pushChannelReplies stops it on reply.
-				startTyping: sessionId => this.#startChannelTyping(sessionId),
+				// Native typing indicator toward the originating peer; #pushChannelReplies stops it on reply.
+				startTyping: (sessionId, target) => this.#startChannelTyping(sessionId, target),
 				resolveApproval: (sessionId, requestId, approved) =>
 					this.#host.resolveToolApproval(sessionId, requestId, approved),
 				sendActionPrompt: (kind, prompt) => this.#channels.sendActionPrompt(kind as ChannelKind, prompt),
@@ -1940,7 +1942,10 @@ export class DaemonServer {
 				qq: () => new QqChannel(),
 			},
 		});
-		this.#channelStreamBridge = new ChannelStreamBridge(handler, this.#channels);
+		this.#channelStreamBridge = new ChannelStreamBridge(
+			{ peersFor: sessionId => this.#channelTurnRouter.activeTargets(sessionId) },
+			this.#channels,
+		);
 		this.#feishuRegistration = new FeishuRegistrationManager({
 			onComplete: async ({ kind, appId, appSecret, openId, botId, channelId, label, createNew }) => {
 				const targetId = (channelId ?? (createNew ? this.#channels.nextInstanceId(kind) : kind)) as ChannelKind;
@@ -1991,6 +1996,7 @@ export class DaemonServer {
 		// review waits for the conversation to go quiet again.
 		host.onAgentStart = live => {
 			this.#memoryReview.cancel(this.#memoryReviewKey(live));
+			this.#channelTurnRouter.onAgentStart(live.sessionId);
 			this.#channelStreamBridge.onTurnStart(live.sessionId);
 		};
 		host.onMessageStart = (live, event) => {
@@ -2010,18 +2016,29 @@ export class DaemonServer {
 		};
 		host.onApprovalRequest = (live, record) => {
 			void this.#channelHandler
-				.notifyApprovalRequest(live.sessionId, {
-					requestId: record.requestId,
-					tool: record.tool,
-					prompt: record.prompt,
-				})
+				.notifyApprovalRequest(
+					live.sessionId,
+					{
+						requestId: record.requestId,
+						tool: record.tool,
+						prompt: record.prompt,
+					},
+					this.#channelTurnRouter.activeTargets(live.sessionId),
+				)
 				.catch(() => {});
 		};
 		host.onApprovalResolved = (live, requestId) => {
 			this.#channelHandler.notifyApprovalResolved(live.sessionId, requestId);
 		};
 		host.onSecretRequest = (live, record) => {
-			void this.#channelHandler.notifySensitiveApproval(live.sessionId, "secret", record.name).catch(() => {});
+			void this.#channelHandler
+				.notifySensitiveApproval(
+					live.sessionId,
+					"secret",
+					record.name,
+					this.#channelTurnRouter.activeTargets(live.sessionId),
+				)
+				.catch(() => {});
 		};
 		void this.#channels.startAll().catch(() => {});
 		// Hot-pluggable channel plugins: scan ~/.musepi/agent/channels/*.ts
@@ -2113,8 +2130,10 @@ export class DaemonServer {
 	#feishuRegistration: FeishuRegistrationManager;
 	/** Command router reference — reply routing + typing target lookup. */
 	#channelHandler: ChannelCommandHandler;
-	/** Coordinates live `message_update` streaming toward bound IM peers. */
+	/** Coordinates live `message_update` streaming toward active turn IM peers. */
 	#channelStreamBridge: ChannelStreamBridge;
+	/** Per-turn IM origin router: prevents local turns from leaking to bound IM peers. */
+	#channelTurnRouter = new ChannelTurnRouter();
 
 	#botNameForChannel(kind: ChannelKind): string | undefined {
 		const botId = this.#channels.botIdOf(kind);
@@ -2124,9 +2143,8 @@ export class DaemonServer {
 			?.list()
 			.find(row => row.id === botId)?.name;
 	}
-	/** Sessions with an active channel typing indicator (started when a
-	 *  channel prompt is dispatched; stopped when the reply is pushed). */
-	#channelTyping = new Set<string>();
+	/** Active channel typing indicators keyed by sessionId → started peers. */
+	#channelTyping = new Map<string, ChannelReplyTarget[]>();
 	/** Directory for hot-pluggable channel plugins (game-mod style). */
 	#channelPluginDir = "";
 	/**
@@ -2142,31 +2160,41 @@ export class DaemonServer {
 		},
 	});
 
-	/** Native typing indicator toward every peer bound to this session. */
-	#startChannelTyping(sessionId: string): void {
-		if (this.#channelTyping.has(sessionId)) return;
-		this.#channelTyping.add(sessionId);
-		for (const peer of this.#channelHandler.peersFor(sessionId)) {
+	/** Native typing indicator toward the turn's originating IM peer(s). */
+	#startChannelTyping(sessionId: string, target?: ChannelReplyTarget): void {
+		const targets = target ? [target] : this.#channelTurnRouter.activeTargets(sessionId);
+		if (targets.length === 0) return;
+		const active = this.#channelTyping.get(sessionId) ?? [];
+		const seen = new Set(active.map(peer => peerKeyOfTarget(peer)));
+		for (const peer of targets) {
+			const key = peerKeyOfTarget(peer);
+			if (seen.has(key)) continue;
+			seen.add(key);
+			active.push(peer);
 			void this.#channels.startTyping(peer.kind as ChannelKind, peer.from).catch(() => {});
 		}
+		this.#channelTyping.set(sessionId, active);
 	}
 
 	#stopChannelTyping(sessionId: string): void {
-		if (!this.#channelTyping.delete(sessionId)) return;
-		for (const peer of this.#channelHandler.peersFor(sessionId)) {
+		const peers = this.#channelTyping.get(sessionId);
+		if (!peers) return;
+		this.#channelTyping.delete(sessionId);
+		for (const peer of peers) {
 			void this.#channels.stopTyping(peer.kind as ChannelKind, peer.from).catch(() => {});
 		}
 	}
 
-	/** THE reply path for chat bots (was missing entirely: a plain text
-	 *  message from WeChat reached the session but the agent's answer never
-	 *  came back — the bot looked dead). On agent_end, push the last
-	 *  assistant message to every channel peer bound to that session and
-	 *  stop the typing indicator. */
+	/** THE reply path for chat bots. On agent_end, push the last assistant
+	 *  message ONLY to the IM peer(s) that originated this turn (local turns
+	 *  on the same bound session never leak to IM) and stop typing indicators. */
 	async #pushChannelReplies(live: LiveSession, event: Extract<AgentEvent, { type: "agent_end" }>): Promise<void> {
 		this.#stopChannelTyping(live.sessionId);
-		const peers = this.#channelHandler.peersFor(live.sessionId);
-		if (peers.length === 0) return;
+		const peers = this.#channelTurnRouter.resolveAndClearTurnTargets(live.sessionId, event.messages);
+		if (peers.length === 0) {
+			await this.#channelStreamBridge.finishTurn(live.sessionId, "");
+			return;
+		}
 		const lastAssistant = [...event.messages].reverse().find(msg => msg.role === "assistant");
 		const stop = (lastAssistant as { stopReason?: string } | undefined)?.stopReason;
 		// A failed/aborted turn still owes the peer an answer — otherwise the
@@ -2352,13 +2380,28 @@ export class DaemonServer {
 			? ({
 					kind: "im-channel" as const,
 					channel: origin.kind,
+					peerId: origin.from,
 					...(origin.chatType ? { chatType: origin.chatType } : {}),
 					...(origin.senderName ? { senderName: origin.senderName } : {}),
 					...(origin.senderId ? { senderId: origin.senderId } : {}),
+					...(origin.messageId ? { messageId: origin.messageId } : {}),
+					...(origin.threadId ? { threadId: origin.threadId } : {}),
 				} satisfies MessageDisplayContext)
 			: undefined;
 		const priorOrigin = live.approvalOrigin;
-		if (origin) live.approvalOrigin = "channel";
+		if (origin) {
+			live.approvalOrigin = "channel";
+			this.#channelTurnRouter.recordInboundTurn(
+				sessionId,
+				{
+					kind: origin.kind,
+					from: origin.from,
+					...(origin.messageId ? { messageId: origin.messageId } : {}),
+					...(origin.threadId ? { threadId: origin.threadId } : {}),
+				},
+				live.agentSession.isStreaming,
+			);
+		}
 		try {
 			await live.agentSession.sendUserMessage(content, displayContext ? { displayContext } : undefined);
 		} finally {
@@ -5627,6 +5670,9 @@ export class DaemonServer {
 				// "request timeout: session.send" banner while the agent kept
 				// working. Turn progress and errors already flow to clients via
 				// the session event stream; log background failures instead.
+				// Local client turn (Desktop/Web/Mobile/Harmony/Mini-chat/Voice):
+				// clear stale IM reply targets unless steering/queuing behind a busy IM turn.
+				this.#channelTurnRouter.beginLocalTurn(p.sessionId, live.agentSession.isStreaming);
 				void live.agentSession.sendUserMessage(sendContent, options).catch(err => {
 					logger.warn("session.send background delivery failed", {
 						sessionId: p.sessionId,
@@ -6066,6 +6112,7 @@ export class DaemonServer {
 			}
 			case "session.close": {
 				const p = (params ?? {}) as { sessionId: string };
+				this.#channelTurnRouter.clearSession(p.sessionId);
 				this.#host.close(p.sessionId);
 				return { ok: true };
 			}
@@ -6946,6 +6993,7 @@ export class DaemonServer {
 				if (typeof p.sessionId !== "string" || !p.sessionId) {
 					throw new Error("sessionId required");
 				}
+				this.#channelTurnRouter.clearSession(p.sessionId);
 				await this.#host.deleteSession(p.sessionId);
 				return { ok: true };
 			}

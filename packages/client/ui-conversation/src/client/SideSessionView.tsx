@@ -13,8 +13,13 @@ import { t } from "@musepi/client-core/src/i18n/index.js";
 import { agentSignalsFromSnapshot, orbStateFromSignals } from "@musepi/client-core/src/lib/agent-signals";
 import { useAvatarPreference } from "@musepi/client-core/src/lib/avatar-preference";
 import { subscribeSideSessionEvents } from "@musepi/client-core/src/lib/side-session-stores";
+import { detectClientSurface } from "@musepi/client-core/src/lib/surface";
 import { useSideSessionStore } from "@musepi/client-core/src/lib/use-side-session-store";
-import type { DisplayContext, MessageDisplayContext } from "@musepi/client-core/src/messages/display-context";
+import {
+	type DisplayContext,
+	type MessageDisplayContext,
+	withClientSurfaceContext,
+} from "@musepi/client-core/src/messages/display-context";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import { Icon } from "@musepi/client-ui-primitives";
@@ -278,7 +283,7 @@ function SideSessionBody({
 	const send = (
 		text: string,
 		images?: { type: "image"; data: string; mimeType: string }[],
-		_deliverAs?: "prompt" | "steer" | "followUp" | "continue",
+		deliverAs?: "prompt" | "steer" | "followUp" | "continue",
 		displayContext?: MessageDisplayContext,
 		videos?: { type: "video"; mimeType: string; url?: string; data?: string }[],
 		correlation?: { clientId: string; clientRequestId: string },
@@ -288,14 +293,16 @@ function SideSessionBody({
 		// identity, so the ack must not remount that row either.
 		const clientRequestId = correlation?.clientRequestId ?? crypto.randomUUID();
 		const resolvedClientId = correlation?.clientId ?? clientId();
-		store.optimisticEcho(text, images, displayContext, null, `msg:${resolvedClientId}:${clientRequestId}`);
+		const resolvedDisplayContext =
+			deliverAs === "continue" ? displayContext : withClientSurfaceContext(displayContext, detectClientSurface());
+		store.optimisticEcho(text, images, resolvedDisplayContext, null, `msg:${resolvedClientId}:${clientRequestId}`);
 		void rpc
 			.request("session.send", {
 				sessionId,
 				text,
 				clientId: resolvedClientId,
 				clientRequestId,
-				...(displayContext ? { displayContext } : {}),
+				...(resolvedDisplayContext ? { displayContext: resolvedDisplayContext } : {}),
 				...(images && images.length > 0 ? { images } : {}),
 				...(videos && videos.length > 0 ? { videos } : {}),
 			})

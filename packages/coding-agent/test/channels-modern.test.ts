@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { COLLAB_PROMPT_MESSAGE_TYPE } from "@musepi/pi-wire";
 import { ChannelAccess } from "../src/channels/access";
 import { DingtalkChannel } from "../src/channels/dingtalk";
 import { DiscordChannel, discordSlashToCommand } from "../src/channels/discord";
@@ -1074,5 +1075,98 @@ describe("feishu DM reply format, OnIt reaction, and IM channel awareness", () =
 				? out[1].content
 				: ((out[1].content as { type: string; text?: string }[]).find(p => p.type === "text")?.text ?? "");
 		expect(secondText).toBe("hello from desktop");
+	});
+
+	it("prepends compact provenance headers for every client-surface kind, multipart content, and collab-prompt", () => {
+		const cases: Array<{
+			surface: "desktop" | "mini-chat" | "web" | "mobile" | "harmony" | "tui" | "voice";
+			platform?: string;
+			expected: string;
+		}> = [
+			{ surface: "desktop", platform: "Windows", expected: "[Source: MusePi Desktop app (Windows)" },
+			{ surface: "mini-chat", platform: "macOS", expected: "[Source: MusePi Desktop mini-chat (macOS)" },
+			{ surface: "web", expected: "[Source: MusePi Web client —" },
+			{ surface: "mobile", platform: "iOS", expected: "[Source: MusePi Mobile app (iOS)" },
+			{ surface: "harmony", platform: "HarmonyOS", expected: "[Source: MusePi HarmonyOS app (HarmonyOS)" },
+			{ surface: "tui", expected: "[Source: MusePi Terminal (TUI) —" },
+			{ surface: "voice", expected: "[Source: MusePi Voice call —" },
+		];
+		const textOf = (msg: { content: unknown }): string =>
+			typeof msg.content === "string"
+				? msg.content
+				: ((msg.content as { type: string; text?: string }[]).find(p => p.type === "text")?.text ?? "");
+
+		for (const item of cases) {
+			const msg = {
+				role: "user" as const,
+				content: "ping",
+				displayContext: {
+					kind: "client-surface" as const,
+					surface: item.surface,
+					...(item.platform ? { platform: item.platform } : {}),
+				},
+				timestamp: 10,
+			};
+			const out = convertToLlm([msg]);
+			expect(out).toHaveLength(1);
+			expect(textOf(out[0])).toContain(item.expected);
+			expect(textOf(out[0])).toContain("ping");
+		}
+
+		// Multipart content (text + image) keeps the image part intact.
+		const multipart = convertToLlm([
+			{
+				role: "user" as const,
+				content: [
+					{ type: "text" as const, text: "describe this" },
+					{ type: "image" as const, data: "AAAA", mimeType: "image/png" },
+				],
+				displayContext: { kind: "client-surface" as const, surface: "desktop" as const, platform: "Windows" },
+				timestamp: 11,
+			},
+		]);
+		expect(multipart).toHaveLength(1);
+		const parts = multipart[0].content as { type: string; text?: string }[];
+		expect(parts[0]?.text).toContain("[Source: MusePi Desktop app (Windows)");
+		expect(parts.some(part => part.type === "text" && part.text === "describe this")).toBe(true);
+		expect(parts.some(part => part.type === "image")).toBe(true);
+
+		// Remote collab custom messages get collab provenance.
+		const collabOut = convertToLlm([
+			{
+				role: "custom" as const,
+				customType: COLLAB_PROMPT_MESSAGE_TYPE,
+				content: "hi from phone",
+				display: true,
+				attribution: "user" as const,
+				details: { from: "Linn Phone", deviceKind: "mobile", devicePlatform: "Android" },
+				timestamp: 12,
+			},
+		]);
+		expect(collabOut).toHaveLength(1);
+		expect(textOf(collabOut[0])).toContain("[Source: Remote Collab (mobile, Android) from Linn Phone");
+		expect(textOf(collabOut[0])).toContain("hi from phone");
+
+		// Prefix memoization: appending a Desktop turn after a WeChat turn preserves prior converted message identity.
+		const history = [
+			{
+				role: "user" as const,
+				content: "from wechat",
+				displayContext: { kind: "im-channel" as const, channel: "wechat", peerId: "wx_1", chatType: "dm" as const },
+				timestamp: 1,
+			},
+		];
+		const first = convertToLlm(history);
+		history.push({
+			role: "user" as const,
+			content: "from desktop",
+			displayContext: { kind: "client-surface" as const, surface: "desktop" as const, platform: "Windows" } as never,
+			timestamp: 2,
+		});
+		const second = convertToLlm(history);
+		expect(second).toHaveLength(2);
+		expect(second[0]).toBe(first[0]);
+		expect(textOf(second[0])).toContain("[Inbound IM: WeChat DM");
+		expect(textOf(second[1])).toContain("[Source: MusePi Desktop app (Windows)");
 	});
 });
