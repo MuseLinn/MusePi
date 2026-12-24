@@ -214,6 +214,21 @@ describe("user body attachment references", () => {
 		expect(opened).toEqual([["marvin", "hagen"]]);
 	});
 
+	it("renders a subtle origin pill for im-channel messages without a quote card", () => {
+		const div = render("hello from feishu", {
+			kind: "im-channel",
+			channel: "feishu",
+			chatType: "group",
+			senderName: "Alice",
+		});
+		const origin = div.querySelector<HTMLElement>(".tr-im-origin");
+		expect(origin).toBeTruthy();
+		expect(origin?.getAttribute("data-channel")).toBe("feishu");
+		expect(origin?.textContent).toContain("Alice");
+		expect(div.textContent).toContain("hello from feishu");
+		expect(div.querySelector(".tr-quote-card")).toBeNull();
+	});
+
 	it("draws no marker for an ordinary user message (#W213 workbench parity)", () => {
 		const div = render("just a normal message from the person");
 		expect(div.querySelector("[data-bot-marker]") === null).toBe(true);

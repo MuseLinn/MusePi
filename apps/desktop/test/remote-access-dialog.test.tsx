@@ -23,6 +23,8 @@ interface RpcBehaviors {
 	pair?: unknown;
 	channelsList?: () => unknown;
 	channelsPlugins?: () => unknown;
+	channelsPairingList?: () => unknown;
+	channelsPairingApprove?: (params: Record<string, unknown>) => unknown;
 }
 
 interface RpcStub {
@@ -31,6 +33,7 @@ interface RpcStub {
 	// the broadcast stream at mount. A stub without it crashes on mount, so
 	// the stub carries the same no-op unsubscribe the other suites use.
 	addEventListener: RpcClient["addEventListener"];
+	emit(event: Parameters<Parameters<RpcClient["addEventListener"]>[0]>[0]): void;
 	calls: { method: string; params: unknown }[];
 }
 
@@ -66,6 +69,7 @@ const EXPOSURES = {
 };
 
 function rpcStub(behaviors: RpcBehaviors = {}): RpcStub {
+	const listeners = new Set<Parameters<RpcClient["addEventListener"]>[0]>();
 	const calls: { method: string; params: unknown }[] = [];
 	const request = (async (method: string, params?: unknown) => {
 		calls.push({ method, params });
@@ -74,6 +78,12 @@ function rpcStub(behaviors: RpcBehaviors = {}): RpcStub {
 				return behaviors.channelsList ? await behaviors.channelsList() : [];
 			case "channels.plugins":
 				return behaviors.channelsPlugins ? await behaviors.channelsPlugins() : [];
+			case "channels.pairing.list":
+				return behaviors.channelsPairingList ? await behaviors.channelsPairingList() : [];
+			case "channels.pairing.approve":
+				return behaviors.channelsPairingApprove
+					? await behaviors.channelsPairingApprove((params ?? {}) as Record<string, unknown>)
+					: { ok: true };
 			case "collab.exposures":
 				return behaviors.exposures ?? EXPOSURES;
 			case "remote-access.status":
@@ -88,8 +98,16 @@ function rpcStub(behaviors: RpcBehaviors = {}): RpcStub {
 				throw new Error(`unexpected rpc: ${method}`);
 		}
 	}) as RpcClient["request"];
-	const addEventListener = (() => () => {}) as RpcClient["addEventListener"];
-	return { request, addEventListener, calls };
+	const addEventListener = ((handler: Parameters<RpcClient["addEventListener"]>[0]) => {
+		listeners.add(handler);
+		return () => {
+			listeners.delete(handler);
+		};
+	}) as RpcClient["addEventListener"];
+	const emit = (event: Parameters<Parameters<RpcClient["addEventListener"]>[0]>[0]): void => {
+		for (const listener of listeners) listener(event);
+	};
+	return { request, addEventListener, emit, calls };
 }
 
 async function flush(): Promise<void> {
@@ -766,6 +784,45 @@ describe("RemoteAccessDialog channels", () => {
 			await flush();
 			expect(dialog.querySelector(".gui-im-back")?.textContent).toContain("Discord");
 			expect(dialog.querySelector('input[aria-label="Bot 令牌"]') === null).toBe(false);
+		} finally {
+			await harness.unmount();
+		}
+	});
+
+	test("refreshes pairing requests live on channels.changed and collapses smoothly on approve", async () => {
+		let pending: { kind: string; senderId: string; code: string; expiresAt: number }[] = [];
+		const stub = rpcStub({
+			channelsList: () => [{ kind: "wechat", state: "connected", detail: "connected", config: {} }],
+			channelsPairingList: () => pending,
+			channelsPairingApprove: () => {
+				pending = [];
+				return { ok: true };
+			},
+		});
+		const harness = await renderDialog(stub);
+		try {
+			const dialog = harness.dialog();
+			clickButton(dialog, "聊天渠道");
+			await flush();
+			expect(dialog.querySelector(".gui-im-pairing-card") === null).toBe(true);
+
+			// Incoming pairing request pushed via daemon global-event.
+			pending = [{ kind: "wechat", senderId: "wx_user_123456", code: "972351", expiresAt: Date.now() + 60_000 }];
+			await act(async () => {
+				stub.emit({ kind: "global-event", seq: 1, payload: { type: "channels.changed", at: Date.now() } });
+			});
+			await flush();
+
+			const pairingCode = dialog.querySelector(".gui-im-pairing-code");
+			expect(pairingCode?.textContent).toBe("972351");
+			const reveal = dialog.querySelector(".gui-im-pairing-card")?.closest(".gui-collapse");
+			expect(reveal?.classList.contains("gui-collapse--open")).toBe(true);
+
+			// Approving collapses the Reveal wrapper smoothly instead of unmounting abruptly.
+			clickButton(dialog, "批准配对");
+			await flush();
+			expect(reveal?.classList.contains("gui-collapse--open")).toBe(false);
+			expect(reveal?.getAttribute("aria-hidden")).toBe("true");
 		} finally {
 			await harness.unmount();
 		}

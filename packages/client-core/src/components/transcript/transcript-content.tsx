@@ -1199,6 +1199,34 @@ export function UserMsgContent({
 	const receivedMarker = botMessage ? (
 		<BotMessageMarker direction="received" peerId={botMessage.fromBotId} peerName={botMessage.fromName} host={host} />
 	) : null;
+	const imChannel = contexts.find(context => context.kind === "im-channel");
+	const imOriginLabel = imChannel
+		? (() => {
+				const names: Record<string, string> = {
+					feishu: t("settings.imPlatformFeishu"),
+					lark: "Lark",
+					wechat: t("settings.imPlatformWechat"),
+					telegram: "Telegram",
+					discord: "Discord",
+					slack: "Slack",
+					wecom: t("settings.imPlatformWecom"),
+					dingtalk: t("settings.imPlatformDingtalk"),
+					qq: "QQ",
+				};
+				const channelName = names[imChannel.channel] ?? imChannel.channel;
+				const base =
+					imChannel.chatType === "group"
+						? t("transcript.imOriginGroup", { channel: channelName })
+						: t("transcript.imOriginDm", { channel: channelName });
+				return imChannel.chatType === "group" && imChannel.senderName ? `${base} · ${imChannel.senderName}` : base;
+			})()
+		: null;
+	const imOriginMarker =
+		imChannel && imOriginLabel ? (
+			<div className="tr-im-origin" data-channel={imChannel.channel}>
+				<span>{imOriginLabel}</span>
+			</div>
+		) : null;
 	// Recorded attachment references: what the composer resolved at send time.
 	// Absent on conversation history written before they existed, which is why
 	// the body still falls back to reading the pointers out of the text.
@@ -1260,6 +1288,7 @@ export function UserMsgContent({
 		return (
 			<>
 				{receivedMarker}
+				{imOriginMarker}
 				{cards}
 				{parsed.text ? (
 					<UserText
@@ -1277,6 +1306,7 @@ export function UserMsgContent({
 	return (
 		<>
 			{receivedMarker}
+			{imOriginMarker}
 			{content.map((block, i) => {
 				switch (block.type) {
 					case "text":

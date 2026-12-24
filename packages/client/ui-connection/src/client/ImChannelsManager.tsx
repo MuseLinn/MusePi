@@ -13,6 +13,16 @@ import { ChannelBrandIcon, Disclosure, GuiSelect, Icon, IconSwap, Reveal, Switch
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+interface ChannelCapabilities {
+	mode: "chat" | "push-only";
+	streaming: "native-card" | "draft" | "edit" | "none";
+	interactiveActions: "buttons" | "text-fallback" | "none";
+	messageMutation: { edit: boolean; recall: boolean };
+	threads: boolean;
+	inbound: { images: boolean; files: boolean; voice: boolean; reactions?: boolean; comments?: boolean };
+	outbound: { markdown: boolean; images: boolean; files: boolean };
+}
+
 interface ChannelInfo {
 	kind: string;
 	state: string;
@@ -20,6 +30,7 @@ interface ChannelInfo {
 	detail?: string;
 	botId?: string;
 	capability?: "chat" | "push-only";
+	capabilities?: ChannelCapabilities;
 	config: Record<string, unknown>;
 }
 
@@ -541,6 +552,15 @@ export function ImChannelsManager({
 
 	// DetailView paired accounts
 	const [pairedIds, setPairedIds] = useState<string[]>([]);
+	const viewRef = useRef<ManagerView>(null);
+	viewRef.current = view;
+	const lastOverviewPairingRef = useRef<PairingRequest[]>([]);
+	const lastDetailPairingRef = useRef<PairingRequest[]>([]);
+	const lastPairedIdsRef = useRef<string[]>([]);
+	const lastActionErrorRef = useRef<string | null>(null);
+	const lastActiveChannelsRef = useRef<ChannelInfo[]>([]);
+	if (pairedIds.length > 0) lastPairedIdsRef.current = pairedIds;
+	if (actionError) lastActionErrorRef.current = actionError;
 
 	const effectiveBotId = fixedBotId ?? selectedBotId;
 	const effectiveBotName =
@@ -592,6 +612,24 @@ export function ImChannelsManager({
 		},
 		[rpc],
 	);
+
+	// Live daemon push: refresh immediately when pairing requests arrive/resolve,
+	// credentials save, or channel state changes (no tab switch needed).
+	useEffect(() => {
+		if (!rpc || typeof rpc.addEventListener !== "function") return;
+		return rpc.addEventListener(event => {
+			if (event.kind !== "global-event") return;
+			const payload = event.payload as { type?: unknown; channel?: unknown } | undefined;
+			const isChannelUpdate =
+				payload?.type === "channels.changed" ||
+				(payload?.type === "extensions.notification" && payload?.channel === "im-pairing");
+			if (!isChannelUpdate) return;
+			void refresh();
+			if (viewRef.current?.mode === "detail") {
+				void refreshPaired(viewRef.current.kind);
+			}
+		});
+	}, [rpc, refresh, refreshPaired]);
 
 	useEffect(() => {
 		if (view?.mode === "detail") {
@@ -723,6 +761,27 @@ export function ImChannelsManager({
 			})();
 		}
 	}, [view, rpc, channels, effectiveBotId, refresh]);
+
+	// Auto-advance WeChat SetupView → DetailView once QR confirmation completes.
+	const wechatSetupConnected =
+		view?.mode === "setup" &&
+		view.platform === "wechat" &&
+		Boolean(channels?.some(c => c.kind === "wechat" && c.state === "connected"));
+	useEffect(() => {
+		if (!wechatSetupConnected) return;
+		const reduceMotion =
+			typeof window !== "undefined" &&
+			typeof window.matchMedia === "function" &&
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const timer = window.setTimeout(
+			() => {
+				setNavDir("forward");
+				setView({ mode: "detail", kind: "wechat" });
+			},
+			reduceMotion ? 0 : 420,
+		);
+		return () => window.clearTimeout(timer);
+	}, [wechatSetupConnected]);
 
 	const goBack = (): void => {
 		void cancelFeishuReg();
@@ -950,66 +1009,73 @@ export function ImChannelsManager({
 		);
 	}
 
-	const renderPairingCard = (items: PairingRequest[]): ReactNode => {
-		if (items.length === 0) return null;
+	const renderPairingCard = (items: PairingRequest[], lastRef: { current: PairingRequest[] }): ReactNode => {
+		if (items.length > 0) lastRef.current = items;
+		const shown = items.length > 0 ? items : lastRef.current;
+		const open = items.length > 0;
 		return (
-			<div className="gui-im-pairing-card">
-				<div className="gui-im-pairing-head">
-					<Icon name="shield-keyhole" className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-					<span>{t("settings.imPairingTitle")}</span>
-					<span className="gui-im-pairing-count">{items.length}</span>
-				</div>
-				<div className="gui-im-pairing-list">
-					{items.map(item => (
-						<div key={`${item.kind}:${item.code}`} className="gui-im-pairing-item">
-							<div className="gui-im-pairing-meta">
-								<ChannelBrandIcon kind={item.kind} size="sm" />
-								<span className="gui-im-pairing-sender" title={`${item.kind} · ${item.senderId}`}>
-									{channelLabel(item.kind, plugins)} · {shortSenderId(item.senderId)}
-								</span>
-								<span className="gui-im-pairing-code">{item.code}</span>
-							</div>
-							<div className="gui-im-pairing-actions">
-								<button
-									type="button"
-									className="gui-btn gui-btn-sm"
-									onClick={() => void pairingAction(item.kind, item.code, "reject")}
-								>
-									{t("settings.imPairingReject")}
-								</button>
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary gui-btn-sm"
-									onClick={() => void pairingAction(item.kind, item.code, "approve")}
-								>
-									{t("settings.imPairingApprove")}
-								</button>
-							</div>
+			<Reveal open={open} className="gui-im-reveal">
+				{shown.length > 0 ? (
+					<div className="gui-im-pairing-card">
+						<div className="gui-im-pairing-head">
+							<Icon name="shield-keyhole" className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+							<span>{t("settings.imPairingTitle")}</span>
+							<span className="gui-im-pairing-count">{shown.length}</span>
 						</div>
-					))}
-				</div>
-			</div>
+						<div className="gui-im-pairing-list">
+							{shown.map(item => (
+								<div key={`${item.kind}:${item.code}`} className="gui-im-pairing-item">
+									<div className="gui-im-pairing-meta">
+										<ChannelBrandIcon kind={item.kind} size="sm" />
+										<span className="gui-im-pairing-sender" title={`${item.kind} · ${item.senderId}`}>
+											{channelLabel(item.kind, plugins)} · {shortSenderId(item.senderId)}
+										</span>
+										<span className="gui-im-pairing-code">{item.code}</span>
+									</div>
+									<div className="gui-im-pairing-actions">
+										<button
+											type="button"
+											className="gui-btn gui-btn-sm"
+											onClick={() => void pairingAction(item.kind, item.code, "reject")}
+										>
+											{t("settings.imPairingReject")}
+										</button>
+										<button
+											type="button"
+											className="gui-btn gui-btn-primary gui-btn-sm"
+											onClick={() => void pairingAction(item.kind, item.code, "approve")}
+										>
+											{t("settings.imPairingApprove")}
+										</button>
+									</div>
+								</div>
+							))}
+						</div>
+					</div>
+				) : null}
+			</Reveal>
 		);
 	};
 
 	const renderWechatQrBlock = (wechat: ChannelInfo | undefined): ReactNode => {
-		const qrUrl = typeof wechat?.config?.qrUrl === "string" ? wechat.config.qrUrl : "";
-		const needsPin = Boolean(wechat?.config?.needsVerifyCode);
+		const isConnected = wechat?.state === "connected";
+		const qrUrl = !isConnected && typeof wechat?.config?.qrUrl === "string" ? wechat.config.qrUrl : "";
+		const needsPin = !isConnected && Boolean(wechat?.config?.needsVerifyCode);
 		const detailKey = channelDetailKey(wechat?.detail);
-		const caption = detailKey
-			? t(detailKey)
-			: wechat?.state === "connected"
-				? t("settings.connected")
+		const caption = isConnected
+			? t("settings.connected")
+			: detailKey
+				? t(detailKey)
 				: t("settings.imWechatQrCaption");
 		return (
 			<div className="gui-im-qr-section">
 				<div className="gui-im-qr-frame" data-state={wechat?.state ?? "starting"}>
-					{qrUrl ? (
-						<img className="gui-im-qr-img" src={channelQrSrc(qrUrl)} alt={t("WeChat login QR")} />
-					) : wechat?.state === "connected" ? (
+					{isConnected ? (
 						<div className="gui-im-qr-done">
 							<Icon name="check" className="h-9 w-9" />
 						</div>
+					) : qrUrl ? (
+						<img className="gui-im-qr-img" src={channelQrSrc(qrUrl)} alt={t("WeChat login QR")} />
 					) : (
 						<span className="gui-im-qr-shimmer" aria-hidden="true" />
 					)}
@@ -1068,6 +1134,30 @@ export function ImChannelsManager({
 						</span>
 					</button>
 
+					{channel.capabilities
+						? (() => {
+								const caps = channel.capabilities;
+								const badges: string[] = [];
+								if (caps.streaming !== "none") badges.push(t("settings.imCapStreaming"));
+								if (caps.interactiveActions === "buttons") badges.push(t("settings.imCapButtons"));
+								if (caps.threads) badges.push(t("settings.imCapThreads"));
+								if (caps.inbound.files || caps.inbound.voice) badges.push(t("settings.imCapMedia"));
+								if (caps.messageMutation.edit || caps.messageMutation.recall)
+									badges.push(t("settings.imCapEditRecall"));
+								if (caps.inbound.comments) badges.push(t("settings.imCapComments"));
+								if (badges.length === 0) return null;
+								return (
+									<div className="gui-im-caps" aria-label={label}>
+										{badges.map(badge => (
+											<span key={badge} className="gui-im-cap-chip">
+												{badge}
+											</span>
+										))}
+									</div>
+								);
+							})()
+						: null}
+
 					<div className="gui-im-card">
 						<div className="gui-im-row">
 							<span className="gui-im-row-label">{t("settings.imEnableChannel")}</span>
@@ -1123,36 +1213,40 @@ export function ImChannelsManager({
 						<div className="gui-im-card">{renderWechatQrBlock(channel)}</div>
 					</Reveal>
 
-					{actionError ? (
-						<div className="gui-collab-error" role="alert">
-							<Icon name="error-warning" className="h-4 w-4" />
-							<span>{actionError}</span>
-						</div>
-					) : null}
-
-					{renderPairingCard(channelPairings)}
-
-					{pairedIds.length > 0 ? (
-						<section className="gui-im-section">
-							<h3 className="gui-im-section-title">{t("settings.imPairedAccounts")}</h3>
-							<div className="gui-im-card">
-								{pairedIds.map(senderId => (
-									<div key={senderId} className="gui-im-row gui-im-row--compact">
-										<span className="gui-im-paired-id" title={senderId}>
-											{shortSenderId(senderId)}
-										</span>
-										<button
-											type="button"
-											className="gui-btn gui-btn-sm gui-im-danger-btn"
-											onClick={() => void revokePaired(channel.kind, senderId)}
-										>
-											{t("settings.imRemoveAccount")}
-										</button>
-									</div>
-								))}
+					<Reveal open={Boolean(actionError)} className="gui-im-reveal">
+						{lastActionErrorRef.current ? (
+							<div className="gui-collab-error" role={actionError ? "alert" : undefined}>
+								<Icon name="error-warning" className="h-4 w-4" />
+								<span>{actionError ?? lastActionErrorRef.current}</span>
 							</div>
-						</section>
-					) : null}
+						) : null}
+					</Reveal>
+
+					{renderPairingCard(channelPairings, lastDetailPairingRef)}
+
+					<Reveal open={pairedIds.length > 0} className="gui-im-reveal">
+						{(pairedIds.length > 0 ? pairedIds : lastPairedIdsRef.current).length > 0 ? (
+							<section className="gui-im-section">
+								<h3 className="gui-im-section-title">{t("settings.imPairedAccounts")}</h3>
+								<div className="gui-im-card">
+									{(pairedIds.length > 0 ? pairedIds : lastPairedIdsRef.current).map(senderId => (
+										<div key={senderId} className="gui-im-row gui-im-row--compact">
+											<span className="gui-im-paired-id" title={senderId}>
+												{shortSenderId(senderId)}
+											</span>
+											<button
+												type="button"
+												className="gui-btn gui-btn-sm gui-im-danger-btn"
+												onClick={() => void revokePaired(channel.kind, senderId)}
+											>
+												{t("settings.imRemoveAccount")}
+											</button>
+										</div>
+									))}
+								</div>
+							</section>
+						) : null}
+					</Reveal>
 
 					{fields.length > 0 ? (
 						<Disclosure
@@ -1542,6 +1636,8 @@ export function ImChannelsManager({
 		return (c.capability ?? plugin?.capability) === "push-only";
 	};
 	const activeChannels = channels.filter(c => !isPushOnly(c) && hasSavedConfig(c));
+	if (activeChannels.length > 0) lastActiveChannelsRef.current = activeChannels;
+	const shownActiveChannels = activeChannels.length > 0 ? activeChannels : lastActiveChannelsRef.current;
 	const pushOnlyChannels = channels.filter(c => isPushOnly(c));
 	const extraChatKinds = channels
 		.map(c => c.kind)
@@ -1565,48 +1661,50 @@ export function ImChannelsManager({
 	return (
 		<div className="gui-im-mgr">
 			<div key="overview" className="gui-im-view" data-dir={navDir}>
-				{renderPairingCard(pairing)}
+				{renderPairingCard(pairing, lastOverviewPairingRef)}
 
-				{activeChannels.length > 0 ? (
-					<section className="gui-im-section">
-						<h3 className="gui-im-section-title">{t("settings.imConnectedSection")}</h3>
-						<div className="gui-im-card">
-							{activeChannels.map(c => {
-								const label = channelLabel(c.kind, plugins);
-								const owner = botNameOf(c.botId);
-								const waiting = pairing.filter(p => p.kind === c.kind).length;
-								const ownerNote = fixedBotId
-									? c.botId === fixedBotId
-										? t("agents.botChannelBoundHere")
-										: c.botId
-											? t("agents.botChannelBoundOther", { botId: owner ?? c.botId })
-											: null
-									: owner
-										? t("settings.imTalksToBot", { bot: owner })
-										: null;
-								return (
-									<button
-										key={c.kind}
-										type="button"
-										className="gui-im-connected-row"
-										onClick={() => openDetail(c.kind)}
-									>
-										<ChannelBrandIcon kind={c.kind} />
-										<span className="gui-im-connected-copy">
-											<span className="gui-im-connected-name">{label}</span>
-											<span className="gui-im-connected-status">
-												<span className="gui-im-status-dot" data-state={statusDotTone(c.state)} />
-												<span>{[localizedChannelState(c), ownerNote].filter(Boolean).join(" · ")}</span>
+				<Reveal open={activeChannels.length > 0} className="gui-im-reveal">
+					{shownActiveChannels.length > 0 ? (
+						<section className="gui-im-section">
+							<h3 className="gui-im-section-title">{t("settings.imConnectedSection")}</h3>
+							<div className="gui-im-card">
+								{shownActiveChannels.map(c => {
+									const label = channelLabel(c.kind, plugins);
+									const owner = botNameOf(c.botId);
+									const waiting = pairing.filter(p => p.kind === c.kind).length;
+									const ownerNote = fixedBotId
+										? c.botId === fixedBotId
+											? t("agents.botChannelBoundHere")
+											: c.botId
+												? t("agents.botChannelBoundOther", { botId: owner ?? c.botId })
+												: null
+										: owner
+											? t("settings.imTalksToBot", { bot: owner })
+											: null;
+									return (
+										<button
+											key={c.kind}
+											type="button"
+											className="gui-im-connected-row"
+											onClick={() => openDetail(c.kind)}
+										>
+											<ChannelBrandIcon kind={c.kind} />
+											<span className="gui-im-connected-copy">
+												<span className="gui-im-connected-name">{label}</span>
+												<span className="gui-im-connected-status">
+													<span className="gui-im-status-dot" data-state={statusDotTone(c.state)} />
+													<span>{[localizedChannelState(c), ownerNote].filter(Boolean).join(" · ")}</span>
+												</span>
 											</span>
-										</span>
-										{waiting > 0 ? <span className="gui-im-pairing-count">{waiting}</span> : null}
-										<Icon name="arrow-right-s" className="h-4 w-4 text-[var(--color-text-faint)]" />
-									</button>
-								);
-							})}
-						</div>
-					</section>
-				) : null}
+											{waiting > 0 ? <span className="gui-im-pairing-count">{waiting}</span> : null}
+											<Icon name="arrow-right-s" className="h-4 w-4 text-[var(--color-text-faint)]" />
+										</button>
+									);
+								})}
+							</div>
+						</section>
+					) : null}
+				</Reveal>
 
 				<section className="gui-im-section">
 					<h3 className="gui-im-section-title">
