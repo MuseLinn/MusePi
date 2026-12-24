@@ -56,9 +56,8 @@ import {
 	type WslRunner,
 } from "@musepi/client-core/src/lib/connection/wsl";
 import { normalizeRemoteHostUrl } from "@musepi/client-core/src/lib/remote-hosts";
-import type { IconName } from "@musepi/client-ui-primitives";
-import { Icon } from "@musepi/client-ui-primitives";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { Disclosure, Icon, type IconName } from "@musepi/client-ui-primitives";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 interface Draft {
 	kind: ConnectionTargetKind;
@@ -298,6 +297,8 @@ export function ConnectionManager({
 	const [editingId, setEditingId] = useState<string | null>(null);
 	const [draft, setDraft] = useState<Draft>(emptyDraft);
 	const [formError, setFormError] = useState<string | null>(null);
+	const [tokenVisible, setTokenVisible] = useState(false);
+	const [advancedOpen, setAdvancedOpen] = useState(false);
 	const [expanded, setExpanded] = useState<string | null>(null);
 	const [wsl, setWsl] = useState<WslDetection | "checking" | "idle">("idle");
 	/**
@@ -309,6 +310,15 @@ export function ConnectionManager({
 	 * missing" and "the daemon will not answer" lead to different fixes.
 	 */
 	const [docker, setDocker] = useState<DockerProbe>("idle");
+	const wslReqRef = useRef(0);
+	const dockerReqRef = useRef(0);
+	const mountedRef = useRef(true);
+	useEffect(() => {
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+		};
+	}, []);
 	const showFailure = showsFailureCopy(state);
 	/** The two axes the draft currently expresses.
 	 *
@@ -321,9 +331,12 @@ export function ConnectionManager({
 	const remoteContainer = draft.kind === "docker" && draft.location === "remote";
 
 	const runDockerDetection = useCallback(async (): Promise<void> => {
+		const reqId = ++dockerReqRef.current;
 		const bridge = shellBridge();
 		if (!bridge?.detectDocker) {
-			setDocker({ state: "unavailable", reason: "no-bridge" });
+			if (mountedRef.current && dockerReqRef.current === reqId) {
+				setDocker({ state: "unavailable", reason: "no-bridge" });
+			}
 			return;
 		}
 		// A container on another host is probed on that host: asking this machine
@@ -338,11 +351,13 @@ export function ConnectionManager({
 			: undefined;
 		setDocker("checking");
 		const detected = await bridge.detectDocker({ transport });
+		if (!mountedRef.current || dockerReqRef.current !== reqId) return;
 		if (!detected.available) {
 			setDocker({ state: "unavailable", reason: detected.reason, error: detected.error });
 			return;
 		}
 		const listed = await bridge.dockerContainers?.({ daemonPort: DEFAULT_DAEMON_PORT, transport });
+		if (!mountedRef.current || dockerReqRef.current !== reqId) return;
 		// A failed list keeps its own reason: rendering it as "no containers"
 		// would drop a socket-permission error the user needs to see.
 		if (!listed) {
@@ -353,7 +368,11 @@ export function ConnectionManager({
 			setDocker({ state: "list-failed", error: listed.error ?? listed.reason });
 			return;
 		}
-		setDocker({ state: "ready", containers: listed.containers ?? [] });
+		const containers = listed.containers ?? [];
+		setDocker({ state: "ready", containers });
+		if (containers.length > 0) {
+			setDraft(current => (current.container ? current : { ...current, container: containers[0]!.name }));
+		}
 	}, [remoteContainer, draft.sshHost, draft.sshPort, draft.keyPath, draft.proxyJump]);
 
 	useEffect(() => {
@@ -391,12 +410,19 @@ export function ConnectionManager({
 	 * of failing after submit.
 	 */
 	const transportCards: Array<{
-		kind: "ssh" | "docker" | "wsl";
+		kind: "manual" | "ssh" | "docker" | "wsl";
 		label: string;
 		hint: string;
-		icon: "server" | "stack" | "terminal-box";
+		icon: IconName;
 		state: "ready" | "checking" | "blocked";
 	}> = [
+		{
+			kind: "manual",
+			label: t("settings.connectionKindManual"),
+			hint: t("settings.connectionManualCardHint"),
+			icon: "global",
+			state: "ready",
+		},
 		{
 			kind: "ssh",
 			label: t("settings.connectionKindSsh"),
@@ -433,50 +459,52 @@ export function ConnectionManager({
 	/**
 	 * What the *remote* host can run, asked on that host.
 	 *
-	 * The environment chips above are enabled or disabled by this answer, so a
-	 * remote machine without docker no longer offers a container the user cannot
-	 * reach. Absent a bridge the probe reports `unknown`, and the chips stay
-	 * disabled rather than guessing.
+	 * Debounced and keyed by SSH target signature so resolving the probe never
+	 * re-triggers itself in an infinite loop.
 	 */
-	const [remote, setRemote] = useState<
-		| { state: "idle" }
-		| { state: "probing" }
-		| { state: "ok"; docker: boolean; wsl: boolean }
-		| { state: "failed"; error: string }
-	>({ state: "idle" });
+	const lastProbedSshRef = useRef<string | null>(null);
 	useEffect(() => {
-		if (!adding || draft.kind !== "ssh" || remote.state === "probing") return;
+		if (!adding || draft.kind !== "ssh") return;
 		const host = draft.sshHost.trim();
-		if (!host) return;
-		const bridge = shellBridge();
-		if (!bridge?.probeRemoteCapabilities) {
-			setRemote({ state: "failed", error: t("settings.remoteProbeNoBridge") });
+		if (!host) {
+			lastProbedSshRef.current = null;
 			return;
 		}
-		setRemote({ state: "probing" });
-		void bridge
-			.probeRemoteCapabilities({
-				destination: host,
-				sshPort: Number.parseInt(draft.sshPort, 10) || undefined,
-				keyPath: draft.keyPath.trim() || undefined,
-				proxyJump: draft.proxyJump.trim() || undefined,
-			})
-			.then(result => {
-				if (!result.ok) {
-					setRemote({ state: "failed", error: result.error ?? result.reason });
-					return;
-				}
-				setRemote({
-					state: "ok",
-					docker: result.docker?.available === true,
-					wsl: result.wsl?.available === true,
-				});
-			});
-	}, [adding, draft.kind, draft.sshHost, draft.sshPort, draft.keyPath, draft.proxyJump, remote.state]);
+		const bridge = shellBridge();
+		if (!bridge?.probeRemoteCapabilities) return;
+		const signature = `${host}|${draft.sshPort.trim()}|${draft.keyPath.trim()}|${draft.proxyJump.trim()}`;
+		if (lastProbedSshRef.current === signature) return;
+		let cancelled = false;
+		const timer = setTimeout(() => {
+			if (cancelled) return;
+			lastProbedSshRef.current = signature;
+			void bridge
+				.probeRemoteCapabilities?.({
+					destination: host,
+					sshPort: Number.parseInt(draft.sshPort, 10) || undefined,
+					keyPath: draft.keyPath.trim() || undefined,
+					proxyJump: draft.proxyJump.trim() || undefined,
+				})
+				.catch(() => {});
+		}, 350);
+		return () => {
+			cancelled = true;
+			clearTimeout(timer);
+		};
+	}, [adding, draft.kind, draft.sshHost, draft.sshPort, draft.keyPath, draft.proxyJump]);
 
 	const runDetection = useCallback(async (): Promise<void> => {
+		const reqId = ++wslReqRef.current;
 		setWsl("checking");
-		setWsl(await detectWsl(detect));
+		const result = await detectWsl(detect);
+		if (!mountedRef.current || wslReqRef.current !== reqId) return;
+		setWsl(result);
+		if (result.status === "ok" && result.distros.length > 0) {
+			const preferred = result.distros.find(d => d.isDefault) ?? result.distros[0];
+			if (preferred) {
+				setDraft(current => (current.distro ? current : { ...current, distro: preferred.name }));
+			}
+		}
 	}, [detect]);
 
 	// Detection runs when the WSL kind is first shown, not on mount: a user
@@ -726,6 +754,15 @@ export function ConnectionManager({
 									setDraft(draftFromTarget(target));
 									setEditingId(target.id);
 									setFormError(null);
+									setTokenVisible(false);
+									setAdvancedOpen(
+										Boolean(
+											target.candidates?.length ||
+												(target.kind !== "manual" &&
+													(target.token ||
+														(target.url && target.url !== `ws://127.0.0.1:${DEFAULT_DAEMON_PORT}`))),
+										),
+									);
 									setAdding(true);
 								}}
 							>
@@ -883,31 +920,33 @@ export function ConnectionManager({
 											...current,
 											kind: card.kind,
 											// A transport implies a location. WSL and a local
-											// container run here; ssh is the remote case, which is
-											// what the location chip then shows.
-											location: card.kind === "ssh" ? "remote" : current.location,
+											// container run here; ssh is the remote case.
+											location:
+												card.kind === "ssh"
+													? "remote"
+													: card.kind === "wsl" || card.kind === "manual"
+														? "local"
+														: current.location,
 										}));
 									}}
 								>
-									<span className="gui-conn-transport-icon" aria-hidden>
-										<Icon name={card.icon} className="h-4 w-4" />
-									</span>
-									<span className="gui-conn-transport-copy">
+									<span className="gui-conn-transport-head">
+										<span className="gui-conn-transport-icon" aria-hidden>
+											<Icon name={card.icon} className="h-4 w-4" />
+										</span>
 										<span className="gui-conn-transport-label">{card.label}</span>
-										<span className="gui-conn-transport-hint">{card.hint}</span>
+										{card.state === "checking" && (
+											<span className="gui-conn-transport-state">
+												{t("settings.connectionTransportCheckingShort")}
+											</span>
+										)}
+										{card.state === "blocked" && (
+											<span className="gui-conn-transport-state" data-tone="blocked">
+												{t("settings.connectionTransportBlocked")}
+											</span>
+										)}
 									</span>
-									{card.state === "checking" && (
-										<span className="gui-conn-transport-state">
-											{card.kind === "docker"
-												? t("settings.connectionDetectingDocker")
-												: t("settings.connectionDetecting")}
-										</span>
-									)}
-									{card.state === "blocked" && (
-										<span className="gui-conn-transport-state" data-tone="blocked">
-											{t("settings.connectionTransportBlocked")}
-										</span>
-									)}
+									<span className="gui-conn-transport-hint">{card.hint}</span>
 								</button>
 							);
 						})}
@@ -950,6 +989,15 @@ export function ConnectionManager({
 						<span className="gui-field-label">{t("settings.instanceLabel")}</span>
 						<input
 							className="gui-input"
+							placeholder={
+								draft.kind === "wsl" && draft.distro
+									? t("settings.connectionLabelSuggestionWsl", { distro: draft.distro })
+									: draft.kind === "docker" && draft.container.trim()
+										? t("settings.connectionLabelSuggestionDocker", { container: draft.container.trim() })
+										: draft.kind === "ssh" && draft.sshHost.trim()
+											? t("settings.connectionLabelSuggestionSsh", { host: draft.sshHost.trim() })
+											: undefined
+							}
 							value={draft.label}
 							onChange={e => setDraft(current => ({ ...current, label: e.target.value }))}
 						/>
@@ -967,9 +1015,18 @@ export function ConnectionManager({
 								</p>
 							)}
 							{wsl !== "checking" && wsl !== "idle" && wsl.status === "unavailable" && (
-								<p className="gui-conn-note" role="status">
-									{t("settings.connectionWslFailed", { error: wsl.error })}
-								</p>
+								<>
+									<p className="gui-conn-note" role="status">
+										{t("settings.connectionWslFailed", { error: wsl.error })}
+									</p>
+									<input
+										className="gui-input font-mono"
+										value={draft.distro}
+										placeholder={t("settings.connectionDistroManualPlaceholder")}
+										spellCheck={false}
+										onChange={e => setDraft(current => ({ ...current, distro: e.target.value }))}
+									/>
+								</>
 							)}
 							{wsl !== "checking" && wsl !== "idle" && wsl.status === "ok" && wsl.distros.length === 0 && (
 								<p className="gui-conn-note" role="status">
@@ -1139,40 +1196,127 @@ export function ConnectionManager({
 						</div>
 					)}
 
-					<label className="gui-field">
-						<span className="gui-field-label">{t("settings.instanceUrlLabel")}</span>
-						<input
-							className="gui-input font-mono"
-							value={draft.url}
-							placeholder={
-								draft.kind === "manual"
-									? t("settings.hostUrlPlaceholder")
-									: t("settings.connectionLoopbackPlaceholder", { port: String(DEFAULT_DAEMON_PORT) })
+					{draft.kind === "manual" ? (
+						<>
+							<label className="gui-field">
+								<span className="gui-field-label">{t("settings.instanceUrlLabel")}</span>
+								<input
+									className="gui-input font-mono"
+									value={draft.url}
+									placeholder={t("settings.hostUrlPlaceholder")}
+									spellCheck={false}
+									onChange={e => setDraft(current => ({ ...current, url: e.target.value }))}
+								/>
+							</label>
+							<div className="gui-field">
+								<span className="gui-field-label">{t("settings.remoteToken")}</span>
+								<div className="gui-conn-token-wrap">
+									<input
+										className="gui-input font-mono gui-conn-token-input"
+										type={tokenVisible ? "text" : "password"}
+										value={draft.token}
+										aria-label={t("settings.remoteToken")}
+										onChange={e => setDraft(current => ({ ...current, token: e.target.value }))}
+									/>
+									<button
+										type="button"
+										className="gui-conn-token-toggle"
+										aria-label={t("settings.connectionShowToken")}
+										aria-pressed={tokenVisible}
+										onClick={() => setTokenVisible(open => !open)}
+									>
+										<Icon name={tokenVisible ? "eye-off" : "eye"} className="h-3.5 w-3.5" />
+									</button>
+								</div>
+							</div>
+							<Disclosure
+								className="gui-conn-advanced"
+								summaryClassName="gui-conn-advanced-summary"
+								open={advancedOpen}
+								onOpenChange={setAdvancedOpen}
+								summary={
+									<>
+										<Icon name={advancedOpen ? "arrow-down-s" : "arrow-right-s"} className="h-3.5 w-3.5" />
+										<span>{t("settings.connectionAdvancedOptions")}</span>
+									</>
+								}
+							>
+								<div className="gui-conn-advanced-body">
+									<label className="gui-field">
+										<span className="gui-field-label">{t("settings.instanceCandidatesLabel")}</span>
+										<textarea
+											className="gui-input font-mono"
+											rows={2}
+											value={draft.candidatesText}
+											placeholder={t("settings.instanceCandidatesHint")}
+											spellCheck={false}
+											onChange={e => setDraft(current => ({ ...current, candidatesText: e.target.value }))}
+										/>
+									</label>
+								</div>
+							</Disclosure>
+						</>
+					) : (
+						<Disclosure
+							className="gui-conn-advanced"
+							summaryClassName="gui-conn-advanced-summary"
+							open={advancedOpen}
+							onOpenChange={setAdvancedOpen}
+							summary={
+								<>
+									<Icon name={advancedOpen ? "arrow-down-s" : "arrow-right-s"} className="h-3.5 w-3.5" />
+									<span>{t("settings.connectionAdvancedOptions")}</span>
+								</>
 							}
-							spellCheck={false}
-							onChange={e => setDraft(current => ({ ...current, url: e.target.value }))}
-						/>
-					</label>
-					<label className="gui-field">
-						<span className="gui-field-label">{t("settings.instanceCandidatesLabel")}</span>
-						<textarea
-							className="gui-input font-mono"
-							rows={2}
-							value={draft.candidatesText}
-							placeholder={t("settings.instanceCandidatesHint")}
-							spellCheck={false}
-							onChange={e => setDraft(current => ({ ...current, candidatesText: e.target.value }))}
-						/>
-					</label>
-					<label className="gui-field">
-						<span className="gui-field-label">{t("settings.remoteToken")}</span>
-						<input
-							className="gui-input font-mono"
-							type="password"
-							value={draft.token}
-							onChange={e => setDraft(current => ({ ...current, token: e.target.value }))}
-						/>
-					</label>
+						>
+							<div className="gui-conn-advanced-body">
+								<label className="gui-field">
+									<span className="gui-field-label">{t("settings.instanceUrlLabel")}</span>
+									<input
+										className="gui-input font-mono"
+										value={draft.url}
+										placeholder={t("settings.connectionLoopbackPlaceholder", {
+											port: String(DEFAULT_DAEMON_PORT),
+										})}
+										spellCheck={false}
+										onChange={e => setDraft(current => ({ ...current, url: e.target.value }))}
+									/>
+								</label>
+								<label className="gui-field">
+									<span className="gui-field-label">{t("settings.instanceCandidatesLabel")}</span>
+									<textarea
+										className="gui-input font-mono"
+										rows={2}
+										value={draft.candidatesText}
+										placeholder={t("settings.instanceCandidatesHint")}
+										spellCheck={false}
+										onChange={e => setDraft(current => ({ ...current, candidatesText: e.target.value }))}
+									/>
+								</label>
+								<div className="gui-field">
+									<span className="gui-field-label">{t("settings.remoteToken")}</span>
+									<div className="gui-conn-token-wrap">
+										<input
+											className="gui-input font-mono gui-conn-token-input"
+											type={tokenVisible ? "text" : "password"}
+											value={draft.token}
+											aria-label={t("settings.remoteToken")}
+											onChange={e => setDraft(current => ({ ...current, token: e.target.value }))}
+										/>
+										<button
+											type="button"
+											className="gui-conn-token-toggle"
+											aria-label={t("settings.connectionShowToken")}
+											aria-pressed={tokenVisible}
+											onClick={() => setTokenVisible(open => !open)}
+										>
+											<Icon name={tokenVisible ? "eye-off" : "eye"} className="h-3.5 w-3.5" />
+										</button>
+									</div>
+								</div>
+							</div>
+						</Disclosure>
+					)}
 
 					{formError && (
 						<p className="gui-conn-error" role="alert">
@@ -1189,12 +1333,8 @@ export function ConnectionManager({
 								setEditingId(null);
 								setDraft(emptyDraft());
 								setFormError(null);
-								// Embedded in the locations dialog, dismissing has to
-								// re-offer the action that opened this form. Left alone, the
-								// dialog kept a closed form and no way back to it: the list
-								// said 添加实例 but the button that says it is what the form
-								// replaced. The handler is the one path that knows a form was
-								// dismissed rather than a target added.
+								setTokenVisible(false);
+								setAdvancedOpen(false);
 								onFormClosed?.();
 							}}
 						>

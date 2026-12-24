@@ -49,19 +49,19 @@
 	opacity: 0.72;
 }
 
-/* ── Padding scale ── */
-.gui-pcard--pad-none {
+/* ── Padding scale (low specificity via :where so domain cards can override regardless of CSS chunk order) ── */
+:where(.gui-pcard--pad-none) {
 	padding: 0;
 }
 
-.gui-pcard--pad-sm {
+:where(.gui-pcard--pad-sm) {
 	padding: 10px 12px;
 }
 
-.gui-pcard--pad-md {
+:where(.gui-pcard--pad-md) {
 	padding: 12px 14px;
 }
 
-.gui-pcard--pad-lg {
+:where(.gui-pcard--pad-lg) {
 	padding: 16px 18px;
 }

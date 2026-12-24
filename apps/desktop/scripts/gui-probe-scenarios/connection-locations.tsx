@@ -13,6 +13,7 @@
  */
 import { t } from "@musepi/client-core";
 import { ConnectionManager } from "@musepi/client-ui-connection/src/client/ConnectionManager";
+import { InstanceManagerDialog } from "@musepi/client-ui-connection/src/client/InstanceManagerDialog";
 import { localTarget } from "@musepi/client-core/src/lib/connection/targets";
 import {
 	clickText,
@@ -67,8 +68,106 @@ const scenarios = {
 		// chips appear at all is what the next two scenarios decide, and asserting
 		// their absence by selector would pass for the wrong reason.
 		expect: {
-			firstCard: { display: "flex", cursor: "pointer", "box.h": { max: 120 } },
-			form: { display: "flex", "box.h": { max: 460 } },
+			firstCard: { display: "flex", cursor: "pointer", "box.h": { max: 110 } },
+			form: { display: "flex", "box.h": { max: 520 } },
+		},
+	},
+
+	"wsl-checking-no-wrap": {
+		capture: ".gui-conn-form",
+		async render(root: HTMLElement) {
+			await mount(
+				<ConnectionManager
+					state={"disconnected-by-user" as never}
+					targets={[localTarget()]}
+					statuses={{}}
+					detect={() => new Promise(() => {})}
+					platform="win32"
+					onAdd={() => {}}
+					onRemove={() => {}}
+					onConnect={() => {}}
+					onCopy={() => {}}
+				/>,
+				root,
+			);
+			await clickText(root, "button", t("settings.addInstance"));
+			await clickText(root, ".gui-conn-transport-card", t("settings.connectionKindWsl"));
+			await new Promise(resolve => setTimeout(resolve, 40));
+		},
+		async measure(body: ParentNode) {
+			const cards = Array.from(body.querySelectorAll<HTMLElement>(".gui-conn-transport-card"));
+			const maxCardHeight = Math.max(...cards.map(card => readBox(card)?.h ?? 0));
+			const minHintWidth = Math.min(
+				...cards.map(card => readBox(card.querySelector(".gui-conn-transport-hint"))?.w ?? 0),
+			);
+			return {
+				elements: {
+					summary: {
+						cardCount: cards.length,
+						maxCardHeight,
+						minHintWidth,
+						hasActionsVisible: body.querySelector(".gui-conn-form-actions") !== null,
+					},
+				},
+			};
+		},
+		expect: {
+			summary: {
+				cardCount: 4,
+				maxCardHeight: { max: 110 },
+				minHintWidth: { min: 140 },
+				hasActionsVisible: true,
+			},
+		},
+	},
+
+	"instance-dialog-open": {
+		capture: ".gui-dialog--instance-manager",
+		async render(root: HTMLElement) {
+			await mount(
+				<InstanceManagerDialog
+					open
+					onClose={() => {}}
+					rpc={null}
+					connected
+					daemonUrl="ws://127.0.0.1:8300"
+					hosts={[]}
+					onSwitchHost={() => {}}
+					onAddTarget={() => {}}
+					onRemoveHost={() => {}}
+					onDisconnect={() => {}}
+					onOpenDisclaimer={() => {}}
+				/>,
+				root,
+			);
+			await new Promise(resolve => setTimeout(resolve, 40));
+			await clickText(document.body, "button", t("settings.addInstance"));
+			await new Promise(resolve => setTimeout(resolve, 80));
+		},
+		async measure(body: ParentNode) {
+			const cards = Array.from(body.querySelectorAll<HTMLElement>(".gui-conn-transport-card"));
+			const maxCardHeight = Math.max(...cards.map(card => readBox(card)?.h ?? 0));
+			const dialog = body.querySelector<HTMLElement>(".gui-dialog--instance-manager");
+			const footer = body.querySelector<HTMLElement>(".gui-loc-foot");
+			return {
+				elements: {
+					dialog: {
+						cardCount: cards.length,
+						maxCardHeight,
+						dialogHeight: readBox(dialog)?.h ?? 0,
+						footerJustify: footer ? getComputedStyle(footer).justifyContent : "",
+						quietDisconnect: footer?.querySelector(".gui-loc-disconnect--quiet") !== null,
+					},
+				},
+			};
+		},
+		expect: {
+			dialog: {
+				cardCount: 4,
+				maxCardHeight: { max: 110 },
+				footerJustify: "space-between",
+				quietDisconnect: true,
+			},
 		},
 	},
 

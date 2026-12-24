@@ -239,6 +239,10 @@ export function Segmented<T extends string>({
 			if (fit > 0) root.style.setProperty("--seg-min", `${fit}px`);
 		};
 		measure();
+		let disposed = false;
+		void document.fonts?.ready?.then(() => {
+			if (!disposed) measure();
+		});
 		window.addEventListener("resize", measure);
 		let observer: ResizeObserver | null = null;
 		const root = rootRef.current;
@@ -247,6 +251,7 @@ export function Segmented<T extends string>({
 			observer.observe(root);
 		}
 		return () => {
+			disposed = true;
 			window.removeEventListener("resize", measure);
 			observer?.disconnect();
 		};

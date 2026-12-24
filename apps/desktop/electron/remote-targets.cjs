@@ -567,7 +567,8 @@ function runOnce(file, args, timeoutMs = 15_000) {
 /** Is a docker CLI reachable, and does its daemon answer? */
 async function detectDocker(options = {}) {
 	const command = dockerCommandFor(options);
-	const result = await runOnce(command.file, [...command.prefix, "info", "--format", "{{.ServerVersion}}"]);
+	const timeoutMs = options.transport?.destination ? 15_000 : 6_000;
+	const result = await runOnce(command.file, [...command.prefix, "info", "--format", "{{.ServerVersion}}"], timeoutMs);
 	if (!result.ok) {
 		return {
 			available: false,
@@ -581,7 +582,8 @@ async function detectDocker(options = {}) {
 /** Running containers, or the reason the list could not be read. */
 async function listContainers(options = {}) {
 	const command = dockerCommandFor(options);
-	const result = await runOnce(command.file, [...command.prefix, "ps", "--format", DOCKER_PS_FORMAT]);
+	const timeoutMs = options.transport?.destination ? 15_000 : 6_000;
+	const result = await runOnce(command.file, [...command.prefix, "ps", "--format", DOCKER_PS_FORMAT], timeoutMs);
 	if (!result.ok) {
 		return {
 			ok: false,
@@ -711,7 +713,7 @@ function decodeWslOutput(raw) {
 
 /** Distributions installed for WSL, or why the list is unknown. */
 async function listWslDistros(options = {}) {
-	const result = await runOnce(options.wslCommand ?? "wsl.exe", wslListArgs());
+	const result = await runOnce(options.wslCommand ?? "wsl.exe", wslListArgs(), options.timeoutMs ?? 5_000);
 	if (!result.ok) {
 		return {
 			ok: false,

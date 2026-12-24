@@ -56,6 +56,10 @@
 	content: "";
 	position: absolute;
 	inset: 0;
+	width: auto;
+	height: auto;
+	filter: none;
+	animation: none;
 	border-radius: inherit;
 	pointer-events: none;
 	z-index: -1;
@@ -128,6 +132,10 @@
 	content: "";
 	position: absolute;
 	inset: 0;
+	width: auto;
+	height: auto;
+	filter: none;
+	animation: none;
 	border-radius: inherit;
 	padding: 1.5px;
 	pointer-events: none;
@@ -324,6 +332,10 @@
 	content: "";
 	position: absolute;
 	inset: 0;
+	width: auto;
+	height: auto;
+	filter: none;
+	animation: none;
 	border-radius: inherit;
 	padding: 1.5px;
 	pointer-events: none;

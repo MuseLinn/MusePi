@@ -4390,9 +4390,9 @@
 	/* Sized for one list, not the two-pane version this replaced: a 1040px
 	 * frame with a 460px floor left the right half and the bottom empty, which
 	 * reads as a layout that failed rather than a dialog that is calm. */
-	width: min(560px, 92vw);
+	width: min(600px, 92vw);
 	height: auto;
-	max-height: min(80vh, 720px);
+	max-height: min(84vh, 760px);
 	overflow: hidden;
 }
 
@@ -4718,9 +4718,24 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 8px;
+	justify-content: space-between;
+	gap: 10px;
 	padding: 12px 20px 14px;
 	border-top: 1px solid var(--border);
+}
+
+.gui-loc-foot .gui-btn-stop.gui-loc-disconnect--quiet {
+	background: transparent;
+	border-color: transparent;
+	box-shadow: none;
+	color: var(--color-text-muted);
+}
+
+.gui-loc-foot .gui-btn-stop.gui-loc-disconnect--quiet:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-danger) 10%, transparent);
+	border-color: color-mix(in oklab, var(--color-danger) 28%, transparent);
+	box-shadow: none;
+	color: var(--color-danger);
 }
 
 .gui-loc-foot .gui-remote-disclaimer-link {

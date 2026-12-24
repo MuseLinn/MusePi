@@ -72,22 +72,36 @@ function SecretInput({
 	onChange,
 	placeholder,
 	label,
+	inline = false,
 }: {
 	value: string;
 	onChange(v: string): void;
 	placeholder?: string;
 	label: string;
+	inline?: boolean;
 }): ReactNode {
+	const [visible, setVisible] = useState(false);
 	return (
-		<input
-			type="password"
-			spellCheck={false}
-			className="gui-settings-select !w-auto min-w-[200px] max-w-[300px] font-mono text-[12px]"
-			placeholder={placeholder ?? t("settings.mediaApiKeyPlaceholder")}
-			aria-label={label}
-			value={value}
-			onInput={e => onChange((e.target as HTMLInputElement).value)}
-		/>
+		<div className={`gui-media-secret-wrap${inline ? " gui-media-secret-wrap--inline" : ""}`}>
+			<input
+				type={visible ? "text" : "password"}
+				spellCheck={false}
+				className="gui-settings-select gui-media-secret-input"
+				placeholder={placeholder ?? t("settings.mediaApiKeyPlaceholder")}
+				aria-label={label}
+				value={value}
+				onInput={e => onChange((e.target as HTMLInputElement).value)}
+			/>
+			<button
+				type="button"
+				className="gui-media-secret-toggle"
+				aria-label={t("settings.mediaToggleSecretVisibility")}
+				aria-pressed={visible}
+				onClick={() => setVisible(open => !open)}
+			>
+				<Icon name={visible ? "eye-off" : "eye"} width={14} height={14} />
+			</button>
+		</div>
 	);
 }
 
@@ -416,7 +430,7 @@ function MediaProviderItem({
 							variant="ghost"
 							size="icon"
 							className="gui-media-remove"
-							leadingIcon="close-line"
+							leadingIcon="close"
 							disabled={busy}
 							title={t("settings.mediaDeleteCustomProvider")}
 							aria-label={t("settings.mediaDeleteProviderFor", { provider: provider.label })}
@@ -430,6 +444,7 @@ function MediaProviderItem({
 				<Reveal open={keyOpen}>
 					<div className="gui-media-keyrow">
 						<SecretInput
+							inline
 							value={apiKey}
 							onChange={onApiKeyChange}
 							placeholder={t("settings.enterApiKey")}
@@ -479,7 +494,7 @@ function MediaProviderItem({
 
 	if (mode === "active") {
 		return (
-			<Card padding="none" className="gui-media-provider gui-media-provider--on" data-media-provider={provider.id}>
+			<Card padding="lg" className="gui-media-provider gui-media-provider--on" data-media-provider={provider.id}>
 				{inner}
 			</Card>
 		);
@@ -522,6 +537,10 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [dropSlot, setDropSlot] = useState<{ kind: "image" | "video"; id: string; side: "before" | "after" } | null>(
 		null,
 	);
+	const [expandedFallback, setExpandedFallback] = useState<{ image: boolean; video: boolean }>({
+		image: false,
+		video: false,
+	});
 
 	const load = useRef(() => {});
 	load.current = () => {
@@ -565,12 +584,12 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		if (!rpc) return;
 		const id = draftId.trim().toLowerCase();
 		if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) {
-			setFormError("ID 仅支持小写字母、数字、- 和 _，且以字母或数字开头。");
+			setFormError(t("settings.mediaValidationIdInvalid"));
 			return;
 		}
 		const baseUrl = draftBaseUrl.trim().replace(/\/+$/, "");
 		if (!/^https?:\/\//i.test(baseUrl)) {
-			setFormError("Base URL 必须以 http:// 或 https:// 开头。");
+			setFormError(t("settings.mediaValidationBaseUrlInvalid"));
 			return;
 		}
 		const existingIds = new Set([
@@ -579,7 +598,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			...customMedia.map(p => p.id),
 		]);
 		if (existingIds.has(id)) {
-			setFormError(`ID "${id}" 已存在，请换一个名称。`);
+			setFormError(t("settings.mediaValidationIdExists", { id }));
 			return;
 		}
 		const models = draftModels
@@ -635,7 +654,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		if (!rpc) return;
 		const baseUrl = draftBaseUrl.trim().replace(/\/+$/, "");
 		if (!/^https?:\/\//i.test(baseUrl)) {
-			setDiscoverNote("请先填写有效的 Base URL（http:// 或 https://）");
+			setDiscoverNote(t("settings.mediaDiscoverNeedBaseUrl"));
 			return;
 		}
 		setDiscovering(true);
@@ -652,11 +671,11 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 				new Set((res?.models ?? []).map(m => (typeof m?.id === "string" ? m.id.trim() : "")).filter(Boolean)),
 			);
 			if (ids.length === 0) {
-				setDiscoverNote("未返回模型列表，请手动填写。");
+				setDiscoverNote(t("settings.mediaDiscoverEmpty"));
 				return;
 			}
 			setDraftModels(ids.join(", "));
-			setDiscoverNote(`已获取 ${ids.length} 个模型`);
+			setDiscoverNote(t("settings.mediaDiscoverCount", { count: String(ids.length) }));
 		} catch (err) {
 			setDiscoverNote(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -828,9 +847,9 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	];
 
 	const filterOptions: readonly SegmentedOption<MediaFilter>[] = [
-		{ value: "all", label: `${t("settings.mediaFilterAll")} (${unifiedProviders.length})` },
-		{ value: "image", label: `${t("settings.mediaImageGeneration")} (${imageEntries.length})` },
-		{ value: "video", label: `${t("settings.mediaVideoGeneration")} (${videoEntries.length})` },
+		{ value: "all", label: t("settings.mediaFilterAll"), badge: unifiedProviders.length },
+		{ value: "image", label: t("settings.mediaImageGeneration"), badge: imageEntries.length },
+		{ value: "video", label: t("settings.mediaVideoGeneration"), badge: videoEntries.length },
 	];
 
 	const renderOrderRow = (
@@ -841,6 +860,11 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		ariaLabel: string,
 	): ReactNode => {
 		if (orderedIds.length < 2) return null;
+		const configuredIds = orderedIds.filter(id => byId.get(id)?.configured);
+		const unconfiguredCount = orderedIds.length - configuredIds.length;
+		const shouldCollapse =
+			!expandedFallback[kind] && configuredIds.length > 0 && unconfiguredCount > 0 && orderedIds.length > 4;
+		const visibleIds = shouldCollapse ? configuredIds : orderedIds;
 		const clearDrag = (): void => {
 			setDragTile(null);
 			setDropSlot(null);
@@ -865,6 +889,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		return (
 			<div
 				className="gui-media-order-row"
+				data-media-order-kind={kind}
 				role="group"
 				aria-label={ariaLabel}
 				onDragOver={e => {
@@ -885,7 +910,8 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			>
 				<span className="gui-media-order-label">{label}</span>
 				<div className="gui-media-order-chips">
-					{orderedIds.map((id, idx) => {
+					{visibleIds.map(id => {
+						const idx = orderedIds.indexOf(id);
 						const entry = byId.get(id);
 						if (!entry) return null;
 						const isDragging = dragTile?.kind === kind && dragTile.id === id;
@@ -966,6 +992,18 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 							</span>
 						);
 					})}
+					{configuredIds.length > 0 && unconfiguredCount > 0 && orderedIds.length > 4 && (
+						<button
+							type="button"
+							className="gui-media-order-more"
+							aria-expanded={expandedFallback[kind]}
+							onClick={() => setExpandedFallback(prev => ({ ...prev, [kind]: !prev[kind] }))}
+						>
+							{expandedFallback[kind]
+								? t("settings.mediaFallbackHideUnconfigured")
+								: t("settings.mediaFallbackShowUnconfigured", { count: String(unconfiguredCount) })}
+						</button>
+					)}
 				</div>
 			</div>
 		);
@@ -977,6 +1015,10 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	return (
 		<>
 			<div ref={mediaHeroRef} className="gui-media-banner gui-edge-glow" data-media-banner="">
+				<div className="gui-media-banner-backdrop" aria-hidden="true">
+					<span className="gui-media-banner-orb gui-media-banner-orb--a" />
+					<span className="gui-media-banner-orb gui-media-banner-orb--b" />
+				</div>
 				<div className="gui-media-banner-main">
 					<span className="gui-media-banner-icon" aria-hidden="true">
 						<Icon name="file-image" width={18} height={18} />
@@ -1051,10 +1093,12 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 					value={filter}
 					options={filterOptions}
 					onChange={setFilter}
+					className="gui-seg--compact"
 				/>
 				<Button
 					size="sm"
-					leadingIcon={addOpen ? "close-line" : "add-line"}
+					active={addOpen}
+					leadingIcon={addOpen ? "close" : "add"}
 					aria-expanded={addOpen}
 					onClick={() => {
 						setAddOpen(open => !open);
@@ -1066,7 +1110,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			</div>
 
 			<Reveal open={addOpen}>
-				<Card className="gui-media-custom-card" padding="none">
+				<Card className="gui-media-custom-card" padding="lg">
 					<div className="gui-media-custom-head">
 						<div>
 							<div className="gui-media-custom-title">{t("settings.mediaCustomProviders")}</div>
@@ -1104,7 +1148,8 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 									className={`gui-media-kind-btn${draftKinds.includes("image") ? " gui-media-kind-btn--on" : ""}`}
 									onClick={() => toggleDraftKind("image")}
 								>
-									{t("settings.mediaImageGeneration")}
+									{draftKinds.includes("image") && <Icon name="check" width={13} height={13} />}
+									<span>{t("settings.mediaImageGeneration")}</span>
 								</button>
 								<button
 									type="button"
@@ -1112,7 +1157,8 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 									className={`gui-media-kind-btn${draftKinds.includes("video") ? " gui-media-kind-btn--on" : ""}`}
 									onClick={() => toggleDraftKind("video")}
 								>
-									{t("settings.mediaVideoGeneration")}
+									{draftKinds.includes("video") && <Icon name="check" width={13} height={13} />}
+									<span>{t("settings.mediaVideoGeneration")}</span>
 								</button>
 							</div>
 						</div>
@@ -1120,8 +1166,9 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 							<span className="gui-media-custom-label-row">
 								<span className="gui-media-custom-label">{t("settings.mediaModelListComma")}</span>
 								<Button
-									variant="ghost"
+									variant="secondary"
 									size="xs"
+									leadingIcon="refresh"
 									disabled={busy || discovering || !draftBaseUrl.trim()}
 									onClick={() => void fetchCustomModels()}
 								>
@@ -1153,17 +1200,15 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 								onInput={e => setDraftBaseUrl((e.target as HTMLInputElement).value)}
 							/>
 						</label>
-						<label className="gui-media-custom-field gui-media-custom-field--full">
+						<div className="gui-media-custom-field gui-media-custom-field--full">
 							<span className="gui-media-custom-label">{t("settings.mediaApiKeyOptional")}</span>
-							<input
-								type="password"
-								spellCheck={false}
-								className="gui-settings-select font-mono"
-								placeholder={t("settings.mediaApiKeyPlaceholder")}
+							<SecretInput
 								value={draftApiKey}
-								onInput={e => setDraftApiKey((e.target as HTMLInputElement).value)}
+								onChange={setDraftApiKey}
+								placeholder={t("settings.mediaApiKeyPlaceholder")}
+								label={t("settings.mediaApiKeyOptional")}
 							/>
-						</label>
+						</div>
 					</div>
 					{formError && <div className="gui-media-custom-error">{formError}</div>}
 					<div className="gui-media-custom-actions">
@@ -1217,7 +1262,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			</div>
 
 			{(showImageOrder || showVideoOrder) && (
-				<Card variant="subtle" padding="none" className="gui-media-routing-card">
+				<Card variant="subtle" padding="md" className="gui-media-routing-card" data-media-routing="">
 					<div className="gui-media-routing-head">
 						<span className="gui-media-routing-title">{t("settings.mediaFallbackOrder")}</span>
 						<span className="gui-media-routing-hint">{t("settings.mediaFallbackHint")}</span>
