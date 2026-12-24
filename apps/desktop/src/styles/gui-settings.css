@@ -5509,27 +5509,109 @@
 	overflow: hidden;
 }
 
-.gui-im-connected-row {
+.gui-im-connected-item {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: 8px;
 	width: 100%;
 	min-height: 58px;
-	padding: 10px 14px;
+	padding-right: 10px;
+	transition: background-color var(--transition-fast);
+}
+
+.gui-im-connected-item + .gui-im-connected-item {
+	border-top: 1px solid var(--border);
+}
+
+.gui-im-connected-item:hover {
+	background: color-mix(in oklab, var(--color-surface-raised) 70%, transparent);
+}
+
+.gui-im-connected-row {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	min-height: 58px;
+	padding: 10px 4px 10px 14px;
 	border: 0;
 	background: transparent;
 	color: var(--color-text);
 	text-align: left;
 	cursor: pointer;
-	transition: background-color var(--transition-fast);
 }
 
-.gui-im-connected-row + .gui-im-connected-row {
-	border-top: 1px solid var(--border);
+.gui-im-connected-bind {
+	flex: 0 0 auto;
+	max-width: 170px;
+	min-width: 0;
 }
 
-.gui-im-connected-row:hover {
+.gui-im-connected-chevron {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	cursor: pointer;
+}
+
+.gui-im-quick-bind-btn {
+	flex: none;
+	height: 26px;
+	padding: 0 11px;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 42%, var(--border));
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	color: var(--color-accent);
+	font-size: 11.5px;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background-color var(--transition-fast),
+		border-color var(--transition-fast);
+}
+
+.gui-im-quick-bind-btn:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+	border-color: var(--color-accent);
+}
+
+.gui-im-label-input {
+	width: 180px;
+	max-width: 100%;
+	margin-right: -8px;
+	padding: 4px 8px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	outline: none;
+	background: transparent;
+	color: var(--color-text);
+	font-size: 12.5px;
+	text-align: right;
+	transition:
+		background-color var(--transition-fast),
+		border-color var(--transition-fast);
+}
+
+.gui-im-label-input:hover {
 	background: color-mix(in oklab, var(--color-surface-raised) 70%, transparent);
+}
+
+.gui-im-label-input:focus {
+	background: var(--color-surface-raised);
+	border-color: var(--color-accent);
+}
+
+.gui-bot-team-channels {
+	padding: 4px 0 12px;
 }
 
 .gui-im-connected-copy {
@@ -6194,6 +6276,10 @@
 @container (max-width: 459px) {
 	.gui-im-platform-grid {
 		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.gui-im-connected-bind {
+		display: none;
 	}
 
 	.gui-im-row:not(.gui-im-row--inline):not(.gui-im-row--compact) {

@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { ChannelIncomingMeta } from "./types";
+import { type ChannelIncomingMeta, channelPlatformOf } from "./types";
 
 export type ChannelDmMode = "pair" | "allowlist" | "open" | "disabled";
 
@@ -281,7 +281,8 @@ export class ChannelAccess {
 }
 
 function pairingReply(kind: string, code: string): string {
-	if (kind === "wechat" || kind === "feishu" || kind === "lark") {
+	const platform = channelPlatformOf(kind);
+	if (platform === "wechat" || platform === "feishu" || platform === "lark") {
 		return `需要机主批准后才能使用。配对码：${code}（10 分钟内有效）。请在 MusePi 的 Bot 渠道页批准该配对。`;
 	}
 	return `This bot needs owner approval. Pairing code: ${code} (valid 10 minutes). Approve it on the MusePi bot Channels pane.`;

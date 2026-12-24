@@ -37,3 +37,4 @@ All extensions on `ChannelAdapter` and `ChannelHost` are optional for backward c
 - The desktop IM Channel Detail view renders compact capability chips derived directly from `capabilities`.
 - QR-scan channels (Feishu/Lark via `open_id` and WeChat via `ilink_user_id`) automatically pair the scanning owner with zero extra pairing step; token-based channels keep 6-digit owner pairing for protection, and all state/pairing changes push live via `channels.changed`.
 - Messages delivered from IM channels display a subtle origin badge (`.tr-im-origin`) above the user message body in the desktop transcript while leaving the underlying prose clean.
+- Multiple accounts per platform are supported via instance ids (`feishu`, `feishu#2`, …) with optional custom labels, isolated credentials/pairing pools, one-click rebind inside each Bot's Channels pane, and unified orchestration under **Settings → Bot management → IM Channels** and **Remote Access → Chat Channels**.

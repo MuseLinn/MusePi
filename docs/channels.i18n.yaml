@@ -1,5 +1,5 @@
 # Consistency record for channels.md / channels.zh-CN.md
 # Blob hashes at last confirmed-consistent state. Edit one side -> update the other
 # in the same PR, then re-record: bun run verify-translation-pairing --write docs/channels
-channels.md: 1005b46e2ddaf16809e4f0593a6ea7fdadecc091
-channels.zh-CN.md: 8e91103e5cff467f4446d1f75adf60524ecbf783
+channels.md: 1dbb06060b6f7cb626d324687f1033e571a69658
+channels.zh-CN.md: 80b026f457f4affde976259fa0a0e723cd234ec7

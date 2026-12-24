@@ -29,9 +29,10 @@ import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-pho
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { ImChannelsManager } from "@musepi/client-ui-connection/src/client/ImChannelsManager";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { Check, ChevronLeft, ChevronRight, List, Map as MapIcon, MoreHorizontal, Plus } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, List, Map as MapIcon, MoreHorizontal, Plus, Radio } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hideBot, pinBot, setMainBot } from "./flags";
 import {
@@ -59,7 +60,7 @@ interface SlotProps {
 	settingsSection?: { id: string; close(): void };
 }
 
-type TeamView = "list" | "map";
+type TeamView = "list" | "map" | "channels";
 
 interface BotGroup {
 	id: string;
@@ -798,6 +799,7 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 											options={[
 												{ value: "list", label: t("settings.botTeamViewList"), icon: List },
 												{ value: "map", label: t("settings.botTeamViewMap"), icon: MapIcon },
+												{ value: "channels", label: t("settings.botTeamViewChannels"), icon: Radio },
 											]}
 											onChange={setView}
 											ariaLabel={t("settings.botTeamViewLabel")}
@@ -817,9 +819,15 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 								</div>
 							</div>
 
-							{bots.length > 0 && visible.length === 0 ? (
+							{bots.length > 0 && visible.length === 0 && view !== "channels" ? (
 								<div className="gui-bot-team-nomatch" data-bot-team-nomatch="">
 									{t("settings.botsNoMatch")}
+								</div>
+							) : null}
+
+							{view === "channels" ? (
+								<div className="gui-bot-team-channels" data-bot-team-channels="">
+									<ImChannelsManager rpc={rpc as RpcClient} />
 								</div>
 							) : null}
 

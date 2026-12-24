@@ -25,6 +25,8 @@ interface ChannelCapabilities {
 
 interface ChannelInfo {
 	kind: string;
+	platform?: string;
+	label?: string;
 	state: string;
 	configured?: boolean;
 	detail?: string;
@@ -64,6 +66,7 @@ interface FeishuRegistrationSnapshot {
 	id: string;
 	edition: FeishuEdition;
 	kind: FeishuEdition;
+	channelId?: string;
 	status: "starting" | "waiting_scan" | "domain_switched" | "connected" | "expired" | "denied" | "cancelled" | "error";
 	qrUrl?: string;
 	expireAt?: number;
@@ -82,7 +85,10 @@ interface FieldSpec {
 
 type PlatformEntryId = "feishu-group" | string;
 
-type ManagerView = { mode: "setup"; platform: PlatformEntryId } | { mode: "detail"; kind: string } | null;
+type ManagerView =
+	| { mode: "setup"; platform: PlatformEntryId; createNew?: boolean }
+	| { mode: "detail"; kind: string }
+	| null;
 
 export interface ImChannelsManagerProps {
 	rpc: RpcClient | null;
@@ -120,14 +126,34 @@ const CHAT_PLATFORM_ORDER: readonly PlatformEntryId[] = [
 	"slack",
 ];
 
+function platformOfKind(kind: string): string {
+	const idx = kind.indexOf("#");
+	return idx > 0 ? kind.slice(0, idx) : kind;
+}
+
+function platformOfChannel(c: Pick<ChannelInfo, "kind" | "platform">): string {
+	return c.platform ?? platformOfKind(c.kind);
+}
+
 function channelLabel(kind: string, plugins: ChannelPlugin[] | null): string {
-	if (kind === "feishu-group") return t("settings.imPlatformFeishuLark");
-	if (kind === "wechat") return t("settings.imPlatformWechat");
-	if (kind === "dingtalk") return t("settings.imPlatformDingtalk");
-	if (kind === "wecom") return t("settings.imPlatformWecom");
-	if (kind === "feishu") return t("settings.imPlatformFeishu");
-	if (kind === "lark") return "Lark";
-	return plugins?.find(p => p.kind === kind)?.label ?? CHANNEL_NAMES[kind] ?? kind;
+	const base = platformOfKind(kind);
+	if (base === "feishu-group") return t("settings.imPlatformFeishuLark");
+	if (base === "wechat") return t("settings.imPlatformWechat");
+	if (base === "dingtalk") return t("settings.imPlatformDingtalk");
+	if (base === "wecom") return t("settings.imPlatformWecom");
+	if (base === "feishu") return t("settings.imPlatformFeishu");
+	if (base === "lark") return "Lark";
+	return plugins?.find(p => p.kind === base || p.kind === kind)?.label ?? CHANNEL_NAMES[base] ?? base;
+}
+
+function accountDisplayName(
+	c: Pick<ChannelInfo, "kind" | "platform" | "label">,
+	plugins: ChannelPlugin[] | null,
+): string {
+	if (c.label?.trim()) return c.label.trim();
+	const baseLabel = channelLabel(platformOfChannel(c), plugins);
+	const hashIdx = c.kind.indexOf("#");
+	return hashIdx > 0 ? `${baseLabel} #${c.kind.slice(hashIdx + 1)}` : baseLabel;
 }
 
 function channelFieldsFor(kind: string): FieldSpec[] {
@@ -536,6 +562,11 @@ export function ImChannelsManager({
 
 	// Form & action state
 	const [configDraft, setConfigDraft] = useState<Record<string, string>>({});
+	const [labelDraft, setLabelDraft] = useState("");
+	const labelDraftRef = useRef("");
+	labelDraftRef.current = labelDraft;
+	const [detailLabelDraft, setDetailLabelDraft] = useState("");
+	const [setupWechatId, setSetupWechatId] = useState<string | null>(null);
 	const [actionError, setActionError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [pinDraft, setPinDraft] = useState("");
@@ -579,6 +610,8 @@ export function ImChannelsManager({
 	const lastPairedIdsRef = useRef<string[]>([]);
 	const lastActionErrorRef = useRef<string | null>(null);
 	const lastActiveChannelsRef = useRef<ChannelInfo[]>([]);
+	const lastBoundChannelsRef = useRef<ChannelInfo[]>([]);
+	const lastOtherChannelsRef = useRef<ChannelInfo[]>([]);
 	if (pairedIds.length > 0) lastPairedIdsRef.current = pairedIds;
 	if (actionError) lastActionErrorRef.current = actionError;
 
@@ -593,17 +626,19 @@ export function ImChannelsManager({
 				rpc.request<ChannelInfo[]>("channels.list", {}),
 				rpc.request<ChannelPlugin[]>("channels.plugins", {}).catch(() => null),
 				rpc.request<PairingRequest[]>("channels.pairing.list", {}).catch(() => []),
-				fixedBotId ? Promise.resolve<BotRow[]>([]) : rpc.request<BotRow[]>("bot.list", {}).catch(() => []),
+				rpc.request<BotRow[]>("bot.list", {}).catch(() => []),
 			]);
 			setChannels(list);
 			if (pluginList) setPlugins(pluginList);
 			setPairing(Array.isArray(pending) ? pending : []);
-			if (!fixedBotId && Array.isArray(botList)) {
+			if (Array.isArray(botList)) {
 				setBots(botList);
-				setSelectedBotId(current => {
-					if (current && botList.some(b => b.id === current)) return current;
-					return botList.find(b => b.main)?.id ?? botList[0]?.id ?? "";
-				});
+				if (!fixedBotId) {
+					setSelectedBotId(current => {
+						if (current && botList.some(b => b.id === current)) return current;
+						return botList.find(b => b.main)?.id ?? botList[0]?.id ?? "";
+					});
+				}
 			}
 			setLoadError(false);
 			onActiveCountChange?.(
@@ -697,11 +732,15 @@ export function ImChannelsManager({
 			await cancelFeishuReg();
 			setFeishuRegBusy(true);
 			setFeishuRegError(null);
+			const createNew = viewRef.current?.mode === "setup" ? Boolean(viewRef.current.createNew) : false;
+			const trimmedLabel = labelDraftRef.current.trim();
 			try {
 				const snap = await rpc.request<FeishuRegistrationSnapshot>("channels.feishu.registerStart", {
 					edition,
 					...(effectiveBotId ? { botId: effectiveBotId } : {}),
 					...(effectiveBotName ? { botName: effectiveBotName } : {}),
+					...(createNew ? { createNew: true } : {}),
+					...(trimmedLabel ? { label: trimmedLabel } : {}),
 				});
 				feishuRegIdRef.current = snap.id;
 				setFeishuReg(snap);
@@ -750,10 +789,11 @@ export function ImChannelsManager({
 				setFeishuReg(snap);
 				if (snap.status === "connected") {
 					feishuRegIdRef.current = null;
+					const targetKind = snap.channelId ?? snap.kind;
 					await refresh();
-					setJustQrConnectedKind(snap.kind);
+					setJustQrConnectedKind(targetKind);
 					setNavDir("forward");
-					setView({ mode: "detail", kind: snap.kind });
+					setView({ mode: "detail", kind: targetKind });
 				}
 			} catch {
 				// transient poll error — keep waiting
@@ -762,22 +802,46 @@ export function ImChannelsManager({
 		return () => window.clearInterval(timer);
 	}, [rpc, feishuReg, refresh]);
 
-	// Auto-start WeChat QR flow when entering WeChat SetupView with WeChat currently off.
+	// Auto-start WeChat QR flow when entering WeChat SetupView.
 	useEffect(() => {
 		if (view?.mode !== "setup" || view.platform !== "wechat") {
 			wechatAutoStartedRef.current = false;
+			setSetupWechatId(null);
 			return;
 		}
 		if (wechatAutoStartedRef.current || !rpc || !channels) return;
-		const wechat = channels.find(c => c.kind === "wechat");
-		if (wechat && wechat.state === "off") {
+		const existingWechat = channels.find(c => platformOfChannel(c) === "wechat");
+		const shouldCreateNew = Boolean(view.createNew) && Boolean(existingWechat && hasSavedConfig(existingWechat));
+		if (shouldCreateNew) {
 			wechatAutoStartedRef.current = true;
 			void (async () => {
 				setActionError(null);
 				try {
-					await rpc.request("channels.start", {
-						kind: "wechat",
+					const created = await rpc.request<{ id: string }>("channels.create", {
+						platform: "wechat",
 						...(effectiveBotId ? { botId: effectiveBotId } : {}),
+						...(labelDraft.trim() ? { label: labelDraft.trim() } : {}),
+						start: true,
+					});
+					setSetupWechatId(created.id);
+				} catch (err) {
+					setActionError(err instanceof Error ? err.message : String(err));
+				} finally {
+					await refresh();
+				}
+			})();
+			return;
+		}
+		if (existingWechat && existingWechat.state === "off") {
+			wechatAutoStartedRef.current = true;
+			setSetupWechatId(existingWechat.kind);
+			void (async () => {
+				setActionError(null);
+				try {
+					await rpc.request("channels.start", {
+						kind: existingWechat.kind,
+						...(effectiveBotId ? { botId: effectiveBotId } : {}),
+						...(labelDraft.trim() ? { label: labelDraft.trim() } : {}),
 					});
 				} catch (err) {
 					setActionError(err instanceof Error ? err.message : String(err));
@@ -786,13 +850,14 @@ export function ImChannelsManager({
 				}
 			})();
 		}
-	}, [view, rpc, channels, effectiveBotId, refresh]);
+	}, [view, rpc, channels, effectiveBotId, labelDraft, refresh]);
 
 	// Auto-advance WeChat SetupView → DetailView once QR confirmation completes.
+	const activeWechatSetupId = setupWechatId ?? "wechat";
 	const wechatSetupConnected =
 		view?.mode === "setup" &&
 		view.platform === "wechat" &&
-		Boolean(channels?.some(c => c.kind === "wechat" && c.state === "connected"));
+		Boolean(channels?.some(c => c.kind === activeWechatSetupId && c.state === "connected"));
 	useEffect(() => {
 		if (!wechatSetupConnected) return;
 		const reduceMotion =
@@ -801,36 +866,40 @@ export function ImChannelsManager({
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const timer = window.setTimeout(
 			() => {
-				setJustQrConnectedKind("wechat");
+				setJustQrConnectedKind(activeWechatSetupId);
 				setNavDir("forward");
-				setView({ mode: "detail", kind: "wechat" });
+				setView({ mode: "detail", kind: activeWechatSetupId });
 			},
 			reduceMotion ? 0 : 420,
 		);
 		return () => window.clearTimeout(timer);
-	}, [wechatSetupConnected]);
+	}, [wechatSetupConnected, activeWechatSetupId]);
 
 	const goBack = (): void => {
 		void cancelFeishuReg();
 		setActionError(null);
 		setConfigDraft({});
+		setLabelDraft("");
 		setPinDraft("");
 		setJustQrConnectedKind(null);
+		setSetupWechatId(null);
 		setTestStatus("idle");
 		setFeishuRegError(null);
 		setNavDir("back");
 		setView(null);
 	};
 
-	const openSetup = (platform: PlatformEntryId): void => {
+	const openSetup = (platform: PlatformEntryId, createNew = false): void => {
 		setActionError(null);
 		setConfigDraft({});
+		setLabelDraft("");
 		setPinDraft("");
+		setSetupWechatId(null);
 		setFeishuRegError(null);
 		setFeishuMode("qr");
 		setFeishuEdition("feishu");
 		setNavDir("forward");
-		setView({ mode: "setup", platform });
+		setView({ mode: "setup", platform, createNew });
 	};
 
 	const openDetail = (kind: string): void => {
@@ -838,6 +907,7 @@ export function ImChannelsManager({
 		setActionError(null);
 		setConfigDraft({});
 		setPinDraft("");
+		setDetailLabelDraft(channels?.find(c => c.kind === kind)?.label ?? "");
 		setNavDir("forward");
 		setView({ mode: "detail", kind });
 	};
@@ -847,17 +917,47 @@ export function ImChannelsManager({
 		setBusy(true);
 		setActionError(null);
 		const botPatch = effectiveBotId ? { botId: effectiveBotId } : {};
+		const trimmedLabel = labelDraft.trim();
+		const labelPatch = trimmedLabel ? { label: trimmedLabel } : {};
+		const shouldCreateNew = view?.mode === "setup" && Boolean(view.createNew);
 		try {
-			await rpc.request("channels.configure", { kind, config: configDraft, ...botPatch });
-			await rpc.request("channels.start", { kind, ...botPatch });
+			let targetId = kind;
+			if (shouldCreateNew) {
+				const res = await rpc.request<{ id: string }>("channels.create", {
+					platform: platformOfKind(kind),
+					config: configDraft,
+					...botPatch,
+					...labelPatch,
+					start: true,
+				});
+				targetId = res.id;
+			} else {
+				await rpc.request("channels.configure", { kind, config: configDraft, ...botPatch, ...labelPatch });
+				await rpc.request("channels.start", { kind, ...botPatch, ...labelPatch });
+			}
 			setConfigDraft({});
+			setLabelDraft("");
 			await refresh();
+			setDetailLabelDraft(trimmedLabel);
 			setNavDir("forward");
-			setView({ mode: "detail", kind });
+			setView({ mode: "detail", kind: targetId });
 		} catch (err) {
 			setActionError(err instanceof Error ? err.message : String(err));
 		} finally {
 			setBusy(false);
+		}
+	};
+
+	const saveAccountLabel = async (kind: string, raw: string): Promise<void> => {
+		if (!rpc) return;
+		const next = raw.trim();
+		const current = channels?.find(c => c.kind === kind)?.label ?? "";
+		if (next === current) return;
+		try {
+			await rpc.request("channels.configure", { kind, config: {}, label: next || null });
+			await refresh();
+		} catch (err) {
+			setActionError(err instanceof Error ? err.message : String(err));
 		}
 	};
 
@@ -1223,11 +1323,12 @@ export function ImChannelsManager({
 			setView(null);
 			return null;
 		}
-		const label = channelLabel(channel.kind, plugins);
+		const basePlatform = platformOfChannel(channel);
+		const label = accountDisplayName(channel, plugins);
 		const on = channel.state === "connected" || channel.state === "connecting" || channel.state === "waiting_scan";
 		const ownedHere = fixedBotId ? channel.botId === fixedBotId : false;
 		const ownedElsewhere = fixedBotId ? Boolean(channel.botId && channel.botId !== fixedBotId) : false;
-		const fields = channelFieldsFor(channel.kind);
+		const fields = channelFieldsFor(basePlatform);
 		const channelPairings = mergedPairing.filter(p => p.kind === channel.kind);
 		const qrUrl = typeof channel.config?.qrUrl === "string" ? channel.config.qrUrl : "";
 		const canSubmitFields = fields.filter(f => !f.optional).every(f => (configDraft[f.key] ?? "").trim().length > 0);
@@ -1235,7 +1336,7 @@ export function ImChannelsManager({
 			channel.state === "connected" && pairedIds.length > 0 && channel.capabilities?.mode !== "push-only";
 		const showQrFootnote =
 			justQrConnectedKind === channel.kind &&
-			(channel.kind === "wechat" || channel.kind === "feishu" || channel.kind === "lark");
+			(basePlatform === "wechat" || basePlatform === "feishu" || basePlatform === "lark");
 
 		return (
 			<div className="gui-im-mgr">
@@ -1276,6 +1377,25 @@ export function ImChannelsManager({
 
 					<div className="gui-im-card">
 						<div className="gui-im-row gui-im-row--inline">
+							<span className="gui-im-row-label">{t("settings.imAccountLabel")}</span>
+							<div className="gui-im-row-control">
+								<input
+									className="gui-im-label-input"
+									type="text"
+									aria-label={t("settings.imAccountLabel")}
+									value={detailLabelDraft}
+									placeholder={channelLabel(basePlatform, plugins)}
+									onChange={e => setDetailLabelDraft(e.target.value)}
+									onBlur={() => void saveAccountLabel(channel.kind, detailLabelDraft)}
+									onKeyDown={e => {
+										if (e.key === "Enter") {
+											e.currentTarget.blur();
+										}
+									}}
+								/>
+							</div>
+						</div>
+						<div className="gui-im-row gui-im-row--inline gui-im-row--border-top">
 							<span className="gui-im-row-label">{t("settings.imEnableChannel")}</span>
 							<div className="gui-im-row-control">
 								<Switch
@@ -1373,11 +1493,11 @@ export function ImChannelsManager({
 
 					<Reveal open={showQrFootnote} className="gui-im-reveal">
 						<p className="gui-im-footnote">
-							{channel.kind === "wechat" ? t("settings.imQrTrustedWechat") : t("settings.imQrTrustedFeishu")}
+							{basePlatform === "wechat" ? t("settings.imQrTrustedWechat") : t("settings.imQrTrustedFeishu")}
 						</p>
 					</Reveal>
 
-					<Reveal open={channel.kind === "wechat" && channel.state === "waiting_scan" && Boolean(qrUrl)}>
+					<Reveal open={basePlatform === "wechat" && channel.state === "waiting_scan" && Boolean(qrUrl)}>
 						<div className="gui-im-card">{renderWechatQrBlock(channel)}</div>
 					</Reveal>
 
@@ -1493,7 +1613,9 @@ export function ImChannelsManager({
 		const fields = channelFieldsFor(targetKind);
 		const requiredFields = fields.filter(f => !f.optional);
 		const optionalFields = fields.filter(f => f.optional);
-		const wechatInfo = isWechat ? channels.find(c => c.kind === "wechat") : undefined;
+		const wechatInfo = isWechat
+			? (channels.find(c => c.kind === activeWechatSetupId) ?? channels.find(c => platformOfChannel(c) === "wechat"))
+			: undefined;
 		const canSubmit = requiredFields.every(f => (configDraft[f.key] ?? "").trim().length > 0);
 		const regState = feishuReg?.status ?? (feishuRegBusy ? "starting" : null);
 		const regQrCaption = feishuRegError
@@ -1558,6 +1680,20 @@ export function ImChannelsManager({
 					</div>
 
 					<div className="gui-im-card">
+						<div className="gui-im-row">
+							<span className="gui-im-row-label">{t("settings.imAccountLabel")}</span>
+							<div className="gui-im-row-control">
+								<input
+									className="gui-im-input"
+									type="text"
+									aria-label={t("settings.imAccountLabel")}
+									value={labelDraft}
+									placeholder={t("settings.imAccountLabelPlaceholder")}
+									onChange={e => setLabelDraft(e.target.value)}
+									autoComplete="off"
+								/>
+							</div>
+						</div>
 						{!fixedBotId && bots.length > 0 ? (
 							<div className="gui-im-row">
 								<span className="gui-im-row-label">{t("settings.imTargetBotLabel")}</span>
@@ -1812,32 +1948,140 @@ export function ImChannelsManager({
 	}
 
 	// ── Level 1: Overview (Master) ──
-	const byKind = new Map(channels.map(c => [c.kind, c]));
 	const isPushOnly = (c: ChannelInfo): boolean => {
-		const plugin = plugins?.find(p => p.kind === c.kind);
+		const base = platformOfChannel(c);
+		const plugin = plugins?.find(p => p.kind === c.kind || p.kind === base);
 		return (c.capability ?? plugin?.capability) === "push-only";
 	};
 	const activeChannels = channels.filter(c => !isPushOnly(c) && hasSavedConfig(c));
+	const boundHereChannels = fixedBotId ? activeChannels.filter(c => c.botId === fixedBotId) : [];
+	const otherActiveChannels = fixedBotId ? activeChannels.filter(c => c.botId !== fixedBotId) : [];
 	if (activeChannels.length > 0) lastActiveChannelsRef.current = activeChannels;
+	if (boundHereChannels.length > 0) lastBoundChannelsRef.current = boundHereChannels;
+	if (otherActiveChannels.length > 0) lastOtherChannelsRef.current = otherActiveChannels;
 	const shownActiveChannels = activeChannels.length > 0 ? activeChannels : lastActiveChannelsRef.current;
+	const shownBoundChannels = boundHereChannels.length > 0 ? boundHereChannels : lastBoundChannelsRef.current;
+	const shownOtherChannels = otherActiveChannels.length > 0 ? otherActiveChannels : lastOtherChannelsRef.current;
 	const pushOnlyChannels = channels.filter(c => isPushOnly(c));
-	const extraChatKinds = channels
-		.map(c => c.kind)
-		.filter(k => {
-			if (k === "feishu" || k === "lark") return false;
-			if (CHAT_PLATFORM_ORDER.includes(k)) return false;
-			const c = byKind.get(k);
-			const plugin = plugins?.find(p => p.kind === k);
-			return (c?.capability ?? plugin?.capability) !== "push-only";
-		});
-	const platformEntries: PlatformEntryId[] = [...CHAT_PLATFORM_ORDER, ...extraChatKinds];
+	const extraChatPlatforms = Array.from(
+		new Set(
+			channels
+				.filter(c => !isPushOnly(c))
+				.map(c => platformOfChannel(c))
+				.filter(p => p !== "feishu" && p !== "lark" && !CHAT_PLATFORM_ORDER.includes(p)),
+		),
+	);
+	const platformEntries: PlatformEntryId[] = [...CHAT_PLATFORM_ORDER, ...extraChatPlatforms];
 
 	const countForPlatform = (entry: PlatformEntryId): number => {
 		if (entry === "feishu-group") {
-			return [byKind.get("feishu"), byKind.get("lark")].filter(c => c && hasSavedConfig(c)).length;
+			return activeChannels.filter(c => {
+				const p = platformOfChannel(c);
+				return p === "feishu" || p === "lark";
+			}).length;
 		}
-		const c = byKind.get(entry);
-		return c && hasSavedConfig(c) ? 1 : 0;
+		return activeChannels.filter(c => platformOfChannel(c) === entry).length;
+	};
+
+	const renderGlobalAccountRow = (c: ChannelInfo): ReactNode => {
+		const base = platformOfChannel(c);
+		const displayName = accountDisplayName(c, plugins);
+		const baseName = channelLabel(base, plugins);
+		const showPlatformSub = Boolean(c.label?.trim());
+		const owner = botNameOf(c.botId);
+		const waiting = pairing.filter(p => p.kind === c.kind).length;
+		return (
+			<div key={c.kind} className="gui-im-connected-item">
+				<button type="button" className="gui-im-connected-row" onClick={() => openDetail(c.kind)}>
+					<ChannelBrandIcon kind={c.kind} />
+					<span className="gui-im-connected-copy">
+						<span className="gui-im-connected-name">{displayName}</span>
+						<span className="gui-im-connected-status">
+							<span className="gui-im-status-dot" data-state={statusDotTone(c.state)} />
+							<span>
+								{[
+									showPlatformSub ? baseName : null,
+									localizedChannelState(c),
+									bots.length === 0 && owner ? t("settings.imTalksToBot", { bot: owner }) : null,
+								]
+									.filter(Boolean)
+									.join(" · ")}
+							</span>
+						</span>
+					</span>
+					{waiting > 0 ? <span className="gui-im-pairing-count">{waiting}</span> : null}
+				</button>
+				{bots.length > 0 ? (
+					<div className="gui-im-connected-bind">
+						<GuiSelect
+							ariaLabel={`${displayName} · ${t("settings.imTargetBotLabel")}`}
+							value={c.botId ?? ""}
+							options={botOptions}
+							disabled={busy}
+							onChange={next => void bindBot(c.kind, next)}
+						/>
+					</div>
+				) : null}
+				<button
+					type="button"
+					className="gui-im-connected-chevron"
+					aria-label={displayName}
+					onClick={() => openDetail(c.kind)}
+				>
+					<Icon name="arrow-right-s" className="h-4 w-4 text-[var(--color-text-faint)]" />
+				</button>
+			</div>
+		);
+	};
+
+	const renderBotAccountRow = (c: ChannelInfo, isBoundHere: boolean): ReactNode => {
+		const base = platformOfChannel(c);
+		const displayName = accountDisplayName(c, plugins);
+		const baseName = channelLabel(base, plugins);
+		const owner = botNameOf(c.botId);
+		const waiting = pairing.filter(p => p.kind === c.kind).length;
+		const statusSub = isBoundHere
+			? [c.label?.trim() ? baseName : null, localizedChannelState(c)].filter(Boolean).join(" · ")
+			: [
+					c.label?.trim() ? baseName : null,
+					c.botId ? t("settings.imCurrentOwner", { bot: owner ?? c.botId }) : t("settings.imUnbound"),
+				]
+					.filter(Boolean)
+					.join(" · ");
+		return (
+			<div key={c.kind} className="gui-im-connected-item">
+				<button type="button" className="gui-im-connected-row" onClick={() => openDetail(c.kind)}>
+					<ChannelBrandIcon kind={c.kind} />
+					<span className="gui-im-connected-copy">
+						<span className="gui-im-connected-name">{displayName}</span>
+						<span className="gui-im-connected-status">
+							<span className="gui-im-status-dot" data-state={statusDotTone(c.state)} />
+							<span>{statusSub}</span>
+						</span>
+					</span>
+					{waiting > 0 ? <span className="gui-im-pairing-count">{waiting}</span> : null}
+				</button>
+				{!isBoundHere && fixedBotId ? (
+					<button
+						type="button"
+						className="gui-im-quick-bind-btn"
+						disabled={busy}
+						onClick={() => void bindBot(c.kind, fixedBotId)}
+					>
+						{c.botId ? t("settings.imSwitchToThisBot") : t("settings.imBindToThisBot")}
+					</button>
+				) : (
+					<button
+						type="button"
+						className="gui-im-connected-chevron"
+						aria-label={displayName}
+						onClick={() => openDetail(c.kind)}
+					>
+						<Icon name="arrow-right-s" className="h-4 w-4 text-[var(--color-text-faint)]" />
+					</button>
+				)}
+			</div>
+		);
 	};
 
 	return (
@@ -1845,48 +2089,40 @@ export function ImChannelsManager({
 			<div key="overview" className="gui-im-view" data-dir={navDir}>
 				{renderPairingCard(mergedPairing, lastOverviewPairingRef)}
 
-				<Reveal open={activeChannels.length > 0} className="gui-im-reveal">
-					{shownActiveChannels.length > 0 ? (
-						<section className="gui-im-section">
-							<h3 className="gui-im-section-title">{t("settings.imConnectedSection")}</h3>
-							<div className="gui-im-card">
-								{shownActiveChannels.map(c => {
-									const label = channelLabel(c.kind, plugins);
-									const owner = botNameOf(c.botId);
-									const waiting = pairing.filter(p => p.kind === c.kind).length;
-									const ownerNote = fixedBotId
-										? c.botId === fixedBotId
-											? t("agents.botChannelBoundHere")
-											: c.botId
-												? t("agents.botChannelBoundOther", { botId: owner ?? c.botId })
-												: null
-										: owner
-											? t("settings.imTalksToBot", { bot: owner })
-											: null;
-									return (
-										<button
-											key={c.kind}
-											type="button"
-											className="gui-im-connected-row"
-											onClick={() => openDetail(c.kind)}
-										>
-											<ChannelBrandIcon kind={c.kind} />
-											<span className="gui-im-connected-copy">
-												<span className="gui-im-connected-name">{label}</span>
-												<span className="gui-im-connected-status">
-													<span className="gui-im-status-dot" data-state={statusDotTone(c.state)} />
-													<span>{[localizedChannelState(c), ownerNote].filter(Boolean).join(" · ")}</span>
-												</span>
-											</span>
-											{waiting > 0 ? <span className="gui-im-pairing-count">{waiting}</span> : null}
-											<Icon name="arrow-right-s" className="h-4 w-4 text-[var(--color-text-faint)]" />
-										</button>
-									);
-								})}
-							</div>
-						</section>
-					) : null}
-				</Reveal>
+				{fixedBotId ? (
+					<>
+						<Reveal open={boundHereChannels.length > 0} className="gui-im-reveal">
+							{shownBoundChannels.length > 0 ? (
+								<section className="gui-im-section">
+									<h3 className="gui-im-section-title">{t("settings.imBoundToThisBot")}</h3>
+									<div className="gui-im-card">
+										{shownBoundChannels.map(c => renderBotAccountRow(c, true))}
+									</div>
+								</section>
+							) : null}
+						</Reveal>
+
+						<Reveal open={otherActiveChannels.length > 0} className="gui-im-reveal">
+							{shownOtherChannels.length > 0 ? (
+								<section className="gui-im-section">
+									<h3 className="gui-im-section-title">{t("settings.imOtherAccounts")}</h3>
+									<div className="gui-im-card">
+										{shownOtherChannels.map(c => renderBotAccountRow(c, false))}
+									</div>
+								</section>
+							) : null}
+						</Reveal>
+					</>
+				) : (
+					<Reveal open={activeChannels.length > 0} className="gui-im-reveal">
+						{shownActiveChannels.length > 0 ? (
+							<section className="gui-im-section">
+								<h3 className="gui-im-section-title">{t("settings.imAllAccountsSection")}</h3>
+								<div className="gui-im-card">{shownActiveChannels.map(c => renderGlobalAccountRow(c))}</div>
+							</section>
+						) : null}
+					</Reveal>
+				)}
 
 				<section className="gui-im-section">
 					<h3 className="gui-im-section-title">
@@ -1899,11 +2135,7 @@ export function ImChannelsManager({
 							const label = channelLabel(entry, plugins);
 							const isQrFirst = entry === "wechat" || entry === "feishu-group";
 							const onTileClick = (): void => {
-								if (entry !== "feishu-group" && added > 0) {
-									openDetail(entry);
-								} else {
-									openSetup(entry);
-								}
+								openSetup(entry, added > 0);
 							};
 							return (
 								<div
@@ -1925,7 +2157,7 @@ export function ImChannelsManager({
 										</span>
 									</button>
 									<button type="button" className="gui-im-platform-btn" onClick={onTileClick}>
-										{added > 0 && entry !== "feishu-group" ? t("settings.imManage") : t("settings.connect")}
+										{added > 0 ? t("settings.imAddAccount") : t("settings.connect")}
 									</button>
 								</div>
 							);

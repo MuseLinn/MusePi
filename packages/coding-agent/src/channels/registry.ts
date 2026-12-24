@@ -4,12 +4,14 @@ import {
 	type ChannelActionPrompt,
 	type ChannelAdapter,
 	type ChannelCapabilities,
+	type ChannelHost,
 	type ChannelKind,
 	type ChannelRegistryOptions,
 	type ChannelSentMessage,
 	type ChannelStatus,
 	type ChannelStreamOptions,
 	type ChannelStreamSession,
+	channelPlatformOf,
 	defaultChannelCapabilities,
 } from "./types";
 
@@ -18,11 +20,12 @@ interface PersistedChannel {
 	config: Record<string, unknown>;
 	enabled: boolean;
 	botId?: string;
+	label?: string;
 }
 
-/** Channel registry: owns config persistence + adapter lifecycle. One adapter
- *  per kind; configure()/start()/stop() are the only mutation surface, so the
- *  GUI and CLI share one consistent state machine. */
+/** Channel registry: owns config persistence + adapter lifecycle. Supports both
+ *  legacy single-instance ids (`feishu`) and multi-account instance ids
+ *  (`feishu#2`, `telegram#2`, …) with scoped host routing per instance. */
 export class ChannelRegistry {
 	readonly #configPath: string;
 	readonly #host: ChannelRegistryOptions["host"];
@@ -51,47 +54,105 @@ export class ChannelRegistry {
 		chmodSync(this.#configPath, 0o600);
 	}
 
-	#adapter(kind: ChannelKind): ChannelAdapter | null {
-		const existing = this.#adapters.get(kind);
+	#scopedHost(instanceId: string): ChannelHost {
+		const base = this.#host;
+		return {
+			handleIncoming: (_k, from, text, images, meta) => base.handleIncoming(instanceId, from, text, images, meta),
+			...(base.handleActionCallback
+				? { handleActionCallback: callback => base.handleActionCallback!({ ...callback, kind: instanceId }) }
+				: {}),
+			...(base.handlePlatformEvent
+				? { handlePlatformEvent: event => base.handlePlatformEvent!({ ...event, kind: instanceId }) }
+				: {}),
+		};
+	}
+
+	#adapter(id: ChannelKind): ChannelAdapter | null {
+		const existing = this.#adapters.get(id);
 		if (existing) return existing;
-		const factory = this.#factories[kind];
+		const platform = channelPlatformOf(id) as ChannelKind;
+		const factory = this.#factories[platform];
 		if (!factory) return null;
+		const host = this.#scopedHost(id);
 		const adapter = factory({
-			host: this.host,
-			persistRuntimeConfig: (k, patch) => this.persistRuntimeConfig(k, patch),
+			host,
+			instanceId: id,
+			persistRuntimeConfig: (_k, patch) => this.persistRuntimeConfig(id, patch),
 		});
-		adapter.attach?.(this.host);
-		this.#adapters.set(kind, adapter);
+		adapter.attach?.(host);
+		this.#adapters.set(id, adapter);
 		return adapter;
 	}
 
-	/** Owning bot id for a channel kind, if bound to a specific bot role. */
+	/** Allocate the next unused instance id for a platform (`feishu` first,
+	 *  then `feishu#2`, `feishu#3`, …). */
+	nextInstanceId(platform: string): string {
+		const base = channelPlatformOf(platform);
+		const used = new Set<string>(this.#load().map(c => c.kind));
+		for (const [id, adapter] of this.#adapters) {
+			if (adapter.status().state !== "off") used.add(id);
+		}
+		if (!used.has(base)) return base;
+		let n = 2;
+		while (used.has(`${base}#${n}`)) n += 1;
+		return `${base}#${n}`;
+	}
+
+	/** Owning bot id for a channel instance, if bound to a specific bot role. */
 	botIdOf(kind: ChannelKind): string | undefined {
 		const id = this.#load().find(c => c.kind === kind)?.botId;
 		return typeof id === "string" && id.trim() ? id.trim() : undefined;
 	}
 
-	/** Normalized capability matrix for a channel kind. */
+	/** Normalized capability matrix for a channel instance or platform. */
 	capabilitiesOf(kind: ChannelKind): ChannelCapabilities {
+		const platform = channelPlatformOf(kind);
 		const adapter = this.#adapter(kind);
 		const st = adapter?.status();
-		const mode = st?.capability ?? adapter?.capabilities?.mode ?? (kind === "huawei-today" ? "push-only" : "chat");
-		return adapter?.capabilities ?? st?.capabilities ?? defaultChannelCapabilities(kind, mode);
+		const mode =
+			st?.capability ?? adapter?.capabilities?.mode ?? (platform === "huawei-today" ? "push-only" : "chat");
+		return adapter?.capabilities ?? st?.capabilities ?? defaultChannelCapabilities(platform, mode);
 	}
 
-	/** All kinds with their live status (adapters included even when off). */
+	/** All configured/active instances plus default unconfigured rows for
+	 *  registered platforms that have zero instances yet. */
 	list(): ChannelStatus[] {
-		const kinds = Object.keys(this.#factories) as ChannelKind[];
-		const persisted = new Map(this.#load().map(c => [c.kind, c]));
-		return kinds.map(kind => {
-			const adapter = this.#adapter(kind);
-			if (!adapter) throw new Error(`no adapter factory for ${kind}`);
+		const persistedList = this.#load();
+		const persistedMap = new Map(persistedList.map(c => [c.kind, c]));
+		const orderedIds: ChannelKind[] = [];
+		const seen = new Set<string>();
+		const platformsWithInstances = new Set<string>();
+
+		const pushId = (id: ChannelKind): void => {
+			if (seen.has(id)) return;
+			seen.add(id);
+			orderedIds.push(id);
+			platformsWithInstances.add(channelPlatformOf(id));
+		};
+
+		for (const saved of persistedList) pushId(saved.kind);
+		for (const [id, adapter] of this.#adapters) {
+			if (adapter.status().state !== "off") pushId(id);
+		}
+		for (const platform of Object.keys(this.#factories) as ChannelKind[]) {
+			if (!platformsWithInstances.has(platform)) pushId(platform);
+		}
+
+		const rows: ChannelStatus[] = [];
+		for (const id of orderedIds) {
+			const platform = channelPlatformOf(id);
+			const adapter = this.#adapter(id);
+			if (!adapter) continue;
 			const st = adapter.status();
-			const saved = persisted.get(kind);
-			const mode = st.capability ?? adapter.capabilities?.mode ?? (kind === "huawei-today" ? "push-only" : "chat");
-			const capabilities = adapter.capabilities ?? st.capabilities ?? defaultChannelCapabilities(kind, mode);
-			return {
+			const saved = persistedMap.get(id);
+			const mode =
+				st.capability ?? adapter.capabilities?.mode ?? (platform === "huawei-today" ? "push-only" : "chat");
+			const capabilities = adapter.capabilities ?? st.capabilities ?? defaultChannelCapabilities(platform, mode);
+			rows.push({
 				...st,
+				kind: id,
+				platform,
+				...(saved?.label ? { label: saved.label } : {}),
 				configured: Boolean(saved) || st.state !== "off",
 				capability: mode,
 				capabilities,
@@ -105,8 +166,9 @@ export class ChannelRegistry {
 					...st.config,
 					enabled: saved?.enabled ?? false,
 				},
-			};
-		});
+			});
+		}
+		return rows;
 	}
 
 	/** Register (or replace) a channel factory at runtime — the hot-plug
@@ -131,26 +193,34 @@ export class ChannelRegistry {
 		delete (this.#factories as Record<string, unknown>)[kind];
 	}
 
-	/** All registered kinds (builtin + hot-plugged). */
+	/** All registered platform kinds (builtin + hot-plugged). */
 	kinds(): string[] {
 		return Object.keys(this.#factories);
 	}
 
-	/** Persist config (and optional bot ownership) for a kind. */
-	configure(kind: ChannelKind, config: Record<string, unknown>, options?: { botId?: string | null }): void {
+	/** Persist config (and optional bot ownership / label) for an instance. */
+	configure(
+		kind: ChannelKind,
+		config: Record<string, unknown>,
+		options?: { botId?: string | null; label?: string | null },
+	): void {
 		const channels = this.#load();
 		const existing = channels.find(c => c.kind === kind);
 		const hasBotPatch = options !== undefined && "botId" in options;
 		const nextBotId = typeof options?.botId === "string" && options.botId.trim() ? options.botId.trim() : undefined;
+		const hasLabelPatch = options !== undefined && "label" in options;
+		const nextLabel = typeof options?.label === "string" && options.label.trim() ? options.label.trim() : undefined;
 		if (existing) {
 			existing.config = { ...existing.config, ...config };
 			if (hasBotPatch) existing.botId = nextBotId;
+			if (hasLabelPatch) existing.label = nextLabel;
 		} else {
 			channels.push({
 				kind,
 				config,
 				enabled: false,
 				...(hasBotPatch && nextBotId ? { botId: nextBotId } : {}),
+				...(hasLabelPatch && nextLabel ? { label: nextLabel } : {}),
 			});
 		}
 		this.#save(channels);
@@ -169,7 +239,8 @@ export class ChannelRegistry {
 		return this.#adapters.get(kind)?.status().state !== "off";
 	}
 
-	async start(kind: ChannelKind, options?: { botId?: string | null }): Promise<ChannelStatus> {
+	async start(kind: ChannelKind, options?: { botId?: string | null; label?: string | null }): Promise<ChannelStatus> {
+		const platform = channelPlatformOf(kind);
 		const adapter = this.#adapter(kind);
 		if (!adapter) throw new Error(`unknown channel kind: ${kind}`);
 		const channels = this.#load();
@@ -178,25 +249,33 @@ export class ChannelRegistry {
 		await adapter.start();
 		const hasBotPatch = options !== undefined && "botId" in options;
 		const nextBotId = typeof options?.botId === "string" && options.botId.trim() ? options.botId.trim() : undefined;
+		const hasLabelPatch = options !== undefined && "label" in options;
+		const nextLabel = typeof options?.label === "string" && options.label.trim() ? options.label.trim() : undefined;
 		if (persisted) {
 			persisted.enabled = true;
 			if (hasBotPatch) persisted.botId = nextBotId;
+			if (hasLabelPatch) persisted.label = nextLabel;
 		} else {
 			channels.push({
 				kind,
 				config: {},
 				enabled: true,
 				...(hasBotPatch && nextBotId ? { botId: nextBotId } : {}),
+				...(hasLabelPatch && nextLabel ? { label: nextLabel } : {}),
 			});
 		}
 		this.#save(channels);
 		const effectiveBotId = persisted ? persisted.botId : nextBotId;
+		const effectiveLabel = persisted ? persisted.label : nextLabel;
 		const st = adapter.status();
-		const mode = st.capability ?? adapter.capabilities?.mode ?? (kind === "huawei-today" ? "push-only" : "chat");
+		const mode = st.capability ?? adapter.capabilities?.mode ?? (platform === "huawei-today" ? "push-only" : "chat");
 		return {
 			...st,
+			kind,
+			platform,
+			...(effectiveLabel ? { label: effectiveLabel } : {}),
 			capability: mode,
-			capabilities: adapter.capabilities ?? st.capabilities ?? defaultChannelCapabilities(kind, mode),
+			capabilities: adapter.capabilities ?? st.capabilities ?? defaultChannelCapabilities(platform, mode),
 			...(effectiveBotId ? { botId: effectiveBotId } : {}),
 		};
 	}
@@ -214,18 +293,17 @@ export class ChannelRegistry {
 		this.#save(channels);
 	}
 
-	/** Unbind a channel: stop the adapter AND drop its persisted config
-	 *  (credentials included) — the next start() needs a fresh login/config.
-	 *  Destructive, hence the GUI confirm-dialog in front of the RPC. */
+	/** Unbind a channel instance: stop the adapter AND drop its persisted config
+	 *  (credentials included) — leaving sibling instances on the same platform intact. */
 	async unlink(kind: ChannelKind): Promise<ChannelStatus> {
-		const adapter = this.#adapter(kind);
+		const adapter = this.#adapters.get(kind);
 		if (adapter) {
 			await adapter.stop().catch(() => {});
 			this.#adapters.delete(kind);
 		}
 		const channels = this.#load().filter(c => c.kind !== kind);
 		this.#save(channels);
-		return { kind, state: "off", configured: false, config: {} };
+		return { kind, platform: channelPlatformOf(kind), state: "off", configured: false, config: {} };
 	}
 
 	async stop(kind: ChannelKind): Promise<ChannelStatus> {
@@ -236,7 +314,7 @@ export class ChannelRegistry {
 		const persisted = channels.find(c => c.kind === kind);
 		if (persisted) persisted.enabled = false;
 		this.#save(channels);
-		return adapter.status();
+		return { ...adapter.status(), kind, platform: channelPlatformOf(kind) };
 	}
 
 	async startAll(): Promise<void> {

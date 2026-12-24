@@ -17,6 +17,7 @@ export interface FeishuRegistrationSnapshot {
 	id: string;
 	edition: FeishuEdition;
 	kind: FeishuEdition;
+	channelId?: string;
 	status: FeishuRegistrationState;
 	qrUrl?: string;
 	expireAt?: number;
@@ -40,7 +41,10 @@ export interface FeishuRegistrationManagerOptions {
 		appSecret: string;
 		openId?: string;
 		botId?: string;
-	}) => Promise<void>;
+		channelId?: string;
+		label?: string;
+		createNew?: boolean;
+	}) => Promise<{ channelId?: string } | void>;
 	/** Timeout for waiting for the initial QR URL from Feishu (default 15s). */
 	qrReadyTimeoutMs?: number;
 }
@@ -107,7 +111,14 @@ export class FeishuRegistrationManager {
 	}
 
 	async start(
-		opts: { edition?: FeishuEdition; botId?: string; botName?: string } = {},
+		opts: {
+			edition?: FeishuEdition;
+			botId?: string;
+			botName?: string;
+			channelId?: string;
+			label?: string;
+			createNew?: boolean;
+		} = {},
 	): Promise<FeishuRegistrationSnapshot> {
 		this.cancel();
 		const edition: FeishuEdition = opts.edition === "lark" ? "lark" : "feishu";
@@ -189,13 +200,17 @@ export class FeishuRegistrationManager {
 				snapshot.kind = kind;
 				snapshot.appId = result.client_id;
 				try {
-					await this.#onComplete({
+					const done = await this.#onComplete({
 						kind,
 						appId: result.client_id,
 						appSecret: result.client_secret,
 						...(result.user_info?.open_id ? { openId: result.user_info.open_id } : {}),
 						...(opts.botId ? { botId: opts.botId } : {}),
+						...(opts.channelId ? { channelId: opts.channelId } : {}),
+						...(opts.label ? { label: opts.label } : {}),
+						...(opts.createNew ? { createNew: opts.createNew } : {}),
 					});
+					if (done?.channelId) snapshot.channelId = done.channelId;
 					snapshot.status = "connected";
 				} catch (err) {
 					snapshot.status = "error";

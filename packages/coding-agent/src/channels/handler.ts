@@ -1,12 +1,13 @@
 import type { ChannelAccess } from "./access";
-import type {
-	ChannelActionCallback,
-	ChannelActionPrompt,
-	ChannelHost,
-	ChannelIncomingFile,
-	ChannelIncomingMeta,
-	ChannelPlatformEvent,
-	ChannelSentMessage,
+import {
+	type ChannelActionCallback,
+	type ChannelActionPrompt,
+	type ChannelHost,
+	type ChannelIncomingFile,
+	type ChannelIncomingMeta,
+	type ChannelPlatformEvent,
+	type ChannelSentMessage,
+	channelPlatformOf,
 } from "./types";
 
 /** Originating IM channel metadata forwarded alongside inbound prompts. */
@@ -59,7 +60,7 @@ type Lang = "zh" | "en";
 /** Per-channel reply language: Chinese-market channels answer in Chinese,
  *  the rest keep the original English surface (same strings the GUI shows). */
 function langOf(kind: string): Lang {
-	switch (kind) {
+	switch (channelPlatformOf(kind)) {
 		case "wechat":
 		case "feishu":
 		case "lark":
