@@ -3,6 +3,16 @@
 Generated from `packages/coding-agent/CHANGELOG.musepi.md` (latest 10 releases) by `bun run gen:recent-changelog`.
 Full history: https://muselinn.github.io/MusePi/changelog.html
 
+## [0.8.5] - 2026-12-24
+
+### 修复
+
+- **图像与视频生成设置页卡片与控件修复**：修复 `<Card>` 样式加载顺序导致卡片内边距归零、顶部横幅追光边框与装饰光斑伪元素冲突错位、工具栏添加/收起按钮图标缺失、筛选分段控件文字被截断等问题；同时为 API Key 输入框补充显隐切换、将未配置供应商从默认回退顺序列表中折叠，并收紧 `Button` 图标属性类型以在编译期拦截无效图标名。
+  - EN: Fix media provider settings cards and controls: fix `<Card>` padding cascade collisions, separate hero banner decorative orbs from `.gui-edge-glow` pointer-light border pseudo-elements, fix missing add/collapse button icons and `Segmented` filter label truncation, add API key visibility toggles, collapse unconfigured providers in the fallback order by default, and tighten `Button` icon prop types to reject invalid icon names at compile time.
+
+- **实例管理弹窗布局修复与连接体验升级**：修复 WSL 探测状态文本挤压卡片导致单字竖排的布局崩溃，新增「直连地址」传输卡片并改为 2×2 卡片网格，修复 SSH 主机能力探测在解析后无限重触发的问题，缩短本地 WSL 与 Docker 探测超时并支持默认发行版/容器自动选中；非直连方式将高级连接字段收进可折叠区，避免提交按钮被挤出弹窗，并弱化本机实例下页脚的断开按钮视觉警告。
+  - EN: Fix instance manager layout and upgrade connection UX: fix WSL status text crushing transport cards into vertical single-character wrapping, add a Direct URL transport card in a balanced 2×2 grid, fix an infinite SSH capability-probe loop, shorten local WSL and Docker probe timeouts with automatic default distro/container selection, move secondary fields behind a progressive disclosure for forwarded transports so submit actions stay in view, and keep the local disconnect footer button visually quiet.
+
 ## [0.8.5-beta.5] - 2026-12-24
 
 ### 新功能
@@ -193,37 +203,3 @@ Full history: https://muselinn.github.io/MusePi/changelog.html
 
 - **界面与交互打磨**：精简 Web 与移动端顶栏为分组面板菜单，支持折叠屏与平板视口自适应双栏布局；补齐界面与内置插件的中英文词条，修复多处样式与键盘可访问性问题。
   - EN: UI and interaction polish: simplified the Web and mobile top bar into a grouped panel menu with an adaptive two-column layout for foldable and tablet viewports; completed Chinese and English strings for the UI and built-in plugins, and fixed several styling and keyboard-accessibility issues.
-
-## [0.8.3-beta.2] - 2026-12-19
-
-### 改进
-
-- **图片预览新增底部缩放条**：预览底部新增 `− · 百分比 · + · ×` 一排，百分比即当前缩放（点它复位到适应窗口），与已有的滚轮/键盘缩放并存；单图预览也能看到，不再只有多图计数里的一行小字。
-  - EN: The image preview gains a bottom zoom bar: `− · % · + · ×` along the bottom edge, the percentage doubling as the fit reset. It exists alongside the wheel/keyboard zoom and now shows on single-image previews too, instead of hiding inside the multi-image counter.
-- **对话/地图切换移到右上角**：与消息树按钮同处一个位置，两者都是看同一棵会话树的不同方式，不再占用左上角的标题空间。
-  - EN: The Chat/Map switch moved to the top-right, beside the message-tree button: both look at the same session tree in different ways, so they share one seat instead of the switch occupying the title lane on the left.
-- **模型列表点选其他模型后保持打开，再点当前模型关闭**：切换模型不再折叠列表（与 opencode 一致），菜单内联的思考等级紧接着就能调整，不用重开菜单；再次点击当前模型或按 Esc 才收起，切换被拒时回滚的勾选在原地可见。
-  - EN: Picking a different model keeps the model list open; clicking the current model again closes it. Switching no longer folds the list (opencode parity), so the thinking ladder in the same menu can be adjusted right after the switch without reopening it; a re-click on the current model (or Escape) folds it, and a refused switch's rolled-back check stays visible in place.
-- **修改文件卡只在回合结束后出现**：此前聚合卡挂在最新已结算的步上，回合进行中不断移动和增长；现在单步工具的 diff 仍在回合中实时显示，聚合卡（含来源卡、交付文件卡）在回合结束时出现在最底部。
-  - EN: The changed-files card now appears only after the turn ends. Previously the aggregate card hung under the latest settled step, moving and growing while the turn ran; per-tool diffs still show live during the turn, and the aggregate card (with the sources and presented cards) appears at the bottom once the turn settles.
-- **模式菜单补齐说明并显示专属图标**：极简模式与 PTC 模式此前在下拉里只有名字、没有说明行，现在六种内置模式都有各自的说明；每个模式在菜单行里显示专属图标，输入框模式 chip 的图标会随切换在新旧模式间平滑变形，不再恒为同一个堆叠图标。
-  - EN: Every preset now explains itself and carries its own glyph. Minimal and PTC mode previously showed only a name in the picker dropdown; all six builtin modes now have a one-line description, each row shows its own icon, and the composer mode chip morphs its icon between modes on switch instead of always wearing the same stack glyph.
-
-### 修复
-
-- **会话工作时不再被突然切回会话界面**：事件流断档触发的整表重同步、以及重连后的恢复打开，此前都会强制切回聊天视图并关掉设置页——人坐在设置或其他界面时会突然被拽走；现在这类后台恢复只在原地替换数据、不动当前界面（只有你主动点开会话时才切视图）。断档保护计时也改为按进度重置，长回放中途不再误判为无进展而强制重载整表。
-  - EN: A working session no longer yanks you back to the chat view. The full resync after an event-stream gap and the reopen after a reconnect used to force a switch to chat (closing Settings on top of it), dragging you out of whatever surface you were on; background restores now replace the data in place without touching the current surface — only actively opening a session switches views. The gap guard timer also re-arms on progress, so a long catchup replay that keeps advancing no longer escalates into a full reload mid-replay.
-- **长回合的折叠不再混乱：裁剪按工具单位收、Bot 回复不被折叠吞掉**：尾部裁剪此前按原始行数切分，会把一串工具运行切成两半（摘要被裁走、尾部行单独泄漏，还留下点不动的展开）；现在边界只落在完整工具单位之间，摘要行与思考组随所属单位一同收起或展开，指示行在运行头时挂在摘要行上。Bot 车道里，折叠状态下此前只有最后一句回复可见，中间说的话会被吞进折叠——现在 Bot 的每句回复在折叠时都可见，只有真正的处理过程收起。
-  - EN: Long turns fold tidily now: the tail trim cuts between whole tool units, and bot replies are never swallowed by a fold. The live tail trim used to split by raw row count, cutting tool runs in half (the summary trimmed away, tail rows spilling out individually, a toggle that expanded nothing); the boundary now lands only between complete units, summary/thinking rows fold with their unit, and the "+N more" line rides the run summary when the boundary unit is a run. In the bot lane, a closed fold previously kept only the final reply visible and swallowed intermediate spoken replies into the process; every bot reply now stays visible while folded, and only true process collapses.
-- **Agent 标签页的花费不再冻结在首步**：此前投影采样缓存只按提示边界的 revision 取键，长回合内每步结算都被回退到第一步的快照，右面板花费停在约一步的金额，与 /context 和上下文圆环差一个数量级；现在缓存随每次消息追加、分支与模型切换失效，投影的 token 与花费改用与 /context 相同的日志索引（压缩记账一并计入），三处读数一致。
-  - EN: The Agent tab's spend no longer freezes at the first step. The projection sample cache was keyed only on the prompt-boundary revision, so every settlement inside a long run was snapped back to the first step's snapshot and the panel sat near one step's cost while /context kept counting; the cache now invalidates on every message append, branch move and model switch, and the projection's token and cost totals come from the same journal index as /context (off-transcript compaction accounting included), so all three surfaces agree.
-- **Bot 聊天中的表情回应真正生效**：此前目标消息还没有任何服务端回应时，点击表情只会写入设备本地存储，界面显示已选中但不会发给 daemon，Bot 也收不到；现在服务端回应模式下空回应同样走 `session.reactionToggle`，Bot 会在下一次上下文里读到用户的表情及被回应的消息。
-  - EN: Reactions in bot chats now reach the bot. When a message had no server-side reactions yet, picking one only updated device-local storage: the UI showed it selected, but nothing reached the daemon or the bot. Server-reaction mode now sends an empty entry through `session.reactionToggle`, so the bot reads the reaction and its quoted message in the next context.
-- **每轮对话底部都显示用量统计**：此前只有最后一轮或带工具折叠的回合才显示用量页脚，纯文本回合没有；现在每轮最后一条回复（包括没有折叠的纯文本回合）都显示用量、耗时与吞吐。
-  - EN: Every turn now shows its usage footer at the bottom. Previously only the latest turn or turns with a round fold carried the per-turn usage footer, leaving text-only turns without one; each turn's final reply now shows its token usage, duration and throughput, including text-only rounds without a fold.
-- **记忆模式按钮显示当前模式并让图标形变切换**：常规模式不再显示占位文案「选择记忆模式」，而是显示「常规」；常规、隐身、临时三种模式通过 MorphIcon 在切换时做图标形变。
-  - EN: The memory-mode button shows the active mode and morphs its icon when switching. Regular mode no longer shows the “Choose memory mode” placeholder and displays “Persistent” instead; the regular, incognito and temporary modes morph their icon through MorphIcon when switched.
-- **输入框引用标签在粘贴与连续编辑时保持对齐**：引用 chip 的装饰与原子范围现在随文档事务映射，并在宿主重新计算标记后刷新，避免粘贴图片后删改相邻文字时装饰错位或触发编辑器渲染异常。
-  - EN: Reference chips in the composer stay aligned through paste and rapid edits. The chip decorations and atomic ranges now map across document transactions and refresh once the host recomputes its marks, preventing misplaced chips or editor update failures when editing next to a pasted image.
-- **生成式 UI 放大查看不再闪屏，也不再莫名出现滚动条**：放大时面板反复飞入造成的闪烁源于打开动画随父组件重渲染重启，现只飞入一次；过高的页面此前保持完整上报高度被卡住裁剪或把面板挤进外层滚动，现在按可用高度封顶，改由页面自身的滚动条接管；全屏期间只保留一份活动页面，内联卡先卸下并以原高度占位，关闭后按记忆高度恢复。
-  - EN: Enlarging a generated UI no longer flickers or grows a phantom scrollbar. The open flight used to restart on every parent re-render (the panel kept jumping back to the card and re-flying); it now flies once. Tall pages also kept their full reported height inside the card — clipped out of reach, or pushing the panel into the outer scrollbar; they are now capped at the available height so the page's own scrollbar takes over; only one live copy of the page is kept while fullscreen is open (the inline card unmounts behind a height placeholder and remounts at its remembered height on close).
