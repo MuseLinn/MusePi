@@ -237,6 +237,7 @@
 	line-height: 1.55;
 	color: var(--color-text);
 	overflow-x: auto;
+	overflow-y: auto;
 	max-height: 260px;
 	white-space: pre;
 }

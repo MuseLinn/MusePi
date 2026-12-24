@@ -45,7 +45,12 @@ export function BrowserImportCard({ rpc }: { rpc: RpcClient | null }): ReactNode
 	};
 
 	return (
-		<Card as="section" padding="none" className="gui-browser-import-card" aria-label={t("tools.importChromeDataShared")}>
+		<Card
+			as="section"
+			padding="none"
+			className="gui-browser-import-card"
+			aria-label={t("tools.importChromeDataShared")}
+		>
 			<span className="gui-browser-import-logo" aria-hidden>
 				<Icon name="global" className="h-4 w-4" />
 			</span>

@@ -725,11 +725,7 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 									</div>
 								)}
 							</div>
-							<Button
-								leadingIcon="download"
-								disabled={updateChecking}
-								onClick={() => void runUpdateCheck()}
-							>
+							<Button leadingIcon="download" disabled={updateChecking} onClick={() => void runUpdateCheck()}>
 								{updateChecking ? t("settings.checking") : t("settings.check")}
 							</Button>
 						</div>
@@ -747,27 +743,21 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 						<div className="gui-settings-row-label">{t("settings.aboutReleaseNotes")}</div>
 						<div className="gui-settings-row-desc">{t("settings.aboutReleaseNotesDesc")}</div>
 					</div>
-					<Button onClick={() => void openExternalUrl(RELEASES_URL)}>
-						{t("settings.aboutOpenReleaseNotes")}
-					</Button>
+					<Button onClick={() => void openExternalUrl(RELEASES_URL)}>{t("settings.aboutOpenReleaseNotes")}</Button>
 				</div>
 				<div className="gui-settings-row">
 					<div className="min-w-0">
 						<div className="gui-settings-row-label">{t("settings.aboutRepo")}</div>
 						<div className="truncate text-[13px] text-[var(--color-text-muted)]">{REPO_URL}</div>
 					</div>
-					<Button onClick={() => void openExternalUrl(REPO_URL)}>
-						{t("settings.aboutOpen")}
-					</Button>
+					<Button onClick={() => void openExternalUrl(REPO_URL)}>{t("settings.aboutOpen")}</Button>
 				</div>
 				<div className="gui-settings-row">
 					<div>
 						<div className="gui-settings-row-label">{t("settings.aboutReportIssue")}</div>
 						<div className="gui-settings-row-desc">{t("settings.aboutReportIssueDesc")}</div>
 					</div>
-					<Button onClick={() => void openExternalUrl(ISSUES_URL)}>
-						{t("settings.aboutOpen")}
-					</Button>
+					<Button onClick={() => void openExternalUrl(ISSUES_URL)}>{t("settings.aboutOpen")}</Button>
 				</div>
 			</div>
 			{metaErr && (

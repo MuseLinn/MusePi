@@ -1508,10 +1508,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 									if (e.key === "Enter" && punkSeedInput.trim()) setPunkSeed(punkSeedInput.trim());
 								}}
 							/>
-							<Button
-								disabled={!punkSeedInput.trim()}
-								onClick={() => setPunkSeed(punkSeedInput.trim())}
-							>
+							<Button disabled={!punkSeedInput.trim()} onClick={() => setPunkSeed(punkSeedInput.trim())}>
 								{t("tools.apply")}
 							</Button>
 						</div>

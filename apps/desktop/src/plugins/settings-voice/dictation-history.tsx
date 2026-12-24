@@ -191,7 +191,9 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 									variant={confirmClear ? "danger" : "secondary"}
 									size="sm"
 									className="gui-dictation-history-clear"
-									leadingIcon={<MorphIcon icon={TrashIconData} size={13} spring="snappy" reducedMotion="user" />}
+									leadingIcon={
+										<MorphIcon icon={TrashIconData} size={13} spring="snappy" reducedMotion="user" />
+									}
 									onClick={clearAll}
 								>
 									{confirmClear ? t("Clear all history?") : t("Clear history")}
@@ -241,7 +243,9 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 										<Button
 											variant="danger"
 											size="sm"
-											leadingIcon={<MorphIcon icon={TrashIconData} size={14} spring="snappy" reducedMotion="user" />}
+											leadingIcon={
+												<MorphIcon icon={TrashIconData} size={14} spring="snappy" reducedMotion="user" />
+											}
 											onClick={removeSelected}
 										>
 											{t("Delete")}

@@ -828,7 +828,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	];
 
 	const filterOptions: readonly SegmentedOption<MediaFilter>[] = [
-		{ value: "all", label: `全部 (${unifiedProviders.length})` },
+		{ value: "all", label: `${t("settings.mediaFilterAll")} (${unifiedProviders.length})` },
 		{ value: "image", label: `${t("settings.mediaImageGeneration")} (${imageEntries.length})` },
 		{ value: "video", label: `${t("settings.mediaVideoGeneration")} (${videoEntries.length})` },
 	];
@@ -1125,7 +1125,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 									disabled={busy || discovering || !draftBaseUrl.trim()}
 									onClick={() => void fetchCustomModels()}
 								>
-									{discovering ? "获取中…" : "自动获取"}
+									{discovering ? t("settings.mediaDiscoveringModels") : t("settings.mediaAutoDiscoverModels")}
 								</Button>
 							</span>
 							<input
@@ -1184,11 +1184,11 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 
 			<div className="gui-media-group" data-media-group="active">
 				<div className="gui-media-group-head">
-					<span className="gui-media-group-title">已就绪</span>
+					<span className="gui-media-group-title">{t("settings.mediaReady")}</span>
 					<span className="gui-media-group-count">{activeProviders.length}</span>
 				</div>
 				{activeProviders.length === 0 ? (
-					<div className="gui-media-empty">尚未配置媒体供应商，可从下方列表添加密钥或登录。</div>
+					<div className="gui-media-empty">{t("settings.mediaEmptyHint")}</div>
 				) : (
 					<div className="gui-media-list">
 						{activeProviders.map(provider => (
@@ -1220,7 +1220,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 				<Card variant="subtle" padding="none" className="gui-media-routing-card">
 					<div className="gui-media-routing-head">
 						<span className="gui-media-routing-title">{t("settings.mediaFallbackOrder")}</span>
-						<span className="gui-media-routing-hint">拖拽或按方向键调整自动回退优先级</span>
+						<span className="gui-media-routing-hint">{t("settings.mediaFallbackHint")}</span>
 					</div>
 					<div className="gui-media-routing-rows">
 						{showImageOrder &&
@@ -1246,7 +1246,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			{catalogProviders.length > 0 && (
 				<div className="gui-media-group" data-media-group="catalog">
 					<div className="gui-media-group-head">
-						<span className="gui-media-group-title">更多供应商</span>
+						<span className="gui-media-group-title">{t("settings.mediaMoreProviders")}</span>
 						<span className="gui-media-group-count">{catalogProviders.length}</span>
 					</div>
 					<Card padding="none" className="gui-media-catalog-card">

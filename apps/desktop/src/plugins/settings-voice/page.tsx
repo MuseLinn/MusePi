@@ -46,7 +46,7 @@ import {
 	MockConversationPreview,
 	MockUserRow,
 } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
-import { Button, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { Button, Reveal } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import {
 	hiddenTiersFromComponents,

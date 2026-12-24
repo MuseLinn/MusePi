@@ -412,7 +412,8 @@ export default function HooksSettingsPage({ rpc, cwd }: SlotProps): ReactNode {
 									onClick={() => openCreateWithTemplate(tpl)}
 									disabled={!rpc}
 								>
-									{bi(tpl.titleZh, tpl.titleEn)} · {tpl.phase === "pre" ? "Pre" : "Post"}
+									{bi(tpl.titleZh, tpl.titleEn)} ·{" "}
+									{tpl.phase === "pre" ? bi("Pre", "Pre") : bi("Post", "Post")}
 								</Button>
 							))}
 						</div>
@@ -433,8 +434,8 @@ export default function HooksSettingsPage({ rpc, cwd }: SlotProps): ReactNode {
 									onChange={v => setPhaseFilter(v as "all" | "pre" | "post")}
 									options={[
 										{ value: "all", label: bi("全部", "All") },
-										{ value: "pre", label: "Pre" },
-										{ value: "post", label: "Post" },
+										{ value: "pre", label: bi("Pre", "Pre") },
+										{ value: "post", label: bi("Post", "Post") },
 									]}
 								/>
 							</div>
@@ -475,7 +476,7 @@ export default function HooksSettingsPage({ rpc, cwd }: SlotProps): ReactNode {
 														</span>
 														{meta.phase !== "other" && (
 															<span className={`gui-hooks-pill gui-hooks-pill--${meta.phase}`}>
-																{meta.phase === "pre" ? "Pre" : "Post"}
+																{meta.phase === "pre" ? bi("Pre", "Pre") : bi("Post", "Post")}
 															</span>
 														)}
 														<span className="gui-hooks-pill gui-hooks-pill--mono">
@@ -597,7 +598,9 @@ export default function HooksSettingsPage({ rpc, cwd }: SlotProps): ReactNode {
 									<div className="gui-hooks-card-body">
 										<div className="gui-hooks-card-title-row">
 											<span className="gui-hooks-card-name">
-												{cfg.dialect === "claude-code" ? "Claude Code Hooks" : "Codex Hooks"}
+												{cfg.dialect === "claude-code"
+													? bi("Claude Code Hooks", "Claude Code Hooks")
+													: bi("Codex Hooks", "Codex Hooks")}
 											</span>
 											<span className="gui-hooks-pill">
 												{cfg.level === "project" ? bi("项目", "Project") : bi("用户", "User")}
@@ -707,10 +710,10 @@ export default function HooksSettingsPage({ rpc, cwd }: SlotProps): ReactNode {
 							onChange={setDraftToolPreset}
 							ariaLabel={bi("选择目标工具", "Select target tool")}
 							options={[
-								{ value: "bash", label: "bash" },
-								{ value: "edit", label: "edit" },
-								{ value: "write", label: "write" },
-								{ value: "read", label: "read" },
+								{ value: "bash", label: bi("bash", "bash") },
+								{ value: "edit", label: bi("edit", "edit") },
+								{ value: "write", label: bi("write", "write") },
+								{ value: "read", label: bi("read", "read") },
 								{ value: "all", label: bi("all（所有工具）", "all (every tool)") },
 								{ value: "__custom__", label: bi("自定义…", "Custom…") },
 							]}
@@ -723,8 +726,8 @@ export default function HooksSettingsPage({ rpc, cwd }: SlotProps): ReactNode {
 							value={draftExt}
 							onChange={v => setDraftExt(v as "sh" | "py")}
 							options={[
-								{ value: "sh", label: "Shell (.sh)" },
-								{ value: "py", label: "Python (.py)" },
+								{ value: "sh", label: bi("Shell (.sh)", "Shell (.sh)") },
+								{ value: "py", label: bi("Python (.py)", "Python (.py)") },
 							]}
 						/>
 					</div>
@@ -738,7 +741,7 @@ export default function HooksSettingsPage({ rpc, cwd }: SlotProps): ReactNode {
 							className="gui-input"
 							value={draftCustomTool}
 							onChange={e => setDraftCustomTool(e.target.value)}
-							placeholder="e.g. grep, web_fetch"
+							placeholder={bi("例如：grep, web_fetch", "e.g. grep, web_fetch")}
 						/>
 					</div>
 				)}
