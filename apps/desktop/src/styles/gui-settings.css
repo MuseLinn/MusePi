@@ -5859,14 +5859,41 @@
 	opacity: 1;
 }
 
-.gui-im-test-btn[data-status="sent"] {
-	border-color: color-mix(in oklab, var(--color-success, #22c55e) 45%, var(--border));
+.gui-im-test-row {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	min-height: 44px;
+	padding: 8px 14px;
+	border: 0;
+	border-top: 1px solid var(--border);
+	background: transparent;
+	color: var(--color-accent);
+	font-size: 12.5px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background-color var(--transition-fast),
+		color var(--transition-fast);
+}
+
+.gui-im-test-row:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+}
+
+.gui-im-test-row:disabled {
+	opacity: 0.72;
+	cursor: default;
+}
+
+.gui-im-test-row[data-status="sent"] {
 	color: var(--color-success, #16a34a);
 }
 
-.gui-im-test-btn[data-status="needs_inbound"],
-.gui-im-test-btn[data-status="error"] {
-	border-color: color-mix(in oklab, var(--color-warning, #f59e0b) 45%, var(--border));
+.gui-im-test-row[data-status="needs_inbound"],
+.gui-im-test-row[data-status="error"] {
 	color: var(--color-warning, #d97706);
 }
 
@@ -6154,18 +6181,28 @@
 	background: color-mix(in oklab, var(--color-danger, #ef4444) 10%, transparent);
 }
 
+.gui-im-row--inline .gui-im-row-control {
+	flex: 0 0 auto;
+	width: auto;
+}
+
+.gui-im-row--compact .gui-im-danger-btn {
+	flex: none;
+	width: auto;
+}
+
 @container (max-width: 459px) {
 	.gui-im-platform-grid {
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.gui-im-row {
+	.gui-im-row:not(.gui-im-row--inline):not(.gui-im-row--compact) {
 		flex-direction: column;
 		align-items: stretch;
 		gap: 7px;
 	}
 
-	.gui-im-row-control {
+	.gui-im-row:not(.gui-im-row--inline):not(.gui-im-row--compact) > .gui-im-row-control {
 		flex: none;
 		width: 100%;
 		justify-content: flex-start;

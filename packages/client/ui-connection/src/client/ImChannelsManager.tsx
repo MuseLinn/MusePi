@@ -1140,6 +1140,9 @@ export function ImChannelsManager({
 												type="button"
 												className="gui-btn gui-btn-primary gui-btn-sm gui-im-approve-btn"
 												data-done={isApproved ? "true" : undefined}
+												aria-label={
+													isApproved ? t("settings.imPairingApproved") : t("settings.imPairingApprove")
+												}
 												disabled={isApproved}
 												onClick={() => void pairingAction(item.kind, item.code, "approve")}
 											>
@@ -1272,7 +1275,7 @@ export function ImChannelsManager({
 						: null}
 
 					<div className="gui-im-card">
-						<div className="gui-im-row">
+						<div className="gui-im-row gui-im-row--inline">
 							<span className="gui-im-row-label">{t("settings.imEnableChannel")}</span>
 							<div className="gui-im-row-control">
 								<Switch
@@ -1287,7 +1290,7 @@ export function ImChannelsManager({
 							</div>
 						</div>
 						{!fixedBotId && bots.length > 0 ? (
-							<div className="gui-im-row">
+							<div className="gui-im-row gui-im-row--inline">
 								<span className="gui-im-row-label">{t("settings.imTargetBotLabel")}</span>
 								<div className="gui-im-row-control">
 									<GuiSelect
@@ -1300,7 +1303,7 @@ export function ImChannelsManager({
 								</div>
 							</div>
 						) : fixedBotId ? (
-							<div className="gui-im-row">
+							<div className="gui-im-row gui-im-row--inline">
 								<span className="gui-im-row-label">{t("settings.imTargetBotLabel")}</span>
 								<div className="gui-im-row-control">
 									{ownedElsewhere ? (
@@ -1321,48 +1324,50 @@ export function ImChannelsManager({
 							</div>
 						) : null}
 						<Reveal open={canSendTest} className="gui-im-inline-reveal">
-							<div className="gui-im-row gui-im-row--compact gui-im-row--border-top">
-								<span className="gui-im-row-label">{t("settings.imSendTest")}</span>
-								<div className="gui-im-row-control">
-									<button
-										type="button"
-										className="gui-btn gui-btn-sm gui-im-test-btn"
-										data-status={testStatus}
-										disabled={testStatus === "sending"}
-										onClick={() => void sendTestMessage(channel.kind)}
-									>
-										<IconSwap
-											swapped={
-												testStatus === "sent" || testStatus === "needs_inbound" || testStatus === "error"
-											}
-											primary={
-												<span className="gui-im-btn-inline">
-													<Icon
-														name={testStatus === "sending" ? "loader" : "send-plane"}
-														className={`h-3.5 w-3.5${testStatus === "sending" ? " animate-spin" : ""}`}
-													/>
-													<span>{t("settings.imSendTest")}</span>
-												</span>
-											}
-											secondary={
-												<span className="gui-im-btn-inline">
-													<Icon
-														name={testStatus === "sent" ? "check" : "error-warning"}
-														className="h-3.5 w-3.5"
-													/>
-													<span>
-														{testStatus === "sent"
-															? t("settings.imTestSent")
-															: testStatus === "needs_inbound"
-																? t("settings.imTestNeedsInbound")
-																: t("settings.imTestFailed")}
-													</span>
-												</span>
-											}
-										/>
-									</button>
-								</div>
-							</div>
+							<button
+								type="button"
+								className="gui-im-test-row gui-im-test-btn"
+								data-status={testStatus}
+								aria-label={
+									testStatus === "sent"
+										? t("settings.imTestSent")
+										: testStatus === "needs_inbound"
+											? t("settings.imTestNeedsInbound")
+											: testStatus === "error"
+												? t("settings.imTestFailed")
+												: t("settings.imSendTest")
+								}
+								disabled={testStatus === "sending"}
+								onClick={() => void sendTestMessage(channel.kind)}
+							>
+								<IconSwap
+									swapped={testStatus === "sent" || testStatus === "needs_inbound" || testStatus === "error"}
+									primary={
+										<span className="gui-im-btn-inline">
+											<Icon
+												name={testStatus === "sending" ? "loader" : "send-plane"}
+												className={`h-3.5 w-3.5${testStatus === "sending" ? " animate-spin" : ""}`}
+											/>
+											<span>{t("settings.imSendTest")}</span>
+										</span>
+									}
+									secondary={
+										<span className="gui-im-btn-inline">
+											<Icon
+												name={testStatus === "sent" ? "check" : "error-warning"}
+												className="h-3.5 w-3.5"
+											/>
+											<span>
+												{testStatus === "sent"
+													? t("settings.imTestSent")
+													: testStatus === "needs_inbound"
+														? t("settings.imTestNeedsInbound")
+														: t("settings.imTestFailed")}
+											</span>
+										</span>
+									}
+								/>
+							</button>
 						</Reveal>
 					</div>
 
