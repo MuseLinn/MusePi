@@ -6,7 +6,11 @@ GlobalRegistrator.register();
 import { afterAll, afterEach, describe, expect, it, mock } from "bun:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { formatCallDuration, VoiceCallEventDivider, VoiceCallSummaryCard } from "./VoiceCallCard";
+import {
+	formatCallDuration,
+	VoiceCallEventDivider,
+	VoiceCallSummaryCard,
+} from "../src/components/transcript/VoiceCallCard";
 
 afterAll(() => {
 	void GlobalRegistrator.unregister();

@@ -22,8 +22,8 @@ export function formatCallDuration(durationSeconds: number): string {
 	const safe = Math.max(0, Math.floor(durationSeconds));
 	const m = Math.floor(safe / 60);
 	const s = safe % 60;
-	if (m === 0) return `${s}s`;
-	return `${m}m ${String(s).padStart(2, "0")}s`;
+	if (m === 0) return t("voiceCall.durationSec", { s });
+	return t("voiceCall.durationMinSec", { m, s: String(s).padStart(2, "0") });
 }
 
 export function VoiceCallEventDivider({ details }: { details: VoiceCallEventDetails }): ReactNode {

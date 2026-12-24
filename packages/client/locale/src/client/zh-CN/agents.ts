@@ -602,6 +602,8 @@ export const agents = {
 	"voiceCall.assistantLabel": "助手",
 	"voiceCall.rateUp": "好评",
 	"voiceCall.rateDown": "差评",
+	"voiceCall.durationSec": "{s}s",
+	"voiceCall.durationMinSec": "{m}m {s}s",
 	"agents.learningPodLabel": "{count} 项等你批准",
 	"agents.memoryReviewPodLabel": "记忆审查 · {count}",
 	"agents.memoryReviewKeep": "保留",

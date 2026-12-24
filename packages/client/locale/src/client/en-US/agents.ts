@@ -617,6 +617,8 @@ export const agents = {
 	"voiceCall.assistantLabel": "Assistant",
 	"voiceCall.rateUp": "Good call",
 	"voiceCall.rateDown": "Poor call",
+	"voiceCall.durationSec": "{s}s",
+	"voiceCall.durationMinSec": "{m}m {s}s",
 	"agents.learningPodLabel": "{count} to approve",
 	"agents.learningNew": "New skill",
 	"agents.learningUpdate": "Update",
