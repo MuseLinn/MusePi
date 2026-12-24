@@ -67,6 +67,7 @@ import { TerminalService } from "./terminal-service";
 import { UiThemeService } from "./ui-theme-service";
 import { UsageService } from "./usage-service";
 import { ViewStoreService } from "./view-store-service";
+import { VoiceCallService } from "./voice-call-service";
 import { VoiceService } from "./voice-service";
 import { WidgetService } from "./widget-service";
 import { WorkspaceRegistry, WorkspaceService } from "./workspace-registry";
@@ -335,6 +336,7 @@ function buildRegistry(): HostServices {
 	);
 	// VoiceService：只认领路由（本测试不触发语音引擎），广播桩吞掉分片事件。
 	services.register(new VoiceService({ broadcast: () => {} }));
+	services.register(new VoiceCallService({ host: { get: () => undefined }, broadcast: () => {} }));
 	// ExtensionService：stub 化宿主访问，仅参与路由表。
 	services.register(
 		new ExtensionService({

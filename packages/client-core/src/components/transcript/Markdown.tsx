@@ -53,6 +53,7 @@ import { isUiBlockLanguage, renderUiBlockFence, splitOpenUiFence } from "../../u
 import type { ImageActionItem } from "../image-actions.js";
 import { ImageActionsMenu } from "../image-actions-menu.js";
 import { flyFrame, motionDisabled } from "../image-morph";
+import { fileTypeBadge } from "./file-badge.js";
 import { escapeHtml, highlightToCodeHtml } from "./highlight";
 import { useCodeHighlight } from "./highlight-context";
 import { parseInlineRefs } from "./inline-refs";
@@ -68,7 +69,7 @@ import {
 	renderDiagramSync,
 	renderMermaidAsyncHtml,
 } from "./mermaid";
-import { compactPathLabel, type FileTarget, isInlineCodeFilePath, parseFileTarget, scanPathRefs } from "./path-refs";
+import { compactPathLabel, type FileTarget, parseFileTarget, scanPathRefs } from "./path-refs";
 
 import "../../ui-blocks/ui-blocks.css";
 import { useStreamingReveal } from "./use-streaming-reveal";
@@ -576,7 +577,17 @@ const md = new Marked({
 					const path = deepLink.params.path ?? "";
 					const lineAttr = deepLink.params.line ? ` data-open-line="${deepLink.params.line}"` : "";
 					const endAttr = deepLink.params.endLine ? ` data-open-end-line="${deepLink.params.endLine}"` : "";
-					return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}>${inner}</span>`;
+					const badge = fileTypeBadge(path, path.endsWith("/") || path.endsWith("\\"));
+					const badgeAttr = badge
+						? ` data-file-kind="${badge.kind}"${
+								badge.icon
+									? ` data-file-icon="${badge.icon}"`
+									: badge.glyph
+										? ` data-file-glyph="${escapeHtml(badge.glyph)}"`
+										: ""
+							}`
+						: "";
+					return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}${badgeAttr}>${inner}</span>`;
 				}
 				return renderDeepLinkChipHtml(deepLink.normalized, inner, deepLink.kind);
 			}
@@ -587,7 +598,17 @@ const md = new Marked({
 				const path = parsed?.path ?? (url.startsWith("file://") ? url.slice("file://".length) : url);
 				const lineAttr = parsed?.line ? ` data-open-line="${parsed.line}"` : "";
 				const endAttr = parsed?.endLine ? ` data-open-end-line="${parsed.endLine}"` : "";
-				return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}>${inner}</span>`;
+				const badge = fileTypeBadge(path, parsed?.isDir ?? (path.endsWith("/") || path.endsWith("\\")));
+				const badgeAttr = badge
+					? ` data-file-kind="${badge.kind}"${
+							badge.icon
+								? ` data-file-icon="${badge.icon}"`
+								: badge.glyph
+									? ` data-file-glyph="${escapeHtml(badge.glyph)}"`
+									: ""
+						}`
+					: "";
+				return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}${badgeAttr}>${inner}</span>`;
 			}
 			const safe = safeHref(url);
 			if (safe === null) return inner;
@@ -1441,9 +1462,9 @@ function applyHighlight(el: HTMLElement, html: string): void {
 }
 
 /**
- * Inline chipify pass (#W375): wrap unambiguous file/folder paths in prose
- * text nodes and strict inline-code spans in clickable chips, and (when the
- * host supplies `onOpenBot`) `@bot` mentions likewise. Fenced/code-block
+ * Inline chipify pass (#W375): wrap unambiguous explicit file/folder paths in
+ * prose text nodes in clickable chips, and (when the host supplies `onOpenBot`)
+ * `@bot` mentions likewise. Ordinary Markdown inline `<code>`, fenced/code-block
  * content, links and existing buttons are never touched; clicks ride the
  * delegated handlers above (`[data-open-path]` / `[data-open-bot]`).
  */
@@ -1453,6 +1474,12 @@ function pathChipButton(target: FileTarget): HTMLButtonElement {
 	btn.className = `tr-inline-ref tr-inline-ref--${target.isDir ? "folder" : "file"} tr-inline-ref--path tr-inline-ref--action`;
 	btn.dataset.openPath = target.path;
 	if (target.line) btn.dataset.openLine = String(target.line);
+	const badge = fileTypeBadge(target.path, target.isDir);
+	if (badge) {
+		btn.dataset.fileKind = badge.kind;
+		if (badge.icon) btn.dataset.fileIcon = badge.icon;
+		else if (badge.glyph) btn.dataset.fileGlyph = badge.glyph;
+	}
 	btn.title = target.display;
 	btn.setAttribute("aria-label", target.display);
 	const label = document.createElement("span");
@@ -1463,12 +1490,6 @@ function pathChipButton(target: FileTarget): HTMLButtonElement {
 }
 
 function chipifyMarkdownRoot(root: HTMLElement, opts: { onOpenBot?: (name: string) => void }): void {
-	for (const code of Array.from(root.querySelectorAll<HTMLElement>("code"))) {
-		if (code.closest("pre") || code.childElementCount > 0) continue;
-		const target = isInlineCodeFilePath(code.textContent ?? "");
-		if (!target) continue;
-		code.replaceWith(pathChipButton(target));
-	}
 	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 	const textNodes: Text[] = [];
 	for (;;) {
@@ -1478,7 +1499,7 @@ function chipifyMarkdownRoot(root: HTMLElement, opts: { onOpenBot?: (name: strin
 	}
 	for (const textNode of textNodes) {
 		const parent = textNode.parentElement;
-		if (!parent || parent.closest("pre, code, a, button, .tr-inline-ref")) continue;
+		if (!parent || parent.closest("pre, code, a, button, .tr-inline-ref, .tr-path")) continue;
 		const text = textNode.nodeValue ?? "";
 		if (!text) continue;
 		const paths = scanPathRefs(text);

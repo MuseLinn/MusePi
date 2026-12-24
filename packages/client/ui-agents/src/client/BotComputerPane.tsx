@@ -20,10 +20,10 @@ import { t } from "@musepi/client-core";
 import { ComputerPermissionsSection } from "@musepi/client-core/src/lib/computer-permissions/rows";
 import type { ComputerPlace } from "@musepi/client-core/src/lib/computer-place";
 import { ComputerPlaces, type ComputerTabId } from "@musepi/client-ui-agents/src/client/ComputerWindow";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Icon, Switch } from "@musepi/client-ui-primitives";
 import { ChevronRight, Folder, Globe } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface ComputerCapabilities {
 	/** 屏幕捕获是否可用。 */
@@ -132,30 +132,45 @@ export function BotComputerPane({
 	// keeps the pane from going blank the moment the agent stops, so the person
 	// still sees where it had been working.
 	const [retained, setRetained] = useState<ViewerFrame | undefined>(undefined);
+	const modesReqRef = useRef(0);
+	const capsReqRef = useRef(0);
 
 	const readModes = useCallback((): void => {
+		const reqId = ++modesReqRef.current;
 		if (!sessionId) {
 			setSessionEnabled(undefined);
 			return;
 		}
 		void rpc
 			.request<{ computerEnabled?: boolean }>("session.modes", { sessionId })
-			.then(res => setSessionEnabled(res?.computerEnabled === true))
-			.catch(() => setSessionEnabled(undefined));
+			.then(res => {
+				if (reqId !== modesReqRef.current) return;
+				setSessionEnabled(res?.computerEnabled === true);
+			})
+			.catch(() => {
+				if (reqId !== modesReqRef.current) return;
+				setSessionEnabled(undefined);
+			});
 	}, [rpc, sessionId]);
 
 	useEffect(() => {
 		readModes();
+		return () => {
+			modesReqRef.current += 1;
+		};
 	}, [readModes]);
 
 	const refresh = useCallback((): void => {
+		const reqId = ++capsReqRef.current;
 		void rpc
 			.request<ComputerCapabilities>("computer.capabilities", {})
 			.then(next => {
+				if (reqId !== capsReqRef.current) return;
 				setCaps(next ?? null);
 				setError(null);
 			})
 			.catch(err => {
+				if (reqId !== capsReqRef.current) return;
 				setCaps(null);
 				setError(err instanceof Error ? err.message : String(err));
 			});
@@ -163,6 +178,9 @@ export function BotComputerPane({
 
 	useEffect(() => {
 		refresh();
+		return () => {
+			capsReqRef.current += 1;
+		};
 	}, [refresh]);
 
 	// A running `computer` call is the only producer of preview frames.
@@ -245,30 +263,29 @@ export function BotComputerPane({
 						</span>
 					) : null}
 				</button>
+				{/* 状态行（OMB 页同款）：紧贴预览舞台下方，谁在用、停下。 */}
+				<div className="bm-computer-status" data-computer-status={running ? "live" : effective ? "idle" : "off"}>
+					<span className="bm-computer-status-dot" aria-hidden="true" />
+					<span className="bm-computer-status-text">
+						{running
+							? t("tools.computerViewerLive")
+							: effective === true
+								? t("agents.botComputerEntryIdle")
+								: t("agents.botComputerEntryOff")}
+					</span>
+					{running && onStopRun ? (
+						<button
+							type="button"
+							className="gui-btn gui-btn--sm bm-computer-stop"
+							data-bot-computer-stop=""
+							disabled={busy}
+							onClick={() => onStopRun()}
+						>
+							{t("tools.computerStopRun")}
+						</button>
+					) : null}
+				</div>
 			</section>
-
-			{/* 状态行（OMB 页同款）：谁在用、停下。开关在下面的能力区，停下在这里。 */}
-			<div className="bm-computer-status" data-computer-status={running ? "live" : effective ? "idle" : "off"}>
-				<span className="bm-computer-status-dot" aria-hidden="true" />
-				<span className="bm-computer-status-text">
-					{running
-						? t("tools.computerViewerLive")
-						: effective === true
-							? t("agents.botComputerEntryIdle")
-							: t("agents.botComputerEntryOff")}
-				</span>
-				{running && onStopRun ? (
-					<button
-						type="button"
-						className="gui-btn gui-btn--sm bm-computer-stop"
-						data-bot-computer-stop=""
-						disabled={busy}
-						onClick={() => onStopRun()}
-					>
-						{t("tools.computerStopRun")}
-					</button>
-				) : null}
-			</div>
 
 			{/* 工作位置瓷砖：与全窗底部同一组（ComputerPlaces），状态由上层持有。 */}
 			{botName && place && onPlaceChange ? (
@@ -311,56 +328,60 @@ export function BotComputerPane({
 			<section className="bm-section">
 				<div className="bm-section-label">{t("tools.computerUse")}</div>
 				{/* 开关与"能做什么"分开：开关是这个会话的工具是否在表里，
-				 * 能力是这台机器让不让。两者独立，所以不合成一行。 */}
-				{onToggle ? (
-					<button
-						type="button"
-						className="bm-row"
-						data-bot-computer-toggle=""
-						aria-pressed={effective === true}
-						disabled={busy || !available}
-						onClick={() => {
-							const next = effective !== true;
-							onToggle(next);
-							setSessionEnabled(next);
-						}}
-					>
-						<Icon name="computer" className="bm-row-icon" />
-						<span className="bm-row-label">{t("tools.computerUse")}</span>
-						<span className="bm-row-value">
-							{effective === true ? t("tools.computerEnabledOn") : t("tools.computerEnabledOff")}
-						</span>
-					</button>
+				 * 能力是这台机器让不让。两者独立，统一收入卡片内。 */}
+				{onToggle || available ? (
+					<div className="bm-card">
+						{onToggle ? (
+							<div className="bm-row bm-row--static">
+								<Icon name="computer" className="bm-row-icon" />
+								<span className="bm-row-label">{t("tools.computerUse")}</span>
+								<span className="bm-row-value">
+									<Switch
+										checked={effective === true}
+										disabled={busy || !available}
+										ariaLabel={t("tools.computerUse")}
+										size="sm"
+										dataAttrs={{ "data-bot-computer-toggle": "" }}
+										onChange={next => {
+											onToggle(next);
+											setSessionEnabled(next);
+										}}
+									/>
+								</span>
+							</div>
+						) : null}
+						{available ? (
+							<div className="bm-cap-list">
+								<CapabilityRow
+									icon="camera"
+									label={t("tools.screenRecording")}
+									detail={t("tools.permissionScreenRecordingDescription")}
+									ok={captureOk}
+									unknown={false}
+								/>
+								<CapabilityRow
+									icon="eye"
+									label={t("tools.accessibility")}
+									detail={t("tools.permissionAccessibilityDescription")}
+									ok={axOk}
+									unknown={false}
+								/>
+								<CapabilityRow
+									icon="key"
+									label={t("tools.inputMonitoring")}
+									detail={t("tools.permissionInputDescription")}
+									ok={inputOk}
+									unknown={false}
+								/>
+							</div>
+						) : null}
+					</div>
 				) : null}
 				{reading ? (
 					<p className="bm-empty">{t("agents.botsMemoryLoading")}</p>
 				) : !available ? (
 					<p className="bm-empty">{t("tools.computerUnavailable")}</p>
-				) : (
-					<div className="bm-cap-list">
-						<CapabilityRow
-							icon="camera"
-							label={t("tools.screenRecording")}
-							detail={t("tools.permissionScreenRecordingDescription")}
-							ok={captureOk}
-							unknown={false}
-						/>
-						<CapabilityRow
-							icon="eye"
-							label={t("tools.accessibility")}
-							detail={t("tools.permissionAccessibilityDescription")}
-							ok={axOk}
-							unknown={false}
-						/>
-						<CapabilityRow
-							icon="key"
-							label={t("tools.inputMonitoring")}
-							detail={t("tools.permissionInputDescription")}
-							ok={inputOk}
-							unknown={false}
-						/>
-					</div>
-				)}
+				) : null}
 				{error ? (
 					<p className="bm-empty" role="status">
 						{error}
@@ -375,10 +396,12 @@ export function BotComputerPane({
 			{available && caps?.screen?.width ? (
 				<section className="bm-section">
 					<div className="bm-section-label">{t("tools.computerDisplay")}</div>
-					<div className="bm-row bm-row--static">
-						<Icon name="computer" className="bm-row-icon" />
-						<span className="bm-row-label">{t("tools.computerDisplay")}</span>
-						<span className="bm-row-value">{`${caps.screen.width} × ${caps.screen.height ?? 0}`}</span>
+					<div className="bm-card">
+						<div className="bm-row bm-row--static">
+							<Icon name="computer" className="bm-row-icon" />
+							<span className="bm-row-label">{t("tools.computerDisplay")}</span>
+							<span className="bm-row-value">{`${caps.screen.width} × ${caps.screen.height ?? 0}`}</span>
+						</div>
 					</div>
 				</section>
 			) : null}

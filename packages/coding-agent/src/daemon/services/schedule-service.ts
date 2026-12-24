@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { ApprovalRunOrigin } from "../../approval/types";
 import type { AgentSessionEvent } from "../../session/agent-session-events";
 import type { ConfiguredThinkingLevel } from "../../thinking";
 import type { ScheduledTaskHandle } from "../../tools/schedule-task";
@@ -54,6 +55,23 @@ interface CronRunOrigin {
 	note?: string;
 	promptExtra?: string;
 	eventPayload?: Record<string, unknown>;
+}
+
+/** Map a scheduled/event-triggered task run to its unattended approval origin. */
+export function approvalOriginForCronRun(
+	task: { triggers?: ReadonlyArray<{ kind: string }> },
+	originLabel?: string,
+): ApprovalRunOrigin {
+	const label = originLabel?.toLowerCase();
+	if (label) {
+		if (label === "webhook" || label === "git") return "webhook";
+		if (label === "channel" || label.startsWith("channel:")) return "channel";
+		return "routine";
+	}
+	const triggers = task.triggers ?? [];
+	if (triggers.some(t => t.kind === "webhook" || t.kind === "git")) return "webhook";
+	if (triggers.some(t => t.kind === "channel")) return "channel";
+	return "routine";
 }
 
 import type { DaemonService } from "./types";
@@ -131,6 +149,8 @@ function assistantText(message: unknown): string {
 
 /** 活跃会话的例行任务相关切面（结构类型，避免 import DaemonSessionHost）。 */
 export interface ScheduleLiveSession {
+	/** Active approval run origin for this session; routines mark "routine" while running. */
+	approvalOrigin?: ApprovalRunOrigin;
 	agentSession: {
 		subscribe: (listener: (e: AgentSessionEvent) => void) => () => void;
 		sendUserMessage: (text: string) => Promise<void>;
@@ -638,6 +658,14 @@ export class ScheduleService implements DaemonService {
 			this.#drainQueue(task.id);
 		};
 		let live: ScheduleLiveSession | undefined;
+		let priorOrigin: ApprovalRunOrigin | undefined;
+		let originUpdated = false;
+		const restoreOrigin = (): void => {
+			if (originUpdated && live) {
+				live.approvalOrigin = priorOrigin;
+				originUpdated = false;
+			}
+		};
 		try {
 			let effectivePromptExtra = origin?.promptExtra;
 			if (task.preflight) {
@@ -680,12 +708,16 @@ export class ScheduleService implements DaemonService {
 			const { sessionId } = await this.#sessionFor(task);
 			live = this.#deps.get(sessionId);
 			if (!live) throw new Error("session not adopted");
+			priorOrigin = live.approvalOrigin;
+			live.approvalOrigin = approvalOriginForCronRun(task, origin?.label);
+			originUpdated = true;
 			run.sessionId = sessionId;
 			task.state.lastSessionId = sessionId;
 			saveCronTasks(this.#cronTasks);
 			const unsubscribe = live.agentSession.subscribe(e => {
 				if (e.type !== "agent_end") return;
 				unsubscribe();
+				restoreOrigin();
 				// A failed run is marked by the agent's final assistant message
 				// (stopReason "aborted"/"error" + errorMessage); any other end
 				// — including toolUse chain terminations — completed normally.
@@ -705,6 +737,7 @@ export class ScheduleService implements DaemonService {
 				effectivePromptExtra ? `${effectivePromptExtra}\n\n${task.prompt}` : task.prompt,
 			);
 		} catch (err) {
+			restoreOrigin();
 			finish("error", err instanceof Error ? err.message : String(err));
 		}
 	}

@@ -1634,3 +1634,4 @@ export function isVoiceFrontendStreamEvent(value: unknown): value is VoiceFronte
 
 export * from "./plugin-inventory";
 export * from "./project-config";
+export * from "./voice-call";

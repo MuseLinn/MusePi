@@ -1,3 +1,6 @@
+/** Approval run origin: interactive chat vs unattended background triggers. */
+export type ApprovalRunOrigin = "interactive" | "routine" | "webhook" | "delegation" | "channel";
+
 /** One pending tool approval awaiting a GUI decision. */
 export interface ApprovalRequest {
 	requestId: string;
@@ -16,4 +19,10 @@ export interface ApprovalRequest {
 		riskLevel?: "low" | "medium" | "high" | "critical" | null;
 		model?: string;
 	};
+	/** Run origin that triggered this approval (interactive vs unattended). */
+	origin?: ApprovalRunOrigin;
+	/** Epoch ms when this pending approval expires, when a timeout is active. */
+	expiresAt?: number;
+	/** Safety ceiling: requires per-call confirmation (no session/always allow). */
+	onceOnly?: boolean;
 }

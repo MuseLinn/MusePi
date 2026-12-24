@@ -30,10 +30,10 @@ function renderMarkdown(text: string, onOpenBot?: (name: string) => void): HTMLD
 }
 
 describe("assistant markdown chipify (#W375)", () => {
-	it("chipifies prose paths and strict inline-code files, never fenced code", () => {
+	it("chipifies explicit prose paths and keeps ordinary inline code and fenced code plain", () => {
 		const div = renderMarkdown(
 			[
-				"结果在 variant-padfix/front-end-board.kicad_pcb，运行 `fill_zones.py` 后看 `src/main.ts:42`。",
+				"结果在 variant-padfix/front-end-board.kicad_pcb 与 src/main.ts:42，普通行内代码 `fill_zones.py` 和 `markdown-chips.test.tsx` 保持 Markdown 原样。",
 				"",
 				"```",
 				"src/not-chipified.ts",
@@ -42,10 +42,14 @@ describe("assistant markdown chipify (#W375)", () => {
 		);
 		const chips = [...div.querySelectorAll<HTMLElement>("[data-open-path]")].map(el => el.dataset.openPath);
 		expect(chips).toContain("variant-padfix/front-end-board.kicad_pcb");
-		expect(chips).toContain("fill_zones.py");
 		expect(chips).toContain("src/main.ts");
+		expect(chips).not.toContain("fill_zones.py");
+		expect(chips).not.toContain("markdown-chips.test.tsx");
 		expect(chips).not.toContain("src/not-chipified.ts");
-		// Inline-code path chip carries its line anchor for the open channel.
+		const inlineCodes = [...div.querySelectorAll("code")].map(el => el.textContent);
+		expect(inlineCodes).toContain("fill_zones.py");
+		expect(inlineCodes).toContain("markdown-chips.test.tsx");
+		// Explicit prose path chip carries its line anchor for the open channel.
 		const lined = div.querySelector<HTMLElement>("[data-open-line='42']");
 		expect(lined?.dataset.openPath).toBe("src/main.ts");
 	});
@@ -65,7 +69,7 @@ describe("assistant markdown chipify (#W375)", () => {
 	});
 
 	it("a path chip click dispatches musepi-open-file with path and line", async () => {
-		const div = renderMarkdown("看 `src/main.ts:42`");
+		const div = renderMarkdown("看 src/main.ts:42");
 		const chip = div.querySelector<HTMLButtonElement>("[data-open-path]");
 		const seen: unknown[] = [];
 		const onEvent = (ev: Event): void => {
@@ -78,5 +82,40 @@ describe("assistant markdown chipify (#W375)", () => {
 			window.removeEventListener("musepi-open-file", onEvent);
 		}
 		expect(seen).toEqual([{ path: "src/main.ts", line: 42 }]);
+	});
+
+	it("uses standardized icon attributes for known types and glyph fallback only for unknown ones", () => {
+		const div = renderMarkdown(
+			"查看 [file-badge.ts](file:///D:/repo/src/file-badge.ts)、src/App.tsx、variant/board.kicad_pcb 与 [说明](file:///D:/repo/README.md)，以及 `plain.ts`",
+		);
+		const tsChip = div.querySelector<HTMLElement>("span.tr-path[data-open-path='D:/repo/src/file-badge.ts']");
+		expect(tsChip?.dataset.fileKind).toBe("ts");
+		expect(tsChip?.dataset.fileIcon).toBe("ts");
+		expect(tsChip?.dataset.fileGlyph).toBeUndefined();
+		expect(tsChip?.textContent).toBe("file-badge.ts");
+
+		const tsxChip = div.querySelector<HTMLButtonElement>("button[data-open-path='src/App.tsx']");
+		expect(tsxChip?.dataset.fileKind).toBe("tsx");
+		expect(tsxChip?.dataset.fileIcon).toBe("react");
+		expect(tsxChip?.dataset.fileGlyph).toBeUndefined();
+
+		const fallbackChip = div.querySelector<HTMLButtonElement>("button[data-open-path='variant/board.kicad_pcb']");
+		expect(fallbackChip?.dataset.fileKind).toBe("fallback");
+		expect(fallbackChip?.dataset.fileIcon).toBeUndefined();
+		expect(fallbackChip?.dataset.fileGlyph).toBe("PCB");
+
+		const linkChip = div.querySelector<HTMLElement>("span.tr-path[data-open-path='D:/repo/README.md']");
+		expect(linkChip?.dataset.fileKind).toBe("md");
+		expect(linkChip?.dataset.fileIcon).toBe("md");
+		expect(linkChip?.dataset.fileGlyph).toBeUndefined();
+		expect(linkChip?.textContent).toBe("说明");
+
+		expect(div.querySelector("[data-open-path='plain.ts']")).toBeNull();
+		expect([...div.querySelectorAll("code")].map(el => el.textContent)).toContain("plain.ts");
+
+		const pathLink = renderMarkdown("[changelog.d/README.md](file:///D:/repo/changelog.d/README.md)");
+		const outer = pathLink.querySelector<HTMLElement>("span.tr-path[data-open-path='D:/repo/changelog.d/README.md']");
+		expect(outer?.dataset.fileIcon).toBe("md");
+		expect(outer?.querySelectorAll(".tr-inline-ref").length).toBe(0);
 	});
 });

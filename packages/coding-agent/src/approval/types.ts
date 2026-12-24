@@ -27,8 +27,11 @@ export type ReviewOutcome = "allow" | "reject" | "manual";
 /** 最终裁决。`manual` 不是失败——它是"这件事该由人决定"。 */
 type ApprovalDecisionKind = "allow" | "reject" | "manual";
 
-/** 一次审批请求的终态。`superseded` 与 `cancelled` 也是终态，不是"还没定"。 */
-export type ApprovalTerminalOutcome = "allowed-once" | "rejected" | "manual" | "cancelled" | "superseded";
+/** 审批运行来源：区分交互式聊天与无人值守执行（定时任务、Webhook、委派、渠道消息）。 */
+export type ApprovalRunOrigin = "interactive" | "routine" | "webhook" | "delegation" | "channel";
+
+/** 一次审批请求的终态。`superseded`、`cancelled` 与 `expired` 也是终态，不是"还没定"。 */
+export type ApprovalTerminalOutcome = "allowed-once" | "rejected" | "manual" | "cancelled" | "superseded" | "expired";
 
 /**
  * 宿主的诊断码。
@@ -50,6 +53,7 @@ export type ApprovalReasonCode =
 	| "model-failed"
 	| "invalid-response"
 	| "timeout"
+	| "unattended-expired"
 	| "stale-context"
 	| "stale-evidence"
 	| "cancelled"

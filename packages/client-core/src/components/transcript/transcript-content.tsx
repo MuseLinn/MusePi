@@ -43,6 +43,7 @@ import { detailsRecord } from "../../tool-render/util.js";
 import { CanvasJumpCard, extractCanvasJumpBlocks } from "./canvas-jump";
 import { TurnErrorBody } from "./error-notice.js";
 import { type FileCardItem, FileCards } from "./FileCards";
+import { fileTypeBadge } from "./file-badge.js";
 import { ImageCardStack } from "./image-card-stack";
 import { ImageStatusGrid, type ImageStatusSlot } from "./image-status-grid";
 import { type InlineRef, parseInlineRefs } from "./inline-refs";
@@ -857,11 +858,15 @@ function UserTextWithRefs({
 				</a>,
 			);
 		} else if (span.kind === "path") {
+			const badge = fileTypeBadge(span.path, span.isDir);
 			parts.push(
 				<button
 					key={span.start}
 					type="button"
 					className={`tr-inline-ref tr-inline-ref--${span.isDir ? "folder" : "file"} tr-inline-ref--path tr-inline-ref--action`}
+					data-file-kind={badge?.kind}
+					data-file-icon={badge?.icon}
+					data-file-glyph={badge?.icon ? undefined : badge?.glyph}
 					title={span.display}
 					aria-label={span.display}
 					onClick={() =>
@@ -886,6 +891,7 @@ function UserTextWithRefs({
 		} else {
 			const ref = span.ref;
 			const label = <span className="tr-inline-ref-label">{refChipLabel(ref)}</span>;
+			const fileBadge = ref.kind === "file" ? fileTypeBadge(ref.label, false) : null;
 			// A mention is a way to reach another bot, so it behaves like a link when
 			// the host can resolve one. Without a resolver it stays a span: an inert
 			// chip that looks clickable is worse than one that does not.
@@ -901,7 +907,13 @@ function UserTextWithRefs({
 						{label}
 					</button>
 				) : (
-					<span key={ref.start} className={`tr-inline-ref tr-inline-ref--${ref.kind}`}>
+					<span
+						key={ref.start}
+						className={`tr-inline-ref tr-inline-ref--${ref.kind}`}
+						data-file-kind={fileBadge?.kind}
+						data-file-icon={fileBadge?.icon}
+						data-file-glyph={fileBadge?.icon ? undefined : fileBadge?.glyph}
+					>
 						{label}
 					</span>
 				),

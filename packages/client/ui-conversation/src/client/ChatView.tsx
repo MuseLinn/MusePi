@@ -185,11 +185,8 @@ import { useStore } from "@musepi/client-core/src/lib/use-store";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import {
 	createIncrementalSpeaker,
-	getVoiceInputDevice,
 	type IncrementalSpeaker,
 	speak,
-	startDictationOpts,
-	stopAllTtsAndResume,
 	voiceAvailable,
 } from "@musepi/client-core/src/lib/voice";
 import {
@@ -313,6 +310,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { BotDmOverlay } from "./BotDmOverlay";
+import { useVoiceCall } from "./use-voice-call";
 
 type HeroComposerProps = ComponentProps<typeof HeroComposer>;
 type ChatComposerProps = ({ mode?: "session" } & SessionComposerProps) | ({ mode: "hero" } & HeroComposerProps);
@@ -1629,16 +1627,59 @@ export function ChatView({
 	// TTS 自动朗读(tts.autoRead): delta 级边生成边朗读。每次快照更新都把当前
 	// 完整回复喂给同一个控制器；它只挑出新完成的句子合成，第一句出声时模型
 	// 还在写下一段。回合/会话切换时重建控制器，回合结束时 flush 尾句。
-	/** Voice conversation (bot lane, DS-style): dictation sends each utterance
-	 *  as a message and replies are read aloud (the auto-read gate below opens
-	 *  for this session while it is on). One-shot dictation restarts itself per
-	 *  utterance until toggled off; speaking over the bot barges in (pause). */
-	const [voiceMode, setVoiceMode] = useState(false);
-	const voiceModeRef = useRef(false);
-	const voiceStopRef = useRef<(() => void) | null>(null);
+	/** Active two-layer voice call controller (Workbench + Bot + Group).
+	 *  In `realtime` mode the daemon Talker owns audio; in `turn` mode
+	 *  `useVoiceCall` drives dictation and condensed spoken summaries. */
+	const sendAndCloseJumpRef = useRef<(text: string) => void>(() => {});
+	const lastAssistantText = useMemo(() => {
+		if (!snap) return "";
+		for (let i = snap.entries.length - 1; i >= 0; i -= 1) {
+			const e = snap.entries[i];
+			if (e?.type !== "message" || e.message.role !== "assistant") continue;
+			const blocks = e.message.content as { type?: string; text?: string }[];
+			const text = blocks
+				.filter(block => block.type === "text")
+				.map(block => block.text ?? "")
+				.join(" ")
+				.trim();
+			if (text) return text;
+		}
+		return "";
+	}, [snap]);
+	const voiceCallIdentityRef = useRef<{ surface: "workbench" | "bot" | "group"; title: string }>({
+		surface: "workbench",
+		title: "MusePi",
+	});
+	const voiceCall = useVoiceCall({
+		rpc,
+		sessionId: store?.sessionId ?? null,
+		surface: voiceCallIdentityRef.current.surface,
+		title: voiceCallIdentityRef.current.title,
+		surfaceRef: voiceCallIdentityRef as never,
+		titleRef: {
+			get current() {
+				return voiceCallIdentityRef.current.title;
+			},
+		},
+		working: snap?.working === true,
+		lastAssistantText,
+		ttsVoice:
+			typeof displaySettings["tts.localVoice"] === "string"
+				? (displaySettings["tts.localVoice"] as string)
+				: undefined,
+		ttsRate: typeof displaySettings["tts.rate"] === "number" ? (displaySettings["tts.rate"] as number) : undefined,
+		onSendUtterance: text => sendAndCloseJumpRef.current(text),
+		onError: message => dispatchNotification("error", { lastMessage: message }),
+	});
+	const voiceMode = Boolean(voiceCall.call);
 	useEffect(() => {
-		voiceModeRef.current = voiceMode;
-	}, [voiceMode]);
+		const onRate = (ev: Event): void => {
+			const detail = (ev as CustomEvent<{ callId?: string; rating?: "up" | "down" | null }>).detail;
+			if (detail?.callId) voiceCall.rate(detail.callId, detail.rating ?? null);
+		};
+		window.addEventListener("musepi-rate-voice-call", onRate);
+		return () => window.removeEventListener("musepi-rate-voice-call", onRate);
+	}, [voiceCall.rate]);
 	const autoSpeakerRef = useRef<IncrementalSpeaker | null>(null);
 	const autoSpeakerKeyRef = useRef<string | null>(null);
 	// The last assistant message already on screen when a session is opened is
@@ -1647,7 +1688,9 @@ export function ChatView({
 	// aloud on mount.
 	const autoReadBaselineRef = useRef<{ sessionId: string; lastId: string | null } | null>(null);
 	useEffect(() => {
-		if ((displaySettings["tts.autoRead"] !== true && !voiceMode) || !rpc) {
+		// When a live voice call is active, `useVoiceCall` (turn mode) or the
+		// daemon Talker (realtime mode) owns spoken output — never double-speak.
+		if (displaySettings["tts.autoRead"] !== true || voiceMode || !rpc) {
 			autoSpeakerRef.current?.stop();
 			autoSpeakerRef.current = null;
 			autoSpeakerKeyRef.current = null;
@@ -1844,6 +1887,13 @@ export function ChatView({
 		agentSignals,
 	);
 	const { role: agentRole, orb } = agentIdentity;
+	voiceCallIdentityRef.current = {
+		surface: agentRole.id === "bot" ? "bot" : agentRole.id === "group" ? "group" : "workbench",
+		title:
+			agentRole.id === "bot" || agentRole.id === "group"
+				? (agentRole.name ?? (agentRole.id === "bot" ? "Bot" : "Group"))
+				: "MusePi",
+	};
 	/** The room this session is a timeline for, or null. Read here (not near its
 	 *  first render use) so the send path above can route through `group.send`. */
 	const roomId = agentRole.id === "group" ? (agentRole.ownerId ?? null) : null;
@@ -3187,48 +3237,8 @@ export function ChatView({
 		}
 	}, [snap?.entries, snap?.sessionId, snap?.working, mini, onOpenFileInPanel]);
 
-	// 发送走 ref：sendAndCloseJump 的身份随快照变化，若进依赖数组，听写循环会被
-	// 每帧快照反复停起。ref 每次渲染同步最新回调，循环只随开关与 rpc 重启。
-	const sendAndCloseJumpRef = useRef(sendAndCloseJump);
+	// Sync latest sendAndCloseJump callback for useVoiceCall turn-mode utterances.
 	sendAndCloseJumpRef.current = sendAndCloseJump;
-	useEffect(() => {
-		if (!voiceMode) return;
-		let stopped = false;
-		const startListener = (): void => {
-			if (stopped || !voiceModeRef.current) return;
-			stopAllTtsAndResume();
-			voiceStopRef.current = startDictationOpts({
-				rpc,
-				bargeIn: "pause",
-				deviceId: getVoiceInputDevice() ?? undefined,
-				onFinal: text => {
-					const trimmed = text.trim();
-					// Endpoint clicks and breath noise transcribe to bare
-					// punctuation ("。" / "...") — that is not an utterance, and
-					// sending it turns every pause into a turn. A real utterance
-					// carries at least one letter or digit (CJK counts).
-					if (/[\p{L}\p{N}]/u.test(trimmed)) sendAndCloseJumpRef.current(trimmed);
-					startListener();
-				},
-				onEmpty: () => startListener(),
-				onError: message => {
-					dispatchNotification("error", { lastMessage: message });
-					setVoiceMode(false);
-				},
-				onState: activity => {
-					if (activity.phase === "error") {
-						dispatchNotification("error", { lastMessage: activity.message });
-					}
-				},
-			});
-		};
-		startListener();
-		return () => {
-			stopped = true;
-			voiceStopRef.current?.();
-			voiceStopRef.current = null;
-		};
-	}, [voiceMode, rpc]);
 
 	// 保存为图片 → the export dialog (options + live preview) owns the
 	// rasterization; the transcript row's save button just opens it.
@@ -6343,17 +6353,19 @@ export function ChatView({
 					if (btwSessionId) openBtwFloating(btwSessionId, q);
 				},
 				botId: sessionBotId ?? roomId ?? null,
-				// Voice conversation (bot lane): talk instead of type — dictation
-				// sends, replies are read aloud. Only where a voice surface exists.
-				voiceMode: (agentRole.id === "bot" || agentRole.id === "group") && voiceAvailable() ? voiceMode : undefined,
-				onToggleVoiceMode:
-					(agentRole.id === "bot" || agentRole.id === "group") && voiceAvailable()
-						? () => setVoiceMode(value => !value)
-						: undefined,
-				// Call state for the composer's voice bar: listening while the
-				// mic loop waits, speaking while a reply is on its way out.
+				// Voice conversation (workbench + bot/group): live realtime Talker
+				// when available, universal STT/TTS turn loop with spoken summary
+				// otherwise. Only where a voice surface exists.
+				voiceMode: voiceAvailable() ? voiceMode : undefined,
+				onToggleVoiceMode: voiceAvailable() && store?.sessionId ? voiceCall.toggle : undefined,
+				voiceCall: voiceCall.call,
+				voiceCallCollapsed: voiceCall.collapsed,
+				onToggleVoiceCallCollapse: voiceCall.toggleCollapse,
+				onToggleVoiceCallMute: voiceCall.toggleMute,
+				onToggleVoiceCallSpeakerMute: voiceCall.toggleSpeakerMute,
+				// Call state for legacy callers of VoiceCallBar.
 				voiceCallState: voiceMode ? (snap?.working ? "speaking" : "listening") : undefined,
-				onEndVoiceCall: voiceMode ? () => setVoiceMode(false) : undefined,
+				onEndVoiceCall: voiceCall.call ? voiceCall.end : undefined,
 				// /new-part: archive this part and continue in a fresh one (the
 				// daemon refuses while streaming/pending approval — say so).
 				onNewPart: () => {

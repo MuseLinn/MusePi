@@ -67,7 +67,6 @@ import {
 	SendOrStopButton,
 	VoiceButton,
 	VoiceCallBar,
-	VoiceModeButton,
 } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
@@ -144,12 +143,18 @@ import {
 } from "@musepi/client-ui-composer/src/composer/use-long-text-paste";
 import { useModes } from "@musepi/client-ui-composer/src/composer/use-modes";
 import { useSessionDesignSystem } from "@musepi/client-ui-composer/src/composer/use-session-design-system";
+import { VoiceCallPanel } from "@musepi/client-ui-composer/src/composer/VoiceCallPanel";
 import { VoiceOverlays } from "@musepi/client-ui-composer/src/composer/voice-overlays";
 import { useVoiceSetupGate } from "@musepi/client-ui-composer/src/composer/voice-setup";
 import { eventMatches, HeightMorph, Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { ModelRef } from "@musepi/pi-catalog/identity/ref";
-import type { ContextUsageProjection, SessionEntry, SessionModeProjection } from "@musepi/pi-wire";
+import type {
+	ContextUsageProjection,
+	SessionEntry,
+	SessionModeProjection,
+	VoiceCallStateSnapshot,
+} from "@musepi/pi-wire";
 import type { ComponentType, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -313,6 +318,13 @@ export interface SessionComposerProps {
 	 *  composer so an open call never reads as silent dictation. */
 	voiceCallState?: "listening" | "speaking";
 	onEndVoiceCall?(): void;
+	/** Live floating voice call snapshot (Workbench + Bot + Group). */
+	voiceCall?: VoiceCallStateSnapshot | null;
+	voiceCallCollapsed?: boolean;
+	onToggleVoiceCallCollapse?(): void;
+	onToggleVoiceCallMute?(): void;
+	onToggleVoiceCallSpeakerMute?(): void;
+	onOpenVoiceSettings?(): void;
 	/** Live `task` tool running in this session (ChatView passes the last
 	 *  active task tool's partialResult) — drives the temporary swarm status
 	 *  chip above the input. Clicking the chip opens the frosted floating
@@ -421,6 +433,12 @@ export function SessionComposer({
 	onToggleVoiceMode,
 	voiceCallState,
 	onEndVoiceCall,
+	voiceCall,
+	voiceCallCollapsed,
+	onToggleVoiceCallCollapse,
+	onToggleVoiceCallMute,
+	onToggleVoiceCallSpeakerMute,
+	onOpenVoiceSettings,
 	slotHost,
 	hideDecorations = false,
 	showPets,
@@ -2655,17 +2673,18 @@ export function SessionComposer({
 							disabled={!sttEnabled}
 							onToggle={() => void voiceSetup.onToggle()}
 						/>
-						{onToggleVoiceMode ? <VoiceModeButton on={voiceMode === true} onToggle={onToggleVoiceMode} /> : null}
-						{/* 三合一 send control:
-						 * idle → send; working → the button itself displays the
-						 * live agent state (braille + accent shimmer), hover
-						 * reveals the stop glyph and click aborts at once. */}
+						{/* 四合一 send control:
+						 * idle + empty + voice → live voice conversation button;
+						 * idle + content → send; working → live agent state pill
+						 * (dot-matrix + morphing label), hover reveals stop. */}
 						{!working && <RetryButton busy={retryBusy} none={retryNone} onPress={retryLastTurn} />}
 						<SendOrStopButton
 							canSend={canSend}
 							busy={enhance === "enhancing"}
 							working={working}
 							hasContent={text.trim().length > 0 || quotes.length > 0 || attachments.length > 0}
+							voiceMode={voiceMode}
+							onToggleVoiceMode={onToggleVoiceMode}
 							onPress={() => send()}
 							onQueue={() => send(false, true)}
 							onStop={() => {
@@ -2676,7 +2695,19 @@ export function SessionComposer({
 					</>
 				}
 			>
-				{voiceCallState && onEndVoiceCall ? <VoiceCallBar state={voiceCallState} onEnd={onEndVoiceCall} /> : null}
+				{voiceCall && onEndVoiceCall ? (
+					<VoiceCallPanel
+						call={voiceCall}
+						collapsed={voiceCallCollapsed === true}
+						onToggleCollapse={onToggleVoiceCallCollapse ?? (() => {})}
+						onToggleMute={onToggleVoiceCallMute ?? (() => {})}
+						onToggleSpeakerMute={onToggleVoiceCallSpeakerMute ?? (() => {})}
+						onOpenSettings={onOpenVoiceSettings}
+						onEnd={onEndVoiceCall}
+					/>
+				) : voiceCallState && onEndVoiceCall ? (
+					<VoiceCallBar state={voiceCallState} onEnd={onEndVoiceCall} />
+				) : null}
 				<HeightMorph
 					morphKey={`${correctionSuggestion ? "correction" : ""}|${slashNotice ? slashNotice.level + slashNotice.text : ""}`}
 					fade={false}

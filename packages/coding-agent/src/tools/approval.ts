@@ -36,9 +36,17 @@ export interface ResolvedApproval {
 	tier: ToolTier;
 	reason?: string;
 	override: boolean;
-	source?: "tool" | "user" | "mode";
+	/** Safety ceiling: in non-yolo modes, global allow rules and session-wide
+	 *  allowlists cannot bypass per-call confirmation. */
+	onceOnly?: boolean;
+	source?: "tool" | "bot" | "user" | "mode";
 	/** User-policy key that produced `source: "user"` (defaults to the tool name). */
 	policyKey?: string;
+}
+
+export interface ResolveApprovalOptions {
+	/** Per-bot disabled tool names / policy keys; blocked before user allow rules. */
+	disabledTools?: readonly string[];
 }
 
 const POLICY_VALUES: ReadonlySet<ApprovalPolicy> = new Set(["allow", "deny", "prompt"]);
@@ -65,7 +73,7 @@ const APPROVAL_MODE_MAX_TIER: Record<ApprovalMode, ToolTier> = {
 const DEFAULT_PROMPT_TRUNCATE_CHARS = 2000;
 
 /** Best-effort conversion of an arbitrary user-supplied value to a policy. */
-function normalizePolicy(value: unknown): ApprovalPolicy | undefined {
+export function normalizeApprovalPolicy(value: unknown): ApprovalPolicy | undefined {
 	if (typeof value !== "string") return undefined;
 	const lowered = value.trim().toLowerCase();
 	return POLICY_VALUES.has(lowered as ApprovalPolicy) ? (lowered as ApprovalPolicy) : undefined;
@@ -84,12 +92,14 @@ function normalizeDecision(value: unknown): Omit<ResolvedApproval, "policy"> & {
 		const record = value as Record<string, unknown>;
 		const tier = isToolTier(record.tier) ? record.tier : "exec";
 		const reason = typeof record.reason === "string" && record.reason.length > 0 ? record.reason : undefined;
-		const policy = normalizePolicy(record.policy);
+		const policy = normalizeApprovalPolicy(record.policy);
 		const policyKey =
 			typeof record.policyKey === "string" && record.policyKey.length > 0 ? record.policyKey : undefined;
+		const onceOnly = record.onceOnly === true;
 		return {
 			tier,
 			override: record.override === true,
+			...(onceOnly ? { onceOnly: true } : {}),
 			...(policy ? { policy } : {}),
 			...(reason ? { reason } : {}),
 			...(policyKey ? { policyKey } : {}),
@@ -127,30 +137,30 @@ function modeApprovesTier(mode: ApprovalMode, tier: ToolTier): boolean {
  * Resolve approval policy for a tool call.
  *
  * Resolution order:
- *  1. Tool `approval(args)` decision, defaulting to tier "exec" when omitted.
- *     A decision may carry a `policyKey` — `tools.approval.<policyKey>` is then
- *     the user override consulted instead of `tools.approval.<tool.name>`, with
- *     the invoking tool's own policy as the fallback when the user set none for
- *     the keyed sub-tool (e.g. an `xd://` device dispatch without a device
- *     policy still honors `tools.approval.write`).
- *  2. User per-tool override, if set and valid.
- *  3. Active mode tier comparison.
- *
- * In yolo mode, override-based tool prompts are ignored; user `tools.approval`
- * settings remain authoritative.
+ *  1. Tool hard `deny` (`decision.policy === "deny"`).
+ *  2. Per-bot `disabledTools` (when provided via `options.disabledTools`).
+ *  3. User global `deny` (`tools.approval.<policyKey>` or fallback `<tool.name>`),
+ *     enforced in EVERY mode including `yolo`.
+ *  4. In `yolo` mode: tool policy / user policy / default `allow`.
+ *  5. Tool `onceOnly: true` safety ceiling (non-`yolo`): ignores user `allow`
+ *     overrides and forces per-call confirmation (`policy: "prompt"`, `onceOnly: true`).
+ *  6. Tool `override` or explicit tool policy (`allow` / `prompt`).
+ *  7. User global `allow` / `prompt` override.
+ *  8. Active mode tier comparison.
  */
 export function resolveApproval(
 	tool: ApprovalSubject,
 	args: unknown,
 	mode: ApprovalMode,
 	userConfig: Record<string, unknown> = {},
+	options?: ResolveApprovalOptions,
 ): ResolvedApproval {
 	const decision = getToolDecision(tool, args);
 	const policyKey = decision.policyKey ?? tool.name;
-	const userPolicy = Object.hasOwn(userConfig, policyKey) ? normalizePolicy(userConfig[policyKey]) : undefined;
+	const userPolicy = Object.hasOwn(userConfig, policyKey) ? normalizeApprovalPolicy(userConfig[policyKey]) : undefined;
 	const fallbackPolicy =
 		policyKey !== tool.name && userPolicy === undefined && Object.hasOwn(userConfig, tool.name)
-			? normalizePolicy(userConfig[tool.name])
+			? normalizeApprovalPolicy(userConfig[tool.name])
 			: undefined;
 	const effectiveUserPolicy = userPolicy ?? fallbackPolicy;
 	const userPolicyKey = userPolicy !== undefined ? policyKey : tool.name;
@@ -160,16 +170,37 @@ export function resolveApproval(
 			policy: "deny",
 			tier: decision.tier,
 			override: decision.override,
+			...(decision.onceOnly ? { onceOnly: true } : {}),
 			source: "tool",
 			...(decision.policyKey ? { policyKey: decision.policyKey } : {}),
 			...(decision.reason ? { reason: decision.reason } : {}),
 		};
 	}
+
+	if (options?.disabledTools?.length) {
+		const disabledKey = options.disabledTools.includes(policyKey)
+			? policyKey
+			: options.disabledTools.includes(tool.name)
+				? tool.name
+				: undefined;
+		if (disabledKey) {
+			return {
+				policy: "deny",
+				tier: decision.tier,
+				override: decision.override,
+				source: "bot",
+				policyKey: disabledKey,
+				reason: `Tool "${disabledKey}" is disabled for this bot.`,
+			};
+		}
+	}
+
 	if (effectiveUserPolicy === "deny") {
 		return {
 			policy: "deny",
 			tier: decision.tier,
 			override: decision.override,
+			...(decision.onceOnly ? { onceOnly: true } : {}),
 			source: "user",
 			policyKey: userPolicyKey,
 		};
@@ -181,6 +212,7 @@ export function resolveApproval(
 				policy: decision.policy,
 				tier: decision.tier,
 				override: false,
+				...(decision.onceOnly ? { onceOnly: true } : {}),
 				source: "tool",
 				...(decision.policyKey ? { policyKey: decision.policyKey } : {}),
 				...(decision.reason ? { reason: decision.reason } : {}),
@@ -190,8 +222,21 @@ export function resolveApproval(
 			policy: effectiveUserPolicy ?? "allow",
 			tier: decision.tier,
 			override: false,
+			...(decision.onceOnly ? { onceOnly: true } : {}),
 			source: effectiveUserPolicy ? "user" : "mode",
 			...(effectiveUserPolicy ? { policyKey: userPolicyKey } : {}),
+		};
+	}
+
+	if (decision.onceOnly) {
+		return {
+			policy: "prompt",
+			tier: decision.tier,
+			override: true,
+			onceOnly: true,
+			source: "tool",
+			...(decision.policyKey ? { policyKey: decision.policyKey } : {}),
+			...(decision.reason ? { reason: decision.reason } : {}),
 		};
 	}
 
@@ -241,6 +286,30 @@ export function resolveApproval(
 }
 
 /**
+ * Preview the effective approval policy for a tool name under a given mode,
+ * global `tools.approval` map, optional per-bot disabled list, and `onceOnly`
+ * ceiling. Shared by `approval.rules.preview` RPC so UI previews match runtime.
+ */
+export function previewApprovalPolicy(input: {
+	tool: string;
+	tier?: ToolTier;
+	mode: ApprovalMode;
+	userConfig?: Record<string, unknown>;
+	disabledTools?: readonly string[];
+	onceOnly?: boolean;
+}): ResolvedApproval {
+	const tier: ToolTier = input.tier ?? "exec";
+	const approval: ToolApprovalDecision = input.onceOnly ? { tier, onceOnly: true } : tier;
+	return resolveApproval(
+		{ name: input.tool, approval },
+		{},
+		input.mode,
+		input.userConfig ?? {},
+		input.disabledTools ? { disabledTools: input.disabledTools } : undefined,
+	);
+}
+
+/**
  * Check if a tool call requires user approval.
  *
  * @throws Error if policy is 'deny'
@@ -251,12 +320,16 @@ export function requiresApproval(
 	args: unknown,
 	mode: ApprovalMode,
 	userConfig: Record<string, unknown> = {},
-): { required: boolean; reason?: string } {
-	const { policy, reason, source, policyKey } = resolveApproval(tool, args, mode, userConfig);
+	options?: ResolveApprovalOptions,
+): { required: boolean; reason?: string; onceOnly?: boolean } {
+	const { policy, reason, source, policyKey, onceOnly } = resolveApproval(tool, args, mode, userConfig, options);
 
 	if (policy === "deny") {
 		if (source === "tool") {
 			throw new Error(`Tool "${tool.name}" is blocked by tool policy.${reason ? `\nReason: ${reason}` : ""}`);
+		}
+		if (source === "bot") {
+			throw new Error(`Tool "${policyKey ?? tool.name}" is disabled for this bot.`);
 		}
 		throw new Error(
 			`Tool "${policyKey ?? tool.name}" is blocked by user policy.\n` +
@@ -264,7 +337,13 @@ export function requiresApproval(
 		);
 	}
 
-	if (policy === "prompt") return { required: true, reason };
+	if (policy === "prompt") {
+		return {
+			required: true,
+			...(reason ? { reason } : {}),
+			...(onceOnly ? { onceOnly: true } : {}),
+		};
+	}
 	return { required: false };
 }
 

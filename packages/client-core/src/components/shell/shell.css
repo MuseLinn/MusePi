@@ -11004,38 +11004,234 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	background: color-mix(in oklab, var(--color-danger) 10%, transparent);
 }
 
-/* Settings page identity card + row title (DS settings head). */
-.bm-settings-id {
+/* Progressive-disclosure card inside BotManagePane (ImChannelsManager parity,
+ * single outer card border with inset subsection dividers — zero nested boxes). */
+.bm-disclosure-card {
+	padding: 0;
+}
+
+.bm-disclosure-summary {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: 8px;
+	width: 100%;
+	min-height: 44px;
 	padding: 10px 12px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
+	border-radius: 0;
+	transition: background 140ms ease-out;
+}
+
+.bm-disclosure-summary:hover,
+.bm-disclosure-summary:focus-visible {
 	background: var(--glass-bg-strong);
 }
 
-.bm-settings-id-copy {
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-	min-width: 0;
+.bm-disclosure-title {
+	font-size: 13.5px;
+	font-weight: 500;
+	color: var(--color-text);
 }
 
-.bm-settings-id-name {
-	font-size: 15px;
-	font-weight: 600;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.bm-settings-id-sub {
+.bm-disclosure-meta {
+	margin-left: auto;
 	font-size: var(--ui-font-size-xs);
 	color: var(--color-text-muted);
+	white-space: nowrap;
+}
+
+.bm-disclosure-chev {
+	flex: none;
+	margin-left: auto;
+	color: var(--color-text-muted);
+	transition: transform 180ms ease-out;
+}
+
+.bm-disclosure-meta + .bm-disclosure-chev {
+	margin-left: 0;
+}
+
+.bm-disclosure-card[data-open="true"] .bm-disclosure-chev {
+	transform: rotate(180deg);
+}
+
+.bm-disclosure-body {
+	display: flex;
+	flex-direction: column;
+	border-top: 1px solid var(--border);
+}
+
+.bm-disclosure-group {
+	display: flex;
+	flex-direction: column;
+	padding: 4px 0 8px;
+}
+
+.bm-disclosure-group + .bm-disclosure-group {
+	border-top: 1px solid var(--border);
+}
+
+.bm-disclosure-subhead {
+	padding: 8px 12px 4px;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	letter-spacing: 0.02em;
+	color: var(--color-text-muted);
+}
+
+.bm-disclosure-row-name {
+	flex: 1 1 auto;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.bm-disclosure-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 4px 12px;
+}
+
+.bm-disclosure-hint {
+	margin: 0;
+	padding: 4px 12px 2px;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+	color: var(--color-text-faint);
+}
+
+.bm-btn-inline {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+/* Shared RoutineList rules inside BotManagePages (both desktop pane and peer sheet). */
+.bm-page .gui-room-settings-hint {
+	display: block;
+	font-size: var(--ui-font-size-sm);
+	color: var(--color-text-muted);
+}
+
+.bm-page .gui-room-settings-routines {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.bm-page .gui-room-settings-routines-head {
+	display: flex;
+	justify-content: flex-end;
+	margin-bottom: var(--space-2);
+}
+
+.bm-page .gui-room-settings-routine-new {
+	margin-top: var(--space-2);
+}
+
+.bm-page .gui-room-settings-routine {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 32px;
+	padding: 4px 4px;
+	border-radius: var(--radius-sm);
+}
+
+.bm-page .gui-room-settings-routine:hover {
+	background: color-mix(in oklab, var(--color-text-muted) 8%, transparent);
+}
+
+.bm-page .gui-room-settings-routine-name {
+	min-width: 0;
+	flex: 1;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bm-page .gui-room-settings-routine-name[data-enabled="false"] {
+	color: var(--color-text-muted);
+}
+
+.bm-page .gui-room-settings-routine-when {
+	flex-shrink: 0;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.bm-page .gui-room-settings-routine-actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 4px;
+}
+
+.bm-page .gui-room-settings-routine-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	opacity: 0.8;
+	transition:
+		opacity 120ms ease-out,
+		background 120ms ease-out,
+		color 120ms ease-out;
+}
+
+.bm-page .gui-room-settings-routine-action:hover:not(:disabled) {
+	opacity: 1;
+	background: color-mix(in oklab, var(--color-text-muted) 14%, transparent);
+	color: var(--color-text);
+}
+
+.bm-page .gui-room-settings-routine-action:focus-visible {
+	opacity: 1;
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.bm-page .gui-room-settings-routine-action:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.bm-page .gui-room-settings-routine-action svg {
+	width: 11px;
+	height: 11px;
+	fill: currentColor;
+}
+
+.bm-page .gui-room-settings-routine-action[role="switch"] {
+	width: 28px;
+}
+
+.bm-page .gui-room-settings-routine-knob {
+	width: 8px;
+	height: 8px;
+	border-radius: var(--radius-full);
+	background: currentColor;
+	transition: transform 140ms ease-out;
+	transform: translateX(-4px);
+}
+
+.bm-page .gui-room-settings-routine-action[role="switch"][data-enabled="true"] .gui-room-settings-routine-knob {
+	transform: translateX(4px);
+}
+
+.bm-page .gui-room-settings-routine-action[role="switch"][data-enabled="true"] {
+	color: var(--color-accent);
 }
 
 /* Value-only select row inside a labeled section (no leading label/icon).
@@ -11049,6 +11245,7 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 
 /* Library tab chrome (GrokBot parity): search row, filter chips, sort. */
 .bm-library-search {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -11057,6 +11254,26 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 .bm-library-search .bm-input {
 	flex: 1 1 auto;
 	min-width: 0;
+}
+
+.bm-library-search-clear {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.bm-library-search-clear:hover,
+.bm-library-search-clear:focus-visible {
+	background: var(--glass-bg-strong);
+	color: var(--color-text);
 }
 
 .bm-library-chips {
@@ -11425,6 +11642,10 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
+}
+
+.bm-activity-row-hit:not([data-clickable]) {
+	cursor: default;
 }
 
 .bm-activity-row-hit:focus-visible {
@@ -12163,9 +12384,7 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	z-index: 3;
 	margin: 2px -12px 0;
 	padding: 0 12px 8px;
-	background: color-mix(in srgb, var(--color-surface) 82%, transparent);
-	backdrop-filter: blur(14px) saturate(1.4);
-	-webkit-backdrop-filter: blur(14px) saturate(1.4);
+	background: var(--color-surface);
 }
 
 .bm-permission-hint {
@@ -12280,18 +12499,44 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 }
 
 .bm-audit-row {
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	min-height: 32px;
-	padding: 0 10px;
+	min-height: 36px;
+	padding: 4px 12px;
 	border-radius: var(--radius);
 	font-size: var(--ui-font-size-xs);
 	color: var(--color-text-muted);
 }
 
+.bm-card .bm-audit-row {
+	border-radius: 0;
+}
+
+.bm-card .bm-audit-row + .bm-audit-row::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 12px;
+	right: 12px;
+	height: 1px;
+	background: var(--border);
+}
+
 .bm-audit-row:hover {
 	background: var(--glass-bg);
+}
+
+.bm-audit-error-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 8px 10px;
+	border-radius: var(--radius-lg);
+	background: var(--color-bg-subtle);
+	font-size: var(--ui-font-size-xs);
 }
 
 .bm-audit-tool {
@@ -12312,8 +12557,79 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	color: var(--color-danger, #d9534f);
 }
 
-.bm-audit-row[data-outcome="manual"] .bm-audit-outcome {
+.bm-audit-row[data-outcome="manual"] .bm-audit-outcome,
+.bm-audit-row[data-outcome="expired"] .bm-audit-outcome {
 	color: var(--color-warning, #c8871f);
+}
+
+.bm-rules-add {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 10px;
+}
+
+.bm-rules-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 28px;
+	padding: 0 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--color-bg-subtle);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+	font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.bm-rules-select {
+	flex: none;
+	height: 28px;
+	padding: 0 6px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--color-bg-subtle);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+}
+
+.bm-rules-empty {
+	padding: 6px 12px 10px;
+	margin: 0;
+}
+
+.bm-rules-preview {
+	margin: 0;
+	padding: 0 12px 8px;
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+.bm-rules-preview[data-preview-policy="deny"] {
+	color: var(--color-danger, #d9534f);
+}
+
+.gui-approval-countdown {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-approval-countdown[data-urgent="true"] {
+	background: color-mix(in oklab, var(--color-warning, #c8871f) 18%, transparent);
+	color: var(--color-warning, #c8871f);
+}
+
+.gui-approval-once-only {
+	margin: 2px 0 6px;
+	font-size: 11.5px;
+	color: var(--color-text-muted);
 }
 
 .bm-audit-risk {
@@ -12386,12 +12702,33 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	gap: 2px;
 }
 
+.bm-card .bm-cap-list {
+	gap: 0;
+}
+
 .bm-cap-row {
+	position: relative;
 	display: flex;
 	align-items: flex-start;
 	gap: 10px;
 	padding: 8px 10px;
 	border-radius: var(--radius);
+}
+
+.bm-card .bm-cap-row {
+	border-radius: 0;
+	padding: 9px 12px;
+}
+
+.bm-card .bm-row + .bm-cap-list > .bm-cap-row:first-child::before,
+.bm-card .bm-cap-row + .bm-cap-row::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 12px;
+	right: 12px;
+	height: 1px;
+	background: var(--border);
 }
 
 .bm-cap-copy {
@@ -12548,10 +12885,9 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	gap: 5px;
 	height: 20px;
 	padding: 0 8px;
+	border: 0.5px solid var(--border);
 	border-radius: var(--radius-lg);
-	background: color-mix(in srgb, var(--color-surface) 78%, transparent);
-	backdrop-filter: blur(8px);
-	-webkit-backdrop-filter: blur(8px);
+	background: color-mix(in oklab, var(--color-surface-raised) 92%, transparent);
 	color: var(--color-text);
 	font-size: 11px;
 	font-weight: 500;

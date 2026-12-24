@@ -31,6 +31,7 @@ import { copyFor } from "../approval/matrix";
 import type {
 	ApprovalAuditRecord,
 	ApprovalReasonCode,
+	ApprovalRunOrigin,
 	ApprovalTerminalOutcome,
 	AuthorizationLevel,
 	RiskLevel,
@@ -100,6 +101,16 @@ export interface PendingApproval {
 	/** Set by resolveAlways before settling, so the select path's own audit
 	 *  row is suppressed (one request, one terminal audit row). */
 	alwaysSettled?: boolean;
+	/** Set by the timeout/expiry handler before settling so the select path
+	 *  does not write a duplicate rejected audit row. */
+	expiredSettled?: boolean;
+	/** Run origin that triggered this approval (interactive vs unattended). */
+	origin?: ApprovalRunOrigin;
+	/** Epoch ms when this pending approval expires, when a timeout is active. */
+	expiresAt?: number;
+	/** Safety ceiling: this call requires one-time approval only (no session
+	 *  or persistent always-allow). */
+	onceOnly?: boolean;
 	/** `note` is the operator's free-text reason (TUI ask-dialog "✎ note"
 	 *  parity). On DENY it becomes part of the denial the agent sees;
 	 *  on approve it is recorded on the request only (the approval label
@@ -298,6 +309,9 @@ export function approvalRequestPayload(record: PendingApproval): {
 		riskLevel?: RiskLevel | null;
 		model?: string;
 	};
+	origin?: ApprovalRunOrigin;
+	expiresAt?: number;
+	onceOnly?: boolean;
 } {
 	return {
 		requestId: record.requestId,
@@ -306,6 +320,9 @@ export function approvalRequestPayload(record: PendingApproval): {
 		prompt: record.prompt,
 		...(record.alwaysAllow ? { alwaysAllow: record.alwaysAllow } : {}),
 		...(record.review ? { review: record.review } : {}),
+		...(record.origin ? { origin: record.origin } : {}),
+		...(record.expiresAt !== undefined ? { expiresAt: record.expiresAt } : {}),
+		...(record.onceOnly ? { onceOnly: true } : {}),
 	};
 }
 
@@ -700,9 +717,52 @@ let counter = 0;
  *  wait forever when every client disconnects or the user walks away. */
 export const DEFAULT_APPROVAL_TIMEOUT_MS = 10 * 60_000;
 
+/** Default timeout for unattended runs (routine / webhook / delegation / channel):
+ *  30 minutes before an unanswered approval automatically expires. */
+export const DEFAULT_UNATTENDED_APPROVAL_TIMEOUT_MS = 30 * 60_000;
+
+/** Environment variable overriding the unattended approval expiration window (ms). */
+export const UNATTENDED_APPROVAL_TIMEOUT_ENV = "MUSEPI_UNATTENDED_APPROVAL_TIMEOUT_MS";
+
+export function isUnattendedApprovalOrigin(origin: ApprovalRunOrigin | undefined): boolean {
+	return origin !== undefined && origin !== "interactive";
+}
+
+export function resolveApprovalTimeoutMs(input: {
+	origin?: ApprovalRunOrigin;
+	explicitTimeoutMs?: number;
+	unattendedTimeoutMs?: number;
+	env?: Record<string, string | undefined>;
+}): number {
+	if (typeof input.explicitTimeoutMs === "number" && Number.isFinite(input.explicitTimeoutMs)) {
+		return Math.max(0, Math.floor(input.explicitTimeoutMs));
+	}
+	if (isUnattendedApprovalOrigin(input.origin)) {
+		if (typeof input.unattendedTimeoutMs === "number" && Number.isFinite(input.unattendedTimeoutMs)) {
+			return Math.max(0, Math.floor(input.unattendedTimeoutMs));
+		}
+		const rawEnv = input.env?.[UNATTENDED_APPROVAL_TIMEOUT_ENV]?.trim();
+		if (rawEnv) {
+			const parsed = Number(rawEnv);
+			if (Number.isFinite(parsed) && parsed >= 0) {
+				return Math.floor(parsed);
+			}
+		}
+		return DEFAULT_UNATTENDED_APPROVAL_TIMEOUT_MS;
+	}
+	if (input.origin === "interactive") {
+		return 0;
+	}
+	return DEFAULT_APPROVAL_TIMEOUT_MS;
+}
+
 export interface ApprovalBridgeOptions {
 	/** 0 disables the timeout (tests and deliberate always-wait setups). */
 	timeoutMs?: number;
+	/** Run origin for approvals on this bridge (interactive vs unattended). */
+	origin?: ApprovalRunOrigin | (() => ApprovalRunOrigin);
+	/** Custom expiration window (ms) for unattended approvals; defaults to 30 minutes. */
+	unattendedTimeoutMs?: number | (() => number | undefined);
 	/** Backstop grace after a caller-requested ask timeout before the bridge
 	 *  cancels the pending ask itself. Defaults to ASK_TIMEOUT_GRACE_MS. */
 	askTimeoutGraceMs?: number;
@@ -1094,18 +1154,21 @@ export function createApprovalBridge(
 				onAsk(record);
 				return await promise;
 			}
-			// A tool this session already allowed answers without a card. The
-			// decision is still recorded so the transcript shows why it passed.
+			const isOnceOnly = dialogOptions?.onceOnly === true;
+			// A tool this session already allowed answers without a card unless the
+			// action carries a onceOnly safety ceiling. The decision is still recorded
+			// so the transcript shows why it passed.
 			const allowedTool = /^Allow tool: (\S+)/.exec(title)?.[1];
-			if (allowedTool && allowedTools.has(allowedTool)) {
+			if (!isOnceOnly && allowedTool && allowedTools.has(allowedTool)) {
 				rememberApproval(`session-allow-${allowedTool}`, true, "allowed for this session");
 				return "Approve";
 			}
 			// Folder grants (#W360 item 1): a direct bot/group file-tool request
 			// whose every target already sits under a stored grant settles
 			// without a card. Anything uncovered falls through to the card,
-			// carrying an always-allow offer for the escaping dirs.
-			const grantOwner = bridgeOptions.grants?.owner() ?? null;
+			// carrying an always-allow offer for the escaping dirs. Skipped for
+			// onceOnly actions so persistent grants never bypass per-call consent.
+			const grantOwner = !isOnceOnly ? (bridgeOptions.grants?.owner() ?? null) : null;
 			const grantTool = allowedTool ?? "";
 			const grantTargets =
 				grantOwner && GRANTABLE_FILE_TOOLS.has(grantTool)
@@ -1160,7 +1223,21 @@ export function createApprovalBridge(
 					};
 				}
 			}
-			const requestId = `daemon-approval-${Date.now()}-${++counter}`;
+			const currentOrigin =
+				typeof bridgeOptions.origin === "function" ? bridgeOptions.origin() : bridgeOptions.origin;
+			const configuredUnattendedTimeoutMs =
+				typeof bridgeOptions.unattendedTimeoutMs === "function"
+					? bridgeOptions.unattendedTimeoutMs()
+					: bridgeOptions.unattendedTimeoutMs;
+			const approvalTimeoutMs = resolveApprovalTimeoutMs({
+				origin: currentOrigin,
+				explicitTimeoutMs: bridgeOptions.timeoutMs,
+				unattendedTimeoutMs: configuredUnattendedTimeoutMs,
+				env: process.env,
+			});
+			const now = Date.now();
+			const expiresAt = approvalTimeoutMs > 0 ? now + approvalTimeoutMs : undefined;
+			const requestId = `daemon-approval-${now}-${++counter}`;
 			const { promise, resolve } = Promise.withResolvers<{ approved: boolean; note?: string }>();
 			// The rendered prompt starts with `Allow tool: <name>` (approval.ts
 			// formatApprovalPrompt) — parse the tool name for the contract.
@@ -1170,6 +1247,9 @@ export function createApprovalBridge(
 				tool: toolMatch?.[1] ?? "unknown",
 				prompt: title,
 				args: dialogOptions?.toolArgs,
+				...(currentOrigin ? { origin: currentOrigin } : {}),
+				...(expiresAt !== undefined ? { expiresAt } : {}),
+				...(isOnceOnly ? { onceOnly: true } : {}),
 				...(alwaysOffer ? { alwaysAllow: alwaysOffer } : {}),
 				...(dialogOptions?.review ? { review: dialogOptions.review } : {}),
 				...(alwaysOffer && grantOwner && bridgeOptions.grants
@@ -1183,26 +1263,35 @@ export function createApprovalBridge(
 				},
 			};
 			pending.set(requestId, record);
-			armTimeout(requestId, () => {
-				if (!pending.has(requestId)) return;
-				record.resolve(false, "approval timed out");
-				onResolved?.(requestId, false, "approval timed out");
-				rememberApproval(requestId, false, "approval timed out");
-				audit({
-					id: requestId,
-					tool: record.tool,
-					outcome: "cancelled",
-					reasonCode: "timeout",
-					reason: "the approval request timed out",
-				});
-			});
+			if (approvalTimeoutMs > 0) {
+				armTimeout(
+					requestId,
+					() => {
+						if (!pending.has(requestId)) return;
+						record.expiredSettled = true;
+						const unattended = isUnattendedApprovalOrigin(currentOrigin);
+						const note = unattended ? "unattended approval expired" : "approval timed out";
+						record.resolve(false, note);
+						onResolved?.(requestId, false, note);
+						rememberApproval(requestId, false, note);
+						audit({
+							id: requestId,
+							tool: record.tool,
+							outcome: unattended ? "expired" : "cancelled",
+							reasonCode: unattended ? "unattended-expired" : "timeout",
+							reason: unattended ? copyFor("unattended-expired") : "the approval request timed out",
+						});
+					},
+					approvalTimeoutMs,
+				);
+			}
 			onRequest(record);
 			notifyApprovals();
 			const answer = await promise;
 			// Audit the human decision once, on the settle path, so the panel can
 			// answer "who decided this" for every request that ever showed a card.
-			// The always-allow path already wrote its own terminal row.
-			if (!record.alwaysSettled)
+			// The always-allow and timeout/expiry paths already wrote their own terminal row.
+			if (!record.alwaysSettled && !record.expiredSettled)
 				audit({
 					id: requestId,
 					tool: record.tool,
@@ -1715,7 +1804,7 @@ export function createApprovalBridge(
 		},
 		async resolveAlways(requestId) {
 			const record = pending.get(requestId);
-			if (!record?.alwaysAllow || typeof record.prepareAlways !== "function") {
+			if (record?.onceOnly || !record?.alwaysAllow || typeof record.prepareAlways !== "function") {
 				throw Object.assign(new Error("Always allow is not available for this request"), { code: "bot/refused" });
 			}
 			if (record.answering) {

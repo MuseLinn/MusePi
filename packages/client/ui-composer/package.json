@@ -33,5 +33,8 @@
 		"perfect-freehand": "^1.2.3",
 		"react": "catalog:",
 		"react-konva": "19.2.7"
+	},
+	"devDependencies": {
+		"@happy-dom/global-registrator": "^20.12.0"
 	}
 }

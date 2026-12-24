@@ -16,7 +16,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { availableLevels } from "@musepi/pi-coding-agent/tools/approval-tiers";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type BotChoiceOption, BotChoicePicker } from "./model-picker";
 
 /** The levels a bot may pin. The list itself lives in `approval-tiers`; re-exported
@@ -32,11 +32,24 @@ interface PermissionChoice {
 	tone: "strict" | "normal" | "loose";
 }
 
+type GlobalRulePolicy = "allow" | "prompt" | "deny";
+
+interface GlobalRuleEntry {
+	tool: string;
+	policy: GlobalRulePolicy;
+}
+
+interface RulePreviewState {
+	tool: string;
+	policy: GlobalRulePolicy;
+	source?: "tool" | "bot" | "user" | "mode";
+}
+
 interface PermissionRow {
 	id: string;
 	tool: string;
 	at: number;
-	outcome: "allowed-once" | "rejected" | "manual" | "cancelled" | "superseded";
+	outcome: "allowed-once" | "rejected" | "manual" | "cancelled" | "superseded" | "expired";
 	reasonCode: string;
 	reason: string;
 	riskLevel?: string | null;
@@ -120,6 +133,8 @@ function outcomeLabel(outcome: PermissionRow["outcome"]): string {
 			return t("agents.botManagePermissionOutcomeCancelled");
 		case "superseded":
 			return t("agents.botManagePermissionOutcomeSuperseded");
+		case "expired":
+			return t("agents.botManagePermissionOutcomeExpired");
 		default:
 			return outcome;
 	}
@@ -148,25 +163,40 @@ export function BotPermissionPane({
 	const [rows, setRows] = useState<PermissionRow[] | null>(null);
 	const [failed, setFailed] = useState(false);
 	const [grants, setGrants] = useState<Array<{ dir: string; createdAt: number }> | null>(null);
+	const [rules, setRules] = useState<GlobalRuleEntry[] | null>(null);
+	const [ruleToolInput, setRuleToolInput] = useState("");
+	const [rulePolicyInput, setRulePolicyInput] = useState<GlobalRulePolicy>("deny");
+	const [rulePreview, setRulePreview] = useState<RulePreviewState | null>(null);
+	const [rulesBusy, setRulesBusy] = useState(false);
+	const [rulesError, setRulesError] = useState(false);
+	const auditReqRef = useRef(0);
+	const grantsReqRef = useRef(0);
+	const rulesReqRef = useRef(0);
+	const previewReqRef = useRef(0);
 
 	const loadGrants = useCallback(async (): Promise<void> => {
+		const reqId = ++grantsReqRef.current;
 		try {
 			const res = await rpc.request<{ grants?: Array<{ dir: string; createdAt: number }> }>("bot.grants", {
 				id: botId,
 			});
+			if (reqId !== grantsReqRef.current) return;
 			setGrants(Array.isArray(res?.grants) ? res.grants : []);
 		} catch {
+			if (reqId !== grantsReqRef.current) return;
 			setGrants([]);
 		}
 	}, [rpc, botId]);
 
 	const revokeGrant = useCallback(
 		async (dir: string): Promise<void> => {
+			const reqId = ++grantsReqRef.current;
 			try {
 				const res = await rpc.request<{ grants?: Array<{ dir: string; createdAt: number }> }>("bot.grantRevoke", {
 					id: botId,
 					dir,
 				});
+				if (reqId !== grantsReqRef.current) return;
 				setGrants(Array.isArray(res?.grants) ? res.grants : []);
 			} catch {
 				// Keep the list as-is; the next load reconciles.
@@ -174,32 +204,126 @@ export function BotPermissionPane({
 		},
 		[rpc, botId],
 	);
+
+	const loadRules = useCallback(async (): Promise<void> => {
+		const reqId = ++rulesReqRef.current;
+		try {
+			const res = await rpc.request<{ entries?: GlobalRuleEntry[] }>("approval.rules.list", {});
+			if (reqId !== rulesReqRef.current) return;
+			setRules(Array.isArray(res?.entries) ? res.entries : []);
+			setRulesError(false);
+		} catch {
+			if (reqId !== rulesReqRef.current) return;
+			setRules([]);
+		}
+	}, [rpc]);
+
+	const saveRule = useCallback(
+		async (tool: string, policy: GlobalRulePolicy): Promise<boolean> => {
+			const trimmed = tool.trim();
+			if (!trimmed) return false;
+			const reqId = ++rulesReqRef.current;
+			setRulesBusy(true);
+			setRulesError(false);
+			try {
+				const res = await rpc.request<{ entries?: GlobalRuleEntry[] }>("approval.rules.set", {
+					tool: trimmed,
+					policy,
+				});
+				if (reqId !== rulesReqRef.current) return false;
+				setRules(Array.isArray(res?.entries) ? res.entries : []);
+				return true;
+			} catch {
+				if (reqId === rulesReqRef.current) setRulesError(true);
+				return false;
+			} finally {
+				if (reqId === rulesReqRef.current) setRulesBusy(false);
+			}
+		},
+		[rpc],
+	);
+
+	const removeRule = useCallback(
+		async (tool: string): Promise<void> => {
+			const reqId = ++rulesReqRef.current;
+			setRulesBusy(true);
+			setRulesError(false);
+			try {
+				const res = await rpc.request<{ entries?: GlobalRuleEntry[] }>("approval.rules.remove", { tool });
+				if (reqId !== rulesReqRef.current) return;
+				setRules(Array.isArray(res?.entries) ? res.entries : []);
+			} catch {
+				if (reqId === rulesReqRef.current) setRulesError(true);
+			} finally {
+				if (reqId === rulesReqRef.current) setRulesBusy(false);
+			}
+		},
+		[rpc],
+	);
 	const now = Date.now();
 
 	const load = useCallback(async (): Promise<void> => {
+		const reqId = ++auditReqRef.current;
 		try {
 			const res = await rpc.request<{ records?: PermissionRow[] }>("approval.audit", {
 				...(sessionId ? { sessionId } : {}),
 				limit: 20,
 			});
+			if (reqId !== auditReqRef.current) return;
 			setRows(Array.isArray(res?.records) ? res.records : []);
 			setFailed(false);
 		} catch {
+			if (reqId !== auditReqRef.current) return;
 			setRows([]);
 			setFailed(true);
 		}
 	}, [rpc, sessionId]);
 
 	useEffect(() => {
-		let alive = true;
-		void load().then(() => {
-			if (!alive) return;
-		});
+		void load();
 		void loadGrants();
+		void loadRules();
 		return () => {
-			alive = false;
+			auditReqRef.current += 1;
+			grantsReqRef.current += 1;
+			rulesReqRef.current += 1;
+			previewReqRef.current += 1;
 		};
-	}, [load, loadGrants]);
+	}, [load, loadGrants, loadRules]);
+
+	useEffect(() => {
+		const trimmed = ruleToolInput.trim();
+		if (!trimmed) {
+			previewReqRef.current += 1;
+			setRulePreview(null);
+			return;
+		}
+		const reqId = ++previewReqRef.current;
+		void rpc
+			.request<{ resolved?: { policy?: GlobalRulePolicy; source?: "tool" | "bot" | "user" | "mode" } }>(
+				"approval.rules.preview",
+				{
+					tool: trimmed,
+					...(value ? { mode: value } : {}),
+				},
+			)
+			.then(res => {
+				if (reqId !== previewReqRef.current) return;
+				const policy = res?.resolved?.policy;
+				if (policy === "allow" || policy === "prompt" || policy === "deny") {
+					setRulePreview({
+						tool: trimmed,
+						policy,
+						...(res?.resolved?.source ? { source: res.resolved.source } : {}),
+					});
+				} else {
+					setRulePreview(null);
+				}
+			})
+			.catch(() => {
+				if (reqId === previewReqRef.current) setRulePreview(null);
+			});
+	}, [rpc, ruleToolInput, value, rules]);
 
 	const all = useMemo(() => choices(reviewAvailable === true), [reviewAvailable]);
 	const current = value ?? null;
@@ -212,26 +336,28 @@ export function BotPermissionPane({
 				{/* A dropdown, not a spread list (DS parity): label + control is
 				 * the whole hierarchy — the loose tier tints red, the selected
 				 * level's one-line consequence sits under the control. */}
-				<div className="bm-row bm-row--field" data-bot-permission-picker="" data-tone={selected?.tone}>
-					<BotChoicePicker
-						field="permission"
-						value={current ?? ""}
-						options={all
-							.filter(choice => choice.value !== null)
-							.map(
-								(choice): BotChoiceOption => ({
-									value: choice.value as string,
-									label: choice.label,
-								}),
-							)}
-						onChange={next => onChange(next === "" ? undefined : (next as BotPermission))}
-						inheritLabel={t("agents.botManagePermissionInherit")}
-						placeholder={t("agents.botManagePermissionInherit")}
-						searchPlaceholder={t("agents.botManagePermission")}
-						emptyLabel={t("agents.botManagePermission")}
-						ariaLabel={t("agents.botManagePermission")}
-						disabled={busy}
-					/>
+				<div className="bm-card">
+					<div className="bm-row bm-row--field" data-bot-permission-picker="" data-tone={selected?.tone}>
+						<BotChoicePicker
+							field="permission"
+							value={current ?? ""}
+							options={all
+								.filter(choice => choice.value !== null)
+								.map(
+									(choice): BotChoiceOption => ({
+										value: choice.value as string,
+										label: choice.label,
+									}),
+								)}
+							onChange={next => onChange(next === "" ? undefined : (next as BotPermission))}
+							inheritLabel={t("agents.botManagePermissionInherit")}
+							placeholder={t("agents.botManagePermissionInherit")}
+							searchPlaceholder={t("agents.botManagePermission")}
+							emptyLabel={t("agents.botManagePermission")}
+							ariaLabel={t("agents.botManagePermission")}
+							disabled={busy}
+						/>
+					</div>
 				</div>
 				{(() => {
 					if (!selected) return null;
@@ -251,49 +377,170 @@ export function BotPermissionPane({
 				{grants === null ? null : grants.length === 0 ? (
 					<p className="bm-empty">{t("agents.botManageApprovalGrantsEmpty")}</p>
 				) : (
-					<ul className="bm-audit-list">
-						{grants.map(grant => (
-							<li key={grant.dir} className="bm-audit-row" data-approval-grant={grant.dir}>
-								<span className="bm-audit-tool">{grant.dir}</span>
-								<button
-									type="button"
-									className="gui-btn gui-btn-quiet"
-									disabled={busy}
-									onClick={() => void revokeGrant(grant.dir)}
-								>
-									{t("agents.botManageApprovalGrantRevoke")}
-								</button>
-							</li>
-						))}
-					</ul>
+					<div className="bm-card">
+						<ul className="bm-audit-list">
+							{grants.map(grant => (
+								<li key={grant.dir} className="bm-audit-row" data-approval-grant={grant.dir}>
+									<span className="bm-audit-tool">{grant.dir}</span>
+									<button
+										type="button"
+										className="gui-btn gui-btn-quiet"
+										disabled={busy}
+										onClick={() => void revokeGrant(grant.dir)}
+									>
+										{t("agents.botManageApprovalGrantRevoke")}
+									</button>
+								</li>
+							))}
+						</ul>
+					</div>
 				)}
+			</section>
+
+			<section className="bm-section" data-global-approval-rules="">
+				<div className="bm-section-label">{t("agents.botManageGlobalRules")}</div>
+				<p className="bm-permission-hint">{t("agents.botManageGlobalRulesHint")}</p>
+				<div className="bm-card">
+					<form
+						className="bm-rules-add"
+						onSubmit={event => {
+							event.preventDefault();
+							void saveRule(ruleToolInput, rulePolicyInput).then(ok => {
+								if (ok) setRuleToolInput("");
+							});
+						}}
+					>
+						<input
+							type="text"
+							className="bm-rules-input"
+							value={ruleToolInput}
+							onChange={e => setRuleToolInput(e.target.value)}
+							placeholder={t("agents.botManageGlobalRulesPlaceholder")}
+							aria-label={t("agents.botManageGlobalRulesPlaceholder")}
+							disabled={busy || rulesBusy}
+							data-rule-tool-input=""
+						/>
+						<select
+							className="bm-rules-select"
+							value={rulePolicyInput}
+							onChange={e => setRulePolicyInput(e.target.value as GlobalRulePolicy)}
+							disabled={busy || rulesBusy}
+							data-rule-policy-input=""
+						>
+							<option value="deny">{t("agents.botManageGlobalRulesDeny")}</option>
+							<option value="prompt">{t("agents.botManageGlobalRulesPrompt")}</option>
+							<option value="allow">{t("agents.botManageGlobalRulesAllow")}</option>
+						</select>
+						<button
+							type="submit"
+							className="gui-btn gui-btn-quiet"
+							disabled={busy || rulesBusy || !ruleToolInput.trim()}
+							data-rule-add=""
+						>
+							{t("agents.botManageGlobalRulesAdd")}
+						</button>
+					</form>
+					{rulePreview ? (
+						<p
+							className="bm-rules-preview"
+							data-rule-preview=""
+							data-preview-policy={rulePreview.policy}
+							data-preview-source={rulePreview.source}
+						>
+							{t("agents.botManageGlobalRulesPreview", {
+								policy:
+									rulePreview.policy === "deny"
+										? t("agents.botManageGlobalRulesDeny")
+										: rulePreview.policy === "allow"
+											? t("agents.botManageGlobalRulesAllow")
+											: t("agents.botManageGlobalRulesPrompt"),
+								source:
+									rulePreview.source === "user"
+										? t("agents.botManageGlobalRulesSourceUser")
+										: rulePreview.source === "bot"
+											? t("agents.botManageGlobalRulesSourceBot")
+											: rulePreview.source === "tool"
+												? t("agents.botManageGlobalRulesSourceTool")
+												: t("agents.botManageGlobalRulesSourceMode"),
+							})}
+						</p>
+					) : null}
+					{rules && rules.length > 0 ? (
+						<ul className="bm-audit-list">
+							{rules.map(entry => (
+								<li
+									key={entry.tool}
+									className="bm-audit-row"
+									data-global-rule={entry.tool}
+									data-rule-policy={entry.policy}
+								>
+									<span className="bm-audit-tool">{entry.tool}</span>
+									<select
+										className="bm-rules-select"
+										value={entry.policy}
+										aria-label={entry.tool}
+										disabled={busy || rulesBusy}
+										onChange={e => void saveRule(entry.tool, e.target.value as GlobalRulePolicy)}
+									>
+										<option value="deny">{t("agents.botManageGlobalRulesDeny")}</option>
+										<option value="prompt">{t("agents.botManageGlobalRulesPrompt")}</option>
+										<option value="allow">{t("agents.botManageGlobalRulesAllow")}</option>
+									</select>
+									<button
+										type="button"
+										className="gui-btn gui-btn-quiet"
+										disabled={busy || rulesBusy}
+										data-rule-remove={entry.tool}
+										onClick={() => void removeRule(entry.tool)}
+									>
+										{t("agents.botManageGlobalRulesRemove")}
+									</button>
+								</li>
+							))}
+						</ul>
+					) : rules !== null ? (
+						<p className="bm-empty bm-rules-empty">{t("agents.botManageGlobalRulesEmpty")}</p>
+					) : null}
+				</div>
+				{rulesError ? (
+					<p className="bm-activity-error" role="alert" data-rules-error="">
+						{t("agents.botManageGlobalRulesError")}
+					</p>
+				) : null}
 			</section>
 
 			<section className="bm-section">
 				<div className="bm-section-label">{t("agents.botManagePermissionAudit")}</div>
 				{rows === null ? (
 					<p className="bm-empty">{t("agents.botManagePermissionAuditLoading")}</p>
+				) : failed ? (
+					<div className="bm-audit-error-row" role="alert" data-audit-error="">
+						<span className="bm-activity-error">{t("agents.botManagePermissionAuditError")}</span>
+						<button type="button" className="bm-activity-more" onClick={() => void load()}>
+							{t("agents.botActivityRetry")}
+						</button>
+					</div>
 				) : rows.length === 0 ? (
-					<p className="bm-empty">
-						{failed ? t("agents.botManagePermissionAuditEmpty") : t("agents.botManagePermissionAuditEmpty")}
-					</p>
+					<p className="bm-empty">{t("agents.botManagePermissionAuditEmpty")}</p>
 				) : (
-					<ul className="bm-audit-list">
-						{rows.map(row => (
-							<li key={row.id} className="bm-audit-row" data-outcome={row.outcome}>
-								<span className="bm-audit-tool">{row.tool}</span>
-								<span className="bm-audit-outcome">{outcomeLabel(row.outcome)}</span>
-								{row.riskLevel ? (
-									<span className="bm-audit-risk" data-risk={row.riskLevel}>
-										{row.riskLevel}
+					<div className="bm-card">
+						<ul className="bm-audit-list">
+							{rows.map(row => (
+								<li key={row.id} className="bm-audit-row" data-outcome={row.outcome}>
+									<span className="bm-audit-tool">{row.tool}</span>
+									<span className="bm-audit-outcome">{outcomeLabel(row.outcome)}</span>
+									{row.riskLevel ? (
+										<span className="bm-audit-risk" data-risk={row.riskLevel}>
+											{row.riskLevel}
+										</span>
+									) : null}
+									<span className="bm-audit-when" title={row.reason}>
+										{relativeTime(row.at, now)}
 									</span>
-								) : null}
-								<span className="bm-audit-when" title={row.reason}>
-									{relativeTime(row.at, now)}
-								</span>
-							</li>
-						))}
-					</ul>
+								</li>
+							))}
+						</ul>
+					</div>
 				)}
 			</section>
 		</div>

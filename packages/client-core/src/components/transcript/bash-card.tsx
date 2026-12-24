@@ -1,6 +1,7 @@
 import type { BashExecutionMessage } from "@musepi/pi-wire";
 import { type ReactNode, useMemo, useState } from "react";
 import { t } from "../../i18n/index.js";
+import { ShellCommand } from "./ShellCommand.js";
 
 /** Rows of output shown in the collapsed state; the rest folds behind a toggle. */
 const MAX_PREVIEW_ROWS = 12;
@@ -35,7 +36,9 @@ export function BashCard({ message }: { message: BashExecutionMessage }): ReactN
 				<span className="tr-bash-prompt" aria-hidden="true">
 					$
 				</span>
-				<code>{message.command}</code>
+				<code>
+					<ShellCommand command={message.command} />
+				</code>
 				{message.excludeFromContext && (
 					<span className="tr-bash-excluded">{t("composer.bashOutputExcludedContext")}</span>
 				)}

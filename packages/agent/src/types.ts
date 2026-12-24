@@ -769,6 +769,9 @@ export type ToolApprovalDecision =
 			 *  tool (e.g. `write` for an `xd://` device call) scope user allow/deny/
 			 *  prompt policies to the tool it dispatches into. */
 			policyKey?: string;
+			/** Safety ceiling: in non-yolo modes, user `allow` overrides and
+			 *  session-level "allow for session" cannot bypass per-call confirmation. */
+			onceOnly?: boolean;
 	  };
 export type ToolApproval = ToolApprovalDecision | ((args: unknown) => ToolApprovalDecision);
 

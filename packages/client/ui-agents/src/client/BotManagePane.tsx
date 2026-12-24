@@ -29,6 +29,7 @@ import type { ComputerControl } from "@musepi/client-core/src/lib/computer-contr
 import type { ComputerPlace } from "@musepi/client-core/src/lib/computer-place";
 import { currentFrame, findComputerTool } from "@musepi/client-core/src/lib/computer-viewer";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { openScheduledTaskNewForBot } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { BotLibraryPane } from "@musepi/client-ui-agents/src/client/BotLibraryPane";
 import { type ComputerTabId, ComputerWindow } from "@musepi/client-ui-agents/src/client/ComputerWindow";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
@@ -38,10 +39,11 @@ import {
 	MemoryDialog,
 	openMemorySummaryDialog,
 } from "@musepi/client-ui-conversation/src/client/MemoryDialog";
+import { Disclosure, IconSwap, Switch } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
 import { thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import { ChevronLeft, ChevronRight, Pencil, Settings } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Pencil, Settings } from "lucide-react";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BotAppearancePicker } from "./appearance";
 import { BotActivityPane } from "./BotActivityPane";
@@ -244,20 +246,51 @@ export function BotManagePane({
 	/** The computer page pushed over details (OMB: entry row on page one). */
 	const [computerOpen, setComputerOpen] = useState(false);
 	const [computerWindowTab, setComputerWindowTab] = useState<ComputerTabId>("home");
+	const [routinesRefreshNonce, setRoutinesRefreshNonce] = useState(0);
 	/** MCP authorization (loopback bot MCP): this bot's bearer token + the
 	 *  daemon endpoint, loaded per bot; rotation/revocation write through. */
 	const [mcpToken, setMcpToken] = useState<string | null>(null);
 	const [mcpEndpoint, setMcpEndpoint] = useState<string | null>(null);
 	const [mcpBusy, setMcpBusy] = useState(false);
+	const [mcpRevealed, setMcpRevealed] = useState(false);
+	const [mcpCopied, setMcpCopied] = useState(false);
 	/** Webhook inbound (loopback bot webhook): this bot's secret + inbound
 	 *  paths, masked until revealed; rotate/revoke write through. */
 	const [webhookSecret, setWebhookSecret] = useState<string | null>(null);
 	const [webhookBase, setWebhookBase] = useState<string | null>(null);
 	const [webhookBusy, setWebhookBusy] = useState(false);
 	const [webhookRevealed, setWebhookRevealed] = useState(false);
+	const [webhookCopied, setWebhookCopied] = useState(false);
+	const copyTimersRef = useRef<number[]>([]);
+	const flashCopied = useCallback((setter: (next: boolean) => void): void => {
+		setter(true);
+		const id = window.setTimeout(() => {
+			copyTimersRef.current = copyTimersRef.current.filter(t => t !== id);
+			setter(false);
+		}, 1800);
+		copyTimersRef.current.push(id);
+	}, []);
+	useEffect(() => {
+		return () => {
+			for (const id of copyTimersRef.current) window.clearTimeout(id);
+			copyTimersRef.current = [];
+		};
+	}, []);
+	useEffect(() => {
+		if (!rpc || typeof rpc.addEventListener !== "function") return;
+		return rpc.addEventListener(event => {
+			if (event.kind !== "global-event") return;
+			const type = (event.payload as { type?: unknown } | undefined)?.type;
+			if (type === "crons.changed") {
+				setRoutinesRefreshNonce(n => n + 1);
+			}
+		});
+	}, [rpc]);
 	useEffect(() => {
 		if (!rpc) return;
 		let alive = true;
+		setMcpRevealed(false);
+		setWebhookRevealed(false);
 		void rpc
 			.request<{ token: string | null }>("bot.mcpToken", { id: bot.id })
 			.then(res => {
@@ -906,33 +939,6 @@ export function BotManagePane({
 		</header>
 	);
 
-	/** Settings-page identity card with the real face (the shared pages fall
-	 *  back to a tinted disc on hosts without the orb kit). */
-	const settingsIdentity = (
-		<div className="bm-settings-id">
-			<AgentAvatar
-				state="listening"
-				pinnedMood={bot.defaultMood}
-				size={44}
-				seed={face.seed}
-				preset={face.preset}
-				style={face.style}
-				tint={tintColor}
-				ink={face.faceColor}
-				material={face.material}
-				photoSrc={photoSrc}
-			/>
-			<div className="bm-settings-id-copy">
-				<div className="bm-settings-id-name">{bot.name}</div>
-				<div className="bm-settings-id-sub">
-					{[bot.title?.trim(), bot.main === true ? t("agents.botsMain") : null]
-						.filter((part): part is string => Boolean(part))
-						.join(" · ")}
-				</div>
-			</div>
-		</div>
-	);
-
 	/** Permission on the first page (DS parity): the tiers and the decision
 	 *  history ride the details home instead of owning a tab. */
 	const permissionSection = (
@@ -972,207 +978,319 @@ export function BotManagePane({
 		</section>
 	);
 
-	/** MCP authorization entry: endpoint + this bot's bearer token, with
-	 *  rotate (转) and revoke (吊销) beside it. The token is shown because
-	 *  the person must paste it into their MCP client; it never leaves this
-	 *  machine by any other surface. */
-	const mcpSection = (
-		<section className="bm-section" data-bot-mcp="">
-			<div className="bm-section-label">{t("agents.botMcpSection")}</div>
-			<div className="bm-card gui-edge-glow">
-				{mcpEndpoint ? (
-					<div className="bm-row">
-						<span className="bm-row-label">{t("agents.botMcpEndpoint")}</span>
-						<span className="bm-row-value" data-bot-mcp-endpoint="">
-							{mcpEndpoint}
-						</span>
-					</div>
-				) : null}
-				{mcpToken ? (
-					<>
-						<div className="bm-row">
-							<span className="bm-row-label">{t("agents.botMcpToken")}</span>
-							<code className="bm-row-value" data-bot-mcp-token="">
-								{mcpToken}
-							</code>
-						</div>
-						<div className="flex gap-2 px-2.5 py-1.5">
-							<button
-								type="button"
-								className="gui-btn gui-btn--sm"
-								disabled={mcpBusy}
-								onClick={() => void navigator.clipboard?.writeText(mcpToken).catch(() => {})}
-							>
-								{t("agents.botMcpCopy")}
-							</button>
-							<button
-								type="button"
-								className="gui-btn gui-btn--sm"
-								disabled={!rpc || mcpBusy}
-								onClick={() => {
-									setMcpBusy(true);
-									void rpc
-										.request<{ token: string }>("bot.mcpTokenRotate", { id: bot.id })
-										.then(res => setMcpToken(res.token))
-										.catch(() => {})
-										.finally(() => setMcpBusy(false));
-								}}
-							>
-								{t("agents.botMcpRotate")}
-							</button>
-							<button
-								type="button"
-								className="gui-btn gui-btn--sm"
-								disabled={!rpc || mcpBusy}
-								onClick={() => {
-									setMcpBusy(true);
-									void rpc
-										.request("bot.mcpTokenRevoke", { id: bot.id })
-										.then(() => setMcpToken(null))
-										.catch(() => {})
-										.finally(() => setMcpBusy(false));
-								}}
-							>
-								{t("agents.botMcpRevoke")}
-							</button>
-						</div>
-					</>
-				) : (
-					<div className="flex gap-2 px-2.5 py-1.5">
-						<button
-							type="button"
-							className="gui-btn gui-btn--sm"
-							data-bot-mcp-issue=""
-							disabled={!rpc || mcpBusy}
-							onClick={() => {
-								setMcpBusy(true);
-								void rpc
-									.request<{ token: string }>("bot.mcpTokenRotate", { id: bot.id })
-									.then(res => setMcpToken(res.token))
-									.catch(() => {})
-									.finally(() => setMcpBusy(false));
-							}}
-						>
-							{t("agents.botMcpIssue")}
-						</button>
-					</div>
-				)}
-				<p className="px-2.5 py-1.5 text-[12px] text-[var(--color-text-faint)]">{t("agents.botMcpHint")}</p>
-			</div>
-		</section>
-	);
+	const enabledConnectorsCount = connectors?.filter(server => !(server.offForBots ?? []).includes(bot.id)).length ?? 0;
+	const integrationSummaryTags = [
+		connectors && connectors.length > 0 ? `${enabledConnectorsCount}/${connectors.length}` : null,
+		mcpToken ? "MCP" : null,
+		webhookSecret ? "Webhook" : null,
+	].filter((tag): tag is string => tag !== null);
 
-	/** Webhook inbound entry: endpoint paths (webhook + GitHub) and this
-	 *  bot's secret, masked until revealed (point then copy); generate /
-	 *  rotate / revoke write through the same RPCs. */
-	const webhookSection = (
-		<section className="bm-section" data-bot-webhook="">
-			<div className="bm-section-label">{t("agents.botWebhookSection")}</div>
-			<div className="bm-card gui-edge-glow">
-				{webhookBase ? (
+	/** Progressive-disclosure integrations card: folds per-bot Connectors, MCP
+	 *  loopback token, and inbound Webhook secret into one calm disclosure card
+	 *  (ImChannelsManager parity, zero nested bordered boxes). */
+	const integrationsSection = (
+		<section className="bm-section" data-bot-integrations="">
+			<Disclosure
+				className="bm-card bm-disclosure-card gui-edge-glow"
+				summaryClassName="bm-disclosure-summary"
+				summary={
 					<>
-						<div className="bm-row">
-							<span className="bm-row-label">{t("agents.botWebhookEndpoint")}</span>
-							<span className="bm-row-value" data-bot-webhook-endpoint="">
-								{webhookBase}/api/v1/bots/{bot.id}/webhook
+						<span className="bm-disclosure-title" data-bot-integrations-toggle="">
+							{t("agents.botIntegrationsSection")}
+						</span>
+						{integrationSummaryTags.length > 0 ? (
+							<span className="bm-disclosure-meta" data-bot-integrations-meta="">
+								{integrationSummaryTags.join(" · ")}
 							</span>
-						</div>
-						<div className="bm-row">
-							<span className="bm-row-label">{t("agents.botWebhookGithubEndpoint")}</span>
-							<span className="bm-row-value" data-bot-webhook-github-endpoint="">
-								{webhookBase}/api/v1/bots/{bot.id}/github
-							</span>
-						</div>
+						) : null}
+						<ChevronDown size={15} aria-hidden className="bm-disclosure-chev" />
 					</>
-				) : null}
-				{webhookSecret ? (
-					<>
-						<div className="bm-row">
-							<span className="bm-row-label">{t("agents.botWebhookSecret")}</span>
-							<code className="bm-row-value" data-bot-webhook-secret="">
-								{webhookRevealed ? webhookSecret : "••••••••••••"}
-							</code>
+				}
+			>
+				<div className="bm-disclosure-body">
+					{connectors && connectors.length > 0 ? (
+						<div className="bm-disclosure-group" data-bot-connectors="">
+							<div className="bm-disclosure-subhead">{t("agents.botConnectorsTitle")}</div>
+							{connectors.map(server => {
+								const off = (server.offForBots ?? []).includes(bot.id);
+								const label = server.name.replace(/^connector:/, "");
+								return (
+									<div
+										key={server.connectorId}
+										className="bm-row bm-row--static"
+										data-bot-connector={server.connectorId}
+									>
+										<span className="bm-row-label bm-disclosure-row-name" title={label}>
+											{label}
+										</span>
+										<Switch
+											checked={!off}
+											disabled={connectorBusyId === server.connectorId}
+											ariaLabel={label}
+											dataAttrs={{ "data-bot-connector-toggle": server.connectorId ?? "" }}
+											onChange={enabled => toggleConnector(server.connectorId!, !enabled)}
+										/>
+									</div>
+								);
+							})}
 						</div>
-						<div className="flex gap-2 px-2.5 py-1.5">
-							<button
-								type="button"
-								className="gui-btn gui-btn--sm"
-								data-bot-webhook-reveal=""
-								onClick={() => setWebhookRevealed(v => !v)}
-							>
-								{webhookRevealed ? t("agents.botWebhookHide") : t("agents.botWebhookReveal")}
-							</button>
-							<button
-								type="button"
-								className="gui-btn gui-btn--sm"
-								disabled={mcpBusy || webhookBusy}
-								onClick={() => void navigator.clipboard?.writeText(webhookSecret).catch(() => {})}
-							>
-								{t("agents.botMcpCopy")}
-							</button>
-							<button
-								type="button"
-								className="gui-btn gui-btn--sm"
-								disabled={!rpc || webhookBusy}
-								onClick={() => {
-									setWebhookBusy(true);
-									void rpc
-										.request<{ secret: string }>("bot.webhookSecretRotate", { id: bot.id })
-										.then(res => {
-											setWebhookSecret(res.secret);
-											setWebhookRevealed(true);
-										})
-										.catch(() => {})
-										.finally(() => setWebhookBusy(false));
-								}}
-							>
-								{t("agents.botMcpRotate")}
-							</button>
-							<button
-								type="button"
-								className="gui-btn gui-btn--sm"
-								disabled={!rpc || webhookBusy}
-								onClick={() => {
-									setWebhookBusy(true);
-									void rpc
-										.request("bot.webhookSecretRevoke", { id: bot.id })
-										.then(() => {
-											setWebhookSecret(null);
-											setWebhookRevealed(false);
-										})
-										.catch(() => {})
-										.finally(() => setWebhookBusy(false));
-								}}
-							>
-								{t("agents.botMcpRevoke")}
-							</button>
-						</div>
-					</>
-				) : (
-					<div className="flex gap-2 px-2.5 py-1.5">
-						<button
-							type="button"
-							className="gui-btn gui-btn--sm"
-							data-bot-webhook-issue=""
-							disabled={!rpc || webhookBusy}
-							onClick={() => {
-								setWebhookBusy(true);
-								void rpc
-									.request<{ secret: string }>("bot.webhookSecretRotate", { id: bot.id })
-									.then(res => {
-										setWebhookSecret(res.secret);
-										setWebhookRevealed(true);
-									})
-									.catch(() => {})
-									.finally(() => setWebhookBusy(false));
-							}}
-						>
-							{t("agents.botWebhookIssue")}
-						</button>
+					) : null}
+
+					<div className="bm-disclosure-group" data-bot-mcp="">
+						<div className="bm-disclosure-subhead">{t("agents.botMcpSection")}</div>
+						{mcpEndpoint ? (
+							<div className="bm-row bm-row--static">
+								<span className="bm-row-label">{t("agents.botMcpEndpoint")}</span>
+								<span className="bm-row-value" data-bot-mcp-endpoint="" title={mcpEndpoint}>
+									{mcpEndpoint}
+								</span>
+							</div>
+						) : null}
+						{mcpToken ? (
+							<>
+								<div className="bm-row bm-row--static">
+									<span className="bm-row-label">{t("agents.botMcpToken")}</span>
+									<code className="bm-row-value" data-bot-mcp-token="">
+										{mcpRevealed ? mcpToken : "••••••••••••"}
+									</code>
+								</div>
+								<div className="bm-disclosure-actions">
+									<button
+										type="button"
+										className="gui-btn gui-btn--sm"
+										data-bot-mcp-reveal=""
+										onClick={() => setMcpRevealed(v => !v)}
+									>
+										{mcpRevealed ? t("agents.botWebhookHide") : t("agents.botWebhookReveal")}
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn--sm"
+										data-bot-mcp-copy=""
+										disabled={mcpBusy}
+										onClick={() => {
+											void navigator.clipboard
+												?.writeText(mcpToken)
+												.then(() => flashCopied(setMcpCopied))
+												.catch(() => {});
+										}}
+									>
+										<IconSwap
+											swapped={mcpCopied}
+											primary={
+												<span className="bm-btn-inline">
+													<Copy size={12} aria-hidden />
+													<span>{t("agents.botMcpCopy")}</span>
+												</span>
+											}
+											secondary={
+												<span className="bm-btn-inline">
+													<Check size={12} aria-hidden />
+													<span>{t("agents.botMcpCopied")}</span>
+												</span>
+											}
+										/>
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn--sm"
+										disabled={!rpc || mcpBusy}
+										onClick={() => {
+											setMcpBusy(true);
+											void rpc
+												.request<{ token: string }>("bot.mcpTokenRotate", { id: bot.id })
+												.then(res => {
+													setMcpToken(res.token);
+													setMcpRevealed(true);
+												})
+												.catch(() => {})
+												.finally(() => setMcpBusy(false));
+										}}
+									>
+										{t("agents.botMcpRotate")}
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn--sm"
+										disabled={!rpc || mcpBusy}
+										onClick={() => {
+											setMcpBusy(true);
+											void rpc
+												.request("bot.mcpTokenRevoke", { id: bot.id })
+												.then(() => {
+													setMcpToken(null);
+													setMcpRevealed(false);
+												})
+												.catch(() => {})
+												.finally(() => setMcpBusy(false));
+										}}
+									>
+										{t("agents.botMcpRevoke")}
+									</button>
+								</div>
+							</>
+						) : (
+							<div className="bm-disclosure-actions">
+								<button
+									type="button"
+									className="gui-btn gui-btn--sm"
+									data-bot-mcp-issue=""
+									disabled={!rpc || mcpBusy}
+									onClick={() => {
+										setMcpBusy(true);
+										void rpc
+											.request<{ token: string }>("bot.mcpTokenRotate", { id: bot.id })
+											.then(res => {
+												setMcpToken(res.token);
+												setMcpRevealed(true);
+											})
+											.catch(() => {})
+											.finally(() => setMcpBusy(false));
+									}}
+								>
+									{t("agents.botMcpIssue")}
+								</button>
+							</div>
+						)}
+						<p className="bm-disclosure-hint">{t("agents.botMcpHint")}</p>
 					</div>
-				)}
-				<p className="px-2.5 py-1.5 text-[12px] text-[var(--color-text-faint)]">{t("agents.botWebhookHint")}</p>
-			</div>
+
+					<div className="bm-disclosure-group" data-bot-webhook="">
+						<div className="bm-disclosure-subhead">{t("agents.botWebhookSection")}</div>
+						{webhookBase ? (
+							<>
+								<div className="bm-row bm-row--static">
+									<span className="bm-row-label">{t("agents.botWebhookEndpoint")}</span>
+									<span
+										className="bm-row-value"
+										data-bot-webhook-endpoint=""
+										title={`${webhookBase}/api/v1/bots/${bot.id}/webhook`}
+									>
+										{webhookBase}/api/v1/bots/{bot.id}/webhook
+									</span>
+								</div>
+								<div className="bm-row bm-row--static">
+									<span className="bm-row-label">{t("agents.botWebhookGithubEndpoint")}</span>
+									<span
+										className="bm-row-value"
+										data-bot-webhook-github-endpoint=""
+										title={`${webhookBase}/api/v1/bots/${bot.id}/github`}
+									>
+										{webhookBase}/api/v1/bots/{bot.id}/github
+									</span>
+								</div>
+							</>
+						) : null}
+						{webhookSecret ? (
+							<>
+								<div className="bm-row bm-row--static">
+									<span className="bm-row-label">{t("agents.botWebhookSecret")}</span>
+									<code className="bm-row-value" data-bot-webhook-secret="">
+										{webhookRevealed ? webhookSecret : "••••••••••••"}
+									</code>
+								</div>
+								<div className="bm-disclosure-actions">
+									<button
+										type="button"
+										className="gui-btn gui-btn--sm"
+										data-bot-webhook-reveal=""
+										onClick={() => setWebhookRevealed(v => !v)}
+									>
+										{webhookRevealed ? t("agents.botWebhookHide") : t("agents.botWebhookReveal")}
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn--sm"
+										data-bot-webhook-copy=""
+										disabled={mcpBusy || webhookBusy}
+										onClick={() => {
+											void navigator.clipboard
+												?.writeText(webhookSecret)
+												.then(() => flashCopied(setWebhookCopied))
+												.catch(() => {});
+										}}
+									>
+										<IconSwap
+											swapped={webhookCopied}
+											primary={
+												<span className="bm-btn-inline">
+													<Copy size={12} aria-hidden />
+													<span>{t("agents.botMcpCopy")}</span>
+												</span>
+											}
+											secondary={
+												<span className="bm-btn-inline">
+													<Check size={12} aria-hidden />
+													<span>{t("agents.botMcpCopied")}</span>
+												</span>
+											}
+										/>
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn--sm"
+										disabled={!rpc || webhookBusy}
+										onClick={() => {
+											setWebhookBusy(true);
+											void rpc
+												.request<{ secret: string }>("bot.webhookSecretRotate", { id: bot.id })
+												.then(res => {
+													setWebhookSecret(res.secret);
+													setWebhookRevealed(true);
+												})
+												.catch(() => {})
+												.finally(() => setWebhookBusy(false));
+										}}
+									>
+										{t("agents.botMcpRotate")}
+									</button>
+									<button
+										type="button"
+										className="gui-btn gui-btn--sm"
+										disabled={!rpc || webhookBusy}
+										onClick={() => {
+											setWebhookBusy(true);
+											void rpc
+												.request("bot.webhookSecretRevoke", { id: bot.id })
+												.then(() => {
+													setWebhookSecret(null);
+													setWebhookRevealed(false);
+												})
+												.catch(() => {})
+												.finally(() => setWebhookBusy(false));
+										}}
+									>
+										{t("agents.botMcpRevoke")}
+									</button>
+								</div>
+							</>
+						) : (
+							<div className="bm-disclosure-actions">
+								<button
+									type="button"
+									className="gui-btn gui-btn--sm"
+									data-bot-webhook-issue=""
+									disabled={!rpc || webhookBusy}
+									onClick={() => {
+										setWebhookBusy(true);
+										void rpc
+											.request<{ secret: string }>("bot.webhookSecretRotate", { id: bot.id })
+											.then(res => {
+												setWebhookSecret(res.secret);
+												setWebhookRevealed(true);
+											})
+											.catch(() => {})
+											.finally(() => setWebhookBusy(false));
+									}}
+								>
+									{t("agents.botWebhookIssue")}
+								</button>
+							</div>
+						)}
+						<p className="bm-disclosure-hint">{t("agents.botWebhookHint")}</p>
+					</div>
+				</div>
+			</Disclosure>
 		</section>
 	);
 
@@ -1501,6 +1619,8 @@ export function BotManagePane({
 								onNavigate={setPage}
 								onSaved={next => onSaved?.(next as BotIdentity)}
 								onOpenKnowledge={onOpenKnowledge}
+								onNewRoutine={() => openScheduledTaskNewForBot(bot.id)}
+								routinesRefreshNonce={routinesRefreshNonce}
 								hideHero
 								onOpenMemorySummary={origin => {
 									memoryOriginRef.current = origin ?? null;
@@ -1508,41 +1628,12 @@ export function BotManagePane({
 								}}
 								permissionSection={permissionSection}
 								computerSection={computerSection}
-								mcpSection={mcpSection}
-								webhookSection={webhookSection}
-								settingsIdentity={settingsIdentity}
+								integrationsSection={integrationsSection}
 								modelField={modelField}
 								presetField={presetField}
 								workspaceField={workspaceField}
 							/>
 						</>
-					)}
-					{page.id === "home" && !computerOpen && connectors && connectors.length > 0 && (
-						<div className="mt-3 flex flex-col gap-1.5">
-							<div className="gui-group-label px-2">{t("agents.botConnectorsTitle")}</div>
-							{connectors.map(server => {
-								const off = (server.offForBots ?? []).includes(bot.id);
-								return (
-									<div
-										key={server.connectorId}
-										className="gui-knowledge-card flex items-center gap-2 px-2.5 py-1.5"
-									>
-										<span className="min-w-0 flex-1 truncate text-[12.5px]">
-											{server.name.replace(/^connector:/, "")}
-										</span>
-										<button
-											type="button"
-											className="gui-btn gui-btn--sm flex-shrink-0"
-											aria-pressed={!off}
-											disabled={connectorBusyId === server.connectorId}
-											onClick={() => toggleConnector(server.connectorId!, !off)}
-										>
-											{off ? t("agents.botConnectorDisabled") : t("agents.botConnectorEnabled")}
-										</button>
-									</div>
-								);
-							})}
-						</div>
 					)}
 				</div>
 			) : tab === "activity" ? (

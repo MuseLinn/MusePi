@@ -4,6 +4,7 @@ import { LSP_READONLY_ACTIONS } from "@musepi/pi-coding-agent/lsp";
 import {
 	type ApprovalMode,
 	formatApprovalPrompt,
+	previewApprovalPolicy,
 	requiresApproval,
 	resolveApproval,
 	truncateForPrompt,
@@ -448,5 +449,78 @@ describe("tool-owned dynamic approval declarations", () => {
 		expect(LSP_READONLY_ACTIONS.has("rename")).toBe(false);
 		expect(DEBUG_READONLY_ACTIONS.has("variables")).toBe(true);
 		expect(DEBUG_READONLY_ACTIONS.has("continue")).toBe(false);
+	});
+});
+
+describe("onceOnly safety ceiling and per-bot disabledTools", () => {
+	it("forces prompt and ignores global allow when onceOnly is true in non-yolo modes", () => {
+		const sensitive = tool("bash", { tier: "exec", onceOnly: true, reason: "Destructive command" });
+		for (const mode of ["always-ask", "write", "review"] as const) {
+			expect(resolveApproval(sensitive, {}, mode, { bash: "allow" })).toMatchObject({
+				policy: "prompt",
+				onceOnly: true,
+				override: true,
+				source: "tool",
+			});
+			expect(requiresApproval(sensitive, {}, mode, { bash: "allow" })).toEqual({
+				required: true,
+				reason: "Destructive command",
+				onceOnly: true,
+			});
+		}
+		// Global deny still blocks even when onceOnly is set
+		expect(resolveApproval(sensitive, {}, "write", { bash: "deny" })).toMatchObject({
+			policy: "deny",
+			source: "user",
+		});
+		expect(resolveApproval(sensitive, {}, "yolo", { bash: "deny" })).toMatchObject({
+			policy: "deny",
+			source: "user",
+		});
+	});
+
+	it("blocks per-bot disabledTools in all modes before user allow overrides", () => {
+		const subject = tool("bash", "exec");
+		for (const mode of ["always-ask", "write", "review", "yolo"] as const) {
+			expect(resolveApproval(subject, {}, mode, { bash: "allow" }, { disabledTools: ["bash"] })).toMatchObject({
+				policy: "deny",
+				source: "bot",
+				policyKey: "bash",
+			});
+		}
+		expect(() => requiresApproval(subject, {}, "yolo", { bash: "allow" }, { disabledTools: ["bash"] })).toThrow(
+			'Tool "bash" is disabled for this bot.',
+		);
+	});
+
+	it("previews effective tool policy identically via previewApprovalPolicy", () => {
+		expect(previewApprovalPolicy({ tool: "bash", mode: "yolo", userConfig: { bash: "deny" } })).toMatchObject({
+			policy: "deny",
+			source: "user",
+		});
+		expect(
+			previewApprovalPolicy({
+				tool: "bash",
+				mode: "write",
+				userConfig: { bash: "allow" },
+				onceOnly: true,
+			}),
+		).toMatchObject({
+			policy: "prompt",
+			onceOnly: true,
+			source: "tool",
+		});
+		expect(
+			previewApprovalPolicy({
+				tool: "write",
+				tier: "write",
+				mode: "always-ask",
+				userConfig: { write: "allow" },
+				disabledTools: ["write"],
+			}),
+		).toMatchObject({
+			policy: "deny",
+			source: "bot",
+		});
 	});
 });

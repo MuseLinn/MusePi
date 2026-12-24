@@ -1,5 +1,6 @@
 /** `bash` — shell command execution: prompt line with env prefix, badges, output tail. */
 import type { ReactNode } from "react";
+import { ShellCommand } from "../../components/transcript/ShellCommand";
 import { t } from "../../i18n/index.js";
 import { Badge, Badges, InvalidArg, ResultImages, ResultText, Row } from "../parts";
 import type { ToolRenderer, ToolRenderProps } from "../types";
@@ -85,7 +86,11 @@ function Body({ args, result, host }: ToolRenderProps): ReactNode {
 				<span className="tv-cmd-prompt">$</span>
 				<span className="tv-cmd-text">
 					{prefix && <span className="tv-cmd-env">{`${prefix} `}</span>}
-					{command ?? <InvalidArg what="command" />}
+					{command === null ? (
+						<InvalidArg what="command" />
+					) : (
+						<ShellCommand command={command} cwd={cwd ?? undefined} />
+					)}
 				</span>
 			</div>
 			<Badges

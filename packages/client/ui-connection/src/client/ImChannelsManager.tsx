@@ -605,6 +605,11 @@ export function ImChannelsManager({
 	}, []);
 	const viewRef = useRef<ManagerView>(null);
 	viewRef.current = view;
+	const channelsRef = useRef<ChannelInfo[] | null>(null);
+	channelsRef.current = channels;
+	/** Unauthenticated WeChat QR draft started by SetupView; cleaned up via
+	 *  channels.unlink if the user leaves before scanning (Feishu QR parity). */
+	const wechatSetupDraftRef = useRef<{ kind: string; connected: boolean } | null>(null);
 	const lastOverviewPairingRef = useRef<PairingRequest[]>([]);
 	const lastDetailPairingRef = useRef<PairingRequest[]>([]);
 	const lastPairedIdsRef = useRef<string[]>([]);
@@ -717,11 +722,30 @@ export function ImChannelsManager({
 		}
 	}, [rpc]);
 
+	// Cancel any in-flight unauthenticated WeChat QR draft when leaving setup or unmounting.
+	const cancelWechatDraft = useCallback(async (): Promise<void> => {
+		const draft = wechatSetupDraftRef.current;
+		wechatSetupDraftRef.current = null;
+		if (!draft || draft.connected || !rpc) return;
+		const live = channelsRef.current?.find(c => c.kind === draft.kind);
+		if (live?.state === "connected") return;
+		await rpc.request("channels.unlink", { kind: draft.kind }).catch(() => {});
+		await refresh();
+	}, [rpc, refresh]);
+
 	useEffect(() => {
 		return () => {
 			const id = feishuRegIdRef.current;
 			if (rpc && id) {
 				void rpc.request("channels.feishu.registerCancel", { id }).catch(() => {});
+			}
+			const draft = wechatSetupDraftRef.current;
+			wechatSetupDraftRef.current = null;
+			if (rpc && draft && !draft.connected) {
+				const live = channelsRef.current?.find(c => c.kind === draft.kind);
+				if (live?.state !== "connected") {
+					void rpc.request("channels.unlink", { kind: draft.kind }).catch(() => {});
+				}
 			}
 		};
 	}, [rpc]);
@@ -823,6 +847,11 @@ export function ImChannelsManager({
 						...(labelDraft.trim() ? { label: labelDraft.trim() } : {}),
 						start: true,
 					});
+					if (viewRef.current?.mode !== "setup" || viewRef.current.platform !== "wechat") {
+						await rpc.request("channels.unlink", { kind: created.id }).catch(() => {});
+						return;
+					}
+					wechatSetupDraftRef.current = { kind: created.id, connected: false };
 					setSetupWechatId(created.id);
 				} catch (err) {
 					setActionError(err instanceof Error ? err.message : String(err));
@@ -834,6 +863,10 @@ export function ImChannelsManager({
 		}
 		if (existingWechat && existingWechat.state === "off") {
 			wechatAutoStartedRef.current = true;
+			const isFreshDraft = !hasSavedConfig(existingWechat);
+			if (isFreshDraft) {
+				wechatSetupDraftRef.current = { kind: existingWechat.kind, connected: false };
+			}
 			setSetupWechatId(existingWechat.kind);
 			void (async () => {
 				setActionError(null);
@@ -843,7 +876,12 @@ export function ImChannelsManager({
 						...(effectiveBotId ? { botId: effectiveBotId } : {}),
 						...(labelDraft.trim() ? { label: labelDraft.trim() } : {}),
 					});
+					if (isFreshDraft && (viewRef.current?.mode !== "setup" || viewRef.current.platform !== "wechat")) {
+						wechatSetupDraftRef.current = null;
+						await rpc.request("channels.unlink", { kind: existingWechat.kind }).catch(() => {});
+					}
 				} catch (err) {
+					if (isFreshDraft) wechatSetupDraftRef.current = null;
 					setActionError(err instanceof Error ? err.message : String(err));
 				} finally {
 					await refresh();
@@ -860,12 +898,16 @@ export function ImChannelsManager({
 		Boolean(channels?.some(c => c.kind === activeWechatSetupId && c.state === "connected"));
 	useEffect(() => {
 		if (!wechatSetupConnected) return;
+		if (wechatSetupDraftRef.current?.kind === activeWechatSetupId) {
+			wechatSetupDraftRef.current = { kind: activeWechatSetupId, connected: true };
+		}
 		const reduceMotion =
 			typeof window !== "undefined" &&
 			typeof window.matchMedia === "function" &&
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const timer = window.setTimeout(
 			() => {
+				wechatSetupDraftRef.current = null;
 				setJustQrConnectedKind(activeWechatSetupId);
 				setNavDir("forward");
 				setView({ mode: "detail", kind: activeWechatSetupId });
@@ -877,6 +919,7 @@ export function ImChannelsManager({
 
 	const goBack = (): void => {
 		void cancelFeishuReg();
+		void cancelWechatDraft();
 		setActionError(null);
 		setConfigDraft({});
 		setLabelDraft("");
@@ -904,6 +947,7 @@ export function ImChannelsManager({
 
 	const openDetail = (kind: string): void => {
 		void cancelFeishuReg();
+		void cancelWechatDraft();
 		setActionError(null);
 		setConfigDraft({});
 		setPinDraft("");
@@ -919,7 +963,8 @@ export function ImChannelsManager({
 		const botPatch = effectiveBotId ? { botId: effectiveBotId } : {};
 		const trimmedLabel = labelDraft.trim();
 		const labelPatch = trimmedLabel ? { label: trimmedLabel } : {};
-		const shouldCreateNew = view?.mode === "setup" && Boolean(view.createNew);
+		const existingDraft = wechatSetupDraftRef.current?.kind === kind;
+		const shouldCreateNew = view?.mode === "setup" && Boolean(view.createNew) && !existingDraft;
 		try {
 			let targetId = kind;
 			if (shouldCreateNew) {
@@ -935,6 +980,7 @@ export function ImChannelsManager({
 				await rpc.request("channels.configure", { kind, config: configDraft, ...botPatch, ...labelPatch });
 				await rpc.request("channels.start", { kind, ...botPatch, ...labelPatch });
 			}
+			if (existingDraft) wechatSetupDraftRef.current = null;
 			setConfigDraft({});
 			setLabelDraft("");
 			await refresh();
@@ -1004,12 +1050,15 @@ export function ImChannelsManager({
 		}
 	};
 
-	const unlinkChannel = async (kind: string): Promise<void> => {
+	const unlinkChannel = async (kind: string, skipConfirm = false): Promise<void> => {
 		if (!rpc || busy) return;
-		const ok = await confirm(t("settings.unlinkChannelConfirm"), t("settings.unlink"), { destructive: true });
-		if (!ok) return;
+		if (!skipConfirm) {
+			const ok = await confirm(t("settings.unlinkChannelConfirm"), t("settings.unlink"), { destructive: true });
+			if (!ok) return;
+		}
 		setBusy(true);
 		try {
+			if (wechatSetupDraftRef.current?.kind === kind) wechatSetupDraftRef.current = null;
 			await rpc.request("channels.unlink", { kind });
 			await refresh();
 			setNavDir("back");
@@ -1021,14 +1070,14 @@ export function ImChannelsManager({
 		}
 	};
 
-	const submitWechatPin = async (): Promise<void> => {
+	const submitWechatPin = async (targetKind = activeWechatSetupId): Promise<void> => {
 		const code = pinDraft.trim();
 		if (!rpc || !code || busy) return;
 		setBusy(true);
 		setActionError(null);
 		try {
 			await rpc.request("channels.configure", {
-				kind: "wechat",
+				kind: targetKind,
 				config: { verifyCode: code },
 				...(effectiveBotId ? { botId: effectiveBotId } : {}),
 			});
@@ -1306,7 +1355,7 @@ export function ImChannelsManager({
 							type="button"
 							className="gui-btn gui-btn-primary gui-btn-sm"
 							disabled={busy || !pinDraft.trim()}
-							onClick={() => void submitWechatPin()}
+							onClick={() => void submitWechatPin(wechat?.kind ?? activeWechatSetupId)}
 						>
 							{t("settings.imWechatPinSubmit")}
 						</button>
@@ -1326,6 +1375,10 @@ export function ImChannelsManager({
 		const basePlatform = platformOfChannel(channel);
 		const label = accountDisplayName(channel, plugins);
 		const on = channel.state === "connected" || channel.state === "connecting" || channel.state === "waiting_scan";
+		const isUnauthenticatedWechat =
+			basePlatform === "wechat" &&
+			channel.state === "waiting_scan" &&
+			!(typeof channel.config?.token === "string" && channel.config.token.trim().length > 0);
 		const ownedHere = fixedBotId ? channel.botId === fixedBotId : false;
 		const ownedElsewhere = fixedBotId ? Boolean(channel.botId && channel.botId !== fixedBotId) : false;
 		const fields = channelFieldsFor(basePlatform);
@@ -1437,7 +1490,11 @@ export function ImChannelsManager({
 										</button>
 									) : (
 										<span className="gui-im-static-val">
-											{ownedHere ? t("agents.botChannelBoundHere") : (fixedBotName ?? fixedBotId)}
+											{isUnauthenticatedWechat
+												? t("settings.imPendingScanBind")
+												: ownedHere
+													? t("agents.botChannelBoundHere")
+													: (fixedBotName ?? fixedBotId)}
 										</span>
 									)}
 								</div>
@@ -1592,11 +1649,14 @@ export function ImChannelsManager({
 						<button
 							type="button"
 							className="gui-im-danger-row"
+							data-im-channel-remove={isUnauthenticatedWechat ? "cancel" : "unlink"}
 							disabled={busy}
-							onClick={() => void unlinkChannel(channel.kind)}
+							onClick={() => void unlinkChannel(channel.kind, isUnauthenticatedWechat)}
 						>
-							<Icon name="delete-bin" className="h-3.5 w-3.5" />
-							<span>{t("settings.imRemoveChannel")}</span>
+							<Icon name={isUnauthenticatedWechat ? "close" : "delete-bin"} className="h-3.5 w-3.5" />
+							<span>
+								{isUnauthenticatedWechat ? t("settings.imCancelConnect") : t("settings.imRemoveChannel")}
+							</span>
 						</button>
 					</div>
 				</div>
@@ -1937,7 +1997,7 @@ export function ImChannelsManager({
 										type="button"
 										className="gui-btn gui-btn-primary gui-btn-sm"
 										disabled={busy}
-										onClick={() => void saveAndConnect("wechat")}
+										onClick={() => void saveAndConnect(activeWechatSetupId)}
 									>
 										{busy ? t("settings.connecting") : t("settings.saveStart")}
 									</button>

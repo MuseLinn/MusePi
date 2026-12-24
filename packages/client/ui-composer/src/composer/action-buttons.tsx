@@ -397,23 +397,19 @@ function MatrixLoader({ className }: { className?: string }): ReactNode {
 	);
 }
 
-/** 三合一 send control: idle renders the
- *  plain send button; while the agent works the SAME button becomes the live
- *  state display — a capsule with the dot-matrix bloom + a morphing label
- *  ("工作中" at rest, "停止" on hover/focus). Click aborts the turn at once.
- *
- *  While the agent works AND the draft has content, a SECOND button appears
- *  beside it: queueing the message for after the turn instead of steering the
- *  running one. The capability already existed (settings.busyEnter chooses
- *  between steering and queueing on Enter) but was invisible — a user who did
- *  not know the setting could not discover it, and a message that steers the
- *  agent mid-turn is not always what someone typing during a long run wants.
- *  The two actions sit side by side. */
+/** 四合一 send control:
+ *  - working → live agent state pill (dot-matrix bloom + morphing label
+ *    "工作中" ↔ "停止"), plus Queue button beside it when the draft has content.
+ *  - idle + empty + `onToggleVoiceMode` → live voice conversation button
+ *    (replaces the dead disabled Send button in the primary slot).
+ *  - idle + content (or no voice handler) → standard Send button. */
 export function SendOrStopButton({
 	canSend,
 	busy,
 	working,
 	hasContent,
+	voiceMode,
+	onToggleVoiceMode,
 	onPress,
 	onStop,
 	onQueue,
@@ -423,6 +419,10 @@ export function SendOrStopButton({
 	working: boolean;
 	/** Whether the draft holds anything to send. */
 	hasContent: boolean;
+	/** Whether live voice conversation is currently active. */
+	voiceMode?: boolean;
+	/** Toggles live voice conversation when the draft is empty. */
+	onToggleVoiceMode?(): void;
 	onPress(): void;
 	onStop(): void;
 	/** Queue the draft for after the current turn. */
@@ -432,6 +432,22 @@ export function SendOrStopButton({
 	// a rolling text transition instead of a hard visibility toggle.
 	const [interacting, setInteracting] = useState(false);
 	if (!working) {
+		if (!hasContent && onToggleVoiceMode) {
+			const label = t("agents.voiceMode");
+			return (
+				<button
+					type="button"
+					className={`gui-composer-send gui-composer-send--voice${voiceMode ? " gui-composer-send--voice-on" : ""}`}
+					onClick={onToggleVoiceMode}
+					aria-pressed={voiceMode === true}
+					data-voice-mode={voiceMode ? "on" : undefined}
+					title={label}
+					aria-label={label}
+				>
+					<AudioLines size={15} aria-hidden />
+				</button>
+			);
+		}
 		return (
 			<button
 				type="button"

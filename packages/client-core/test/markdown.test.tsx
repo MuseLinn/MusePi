@@ -240,7 +240,9 @@ describe("Transcript mermaid", () => {
 describe("Transcript local paths", () => {
 	it("renders local-path links as clickable spans, web links stay anchors", () => {
 		const html = renderMarkdown("[open](/Users/me/x.ts) and [site](https://x.com)");
-		expect(html).toContain('<span class="tr-path" data-open-path="/Users/me/x.ts">open</span>');
+		expect(html).toContain(
+			'<span class="tr-path" data-open-path="/Users/me/x.ts" data-file-kind="ts" data-file-icon="ts">open</span>',
+		);
 		expect(html).toContain('<a href="https://x.com"');
 	});
 

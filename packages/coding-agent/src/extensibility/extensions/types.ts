@@ -256,6 +256,9 @@ export interface ExtensionUIDialogOptions {
 		riskLevel?: "low" | "medium" | "high" | "critical" | null;
 		model?: string;
 	};
+	/** When true, the approval card must only allow one-time approval (no
+	 *  session-wide "allow for session" or persistent folder "always allow"). */
+	onceOnly?: boolean;
 	/** Invoked when the UI times out while waiting for a selection/input */
 	onTimeout?: () => void;
 	/** Invoked when the UI-managed timeout countdown starts */

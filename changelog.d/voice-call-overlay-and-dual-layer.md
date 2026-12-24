@@ -1,0 +1,5 @@
+---
+category: feat
+---
+- **双层实时语音通话与输入框空草稿语音/发送复用**: 工作台与 Bot/群聊模式均接入统一 `voiceCall.*` 服务（优先使用实时全双工对话并将代码/工具操作异步委派给后端会话，不可用时自动回退至通用 STT + 摘要播报 + TTS 回合模式）；输入框为空时主按钮自动切换为语音对话入口，通话中在输入框上方展示可折叠的实时字幕浮层，挂断后在对话流写入开始/结束分割线与可展开的语音转写摘要卡；同时去掉 `TS`/`JS`/`CSS`/`MD` 文件图标的实心底框、修复可点击文件胶囊细描边一致性，并恢复普通反引号行内代码为标准 Markdown 渲染。
+  - EN: Two-layer live voice calls and shared voice/send composer slot: Workbench, Bot, and Group modes now share the unified `voiceCall.*` service (preferring realtime full-duplex conversation with asynchronous backend delegation and falling back seamlessly to universal STT + condensed spoken summary + TTS turn mode). Empty drafts swap the primary composer button to the voice call trigger, active calls show a collapsible floating live-caption overlay above the composer, and ended calls persist start/stop dividers plus an expandable transcript summary card. File type badges also replace heavy solid boxes on `TS`/`JS`/`CSS`/`MD` with balanced boxless/outline icons, restore consistent hairline borders on clickable file pills, and keep ordinary backtick inline code as plain Markdown.

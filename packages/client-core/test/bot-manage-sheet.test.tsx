@@ -348,10 +348,10 @@ describe("bot manage routines", () => {
 				id: "routine-1",
 				enabled: false,
 			});
-			// The reply's task list replaces the row, so the control now offers resume.
-			expect(document.querySelector("[data-routine-action='toggle']")?.textContent).toContain(
-				t("agents.groupRoutinesResume"),
-			);
+			// The reply's task list replaces the row, so the switch now reflects paused and offers resume.
+			const toggle = document.querySelector("[data-routine-action='toggle']");
+			expect(toggle?.getAttribute("aria-checked")).toBe("false");
+			expect(toggle?.getAttribute("aria-label")).toBe(t("agents.groupRoutinesResume"));
 		} finally {
 			await act(async () => root.unmount());
 			host.remove();

@@ -31,6 +31,12 @@ function hapticTap(): void {
 }
 
 import {
+	VOICE_CALL_EVENT_CUSTOM_TYPE,
+	VOICE_CALL_SUMMARY_CUSTOM_TYPE,
+	type VoiceCallEventDetails,
+	type VoiceCallSummaryDetails,
+} from "@musepi/pi-wire";
+import {
 	type CSSProperties,
 	createContext,
 	Fragment,
@@ -141,6 +147,7 @@ import { collectTurnFiles, type TurnFileChange } from "./turn-files.js";
 import { collectTurnPresented, mergePresentedFiles, presentedEntryFiles } from "./turn-presented.js";
 import { collectTurnSources, type TurnSources } from "./turn-sources.js";
 import { buildTurnTrace, type TurnTrace } from "./turn-trace";
+import { VoiceCallEventDivider, VoiceCallSummaryCard } from "./VoiceCallCard";
 
 export {
 	isBranchFormingEntry,
@@ -1884,6 +1891,20 @@ function renderCustomMessage({
 		return (
 			<Row kind="custom" gutter="" title={timestamp}>
 				<TtsrBlock rules={rules} />
+			</Row>
+		);
+	}
+	if (customType === VOICE_CALL_EVENT_CUSTOM_TYPE && details && typeof details === "object") {
+		return (
+			<Row kind="custom" gutter="" title={timestamp}>
+				<VoiceCallEventDivider details={details as VoiceCallEventDetails} />
+			</Row>
+		);
+	}
+	if (customType === VOICE_CALL_SUMMARY_CUSTOM_TYPE && details && typeof details === "object") {
+		return (
+			<Row kind="custom" gutter="" title={timestamp}>
+				<VoiceCallSummaryCard details={details as VoiceCallSummaryDetails} />
 			</Row>
 		);
 	}

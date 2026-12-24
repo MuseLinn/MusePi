@@ -483,6 +483,7 @@ import { TerminalService, type TerminalServiceDeps } from "./services/terminal-s
 import { UiThemeService } from "./services/ui-theme-service";
 import { type UsageLedgerParams, UsageService } from "./services/usage-service";
 import { ViewStoreService } from "./services/view-store-service";
+import { VoiceCallService } from "./services/voice-call-service";
 import { VoiceService } from "./services/voice-service";
 import { WidgetService } from "./services/widget-service";
 import {
@@ -1145,6 +1146,7 @@ export class DaemonServer {
 				get: sessionId => this.#host.get(sessionId),
 				allSessions: () => this.#host.allSessions(),
 				ledger: () => this.#host.approvalLedger(),
+				settings: () => this.#settingsForRpc(),
 			}),
 		);
 		this.#services.register(
@@ -1598,6 +1600,14 @@ export class DaemonServer {
 		// results ride the same global event channel as every other broadcast.
 		this.#services.register(
 			new VoiceService({
+				broadcast: payload => this.#services.get<EventService>("events").broadcast(payload),
+			}),
+		);
+		// Two-layer live voice calls (Workbench + Bot + Group): realtime Talker
+		// with universal STT/TTS turn fallback and post-call summary cards.
+		this.#services.register(
+			new VoiceCallService({
+				host: this.#host,
 				broadcast: payload => this.#services.get<EventService>("events").broadcast(payload),
 			}),
 		);
@@ -2347,7 +2357,13 @@ export class DaemonServer {
 					...(origin.senderId ? { senderId: origin.senderId } : {}),
 				} satisfies MessageDisplayContext)
 			: undefined;
-		await live.agentSession.sendUserMessage(content, displayContext ? { displayContext } : undefined);
+		const priorOrigin = live.approvalOrigin;
+		if (origin) live.approvalOrigin = "channel";
+		try {
+			await live.agentSession.sendUserMessage(content, displayContext ? { displayContext } : undefined);
+		} finally {
+			if (origin) live.approvalOrigin = priorOrigin;
+		}
 	}
 
 	/** Refresh the session's intent summary after a turn ends. Fire-and-forget:
@@ -7153,6 +7169,30 @@ export class DaemonServer {
 			case "voice.frontendStreamCancel": {
 				return this.#services.get<VoiceService>("voice").frontendStreamCancel(params);
 			}
+			case "voiceCall.start": {
+				return this.#services.get<VoiceCallService>("voiceCall").startCall(params);
+			}
+			case "voiceCall.status": {
+				return this.#services.get<VoiceCallService>("voiceCall").status(params);
+			}
+			case "voiceCall.setMute": {
+				return this.#services.get<VoiceCallService>("voiceCall").setMute(params);
+			}
+			case "voiceCall.setSpeakerMute": {
+				return this.#services.get<VoiceCallService>("voiceCall").setSpeakerMute(params);
+			}
+			case "voiceCall.appendTranscript": {
+				return this.#services.get<VoiceCallService>("voiceCall").appendTranscript(params);
+			}
+			case "voiceCall.summarizeSpoken": {
+				return this.#services.get<VoiceCallService>("voiceCall").summarizeSpoken(params);
+			}
+			case "voiceCall.end": {
+				return this.#services.get<VoiceCallService>("voiceCall").endCall(params);
+			}
+			case "voiceCall.rate": {
+				return this.#services.get<VoiceCallService>("voiceCall").rate(params);
+			}
 			case "stt.modelStatus": {
 				// 实现归 SpeechService（语音模型下载/识别/合成语义不变）。
 				return this.#services.get<SpeechService>("speech").sttModelStatus(params ?? {});
@@ -8668,6 +8708,30 @@ export class DaemonServer {
 			}
 			case "approval.summary": {
 				return this.#services.get<ApprovalService>("approvals").summary((params ?? {}) as { sessionId: string });
+			}
+			case "approval.rules.list": {
+				return await this.#services.get<ApprovalService>("approvals").listRules();
+			}
+			case "approval.rules.set": {
+				return await this.#services
+					.get<ApprovalService>("approvals")
+					.setRule((params ?? {}) as { tool: string; policy: "allow" | "deny" | "prompt" });
+			}
+			case "approval.rules.remove": {
+				return await this.#services
+					.get<ApprovalService>("approvals")
+					.removeRule((params ?? {}) as { tool: string });
+			}
+			case "approval.rules.preview": {
+				return await this.#services.get<ApprovalService>("approvals").previewRule(
+					(params ?? {}) as {
+						tool: string;
+						tier?: "read" | "write" | "exec";
+						mode?: "always-ask" | "write" | "review" | "yolo";
+						disabledTools?: string[];
+						onceOnly?: boolean;
+					},
+				);
 			}
 			case "secret.status": {
 				return this.#services.get<SecretService>("secrets").status();
