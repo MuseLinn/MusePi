@@ -146,24 +146,28 @@ function rowFor(scope: HTMLElement, label: string): HTMLElement {
 }
 
 describe("media providers page", () => {
-	it("groups by kind with a count and no duplicate headline copy", async () => {
+	it("merges dual-capability providers into one card and groups active before catalog", async () => {
 		const scope = await mount();
+		// Agnes appears in both image and video entries in the RPC fixture — it must merge into one card.
+		const agnesRows = [...scope.querySelectorAll('.gui-media-provider[data-media-provider="agnes"]')];
+		expect(agnesRows).toHaveLength(1);
+		expect(agnesRows[0]?.querySelectorAll(".gui-media-cap-badge")).toHaveLength(2);
+		expect(agnesRows[0]?.querySelectorAll("[data-media-model-kind]")).toHaveLength(2);
+
 		const groups = [...scope.querySelectorAll(".gui-media-group")].map(g => ({
-			title: g.querySelector(".gui-media-group-title")?.textContent,
+			kind: g.getAttribute("data-media-group"),
 			count: g.querySelector(".gui-media-group-count")?.textContent,
 		}));
 		expect(groups).toEqual([
-			{ title: t("settings.imageGenerationProviders"), count: "7" },
-			{ title: t("settings.videoGenerationProviders"), count: "1" },
+			{ kind: "active", count: "1" },
+			{ kind: "catalog", count: "6" },
 		]);
 		expect(scope.querySelectorAll(".gui-settings-section")).toHaveLength(0);
 	});
 
-	it("puts configured providers first", async () => {
+	it("puts configured providers first in the active section", async () => {
 		const scope = await mount();
-		const imageGroup = scope.querySelector<HTMLElement>(".gui-media-group");
-		if (!imageGroup) throw new Error("image group missing");
-		const rows = [...imageGroup.querySelectorAll(".gui-media-provider")];
+		const rows = [...scope.querySelectorAll(".gui-media-provider")];
 		const configured = rows.map(r => r.classList.contains("gui-media-provider--on"));
 		expect(configured[0]).toBe(true);
 		expect(configured.slice(1).every(on => !on)).toBe(true);

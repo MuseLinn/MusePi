@@ -12,6 +12,7 @@ import {
 import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 import { ModelSelector } from "@musepi/client-ui-composer/src/composer/ModelSelector";
 import {
+	Button,
 	DialogFrame,
 	GuiSelect,
 	HeightMorph,
@@ -932,18 +933,18 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 						<Icon name="git-branch" className="h-3 w-3" />
 						<span>{t("general.fallbackChain")}</span>
 						<span className="gui-role-fallback-count">{chain.length}</span>
-						<button
-							type="button"
-							className="gui-btn gui-role-chain-add"
+						<Button
+							size="xs"
+							className="gui-role-chain-add"
+							leadingIcon={editingFallback ? "close" : "add"}
 							title={editingFallback ? t("settings.cancel") : t("general.addFallback")}
 							aria-label={editingFallback ? t("settings.cancel") : t("general.addFallback")}
 							onClick={() => {
 								setFallbackEditor(editingFallback ? null : role);
 							}}
 						>
-							<Icon name={editingFallback ? "close" : "add"} className="h-3 w-3" />
-							<span>{editingFallback ? t("settings.cancel") : t("general.addFallback")}</span>
-						</button>
+							{editingFallback ? t("settings.cancel") : t("general.addFallback")}
+						</Button>
 					</div>
 					{chain.length > 0 && (
 						<ol className="gui-role-fallback-list">
@@ -1087,15 +1088,16 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 												);
 											}}
 										/>
-										<button
-											type="button"
-											className="gui-btn gui-btn--icon gui-role-fallback-remove"
+										<Button
+											variant="ghost"
+											size="icon"
+											className="gui-role-fallback-remove"
 											title={t("general.removeFallback")}
 											aria-label={t("general.removeFallback")}
 											onClick={() => persistChain(chain.filter((_, idx) => idx !== i))}
 										>
 											<Icon name="close" className="h-3 w-3" />
-										</button>
+										</Button>
 									</li>
 								);
 							})}
@@ -1119,9 +1121,11 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 				</div>
 				{removable && (
 					<div className="gui-role-actions gui-role-actions--pin">
-						<button
-							type="button"
-							className="gui-btn gui-role-remove"
+						<Button
+							variant="ghost"
+							size="xs"
+							className="gui-role-remove"
+							leadingIcon="delete-bin"
 							title={t("general.removeRole")}
 							aria-label={t("general.removeRole")}
 							onClick={() => {
@@ -1130,9 +1134,8 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 								apply(next);
 							}}
 						>
-							<Icon name="delete-bin" className="h-3.5 w-3.5" />
-							<span>{t("general.removeRole")}</span>
-						</button>
+							{t("general.removeRole")}
+						</Button>
 					</div>
 				)}
 			</div>
@@ -1294,28 +1297,27 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 				{!p.registered && (p.canLogin || p.canImport) && (
 					<div className="gui-model-provider-actions">
 						{p.canLogin && (
-							<button
-								type="button"
-								className="gui-btn gui-btn-approve"
+							<Button
+								variant="primary"
+								size="sm"
+								leadingIcon="arrow-right-s"
 								disabled={!known?.available || pendingLogins.includes(known?.loginId ?? p.provider)}
 								onClick={() => void onLogin(known?.loginId ?? p.provider)}
 							>
-								<Icon name="arrow-right-s" className="h-3.5 w-3.5" />
 								{t("settings.login")}
-							</button>
+							</Button>
 						)}
 						{p.canImport && (
-							<button
-								type="button"
-								className="gui-btn"
+							<Button
+								size="sm"
+								leadingIcon="key"
 								onClick={() => {
 									setApiKeyTarget(p.provider);
 									setApiKeyValue("");
 								}}
 							>
-								<Icon name="key" className="h-3.5 w-3.5" />
 								{t("general.importApiKey")}
-							</button>
+							</Button>
 						)}
 					</div>
 				)}
@@ -1380,13 +1382,9 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 											}
 										}}
 									/>
-									<button
-										type="button"
-										className="gui-btn gui-btn-approve"
-										onClick={() => void onSubmitInput(inputValue)}
-									>
+									<Button variant="primary" size="sm" onClick={() => void onSubmitInput(inputValue)}>
 										{t("settings.submit2")}
-									</button>
+									</Button>
 								</div>
 							</>
 						) : pendingLogins.includes(s.providerId) ? (
@@ -1415,18 +1413,18 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 								</button>
 							)}
 							<span className="gui-provider-flow-footer-actions">
-								<button type="button" className="gui-btn" onClick={() => void onCancelLogin()}>
+								<Button size="sm" onClick={() => void onCancelLogin()}>
 									{t("settings.cancel")}
-								</button>
+								</Button>
 								{s.url && (
-									<button
-										type="button"
-										className="gui-btn gui-btn-primary"
+									<Button
+										variant="primary"
+										size="sm"
+										leadingIcon="external-link"
 										onClick={() => void openExternalUrl(s.launchUrl ?? s.url!)}
 									>
-										<Icon name="external-link" className="h-3.5 w-3.5" />
 										{t("transcript.openLoginPage")}
-									</button>
+									</Button>
 								)}
 							</span>
 						</div>
@@ -1473,17 +1471,17 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 						)}
 						<div className="gui-provider-flow-footer">
 							<span className="gui-provider-flow-footer-actions">
-								<button type="button" className="gui-btn" onClick={() => setApiKeyTarget(null)}>
+								<Button size="sm" onClick={() => setApiKeyTarget(null)}>
 									{t("settings.cancel")}
-								</button>
-								<button
-									type="button"
-									className="gui-btn gui-btn-approve"
+								</Button>
+								<Button
+									variant="primary"
+									size="sm"
 									disabled={!apiKeyValue.trim()}
 									onClick={() => void submitApiKey()}
 								>
 									{t("general.import")}
-								</button>
+								</Button>
 							</span>
 						</div>
 					</div>
@@ -1824,15 +1822,15 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																					</s>
 																				)}
 																			{entry.path.startsWith("modelRoles.") ? (
-																				<button
-																					type="button"
-																					className="gui-btn gui-btn--icon"
+																				<Button
+																					variant="ghost"
+																					size="icon"
 																					title={t("general.deleteOverride")}
 																					aria-label={t("general.deleteOverride")}
 																					onClick={() => deleteProjectOverride(entry.path)}
 																				>
 																					<Icon name="delete-bin" className="h-3.5 w-3.5" />
-																				</button>
+																				</Button>
 																			) : (
 																				<span
 																					className="text-[11px] text-[var(--color-text-faint)]"
@@ -1984,9 +1982,10 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																</div>
 																{active ? (
 																	<div className="relative shrink-0">
-																		<button
-																			type="button"
-																			className="gui-btn gui-btn-stop"
+																		<Button
+																			variant="danger"
+																			size="xs"
+																			trailingIcon="arrow-down-s"
 																			ref={el => {
 																				if (el) cardMenuAnchors.current.set(p.id, el);
 																				else cardMenuAnchors.current.delete(p.id);
@@ -1997,8 +1996,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																			}
 																		>
 																			{t("settings.logout")}
-																			<Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />
-																		</button>
+																		</Button>
 																		<MenuPopup
 																			open={credsMenu === p.id}
 																			className="gui-creds-menu"
@@ -2024,9 +2022,9 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																							</div>
 																						)}
 																					</div>
-																					<button
-																						type="button"
-																						className="gui-btn gui-btn--icon"
+																					<Button
+																						variant="ghost"
+																						size="icon"
 																						title={t("general.editCredentialNote")}
 																						aria-label={t("general.editCredentialNote")}
 																						onClick={() =>
@@ -2034,16 +2032,16 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																						}
 																					>
 																						<Icon name="pencil" className="h-3 w-3" />
-																					</button>
-																					<button
-																						type="button"
-																						className="gui-btn gui-btn--icon"
+																					</Button>
+																					<Button
+																						variant="ghost"
+																						size="icon"
 																						title={t("general.removeCredential")}
 																						aria-label={t("general.removeCredential")}
 																						onClick={() => void logoutCredential(p.id, c.id)}
 																					>
 																						<Icon name="delete-bin" className="h-3 w-3" />
-																					</button>
+																					</Button>
 																				</div>
 																			))}
 																			<div className="gui-creds-menu-sep" />
@@ -2106,9 +2104,9 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																	</div>
 																) : p.canLogin || p.canImport ? (
 																	<div className="relative shrink-0">
-																		<button
-																			type="button"
-																			className="gui-btn gui-btn--icon"
+																		<Button
+																			variant="ghost"
+																			size="icon"
 																			ref={el => {
 																				if (el) cardMenuAnchors.current.set(`actions-${p.id}`, el);
 																				else cardMenuAnchors.current.delete(`actions-${p.id}`);
@@ -2121,7 +2119,7 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																			}
 																		>
 																			<Icon name="more" className="h-3.5 w-3.5" />
-																		</button>
+																		</Button>
 																		<MenuPopup
 																			open={actionsMenu === p.id}
 																			className="gui-creds-menu"

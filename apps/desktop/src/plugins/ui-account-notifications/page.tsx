@@ -34,7 +34,7 @@ import {
 	soundFor,
 	volumePref,
 } from "@musepi/client-core/src/lib/sfx";
-import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
+import { Button, GuiSelect, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { SoundName } from "cuelume";
 import {
@@ -362,11 +362,26 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 							{/* The button does not change size or label; the glyph inside it
 							 * morphs through the delivery states (morphicons), which is the
 							 * feedback — the notification itself is what says "sent". */}
-							<button
-								type="button"
-								className="gui-btn"
+							<Button
 								disabled={testing}
 								aria-busy={testing}
+								leadingIcon={
+									<MorphIcon
+										icon={
+											testing
+												? LoaderCircleIconData
+												: testResult && !testResult.ok
+													? TriangleAlertIconData
+													: testResult
+														? CircleCheckIconData
+														: BellIconData
+										}
+										size={14}
+										spring="snappy"
+										reducedMotion="user"
+										className={testing ? "gui-spin" : undefined}
+									/>
+								}
 								onClick={async () => {
 									setTesting(true);
 									setTestResult(null);
@@ -382,23 +397,8 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 									}
 								}}
 							>
-								<MorphIcon
-									icon={
-										testing
-											? LoaderCircleIconData
-											: testResult && !testResult.ok
-												? TriangleAlertIconData
-												: testResult
-													? CircleCheckIconData
-													: BellIconData
-									}
-									size={14}
-									spring="snappy"
-									reducedMotion="user"
-									className={testing ? "gui-spin" : undefined}
-								/>
 								{t("settings.sendTestNotification")}
-							</button>
+							</Button>
 						</div>
 					</Reveal>
 				</div>
@@ -429,11 +429,11 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 								<div className="gui-settings-row-label">{t("settings.notificationTemplates")}</div>
 								<div className="gui-settings-row-desc">{t("settings.templateVariables")}</div>
 							</div>
-							<button type="button" className="gui-btn" onClick={() => setTemplatesOpen(open => !open)}>
+							<Button onClick={() => setTemplatesOpen(open => !open)}>
 								{templatesOpen
 									? t("settings.hideNotificationTemplates")
 									: t("settings.editNotificationTemplates")}
-							</button>
+							</Button>
 						</div>
 					</div>
 					<Reveal open={templatesOpen}>

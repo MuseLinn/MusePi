@@ -11,7 +11,7 @@ import {
 	writeUserAvatarMode,
 } from "@musepi/client-core/src/lib/user-avatar";
 import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
-import { Disclosure, GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { Button, Disclosure, GuiSelect, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import {
 	Eye as EyeIconData,
@@ -606,14 +606,9 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 									}}
 								/>
 							)}
-							<button
-								type="button"
-								className="gui-btn"
-								disabled={authLoading}
-								onClick={() => void disableAuth()}
-							>
+							<Button disabled={authLoading} onClick={() => void disableAuth()}>
 								{t("general.disconnectAllGithub")}
-							</button>
+							</Button>
 						</div>
 					</div>
 				) : (
@@ -650,16 +645,15 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								<DeviceCode code={lastFlowRef.current.userCode} />
 							</div>
 							<div className="gui-github-flow-actions">
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary"
+								<Button
+									variant="primary"
+									leadingIcon="external-link"
 									onClick={() =>
 										lastFlowRef.current && void openExternalUrl(lastFlowRef.current.verificationUri)
 									}
 								>
-									<Icon name="external-link" className="h-3.5 w-3.5" />
 									{t("general.openGithub")}
-								</button>
+								</Button>
 								<button type="button" className="gui-link" onClick={stopFlow}>
 									{t("settings.cancel")}
 								</button>
@@ -674,10 +668,9 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				{flowError && <div className="mt-2 text-[12.5px] text-[var(--color-danger)]">{flowError}</div>}
 				{!auth?.authenticated && !flow && (
 					<div className="mt-2 flex justify-center">
-						<button type="button" className="gui-btn" disabled={authLoading} onClick={() => void startFlow()}>
-							<Icon name="add" className="h-3.5 w-3.5" />
+						<Button leadingIcon="add" disabled={authLoading} onClick={() => void startFlow()}>
 							{t("general.addAccount")}
-						</button>
+						</Button>
 					</div>
 				)}
 			</div>
@@ -732,36 +725,34 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								</div>
 								<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
 									{!account.active && (
-										<button
-											type="button"
-											className="gui-btn"
+										<Button
+											size="sm"
 											data-git-account-set-active={account.id}
 											disabled={accountBusy !== null}
 											onClick={() => void setActiveAccount(account.id)}
 										>
 											{t("general.setActiveGitAccount")}
-										</button>
+										</Button>
 									)}
 									{account.login && (
-										<button
-											type="button"
-											className="gui-btn"
+										<Button
+											size="sm"
 											data-git-account-use-identity={account.id}
 											disabled={accountBusy !== null}
 											onClick={() => addIdentityFromAccount(account)}
 										>
 											{t("general.useGithubIdentity")}
-										</button>
+										</Button>
 									)}
-									<button
-										type="button"
-										className="gui-btn"
+									<Button
+										variant="danger"
+										size="sm"
 										data-git-account-remove={account.id}
 										disabled={accountBusy !== null}
 										onClick={() => void removeAccount(account.id)}
 									>
 										{t("general.removeGitAccount")}
-									</button>
+									</Button>
 								</div>
 							</div>
 						))
@@ -889,15 +880,14 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 												</div>
 											</div>
 											<div className="flex shrink-0 items-center justify-end gap-1.5">
-												<button
-													type="button"
-													className="gui-btn"
+												<Button
+													size="sm"
 													data-git-repo-binding-clear={binding.key}
 													disabled={bindingBusy}
 													onClick={() => void clearRepositoryBinding(binding.key)}
 												>
 													{t("general.gitRepoBindingClear")}
-												</button>
+												</Button>
 											</div>
 										</div>
 									);
@@ -934,15 +924,14 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 										}
 									/>
 								</div>
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary"
+								<Button
+									variant="primary"
 									data-git-repo-binding-set=""
 									disabled={bindingBusy || bindingRepo.trim().length === 0 || !bindingAccountId}
 									onClick={() => void bindRepository()}
 								>
 									{bindingBusy ? t("settings.loading") : t("general.gitRepoBindingSet")}
-								</button>
+								</Button>
 							</div>
 							{bindingError && (
 								<div className="mt-2 text-[12.5px] text-[var(--color-danger)]" role="alert">
@@ -987,10 +976,9 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						<div className="gui-settings-section-title">{t("general.identities")}</div>
 						<div className="gui-settings-section-desc">{t("general.identitiesDescription")}</div>
 					</div>
-					<button type="button" className="gui-btn shrink-0 whitespace-nowrap" onClick={() => void addIdentity()}>
-						<Icon name="add" className="h-3.5 w-3.5" />
+					<Button leadingIcon="add" onClick={() => void addIdentity()}>
 						{t("general.newIdentity")}
-					</button>
+					</Button>
 				</div>
 				<div className="gui-settings-group-card">
 					{identityError && (

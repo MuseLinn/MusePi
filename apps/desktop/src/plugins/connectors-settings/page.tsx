@@ -14,7 +14,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, SearchField, t, useLocale } from "@musepi/client-core";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
-import { DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
+import { Button, DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
 import { McpServersSection } from "@musepi/client-ui-settings-form/src/client/mcp-servers";
 import { useMcpOAuth } from "@musepi/client-ui-settings-form/src/client/use-mcp-oauth";
 import { Copy, CornerDownLeft } from "lucide-react";
@@ -818,13 +818,13 @@ ${connector.category ?? ""}`.toLowerCase();
 				</button>
 				<div className="gui-connector-action">
 					{connector.enabled ? (
-						<button type="button" className="gui-btn" onClick={() => openDetail(connector)}>
+						<Button size="sm" onClick={() => openDetail(connector)}>
 							{t("settings.connectorsManage")}
-						</button>
+						</Button>
 					) : (
-						<button type="button" className="gui-btn" disabled={busy} onClick={() => void connect(connector)}>
+						<Button size="sm" disabled={busy} onClick={() => void connect(connector)}>
 							{busy ? t("settings.connectorsStatusConnecting") : t("settings.connectorsConnect")}
-						</button>
+						</Button>
 					)}
 				</div>
 			</div>
@@ -855,14 +855,9 @@ ${connector.category ?? ""}`.toLowerCase();
 			});
 		};
 		const probeButton = probeable ? (
-			<button
-				type="button"
-				className="gui-btn"
-				disabled={probeState?.pending}
-				onClick={() => void testConnection(connector)}
-			>
+			<Button disabled={probeState?.pending} onClick={() => void testConnection(connector)}>
 				{probeState?.pending ? t("settings.testing") : t("Test connection")}
-			</button>
+			</Button>
 		) : null;
 		return (
 			<div className="gui-connector-detail">
@@ -883,42 +878,28 @@ ${connector.category ?? ""}`.toLowerCase();
 							{categoryLabel(connector.category ?? "")} · {description}
 						</div>
 					</div>
-					<button type="button" className="gui-btn" onClick={closeDetail}>
-						{t("settings.close")}
-					</button>
+					<Button onClick={closeDetail}>{t("settings.close")}</Button>
 				</div>
 				<div className="gui-connector-detail-body">
 					<div className="gui-connector-detail-actions">
 						{flow?.kind === "waiting" ? (
 							<>
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary"
+								<Button
+									variant="primary"
 									onClick={() => void openExternalUrl(flow.authorizationUrl).catch(() => {})}
 								>
 									{t("settings.mcpOpenAuthorization")}
-								</button>
-								<button
-									type="button"
-									className="gui-btn"
-									onClick={() => void cancel(`connector:${connector.id}`, flow.flowId)}
-								>
+								</Button>
+								<Button onClick={() => void cancel(`connector:${connector.id}`, flow.flowId)}>
 									{t("settings.cancel")}
-								</button>
+								</Button>
 							</>
 						) : connector.enabled ? (
 							<>
-								<button
-									type="button"
-									className="gui-btn"
-									disabled={isPending}
-									onClick={() => void disconnect(connector)}
-								>
+								<Button disabled={isPending} onClick={() => void disconnect(connector)}>
 									{t("settings.connectorsDisconnect")}
-								</button>
-								<button
-									type="button"
-									className="gui-btn"
+								</Button>
+								<Button
 									aria-pressed={connector.readOnly}
 									disabled={isPending}
 									onClick={() => void setReadOnly(connector, !connector.readOnly)}
@@ -926,29 +907,19 @@ ${connector.category ?? ""}`.toLowerCase();
 									{connector.readOnly
 										? t("settings.connectorsReadOnlyOn")
 										: t("settings.connectorsReadOnlyOff")}
-								</button>
+								</Button>
 								{probeButton}
 							</>
 						) : (
 							<>
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary"
-									disabled={isPending}
-									onClick={() => void connect(connector)}
-								>
+								<Button variant="primary" disabled={isPending} onClick={() => void connect(connector)}>
 									{t("settings.connectorsConnect")}
-								</button>
+								</Button>
 								{probeButton}
 								{connector.tokenSchema?.personalAccessToken && (
-									<button
-										type="button"
-										className="gui-btn"
-										aria-expanded={alternativesOpen}
-										onClick={() => setAlternativesOpen(open => !open)}
-									>
+									<Button aria-expanded={alternativesOpen} onClick={() => setAlternativesOpen(open => !open)}>
 										{t("settings.connectorsOtherSignIn")}
-									</button>
+									</Button>
 								)}
 							</>
 						)}
@@ -960,9 +931,8 @@ ${connector.category ?? ""}`.toLowerCase();
 					)}
 					{alternativesOpen && connector.tokenSchema?.personalAccessToken && !connector.enabled && (
 						<div className="gui-connector-detail-block">
-							<button
-								type="button"
-								className="gui-btn self-start"
+							<Button
+								className="self-start"
 								disabled={isPending}
 								onClick={() => {
 									setTokenTarget(connector.id);
@@ -970,7 +940,7 @@ ${connector.category ?? ""}`.toLowerCase();
 								}}
 							>
 								{t("settings.connectorsPatButton")}
-							</button>
+							</Button>
 							<div className="text-[11.5px] text-[var(--color-text-muted)]">
 								{t("settings.connectorsPatHint")}
 							</div>
@@ -999,13 +969,9 @@ ${connector.category ?? ""}`.toLowerCase();
 							</div>
 							{cliFlow.url && (
 								<>
-									<button
-										type="button"
-										className="gui-btn"
-										onClick={() => void openExternalUrl(cliFlow.url!).catch(() => {})}
-									>
+									<Button onClick={() => void openExternalUrl(cliFlow.url!).catch(() => {})}>
 										{t("settings.mcpOpenAuthorization")}
-									</button>
+									</Button>
 									<code className="break-all text-[11px] text-[var(--color-text-muted)]">{cliFlow.url}</code>
 								</>
 							)}
@@ -1019,9 +985,7 @@ ${connector.category ?? ""}`.toLowerCase();
 								<span className="text-[11.5px] text-[var(--color-text-muted)]">
 									{t("settings.connectorsCliAuthWaiting")}
 								</span>
-								<button type="button" className="gui-btn" onClick={() => void cancelCli()}>
-									{t("settings.cancel")}
-								</button>
+								<Button onClick={() => void cancelCli()}>{t("settings.cancel")}</Button>
 							</div>
 						</div>
 					)}
@@ -1047,71 +1011,48 @@ ${connector.category ?? ""}`.toLowerCase();
 							</div>
 							{accountLink?.connectorId === connector.id && (
 								<div className="flex flex-wrap items-center gap-2">
-									<button
-										type="button"
-										className="gui-btn"
-										onClick={() => void openExternalUrl(accountLink.url).catch(() => {})}
-									>
+									<Button onClick={() => void openExternalUrl(accountLink.url).catch(() => {})}>
 										{t("settings.mcpOpenAuthorization")}
-									</button>
+									</Button>
 									<code className="break-all text-[11px] text-[var(--color-text-muted)]">
 										{accountLink.url}
 									</code>
-									<button type="button" className="gui-btn" onClick={() => setAccountLink(null)}>
-										{t("settings.cancel")}
-									</button>
+									<Button onClick={() => setAccountLink(null)}>{t("settings.cancel")}</Button>
 								</div>
 							)}
 							<div className="flex flex-wrap items-center gap-1.5">
 								{connector.cliAccount.state === "unprepared" && (
-									<button
-										type="button"
-										className="gui-btn gui-btn-primary"
+									<Button
+										variant="primary"
 										disabled={isPending}
 										onClick={() => void cliAccountOp(connector, "prepare")}
 									>
 										{t("settings.connectorsCliAccountPrepare")}
-									</button>
+									</Button>
 								)}
 								{connector.cliAccount.state !== "unprepared" && connector.cliAccount.state !== "connected" && (
-									<button
-										type="button"
-										className="gui-btn gui-btn-primary"
+									<Button
+										variant="primary"
 										disabled={isPending}
 										onClick={() => void cliAccountOp(connector, "signIn")}
 									>
 										{t("settings.connectorsCliAccountSignIn")}
-									</button>
+									</Button>
 								)}
 								{connector.cliAccount.state !== "unprepared" && (
-									<button
-										type="button"
-										className="gui-btn"
-										disabled={isPending}
-										onClick={() => void cliAccountOp(connector, "link")}
-									>
+									<Button disabled={isPending} onClick={() => void cliAccountOp(connector, "link")}>
 										{t("settings.connectorsCliAccountLink")}
-									</button>
+									</Button>
 								)}
 								{connector.cliAccount.state !== "unprepared" && (
-									<button
-										type="button"
-										className="gui-btn"
-										disabled={isPending}
-										onClick={() => void cliAccountOp(connector, "check")}
-									>
+									<Button disabled={isPending} onClick={() => void cliAccountOp(connector, "check")}>
 										{t("settings.connectorsCliAccountCheck")}
-									</button>
+									</Button>
 								)}
 								{connector.cliAccount.state === "connected" && (
-									<button
-										type="button"
-										className="gui-btn"
-										disabled={isPending}
-										onClick={() => void cliAccountOp(connector, "signOut")}
-									>
+									<Button disabled={isPending} onClick={() => void cliAccountOp(connector, "signOut")}>
 										{t("settings.connectorsCliAccountSignOut")}
-									</button>
+									</Button>
 								)}
 							</div>
 						</div>
@@ -1158,9 +1099,8 @@ ${connector.category ?? ""}`.toLowerCase();
 								</div>
 							)}
 							<div className="flex items-center gap-1.5 pt-1">
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary"
+								<Button
+									variant="primary"
 									disabled={pending === connector.id}
 									onClick={() => {
 										setApprovalTarget(null);
@@ -1170,10 +1110,8 @@ ${connector.category ?? ""}`.toLowerCase();
 									}}
 								>
 									{t("settings.connectorsApprovalConnect")}
-								</button>
-								<button type="button" className="gui-btn" onClick={() => setApprovalTarget(null)}>
-									{t("settings.cancel")}
-								</button>
+								</Button>
+								<Button onClick={() => setApprovalTarget(null)}>{t("settings.cancel")}</Button>
 							</div>
 						</div>
 					)}
@@ -1205,9 +1143,10 @@ ${connector.category ?? ""}`.toLowerCase();
 										}
 									/>
 									{connector.tokenSchema.personalAccessToken.docUrl && (
-										<button
-											type="button"
-											className="gui-btn-ghost mt-1 text-[12px]"
+										<Button
+											variant="ghost"
+											size="sm"
+											className="mt-1"
 											onClick={() =>
 												void openExternalUrl(connector.tokenSchema!.personalAccessToken!.docUrl!).catch(
 													() => {},
@@ -1215,7 +1154,7 @@ ${connector.category ?? ""}`.toLowerCase();
 											}
 										>
 											{t("settings.connectorsPatWhere")}
-										</button>
+										</Button>
 									)}
 								</label>
 							)}
@@ -1244,24 +1183,21 @@ ${connector.category ?? ""}`.toLowerCase();
 								</label>
 							))}
 							<div className="flex items-center gap-1.5">
-								<button
-									type="button"
-									className="gui-btn gui-btn-primary"
+								<Button
+									variant="primary"
 									disabled={pending === connector.id}
 									onClick={() => void saveToken(connector)}
 								>
 									{t("settings.connectorsTokenSave")}
-								</button>
-								<button
-									type="button"
-									className="gui-btn"
+								</Button>
+								<Button
 									onClick={() => {
 										setTokenTarget(null);
 										setTokenValues({});
 									}}
 								>
 									{t("settings.cancel")}
-								</button>
+								</Button>
 							</div>
 						</div>
 					)}
@@ -1303,13 +1239,14 @@ ${connector.category ?? ""}`.toLowerCase();
 						</div>
 					) : null}
 					{connector.docsUrl && (
-						<button
-							type="button"
-							className="gui-btn-ghost self-start text-[12px]"
+						<Button
+							variant="ghost"
+							size="sm"
+							className="self-start"
 							onClick={() => void openExternalUrl(connector.docsUrl!).catch(() => {})}
 						>
 							{t("settings.connectorsDocs")}
-						</button>
+						</Button>
 					)}
 				</div>
 			</div>
@@ -1349,19 +1286,15 @@ ${connector.category ?? ""}`.toLowerCase();
 					placeholder={t("settings.connectorsSearch")}
 					ariaLabel={t("settings.connectorsSearch")}
 				/>
-				<button
+				<Button
 					ref={importButtonRef}
-					type="button"
-					className="gui-btn"
 					onClick={event => {
 						morphSurfaceFrom(event.currentTarget, "connector-import", () => setImportOpen(true));
 					}}
 				>
 					{t("settings.connectorsImport")}
-				</button>
-				<button type="button" className="gui-btn" onClick={() => void refresh()}>
-					{t("settings.connectorsRefresh")}
-				</button>
+				</Button>
+				<Button onClick={() => void refresh()}>{t("settings.connectorsRefresh")}</Button>
 			</div>
 
 			{categories.length > 1 && (
@@ -1427,13 +1360,9 @@ ${connector.category ?? ""}`.toLowerCase();
 								<h3 className="gui-settings-section-title">{categoryLabel(group.key)}</h3>
 								<div className="gui-connector-grid">{rows.map(renderRow)}</div>
 								{preview && group.items.length > CONNECTOR_GROUP_PREVIEW && (
-									<button
-										type="button"
-										className="gui-btn-ghost mt-1 text-[12px]"
-										onClick={() => setCategory(group.key)}
-									>
+									<Button variant="ghost" size="sm" className="mt-1" onClick={() => setCategory(group.key)}>
 										{t("settings.connectorsViewAll", { count: String(group.items.length) })}
-									</button>
+									</Button>
 								)}
 							</div>
 						);

@@ -9,7 +9,7 @@ import {
 	writeBrowserShowFullUrl,
 } from "@musepi/client-core/src/lib/browser-preferences";
 import { getHostState, subscribeHost } from "@musepi/client-core/src/lib/managed-browser-host";
-import { GuiSelect } from "@musepi/client-ui-primitives";
+import { Button, GuiSelect } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { CSSProperties, ReactNode } from "react";
 
@@ -402,9 +402,8 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 											onChange={e => setDownloadDir(e.target.value)}
 											onBlur={() => setValue("browser.download.dir", downloadDir.trim())}
 										/>
-										<button
-											type="button"
-											className="gui-btn gui-btn--small"
+										<Button
+											size="xs"
 											onClick={() => {
 												void pickDirectory().then(dir => {
 													if (!dir) return;
@@ -414,7 +413,7 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 											}}
 										>
 											{t("settings.browserDownloadDirChoose")}
-										</button>
+										</Button>
 									</div>
 								</div>
 							</div>
@@ -584,9 +583,8 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								<div className="gui-settings-row-label">{t("tools.clearBrowserCache")}</div>
 								<div className="gui-settings-row-desc">{t("tools.clearBrowserCacheDescription")}</div>
 							</div>
-							<button
-								type="button"
-								className="gui-btn gui-btn--small"
+							<Button
+								size="xs"
 								disabled={clearing}
 								onClick={() => {
 									if (!rpc || clearing) return;
@@ -595,16 +593,16 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								}}
 							>
 								{clearing ? "…" : t("tools.clearCache")}
-							</button>
+							</Button>
 						</div>
 						<div className="gui-settings-row">
 							<div>
 								<div className="gui-settings-row-label">{t("tools.clearAllBrowserData")}</div>
 								<div className="gui-settings-row-desc">{t("tools.clearAllBrowserDataDescription")}</div>
 							</div>
-							<button
-								type="button"
-								className="gui-btn gui-btn--small gui-btn--danger"
+							<Button
+								variant="danger"
+								size="xs"
 								disabled={clearing}
 								onClick={() => {
 									if (!rpc || clearing) return;
@@ -613,7 +611,7 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								}}
 							>
 								{clearing ? "…" : t("tools.clearAll")}
-							</button>
+							</Button>
 						</div>
 					</div>
 				</div>

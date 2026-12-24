@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented } from "@musepi/client-core";
-import { GuiSelect, Icon, InspectorCard, Reveal } from "@musepi/client-ui-primitives";
+import { Button, GuiSelect, Icon, InspectorCard, Reveal } from "@musepi/client-ui-primitives";
 import { Disclosure } from "@musepi/client-ui-primitives/src/client/Disclosure";
 import {
 	Eye as EyeIconData,
@@ -332,26 +332,22 @@ export function GithubRunnerCard({ rpc, projectRoot, gitRemote, tr }: GithubRunn
 							}
 						/>
 						{identityMode === "app" && (
-							<button
-								type="button"
-								className="gui-btn"
+							<Button
+								leadingIcon="external-link"
 								onClick={() =>
 									void openExternalUrl(`https://github.com/apps/${appSlug.trim() || DEFAULT_APP_SLUG}`)
 								}
 							>
-								<Icon name="external-link" className="h-3.5 w-3.5" />
-								<span>{tr("ghOpenApp")}</span>
-							</button>
+								{tr("ghOpenApp")}
+							</Button>
 						)}
 						{status.slug && (
-							<button
-								type="button"
-								className="gui-btn"
+							<Button
+								leadingIcon="external-link"
 								onClick={() => void openExternalUrl(`https://github.com/${status.slug}/actions`)}
 							>
-								<Icon name="external-link" className="h-3.5 w-3.5" />
-								<span>{tr("ghOpenActions")}</span>
-							</button>
+								{tr("ghOpenActions")}
+							</Button>
 						)}
 					</div>
 

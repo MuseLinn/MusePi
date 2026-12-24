@@ -2417,12 +2417,16 @@ function AppInner(): ReactNode {
 				settingsTimerRef.current = null;
 				setLeavingView(null);
 				setSettingsSection(target);
-				setSettingsRow({
-					section: target ?? "bots",
-					key: rowKey ?? "",
-					nonce: Date.now(),
-					...(group ? { group } : {}),
-				});
+				if (target && (rowKey || group)) {
+					setSettingsRow({
+						section: target,
+						key: rowKey ?? "",
+						nonce: Date.now(),
+						...(group ? { group } : {}),
+					});
+				} else {
+					setSettingsRow(null);
+				}
 				setSettingsOpen(true);
 				setContributedDestinationId(current => committedContributedDestination({ startedWith, current }));
 			}, 150);

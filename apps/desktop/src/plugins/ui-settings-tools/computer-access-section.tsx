@@ -16,6 +16,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { getLocaleSnapshot, t } from "@musepi/client-core";
 import { isMissingDaemonMethodError } from "@musepi/client-core/src/lib/daemon-version";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { Button } from "@musepi/client-ui-primitives";
 import { Ban, Check, ShieldCheck } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -359,14 +360,13 @@ export function ComputerAccessSection({ rpc }: Props): ReactNode {
 					<span className="gui-computer-access-alert-text">
 						{t("tools.computerAccessLoadFailed", { error: loadError ?? "" })}
 					</span>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
+					<Button
+						size="xs"
 						data-computer-access-retry="load"
 						onClick={() => void load(phase === "error" ? "initial" : "refresh")}
 					>
 						{t("settings.retry")}
-					</button>
+					</Button>
 				</div>
 			) : null}
 
@@ -378,16 +378,15 @@ export function ComputerAccessSection({ rpc }: Props): ReactNode {
 							error: revokeError.message,
 						})}
 					</span>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
+					<Button
+						size="xs"
 						data-computer-access-retry="revoke"
 						onClick={() =>
 							void revoke(revokeError.owner, revokeError.key, revokeError.appLabel, revokeError.ownerLabel)
 						}
 					>
 						{t("settings.retry")}
-					</button>
+					</Button>
 				</div>
 			) : null}
 
@@ -477,9 +476,10 @@ export function ComputerAccessSection({ rpc }: Props): ReactNode {
 														)}
 													</div>
 												</div>
-												<button
-													type="button"
-													className="gui-btn gui-btn--small gui-btn-ghost gui-computer-access-revoke"
+												<Button
+													variant="ghost"
+													size="xs"
+													className="gui-computer-access-revoke"
 													data-computer-access-revoke={grantAttr}
 													disabled={busyNow}
 													aria-label={t("tools.computerAccessRevokeAria", {
@@ -489,7 +489,7 @@ export function ComputerAccessSection({ rpc }: Props): ReactNode {
 													onClick={() => void requestRevoke(group.owner, grant, group.display.primary)}
 												>
 													{rowBusy ? t("tools.computerAccessRevoking") : t("tools.computerAccessRevoke")}
-												</button>
+												</Button>
 											</div>
 										);
 									})}

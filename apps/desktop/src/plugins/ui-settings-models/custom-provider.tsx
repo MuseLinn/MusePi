@@ -18,7 +18,7 @@ import {
 	customProviderDraftFrom,
 	emptyCustomProviderDraft,
 } from "@musepi/client-ui-composer/src/composer/CustomProviderForm";
-import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
+import { Button, DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { ReactNode } from "react";
 import { useCallback, useRef, useState } from "react";
@@ -245,9 +245,9 @@ export function CustomProviderPane({
 								</span>
 							</button>
 							<div className="gui-cpf-provider-actions">
-								<button
-									type="button"
-									className="gui-btn gui-btn--icon"
+								<Button
+									variant="ghost"
+									size="icon"
 									title={t("settings.editCustomProvider")}
 									aria-label={t("settings.editCustomProvider")}
 									onClick={event =>
@@ -255,15 +255,15 @@ export function CustomProviderPane({
 									}
 								>
 									<Icon name="edit-2" className="h-3.5 w-3.5" />
-								</button>
-								<button
-									type="button"
-									className="gui-btn gui-btn--icon"
+								</Button>
+								<Button
+									variant="ghost"
+									size="icon"
 									aria-label={`${t("settings.delete")} ${provider.label ?? provider.name}`}
 									onClick={() => void removeProvider(provider.name)}
 								>
 									<Icon name="delete-bin" className="h-3.5 w-3.5" />
-								</button>
+								</Button>
 							</div>
 						</div>
 					))}
@@ -294,14 +294,9 @@ export function CustomProviderPane({
 					<div className="text-[14px] font-medium">
 						{editingProvider ? t("settings.editCustomProvider") : t("settings.addCustomProvider")}
 					</div>
-					<button
-						type="button"
-						className="gui-btn gui-btn--icon"
-						aria-label={t("settings.close")}
-						onClick={closeForm}
-					>
+					<Button variant="ghost" size="icon" aria-label={t("settings.close")} onClick={closeForm}>
 						<Icon name="close" className="h-3.5 w-3.5" />
-					</button>
+					</Button>
 				</div>
 				<div className="gui-scroll-frame gui-cpf-scroll-frame">
 					<div ref={scrollRef} className="gui-cpf-scroll">

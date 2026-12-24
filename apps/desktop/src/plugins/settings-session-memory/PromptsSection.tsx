@@ -23,7 +23,7 @@ import {
 	type StoredSuggestion,
 	saveSuggestions,
 } from "@musepi/client-core/src/lib/suggestions";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Button, Icon } from "@musepi/client-ui-primitives";
 import { restrictToYAxis } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useState } from "react";
 
@@ -268,12 +268,12 @@ function PromptEditor({
 				onChange={event => onChange({ ...value, prompt: event.target.value })}
 			/>
 			<div className="gui-suggest-editor-actions">
-				<button type="button" className="gui-btn" onClick={onCancel}>
+				<Button size="sm" onClick={onCancel}>
 					{t("settings.cancel")}
-				</button>
-				<button type="button" className="gui-btn gui-btn-approve" disabled={!ready} onClick={onSave}>
+				</Button>
+				<Button variant="primary" size="sm" disabled={!ready} onClick={onSave}>
 					{t("general.save")}
-				</button>
+				</Button>
 			</div>
 		</div>
 	);

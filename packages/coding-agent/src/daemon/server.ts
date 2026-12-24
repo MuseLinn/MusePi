@@ -4642,6 +4642,21 @@ export class DaemonServer {
 			case "pluginConfig.mutate": {
 				return this.#services.get<ExtensionService>("extensions").configFormMutate(params ?? {});
 			}
+			case "hooks.info": {
+				return this.#services.get<ExtensionService>("extensions").hooksInfo(params ?? {});
+			}
+			case "hooks.ensureDir": {
+				return this.#services.get<ExtensionService>("extensions").hooksEnsureDir(params ?? {});
+			}
+			case "hooks.read": {
+				return this.#services.get<ExtensionService>("extensions").hooksRead(params ?? {});
+			}
+			case "hooks.create": {
+				return this.#services.get<ExtensionService>("extensions").hooksCreate(params ?? {});
+			}
+			case "hooks.delete": {
+				return this.#services.get<ExtensionService>("extensions").hooksDelete(params ?? {});
+			}
 			case "ext.call": {
 				return this.#services.get<ExtensionService>("extensions").call(params ?? {});
 			}
