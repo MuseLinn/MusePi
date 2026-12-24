@@ -57,6 +57,23 @@ interface CronRunOrigin {
 	eventPayload?: Record<string, unknown>;
 }
 
+/** Map a scheduled/event-triggered task run to its unattended approval origin. */
+export function approvalOriginForCronRun(
+	task: { triggers?: ReadonlyArray<{ kind: string }> },
+	originLabel?: string,
+): ApprovalRunOrigin {
+	const label = originLabel?.toLowerCase();
+	if (label) {
+		if (label === "webhook" || label === "git") return "webhook";
+		if (label === "channel" || label.startsWith("channel:")) return "channel";
+		return "routine";
+	}
+	const triggers = task.triggers ?? [];
+	if (triggers.some(t => t.kind === "webhook" || t.kind === "git")) return "webhook";
+	if (triggers.some(t => t.kind === "channel")) return "channel";
+	return "routine";
+}
+
 import type { DaemonService } from "./types";
 
 /** How much of a run's own answer the task record keeps. A routine's report can
@@ -692,7 +709,7 @@ export class ScheduleService implements DaemonService {
 			live = this.#deps.get(sessionId);
 			if (!live) throw new Error("session not adopted");
 			priorOrigin = live.approvalOrigin;
-			live.approvalOrigin = "routine";
+			live.approvalOrigin = approvalOriginForCronRun(task, origin?.label);
 			originUpdated = true;
 			run.sessionId = sessionId;
 			task.state.lastSessionId = sessionId;

@@ -214,6 +214,17 @@ describe("BotPermissionPane refactor", () => {
 					rules = rules.filter(r => r.tool !== p.tool);
 					return { ok: true, removed: true, mode: "write", entries: rules };
 				}
+				if (method === "approval.rules.preview") {
+					const p = params as { tool: string };
+					const matched = rules.find(r => r.tool === p.tool);
+					return {
+						tool: p.tool,
+						mode: "write",
+						resolved: matched
+							? { policy: matched.policy, tier: "exec", override: false, source: "user", policyKey: p.tool }
+							: { policy: "prompt", tier: "exec", override: false, source: "mode" },
+					};
+				}
 				return {};
 			},
 		} as unknown as RpcClient;
@@ -234,6 +245,10 @@ describe("BotPermissionPane refactor", () => {
 				input!.dispatchEvent(new window.KeyboardEvent(type, { bubbles: true, key: "e" }));
 			}
 		});
+		await until(
+			() => host.querySelector('[data-rule-preview][data-preview-policy="prompt"]') !== null,
+			"rule preview shown before adding",
+		);
 		await act(async () => {
 			host
 				.querySelector<HTMLFormElement>(".bm-rules-add")

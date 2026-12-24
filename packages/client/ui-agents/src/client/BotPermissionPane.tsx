@@ -39,6 +39,12 @@ interface GlobalRuleEntry {
 	policy: GlobalRulePolicy;
 }
 
+interface RulePreviewState {
+	tool: string;
+	policy: GlobalRulePolicy;
+	source?: "tool" | "bot" | "user" | "mode";
+}
+
 interface PermissionRow {
 	id: string;
 	tool: string;
@@ -160,11 +166,13 @@ export function BotPermissionPane({
 	const [rules, setRules] = useState<GlobalRuleEntry[] | null>(null);
 	const [ruleToolInput, setRuleToolInput] = useState("");
 	const [rulePolicyInput, setRulePolicyInput] = useState<GlobalRulePolicy>("deny");
+	const [rulePreview, setRulePreview] = useState<RulePreviewState | null>(null);
 	const [rulesBusy, setRulesBusy] = useState(false);
 	const [rulesError, setRulesError] = useState(false);
 	const auditReqRef = useRef(0);
 	const grantsReqRef = useRef(0);
 	const rulesReqRef = useRef(0);
+	const previewReqRef = useRef(0);
 
 	const loadGrants = useCallback(async (): Promise<void> => {
 		const reqId = ++grantsReqRef.current;
@@ -279,8 +287,43 @@ export function BotPermissionPane({
 			auditReqRef.current += 1;
 			grantsReqRef.current += 1;
 			rulesReqRef.current += 1;
+			previewReqRef.current += 1;
 		};
 	}, [load, loadGrants, loadRules]);
+
+	useEffect(() => {
+		const trimmed = ruleToolInput.trim();
+		if (!trimmed) {
+			previewReqRef.current += 1;
+			setRulePreview(null);
+			return;
+		}
+		const reqId = ++previewReqRef.current;
+		void rpc
+			.request<{ resolved?: { policy?: GlobalRulePolicy; source?: "tool" | "bot" | "user" | "mode" } }>(
+				"approval.rules.preview",
+				{
+					tool: trimmed,
+					...(value ? { mode: value } : {}),
+				},
+			)
+			.then(res => {
+				if (reqId !== previewReqRef.current) return;
+				const policy = res?.resolved?.policy;
+				if (policy === "allow" || policy === "prompt" || policy === "deny") {
+					setRulePreview({
+						tool: trimmed,
+						policy,
+						...(res?.resolved?.source ? { source: res.resolved.source } : {}),
+					});
+				} else {
+					setRulePreview(null);
+				}
+			})
+			.catch(() => {
+				if (reqId === previewReqRef.current) setRulePreview(null);
+			});
+	}, [rpc, ruleToolInput, value, rules]);
 
 	const all = useMemo(() => choices(reviewAvailable === true), [reviewAvailable]);
 	const current = value ?? null;
@@ -397,6 +440,31 @@ export function BotPermissionPane({
 							{t("agents.botManageGlobalRulesAdd")}
 						</button>
 					</form>
+					{rulePreview ? (
+						<p
+							className="bm-rules-preview"
+							data-rule-preview=""
+							data-preview-policy={rulePreview.policy}
+							data-preview-source={rulePreview.source}
+						>
+							{t("agents.botManageGlobalRulesPreview", {
+								policy:
+									rulePreview.policy === "deny"
+										? t("agents.botManageGlobalRulesDeny")
+										: rulePreview.policy === "allow"
+											? t("agents.botManageGlobalRulesAllow")
+											: t("agents.botManageGlobalRulesPrompt"),
+								source:
+									rulePreview.source === "user"
+										? t("agents.botManageGlobalRulesSourceUser")
+										: rulePreview.source === "bot"
+											? t("agents.botManageGlobalRulesSourceBot")
+											: rulePreview.source === "tool"
+												? t("agents.botManageGlobalRulesSourceTool")
+												: t("agents.botManageGlobalRulesSourceMode"),
+							})}
+						</p>
+					) : null}
 					{rules && rules.length > 0 ? (
 						<ul className="bm-audit-list">
 							{rules.map(entry => (

@@ -16,6 +16,7 @@ import {
 	UNATTENDED_APPROVAL_TIMEOUT_ENV,
 } from "./approval-bridge";
 import { type ApprovalRulesSettingsPort, ApprovalService } from "./services/approval-service";
+import { approvalOriginForCronRun } from "./services/schedule-service";
 
 function createInMemorySettings(
 	initial: { mode?: ApprovalMode; rules?: Record<string, unknown> } = {},
@@ -72,6 +73,16 @@ describe("unattended approval timeout resolution", () => {
 		expect(
 			resolveApprovalTimeoutMs({ origin: "delegation", env: { [UNATTENDED_APPROVAL_TIMEOUT_ENV]: "not-a-number" } }),
 		).toBe(30 * 60_000);
+	});
+
+	it("maps scheduled and event-triggered cron runs to webhook, channel, or routine approval origins", () => {
+		expect(approvalOriginForCronRun({ triggers: [{ kind: "webhook" }] })).toBe("webhook");
+		expect(approvalOriginForCronRun({ triggers: [{ kind: "git" }] })).toBe("webhook");
+		expect(approvalOriginForCronRun({ triggers: [{ kind: "channel" }] })).toBe("channel");
+		expect(approvalOriginForCronRun({ triggers: [] }, "webhook")).toBe("webhook");
+		expect(approvalOriginForCronRun({ triggers: [] }, "git")).toBe("webhook");
+		expect(approvalOriginForCronRun({ triggers: [] }, "channel:telegram")).toBe("channel");
+		expect(approvalOriginForCronRun({ triggers: [{ kind: "webhook" }] }, "schedule")).toBe("routine");
 	});
 });
 

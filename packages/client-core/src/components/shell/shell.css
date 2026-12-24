@@ -12598,6 +12598,17 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	margin: 0;
 }
 
+.bm-rules-preview {
+	margin: 0;
+	padding: 0 12px 8px;
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+}
+
+.bm-rules-preview[data-preview-policy="deny"] {
+	color: var(--color-danger, #d9534f);
+}
+
 .gui-approval-countdown {
 	display: inline-flex;
 	align-items: center;

@@ -2357,7 +2357,13 @@ export class DaemonServer {
 					...(origin.senderId ? { senderId: origin.senderId } : {}),
 				} satisfies MessageDisplayContext)
 			: undefined;
-		await live.agentSession.sendUserMessage(content, displayContext ? { displayContext } : undefined);
+		const priorOrigin = live.approvalOrigin;
+		if (origin) live.approvalOrigin = "channel";
+		try {
+			await live.agentSession.sendUserMessage(content, displayContext ? { displayContext } : undefined);
+		} finally {
+			if (origin) live.approvalOrigin = priorOrigin;
+		}
 	}
 
 	/** Refresh the session's intent summary after a turn ends. Fire-and-forget:

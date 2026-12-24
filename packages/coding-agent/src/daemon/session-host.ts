@@ -3693,12 +3693,24 @@ export class DaemonSessionHost {
 		const busy = live.agentSession.isStreaming === true;
 		const lane = input.when ?? (busy ? "queue" : "now");
 
+		const runDelegated = async <T>(fn: () => Promise<T>): Promise<T> => {
+			const priorOrigin = live.approvalOrigin;
+			live.approvalOrigin = "delegation";
+			try {
+				return await fn();
+			} finally {
+				live.approvalOrigin = priorOrigin;
+			}
+		};
+
 		if (lane === "queue") {
-			await live.agentSession.sendUserMessage(body, {
-				deliverAs: "followUp",
-				displayContext,
-				...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
-			});
+			await runDelegated(() =>
+				live.agentSession.sendUserMessage(body, {
+					deliverAs: "followUp",
+					displayContext,
+					...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
+				}),
+			);
 			await this.#tryRecordBotDmLine(input.fromBotId, input.botId, input.message);
 			if (input.mode === "tell") return { delivered: true, woke: true };
 			const reply = await this.#waitForQueuedReply(sessionId, baseline, input);
@@ -3708,19 +3720,23 @@ export class DaemonSessionHost {
 
 		if (busy && input.mode === "tell") {
 			// Explicit now on a busy receiver: steer without waiting.
-			await live.agentSession.sendUserMessage(body, {
-				deliverAs: "steer",
-				displayContext,
-				...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
-			});
+			await runDelegated(() =>
+				live.agentSession.sendUserMessage(body, {
+					deliverAs: "steer",
+					displayContext,
+					...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
+				}),
+			);
 			await this.#tryRecordBotDmLine(input.fromBotId, input.botId, input.message);
 			return { delivered: true, woke: true };
 		}
 
-		await live.agentSession.sendUserMessage(body, {
-			displayContext,
-			...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
-		});
+		await runDelegated(() =>
+			live.agentSession.sendUserMessage(body, {
+				displayContext,
+				...(input.requestIdentity ? { requestIdentity: input.requestIdentity } : {}),
+			}),
+		);
 		await this.#tryRecordBotDmLine(input.fromBotId, input.botId, input.message);
 		// `tell` has handed on finished work and does not need an answer; only
 		// `ask` waits for it.
@@ -4369,14 +4385,20 @@ export class DaemonSessionHost {
 				`（被卡住时可用 ask_delegator 工具向 ${senderName} 提一个阻塞问题，workId="${work.id}"；确实做不了时用 abandon_work 放弃并说明，不要硬交一份假成果。）`,
 			].join(String.fromCharCode(10));
 			let reply = "";
-			if (opts?.when === "queue") {
-				// Queue lane (W340): the work becomes the receiver's own next
-				// turn; completion readback waits for that turn like ask.
-				await live.agentSession.sendUserMessage(body, { deliverAs: "followUp" });
-				reply = ((await this.#waitForQueuedReply(sessionId, baseline, { message: work.task })) ?? "").trim();
-			} else {
-				await live.agentSession.sendUserMessage(body);
-				reply = this.#lastAssistantReplyAfter(sessionId, baseline).trim();
+			const priorOrigin = live.approvalOrigin;
+			live.approvalOrigin = "delegation";
+			try {
+				if (opts?.when === "queue") {
+					// Queue lane (W340): the work becomes the receiver's own next
+					// turn; completion readback waits for that turn like ask.
+					await live.agentSession.sendUserMessage(body, { deliverAs: "followUp" });
+					reply = ((await this.#waitForQueuedReply(sessionId, baseline, { message: work.task })) ?? "").trim();
+				} else {
+					await live.agentSession.sendUserMessage(body);
+					reply = this.#lastAssistantReplyAfter(sessionId, baseline).trim();
+				}
+			} finally {
+				live.approvalOrigin = priorOrigin;
 			}
 			settled = reply
 				? updateBotWork(work.id, { status: "done", reply }, dir)
