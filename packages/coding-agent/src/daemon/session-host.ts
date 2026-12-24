@@ -1969,6 +1969,10 @@ export class DaemonSessionHost {
 	/** Agent turn started (agent_start) — DaemonServer cancels a pending
 	 *  after-idle memory review for this session's workspace. */
 	onAgentStart: ((live: LiveSession) => void) | null = null;
+	/** Assistant streaming hooks — DaemonServer forwards live `text_delta`
+	 *  chunks to bound IM channels via `ChannelStreamBridge`. */
+	onMessageStart: ((live: LiveSession, event: Extract<AgentEvent, { type: "message_start" }>) => void) | null = null;
+	onMessageUpdate: ((live: LiveSession, event: Extract<AgentEvent, { type: "message_update" }>) => void) | null = null;
 	/** Tool approval lifecycle hooks — DaemonServer forwards pending prompts to
 	 *  any IM peers bound to the session so phone users can reply 1/2. */
 	onApprovalRequest: ((live: LiveSession, record: PendingApproval) => void) | null = null;
@@ -7447,6 +7451,11 @@ export class DaemonSessionHost {
 				if (m !== null && typeof m === "object") {
 					stampLiveMessageParentId(m, agentSession.sessionManager as unknown as LiveParentIdManager | null);
 				}
+			}
+			if (event.type === "message_start") {
+				this.onMessageStart?.(live, event);
+			} else if (event.type === "message_update") {
+				this.onMessageUpdate?.(live, event);
 			}
 			const wireEvent = toWireAgentEvent(event);
 			if (!wireEvent) return;

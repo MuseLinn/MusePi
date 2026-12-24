@@ -8838,3 +8838,18 @@ button.presence-pop-row:focus-visible {
 	border-color: color-mix(in oklab, var(--accent) 52%, transparent);
 	outline: none;
 }
+
+.tr-im-origin {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-bottom: 4px;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--line, currentColor) 22%, transparent);
+	background: color-mix(in oklab, var(--surface-raised, transparent) 50%, transparent);
+	color: var(--ink-muted, inherit);
+	font-size: 11px;
+	line-height: 1.5;
+	width: fit-content;
+}

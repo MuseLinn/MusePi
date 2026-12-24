@@ -451,6 +451,8 @@ export const transcript = {
 	"transcript.presenceOpenActivity": "查看右侧动态栏",
 	"transcript.presenceBotSummaryWorking": "正在处理当前请求",
 	"transcript.presenceBotSummarySteps": "已完成 {count} 个步骤",
+	"transcript.imOriginDm": "来自 {channel} · 私聊",
+	"transcript.imOriginGroup": "来自 {channel} · 群聊",
 } as const;
 
 /** Key union for the transcript domain (source of truth). */

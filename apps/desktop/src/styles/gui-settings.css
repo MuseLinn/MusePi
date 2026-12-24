@@ -5440,6 +5440,22 @@
 	min-width: 0;
 }
 
+/* Collapse flex gap cleanly alongside Reveal height/opacity transitions. */
+.gui-im-view > .gui-collapse.gui-im-reveal {
+	transition:
+		opacity 160ms ease,
+		margin-bottom 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		margin-top 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-im-view > .gui-collapse.gui-im-reveal:not(.gui-collapse--open):not(:last-child) {
+	margin-bottom: -16px;
+}
+
+.gui-im-view > .gui-collapse.gui-im-reveal:not(.gui-collapse--open):last-child:not(:first-child) {
+	margin-top: -16px;
+}
+
 .gui-im-view[data-dir="forward"] {
 	animation: gui-im-slide-in-right 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -5696,6 +5712,26 @@
 	color: var(--color-text-muted);
 }
 
+.gui-im-caps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 0 2px;
+}
+
+.gui-im-cap-chip {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--color-border);
+	background: color-mix(in oklab, var(--color-surface-raised) 65%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	line-height: 1.5;
+	white-space: nowrap;
+}
+
 .gui-im-hero {
 	display: flex;
 	align-items: flex-start;
@@ -5783,6 +5819,82 @@
 
 .gui-im-row--compact {
 	min-height: 44px;
+}
+
+.gui-im-row--border-top {
+	border-top: 1px solid var(--border);
+}
+
+.gui-im-row[data-fresh="true"] {
+	animation: gui-im-fresh-wash 1.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gui-im-fresh-wash {
+	0% {
+		background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	}
+	100% {
+		background: transparent;
+	}
+}
+
+.gui-im-footnote {
+	margin: -8px 0 0;
+	padding: 0 6px;
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}
+
+.gui-im-btn-inline {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.gui-im-approve-btn[data-done="true"] {
+	border-color: color-mix(in oklab, var(--color-success, #22c55e) 55%, transparent);
+	background: color-mix(in oklab, var(--color-success, #22c55e) 18%, transparent);
+	color: var(--color-success, #16a34a);
+	opacity: 1;
+}
+
+.gui-im-test-row {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	min-height: 44px;
+	padding: 8px 14px;
+	border: 0;
+	border-top: 1px solid var(--border);
+	background: transparent;
+	color: var(--color-accent);
+	font-size: 12.5px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background-color var(--transition-fast),
+		color var(--transition-fast);
+}
+
+.gui-im-test-row:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+}
+
+.gui-im-test-row:disabled {
+	opacity: 0.72;
+	cursor: default;
+}
+
+.gui-im-test-row[data-status="sent"] {
+	color: var(--color-success, #16a34a);
+}
+
+.gui-im-test-row[data-status="needs_inbound"],
+.gui-im-test-row[data-status="error"] {
+	color: var(--color-warning, #d97706);
 }
 
 .gui-im-row + .gui-im-row,
@@ -5958,6 +6070,18 @@
 	width: 100%;
 	height: 100%;
 	color: #16a34a;
+	animation: gui-im-pop-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gui-im-pop-in {
+	from {
+		opacity: 0;
+		transform: scale(0.85);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
 }
 
 .gui-im-qr-caption {
@@ -6006,6 +6130,31 @@
 	white-space: nowrap;
 }
 
+.gui-im-paired-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.gui-im-paired-name {
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-im-paired-sub {
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 11px;
+	color: var(--color-text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .gui-im-danger-btn:hover {
 	color: var(--color-danger, #ef4444);
 	border-color: color-mix(in oklab, var(--color-danger, #ef4444) 40%, var(--border));
@@ -6032,18 +6181,28 @@
 	background: color-mix(in oklab, var(--color-danger, #ef4444) 10%, transparent);
 }
 
+.gui-im-row--inline .gui-im-row-control {
+	flex: 0 0 auto;
+	width: auto;
+}
+
+.gui-im-row--compact .gui-im-danger-btn {
+	flex: none;
+	width: auto;
+}
+
 @container (max-width: 459px) {
 	.gui-im-platform-grid {
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.gui-im-row {
+	.gui-im-row:not(.gui-im-row--inline):not(.gui-im-row--compact) {
 		flex-direction: column;
 		align-items: stretch;
 		gap: 7px;
 	}
 
-	.gui-im-row-control {
+	.gui-im-row:not(.gui-im-row--inline):not(.gui-im-row--compact) > .gui-im-row-control {
 		flex: none;
 		width: 100%;
 		justify-content: flex-start;
@@ -6057,9 +6216,14 @@
 @media (prefers-reduced-motion: reduce) {
 	.gui-im-status-dot,
 	.gui-im-qr-shimmer::after,
+	.gui-im-qr-done,
+	.gui-im-row[data-fresh="true"],
 	.gui-im-view[data-dir="forward"],
 	.gui-im-view[data-dir="back"] {
 		animation: none;
+	}
+	.gui-im-view > .gui-collapse.gui-im-reveal {
+		transition: none;
 	}
 }
 

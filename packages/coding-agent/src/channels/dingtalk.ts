@@ -1,6 +1,13 @@
 import { logger } from "@musepi/pi-utils";
 import { chunkText } from "./chunk";
-import type { ChannelAdapter, ChannelHost, ChannelInboundSink, ChannelSendPayload, ChannelStatus } from "./types";
+import type {
+	ChannelAdapter,
+	ChannelCapabilities,
+	ChannelHost,
+	ChannelInboundSink,
+	ChannelSendPayload,
+	ChannelStatus,
+} from "./types";
 
 interface DingTalkPush {
 	specVersion?: string;
@@ -13,10 +20,29 @@ interface DingTalkRobotMessage {
 	conversationId?: string;
 	conversationType?: string;
 	msgId?: string;
+	msgtype?: string;
 	senderStaffId?: string;
 	senderNick?: string;
 	sessionWebhook?: string;
 	text?: { content?: string };
+	content?: {
+		recognition?: string;
+		richText?: { text?: string }[];
+	};
+}
+
+const DINGTALK_CAPABILITIES: ChannelCapabilities = {
+	mode: "chat",
+	streaming: "none",
+	interactiveActions: "text-fallback",
+	messageMutation: { edit: false, recall: false },
+	threads: false,
+	inbound: { images: false, files: false, voice: true },
+	outbound: { markdown: true, images: false, files: false },
+};
+
+function looksLikeMarkdown(text: string): boolean {
+	return /\*\*|`|^#{1,6}\s|^[-*]\s|\[[^\]]+\]\(https?:\/\//m.test(text);
 }
 
 /** DingTalk robot over Stream Mode. Opens a gateway ticket, holds the
@@ -24,6 +50,7 @@ interface DingTalkRobotMessage {
  *  not redeliver after 60s. Replies go to the inbound `sessionWebhook`. */
 export class DingtalkChannel implements ChannelAdapter {
 	readonly kind = "dingtalk" as const;
+	readonly capabilities: ChannelCapabilities = DINGTALK_CAPABILITIES;
 	static readonly OPEN_URL = "https://api.dingtalk.com/v1.0/gateway/connections/open";
 	static readonly TOPIC = "/v1.0/im/bot/messages/get";
 	static readonly TEXT_CHUNK = 2000;
@@ -139,7 +166,17 @@ export class DingtalkChannel implements ChannelAdapter {
 			return;
 		}
 		const from = body.conversationId ?? body.senderStaffId ?? "";
-		const text = body.text?.content?.trim() ?? "";
+		let text = "";
+		if (body.msgtype === "audio" && body.content?.recognition?.trim()) {
+			text = body.content.recognition.trim();
+		} else if (body.msgtype === "richText" && Array.isArray(body.content?.richText)) {
+			text = body.content.richText
+				.map(part => (typeof part.text === "string" ? part.text : ""))
+				.join("")
+				.trim();
+		} else {
+			text = body.text?.content?.trim() ?? body.content?.recognition?.trim() ?? "";
+		}
 		if (!from || !text) return;
 		if (body.sessionWebhook) this.#webhooks.set(from, body.sessionWebhook);
 		const chatType = body.conversationType === "2" ? "group" : "dm";
@@ -170,11 +207,22 @@ export class DingtalkChannel implements ChannelAdapter {
 		if (!to) throw new Error("dingtalk send needs a target conversation id");
 		const webhook = this.#webhooks.get(to);
 		if (!webhook) throw new Error("dingtalk send has no session webhook for this conversation");
-		for (const chunk of chunkText(payload.text, DingtalkChannel.TEXT_CHUNK)) {
+		const useMarkdown = Boolean(payload.markdown?.trim()) || looksLikeMarkdown(payload.text);
+		const bodyText = payload.markdown?.trim() || payload.text;
+		for (const chunk of chunkText(bodyText, DingtalkChannel.TEXT_CHUNK)) {
+			const firstLine =
+				chunk
+					.split("\n")[0]
+					?.replace(/^#+\s*/, "")
+					.slice(0, 64) || "MusePi";
 			const res = await fetch(webhook, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ msgtype: "text", text: { content: chunk } }),
+				body: JSON.stringify(
+					useMarkdown
+						? { msgtype: "markdown", markdown: { title: firstLine, text: chunk } }
+						: { msgtype: "text", text: { content: chunk } },
+				),
 			});
 			if (!res.ok) throw new Error(`dingtalk session webhook failed: HTTP ${res.status}`);
 		}
@@ -197,6 +245,7 @@ export class DingtalkChannel implements ChannelAdapter {
 			kind: this.kind,
 			state: this.#state,
 			detail: this.#detail,
+			capabilities: this.capabilities,
 			config: {
 				clientId: this.#clientId,
 				clientSecret: this.#clientSecret ? `••••${this.#clientSecret.slice(-4)}` : "",

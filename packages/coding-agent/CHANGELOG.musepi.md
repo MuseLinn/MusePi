@@ -4,6 +4,16 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 新功能
+
+- **IM 渠道统一能力矩阵、实时流式输出与跨端可点击审批卡片**：为全部内置 IM 渠道补齐标准化 `capabilities` 契约、实时流式桥接（飞书/Lark 流式卡片、Slack 原生流与编辑回退、Telegram 私聊草稿与群聊编辑、Discord 消息编辑流、企业微信被动流式帧）、可点击审批/选择交互卡片（飞书、Telegram、Discord、Slack 点击后自动与桌面端双向同步结算，其余渠道平滑回退为 `1` / `2` 文本回复），以及入站文件/语音落盘与语音识别接入（飞书文档评论/表情/入群事件、QQ/Slack `file_share`/微信文件 AES 解密、钉钉语音转写与 Markdown 发送）；桌面端渠道详情展示活跃能力徽标，对话消息上方显示来源渠道标签。
+  - EN: Unified IM channel capabilities, live streaming, and cross-device interactive approvals: added a normalized `capabilities` contract across all built-in IM adapters, a live `ChannelStreamBridge` (Feishu/Lark streaming cards, Slack native streams with edit fallback, Telegram DM drafts and group edits, Discord edit streaming, WeCom passive stream frames), clickable approval/choice cards synced both ways with desktop (Feishu, Telegram, Discord, Slack, falling back to `1`/`2` text elsewhere), and inbound file/voice materialization (Feishu doc comments/reactions/bot-added events, QQ/Slack `file_share`/WeChat AES file decryption, DingTalk voice recognition and Markdown sends); the desktop detail view surfaces active capability badges and user messages show a subtle IM origin pill.
+
+### 修复
+
+- **微信扫码登录状态竞态、机主自动配对与配对后跨端闭环反馈**：微信扫码轮询改为单飞长轮询并在连接完成后立即清除二维码与忽略过期响应，同时将扫码本人（`ilink_user_id`）直接自动配对；守护进程新增 `channels.changed` 实时广播与 `channels.testMessage` 连通测试接口，配对与已配对列表保留并展示发送者昵称，批准配对后自动向 IM 端发送确认欢迎消息并重放被拦截的首条消息，桌面端以克制的 iOS 风格呈现「已批准」微反馈、扫码信任脚注与「发送测试消息」行，所有区块均通过 `Reveal` 平滑展开与收起。
+  - EN: WeChat QR login state race, owner auto-pairing, and post-pairing cross-device feedback: switched WeChat QR polling to single-flight sequential long-polling that clears QR state on login and ignores stale responses, auto-paired the scanning owner (`ilink_user_id`), broadcast `channels.changed` for live updates, added `channels.testMessage` connectivity pings, persisted and displayed sender names across pairing and paired accounts, sent reverse confirmation messages on approval/QR setup while auto-replaying the stashed first message, and surfaced restrained iOS-style `Approved` feedback, QR trust footnotes, and `Reveal` transitions on desktop.
+
 ## [0.8.5-beta.4] - 2026-12-24
 
 ### 新功能

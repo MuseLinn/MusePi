@@ -82,6 +82,7 @@ import {
 	type ChannelKind,
 	type ChannelMessageOrigin,
 	ChannelRegistry,
+	ChannelStreamBridge,
 	channelFailureText,
 	DingtalkChannel,
 	DiscordChannel,
@@ -89,6 +90,7 @@ import {
 	type FeishuEdition,
 	FeishuRegistrationManager,
 	HuaweiTodayChannel,
+	materializeIncomingFiles,
 	QqChannel,
 	SlackChannel,
 	TelegramChannel,
@@ -1815,11 +1817,13 @@ export class DaemonServer {
 			},
 			onPairingRequested: req => {
 				const sender = req.senderId.length > 18 ? `${req.senderId.slice(0, 16)}…` : req.senderId;
-				this.#services.get<EventService>("events").broadcastExtensionNotification("im-pairing", {
+				const events = this.#services.get<EventService>("events");
+				events.broadcastExtensionNotification("im-pairing", {
 					kind: "info",
 					title: `IM 配对请求 (${req.kind})`,
 					text: `发送者 ${sender} 请求配对，配对码：${req.code}。请在 Bot 渠道页批准或拒绝。`,
 				});
+				events.broadcastChannelsChanged();
 			},
 		});
 		const handler = new ChannelCommandHandler(
@@ -1859,6 +1863,11 @@ export class DaemonServer {
 				startTyping: sessionId => this.#startChannelTyping(sessionId),
 				resolveApproval: (sessionId, requestId, approved) =>
 					this.#host.resolveToolApproval(sessionId, requestId, approved),
+				sendActionPrompt: (kind, prompt) => this.#channels.sendActionPrompt(kind as ChannelKind, prompt),
+				updateActionPrompt: (kind, to, messageId, statusText) =>
+					this.#channels.updateActionPrompt(kind as ChannelKind, to, messageId, statusText),
+				materializeFiles: (sessionId, files) =>
+					materializeIncomingFiles(path.join(SOCKET_DIR, "im-inbox"), sessionId, files),
 			},
 			(kind, from, text) => this.#channels.send(kind as ChannelKind, { to: from, text }),
 			{
@@ -1890,6 +1899,11 @@ export class DaemonServer {
 					}
 					await handler.handleIncoming(kind, from, text, images, meta);
 				},
+				handleActionCallback: callback => handler.handleActionCallback(callback),
+				handlePlatformEvent: async event => {
+					logger.info("channel platform event", { kind: event.kind, type: event.type });
+					await handler.handlePlatformEvent(event);
+				},
 			},
 			factories: {
 				"huawei-today": () => new HuaweiTodayChannel(),
@@ -1899,7 +1913,11 @@ export class DaemonServer {
 						// QR-login bot_token flows into channels.json (registry
 						// persistRuntimeConfig) — 停止 then only disconnects; the next
 						// start() reconnects with the saved token instead of a re-scan.
-						persistCredentials: token => this.#channels.persistRuntimeConfig("wechat", { token }),
+						persistCredentials: (token, meta) => {
+							this.#channels.persistRuntimeConfig("wechat", { token });
+							if (meta?.ownerUserId) this.#channelAccess.pairDirect("wechat", meta.ownerUserId);
+							this.#services.get<EventService>("events").broadcastChannelsChanged();
+						},
 					}),
 				telegram: () => new TelegramChannel(),
 				feishu: () => new FeishuChannel("feishu"),
@@ -1910,11 +1928,18 @@ export class DaemonServer {
 				qq: () => new QqChannel(),
 			},
 		});
+		this.#channelStreamBridge = new ChannelStreamBridge(handler, this.#channels);
 		this.#feishuRegistration = new FeishuRegistrationManager({
 			onComplete: async ({ kind, appId, appSecret, openId, botId }) => {
 				this.#channels.configure(kind, { appId, appSecret }, botId ? { botId } : undefined);
 				if (openId) this.#channelAccess.pairDirect(kind, openId);
 				await this.#channels.start(kind, botId ? { botId } : undefined);
+				if (openId) {
+					void this.#channelHandler
+						.sendPairingWelcome(kind, openId, this.#botNameForChannel(kind), false)
+						.catch(() => {});
+				}
+				this.#services.get<EventService>("events").broadcastChannelsChanged();
 			},
 		});
 		// agent_end → channel reply pushes (wechat "正在输入" stop + final
@@ -1949,6 +1974,22 @@ export class DaemonServer {
 		// review waits for the conversation to go quiet again.
 		host.onAgentStart = live => {
 			this.#memoryReview.cancel(this.#memoryReviewKey(live));
+			this.#channelStreamBridge.onTurnStart(live.sessionId);
+		};
+		host.onMessageStart = (live, event) => {
+			if (event.message.role === "assistant") {
+				this.#channelStreamBridge.onMessageStart(live.sessionId);
+			}
+		};
+		host.onMessageUpdate = (live, event) => {
+			const ame = event.assistantMessageEvent;
+			if (ame?.type === "text_delta") {
+				const partialText = ame.partial?.content
+					?.filter((part): part is { type: "text"; text: string } => part.type === "text")
+					.map(part => part.text)
+					.join("");
+				this.#channelStreamBridge.onTextDelta(live.sessionId, ame.delta, partialText);
+			}
 		};
 		host.onApprovalRequest = (live, record) => {
 			void this.#channelHandler
@@ -2055,6 +2096,17 @@ export class DaemonServer {
 	#feishuRegistration: FeishuRegistrationManager;
 	/** Command router reference — reply routing + typing target lookup. */
 	#channelHandler: ChannelCommandHandler;
+	/** Coordinates live `message_update` streaming toward bound IM peers. */
+	#channelStreamBridge: ChannelStreamBridge;
+
+	#botNameForChannel(kind: ChannelKind): string | undefined {
+		const botId = this.#channels.botIdOf(kind);
+		if (!botId) return undefined;
+		return this.#services
+			.get<BotService>("bots")
+			?.list()
+			.find(row => row.id === botId)?.name;
+	}
 	/** Sessions with an active channel typing indicator (started when a
 	 *  channel prompt is dispatched; stopped when the reply is pushed). */
 	#channelTyping = new Set<string>();
@@ -2110,8 +2162,15 @@ export class DaemonServer {
 						(lastAssistant as { errorMessage?: string } | undefined)?.errorMessage,
 					)
 				: assistantReplyText(lastAssistant);
+		const isFailure = stop === "aborted" || stop === "error";
+		const streamedPeers = await this.#channelStreamBridge.finishTurn(
+			live.sessionId,
+			text,
+			isFailure ? text : undefined,
+		);
 		if (!text.trim()) return;
 		for (const peer of peers) {
+			if (streamedPeers.has(`${peer.kind}:${peer.from}`)) continue;
 			await this.#channels
 				.send(peer.kind as ChannelKind, {
 					to: peer.from,
@@ -6560,15 +6619,24 @@ export class DaemonServer {
 					p.config ?? {},
 					"botId" in p ? { botId: p.botId } : undefined,
 				);
+				this.#services.get<EventService>("events").broadcastChannelsChanged();
 				return { ok: true };
 			}
 			case "channels.start": {
 				const p = (params ?? {}) as { kind: string; botId?: string | null };
-				return this.#channels.start(p.kind as ChannelKind, "botId" in p ? { botId: p.botId } : undefined);
+				try {
+					return await this.#channels.start(p.kind as ChannelKind, "botId" in p ? { botId: p.botId } : undefined);
+				} finally {
+					this.#services.get<EventService>("events").broadcastChannelsChanged();
+				}
 			}
 			case "channels.stop": {
 				const p = (params ?? {}) as { kind: string };
-				return this.#channels.stop(p.kind as ChannelKind);
+				try {
+					return await this.#channels.stop(p.kind as ChannelKind);
+				} finally {
+					this.#services.get<EventService>("events").broadcastChannelsChanged();
+				}
 			}
 			case "channels.pairing.list": {
 				return this.#channelAccess.listPending();
@@ -6576,21 +6644,55 @@ export class DaemonServer {
 			case "channels.pairing.approve": {
 				const p = (params ?? {}) as { kind?: string; code?: string };
 				if (!p.kind || !p.code) throw new Error("channels.pairing.approve needs kind and code");
-				return this.#channelAccess.approve(p.kind, p.code);
+				const result = this.#channelAccess.approve(p.kind, p.code);
+				if (result.ok) {
+					void this.#channelHandler
+						.replayPendingMessage(p.kind, result.senderId, this.#botNameForChannel(p.kind as ChannelKind))
+						.catch(() => {});
+				}
+				this.#services.get<EventService>("events").broadcastChannelsChanged();
+				return result;
 			}
 			case "channels.pairing.reject": {
 				const p = (params ?? {}) as { kind?: string; code?: string };
 				if (!p.kind || !p.code) throw new Error("channels.pairing.reject needs kind and code");
-				return this.#channelAccess.reject(p.kind, p.code);
+				const result = this.#channelAccess.reject(p.kind, p.code);
+				if (result.ok) {
+					this.#channelHandler.discardPendingMessage(p.kind, result.senderId);
+				}
+				this.#services.get<EventService>("events").broadcastChannelsChanged();
+				return result;
 			}
 			case "channels.access.list": {
 				const p = (params ?? {}) as { kind?: string };
-				return { paired: this.#channelAccess.listPaired(p.kind) };
+				return {
+					paired: this.#channelAccess.listPaired(p.kind),
+					names: this.#channelAccess.listPairedNames(p.kind),
+				};
+			}
+			case "channels.testMessage": {
+				const p = (params ?? {}) as { kind?: string; to?: string };
+				if (!p.kind) throw new Error("channels.testMessage needs kind");
+				const kind = p.kind as ChannelKind;
+				const target = p.to?.trim() || this.#channelAccess.listPaired(kind)[kind]?.[0];
+				if (!target) return { ok: false, reason: "no_recipient" };
+				try {
+					await this.#channelHandler.sendTestPing(kind, target, this.#botNameForChannel(kind));
+					return { ok: true };
+				} catch (err) {
+					const msg = err instanceof Error ? err.message : String(err);
+					if (msg.includes("needs an inbound message")) {
+						return { ok: false, reason: "needs_inbound" };
+					}
+					return { ok: false, reason: "error", error: msg };
+				}
 			}
 			case "channels.access.revoke": {
 				const p = (params ?? {}) as { kind?: string; senderId?: string };
 				if (!p.kind || !p.senderId) throw new Error("channels.access.revoke needs kind and senderId");
-				return { ok: this.#channelAccess.revokePaired(p.kind, p.senderId) };
+				const result = { ok: this.#channelAccess.revokePaired(p.kind, p.senderId) };
+				this.#services.get<EventService>("events").broadcastChannelsChanged();
+				return result;
 			}
 			case "channels.feishu.registerStart": {
 				const p = (params ?? {}) as { edition?: string; botId?: string; botName?: string };
@@ -6616,7 +6718,11 @@ export class DaemonServer {
 				// dialog sits in front of this — the next start needs a fresh
 				// login/QR scan).
 				const p = (params ?? {}) as { kind: string };
-				return this.#channels.unlink(p.kind as ChannelKind);
+				try {
+					return await this.#channels.unlink(p.kind as ChannelKind);
+				} finally {
+					this.#services.get<EventService>("events").broadcastChannelsChanged();
+				}
 			}
 			case "channels.plugins": {
 				return BUILTIN_PLUGINS.map(p => ({ ...p, registered: true })).concat(

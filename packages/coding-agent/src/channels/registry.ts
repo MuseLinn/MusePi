@@ -1,6 +1,17 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { ChannelAdapter, ChannelKind, ChannelRegistryOptions, ChannelStatus } from "./types";
+import {
+	type ChannelActionPrompt,
+	type ChannelAdapter,
+	type ChannelCapabilities,
+	type ChannelKind,
+	type ChannelRegistryOptions,
+	type ChannelSentMessage,
+	type ChannelStatus,
+	type ChannelStreamOptions,
+	type ChannelStreamSession,
+	defaultChannelCapabilities,
+} from "./types";
 
 interface PersistedChannel {
 	kind: ChannelKind;
@@ -60,6 +71,14 @@ export class ChannelRegistry {
 		return typeof id === "string" && id.trim() ? id.trim() : undefined;
 	}
 
+	/** Normalized capability matrix for a channel kind. */
+	capabilitiesOf(kind: ChannelKind): ChannelCapabilities {
+		const adapter = this.#adapter(kind);
+		const st = adapter?.status();
+		const mode = st?.capability ?? adapter?.capabilities?.mode ?? (kind === "huawei-today" ? "push-only" : "chat");
+		return adapter?.capabilities ?? st?.capabilities ?? defaultChannelCapabilities(kind, mode);
+	}
+
 	/** All kinds with their live status (adapters included even when off). */
 	list(): ChannelStatus[] {
 		const kinds = Object.keys(this.#factories) as ChannelKind[];
@@ -69,10 +88,13 @@ export class ChannelRegistry {
 			if (!adapter) throw new Error(`no adapter factory for ${kind}`);
 			const st = adapter.status();
 			const saved = persisted.get(kind);
+			const mode = st.capability ?? adapter.capabilities?.mode ?? (kind === "huawei-today" ? "push-only" : "chat");
+			const capabilities = adapter.capabilities ?? st.capabilities ?? defaultChannelCapabilities(kind, mode);
 			return {
 				...st,
 				configured: Boolean(saved) || st.state !== "off",
-				capability: st.capability ?? (kind === "huawei-today" ? "push-only" : "chat"),
+				capability: mode,
+				capabilities,
 				...(saved?.botId ? { botId: saved.botId } : {}),
 				// Merge persisted user config UNDER the live status config:
 				// status() carries runtime fields the GUI renders (wechat qrUrl)
@@ -169,8 +191,12 @@ export class ChannelRegistry {
 		}
 		this.#save(channels);
 		const effectiveBotId = persisted ? persisted.botId : nextBotId;
+		const st = adapter.status();
+		const mode = st.capability ?? adapter.capabilities?.mode ?? (kind === "huawei-today" ? "push-only" : "chat");
 		return {
-			...adapter.status(),
+			...st,
+			capability: mode,
+			capabilities: adapter.capabilities ?? st.capabilities ?? defaultChannelCapabilities(kind, mode),
 			...(effectiveBotId ? { botId: effectiveBotId } : {}),
 		};
 	}
@@ -252,6 +278,41 @@ export class ChannelRegistry {
 		await this.#adapter(kind)
 			?.stopTyping?.(to)
 			.catch(() => {});
+	}
+
+	/** Open a live streaming reply session if supported and connected. */
+	async openStream(kind: ChannelKind, opts: ChannelStreamOptions): Promise<ChannelStreamSession | null> {
+		const adapter = this.#adapters.get(kind);
+		if (adapter?.status().state !== "connected" || !adapter.openStream) return null;
+		return adapter.openStream(opts).catch(() => null);
+	}
+
+	/** Send an interactive action card (approval / choice) if supported. */
+	async sendActionPrompt(kind: ChannelKind, prompt: ChannelActionPrompt): Promise<ChannelSentMessage | null> {
+		const adapter = this.#adapters.get(kind);
+		if (adapter?.status().state !== "connected" || !adapter.sendActionPrompt) return null;
+		return adapter.sendActionPrompt(prompt).catch(() => null);
+	}
+
+	/** Update a previously sent interactive action card to its settled state. */
+	async updateActionPrompt(kind: ChannelKind, to: string, messageId: string, statusText: string): Promise<void> {
+		const adapter = this.#adapters.get(kind);
+		if (adapter?.status().state !== "connected" || !adapter.updateActionPrompt) return;
+		await adapter.updateActionPrompt(to, messageId, statusText).catch(() => {});
+	}
+
+	/** Edit a previously sent bot message in place. */
+	async editMessage(kind: ChannelKind, to: string, messageId: string, text: string): Promise<void> {
+		const adapter = this.#adapters.get(kind);
+		if (adapter?.status().state !== "connected" || !adapter.editMessage) return;
+		await adapter.editMessage(to, messageId, text);
+	}
+
+	/** Recall/delete a previously sent bot message. */
+	async recallMessage(kind: ChannelKind, to: string, messageId: string): Promise<void> {
+		const adapter = this.#adapters.get(kind);
+		if (adapter?.status().state !== "connected" || !adapter.recallMessage) return;
+		await adapter.recallMessage(to, messageId);
 	}
 
 	get host(): ChannelRegistryOptions["host"] {

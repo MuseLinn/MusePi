@@ -1,7 +1,16 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { logger } from "@musepi/pi-utils";
 import { chunkText } from "./chunk";
-import type { ChannelAdapter, ChannelHost, ChannelInboundSink, ChannelSendPayload, ChannelStatus } from "./types";
+import { MAX_INCOMING_FILE_BYTES } from "./inbox";
+import type {
+	ChannelAdapter,
+	ChannelCapabilities,
+	ChannelHost,
+	ChannelInboundSink,
+	ChannelIncomingFile,
+	ChannelSendPayload,
+	ChannelStatus,
+} from "./types";
 
 /** iLink incoming message (OpenClaw protocol): item_list carries text
  *  (type 1), image (type 2), voice (type 3, may carry an ASR transcript) and
@@ -113,8 +122,19 @@ function sniffImageType(buf: Buffer): string {
  *  Flow: start() fetches a QR code (waiting_scan); the daemon polls
  *  qrcode_status until the user scans with WeChat, then receives
  *  bot_token/ilink_bot_id credentials and enters the message loop. */
+const WECHAT_CAPABILITIES: ChannelCapabilities = {
+	mode: "chat",
+	streaming: "none",
+	interactiveActions: "text-fallback",
+	messageMutation: { edit: false, recall: false },
+	threads: false,
+	inbound: { images: true, files: true, voice: true },
+	outbound: { markdown: false, images: true, files: true },
+};
+
 export class WechatChannel implements ChannelAdapter {
 	readonly kind = "wechat" as const;
+	readonly capabilities: ChannelCapabilities = WECHAT_CAPABILITIES;
 	static readonly BASE_URL = "https://ilinkai.weixin.qq.com";
 	static readonly QR_CODE_URL = `${WechatChannel.BASE_URL}/ilink/bot/get_bot_qrcode?bot_type=3`;
 	/** Official ClawBot / openclaw-weixin protocol 3.0.0. */
@@ -133,9 +153,9 @@ export class WechatChannel implements ChannelAdapter {
 	/** Runtime QR-login credentials flow back into channels.json through this
 	 *  hook (registry.persistRuntimeConfig) so "停止" only disconnects — the
 	 *  next start() reconnects with the saved token instead of a re-scan. */
-	#persistCredentials: ((token: string) => void) | null;
+	#persistCredentials: ((token: string, meta?: { ownerUserId?: string }) => void) | null;
 
-	constructor(options?: { persistCredentials?: (token: string) => void }) {
+	constructor(options?: { persistCredentials?: (token: string, meta?: { ownerUserId?: string }) => void }) {
 		this.#persistCredentials = options?.persistCredentials ?? null;
 	}
 
@@ -151,7 +171,8 @@ export class WechatChannel implements ChannelAdapter {
 	#botId = "";
 	#uin = "";
 	#updatesBuf = "";
-	#pollTimer: ReturnType<typeof setInterval> | null = null;
+	#pollTimer: ReturnType<typeof setTimeout> | null = null;
+	#qrAbort: AbortController | null = null;
 	#loopTimer: ReturnType<typeof setTimeout> | null = null;
 	#stopped = false;
 	/** context_token per sender (required to reply/media-send to them). */
@@ -202,14 +223,7 @@ export class WechatChannel implements ChannelAdapter {
 			}
 			this.#state = "waiting_scan";
 			this.#detail = "scan the QR with WeChat";
-			this.#pollTimer = setInterval(
-				() =>
-					void this.#pollQrStatus().catch(err => {
-						logger.warn("wechat qr poll failed", { error: err instanceof Error ? err.message : String(err) });
-					}),
-				3000,
-			);
-			this.#pollTimer.unref?.();
+			this.#scheduleQrPoll(0);
 			return;
 		}
 		this.#state = "connected";
@@ -246,15 +260,39 @@ export class WechatChannel implements ChannelAdapter {
 		this.#qrUrl = data.qrcode_img_content;
 	}
 
+	#scheduleQrPoll(delayMs: number): void {
+		if (this.#pollTimer) {
+			clearTimeout(this.#pollTimer);
+			this.#pollTimer = null;
+		}
+		if (this.#stopped || this.#state !== "waiting_scan") return;
+		this.#pollTimer = setTimeout(() => {
+			this.#pollTimer = null;
+			void (async () => {
+				let nextDelay = 300;
+				try {
+					await this.#pollQrStatus();
+				} catch (err) {
+					if (!this.#stopped && this.#state === "waiting_scan") {
+						logger.warn("wechat qr poll failed", { error: err instanceof Error ? err.message : String(err) });
+					}
+					nextDelay = 2000;
+				}
+				if (!this.#stopped && this.#state === "waiting_scan") {
+					this.#scheduleQrPoll(nextDelay);
+				}
+			})();
+		}, delayMs);
+		this.#pollTimer.unref?.();
+	}
+
 	async #pollQrStatus(): Promise<void> {
+		if (this.#stopped || this.#state !== "waiting_scan") return;
+		const abort = new AbortController();
+		this.#qrAbort = abort;
 		const params = new URLSearchParams({ qrcode: this.#qrCode });
 		if (this.#verifyCode) params.set("verify_code", this.#verifyCode);
-		const res = await fetch(`${this.#qrPollBase}/ilink/bot/get_qrcode_status?${params.toString()}`, {
-			headers: this.#appHeaders(),
-			signal: AbortSignal.timeout(40_000),
-		});
-		if (!res.ok) throw new Error(`wechat QR status failed: HTTP ${res.status}`);
-		const data = (await res.json()) as {
+		let data: {
 			status?: string;
 			bot_token?: string;
 			ilink_bot_id?: string;
@@ -262,12 +300,25 @@ export class WechatChannel implements ChannelAdapter {
 			baseurl?: string;
 			redirect_host?: string;
 		};
+		try {
+			const res = await fetch(`${this.#qrPollBase}/ilink/bot/get_qrcode_status?${params.toString()}`, {
+				headers: this.#appHeaders(),
+				signal: AbortSignal.any([AbortSignal.timeout(40_000), abort.signal]),
+			});
+			if (this.#stopped || this.#state !== "waiting_scan") return;
+			if (!res.ok) throw new Error(`wechat QR status failed: HTTP ${res.status}`);
+			data = (await res.json()) as typeof data;
+			if (this.#stopped || this.#state !== "waiting_scan") return;
+		} finally {
+			if (this.#qrAbort === abort) this.#qrAbort = null;
+		}
 		const status = data.status ?? "";
 		if (status === "expired" || status === "verify_code_blocked") {
 			this.#detail = status === "expired" ? "QR expired — fetching a new one" : "PIN blocked — fetching a new QR";
 			this.#verifyCode = "";
 			this.#needsVerifyCode = false;
 			await this.#fetchQr();
+			if (this.#stopped || this.#state !== "waiting_scan") return;
 			this.#detail = "scan the QR with WeChat";
 			return;
 		}
@@ -294,18 +345,27 @@ export class WechatChannel implements ChannelAdapter {
 		}
 		if (status === "binded_redirect") {
 			if (this.#botToken) {
-				this.#finishLogin(this.#botToken, this.#botId || "bound", data.baseurl);
+				this.#finishLogin(this.#botToken, this.#botId || "bound", data.baseurl, data.ilink_user_id);
 				return;
 			}
 			this.#detail = "already bound — start again with the saved token";
 			return;
 		}
 		if (data.bot_token && data.ilink_bot_id) {
-			this.#finishLogin(data.bot_token, data.ilink_bot_id, data.baseurl);
+			this.#finishLogin(data.bot_token, data.ilink_bot_id, data.baseurl, data.ilink_user_id);
 		}
 	}
 
-	#finishLogin(token: string, botId: string, baseurl?: string): void {
+	#finishLogin(token: string, botId: string, baseurl?: string, ownerUserId?: string): void {
+		this.#qrUrl = "";
+		this.#qrCode = "";
+		this.#needsVerifyCode = false;
+		this.#qrAbort?.abort();
+		this.#qrAbort = null;
+		if (this.#pollTimer) {
+			clearTimeout(this.#pollTimer);
+			this.#pollTimer = null;
+		}
 		this.#botToken = token;
 		this.#botId = botId;
 		if (!this.#localTokens.includes(token)) this.#localTokens.unshift(token);
@@ -320,13 +380,10 @@ export class WechatChannel implements ChannelAdapter {
 		if (!this.#uin) {
 			this.#uin = Buffer.from(String(randomBytes(4).readUInt32BE(0)), "utf-8").toString("base64");
 		}
-		this.#persistCredentials?.(this.#botToken);
-		if (this.#pollTimer) {
-			clearInterval(this.#pollTimer);
-			this.#pollTimer = null;
-		}
 		this.#state = "connected";
 		this.#detail = "connected";
+		const trimmedOwner = ownerUserId?.trim();
+		this.#persistCredentials?.(this.#botToken, trimmedOwner ? { ownerUserId: trimmedOwner } : undefined);
 		this.#startMessageLoop();
 	}
 
@@ -415,17 +472,38 @@ export class WechatChannel implements ChannelAdapter {
 				.map(i => i.text_item!.text)
 				.join("");
 			const images = await this.#downloadImages(items);
-			// Files are not representable in session content parts — surface
-			// their metadata as text so the user sees what arrived. Voices carry
-			// a server-side ASR transcript (voice_item.text) when available; use
-			// it instead of dropping the message silently.
-			const fileNotes = items
-				.filter(i => i.type === 4 && i.file_item?.file_name)
-				.map(i => `📎 ${i.file_item!.file_name}`);
-			const voiceNotes = items.filter(i => i.type === 3 && i.voice_item?.text).map(i => `🎙 ${i.voice_item!.text}`);
-			const notes = [...fileNotes, ...voiceNotes];
+			const files: ChannelIncomingFile[] = [];
+			const notes: string[] = [];
+			for (const item of items) {
+				if (item.type === 4 && item.file_item) {
+					const name = item.file_item.file_name ?? "file";
+					if (item.file_item.media) {
+						try {
+							const buf = await this.#downloadImageBytes({ media: item.file_item.media });
+							if (buf.length > 0 && buf.length <= MAX_INCOMING_FILE_BYTES) {
+								files.push({ name, data: buf, kind: "file" });
+								continue;
+							}
+						} catch (err) {
+							logger.warn("wechat file download failed", {
+								error: err instanceof Error ? err.message : String(err),
+							});
+						}
+					}
+					notes.push(`📎 ${name}`);
+				} else if (item.type === 3 && item.voice_item?.text) {
+					notes.push(`🎙 ${item.voice_item.text}`);
+					files.push({
+						name: "voice.silk",
+						data: Buffer.alloc(0),
+						kind: "audio",
+						transcript: item.voice_item.text,
+						...(typeof item.voice_item.playtime === "number" ? { durationSec: item.voice_item.playtime } : {}),
+					});
+				}
+			}
 			const finalText = notes.length > 0 ? (text ? `${text}\n${notes.join("\n")}` : notes.join("\n")) : text;
-			if (!finalText.trim() && images.length === 0) continue;
+			if (!finalText.trim() && images.length === 0 && files.length === 0) continue;
 			void this.#onMessage?.(this.kind, m.from_user_id, finalText, images, {
 				...(m.message_id ? { messageId: m.message_id } : {}),
 				senderId: m.from_user_id,
@@ -433,6 +511,7 @@ export class WechatChannel implements ChannelAdapter {
 				...(typeof m.create_time_ms === "number" ? { at: m.create_time_ms } : {}),
 				chatType: "dm",
 				mentioned: true,
+				...(files.length > 0 ? { files } : {}),
 			}).catch(() => {});
 		}
 	}
@@ -658,6 +737,7 @@ export class WechatChannel implements ChannelAdapter {
 			kind: this.kind,
 			state: this.#state,
 			detail: this.#detail,
+			capabilities: this.capabilities,
 			config: {
 				token: this.#botToken ? `••••${this.#botToken.slice(-4)}` : "",
 				qrUrl: this.#qrUrl || undefined,
@@ -672,8 +752,10 @@ export class WechatChannel implements ChannelAdapter {
 		for (const timer of this.#typingTimers.values()) clearInterval(timer);
 		this.#typingTimers.clear();
 		this.#typingTickets.clear();
+		this.#qrAbort?.abort();
+		this.#qrAbort = null;
 		if (this.#pollTimer) {
-			clearInterval(this.#pollTimer);
+			clearTimeout(this.#pollTimer);
 			this.#pollTimer = null;
 		}
 		if (this.#loopTimer) {

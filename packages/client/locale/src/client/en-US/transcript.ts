@@ -453,4 +453,6 @@ export const transcript = {
 	"transcript.presenceOpenActivity": "Open Activity pane",
 	"transcript.presenceBotSummaryWorking": "Working through your request",
 	"transcript.presenceBotSummarySteps": "{count} steps completed so far",
+	"transcript.imOriginDm": "via {channel} · DM",
+	"transcript.imOriginGroup": "via {channel} · Group",
 } as const satisfies Record<TranscriptKey, string>;

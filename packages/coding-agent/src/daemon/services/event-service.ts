@@ -130,6 +130,13 @@ export class EventService implements DaemonService {
 		this.broadcast({ type: "bots.activity", at: Date.now() });
 	}
 
+	/** Broadcast channels.changed after IM channel state, credentials, bot
+	 *  ownership, pairing requests, or paired accounts change so open channel
+	 *  managers refresh immediately without waiting for polling or tab switch. */
+	broadcastChannelsChanged(): void {
+		this.broadcast({ type: "channels.changed", at: Date.now() });
+	}
+
 	/** Broadcast knowledge.changed after any project-knowledge write (panel
 	 *  RPC, the `knowledge` tool, another window): the project-knowledge
 	 *  panel re-reads its lists instead of waiting for a tab switch or
