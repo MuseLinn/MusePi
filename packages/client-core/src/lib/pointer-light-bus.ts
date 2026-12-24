@@ -134,7 +134,9 @@ class PointerLightBus {
 			const nextCount = (this.#elementCounts.get(element) ?? 1) - 1;
 			if (nextCount <= 0) {
 				this.#elementCounts.delete(element);
-				this.#resizeObserver?.unobserve(element);
+				if (typeof this.#resizeObserver?.unobserve === "function") {
+					this.#resizeObserver.unobserve(element);
+				}
 				this.#clearStyle(entry);
 			} else {
 				this.#elementCounts.set(element, nextCount);

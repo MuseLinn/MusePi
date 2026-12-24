@@ -1,5 +1,5 @@
 import { Segmented, type SegmentedOption, type TranslationKey, t } from "@musepi/client-core";
-import { Checkbox, Icon } from "@musepi/client-ui-primitives";
+import { Button, Checkbox, Icon } from "@musepi/client-ui-primitives";
 import { Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -165,15 +165,15 @@ export function SecretProxyFields({
 						<span className="gui-settings-field-hint">
 							{t("settings.secretsProxyRulesCount", { count: draft.rules.length, max: PROXY_MAX_RULES })}
 						</span>
-						<button
-							type="button"
-							className="gui-btn gui-btn--sm"
+						<Button
+							size="sm"
+							leadingIcon={<Plus size={12} aria-hidden="true" />}
 							data-secret-proxy-add-rule=""
 							disabled={busy || draft.rules.length >= PROXY_MAX_RULES}
 							onClick={addRule}
 						>
-							<Plus size={12} aria-hidden="true" /> {t("settings.secretsProxyAddRule")}
-						</button>
+							{t("settings.secretsProxyAddRule")}
+						</Button>
 					</span>
 				</div>
 				{showErrors && draft.rules.length === 0 && (
@@ -215,17 +215,17 @@ export function SecretProxyFields({
 											onChange={event => updateRule(index, { pathPrefix: event.target.value })}
 										/>
 									</label>
-									<button
-										type="button"
-										className="gui-btn gui-btn-ghost gui-btn-icon gui-secret-proxy-rule-remove"
+									<Button
+										variant="ghost"
+										size="icon"
+										className="gui-secret-proxy-rule-remove"
+										leadingIcon={<Trash2 size={13} aria-hidden="true" />}
 										data-secret-proxy-remove-rule={index}
 										aria-label={`${t("settings.secretsProxyRemoveRule")} ${index + 1}`}
 										title={t("settings.secretsProxyRemoveRule")}
 										disabled={busy}
 										onClick={() => removeRule(index)}
-									>
-										<Trash2 size={13} aria-hidden="true" />
-									</button>
+									/>
 								</div>
 								<div
 									className="gui-secret-proxy-methods"

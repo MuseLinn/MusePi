@@ -2828,6 +2828,8 @@ button.gui-stats-pill {
 	isolation: isolate;
 	min-height: var(--control-height-sm);
 	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
 	gap: 6px;
 	padding: var(--space-1) var(--space-3);
 	border-radius: var(--radius-lg);
@@ -2841,12 +2843,80 @@ button.gui-stats-pill {
 	color: inherit;
 	font: inherit;
 	font-size: var(--control-font-size);
+	line-height: 1;
+	white-space: nowrap;
 	cursor: pointer;
 	transition:
 		color 120ms ease-out,
 		background-color 120ms ease-out,
 		box-shadow 120ms ease-out,
 		transform 120ms var(--spring-liquid, ease-out);
+}
+
+.gui-btn > svg,
+.gui-btn > span > svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+
+.gui-btn--sm {
+	min-height: 28px;
+	height: 28px;
+	padding: 0 11px;
+	font-size: var(--ui-font-size-sm, 12.5px);
+	gap: 5px;
+}
+
+.gui-btn--small {
+	min-height: 24px;
+	height: 24px;
+	padding: 0 10px;
+	border-radius: var(--radius-md);
+	font-size: var(--ui-font-size-xs);
+	gap: 4px;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.gui-btn-ghost {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	gap: 5px;
+	padding: 4px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-sm, 12.5px);
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		color 120ms ease-out,
+		background-color 120ms ease-out;
+}
+
+.gui-btn-ghost:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text);
+}
+
+.gui-btn-ghost:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.gui-btn--danger {
+	color: var(--color-danger, #d9534f);
+}
+
+.gui-btn--danger:hover:not(:disabled) {
+	background-color: color-mix(in oklab, var(--color-danger, #d9534f) 14%, transparent);
+	color: var(--color-danger, #d9534f);
 }
 
 .gui-btn:hover:not(:disabled) {
@@ -2863,19 +2933,27 @@ button.gui-stats-pill {
 	transform: scale(0.97);
 }
 
-/* Primary action: the one accent-filled button on a surface (same token
- * pair as .gui-cp-btn--primary). This class was used by the voice
- * enrollment dialog without ever being defined — its primary rendered
- * as a plain glass button, indistinguishable from Cancel. */
-.gui-btn--primary {
+/* Primary action: unified solid theme accent for both legacy class spellings. */
+.gui-btn--primary,
+.gui-btn-primary {
 	background: var(--color-accent, var(--accent));
-	color: var(--accent-fg, #fff);
-	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent);
+	background-color: var(--color-accent, var(--accent));
+	border: 0;
+	color: var(--color-accent-fg, var(--accent-fg, #fff));
+	box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent);
+	font-weight: 600;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 }
 
-.gui-btn--primary:hover:not(:disabled) {
-	background: var(--accent-hover, var(--color-accent, var(--accent)));
-	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent);
+.gui-btn--primary:hover:not(:disabled),
+.gui-btn-primary:hover:not(:disabled) {
+	background: var(--color-accent-hover, var(--accent-hover, var(--color-accent)));
+	background-color: var(--color-accent-hover, var(--accent-hover, var(--color-accent)));
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent),
+		0 6px 18px oklch(0 0 0 / 22%);
+	filter: none;
 }
 
 /* Focus: base.css drops the global ring so the control must carry it. */
@@ -2887,25 +2965,6 @@ button.gui-stats-pill {
 .gui-btn:disabled {
 	opacity: 0.5;
 	cursor: default;
-}
-
-.gui-btn-primary {
-	/* Design-system primary: solid theme accent, no glass well, no sheen. */
-	background: var(--color-accent);
-	background-color: var(--color-accent);
-	border: 0;
-	color: var(--color-accent-fg);
-	box-shadow: none;
-	font-weight: 600;
-	-webkit-backdrop-filter: none;
-	backdrop-filter: none;
-}
-
-.gui-btn-primary:hover:not(:disabled) {
-	background: var(--color-accent-hover);
-	background-color: var(--color-accent-hover);
-	box-shadow: 0 6px 18px oklch(0 0 0 / 22%);
-	filter: none;
 }
 
 .gui-btn-stop {

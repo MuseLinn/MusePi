@@ -32,7 +32,7 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 }
 
-import { HeightMorph, Icon } from "@musepi/client-ui-primitives";
+import { Button, HeightMorph, Icon } from "@musepi/client-ui-primitives";
 
 /* ============ 数据与统计: 使用统计 / 索引库 / 钩子 ============ */
 
@@ -1010,26 +1010,24 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 							setUsageMetricMode(next);
 						}}
 					/>
-					<button
-						type="button"
-						className="gui-btn min-w-[84px] justify-center"
+					<Button
+						className="min-w-[84px]"
 						disabled={busy || !rpc}
+						leadingIcon={
+							<MorphIcon
+								icon={busy ? LoaderCircleIconData : RefreshCwIconData}
+								size={14}
+								spring="snappy"
+								className={busy ? "gui-spin" : undefined}
+							/>
+						}
 						onClick={() => {
 							tapFeedback();
 							void load(true, range, true);
 						}}
 					>
-						{/* MorphIcon springs refresh-cw ↔ loader-circle on state change;
-						 * busy spins the loader. Label stays constant so the button
-						 * never changes size. */}
-						<MorphIcon
-							icon={busy ? LoaderCircleIconData : RefreshCwIconData}
-							size={14}
-							spring="snappy"
-							className={busy ? "gui-spin" : undefined}
-						/>
-						<span>{t("settings.refresh")}</span>
-					</button>
+						{t("settings.refresh")}
+					</Button>
 				</div>
 			</div>
 			<HeightMorph morphKey={range === "custom" ? "custom" : "closed"}>
@@ -1060,15 +1058,14 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 				{drillModel ? (
 					<div className="gui-usage-model-detail" data-usage-model-detail={drillModel}>
 						<div className="gui-usage-drill-row">
-							<button
-								type="button"
-								className="gui-btn gui-btn--small"
+							<Button
+								size="xs"
+								leadingIcon="arrow-left-s"
 								aria-label={t("settings.usageBackToOverview")}
 								onClick={() => setDrillModel(null)}
 							>
-								<Icon name="arrow-left-s" className="h-3.5 w-3.5" />
-								<span>{t("settings.usageBackToOverview")}</span>
-							</button>
+								{t("settings.usageBackToOverview")}
+							</Button>
 							<span className="gui-usage-crumb">
 								{t("settings.usageStatistics")} /{" "}
 								<span className="gui-usage-crumb-model">{drillBareModel}</span>
@@ -1764,21 +1761,13 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 													<div className="gui-usage-drill-row">
 														<span className="gui-usage-drill-chip">{trendKey}</span>
 														{trendBy === "model" ? (
-															<button
-																type="button"
-																className="gui-btn gui-btn--small"
-																onClick={() => openModelDetail(trendKey)}
-															>
+															<Button size="xs" onClick={() => openModelDetail(trendKey)}>
 																{t("settings.usageModelOpenDetail")}
-															</button>
+															</Button>
 														) : null}
-														<button
-															type="button"
-															className="gui-btn gui-btn--small"
-															onClick={() => setTrendKey(null)}
-														>
+														<Button size="xs" onClick={() => setTrendKey(null)}>
 															{t("settings.usageShowAll")}
-														</button>
+														</Button>
 													</div>
 												) : null}
 												<BarChart

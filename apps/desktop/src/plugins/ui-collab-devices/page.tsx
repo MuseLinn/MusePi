@@ -7,6 +7,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { formatWhen } from "@musepi/client-core/src/lib/format";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import { Button } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -80,13 +81,14 @@ export default function CollabDevicesSection({ rpc }: SlotProps): ReactNode {
 					{device.revoked ? (
 						<span className="gui-collab-device-revoked">{t("settings.deviceRevoked")}</span>
 					) : (
-						<button
-							type="button"
-							className="gui-btn gui-btn-ghost gui-collab-device-revoke"
+						<Button
+							variant="ghost"
+							size="sm"
+							className="gui-collab-device-revoke"
 							onClick={() => void revokeDevice(device)}
 						>
 							{t("settings.revokeDevice")}
-						</button>
+						</Button>
 					)}
 				</div>
 			))}

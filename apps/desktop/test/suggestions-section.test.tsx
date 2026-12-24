@@ -67,7 +67,7 @@ describe("starter prompts settings", () => {
 		const label = editor?.querySelector<HTMLInputElement>("input");
 		if (!label) throw new Error("no label input");
 		setValue(label, "My prompt");
-		act(() => scope.querySelector<HTMLButtonElement>(".gui-suggest-editor .gui-btn-approve")?.click());
+		act(() => scope.querySelector<HTMLButtonElement>(".gui-suggest-editor .gui-pbtn--primary")?.click());
 
 		const saved = stored()[0] as { label: string; prompt: string };
 		expect(saved.label).toBe("My prompt");
@@ -91,7 +91,7 @@ describe("starter prompts settings", () => {
 		if (!inputs || inputs.length < 2) throw new Error("no editor fields");
 		setValue(inputs[0]!, "Fresh");
 		setValue(inputs[1]!, "Do the fresh thing");
-		act(() => scope.querySelector<HTMLButtonElement>(".gui-suggest-editor .gui-btn-approve")?.click());
+		act(() => scope.querySelector<HTMLButtonElement>(".gui-suggest-editor .gui-pbtn--primary")?.click());
 		const saved = stored().at(-1) as { label: string; prompt: string };
 		expect(saved).toEqual({ label: "Fresh", prompt: "Do the fresh thing" });
 

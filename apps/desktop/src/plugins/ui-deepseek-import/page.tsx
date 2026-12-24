@@ -10,6 +10,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { SourceGlyph } from "@musepi/client-core/src/components/source-glyph";
+import { Button } from "@musepi/client-ui-primitives";
 import { Check, TriangleAlert } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
@@ -188,14 +189,9 @@ export default function DeepseekChatImportBlock({ rpc }: SlotProps): ReactNode {
 						onChange={event => setZipPath(event.target.value)}
 					/>
 					{pickZipFile && (
-						<button
-							type="button"
-							className="gui-btn gui-btn-ghost"
-							disabled={running}
-							onClick={() => void pickFile()}
-						>
+						<Button variant="ghost" size="sm" disabled={running} onClick={() => void pickFile()}>
 							{t("settings.deepseekChatPickFile")}
-						</button>
+						</Button>
 					)}
 				</div>
 			) : accountUnavailable ? (
@@ -213,20 +209,20 @@ export default function DeepseekChatImportBlock({ rpc }: SlotProps): ReactNode {
 					onChange={event => setCwd(event.target.value)}
 				/>
 				{running ? (
-					<button type="button" className="gui-btn gui-btn-ghost" onClick={() => void cancel()}>
+					<Button variant="ghost" size="sm" onClick={() => void cancel()}>
 						{t("settings.cancel")}
-					</button>
+					</Button>
 				) : (
-					<button
-						type="button"
-						className="gui-btn gui-btn-primary"
+					<Button
+						variant="primary"
+						size="sm"
 						disabled={
 							!rpc || (mode === "file" ? zipPath.trim().length === 0 : limits === null || accountUnavailable)
 						}
 						onClick={() => void start()}
 					>
 						{t("settings.deepseekChatImport")}
-					</button>
+					</Button>
 				)}
 			</div>
 			<p className="gui-import-deepseek-note">{t("settings.deepseekChatDuplicateNote")}</p>

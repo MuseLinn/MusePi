@@ -4,7 +4,7 @@
  */
 
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
-import { Checkbox, GuiSelect } from "@musepi/client-ui-primitives";
+import { Button, Checkbox, GuiSelect } from "@musepi/client-ui-primitives";
 import { Plus, RefreshCw, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { SecretProxyFields } from "./ProxyFields";
@@ -32,9 +32,14 @@ export function WarningLine({ message, onRetry }: { message: string; onRetry?: (
 		<div className="gui-secret-warning">
 			<span className="gui-secret-warning-text">{message}</span>
 			{onRetry && (
-				<button type="button" className="gui-btn gui-btn-ghost gui-btn-icon" onClick={onRetry}>
-					<RefreshCw size={12} aria-hidden="true" /> {t("settings.secretsRetry")}
-				</button>
+				<Button
+					variant="ghost"
+					size="sm"
+					leadingIcon={<RefreshCw size={12} aria-hidden="true" />}
+					onClick={onRetry}
+				>
+					{t("settings.secretsRetry")}
+				</Button>
 			)}
 		</div>
 	);
@@ -235,12 +240,12 @@ export function SecretForm({
 			)}
 			<div className="gui-secret-form-foot">
 				<div className="gui-secret-form-actions">
-					<button type="button" className="gui-btn" onClick={onCancel} disabled={busy}>
+					<Button onClick={onCancel} disabled={busy}>
 						{t("settings.cancel")}
-					</button>
-					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy || locked}>
+					</Button>
+					<Button type="submit" variant="primary" disabled={busy || locked}>
 						{busy ? t("settings.secretsSaving") : t("general.save")}
-					</button>
+					</Button>
 				</div>
 			</div>
 			{error && (
@@ -310,28 +315,27 @@ function LoginExtrasEditor({
 						label={t("settings.secretsLoginExtraHidden")}
 						dataAttrs={{ "data-secret-field": `${idPrefix}-extra-hidden` }}
 					/>
-					<button
-						type="button"
-						className="gui-btn gui-btn-ghost gui-btn-icon"
+					<Button
+						variant="ghost"
+						size="icon"
+						leadingIcon={<X size={13} aria-hidden="true" />}
 						data-secret-action={`${idPrefix}-extra-remove`}
 						aria-label={`${t("settings.secretsLoginExtraRemove")} ${row.label || index + 1}`}
 						disabled={busy}
 						onClick={() => onChange(rows.filter((_, i) => i !== index))}
-					>
-						<X size={13} aria-hidden="true" />
-					</button>
+					/>
 				</div>
 			))}
 			<div className="gui-secret-extra-add">
-				<button
-					type="button"
-					className="gui-btn"
+				<Button
+					size="sm"
+					leadingIcon={<Plus size={13} aria-hidden="true" />}
 					data-secret-action={`${idPrefix}-extra-add`}
 					disabled={busy || rows.length >= MAX_LOGIN_EXTRA_FIELDS}
 					onClick={() => onChange([...rows, { label: "", value: "", hidden: true }])}
 				>
-					<Plus size={13} aria-hidden="true" /> {t("settings.secretsLoginExtraAdd")}
-				</button>
+					{t("settings.secretsLoginExtraAdd")}
+				</Button>
 			</div>
 		</div>
 	);
@@ -368,28 +372,27 @@ function AlsoOnEditor({
 						disabled={busy}
 						onChange={event => onChange(origins.map((item, i) => (i === index ? event.target.value : item)))}
 					/>
-					<button
-						type="button"
-						className="gui-btn gui-btn-ghost gui-btn-icon"
+					<Button
+						variant="ghost"
+						size="icon"
+						leadingIcon={<X size={13} aria-hidden="true" />}
 						data-secret-action={`${idPrefix}-also-on-remove`}
 						aria-label={`${t("settings.secretsLoginAlsoOnRemove")} ${index + 1}`}
 						disabled={busy}
 						onClick={() => onChange(origins.filter((_, i) => i !== index))}
-					>
-						<X size={13} aria-hidden="true" />
-					</button>
+					/>
 				</div>
 			))}
 			<div className="gui-secret-extra-add">
-				<button
-					type="button"
-					className="gui-btn"
+				<Button
+					size="sm"
+					leadingIcon={<Plus size={13} aria-hidden="true" />}
 					data-secret-action={`${idPrefix}-also-on-add`}
 					disabled={busy || origins.length >= MAX_LOGIN_ALSO_ON}
 					onClick={() => onChange([...origins, ""])}
 				>
-					<Plus size={13} aria-hidden="true" /> {t("settings.secretsLoginAlsoOnAdd")}
-				</button>
+					{t("settings.secretsLoginAlsoOnAdd")}
+				</Button>
 			</div>
 		</div>
 	);
@@ -556,12 +559,12 @@ export function SecretLoginForm({
 			<AlsoOnEditor idPrefix="login" origins={form.alsoOn} busy={busy} onChange={alsoOn => onChange({ alsoOn })} />
 			<div className="gui-secret-form-foot">
 				<div className="gui-secret-form-actions">
-					<button type="button" className="gui-btn" onClick={onCancel} disabled={busy}>
+					<Button onClick={onCancel} disabled={busy}>
 						{t("settings.cancel")}
-					</button>
-					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy || locked}>
+					</Button>
+					<Button type="submit" variant="primary" disabled={busy || locked}>
 						{busy ? t("settings.secretsSaving") : t("general.save")}
-					</button>
+					</Button>
 				</div>
 			</div>
 			{error && (
@@ -765,12 +768,12 @@ export function SecretCardForm({
 			</div>
 			<div className="gui-secret-form-foot">
 				<div className="gui-secret-form-actions">
-					<button type="button" className="gui-btn" onClick={onCancel} disabled={busy}>
+					<Button onClick={onCancel} disabled={busy}>
 						{t("settings.cancel")}
-					</button>
-					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy || locked}>
+					</Button>
+					<Button type="submit" variant="primary" disabled={busy || locked}>
 						{busy ? t("settings.secretsSaving") : t("general.save")}
-					</button>
+					</Button>
 				</div>
 			</div>
 			{error && (
@@ -880,12 +883,12 @@ export function SecretContactForm({
 			</div>
 			<div className="gui-secret-form-foot">
 				<div className="gui-secret-form-actions">
-					<button type="button" className="gui-btn" onClick={onCancel} disabled={busy}>
+					<Button onClick={onCancel} disabled={busy}>
 						{t("settings.cancel")}
-					</button>
-					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy || locked}>
+					</Button>
+					<Button type="submit" variant="primary" disabled={busy || locked}>
 						{busy ? t("settings.secretsSaving") : t("general.save")}
-					</button>
+					</Button>
 				</div>
 			</div>
 			{error && (
@@ -1200,12 +1203,12 @@ export function SecretEditPanel({
 			)}
 			<div className="gui-secret-form-foot">
 				<div className="gui-secret-form-actions">
-					<button type="button" className="gui-btn" onClick={onCancel} disabled={busy}>
+					<Button onClick={onCancel} disabled={busy}>
 						{t("settings.cancel")}
-					</button>
-					<button type="submit" className="gui-btn gui-btn-primary" disabled={busy}>
+					</Button>
+					<Button type="submit" variant="primary" disabled={busy}>
 						{busy ? t("settings.secretsSaving") : t("general.save")}
-					</button>
+					</Button>
 				</div>
 			</div>
 			{error && (

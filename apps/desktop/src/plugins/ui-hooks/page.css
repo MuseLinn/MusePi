@@ -1,0 +1,370 @@
+/*
+ * Settings → Agent → Hooks (plugins/ui-hooks):
+ * Page-local layout only — button geometry, card surfaces, and pointer-following
+ * edge glow are owned by `@musepi/client-ui-primitives` (`Button`, `Card`).
+ */
+
+.gui-hooks-page {
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+}
+
+.gui-hooks-hero {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+
+.gui-hooks-hero-copy {
+	flex: 1 1 260px;
+	min-width: 0;
+}
+
+.gui-hooks-hero-copy .gui-settings-page-desc {
+	margin: 0;
+}
+
+.gui-hooks-hero-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: none;
+}
+
+/* ── Section header ── */
+.gui-hooks-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 10px;
+}
+
+.gui-hooks-section-head .gui-settings-section-title {
+	margin: 0;
+}
+
+.gui-hooks-section-count {
+	margin-left: 6px;
+	font-family: var(--font-mono);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	color: var(--color-text-faint);
+}
+
+.gui-hooks-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-bottom: 10px;
+}
+
+.gui-hooks-toolbar-search {
+	flex: 1 1 200px;
+	min-width: 160px;
+}
+
+/* ── Hook rows inside Card ── */
+.gui-hooks-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-hooks-card-main {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 14px;
+}
+
+.gui-hooks-tile {
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	flex: none;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-hooks-tile--pre {
+	background: color-mix(in oklab, var(--color-warning) 14%, transparent);
+	color: var(--color-warning-fg);
+}
+
+.gui-hooks-tile--post {
+	background: color-mix(in oklab, var(--color-accent) 13%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-hooks-tile--muted {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text-muted);
+}
+
+.gui-hooks-tile svg {
+	width: 15px;
+	height: 15px;
+}
+
+.gui-hooks-card-body {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.gui-hooks-card-title-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.gui-hooks-card-name {
+	font-size: var(--ui-font-size);
+	font-weight: 600;
+	color: var(--color-text);
+	line-height: 1.3;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-hooks-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.5;
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text-muted);
+	white-space: nowrap;
+}
+
+.gui-hooks-pill--pre {
+	background: color-mix(in oklab, var(--color-warning) 15%, transparent);
+	color: var(--color-warning-fg);
+}
+
+.gui-hooks-pill--post {
+	background: color-mix(in oklab, var(--color-accent) 13%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-hooks-pill--mono {
+	font-family: var(--font-mono);
+}
+
+.gui-hooks-pill--error {
+	background: color-mix(in oklab, var(--color-danger, #d9534f) 14%, transparent);
+	color: var(--color-danger, #d9534f);
+}
+
+.gui-hooks-card-path {
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	color: var(--color-text-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-hooks-card-actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+}
+
+/* ── Script disclosure preview ── */
+.gui-hooks-disclosure {
+	border-top: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+}
+
+.gui-hooks-disclosure-btn {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 7px 14px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	cursor: pointer;
+	text-align: left;
+	transition: color 120ms ease;
+}
+
+.gui-hooks-disclosure-btn:hover {
+	color: var(--color-text);
+}
+
+.gui-hooks-disclosure-btn svg {
+	width: 13px;
+	height: 13px;
+	transition: transform 160ms ease;
+}
+
+.gui-hooks-disclosure[data-open="true"] .gui-hooks-disclosure-btn svg {
+	transform: rotate(90deg);
+}
+
+.gui-hooks-code-wrap {
+	padding: 0 14px 12px;
+}
+
+.gui-hooks-code {
+	margin: 0;
+	padding: 10px 12px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 4.5%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 80%, transparent);
+	font-family: var(--font-mono);
+	font-size: 12px;
+	line-height: 1.55;
+	color: var(--color-text);
+	overflow-x: auto;
+	overflow-y: auto;
+	max-height: 260px;
+	white-space: pre;
+}
+
+/* ── Empty state layout inside Card ── */
+.gui-hooks-empty-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.gui-hooks-empty-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.gui-hooks-empty-title {
+	margin: 0 0 2px;
+	font-size: var(--ui-font-size);
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-hooks-empty-desc {
+	margin: 0;
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}
+
+.gui-hooks-quick-chips {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+/* ── Create Hook Dialog ── */
+.gui-hooks-dialog {
+	width: min(540px, calc(100vw - 32px));
+	padding: 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.gui-hooks-dialog-title {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-hooks-dialog-sub {
+	margin: 3px 0 0;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+}
+
+.gui-hooks-form-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+
+@media (max-width: 520px) {
+	.gui-hooks-form-grid {
+		grid-template-columns: 1fr;
+	}
+}
+
+.gui-hooks-field {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.gui-hooks-field-label {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	color: var(--color-text-muted);
+}
+
+.gui-hooks-path-preview {
+	padding: 7px 10px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 4.5%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 80%, transparent);
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-hooks-textarea {
+	width: 100%;
+	min-height: 165px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+	color: var(--color-text);
+	font-family: var(--font-mono);
+	font-size: 12px;
+	line-height: 1.55;
+	resize: vertical;
+	box-sizing: border-box;
+}
+
+.gui-hooks-textarea:focus {
+	outline: none;
+	border-color: var(--color-accent);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-hooks-dialog-error {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-danger, #d9534f);
+}
+
+.gui-hooks-dialog-foot {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 4px;
+}

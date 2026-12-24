@@ -26,7 +26,7 @@ import {
 	type PixelPetDefinition,
 	svgTextToDataUrl,
 } from "@musepi/client-core/src/lib/pixel-pets";
-import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
+import { Button, GuiSelect, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
@@ -169,9 +169,9 @@ export function PetStageSettingsSection({ customPets }: { customPets: readonly P
 								已解锁 {unlockedCount} / {PET_INTERACTION_CATALOG.length} 枚像素徽章 · 点击任意徽章查看获取方式
 							</div>
 						</div>
-						<button type="button" className="gui-btn" onClick={() => setBadgesOpen(v => !v)}>
+						<Button size="sm" onClick={() => setBadgesOpen(v => !v)}>
 							{badgesOpen ? "收起图鉴" : "查看图鉴"}
-						</button>
+						</Button>
 					</div>
 					<div className="gui-pet-bond-bar" aria-hidden="true">
 						<span style={{ width: `${Math.round(level.progress * 100)}%` }} />

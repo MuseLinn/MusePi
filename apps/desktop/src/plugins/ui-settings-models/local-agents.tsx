@@ -11,7 +11,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { GuidedLoginPanel, useLocalAgentLogin } from "@musepi/client-ui-agents/src/client/model-picker";
-import { GuiSelect } from "@musepi/client-ui-primitives";
+import { Button, GuiSelect } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 interface DetectedRow {
@@ -290,31 +290,28 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					</span>
 					<div className="local-agent-actions">
 						{row.signedIn === true && row.loginFlow ? (
-							<button
-								type="button"
-								className="gui-btn gui-btn--small"
+							<Button
+								size="xs"
 								data-local-agent-guided-relogin={row.id}
 								disabled={busy}
 								onClick={() => guidedLogin.begin(row.id)}
 							>
 								{t("agents.localLoginAgain")}
-							</button>
+							</Button>
 						) : null}
 						{row.signedIn !== true && row.loginFlow ? (
-							<button
-								type="button"
-								className="gui-btn gui-btn--small"
+							<Button
+								size="xs"
 								data-local-agent-guided-signin={row.id}
 								disabled={busy}
 								onClick={() => guidedLogin.begin(row.id)}
 							>
 								{t("agents.localLoginGuided")}
-							</button>
+							</Button>
 						) : null}
 						{row.signedIn === true && row.logoutGuided ? (
-							<button
-								type="button"
-								className="gui-btn gui-btn--small"
+							<Button
+								size="xs"
 								data-local-agent-guided-logout={row.id}
 								disabled={busy}
 								onClick={() =>
@@ -324,24 +321,23 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								}
 							>
 								{t("agents.localLoginLogout")}
-							</button>
+							</Button>
 						) : null}
 						{row.signedIn !== true && row.signIn ? (
-							<button
-								type="button"
-								className="gui-btn gui-btn--small"
+							<Button
+								size="xs"
 								data-local-agent-signin-copy={row.id}
 								onClick={() => {
 									if (row.signIn) void navigator.clipboard?.writeText(row.signIn).catch(() => {});
 								}}
 							>
 								{t("agents.botEngineSignIn")}
-							</button>
+							</Button>
 						) : null}
 						{row.profileId ? (
-							<button
-								type="button"
-								className="gui-btn gui-btn--small"
+							<Button
+								size="xs"
+								variant={armedProfile === row.id ? "danger" : "secondary"}
 								data-local-agent-profile-remove={row.id}
 								disabled={busy}
 								onClick={() => {
@@ -355,13 +351,12 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 								{armedProfile === row.id
 									? t("agents.localAgentProfileDeleteArmed")
 									: t("agents.localAgentProfileDelete")}
-							</button>
+							</Button>
 						) : null}
 						{customEntry ? (
 							<>
-								<button
-									type="button"
-									className="gui-btn gui-btn--small"
+								<Button
+									size="xs"
 									disabled={busy}
 									onClick={() =>
 										setForm({
@@ -375,16 +370,15 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 									data-local-agent-edit={customEntry.id}
 								>
 									{t("agents.localAgentsEdit")}
-								</button>
-								<button
-									type="button"
-									className="gui-btn gui-btn--small"
+								</Button>
+								<Button
+									size="xs"
 									disabled={busy}
 									onClick={() => void removeCustom(customEntry.id)}
 									data-local-agent-delete={customEntry.id}
 								>
 									{t("agents.localAgentsDelete")}
-								</button>
+								</Button>
 							</>
 						) : null}
 					</div>
@@ -397,33 +391,31 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		<div className="gui-settings-group-card gui-schema-card local-agents-pane" data-local-agents="">
 			<div className="local-agents-toolbar">
 				<div className="local-agents-toolbar-actions">
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
+					<Button
+						size="xs"
 						disabled={busy || profileEngines.length === 0}
 						onClick={openProfileForm}
 						data-local-agent-add-profile=""
 					>
 						{t("agents.localAgentAddProfile")}
-					</button>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
+					</Button>
+					<Button
+						size="xs"
 						disabled={busy}
 						onClick={() => setForm({ name: "", command: "", argsText: "", kind: "acp" })}
 						data-local-agent-add=""
 					>
 						{t("agents.localAgentsAddCustom")}
-					</button>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small gui-btn--ghost"
+					</Button>
+					<Button
+						variant="ghost"
+						size="xs"
 						disabled={busy}
 						onClick={() => void load(true)}
 						data-local-agent-refresh=""
 					>
 						{t("agents.localAgentsRefresh")}
-					</button>
+					</Button>
 				</div>
 			</div>
 
@@ -476,23 +468,23 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						</label>
 					</div>
 					<div className="local-agent-form-actions">
-						<button
+						<Button
 							type="submit"
-							className="gui-btn gui-btn--small"
+							variant="primary"
+							size="xs"
 							disabled={busy}
 							data-local-agent-profile-form-save=""
 						>
 							{t("agents.localAgentsSave")}
-						</button>
-						<button
-							type="button"
-							className="gui-btn gui-btn--small"
+						</Button>
+						<Button
+							size="xs"
 							disabled={busy}
 							onClick={() => setProfileForm(null)}
 							data-local-agent-profile-form-cancel=""
 						>
 							{t("agents.localAgentsCancel")}
-						</button>
+						</Button>
 					</div>
 				</form>
 			) : null}
@@ -569,23 +561,12 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						</label>
 					</div>
 					<div className="local-agent-form-actions">
-						<button
-							type="submit"
-							className="gui-btn gui-btn--small"
-							disabled={busy}
-							data-local-agent-form-save=""
-						>
+						<Button type="submit" variant="primary" size="xs" disabled={busy} data-local-agent-form-save="">
 							{t("agents.localAgentsSave")}
-						</button>
-						<button
-							type="button"
-							className="gui-btn gui-btn--small"
-							disabled={busy}
-							onClick={() => setForm(null)}
-							data-local-agent-form-cancel=""
-						>
+						</Button>
+						<Button size="xs" disabled={busy} onClick={() => setForm(null)} data-local-agent-form-cancel="">
 							{t("agents.localAgentsCancel")}
-						</button>
+						</Button>
 					</div>
 				</form>
 			) : null}
@@ -624,9 +605,8 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 									</div>
 									<div className="local-agent-side">
 										<div className="local-agent-actions">
-											<button
-												type="button"
-												className="gui-btn gui-btn--small"
+											<Button
+												size="xs"
 												disabled={busy}
 												onClick={() =>
 													setForm({
@@ -640,16 +620,15 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 												data-local-agent-edit={entry.id}
 											>
 												{t("agents.localAgentsEdit")}
-											</button>
-											<button
-												type="button"
-												className="gui-btn gui-btn--small"
+											</Button>
+											<Button
+												size="xs"
 												disabled={busy}
 												onClick={() => void removeCustom(entry.id)}
 												data-local-agent-delete={entry.id}
 											>
 												{t("agents.localAgentsDelete")}
-											</button>
+											</Button>
 										</div>
 									</div>
 								</li>

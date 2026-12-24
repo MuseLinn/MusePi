@@ -120,7 +120,7 @@ import {
 } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
 import { AppRail, type RailItem } from "@musepi/client-ui-layout/src/client/AppRail";
 import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
-import { GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Button, GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import { ChatSection } from "@musepi/client-ui-settings-form/src/client/chat";
 import { NumberStepper } from "@musepi/client-ui-settings-form/src/client/shared";
@@ -976,32 +976,32 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 									className="hidden"
 									onChange={e => void handleImportThemeFile(e.target.files?.[0])}
 								/>
-								<button
-									type="button"
-									className="gui-btn gui-btn--secondary gui-theme-plugin-btn"
+								<Button
+									size="sm"
+									className="gui-theme-plugin-btn"
 									disabled={!rpc || themeBusy}
+									leadingIcon={<Upload size={13} />}
 									onClick={() => importFileRef.current?.click()}
 								>
-									<Upload size={13} aria-hidden="true" />
-									<span>{t("settings.themePluginImport")}</span>
-								</button>
-								<button
-									type="button"
-									className="gui-btn gui-btn--secondary gui-theme-plugin-btn"
+									{t("settings.themePluginImport")}
+								</Button>
+								<Button
+									size="sm"
+									className="gui-theme-plugin-btn"
+									leadingIcon={<Download size={13} />}
 									onClick={handleExportCurrentTheme}
 								>
-									<Download size={13} aria-hidden="true" />
-									<span>{t("settings.themePluginExport")}</span>
-								</button>
-								<button
-									type="button"
-									className="gui-btn gui-btn--secondary gui-theme-plugin-btn"
+									{t("settings.themePluginExport")}
+								</Button>
+								<Button
+									size="sm"
+									className="gui-theme-plugin-btn"
 									disabled={!rpc || themeBusy}
+									leadingIcon={<RefreshCw size={13} className={themeBusy ? "animate-spin" : undefined} />}
 									onClick={() => void refreshPluginThemes()}
 								>
-									<RefreshCw size={13} className={themeBusy ? "animate-spin" : undefined} aria-hidden="true" />
-									<span>{t("settings.themePluginRefresh")}</span>
-								</button>
+									{t("settings.themePluginRefresh")}
+								</Button>
 							</div>
 						</div>
 						{themeCatalog.pluginThemes.length === 0 ? (
@@ -1038,14 +1038,13 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 												</div>
 											</div>
 											{item.source === "user" && (
-												<button
-													type="button"
-													className="gui-btn gui-btn--secondary"
+												<Button
+													size="sm"
 													disabled={!rpc || themeBusy}
 													onClick={() => void handleRemoveUserTheme(item.id)}
 												>
 													{t("settings.themePluginRemove")}
-												</button>
+												</Button>
 											)}
 										</div>
 									);
@@ -1491,16 +1490,14 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 						</div>
 						<div className="flex items-center gap-2">
 							<PunkAvatar size={40} />
-							<button
-								type="button"
-								className="gui-btn gui-btn--secondary"
+							<Button
 								onClick={() => {
 									setPunkSeedInput("");
 									setPunkSeed(randomPunkSeed());
 								}}
 							>
 								{t("settings.changeFace")}
-							</button>
+							</Button>
 							<input
 								className="gui-input w-[150px]"
 								value={punkSeedInput}
@@ -1511,14 +1508,9 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 									if (e.key === "Enter" && punkSeedInput.trim()) setPunkSeed(punkSeedInput.trim());
 								}}
 							/>
-							<button
-								type="button"
-								className="gui-btn gui-btn--secondary"
-								disabled={!punkSeedInput.trim()}
-								onClick={() => setPunkSeed(punkSeedInput.trim())}
-							>
+							<Button disabled={!punkSeedInput.trim()} onClick={() => setPunkSeed(punkSeedInput.trim())}>
 								{t("tools.apply")}
-							</button>
+							</Button>
 						</div>
 					</div>
 				)}

@@ -24,7 +24,7 @@ import {
 	type BadgecraftShape,
 	ensureBadgecraftDefined,
 } from "@musepi/client-core/src/vendor/badgecraft";
-import { DialogFrame, GuiSelect } from "@musepi/client-ui-primitives";
+import { Button, DialogFrame, GuiSelect } from "@musepi/client-ui-primitives";
 import { Download, Lock, Repeat2, RotateCw, Sparkles, Unlock, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -454,39 +454,35 @@ export function AchievementBadgeGallery({
 					</div>
 
 					<div className="gui-ach-controls">
-						<button
-							type="button"
-							className="gui-btn"
+						<Button
+							size="sm"
+							leadingIcon={<Repeat2 size={13} />}
 							onClick={() => animateSnapTo(activeFace === "back" ? "front" : "back")}
 						>
-							<Repeat2 size={13} />
-							<span>{activeFace === "back" ? "翻回正面" : "翻到背面"}</span>
-						</button>
-						<button type="button" className="gui-btn" onClick={replayUnlock}>
-							<RotateCw size={13} />
-							<span>重播解锁</span>
-						</button>
-						<button
-							type="button"
-							className="gui-btn"
+							{activeFace === "back" ? "翻回正面" : "翻到背面"}
+						</Button>
+						<Button size="sm" leadingIcon={<RotateCw size={13} />} onClick={replayUnlock}>
+							重播解锁
+						</Button>
+						<Button
+							size="sm"
+							leadingIcon={<Sparkles size={13} />}
 							onClick={() => (activeFace === "back" ? backRef.current : frontRef.current)?.glint?.()}
 						>
-							<Sparkles size={13} />
-							<span>扫光</span>
-						</button>
-						<button type="button" className="gui-btn" onClick={() => void exportPng()}>
-							<Download size={13} />
-							<span>导出 PNG</span>
-						</button>
-						<button
-							type="button"
-							className="gui-btn"
+							扫光
+						</Button>
+						<Button size="sm" leadingIcon={<Download size={13} />} onClick={() => void exportPng()}>
+							导出 PNG
+						</Button>
+						<Button
+							size="sm"
+							active={previewLocked}
 							aria-pressed={previewLocked}
+							leadingIcon={previewLocked ? <Unlock size={13} /> : <Lock size={13} />}
 							onClick={() => setPreviewLocked(v => !v)}
 						>
-							{previewLocked ? <Unlock size={13} /> : <Lock size={13} />}
-							<span>{previewLocked ? "看已获得" : "预览未获得"}</span>
-						</button>
+							{previewLocked ? "看已获得" : "预览未获得"}
+						</Button>
 						<div className="gui-ach-env">
 							<GuiSelect<BadgecraftEnvironment>
 								ariaLabel="徽章环境光"
