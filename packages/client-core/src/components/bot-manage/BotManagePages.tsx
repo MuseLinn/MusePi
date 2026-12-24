@@ -11,13 +11,14 @@
 
 import { GuiSelect } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-primitives/src/client/Switch";
-import { BookOpen, Brain, CalendarClock, ChevronRight, Play } from "lucide-react";
+import { BookOpen, Brain, CalendarClock, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
 import { shortenPath } from "../../lib/format";
 import { Segmented } from "../shell/Segmented";
+import { RoutineList, type RoutineView, routinesFor } from "./Routines";
 import { WorkspacePicker } from "./WorkspacePicker";
 
 export type BotManageRpc = {
@@ -64,7 +65,6 @@ type MemoryView = { supported?: boolean; files?: MemoryFile[] };
 type KnowledgeNote = { id: string; body?: string };
 type Persona = { identity: string; soul: string; user: string };
 type PersonaPart = keyof Persona;
-type RoutineView = { id: string; name: string; enabled: boolean };
 
 /** One row of a catalog-backed picker (a model or a preset). */
 type BotChoice = { value: string; label: string; detail?: string };
@@ -123,27 +123,6 @@ function noteTitle(note: KnowledgeNote): string {
 	return line?.replace(/^#+\s*/, "").trim() || note.id;
 }
 
-function ownerOf(task: Record<string, unknown>): string {
-	const target = task.target as { kind?: unknown; sessionId?: unknown } | undefined;
-	if (target?.kind === "session" && typeof target.sessionId === "string") {
-		return target.sessionId.startsWith("bot:") ? target.sessionId.slice("bot:".length) : "";
-	}
-	return typeof task.botId === "string" ? task.botId : "";
-}
-
-function routinesFor(tasks: readonly Record<string, unknown>[], botId: string): RoutineView[] {
-	const routines: RoutineView[] = [];
-	for (const task of tasks) {
-		if (ownerOf(task) !== botId) continue;
-		routines.push({
-			id: typeof task.id === "string" ? task.id : "",
-			name: typeof task.name === "string" && task.name ? task.name : typeof task.id === "string" ? task.id : "",
-			enabled: task.enabled !== false,
-		});
-	}
-	return routines;
-}
-
 export function BotManagePages({
 	bot,
 	rpc,
@@ -153,6 +132,8 @@ export function BotManagePages({
 	onSaved,
 	onOpenKnowledge,
 	onOpenSettings,
+	onNewRoutine,
+	routinesRefreshNonce,
 	hero,
 	hideHero,
 	modelField,
@@ -161,9 +142,7 @@ export function BotManagePages({
 	onOpenMemorySummary,
 	permissionSection,
 	computerSection,
-	mcpSection,
-	webhookSection,
-	settingsIdentity,
+	integrationsSection,
 	dmSection,
 }: {
 	bot: BotManageIdentity;
@@ -175,6 +154,10 @@ export function BotManagePages({
 	onOpenKnowledge?(): void;
 	/** When set, the settings control uses this instead of a pushed page. */
 	onOpenSettings?(): void;
+	/** Jump to the task center editor pre-bound to this bot. */
+	onNewRoutine?(): void;
+	/** Bumped by host daemon-event listeners (`crons.changed`) to reload routines live. */
+	routinesRefreshNonce?: number;
 	hero?: ReactNode;
 	modelField?: ReactNode;
 	presetField?: ReactNode;
@@ -188,12 +171,8 @@ export function BotManagePages({
 	 *  on the first page) after the identity card, computer entry last. */
 	permissionSection?: ReactNode;
 	computerSection?: ReactNode;
-	/** Host MCP authorization section (per-bot token), after computer entry. */
-	mcpSection?: ReactNode;
-	/** Host webhook secret section (per-bot inbound endpoints), after MCP. */
-	webhookSection?: ReactNode;
-	/** Settings-page identity card (host face); absent = tinted disc fallback. */
-	settingsIdentity?: ReactNode;
+	/** Collapsed progressive-disclosure card for connectors, MCP, and webhooks. */
+	integrationsSection?: ReactNode;
 	/** This bot's DM rooms (peer sheet only); absent = no entry rendered. */
 	dmSection?: ReactNode;
 }): ReactNode {
@@ -317,7 +296,7 @@ export function BotManagePages({
 		void rpc
 			.call<{ tasks?: Record<string, unknown>[] }>("cron.list")
 			.then(res => {
-				if (alive) setRoutines(routinesFor(res.tasks ?? [], bot.id));
+				if (alive) setRoutines(routinesFor(res.tasks ?? [], [bot.id]));
 			})
 			.catch(() => {
 				if (alive) {
@@ -328,7 +307,7 @@ export function BotManagePages({
 		return () => {
 			alive = false;
 		};
-	}, [rpc, bot.id]);
+	}, [rpc, bot.id, routinesRefreshNonce]);
 
 	// The model/preset pages are pushed on demand and read the same catalogs the
 	// desktop pickers read. Loading only when the page opens keeps the sheet's
@@ -595,15 +574,15 @@ export function BotManagePages({
 
 	/** Pause or resume one routine; the reply carries the fresh list. */
 	const toggleRoutine = useCallback(
-		(routine: RoutineView): void => {
+		(routine: RoutineView, enabled: boolean): void => {
 			if (readOnly || routineBusy) return;
 			setRoutineBusy(true);
 			void rpc
 				.call<{ tasks?: Record<string, unknown>[] }>("cron.toggle", {
 					id: routine.id,
-					enabled: !routine.enabled,
+					enabled,
 				})
-				.then(res => setRoutines(routinesFor(res?.tasks ?? [], bot.id)))
+				.then(res => setRoutines(routinesFor(res?.tasks ?? [], [bot.id])))
 				.catch(error => {
 					pushActionToast({
 						kind: "error",
@@ -771,50 +750,19 @@ export function BotManagePages({
 	if (page.id === "routines") {
 		return (
 			<div className="bm-page" data-bot-manage-page="routines">
-				{routinesFailed ? (
-					<p className="bm-empty">{t("agents.botsLoadFailed")}</p>
-				) : routines === null ? (
+				{routines === null && !routinesFailed ? (
 					<p className="bm-empty">{t("agents.botsMemoryLoading")}</p>
-				) : routines.length === 0 ? (
-					<p className="bm-empty">{t("agents.botRoutinesEmpty")}</p>
 				) : (
-					<ul className="bm-list">
-						{routines.map(routine => (
-							<li key={routine.id} className="bm-routine-row" data-routine-id={routine.id}>
-								<span className="bm-routine-name">{routine.name}</span>
-								{routine.enabled ? null : (
-									<span className="bm-routine-state">{t("agents.groupRoutinesPaused")}</span>
-								)}
-								{readOnly ? null : (
-									<>
-										<button
-											type="button"
-											className="bm-routine-action"
-											data-routine-action="run"
-											disabled={routineBusy}
-											title={t("agents.groupRoutinesRunNow")}
-											aria-label={t("agents.groupRoutinesRunNow")}
-											onClick={() => runRoutine(routine.id)}
-										>
-											<Play size={16} aria-hidden />
-										</button>
-										<button
-											type="button"
-											className="bm-routine-action bm-routine-action--text"
-											data-routine-action="toggle"
-											disabled={routineBusy}
-											title={
-												routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")
-											}
-											onClick={() => toggleRoutine(routine)}
-										>
-											{routine.enabled ? t("agents.groupRoutinesPause") : t("agents.groupRoutinesResume")}
-										</button>
-									</>
-								)}
-							</li>
-						))}
-					</ul>
+					<div className="bm-card bm-card--padded">
+						<RoutineList
+							routines={routines ?? []}
+							emptyHint={routinesFailed ? t("agents.botsLoadFailed") : t("agents.botRoutinesEmpty")}
+							busy={routineBusy}
+							onNew={!readOnly ? onNewRoutine : undefined}
+							onToggle={!readOnly ? toggleRoutine : undefined}
+							onRunNow={!readOnly ? routine => runRoutine(routine.id) : undefined}
+						/>
+					</div>
 				)}
 			</div>
 		);
@@ -952,56 +900,10 @@ export function BotManagePages({
 						: bot.codeMode;
 		return (
 			<div className="bm-page" data-bot-manage-page="settings">
-				{/* Identity card (DS settings head): face disc, name, role · main. */}
-				{settingsIdentity ?? (
-					<div className="bm-settings-id">
-						<span className="bm-disc" style={tint ? { background: tint } : undefined} aria-hidden>
-							{[...bot.name][0] ?? "?"}
-						</span>
-						<div className="bm-settings-id-copy">
-							<div className="bm-settings-id-name">{bot.name}</div>
-							<div className="bm-settings-id-sub">
-								{[bot.title?.trim(), bot.main === true ? t("agents.botsMain") : null]
-									.filter((part): part is string => Boolean(part))
-									.join(" · ")}
-							</div>
-						</div>
-					</div>
-				)}
-				<section className="bm-section">
-					<div className="bm-section-label">{t("agents.botSettingsProfile")}</div>
-					<div className="bm-card bm-card--padded">
-						<label className="bm-field">
-							<span className="bm-field-label">{t("agents.botsFieldName")}</span>
-							<input
-								className="gui-input"
-								value={nameDraft}
-								disabled={readOnly}
-								maxLength={40}
-								onChange={event => setNameDraft(event.target.value)}
-								onBlur={() => {
-									const next = nameDraft.trim();
-									if (next && next !== bot.name) void writeIdentity({ name: next });
-								}}
-							/>
-						</label>
-						<label className="bm-field">
-							<span className="bm-field-label">{t("agents.botsFieldTitle")}</span>
-							<input
-								className="gui-input"
-								value={titleDraft}
-								disabled={readOnly}
-								maxLength={40}
-								placeholder={t("agents.botsTitlePlaceholder")}
-								onChange={event => setTitleDraft(event.target.value)}
-								onBlur={() => {
-									const next = titleDraft.trim();
-									if (next !== (bot.title ?? "")) void writeIdentity({ title: next || undefined });
-								}}
-							/>
-						</label>
-						<div className="bm-field">
-							<span className="bm-field-label">{t("agents.botsWorkspace")}</span>
+				{hideHero ? (
+					<section className="bm-section">
+						<div className="bm-section-label">{t("agents.botsWorkspace")}</div>
+						<div className="bm-card bm-card--padded">
 							<WorkspacePicker
 								primary={bot.workspace ?? ""}
 								extra={bot.extraWorkspaces ?? []}
@@ -1015,8 +917,58 @@ export function BotManagePages({
 								}
 							/>
 						</div>
-					</div>
-				</section>
+					</section>
+				) : (
+					<section className="bm-section">
+						<div className="bm-section-label">{t("agents.botSettingsProfile")}</div>
+						<div className="bm-card bm-card--padded">
+							<label className="bm-field">
+								<span className="bm-field-label">{t("agents.botsFieldName")}</span>
+								<input
+									className="gui-input"
+									value={nameDraft}
+									disabled={readOnly}
+									maxLength={40}
+									onChange={event => setNameDraft(event.target.value)}
+									onBlur={() => {
+										const next = nameDraft.trim();
+										if (next && next !== bot.name) void writeIdentity({ name: next });
+									}}
+								/>
+							</label>
+							<label className="bm-field">
+								<span className="bm-field-label">{t("agents.botsFieldTitle")}</span>
+								<input
+									className="gui-input"
+									value={titleDraft}
+									disabled={readOnly}
+									maxLength={40}
+									placeholder={t("agents.botsTitlePlaceholder")}
+									onChange={event => setTitleDraft(event.target.value)}
+									onBlur={() => {
+										const next = titleDraft.trim();
+										if (next !== (bot.title ?? "")) void writeIdentity({ title: next || undefined });
+									}}
+								/>
+							</label>
+							<div className="bm-field">
+								<span className="bm-field-label">{t("agents.botsWorkspace")}</span>
+								<WorkspacePicker
+									primary={bot.workspace ?? ""}
+									extra={bot.extraWorkspaces ?? []}
+									readOnly={readOnly}
+									disabled={busy}
+									onChange={next =>
+										void writeIdentity({
+											workspace: next.workspace,
+											extraWorkspaces: next.extraWorkspaces,
+										})
+									}
+								/>
+							</div>
+						</div>
+					</section>
+				)}
 				<section className="bm-section" data-bot-code-mode-section="">
 					<div className="bm-section-label">{t("agents.botCodeModeSection")}</div>
 					<div className="bm-card bm-card--padded">
@@ -1112,7 +1064,7 @@ export function BotManagePages({
 						</div>
 					</div>
 				</section>
-				{readOnly ? null : (
+				{readOnly || hideHero ? null : (
 					<section className="bm-section">
 						<div className="bm-section-label">{t("agents.botManageLook")}</div>
 						<div className="bm-card bm-card--padded">
@@ -1272,8 +1224,7 @@ export function BotManagePages({
 				</div>
 			</section>
 			{computerSection}
-			{mcpSection}
-			{webhookSection}
+			{integrationsSection}
 			{dmSection}
 			{/* No floating settings button: the persona and workspace rows above
 			 * already push the settings page — a second door to the same page

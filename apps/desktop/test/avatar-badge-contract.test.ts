@@ -46,11 +46,11 @@ describe("the crown badge is passed, not drawn per host", () => {
 		expect(PANEL).not.toContain("gui-bot-tile-badge--main");
 	});
 
-	test("the manage pane paints no crown badge on its hero or settings identity", () => {
-		// W478: the right pane shows the plain identity; the lane owns the marks.
+	test("the manage pane paints no crown badge on its hero", () => {
+		// W478: the right pane shows the plain identity once in the hero; the lane owns the marks.
 		expect(occurrences(MANAGE, 'badge={bot.main === true ? "crown" : undefined}')).toBe(0);
 		expect(occurrences(MANAGE, "crown")).toBe(0);
-		expect(occurrences(MANAGE, "pinnedMood={bot.defaultMood}")).toBe(2);
+		expect(occurrences(MANAGE, "pinnedMood={bot.defaultMood}")).toBe(1);
 	});
 
 	test("the conversation island, tail and maximized-capsule faces carry the pin but no crown", () => {
