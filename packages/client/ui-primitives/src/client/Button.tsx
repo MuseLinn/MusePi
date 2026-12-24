@@ -13,9 +13,9 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
 	/** Selected/active toggle state for filter or segmented action buttons. */
 	active?: boolean;
 	/** Leading icon (IconName or custom ReactNode), locked to 14×14px. */
-	leadingIcon?: IconName | ReactNode;
+	leadingIcon?: IconName | Exclude<ReactNode, string | number>;
 	/** Trailing icon (IconName or custom ReactNode), locked to 14×14px. */
-	trailingIcon?: IconName | ReactNode;
+	trailingIcon?: IconName | Exclude<ReactNode, string | number>;
 	/** Opt into pointer-following edge glow (enabled by default on secondary). */
 	pointerLight?: boolean;
 	/** Optional ref forwarded to the underlying `<button>` element. */

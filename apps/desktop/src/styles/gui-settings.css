@@ -7082,13 +7082,13 @@
 }
 
 /* Ordered array editor (ui.ordered): chip + ←/→ priority moves. */
-.gui-seg-item {
+.gui-settings-chips .gui-seg-item {
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;
 }
 
-.gui-seg-item .gui-seg-btn {
+.gui-settings-chips .gui-seg-item .gui-seg-btn {
 	flex: 0 1 auto;
 }
 
@@ -7320,9 +7320,16 @@
 		box-shadow 180ms ease;
 }
 
-.gui-media-banner::before,
-.gui-media-banner::after {
-	content: "";
+.gui-media-banner-backdrop {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	overflow: hidden;
+	pointer-events: none;
+	z-index: 0;
+}
+
+.gui-media-banner-orb {
 	position: absolute;
 	border-radius: 999px;
 	pointer-events: none;
@@ -7330,7 +7337,7 @@
 	opacity: 0.45;
 }
 
-.gui-media-banner::before {
+.gui-media-banner-orb--a {
 	top: -36px;
 	right: 60px;
 	width: 140px;
@@ -7339,7 +7346,7 @@
 	animation: gui-media-orb-a 14s ease-in-out infinite alternate;
 }
 
-.gui-media-banner::after {
+.gui-media-banner-orb--b {
 	bottom: -44px;
 	right: -18px;
 	width: 150px;
@@ -7721,8 +7728,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-media-banner::before,
-	.gui-media-banner::after,
+	.gui-media-banner-orb--a,
+	.gui-media-banner-orb--b,
 	.gui-media-stage-card--back,
 	.gui-media-stage-card--mid,
 	.gui-media-stage-shimmer,
@@ -7778,7 +7785,7 @@
 }
 
 .gui-media-provider {
-	padding: 13px 15px;
+	padding: 14px 16px;
 }
 
 /* Configured provider card: elevated `<Card>` with subtle green hairline. */
@@ -7786,6 +7793,52 @@
 	box-shadow:
 		inset 0 0 0 1px color-mix(in oklab, var(--color-ok) 26%, var(--border)),
 		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent);
+}
+
+.gui-media-secret-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.gui-media-secret-wrap--inline {
+	flex: 0 1 300px;
+	min-width: 200px;
+}
+
+.gui-media-secret-input {
+	width: 100%;
+	padding-right: 32px;
+	font-family: var(--font-mono);
+	font-size: 12px;
+}
+
+.gui-media-secret-toggle {
+	position: absolute;
+	right: 5px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.gui-media-secret-toggle:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+
+.gui-media-secret-toggle:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
 }
 
 /* Quiet catalog group: Apple System Settings grouped list with 1px hairline dividers. */
@@ -7947,31 +8000,40 @@
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	margin-top: 10px;
-	padding-top: 10px;
+	margin-top: 12px;
+	padding-top: 12px;
 	border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
 }
 
 .gui-media-model-row {
-	display: flex;
+	display: grid;
+	grid-template-columns: 88px minmax(0, 1fr) auto;
 	align-items: center;
-	gap: 8px;
+	gap: 10px;
 }
 
 .gui-media-model-label {
-	min-width: 64px;
-	font-size: 11.5px;
+	font-size: 12px;
 	color: var(--color-text-muted);
 	white-space: nowrap;
 }
 
 .gui-media-model-combo {
 	position: relative;
-	flex: 1 1 auto;
+	width: 100%;
 	min-width: 160px;
-	max-width: 320px;
+	max-width: 380px;
 	display: flex;
 	align-items: center;
+}
+
+@media (max-width: 560px) {
+	.gui-media-model-row {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+	.gui-media-model-label {
+		grid-column: 1 / -1;
+	}
 }
 
 .gui-media-model-input {
@@ -8059,8 +8121,8 @@
 
 /* Compact fallback routing card */
 .gui-media-routing-card {
-	margin-top: 14px;
-	padding: 12px 15px;
+	margin-top: 16px;
+	padding: 14px 16px;
 }
 
 .gui-media-routing-head {
@@ -8069,11 +8131,11 @@
 	justify-content: space-between;
 	flex-wrap: wrap;
 	gap: 6px;
-	margin-bottom: 10px;
+	margin-bottom: 12px;
 }
 
 .gui-media-routing-title {
-	font-size: 12.5px;
+	font-size: 13px;
 	font-weight: 600;
 	color: var(--color-text);
 }
@@ -8086,19 +8148,19 @@
 .gui-media-routing-rows {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: 10px;
 }
 
 .gui-media-order-row {
 	display: flex;
 	align-items: flex-start;
-	gap: 10px;
+	gap: 12px;
 }
 
 .gui-media-order-label {
-	min-width: 38px;
+	min-width: 54px;
 	padding-top: 5px;
-	font-size: 11.5px;
+	font-size: 12px;
 	font-weight: 500;
 	color: var(--color-text-muted);
 	white-space: nowrap;
@@ -8111,6 +8173,32 @@
 	gap: 6px;
 	flex: 1;
 	min-width: 0;
+}
+
+.gui-media-order-more {
+	display: inline-flex;
+	align-items: center;
+	height: 25px;
+	padding: 0 9px;
+	border: 1px dashed color-mix(in oklab, var(--border) 90%, transparent);
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	font-family: inherit;
+	cursor: pointer;
+	transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.gui-media-order-more:hover {
+	border-color: var(--color-accent-bd);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	color: var(--color-text);
+}
+
+.gui-media-order-more:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
 }
 
 .gui-media-order-chip {
@@ -8206,23 +8294,26 @@
 }
 
 .gui-media-kind-seg {
-	display: inline-flex;
+	display: flex;
 	align-items: center;
-	gap: 2px;
-	padding: 3px;
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--surface-3) 55%, var(--color-surface));
-	box-shadow: inset 0 0 0 1px var(--border);
+	gap: 8px;
+	min-height: 32px;
 }
 
 .gui-media-kind-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
 	flex: 1 1 0;
+	height: 32px;
 	border: 0;
-	border-radius: var(--radius-sm);
-	padding: 5px 12px;
-	background: transparent;
+	border-radius: var(--radius-lg);
+	padding: 0 12px;
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	box-shadow: inset 0 0 0 1px var(--border);
 	color: var(--color-text-muted);
-	font-size: 12px;
+	font-size: 12.5px;
 	font-weight: 500;
 	cursor: pointer;
 	transition:
@@ -8232,31 +8323,37 @@
 }
 
 .gui-media-kind-btn:hover:not(.gui-media-kind-btn--on) {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
 	color: var(--color-text);
+}
+
+.gui-media-kind-btn:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
 }
 
 .gui-media-kind-btn--on {
-	background: var(--color-surface-raised);
+	background: color-mix(in oklab, var(--color-accent) 14%, var(--color-surface-raised));
 	color: var(--color-text);
 	box-shadow:
-		inset 0 0 0 1px var(--border),
-		0 1px 2px color-mix(in srgb, #000 10%, transparent);
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 52%, transparent),
+		inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent);
 }
 
 .gui-media-custom-card {
-	margin-top: 12px;
-	padding: 14px 16px;
+	margin-top: 14px;
+	padding: 16px 18px;
 }
 
 .gui-media-custom-head {
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	justify-content: space-between;
-	gap: 8px;
+	gap: 10px;
 }
 
 .gui-media-custom-title {
-	font-size: 13px;
+	font-size: 13.5px;
 	font-weight: 600;
 	color: var(--color-text);
 }
@@ -8264,14 +8361,14 @@
 .gui-media-custom-grid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 10px;
-	margin-top: 12px;
+	gap: 12px 14px;
+	margin-top: 14px;
 }
 
 .gui-media-custom-field {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: 6px;
 }
 
 .gui-media-custom-field--full {
@@ -8279,7 +8376,8 @@
 }
 
 .gui-media-custom-label {
-	font-size: 11.5px;
+	font-size: 12px;
+	font-weight: 500;
 	color: var(--color-text-muted);
 }
 
@@ -8291,7 +8389,7 @@
 }
 
 .gui-media-discover-note {
-	font-size: 11px;
+	font-size: 11.5px;
 	color: var(--color-text-muted);
 }
 
@@ -8300,11 +8398,13 @@
 	align-items: center;
 	justify-content: flex-end;
 	gap: 8px;
-	margin-top: 12px;
+	margin-top: 14px;
+	padding-top: 12px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
 }
 
 .gui-media-custom-error {
-	margin-top: 8px;
+	margin-top: 10px;
 	font-size: 12px;
 	color: var(--color-warning);
 }

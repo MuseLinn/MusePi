@@ -40,7 +40,7 @@ export function segmentFitWidth(items: readonly SegmentBox[]): number {
 	let widest = 0;
 	for (const item of items) {
 		const need = item.label
-			? item.label.scrollWidth + (item.chromeWidth ?? Math.max(0, item.clientWidth - item.label.clientWidth))
+			? item.label.scrollWidth + (item.chromeWidth ?? Math.max(0, item.clientWidth - item.label.clientWidth)) + 2
 			: item.clientWidth;
 		widest = Math.max(widest, need);
 	}
@@ -239,6 +239,10 @@ export function Segmented<T extends string>({
 			if (fit > 0) root.style.setProperty("--seg-min", `${fit}px`);
 		};
 		measure();
+		let disposed = false;
+		void document.fonts?.ready?.then(() => {
+			if (!disposed) measure();
+		});
 		window.addEventListener("resize", measure);
 		let observer: ResizeObserver | null = null;
 		const root = rootRef.current;
@@ -247,6 +251,7 @@ export function Segmented<T extends string>({
 			observer.observe(root);
 		}
 		return () => {
+			disposed = true;
 			window.removeEventListener("resize", measure);
 			observer?.disconnect();
 		};
