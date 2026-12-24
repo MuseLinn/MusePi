@@ -323,32 +323,46 @@
 	align-self: flex-start;
 }
 
-/* Transport cards: the first question, and the only one a user has to answer
-   before the rest of the form makes sense. A grid of equal cards rather than a
-   stacked list, so the three transports read as alternatives at a glance. */
+/* Transport cards: balanced 2x2 grid covering Direct URL, SSH, Docker, WSL.
+   Each card stacks its header row (icon + label + optional short status badge)
+   above the full-width description so status text can never crush the copy
+   into a single-character vertical column. */
 .gui-conn-cards {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 8px;
 	margin-bottom: 12px;
 }
 
+@media (max-width: 460px) {
+	.gui-conn-cards {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
 .gui-conn-transport-card {
-	flex-direction: row;
-	align-items: flex-start;
-	gap: 9px;
-	padding: 10px 11px;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+	min-width: 0;
+	padding: 11px 12px;
 	text-align: left;
-	border-radius: var(--radius-md);
+	border-radius: var(--radius-lg);
 	/* `.gui-conn-card` is `flex: 1` for the method picker's side-by-side row.
-	   A grid item keeps that as `flex-grow`, and the form is a flex column, so
-	   the cards stretched to the tallest track (272px) instead of their own
-	   content. Reset it: a card is as tall as what it says. */
+	   Reset it so each card hugs its own two-line content. */
 	flex: none;
 	transition:
 		border-color var(--duration-quick) ease-out,
-		background var(--duration-quick) ease-out,
+		background-color var(--duration-quick) ease-out,
+		box-shadow var(--duration-quick) ease-out,
 		transform var(--duration-quick) var(--ease-appear-snappy);
+}
+
+.gui-conn-transport-card[aria-checked="true"] {
+	border-color: color-mix(in oklab, var(--color-accent) 62%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface-raised));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 26%, transparent);
 }
 
 /* Lift on hover, settle on press: the card is a choice, so it answers the
@@ -361,7 +375,7 @@
 
 .gui-conn-transport-card:active:not(:disabled) {
 	transform: translateY(0);
-	background: color-mix(in oklab, var(--color-accent) 6%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
 }
 
 .gui-conn-transport-card:focus-visible {
@@ -374,56 +388,149 @@
 	cursor: not-allowed;
 }
 
+.gui-conn-transport-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
+}
+
 .gui-conn-transport-icon {
 	display: grid;
 	place-items: center;
 	flex: none;
 	width: 26px;
 	height: 26px;
-	border-radius: var(--radius-sm);
-	background: color-mix(in oklab, var(--color-surface-raised) 70%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
 	color: var(--color-text-muted);
+	transition: background-color var(--duration-quick) ease-out, color var(--duration-quick) ease-out;
 }
 
 .gui-conn-transport-card[aria-checked="true"] .gui-conn-transport-icon {
-	background: var(--color-accent-soft);
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
 	color: var(--color-accent);
 }
 
-.gui-conn-transport-copy {
-	display: flex;
-	flex: 1;
-	flex-direction: column;
-	gap: 2px;
-	min-width: 0;
-}
-
 .gui-conn-transport-label {
+	flex: 1 1 auto;
+	min-width: 0;
 	font-size: var(--ui-font-size-sm);
 	font-weight: 600;
+	color: var(--color-text);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .gui-conn-transport-hint {
+	display: block;
+	width: 100%;
 	font-size: 12px;
-	line-height: 1.35;
+	line-height: 1.4;
 	color: var(--color-text-muted);
 }
 
 .gui-conn-transport-state {
 	flex: none;
-	align-self: center;
-	font-size: 11px;
-	color: var(--color-text-faint);
+	padding: 1px 7px;
+	border-radius: 999px;
+	font-size: 10.5px;
+	font-weight: 500;
+	line-height: 1.4;
+	white-space: nowrap;
+	color: var(--color-text-muted);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
 }
 
 .gui-conn-transport-state[data-tone="blocked"] {
 	color: var(--color-warning);
+	background: color-mix(in oklab, var(--color-warning) 14%, transparent);
+}
+
+.gui-conn-token-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+	width: 100%;
+}
+
+.gui-conn-token-input {
+	width: 100%;
+	padding-right: 34px;
+}
+
+.gui-conn-token-toggle {
+	position: absolute;
+	right: 6px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.gui-conn-token-toggle:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+
+.gui-conn-token-toggle:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-conn-advanced {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+}
+
+.gui-conn-advanced-summary {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	align-self: flex-start;
+	padding: 4px 2px;
+	border: 0;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	font-family: inherit;
+	cursor: pointer;
+	transition: color 120ms ease;
+}
+
+.gui-conn-advanced-summary:hover {
+	color: var(--color-text);
+}
+
+.gui-conn-advanced-summary:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+.gui-conn-advanced-body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding-top: 8px;
 }
 
 .gui-conn-form-actions {
 	display: flex;
 	justify-content: flex-end;
 	gap: 8px;
+	padding-top: 4px;
 }
 
 .gui-conn-foot {

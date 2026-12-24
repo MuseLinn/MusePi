@@ -27,7 +27,7 @@ import type { CatalogHost } from "@musepi/client-core/src/lib/connection/remote-
 import { type ConnectionTarget, stripToken } from "@musepi/client-core/src/lib/connection/targets";
 import { useHostCatalog } from "@musepi/client-core/src/lib/connection/use-host-catalog";
 import { buildWsUrl, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
-import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
+import { Button, DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { ConnectionLocationRow } from "./ConnectionLocationRow";
@@ -322,16 +322,17 @@ export function InstanceManagerDialog({
 						</div>
 					)}
 
-					{/* One primary action per section: progressive disclosure for SSH / Docker / WSL. */}
+					{/* One primary action per section: progressive disclosure for Direct URL / SSH / Docker / WSL. */}
 					{!formOpen ? (
-						<button
-							type="button"
-							className="gui-btn gui-btn-primary gui-loc-add"
+						<Button
+							variant="primary"
+							size="sm"
+							leadingIcon="add"
+							className="gui-btn-primary gui-loc-add"
 							onClick={() => setFormOpen(true)}
 						>
-							<Icon name="add" className="h-3.5 w-3.5" />
 							{t("settings.addInstance")}
-						</button>
+						</Button>
 					) : (
 						<>
 							<h3 className="gui-loc-form-title">{t("settings.addInstance")}</h3>
@@ -381,13 +382,16 @@ export function InstanceManagerDialog({
 				</section>
 			</div>
 
-			{/* Dialog-level actions: they are about the connection itself, not
-			 * about either axis, so they sit in the footer rather than competing
-			 * with a section's one primary action. */}
+			{/* Dialog-level actions: calm disclaimer on the left, disconnect on the right.
+			 * On the local loopback instance, disconnect stays visually quiet so opening
+			 * the dialog does not shout a destructive red button. */}
 			<footer className="gui-loc-foot">
+				<button type="button" className="gui-remote-disclaimer-link" onClick={onOpenDisclaimer}>
+					{t("settings.viewRemoteDisclaimer")}
+				</button>
 				<button
 					type="button"
-					className="gui-btn gui-btn-stop"
+					className={`gui-btn gui-btn-stop${activeHostId === null ? " gui-loc-disconnect--quiet" : ""}`}
 					disabled={!connected}
 					onClick={() => {
 						onDisconnect();
@@ -395,9 +399,6 @@ export function InstanceManagerDialog({
 					}}
 				>
 					{t("settings.disconnectCurrent")}
-				</button>
-				<button type="button" className="gui-remote-disclaimer-link" onClick={onOpenDisclaimer}>
-					{t("settings.viewRemoteDisclaimer")}
 				</button>
 			</footer>
 		</DialogFrame>

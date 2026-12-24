@@ -39,10 +39,11 @@ afterEach(async () => {
  */
 async function chooseTransport(
 	host: HTMLElement,
-	transport: "ssh" | "docker" | "wsl",
+	transport: "manual" | "ssh" | "docker" | "wsl",
 	location?: "local" | "remote",
 ): Promise<void> {
 	const labels: Record<typeof transport, string> = {
+		manual: t("settings.connectionKindManual"),
 		ssh: t("settings.connectionKindSsh"),
 		docker: t("settings.connectionKindDocker"),
 		wsl: t("settings.connectionKindWsl"),
@@ -306,12 +307,13 @@ describe("connection manager rows", () => {
 			(button.textContent ?? "").includes(t("settings.addInstance")),
 		);
 		act(() => add?.click());
-		// The form opens on transport cards: the three ways to reach a daemon,
+		// The form opens on transport cards: the four ways to reach a daemon,
 		// each stating what it is for. It is not an advanced disclosure.
 		const cards = Array.from(host.querySelectorAll<HTMLElement>(".gui-conn-transport-card")).map(
 			card => card.querySelector(".gui-conn-transport-label")?.textContent ?? "",
 		);
 		expect(cards).toEqual([
+			t("settings.connectionKindManual"),
 			t("settings.connectionKindSsh"),
 			t("settings.connectionKindDocker"),
 			t("settings.connectionKindWsl"),
@@ -416,21 +418,60 @@ describe("connection manager transports", () => {
 		return host;
 	}
 
-	test("the form offers ssh, docker and WSL as cards", async () => {
+	test("the form offers direct URL, ssh, docker and WSL as cards", async () => {
 		const host = await openForm();
 		const cards = Array.from(host.querySelectorAll<HTMLElement>(".gui-conn-transport-card"));
-		expect(cards).toHaveLength(3);
+		expect(cards).toHaveLength(4);
 		const labels = cards.map(card => card.querySelector(".gui-conn-transport-label")?.textContent ?? "");
 		expect(labels).toEqual([
+			t("settings.connectionKindManual"),
 			t("settings.connectionKindSsh"),
 			t("settings.connectionKindDocker"),
 			t("settings.connectionKindWsl"),
 		]);
-		// Each card states what it is for, so the three are distinguishable
+		// Each card states what it is for, so the four are distinguishable
 		// without selecting one first.
 		for (const card of cards) {
 			expect((card.querySelector(".gui-conn-transport-hint")?.textContent ?? "").length).toBeGreaterThan(0);
 		}
+	});
+
+	test("ssh capability probe fires once per target instead of looping", async () => {
+		let calls = 0;
+		(globalThis as { musepiShell?: unknown }).musepiShell = {
+			probeRemoteCapabilities: async () => {
+				calls += 1;
+				return { ok: true, docker: { available: false }, wsl: { available: false } };
+			},
+		};
+		try {
+			const host = await openForm();
+			await chooseTransport(host, "ssh");
+			const hostInput = Array.from(host.querySelectorAll<HTMLInputElement>(".gui-conn-form input.gui-input")).find(
+				input => input.placeholder === t("settings.connectionSshHostPlaceholder"),
+			);
+			expect(hostInput !== undefined).toBe(true);
+			setInput(hostInput!, "me@build.example.com");
+			await act(async () => {
+				await Bun.sleep(450);
+			});
+			expect(calls).toBe(1);
+			await act(async () => {
+				await Bun.sleep(150);
+			});
+			expect(calls).toBe(1);
+		} finally {
+			delete (globalThis as { musepiShell?: unknown }).musepiShell;
+		}
+	});
+
+	test("advanced fields stay collapsed on forwarded transports and URL is direct on manual", async () => {
+		const host = await openForm();
+		expect(host.querySelector(".gui-conn-advanced-summary")?.getAttribute("aria-expanded")).toBe("false");
+		const manualInputs = Array.from(host.querySelectorAll<HTMLInputElement>(".gui-conn-form input.gui-input"));
+		expect(manualInputs[1]?.placeholder).toBe(t("settings.hostUrlPlaceholder"));
+		await chooseTransport(host, "ssh");
+		expect(host.querySelector(".gui-conn-advanced-summary")?.getAttribute("aria-expanded")).toBe("false");
 	});
 
 	test("choosing the ssh card switches the form to a remote host", async () => {
@@ -484,9 +525,11 @@ describe("connection manager WSL detection", () => {
 		await chooseTransport(host, "wsl");
 	}
 
-	test("two distributions become a picker with the default marked", async () => {
+	test("two distributions become a picker with the default marked and auto-selected", async () => {
 		const host = render({ detect: async () => "Ubuntu-22.04\r\nDebian\r\n" });
 		await openWsl(host);
+		const select = host.querySelector<HTMLSelectElement>("select");
+		expect(select?.value).toBe("Ubuntu-22.04");
 		const options = Array.from(host.querySelectorAll("option")).map(option => option.textContent ?? "");
 		expect(options.some(option => option.includes("Ubuntu-22.04"))).toBe(true);
 		expect(options.some(option => option.includes(t("settings.connectionDistroDefault")))).toBe(true);
