@@ -67,7 +67,6 @@ import {
 	SendOrStopButton,
 	VoiceButton,
 	VoiceCallBar,
-	VoiceModeButton,
 } from "@musepi/client-ui-composer/src/composer/action-buttons";
 import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
@@ -2655,17 +2654,18 @@ export function SessionComposer({
 							disabled={!sttEnabled}
 							onToggle={() => void voiceSetup.onToggle()}
 						/>
-						{onToggleVoiceMode ? <VoiceModeButton on={voiceMode === true} onToggle={onToggleVoiceMode} /> : null}
-						{/* 三合一 send control:
-						 * idle → send; working → the button itself displays the
-						 * live agent state (braille + accent shimmer), hover
-						 * reveals the stop glyph and click aborts at once. */}
+						{/* 四合一 send control:
+						 * idle + empty + voice → live voice conversation button;
+						 * idle + content → send; working → live agent state pill
+						 * (dot-matrix + morphing label), hover reveals stop. */}
 						{!working && <RetryButton busy={retryBusy} none={retryNone} onPress={retryLastTurn} />}
 						<SendOrStopButton
 							canSend={canSend}
 							busy={enhance === "enhancing"}
 							working={working}
 							hasContent={text.trim().length > 0 || quotes.length > 0 || attachments.length > 0}
+							voiceMode={voiceMode}
+							onToggleVoiceMode={onToggleVoiceMode}
 							onPress={() => send()}
 							onQueue={() => send(false, true)}
 							onStop={() => {

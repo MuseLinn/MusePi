@@ -1742,7 +1742,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 						voice.kind === "idle" &&
 						!busy &&
 						!sending &&
-						(layout !== "compact" || (!canSend && files.length === 0)) && (
+						layout !== "compact" && (
 							<button
 								type="button"
 								className="sh-btn sh-attach-btn sh-composer-mic"
@@ -1786,6 +1786,16 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 								<Square size={12} />
 							</button>
 						)
+					) : layout === "compact" && canPrompt && voice.kind === "idle" && !canSend && !sending && files.length === 0 ? (
+						<button
+							type="button"
+							className="sh-btn sh-btn-primary sh-composer-send sh-composer-send--voice"
+							onClick={voiceCtl.start}
+							title={t("settings.voiceInput")}
+							aria-label={t("settings.voiceInput")}
+						>
+							<Mic size={15} />
+						</button>
 					) : layout !== "compact" || canSend || sending || files.length > 0 ? (
 						<button
 							type="button"

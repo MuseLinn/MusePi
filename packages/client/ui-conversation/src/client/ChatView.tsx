@@ -6343,13 +6343,11 @@ export function ChatView({
 					if (btwSessionId) openBtwFloating(btwSessionId, q);
 				},
 				botId: sessionBotId ?? roomId ?? null,
-				// Voice conversation (bot lane): talk instead of type — dictation
-				// sends, replies are read aloud. Only where a voice surface exists.
-				voiceMode: (agentRole.id === "bot" || agentRole.id === "group") && voiceAvailable() ? voiceMode : undefined,
-				onToggleVoiceMode:
-					(agentRole.id === "bot" || agentRole.id === "group") && voiceAvailable()
-						? () => setVoiceMode(value => !value)
-						: undefined,
+				// Voice conversation (workbench + bot/group): talk instead of type —
+				// live realtime Talker when available, universal STT/TTS turn loop
+				// otherwise. Only where a voice surface exists.
+				voiceMode: voiceAvailable() ? voiceMode : undefined,
+				onToggleVoiceMode: voiceAvailable() ? () => setVoiceMode(value => !value) : undefined,
 				// Call state for the composer's voice bar: listening while the
 				// mic loop waits, speaking while a reply is on its way out.
 				voiceCallState: voiceMode ? (snap?.working ? "speaking" : "listening") : undefined,
