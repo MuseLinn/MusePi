@@ -1,6 +1,6 @@
 {
 	"name": "musepi-feishu-cli",
-	"version": "0.8.5-beta.5",
+	"version": "0.8.5",
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",

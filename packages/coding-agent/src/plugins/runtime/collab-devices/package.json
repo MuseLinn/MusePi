@@ -1,6 +1,6 @@
 {
 	"name": "musepi-collab-devices",
-	"version": "0.8.5-beta.5",
+	"version": "0.8.5",
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
