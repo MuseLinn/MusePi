@@ -605,6 +605,259 @@
 	}
 }
 
+/* ── Floating live voice call overlay (Workbench + Bot) ── */
+.gui-vcall-panel {
+	display: flex;
+	flex-direction: column;
+	margin-bottom: 8px;
+	border: 0.5px solid var(--color-border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface) 88%, transparent);
+	backdrop-filter: blur(18px) saturate(1.25);
+	box-shadow: 0 8px 28px oklch(0 0 0 / 24%);
+	overflow: hidden;
+	color: var(--color-text);
+}
+
+.gui-vcall-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 10px 8px 12px;
+	min-height: 40px;
+}
+
+.gui-vcall-dots {
+	display: inline-flex;
+	align-items: center;
+	gap: 2.5px;
+	flex: none;
+}
+
+.gui-vcall-dots i {
+	width: 3.5px;
+	height: 3.5px;
+	border-radius: var(--radius-full);
+	background: var(--color-text-muted);
+	opacity: 0.7;
+}
+
+.gui-vcall-dots.is-live i {
+	background: var(--color-accent);
+	opacity: 1;
+	animation: gui-vcall-dot 1.1s ease-in-out infinite;
+}
+
+.gui-vcall-dots.is-live i:nth-child(2) {
+	animation-delay: 0.16s;
+}
+
+.gui-vcall-dots.is-live i:nth-child(3) {
+	animation-delay: 0.32s;
+}
+
+@keyframes gui-vcall-dot {
+	0%,
+	100% {
+		opacity: 0.45;
+		transform: scale(0.85);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.15);
+	}
+}
+
+.gui-vcall-title {
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-vcall-badge {
+	flex: none;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.gui-vcall-status {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	margin-right: auto;
+}
+
+.gui-vcall-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+}
+
+.gui-vcall-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition: background 140ms ease, color 140ms ease;
+}
+
+.gui-vcall-btn:hover {
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	color: var(--color-text);
+}
+
+.gui-vcall-btn.is-muted {
+	background: color-mix(in oklab, var(--color-danger) 16%, transparent);
+	color: var(--color-danger);
+}
+
+.gui-vcall-end {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--color-danger);
+	color: #fff;
+	cursor: pointer;
+	transition: filter 140ms ease, transform 120ms ease;
+}
+
+.gui-vcall-end:hover {
+	filter: brightness(1.08);
+}
+
+.gui-vcall-end:active {
+	transform: scale(0.95);
+}
+
+.gui-vcall-body-wrap {
+	display: grid;
+	grid-template-rows: 1fr;
+	transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-vcall-body-wrap.is-collapsed {
+	grid-template-rows: 0fr;
+}
+
+.gui-vcall-body-inner {
+	overflow: hidden;
+	padding: 0 14px 12px;
+}
+
+.gui-vcall-body-wrap.is-collapsed .gui-vcall-body-inner {
+	padding-bottom: 0;
+}
+
+.gui-vcall-transcript {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	max-height: 156px;
+	overflow-x: hidden;
+	overflow-y: auto;
+	padding-top: 10px;
+	-webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px, #000);
+	mask-image: linear-gradient(to bottom, transparent, #000 22px, #000);
+}
+
+.gui-vcall-empty {
+	margin: 0;
+	font-size: var(--ui-font-size-sm);
+	color: var(--color-text-muted);
+	opacity: 0.78;
+}
+
+.gui-vcall-line {
+	margin: 0;
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.gui-vcall-line--user {
+	color: var(--color-text-muted);
+}
+
+.gui-vcall-line--assistant {
+	color: var(--color-text);
+}
+
+.gui-vcall-line.is-streaming {
+	opacity: 0.86;
+}
+
+.gui-vcall-delegation {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 0.5px solid color-mix(in oklab, var(--color-text) 10%, transparent);
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+}
+
+.gui-vcall-wave {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	height: 12px;
+}
+
+.gui-vcall-wave i {
+	width: 2.5px;
+	height: 4px;
+	border-radius: var(--radius-xs);
+	background: var(--color-accent);
+	animation: gui-voice-bar 0.85s ease-in-out infinite;
+}
+
+.gui-vcall-wave i:nth-child(2) {
+	animation-delay: 0.14s;
+}
+
+.gui-vcall-wave i:nth-child(3) {
+	animation-delay: 0.28s;
+}
+
+.gui-vcall-wave i:nth-child(4) {
+	animation-delay: 0.42s;
+}
+
+.gui-vcall-error {
+	margin-top: 8px;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-vcall-dots.is-live i,
+	.gui-vcall-wave i {
+		animation: none;
+	}
+	.gui-vcall-body-wrap {
+		transition: none;
+	}
+}
+
 /* stt.enabled gate (TUI parity): the mic renders disabled while speech
  * input is off in settings — keep it visible but visibly inert. */
 .gui-composer-ico:disabled {

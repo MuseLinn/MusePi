@@ -136,13 +136,13 @@ function mapLivePhase(phase: string): VoiceCallPhase {
 export class VoiceCallService implements DaemonService {
 	readonly key = "voiceCall";
 	readonly routes = {
-		"voiceCall.start": "start",
+		"voiceCall.start": "startCall",
 		"voiceCall.status": "status",
 		"voiceCall.setMute": "setMute",
 		"voiceCall.setSpeakerMute": "setSpeakerMute",
 		"voiceCall.appendTranscript": "appendTranscript",
 		"voiceCall.summarizeSpoken": "summarizeSpoken",
-		"voiceCall.end": "end",
+		"voiceCall.end": "endCall",
 		"voiceCall.rate": "rate",
 	} as const;
 
@@ -154,7 +154,7 @@ export class VoiceCallService implements DaemonService {
 		this.#deps = deps;
 	}
 
-	async start(params: unknown): Promise<{ call: VoiceCallStateSnapshot }> {
+	async startCall(params: unknown): Promise<{ call: VoiceCallStateSnapshot }> {
 		const p = (params ?? {}) as {
 			sessionId?: unknown;
 			mode?: unknown;
@@ -169,7 +169,7 @@ export class VoiceCallService implements DaemonService {
 
 		// Ensure only one active call per session.
 		if (this.#calls.has(sessionId)) {
-			await this.end({ sessionId });
+			await this.endCall({ sessionId });
 		}
 
 		const requestedMode = parseStartMode(p.mode);
@@ -265,7 +265,7 @@ export class VoiceCallService implements DaemonService {
 			record.snapshot.phase = "listening";
 		}
 
-		this.#appendEventEntry(sessionId, {
+		await this.#appendEventEntry(sessionId, {
 			callId,
 			event: "started",
 			timestamp: startedAt,
@@ -366,7 +366,7 @@ export class VoiceCallService implements DaemonService {
 		return prepareSpokenReply(text, summarizer);
 	}
 
-	async end(params: unknown): Promise<{ summary: VoiceCallSummaryDetails | null }> {
+	async endCall(params: unknown): Promise<{ summary: VoiceCallSummaryDetails | null }> {
 		const p = (params ?? {}) as { sessionId?: unknown; callId?: unknown };
 		const sessionId = typeof p.sessionId === "string" ? p.sessionId.trim() : "";
 		if (!sessionId) throw new Error("sessionId required");
@@ -389,11 +389,7 @@ export class VoiceCallService implements DaemonService {
 		const endedAt = Date.now();
 		const durationSeconds = Math.max(0, Math.floor((endedAt - record.snapshot.startedAt) / 1000));
 		const summarizer = this.#getSummarizer(sessionId);
-		const draft = await buildVoiceCallSummary(
-			record.snapshot.lines,
-			summarizer,
-			record.snapshot.title,
-		);
+		const draft = await buildVoiceCallSummary(record.snapshot.lines, summarizer, record.snapshot.title);
 
 		const summary: VoiceCallSummaryDetails = {
 			callId: record.snapshot.callId,
@@ -407,7 +403,7 @@ export class VoiceCallService implements DaemonService {
 			transcript: [...record.snapshot.lines],
 		};
 
-		this.#appendEventEntry(sessionId, {
+		await this.#appendEventEntry(sessionId, {
 			callId: record.snapshot.callId,
 			event: "ended",
 			timestamp: endedAt,
@@ -415,7 +411,7 @@ export class VoiceCallService implements DaemonService {
 			mode: record.snapshot.mode,
 			surface: record.snapshot.surface,
 		});
-		this.#appendSummaryEntry(sessionId, summary);
+		await this.#appendSummaryEntry(sessionId, summary);
 
 		this.#deps.broadcast({
 			type: "voiceCall.ended",
@@ -496,7 +492,7 @@ export class VoiceCallService implements DaemonService {
 					record.snapshot.error = error.message;
 					this.#emitState(record.snapshot);
 				}
-				void this.end({ sessionId: input.sessionId, callId: input.callId });
+				void this.endCall({ sessionId: input.sessionId, callId: input.callId });
 			},
 		};
 
@@ -590,22 +586,34 @@ export class VoiceCallService implements DaemonService {
 		};
 	}
 
-	#appendEventEntry(sessionId: string, details: VoiceCallEventDetails): void {
-		const live = this.#deps.host.get(sessionId);
-		const manager = live?.agentSession?.sessionManager;
-		if (!manager || typeof manager.appendCustomMessageEntry !== "function") return;
-		manager.appendCustomMessageEntry(
-			VOICE_CALL_EVENT_CUSTOM_TYPE,
-			details.event === "started" ? "Started voice chat" : "Stopped voice chat",
-			true,
-			details,
-		);
+	async #appendEventEntry(sessionId: string, details: VoiceCallEventDetails): Promise<void> {
+		const content = details.event === "started" ? "Started voice chat" : "Stopped voice chat";
+		await this.#appendDisplayCustomMessage(sessionId, VOICE_CALL_EVENT_CUSTOM_TYPE, content, details);
 	}
 
-	#appendSummaryEntry(sessionId: string, summary: VoiceCallSummaryDetails): void {
+	async #appendSummaryEntry(sessionId: string, summary: VoiceCallSummaryDetails): Promise<void> {
+		await this.#appendDisplayCustomMessage(sessionId, VOICE_CALL_SUMMARY_CUSTOM_TYPE, summary.title, summary);
+	}
+
+	async #appendDisplayCustomMessage(
+		sessionId: string,
+		customType: string,
+		content: string,
+		details: unknown,
+	): Promise<void> {
 		const live = this.#deps.host.get(sessionId);
-		const manager = live?.agentSession?.sessionManager;
+		const session = live?.agentSession;
+		if (!session) return;
+		if (typeof session.sendCustomMessage === "function") {
+			try {
+				await session.sendCustomMessage({ customType, content, display: true, details }, { triggerTurn: false });
+				return;
+			} catch {
+				// Fall back to direct session-manager persistence when session is closing.
+			}
+		}
+		const manager = session.sessionManager;
 		if (!manager || typeof manager.appendCustomMessageEntry !== "function") return;
-		manager.appendCustomMessageEntry(VOICE_CALL_SUMMARY_CUSTOM_TYPE, summary.title, true, summary);
+		manager.appendCustomMessageEntry(customType, content, true, details);
 	}
 }

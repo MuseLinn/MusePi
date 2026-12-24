@@ -58,7 +58,9 @@ import {
 	COMPOSER_RIGHT_SLOT,
 } from "@musepi/client-ui-composer/client";
 import { AttachMenu } from "@musepi/client-ui-composer/src/composer/AttachMenu";
+import type { VoiceCallStateSnapshot } from "@musepi/pi-wire";
 import { AutoresearchPanel } from "@musepi/client-ui-composer/src/composer/AutoresearchPanel";
+import { VoiceCallPanel } from "@musepi/client-ui-composer/src/composer/VoiceCallPanel";
 import {
 	EnhanceButton,
 	type EnhanceState,
@@ -312,6 +314,13 @@ export interface SessionComposerProps {
 	 *  composer so an open call never reads as silent dictation. */
 	voiceCallState?: "listening" | "speaking";
 	onEndVoiceCall?(): void;
+	/** Live floating voice call snapshot (Workbench + Bot + Group). */
+	voiceCall?: VoiceCallStateSnapshot | null;
+	voiceCallCollapsed?: boolean;
+	onToggleVoiceCallCollapse?(): void;
+	onToggleVoiceCallMute?(): void;
+	onToggleVoiceCallSpeakerMute?(): void;
+	onOpenVoiceSettings?(): void;
 	/** Live `task` tool running in this session (ChatView passes the last
 	 *  active task tool's partialResult) — drives the temporary swarm status
 	 *  chip above the input. Clicking the chip opens the frosted floating
@@ -420,6 +429,12 @@ export function SessionComposer({
 	onToggleVoiceMode,
 	voiceCallState,
 	onEndVoiceCall,
+	voiceCall,
+	voiceCallCollapsed,
+	onToggleVoiceCallCollapse,
+	onToggleVoiceCallMute,
+	onToggleVoiceCallSpeakerMute,
+	onOpenVoiceSettings,
 	slotHost,
 	hideDecorations = false,
 	showPets,
@@ -2676,7 +2691,19 @@ export function SessionComposer({
 					</>
 				}
 			>
-				{voiceCallState && onEndVoiceCall ? <VoiceCallBar state={voiceCallState} onEnd={onEndVoiceCall} /> : null}
+				{voiceCall && onEndVoiceCall ? (
+					<VoiceCallPanel
+						call={voiceCall}
+						collapsed={voiceCallCollapsed === true}
+						onToggleCollapse={onToggleVoiceCallCollapse ?? (() => {})}
+						onToggleMute={onToggleVoiceCallMute ?? (() => {})}
+						onToggleSpeakerMute={onToggleVoiceCallSpeakerMute ?? (() => {})}
+						onOpenSettings={onOpenVoiceSettings}
+						onEnd={onEndVoiceCall}
+					/>
+				) : voiceCallState && onEndVoiceCall ? (
+					<VoiceCallBar state={voiceCallState} onEnd={onEndVoiceCall} />
+				) : null}
 				<HeightMorph
 					morphKey={`${correctionSuggestion ? "correction" : ""}|${slashNotice ? slashNotice.level + slashNotice.text : ""}`}
 					fade={false}

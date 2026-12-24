@@ -7148,7 +7148,7 @@ export class DaemonServer {
 				return this.#services.get<VoiceService>("voice").frontendStreamCancel(params);
 			}
 			case "voiceCall.start": {
-				return this.#services.get<VoiceCallService>("voiceCall").start(params);
+				return this.#services.get<VoiceCallService>("voiceCall").startCall(params);
 			}
 			case "voiceCall.status": {
 				return this.#services.get<VoiceCallService>("voiceCall").status(params);
@@ -7166,7 +7166,7 @@ export class DaemonServer {
 				return this.#services.get<VoiceCallService>("voiceCall").summarizeSpoken(params);
 			}
 			case "voiceCall.end": {
-				return this.#services.get<VoiceCallService>("voiceCall").end(params);
+				return this.#services.get<VoiceCallService>("voiceCall").endCall(params);
 			}
 			case "voiceCall.rate": {
 				return this.#services.get<VoiceCallService>("voiceCall").rate(params);

@@ -48,7 +48,7 @@ const SPOKEN_SYSTEM_PROMPT =
 
 const CALL_SUMMARY_SYSTEM_PROMPT =
 	"You summarize a voice call transcript between a user and an AI assistant. " +
-	"Reply strictly as JSON with shape {\"title\":\"...\",\"bullets\":[\"...\"]} in the conversation's language. " +
+	'Reply strictly as JSON with shape {"title":"...","bullets":["..."]} in the conversation\'s language. ' +
 	"Title: concise outcome headline (<= 14 words or <= 28 CJK characters). " +
 	"Bullets: 2 to 4 crisp factual points covering decisions, edits, or next steps. " +
 	"Never invent facts not present in the transcript.";
@@ -71,7 +71,12 @@ export function stripMarkdownForSpeech(raw: string): string {
 function truncateClean(text: string, maxChars: number): string {
 	if (text.length <= maxChars) return text;
 	const slice = text.slice(0, maxChars).trimEnd();
-	const stop = Math.max(slice.lastIndexOf("。"), slice.lastIndexOf(". "), slice.lastIndexOf("! "), slice.lastIndexOf("? "));
+	const stop = Math.max(
+		slice.lastIndexOf("。"),
+		slice.lastIndexOf(". "),
+		slice.lastIndexOf("! "),
+		slice.lastIndexOf("? "),
+	);
 	if (stop >= Math.floor(maxChars * 0.45)) return slice.slice(0, stop + 1).trim();
 	return `${slice}…`;
 }

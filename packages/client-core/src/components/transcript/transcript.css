@@ -8072,6 +8072,256 @@ button.presence-pop-row:focus-visible {
 	overflow-wrap: anywhere;
 }
 
+/* ── Live voice call lifecycle divider & post-call summary card ── */
+.tr-vcall-divider {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 8px 0;
+	color: var(--fg-faint);
+	font-size: var(--ui-font-size-xs);
+}
+
+.tr-vcall-divider-line {
+	flex: 1 1 auto;
+	height: 0.5px;
+	background: color-mix(in oklab, var(--fg) 14%, transparent);
+}
+
+.tr-vcall-divider-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+	white-space: nowrap;
+	color: var(--fg-muted);
+}
+
+.tr-vcall-divider-meta {
+	color: var(--fg-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.tr-vcall-card-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	max-width: 620px;
+}
+
+.tr-vcall-card {
+	display: flex;
+	flex-direction: column;
+	border: 0.5px solid color-mix(in oklab, var(--fg) 14%, transparent);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--fg) 4%, transparent);
+	overflow: hidden;
+}
+
+.tr-vcall-card-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 12px;
+	border-bottom: 0.5px solid color-mix(in oklab, var(--fg) 8%, transparent);
+}
+
+.tr-vcall-card-ico {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 28px;
+	height: 28px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
+	color: var(--fg-muted);
+}
+
+.tr-vcall-card-heading {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	flex: 1 1 auto;
+	line-height: 1.3;
+}
+
+.tr-vcall-card-title {
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	color: var(--fg);
+}
+
+.tr-vcall-card-meta {
+	font-size: var(--ui-font-size-xs);
+	color: var(--fg-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.tr-vcall-card-toggle {
+	flex: none;
+	padding: 4px 10px;
+	border: 0.5px solid color-mix(in oklab, var(--fg) 16%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	color: var(--fg);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	cursor: pointer;
+	transition: background 140ms ease;
+}
+
+.tr-vcall-card-toggle:hover {
+	background: color-mix(in oklab, var(--fg) 13%, transparent);
+}
+
+.tr-vcall-card-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 12px 14px;
+}
+
+.tr-vcall-card-headline {
+	margin: 0;
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	line-height: 1.45;
+	color: var(--fg);
+}
+
+.tr-vcall-card-bullets {
+	margin: 0;
+	padding-inline-start: 18px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	list-style: disc;
+	font-size: var(--ui-font-size-sm);
+	line-height: 1.45;
+	color: var(--fg-muted);
+}
+
+.tr-vcall-card-drawer {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tr-vcall-card-drawer.is-open {
+	grid-template-rows: 1fr;
+}
+
+.tr-vcall-card-drawer-inner {
+	overflow: hidden;
+	border-top: 0.5px solid color-mix(in oklab, var(--fg) 8%, transparent);
+}
+
+.tr-vcall-card-drawer:not(.is-open) .tr-vcall-card-drawer-inner {
+	border-top-color: transparent;
+}
+
+.tr-vcall-card-transcript-head {
+	display: flex;
+	justify-content: flex-end;
+	padding: 8px 12px 4px;
+}
+
+.tr-vcall-card-copy {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border: 0.5px solid color-mix(in oklab, var(--fg) 14%, transparent);
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--fg-muted);
+	font: inherit;
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.tr-vcall-card-copy:hover {
+	color: var(--fg);
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+}
+
+.tr-vcall-card-lines {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 4px 14px 12px;
+	max-height: 280px;
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+
+.tr-vcall-tline {
+	display: flex;
+	gap: 8px;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.45;
+}
+
+.tr-vcall-tline-role {
+	flex: none;
+	min-width: 34px;
+	font-weight: 600;
+	color: var(--fg-faint);
+}
+
+.tr-vcall-tline--assistant .tr-vcall-tline-role {
+	color: var(--accent);
+}
+
+.tr-vcall-tline-text {
+	min-width: 0;
+	color: var(--fg-muted);
+	overflow-wrap: anywhere;
+}
+
+.tr-vcall-card-rate {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding-inline-start: 4px;
+	font-size: var(--ui-font-size-xs);
+	color: var(--fg-faint);
+}
+
+.tr-vcall-rate-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--fg-faint);
+	cursor: pointer;
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.tr-vcall-rate-btn:hover {
+	color: var(--fg);
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
+}
+
+.tr-vcall-rate-btn.is-active {
+	color: var(--accent);
+	background: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tr-vcall-card-drawer {
+		transition: none;
+	}
+}
+
 /* The message_bot marker: a centered event pill in the flow (ds-bot
  * EventLine parity) — quiet 12px ink, the peer's face carrying its tint.
  * Whole-pill clickable (the button IS the hit area); static hosts get the

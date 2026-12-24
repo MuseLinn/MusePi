@@ -61,7 +61,8 @@ describe("call-summary", () => {
 		];
 		const ok = await buildVoiceCallSummary(
 			lines,
-			async () => '```json\n{"title":"优化文件类型图标与胶囊样式","bullets":["去掉 TS/JS/CSS 实心底框","统一可跳转胶囊细描边"]}\n```',
+			async () =>
+				'```json\n{"title":"优化文件类型图标与胶囊样式","bullets":["去掉 TS/JS/CSS 实心底框","统一可跳转胶囊细描边"]}\n```',
 			"MusePi",
 		);
 		expect(ok.title).toBe("优化文件类型图标与胶囊样式");
