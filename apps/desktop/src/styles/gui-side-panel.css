@@ -6215,24 +6215,6 @@ button.gui-group-detail-member:hover {
 	box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--color-text) 55%, transparent);
 }
 
-/* An uploaded photo face: a round picture filling the avatar box; the
- * letter disc stands in while the image has not loaded. */
-.gui-agent-avatar-photo {
-	display: block;
-	border-radius: 9999px;
-	object-fit: cover;
-}
-
-.gui-agent-avatar-photo-fallback {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: 9999px;
-	color: var(--color-surface);
-	font-weight: 600;
-	line-height: 1;
-}
-
 .gui-bot-look-caption {
 	display: block;
 	color: var(--color-text-muted);

@@ -51,10 +51,22 @@ describe("tray menu design", () => {
 		expect(src).toContain("bots.length > 0");
 		expect(src).toContain("bots.slice(0, 8)");
 		expect(src).toContain('trayApi?.action("focus-bot"');
-		// Faces come from the bot lane's own grammar (preset/seed/tint),
-		// not a tray-local reinvention.
+		// Faces come from the bot lane's own grammar (preset/seed/tint plus
+		// look overrides and uploaded photos), not a tray-local reinvention.
 		expect(src).toContain("AgentAvatar");
 		expect(src).toContain("botFace(b, FACE_IDS)");
+		expect(src).toContain("ink={face.faceColor}");
+		expect(src).toContain("material={face.material}");
+		expect(src).toContain("pinnedMood={b.defaultMood}");
+		expect(src).toContain("photoSrc={b.photoSrc}");
+		// The tray window imports gui-pet.css so companion/pet, photo, and
+		// orb-cycle faces all have their sizing and paint rules.
+		expect(src).toContain('./styles/gui-pet.css"');
+		const petCss = read("apps/desktop/src/styles/gui-pet.css");
+		expect(petCss).toContain(".gui-avatar-pet");
+		expect(petCss).toContain(".gui-agent-avatar-photo");
+		expect(petCss).toContain(".gui-agent-avatar-photo-fallback");
+		expect(petCss).toContain(".gui-agent-avatar-cycle");
 		// DS row grammar: bullet for active states, words only for
 		// waiting/working (unread is the bullet alone, idle plain).
 		expect(src).toContain("gui-tray-menu__bot-marker");

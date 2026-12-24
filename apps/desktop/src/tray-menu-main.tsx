@@ -37,6 +37,7 @@ import { mountSpatialLightListener } from "./lib/visual-effects";
 import "@musepi/client-core/src/styles/liquid-glass.css";
 import "@musepi/client-core/src/styles/tokens.css";
 import "./styles/gui-overlay-lite.css";
+import "./styles/gui-pet.css";
 import "./styles/gui-taskcenter.css";
 import "@musepi/client-core/src/styles/overlay-fallback.css";
 
@@ -68,6 +69,10 @@ interface TrayBot {
 	sessionId?: string;
 	avatar?: string;
 	color?: string;
+	mascotFaceColor?: "white" | "black";
+	material?: "fluffy" | "matte" | "metallic";
+	defaultMood?: string;
+	photoSrc?: string;
 	updatedAt?: string;
 }
 
@@ -383,6 +388,10 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 											seed={face.seed}
 											style={face.style}
 											tint={b.color}
+											ink={face.faceColor}
+											material={face.material}
+											pinnedMood={b.defaultMood}
+											photoSrc={b.photoSrc}
 										/>
 									</span>
 									<span className="gui-tray-menu__bot-text">
@@ -546,6 +555,15 @@ function TrayMenuApp(): ReactNode {
 // Self-mount only in the real tray window (marked root); probe scenarios
 // import `Menu` directly without this entry side effect.
 if (document.querySelector("[data-tray-menu-root]")) {
+	const rootEl = document.documentElement;
+	if (!rootEl.dataset.theme && typeof window.matchMedia === "function") {
+		const mq = window.matchMedia("(prefers-color-scheme: dark)");
+		const syncTheme = (): void => {
+			rootEl.dataset.theme = mq.matches ? "dark" : "light";
+		};
+		syncTheme();
+		mq.addEventListener?.("change", syncTheme);
+	}
 	ensureLiquidGlass();
 	mountSpatialLightListener();
 	createRoot(document.getElementById("root")!).render(<TrayMenuApp />);

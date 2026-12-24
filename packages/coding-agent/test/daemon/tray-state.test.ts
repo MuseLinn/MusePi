@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { writeBot, writeBotAvatarPhoto } from "../../src/bots/store";
 import { type DaemonConnection, DaemonServer, type DaemonSessionHost } from "../../src/daemon/server";
 
 interface TraySession {
@@ -175,5 +179,77 @@ describe("tray.state ambient session projection", () => {
 			pendingQuestions: 1,
 			activeTool: "grep",
 		});
+	});
+
+	test("tray.state populates photoSrc only for bots wearing avatar=photo with a stored photo", async () => {
+		const agentDir = mkdtempSync(join(tmpdir(), "musepi-tray-photo-"));
+		try {
+			const photoBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+			writeBot(
+				{
+					id: "pic-bot",
+					name: "PicBot",
+					avatar: "photo",
+					color: "#7c3aed",
+				},
+				agentDir,
+			);
+			writeBotAvatarPhoto("pic-bot", photoBytes, "image/png", agentDir);
+			writeBot(
+				{
+					id: "pet-bot",
+					name: "小紫 copy",
+					avatar: "pet/star",
+					color: "#7c3aed",
+					mascotFaceColor: "white",
+					material: "matte",
+					defaultMood: "listening",
+				},
+				agentDir,
+			);
+
+			const host = {
+				cwd: () => process.cwd(),
+				knownSessions: async () => [],
+				sessions: () => [],
+				get: () => undefined,
+				botActivity: () => null,
+				setCollabToolProvider: () => {},
+				setScheduledTaskProvider: () => {},
+				setOnExtensionNotification: () => {},
+				setPluginManagementProvider: () => {},
+				setOnBotsChanged: () => {},
+				setBotRoutineDisabler: () => {},
+				agentDir: () => agentDir,
+				setMcpAuthFlow: () => {},
+				setConnectorConnectPort: () => {},
+			} as unknown as DaemonSessionHost;
+			const server = new DaemonServer(host);
+			const conn = { id: "tray-photo-test", send: () => {} } as DaemonConnection;
+
+			const result = (await server.handle("tray.state", undefined, conn)) as {
+				bots: Array<{
+					id: string;
+					avatar?: string;
+					photoSrc?: string;
+					mascotFaceColor?: string;
+					material?: string;
+					defaultMood?: string;
+				}>;
+			};
+
+			const pic = result.bots.find(b => b.id === "pic-bot");
+			const pet = result.bots.find(b => b.id === "pet-bot");
+			expect(pic?.photoSrc).toBe(`data:image/png;base64,${Buffer.from(photoBytes).toString("base64")}`);
+			expect(pet?.photoSrc).toBeUndefined();
+			expect(pet).toMatchObject({
+				avatar: "pet/star",
+				mascotFaceColor: "white",
+				material: "matte",
+				defaultMood: "listening",
+			});
+		} finally {
+			rmSync(agentDir, { recursive: true, force: true });
+		}
 	});
 });

@@ -122,7 +122,7 @@ describe("projectTrayBots", () => {
 		expect(rows.every(r => r.state === "working")).toBe(true);
 	});
 
-	test("carries title/avatar/color and recency from sessions and activity", () => {
+	test("carries title/avatar/color, look overrides, photoSrc, and recency from sessions and activity", () => {
 		const rows = projectTrayBots(
 			facts({
 				identities: [
@@ -130,8 +130,12 @@ describe("projectTrayBots", () => {
 						id: "a",
 						name: "A",
 						title: "插件架构",
-						avatar: "aora/blob",
+						avatar: "pet/star",
 						color: "#7c3aed",
+						mascotFaceColor: "white",
+						material: "matte",
+						defaultMood: "waiting",
+						photoSrc: "data:image/png;base64,AAAA",
 						activity: { working: false, phase: "idle", updatedAt: 500 },
 					},
 				],
@@ -140,8 +144,12 @@ describe("projectTrayBots", () => {
 		);
 		expect(rows[0]).toMatchObject({
 			title: "插件架构",
-			avatar: "aora/blob",
+			avatar: "pet/star",
 			color: "#7c3aed",
+			mascotFaceColor: "white",
+			material: "matte",
+			defaultMood: "waiting",
+			photoSrc: "data:image/png;base64,AAAA",
 			updatedAt: new Date(500).toISOString(),
 		});
 	});

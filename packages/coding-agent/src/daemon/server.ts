@@ -4164,13 +4164,20 @@ export class DaemonServer {
 							.filter(f => f.ownerId !== null && readState.stateOf(f.sessionId).unread)
 							.map(f => f.sessionId),
 					);
+					const botService = this.#services.get<BotService>("bots");
 					bots = projectTrayBots({
-						identities: this.#services.get<BotService>("bots").list(),
+						identities: botService.list(),
 						sessions: sessionFacts,
 						waitingSessionIds,
 						workingSessionIds,
 						unreadSessionIds,
 					});
+					for (const row of bots) {
+						if (row.avatar === "photo" || row.avatar?.startsWith("photo:")) {
+							const dataUrl = botService.avatarRead({ id: row.id }).dataUrl;
+							if (dataUrl) row.photoSrc = dataUrl;
+						}
+					}
 				} catch {
 					// roster unavailable (identity-only host, agent dir unreadable)
 				}
