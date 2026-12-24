@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { logger } from "@musepi/pi-utils";
-import type { ChannelAdapter, ChannelSendPayload, ChannelStatus } from "./types";
+import type { ChannelAdapter, ChannelCapabilities, ChannelSendPayload, ChannelStatus } from "./types";
 
 /** Official HarmonyOS 负一屏 today-task upload endpoint (production). */
 export const HUAWEI_TODAY_DEFAULT_URL =
@@ -71,9 +71,20 @@ export function buildHuaweiTodayPayload(
  *
  *  Enable: 负一屏 → 动态管理 → 关联账号 → 开启 Claw 关联, then paste the
  *  generated authCode here. */
+const HUAWEI_TODAY_CAPABILITIES: ChannelCapabilities = {
+	mode: "push-only",
+	streaming: "none",
+	interactiveActions: "none",
+	messageMutation: { edit: false, recall: false },
+	threads: false,
+	inbound: { images: false, files: false, voice: false },
+	outbound: { markdown: true, images: false, files: false },
+};
+
 export class HuaweiTodayChannel implements ChannelAdapter {
 	readonly kind = "huawei-today" as const;
 	readonly capability = "push-only" as const;
+	readonly capabilities: ChannelCapabilities = HUAWEI_TODAY_CAPABILITIES;
 	#config: { authCode: string; apiUrl?: string } = { authCode: "" };
 	#state: ChannelStatus["state"] = "off";
 	#detail: string | undefined;
@@ -108,6 +119,7 @@ export class HuaweiTodayChannel implements ChannelAdapter {
 			state: this.#state,
 			detail: this.#detail,
 			capability: "push-only",
+			capabilities: this.capabilities,
 			config: {
 				authCode: this.#config.authCode ? `••••${this.#config.authCode.slice(-4)}` : "",
 				apiUrl: this.#config.apiUrl ?? HuaweiTodayChannel.DEFAULT_URL,

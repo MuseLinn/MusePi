@@ -2,7 +2,16 @@ import { randomBytes } from "node:crypto";
 import { logger } from "@musepi/pi-utils";
 import WsWebSocket from "ws";
 import { chunkText } from "./chunk";
-import type { ChannelAdapter, ChannelHost, ChannelInboundSink, ChannelSendPayload, ChannelStatus } from "./types";
+import type {
+	ChannelAdapter,
+	ChannelCapabilities,
+	ChannelHost,
+	ChannelInboundSink,
+	ChannelSendPayload,
+	ChannelStatus,
+	ChannelStreamOptions,
+	ChannelStreamSession,
+} from "./types";
 
 interface WecomFrame {
 	cmd?: string;
@@ -51,8 +60,21 @@ interface PassiveReqEntry {
  *  gateway matches `Connection`/`Upgrade` headers case-sensitively and `ws`
  *  exposes `terminate()` to clear blackholed sockets. Tracks ping receipts and
  *  expires passive callback `req_id`s back to active `aibot_send_msg`. */
+const WECOM_CAPABILITIES: ChannelCapabilities = {
+	mode: "chat",
+	streaming: "native-card",
+	interactiveActions: "text-fallback",
+	messageMutation: { edit: false, recall: false },
+	threads: false,
+	inbound: { images: false, files: false, voice: true },
+	outbound: { markdown: true, images: false, files: false },
+};
+
+const WECOM_STREAM_THROTTLE_MS = 400;
+
 export class WecomChannel implements ChannelAdapter {
 	readonly kind = "wecom" as const;
+	readonly capabilities: ChannelCapabilities = WECOM_CAPABILITIES;
 	static readonly WS_URL = "wss://openws.work.weixin.qq.com";
 	static readonly TEXT_CHUNK = 2000;
 	static readonly PING_MS = 30_000;
@@ -299,6 +321,57 @@ export class WecomChannel implements ChannelAdapter {
 		});
 	}
 
+	async openStream(opts: ChannelStreamOptions): Promise<ChannelStreamSession | null> {
+		if (this.#state !== "connected") return null;
+		const reqId = this.#activePassiveReqId(opts.to);
+		if (!reqId) return null;
+		const streamId = randomBytes(6).toString("hex");
+		let lastSentAt = 0;
+		let sentAny = false;
+		return {
+			update: async (fullText: string) => {
+				const now = Date.now();
+				if (sentAny && now - lastSentAt < WECOM_STREAM_THROTTLE_MS) return;
+				lastSentAt = now;
+				sentAny = true;
+				this.#send({
+					cmd: "aibot_respond_msg",
+					headers: { req_id: reqId },
+					body: {
+						msgtype: "stream",
+						stream: { id: streamId, finish: false, content: fullText.slice(0, WecomChannel.TEXT_CHUNK) },
+					},
+				});
+			},
+			finish: async (finalText: string) => {
+				const activeReqId = this.#activePassiveReqId(opts.to);
+				if (!activeReqId) return false;
+				this.#send({
+					cmd: "aibot_respond_msg",
+					headers: { req_id: activeReqId },
+					body: {
+						msgtype: "stream",
+						stream: { id: streamId, finish: true, content: finalText.slice(0, WecomChannel.TEXT_CHUNK) },
+					},
+				});
+				return true;
+			},
+			abort: async (reasonText?: string) => {
+				if (!sentAny) return;
+				const activeReqId = this.#activePassiveReqId(opts.to);
+				if (!activeReqId) return;
+				this.#send({
+					cmd: "aibot_respond_msg",
+					headers: { req_id: activeReqId },
+					body: {
+						msgtype: "stream",
+						stream: { id: streamId, finish: true, content: (reasonText ?? "").slice(0, WecomChannel.TEXT_CHUNK) },
+					},
+				});
+			},
+		};
+	}
+
 	async send(payload: ChannelSendPayload): Promise<void> {
 		if (this.#state !== "connected") throw new Error("wecom channel not connected");
 		const to = payload.to;
@@ -353,6 +426,7 @@ export class WecomChannel implements ChannelAdapter {
 			kind: this.kind,
 			state: this.#state,
 			detail: this.#detail,
+			capabilities: this.capabilities,
 			config: {
 				botId: this.#botId,
 				secret: this.#secret ? `••••${this.#secret.slice(-4)}` : "",

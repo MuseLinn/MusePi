@@ -151,7 +151,10 @@ describe("telegram 2026 drafts and topics", () => {
 			await new Promise(resolve => setTimeout(resolve, 40));
 			expect(seen[0]?.threadId).toBe("77");
 			await channel.startTyping("42");
+			const stream = await channel.openStream({ to: "42", threadId: "77" });
+			await stream?.update("Draft reply…", "Draft reply…");
 			expect(calls.some(call => call.method === "sendMessageDraft" && call.fields.chat_id === "42")).toBe(true);
+			expect(await stream?.finish("done")).toBe(false);
 			await channel.send({ to: "42", text: "done", replyTo: "9", threadId: "77" });
 			const outbound = calls.find(call => call.method === "sendMessage" && call.fields.text);
 			expect(outbound?.fields.message_thread_id).toBe("77");
@@ -809,24 +812,10 @@ describe("ds-bot hardening: wecom heartbeat/TTL and wechat iLink URL allowlist",
 
 	it("ignores untrusted redirect_host/baseurl and adopts valid official baseurl during QR login", async () => {
 		const originalFetch = globalThis.fetch;
-		const originalSetInterval = globalThis.setInterval;
-		const originalClearInterval = globalThis.clearInterval;
 		const hitUrls: string[] = [];
-		const pollFns: (() => void)[] = [];
 		let scenario: "evil" | "official" = "evil";
 		let pollStep = 0;
 
-		globalThis.setInterval = ((fn: () => void, ms?: number) => {
-			if (ms === 3000) {
-				pollFns.push(fn);
-				return { unref: () => {} } as unknown as ReturnType<typeof setInterval>;
-			}
-			return originalSetInterval(fn, ms);
-		}) as typeof setInterval;
-		globalThis.clearInterval = ((id: ReturnType<typeof setInterval>) => {
-			if (id && typeof id === "object" && "unref" in id) return;
-			originalClearInterval(id);
-		}) as typeof clearInterval;
 		globalThis.fetch = (async (url: unknown) => {
 			const u = String(url);
 			hitUrls.push(u);
@@ -867,15 +856,18 @@ describe("ds-bot hardening: wecom heartbeat/TTL and wechat iLink URL allowlist",
 			return new Response(JSON.stringify({ ret: 0, msgs: [] }), { status: 200 });
 		}) as typeof fetch;
 
+		const waitFor = async (pred: () => boolean, timeoutMs = 1500): Promise<void> => {
+			const deadline = Date.now() + timeoutMs;
+			while (!pred() && Date.now() < deadline) {
+				await new Promise(resolve => setTimeout(resolve, 20));
+			}
+		};
+
 		try {
 			// Scenario 1: untrusted redirect_host and baseurl must be ignored.
 			const evilCh = new WechatChannel();
 			await evilCh.start();
-			expect(pollFns.length).toBe(1);
-			pollFns[0]?.();
-			await new Promise(resolve => setTimeout(resolve, 15));
-			pollFns[0]?.();
-			await new Promise(resolve => setTimeout(resolve, 30));
+			await waitFor(() => hitUrls.some(u => u === "https://ilinkai.weixin.qq.com/ilink/bot/getupdates"));
 			expect(hitUrls.some(u => u.includes("evil.test"))).toBe(false);
 			expect(hitUrls.some(u => u === "https://ilinkai.weixin.qq.com/ilink/bot/getupdates")).toBe(true);
 			expect(
@@ -887,20 +879,15 @@ describe("ds-bot hardening: wecom heartbeat/TTL and wechat iLink URL allowlist",
 
 			// Scenario 2: valid official baseurl is adopted.
 			hitUrls.length = 0;
-			pollFns.length = 0;
 			pollStep = 0;
 			scenario = "official";
 			const okCh = new WechatChannel();
 			await okCh.start();
-			expect(pollFns.length).toBe(1);
-			pollFns[0]?.();
-			await new Promise(resolve => setTimeout(resolve, 30));
+			await waitFor(() => hitUrls.some(u => u === "https://sz.ilinkai.weixin.qq.com/ilink/bot/getupdates"));
 			expect(hitUrls.some(u => u === "https://sz.ilinkai.weixin.qq.com/ilink/bot/getupdates")).toBe(true);
 			await okCh.stop();
 		} finally {
 			globalThis.fetch = originalFetch;
-			globalThis.setInterval = originalSetInterval;
-			globalThis.clearInterval = originalClearInterval;
 		}
 	});
 });

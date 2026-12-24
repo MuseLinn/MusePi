@@ -22,9 +22,11 @@ export {
 	HuaweiTodayChannel,
 	truncateHuaweiTodayText,
 } from "./huawei-today";
+export { type IncomingAudioTranscriber, MAX_INCOMING_FILE_BYTES, materializeIncomingFiles } from "./inbox";
 export { QqChannel } from "./qq";
 export { ChannelRegistry } from "./registry";
 export { SlackChannel } from "./slack";
+export { ChannelStreamBridge, type StreamPeer, type StreamPeerProvider, type StreamTransport } from "./stream-bridge";
 export { TelegramChannel } from "./telegram";
 export * from "./types";
 export { WechatChannel } from "./wechat";

@@ -1,6 +1,21 @@
 import { logger } from "@musepi/pi-utils";
 import { chunkText } from "./chunk";
-import type { ChannelAdapter, ChannelHost, ChannelInboundSink, ChannelSendPayload, ChannelStatus } from "./types";
+import { MAX_INCOMING_FILE_BYTES } from "./inbox";
+import type {
+	ChannelAdapter,
+	ChannelCapabilities,
+	ChannelHost,
+	ChannelInboundSink,
+	ChannelIncomingFile,
+	ChannelSendPayload,
+	ChannelStatus,
+} from "./types";
+
+interface QqAttachment {
+	url?: string;
+	content_type?: string;
+	filename?: string;
+}
 
 interface QqPayload {
 	op?: number;
@@ -12,14 +27,26 @@ interface QqPayload {
 		content?: string;
 		author?: { user_openid?: string; member_openid?: string; username?: string };
 		group_openid?: string;
+		attachments?: QqAttachment[];
 	};
 }
+
+const QQ_CAPABILITIES: ChannelCapabilities = {
+	mode: "chat",
+	streaming: "none",
+	interactiveActions: "text-fallback",
+	messageMutation: { edit: false, recall: false },
+	threads: false,
+	inbound: { images: true, files: true, voice: true },
+	outbound: { markdown: false, images: false, files: false },
+};
 
 /** Official QQ Bot API v2 gateway. Identify uses `QQBot {access_token}` and
  *  `GROUP_AND_C2C_EVENT`. Replies are passive (`msg_id`) so they stay inside
  *  the platform's reply window. */
 export class QqChannel implements ChannelAdapter {
 	readonly kind = "qq" as const;
+	readonly capabilities: ChannelCapabilities = QQ_CAPABILITIES;
 	static readonly TOKEN_URL = "https://api.bot.qq.com/app/getAppAccessToken";
 	static readonly API = "https://api.sgroup.qq.com";
 	static readonly GATEWAY_FALLBACK = "wss://api.bot.qq.com/websocket/";
@@ -188,10 +215,43 @@ export class QqChannel implements ChannelAdapter {
 		if (!data) return;
 		const group = type === "GROUP_AT_MESSAGE_CREATE";
 		const from = group ? (data.group_openid ?? "") : (data.author?.user_openid ?? "");
-		const text = data.content?.trim() ?? "";
-		if (!from || !text) return;
+		const images: { data: string; mimeType: string }[] = [];
+		const files: ChannelIncomingFile[] = [];
+		const notes: string[] = [];
+		for (const att of data.attachments ?? []) {
+			if (!att.url) continue;
+			const mime = att.content_type ?? "";
+			const isImage = mime.startsWith("image/");
+			const isAudio = mime.startsWith("audio/");
+			try {
+				const res = await fetch(att.url);
+				if (!res.ok) {
+					if (!isImage) notes.push(`📎 ${att.filename ?? "file"}`);
+					continue;
+				}
+				const bytes = Buffer.from(await res.arrayBuffer());
+				if (bytes.length === 0 || bytes.length > MAX_INCOMING_FILE_BYTES) {
+					notes.push(`📎 ${att.filename ?? "file"}`);
+					continue;
+				}
+				if (isImage) {
+					images.push({ data: bytes.toString("base64"), mimeType: mime });
+				} else {
+					files.push({
+						name: att.filename ?? (isAudio ? "voice.silk" : "file"),
+						data: bytes,
+						kind: isAudio ? "audio" : "file",
+						...(mime ? { mimeType: mime } : {}),
+					});
+				}
+			} catch {
+				if (!isImage) notes.push(`📎 ${att.filename ?? "file"}`);
+			}
+		}
+		const text = [data.content?.trim() ?? "", ...notes].filter(Boolean).join("\n");
+		if (!from || (!text && images.length === 0 && files.length === 0)) return;
 		if (data.id) this.#replyMsg.set(from, { msgId: data.id, group });
-		await this.#onMessage?.(this.kind, from, text, undefined, {
+		await this.#onMessage?.(this.kind, from, text, images.length > 0 ? images : undefined, {
 			messageId: data.id,
 			...(data.author?.member_openid || data.author?.user_openid
 				? { senderId: data.author.member_openid ?? data.author.user_openid }
@@ -199,6 +259,7 @@ export class QqChannel implements ChannelAdapter {
 			...(data.author?.username ? { senderName: data.author.username } : {}),
 			chatType: group ? "group" : "dm",
 			mentioned: true,
+			...(files.length > 0 ? { files } : {}),
 		});
 	}
 
@@ -245,6 +306,7 @@ export class QqChannel implements ChannelAdapter {
 			kind: this.kind,
 			state: this.#state,
 			detail: this.#detail,
+			capabilities: this.capabilities,
 			config: {
 				appId: this.#appId,
 				clientSecret: this.#clientSecret ? `••••${this.#clientSecret.slice(-4)}` : "",

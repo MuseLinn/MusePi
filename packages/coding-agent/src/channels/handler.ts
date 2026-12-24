@@ -1,5 +1,13 @@
 import type { ChannelAccess } from "./access";
-import type { ChannelHost, ChannelIncomingMeta } from "./types";
+import type {
+	ChannelActionCallback,
+	ChannelActionPrompt,
+	ChannelHost,
+	ChannelIncomingFile,
+	ChannelIncomingMeta,
+	ChannelPlatformEvent,
+	ChannelSentMessage,
+} from "./types";
 
 /** Originating IM channel metadata forwarded alongside inbound prompts. */
 export interface ChannelMessageOrigin {
@@ -30,9 +38,15 @@ export interface ChannelOps {
 	 *  (no-op for adapters without one). The daemon stops it when the agent
 	 *  reply is pushed back (server #pushChannelReplies). */
 	startTyping?(sessionId: string): void;
-	/** Resolve a pending tool approval from an IM reply (`1` / `2`). Returns
-	 *  true when the prompt was settled here, false if already handled. */
+	/** Resolve a pending tool approval from an IM reply (`1` / `2`) or button click.
+	 *  Returns true when the prompt was settled here, false if already handled. */
 	resolveApproval?(sessionId: string, requestId: string, approved: boolean): boolean;
+	/** Optional: send an interactive button card (approval / choice) through an adapter. */
+	sendActionPrompt?(kind: string, prompt: ChannelActionPrompt): Promise<ChannelSentMessage | null>;
+	/** Optional: settle a previously sent interactive button card across peers. */
+	updateActionPrompt?(kind: string, to: string, messageId: string, statusText: string): Promise<void>;
+	/** Optional: persist inbound files/audio into the session inbox and return reference lines. */
+	materializeFiles?(sessionId: string, files: ChannelIncomingFile[]): Promise<string[]>;
 }
 
 /** Serializable chat↔session binding snapshot (daemon persists it to disk so
@@ -69,9 +83,7 @@ interface MsgTable {
 	stopped(short: string): string;
 	nowNeedsBinding: string;
 	sendFailed(msg: string): string;
-	/** Turn ended with stopReason aborted — the user is still waiting. */
 	aborted: string;
-	/** Turn ended with stopReason error / no reply at all. */
 	failed(reason: string): string;
 	unknown(cmd: string): string;
 	untitled: string;
@@ -153,30 +165,43 @@ function shortId(id: string): string {
 	return id.length > 8 ? id.slice(0, 8) : id;
 }
 
+interface PendingApprovalCard {
+	kind: string;
+	from: string;
+	messageId: string;
+}
+
+interface PendingApprovalEntry {
+	requestId: string;
+	tool: string;
+	cards: PendingApprovalCard[];
+}
+
+function parseApprovalActionId(actionId: string): { sessionId: string; requestId: string } | null {
+	if (!actionId.startsWith("approval:")) return null;
+	const rest = actionId.slice("approval:".length);
+	const sep = rest.indexOf(":");
+	if (sep <= 0 || sep >= rest.length - 1) return null;
+	return { sessionId: rest.slice(0, sep), requestId: rest.slice(sep + 1) };
+}
+
 /** Chat ↔ session command router (Proma bridge-command-handler pattern,
  *  musepi-flavoured: no workspace/model switching — sessions only).
  *
  *  `/help /new [prompt] /list /stop [ordinal|id] /switch <ordinal|id> /now <text>`
  *  Bare text routes to the bound session; unbound text auto-creates and binds
- *  one (Telegram-DM parity: the first message already gets an answer).
- *  Bindings are keyed per channel+sender and persisted via the daemon so they
- *  survive a restart. */
+ *  one. Supports interactive button approval cards with desktop↔IM sync and
+ *  inbound file/audio materialization. */
 export class ChannelCommandHandler implements ChannelHost {
 	readonly #ops: ChannelOps;
 	readonly #replyFn: (kind: string, from: string, text: string) => Promise<void>;
-	/** `${kind}:${from}` → sessionId (keyed per channel so two transports can
-	 *  never collide on the same sender id). */
 	readonly #binding = new Map<string, string>();
-	/** `${kind}:${from}` → last inbound message id, so the reply can quote the
-	 *  message it actually answers (not merely the newest one in the chat). */
 	readonly #lastMessageIds = new Map<string, string>();
-	/** `${kind}:${messageId}` of recently handled inbound events. Platforms
-	 *  redeliver after a reconnect; without this a replay starts a second turn. */
 	readonly #seenMessageIds = new Map<string, number>();
 	readonly #lastThreadIds = new Map<string, string>();
 	readonly #persist?: { load(): ChannelBindingSnapshot; save(snapshot: ChannelBindingSnapshot): void };
 	readonly #access?: ChannelAccess;
-	readonly #pendingApprovals = new Map<string, { requestId: string; tool: string }[]>();
+	readonly #pendingApprovals = new Map<string, PendingApprovalEntry[]>();
 	static readonly DEDUP_TTL_MS = 10 * 60 * 1000;
 	static readonly DEDUP_MAX = 2_000;
 
@@ -228,8 +253,9 @@ export class ChannelCommandHandler implements ChannelHost {
 		if (changed) this.#save();
 	}
 
-	/** Push a numbered tool-approval prompt (`1` allow / `2` reject) to every
-	 *  IM peer bound to `sessionId` (ds-bot parity). */
+	/** Push an interactive approval card to every IM peer bound to `sessionId`,
+	 *  falling back to a numbered `1` / `2` text reply when the adapter does not
+	 *  support buttons. */
 	async notifyApprovalRequest(
 		sessionId: string,
 		req: { requestId: string; tool: string; prompt?: string },
@@ -237,14 +263,36 @@ export class ChannelCommandHandler implements ChannelHost {
 		const peers = this.peersFor(sessionId);
 		if (peers.length === 0) return;
 		const queue = this.#pendingApprovals.get(sessionId) ?? [];
-		if (!queue.some(item => item.requestId === req.requestId)) {
-			queue.push({ requestId: req.requestId, tool: req.tool });
+		let entry = queue.find(item => item.requestId === req.requestId);
+		if (!entry) {
+			entry = { requestId: req.requestId, tool: req.tool, cards: [] };
+			queue.push(entry);
 			this.#pendingApprovals.set(sessionId, queue);
 		}
 		const rawSummary = (req.prompt ?? "").trim();
 		const summary = rawSummary.length > 300 ? `${rawSummary.slice(0, 300)}…` : rawSummary;
 		for (const peer of peers) {
 			const zh = langOf(peer.kind) === "zh";
+			if (this.#ops.sendActionPrompt) {
+				const sent = await this.#ops
+					.sendActionPrompt(peer.kind, {
+						to: peer.from,
+						actionId: `approval:${sessionId}:${req.requestId}`,
+						title: zh ? `需要审批：${req.tool}` : `Approval needed: ${req.tool}`,
+						...(summary ? { body: summary } : {}),
+						options: [
+							{ id: "allow", label: zh ? "允许一次" : "Allow once", style: "primary" },
+							{ id: "deny", label: zh ? "拒绝" : "Reject", style: "danger" },
+						],
+						...(peer.messageId ? { replyTo: peer.messageId } : {}),
+						...(peer.threadId ? { threadId: peer.threadId } : {}),
+					})
+					.catch(() => null);
+				if (sent?.messageId) {
+					entry.cards.push({ kind: peer.kind, from: peer.from, messageId: sent.messageId });
+					continue;
+				}
+			}
 			const body = zh
 				? `⚠️ 需要审批：${req.tool}${summary ? `\n${summary}` : ""}\n1. 允许一次\n2. 拒绝\n（直接回复 1 或 2）`
 				: `⚠️ Approval needed: ${req.tool}${summary ? `\n${summary}` : ""}\n1. Allow once\n2. Reject\n(Reply 1 or 2)`;
@@ -252,13 +300,82 @@ export class ChannelCommandHandler implements ChannelHost {
 		}
 	}
 
-	/** Drop a settled approval so a late `1` / `2` reply does not target it. */
+	/** Handle an interactive button click from any IM adapter. */
+	async handleActionCallback(callback: ChannelActionCallback): Promise<{ ackText?: string }> {
+		const decision = this.#access?.decide(callback.kind, callback.from, {
+			senderId: callback.senderId,
+			senderName: callback.senderName,
+			chatType: "dm",
+		});
+		const zh = langOf(callback.kind) === "zh";
+		if (decision && decision.action !== "allow") {
+			return { ackText: zh ? "⛔ 无权操作此审批。" : "⛔ Unauthorized to respond." };
+		}
+		const parsed = parseApprovalActionId(callback.actionId);
+		if (!parsed) {
+			return { ackText: zh ? "ℹ️ 操作已过期。" : "ℹ️ Action expired." };
+		}
+		const { sessionId, requestId } = parsed;
+		const approved = callback.optionId === "allow";
+		const queue = this.#pendingApprovals.get(sessionId);
+		const entry = queue?.find(item => item.requestId === requestId);
+		const otherCards = entry
+			? entry.cards.filter(
+					card =>
+						!(
+							card.kind === callback.kind &&
+							card.from === callback.from &&
+							card.messageId === callback.messageId
+						),
+				)
+			: [];
+		if (queue) {
+			const next = queue.filter(item => item.requestId !== requestId);
+			if (next.length === 0) this.#pendingApprovals.delete(sessionId);
+			else this.#pendingApprovals.set(sessionId, next);
+		}
+		const handled = this.#ops.resolveApproval?.(sessionId, requestId, approved) ?? false;
+		const ackText = !handled
+			? zh
+				? "ℹ️ 该审批已在电脑端处理。"
+				: "ℹ️ Already handled on desktop."
+			: approved
+				? zh
+					? "✅ 已允许一次。"
+					: "✅ Allowed once."
+				: zh
+					? "❌ 已拒绝。"
+					: "❌ Rejected.";
+
+		if (this.#ops.updateActionPrompt) {
+			for (const card of otherCards) {
+				await this.#ops.updateActionPrompt(card.kind, card.from, card.messageId, ackText).catch(() => {});
+			}
+		}
+		return { ackText };
+	}
+
+	/** Optional platform event hook (reactions, bot_added, doc comments). */
+	async handlePlatformEvent(_event: ChannelPlatformEvent): Promise<void> {
+		// Extension point wired by DaemonServer; default is a safe no-op.
+	}
+
+	/** Drop a settled approval and settle any open IM interactive cards so
+	 *  desktop & IM never leave stale clickable buttons. */
 	notifyApprovalResolved(sessionId: string, requestId: string): void {
 		const queue = this.#pendingApprovals.get(sessionId);
 		if (!queue) return;
+		const entry = queue.find(item => item.requestId === requestId);
 		const next = queue.filter(item => item.requestId !== requestId);
 		if (next.length === 0) this.#pendingApprovals.delete(sessionId);
 		else this.#pendingApprovals.set(sessionId, next);
+		if (entry && entry.cards.length > 0 && this.#ops.updateActionPrompt) {
+			for (const card of entry.cards) {
+				const zh = langOf(card.kind) === "zh";
+				const statusText = zh ? "ℹ️ 已在电脑端处理。" : "ℹ️ Handled on desktop.";
+				void this.#ops.updateActionPrompt(card.kind, card.from, card.messageId, statusText).catch(() => {});
+			}
+		}
 	}
 
 	/** Notify bound IM peers that a secret/privacy approval requires desktop
@@ -278,6 +395,13 @@ export class ChannelCommandHandler implements ChannelHost {
 
 	#save(): void {
 		this.#persist?.save({ bindings: Object.fromEntries(this.#binding) });
+	}
+
+	async #appendMaterializedFiles(sessionId: string, text: string, files?: ChannelIncomingFile[]): Promise<string> {
+		if (!files || files.length === 0 || !this.#ops.materializeFiles) return text;
+		const lines = await this.#ops.materializeFiles(sessionId, files).catch(() => []);
+		if (lines.length === 0) return text;
+		return text ? `${text}\n${lines.join("\n")}` : lines.join("\n");
 	}
 
 	async handleIncoming(
@@ -303,14 +427,12 @@ export class ChannelCommandHandler implements ChannelHost {
 		if (meta?.threadId) this.#lastThreadIds.set(peerKey, meta.threadId);
 		else this.#lastThreadIds.delete(peerKey);
 		const trimmed = text.trim();
-		if (!trimmed && (!images || images.length === 0)) return;
+		const hasFiles = Boolean(meta?.files && meta.files.length > 0);
+		if (!trimmed && (!images || images.length === 0) && !hasFiles) return;
 		if (trimmed.startsWith("/")) {
 			await this.#runCommand(kind, from, trimmed);
 			return;
 		}
-		// Plain message (optionally with image attachments) → bound session;
-		// unbound senders get a fresh session bound automatically (Telegram-DM
-		// parity) instead of a dead end telling them to learn /commands first.
 		const origin: ChannelMessageOrigin = {
 			kind,
 			chatType: meta?.chatType ?? "dm",
@@ -320,7 +442,7 @@ export class ChannelCommandHandler implements ChannelHost {
 		const sessionId = this.#binding.get(peerKey);
 		if (sessionId) {
 			const pending = this.#pendingApprovals.get(sessionId);
-			if (pending && pending.length > 0 && (!images || images.length === 0)) {
+			if (pending && pending.length > 0 && (!images || images.length === 0) && !hasFiles) {
 				const approvalDecision = parseImApprovalReply(trimmed);
 				if (approvalDecision !== null) {
 					const entry = pending.shift()!;
@@ -338,12 +460,18 @@ export class ChannelCommandHandler implements ChannelHost {
 							: zh
 								? "❌ 已拒绝。"
 								: "❌ Rejected.";
+					if (this.#ops.updateActionPrompt) {
+						for (const card of entry.cards) {
+							await this.#ops.updateActionPrompt(card.kind, card.from, card.messageId, ack).catch(() => {});
+						}
+					}
 					await say(ack);
 					return;
 				}
 			}
+			const promptText = await this.#appendMaterializedFiles(sessionId, trimmed, meta?.files);
 			this.#ops.startTyping?.(sessionId);
-			await this.#ops.sendPrompt(sessionId, trimmed, images, origin).catch(err => {
+			await this.#ops.sendPrompt(sessionId, promptText, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
 			return;
@@ -352,22 +480,24 @@ export class ChannelCommandHandler implements ChannelHost {
 		if (botSessionId) {
 			this.#binding.set(peerKey, botSessionId);
 			this.#save();
+			const promptText = await this.#appendMaterializedFiles(botSessionId, trimmed, meta?.files);
 			this.#ops.startTyping?.(botSessionId);
-			await this.#ops.sendPrompt(botSessionId, trimmed, images, origin).catch(err => {
+			await this.#ops.sendPrompt(botSessionId, promptText, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
 			return;
 		}
-		const id = await this.#ops.startSession(trimmed || undefined, kind, origin);
+		const id = await this.#ops.startSession(hasFiles ? undefined : trimmed || undefined, kind, origin);
 		this.#binding.set(peerKey, id);
 		this.#save();
-		if (images && images.length > 0) {
+		if ((images && images.length > 0) || hasFiles) {
+			const promptText = await this.#appendMaterializedFiles(id, trimmed, meta?.files);
 			this.#ops.startTyping?.(id);
-			await this.#ops.sendPrompt(id, trimmed, images, origin).catch(err => {
+			await this.#ops.sendPrompt(id, promptText, images, origin).catch(err => {
 				void say(m.sendFailed(err instanceof Error ? err.message : String(err)));
 			});
 		}
-		await say(m.newBound(shortId(id), Boolean(trimmed)));
+		await say(m.newBound(shortId(id), Boolean(trimmed || hasFiles)));
 	}
 
 	async #runCommand(kind: string, from: string, text: string): Promise<void> {

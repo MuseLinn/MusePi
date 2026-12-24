@@ -4,6 +4,16 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 新功能
+
+- **IM 渠道统一能力矩阵、实时流式输出与跨端可点击审批卡片**：为全部内置 IM 渠道补齐标准化 `capabilities` 契约、实时流式桥接（飞书/Lark 流式卡片、Slack 原生流与编辑回退、Telegram 私聊草稿与群聊编辑、Discord 消息编辑流、企业微信被动流式帧）、可点击审批/选择交互卡片（飞书、Telegram、Discord、Slack 点击后自动与桌面端双向同步结算，其余渠道平滑回退为 `1` / `2` 文本回复），以及入站文件/语音落盘与语音识别接入（飞书文档评论/表情/入群事件、QQ/Slack `file_share`/微信文件 AES 解密、钉钉语音转写与 Markdown 发送）；桌面端渠道详情展示活跃能力徽标，对话消息上方显示来源渠道标签。
+  - EN: Unified IM channel capabilities, live streaming, and cross-device interactive approvals: added a normalized `capabilities` contract across all built-in IM adapters, a live `ChannelStreamBridge` (Feishu/Lark streaming cards, Slack native streams with edit fallback, Telegram DM drafts and group edits, Discord edit streaming, WeCom passive stream frames), clickable approval/choice cards synced both ways with desktop (Feishu, Telegram, Discord, Slack, falling back to `1`/`2` text elsewhere), and inbound file/voice materialization (Feishu doc comments/reactions/bot-added events, QQ/Slack `file_share`/WeChat AES file decryption, DingTalk voice recognition and Markdown sends); the desktop detail view surfaces active capability badges and user messages show a subtle IM origin pill.
+
+### 修复
+
+- **微信扫码登录状态竞态、机主自动配对与配对卡片实时刷新动画**：微信扫码轮询改为单飞长轮询并在连接完成后立即清除二维码与忽略过期响应，同时将扫码本人（`ilink_user_id`）直接自动配对，不再需要二次输入配对码；守护进程新增 `channels.changed` 实时广播，渠道管理页无需切换界面即可收到配对请求，并在出现/消失时使用统一的 `Reveal` 折叠淡入淡出动效；扫码完成后微信设置页会自动跳转至详情页。
+  - EN: WeChat QR login state race, owner auto-pairing, and animated live pairing updates: switched WeChat QR polling to single-flight sequential long-polling that clears QR state immediately on login and ignores stale responses, auto-paired the scanning owner (`ilink_user_id`) to eliminate the extra pairing step, broadcast `channels.changed` from the daemon so pending pairings appear live without switching views, animated pairing/paired/error/connected sections with `Reveal`, and auto-navigated WeChat setup to its detail view upon confirmation.
+
 ## [0.8.5-beta.4] - 2026-12-24
 
 ### 新功能
