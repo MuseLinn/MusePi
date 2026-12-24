@@ -2150,6 +2150,37 @@ button.tr-display-context-source:hover {
 	opacity: 0.85;
 }
 
+.tr-md .tr-path[data-file-glyph] {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 4px;
+	margin: 0 1px;
+	padding: 0 5px;
+	border-radius: var(--radius-xs);
+	border: 0.5px solid color-mix(in oklab, var(--accent) 28%, transparent);
+	background: color-mix(in oklab, var(--accent) 10%, transparent);
+	text-decoration: none;
+	vertical-align: baseline;
+}
+
+.tr-md .tr-path[data-file-glyph]:hover {
+	opacity: 1;
+	background: color-mix(in oklab, var(--accent) 18%, transparent);
+	border-color: color-mix(in oklab, var(--accent) 44%, transparent);
+}
+
+.tr-md .tr-path[data-file-glyph]::before {
+	content: attr(data-file-glyph);
+	flex: none;
+	align-self: center;
+	font-family: var(--font-mono);
+	font-size: 9.5px;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	line-height: 1;
+	color: var(--tr-file-badge-color, currentColor);
+}
+
 .tr-md blockquote {
 	margin: 8px 0;
 	padding: 2px 12px;
@@ -5288,6 +5319,52 @@ button.presence-pop-row:focus-visible {
 	user-select: none;
 }
 
+/* Shell command syntax highlighting & clickable file-path tokens */
+.sh-tok-cmd {
+	color: color-mix(in oklab, var(--accent) 88%, var(--fg));
+	font-weight: 600;
+}
+.sh-tok-flag {
+	color: color-mix(in oklab, #0891b2 78%, var(--fg));
+}
+.sh-tok-op {
+	color: var(--fg-muted);
+}
+.sh-tok-str {
+	color: color-mix(in oklab, #16a34a 78%, var(--fg));
+}
+.sh-tok-env,
+.sh-tok-var {
+	color: color-mix(in oklab, #d97706 80%, var(--fg));
+}
+.sh-tok-comment {
+	color: var(--fg-faint);
+	font-style: italic;
+}
+.sh-tok-path {
+	display: inline;
+	appearance: none;
+	background: transparent;
+	border: 0;
+	padding: 0 1px;
+	margin: 0;
+	font: inherit;
+	color: color-mix(in oklab, var(--accent) 88%, var(--fg));
+	text-decoration: underline;
+	text-decoration-color: color-mix(in oklab, var(--accent) 45%, transparent);
+	text-underline-offset: 2px;
+	cursor: pointer;
+	border-radius: var(--radius-xs);
+}
+.sh-tok-path:hover {
+	background: color-mix(in oklab, var(--accent) 14%, transparent);
+	text-decoration-color: currentColor;
+}
+.sh-tok-path:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 1px;
+}
+
 .tr-bash-excluded {
 	margin-left: auto;
 	flex-shrink: 0;
@@ -8150,6 +8227,77 @@ button.presence-pop-row:focus-visible {
 .tr-inline-ref--path {
 	border: 0.5px solid color-mix(in oklab, var(--accent) 32%, transparent);
 	border-radius: var(--radius-full);
+}
+
+/* Per-file-type colored glyph badges via data attributes (keeps textContent clean). */
+.tr-inline-ref[data-file-glyph]::before {
+	content: attr(data-file-glyph);
+	width: auto;
+	height: auto;
+	background: none;
+	-webkit-mask: none;
+	mask: none;
+	font-family: var(--font-mono);
+	font-size: 9.5px;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	line-height: 1;
+	color: var(--tr-file-badge-color, currentColor);
+}
+
+[data-file-kind="ts"] {
+	--tr-file-badge-color: color-mix(in oklab, #3178c6 78%, var(--fg));
+}
+[data-file-kind="tsx"] {
+	--tr-file-badge-color: color-mix(in oklab, #0891b2 78%, var(--fg));
+}
+[data-file-kind="js"] {
+	--tr-file-badge-color: color-mix(in oklab, #ca8a04 78%, var(--fg));
+}
+[data-file-kind="jsx"] {
+	--tr-file-badge-color: color-mix(in oklab, #d97706 78%, var(--fg));
+}
+[data-file-kind="md"] {
+	--tr-file-badge-color: color-mix(in oklab, #64748b 78%, var(--fg));
+}
+[data-file-kind="json"] {
+	--tr-file-badge-color: color-mix(in oklab, #d97706 78%, var(--fg));
+}
+[data-file-kind="config"] {
+	--tr-file-badge-color: color-mix(in oklab, #7c3aed 78%, var(--fg));
+}
+[data-file-kind="style"] {
+	--tr-file-badge-color: color-mix(in oklab, #2563eb 78%, var(--fg));
+}
+[data-file-kind="markup"] {
+	--tr-file-badge-color: color-mix(in oklab, #ea580c 78%, var(--fg));
+}
+[data-file-kind="py"] {
+	--tr-file-badge-color: color-mix(in oklab, #2563eb 78%, var(--fg));
+}
+[data-file-kind="rust"] {
+	--tr-file-badge-color: color-mix(in oklab, #c2410c 78%, var(--fg));
+}
+[data-file-kind="go"] {
+	--tr-file-badge-color: color-mix(in oklab, #0891b2 78%, var(--fg));
+}
+[data-file-kind="shell"] {
+	--tr-file-badge-color: color-mix(in oklab, #16a34a 78%, var(--fg));
+}
+[data-file-kind="c"] {
+	--tr-file-badge-color: color-mix(in oklab, #4f46e5 78%, var(--fg));
+}
+[data-file-kind="jvm"] {
+	--tr-file-badge-color: color-mix(in oklab, #dc2626 78%, var(--fg));
+}
+[data-file-kind="data"] {
+	--tr-file-badge-color: color-mix(in oklab, #0d9488 78%, var(--fg));
+}
+[data-file-kind="image"] {
+	--tr-file-badge-color: color-mix(in oklab, #9333ea 78%, var(--fg));
+}
+[data-file-kind="doc"] {
+	--tr-file-badge-color: color-mix(in oklab, #dc2626 78%, var(--fg));
 }
 
 /* A mention names a PERSON, so its glyph is a head-and-shoulders mark rather than

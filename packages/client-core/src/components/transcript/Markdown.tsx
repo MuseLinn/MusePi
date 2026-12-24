@@ -53,6 +53,7 @@ import { isUiBlockLanguage, renderUiBlockFence, splitOpenUiFence } from "../../u
 import type { ImageActionItem } from "../image-actions.js";
 import { ImageActionsMenu } from "../image-actions-menu.js";
 import { flyFrame, motionDisabled } from "../image-morph";
+import { fileTypeBadge } from "./file-badge.js";
 import { escapeHtml, highlightToCodeHtml } from "./highlight";
 import { useCodeHighlight } from "./highlight-context";
 import { parseInlineRefs } from "./inline-refs";
@@ -576,7 +577,11 @@ const md = new Marked({
 					const path = deepLink.params.path ?? "";
 					const lineAttr = deepLink.params.line ? ` data-open-line="${deepLink.params.line}"` : "";
 					const endAttr = deepLink.params.endLine ? ` data-open-end-line="${deepLink.params.endLine}"` : "";
-					return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}>${inner}</span>`;
+					const badge = fileTypeBadge(path, path.endsWith("/") || path.endsWith("\\"));
+					const badgeAttr = badge
+						? ` data-file-kind="${badge.kind}" data-file-glyph="${escapeHtml(badge.glyph)}"`
+						: "";
+					return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}${badgeAttr}>${inner}</span>`;
 				}
 				return renderDeepLinkChipHtml(deepLink.normalized, inner, deepLink.kind);
 			}
@@ -587,7 +592,11 @@ const md = new Marked({
 				const path = parsed?.path ?? (url.startsWith("file://") ? url.slice("file://".length) : url);
 				const lineAttr = parsed?.line ? ` data-open-line="${parsed.line}"` : "";
 				const endAttr = parsed?.endLine ? ` data-open-end-line="${parsed.endLine}"` : "";
-				return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}>${inner}</span>`;
+				const badge = fileTypeBadge(path, parsed?.isDir ?? (path.endsWith("/") || path.endsWith("\\")));
+				const badgeAttr = badge
+					? ` data-file-kind="${badge.kind}" data-file-glyph="${escapeHtml(badge.glyph)}"`
+					: "";
+				return `<span class="tr-path" data-open-path="${escapeHtml(path)}"${lineAttr}${endAttr}${badgeAttr}>${inner}</span>`;
 			}
 			const safe = safeHref(url);
 			if (safe === null) return inner;
@@ -1453,6 +1462,11 @@ function pathChipButton(target: FileTarget): HTMLButtonElement {
 	btn.className = `tr-inline-ref tr-inline-ref--${target.isDir ? "folder" : "file"} tr-inline-ref--path tr-inline-ref--action`;
 	btn.dataset.openPath = target.path;
 	if (target.line) btn.dataset.openLine = String(target.line);
+	const badge = fileTypeBadge(target.path, target.isDir);
+	if (badge) {
+		btn.dataset.fileKind = badge.kind;
+		btn.dataset.fileGlyph = badge.glyph;
+	}
 	btn.title = target.display;
 	btn.setAttribute("aria-label", target.display);
 	const label = document.createElement("span");

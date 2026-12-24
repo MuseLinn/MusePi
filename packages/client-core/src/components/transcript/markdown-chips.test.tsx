@@ -79,4 +79,17 @@ describe("assistant markdown chipify (#W375)", () => {
 		}
 		expect(seen).toEqual([{ path: "src/main.ts", line: 42 }]);
 	});
+
+	it("attaches per-file-type badge data attributes without polluting textContent", () => {
+		const div = renderMarkdown("查看 `src/index.ts` 与 [说明](file:///D:/repo/README.md)");
+		const inlineChip = div.querySelector<HTMLButtonElement>("button[data-open-path='src/index.ts']");
+		expect(inlineChip?.dataset.fileKind).toBe("ts");
+		expect(inlineChip?.dataset.fileGlyph).toBe("TS");
+		expect(inlineChip?.textContent).toBe("index.ts");
+
+		const linkChip = div.querySelector<HTMLElement>("span.tr-path[data-open-path='D:/repo/README.md']");
+		expect(linkChip?.dataset.fileKind).toBe("md");
+		expect(linkChip?.dataset.fileGlyph).toBe("M↓");
+		expect(linkChip?.textContent).toBe("说明");
+	});
 });
