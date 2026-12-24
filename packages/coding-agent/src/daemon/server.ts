@@ -483,6 +483,7 @@ import { TerminalService, type TerminalServiceDeps } from "./services/terminal-s
 import { UiThemeService } from "./services/ui-theme-service";
 import { type UsageLedgerParams, UsageService } from "./services/usage-service";
 import { ViewStoreService } from "./services/view-store-service";
+import { VoiceCallService } from "./services/voice-call-service";
 import { VoiceService } from "./services/voice-service";
 import { WidgetService } from "./services/widget-service";
 import {
@@ -1598,6 +1599,14 @@ export class DaemonServer {
 		// results ride the same global event channel as every other broadcast.
 		this.#services.register(
 			new VoiceService({
+				broadcast: payload => this.#services.get<EventService>("events").broadcast(payload),
+			}),
+		);
+		// Two-layer live voice calls (Workbench + Bot + Group): realtime Talker
+		// with universal STT/TTS turn fallback and post-call summary cards.
+		this.#services.register(
+			new VoiceCallService({
+				host: this.#host,
 				broadcast: payload => this.#services.get<EventService>("events").broadcast(payload),
 			}),
 		);
@@ -7137,6 +7146,30 @@ export class DaemonServer {
 			}
 			case "voice.frontendStreamCancel": {
 				return this.#services.get<VoiceService>("voice").frontendStreamCancel(params);
+			}
+			case "voiceCall.start": {
+				return this.#services.get<VoiceCallService>("voiceCall").start(params);
+			}
+			case "voiceCall.status": {
+				return this.#services.get<VoiceCallService>("voiceCall").status(params);
+			}
+			case "voiceCall.setMute": {
+				return this.#services.get<VoiceCallService>("voiceCall").setMute(params);
+			}
+			case "voiceCall.setSpeakerMute": {
+				return this.#services.get<VoiceCallService>("voiceCall").setSpeakerMute(params);
+			}
+			case "voiceCall.appendTranscript": {
+				return this.#services.get<VoiceCallService>("voiceCall").appendTranscript(params);
+			}
+			case "voiceCall.summarizeSpoken": {
+				return this.#services.get<VoiceCallService>("voiceCall").summarizeSpoken(params);
+			}
+			case "voiceCall.end": {
+				return this.#services.get<VoiceCallService>("voiceCall").end(params);
+			}
+			case "voiceCall.rate": {
+				return this.#services.get<VoiceCallService>("voiceCall").rate(params);
 			}
 			case "stt.modelStatus": {
 				// 实现归 SpeechService（语音模型下载/识别/合成语义不变）。
