@@ -202,8 +202,20 @@ export class ChannelCommandHandler implements ChannelHost {
 	readonly #persist?: { load(): ChannelBindingSnapshot; save(snapshot: ChannelBindingSnapshot): void };
 	readonly #access?: ChannelAccess;
 	readonly #pendingApprovals = new Map<string, PendingApprovalEntry[]>();
+	readonly #pendingFirstMessages = new Map<
+		string,
+		{
+			from: string;
+			text: string;
+			images?: { data: string; mimeType: string }[];
+			meta?: ChannelIncomingMeta;
+			receivedAt: number;
+		}
+	>();
 	static readonly DEDUP_TTL_MS = 10 * 60 * 1000;
 	static readonly DEDUP_MAX = 2_000;
+	static readonly STASH_TTL_MS = 10 * 60 * 1000;
+	static readonly STASH_MAX = 64;
 
 	constructor(
 		ops: ChannelOps,
@@ -393,6 +405,64 @@ export class ChannelCommandHandler implements ChannelHost {
 		}
 	}
 
+	/** Send a short localized confirmation/welcome message to an IM user after
+	 *  owner pairing approval or QR auto-pairing. */
+	async sendPairingWelcome(kind: string, to: string, botName?: string, hasReplayedMessage = false): Promise<void> {
+		const zh = langOf(kind) === "zh";
+		const name = botName?.trim();
+		const body = zh
+			? name
+				? hasReplayedMessage
+					? `已批准配对，正在用「${name}」处理你刚才的消息…`
+					: `已连接「${name}」，现在可以直接发消息对话。`
+				: hasReplayedMessage
+					? "配对已批准，正在处理你刚才的消息…"
+					: "配对已批准，现在可以直接发消息对话。"
+			: name
+				? hasReplayedMessage
+					? `Pairing approved — handling your previous message with "${name}"…`
+					: `Connected to "${name}". You can chat directly now.`
+				: hasReplayedMessage
+					? "Pairing approved — handling your previous message…"
+					: "Pairing approved. You can chat directly now.";
+		await this.#replyFn(kind, to, body).catch(() => {});
+	}
+
+	/** After pairing approval, send a confirmation message and automatically
+	 *  replay the stashed first message so the user doesn't have to resend it. */
+	async replayPendingMessage(kind: string, senderId: string, botName?: string): Promise<boolean> {
+		const key = `${kind}:${senderId.trim()}`;
+		const stashed = this.#pendingFirstMessages.get(key);
+		this.#pendingFirstMessages.delete(key);
+		const fresh =
+			stashed && Date.now() - stashed.receivedAt <= ChannelCommandHandler.STASH_TTL_MS ? stashed : undefined;
+		await this.sendPairingWelcome(kind, fresh?.from ?? senderId, botName, Boolean(fresh));
+		if (!fresh) return false;
+		const replayMeta = fresh.meta ? { ...fresh.meta, messageId: undefined } : undefined;
+		await this.handleIncoming(kind, fresh.from, fresh.text, fresh.images, replayMeta);
+		return true;
+	}
+
+	/** Silently drop any stashed message when the owner rejects pairing. */
+	discardPendingMessage(kind: string, senderId: string): void {
+		this.#pendingFirstMessages.delete(`${kind}:${senderId.trim()}`);
+	}
+
+	/** Send a short localized connectivity test ping (errors propagate so RPC
+	 *  can surface actionable hints such as `needs_inbound`). */
+	async sendTestPing(kind: string, to: string, botName?: string): Promise<void> {
+		const zh = langOf(kind) === "zh";
+		const name = botName?.trim();
+		const body = zh
+			? name
+				? `已连通「${name}」，当前通道收发正常。`
+				: "MusePi 通道测试成功，当前收发正常。"
+			: name
+				? `Test message from "${name}" — connection is working.`
+				: "MusePi test message — connection is working.";
+		await this.#replyFn(kind, to, body);
+	}
+
 	#save(): void {
 		this.#persist?.save({ bindings: Object.fromEntries(this.#binding) });
 	}
@@ -419,6 +489,19 @@ export class ChannelCommandHandler implements ChannelHost {
 		const reply = (target: string, body: string): Promise<void> => this.#replyFn(kind, target, body);
 		const say = (body: string): Promise<void> => reply(from, body);
 		if (decision?.action === "pair") {
+			const senderId = meta?.senderId?.trim() || from;
+			const stashKey = `${kind}:${senderId}`;
+			if (this.#pendingFirstMessages.size >= ChannelCommandHandler.STASH_MAX) {
+				const oldest = this.#pendingFirstMessages.keys().next().value;
+				if (oldest !== undefined) this.#pendingFirstMessages.delete(oldest);
+			}
+			this.#pendingFirstMessages.set(stashKey, {
+				from,
+				text,
+				...(images ? { images } : {}),
+				...(meta ? { meta } : {}),
+				receivedAt: Date.now(),
+			});
 			await say(decision.reply);
 			return;
 		}

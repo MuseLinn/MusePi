@@ -25,6 +25,8 @@ interface RpcBehaviors {
 	channelsPlugins?: () => unknown;
 	channelsPairingList?: () => unknown;
 	channelsPairingApprove?: (params: Record<string, unknown>) => unknown;
+	channelsAccessList?: (params: Record<string, unknown>) => unknown;
+	channelsTestMessage?: (params: Record<string, unknown>) => unknown;
 }
 
 interface RpcStub {
@@ -83,6 +85,14 @@ function rpcStub(behaviors: RpcBehaviors = {}): RpcStub {
 			case "channels.pairing.approve":
 				return behaviors.channelsPairingApprove
 					? await behaviors.channelsPairingApprove((params ?? {}) as Record<string, unknown>)
+					: { ok: true };
+			case "channels.access.list":
+				return behaviors.channelsAccessList
+					? await behaviors.channelsAccessList((params ?? {}) as Record<string, unknown>)
+					: { paired: {}, names: {} };
+			case "channels.testMessage":
+				return behaviors.channelsTestMessage
+					? await behaviors.channelsTestMessage((params ?? {}) as Record<string, unknown>)
 					: { ok: true };
 			case "collab.exposures":
 				return behaviors.exposures ?? EXPOSURES;
@@ -790,14 +800,18 @@ describe("RemoteAccessDialog channels", () => {
 	});
 
 	test("refreshes pairing requests live on channels.changed and collapses smoothly on approve", async () => {
-		let pending: { kind: string; senderId: string; code: string; expiresAt: number }[] = [];
+		let pending: { kind: string; senderId: string; senderName?: string; code: string; expiresAt: number }[] = [];
 		const stub = rpcStub({
 			channelsList: () => [{ kind: "wechat", state: "connected", detail: "connected", config: {} }],
 			channelsPairingList: () => pending,
 			channelsPairingApprove: () => {
 				pending = [];
-				return { ok: true };
+				return { ok: true, senderId: "wx_user_123456" };
 			},
+			channelsAccessList: () => ({
+				paired: { wechat: ["wx_user_123456"] },
+				names: { wechat: { wx_user_123456: "小林" } },
+			}),
 		});
 		const harness = await renderDialog(stub);
 		try {
@@ -807,22 +821,83 @@ describe("RemoteAccessDialog channels", () => {
 			expect(dialog.querySelector(".gui-im-pairing-card") === null).toBe(true);
 
 			// Incoming pairing request pushed via daemon global-event.
-			pending = [{ kind: "wechat", senderId: "wx_user_123456", code: "972351", expiresAt: Date.now() + 60_000 }];
+			pending = [
+				{
+					kind: "wechat",
+					senderId: "wx_user_123456",
+					senderName: "小林",
+					code: "972351",
+					expiresAt: Date.now() + 60_000,
+				},
+			];
 			await act(async () => {
 				stub.emit({ kind: "global-event", seq: 1, payload: { type: "channels.changed", at: Date.now() } });
 			});
 			await flush();
 
+			expect(dialog.querySelector(".gui-im-pairing-sender")?.textContent).toContain("小林");
 			const pairingCode = dialog.querySelector(".gui-im-pairing-code");
 			expect(pairingCode?.textContent).toBe("972351");
 			const reveal = dialog.querySelector(".gui-im-pairing-card")?.closest(".gui-collapse");
 			expect(reveal?.classList.contains("gui-collapse--open")).toBe(true);
 
-			// Approving collapses the Reveal wrapper smoothly instead of unmounting abruptly.
+			// Approving shows the tactile Approved beat before collapsing smoothly.
 			clickButton(dialog, "批准配对");
+			await flush();
+			expect(dialog.querySelector(".gui-im-approve-btn")?.textContent).toContain("已批准");
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 460));
+			});
 			await flush();
 			expect(reveal?.classList.contains("gui-collapse--open")).toBe(false);
 			expect(reveal?.getAttribute("aria-hidden")).toBe("true");
+		} finally {
+			await harness.unmount();
+		}
+	});
+
+	test("detail view shows paired sender name and sends connectivity test message", async () => {
+		const stub = rpcStub({
+			channelsList: () => [
+				{
+					kind: "wechat",
+					state: "connected",
+					detail: "connected",
+					capabilities: {
+						mode: "chat",
+						streaming: "none",
+						interactiveActions: "text-fallback",
+						messageMutation: { edit: false, recall: false },
+						threads: false,
+						inbound: { images: true, files: true, voice: true },
+						outbound: { markdown: false, images: true, files: true },
+					},
+					config: {},
+				},
+			],
+			channelsAccessList: () => ({
+				paired: { wechat: ["wx_user_123456"] },
+				names: { wechat: { wx_user_123456: "小林" } },
+			}),
+			channelsTestMessage: () => ({ ok: true }),
+		});
+		const harness = await renderDialog(stub);
+		try {
+			const dialog = harness.dialog();
+			clickButton(dialog, "聊天渠道");
+			await flush();
+			const row = dialog.querySelector<HTMLButtonElement>(".gui-im-connected-row");
+			if (!row) throw new Error("connected row missing");
+			act(() => row.click());
+			await flush();
+
+			expect(dialog.querySelector(".gui-im-paired-name")?.textContent).toBe("小林");
+			const testBtn = dialog.querySelector<HTMLButtonElement>(".gui-im-test-btn");
+			if (!testBtn) throw new Error("test message button missing");
+			act(() => testBtn.click());
+			await flush();
+			expect(testBtn.getAttribute("data-status")).toBe("sent");
+			expect(testBtn.textContent).toContain("已发送");
 		} finally {
 			await harness.unmount();
 		}

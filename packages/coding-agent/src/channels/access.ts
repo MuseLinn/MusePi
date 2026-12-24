@@ -15,6 +15,7 @@ export interface ChannelAccessPolicy {
 export interface ChannelPairingRequest {
 	kind: string;
 	senderId: string;
+	senderName?: string;
 	code: string;
 	expiresAt: number;
 }
@@ -27,6 +28,7 @@ export type ChannelAccessDecision =
 interface PairingFile {
 	pending: ChannelPairingRequest[];
 	paired: Record<string, string[]>;
+	senderNames?: Record<string, Record<string, string>>;
 }
 
 const PAIRING_TTL_MS = 10 * 60 * 1000;
@@ -92,17 +94,22 @@ export class ChannelAccess {
 		const policy = this.policyFor(kind);
 		if (policy.dmMode === "disabled") return { action: "ignore" };
 		const senderId = meta?.senderId?.trim() || from;
+		const senderName = meta?.senderName?.trim() || undefined;
 		const chatType = meta?.chatType ?? "dm";
 		if (chatType === "group" && policy.requireMention && meta?.mentioned !== true) {
 			return { action: "ignore" };
 		}
-		if (policy.dmMode === "open") return { action: "allow" };
+		if (policy.dmMode === "open") {
+			if (senderName) this.#rememberSenderName(kind, senderId, senderName);
+			return { action: "allow" };
+		}
 		if (policy.allowFrom.includes(senderId) || policy.pairedFrom.includes(senderId)) {
+			if (senderName) this.#rememberSenderName(kind, senderId, senderName);
 			return { action: "allow" };
 		}
 		if (policy.dmMode === "allowlist") return { action: "ignore" };
 		if (chatType === "group") return { action: "ignore" };
-		const pending = this.#issue(kind, senderId);
+		const pending = this.#issue(kind, senderId, senderName);
 		return {
 			action: "pair",
 			code: pending.code,
@@ -115,7 +122,10 @@ export class ChannelAccess {
 		return this.#load().pending.filter(item => item.expiresAt > now);
 	}
 
-	approve(kind: string, code: string): { ok: true; senderId: string } | { ok: false; error: string } {
+	approve(
+		kind: string,
+		code: string,
+	): { ok: true; senderId: string; senderName?: string } | { ok: false; error: string } {
 		const file = this.#load();
 		const now = Date.now();
 		const match = file.pending.find(item => item.kind === kind && item.code === code && item.expiresAt > now);
@@ -123,9 +133,14 @@ export class ChannelAccess {
 		file.pending = file.pending.filter(item => item !== match && item.expiresAt > now);
 		const next = [...new Set([...(file.paired[kind] ?? []), match.senderId])];
 		file.paired[kind] = next;
+		if (match.senderName?.trim()) {
+			file.senderNames ??= {};
+			file.senderNames[kind] ??= {};
+			file.senderNames[kind][match.senderId] = match.senderName.trim();
+		}
 		this.#save(file);
 		this.#persistPaired(kind, next);
-		return { ok: true, senderId: match.senderId };
+		return { ok: true, senderId: match.senderId, ...(match.senderName ? { senderName: match.senderName } : {}) };
 	}
 
 	reject(kind: string, code: string): { ok: true; senderId: string } | { ok: false; error: string } {
@@ -139,12 +154,18 @@ export class ChannelAccess {
 	}
 
 	/** Pair a verified owner sender directly (e.g. Feishu one-click QR creator open_id). */
-	pairDirect(kind: string, senderId: string): void {
+	pairDirect(kind: string, senderId: string, senderName?: string): void {
 		const normalized = senderId.trim();
 		if (!normalized) return;
 		const file = this.#load();
 		const next = [...new Set([...(file.paired[kind] ?? []), normalized])];
 		file.paired[kind] = next;
+		const trimmedName = senderName?.trim();
+		if (trimmedName) {
+			file.senderNames ??= {};
+			file.senderNames[kind] ??= {};
+			file.senderNames[kind][normalized] = trimmedName;
+		}
 		this.#save(file);
 		this.#persistPaired(kind, next);
 	}
@@ -166,6 +187,19 @@ export class ChannelAccess {
 		return out;
 	}
 
+	/** Return known display names for paired senders per channel. */
+	listPairedNames(kind?: string): Record<string, Record<string, string>> {
+		const names = this.#load().senderNames ?? {};
+		if (kind) {
+			return { [kind]: { ...(names[kind] ?? {}) } };
+		}
+		const out: Record<string, Record<string, string>> = {};
+		for (const [k, map] of Object.entries(names)) {
+			if (map && typeof map === "object") out[k] = { ...map };
+		}
+		return out;
+	}
+
 	/** Revoke a previously paired sender ID from a channel. */
 	revokePaired(kind: string, senderId: string): boolean {
 		const normalized = senderId.trim();
@@ -175,20 +209,40 @@ export class ChannelAccess {
 		const next = current.filter(id => id !== normalized);
 		if (next.length === current.length) return false;
 		file.paired[kind] = next;
+		if (file.senderNames?.[kind]) {
+			delete file.senderNames[kind][normalized];
+			if (Object.keys(file.senderNames[kind]).length === 0) delete file.senderNames[kind];
+		}
 		this.#save(file);
 		this.#persistPaired(kind, next);
 		return true;
 	}
 
-	#issue(kind: string, senderId: string): ChannelPairingRequest {
+	#rememberSenderName(kind: string, senderId: string, senderName: string): void {
+		const file = this.#load();
+		if (file.senderNames?.[kind]?.[senderId] === senderName) return;
+		file.senderNames ??= {};
+		file.senderNames[kind] ??= {};
+		file.senderNames[kind][senderId] = senderName;
+		this.#save(file);
+	}
+
+	#issue(kind: string, senderId: string, senderName?: string): ChannelPairingRequest {
 		const file = this.#load();
 		const now = Date.now();
 		file.pending = file.pending.filter(item => item.expiresAt > now);
 		const existing = file.pending.find(item => item.kind === kind && item.senderId === senderId);
-		if (existing) return existing;
+		if (existing) {
+			if (senderName && !existing.senderName) {
+				existing.senderName = senderName;
+				this.#save(file);
+			}
+			return existing;
+		}
 		const request: ChannelPairingRequest = {
 			kind,
 			senderId,
+			...(senderName ? { senderName } : {}),
 			code: String(randomInt(100000, 1000000)),
 			expiresAt: now + PAIRING_TTL_MS,
 		};
@@ -210,6 +264,7 @@ export class ChannelAccess {
 				return {
 					pending: Array.isArray(rec.pending) ? rec.pending : [],
 					paired: rec.paired && typeof rec.paired === "object" ? rec.paired : {},
+					...(rec.senderNames && typeof rec.senderNames === "object" ? { senderNames: rec.senderNames } : {}),
 				};
 			}
 		} catch {

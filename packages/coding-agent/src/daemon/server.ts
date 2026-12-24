@@ -1934,6 +1934,11 @@ export class DaemonServer {
 				this.#channels.configure(kind, { appId, appSecret }, botId ? { botId } : undefined);
 				if (openId) this.#channelAccess.pairDirect(kind, openId);
 				await this.#channels.start(kind, botId ? { botId } : undefined);
+				if (openId) {
+					void this.#channelHandler
+						.sendPairingWelcome(kind, openId, this.#botNameForChannel(kind), false)
+						.catch(() => {});
+				}
 				this.#services.get<EventService>("events").broadcastChannelsChanged();
 			},
 		});
@@ -2093,6 +2098,15 @@ export class DaemonServer {
 	#channelHandler: ChannelCommandHandler;
 	/** Coordinates live `message_update` streaming toward bound IM peers. */
 	#channelStreamBridge: ChannelStreamBridge;
+
+	#botNameForChannel(kind: ChannelKind): string | undefined {
+		const botId = this.#channels.botIdOf(kind);
+		if (!botId) return undefined;
+		return this.#services
+			.get<BotService>("bots")
+			?.list()
+			.find(row => row.id === botId)?.name;
+	}
 	/** Sessions with an active channel typing indicator (started when a
 	 *  channel prompt is dispatched; stopped when the reply is pushed). */
 	#channelTyping = new Set<string>();
@@ -6631,6 +6645,11 @@ export class DaemonServer {
 				const p = (params ?? {}) as { kind?: string; code?: string };
 				if (!p.kind || !p.code) throw new Error("channels.pairing.approve needs kind and code");
 				const result = this.#channelAccess.approve(p.kind, p.code);
+				if (result.ok) {
+					void this.#channelHandler
+						.replayPendingMessage(p.kind, result.senderId, this.#botNameForChannel(p.kind as ChannelKind))
+						.catch(() => {});
+				}
 				this.#services.get<EventService>("events").broadcastChannelsChanged();
 				return result;
 			}
@@ -6638,12 +6657,35 @@ export class DaemonServer {
 				const p = (params ?? {}) as { kind?: string; code?: string };
 				if (!p.kind || !p.code) throw new Error("channels.pairing.reject needs kind and code");
 				const result = this.#channelAccess.reject(p.kind, p.code);
+				if (result.ok) {
+					this.#channelHandler.discardPendingMessage(p.kind, result.senderId);
+				}
 				this.#services.get<EventService>("events").broadcastChannelsChanged();
 				return result;
 			}
 			case "channels.access.list": {
 				const p = (params ?? {}) as { kind?: string };
-				return { paired: this.#channelAccess.listPaired(p.kind) };
+				return {
+					paired: this.#channelAccess.listPaired(p.kind),
+					names: this.#channelAccess.listPairedNames(p.kind),
+				};
+			}
+			case "channels.testMessage": {
+				const p = (params ?? {}) as { kind?: string; to?: string };
+				if (!p.kind) throw new Error("channels.testMessage needs kind");
+				const kind = p.kind as ChannelKind;
+				const target = p.to?.trim() || this.#channelAccess.listPaired(kind)[kind]?.[0];
+				if (!target) return { ok: false, reason: "no_recipient" };
+				try {
+					await this.#channelHandler.sendTestPing(kind, target, this.#botNameForChannel(kind));
+					return { ok: true };
+				} catch (err) {
+					const msg = err instanceof Error ? err.message : String(err);
+					if (msg.includes("needs an inbound message")) {
+						return { ok: false, reason: "needs_inbound" };
+					}
+					return { ok: false, reason: "error", error: msg };
+				}
 			}
 			case "channels.access.revoke": {
 				const p = (params ?? {}) as { kind?: string; senderId?: string };

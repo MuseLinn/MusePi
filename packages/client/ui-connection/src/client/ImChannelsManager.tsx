@@ -46,6 +46,7 @@ interface ChannelPlugin {
 interface PairingRequest {
 	kind: string;
 	senderId: string;
+	senderName?: string;
 	code: string;
 	expiresAt: number;
 }
@@ -550,8 +551,27 @@ export function ImChannelsManager({
 	const feishuRegIdRef = useRef<string | null>(null);
 	const wechatAutoStartedRef = useRef(false);
 
-	// DetailView paired accounts
+	// DetailView paired accounts & post-pairing feedback
 	const [pairedIds, setPairedIds] = useState<string[]>([]);
+	const [pairedNames, setPairedNames] = useState<Record<string, string>>({});
+	const [justQrConnectedKind, setJustQrConnectedKind] = useState<string | null>(null);
+	const [freshPairedId, setFreshPairedId] = useState<string | null>(null);
+	const [optimisticApproved, setOptimisticApproved] = useState<Record<string, PairingRequest>>({});
+	const [testStatus, setTestStatus] = useState<"idle" | "sending" | "sent" | "needs_inbound" | "error">("idle");
+	const timersRef = useRef<number[]>([]);
+	const scheduleTimer = useCallback((fn: () => void, ms: number): void => {
+		const id = window.setTimeout(() => {
+			timersRef.current = timersRef.current.filter(t => t !== id);
+			fn();
+		}, ms);
+		timersRef.current.push(id);
+	}, []);
+	useEffect(() => {
+		return () => {
+			for (const id of timersRef.current) window.clearTimeout(id);
+			timersRef.current = [];
+		};
+	}, []);
 	const viewRef = useRef<ManagerView>(null);
 	viewRef.current = view;
 	const lastOverviewPairingRef = useRef<PairingRequest[]>([]);
@@ -604,10 +624,15 @@ export function ImChannelsManager({
 		async (kind: string): Promise<void> => {
 			if (!rpc) return;
 			try {
-				const res = await rpc.request<{ paired?: Record<string, string[]> }>("channels.access.list", { kind });
+				const res = await rpc.request<{
+					paired?: Record<string, string[]>;
+					names?: Record<string, Record<string, string>>;
+				}>("channels.access.list", { kind });
 				setPairedIds(res?.paired?.[kind] ?? []);
+				setPairedNames(res?.names?.[kind] ?? {});
 			} catch {
 				setPairedIds([]);
+				setPairedNames({});
 			}
 		},
 		[rpc],
@@ -726,6 +751,7 @@ export function ImChannelsManager({
 				if (snap.status === "connected") {
 					feishuRegIdRef.current = null;
 					await refresh();
+					setJustQrConnectedKind(snap.kind);
 					setNavDir("forward");
 					setView({ mode: "detail", kind: snap.kind });
 				}
@@ -775,6 +801,7 @@ export function ImChannelsManager({
 			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const timer = window.setTimeout(
 			() => {
+				setJustQrConnectedKind("wechat");
 				setNavDir("forward");
 				setView({ mode: "detail", kind: "wechat" });
 			},
@@ -788,6 +815,8 @@ export function ImChannelsManager({
 		setActionError(null);
 		setConfigDraft({});
 		setPinDraft("");
+		setJustQrConnectedKind(null);
+		setTestStatus("idle");
 		setFeishuRegError(null);
 		setNavDir("back");
 		setView(null);
@@ -914,17 +943,70 @@ export function ImChannelsManager({
 
 	const pairingAction = async (kind: string, code: string, action: "approve" | "reject"): Promise<void> => {
 		if (!rpc) return;
-		try {
-			await rpc.request(action === "approve" ? "channels.pairing.approve" : "channels.pairing.reject", {
-				kind,
-				code,
-			});
-		} finally {
-			await refresh();
-			if (view?.mode === "detail" && view.kind === kind) {
-				await refreshPaired(kind);
+		const key = `${kind}:${code}`;
+		if (action === "reject") {
+			try {
+				await rpc.request("channels.pairing.reject", { kind, code });
+			} finally {
+				await refresh();
 			}
+			return;
 		}
+		const targetItem = pairing.find(p => p.kind === kind && p.code === code) ?? {
+			kind,
+			code,
+			senderId: "",
+			expiresAt: Date.now(),
+		};
+		setOptimisticApproved(prev => ({ ...prev, [key]: targetItem }));
+		const reduceMotion =
+			typeof window !== "undefined" &&
+			typeof window.matchMedia === "function" &&
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		try {
+			const res = await rpc.request<{ ok?: boolean; senderId?: string }>("channels.pairing.approve", { kind, code });
+			const approvedSender = res?.senderId || targetItem.senderId;
+			if (approvedSender) {
+				setFreshPairedId(approvedSender);
+				scheduleTimer(() => setFreshPairedId(curr => (curr === approvedSender ? null : curr)), 2000);
+			}
+		} catch (err) {
+			setOptimisticApproved(prev => {
+				const next = { ...prev };
+				delete next[key];
+				return next;
+			});
+			setActionError(err instanceof Error ? err.message : String(err));
+			return;
+		}
+		await refresh();
+		if (viewRef.current?.mode === "detail" && viewRef.current.kind === kind) {
+			await refreshPaired(kind);
+		}
+		scheduleTimer(
+			() => {
+				setOptimisticApproved(prev => {
+					const next = { ...prev };
+					delete next[key];
+					return next;
+				});
+			},
+			reduceMotion ? 0 : 420,
+		);
+	};
+
+	const sendTestMessage = async (kind: string): Promise<void> => {
+		if (!rpc || testStatus === "sending") return;
+		setTestStatus("sending");
+		try {
+			const res = await rpc.request<{ ok?: boolean; reason?: string }>("channels.testMessage", { kind });
+			if (res?.ok) setTestStatus("sent");
+			else if (res?.reason === "needs_inbound") setTestStatus("needs_inbound");
+			else setTestStatus("error");
+		} catch {
+			setTestStatus("error");
+		}
+		scheduleTimer(() => setTestStatus("idle"), 2600);
 	};
 
 	const revokePaired = async (kind: string, senderId: string): Promise<void> => {
@@ -979,6 +1061,14 @@ export function ImChannelsManager({
 		[bots],
 	);
 
+	const mergedPairing = useMemo(() => {
+		const seen = new Set(pairing.map(p => `${p.kind}:${p.code}`));
+		const extras = Object.entries(optimisticApproved)
+			.filter(([k]) => !seen.has(k))
+			.map(([, item]) => item);
+		return extras.length > 0 ? [...pairing, ...extras] : pairing;
+	}, [pairing, optimisticApproved]);
+
 	// ── Loading / error guard ──
 	if (loadError) {
 		return (
@@ -1023,33 +1113,51 @@ export function ImChannelsManager({
 							<span className="gui-im-pairing-count">{shown.length}</span>
 						</div>
 						<div className="gui-im-pairing-list">
-							{shown.map(item => (
-								<div key={`${item.kind}:${item.code}`} className="gui-im-pairing-item">
-									<div className="gui-im-pairing-meta">
-										<ChannelBrandIcon kind={item.kind} size="sm" />
-										<span className="gui-im-pairing-sender" title={`${item.kind} · ${item.senderId}`}>
-											{channelLabel(item.kind, plugins)} · {shortSenderId(item.senderId)}
-										</span>
-										<span className="gui-im-pairing-code">{item.code}</span>
+							{shown.map(item => {
+								const key = `${item.kind}:${item.code}`;
+								const isApproved = Boolean(optimisticApproved[key]);
+								const senderLabel = item.senderName?.trim() || shortSenderId(item.senderId);
+								return (
+									<div key={key} className="gui-im-pairing-item">
+										<div className="gui-im-pairing-meta">
+											<ChannelBrandIcon kind={item.kind} size="sm" />
+											<span className="gui-im-pairing-sender" title={`${item.kind} · ${item.senderId}`}>
+												{channelLabel(item.kind, plugins)} · {senderLabel}
+											</span>
+											<span className="gui-im-pairing-code">{item.code}</span>
+										</div>
+										<div className="gui-im-pairing-actions">
+											{!isApproved ? (
+												<button
+													type="button"
+													className="gui-btn gui-btn-sm"
+													onClick={() => void pairingAction(item.kind, item.code, "reject")}
+												>
+													{t("settings.imPairingReject")}
+												</button>
+											) : null}
+											<button
+												type="button"
+												className="gui-btn gui-btn-primary gui-btn-sm gui-im-approve-btn"
+												data-done={isApproved ? "true" : undefined}
+												disabled={isApproved}
+												onClick={() => void pairingAction(item.kind, item.code, "approve")}
+											>
+												<IconSwap
+													swapped={isApproved}
+													primary={<span>{t("settings.imPairingApprove")}</span>}
+													secondary={
+														<span className="gui-im-btn-inline">
+															<Icon name="check" className="h-3.5 w-3.5" />
+															<span>{t("settings.imPairingApproved")}</span>
+														</span>
+													}
+												/>
+											</button>
+										</div>
 									</div>
-									<div className="gui-im-pairing-actions">
-										<button
-											type="button"
-											className="gui-btn gui-btn-sm"
-											onClick={() => void pairingAction(item.kind, item.code, "reject")}
-										>
-											{t("settings.imPairingReject")}
-										</button>
-										<button
-											type="button"
-											className="gui-btn gui-btn-primary gui-btn-sm"
-											onClick={() => void pairingAction(item.kind, item.code, "approve")}
-										>
-											{t("settings.imPairingApprove")}
-										</button>
-									</div>
-								</div>
-							))}
+								);
+							})}
 						</div>
 					</div>
 				) : null}
@@ -1117,9 +1225,14 @@ export function ImChannelsManager({
 		const ownedHere = fixedBotId ? channel.botId === fixedBotId : false;
 		const ownedElsewhere = fixedBotId ? Boolean(channel.botId && channel.botId !== fixedBotId) : false;
 		const fields = channelFieldsFor(channel.kind);
-		const channelPairings = pairing.filter(p => p.kind === channel.kind);
+		const channelPairings = mergedPairing.filter(p => p.kind === channel.kind);
 		const qrUrl = typeof channel.config?.qrUrl === "string" ? channel.config.qrUrl : "";
 		const canSubmitFields = fields.filter(f => !f.optional).every(f => (configDraft[f.key] ?? "").trim().length > 0);
+		const canSendTest =
+			channel.state === "connected" && pairedIds.length > 0 && channel.capabilities?.mode !== "push-only";
+		const showQrFootnote =
+			justQrConnectedKind === channel.kind &&
+			(channel.kind === "wechat" || channel.kind === "feishu" || channel.kind === "lark");
 
 		return (
 			<div className="gui-im-mgr">
@@ -1207,7 +1320,57 @@ export function ImChannelsManager({
 								</div>
 							</div>
 						) : null}
+						<Reveal open={canSendTest} className="gui-im-inline-reveal">
+							<div className="gui-im-row gui-im-row--compact gui-im-row--border-top">
+								<span className="gui-im-row-label">{t("settings.imSendTest")}</span>
+								<div className="gui-im-row-control">
+									<button
+										type="button"
+										className="gui-btn gui-btn-sm gui-im-test-btn"
+										data-status={testStatus}
+										disabled={testStatus === "sending"}
+										onClick={() => void sendTestMessage(channel.kind)}
+									>
+										<IconSwap
+											swapped={
+												testStatus === "sent" || testStatus === "needs_inbound" || testStatus === "error"
+											}
+											primary={
+												<span className="gui-im-btn-inline">
+													<Icon
+														name={testStatus === "sending" ? "loader" : "send-plane"}
+														className={`h-3.5 w-3.5${testStatus === "sending" ? " animate-spin" : ""}`}
+													/>
+													<span>{t("settings.imSendTest")}</span>
+												</span>
+											}
+											secondary={
+												<span className="gui-im-btn-inline">
+													<Icon
+														name={testStatus === "sent" ? "check" : "error-warning"}
+														className="h-3.5 w-3.5"
+													/>
+													<span>
+														{testStatus === "sent"
+															? t("settings.imTestSent")
+															: testStatus === "needs_inbound"
+																? t("settings.imTestNeedsInbound")
+																: t("settings.imTestFailed")}
+													</span>
+												</span>
+											}
+										/>
+									</button>
+								</div>
+							</div>
+						</Reveal>
 					</div>
+
+					<Reveal open={showQrFootnote} className="gui-im-reveal">
+						<p className="gui-im-footnote">
+							{channel.kind === "wechat" ? t("settings.imQrTrustedWechat") : t("settings.imQrTrustedFeishu")}
+						</p>
+					</Reveal>
 
 					<Reveal open={channel.kind === "wechat" && channel.state === "waiting_scan" && Boolean(qrUrl)}>
 						<div className="gui-im-card">{renderWechatQrBlock(channel)}</div>
@@ -1229,20 +1392,34 @@ export function ImChannelsManager({
 							<section className="gui-im-section">
 								<h3 className="gui-im-section-title">{t("settings.imPairedAccounts")}</h3>
 								<div className="gui-im-card">
-									{(pairedIds.length > 0 ? pairedIds : lastPairedIdsRef.current).map(senderId => (
-										<div key={senderId} className="gui-im-row gui-im-row--compact">
-											<span className="gui-im-paired-id" title={senderId}>
-												{shortSenderId(senderId)}
-											</span>
-											<button
-												type="button"
-												className="gui-btn gui-btn-sm gui-im-danger-btn"
-												onClick={() => void revokePaired(channel.kind, senderId)}
+									{(pairedIds.length > 0 ? pairedIds : lastPairedIdsRef.current).map(senderId => {
+										const displayName = pairedNames[senderId]?.trim();
+										return (
+											<div
+												key={senderId}
+												className="gui-im-row gui-im-row--compact"
+												data-fresh={senderId === freshPairedId ? "true" : undefined}
 											>
-												{t("settings.imRemoveAccount")}
-											</button>
-										</div>
-									))}
+												{displayName ? (
+													<div className="gui-im-paired-copy" title={senderId}>
+														<span className="gui-im-paired-name">{displayName}</span>
+														<span className="gui-im-paired-sub">{shortSenderId(senderId)}</span>
+													</div>
+												) : (
+													<span className="gui-im-paired-id" title={senderId}>
+														{shortSenderId(senderId)}
+													</span>
+												)}
+												<button
+													type="button"
+													className="gui-btn gui-btn-sm gui-im-danger-btn"
+													onClick={() => void revokePaired(channel.kind, senderId)}
+												>
+													{t("settings.imRemoveAccount")}
+												</button>
+											</div>
+										);
+									})}
 								</div>
 							</section>
 						) : null}
@@ -1661,7 +1838,7 @@ export function ImChannelsManager({
 	return (
 		<div className="gui-im-mgr">
 			<div key="overview" className="gui-im-view" data-dir={navDir}>
-				{renderPairingCard(pairing, lastOverviewPairingRef)}
+				{renderPairingCard(mergedPairing, lastOverviewPairingRef)}
 
 				<Reveal open={activeChannels.length > 0} className="gui-im-reveal">
 					{shownActiveChannels.length > 0 ? (

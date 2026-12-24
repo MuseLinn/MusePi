@@ -5821,6 +5821,55 @@
 	min-height: 44px;
 }
 
+.gui-im-row--border-top {
+	border-top: 1px solid var(--border);
+}
+
+.gui-im-row[data-fresh="true"] {
+	animation: gui-im-fresh-wash 1.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gui-im-fresh-wash {
+	0% {
+		background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	}
+	100% {
+		background: transparent;
+	}
+}
+
+.gui-im-footnote {
+	margin: -8px 0 0;
+	padding: 0 6px;
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+}
+
+.gui-im-btn-inline {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.gui-im-approve-btn[data-done="true"] {
+	border-color: color-mix(in oklab, var(--color-success, #22c55e) 55%, transparent);
+	background: color-mix(in oklab, var(--color-success, #22c55e) 18%, transparent);
+	color: var(--color-success, #16a34a);
+	opacity: 1;
+}
+
+.gui-im-test-btn[data-status="sent"] {
+	border-color: color-mix(in oklab, var(--color-success, #22c55e) 45%, var(--border));
+	color: var(--color-success, #16a34a);
+}
+
+.gui-im-test-btn[data-status="needs_inbound"],
+.gui-im-test-btn[data-status="error"] {
+	border-color: color-mix(in oklab, var(--color-warning, #f59e0b) 45%, var(--border));
+	color: var(--color-warning, #d97706);
+}
+
 .gui-im-row + .gui-im-row,
 .gui-im-fields-body > .gui-im-row,
 .gui-im-row + .gui-im-fields-body,
@@ -6054,6 +6103,31 @@
 	white-space: nowrap;
 }
 
+.gui-im-paired-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.gui-im-paired-name {
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-im-paired-sub {
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 11px;
+	color: var(--color-text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .gui-im-danger-btn:hover {
 	color: var(--color-danger, #ef4444);
 	border-color: color-mix(in oklab, var(--color-danger, #ef4444) 40%, var(--border));
@@ -6106,6 +6180,7 @@
 	.gui-im-status-dot,
 	.gui-im-qr-shimmer::after,
 	.gui-im-qr-done,
+	.gui-im-row[data-fresh="true"],
 	.gui-im-view[data-dir="forward"],
 	.gui-im-view[data-dir="back"] {
 		animation: none;

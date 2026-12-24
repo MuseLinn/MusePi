@@ -11,8 +11,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ### 修复
 
-- **微信扫码登录状态竞态、机主自动配对与配对卡片实时刷新动画**：微信扫码轮询改为单飞长轮询并在连接完成后立即清除二维码与忽略过期响应，同时将扫码本人（`ilink_user_id`）直接自动配对，不再需要二次输入配对码；守护进程新增 `channels.changed` 实时广播，渠道管理页无需切换界面即可收到配对请求，并在出现/消失时使用统一的 `Reveal` 折叠淡入淡出动效；扫码完成后微信设置页会自动跳转至详情页。
-  - EN: WeChat QR login state race, owner auto-pairing, and animated live pairing updates: switched WeChat QR polling to single-flight sequential long-polling that clears QR state immediately on login and ignores stale responses, auto-paired the scanning owner (`ilink_user_id`) to eliminate the extra pairing step, broadcast `channels.changed` from the daemon so pending pairings appear live without switching views, animated pairing/paired/error/connected sections with `Reveal`, and auto-navigated WeChat setup to its detail view upon confirmation.
+- **微信扫码登录状态竞态、机主自动配对与配对后跨端闭环反馈**：微信扫码轮询改为单飞长轮询并在连接完成后立即清除二维码与忽略过期响应，同时将扫码本人（`ilink_user_id`）直接自动配对；守护进程新增 `channels.changed` 实时广播与 `channels.testMessage` 连通测试接口，配对与已配对列表保留并展示发送者昵称，批准配对后自动向 IM 端发送确认欢迎消息并重放被拦截的首条消息，桌面端以克制的 iOS 风格呈现「已批准」微反馈、扫码信任脚注与「发送测试消息」行，所有区块均通过 `Reveal` 平滑展开与收起。
+  - EN: WeChat QR login state race, owner auto-pairing, and post-pairing cross-device feedback: switched WeChat QR polling to single-flight sequential long-polling that clears QR state on login and ignores stale responses, auto-paired the scanning owner (`ilink_user_id`), broadcast `channels.changed` for live updates, added `channels.testMessage` connectivity pings, persisted and displayed sender names across pairing and paired accounts, sent reverse confirmation messages on approval/QR setup while auto-replaying the stashed first message, and surfaced restrained iOS-style `Approved` feedback, QR trust footnotes, and `Reveal` transitions on desktop.
 
 ## [0.8.5-beta.4] - 2026-12-24
 

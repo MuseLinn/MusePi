@@ -812,4 +812,86 @@ describe("materializeIncomingFiles and cross-device approval sync", () => {
 			rmSync(tmp, { recursive: true, force: true });
 		}
 	});
+
+	it("persists senderName, sends reverse welcome, replays stashed first message, and discards on reject", async () => {
+		const tmp = mkdtempSync(path.join(os.tmpdir(), "musepi-im-pairing-ux-"));
+		try {
+			const replies: { kind: string; to: string; text: string }[] = [];
+			const prompts: { sessionId: string; text: string }[] = [];
+			const access = new ChannelAccess({
+				pairingPath: path.join(tmp, "pairing.json"),
+				configOf: () => ({ dmMode: "pair" }),
+				persistPaired: () => {},
+			});
+			const started: { prompt?: string; kind?: string; senderName?: string }[] = [];
+			const handler = new ChannelCommandHandler(
+				{
+					listSessions: async () => [{ id: "s1", title: "Demo" }],
+					startSession: async (prompt, kind, origin) => {
+						started.push({ prompt, kind, senderName: origin?.senderName });
+						return "s1";
+					},
+					stopSession: async () => {},
+					currentSessionId: () => "s1",
+					sendPrompt: async (sessionId, text) => {
+						prompts.push({ sessionId, text });
+					},
+				},
+				async (kind, to, text) => {
+					replies.push({ kind, to, text });
+				},
+				undefined,
+				access,
+			);
+
+			// First message triggers pairing and stashes the message with senderName.
+			await handler.handleIncoming("wechat", "wx_chat_1", "帮我查今天日程", undefined, {
+				senderId: "wx_user_1",
+				senderName: "小林",
+				chatType: "dm",
+				messageId: "m_first",
+			});
+			const pending = access.listPending();
+			expect(pending).toHaveLength(1);
+			expect(pending[0]?.senderName).toBe("小林");
+			expect(started).toHaveLength(0);
+			expect(prompts).toHaveLength(0);
+
+			// Approve persists senderName and replays the stashed message after sending welcome.
+			const approved = access.approve("wechat", pending[0]!.code);
+			expect(approved.ok).toBe(true);
+			if (approved.ok) expect(approved.senderName).toBe("小林");
+			expect(access.listPairedNames("wechat").wechat?.wx_user_1).toBe("小林");
+
+			const replayed = await handler.replayPendingMessage("wechat", "wx_user_1", "小紫");
+			expect(replayed).toBe(true);
+			expect(replies.some(r => r.to === "wx_chat_1" && r.text.includes("小紫") && r.text.includes("刚才"))).toBe(
+				true,
+			);
+			expect(started).toEqual([{ prompt: "帮我查今天日程", kind: "wechat", senderName: "小林" }]);
+
+			// Reject discards silently with no outbound IM reply.
+			await handler.handleIncoming("telegram", "tg_chat_2", "spam", undefined, {
+				senderId: "tg_stranger",
+				senderName: "Stranger",
+				chatType: "dm",
+			});
+			const pending2 = access.listPending();
+			const replyCountBeforeReject = replies.length;
+			const rej = access.reject("telegram", pending2[0]!.code);
+			expect(rej.ok).toBe(true);
+			handler.discardPendingMessage("telegram", "tg_stranger");
+			expect(replies.length).toBe(replyCountBeforeReject);
+
+			// Revoke clears stored display name.
+			expect(access.revokePaired("wechat", "wx_user_1")).toBe(true);
+			expect(access.listPairedNames("wechat").wechat?.wx_user_1).toBeUndefined();
+
+			// Test ping sends a localized confirmation message.
+			await handler.sendTestPing("wechat", "wx_chat_1", "小紫");
+			expect(replies.at(-1)?.text).toContain("小紫");
+		} finally {
+			rmSync(tmp, { recursive: true, force: true });
+		}
+	});
 });
