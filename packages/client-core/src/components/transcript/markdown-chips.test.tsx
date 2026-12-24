@@ -91,5 +91,10 @@ describe("assistant markdown chipify (#W375)", () => {
 		expect(linkChip?.dataset.fileKind).toBe("md");
 		expect(linkChip?.dataset.fileGlyph).toBe("M↓");
 		expect(linkChip?.textContent).toBe("说明");
+
+		const pathLink = renderMarkdown("[changelog.d/README.md](file:///D:/repo/changelog.d/README.md)");
+		const outer = pathLink.querySelector<HTMLElement>("span.tr-path[data-open-path='D:/repo/changelog.d/README.md']");
+		expect(outer?.dataset.fileGlyph).toBe("M↓");
+		expect(outer?.querySelectorAll(".tr-inline-ref").length).toBe(0);
 	});
 });

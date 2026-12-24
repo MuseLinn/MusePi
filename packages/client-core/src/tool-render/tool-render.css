@@ -1004,28 +1004,28 @@
 }
 
 /* Shell command syntax highlighting & clickable file-path tokens */
-.sh-tok-cmd {
+.tv-cmd .sh-tok-cmd {
 	color: color-mix(in oklab, var(--tv-accent) 88%, var(--tv-fg, currentColor));
 	font-weight: 600;
 }
-.sh-tok-flag {
+.tv-cmd .sh-tok-flag {
 	color: color-mix(in oklab, #0891b2 78%, var(--tv-fg, currentColor));
 }
-.sh-tok-op {
+.tv-cmd .sh-tok-op {
 	color: var(--tv-faint);
 }
-.sh-tok-str {
+.tv-cmd .sh-tok-str {
 	color: color-mix(in oklab, #16a34a 78%, var(--tv-fg, currentColor));
 }
-.sh-tok-env,
-.sh-tok-var {
+.tv-cmd .sh-tok-env,
+.tv-cmd .sh-tok-var {
 	color: color-mix(in oklab, #d97706 80%, var(--tv-fg, currentColor));
 }
-.sh-tok-comment {
+.tv-cmd .sh-tok-comment {
 	color: var(--tv-faint);
 	font-style: italic;
 }
-.sh-tok-path {
+.tv-cmd .sh-tok-path {
 	display: inline;
 	appearance: none;
 	background: transparent;
@@ -1040,11 +1040,11 @@
 	cursor: pointer;
 	border-radius: var(--radius-xs);
 }
-.sh-tok-path:hover {
+.tv-cmd .sh-tok-path:hover {
 	background: color-mix(in oklab, var(--tv-accent) 14%, transparent);
 	text-decoration-color: currentColor;
 }
-.sh-tok-path:focus-visible {
+.tv-cmd .sh-tok-path:focus-visible {
 	outline: 2px solid var(--tv-ring);
 	outline-offset: 1px;
 }

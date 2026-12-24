@@ -2156,7 +2156,7 @@ button.tr-display-context-source:hover {
 	gap: 4px;
 	margin: 0 1px;
 	padding: 0 5px;
-	border-radius: var(--radius-xs);
+	border-radius: var(--radius-full);
 	border: 0.5px solid color-mix(in oklab, var(--accent) 28%, transparent);
 	background: color-mix(in oklab, var(--accent) 10%, transparent);
 	text-decoration: none;
@@ -5302,13 +5302,13 @@ button.presence-pop-row:focus-visible {
 	gap: 8px;
 	padding: 7px 10px;
 	border-bottom: 0.5px solid color-mix(in oklab, var(--fg) 10%, transparent);
+	color: var(--fg);
 	white-space: nowrap;
 	overflow: hidden;
 }
 
 .tr-bash-cmd code {
 	font-family: var(--font-mono);
-	color: var(--fg);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;

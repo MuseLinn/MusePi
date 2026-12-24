@@ -1492,7 +1492,7 @@ function chipifyMarkdownRoot(root: HTMLElement, opts: { onOpenBot?: (name: strin
 	}
 	for (const textNode of textNodes) {
 		const parent = textNode.parentElement;
-		if (!parent || parent.closest("pre, code, a, button, .tr-inline-ref")) continue;
+		if (!parent || parent.closest("pre, code, a, button, .tr-inline-ref, .tr-path")) continue;
 		const text = textNode.nodeValue ?? "";
 		if (!text) continue;
 		const paths = scanPathRefs(text);
