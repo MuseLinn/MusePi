@@ -69,7 +69,7 @@ import {
 	renderDiagramSync,
 	renderMermaidAsyncHtml,
 } from "./mermaid";
-import { compactPathLabel, type FileTarget, isInlineCodeFilePath, parseFileTarget, scanPathRefs } from "./path-refs";
+import { compactPathLabel, type FileTarget, parseFileTarget, scanPathRefs } from "./path-refs";
 
 import "../../ui-blocks/ui-blocks.css";
 import { useStreamingReveal } from "./use-streaming-reveal";
@@ -1462,9 +1462,9 @@ function applyHighlight(el: HTMLElement, html: string): void {
 }
 
 /**
- * Inline chipify pass (#W375): wrap unambiguous file/folder paths in prose
- * text nodes and strict inline-code spans in clickable chips, and (when the
- * host supplies `onOpenBot`) `@bot` mentions likewise. Fenced/code-block
+ * Inline chipify pass (#W375): wrap unambiguous explicit file/folder paths in
+ * prose text nodes in clickable chips, and (when the host supplies `onOpenBot`)
+ * `@bot` mentions likewise. Ordinary Markdown inline `<code>`, fenced/code-block
  * content, links and existing buttons are never touched; clicks ride the
  * delegated handlers above (`[data-open-path]` / `[data-open-bot]`).
  */
@@ -1490,12 +1490,6 @@ function pathChipButton(target: FileTarget): HTMLButtonElement {
 }
 
 function chipifyMarkdownRoot(root: HTMLElement, opts: { onOpenBot?: (name: string) => void }): void {
-	for (const code of Array.from(root.querySelectorAll<HTMLElement>("code"))) {
-		if (code.closest("pre") || code.childElementCount > 0) continue;
-		const target = isInlineCodeFilePath(code.textContent ?? "");
-		if (!target) continue;
-		code.replaceWith(pathChipButton(target));
-	}
 	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 	const textNodes: Text[] = [];
 	for (;;) {
