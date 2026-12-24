@@ -9,7 +9,10 @@ import {
 	DEFAULT_REPO,
 	findReleaseSection,
 	formatReleaseSummary,
+	isBotLogin,
 	listReleaseSections,
+	mergeContributors,
+	parseGitHubGeneratedNotes,
 	renderReleaseNotes,
 	resolveReleaseVersion,
 } from "./render-release-notes.ts";
@@ -352,5 +355,85 @@ describe("renderReleaseNotes --max-chars", () => {
 
 	test("refuses a budget that cannot hold the fixed blocks", () => {
 		expect(() => render(100)).toThrow("nothing is left to fit --max-chars 100");
+	});
+});
+
+describe("contributors and PR list", () => {
+	test("isBotLogin filters bot suffix and known automation accounts", () => {
+		expect(isBotLogin("dependabot[bot]")).toBe(true);
+		expect(isBotLogin("github-actions[bot]")).toBe(true);
+		expect(isBotLogin("copilot-pull-request-reviewer")).toBe(true);
+		expect(isBotLogin("chatgpt-codex-connector")).toBe(true);
+		expect(isBotLogin("MuseLinn")).toBe(false);
+		expect(isBotLogin("alice-dev")).toBe(false);
+	});
+
+	test("parseGitHubGeneratedNotes extracts PRs, contributors, and new contributors without bots", () => {
+		const notes = [
+			"## What's Changed",
+			"* feat: add foo by @alice in https://github.com/MuseLinn/MusePi/pull/101",
+			"* chore: bump deps by @dependabot[bot] in https://github.com/MuseLinn/MusePi/pull/102",
+			"* fix: bar by @Bob in https://github.com/MuseLinn/MusePi/pull/103",
+			"",
+			"## New Contributors",
+			"* @Bob made their first contribution in https://github.com/MuseLinn/MusePi/pull/103",
+			"* @dependabot[bot] made their first contribution in https://github.com/MuseLinn/MusePi/pull/102",
+			"",
+			"**Full Changelog**: https://github.com/MuseLinn/MusePi/compare/v1.0.0...v1.1.0",
+		].join("\n");
+
+		const parsed = parseGitHubGeneratedNotes(notes);
+		expect(parsed.pullRequests).toEqual([
+			{ number: 101, title: "feat: add foo", author: "alice" },
+			{ number: 102, title: "chore: bump deps", author: undefined },
+			{ number: 103, title: "fix: bar", author: "Bob" },
+		]);
+		expect(parsed.contributors).toEqual([{ login: "alice" }, { login: "Bob", firstPrNumber: 103 }]);
+	});
+
+	test("mergeContributors deduplicates case-insensitively and keeps firstPrNumber", () => {
+		const merged = mergeContributors(
+			[{ login: "Bob", firstPrNumber: 103 }, { login: "alice" }],
+			["bob", "charlie", "github-actions[bot]"],
+		);
+		expect(merged).toEqual([{ login: "alice" }, { login: "Bob", firstPrNumber: 103 }, { login: "charlie" }]);
+	});
+
+	test("renderReleaseNotes renders contributor credits and drops PR details before curated entries under --max-chars", () => {
+		const contributors = [{ login: "alice" }, { login: "Bob", firstPrNumber: 103 }];
+		const pullRequests = [
+			{ number: 101, title: "feat: a very long pull request title ".repeat(4).trim(), author: "alice" },
+			{ number: 103, title: "fix: bar", author: "Bob" },
+		];
+		const full = renderReleaseNotes({
+			changelog: CHANGELOG,
+			version: "1.2.0",
+			tag: "v1.2.0",
+			contributors,
+			pullRequests,
+		});
+		expect(full).toContain("### 贡献者\n\n感谢以下贡献者参与本次发布：@alice · @Bob");
+		expect(full).toContain(`### 新贡献者\n\n- @Bob 首次贡献于 [#103](https://github.com/${DEFAULT_REPO}/pull/103)`);
+		expect(full).toContain("<details><summary>完整 PR 列表（2）</summary>");
+
+		const withoutPrs = renderReleaseNotes({
+			changelog: CHANGELOG,
+			version: "1.2.0",
+			tag: "v1.2.0",
+			contributors,
+		});
+		const capped = renderReleaseNotes({
+			changelog: CHANGELOG,
+			version: "1.2.0",
+			tag: "v1.2.0",
+			contributors,
+			pullRequests,
+			maxChars: [...withoutPrs].length,
+		});
+		expect(capped).not.toContain("<details><summary>完整 PR 列表");
+		expect(capped).toContain("### 贡献者");
+		expect(capped).toContain("**甲**：新东西。");
+		expect(capped).toContain("**戊**：也修好了。");
+		expect(capped).not.toContain("未在此页展开");
 	});
 });

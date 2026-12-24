@@ -517,6 +517,165 @@ export function resolveReleaseVersion(input: { version?: string; tag?: string; p
 	return { version, tag };
 }
 
+export interface ReleaseContributor {
+	login: string;
+	firstPrNumber?: number;
+}
+
+export interface ReleasePullRequest {
+	number: number;
+	title: string;
+	author?: string;
+}
+
+const KNOWN_BOT_LOGINS = new Set([
+	"dependabot",
+	"renovate",
+	"github-actions",
+	"copilot",
+	"copilot-pull-request-reviewer",
+	"chatgpt-codex-connector",
+	"coderabbitai",
+	"cursor",
+]);
+
+/** True for GitHub app/bot handles that should be excluded from contributor credits. */
+export function isBotLogin(login: string): boolean {
+	const normalized = login.trim().toLowerCase();
+	if (normalized === "") return true;
+	if (normalized.endsWith("[bot]")) return true;
+	return KNOWN_BOT_LOGINS.has(normalized);
+}
+
+/**
+ * Parse GitHub's `releases/generate-notes` markdown body into structured PRs
+ * and non-bot contributors (with `firstPrNumber` populated from `## New Contributors`).
+ */
+export function parseGitHubGeneratedNotes(body: string): {
+	pullRequests: ReleasePullRequest[];
+	contributors: ReleaseContributor[];
+} {
+	const pullRequests: ReleasePullRequest[] = [];
+	const seenPrs = new Set<number>();
+	const byLogin = new Map<string, ReleaseContributor>();
+	let inNewContributors = false;
+
+	const upsertContributor = (login: string, firstPrNumber?: number): void => {
+		if (isBotLogin(login)) return;
+		const key = login.toLowerCase();
+		const existing = byLogin.get(key);
+		if (existing) {
+			if (firstPrNumber !== undefined && existing.firstPrNumber === undefined) {
+				existing.firstPrNumber = firstPrNumber;
+			}
+			return;
+		}
+		byLogin.set(key, firstPrNumber !== undefined ? { login, firstPrNumber } : { login });
+	};
+
+	for (const rawLine of body.split(/\r?\n/)) {
+		const line = rawLine.trim();
+		if (/^##\s+New Contributors\b/i.test(line)) {
+			inNewContributors = true;
+			continue;
+		}
+		if (/^##\s+/.test(line)) {
+			inNewContributors = false;
+			continue;
+		}
+		if (!line.startsWith("* ")) continue;
+
+		if (inNewContributors) {
+			const match =
+				/^\*\s+@([^\s]+)\s+made their first contribution in https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/(\d+)/.exec(
+					line,
+				);
+			if (match) {
+				upsertContributor(match[1]!, Number.parseInt(match[2]!, 10));
+			}
+			continue;
+		}
+
+		const prMatch = /^\*\s+(.+?)\s+by\s+@([^\s]+)\s+in\s+https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/(\d+)/.exec(
+			line,
+		);
+		if (prMatch) {
+			const title = prMatch[1]!.trim();
+			const author = prMatch[2]!.trim();
+			const num = Number.parseInt(prMatch[3]!, 10);
+			if (!seenPrs.has(num)) {
+				seenPrs.add(num);
+				pullRequests.push({ number: num, title, author: isBotLogin(author) ? undefined : author });
+			}
+			upsertContributor(author);
+		}
+	}
+
+	const contributors = [...byLogin.values()].sort((a, b) =>
+		a.login.toLowerCase().localeCompare(b.login.toLowerCase()),
+	);
+	return { pullRequests, contributors };
+}
+
+/**
+ * Merge PR contributors from generated notes with direct-commit GitHub logins
+ * from the compare API, filtering bots and deduplicating case-insensitively.
+ */
+export function mergeContributors(
+	fromNotes: readonly ReleaseContributor[],
+	compareLogins: readonly string[],
+): ReleaseContributor[] {
+	const byLogin = new Map<string, ReleaseContributor>();
+	for (const c of fromNotes) {
+		if (isBotLogin(c.login)) continue;
+		const key = c.login.toLowerCase();
+		const existing = byLogin.get(key);
+		if (existing) {
+			if (c.firstPrNumber !== undefined && existing.firstPrNumber === undefined) {
+				existing.firstPrNumber = c.firstPrNumber;
+			}
+		} else {
+			byLogin.set(
+				key,
+				c.firstPrNumber !== undefined ? { login: c.login, firstPrNumber: c.firstPrNumber } : { login: c.login },
+			);
+		}
+	}
+	for (const login of compareLogins) {
+		if (isBotLogin(login)) continue;
+		const key = login.toLowerCase();
+		if (!byLogin.has(key)) byLogin.set(key, { login });
+	}
+	return [...byLogin.values()].sort((a, b) => a.login.toLowerCase().localeCompare(b.login.toLowerCase()));
+}
+
+/** Format `### 贡献者` (and optional `### 新贡献者`) sections. Returns "" when empty. */
+export function formatContributorsSection(contributors: readonly ReleaseContributor[], repo = DEFAULT_REPO): string {
+	const clean = contributors.filter(c => !isBotLogin(c.login));
+	if (clean.length === 0) return "";
+	const mentions = clean.map(c => `@${c.login}`).join(" · ");
+	const blocks = [`### 贡献者\n\n感谢以下贡献者参与本次发布：${mentions}`];
+	const firstTimers = clean.filter(c => c.firstPrNumber !== undefined);
+	if (firstTimers.length > 0) {
+		const lines = firstTimers.map(
+			c => `- @${c.login} 首次贡献于 [#${c.firstPrNumber}](https://github.com/${repo}/pull/${c.firstPrNumber})`,
+		);
+		blocks.push(`### 新贡献者\n\n${lines.join("\n")}`);
+	}
+	return blocks.join("\n\n");
+}
+
+/** Format a collapsible PR list. Returns "" when empty. */
+export function formatPullRequestsSection(pullRequests: readonly ReleasePullRequest[], repo = DEFAULT_REPO): string {
+	if (pullRequests.length === 0) return "";
+	const lines = pullRequests.map(pr => {
+		const link = `[#${pr.number}](https://github.com/${repo}/pull/${pr.number})`;
+		const credit = pr.author && !isBotLogin(pr.author) ? ` by @${pr.author}` : "";
+		return `- ${pr.title}${credit} in ${link}`;
+	});
+	return `<details><summary>完整 PR 列表（${pullRequests.length}）</summary>\n\n${lines.join("\n")}\n\n</details>`;
+}
+
 export interface RenderReleaseNotesInput {
 	changelog: string;
 	/** Version being released; must exist as a `## [version]` section. */
@@ -529,6 +688,10 @@ export interface RenderReleaseNotesInput {
 	/** Cap the body at this many characters. Entries are trimmed at their
 	 *  boundaries and the omission is reported; the text is never cut. */
 	maxChars?: number;
+	/** Non-bot contributors credited on the release page. */
+	contributors?: readonly ReleaseContributor[];
+	/** Merged PRs listed inside a collapsible `<details>` block. */
+	pullRequests?: readonly ReleasePullRequest[];
 }
 
 function buildPage(input: {
@@ -540,6 +703,8 @@ function buildPage(input: {
 	summary: string;
 	groups: readonly SectionGroup[];
 	omitted: number;
+	contributors?: readonly ReleaseContributor[];
+	pullRequests?: readonly ReleasePullRequest[];
 }): string {
 	const blocks = [
 		`# MusePi ${input.version}`,
@@ -552,6 +717,10 @@ function buildPage(input: {
 		blocks.push(group.heading ? `${group.heading}\n\n${body}` : body);
 	}
 	if (input.omitted > 0) blocks.push(omittedNotice(input.omitted, input.repo));
+	const contributorsBlock = input.contributors ? formatContributorsSection(input.contributors, input.repo) : "";
+	if (contributorsBlock !== "") blocks.push(contributorsBlock);
+	const prsBlock = input.pullRequests ? formatPullRequestsSection(input.pullRequests, input.repo) : "";
+	if (prsBlock !== "") blocks.push(prsBlock);
 	blocks.push(
 		"---",
 		buildReleaseLinks({
@@ -564,7 +733,7 @@ function buildPage(input: {
 	return `${blocks.join("\n\n")}\n`;
 }
 
-/** The GitHub release body: download table, counts line, entries, links. */
+/** The GitHub release body: download table, counts line, entries, credits, links. */
 export function renderReleaseNotes(input: RenderReleaseNotesInput): string {
 	if (input.tag !== `v${input.version}`) {
 		throw new Error(`tag "${input.tag}" does not match version ${input.version} (expected "v${input.version}")`);
@@ -583,7 +752,7 @@ export function renderReleaseNotes(input: RenderReleaseNotesInput): string {
 	const entries = sectionBody(section);
 	const counts = countReleaseEntries(entries);
 	const groups = groupSectionBody(entries);
-	const page = (omitted: number): string =>
+	const page = (omitted: number, includePullRequests: boolean): string =>
 		buildPage({
 			version: input.version,
 			tag: input.tag,
@@ -593,10 +762,17 @@ export function renderReleaseNotes(input: RenderReleaseNotesInput): string {
 			summary: formatReleaseSummary(counts),
 			groups,
 			omitted,
+			contributors: input.contributors,
+			pullRequests: includePullRequests ? input.pullRequests : undefined,
 		});
 
-	let body = page(0);
+	let includePullRequests = (input.pullRequests?.length ?? 0) > 0;
+	let body = page(0, includePullRequests);
 	if (input.maxChars !== undefined) {
+		if (characterLength(body) > input.maxChars && includePullRequests) {
+			includePullRequests = false;
+			body = page(0, false);
+		}
 		let omitted = 0;
 		while (characterLength(body) > input.maxChars) {
 			if (!dropLastEntry(groups)) {
@@ -605,7 +781,7 @@ export function renderReleaseNotes(input: RenderReleaseNotesInput): string {
 				);
 			}
 			omitted++;
-			body = page(omitted);
+			body = page(omitted, false);
 		}
 		const shown = groups.reduce((total, group) => total + entryCount(group), 0);
 		if (shown + omitted !== counts.total) {
@@ -641,6 +817,9 @@ interface CliOptions {
 	out: string;
 	otaOut?: string;
 	maxChars?: number;
+	fetchContributors: boolean;
+	previousTag?: string;
+	contributorsJson?: string;
 }
 
 function parseCharBudget(raw: string | undefined): number | undefined {
@@ -665,6 +844,9 @@ function parseOptions(argv: string[]): CliOptions {
 			out: { type: "string" },
 			"ota-out": { type: "string" },
 			"max-chars": { type: "string" },
+			"fetch-contributors": { type: "boolean" },
+			"previous-tag": { type: "string" },
+			"contributors-json": { type: "string" },
 			help: { type: "boolean", short: "h" },
 		},
 	});
@@ -672,15 +854,18 @@ function parseOptions(argv: string[]): CliOptions {
 		console.log(
 			[
 				"Usage: bun scripts/render-release-notes.ts [options]",
-				"  --changelog <path>     CHANGELOG.musepi.md to read",
-				"  --app-package <path>   package.json carrying the app version",
-				"  --version <x.y.z>      released version (default: --tag without its leading v, else the app package version)",
-				"  --tag <tag>            release tag; must equal v<version> (default: v<version>)",
-				"  --assets-tag <tag>     tag the assets are published under (default: --tag)",
-				"  --repo <owner/name>    repository (default: MuseLinn/MusePi)",
-				"  --out <path>           release body output (default: dist/RELEASE_NOTES.md)",
-				"  --ota-out <path>       also write the update-manifest notes",
-				"  --max-chars <n>        cap the page body at n characters, trimming whole entries (default: no cap)",
+				"  --changelog <path>          CHANGELOG.musepi.md to read",
+				"  --app-package <path>        package.json carrying the app version",
+				"  --version <x.y.z>           released version (default: --tag without its leading v, else the app package version)",
+				"  --tag <tag>                 release tag; must equal v<version> (default: v<version>)",
+				"  --assets-tag <tag>          tag the assets are published under (default: --tag)",
+				"  --repo <owner/name>         repository (default: MuseLinn/MusePi)",
+				"  --out <path>                release body output (default: dist/RELEASE_NOTES.md)",
+				"  --ota-out <path>            also write the update-manifest notes",
+				"  --max-chars <n>             cap the page body at n characters, trimming whole entries (default: no cap)",
+				"  --fetch-contributors        fetch PRs and @contributors from GitHub API (needs GITHUB_TOKEN/GH_TOKEN)",
+				"  --previous-tag <tag>        base tag override for --fetch-contributors",
+				"  --contributors-json <path>  load contributors/pullRequests from a local JSON file",
 			].join("\n"),
 		);
 		process.exit(0);
@@ -695,7 +880,61 @@ function parseOptions(argv: string[]): CliOptions {
 		out: values.out ?? "dist/RELEASE_NOTES.md",
 		otaOut: values["ota-out"],
 		maxChars: parseCharBudget(values["max-chars"]),
+		fetchContributors: values["fetch-contributors"] ?? false,
+		previousTag: values["previous-tag"],
+		contributorsJson: values["contributors-json"],
 	};
+}
+
+async function fetchReleaseContributors(
+	repo: string,
+	tag: string,
+	previousTag: string,
+	token: string,
+): Promise<{ contributors: ReleaseContributor[]; pullRequests: ReleasePullRequest[] }> {
+	const headers = {
+		Accept: "application/vnd.github+json",
+		Authorization: `Bearer ${token}`,
+		"X-GitHub-Api-Version": "2022-11-28",
+	};
+	try {
+		const genRes = await fetch(`https://api.github.com/repos/${repo}/releases/generate-notes`, {
+			method: "POST",
+			headers: { ...headers, "Content-Type": "application/json" },
+			body: JSON.stringify({ tag_name: tag, previous_tag_name: previousTag }),
+		});
+		if (!genRes.ok) {
+			throw new Error(`generate-notes returned HTTP ${genRes.status}`);
+		}
+		const genData = (await genRes.json()) as { body?: string };
+		const parsed = parseGitHubGeneratedNotes(genData.body ?? "");
+
+		let compareLogins: string[] = [];
+		try {
+			const cmpRes = await fetch(
+				`https://api.github.com/repos/${repo}/compare/${encodeURIComponent(previousTag)}...${encodeURIComponent(tag)}`,
+				{ headers },
+			);
+			if (cmpRes.ok) {
+				const cmpData = (await cmpRes.json()) as { commits?: Array<{ author?: { login?: string } | null }> };
+				compareLogins = (cmpData.commits ?? []).map(commit => commit.author?.login ?? "").filter(Boolean);
+			}
+		} catch (compareErr) {
+			console.warn(
+				`render-release-notes: compare API unavailable (${compareErr instanceof Error ? compareErr.message : String(compareErr)})`,
+			);
+		}
+
+		return {
+			contributors: mergeContributors(parsed.contributors, compareLogins),
+			pullRequests: parsed.pullRequests,
+		};
+	} catch (error) {
+		console.warn(
+			`render-release-notes: skipping contributors (${error instanceof Error ? error.message : String(error)})`,
+		);
+		return { contributors: [], pullRequests: [] };
+	}
 }
 
 /**
@@ -727,8 +966,35 @@ async function main(): Promise<number> {
 			packageVersion: await readAppVersion(options.appPackagePath),
 		});
 		const changelog = await Bun.file(options.changelogPath).text();
-		const section = findReleaseSection(changelog, version);
+		const sections = listReleaseSections(changelog);
+		const sectionIndex = sections.findIndex(s => s.version === version);
+		const section = sectionIndex >= 0 ? sections[sectionIndex] : undefined;
 		if (!section) throw new Error(`no \`## [${version}]\` section in the changelog`);
+
+		let contributors: ReleaseContributor[] | undefined;
+		let pullRequests: ReleasePullRequest[] | undefined;
+		if (options.contributorsJson) {
+			const data = (await Bun.file(options.contributorsJson).json()) as {
+				contributors?: ReleaseContributor[];
+				pullRequests?: ReleasePullRequest[];
+			};
+			contributors = data.contributors ?? [];
+			pullRequests = data.pullRequests ?? [];
+		} else if (options.fetchContributors) {
+			const token = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? "";
+			const prevVersion = sections[sectionIndex + 1]?.version;
+			const previousTag = options.previousTag ?? (prevVersion ? `v${prevVersion}` : undefined);
+			if (!token) {
+				console.warn("render-release-notes: --fetch-contributors set without GITHUB_TOKEN/GH_TOKEN; skipping.");
+			} else if (!previousTag) {
+				console.warn("render-release-notes: no previous tag found for --fetch-contributors; skipping.");
+			} else {
+				const fetched = await fetchReleaseContributors(options.repo, tag, previousTag, token);
+				contributors = fetched.contributors;
+				pullRequests = fetched.pullRequests;
+			}
+		}
+
 		const body = renderReleaseNotes({
 			changelog,
 			version,
@@ -736,6 +1002,8 @@ async function main(): Promise<number> {
 			assetsTag: options.assetsTag,
 			repo: options.repo,
 			maxChars: options.maxChars,
+			contributors,
+			pullRequests,
 		});
 
 		ensureParentDir(options.out);

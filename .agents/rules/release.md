@@ -4,9 +4,24 @@ Load before editing release notes, versioning, publishing, or committing a user-
 
 ## Changelog ownership
 
-`packages/coding-agent/CHANGELOG.musepi.md` is the only changelog and the release source for the GUI what's-new panel, `/changelog`, OTA notes, GitHub release body, and the generated GitHub Pages changelog. Do not create per-package changelog files. The shipped main file carries a size budget of about 1 MB (it is bundled whole into every install): older released sections move verbatim to `packages/coding-agent/CHANGELOG.archive.md` at release finalization whenever the main file exceeds the budget, keeping `[Unreleased]` and the newest released sections in main. The archive is never bundled and never edited otherwise; the Pages generator merges both files so the site history stays complete, while the in-app `/changelog` shows the main file's recent versions and the full history stays on the Pages changelog and each version's GitHub Release. The section being tagged must be in the main file at tag time. Before moving sections, run the changelog checks against the main file; moved sections keep their bytes exactly (released sections are immutable, relocation is not an edit).
+`packages/coding-agent/CHANGELOG.musepi.md` is the canonical changelog and the release source for the GitHub release body and the generated GitHub Pages changelog. Do not create per-package changelog files. It carries a size budget of about 1 MB: older released sections move verbatim to `packages/coding-agent/CHANGELOG.archive.md` via `scripts/changelog-fragments.ts --archive` (also run automatically by `scripts/release.ts`). The archive is never edited otherwise; the Pages generator merges both files so the site history stays complete. The section being tagged must be in the main file at tag time. Before moving sections, run the changelog checks against the main file; moved sections keep their bytes exactly (released sections are immutable, relocation is not an edit).
 
-New entries go under `## [Unreleased]`, filed under one of three category headings in this order:
+In-app and npm bundles ship the generated slim file `packages/coding-agent/CHANGELOG.recent.md` (latest 10 releases, generated via `bun run gen:recent-changelog` and verified by `scripts/verify-generated.ts`) rather than the full main changelog. Both the startup what's-new panel and `/changelog full` point users to `https://muselinn.github.io/MusePi/changelog.html` for the complete history.
+
+For PRs and parallel work, add an independent fragment file under `changelog.d/<slug>.md` (see `changelog.d/README.md`) instead of editing `## [Unreleased]` directly:
+
+```markdown
+---
+category: 新功能 # 新功能 | 改进 | 修复
+---
+
+- **中文标题**：面向用户的中文说明。
+  - EN: English title: user-facing English description.
+```
+
+`scripts/changelog-fragments.ts --check` (wired into `check:tools`) validates fragment frontmatter, bilingual `- EN:` shape, duplicate titles, and voice. During release, `scripts/release.ts` merges and removes all `changelog.d/*.md` fragments into `## [Unreleased]` before promoting the section (direct `## [Unreleased]` edits remain supported during transition).
+
+New entries filed directly under `## [Unreleased]` use one of three category headings in this order:
 
 ```markdown
 ### 新功能
@@ -18,7 +33,7 @@ New entries go under `## [Unreleased]`, filed under one of three category headin
 
 Consumers recognize both languages: the what's-new cards, the startup summary and the OTA notes read the Chinese `### 新功能` / `### 改进` / `### 修复` headings above as well as the English `### Added` / `### Changed` / `### Fixed` headings older sections already ship with. Author new entries under the Chinese headings; leave a released section's existing English headings untouched.
 
-`scripts/render-release-notes.ts` is the single source of the GitHub release body. For the tagged version it keeps the platform download table, drops the duplicated `## [version] - date` heading, adds the counts line `本次发布：N 项新功能 · M 项改进 · K 项修复`, then the categorized entries and links to the full changelog and to the comparison against the next older release. The renderer requires the tag's `## [version]` section and refuses a tag that does not equal `v<version>` (`--tag` alone derives the version, and the workflow passes the app package version so a mismatched tag fails the job), so finalize the changelog before tagging instead of publishing another release's notes. The OTA `update-manifest.json` notes come from the same script as the version heading, counts line and categorized entries; the update dialog clamps to about 200 characters, so that head must name the release and its category breakdown. The download table and the footer links belong to the release page only. The default repository's full-changelog link points to the generated Pages changelog; a custom repository keeps its GitHub blob link.
+`scripts/render-release-notes.ts` is the single source of the GitHub release body. For the tagged version it keeps the platform download table, drops the duplicated `## [version] - date` heading, adds the counts line `本次发布：N 项新功能 · M 项改进 · K 项修复`, then the categorized entries, optional `### 贡献者` / `### 新贡献者` credits and a collapsible PR list (`<details>`), and links to the full changelog and to the comparison against the next older release. With `--fetch-contributors` (enabled in `.github/workflows/gui-release.yml`, configured by `.github/release.yml`), it queries GitHub's `releases/generate-notes` and compare APIs, filters out bot accounts, and credits non-bot PR authors and direct committers with `@mentions`. When `--max-chars` trims the body, the collapsible PR list is dropped before any curated entry. The renderer requires the tag's `## [version]` section and refuses a tag that does not equal `v<version>` (`--tag` alone derives the version, and the workflow passes the app package version so a mismatched tag fails the job), so finalize the changelog before tagging instead of publishing another release's notes. The OTA `update-manifest.json` notes come from the same script as the version heading, counts line and categorized entries; the update dialog clamps to about 200 characters, so that head must name the release and its category breakdown. The download table, contributor credits, PR list and footer links belong to the release page only. The default repository's full-changelog link points to the generated Pages changelog; a custom repository keeps its GitHub blob link.
 
 `scripts/build-site-changelog.ts` renders every released section (main changelog plus `CHANGELOG.archive.md`) through `listReleaseSections` into the ignored `web/changelog.html`; do not commit that output or hand-maintain a second page. The Pages workflow runs the generator before overlaying `web/`. The newest release starts open, all versions use independent native `details` disclosures, and the expand/collapse-all button keeps `aria-expanded` synchronized. Preserve the nested English entries when changing the renderer.
 
@@ -32,6 +47,8 @@ Internal issue attribution uses `([#123](https://github.com/MuseLinn/MusePi/issu
 
 ## Commands and release
 
+- `bun scripts/changelog-fragments.ts --check` validates `changelog.d/*.md` fragments and runs through `check:tools`; `--archive` moves oldest released sections to `CHANGELOG.archive.md` when the main file exceeds 1 MB.
+- `bun run gen:recent-changelog` regenerates `packages/coding-agent/CHANGELOG.recent.md` (latest 10 releases for in-app/npm bundling); `scripts/verify-generated.ts` enforces freshness.
 - `bun scripts/check-changelog-categories.ts` checks that every `[Unreleased]` entry is filed under the three categories and runs through `check:tools`.
 - `bun scripts/check-changelog-voice.ts` checks unreleased titles and runs through `check:tools`.
 - `bun run check:changelog-i18n` checks bilingual entry shape.

@@ -44,7 +44,7 @@ release 模板与硬性规范，供 agent 代表用户起草与执行提交流�
 提交时机、路径级 stage、分支/worktree、禁止 `git stash` / `git add -A`：见 `.agents/rules/git.md`。完成即本地 commit；push / PR / 发布仍需用户明确指令。
 
 - 标题：Conventional Commits（`fix(scope):` / `feat(scope):` / `chore:` / `docs:`），正文可中文。
-- 用户可见变更：按 `.agents/rules/release.md` 写入 `CHANGELOG.musepi.md` 的 `[Unreleased]`（中文要点 + 一行 `EN:`），随功能 commit 提交。
+- 用户可见变更：按 `.agents/rules/release.md` 在 `changelog.d/<slug>.md` 新增独立碎片文件（中文加粗标题 + 一行 `  - EN:`），避免并行 PR 冲突，随功能 commit 提交。
 - 源码改动过该包/全仓 check（`bun check`）；Rust 跑 `cargo fmt`；import 顺序靠 biome organize。
 - win32 spawn：沿用既有 `windowsHide` / `CREATE_NO_WINDOW`，避免 cmd.exe shim 闪窗。
 - 共享工作区存在另一会话未提交改动且文件有交集时，按 hunk 做 `git apply --cached` 精确暂存并核对 `git diff --cached`，不要整文件 `git add` 或 `git stash`。
