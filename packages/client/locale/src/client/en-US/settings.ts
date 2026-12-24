@@ -2993,6 +2993,8 @@ export const settings = {
 	"settings.imRemoveAccount": "Remove",
 	"settings.imUpdateCredentials": "Update credentials & allowlist",
 	"settings.imRemoveChannel": "Unlink & clear credentials",
+	"settings.imCancelConnect": "Cancel connection",
+	"settings.imPendingScanBind": "Binds after scan",
 	"settings.imShowSecret": "Show secret",
 	"settings.imHideSecret": "Hide secret",
 	"settings.imSecretPlaceholder": "Paste secret or token",

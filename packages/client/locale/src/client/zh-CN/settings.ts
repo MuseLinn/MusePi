@@ -2854,6 +2854,8 @@ export const settings = {
 	"settings.imRemoveAccount": "移除",
 	"settings.imUpdateCredentials": "更新凭据与白名单",
 	"settings.imRemoveChannel": "解除绑定并清除凭据",
+	"settings.imCancelConnect": "取消连接",
+	"settings.imPendingScanBind": "扫码后绑定",
 	"settings.imShowSecret": "显示密钥",
 	"settings.imHideSecret": "隐藏密钥",
 	"settings.imSecretPlaceholder": "粘贴密钥或 Token",
