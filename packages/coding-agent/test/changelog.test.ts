@@ -18,26 +18,27 @@ const entry = (
 };
 
 describe("changelog — one source", () => {
-	test("parseChangelog reads the MusePi release notes with no upstream fallback", async () => {
-		// packages/coding-agent/CHANGELOG.musepi.md is the only changelog the
-		// product ships (recent releases only, ~1 MB budget); older sections
-		// live in CHANGELOG.archive.md for the site history and are not bundled.
-		// The what's-new panel, `/changelog` and the release page slice the
-		// shipped main file.
+	test("parseChangelog reads the slim bundled recent release notes with no upstream fallback", async () => {
+		// packages/coding-agent/CHANGELOG.recent.md is the slim in-app/npm bundle
+		// generated from the newest 10 releases of CHANGELOG.musepi.md; older
+		// sections live in CHANGELOG.archive.md for the site history and are not
+		// bundled.
 		const entries = await parseChangelog(getChangelogPath());
 		const versions = entries.map(e => formatChangelogVersion(e));
 		// The first shipped section is the current release; derive it from the
 		// package version so a version bump does not rot this assertion.
 		const pkg = (await Bun.file(new URL("../package.json", import.meta.url)).json()) as { version: string };
 		expect(versions[0]).toBe(pkg.version);
+		expect(versions.length).toBeLessThanOrEqual(10);
 		expect(versions.some(v => v.startsWith("0.4."))).toBe(false);
 		const archive = await Bun.file(new URL("../CHANGELOG.archive.md", import.meta.url)).text();
+		expect(archive).toContain("## [0.7.8] -");
 		expect(archive).toContain("## [0.7.6] -");
 		expect(archive).toContain("## [0.4.17] -");
 	});
 
-	test("getChangelogPath points at CHANGELOG.musepi.md", () => {
-		expect(getChangelogPath()).toEndWith("CHANGELOG.musepi.md");
+	test("getChangelogPath points at CHANGELOG.recent.md", () => {
+		expect(getChangelogPath()).toEndWith("CHANGELOG.recent.md");
 	});
 
 	test("parses prerelease versions and orders beta releases before the stable release", () => {

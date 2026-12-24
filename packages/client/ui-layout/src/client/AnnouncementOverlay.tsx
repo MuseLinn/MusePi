@@ -35,8 +35,8 @@ import { RewardOverlay, type RewardPayload } from "./RewardOverlay";
 const ANNOUNCEMENT_EXIT_MS = 180;
 /** Cap for the advisory network probes on the boot path (see withTimeout). */
 const UPDATE_CHECK_TIMEOUT_MS = 4000;
-/** GitHub releases page — same source as UpdateToast/UpdateDialog's RELEASES_PAGE. */
-const RELEASES_PAGE = "https://github.com/MuseLinn/MusePi/releases/latest";
+/** Full changelog site generated from CHANGELOG.musepi.md + CHANGELOG.archive.md. */
+const FULL_CHANGELOG_URL = "https://muselinn.github.io/MusePi/changelog.html";
 
 /** changelog.startup payload — release notes plus an optional campaign
  *  reward (rendered as the celebratory ticket overlay instead). */
@@ -548,7 +548,7 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 					)}
 				</FadeScroll>
 				<div className="gui-onboarding-actions">
-					<button className="gui-btn" type="button" onClick={() => void openExternalUrl(RELEASES_PAGE)}>
+					<button className="gui-btn" type="button" onClick={() => void openExternalUrl(FULL_CHANGELOG_URL)}>
 						<ExternalLink size={14} aria-hidden />
 						{t("announcement.announcementViewfullchangelog")}
 					</button>

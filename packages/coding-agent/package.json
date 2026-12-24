@@ -128,7 +128,7 @@
     "scripts",
     "examples",
     "README.md",
-    "CHANGELOG.musepi.md"
+    "CHANGELOG.recent.md"
   ],
   "exports": {
     ".": {

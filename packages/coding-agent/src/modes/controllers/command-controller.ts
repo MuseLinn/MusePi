@@ -587,7 +587,7 @@ export class CommandController {
 				: t("settings.noChangelogEntriesFound");
 		const title = showFull ? t("settings.fullChangelog") : t("settings.recentChanges");
 		const hint = showFull
-			? ""
+			? `\n\n${theme.fg("dim", "Full history: https://muselinn.github.io/MusePi/changelog.html")}`
 			: `\n\n${theme.fg("dim", t("settings.use"))} ${theme.bold("/changelog full")} ${theme.fg("dim", t("settings.viewCompleteChangelog"))}`;
 
 		const block = new TranscriptBlock();
