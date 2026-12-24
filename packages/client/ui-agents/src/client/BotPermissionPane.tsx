@@ -16,7 +16,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { availableLevels } from "@musepi/pi-coding-agent/tools/approval-tiers";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type BotChoiceOption, BotChoicePicker } from "./model-picker";
 
 /** The levels a bot may pin. The list itself lives in `approval-tiers`; re-exported
@@ -148,25 +148,32 @@ export function BotPermissionPane({
 	const [rows, setRows] = useState<PermissionRow[] | null>(null);
 	const [failed, setFailed] = useState(false);
 	const [grants, setGrants] = useState<Array<{ dir: string; createdAt: number }> | null>(null);
+	const auditReqRef = useRef(0);
+	const grantsReqRef = useRef(0);
 
 	const loadGrants = useCallback(async (): Promise<void> => {
+		const reqId = ++grantsReqRef.current;
 		try {
 			const res = await rpc.request<{ grants?: Array<{ dir: string; createdAt: number }> }>("bot.grants", {
 				id: botId,
 			});
+			if (reqId !== grantsReqRef.current) return;
 			setGrants(Array.isArray(res?.grants) ? res.grants : []);
 		} catch {
+			if (reqId !== grantsReqRef.current) return;
 			setGrants([]);
 		}
 	}, [rpc, botId]);
 
 	const revokeGrant = useCallback(
 		async (dir: string): Promise<void> => {
+			const reqId = ++grantsReqRef.current;
 			try {
 				const res = await rpc.request<{ grants?: Array<{ dir: string; createdAt: number }> }>("bot.grantRevoke", {
 					id: botId,
 					dir,
 				});
+				if (reqId !== grantsReqRef.current) return;
 				setGrants(Array.isArray(res?.grants) ? res.grants : []);
 			} catch {
 				// Keep the list as-is; the next load reconciles.
@@ -177,27 +184,28 @@ export function BotPermissionPane({
 	const now = Date.now();
 
 	const load = useCallback(async (): Promise<void> => {
+		const reqId = ++auditReqRef.current;
 		try {
 			const res = await rpc.request<{ records?: PermissionRow[] }>("approval.audit", {
 				...(sessionId ? { sessionId } : {}),
 				limit: 20,
 			});
+			if (reqId !== auditReqRef.current) return;
 			setRows(Array.isArray(res?.records) ? res.records : []);
 			setFailed(false);
 		} catch {
+			if (reqId !== auditReqRef.current) return;
 			setRows([]);
 			setFailed(true);
 		}
 	}, [rpc, sessionId]);
 
 	useEffect(() => {
-		let alive = true;
-		void load().then(() => {
-			if (!alive) return;
-		});
+		void load();
 		void loadGrants();
 		return () => {
-			alive = false;
+			auditReqRef.current += 1;
+			grantsReqRef.current += 1;
 		};
 	}, [load, loadGrants]);
 
@@ -212,26 +220,28 @@ export function BotPermissionPane({
 				{/* A dropdown, not a spread list (DS parity): label + control is
 				 * the whole hierarchy — the loose tier tints red, the selected
 				 * level's one-line consequence sits under the control. */}
-				<div className="bm-row bm-row--field" data-bot-permission-picker="" data-tone={selected?.tone}>
-					<BotChoicePicker
-						field="permission"
-						value={current ?? ""}
-						options={all
-							.filter(choice => choice.value !== null)
-							.map(
-								(choice): BotChoiceOption => ({
-									value: choice.value as string,
-									label: choice.label,
-								}),
-							)}
-						onChange={next => onChange(next === "" ? undefined : (next as BotPermission))}
-						inheritLabel={t("agents.botManagePermissionInherit")}
-						placeholder={t("agents.botManagePermissionInherit")}
-						searchPlaceholder={t("agents.botManagePermission")}
-						emptyLabel={t("agents.botManagePermission")}
-						ariaLabel={t("agents.botManagePermission")}
-						disabled={busy}
-					/>
+				<div className="bm-card">
+					<div className="bm-row bm-row--field" data-bot-permission-picker="" data-tone={selected?.tone}>
+						<BotChoicePicker
+							field="permission"
+							value={current ?? ""}
+							options={all
+								.filter(choice => choice.value !== null)
+								.map(
+									(choice): BotChoiceOption => ({
+										value: choice.value as string,
+										label: choice.label,
+									}),
+								)}
+							onChange={next => onChange(next === "" ? undefined : (next as BotPermission))}
+							inheritLabel={t("agents.botManagePermissionInherit")}
+							placeholder={t("agents.botManagePermissionInherit")}
+							searchPlaceholder={t("agents.botManagePermission")}
+							emptyLabel={t("agents.botManagePermission")}
+							ariaLabel={t("agents.botManagePermission")}
+							disabled={busy}
+						/>
+					</div>
 				</div>
 				{(() => {
 					if (!selected) return null;
@@ -251,21 +261,23 @@ export function BotPermissionPane({
 				{grants === null ? null : grants.length === 0 ? (
 					<p className="bm-empty">{t("agents.botManageApprovalGrantsEmpty")}</p>
 				) : (
-					<ul className="bm-audit-list">
-						{grants.map(grant => (
-							<li key={grant.dir} className="bm-audit-row" data-approval-grant={grant.dir}>
-								<span className="bm-audit-tool">{grant.dir}</span>
-								<button
-									type="button"
-									className="gui-btn gui-btn-quiet"
-									disabled={busy}
-									onClick={() => void revokeGrant(grant.dir)}
-								>
-									{t("agents.botManageApprovalGrantRevoke")}
-								</button>
-							</li>
-						))}
-					</ul>
+					<div className="bm-card">
+						<ul className="bm-audit-list">
+							{grants.map(grant => (
+								<li key={grant.dir} className="bm-audit-row" data-approval-grant={grant.dir}>
+									<span className="bm-audit-tool">{grant.dir}</span>
+									<button
+										type="button"
+										className="gui-btn gui-btn-quiet"
+										disabled={busy}
+										onClick={() => void revokeGrant(grant.dir)}
+									>
+										{t("agents.botManageApprovalGrantRevoke")}
+									</button>
+								</li>
+							))}
+						</ul>
+					</div>
 				)}
 			</section>
 
@@ -273,27 +285,34 @@ export function BotPermissionPane({
 				<div className="bm-section-label">{t("agents.botManagePermissionAudit")}</div>
 				{rows === null ? (
 					<p className="bm-empty">{t("agents.botManagePermissionAuditLoading")}</p>
+				) : failed ? (
+					<div className="bm-audit-error-row" role="alert" data-audit-error="">
+						<span className="bm-activity-error">{t("agents.botManagePermissionAuditError")}</span>
+						<button type="button" className="bm-activity-more" onClick={() => void load()}>
+							{t("agents.botActivityRetry")}
+						</button>
+					</div>
 				) : rows.length === 0 ? (
-					<p className="bm-empty">
-						{failed ? t("agents.botManagePermissionAuditEmpty") : t("agents.botManagePermissionAuditEmpty")}
-					</p>
+					<p className="bm-empty">{t("agents.botManagePermissionAuditEmpty")}</p>
 				) : (
-					<ul className="bm-audit-list">
-						{rows.map(row => (
-							<li key={row.id} className="bm-audit-row" data-outcome={row.outcome}>
-								<span className="bm-audit-tool">{row.tool}</span>
-								<span className="bm-audit-outcome">{outcomeLabel(row.outcome)}</span>
-								{row.riskLevel ? (
-									<span className="bm-audit-risk" data-risk={row.riskLevel}>
-										{row.riskLevel}
+					<div className="bm-card">
+						<ul className="bm-audit-list">
+							{rows.map(row => (
+								<li key={row.id} className="bm-audit-row" data-outcome={row.outcome}>
+									<span className="bm-audit-tool">{row.tool}</span>
+									<span className="bm-audit-outcome">{outcomeLabel(row.outcome)}</span>
+									{row.riskLevel ? (
+										<span className="bm-audit-risk" data-risk={row.riskLevel}>
+											{row.riskLevel}
+										</span>
+									) : null}
+									<span className="bm-audit-when" title={row.reason}>
+										{relativeTime(row.at, now)}
 									</span>
-								) : null}
-								<span className="bm-audit-when" title={row.reason}>
-									{relativeTime(row.at, now)}
-								</span>
-							</li>
-						))}
-					</ul>
+								</li>
+							))}
+						</ul>
+					</div>
 				)}
 			</section>
 		</div>

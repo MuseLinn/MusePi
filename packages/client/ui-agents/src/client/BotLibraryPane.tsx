@@ -14,9 +14,9 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface MemoryFile {
 	name: string;
@@ -60,7 +60,10 @@ export function BotLibraryPane({ rpc, botId, onOpenFile }: BotLibraryPaneProps):
 	const [chip, setChip] = useState<LibraryChip>("all");
 	const [sort, setSort] = useState<LibrarySort>("date-desc");
 
+	const reqRef = useRef(0);
+
 	const load = useCallback(async (): Promise<void> => {
+		const reqId = ++reqRef.current;
 		setLoading(true);
 		const [workspace, skillsView] = await Promise.all([
 			rpc
@@ -68,6 +71,7 @@ export function BotLibraryPane({ rpc, botId, onOpenFile }: BotLibraryPaneProps):
 				.catch(() => ({ supported: false, files: [] }) as { files?: MemoryFile[]; supported?: boolean }),
 			rpc.request<BotSkillsView>("bot.skills", { id: botId }).catch(() => ({ approved: [], pending: [] })),
 		]);
+		if (reqId !== reqRef.current) return;
 		setFiles(workspace?.supported === false ? [] : (workspace?.files ?? []));
 		setSkills(skillsView ?? null);
 		setLoading(false);
@@ -97,32 +101,29 @@ export function BotLibraryPane({ rpc, botId, onOpenFile }: BotLibraryPaneProps):
 	const showSkills = chip !== "files";
 	const nothingAtAll =
 		(files?.length ?? 0) === 0 && (skills?.approved?.length ?? 0) === 0 && (skills?.pending?.length ?? 0) === 0;
-	const noMatch =
-		!loading &&
-		!nothingAtAll &&
-		((showFiles && visibleFiles.length === 0) ||
-			(showSkills && visibleSkills.length === 0 && visiblePending.length === 0));
+	const hasVisibleFiles = showFiles && visibleFiles.length > 0;
+	const hasVisibleSkills = showSkills && (visibleSkills.length > 0 || visiblePending.length > 0);
+	const noMatch = !loading && !nothingAtAll && !hasVisibleFiles && !hasVisibleSkills;
 
 	const fileGroup = (label: string, group: MemoryFile[]): ReactNode =>
 		group.length === 0 ? null : (
 			<section className="bm-section" key={label}>
 				<div className="bm-section-label">{label}</div>
-				<ul className="bm-list">
+				<div className="bm-card">
 					{group.map(file => (
-						<li key={file.name}>
-							<button
-								type="button"
-								className="bm-row"
-								data-library-file={file.name}
-								onClick={() => onOpenFile?.(file.name)}
-							>
-								<span className="bm-row-label">{file.name}</span>
-								<span className="bm-row-value">{formatDay(file.mtimeMs)}</span>
-								<ChevronRight size={16} aria-hidden className="bm-row-go" />
-							</button>
-						</li>
+						<button
+							key={file.name}
+							type="button"
+							className="bm-row"
+							data-library-file={file.name}
+							onClick={() => onOpenFile?.(file.name)}
+						>
+							<span className="bm-row-label">{file.name}</span>
+							<span className="bm-row-value">{formatDay(file.mtimeMs)}</span>
+							<ChevronRight size={16} aria-hidden className="bm-row-go" />
+						</button>
 					))}
-				</ul>
+				</div>
 			</section>
 		);
 
@@ -137,6 +138,16 @@ export function BotLibraryPane({ rpc, botId, onOpenFile }: BotLibraryPaneProps):
 					aria-label={t("agents.botLibrarySearch")}
 					onChange={event => setQuery(event.target.value)}
 				/>
+				{query.length > 0 ? (
+					<button
+						type="button"
+						className="bm-library-search-clear"
+						aria-label={t("agents.botLibraryClearSearch")}
+						onClick={() => setQuery("")}
+					>
+						<X size={13} aria-hidden />
+					</button>
+				) : null}
 			</label>
 
 			<div className="bm-library-chips" role="radiogroup" aria-label={t("agents.botManageTabLibrary")}>
@@ -159,18 +170,20 @@ export function BotLibraryPane({ rpc, botId, onOpenFile }: BotLibraryPaneProps):
 						{t(item.labelKey)}
 					</button>
 				))}
-				<select
-					className="bm-input bm-select bm-library-sort"
-					value={sort}
-					aria-label={t("agents.botLibrarySort")}
-					title={t("agents.botLibrarySort")}
-					data-library-sort=""
-					onChange={event => setSort(event.target.value as LibrarySort)}
-				>
-					<option value="date-desc">{t("agents.botLibrarySortDateDesc")}</option>
-					<option value="date-asc">{t("agents.botLibrarySortDateAsc")}</option>
-					<option value="name">{t("agents.botLibrarySortName")}</option>
-				</select>
+				{showFiles ? (
+					<select
+						className="bm-input bm-select bm-library-sort"
+						value={sort}
+						aria-label={t("agents.botLibrarySort")}
+						title={t("agents.botLibrarySort")}
+						data-library-sort=""
+						onChange={event => setSort(event.target.value as LibrarySort)}
+					>
+						<option value="date-desc">{t("agents.botLibrarySortDateDesc")}</option>
+						<option value="date-asc">{t("agents.botLibrarySortDateAsc")}</option>
+						<option value="name">{t("agents.botLibrarySortName")}</option>
+					</select>
+				) : null}
 			</div>
 
 			{loading ? (
@@ -186,14 +199,14 @@ export function BotLibraryPane({ rpc, botId, onOpenFile }: BotLibraryPaneProps):
 					{showSkills && (visibleSkills.length > 0 || visiblePending.length > 0) ? (
 						<section className="bm-section" data-library-section="skills">
 							<div className="bm-section-label">{t("agents.botLibrarySkills")}</div>
-							<ul className="bm-list">
+							<div className="bm-card">
 								{visibleSkills.map(name => (
-									<li key={`approved:${name}`} className="bm-row bm-row--static" data-library-skill={name}>
+									<div key={`approved:${name}`} className="bm-row bm-row--static" data-library-skill={name}>
 										<span className="bm-row-label">{name}</span>
-									</li>
+									</div>
 								))}
 								{visiblePending.map(item => (
-									<li
+									<div
 										key={`pending:${item.id}`}
 										className="bm-row bm-row--static"
 										data-library-skill-pending={item.id}
@@ -203,9 +216,9 @@ export function BotLibraryPane({ rpc, botId, onOpenFile }: BotLibraryPaneProps):
 											{item.action === "create" ? t("agents.learningNew") : t("agents.learningUpdate")}
 										</span>
 										<span className="bm-row-value">{t("agents.botLibrarySkillsPending")}</span>
-									</li>
+									</div>
 								))}
-							</ul>
+							</div>
 						</section>
 					) : null}
 				</>

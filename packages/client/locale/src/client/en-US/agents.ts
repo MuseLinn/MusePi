@@ -262,6 +262,8 @@ export const agents = {
 	"agents.botManageApprovalGrantsEmpty": "No standing folder grants.",
 	"agents.botManageApprovalGrantRevoke": "Revoke",
 	"agents.botManagePermissionAuditLoading": "Reading…",
+	"agents.botManagePermissionAuditError": "Couldn't load approval history.",
+	"agents.botLibraryClearSearch": "Clear search",
 	"agents.botManagePermissionOutcomeAllowed": "Allowed once",
 	"agents.botManagePermissionOutcomeRejected": "Rejected",
 	"agents.botManagePermissionOutcomeManual": "Left to you",

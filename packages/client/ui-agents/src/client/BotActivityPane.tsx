@@ -171,9 +171,9 @@ export function BotActivityPane({
 	const [error, setError] = useState<string | null>(null);
 	const [expandedRecapId, setExpandedRecapId] = useState<string | null>(null);
 	const [openDays, setOpenDays] = useState<ReadonlySet<string>>(() => new Set());
-	const [daysInitialized, setDaysInitialized] = useState(false);
 	const [stoppingIds, setStoppingIds] = useState<ReadonlySet<string>>(new Set());
 
+	const daysInitializedRef = useRef(false);
 	const activeReqRef = useRef(0);
 	const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -196,9 +196,9 @@ export function BotActivityPane({
 				setRunning(nextRunning);
 				setItems(prev => (opts.append ? mergeDeduped(prev, nextItems) : nextItems));
 				setNextBefore(res?.nextBeforeTimestamp);
-				if (!opts.append && !daysInitialized && nextItems.length > 0) {
+				if (!opts.append && !daysInitializedRef.current && nextItems.length > 0) {
+					daysInitializedRef.current = true;
 					setOpenDays(new Set([localDayKey(nextItems[0]!.timestamp)]));
-					setDaysInitialized(true);
 				}
 			} catch (err) {
 				if (reqId !== activeReqRef.current) return;
@@ -210,12 +210,12 @@ export function BotActivityPane({
 				}
 			}
 		},
-		[rpc, botId, filter, daysInitialized],
+		[rpc, botId, filter],
 	);
 
 	// Reset day fold state when switching bot or kind filter.
 	useEffect(() => {
-		setDaysInitialized(false);
+		daysInitializedRef.current = false;
 		setExpandedRecapId(null);
 	}, [botId, filter]);
 
@@ -318,6 +318,7 @@ export function BotActivityPane({
 					<button
 						type="button"
 						className="bm-activity-row-hit"
+						data-clickable={item.target ? "" : undefined}
 						aria-expanded={item.target?.type === "recap" ? recapOpen : undefined}
 						onClick={() => handleRowClick(item)}
 					>
@@ -407,9 +408,11 @@ export function BotActivityPane({
 						</button>
 					))}
 				</div>
-				<span className="bm-activity-cap">
-					{t("agents.botActivityCapHint", { max: String(BOT_HELPER_MAX_ACTIVE) })}
-				</span>
+				{running.length > 0 || filter === "helper" ? (
+					<span className="bm-activity-cap">
+						{t("agents.botActivityCapHint", { max: String(BOT_HELPER_MAX_ACTIVE) })}
+					</span>
+				) : null}
 			</div>
 
 			{running.length > 0 && (

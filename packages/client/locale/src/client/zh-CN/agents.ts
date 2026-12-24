@@ -252,6 +252,8 @@ export const agents = {
 	"agents.botManageApprovalGrantsEmpty": "没有长期目录授权。",
 	"agents.botManageApprovalGrantRevoke": "撤销",
 	"agents.botManagePermissionAuditLoading": "读取中…",
+	"agents.botManagePermissionAuditError": "读取审批记录失败。",
+	"agents.botLibraryClearSearch": "清空搜索",
 	"agents.botManagePermissionOutcomeAllowed": "放行一次",
 	"agents.botManagePermissionOutcomeRejected": "已拒绝",
 	"agents.botManagePermissionOutcomeManual": "交给你决定",

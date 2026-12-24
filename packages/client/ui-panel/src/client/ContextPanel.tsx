@@ -2122,6 +2122,7 @@ export function ContextPanel({
 							bot,
 							sessionId: snap?.sessionId,
 							activeTools: snap?.activeTools,
+							approvalWaiting: (snap?.approvals?.length ?? 0) > 0,
 							tabRequest: botManageTabRequest,
 							onSaved: onBotSaved,
 							onOpenKnowledge: () => onViewChange?.("notes"),
