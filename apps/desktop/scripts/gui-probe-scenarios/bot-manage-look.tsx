@@ -227,7 +227,7 @@ const scenarios = {
 		measure: measureEdgePop,
 		expect: edgeExpect,
 	},
-	"bot manage settings identity badge": {
+	"bot manage settings decluttered": {
 		capture: ".gui-bot-manage",
 		async render(root) {
 			await mount(pane, root);
@@ -235,31 +235,26 @@ const scenarios = {
 			root.querySelector<HTMLElement>("[data-bot-manage-settings-open]")?.click();
 			for (let i = 0; i < 30; i++) {
 				await sleep(100);
-				if (root.querySelector(".bm-settings-id")) break;
+				if (root.querySelector('[data-bot-manage-page="settings"]')) break;
 			}
 			await sleep(200);
 			return undefined;
 		},
 		measure(body) {
-			const card = body.querySelector<HTMLElement>(".bm-settings-id");
-			const avatar = card?.querySelector<HTMLElement>(".gui-agent-avatar");
-			const badge = avatar?.querySelector<HTMLElement>(".gui-agent-avatar-badge");
-			const a = avatar?.getBoundingClientRect();
-			const b = badge?.getBoundingClientRect();
+			const page = body.querySelector<HTMLElement>('[data-bot-manage-page="settings"]');
 			return {
-				elements: { card: readElement(card) },
-				// Settings identity card (44px face): same fixed straddle,
-				// whole inside the card (its 12px inline padding absorbs the
-				// 5px overhang + 2px ring).
-				idBadgeW: b ? Math.round(b.width) : -1,
-				idBadgeOverhangLeft: a && b ? Math.round(a.left - b.left) : -1,
-				idBadgeInsideCard: Boolean(a && b && card && b.left >= card.getBoundingClientRect().left - 1),
+				elements: { page: readElement(page) },
+				hasSettingsPage: page !== null,
+				hasSettingsId: body.querySelector(".bm-settings-id") !== null,
+				hasLookSwatches: body.querySelector("[data-bot-manage-look]") !== null,
+				hasWorkspacePicker: body.querySelector("[data-workspace-picker]") !== null,
 			};
 		},
 		expect: {
-			idBadgeW: { min: 16, max: 18 },
-			idBadgeOverhangLeft: { min: 3, max: 7 },
-			idBadgeInsideCard: true,
+			hasSettingsPage: true,
+			hasSettingsId: false,
+			hasLookSwatches: false,
+			hasWorkspacePicker: true,
 		},
 	},
 	"bot look popover compact": {

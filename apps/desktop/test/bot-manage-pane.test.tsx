@@ -995,3 +995,141 @@ describe("W522 local engine model/effort confirmation and ladder", () => {
 		expect(calls.some(call => call.method === "bot.newPart")).toBe(false);
 	});
 });
+
+describe("BotManagePane integrations disclosure and RoutineList", () => {
+	it("folds Connectors, MCP (masked by default), and Webhook inside a single Disclosure", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		let servers = [
+			{ name: "connector:github", status: "connected", connectorId: "conn-gh", offForBots: [] as string[] },
+			{ name: "connector:notion", status: "connected", connectorId: "conn-nt", offForBots: [bot.id] },
+		];
+		const rpc = {
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return { ...bot };
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list") return [];
+				if (method === "connectors.list") return { servers };
+				if (method === "connectors.setBotOff") {
+					const { id, botId, off } = params as { id: string; botId: string; off: boolean };
+					servers = servers.map(s =>
+						s.connectorId !== id
+							? s
+							: {
+									...s,
+									offForBots: off
+										? Array.from(new Set([...s.offForBots, botId]))
+										: s.offForBots.filter(b => b !== botId),
+								},
+					);
+					return { ok: true };
+				}
+				if (method === "bot.mcpToken") return { token: "mcp-secret-token-xyz" };
+				if (method === "bot.mcpEndpoint") return { url: null };
+				if (method === "bot.webhookSecret") return { secret: "wh-secret-token-abc" };
+				if (method === "bot.webhookEndpoint") return { url: null };
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotManagePane rpc={rpc as never} bot={bot} sessionId="sess-1" />
+			</PromptProvider>,
+		);
+		await until(
+			() => container.querySelector("[data-bot-integrations-meta]")?.textContent === "1/2 · MCP · Webhook",
+			"integrations summary meta",
+		);
+		const summary = container.querySelector<HTMLButtonElement>("[data-bot-integrations] .bm-disclosure-summary")!;
+		expect(summary.getAttribute("aria-expanded")).toBe("false");
+
+		await act(async () => summary.click());
+		await flush(4);
+		expect(summary.getAttribute("aria-expanded")).toBe("true");
+		expect(container.querySelector("[data-bot-mcp-token]")?.textContent).toBe("••••••••••••");
+
+		await act(async () => container.querySelector<HTMLButtonElement>("[data-bot-mcp-reveal]")?.click());
+		await flush(2);
+		expect(container.querySelector("[data-bot-mcp-token]")?.textContent).toBe("mcp-secret-token-xyz");
+
+		const notionToggle = container.querySelector<HTMLButtonElement>('[data-bot-connector-toggle="conn-nt"]')!;
+		expect(notionToggle.getAttribute("role")).toBe("switch");
+		expect(notionToggle.getAttribute("aria-checked")).toBe("false");
+		await act(async () => notionToggle.click());
+		await until(
+			() => container.querySelector("[data-bot-integrations-meta]")?.textContent === "2/2 · MCP · Webhook",
+			"updated connector count",
+		);
+		expect(calls.find(c => c.method === "connectors.setBotOff")?.params).toEqual({
+			id: "conn-nt",
+			botId: bot.id,
+			off: false,
+		});
+	});
+
+	it("renders full RoutineList on the routines subpage with runNow, switch toggle, and live refresh", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const listeners = new Set<(event: { kind: string; payload?: unknown }) => void>();
+		let tasks = [
+			{
+				id: "routine-1",
+				name: "Daily Standup",
+				enabled: true,
+				state: { nextRunAt: Date.now() + 3_600_000 },
+				create: { botId: bot.id },
+			},
+		];
+		const rpc = {
+			addEventListener: (fn: (event: { kind: string; payload?: unknown }) => void) => {
+				listeners.add(fn);
+				return () => listeners.delete(fn);
+			},
+			request: async (method: string, params: unknown) => {
+				calls.push({ method, params });
+				if (method === "bot.get") return { ...bot };
+				if (method === "models.listAvailable") return [];
+				if (method === "presets.list") return { modes: [] };
+				if (method === "localAgents.list") return [];
+				if (method === "connectors.list") return { servers: [] };
+				if (method === "cron.list") return { tasks };
+				if (method === "cron.runNow") return { ok: true };
+				if (method === "cron.toggle") {
+					const { id, enabled } = params as { id: string; enabled: boolean };
+					tasks = tasks.map(item => (item.id === id ? { ...item, enabled } : item));
+					return { tasks };
+				}
+				return { ok: true };
+			},
+		};
+		const container = await mount(
+			<PromptProvider>
+				<BotManagePane rpc={rpc as never} bot={bot} />
+			</PromptProvider>,
+		);
+		await until(() => container.querySelector("[data-bot-manage-routines]") !== null, "routines entry");
+		await act(async () => container.querySelector<HTMLElement>("[data-bot-manage-routines]")?.click());
+		await until(() => container.querySelector('[data-routine-id="routine-1"]') !== null, "routine row");
+
+		expect(container.querySelector("[data-routine-new]") !== null).toBe(true);
+		await act(async () => container.querySelector<HTMLButtonElement>('[data-routine-action="run"]')?.click());
+		await flush(4);
+		expect(calls.find(c => c.method === "cron.runNow")?.params).toEqual({ id: "routine-1" });
+
+		const toggle = container.querySelector<HTMLButtonElement>('[data-routine-action="toggle"]')!;
+		expect(toggle.getAttribute("role")).toBe("switch");
+		expect(toggle.getAttribute("aria-checked")).toBe("true");
+		await act(async () => toggle.click());
+		await until(
+			() => container.querySelector('[data-routine-action="toggle"]')?.getAttribute("aria-checked") === "false",
+			"routine paused",
+		);
+		expect(calls.find(c => c.method === "cron.toggle")?.params).toEqual({ id: "routine-1", enabled: false });
+
+		const listCallsBefore = calls.filter(c => c.method === "cron.list").length;
+		await act(async () => {
+			for (const fn of listeners) fn({ kind: "global-event", payload: { type: "crons.changed" } });
+		});
+		await until(() => calls.filter(c => c.method === "cron.list").length > listCallsBefore, "crons.changed reload");
+	});
+});

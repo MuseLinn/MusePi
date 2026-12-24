@@ -561,16 +561,12 @@ const manageFrame = (
 function manageMeasurement(body: ParentNode) {
 	const hero = body.querySelector<HTMLElement>(".gui-bot-manage-head");
 	const heroAvatar = hero?.querySelector<HTMLElement>(".gui-agent-avatar") ?? null;
-	const settingsId = body.querySelector<HTMLElement>(".bm-settings-id");
-	const settingsAvatar = settingsId?.querySelector<HTMLElement>(".gui-agent-avatar") ?? null;
 	const faces = Array.from(body.querySelectorAll<HTMLElement>(".gui-agent-avatar"));
 	return {
 		hero: readElement(hero),
 		heroAvatar: boxOf(heroAvatar),
 		heroBadges: hero ? badgesOf(hero) : null,
 		heroBadgeCount: hero?.querySelectorAll(".gui-agent-avatar-badge").length ?? -1,
-		settingsBadgeCount: settingsId?.querySelectorAll(".gui-agent-avatar-badge").length ?? -1,
-		settingsAvatar: boxOf(settingsAvatar),
 		allBadgeCount: body.querySelectorAll(".gui-agent-avatar-badge").length,
 		avatarCount: faces.length,
 		editAffordance: body.querySelector("[data-bot-look-edit]") !== null,
