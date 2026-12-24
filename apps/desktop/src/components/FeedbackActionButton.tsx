@@ -2,9 +2,11 @@
  * FeedbackActionButton — standard action button with built-in idle / loading /
  * success / error state machine and MorphIcon spring transitions.
  *
- * Use for any verifiable or transient action (connection test, copy, verify,
- * sync) so buttons never silently trigger without tactile visual feedback.
+ * Built on `@musepi/client-ui-primitives`'s `Button` so every feedback button
+ * inherits locked 14px icon slots, single-line labels, and pointer-tracking
+ * edge glow on secondary surfaces.
  */
+import { Button, type ButtonSize, type ButtonVariant } from "@musepi/client-ui-primitives";
 import {
 	Check as CheckIconData,
 	LoaderCircle as LoaderCircleIconData,
@@ -31,6 +33,8 @@ export interface FeedbackActionButtonProps {
 	idleIcon: MorphIconSource;
 	successIcon?: MorphIconSource;
 	errorIcon?: MorphIconSource;
+	variant?: ButtonVariant;
+	size?: ButtonSize;
 	disabled?: boolean;
 	resetMs?: number;
 	className?: string;
@@ -38,6 +42,37 @@ export interface FeedbackActionButtonProps {
 	dataAttrs?: Record<`data-${string}`, string>;
 	onAction: () => Promise<ActionFeedbackResult | boolean | void> | ActionFeedbackResult | boolean | void;
 	onResult?: (phase: "success" | "error", message?: string) => void;
+}
+
+function inferVariantFromClassName(className: string): ButtonVariant {
+	if (/\bgui-btn(?:-primary|--primary)\b/.test(className)) return "primary";
+	if (/\bgui-btn(?:-ghost|--ghost)\b/.test(className)) return "ghost";
+	if (/\bgui-btn(?:-danger|--danger)\b/.test(className)) return "danger";
+	return "secondary";
+}
+
+function inferSizeFromClassName(className: string): ButtonSize {
+	if (/\bgui-btn--small\b/.test(className)) return "xs";
+	if (/\bgui-btn--sm\b/.test(className)) return "sm";
+	return "md";
+}
+
+function stripLegacyButtonClasses(className: string): string {
+	return className
+		.split(/\s+/)
+		.filter(
+			token =>
+				token &&
+				token !== "gui-btn" &&
+				token !== "gui-btn-primary" &&
+				token !== "gui-btn--primary" &&
+				token !== "gui-btn-ghost" &&
+				token !== "gui-btn--ghost" &&
+				token !== "gui-btn--danger" &&
+				token !== "gui-btn--sm" &&
+				token !== "gui-btn--small",
+		)
+		.join(" ");
 }
 
 export function FeedbackActionButton({
@@ -48,6 +83,8 @@ export function FeedbackActionButton({
 	idleIcon,
 	successIcon = CheckIconData,
 	errorIcon = TriangleAlertIconData,
+	variant,
+	size,
 	disabled = false,
 	resetMs = 2600,
 	className = "",
@@ -117,24 +154,31 @@ export function FeedbackActionButton({
 					? errorLabel
 					: idleLabel;
 
+	const resolvedVariant = variant ?? inferVariantFromClassName(className);
+	const resolvedSize = size ?? inferSizeFromClassName(className);
+	const extraClass = stripLegacyButtonClasses(className);
+
 	return (
-		<button
-			type="button"
-			className={`gui-btn gui-feedback-btn${phase !== "idle" ? ` gui-feedback-btn--${phase}` : ""}${className ? ` ${className}` : ""}`}
+		<Button
+			variant={resolvedVariant}
+			size={resolvedSize}
+			className={`gui-feedback-btn${phase !== "idle" ? ` gui-feedback-btn--${phase}` : ""}${extraClass ? ` ${extraClass}` : ""}`}
 			disabled={disabled || phase === "loading"}
 			title={title}
 			aria-busy={phase === "loading"}
+			leadingIcon={
+				<MorphIcon
+					icon={icon}
+					size={14}
+					spring="snappy"
+					reducedMotion="user"
+					className={phase === "loading" ? "animate-spin" : undefined}
+				/>
+			}
 			{...dataAttrs}
 			onClick={() => void handleClick()}
 		>
-			<MorphIcon
-				icon={icon}
-				size={14}
-				spring="snappy"
-				reducedMotion="user"
-				className={`h-3.5 w-3.5 shrink-0${phase === "loading" ? " animate-spin" : ""}`}
-			/>
-			<span>{label}</span>
-		</button>
+			{label}
+		</Button>
 	);
 }

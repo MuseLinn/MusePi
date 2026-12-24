@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Button, Card, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 
@@ -45,7 +45,12 @@ export function BrowserImportCard({ rpc }: { rpc: RpcClient | null }): ReactNode
 	};
 
 	return (
-		<section className="gui-browser-import-card" aria-label={t("tools.importChromeDataShared")}>
+		<Card
+			as="section"
+			padding="none"
+			className="gui-browser-import-card"
+			aria-label={t("tools.importChromeDataShared")}
+		>
 			<span className="gui-browser-import-logo" aria-hidden>
 				<Icon name="global" className="h-4 w-4" />
 			</span>
@@ -62,15 +67,10 @@ export function BrowserImportCard({ rpc }: { rpc: RpcClient | null }): ReactNode
 				) : null}
 			</div>
 			<div className="gui-browser-import-actions">
-				<button
-					type="button"
-					className="gui-btn gui-btn--small"
-					disabled={!rpc || importing}
-					onClick={() => void importData()}
-				>
+				<Button size="xs" disabled={!rpc || importing} onClick={() => void importData()}>
 					{importing ? t("tools.importing") : t("general.import")}
-				</button>
+				</Button>
 			</div>
-		</section>
+		</Card>
 	);
 }

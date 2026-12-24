@@ -1,0 +1,67 @@
+/*
+ * Shared Card primitive — unified raised settings/content surface with built-in
+ * pointer-following edge light (`.gui-edge-glow` + `usePointerLight`).
+ */
+
+.gui-pcard {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-raised);
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent);
+	color: var(--color-text);
+	font: inherit;
+	text-align: left;
+	transition:
+		background-color 140ms ease,
+		box-shadow 140ms ease,
+		transform 140ms var(--spring-snappy);
+}
+
+.gui-pcard--subtle {
+	background: color-mix(in oklab, var(--color-text) 3.5%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 88%, transparent);
+}
+
+.gui-pcard--interactive {
+	cursor: pointer;
+}
+
+.gui-pcard--interactive:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-surface-raised), var(--color-text) 4%);
+	transform: translateY(-1px);
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent),
+		0 6px 18px oklch(0 0 0 / 12%);
+}
+
+.gui-pcard--interactive:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.gui-pcard--muted {
+	opacity: 0.72;
+}
+
+/* ── Padding scale ── */
+.gui-pcard--pad-none {
+	padding: 0;
+}
+
+.gui-pcard--pad-sm {
+	padding: 10px 12px;
+}
+
+.gui-pcard--pad-md {
+	padding: 12px 14px;
+}
+
+.gui-pcard--pad-lg {
+	padding: 16px 18px;
+}

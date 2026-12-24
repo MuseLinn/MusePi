@@ -25,7 +25,7 @@ interface SlotProps {
 	onOpenSession?: (arg: string) => void;
 }
 
-import { Icon } from "@musepi/client-ui-primitives";
+import { Button, Icon } from "@musepi/client-ui-primitives";
 import {
 	buildSessionViews,
 	clampPage,
@@ -623,13 +623,9 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 							/>
 						)}
 						{onOpenSession && (
-							<button
-								type="button"
-								className="gui-btn gui-btn--small gui-session-detail-open"
-								onClick={() => onOpenSession(view.id)}
-							>
+							<Button size="xs" className="gui-session-detail-open" onClick={() => onOpenSession(view.id)}>
 								{t("settings.sessionManager.openSession")}
-							</button>
+							</Button>
 						)}
 					</div>
 					<div className="gui-session-detail-scroll">
@@ -670,14 +666,14 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 				<div className="flex flex-col gap-2 py-4" role="alert">
 					<div className="gui-group-label">{t("settings.sessionManager.error")}</div>
 					<p className="m-0 text-[12px] text-[var(--color-text-faint)]">{loadError}</p>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small self-start"
+					<Button
+						size="xs"
+						className="self-start"
+						leadingIcon="refresh"
 						onClick={() => setReloadToken(token => token + 1)}
 					>
-						<Icon name="refresh" className="h-3.5 w-3.5" />
 						{t("settings.sessionManager.retry")}
-					</button>
+					</Button>
 				</div>
 			);
 		}
@@ -700,9 +696,9 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 							{t("settings.sessionManager.emptyHint")}
 						</p>
 					) : (
-						<button type="button" className="gui-btn gui-btn--small mt-2" onClick={resetFilters}>
+						<Button size="xs" className="mt-2" onClick={resetFilters}>
 							{t("settings.sessionManager.reset")}
-						</button>
+						</Button>
 					)}
 				</div>
 			);
@@ -939,9 +935,9 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 					}
 				/>
 				{filtersActive && (
-					<button type="button" className="gui-btn gui-btn--small shrink-0" onClick={resetFilters}>
+					<Button size="xs" onClick={resetFilters}>
 						{t("settings.sessionManager.reset")}
-					</button>
+					</Button>
 				)}
 				<button
 					type="button"
@@ -963,34 +959,24 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 					<span className="tabular-nums">
 						{t("settings.sessionManager.selectedCount", { count: selectedCount })}
 					</span>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
-						disabled={busy || !hasArchiveTargets}
-						onClick={() => void bulkArchive()}
-					>
+					<Button size="xs" disabled={busy || !hasArchiveTargets} onClick={() => void bulkArchive()}>
 						{t("settings.sessionManager.bulkArchive")}
-					</button>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
-						disabled={busy || !hasUnarchiveTargets}
-						onClick={() => void bulkUnarchive()}
-					>
+					</Button>
+					<Button size="xs" disabled={busy || !hasUnarchiveTargets} onClick={() => void bulkUnarchive()}>
 						{t("settings.sessionManager.bulkUnarchive")}
-					</button>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
+					</Button>
+					<Button
+						variant="danger"
+						size="xs"
 						disabled={busy || selectionHasCurrent}
 						title={selectionHasCurrent ? t("settings.sessionManager.deleteCurrentBlocked") : undefined}
 						onClick={() => void bulkDelete()}
 					>
 						{t("settings.sessionManager.bulkDelete")}
-					</button>
-					<button type="button" className="gui-btn gui-btn--small" onClick={() => setSelected(new Set())}>
+					</Button>
+					<Button variant="ghost" size="xs" onClick={() => setSelected(new Set())}>
 						{t("settings.sessionManager.clearSelection")}
-					</button>
+					</Button>
 				</div>
 			)}
 
@@ -1009,22 +995,12 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 						<span className="ml-auto tabular-nums">
 							{t("settings.sessionManager.pageInfo", { page: currentPage, pages })}
 						</span>
-						<button
-							type="button"
-							className="gui-btn gui-btn--small"
-							disabled={currentPage <= 1}
-							onClick={() => setPage(currentPage - 1)}
-						>
+						<Button size="xs" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>
 							{t("settings.sessionManager.prevPage")}
-						</button>
-						<button
-							type="button"
-							className="gui-btn gui-btn--small"
-							disabled={currentPage >= pages}
-							onClick={() => setPage(currentPage + 1)}
-						>
+						</Button>
+						<Button size="xs" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>
 							{t("settings.sessionManager.nextPage")}
-						</button>
+						</Button>
 					</>
 				)}
 			</div>
@@ -1137,15 +1113,13 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 								: t("general.archivableCount", { count: String(candidates.length) })}
 						</div>
 					</div>
-					<button
-						type="button"
-						className="gui-btn"
+					<Button
+						leadingIcon="refresh"
 						disabled={runningCleanup || candidates.length === 0}
 						onClick={() => void runCleanup(true)}
 					>
-						<Icon name="refresh" className="h-3.5 w-3.5" />
 						{t("general.runCleanupNow")}
-					</button>
+					</Button>
 				</div>
 			</div>
 		</>

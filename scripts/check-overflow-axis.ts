@@ -61,6 +61,7 @@ export const HORIZONTAL_SCROLLERS: Readonly<Record<string, string>> = {
 	".gui-code-preview-body": "code preview block: source lines keep their own width",
 	".gui-connector-failure-details pre": "connector failure log: a preformatted server message keeps its width",
 	".gui-ext-detail-code pre": "extension source preview: preformatted code keeps its width",
+	".gui-hooks-code": "hooks script preview: preformatted shell/python code keeps its line width",
 	".gui-agents-center-table":
 		"agents-center data table: five-column grid with hard minimums (~540px); clipping would drop the last column",
 	".gui-knowledge-tabs-row":

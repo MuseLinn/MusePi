@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { Button } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../../lib/electron";
 
@@ -346,27 +347,22 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 										{t("settings.mailSendingProblem", { error: account.sendingProblem })}
 									</span>
 								) : null}
-								<button
-									type="button"
-									className="gui-btn-ghost"
-									disabled={busy}
-									onClick={() => void testSending(account.id)}
-								>
+								<Button variant="ghost" size="sm" disabled={busy} onClick={() => void testSending(account.id)}>
 									{t("settings.mailTest")}
-								</button>
+								</Button>
 								{account.kind === "bot" ? (
 									<span className="text-[11px] text-[var(--color-text-muted)]">
 										{t("settings.mailBotPermanent")}
 									</span>
 								) : (
-									<button
-										type="button"
-										className="gui-btn-ghost"
+									<Button
+										variant="ghost"
+										size="sm"
 										disabled={busy}
 										onClick={() => void disconnect(account.id)}
 									>
 										{t("settings.mailDisconnect")}
-									</button>
+									</Button>
 								)}
 							</li>
 						))}
@@ -402,9 +398,9 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 					{presetKey && (
 						<p className="text-[11px] text-[var(--color-text-muted)]">
 							{t(MAIL_PRESETS.find(preset => preset.key === presetKey)!.hintKey)}{" "}
-							<button
-								type="button"
-								className="gui-btn-ghost"
+							<Button
+								variant="ghost"
+								size="xs"
 								onClick={() =>
 									void openExternalUrl(MAIL_PRESETS.find(preset => preset.key === presetKey)!.helpUrl).catch(
 										() => {},
@@ -412,7 +408,7 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 								}
 							>
 								{t("settings.mailPresetHelp")}
-							</button>
+							</Button>
 						</p>
 					)}
 					<div className="flex items-center gap-1.5" role="radiogroup" aria-label={t("settings.mailTitle")}>
@@ -473,14 +469,9 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 								<Field label={t("settings.mailOauthClientId")} value={clientId} onChange={setClientId} />
 							)}
 							<div>
-								<button
-									type="button"
-									className="gui-btn"
-									disabled={busy || oauthWaiting}
-									onClick={() => void beginOAuth()}
-								>
+								<Button disabled={busy || oauthWaiting} onClick={() => void beginOAuth()}>
 									{t("settings.mailOauthBegin")}
-								</button>
+								</Button>
 								{oauthWaiting && (
 									<span className="text-[11px] text-[var(--color-text-muted)]" style={{ marginLeft: 8 }}>
 										{t("settings.mailOauthWaiting")}
@@ -523,14 +514,15 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 							/>
 						</>
 					)}
-					<button
-						type="button"
-						className="gui-btn-ghost text-left text-[12px]"
+					<Button
+						variant="ghost"
+						size="sm"
+						className="self-start"
 						aria-expanded={advanced}
 						onClick={() => setAdvanced(open => !open)}
 					>
 						{t("settings.mailAdvanced")} {advanced ? "▾" : "▸"}
-					</button>
+					</Button>
 					{advanced && (
 						<>
 							<Field label="IMAP host" value={imapHost} onChange={setImapHost} placeholder="imap.example.com" />
@@ -545,14 +537,13 @@ export function MailAccountsSection({ rpc }: { rpc: RpcClient | null }): ReactNo
 						</div>
 					)}
 					<div>
-						<button
-							type="button"
-							className="gui-btn gui-btn-primary"
+						<Button
+							variant="primary"
 							disabled={busy || !address.trim() || (authMethod === "password" ? !password : !oauthFlowId)}
 							onClick={() => void connect()}
 						>
 							{t("settings.mailConnect")}
-						</button>
+						</Button>
 					</div>
 				</div>
 			</div>

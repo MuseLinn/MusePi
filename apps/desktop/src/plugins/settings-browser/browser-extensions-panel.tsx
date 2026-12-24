@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Button, Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -85,14 +85,14 @@ export function BrowserExtensionsPanel({ rpc }: { rpc: RpcClient | null }): Reac
 						<div className="gui-browser-extension-name">{t("tools.browserRelay")}</div>
 						<div className="gui-browser-extension-description">{relayStatusText(relay)}</div>
 					</div>
-					<button
-						type="button"
-						className={`gui-btn gui-btn--small${relay?.installed ? " gui-btn--danger" : ""}`}
+					<Button
+						variant={relay?.installed ? "danger" : "secondary"}
+						size="xs"
 						disabled={!rpc || busy}
 						onClick={() => void changeRelay(relay?.installed ? "uninstall" : "install")}
 					>
 						{busy ? "…" : relay?.installed ? t("tools.uninstall") : t("tools.install")}
-					</button>
+					</Button>
 				</div>
 			</section>
 			<section className="gui-browser-extension-group" aria-label={t("tools.sharedChromium")}>

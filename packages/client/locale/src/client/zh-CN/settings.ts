@@ -8867,6 +8867,13 @@ export const settings = {
 	"Default instructions appended to automated code reviews across repositories.":
 		"跨仓库附加到自动代码审查的默认说明。",
 	"Code Review": "代码审查",
+	"settings.mediaFilterAll": "全部",
+	"settings.mediaDiscoveringModels": "获取中…",
+	"settings.mediaAutoDiscoverModels": "自动获取",
+	"settings.mediaReady": "已就绪",
+	"settings.mediaEmptyHint": "尚未配置媒体供应商，可从下方列表添加密钥或登录。",
+	"settings.mediaFallbackHint": "拖拽或按方向键调整自动回退优先级",
+	"settings.mediaMoreProviders": "更多供应商",
 } as const;
 
 /** Key union for the settings domain (source of truth). */

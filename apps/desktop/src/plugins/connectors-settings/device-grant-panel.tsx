@@ -2,7 +2,7 @@ import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
-import { DialogFrame } from "@musepi/client-ui-primitives";
+import { Button, DialogFrame } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openExternalUrl } from "../../lib/electron";
@@ -169,9 +169,7 @@ export function DeviceGrantPanel({
 						<h3 className="gui-settings-page-title">{t("settings.mcpDeviceTitle")}</h3>
 						<div className="gui-settings-page-desc">{t("settings.mcpDeviceDesc")}</div>
 					</div>
-					<button type="button" className="gui-btn" onClick={dismiss}>
-						{t("settings.close")}
-					</button>
+					<Button onClick={dismiss}>{t("settings.close")}</Button>
 				</div>
 				<div className="gui-connector-detail-body">
 					{error && <div className="text-[12px] text-[var(--color-danger)]">{error}</div>}
@@ -185,18 +183,16 @@ export function DeviceGrantPanel({
 							<div className="flex flex-col gap-2">
 								<div className="text-[13px]">{t("settings.mcpDeviceStarting")}</div>
 								<div className="flex items-center gap-1.5">
-									<button type="button" className="gui-btn" disabled>
-										{t("settings.mcpDeviceOpen")}
-									</button>
+									<Button disabled>{t("settings.mcpDeviceOpen")}</Button>
 									<span className="text-[11.5px] text-[var(--color-text-muted)]">
 										{t("settings.mcpDeviceWaiting")}
 									</span>
 								</div>
 							</div>
 						) : (
-							<button type="button" className="gui-btn gui-btn-primary self-start" onClick={() => void start()}>
+							<Button variant="primary" className="self-start" onClick={() => void start()}>
 								{t("settings.mcpDeviceStart")}
-							</button>
+							</Button>
 						)
 					) : (
 						<div className="flex flex-col gap-2">
@@ -207,13 +203,9 @@ export function DeviceGrantPanel({
 										<DeviceCode code={flow.userCode} />
 									</div>
 									<div className="flex items-center gap-1.5">
-										<button
-											type="button"
-											className="gui-btn"
-											onClick={() => void openExternalUrl(flow.verificationUri).catch(() => {})}
-										>
+										<Button onClick={() => void openExternalUrl(flow.verificationUri).catch(() => {})}>
 											{t("settings.mcpDeviceOpen")}
-										</button>
+										</Button>
 										<span className="text-[11.5px] text-[var(--color-text-muted)]">
 											{t("settings.mcpDeviceWaiting")}
 										</span>

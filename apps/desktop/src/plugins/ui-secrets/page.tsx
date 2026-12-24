@@ -22,7 +22,7 @@ import { SearchField, Segmented, t } from "@musepi/client-core";
 import { formatWhen } from "@musepi/client-core/src/lib/format";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
-import { HeightMorph } from "@musepi/client-ui-primitives";
+import { Button, HeightMorph } from "@musepi/client-ui-primitives";
 import { CreditCard, KeyRound, Lock, LogIn, Plus, RefreshCw, Trash2, User } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
@@ -1468,25 +1468,24 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 						{!protection && (
 							<div className="gui-secret-protection-actions">
 								{passphraseProtected && !locked && (
-									<button
-										type="button"
-										className="gui-btn gui-btn-ghost"
+									<Button
+										variant="ghost"
+										size="sm"
 										data-secret-action="rephrase"
 										onClick={() => openProtection("change")}
 									>
 										{t("settings.secretsChangePassphrase")}
-									</button>
+									</Button>
 								)}
-								<button
-									type="button"
-									className="gui-btn"
+								<Button
+									size="sm"
 									data-secret-action="protection"
 									onClick={() =>
 										openProtection(locked ? "unlock" : passphraseProtected ? "remove" : "protect")
 									}
 								>
 									{protectionAction}
-								</button>
+								</Button>
 							</div>
 						)}
 					</div>
@@ -1597,21 +1596,16 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 								<div className="gui-secret-form-foot">
 									<span className="gui-settings-field-hint">{t("settings.secretsPassphraseNote")}</span>
 									<div className="gui-secret-form-actions">
-										<button
-											type="button"
-											className="gui-btn"
-											onClick={closeProtection}
-											disabled={protectionBusy}
-										>
+										<Button size="sm" onClick={closeProtection} disabled={protectionBusy}>
 											{t("settings.cancel")}
-										</button>
-										<button type="submit" className="gui-btn gui-btn-primary" disabled={protectionBusy}>
+										</Button>
+										<Button type="submit" variant="primary" size="sm" disabled={protectionBusy}>
 											{protectionBusy
 												? t("settings.secretsSaving")
 												: protection.mode === "change"
 													? t("settings.secretsChangePassphrase")
 													: protectionAction}
-										</button>
+										</Button>
 									</div>
 								</div>
 								{protectionError && (
@@ -1687,36 +1681,35 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 											<div className="gui-secret-provider-actions">
 												{status?.connected ? (
 													<>
-														<button
-															type="button"
-															className="gui-btn gui-btn-ghost"
+														<Button
+															variant="ghost"
+															size="sm"
+															leadingIcon={<RefreshCw size={13} aria-hidden="true" />}
 															data-secret-provider-action="refresh"
 															disabled={disabled}
 															onClick={() => void refreshProvider(kind)}
 														>
-															<RefreshCw size={13} aria-hidden="true" />{" "}
 															{t("settings.secretsProviderRefresh")}
-														</button>
-														<button
-															type="button"
-															className="gui-btn gui-btn-ghost"
+														</Button>
+														<Button
+															variant="ghost"
+															size="sm"
 															data-secret-provider-action="disconnect"
 															disabled={disabled}
 															onClick={() => void disconnectProvider(kind)}
 														>
 															{t("settings.secretsProviderDisconnect")}
-														</button>
+														</Button>
 													</>
 												) : (
-													<button
-														type="button"
-														className="gui-btn"
+													<Button
+														size="sm"
 														data-secret-provider-action="connect"
 														disabled={disabled}
 														onClick={() => openProviderConnect(kind)}
 													>
 														{t("settings.secretsProviderConnect")}
-													</button>
+													</Button>
 												)}
 											</div>
 										)}
@@ -1895,21 +1888,12 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 											)}
 											<div className="gui-secret-form-foot">
 												<div className="gui-secret-form-actions">
-													<button
-														type="button"
-														className="gui-btn"
-														onClick={closeProviderConnect}
-														disabled={busy}
-													>
+													<Button size="sm" onClick={closeProviderConnect} disabled={busy}>
 														{t("settings.cancel")}
-													</button>
-													<button
-														type="submit"
-														className="gui-btn gui-btn-primary"
-														disabled={busy || locked}
-													>
+													</Button>
+													<Button type="submit" variant="primary" size="sm" disabled={busy || locked}>
 														{busy ? t("settings.secretsSaving") : t("settings.secretsProviderConnect")}
-													</button>
+													</Button>
 												</div>
 											</div>
 										</form>
@@ -1930,44 +1914,44 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 				<div className="gui-secret-listhead">
 					<span className="gui-secret-count">{t("settings.secretsStoredCount", { count: entries.length })}</span>
 					<div className="gui-secret-listhead-actions">
-						<button
-							type="button"
-							className="gui-btn"
+						<Button
+							size="sm"
+							leadingIcon={<LogIn size={13} aria-hidden="true" />}
 							data-secret-action="add-login"
 							disabled={bodyOpen || locked}
 							onClick={openAddLogin}
 						>
-							<LogIn size={13} aria-hidden="true" /> {t("settings.secretsAddLogin")}
-						</button>
-						<button
-							type="button"
-							className="gui-btn"
+							{t("settings.secretsAddLogin")}
+						</Button>
+						<Button
+							size="sm"
+							leadingIcon={<CreditCard size={13} aria-hidden="true" />}
 							data-secret-action="add-card"
 							disabled={bodyOpen || locked}
 							onClick={openAddCard}
 						>
-							<CreditCard size={13} aria-hidden="true" /> {t("settings.secretsAddCard")}
-						</button>
-						<button
-							type="button"
-							className="gui-btn"
+							{t("settings.secretsAddCard")}
+						</Button>
+						<Button
+							size="sm"
+							leadingIcon={<User size={13} aria-hidden="true" />}
 							data-secret-action="add-contact"
 							disabled={bodyOpen || locked}
 							onClick={openAddContact}
 						>
-							<User size={13} aria-hidden="true" /> {t("settings.secretsAddContact")}
-						</button>
-						<button
-							type="button"
-							className="gui-btn gui-btn-primary"
+							{t("settings.secretsAddContact")}
+						</Button>
+						<Button
+							variant="primary"
+							size="sm"
+							leadingIcon={<Plus size={13} aria-hidden="true" />}
 							disabled={bodyOpen || locked}
 							onClick={openAdd}
 						>
-							<Plus size={13} aria-hidden="true" /> {t("settings.secretsAdd")}
-						</button>
-						<button
-							type="button"
-							className="gui-btn"
+							{t("settings.secretsAdd")}
+						</Button>
+						<Button
+							size="sm"
 							disabled={bodyOpen || locked}
 							onClick={() => {
 								setForm(null);
@@ -1986,7 +1970,7 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 							}}
 						>
 							{t("settings.secretsImport")}
-						</button>
+						</Button>
 					</div>
 				</div>
 			)}
@@ -2149,17 +2133,17 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 						<div className="gui-secret-form-foot">
 							<span className="gui-settings-field-hint">{t("settings.secretsImportScope")}</span>
 							<div className="gui-secret-form-actions">
-								<button type="button" className="gui-btn" onClick={closeImport} disabled={busy}>
+								<Button size="sm" onClick={closeImport} disabled={busy}>
 									{t("settings.cancel")}
-								</button>
+								</Button>
 								{envDone !== null ? (
-									<button type="button" className="gui-btn gui-btn-primary" onClick={closeImport}>
+									<Button variant="primary" size="sm" onClick={closeImport}>
 										{t("settings.secretsImportFinish")}
-									</button>
+									</Button>
 								) : (
-									<button type="submit" className="gui-btn gui-btn-primary" disabled={busy}>
+									<Button type="submit" variant="primary" size="sm" disabled={busy}>
 										{busy ? t("settings.secretsSaving") : t("settings.secretsImportSubmit")}
-									</button>
+									</Button>
 								)}
 							</div>
 						</div>
@@ -2210,21 +2194,17 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 						<div className="gui-secret-form-foot">
 							<span className="gui-settings-field-hint">{t("settings.secretsMcpHint")}</span>
 							<div className="gui-secret-form-actions">
-								<button
-									type="button"
-									className="gui-btn"
-									onClick={() => setGrantForm(null)}
-									disabled={grantBusy}
-								>
+								<Button size="sm" onClick={() => setGrantForm(null)} disabled={grantBusy}>
 									{t("settings.cancel")}
-								</button>
-								<button
+								</Button>
+								<Button
 									type="submit"
-									className="gui-btn gui-btn-primary"
+									variant="primary"
+									size="sm"
 									disabled={grantBusy || grantForm.servers.length === 0}
 								>
 									{grantBusy ? t("settings.secretsSaving") : t("general.save")}
-								</button>
+								</Button>
 							</div>
 						</div>
 						{grantError && (
@@ -2434,67 +2414,67 @@ export default function SecretsSettingsPage({ rpc }: SlotProps): ReactNode {
 									</div>
 									<div className="gui-secret-row-actions">
 										{isProvider ? (
-											<button
-												type="button"
-												className="gui-btn gui-btn-ghost"
+											<Button
+												variant="ghost"
+												size="xs"
 												data-secret-action="edit"
 												aria-label={`${t("settings.secretsEdit")} ${entry.name}`}
 												disabled={locked || editBusy}
 												onClick={() => openEdit(entry)}
 											>
 												{t("settings.secretsEdit")}
-											</button>
+											</Button>
 										) : (
 											<>
 												{entry.scope !== "all" && (
-													<button
-														type="button"
-														className="gui-btn gui-btn-ghost"
+													<Button
+														variant="ghost"
+														size="xs"
 														data-secret-action="widen"
 														disabled={widening === entry.name || locked}
 														onClick={() => void widen(entry)}
 													>
 														{t("settings.secretsAllowAll")}
-													</button>
+													</Button>
 												)}
-												<button
-													type="button"
-													className="gui-btn gui-btn-ghost"
+												<Button
+													variant="ghost"
+													size="xs"
 													data-secret-action="edit"
 													aria-label={`${t("settings.secretsEdit")} ${entry.name}`}
 													disabled={locked || editBusy}
 													onClick={() => openEdit(entry)}
 												>
 													{t("settings.secretsEdit")}
-												</button>
-												<button
-													type="button"
-													className="gui-btn gui-btn-ghost"
+												</Button>
+												<Button
+													variant="ghost"
+													size="xs"
 													data-secret-action="mcp"
 													disabled={locked || grantBusy}
 													onClick={() => void openGrant(entry)}
 												>
 													{t("settings.secretsMcpAccess")}
-												</button>
-												<button
-													type="button"
-													className="gui-btn gui-btn-ghost"
+												</Button>
+												<Button
+													variant="ghost"
+													size="xs"
 													data-secret-action="replace"
 													disabled={locked}
 													onClick={() => openReplace(entry)}
 												>
 													{t("settings.secretsReplace")}
-												</button>
-												<button
-													type="button"
-													className="gui-btn gui-btn-ghost gui-btn-icon"
+												</Button>
+												<Button
+													variant="ghost"
+													size="icon"
 													data-secret-action="delete"
 													aria-label={`${t("settings.secretsDelete")} ${entry.name}`}
 													disabled={deleting === entry.name || locked}
 													onClick={() => void remove(entry)}
 												>
 													<Trash2 size={13} aria-hidden="true" />
-												</button>
+												</Button>
 											</>
 										)}
 									</div>

@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { Button } from "@musepi/client-ui-primitives";
 import { formatBytes } from "@musepi/pi-utils/format";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
@@ -57,9 +58,9 @@ export function ShellMinimizerStatsCard({ rpc }: { rpc: RpcClient | null }): Rea
 					<h3 className="gui-settings-section-title">{t("settings.shell.minimizerStats.title")}</h3>
 					<p className="gui-settings-section-desc">{t("settings.shell.minimizerStats.desc")}</p>
 				</div>
-				<button type="button" className="gui-btn" disabled={loading || !rpc} onClick={() => void load()}>
+				<Button size="sm" disabled={loading || !rpc} onClick={() => void load()}>
 					{t("settings.refresh")}
-				</button>
+				</Button>
 			</div>
 			{error && <div className="gui-settings-row-desc text-[var(--color-warning)]">{error}</div>}
 			<div className="gui-settings-group-card gui-schema-card gui-minimizer-stats-card">

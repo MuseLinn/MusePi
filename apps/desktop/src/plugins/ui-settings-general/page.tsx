@@ -14,7 +14,7 @@ import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
 import { BrandMark } from "@musepi/client-ui-brand/BrandMark";
 import { InterfaceLayoutPicker } from "@musepi/client-ui-composer/src/composer/InterfaceLayoutPicker";
 import { SplashMascotView } from "@musepi/client-ui-layout/src/client/StartupSplash";
-import { GuiSelect, Reveal } from "@musepi/client-ui-primitives";
+import { Button, GuiSelect, Reveal } from "@musepi/client-ui-primitives";
 import { dispatchSettingsChanged, SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -575,9 +575,8 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 									</div>
 									{typeof window.electronAPI?.dataRootApply === "function" && (
 										<>
-											<button
-												type="button"
-												className="gui-btn px-3 py-1.5 text-[12.5px]"
+											<Button
+												size="sm"
 												disabled={rootBusy}
 												onClick={() => {
 													void window.electronAPI
@@ -597,10 +596,10 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 												}}
 											>
 												{t("general.selectFolder")}
-											</button>
-											<button
-												type="button"
-												className="gui-btn gui-btn-primary px-3 py-1.5 text-[12.5px]"
+											</Button>
+											<Button
+												variant="primary"
+												size="sm"
 												disabled={rootBusy || !pickedRoot}
 												onClick={() => {
 													if (!pickedRoot) return;
@@ -633,13 +632,12 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 												}}
 											>
 												{t("general.save")}
-											</button>
+											</Button>
 										</>
 									)}
 									{configDir ? (
-										<button
-											type="button"
-											className="gui-btn px-3 py-1.5 text-[12.5px]"
+										<Button
+											size="sm"
 											onClick={() => {
 												void openPathInFileManager(configDir).then(ok => {
 													if (!ok) {
@@ -649,7 +647,7 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 											}}
 										>
 											{t("settings.aboutOpenFolder")}
-										</button>
+										</Button>
 									) : null}
 								</div>
 								{rootMsg && (
@@ -699,9 +697,8 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 											 * preparing push, so progress shows there.
 											 * On builds that cannot OTA (ad-hoc signed macOS)
 											 * the primary action grabs the installer instead. */}
-											<button
-												type="button"
-												className="gui-btn gui-btn-primary"
+											<Button
+												variant="primary"
 												onClick={() =>
 													void (updateResult.otaCapable === false && updateResult.url
 														? downloadInstaller(updateResult.url)
@@ -713,32 +710,24 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 														? "settings.downloadInstaller"
 														: "settings.downloadUpdate",
 												)}
-											</button>
-											<button
-												type="button"
-												className="gui-btn"
+											</Button>
+											<Button
+												leadingIcon="download"
 												onClick={() =>
 													void openExternalUrl(
 														updateResult.url || "https://github.com/MuseLinn/MusePi/releases/latest",
 													)
 												}
 											>
-												<Icon name="download" className="h-3.5 w-3.5" />
-												<span>{t("settings.goDownload")}</span>
-											</button>
+												{t("settings.goDownload")}
+											</Button>
 										</div>
 									</div>
 								)}
 							</div>
-							<button
-								type="button"
-								className="gui-btn"
-								disabled={updateChecking}
-								onClick={() => void runUpdateCheck()}
-							>
-								<Icon name="download" className="h-3.5 w-3.5" />
-								<span>{updateChecking ? t("settings.checking") : t("settings.check")}</span>
-							</button>
+							<Button leadingIcon="download" disabled={updateChecking} onClick={() => void runUpdateCheck()}>
+								{updateChecking ? t("settings.checking") : t("settings.check")}
+							</Button>
 						</div>
 					</>
 				)}
@@ -754,27 +743,21 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 						<div className="gui-settings-row-label">{t("settings.aboutReleaseNotes")}</div>
 						<div className="gui-settings-row-desc">{t("settings.aboutReleaseNotesDesc")}</div>
 					</div>
-					<button type="button" className="gui-btn" onClick={() => void openExternalUrl(RELEASES_URL)}>
-						{t("settings.aboutOpenReleaseNotes")}
-					</button>
+					<Button onClick={() => void openExternalUrl(RELEASES_URL)}>{t("settings.aboutOpenReleaseNotes")}</Button>
 				</div>
 				<div className="gui-settings-row">
 					<div className="min-w-0">
 						<div className="gui-settings-row-label">{t("settings.aboutRepo")}</div>
 						<div className="truncate text-[13px] text-[var(--color-text-muted)]">{REPO_URL}</div>
 					</div>
-					<button type="button" className="gui-btn" onClick={() => void openExternalUrl(REPO_URL)}>
-						{t("settings.aboutOpen")}
-					</button>
+					<Button onClick={() => void openExternalUrl(REPO_URL)}>{t("settings.aboutOpen")}</Button>
 				</div>
 				<div className="gui-settings-row">
 					<div>
 						<div className="gui-settings-row-label">{t("settings.aboutReportIssue")}</div>
 						<div className="gui-settings-row-desc">{t("settings.aboutReportIssueDesc")}</div>
 					</div>
-					<button type="button" className="gui-btn" onClick={() => void openExternalUrl(ISSUES_URL)}>
-						{t("settings.aboutOpen")}
-					</button>
+					<Button onClick={() => void openExternalUrl(ISSUES_URL)}>{t("settings.aboutOpen")}</Button>
 				</div>
 			</div>
 			{metaErr && (

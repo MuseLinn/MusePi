@@ -8,7 +8,7 @@ import {
 } from "@musepi/client-core";
 import { resolveThemePresetLabel } from "@musepi/client-core/src/lib/theme-preset-labels";
 import { UPDATE_ERROR_BODY_KEYS } from "@musepi/client-core/src/lib/update-ux";
-import { Icon, type IconName } from "@musepi/client-ui-primitives";
+import { Button, Icon, type IconName } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { getUpdateState, onUpdateState, type UpdaterState } from "../../lib/electron";
@@ -455,9 +455,9 @@ export default function OverviewSettingsPage({ rpc, cwd }: SlotProps): ReactNode
 									{item.body && <span className="gui-overview-attention-body">{item.body}</span>}
 								</span>
 								{item.actionLabel && (
-									<button type="button" className="gui-btn gui-btn--sm" onClick={item.onAction}>
+									<Button size="sm" onClick={item.onAction}>
 										{item.actionLabel}
-									</button>
+									</Button>
 								)}
 							</div>
 						))

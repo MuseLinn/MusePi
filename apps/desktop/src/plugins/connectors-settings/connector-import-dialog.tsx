@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, t } from "@musepi/client-core";
-import { DialogFrame } from "@musepi/client-ui-primitives";
+import { Button, DialogFrame } from "@musepi/client-ui-primitives";
 import { Check, Square } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
@@ -164,11 +164,11 @@ export function ConnectorImportDialog({
 									<span className="text-[11.5px] text-[var(--color-text-muted)]">
 										{t("settings.connectorsImportPicked", { count: String(picked.size) })}
 									</span>
-									<button type="button" className="gui-btn-ghost text-[12px]" onClick={toggleAll}>
+									<Button variant="ghost" size="sm" onClick={toggleAll}>
 										{allPicked
 											? t("settings.connectorsImportClear")
 											: t("settings.connectorsImportSelectAll")}
-									</button>
+									</Button>
 								</div>
 								<div className="gui-import-list">
 									{candidates.map(candidate => {
@@ -228,17 +228,12 @@ export function ConnectorImportDialog({
 						)}
 
 						<div className="gui-import-actions">
-							<button type="button" className="gui-btn" onClick={onClose} disabled={busy}>
+							<Button onClick={onClose} disabled={busy}>
 								{t("settings.cancel")}
-							</button>
-							<button
-								type="button"
-								className="gui-btn gui-btn-primary"
-								onClick={() => setStep("confirm")}
-								disabled={busy || picked.size === 0}
-							>
+							</Button>
+							<Button variant="primary" onClick={() => setStep("confirm")} disabled={busy || picked.size === 0}>
 								{t("settings.connectorsImportNext", { count: String(picked.size) })}
-							</button>
+							</Button>
 						</div>
 					</>
 				) : (
@@ -259,17 +254,12 @@ export function ConnectorImportDialog({
 							</ul>
 						</div>
 						<div className="gui-import-actions">
-							<button type="button" className="gui-btn" onClick={() => setStep("pick")} disabled={busy}>
+							<Button onClick={() => setStep("pick")} disabled={busy}>
 								{t("settings.connectorsImportBack")}
-							</button>
-							<button
-								type="button"
-								className="gui-btn gui-btn-primary"
-								onClick={() => void apply()}
-								disabled={busy || picked.size === 0}
-							>
+							</Button>
+							<Button variant="primary" onClick={() => void apply()} disabled={busy || picked.size === 0}>
 								{t("settings.connectorsImportApply")}
-							</button>
+							</Button>
 						</div>
 					</>
 				)}

@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
-import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
+import { Button, DialogFrame } from "@musepi/client-ui-primitives";
 import type { FormEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { copyToClipboard } from "../../lib/electron";
@@ -57,15 +57,9 @@ export function MemoryImportSection({
 							{globalScope ? t("settings.memoryImportEntryDesc") : t("settings.memoryImportDisabledGlobalScope")}
 						</div>
 					</div>
-					<button
-						type="button"
-						className="gui-btn"
-						data-memory-import-open=""
-						disabled={!globalScope || !rpc}
-						onClick={() => setOpen(true)}
-					>
+					<Button data-memory-import-open="" disabled={!globalScope || !rpc} onClick={() => setOpen(true)}>
 						{t("settings.memoryImportAction")}
-					</button>
+					</Button>
 				</div>
 			</div>
 			<MemoryImportDialog open={open} onClose={() => setOpen(false)} rpc={rpc} onImported={onImported} />
@@ -196,19 +190,18 @@ export function MemoryImportDialog({
 							readOnly
 							spellCheck={false}
 						/>
-						<button
-							type="button"
-							className="gui-btn gui-memory-import-copy"
+						<Button
+							className="gui-memory-import-copy"
 							data-memory-import-copy=""
+							leadingIcon={copyState === "copied" ? "check" : "clipboard"}
 							onClick={() => void copyPrompt()}
 						>
-							<Icon name={copyState === "copied" ? "check" : "clipboard"} className="h-3.5 w-3.5" />
 							{copyState === "copied"
 								? t("settings.memoryImportCopied")
 								: copyState === "failed"
 									? t("settings.memoryImportCopyFailed")
 									: t("settings.memoryImportCopy")}
-						</button>
+						</Button>
 					</div>
 				</section>
 
@@ -271,17 +264,10 @@ export function MemoryImportDialog({
 				</p>
 
 				<div className="gui-memory-import-actions">
-					<button type="button" className="gui-btn" onClick={onClose}>
-						{t("settings.cancel")}
-					</button>
-					<button
-						type="submit"
-						className="gui-btn gui-btn-primary"
-						data-memory-import-submit=""
-						disabled={!canSubmit}
-					>
+					<Button onClick={onClose}>{t("settings.cancel")}</Button>
+					<Button variant="primary" type="submit" data-memory-import-submit="" disabled={!canSubmit}>
 						{busy ? t("settings.memoryImportBusy") : t("settings.memoryImportSubmit")}
-					</button>
+					</Button>
 				</div>
 			</form>
 		</DialogFrame>

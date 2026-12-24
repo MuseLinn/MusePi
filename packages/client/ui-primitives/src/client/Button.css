@@ -1,0 +1,181 @@
+/*
+ * Shared Button primitive — closed geometry and slot contract across all surfaces.
+ *
+ * Guarantees single-line labels (`white-space: nowrap`), locked 14px icon slots
+ * (preventing oversized SVGs from crushing adjacent text), consistent height
+ * ladder (`xs` 24px / `sm` 28px / `md` 32px / `icon` 28x28), and semantic
+ * hierarchy (`primary` | `secondary` | `ghost` | `danger`).
+ */
+
+.gui-pbtn {
+	display: inline-flex;
+	position: relative;
+	isolation: isolate;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	border: 0;
+	font: inherit;
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	text-decoration: none;
+	user-select: none;
+	cursor: pointer;
+	transition:
+		color 120ms ease-out,
+		background-color 120ms ease-out,
+		box-shadow 120ms ease-out,
+		transform 120ms var(--spring-liquid, ease-out);
+}
+
+.gui-pbtn:active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+.gui-pbtn:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.gui-pbtn:disabled {
+	opacity: 0.48;
+	cursor: default;
+}
+
+/* ── Size ladder ── */
+.gui-pbtn--md {
+	height: var(--control-height-sm, 32px);
+	padding: 0 13px;
+	gap: 6px;
+	border-radius: var(--radius-lg);
+	font-size: var(--control-font-size, 13px);
+}
+
+.gui-pbtn--sm {
+	height: 28px;
+	padding: 0 11px;
+	gap: 5px;
+	border-radius: var(--radius-lg);
+	font-size: var(--ui-font-size-sm, 12.5px);
+}
+
+.gui-pbtn--xs {
+	height: 24px;
+	padding: 0 9px;
+	gap: 4px;
+	border-radius: var(--radius-md);
+	font-size: var(--ui-font-size-xs, 12px);
+}
+
+.gui-pbtn--icon {
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border-radius: var(--radius-md);
+}
+
+/* Locked icon slot: prevents raw SVG children from inflating and squeezing text. */
+.gui-pbtn__icon {
+	display: inline-grid;
+	place-items: center;
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+
+.gui-pbtn__icon > svg {
+	width: 14px;
+	height: 14px;
+}
+
+.gui-pbtn--xs .gui-pbtn__icon,
+.gui-pbtn--xs .gui-pbtn__icon > svg {
+	width: 13px;
+	height: 13px;
+}
+
+.gui-pbtn__label {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	line-height: 1;
+}
+
+.gui-pbtn__label > svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+
+/* ── Semantic variants ── */
+.gui-pbtn--secondary {
+	background: var(--glass-bg);
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo);
+	color: var(--color-text);
+}
+
+.gui-pbtn--secondary:hover:not(:disabled) {
+	background-color: var(--glass-bg-strong);
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		inset 0 1px 0 var(--glass-edge-hi),
+		inset 0 -1px 0 var(--glass-edge-lo),
+		0 4px 12px oklch(0 0 0 / 12%);
+}
+
+.gui-pbtn--primary {
+	background: var(--color-accent);
+	color: var(--color-accent-fg, var(--accent-fg, #fff));
+	box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent);
+}
+
+.gui-pbtn--primary:hover:not(:disabled) {
+	background: var(--color-accent-hover, var(--accent-hover, var(--color-accent)));
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent),
+		0 4px 14px oklch(0 0 0 / 16%);
+}
+
+.gui-pbtn--ghost {
+	background: transparent;
+	color: var(--color-text-muted);
+}
+
+.gui-pbtn--ghost:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text);
+}
+
+.gui-pbtn--danger {
+	background: color-mix(in oklab, var(--color-danger, #d9534f) 11%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-danger, #d9534f) 26%, transparent);
+	color: var(--color-danger, #d9534f);
+}
+
+.gui-pbtn--danger:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-danger, #d9534f) 18%, transparent);
+	color: var(--color-danger, #d9534f);
+}
+
+.gui-pbtn--icon.gui-pbtn--danger {
+	background: transparent;
+	box-shadow: none;
+	color: var(--color-text-muted);
+}
+
+.gui-pbtn--icon.gui-pbtn--danger:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-danger, #d9534f) 14%, transparent);
+	color: var(--color-danger, #d9534f);
+}
+
+.gui-pbtn--active {
+	background: color-mix(in oklab, var(--color-accent) 14%, var(--color-surface-raised));
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 44%, transparent);
+	color: var(--color-text);
+}

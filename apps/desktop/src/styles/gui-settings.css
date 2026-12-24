@@ -7738,12 +7738,17 @@
 	}
 }
 
-.gui-media-group {
-	margin-top: 22px;
+.gui-media-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-top: 14px;
 }
 
-.gui-media-group:first-of-type {
-	margin-top: 18px;
+.gui-media-group {
+	margin-top: 20px;
 }
 
 .gui-media-group-head {
@@ -7754,48 +7759,58 @@
 }
 
 .gui-media-group-title {
-	font-size: 14px;
+	font-size: 13px;
 	font-weight: 600;
-	color: var(--color-text);
+	letter-spacing: 0.01em;
+	color: var(--color-text-muted);
 }
 
 .gui-media-group-count {
-	font-size: 12px;
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
 	color: var(--color-text-faint);
 }
 
 .gui-media-list {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	gap: 10px;
 }
 
 .gui-media-provider {
-	padding: 12px 14px;
-	border: 0;
-	border-radius: var(--radius-xl);
-	background: var(--color-surface-raised);
-	box-shadow:
-		inset 0 0 0 1px var(--border),
-		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
-	transition: background 120ms ease, box-shadow 120ms ease;
+	padding: 13px 15px;
 }
 
-.gui-media-provider:hover {
-	background: color-mix(in oklab, var(--color-surface-raised), var(--color-text) 3%);
-}
-
-/* A configured provider is a fact to scan, not a call to action: the card
- * keeps one quiet green hairline instead of a filled state. */
+/* Configured provider card: elevated `<Card>` with subtle green hairline. */
 .gui-media-provider--on {
 	box-shadow:
-		inset 0 0 0 1px color-mix(in oklab, var(--color-ok) 28%, var(--border)),
-		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
+		inset 0 0 0 1px color-mix(in oklab, var(--color-ok) 26%, var(--border)),
+		inset 0 -1px 2px -1px color-mix(in srgb, #000 18%, transparent);
+}
+
+/* Quiet catalog group: Apple System Settings grouped list with 1px hairline dividers. */
+.gui-media-catalog-card {
+	overflow: hidden;
+}
+
+.gui-media-provider--catalog {
+	padding: 11px 15px;
+	border-radius: 0;
+	background: transparent;
+	transition: background-color 120ms ease;
+}
+
+.gui-media-provider--catalog + .gui-media-provider--catalog {
+	border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+}
+
+.gui-media-provider--catalog:hover {
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
 }
 
 .gui-media-provider-main {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	gap: 12px;
 }
 
@@ -7827,15 +7842,41 @@
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 6px;
-	font-size: 14px;
+	font-size: 13.5px;
 	font-weight: 500;
 	line-height: 1.3;
 	color: var(--color-text);
 }
 
+.gui-media-provider-title {
+	font-weight: 600;
+}
+
+.gui-media-cap-badge {
+	display: inline-flex;
+	align-items: center;
+	height: 18px;
+	padding: 0 7px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	letter-spacing: 0.01em;
+}
+
+.gui-media-cap-badge--image {
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: color-mix(in oklab, var(--color-accent) 85%, var(--color-text));
+}
+
+.gui-media-cap-badge--video {
+	background: color-mix(in oklab, var(--color-ok) 12%, transparent);
+	color: color-mix(in oklab, var(--color-ok) 82%, var(--color-text));
+}
+
 .gui-media-provider-desc {
 	margin-top: 2px;
-	font-size: 12.5px;
+	font-size: 12px;
 	line-height: 1.45;
 	color: var(--color-text-muted);
 }
@@ -7843,50 +7884,35 @@
 .gui-media-provider-side {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 	flex: none;
 }
 
 .gui-media-status {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	height: 24px;
-	padding: 0 9px;
+	gap: 5px;
+	height: 22px;
+	padding: 0 8px;
 	border-radius: 999px;
-	font-size: 12px;
+	font-size: 11.5px;
 	color: var(--color-text-muted);
 	background: color-mix(in oklab, var(--color-text) 5%, transparent);
 }
 
 .gui-media-status--on {
 	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-ok) 10%, transparent);
 }
 
 .gui-media-remove {
-	display: grid;
-	place-items: center;
-	width: 26px;
-	height: 26px;
-	border-radius: var(--radius-lg);
 	color: var(--color-text-faint);
-}
-
-.gui-media-remove:hover:not(:disabled) {
-	background: color-mix(in oklab, var(--color-text) 8%, transparent);
-	color: var(--color-text);
-}
-
-.gui-media-remove:disabled {
-	opacity: 0.5;
 }
 
 .gui-media-login {
 	flex: none;
 }
 
-/* Credential entry sits on its own line under the provider it configures —
- * a bordered, indented strip so it never reads as another provider row. */
 .gui-media-keyrow {
 	display: flex;
 	align-items: center;
@@ -7903,28 +7929,37 @@
 }
 
 .gui-media-empty {
-	padding: 10px 2px;
+	padding: 12px 14px;
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-text) 3%, transparent);
 	font-size: 12.5px;
 	color: var(--color-text-muted);
 }
 
 .gui-media-group-note {
-	margin: 8px 0 0;
+	margin: 12px 2px 0;
 	font-size: 12px;
 	line-height: 1.45;
 	color: var(--color-text-faint);
+}
+
+.gui-media-models-strip {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
 }
 
 .gui-media-model-row {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	margin-top: 8px;
-	padding-top: 8px;
-	border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
 }
 
 .gui-media-model-label {
+	min-width: 64px;
 	font-size: 11.5px;
 	color: var(--color-text-muted);
 	white-space: nowrap;
@@ -7934,7 +7969,7 @@
 	position: relative;
 	flex: 1 1 auto;
 	min-width: 160px;
-	max-width: 300px;
+	max-width: 320px;
 	display: flex;
 	align-items: center;
 }
@@ -8022,25 +8057,60 @@
 	white-space: nowrap;
 }
 
-.gui-media-order {
+/* Compact fallback routing card */
+.gui-media-routing-card {
+	margin-top: 14px;
+	padding: 12px 15px;
+}
+
+.gui-media-routing-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 10px;
+}
+
+.gui-media-routing-title {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-media-routing-hint {
+	font-size: 11.5px;
+	color: var(--color-text-faint);
+}
+
+.gui-media-routing-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-media-order-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+}
+
+.gui-media-order-label {
+	min-width: 38px;
+	padding-top: 5px;
+	font-size: 11.5px;
+	font-weight: 500;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+}
+
+.gui-media-order-chips {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
-	margin-bottom: 10px;
-	padding: 8px 10px;
-	border: 0;
-	border-radius: var(--radius-xl);
-	background: var(--color-surface-raised);
-	box-shadow:
-		inset 0 0 0 1px var(--border),
-		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
-}
-
-.gui-media-order-label {
-	font-size: 11.5px;
-	color: var(--color-text-muted);
-	margin-right: 4px;
+	flex: 1;
+	min-width: 0;
 }
 
 .gui-media-order-chip {
@@ -8054,12 +8124,29 @@
 	background: color-mix(in oklab, var(--color-surface) 88%, transparent);
 	box-shadow: inset 0 0 0 1px var(--border);
 	font-size: 11.5px;
-	color: var(--color-text);
+	color: var(--color-text-muted);
 	user-select: none;
 	transition:
 		opacity 120ms ease,
 		box-shadow 120ms ease,
 		background-color 120ms ease;
+}
+
+.gui-media-order-chip--on {
+	color: var(--color-text);
+	background: var(--color-surface-raised);
+}
+
+.gui-media-order-dot {
+	width: 5px;
+	height: 5px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text-faint) 55%, transparent);
+	flex-shrink: 0;
+}
+
+.gui-media-order-dot--on {
+	background: var(--color-ok);
 }
 
 .gui-media-order-chip[draggable="true"] {
@@ -8157,14 +8244,8 @@
 }
 
 .gui-media-custom-card {
-	margin-top: 14px;
-	padding: 12px 14px;
-	border: 0;
-	border-radius: var(--radius-xl);
-	background: var(--color-surface-raised);
-	box-shadow:
-		inset 0 0 0 1px var(--border),
-		inset 0 -1px 2px -1px color-mix(in srgb, #000 20%, transparent);
+	margin-top: 12px;
+	padding: 14px 16px;
 }
 
 .gui-media-custom-head {
@@ -8207,27 +8288,6 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-}
-
-.gui-media-discover-btn {
-	border: 0;
-	border-radius: var(--radius-sm);
-	padding: 1px 6px;
-	background: transparent;
-	color: var(--color-accent, #b67537);
-	font-size: 11.5px;
-	font-weight: 500;
-	cursor: pointer;
-	transition: background-color 120ms ease, opacity 120ms ease;
-}
-
-.gui-media-discover-btn:hover:not(:disabled) {
-	background: color-mix(in oklab, var(--color-accent, #b67537) 12%, transparent);
-}
-
-.gui-media-discover-btn:disabled {
-	opacity: 0.45;
-	cursor: default;
 }
 
 .gui-media-discover-note {

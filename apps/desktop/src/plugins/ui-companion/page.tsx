@@ -108,7 +108,7 @@ import {
 } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { CompanionCapsule } from "@musepi/client-ui-composer/src/composer/CompanionCapsule";
 import { PixelPetEditor } from "@musepi/client-ui-composer/src/composer/PixelPetEditor";
-import { GuiSelect, HeightMorph, Icon, Reveal } from "@musepi/client-ui-primitives";
+import { Button, GuiSelect, HeightMorph, Icon, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 
 /** Style picker: the mode gate that decides which creation paths the
@@ -444,14 +444,9 @@ export function CompanionMarketCard({
 					{t("companion.petInstalled")}
 				</span>
 			) : (
-				<button
-					type="button"
-					className="gui-btn gui-btn--small"
-					disabled={installing || !entry.zipUrl}
-					onClick={onInstall}
-				>
+				<Button size="xs" disabled={installing || !entry.zipUrl} onClick={onInstall}>
 					{installing ? "…" : t("companion.petMarketInstall")}
-				</button>
+				</Button>
 			)}
 		</div>
 	);
@@ -1432,9 +1427,9 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									<div key={style} className="gui-pet-actions-swap">
 										{style === "sprite" && (
 											<>
-												<button
-													type="button"
-													className="gui-btn gui-btn--icon"
+												<Button
+													variant="ghost"
+													size="icon"
 													aria-label={t("companion.petRefresh")}
 													title={t("companion.petRefresh")}
 													onClick={() => {
@@ -1443,10 +1438,10 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 													}}
 												>
 													<Icon name="refresh" className="h-3.5 w-3.5" />
-												</button>
-												<button
-													type="button"
-													className="gui-btn"
+												</Button>
+												<Button
+													size="sm"
+													leadingIcon="add"
 													onClick={() => void importPetdex()}
 													disabled={importing || !isDesktopShell}
 													title={
@@ -1455,12 +1450,11 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 															: t("settings.desktopPetNeedsDesktop")
 													}
 												>
-													<Icon name="add" className="h-3.5 w-3.5" />
 													{importing ? "…" : t("settings.importPetdex")}
-												</button>
-												<button
-													type="button"
-													className="gui-btn"
+												</Button>
+												<Button
+													size="sm"
+													leadingIcon="download"
 													onClick={() => void importCodexPet()}
 													disabled={importing || !isDesktopShell}
 													title={
@@ -1469,16 +1463,16 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 															: t("settings.desktopPetNeedsDesktop")
 													}
 												>
-													<Icon name="download" className="h-3.5 w-3.5" />
 													{importing ? "…" : t("settings.importCodexSprite")}
-												</button>
+												</Button>
 											</>
 										)}
 										{style === "pixel" && (
 											<>
-												<button
-													type="button"
-													className={`gui-btn${editingPixelPet ? " gui-btn--active" : ""}`}
+												<Button
+													size="sm"
+													active={Boolean(editingPixelPet)}
+													leadingIcon="edit"
 													data-pixel-draw-toggle=""
 													onClick={() => {
 														if (editingPixelPet) {
@@ -1488,12 +1482,12 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 														}
 													}}
 												>
-													<Icon name="edit" className="h-3.5 w-3.5" />
 													绘制像素
-												</button>
-												<button
-													type="button"
-													className={`gui-btn${pixelImportOpen ? " gui-btn--active" : ""}`}
+												</Button>
+												<Button
+													size="sm"
+													active={pixelImportOpen}
+													leadingIcon="download"
 													data-pixel-import-toggle=""
 													onClick={() => {
 														setEditingPixelPet(null);
@@ -1501,12 +1495,12 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 														setPixelImportOpen(v => !v);
 													}}
 												>
-													<Icon name="download" className="h-3.5 w-3.5" />
 													导入 JSON
-												</button>
-												<button
-													type="button"
-													className="gui-btn gui-btn-primary"
+												</Button>
+												<Button
+													variant="primary"
+													size="sm"
+													leadingIcon="sparkling"
 													data-pixel-session-create=""
 													onClick={() => {
 														const prompt = buildPixelPetDesignPrompt({ brief: "" });
@@ -1517,27 +1511,27 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 														});
 													}}
 												>
-													<Icon name="sparkling" className="h-3.5 w-3.5" />用 MusePi 创建
-												</button>
+													用 MusePi 创建
+												</Button>
 											</>
 										)}
 										{style === "vector" && (
 											<>
 												{/* User SVG import — renderer-side file pick, no
 												 * desktop-shell gate (a file input works everywhere). */}
-												<button
-													type="button"
-													className="gui-btn"
+												<Button
+													size="sm"
+													leadingIcon="file-add"
 													onClick={importSvgPet}
 													disabled={importing}
 													title={t("settings.importSvg")}
 												>
-													<Icon name="file-add" className="h-3.5 w-3.5" />
 													{importing ? "…" : t("settings.importSvg")}
-												</button>
-												<button
-													type="button"
-													className="gui-btn gui-btn-primary"
+												</Button>
+												<Button
+													variant="primary"
+													size="sm"
+													leadingIcon="sparkling"
 													data-vector-design-create=""
 													onClick={() => {
 														openNewChat();
@@ -1547,8 +1541,8 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 														});
 													}}
 												>
-													<Icon name="sparkling" className="h-3.5 w-3.5" />用 MusePi 创建
-												</button>
+													用 MusePi 创建
+												</Button>
 											</>
 										)}
 									</div>
@@ -1681,14 +1675,9 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 							<div className="gui-pixel-import-box" data-pixel-import-panel="">
 								<div className="gui-pixel-import-box__head">
 									<div className="gui-settings-row-label">导入像素宠物 JSON</div>
-									<button
-										type="button"
-										className="gui-btn gui-btn--small"
-										onClick={() => pixelJsonInputRef.current?.click()}
-									>
-										<Icon name="file-add" className="h-3.5 w-3.5" />
+									<Button size="xs" leadingIcon="file-add" onClick={() => pixelJsonInputRef.current?.click()}>
 										选择 .json 文件
-									</button>
+									</Button>
 								</div>
 								<textarea
 									className="gui-input min-h-[88px] w-full resize-y font-mono text-[11.5px]"
@@ -1706,19 +1695,18 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									</p>
 								)}
 								<div className="flex items-center justify-end gap-2">
-									<button
-										type="button"
-										className="gui-btn"
+									<Button
+										size="sm"
 										onClick={() => {
 											setPixelImportOpen(false);
 											setPixelPasteError(null);
 										}}
 									>
 										取消
-									</button>
-									<button
-										type="button"
-										className="gui-btn gui-btn-primary"
+									</Button>
+									<Button
+										variant="primary"
+										size="sm"
 										disabled={pixelPasteText.trim().length === 0}
 										onClick={() => {
 											const parsed = parsePixelPetFromText(pixelPasteText);
@@ -1737,7 +1725,7 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 										}}
 									>
 										导入并应用
-									</button>
+									</Button>
 								</div>
 							</div>
 						</Reveal>
@@ -1937,9 +1925,9 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 								<div className="gui-settings-section-desc">{t("settings.agentDesignSectionDescription")}</div>
 							</div>
 							<div className="flex items-center gap-2">
-								<button
-									type="button"
-									className="gui-btn gui-btn--icon"
+								<Button
+									variant="ghost"
+									size="icon"
 									aria-label={t("settings.agentDesignRefresh")}
 									title={t("settings.agentDesignRefresh")}
 									data-agent-design-refresh=""
@@ -1947,15 +1935,10 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 									onClick={() => void refreshDesigns()}
 								>
 									<Icon name="refresh" className="h-3.5 w-3.5" />
-								</button>
-								<button
-									type="button"
-									className="gui-btn"
-									data-agent-design-open-prompt=""
-									onClick={() => setPromptOpen(open => !open)}
-								>
+								</Button>
+								<Button size="sm" data-agent-design-open-prompt="" onClick={() => setPromptOpen(open => !open)}>
 									{t("settings.agentDesignCustomPrompt")}
-								</button>
+								</Button>
 							</div>
 						</div>
 						<div className="gui-settings-row">
@@ -1970,15 +1953,14 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 											lastUndo.appliedDesignId,
 									})}
 								</div>
-								<button
-									type="button"
-									className="gui-btn"
+								<Button
+									size="sm"
 									data-agent-design-undo=""
 									disabled={designBusy !== null}
 									onClick={() => void undoDesignApply()}
 								>
 									{t("settings.agentDesignUndo")}
-								</button>
+								</Button>
 							</div>
 						)}
 						{designError && (
@@ -2050,16 +2032,16 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 								/>
 								<div className="mt-2 flex flex-wrap items-center justify-between gap-2">
 									<span className="gui-settings-row-desc">{t("settings.agentDesignPromptHint")}</span>
-									<button
-										type="button"
-										className="gui-btn gui-btn-primary"
+									<Button
+										variant="primary"
+										size="sm"
 										data-agent-design-copy=""
 										onClick={() => void copyDesignPrompt()}
 									>
 										{promptCopied
 											? t("settings.agentDesignPromptCopied")
 											: t("settings.agentDesignCopyPrompt")}
-									</button>
+									</Button>
 								</div>
 							</div>
 						</Reveal>
@@ -2134,10 +2116,10 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 												aria-label={design.name}
 											>
 												{SVG_SET_STATES.filter(state => design.states[state]).map(state => (
-													<button
+													<Button
 														key={state}
-														type="button"
-														className="gui-btn"
+														size="xs"
+														active={trialActive && shownState === state}
 														aria-pressed={trialActive && shownState === state}
 														data-agent-design-state={state}
 														onClick={() => {
@@ -2147,20 +2129,20 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 														}}
 													>
 														{t(SVG_STATE_LABEL_KEY[state])}
-													</button>
+													</Button>
 												))}
 											</div>
 										</div>
 										<div className="flex shrink-0 items-center justify-end gap-1.5">
-											<button
-												type="button"
-												className="gui-btn gui-btn-primary"
+											<Button
+												variant="primary"
+												size="sm"
 												data-agent-design-apply={design.id}
 												disabled={designBusy !== null}
 												onClick={() => void applyDesign(design)}
 											>
 												{designBusy === design.id ? t("settings.loading") : t("settings.agentDesignApply")}
-											</button>
+											</Button>
 										</div>
 									</div>
 								);

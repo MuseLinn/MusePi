@@ -15,6 +15,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { applyDictationPostprocess, parseWordReplacements } from "@musepi/client-core/src/lib/dictation-postprocess";
+import { Button } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { X as CloseIconData, Plus as PlusIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
@@ -202,10 +203,14 @@ export function DictationPipelineSettings({ rpc }: { rpc: RpcClient | null }): R
 							</div>
 						))}
 					</div>
-					<button type="button" className="gui-btn gui-dictation-pair-add" onClick={addRow}>
-						<MorphIcon icon={PlusIconData} size={14} spring="snappy" reducedMotion="user" />
+					<Button
+						size="sm"
+						className="gui-dictation-pair-add"
+						leadingIcon={<MorphIcon icon={PlusIconData} size={14} spring="snappy" reducedMotion="user" />}
+						onClick={addRow}
+					>
 						{t("Add pair")}
-					</button>
+					</Button>
 				</Step>
 				<Step
 					num={3}

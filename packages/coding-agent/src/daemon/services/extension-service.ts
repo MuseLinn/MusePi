@@ -277,6 +277,11 @@ export class ExtensionService implements DaemonService {
 		"plugins.setEnabled": "setPluginEnabled",
 		"pluginConfig.form": "configForm",
 		"pluginConfig.mutate": "configFormMutate",
+		"hooks.info": "hooksInfo",
+		"hooks.ensureDir": "hooksEnsureDir",
+		"hooks.read": "hooksRead",
+		"hooks.create": "hooksCreate",
+		"hooks.delete": "hooksDelete",
 	} as const;
 
 	readonly #deps: ExtensionServiceDeps;
@@ -1885,5 +1890,239 @@ export class ExtensionService implements DaemonService {
 	 *  unless the caller injected one (tests isolate to a temp file). */
 	#pluginConfigStorePath(): string | undefined {
 		return this.#deps.pluginConfigStorePath?.();
+	}
+
+	/** Resolved hook roots for the active profile and optional workspace cwd. */
+	#hookRoots(cwdOverride?: string): { userHooksDir: string; projectHooksDir: string | null } {
+		const userHooksDir = path.join(getAgentDir(), "hooks");
+		const effectiveCwd =
+			typeof cwdOverride === "string" && cwdOverride.trim() ? cwdOverride.trim() : this.#deps.cwd();
+		const projectHooksDir = effectiveCwd ? path.join(effectiveCwd, ".musepi", "hooks") : null;
+		return { userHooksDir, projectHooksDir };
+	}
+
+	/** RPC hooks.info: directory paths + discovered declarative command-hook configs. */
+	async hooksInfo(params?: unknown) {
+		const p = (params ?? {}) as { cwd?: string };
+		const effectiveCwd = typeof p.cwd === "string" && p.cwd.trim() ? p.cwd.trim() : this.#deps.cwd();
+		const { userHooksDir, projectHooksDir } = this.#hookRoots(effectiveCwd);
+		const dirExists = (dir: string | null): boolean => {
+			if (!dir) return false;
+			try {
+				return fs.statSync(dir).isDirectory();
+			} catch {
+				return false;
+			}
+		};
+		const home = os.homedir();
+		const candidates: Array<{ dialect: "claude-code" | "codex"; level: "user" | "project"; file: string }> = [
+			{ dialect: "claude-code", level: "user", file: path.join(home, ".claude", "settings.json") },
+			{ dialect: "claude-code", level: "user", file: path.join(home, ".claude", "settings.local.json") },
+			{ dialect: "codex", level: "user", file: path.join(home, ".codex", "hooks.json") },
+		];
+		if (effectiveCwd) {
+			candidates.push(
+				{ dialect: "claude-code", level: "project", file: path.join(effectiveCwd, ".claude", "settings.json") },
+				{
+					dialect: "claude-code",
+					level: "project",
+					file: path.join(effectiveCwd, ".claude", "settings.local.json"),
+				},
+				{ dialect: "claude-code", level: "project", file: path.join(effectiveCwd, ".claude", "hooks.json") },
+				{ dialect: "codex", level: "project", file: path.join(effectiveCwd, ".codex", "hooks.json") },
+			);
+		}
+		const { loadHookConfigFile } = await import("../../extensibility/hooks/command/load");
+		const commandHookConfigs: Array<{
+			dialect: "claude-code" | "codex";
+			level: "user" | "project";
+			path: string;
+			events: Array<{ event: string; matcherCount: number; commandCount: number }>;
+			totalCommands: number;
+			error?: string;
+		}> = [];
+		for (const candidate of candidates) {
+			let rawText: string;
+			try {
+				rawText = await fs.promises.readFile(candidate.file, "utf8");
+			} catch {
+				continue;
+			}
+			// Skip settings.json files that do not declare a `hooks` block at all.
+			let hasHooksKey = false;
+			try {
+				const json = JSON.parse(rawText) as Record<string, unknown>;
+				hasHooksKey = typeof json === "object" && json !== null && "hooks" in json;
+			} catch {
+				hasHooksKey = candidate.file.endsWith("hooks.json");
+			}
+			if (!hasHooksKey) continue;
+			const { parsed, error } = await loadHookConfigFile(candidate.file, candidate.dialect, {
+				...(effectiveCwd ? { projectDir: effectiveCwd } : {}),
+			});
+			if (error || !parsed) {
+				commandHookConfigs.push({
+					dialect: candidate.dialect,
+					level: candidate.level,
+					path: candidate.file,
+					events: [],
+					totalCommands: 0,
+					error: error ?? "invalid hook config",
+				});
+				continue;
+			}
+			const events: Array<{ event: string; matcherCount: number; commandCount: number }> = [];
+			let totalCommands = 0;
+			for (const [event, groups] of Object.entries(parsed.config)) {
+				if (!Array.isArray(groups) || groups.length === 0) continue;
+				const commandCount = groups.reduce((acc, g) => acc + (Array.isArray(g.hooks) ? g.hooks.length : 0), 0);
+				if (commandCount === 0) continue;
+				events.push({ event, matcherCount: groups.length, commandCount });
+				totalCommands += commandCount;
+			}
+			if (totalCommands === 0 && parsed.skipped.length === 0) continue;
+			commandHookConfigs.push({
+				dialect: candidate.dialect,
+				level: candidate.level,
+				path: candidate.file,
+				events,
+				totalCommands,
+			});
+		}
+		return {
+			userHooksDir,
+			userHooksDirExists: dirExists(userHooksDir),
+			projectHooksDir,
+			projectHooksDirExists: dirExists(projectHooksDir),
+			commandHookConfigs,
+		};
+	}
+
+	/** RPC hooks.ensureDir: create hooks/{pre,post} so file-manager open succeeds cleanly. */
+	async hooksEnsureDir(params?: unknown) {
+		const p = (params ?? {}) as { scope?: "user" | "project"; cwd?: string };
+		const { userHooksDir, projectHooksDir } = this.#hookRoots(p.cwd);
+		const root = p.scope === "project" ? projectHooksDir : userHooksDir;
+		if (!root) throw new Error("hooks.ensureDir: project workspace directory unavailable");
+		await fs.promises.mkdir(path.join(root, "pre"), { recursive: true });
+		await fs.promises.mkdir(path.join(root, "post"), { recursive: true });
+		return { path: root };
+	}
+
+	/** RPC hooks.read: return the actual script source of a discovered hook extension. */
+	async hooksRead(params?: unknown) {
+		const p = (params ?? {}) as { id?: string };
+		if (typeof p.id !== "string" || !p.id.startsWith("hook:")) {
+			throw new Error("hooks.read: valid hook id is required");
+		}
+		const extensions = await this.getExtensions();
+		const ext = extensions.find(e => e.id === p.id && e.kind === "hook");
+		if (!ext) throw new Error(`hooks.read: unknown hook ${p.id}`);
+		const raw = await fs.promises.readFile(ext.path, "utf8");
+		const MAX = 32 * 1024;
+		const truncated = raw.length > MAX;
+		return {
+			path: ext.path,
+			content: truncated ? `${raw.slice(0, MAX)}\n… (truncated)` : raw,
+			truncated,
+		};
+	}
+
+	/** RPC hooks.create: create a directory-shaped hook script and refresh registry. */
+	async hooksCreate(params?: unknown) {
+		const p = (params ?? {}) as {
+			scope?: "user" | "project";
+			phase?: "pre" | "post";
+			tool?: string;
+			ext?: string;
+			content?: string;
+			overwrite?: boolean;
+			cwd?: string;
+		};
+		const scope = p.scope === "project" ? "project" : "user";
+		const phase = p.phase === "post" ? "post" : p.phase === "pre" ? "pre" : null;
+		if (!phase) throw new Error("hooks.create: phase must be 'pre' or 'post'");
+		const rawTool = typeof p.tool === "string" ? p.tool.trim() : "";
+		const normalizedStem = rawTool === "*" || rawTool.toLowerCase() === "all" ? "all" : rawTool;
+		if (
+			!normalizedStem ||
+			!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(normalizedStem) ||
+			normalizedStem.includes("..")
+		) {
+			throw new Error("hooks.create: tool name must be 'all' or an alphanumeric identifier");
+		}
+		const extRaw = (typeof p.ext === "string" ? p.ext.trim().replace(/^\./, "") : "sh").toLowerCase();
+		if (extRaw !== "sh" && extRaw !== "bash" && extRaw !== "py") {
+			throw new Error("hooks.create: extension must be sh, bash, or py");
+		}
+		const content = typeof p.content === "string" ? p.content : "";
+		if (content.length > 128 * 1024) throw new Error("hooks.create: script exceeds 128KB limit");
+		const { userHooksDir, projectHooksDir } = this.#hookRoots(p.cwd);
+		const root = scope === "project" ? projectHooksDir : userHooksDir;
+		if (!root) throw new Error("hooks.create: project workspace directory unavailable");
+		const targetDir = path.join(root, phase);
+		await fs.promises.mkdir(targetDir, { recursive: true });
+		const fileName = `${normalizedStem}.${extRaw}`;
+		const filePath = path.join(targetDir, fileName);
+		if (!p.overwrite) {
+			try {
+				await fs.promises.access(filePath);
+				throw new Error(`hooks.create: ${fileName} already exists in ${phase}/`);
+			} catch (err) {
+				if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") throw err;
+			}
+		}
+		await fs.promises.writeFile(filePath, content, { encoding: "utf8", mode: 0o755 });
+		if (process.platform !== "win32") {
+			await fs.promises.chmod(filePath, 0o755).catch(() => {});
+		}
+		invalidateCapabilityCache();
+		this.#extensionsCache = null;
+		this.#runtimeLoadCache = null;
+		this.#deps.onChanged();
+		return {
+			ok: true,
+			path: filePath,
+			id: `hook:${phase}:${normalizedStem}:${fileName}`,
+		};
+	}
+
+	/** RPC hooks.delete: remove a managed script hook inside user/project hooks/{pre,post}. */
+	async hooksDelete(params?: unknown) {
+		const p = (params ?? {}) as { id?: string; cwd?: string };
+		if (typeof p.id !== "string" || !p.id.startsWith("hook:")) {
+			throw new Error("hooks.delete: valid hook id is required");
+		}
+		const extensions = await this.getExtensions();
+		const ext = extensions.find(e => e.id === p.id && e.kind === "hook");
+		if (!ext) throw new Error(`hooks.delete: unknown hook ${p.id}`);
+		const { userHooksDir, projectHooksDir } = this.#hookRoots(p.cwd);
+		const allowedDirs = [userHooksDir, projectHooksDir]
+			.filter((d): d is string => Boolean(d))
+			.flatMap(root => [path.resolve(root, "pre"), path.resolve(root, "post")]);
+		const resolvedTarget = path.resolve(ext.path);
+		const parentDir = path.dirname(resolvedTarget);
+		const isManaged = allowedDirs.some(dir =>
+			process.platform === "win32" ? parentDir.toLowerCase() === dir.toLowerCase() : parentDir === dir,
+		);
+		if (!isManaged) {
+			throw new Error("hooks.delete: only hooks inside MusePi user or project hooks/{pre,post} can be deleted");
+		}
+		await fs.promises.unlink(resolvedTarget);
+		const settings = this.#deps.settings();
+		if (settings) {
+			const disabled = [...((settings.get("disabledExtensions") ?? []) as string[])];
+			const idx = disabled.indexOf(p.id);
+			if (idx >= 0) {
+				disabled.splice(idx, 1);
+				settings.set("disabledExtensions", disabled);
+				await settings.flush();
+			}
+		}
+		invalidateCapabilityCache();
+		this.#extensionsCache = null;
+		this.#runtimeLoadCache = null;
+		this.#deps.onChanged();
+		return { ok: true };
 	}
 }

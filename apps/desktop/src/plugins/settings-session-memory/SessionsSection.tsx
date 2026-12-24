@@ -1,6 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
-import { Icon } from "@musepi/client-ui-primitives";
+import { Button, Icon } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -203,15 +203,13 @@ export function SessionsSection({
 									: t("general.archivableCount", { count: String(candidates.length) })}
 							</div>
 						</div>
-						<button
-							type="button"
-							className="gui-btn"
+						<Button
+							leadingIcon="refresh"
 							disabled={running || candidates.length === 0}
 							onClick={() => void runCleanup(true)}
 						>
-							<Icon name="refresh" className="h-3.5 w-3.5" />
 							{t("general.runCleanupNow")}
-						</button>
+						</Button>
 					</div>
 				</div>
 			</div>

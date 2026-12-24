@@ -10,7 +10,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { SearchField, Segmented, t } from "@musepi/client-core";
 import { formatDictationRunMeta } from "@musepi/client-core/src/lib/dictation-postprocess";
-import { Reveal } from "@musepi/client-ui-primitives";
+import { Button, Reveal } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { SttHistoryEntry, SttHistoryListResponse } from "@musepi/pi-wire";
 import { Copy as CopyIconData, Trash2 as TrashIconData } from "lucide";
@@ -187,10 +187,17 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 								))
 							)}
 							{entries.length > 0 && (
-								<button type="button" className="gui-btn gui-dictation-history-clear" onClick={clearAll}>
-									<MorphIcon icon={TrashIconData} size={13} spring="snappy" reducedMotion="user" />
+								<Button
+									variant={confirmClear ? "danger" : "secondary"}
+									size="sm"
+									className="gui-dictation-history-clear"
+									leadingIcon={
+										<MorphIcon icon={TrashIconData} size={13} spring="snappy" reducedMotion="user" />
+									}
+									onClick={clearAll}
+								>
 									{confirmClear ? t("Clear all history?") : t("Clear history")}
-								</button>
+								</Button>
 							)}
 						</div>
 						<div className="gui-dictation-history-detail">
@@ -233,10 +240,16 @@ export function DictationHistorySettings({ rpc }: { rpc: RpcClient | null }): Re
 												return { ok: true };
 											}}
 										/>
-										<button type="button" className="gui-btn" onClick={removeSelected}>
-											<MorphIcon icon={TrashIconData} size={14} spring="snappy" reducedMotion="user" />
+										<Button
+											variant="danger"
+											size="sm"
+											leadingIcon={
+												<MorphIcon icon={TrashIconData} size={14} spring="snappy" reducedMotion="user" />
+											}
+											onClick={removeSelected}
+										>
 											{t("Delete")}
-										</button>
+										</Button>
 									</div>
 								</>
 							) : (

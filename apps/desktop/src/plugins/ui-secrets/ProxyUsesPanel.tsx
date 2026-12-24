@@ -1,4 +1,5 @@
 import { type TranslationKey, t } from "@musepi/client-core";
+import { Button } from "@musepi/client-ui-primitives";
 import { RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import type { SecretProxyUse } from "./proxy";
@@ -93,9 +94,14 @@ export function SecretProxyUsesPanel({
 					<span className="gui-settings-field-hint">{t("settings.secretsProxyUsesHint")}</span>
 				</div>
 				{error && onRetry && (
-					<button type="button" className="gui-btn gui-btn-ghost" onClick={onRetry}>
-						<RefreshCw size={12} aria-hidden="true" /> {t("settings.secretsRetry")}
-					</button>
+					<Button
+						variant="ghost"
+						size="sm"
+						leadingIcon={<RefreshCw size={12} aria-hidden="true" />}
+						onClick={onRetry}
+					>
+						{t("settings.secretsRetry")}
+					</Button>
 				)}
 			</div>
 			{error ? (

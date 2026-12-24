@@ -46,7 +46,7 @@ import {
 	MockConversationPreview,
 	MockUserRow,
 } from "@musepi/client-ui-conversation/src/client/MockConversationPreview";
-import { Icon, Reveal } from "@musepi/client-ui-primitives";
+import { Button, Reveal } from "@musepi/client-ui-primitives";
 import { SchemaTabSection } from "@musepi/client-ui-settings-form";
 import {
 	hiddenTiersFromComponents,
@@ -324,10 +324,9 @@ function DisabledVoicePluginNote({
 						<div className="gui-settings-row-label">{tLoose(copyKey)}</div>
 						<div className="gui-settings-row-desc">{t("voice plugin disabled hint")}</div>
 					</div>
-					<button type="button" className="gui-btn" disabled={!rpc || busy} onClick={enable}>
-						<Icon name="volume-up" className="h-3.5 w-3.5" />
+					<Button leadingIcon="volume-up" disabled={!rpc || busy} onClick={enable}>
 						{t("voice plugin enable")}
-					</button>
+					</Button>
 				</div>
 			</div>
 		</div>
@@ -631,10 +630,9 @@ export function VoiceSection({ rpc, sessionId }: { rpc: RpcClient | null; sessio
 									{t("Only your voiceprint is stored on this device.")}
 								</div>
 							</div>
-							<button type="button" className="gui-btn" disabled={!rpc} onClick={() => setEnrollmentOpen(true)}>
-								<Icon name="mic" className="h-3.5 w-3.5" />
+							<Button leadingIcon="mic" disabled={!rpc} onClick={() => setEnrollmentOpen(true)}>
 								{hasVoiceProfile ? t("Re-enroll") : t("Enroll voice")}
-							</button>
+							</Button>
 						</div>
 					</div>
 				</div>

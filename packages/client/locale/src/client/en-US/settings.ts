@@ -9258,4 +9258,11 @@ export const settings = {
 	"Default instructions appended to automated code reviews across repositories.":
 		"Default instructions appended to automated code reviews across repositories.",
 	"Code Review": "Code Review",
+	"settings.mediaFilterAll": "All",
+	"settings.mediaDiscoveringModels": "Fetching…",
+	"settings.mediaAutoDiscoverModels": "Auto-fetch",
+	"settings.mediaReady": "Ready",
+	"settings.mediaEmptyHint": "No media providers configured yet. Add an API key or sign in below.",
+	"settings.mediaFallbackHint": "Drag or use arrow keys to reorder fallback priority",
+	"settings.mediaMoreProviders": "More providers",
 } as const satisfies Record<SettingsKey, string>;

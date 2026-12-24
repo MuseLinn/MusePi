@@ -1,35 +1,34 @@
 /**
  * MediaSection — settings section for image & video generation providers.
  *
- * The list is the daemon's (`media.providers`): the built-in image providers,
- * the built-in video providers and any extension-registered media providers,
- * each with its credential state. The daemon also says HOW a provider stores
- * its credential (`authType`), so this page offers the right control instead
- * of guessing: an API-key field, a login button, or both.
+ * The daemon's `media.providers` returns entries per capability (`image` / `video`).
+ * Providers that support both (e.g. Agnes, Agnes Global, or dual-capability custom
+ * relays) share a single credential, so this page merges entries by `id` into one
+ * unified provider card with capability badges (`图像` / `视频`) and per-capability
+ * default-model selectors.
  *
- * Credential writes reuse the provider-scoped RPCs (providers.importApiKey /
- * providers.login / providers.logout) — the same store the model providers use,
- * so a key entered here is visible to generate_image immediately and a key
- * added under 模型与供应商 shows up here.
+ * Hierarchy (progressive disclosure):
+ *  1. Status banner + capability filter (`全部` / `图像` / `视频`) + custom relay button
+ *  2. Active / configured providers — elevated `<Card>`s with inline model selectors
+ *  3. Fallback priority — compact `<Card variant="subtle">` with drag/keyboard reorder
+ *  4. Available catalog — quiet grouped `<Card>` list with hairline dividers
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { type TranslationKey, t } from "@musepi/client-core";
+import { Segmented, type SegmentedOption, type TranslationKey, t } from "@musepi/client-core";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
 import { logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
-import { Reveal } from "@musepi/client-ui-primitives";
+import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
+import { useProviderCatalog, useProviderEvents } from "@musepi/client-core/src/lib/use-provider-catalog";
+import { Button, Card, Icon, Reveal } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
 interface SlotProps {
 	rpc?: RpcClient | null;
 }
-
-import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
-import { useProviderCatalog, useProviderEvents } from "@musepi/client-core/src/lib/use-provider-catalog";
-import { Icon } from "@musepi/client-ui-primitives";
 
 interface MediaProviderEntry {
 	id: string;
@@ -41,9 +40,19 @@ interface MediaProviderEntry {
 	baseUrl?: string | null;
 	apiStyle?: "openai-images" | "openai-videos";
 	models?: string[];
-	/** How the credential is stored. Built-ins used to omit it, which made the
-	 *  client render a login button for key-only providers. */
 	authType?: "apiKey" | "oauth" | "both";
+}
+
+interface UnifiedMediaProvider {
+	id: string;
+	label: string;
+	source: "builtin" | "extension" | "custom";
+	configured: boolean;
+	description?: string;
+	baseUrl?: string | null;
+	authType: "apiKey" | "oauth" | "both";
+	image?: MediaProviderEntry;
+	video?: MediaProviderEntry;
 }
 
 interface CustomMediaEntry {
@@ -56,7 +65,8 @@ interface CustomMediaEntry {
 	models?: string[];
 }
 
-/** Settings style secret input — standard gui-settings-select text input. */
+type MediaFilter = "all" | "image" | "video";
+
 function SecretInput({
 	value,
 	onChange,
@@ -81,10 +91,6 @@ function SecretInput({
 	);
 }
 
-/** User-facing provider copy, one line per built-in id. The daemon's
- *  description is written for the tool ("Requires AGNES_API_KEY"); the
- *  settings page says what the provider is and what it needs in the reader's
- *  language. Extension providers keep the description their author wrote. */
 const PROVIDER_DESCRIPTION: Record<string, TranslationKey> = {
 	agnes: "settings.mediaProvider.agnes",
 	"agnes-global": "settings.mediaProvider.agnesGlobal",
@@ -98,14 +104,53 @@ const PROVIDER_DESCRIPTION: Record<string, TranslationKey> = {
 	meta: "settings.mediaProvider.meta",
 };
 
-function descriptionFor(provider: MediaProviderEntry): string {
+function descriptionFor(provider: UnifiedMediaProvider): string {
 	const key = PROVIDER_DESCRIPTION[provider.id];
-	return key ? t(key) : (provider.description ?? "");
+	if (key) return t(key);
+	if (provider.description) return provider.description;
+	if (provider.baseUrl) return provider.baseUrl;
+	return "";
 }
 
-function configuredFirst(a: MediaProviderEntry, b: MediaProviderEntry): number {
-	if (a.configured !== b.configured) return a.configured ? -1 : 1;
-	return a.label.localeCompare(b.label);
+function mergeAuthType(a?: "apiKey" | "oauth" | "both", b?: "apiKey" | "oauth" | "both"): "apiKey" | "oauth" | "both" {
+	const left = a ?? "apiKey";
+	const right = b ?? left;
+	if (left === right) return left;
+	return "both";
+}
+
+function mergeProviders(entries: MediaProviderEntry[]): UnifiedMediaProvider[] {
+	const map = new Map<string, UnifiedMediaProvider>();
+	for (const entry of entries) {
+		const existing = map.get(entry.id);
+		if (!existing) {
+			map.set(entry.id, {
+				id: entry.id,
+				label: entry.label,
+				source: entry.source,
+				configured: entry.configured,
+				description: entry.description,
+				baseUrl: entry.baseUrl,
+				authType: entry.authType ?? "apiKey",
+				...(entry.kind === "image" ? { image: entry } : { video: entry }),
+			});
+		} else {
+			existing.configured = existing.configured || entry.configured;
+			existing.authType = mergeAuthType(existing.authType, entry.authType);
+			if (!existing.description && entry.description) existing.description = entry.description;
+			if (!existing.baseUrl && entry.baseUrl) existing.baseUrl = entry.baseUrl;
+			if (entry.kind === "image") existing.image = entry;
+			else existing.video = entry;
+		}
+	}
+	return [...map.values()].sort((a, b) => {
+		if (a.configured !== b.configured) return a.configured ? -1 : 1;
+		// Dual-capability providers surface cleanly ahead of single-capability within same group.
+		const aCap = (a.image ? 1 : 0) + (a.video ? 1 : 0);
+		const bCap = (b.image ? 1 : 0) + (b.video ? 1 : 0);
+		if (aCap !== bCap) return bCap - aCap;
+		return a.label.localeCompare(b.label);
+	});
 }
 
 function toStringRecord(raw: unknown): Record<string, string> {
@@ -122,133 +167,261 @@ function toStringArray(raw: unknown): string[] {
 	return raw.filter((v): v is string => typeof v === "string" && v.trim().length > 0);
 }
 
-/** One provider: identity, one-line explanation, status, and the credential
- *  control that matches its auth type. */
-function MediaProviderRow({
+/** Inline default-model combobox for one capability (`image` or `video`).
+ *  Selecting an option saves immediately; typing a custom ID shows a compact Save button. */
+function ModelOverrideControl({
+	providerId,
+	providerLabel,
+	kind,
+	showKindLabel,
+	modelOptions,
+	modelOverride,
+	onModelSave,
+	busy,
+}: {
+	providerId: string;
+	providerLabel: string;
+	kind: "image" | "video";
+	showKindLabel: boolean;
+	modelOptions: string[];
+	modelOverride: string;
+	onModelSave(nextModel: string): void;
+	busy: boolean;
+}): ReactNode {
+	const [modelDraft, setModelDraft] = useState(modelOverride);
+	const [menuOpen, setMenuOpen] = useState(false);
+	const wrapRef = useRef<HTMLDivElement | null>(null);
+	useEffect(() => setModelDraft(modelOverride), [modelOverride]);
+	useEffect(() => {
+		if (!menuOpen) return;
+		const onDocDown = (e: MouseEvent): void => {
+			if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+				setMenuOpen(false);
+			}
+		};
+		document.addEventListener("mousedown", onDocDown);
+		return () => document.removeEventListener("mousedown", onDocDown);
+	}, [menuOpen]);
+
+	const dirty = modelDraft.trim() !== modelOverride;
+	const listboxId = `gui-media-models-${kind}-${providerId}`;
+	const labelText = showKindLabel
+		? kind === "image"
+			? `${t("settings.mediaImageGeneration")}模型`
+			: `${t("settings.mediaVideoGeneration")}模型`
+		: t("settings.mediaDefaultModel");
+
+	return (
+		<div className="gui-media-model-row" data-media-model-kind={kind}>
+			<span className="gui-media-model-label">{labelText}</span>
+			<div className="gui-media-model-combo" ref={wrapRef}>
+				<input
+					type="text"
+					spellCheck={false}
+					role="combobox"
+					aria-expanded={modelOptions.length > 0 ? menuOpen : undefined}
+					aria-controls={modelOptions.length > 0 ? listboxId : undefined}
+					aria-autocomplete="list"
+					className="gui-settings-select gui-media-model-input"
+					placeholder={modelOptions[0] ?? t("settings.mediaDefaultModelPlaceholder")}
+					aria-label={`${t("settings.mediaModelFor", { provider: providerLabel })} (${kind})`}
+					value={modelDraft}
+					onFocus={() => {
+						if (modelOptions.length > 0) setMenuOpen(true);
+					}}
+					onKeyDown={e => {
+						if (e.key === "Escape") setMenuOpen(false);
+						if (e.key === "Enter" && dirty && !busy) {
+							e.preventDefault();
+							setMenuOpen(false);
+							onModelSave(modelDraft.trim());
+						}
+					}}
+					onInput={e => {
+						setModelDraft((e.target as HTMLInputElement).value);
+						if (modelOptions.length > 0) setMenuOpen(true);
+					}}
+				/>
+				{modelOptions.length > 0 && (
+					<button
+						type="button"
+						className="gui-media-model-toggle"
+						aria-label={t("settings.mediaModelFor", { provider: providerLabel })}
+						aria-expanded={menuOpen}
+						onClick={() => setMenuOpen(open => !open)}
+					>
+						<Icon name="arrow-down-s" width={14} height={14} />
+					</button>
+				)}
+				{modelOptions.length > 0 && menuOpen && (
+					<div id={listboxId} className="gui-media-model-menu" role="listbox">
+						{modelOptions.map(modelId => {
+							const active = modelDraft.trim() === modelId || (!modelDraft.trim() && modelOverride === modelId);
+							return (
+								<button
+									key={modelId}
+									type="button"
+									role="option"
+									aria-selected={active}
+									className={`gui-media-model-option${active ? " gui-media-model-option--on" : ""}`}
+									onMouseDown={e => e.preventDefault()}
+									onClick={() => {
+										setModelDraft(modelId);
+										setMenuOpen(false);
+										if (modelId !== modelOverride) {
+											onModelSave(modelId);
+										}
+									}}
+								>
+									<span className="gui-media-model-option-id">{modelId}</span>
+									{active && <Icon name="check" width={13} height={13} />}
+								</button>
+							);
+						})}
+					</div>
+				)}
+			</div>
+			{dirty && (
+				<Button
+					variant="primary"
+					size="xs"
+					disabled={busy}
+					onClick={() => {
+						setMenuOpen(false);
+						onModelSave(modelDraft.trim());
+					}}
+				>
+					{t("general.save")}
+				</Button>
+			)}
+		</div>
+	);
+}
+
+/** Unified provider row/card: merges image + video capabilities under one identity
+ *  and credential, using `<Card>` for active items and compact hairline rows for catalog items. */
+function MediaProviderItem({
 	provider,
+	mode,
 	apiKey,
 	onApiKeyChange,
 	onSave,
 	onRemove,
 	onDeleteCustom,
 	onLogin,
-	modelOverride,
-	onModelSave,
+	imageModelOverride,
+	videoModelOverride,
+	onImageModelSave,
+	onVideoModelSave,
 	busy,
 	pendingLogin,
 }: {
-	provider: MediaProviderEntry;
+	provider: UnifiedMediaProvider;
+	mode: "active" | "catalog";
 	apiKey: string;
 	onApiKeyChange(v: string): void;
 	onSave(): void;
 	onRemove(): void;
 	onDeleteCustom?(): void;
 	onLogin?(): void;
-	modelOverride: string;
-	onModelSave(nextModel: string): void;
+	imageModelOverride: string;
+	videoModelOverride: string;
+	onImageModelSave(nextModel: string): void;
+	onVideoModelSave(nextModel: string): void;
 	busy: boolean;
 	pendingLogin: boolean;
 }): ReactNode {
 	const [keyOpen, setKeyOpen] = useState(false);
-	const [modelDraft, setModelDraft] = useState(modelOverride);
-	const [modelMenuOpen, setModelMenuOpen] = useState(false);
-	const modelWrapRef = useRef<HTMLDivElement | null>(null);
-	useEffect(() => setModelDraft(modelOverride), [modelOverride]);
-	useEffect(() => {
-		if (!modelMenuOpen) return;
-		const onDocDown = (e: MouseEvent): void => {
-			if (modelWrapRef.current && !modelWrapRef.current.contains(e.target as Node)) {
-				setModelMenuOpen(false);
-			}
-		};
-		document.addEventListener("mousedown", onDocDown);
-		return () => document.removeEventListener("mousedown", onDocDown);
-	}, [modelMenuOpen]);
-	const modelDirty = modelDraft.trim() !== modelOverride;
-	const modelOptions = provider.models ?? [];
-	const auth = provider.authType ?? "apiKey";
-	const canKey = auth !== "oauth";
-	const canLogin = auth !== "apiKey" && Boolean(onLogin);
+	const canKey = provider.authType !== "oauth";
+	const canLogin = provider.authType !== "apiKey" && Boolean(onLogin);
 	const configured = provider.configured;
 	const description = descriptionFor(provider);
 	const mark = provider.label.trim().charAt(0).toUpperCase() || "?";
+	const hasBoth = Boolean(provider.image && provider.video);
 
-	return (
-		<div className={`gui-media-provider${configured ? " gui-media-provider--on" : ""}`}>
+	const inner = (
+		<>
 			<div className="gui-media-provider-main">
 				<span className="gui-media-provider-mark" aria-hidden="true">
 					{mark}
 				</span>
 				<div className="gui-media-provider-copy">
 					<div className="gui-media-provider-name">
-						<span>{provider.label}</span>
+						<span className="gui-media-provider-title">{provider.label}</span>
+						{provider.image && (
+							<span className="gui-media-cap-badge gui-media-cap-badge--image">
+								{t("settings.mediaImageGeneration")}
+							</span>
+						)}
+						{provider.video && (
+							<span className="gui-media-cap-badge gui-media-cap-badge--video">
+								{t("settings.mediaVideoGeneration")}
+							</span>
+						)}
 						{provider.source === "extension" && (
 							<span className="gui-provider-chip">{t("settings.mediaProviderExtension")}</span>
 						)}
 						{provider.source === "custom" && (
 							<span className="gui-provider-chip">{t("settings.mediaProviderCustom")}</span>
 						)}
-						{provider.models && provider.models.length > 0 && (
-							<span className="gui-provider-chip">{provider.models.join(" · ")}</span>
-						)}
 					</div>
 					{description && <div className="gui-media-provider-desc">{description}</div>}
 				</div>
 				<div className="gui-media-provider-side">
-					<span className={`gui-media-status${configured ? " gui-media-status--on" : ""}`}>
-						<span
-							className={`gui-provider-status-dot${configured ? " gui-provider-status-dot--on" : ""}`}
-							aria-hidden="true"
-						/>
-						{configured ? t("settings.configured") : t("settings.notConfigured")}
-					</span>
 					{configured ? (
-						<button
-							type="button"
-							className="gui-media-remove"
-							disabled={busy}
-							title={t("general.removeCredential")}
-							aria-label={t("settings.removeCredentialFor", { provider: provider.label })}
-							onClick={onRemove}
-						>
-							<Icon name="delete-bin" className="h-3.5 w-3.5" />
-						</button>
+						<>
+							<span className="gui-media-status gui-media-status--on">
+								<span className="gui-provider-status-dot gui-provider-status-dot--on" aria-hidden="true" />
+								{t("settings.configured")}
+							</span>
+							<Button
+								variant="ghost"
+								size="icon"
+								className="gui-media-remove"
+								leadingIcon="delete-bin"
+								disabled={busy}
+								title={t("general.removeCredential")}
+								aria-label={t("settings.removeCredentialFor", { provider: provider.label })}
+								onClick={onRemove}
+							/>
+						</>
 					) : (
 						<>
 							{canKey && (
-								<button
-									type="button"
-									className="gui-btn gui-media-action"
+								<Button
+									size="sm"
+									className="gui-media-action"
 									aria-expanded={keyOpen}
 									onClick={() => setKeyOpen(open => !open)}
 								>
 									{t("settings.addApiKey")}
-								</button>
+								</Button>
 							)}
 							{canLogin && (
-								<button
-									type="button"
-									className="gui-btn gui-btn-approve gui-media-login"
+								<Button
+									variant="primary"
+									size="sm"
+									className="gui-media-login"
+									leadingIcon="arrow-right-s"
 									disabled={busy || pendingLogin}
 									onClick={onLogin}
 								>
-									<Icon name="arrow-right-s" className="h-3.5 w-3.5" />
 									{pendingLogin ? t("settings.loggingIn") : t("settings.login")}
-								</button>
+								</Button>
 							)}
 						</>
 					)}
 					{provider.source === "custom" && onDeleteCustom && (
-						<button
-							type="button"
+						<Button
+							variant="ghost"
+							size="icon"
 							className="gui-media-remove"
+							leadingIcon="close-line"
 							disabled={busy}
 							title={t("settings.mediaDeleteCustomProvider")}
 							aria-label={t("settings.mediaDeleteProviderFor", { provider: provider.label })}
 							onClick={onDeleteCustom}
-						>
-							×
-						</button>
+						/>
 					)}
 				</div>
 			</div>
@@ -262,168 +435,64 @@ function MediaProviderRow({
 							placeholder={t("settings.enterApiKey")}
 							label={t("settings.apiKeyFor", { provider: provider.label })}
 						/>
-						<button
-							type="button"
-							className="gui-btn gui-btn-approve"
-							disabled={busy || !apiKey.trim()}
-							onClick={onSave}
-						>
+						<Button variant="primary" size="sm" disabled={busy || !apiKey.trim()} onClick={onSave}>
 							{t("general.save")}
-						</button>
+						</Button>
 					</div>
 				</Reveal>
 			)}
-			{configured && (
-				<div className="gui-media-model-row">
-					<span className="gui-media-model-label">{t("settings.mediaDefaultModel")}</span>
-					<div className="gui-media-model-combo" ref={modelWrapRef}>
-						<input
-							type="text"
-							spellCheck={false}
-							role="combobox"
-							aria-expanded={modelOptions.length > 0 ? modelMenuOpen : undefined}
-							aria-controls={modelOptions.length > 0 ? `gui-media-models-${provider.id}` : undefined}
-							aria-autocomplete="list"
-							className="gui-settings-select gui-media-model-input"
-							placeholder={modelOptions[0] ?? t("settings.mediaDefaultModelPlaceholder")}
-							aria-label={t("settings.mediaModelFor", { provider: provider.label })}
-							value={modelDraft}
-							onFocus={() => {
-								if (modelOptions.length > 0) setModelMenuOpen(true);
-							}}
-							onKeyDown={e => {
-								if (e.key === "Escape") setModelMenuOpen(false);
-							}}
-							onInput={e => {
-								setModelDraft((e.target as HTMLInputElement).value);
-								if (modelOptions.length > 0) setModelMenuOpen(true);
-							}}
+
+			{configured && (provider.image || provider.video) && (
+				<div className="gui-media-models-strip">
+					{provider.image && (
+						<ModelOverrideControl
+							providerId={provider.id}
+							providerLabel={provider.label}
+							kind="image"
+							showKindLabel={hasBoth}
+							modelOptions={provider.image.models ?? []}
+							modelOverride={imageModelOverride}
+							onModelSave={onImageModelSave}
+							busy={busy}
 						/>
-						{modelOptions.length > 0 && (
-							<button
-								type="button"
-								className="gui-media-model-toggle"
-								aria-label={t("settings.mediaModelFor", { provider: provider.label })}
-								aria-expanded={modelMenuOpen}
-								onClick={() => setModelMenuOpen(open => !open)}
-							>
-								<Icon name="arrow-down-s" width={14} height={14} />
-							</button>
-						)}
-						{modelOptions.length > 0 && modelMenuOpen && (
-							<div id={`gui-media-models-${provider.id}`} className="gui-media-model-menu" role="listbox">
-								{modelOptions.map(modelId => {
-									const active =
-										modelDraft.trim() === modelId || (!modelDraft.trim() && modelOverride === modelId);
-									return (
-										<button
-											key={modelId}
-											type="button"
-											role="option"
-											aria-selected={active}
-											className={`gui-media-model-option${active ? " gui-media-model-option--on" : ""}`}
-											onMouseDown={e => e.preventDefault()}
-											onClick={() => {
-												setModelDraft(modelId);
-												setModelMenuOpen(false);
-											}}
-										>
-											<span className="gui-media-model-option-id">{modelId}</span>
-											{active && <Icon name="check" width={13} height={13} />}
-										</button>
-									);
-								})}
-							</div>
-						)}
-					</div>
-					<button
-						type="button"
-						className="gui-btn"
-						disabled={busy || !modelDirty}
-						onClick={() => {
-							setModelMenuOpen(false);
-							onModelSave(modelDraft.trim());
-						}}
-					>
-						{t("general.save")}
-					</button>
+					)}
+					{provider.video && (
+						<ModelOverrideControl
+							providerId={provider.id}
+							providerLabel={provider.label}
+							kind="video"
+							showKindLabel={hasBoth}
+							modelOptions={provider.video.models ?? []}
+							modelOverride={videoModelOverride}
+							onModelSave={onVideoModelSave}
+							busy={busy}
+						/>
+					)}
 				</div>
 			)}
+
 			{!configured && !canKey && !canLogin && (
 				<div className="gui-media-provider-foot">{t("settings.oauthProviderManageProviders")}</div>
 			)}
-		</div>
+		</>
 	);
-}
 
-/** A titled run of provider rows with a count; the note stays under the list
- *  it explains. */
-function MediaProviderGroup({
-	title,
-	providers,
-	note,
-	empty,
-	headerExtra,
-	modelOverrides,
-	onModelSave,
-	onDeleteCustom,
-	...rowProps
-}: {
-	title: string;
-	providers: MediaProviderEntry[];
-	note?: string;
-	empty: string;
-	headerExtra?: ReactNode;
-	modelOverrides: Record<string, string>;
-	onModelSave(id: string, nextModel: string): void;
-	onDeleteCustom(id: string): void;
-	apiKeys: Record<string, string>;
-	onApiKeyChange(id: string, value: string): void;
-	onSave(id: string): void;
-	onRemove(id: string): void;
-	onLogin?(id: string): void;
-	busy: boolean;
-	pendingLogins?: readonly string[];
-}): ReactNode {
-	const { apiKeys, onApiKeyChange, onSave, onRemove, onLogin, busy, pendingLogins } = rowProps;
+	if (mode === "active") {
+		return (
+			<Card padding="none" className="gui-media-provider gui-media-provider--on" data-media-provider={provider.id}>
+				{inner}
+			</Card>
+		);
+	}
+
 	return (
-		<div className="gui-media-group">
-			<div className="gui-media-group-head">
-				<span className="gui-media-group-title">{title}</span>
-				{providers.length > 0 && <span className="gui-media-group-count">{providers.length}</span>}
-			</div>
-			{headerExtra}
-			{providers.length === 0 ? (
-				<div className="gui-media-empty">{empty}</div>
-			) : (
-				<div className="gui-media-list">
-					{providers.map(provider => (
-						<MediaProviderRow
-							key={provider.id}
-							provider={provider}
-							apiKey={apiKeys[provider.id] ?? ""}
-							onApiKeyChange={v => onApiKeyChange(provider.id, v)}
-							onSave={() => onSave(provider.id)}
-							onRemove={() => onRemove(provider.id)}
-							onDeleteCustom={provider.source === "custom" ? () => onDeleteCustom(provider.id) : undefined}
-							onLogin={onLogin ? () => onLogin(provider.id) : undefined}
-							modelOverride={modelOverrides[provider.id] ?? ""}
-							onModelSave={nextModel => onModelSave(provider.id, nextModel)}
-							busy={busy}
-							pendingLogin={pendingLogins?.includes(provider.id) ?? false}
-						/>
-					))}
-				</div>
-			)}
-			{note && <p className="gui-media-group-note">{note}</p>}
+		<div className="gui-media-provider gui-media-provider--catalog" data-media-provider={provider.id}>
+			{inner}
 		</div>
 	);
 }
 
 export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
-	// The catalog and the login flows come from the shared hook, so this page owns
-	// no copy of them and the host threads no callbacks in. The daemon's auth
-	// envelopes are subscribed here because the page is mounted on its own.
 	const providerEvent = useProviderEvents(rpc ?? null);
 	const { login, pendingLogins } = useProviderCatalog({ rpc: rpc ?? null, sessionId: null, providerEvent });
 	const [providers, setProviders] = useState<{
@@ -432,7 +501,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 	} | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
-	/** Per-provider unsaved API key input state. */
+	const [filter, setFilter] = useState<MediaFilter>("all");
 	const [apiKeys, setApiKeys] = useState<Record<string, string>>({});
 	const [imageModels, setImageModels] = useState<Record<string, string>>({});
 	const [videoModels, setVideoModels] = useState<Record<string, string>>({});
@@ -602,7 +671,6 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		try {
 			await rpc.request("settings.set", { key: "providers.customMedia", value: next });
 			setCustomMedia(next);
-			// Clean up orphaned credentials and per-provider overrides/order entries.
 			await logoutProvider(rpc, { providerId: id }).catch(() => {});
 			if (id in imageModels) {
 				const nextImgModels = { ...imageModels };
@@ -704,7 +772,6 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			setApiKeys(prev => ({ ...prev, [id]: "" }));
 			load.current();
 		} catch (err) {
-			// The key was not stored; the row would look unchanged for no reason.
 			reportRequestFailure(t("general.importApiKey"), err);
 		} finally {
 			setBusy(false);
@@ -718,55 +785,57 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 			await logoutProvider(rpc, { providerId: id });
 			load.current();
 		} catch (err) {
-			// The key is still stored; the row would look cleared for no reason.
 			reportRequestFailure(t("settings.logout"), err);
 		} finally {
 			setBusy(false);
 		}
 	};
+
 	const mediaHeroRef = useRef<HTMLDivElement | null>(null);
 	usePointerLight(mediaHeroRef, { glowSize: 300, nearDistance: 190, restingOpacity: 0 });
+
+	const allEntries = useMemo(() => (providers ? [...providers.builtin, ...providers.extension] : []), [providers]);
+	const unifiedProviders = useMemo(() => mergeProviders(allEntries), [allEntries]);
+
+	const imageEntries = useMemo(() => allEntries.filter(p => p.kind === "image"), [allEntries]);
+	const videoEntries = useMemo(() => allEntries.filter(p => p.kind === "video"), [allEntries]);
 
 	if (error) {
 		return <p className="text-[var(--color-warning)] text-[13px]">{error}</p>;
 	}
 	if (!providers) return null;
 
-	const imageProviders = [
-		...providers.builtin.filter(p => p.kind === "image"),
-		...providers.extension.filter(p => p.kind === "image"),
-	].sort(configuredFirst);
-	const videoProviders = [
-		...providers.builtin.filter(p => p.kind === "video"),
-		...providers.extension.filter(p => p.kind === "video"),
-	].sort(configuredFirst);
+	const imageReadyCount = imageEntries.filter(p => p.configured).length;
+	const videoReadyCount = videoEntries.filter(p => p.configured).length;
 
-	const imageById = new Map(imageProviders.map(p => [p.id, p]));
+	const filteredProviders = unifiedProviders.filter(p => {
+		if (filter === "image") return Boolean(p.image);
+		if (filter === "video") return Boolean(p.video);
+		return true;
+	});
+	const activeProviders = filteredProviders.filter(p => p.configured);
+	const catalogProviders = filteredProviders.filter(p => !p.configured);
+
+	const imageById = new Map(imageEntries.map(p => [p.id, p]));
 	const orderedImageIds = [
 		...imageOrder.filter(id => imageById.has(id)),
-		...imageProviders.map(p => p.id).filter(id => !imageOrder.includes(id)),
+		...imageEntries.map(p => p.id).filter(id => !imageOrder.includes(id)),
 	];
-	const videoById = new Map(videoProviders.map(p => [p.id, p]));
+	const videoById = new Map(videoEntries.map(p => [p.id, p]));
 	const orderedVideoIds = [
 		...videoOrder.filter(id => videoById.has(id)),
-		...videoProviders.map(p => p.id).filter(id => !videoOrder.includes(id)),
+		...videoEntries.map(p => p.id).filter(id => !videoOrder.includes(id)),
 	];
 
-	const rowProps = {
-		apiKeys,
-		onApiKeyChange: (id: string, value: string) => setApiKeys(prev => ({ ...prev, [id]: value })),
-		onSave: (id: string) => void importKey(id),
-		onRemove: (id: string) => void removeCredential(id),
-		onLogin: login,
-		busy,
-		pendingLogins,
-	};
+	const filterOptions: readonly SegmentedOption<MediaFilter>[] = [
+		{ value: "all", label: `${t("settings.mediaFilterAll")} (${unifiedProviders.length})` },
+		{ value: "image", label: `${t("settings.mediaImageGeneration")} (${imageEntries.length})` },
+		{ value: "video", label: `${t("settings.mediaVideoGeneration")} (${videoEntries.length})` },
+	];
 
-	const imageReadyCount = imageProviders.filter(p => p.configured).length;
-	const videoReadyCount = videoProviders.filter(p => p.configured).length;
-
-	const renderOrderBar = (
+	const renderOrderRow = (
 		kind: "image" | "video",
+		label: string,
 		orderedIds: string[],
 		byId: Map<string, MediaProviderEntry>,
 		ariaLabel: string,
@@ -795,7 +864,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 		const draggingIdx = dragTile?.kind === kind ? orderedIds.indexOf(dragTile.id) : -1;
 		return (
 			<div
-				className="gui-media-order"
+				className="gui-media-order-row"
 				role="group"
 				aria-label={ariaLabel}
 				onDragOver={e => {
@@ -814,90 +883,96 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 					finalizeDrop();
 				}}
 			>
-				<span className="gui-media-order-label">{t("settings.mediaFallbackOrder")}</span>
-				{orderedIds.map((id, idx) => {
-					const entry = byId.get(id);
-					if (!entry) return null;
-					const isDragging = dragTile?.kind === kind && dragTile.id === id;
-					const isSnapBefore = dropSlot?.kind === kind && dropSlot.id === id && dropSlot.side === "before";
-					const isSnapAfter = dropSlot?.kind === kind && dropSlot.id === id && dropSlot.side === "after";
-					const chipClass = [
-						"gui-media-order-chip",
-						isDragging ? "gui-media-order-chip--dragging" : "",
-						isSnapBefore ? "gui-media-order-chip--snap-before" : "",
-						isSnapAfter ? "gui-media-order-chip--snap-after" : "",
-					]
-						.filter(Boolean)
-						.join(" ");
-					return (
-						<span
-							key={id}
-							className={chipClass}
-							draggable={!busy}
-							tabIndex={0}
-							aria-label={`${idx + 1}. ${entry.label}`}
-							aria-grabbed={isDragging || undefined}
-							onDragStart={e => {
-								if (busy) {
+				<span className="gui-media-order-label">{label}</span>
+				<div className="gui-media-order-chips">
+					{orderedIds.map((id, idx) => {
+						const entry = byId.get(id);
+						if (!entry) return null;
+						const isDragging = dragTile?.kind === kind && dragTile.id === id;
+						const isSnapBefore = dropSlot?.kind === kind && dropSlot.id === id && dropSlot.side === "before";
+						const isSnapAfter = dropSlot?.kind === kind && dropSlot.id === id && dropSlot.side === "after";
+						const chipClass = [
+							"gui-media-order-chip",
+							entry.configured ? "gui-media-order-chip--on" : "",
+							isDragging ? "gui-media-order-chip--dragging" : "",
+							isSnapBefore ? "gui-media-order-chip--snap-before" : "",
+							isSnapAfter ? "gui-media-order-chip--snap-after" : "",
+						]
+							.filter(Boolean)
+							.join(" ");
+						return (
+							<span
+								key={id}
+								className={chipClass}
+								draggable={!busy}
+								tabIndex={0}
+								aria-label={`${idx + 1}. ${entry.label}`}
+								aria-grabbed={isDragging || undefined}
+								onDragStart={e => {
+									if (busy) {
+										e.preventDefault();
+										return;
+									}
+									e.dataTransfer.effectAllowed = "move";
+									e.dataTransfer.setData("text/plain", id);
+									setDragTile({ kind, id });
+									setDropSlot(null);
+								}}
+								onDragOver={e => {
+									if (dragTile?.kind !== kind) return;
 									e.preventDefault();
-									return;
-								}
-								e.dataTransfer.effectAllowed = "move";
-								e.dataTransfer.setData("text/plain", id);
-								setDragTile({ kind, id });
-								setDropSlot(null);
-							}}
-							onDragOver={e => {
-								if (dragTile?.kind !== kind) return;
-								e.preventDefault();
-								e.dataTransfer.dropEffect = "move";
-								if (dragTile.id === id) {
-									setDropSlot(prev => (prev ? null : prev));
-									return;
-								}
-								const rect = e.currentTarget.getBoundingClientRect();
-								const side: "before" | "after" = e.clientX < rect.left + rect.width / 2 ? "before" : "after";
-								// Ignore no-op slots directly adjacent to the dragged item.
-								const isNoOp =
-									(side === "before" && idx === draggingIdx + 1) ||
-									(side === "after" && idx === draggingIdx - 1);
-								if (isNoOp) {
-									setDropSlot(prev => (prev ? null : prev));
-									return;
-								}
-								setDropSlot(prev =>
-									prev?.kind === kind && prev.id === id && prev.side === side ? prev : { kind, id, side },
-								);
-							}}
-							onDrop={e => {
-								e.preventDefault();
-								e.stopPropagation();
-								finalizeDrop();
-							}}
-							onDragEnd={clearDrag}
-							onKeyDown={e => {
-								if (busy) return;
-								if (e.key === "ArrowLeft" && idx > 0) {
+									e.dataTransfer.dropEffect = "move";
+									if (dragTile.id === id) {
+										setDropSlot(prev => (prev ? null : prev));
+										return;
+									}
+									const rect = e.currentTarget.getBoundingClientRect();
+									const side: "before" | "after" = e.clientX < rect.left + rect.width / 2 ? "before" : "after";
+									const isNoOp =
+										(side === "before" && idx === draggingIdx + 1) ||
+										(side === "after" && idx === draggingIdx - 1);
+									if (isNoOp) {
+										setDropSlot(prev => (prev ? null : prev));
+										return;
+									}
+									setDropSlot(prev =>
+										prev?.kind === kind && prev.id === id && prev.side === side ? prev : { kind, id, side },
+									);
+								}}
+								onDrop={e => {
 									e.preventDefault();
-									void moveProviderOrder(kind, orderedIds, idx, -1);
-								} else if (e.key === "ArrowRight" && idx < orderedIds.length - 1) {
-									e.preventDefault();
-									void moveProviderOrder(kind, orderedIds, idx, 1);
-								}
-							}}
-						>
-							<Icon name="draggable" width={12} height={12} className="gui-media-order-grip" />
-							<span className="gui-media-order-idx">{idx + 1}.</span>
-							<span>{entry.label}</span>
-						</span>
-					);
-				})}
+									e.stopPropagation();
+									finalizeDrop();
+								}}
+								onDragEnd={clearDrag}
+								onKeyDown={e => {
+									if (busy) return;
+									if (e.key === "ArrowLeft" && idx > 0) {
+										e.preventDefault();
+										void moveProviderOrder(kind, orderedIds, idx, -1);
+									} else if (e.key === "ArrowRight" && idx < orderedIds.length - 1) {
+										e.preventDefault();
+										void moveProviderOrder(kind, orderedIds, idx, 1);
+									}
+								}}
+							>
+								<Icon name="draggable" width={12} height={12} className="gui-media-order-grip" />
+								<span
+									className={`gui-media-order-dot${entry.configured ? " gui-media-order-dot--on" : ""}`}
+									aria-hidden="true"
+								/>
+								<span className="gui-media-order-idx">{idx + 1}.</span>
+								<span>{entry.label}</span>
+							</span>
+						);
+					})}
+				</div>
 			</div>
 		);
 	};
 
-	const imageOrderBar = renderOrderBar("image", orderedImageIds, imageById, t("settings.imageGenerationProviders"));
-	const videoOrderBar = renderOrderBar("video", orderedVideoIds, videoById, t("settings.mediaVideoFallbackOrder"));
+	const showImageOrder = filter !== "video" && orderedImageIds.length >= 2;
+	const showVideoOrder = filter !== "image" && orderedVideoIds.length >= 2;
 
 	return (
 		<>
@@ -919,7 +994,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 								/>
 								<span>{t("settings.imageGenerationProviders")}</span>
 								<strong>
-									{imageReadyCount}/{imageProviders.length}
+									{imageReadyCount}/{imageEntries.length}
 								</strong>
 							</span>
 							<span className="gui-media-banner-pill">
@@ -929,7 +1004,7 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 								/>
 								<span>{t("settings.videoGenerationProviders")}</span>
 								<strong>
-									{videoReadyCount}/{videoProviders.length}
+									{videoReadyCount}/{videoEntries.length}
 								</strong>
 							</span>
 						</div>
@@ -970,47 +1045,34 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 				</div>
 			</div>
 
-			<MediaProviderGroup
-				title={t("settings.imageGenerationProviders")}
-				providers={imageProviders}
-				empty={t("settings.noImageProvidersAvailable")}
-				headerExtra={imageOrderBar}
-				modelOverrides={imageModels}
-				onModelSave={(id, nextModel) => void saveModelOverride("image", id, nextModel)}
-				onDeleteCustom={id => void deleteCustomProvider(id)}
-				{...rowProps}
-			/>
-			<MediaProviderGroup
-				title={t("settings.videoGenerationProviders")}
-				providers={videoProviders}
-				empty={t("settings.noVideoProvidersAvailable")}
-				note={t("settings.videoGenNote")}
-				headerExtra={videoOrderBar}
-				modelOverrides={videoModels}
-				onModelSave={(id, nextModel) => void saveModelOverride("video", id, nextModel)}
-				onDeleteCustom={id => void deleteCustomProvider(id)}
-				{...rowProps}
-			/>
+			<div className="gui-media-toolbar">
+				<Segmented<MediaFilter>
+					ariaLabel={t("settings.mediaProviderType")}
+					value={filter}
+					options={filterOptions}
+					onChange={setFilter}
+				/>
+				<Button
+					size="sm"
+					leadingIcon={addOpen ? "close-line" : "add-line"}
+					aria-expanded={addOpen}
+					onClick={() => {
+						setAddOpen(open => !open);
+						setFormError(null);
+					}}
+				>
+					{addOpen ? t("settings.mediaCustomProvidersCollapse") : t("settings.mediaCustomProvidersAdd")}
+				</Button>
+			</div>
 
-			<div className="gui-media-custom-card">
-				<div className="gui-media-custom-head">
-					<div>
-						<div className="gui-media-custom-title">{t("settings.mediaCustomProviders")}</div>
-						<div className="gui-media-provider-desc">{t("settings.mediaCustomProvidersDesc")}</div>
+			<Reveal open={addOpen}>
+				<Card className="gui-media-custom-card" padding="none">
+					<div className="gui-media-custom-head">
+						<div>
+							<div className="gui-media-custom-title">{t("settings.mediaCustomProviders")}</div>
+							<div className="gui-media-provider-desc">{t("settings.mediaCustomProvidersDesc")}</div>
+						</div>
 					</div>
-					<button
-						type="button"
-						className="gui-btn"
-						aria-expanded={addOpen}
-						onClick={() => {
-							setAddOpen(open => !open);
-							setFormError(null);
-						}}
-					>
-						{addOpen ? t("settings.mediaCustomProvidersCollapse") : t("settings.mediaCustomProvidersAdd")}
-					</button>
-				</div>
-				<Reveal open={addOpen}>
 					<div className="gui-media-custom-grid">
 						<label className="gui-media-custom-field">
 							<span className="gui-media-custom-label">{t("settings.mediaProviderIdRequired")}</span>
@@ -1057,14 +1119,14 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 						<label className="gui-media-custom-field">
 							<span className="gui-media-custom-label-row">
 								<span className="gui-media-custom-label">{t("settings.mediaModelListComma")}</span>
-								<button
-									type="button"
-									className="gui-media-discover-btn"
+								<Button
+									variant="ghost"
+									size="xs"
 									disabled={busy || discovering || !draftBaseUrl.trim()}
 									onClick={() => void fetchCustomModels()}
 								>
-									{discovering ? "获取中…" : "自动获取"}
-								</button>
+									{discovering ? t("settings.mediaDiscoveringModels") : t("settings.mediaAutoDiscoverModels")}
+								</Button>
 							</span>
 							<input
 								type="text"
@@ -1105,17 +1167,115 @@ export default function MediaSettingsPage({ rpc }: SlotProps): ReactNode {
 					</div>
 					{formError && <div className="gui-media-custom-error">{formError}</div>}
 					<div className="gui-media-custom-actions">
-						<button
-							type="button"
-							className="gui-btn gui-btn-approve"
+						<Button size="sm" onClick={() => setAddOpen(false)}>
+							{t("settings.cancel")}
+						</Button>
+						<Button
+							variant="primary"
+							size="sm"
 							disabled={busy || !draftId.trim() || !draftBaseUrl.trim()}
 							onClick={() => void addCustomProvider()}
 						>
 							{t("general.save")}
-						</button>
+						</Button>
 					</div>
-				</Reveal>
+				</Card>
+			</Reveal>
+
+			<div className="gui-media-group" data-media-group="active">
+				<div className="gui-media-group-head">
+					<span className="gui-media-group-title">{t("settings.mediaReady")}</span>
+					<span className="gui-media-group-count">{activeProviders.length}</span>
+				</div>
+				{activeProviders.length === 0 ? (
+					<div className="gui-media-empty">{t("settings.mediaEmptyHint")}</div>
+				) : (
+					<div className="gui-media-list">
+						{activeProviders.map(provider => (
+							<MediaProviderItem
+								key={provider.id}
+								provider={provider}
+								mode="active"
+								apiKey={apiKeys[provider.id] ?? ""}
+								onApiKeyChange={v => setApiKeys(prev => ({ ...prev, [provider.id]: v }))}
+								onSave={() => void importKey(provider.id)}
+								onRemove={() => void removeCredential(provider.id)}
+								onDeleteCustom={
+									provider.source === "custom" ? () => void deleteCustomProvider(provider.id) : undefined
+								}
+								onLogin={() => void login(provider.id)}
+								imageModelOverride={imageModels[provider.id] ?? ""}
+								videoModelOverride={videoModels[provider.id] ?? ""}
+								onImageModelSave={nextModel => void saveModelOverride("image", provider.id, nextModel)}
+								onVideoModelSave={nextModel => void saveModelOverride("video", provider.id, nextModel)}
+								busy={busy}
+								pendingLogin={pendingLogins.includes(provider.id)}
+							/>
+						))}
+					</div>
+				)}
 			</div>
+
+			{(showImageOrder || showVideoOrder) && (
+				<Card variant="subtle" padding="none" className="gui-media-routing-card">
+					<div className="gui-media-routing-head">
+						<span className="gui-media-routing-title">{t("settings.mediaFallbackOrder")}</span>
+						<span className="gui-media-routing-hint">{t("settings.mediaFallbackHint")}</span>
+					</div>
+					<div className="gui-media-routing-rows">
+						{showImageOrder &&
+							renderOrderRow(
+								"image",
+								t("settings.mediaImageGeneration"),
+								orderedImageIds,
+								imageById,
+								t("settings.imageGenerationProviders"),
+							)}
+						{showVideoOrder &&
+							renderOrderRow(
+								"video",
+								t("settings.mediaVideoGeneration"),
+								orderedVideoIds,
+								videoById,
+								t("settings.mediaVideoFallbackOrder"),
+							)}
+					</div>
+				</Card>
+			)}
+
+			{catalogProviders.length > 0 && (
+				<div className="gui-media-group" data-media-group="catalog">
+					<div className="gui-media-group-head">
+						<span className="gui-media-group-title">{t("settings.mediaMoreProviders")}</span>
+						<span className="gui-media-group-count">{catalogProviders.length}</span>
+					</div>
+					<Card padding="none" className="gui-media-catalog-card">
+						{catalogProviders.map(provider => (
+							<MediaProviderItem
+								key={provider.id}
+								provider={provider}
+								mode="catalog"
+								apiKey={apiKeys[provider.id] ?? ""}
+								onApiKeyChange={v => setApiKeys(prev => ({ ...prev, [provider.id]: v }))}
+								onSave={() => void importKey(provider.id)}
+								onRemove={() => void removeCredential(provider.id)}
+								onDeleteCustom={
+									provider.source === "custom" ? () => void deleteCustomProvider(provider.id) : undefined
+								}
+								onLogin={() => void login(provider.id)}
+								imageModelOverride={imageModels[provider.id] ?? ""}
+								videoModelOverride={videoModels[provider.id] ?? ""}
+								onImageModelSave={nextModel => void saveModelOverride("image", provider.id, nextModel)}
+								onVideoModelSave={nextModel => void saveModelOverride("video", provider.id, nextModel)}
+								busy={busy}
+								pendingLogin={pendingLogins.includes(provider.id)}
+							/>
+						))}
+					</Card>
+				</div>
+			)}
+
+			<p className="gui-media-group-note">{t("settings.videoGenNote")}</p>
 		</>
 	);
 }

@@ -30,7 +30,7 @@ import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { ImChannelsManager } from "@musepi/client-ui-connection/src/client/ImChannelsManager";
-import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { Button, MenuPopup } from "@musepi/client-ui-primitives/client";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import { Check, ChevronLeft, ChevronRight, List, Map as MapIcon, MoreHorizontal, Plus, Radio } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -599,66 +599,64 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 					<p className="gui-settings-row-desc" role="alert">
 						{t("settings.botTeamNotFound")}
 					</p>
-					<button
-						type="button"
-						className="gui-btn gui-btn--small"
+					<Button
+						size="xs"
 						data-bot-team-back=""
+						leadingIcon={<ChevronLeft size={14} />}
 						onClick={() => setSelectedId(null)}
 					>
-						<ChevronLeft size={15} aria-hidden="true" />
 						{t("settings.botTeamBack")}
-					</button>
+					</Button>
 				</div>
 			);
 		}
 		return (
 			<div className="gui-bot-team-detail" data-bot-team-detail={selected.id}>
 				<div className="gui-bot-team-detail-bar">
-					<button
-						type="button"
-						className="gui-btn gui-btn--small gui-bot-team-back"
+					<Button
+						size="xs"
+						className="gui-bot-team-back"
 						data-bot-team-back=""
+						leadingIcon={<ChevronLeft size={14} />}
 						onClick={() => setSelectedId(null)}
 					>
-						<ChevronLeft size={15} aria-hidden="true" />
 						{t("settings.botTeamBack")}
-					</button>
+					</Button>
 					<div className="gui-bot-team-detail-actions">
 						{selected.main !== true ? (
-							<button
-								type="button"
-								className="gui-btn gui-btn--small"
+							<Button
+								size="xs"
 								data-bot-team-set-main=""
 								disabled={busy}
 								onClick={() => void applyMain(selected.id)}
 							>
 								{t("agents.botsSetMain")}
-							</button>
+							</Button>
 						) : null}
 						{onOpenSession ? (
-							<button
-								type="button"
-								className="gui-btn gui-btn--small gui-btn--primary gui-bot-team-open-chat"
+							<Button
+								variant="primary"
+								size="xs"
+								className="gui-bot-team-open-chat"
 								data-bot-settings-open-chat=""
 								disabled={busy}
 								onClick={() => void openChat(selected)}
 							>
 								{t("settings.botOpenChat")}
-							</button>
+							</Button>
 						) : null}
-						<button
-							type="button"
-							className="gui-btn gui-btn--small gui-bot-team-more"
+						<Button
+							size="icon"
+							className="gui-bot-team-more"
 							data-bot-team-more=""
 							aria-label={t("settings.botMoreActions")}
 							title={t("settings.botMoreActions")}
 							aria-haspopup="menu"
 							aria-expanded={menuAnchor !== null}
 							disabled={busy}
+							leadingIcon={<MoreHorizontal size={15} />}
 							onClick={event => setMenuAnchor(current => (current ? null : event.currentTarget))}
-						>
-							<MoreHorizontal size={16} aria-hidden="true" />
-						</button>
+						/>
 					</div>
 				</div>
 				<div className="gui-bot-team-detail-body">
@@ -696,14 +694,9 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 								{t("settings.botsLoadFailed")}
 								{loadError ? ` (${loadError})` : ""}
 							</span>
-							<button
-								type="button"
-								className="gui-btn gui-btn--small"
-								data-bot-team-retry=""
-								onClick={reloadRoster}
-							>
+							<Button size="xs" data-bot-team-retry="" onClick={reloadRoster}>
 								{t("settings.botTeamRetry")}
-							</button>
+							</Button>
 						</div>
 					) : null}
 
@@ -713,16 +706,16 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 								<Plus size={18} />
 							</span>
 							<p className="gui-settings-row-desc gui-bot-team-state-desc">{t("settings.botsEmptyHint")}</p>
-							<button
-								type="button"
-								className="gui-btn gui-btn--primary gui-btn--small"
+							<Button
+								variant="primary"
+								size="xs"
 								data-bot-team-new=""
 								disabled={!rpc}
+								leadingIcon={<Plus size={13} />}
 								onClick={openCreate}
 							>
-								<Plus size={14} aria-hidden="true" />
 								{t("settings.botTeamNewBot")}
-							</button>
+							</Button>
 						</div>
 					) : null}
 
@@ -737,15 +730,15 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 									<span className="gui-bot-team-section-title">{t("settings.botTeamMainTitle")}</span>
 									<span className="gui-bot-team-main-hint">{t("settings.botTeamMainHint")}</span>
 									{nonMain.length > 0 ? (
-										<button
-											type="button"
-											className="gui-btn gui-btn--small gui-bot-team-change-main"
+										<Button
+											size="xs"
+											className="gui-bot-team-change-main"
 											data-bot-team-change-main=""
 											disabled={busy || !rpc}
 											onClick={() => setReplacingMain(true)}
 										>
 											{t("settings.botTeamChangeMain")}
-										</button>
+										</Button>
 									) : null}
 								</div>
 								<div className="gui-bot-team-chips">
@@ -806,16 +799,17 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 											className="gui-seg--compact"
 										/>
 									</div>
-									<button
-										type="button"
-										className="gui-btn gui-btn--primary gui-btn--small gui-bot-team-new"
+									<Button
+										variant="primary"
+										size="xs"
+										className="gui-bot-team-new"
 										data-bot-team-new=""
 										disabled={!rpc}
+										leadingIcon={<Plus size={13} />}
 										onClick={openCreate}
 									>
-										<Plus size={14} aria-hidden="true" />
 										{t("settings.botTeamNewBot")}
-									</button>
+									</Button>
 								</div>
 							</div>
 
