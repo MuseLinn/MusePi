@@ -1206,7 +1206,7 @@ export function ImChannelsManager({
 		return (
 			<Reveal open={open} className="gui-im-reveal">
 				{shown.length > 0 ? (
-					<div className="gui-im-pairing-card">
+					<div className="gui-im-pairing-card gui-edge-glow">
 						<div className="gui-im-pairing-head">
 							<Icon name="shield-keyhole" className="h-3.5 w-3.5 text-[var(--color-accent)]" />
 							<span>{t("settings.imPairingTitle")}</span>
@@ -1375,7 +1375,7 @@ export function ImChannelsManager({
 							})()
 						: null}
 
-					<div className="gui-im-card">
+					<div className="gui-im-card gui-edge-glow">
 						<div className="gui-im-row gui-im-row--inline">
 							<span className="gui-im-row-label">{t("settings.imAccountLabel")}</span>
 							<div className="gui-im-row-control">
@@ -1498,7 +1498,7 @@ export function ImChannelsManager({
 					</Reveal>
 
 					<Reveal open={basePlatform === "wechat" && channel.state === "waiting_scan" && Boolean(qrUrl)}>
-						<div className="gui-im-card">{renderWechatQrBlock(channel)}</div>
+						<div className="gui-im-card gui-edge-glow">{renderWechatQrBlock(channel)}</div>
 					</Reveal>
 
 					<Reveal open={Boolean(actionError)} className="gui-im-reveal">
@@ -1516,7 +1516,7 @@ export function ImChannelsManager({
 						{(pairedIds.length > 0 ? pairedIds : lastPairedIdsRef.current).length > 0 ? (
 							<section className="gui-im-section">
 								<h3 className="gui-im-section-title">{t("settings.imPairedAccounts")}</h3>
-								<div className="gui-im-card">
+								<div className="gui-im-card gui-edge-glow">
 									{(pairedIds.length > 0 ? pairedIds : lastPairedIdsRef.current).map(senderId => {
 										const displayName = pairedNames[senderId]?.trim();
 										return (
@@ -1552,7 +1552,7 @@ export function ImChannelsManager({
 
 					{fields.length > 0 ? (
 						<Disclosure
-							className="gui-im-card gui-im-disclosure-card"
+							className="gui-im-card gui-edge-glow gui-im-disclosure-card"
 							summary={t("settings.imUpdateCredentials")}
 						>
 							<div className="gui-im-disclosure-body">
@@ -1588,7 +1588,7 @@ export function ImChannelsManager({
 						</Disclosure>
 					) : null}
 
-					<div className="gui-im-card">
+					<div className="gui-im-card gui-edge-glow">
 						<button
 							type="button"
 							className="gui-im-danger-row"
@@ -1679,7 +1679,7 @@ export function ImChannelsManager({
 						</div>
 					</div>
 
-					<div className="gui-im-card">
+					<div className="gui-im-card gui-edge-glow">
 						<div className="gui-im-row">
 							<span className="gui-im-row-label">{t("settings.imAccountLabel")}</span>
 							<div className="gui-im-row-control">
@@ -1912,7 +1912,10 @@ export function ImChannelsManager({
 					</div>
 
 					{isWechat && optionalFields.length > 0 ? (
-						<Disclosure className="gui-im-card gui-im-disclosure-card" summary={t("settings.imAdvancedOptions")}>
+						<Disclosure
+							className="gui-im-card gui-edge-glow gui-im-disclosure-card"
+							summary={t("settings.imAdvancedOptions")}
+						>
 							<div className="gui-im-disclosure-body">
 								{optionalFields.map(field => (
 									<div key={field.key} className="gui-im-row">
@@ -2095,7 +2098,7 @@ export function ImChannelsManager({
 							{shownBoundChannels.length > 0 ? (
 								<section className="gui-im-section">
 									<h3 className="gui-im-section-title">{t("settings.imBoundToThisBot")}</h3>
-									<div className="gui-im-card">
+									<div className="gui-im-card gui-edge-glow">
 										{shownBoundChannels.map(c => renderBotAccountRow(c, true))}
 									</div>
 								</section>
@@ -2106,7 +2109,7 @@ export function ImChannelsManager({
 							{shownOtherChannels.length > 0 ? (
 								<section className="gui-im-section">
 									<h3 className="gui-im-section-title">{t("settings.imOtherAccounts")}</h3>
-									<div className="gui-im-card">
+									<div className="gui-im-card gui-edge-glow">
 										{shownOtherChannels.map(c => renderBotAccountRow(c, false))}
 									</div>
 								</section>
@@ -2118,7 +2121,9 @@ export function ImChannelsManager({
 						{shownActiveChannels.length > 0 ? (
 							<section className="gui-im-section">
 								<h3 className="gui-im-section-title">{t("settings.imAllAccountsSection")}</h3>
-								<div className="gui-im-card">{shownActiveChannels.map(c => renderGlobalAccountRow(c))}</div>
+								<div className="gui-im-card gui-edge-glow">
+									{shownActiveChannels.map(c => renderGlobalAccountRow(c))}
+								</div>
 							</section>
 						) : null}
 					</Reveal>
@@ -2140,7 +2145,7 @@ export function ImChannelsManager({
 							return (
 								<div
 									key={entry}
-									className="gui-im-platform-tile"
+									className="gui-im-platform-tile gui-edge-glow"
 									data-connected={added > 0 ? "true" : undefined}
 								>
 									<button type="button" className="gui-im-platform-main" onClick={onTileClick}>
@@ -2175,7 +2180,7 @@ export function ImChannelsManager({
 								return (
 									<div
 										key={c.kind}
-										className="gui-im-platform-tile"
+										className="gui-im-platform-tile gui-edge-glow"
 										data-connected={active ? "true" : undefined}
 									>
 										<button

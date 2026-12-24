@@ -6,7 +6,7 @@
  * EntryRow dispatch stay there; they import from this module.
  */
 
-import { FoldRegion, useFloatingMenu } from "@musepi/client-ui-primitives/client";
+import { ChannelBrandIcon, FoldRegion, useFloatingMenu } from "@musepi/client-ui-primitives/client";
 import type {
 	AssistantMessage,
 	ImageContent,
@@ -1200,7 +1200,7 @@ export function UserMsgContent({
 		<BotMessageMarker direction="received" peerId={botMessage.fromBotId} peerName={botMessage.fromName} host={host} />
 	) : null;
 	const imChannel = contexts.find(context => context.kind === "im-channel");
-	const imOriginLabel = imChannel
+	const imOrigin = imChannel
 		? (() => {
 				const names: Record<string, string> = {
 					feishu: t("settings.imPlatformFeishu"),
@@ -1221,13 +1221,23 @@ export function UserMsgContent({
 					imChannel.chatType === "group"
 						? t("transcript.imOriginGroup", { channel: channelName })
 						: t("transcript.imOriginDm", { channel: channelName });
-				return imChannel.chatType === "group" && imChannel.senderName ? `${base} · ${imChannel.senderName}` : base;
+				const fullLabel =
+					imChannel.chatType === "group" && imChannel.senderName ? `${base} · ${imChannel.senderName}` : base;
+				const shortLabel =
+					imChannel.chatType === "group" && imChannel.senderName ? imChannel.senderName : channelName;
+				return { fullLabel, shortLabel };
 			})()
 		: null;
 	const imOriginMarker =
-		imChannel && imOriginLabel ? (
-			<div className="tr-im-origin" data-channel={imChannel.channel}>
-				<span>{imOriginLabel}</span>
+		imChannel && imOrigin ? (
+			<div
+				className="tr-im-origin"
+				data-channel={imChannel.channel}
+				title={imOrigin.fullLabel}
+				aria-label={imOrigin.fullLabel}
+			>
+				<ChannelBrandIcon kind={imChannel.channel} size="xs" className="tr-im-origin-ico" />
+				<span className="tr-im-origin-text">{imOrigin.shortLabel}</span>
 			</div>
 		) : null;
 	// Recorded attachment references: what the composer resolved at send time.

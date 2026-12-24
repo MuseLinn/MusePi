@@ -6,12 +6,14 @@ import { Check as CheckIconData, Copy as CopyIconData } from "lucide";
 import {
 	ArrowDown,
 	GitFork,
+	Globe,
 	ImageDown,
 	MessageSquareQuote,
 	MoreHorizontal,
 	Pencil,
 	Plus,
 	RefreshCw,
+	Smartphone,
 	Undo2,
 	Volume2,
 } from "lucide-react";
@@ -1714,8 +1716,36 @@ function renderCustomMessage({
 			details !== null && typeof details === "object" && "from" in details && typeof details.from === "string"
 				? details.from
 				: t("settings.unnamedDevice");
+		const deviceKind =
+			details !== null &&
+			typeof details === "object" &&
+			"deviceKind" in details &&
+			typeof details.deviceKind === "string"
+				? details.deviceKind
+				: undefined;
+		const devicePlatform =
+			details !== null &&
+			typeof details === "object" &&
+			"devicePlatform" in details &&
+			typeof details.devicePlatform === "string"
+				? details.devicePlatform
+				: undefined;
+		const deviceHint = `${deviceKind ?? ""} ${devicePlatform ?? ""}`.toLowerCase();
+		const isMobileDevice = /(phone|mobile|tablet|ipad|android|ios|harmony|ohos)/.test(deviceHint);
+		const deviceOriginTitle = devicePlatform ? `${from} · ${devicePlatform}` : from;
 		return (
 			<Row kind="user" gutter={<span className="tr-badge">{from}</span>} title={timestamp}>
+				<div
+					className="tr-im-origin tr-device-origin"
+					data-device-origin={isMobileDevice ? "mobile" : "web"}
+					title={deviceOriginTitle}
+					aria-label={deviceOriginTitle}
+				>
+					<span className="tr-device-origin-ico" aria-hidden="true">
+						{isMobileDevice ? <Smartphone size={11} /> : <Globe size={11} />}
+					</span>
+					<span className="tr-im-origin-text">{from}</span>
+				</div>
 				<MsgContent content={content} onPreviewImage={onPreviewImage} />
 			</Row>
 		);

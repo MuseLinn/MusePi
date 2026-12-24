@@ -951,7 +951,7 @@ export function BotManagePane({
 	const computerSection = (
 		<section className="bm-section" data-bot-computer-entry="">
 			<div className="bm-section-label">{t("agents.botComputerSection")}</div>
-			<div className="bm-card">
+			<div className="bm-card gui-edge-glow">
 				<button
 					type="button"
 					className="bm-row"
@@ -979,7 +979,7 @@ export function BotManagePane({
 	const mcpSection = (
 		<section className="bm-section" data-bot-mcp="">
 			<div className="bm-section-label">{t("agents.botMcpSection")}</div>
-			<div className="bm-card">
+			<div className="bm-card gui-edge-glow">
 				{mcpEndpoint ? (
 					<div className="bm-row">
 						<span className="bm-row-label">{t("agents.botMcpEndpoint")}</span>
@@ -1068,7 +1068,7 @@ export function BotManagePane({
 	const webhookSection = (
 		<section className="bm-section" data-bot-webhook="">
 			<div className="bm-section-label">{t("agents.botWebhookSection")}</div>
-			<div className="bm-card">
+			<div className="bm-card gui-edge-glow">
 				{webhookBase ? (
 					<>
 						<div className="bm-row">
