@@ -68,6 +68,7 @@ const REASON_COPY: Record<ApprovalReasonCode, string> = {
 	"model-failed": "The approval model failed or did not finish its review.",
 	"invalid-response": "The approval model returned an invalid response.",
 	timeout: "The automatic review timed out.",
+	"unattended-expired": "The unattended approval request expired after waiting for a response.",
 	"stale-context": "The conversation changed during the review.",
 	"stale-evidence": "The action evidence changed during the review.",
 	cancelled: "The approval was cancelled.",

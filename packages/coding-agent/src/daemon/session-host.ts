@@ -600,6 +600,7 @@ import { collectReviewContext } from "../approval/context";
 import type { ApprovalLedger } from "../approval/ledger";
 import { copyFor } from "../approval/matrix";
 import { type ReviewDeps, reviewApproval } from "../approval/review";
+import type { ApprovalRunOrigin } from "../approval/types";
 import { botConnectorOffSet } from "../connectors/bot-filter";
 import type { ConnectorConnectOutcome } from "../connectors/connect-outcome";
 import { connectorIdFromServerName, connectorServerName } from "../connectors/types";
@@ -1359,6 +1360,8 @@ export interface LiveSession {
 	/** Un-sent composer draft (GUI reports via session.setDraft) — the
 	 *  daemon-side analogue of the TUI's editor-draft recap guard. */
 	editorDraft: boolean;
+	/** Active approval run origin for this session (defaults to interactive). */
+	approvalOrigin?: ApprovalRunOrigin;
 	/** GUI tool-approval gate (approval-select UI context + pending table). */
 	approvals: ApprovalBridge;
 	/** Parked MCP authorization cards, keyed by requestId. The live push is the
@@ -6530,6 +6533,7 @@ export class DaemonSessionHost {
 				}
 			},
 			{
+				origin: () => live.approvalOrigin ?? "interactive",
 				onSecretRequest: record => {
 					// The card carries name/purpose only; the value is typed in the
 					// GUI and sent straight to `secret.answer`, never through the tool.

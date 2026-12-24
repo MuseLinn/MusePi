@@ -1146,6 +1146,7 @@ export class DaemonServer {
 				get: sessionId => this.#host.get(sessionId),
 				allSessions: () => this.#host.allSessions(),
 				ledger: () => this.#host.approvalLedger(),
+				settings: () => this.#settingsForRpc(),
 			}),
 		);
 		this.#services.register(
@@ -8686,6 +8687,30 @@ export class DaemonServer {
 			}
 			case "approval.summary": {
 				return this.#services.get<ApprovalService>("approvals").summary((params ?? {}) as { sessionId: string });
+			}
+			case "approval.rules.list": {
+				return await this.#services.get<ApprovalService>("approvals").listRules();
+			}
+			case "approval.rules.set": {
+				return await this.#services
+					.get<ApprovalService>("approvals")
+					.setRule((params ?? {}) as { tool: string; policy: "allow" | "deny" | "prompt" });
+			}
+			case "approval.rules.remove": {
+				return await this.#services
+					.get<ApprovalService>("approvals")
+					.removeRule((params ?? {}) as { tool: string });
+			}
+			case "approval.rules.preview": {
+				return await this.#services.get<ApprovalService>("approvals").previewRule(
+					(params ?? {}) as {
+						tool: string;
+						tier?: "read" | "write" | "exec";
+						mode?: "always-ask" | "write" | "review" | "yolo";
+						disabledTools?: string[];
+						onceOnly?: boolean;
+					},
+				);
 			}
 			case "secret.status": {
 				return this.#services.get<SecretService>("secrets").status();

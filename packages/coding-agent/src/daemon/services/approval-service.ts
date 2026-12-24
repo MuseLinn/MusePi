@@ -1,6 +1,15 @@
 import type { OneTimeCodeAnswerParams } from "@musepi/pi-wire";
 import { notifyOneTimeCodeSaved } from "../../secrets/agent-runtime";
 import { getOneTimeCodeVault, normalizeOneTimeCode } from "../../secrets/one-time-code-vault";
+import {
+	type ApprovalMode,
+	type ApprovalPolicy,
+	normalizeApprovalPolicy,
+	previewApprovalPolicy,
+	type ResolvedApproval,
+	type ToolTier,
+} from "../../tools/approval";
+import { resolveApprovalMode, resolveApprovalPolicies } from "../../tools/approval-mode";
 import type { ApprovalBridge, PendingOneTimeCode } from "../approval-bridge";
 import type { DaemonService } from "./types";
 
@@ -35,6 +44,12 @@ export interface ApprovalLiveSession {
 	approvals: ApprovalBridge;
 }
 
+/** Minimal structural view of Settings needed by `approval.rules.*` RPCs. */
+export interface ApprovalRulesSettingsPort {
+	get(key: "tools.approval" | "tools.approvalMode"): unknown;
+	set(key: "tools.approval", value: Record<string, ApprovalPolicy>): Promise<void> | void;
+}
+
 export interface ApprovalServiceHostAccess {
 	get(sessionId: string): ApprovalLiveSession | undefined;
 	/** Every live session, for request-id-only answers (computer hand-off). */
@@ -44,6 +59,13 @@ export interface ApprovalServiceHostAccess {
 		list(limit?: number, sessionId?: string): unknown[];
 		countByOutcome(sessionId: string): Record<string, number>;
 	} | null;
+	/** 全局配置访问，用于 `approval.rules.*` 读写 `tools.approval` 与读取 `tools.approvalMode`。 */
+	settings?(): Promise<ApprovalRulesSettingsPort>;
+}
+
+export interface ApprovalRuleEntry {
+	tool: string;
+	policy: ApprovalPolicy;
 }
 
 export class ApprovalService implements DaemonService {
@@ -56,6 +78,10 @@ export class ApprovalService implements DaemonService {
 		"tool.alwaysAllow": "alwaysAllow",
 		"approval.audit": "audit",
 		"approval.summary": "summary",
+		"approval.rules.list": "listRules",
+		"approval.rules.set": "setRule",
+		"approval.rules.remove": "removeRule",
+		"approval.rules.preview": "previewRule",
 		"computer.handoffAnswer": "handoffAnswer",
 		"browser.handoffAnswer": "browserHandoffAnswer",
 		"credential.useAnswer": "credentialUseAnswer",
@@ -109,6 +135,12 @@ export class ApprovalService implements DaemonService {
 		const pendingRecord = live.approvals.pending.get(p.requestId);
 		const tool = p.tool ?? pendingRecord?.tool;
 		if (!tool) throw new Error(`Unknown approval request: ${p.requestId}`);
+		if (pendingRecord?.onceOnly) {
+			throw Object.assign(
+				new Error(`Tool "${tool}" requires one-time approval and cannot be allowed for the session`),
+				{ code: "approval/once-only" },
+			);
+		}
 		// Record the allowance BEFORE resolving, so the very next request for the
 		// same tool already passes without a card.
 		live.approvals.allowedTools.add(tool);
@@ -287,5 +319,118 @@ export class ApprovalService implements DaemonService {
 		const ledger = this.#deps.ledger?.();
 		if (!ledger) return { counts: {} };
 		return { counts: ledger.countByOutcome(p.sessionId) };
+	}
+
+	async #requireSettings(): Promise<ApprovalRulesSettingsPort> {
+		if (!this.#deps.settings) throw new Error("approval.rules: settings unavailable");
+		return await this.#deps.settings();
+	}
+
+	#normalizedRules(raw: Record<string, unknown>): Record<string, ApprovalPolicy> {
+		const out: Record<string, ApprovalPolicy> = {};
+		for (const [key, value] of Object.entries(raw)) {
+			const trimmed = key.trim();
+			const policy = normalizeApprovalPolicy(value);
+			if (trimmed && policy) out[trimmed] = policy;
+		}
+		return out;
+	}
+
+	#sortedEntries(rules: Record<string, ApprovalPolicy>): ApprovalRuleEntry[] {
+		return Object.entries(rules)
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([tool, policy]) => ({ tool, policy }));
+	}
+
+	/** RPC approval.rules.list：读取全局工具 Allow/Block/Prompt 规则与当前默认审批模式。 */
+	async listRules(): Promise<{
+		mode: ApprovalMode;
+		rules: Record<string, ApprovalPolicy>;
+		entries: ApprovalRuleEntry[];
+	}> {
+		const settings = await this.#requireSettings();
+		const mode = resolveApprovalMode(settings as never).mode;
+		const rules = this.#normalizedRules(resolveApprovalPolicies(settings as never));
+		return { mode, rules, entries: this.#sortedEntries(rules) };
+	}
+
+	/** RPC approval.rules.set：设置或更新某工具（或 policyKey）的全局审批策略。 */
+	async setRule(params: { tool: string; policy: ApprovalPolicy }): Promise<{
+		ok: true;
+		mode: ApprovalMode;
+		rules: Record<string, ApprovalPolicy>;
+		entries: ApprovalRuleEntry[];
+	}> {
+		const p = (params ?? {}) as { tool?: unknown; policy?: unknown };
+		const tool = typeof p.tool === "string" ? p.tool.trim() : "";
+		if (!tool) throw new Error("approval.rules.set: tool is required");
+		const policy = normalizeApprovalPolicy(p.policy);
+		if (!policy) throw new Error("approval.rules.set: policy must be 'allow', 'deny', or 'prompt'");
+		const settings = await this.#requireSettings();
+		const next = this.#normalizedRules(resolveApprovalPolicies(settings as never));
+		next[tool] = policy;
+		await settings.set("tools.approval", next);
+		const mode = resolveApprovalMode(settings as never).mode;
+		return { ok: true, mode, rules: next, entries: this.#sortedEntries(next) };
+	}
+
+	/** RPC approval.rules.remove：移除某工具的全局审批覆写规则，恢复按审批模式判定。 */
+	async removeRule(params: { tool: string }): Promise<{
+		ok: true;
+		removed: boolean;
+		mode: ApprovalMode;
+		rules: Record<string, ApprovalPolicy>;
+		entries: ApprovalRuleEntry[];
+	}> {
+		const p = (params ?? {}) as { tool?: unknown };
+		const tool = typeof p.tool === "string" ? p.tool.trim() : "";
+		if (!tool) throw new Error("approval.rules.remove: tool is required");
+		const settings = await this.#requireSettings();
+		const next = this.#normalizedRules(resolveApprovalPolicies(settings as never));
+		const removed = Object.hasOwn(next, tool);
+		if (removed) {
+			delete next[tool];
+			await settings.set("tools.approval", next);
+		}
+		const mode = resolveApprovalMode(settings as never).mode;
+		return { ok: true, removed, mode, rules: next, entries: this.#sortedEntries(next) };
+	}
+
+	/** RPC approval.rules.preview：按运行时同一判定引擎预览指定工具在给定模式/禁用表下的最终策略。 */
+	async previewRule(params: {
+		tool: string;
+		tier?: ToolTier;
+		mode?: ApprovalMode;
+		disabledTools?: string[];
+		onceOnly?: boolean;
+	}): Promise<{ tool: string; mode: ApprovalMode; resolved: ResolvedApproval }> {
+		const p = (params ?? {}) as {
+			tool?: unknown;
+			tier?: unknown;
+			mode?: unknown;
+			disabledTools?: unknown;
+			onceOnly?: unknown;
+		};
+		const tool = typeof p.tool === "string" ? p.tool.trim() : "";
+		if (!tool) throw new Error("approval.rules.preview: tool is required");
+		const settings = await this.#requireSettings();
+		const mode =
+			p.mode === "always-ask" || p.mode === "write" || p.mode === "review" || p.mode === "yolo"
+				? p.mode
+				: resolveApprovalMode(settings as never).mode;
+		const tier: ToolTier = p.tier === "read" || p.tier === "write" || p.tier === "exec" ? p.tier : "exec";
+		const disabledTools = Array.isArray(p.disabledTools)
+			? p.disabledTools.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+			: undefined;
+		const rules = this.#normalizedRules(resolveApprovalPolicies(settings as never));
+		const resolved = previewApprovalPolicy({
+			tool,
+			tier,
+			mode,
+			userConfig: rules,
+			...(disabledTools?.length ? { disabledTools } : {}),
+			...(p.onceOnly === true ? { onceOnly: true } : {}),
+		});
+		return { tool, mode, resolved };
 	}
 }
