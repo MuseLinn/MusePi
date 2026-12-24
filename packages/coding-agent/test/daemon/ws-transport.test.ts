@@ -215,8 +215,13 @@ describe("daemon WebSocket transport", () => {
 			expect(err.error.message).toContain("Unknown method");
 
 			// Ping keeps the connection alive (server answers with a pong).
+			// Skip any interleaved text notification frame (e.g. async daemon
+			// broadcast like channels.changed) emitted before the pong arrives.
 			ws.socket.write(maskClientFrame(OP_PING, "hi"));
-			const pong = await ws.nextFrame();
+			let pong = await ws.nextFrame();
+			for (let i = 0; i < 10 && pong.opcode === 1; i++) {
+				pong = await ws.nextFrame();
+			}
 			expect(pong.opcode).toBe(0xa);
 			expect(new TextDecoder().decode(pong.payload)).toBe("hi");
 

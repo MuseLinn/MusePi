@@ -92,7 +92,11 @@ describe("empty submit with queued messages", () => {
 		await ctx.editor.onSubmit?.("");
 
 		expect(abort).not.toHaveBeenCalled();
-		expect(prompt).toHaveBeenCalledWith("", { streamingBehavior: "steer", images: [image] });
+		expect(prompt).toHaveBeenCalledWith("", {
+			streamingBehavior: "steer",
+			images: [image],
+			displayContext: { kind: "client-surface", surface: "tui" },
+		});
 		expect(ctx.editor.pendingImages).toEqual([]);
 		expect(ctx.editor.pendingImageLinks).toEqual([]);
 		expect(updatePendingMessagesDisplay).toHaveBeenCalledTimes(1);
@@ -133,6 +137,10 @@ describe("empty submit with queued messages", () => {
 		await ctx.editor.onSubmit?.("");
 
 		expect(abort).not.toHaveBeenCalled();
-		expect(prompt).toHaveBeenCalledWith("", { streamingBehavior: "steer", images: [image] });
+		expect(prompt).toHaveBeenCalledWith("", {
+			streamingBehavior: "steer",
+			images: [image],
+			displayContext: { kind: "client-surface", surface: "tui" },
+		});
 	});
 });
