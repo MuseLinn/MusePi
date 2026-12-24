@@ -9,3 +9,6 @@ contact_links:
   - name: Skills Documentation
     url: https://github.com/MuseLinn/MusePi/blob/main/docs/skills.md
     about: How to create and use skills
+  - name: IM Channels & Bots
+    url: https://github.com/MuseLinn/MusePi/blob/main/docs/channels.md
+    about: Connect Feishu, WeChat, Telegram, Discord, Slack, and more
