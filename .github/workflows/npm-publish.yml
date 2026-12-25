@@ -30,20 +30,9 @@ name: npm Publish
 on:
   release:
     types: [published]
-  workflow_call:
-    inputs:
-      tag:
-        description: "Stable release tag to publish (e.g. v0.8.6)"
-        required: true
-        type: string
-      dry_run:
-        description: "Validate the tag and list what would publish, without publishing"
-        required: false
-        type: boolean
-        default: false
-    secrets:
-      NPM_TOKEN:
-        required: false
+  workflow_run:
+    workflows: ["GUI Desktop Release"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       tag:
@@ -60,7 +49,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: npm-publish-${{ github.event.release.tag_name || inputs.tag }}
+  group: npm-publish-${{ github.event.release.tag_name || github.event.workflow_run.head_branch || inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -71,7 +60,10 @@ jobs:
     # tags on manual dispatches).
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'workflow_call' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'v') &&
+       !contains(github.event.workflow_run.head_branch, '-')) ||
       (github.event.release.draft == false &&
        github.event.release.prerelease == false &&
        (startsWith(github.event.release.tag_name, 'v') ||
@@ -87,6 +79,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
+          WORKFLOW_RUN_TAG: ${{ github.event.workflow_run.head_branch }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
         shell: bash
@@ -95,9 +88,9 @@ jobs:
           if [ "$EVENT_NAME" = "release" ]; then
             tag="$RELEASE_TAG"
             dry_run=false
-          elif [ "$EVENT_NAME" = "workflow_call" ]; then
-            tag="$INPUT_TAG"
-            dry_run="${INPUT_DRY_RUN:-false}"
+          elif [ "$EVENT_NAME" = "workflow_run" ]; then
+            tag="$WORKFLOW_RUN_TAG"
+            dry_run=false
           else
             tag="$INPUT_TAG"
             dry_run="${INPUT_DRY_RUN:-true}"
@@ -211,12 +204,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+          if [ "${NPM_TRUSTED_PUBLISHING:-}" = "true" ]; then
+            echo "npm authentication: npm Trusted Publishing (GitHub OIDC)"
+          elif [ -n "${NODE_AUTH_TOKEN:-}" ]; then
             echo "npm authentication: NPM_TOKEN secret"
             printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' > "$RUNNER_TEMP/.npmrc"
             echo "NPM_CONFIG_USERCONFIG=$RUNNER_TEMP/.npmrc" >> "$GITHUB_ENV"
-          elif [ "${NPM_TRUSTED_PUBLISHING:-}" = "true" ]; then
-            echo "npm authentication: npm Trusted Publishing (GitHub OIDC)"
           else
             echo "::error::No npm authentication is configured. Add the repository secret NPM_TOKEN (a granular npm token with publish access to @musepi and musepi-memory-musemem), or configure npm Trusted Publishing for every published package (workflow npm-publish.yml, no environment) and set the repository variable NPM_TRUSTED_PUBLISHING=true. See docs/extensions-dev.md."
             exit 1
