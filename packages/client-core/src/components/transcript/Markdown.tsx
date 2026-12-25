@@ -2049,6 +2049,9 @@ export const Markdown = memo(function Markdown({
 	// scroll position are never rebuilt.
 	const widenLabel = t("general.widenTable");
 	const resetWideLabel = t("general.resetTableWidth");
+	const viewCardsLabel = t("general.tableViewCards");
+	const viewGridLabel = t("general.tableViewGrid");
+	const viewModeLabel = t("general.tableViewMode");
 	const blockLabels = useMemo<MarkdownBlockLabels>(
 		() => ({
 			close: t("settings.close"),
@@ -2060,12 +2063,16 @@ export const Markdown = memo(function Markdown({
 			moreFormats: t("general.tableFormats"),
 			resetWidth: resetWideLabel,
 			widen: widenLabel,
+			viewCards: viewCardsLabel,
+			viewGrid: viewGridLabel,
+			viewMode: viewModeLabel,
+			formatRows: count => t("general.tableRows", { count }),
 			wrapLines: t("settings.wrapLines"),
 			zoomIn: t("settings.zoomIn"),
 			zoomOut: t("settings.zoomOut"),
 			renderingDiagram: t("settings.renderingDiagram"),
 		}),
-		[widenLabel, resetWideLabel],
+		[widenLabel, resetWideLabel, viewCardsLabel, viewGridLabel, viewModeLabel],
 	);
 	useEffect(() => () => inkFeatherRef.current?.clear(), []);
 	useLayoutEffect(() => {

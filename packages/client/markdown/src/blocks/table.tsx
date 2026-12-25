@@ -44,6 +44,62 @@ function closeOtherMenus(keep: () => void): void {
 const WIDE_TABLES_KEY = "musepi-gui-wide-tables";
 const WIDE_TABLES_LIMIT = 200;
 
+/** Explicit per-table view mode overrides (`"grid"` | `"cards"`). */
+type TableViewMode = "grid" | "cards";
+const VIEW_MODES_KEY = "musepi-gui-table-view-modes";
+const VIEW_MODES_LIMIT = 200;
+
+function loadTableViewModes(): Map<string, TableViewMode> {
+	if (typeof window === "undefined") return new Map();
+	try {
+		const parsed: unknown = JSON.parse(window.localStorage.getItem(VIEW_MODES_KEY) ?? "[]");
+		if (!Array.isArray(parsed)) return new Map();
+		const map = new Map<string, TableViewMode>();
+		for (const entry of parsed.slice(-VIEW_MODES_LIMIT)) {
+			if (
+				Array.isArray(entry) &&
+				entry.length === 2 &&
+				typeof entry[0] === "string" &&
+				(entry[1] === "grid" || entry[1] === "cards")
+			) {
+				map.set(entry[0], entry[1]);
+			}
+		}
+		return map;
+	} catch {
+		return new Map();
+	}
+}
+
+function saveTableViewModes(modes: Map<string, TableViewMode>): void {
+	if (typeof window === "undefined") return;
+	const overflow = modes.size - VIEW_MODES_LIMIT;
+	if (overflow > 0) {
+		const iterator = modes.keys();
+		for (let i = 0; i < overflow; i++) modes.delete(iterator.next().value as string);
+	}
+	try {
+		if (modes.size === 0) window.localStorage.removeItem(VIEW_MODES_KEY);
+		else window.localStorage.setItem(VIEW_MODES_KEY, JSON.stringify(Array.from(modes.entries())));
+	} catch {
+		// storage quota / private mode — best effort
+	}
+}
+
+function defaultViewMode(hash: string, table: MarkdownTablePayload): TableViewMode {
+	const saved = loadTableViewModes().get(hash);
+	if (saved) return saved;
+	if (
+		typeof window !== "undefined" &&
+		window.matchMedia?.("(max-width: 520px)").matches === true &&
+		table.header.length >= 2 &&
+		table.rows.length > 0
+	) {
+		return "cards";
+	}
+	return "grid";
+}
+
 function loadWideTables(): Set<string> {
 	if (typeof window === "undefined") return new Set();
 	try {
@@ -204,6 +260,7 @@ function TableBlock({
 	motionDisabled,
 }: MarkdownBlockProps & { table: MarkdownTablePayload }): ReactNode {
 	const [wide, setWide] = useState(() => loadWideTables().has(hash));
+	const [viewMode, setViewMode] = useState<TableViewMode>(() => defaultViewMode(hash, table));
 	const [menu, setMenu] = useState<null | "formats">(null);
 	const [copied, setCopied] = useState(false);
 	const [selection, setSelection] = useState<{ anchor: Point; active: Point } | null>(null);
@@ -237,6 +294,27 @@ function TableBlock({
 
 	const rowCount = table.rows.length + 1;
 	const columnCount = table.header.length;
+	const canSwitchView = table.rows.length > 0 && table.header.length >= 2;
+	const effectiveViewMode: TableViewMode = canSwitchView ? viewMode : "grid";
+
+	const switchViewMode = useCallback(
+		(next: TableViewMode) => {
+			setViewMode(next);
+			const modes = loadTableViewModes();
+			modes.delete(hash);
+			modes.set(hash, next);
+			saveTableViewModes(modes);
+			if (next === "cards") {
+				setSelection(null);
+				setDragging(false);
+				setSelecting(false);
+				const published = publishedRef.current;
+				publishedRef.current = null;
+				if (published) publishTableRegionEvent(published, null);
+			}
+		},
+		[hash],
+	);
 
 	const selected = useMemo(
 		() => (selection ? selectRange(selection.anchor, selection.active, rowCount, columnCount) : null),
@@ -517,91 +595,145 @@ function TableBlock({
 	return (
 		<div
 			ref={rootRef}
-			className={`tr-table${wide ? " tr-table--wide" : ""}${selecting ? " tr-table--selecting" : ""}`}
+			className={`tr-table${wide && effectiveViewMode === "grid" ? " tr-table--wide" : ""}${effectiveViewMode === "cards" ? " tr-table--cards" : ""}${selecting ? " tr-table--selecting" : ""}`}
 			data-table-hash={hash}
+			data-view-mode={effectiveViewMode}
 		>
-			<div className="tr-table-bar">
-				<button
-					type="button"
-					className="tr-code-btn tr-table-btn"
-					aria-pressed={wide}
-					aria-label={wide ? labels.resetWidth : labels.widen}
-					title={wide ? labels.resetWidth : labels.widen}
-					onClick={() => setWide(value => !value)}
-				>
-					<MorphIcon icon={wide ? FoldHorizontal : UnfoldHorizontal} size={14} spring="snappy" />
-				</button>
-				<button
-					type="button"
-					className="tr-code-btn tr-table-btn"
-					aria-label={labels.copy}
-					title={copied ? labels.copied : labels.copy}
-					onClick={() => copy("markdown")}
-				>
-					<MorphIcon icon={copied ? Check : Copy} size={14} spring="snappy" />
-				</button>
-				<button
-					type="button"
-					className="tr-code-btn tr-table-btn"
-					aria-label={labels.download}
-					title={labels.download}
-					onClick={() => download("csv")}
-				>
-					<MorphIcon icon={Download} size={14} strokeWidth={1.8} spring="snappy" />
-				</button>
-				<span className="tr-table-split">
-					<button
-						ref={menuButtonRef}
-						type="button"
-						className="tr-code-btn tr-table-btn tr-table-caret"
-						aria-haspopup="menu"
-						aria-expanded={menu !== null}
-						aria-controls={menu !== null ? menuId : undefined}
-						aria-label={labels.moreFormats}
-						title={labels.moreFormats}
-						onClick={() => setMenu(value => (value === null ? "formats" : null))}
-					>
-						<MorphIcon icon={Ellipsis} size={14} strokeWidth={1.8} spring="snappy" />
-					</button>
-					{menu !== null && (
-						<span ref={menuRef} id={menuId} className="tr-table-menu" role="menu">
-							<span className="tr-table-menu-label" role="presentation">
-								{labels.copy}
-							</span>
-							<MenuItem onSelect={() => copy("csv")}>CSV</MenuItem>
-							<MenuItem onSelect={() => copy("tsv")}>TSV</MenuItem>
-							<MenuItem onSelect={() => copy("markdown")}>Markdown</MenuItem>
-							<span className="tr-table-menu-sep" role="separator" />
-							<span className="tr-table-menu-label" role="presentation">
-								{labels.download}
-							</span>
-							<MenuItem onSelect={() => download("csv")}>CSV</MenuItem>
-							<MenuItem onSelect={() => download("markdown")}>Markdown</MenuItem>
+			<div className="tr-table-head">
+				{canSwitchView ? (
+					<div className="tr-table-view-switch" role="tablist" aria-label={labels.viewMode ?? "Table view"}>
+						<button
+							type="button"
+							role="tab"
+							className="tr-table-view-tab"
+							aria-selected={effectiveViewMode === "cards"}
+							onClick={() => switchViewMode("cards")}
+						>
+							{labels.viewCards ?? "Cards"}
+						</button>
+						<button
+							type="button"
+							role="tab"
+							className="tr-table-view-tab"
+							aria-selected={effectiveViewMode === "grid"}
+							onClick={() => switchViewMode("grid")}
+						>
+							{labels.viewGrid ?? "Grid"}
+						</button>
+					</div>
+				) : (
+					<span />
+				)}
+				<div className="tr-table-meta">
+					{table.rows.length > 0 && (
+						<span className="tr-table-count">
+							{labels.formatRows ? labels.formatRows(table.rows.length) : `${table.rows.length} rows`}
 						</span>
 					)}
-				</span>
-				<button
-					type="button"
-					className="tr-code-btn tr-table-btn"
-					aria-label={labels.expand}
-					title={labels.expand}
-					onClick={expand}
-				>
-					<MorphIcon icon={Maximize2} size={14} strokeWidth={1.8} spring="snappy" />
-				</button>
+					<div className="tr-table-bar">
+						{effectiveViewMode === "grid" && (
+							<button
+								type="button"
+								className="tr-code-btn tr-table-btn"
+								aria-pressed={wide}
+								aria-label={wide ? labels.resetWidth : labels.widen}
+								title={wide ? labels.resetWidth : labels.widen}
+								onClick={() => setWide(value => !value)}
+							>
+								<MorphIcon icon={wide ? FoldHorizontal : UnfoldHorizontal} size={14} spring="snappy" />
+							</button>
+						)}
+						<button
+							type="button"
+							className="tr-code-btn tr-table-btn"
+							aria-label={labels.copy}
+							title={copied ? labels.copied : labels.copy}
+							onClick={() => copy("markdown")}
+						>
+							<MorphIcon icon={copied ? Check : Copy} size={14} spring="snappy" />
+						</button>
+						<button
+							type="button"
+							className="tr-code-btn tr-table-btn"
+							aria-label={labels.download}
+							title={labels.download}
+							onClick={() => download("csv")}
+						>
+							<MorphIcon icon={Download} size={14} strokeWidth={1.8} spring="snappy" />
+						</button>
+						<span className="tr-table-split">
+							<button
+								ref={menuButtonRef}
+								type="button"
+								className="tr-code-btn tr-table-btn tr-table-caret"
+								aria-haspopup="menu"
+								aria-expanded={menu !== null}
+								aria-controls={menu !== null ? menuId : undefined}
+								aria-label={labels.moreFormats}
+								title={labels.moreFormats}
+								onClick={() => setMenu(value => (value === null ? "formats" : null))}
+							>
+								<MorphIcon icon={Ellipsis} size={14} strokeWidth={1.8} spring="snappy" />
+							</button>
+							{menu !== null && (
+								<span ref={menuRef} id={menuId} className="tr-table-menu" role="menu">
+									<span className="tr-table-menu-label" role="presentation">
+										{labels.copy}
+									</span>
+									<MenuItem onSelect={() => copy("csv")}>CSV</MenuItem>
+									<MenuItem onSelect={() => copy("tsv")}>TSV</MenuItem>
+									<MenuItem onSelect={() => copy("markdown")}>Markdown</MenuItem>
+									<span className="tr-table-menu-sep" role="separator" />
+									<span className="tr-table-menu-label" role="presentation">
+										{labels.download}
+									</span>
+									<MenuItem onSelect={() => download("csv")}>CSV</MenuItem>
+									<MenuItem onSelect={() => download("markdown")}>Markdown</MenuItem>
+								</span>
+							)}
+						</span>
+						<button
+							type="button"
+							className="tr-code-btn tr-table-btn"
+							aria-label={labels.expand}
+							title={labels.expand}
+							onClick={expand}
+						>
+							<MorphIcon icon={Maximize2} size={14} strokeWidth={1.8} spring="snappy" />
+						</button>
+					</div>
+				</div>
 			</div>
-			<div className="tr-table-scroll">
-				<table ref={tableRef} onPointerDown={onPointerDown} onKeyDown={onTableKeyDown}>
-					<thead>
-						<tr>{table.header.map((payload, column) => cell(payload, 0, column, true))}</tr>
-					</thead>
-					<tbody>
-						{table.rows.map((row, index) => (
-							<tr key={index}>{row.map((payload, column) => cell(payload, index + 1, column, false))}</tr>
-						))}
-					</tbody>
-				</table>
-			</div>
+			{effectiveViewMode === "cards" ? (
+				<div className="tr-table-cards" role="list">
+					{table.rows.map((row, rowIndex) => (
+						<article key={rowIndex} className="tr-table-card" role="listitem">
+							{table.header.map((headerCell, column) => (
+								<div key={column} className="tr-table-card-row">
+									<span className="tr-table-card-key" dangerouslySetInnerHTML={{ __html: headerCell.html }} />
+									<span
+										className="tr-table-card-val"
+										dangerouslySetInnerHTML={{ __html: row[column]?.html ?? "" }}
+									/>
+								</div>
+							))}
+						</article>
+					))}
+				</div>
+			) : (
+				<div className="tr-table-scroll">
+					<table ref={tableRef} onPointerDown={onPointerDown} onKeyDown={onTableKeyDown}>
+						<thead>
+							<tr>{table.header.map((payload, column) => cell(payload, 0, column, true))}</tr>
+						</thead>
+						<tbody>
+							{table.rows.map((row, index) => (
+								<tr key={index}>{row.map((payload, column) => cell(payload, index + 1, column, false))}</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			)}
 			{/* Announced on copy: a renamed focused button is announced unevenly
 			 *  across screen readers, a status region is the reliable channel. */}
 			<span className="tr-table-status" role="status" aria-live="polite">
@@ -613,7 +745,9 @@ function TableBlock({
 						payload={table}
 						labels={labels}
 						hash={hash}
-						origin={() => tableRef.current?.getBoundingClientRect() ?? null}
+						origin={() =>
+							tableRef.current?.getBoundingClientRect() ?? rootRef.current?.getBoundingClientRect() ?? null
+						}
 						fly={fly}
 						motionDisabled={motionDisabled}
 						onClose={() => setDialog(false)}

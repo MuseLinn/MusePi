@@ -208,6 +208,67 @@ describe("Composer draft sending", () => {
 		expect(pickers).toHaveLength(2);
 		expect(pickers.every(input => input.type === "file")).toBe(true);
 	});
+
+	it("collapses a wide mobile/foldable composer at rest and shows both mic and send when focused", async () => {
+		const originalWidth = window.innerWidth;
+		Object.defineProperty(window, "innerWidth", { configurable: true, value: 940 });
+		vi.spyOn(window, "matchMedia").mockImplementation(
+			(query: string) =>
+				({
+					matches: query === "(hover: none)",
+					media: query,
+					addEventListener: vi.fn(),
+					removeEventListener: vi.fn(),
+				}) as unknown as MediaQueryList,
+		);
+		try {
+			const client = liveClient();
+			client.applyFrameForTest({
+				t: "state",
+				state: {
+					...STATE,
+					model: { id: "model-1", name: "Model One", provider: "test", contextWindow: null },
+					thinkingLevel: "high",
+				},
+			});
+			await renderComposer(client);
+			const inner = document.querySelector<HTMLElement>(".sh-composer-inner");
+			expect(inner?.dataset.layout).toBe("wide");
+			expect(inner?.dataset.collapsible).toBe("true");
+			expect(inner?.dataset.expanded).toBe("false");
+			expect(document.querySelector(".sh-composer-mic")).not.toBeNull();
+			expect(document.querySelector(".sh-composer-send")).toBeNull();
+
+			await act(async () => document.querySelector<HTMLButtonElement>(".sh-suggest-chip")?.click());
+			// Picking a suggestion focuses the editor so the user can keep typing.
+			expect(inner?.dataset.expanded).toBe("true");
+			expect(document.querySelector(".sh-composer-mic")).not.toBeNull();
+			expect(document.querySelector(".sh-composer-send")).not.toBeNull();
+			expect(document.querySelector(".sh-composer-actions")).not.toBeNull();
+			const draft = composerDoc();
+			expect(draft.length).toBeGreaterThan(0);
+
+			await act(async () => {
+				const modelBtn = document.querySelector<HTMLButtonElement>(".sh-mt-seg");
+				const pd = new Event("pointerdown", { bubbles: true, cancelable: true });
+				modelBtn?.dispatchEvent(pd);
+				expect(pd.defaultPrevented).toBe(true);
+			});
+
+			await act(async () => composerView().contentDOM.blur());
+			expect(inner?.dataset.expanded).toBe("false");
+			expect(composerDoc()).toBe(draft);
+			expect(document.querySelector(".sh-composer-mic")).toBeNull();
+			expect(document.querySelector(".sh-composer-send")).not.toBeNull();
+
+			await act(async () => focusComposer());
+			expect(inner?.dataset.expanded).toBe("true");
+			expect(document.querySelector(".sh-composer-mic")).not.toBeNull();
+			expect(document.querySelector(".sh-composer-send")).not.toBeNull();
+		} finally {
+			Object.defineProperty(window, "innerWidth", { configurable: true, value: originalWidth });
+		}
+	});
 });
 
 describe("Composer revert restore", () => {

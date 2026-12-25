@@ -2253,23 +2253,138 @@ button.tr-display-context-source:hover {
 	background: color-mix(in oklab, var(--color-text) 3.5%, transparent);
 }
 
-/* Table toolbar: the same icon buttons as a fenced code block's head — 26px
- * ghost targets, 14px glyphs, hover + `:focus-visible` reveal (never
- * `:focus-within`: a pointer press must not summon them), permanently visible
- * on coarse pointers. They float in the table's top-right corner instead of
- * taking a header row: a table has no header chrome to host them, and a
- * dedicated bar would push every table down by its own height.
- *
- * The floating bar sits on a translucent surface, because the corner it
- * covers is a header CELL — bare glyphs over `项 / 结果` read as stray text. */
+/* Table container: framed header holding the `Cards | Grid` view switch on
+ * the left and the row count + inline action bar on the right. Keeping the
+ * toolbar inside `.tr-table-head` prevents glyphs from floating over header
+ * cell text and lets the Cards view share the exact same outer chrome. */
 .tr-table {
 	position: relative;
-	margin: 8px 0;
+	width: 100%;
+	margin: 10px 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-raised);
+}
+
+.tr-table-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 36px;
+	padding: 6px 10px;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
+	border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
+}
+
+.tr-table-view-switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px;
+	border: 1px solid color-mix(in oklab, var(--border) 50%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+}
+
+.tr-table-view-tab {
+	border: 0;
+	border-radius: var(--radius-full);
+	padding: 3px 10px;
+	background: transparent;
+	color: var(--fg-muted);
+	font-size: 11.5px;
+	font-weight: 500;
+	line-height: 1.3;
+	font-family: inherit;
+	cursor: pointer;
+	transition:
+		background 140ms ease-out,
+		color 140ms ease-out;
+}
+
+.tr-table-view-tab:hover {
+	color: var(--fg);
+}
+
+.tr-table-view-tab[aria-selected="true"] {
+	background: var(--color-surface-raised);
+	color: var(--fg);
+	box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+
+.tr-table-view-tab:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -1px;
+}
+
+.tr-table-meta {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-left: auto;
+	min-width: 0;
+}
+
+.tr-table-count {
+	font-size: 11.5px;
+	color: var(--fg-faint);
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
 }
 
 .tr-table-scroll {
 	overflow-x: auto;
 	scrollbar-width: thin;
+	border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+}
+
+.tr-table-scroll > table {
+	margin: 0;
+	border: none;
+	border-radius: 0;
+	background: transparent;
+}
+
+.tr-table-cards {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px;
+}
+
+.tr-table-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 12px;
+	border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 2.5%, transparent);
+}
+
+.tr-table-card-row {
+	display: grid;
+	grid-template-columns: minmax(76px, 30%) minmax(0, 1fr);
+	gap: 10px;
+	align-items: baseline;
+	font-size: var(--tr-font-size, 13.5px);
+	line-height: 1.45;
+}
+
+.tr-table-card-key {
+	color: var(--color-text-muted);
+	font-size: 12px;
+	font-weight: 500;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.tr-table-card-val {
+	color: var(--fg);
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 /* Copy announcement. Visually hidden but still in the accessibility tree:
@@ -2288,20 +2403,11 @@ button.tr-display-context-source:hover {
 }
 
 .tr-table-bar {
-	position: absolute;
-	top: 3px;
-	right: 3px;
+	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 2px;
-	padding: 1px;
-	border-radius: var(--radius);
-	background: color-mix(in oklab, var(--bg-raised) 82%, transparent);
-	box-shadow: 0 1px 6px rgb(0 0 0 / 8%);
-	backdrop-filter: blur(8px);
-	-webkit-backdrop-filter: blur(8px);
-	opacity: 0;
-	pointer-events: none;
+	opacity: 0.68;
 	transition: opacity 120ms ease-out;
 	z-index: 2;
 }
@@ -2310,7 +2416,6 @@ button.tr-display-context-source:hover {
 .tr-table-bar:has(.tr-table-btn:focus-visible),
 .tr-table-bar:has(.tr-table-menu) {
 	opacity: 1;
-	pointer-events: auto;
 }
 
 /* Keyboard reveal. `.tr-math` / `.tr-mermaid-block` / `.tr-table` are plain
@@ -2322,7 +2427,6 @@ button.tr-display-context-source:hover {
 .tr-mermaid-block:has(.tr-mermaid-bar button:focus-visible) .tr-mermaid-bar,
 .tr-table:has(.tr-table-bar button:focus-visible) .tr-table-bar {
 	opacity: 1;
-	pointer-events: auto;
 }
 
 @media (hover: none), (pointer: coarse) {
@@ -2331,6 +2435,9 @@ button.tr-display-context-source:hover {
 	.tr-table-bar {
 		opacity: 1;
 		pointer-events: auto;
+	}
+	.tr-table-view-tab {
+		padding: 5px 12px;
 	}
 }
 

@@ -1734,37 +1734,48 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	justify-content: flex-end;
 }
 
-.sh-composer-inner[data-layout="compact"][data-expanded="false"] {
+.sh-composer-inner[data-collapsible="true"][data-expanded="false"] {
 	grid-template-areas: "leading editor end";
 	align-items: center;
 	align-content: center;
 	gap: 6px;
 	padding: 6px 10px;
-	border-radius: 999px;
+	border-radius: var(--radius-2xl);
+}
+
+.sh-composer-inner[data-layout="compact"][data-expanded="false"] {
+	border-radius: var(--radius-full);
 }
 
 /* Keep any auxiliary non-pill children (voice banners, tips, etc.) spanning
  * full width so they never push the single-line capsule controls off-center,
  * mirroring desktop .gui-composer-frame--pill. */
-.sh-composer-inner[data-layout="compact"][data-expanded="false"]
+.sh-composer-inner[data-collapsible="true"][data-expanded="false"]
 	> :not(.sh-composer-editor):not(.sh-composer-leading):not(.sh-composer-end):not(.gui-composer-frost):not(
 		.gui-composer-snow-canvas
 	):not(.gui-pet-stage) {
 	grid-column: 1 / -1;
 }
 
-.sh-composer-inner[data-layout="compact"][data-expanded="false"] .sh-composer-editor {
+.sh-composer-inner[data-collapsible="true"][data-expanded="false"] .sh-composer-editor {
 	align-self: center;
 }
 
-.sh-composer-inner[data-layout="compact"][data-expanded="false"] .sh-composer-input,
-.sh-composer-inner[data-layout="compact"][data-expanded="false"] .musepi-composer-editor .cm-content {
+.sh-composer-inner[data-collapsible="true"][data-expanded="false"] .sh-composer-input,
+.sh-composer-inner[data-collapsible="true"][data-expanded="false"] .musepi-composer-editor .cm-content {
 	min-height: 32px;
 	padding: 6px 2px;
 	line-height: 20px;
+	white-space: nowrap;
+	overflow: hidden;
 }
 
-.sh-composer-inner[data-layout="compact"][data-expanded="false"] .musepi-composer-editor__placeholder {
+.sh-composer-inner[data-collapsible="true"][data-expanded="false"] .musepi-composer-editor .cm-line {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.sh-composer-inner[data-collapsible="true"][data-expanded="false"] .musepi-composer-editor__placeholder {
 	display: flex;
 	align-items: center;
 	min-height: 32px;
@@ -1775,8 +1786,33 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	overflow: hidden;
 }
 
-.sh-composer-inner[data-layout="compact"][data-expanded="false"] .sh-composer-actions {
+.sh-composer-inner[data-collapsible="true"][data-expanded="false"] .sh-composer-actions {
 	display: none;
+}
+
+@keyframes sh-composer-actions-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.sh-composer-inner[data-collapsible="true"][data-expanded="true"] .sh-composer-actions {
+	animation: sh-composer-actions-in 180ms var(--spring) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-composer-inner[data-collapsible="true"][data-expanded="true"] .sh-composer-actions {
+		animation: none;
+	}
+}
+
+.gui-motion-off .sh-composer-inner[data-collapsible="true"][data-expanded="true"] .sh-composer-actions {
+	animation: none;
 }
 
 .sh-composer-inner:focus-within {

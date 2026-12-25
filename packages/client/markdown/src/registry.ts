@@ -53,6 +53,10 @@ export interface MarkdownBlockLabels {
 	readonly wrapLines: string;
 	readonly zoomIn: string;
 	readonly zoomOut: string;
+	readonly viewCards?: string;
+	readonly viewGrid?: string;
+	readonly viewMode?: string;
+	formatRows?(count: number): string;
 }
 
 export interface MarkdownBlockProps {

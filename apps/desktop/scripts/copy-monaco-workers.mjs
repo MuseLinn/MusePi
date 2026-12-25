@@ -45,4 +45,9 @@ for (const [prefix, name] of Object.entries(workers)) {
 	if (!file) throw new Error(`monaco worker ${prefix} not found in ${assets}`);
 	copyFileSync(join(assets, file), join(outDir, name));
 }
-console.log(`monaco: ${Object.keys(workers).length} workers copied from ${assets}`);
+const editorMainCss = join(root, "min", "vs", "editor", "editor.main.css");
+if (!existsSync(editorMainCss)) {
+	throw new Error(`monaco stylesheet not found at ${editorMainCss}`);
+}
+copyFileSync(editorMainCss, join(outDir, "editor.main.css"));
+console.log(`monaco: ${Object.keys(workers).length} workers + editor.main.css copied from ${assets}`);

@@ -1081,8 +1081,10 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		!uploadingFiles &&
 		voice.kind === "idle" &&
 		(text.trim().length > 0 || pending.length > 0 || files.length > 0 || uiRequest?.kind === "editor");
+	const mobileSurface = isMobileSurface();
+	const collapsible = layout === "compact" || mobileSurface;
 	const expanded =
-		layout !== "compact" ||
+		!collapsible ||
 		engaged ||
 		attachOpen ||
 		modelSheetOpen ||
@@ -1624,6 +1626,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 			<div
 				className="sh-composer-inner"
 				data-layout={layout}
+				data-collapsible={collapsible ? "true" : undefined}
 				data-expanded={expanded}
 				data-season={seasonal.enabled ? seasonal.activeSeason : undefined}
 			>
@@ -1708,6 +1711,9 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 						<button
 							type="button"
 							className="sh-btn sh-attach-btn"
+							onPointerDown={event => {
+								if (collapsible) event.preventDefault();
+							}}
 							onClick={() => setAttachOpen(true)}
 							title={t("general.attachments")}
 							aria-label={t("general.attachments")}
@@ -1721,6 +1727,9 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 						<button
 							type="button"
 							className={`sh-btn sh-attach-btn${ttsSnap.autoRead ? " sh-tts-toggle--on" : ""}`}
+							onPointerDown={event => {
+								if (collapsible) event.preventDefault();
+							}}
 							onClick={() => tts.toggleAutoRead()}
 							aria-pressed={ttsSnap.autoRead}
 							title={t("settings.voiceOutputAutoRead")}
@@ -1736,7 +1745,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 									type="button"
 									className="sh-mt-seg"
 									onPointerDown={event => {
-										if (layout === "compact") event.preventDefault();
+										if (collapsible) event.preventDefault();
 									}}
 									onClick={() => {
 										setModelSheetOpen(true);
@@ -1753,7 +1762,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 								type="button"
 								className="sh-mt-seg"
 								onPointerDown={event => {
-									if (layout === "compact") event.preventDefault();
+									if (collapsible) event.preventDefault();
 								}}
 								onClick={() => {
 									setModelSheetOpen(true);
@@ -1788,7 +1797,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 						voice.kind === "idle" &&
 						!busy &&
 						!sending &&
-						(layout !== "compact" || (!canSend && files.length === 0)) && (
+						(!collapsible || (expanded && layout !== "compact") || (!canSend && files.length === 0)) && (
 							<button
 								type="button"
 								className="sh-btn sh-attach-btn sh-composer-mic"
@@ -1832,7 +1841,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 								<Square size={12} />
 							</button>
 						)
-					) : layout !== "compact" || canSend || sending || files.length > 0 ? (
+					) : !collapsible || (expanded && layout !== "compact") || canSend || sending || files.length > 0 ? (
 						<button
 							type="button"
 							ref={sendMorphRef}

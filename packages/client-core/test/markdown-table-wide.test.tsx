@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, beforeEach, describe, expect, it, vi } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -19,6 +19,7 @@ afterAll(() => {
 
 beforeEach(() => {
 	window.localStorage.clear();
+	vi.restoreAllMocks();
 });
 
 const TABLE_A = "| a | b |\n|---|---|\n| 1 | 2 |";
@@ -375,5 +376,77 @@ describe("table region selection", () => {
 		});
 		expect(table.querySelectorAll(".tr-table-cell--selected")).toHaveLength(0);
 		await unmount({ container, root });
+	});
+});
+
+describe("table Cards / Grid view switcher", () => {
+	const tabButtons = (table: HTMLElement): { cards: HTMLButtonElement; grid: HTMLButtonElement } => {
+		const tabs = Array.from(table.querySelectorAll<HTMLButtonElement>('.tr-table-view-switch [role="tab"]'));
+		expect(tabs).toHaveLength(2);
+		return { cards: tabs[0]!, grid: tabs[1]! };
+	};
+
+	it("switches between Grid and Cards, isolates per table, and persists across remount", async () => {
+		const first = await mount(`${TABLE_A}\n\n${TABLE_B}`);
+		const [tableA, tableB] = tables(first.container);
+		expect(tableA?.dataset.viewMode).toBe("grid");
+		expect(tableB?.dataset.viewMode).toBe("grid");
+
+		await act(async () => tabButtons(tableA!).cards.click());
+		expect(tableA?.dataset.viewMode).toBe("cards");
+		expect(tableA?.classList.contains("tr-table--cards")).toBe(true);
+		expect(tabButtons(tableA!).cards.getAttribute("aria-selected")).toBe("true");
+		expect(tableA?.querySelectorAll(".tr-table-card")).toHaveLength(1);
+		expect(tableA?.querySelector(".tr-table-bar button[aria-pressed]")).toBeNull();
+		expect(tableB?.dataset.viewMode).toBe("grid");
+		expect(tableB?.querySelector(".tr-table-bar button[aria-pressed]")).not.toBeNull();
+		await unmount(first);
+
+		const second = await mount(`${TABLE_A}\n\n${TABLE_B}`);
+		const [remountA, remountB] = tables(second.container);
+		expect(remountA?.dataset.viewMode).toBe("cards");
+		expect(remountB?.dataset.viewMode).toBe("grid");
+		await act(async () => tabButtons(remountA!).grid.click());
+		expect(remountA?.dataset.viewMode).toBe("grid");
+		await unmount(second);
+	});
+
+	it("defaults to Cards on narrow viewports with >=2 columns and keeps copy/expand working", async () => {
+		const originalClipboard = navigator.clipboard;
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+		vi.spyOn(window, "matchMedia").mockImplementation(
+			(query: string) =>
+				({
+					matches: query.includes("520px"),
+					media: query,
+					addEventListener: vi.fn(),
+					removeEventListener: vi.fn(),
+				}) as unknown as MediaQueryList,
+		);
+		try {
+			const { container, root } = await mount(TABLE_A);
+			const table = tables(container)[0]!;
+			expect(table.dataset.viewMode).toBe("cards");
+			expect(table.querySelectorAll(".tr-table-card-row")).toHaveLength(2);
+			expect(table.querySelector(".tr-table-count")?.textContent).toContain("1");
+
+			const copyBtn = table.querySelector<HTMLButtonElement>(
+				`.tr-table-bar button[aria-label="${t("settings.copy")}"]`,
+			);
+			expect(copyBtn).not.toBeNull();
+			await act(async () => copyBtn?.click());
+			expect(writeText).toHaveBeenCalledTimes(1);
+
+			const expandBtn = table.querySelector<HTMLButtonElement>(
+				`.tr-table-bar button[aria-label="${t("general.tableExpand")}"]`,
+			);
+			expect(expandBtn).not.toBeNull();
+			await act(async () => expandBtn?.click());
+			expect(document.querySelector("dialog.tr-table-expand")).not.toBeNull();
+			await unmount({ container, root });
+		} finally {
+			Object.defineProperty(navigator, "clipboard", { configurable: true, value: originalClipboard });
+		}
 	});
 });

@@ -2,10 +2,37 @@ import type * as Monaco from "monaco-editor";
 import { createMonacoWorker } from "./monaco-workers";
 
 let monacoPromise: Promise<typeof Monaco> | null = null;
+let monacoStylesLoaded = false;
+
+/**
+ * Packaged desktop builds strip Monaco's ESM CSS imports out of `index.html`
+ * and copy `editor.main.css` beside the workers. Vite dev (`port === "5173"`)
+ * keeps the ESM CSS imports inline.
+ */
+function ensureMonacoStyles(): void {
+	if (monacoStylesLoaded || typeof document === "undefined" || typeof window === "undefined") return;
+	if (window.location.port === "5173") {
+		monacoStylesLoaded = true;
+		return;
+	}
+	const href = new URL("monaco-workers/editor.main.css", window.location.href).href;
+	const existing = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).some(
+		link => link.getAttribute("href") === "./monaco-workers/editor.main.css" || link.href === href,
+	);
+	if (!existing) {
+		const link = document.createElement("link");
+		link.rel = "stylesheet";
+		link.href = "./monaco-workers/editor.main.css";
+		link.dataset.musepiMonacoCss = "1";
+		document.head.appendChild(link);
+	}
+	monacoStylesLoaded = true;
+}
 
 /** Load Monaco once for every editor surface and install the shared workers. */
 export function loadMonaco(): Promise<typeof Monaco> {
 	if (monacoPromise) return monacoPromise;
+	ensureMonacoStyles();
 	globalThis.MonacoEnvironment = {
 		...globalThis.MonacoEnvironment,
 		getWorker: createMonacoWorker,

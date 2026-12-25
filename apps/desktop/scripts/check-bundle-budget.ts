@@ -82,10 +82,15 @@ if (fs.existsSync(indexHtmlPath)) {
 					`Cold-boot stylesheet ${cssMatch[1]} contains lazy KaTeX CSS (load dist/katex/katex.min.css on demand)`,
 				);
 			}
-			const MAX_ENTRY_CSS_BYTES = 2.1 * 1024 * 1024;
+			if (entryCss.includes(".monaco-editor .view-lines")) {
+				errors.push(
+					`Cold-boot stylesheet ${cssMatch[1]} contains lazy Monaco CSS (load dist/monaco-workers/editor.main.css on demand)`,
+				);
+			}
+			const MAX_ENTRY_CSS_BYTES = 2.0 * 1024 * 1024;
 			if (entryCss.length > MAX_ENTRY_CSS_BYTES) {
 				errors.push(
-					`Cold-boot stylesheet ${cssMatch[1]} is ${(entryCss.length / 1024 / 1024).toFixed(2)} MB (> 2.10 MB cap)`,
+					`Cold-boot stylesheet ${cssMatch[1]} is ${(entryCss.length / 1024 / 1024).toFixed(2)} MB (> 2.00 MB cap)`,
 				);
 			}
 		}
@@ -101,6 +106,10 @@ if (fs.existsSync(indexHtmlPath)) {
 	const crepeCssPath = path.join(distDir, "crepe", "crepe.css");
 	if (!fs.existsSync(crepeCssPath)) {
 		errors.push("Missing lazy Crepe stylesheet at dist/crepe/crepe.css (run build:fix)");
+	}
+	const monacoCssPath = path.join(distDir, "monaco-workers", "editor.main.css");
+	if (!fs.existsSync(monacoCssPath)) {
+		errors.push("Missing lazy Monaco stylesheet at dist/monaco-workers/editor.main.css (run build:monaco)");
 	}
 }
 
