@@ -3,6 +3,13 @@
 Generated from `packages/coding-agent/CHANGELOG.musepi.md` (latest 10 releases) by `bun run gen:recent-changelog`.
 Full history: https://muselinn.github.io/MusePi/changelog.html
 
+## [0.8.6] - 2026-12-25
+
+### 修复
+
+- **Bot 会话归属持久化与防泄漏，修复 npm 发布插件编译冲突，正式版更新日志按正式版区间汇总**：将 Bot/群聊的 `kind` 与 `owner` 写入会话 JSONL 头并在重建缓存后从身份指针与工作目录自动恢复（含冷启动激活自愈），杜绝会话泄漏为工作台隐式项目或误触发重复开场白，并补充 Bot 开场白防复读指令提示；修复 `npm-publish` 打包 `@musepi/pi-coding-agent` 时的 `TS5055` 声明文件覆写冲突；正式版发布页、OTA 摘要与软件内「新功能」面板自动汇总上一个正式版以来的全部测试版变更（去重并保留最新措辞），测试版继续保持增量展示。
+  - EN: Persist Bot/group session ownership in JSONL headers with cold-activation recovery, fix npm publish `TS5055` plugin build collision, and roll up stable release notes & in-app changelogs across preceding betas: write `kind`/`owner` into JSONL session headers, recover legacy sessions from bot/group identity pointers and workspaces (including cold activation self-healing) to prevent Workbench implicit-project leaks and duplicate opening greetings, and add anti-echo guidance to `botOpeningKickoff()`; run `build:plugins` prior to declaration emission and skip rebuilding inside `bun pm pack` via `MUSEPI_PUBLISH_PACK=1` to eliminate `TS5055`; and roll up preceding `-beta.N` sections into stable release notes, OTA summaries, contributor base tags, and startup What's New while keeping betas incremental.
+
 ## [0.8.5] - 2026-12-24
 
 ### 修复
@@ -187,19 +194,3 @@ Full history: https://muselinn.github.io/MusePi/changelog.html
 
 - **Windows 安装包冒烟与 beta.3 回归修复**：合入 PR #64（`fix/windows-installer-smoke-and-ci`），修复 Windows 安装器冒烟、桌面/客户端回归测试、文档配对与安装锁文件约束。
   - EN: Windows installer smoke and beta.3 regression fixes: merged PR #64 (`fix/windows-installer-smoke-and-ci`), fixing the Windows installer smoke test, desktop/client regression tests, docs pairing, and install lockfile pins.
-
-## [0.8.3-beta.3] - 2026-12-22
-
-### 新功能
-
-- **例行任务增强**：新增频道消息与邮件事件触发器，支持关键词与正则表达式过滤，完善触发条件编辑与校验。
-  - EN: Routine task enhancements: added channel-message and email event triggers with keyword and regular-expression filtering, and improved trigger-condition editing and validation.
-- **桌面伙伴升级**：内置伙伴扩展至 25 款造型，新增「拼豆（Bead）」像素绘制模式，并将造型与装饰偏好同步至输入框与预览区域；优化多宠舞台的窗口缩放避让、柔和落位叠叠乐与投掷互动物理效果。
-  - EN: Desktop companion upgrade: built-in companions now offer 25 looks and a new Bead (拼豆) pixel paint mode, and look and decoration preferences sync to the composer and preview areas; the multi-pet stage better avoids resized windows, with softer landing stacks and improved throw-interaction physics.
-- **Office 与文件预览**：将 Office 文档预览与编辑拆分为独立内置插件 `file-viewer-office`（支持 Word、Excel、PowerPoint），并支持对话内联图片直接在右侧文件标签页打开与区域批注。
-  - EN: Office and file preview: Office document preview and editing moved into the standalone built-in plugin `file-viewer-office` (Word, Excel, PowerPoint), and inline images in a conversation can open directly in a file tab on the right with region annotation.
-
-### 改进
-
-- **界面与交互打磨**：精简 Web 与移动端顶栏为分组面板菜单，支持折叠屏与平板视口自适应双栏布局；补齐界面与内置插件的中英文词条，修复多处样式与键盘可访问性问题。
-  - EN: UI and interaction polish: simplified the Web and mobile top bar into a grouped panel menu with an adaptive two-column layout for foldable and tablet viewports; completed Chinese and English strings for the UI and built-in plugins, and fixed several styling and keyboard-accessibility issues.
