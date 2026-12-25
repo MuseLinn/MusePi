@@ -324,6 +324,15 @@ export function tunnelPreview(input: {
 	return parts.join(" ");
 }
 
+/** Explicit copyable command for installing MusePi into an isolated remote prefix. */
+export function remoteInstallCommand(options?: { installDir?: string; version?: string }): string {
+	const installDir = options?.installDir?.trim() || "$HOME/.musepi/bin";
+	const version = options?.version?.trim();
+	const pkg = version ? `@musepi/coding-agent@${version}` : "@musepi/coding-agent";
+	const quoted = `'${pkg.replace(/'/g, "'\\''")}'`;
+	return `mkdir -p "${installDir}" && npm install --prefix "${installDir}" --no-save ${quoted}`;
+}
+
 /**
  * The one host catalog both surfaces read.
  *

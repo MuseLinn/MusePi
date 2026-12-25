@@ -971,3 +971,221 @@ describe("connection manager remote container", () => {
 		expect(added[0].container).toBe("musepi-dev");
 	});
 });
+
+describe("P0 SSH bootstrap UI and reverse forwards", () => {
+	const openSshForm = async (): Promise<HTMLElement> => {
+		const host = render();
+		const add = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(button =>
+			(button.textContent ?? "").includes(t("settings.addInstance")),
+		);
+		await act(async () => add?.click());
+		await chooseTransport(host, "ssh");
+		return host;
+	};
+
+	test("shows WSL guidance when probing a remote Windows PowerShell host", async () => {
+		(globalThis as { musepiShell?: unknown }).musepiShell = {
+			probeRemoteCapabilities: async () => ({
+				ok: false,
+				reason: "windows-shell",
+				error: "Remote default shell is Windows PowerShell/CMD",
+			}),
+		};
+		try {
+			const host = await openSshForm();
+			const hostInput = Array.from(host.querySelectorAll<HTMLInputElement>(".gui-conn-form input.gui-input")).find(
+				input => input.placeholder === t("settings.connectionSshHostPlaceholder"),
+			);
+			expect(hostInput !== undefined).toBe(true);
+			setInput(hostInput!, "rog");
+			await act(async () => {
+				await Bun.sleep(450);
+			});
+			expect(host.textContent).toContain(t("settings.connectionSshWindowsShell"));
+		} finally {
+			delete (globalThis as { musepiShell?: unknown }).musepiShell;
+		}
+	});
+
+	test("starts an installed-but-stopped remote musepi daemon with one click", async () => {
+		const startedCalls: Array<{ destination: string; remotePort: number; musepiPath?: string }> = [];
+		(globalThis as { musepiShell?: unknown }).musepiShell = {
+			probeRemoteCapabilities: async () => ({
+				ok: true,
+				platform: "linux",
+				arch: "x86_64",
+				musepi: { installed: true, path: "/home/rog/.musepi/bin/musepi", version: "0.8.6" },
+				daemonListening: false,
+				docker: null,
+				wsl: null,
+			}),
+			startRemoteMusepiDaemon: async (input: { destination: string; remotePort: number; musepiPath?: string }) => {
+				startedCalls.push(input);
+				return { ok: true, pid: 4321, logPath: "/tmp/musepi-daemon-8300.log" };
+			},
+		};
+		try {
+			const host = await openSshForm();
+			const hostInput = Array.from(host.querySelectorAll<HTMLInputElement>(".gui-conn-form input.gui-input")).find(
+				input => input.placeholder === t("settings.connectionSshHostPlaceholder"),
+			);
+			setInput(hostInput!, "rog-wsl");
+			await act(async () => {
+				await Bun.sleep(450);
+			});
+			const startBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(button =>
+				(button.textContent ?? "").includes(t("settings.connectionSshStartRemoteDaemon")),
+			);
+			expect(startBtn !== undefined).toBe(true);
+			await act(async () => {
+				startBtn?.click();
+				await Bun.sleep(20);
+			});
+			expect(startedCalls).toEqual([
+				{
+					destination: "rog-wsl",
+					remotePort: 8300,
+					musepiPath: "/home/rog/.musepi/bin/musepi",
+					sshPort: undefined,
+					proxyJump: undefined,
+					keyPath: undefined,
+				},
+			]);
+			expect(host.textContent).toContain("4321");
+		} finally {
+			delete (globalThis as { musepiShell?: unknown }).musepiShell;
+		}
+	});
+
+	test("shows an explicit install command when musepi is absent on a POSIX host", async () => {
+		let startCalled = false;
+		(globalThis as { musepiShell?: unknown }).musepiShell = {
+			probeRemoteCapabilities: async () => ({
+				ok: true,
+				platform: "linux",
+				arch: "x86_64",
+				musepi: { installed: false },
+				daemonListening: false,
+				docker: null,
+				wsl: null,
+			}),
+			startRemoteMusepiDaemon: async () => {
+				startCalled = true;
+				return { ok: true, pid: 1, logPath: "/tmp/x" };
+			},
+		};
+		try {
+			const host = await openSshForm();
+			const hostInput = Array.from(host.querySelectorAll<HTMLInputElement>(".gui-conn-form input.gui-input")).find(
+				input => input.placeholder === t("settings.connectionSshHostPlaceholder"),
+			);
+			setInput(hostInput!, "new-box");
+			await act(async () => {
+				await Bun.sleep(450);
+			});
+			expect(host.textContent).toContain("$HOME/.musepi/bin");
+			expect(host.textContent).toContain("@musepi/coding-agent");
+			expect(startCalled).toBe(false);
+		} finally {
+			delete (globalThis as { musepiShell?: unknown }).musepiShell;
+		}
+	});
+
+	test("saves valid loopback reverseForwards from advanced options and rejects malformed lines", async () => {
+		const added: ConnectionTarget[] = [];
+		const host = render({ targets: [localTarget()], onAdd: target => added.push(target) });
+		const addBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(button =>
+			(button.textContent ?? "").includes(t("settings.addInstance")),
+		);
+		await act(async () => addBtn?.click());
+		await chooseTransport(host, "ssh");
+		const summary = host.querySelector<HTMLButtonElement>(".gui-conn-advanced-summary");
+		await act(async () => summary?.click());
+
+		const form = host.querySelector<HTMLElement>(".gui-conn-form")!;
+		const labelInput = Array.from(form.querySelectorAll<HTMLElement>(".gui-field"))
+			.find(node => node.querySelector(".gui-field-label")?.textContent === t("settings.instanceLabel"))
+			?.querySelector<HTMLInputElement>("input");
+		const hostInput = Array.from(form.querySelectorAll<HTMLInputElement>("input.gui-input")).find(
+			input => input.placeholder === t("settings.connectionSshHostPlaceholder"),
+		);
+		const rfInput = form.querySelector<HTMLTextAreaElement>(
+			`textarea[aria-label="${t("settings.connectionReverseForwards")}"]`,
+		);
+		expect(rfInput !== null).toBe(true);
+		setInput(labelInput!, "ROG WSL");
+		setInput(hostInput!, "rog-wsl");
+		const nativeTextareaSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+		await act(async () => {
+			nativeTextareaSetter?.call(rfInput!, "bad-line");
+			rfInput!.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		const submit = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
+			button => (button.textContent ?? "").includes(t("settings.connectionAddTarget")),
+		);
+		await act(async () => submit?.click());
+		expect(added).toHaveLength(0);
+		expect(host.textContent).toContain(t("settings.connectionReverseForwardsInvalid"));
+
+		await act(async () => {
+			nativeTextareaSetter?.call(rfInput!, "17897:7897");
+			rfInput!.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await act(async () => submit?.click());
+		expect(added).toHaveLength(1);
+		expect(added[0].reverseForwards).toEqual([{ remotePort: 17897, localPort: 7897 }]);
+	});
+
+	test("labels failed SSH rows as blocked vs transient", async () => {
+		const target = createTarget({
+			id: "ssh-1",
+			label: "ROG",
+			url: "ws://127.0.0.1:8300",
+			kind: "ssh",
+			sshHost: "rog-wsl",
+		});
+		const blockedHost = render({
+			targets: [localTarget(), target],
+			managed: {
+				"ssh-1": {
+					targetId: "ssh-1",
+					kind: "ssh",
+					status: "failed",
+					pid: null,
+					startedAt: null,
+					listeningPort: 8300,
+					error: "Permission denied (publickey).",
+					stderr: "Permission denied (publickey).",
+					command: "ssh -N ...",
+				},
+			},
+		});
+		const detailsBtn = blockedHost.querySelector<HTMLButtonElement>(
+			`[data-kind="ssh"] button[aria-label="${t("settings.connectionDetails")}"]`,
+		);
+		await act(async () => detailsBtn?.click());
+		expect(blockedHost.textContent).toContain(t("settings.connectionFailureBlocked"));
+
+		const transientHost = render({
+			targets: [localTarget(), target],
+			managed: {
+				"ssh-1": {
+					targetId: "ssh-1",
+					kind: "ssh",
+					status: "failed",
+					pid: null,
+					startedAt: null,
+					listeningPort: 8300,
+					error: "Connection reset by peer",
+					stderr: "Connection reset by peer",
+					command: "ssh -N ...",
+				},
+			},
+		});
+		const detailsBtn2 = transientHost.querySelector<HTMLButtonElement>(
+			`[data-kind="ssh"] button[aria-label="${t("settings.connectionDetails")}"]`,
+		);
+		await act(async () => detailsBtn2?.click());
+		expect(transientHost.textContent).toContain(t("settings.connectionFailureTransient"));
+	});
+});

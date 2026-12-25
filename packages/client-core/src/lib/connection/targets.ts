@@ -152,6 +152,9 @@ export function targetCommand(target: ConnectionTarget): string | null {
 			if (target.sshPort && target.sshPort !== 22) parts.push("-p", String(target.sshPort));
 			if (target.keyPath) parts.push("-i", shellWord(target.keyPath));
 			if (target.proxyJump) parts.push("-J", shellWord(target.proxyJump));
+			for (const fwd of target.reverseForwards ?? []) {
+				parts.push("-R", `127.0.0.1:${fwd.remotePort}:127.0.0.1:${fwd.localPort}`);
+			}
 			parts.push("-L", `${local}:127.0.0.1:${remote}`, shellWord(target.sshHost));
 			return parts.join(" ");
 		}
@@ -285,6 +288,7 @@ export function createTarget(input: {
 	sshPort?: number;
 	proxyJump?: string;
 	keyPath?: string;
+	reverseForwards?: readonly ReverseForward[];
 	container?: string;
 }): ConnectionTarget {
 	const target: ConnectionTarget = {
@@ -303,6 +307,12 @@ export function createTarget(input: {
 	if (hostKind && input.sshPort) target.sshPort = input.sshPort;
 	if (hostKind && input.proxyJump) target.proxyJump = input.proxyJump;
 	if (hostKind && input.keyPath) target.keyPath = input.keyPath;
+	if (input.kind === "ssh" && input.reverseForwards && input.reverseForwards.length > 0) {
+		target.reverseForwards = input.reverseForwards.map(f => ({
+			remotePort: f.remotePort,
+			localPort: f.localPort,
+		}));
+	}
 	if (input.kind === "docker" && input.container) target.container = input.container;
 	return target;
 }

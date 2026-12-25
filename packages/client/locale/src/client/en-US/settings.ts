@@ -9107,6 +9107,24 @@ export const settings = {
 		"This build has no process bridge, so the tunnel cannot be managed. Run the command above yourself.",
 	"settings.connectionManagedUnsupported": "This platform cannot manage this kind. Run the command above yourself.",
 	"settings.connectionManagedStderr": "ssh output",
+	"settings.connectionFailureBlocked": "Action required (auto-retry stopped)",
+	"settings.connectionFailureTransient": "Transient error (auto-retrying)",
+	"settings.connectionSshProbing": "Probing remote host…",
+	"settings.connectionSshWindowsShell":
+		"Remote default shell is Windows PowerShell/CMD (no POSIX sh). Point this target at a WSL SSH alias (e.g. host-wsl), or run the daemon natively on Windows and forward its port.",
+	"settings.connectionSshMusepiRunning": "{env} · MusePi {version} running",
+	"settings.connectionSshMusepiStopped": "{env} · MusePi {version} installed (not running)",
+	"settings.connectionSshStartRemoteDaemon": "Start remote daemon",
+	"settings.connectionSshStartingRemoteDaemon": "Starting…",
+	"settings.connectionSshRemoteDaemonStarted": "Start requested (PID {pid})",
+	"settings.connectionSshRemoteDaemonFailed": "Failed to start remote daemon: {error}",
+	"settings.connectionSshMusepiMissing": "{env} · MusePi not found. Optional install command:",
+	"settings.connectionSshUnreachable": "Could not probe remote host: {error}",
+	"settings.connectionReverseForwards": "Reverse port forwards (loopback only, optional)",
+	"settings.connectionReverseForwardsHint":
+		"One remotePort:localPort per line (e.g. 17897:7897). Binds 127.0.0.1 only, exposing a local proxy or auth-gateway for this SSH session.",
+	"settings.connectionReverseForwardsInvalid":
+		"Invalid reverse forward. Use remotePort:localPort per line (ports 1-65535).",
 	"settings.connectionDockerNotFound": "The docker command was not found",
 	"settings.connectionDockerDaemonDown":
 		"The docker command exists but its daemon did not answer (socket permissions?)",

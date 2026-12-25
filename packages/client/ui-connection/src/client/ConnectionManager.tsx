@@ -24,11 +24,13 @@ import { t } from "@musepi/client-core";
 import { connectionPresentation } from "@musepi/client-core/src/lib/connection/presentation";
 import {
 	type CatalogHost,
+	classifySshFailureKind,
 	hasManagedLifecycle,
 	type ManagedTargetStatus,
 	managedFailureText,
 	managedRowState,
 	managedStartBlocker,
+	remoteInstallCommand,
 	shellBridge,
 	targetFromCatalogHost,
 } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
@@ -42,6 +44,7 @@ import {
 	DEFAULT_DAEMON_PORT,
 	daemonPortOf,
 	isForwardedKind,
+	type ReverseForward,
 	stripToken,
 	type TargetLocation,
 	targetAxes,
@@ -85,10 +88,47 @@ interface Draft {
 	proxyJump: string;
 	/** `ssh`/`docker` — identity file carried from the catalog entry. */
 	keyPath: string;
+	/** `ssh` — optional loopback-only reverse forwards, one `remotePort:localPort` per line. */
+	reverseForwardsText: string;
 	/** Name of the catalog entry the fields were filled from ("" = typed by hand). */
 	catalogName: string;
 	container: string;
 }
+
+type SshProbeState =
+	| "idle"
+	| "checking"
+	| {
+			ok: true;
+			platform?: string | null;
+			arch?: string | null;
+			musepi?: { installed: true; path: string; version?: string } | { installed: false } | null;
+			daemonListening?: boolean | null;
+	  }
+	| { ok: false; reason: string; error?: string };
+
+function parseReverseForwardsText(raw: string): ReverseForward[] | "invalid" | undefined {
+	const lines = raw
+		.split(/\r?\n/)
+		.map(line => line.trim())
+		.filter(Boolean);
+	if (lines.length === 0) return undefined;
+	const out: ReverseForward[] = [];
+	for (const line of lines) {
+		const match = /^(\d{1,5}):(\d{1,5})$/.exec(line);
+		if (!match) return "invalid";
+		const remotePort = Number(match[1]);
+		const localPort = Number(match[2]);
+		if (remotePort < 1 || remotePort > 65535 || localPort < 1 || localPort > 65535) return "invalid";
+		out.push({ remotePort, localPort });
+	}
+	return out;
+}
+
+function formatProbeEnv(platform?: string | null, arch?: string | null): string {
+	return [platform, arch].filter(Boolean).join(" ") || "SSH";
+}
+
 const emptyDraft = (
 	kind: ConnectionTargetKind = "manual",
 	location: Exclude<TargetLocation, "unknown"> = "local",
@@ -105,6 +145,7 @@ const emptyDraft = (
 	sshPort: "",
 	proxyJump: "",
 	keyPath: "",
+	reverseForwardsText: "",
 	catalogName: "",
 	container: "",
 });
@@ -144,6 +185,7 @@ function draftFromTarget(target: ConnectionTarget): Draft {
 		sshPort: target.sshPort ? String(target.sshPort) : "",
 		proxyJump: target.proxyJump ?? "",
 		keyPath: target.keyPath ?? "",
+		reverseForwardsText: (target.reverseForwards ?? []).map(f => `${f.remotePort}:${f.localPort}`).join("\n"),
 		catalogName: "",
 		container: target.container ?? "",
 	};
@@ -463,35 +505,97 @@ export function ConnectionManager({
 	 * re-triggers itself in an infinite loop.
 	 */
 	const lastProbedSshRef = useRef<string | null>(null);
+	const [sshProbe, setSshProbe] = useState<SshProbeState>("idle");
+	const [remoteStart, setRemoteStart] = useState<
+		| { state: "idle" }
+		| { state: "starting" }
+		| { state: "started"; pid: number | null }
+		| { state: "error"; error: string }
+	>({ state: "idle" });
 	useEffect(() => {
-		if (!adding || draft.kind !== "ssh") return;
+		if (!adding || draft.kind !== "ssh") {
+			setSshProbe("idle");
+			setRemoteStart({ state: "idle" });
+			lastProbedSshRef.current = null;
+			return;
+		}
 		const host = draft.sshHost.trim();
 		if (!host) {
 			lastProbedSshRef.current = null;
+			setSshProbe("idle");
+			setRemoteStart({ state: "idle" });
 			return;
 		}
 		const bridge = shellBridge();
 		if (!bridge?.probeRemoteCapabilities) return;
-		const signature = `${host}|${draft.sshPort.trim()}|${draft.keyPath.trim()}|${draft.proxyJump.trim()}`;
+		const daemonPort = Number.parseInt(draft.remotePort, 10) || DEFAULT_DAEMON_PORT;
+		const signature = `${host}|${draft.sshPort.trim()}|${draft.keyPath.trim()}|${draft.proxyJump.trim()}|${daemonPort}`;
 		if (lastProbedSshRef.current === signature) return;
 		let cancelled = false;
 		const timer = setTimeout(() => {
 			if (cancelled) return;
 			lastProbedSshRef.current = signature;
+			setSshProbe("checking");
+			setRemoteStart({ state: "idle" });
 			void bridge
 				.probeRemoteCapabilities?.({
 					destination: host,
 					sshPort: Number.parseInt(draft.sshPort, 10) || undefined,
 					keyPath: draft.keyPath.trim() || undefined,
 					proxyJump: draft.proxyJump.trim() || undefined,
+					daemonPort,
 				})
-				.catch(() => {});
+				.then(res => {
+					if (cancelled || !mountedRef.current) return;
+					setSshProbe(res);
+				})
+				.catch(err => {
+					if (cancelled || !mountedRef.current) return;
+					setSshProbe({
+						ok: false,
+						reason: "unreachable",
+						error: err instanceof Error ? err.message : String(err),
+					});
+				});
 		}, 350);
 		return () => {
 			cancelled = true;
 			clearTimeout(timer);
 		};
-	}, [adding, draft.kind, draft.sshHost, draft.sshPort, draft.keyPath, draft.proxyJump]);
+	}, [adding, draft.kind, draft.sshHost, draft.sshPort, draft.keyPath, draft.proxyJump, draft.remotePort]);
+
+	const startRemoteDaemon = useCallback(
+		async (musepiPath?: string): Promise<void> => {
+			const bridge = shellBridge();
+			const host = draft.sshHost.trim();
+			if (!bridge?.startRemoteMusepiDaemon || !host) return;
+			const remotePort = Number.parseInt(draft.remotePort, 10) || DEFAULT_DAEMON_PORT;
+			setRemoteStart({ state: "starting" });
+			try {
+				const res = await bridge.startRemoteMusepiDaemon({
+					destination: host,
+					remotePort,
+					musepiPath,
+					sshPort: Number.parseInt(draft.sshPort, 10) || undefined,
+					proxyJump: draft.proxyJump.trim() || undefined,
+					keyPath: draft.keyPath.trim() || undefined,
+				});
+				if (!mountedRef.current) return;
+				if (res.ok) {
+					setRemoteStart({ state: "started", pid: res.pid });
+					setSshProbe(prev =>
+						prev !== "idle" && prev !== "checking" && prev.ok ? { ...prev, daemonListening: true } : prev,
+					);
+				} else {
+					setRemoteStart({ state: "error", error: res.error || res.reason });
+				}
+			} catch (err) {
+				if (!mountedRef.current) return;
+				setRemoteStart({ state: "error", error: err instanceof Error ? err.message : String(err) });
+			}
+		},
+		[draft.sshHost, draft.remotePort, draft.sshPort, draft.proxyJump, draft.keyPath],
+	);
 
 	const runDetection = useCallback(async (): Promise<void> => {
 		const reqId = ++wslReqRef.current;
@@ -598,6 +702,11 @@ export function ConnectionManager({
 				? catalogEntryFor({ id, label, url, kind: "ssh", sshHost: draft.sshHost }, catalog)
 				: null;
 		const fromCatalog = entry ? targetFromCatalogHost(entry, daemonPortOf(url)) : null;
+		const reverseForwards = draft.kind === "ssh" ? parseReverseForwardsText(draft.reverseForwardsText) : undefined;
+		if (reverseForwards === "invalid") {
+			setFormError(t("settings.connectionReverseForwardsInvalid"));
+			return;
+		}
 		onAdd(
 			createTarget({
 				id,
@@ -614,6 +723,7 @@ export function ConnectionManager({
 				sshPort: hostKind ? Number.parseInt(draft.sshPort, 10) || fromCatalog?.sshPort || undefined : undefined,
 				proxyJump: hostKind ? draft.proxyJump.trim() || fromCatalog?.proxyJump || undefined : undefined,
 				keyPath: hostKind ? draft.keyPath.trim() || fromCatalog?.keyPath || undefined : undefined,
+				reverseForwards: draft.kind === "ssh" ? reverseForwards : undefined,
 				container: draft.kind === "docker" ? draft.container.trim() : undefined,
 			}),
 		);
@@ -673,6 +783,7 @@ export function ConnectionManager({
 		const managedStatus = managed?.[target.id];
 		const managedState = managedRowState(managedStatus);
 		const managedFailure = managedFailureText(managedStatus);
+		const sshFailureKind = target.kind === "ssh" ? classifySshFailureKind(managedStatus) : null;
 		const blocker = managedStartBlocker(target, platform);
 		const canManage = onStartManaged !== undefined && blocker === null;
 		const running = managedState === "running" || managedState === "starting";
@@ -758,6 +869,7 @@ export function ConnectionManager({
 									setAdvancedOpen(
 										Boolean(
 											target.candidates?.length ||
+												target.reverseForwards?.length ||
 												(target.kind !== "manual" &&
 													(target.token ||
 														(target.url && target.url !== `ws://127.0.0.1:${DEFAULT_DAEMON_PORT}`))),
@@ -802,7 +914,14 @@ export function ConnectionManager({
 						 * user can act on, so they are shown verbatim. */}
 						{managedFailure && (
 							<div className="gui-conn-managed-error" role="alert">
-								<span className="gui-conn-command-label">{t("settings.connectionManagedStderr")}</span>
+								<span className="gui-conn-command-label">
+									{t("settings.connectionManagedStderr")}
+									{sshFailureKind === "blocked"
+										? ` · ${t("settings.connectionFailureBlocked")}`
+										: sshFailureKind === "transient"
+											? ` · ${t("settings.connectionFailureTransient")}`
+											: ""}
+								</span>
 								<pre>{managedFailure}</pre>
 							</div>
 						)}
@@ -1108,15 +1227,105 @@ export function ConnectionManager({
 								/>
 							</label>
 							{draft.kind === "ssh" && (
-								<label className="gui-field">
-									<span className="gui-field-label">{t("settings.connectionRemotePort")}</span>
-									<input
-										className="gui-input font-mono"
-										value={draft.remotePort}
-										inputMode="numeric"
-										onChange={e => setDraft(current => ({ ...current, remotePort: e.target.value }))}
-									/>
-								</label>
+								<>
+									<label className="gui-field">
+										<span className="gui-field-label">{t("settings.connectionRemotePort")}</span>
+										<input
+											className="gui-input font-mono"
+											value={draft.remotePort}
+											inputMode="numeric"
+											onChange={e => setDraft(current => ({ ...current, remotePort: e.target.value }))}
+										/>
+									</label>
+									{sshProbe === "checking" && (
+										<p className="gui-conn-note" role="status">
+											{t("settings.connectionSshProbing")}
+										</p>
+									)}
+									{sshProbe !== "idle" && sshProbe !== "checking" && !sshProbe.ok && (
+										<p
+											className="gui-conn-note"
+											role={sshProbe.reason === "windows-shell" ? "alert" : "status"}
+										>
+											{sshProbe.reason === "windows-shell"
+												? t("settings.connectionSshWindowsShell")
+												: t("settings.connectionSshUnreachable", {
+														error: sshProbe.error || sshProbe.reason,
+													})}
+										</p>
+									)}
+									{sshProbe !== "idle" && sshProbe !== "checking" && sshProbe.ok && sshProbe.musepi && (
+										<div className="gui-conn-command" role="status">
+											{sshProbe.musepi.installed ? (
+												<>
+													<p className="gui-conn-note">
+														{sshProbe.daemonListening
+															? t("settings.connectionSshMusepiRunning", {
+																	env: formatProbeEnv(sshProbe.platform, sshProbe.arch),
+																	version: sshProbe.musepi.version || "installed",
+																})
+															: t("settings.connectionSshMusepiStopped", {
+																	env: formatProbeEnv(sshProbe.platform, sshProbe.arch),
+																	version: sshProbe.musepi.version || "installed",
+																})}
+													</p>
+													{!sshProbe.daemonListening && shellBridge()?.startRemoteMusepiDaemon && (
+														<button
+															type="button"
+															className="gui-btn gui-conn-retry"
+															disabled={remoteStart.state === "starting"}
+															onClick={() =>
+																void startRemoteDaemon(
+																	sshProbe.musepi?.installed ? sshProbe.musepi.path : undefined,
+																)
+															}
+														>
+															{remoteStart.state === "starting"
+																? t("settings.connectionSshStartingRemoteDaemon")
+																: t("settings.connectionSshStartRemoteDaemon")}
+														</button>
+													)}
+													{remoteStart.state === "started" && (
+														<p className="gui-conn-note">
+															{t("settings.connectionSshRemoteDaemonStarted", {
+																pid: remoteStart.pid ?? "?",
+															})}
+														</p>
+													)}
+													{remoteStart.state === "error" && (
+														<p className="gui-conn-error" role="alert">
+															{t("settings.connectionSshRemoteDaemonFailed", {
+																error: remoteStart.error,
+															})}
+														</p>
+													)}
+												</>
+											) : (
+												<>
+													<p className="gui-conn-note">
+														{t("settings.connectionSshMusepiMissing", {
+															env: formatProbeEnv(sshProbe.platform, sshProbe.arch),
+														})}
+													</p>
+													<div className="gui-conn-command-row">
+														<code>{remoteInstallCommand()}</code>
+														<button
+															type="button"
+															className="gui-tool-btn"
+															aria-label={t("settings.connectionCopyCommand")}
+															title={t("settings.connectionCopyCommand")}
+															onClick={() => {
+																void navigator.clipboard?.writeText?.(remoteInstallCommand());
+															}}
+														>
+															<Icon name="file-copy" className="h-3.5 w-3.5" />
+														</button>
+													</div>
+												</>
+											)}
+										</div>
+									)}
+								</>
 							)}
 						</>
 					)}
@@ -1293,6 +1502,23 @@ export function ConnectionManager({
 										onChange={e => setDraft(current => ({ ...current, candidatesText: e.target.value }))}
 									/>
 								</label>
+								{draft.kind === "ssh" && (
+									<label className="gui-field">
+										<span className="gui-field-label">{t("settings.connectionReverseForwards")}</span>
+										<textarea
+											className="gui-input font-mono"
+											rows={2}
+											value={draft.reverseForwardsText}
+											placeholder="17897:7897"
+											aria-label={t("settings.connectionReverseForwards")}
+											spellCheck={false}
+											onChange={e =>
+												setDraft(current => ({ ...current, reverseForwardsText: e.target.value }))
+											}
+										/>
+										<p className="gui-conn-note">{t("settings.connectionReverseForwardsHint")}</p>
+									</label>
+								)}
 								<div className="gui-field">
 									<span className="gui-field-label">{t("settings.remoteToken")}</span>
 									<div className="gui-conn-token-wrap">
