@@ -35,6 +35,7 @@ import { readMobilePref, writeMobilePref } from "../../lib/mobile-prefs.js";
 import { publishFontScalePref } from "../../lib/native-prefs";
 import { ACCENT_PRESETS, type AccentPreference, useAccentPreference } from "../../lib/theme.js";
 import { VoicePanel } from "../panels/VoicePanel";
+import { MOBILE_ONBOARDING_OPEN_EVENT, MobileOnboarding } from "./MobileOnboarding";
 import { pressableProps } from "./Pressable";
 import { Segmented } from "./Segmented";
 import { ThemeToggle } from "./ThemeToggle";
@@ -862,10 +863,15 @@ export function MobileSettings({
 	// closes the sub-page before it reaches the tab bar, so one press never
 	// leaves two layers (lib/back-stack's contract).
 	const [page, setPage] = useState<SettingsPage | null>(null);
+	const [onboardingOpen, setOnboardingOpen] = useState(false);
 	// Kept in a callback so the layer registers once per `active` change rather
 	// than on every render (useBackLayer stores the handler in a ref).
 	const closePage = useCallback((): boolean => {
 		setPage(null);
+		return true;
+	}, []);
+	const closeOnboarding = useCallback((): boolean => {
+		setOnboardingOpen(false);
 		return true;
 	}, []);
 	// Priority 65, ABOVE the panel's own 60 (app.tsx). The sub-page is one
@@ -875,6 +881,13 @@ export function MobileSettings({
 	// transcript. Measured on device: `subPage: false` and `hub: false` from a
 	// single press.
 	useBackLayer(65, page !== null, closePage);
+	useBackLayer(75, onboardingOpen, closeOnboarding);
+
+	useEffect(() => {
+		const onOpenOnboarding = (): void => setOnboardingOpen(true);
+		window.addEventListener(MOBILE_ONBOARDING_OPEN_EVENT, onOpenOnboarding);
+		return () => window.removeEventListener(MOBILE_ONBOARDING_OPEN_EVENT, onOpenOnboarding);
+	}, []);
 
 	// Read before the sub-page returns below: a hook after a conditional return
 	// changes the hook order between the hub and a sub-page, which React treats
@@ -994,6 +1007,13 @@ export function MobileSettings({
 						onOpen={() => setPage("storage")}
 					/>
 					<SettingsNavRow
+						icon={Sparkles}
+						tile="accent"
+						label={t("settings.mobile.replayOnboarding")}
+						value={t("settings.mobile.replayOnboardingAction")}
+						onOpen={() => setOnboardingOpen(true)}
+					/>
+					<SettingsNavRow
 						icon={Info}
 						tile="about"
 						label={t("settings.mobile.about")}
@@ -1011,6 +1031,7 @@ export function MobileSettings({
 					<span>{t("settings.disconnect2")}</span>
 				</button>
 			)}
+			{onboardingOpen && <MobileOnboarding onComplete={() => setOnboardingOpen(false)} />}
 		</div>
 	);
 }

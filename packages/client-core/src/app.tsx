@@ -1,5 +1,6 @@
 import { DmCloseCapsule } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import type { AssistantMessage, AttachmentGetResult, AttachmentStatResult } from "@musepi/pi-wire";
+import { PanelLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import {
 	lazy,
@@ -19,14 +20,16 @@ import { Banners } from "./components/shell/Banners";
 import { Composer } from "./components/shell/Composer";
 import { ComputerViewerPip } from "./components/shell/ComputerViewerPip";
 import { ConnectScreen } from "./components/shell/ConnectScreen";
+import { DevicesSheet } from "./components/shell/DevicesSheet";
 import { FindSheet, findEntryIdForHit } from "./components/shell/FindSheet";
 import { HeaderBar, type PeerPanel } from "./components/shell/HeaderBar";
+import { MobileSplitSidebar, projectBasename, useMobileSplitMode } from "./components/shell/MobileSplitSidebar";
 import { type MobileTab, MobileTabBar } from "./components/shell/MobileTabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
 import { laneOf, toolLaneOfLane } from "./components/shell/session-lane";
 import { Toasts } from "./components/shell/Toasts";
 import { TranscriptSkeleton } from "./components/shell/TranscriptSkeleton";
-import { WelcomeHint } from "./components/shell/WelcomeHint";
+import { WelcomeHint, type WelcomeHintProps } from "./components/shell/WelcomeHint";
 import { WorkspaceView } from "./components/shell/WorkspaceView";
 import { msgText, Transcript } from "./components/transcript/Transcript";
 import { deriveTreeOutline } from "./components/transcript/tree-outline";
@@ -52,7 +55,7 @@ import { CompatSlotHost } from "./lib/compat-slot-host";
 import { useConnectionHealth } from "./lib/connection-health";
 import { electronBridge } from "./lib/electron-bridge";
 import { HostClient } from "./lib/host-client";
-import { loadHosts, loadResolvedHosts } from "./lib/hosts";
+import { hostIdForLink, hostOf, loadHosts, loadResolvedHosts } from "./lib/hosts";
 import { SHELL_MEDIUM_MAX_PX } from "./lib/layout-metrics";
 import { enableNativeGlass } from "./lib/native-glass";
 import { mountHostExtensions } from "./lib/peer-artifacts";
@@ -76,6 +79,7 @@ import { type SessionClient, usePeerSelector } from "./lib/use-peer";
 import type { ToolRenderHost } from "./tool-render";
 import { UI_BLOCK_ANSWER_EVENT } from "./ui-blocks/answers.js";
 import "./components/shell/shell.css";
+import "./styles/mobile-split.css";
 
 const MarketplacePanel = lazy(() =>
 	import("./components/marketplace/MarketplacePanel").then(m => ({ default: m.MarketplacePanel })),
@@ -787,11 +791,14 @@ function TranscriptPane({
 	client,
 	host,
 	findTarget,
+	welcomeProps,
 }: {
 	client: SessionClient;
 	host: ToolRenderHost;
 	/** A find hit to land on, already timestamped; translated to an entry here. */
 	findTarget?: { timestampMs: number; nonce: number } | null;
+	/** Context pills and callbacks for the mobile WelcomeHint hero. */
+	welcomeProps?: WelcomeHintProps;
 }): ReactNode {
 	const mobileSurface = useMobileSurface();
 	const entries = usePeerSelector(client, s => s.entries);
@@ -875,7 +882,7 @@ function TranscriptPane({
 	// answered. Measured on a device: 6 skeleton rows still animating, phase
 	// `ended`. The notice owns that state; the skeleton must stop claiming work.
 	const hydrating = entries.length === 0 && stream === null && !draftSession && phase !== "live" && phase !== "ended";
-	const emptySlot = mobileSurface ? hydrating ? <TranscriptSkeleton /> : <WelcomeHint /> : undefined;
+	const emptySlot = mobileSurface ? hydrating ? <TranscriptSkeleton /> : <WelcomeHint {...welcomeProps} /> : undefined;
 	// Revert (撤回) is a session-tree operation: branchAt moves the leaf IN
 	// PLACE at the target node (TUI /tree parity) — the old leaf and its
 	// subtree stay reachable as a sibling branch, never truncated. Nothing is
@@ -1458,6 +1465,8 @@ function Session({
 	const selectSession = useCallback(
 		(id: string): void => {
 			if (inWorkspace) stageMobileSceneMorph();
+			setSplitDraft(false);
+			setActivePanel(null);
 			client.selectWorkspaceSession(id);
 		},
 		[client, inWorkspace, stageMobileSceneMorph],
@@ -1489,6 +1498,7 @@ function Session({
 	const newSession = useCallback((): void => {
 		setActivePanel(null);
 		setRailOpen(false);
+		setSplitDraft(true);
 		client.selectWorkspaceSession(null);
 		// A new session is a chat destination: leaving the pill on Settings
 		// after starting one showed the conversation behind a tab that claimed
@@ -1583,6 +1593,42 @@ function Session({
 	 * attribute and the decision has one source.
 	 */
 	const desktop = useDesktopSurface();
+	const splitViewport = useMobileSplitMode(mobile, desktop);
+	const splitMode = splitViewport && workspace !== null;
+	const [splitSidebarOpen, setSplitSidebarOpen] = useState(true);
+	const [splitDraft, setSplitDraft] = useState(false);
+	const [devicesOpen, setDevicesOpen] = useState(false);
+	const [selectedHostId, setSelectedHostId] = useState<string | null>(null);
+	useEffect(() => {
+		const dismiss = (): void => setDevicesOpen(false);
+		window.addEventListener(DISMISS_TRANSIENT_EVENT, dismiss);
+		return () => window.removeEventListener(DISMISS_TRANSIENT_EVENT, dismiss);
+	}, []);
+	const openConnectFlow = useCallback((): void => {
+		if (onMobileTabChange) {
+			onMobileTabChange("connect");
+			return;
+		}
+		onLeave();
+	}, [onLeave, onMobileTabChange]);
+	const savedHosts = loadHosts();
+	const currentHostId = currentLink ? hostIdForLink(currentLink) : null;
+	const currentHostRecord = currentHostId ? savedHosts.find(host => host.id === currentHostId) : undefined;
+	const activeHostName = currentHostRecord?.label ?? (currentLink ? hostOf(currentLink) : t("shell.devicesRemote"));
+	const hostPillLabel =
+		selectedHostId === null
+			? t("shell.allDevices")
+			: (savedHosts.find(host => host.id === selectedHostId)?.label ?? activeHostName);
+	const activeProjectLabel = projectBasename(state?.cwd ?? focusedCard?.cwd) || null;
+	const welcomeProps = useMemo<WelcomeHintProps>(
+		() => ({
+			hostLabel: activeHostName,
+			onOpenDevices: () => setDevicesOpen(true),
+			projectLabel: activeProjectLabel,
+			onOpenWorkspace: activeProjectLabel ? () => setActivePanel("files") : undefined,
+		}),
+		[activeHostName, activeProjectLabel],
+	);
 	// Once per connection: discover which seats the host has, then mount the
 	// compiled components it publishes into those seats.
 	//
@@ -1625,37 +1671,54 @@ function Session({
 		setFindTarget({ timestampMs, nonce: findNonceRef.current });
 		setFindOpen(false);
 	}, []);
-	return (
-		<div
-			className={["sh-app", isCompatShell() ? "sh-app--compat" : null, hostMode ? "sh-app--host" : null]
-				.filter(Boolean)
-				.join(" ")}
-			data-layout={layout}
-			data-surface={surface}
-		>
-			{isCompatShell() && <div className="compat-titlebar" aria-hidden="true" />}
-			<HeaderBar
-				client={client}
-				railOpen={railOpen}
-				onToggleRail={() => {
-					// The user owns the rail from here on; a later resize must not
-					// close it behind their back.
-					railAutoOwnedRef.current = false;
-					setRailOpen(open => !open);
-				}}
-				onLeave={onLeave}
-				onBack={focusedSessionId !== null && workspace !== null ? backToWorkspace : undefined}
-				activePanel={activePanel}
-				currentLink={currentLink}
-				onSwitchTo={onSwitchTo}
-				onSelectPanel={setActivePanel}
-				sessions={workspace}
-				focusedSessionId={focusedSessionId}
-				onSelectSession={selectSession}
-				onNewSession={newSession}
-				findOpen={findOpen}
-				onToggleFind={() => setFindOpen(open => !open)}
-			/>
+	const splitQuietEmpty =
+		splitMode && activePanel === null && focusedSessionId === null && !splitDraft && (workspace?.length ?? 0) > 0;
+	const splitWelcomeDraft =
+		splitMode && activePanel === null && focusedSessionId === null && (splitDraft || (workspace?.length ?? 0) === 0);
+
+	const detailContent = (
+		<>
+			{splitQuietEmpty || splitWelcomeDraft ? (
+				<div className="ms-detail-topbar">
+					<button
+						type="button"
+						className="ms-sidebar-toggle"
+						data-split-sidebar-toggle=""
+						onClick={() => setSplitSidebarOpen(open => !open)}
+						title={splitSidebarOpen ? t("shell.collapseSidebar") : t("shell.expandSidebar")}
+						aria-label={splitSidebarOpen ? t("shell.collapseSidebar") : t("shell.expandSidebar")}
+						aria-expanded={splitSidebarOpen}
+					>
+						<PanelLeft size={16} aria-hidden="true" />
+					</button>
+				</div>
+			) : (
+				<HeaderBar
+					client={client}
+					railOpen={railOpen}
+					onToggleRail={() => {
+						// The user owns the rail from here on; a later resize must not
+						// close it behind their back.
+						railAutoOwnedRef.current = false;
+						setRailOpen(open => !open);
+					}}
+					onLeave={onLeave}
+					onBack={focusedSessionId !== null && workspace !== null ? backToWorkspace : undefined}
+					activePanel={activePanel}
+					currentLink={currentLink}
+					onSwitchTo={onSwitchTo}
+					onSelectPanel={setActivePanel}
+					sessions={workspace}
+					focusedSessionId={focusedSessionId}
+					onSelectSession={selectSession}
+					onNewSession={newSession}
+					findOpen={findOpen}
+					onToggleFind={() => setFindOpen(open => !open)}
+					splitSidebarOpen={splitMode ? splitSidebarOpen : undefined}
+					onToggleSplitSidebar={splitMode ? () => setSplitSidebarOpen(open => !open) : undefined}
+					onOpenDevices={mobile ? () => setDevicesOpen(true) : undefined}
+				/>
+			)}
 			{client.plaintext && <PlaintextBanner />}
 			<main className="sh-main">
 				{inWorkspace && workspace !== null ? (
@@ -1669,16 +1732,15 @@ function Session({
 						onStopSession={id => client.rpc("session.abort", { sessionId: id })}
 						mobile={mobile}
 					/>
-				) : activePanel !== null && !innerScreen ? (
-					// Outer screen (one pane): a panel is a full page and the chat
-					// is not on screen while it is open.
-					// `data-tab-scene` replays the same enter beat the disconnected
-					// screens get: without it, a connected tab switch was a hard
-					// repaint while connect↔settings animated, so the same gesture
-					// felt different depending on connection state. No `key`: the
-					// branch already mounts a fresh element, and a keyed section
-					// would remount the transcript (losing its scroll position) on
-					// every destination change.
+				) : splitQuietEmpty ? (
+					<section className="sh-content" data-rail="false">
+						<div className="ms-empty-pane" data-split-empty-pane="">
+							<p className="ms-empty-prompt">{t("shell.splitEmptyPrompt")}</p>
+						</div>
+					</section>
+				) : activePanel !== null && (!innerScreen || splitMode) ? (
+					// Outer screen (one pane) or split-pane detail panel: a panel occupies
+					// the detail column so the left sidebar stays interactive.
 					<section className="sh-content" data-rail="false" data-tab-scene={mobileTab}>
 						<div className="sh-panel">{renderActivePanel()}</div>
 					</section>
@@ -1690,18 +1752,21 @@ function Session({
 					>
 						<div className="sh-transcript">
 							<PullToRefresh onRefresh={refreshTranscript}>
-								<TranscriptPane client={client} host={toolHost} findTarget={findTarget} />
+								<TranscriptPane
+									client={client}
+									host={toolHost}
+									findTarget={findTarget}
+									welcomeProps={mobile ? welcomeProps : undefined}
+								/>
 							</PullToRefresh>
 							<ComputerViewerPip client={client} />
 						</div>
 					</section>
 				)}
 			</main>
-			{/* Inner foldable screen: the chat above stays visible, and a panel
-			 * opens as a centred modal over it instead of replacing it. The
-			 * backdrop closes the panel, which is the same gesture the outer
-			 * screen's back control performs. */}
-			{innerScreen && !inWorkspace && activePanel !== null && (
+			{/* Inner foldable screen (non-split): the chat above stays visible, and a
+			 * panel opens as a centred modal over it instead of replacing it. */}
+			{innerScreen && !splitMode && !inWorkspace && activePanel !== null && (
 				<>
 					<div
 						className="sh-panel-modal-backdrop"
@@ -1715,7 +1780,7 @@ function Session({
 					</div>
 				</>
 			)}
-			{railOpen && !inWorkspace && activePanel === null && (
+			{railOpen && !inWorkspace && activePanel === null && !splitQuietEmpty && (
 				<>
 					<div
 						className="sh-rail-backdrop"
@@ -1729,28 +1794,69 @@ function Session({
 					</aside>
 				</>
 			)}
-			{/* The composer stays on the inner screen: the chat is still on screen
-			 * behind the panel modal, so hiding its input would leave a panel
-			 * floating over a conversation the person can no longer reply to. */}
-			{!inWorkspace && (activePanel === null || innerScreen) && !directRoom && (
+			{/* The composer stays on the inner screen (non-split) and on welcome
+			 * drafts/active sessions; the quiet split empty state hides it until
+			 * a conversation is selected or "+ Ask anything, or start a run" is tapped. */}
+			{!inWorkspace && !splitQuietEmpty && (activePanel === null || (innerScreen && !splitMode)) && !directRoom && (
 				<>
 					<CompatSlotHost slot="conversation.composer.dock" className="sh-compat-dock" />
 					<Composer client={client} draftScope={currentLink} />
 				</>
 			)}
 			{!inWorkspace && directRoom && <DmCloseCapsule onClose={closeDirectRoom} />}
-			{!inWorkspace && (activePanel === null || innerScreen) && <ApprovalCard client={client} />}
+			{!inWorkspace && !splitQuietEmpty && (activePanel === null || (innerScreen && !splitMode)) && (
+				<ApprovalCard client={client} />
+			)}
 			{/* Find sits above the transcript and below the sheets that own a
 			 * destructive decision: a search result must never cover an approval
 			 * card or a confirm. */}
 			<FindSheet
 				client={client}
 				sessionId={focusedSessionId}
-				open={findOpen && !inWorkspace && activePanel === null}
+				open={findOpen && !inWorkspace && activePanel === null && !splitQuietEmpty}
 				onClose={() => setFindOpen(false)}
 				onJump={jumpToFindHit}
 			/>
 			{!inWorkspace && activePanel === null && <CompatSlotHost slot="statusbar" className="sh-compat-statusbar" />}
+		</>
+	);
+
+	return (
+		<div
+			className={[
+				"sh-app",
+				splitMode ? "sh-app--split" : null,
+				isCompatShell() ? "sh-app--compat" : null,
+				hostMode ? "sh-app--host" : null,
+			]
+				.filter(Boolean)
+				.join(" ")}
+			data-layout={layout}
+			data-surface={surface}
+			data-split={splitMode ? "true" : undefined}
+		>
+			{isCompatShell() && <div className="compat-titlebar" aria-hidden="true" />}
+			{splitMode && workspace !== null ? (
+				<>
+					<MobileSplitSidebar
+						open={splitSidebarOpen}
+						sessions={workspace}
+						focusedSessionId={focusedSessionId}
+						hostPillLabel={hostPillLabel}
+						hostRowName={activeHostName}
+						onOpenDevices={() => setDevicesOpen(true)}
+						onOpenSettings={() => setActivePanel(current => (current === "settings" ? null : "settings"))}
+						onSelectSession={selectSession}
+						onNewSession={newSession}
+						onRefresh={refreshTranscript}
+					/>
+					<div className="ms-detail" data-mobile-split-detail="">
+						{detailContent}
+					</div>
+				</>
+			) : (
+				detailContent
+			)}
 			{drawerAgent && (
 				<>
 					<div className="ag-drawer-backdrop" onClick={() => setSelectedId(null)} />
@@ -1773,6 +1879,18 @@ function Session({
 				blocking={!mobile || mobileTab === "chat"}
 			/>
 			<Toasts />
+			{mobile && (
+				<DevicesSheet
+					open={devicesOpen}
+					onClose={() => setDevicesOpen(false)}
+					currentLink={currentLink}
+					phase={phase}
+					selectedHostId={selectedHostId}
+					onSelectHostFilter={setSelectedHostId}
+					onSwitchTo={onSwitchTo}
+					onConnectNew={openConnectFlow}
+				/>
+			)}
 		</div>
 	);
 }

@@ -1,6 +1,6 @@
 ---
 name: musepi-gui-visual-probe
-description: 用真实样式表渲染 MusePi GUI 组件并返回截图、结构化测量与动图 (--gif)，验证布局、层级、交互态与动效；改动 GUI 组件、修样式回归、或需要视觉证据时使用。
+description: 用真实样式表渲染 MusePi GUI 组件并返回截图、结构化测量、视频 (--mp4)、关键帧拼图 (--contact-sheet) 与动图 (--gif)，验证布局、层级、交互态与动效；改动 GUI 组件、修样式回归、或需要视觉证据时使用。
 ---
 
 # MusePi GUI 视觉验证
@@ -27,9 +27,17 @@ rtk bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenari
 # 单主题、改宽度、减少动效、只输出 JSON
 rtk bun apps/desktop/scripts/gui-probe.ts <scene.tsx> --theme dark --width 560 --reduced-motion --json
 
+# 设备预设 + 动效视频/关键帧拼图 + 紧凑清单（供 Agent 单次巡检）
+rtk bun apps/desktop/scripts/gui-probe.ts <scene.tsx> --theme dark --preset phone --mp4 --contact-sheet --agent-summary
+
 # 失败时保留临时目录排查
 MUSEPI_GUI_PROBE_KEEP=1 rtk bun apps/desktop/scripts/gui-probe.ts <scene.tsx>
 ```
+
+常用参数补充：
+
+- `--preset <phone|foldable|tablet|desktop>`：同时设定视口默认宽高与指针/悬停仿真（`phone` 390×844 触控 + `hover: none`；`foldable` 940×820 `hover: none` + `pointer: coarse`；`tablet` 1024×768 `hover: none`；`desktop` 1280×860 精细指针）。显式 `--width` / `--height` 仍可覆盖预设宽高。
+- `--agent-summary`：在输出末尾打印紧凑 JSON 清单，列出全部产出路径（`png`、`mp4`、`gif`、`sheet`）、通过/失败计数与失败断言；与 `--json` 同时使用时仅输出该清单。
 
 Windows PowerShell 5.1 下多档宽度不要直接套用 bash `for` 语法（且不要使用 `&&` / `||`）：
 
@@ -152,9 +160,13 @@ widthShare: pageBox.width / window.innerWidth   // 实测 36% 是缺陷，修后
 
 **这条扫描必须做反向自检**：故意塞一个 36px 按钮，确认它真的被抓到。永远为绿的检查比没有检查更糟。
 
-## 动图预览（--gif）
+## 动效录制（--mp4 / --contact-sheet / --gif）
 
-静态截图证明不了动效。场景可以在类型上声明 `steps`，探针加 `--gif` 后用 CDP screencast 把整段交互录成 GIF（输出在 `outDir/<scenario>-<theme>.gif`，原始帧与时间戳留在 `gif-frames-<scenario>-<theme>/`）：
+静态截图证明不了动效。场景可在类型上声明 `steps`，探针通过 CDP screencast 抓取整段交互帧与时间戳（留在 `gif-frames-<scenario>-<theme>/`），并按参数生成对应产物：
+
+- `--mp4`：自动查找 `ffmpeg`（先查 `PATH`，再查 Windows WinGet 的 `Links\ffmpeg.exe` 与 `Packages\Gyan.FFmpeg*\**\bin\ffmpeg.exe`），编码 H.264 `.mp4`（`yuv420p`、`+faststart`、偶数尺寸）到 `outDir/<scenario>-<theme>.mp4`，可直接用 `read_file(..., VideoOptions)` 逐帧看动效；缺失 `ffmpeg` 时打印警告并优雅跳过。
+- `--contact-sheet`：用 Pillow 均匀抽取 6–8 个关键帧并标注相对时间戳（`0ms`、`240ms`…），拼成单张 `outDir/<scenario>-<theme>-sheet.png` 供单次扫视；开启 `--mp4` 或 `--gif` 时默认启用，可用 `--no-contact-sheet` 关闭。
+- `--gif`：用 Pillow 组装为 `outDir/<scenario>-<theme>.gif`。
 
 ```ts
 steps: [
@@ -175,7 +187,7 @@ steps: [
 ```
 
 ```bash
-rtk bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenarios/island-notice-stretch.tsx --theme light --gif
+rtk bun apps/desktop/scripts/gui-probe.ts apps/desktop/scripts/gui-probe-scenarios/island-notice-stretch.tsx --theme dark --mp4 --contact-sheet --agent-summary
 ```
 
 几条实测的坑（都已在实现里处理，改录制路径时别重蹈）：

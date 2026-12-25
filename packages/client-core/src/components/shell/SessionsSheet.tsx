@@ -12,6 +12,7 @@ import { haptic } from "../../lib/haptics";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
 import { SearchField } from "../common/SearchField.js";
+import { PullToRefresh } from "./PullToRefresh";
 import { partitionByLane } from "./session-lane";
 
 /**
@@ -118,6 +119,7 @@ export function SessionsSheet({
 	onDeleteGroup,
 	armGroupPicker = false,
 	onGroupPickerArmed,
+	onRefresh,
 }: {
 	client: SessionClient;
 	sessions: readonly WorkspaceSessionInfo[];
@@ -153,6 +155,8 @@ export function SessionsSheet({
 	 */
 	armGroupPicker?: boolean;
 	onGroupPickerArmed?(): void;
+	/** Optional pull-to-refresh hook for callers that also re-sync the directory. */
+	onRefresh?(): void | Promise<void>;
 }): ReactNode {
 	/** The identity awaiting a second press before it is removed. */
 	const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
@@ -186,46 +190,57 @@ export function SessionsSheet({
 	// the desktop polls; the sheet only needs them while it is visible, so the
 	// fetch arms on open and stops on close.
 	const [readMarks, setReadMarks] = useState<ReadonlyMap<string, SessionReadMark>>(() => new Map());
-	useEffect(() => {
-		if (!open) return;
-		let alive = true;
-		const load = (): void => {
-			void client
-				.rpc<{ states?: Array<{ sessionId?: unknown; unread?: unknown; failed?: unknown }> }>("sessionStatus.list")
-				.then(result => {
-					if (!alive) return;
-					const next = new Map<string, SessionReadMark>();
-					for (const state of result?.states ?? []) {
-						if (typeof state?.sessionId !== "string") continue;
-						next.set(state.sessionId, { unread: state.unread === true, failed: state.failed === true });
-					}
-					setReadMarks(prev => {
-						if (prev.size === next.size) {
-							let same = true;
-							for (const [id, mark] of next) {
-								const old = prev.get(id);
-								if (old?.unread !== mark.unread || old?.failed !== mark.failed) {
-									same = false;
-									break;
-								}
-							}
-							if (same) return prev;
+	const aliveRef = useRef(false);
+	const refreshReadMarks = useCallback(async (): Promise<void> => {
+		try {
+			const result = await client.rpc<{
+				states?: Array<{ sessionId?: unknown; unread?: unknown; failed?: unknown }>;
+			}>("sessionStatus.list");
+			if (!aliveRef.current) return;
+			const next = new Map<string, SessionReadMark>();
+			for (const state of result?.states ?? []) {
+				if (typeof state?.sessionId !== "string") continue;
+				next.set(state.sessionId, { unread: state.unread === true, failed: state.failed === true });
+			}
+			setReadMarks(prev => {
+				if (prev.size === next.size) {
+					let same = true;
+					for (const [id, mark] of next) {
+						const old = prev.get(id);
+						if (old?.unread !== mark.unread || old?.failed !== mark.failed) {
+							same = false;
+							break;
 						}
-						return next;
-					});
-				})
-				.catch(() => {
-					// Older daemon without sessionStatus.list: no markers, no error
-					// surface — the sheet still switches sessions.
-				});
-		};
-		load();
-		const timer = setInterval(load, 5_000);
+					}
+					if (same) return prev;
+				}
+				return next;
+			});
+		} catch {
+			// Older daemon without sessionStatus.list: no markers, no error
+			// surface — the sheet still switches sessions.
+		}
+	}, [client]);
+
+	const handleRefresh = useCallback(async (): Promise<void> => {
+		await Promise.all([Promise.resolve(onRefresh?.()), refreshReadMarks()]);
+	}, [onRefresh, refreshReadMarks]);
+
+	useEffect(() => {
+		if (!open) {
+			aliveRef.current = false;
+			return;
+		}
+		aliveRef.current = true;
+		void refreshReadMarks();
+		const timer = setInterval(() => {
+			void refreshReadMarks();
+		}, 5_000);
 		return () => {
-			alive = false;
+			aliveRef.current = false;
 			clearInterval(timer);
 		};
-	}, [open, client]);
+	}, [open, refreshReadMarks]);
 	// Only one row may sit open at a time (iOS list convention) — the sheet
 	// owns the swiped id so opening row B snaps row A shut.
 	const [swipedId, setSwipedId] = useState<string | null>(null);
@@ -508,119 +523,121 @@ export function SessionsSheet({
 						}
 					/>
 				)}
-				<div className="ss-list">
-					{/* "No sessions yet" only speaks for an actually empty sheet. With
-					 *  bots or a room listed below it, the message sat above real
-					 *  content and read as a contradiction. Both counts matter: a
-					 *  bot can appear as a session row (`lanes`) or as an identity
-					 *  that has never spoken (`orphansOf`). A search that matched
-					 *  nothing still says so, because every section is filtered by
-					 *  the same query. */}
-					{filtered.length === 0 &&
-						(query.trim().length > 0 ||
-							(lanes.bot.length === 0 &&
-								lanes.group.length === 0 &&
-								orphansOf("bot").length === 0 &&
-								orphansOf("group").length === 0)) && (
-							<p className="ss-empty">
-								{query.trim().length > 0 ? t("general.noResults") : t("transcript.noSessionsYet")}
+				<PullToRefresh variant="list" onRefresh={handleRefresh}>
+					<div className="ss-list">
+						{/* "No sessions yet" only speaks for an actually empty sheet. With
+						 *  bots or a room listed below it, the message sat above real
+						 *  content and read as a contradiction. Both counts matter: a
+						 *  bot can appear as a session row (`lanes`) or as an identity
+						 *  that has never spoken (`orphansOf`). A search that matched
+						 *  nothing still says so, because every section is filtered by
+						 *  the same query. */}
+						{filtered.length === 0 &&
+							(query.trim().length > 0 ||
+								(lanes.bot.length === 0 &&
+									lanes.group.length === 0 &&
+									orphansOf("bot").length === 0 &&
+									orphansOf("group").length === 0)) && (
+								<p className="ss-empty">
+									{query.trim().length > 0 ? t("general.noResults") : t("transcript.noSessionsYet")}
+								</p>
+							)}
+						{lanes.project.map(session => renderRow(session))}
+						{/* Bots after the project sessions, under their own heading: the
+						 *  sheet is a switcher, so one flat list would make a bot look
+						 *  like a project folder. The heading is omitted when empty. */}
+						{(lanes.bot.length > 0 || orphansOf("bot").length > 0 || onCreateBot) && (
+							<p className="ss-lane-title">
+								<span>{t("agents.botsTitle")}</span>
+								{/* The reference's phone app can make a bot. Without this the
+								 *  peer could only work with bots made on the desktop. */}
+								{onCreateBot ? (
+									<button
+										type="button"
+										className="ss-lane-action"
+										data-lane-action="create-bot"
+										onClick={() => onCreateBot(suggestedBotName(bodyNames(laneIdentities)))}
+										aria-label={t("agents.botsCreate")}
+										title={t("agents.botsCreate")}
+									>
+										＋
+									</button>
+								) : null}
 							</p>
 						)}
-					{lanes.project.map(session => renderRow(session))}
-					{/* Bots after the project sessions, under their own heading: the
-					 *  sheet is a switcher, so one flat list would make a bot look
-					 *  like a project folder. The heading is omitted when empty. */}
-					{(lanes.bot.length > 0 || orphansOf("bot").length > 0 || onCreateBot) && (
-						<p className="ss-lane-title">
-							<span>{t("agents.botsTitle")}</span>
-							{/* The reference's phone app can make a bot. Without this the
-							 *  peer could only work with bots made on the desktop. */}
-							{onCreateBot ? (
-								<button
-									type="button"
-									className="ss-lane-action"
-									data-lane-action="create-bot"
-									onClick={() => onCreateBot(suggestedBotName(bodyNames(laneIdentities)))}
-									aria-label={t("agents.botsCreate")}
-									title={t("agents.botsCreate")}
-								>
-									＋
-								</button>
-							) : null}
-						</p>
-					)}
-					{lanes.bot.map(session => renderRow(session))}
-					{/* A bot that has never spoken has no session, so the directory
-					 *  frame cannot carry it — and on a phone this sheet is the only
-					 *  place to find one. It joins the SAME lane rather than a second
-					 *  heading: two "Bots" titles read as two different lists. */}
-					{orphanRows("bot")}
-					{/* A room's shared timeline is its own heading: it belongs to
-					 *  several bots at once, so filing it under one would hide it
-					 *  from the others. */}
-					{/* A heading with no action and no rows is a dead control: with
-					 *  fewer than two bots the "+" cannot open the picker, so the title
-					 *  promised something the sheet could not do. It appears only when
-					 *  there is a room to show or a room that could be made. */}
-					{(lanes.group.length > 0 || orphansOf("group").length > 0 || (onCreateGroup && bots.length >= 2)) && (
-						<p className="ss-lane-title">
-							<span>{t("agents.groupsTitle")}</span>
-							{/* A room is a choice of members, so the action opens a picker
-							 *  rather than creating one blind. */}
-							{onCreateGroup && bots.length >= 2 ? (
-								<button
-									type="button"
-									className="ss-lane-action"
-									data-lane-action="create-group"
-									onClick={() => setPicking(picking === null ? [] : null)}
-									aria-label={t("agents.groupsCreate")}
-									aria-expanded={picking !== null}
-									title={t("agents.groupsCreate")}
-								>
-									＋
-								</button>
-							) : null}
-						</p>
-					)}
-					{picking !== null && onCreateGroup ? (
-						<div className="ss-lane-picker" data-lane-picker="group">
-							{bots.map(bot => {
-								const picked = picking.includes(bot.id);
-								return (
+						{lanes.bot.map(session => renderRow(session))}
+						{/* A bot that has never spoken has no session, so the directory
+						 *  frame cannot carry it — and on a phone this sheet is the only
+						 *  place to find one. It joins the SAME lane rather than a second
+						 *  heading: two "Bots" titles read as two different lists. */}
+						{orphanRows("bot")}
+						{/* A room's shared timeline is its own heading: it belongs to
+						 *  several bots at once, so filing it under one would hide it
+						 *  from the others. */}
+						{/* A heading with no action and no rows is a dead control: with
+						 *  fewer than two bots the "+" cannot open the picker, so the title
+						 *  promised something the sheet could not do. It appears only when
+						 *  there is a room to show or a room that could be made. */}
+						{(lanes.group.length > 0 || orphansOf("group").length > 0 || (onCreateGroup && bots.length >= 2)) && (
+							<p className="ss-lane-title">
+								<span>{t("agents.groupsTitle")}</span>
+								{/* A room is a choice of members, so the action opens a picker
+								 *  rather than creating one blind. */}
+								{onCreateGroup && bots.length >= 2 ? (
 									<button
-										key={bot.id}
 										type="button"
-										className={`ss-lane-chip${picked ? " ss-lane-chip--on" : ""}`}
-										data-lane-chip={bot.id}
-										aria-pressed={picked}
-										onClick={() =>
-											setPicking(picked ? picking.filter(id => id !== bot.id) : [...picking, bot.id])
-										}
+										className="ss-lane-action"
+										data-lane-action="create-group"
+										onClick={() => setPicking(picking === null ? [] : null)}
+										aria-label={t("agents.groupsCreate")}
+										aria-expanded={picking !== null}
+										title={t("agents.groupsCreate")}
 									>
-										{bot.name}
+										＋
 									</button>
-								);
-							})}
-							<button
-								type="button"
-								className="ss-lane-picker-create"
-								data-lane-picker-create="group"
-								// The daemon refuses a room of fewer than two, so the button
-								// says so before the press rather than after the error.
-								disabled={picking.length < 2}
-								onClick={() => {
-									const chosen = bots.filter(bot => picking.includes(bot.id)).map(bot => bot.name);
-									onCreateGroup(chosen.join("、"), picking);
-									setPicking(null);
-								}}
-							>
-								{picking.length < 2 ? t("agents.groupsCreateNeedsTwo") : t("agents.groupsCreate")}
-							</button>
-						</div>
-					) : null}
-					{lanes.group.map(session => renderRow(session))}
-					{orphanRows("group")}
-				</div>
+								) : null}
+							</p>
+						)}
+						{picking !== null && onCreateGroup ? (
+							<div className="ss-lane-picker" data-lane-picker="group">
+								{bots.map(bot => {
+									const picked = picking.includes(bot.id);
+									return (
+										<button
+											key={bot.id}
+											type="button"
+											className={`ss-lane-chip${picked ? " ss-lane-chip--on" : ""}`}
+											data-lane-chip={bot.id}
+											aria-pressed={picked}
+											onClick={() =>
+												setPicking(picked ? picking.filter(id => id !== bot.id) : [...picking, bot.id])
+											}
+										>
+											{bot.name}
+										</button>
+									);
+								})}
+								<button
+									type="button"
+									className="ss-lane-picker-create"
+									data-lane-picker-create="group"
+									// The daemon refuses a room of fewer than two, so the button
+									// says so before the press rather than after the error.
+									disabled={picking.length < 2}
+									onClick={() => {
+										const chosen = bots.filter(bot => picking.includes(bot.id)).map(bot => bot.name);
+										onCreateGroup(chosen.join("、"), picking);
+										setPicking(null);
+									}}
+								>
+									{picking.length < 2 ? t("agents.groupsCreateNeedsTwo") : t("agents.groupsCreate")}
+								</button>
+							</div>
+						) : null}
+						{lanes.group.map(session => renderRow(session))}
+						{orphanRows("group")}
+					</div>
+				</PullToRefresh>
 				{surface && (
 					<div className="ss-footer">
 						<button type="button" className="ss-footer-action ss-footer-action--new" onClick={onNewSession}>

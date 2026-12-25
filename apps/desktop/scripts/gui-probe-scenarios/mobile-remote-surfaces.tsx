@@ -34,6 +34,7 @@ export default {
 		capture: ".sh-connect",
 		rootClasses: ["sh-mobile"],
 		async render(root: HTMLElement) {
+			localStorage.setItem("musepi.mobile.onboarding.done.v1", "1");
 			localStorage.removeItem("musepi.collab.skipped");
 			localStorage.removeItem("omp-collab-skipped");
 			const { ConnectScreen } = await import("@musepi/client-core/src/components/shell/ConnectScreen");
@@ -74,6 +75,7 @@ export default {
 		capture: ".sh-connect",
 		rootClasses: ["sh-mobile"],
 		async render(root: HTMLElement) {
+			localStorage.setItem("musepi.mobile.onboarding.done.v1", "1");
 			localStorage.removeItem("musepi.collab.skipped");
 			localStorage.removeItem("omp-collab-skipped");
 			localStorage.removeItem("musepi.hosts.v1");

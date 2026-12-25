@@ -27,6 +27,7 @@ export default {
 		capture: ".sh-tab-scene",
 		rootClasses: ["sh-has-tabbar"],
 		async render(root: HTMLElement) {
+			localStorage.setItem("musepi.mobile.onboarding.done.v1", "1");
 			await mount(
 				<div className="sh-tab-scene" data-surface="mobile">
 					<ConnectScreen defaultName="probe" error={null} onConnect={() => {}} />

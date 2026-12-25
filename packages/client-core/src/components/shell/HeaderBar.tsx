@@ -36,6 +36,7 @@ import { usePeerSelector } from "../../lib/use-peer";
 import type { BotManageIdentity } from "../bot-manage/BotManagePages";
 import { BotManageSheet } from "../bot-manage/BotManageSheet";
 import { AccentToggle } from "./AccentToggle";
+import { DevicesSheet } from "./DevicesSheet";
 import { HostManager } from "./HostManager";
 import { LanguageToggle } from "./LanguageToggle";
 import { MobileAgentIsland } from "./MobileAgentIsland";
@@ -90,6 +91,12 @@ export interface HeaderBarProps {
 	 */
 	findOpen?: boolean;
 	onToggleFind?(): void;
+	/** Master-detail split sidebar state (wide mobile / tablet / foldable). */
+	splitSidebarOpen?: boolean;
+	/** Toggles the left split sidebar instead of navigating back to workspace. */
+	onToggleSplitSidebar?(): void;
+	/** Opens the unified DevicesSheet when owned by the parent Session. */
+	onOpenDevices?(): void;
 }
 
 const PANEL_BUTTONS: ReadonlyArray<{ panel: PeerPanel; icon: ReactNode; title: TranslationKey }> = [
@@ -184,6 +191,9 @@ export function HeaderBar({
 	onNewSession,
 	findOpen = false,
 	onToggleFind,
+	splitSidebarOpen,
+	onToggleSplitSidebar,
+	onOpenDevices,
 }: HeaderBarProps): ReactNode {
 	// Field-level subscriptions: the header only re-renders when its own
 	// fields change, never on every transcript/notice frame.
@@ -516,8 +526,10 @@ export function HeaderBar({
 			if (detail.type === "pick") onSelectSession(detail.id);
 			else if (detail.type === "new") onNewSession();
 			else if (detail.type === "settings") onSelectPanel("settings");
-			else if (detail.type === "hosts") setHostManagerOpen(true);
-			else if (detail.type === "openBot") openBotIdentity(detail.id);
+			else if (detail.type === "hosts") {
+				if (onOpenDevices) onOpenDevices();
+				else setHostManagerOpen(true);
+			} else if (detail.type === "openBot") openBotIdentity(detail.id);
 			else if (detail.type === "openGroup") openGroupIdentity(detail.id);
 			else if (detail.type === "deleteBot") deleteBotIdentity(detail.id);
 			else if (detail.type === "deleteGroup") deleteGroupIdentity(detail.id);
@@ -542,6 +554,7 @@ export function HeaderBar({
 		laneIdentities,
 		nativeSessions,
 		onNewSession,
+		onOpenDevices,
 		onSelectPanel,
 		onSelectSession,
 		openBotIdentity,
@@ -620,7 +633,19 @@ export function HeaderBar({
 						<MessageSquare size={14} />
 					</button>
 				)}
-				{innerScreen ? (
+				{onToggleSplitSidebar ? (
+					<button
+						type="button"
+						className={iconClass(splitSidebarOpen === true)}
+						data-split-sidebar-toggle=""
+						onClick={onToggleSplitSidebar}
+						title={splitSidebarOpen ? t("shell.collapseSidebar") : t("shell.expandSidebar")}
+						aria-label={splitSidebarOpen ? t("shell.collapseSidebar") : t("shell.expandSidebar")}
+						aria-expanded={splitSidebarOpen}
+					>
+						<PanelLeft size={14} />
+					</button>
+				) : innerScreen ? (
 					// Unfolded inner screen: the conversation and the workspace list
 					// share the screen, so the left control toggles the sidebar in
 					// place rather than navigating back to it.
@@ -1015,7 +1040,8 @@ export function HeaderBar({
 					}}
 					onOpenHosts={() => {
 						setSheetOpen(false);
-						setHostManagerOpen(true);
+						if (onOpenDevices) onOpenDevices();
+						else setHostManagerOpen(true);
 					}}
 					laneIdentities={laneIdentities}
 					onOpenBot={botId => {
@@ -1064,7 +1090,17 @@ export function HeaderBar({
 					}}
 				/>
 			)}
-			{(mobile || narrow) && (
+			{mobile && !onOpenDevices && (
+				<DevicesSheet
+					open={hostManagerOpen}
+					onClose={() => setHostManagerOpen(false)}
+					currentLink={currentLink}
+					phase={phase}
+					onSwitchTo={onSwitchTo}
+					onConnectNew={onLeave}
+				/>
+			)}
+			{!mobile && narrow && (
 				<HostManager
 					currentLink={currentLink}
 					phase={phase}

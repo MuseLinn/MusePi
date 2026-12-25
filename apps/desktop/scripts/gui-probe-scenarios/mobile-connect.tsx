@@ -14,6 +14,7 @@ import { mount, readElement } from "../gui-probe-helpers";
 export default {
 	"mobile-connect": {
 		async render(root: HTMLElement) {
+			localStorage.setItem("musepi.mobile.onboarding.done.v1", "1");
 			// `error: null` is the healthy screen this scenario measures; the
 			// prop is required because a failed auto-connect renders its reason
 			// in the same card.

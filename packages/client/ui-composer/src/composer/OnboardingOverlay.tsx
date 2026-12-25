@@ -29,6 +29,7 @@ import {
 	type UiThemeId,
 	UNIFIED_THEME_PRESETS,
 	useAccentPreference,
+	useLocale,
 	useModalFocus,
 	useThemePreference,
 	useUiThemePreferences,
@@ -71,7 +72,18 @@ import { GuiSelect, Reveal, useFloatingMenu, useGuiModalOpen } from "@musepi/cli
 import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
-import { Monitor as MonitorIcon, Moon as MoonIcon, Sun as SunIcon } from "lucide-react";
+import {
+	ArrowUp as ArrowUpIcon,
+	Check as CheckIcon,
+	Cpu as CpuIcon,
+	Lock as LockIcon,
+	Mic as MicIcon,
+	Monitor as MonitorIcon,
+	Moon as MoonIcon,
+	ShieldCheck as ShieldCheckIcon,
+	Sun as SunIcon,
+	Zap as ZapIcon,
+} from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { ComponentType } from "react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -186,44 +198,153 @@ interface CredentialInfo {
  * entrance animations replay. The right preview container (rounded panel)
  * never remounts; the content morphs inside it.
  */
+const SHOWCASE_CAPTIONS: readonly TranslationKey[] = [
+	"settings.onboardingShowcaseCaption0",
+	"settings.onboardingShowcaseCaption1",
+	"settings.onboardingShowcaseCaption2",
+	"settings.onboardingShowcaseCaption3",
+	"settings.onboardingShowcaseCaption4",
+];
+
 function StepDemo({
 	step,
+	stepIndex,
 	companionPlacement,
 	sessionTabsEnabled,
 	demoProviders,
 }: {
 	step: number;
+	stepIndex: number;
 	companionPlacement: "input" | "desktop";
 	sessionTabsEnabled: boolean;
 	demoProviders: DemoProviderRow[];
 }): ReactNode {
 	// Sidebar active row: steps 0-2 highlight their row, the rest use row 1.
 	const sideActive = [0, 1, 2].includes(step) ? step : 0;
+	const showAmbientCards = step !== 6;
+	const captionKey = SHOWCASE_CAPTIONS[stepIndex] ?? SHOWCASE_CAPTIONS[0];
 	return (
 		<div className="gui-obo-demo">
-			<div className="gui-obo-morph-window">
-				<div className="gui-obo-window-bar">
-					<span className="gui-obo-window-light gui-obo-window-light--close" />
-					<span className="gui-obo-window-light gui-obo-window-light--min" />
-					<span className="gui-obo-window-light gui-obo-window-light--max" />
-				</div>
-				<div className="gui-obo-morph-body">
-					<div className="gui-obo-morph-side">
-						{[0, 1, 2].map(i => (
+			<div className="gui-obo-showcase-stage" data-showcase-step={stepIndex}>
+				{showAmbientCards && (
+					<div className="gui-obo-showcase-meta" aria-hidden="true">
+						<span className="gui-obo-showcase-index">
+							{String(stepIndex + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}
+						</span>
+						<span className="gui-obo-showcase-caption">{t(captionKey)}</span>
+					</div>
+				)}
+				<div className="gui-obo-showcase-canvas">
+					<div className="gui-obo-morph-window">
+						<div className="gui-obo-window-bar">
+							<span className="gui-obo-window-light gui-obo-window-light--close" />
+							<span className="gui-obo-window-light gui-obo-window-light--min" />
+							<span className="gui-obo-window-light gui-obo-window-light--max" />
+						</div>
+						<div className="gui-obo-morph-body">
+							<div className="gui-obo-morph-side">
+								{[0, 1, 2].map(i => (
+									<div
+										key={i}
+										className={`gui-obo-morph-side-item${sideActive === i ? " gui-obo-morph-side-item--active" : ""}`}
+									/>
+								))}
+							</div>
+							<div className="gui-obo-morph-content" key={`morph-${step}`}>
+								<DemoContent
+									step={step}
+									companionPlacement={companionPlacement}
+									sessionTabsEnabled={sessionTabsEnabled}
+									demoProviders={demoProviders}
+								/>
+							</div>
+						</div>
+					</div>
+
+					{showAmbientCards && stepIndex === 0 && (
+						<>
+							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
+								<span className="gui-obo-float-orb">π</span>
+								<span className="gui-obo-float-text">{t("settings.mobile.onboardingPromptDemo")}</span>
+								<span className="gui-obo-float-send">
+									<ArrowUpIcon size={12} strokeWidth={2.5} />
+								</span>
+							</div>
+							<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
+								<span className="gui-obo-float-ico">
+									<ZapIcon size={12} />
+								</span>
+								<span className="gui-obo-float-text">{t("settings.onboardingShowcaseAgentLive")}</span>
+								<span className="gui-obo-float-diff">
+									<span className="gui-obo-float-diff-add">+12</span> -3
+								</span>
+							</div>
+						</>
+					)}
+
+					{showAmbientCards && stepIndex === 1 && (
+						<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
+							<span className="gui-obo-float-ico">
+								<LockIcon size={12} />
+							</span>
+							<span className="gui-obo-float-text">{t("settings.onboardingShowcaseVault")}</span>
+						</div>
+					)}
+
+					{showAmbientCards && stepIndex === 2 && (
+						<>
+							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
+								<span className="gui-obo-float-ico">
+									<CpuIcon size={12} />
+								</span>
+								<span className="gui-obo-float-text">{t("settings.mobile.onboardingDaemonTitle")}</span>
+							</div>
+							<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
+								<span className="gui-obo-float-ico gui-obo-float-ico--ok">
+									<CheckIcon size={12} strokeWidth={2.5} />
+								</span>
+								<span className="gui-obo-float-text">{t("settings.mobile.onboardingPassedTitle")}</span>
+								<span className="gui-obo-float-badge">{t("settings.mobile.onboardingDoneBadge")}</span>
+							</div>
+						</>
+					)}
+
+					{showAmbientCards && stepIndex === 3 && (
+						<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
+							<span className="gui-obo-float-ico">
+								<MicIcon size={12} />
+							</span>
+							<span className="gui-obo-float-text">{t("settings.onboardingShowcaseOnDevice")}</span>
+						</div>
+					)}
+
+					{showAmbientCards && stepIndex === 4 && (
+						<>
+							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
+								<span className="gui-obo-float-orb">π</span>
+								<span className="gui-obo-float-text">{t("settings.mobile.onboardingNotifPassed")}</span>
+							</div>
 							<div
-								key={i}
-								className={`gui-obo-morph-side-item${sideActive === i ? " gui-obo-morph-side-item--active" : ""}`}
-							/>
-						))}
-					</div>
-					<div className="gui-obo-morph-content" key={`morph-${step}`}>
-						<DemoContent
-							step={step}
-							companionPlacement={companionPlacement}
-							sessionTabsEnabled={sessionTabsEnabled}
-							demoProviders={demoProviders}
-						/>
-					</div>
+								className="gui-obo-float-card gui-obo-float-card--br gui-obo-float-card--approval"
+								aria-hidden="true"
+							>
+								<div className="gui-obo-float-approval-head">
+									<span className="gui-obo-float-ico">
+										<ShieldCheckIcon size={12} />
+									</span>
+									<span className="gui-obo-float-text">{t("settings.mobile.onboardingApprovalTitle")}</span>
+								</div>
+								<div className="gui-obo-float-approval-acts">
+									<span className="gui-obo-float-pill gui-obo-float-pill--deny">
+										{t("settings.mobile.onboardingDeny")}
+									</span>
+									<span className="gui-obo-float-pill gui-obo-float-pill--allow">
+										{t("settings.mobile.onboardingAllow")}
+									</span>
+								</div>
+							</div>
+						</>
+					)}
 				</div>
 			</div>
 		</div>
@@ -1463,13 +1584,14 @@ export function OnboardingOverlay({
 	/** Slot renderer passed through to the import branch (see SlotHostProps). */
 	slotHost?: ComponentType<SlotHostProps>;
 }): ReactNode {
+	const locale = useLocale();
 	const [open, setOpen] = useState(onboardingPending);
 	const [step, setStep] = useState(0);
 	const [stepDir, setStepDir] = useState<"fwd" | "back">("fwd");
 	const [interfaceLayout, setInterfaceLayoutState] = useState<InterfaceLayout>(readInterfaceLayout);
 	const [welcomeStatsMode, setWelcomeStatsModeState] = useState<WelcomeStatsMode>(readWelcomeStatsMode);
 	const [smoothCaret, setSmoothCaretState] = useState<boolean>(readSmoothCaretEnabled);
-	const isZh = (typeof navigator !== "undefined" ? navigator.language : "zh-CN").toLowerCase().startsWith("zh");
+	const isZh = locale.toLowerCase().startsWith("zh");
 	const goToStep = useCallback((next: number): void => {
 		const clamped = Math.max(0, Math.min(STEPS.length - 1, next));
 		setStep(prev => {
@@ -1636,6 +1758,7 @@ export function OnboardingOverlay({
 			role="dialog"
 			aria-modal="true"
 			aria-label={t("settings.onboardingBadge")}
+			data-step={step}
 			className={`gui-onboarding-backdrop${enteredCls ? " gui-onboarding-backdrop--entered" : ""}${
 				closing ? " gui-onboarding-backdrop--closing" : ""
 			}`}
@@ -2004,6 +2127,7 @@ export function OnboardingOverlay({
 						 * step, and chat for done. Personalization switches to its live pet demo. */}
 						<StepDemo
 							step={branch === "personalize" && last ? 6 : (DEMO_STEP[step] ?? 0)}
+							stepIndex={step}
 							companionPlacement={persCompanionPlacement}
 							sessionTabsEnabled={sessionTabsEnabled}
 							demoProviders={demoProviders}

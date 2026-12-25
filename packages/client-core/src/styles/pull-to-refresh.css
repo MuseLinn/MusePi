@@ -1,0 +1,330 @@
+/*
+ * MusePi Pull-to-Refresh — Light-Well Brand Emblem indicator.
+ *
+ * Driven purely by CSS custom properties (`--pull-progress: 0..1`, `--pull-px`)
+ * and CSS `@keyframes` — zero background rAF loops. Every color derives from
+ * MusePi semantic tokens in `tokens.css`, adapting cleanly to dark/light schemes
+ * and every accent preset.
+ */
+
+.sh-pull.ptr-host {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	transform: none;
+	will-change: auto;
+	transition: none;
+}
+
+.sh-pull.ptr-host--list {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+.ptr-well {
+	position: relative;
+	flex: 0 0 auto;
+	width: 100%;
+	height: var(--pull-px, 0px);
+	overflow: hidden;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+	user-select: none;
+	contain: layout style paint;
+	background: radial-gradient(
+		ellipse 82% 115% at 50% 100%,
+		color-mix(in oklab, var(--bg-inset) 92%, transparent) 0%,
+		color-mix(in oklab, var(--bg) 42%, transparent) 68%,
+		transparent 100%
+	);
+}
+
+.sh-pull.ptr-host[data-dragging="true"] .ptr-well,
+.sh-pull.ptr-host[data-dragging="true"] .ptr-halo,
+.sh-pull.ptr-host[data-dragging="true"] .ptr-horizon,
+.sh-pull.ptr-host[data-dragging="true"] .ptr-emblem {
+	transition: none;
+}
+
+.sh-pull.ptr-host[data-dragging="false"] .ptr-well {
+	transition: height 320ms var(--spring);
+}
+
+.sh-pull.ptr-host[data-dragging="false"] .ptr-halo {
+	transition:
+		transform 320ms var(--spring),
+		opacity 200ms ease-out;
+}
+
+.sh-pull.ptr-host[data-dragging="false"] .ptr-horizon {
+	transition:
+		transform 320ms var(--spring),
+		opacity 200ms ease-out;
+}
+
+.sh-pull.ptr-host[data-dragging="false"] .ptr-emblem {
+	transition:
+		transform 320ms var(--spring),
+		opacity 180ms ease-out,
+		color 180ms ease-out,
+		filter 220ms ease-out;
+}
+
+/* Expanding radial spotlight halo centered behind the rising emblem. */
+.ptr-halo {
+	position: absolute;
+	top: 52%;
+	left: 50%;
+	width: 156px;
+	height: 108px;
+	border-radius: var(--radius-full);
+	pointer-events: none;
+	opacity: calc(var(--pull-progress, 0) * 0.9);
+	transform: translate3d(-50%, -50%, 0) scale(calc(0.45 + var(--pull-progress, 0) * 0.65));
+	filter: blur(8px);
+	background: radial-gradient(
+		ellipse 56% 52% at 50% 50%,
+		color-mix(in oklab, var(--fg) 26%, color-mix(in oklab, var(--accent) 44%, transparent)) 0%,
+		color-mix(in oklab, var(--accent) 22%, transparent) 38%,
+		color-mix(in oklab, var(--fg) 7%, transparent) 66%,
+		transparent 100%
+	);
+}
+
+.sh-pull.ptr-host[data-armed="true"] .ptr-halo {
+	opacity: 1;
+}
+
+/* Delicate horizontal horizon hairline framing the bottom edge of the well. */
+.ptr-horizon {
+	position: absolute;
+	left: 8%;
+	right: 8%;
+	bottom: 0;
+	height: 1px;
+	pointer-events: none;
+	transform-origin: center;
+	opacity: clamp(0, calc(var(--pull-progress, 0) * 1.1), 0.95);
+	transform: scaleX(calc(0.28 + var(--pull-progress, 0) * 0.72));
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		color-mix(in oklab, var(--border) 70%, transparent) 18%,
+		color-mix(in oklab, var(--fg) 52%, var(--accent)) 50%,
+		color-mix(in oklab, var(--border) 70%, transparent) 82%,
+		transparent 100%
+	);
+}
+
+.ptr-horizon::after {
+	content: "";
+	position: absolute;
+	top: -1px;
+	left: 50%;
+	width: 34%;
+	height: 2px;
+	border-radius: var(--radius-full);
+	transform: translate3d(-50%, 0, 0);
+	opacity: clamp(0, calc((var(--pull-progress, 0) - 0.25) * 1.35), 0.9);
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		color-mix(in oklab, var(--accent) 68%, var(--fg)) 50%,
+		transparent 100%
+	);
+	filter: blur(1px);
+}
+
+/* Luminous MusePi pi brand mark rising and scaling (0.72 -> 1.0) out of the well. */
+.ptr-emblem {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	color: var(--fg);
+	opacity: clamp(0, calc(var(--pull-progress, 0) * 1.25), 1);
+	transform: translate3d(0, calc((1 - var(--pull-progress, 0)) * 14px), 0)
+		scale(calc(0.72 + var(--pull-progress, 0) * 0.28));
+	filter: drop-shadow(0 0 calc(2px + var(--pull-progress, 0) * 8px) color-mix(in oklab, var(--accent) 46%, transparent));
+}
+
+.ptr-emblem-svg {
+	display: block;
+	width: 26px;
+	height: 26px;
+	overflow: visible;
+}
+
+.ptr-emblem-dot {
+	fill: var(--accent);
+	opacity: clamp(0.25, calc(0.25 + var(--pull-progress, 0) * 0.75), 1);
+}
+
+.sh-pull.ptr-host[data-armed="true"] .ptr-emblem,
+.sh-pull.ptr-host[data-busy="true"] .ptr-emblem {
+	color: color-mix(in oklab, var(--fg) 78%, var(--accent));
+	filter: drop-shadow(0 0 10px color-mix(in oklab, var(--accent) 64%, transparent))
+		drop-shadow(0 0 3px color-mix(in oklab, var(--fg) 35%, transparent));
+}
+
+/* Calm luminous breathing & horizon gleam while refreshing (`data-busy="true"`). */
+.sh-pull.ptr-host[data-busy="true"] .ptr-halo {
+	animation: ptr-halo-breathe 2.2s ease-in-out infinite;
+}
+
+.sh-pull.ptr-host[data-busy="true"] .ptr-horizon::after {
+	animation: ptr-horizon-sweep 1.8s ease-in-out infinite;
+}
+
+.sh-pull.ptr-host[data-busy="true"] .ptr-emblem {
+	animation: ptr-emblem-shimmer 2s ease-in-out infinite;
+}
+
+@keyframes ptr-halo-breathe {
+	0%,
+	100% {
+		opacity: 0.72;
+		transform: translate3d(-50%, -50%, 0) scale(1.02);
+	}
+	50% {
+		opacity: 1;
+		transform: translate3d(-50%, -50%, 0) scale(1.16);
+	}
+}
+
+@keyframes ptr-horizon-sweep {
+	0%,
+	100% {
+		opacity: 0.45;
+		transform: translate3d(-85%, 0, 0) scaleX(0.75);
+	}
+	50% {
+		opacity: 0.95;
+		transform: translate3d(-15%, 0, 0) scaleX(1.1);
+	}
+}
+
+@keyframes ptr-emblem-shimmer {
+	0%,
+	100% {
+		opacity: 0.78;
+		transform: translate3d(0, 0, 0) scale(0.96);
+	}
+	50% {
+		opacity: 1;
+		transform: translate3d(0, -1.5px, 0) scale(1.03);
+	}
+}
+
+/* Light scheme contrast tuning: warm refined halo and clear ink mark on bright surfaces. */
+[data-theme="light"] .ptr-well,
+[data-color-scheme="light"] .ptr-well {
+	background: radial-gradient(
+		ellipse 82% 115% at 50% 100%,
+		color-mix(in oklab, var(--bg-inset) 86%, transparent) 0%,
+		transparent 100%
+	);
+}
+
+[data-theme="light"] .ptr-halo,
+[data-color-scheme="light"] .ptr-halo {
+	background: radial-gradient(
+		ellipse 56% 52% at 50% 50%,
+		color-mix(in oklab, var(--accent) 34%, transparent) 0%,
+		color-mix(in oklab, var(--accent) 16%, transparent) 44%,
+		color-mix(in oklab, var(--fg) 5%, transparent) 72%,
+		transparent 100%
+	);
+}
+
+[data-theme="light"] .ptr-horizon,
+[data-color-scheme="light"] .ptr-horizon {
+	background: linear-gradient(
+		90deg,
+		transparent 0%,
+		color-mix(in oklab, var(--border) 90%, transparent) 18%,
+		color-mix(in oklab, var(--accent) 68%, var(--fg)) 50%,
+		color-mix(in oklab, var(--border) 90%, transparent) 82%,
+		transparent 100%
+	);
+}
+
+[data-theme="light"] .sh-pull.ptr-host[data-armed="true"] .ptr-emblem,
+[data-theme="light"] .sh-pull.ptr-host[data-busy="true"] .ptr-emblem,
+[data-color-scheme="light"] .sh-pull.ptr-host[data-armed="true"] .ptr-emblem,
+[data-color-scheme="light"] .sh-pull.ptr-host[data-busy="true"] .ptr-emblem {
+	color: color-mix(in oklab, var(--fg) 62%, var(--accent));
+	filter: drop-shadow(0 0 8px color-mix(in oklab, var(--accent) 44%, transparent));
+}
+
+@media (prefers-color-scheme: light) {
+	:root:not([data-theme]):not([data-color-scheme]) .ptr-well {
+		background: radial-gradient(
+			ellipse 82% 115% at 50% 100%,
+			color-mix(in oklab, var(--bg-inset) 86%, transparent) 0%,
+			transparent 100%
+		);
+	}
+
+	:root:not([data-theme]):not([data-color-scheme]) .ptr-halo {
+		background: radial-gradient(
+			ellipse 56% 52% at 50% 50%,
+			color-mix(in oklab, var(--accent) 34%, transparent) 0%,
+			color-mix(in oklab, var(--accent) 16%, transparent) 44%,
+			color-mix(in oklab, var(--fg) 5%, transparent) 72%,
+			transparent 100%
+		);
+	}
+
+	:root:not([data-theme]):not([data-color-scheme]) .ptr-horizon {
+		background: linear-gradient(
+			90deg,
+			transparent 0%,
+			color-mix(in oklab, var(--border) 90%, transparent) 18%,
+			color-mix(in oklab, var(--accent) 68%, var(--fg)) 50%,
+			color-mix(in oklab, var(--border) 90%, transparent) 82%,
+			transparent 100%
+		);
+	}
+}
+
+/* Reduced motion: respect both desktop `.gui-motion-off` and OS `prefers-reduced-motion`. */
+:root.gui-motion-off .sh-pull.ptr-host[data-dragging="false"] .ptr-well,
+:root.gui-motion-off .sh-pull.ptr-host[data-dragging="false"] .ptr-halo,
+:root.gui-motion-off .sh-pull.ptr-host[data-dragging="false"] .ptr-horizon,
+:root.gui-motion-off .sh-pull.ptr-host[data-dragging="false"] .ptr-emblem {
+	transition: none;
+}
+
+:root.gui-motion-off .sh-pull.ptr-host[data-busy="true"] .ptr-halo,
+:root.gui-motion-off .sh-pull.ptr-host[data-busy="true"] .ptr-horizon::after,
+:root.gui-motion-off .sh-pull.ptr-host[data-busy="true"] .ptr-emblem {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-pull.ptr-host[data-dragging="false"] .ptr-well,
+	.sh-pull.ptr-host[data-dragging="false"] .ptr-halo,
+	.sh-pull.ptr-host[data-dragging="false"] .ptr-horizon,
+	.sh-pull.ptr-host[data-dragging="false"] .ptr-emblem {
+		transition: none;
+	}
+
+	.sh-pull.ptr-host[data-busy="true"] .ptr-halo {
+		animation: none;
+	}
+
+	.sh-pull.ptr-host[data-busy="true"] .ptr-horizon::after {
+		animation: none;
+	}
+
+	.sh-pull.ptr-host[data-busy="true"] .ptr-emblem {
+		animation: none;
+	}
+}

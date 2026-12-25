@@ -38,9 +38,16 @@
  * Usage:
  *   bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [options]
  *     --theme light,dark     themes to render (default both)
- *     --width 900            layout width for the mount container
+ *     --preset NAME          viewport & pointer preset: phone | foldable | tablet | desktop
+ *     --width 900            layout width for the mount container (overrides preset)
+ *     --height 1100          viewport height (overrides preset)
  *     --out DIR              where screenshots go (default apps/desktop/.tmp/gui-probe)
  *     --json                 print the measurement bundle as JSON only
+ *     --gif                  record steps via CDP screencast and assemble an animated GIF
+ *     --mp4                  encode captured screencast frames as H.264 MP4 via ffmpeg
+ *     --contact-sheet        stitch 6-8 labeled keyframes into <scenario>-<theme>-sheet.png
+ *                            (auto-enabled with --gif or --mp4 unless --no-contact-sheet)
+ *     --agent-summary        print a compact JSON manifest of artifacts and assertions at end
  *
  * A scenario module default-exports an object keyed by scenario name; each
  * value is `{ render(root), measure?(body), expect?, capture? }`. See
@@ -57,25 +64,56 @@ const REPO_ROOT = resolve(APP_DIR, "../..");
 const STYLES = join(APP_DIR, "src", "styles");
 const CORE_STYLES = join(REPO_ROOT, "packages", "client-core", "src", "styles");
 
+type PresetName = "phone" | "foldable" | "tablet" | "desktop";
+
+interface ProbePreset {
+	readonly width: number;
+	readonly height: number;
+	readonly isMobile: boolean;
+	readonly hasTouch: boolean;
+}
+
+const PRESETS: Record<PresetName, ProbePreset> = {
+	phone: { width: 390, height: 844, isMobile: true, hasTouch: true },
+	foldable: { width: 940, height: 820, isMobile: true, hasTouch: true },
+	tablet: { width: 1024, height: 768, isMobile: true, hasTouch: true },
+	desktop: { width: 1280, height: 860, isMobile: false, hasTouch: false },
+};
+
 // ── argv ────────────────────────────────────────────────────────────────────
 const argv = process.argv.slice(2);
-const flag = (name: string, fallback: string): string => {
+const VALUE_FLAGS = new Set(["--theme", "--width", "--height", "--dsf", "--out", "--preset"]);
+const optionalFlag = (name: string): string | undefined => {
 	const index = argv.indexOf(name);
-	return index >= 0 && argv[index + 1] ? argv[index + 1] : fallback;
+	return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith("--") ? argv[index + 1] : undefined;
 };
-const scenarioFile = argv.find((arg, index) => !arg.startsWith("--") && !argv[index - 1]?.startsWith("--"));
+const flag = (name: string, fallback: string): string => optionalFlag(name) ?? fallback;
+const scenarioFile = argv.find((arg, index) => !arg.startsWith("--") && !VALUE_FLAGS.has(argv[index - 1] ?? ""));
 if (!scenarioFile) {
 	console.error(
-		"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--theme light,dark] [--width 900] [--height 1100] [--dsf 2] [--reduced-motion] [--out DIR] [--json] [--gif]",
+		"usage: bun apps/desktop/scripts/gui-probe.ts <scenario.tsx> [--theme light,dark] [--preset phone|foldable|tablet|desktop] [--width 900] [--height 1100] [--dsf 2] [--reduced-motion] [--out DIR] [--json] [--gif] [--mp4] [--contact-sheet|--no-contact-sheet] [--agent-summary]",
 	);
 	process.exit(2);
 }
+const presetArg = optionalFlag("--preset");
+let presetName: PresetName | undefined;
+if (presetArg !== undefined) {
+	if (presetArg in PRESETS) {
+		presetName = presetArg as PresetName;
+	} else {
+		console.error(`unknown --preset "${presetArg}"; expected one of: ${Object.keys(PRESETS).join(", ")}`);
+		process.exit(2);
+	}
+}
+const activePreset = presetName ? PRESETS[presetName] : undefined;
 const themes = flag("--theme", "light,dark").split(",");
-const width = Number(flag("--width", "900"));
+const widthArg = optionalFlag("--width");
+const heightArg = optionalFlag("--height");
+const width = Number(widthArg ?? String(activePreset?.width ?? 900));
 // Height matters for the same reason width does: a phone has ~640 usable px in
 // landscape and 844 in portrait, and a fixed 1100 hid every short-viewport
 // failure (a sheet whose footer sits under the fold, a bar with no room).
-const height = Number(flag("--height", "1100"));
+const height = Number(heightArg ?? String(activePreset?.height ?? 1100));
 // `--dsf`: device scale factor for captures (default 2 keeps text crisp).
 // 1 is for scenarios whose subject is a sandboxed srcdoc iframe: headless
 // Chromium rasterizes out-of-process iframe content at 1x inside a 2x
@@ -84,12 +122,21 @@ const dsfArg = Number(flag("--dsf", "2"));
 const deviceScaleFactor = Number.isFinite(dsfArg) && dsfArg > 0 ? dsfArg : 2;
 const outDir = resolve(REPO_ROOT, flag("--out", "apps/desktop/.tmp/gui-probe"));
 const jsonOnly = argv.includes("--json");
+const agentSummary = argv.includes("--agent-summary");
 const reducedMotion = argv.includes("--reduced-motion");
 /** --gif: after the static capture, re-run the scenario's `steps` under a
  *  CDP screencast and assemble an animated GIF beside the PNG. Assembly
  *  shells out to python3+Pillow when present; without it the raw frames
  *  and stamps stay in the out dir for manual assembly. */
 const gifMode = argv.includes("--gif");
+/** --mp4: encode the CDP screencast frames as an H.264 MP4 via ffmpeg beside
+ *  the PNG/GIF so agents can inspect motion directly with video tooling. */
+const mp4Mode = argv.includes("--mp4");
+const noContactSheet = argv.includes("--no-contact-sheet");
+/** --contact-sheet: stitch 6-8 evenly spaced labeled keyframes into a single
+ *  PNG for quick agent review; auto-enabled with --gif or --mp4 unless opted out. */
+const contactSheetMode = !noContactSheet && (argv.includes("--contact-sheet") || gifMode || mp4Mode);
+const recordMotion = gifMode || mp4Mode || contactSheetMode;
 
 /** Point 1: the stylesheets the renderer links, in the renderer's order. */
 function stylesheetText() {
@@ -255,6 +302,10 @@ function stylesheetText() {
 		join(CORE_STYLES, "composer-editor.css"),
 		mobileCss,
 		foldPostureCss,
+		// Optional mobile/shell feature sheets imported by their components outside gui.css.
+		join(CORE_STYLES, "pull-to-refresh.css"),
+		join(CORE_STYLES, "mobile-split.css"),
+		join(CORE_STYLES, "mobile-onboarding.css"),
 		...entrySheets,
 		// Assembles from the real entry imports, not from `gui.css`: this sheet
 		// overrides surface fallbacks for reduced transparency / no backdrop-filter
@@ -625,49 +676,290 @@ print(f"gif: {out_gif} ({len(imgs)} frames)")
 `;
 
 /**
- * Record one scenario's `steps` as an animated GIF (--gif): CDP screencast
- * around real puppeteer mouse actions, frames+stamps kept beside the GIF so
- * a missing python/Pillow still leaves you the evidence. Screencast (not
- * page.screenshot) because each screenshot fires a window resize in this
- * headless Chrome, which collapses floating menus mid-recording.
+ * Contact-sheet assembly via python3+Pillow: selects 6-8 evenly spaced keyframes
+ * across the captured timeline, crops each frame to the scenario clip, stamps
+ * relative timestamps (`0ms`, `240ms`, ...), and tiles them into a single PNG
+ * for single-glance review.
+ */
+const CONTACT_SHEET_PY = `
+import glob, json, math, os, sys
+from PIL import Image, ImageDraw, ImageFont
+
+frames_dir, out_sheet, scenario, theme = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+with open(os.path.join(frames_dir, "clip.json")) as f:
+    meta = json.load(f)
+with open(os.path.join(frames_dir, "stamps.json")) as f:
+    stamps = json.load(f)
+paths = sorted(glob.glob(os.path.join(frames_dir, "f*.png")))
+assert paths, "no frames captured"
+n = min(len(paths), len(stamps))
+paths, stamps = paths[:n], stamps[:n]
+
+target = min(n, 8)
+t0 = stamps[0]
+t1 = stamps[-1]
+span = max(0, t1 - t0)
+
+def pick_indices():
+    if target <= 1:
+        return [0]
+    chosen = []
+    if span > 0:
+        for k in range(target):
+            tk = t0 + (span * k) / (target - 1)
+            best = min(range(n), key=lambda idx: abs(stamps[idx] - tk))
+            if best not in chosen:
+                chosen.append(best)
+    if len(chosen) < min(n, 6):
+        chosen = []
+        for k in range(target):
+            idx = round((k * (n - 1)) / (target - 1))
+            if idx not in chosen:
+                chosen.append(idx)
+    return sorted(chosen)
+
+indices = pick_indices()
+first = Image.open(paths[0])
+scale = first.width / meta["viewportCssWidth"]
+x0 = max(0, min(first.width - 1, int(meta["x"] * scale)))
+y0 = max(0, min(first.height - 1, int(meta["y"] * scale)))
+x1 = max(x0 + 1, min(first.width, int((meta["x"] + meta["width"]) * scale)))
+y1 = max(y0 + 1, min(first.height, int((meta["y"] + meta["height"]) * scale)))
+box = (x0, y0, x1, y1)
+
+cw, ch = x1 - x0, y1 - y0
+cols = 4 if (ch > cw and len(indices) >= 4) else (2 if len(indices) >= 2 else 1)
+rows = math.ceil(len(indices) / cols)
+max_tile_w = 320 if cols == 4 else 560
+tile_w = min(max_tile_w, cw) if cw >= 240 else cw
+tile_h = max(1, int(round(ch * tile_w / cw)))
+
+try:
+    font_title = ImageFont.load_default(size=15)
+    font_label = ImageFont.load_default(size=13)
+except TypeError:
+    font_title = ImageFont.load_default()
+    font_label = ImageFont.load_default()
+
+pad = 12
+gap = 12
+header_h = 34
+label_h = 24
+cell_w = tile_w + 2
+cell_h = tile_h + label_h + 2
+sheet_w = pad * 2 + cols * cell_w + (cols - 1) * gap
+sheet_h = header_h + pad * 2 + rows * cell_h + (rows - 1) * gap
+
+canvas = Image.new("RGB", (sheet_w, sheet_h), (20, 22, 27))
+draw = ImageDraw.Draw(canvas)
+draw.rectangle((0, 0, sheet_w, header_h), fill=(28, 31, 39))
+draw.text((pad, 9), f"{scenario} ({theme})  |  {len(indices)} keyframes  |  {span}ms", fill=(235, 238, 245), font=font_title)
+
+for rank, idx in enumerate(indices):
+    col = rank % cols
+    row = rank // cols
+    ox = pad + col * (cell_w + gap)
+    oy = header_h + pad + row * (cell_h + gap)
+    draw.rectangle((ox, oy, ox + cell_w - 1, oy + cell_h - 1), fill=(32, 36, 46), outline=(58, 64, 79))
+    rel_ms = max(0, int(round(stamps[idx] - t0)))
+    draw.text((ox + 8, oy + 5), f"{rel_ms}ms", fill=(243, 244, 246), font=font_label)
+    frame_tag = f"#{rank + 1}"
+    draw.text((ox + cell_w - 28, oy + 5), frame_tag, fill=(156, 163, 175), font=font_label)
+    im = Image.open(paths[idx]).convert("RGB").crop(box).resize((tile_w, tile_h), Image.LANCZOS)
+    canvas.paste(im, (ox + 1, oy + label_h + 1))
+
+canvas.save(out_sheet, optimize=True)
+print(f"sheet: {out_sheet} ({len(indices)} keyframes)")
+`;
+
+/** Locate ffmpeg: PATH first, then WinGet links and Gyan.FFmpeg package tree on Windows. */
+function findFfmpeg(): string | null {
+	const onPath = Bun.which("ffmpeg");
+	if (onPath) return onPath;
+	const localAppData = process.env.LOCALAPPDATA;
+	if (!localAppData) return null;
+	const wingetLink = join(localAppData, "Microsoft", "WinGet", "Links", "ffmpeg.exe");
+	if (existsSync(wingetLink)) return wingetLink;
+	const packagesDir = join(localAppData, "Microsoft", "WinGet", "Packages");
+	if (existsSync(packagesDir)) {
+		const glob = new Bun.Glob("Gyan.FFmpeg*/**/bin/ffmpeg.exe");
+		for (const match of glob.scanSync({ cwd: packagesDir, absolute: true })) {
+			if (existsSync(match)) return match;
+		}
+	}
+	return null;
+}
+
+/** Encode captured CDP screencast frames into an H.264 MP4 beside the PNG/GIF. */
+async function encodeScenarioMp4(args: {
+	framesDir: string;
+	outMp4: string;
+	workDir: string;
+	scenario: string;
+	theme: string;
+}): Promise<string | undefined> {
+	const ffmpeg = findFfmpeg();
+	if (!ffmpeg) {
+		console.error(`--mp4: ffmpeg not found (checked PATH and WinGet); frames kept at ${args.framesDir}`);
+		return undefined;
+	}
+	const framePaths = readdirSync(args.framesDir)
+		.filter(file => /^f\d+\.png$/.test(file))
+		.sort()
+		.map(file => join(args.framesDir, file));
+	const clipFile = join(args.framesDir, "clip.json");
+	const stampsFile = join(args.framesDir, "stamps.json");
+	if (framePaths.length === 0 || !existsSync(clipFile) || !existsSync(stampsFile)) {
+		console.error(`--mp4: no captured frames found in ${args.framesDir}`);
+		return undefined;
+	}
+	const meta = JSON.parse(readFileSync(clipFile, "utf8")) as {
+		x: number;
+		y: number;
+		width: number;
+		height: number;
+		viewportCssWidth: number;
+	};
+	const stamps = JSON.parse(readFileSync(stampsFile, "utf8")) as number[];
+	const count = Math.min(framePaths.length, stamps.length);
+	if (count === 0) {
+		console.error(`--mp4: no timestamped frames found in ${args.framesDir}`);
+		return undefined;
+	}
+	const firstBytes = readFileSync(framePaths[0]);
+	if (firstBytes.length < 24) {
+		console.error(`--mp4: invalid PNG frame header at ${framePaths[0]}`);
+		return undefined;
+	}
+	const frameW = firstBytes.readUInt32BE(16);
+	const frameH = firstBytes.readUInt32BE(20);
+	const scale = frameW / meta.viewportCssWidth;
+	const cropX = Math.max(0, Math.min(frameW - 2, Math.floor(meta.x * scale)));
+	const cropY = Math.max(0, Math.min(frameH - 2, Math.floor(meta.y * scale)));
+	const cropW = Math.max(2, Math.min(frameW - cropX, Math.round(meta.width * scale)));
+	const cropH = Math.max(2, Math.min(frameH - cropY, Math.round(meta.height * scale)));
+
+	const escapeConcatPath = (filePath: string): string => filePath.replace(/\\/g, "/").replace(/'/g, "'\\''");
+	const concatLines: string[] = [];
+	for (let i = 0; i < count; i++) {
+		const next = i + 1 < count ? stamps[i + 1] : stamps[i] + 400;
+		const durationSec = Math.max(0.008, Math.min(2.0, (next - stamps[i]) / 1000));
+		concatLines.push(`file '${escapeConcatPath(framePaths[i])}'`);
+		concatLines.push(`duration ${durationSec.toFixed(3)}`);
+	}
+	concatLines.push(`file '${escapeConcatPath(framePaths[count - 1])}'`);
+	const concatPath = join(args.workDir, `concat-${args.scenario}-${args.theme}.txt`);
+	await Bun.write(concatPath, `${concatLines.join("\n")}\n`);
+
+	const vf = `crop=${cropW}:${cropH}:${cropX}:${cropY},scale=trunc(iw/2)*2:trunc(ih/2)*2`;
+	const proc = Bun.spawnSync([
+		ffmpeg,
+		"-y",
+		"-loglevel",
+		"error",
+		"-f",
+		"concat",
+		"-safe",
+		"0",
+		"-i",
+		concatPath,
+		"-vf",
+		vf,
+		"-r",
+		"30",
+		"-c:v",
+		"libx264",
+		"-pix_fmt",
+		"yuv420p",
+		"-movflags",
+		"+faststart",
+		args.outMp4,
+	]);
+	if (proc.success && existsSync(args.outMp4)) return args.outMp4;
+	console.error(
+		`--mp4: encoding failed (frames kept at ${args.framesDir}): ${new TextDecoder().decode(proc.stderr).trim()}`,
+	);
+	return undefined;
+}
+
+/**
+ * Record one scenario's `steps` under a CDP screencast and assemble requested
+ * motion artifacts (--gif, --mp4, --contact-sheet). Frames+stamps stay in
+ * `gif-frames-*` so a missing encoder still leaves raw evidence behind.
+ * Screencast (not page.screenshot) because each screenshot fires a window
+ * resize in this headless Chrome, which collapses floating menus mid-recording.
  */
 type ProbePage = Awaited<
 	ReturnType<Awaited<ReturnType<typeof import("puppeteer-core")["default"]["launch"]>>["newPage"]>
 >;
 
-async function recordScenarioGif(args: {
+interface ScenarioStep {
+	click?: string;
+	hover?: string;
+	drag?: string;
+	dragDx?: number;
+	dragDy?: number;
+	movePath?: ReadonlyArray<{ selector: string; fx?: number; fy?: number; waitMs?: number }>;
+	type?: string;
+	key?: string;
+	waitMs?: number;
+	scrollY?: number;
+}
+
+async function recordScenarioMotion(args: {
 	page: ProbePage;
-	steps: Array<{
-		click?: string;
-		hover?: string;
-		drag?: string;
-		dragDx?: number;
-		dragDy?: number;
-		movePath?: ReadonlyArray<{ selector: string; fx?: number; fy?: number; waitMs?: number }>;
-		type?: string;
-		key?: string;
-		waitMs?: number;
-		scrollY?: number;
-	}>;
+	steps: ScenarioStep[];
 	workDir: string;
 	outDir: string;
 	scenario: string;
 	theme: string;
+	captureSel: string;
 	viewportCssWidth: number;
 	height: number;
-}): Promise<{ gif: string | undefined; failures: string[] }> {
+	gif: boolean;
+	mp4: boolean;
+	contactSheet: boolean;
+}): Promise<{ gif: string | undefined; mp4: string | undefined; sheet: string | undefined; failures: string[] }> {
 	const failures: string[] = [];
 	const framesDir = join(args.outDir, `gif-frames-${args.scenario}-${args.theme}`);
-	const clip = await args.page.evaluate(() => {
-		const root = document.getElementById("root")!;
-		const r = root.getBoundingClientRect();
-		return {
-			x: Math.max(0, r.x - 8),
+	try {
+		rmSync(framesDir, { recursive: true, force: true });
+	} catch {}
+	const clip = await args.page.evaluate(captureSel => {
+		const fullViewport = {
+			x: 0,
 			y: 0,
-			width: r.width + 16,
-			height: Math.min(window.innerHeight, r.height + 40),
+			width: window.innerWidth,
+			height: window.innerHeight,
 		};
-	});
+		if (captureSel === "viewport") return fullViewport;
+		const clamp = (x: number, y: number, w: number, h: number) => {
+			const cx = Math.max(0, Math.min(window.innerWidth - 2, x));
+			const cy = Math.max(0, Math.min(window.innerHeight - 2, y));
+			return {
+				x: cx,
+				y: cy,
+				width: Math.max(2, Math.min(window.innerWidth - cx, w)),
+				height: Math.max(2, Math.min(window.innerHeight - cy, h)),
+			};
+		};
+		if (captureSel !== "#root" && captureSel !== "body" && captureSel !== "html") {
+			const target = document.querySelector(captureSel);
+			if (target) {
+				const r = target.getBoundingClientRect();
+				if (r.width >= 64 && r.height >= 64) {
+					return clamp(r.x - 8, r.y - 8, r.width + 16, r.height + 16);
+				}
+			}
+		}
+		const root = document.getElementById("root");
+		if (!root) return fullViewport;
+		const r = root.getBoundingClientRect();
+		// Fixed-position overlays (e.g. onboarding, modals) portal or detach from
+		// flow so #root collapses to a sliver; fall back to the full viewport.
+		if (r.width < 64 || r.height < 64) return fullViewport;
+		return clamp(r.x - 8, 0, r.width + 16, r.height + 40);
+	}, args.captureSel);
 	await Bun.write(join(framesDir, "clip.json"), JSON.stringify({ ...clip, viewportCssWidth: args.viewportCssWidth }));
 	const client = await args.page.target().createCDPSession();
 	const stamps: number[] = [];
@@ -771,20 +1063,62 @@ async function recordScenarioGif(args: {
 	await sleep(200);
 	await Bun.write(join(framesDir, "stamps.json"), JSON.stringify(stamps));
 
-	const python = Bun.which("python3") ?? Bun.which("python");
-	const gifPath = join(args.outDir, `${args.scenario}-${args.theme}.gif`);
-	if (!python) {
-		console.error(`--gif: no python3/python on PATH; frames kept at ${framesDir}`);
-		return { gif: undefined, failures };
+	if (frameCount === 0) {
+		console.error(`motion capture produced 0 frames for ${args.scenario}/${args.theme}`);
+		return { gif: undefined, mp4: undefined, sheet: undefined, failures };
 	}
-	const scriptPath = join(args.workDir, "gif-assemble.py");
-	await Bun.write(scriptPath, GIF_ASSEMBLE_PY);
-	const proc = Bun.spawnSync([python, scriptPath, framesDir, gifPath]);
-	if (proc.success && existsSync(gifPath)) return { gif: gifPath, failures };
-	console.error(
-		`--gif: assembly failed (frames kept at ${framesDir}): ${new TextDecoder().decode(proc.stderr).trim()}`,
-	);
-	return { gif: undefined, failures };
+
+	let gif: string | undefined;
+	let mp4: string | undefined;
+	let sheet: string | undefined;
+	const python = Bun.which("python3") ?? Bun.which("python");
+
+	if (args.gif) {
+		const gifPath = join(args.outDir, `${args.scenario}-${args.theme}.gif`);
+		if (!python) {
+			console.error(`--gif: no python3/python on PATH; frames kept at ${framesDir}`);
+		} else {
+			const scriptPath = join(args.workDir, "gif-assemble.py");
+			await Bun.write(scriptPath, GIF_ASSEMBLE_PY);
+			const proc = Bun.spawnSync([python, scriptPath, framesDir, gifPath]);
+			if (proc.success && existsSync(gifPath)) gif = gifPath;
+			else {
+				console.error(
+					`--gif: assembly failed (frames kept at ${framesDir}): ${new TextDecoder().decode(proc.stderr).trim()}`,
+				);
+			}
+		}
+	}
+
+	if (args.mp4) {
+		const mp4Path = join(args.outDir, `${args.scenario}-${args.theme}.mp4`);
+		mp4 = await encodeScenarioMp4({
+			framesDir,
+			outMp4: mp4Path,
+			workDir: args.workDir,
+			scenario: args.scenario,
+			theme: args.theme,
+		});
+	}
+
+	if (args.contactSheet) {
+		const sheetPath = join(args.outDir, `${args.scenario}-${args.theme}-sheet.png`);
+		if (!python) {
+			console.error(`--contact-sheet: no python3/python on PATH; frames kept at ${framesDir}`);
+		} else {
+			const scriptPath = join(args.workDir, "contact-sheet.py");
+			await Bun.write(scriptPath, CONTACT_SHEET_PY);
+			const proc = Bun.spawnSync([python, scriptPath, framesDir, sheetPath, args.scenario, args.theme]);
+			if (proc.success && existsSync(sheetPath)) sheet = sheetPath;
+			else {
+				console.error(
+					`--contact-sheet: assembly failed (frames kept at ${framesDir}): ${new TextDecoder().decode(proc.stderr).trim()}`,
+				);
+			}
+		}
+	}
+
+	return { gif, mp4, sheet, failures };
 }
 
 /** Bundle the scenario behind a generated entry that re-exports it as default. */
@@ -857,11 +1191,12 @@ try {
 			await Bun.write(join(workDir, pageFile), pageHtml(theme, bootName, scenario));
 
 			const page = await browser.newPage();
-			// Narrow runs emulate a phone, not a narrow desktop window: the sheets
-			// branch on `pointer: coarse`, so a 360px viewport with a fine pointer
-			// measured the desktop branch at a phone's width — and the touch rules
-			// (44px hit areas) were never exercised at all.
-			const phone = width < 600;
+			// Preset pointer/hover emulation: phone, foldable, and tablet enable
+			// Chromium touch emulation (which sets hover:none + pointer:coarse);
+			// desktop keeps fine pointer + hover. Without --preset, narrow runs
+			// (< 600px) keep legacy phone emulation so existing scripts match.
+			const isMobile = activePreset ? activePreset.isMobile : width < 600;
+			const hasTouch = activePreset ? activePreset.hasTouch : width < 600;
 			if (reducedMotion) {
 				await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
 			}
@@ -872,7 +1207,8 @@ try {
 				width: width + 60,
 				height,
 				deviceScaleFactor,
-				...(phone ? { isMobile: true, hasTouch: true } : {}),
+				isMobile,
+				hasTouch,
 			});
 			const errors: string[] = [];
 			page.on("pageerror", error => errors.push(String(error)));
@@ -916,60 +1252,46 @@ try {
 				expectations: Record<string, Record<string, unknown>> | null;
 			};
 			const failures = [...checkExpectations(expectations, measured), ...errors];
-			// --gif: replay the scenario's declared steps under screencast and
-			// assemble an animated GIF beside the PNG. Steps run AFTER the
-			// measurement above, so expectations still describe the rested
-			// state; the PNG below then shows the final stepped state.
+			const selector = captureSelector(source, scenario);
+			// Motion capture (--gif / --mp4 / --contact-sheet): replay the scenario's
+			// declared steps under screencast and assemble requested artifacts beside
+			// the PNG. Steps run AFTER the measurement above, so expectations still
+			// describe the rested state; the PNG below then shows the final state.
 			let gif: string | undefined;
-			if (gifMode) {
+			let mp4: string | undefined;
+			let sheet: string | undefined;
+			if (recordMotion) {
 				const steps = (await page.evaluate(() => {
 					const raw = document.getElementById("root")?.dataset.stepsJson;
-					return raw
-						? (JSON.parse(raw) as Array<{
-								click?: string;
-								hover?: string;
-								drag?: string;
-								dragDx?: number;
-								dragDy?: number;
-								movePath?: ReadonlyArray<{ selector: string; fx?: number; fy?: number; waitMs?: number }>;
-								type?: string;
-								key?: string;
-								waitMs?: number;
-								scrollY?: number;
-							}> | null)
-						: null;
-				})) as Array<{
-					click?: string;
-					hover?: string;
-					drag?: string;
-					dragDx?: number;
-					dragDy?: number;
-					movePath?: ReadonlyArray<{ selector: string; fx?: number; fy?: number; waitMs?: number }>;
-					type?: string;
-					key?: string;
-					waitMs?: number;
-					scrollY?: number;
-				}> | null;
+					return raw ? (JSON.parse(raw) as ScenarioStep[] | null) : null;
+				})) as ScenarioStep[] | null;
 				if (steps && steps.length > 0) {
-					const recorded = await recordScenarioGif({
+					const recorded = await recordScenarioMotion({
 						page: page as ProbePage,
 						steps,
 						workDir,
 						outDir,
 						scenario,
 						theme,
+						captureSel: selector,
 						viewportCssWidth: width + 60,
 						height,
+						gif: gifMode,
+						mp4: mp4Mode,
+						contactSheet: contactSheetMode,
 					}).catch(error => ({
 						gif: undefined,
-						failures: [`gif recording failed: ${error instanceof Error ? error.message : String(error)}`],
+						mp4: undefined,
+						sheet: undefined,
+						failures: [`motion recording failed: ${error instanceof Error ? error.message : String(error)}`],
 					}));
 					gif = recorded.gif;
+					mp4 = recorded.mp4;
+					sheet = recorded.sheet;
 					failures.push(...recorded.failures);
 				}
 			}
 			const shot = join(outDir, `${scenario}-${theme}.png`);
-			const selector = captureSelector(source, scenario);
 			const transparent = await page.evaluate(
 				() => document.getElementById("root")?.dataset.transparentJson === "true",
 			);
@@ -983,12 +1305,36 @@ try {
 				else await page.screenshot({ path: shot, omitBackground: transparent });
 			}
 			if (failures.length > 0) exitCode = 1;
-			results.push({ scenario, theme, measured, shot, gif, failures });
+			results.push({ scenario, theme, measured, shot, gif, mp4, sheet, failures });
 			await page.close();
 		}
 	}
 
-	if (jsonOnly) {
+	const summaryManifest = {
+		scenarioFile: scenarioPath,
+		preset: presetName ?? null,
+		viewport: { width, height, deviceScaleFactor },
+		total: results.length,
+		passed: results.filter(row => row.failures.length === 0).length,
+		failed: results.filter(row => row.failures.length > 0).length,
+		artifacts: results.map(row => ({
+			scenario: row.scenario,
+			theme: row.theme,
+			ok: row.failures.length === 0,
+			png: row.shot,
+			...(row.mp4 ? { mp4: row.mp4 } : {}),
+			...(row.gif ? { gif: row.gif } : {}),
+			...(row.sheet ? { sheet: row.sheet } : {}),
+			...(row.failures.length > 0 ? { failures: row.failures } : {}),
+		})),
+		failedAssertions: results.flatMap(row =>
+			row.failures.map(message => ({ scenario: row.scenario, theme: row.theme, message })),
+		),
+	};
+
+	if (jsonOnly && agentSummary) {
+		console.log(JSON.stringify(summaryManifest, null, 2));
+	} else if (jsonOnly) {
 		console.log(JSON.stringify(results, null, 1));
 	} else {
 		for (const row of results) {
@@ -998,7 +1344,13 @@ try {
 			if (row.measured) console.log(JSON.stringify(row.measured, null, 1));
 			for (const failure of row.failures) console.log(`  ✗ ${failure}`);
 			console.log(`  ▸ ${row.shot}`);
+			if (row.mp4) console.log(`  ▸ ${row.mp4}`);
 			if (row.gif) console.log(`  ▸ ${row.gif}`);
+			if (row.sheet) console.log(`  ▸ ${row.sheet}`);
+		}
+		if (agentSummary) {
+			console.log("\n=== agent-summary ===");
+			console.log(JSON.stringify(summaryManifest, null, 2));
 		}
 	}
 } finally {

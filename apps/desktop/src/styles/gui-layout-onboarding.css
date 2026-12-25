@@ -1,5 +1,5 @@
-/* Interface layout picker (`知识工作` / `软件工程`) and macOS/iOS-caliber
- * onboarding polish & directional motion choreography. */
+/* Interface layout picker (`知识工作` / `软件工程`) and atmospheric
+ * showcase onboarding polish & directional motion choreography. */
 
 .gui-layout-grid {
 	display: grid;
@@ -85,41 +85,92 @@ html[data-interface-layout="knowledge"] :is([data-panel-tab="terminal"], [data-p
 	opacity: 0.6;
 }
 
-/* macOS / iOS-style ambient onboarding enhancements */
+/* ── Full-bleed atmospheric aurora shell ─────────────────────────────── */
 .gui-onboarding-backdrop {
 	overflow: hidden;
+	background:
+		radial-gradient(64% 58% at 18% 16%, color-mix(in oklab, oklch(0.46 0.14 258) 28%, transparent), transparent 72%),
+		radial-gradient(56% 48% at 82% 84%, color-mix(in oklab, var(--color-accent) 18%, transparent), transparent 74%),
+		color-mix(in oklab, var(--bg) 72%, oklch(0.08 0.015 260 / 60%));
 }
 
 .gui-onboarding-aurora {
 	position: absolute;
-	inset: -12%;
+	inset: -16%;
 	pointer-events: none;
-	opacity: 0.46;
+	opacity: 0.62;
 	background:
-		radial-gradient(42% 38% at 22% 24%, color-mix(in oklab, var(--color-accent) 34%, transparent), transparent 72%),
-		radial-gradient(38% 36% at 78% 72%, color-mix(in oklab, #8b5cf6 24%, transparent), transparent 74%),
-		radial-gradient(34% 32% at 62% 22%, color-mix(in oklab, #38bdf8 20%, transparent), transparent 74%);
-	filter: blur(42px);
+		radial-gradient(46% 40% at 20% 22%, color-mix(in oklab, var(--color-accent) 34%, transparent), transparent 72%),
+		radial-gradient(42% 38% at 78% 72%, color-mix(in oklab, oklch(0.56 0.16 268) 28%, transparent), transparent 74%),
+		radial-gradient(38% 34% at 64% 18%, color-mix(in oklab, oklch(0.68 0.14 222) 22%, transparent), transparent 74%);
+	filter: blur(48px);
+	transition: transform 640ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease;
 	animation: gui-obo-aurora-drift 18s ease-in-out infinite alternate;
 }
 
+.gui-onboarding-backdrop[data-step="1"] .gui-onboarding-aurora {
+	opacity: 0.68;
+}
+
+.gui-onboarding-backdrop[data-step="2"] .gui-onboarding-aurora {
+	opacity: 0.64;
+}
+
+.gui-onboarding-backdrop[data-step="4"] .gui-onboarding-aurora {
+	opacity: 0.72;
+}
+
 @keyframes gui-obo-aurora-drift {
-	0% { transform: translate3d(-1.5%, -1%, 0) scale(1); }
-	100% { transform: translate3d(1.5%, 1.2%, 0) scale(1.04); }
+	0% {
+		transform: translate3d(-1.8%, -1.2%, 0) scale(1);
+	}
+	100% {
+		transform: translate3d(1.8%, 1.4%, 0) scale(1.05);
+	}
+}
+
+.gui-onboarding-card {
+	width: min(1040px, calc(100vw - 120px));
+	height: min(648px, calc(100vh - 120px));
+	border-radius: var(--radius-3xl);
+	box-shadow:
+		0 32px 84px oklch(0 0 0 / 48%),
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 22%, transparent);
+}
+
+.gui-onboarding-grid {
+	grid-template-columns: 1.18fr 1fr;
+	gap: 24px;
+	padding: 20px 26px 26px;
+}
+
+@media (max-width: 820px) {
+	.gui-onboarding-card {
+		width: min(760px, calc(100vw - 48px));
+		height: min(680px, calc(100vh - 64px));
+	}
+
+	.gui-onboarding-grid {
+		grid-template-columns: 1fr;
+	}
+
+	.gui-onboarding-visual {
+		display: none;
+	}
 }
 
 .gui-obo-step-motion[data-step-dir="fwd"] {
-	animation: gui-obo-slide-fwd 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: gui-obo-slide-fwd 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .gui-obo-step-motion[data-step-dir="back"] {
-	animation: gui-obo-slide-back 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: gui-obo-slide-back 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes gui-obo-slide-fwd {
 	from {
 		opacity: 0;
-		transform: translate3d(16px, 0, 0) scale(0.992);
+		transform: translate3d(18px, 0, 0) scale(0.992);
 	}
 	to {
 		opacity: 1;
@@ -130,7 +181,7 @@ html[data-interface-layout="knowledge"] :is([data-panel-tab="terminal"], [data-p
 @keyframes gui-obo-slide-back {
 	from {
 		opacity: 0;
-		transform: translate3d(-16px, 0, 0) scale(0.992);
+		transform: translate3d(-18px, 0, 0) scale(0.992);
 	}
 	to {
 		opacity: 1;
@@ -138,24 +189,314 @@ html[data-interface-layout="knowledge"] :is([data-panel-tab="terminal"], [data-p
 	}
 }
 
-/* Interactive pill progress dots */
+/* ── Luminous stretching pill pager dots & elevated CTA ──────────────── */
+.gui-onboarding-dots {
+	gap: 7px;
+}
+
 button.gui-onboarding-dot {
+	width: 7px;
+	height: 7px;
 	border: 0;
 	padding: 0;
+	border-radius: var(--radius-full);
 	cursor: pointer;
 	transition:
-		width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		width 280ms cubic-bezier(0.22, 1, 0.36, 1),
 		background-color 200ms ease,
+		box-shadow 220ms ease,
 		transform 140ms ease;
 }
 
 button.gui-onboarding-dot:hover {
-	transform: scale(1.15);
+	transform: scale(1.18);
 }
 
 button.gui-onboarding-dot.gui-onboarding-dot--active {
+	width: 28px;
+	border-radius: var(--radius-full);
+	box-shadow: 0 0 14px color-mix(in oklab, var(--color-accent) 46%, transparent);
+}
+
+.gui-onboarding-actions .gui-onboarding-next {
+	border-radius: var(--radius-full);
+	padding: 9px 18px;
+	box-shadow: 0 8px 22px color-mix(in oklab, var(--color-accent) 28%, oklch(0 0 0 / 20%));
+	transition:
+		background-color 180ms ease,
+		transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 180ms ease;
+}
+
+.gui-onboarding-actions .gui-onboarding-next:hover:not(:disabled) {
+	transform: translate3d(0, -1px, 0);
+	box-shadow: 0 12px 28px color-mix(in oklab, var(--color-accent) 36%, oklch(0 0 0 / 24%));
+}
+
+.gui-onboarding-actions .gui-onboarding-next:active:not(:disabled) {
+	transform: scale(0.975);
+}
+
+/* ── Atmospheric right showcase stage & floating glass preview cards ─── */
+.gui-onboarding-visual {
+	border-radius: var(--radius-2xl);
+	border: 1px solid color-mix(in oklab, var(--fg) 12%, transparent);
+	background:
+		radial-gradient(96% 80% at 82% 12%, color-mix(in oklab, var(--color-accent) 24%, transparent), transparent 64%),
+		radial-gradient(84% 76% at 18% 88%, color-mix(in oklab, oklch(0.56 0.15 262) 20%, transparent), transparent 68%),
+		linear-gradient(
+			168deg,
+			color-mix(in oklab, var(--color-surface) 64%, oklch(0.11 0.02 258 / 65%)),
+			color-mix(in oklab, var(--bg) 78%, oklch(0.08 0.015 258 / 75%))
+		);
+	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 14%, transparent);
+}
+
+.gui-obo-showcase-stage {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	padding: 20px 18px;
+	gap: 18px;
+}
+
+.gui-obo-showcase-meta {
+	position: absolute;
+	top: 16px;
+	left: 16px;
+	right: 16px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	pointer-events: none;
+}
+
+.gui-obo-showcase-index {
+	display: inline-flex;
+	align-items: center;
+	padding: 3px 9px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--fg) 14%, transparent);
+	background: color-mix(in oklab, var(--bg-overlay) 72%, transparent);
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	font-weight: 600;
+	color: var(--fg-muted);
+}
+
+.gui-obo-showcase-caption {
+	font-size: 11.5px;
+	font-weight: 500;
+	color: var(--fg-muted);
+	letter-spacing: 0.01em;
+}
+
+.gui-obo-showcase-canvas {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 26px 12px;
+}
+
+.gui-obo-showcase-canvas .gui-obo-morph-window {
+	width: 292px;
+	height: 202px;
+	border-radius: var(--radius-2xl);
+	border: 1px solid color-mix(in oklab, var(--fg) 14%, transparent);
+	box-shadow:
+		0 24px 56px oklch(0 0 0 / 42%),
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 16%, transparent);
+}
+
+.gui-obo-float-card {
+	position: absolute;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	max-width: 248px;
+	padding: 8px 11px;
+	border-radius: var(--radius-xl);
+	border: 1px solid color-mix(in oklab, var(--fg) 16%, transparent);
+	background: color-mix(in oklab, var(--bg-overlay) 86%, transparent);
+	backdrop-filter: blur(var(--blur-lg));
+	-webkit-backdrop-filter: blur(var(--blur-lg));
+	box-shadow:
+		0 14px 32px oklch(0 0 0 / 38%),
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 18%, transparent);
+	color: var(--fg);
+	font-size: 11.5px;
+	font-weight: 550;
+	line-height: 1.25;
+	pointer-events: none;
+	animation: gui-obo-float-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gui-obo-float-card--tl {
+	top: -4px;
+	left: -10px;
+	transform: rotate(-1.5deg);
+}
+
+.gui-obo-float-card--br {
+	bottom: -6px;
+	right: -10px;
+	transform: rotate(1.4deg);
+	animation-delay: 80ms;
+}
+
+.gui-obo-float-card--approval {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 7px;
+	min-width: 190px;
+	padding: 10px 12px;
+}
+
+@keyframes gui-obo-float-in {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 10px, 0) scale(0.96);
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+.gui-obo-float-orb {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	width: 22px;
-	border-radius: 999px;
+	height: 22px;
+	flex: none;
+	border-radius: var(--radius-full);
+	background: var(--brand-mark-gradient);
+	color: var(--accent-fg);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.gui-obo-float-ico {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	flex: none;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-obo-float-ico--ok {
+	background: color-mix(in oklab, var(--ok) 18%, transparent);
+	color: var(--ok);
+}
+
+.gui-obo-float-text {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-obo-float-send {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	flex: none;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	color: var(--accent-fg);
+}
+
+.gui-obo-float-diff {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	color: var(--fg-muted);
+	padding-left: 2px;
+}
+
+.gui-obo-float-diff-add {
+	color: var(--ok);
+}
+
+.gui-obo-float-badge {
+	padding: 2px 7px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--ok) 16%, transparent);
+	color: var(--ok);
+	font-size: 10px;
+	font-weight: 600;
+}
+
+.gui-obo-float-approval-head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.gui-obo-float-approval-acts {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px;
+}
+
+.gui-obo-float-pill {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 22px;
+	border-radius: var(--radius-full);
+	font-size: 10.5px;
+	font-weight: 600;
+}
+
+.gui-obo-float-pill--deny {
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
+	color: var(--fg);
+}
+
+.gui-obo-float-pill--allow {
+	background: var(--color-accent);
+	color: var(--accent-fg);
+}
+
+/* Light theme polarity for desktop atmospheric stage */
+[data-theme="light"] .gui-onboarding-backdrop,
+[data-color-scheme="light"] .gui-onboarding-backdrop {
+	background:
+		radial-gradient(64% 58% at 18% 16%, color-mix(in oklab, var(--color-accent) 18%, transparent), transparent 72%),
+		radial-gradient(56% 48% at 82% 84%, color-mix(in oklab, oklch(0.76 0.12 248) 18%, transparent), transparent 74%),
+		color-mix(in oklab, var(--bg) 70%, transparent);
+}
+
+[data-theme="light"] .gui-onboarding-visual,
+[data-color-scheme="light"] .gui-onboarding-visual {
+	background:
+		radial-gradient(96% 80% at 82% 12%, color-mix(in oklab, var(--color-accent) 18%, transparent), transparent 64%),
+		radial-gradient(84% 76% at 18% 88%, color-mix(in oklab, oklch(0.78 0.1 255) 18%, transparent), transparent 68%),
+		linear-gradient(
+			168deg,
+			color-mix(in oklab, var(--bg-raised) 88%, oklch(0.96 0.012 252)),
+			color-mix(in oklab, var(--bg-inset) 86%, oklch(0.94 0.016 252))
+		);
+}
+
+[data-theme="light"] .gui-obo-float-card,
+[data-color-scheme="light"] .gui-obo-float-card {
+	background: color-mix(in oklab, var(--bg-raised) 92%, transparent);
+	border-color: color-mix(in oklab, var(--fg) 12%, transparent);
+	box-shadow:
+		0 10px 26px oklch(0.2 0.02 255 / 12%),
+		inset 0 1px 0 oklch(1 0 0 / 90%);
 }
 
 /* Extra onboarding controls block & ready summary chips */
@@ -197,7 +538,7 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	gap: 5px;
 	height: 26px;
 	padding: 0 10px;
-	border-radius: 999px;
+	border-radius: var(--radius-full);
 	border: 1px solid color-mix(in oklab, var(--color-accent) 26%, var(--border));
 	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
 	color: var(--color-text);
@@ -205,12 +546,20 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	font-weight: 500;
 }
 
-.gui-motion-off :is(.gui-onboarding-aurora, .gui-obo-step-motion) {
+.gui-motion-off :is(.gui-onboarding-aurora, .gui-obo-step-motion, .gui-obo-float-card) {
+	animation: none;
+}
+
+.gui-motion-off .gui-onboarding-aurora {
 	animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	:is(.gui-onboarding-aurora, .gui-obo-step-motion) {
+	:is(.gui-onboarding-aurora, .gui-obo-step-motion, .gui-obo-float-card) {
+		animation: none;
+	}
+
+	.gui-onboarding-aurora {
 		animation: none;
 	}
 }

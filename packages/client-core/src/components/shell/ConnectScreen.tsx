@@ -21,6 +21,7 @@ import { AccentToggle } from "./AccentToggle";
 import { BlurText } from "./BlurText";
 import { DotMatrixMark } from "./DotMatrixMark";
 import { LanguageToggle } from "./LanguageToggle";
+import { isMobileOnboardingDone, MOBILE_ONBOARDING_OPEN_EVENT, MobileOnboarding } from "./MobileOnboarding";
 import { pressableProps } from "./Pressable";
 import { QrScanner } from "./QrScanner";
 import { ThemeToggle } from "./ThemeToggle";
@@ -337,6 +338,13 @@ export function ConnectScreen({
 			return false;
 		}
 	});
+	const [showOnboarding, setShowOnboarding] = useState(() => !destination && !isMobileOnboardingDone());
+
+	useEffect(() => {
+		const onOpenOnboarding = (): void => setShowOnboarding(true);
+		window.addEventListener(MOBILE_ONBOARDING_OPEN_EVENT, onOpenOnboarding);
+		return () => window.removeEventListener(MOBILE_ONBOARDING_OPEN_EVENT, onOpenOnboarding);
+	}, []);
 	// Accordion bodies stay mounted so open/close can animate height
 	// (useCollapseHeight drives --h; see shell.css .sh-connect-collapse).
 	const pairBodyRef = useRef<HTMLDivElement | null>(null);
@@ -699,6 +707,10 @@ export function ConnectScreen({
 	// Only the markup below is skipped.
 	if (isHarmonyShell()) {
 		return null;
+	}
+
+	if (showOnboarding && !destination) {
+		return <MobileOnboarding onComplete={() => setShowOnboarding(false)} />;
 	}
 
 	// A destination is never dismissible: the skipped flag belongs to the

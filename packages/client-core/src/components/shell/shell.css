@@ -9267,7 +9267,7 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 }
 
 @media (max-width: 640px) {
-	.sh-welcome-hint {
+	.sh-welcome-hint:not(.sh-welcome-hint--hero) {
 		padding-top: clamp(48px, 14vh, 128px);
 	}
 

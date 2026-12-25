@@ -1,0 +1,927 @@
+/* Immersive atmospheric mobile onboarding showcase.
+ * Full-bleed dark/light aurora stage with layered floating glass cards
+ * overhanging a minimal device bezel. Pure CSS GPU transitions; zero rAF. */
+
+.mobo-stage {
+	position: fixed;
+	inset: 0;
+	z-index: var(--z-modal);
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	overflow: clip;
+	color: var(--fg);
+	background: color-mix(in oklab, var(--bg) 82%, oklch(0.11 0.025 258));
+	padding:
+		calc(var(--safe-top, 0px) + 14px)
+		calc(var(--safe-right, 0px) + 20px)
+		calc(var(--safe-bottom, 0px) + 20px)
+		calc(var(--safe-left, 0px) + 20px);
+	touch-action: pan-y;
+	user-select: none;
+	-webkit-user-select: none;
+	animation: mobo-stage-enter 280ms var(--ease-appear) both;
+}
+
+@keyframes mobo-stage-enter {
+	from {
+		opacity: 0;
+		transform: scale(0.988);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+/* ── Atmospheric aurora backdrop ─────────────────────────────────────── */
+.mobo-aurora-clip {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	overflow: clip;
+	pointer-events: none;
+	z-index: 0;
+}
+
+.mobo-aurora {
+	position: absolute;
+	inset: -18%;
+	pointer-events: none;
+	opacity: 0.72;
+	background:
+		radial-gradient(54% 44% at 24% 18%, color-mix(in oklab, oklch(0.54 0.16 258) 42%, transparent), transparent 72%),
+		radial-gradient(48% 42% at 78% 24%, color-mix(in oklab, var(--accent) 26%, transparent), transparent 74%),
+		radial-gradient(52% 46% at 50% 88%, color-mix(in oklab, oklch(0.32 0.08 262) 34%, transparent), transparent 76%);
+	filter: blur(48px);
+	transform: translate3d(0, 0, 0);
+	transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease;
+}
+
+.mobo-stage[data-slide="1"] .mobo-aurora {
+	transform: translate3d(-4%, 3%, 0) scale(1.04);
+}
+
+.mobo-stage[data-slide="2"] .mobo-aurora {
+	transform: translate3d(4%, -2%, 0) scale(1.06);
+}
+
+/* ── Top bar (Skip / Maybe later pill) ───────────────────────────────── */
+.mobo-topbar {
+	position: relative;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	min-height: 44px;
+	flex: none;
+}
+
+.mobo-skip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 36px;
+	padding: 0 18px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--fg) 16%, transparent);
+	background: color-mix(in oklab, var(--bg-raised) 56%, transparent);
+	backdrop-filter: blur(var(--blur-md));
+	-webkit-backdrop-filter: blur(var(--blur-md));
+	color: var(--fg);
+	font-size: 13.5px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+	cursor: pointer;
+	transition:
+		background-color 180ms ease,
+		border-color 180ms ease,
+		transform 160ms var(--spring-snappy);
+}
+
+.mobo-skip:hover {
+	background: color-mix(in oklab, var(--bg-raised) 82%, transparent);
+	border-color: color-mix(in oklab, var(--fg) 26%, transparent);
+}
+
+.mobo-skip:active {
+	transform: scale(0.96);
+}
+
+.mobo-skip:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+/* ── Main content stage (portrait stack → landscape 2-column split) ─── */
+.mobo-body {
+	position: relative;
+	z-index: 1;
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 24px;
+	width: 100%;
+	max-width: 540px;
+	margin: 0 auto;
+}
+
+.mobo-showcase {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: 4px 20px;
+}
+
+.mobo-slide-anim {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.mobo-slide-anim[data-dir="fwd"] {
+	animation: mobo-enter-fwd 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mobo-slide-anim[data-dir="back"] {
+	animation: mobo-enter-back 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mobo-enter-fwd {
+	from {
+		opacity: 0;
+		transform: translate3d(24px, 0, 0) scale(0.985);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+@keyframes mobo-enter-back {
+	from {
+		opacity: 0;
+		transform: translate3d(-24px, 0, 0) scale(0.985);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+/* ── Minimal phone device silhouette ─────────────────────────────────── */
+.mobo-phone {
+	position: relative;
+	width: 224px;
+	height: 368px;
+	border-radius: var(--radius-composer-pill-shell);
+	border: 1px solid color-mix(in oklab, var(--fg) 15%, transparent);
+	background: linear-gradient(
+		180deg,
+		color-mix(in oklab, var(--bg-inset) 92%, oklch(0.08 0.01 260)) 0%,
+		color-mix(in oklab, var(--bg) 96%, oklch(0.06 0.01 260)) 100%
+	);
+	box-shadow:
+		0 28px 64px oklch(0 0 0 / 50%),
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 14%, transparent);
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	padding: 14px 12px 12px;
+	overflow: visible;
+}
+
+.mobo-phone-camera {
+	width: 9px;
+	height: 9px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 12%, var(--bg-inset));
+	border: 1px solid color-mix(in oklab, var(--fg) 8%, transparent);
+	margin: 0 auto;
+	flex: none;
+}
+
+.mobo-phone-home {
+	width: 72px;
+	height: 3.5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 22%, transparent);
+	margin: 6px auto 0;
+	flex: none;
+}
+
+/* Lock-screen header on Slide 3 */
+.mobo-lock-head {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 3px;
+	margin-top: 8px;
+	color: var(--fg);
+}
+
+.mobo-lock-icon {
+	opacity: 0.7;
+}
+
+.mobo-lock-time {
+	font-size: 32px;
+	font-weight: 700;
+	line-height: 1;
+	letter-spacing: -0.03em;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Floating layered glass cards overhanging the phone bezel */
+.mobo-cards {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	margin: auto -30px;
+	z-index: 2;
+}
+
+.mobo-card {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 11px 13px;
+	border-radius: var(--radius-2xl);
+	border: 1px solid color-mix(in oklab, var(--fg) 16%, transparent);
+	background: color-mix(in oklab, var(--bg-overlay) 82%, transparent);
+	backdrop-filter: blur(var(--blur-xl));
+	-webkit-backdrop-filter: blur(var(--blur-xl));
+	box-shadow:
+		0 14px 32px oklch(0 0 0 / 42%),
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 18%, transparent);
+	color: var(--fg);
+	text-align: left;
+	transform: translate3d(var(--card-x, 0px), 0, 0) rotate(var(--card-rot, 0deg));
+}
+
+.mobo-card--tilt-right {
+	--card-x: 12px;
+	--card-rot: 1.3deg;
+}
+
+.mobo-card--tilt-left {
+	--card-x: -14px;
+	--card-rot: -1.4deg;
+}
+
+.mobo-card--tilt-soft {
+	--card-x: 10px;
+	--card-rot: 0.9deg;
+}
+
+.mobo-card--col {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+}
+
+.mobo-card-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.mobo-card-copy {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	flex: 1;
+	gap: 2px;
+}
+
+.mobo-card-title {
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1.25;
+	color: var(--fg);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.mobo-card-sub {
+	font-size: 11px;
+	line-height: 1.3;
+	color: var(--fg-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.mobo-card-sub--mono {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+}
+
+.mobo-card-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	flex: none;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--accent) 16%, transparent);
+	border: 1px solid color-mix(in oklab, var(--accent) 26%, transparent);
+	color: var(--accent);
+}
+
+.mobo-card-icon--ok {
+	background: color-mix(in oklab, var(--ok) 18%, transparent);
+	border-color: color-mix(in oklab, var(--ok) 30%, transparent);
+	color: var(--ok);
+}
+
+.mobo-card-icon--orb {
+	background: var(--brand-mark-gradient);
+	border: 1px solid color-mix(in oklab, var(--fg) 24%, transparent);
+	color: var(--accent-fg);
+	font-weight: 700;
+	font-size: 13px;
+}
+
+.mobo-card-send {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	flex: none;
+	border-radius: var(--radius-full);
+	background: var(--accent);
+	color: var(--accent-fg);
+	box-shadow: 0 4px 14px color-mix(in oklab, var(--accent) 42%, transparent);
+}
+
+/* 2×2 glowing dot-matrix emblem inside Slide 1 working card */
+.mobo-grid-dots {
+	display: grid;
+	grid-template-columns: repeat(2, 4px);
+	gap: 3px;
+}
+
+.mobo-grid-dots > i {
+	display: block;
+	width: 4px;
+	height: 4px;
+	border-radius: var(--radius-full);
+	background: var(--accent);
+	box-shadow: 0 0 6px color-mix(in oklab, var(--accent) 60%, transparent);
+}
+
+/* Floating satellite badges pinned to card corners */
+.mobo-sat {
+	position: absolute;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 3px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--fg) 18%, transparent);
+	background: color-mix(in oklab, var(--bg-overlay) 92%, transparent);
+	box-shadow: 0 8px 18px oklch(0 0 0 / 38%);
+	color: var(--fg);
+	font-size: 10.5px;
+	font-weight: 600;
+	z-index: 3;
+}
+
+.mobo-sat--circle {
+	width: 28px;
+	height: 28px;
+}
+
+.mobo-sat--orb {
+	width: 28px;
+	height: 28px;
+	border-radius: var(--radius-lg);
+	background: var(--brand-mark-gradient);
+	color: var(--accent-fg);
+	font-weight: 700;
+	font-size: 13px;
+}
+
+.mobo-sat--pill {
+	height: 22px;
+	padding: 0 8px;
+	font-family: var(--font-mono);
+	font-size: 10px;
+}
+
+.mobo-sat--bl {
+	left: -8px;
+	bottom: -10px;
+}
+
+.mobo-sat--br {
+	right: -6px;
+	bottom: -11px;
+}
+
+.mobo-sat--tr {
+	right: 8px;
+	top: -11px;
+}
+
+.mobo-diff-add {
+	color: var(--ok);
+}
+
+.mobo-diff-del {
+	color: var(--fg-muted);
+}
+
+/* Progress track inside Slide 2 Remote Control card */
+.mobo-progress-track {
+	width: 100%;
+	height: 3px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 12%, transparent);
+	overflow: hidden;
+}
+
+.mobo-progress-fill {
+	display: block;
+	width: 68%;
+	height: 100%;
+	border-radius: var(--radius-full);
+	background: linear-gradient(90deg, var(--accent), color-mix(in oklab, var(--accent) 65%, #fff));
+}
+
+/* Faux bottom composer & terminal peek inside phone frame */
+.mobo-phone-composer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 7px 8px 7px 12px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--fg) 10%, transparent);
+	background: color-mix(in oklab, var(--fg) 4%, transparent);
+	color: var(--fg-faint);
+	font-size: 11px;
+}
+
+.mobo-phone-composer-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
+	color: var(--fg-muted);
+}
+
+.mobo-phone-term {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	padding: 2px 6px;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	color: var(--fg-faint);
+	opacity: 0.85;
+}
+
+/* Slide 3 faux approval action buttons */
+.mobo-approval-acts {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.mobo-approval-pill {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 28px;
+	border-radius: var(--radius-full);
+	font-size: 11.5px;
+	font-weight: 600;
+}
+
+.mobo-approval-pill--deny {
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
+	color: var(--fg);
+}
+
+.mobo-approval-pill--allow {
+	background: var(--accent);
+	color: var(--accent-fg);
+}
+
+/* ── Editorial copy column ───────────────────────────────────────────── */
+.mobo-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	text-align: left;
+	flex: none;
+}
+
+.mobo-title {
+	margin: 0;
+	font-size: clamp(26px, 6.2vw, 34px);
+	font-weight: 700;
+	line-height: 1.14;
+	letter-spacing: -0.028em;
+	color: var(--fg);
+}
+
+.mobo-subtitle {
+	margin: 0;
+	font-size: 15px;
+	line-height: 1.5;
+	color: var(--fg-muted);
+	max-width: 34em;
+	text-wrap: pretty;
+}
+
+/* Interactive notification preference card on Slide 3 */
+.mobo-pref-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 6px;
+	padding: 14px 16px;
+	border-radius: var(--radius-2xl);
+	border: 1px solid color-mix(in oklab, var(--fg) 14%, transparent);
+	background: color-mix(in oklab, var(--bg-raised) 64%, transparent);
+	backdrop-filter: blur(var(--blur-lg));
+	-webkit-backdrop-filter: blur(var(--blur-lg));
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		border-color 180ms ease,
+		background-color 180ms ease,
+		transform 150ms var(--spring-snappy);
+}
+
+.mobo-pref-card:hover {
+	border-color: color-mix(in oklab, var(--accent) 42%, var(--border));
+	background: color-mix(in oklab, var(--bg-raised) 82%, transparent);
+}
+
+.mobo-pref-card:active {
+	transform: scale(0.99);
+}
+
+.mobo-pref-card:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.mobo-pref-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.mobo-pref-title {
+	font-size: 14.5px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--fg);
+}
+
+.mobo-pref-desc {
+	font-size: 12.5px;
+	line-height: 1.48;
+	color: var(--fg-muted);
+	text-wrap: pretty;
+}
+
+.mobo-toggle {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	width: 44px;
+	height: 26px;
+	flex: none;
+	padding: 3px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 18%, transparent);
+	border: 1px solid color-mix(in oklab, var(--fg) 16%, transparent);
+	transition: background-color 200ms ease, border-color 200ms ease;
+}
+
+.mobo-toggle--on {
+	background: var(--accent);
+	border-color: transparent;
+}
+
+.mobo-toggle-knob {
+	width: 18px;
+	height: 18px;
+	border-radius: var(--radius-full);
+	background: var(--fg);
+	transform: translate3d(0, 0, 0);
+	transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+}
+
+.mobo-toggle--on .mobo-toggle-knob {
+	background: var(--accent-fg);
+	transform: translate3d(18px, 0, 0);
+}
+
+/* ── Bottom navigation footer (animated pill dots + circular/pill CTA) ─ */
+.mobo-footer {
+	position: relative;
+	z-index: 2;
+	display: grid;
+	grid-template-columns: 1fr auto;
+	align-items: center;
+	gap: 16px;
+	min-height: 54px;
+	margin-top: 14px;
+	flex: none;
+}
+
+.mobo-dots {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	justify-self: start;
+}
+
+.mobo-dot {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 8px;
+	height: 8px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 26%, transparent);
+	cursor: pointer;
+	transition:
+		width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+		background-color 220ms ease,
+		box-shadow 220ms ease,
+		transform 160ms ease;
+}
+
+/* Generous invisible touch halo so dots stay effortless to tap */
+.mobo-dot::before {
+	content: "";
+	position: absolute;
+	inset: -12px -6px;
+}
+
+.mobo-dot:hover {
+	background: color-mix(in oklab, var(--fg) 46%, transparent);
+}
+
+.mobo-dot--active {
+	width: 26px;
+	background: var(--accent);
+	box-shadow: 0 0 14px color-mix(in oklab, var(--accent) 48%, transparent);
+}
+
+.mobo-dot:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 4px;
+}
+
+.mobo-next {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-width: 50px;
+	height: 50px;
+	padding: 0;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--fg) 18%, transparent);
+	background: color-mix(in oklab, var(--bg-raised) 76%, transparent);
+	backdrop-filter: blur(var(--blur-md));
+	-webkit-backdrop-filter: blur(var(--blur-md));
+	color: var(--fg);
+	font-size: 14.5px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	cursor: pointer;
+	box-shadow: 0 10px 26px oklch(0 0 0 / 32%);
+	transition:
+		background-color 200ms ease,
+		border-color 200ms ease,
+		color 200ms ease,
+		padding 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 160ms var(--spring-snappy),
+		box-shadow 200ms ease;
+}
+
+.mobo-next--cta {
+	padding: 0 22px;
+	background: var(--accent);
+	border-color: transparent;
+	color: var(--accent-fg);
+	box-shadow: 0 10px 28px color-mix(in oklab, var(--accent) 36%, oklch(0 0 0 / 24%));
+}
+
+.mobo-next:hover {
+	transform: translate3d(0, -1px, 0);
+	border-color: color-mix(in oklab, var(--fg) 28%, transparent);
+}
+
+.mobo-next--cta:hover {
+	background: var(--accent-hover);
+	border-color: transparent;
+}
+
+.mobo-next:active {
+	transform: scale(0.95);
+}
+
+.mobo-next:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+/* ── Landscape / tablet / foldable 2-column split ────────────────────── */
+@media (min-width: 720px) and (orientation: landscape), (min-width: 820px) {
+	.mobo-stage {
+		padding:
+			calc(var(--safe-top, 0px) + 18px)
+			calc(var(--safe-right, 0px) + 36px)
+			calc(var(--safe-bottom, 0px) + 24px)
+			calc(var(--safe-left, 0px) + 36px);
+	}
+
+	.mobo-body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+		align-items: center;
+		gap: clamp(28px, 5vw, 68px);
+		max-width: 980px;
+	}
+
+	.mobo-showcase {
+		padding: 0 16px;
+	}
+
+	.mobo-phone {
+		width: 244px;
+		height: 400px;
+	}
+
+	.mobo-title {
+		font-size: clamp(30px, 3.6vw, 40px);
+	}
+
+	.mobo-footer {
+		grid-template-columns: 1fr auto 1fr;
+	}
+
+	.mobo-dots {
+		grid-column: 2;
+		justify-self: center;
+	}
+
+	.mobo-next {
+		grid-column: 3;
+		justify-self: end;
+	}
+}
+
+/* Compact portrait screens: keep mockup + headline + footer comfortably visible */
+@media (max-height: 700px) and (orientation: portrait) {
+	.mobo-phone {
+		transform: scale(0.86);
+		transform-origin: center center;
+	}
+
+	.mobo-body {
+		gap: 12px;
+	}
+
+	.mobo-title {
+		font-size: 25px;
+	}
+}
+
+/* ── Light theme atmospheric polarity ────────────────────────────────── */
+[data-theme="light"] .mobo-stage,
+[data-color-scheme="light"] .mobo-stage {
+	background: color-mix(in oklab, var(--bg) 92%, oklch(0.95 0.02 252));
+}
+
+[data-theme="light"] .mobo-aurora,
+[data-color-scheme="light"] .mobo-aurora {
+	opacity: 0.56;
+	background:
+		radial-gradient(54% 46% at 22% 18%, color-mix(in oklab, var(--accent) 26%, transparent), transparent 72%),
+		radial-gradient(50% 42% at 80% 22%, color-mix(in oklab, oklch(0.76 0.12 246) 24%, transparent), transparent 74%),
+		radial-gradient(52% 46% at 50% 88%, color-mix(in oklab, oklch(0.82 0.08 280) 20%, transparent), transparent 76%);
+}
+
+[data-theme="light"] .mobo-phone,
+[data-color-scheme="light"] .mobo-phone {
+	background: linear-gradient(
+		180deg,
+		color-mix(in oklab, var(--bg-raised) 96%, oklch(0.95 0.01 255)) 0%,
+		color-mix(in oklab, var(--bg-inset) 94%, oklch(0.92 0.015 255)) 100%
+	);
+	border-color: color-mix(in oklab, var(--fg) 14%, transparent);
+	box-shadow:
+		0 24px 56px oklch(0.2 0.02 255 / 14%),
+		inset 0 1px 0 oklch(1 0 0 / 85%);
+}
+
+[data-theme="light"] .mobo-card,
+[data-color-scheme="light"] .mobo-card {
+	background: color-mix(in oklab, var(--bg-raised) 88%, transparent);
+	border-color: color-mix(in oklab, var(--fg) 12%, transparent);
+	box-shadow:
+		0 12px 28px oklch(0.2 0.02 255 / 12%),
+		inset 0 1px 0 oklch(1 0 0 / 90%);
+}
+
+[data-theme="light"] .mobo-sat,
+[data-color-scheme="light"] .mobo-sat {
+	background: color-mix(in oklab, var(--bg-raised) 96%, transparent);
+	border-color: color-mix(in oklab, var(--fg) 14%, transparent);
+	box-shadow: 0 6px 16px oklch(0.2 0.02 255 / 14%);
+}
+
+[data-theme="light"] .mobo-next:not(.mobo-next--cta),
+[data-color-scheme="light"] .mobo-next:not(.mobo-next--cta) {
+	box-shadow: 0 8px 22px oklch(0.2 0.02 255 / 12%);
+}
+
+@media (prefers-color-scheme: light) {
+	:root:not([data-theme]):not([data-color-scheme]) .mobo-stage {
+		background: color-mix(in oklab, var(--bg) 92%, oklch(0.95 0.02 252));
+	}
+
+	:root:not([data-theme]):not([data-color-scheme]) .mobo-phone {
+		background: linear-gradient(
+			180deg,
+			color-mix(in oklab, var(--bg-raised) 96%, oklch(0.95 0.01 255)) 0%,
+			color-mix(in oklab, var(--bg-inset) 94%, oklch(0.92 0.015 255)) 100%
+		);
+		box-shadow:
+			0 24px 56px oklch(0.2 0.02 255 / 14%),
+			inset 0 1px 0 oklch(1 0 0 / 85%);
+	}
+
+	:root:not([data-theme]):not([data-color-scheme]) .mobo-card {
+		background: color-mix(in oklab, var(--bg-raised) 88%, transparent);
+		box-shadow:
+			0 12px 28px oklch(0.2 0.02 255 / 12%),
+			inset 0 1px 0 oklch(1 0 0 / 90%);
+	}
+}
+
+/* ── Reduced motion & explicit motion-off compliance ─────────────────── */
+.gui-motion-off .mobo-stage,
+.gui-motion-off .mobo-slide-anim[data-dir="fwd"],
+.gui-motion-off .mobo-slide-anim[data-dir="back"] {
+	animation: none;
+}
+
+.gui-motion-off .mobo-aurora,
+.gui-motion-off .mobo-dot,
+.gui-motion-off .mobo-next,
+.gui-motion-off .mobo-skip,
+.gui-motion-off .mobo-pref-card,
+.gui-motion-off .mobo-toggle,
+.gui-motion-off .mobo-toggle-knob {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.mobo-stage,
+	.mobo-slide-anim[data-dir="fwd"],
+	.mobo-slide-anim[data-dir="back"] {
+		animation: none;
+	}
+
+	.mobo-aurora,
+	.mobo-dot,
+	.mobo-next,
+	.mobo-skip,
+	.mobo-pref-card,
+	.mobo-toggle,
+	.mobo-toggle-knob {
+		transition: none;
+	}
+}
