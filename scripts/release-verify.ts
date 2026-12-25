@@ -155,8 +155,8 @@ export function verifyRelease(tag: string, evidence: ReleaseEvidence): ReleasePr
 		}
 	}
 
-	if (!release.body.includes("本次发布：")) {
-		push("body-counts", "The release body has no 本次发布 counts line.");
+	if (!release.body.includes("What's in this release:") && !release.body.includes("本次发布：")) {
+		push("body-counts", "The release body has no release summary counts line.");
 	}
 	if (!release.body.includes(`mobile-v${version}/`)) {
 		push("body-android-link", `The release body does not link the Android package under mobile-v${version}/.`);

@@ -432,12 +432,19 @@ function dropLastEntry(groups: readonly SectionGroup[]): boolean {
 	return false;
 }
 
+const CATEGORY_HEADING_EN: Record<CategoryKind, string> = {
+	added: "New Features",
+	improved: "Improvements",
+	fixed: "Bug Fixes",
+};
+
 function omittedNotice(omitted: number, repo = DEFAULT_REPO): string {
-	return `还有 ${omitted} 项变更未在此页展开，见[完整更新日志](https://github.com/${repo}/blob/main/${CHANGELOG_PATH})。`;
+	return `${omitted} more ${omitted === 1 ? "change is" : "changes are"} omitted here — see the [full changelog](https://github.com/${repo}/blob/main/${CHANGELOG_PATH}).`;
 }
 
 /**
- * The one-line release summary. Zero categories are omitted so a fix-only
+ * The one-line release summary (Chinese, retained for OTA manifest notes and
+ * the Chinese changelog site). Zero categories are omitted so a fix-only
  * release reads "本次发布：3 项修复" rather than three zeroes.
  */
 export function formatReleaseSummary(counts: ReleaseEntryCounts): string {
@@ -447,6 +454,20 @@ export function formatReleaseSummary(counts: ReleaseEntryCounts): string {
 	if (counts.fixed > 0) parts.push(`${counts.fixed} 项修复`);
 	if (counts.uncategorized > 0) parts.push(`${counts.uncategorized} 项其他变更`);
 	return `本次发布：${parts.length > 0 ? parts.join(" · ") : "无用户可见变更"}`;
+}
+
+/**
+ * English one-line release summary for GitHub Release pages. Zero categories
+ * are omitted so a fix-only release reads cleanly without zeroes.
+ */
+export function formatReleaseSummaryEn(counts: ReleaseEntryCounts): string {
+	const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+	const parts: string[] = [];
+	if (counts.added > 0) parts.push(plural(counts.added, "new feature", "new features"));
+	if (counts.improved > 0) parts.push(plural(counts.improved, "improvement", "improvements"));
+	if (counts.fixed > 0) parts.push(plural(counts.fixed, "fix", "fixes"));
+	if (counts.uncategorized > 0) parts.push(plural(counts.uncategorized, "other change", "other changes"));
+	return `**What's in this release:** ${parts.length > 0 ? parts.join(" · ") : "No user-facing changes"}`;
 }
 
 function assetsBaseUrl(repo: string, assetsTag: string): string {
@@ -463,13 +484,13 @@ export function buildDownloadTable(version: string, assetsTag: string, repo = DE
 	const mobileBase = assetsBaseUrl(repo, `mobile-v${version}`);
 	const androidLink = (name: string): string => `[${name}](${mobileBase}/${name})`;
 	return [
-		"| Platform | 下载 |",
+		"| Platform | Download |",
 		"| --- | --- |",
 		`| macOS (Apple Silicon) | ${link(`MusePi-${version}-arm64.dmg`)} |`,
 		`| Windows | ${link(`MusePi-${version}-setup.exe`)} · ${link(`MusePi-${version}-arm64-setup.exe`)} |`,
 		`| Linux x64 | ${link(`MusePi-${version}-x86_64.AppImage`)} · ${link(`MusePi-${version}-amd64.deb`)} |`,
 		`| Linux arm64 | ${link(`MusePi-${version}-arm64.AppImage`)} · ${link(`MusePi-${version}-arm64.deb`)} |`,
-		`| Android | ${androidLink(`MusePi-${version}-app-debug.apk`)} (debug build, adb 安装) |`,
+		`| Android | ${androidLink(`MusePi-${version}-app-debug.apk`)} (debug build, \`adb install\`) |`,
 	].join("\n");
 }
 
@@ -483,13 +504,13 @@ export function buildReleaseLinks(input: {
 	const repo = input.repo ?? DEFAULT_REPO;
 	const changelog =
 		repo === DEFAULT_REPO
-			? "[完整更新日志](https://muselinn.github.io/MusePi/changelog.html)"
-			: `[完整更新日志](https://github.com/${repo}/blob/main/${CHANGELOG_PATH})`;
+			? "[Full Changelog Site](https://muselinn.github.io/MusePi/changelog.html)"
+			: `[Full Changelog](https://github.com/${repo}/blob/main/${CHANGELOG_PATH})`;
 	const previous = input.previousVersion;
 	const comparison = previous
-		? `[对比 v${previous}…v${input.version}](https://github.com/${repo}/compare/v${previous}...${input.tag})`
-		: `[全部发布](https://github.com/${repo}/releases)`;
-	return `${changelog} · ${comparison}`;
+		? `**Full Changelog**: [v${previous}...v${input.version}](https://github.com/${repo}/compare/v${previous}...${input.tag})`
+		: `[All Releases](https://github.com/${repo}/releases)`;
+	return previous ? `${comparison} · ${changelog}` : `${changelog} · ${comparison}`;
 }
 
 /** Derive the released version from a `v<version>` tag. */
@@ -649,18 +670,19 @@ export function mergeContributors(
 	return [...byLogin.values()].sort((a, b) => a.login.toLowerCase().localeCompare(b.login.toLowerCase()));
 }
 
-/** Format `### 贡献者` (and optional `### 新贡献者`) sections. Returns "" when empty. */
+/** Format `### Contributors` (and optional `### New Contributors`) sections. Returns "" when empty. */
 export function formatContributorsSection(contributors: readonly ReleaseContributor[], repo = DEFAULT_REPO): string {
 	const clean = contributors.filter(c => !isBotLogin(c.login));
 	if (clean.length === 0) return "";
 	const mentions = clean.map(c => `@${c.login}`).join(" · ");
-	const blocks = [`### 贡献者\n\n感谢以下贡献者参与本次发布：${mentions}`];
+	const blocks = [`### Contributors\n\nThanks to ${mentions} for contributing to this release!`];
 	const firstTimers = clean.filter(c => c.firstPrNumber !== undefined);
 	if (firstTimers.length > 0) {
 		const lines = firstTimers.map(
-			c => `- @${c.login} 首次贡献于 [#${c.firstPrNumber}](https://github.com/${repo}/pull/${c.firstPrNumber})`,
+			c =>
+				`- @${c.login} made their first contribution in [#${c.firstPrNumber}](https://github.com/${repo}/pull/${c.firstPrNumber})`,
 		);
-		blocks.push(`### 新贡献者\n\n${lines.join("\n")}`);
+		blocks.push(`### New Contributors\n\n${lines.join("\n")}`);
 	}
 	return blocks.join("\n\n");
 }
@@ -673,7 +695,7 @@ export function formatPullRequestsSection(pullRequests: readonly ReleasePullRequ
 		const credit = pr.author && !isBotLogin(pr.author) ? ` by @${pr.author}` : "";
 		return `- ${pr.title}${credit} in ${link}`;
 	});
-	return `<details><summary>完整 PR 列表（${pullRequests.length}）</summary>\n\n${lines.join("\n")}\n\n</details>`;
+	return `<details>\n<summary>Full PR List (${pullRequests.length})</summary>\n\n${lines.join("\n")}\n\n</details>`;
 }
 
 export interface RenderReleaseNotesInput {
@@ -694,14 +716,71 @@ export interface RenderReleaseNotesInput {
 	pullRequests?: readonly ReleasePullRequest[];
 }
 
+function projectBulletToEnglish(block: string): string {
+	const enMatch = /^\s*-\s+EN:\s*(.+)$/m.exec(block);
+	if (!enMatch) return block;
+	const text = enMatch[1]!.trim();
+	if (text.startsWith("**")) return `- ${text}`;
+	const leadMatch = /^([^:\n]{1,100}):\s+(.+)$/.exec(text);
+	if (leadMatch && !/^https?$/i.test(leadMatch[1]!.trim())) {
+		return `- **${leadMatch[1]!.trim()}**: ${leadMatch[2]!}`;
+	}
+	return `- ${text}`;
+}
+
+function projectBulletToChinese(block: string): string {
+	return block
+		.split(/\r?\n/)
+		.filter(line => !/^\s*-\s+EN:\s*/.test(line))
+		.join("\n")
+		.trimEnd();
+}
+
+function projectGroupsToEnglish(groups: readonly SectionGroup[]): SectionGroup[] {
+	return groups.map(group => {
+		const headingTitle = group.heading ? SUBSECTION_HEADING.exec(group.heading)?.[1] : undefined;
+		const kind = headingTitle ? CATEGORY_KIND[headingTitle] : undefined;
+		const heading = kind ? `### ${CATEGORY_HEADING_EN[kind]}` : group.heading;
+		return {
+			heading,
+			blocks: group.blocks.map(block => (isEntryBlock(block) ? projectBulletToEnglish(block) : block)),
+		};
+	});
+}
+
+function projectGroupsToChinese(groups: readonly SectionGroup[]): SectionGroup[] {
+	return groups.map(group => {
+		const headingTitle = group.heading ? SUBSECTION_HEADING.exec(group.heading)?.[1] : undefined;
+		const kind = headingTitle ? CATEGORY_KIND[headingTitle] : undefined;
+		const heading = kind ? `### ${CATEGORY_HEADING[kind]}` : group.heading;
+		return {
+			heading,
+			blocks: group.blocks.map(block => (isEntryBlock(block) ? projectBulletToChinese(block) : block)),
+		};
+	});
+}
+
+function renderGroupsMarkdown(groups: readonly SectionGroup[]): string {
+	const parts: string[] = [];
+	for (const group of groups) {
+		const body = group.blocks.join("\n\n");
+		if (body === "") continue;
+		parts.push(group.heading ? `${group.heading}\n\n${body}` : body);
+	}
+	return parts.join("\n\n");
+}
+
 function buildPage(input: {
 	version: string;
 	tag: string;
 	assetsTag?: string;
 	repo?: string;
 	previousVersion?: string;
-	summary: string;
-	groups: readonly SectionGroup[];
+	summaryEn: string;
+	summaryZh: string;
+	enGroups: readonly SectionGroup[];
+	zhGroups: readonly SectionGroup[];
+	includeChinese: boolean;
 	omitted: number;
 	contributors?: readonly ReleaseContributor[];
 	pullRequests?: readonly ReleasePullRequest[];
@@ -709,14 +788,17 @@ function buildPage(input: {
 	const blocks = [
 		`# MusePi ${input.version}`,
 		buildDownloadTable(input.version, input.assetsTag ?? input.tag, input.repo),
-		input.summary,
+		input.summaryEn,
 	];
-	for (const group of input.groups) {
-		const body = group.blocks.join("\n\n");
-		if (body === "") continue;
-		blocks.push(group.heading ? `${group.heading}\n\n${body}` : body);
-	}
+	const enBody = renderGroupsMarkdown(input.enGroups);
+	if (enBody !== "") blocks.push(enBody);
 	if (input.omitted > 0) blocks.push(omittedNotice(input.omitted, input.repo));
+	if (input.includeChinese) {
+		const zhBody = renderGroupsMarkdown(input.zhGroups);
+		if (zhBody !== "" && zhBody !== enBody) {
+			blocks.push(`<details>\n<summary>中文更新日志（${input.summaryZh}）</summary>\n\n${zhBody}\n\n</details>`);
+		}
+	}
 	const contributorsBlock = input.contributors ? formatContributorsSection(input.contributors, input.repo) : "";
 	if (contributorsBlock !== "") blocks.push(contributorsBlock);
 	const prsBlock = input.pullRequests ? formatPullRequestsSection(input.pullRequests, input.repo) : "";
@@ -851,39 +933,49 @@ export function renderReleaseNotes(input: RenderReleaseNotesInput): string {
 	const previousVersion = scope.previousVersion;
 	const entries = scope.body;
 	const counts = countReleaseEntries(entries);
-	const groups = groupSectionBody(entries);
-	const page = (omitted: number, includePullRequests: boolean): string =>
+	const rawGroups = groupSectionBody(entries);
+	const enGroups = projectGroupsToEnglish(rawGroups);
+	const zhGroups = projectGroupsToChinese(rawGroups);
+	const page = (omitted: number, includeChinese: boolean, includePullRequests: boolean): string =>
 		buildPage({
 			version: input.version,
 			tag: input.tag,
 			assetsTag: input.assetsTag,
 			repo: input.repo,
 			previousVersion,
-			summary: formatReleaseSummary(counts),
-			groups,
+			summaryEn: formatReleaseSummaryEn(counts),
+			summaryZh: formatReleaseSummary(counts),
+			enGroups,
+			zhGroups,
+			includeChinese,
 			omitted,
 			contributors: input.contributors,
 			pullRequests: includePullRequests ? input.pullRequests : undefined,
 		});
 
 	let includePullRequests = (input.pullRequests?.length ?? 0) > 0;
-	let body = page(0, includePullRequests);
+	let includeChinese = true;
+	let body = page(0, includeChinese, includePullRequests);
 	if (input.maxChars !== undefined) {
 		if (characterLength(body) > input.maxChars && includePullRequests) {
 			includePullRequests = false;
-			body = page(0, false);
+			body = page(0, includeChinese, false);
+		}
+		if (characterLength(body) > input.maxChars && includeChinese) {
+			includeChinese = false;
+			body = page(0, false, false);
 		}
 		let omitted = 0;
 		while (characterLength(body) > input.maxChars) {
-			if (!dropLastEntry(groups)) {
+			if (!dropLastEntry(enGroups)) {
 				throw new Error(
 					`release body is ${characterLength(body)} characters; nothing is left to fit --max-chars ${input.maxChars}`,
 				);
 			}
 			omitted++;
-			body = page(omitted, false);
+			body = page(omitted, false, false);
 		}
-		const shown = groups.reduce((total, group) => total + entryCount(group), 0);
+		const shown = enGroups.reduce((total, group) => total + entryCount(group), 0);
 		if (shown + omitted !== counts.total) {
 			throw new Error(`release body shows ${shown} and omits ${omitted} entries, but ${counts.total} are counted`);
 		}

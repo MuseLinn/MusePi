@@ -142,6 +142,7 @@ export const BOT_TINTS = [
 export type BotTint = (typeof BOT_TINTS)[number];
 
 import { BOT_FACE_COLORS, BOT_MATERIALS, type BotFaceColor, type BotMaterial } from "@musepi/pi-wire";
+
 export { BOT_FACE_COLORS, BOT_MATERIALS, type BotFaceColor, type BotMaterial };
 
 const BOT_FACE_COLOR_SET: ReadonlySet<string> = new Set(BOT_FACE_COLORS);
