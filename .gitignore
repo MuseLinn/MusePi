@@ -143,6 +143,7 @@ apps/desktop/vendor/
 # Agent session state (memory, outputs) — never committed
 .workbuddy/
 .sisyphus/
+.agents/re-craft/
 
 # Dev desktop data isolation (dev-desktop.mjs): isolated daemon home, socket
 # dir and Electron userData for `bun run desktop:dev` — never committed.

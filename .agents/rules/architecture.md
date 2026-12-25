@@ -19,9 +19,9 @@ Run `bun run gen:models` and deliver the regenerated file with the source change
 
 ## Package boundaries
 
-跨包引用只走包名，并在引用方 `package.json` 声明依赖。三类拒绝条件与失败信息由 `scripts/check-package-boundaries.ts` 强制（未声明 workspace 引用、`src/` 相对路径爬出本包、库包反向依赖 `apps/`/`tools/`）。
+Cross-package imports must use package names and declare the dependency in the consumer's `package.json`. `scripts/check-package-boundaries.ts` enforces three rejection classes (undeclared workspace imports, relative paths under `src/` escaping the package, and library packages depending on `apps/` or `tools/`).
 
-修法是补依赖声明（已发布用 `catalog:`，未发布用 `workspace:*`），不是把违规记进 baseline。`scripts/package-boundaries-baseline.json` 只留“没有导出可替代”的测试期例外，且只挡新增。
+Fix violations by adding the dependency declaration (`catalog:` for published packages, `workspace:*` for unpublished workspace packages) rather than adding entries to the baseline. `scripts/package-boundaries-baseline.json` holds only test-time exceptions that have no exported substitute and only blocks new violations.
 
 ## Model identity
 

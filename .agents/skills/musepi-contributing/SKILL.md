@@ -55,9 +55,7 @@ release 模板与硬性规范，供 agent 代表用户起草与执行提交流�
 
 权威流程、双语排版与 npm OIDC 门禁：`.agents/rules/release.md`。入口：`bun scripts/release.ts patch|minor|major`（要求 main + clean tree）。
 
-- 正式版（`X.Y.Z`）的 Release 正文、OTA 摘要、贡献者对比基线与软件内「新功能」自动汇总上一个正式版以来的全部 `-beta.N` 节（按加粗标题去重并保留最新措辞）；测试版（`X.Y.Z-beta.N`）保持增量展示。
-- GitHub Release 页采用英文优先 + 折叠纯净中文排版：不重复 `# MusePi <version>` 标题，变更内容置顶，`<details>` 折叠纯净中文（去掉内嵌 `- EN:` 行），其后放 `### Downloads` 表格、`### Contributors` / `### New Contributors`、折叠 `Full PR List (N)` 与 `**Full Changelog**` 页脚。
-- npm 自动发布由 `.github/workflows/npm-publish.yml` 的 `on.workflow_run`（监听 `GUI Desktop Release` 稳定版 `v*` 成功完成）触发，走 GitHub OIDC Trusted Publishing（`NPM_TRUSTED_PUBLISHING=true`，无需 `NPM_TOKEN`），保证自动与手动触发的入口 workflow 文件名均为 `npm-publish.yml`。新增从未发布过的全新包名时，先完成首版发布，再一次性执行 `npm trust github <pkg> --file npm-publish.yml --repo MuseLinn/MusePi --allow-publish --yes`。
+正式版汇总、GitHub Release 双语排版与 npm OIDC Trusted Publishing 门禁均以 `.agents/rules/release.md` 为唯一权威，发版前直接读取该规则，不在本技能重复。
 
 贡献场景注意：
 

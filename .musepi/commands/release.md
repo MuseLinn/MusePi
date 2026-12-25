@@ -30,14 +30,15 @@ Script automatically:
 
 ## CI failures
 
-CI failure → script exits with error and prints the retry recipe. Fix, then repeat until CI passes:
+CI failure → script exits with error and prints the retry recipe. Commit the fix on `main`, push, wait for the commit's main-push `CI` run to complete successfully, then move the tag with `scripts/release.ts tag`:
 
 ```bash
 VERSION=<resolved release version, e.g. 0.7.6>
 git commit -m "chore: bump version to $VERSION" -m "<what was fixed>"
-git tag -f v$VERSION
-git push --atomic origin refs/heads/main:refs/heads/main "+$(git rev-parse HEAD):refs/tags/v$VERSION"
+git push origin main
+# Wait until main-push CI for this commit succeeds, then:
+bun scripts/release.ts tag v$VERSION
 bun scripts/release.ts watch
 ```
 
-Keep the `chore: bump version to vX.Y.Z` subject: CI's `concurrency` block recognizes a release run by that subject and gives it a per-sha, never-cancel group. Push the commit object id into the tag ref as one atomic push; a standalone `git tag -f` + tag push can be pruned by concurrent git maintenance. `watch` re-watches CI for the current commit until all checks pass.
+Never hand-run `git tag -f` / `git push --force` onto a commit whose CI is red or still running; `scripts/release.ts tag` enforces that the commit's own main-push `CI` run completed successfully (see `.agents/rules/release.md`). Keep the `chore: bump version to <version>` subject: CI's `concurrency` block recognizes a release run by that subject and gives it a per-sha, never-cancel group. `watch` re-watches CI for the current commit until all checks pass.

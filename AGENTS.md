@@ -6,7 +6,7 @@ This file is the always-loaded hot path: execution boundaries, repository routin
 
 - Follow the user's current request and preserve unrelated worktree changes. Explicit implementation or “continue” instructions authorize continuous work through the stated scope; do not ask for confirmation again between tasks.
 - Ask only when an unresolved answer would materially change requirements, architecture, or risk. Complete independent, well-understood items while an unrelated item is unresolved.
-- Auto-approved plans only close the planning interface; the original request determines whether to execute. Subagents require explicit user authorization under the host's rules; otherwise work inline.
+- Auto-approved plans only close the planning interface; the original request determines whether to execute. Respect the active host's subagent authorization rules; when the host requires explicit user authorization for subagents, work inline unless authorized.
 - Local reversible edits, focused tests, and read-only investigation do not need approval. Confirm irreversible or security-sensitive actions and effects beyond the local workspace unless the user already authorized that exact action.
 - Local commits are part of the work: commit scoped changes at checkpoints without asking, and leave another session's uncommitted files untouched (see `.agents/rules/git.md`). Merge, push, publish, create a PR, or discard work only when asked; no skill or plan template overrides that split.
 - Multiple agents share this worktree: before editing files another agent owns or has in progress, confirm ownership and share findings with that agent so parallel work does not overlap or diverge.
@@ -74,9 +74,3 @@ Cross-cutting only. TypeScript/Bun helpers, package/catalog boundaries, test iso
 3. Keep evidence scoped to the current tree. A prior run does not prove a later edit; unchanged code may reuse recorded evidence.
 4. Do not mark work complete with failing required checks, partial implementation, or unresolved requested behavior. Report precisely what remains instead.
 5. Finish with the changed files, behavioral result, verification commands/results, any unverified native or platform behavior, and the commits created or the paths intentionally left uncommitted.
-
-<!-- rtk-instructions v2 -->
-# RTK
-
-Prefix shell commands with `rtk` (including inside chains like `rtk git add . && rtk git commit -m "msg"`) to condense noisy output and save tokens. Use `rtk bypass <cmd>` only when output is empty, garbled, or contradicts the exit code (`RTK_DISABLED=1 <cmd>` disables it for one command).
-<!-- /rtk-instructions -->
