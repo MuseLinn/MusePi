@@ -123,6 +123,14 @@ describe("verifyRelease", () => {
 		expect(
 			verifyRelease(
 				TAG,
+				evidence({
+					release: { ...evidence().release!, body: body.replace("本次发布：", "What's in this release: ") },
+				}),
+			),
+		).toEqual([]);
+		expect(
+			verifyRelease(
+				TAG,
 				evidence({ release: { ...evidence().release!, body: body.replace("本次发布：", "") } }),
 			).map(p => p.code),
 		).toContain("body-counts");

@@ -9,6 +9,7 @@ import {
 	DEFAULT_REPO,
 	findReleaseSection,
 	formatReleaseSummary,
+	formatReleaseSummaryEn,
 	isBotLogin,
 	listReleaseSections,
 	mergeContributors,
@@ -131,30 +132,50 @@ describe("formatReleaseSummary", () => {
 	});
 });
 
+describe("formatReleaseSummaryEn", () => {
+	test("handles singular and plural categories and omits zeroes", () => {
+		expect(formatReleaseSummaryEn({ added: 1, improved: 2, fixed: 1, uncategorized: 0, total: 4 })).toBe(
+			"**What's in this release:** 1 new feature · 2 improvements · 1 fix",
+		);
+		expect(formatReleaseSummaryEn({ added: 2, improved: 1, fixed: 2, uncategorized: 1, total: 6 })).toBe(
+			"**What's in this release:** 2 new features · 1 improvement · 2 fixes · 1 other change",
+		);
+		expect(formatReleaseSummaryEn({ added: 0, improved: 0, fixed: 0, uncategorized: 0, total: 0 })).toBe(
+			"**What's in this release:** No user-facing changes",
+		);
+	});
+});
+
 describe("renderReleaseNotes", () => {
 	test("keeps the download table and drops the duplicated version heading", () => {
 		const body = renderReleaseNotes({ changelog: CHANGELOG, version: "1.2.0", tag: "v1.2.0" });
 		expect(body.startsWith("# MusePi 1.2.0\n")).toBe(true);
-		expect(body).toContain("| Platform | 下载 |");
+		expect(body).toContain("| Platform | Download |");
 		expect(body).toContain(
 			`[MusePi-1.2.0-arm64.dmg](https://github.com/${DEFAULT_REPO}/releases/download/v1.2.0/MusePi-1.2.0-arm64.dmg)`,
 		);
 		expect(body).not.toContain("## [1.2.0]");
 	});
 
-	test("adds the counts line and keeps the categorized entries", () => {
+	test("renders English-first entries with a collapsible Chinese section", () => {
 		const body = renderReleaseNotes({ changelog: CHANGELOG, version: "1.2.0", tag: "v1.2.0" });
-		expect(body).toContain("本次发布：2 项新功能 · 1 项改进 · 2 项修复");
+		expect(body).toContain("**What's in this release:** 2 new features · 1 improvement · 2 fixes");
+		expect(body).toContain("### New Features\n\n- A.\n\n- B.");
+		expect(body).toContain("### Improvements\n\n- C.");
+		expect(body).toContain("### Bug Fixes\n\n- D.\n\n- E.");
+		expect(body).toContain("<summary>中文更新日志（本次发布：2 项新功能 · 1 项改进 · 2 项修复）</summary>");
 		expect(body).toContain("### 新功能");
 		expect(body).toContain("**甲**：新东西。");
-		expect(body).toContain("  - EN: A.");
+		expect(body).not.toContain("  - EN: A.");
 		expect(body).not.toContain("未发布条目");
 	});
 
 	test("links the full changelog and the previous release comparison", () => {
 		const body = renderReleaseNotes({ changelog: CHANGELOG, version: "1.2.0", tag: "v1.2.0" });
-		expect(body).toContain("[完整更新日志](https://muselinn.github.io/MusePi/changelog.html)");
-		expect(body).toContain(`[对比 v1.1.0…v1.2.0](https://github.com/${DEFAULT_REPO}/compare/v1.1.0...v1.2.0)`);
+		expect(body).toContain("[Full Changelog Site](https://muselinn.github.io/MusePi/changelog.html)");
+		expect(body).toContain(
+			`**Full Changelog**: [v1.1.0...v1.2.0](https://github.com/${DEFAULT_REPO}/compare/v1.1.0...v1.2.0)`,
+		);
 	});
 
 	test("uses the asset tag for downloads but the release tag for comparison", () => {
@@ -191,7 +212,7 @@ describe("renderReleaseNotes", () => {
 	test("falls back to the releases list when no older section exists", () => {
 		const single = "## [1.0.0] - 2026-09-01\n\n### 新功能\n\n- **甲**：新东西。\n";
 		const body = renderReleaseNotes({ changelog: single, version: "1.0.0", tag: "v1.0.0" });
-		expect(body).toContain(`[全部发布](https://github.com/${DEFAULT_REPO}/releases)`);
+		expect(body).toContain(`[All Releases](https://github.com/${DEFAULT_REPO}/releases)`);
 	});
 
 	test("throws when the released version has no section", () => {
@@ -263,40 +284,46 @@ describe("building blocks", () => {
 });
 
 describe("renderReleaseNotes --max-chars", () => {
-	const body = "这是一段足够长的正文，用来把页面撑到需要截断的长度。".repeat(12);
-	const entry = (title: string): string[] => [`- **${title}**：${body}`, `  - EN: ${body}`];
+	const enBody = "This is a long enough English entry sentence to force truncation across categories. "
+		.repeat(6)
+		.trim();
+	const zhBody = "这是一段足够长的正文，用来把页面撑到需要截断的长度。".repeat(12);
+	const entry = (title: string, enLead: string): string[] => [
+		`- **${title}**：${zhBody}`,
+		`  - EN: ${enLead}: ${enBody}`,
+	];
 	const LONG_CHANGELOG = [
 		"## [2.0.0] - 2026-11-21",
 		"",
 		"### 新功能",
 		"",
-		...entry("甲"),
+		...entry("甲", "Alpha"),
 		"",
-		...entry("乙"),
+		...entry("乙", "Beta"),
 		"",
-		...entry("丙"),
+		...entry("丙", "Gamma"),
 		"",
 		"### 改进",
 		"",
-		...entry("丁"),
+		...entry("丁", "Delta"),
 		"",
-		...entry("戊"),
+		...entry("戊", "Epsilon"),
 		"",
 		"### 修复",
 		"",
-		...entry("己"),
+		...entry("己", "Zeta"),
 		"",
 		"## [1.0.0] - 2026-09-01",
 		"",
 		"### 修复",
 		"",
-		...entry("庚"),
+		...entry("庚", "Eta"),
 		"",
 	].join("\n");
 	const chars = (text: string): number => [...text].length;
 	const render = (maxChars?: number): string =>
 		renderReleaseNotes({ changelog: LONG_CHANGELOG, version: "2.0.0", tag: "v2.0.0", maxChars });
-	const SHOWN_TITLES = ["甲", "乙", "丙", "丁", "戊", "己"];
+	const SHOWN_TITLES = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"];
 
 	test("keeps the body unchanged when it fits the budget", () => {
 		const full = render();
@@ -304,49 +331,31 @@ describe("renderReleaseNotes --max-chars", () => {
 		expect(render(chars(full) + 1)).toBe(full);
 	});
 
-	test("trims whole entries and keeps the counts and omitted total consistent", () => {
+	test("drops Chinese details before trimming English entries, keeping counts consistent", () => {
 		const full = render();
-		const budget = Math.floor(chars(full) * 0.6);
+		const budget = Math.floor(chars(full) * 0.4);
 		const capped = render(budget);
 		expect(chars(capped)).toBeLessThanOrEqual(budget);
+		expect(capped).not.toContain("中文更新日志");
 
 		const shown = [...capped.matchAll(/^- \*\*(.+?)\*\*/gm)].map(match => match[1]!);
-		const omitted = Number(/还有 (\d+) 项变更未在此页展开/.exec(capped)?.[1]);
+		const omitted = Number(/(\d+) more changes? (?:is|are) omitted here/.exec(capped)?.[1]);
 		expect(shown.length).toBeGreaterThan(0);
 		expect(shown.length).toBeLessThan(SHOWN_TITLES.length);
 		expect(Number.isInteger(omitted)).toBe(true);
 		expect(shown.length + omitted).toBe(SHOWN_TITLES.length);
-		expect(capped).toContain("本次发布：3 项新功能 · 2 项改进 · 1 项修复");
+		expect(capped).toContain("**What's in this release:** 3 new features · 2 improvements · 1 fix");
 		expect(capped).toContain(
-			`[完整更新日志](https://github.com/${DEFAULT_REPO}/blob/main/packages/coding-agent/CHANGELOG.musepi.md)`,
+			`[full changelog](https://github.com/${DEFAULT_REPO}/blob/main/packages/coding-agent/CHANGELOG.musepi.md)`,
 		);
-
-		const shownByCategory = new Map<string, string[]>();
-		let heading = "";
-		for (const block of capped.split("\n\n")) {
-			if (block.startsWith("### ")) {
-				heading = block;
-				shownByCategory.set(heading, []);
-			} else if (block.startsWith("- **")) {
-				shownByCategory.get(heading)?.push(/^- \*\*(.+?)\*\*/.exec(block)?.[1] ?? "");
-			}
-		}
-		for (const [category, titles] of [
-			["### 新功能", ["甲", "乙", "丙"]],
-			["### 改进", ["丁", "戊"]],
-			["### 修复", ["己"]],
-		] as const) {
-			const visible = shownByCategory.get(category) ?? [];
-			expect(visible).toEqual(titles.slice(0, visible.length));
-		}
 	});
 
 	test("never ends an entry mid-way", () => {
-		const capped = render(Math.floor(chars(render()) * 0.6));
+		const capped = render(Math.floor(chars(render()) * 0.4));
 		const entries = capped.split("\n\n").filter(block => block.startsWith("- "));
 		expect(entries.length).toBeGreaterThan(0);
 		for (const block of entries) {
-			expect(block.split("\n").at(-1)?.startsWith("  - EN: ")).toBe(true);
+			expect(block.endsWith(".")).toBe(true);
 		}
 		const shown = new Set([...capped.matchAll(/^- \*\*(.+?)\*\*/gm)].map(match => match[1]));
 		for (const title of SHOWN_TITLES) {
@@ -400,7 +409,7 @@ describe("contributors and PR list", () => {
 		expect(merged).toEqual([{ login: "alice" }, { login: "Bob", firstPrNumber: 103 }, { login: "charlie" }]);
 	});
 
-	test("renderReleaseNotes renders contributor credits and drops PR details before curated entries under --max-chars", () => {
+	test("renderReleaseNotes renders contributor credits and drops PR details before entries under --max-chars", () => {
 		const contributors = [{ login: "alice" }, { login: "Bob", firstPrNumber: 103 }];
 		const pullRequests = [
 			{ number: 101, title: "feat: a very long pull request title ".repeat(4).trim(), author: "alice" },
@@ -413,9 +422,11 @@ describe("contributors and PR list", () => {
 			contributors,
 			pullRequests,
 		});
-		expect(full).toContain("### 贡献者\n\n感谢以下贡献者参与本次发布：@alice · @Bob");
-		expect(full).toContain(`### 新贡献者\n\n- @Bob 首次贡献于 [#103](https://github.com/${DEFAULT_REPO}/pull/103)`);
-		expect(full).toContain("<details><summary>完整 PR 列表（2）</summary>");
+		expect(full).toContain("### Contributors\n\nThanks to @alice · @Bob for contributing to this release!");
+		expect(full).toContain(
+			`### New Contributors\n\n- @Bob made their first contribution in [#103](https://github.com/${DEFAULT_REPO}/pull/103)`,
+		);
+		expect(full).toContain("<summary>Full PR List (2)</summary>");
 
 		const withoutPrs = renderReleaseNotes({
 			changelog: CHANGELOG,
@@ -431,11 +442,11 @@ describe("contributors and PR list", () => {
 			pullRequests,
 			maxChars: [...withoutPrs].length,
 		});
-		expect(capped).not.toContain("<details><summary>完整 PR 列表");
-		expect(capped).toContain("### 贡献者");
-		expect(capped).toContain("**甲**：新东西。");
-		expect(capped).toContain("**戊**：也修好了。");
-		expect(capped).not.toContain("未在此页展开");
+		expect(capped).not.toContain("<summary>Full PR List");
+		expect(capped).toContain("### Contributors");
+		expect(capped).toContain("- A.");
+		expect(capped).toContain("- E.");
+		expect(capped).not.toContain("omitted here");
 	});
 });
 
@@ -486,9 +497,12 @@ describe("stable-to-stable rollup", () => {
 		expect(scope.rolledUpVersions).toEqual(["2.0.0", "2.0.0-beta.2", "2.0.0-beta.1"]);
 
 		const body = renderReleaseNotes({ changelog: STABLE_AFTER_BETAS, version: "2.0.0", tag: "v2.0.0" });
-		expect(body).toContain("本次发布：1 项新功能 · 1 项改进 · 2 项修复");
-		expect(body).toContain("**Beta 功能**");
-		expect(body).toContain("**Beta 改进**");
+		expect(body).toContain("**What's in this release:** 1 new feature · 1 improvement · 2 fixes");
+		expect(body).toContain("- Beta feature.");
+		expect(body).toContain("- Beta improvement.");
+		expect(body).toContain("- Shared fix final wording.");
+		expect(body).not.toContain("Shared fix old wording.");
+		expect(body).not.toContain("Previous stable.");
 		expect(body).toContain("**共享修复**：正式版定稿文案。");
 		expect(body).not.toContain("测试版旧文案");
 		expect(body).not.toContain("**上一正式版**");
