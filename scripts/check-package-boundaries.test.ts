@@ -139,4 +139,36 @@ describe("check-package-boundaries", () => {
 		expect(result.code).toBe(1);
 		expect(result.stderr).toContain("undeclared-workspace-import");
 	});
+
+	test("forbids @musepi/client-core from importing @musepi/pi-coding-agent even if declared", () => {
+		const root = workspace({
+			packages: {
+				"client-core": { name: "@musepi/client-core", deps: ["@musepi/pi-coding-agent"] },
+				"coding-agent": { name: "@musepi/pi-coding-agent" },
+			},
+		});
+		writeFile(
+			path.join(root, "packages/client-core/src/index.ts"),
+			'import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";',
+		);
+		const result = runGate(root);
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain("forbidden-client-agent-import");
+	});
+
+	test("forbids @musepi/client-ui-conversation from importing @musepi/pi-coding-agent even if declared", () => {
+		const root = workspace({
+			packages: {
+				"client-ui-conversation": { name: "@musepi/client-ui-conversation", deps: ["@musepi/pi-coding-agent"] },
+				"coding-agent": { name: "@musepi/pi-coding-agent" },
+			},
+		});
+		writeFile(
+			path.join(root, "packages/client-ui-conversation/src/index.ts"),
+			'import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";',
+		);
+		const result = runGate(root);
+		expect(result.code).toBe(1);
+		expect(result.stderr).toContain("forbidden-client-agent-import");
+	});
 });

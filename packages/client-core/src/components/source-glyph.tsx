@@ -18,7 +18,7 @@ import OpenCode from "@lobehub/icons/es/OpenCode/components/Mono";
 import Pi from "@lobehub/icons/es/Pi/components/Mono";
 import WorkBuddy from "@lobehub/icons/es/WorkBuddy/components/Mono";
 import { useBrandIconStyle } from "@musepi/client-core/src/lib/brand-icon-style";
-import type { FOREIGN_SESSION_SOURCE_IDS } from "@musepi/pi-coding-agent/session/foreign-session-source-ids";
+import type { FOREIGN_SESSION_SOURCE_IDS } from "@musepi/pi-wire";
 import { Bot } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ComponentType, ReactNode } from "react";

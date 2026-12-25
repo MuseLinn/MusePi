@@ -82,7 +82,6 @@
 		"@musepi/client-ui-slots": "workspace:*",
 		"@musepi/collab-proto": "workspace:*",
 		"@musepi/library": "workspace:*",
-		"@musepi/pi-coding-agent": "workspace:*",
 		"@musepi/pi-utils": "catalog:",
 		"@musepi/pi-wire": "workspace:*",
 		"@musepi/sdk": "workspace:*",

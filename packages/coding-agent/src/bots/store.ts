@@ -27,196 +27,38 @@ import {
 	getBundledProviders,
 } from "@musepi/pi-catalog/models";
 import { getAgentDir, isEisdir, isEnoent, isEnotdir, pathIsWithin, removeSyncWithRetries } from "@musepi/pi-utils";
-import { type BotFaceColor, type BotMaterial, isLegalBotFaceColor, isLegalBotMaterial } from "./look";
+import {
+	BOT_CODE_MODES,
+	BOT_COMPUTER_LEVELS,
+	BOT_DEFAULT_MOODS,
+	type BotChatBackground,
+	type BotChatBackgroundKind,
+	type BotCodeMode,
+	type BotComputerLevel,
+	type BotDefaultMood,
+	type BotIdentity,
+	type BotPermission,
+} from "@musepi/pi-wire";
+import { isLegalBotFaceColor, isLegalBotMaterial } from "./look";
 
-/** bot 的机器字段。人格与工作目录不在这里，各有所属。 */
-export interface BotIdentity {
-	id: string;
-	name: string;
-	/**
-	 * A short role label — "Lead", "画师", "Code reviewer".
-	 *
-	 * Separate from `name` because a name is who the person addresses and a title
-	 * is what the bot is for; the panel shows both, and deriving the role from the
-	 * first line of `IDENTITY.md` (which is what it did before this field existed)
-	 * makes an editorial prose decision stand in for a piece of data.
-	 */
-	title?: string;
-	/**
-	 * One sentence describing what this bot does, shown in the panel row and in
-	 * search results. This field IS the row's purpose sentence; the first
-	 * line of `IDENTITY.md` is only the fallback for identities written
-	 * before it existed (see `BotService.list`). Optional: an identity
-	 * without one reads from its name, title and that fallback alone rather
-	 * than inventing a description.
-	 */
-	description?: string;
-	avatar?: string;
-	/**
-	 * The face this bot wears by default, pinned ahead of its live state
-	 * (OpenMausBot `mascotExpression` parity): when set, every surface
-	 * draws this expression instead of deriving one from the session.
-	 * The vocabulary is the avatar renderers' own seven-state axis
-	 * (client-core `OrbState`); absent = fully automatic, the historical
-	 * behaviour. Illegal values are refused at the write boundary
-	 * (`bot.upsert`) and read back as unset — never a silent mood swap.
-	 */
-	defaultMood?: BotDefaultMood;
-	color?: string;
-	/**
-	 * Face ink (eyes/mouth colour drawn over the tinted shell/glyph):
-	 * `white` / `black`; absent = the renderer's own ink. One enum for
-	 * every face family — the renderer threads a single ink parameter
-	 * through its shape branches instead of each shape deriving its own.
-	 */
-	mascotFaceColor?: BotFaceColor;
-	/**
-	 * Surface material for the built-in mascot (pet/companion) path only:
-	 * `fluffy` / `matte` / `metallic`; absent = plane. Mapped to the
-	 * companion gloss modulation at render time (CompanionArt `finish`).
-	 */
-	material?: BotMaterial;
-	preset?: string;
-	/** `provider/id:effort`；与预设同一套模型标识约定。 */
-	model?: string;
-	/**
-	 * Local-agent binding (`local:<engineId>`): when present, this bot's
-	 * sessions are driven by that local ACP agent instead of a built-in
-	 * model. Deliberately NOT a `model` value — `model` keeps its
-	 * provider/id grammar untouched (zero migration for existing bots);
-	 * the session host synthesizes the pseudo-provider model at create
-	 * time (local-agents/provider.ts). Absent = built-in engine.
-	 */
-	engine?: string;
-	/**
-	 * Thinking effort for a local-agent binding (`engine: "local:…"`), as the
-	 * engine's own effort selector names it (e.g. `low`/`high`/`max`). Kept
-	 * separate from `model` for the same reason `engine` is: a local route
-	 * already owns its model segment, and DS Bot stores `model` + `effort`
-	 * independently. Absent = the engine's own default.
-	 */
-	effort?: string;
-	/** 绝对路径；缺席 = `<botWorkspaceRoot>/<id>`。 */
-	workspace?: string;
-	/**
-	 * 额外工作目录（绝对、已存在、非 agent 数据目录），去重后保存。
-	 *
-	 * `workspace` 仍是主目录：会话 cwd、记忆与知识库继续用它，旧 bot 数据
-	 * 无需迁移。这里的目录只是这个 bot 的附加工作区选择，空数组省略。
-	 */
-	extraWorkspaces?: string[];
-	/**
-	 * 这个 bot 自己的权限档位（`tools.approvalMode` 的四档）。
-	 *
-	 * 为什么放在身份上而不是只留在全局设置里：一个 bot 是**独立身份**，
-	 * 它跑在什么权限下是它的一部分，而不是整台机器的属性。主号可能希望
-	 * 自己随手 yolo，而让某个会碰生产环境的 bot 一直走 review。
-	 *
-	 * 缺席 = 跟随全局 `tools.approvalMode`（以及 `--auto-approve`）。
-	 */
-	permission?: BotPermission;
-	/**
-	 * 代码模式（DS-Bot parity）：这个 bot 的调用方式档位
-	 * （off / hybrid / script / code-only，absent = 跟随全局 `bots.codeMode`）。
-	 * 只管 run_code 通道与直调分档（见 tools/run-code.ts），与 lane 工具
-	 * 解禁无关（W347 解耦，DS Bot 证据：bot-code-mode.js 仅装 run_code 并按
-	 * 档门控直调）。旧盘面布尔 `true`/`false` 按迁移规则读作 hybrid/off
-	 * （见 {@link parseBotCodeMode}）。
-	 */
-	codeMode?: BotCodeMode;
-	/**
-	 * Per-bot desktop-control tier (dsbot `bot.computer.level`, five tiers):
-	 * off （电脑工具拒绝）/ view （只观察）/ background （后台操作）/ foreground
-	 * （前台类）/ full （完全类）。缺席 = background（dsbot 缺省口径）。
-	 *
-	 * 与全局开关的叠加：全局 `computer.enabled` 关闭时本档完全无效（工具不
-	 * 出现），显式 pin 在任何 tier 也绕不过全局开关。档位只在 bot 自己的
-	 * 会话生效（经 lane-policy 折算成会话设置 `computer.level`，会话创建时
-	 * 定档），workbench 与群会话从不读它。
-	 */
-	computer?: { level?: BotComputerLevel };
-	/**
-	 * Per-bot chat background for this bot's one-to-one conversation.
-	 * 产品自选、无参考实现：dsbot 该版本源码无此字段与 UI，这是用户点名的自选
-	 * 设计，按自选实现。`image` 的 value 是该 bot 目录内的资产文件名
-	 * （`background.<ext>`，见 {@link writeBotBackgroundImage}）。
-	 */
-	background?: BotChatBackground;
-	/** 面板把置顶的 bot 排在最前。缺席 = 未置顶。 */
-	pinned?: boolean;
-	/**
-	 * Manual order inside the pinned zone (lower first). Absent on rows
-	 * pinned before this field existed: the lane falls back to list order
-	 * for those, and the first reorder writes explicit values for the
-	 * whole zone. Written only by `bot.flags` reorders.
-	 */
-	pinOrder?: number;
-	/** 主 bot：面板默认进入的那一个，也自动排在置顶之上。全库至多一个。
-	 *  缺席 = 不是主 bot。 */
-	main?: boolean;
-	/**
-	 * 从侧栏隐藏。
-	 *
-	 * 隐藏不是删除：身份、会话、工作目录全部保留，`bot.list` 照常返回它，
-	 * 搜索也照常找得到 —— 参考实现的说法是 “Search still finds it.”。放这里
-	 * 的原因和 `pinned` 一样：它是一个布尔事实，而 `bot.upsert` 整份替换，
-	 * 改名时重发身份会把没重发的标记清掉。
-	 */
-	hidden?: boolean;
-	/**
-	 * Private to other bots.
-	 *
-	 * A private bot is invisible and unreachable FROM OTHER BOTS: it does not
-	 * appear in their roster and they cannot message, delegate to, or route a
-	 * group post to it. The person (every GUI surface) and the main bot are
-	 * not other bots — both reach it normally, and a room the person speaks
-	 * in still answers with it. The main bot cannot be private: privacy would
-	 * hide the lane's own entry point from its teammates. Written only by its
-	 * own flag route, like the other marks.
-	 */
-	private?: boolean;
-	/**
-	 * The bot's CURRENT conversation part (a session id). Machine-managed like
-	 * the boolean flags — written only by {@link setBotCurrentPart}, carried
-	 * over by `bot.upsert` — never by identity edits. Absent on bots written
-	 * before parts existed: their current part is the legacy owner-scan pick.
-	 */
-	currentSessionId?: string;
-	/**
-	 * Archived conversation parts, oldest first, excluding the current one.
-	 * A part is one underlying session of the bot's one continuous
-	 * conversation; switching parts archives the outgoing session here (it
-	 * stays in the session store, searchable) instead of deleting it.
-	 * Machine-managed with `currentSessionId`.
-	 */
-	parts?: string[];
-}
-
-/** 一个 bot 可以自己选定的权限档位（与 `tools.approvalMode` 同名同义）。 */
-export type BotPermission = "always-ask" | "write" | "review" | "yolo";
+export {
+	BOT_CODE_MODES,
+	BOT_COMPUTER_LEVELS,
+	BOT_DEFAULT_MOODS,
+	type BotChatBackground,
+	type BotChatBackgroundKind,
+	type BotCodeMode,
+	type BotComputerLevel,
+	type BotDefaultMood,
+	type BotIdentity,
+	type BotPermission,
+};
 
 const BOT_PERMISSIONS: ReadonlySet<string> = new Set(["always-ask", "write", "review", "yolo"]);
 
 export { BOT_PERMISSIONS };
 
-/** 代码模式档位：off=现状直调（lane 名单限制）；hybrid=直调并存 run_code；
- *  script=程序工具只进脚本；code-only=直调只剩 run_code。缺席 = 跟随全局。 */
-export type BotCodeMode = "off" | "hybrid" | "script" | "code-only";
-
-export const BOT_CODE_MODES: readonly BotCodeMode[] = ["off", "hybrid", "script", "code-only"];
-
 const BOT_CODE_MODE_SET: ReadonlySet<string> = new Set(BOT_CODE_MODES);
-
-/**
- * Parse a stored/supplied code-mode value. Migration rule (written once,
- * used by identity read/write and the global setting read): legacy boolean
- * `true` → "hybrid", `false` → "off"; exact enum strings pass; anything
- * else is undefined (absent/invalid reads as "not pinned").
- */
-/** 电脑操控五档（dsbot `bot.computer.level`）：off/view/background/foreground/full。 */
-export type BotComputerLevel = "off" | "view" | "background" | "foreground" | "full";
-
-export const BOT_COMPUTER_LEVELS: readonly BotComputerLevel[] = ["off", "view", "background", "foreground", "full"];
 
 const BOT_COMPUTER_LEVEL_SET: ReadonlySet<string> = new Set(BOT_COMPUTER_LEVELS);
 
@@ -234,25 +76,6 @@ export function parseBotComputerLevel(value: unknown): BotComputerLevel | undefi
 	return undefined;
 }
 
-/**
- * The pinned default expression's vocabulary: the avatar axis the orb,
- * pet and Aora presets all project from (client-core `OrbState`). Kept as
- * its own union here so the store never imports a renderer package; the
- * avatar validates again at render, so a future renderer-side rename
- * degrades to automatic instead of a blank face.
- */
-export type BotDefaultMood = "working" | "searching" | "solving" | "listening" | "composing" | "shaping" | "waiting";
-
-export const BOT_DEFAULT_MOODS: readonly BotDefaultMood[] = [
-	"working",
-	"searching",
-	"solving",
-	"listening",
-	"composing",
-	"shaping",
-	"waiting",
-];
-
 const BOT_DEFAULT_MOOD_SET: ReadonlySet<string> = new Set(BOT_DEFAULT_MOODS);
 
 export { BOT_DEFAULT_MOOD_SET };
@@ -262,15 +85,6 @@ export { BOT_DEFAULT_MOOD_SET };
 export function parseBotDefaultMood(value: unknown): BotDefaultMood | undefined {
 	if (typeof value === "string" && BOT_DEFAULT_MOOD_SET.has(value)) return value as BotDefaultMood;
 	return undefined;
-}
-
-/** 产品自选、无参考实现：per-bot 聊天背景的种类（见 {@link BotIdentity.background}）。 */
-export type BotChatBackgroundKind = "none" | "color" | "gradient" | "image";
-
-export interface BotChatBackground {
-	kind: BotChatBackgroundKind;
-	/** color 色值 / gradient 渐变串 / image 资产文件名；`none` 时缺席。 */
-	value?: string;
 }
 
 /** 渐变串的长度上限：一行 CSS 里装得下的量，挡住把整段样式塞进身份文件。 */
