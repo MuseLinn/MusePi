@@ -1,4 +1,4 @@
-import jsQR from "jsqr";
+import type jsQRType from "jsqr";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { isHarmonyShell } from "../../lib/capacitor";
@@ -52,6 +52,15 @@ export function QrScanner({ onCancel, onResult }: QrScannerProps): React.JSX.Ele
 		let raf = 0;
 		let stream: MediaStream | null = null;
 		let lastDecode = 0;
+		let decode: typeof jsQRType | null = null;
+		// Load the pure-JS QR decoder only when the camera scanner actually opens.
+		void import("jsqr")
+			.then(mod => {
+				if (alive) decode = mod.default;
+			})
+			.catch(() => {
+				// decode stays null if the dynamic chunk fails to load
+			});
 		// The overlay keeps painting for the 380 ms success flash. Without this
 		// latch every frame in that window re-decoded the same code and
 		// scheduled its own `onResult` — four or five connect attempts, each
@@ -75,11 +84,11 @@ export function QrScanner({ onCancel, onResult }: QrScannerProps): React.JSX.Ele
 			if (canvas.height !== h) canvas.height = h;
 			ctx.drawImage(video, 0, 0, w, h);
 			const now = performance.now();
-			if (now - lastDecode > 120) {
+			if (decode && now - lastDecode > 120) {
 				lastDecode = now;
 				try {
 					const image = ctx.getImageData(0, 0, w, h);
-					const result = jsQR(image.data, w, h);
+					const result = decode(image.data, w, h);
 					if (result?.data) {
 						const link = result.data.trim();
 						if (link && !accepted) {

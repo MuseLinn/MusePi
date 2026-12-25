@@ -135,6 +135,12 @@ describe("mobile workspace navigation", () => {
 		await openSessionSheet();
 		const actions = [...document.querySelectorAll<HTMLButtonElement>(".ss-footer-action")];
 		await act(async () => actions[2]?.click());
+		// MobileSettings is lazy-loaded; wait for the Suspense boundary to resolve.
+		for (let i = 0; i < 20 && !document.querySelector(".sh-mobile-settings"); i++) {
+			await act(async () => {
+				await Bun.sleep(10);
+			});
+		}
 		expect(document.querySelector(".sh-mobile-settings")).not.toBeNull();
 		expect(document.querySelector(".sh-title-btn")).toBeNull();
 		expect(document.querySelector(".sh-composer")).toBeNull();

@@ -1,14 +1,19 @@
 import { DmCloseCapsule } from "@musepi/client-ui-agents/src/client/BotDirectMessageButton";
 import type { AssistantMessage, AttachmentGetResult, AttachmentStatResult } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+	lazy,
+	Suspense,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { AgentDrawer } from "./components/agents/AgentDrawer";
 import { AgentsPanel } from "./components/agents/AgentsPanel";
-import { MarketplacePanel } from "./components/marketplace/MarketplacePanel";
-import { BoardPanel } from "./components/panels/BoardPanel";
-import { ScheduledPanel } from "./components/panels/ScheduledPanel";
-import { VoicePanel } from "./components/panels/VoicePanel";
-import { WorkspacePanel } from "./components/panels/WorkspacePanel";
 import { ApprovalCard } from "./components/shell/ApprovalCard";
 import { Banners } from "./components/shell/Banners";
 import { Composer } from "./components/shell/Composer";
@@ -16,7 +21,6 @@ import { ComputerViewerPip } from "./components/shell/ComputerViewerPip";
 import { ConnectScreen } from "./components/shell/ConnectScreen";
 import { FindSheet, findEntryIdForHit } from "./components/shell/FindSheet";
 import { HeaderBar, type PeerPanel } from "./components/shell/HeaderBar";
-import { MobileSettings } from "./components/shell/MobileSettings";
 import { type MobileTab, MobileTabBar } from "./components/shell/MobileTabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
 import { laneOf, toolLaneOfLane } from "./components/shell/session-lane";
@@ -71,6 +75,21 @@ import { type SessionClient, usePeerSelector } from "./lib/use-peer";
 import type { ToolRenderHost } from "./tool-render";
 import { UI_BLOCK_ANSWER_EVENT } from "./ui-blocks/answers.js";
 import "./components/shell/shell.css";
+
+const MarketplacePanel = lazy(() =>
+	import("./components/marketplace/MarketplacePanel").then(m => ({ default: m.MarketplacePanel })),
+);
+const BoardPanel = lazy(() => import("./components/panels/BoardPanel").then(m => ({ default: m.BoardPanel })));
+const ScheduledPanel = lazy(() =>
+	import("./components/panels/ScheduledPanel").then(m => ({ default: m.ScheduledPanel })),
+);
+const VoicePanel = lazy(() => import("./components/panels/VoicePanel").then(m => ({ default: m.VoicePanel })));
+const WorkspacePanel = lazy(() =>
+	import("./components/panels/WorkspacePanel").then(m => ({ default: m.WorkspacePanel })),
+);
+const MobileSettings = lazy(() =>
+	import("./components/shell/MobileSettings").then(m => ({ default: m.MobileSettings })),
+);
 
 // Compat shell + Electron bridge → opt the served renderer into the native
 // window glass (transparent root + translucent shell scrims + material
@@ -506,7 +525,9 @@ export function App(): ReactNode {
 					{/* Saved computers work offline: `connect` is the same path the
 					 * connect screen uses, so retrying one from here needs neither a
 					 * session nor a detour. */}
-					<MobileSettings onConnectHost={connect} />
+					<Suspense fallback={null}>
+						<MobileSettings onConnectHost={connect} />
+					</Suspense>
 				</div>
 			) : mobileTab === "chat" ? (
 				/* Chat while offline: a real destination with an empty state, not a
@@ -1478,7 +1499,7 @@ function Session({
 	/** The panel body, shared by the outer full page and the inner screen's
 	 *  centred modal so the two surfaces can never drift apart. */
 	const renderActivePanel = (): ReactNode => (
-		<>
+		<Suspense fallback={null}>
 			{activePanel === "board" && <BoardPanel client={client} />}
 			{activePanel === "scheduled" && <ScheduledPanel client={client} cwd={sessionCwd} readOnly={readOnly} />}
 			{activePanel === "files" && <WorkspacePanel client={client} cwd={sessionCwd} readOnly={readOnly} />}
@@ -1494,7 +1515,7 @@ function Session({
 					onLeave={onLeave}
 				/>
 			)}
-		</>
+		</Suspense>
 	);
 	// Android back key: each layer registers its own close handler on the
 	// shared back stack (lib/back-stack). dispatchBack() walks from the
