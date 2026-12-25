@@ -138,7 +138,12 @@ export const packages: PublishPackage[] = [
 	{ dir: "packages/tui", kind: "typescript" },
 	{ dir: "packages/agent", kind: "typescript" },
 	{ dir: "packages/natives", kind: "native" },
-	{ dir: "packages/coding-agent", kind: "typescript", publishBin: { musepi: "dist/cli.js" } },
+	{
+		dir: "packages/coding-agent",
+		kind: "typescript",
+		preBuild: [["bun", "run", "build:plugins"]],
+		publishBin: { musepi: "dist/cli.js" },
+	},
 	{
 		dir: "packages/coding-agent/src/plugins/prompt/memory-musemem",
 		kind: "plugin",
@@ -602,6 +607,7 @@ async function packAndPublish(dir: string, name: string, options: PackAndPublish
 	try {
 		const proc = Bun.spawn(["bun", "pm", "pack", "--quiet", "--destination", packDir], {
 			cwd: dir,
+			env: { ...process.env, MUSEPI_PUBLISH_PACK: "1" },
 			stdin: "ignore",
 			stdout: "pipe",
 			stderr: "pipe",

@@ -11,6 +11,7 @@ import {
 	stringifyJson,
 	toError,
 } from "@musepi/pi-utils";
+import type { SessionKind, SessionOwner } from "@musepi/pi-wire";
 import type { StructuredSubagentSchemaMode } from "../task/types";
 import { ArtifactManager } from "./artifacts";
 import { type BlobPutOptions, type BlobPutResult, BlobStore } from "./blob-store";
@@ -1615,6 +1616,16 @@ export class SessionManager {
 		} finally {
 			this.#sessionFileRelocating = null;
 		}
+	}
+
+	/**
+	 * Record the session's lane/owner directly in the JSONL header so restarts,
+	 * upgrades, and rebuilt SQLite caches never drop bot/group ownership.
+	 */
+	setSessionOwnership(kind: SessionKind, owner: SessionOwner): void {
+		this.#header.kind = kind;
+		this.#header.owner = owner;
+		this.#rewriteRequired = true;
 	}
 
 	/**
