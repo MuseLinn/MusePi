@@ -9131,6 +9131,7 @@ export const settings = {
 		"One remotePort:localPort per line (e.g. 17897:7897). Binds 127.0.0.1 only, exposing a local proxy or auth-gateway for this SSH session.",
 	"settings.connectionReverseForwardsInvalid":
 		"Invalid reverse forward. Use remotePort:localPort per line (ports 1-65535).",
+	"settings.connectionReverseForwardsAddGateway": "Add auth-gateway (14000:4000)",
 	"settings.connectionDockerNotFound": "The docker command was not found",
 	"settings.connectionDockerDaemonDown":
 		"The docker command exists but its daemon did not answer (socket permissions?)",

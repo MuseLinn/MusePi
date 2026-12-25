@@ -1531,6 +1531,22 @@ export function ConnectionManager({
 											}
 										/>
 										<p className="gui-conn-note">{t("settings.connectionReverseForwardsHint")}</p>
+										{!draft.reverseForwardsText.split(/\r?\n/).some(line => line.trim() === "14000:4000") && (
+											<button
+												type="button"
+												className="gui-btn gui-conn-retry"
+												onClick={() =>
+													setDraft(current => ({
+														...current,
+														reverseForwardsText: current.reverseForwardsText.trim()
+															? `${current.reverseForwardsText.trim()}\n14000:4000`
+															: "14000:4000",
+													}))
+												}
+											>
+												{t("settings.connectionReverseForwardsAddGateway")}
+											</button>
+										)}
 									</label>
 								)}
 								<div className="gui-field">

@@ -8730,6 +8730,7 @@ export const settings = {
 	"settings.connectionReverseForwardsHint":
 		"每行一条 远端端口:本机端口（如 17897:7897），仅绑定 127.0.0.1，用于将本机代理或 auth-gateway 透传给本次 SSH 会话。",
 	"settings.connectionReverseForwardsInvalid": "反向转发格式无效，请每行填写 远端端口:本机端口（范围 1-65535）。",
+	"settings.connectionReverseForwardsAddGateway": "添加 auth-gateway（14000:4000）",
 	"settings.connectionDockerNotFound": "没有找到 docker 命令",
 	"settings.connectionDockerDaemonDown": "docker 命令存在，但守护进程没有响应（套接字权限？）",
 	"settings.connectionDockerContainers": "发布守护进程端口的容器",

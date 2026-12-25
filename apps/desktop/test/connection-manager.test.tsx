@@ -1238,4 +1238,42 @@ describe("P0 SSH bootstrap UI and reverse forwards", () => {
 		expect(added).toHaveLength(2);
 		expect(added[1].expectedEnvironmentId).toBeUndefined();
 	});
+
+	test("adds the auth-gateway loopback preset (14000:4000) without duplicating it", async () => {
+		const added: ConnectionTarget[] = [];
+		const host = render({ targets: [localTarget()], onAdd: next => added.push(next) });
+		const addBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(button =>
+			(button.textContent ?? "").includes(t("settings.addInstance")),
+		);
+		await act(async () => addBtn?.click());
+		await chooseTransport(host, "ssh");
+		await act(async () => host.querySelector<HTMLButtonElement>(".gui-conn-advanced-summary")?.click());
+
+		const presetBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(button =>
+			(button.textContent ?? "").includes(t("settings.connectionReverseForwardsAddGateway")),
+		);
+		expect(presetBtn !== undefined).toBe(true);
+		await act(async () => presetBtn?.click());
+		// Preset hides once present so clicking cannot duplicate the line.
+		const presetAfter = Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(button =>
+			(button.textContent ?? "").includes(t("settings.connectionReverseForwardsAddGateway")),
+		);
+		expect(presetAfter === undefined).toBe(true);
+
+		const form = host.querySelector<HTMLElement>(".gui-conn-form")!;
+		const labelInput = Array.from(form.querySelectorAll<HTMLElement>(".gui-field"))
+			.find(node => node.querySelector(".gui-field-label")?.textContent === t("settings.instanceLabel"))
+			?.querySelector<HTMLInputElement>("input");
+		const hostInput = Array.from(form.querySelectorAll<HTMLInputElement>("input.gui-input")).find(
+			input => input.placeholder === t("settings.connectionSshHostPlaceholder"),
+		);
+		setInput(labelInput!, "ROG Gateway");
+		setInput(hostInput!, "rog-wsl");
+		const submit = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
+			button => (button.textContent ?? "").includes(t("settings.connectionAddTarget")),
+		);
+		await act(async () => submit?.click());
+		expect(added).toHaveLength(1);
+		expect(added[0].reverseForwards).toEqual([{ remotePort: 14000, localPort: 4000 }]);
+	});
 });
