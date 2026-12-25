@@ -988,7 +988,13 @@ async function startWslDaemon(input) {
 	spawnOwned(record, input.wslCommand ?? "wsl.exe", args);
 	emit(record);
 	const outcome = await waitForPort(input.port, timeouts.daemon, () => record.status !== "failed" && stillOwned(record));
-	if (record.status === "failed") return { ok: false, reason: "failed", status: statusOf(record) };
+	if (record.status === "failed") {
+		if (/musepi.*(not found|No such file|ENOENT|cannot find)|command not found/i.test(`${record.error ?? ""}\n${stderrTail(record)}`)) {
+			record.error = `${stderrTail(record) || record.error} — install inside ${input.distro}: ${buildRemoteInstallCommand()}`;
+			emit(record);
+		}
+		return { ok: false, reason: "failed", status: statusOf(record) };
+	}
 	if (outcome === "open") {
 		record.status = "running";
 		return { ok: true, status: emit(record) };

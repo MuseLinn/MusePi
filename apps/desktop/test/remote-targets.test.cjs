@@ -776,4 +776,21 @@ describe("loopback reverse forwards, failure classification and remote bootstrap
 
 		expect(await targets.probeWslMusepi({ distro: "-bad" })).toEqual({ ok: false, reason: "invalid-distro" });
 	});
+
+	it("appends the isolated install command when startWslDaemon fails with musepi not found", async () => {
+		const port = await freePort();
+		const fakes = useFakes({
+			"wsl.exe": 'process.stderr.write("sh: 1: musepi: command not found\\n"); process.exit(127);',
+		});
+		const res = await targets.startWslDaemon({
+			targetId: "wsl-missing",
+			distro: "Ubuntu-24.04",
+			port,
+			wslCommand: fakes.command("wsl.exe"),
+		});
+		expect(res.ok).toBe(false);
+		expect(res.status.status).toBe("failed");
+		expect(res.status.error).toContain("Ubuntu-24.04");
+		expect(res.status.error).toContain("$HOME/.musepi/bin");
+	});
 });
