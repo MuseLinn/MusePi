@@ -54,6 +54,10 @@ import {
 } from "@musepi/client-core/src/lib/companion-events";
 import { applyCompanionPalette, resolvedAccent } from "@musepi/client-core/src/lib/companion-palette";
 import {
+	compareVersionSkew,
+	verifyEnvironmentIdentity,
+} from "@musepi/client-core/src/lib/connection/environment-identity";
+import {
 	applyTargetStatus,
 	dockerTransportOf,
 	type ManagedTargetStatus,
@@ -3976,8 +3980,53 @@ function AppInner(): ReactNode {
 			// Fetch the session list; errors (unknown method) are non-fatal on
 			// older daemons — surface but keep the connection.
 			try {
-				const meta = await client.request<{ version: string; engine: string }>("system.meta");
-				void meta;
+				const meta = await client.request<{
+					version: string;
+					engine: string;
+					musepiVersion?: string | null;
+					environmentId?: string | null;
+					platform?: string | null;
+					arch?: string | null;
+				}>("system.meta");
+				const answeredMatchesReached =
+					answered !== undefined &&
+					[answered.url, ...(answered.candidates ?? [])].some(url => stripToken(url) === stripToken(reachedUrl));
+				if (answeredMatchesReached && answered.kind !== "local" && !webGatewayRef.current) {
+					const verdict = verifyEnvironmentIdentity(answered.expectedEnvironmentId, meta);
+					if (verdict.kind === "pin") {
+						setConnTargets(current =>
+							storeTarget(current, { ...answered, expectedEnvironmentId: verdict.environmentId }),
+						);
+					} else if (verdict.kind === "mismatch") {
+						pushActionToast({
+							kind: "error",
+							dedupeKey: `env-id-mismatch:${answered.id}`,
+							message: t("settings.environmentIdMismatch", {
+								label: answered.label,
+								expected: verdict.expectedId.slice(0, 8),
+								actual: verdict.actualId.slice(0, 8),
+							}),
+						});
+					}
+					const getAppVersion = (window as unknown as { electronAPI?: { getAppVersion?: () => Promise<string> } })
+						.electronAPI?.getAppVersion;
+					const appVersion = getAppVersion ? await getAppVersion().catch(() => null) : null;
+					const serverVersion = meta.musepiVersion ?? meta.version;
+					const skew = compareVersionSkew(appVersion, serverVersion);
+					if (skew === "server-older" && appVersion && serverVersion) {
+						pushActionToast({
+							kind: "warning",
+							dedupeKey: `env-version-skew:${answered.id}`,
+							message: t("settings.versionSkewServerOlder", { server: serverVersion, client: appVersion }),
+						});
+					} else if (skew === "client-older" && appVersion && serverVersion) {
+						pushActionToast({
+							kind: "warning",
+							dedupeKey: `env-version-skew:${answered.id}`,
+							message: t("settings.versionSkewClientOlder", { client: appVersion, server: serverVersion }),
+						});
+					}
+				}
 			} catch (err) {
 				setError(fmtError("system.meta", err));
 			}

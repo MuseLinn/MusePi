@@ -1188,4 +1188,54 @@ describe("P0 SSH bootstrap UI and reverse forwards", () => {
 		await act(async () => detailsBtn2?.click());
 		expect(transientHost.textContent).toContain(t("settings.connectionFailureTransient"));
 	});
+
+	test("preserves expectedEnvironmentId when editing label and clears it when endpoint host changes", async () => {
+		const added: ConnectionTarget[] = [];
+		const target = createTarget({
+			id: "ssh-pin",
+			label: "ROG",
+			url: "ws://127.0.0.1:8300",
+			kind: "ssh",
+			sshHost: "rog-wsl",
+			remotePort: 8300,
+			expectedEnvironmentId: "11111111-2222-4333-8444-555555555555",
+		});
+		const host = render({ targets: [localTarget(), target], onAdd: next => added.push(next) });
+		const editBtn = host.querySelector<HTMLButtonElement>(
+			`[data-kind="ssh"] button[aria-label="${t("settings.edit")}"]`,
+		);
+		await act(async () => editBtn?.click());
+		const form = host.querySelector<HTMLElement>(".gui-conn-form")!;
+		const labelInput = Array.from(form.querySelectorAll<HTMLElement>(".gui-field"))
+			.find(node => node.querySelector(".gui-field-label")?.textContent === t("settings.instanceLabel"))
+			?.querySelector<HTMLInputElement>("input");
+		setInput(labelInput!, "ROG Renamed");
+		const saveBtn = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
+			button =>
+				(button.textContent ?? "").includes(t("settings.connectionAddTarget")) ||
+				(button.textContent ?? "").includes(t("general.save")),
+		);
+		await act(async () => saveBtn?.click());
+		expect(added).toHaveLength(1);
+		expect(added[0].expectedEnvironmentId).toBe("11111111-2222-4333-8444-555555555555");
+
+		// Now change sshHost — the old pinned id must be cleared.
+		const host2 = render({ targets: [localTarget(), target], onAdd: next => added.push(next) });
+		const editBtn2 = host2.querySelector<HTMLButtonElement>(
+			`[data-kind="ssh"] button[aria-label="${t("settings.edit")}"]`,
+		);
+		await act(async () => editBtn2?.click());
+		const hostInput = Array.from(host2.querySelectorAll<HTMLInputElement>(".gui-conn-form input.gui-input")).find(
+			input => input.placeholder === t("settings.connectionSshHostPlaceholder"),
+		);
+		setInput(hostInput!, "other-host");
+		const saveBtn2 = Array.from(host2.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
+			button =>
+				(button.textContent ?? "").includes(t("settings.connectionAddTarget")) ||
+				(button.textContent ?? "").includes(t("general.save")),
+		);
+		await act(async () => saveBtn2?.click());
+		expect(added).toHaveLength(2);
+		expect(added[1].expectedEnvironmentId).toBeUndefined();
+	});
 });

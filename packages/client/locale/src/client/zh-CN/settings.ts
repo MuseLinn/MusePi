@@ -8711,6 +8711,10 @@ export const settings = {
 	"settings.connectionManagedStderr": "ssh 的输出",
 	"settings.connectionFailureBlocked": "需要处理（已停止自动重试）",
 	"settings.connectionFailureTransient": "网络波动（自动重试中）",
+	"settings.environmentIdMismatch":
+		"实例「{label}」的身份发生变化（预期 {expected}，实际 {actual}）。当前地址或转发可能指向了另一台机器，请核对后再操作。",
+	"settings.versionSkewServerOlder": "远端服务版本（{server}）低于客户端（{client}），建议更新远端守护进程。",
+	"settings.versionSkewClientOlder": "客户端版本（{client}）低于远端服务（{server}），建议更新桌面应用。",
 	"settings.connectionSshProbing": "正在探测远端环境…",
 	"settings.connectionSshWindowsShell":
 		"远端默认 Shell 是 Windows PowerShell/CMD（缺少 POSIX sh）。请改填 WSL SSH 别名（如 host-wsl），或在 Windows 上直接启动 daemon 后仅做端口转发。",

@@ -707,6 +707,21 @@ export function ConnectionManager({
 			setFormError(t("settings.connectionReverseForwardsInvalid"));
 			return;
 		}
+		const existingTarget = editingId ? targets.find(row => row.id === editingId) : undefined;
+		const nextSshHost = hostKind ? (fromCatalog?.sshHost ?? draft.sshHost.trim()) || undefined : undefined;
+		const nextRemotePort = hostKind
+			? Number.parseInt(draft.remotePort, 10) || fromCatalog?.remotePort || undefined
+			: undefined;
+		const nextDistro = draft.kind === "wsl" ? draft.distro : undefined;
+		const nextContainer = draft.kind === "docker" ? draft.container.trim() : undefined;
+		const sameEndpoint =
+			existingTarget !== undefined &&
+			existingTarget.kind === draft.kind &&
+			existingTarget.url === url &&
+			existingTarget.sshHost === nextSshHost &&
+			existingTarget.remotePort === nextRemotePort &&
+			existingTarget.distro === nextDistro &&
+			existingTarget.container === nextContainer;
 		onAdd(
 			createTarget({
 				id,
@@ -715,16 +730,15 @@ export function ConnectionManager({
 				candidates,
 				token: draft.token.trim() || undefined,
 				kind: draft.kind,
-				distro: draft.kind === "wsl" ? draft.distro : undefined,
-				sshHost: hostKind ? (fromCatalog?.sshHost ?? draft.sshHost.trim()) || undefined : undefined,
-				remotePort: hostKind
-					? Number.parseInt(draft.remotePort, 10) || fromCatalog?.remotePort || undefined
-					: undefined,
+				distro: nextDistro,
+				sshHost: nextSshHost,
+				remotePort: nextRemotePort,
 				sshPort: hostKind ? Number.parseInt(draft.sshPort, 10) || fromCatalog?.sshPort || undefined : undefined,
 				proxyJump: hostKind ? draft.proxyJump.trim() || fromCatalog?.proxyJump || undefined : undefined,
 				keyPath: hostKind ? draft.keyPath.trim() || fromCatalog?.keyPath || undefined : undefined,
 				reverseForwards: draft.kind === "ssh" ? reverseForwards : undefined,
-				container: draft.kind === "docker" ? draft.container.trim() : undefined,
+				expectedEnvironmentId: sameEndpoint ? existingTarget.expectedEnvironmentId : undefined,
+				container: nextContainer,
 			}),
 		);
 		setDraft(emptyDraft());

@@ -9109,6 +9109,12 @@ export const settings = {
 	"settings.connectionManagedStderr": "ssh output",
 	"settings.connectionFailureBlocked": "Action required (auto-retry stopped)",
 	"settings.connectionFailureTransient": "Transient error (auto-retrying)",
+	"settings.environmentIdMismatch":
+		'Instance "{label}" returned a different environment id (expected {expected}, got {actual}). This endpoint or forward may now point at another machine.',
+	"settings.versionSkewServerOlder":
+		"Remote daemon ({server}) is older than this app ({client}); consider updating the remote daemon.",
+	"settings.versionSkewClientOlder":
+		"This app ({client}) is older than the remote daemon ({server}); consider updating the desktop app.",
 	"settings.connectionSshProbing": "Probing remote host…",
 	"settings.connectionSshWindowsShell":
 		"Remote default shell is Windows PowerShell/CMD (no POSIX sh). Point this target at a WSL SSH alias (e.g. host-wsl), or run the daemon natively on Windows and forward its port.",
