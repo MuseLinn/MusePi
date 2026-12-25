@@ -303,25 +303,14 @@ async function probeRemoteCapabilities(input = {}) {
 	const script = [
 		'echo "os=$(uname -s 2>/dev/null || echo unknown)"',
 		'echo "arch=$(uname -m 2>/dev/null || echo unknown)"',
-		'if command -v musepi >/dev/null 2>&1; then',
-		'mp=$(command -v musepi)',
-		'mv=$(musepi --version 2>/dev/null | head -n1)',
-		'echo "musepi=1:$mp:$mv"',
-		'elif [ -x "$HOME/.musepi/bin/musepi" ]; then',
-		'mv=$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)',
-		'echo "musepi=1:$HOME/.musepi/bin/musepi:$mv"',
-		"else echo musepi=0; fi",
+		'if command -v musepi >/dev/null 2>&1; then mp=$(command -v musepi); mv=$(musepi --version 2>/dev/null | head -n1); echo "musepi=1:$mp:$mv"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then mv=$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1); echo "musepi=1:$HOME/.musepi/bin/musepi:$mv"; else echo musepi=0; fi',
 		...(daemonPort !== null
 			? [
 					`if (echo >/dev/tcp/127.0.0.1/${daemonPort}) >/dev/null 2>&1; then echo daemon=1; elif command -v ss >/dev/null 2>&1 && ss -tln 2>/dev/null | grep -q ":${daemonPort} "; then echo daemon=1; else echo daemon=0; fi`,
 				]
 			: []),
-		"if command -v docker >/dev/null 2>&1; then",
-		'v=$(docker info --format "{{.ServerVersion}}" 2>/dev/null)',
-		'if [ -n "$v" ]; then echo "docker=1:$v"; else echo "docker=0:daemon-unreachable"; fi',
-		"else echo docker=0:docker-not-found; fi",
-		"if command -v wsl.exe >/dev/null 2>&1; then echo wsl=1; wsl.exe -l -q 2>/dev/null",
-		"else echo wsl=0; fi",
+		'if command -v docker >/dev/null 2>&1; then v=$(docker info --format "{{.ServerVersion}}" 2>/dev/null); if [ -n "$v" ]; then echo "docker=1:$v"; else echo "docker=0:daemon-unreachable"; fi; else echo docker=0:docker-not-found; fi',
+		"if command -v wsl.exe >/dev/null 2>&1; then echo wsl=1; wsl.exe -l -q 2>/dev/null; else echo wsl=0; fi",
 	].join("; ");
 	const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"];
 	if (Number.isInteger(input.sshPort) && input.sshPort > 0 && input.sshPort !== 22) {

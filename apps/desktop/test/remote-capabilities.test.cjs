@@ -152,3 +152,21 @@ test("a remote Windows CMD host is classified as windows-shell", async () => {
 	assert.equal(out.ok, false);
 	assert.equal(out.reason, "windows-shell");
 });
+
+test("the generated POSIX probe script contains no illegal 'then;' tokens", async () => {
+	const argvFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "musepi-probe-")), "argv.json");
+	const fakes = useFakes({
+		ssh:
+			`require("node:fs").writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(process.argv.slice(2)));` +
+			print(["os=Linux", "arch=x86_64", "musepi=0", "daemon=0", "wsl=0"]),
+	});
+	await targets.probeRemoteCapabilities({
+		destination: "rog-wsl",
+		daemonPort: 8300,
+		sshCommand: fakes.command("ssh"),
+	});
+	const argv = JSON.parse(fs.readFileSync(argvFile, "utf8"));
+	const script = argv.at(-1);
+	assert.equal(typeof script, "string");
+	assert.doesNotMatch(script, /\bthen\s*;/);
+});
