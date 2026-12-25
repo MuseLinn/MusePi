@@ -2,12 +2,31 @@ import type { Crepe } from "@milkdown/crepe";
 import { t } from "@musepi/client-core";
 import type { ReactNode } from "react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import "../../styles/gui-markdown-editor.css";
 import { readMarkdownFrontMatter } from "./markdown-frontmatter";
 import { markdownHtmlView, markdownImagePath } from "./markdown-html";
 import { installMarkdownToolbarOverflow } from "./markdown-toolbar";
 
 export { markdownImagePath };
+
+/**
+ * Load Crepe + KaTeX stylesheets on demand instead of statically importing
+ * `gui-markdown-editor.css`: Bun's CSS splitter hoists statically imported CSS
+ * from lazy chunks into the cold-boot entry stylesheet (Crepe + transitive
+ * KaTeX CSS = ~1.48 MB raw). `fix-dist-html.mjs` emits `dist/crepe/crepe.css`
+ * (without duplicate KaTeX) and `dist/katex/katex.min.css`.
+ */
+let markdownCssRequested = false;
+function ensureMarkdownEditorStyles(): void {
+	if (markdownCssRequested || typeof document === "undefined") return;
+	markdownCssRequested = true;
+	for (const href of ["./katex/katex.min.css", "./crepe/crepe.css"]) {
+		if (document.querySelector(`link[rel="stylesheet"][href="${href}"]`)) continue;
+		const link = document.createElement("link");
+		link.rel = "stylesheet";
+		link.href = href;
+		document.head.appendChild(link);
+	}
+}
 
 /** Add stable accessible names to Crepe's icon-only controls. Its Vue toolbar
  * owns the DOM, so a MutationObserver reapplies names after state updates. */
@@ -164,6 +183,7 @@ export const FileMarkdownEditor = forwardRef<FileMarkdownEditorHandle, FileMarkd
 			setReady(false);
 			const host = hostRef.current;
 			if (!host) return;
+			ensureMarkdownEditorStyles();
 			const front = readMarkdownFrontMatter(valueRef.current);
 			frontMatterRef.current = front.raw;
 			const rejectUpload = (): Promise<string> => Promise.reject(new Error(t("markdownImageUploadUnsupported")));

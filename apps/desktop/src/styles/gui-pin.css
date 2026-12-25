@@ -1,0 +1,138 @@
+/* ── Pinned widget window (pin.html) ───────────────────────────────
+ * The widget IS the window: whole surface rounded (transparent window
+ * corners), no chrome. Slim drag strip on top; pin-top/close buttons
+ * are larger and appear on hover (kimi desktop-card language). */
+.gui-pin {
+	/* Shadow room: the card used to be exactly the viewport (100vw/100vh),
+	 * so its box-shadow painted outside the window surface and was clipped —
+	 * the pinned card floated with no edge separation and fused with whatever
+	 * sat behind it (the board card it was pinned from, for one), whose
+	 * lighter fill then showed through the transparent corner notches and
+	 * read as a square coloured backdrop. These insets are pure shadow
+	 * margin; the window keeps the card's size. */
+	position: fixed;
+	inset: 16px 16px 32px;
+	border-radius: var(--radius-2xl);
+	overflow: hidden;
+	/* Card surface belongs to the tone (gui-tone.css) — same ramp as the
+	 * board card this was pinned from. */
+	animation: gui-pin-in 320ms var(--spring);
+	box-shadow:
+		0 2px 2px -1px rgba(0, 0, 0, 0.3),
+		0 6px 12px -4px rgba(0, 0, 0, 0.35),
+		0 18px 48px rgba(0, 0, 0, 0.45);
+	display: flex;
+	flex-direction: column;
+}
+
+.gui-pin-drag {
+	/* Immersive: the strip is an invisible overlay (still draggable) that
+	 * only surfaces on hover — the widget bleeds edge-to-edge otherwise. */
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 30px;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 0 10px;
+	cursor: grab;
+	background: transparent;
+	border-bottom: none;
+	opacity: 0;
+	transition: opacity 140ms ease, background 140ms ease;
+}
+.gui-pin:hover .gui-pin-drag,
+.gui-pin-drag:focus-within {
+	opacity: 1;
+	/* Immersive hover: no background band — only the icon buttons
+	 * surface, styled like the app's other icon buttons. */
+	background: transparent;
+	border-bottom: none;
+}
+
+.gui-pin-title {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	color: var(--color-text-secondary);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 55%;
+	pointer-events: none;
+}
+
+.gui-pin-actions {
+	display: flex;
+	gap: 6px;
+	opacity: 0;
+	transform: translateY(2px);
+	transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.gui-pin-drag:hover .gui-pin-actions,
+.gui-pin-actions:focus-within {
+	opacity: 1;
+	transform: translateY(0);
+}
+
+.gui-pin-btn {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	border-radius: var(--radius-md);
+	border: none;
+	background: transparent;
+	color: var(--color-text-secondary);
+	cursor: pointer;
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.gui-pin-btn:hover {
+	background: rgba(255, 255, 255, 0.12);
+	color: var(--color-text);
+}
+
+.gui-pin-btn--close:hover {
+	background: rgba(229, 72, 77, 0.2);
+	color: #e5484d;
+}
+
+.gui-pin-card {
+	flex: 1;
+	min-height: 0;
+	/* No padding — the widget surface bleeds to the window edge. */
+	padding: 0;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+}
+
+.gui-pin-card--empty {
+	align-items: center;
+	justify-content: center;
+	color: var(--color-text-secondary);
+	font-size: var(--ui-font-size-xs);
+}
+
+.gui-motion-off .gui-pin-actions {
+	transition: none;
+}
+
+@keyframes gui-pin-in {
+	from {
+		opacity: 0;
+		transform: scale(0.9);
+		filter: blur(12px);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+		filter: blur(0);
+	}
+}

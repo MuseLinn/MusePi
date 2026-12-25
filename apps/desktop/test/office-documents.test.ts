@@ -4,10 +4,10 @@ import {
 	parseOfficeDraft,
 	readPresentationDraft,
 	readWordDraft,
-	readWorkbookDraft,
 	serializeOfficeDraft,
 	writeOfficeDraft,
 } from "@musepi/client-core/src/lib/office-documents";
+import { readWorkbookDraft, writeWorkbookDraft } from "@musepi/client-core/src/lib/office-workbook";
 import { Document, Packer, Paragraph, TextRun } from "docx";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import * as XLSX from "xlsx";
@@ -76,7 +76,7 @@ describe("workbook editing", () => {
 		expect(draft.kind).toBe("workbook");
 		if (draft.kind !== "workbook") return;
 		draft.sheets[0]!.rows[1]![1]!.text = "2";
-		const saved = writeOfficeDraft(original, draft);
+		const saved = writeWorkbookDraft(original, draft);
 		const sheet = XLSX.read(saved, { type: "array" }).Sheets.Data!;
 		expect(sheet.B2?.v).toBe("2");
 	});

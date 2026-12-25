@@ -1,6 +1,7 @@
 import "./happy-dom-shim";
 import { afterEach, describe, expect, it } from "bun:test";
-import { type OfficeDraft, readWordDraft, readWorkbookDraft } from "@musepi/client-core/src/lib/office-documents";
+import { type OfficeDraft, readWordDraft } from "@musepi/client-core/src/lib/office-documents";
+import { readWorkbookDraft } from "@musepi/client-core/src/lib/office-workbook";
 import { Document, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";

@@ -7,9 +7,11 @@ import {
 } from "@musepi/client-core/src/lib/office-dom";
 import type { OfficeQuoteAnchor } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
-import { OfficeWordEditor } from "./OfficeWordEditor";
-import { UniverSheetEditor } from "./UniverSheetEditor";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { loadOfficeWordEditor, loadUniverSheetEditor } from "../../lib/file-preview-loaders";
+
+const OfficeWordEditor = lazy(loadOfficeWordEditor);
+const UniverSheetEditor = lazy(loadUniverSheetEditor);
 
 export interface OfficeEditorSelection {
 	text: string;
@@ -79,7 +81,11 @@ function WordSurface({
 	onChange,
 	onSave,
 }: OfficePreviewProps & { draft: Extract<OfficeDraft, { kind: "word" }> }): ReactNode {
-	return <OfficeWordEditor draft={draft} restore={restore} onChange={onChange} onSave={onSave} />;
+	return (
+		<Suspense fallback={null}>
+			<OfficeWordEditor draft={draft} restore={restore} onChange={onChange} onSave={onSave} />
+		</Suspense>
+	);
 }
 
 function PresentationSurface({
@@ -192,12 +198,14 @@ function WorkbookSurface({
 	}, [restore, active]);
 	if (!univerFailed && !restore) {
 		return (
-			<UniverSheetEditor
-				draft={draft}
-				onChange={onChange}
-				onSave={onSave}
-				onMountError={() => setUniverFailed(true)}
-			/>
+			<Suspense fallback={null}>
+				<UniverSheetEditor
+					draft={draft}
+					onChange={onChange}
+					onSave={onSave}
+					onMountError={() => setUniverFailed(true)}
+				/>
+			</Suspense>
 		);
 	}
 	if (!sheet) return <p className="gui-filepane-preview-note">{t("peer.cannotPreviewFile")}</p>;

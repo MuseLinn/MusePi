@@ -17,7 +17,14 @@ import { createRoot } from "react-dom/client";
 import "@musepi/client-core/src/styles/tokens.css";
 import "@musepi/client-core/src/styles/base.css";
 import "@musepi/client-core/src/styles/fonts.css";
-import "./styles/gui.css";
+import "@musepi/client-core/src/styles/liquid-glass.css";
+import "./styles/gui-base.css";
+import "./styles/gui-tone.css";
+import "./styles/gui-board.css";
+import "./styles/gui-widgets.css";
+import "./styles/gui-pin.css";
+import "./styles/gui-window-drag.css";
+import "./styles/gui-glass.css";
 import "@musepi/client-core/src/styles/overlay-fallback.css";
 
 /** Preload's electronAPI (types live in lib/electron.ts); we only need the

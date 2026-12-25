@@ -95,6 +95,7 @@ import {
 	loadFileMarkdownEditor,
 	loadFileOfficePreview,
 	loadFilePdfPreview,
+	loadOfficeWorkbook,
 	loadXlsx,
 } from "../../lib/file-preview-loaders";
 import { listFileViewers, orderViewers, renderWithViewerList } from "../../lib/file-viewers";
@@ -1436,7 +1437,10 @@ export function FilePane({
 				if (preview.office) {
 					const draft = parseOfficeDraft(text);
 					if (!draft) throw new Error("Invalid Office draft");
-					const bytes = writeOfficeDraft(preview.office.bytes, draft);
+					const bytes =
+						draft.kind === "workbook"
+							? (await loadOfficeWorkbook()).writeWorkbookDraft(preview.office.bytes, draft)
+							: writeOfficeDraft(preview.office.bytes, draft);
 					let binary = "";
 					for (let offset = 0; offset < bytes.length; offset += 0x8000) {
 						binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));

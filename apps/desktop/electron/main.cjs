@@ -568,6 +568,23 @@ function loadPetPosition() {
 	return { x: work.x + work.width - PET_WINDOW_SIZE.width - 16, y: work.y + work.height - PET_WINDOW_SIZE.height - 16 };
 }
 
+function attachVisibilityThrottling(win, throttleAfterInitialLoad = false) {
+	if (!win || win.isDestroyed()) return;
+	win.on("show", () => {
+		if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(false);
+	});
+	win.on("hide", () => {
+		if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(true);
+	});
+	if (throttleAfterInitialLoad) {
+		win.webContents.once("did-finish-load", () => {
+			if (!win.isDestroyed() && !win.isVisible()) {
+				win.webContents.setBackgroundThrottling(true);
+			}
+		});
+	}
+}
+
 function createPetWindow() {
 	if (petWindow && !petWindow.isDestroyed()) return petWindow;
 	const pos = loadPetPosition();
@@ -603,6 +620,7 @@ function createPetWindow() {
 		},
 	});
 	petFrameAnchor.capture(petWindow.getBounds());
+	attachVisibilityThrottling(petWindow, false);
 	petWindow.setAlwaysOnTop(true, PET_TOPMOST_LEVEL);
 	petWindow.loadFile(path.join(DIST_DIR, "pet.html"));
 	// Any renderer navigation (reload, crash-reload) resets the drag
@@ -730,6 +748,7 @@ function createBubblesWindow() {
 		},
 	});
 	bubblesWindow.setAlwaysOnTop(true, PET_TOPMOST_LEVEL);
+	attachVisibilityThrottling(bubblesWindow, true);
 	bubblesWindow.loadFile(path.join(DIST_DIR, "bubbles.html"));
 	// Replay the last activity on (re)load — a bubble can arrive before
 	// this window's renderer subscribed (same pattern as the pet window).
@@ -1809,6 +1828,7 @@ function createTrayMenuWindow() {
 		},
 	});
 	trayMenuWindow.setAlwaysOnTop(true, "pop-up-menu");
+	attachVisibilityThrottling(trayMenuWindow, true);
 	trayMenuWindow.loadFile(path.join(DIST_DIR, "tray-menu.html"));
 	// Diag: is the preload bridge actually exposed to this window?
 	trayMenuWindow.webContents.on("did-finish-load", () => {

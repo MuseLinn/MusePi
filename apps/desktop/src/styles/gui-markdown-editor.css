@@ -1,10 +1,10 @@
 /* MusePi visual Markdown (Crepe) — editor chrome.
  *
- * Crepe's base and theme layers load first, in this file, so every editor rule
- * below wins the equal-specificity ties against the package's defaults (the
- * 36px top bar, for one) no matter when the host injects this stylesheet. */
-@import "@milkdown/crepe/theme/common/style.css";
-@import "@milkdown/crepe/theme/classic.css";
+ * `fix-dist-html.mjs` bundles Crepe's base (`theme/common/style.css`) and
+ * classic (`theme/classic.css`) layers ahead of this file into the lazy
+ * `dist/crepe/crepe.css` stylesheet, so every editor rule below still wins
+ * equal-specificity ties against package defaults without hoisting Crepe or
+ * KaTeX CSS into the cold-boot entry stylesheet. */
 
 /* ── Document geometry ───────────────────────────────────────────────── */
 
@@ -20,11 +20,115 @@
 }
 
 .gui-filepane-markdown-editor {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	background: var(--color-bg);
 	/* A scrollbar that appears while a toolbar is revealed must not reflow
 	 * the column: the stable gutter keeps the text width fixed. */
 	scrollbar-gutter: stable;
 	/* Selection reveals and scrollIntoView stay clear of the sticky bar. */
 	scroll-padding-top: 42px;
+}
+
+.gui-filepane-markdown-editor .milkdown {
+	--crepe-color-background: var(--color-bg);
+	--crepe-color-on-background: var(--color-text);
+	--crepe-color-surface: var(--color-surface-raised);
+	--crepe-color-surface-low: var(--color-surface-raised);
+	--crepe-color-on-surface: var(--color-text);
+	--crepe-color-on-surface-variant: var(--color-text-muted);
+	--crepe-color-outline: var(--color-text-muted);
+	--crepe-color-primary: var(--color-accent);
+	--crepe-color-secondary: var(--color-accent-soft);
+	--crepe-color-on-secondary: var(--color-text);
+	--crepe-color-inverse: var(--color-text);
+	--crepe-color-on-inverse: var(--color-bg);
+	--crepe-color-inline-code: var(--color-accent);
+	--crepe-color-hover: var(--color-accent-soft);
+	--crepe-color-selected: var(--color-accent-soft);
+	--crepe-color-inline-area: var(--color-surface-raised);
+	--crepe-font-title: inherit;
+	--crepe-font-default: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+	--crepe-font-code: var(--font-mono, ui-monospace, monospace);
+	--crepe-shadow-1: var(--glass-shadow);
+	--crepe-shadow-2: var(--glass-shadow);
+	min-height: 100%;
+}
+
+.gui-filepane-markdown-editor .milkdown-top-bar [hidden],
+.gui-filepane-markdown-overflow[hidden] {
+	display: none !important;
+}
+
+.gui-filepane-markdown-more {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 32px;
+	height: 32px;
+	margin: 2px 0 2px 6px;
+	padding: 4px;
+	flex: 0 0 32px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-filepane-markdown-more:hover,
+.gui-filepane-markdown-more[aria-expanded="true"] {
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+}
+
+.gui-filepane-markdown-more svg {
+	width: 20px;
+	height: 20px;
+	fill: currentColor;
+}
+
+.gui-menu-popup.gui-filepane-markdown-overflow {
+	width: 220px;
+	padding: 6px;
+}
+
+.gui-filepane-markdown-overflow-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 8px 10px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-filepane-markdown-overflow-item:hover,
+.gui-filepane-markdown-overflow-item:focus-visible {
+	background: var(--color-surface-hover);
+}
+
+.gui-filepane-markdown-overflow-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	color: var(--color-text-muted);
+}
+
+.gui-filepane-markdown-overflow-icon svg {
+	width: 18px;
+	height: 18px;
 }
 
 /* Single-column page margins. Crepe's own 60px page padding loses to the

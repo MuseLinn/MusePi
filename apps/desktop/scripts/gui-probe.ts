@@ -232,6 +232,8 @@ function stylesheetText() {
 		// alone, so a detail scenario without it measured bare markup (header and
 		// footer unstyled, meta run together) and still passed its text checks.
 		join(STYLES, "gui-marketplace-detail.css"),
+		// Extracted from `gui-settings.css` for the slim `pin.html` window entry.
+		join(STYLES, "gui-pin.css"),
 	];
 	const extraPaths = [
 		transcript,

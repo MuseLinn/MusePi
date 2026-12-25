@@ -141,5 +141,7 @@ describe("extension host module table", () => {
 		expect(matchExtensionHostModule("@musepi/client-core/src/lib/dev-server-announced")).toBe("dev-server-announced");
 		expect(matchExtensionHostModule("../lib/markdown-docx")).toBe("markdown-docx");
 		expect(matchExtensionHostModule("../lib/file-preview-loaders")).toBe("file-preview-loaders");
+		expect(matchExtensionHostModule("@musepi/client-core/src/tool-render/ToolView.tsx")).toBe("tool-view");
+		expect(matchExtensionHostModule("@musepi/client-core/src/tool-render/tools/task.tsx")).toBe("tool-task");
 	});
 });

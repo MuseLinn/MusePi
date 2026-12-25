@@ -832,12 +832,20 @@ class GlobalDictation {
 			},
 		});
 		win.setAlwaysOnTop(true, "pop-up-menu");
+		win.on("show", () => {
+			if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(false);
+		});
+		win.on("hide", () => {
+			if (!win.isDestroyed()) win.webContents.setBackgroundThrottling(true);
+		});
 		win.loadFile(this.path.join(this.distDir, "dictation.html"));
 		win.webContents.on("did-finish-load", () => {
 			if (this.pendingState) {
 				win.webContents.send("dictation:state", this.pendingState);
 				this.pendingState = null;
 				this.reveal(win);
+			} else if (!win.isDestroyed() && !win.isVisible()) {
+				win.webContents.setBackgroundThrottling(true);
 			}
 		});
 		this.window = win;

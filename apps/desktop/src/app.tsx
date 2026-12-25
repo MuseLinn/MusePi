@@ -422,8 +422,6 @@ import { WELCOME_MODES_FALLBACK } from "./lib/welcome-modes";
 import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";
 import { faceOf } from "./plugins/bot-lane/panel";
 import { CommandPalette } from "./plugins/settings-shell/CommandPalette";
-import "./styles/gui.css";
-import "./styles/gui-taskcenter.css";
 
 (window as unknown as { MusePiReact: unknown }).MusePiReact = hostReactBindings;
 (window as unknown as { MusePiReactDOM: unknown }).MusePiReactDOM = hostReactDOMBindings;

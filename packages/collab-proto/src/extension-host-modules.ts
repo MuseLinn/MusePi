@@ -199,6 +199,11 @@ export const EXTENSION_HOST_MODULES = [
 	/** Drag-and-drop runtime (~102 KB raw, already in the desktop renderer
 	 *  bundle; previously duplicated into 16/66 compiled plugins). */
 	{ key: "dnd-kit-core", specifier: "@dnd-kit/core" },
+	/** Task-card style preview pulls `ToolView` and `taskRenderer` into every
+	 *  settings plugin using `ui-settings-form` (~470 KB duplicated per plugin).
+	 *  Sharing the host's one instance keeps the tool-render stack out of them. */
+	{ key: "tool-view", path: "tool-render/ToolView" },
+	{ key: "tool-task", path: "tool-render/tools/task" },
 ] as const satisfies readonly ExtensionHostModuleDeclaration[];
 
 /** One table key. */

@@ -72,6 +72,16 @@ if (fs.existsSync(indexHtmlPath)) {
 					`Cold-boot stylesheet ${cssMatch[1]} contains lazy Univer CSS (remove static @univerjs CSS import)`,
 				);
 			}
+			if (entryCss.includes(".milkdown-latex-inline-edit") || entryCss.includes("--crepe-shadow-1")) {
+				errors.push(
+					`Cold-boot stylesheet ${cssMatch[1]} contains lazy Crepe CSS (load dist/crepe/crepe.css on demand)`,
+				);
+			}
+			if (entryCss.includes(".katex-mathml") || entryCss.includes(".katex-html")) {
+				errors.push(
+					`Cold-boot stylesheet ${cssMatch[1]} contains lazy KaTeX CSS (load dist/katex/katex.min.css on demand)`,
+				);
+			}
 			const MAX_ENTRY_CSS_BYTES = 2.1 * 1024 * 1024;
 			if (entryCss.length > MAX_ENTRY_CSS_BYTES) {
 				errors.push(
@@ -83,6 +93,14 @@ if (fs.existsSync(indexHtmlPath)) {
 	const univerCssPath = path.join(distDir, "univer", "sheets.css");
 	if (!fs.existsSync(univerCssPath)) {
 		errors.push("Missing lazy Univer stylesheet at dist/univer/sheets.css (run build:fix)");
+	}
+	const katexCssPath = path.join(distDir, "katex", "katex.min.css");
+	if (!fs.existsSync(katexCssPath)) {
+		errors.push("Missing lazy KaTeX stylesheet at dist/katex/katex.min.css (run build:fix)");
+	}
+	const crepeCssPath = path.join(distDir, "crepe", "crepe.css");
+	if (!fs.existsSync(crepeCssPath)) {
+		errors.push("Missing lazy Crepe stylesheet at dist/crepe/crepe.css (run build:fix)");
 	}
 }
 

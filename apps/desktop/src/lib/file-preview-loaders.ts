@@ -34,3 +34,10 @@ export const loadFileMarkdownEditor = memoizeLoader(() =>
 export const loadFileOfficePreview = memoizeLoader(() =>
 	import("../plugins/file-viewer-office/FileOfficePreview").then(mod => ({ default: mod.FileOfficePreview })),
 );
+export const loadOfficeWorkbook = memoizeLoader(() => import("@musepi/client-core/src/lib/office-workbook"));
+export const loadOfficeWordEditor = memoizeLoader(() =>
+	import("../plugins/file-viewer-office/OfficeWordEditor").then(mod => ({ default: mod.OfficeWordEditor })),
+);
+export const loadUniverSheetEditor = memoizeLoader(() =>
+	import("../plugins/file-viewer-office/UniverSheetEditor").then(mod => ({ default: mod.UniverSheetEditor })),
+);

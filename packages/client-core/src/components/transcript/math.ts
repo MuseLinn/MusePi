@@ -46,6 +46,7 @@ let katexCssRequested = false;
 function ensureKatexStyles(): void {
 	if (katexCssRequested || typeof document === "undefined") return;
 	katexCssRequested = true;
+	if (document.querySelector('link[rel="stylesheet"][href="./katex/katex.min.css"]')) return;
 	const link = document.createElement("link");
 	link.rel = "stylesheet";
 	link.href = "./katex/katex.min.css";

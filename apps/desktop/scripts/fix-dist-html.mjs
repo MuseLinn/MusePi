@@ -12,8 +12,9 @@
  * rename is needed.
  */
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // VERBOSE=1 prints every touched file; default prints one summary line per
@@ -111,4 +112,82 @@ if (existsSync(univerCssSrc)) {
 	copyFileSync(univerCssSrc, `${univerDst}sheets.css`);
 	if (VERBOSE) console.log("dist/univer/sheets.css");
 	console.log("dist: univer lazy stylesheet shipped");
+}
+
+// KaTeX CSS + woff2 fonts shipped lazily for transcript math.ts (`./katex/katex.min.css`)
+// and FileMarkdownEditor. Resolve from client-core so the font metrics match the
+// renderer's installed KaTeX version. Legacy woff/ttf fallbacks are stripped
+// because Electron/Chromium natively supports woff2.
+const clientCoreRequire = createRequire(fileURLToPath(new URL("../../../packages/client-core/package.json", import.meta.url)));
+const katexCssSrc = clientCoreRequire.resolve("katex/dist/katex.min.css");
+if (existsSync(katexCssSrc)) {
+	const katexDst = `${dir}katex/`;
+	const katexFontsDst = `${katexDst}fonts/`;
+	const katexFontsSrc = join(dirname(katexCssSrc), "fonts");
+	mkdirSync(katexFontsDst, { recursive: true });
+	const rawKatexCss = readFileSync(katexCssSrc, "utf8");
+	const slimKatexCss = rawKatexCss.replace(/@font-face\{[^}]+\}/g, block => {
+		if (!block.includes('format("woff2")')) return block;
+		return block
+			.replace(/,url\(fonts\/[^)]+\.woff\)format\("woff"\)/g, "")
+			.replace(/,url\(fonts\/[^)]+\.ttf\)format\("truetype"\)/g, "");
+	});
+	writeFileSync(`${katexDst}katex.min.css`, slimKatexCss);
+	let copiedKatexFonts = 0;
+	for (const fontFile of readdirSync(katexFontsSrc)) {
+		if (!fontFile.endsWith(".woff2")) continue;
+		copyFileSync(join(katexFontsSrc, fontFile), join(katexFontsDst, fontFile));
+		copiedKatexFonts++;
+	}
+	if (VERBOSE) console.log(`dist/katex/katex.min.css (${copiedKatexFonts} woff2 fonts)`);
+	console.log(`dist: katex lazy stylesheet shipped (${copiedKatexFonts} woff2 fonts)`);
+}
+
+// Milkdown Crepe + MusePi visual Markdown editor overrides bundled into a single
+// lazy stylesheet (`dist/crepe/crepe.css`) in the exact original cascade order:
+// common/style.css -> classic.css -> gui-markdown-editor.css. Keeping this out
+// of the static JS graph stops Bun's CSS splitter from hoisting Crepe (54 KB)
+// AND its transitive KaTeX CSS (~1.4 MB raw) into the cold-boot entry CSS.
+const crepeCommonCss = require.resolve("@milkdown/crepe/theme/common/style.css");
+const crepeClassicCss = require.resolve("@milkdown/crepe/theme/classic.css");
+const mdOverridesCss = fileURLToPath(new URL("../src/styles/gui-markdown-editor.css", import.meta.url));
+if (existsSync(crepeCommonCss) && existsSync(crepeClassicCss) && existsSync(mdOverridesCss)) {
+	const crepeDst = `${dir}crepe/`;
+	mkdirSync(crepeDst, { recursive: true });
+	const tmpEntry = join(crepeDst, ".crepe-entry.css");
+	const toCssImportPath = p => p.replaceAll("\\", "/");
+	writeFileSync(
+		tmpEntry,
+		`@import "${toCssImportPath(crepeCommonCss)}";\n@import "${toCssImportPath(crepeClassicCss)}";\n@import "${toCssImportPath(mdOverridesCss)}";\n`,
+	);
+	try {
+		const crepeResult = await Bun.build({
+			entrypoints: [tmpEntry],
+			outdir: crepeDst,
+			minify: true,
+			naming: "crepe.[ext]",
+			plugins: [
+				{
+					name: "strip-katex-css",
+					setup(build) {
+						build.onResolve({ filter: /^katex\/dist\/katex\.min\.css$/ }, args => ({
+							path: args.path,
+							namespace: "empty-katex-css",
+						}));
+						build.onLoad({ filter: /.*/, namespace: "empty-katex-css" }, () => ({
+							contents: "",
+							loader: "css",
+						}));
+					},
+				},
+			],
+		});
+		if (!crepeResult.success) {
+			throw new Error(`dist: crepe css bundle failed: ${crepeResult.logs.map(l => l.message).join("\n")}`);
+		}
+		if (VERBOSE) console.log("dist/crepe/crepe.css");
+		console.log("dist: crepe lazy stylesheet shipped");
+	} finally {
+		rmSync(tmpEntry, { force: true });
+	}
 }

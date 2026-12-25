@@ -31,6 +31,8 @@ import * as tooltips from "@musepi/client-core/src/lib/tooltips";
 import * as updateUx from "@musepi/client-core/src/lib/update-ux";
 import * as viewTransition from "@musepi/client-core/src/lib/view-transition";
 import * as voice from "@musepi/client-core/src/lib/voice";
+import * as toolView from "@musepi/client-core/src/tool-render/ToolView";
+import * as toolTask from "@musepi/client-core/src/tool-render/tools/task";
 import * as i18nUseLocale from "@musepi/client-locale/use-locale";
 import * as agentAvatar from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import * as aoraAvatar from "@musepi/client-ui-composer/src/composer/AoraAvatar";
@@ -119,6 +121,8 @@ const hostModules = {
 	"file-preview-loaders": filePreviewLoaders,
 	"oc-icons-sprite": ocIconsSprite,
 	"dnd-kit-core": dndKitCore,
+	"tool-view": toolView,
+	"tool-task": toolTask,
 } satisfies Omit<Record<ExtensionHostModuleKey, unknown>, "slot-host" | "composer">;
 
 import { exposeHostModules, registerHostModule } from "@musepi/client-core/src/lib/host-modules";

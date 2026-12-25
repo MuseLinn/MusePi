@@ -1,6 +1,4 @@
 import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
-import sheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
-import sheetsCoreZhCN from "@univerjs/preset-sheets-core/locales/zh-CN";
 import { CommandType, createUniver, LocaleType, mergeLocales } from "@univerjs/presets";
 import { type ReactNode, useEffect, useRef } from "react";
 import {
@@ -63,82 +61,91 @@ export function UniverSheetEditor({ draft, onChange, onSave, onMountError }: Uni
 		let flushTimer: ReturnType<typeof setTimeout> | null = null;
 		let cleanupCommand: (() => void) | null = null;
 		let disposeUniver: (() => void) | null = null;
+		let cleanupKeyDown: (() => void) | null = null;
 
-		try {
-			const locale = detectLocale();
-			const { univer, univerAPI } = createUniver({
-				locale,
-				locales: {
-					[LocaleType.ZH_CN]: mergeLocales(sheetsCoreZhCN),
-					[LocaleType.EN_US]: mergeLocales(sheetsCoreEnUS),
-				},
-				presets: [
-					UniverSheetsCorePreset({
-						container,
-						header: true,
-						toolbar: true,
-						formulaBar: true,
-						footer: { sheetBar: true, statisticBar: true },
-					}),
-				],
-			});
+		const locale = detectLocale();
+		const loadLocale =
+			locale === LocaleType.ZH_CN
+				? import("@univerjs/preset-sheets-core/locales/zh-CN")
+				: import("@univerjs/preset-sheets-core/locales/en-US");
 
-			disposeUniver = () => univer.dispose();
+		void loadLocale
+			.then(localeMod => {
+				if (disposed) return;
+				const { univer, univerAPI } = createUniver({
+					locale,
+					locales: {
+						[locale]: mergeLocales(localeMod.default),
+					},
+					presets: [
+						UniverSheetsCorePreset({
+							container,
+							header: true,
+							toolbar: true,
+							formulaBar: true,
+							footer: { sheetBar: true, statisticBar: true },
+						}),
+					],
+				});
 
-			const initialSnapshot = workbookDraftToUniverData(draftRef.current);
-			const workbook = univerAPI.createWorkbook(initialSnapshot as Parameters<typeof univerAPI.createWorkbook>[0]);
+				disposeUniver = () => univer.dispose();
 
-			const emitChange = (): void => {
-				if (disposed || draftRef.current.readOnlyReason) return;
-				const saved = workbook.save() as unknown as UniverWorkbookSnapshot;
-				if (!saved?.sheets) return;
-				const next = univerDataToWorkbookDraft(saved, draftRef.current);
-				if (next !== draftRef.current) {
-					draftRef.current = next;
-					onChangeRef.current(next);
-				}
-			};
+				const initialSnapshot = workbookDraftToUniverData(draftRef.current);
+				const workbook = univerAPI.createWorkbook(
+					initialSnapshot as Parameters<typeof univerAPI.createWorkbook>[0],
+				);
 
-			const scheduleEmit = (): void => {
-				if (flushTimer !== null) clearTimeout(flushTimer);
-				flushTimer = setTimeout(() => {
-					flushTimer = null;
-					emitChange();
-				}, 120);
-			};
-
-			const eventDisposable = univerAPI.addEvent(univerAPI.Event.CommandExecuted, command => {
-				if (command?.type === CommandType.MUTATION) scheduleEmit();
-			});
-			cleanupCommand = () => eventDisposable.dispose();
-
-			const onKeyDown = (event: KeyboardEvent): void => {
-				if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-					event.preventDefault();
-					if (flushTimer !== null) {
-						clearTimeout(flushTimer);
-						flushTimer = null;
+				const emitChange = (): void => {
+					if (disposed || draftRef.current.readOnlyReason) return;
+					const saved = workbook.save() as unknown as UniverWorkbookSnapshot;
+					if (!saved?.sheets) return;
+					const next = univerDataToWorkbookDraft(saved, draftRef.current);
+					if (next !== draftRef.current) {
+						draftRef.current = next;
+						onChangeRef.current(next);
 					}
-					emitChange();
-					onSaveRef.current();
-				}
-			};
-			window.addEventListener("keydown", onKeyDown);
+				};
 
-			return () => {
-				disposed = true;
-				window.removeEventListener("keydown", onKeyDown);
-				if (flushTimer !== null) clearTimeout(flushTimer);
-				cleanupCommand?.();
+				const scheduleEmit = (): void => {
+					if (flushTimer !== null) clearTimeout(flushTimer);
+					flushTimer = setTimeout(() => {
+						flushTimer = null;
+						emitChange();
+					}, 120);
+				};
+
+				const eventDisposable = univerAPI.addEvent(univerAPI.Event.CommandExecuted, command => {
+					if (command?.type === CommandType.MUTATION) scheduleEmit();
+				});
+				cleanupCommand = () => eventDisposable.dispose();
+
+				const onKeyDown = (event: KeyboardEvent): void => {
+					if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+						event.preventDefault();
+						if (flushTimer !== null) {
+							clearTimeout(flushTimer);
+							flushTimer = null;
+						}
+						emitChange();
+						onSaveRef.current();
+					}
+				};
+				window.addEventListener("keydown", onKeyDown);
+				cleanupKeyDown = () => window.removeEventListener("keydown", onKeyDown);
+			})
+			.catch(() => {
+				if (disposed) return;
 				disposeUniver?.();
-			};
-		} catch {
+				onMountErrorRef.current?.();
+			});
+
+		return () => {
+			disposed = true;
+			cleanupKeyDown?.();
+			if (flushTimer !== null) clearTimeout(flushTimer);
+			cleanupCommand?.();
 			disposeUniver?.();
-			onMountErrorRef.current?.();
-			return () => {
-				disposed = true;
-			};
-		}
+		};
 	}, []);
 
 	return (

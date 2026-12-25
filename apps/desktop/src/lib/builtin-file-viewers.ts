@@ -12,7 +12,8 @@
  * @module desktop-app/lib/builtin-file-viewers
  */
 
-import { readPresentationDraft, readWordDraft, readWorkbookDraft } from "@musepi/client-core/src/lib/office-documents";
+import { readPresentationDraft, readWordDraft } from "@musepi/client-core/src/lib/office-documents";
+import { loadOfficeWorkbook } from "./file-preview-loaders";
 import { type FileViewer, VIEWER_PRIORITY, type ViewerInput, type ViewerResult } from "./file-viewers";
 
 /**
@@ -222,7 +223,7 @@ function officeViewer(): FileViewer {
 					input.ext === "docx"
 						? readWordDraft(input.bytes)
 						: input.ext === "xlsx"
-							? readWorkbookDraft(input.bytes)
+							? (await loadOfficeWorkbook()).readWorkbookDraft(input.bytes)
 							: readPresentationDraft(input.bytes);
 				return { kind: "office", bytes: input.bytes, draft };
 			} catch {
