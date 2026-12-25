@@ -3445,12 +3445,17 @@ export class DaemonServer {
 				// version from pi-utils. version/musepiVersion/engineVersion
 				// are split so the GUI can show both numbers separately.
 				const musepiVersion = process.env.MUSEPI_VERSION;
+				const { readOrCreateEnvironmentId } = await import("./environment-id");
+				const dataRoot = getConfigRootDir();
 				return {
 					version: musepiVersion ?? VERSION,
 					musepiVersion: musepiVersion ?? null,
 					engineVersion: VERSION,
 					engine: musepiVersion ? `MusePi ${musepiVersion}` : `MusePi ${VERSION}`,
-					dataRoot: getConfigRootDir(),
+					environmentId: readOrCreateEnvironmentId(dataRoot),
+					platform: process.platform,
+					arch: process.arch,
+					dataRoot,
 					configDir: getAgentDir(),
 					runtime: `Bun ${process.versions.bun} · ${process.platform}/${process.arch}`,
 				};

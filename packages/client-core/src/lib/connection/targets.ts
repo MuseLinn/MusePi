@@ -82,6 +82,8 @@ export interface ConnectionTarget {
 	keyPath?: string;
 	/** `ssh` — optional loopback-only reverse forwards (e.g. local auth-gateway or proxy). */
 	reverseForwards?: ReverseForward[];
+	/** Last confirmed daemon environment UUID (`system.meta.environmentId`). */
+	expectedEnvironmentId?: string;
 	/** `docker` — container name. */
 	container?: string;
 }
@@ -289,6 +291,7 @@ export function createTarget(input: {
 	proxyJump?: string;
 	keyPath?: string;
 	reverseForwards?: readonly ReverseForward[];
+	expectedEnvironmentId?: string;
 	container?: string;
 }): ConnectionTarget {
 	const target: ConnectionTarget = {
@@ -314,6 +317,7 @@ export function createTarget(input: {
 		}));
 	}
 	if (input.kind === "docker" && input.container) target.container = input.container;
+	if (input.expectedEnvironmentId?.trim()) target.expectedEnvironmentId = input.expectedEnvironmentId.trim();
 	return target;
 }
 
