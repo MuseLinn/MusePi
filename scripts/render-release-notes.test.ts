@@ -147,14 +147,35 @@ describe("formatReleaseSummaryEn", () => {
 });
 
 describe("renderReleaseNotes", () => {
-	test("keeps the download table and drops the duplicated version heading", () => {
+	test("puts changes first without duplicating the release title, then Downloads", () => {
 		const body = renderReleaseNotes({ changelog: CHANGELOG, version: "1.2.0", tag: "v1.2.0" });
-		expect(body.startsWith("# MusePi 1.2.0\n")).toBe(true);
-		expect(body).toContain("| Platform | Download |");
+		expect(body.startsWith("**What's in this release:** 2 new features · 1 improvement · 2 fixes\n")).toBe(true);
+		expect(body).not.toContain("# MusePi 1.2.0");
+		expect(body).not.toContain("## [1.2.0]");
+		expect(body).toContain("### Downloads\n\n| Platform | Download |");
+		expect(body.indexOf("### New Features")).toBeLessThan(body.indexOf("### Downloads"));
+		expect(body.indexOf("<summary>中文更新日志")).toBeLessThan(body.indexOf("### Downloads"));
 		expect(body).toContain(
 			`[MusePi-1.2.0-arm64.dmg](https://github.com/${DEFAULT_REPO}/releases/download/v1.2.0/MusePi-1.2.0-arm64.dmg)`,
 		);
-		expect(body).not.toContain("## [1.2.0]");
+	});
+
+	test("bolds multi-part English leads up to 160 characters", () => {
+		const lead =
+			"Persist Bot/group session ownership in JSONL headers with cold-activation recovery, fix npm publish TS5055 collision, and roll up stable release notes";
+		expect(lead.length).toBeGreaterThan(100);
+		expect(lead.length).toBeLessThanOrEqual(160);
+		const sample = [
+			"## [1.3.0] - 2026-12-25",
+			"",
+			"### 修复",
+			"",
+			`- **综合修复**：说明。`,
+			`  - EN: ${lead}: details follow.`,
+			"",
+		].join("\n");
+		const body = renderReleaseNotes({ changelog: sample, version: "1.3.0", tag: "v1.3.0" });
+		expect(body).toContain(`- **${lead}**: details follow.`);
 	});
 
 	test("renders English-first entries with a collapsible Chinese section", () => {
