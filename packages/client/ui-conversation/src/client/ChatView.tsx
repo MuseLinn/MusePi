@@ -284,10 +284,10 @@ import { DialogFrame, Icon, Reveal, StatusText } from "@musepi/client-ui-primiti
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/client";
 import { SplitterGrip } from "@musepi/client-ui-primitives/src/client/SplitterGrip";
 import { onSettingsChanged } from "@musepi/client-ui-settings-form";
-import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import {
 	type AttachmentGetResult,
 	type AttachmentStatResult,
+	type BotIdentity,
 	type ChatQuoteAnchor,
 	type ContextUsageProjection,
 	entryStartMs,

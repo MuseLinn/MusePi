@@ -17,9 +17,4 @@
     <string name="shortcut_scan_short">Scan to connect</string>
     <string name="shortcut_scan_long">Open the connect screen to scan a code</string>
     <string name="shortcut_disabled_message">Shortcut unavailable</string>
-
-    <!-- Share sheet (ACTION_SEND text/plain). MainActivity rewrites the shared
-         text into the musepi:// deep link; this shows only when the text holds
-         no collab link, so the tap is not silently a no-op. -->
-    <string name="share_no_link">No session link in the shared text</string>
 </resources>

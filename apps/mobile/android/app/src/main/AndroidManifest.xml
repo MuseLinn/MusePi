@@ -32,22 +32,23 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <!-- musepi://connect?link=<collab link> — notification taps,
-                     QR scans, or external links land here. singleTask keeps
-                     the existing WebView instance (appUrlOpen warm-start). -->
+                <!-- Supported musepi:// hosts (see lib/capacitor.ts).
+                     singleTask keeps the existing WebView instance on warm start. -->
                 <data android:scheme="musepi" android:host="connect" />
+                <data android:scheme="musepi" android:host="pair" />
+                <data android:scheme="musepi" android:host="session" />
+                <data android:scheme="musepi" android:host="chat" />
+                <data android:scheme="musepi" android:host="shortcut" />
             </intent-filter>
 
-            <!-- Share sheet: a collab link pasted from a chat app. MainActivity
-                 rewrites the ACTION_SEND intent into the musepi:// deep link
-                 above before the bridge sees it, because @capacitor/app emits
-                 appUrlOpen only for ACTION_VIEW (AppPlugin.handleOnNewIntent).
-                 text/plain only — that is what chat apps share, and the
-                 manifest has to declare every type the filter matches. -->
+            <!-- Share sheet: collab/pair links rewrite into musepi:// deep links;
+                 all other text and image shares queue in ShareTargetPlugin and
+                 land in the active session composer. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
             </intent-filter>
 
             <!-- Launcher long-press shortcuts. Static shortcuts are declared on
@@ -76,6 +77,11 @@
     <!-- QR connect: the scanner (getUserMedia + jsQR, no plugin) needs the
          camera; the WebView requests runtime consent on first scan. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- WebView voice input: Capacitor 8 BridgeWebChromeClient requests both
+         RECORD_AUDIO and MODIFY_AUDIO_SETTINGS for AUDIO_CAPTURE; omitting
+         either causes request.deny(). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Haptics: the design spec's feedback table (§5.2 — connect, send, stop,
          error) runs through navigator.vibrate() in the WebView, which the
          platform silently drops without this. It is a normal permission: no

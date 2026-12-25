@@ -141,14 +141,8 @@ export const BOT_TINTS = [
 
 export type BotTint = (typeof BOT_TINTS)[number];
 
-/** Face ink choices (`BotIdentity.mascotFaceColor`): the colour drawn for
- *  the face features on top of the tinted shell/glyph. Absent = the
- *  renderer's own ink (white on the companion shell, the tint itself on
- *  the glyph faces). One enum shared by the write boundary (bot-service
- *  upsert refuses anything else) and the picker. */
-export const BOT_FACE_COLORS = ["white", "black"] as const;
-
-export type BotFaceColor = (typeof BOT_FACE_COLORS)[number];
+import { BOT_FACE_COLORS, BOT_MATERIALS, type BotFaceColor, type BotMaterial } from "@musepi/pi-wire";
+export { BOT_FACE_COLORS, BOT_MATERIALS, type BotFaceColor, type BotMaterial };
 
 const BOT_FACE_COLOR_SET: ReadonlySet<string> = new Set(BOT_FACE_COLORS);
 
@@ -156,13 +150,6 @@ const BOT_FACE_COLOR_SET: ReadonlySet<string> = new Set(BOT_FACE_COLORS);
 export function isLegalBotFaceColor(value: string): value is BotFaceColor {
 	return BOT_FACE_COLOR_SET.has(value);
 }
-
-/** Surface materials for the built-in mascot path (`BotIdentity.material`):
- *  fluffy/matte/metallic; absent = the plane default. Only the pet
- *  (companion) rendering consumes it — see CompanionArt's `finish`. */
-export const BOT_MATERIALS = ["fluffy", "matte", "metallic"] as const;
-
-export type BotMaterial = (typeof BOT_MATERIALS)[number];
 
 const BOT_MATERIAL_SET: ReadonlySet<string> = new Set(BOT_MATERIALS);
 

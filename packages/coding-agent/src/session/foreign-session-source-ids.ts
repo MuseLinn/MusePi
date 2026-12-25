@@ -1,22 +1,8 @@
 /**
  * External coding-agent session source supported by MusePi imports.
  *
- * The ids live in one list so the runtime catalogue and the type agree; a
- * contract test keeps them in step.
+ * Canonical list lives in `@musepi/pi-wire` so client packages share the
+ * contract without depending on `@musepi/pi-coding-agent`; re-exported here
+ * for host callers and contract tests.
  */
-export const FOREIGN_SESSION_SOURCE_IDS = [
-	"omp",
-	"pi",
-	"opencode",
-	"grok",
-	"kimicode",
-	"workbuddy",
-	"codebuddy",
-	"dsh",
-	"deepseek",
-	"claude",
-	"codex",
-] as const;
-
-/** External coding-agent session source supported by MusePi imports. */
-export type ForeignSessionSource = (typeof FOREIGN_SESSION_SOURCE_IDS)[number];
+export { FOREIGN_SESSION_SOURCE_IDS, type ForeignSessionSource } from "@musepi/pi-wire";

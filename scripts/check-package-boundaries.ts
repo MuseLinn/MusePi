@@ -41,7 +41,7 @@ interface WorkspacePackage {
 /** One import that the boundary rules reject. */
 interface BoundaryViolation {
 	/** Which rule rejected the import. */
-	rule: "undeclared-workspace-import" | "relative-escape" | "reverse-layer";
+	rule: "undeclared-workspace-import" | "relative-escape" | "reverse-layer" | "forbidden-client-agent-import";
 	/** Repository-relative source file. */
 	file: string;
 	/** The offending specifier as written. */
@@ -200,6 +200,17 @@ function classifyImport(
 	const target = owningPackage(specifier, byName);
 	if (!target) return null;
 	if (target.name === owner.name) return null;
+	if (
+		(owner.name === "@musepi/client-core" || owner.name === "@musepi/client-ui-conversation") &&
+		target.name === "@musepi/pi-coding-agent"
+	) {
+		return {
+			rule: "forbidden-client-agent-import",
+			file,
+			specifier,
+			detail: `${owner.name} must remain standalone; share wire contracts via @musepi/pi-wire instead of ${target.name}`,
+		};
+	}
 	if (!owner.deps.has(target.name)) {
 		return {
 			rule: "undeclared-workspace-import",

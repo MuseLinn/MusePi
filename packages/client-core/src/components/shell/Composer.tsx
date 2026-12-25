@@ -40,6 +40,12 @@ import {
 } from "../../lib/prompt-suggestion";
 import { useShellLayout } from "../../lib/responsive-shell";
 import { useMorphTarget } from "../../lib/scene-morph";
+import {
+	consumePendingShare,
+	mergeSharedTextIntoDraft,
+	SHARE_RECEIVED_EVENT,
+	sharedImageToFile,
+} from "../../lib/share-target";
 import { isMobileSurface } from "../../lib/surface";
 import type { TtsSnapshot } from "../../lib/tts";
 import { readSttLangPref, useTts, useTtsSnapshot } from "../../lib/tts";
@@ -1376,6 +1382,46 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 			delete w.__musepiAttachFiles;
 		};
 	}, [nativeComposer, addFiles]);
+
+	// Consume general Android ACTION_SEND shares (text, logs, URLs, images)
+	// once this session composer is live and writable.
+	useEffect(() => {
+		if (!canPrompt) return;
+		const applyPendingShares = (): void => {
+			const items = consumePendingShare();
+			if (items.length === 0) return;
+			const images: File[] = [];
+			let mergedText = textRef.current;
+			let textChanged = false;
+			for (const item of items) {
+				const next = mergeSharedTextIntoDraft(mergedText, item);
+				if (next !== mergedText) {
+					mergedText = next;
+					textChanged = true;
+				}
+				for (const image of item.images ?? []) {
+					try {
+						images.push(sharedImageToFile(image));
+					} catch {
+						// Ignore malformed base64 image payloads.
+					}
+				}
+			}
+			if (textChanged) {
+				writeDraft(draftKeyRef.current, mergedText);
+				setText(mergedText);
+			}
+			if (images.length > 0) void addFiles(images);
+			requestAnimationFrame(() => {
+				const el = taRef.current;
+				if (!el) return;
+				if (textChanged) autosize(el);
+			});
+		};
+		applyPendingShares();
+		window.addEventListener(SHARE_RECEIVED_EVENT, applyPendingShares);
+		return () => window.removeEventListener(SHARE_RECEIVED_EVENT, applyPendingShares);
+	}, [canPrompt, addFiles, taRef]);
 
 	const removePending = useCallback((id: string): void => {
 		setPending(current => {

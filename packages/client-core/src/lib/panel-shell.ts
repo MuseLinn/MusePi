@@ -4,8 +4,7 @@
  * slot props type (`panelShell` channel) and the chat surface can depend on
  * it without importing the panel implementation.
  */
-import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
-import type { PdfQuoteAnchor } from "@musepi/pi-wire";
+import type { BotIdentity, PdfQuoteAnchor } from "@musepi/pi-wire";
 import type { ReactNode } from "react";
 import type { ToolRenderHost } from "../tool-render/types";
 import type { RoomSettingsValue } from "./room-settings";
