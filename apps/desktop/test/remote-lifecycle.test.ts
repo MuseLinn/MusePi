@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
 	applyTargetStatus,
+	classifySshFailureKind,
 	loadHostCatalog,
 	type ManagedTargetStatus,
 	managedFailureText,
@@ -376,6 +377,31 @@ describe("managed row decisions", () => {
 	test("the tunnel preview is the argv the supervisor builds", () => {
 		expect(tunnelPreview({ localPort: 9400, remotePort: 8300, destination: "me@h", proxyJump: "bastion" })).toBe(
 			"ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -J bastion -L 9400:127.0.0.1:8300 me@h",
+		);
+		expect(
+			tunnelPreview({
+				localPort: 9400,
+				remotePort: 8300,
+				destination: "rog-wsl",
+				reverseForwards: [{ remotePort: 17897, localPort: 7897 }],
+			}),
+		).toBe(
+			"ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -R 127.0.0.1:17897:127.0.0.1:7897 -L 9400:127.0.0.1:8300 rog-wsl",
+		);
+	});
+
+	test("classifies failed SSH statuses into blocked vs transient, and null otherwise", () => {
+		expect(classifySshFailureKind(status({ status: "running" })) === null).toBe(true);
+		expect(classifySshFailureKind(status({ status: "failed", stderr: "Permission denied (publickey)." }))).toBe(
+			"blocked",
+		);
+		expect(
+			classifySshFailureKind(
+				status({ status: "failed", stderr: "Warning: remote port forwarding failed for listen port 17897" }),
+			),
+		).toBe("blocked");
+		expect(classifySshFailureKind(status({ status: "failed", stderr: "Connection reset by peer" }))).toBe(
+			"transient",
 		);
 	});
 });

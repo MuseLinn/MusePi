@@ -599,6 +599,7 @@ contextBridge.exposeInMainWorld("musepiShell", {
 	listWslDistributions: () => ipcRenderer.invoke("remote-wsl-distros"),
 	sshConfig: () => ipcRenderer.invoke("remote-ssh-config"),
 	startSshTunnel: input => ipcRenderer.invoke("remote-target-start", input),
+	startRemoteMusepiDaemon: input => ipcRenderer.invoke("remote-ssh-start-daemon", input),
 	startWslDaemon: input => ipcRenderer.invoke("remote-wsl-start", input),
 	stopTarget: targetId => ipcRenderer.invoke("remote-target-stop", targetId),
 	listTargets: () => ipcRenderer.invoke("remote-target-list"),

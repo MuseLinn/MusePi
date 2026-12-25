@@ -94,3 +94,61 @@ test("the probe carries the same transport facts as the tunnel", async () => {
 	assert.deepEqual(argv.slice(argv.indexOf("-i"), argv.indexOf("-i") + 2), ["-i", "/keys/build"]);
 	assert.deepEqual(argv.slice(argv.indexOf("-J"), argv.indexOf("-J") + 2), ["-J", "bastion"]);
 });
+
+test("a POSIX host reports platform, arch, musepi version and daemon listening status", async () => {
+	const fakes = useFakes({
+		ssh: print([
+			"os=Linux",
+			"arch=x86_64",
+			"musepi=1:/home/rog/.musepi/bin/musepi:0.8.6",
+			"daemon=1",
+			"docker=0:docker-not-found",
+			"wsl=0",
+		]),
+	});
+	const out = await targets.probeRemoteCapabilities({
+		destination: "rog-wsl",
+		daemonPort: 8300,
+		sshCommand: fakes.command("ssh"),
+	});
+	assert.equal(out.ok, true);
+	assert.equal(out.platform, "linux");
+	assert.equal(out.arch, "x86_64");
+	assert.deepEqual(out.musepi, { installed: true, path: "/home/rog/.musepi/bin/musepi", version: "0.8.6" });
+	assert.equal(out.daemonListening, true);
+});
+
+test("a host without musepi reports installed=false and daemonListening=false", async () => {
+	const fakes = useFakes({
+		ssh: print(["os=Linux", "arch=aarch64", "musepi=0", "daemon=0", "wsl=0"]),
+	});
+	const out = await targets.probeRemoteCapabilities({
+		destination: "pi@box",
+		daemonPort: 8300,
+		sshCommand: fakes.command("ssh"),
+	});
+	assert.equal(out.ok, true);
+	assert.equal(out.platform, "linux");
+	assert.equal(out.arch, "aarch64");
+	assert.deepEqual(out.musepi, { installed: false });
+	assert.equal(out.daemonListening, false);
+});
+
+test("a remote Windows PowerShell host is classified as windows-shell instead of unreachable", async () => {
+	const fakes = useFakes({
+		ssh: fail("sh : The term 'sh' is not recognized.\n+ FullyQualifiedErrorId : CommandNotFoundException"),
+	});
+	const out = await targets.probeRemoteCapabilities({ destination: "rog", sshCommand: fakes.command("ssh") });
+	assert.equal(out.ok, false);
+	assert.equal(out.reason, "windows-shell");
+	assert.match(out.error, /WSL/);
+});
+
+test("a remote Windows CMD host is classified as windows-shell", async () => {
+	const fakes = useFakes({
+		ssh: fail("'uname' is not recognized as an internal or external command"),
+	});
+	const out = await targets.probeRemoteCapabilities({ destination: "winbox", sshCommand: fakes.command("ssh") });
+	assert.equal(out.ok, false);
+	assert.equal(out.reason, "windows-shell");
+});

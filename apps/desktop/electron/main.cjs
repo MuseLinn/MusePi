@@ -4583,6 +4583,14 @@ function targetInput(raw) {
 	// An ssh destination starting with "-" would be read as an option by ssh
 	// itself (`-oProxyCommand=…`), so it never reaches argv.
 	if (!destination || destination.startsWith("-")) return null;
+	let reverseForwards;
+	if (input.reverseForwards !== undefined) {
+		try {
+			reverseForwards = remoteTargets.normalizeReverseForwards(input.reverseForwards);
+		} catch {
+			return null;
+		}
+	}
 	return {
 		id,
 		localPort: port,
@@ -4591,6 +4599,7 @@ function targetInput(raw) {
 		sshPort: Number.isInteger(Number(input.sshPort)) ? Number(input.sshPort) : undefined,
 		proxyJump: typeof input.proxyJump === "string" && input.proxyJump.trim() ? input.proxyJump.trim() : undefined,
 		keyPath: typeof input.keyPath === "string" && input.keyPath.trim() ? input.keyPath.trim() : undefined,
+		...(reverseForwards && reverseForwards.length > 0 ? { reverseForwards } : {}),
 	};
 }
 
@@ -4619,6 +4628,11 @@ ipcMain.handle("remote-target-start", async (_event, raw) => {
 	const input = targetInput(raw);
 	if (!input) return { ok: false, reason: "invalid-input" };
 	return remoteTargets.startSshTunnel(input);
+});
+
+ipcMain.handle("remote-ssh-start-daemon", async (_event, raw) => {
+	const input = raw && typeof raw === "object" ? raw : {};
+	return remoteTargets.startRemoteMusepiDaemon(input);
 });
 
 ipcMain.handle("remote-target-stop", async (_event, targetId) =>

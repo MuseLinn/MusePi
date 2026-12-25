@@ -48,6 +48,12 @@ export const LOCAL_TARGET_ID = "local";
  * `sshPort`, `proxyJump`, `keyPath`), while the mounted-remote workspace keeps
  * its own path and stays a different row type.
  */
+/** Loopback-only SSH reverse forward (`-R 127.0.0.1:<remotePort>:127.0.0.1:<localPort>`). */
+export interface ReverseForward {
+	remotePort: number;
+	localPort: number;
+}
+
 export interface ConnectionTarget {
 	id: string;
 	label: string;
@@ -74,6 +80,8 @@ export interface ConnectionTarget {
 	proxyJump?: string;
 	/** `ssh` — identity file passed to ssh as `-i`. */
 	keyPath?: string;
+	/** `ssh` — optional loopback-only reverse forwards (e.g. local auth-gateway or proxy). */
+	reverseForwards?: ReverseForward[];
 	/** `docker` — container name. */
 	container?: string;
 }

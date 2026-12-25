@@ -649,3 +649,85 @@ if (n <= 3) {
 		expect(statusOf("resume1").status).toBe("running");
 	});
 });
+
+describe("loopback reverse forwards, failure classification and remote bootstrap", () => {
+	it("emits loopback-only -R forwards and rejects invalid ports", () => {
+		const args = targets.buildSshTunnelArgs({
+			localPort: 9400,
+			remotePort: 8300,
+			destination: "rog-wsl",
+			reverseForwards: [
+				{ remotePort: 17897, localPort: 7897 },
+				{ remotePort: 14000, localPort: 4000 },
+			],
+		});
+		expect(args).toContain("-R");
+		const rPairs = [];
+		for (let i = 0; i < args.length; i++) {
+			if (args[i] === "-R") rPairs.push(args[i + 1]);
+		}
+		expect(rPairs).toEqual(["127.0.0.1:17897:127.0.0.1:7897", "127.0.0.1:14000:127.0.0.1:4000"]);
+		expect(() =>
+			targets.buildSshTunnelArgs({
+				localPort: 9400,
+				remotePort: 8300,
+				destination: "rog-wsl",
+				reverseForwards: [{ remotePort: 0, localPort: 7897 }],
+			}),
+		).toThrow(/remotePort/);
+		expect(() =>
+			targets.buildSshTunnelArgs({
+				localPort: 9400,
+				remotePort: 8300,
+				destination: "rog-wsl",
+				reverseForwards: [{ remotePort: 17897, localPort: 70000 }],
+			}),
+		).toThrow(/localPort/);
+	});
+
+	it("classifies blocked vs transient SSH failures consistently", () => {
+		expect(targets.classifySshFailure("Permission denied (publickey).")).toBe("blocked");
+		expect(targets.classifySshFailure("Host key verification failed.")).toBe("blocked");
+		expect(targets.classifySshFailure("Warning: remote port forwarding failed for listen port 17897")).toBe("blocked");
+		expect(targets.classifySshFailure("Connection reset by peer")).toBe("transient");
+		expect(targets.classifySshFailure("")).toBe("transient");
+	});
+
+	it("starts an already-installed remote musepi daemon with transport flags and rejects invalid inputs", async () => {
+		const dir = tmpDir();
+		const fakes = useFakes({ ssh: `${LOG_ARGV(dir)} process.stdout.write("4321\\n");` });
+		const res = await targets.startRemoteMusepiDaemon({
+			destination: "rog-wsl",
+			remotePort: 8300,
+			musepiPath: "/home/rog/.musepi/bin/musepi",
+			sshPort: 2222,
+			proxyJump: "rog",
+			keyPath: "~/.ssh/id_ed25519",
+			sshCommand: fakes.command("ssh"),
+		});
+		expect(res).toEqual({ ok: true, pid: 4321, logPath: "/tmp/musepi-daemon-8300.log" });
+		const argv = readArgvLog(dir)[0];
+		expect(argv).toContain("-p 2222");
+		expect(argv).toContain("-J rog");
+		expect(argv).toContain("-i ~/.ssh/id_ed25519");
+		expect(argv).toContain("serve --port 8300");
+
+		expect(await targets.startRemoteMusepiDaemon({ destination: "-oBad=1", remotePort: 8300 })).toEqual({
+			ok: false,
+			reason: "invalid-destination",
+		});
+		expect(await targets.startRemoteMusepiDaemon({ destination: "rog-wsl", remotePort: 0 })).toEqual({
+			ok: false,
+			reason: "invalid-port",
+		});
+	});
+
+	it("builds an explicit install command targeting the isolated prefix", () => {
+		expect(targets.buildRemoteInstallCommand({ version: "0.8.6" })).toBe(
+			`mkdir -p "$HOME/.musepi/bin" && npm install --prefix "$HOME/.musepi/bin" --no-save '@musepi/coding-agent@0.8.6'`,
+		);
+		expect(targets.buildRemoteInstallCommand()).toBe(
+			`mkdir -p "$HOME/.musepi/bin" && npm install --prefix "$HOME/.musepi/bin" --no-save '@musepi/coding-agent'`,
+		);
+	});
+});

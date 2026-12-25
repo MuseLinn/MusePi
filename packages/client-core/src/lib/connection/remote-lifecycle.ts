@@ -21,7 +21,7 @@
  */
 
 import { mergeHostCatalog, parseSshConfig } from "./ssh-config";
-import type { ConnectionTarget } from "./targets";
+import type { ConnectionTarget, ReverseForward } from "./targets";
 
 /** What the main process reports about one target it manages. */
 export interface ManagedTargetStatus {
@@ -112,7 +112,16 @@ export interface ShellBridge {
 		sshPort?: number;
 		proxyJump?: string;
 		keyPath?: string;
+		reverseForwards?: ReverseForward[];
 	}): Promise<LifecycleResult>;
+	startRemoteMusepiDaemon?(input: {
+		destination: string;
+		remotePort: number;
+		musepiPath?: string;
+		sshPort?: number;
+		proxyJump?: string;
+		keyPath?: string;
+	}): Promise<{ ok: true; pid: number | null; logPath: string } | { ok: false; reason: string; error?: string }>;
 	startWslDaemon?(input: { id: string; distro: string; port: number }): Promise<LifecycleResult>;
 	stopTarget?(targetId: string): Promise<{ ok: boolean; stopped: boolean; reason?: string }>;
 	listTargets?(): Promise<ManagedTargetStatus[]>;
@@ -130,13 +139,18 @@ export interface ShellBridge {
 		sshPort?: number;
 		keyPath?: string;
 		proxyJump?: string;
+		daemonPort?: number;
 	}): Promise<
 		| {
 				ok: true;
 				docker: { available: boolean; version?: string; reason?: string } | null;
 				wsl: { available: boolean; distros: string[] } | null;
+				platform?: string | null;
+				arch?: string | null;
+				musepi?: { installed: true; path: string; version?: string } | { installed: false } | null;
+				daemonListening?: boolean | null;
 		  }
-		| { ok: false; reason: string; error?: string }
+		| { ok: false; reason: string; error?: string; rawError?: string }
 	>;
 	/**
 	 * Where docker runs, when it is not this machine.
@@ -250,6 +264,18 @@ export function managedFailureText(status: ManagedTargetStatus | undefined): str
 	return error || null;
 }
 
+/** Whether a failed SSH status is blocked on user action or transient (auto-retryable). */
+export type SshFailureKind = "transient" | "blocked";
+
+const BLOCKED_SSH_FAILURE_PATTERN =
+	/Permission denied|Host key verification failed|Address already in use|Could not resolve hostname|not installed or not on PATH|No such file or directory|remote port forwarding failed|windows-shell/i;
+
+export function classifySshFailureKind(status: ManagedTargetStatus | undefined): SshFailureKind | null {
+	if (status?.status !== "failed") return null;
+	const detail = managedFailureText(status) ?? "";
+	return BLOCKED_SSH_FAILURE_PATTERN.test(detail) ? "blocked" : "transient";
+}
+
 /** Merge a pushed status into a status map without dropping other rows. */
 export function applyTargetStatus(
 	statuses: Record<string, ManagedTargetStatus>,
@@ -285,11 +311,15 @@ export function tunnelPreview(input: {
 	sshPort?: number;
 	proxyJump?: string;
 	keyPath?: string;
+	reverseForwards?: ReverseForward[];
 }): string {
 	const parts = ["ssh", "-N", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes"];
 	if (input.sshPort && input.sshPort !== 22) parts.push("-p", String(input.sshPort));
 	if (input.keyPath) parts.push("-i", input.keyPath);
 	if (input.proxyJump) parts.push("-J", input.proxyJump);
+	for (const fwd of input.reverseForwards ?? []) {
+		parts.push("-R", `127.0.0.1:${fwd.remotePort}:127.0.0.1:${fwd.localPort}`);
+	}
 	parts.push("-L", `${input.localPort}:127.0.0.1:${input.remotePort}`, input.destination);
 	return parts.join(" ");
 }

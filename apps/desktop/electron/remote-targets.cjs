@@ -38,7 +38,54 @@ const STDERR_TAIL_LINES = 24;
  *  never restart — see `isTransientExit`. */
 const RESTART_BACKOFF_MS = [1_000, 3_000, 8_000];
 const PERMANENT_EXIT_PATTERN =
-	/Permission denied|Host key verification failed|Address already in use|Could not resolve hostname|not installed or not on PATH|No such file or directory/i;
+	/Permission denied|Host key verification failed|Address already in use|Could not resolve hostname|not installed or not on PATH|No such file or directory|remote port forwarding failed|windows-shell/i;
+const WINDOWS_SHELL_PATTERN =
+	/CommandNotFoundException|is not recognized as an internal or external command|ParserError|TerminatorExpectedAtEndOfString/i;
+
+/**
+ * Validate loopback-only SSH reverse-forward specs.
+ * Both ends always bind `127.0.0.1` so a user's local proxy or auth-gateway
+ * is never exposed to the remote host's LAN/Tailscale/public interfaces.
+ */
+function normalizeReverseForwards(raw) {
+	if (!Array.isArray(raw) || raw.length === 0) return [];
+	const out = [];
+	for (const entry of raw) {
+		if (!entry || typeof entry !== "object") {
+			throw new Error("invalid reverseForward entry");
+		}
+		const remotePort = Number(entry.remotePort);
+		const localPort = Number(entry.localPort);
+		if (!Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65535) {
+			throw new Error(`invalid reverseForward remotePort: ${entry.remotePort}`);
+		}
+		if (!Number.isInteger(localPort) || localPort < 1 || localPort > 65535) {
+			throw new Error(`invalid reverseForward localPort: ${entry.localPort}`);
+		}
+		out.push({ remotePort, localPort });
+	}
+	return out;
+}
+
+/**
+ * Classify an SSH exit/stderr string so auto-restart and the UI agree:
+ * - `"blocked"`: user action required (auth, host key, port conflict, DNS,
+ *   reverse-forward bind failure, or remote Windows shell without POSIX `sh`).
+ * - `"transient"`: worth bounded backoff retry (reset, drop, timeout).
+ */
+function classifySshFailure(errorText) {
+	if (!errorText) return "transient";
+	return PERMANENT_EXIT_PATTERN.test(errorText) ? "blocked" : "transient";
+}
+
+function isWindowsShellError(text) {
+	return Boolean(text) && WINDOWS_SHELL_PATTERN.test(text);
+}
+
+/** POSIX single-quote escaping for arguments passed inside one ssh command line. */
+function posixSingleQuote(value) {
+	return `'${String(value).replace(/'/g, "'\\''")}'`;
+}
 
 /** Test seam: a fake spawn lets a test drive the lifecycle without a real ssh. */
 let spawnImpl = spawn;
@@ -83,8 +130,7 @@ function resetForTests(options = {}) {
 
 /** Whether an ssh exit looks transient (worth one of the bounded restarts). */
 function isTransientExit(errorText) {
-	if (!errorText) return true;
-	return !PERMANENT_EXIT_PATTERN.test(errorText);
+	return classifySshFailure(errorText) === "transient";
 }
 
 /**
@@ -219,6 +265,9 @@ function buildSshTunnelArgs(input) {
 	// A ProxyJump chain survives verbatim: ssh resolves the comma list itself,
 	// so a bastion the user configured in ~/.ssh/config keeps working here.
 	if (input.proxyJump) args.push("-J", input.proxyJump);
+	for (const fwd of normalizeReverseForwards(input.reverseForwards)) {
+		args.push("-R", `127.0.0.1:${fwd.remotePort}:127.0.0.1:${fwd.localPort}`);
+	}
 	args.push("-L", `${input.localPort}:127.0.0.1:${input.remotePort}`, input.destination);
 	return args;
 }
@@ -248,7 +297,25 @@ function buildSshTunnelArgs(input) {
 async function probeRemoteCapabilities(input = {}) {
 	const destination = input.destination;
 	if (!destination) return { ok: false, reason: "missing-destination" };
+	const daemonPort = Number.isInteger(input.daemonPort) && input.daemonPort >= 1 && input.daemonPort <= 65535
+		? input.daemonPort
+		: null;
 	const script = [
+		'echo "os=$(uname -s 2>/dev/null || echo unknown)"',
+		'echo "arch=$(uname -m 2>/dev/null || echo unknown)"',
+		'if command -v musepi >/dev/null 2>&1; then',
+		'mp=$(command -v musepi)',
+		'mv=$(musepi --version 2>/dev/null | head -n1)',
+		'echo "musepi=1:$mp:$mv"',
+		'elif [ -x "$HOME/.musepi/bin/musepi" ]; then',
+		'mv=$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)',
+		'echo "musepi=1:$HOME/.musepi/bin/musepi:$mv"',
+		"else echo musepi=0; fi",
+		...(daemonPort !== null
+			? [
+					`if (echo >/dev/tcp/127.0.0.1/${daemonPort}) >/dev/null 2>&1; then echo daemon=1; elif command -v ss >/dev/null 2>&1 && ss -tln 2>/dev/null | grep -q ":${daemonPort} "; then echo daemon=1; else echo daemon=0; fi`,
+				]
+			: []),
 		"if command -v docker >/dev/null 2>&1; then",
 		'v=$(docker info --format "{{.ServerVersion}}" 2>/dev/null)',
 		'if [ -n "$v" ]; then echo "docker=1:$v"; else echo "docker=0:daemon-unreachable"; fi',
@@ -265,15 +332,51 @@ async function probeRemoteCapabilities(input = {}) {
 	args.push(destination, script);
 	const result = await runOnce(input.sshCommand ?? "ssh", args, 20_000);
 	if (!result.ok) {
-		return { ok: false, reason: "unreachable", error: (result.stderr || result.stdout).trim() };
+		const rawError = (result.stderr || result.stdout).trim();
+		if (isWindowsShellError(rawError)) {
+			return {
+				ok: false,
+				reason: "windows-shell",
+				error:
+					"Remote default shell is Windows PowerShell/CMD (no POSIX sh). Point this SSH target at a WSL distribution alias (e.g. host-wsl) or run the daemon natively on Windows and forward its port.",
+				rawError,
+			};
+		}
+		return { ok: false, reason: "unreachable", error: rawError };
 	}
 	const lines = result.stdout
 		.split(/\r?\n/)
 		.map(line => line.trim())
 		.filter(Boolean);
-	const parsed = { ok: true, docker: null, wsl: null };
+	const parsed = { ok: true, docker: null, wsl: null, platform: null, arch: null, musepi: null, daemonListening: null };
 	for (const line of lines) {
-		if (line.startsWith("docker=1:")) parsed.docker = { available: true, version: line.slice(9) };
+		if (line.startsWith("os=")) {
+			const osName = line.slice(3).toLowerCase();
+			parsed.platform = osName.includes("linux")
+				? "linux"
+				: osName.includes("darwin")
+					? "darwin"
+					: osName.includes("mingw") || osName.includes("msys") || osName.includes("cygwin")
+						? "windows"
+						: osName || null;
+		} else if (line.startsWith("arch=")) {
+			parsed.arch = line.slice(5) || null;
+		} else if (line.startsWith("musepi=1:")) {
+			const rest = line.slice(9);
+			const sepIdx = rest.indexOf(":");
+			if (sepIdx >= 0) {
+				parsed.musepi = {
+					installed: true,
+					path: rest.slice(0, sepIdx),
+					version: rest.slice(sepIdx + 1).trim() || undefined,
+				};
+			} else {
+				parsed.musepi = { installed: true, path: rest };
+			}
+		} else if (line === "musepi=0") parsed.musepi = { installed: false };
+		else if (line === "daemon=1") parsed.daemonListening = true;
+		else if (line === "daemon=0") parsed.daemonListening = false;
+		else if (line.startsWith("docker=1:")) parsed.docker = { available: true, version: line.slice(9) };
 		else if (line.startsWith("docker=0:")) parsed.docker = { available: false, reason: line.slice(9) };
 		else if (line === "wsl=1") parsed.wsl = { available: true, distros: [] };
 		else if (line === "wsl=0") parsed.wsl = { available: false };
@@ -282,6 +385,61 @@ async function probeRemoteCapabilities(input = {}) {
 		else if (parsed.wsl?.available) parsed.wsl.distros.push(line);
 	}
 	return parsed;
+}
+
+/**
+ * Layer 2 of the three-tier SSH bootstrap: start an already-installed remote
+ * `musepi` daemon detached over SSH so the tunnel can attach to `127.0.0.1:<port>`.
+ */
+async function startRemoteMusepiDaemon(input = {}) {
+	const destination = typeof input.destination === "string" ? input.destination.trim() : "";
+	if (!destination || destination.startsWith("-")) {
+		return { ok: false, reason: "invalid-destination" };
+	}
+	const remotePort = Number(input.remotePort);
+	if (!Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65535) {
+		return { ok: false, reason: "invalid-port" };
+	}
+	const musepiBin =
+		typeof input.musepiPath === "string" && input.musepiPath.trim() ? input.musepiPath.trim() : "musepi";
+	const logPath = `/tmp/musepi-daemon-${remotePort}.log`;
+	const cmd = `nohup ${posixSingleQuote(musepiBin)} serve --port ${remotePort} >${posixSingleQuote(logPath)} 2>&1 < /dev/null & echo $!`;
+	const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"];
+	if (Number.isInteger(input.sshPort) && input.sshPort > 0 && input.sshPort !== 22) {
+		args.push("-p", String(input.sshPort));
+	}
+	if (input.keyPath) args.push("-i", input.keyPath);
+	if (input.proxyJump) args.push("-J", input.proxyJump);
+	args.push(destination, cmd);
+	const result = await runOnce(input.sshCommand ?? "ssh", args, 20_000);
+	if (!result.ok) {
+		const rawError = (result.stderr || result.stdout).trim();
+		if (isWindowsShellError(rawError)) {
+			return { ok: false, reason: "windows-shell", error: rawError };
+		}
+		return { ok: false, reason: "start-failed", error: rawError };
+	}
+	const pidLine = result.stdout
+		.split(/\r?\n/)
+		.map(line => line.trim())
+		.filter(Boolean)
+		.at(-1);
+	const pid = pidLine && /^\d+$/.test(pidLine) ? Number(pidLine) : null;
+	return { ok: true, pid, logPath };
+}
+
+/**
+ * Layer 3 of the three-tier SSH bootstrap: explicit, copyable install command
+ * shown only after the user chooses to install MusePi on a remote POSIX host.
+ */
+function buildRemoteInstallCommand(options = {}) {
+	const installDir =
+		typeof options.installDir === "string" && options.installDir.trim()
+			? options.installDir.trim()
+			: "$HOME/.musepi/bin";
+	const version = typeof options.version === "string" && options.version.trim() ? options.version.trim() : null;
+	const pkg = version ? `@musepi/coding-agent@${version}` : "@musepi/coding-agent";
+	return `mkdir -p "${installDir}" && npm install --prefix "${installDir}" --no-save ${posixSingleQuote(pkg)}`;
 }
 
 function spawnOwned(record, file, args) {
@@ -385,6 +543,13 @@ async function startSshTunnel(target, internal = {}) {
 		};
 	}
 
+	let reverseForwards;
+	try {
+		reverseForwards = normalizeReverseForwards(target.reverseForwards);
+	} catch (err) {
+		return { ok: false, reason: "invalid-reverse-forward", error: err instanceof Error ? err.message : String(err) };
+	}
+
 	const args = buildSshTunnelArgs({
 		localPort: target.localPort,
 		remotePort: target.remotePort,
@@ -392,6 +557,7 @@ async function startSshTunnel(target, internal = {}) {
 		sshPort: target.sshPort,
 		proxyJump: target.proxyJump,
 		keyPath: target.keyPath,
+		reverseForwards,
 	});
 	const record = {
 		targetId: target.id,
@@ -414,6 +580,7 @@ async function startSshTunnel(target, internal = {}) {
 			sshPort: target.sshPort,
 			proxyJump: target.proxyJump,
 			keyPath: target.keyPath,
+			reverseForwards,
 			sshCommand: target.sshCommand,
 		},
 	};
@@ -878,14 +1045,18 @@ async function stopAll() {
 }
 
 module.exports = {
+	buildRemoteInstallCommand,
 	buildSshTunnelArgs,
+	classifySshFailure,
 	containersPublishing,
 	decodeWslOutput,
 	detectDocker,
 	execContainer,
+	isWindowsShellError,
 	listContainers,
 	listTargets,
 	listWslDistros,
+	normalizeReverseForwards,
 	onStatus,
 	parseDockerPs,
 	parsePublishedPorts,
@@ -894,6 +1065,7 @@ module.exports = {
 	resetForTests,
 	resumeDesiredTargets,
 	runContainer,
+	startRemoteMusepiDaemon,
 	startSshTunnel,
 	startWslDaemon,
 	statusOf,
