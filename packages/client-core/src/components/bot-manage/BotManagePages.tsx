@@ -44,6 +44,10 @@ export type BotManageIdentity = {
 	// record (true → hybrid, false → off, the store's migration rule); the
 	// editor below normalizes it for display and always writes enum values.
 	codeMode?: boolean | "off" | "hybrid" | "script" | "code-only";
+	/** Per-bot tool approval override; absent = inherit global setting. */
+	permission?: "always-ask" | "write" | "review" | "yolo";
+	/** Per-bot desktop control tier; absent = default (background). */
+	computer?: { level?: "off" | "view" | "background" | "foreground" | "full" };
 	pinned?: boolean;
 	main?: boolean;
 	hidden?: boolean;

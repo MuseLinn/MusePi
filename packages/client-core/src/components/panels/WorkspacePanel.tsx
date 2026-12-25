@@ -15,7 +15,7 @@ import { FilePanel } from "./FilePanel";
  * tab degrades cleanly to a guide state instead of hanging or faking controls.
  */
 
-type WorkspaceTab = "changes" | "files" | "terminal" | "notes" | "mcp";
+export type WorkspaceTab = "changes" | "files" | "terminal" | "notes" | "mcp";
 
 const TABS: ReadonlyArray<{ id: WorkspaceTab; label: string }> = [
 	{ id: "changes", label: t("tools.changes") },
@@ -53,31 +53,53 @@ export function WorkspacePanel({
 	client,
 	cwd,
 	readOnly,
+	initialTab,
+	tabs,
 }: {
 	client: SessionClient;
 	cwd: string | null;
 	readOnly: boolean;
+	/** Optional initial/synced tab id (defaults to the first visible tab). */
+	initialTab?: WorkspaceTab;
+	/** Optional subset/order of tabs to expose (defaults to all 5 tabs). */
+	tabs?: readonly WorkspaceTab[];
 }): ReactNode {
-	const [tab, setTab] = useState<WorkspaceTab>("changes");
+	const visibleTabs = useMemo(() => {
+		if (!tabs || tabs.length === 0) return TABS;
+		const byId = new Map(TABS.map(item => [item.id, item] as const));
+		return tabs.map(id => byId.get(id)).filter((item): item is (typeof TABS)[number] => item !== undefined);
+	}, [tabs]);
+	const resolveDefault = (requested?: WorkspaceTab): WorkspaceTab =>
+		requested && visibleTabs.some(item => item.id === requested) ? requested : (visibleTabs[0]?.id ?? "changes");
+	const [tab, setTab] = useState<WorkspaceTab>(() => resolveDefault(initialTab));
+	useEffect(() => {
+		if (initialTab && visibleTabs.some(item => item.id === initialTab)) {
+			setTab(initialTab);
+			return;
+		}
+		setTab(current => (visibleTabs.some(item => item.id === current) ? current : (visibleTabs[0]?.id ?? "changes")));
+	}, [initialTab, visibleTabs]);
 	// 横向边缘羽化:标签条 + 变更 diff 块都是横向滚动容器,深扫描一棵挂。
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	useDeepScrollShadow(rootRef, ".sh-wspanel-tabs, .sh-changes-diff");
 	return (
 		<div ref={rootRef} className="sh-wspanel">
-			<div className="sh-wspanel-tabs" role="tablist" aria-label={t("tools.workspace")}>
-				{TABS.map(item => (
-					<button
-						key={item.id}
-						type="button"
-						role="tab"
-						aria-selected={tab === item.id}
-						className={`sh-wspanel-tab${tab === item.id ? " sh-wspanel-tab--on" : ""}`}
-						onClick={() => setTab(item.id)}
-					>
-						{item.label}
-					</button>
-				))}
-			</div>
+			{visibleTabs.length > 1 && (
+				<div className="sh-wspanel-tabs" role="tablist" aria-label={t("tools.workspace")}>
+					{visibleTabs.map(item => (
+						<button
+							key={item.id}
+							type="button"
+							role="tab"
+							aria-selected={tab === item.id}
+							className={`sh-wspanel-tab${tab === item.id ? " sh-wspanel-tab--on" : ""}`}
+							onClick={() => setTab(item.id)}
+						>
+							{item.label}
+						</button>
+					))}
+				</div>
+			)}
 			<div className="sh-wspanel-body">
 				{tab === "changes" && <ChangesTab client={client} cwd={cwd} />}
 				{tab === "files" && <FilePanel client={client} cwd={cwd} readOnly={readOnly} />}

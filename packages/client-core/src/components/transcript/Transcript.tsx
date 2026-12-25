@@ -88,6 +88,7 @@ import {
 	type ToolRunSummary,
 } from "./round-collapse";
 import { classifyTranscriptRow, hasTextBlock } from "./row-kinds";
+import { formatSwipeQuoteSnippet, SwipeReplyRow } from "./SwipeReplyRow";
 import {
 	anchorActionAfterContentChange,
 	initialFollowing,
@@ -789,6 +790,10 @@ export function toggleBotReaction(
  *  the entry renderer; explicit `rail` on a synthetic row wins. */
 const RowRailContext = createContext(false);
 
+/** Compact embedded transcripts (such as the read-only subagent drawer) omit
+ *  swipe-to-reply unless an explicit `onQuote` callback is wired. */
+const SwipeReplyDisabledContext = createContext(false);
+
 /**
  * Lazy payload restore trigger: mounted next to a row whose entry carries
  * an omission marker, fires the host restore once per mount (the host
@@ -1100,7 +1105,41 @@ function Row({
 		messageActions &&
 		kind !== "marker" &&
 		Boolean(onQuote || onEdit || onRetry || onRevert || onSpeak || onSaveImage || quoteText);
-	return (
+	const swipeDisabledByHost = useContext(SwipeReplyDisabledContext);
+	const swipeSnippet = formatSwipeQuoteSnippet(quoteText);
+	const canSwipeReply =
+		(kind === "user" || kind === "assistant") &&
+		messageActions &&
+		swipeSnippet.length > 0 &&
+		(Boolean(onQuote) || !swipeDisabledByHost);
+	const handleSwipeReply = useCallback((): void => {
+		const snippet = formatSwipeQuoteSnippet(selectionTextWithin(bodyRef.current) ?? quoteText);
+		if (!snippet) return;
+		if (onQuote) {
+			onQuote(snippet, id);
+			return;
+		}
+		if (typeof window === "undefined") return;
+		window.dispatchEvent(
+			new CustomEvent("musepi-gui-quote-append", {
+				detail: { text: snippet, messageId: id },
+			}),
+		);
+		// Mobile/web shell Composer (`.sh-composer`) listens to
+		// `musepi-gui-restore-prompt` rather than `musepi-gui-quote-append`.
+		if (typeof document !== "undefined" && document.querySelector(".sh-composer") !== null) {
+			const blockquote = snippet
+				.split("\n")
+				.map(line => `> ${line}`)
+				.join("\n");
+			window.dispatchEvent(
+				new CustomEvent("musepi-gui-restore-prompt", {
+					detail: { text: blockquote, mode: "prepend" },
+				}),
+			);
+		}
+	}, [id, onQuote, quoteText]);
+	const rowElement = (
 		<div
 			className={`tr-row tr-row--${kind}${keepsRail ? " tr-row--railed" : ""}${botChat ? " tr-row--botchat" : ""}${directRoom ? " tr-row--dm" : ""}${showReactionDock ? " tr-row--has-reactions" : ""}${className ? ` ${className}` : ""}`}
 			data-turn-start={turnStart ? "" : undefined}
@@ -1341,6 +1380,12 @@ function Row({
 				</div>
 			)}
 		</div>
+	);
+	if (!canSwipeReply) return rowElement;
+	return (
+		<SwipeReplyRow onSwipeReply={handleSwipeReply} replyLabel={t("settings.quoteReply")}>
+			{rowElement}
+		</SwipeReplyRow>
 	);
 }
 
@@ -4874,197 +4919,199 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	} as const;
 
 	return (
-		<div
-			ref={resolveScroller}
-			className={`tr-root${compact === true ? " tr-root--compact" : ""}`}
-			// Anchor ownership: while following the tail the bottom pin is the only
-			// writer (see the `.tr-root[data-follow]` rule); up in history the
-			// browser's own scroll anchoring compensates for heights that change
-			// above the reader instead of the virtualizer doing it per row.
-			data-follow={followingUi ? "1" : undefined}
-			data-colorblind={colorBlind ? "true" : undefined}
-			{...layoutData}
-		>
-			{/* Top sticky user pill removed — ReplyGuide owns top navigation. */}
-			{entries.length === 0 &&
-				stream === null &&
-				!working &&
-				(emptySlot ?? <div className="tr-empty">{t("transcript.noActivityYet")}</div>)}
-			{/* Slim sentinel at the top of the list: paging trigger only.
-			 *  Spacing above the mounted window comes from the virtual
-			 *  spacer below — the scrollbar now reflects the FULL loaded
-			 *  history. */}
-			{/* Terminal paging state. The load-more affordances (rail control, top-edge
-			 *  hover) disappear once history is unreachable; this says why, instead of
-			 *  leaving the user staring at a transcript that silently stops growing. */}
-			{historyBlocked && (
-				<div className="tr-window-blocked" role="status">
-					{t("settings.olderHistoryUnavailable")}
-				</div>
-			)}
-			<div ref={sentinelRef} className="tr-window-top" aria-hidden="true" />
-			{loadingOlder && (
-				<div className="tr-window-loading" aria-hidden="true">
-					<span className="tr-window-loading-bar" />
-				</div>
-			)}
-			{topSpacerHeight > 0 && (
-				<div
-					className="tr-virtual-spacer tr-virtual-spacer--top"
-					style={{ height: topSpacerHeight }}
-					aria-hidden="true"
-				/>
-			)}
-			{windowRows.map((row, offset) => (
-				<div
-					key={row.key}
-					data-row-index={windowed.startIndex + offset}
-					data-entry-key={row.key}
-					data-entry-ts={row.kind === "entry" ? entries[row.entryIdx]?.timestamp : undefined}
-					data-enter={row.kind === "entry" && enteringKeys.has(row.key) ? "true" : undefined}
-					className="tr-vrow"
-					aria-hidden={row.kind === "entry" && folding && row.entryIdx < firstCompactionIdx ? true : undefined}
-				>
-					{renderRow(row)}
-				</div>
-			))}
-			{bottomSpacerHeight > 0 && (
-				<div
-					className="tr-virtual-spacer tr-virtual-spacer--bottom"
-					style={{ height: bottomSpacerHeight }}
-					aria-hidden="true"
-				/>
-			)}
-			{stream !== null && (
-				<Row kind="assistant" gutter={tailOwnsOrb ? (agentGutter ?? t("settings.agent")) : ""} rail={tailRail}>
-					<AssistantBody
-						message={stream}
-						results={results}
-						active={activeTools}
-						pending={!streamDone}
-						working
-						roundDuration={
-							// Ghost stream row: the round froze under the turn-start
-							// key; the stream-ts fallback keeps pre-anchor snapshots
-							// (reply-ts keys) readable.
-							roundDurations?.get(lastUserTs ?? Number.NaN) ?? roundDurations?.get(stream.timestamp)
-						}
-						host={host}
-						toolPolicy={toolPolicy}
-						showTokenUsage={showTokenUsage}
-						usageHere
-						smoothStreaming={smoothStreaming}
-						taskCardStyle={taskCardStyle}
-						thinkingLevel={thinkingLevel}
-						onPreviewImage={openPreview}
-						renderMcpApp={renderMcpApp}
+		<SwipeReplyDisabledContext.Provider value={compact === true}>
+			<div
+				ref={resolveScroller}
+				className={`tr-root${compact === true ? " tr-root--compact" : ""}`}
+				// Anchor ownership: while following the tail the bottom pin is the only
+				// writer (see the `.tr-root[data-follow]` rule); up in history the
+				// browser's own scroll anchoring compensates for heights that change
+				// above the reader instead of the virtualizer doing it per row.
+				data-follow={followingUi ? "1" : undefined}
+				data-colorblind={colorBlind ? "true" : undefined}
+				{...layoutData}
+			>
+				{/* Top sticky user pill removed — ReplyGuide owns top navigation. */}
+				{entries.length === 0 &&
+					stream === null &&
+					!working &&
+					(emptySlot ?? <div className="tr-empty">{t("transcript.noActivityYet")}</div>)}
+				{/* Slim sentinel at the top of the list: paging trigger only.
+				 *  Spacing above the mounted window comes from the virtual
+				 *  spacer below — the scrollbar now reflects the FULL loaded
+				 *  history. */}
+				{/* Terminal paging state. The load-more affordances (rail control, top-edge
+				 *  hover) disappear once history is unreachable; this says why, instead of
+				 *  leaving the user staring at a transcript that silently stops growing. */}
+				{historyBlocked && (
+					<div className="tr-window-blocked" role="status">
+						{t("settings.olderHistoryUnavailable")}
+					</div>
+				)}
+				<div ref={sentinelRef} className="tr-window-top" aria-hidden="true" />
+				{loadingOlder && (
+					<div className="tr-window-loading" aria-hidden="true">
+						<span className="tr-window-loading-bar" />
+					</div>
+				)}
+				{topSpacerHeight > 0 && (
+					<div
+						className="tr-virtual-spacer tr-virtual-spacer--top"
+						style={{ height: topSpacerHeight }}
+						aria-hidden="true"
 					/>
-				</Row>
-			)}
-			{tailTools.length > 0 && !toolPolicy.hidden && (
-				<Row
-					kind="assistant"
-					gutter={tailOwnsOrb && stream === null ? (agentGutter ?? t("settings.agent")) : ""}
-					rail={tailRail}
-				>
-					{tailTools.map(tool => (
-						<ToolCard
-							key={tool.toolCallId}
-							toolCallId={tool.toolCallId}
-							name={tool.toolName}
-							intent={tool.intent}
-							args={tool.args}
-							running
-							startedAt={tool.startedAt}
-							partialResult={tool.partialResult}
+				)}
+				{windowRows.map((row, offset) => (
+					<div
+						key={row.key}
+						data-row-index={windowed.startIndex + offset}
+						data-entry-key={row.key}
+						data-entry-ts={row.kind === "entry" ? entries[row.entryIdx]?.timestamp : undefined}
+						data-enter={row.kind === "entry" && enteringKeys.has(row.key) ? "true" : undefined}
+						className="tr-vrow"
+						aria-hidden={row.kind === "entry" && folding && row.entryIdx < firstCompactionIdx ? true : undefined}
+					>
+						{renderRow(row)}
+					</div>
+				))}
+				{bottomSpacerHeight > 0 && (
+					<div
+						className="tr-virtual-spacer tr-virtual-spacer--bottom"
+						style={{ height: bottomSpacerHeight }}
+						aria-hidden="true"
+					/>
+				)}
+				{stream !== null && (
+					<Row kind="assistant" gutter={tailOwnsOrb ? (agentGutter ?? t("settings.agent")) : ""} rail={tailRail}>
+						<AssistantBody
+							message={stream}
+							results={results}
+							active={activeTools}
+							pending={!streamDone}
+							working
+							roundDuration={
+								// Ghost stream row: the round froze under the turn-start
+								// key; the stream-ts fallback keeps pre-anchor snapshots
+								// (reply-ts keys) readable.
+								roundDurations?.get(lastUserTs ?? Number.NaN) ?? roundDurations?.get(stream.timestamp)
+							}
 							host={host}
+							toolPolicy={toolPolicy}
+							showTokenUsage={showTokenUsage}
+							usageHere
+							smoothStreaming={smoothStreaming}
 							taskCardStyle={taskCardStyle}
+							thinkingLevel={thinkingLevel}
 							onPreviewImage={openPreview}
 							renderMcpApp={renderMcpApp}
 						/>
-					))}
-				</Row>
-			)}
-			{/* The turn's live presence, at the very tail: it stands where the
-			 * next output will land and stays for the WHOLE turn — a bot's text
-			 * in the middle of a turn is not its end, and the engine may spend
-			 * minutes writing a file before the next step shows (OpenMausBot's
-			 * rule). One live timer per session: an in-message ticker would
-			 * duplicate it, so a streaming reply no longer carries one; each
-			 * COMPLETED round keeps its frozen total under its final message. */}
-			{working && lastUserTs !== undefined && (
-				<Row
-					kind="assistant"
-					gutter={tailOwnsOrb && stream === null ? (agentGutter ?? t("settings.agent")) : ""}
-					rail={tailRail}
-				>
-					<div className="tr-ghost-working">
-						<TailPresence
-							visible={working}
-							phrase={livePhraseFor({
-								working,
-								streaming: stream !== null,
-								approvals,
-								paused,
-								toolName: newestActiveTool?.toolName ?? null,
-								partialResult: newestActiveTool?.partialResult,
-							})}
-							seed={sessionKey ?? ""}
-							since={lastUserTs}
-							/* A quiet count only means "nothing is arriving": while a
-							 * tool or the stream is live, the turn is working and
-							 * `entries` simply has not been appended to. Reporting it
-							 * then is the bug that made a 5:55 tool run read as
-							 * 「暂无新输出」. */
-							quietMs={stream === null && newestActiveTool === undefined ? quietSince(entries) : undefined}
-							avatar={tailAvatar}
-							badge={tailBadge}
-							detail={tailDetail}
-						/>
-					</div>
-				</Row>
-			)}
-			{/* Back to bottom — sticky LAST child of .tr-root: its natural
+					</Row>
+				)}
+				{tailTools.length > 0 && !toolPolicy.hidden && (
+					<Row
+						kind="assistant"
+						gutter={tailOwnsOrb && stream === null ? (agentGutter ?? t("settings.agent")) : ""}
+						rail={tailRail}
+					>
+						{tailTools.map(tool => (
+							<ToolCard
+								key={tool.toolCallId}
+								toolCallId={tool.toolCallId}
+								name={tool.toolName}
+								intent={tool.intent}
+								args={tool.args}
+								running
+								startedAt={tool.startedAt}
+								partialResult={tool.partialResult}
+								host={host}
+								taskCardStyle={taskCardStyle}
+								onPreviewImage={openPreview}
+								renderMcpApp={renderMcpApp}
+							/>
+						))}
+					</Row>
+				)}
+				{/* The turn's live presence, at the very tail: it stands where the
+				 * next output will land and stays for the WHOLE turn — a bot's text
+				 * in the middle of a turn is not its end, and the engine may spend
+				 * minutes writing a file before the next step shows (OpenMausBot's
+				 * rule). One live timer per session: an in-message ticker would
+				 * duplicate it, so a streaming reply no longer carries one; each
+				 * COMPLETED round keeps its frozen total under its final message. */}
+				{working && lastUserTs !== undefined && (
+					<Row
+						kind="assistant"
+						gutter={tailOwnsOrb && stream === null ? (agentGutter ?? t("settings.agent")) : ""}
+						rail={tailRail}
+					>
+						<div className="tr-ghost-working">
+							<TailPresence
+								visible={working}
+								phrase={livePhraseFor({
+									working,
+									streaming: stream !== null,
+									approvals,
+									paused,
+									toolName: newestActiveTool?.toolName ?? null,
+									partialResult: newestActiveTool?.partialResult,
+								})}
+								seed={sessionKey ?? ""}
+								since={lastUserTs}
+								/* A quiet count only means "nothing is arriving": while a
+								 * tool or the stream is live, the turn is working and
+								 * `entries` simply has not been appended to. Reporting it
+								 * then is the bug that made a 5:55 tool run read as
+								 * 「暂无新输出」. */
+								quietMs={stream === null && newestActiveTool === undefined ? quietSince(entries) : undefined}
+								avatar={tailAvatar}
+								badge={tailBadge}
+								detail={tailDetail}
+							/>
+						</div>
+					</Row>
+				)}
+				{/* Back to bottom — sticky LAST child of .tr-root: its natural
 			    position is the content tail, so while the tail is below the
 			    viewport the sticky constraint pins the button to the pane
 			    bottom; near the tail it settles into flow. Visibility needs
 			    BOTH the released intent AND live geometry (scrolledAway):
 			    intent alone lingers after fold collapses shrink the content
 			    below the viewport. */}
-			{shouldShowBackToBottom(followingUi, entries.length, scrolledAway) && (
-				<button
-					ref={registerComposerInsetReader}
-					type="button"
-					className="tr-back-bottom"
-					style={
-						registerComposerInsetReader
-							? {
-									bottom:
-										"calc(24px + var(--chat-composer-inset, 0px) + var(--chat-floating-panel-clearance, 0px))",
-								}
-							: undefined
-					}
-					onClick={backToBottom}
-					aria-label={t("transcript.backBottom")}
-					title={t("transcript.backBottom")}
-				>
-					<ArrowDown size={15} strokeWidth={2.2} />
-				</button>
-			)}
-			{/* The pre-stream thinking state is carried by the input-above
+				{shouldShowBackToBottom(followingUi, entries.length, scrolledAway) && (
+					<button
+						ref={registerComposerInsetReader}
+						type="button"
+						className="tr-back-bottom"
+						style={
+							registerComposerInsetReader
+								? {
+										bottom:
+											"calc(24px + var(--chat-composer-inset, 0px) + var(--chat-floating-panel-clearance, 0px))",
+									}
+								: undefined
+						}
+						onClick={backToBottom}
+						aria-label={t("transcript.backBottom")}
+						title={t("transcript.backBottom")}
+					>
+						<ArrowDown size={15} strokeWidth={2.2} />
+					</button>
+				)}
+				{/* The pre-stream thinking state is carried by the input-above
 			    status bar (orb + text) — a transcript row with its own gutter
 			    orb + 思考中 duplicated it (user: 俩 orbs and thinking). */}
-			<ImageLightbox
-				items={previewImg?.items ?? []}
-				index={previewImg?.index ?? null}
-				originRect={previewImg?.originRect ?? null}
-				originEl={previewImg?.originEl ?? null}
-				stageName={sharedSurfaceTransitionAllowed() ? "transcript-image" : undefined}
-				onClose={closePreview}
-				onIndexChange={i => setPreviewImg(prev => (prev ? { ...prev, index: i } : prev))}
-				onEdit={onEditImage ? editFromPreview : undefined}
-			/>
-			<QuoteHighlightLayer rootRef={rootRef} marks={quoteMarks} />
-		</div>
+				<ImageLightbox
+					items={previewImg?.items ?? []}
+					index={previewImg?.index ?? null}
+					originRect={previewImg?.originRect ?? null}
+					originEl={previewImg?.originEl ?? null}
+					stageName={sharedSurfaceTransitionAllowed() ? "transcript-image" : undefined}
+					onClose={closePreview}
+					onIndexChange={i => setPreviewImg(prev => (prev ? { ...prev, index: i } : prev))}
+					onEdit={onEditImage ? editFromPreview : undefined}
+				/>
+				<QuoteHighlightLayer rootRef={rootRef} marks={quoteMarks} />
+			</div>
+		</SwipeReplyDisabledContext.Provider>
 	);
 });

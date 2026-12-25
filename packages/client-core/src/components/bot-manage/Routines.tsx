@@ -8,7 +8,9 @@
  * client-core lets desktop and peer sheets render one implementation without
  * reverse-layer imports.
  */
+import { ChevronDown, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { useId, useState } from "react";
 import { t } from "../../i18n/index.js";
 
 /** One routine as these surfaces show it. */
@@ -17,6 +19,8 @@ export interface RoutineView {
 	name: string;
 	enabled: boolean;
 	nextRunAt?: number;
+	lastRunAt?: number;
+	lastStatus?: string;
 }
 
 /**
@@ -46,7 +50,7 @@ export function routinesFor(tasks: readonly Record<string, unknown>[], ownerIds:
 	for (const task of tasks) {
 		const botId = ownerOf(task);
 		if (!botId || !owners.has(botId)) continue;
-		const state = (task.state ?? {}) as { nextRunAt?: unknown };
+		const state = (task.state ?? {}) as { nextRunAt?: unknown; lastRunAt?: unknown; lastStatus?: unknown };
 		const id = typeof task.id === "string" ? task.id : "";
 		const rawName = typeof task.name === "string" ? task.name : "";
 		routines.push({
@@ -54,6 +58,8 @@ export function routinesFor(tasks: readonly Record<string, unknown>[], ownerIds:
 			name: rawName || id,
 			enabled: task.enabled !== false,
 			nextRunAt: typeof state.nextRunAt === "number" ? state.nextRunAt : undefined,
+			lastRunAt: typeof state.lastRunAt === "number" ? state.lastRunAt : undefined,
+			lastStatus: typeof state.lastStatus === "string" ? state.lastStatus : undefined,
 		});
 	}
 	return routines;
@@ -169,6 +175,84 @@ export function RoutineList({
 					</div>
 				))}
 			</div>
+		</div>
+	);
+}
+
+/** Collapsible scheduled-tasks header + expandable RoutineList for the Bot Hub. */
+export function CollapsibleRoutinesSummary({
+	routines,
+	loading = false,
+	failed = false,
+	defaultExpanded = false,
+	busy = false,
+	onToggle,
+	onRunNow,
+	onNew,
+	onOpenAll,
+}: {
+	routines: readonly RoutineView[];
+	loading?: boolean;
+	failed?: boolean;
+	defaultExpanded?: boolean;
+	busy?: boolean;
+	onToggle?(routine: RoutineView, enabled: boolean): void;
+	onRunNow?(routine: RoutineView): void;
+	onNew?(): void;
+	onOpenAll?(): void;
+}): ReactNode {
+	const [expanded, setExpanded] = useState(defaultExpanded);
+	const bodyId = useId();
+	const count = routines.length;
+	const summaryLabel = loading
+		? t("agents.botsMemoryLoading")
+		: failed
+			? t("agents.botsLoadFailed")
+			: count === 0
+				? t("agents.botHubScheduledEmpty")
+				: count === 1
+					? t("agents.botHubScheduledCountOne")
+					: t("agents.botHubScheduledCount", { count });
+
+	return (
+		<div className="bm-hub-routines-block" data-bot-hub-routines="">
+			<button
+				type="button"
+				className="bm-hub-routines-toggle"
+				data-bot-hub-routines-toggle=""
+				aria-expanded={expanded}
+				aria-controls={bodyId}
+				aria-label={expanded ? t("agents.botHubScheduledCollapse") : t("agents.botHubScheduledExpand")}
+				onClick={() => setExpanded(prev => !prev)}
+			>
+				<span>{summaryLabel}</span>
+				<ChevronDown size={16} aria-hidden className="bm-hub-routines-chev" />
+			</button>
+			{expanded ? (
+				<div id={bodyId} className="bm-hub-routines-card bm-page" data-bot-hub-routines-body="">
+					<RoutineList
+						routines={routines}
+						emptyHint={failed ? t("agents.botsLoadFailed") : t("agents.botRoutinesEmpty")}
+						busy={busy}
+						onNew={onNew}
+						onToggle={onToggle}
+						onRunNow={onRunNow}
+					/>
+					{onOpenAll ? (
+						<div className="bm-hub-routines-footer">
+							<button
+								type="button"
+								className="bm-hub-link-btn"
+								data-bot-hub-routines-manage=""
+								onClick={onOpenAll}
+							>
+								<span>{t("agents.botHubManageRoutines")}</span>
+								<ChevronRight size={14} aria-hidden />
+							</button>
+						</div>
+					) : null}
+				</div>
+			) : null}
 		</div>
 	);
 }

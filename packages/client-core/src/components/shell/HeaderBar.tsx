@@ -4,9 +4,11 @@ import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import {
 	ArrowLeft,
 	AudioLines,
+	Bot,
 	CalendarClock,
 	CircleUser,
 	FolderGit2,
+	GitCompareArrows,
 	LayoutDashboard,
 	LogOut,
 	MessageSquare,
@@ -18,6 +20,7 @@ import {
 	Search,
 	Settings,
 	SquarePen,
+	Wrench,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -59,7 +62,17 @@ export function deleteLaneIdentity(
 }
 
 /** Peer side panels reachable from the header nav. */
-export type PeerPanel = "board" | "scheduled" | "files" | "marketplace" | "dock" | "voice" | "settings";
+export type PeerPanel =
+	| "board"
+	| "scheduled"
+	| "files"
+	| "changes"
+	| "utilities"
+	| "agents"
+	| "marketplace"
+	| "dock"
+	| "voice"
+	| "settings";
 
 export interface HeaderBarProps {
 	client: SessionClient;
@@ -70,6 +83,8 @@ export interface HeaderBarProps {
 	onBack?(): void;
 	/** Currently open peer panel; null = transcript. */
 	activePanel: PeerPanel | null;
+	/** Currently open mobile right-split/sheet inspector tab (files or changes). */
+	activeInspectorTab?: "files" | "changes" | null;
 	onSelectPanel(panel: PeerPanel | null): void;
 	/** Current connection link (highlighted in the switcher). */
 	currentLink: string;
@@ -165,13 +180,31 @@ const SETTINGS_ENTRY: { panel: PeerPanel; icon: ReactNode; title: TranslationKey
 	title: "settings.settings",
 };
 
+const CHANGES_ENTRY: { panel: PeerPanel; icon: ReactNode; title: TranslationKey } = {
+	panel: "changes",
+	icon: <GitCompareArrows size={14} />,
+	title: "shell.inspectorChanges",
+};
+
+const AGENTS_ENTRY: { panel: PeerPanel; icon: ReactNode; title: TranslationKey } = {
+	panel: "agents",
+	icon: <Bot size={14} />,
+	title: "shell.panelAgents",
+};
+
+const UTILITIES_ENTRY: { panel: PeerPanel; icon: ReactNode; title: TranslationKey } = {
+	panel: "utilities",
+	icon: <Wrench size={14} />,
+	title: "shell.panelUtilities",
+};
+
 /** Narrow menu = content panels + settings: on a phone it is the only door.
  * Grouped by intent (session context / extensions / preferences) so the
  * mobile menu reads as a small navigation surface, not a flat icon dump. The
  * separators carry the grouping — no redundant section labels. */
 const PANEL_MENU_GROUPS: ReadonlyArray<ReadonlyArray<{ panel: PeerPanel; icon: ReactNode; title: TranslationKey }>> = [
-	[PANEL_BUTTONS[0]!, PANEL_BUTTONS[1]!, PANEL_BUTTONS[2]!, PANEL_BUTTONS[4]!],
-	[PANEL_BUTTONS[3]!, PANEL_BUTTONS[5]!],
+	[PANEL_BUTTONS[0]!, PANEL_BUTTONS[1]!, PANEL_BUTTONS[2]!, CHANGES_ENTRY, AGENTS_ENTRY, PANEL_BUTTONS[4]!],
+	[UTILITIES_ENTRY, PANEL_BUTTONS[3]!, PANEL_BUTTONS[5]!],
 	[SETTINGS_ENTRY],
 ];
 
@@ -182,6 +215,7 @@ export function HeaderBar({
 	onLeave,
 	onBack,
 	activePanel,
+	activeInspectorTab = null,
 	onSelectPanel,
 	currentLink,
 	onSwitchTo,
@@ -616,7 +650,13 @@ export function HeaderBar({
 		const host = (globalThis as { MusePiCompatHost?: { getForSlot(slot: string): unknown[] } }).MusePiCompatHost;
 		const hasSlot = (slot: string): boolean => (host?.getForSlot(slot) ?? []).length > 0;
 		return PANEL_MENU_GROUPS.map(group =>
-			group.filter(entry => (entry.panel === "dock" ? hasSlot("panel.tab.dock") : true)),
+			group.filter(entry => {
+				if (entry.panel === "dock") return hasSlot("panel.tab.dock");
+				if (!mobile && (entry.panel === "changes" || entry.panel === "agents" || entry.panel === "utilities")) {
+					return false;
+				}
+				return true;
+			}),
 		).filter(group => group.length > 0);
 	};
 
@@ -686,6 +726,25 @@ export function HeaderBar({
 						readOnly={readOnly}
 						onOpenSessions={canSwitch ? openSessionList : undefined}
 						sessionsOpen={sheetOpen || nativeSheetOpen}
+						bot={
+							manageBot
+								? {
+										id: manageBot.id,
+										name: manageBot.name,
+										avatar: manageBot.avatar,
+										color: manageBot.color,
+										online: phase === "live",
+									}
+								: null
+						}
+						onOpenBotManage={
+							manageBot
+								? () => {
+										setSheetOpen(false);
+										setManageOpen(true);
+									}
+								: undefined
+						}
 					/>
 				) : canSwitch ? (
 					<button
@@ -764,7 +823,7 @@ export function HeaderBar({
 							<button
 								ref={panelMenu.anchorRef}
 								type="button"
-								className={iconClass(activePanel !== null)}
+								className={iconClass(activePanel !== null || activeInspectorTab !== null)}
 								onClick={() => setPanelMenuOpen(open => !open)}
 								title={t("general.panels")}
 								aria-haspopup="menu"
@@ -784,22 +843,26 @@ export function HeaderBar({
 													: "sh-panel-menu-group"
 											}
 										>
-											{group.map(({ panel, icon, title }) => (
-												<button
-													key={panel}
-													type="button"
-													role="menuitem"
-													className={
-														activePanel === panel
-															? "sh-switcher-item sh-panel-menu-item sh-switcher-item--cur"
-															: "sh-switcher-item sh-panel-menu-item"
-													}
-													onClick={() => togglePanel(panel)}
-												>
-													{icon}
-													<span>{t(title)}</span>
-												</button>
-											))}
+											{group.map(({ panel, icon, title }) => {
+												const current = activePanel === panel || activeInspectorTab === panel;
+												return (
+													<button
+														key={panel}
+														type="button"
+														role="menuitem"
+														data-panel-menu-id={panel}
+														className={
+															current
+																? "sh-switcher-item sh-panel-menu-item sh-switcher-item--cur"
+																: "sh-switcher-item sh-panel-menu-item"
+														}
+														onClick={() => togglePanel(panel)}
+													>
+														{icon}
+														<span>{t(title)}</span>
+													</button>
+												);
+											})}
 										</div>
 									))}
 								</div>,

@@ -40,6 +40,11 @@ export const shell = {
 	"shell.expandSidebar": "展开侧栏",
 	"shell.noProject": "未选项目",
 	"shell.close": "关闭",
+	"shell.inspectorFiles": "文件",
+	"shell.inspectorChanges": "变更",
+	"shell.closeInspector": "关闭预览栏",
+	"shell.panelUtilities": "终端 · 笔记 · MCP",
+	"shell.panelAgents": "代理",
 
 	// ── Header bar ────────────────────────────────────────────────────────────
 	"shell.readOnly": "只读",

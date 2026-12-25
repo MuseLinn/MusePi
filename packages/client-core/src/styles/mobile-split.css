@@ -695,10 +695,10 @@
 	background: color-mix(in oklab, var(--accent) 14%, var(--bg-raised));
 }
 
-/* ── Split Detail Pane ───────────────────────────────────────────────────── */
+/* ── Split Detail Pane & Right Split Inspector ───────────────────────────── */
 
 .ms-detail {
-	flex: 1 1 auto;
+	flex: 1 1 0;
 	min-width: 0;
 	height: 100%;
 	display: grid;
@@ -706,6 +706,11 @@
 	grid-template-columns: minmax(0, 1fr);
 	position: relative;
 	overflow: hidden;
+}
+
+.sh-app--split[data-inspector-open="true"] .ms-detail {
+	flex: 1 1 46%;
+	min-width: 280px;
 }
 
 .ms-detail-topbar {
@@ -769,9 +774,198 @@
 	color: var(--fg-faint);
 }
 
-/* ── Devices / Hosts Sheet (bottom sheet on phone, centred modal on tablet) ─ */
+/* ── Mobile Right Split Inspector (foldable/tablet) & Slide-Over (phone) ── */
 
-.ds-backdrop {
+.mi-pane {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	background: var(--bg);
+	overflow: hidden;
+}
+
+.mi-pane--split {
+	flex: 0 1 54%;
+	min-width: 320px;
+	max-width: 58%;
+	height: 100%;
+	border-left: 1px solid var(--border);
+	background: color-mix(in oklab, var(--bg-inset) 50%, var(--bg) 50%);
+	animation: mi-split-in 220ms var(--spring-liquid, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.mi-pane--sheet {
+	position: fixed;
+	inset: 0;
+	z-index: 1800;
+	padding-bottom: calc(var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px));
+	animation: mi-sheet-in 240ms var(--spring-liquid, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.mi-header {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: calc(10px + var(--safe-top, 0px)) 12px 10px;
+	border-bottom: 1px solid var(--border);
+	background: color-mix(in oklab, var(--bg-raised) 76%, var(--bg) 24%);
+}
+
+.mi-header-left {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.mi-icon-btn {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
+	background: var(--bg-raised);
+	color: var(--fg-muted);
+	cursor: pointer;
+	transition:
+		background 140ms var(--spring-snappy, ease),
+		color 140ms var(--spring-snappy, ease),
+		border-color 140ms var(--spring-snappy, ease),
+		transform 120ms var(--spring-snappy, ease);
+}
+
+.mi-icon-btn:hover {
+	background: var(--bg-overlay);
+	border-color: var(--border-strong);
+	color: var(--fg);
+}
+
+.mi-icon-btn:active {
+	transform: scale(0.94);
+}
+
+.mi-icon-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.mi-title-group {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.mi-title {
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.25;
+	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mi-subtitle {
+	font-size: 11.5px;
+	line-height: 1.25;
+	color: var(--fg-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mi-tab-switch {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-full);
+	background: var(--bg-inset);
+}
+
+.mi-tab-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-height: 30px;
+	padding: 0 10px;
+	border: none;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--fg-muted);
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background 140ms ease,
+		color 140ms ease;
+}
+
+.mi-tab-btn:hover {
+	color: var(--fg);
+}
+
+.mi-tab-btn--active {
+	background: var(--bg-raised);
+	color: var(--fg);
+	box-shadow: 0 1px 2px oklch(0 0 0 / 16%);
+}
+
+.mi-tab-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 1px;
+}
+
+.mi-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+}
+
+.mi-body > .sh-wspanel {
+	flex: 1 1 auto;
+	min-height: 0;
+	height: 100%;
+}
+
+@keyframes mi-split-in {
+	from {
+		opacity: 0;
+		transform: translateX(16px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes mi-sheet-in {
+	from {
+		opacity: 0;
+		transform: translateX(24px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* ── Adaptive Modal Sheet (bottom sheet on phone, centred card on tablet) ── */
+
+.ams-backdrop {
 	position: fixed;
 	inset: 0;
 	z-index: 2000;
@@ -782,16 +976,16 @@
 	background: color-mix(in oklab, oklch(0 0 0) 56%, transparent);
 	backdrop-filter: blur(8px);
 	-webkit-backdrop-filter: blur(8px);
-	animation: ds-backdrop-in 160ms ease-out both;
+	animation: ams-backdrop-in 160ms ease-out both;
 }
 
-.ds-backdrop--closing {
-	animation: ds-backdrop-out 160ms ease-in both;
+.ams-backdrop--closing {
+	animation: ams-backdrop-out 160ms ease-in both;
 }
 
-.ds-sheet {
+.ams-sheet {
 	width: 100%;
-	max-width: 480px;
+	max-width: 520px;
 	max-height: calc(100dvh - 32px - var(--mp-keyboard-inset, 0px));
 	display: flex;
 	flex-direction: column;
@@ -802,26 +996,38 @@
 		0 24px 64px oklch(0 0 0 / 38%),
 		inset 0 1px 0 oklch(1 0 0 / 8%);
 	overflow: hidden;
-	animation: ds-sheet-in 260ms var(--spring-liquid, cubic-bezier(0.22, 1, 0.36, 1)) both;
+	animation: ams-sheet-in 260ms var(--spring-liquid, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
-.ds-sheet--closing {
-	animation: ds-sheet-out 180ms ease-in both;
+.ams-sheet--sm {
+	max-width: 480px;
+}
+
+.ams-sheet--md {
+	max-width: 560px;
+}
+
+.ams-sheet--lg {
+	max-width: 640px;
+}
+
+.ams-sheet--closing {
+	animation: ams-sheet-out 180ms ease-in both;
 }
 
 @media (min-width: 600px) {
-	.ds-backdrop {
+	.ams-backdrop {
 		align-items: center;
 		padding: 24px;
 	}
 
-	.ds-sheet {
+	.ams-sheet {
 		border-radius: var(--radius-2xl);
-		max-height: min(640px, calc(100dvh - 48px));
+		max-height: min(680px, calc(100dvh - 48px));
 	}
 }
 
-.ds-grabber {
+.ams-grabber {
 	flex: none;
 	width: 36px;
 	height: 4px;
@@ -830,32 +1036,71 @@
 	background: var(--border-strong);
 }
 
-.ds-header {
+.ams-header {
 	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 4px 14px 10px 18px;
+}
+
+.ams-header--center {
 	display: grid;
 	grid-template-columns: 40px 1fr 40px;
-	align-items: center;
 	padding: 4px 14px 10px;
 }
 
-.ds-title {
+.ams-header--center .ams-title-wrap {
 	grid-column: 2;
-	margin: 0;
 	text-align: center;
-	font-size: 16px;
-	font-weight: 600;
-	color: var(--fg);
-	letter-spacing: -0.01em;
 }
 
-.ds-close {
+.ams-header--center .ams-header-actions {
 	grid-column: 3;
+	justify-self: end;
+}
+
+.ams-title-wrap {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.ams-title {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--fg);
+	letter-spacing: -0.01em;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ams-subtitle {
+	margin: 2px 0 0;
+	font-size: 12px;
+	line-height: 1.3;
+	color: var(--fg-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ams-header-actions {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ams-close {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	width: 36px;
 	height: 36px;
-	justify-self: end;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-full);
 	background: color-mix(in oklab, var(--bg-overlay) 70%, transparent);
@@ -867,19 +1112,40 @@
 		transform 120ms ease;
 }
 
-.ds-close:hover {
+.ams-close:hover {
 	background: var(--bg-overlay);
 	color: var(--fg);
 }
 
-.ds-close:active {
+.ams-close:active {
 	transform: scale(0.94);
 }
 
-.ds-close:focus-visible {
+.ams-close:focus-visible {
 	outline: 2px solid var(--ring);
 	outline-offset: 2px;
 }
+
+.ams-subheader {
+	flex: none;
+}
+
+.ams-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior-y: contain;
+	display: flex;
+	flex-direction: column;
+}
+
+.ams-body > .sh-wspanel,
+.ams-body > .sh-panel-body {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+/* ── DevicesSheet content inside AdaptiveModalSheet ──────────────────────── */
 
 .ds-search-wrap {
 	flex: none;
@@ -919,8 +1185,6 @@
 .ds-body {
 	flex: 1 1 auto;
 	min-height: 0;
-	overflow-y: auto;
-	overscroll-behavior-y: contain;
 	padding: 0 14px 16px;
 	display: flex;
 	flex-direction: column;
@@ -1061,7 +1325,7 @@
 	color: var(--fg-faint);
 }
 
-@keyframes ds-backdrop-in {
+@keyframes ams-backdrop-in {
 	from {
 		opacity: 0;
 	}
@@ -1070,7 +1334,7 @@
 	}
 }
 
-@keyframes ds-backdrop-out {
+@keyframes ams-backdrop-out {
 	from {
 		opacity: 1;
 	}
@@ -1079,7 +1343,7 @@
 	}
 }
 
-@keyframes ds-sheet-in {
+@keyframes ams-sheet-in {
 	from {
 		opacity: 0;
 		transform: translateY(16px) scale(0.98);
@@ -1090,7 +1354,7 @@
 	}
 }
 
-@keyframes ds-sheet-out {
+@keyframes ams-sheet-out {
 	from {
 		opacity: 1;
 		transform: none;
@@ -1114,9 +1378,13 @@
 	.ms-search-toggle,
 	.ms-sidebar-toggle,
 	.sh-welcome-pill,
-	.ds-backdrop,
-	.ds-sheet,
-	.ds-close,
+	.mi-pane--split,
+	.mi-pane--sheet,
+	.mi-icon-btn,
+	.mi-tab-btn,
+	.ams-backdrop,
+	.ams-sheet,
+	.ams-close,
 	.ds-row {
 		animation: none !important;
 		transition: none !important;
@@ -1133,9 +1401,13 @@
 :root.gui-motion-off .ms-search-toggle,
 :root.gui-motion-off .ms-sidebar-toggle,
 :root.gui-motion-off .sh-welcome-pill,
-:root.gui-motion-off .ds-backdrop,
-:root.gui-motion-off .ds-sheet,
-:root.gui-motion-off .ds-close,
+:root.gui-motion-off .mi-pane--split,
+:root.gui-motion-off .mi-pane--sheet,
+:root.gui-motion-off .mi-icon-btn,
+:root.gui-motion-off .mi-tab-btn,
+:root.gui-motion-off .ams-backdrop,
+:root.gui-motion-off .ams-sheet,
+:root.gui-motion-off .ams-close,
 :root.gui-motion-off .ds-row {
 	animation: none !important;
 	transition: none !important;

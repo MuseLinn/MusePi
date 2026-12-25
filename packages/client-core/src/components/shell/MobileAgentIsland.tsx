@@ -8,11 +8,13 @@ import { useAgentIdentity } from "../../lib/agent-identity";
 import { ADVISOR_AGENT_ROLE, DEFAULT_AGENT_ROLE } from "../../lib/agent-role";
 import type { AgentSignals } from "../../lib/agent-signals";
 import { useBackLayer } from "../../lib/back-stack";
+import { isPhotoAvatar, useBotPhoto } from "../../lib/bot-photo";
 import type { SessionClient } from "../../lib/client";
 import { useIslandNotice } from "../../lib/island-notice";
 import type { RpcClient } from "../../lib/rpc";
 import type { GuiSessionState } from "../../lib/session-store";
 import { usePeerSelector } from "../../lib/use-peer";
+import "../../styles/bot-manage-hub.css";
 
 /**
  * The conversation's agent island on the phone header.
@@ -27,12 +29,18 @@ import { usePeerSelector } from "../../lib/use-peer";
  * transcript, never straddling a crease — the panel is full-width below
  * the header, so a hinge can only ever cut its backdrop, not its rows).
  *
- * The name line carries the SESSION title when there is one: the desktop
- * island can show the agent's name because session tabs carry the titles,
- * and a phone has no tabs — the capsule is the only place the conversation
- * names itself. The agent's role rides beside it as a tag, exactly like the
- * desktop pill.
+ * When a bot session is active and `onOpenBotManage` is supplied, tapping
+ * the floating avatar island opens the Bot Hub directly while keeping any
+ * live approval/tool pods reachable via the trailing pod indicator.
  */
+
+export interface MobileAgentIslandBot {
+	id: string;
+	name: string;
+	avatar?: string;
+	color?: string;
+	online?: boolean;
+}
 
 // The peer snapshot does not carry the desktop store's memoryActivity yet
 // (the daemon-side event exists on the desktop transport only). The notice
@@ -53,6 +61,8 @@ export function MobileAgentIsland({
 	readOnly = false,
 	onOpenSessions,
 	sessionsOpen = false,
+	bot = null,
+	onOpenBotManage,
 }: {
 	client: SessionClient;
 	sessionId: string | null;
@@ -62,6 +72,10 @@ export function MobileAgentIsland({
 	/** Session switcher, rendered as the island capsule's trailing segment. */
 	onOpenSessions?(): void;
 	sessionsOpen?: boolean;
+	/** Active bot identity when the focused session belongs to a bot. */
+	bot?: MobileAgentIslandBot | null;
+	/** Direct Bot Hub trigger when a bot session is active. */
+	onOpenBotManage?(): void;
 }): ReactNode {
 	const headerId = usePeerSelector(client, s => s.header?.id ?? null);
 	const working = usePeerSelector(client, s => s.working);
@@ -109,6 +123,7 @@ export function MobileAgentIsland({
 		signals,
 	);
 	const { notice, post } = useIslandNotice();
+	const botPhoto = useBotPhoto(rpc, bot?.id ?? null, Boolean(bot && isPhotoAvatar(bot.avatar)));
 
 	// Memory notices, same posting rule as ChatView: a new seq posts once,
 	// the hook's own timer owns the display window. Inert while the peer
@@ -175,40 +190,75 @@ export function MobileAgentIsland({
 		return out;
 	}, [approvalRequest, uiRequest, firstTool, identity.status.label]);
 
-	const displayName = sessionTitle.trim() || identity.displayName;
+	const botHubActive = Boolean(bot && onOpenBotManage);
+	const botName = bot?.name.trim() || "";
+	const displayName = (botHubActive ? botName : "") || sessionTitle.trim() || identity.displayName;
+	const botOnline = bot?.online !== false;
+	const botTint = bot?.color?.trim() || undefined;
+	const botInitial = [...displayName][0] ?? "?";
 	const showDeck = expanded && pods.length > 0;
 	// The back layer exists only while the deck it closes is actually on
 	// screen: registering on `expanded` alone would swallow the Android
 	// back press after an idle tap that rendered nothing.
 	useBackLayer(66, showDeck, closeDeck);
 
+	const handleMainClick = (): void => {
+		if (botHubActive && onOpenBotManage) {
+			setExpanded(false);
+			onOpenBotManage();
+			return;
+		}
+		setExpanded(open => !open);
+	};
+
 	return (
-		<span className="sh-mobile-island">
+		<span className="sh-mobile-island" data-bot-island={botHubActive && bot ? bot.id : undefined}>
 			<span
-				className={`gui-agent-island gui-agent-island--compact${identity.status.key === "working" ? " gui-agent-island--working" : ""}`}
+				className={`gui-agent-island gui-agent-island--compact${botHubActive ? " gui-agent-island--bot" : ""}${identity.status.key === "working" ? " gui-agent-island--working" : ""}`}
 				data-agent-status={identity.status.key}
 				data-agent-role={identity.role.id}
 				data-notice={notice ? notice.kind : undefined}
 			>
 				<button
 					type="button"
-					className="gui-agent-island-main"
-					aria-expanded={showDeck}
-					aria-label={`${displayName} — ${identity.status.label}`}
-					onClick={() => setExpanded(open => !open)}
+					className={`gui-agent-island-main${botHubActive ? " bm-island-main" : ""}`}
+					data-bot-island-trigger={botHubActive ? "" : undefined}
+					aria-expanded={botHubActive ? undefined : showDeck}
+					aria-label={
+						botHubActive
+							? `${displayName} — ${botOnline ? t("agents.botHubOnline") : t("agents.botHubOffline")} — ${t("agents.botHubOpenAction")}`
+							: `${displayName} — ${identity.status.label}`
+					}
+					onClick={handleMainClick}
 				>
-					<span className="gui-agent-island-avatar">
-						<AgentAvatar
-							state={identity.orb}
-							size={28}
-							signals={signals}
-							seed={sessionId ?? headerId ?? "mobile"}
-						/>
-					</span>
+					{botHubActive ? (
+						<span className="bm-island-avatar-wrap" aria-hidden="true">
+							{botPhoto ? (
+								<img src={botPhoto} alt="" className="bm-island-avatar-img" />
+							) : (
+								<span className="bm-island-avatar-disc" style={botTint ? { background: botTint } : undefined}>
+									{botInitial}
+								</span>
+							)}
+							<span
+								className={`bm-island-online-dot${botOnline ? "" : " bm-island-online-dot--offline"}`}
+								data-bot-online={botOnline ? "true" : "false"}
+							/>
+						</span>
+					) : (
+						<span className="gui-agent-island-avatar">
+							<AgentAvatar
+								state={identity.orb}
+								size={28}
+								signals={signals}
+								seed={sessionId ?? headerId ?? "mobile"}
+							/>
+						</span>
+					)}
 					<span className="gui-agent-island-copy">
 						<span className="gui-agent-island-line">
 							<span className="gui-agent-island-name">{displayName}</span>
-							{identity.roleLabel !== displayName && (
+							{!botHubActive && identity.roleLabel !== displayName && (
 								<span className="gui-agent-role-tag">{identity.roleLabel}</span>
 							)}
 						</span>
@@ -236,17 +286,35 @@ export function MobileAgentIsland({
 							) : (
 								<>
 									<span className="gui-agent-island-dot" aria-hidden="true" />
-									<span className="gui-agent-island-status">{identity.status.label}</span>
+									<span className="gui-agent-island-status">
+										{botHubActive
+											? botOnline
+												? t("agents.botHubOnline")
+												: t("agents.botHubOffline")
+											: identity.status.label}
+									</span>
 								</>
 							)}
 						</span>
 					</span>
-					{!expanded && waitingApproval && (
+					{!botHubActive && !expanded && waitingApproval && (
 						<span className="gui-agent-island-badge" aria-hidden="true">
 							1
 						</span>
 					)}
 				</button>
+				{botHubActive && pods.length > 0 && (
+					<button
+						type="button"
+						className="bm-island-pods-btn"
+						data-bot-island-pods=""
+						aria-label={t("agents.botHubActivePods")}
+						aria-expanded={showDeck}
+						onClick={() => setExpanded(open => !open)}
+					>
+						<span>{pods.length}</span>
+					</button>
+				)}
 				{onOpenSessions && (
 					<button
 						type="button"

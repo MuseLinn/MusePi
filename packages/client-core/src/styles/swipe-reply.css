@@ -1,0 +1,148 @@
+/*
+ * MusePi Message Swipe-to-Reply — horizontal touch gesture row wrapper.
+ *
+ * Driven purely by CSS custom properties (`--swipe-progress: 0..1`,
+ * `--swipe-px`) and GPU `transform: translate3d(...)` — zero background rAF
+ * loops, zero idle compositor layers (at rest `.sr-content` keeps
+ * `transform: none` and `will-change: auto`). Every color derives from MusePi
+ * semantic tokens in `tokens.css` and every radius uses `var(--radius-*)`.
+ */
+
+.sr-row {
+	position: relative;
+}
+
+.sr-rail {
+	position: absolute;
+	inset-block: 0;
+	left: 8px;
+	display: flex;
+	align-items: center;
+	pointer-events: none;
+	user-select: none;
+	z-index: 0;
+}
+
+.sr-pill {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--bg-raised) 90%, var(--fg) 6%);
+	color: var(--fg-muted);
+	box-shadow: 0 2px 8px color-mix(in oklab, var(--bg-inset) 50%, transparent);
+	opacity: clamp(0, calc(var(--swipe-progress, 0) * 1.18), 1);
+	transform: translate3d(calc(var(--swipe-progress, 0) * 4px), 0, 0)
+		scale(calc(0.58 + var(--swipe-progress, 0) * 0.42));
+}
+
+.sr-pill-icon {
+	display: block;
+	flex: none;
+}
+
+.sr-content {
+	position: relative;
+	z-index: 1;
+	transform: none;
+	will-change: auto;
+}
+
+.sr-row[data-dragging="true"] .sr-content {
+	transform: translate3d(var(--swipe-px, 0px), 0, 0);
+	transition: none;
+	will-change: transform;
+}
+
+.sr-row[data-dragging="true"] .sr-pill {
+	transition:
+		background-color 140ms ease-out,
+		color 140ms ease-out,
+		border-color 140ms ease-out,
+		box-shadow 140ms ease-out;
+}
+
+.sr-row[data-dragging="false"] .sr-content {
+	transition: transform 280ms var(--spring);
+}
+
+.sr-row[data-dragging="false"] .sr-pill {
+	transition:
+		transform 240ms var(--spring),
+		opacity 180ms ease-out,
+		background-color 140ms ease-out,
+		color 140ms ease-out,
+		border-color 140ms ease-out,
+		box-shadow 140ms ease-out;
+}
+
+.sr-row[data-armed="true"] .sr-pill {
+	background: var(--accent);
+	color: var(--accent-fg);
+	border-color: color-mix(in oklab, var(--accent) 82%, var(--fg));
+	transform: translate3d(6px, 0, 0) scale(1.08);
+	box-shadow:
+		0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent),
+		0 4px 12px color-mix(in oklab, var(--accent) 34%, transparent);
+}
+
+/* Light scheme contrast tuning for bright paper surfaces. */
+[data-theme="light"] .sr-pill,
+[data-color-scheme="light"] .sr-pill {
+	background: color-mix(in oklab, var(--bg-raised) 96%, var(--bg-inset) 4%);
+	border-color: color-mix(in oklab, var(--border) 92%, transparent);
+	box-shadow: 0 2px 8px color-mix(in oklab, var(--fg) 10%, transparent);
+}
+
+[data-theme="light"] .sr-row[data-armed="true"] .sr-pill,
+[data-color-scheme="light"] .sr-row[data-armed="true"] .sr-pill {
+	background: var(--accent);
+	color: var(--accent-fg);
+	border-color: color-mix(in oklab, var(--accent) 86%, var(--fg));
+	box-shadow:
+		0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent),
+		0 4px 12px color-mix(in oklab, var(--accent) 26%, transparent);
+}
+
+@media (prefers-color-scheme: light) {
+	:root:not([data-theme]):not([data-color-scheme]) .sr-pill {
+		background: color-mix(in oklab, var(--bg-raised) 96%, var(--bg-inset) 4%);
+		border-color: color-mix(in oklab, var(--border) 92%, transparent);
+		box-shadow: 0 2px 8px color-mix(in oklab, var(--fg) 10%, transparent);
+	}
+
+	:root:not([data-theme]):not([data-color-scheme]) .sr-row[data-armed="true"] .sr-pill {
+		background: var(--accent);
+		color: var(--accent-fg);
+		border-color: color-mix(in oklab, var(--accent) 86%, var(--fg));
+		box-shadow:
+			0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent),
+			0 4px 12px color-mix(in oklab, var(--accent) 26%, transparent);
+	}
+}
+
+/* Reduced motion: respect both desktop `.gui-motion-off` and OS `prefers-reduced-motion`. */
+:root.gui-motion-off .sr-row[data-dragging="false"] .sr-content,
+:root.gui-motion-off .sr-row[data-dragging="false"] .sr-pill,
+:root.gui-motion-off .sr-row[data-dragging="true"] .sr-pill {
+	transition: none;
+}
+
+:root.gui-motion-off .sr-row[data-armed="true"] .sr-pill {
+	transform: translate3d(4px, 0, 0) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sr-row[data-dragging="false"] .sr-content,
+	.sr-row[data-dragging="false"] .sr-pill,
+	.sr-row[data-dragging="true"] .sr-pill {
+		transition: none;
+	}
+
+	.sr-row[data-armed="true"] .sr-pill {
+		transform: translate3d(4px, 0, 0) scale(1);
+	}
+}

@@ -1,0 +1,895 @@
+/* ── Muse-inspired Bot Hub & Floating Avatar Island ──────────────────────────
+ * Pure CSS, token-only radii (var(--radius-*)), dark & light theme adaptive,
+ * zero background rAF, prefers-reduced-motion & .gui-motion-off compliant. */
+
+/* ── Floating Bot Avatar Island (MobileAgentIsland bot mode) ─────────────── */
+
+.sh-mobile-island .gui-agent-island--bot {
+	padding: 0 4px 0 5px;
+}
+
+.bm-island-main {
+	gap: 8px;
+}
+
+.bm-island-avatar-wrap {
+	position: relative;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	display: grid;
+	place-items: center;
+}
+
+.bm-island-avatar-img,
+.bm-island-avatar-disc {
+	width: 30px;
+	height: 30px;
+	border-radius: var(--radius-full);
+	overflow: hidden;
+	display: grid;
+	place-items: center;
+}
+
+.bm-island-avatar-img {
+	object-fit: cover;
+	border: 1px solid var(--border-strong);
+}
+
+.bm-island-avatar-disc {
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1;
+	user-select: none;
+}
+
+.bm-island-online-dot {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	width: 9px;
+	height: 9px;
+	border-radius: var(--radius-full);
+	background: var(--ok);
+	border: 2px solid var(--bg-raised);
+	box-sizing: border-box;
+}
+
+.bm-island-online-dot--offline {
+	background: var(--fg-faint);
+}
+
+.bm-island-pods-btn {
+	flex: none;
+	min-width: 32px;
+	height: 32px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	padding: 0 7px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--color-warning-soft);
+	color: var(--color-warning-fg);
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.bm-island-pods-btn:hover,
+.bm-island-pods-btn:focus-visible {
+	background: color-mix(in oklab, var(--warn) 24%, transparent);
+	outline: none;
+}
+
+.bm-island-pods-btn:focus-visible {
+	box-shadow: 0 0 0 2px var(--ring);
+}
+
+/* ── Bot Hub Responsive Modal / Sheet Container ──────────────────────────── */
+
+.bm-hub-backdrop {
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+}
+
+.bm-hub-sheet.ss-card {
+	width: 100%;
+	max-width: 100%;
+	min-height: min(76vh, 620px);
+	max-height: min(90vh, 780px);
+	border-radius: var(--radius-3xl) var(--radius-3xl) 0 0;
+	background: var(--bg);
+	border: 1px solid var(--border);
+	border-bottom: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+@media (min-width: 600px) {
+	.bm-hub-backdrop {
+		align-items: center;
+		padding: var(--space-5);
+	}
+
+	.bm-hub-sheet.ss-card {
+		width: min(92vw, 560px);
+		max-width: 560px;
+		min-height: min(68vh, 580px);
+		max-height: min(86vh, 760px);
+		border-radius: var(--radius-3xl);
+		border-bottom: 1px solid var(--border);
+		box-shadow: 0 24px 64px color-mix(in oklab, var(--color-shadow) 42%, transparent);
+	}
+}
+
+/* ── Top Bar (Circular Close / Back + Optional Action) ───────────────────── */
+
+.bm-hub-drag {
+	flex: none;
+	padding: 8px 16px 4px;
+}
+
+.bm-hub-topbar {
+	display: grid;
+	grid-template-columns: 40px 1fr 40px;
+	align-items: center;
+	min-height: 44px;
+	gap: 8px;
+}
+
+.bm-hub-icon-btn {
+	width: 40px;
+	height: 40px;
+	min-width: 40px;
+	min-height: 40px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border);
+	background: var(--bg-raised);
+	color: var(--fg);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	padding: 0;
+	transition:
+		background-color 140ms ease,
+		border-color 140ms ease,
+		transform 120ms ease;
+}
+
+.bm-hub-icon-btn:hover,
+.bm-hub-icon-btn:focus-visible {
+	background: var(--bg-overlay);
+	border-color: var(--border-strong);
+	outline: none;
+}
+
+.bm-hub-icon-btn:focus-visible {
+	box-shadow: 0 0 0 2px var(--ring);
+}
+
+.bm-hub-icon-btn:active {
+	transform: scale(0.95);
+}
+
+.bm-hub-icon-btn--ok {
+	color: var(--ok);
+	border-color: color-mix(in oklab, var(--ok) 45%, transparent);
+}
+
+.bm-hub-topbar-title {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--fg);
+	text-align: center;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bm-hub-topbar-spacer {
+	width: 40px;
+	height: 40px;
+}
+
+/* ── Centered Bot Profile Hero ───────────────────────────────────────────── */
+
+.bm-hub-hero {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	padding: 2px 16px 14px;
+	flex: none;
+}
+
+.bm-hub-avatar-btn {
+	position: relative;
+	width: 74px;
+	height: 74px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	cursor: pointer;
+	display: grid;
+	place-items: center;
+	transition: transform 150ms ease;
+}
+
+.bm-hub-avatar-btn:hover,
+.bm-hub-avatar-btn:focus-visible {
+	transform: scale(1.03);
+	outline: none;
+}
+
+.bm-hub-avatar-btn:focus-visible {
+	box-shadow: 0 0 0 3px var(--ring);
+}
+
+.bm-hub-avatar-btn:disabled {
+	cursor: default;
+	transform: none;
+}
+
+.bm-hub-avatar-img,
+.bm-hub-avatar-disc {
+	width: 72px;
+	height: 72px;
+	border-radius: var(--radius-full);
+	overflow: hidden;
+	display: grid;
+	place-items: center;
+	border: 2px solid var(--border-strong);
+}
+
+.bm-hub-avatar-img {
+	object-fit: cover;
+}
+
+.bm-hub-avatar-disc {
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+	font-size: 28px;
+	font-weight: 700;
+	line-height: 1;
+	user-select: none;
+}
+
+.bm-hub-avatar-edit {
+	position: absolute;
+	right: -1px;
+	bottom: -1px;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--radius-full);
+	background: var(--bg-overlay);
+	border: 1.5px solid var(--border-strong);
+	color: var(--fg);
+	display: grid;
+	place-items: center;
+	box-shadow: 0 2px 8px color-mix(in oklab, var(--color-shadow) 30%, transparent);
+}
+
+.bm-hub-name {
+	margin: 10px 0 0;
+	font-size: 20px;
+	font-weight: 650;
+	line-height: 1.25;
+	color: var(--fg);
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bm-hub-status {
+	margin-top: 4px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--ok);
+}
+
+.bm-hub-status--offline {
+	color: var(--fg-muted);
+}
+
+.bm-hub-status-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	background: var(--ok);
+}
+
+.bm-hub-status--offline .bm-hub-status-dot {
+	background: var(--fg-faint);
+}
+
+/* ── Sleek 5-Icon Pill Segmented Tab Bar ─────────────────────────────────── */
+
+.bm-hub-tabs-wrap {
+	flex: none;
+	padding: 0 16px 12px;
+}
+
+.bm-hub-tabs {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 4px;
+	padding: 4px;
+	border-radius: var(--radius-full);
+	background: var(--bg-inset);
+	border: 1px solid var(--border);
+}
+
+.bm-hub-tab {
+	min-height: 40px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--fg-muted);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	padding: 0;
+	transition:
+		background-color 150ms ease,
+		color 150ms ease,
+		box-shadow 150ms ease;
+}
+
+.bm-hub-tab:hover {
+	color: var(--fg);
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+}
+
+.bm-hub-tab:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 2px var(--ring);
+}
+
+.bm-hub-tab[aria-selected="true"] {
+	background: var(--bg-overlay);
+	color: var(--fg);
+	box-shadow: 0 1px 4px color-mix(in oklab, var(--color-shadow) 24%, transparent);
+}
+
+/* ── Hub Scroll Body & Panels ────────────────────────────────────────────── */
+
+.bm-hub-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	-webkit-overflow-scrolling: touch;
+	padding: 4px 16px 24px;
+}
+
+.bm-hub-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	animation: bm-hub-panel-in 160ms ease-out both;
+}
+
+.bm-hub-panel[hidden] {
+	display: none;
+}
+
+@keyframes bm-hub-panel-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* ── Tab 1: Collapsible Scheduled Tasks & Day-Grouped Activity ───────────── */
+
+.bm-hub-routines-block {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.bm-hub-routines-toggle {
+	width: 100%;
+	min-height: 40px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 6px 4px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--fg);
+	font-size: 14px;
+	font-weight: 600;
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 140ms ease;
+}
+
+.bm-hub-routines-toggle:hover,
+.bm-hub-routines-toggle:focus-visible {
+	background: var(--glass-bg);
+	outline: none;
+}
+
+.bm-hub-routines-toggle:focus-visible {
+	box-shadow: 0 0 0 2px var(--ring);
+}
+
+.bm-hub-routines-chev {
+	color: var(--fg-muted);
+	transition: transform 160ms ease;
+}
+
+.bm-hub-routines-toggle[aria-expanded="true"] .bm-hub-routines-chev {
+	transform: rotate(180deg);
+}
+
+.bm-hub-routines-card {
+	border-radius: var(--radius-xl);
+	background: var(--bg-raised);
+	border: 1px solid var(--border);
+	padding: 10px 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.bm-hub-routines-footer {
+	display: flex;
+	justify-content: flex-end;
+	padding-top: 6px;
+	border-top: 1px solid var(--border);
+}
+
+.bm-hub-link-btn {
+	border: 0;
+	background: transparent;
+	color: var(--color-accent);
+	font-size: 12.5px;
+	font-weight: 500;
+	padding: 4px 6px;
+	border-radius: var(--radius-md);
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.bm-hub-link-btn:hover,
+.bm-hub-link-btn:focus-visible {
+	background: var(--accent-muted);
+	outline: none;
+}
+
+.bm-hub-link-btn:focus-visible {
+	box-shadow: 0 0 0 2px var(--ring);
+}
+
+.bm-hub-day-group {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.bm-hub-day-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 4px 4px 2px;
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--fg-muted);
+}
+
+.bm-hub-activity-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.bm-hub-activity-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 8px 6px;
+	border-radius: var(--radius-xl);
+	transition: background-color 140ms ease;
+}
+
+.bm-hub-activity-item:hover {
+	background: var(--glass-bg);
+}
+
+.bm-hub-activity-icon {
+	flex: none;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-full);
+	background: var(--bg-overlay);
+	border: 1px solid var(--border);
+	color: var(--fg-muted);
+	display: grid;
+	place-items: center;
+	margin-top: 2px;
+}
+
+.bm-hub-activity-icon[data-kind="routine"] {
+	background: color-mix(in oklab, var(--accent) 16%, transparent);
+	color: var(--accent);
+}
+
+.bm-hub-activity-icon[data-kind="channel"] {
+	background: color-mix(in oklab, var(--ok) 15%, transparent);
+	color: var(--ok);
+}
+
+.bm-hub-activity-icon[data-status="failed"] {
+	background: var(--color-danger-soft);
+	color: var(--color-danger);
+}
+
+.bm-hub-activity-copy {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.bm-hub-activity-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.bm-hub-activity-title {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bm-hub-activity-badge {
+	flex: none;
+	font-size: 11px;
+	font-weight: 600;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	background: var(--bg-overlay);
+	color: var(--fg-muted);
+}
+
+.bm-hub-activity-badge[data-status="running"] {
+	background: color-mix(in oklab, var(--ok) 16%, transparent);
+	color: var(--ok);
+}
+
+.bm-hub-activity-badge[data-status="failed"] {
+	background: var(--color-danger-soft);
+	color: var(--color-danger);
+}
+
+.bm-hub-activity-summary {
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--fg-muted);
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.bm-hub-activity-time {
+	font-size: 12px;
+	color: var(--fg-faint);
+	font-variant-numeric: tabular-nums;
+	margin-top: 2px;
+}
+
+/* ── Tab 2, 3, 5 Cards & Rows ────────────────────────────────────────────── */
+
+.bm-hub-card {
+	border-radius: var(--radius-xl);
+	background: var(--bg-raised);
+	border: 1px solid var(--border);
+	overflow: hidden;
+}
+
+.bm-hub-card--padded {
+	padding: 12px 14px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.bm-hub-section-title {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--fg-muted);
+	padding: 0 4px 6px;
+}
+
+.bm-hub-option {
+	width: 100%;
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 11px 14px;
+	border: 0;
+	background: transparent;
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 140ms ease;
+}
+
+.bm-hub-option + .bm-hub-option {
+	border-top: 1px solid var(--border);
+}
+
+.bm-hub-option:hover,
+.bm-hub-option:focus-visible {
+	background: var(--glass-bg);
+	outline: none;
+}
+
+.bm-hub-option:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+.bm-hub-option[data-selected="true"] {
+	background: color-mix(in oklab, var(--accent) 10%, transparent);
+}
+
+.bm-hub-option[data-tone="danger"][data-selected="true"] {
+	background: var(--color-danger-soft);
+}
+
+.bm-hub-option-radio {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	border-radius: var(--radius-full);
+	border: 1.5px solid var(--border-strong);
+	margin-top: 2px;
+	display: grid;
+	place-items: center;
+}
+
+.bm-hub-option[data-selected="true"] .bm-hub-option-radio {
+	border-color: var(--color-accent);
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+}
+
+.bm-hub-option[data-tone="danger"][data-selected="true"] .bm-hub-option-radio {
+	border-color: var(--color-danger);
+	background: var(--color-danger);
+	color: var(--fg);
+}
+
+.bm-hub-option-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.bm-hub-option-label {
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--fg);
+}
+
+.bm-hub-option-detail {
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--fg-muted);
+}
+
+.bm-hub-ws-preview {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.bm-hub-ws-icon {
+	flex: none;
+	width: 42px;
+	height: 42px;
+	border-radius: var(--radius-lg);
+	background: var(--bg-overlay);
+	border: 1px solid var(--border);
+	color: var(--color-accent);
+	display: grid;
+	place-items: center;
+}
+
+.bm-hub-ws-meta {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.bm-hub-ws-path {
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bm-hub-ws-sub {
+	font-size: 12px;
+	color: var(--fg-muted);
+}
+
+.bm-hub-ws-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.bm-hub-action-btn {
+	min-height: 36px;
+	padding: 0 12px;
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--border-strong);
+	background: var(--bg-overlay);
+	color: var(--fg);
+	font-size: 13px;
+	font-weight: 500;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	cursor: pointer;
+	transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.bm-hub-action-btn:hover,
+.bm-hub-action-btn:focus-visible {
+	background: var(--glass-bg-strong);
+	border-color: var(--color-accent-bd);
+	outline: none;
+}
+
+.bm-hub-action-btn:focus-visible {
+	box-shadow: 0 0 0 2px var(--ring);
+}
+
+.bm-hub-row-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 10px 14px;
+	min-height: 44px;
+}
+
+.bm-hub-row-item + .bm-hub-row-item {
+	border-top: 1px solid var(--border);
+}
+
+.bm-hub-row-copy {
+	min-width: 0;
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.bm-hub-row-name {
+	font-size: 13.5px;
+	font-weight: 500;
+	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bm-hub-row-sub {
+	font-size: 12px;
+	color: var(--fg-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bm-hub-empty {
+	margin: 0;
+	padding: 16px 12px;
+	text-align: center;
+	font-size: 13px;
+	color: var(--fg-muted);
+}
+
+.bm-hub-load-more {
+	align-self: center;
+	min-height: 36px;
+	padding: 0 14px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border-strong);
+	background: var(--bg-raised);
+	color: var(--fg);
+	font-size: 12.5px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.bm-hub-load-more:hover,
+.bm-hub-load-more:focus-visible {
+	background: var(--bg-overlay);
+	outline: none;
+}
+
+.bm-hub-load-more:focus-visible {
+	box-shadow: 0 0 0 2px var(--ring);
+}
+
+/* ── Reduced Motion Compliance ───────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+	.bm-hub-panel {
+		animation: none;
+	}
+
+	.bm-hub-icon-btn,
+	.bm-hub-avatar-btn,
+	.bm-hub-tab,
+	.bm-hub-routines-toggle,
+	.bm-hub-routines-chev,
+	.bm-hub-activity-item,
+	.bm-hub-option,
+	.bm-hub-action-btn,
+	.bm-island-pods-btn {
+		transition: none;
+	}
+}
+
+.gui-motion-off .bm-hub-panel {
+	animation: none;
+}
+
+.gui-motion-off .bm-hub-icon-btn,
+.gui-motion-off .bm-hub-avatar-btn,
+.gui-motion-off .bm-hub-tab,
+.gui-motion-off .bm-hub-routines-toggle,
+.gui-motion-off .bm-hub-routines-chev,
+.gui-motion-off .bm-hub-activity-item,
+.gui-motion-off .bm-hub-option,
+.gui-motion-off .bm-hub-action-btn,
+.gui-motion-off .bm-island-pods-btn {
+	transition: none;
+}

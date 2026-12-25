@@ -42,6 +42,11 @@ export const shell = {
 	"shell.expandSidebar": "Expand sidebar",
 	"shell.noProject": "No project",
 	"shell.close": "Close",
+	"shell.inspectorFiles": "Files",
+	"shell.inspectorChanges": "Changes",
+	"shell.closeInspector": "Close inspector",
+	"shell.panelUtilities": "Tools & MCP",
+	"shell.panelAgents": "Agents",
 
 	// ── Header bar ────────────────────────────────────────────────────────────
 	"shell.readOnly": "Read-only",
