@@ -365,7 +365,7 @@ describe("docker", () => {
 		});
 		const list = await targets.listContainers({ dockerCommand: fakes.command("docker") });
 		expect(list.ok).toBe(false);
-		expect(list.reason).toBe("daemon-unreachable");
+		expect(list.reason).toBe("docker-permission-denied");
 		expect(list.error).toContain("permission denied");
 	});
 
@@ -729,5 +729,51 @@ describe("loopback reverse forwards, failure classification and remote bootstrap
 		expect(targets.buildRemoteInstallCommand()).toBe(
 			`mkdir -p "$HOME/.musepi/bin" && npm install --prefix "$HOME/.musepi/bin" --no-save '@musepi/coding-agent'`,
 		);
+	});
+
+	it("attaches loopback -R reverseForwards on remote docker exec and classifies docker-permission-denied", async () => {
+		const dir = tmpDir();
+		const port = await freePort();
+		const fakes = useFakes({ ssh: `${LOG_ARGV(dir)}\n${BIND(port)}` });
+		const res = await targets.execContainer({
+			targetId: "doc-1",
+			container: "dev",
+			hostPort: port,
+			containerPort: 8300,
+			transport: { destination: "rog-wsl" },
+			reverseForwards: [{ remotePort: 14000, localPort: 4000 }],
+			sshCommand: fakes.command("ssh"),
+		});
+		expect(res.ok).toBe(true);
+		const argv = readArgvLog(dir)[0];
+		expect(argv).toContain("-R 127.0.0.1:14000:127.0.0.1:4000");
+		expect(argv).toContain(`-L ${port}:127.0.0.1:${port}`);
+		await targets.stopTarget("doc-1");
+
+		expect(targets.classifyDockerError("Got permission denied while trying to connect to the Docker daemon socket")).toBe(
+			"docker-permission-denied",
+		);
+		expect(targets.classifyDockerError("Cannot connect to the Docker daemon")).toBe("daemon-unreachable");
+		expect(targets.classifyDockerError("docker is not installed or not on PATH")).toBe("docker-not-found");
+	});
+
+	it("probes musepi presence inside a local WSL distribution", async () => {
+		const present = useFakes({
+			"wsl.exe": 'process.stdout.write("musepi=1:/home/rog/.musepi/bin/musepi:0.8.6\\n");',
+		});
+		expect(await targets.probeWslMusepi({ distro: "Ubuntu-24.04", wslCommand: present.command("wsl.exe") })).toEqual({
+			ok: true,
+			installed: true,
+			path: "/home/rog/.musepi/bin/musepi",
+			version: "0.8.6",
+		});
+
+		const absent = useFakes({ "wsl.exe": 'process.stdout.write("musepi=0\\n");' });
+		expect(await targets.probeWslMusepi({ distro: "Ubuntu-24.04", wslCommand: absent.command("wsl.exe") })).toEqual({
+			ok: true,
+			installed: false,
+		});
+
+		expect(await targets.probeWslMusepi({ distro: "-bad" })).toEqual({ ok: false, reason: "invalid-distro" });
 	});
 });

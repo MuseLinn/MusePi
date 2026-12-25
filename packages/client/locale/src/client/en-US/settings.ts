@@ -9135,6 +9135,8 @@ export const settings = {
 	"settings.connectionDockerNotFound": "The docker command was not found",
 	"settings.connectionDockerDaemonDown":
 		"The docker command exists but its daemon did not answer (socket permissions?)",
+	"settings.connectionDockerPermissionDenied":
+		"Permission denied on docker.sock. Add this user to the docker group (sudo usermod -aG docker $USER) and sign in again.",
 	"settings.connectionDockerContainers": "Containers publishing the daemon port",
 	"settings.connectionDockerNone": "No containers to pick from — type a name instead.",
 	"settings.connectionCatalogHost": "Configured SSH hosts",

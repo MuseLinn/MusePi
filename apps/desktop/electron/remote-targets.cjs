@@ -309,7 +309,7 @@ async function probeRemoteCapabilities(input = {}) {
 					`if (echo >/dev/tcp/127.0.0.1/${daemonPort}) >/dev/null 2>&1; then echo daemon=1; elif command -v ss >/dev/null 2>&1 && ss -tln 2>/dev/null | grep -q ":${daemonPort} "; then echo daemon=1; else echo daemon=0; fi`,
 				]
 			: []),
-		'if command -v docker >/dev/null 2>&1; then v=$(docker info --format "{{.ServerVersion}}" 2>/dev/null); if [ -n "$v" ]; then echo "docker=1:$v"; else echo "docker=0:daemon-unreachable"; fi; else echo docker=0:docker-not-found; fi',
+		'if command -v docker >/dev/null 2>&1; then derr=$(docker info --format "{{.ServerVersion}}" 2>&1); if [ $? -eq 0 ] && [ -n "$derr" ]; then echo "docker=1:$derr"; elif echo "$derr" | grep -iq "permission denied"; then echo "docker=0:docker-permission-denied"; else echo "docker=0:daemon-unreachable"; fi; else echo docker=0:docker-not-found; fi',
 		"if command -v wsl.exe >/dev/null 2>&1; then echo wsl=1; wsl.exe -l -q 2>/dev/null; else echo wsl=0; fi",
 	].join("; ");
 	const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"];
@@ -720,6 +720,16 @@ function runOnce(file, args, timeoutMs = 15_000) {
 	});
 }
 
+/** Classify Docker CLI stderr so permission issues and stopped daemons map to different fixes. */
+function classifyDockerError(stderr) {
+	const text = String(stderr ?? "");
+	if (/not installed|not on PATH|ENOENT/i.test(text)) return "docker-not-found";
+	if (/permission denied.*(docker\.sock|docker daemon socket)|got permission denied while trying to connect/i.test(text)) {
+		return "docker-permission-denied";
+	}
+	return "daemon-unreachable";
+}
+
 /** Is a docker CLI reachable, and does its daemon answer? */
 async function detectDocker(options = {}) {
 	const command = dockerCommandFor(options);
@@ -728,7 +738,7 @@ async function detectDocker(options = {}) {
 	if (!result.ok) {
 		return {
 			available: false,
-			reason: /not installed|not on PATH|ENOENT/.test(result.stderr) ? "docker-not-found" : "daemon-unreachable",
+			reason: classifyDockerError(result.stderr),
 			error: result.stderr.trim() || "docker did not answer",
 		};
 	}
@@ -743,7 +753,7 @@ async function listContainers(options = {}) {
 	if (!result.ok) {
 		return {
 			ok: false,
-			reason: /not installed|not on PATH|ENOENT/.test(result.stderr) ? "docker-not-found" : "daemon-unreachable",
+			reason: classifyDockerError(result.stderr),
 			error: result.stderr.trim() || "docker ps failed",
 		};
 	}
@@ -815,8 +825,26 @@ async function execContainer(input) {
 			error: `127.0.0.1:${hostPort} is already listening — this shell did not start it, so it is left alone.`,
 		};
 	}
+	let reverseForwards = [];
+	if (input.transport?.destination && input.reverseForwards !== undefined) {
+		try {
+			reverseForwards = normalizeReverseForwards(input.reverseForwards);
+		} catch (err) {
+			return {
+				ok: false,
+				reason: "invalid-reverse-forward",
+				error: err instanceof Error ? err.message : String(err),
+			};
+		}
+	}
 	const forward = input.transport?.destination
-		? ["-o", "ExitOnForwardFailure=yes", "-L", `${hostPort}:127.0.0.1:${hostPort}`]
+		? [
+				"-o",
+				"ExitOnForwardFailure=yes",
+				...reverseForwards.flatMap(fwd => ["-R", `127.0.0.1:${fwd.remotePort}:127.0.0.1:${fwd.localPort}`]),
+				"-L",
+				`${hostPort}:127.0.0.1:${hostPort}`,
+			]
 		: [];
 	const command = dockerCommandFor(input, forward);
 	const args = ["exec", input.container, "musepi", "serve", "--port", String(containerPort)];
@@ -879,6 +907,47 @@ async function listWslDistros(options = {}) {
 	}
 	const text = decodeWslOutput(result.stdout);
 	return { ok: true, output: text };
+}
+
+/** Lightweight check whether `musepi` exists inside a local WSL distribution. */
+async function probeWslMusepi(options = {}) {
+	const distro = typeof options.distro === "string" ? options.distro.trim() : "";
+	if (!distro || distro.startsWith("-")) return { ok: false, reason: "invalid-distro" };
+	const result = await runOnce(
+		options.wslCommand ?? "wsl.exe",
+		[
+			"-d",
+			distro,
+			"--",
+			"sh",
+			"-c",
+			'if command -v musepi >/dev/null 2>&1; then mp=$(command -v musepi); echo "musepi=1:$mp:$(musepi --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/musepi:$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)"; else echo musepi=0; fi',
+		],
+		options.timeoutMs ?? 8_000,
+	);
+	if (!result.ok) {
+		return {
+			ok: false,
+			reason: /not installed|not on PATH|ENOENT/.test(result.stderr) ? "wsl-not-found" : "probe-failed",
+			error: (result.stderr || result.stdout).trim(),
+		};
+	}
+	const line = result.stdout
+		.split(/\r?\n/)
+		.map(entry => entry.trim())
+		.find(entry => entry.startsWith("musepi="));
+	if (!line || line === "musepi=0") return { ok: true, installed: false };
+	const rest = line.slice(9);
+	const sepIdx = rest.indexOf(":");
+	if (sepIdx >= 0) {
+		return {
+			ok: true,
+			installed: true,
+			path: rest.slice(0, sepIdx),
+			version: rest.slice(sepIdx + 1).trim() || undefined,
+		};
+	}
+	return { ok: true, installed: true, path: rest };
 }
 
 /** `wsl.exe -d <distro> -- <command…>` argv for the daemon. */
@@ -1036,6 +1105,7 @@ async function stopAll() {
 module.exports = {
 	buildRemoteInstallCommand,
 	buildSshTunnelArgs,
+	classifyDockerError,
 	classifySshFailure,
 	containersPublishing,
 	decodeWslOutput,
@@ -1051,6 +1121,7 @@ module.exports = {
 	parsePublishedPorts,
 	portOpen,
 	probeRemoteCapabilities,
+	probeWslMusepi,
 	resetForTests,
 	resumeDesiredTargets,
 	runContainer,

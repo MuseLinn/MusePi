@@ -1352,10 +1352,15 @@ export function ConnectionManager({
 								<p className="gui-conn-note" role="status">
 									{docker.reason === "docker-not-found"
 										? t("settings.connectionDockerNotFound")
-										: docker.reason === "daemon-unreachable"
-											? t("settings.connectionDockerDaemonDown")
-											: t("settings.connectionManagedNoBridge")}
-									{docker.reason === "daemon-unreachable" && docker.error ? ` — ${docker.error}` : ""}
+										: docker.reason === "docker-permission-denied"
+											? t("settings.connectionDockerPermissionDenied")
+											: docker.reason === "daemon-unreachable"
+												? t("settings.connectionDockerDaemonDown")
+												: t("settings.connectionManagedNoBridge")}
+									{(docker.reason === "daemon-unreachable" || docker.reason === "docker-permission-denied") &&
+									docker.error
+										? ` — ${docker.error}`
+										: ""}
 								</p>
 							)}
 							{/* One control for one value. The picker and a free-text field

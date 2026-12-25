@@ -123,6 +123,13 @@ export interface ShellBridge {
 		keyPath?: string;
 	}): Promise<{ ok: true; pid: number | null; logPath: string } | { ok: false; reason: string; error?: string }>;
 	startWslDaemon?(input: { id: string; distro: string; port: number }): Promise<LifecycleResult>;
+	probeWslMusepi?(input: {
+		distro: string;
+	}): Promise<
+		| { ok: true; installed: true; path: string; version?: string }
+		| { ok: true; installed: false }
+		| { ok: false; reason: string; error?: string }
+	>;
 	stopTarget?(targetId: string): Promise<{ ok: boolean; stopped: boolean; reason?: string }>;
 	listTargets?(): Promise<ManagedTargetStatus[]>;
 	detectDocker?(input?: { transport?: DockerTransport }): Promise<{
@@ -183,6 +190,7 @@ export interface ShellBridge {
 		/** Container side: the port the daemon must bind inside. */
 		containerPort?: number;
 		transport?: DockerTransport;
+		reverseForwards?: ReverseForward[];
 	}): Promise<LifecycleResult>;
 	onTargetStatus?(cb: (status: ManagedTargetStatus) => void): () => void;
 }

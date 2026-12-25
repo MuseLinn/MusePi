@@ -4688,7 +4688,27 @@ ipcMain.handle("remote-docker-exec", async (_event, raw) => {
 	for (const value of [port, containerPort]) {
 		if (!Number.isInteger(value) || value <= 0 || value > 65535) return { ok: false, reason: "invalid-input" };
 	}
-	return remoteTargets.execContainer({ targetId, container, hostPort: port, containerPort, transport });
+	let reverseForwards;
+	if (input.reverseForwards !== undefined) {
+		try {
+			reverseForwards = remoteTargets.normalizeReverseForwards(input.reverseForwards);
+		} catch {
+			return { ok: false, reason: "invalid-input" };
+		}
+	}
+	return remoteTargets.execContainer({
+		targetId,
+		container,
+		hostPort: port,
+		containerPort,
+		transport,
+		...(reverseForwards && reverseForwards.length > 0 ? { reverseForwards } : {}),
+	});
+});
+
+ipcMain.handle("remote-wsl-probe-musepi", async (_event, raw) => {
+	const input = raw && typeof raw === "object" ? raw : {};
+	return remoteTargets.probeWslMusepi({ distro: typeof input.distro === "string" ? input.distro : "" });
 });
 
 ipcMain.handle("remote-wsl-start", async (_event, raw) => {

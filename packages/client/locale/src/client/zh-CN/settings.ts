@@ -8733,6 +8733,8 @@ export const settings = {
 	"settings.connectionReverseForwardsAddGateway": "添加 auth-gateway（14000:4000）",
 	"settings.connectionDockerNotFound": "没有找到 docker 命令",
 	"settings.connectionDockerDaemonDown": "docker 命令存在，但守护进程没有响应（套接字权限？）",
+	"settings.connectionDockerPermissionDenied":
+		"没有权限访问 docker.sock，请把当前用户加入 docker 组（sudo usermod -aG docker $USER）后重新登录。",
 	"settings.connectionDockerContainers": "发布守护进程端口的容器",
 	"settings.connectionDockerNone": "没有可选的容器，直接填名字也可以。",
 	"settings.connectionCatalogHost": "已配置的 SSH 主机",

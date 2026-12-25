@@ -601,6 +601,7 @@ contextBridge.exposeInMainWorld("musepiShell", {
 	startSshTunnel: input => ipcRenderer.invoke("remote-target-start", input),
 	startRemoteMusepiDaemon: input => ipcRenderer.invoke("remote-ssh-start-daemon", input),
 	startWslDaemon: input => ipcRenderer.invoke("remote-wsl-start", input),
+	probeWslMusepi: input => ipcRenderer.invoke("remote-wsl-probe-musepi", input),
 	stopTarget: targetId => ipcRenderer.invoke("remote-target-stop", targetId),
 	listTargets: () => ipcRenderer.invoke("remote-target-list"),
 	detectDocker: input => ipcRenderer.invoke("remote-docker-detect", input),
