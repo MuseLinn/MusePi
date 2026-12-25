@@ -59,7 +59,7 @@ function pluginPackages(root: string): PackageInfo[] {
 	return out;
 }
 
-const checkOnly = process.argv.includes("--check");
+const checkOnly = process.argv.includes("--check") || process.env.MUSEPI_PUBLISH_PACK === "1";
 const packages = pluginPackages(pluginsRoot);
 if (packages.length === 0) throw new Error(`no plugin packages under ${pluginsRoot}`);
 

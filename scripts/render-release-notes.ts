@@ -733,23 +733,123 @@ function buildPage(input: {
 	return `${blocks.join("\n\n")}\n`;
 }
 
+/** True when a version string carries a prerelease suffix (e.g. `0.8.5-beta.1`). */
+export function isPrereleaseVersion(version: string): boolean {
+	return version.includes("-");
+}
+
+export interface ResolvedReleaseScope {
+	version: string;
+	date: string;
+	body: string;
+	previousVersion?: string;
+	/** Sections included in `body`, newest first. */
+	rolledUpVersions: string[];
+}
+
+function entryDedupeKey(block: string): string {
+	const bold = /^-\s+\*\*(.+?)\*\*/.exec(block)?.[1]?.trim();
+	if (bold) return `b:${bold}`;
+	return `l:${(block.split(/\r?\n/, 1)[0] ?? "").trim()}`;
+}
+
+/**
+ * Merge multiple release section bodies (newest first) into canonical
+ * category order, deduplicating identical entries while keeping the newest
+ * wording (including its `- EN:` child lines).
+ */
+function mergeReleaseSections(sections: readonly ReleaseSection[]): string {
+	const buckets: Record<CategoryKind, string[]> = { added: [], improved: [], fixed: [] };
+	const uncategorized: string[] = [];
+	const seen = new Set<string>();
+
+	for (const sec of sections) {
+		const groups = groupSectionBody(sectionBody(sec));
+		for (const group of groups) {
+			const headingTitle = group.heading ? SUBSECTION_HEADING.exec(group.heading)?.[1] : undefined;
+			const kind = headingTitle ? CATEGORY_KIND[headingTitle] : undefined;
+			const target = kind ? buckets[kind] : uncategorized;
+			for (const block of group.blocks) {
+				if (isEntryBlock(block)) {
+					const key = entryDedupeKey(block);
+					if (seen.has(key)) continue;
+					seen.add(key);
+				}
+				target.push(block);
+			}
+		}
+	}
+
+	const out: string[] = [];
+	for (const kind of CATEGORY_ORDER) {
+		if (buckets[kind].length > 0) {
+			out.push(`### ${CATEGORY_HEADING[kind]}\n\n${buckets[kind].join("\n\n")}`);
+		}
+	}
+	if (uncategorized.length > 0) {
+		out.push(uncategorized.join("\n\n"));
+	}
+	return out.join("\n\n");
+}
+
+/**
+ * Resolve the effective body and comparison base for a release version.
+ *
+ * - Beta releases stay incremental (delta against the immediately older section).
+ * - Stable releases roll up all immediately preceding prerelease sections back
+ *   to the previous stable release so release notes and OTA summaries cover the
+ *   full stable-to-stable window.
+ */
+export function resolveReleaseScope(sections: readonly ReleaseSection[], version: string): ResolvedReleaseScope {
+	const index = sections.findIndex(section => section.version === version);
+	if (index < 0) {
+		const latest = sections[0]?.version;
+		throw new Error(
+			`no \`## [${version}]\` section in the changelog` +
+				(latest ? ` (newest released section is \`## [${latest}]\`)` : ""),
+		);
+	}
+	const head = sections[index]!;
+	if (isPrereleaseVersion(head.version)) {
+		return {
+			version: head.version,
+			date: head.date,
+			body: sectionBody(head),
+			previousVersion: sections[index + 1]?.version,
+			rolledUpVersions: [head.version],
+		};
+	}
+
+	const included: ReleaseSection[] = [head];
+	let nextStable: ReleaseSection | undefined;
+	for (let i = index + 1; i < sections.length; i++) {
+		const candidate = sections[i]!;
+		if (isPrereleaseVersion(candidate.version)) {
+			included.push(candidate);
+			continue;
+		}
+		nextStable = candidate;
+		break;
+	}
+	const body = included.length === 1 ? sectionBody(head) : mergeReleaseSections(included);
+	return {
+		version: head.version,
+		date: head.date,
+		body,
+		previousVersion: nextStable?.version,
+		rolledUpVersions: included.map(s => s.version),
+	};
+}
+
 /** The GitHub release body: download table, counts line, entries, credits, links. */
 export function renderReleaseNotes(input: RenderReleaseNotesInput): string {
 	if (input.tag !== `v${input.version}`) {
 		throw new Error(`tag "${input.tag}" does not match version ${input.version} (expected "v${input.version}")`);
 	}
 	const sections = listReleaseSections(input.changelog);
-	const index = sections.findIndex(section => section.version === input.version);
-	if (index < 0) {
-		const latest = sections[0]?.version;
-		throw new Error(
-			`no \`## [${input.version}]\` section in the changelog` +
-				(latest ? ` (newest released section is \`## [${latest}]\`)` : ""),
-		);
-	}
-	const section = sections[index];
-	const previousVersion = sections[index + 1]?.version;
-	const entries = sectionBody(section);
+	const scope = resolveReleaseScope(sections, input.version);
+	const previousVersion = scope.previousVersion;
+	const entries = scope.body;
 	const counts = countReleaseEntries(entries);
 	const groups = groupSectionBody(entries);
 	const page = (omitted: number, includePullRequests: boolean): string =>
@@ -967,9 +1067,7 @@ async function main(): Promise<number> {
 		});
 		const changelog = await Bun.file(options.changelogPath).text();
 		const sections = listReleaseSections(changelog);
-		const sectionIndex = sections.findIndex(s => s.version === version);
-		const section = sectionIndex >= 0 ? sections[sectionIndex] : undefined;
-		if (!section) throw new Error(`no \`## [${version}]\` section in the changelog`);
+		const scope = resolveReleaseScope(sections, version);
 
 		let contributors: ReleaseContributor[] | undefined;
 		let pullRequests: ReleasePullRequest[] | undefined;
@@ -982,7 +1080,7 @@ async function main(): Promise<number> {
 			pullRequests = data.pullRequests ?? [];
 		} else if (options.fetchContributors) {
 			const token = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? "";
-			const prevVersion = sections[sectionIndex + 1]?.version;
+			const prevVersion = scope.previousVersion;
 			const previousTag = options.previousTag ?? (prevVersion ? `v${prevVersion}` : undefined);
 			if (!token) {
 				console.warn("render-release-notes: --fetch-contributors set without GITHUB_TOKEN/GH_TOKEN; skipping.");
@@ -1008,14 +1106,16 @@ async function main(): Promise<number> {
 
 		ensureParentDir(options.out);
 		fs.writeFileSync(options.out, body);
+		const rollupNote =
+			scope.rolledUpVersions.length > 1 ? `, rolled up ${scope.rolledUpVersions.length} sections` : "";
 		console.log(
 			`release-notes: ${version} → ${options.out} ` +
-				`(${formatReleaseSummary(countReleaseEntries(sectionBody(section)))}, ${characterLength(body)} characters)`,
+				`(${formatReleaseSummary(countReleaseEntries(scope.body))}${rollupNote}, ${characterLength(body)} characters)`,
 		);
 
 		if (options.otaOut) {
 			ensureParentDir(options.otaOut);
-			fs.writeFileSync(options.otaOut, buildUpdateNotes(section));
+			fs.writeFileSync(options.otaOut, buildUpdateNotes(scope));
 			console.log(`release-notes: OTA notes → ${options.otaOut}`);
 		}
 		return 0;

@@ -14,7 +14,7 @@ const entry = (
 	content = `## [${v}] - 2026-08-16\n\n### Added\n\n- something`,
 ): Parameters<typeof selectStartupChangelog>[0][number] => {
 	const parsed = parseChangelogVersion(v)!;
-	return { major: parsed.major, minor: parsed.minor, patch: parsed.patch, content };
+	return { ...parsed, content };
 };
 
 describe("changelog — one source", () => {
@@ -111,5 +111,53 @@ describe("selectStartupChangelog — marker handling", () => {
 		const sel = selectStartupChangelog(entries, "0.4.1", "0.4.1");
 		expect(sel.markdown).toBeUndefined();
 		expect(sel.persistCurrentVersion).toBe(false);
+	});
+
+	test("stable upgrade rolls up trailing beta entries so none are dropped by the 3-entry cap", () => {
+		const entries = [
+			entry("0.8.5", "## [0.8.5] - 2026-12-25\n\n### 修复\n\n- **正式修复**：定稿。\n  - EN: Final fix."),
+			entry(
+				"0.8.5-beta.4",
+				"## [0.8.5-beta.4] - 2026-12-24\n\n### 修复\n\n- **正式修复**：旧文案。\n  - EN: Old fix.",
+			),
+			entry(
+				"0.8.5-beta.3",
+				"## [0.8.5-beta.3] - 2026-12-23\n\n### 新功能\n\n- **B3 功能**：描述。\n  - EN: B3 feature.",
+			),
+			entry(
+				"0.8.5-beta.2",
+				"## [0.8.5-beta.2] - 2026-12-22\n\n### 改进\n\n- **B2 改进**：描述。\n  - EN: B2 improvement.",
+			),
+			entry(
+				"0.8.5-beta.1",
+				"## [0.8.5-beta.1] - 2026-12-21\n\n### 新功能\n\n- **B1 功能**：描述。\n  - EN: B1 feature.",
+			),
+			entry("0.8.4", "## [0.8.4] - 2026-12-01\n\n### 修复\n\n- **旧版**：不应出现。"),
+		];
+		const zh = selectStartupChangelog(entries, "0.8.4", "0.8.5", "zh-CN");
+		expect(zh.selectedEntries).toBe(1);
+		expect(zh.changeCount).toBe(4);
+		expect(zh.markdown).toContain("**正式修复**：定稿。");
+		expect(zh.markdown).not.toContain("旧文案");
+		expect(zh.markdown).toContain("**B1 功能**");
+		expect(zh.markdown).toContain("**B2 改进**");
+		expect(zh.markdown).toContain("**B3 功能**");
+		expect(zh.markdown).not.toContain("**旧版**");
+
+		const en = selectStartupChangelog(entries, "0.8.4", "0.8.5", "en-US");
+		expect(en.markdown).toContain("**正式修复**：Final fix.");
+		expect(en.markdown).toContain("**B1 功能**：B1 feature.");
+		expect(en.markdown).not.toContain("EN:");
+	});
+
+	test("beta upgrade remains incremental", () => {
+		const entries = [
+			entry("0.8.5-beta.2", "## [0.8.5-beta.2]\n\n### 修复\n\n- **B2**：new."),
+			entry("0.8.5-beta.1", "## [0.8.5-beta.1]\n\n### 修复\n\n- **B1**：old."),
+		];
+		const sel = selectStartupChangelog(entries, "0.8.5-beta.1", "0.8.5-beta.2");
+		expect(sel.selectedEntries).toBe(1);
+		expect(sel.markdown).toContain("**B2**");
+		expect(sel.markdown).not.toContain("**B1**");
 	});
 });

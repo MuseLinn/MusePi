@@ -258,7 +258,11 @@ export async function migrateLegacyProjects(
  * so the same daemon's managed projects show wherever it is connected.
  */
 export function visibleSidebarProjects(projects: readonly WorkspaceProject[]): WorkspaceProject[] {
-	return projects.filter(row => row.kind !== "implicit" || !/(^|[\\/])\.musepi[\\/]remote[\\/]/.test(row.root));
+	return projects.filter(
+		row =>
+			row.kind !== "implicit" ||
+			!/(^|[\\/])\.musepi[\\/](?:remote[\\/]|agent[\\/]workspace[\\/](?:bot|group)-)/i.test(row.root),
+	);
 }
 
 export function mirrorProjects(storage: WorkspaceStorage, projects: readonly WorkspaceProject[]): void {

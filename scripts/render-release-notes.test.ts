@@ -14,6 +14,7 @@ import {
 	mergeContributors,
 	parseGitHubGeneratedNotes,
 	renderReleaseNotes,
+	resolveReleaseScope,
 	resolveReleaseVersion,
 } from "./render-release-notes.ts";
 
@@ -435,5 +436,70 @@ describe("contributors and PR list", () => {
 		expect(capped).toContain("**甲**：新东西。");
 		expect(capped).toContain("**戊**：也修好了。");
 		expect(capped).not.toContain("未在此页展开");
+	});
+});
+
+describe("stable-to-stable rollup", () => {
+	const STABLE_AFTER_BETAS = [
+		"## [2.0.0] - 2026-12-25",
+		"",
+		"### 修复",
+		"",
+		"- **共享修复**：正式版定稿文案。",
+		"  - EN: Shared fix final wording.",
+		"",
+		"- **正式版修复**：最后修好的。",
+		"  - EN: Final fix.",
+		"",
+		"## [2.0.0-beta.2] - 2026-12-24",
+		"",
+		"### 新功能",
+		"",
+		"- **Beta 功能**：测试期新功能。",
+		"  - EN: Beta feature.",
+		"",
+		"### 修复",
+		"",
+		"- **共享修复**：测试版旧文案。",
+		"  - EN: Shared fix old wording.",
+		"",
+		"## [2.0.0-beta.1] - 2026-12-23",
+		"",
+		"### 改进",
+		"",
+		"- **Beta 改进**：测试期改进。",
+		"  - EN: Beta improvement.",
+		"",
+		"## [1.9.0] - 2026-12-01",
+		"",
+		"### 修复",
+		"",
+		"- **上一正式版**：不要混入。",
+		"  - EN: Previous stable.",
+		"",
+	].join("\n");
+
+	test("stable release rolls up trailing beta sections back to previous stable and deduplicates titles", () => {
+		const sections = listReleaseSections(STABLE_AFTER_BETAS);
+		const scope = resolveReleaseScope(sections, "2.0.0");
+		expect(scope.previousVersion).toBe("1.9.0");
+		expect(scope.rolledUpVersions).toEqual(["2.0.0", "2.0.0-beta.2", "2.0.0-beta.1"]);
+
+		const body = renderReleaseNotes({ changelog: STABLE_AFTER_BETAS, version: "2.0.0", tag: "v2.0.0" });
+		expect(body).toContain("本次发布：1 项新功能 · 1 项改进 · 2 项修复");
+		expect(body).toContain("**Beta 功能**");
+		expect(body).toContain("**Beta 改进**");
+		expect(body).toContain("**共享修复**：正式版定稿文案。");
+		expect(body).not.toContain("测试版旧文案");
+		expect(body).not.toContain("**上一正式版**");
+		expect(body).toContain(`/compare/v1.9.0...v2.0.0`);
+	});
+
+	test("beta release stays incremental against the immediately older section", () => {
+		const sections = listReleaseSections(STABLE_AFTER_BETAS);
+		const scope = resolveReleaseScope(sections, "2.0.0-beta.2");
+		expect(scope.previousVersion).toBe("2.0.0-beta.1");
+		expect(scope.rolledUpVersions).toEqual(["2.0.0-beta.2"]);
+		expect(scope.body).not.toContain("**Beta 改进**");
 	});
 });

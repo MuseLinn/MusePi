@@ -393,6 +393,102 @@ export function renderChangelogEntries(
 	return { markdown: markdown.slice(0, low) + suffix, truncated: true };
 }
 
+function mergeChangelogSectionContents(entries: readonly ChangelogEntry[]): string {
+	const headLine = entries[0]?.content.split("\n", 1)[0] ?? "";
+	const buckets = new Map<string, string[]>();
+	const uncategorized: string[] = [];
+	const seen = new Set<string>();
+
+	for (const entry of entries) {
+		const lines = entry.content.split("\n");
+		let category: string | undefined;
+		let bulletLines: string[] = [];
+		const flushBullet = (): void => {
+			if (bulletLines.length === 0) return;
+			const block = bulletLines.join("\n").trimEnd();
+			bulletLines = [];
+			const bold = /^-\s+\*\*(.+?)\*\*/.exec(block)?.[1]?.trim();
+			const key = bold ? `b:${bold}` : `l:${(block.split("\n", 1)[0] ?? "").trim()}`;
+			if (seen.has(key)) return;
+			seen.add(key);
+			if (category) {
+				let list = buckets.get(category);
+				if (!list) {
+					list = [];
+					buckets.set(category, list);
+				}
+				list.push(block);
+			} else {
+				uncategorized.push(block);
+			}
+		};
+
+		for (let i = 1; i < lines.length; i++) {
+			const line = lines[i]!;
+			const heading = /^###\s+(.+?)\s*$/.exec(line);
+			if (heading) {
+				flushBullet();
+				category = heading[1];
+				continue;
+			}
+			if (/^-\s+\S/.test(line)) {
+				flushBullet();
+				bulletLines = [line];
+				continue;
+			}
+			if (bulletLines.length > 0 && line.trim() !== "") {
+				bulletLines.push(line);
+			}
+		}
+		flushBullet();
+	}
+
+	const orderedCategories = [
+		...CHANGELOG_CATEGORY_ORDER.filter(c => buckets.has(c)),
+		...Array.from(buckets.keys())
+			.filter(c => !(CHANGELOG_CATEGORY_ORDER as readonly string[]).includes(c))
+			.sort(),
+	];
+	const parts: string[] = [headLine];
+	for (const category of orderedCategories) {
+		const items = buckets.get(category);
+		if (items && items.length > 0) {
+			parts.push(`### ${category}\n\n${items.join("\n\n")}`);
+		}
+	}
+	if (uncategorized.length > 0) {
+		parts.push(uncategorized.join("\n\n"));
+	}
+	return parts.join("\n\n");
+}
+
+/**
+ * Roll contiguous trailing prerelease entries into each stable release entry
+ * (newest first) so upgrading between stable versions shows the full window
+ * instead of losing earlier betas to `RECENT_CHANGELOG_ENTRY_LIMIT`.
+ */
+export function rollupStableChangelogEntries(entries: readonly ChangelogEntry[]): ChangelogEntry[] {
+	const result: ChangelogEntry[] = [];
+	for (let i = 0; i < entries.length; i++) {
+		const head = entries[i]!;
+		if (head.prerelease) {
+			result.push(head);
+			continue;
+		}
+		const group: ChangelogEntry[] = [head];
+		while (i + 1 < entries.length && entries[i + 1]!.prerelease) {
+			i++;
+			group.push(entries[i]!);
+		}
+		if (group.length === 1) {
+			result.push(head);
+		} else {
+			result.push({ ...head, content: mergeChangelogSectionContents(group) });
+		}
+	}
+	return result;
+}
+
 /**
  * Select bounded release notes for interactive startup.
  */
@@ -421,7 +517,8 @@ export function selectStartupChangelog(
 		return selectStartupChangelog(entries, "0.0.0", currentVersion, locale);
 	}
 
-	const allNewEntries = getNewEntries(entries, markerVersion);
+	const rawNewEntries = getNewEntries(entries, markerVersion);
+	const allNewEntries = parsedCurrentVersion?.prerelease ? rawNewEntries : rollupStableChangelogEntries(rawNewEntries);
 	const newEntries = allNewEntries.slice(0, RECENT_CHANGELOG_ENTRY_LIMIT);
 	if (newEntries.length === 0) {
 		return emptyStartupSelection(false);

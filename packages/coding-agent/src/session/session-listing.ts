@@ -3,6 +3,7 @@ import * as path from "node:path";
 import type { Message } from "@musepi/pi-ai";
 import { getAgentDir as getDefaultAgentDir, logger, parseJsonlLenient, toError } from "@musepi/pi-utils";
 import { LRUCache } from "@musepi/pi-utils/lru";
+import type { SessionKind, SessionOwner } from "@musepi/pi-wire";
 import { computeDefaultSessionDir } from "./session-paths";
 import { FileSessionStorage, type SessionStorage, type SessionStorageStat } from "./session-storage";
 import { parseTitleSlotFromContent } from "./session-title-slot";
@@ -53,6 +54,10 @@ export interface SessionInfo {
 	 *  e.g. `sonic`). The transcript's file name is its instance id, so this is
 	 *  what identifies WHICH subagent a child row belongs to. */
 	agentName?: string;
+	/** Lane marker persisted in the JSONL header (`coding`, `bot`, or `group`). */
+	kind?: SessionKind;
+	/** Owning identity persisted in the JSONL header (`project`, `bot`, or `group`). */
+	owner?: SessionOwner;
 }
 
 export interface ResolvedSessionMatch {
@@ -320,6 +325,22 @@ interface SessionListHeader {
 	title?: string;
 	parentSession?: string;
 	timestamp?: string;
+	kind?: SessionKind;
+	owner?: SessionOwner;
+}
+
+function parseHeaderKind(value: unknown): SessionKind | undefined {
+	return value === "coding" || value === "bot" || value === "group" ? value : undefined;
+}
+
+function parseHeaderOwner(value: unknown): SessionOwner | undefined {
+	if (!value || typeof value !== "object") return undefined;
+	const candidate = value as { kind?: unknown; id?: unknown };
+	if (typeof candidate.id !== "string" || candidate.id.length === 0) return undefined;
+	if (candidate.kind === "project" || candidate.kind === "bot" || candidate.kind === "group") {
+		return { kind: candidate.kind, id: candidate.id };
+	}
+	return undefined;
 }
 
 function normalizeTitleOverride(title: string | undefined): string | null | undefined {
@@ -342,6 +363,8 @@ function sessionListHeaderFromRecord(
 				: (titleOverride ?? (typeof record.title === "string" ? record.title : undefined)),
 		parentSession: typeof record.parentSession === "string" ? record.parentSession : undefined,
 		timestamp: typeof record.timestamp === "string" ? record.timestamp : undefined,
+		kind: parseHeaderKind(record.kind),
+		owner: parseHeaderOwner(record.owner),
 	};
 }
 
@@ -493,6 +516,8 @@ async function scanSessionFile(
 			allMessagesText: allMessages.length > 0 ? allMessages.join(" ") : firstMessage,
 			status: withStatus ? deriveSessionStatus(suffix) : undefined,
 			...(agentName ? { agentName } : undefined),
+			...(header.kind ? { kind: header.kind } : undefined),
+			...(header.owner ? { owner: header.owner } : undefined),
 		};
 		// The cache keeps its own shallow copy; hits also hand out copies, so
 		// callers can never mutate the shared cached object.

@@ -214,6 +214,7 @@ import type { SessionMemoryMode } from "../session/memory-mode";
 import { sessionHeaderPreset } from "../session/session-entries";
 import type { SessionInfo, SessionStatus } from "../session/session-listing";
 import { subagentParentIdOf } from "../session/session-listing";
+import { peekDefaultSessionDir } from "../session/session-paths";
 import {
 	type ProjectionEvent,
 	type ProjectionSampleSource,
@@ -269,6 +270,7 @@ import { createExtensionManagerTools } from "./extension-lifecycle-tools";
 import { pauseSidecarPath, readPauseSidecar, writePauseSidecar } from "./pause-sidecar";
 import { createExtensionRuntimeTools } from "./plugin-runtime-tools";
 import { type UsageLedgerRecord, usageLedgerFor, usageRowForEntry } from "./services/usage-ledger";
+import { inferSessionOwnership } from "./session-list-kind";
 import { deriveSessionPresence } from "./session-presence";
 import { summarySidecarPath } from "./summary-sidecar";
 import { ownerDisplayName, workspaceKindOf } from "./workspace-session-kind";
@@ -5119,13 +5121,17 @@ export class DaemonSessionHost {
 				logger.warn("project metadata mirror write failed", { cwd, error: String(error) });
 			});
 		}
-		// The lane and its owner ride the persisted header through
-		// persistHeaderPatch (column + snapshot header); a later streaming
-		// persist re-injects them from the column.
+		// The lane and its owner ride both the persisted JSONL session header
+		// (durable across DB rebuilds and upgrades) and the view-store column
+		// (via persistHeaderPatch).
 		if (bot) {
-			this.persistHeaderPatch(live.sessionId, { kind: "bot", owner: { kind: "bot", id: bot.id } });
+			const owner: SessionOwner = { kind: "bot", id: bot.id };
+			live.agentSession.sessionManager.setSessionOwnership("bot", owner);
+			this.persistHeaderPatch(live.sessionId, { kind: "bot", owner });
 		} else if (group) {
-			this.persistHeaderPatch(live.sessionId, { kind: "group", owner: { kind: "group", id: group.id } });
+			const owner: SessionOwner = { kind: "group", id: group.id };
+			live.agentSession.sessionManager.setSessionOwnership("group", owner);
+			this.persistHeaderPatch(live.sessionId, { kind: "group", owner });
 		}
 		// A bot's one conversation must survive a daemon restart before it has
 		// spoken: `createSession { botId }` is the only way to reach this lane,
@@ -5292,9 +5298,128 @@ export class DaemonSessionHost {
 		return [...owners].map(([sessionId, owner]) => ({ sessionId, owner }));
 	}
 
+	#ownershipContext(): {
+		bots: Array<{
+			id: string;
+			currentSessionId?: string;
+			parts?: readonly string[];
+			workspace?: string;
+			defaultWorkspace: string;
+		}>;
+		groups: Array<{
+			id: string;
+			currentSessionId?: string;
+			parts?: readonly string[];
+			workspace?: string;
+			defaultWorkspace: string;
+		}>;
+	} {
+		const agentDir = this.agentDir();
+		let bots: ReturnType<typeof listBots> = [];
+		let groups: ReturnType<typeof listGroups> = [];
+		try {
+			bots = listBots(agentDir);
+		} catch {
+			// Best-effort lookup; unreadable bot dir falls back to header/path.
+		}
+		try {
+			groups = listGroups(agentDir);
+		} catch {
+			// Best-effort lookup; unreadable group dir falls back to header/path.
+		}
+		return {
+			bots: bots.map(b => ({
+				id: b.id,
+				currentSessionId: b.currentSessionId,
+				parts: b.parts,
+				workspace: b.workspace,
+				defaultWorkspace: botWorkspaceDir(b.id, agentDir),
+			})),
+			groups: groups.map(g => ({
+				id: g.id,
+				currentSessionId: g.currentSessionId,
+				parts: g.parts,
+				workspace: g.workspace,
+				defaultWorkspace: groupWorkspaceDir(g.id, agentDir),
+			})),
+		};
+	}
+
+	/**
+	 * Recover an existing bot/group session straight from disk when the SQLite
+	 * ViewStore is empty (e.g., right after an upgrade or cache rebuild) so
+	 * reopening a bot never mints a duplicate empty session or re-greets.
+	 */
+	#recoverDiskLaneSession(kind: "bot" | "group", id: string): string | null {
+		const agentDir = this.agentDir();
+		let currentSessionId: string | undefined;
+		let parts: readonly string[] | undefined;
+		let workspace: string | undefined;
+		try {
+			if (kind === "bot") {
+				const bot = readBot(id, agentDir);
+				if (!bot) return null;
+				currentSessionId = bot.currentSessionId;
+				parts = bot.parts;
+				const resolved = resolveBotWorkspace(bot, agentDir);
+				if (!("error" in resolved)) workspace = resolved.path;
+			} else {
+				const group = readGroup(id, agentDir);
+				if (!group) return null;
+				currentSessionId = group.currentSessionId;
+				parts = group.parts;
+				workspace = group.workspace?.trim() || groupWorkspaceDir(group.id, agentDir);
+			}
+		} catch {
+			return null;
+		}
+		if (this.#historyCache) {
+			const ctx = this.#ownershipContext();
+			const owned = this.#historyCache.rows
+				.filter(row => {
+					const inferred = inferSessionOwnership(row, ctx);
+					return inferred.owner?.kind === kind && inferred.owner.id === id;
+				})
+				.map(row => row.id);
+			if (currentSessionId && owned.includes(currentSessionId)) return currentSessionId;
+			if (owned.length > 0) return owned[0]!;
+		}
+		if (!workspace) return null;
+		const sessionDir = peekDefaultSessionDir(workspace, path.join(agentDir, "sessions"));
+		let entries: string[];
+		try {
+			entries = fs.readdirSync(sessionDir).filter(name => name.endsWith(".jsonl"));
+		} catch {
+			return null;
+		}
+		if (entries.length === 0) return null;
+		const idOf = (name: string): string => path.basename(name, ".jsonl").split("_").slice(1).join("_");
+		const candidates = entries
+			.map(name => {
+				const full = path.join(sessionDir, name);
+				let mtimeMs = 0;
+				try {
+					mtimeMs = fs.statSync(full).mtimeMs;
+				} catch {
+					// Ignore transient stat failure.
+				}
+				return { id: idOf(name), mtimeMs };
+			})
+			.filter(entry => entry.id.length > 0);
+		if (candidates.length === 0) return null;
+		if (currentSessionId && candidates.some(c => c.id === currentSessionId)) return currentSessionId;
+		if (parts?.length) {
+			for (let i = parts.length - 1; i >= 0; i--) {
+				if (candidates.some(c => c.id === parts[i])) return parts[i]!;
+			}
+		}
+		candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+		return candidates[0]?.id ?? null;
+	}
+
 	findBotSession(botId: string): string | null {
 		const owned = pickBotSessions(this.#sessionOwners(), botId);
-		if (owned.length === 0) return null;
+		if (owned.length === 0) return this.#recoverDiskLaneSession("bot", botId);
 		// The identity's current part pointer wins over row order: parts are
 		// a sequence, and only the pointer knows which session that sequence
 		// currently lives in. Bots written before parts existed (or whose
@@ -5442,7 +5567,7 @@ export class DaemonSessionHost {
 	 *  owner 的 kind，两者共用 session-lookup 的实现。 */
 	findGroupSession(groupId: string): string | null {
 		const owned = pickGroupSessions(this.#sessionOwners(), groupId);
-		if (owned.length === 0) return null;
+		if (owned.length === 0) return this.#recoverDiskLaneSession("group", groupId);
 		// Same pointer discipline as bots: the room's current part wins over
 		// row order; pre-parts rooms fall back to the legacy first pick.
 		try {
@@ -6268,6 +6393,15 @@ export class DaemonSessionHost {
 		const { SessionManager } = await import("../session/session-manager");
 		const { createAgentSession } = await import("../sdk");
 		const resumeCwd = match.session.cwd || cwd;
+		const persistedBeforeOpen = this.#store.load(sessionId);
+		const persistedHeaderOwnerBeforeOpen = (
+			persistedBeforeOpen?.header as { owner?: SessionOwner | null } | undefined
+		)?.owner;
+		const inferredActivation = inferSessionOwnership(
+			{ id: sessionId, cwd: resumeCwd, kind: match.session.kind, owner: match.session.owner },
+			this.#ownershipContext(),
+		);
+		const discoveryOwner: SessionOwner | null = persistedHeaderOwnerBeforeOpen ?? inferredActivation.owner;
 		// Open, discovery, and pause rehydration are independent reads — run
 		// them concurrently so first-send latency is max(open, discovery)
 		// instead of their sum. Discovery is the per-(cwd, agentDir) cache
@@ -6281,11 +6415,10 @@ export class DaemonSessionHost {
 				// A resumed room re-discovers with its CURRENT members' skill
 				// roots (the owner stamp names the room; membership may have
 				// changed since the session was archived).
-				const persistedHeader = this.#store.load(sessionId)?.header as
-					| { owner?: { kind?: string; id?: string } }
-					| undefined;
-				const owner = persistedHeader?.owner;
-				const room = owner?.kind === "group" && owner.id ? readGroup(owner.id, getAgentDir()) : null;
+				const room =
+					discoveryOwner?.kind === "group" && discoveryOwner.id
+						? readGroup(discoveryOwner.id, getAgentDir())
+						: null;
 				const discovery = await this.#discoveryFor(
 					resumeCwd,
 					getAgentDir(),
@@ -6334,7 +6467,10 @@ export class DaemonSessionHost {
 		 * bot deleted since then must not have its surviving transcript silently
 		 * start reading the folder's memory instead.
 		 */
-		const persistedOwner = (persisted?.header as { owner?: { kind?: string; id?: string } } | undefined)?.owner;
+		const persistedOwner: SessionOwner | null =
+			(persisted?.header as { owner?: SessionOwner | null } | undefined)?.owner ??
+			manager.getHeader()?.owner ??
+			inferredActivation.owner;
 		const resumeMemoryScope =
 			persistedOwner?.kind === "bot" || persistedOwner?.kind === "group"
 				? `${persistedOwner.kind}:${persistedOwner.id ?? ""}`
@@ -6471,6 +6607,16 @@ export class DaemonSessionHost {
 			result.setClientIntrospect,
 			result.setProjectPromptOverlay,
 		);
+		if (persistedOwner?.kind === "bot" || persistedOwner?.kind === "group") {
+			const effectiveKind: SessionKind = persistedOwner.kind;
+			if (!manager.getHeader()?.owner) {
+				manager.setSessionOwnership(effectiveKind, persistedOwner);
+			}
+			if (!(persisted?.header as { owner?: SessionOwner | null } | undefined)?.owner) {
+				this.#store.upsert(live.sessionId, live.view.snapshot(), null);
+				this.persistHeaderPatch(live.sessionId, { kind: effectiveKind, owner: persistedOwner });
+			}
+		}
 		if (resumedBot && resumedBotId) {
 			void this.#applyBotConnectorDefaults(live, resumedBotId);
 			this.#registerHelperParent(live, resumedBotId);
@@ -9577,9 +9723,11 @@ export class DaemonSessionHost {
 				agentName?: string;
 			}
 		>(rows.map(r => [r.sessionId, r]));
+		const ownershipContext = this.#ownershipContext();
 		for (const h of history.rows) {
 			const existing = merged.get(h.id);
 			const first = h.firstMessage && h.firstMessage !== "(no messages)" ? h.firstMessage : undefined;
+			const inferred = inferSessionOwnership(h, ownershipContext);
 			if (existing) {
 				// Store rows carry the snapshot header title only (persisted
 				// before the async auto-title landed, or a create-time title).
@@ -9594,6 +9742,10 @@ export class DaemonSessionHost {
 				// 过滤需要它(store 行由 live 会话在 server 侧覆盖)。
 				if (!existing.sessionFile) existing.sessionFile = h.path;
 				if (!existing.agentName && h.agentName) existing.agentName = h.agentName;
+				if (existing.owner == null && inferred.owner) {
+					existing.owner = inferred.owner;
+					existing.kind = inferred.kind;
+				}
 				continue;
 			}
 			merged.set(h.id, {
@@ -9618,10 +9770,10 @@ export class DaemonSessionHost {
 					: null,
 				// CLI-authored transcripts carry no M3.2 creation metadata.
 				projectMetadata: null,
-				// Nor a bot-lane kind/owner: a disk transcript is a plain
-				// coding session with no recorded owner.
-				kind: "coding",
-				owner: null,
+				// Preserve bot/group lane ownership from the JSONL header or
+				// infer it for legacy transcripts before defaulting to coding.
+				kind: inferred.kind,
+				owner: inferred.owner,
 				// Title = the persisted title slot (auto-generated or /rename)
 				// when present; SDK-transcript fallback is the first user
 				// message. listAllSessions reads the slot now.

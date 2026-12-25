@@ -143,7 +143,7 @@ describe("workspace project registry helpers", () => {
 		expect(directoriesEqual("/work/A", "/work/a")).toBe(false);
 	});
 
-	it("sidebar visibility drops only remote-mirror implicits, per instance", () => {
+	it("sidebar visibility drops remote-mirror and bot/group lane implicits, per instance", () => {
 		const row = (root: string, kind: "managed" | "implicit") =>
 			({ id: root, root, name: root, kind, additionalDirs: [], createdAt: 0, lastOpenedAt: 0 }) as never;
 		const rows = [
@@ -151,9 +151,12 @@ describe("workspace project registry helpers", () => {
 			row("/work/implicit", "implicit"),
 			row("/home/u/.musepi/remote/buildbox/work", "implicit"),
 			row("/home/u/.musepi/remote/buildbox/managed", "managed"),
+			row("C:\\Users\\u\\.musepi\\agent\\workspace\\bot-01a29d5b", "implicit"),
+			row("/home/u/.musepi/agent/workspace/group-room-1", "implicit"),
 		];
 		// Managed rows are the registry's own — kept on every instance,
-		// remote-mirror paths included; only implicit remote mirrors hide.
+		// remote-mirror paths included; only implicit remote mirrors and
+		// bot/group lane workspaces hide.
 		expect(visibleSidebarProjects(rows as never).map(project => project.root)).toEqual([
 			"/work/local",
 			"/work/implicit",
