@@ -23,8 +23,11 @@
 import {
 	type Client,
 	ClientSideConnection,
+	type InitializeResponse,
+	type McpServer,
 	ndJsonStream,
 	type SessionConfigOption,
+	type SessionModeState,
 	type SessionNotification,
 	type Stream,
 } from "@musepi/pi-utils/acp";
@@ -33,6 +36,15 @@ import type { ClientBridge } from "../session/client-bridge";
 import { findExecutable } from "./detect";
 import { expandHome } from "./service";
 import { type LocalTurnUsage, normalizeAcpPromptUsage } from "./usage";
+
+export interface AcpMcpServerSpec {
+	name: string;
+	url: string;
+	type?: "http" | "sse";
+	/** Bearer token for loopback bridge or authenticated HTTP MCP server. */
+	token?: string;
+	headers?: Array<{ name: string; value: string }>;
+}
 
 export interface AcpAgentSpec {
 	/** Engine id (registry id or custom entry id). */
@@ -43,17 +55,30 @@ export interface AcpAgentSpec {
 	args?: readonly string[];
 	/** Env whitelist merged over the inherited environment. */
 	env?: Record<string, string>;
-	/** MCP servers offered at session/new (name/url). */
-	mcpServers?: Array<{ name: string; url: string }>;
+	/** MCP servers offered at session/new (spec-compliant http/sse entries). */
+	mcpServers?: AcpMcpServerSpec[];
 	cwd?: string;
+	/** Optional additional workspace directories passed at session/new. */
+	additionalDirectories?: readonly string[];
+	/** Optional bot persona / session system instructions forwarded via
+	 *  `session/new` `_meta` and attached once on the first prompt turn. */
+	systemPrompt?: string;
 	/** Enumerated model selected in the binding route's model segment
 	 *  (`local:<engine>/<model>`); absent = the CLI's own default. Each
 	 *  driver passes it in its native shape (codex thread/start `model`,
-	 *  claude `--model`, ACP session config option). */
+	 *  claude `--model`, ACP session config option / `session/set_model`). */
 	model?: string;
+	/** Optional ACP session mode id selected at start. */
+	mode?: string;
 	/** Thinking effort advertised by the engine's session config option
 	 *  (e.g. OpenCode's `effort` / `thought_level`); absent = engine default. */
 	effort?: string;
+}
+
+export interface AcpInitializeInfo {
+	protocolVersion: number;
+	agentInfo?: InitializeResponse["agentInfo"];
+	agentCapabilities?: Record<string, unknown>;
 }
 
 /** Select-config identifier/category set engines use for thinking effort. */
@@ -73,6 +98,43 @@ export function findAcpEffortOption(
 	);
 }
 
+/** The session config option an ACP engine uses for model selection. */
+export function findAcpModelOption(
+	options: readonly SessionConfigOption[] | null | undefined,
+	wantedModel?: string,
+): Extract<SessionConfigOption, { type: "select" }> | undefined {
+	const selects = (options ?? []).filter(
+		(option): option is Extract<SessionConfigOption, { type: "select" }> => option.type === "select",
+	);
+	const modelish = selects.filter(
+		option =>
+			option.id.toLowerCase() === "model" ||
+			option.id.toLowerCase().includes("model") ||
+			(option.category?.toLowerCase().includes("model") ?? false),
+	);
+	if (wantedModel) {
+		return modelish.find(option => option.options.some(candidate => candidate.value === wantedModel));
+	}
+	return (
+		modelish.find(option => option.id.toLowerCase() === "model") ??
+		modelish.find(option => option.category?.toLowerCase() === "model") ??
+		modelish[0]
+	);
+}
+
+/** The session config option an ACP engine uses for mode selection (when not using SessionModeState). */
+export function findAcpModeOption(
+	options: readonly SessionConfigOption[] | null | undefined,
+): Extract<SessionConfigOption, { type: "select" }> | undefined {
+	const selects = (options ?? []).filter(
+		(option): option is Extract<SessionConfigOption, { type: "select" }> => option.type === "select",
+	);
+	return (
+		selects.find(option => option.id.toLowerCase() === "mode") ??
+		selects.find(option => option.category?.toLowerCase() === "mode")
+	);
+}
+
 /** The concrete effort values an ACP session advertises, excluding the
  *  engine's `default` reset marker (an unset effort represents it). */
 export function acpEffortLevels(options: readonly SessionConfigOption[] | null | undefined): string[] {
@@ -87,6 +149,31 @@ export function acpEffortLevels(options: readonly SessionConfigOption[] | null |
 		out.push(value);
 	}
 	return out;
+}
+
+/** Extract available models from a `session/new` response's legacy `models` block. */
+function modelsFromSessionField(raw: unknown): {
+	currentModelId?: string;
+	availableModels: Array<{ id: string; label: string }>;
+} {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { availableModels: [] };
+	const record = raw as {
+		currentModelId?: unknown;
+		availableModels?: Array<{ modelId?: unknown; id?: unknown; name?: unknown }>;
+	};
+	const currentModelId = typeof record.currentModelId === "string" ? record.currentModelId : undefined;
+	const availableModels: Array<{ id: string; label: string }> = [];
+	const seen = new Set<string>();
+	for (const entry of Array.isArray(record.availableModels) ? record.availableModels : []) {
+		if (!entry || typeof entry !== "object") continue;
+		const id =
+			typeof entry.modelId === "string" ? entry.modelId.trim() : typeof entry.id === "string" ? entry.id.trim() : "";
+		if (!id || seen.has(id)) continue;
+		seen.add(id);
+		const label = typeof entry.name === "string" && entry.name.trim() ? entry.name.trim() : id;
+		availableModels.push({ id, label });
+	}
+	return { ...(currentModelId ? { currentModelId } : {}), availableModels };
 }
 
 export interface AcpDriverHooks {
@@ -107,11 +194,13 @@ export class AcpDriverError extends Error {
 }
 
 const HANDSHAKE_TIMEOUT_MS = 15_000;
-/** How long dispose() waits for an in-flight prompt to settle after sending
- *  session/cancel before it kills the child anyway. */
-const PROMPT_CANCEL_GRACE_MS = 1_500;
+/** How long dispose() or an aborted prompt waits for an in-flight prompt to
+ *  settle after sending session/cancel before it kills the child anyway. */
+export const PROMPT_CANCEL_GRACE_MS = 1_500;
+const STDERR_DRAIN_MS = 250;
 
-function waitForSettle(promise: Promise<unknown>, timeoutMs: number): Promise<void> {
+function waitForSettle(promise: Promise<unknown> | undefined, timeoutMs: number): Promise<void> {
+	if (!promise) return Promise.resolve();
 	return new Promise(resolve => {
 		let settled = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -150,17 +239,50 @@ function childEnv(spec: AcpAgentSpec): Record<string, string> {
 	return { ...env, ...(spec.env ?? {}) };
 }
 
+function toWireMcpServers(servers: readonly AcpMcpServerSpec[] | undefined): McpServer[] {
+	return (servers ?? []).map(server => {
+		const headers =
+			server.headers && server.headers.length > 0
+				? [...server.headers]
+				: server.token
+					? [{ name: "Authorization", value: `Bearer ${server.token}` }]
+					: [];
+		return {
+			type: server.type ?? "http",
+			name: server.name,
+			url: server.url,
+			headers,
+		};
+	});
+}
+
 export class AcpDriver {
 	readonly #spec: AcpAgentSpec;
 	readonly #hooks: AcpDriverHooks;
 	#proc: ReturnType<typeof Bun.spawn> | undefined;
 	#connection: ClientSideConnection | undefined;
 	#sessionId: string | undefined;
+	#initializeInfo: AcpInitializeInfo | undefined;
 	#configOptions: SessionConfigOption[] = [];
+	/** Per-session config version counter (ds-bot #2564 race guard): a newer
+	 *  `config_option_update` notification bumps this so a stale in-flight
+	 *  `setSessionConfigOption` reply cannot roll back newer live state. */
+	#configGeneration = 0;
+	#modes: SessionModeState | undefined;
+	#sessionModels: Array<{ id: string; label: string }> = [];
+	#currentModelId: string | undefined;
+	#currentModeId: string | undefined;
 	#stderrTail = "";
+	#stderrDone: Promise<void> | undefined;
+	#instructionsSent = false;
 	/** The raw in-flight prompt request, so dispose() can let an in-flight
 	 *  cancel settle before it kills the child. */
 	#activePrompt: Promise<unknown> | undefined;
+	/** Abort controller for the active prompt turn (also cancels pending
+	 *  permission requests immediately when the turn aborts or disposes). */
+	#activeTurnAbort: AbortController | undefined;
+	/** Shared teardown promise so concurrent dispose() calls await the real child exit. */
+	#disposing: Promise<void> | undefined;
 
 	constructor(spec: AcpAgentSpec, hooks: AcpDriverHooks = {}) {
 		this.#spec = spec;
@@ -169,6 +291,10 @@ export class AcpDriver {
 
 	get sessionId(): string | undefined {
 		return this.#sessionId;
+	}
+
+	get initializeInfo(): AcpInitializeInfo | undefined {
+		return this.#initializeInfo;
 	}
 
 	/** Latest config options the engine reported for this session (models,
@@ -182,6 +308,53 @@ export class AcpDriver {
 		return acpEffortLevels(this.#configOptions);
 	}
 
+	/** Available models advertised via configOptions or `session.models`. */
+	get availableModels(): Array<{ id: string; label: string }> {
+		const opt = findAcpModelOption(this.#configOptions);
+		if (opt) {
+			const seen = new Set<string>();
+			const out: Array<{ id: string; label: string }> = [];
+			for (const candidate of opt.options) {
+				const id = candidate.value?.trim();
+				if (!id || seen.has(id)) continue;
+				seen.add(id);
+				out.push({ id, label: candidate.name?.trim() || id });
+			}
+			if (out.length > 0) return out;
+		}
+		return [...this.#sessionModels];
+	}
+
+	get currentModelId(): string | undefined {
+		const opt = findAcpModelOption(this.#configOptions);
+		if (opt?.currentValue) return opt.currentValue;
+		return this.#currentModelId;
+	}
+
+	/** Available modes advertised via `session.modes` or a `mode` config option. */
+	get availableModes(): Array<{ id: string; label: string; description?: string }> {
+		if (this.#modes && this.#modes.availableModes.length > 0) {
+			return this.#modes.availableModes.map(mode => ({
+				id: mode.id,
+				label: mode.name || mode.id,
+				...(mode.description ? { description: mode.description } : {}),
+			}));
+		}
+		const opt = findAcpModeOption(this.#configOptions);
+		if (!opt) return [];
+		return opt.options.map(candidate => ({
+			id: candidate.value,
+			label: candidate.name || candidate.value,
+			...(candidate.description ? { description: candidate.description } : {}),
+		}));
+	}
+
+	get currentModeId(): string | undefined {
+		if (this.#currentModeId) return this.#currentModeId;
+		const opt = findAcpModeOption(this.#configOptions);
+		return opt?.currentValue;
+	}
+
 	get exited(): boolean {
 		return this.#proc !== undefined && this.#proc.exitCode !== null;
 	}
@@ -193,8 +366,15 @@ export class AcpDriver {
 
 	/** Spawn the agent, run the ACP handshake, open a session. MCP servers
 	 *  from the spec are offered at session/new. */
-	async start(): Promise<{ sessionId: string }> {
+	async start(options: { signal?: AbortSignal; timeoutMs?: number; skipNewSession?: boolean } = {}): Promise<{
+		sessionId: string;
+		initializeInfo?: AcpInitializeInfo;
+	}> {
 		if (this.#connection) throw new AcpDriverError("unavailable", `ACP agent ${this.#spec.id} is already started`);
+		if (options.signal?.aborted) {
+			throw new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`);
+		}
+		const timeoutMs = options.timeoutMs ?? HANDSHAKE_TIMEOUT_MS;
 		const searchPath = process.env.PATH ?? "";
 		const argv = acpSpawnPlan(this.#spec, searchPath);
 		const plan = planSpawn(argv, searchPath);
@@ -203,6 +383,7 @@ export class AcpDriver {
 			proc = Bun.spawn({
 				cmd: plan.argv,
 				windowsVerbatimArguments: plan.verbatim,
+				windowsHide: true,
 				stdin: "pipe",
 				stdout: "pipe",
 				stderr: "pipe",
@@ -216,13 +397,14 @@ export class AcpDriver {
 			);
 		}
 		this.#proc = proc;
-		void new Response(proc.stderr as ReadableStream).text().then(
+		this.#stderrDone = new Response(proc.stderr as ReadableStream).text().then(
 			text => {
 				this.#stderrTail = text;
 			},
 			() => {},
 		);
 		if (!proc.stdin || typeof proc.stdin === "number") {
+			await this.dispose();
 			throw new AcpDriverError("protocol", `local agent "${this.#spec.id}" spawned without a stdin pipe`);
 		}
 		// Bun's FileSink is not a web WritableStream (and not a node stream
@@ -255,6 +437,23 @@ export class AcpDriver {
 		const extract = this.#hooks.permissionBridge;
 		const client: Client = {
 			sessionUpdate: params => {
+				const update = params.update as
+					| {
+							sessionUpdate?: string;
+							configOptions?: SessionConfigOption[];
+							currentModeId?: string;
+					  }
+					| undefined;
+				if (update?.sessionUpdate === "config_option_update" && Array.isArray(update.configOptions)) {
+					this.#configGeneration++;
+					this.#configOptions = update.configOptions;
+					const modelOpt = findAcpModelOption(this.#configOptions);
+					if (modelOpt?.currentValue) this.#currentModelId = modelOpt.currentValue;
+					const modeOpt = findAcpModeOption(this.#configOptions);
+					if (modeOpt?.currentValue) this.#currentModeId = modeOpt.currentValue;
+				} else if (update?.sessionUpdate === "current_mode_update" && typeof update.currentModeId === "string") {
+					this.#currentModeId = update.currentModeId;
+				}
 				this.#hooks.onUpdate?.(params);
 			},
 			requestPermission: async params => {
@@ -285,7 +484,7 @@ export class AcpDriver {
 						name: option.name,
 						kind: option.kind,
 					})),
-					undefined,
+					this.#activeTurnAbort?.signal,
 				);
 				if (outcome.outcome === "cancelled") return { outcome: { outcome: "cancelled" } } as never;
 				return { outcome: { outcome: "selected", optionId: outcome.optionId } } as never;
@@ -293,13 +492,17 @@ export class AcpDriver {
 		};
 		const connection = new ClientSideConnection(() => client, stream);
 		this.#connection = connection;
-		const fail = (error: unknown): AcpDriverError => {
+		const fail = async (error: unknown, codeOverride?: AcpDriverError["code"]): Promise<AcpDriverError> => {
+			if (this.exited || (error instanceof Error && /connection closed/i.test(error.message))) {
+				await waitForSettle(this.#stderrDone, STDERR_DRAIN_MS);
+			}
 			const message = error instanceof Error ? error.message : String(error);
 			const tail = this.stderrTail.trim() ? `\n${this.stderrTail.trim().slice(-500)}` : "";
-			return new AcpDriverError("protocol", `local agent "${this.#spec.id}" handshake failed: ${message}${tail}`);
+			const code = codeOverride ?? (this.exited ? "exited" : "protocol");
+			return new AcpDriverError(code, `local agent "${this.#spec.id}" handshake failed: ${message}${tail}`);
 		};
 		try {
-			await withTimeout(
+			const init = await withTimeoutAndAbort(
 				connection.initialize({
 					protocolVersion: 1,
 					clientCapabilities: {
@@ -308,47 +511,73 @@ export class AcpDriver {
 					},
 					clientInfo: { name: "musepi-local-agent-driver", version: "1" },
 				} as never),
-				HANDSHAKE_TIMEOUT_MS,
-				() => fail(new Error(`timed out after ${HANDSHAKE_TIMEOUT_MS}ms`)),
+				timeoutMs,
+				options.signal,
+				() =>
+					new AcpDriverError(
+						"timeout",
+						`local agent "${this.#spec.id}" initialize timed out after ${timeoutMs}ms`,
+					),
+				() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
 			);
+			this.#initializeInfo = {
+				protocolVersion: init.protocolVersion,
+				...(init.agentInfo !== undefined ? { agentInfo: init.agentInfo } : {}),
+				...(init.agentCapabilities ? { agentCapabilities: init.agentCapabilities } : {}),
+			};
 		} catch (error) {
+			const err = error instanceof AcpDriverError ? error : await fail(error);
 			await this.dispose();
-			throw error instanceof AcpDriverError ? error : fail(error);
+			throw err;
+		}
+		if (options.skipNewSession) {
+			return { sessionId: "", initializeInfo: this.#initializeInfo };
 		}
 		try {
-			const session = await withTimeout(
+			const meta: Record<string, unknown> = {};
+			const systemPrompt = this.#spec.systemPrompt?.trim();
+			if (systemPrompt) {
+				meta.systemPrompt = systemPrompt;
+				meta.instructions = systemPrompt;
+			}
+			const session = await withTimeoutAndAbort(
 				connection.newSession({
 					cwd: this.#spec.cwd ?? process.cwd(),
-					mcpServers: (this.#spec.mcpServers ?? []).map(server => ({
-						name: server.name,
-						transport: { type: "http", url: server.url },
-					})),
-				} as never),
-				HANDSHAKE_TIMEOUT_MS,
-				() => fail(new Error(`session creation timed out after ${HANDSHAKE_TIMEOUT_MS}ms`)),
+					mcpServers: toWireMcpServers(this.#spec.mcpServers),
+					...(this.#spec.additionalDirectories && this.#spec.additionalDirectories.length > 0
+						? { additionalDirectories: [...this.#spec.additionalDirectories] }
+						: {}),
+					...(Object.keys(meta).length > 0 ? { _meta: meta } : {}),
+				}),
+				timeoutMs,
+				options.signal,
+				() =>
+					new AcpDriverError(
+						"timeout",
+						`local agent "${this.#spec.id}" session creation timed out after ${timeoutMs}ms`,
+					),
+				() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
 			);
 			this.#sessionId = session.sessionId;
 			let configOptions: SessionConfigOption[] = Array.isArray(session.configOptions) ? session.configOptions : [];
-			// Enumerated selection (W339): this ACP dialect has no model
-			// field on session/new — the model rides a session config
-			// option instead. Absent option = refuse visibly, never run
-			// the CLI default under a chosen-model binding.
+			this.#configOptions = configOptions;
+			if (session.modes) {
+				this.#modes = session.modes;
+				this.#currentModeId = session.modes.currentModeId;
+			}
+			const legacyModels = modelsFromSessionField((session as unknown as { models?: unknown }).models);
+			this.#sessionModels = legacyModels.availableModels;
+			const modelOpt = findAcpModelOption(configOptions);
+			this.#currentModelId = modelOpt?.currentValue ?? legacyModels.currentModelId;
+
+			// Enumerated selection (W339): apply via session config option or
+			// legacy `session/set_model`. Absent option = refuse visibly, never
+			// run the CLI default under a chosen-model binding.
 			if (this.#spec.model) {
 				const wanted = this.#spec.model;
-				const selects = configOptions.filter(
-					(option): option is Extract<typeof option, { type: "select" }> => option.type === "select",
-				);
-				const modelish = selects.filter(
-					option =>
-						option.id.toLowerCase().includes("model") ||
-						(option.category?.toLowerCase().includes("model") ?? false),
-				);
-				const target =
-					modelish.find(option => option.options.some(candidate => candidate.value === wanted)) ??
-					(modelish.length === 1 && modelish[0].options.some(candidate => candidate.value === wanted)
-						? modelish[0]
-						: undefined);
-				if (!target) {
+				const target = findAcpModelOption(configOptions, wanted);
+				const hasLegacyModel = this.#sessionModels.some(m => m.id === wanted);
+				if (!target && !hasLegacyModel) {
 					await this.dispose();
 					throw new AcpDriverError(
 						"unavailable",
@@ -356,21 +585,55 @@ export class AcpDriver {
 					);
 				}
 				try {
-					const selected = await withTimeout(
-						connection.setSessionConfigOption({
-							sessionId: session.sessionId,
-							configId: target.id,
-							value: wanted,
-						}),
-						HANDSHAKE_TIMEOUT_MS,
-						() => fail(new Error(`setting model "${wanted}" timed out after ${HANDSHAKE_TIMEOUT_MS}ms`)),
-					);
-					if (Array.isArray(selected.configOptions) && selected.configOptions.length > 0) {
-						configOptions = selected.configOptions;
+					if (target) {
+						const gen = this.#configGeneration;
+						const selected = await withTimeoutAndAbort(
+							connection.setSessionConfigOption({
+								sessionId: session.sessionId,
+								configId: target.id,
+								value: wanted,
+							}),
+							timeoutMs,
+							options.signal,
+							() => new AcpDriverError("timeout", `setting model "${wanted}" timed out after ${timeoutMs}ms`),
+							() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
+						);
+						if (
+							gen === this.#configGeneration &&
+							Array.isArray(selected.configOptions) &&
+							selected.configOptions.length > 0
+						) {
+							configOptions = selected.configOptions;
+							this.#configOptions = configOptions;
+						} else {
+							configOptions = this.#configOptions;
+						}
+						this.#currentModelId = wanted;
+					} else {
+						await withTimeoutAndAbort(
+							this.#sendSetModelRpc(connection, session.sessionId, wanted),
+							timeoutMs,
+							options.signal,
+							() => new AcpDriverError("timeout", `setting model "${wanted}" timed out after ${timeoutMs}ms`),
+							() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
+						);
+						this.#currentModelId = wanted;
 					}
 				} catch (error) {
+					const err = error instanceof AcpDriverError ? error : await fail(error);
 					await this.dispose();
-					throw error instanceof AcpDriverError ? error : fail(error);
+					throw err;
+				}
+			}
+			// Optional initial mode selection.
+			if (this.#spec.mode) {
+				const applied = await this.setMode(this.#spec.mode, { timeoutMs, signal: options.signal });
+				if (!applied) {
+					await this.dispose();
+					throw new AcpDriverError(
+						"unavailable",
+						`local agent "${this.#spec.id}" does not offer mode "${this.#spec.mode}"`,
+					);
 				}
 			}
 			// Thinking effort (W522): ACP engines advertise their effort ladder
@@ -379,7 +642,7 @@ export class AcpDriver {
 			// model switch above, so the latest configOptions answer for both.
 			if (this.#spec.effort) {
 				const wantedEffort = this.#spec.effort;
-				const effortOption = findAcpEffortOption(configOptions);
+				const effortOption = findAcpEffortOption(this.#configOptions);
 				if (!effortOption) {
 					await this.dispose();
 					throw new AcpDriverError(
@@ -395,53 +658,111 @@ export class AcpDriver {
 					);
 				}
 				try {
-					const selected = await withTimeout(
+					const gen = this.#configGeneration;
+					const selected = await withTimeoutAndAbort(
 						connection.setSessionConfigOption({
 							sessionId: session.sessionId,
 							configId: effortOption.id,
 							value: wantedEffort,
 						}),
-						HANDSHAKE_TIMEOUT_MS,
-						() => fail(new Error(`setting effort "${wantedEffort}" timed out after ${HANDSHAKE_TIMEOUT_MS}ms`)),
+						timeoutMs,
+						options.signal,
+						() =>
+							new AcpDriverError("timeout", `setting effort "${wantedEffort}" timed out after ${timeoutMs}ms`),
+						() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
 					);
-					if (Array.isArray(selected.configOptions) && selected.configOptions.length > 0) {
-						configOptions = selected.configOptions;
+					if (
+						gen === this.#configGeneration &&
+						Array.isArray(selected.configOptions) &&
+						selected.configOptions.length > 0
+					) {
+						this.#configOptions = selected.configOptions;
 					}
 				} catch (error) {
+					const err = error instanceof AcpDriverError ? error : await fail(error);
 					await this.dispose();
-					throw error instanceof AcpDriverError ? error : fail(error);
+					throw err;
 				}
 			}
-			this.#configOptions = configOptions;
-			return { sessionId: session.sessionId };
+			return { sessionId: session.sessionId, initializeInfo: this.#initializeInfo };
 		} catch (error) {
+			const err = error instanceof AcpDriverError ? error : await fail(error);
 			await this.dispose();
-			throw error instanceof AcpDriverError ? error : fail(error);
+			throw err;
 		}
 	}
 
 	/** Send one prompt; resolves with the stop reason and any reported usage.
 	 *  Updates stream via the hooks. A dead process mid-prompt rejects with
-	 *  code "exited". */
-	async prompt(text: string): Promise<{ stopReason: string; usage?: LocalTurnUsage | null }> {
+	 *  code "exited". If `options.signal` aborts, sends `session/cancel` and
+	 *  bounds the wait so a hung child cannot trap the session in `working`. */
+	async prompt(
+		text: string,
+		options: { signal?: AbortSignal; systemPrompt?: string } = {},
+	): Promise<{ stopReason: string; usage?: LocalTurnUsage | null }> {
 		const connection = this.#requireConnection();
 		const sessionId = this.#sessionId ?? "";
 		this.#assertAlive();
+		if (options.signal?.aborted) {
+			return { stopReason: "cancelled" };
+		}
+		const blocks: Array<{ type: "text"; text: string }> = [{ type: "text", text }];
+		const instructions = (
+			!this.#instructionsSent ? (options.systemPrompt ?? this.#spec.systemPrompt) : undefined
+		)?.trim();
+		if (instructions) {
+			this.#instructionsSent = true;
+			blocks.push({
+				type: "text",
+				text: `\n\n<system-instructions>\n${instructions}\n</system-instructions>`,
+			});
+		}
+		const turnAbort = new AbortController();
+		this.#activeTurnAbort = turnAbort;
 		const pending = connection.prompt({
 			sessionId,
-			prompt: [{ type: "text", text }],
-		} as never);
+			prompt: blocks,
+		});
 		this.#activePrompt = pending;
+		let cancelGraceTimer: ReturnType<typeof setTimeout> | undefined;
+		let forceCancelled = false;
+		const { promise: abortGracePromise, resolve: resolveAbortGrace } = Promise.withResolvers<{
+			stopReason: "cancelled";
+		}>();
+		const onAbort = (): void => {
+			if (!turnAbort.signal.aborted) turnAbort.abort();
+			void this.cancel();
+			cancelGraceTimer = setTimeout(() => {
+				forceCancelled = true;
+				// Kill immediately and wait for process exit BEFORE settling the
+				// aborted prompt so callers never race a still-living child.
+				void this.dispose({ skipCancelGrace: true }).finally(() => {
+					resolveAbortGrace({ stopReason: "cancelled" });
+				});
+			}, PROMPT_CANCEL_GRACE_MS);
+		};
+		options.signal?.addEventListener("abort", onAbort, { once: true });
 		try {
-			const response = await pending;
-			const usage = normalizeAcpPromptUsage(response.usage);
+			const response = options.signal ? await Promise.race([pending, abortGracePromise]) : await pending;
+			if (forceCancelled) {
+				return { stopReason: "cancelled" };
+			}
+			const rawMeta = (response as { _meta?: Record<string, unknown> })._meta;
+			const usage = normalizeAcpPromptUsage(
+				(response as { usage?: Record<string, unknown> | null }).usage ??
+					(rawMeta && typeof rawMeta.usage === "object" ? (rawMeta.usage as Record<string, unknown>) : undefined),
+			);
 			return { stopReason: response.stopReason, ...(usage ? { usage } : {}) };
 		} catch (error) {
+			if (forceCancelled || options.signal?.aborted) {
+				return { stopReason: "cancelled" };
+			}
 			// A dead process surfaces as the transport's "Connection closed"
 			// rejection, often a beat before exitCode is observable — treat
 			// either signal as the agent having exited.
 			const closed = error instanceof Error && /connection closed/i.test(error.message);
 			if (this.exited || closed) {
+				await waitForSettle(this.#stderrDone, STDERR_DRAIN_MS);
 				throw new AcpDriverError(
 					"exited",
 					`local agent "${this.#spec.id}" exited during the prompt (code ${this.#proc?.exitCode ?? "?"})${this.stderrTail.trim() ? `: ${this.stderrTail.trim().slice(-500)}` : ""}`,
@@ -449,14 +770,119 @@ export class AcpDriver {
 			}
 			throw error;
 		} finally {
+			if (cancelGraceTimer !== undefined) clearTimeout(cancelGraceTimer);
+			options.signal?.removeEventListener("abort", onAbort);
+			if (!turnAbort.signal.aborted) turnAbort.abort();
+			if (this.#activeTurnAbort === turnAbort) this.#activeTurnAbort = undefined;
 			if (this.#activePrompt === pending) this.#activePrompt = undefined;
 		}
 	}
 
 	/** Cancel the in-flight prompt (session/cancel notification). */
 	async cancel(): Promise<void> {
+		if (this.#activeTurnAbort && !this.#activeTurnAbort.signal.aborted) {
+			this.#activeTurnAbort.abort();
+		}
 		if (!this.#connection || !this.#sessionId) return;
 		await this.#connection.cancel({ sessionId: this.#sessionId }).catch(() => {});
+	}
+
+	/** Change the live session's model via `session/set_config_option` or `session/set_model`. */
+	async setModel(modelId: string, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<boolean> {
+		const connection = this.#connection;
+		const sessionId = this.#sessionId;
+		const wanted = modelId.trim();
+		if (!connection || !sessionId || !wanted) return false;
+		const timeoutMs = options.timeoutMs ?? HANDSHAKE_TIMEOUT_MS;
+		const option = findAcpModelOption(this.#configOptions, wanted);
+		if (option) {
+			const gen = this.#configGeneration;
+			try {
+				const selected = await withTimeoutAndAbort(
+					connection.setSessionConfigOption({ sessionId, configId: option.id, value: wanted }),
+					timeoutMs,
+					options.signal,
+					() => new AcpDriverError("timeout", `setting model "${wanted}" timed out`),
+					() => new AcpDriverError("unavailable", `setting model "${wanted}" aborted`),
+				);
+				if (
+					gen === this.#configGeneration &&
+					Array.isArray(selected.configOptions) &&
+					selected.configOptions.length > 0
+				) {
+					this.#configOptions = selected.configOptions;
+				}
+				this.#currentModelId = wanted;
+				return true;
+			} catch {
+				return false;
+			}
+		}
+		if (this.#sessionModels.some(m => m.id === wanted)) {
+			try {
+				await withTimeoutAndAbort(
+					this.#sendSetModelRpc(connection, sessionId, wanted),
+					timeoutMs,
+					options.signal,
+					() => new AcpDriverError("timeout", `setting model "${wanted}" timed out`),
+					() => new AcpDriverError("unavailable", `setting model "${wanted}" aborted`),
+				);
+				this.#currentModelId = wanted;
+				return true;
+			} catch {
+				return false;
+			}
+		}
+		return false;
+	}
+
+	/** Change the live session's mode via `session/set_mode` or the `mode` config option. */
+	async setMode(modeId: string, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<boolean> {
+		const connection = this.#connection;
+		const sessionId = this.#sessionId;
+		const wanted = modeId.trim();
+		if (!connection || !sessionId || !wanted) return false;
+		const timeoutMs = options.timeoutMs ?? HANDSHAKE_TIMEOUT_MS;
+		if (this.#modes?.availableModes.some(mode => mode.id === wanted)) {
+			try {
+				await withTimeoutAndAbort(
+					connection.setSessionMode({ sessionId, modeId: wanted }),
+					timeoutMs,
+					options.signal,
+					() => new AcpDriverError("timeout", `setting mode "${wanted}" timed out`),
+					() => new AcpDriverError("unavailable", `setting mode "${wanted}" aborted`),
+				);
+				this.#currentModeId = wanted;
+				return true;
+			} catch {
+				return false;
+			}
+		}
+		const modeOption = findAcpModeOption(this.#configOptions);
+		if (modeOption?.options.some(candidate => candidate.value === wanted)) {
+			const gen = this.#configGeneration;
+			try {
+				const selected = await withTimeoutAndAbort(
+					connection.setSessionConfigOption({ sessionId, configId: modeOption.id, value: wanted }),
+					timeoutMs,
+					options.signal,
+					() => new AcpDriverError("timeout", `setting mode "${wanted}" timed out`),
+					() => new AcpDriverError("unavailable", `setting mode "${wanted}" aborted`),
+				);
+				if (
+					gen === this.#configGeneration &&
+					Array.isArray(selected.configOptions) &&
+					selected.configOptions.length > 0
+				) {
+					this.#configOptions = selected.configOptions;
+				}
+				this.#currentModeId = wanted;
+				return true;
+			} catch {
+				return false;
+			}
+		}
+		return false;
 	}
 
 	/** Change the live session's effort; `undefined` resets the engine default
@@ -471,13 +897,20 @@ export class AcpDriver {
 		const wanted =
 			effort?.trim() || (option.options.some(candidate => candidate.value === "default") ? "default" : undefined);
 		if (!wanted || !option.options.some(candidate => candidate.value === wanted)) return false;
+		const gen = this.#configGeneration;
 		try {
-			const selected = await withTimeout(
+			const selected = await withTimeoutAndAbort(
 				connection.setSessionConfigOption({ sessionId, configId: option.id, value: wanted }),
 				HANDSHAKE_TIMEOUT_MS,
+				undefined,
 				() => new AcpDriverError("timeout", `setting effort "${wanted}" timed out`),
+				() => new AcpDriverError("unavailable", `setting effort "${wanted}" aborted`),
 			);
-			if (Array.isArray(selected.configOptions) && selected.configOptions.length > 0) {
+			if (
+				gen === this.#configGeneration &&
+				Array.isArray(selected.configOptions) &&
+				selected.configOptions.length > 0
+			) {
 				this.#configOptions = selected.configOptions;
 			}
 			return true;
@@ -487,33 +920,66 @@ export class AcpDriver {
 	}
 
 	/** Close the session and terminate the process. Never throws. */
-	async dispose(): Promise<void> {
+	async dispose(options: { skipCancelGrace?: boolean } = {}): Promise<void> {
+		if (this.#disposing) return this.#disposing;
 		const proc = this.#proc;
 		const activePrompt = this.#activePrompt;
 		const connection = this.#connection;
 		const sessionId = this.#sessionId;
+		if (this.#activeTurnAbort && !this.#activeTurnAbort.signal.aborted) {
+			this.#activeTurnAbort.abort();
+		}
 		this.#proc = undefined;
 		this.#connection = undefined;
 		this.#sessionId = undefined;
+		this.#initializeInfo = undefined;
 		this.#configOptions = [];
+		this.#modes = undefined;
+		this.#sessionModels = [];
+		this.#currentModelId = undefined;
+		this.#currentModeId = undefined;
+		this.#instructionsSent = false;
 		this.#activePrompt = undefined;
+		this.#activeTurnAbort = undefined;
 		if (!proc) return;
-		// Abort() settles as soon as the agent loop stops, while the ACP
-		// `session/cancel` notification is written asynchronously. Killing the
-		// child right away could beat the cancel to its handler, losing the
-		// agent's cancellation cleanup (helper stop / session close). If a
-		// prompt is still in flight, send cancel and give it a bounded grace
-		// period to settle before terminating the process.
-		if (activePrompt && connection && sessionId) {
-			await connection.cancel({ sessionId }).catch(() => {});
-			await waitForSettle(activePrompt, PROMPT_CANCEL_GRACE_MS);
+		const run = (async () => {
+			// Abort() settles as soon as the agent loop stops, while the ACP
+			// `session/cancel` notification is written asynchronously. Killing the
+			// child right away could beat the cancel to its handler, losing the
+			// agent's cancellation cleanup (helper stop / session close). If a
+			// prompt is still in flight, send cancel and give it a bounded grace
+			// period to settle before terminating the process.
+			if (!options.skipCancelGrace && activePrompt && connection && sessionId) {
+				await connection.cancel({ sessionId }).catch(() => {});
+				await waitForSettle(activePrompt, PROMPT_CANCEL_GRACE_MS);
+			}
+			try {
+				proc.kill();
+			} catch {
+				// already gone
+			}
+			await waitForSettle(proc.exited, 1_500);
+		})().finally(() => {
+			if (this.#disposing === run) this.#disposing = undefined;
+		});
+		this.#disposing = run;
+		return run;
+	}
+
+	async #sendSetModelRpc(connection: ClientSideConnection, sessionId: string, modelId: string): Promise<void> {
+		const connLike = connection as unknown as {
+			request?: (method: string, params: Record<string, unknown>) => Promise<unknown>;
+			unstable_setSessionModel?: (params: { sessionId: string; modelId: string }) => Promise<unknown>;
+		};
+		if (typeof connLike.unstable_setSessionModel === "function") {
+			await connLike.unstable_setSessionModel({ sessionId, modelId });
+			return;
 		}
-		try {
-			proc.kill();
-		} catch {
-			// already gone
+		if (typeof connLike.request === "function") {
+			await connLike.request("session/set_model", { sessionId, modelId });
+			return;
 		}
-		await proc.exited.catch(() => undefined);
+		throw new AcpDriverError("unavailable", `ACP connection does not support session/set_model`);
 	}
 
 	#requireConnection(): ClientSideConnection {
@@ -533,14 +999,34 @@ export class AcpDriver {
 	}
 }
 
-async function withTimeout<T>(work: Promise<T>, ms: number, makeError: () => AcpDriverError): Promise<T> {
+async function withTimeoutAndAbort<T>(
+	work: Promise<T>,
+	ms: number,
+	signal: AbortSignal | undefined,
+	makeTimeoutError: () => AcpDriverError,
+	makeAbortError: () => AcpDriverError,
+): Promise<T> {
+	if (signal?.aborted) throw makeAbortError();
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<never>((_resolve, reject) => {
-		timer = setTimeout(() => reject(makeError()), ms);
-	});
+	let onAbort: (() => void) | undefined;
+	const race: Array<Promise<T>> = [work];
+	race.push(
+		new Promise<never>((_resolve, reject) => {
+			timer = setTimeout(() => reject(makeTimeoutError()), ms);
+		}),
+	);
+	if (signal) {
+		race.push(
+			new Promise<never>((_resolve, reject) => {
+				onAbort = () => reject(makeAbortError());
+				signal.addEventListener("abort", onAbort, { once: true });
+			}),
+		);
+	}
 	try {
-		return await Promise.race([work, timeout]);
+		return await Promise.race(race);
 	} finally {
 		if (timer) clearTimeout(timer);
+		if (signal && onAbort) signal.removeEventListener("abort", onAbort);
 	}
 }

@@ -7,7 +7,7 @@ import { botFaceSignals, botFaceState } from "@musepi/client-core/src/lib/bot-fa
 import { applyBotPackage, freeBotId, parseBotPackage } from "@musepi/client-core/src/lib/bot-identity";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
-import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
+import { BotEngineBadge, engineBadgeId } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { BotIdentity } from "@musepi/pi-coding-agent/bots/store";
@@ -25,6 +25,29 @@ import {
 } from "react";
 import { copyToClipboard, openMiniChat, pickFile, saveText } from "../../lib/electron";
 import { type BotWaitingFor, botRowSubtitle, botStatusKind, botWaitingParts } from "./status";
+
+function botAcpRuntimeIndicator(engine: string | undefined | null, working: boolean): ReactNode {
+	const id = engineBadgeId(engine);
+	if (!id) return null;
+	const base = (id.split("/")[0] ?? id).split("@")[0] ?? id;
+	const tag =
+		base === "codex"
+			? t("agents.workbenchEngineKindCodex")
+			: base === "claude"
+				? t("agents.workbenchEngineKindClaude")
+				: t("agents.workbenchEngineKindAcp");
+	return (
+		<span
+			className="gui-bot-acp-pill"
+			data-bot-acp-indicator={id}
+			data-working={working ? "true" : "false"}
+			title={`${tag} · ${id}`}
+		>
+			<span className="gui-bot-acp-pill-dot" aria-hidden="true" />
+			<span>{tag}</span>
+		</span>
+	);
+}
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
@@ -2548,6 +2571,7 @@ export default function BotLanePanel({
 								<span className="gui-bot-tile-name">
 									<span className="gui-bot-tile-name-text">{bot.name}</span>
 									<BotEngineBadge engine={bot.engine} />
+									{botAcpRuntimeIndicator(bot.engine, bot.activity?.working === true)}
 								</span>
 								{/* Role capsule under the name (#W457): same quiet tag as
 								 *  the right-panel hero and list rows; omitted when the
@@ -2900,6 +2924,7 @@ export default function BotLanePanel({
 									<span className="gui-bot-row-name">
 										<span className="gui-bot-row-name-text">{bot.name}</span>
 										<BotEngineBadge engine={bot.engine} />
+										{botAcpRuntimeIndicator(bot.engine, bot.activity?.working === true)}
 										{bot.title ? <span className="gui-bot-row-title">{bot.title}</span> : null}
 										{bot.private === true ? (
 											<span className="gui-bot-row-private">{t("agents.botsPrivate")}</span>

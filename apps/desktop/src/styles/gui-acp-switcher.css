@@ -1,0 +1,799 @@
+/*
+ * ACP & Third-Party Runtime Switcher, Bot ACP Parity Banner, and Local Agents
+ * Quick Presets / Handshake Diagnostics.
+ *
+ * Clean-room MusePi native styling:
+ * - Every border-radius consumes var(--radius-*) or 50% / 0 (zero literal px).
+ * - Every color consumes semantic tokens defined in packages/client-core/src/styles/tokens.css.
+ * - Zero background rAF; all transitions disable under prefers-reduced-motion and .gui-motion-off.
+ */
+
+/* ── Workbench composer runtime switcher trigger ───────────────────────── */
+.gui-acp-switcher {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	flex-shrink: 1;
+	min-width: 0;
+}
+
+.gui-acp-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 26px;
+	max-width: 196px;
+	padding: 0 9px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--glass-on-pane-tint);
+	box-shadow:
+		inset 0 1px 0 var(--glass-pane-band),
+		inset 1px 0 0 var(--glass-pane-side),
+		inset -1px 0 0 var(--glass-pane-side),
+		inset 0 -1px 0 var(--glass-pane-band);
+	color: var(--color-text-muted);
+	font-family: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	line-height: 1;
+	cursor: pointer;
+	min-width: 0;
+	transition:
+		background-color var(--duration-quick) ease-out,
+		color var(--duration-quick) ease-out,
+		box-shadow var(--duration-quick) ease-out;
+}
+
+.gui-acp-trigger:hover:not(:disabled),
+.gui-acp-trigger[data-open="true"] {
+	background: var(--glass-on-pane-tint-hover);
+	color: var(--color-text);
+}
+
+.gui-acp-trigger:focus-visible {
+	outline: none;
+	box-shadow:
+		inset 0 0 0 2px color-mix(in oklab, var(--color-accent) 60%, transparent),
+		var(--control-focus-ring);
+}
+
+.gui-acp-trigger[data-runtime="local"] {
+	background: color-mix(in oklab, var(--color-accent) 12%, var(--glass-on-pane-tint));
+	color: var(--color-text);
+}
+
+.gui-acp-trigger:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.gui-acp-native-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1;
+	flex: none;
+}
+
+.gui-acp-trigger .gui-bot-engine-badge {
+	width: 16px;
+	height: 16px;
+	margin-left: 0;
+}
+
+.gui-acp-trigger-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
+}
+
+.gui-acp-trigger-kind {
+	flex: none;
+	padding: 1px 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+	font-size: 9.5px;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+}
+
+.gui-acp-status-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	flex: none;
+	background: var(--color-text-faint);
+}
+
+.gui-acp-status-dot[data-state="ok"] {
+	background: var(--color-success);
+}
+
+.gui-acp-status-dot[data-state="warn"] {
+	background: var(--color-warning);
+}
+
+.gui-acp-status-dot[data-state="error"] {
+	background: var(--color-danger);
+}
+
+.gui-acp-chev {
+	width: 12px;
+	height: 12px;
+	flex: none;
+	color: var(--color-text-faint);
+	transition: transform var(--duration-quick) var(--spring-snappy);
+}
+
+.gui-acp-trigger[data-open="true"] .gui-acp-chev {
+	transform: rotate(180deg);
+}
+
+/* ── Workbench runtime switcher popover ────────────────────────────────── */
+.gui-acp-popover {
+	width: min(360px, calc(100vw - 24px));
+	max-height: min(460px, calc(100vh - 96px));
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface);
+	box-shadow: var(--glass-float-shadow);
+	color: var(--color-text);
+	overflow: hidden;
+}
+
+.gui-acp-popover-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 10px 12px 8px;
+	border-bottom: 1px solid var(--color-border);
+	flex: none;
+}
+
+.gui-acp-popover-title {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: var(--color-text-muted);
+}
+
+.gui-acp-popover-refresh {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 7px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-faint);
+	font-family: inherit;
+	font-size: var(--ui-font-size-xs);
+	cursor: pointer;
+	transition: background-color var(--duration-quick) ease-out, color var(--duration-quick) ease-out;
+}
+
+.gui-acp-popover-refresh:hover:not(:disabled) {
+	background: var(--color-surface-sunken);
+	color: var(--color-text);
+}
+
+.gui-acp-popover-refresh:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
+.gui-acp-popover-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px;
+	overflow-y: auto;
+	overflow-x: hidden;
+	min-height: 0;
+	flex: 1 1 auto;
+}
+
+.gui-acp-popover-section {
+	padding: 6px 6px 2px;
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--color-text-faint);
+}
+
+.gui-acp-option-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px 10px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	transition:
+		background-color var(--duration-quick) ease-out,
+		border-color var(--duration-quick) ease-out;
+}
+
+.gui-acp-option-card:hover:not([data-disabled="true"]) {
+	background: var(--color-surface-sunken);
+}
+
+.gui-acp-option-card[data-selected="true"] {
+	border-color: var(--color-accent-bd);
+	background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface));
+}
+
+.gui-acp-option-card[data-disabled="true"] {
+	opacity: 0.78;
+	background: color-mix(in oklab, var(--color-surface-sunken) 65%, transparent);
+}
+
+.gui-acp-option-btn {
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-acp-option-btn:disabled {
+	cursor: not-allowed;
+}
+
+.gui-acp-option-btn:focus-visible {
+	outline: none;
+	border-radius: var(--radius-sm);
+	box-shadow: var(--control-focus-ring);
+}
+
+.gui-acp-option-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding-top: 1px;
+	flex: none;
+}
+
+.gui-acp-option-icon .gui-bot-engine-badge {
+	margin-left: 0;
+}
+
+.gui-acp-option-body {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.gui-acp-option-top {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-acp-option-name {
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-acp-option-state {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-left: auto;
+	font-size: 11px;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+	flex: none;
+}
+
+.gui-acp-option-state[data-state="ok"] {
+	color: var(--color-success);
+}
+
+.gui-acp-option-state[data-state="warn"] {
+	color: var(--color-warning);
+}
+
+.gui-acp-option-desc {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	line-height: 1.35;
+}
+
+.gui-acp-option-check {
+	width: 14px;
+	height: 14px;
+	color: var(--color-accent);
+	flex: none;
+	margin-top: 2px;
+}
+
+.gui-acp-cap-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+}
+
+.gui-acp-cap-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 1px 6px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-full);
+	background: var(--color-surface-sunken);
+	color: var(--color-text-muted);
+	font-size: 10.5px;
+	font-weight: 500;
+	line-height: 1.45;
+	white-space: nowrap;
+}
+
+.gui-acp-cap-chip[data-tone="active"] {
+	border-color: color-mix(in oklab, var(--color-success) 34%, transparent);
+	background: color-mix(in oklab, var(--color-success) 10%, transparent);
+	color: var(--color-success);
+}
+
+.gui-acp-cap-chip[data-tone="accent"] {
+	border-color: var(--color-accent-bd);
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+}
+
+.gui-acp-cap-chip[data-tone="muted"] {
+	opacity: 0.6;
+}
+
+.gui-acp-cap-chip[data-tone="warn"] {
+	border-color: color-mix(in oklab, var(--color-warning) 36%, transparent);
+	background: var(--color-warning-soft);
+	color: var(--color-warning);
+}
+
+.gui-acp-profiles {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	padding-left: 26px;
+}
+
+.gui-acp-profile-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-full);
+	background: var(--color-surface);
+	color: var(--color-text-muted);
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background-color var(--duration-quick) ease-out,
+		border-color var(--duration-quick) ease-out,
+		color var(--duration-quick) ease-out;
+}
+
+.gui-acp-profile-pill:hover:not(:disabled) {
+	background: var(--color-surface-sunken);
+	color: var(--color-text);
+}
+
+.gui-acp-profile-pill[data-active="true"] {
+	border-color: var(--color-accent-bd);
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+}
+
+.gui-acp-profile-pill:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.gui-acp-profile-pill:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
+.gui-acp-unavailable-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 5px 8px;
+	margin-left: 26px;
+	border-radius: var(--radius-sm);
+	background: var(--color-warning-soft);
+	color: var(--color-warning-fg);
+	font-size: 11px;
+	line-height: 1.35;
+}
+
+.gui-acp-settings-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-accent);
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 600;
+	white-space: nowrap;
+	cursor: pointer;
+	flex: none;
+}
+
+.gui-acp-settings-link:hover {
+	background: var(--color-accent-soft);
+}
+
+.gui-acp-settings-link:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
+.gui-acp-popover-empty {
+	padding: 12px 10px;
+	text-align: center;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-faint);
+}
+
+.gui-acp-popover-foot {
+	padding: 6px 8px;
+	border-top: 1px solid var(--color-border);
+	background: var(--color-surface-sunken);
+	flex: none;
+}
+
+.gui-acp-popover-manage {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-family: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	cursor: pointer;
+	transition: background-color var(--duration-quick) ease-out, color var(--duration-quick) ease-out;
+}
+
+.gui-acp-popover-manage:hover {
+	background: var(--color-surface);
+	color: var(--color-text);
+}
+
+.gui-acp-popover-manage:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
+/* ── Bot settings ACP runtime & capability parity banner ───────────────── */
+.gui-bot-acp-banner {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-sunken);
+}
+
+.gui-bot-acp-banner-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.gui-bot-acp-banner-id {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-bot-acp-banner-id .gui-bot-engine-badge {
+	margin-left: 0;
+}
+
+.gui-bot-acp-banner-name {
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-bot-acp-banner-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+}
+
+.gui-bot-acp-cap-grid {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gui-bot-acp-cap-group {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+
+.gui-bot-acp-cap-label {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--color-text-faint);
+	margin-right: 2px;
+}
+
+.gui-bot-acp-parity-lines {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding-top: 6px;
+	border-top: 1px solid var(--color-border);
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	line-height: 1.4;
+}
+
+.gui-bot-acp-parity-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-bot-acp-profile-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.gui-bot-acp-field-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-bot-acp-delegated-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	background: var(--color-warning-soft);
+	color: var(--color-warning-fg);
+	font-size: 10.5px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.gui-bot-acp-delegated-note {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	line-height: 1.4;
+}
+
+/* ── Bot lane panel ACP runtime indicator ──────────────────────────────── */
+.gui-bot-acp-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 1px 5px;
+	margin-left: 4px;
+	border: 1px solid var(--color-accent-bd);
+	border-radius: var(--radius-full);
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+	font-size: 9.5px;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	line-height: 1.3;
+	vertical-align: middle;
+	flex: none;
+}
+
+.gui-bot-acp-pill-dot {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--color-success);
+	flex: none;
+}
+
+.gui-bot-acp-pill[data-working="true"] .gui-bot-acp-pill-dot {
+	background: var(--color-accent);
+}
+
+/* ── Local Agents Settings: Quick Presets & Handshake Probe diagnostics ── */
+.local-agent-presets {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px 10px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-sunken);
+}
+
+.local-agent-presets-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.local-agent-presets-title {
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.local-agent-presets-hint {
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.local-agent-presets-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.local-agent-preset-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 9px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-full);
+	background: var(--color-surface);
+	color: var(--color-text);
+	font-family: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		border-color var(--duration-quick) ease-out,
+		background-color var(--duration-quick) ease-out,
+		color var(--duration-quick) ease-out;
+}
+
+.local-agent-preset-chip:hover:not(:disabled) {
+	border-color: var(--color-accent-bd);
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+}
+
+.local-agent-preset-chip:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
+.local-agent-preset-chip-cmd {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	color: var(--color-text-faint);
+}
+
+.local-agent-probe-result {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 4px;
+	padding: 5px 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-sm);
+	background: var(--color-surface);
+	font-size: 11px;
+	color: var(--color-text-muted);
+}
+
+.local-agent-probe-result[data-ok="true"] {
+	border-color: color-mix(in oklab, var(--color-success) 32%, transparent);
+	background: color-mix(in oklab, var(--color-success) 6%, var(--color-surface));
+}
+
+.local-agent-probe-result[data-ok="false"] {
+	border-color: var(--color-danger-bd);
+	background: var(--color-danger-soft);
+	color: var(--color-danger);
+}
+
+.local-agent-probe-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.local-agent-probe-result[data-ok="true"] .local-agent-probe-status {
+	color: var(--color-success);
+}
+
+.local-agent-probe-latency {
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	color: var(--color-text-faint);
+	white-space: nowrap;
+}
+
+.local-agent-probe-error {
+	color: var(--color-danger);
+	word-break: break-word;
+}
+
+/* ── Reduced motion & explicit motion-off compliance ───────────────────── */
+@media (prefers-reduced-motion: reduce) {
+	.gui-acp-trigger,
+	.gui-acp-chev,
+	.gui-acp-popover-refresh,
+	.gui-acp-option-card,
+	.gui-acp-profile-pill,
+	.gui-acp-popover-manage,
+	.local-agent-preset-chip {
+		transition: none !important;
+	}
+}
+
+.gui-motion-off .gui-acp-trigger,
+.gui-motion-off .gui-acp-chev,
+.gui-motion-off .gui-acp-popover-refresh,
+.gui-motion-off .gui-acp-option-card,
+.gui-motion-off .gui-acp-profile-pill,
+.gui-motion-off .gui-acp-popover-manage,
+.gui-motion-off .local-agent-preset-chip {
+	transition: none !important;
+}

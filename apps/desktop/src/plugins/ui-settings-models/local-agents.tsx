@@ -12,7 +12,11 @@ import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { GuidedLoginPanel, useLocalAgentLogin } from "@musepi/client-ui-agents/src/client/model-picker";
 import { Button, GuiSelect } from "@musepi/client-ui-primitives";
+import { Plug as PlugIconData } from "lucide";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type LocalAgentProbeResult, ProbeResultStrip } from "../../components/composer/WorkbenchEngineSwitcher";
+import { FeedbackActionButton } from "../../components/FeedbackActionButton";
+import "../../styles/gui-acp-switcher.css";
 
 interface DetectedRow {
 	id: string;
@@ -76,6 +80,24 @@ const KIND_OPTIONS = [
 	{ value: "claude", labelKey: "agents.localAgentsKindClaude" },
 ] as const;
 
+export interface AcpQuickPreset {
+	id: string;
+	name: string;
+	command: string;
+	args: readonly string[];
+	kind: "acp" | "codex" | "claude";
+}
+
+/** Curated one-click ACP CLI templates for quick custom registration. */
+export const ACP_QUICK_PRESETS: readonly AcpQuickPreset[] = [
+	{ id: "goose", name: "Goose", command: "goose", args: ["acp"], kind: "acp" },
+	{ id: "qwen", name: "Qwen Code", command: "qwen", args: ["--acp"], kind: "acp" },
+	{ id: "omp", name: "Oh My Pi", command: "omp", args: ["acp"], kind: "acp" },
+	{ id: "kiro", name: "Kiro CLI", command: "kiro-cli", args: ["acp"], kind: "acp" },
+	{ id: "opencode", name: "OpenCode", command: "opencode", args: ["acp"], kind: "acp" },
+	{ id: "custom-acp", name: "Generic ACP CLI", command: "acp-agent", args: ["--acp"], kind: "acp" },
+];
+
 function signInLabel(row: DetectedRow): string {
 	if (row.signedIn === true) return t("agents.localAgentsSignedIn");
 	if (row.signedIn === false) return t("agents.localAgentsSignedOut");
@@ -111,6 +133,53 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [profileForm, setProfileForm] = useState<{ engineId: string; name: string; configDir: string } | null>(null);
 	const [armedProfile, setArmedProfile] = useState<string | null>(null);
+	const [probeResults, setProbeResults] = useState<Record<string, LocalAgentProbeResult>>({});
+
+	const runHandshakeProbe = useCallback(
+		async (row: DetectedRow): Promise<{ ok: boolean; message?: string }> => {
+			if (!rpc) return { ok: false, message: t("agents.localAgentsLoadFailed") };
+			const started = Date.now();
+			try {
+				const res = await rpc.request<LocalAgentProbeResult>("localAgents.probe", {
+					id: row.id,
+					...(row.profileId ? { profileId: row.profileId } : {}),
+				});
+				const normalized: LocalAgentProbeResult = {
+					...res,
+					engineId: res?.engineId ?? row.id,
+					kind: res?.kind ?? (row.kind === "codex" || row.kind === "claude" ? row.kind : "acp"),
+					latencyMs: typeof res?.latencyMs === "number" ? res.latencyMs : Date.now() - started,
+					ok: res?.ok === true,
+				};
+				setProbeResults(prev => ({ ...prev, [row.id]: normalized }));
+				return { ok: normalized.ok, message: normalized.error };
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				setProbeResults(prev => ({
+					...prev,
+					[row.id]: {
+						ok: false,
+						engineId: row.id,
+						...(row.profileId ? { profileId: row.profileId } : {}),
+						kind: row.kind === "codex" || row.kind === "claude" ? row.kind : "acp",
+						latencyMs: Date.now() - started,
+						error: message,
+					},
+				}));
+				return { ok: false, message };
+			}
+		},
+		[rpc],
+	);
+
+	const applyPreset = useCallback((preset: AcpQuickPreset): void => {
+		setForm({
+			name: preset.name,
+			command: preset.command,
+			argsText: preset.args.join(" "),
+			kind: preset.kind,
+		});
+	}, []);
 
 	const load = useCallback(
 		async (refresh = false): Promise<void> => {
@@ -261,6 +330,13 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			? (row.version ?? t("agents.localAgentsVersionUnknown"))
 			: t("agents.localAgentsNotFound");
 		const models = modelCount(row);
+		const probe = probeResults[row.id];
+		const canProbe = Boolean(row.command) && row.drivable !== false;
+		const probeDisabledReason = !row.command
+			? t("agents.localAgentsProbeNoBinary")
+			: row.drivable === false
+				? t("agents.localAgentsProbeNoDriver")
+				: undefined;
 		return (
 			<li
 				key={row.id}
@@ -282,6 +358,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						{models > 0 ? <span>{t("agents.localAgentsModels", { count: models })}</span> : null}
 						{row.accountLabel ? <span className="local-agent-account">{row.accountLabel}</span> : null}
 					</span>
+					{probe ? <ProbeResultStrip probe={probe} dataAttrId={row.id} /> : null}
 				</div>
 				<div className="local-agent-side">
 					<span className="local-agent-state" data-state={rowState(row)}>
@@ -289,6 +366,19 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						{signInLabel(row)}
 					</span>
 					<div className="local-agent-actions">
+						<FeedbackActionButton
+							size="xs"
+							variant="secondary"
+							idleLabel={t("agents.localAgentsProbeTest")}
+							loadingLabel={t("agents.localAgentsProbeTesting")}
+							successLabel={t("agents.localAgentsProbeOk")}
+							errorLabel={t("agents.localAgentsProbeFailed")}
+							idleIcon={PlugIconData}
+							disabled={busy || !canProbe}
+							title={probeDisabledReason ?? t("agents.localAgentsProbeTest")}
+							dataAttrs={{ "data-local-agent-probe": row.id }}
+							onAction={() => runHandshakeProbe(row)}
+						/>
 						{row.signedIn === true && row.loginFlow ? (
 							<Button
 								size="xs"
@@ -507,6 +597,28 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				<h3 className="local-agents-section-title">{t("agents.localAgentsCustomSection")}</h3>
 			</div>
 
+			<div className="local-agent-presets" data-local-agent-presets="">
+				<div className="local-agent-presets-head">
+					<span className="local-agent-presets-title">{t("agents.localAgentsPresetsTitle")}</span>
+					<span className="local-agent-presets-hint">{t("agents.localAgentsPresetsHint")}</span>
+				</div>
+				<div className="local-agent-presets-list">
+					{ACP_QUICK_PRESETS.map(preset => (
+						<button
+							key={preset.id}
+							type="button"
+							className="local-agent-preset-chip"
+							disabled={busy}
+							data-local-agent-preset={preset.id}
+							onClick={() => applyPreset(preset)}
+						>
+							<span>{preset.name}</span>
+							<span className="local-agent-preset-chip-cmd">{[preset.command, ...preset.args].join(" ")}</span>
+						</button>
+					))}
+				</div>
+			</div>
+
 			{form ? (
 				<form
 					className="local-agent-form"
@@ -522,6 +634,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							<input
 								className="gui-input"
 								value={form.name}
+								placeholder={t("agents.localAgentsNamePlaceholder")}
 								onChange={event => setForm({ ...form, name: event.target.value })}
 								data-local-agent-form-name=""
 							/>
@@ -531,6 +644,7 @@ export function LocalAgentsPane({ rpc }: { rpc: RpcClient | null }): ReactNode {
 							<input
 								className="gui-input"
 								value={form.command}
+								placeholder={t("agents.localAgentsCommandPlaceholder")}
 								onChange={event => setForm({ ...form, command: event.target.value })}
 								data-local-agent-form-command=""
 							/>

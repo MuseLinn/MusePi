@@ -655,10 +655,15 @@ export class BotService implements DaemonService {
 		if (stored?.currentSessionId !== undefined) identity.currentSessionId = stored.currentSessionId;
 		if (stored?.parts !== undefined) identity.parts = stored.parts;
 		writeBot(identity, agentDir);
-		// A model change must reach the already-open conversation on its next
-		// turn, not just the next creation: notify the host (fire-and-forget;
-		// the host compares-and-applies and never throws into the write).
-		if (stored?.model !== identity.model) {
+		// A model, local-engine, or effort change must reach the already-open
+		// conversation on its next turn, not just the next creation: notify
+		// the host (fire-and-forget; the host compares-and-applies and never
+		// throws into the write).
+		if (
+			stored?.model !== identity.model ||
+			stored?.engine !== identity.engine ||
+			stored?.effort !== identity.effort
+		) {
 			try {
 				void Promise.resolve(this.#deps.onBotModelWritten?.(identity.id)).catch(() => {});
 			} catch {

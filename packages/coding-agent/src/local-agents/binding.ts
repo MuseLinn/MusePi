@@ -23,9 +23,139 @@
  */
 import type { CustomLocalAgent } from "./custom";
 import { findExecutable } from "./detect";
-import type { LocalAgentProfile } from "./profiles";
-import { LOCAL_ENGINE_PREFIX, localEngineIdOf } from "./provider";
+import { type LocalAgentProfile, parseProfileEngineRef } from "./profiles";
+import { getLocalSessionState, LOCAL_ENGINE_PREFIX, localEngineIdOf, localEngineModelOf } from "./provider";
 import { BUILTIN_LOCAL_AGENTS, builtinLocalAgent, type LocalAgentDriver, type LocalAgentKind } from "./registry";
+
+export interface SessionLocalAgentInfo {
+	/** Full route string, e.g. "local:opencode/m-fast" or "local:antigravity@work". */
+	route: string;
+	/** Base engine id without profile, e.g. "opencode" | "antigravity" | "custom-foo". */
+	engineId: string;
+	/** Full binding id including @profile when profiled, e.g. "antigravity@work". */
+	bindingId: string;
+	/** Human display name, e.g. "OpenCode" or "Antigravity (Work)". */
+	name: string;
+	kind: LocalAgentKind;
+	driver: "acp" | "native";
+	profileId?: string;
+	profileName?: string;
+	modelId?: string;
+	effort?: string;
+	capabilities: {
+		streaming: boolean;
+		tools: boolean;
+		mcp: boolean;
+		models: boolean;
+		modes: boolean;
+		effort: boolean;
+	};
+	currentModelId?: string;
+	currentModeId?: string;
+	availableModels?: Array<{ id: string; label: string }>;
+	availableModes?: Array<{ id: string; label: string; description?: string }>;
+	effortLevels?: string[];
+	connected: boolean;
+}
+
+/**
+ * Normalize structured or string engine-switch inputs into either `"native"`
+ * or a canonical `"local:<bindingId>[/<modelId>]"` route string.
+ */
+export function normalizeSessionEngineInput(input: {
+	engine?: unknown;
+	engineId?: unknown;
+	profileId?: unknown;
+	modelId?: unknown;
+}): "native" | string {
+	const rawEngine = typeof input.engine === "string" ? input.engine.trim() : undefined;
+	const rawEngineId = typeof input.engineId === "string" ? input.engineId.trim() : undefined;
+	const rawProfileId = typeof input.profileId === "string" ? input.profileId.trim() : undefined;
+	const rawModelId = typeof input.modelId === "string" ? input.modelId.trim() : undefined;
+
+	if (input.engine === null || input.engineId === null) return "native";
+	const candidate = rawEngine ?? rawEngineId ?? "";
+	if (!candidate || candidate.toLowerCase() === "native") return "native";
+
+	if (candidate.startsWith(LOCAL_ENGINE_PREFIX)) {
+		const bindingId = localEngineIdOf(candidate);
+		if (!bindingId) throw new Error(`engine must be "native" or "${LOCAL_ENGINE_PREFIX}<engineId>"`);
+		const parsed = parseProfileEngineRef(bindingId);
+		const finalBindingId = !parsed.profileId && rawProfileId ? `${parsed.engineId}@${rawProfileId}` : bindingId;
+		const existingModel = localEngineModelOf(candidate);
+		const finalModel = rawModelId ?? existingModel;
+		return finalModel
+			? `${LOCAL_ENGINE_PREFIX}${finalBindingId}/${finalModel}`
+			: `${LOCAL_ENGINE_PREFIX}${finalBindingId}`;
+	}
+
+	// Bare engine id (optionally carrying @profile or /model)
+	const slash = candidate.indexOf("/");
+	const rawHead = slash >= 0 ? candidate.slice(0, slash).trim() : candidate;
+	const inlineModel = slash >= 0 ? candidate.slice(slash + 1).trim() || undefined : undefined;
+	const parsed = parseProfileEngineRef(rawHead);
+	const finalBindingId = !parsed.profileId && rawProfileId ? `${parsed.engineId}@${rawProfileId}` : rawHead;
+	const finalModel = rawModelId ?? inlineModel;
+	return finalModel
+		? `${LOCAL_ENGINE_PREFIX}${finalBindingId}/${finalModel}`
+		: `${LOCAL_ENGINE_PREFIX}${finalBindingId}`;
+}
+
+/** Build the UI-facing `SessionLocalAgentInfo` metadata for a bound session. */
+export function buildSessionLocalAgentInfo(opts: {
+	route: string;
+	customEntries?: readonly CustomLocalAgent[];
+	profileEntries?: readonly LocalAgentProfile[];
+	effort?: string;
+	sessionId?: string;
+}): SessionLocalAgentInfo | null {
+	const bindingId = localEngineIdOf(opts.route);
+	if (!bindingId) return null;
+	const modelId = localEngineModelOf(opts.route);
+	const custom = opts.customEntries?.find(entry => entry.id === bindingId);
+	const ref = parseProfileEngineRef(bindingId);
+	const builtin = !custom ? builtinLocalAgent(ref.engineId) : undefined;
+	const profile =
+		!custom && ref.profileId
+			? opts.profileEntries?.find(candidate => candidate.engineId === ref.engineId && candidate.id === ref.profileId)
+			: undefined;
+
+	const kind: LocalAgentKind = custom?.kind ?? builtin?.kind ?? "acp";
+	const driver: "acp" | "native" = kind === "acp" ? "acp" : "native";
+	const name = custom?.name ?? (builtin && profile ? `${builtin.name} (${profile.name})` : builtin?.name) ?? bindingId;
+	const live = opts.sessionId ? getLocalSessionState(opts.sessionId) : null;
+	const currentModelId = live?.currentModelId ?? modelId;
+	const availableModels = live?.availableModels;
+	const availableModes = live?.availableModes;
+	const effortLevels = live?.effortLevels;
+
+	return {
+		route: opts.route,
+		engineId: custom ? custom.id : ref.engineId,
+		bindingId,
+		name,
+		kind,
+		driver,
+		...(ref.profileId ? { profileId: ref.profileId } : {}),
+		...(profile?.name ? { profileName: profile.name } : {}),
+		...(modelId ? { modelId } : {}),
+		...(opts.effort ? { effort: opts.effort } : {}),
+		capabilities: {
+			streaming: true,
+			tools: true,
+			mcp: kind === "acp",
+			models: Boolean(availableModels?.length) || kind !== "acp" || Boolean(builtin?.modelsArgs?.length),
+			modes: Boolean(availableModes?.length),
+			effort: Boolean(effortLevels?.length),
+		},
+		...(currentModelId ? { currentModelId } : {}),
+		...(live?.currentModeId ? { currentModeId: live.currentModeId } : {}),
+		...(availableModels ? { availableModels } : {}),
+		...(availableModes ? { availableModes } : {}),
+		...(effortLevels ? { effortLevels } : {}),
+		connected: live?.connected ?? false,
+	};
+}
 
 export interface BindableEngine {
 	id: string;

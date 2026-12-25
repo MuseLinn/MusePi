@@ -39,7 +39,7 @@ import {
 	signInCommandFor,
 } from "./detect";
 import { guidedRowFields, LocalLoginRunner, LoginFlowError, type LoginRunSnapshot } from "./login";
-import { probeAcpCatalog } from "./probe";
+import { type LocalAgentProbeResult, probeAcpCatalog, probeLocalAgentHandshake } from "./probe";
 import {
 	type LocalAgentProfile,
 	parseProfileEngineRef,
@@ -98,6 +98,7 @@ export class LocalAgentsService implements DaemonService {
 	readonly routes = {
 		"localAgents.list": "list",
 		"localAgents.refresh": "refresh",
+		"localAgents.probe": "probe",
 		"localAgents.customList": "customList",
 		"localAgents.customUpsert": "customUpsert",
 		"localAgents.customRemove": "customRemove",
@@ -309,6 +310,102 @@ export class LocalAgentsService implements DaemonService {
 	async refresh(): Promise<LocalAgentRow[]> {
 		this.#cache = null;
 		return this.list();
+	}
+
+	/**
+	 * Run a live handshake diagnostic against one local agent (builtin,
+	 * profiled `engine@profile`, or custom entry). Returns structured
+	 * `{ ok, protocolVersion, agentInfo, capabilities, models, latencyMs, error }`.
+	 */
+	async probe(params: Record<string, unknown> = {}): Promise<LocalAgentProbeResult> {
+		const rawId =
+			typeof params.id === "string"
+				? params.id.trim()
+				: typeof params.engineId === "string"
+					? params.engineId.trim()
+					: "";
+		if (!rawId) {
+			throw new Error("localAgents.probe: id or engineId is required");
+		}
+		const normalizedId = rawId.startsWith("local:") ? (localEngineIdOf(rawId) ?? rawId) : rawId;
+		const parsed = parseProfileEngineRef(normalizedId);
+		const profileId =
+			parsed.profileId ??
+			(typeof params.profileId === "string" && params.profileId.trim() ? params.profileId.trim() : undefined);
+		const timeoutMs =
+			typeof params.timeoutMs === "number" && Number.isFinite(params.timeoutMs)
+				? Math.max(500, Math.min(30_000, Math.round(params.timeoutMs)))
+				: 10_000;
+		const platform = this.#detectDeps.platform ?? process.platform;
+
+		const custom = (await this.customList()).find(entry => entry.id === normalizedId);
+		if (custom) {
+			return probeLocalAgentHandshake(
+				{
+					id: custom.id,
+					command: custom.command,
+					args: custom.args,
+					...(custom.env ? { env: custom.env } : {}),
+				},
+				{
+					kind: custom.kind,
+					timeoutMs,
+					homeDir: this.#detectDeps.homeDir,
+					pathEnv: this.#detectDeps.pathEnv,
+					platform,
+					fileExists: this.#detectDeps.fileExists,
+					runVersion: this.#detectDeps.runVersion,
+				},
+			);
+		}
+		const builtin = builtinLocalAgent(parsed.engineId);
+		if (!builtin) {
+			return {
+				ok: false,
+				engineId: normalizedId,
+				...(profileId ? { profileId } : {}),
+				kind: "acp",
+				latencyMs: 0,
+				error: `Unknown local agent "${normalizedId}"`,
+			};
+		}
+		let args = builtin.args;
+		let env = this.#detectDeps.env;
+		if (profileId) {
+			const profile = (await this.#profiles()).find(
+				candidate => candidate.engineId === builtin.id && candidate.id === profileId,
+			);
+			if (!profile) {
+				return {
+					ok: false,
+					engineId: `${builtin.id}@${profileId}`,
+					profileId,
+					kind: builtin.kind,
+					latencyMs: 0,
+					error: `Unknown profile "${profileId}" for ${builtin.id}`,
+				};
+			}
+			args = profileSpawnArgs(builtin.id, profile.configDir, builtin.args);
+			env = { ...(this.#detectDeps.env ?? {}), ...profileEnvFor(builtin.id, profile.configDir, platform) };
+		}
+		return probeLocalAgentHandshake(
+			{
+				id: profileId ? `${builtin.id}@${profileId}` : builtin.id,
+				command: builtin.command,
+				...(args ? { args } : {}),
+				...(env ? { env } : {}),
+			},
+			{
+				kind: builtin.kind,
+				...(profileId ? { profileId } : {}),
+				timeoutMs,
+				homeDir: this.#detectDeps.homeDir,
+				pathEnv: this.#detectDeps.pathEnv,
+				platform,
+				fileExists: this.#detectDeps.fileExists,
+				runVersion: this.#detectDeps.runVersion,
+			},
+		);
 	}
 
 	async #detectAll(): Promise<LocalAgentRow[]> {

@@ -25,5 +25,32 @@
 		"confirming": "正在复制…",
 		"cancel": "取消",
 		"successToast": "已复制 Bot「{name}」"
+	},
+	"acp": {
+		"bannerTitle": "已绑定外部运行引擎",
+		"delegatedLabel": "由运行引擎接管",
+		"nativeKeptLabel": "由 MusePi 保留",
+		"keptPersona": "人格设定",
+		"keptMemory": "长期记忆",
+		"keptWorkspace": "工作目录",
+		"keptPermissions": "审批桥接",
+		"mcpBridgeActive": "本地回环 MCP 桥接已启用（Bearer 鉴权）",
+		"mcpBridgeUnavailable": "原生 Codex/Claude 驱动不经过 MusePi MCP 桥接",
+		"permissionsActive": "工具权限通过 ACP 权限桥接遵循 MusePi 审批档位",
+		"permissionsNativeDriver": "工具权限由本地 CLI 驱动自身接管",
+		"profileLabel": "账号配置",
+		"profileDefault": "默认账号",
+		"probeAction": "测试握手",
+		"probeTesting": "测试中…",
+		"probeOk": "握手成功",
+		"probeFailed": "握手失败",
+		"openLocalSettings": "前往本地 Agent 设置",
+		"presetDelegatedNote": "提示词引导仍生效，工具清单由绑定的外部引擎接管。",
+		"codeModeDelegatedBadge": "由外部引擎接管",
+		"codeModeDelegatedHint": "代码模式仅作用于 MusePi 内置工具循环，绑定外部引擎时自动停用。",
+		"controlNativeOnlyBadge": "仅原生引擎生效",
+		"controlNativeOnlyHint": "电脑操控档位仅对 MusePi 内置引擎生效；外部引擎的工具调用走 ACP 审批桥接。",
+		"liveSyncHint": "模型与思考强度实时同步至活跃 ACP 会话；工作目录与人格设定自动透传。",
+		"rowBadgeTitle": "由 {runtime} 驱动"
 	}
 }

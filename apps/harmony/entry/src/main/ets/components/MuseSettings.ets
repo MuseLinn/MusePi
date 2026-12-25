@@ -299,9 +299,13 @@ export struct MuseSettings {
 
 	/** Navigate the stack with the slide the rest of the system uses. */
 	private goTo(target: string): void {
-		animateSettingsPush(this.getUIContext(), () => {
+		if (this.wide) {
 			this.onNavigate(target);
-		});
+		} else {
+			animateSettingsPush(this.getUIContext(), () => {
+				this.onNavigate(target);
+			});
+		}
 		// The footprint is a measurement, not a stored value: re-take it every
 		// time the section is entered instead of showing what it was at boot.
 		if (target === 'storage') {
@@ -1311,22 +1315,27 @@ export struct MuseSettings {
 			// that opens one: `HdsColorPicker` renders as exactly this — a
 			// circular colour button that opens the system colour dialog (grid /
 			// spectrum / sliders / opacity / hex / favourites). Wrapping it in a
-			// sheet put a swatch inside a sheet that the swatch itself opens.
-			HdsColorPicker({
-				initialColor: this.customAccent,
-				initialFavoriteColors: this.favorites(),
-				options: { circleRadius: 15 },
-				onColorSelected: (color: string): void => {
-					this.applyCustomAccent(color);
-				},
-				onFavoriteColorsUpdate: (list: string[]): void => {
-					this.commit('accentFavorites', JSON.stringify(list));
-				},
-			})
-				.width(44)
-				.height(44)
+			// centred 44×44 Stack keeps its 30vp circle optically aligned with
+			// the preset swatches instead of top-left aligned inside the slot.
+			Stack() {
+				HdsColorPicker({
+					initialColor: this.customAccent,
+					initialFavoriteColors: this.favorites(),
+					options: { circleRadius: 15 },
+					onColorSelected: (color: string): void => {
+						this.applyCustomAccent(color);
+					},
+					onFavoriteColorsUpdate: (list: string[]): void => {
+						this.commit('accentFavorites', JSON.stringify(list));
+					},
+				})
+			}
+			.width(44)
+			.height(44)
+			.alignContent(Alignment.Center)
 		}
 		.width('100%')
+		.alignItems(VerticalAlign.Center)
 	}
 
 	/** Stored favourites, parsed defensively: a corrupt record must not keep

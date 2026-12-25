@@ -1,5 +1,6 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type { SessionProjectionSnapshot } from "@musepi/pi-wire";
+import type { SessionLocalAgentInfo } from "../../local-agents/binding";
 import {
 	contextUsageProjectionDefinition,
 	type ProjectionDefinition,
@@ -7,6 +8,14 @@ import {
 } from "../../session/session-projections";
 import { TAIL_ENTRIES } from "../session-host";
 import type { DaemonService } from "./types";
+
+export interface SessionEngineResult {
+	ok: true;
+	sessionId: string;
+	engine: "native" | string;
+	localAgent: SessionLocalAgentInfo | null;
+	persisted?: boolean;
+}
 
 /** The projection domains this service owns: context occupancy, which is folded
  *  from committed messages. The goal/plan switches ride `sessionMode` and are
@@ -116,6 +125,17 @@ export interface SessionServiceDeps {
 	/** 已删工作区证据：树的列表投影与 session.list 同一口径（已删工作区的
 	 *  会话不出现在任何列表）。 */
 	deletedWorkspaces?(): Promise<DeletedWorkspaces>;
+	/** Read a session's active runtime binding (`native` or `local:<engine>`). */
+	getSessionEngine?(sessionId: string): Promise<SessionEngineResult>;
+	/** Switch a Workbench session's runtime between `native` and a local agent. */
+	setSessionEngine?(params: {
+		sessionId: string;
+		engine?: string | null;
+		engineId?: string | null;
+		profileId?: string | null;
+		modelId?: string | null;
+		effort?: string | null;
+	}): Promise<SessionEngineResult>;
 }
 
 export class SessionService implements DaemonService {
@@ -124,6 +144,8 @@ export class SessionService implements DaemonService {
 		"session.tree": "tree",
 		"session.resume": "resume",
 		"session.toolGates": "toolGates",
+		"session.getEngine": "getEngine",
+		"session.setEngine": "setEngine",
 	} as const;
 	readonly inject = ["sessionProjections"] as const;
 
@@ -290,5 +312,41 @@ export class SessionService implements DaemonService {
 		const g = live.agentSession;
 		const removed = await g.syncRegisteredToolGates();
 		return { removed, active: g.getEnabledToolNames() };
+	}
+
+	/** RPC session.getEngine: return the session's active runtime (`native` or `local:<engine>`). */
+	async getEngine(params: unknown): Promise<SessionEngineResult> {
+		const p = (params ?? {}) as { sessionId?: unknown };
+		const sessionId = typeof p.sessionId === "string" ? p.sessionId.trim() : "";
+		if (!sessionId) throw new Error("session.getEngine: sessionId is required");
+		if (!this.#deps.getSessionEngine) {
+			throw new Error("session.getEngine: host does not support session engine inspection");
+		}
+		return this.#deps.getSessionEngine(sessionId);
+	}
+
+	/** RPC session.setEngine: switch a Workbench session between MusePi Native and a local agent runtime. */
+	async setEngine(params: unknown): Promise<SessionEngineResult> {
+		const p = (params ?? {}) as {
+			sessionId?: unknown;
+			engine?: string | null;
+			engineId?: string | null;
+			profileId?: string | null;
+			modelId?: string | null;
+			effort?: string | null;
+		};
+		const sessionId = typeof p.sessionId === "string" ? p.sessionId.trim() : "";
+		if (!sessionId) throw new Error("session.setEngine: sessionId is required");
+		if (!this.#deps.setSessionEngine) {
+			throw new Error("session.setEngine: host does not support session engine switching");
+		}
+		return this.#deps.setSessionEngine({
+			sessionId,
+			...(p.engine !== undefined ? { engine: p.engine } : {}),
+			...(p.engineId !== undefined ? { engineId: p.engineId } : {}),
+			...(p.profileId !== undefined ? { profileId: p.profileId } : {}),
+			...(p.modelId !== undefined ? { modelId: p.modelId } : {}),
+			...(p.effort !== undefined ? { effort: p.effort } : {}),
+		});
 	}
 }

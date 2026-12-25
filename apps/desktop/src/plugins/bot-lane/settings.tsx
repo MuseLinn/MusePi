@@ -13,7 +13,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
+import { t, useLocale } from "@musepi/client-core";
 import { WorkspacePicker } from "@musepi/client-core/src/components/bot-manage/WorkspacePicker";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
@@ -29,6 +29,7 @@ import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { openScheduledTaskNewForBot } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { BotAppearancePicker } from "@musepi/client-ui-agents/src/client/appearance";
 import { BotAvatarLibrary } from "@musepi/client-ui-agents/src/client/BotAvatarLibrary";
+import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import { BotLookTabs } from "@musepi/client-ui-agents/src/client/bot-look-tabs";
 import {
 	type BotThinkingSuffix,
@@ -47,7 +48,9 @@ import {
 	inheritLabel,
 	LocalAgentSettingsFooter,
 	localEngineEffortSelector,
+	localEngineRouteParts,
 	modelCategoryForRoute,
+	openLocalAgentSettings,
 	resolvedDefaultOption,
 	rollPartForEngineSwitch,
 	useLocalEngineRows,
@@ -55,13 +58,101 @@ import {
 import { useModelLadder } from "@musepi/client-ui-agents/src/client/use-model-ladder";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { DialogFrame } from "@musepi/client-ui-primitives";
+import { Button, DialogFrame, GuiSelect, Reveal } from "@musepi/client-ui-primitives";
+import { StateIconN } from "@musepi/client-ui-primitives/src/client/StateIcon";
 import { Switch, thinkingLabel } from "@musepi/client-ui-settings-form";
 import type { BotChatBackground, BotChatBackgroundKind, BotIdentity } from "@musepi/pi-coding-agent/bots/store";
 import type { BotTemplate } from "@musepi/pi-coding-agent/bots/templates";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { writeBotFlags } from "./flags";
+import enUS from "./locale/en-US.json";
+import zhCN from "./locale/zh-CN.json";
 import { RoutineList, type RoutineView, routinesFor } from "./routines";
+
+interface BotAcpProbeResult {
+	ok: boolean;
+	engineId: string;
+	profileId?: string;
+	kind: "acp" | "codex" | "claude";
+	protocolVersion?: number | string;
+	agentInfo?: { name?: string; title?: string; version?: string } | null;
+	capabilities?: {
+		streaming: boolean;
+		tools: boolean;
+		mcp: boolean;
+		models: boolean;
+		modes: boolean;
+		effort: boolean;
+		loadSession?: boolean;
+	};
+	latencyMs: number;
+	error?: string;
+}
+
+function runtimeKindTag(kind: string): string {
+	if (kind === "codex") return t("agents.workbenchEngineKindCodex");
+	if (kind === "claude") return t("agents.workbenchEngineKindClaude");
+	return t("agents.workbenchEngineKindAcp");
+}
+
+function BotProbeReadout({ probe, engineId }: { probe: BotAcpProbeResult; engineId: string }): ReactNode {
+	const caps = probe.capabilities;
+	const advertised: string[] = [];
+	if (caps?.streaming) advertised.push(t("agents.acpCapStreaming"));
+	if (caps?.tools) advertised.push(t("agents.acpCapTools"));
+	if (caps?.mcp) advertised.push(t("agents.acpCapMcp"));
+	if (caps?.models) advertised.push(t("agents.acpCapModels"));
+	if (caps?.modes) advertised.push(t("agents.acpCapModes"));
+	if (caps?.effort) advertised.push(t("agents.acpCapEffort"));
+	if (caps?.loadSession) advertised.push(t("agents.acpCapLoadSession"));
+
+	return (
+		<div
+			className="local-agent-probe-result"
+			data-ok={probe.ok ? "true" : "false"}
+			data-local-agent-probe-result={engineId}
+			role="status"
+		>
+			<span className="local-agent-probe-status">
+				<span className="gui-acp-status-dot" data-state={probe.ok ? "ok" : "error"} aria-hidden="true" />
+				{probe.ok ? t("agents.localAgentsProbeOk") : t("agents.localAgentsProbeFailed")}
+			</span>
+			<span className="local-agent-probe-latency" data-probe-latency="">
+				{t("agents.localAgentsProbeLatency", { ms: Math.max(0, Math.round(probe.latencyMs)) })}
+			</span>
+			{probe.ok && probe.protocolVersion !== undefined ? (
+				<span className="gui-acp-cap-chip" data-tone="accent" data-probe-protocol="">
+					{t("agents.localAgentsProbeProtocol", { version: String(probe.protocolVersion) })}
+				</span>
+			) : null}
+			{probe.ok && advertised.length > 0 ? (
+				<span className="gui-acp-cap-row" data-probe-capabilities="">
+					{advertised.map(cap => (
+						<span key={cap} className="gui-acp-cap-chip" data-tone="active">
+							{cap}
+						</span>
+					))}
+				</span>
+			) : null}
+			{!probe.ok && probe.error ? (
+				<span className="local-agent-probe-error" data-probe-error="">
+					{probe.error}
+				</span>
+			) : null}
+		</div>
+	);
+}
+
+type AcpCopyKey = keyof typeof enUS.acp;
+
+function acpCopy(locale: string, key: AcpCopyKey, vars?: Record<string, string | number>): string {
+	const dict = locale.startsWith("zh") ? zhCN.acp : enUS.acp;
+	let text: string = dict[key] ?? enUS.acp[key] ?? key;
+	if (vars) {
+		for (const [k, v] of Object.entries(vars)) text = text.replace(`{${k}}`, String(v));
+	}
+	return text;
+}
 
 type BotRpc = RpcClient;
 
@@ -249,6 +340,11 @@ export function BotSettingsDialog({
 	onOpenSession,
 }: BotSettingsDialogProps): ReactNode {
 	const isDraft = draft;
+	const locale = useLocale();
+	const copyAcp = useCallback(
+		(key: AcpCopyKey, vars?: Record<string, string | number>) => acpCopy(locale, key, vars),
+		[locale],
+	);
 	const [name, setName] = useState(bot?.name ?? "");
 	// A role label and one line of what the bot is for. Both are identity
 	// fields on the daemon side; the lane renders them, so they have to be
@@ -285,6 +381,87 @@ export function BotSettingsDialog({
 	const { rows: localEngineRows } = useLocalEngineRows(rpc, open);
 	const [modelCategory, setModelCategory] = useState<string>(() => modelCategoryForRoute(engineRoute));
 	const engineTab: "model" | "local" = modelCategory === BUILTIN_MODEL_CATEGORY ? "model" : "local";
+	const [acpProbe, setAcpProbe] = useState<BotAcpProbeResult | null>(null);
+	const [acpProbePhase, setAcpProbePhase] = useState<"idle" | "loading" | "success" | "error">("idle");
+	const acpProbeResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const isLocalEngine = engineRoute.startsWith("local:");
+	const localRouteParts = useMemo(
+		() => (isLocalEngine ? localEngineRouteParts(engineRoute) : null),
+		[isLocalEngine, engineRoute],
+	);
+	const activeLocalRow = useMemo(
+		() => (localRouteParts ? localEngineRows.find(row => row.id === localRouteParts.engineId) : undefined),
+		[localRouteParts, localEngineRows],
+	);
+	const activeBaseEngineId = localRouteParts?.engineId.split("@")[0] ?? "";
+	const siblingProfileRows = useMemo(
+		() =>
+			activeBaseEngineId
+				? localEngineRows.filter(
+						row => row.id === activeBaseEngineId || row.id.startsWith(`${activeBaseEngineId}@`),
+					)
+				: [],
+		[activeBaseEngineId, localEngineRows],
+	);
+	const activeLocalKind =
+		activeLocalRow?.kind ??
+		(activeBaseEngineId === "codex" ? "codex" : activeBaseEngineId === "claude" ? "claude" : "acp");
+	const activeLocalIsAcp = activeLocalKind === "acp";
+	const activeLocalSignedIn =
+		activeLocalRow?.loginState !== undefined
+			? activeLocalRow.loginState
+			: ((activeLocalRow as { signedIn?: boolean | null } | undefined)?.signedIn ?? null);
+	const activeLocalDetected = activeLocalRow ? activeLocalRow.detected !== false : true;
+	const activeLocalDot: "ok" | "warn" | "off" = !activeLocalDetected
+		? "off"
+		: activeLocalSignedIn === false
+			? "warn"
+			: "ok";
+
+	useEffect(() => {
+		setAcpProbe(null);
+		setAcpProbePhase("idle");
+		if (acpProbeResetRef.current) clearTimeout(acpProbeResetRef.current);
+	}, [engineRoute]);
+
+	useEffect(() => {
+		return () => {
+			if (acpProbeResetRef.current) clearTimeout(acpProbeResetRef.current);
+		};
+	}, []);
+
+	const runBotHandshake = useCallback(async (): Promise<void> => {
+		if (!rpc || !localRouteParts || acpProbePhase === "loading") return;
+		if (acpProbeResetRef.current) clearTimeout(acpProbeResetRef.current);
+		setAcpProbePhase("loading");
+		const started = Date.now();
+		try {
+			const res = await rpc.request<BotAcpProbeResult>("localAgents.probe", {
+				id: localRouteParts.engineId,
+				...(activeLocalRow?.profileId ? { profileId: activeLocalRow.profileId } : {}),
+			});
+			const normalized: BotAcpProbeResult = {
+				...res,
+				engineId: res?.engineId ?? localRouteParts.engineId,
+				kind: res?.kind ?? (activeLocalKind === "codex" || activeLocalKind === "claude" ? activeLocalKind : "acp"),
+				latencyMs: typeof res?.latencyMs === "number" ? res.latencyMs : Date.now() - started,
+				ok: res?.ok === true,
+			};
+			setAcpProbe(normalized);
+			setAcpProbePhase(normalized.ok ? "success" : "error");
+		} catch (error) {
+			const message = errorText(error);
+			setAcpProbe({
+				ok: false,
+				engineId: localRouteParts.engineId,
+				kind: activeLocalKind === "codex" || activeLocalKind === "claude" ? activeLocalKind : "acp",
+				latencyMs: Date.now() - started,
+				error: message,
+			});
+			setAcpProbePhase("error");
+		}
+		acpProbeResetRef.current = setTimeout(() => setAcpProbePhase("idle"), 2600);
+	}, [rpc, localRouteParts, acpProbePhase, activeLocalRow?.profileId, activeLocalKind]);
 	const { confirm } = useConfirm();
 	const engineSwitch = useEngineSwitchDialog();
 	/** The identity's face: a preset id, optionally followed by `:seed`.
@@ -1429,8 +1606,166 @@ export function BotSettingsDialog({
 						{engineTab === "local" && localEngineRows.length === 0 ? (
 							<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botEngineNone")}</span>
 						) : null}
+						<Reveal open={isLocalEngine}>
+							{localRouteParts ? (
+								<div className="gui-bot-acp-banner" data-bot-acp-banner={localRouteParts.engineId}>
+									<div className="gui-bot-acp-banner-head">
+										<div className="gui-bot-acp-banner-id">
+											<BotEngineBadge engine={engineRoute} />
+											<span className="gui-acp-status-dot" data-state={activeLocalDot} aria-hidden="true" />
+											<span className="gui-bot-acp-banner-name">
+												{activeLocalRow
+													? activeLocalRow.profileId
+														? `${activeLocalRow.name} (${activeLocalRow.profileName ?? activeLocalRow.profileId})`
+														: activeLocalRow.name
+													: localRouteParts.engineId}
+											</span>
+											<span className="gui-acp-trigger-kind">{runtimeKindTag(activeLocalKind)}</span>
+										</div>
+										<div className="gui-bot-acp-banner-actions">
+											<Button
+												size="xs"
+												variant="secondary"
+												disabled={busy || !activeLocalDetected || acpProbePhase === "loading"}
+												aria-busy={acpProbePhase === "loading"}
+												data-bot-acp-probe={localRouteParts.engineId}
+												leadingIcon={
+													<StateIconN
+														value={acpProbePhase}
+														options={{
+															idle: "plug-2",
+															loading: "loader-4",
+															success: "checkbox-circle",
+															error: "error-warning",
+														}}
+														className={`h-3.5 w-3.5${acpProbePhase === "loading" ? " animate-spin" : ""}`}
+													/>
+												}
+												onClick={() => void runBotHandshake()}
+											>
+												{acpProbePhase === "loading"
+													? copyAcp("probeTesting")
+													: acpProbePhase === "success"
+														? copyAcp("probeOk")
+														: acpProbePhase === "error"
+															? copyAcp("probeFailed")
+															: copyAcp("probeAction")}
+											</Button>
+										</div>
+									</div>
+
+									{siblingProfileRows.length > 1 ? (
+										<div className="gui-bot-acp-profile-row" data-bot-acp-profile-row="">
+											<span className="gui-bot-acp-cap-label">{copyAcp("profileLabel")}</span>
+											<div data-bot-acp-profile-select="">
+												<GuiSelect
+													ariaLabel={copyAcp("profileLabel")}
+													value={localRouteParts.engineId}
+													disabled={busy}
+													onChange={nextId => {
+														setEngineRoute(`local:${nextId}`);
+														setEffort("");
+													}}
+													options={siblingProfileRows.map(row => ({
+														value: row.id,
+														label: row.profileId
+															? `${row.profileName ?? row.profileId}`
+															: copyAcp("profileDefault"),
+													}))}
+												/>
+											</div>
+										</div>
+									) : null}
+
+									<div className="gui-bot-acp-cap-grid">
+										<div className="gui-bot-acp-cap-group" data-bot-acp-delegated-caps="">
+											<span className="gui-bot-acp-cap-label">{copyAcp("delegatedLabel")}</span>
+											<span className="gui-acp-cap-chip" data-tone="active">
+												{t("agents.acpCapTools")}
+											</span>
+											<span className="gui-acp-cap-chip" data-tone="active">
+												{t("agents.acpCapStreaming")}
+											</span>
+											<span className="gui-acp-cap-chip" data-tone="active">
+												{t("agents.acpCapModels")}
+											</span>
+											<span
+												className="gui-acp-cap-chip"
+												data-tone={activeLocalIsAcp ? "active" : "muted"}
+												data-bot-acp-mcp-chip={activeLocalIsAcp ? "active" : "inactive"}
+											>
+												{t("agents.acpCapMcp")}
+											</span>
+										</div>
+										<div className="gui-bot-acp-cap-group" data-bot-acp-native-caps="">
+											<span className="gui-bot-acp-cap-label">{copyAcp("nativeKeptLabel")}</span>
+											<span className="gui-acp-cap-chip" data-tone="accent">
+												{copyAcp("keptPersona")}
+											</span>
+											<span className="gui-acp-cap-chip" data-tone="accent">
+												{copyAcp("keptMemory")}
+											</span>
+											<span className="gui-acp-cap-chip" data-tone="accent">
+												{copyAcp("keptWorkspace")}
+											</span>
+											{activeLocalIsAcp ? (
+												<span className="gui-acp-cap-chip" data-tone="accent">
+													{copyAcp("keptPermissions")}
+												</span>
+											) : null}
+										</div>
+									</div>
+
+									<div className="gui-bot-acp-parity-lines">
+										<span className="gui-bot-acp-parity-line" data-bot-acp-mcp-note="">
+											<span
+												className="gui-acp-status-dot"
+												data-state={activeLocalIsAcp ? "ok" : "warn"}
+												aria-hidden="true"
+											/>
+											{activeLocalIsAcp ? copyAcp("mcpBridgeActive") : copyAcp("mcpBridgeUnavailable")}
+										</span>
+										<span className="gui-bot-acp-parity-line" data-bot-acp-permission-note="">
+											<span
+												className="gui-acp-status-dot"
+												data-state={activeLocalIsAcp ? "ok" : "off"}
+												aria-hidden="true"
+											/>
+											{activeLocalIsAcp ? copyAcp("permissionsActive") : copyAcp("permissionsNativeDriver")}
+										</span>
+									</div>
+
+									{!activeLocalDetected || activeLocalSignedIn === false ? (
+										<div className="gui-acp-unavailable-bar" data-bot-acp-warning="">
+											<span>
+												{!activeLocalDetected
+													? t("agents.workbenchEngineUnavailableNotInstalled")
+													: t("agents.workbenchEngineUnavailableSignIn")}
+											</span>
+											<button
+												type="button"
+												className="gui-acp-settings-link"
+												data-bot-acp-open-settings=""
+												onClick={() => {
+													onClose();
+													openLocalAgentSettings();
+												}}
+											>
+												{copyAcp("openLocalSettings")} →
+											</button>
+										</div>
+									) : null}
+
+									{acpProbe ? <BotProbeReadout probe={acpProbe} engineId={localRouteParts.engineId} /> : null}
+								</div>
+							) : null}
+						</Reveal>
 						<span className="gui-field-hint gui-bot-settings-hint">
-							{engineTab === "local" ? t("agents.botEngineHint") : t("agents.botsModelHint")}
+							{isLocalEngine && activeLocalIsAcp
+								? copyAcp("liveSyncHint")
+								: engineTab === "local"
+									? t("agents.botEngineHint")
+									: t("agents.botsModelHint")}
 						</span>
 					</div>
 
@@ -1447,7 +1782,12 @@ export function BotSettingsDialog({
 							emptyLabel={t("agents.botsPresetEmpty")}
 							ariaLabel={t("agents.botsFieldPreset")}
 						/>
-						<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botsPresetHint")}</span>
+						<span
+							className="gui-field-hint gui-bot-settings-hint"
+							data-bot-acp-preset-note={isLocalEngine ? "true" : undefined}
+						>
+							{isLocalEngine ? copyAcp("presetDelegatedNote") : t("agents.botsPresetHint")}
+						</span>
 					</div>
 
 					{!isDraft && (
@@ -1472,7 +1812,16 @@ export function BotSettingsDialog({
 							 *  hint underneath says the tier is call-shape only and the
 							 *  lane restrictions apply at every tier. */}
 							<div className="gui-field gui-bot-settings-field">
-								<span className="gui-field-label gui-bot-settings-label">{t("agents.botCodeModeSection")}</span>
+								<div className="gui-bot-acp-field-head">
+									<span className="gui-field-label gui-bot-settings-label">
+										{t("agents.botCodeModeSection")}
+									</span>
+									{isLocalEngine ? (
+										<span className="gui-bot-acp-delegated-badge" data-bot-acp-codemode-delegated="">
+											{copyAcp("codeModeDelegatedBadge")}
+										</span>
+									) : null}
+								</div>
 								<BotChoicePicker
 									field="codeMode"
 									value={codeMode}
@@ -1505,9 +1854,11 @@ export function BotSettingsDialog({
 									searchPlaceholder={t("agents.botCodeModeSection")}
 									emptyLabel={t("agents.botCodeModeSection")}
 									ariaLabel={t("agents.botCodeModeSection")}
-									disabled={busy}
+									disabled={busy || isLocalEngine}
 								/>
-								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botCodeModeDesc")}</span>
+								<span className="gui-field-hint gui-bot-settings-hint">
+									{isLocalEngine ? copyAcp("codeModeDelegatedHint") : t("agents.botCodeModeDesc")}
+								</span>
 							</div>
 
 							{/* Desktop-control tiers, five steps like the runtime gate:
@@ -1517,7 +1868,16 @@ export function BotSettingsDialog({
 							 *  like any other) and the hint carries the global-switch
 							 *  relation: computer.enabled off makes every tier moot. */}
 							<div className="gui-field gui-bot-settings-field">
-								<span className="gui-field-label gui-bot-settings-label">{t("agents.botControlSection")}</span>
+								<div className="gui-bot-acp-field-head">
+									<span className="gui-field-label gui-bot-settings-label">
+										{t("agents.botControlSection")}
+									</span>
+									{isLocalEngine ? (
+										<span className="gui-bot-acp-delegated-badge" data-bot-acp-control-disabled="">
+											{copyAcp("controlNativeOnlyBadge")}
+										</span>
+									) : null}
+								</div>
 								<BotChoicePicker
 									field="computerLevel"
 									value={computerLevel}
@@ -1555,9 +1915,11 @@ export function BotSettingsDialog({
 									searchPlaceholder={t("agents.botControlSection")}
 									emptyLabel={t("agents.botControlSection")}
 									ariaLabel={t("agents.botControlSection")}
-									disabled={busy}
+									disabled={busy || isLocalEngine}
 								/>
-								<span className="gui-field-hint gui-bot-settings-hint">{t("agents.botControlDesc")}</span>
+								<span className="gui-field-hint gui-bot-settings-hint">
+									{isLocalEngine ? copyAcp("controlNativeOnlyHint") : t("agents.botControlDesc")}
+								</span>
 							</div>
 
 							{/* The persona is the bot's own voice, and it had no editor at all:

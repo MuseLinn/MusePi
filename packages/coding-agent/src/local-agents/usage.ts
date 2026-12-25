@@ -93,9 +93,10 @@ export function costUsdFromAcpCost(cost: unknown): number | undefined {
 /** Parse one `usage_update` session update into its measurable fields. */
 export function parseUsageUpdate(value: unknown): LocalUsageUpdate | undefined {
 	if (!isRecord(value)) return undefined;
-	const size = positive(value.size);
-	const used = nonNegative(value.used);
-	const costUsd = costUsdFromAcpCost(value.cost);
+	const size = positive(field(value, "size", "contextWindow", "context_window", "window"));
+	const used = nonNegative(field(value, "used", "usedTokens", "used_tokens", "contextTokens", "context_tokens"));
+	const costRaw = field(value, "cost", "costUsd", "cost_usd");
+	const costUsd = typeof costRaw === "number" ? nonNegative(costRaw) : costUsdFromAcpCost(costRaw);
 	if (size === undefined && used === undefined && costUsd === undefined) return undefined;
 	return {
 		...(size !== undefined ? { size } : {}),
@@ -104,18 +105,27 @@ export function parseUsageUpdate(value: unknown): LocalUsageUpdate | undefined {
 	};
 }
 
-/** Map ACP `PromptResponse.usage` to the normalized usage shape. */
-export function normalizeAcpPromptUsage(raw: AcpUsage | null | undefined): LocalTurnUsage | undefined {
+/** Map ACP `PromptResponse.usage` (or `_meta.usage`) to the normalized usage shape. */
+export function normalizeAcpPromptUsage(
+	raw: AcpUsage | Record<string, unknown> | null | undefined,
+): LocalTurnUsage | undefined {
 	if (!isRecord(raw)) return undefined;
-	const input = count(field(raw, "inputTokens", "input_tokens"));
-	const output = count(field(raw, "outputTokens", "output_tokens"));
-	const cacheRead = count(field(raw, "cachedReadTokens", "cached_read_tokens", "cacheReadTokens"));
-	const cacheWrite = count(field(raw, "cachedWriteTokens", "cached_write_tokens", "cacheWriteTokens"));
+	const input = count(field(raw, "inputTokens", "input_tokens", "promptTokens", "prompt_tokens"));
+	const output = count(field(raw, "outputTokens", "output_tokens", "completionTokens", "completion_tokens"));
+	const cacheRead = count(
+		field(raw, "cachedReadTokens", "cached_read_tokens", "cacheReadTokens", "cache_read_tokens"),
+	);
+	const cacheWrite = count(
+		field(raw, "cachedWriteTokens", "cached_write_tokens", "cacheWriteTokens", "cache_write_tokens"),
+	);
 	const sum = input + output + cacheRead + cacheWrite;
 	const reportedTotal = nonNegative(field(raw, "totalTokens", "total_tokens"));
 	const totalTokens = Math.max(sum, reportedTotal !== undefined ? Math.round(reportedTotal) : 0);
 	if (totalTokens <= 0) return undefined;
-	const thought = positive(field(raw, "thoughtTokens", "thought_tokens"));
+	const thought = positive(field(raw, "thoughtTokens", "thought_tokens", "reasoningTokens", "reasoning_tokens"));
+	const costRaw = field(raw, "cost", "costUsd", "cost_usd");
+	const costUsd = typeof costRaw === "number" ? nonNegative(costRaw) : costUsdFromAcpCost(costRaw);
+	const contextWindow = positive(field(raw, "contextWindow", "context_window"));
 	return {
 		input,
 		output,
@@ -123,6 +133,8 @@ export function normalizeAcpPromptUsage(raw: AcpUsage | null | undefined): Local
 		cacheWrite,
 		totalTokens,
 		...(thought !== undefined ? { reasoningTokens: Math.round(thought) } : {}),
+		...(costUsd !== undefined ? { costUsd } : {}),
+		...(contextWindow !== undefined ? { contextWindow: Math.round(contextWindow) } : {}),
 	};
 }
 

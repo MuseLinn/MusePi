@@ -183,8 +183,16 @@ import {
 	setGroupCurrentPart,
 	writeGroup,
 } from "../groups/store";
+import {
+	bindableEngines,
+	buildSessionLocalAgentInfo,
+	normalizeSessionEngineInput,
+	type SessionLocalAgentInfo,
+	validateEngineBinding,
+} from "../local-agents/binding";
 import { sanitizeCustomLocalAgents } from "../local-agents/custom";
 import { findExecutable } from "../local-agents/detect";
+import { createDaemonPermissionBridge } from "../local-agents/permission-bridge";
 import {
 	parseProfileEngineRef,
 	profileEnvFor,
@@ -200,6 +208,8 @@ import {
 	localEngineModelOf,
 	registerLocalAcpDriver,
 	updateLocalSessionEffort,
+	updateLocalSessionMode,
+	updateLocalSessionModel,
 } from "../local-agents/provider";
 import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
@@ -1336,6 +1346,14 @@ export interface LiveSession {
 	 *  创建路径由 createSession 显式补写(SDK 的 create 不写 header)。
 	 *  消费方:session.modes → GUI 的 design 风格 chip 与上下文面板预设名。 */
 	agentPreset?: string;
+	/** Bound local-agent engine route (`local:<bindingId>[/<modelId>]`) when
+	 *  this session runs on a local ACP / Codex / Claude runtime; absent = native. */
+	engine?: string;
+	/** Workbench local-agent thinking effort override when bound to an ACP engine. */
+	localEffort?: string;
+	/** Last native `provider/id` model before switching to a local engine, so
+	 *  switching back to `"native"` restores the user's previous native model. */
+	previousNativeModel?: string;
 	/** Journal tail is the only sequence space. Non-journaled stream kinds
 	 *  (approval/ask, agent progress, title, recap, pause) carry seq 0 and
 	 *  apply in arrival order; clients gate catchup only on kind:"event". */
@@ -4698,6 +4716,8 @@ export class DaemonSessionHost {
 		/** The RPC's extra roots, applied by the daemon after creation. Declared
 		 *  here so the bot lane can refuse them instead of discarding them. */
 		additionalDirectories?: unknown;
+		/** Optional workbench runtime binding (`"native"` or `"local:<engineId>[/<modelId>]"`). */
+		engine?: string;
 	}): Promise<{ sessionId: string }> {
 		if (params.botId !== undefined && params.groupId !== undefined) {
 			throw new Error("A session belongs to one lane: pass botId or groupId, not both");
@@ -4705,6 +4725,9 @@ export class DaemonSessionHost {
 		if (params.groupId !== undefined) return this.#createGroupSession(params, params.groupId);
 		// A plain session has no identity to dedupe against.
 		if (!params.botId) return this.#createSessionNow(params, null);
+		if (params.engine !== undefined) {
+			throw new Error(`Bot ${params.botId} owns its runtime binding; set engine via bot.upsert`);
+		}
 		// The bot identity owns its session: resolve it before anything is
 		// created so an unknown id fails without minting one, and so a second
 		// create returns the first.
@@ -4815,14 +4838,23 @@ export class DaemonSessionHost {
 		// (see the persist below), so a re-activated session keeps that model
 		// instead of falling back to the app default.
 		const modelPattern = bot ? bot.model?.trim() || params.modelPattern : params.modelPattern;
-		// Local-agent binding: a bound bot drives through its ACP engine, not
-		// a built-in model. Unknown/undetected engines refuse HERE, visibly —
-		// never a silent fall-back to the built-in model (dsbot 口径）.
-		const boundEngineId = bot ? localEngineIdOf(bot.engine) : undefined;
+		// Local-agent binding: a bound bot or workbench session drives through
+		// its local engine, not a built-in model. Unknown/undetected engines
+		// refuse HERE, visibly — never a silent fall-back to the built-in model.
+		const normalizedCreateEngine =
+			!bot && !group && params.engine !== undefined
+				? normalizeSessionEngineInput({ engine: params.engine })
+				: "native";
+		const boundRoute = bot
+			? bot.engine?.trim() || undefined
+			: normalizedCreateEngine !== "native"
+				? normalizedCreateEngine
+				: undefined;
+		const boundEngineId = boundRoute ? localEngineIdOf(boundRoute) : undefined;
 		// Enumerated selection in the route (`local:<engine>/<model>`):
 		// carried into the driver spec so thread/start / --model / the ACP
 		// config option actually receive it (W339).
-		const boundSelectedModel = bot ? localEngineModelOf(bot.engine) : undefined;
+		const boundSelectedModel = boundRoute ? localEngineModelOf(boundRoute) : undefined;
 		let boundLocalModel = undefined as ReturnType<typeof localAgentModel> | undefined;
 		// Resolved after discovery below: the custom/profile entries live in
 		// the same settings object discovery loads from the agent dir, which
@@ -4855,37 +4887,13 @@ export class DaemonSessionHost {
 			group ? groupSkillRoots(group, getAgentDir(), cwd) : [],
 		);
 		const mcpManager = await this.#ensureMcpManager(cwd, discovery);
-		if (bot && boundEngineId) {
-			const custom = sanitizeCustomLocalAgents(discovery.settings.get("localAgents.custom"));
-			const boundRef = parseProfileEngineRef(boundEngineId);
-			const builtin = builtinLocalAgent(boundRef.engineId);
-			const entry = custom.find(candidate => candidate.id === boundEngineId);
-			const profile = boundRef.profileId
-				? sanitizeLocalAgentProfiles(discovery.settings.get("localAgents.profiles")).find(
-						candidate => candidate.engineId === boundRef.engineId && candidate.id === boundRef.profileId,
-					)
-				: undefined;
-			if (boundRef.profileId && !profile) {
-				throw new Error(
-					`bot "${bot.id}" is bound to unknown profile "${boundRef.profileId}" of local agent "${boundRef.engineId}"; register it in Settings → Local agents or unbind the bot`,
-				);
-			}
-			const specCommand = entry?.command ?? builtin?.command;
-			if (!specCommand) {
-				throw new Error(
-					`bot "${bot.id}" is bound to unknown local agent "${boundEngineId}"; register it in Settings → Local agents or unbind the bot`,
-				);
-			}
-			if (!findExecutable(specCommand)) {
-				throw new Error(
-					`bot "${bot.id}" is bound to local agent "${boundEngineId}" ("${specCommand}"), which is not detected on this machine; install it or sign in, then retry`,
-				);
-			}
-			const baseName = entry?.name ?? (builtin && profile ? `${builtin.name} (${profile.name})` : builtin?.name);
-			boundLocalModel = localAgentModel(
-				boundEngineId,
-				boundSelectedModel && baseName ? `${baseName} · ${boundSelectedModel}` : baseName,
+		if (boundRoute && boundEngineId) {
+			const resolved = this.#resolveLocalEngineModel(
+				boundRoute,
+				discovery.settings,
+				bot ? `bot "${bot.id}"` : "session",
 			);
+			boundLocalModel = resolved.model;
 		}
 		// Code-mode assembly bridge: identity pin > session preset template's
 		// `bots.codeMode` setting > global default. The template fragment is
@@ -5009,70 +5017,29 @@ export class DaemonSessionHost {
 		liveRef.current = live;
 		sessionBus.setSessionId(live.sessionId);
 		if (bot) this.#registerHelperParent(live, bot.id);
-		// Bound local agent: arm the pseudo-provider driver for this session.
-		// The custom API dispatcher is process-global; deps are keyed by the
-		// session id carried in the stream options, so concurrent bound
-		// sessions never share a driver or tool/approval bridge.
-		if (bot && boundEngineId && boundLocalModel) {
-			const custom = sanitizeCustomLocalAgents(discovery.settings.get("localAgents.custom"));
-			const profiles = sanitizeLocalAgentProfiles(discovery.settings.get("localAgents.profiles"));
-			const profileFor = (id: string) => {
-				const ref = parseProfileEngineRef(id);
-				return ref.profileId
-					? profiles.find(candidate => candidate.engineId === ref.engineId && candidate.id === ref.profileId)
-					: undefined;
-			};
-			// Read the current effort from disk at first prompt: a change saved
-			// before the driver spawns must reach it without recreating the part.
-			const currentEffort = (): string | undefined => {
-				try {
-					return readBot(bot.id, this.agentDir())?.effort?.trim() || undefined;
-				} catch {
-					return bot.effort?.trim() || undefined;
-				}
-			};
-			registerLocalAcpDriver({
-				resolveKind: id => {
-					const customEntry = custom.find(candidate => candidate.id === id);
-					if (customEntry) return customEntry.kind;
-					return builtinLocalAgent(parseProfileEngineRef(id).engineId)?.kind;
-				},
-				resolveSpec: id => {
-					const customEntry = custom.find(candidate => candidate.id === id);
-					if (customEntry) {
-						return {
-							id: customEntry.id,
-							command: customEntry.command,
-							args: customEntry.args,
-							env: customEntry.env,
-							cwd,
-							...(boundSelectedModel ? { model: boundSelectedModel } : {}),
-							...(() => {
-								const effort = currentEffort();
-								return effort ? { effort } : {};
-							})(),
-						};
+		// Bound local agent: arm the pseudo-provider driver for this session
+		// (bot OR workbench). The custom API dispatcher is process-global; deps
+		// are keyed by the session id carried in the stream options, so
+		// concurrent bound sessions never share a driver or approval bridge.
+		if (boundRoute && boundEngineId && boundLocalModel) {
+			live.engine = boundRoute;
+			if (!bot && params.thinkingLevel) live.localEffort = String(params.thinkingLevel);
+			this.#armLocalAgentDriver({
+				session: live.agentSession,
+				approvals: live.approvals,
+				cwd,
+				route: boundRoute,
+				settings: discovery.settings,
+				getEffort: () => {
+					if (bot) {
+						try {
+							return readBot(bot.id, this.agentDir())?.effort?.trim() || undefined;
+						} catch {
+							return bot.effort?.trim() || undefined;
+						}
 					}
-					const ref = parseProfileEngineRef(id);
-					const engine = builtinLocalAgent(ref.engineId);
-					if (!engine) return undefined;
-					const profile = profileFor(id);
-					return {
-						id: engine.id,
-						command: engine.command,
-						args: profile ? profileSpawnArgs(engine.id, profile.configDir, engine.args) : engine.args,
-						...(profile ? { env: profileEnvFor(engine.id, profile.configDir) } : {}),
-						cwd,
-						...(boundSelectedModel ? { model: boundSelectedModel } : {}),
-						...(() => {
-							const effort = currentEffort();
-							return effort ? { effort } : {};
-						})(),
-					};
+					return live.localEffort?.trim() || undefined;
 				},
-				session: live.agentSession as never,
-				sessionId: live.agentSession.sessionId,
-				permissionBridge: live.agentSession.clientBridge,
 			});
 		}
 		if (bot) void this.#applyBotConnectorDefaults(live, bot.id);
@@ -5099,12 +5066,14 @@ export class DaemonSessionHost {
 		// load() 依赖该行已存在)。
 		this.#store.upsert(live.sessionId, live.view.snapshot(), parentId);
 		if (params.memoryMode) this.persistHeaderPatch(live.sessionId, { memoryMode: params.memoryMode });
-		// A bot's model is part of its identity: keep it on the header so a
-		// re-activated session is the same model, not the app default. A local
-		// binding carries its synthetic `local/<engineId>` model instead of any
-		// stale built-in model string the identity may still hold.
-		if (bot && boundLocalModel) {
-			this.persistHeaderPatch(live.sessionId, { model: `${LOCAL_PROVIDER_ID}/${boundLocalModel.id}` });
+		// A bot's model is part of its identity; a workbench session bound to
+		// a local engine carries its engine route + synthetic model too so
+		// re-activation restores the same local runtime.
+		if (boundRoute && boundLocalModel) {
+			this.persistHeaderPatch(live.sessionId, {
+				engine: boundRoute,
+				model: `${LOCAL_PROVIDER_ID}/${boundLocalModel.id}`,
+			});
 		} else if (bot?.model?.trim()) {
 			this.persistHeaderPatch(live.sessionId, { model: bot.model.trim() });
 		}
@@ -5527,21 +5496,75 @@ export class DaemonSessionHost {
 
 	async #applyBotIdentityModel(bot: BotIdentity): Promise<void> {
 		// A bound local agent drives through its synthetic engine model; the
-		// identity's built-in model pattern must not displace it. Its `effort`
-		// is live config on the running ACP session, so push that change here.
-		if (localEngineIdOf(bot.engine)) {
+		// identity's built-in model pattern must not displace it. Sync model
+		// and effort live to the running ACP session, and if the engine binding
+		// itself changed on an idle session, rewire it cleanly.
+		const boundEngineId = localEngineIdOf(bot.engine);
+		if (boundEngineId && bot.engine) {
 			const sessionId = this.findBotSession(bot.id);
-			if (sessionId) await updateLocalSessionEffort(sessionId, bot.effort?.trim() || undefined);
+			if (!sessionId) return;
+			const live = this.get(sessionId);
+			const wantedModel = localEngineModelOf(bot.engine);
+			const wantedEffort = bot.effort?.trim() || undefined;
+			if (!live) {
+				this.persistHeaderPatch(sessionId, {
+					engine: bot.engine,
+					model: `${LOCAL_PROVIDER_ID}/${boundEngineId}`,
+				});
+				return;
+			}
+			const currentBindingId = localEngineIdOf(live.engine);
+			if (currentBindingId && currentBindingId === boundEngineId) {
+				if (wantedModel && wantedModel !== localEngineModelOf(live.engine)) {
+					await updateLocalSessionModel(sessionId, wantedModel);
+				}
+				await updateLocalSessionEffort(sessionId, wantedEffort);
+				live.engine = bot.engine;
+				this.persistHeaderPatch(sessionId, {
+					engine: bot.engine,
+					model: `${LOCAL_PROVIDER_ID}/${boundEngineId}`,
+				});
+				return;
+			}
+			// Engine itself changed (e.g. native -> local, or engine A -> engine B):
+			// rewire immediately when idle so the next turn uses the new runtime.
+			if (!isLiveSessionBusy(live)) {
+				const discovery = await this.#discoveryFor(live.cwd, getAgentDir(), []);
+				const resolved = this.#resolveLocalEngineModel(bot.engine, discovery.settings, `bot "${bot.id}"`);
+				await disposeLocalDriversForSession(live.agentSession.sessionId);
+				ensureLocalAcpApiRegistered();
+				this.#armLocalAgentDriver({
+					session: live.agentSession,
+					approvals: live.approvals,
+					cwd: live.cwd,
+					route: bot.engine,
+					settings: discovery.settings,
+					getEffort: () => readBot(bot.id, this.agentDir())?.effort?.trim() || undefined,
+				});
+				live.engine = bot.engine;
+				await live.agentSession.setModelTemporary(resolved.model);
+				this.persistHeaderPatch(sessionId, {
+					engine: bot.engine,
+					model: `${LOCAL_PROVIDER_ID}/${resolved.model.id}`,
+				});
+			}
 			return;
 		}
 		const sessionId = this.findBotSession(bot.id);
 		if (!sessionId) return;
 		const pattern = bot.model?.trim();
 		const live = this.get(sessionId);
+		if (live && localEngineIdOf(live.engine) && !isLiveSessionBusy(live)) {
+			// Unbound from a local engine back to native MusePi model.
+			await disposeLocalDriversForSession(live.agentSession.sessionId);
+			live.engine = undefined;
+			this.persistHeaderPatch(sessionId, { engine: null });
+		}
 		if (!live) {
 			// Not live: keep the persisted header in step so reactivation
 			// resolves the current identity model, not the create-time pin.
-			if (pattern) this.persistHeaderPatch(sessionId, { model: pattern });
+			if (pattern) this.persistHeaderPatch(sessionId, { engine: null, model: pattern });
+			else this.persistHeaderPatch(sessionId, { engine: null });
 			return;
 		}
 		const defaultPattern = (this.settings()?.get("modelRoles") as { default?: unknown } | undefined)?.default;
@@ -5559,6 +5582,396 @@ export class DaemonSessionHost {
 			await live.agentSession.setModelTemporary(parsed.model, parsed.thinkingLevel);
 		}
 		if (pattern) this.persistHeaderPatch(sessionId, { model: pattern });
+	}
+
+	#resolveLocalEngineModel(
+		route: string,
+		settings: { get(key: "localAgents.custom" | "localAgents.profiles"): unknown },
+		subjectLabel: string,
+	): {
+		route: string;
+		bindingId: string;
+		modelId?: string;
+		model: ReturnType<typeof localAgentModel>;
+	} {
+		const bindingId = localEngineIdOf(route);
+		if (!bindingId) {
+			throw new Error(`${subjectLabel} has invalid local agent binding "${route}"`);
+		}
+		const modelId = localEngineModelOf(route);
+		const custom = sanitizeCustomLocalAgents(settings.get("localAgents.custom"));
+		const profiles = sanitizeLocalAgentProfiles(settings.get("localAgents.profiles"));
+		const boundRef = parseProfileEngineRef(bindingId);
+		const builtin = builtinLocalAgent(boundRef.engineId);
+		const entry = custom.find(candidate => candidate.id === bindingId);
+		const profile = boundRef.profileId
+			? profiles.find(candidate => candidate.engineId === boundRef.engineId && candidate.id === boundRef.profileId)
+			: undefined;
+		if (boundRef.profileId && !profile) {
+			throw new Error(
+				`${subjectLabel} is bound to unknown profile "${boundRef.profileId}" of local agent "${boundRef.engineId}"; register it in Settings → Local agents or unbind`,
+			);
+		}
+		const specCommand = entry?.command ?? builtin?.command;
+		if (!specCommand) {
+			throw new Error(
+				`${subjectLabel} is bound to unknown local agent "${bindingId}"; register it in Settings → Local agents or unbind`,
+			);
+		}
+		if (!findExecutable(specCommand)) {
+			throw new Error(
+				`${subjectLabel} is bound to local agent "${bindingId}" ("${specCommand}"), which is not detected on this machine; install it or sign in, then retry`,
+			);
+		}
+		const baseName = entry?.name ?? (builtin && profile ? `${builtin.name} (${profile.name})` : builtin?.name);
+		const model = localAgentModel(bindingId, modelId && baseName ? `${baseName} · ${modelId}` : baseName);
+		return { route, bindingId, ...(modelId ? { modelId } : {}), model };
+	}
+
+	#armLocalAgentDriver(opts: {
+		session: AgentSession;
+		approvals?: ApprovalBridge;
+		cwd: string;
+		route: string;
+		settings: { get(key: "localAgents.custom" | "localAgents.profiles"): unknown };
+		getEffort: () => string | undefined;
+	}): void {
+		const custom = sanitizeCustomLocalAgents(opts.settings.get("localAgents.custom"));
+		const profiles = sanitizeLocalAgentProfiles(opts.settings.get("localAgents.profiles"));
+		const selectedModel = localEngineModelOf(opts.route);
+		const profileFor = (id: string) => {
+			const ref = parseProfileEngineRef(id);
+			return ref.profileId
+				? profiles.find(candidate => candidate.engineId === ref.engineId && candidate.id === ref.profileId)
+				: undefined;
+		};
+		const permissionBridge = createDaemonPermissionBridge({
+			getApprovalMode: () => opts.session.settings.get("tools.approvalMode"),
+			approvals: opts.approvals,
+			externalBridge: opts.session.clientBridge,
+		});
+		const additionalDirectories = opts.session.sessionManager?.getAdditionalDirectories?.() ?? [];
+		registerLocalAcpDriver({
+			resolveKind: id => {
+				const customEntry = custom.find(candidate => candidate.id === id);
+				if (customEntry) return customEntry.kind;
+				return builtinLocalAgent(parseProfileEngineRef(id).engineId)?.kind;
+			},
+			resolveSpec: id => {
+				const effort = opts.getEffort();
+				const customEntry = custom.find(candidate => candidate.id === id);
+				if (customEntry) {
+					return {
+						id: customEntry.id,
+						command: customEntry.command,
+						args: customEntry.args,
+						env: customEntry.env,
+						cwd: opts.cwd,
+						...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
+						...(selectedModel ? { model: selectedModel } : {}),
+						...(effort ? { effort } : {}),
+					};
+				}
+				const ref = parseProfileEngineRef(id);
+				const engine = builtinLocalAgent(ref.engineId);
+				if (!engine) return undefined;
+				const profile = profileFor(id);
+				return {
+					id: engine.id,
+					command: engine.command,
+					args: profile ? profileSpawnArgs(engine.id, profile.configDir, engine.args) : engine.args,
+					...(profile ? { env: profileEnvFor(engine.id, profile.configDir) } : {}),
+					cwd: opts.cwd,
+					...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
+					...(selectedModel ? { model: selectedModel } : {}),
+					...(effort ? { effort } : {}),
+				};
+			},
+			session: opts.session as never,
+			sessionId: opts.session.sessionId,
+			permissionBridge,
+		});
+	}
+
+	#effectiveEngineRoute(
+		sessionId: string,
+		live: LiveSession | undefined,
+		persistedHeader: Record<string, unknown> | undefined,
+	): { route: string | undefined; effort?: string } {
+		const owner = (persistedHeader?.owner ?? live?.agentSession.sessionManager.getHeader()?.owner) as
+			| SessionOwner
+			| null
+			| undefined;
+		if (owner?.kind === "bot" && owner.id) {
+			const bot = readBot(owner.id, this.agentDir());
+			if (bot?.engine && localEngineIdOf(bot.engine)) {
+				return { route: bot.engine, ...(bot.effort?.trim() ? { effort: bot.effort.trim() } : {}) };
+			}
+		}
+		const rawEngine =
+			live?.engine ?? (typeof persistedHeader?.engine === "string" ? persistedHeader.engine : undefined);
+		if (rawEngine && localEngineIdOf(rawEngine)) {
+			const effort =
+				live?.localEffort ??
+				(typeof persistedHeader?.thinkingLevel === "string" ? persistedHeader.thinkingLevel : undefined);
+			return { route: rawEngine, ...(effort ? { effort } : {}) };
+		}
+		return { route: undefined };
+	}
+
+	#sessionLocalAgentInfo(
+		sessionId: string,
+		live: LiveSession | undefined,
+		persistedHeader: Record<string, unknown> | undefined,
+	): { engine: "native" | string; localAgent: SessionLocalAgentInfo | null } {
+		const { route, effort } = this.#effectiveEngineRoute(sessionId, live, persistedHeader);
+		if (!route) return { engine: "native", localAgent: null };
+		const settings = live?.agentSession.settings ?? this.#settings;
+		const customEntries = settings ? sanitizeCustomLocalAgents(settings.get("localAgents.custom")) : [];
+		const profileEntries = settings ? sanitizeLocalAgentProfiles(settings.get("localAgents.profiles")) : [];
+		const localAgent = buildSessionLocalAgentInfo({
+			route,
+			customEntries,
+			profileEntries,
+			...(effort ? { effort } : {}),
+			sessionId,
+		});
+		return { engine: route, localAgent };
+	}
+
+	/** Read a session's active runtime binding (`native` or `local:<engine>`). */
+	async getSessionEngine(sessionId: string): Promise<{
+		ok: true;
+		sessionId: string;
+		engine: "native" | string;
+		localAgent: SessionLocalAgentInfo | null;
+	}> {
+		const live = this.#sessions.get(sessionId);
+		const persisted = this.#store.load(sessionId);
+		if (!live && !persisted) {
+			throw new Error(`Unknown session: ${sessionId}`);
+		}
+		if (!live && !this.#settings) {
+			await this.ensureRegistry().catch(() => {});
+		}
+		const header = persisted?.header as Record<string, unknown> | undefined;
+		const info = this.#sessionLocalAgentInfo(sessionId, live, header);
+		return {
+			ok: true,
+			sessionId,
+			engine: info.engine,
+			localAgent: info.localAgent,
+		};
+	}
+
+	/** Switch a Workbench session's active runtime between `"native"` and any
+	 *  detected/custom local agent runtime, persisting on the session header. */
+	async setSessionEngine(params: {
+		sessionId: string;
+		engine?: string | null;
+		engineId?: string | null;
+		profileId?: string | null;
+		modelId?: string | null;
+		effort?: string | null;
+	}): Promise<{
+		ok: true;
+		sessionId: string;
+		engine: "native" | string;
+		localAgent: SessionLocalAgentInfo | null;
+		persisted?: boolean;
+	}> {
+		const { sessionId } = params;
+		const live = this.#sessions.get(sessionId);
+		const persisted = this.#store.load(sessionId);
+		if (!live && !persisted) {
+			throw new Error(`Unknown session: ${sessionId}`);
+		}
+		const header = (persisted?.header ?? live?.agentSession.sessionManager.getHeader()) as
+			| (Record<string, unknown> & { owner?: SessionOwner | null })
+			| undefined;
+		const owner = header?.owner;
+		if (owner?.kind === "bot") {
+			throw new Error("Bot sessions inherit their runtime from bot settings; update the bot via bot.upsert");
+		}
+		if (owner?.kind === "group") {
+			throw new Error("Group sessions do not support direct engine switching");
+		}
+		if (live && isLiveSessionBusy(live)) {
+			throw new Error("Cannot switch session runtime while a turn is in progress — stop the current turn first");
+		}
+
+		const targetRoute = normalizeSessionEngineInput(params);
+		const settings =
+			live?.agentSession.settings ??
+			this.#settings ??
+			(
+				await this.#discoveryFor(
+					live?.cwd ?? (typeof header?.cwd === "string" && header.cwd ? header.cwd : this.cwd()),
+					getAgentDir(),
+					[],
+				)
+			).settings;
+
+		if (targetRoute !== "native") {
+			const customEntries = sanitizeCustomLocalAgents(settings.get("localAgents.custom"));
+			const profileEntries = sanitizeLocalAgentProfiles(settings.get("localAgents.profiles"));
+			validateEngineBinding(targetRoute, bindableEngines({ customEntries, profileEntries }));
+		}
+
+		const requestedEffort =
+			params.effort === null
+				? undefined
+				: typeof params.effort === "string" && params.effort.trim()
+					? params.effort.trim()
+					: undefined;
+
+		if (!live) {
+			// History session: validate and persist on the header.
+			if (targetRoute === "native") {
+				const prevNative = typeof header?.previousNativeModel === "string" ? header.previousNativeModel : undefined;
+				this.persistHeaderPatch(sessionId, {
+					engine: null,
+					...(prevNative ? { model: prevNative } : {}),
+				});
+				return { ok: true, sessionId, engine: "native", localAgent: null, persisted: true };
+			}
+			const resolved = this.#resolveLocalEngineModel(targetRoute, settings, `session "${sessionId}"`);
+			const existingModel = typeof header?.model === "string" ? header.model : undefined;
+			const savePrevNative =
+				existingModel && !existingModel.startsWith(`${LOCAL_PROVIDER_ID}/`) ? existingModel : undefined;
+			this.persistHeaderPatch(sessionId, {
+				engine: targetRoute,
+				model: `${LOCAL_PROVIDER_ID}/${resolved.model.id}`,
+				...(requestedEffort ? { thinkingLevel: requestedEffort } : {}),
+				...(savePrevNative ? { previousNativeModel: savePrevNative } : {}),
+			});
+			const info = this.#sessionLocalAgentInfo(sessionId, undefined, {
+				...(header ?? {}),
+				engine: targetRoute,
+				...(requestedEffort ? { thinkingLevel: requestedEffort } : {}),
+			});
+			return { ok: true, sessionId, engine: info.engine, localAgent: info.localAgent, persisted: true };
+		}
+
+		// Live workbench session switch.
+		await disposeLocalDriversForSession(live.agentSession.sessionId);
+		if (targetRoute === "native") {
+			const prevPattern =
+				live.previousNativeModel ??
+				(typeof header?.previousNativeModel === "string" ? header.previousNativeModel : undefined);
+			const available = live.agentSession.getAvailableModels().filter(model => model.provider !== LOCAL_PROVIDER_ID);
+			let restored = prevPattern ? parseModelPattern(prevPattern, available).model : undefined;
+			if (!restored) {
+				const defaultPattern = (settings.get("modelRoles") as { default?: unknown } | undefined)?.default;
+				if (typeof defaultPattern === "string" && defaultPattern.trim()) {
+					restored = parseModelPattern(defaultPattern.trim(), available).model;
+				}
+			}
+			restored ??= available[0];
+			live.engine = undefined;
+			live.localEffort = undefined;
+			if (restored) {
+				await live.agentSession.setModelTemporary(restored);
+				this.persistHeaderPatch(sessionId, {
+					engine: null,
+					model: `${restored.provider}/${restored.id}`,
+				});
+			} else {
+				this.persistHeaderPatch(sessionId, { engine: null });
+			}
+			for (const send of live.subscribers.values()) {
+				try {
+					send({
+						kind: "session-engine",
+						seq: 0,
+						payload: { sessionId, engine: "native", localAgent: null },
+					} as never);
+				} catch {
+					// subscriber closed
+				}
+			}
+			return { ok: true, sessionId, engine: "native", localAgent: null };
+		}
+
+		const resolved = this.#resolveLocalEngineModel(targetRoute, settings, `session "${sessionId}"`);
+		const currentModel = live.agentSession.model;
+		if (currentModel && currentModel.provider !== LOCAL_PROVIDER_ID) {
+			live.previousNativeModel = `${currentModel.provider}/${currentModel.id}`;
+		}
+		live.engine = targetRoute;
+		if (params.effort !== undefined) live.localEffort = requestedEffort;
+		ensureLocalAcpApiRegistered();
+		this.#armLocalAgentDriver({
+			session: live.agentSession,
+			approvals: live.approvals,
+			cwd: live.cwd,
+			route: targetRoute,
+			settings,
+			getEffort: () => live.localEffort?.trim() || undefined,
+		});
+		await live.agentSession.setModelTemporary(resolved.model);
+		this.persistHeaderPatch(sessionId, {
+			engine: targetRoute,
+			model: `${LOCAL_PROVIDER_ID}/${resolved.model.id}`,
+			...(live.previousNativeModel ? { previousNativeModel: live.previousNativeModel } : {}),
+			...(requestedEffort ? { thinkingLevel: requestedEffort } : {}),
+		});
+		const info = this.#sessionLocalAgentInfo(sessionId, live, {
+			...(header ?? {}),
+			engine: targetRoute,
+		});
+		for (const send of live.subscribers.values()) {
+			try {
+				send({
+					kind: "session-engine",
+					seq: 0,
+					payload: { sessionId, engine: info.engine, localAgent: info.localAgent },
+				} as never);
+			} catch {
+				// subscriber closed
+			}
+		}
+		return { ok: true, sessionId, engine: info.engine, localAgent: info.localAgent };
+	}
+
+	/** Sync model/effort/mode changes on an active local-agent session so
+	 *  `session.setModel`, `session.setThinkingLevel`, and `session.setMode`
+	 *  forward cleanly to the ACP driver instead of silently no-oping. */
+	async syncLocalSessionModel(sessionId: string, modelId: string): Promise<boolean> {
+		const live = this.#sessions.get(sessionId);
+		if (!live?.engine) return false;
+		const bindingId = localEngineIdOf(live.engine);
+		if (!bindingId) return false;
+		const applied = await updateLocalSessionModel(live.agentSession.sessionId, modelId);
+		const nextRoute = `local:${bindingId}/${modelId}`;
+		live.engine = nextRoute;
+		this.persistHeaderPatch(sessionId, { engine: nextRoute });
+		const info = this.#sessionLocalAgentInfo(sessionId, live, undefined);
+		for (const send of live.subscribers.values()) {
+			try {
+				send({
+					kind: "session-engine",
+					seq: 0,
+					payload: { sessionId, engine: info.engine, localAgent: info.localAgent },
+				} as never);
+			} catch {
+				// subscriber closed
+			}
+		}
+		return applied;
+	}
+
+	async syncLocalSessionEffort(sessionId: string, level: string | undefined): Promise<boolean> {
+		const live = this.#sessions.get(sessionId);
+		if (!live?.engine) return false;
+		live.localEffort = level;
+		return updateLocalSessionEffort(live.agentSession.sessionId, level);
+	}
+
+	async syncLocalSessionMode(sessionId: string, modeId: string): Promise<boolean> {
+		const live = this.#sessions.get(sessionId);
+		if (!live?.engine) return false;
+		return updateLocalSessionMode(live.agentSession.sessionId, modeId);
 	}
 
 	/** 一个房间只有一条共享时间线：返回这条会话的 id，`null` 表示还没有。
@@ -6481,6 +6894,26 @@ export class DaemonSessionHost {
 		const resumedBot = persistedOwner?.kind === "bot";
 		const resumedBotId = persistedOwner?.kind === "bot" ? persistedOwner.id : undefined;
 		const resumedBotIdentity = resumedBotId ? readBot(resumedBotId, this.agentDir()) : undefined;
+		// Local-agent rehydration on resume (both Bot AND Workbench sessions):
+		// without re-binding here, an idle-closed or daemon-restarted ACP
+		// session would lose its local driver and fail or fall back silently.
+		const persistedEngineRaw = (persisted?.header as { engine?: unknown } | undefined)?.engine;
+		const resumedEngineRoute =
+			resumedBotIdentity?.engine && localEngineIdOf(resumedBotIdentity.engine)
+				? resumedBotIdentity.engine
+				: typeof persistedEngineRaw === "string" && localEngineIdOf(persistedEngineRaw)
+					? persistedEngineRaw
+					: undefined;
+		let resumedLocalModel: ReturnType<typeof localAgentModel> | undefined;
+		if (resumedEngineRoute) {
+			const resolved = this.#resolveLocalEngineModel(
+				resumedEngineRoute,
+				discovery.settings,
+				resumedBotId ? `bot "${resumedBotId}"` : `session "${sessionId}"`,
+			);
+			resumedLocalModel = resolved.model;
+			ensureLocalAcpApiRegistered();
+		}
 		// The template bridge applies on resume too: a resumed ptc session
 		// keeps code-only assembly instead of falling back to identity/global.
 		const resumePresetSettings = resumeModeId ? await this.#presetSettingsFor(resumeModeId, resumeCwd) : undefined;
@@ -6540,6 +6973,7 @@ export class DaemonSessionHost {
 				...(await (persistedOwner?.kind === "bot"
 					? botSessionPromptInputs(resumeCwd, persistedOwner.id, this.agentDir(), resumedCodeModeOn)
 					: desktopSessionPromptInputs(resumeCwd))),
+				...(resumedLocalModel ? { model: resumedLocalModel } : {}),
 				...(projectMetadata ? { projectMetadata } : {}),
 				...(resumeModeId ? { modeId: resumeModeId } : {}),
 				presetRegistry: this.presetRegistry,
@@ -6616,6 +7050,35 @@ export class DaemonSessionHost {
 				this.#store.upsert(live.sessionId, live.view.snapshot(), null);
 				this.persistHeaderPatch(live.sessionId, { kind: effectiveKind, owner: persistedOwner });
 			}
+		}
+		if (resumedEngineRoute && resumedLocalModel) {
+			live.engine = resumedEngineRoute;
+			const persistedPrev = (persisted?.header as { previousNativeModel?: unknown } | undefined)
+				?.previousNativeModel;
+			if (typeof persistedPrev === "string" && persistedPrev) {
+				live.previousNativeModel = persistedPrev;
+			}
+			const persistedEffort = (persisted?.header as { thinkingLevel?: unknown } | undefined)?.thinkingLevel;
+			if (!resumedBot && typeof persistedEffort === "string" && persistedEffort) {
+				live.localEffort = persistedEffort;
+			}
+			this.#armLocalAgentDriver({
+				session: live.agentSession,
+				approvals: live.approvals,
+				cwd: resumeCwd,
+				route: resumedEngineRoute,
+				settings: discovery.settings,
+				getEffort: () => {
+					if (resumedBotId) {
+						try {
+							return readBot(resumedBotId, this.agentDir())?.effort?.trim() || undefined;
+						} catch {
+							return resumedBotIdentity?.effort?.trim() || undefined;
+						}
+					}
+					return live.localEffort?.trim() || undefined;
+				},
+			});
 		}
 		if (resumedBot && resumedBotId) {
 			void this.#applyBotConnectorDefaults(live, resumedBotId);
@@ -7133,6 +7596,16 @@ export class DaemonSessionHost {
 		});
 		let persistTimer: ReturnType<typeof setTimeout> | undefined;
 		let eventsSinceCompactionCheck = 0;
+		const snapshotForPersist = () => {
+			const snap = viewFinal.snapshot();
+			if (live.engine) {
+				(snap.header as unknown as Record<string, unknown>).engine = live.engine;
+			}
+			if (live.previousNativeModel) {
+				(snap.header as unknown as Record<string, unknown>).previousNativeModel = live.previousNativeModel;
+			}
+			return snap;
+		};
 		const schedulePersist = (): void => {
 			if (persistTimer) return;
 			// Throttle: high-frequency streaming events coalesce into one write.
@@ -7142,7 +7615,7 @@ export class DaemonSessionHost {
 					// P1-13: persist only the rows the view dirtied since the
 					// last flush (plus a throttled snapshot JSON) instead of
 					// rewriting the whole message projection every 100ms.
-					this.#store.upsert(sessionId, viewFinal.snapshot(), parentId, {
+					this.#store.upsert(sessionId, snapshotForPersist(), parentId, {
 						changed: viewFinal.drainDirtyEntries(),
 					});
 				} catch (error) {
@@ -7252,7 +7725,7 @@ export class DaemonSessionHost {
 				}
 				try {
 					// Final lifecycle write — never throttled (P1-13).
-					this.#store.upsert(sessionId, viewFinal.snapshot(), parentId, { force: true });
+					this.#store.upsert(sessionId, snapshotForPersist(), parentId, { force: true });
 				} catch (error) {
 					// See schedulePersist: best-effort persistence must not
 					// crash the daemon during session teardown either.
@@ -7654,7 +8127,7 @@ export class DaemonSessionHost {
 					persistTimer = undefined;
 				}
 				try {
-					this.#store.upsert(sessionId, live.view.snapshot(), parentId, { force: true });
+					this.#store.upsert(sessionId, snapshotForPersist(), parentId, { force: true });
 				} catch (error) {
 					logger.warn("lifecycle snapshot persist failed", {
 						sessionId,
@@ -7674,7 +8147,7 @@ export class DaemonSessionHost {
 				void live.journal
 					.shouldCompact()
 					.then(needed => {
-						if (needed && live.journal) return live.journal.compact(live.journal.tailSeq, live.view.snapshot());
+						if (needed && live.journal) return live.journal.compact(live.journal.tailSeq, snapshotForPersist());
 					})
 					.catch(err => {
 						// A failed compaction (e.g. transient Windows EPERM on
@@ -7916,6 +8389,10 @@ export class DaemonSessionHost {
 			model?: string;
 			thinkingLevel?: string;
 			memoryMode?: SessionMemoryMode;
+			/** Local-agent engine route (`local:<bindingId>[/<modelId>]`), or null to clear back to native. */
+			engine?: string | null;
+			/** Previous native `provider/id` model before switching to a local agent. */
+			previousNativeModel?: string | null;
 			/** The session's agent preset; `modeId` is the pre-rename spelling. */
 			agentPreset?: string | null;
 			/** @deprecated Read-only fallback; new writes use `agentPreset`. */
@@ -7931,8 +8408,18 @@ export class DaemonSessionHost {
 	): boolean {
 		const persisted = this.#store.load(sessionId);
 		if (!persisted) return false;
-		const { projectMetadata, mcpServers, ...rest } = patch;
+		const { projectMetadata, mcpServers, engine, previousNativeModel, ...rest } = patch;
 		persisted.header = { ...persisted.header, ...rest };
+		if (engine !== undefined) {
+			const headerRec = persisted.header as unknown as Record<string, unknown>;
+			if (engine === null) delete headerRec.engine;
+			else headerRec.engine = engine;
+		}
+		if (previousNativeModel !== undefined) {
+			const headerRec = persisted.header as unknown as Record<string, unknown>;
+			if (previousNativeModel === null) delete headerRec.previousNativeModel;
+			else headerRec.previousNativeModel = previousNativeModel;
+		}
 		// wire SessionHeader has no null member for projectMetadata, but the
 		// store's "explicit key wins" contract needs the key PRESENT to clear —
 		// write null through a Record escape.
@@ -8929,52 +9416,14 @@ export class DaemonSessionHost {
 			fs.rmSync(helperSessionDir, { recursive: true, force: true });
 			return;
 		}
-		if (boundEngineId && boundLocalModel) {
-			const custom = sanitizeCustomLocalAgents(discovery.settings.get("localAgents.custom"));
-			const profiles = sanitizeLocalAgentProfiles(discovery.settings.get("localAgents.profiles"));
-			const profileFor = (id: string) => {
-				const ref = parseProfileEngineRef(id);
-				return ref.profileId
-					? profiles.find(candidate => candidate.engineId === ref.engineId && candidate.id === ref.profileId)
-					: undefined;
-			};
-			registerLocalAcpDriver({
-				resolveKind: id => {
-					const customEntry = custom.find(candidate => candidate.id === id);
-					if (customEntry) return customEntry.kind;
-					return builtinLocalAgent(parseProfileEngineRef(id).engineId)?.kind;
-				},
-				resolveSpec: id => {
-					const customEntry = custom.find(candidate => candidate.id === id);
-					const helperEffort = bot.effort?.trim() || undefined;
-					if (customEntry) {
-						return {
-							id: customEntry.id,
-							command: customEntry.command,
-							args: customEntry.args,
-							env: customEntry.env,
-							cwd,
-							...(boundSelectedModel ? { model: boundSelectedModel } : {}),
-							...(helperEffort ? { effort: helperEffort } : {}),
-						};
-					}
-					const ref = parseProfileEngineRef(id);
-					const engine = builtinLocalAgent(ref.engineId);
-					if (!engine) return undefined;
-					const profile = profileFor(id);
-					return {
-						id: engine.id,
-						command: engine.command,
-						args: profile ? profileSpawnArgs(engine.id, profile.configDir, engine.args) : engine.args,
-						...(profile ? { env: profileEnvFor(engine.id, profile.configDir) } : {}),
-						cwd,
-						...(boundSelectedModel ? { model: boundSelectedModel } : {}),
-						...(helperEffort ? { effort: helperEffort } : {}),
-					};
-				},
-				session: helperSession as never,
-				sessionId: helperSession.sessionId,
-				permissionBridge: helperSession.clientBridge,
+		if (boundEngineId && boundLocalModel && bot.engine) {
+			this.#armLocalAgentDriver({
+				session: helperSession,
+				approvals: parentLive.approvals,
+				cwd,
+				route: bot.engine,
+				settings: discovery.settings,
+				getEffort: () => bot.effort?.trim() || undefined,
 			});
 		}
 		const current = readBotHelper(record.id, agentDir);
@@ -9262,6 +9711,8 @@ export class DaemonSessionHost {
 					paused?: boolean;
 					pausedAt?: number | null;
 					queuedMessageCount?: number;
+					engine?: "native" | string;
+					localAgent?: SessionLocalAgentInfo | null;
 				};
 			};
 			// Live mode state rides along on the snapshot so the GUI badges
@@ -9271,6 +9722,16 @@ export class DaemonSessionHost {
 			snap.state.planMode = modes.planMode;
 			snap.state.todo = modes.todo;
 			snap.state.agentPreset = live.agentPreset;
+			const engineInfo = this.#sessionLocalAgentInfo(
+				sessionId,
+				live,
+				this.#store.load(sessionId)?.header as Record<string, unknown> | undefined,
+			);
+			snap.state.engine = engineInfo.engine;
+			snap.state.localAgent = engineInfo.localAgent;
+			if (engineInfo.engine !== "native") {
+				(snap.header as unknown as Record<string, unknown>).engine = engineInfo.engine;
+			}
 			// Compaction state rides along too: the GUI's compaction status
 			// line keys off the live getter (the view has no compaction event).
 			snap.state.isCompacting = modes.isCompacting;
@@ -9352,6 +9813,13 @@ export class DaemonSessionHost {
 			// keep showing the paused badge on archived sessions.
 			snap.state.paused = archivedPause.paused;
 			snap.state.pausedAt = archivedPause.pausedAt;
+			const archivedEngine = this.#sessionLocalAgentInfo(
+				sessionId,
+				undefined,
+				snap.header as unknown as Record<string, unknown>,
+			);
+			(snap.state as unknown as Record<string, unknown>).engine = archivedEngine.engine;
+			(snap.state as unknown as Record<string, unknown>).localAgent = archivedEngine.localAgent;
 			// Archived open: fold the persisted transcript once so the client
 			// still gets a baseline before the session activates. Capacity is
 			// unknown without a live model, so the first live sample corrects it.
@@ -9696,6 +10164,8 @@ export class DaemonSessionHost {
 			/** 子代理 transcript 的 agent 定义名(`session_init.agent`,如
 			 *  `sonic`)。文件名是实例 id,这个名字才回答“是哪个子代理”。 */
 			agentName?: string;
+			/** Bound local-agent engine route when running on a local runtime. */
+			engine?: string;
 		})[]
 	> {
 		const live = new Map<string, number>();
@@ -9879,10 +10349,19 @@ export class DaemonSessionHost {
 		}
 		// Persisted rows win on cursor (authoritative for history); live-only
 		// sessions (pre-first-persist) fall back to the in-memory view.
-		return all.map(r => ({
-			...r,
-			cursor: Math.max(r.cursor, live.get(r.sessionId) ?? 0),
-		}));
+		return all.map(r => {
+			const s = this.#sessions.get(r.sessionId);
+			const storedHeader =
+				!s && r.model?.startsWith(`${LOCAL_PROVIDER_ID}/`)
+					? (this.#store.load(r.sessionId)?.header as { engine?: unknown } | undefined)
+					: undefined;
+			const engine = s?.engine ?? (typeof storedHeader?.engine === "string" ? storedHeader.engine : undefined);
+			return {
+				...r,
+				...(engine ? { engine } : {}),
+				cursor: Math.max(r.cursor, live.get(r.sessionId) ?? 0),
+			};
+		});
 	}
 
 	/**

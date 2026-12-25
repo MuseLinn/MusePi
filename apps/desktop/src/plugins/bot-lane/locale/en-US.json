@@ -25,5 +25,32 @@
 		"confirming": "Duplicating…",
 		"cancel": "Cancel",
 		"successToast": "Duplicated bot “{name}”"
+	},
+	"acp": {
+		"bannerTitle": "External runtime bound",
+		"delegatedLabel": "Handled by runtime",
+		"nativeKeptLabel": "Kept by MusePi",
+		"keptPersona": "Persona",
+		"keptMemory": "Memory",
+		"keptWorkspace": "Workspace",
+		"keptPermissions": "Approval bridge",
+		"mcpBridgeActive": "Loopback MCP bridge active (Bearer auth)",
+		"mcpBridgeUnavailable": "MCP bridge unavailable on native Codex/Claude drivers",
+		"permissionsActive": "Tool permissions honor MusePi approval tiers via ACP permission bridge",
+		"permissionsNativeDriver": "Tool approvals are governed by the local CLI driver",
+		"profileLabel": "Account profile",
+		"profileDefault": "Default account",
+		"probeAction": "Test handshake",
+		"probeTesting": "Testing…",
+		"probeOk": "Connected",
+		"probeFailed": "Failed",
+		"openLocalSettings": "Open Local Agents",
+		"presetDelegatedNote": "Prompt guidance still applies; tool selection is managed by the bound runtime.",
+		"codeModeDelegatedBadge": "Delegated to runtime",
+		"codeModeDelegatedHint": "Code mode only governs MusePi’s built-in tool loop and is inactive while bound to an external runtime.",
+		"controlNativeOnlyBadge": "Native MusePi only",
+		"controlNativeOnlyHint": "Desktop control tiers apply only to MusePi’s built-in engine; external runtime tools use the ACP approval bridge.",
+		"liveSyncHint": "Model & effort sync live to active ACP sessions; workspace and persona are forwarded automatically.",
+		"rowBadgeTitle": "Powered by {runtime}"
 	}
 }

@@ -1495,6 +1495,12 @@ export class DaemonServer {
 				cronSessionIds: () => this.#services.get<ScheduleService>("schedule").sessionIds(),
 				firstUserMessage: sessionId => this.#services.get<ViewStoreService>("views").firstUserMessage(sessionId),
 				deletedWorkspaces: () => this.#services.get<WorkspaceService>("workspaces").deletedWorkspaces(),
+				...(typeof this.#host.getSessionEngine === "function"
+					? { getSessionEngine: sessionId => this.#host.getSessionEngine(sessionId) }
+					: {}),
+				...(typeof this.#host.setSessionEngine === "function"
+					? { setSessionEngine: params => this.#host.setSessionEngine(params) }
+					: {}),
 			}),
 		);
 		// Public per-session presence; mounted on the cordis host as
@@ -3679,6 +3685,8 @@ export class DaemonServer {
 					/** Bot lane: the identity owns the session and its workspace,
 					 *  so this is forwarded alone (a `cwd` alongside it is refused). */
 					botId?: string;
+					/** Optional workbench local-agent runtime (`"native"` or `"local:<engineId>[/<modelId>]"`). */
+					engine?: string;
 				};
 				p.agentPreset ??= p.modeId;
 				if (p.additionalDirectories !== undefined && !Array.isArray(p.additionalDirectories)) {
@@ -3812,6 +3820,7 @@ export class DaemonServer {
 						timestamp: new Date(r.createdAt).toISOString(),
 						updatedAt,
 						model: r.model ?? undefined,
+						...(r.engine ? { engine: r.engine } : {}),
 						messageCount: r.messageCount,
 						cwd: r.cwd || undefined,
 						// 会话预设 id（null = 未设预设）：侧栏悬浮卡的预设行。
@@ -7050,6 +7059,13 @@ export class DaemonServer {
 				if (!p.model?.id) throw new Error("model.id required");
 				const live = this.#host.get(p.sessionId);
 				if (live) {
+					// ACP / local-agent bound session: forward model selection
+					// directly to the live driver instead of failing on the
+					// built-in catalog lookup.
+					if (live.engine && (p.model.provider === "local" || !p.model.provider)) {
+						const applied = (await this.#host.syncLocalSessionModel?.(p.sessionId, p.model.id)) ?? false;
+						return { ok: true, applied };
+					}
 					// setModelTemporary resolves the model by id from the registry.
 					// Same bare id can be served by several providers (opencode-go
 					// vs opencode-zen both offering deepseek-v4-flash) — the
@@ -7118,6 +7134,9 @@ export class DaemonServer {
 					// "auto" rides through to ModelControls, which maps it to the
 					// AUTO_THINKING sentinel (per-model default effort).
 					(live.agentSession.setThinkingLevel as (l: string | undefined) => void)(level);
+					if (live.engine) {
+						await this.#host.syncLocalSessionEffort?.(p.sessionId, level === "auto" ? undefined : level);
+					}
 					return { ok: true };
 				}
 				// History session: persist alongside the model choice.
@@ -7132,10 +7151,23 @@ export class DaemonServer {
 				// the point: this case used to carry a second copy of the switch, and
 				// the two drifted (one persisted `modeId`, the other `agentPreset`).
 				const p = (params ?? {}) as { sessionId?: string; modeId?: string | null };
+				if (typeof p.sessionId === "string" && typeof p.modeId === "string" && p.modeId.trim()) {
+					const live = this.#host.get(p.sessionId);
+					if (live?.engine) {
+						const applied = (await this.#host.syncLocalSessionMode?.(p.sessionId, p.modeId.trim())) ?? false;
+						if (applied) return { ok: true, modeId: p.modeId.trim(), appliedToLocalAgent: true };
+					}
+				}
 				return this.#services.get<PresetsService>("presets").selectAgentPreset({
 					sessionId: p.sessionId,
 					agentPreset: p.modeId ?? null,
 				});
+			}
+			case "session.getEngine": {
+				return this.#services.get<SessionService>("session-tree").getEngine(params);
+			}
+			case "session.setEngine": {
+				return this.#services.get<SessionService>("session-tree").setEngine(params);
 			}
 			case "session.setDesignSystem": {
 				// M3 §3:会话内选中/清除设计体系(GUI 设计体系选择器的写通道)。
@@ -9082,6 +9114,11 @@ export class DaemonServer {
 			}
 			case "localAgents.refresh": {
 				return this.#services.get<LocalAgentsService>("localAgents").refresh();
+			}
+			case "localAgents.probe": {
+				return this.#services
+					.get<LocalAgentsService>("localAgents")
+					.probe((params ?? {}) as Record<string, unknown>);
 			}
 			case "localAgents.customList": {
 				return this.#services.get<LocalAgentsService>("localAgents").customList();

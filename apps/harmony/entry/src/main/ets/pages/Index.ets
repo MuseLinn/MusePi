@@ -718,9 +718,11 @@ struct Index {
 	 */
 	@Monitor('window.imeHeightPx')
 	onImeChanged(): void {
+		if (!this.webReady) {
+			return;
+		}
 		const vp = this.pxToVp(this.window.imeHeightPx);
-		this.controller.runJavaScript(`window.__harmonyKeyboard && window.__harmonyKeyboard(${vp})`)
-			.catch(() => {});
+		this.runPageJs(`window.__harmonyKeyboard && window.__harmonyKeyboard(${vp})`, 'keyboard');
 	}
 
 	/**
@@ -769,14 +771,11 @@ struct Index {
 		if (this.window.imeHeightPx > 0) {
 			// Blurring inside the page dismisses the IME without an IMEKit
 			// dependency — same primitive the Android shell uses.
-			this.controller
-				.runJavaScript('(function(){var e=document.activeElement;if(e&&e.blur){e.blur();}return "1";})()')
-				.catch(() => {});
+			this.runPageJs('(function(){var e=document.activeElement;if(e&&e.blur){e.blur();}return "1";})()', 'blur');
 			return true;
 		}
 		if (this.backDepth > 0) {
-			this.controller.runJavaScript('window.__harmonyBack && window.__harmonyBack()')
-				.catch(() => {});
+			this.runPageJs('window.__harmonyBack && window.__harmonyBack()', 'back');
 			return true;
 		}
 		return false;
@@ -829,19 +828,26 @@ struct Index {
 	}
 
 	private pushDeepLink(uri: string): void {
+		if (!this.webReady) {
+			return;
+		}
 		const escaped = uri.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-		this.controller.runJavaScript(`window.__harmonyDeepLink && window.__harmonyDeepLink("${escaped}")`)
-			.then(() => {
-				// Delivered: drain the stash so a later page reload cannot replay
-				// a link the user has already acted on. A push that never resolved
-				// (page not ready) leaves it for `onPageEnd`/`consumeDeepLink()`.
-				if (this.window.pendingDeepLink === uri) {
-					this.window.pendingDeepLink = '';
-				}
-			})
-			.catch(() => {
-				// page not ready — leave stashed; consumeDeepLink() drains on mount
-			});
+		try {
+			this.controller.runJavaScript(`window.__harmonyDeepLink && window.__harmonyDeepLink("${escaped}")`)
+				.then(() => {
+					// Delivered: drain the stash so a later page reload cannot replay
+					// a link the user has already acted on. A push that never resolved
+					// (page not ready) leaves it for `onPageEnd`/`consumeDeepLink()`.
+					if (this.window.pendingDeepLink === uri) {
+						this.window.pendingDeepLink = '';
+					}
+				})
+				.catch(() => {
+					// page not ready — leave stashed; consumeDeepLink() drains on mount
+				});
+		} catch (e) {
+			// controller not yet associated — leave stashed for onPageEnd
+		}
 	}
 
 	/** px → vp (vp == CSS px in ArkWeb, matching the Android shell's dp). */
@@ -1322,9 +1328,7 @@ struct Index {
 			this.nativeFontScaleStep = fontScaleStepOf(value);
 		}
 		const js = `window.__musepiPref && window.__musepiPref(${JSON.stringify(key)}, ${JSON.stringify(value)})`;
-		this.controller.runJavaScript(js).catch((e: BusinessError) => {
-			console.warn(`[musepi] pref push failed: ${JSON.stringify(e)}`);
-		});
+		this.runPageJs(js, 'pref');
 	}
 
 	/** Page → native: the resolved colour of each accent preset. */
@@ -1342,18 +1346,12 @@ struct Index {
 	 */
 	private applyCustomAccent(hex: string): void {
 		const js = `window.__musepiCustomAccent && window.__musepiCustomAccent(${JSON.stringify(hex)})`;
-		this.controller.runJavaScript(js).catch((e: BusinessError) => {
-			console.warn(`[musepi] custom accent push failed: ${JSON.stringify(e)}`);
-		});
+		this.runPageJs(js, 'custom accent');
 	}
 
 	private pushTab(index: number): void {
 		const name = index === 0 ? 'connect' : index === 1 ? 'chat' : 'settings';
-		this.controller
-			.runJavaScript(`window.__musepiTab && window.__musepiTab("${name}")`)
-			.catch((e: BusinessError) => {
-				console.warn(`[musepi] tab push failed: ${JSON.stringify(e)}`);
-			});
+		this.runPageJs(`window.__musepiTab && window.__musepiTab("${name}")`, 'tab');
 	}
 
 	/**
@@ -1518,6 +1516,9 @@ struct Index {
 	}
 
 	private pushChromeLayout(): void {
+		if (!this.webReady) {
+			return;
+		}
 		const layout = this.chromeLayout();
 		// The shell owns all insets (the Row beside the session column), so the
 		// page never self-pads for a rail — it only reads windowForm.rail for
@@ -1526,19 +1527,16 @@ struct Index {
 		// strip, and the WebView already starts past it.
 		const rail = 0;
 		const reserve = layout === 'rail' ? 0 : this.bottomChromeHeight();
-		this.controller
-			.runJavaScript(`window.__harmonyChrome && window.__harmonyChrome("${layout}", ${rail}, ${reserve})`)
-			.catch((e: BusinessError) => {
-				console.warn(`[musepi] chrome push failed: ${JSON.stringify(e)}`);
-			});
+		this.runPageJs(`window.__harmonyChrome && window.__harmonyChrome("${layout}", ${rail}, ${reserve})`, 'chrome');
 	}
 
 	/** The page's CSS needs the form (reading column, wide-sheet placement). */
 	private pushWindowForm(): void {
+		if (!this.webReady) {
+			return;
+		}
 		const json = this.windowFormJson().replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-		this.controller
-			.runJavaScript(`window.__harmonyWindow && window.__harmonyWindow("${json}")`)
-			.catch(() => {});
+		this.runPageJs(`window.__harmonyWindow && window.__harmonyWindow("${json}")`, 'windowForm');
 	}
 
 	getWindowForm(): string {
@@ -1890,9 +1888,8 @@ struct Index {
 			.width('100%')
 			.height(44)
 			.borderRadius(12)
-			.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
-
-			.systemMaterial(this.accentMaterial(true))
+			.backgroundColor(this.tabSelectedColor())
+			.hoverEffect(HoverEffect.Highlight)
 			.margin({ top: 6 })
 			.stateStyles({
 				pressed: { .scale({ x: 0.97, y: 0.97 }).opacity(0.9) },
@@ -2139,9 +2136,8 @@ struct Index {
 				.width('100%')
 				.height(46)
 				.borderRadius(14)
-				.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
-
-				.systemMaterial(this.accentMaterial(true))
+				.backgroundColor(this.tabSelectedColor())
+				.hoverEffect(HoverEffect.Highlight)
 				.margin({ top: 4 })
 				.stateStyles({ pressed: { .scale({ x: 0.98, y: 0.98 }).opacity(0.92) } })
 				.animation({ duration: 180, curve: Curve.FastOutSlowIn })
@@ -3061,10 +3057,30 @@ struct Index {
 		this.pushToPage('window.__musepiReturnToConnect && window.__musepiReturnToConnect()');
 	}
 
+	/**
+	 * Safely evaluate JS on the WebView controller.
+	 *
+	 * `WebviewController.runJavaScript` throws synchronously with error
+	 * `17100001` when called before the Web component associates the controller
+	 * (e.g. `@Monitor('freeformWindow')` firing during cold start in PC mode).
+	 * Guarding on `webReady` plus `try/catch` prevents cold-start crashes while
+	 * `onPageEnd` pushes the initial window form and chrome layout once ready.
+	 */
+	private runPageJs(js: string, label: string): void {
+		if (!this.webReady) {
+			return;
+		}
+		try {
+			this.controller.runJavaScript(js).catch((e: BusinessError) => {
+				console.warn(`[musepi] ${label} push failed: ${JSON.stringify(e)}`);
+			});
+		} catch (e) {
+			console.warn(`[musepi] ${label} push threw: ${JSON.stringify(e)}`);
+		}
+	}
+
 	private pushToPage(js: string): void {
-		this.controller.runJavaScript(js).catch((e: BusinessError) => {
-			console.warn(`[musepi] push failed: ${JSON.stringify(e)}`);
-		});
+		this.runPageJs(js, 'page');
 	}
 
 	private parseSessions(payload: string): HarmonySessionPayload | undefined {
@@ -3514,9 +3530,7 @@ struct Index {
 			const link = await resolvePairCode(code, host);
 			this.pairBusy = false;
 			const js = `window.__musepiConnectLink && window.__musepiConnectLink(${JSON.stringify(link)}, "")`;
-			this.controller.runJavaScript(js).catch((e: BusinessError) => {
-				console.warn(`[musepi] pair link push failed: ${JSON.stringify(e)}`);
-			});
+			this.runPageJs(js, 'pair link');
 		} catch (e) {
 			this.pairBusy = false;
 			// The native resolver owns its own copy of the failure text for the
@@ -3527,9 +3541,7 @@ struct Index {
 				this.connectError = message;
 			} else {
 				const js = `window.__musepiPair && window.__musepiPair(${JSON.stringify(code)}, ${JSON.stringify(host)})`;
-				this.controller.runJavaScript(js).catch((err: BusinessError) => {
-					console.warn(`[musepi] pair push failed: ${JSON.stringify(err)}`);
-				});
+				this.runPageJs(js, 'pair');
 			}
 		}
 	}
@@ -3541,9 +3553,7 @@ struct Index {
 		}
 		const name = this.linkName.trim();
 		const js = `window.__musepiConnectLink && window.__musepiConnectLink(${JSON.stringify(url)}, ${JSON.stringify(name)})`;
-		this.controller.runJavaScript(js).catch((e: BusinessError) => {
-			console.warn(`[musepi] link push failed: ${JSON.stringify(e)}`);
-		});
+		this.runPageJs(js, 'link');
 		// Same one-shot contract as the pair form: closed by the page on success.
 	}
 
@@ -3708,24 +3718,26 @@ struct Index {
 					.fontWeight(FontWeight.Bold)
 					.fontColor(this.primaryTextColor())
 				Blank()
-				Button() {
-					Image($r('app.media.tab_settings'))
-						.width(20)
-						.height(20)
-						.fillColor(this.primaryTextColor())
+				if (!this.sideRailOn()) {
+					Button() {
+						Image($r('app.media.tab_settings'))
+							.width(20)
+							.height(20)
+							.fillColor(this.primaryTextColor())
+					}
+					.width(40)
+					.height(40)
+					.type(ButtonType.Circle)
+					// The settings affordance sits on the page, not on a card, so it
+					// needs a base of its own: the material alone paints nothing here.
+					.backgroundColor(this.chipBg())
+					.systemMaterial(this.surfaceMaterial())
+					.hoverEffect(HoverEffect.Highlight)
+					.accessibilityText($r('app.string.connect_settings_a11y'))
+					.onClick(() => {
+						this.activateTab(2);
+					})
 				}
-				.width(40)
-				.height(40)
-				.type(ButtonType.Circle)
-				// The settings affordance sits on the page, not on a card, so it
-				// needs a base of its own: the material alone paints nothing here.
-				.backgroundColor(this.chipBg())
-				.systemMaterial(this.surfaceMaterial())
-				.hoverEffect(HoverEffect.Highlight)
-				.accessibilityText($r('app.string.connect_settings_a11y'))
-				.onClick(() => {
-					this.activateTab(2);
-				})
 			}
 			.width('100%')
 			// The mark is the first thing on the page; without this it sat flush
@@ -3761,8 +3773,8 @@ struct Index {
 							.height(50)
 							.type(ButtonType.Normal)
 							.borderRadius(12)
-							.backgroundColor(this.apiLevel < 26 ? this.tabSelectedColor() : Color.Transparent)
-							.systemMaterial(this.accentMaterialStrong())
+							.backgroundColor(this.tabSelectedColor())
+							.hoverEffect(HoverEffect.Highlight)
 							.fontColor(this.sheetActionFg())
 							.fontSize(this.nativeFontSize(16))
 							.stateStyles({
@@ -4848,14 +4860,12 @@ struct Index {
 				Row() {
 					this.sideRail()
 				}
-				.width('100%')
+				.position({ x: 0, y: 0 })
 				.height('100%')
-				.justifyContent(FlexAlign.Start)
-				// The zIndex must live on this wrapper: it is the Stack child,
-				// and a grandchild's zIndex cannot lift it above siblings
-				// (the guide/disconnected layers at 4–5 otherwise paint
-				// straight over the rail — measured on device, the rail was
-				// simply absent in `lg` while the pill stayed hidden).
+				// Keep the wrapper tightly sized to the rail at (0, 0) instead
+				// of width('100%'): a full-width wrapper at zIndex 5/30 absorbs
+				// pointer/touch hit-tests across the entire window, blocking
+				// clicks on Connect, Chat, and the 2-column Settings overlay.
 				.zIndex(this.settingsOpen ? 30 : 5)
 			}
 

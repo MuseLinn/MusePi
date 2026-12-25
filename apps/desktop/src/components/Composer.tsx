@@ -10,6 +10,7 @@
  * session call sites read unchanged; the empty state must say `mode="hero"`.
  */
 
+import { COMPOSER_MODEL_SLOT } from "@musepi/client-ui-composer/client";
 import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import {
@@ -18,10 +19,12 @@ import {
 	createSurfaceSend,
 } from "@musepi/client-ui-composer/src/composer/surface";
 import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
-import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
+import { type ComponentProps, type ComponentType, type ReactNode, useCallback, useMemo, useState } from "react";
 import { registerHostModule } from "../lib/host-modules";
+import { WorkbenchEngineSwitcher } from "./composer/WorkbenchEngineSwitcher";
 
 type HeroComposerProps = ComponentProps<typeof HeroComposer>;
+type SlotHostProps = ComponentProps<NonNullable<SessionComposerProps["slotHost"]>>;
 
 export type ComposerProps = ({ mode?: "session" } & SessionComposerProps) | ({ mode: "hero" } & HeroComposerProps);
 
@@ -76,9 +79,32 @@ export function Composer(props: ComposerProps): ReactNode {
 		send,
 		...(hero ? {} : { carryDraft: carry, carryChips }),
 	};
+	// Workbench sessions (not Bot/Room lanes) mount the runtime switcher right
+	// beside the composer model slot so users can toggle Native <-> ACP/Codex/Claude.
+	const isWorkbenchSession = !hero && !(props as SessionComposerProps).canMentionBots;
+	const rawSlotHost = props.slotHost;
+	const workbenchSlotHost = useMemo<ComponentType<SlotHostProps> | undefined>(() => {
+		if (!isWorkbenchSession) return rawSlotHost;
+		const Inner = rawSlotHost;
+		return function WorkbenchComposerSlotHost(slotProps: SlotHostProps): ReactNode {
+			const contributed = Inner ? <Inner {...slotProps} /> : (slotProps.fallback ?? slotProps.children ?? null);
+			if (slotProps.slot !== COMPOSER_MODEL_SLOT || !slotProps.rpc) return contributed;
+			return (
+				<>
+					<WorkbenchEngineSwitcher rpc={slotProps.rpc} sessionId={slotProps.sessionId ?? null} />
+					{contributed}
+				</>
+			);
+		};
+	}, [isWorkbenchSession, rawSlotHost]);
+
 	return (
 		<ComposerSurfaceContext.Provider value={surface}>
-			{hero ? <HeroComposer {...props} {...handoff} /> : <SessionComposer {...props} {...handoff} />}
+			{hero ? (
+				<HeroComposer {...props} {...handoff} />
+			) : (
+				<SessionComposer {...props} {...handoff} slotHost={workbenchSlotHost} />
+			)}
 		</ComposerSurfaceContext.Provider>
 	);
 }

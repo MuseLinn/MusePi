@@ -1,25 +1,59 @@
 /**
- * Local-agent capability probes that need a real protocol session.
+ * Local-agent capability & handshake probes that need a real protocol session.
  *
- * Model discovery (`opencode models`) cannot reveal per-model thinking effort:
- * ACP engines name a model's effort choices only in the session's config
- * options once that model is selected (OpenCode 2.x does exactly this). This
- * probe opens a short-lived, MCP-less session in a throwaway directory, lets
- * the driver select the requested model, and reports the advertised effort
- * ladder. It is lazy (`models.detail` for `local:` selectors), cached by the
- * service, and bounded so a hung CLI can never stall the picker.
+ * 1. `probeAcpCatalog`: opens a short-lived, MCP-less session in a throwaway
+ *    directory, lets the driver select the requested model, and reports the
+ *    advertised models + effort ladder (`models.detail` for `local:` selectors).
+ * 2. `probeLocalAgentHandshake`: powers `localAgents.probe` diagnostics — runs
+ *    a fast real ACP `initialize` (and lightweight `newSession` to read models,
+ *    modes, and capabilities) or native CLI probe for Codex/Claude, returning
+ *    latency, protocol version, agentInfo, capabilities, models, and any error.
  */
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { SessionConfigOption } from "@musepi/pi-utils/acp";
-import { type AcpAgentSpec, AcpDriver, acpEffortLevels } from "./acp-driver";
+import { type AcpAgentSpec, AcpDriver, type AcpInitializeInfo, acpEffortLevels } from "./acp-driver";
+import { defaultRunVersion, findExecutable, type ProbeRunner, parseCliVersion } from "./detect";
+import type { LocalAgentKind } from "./registry";
+import { expandHome } from "./service";
 
 export interface AcpCatalogProbe {
 	/** Model choices the engine names in its session config options. */
 	models: Array<{ id: string; label: string }>;
 	/** Supported thinking levels, weakest first. Empty = engine offers none. */
 	efforts: string[];
+}
+
+export interface LocalAgentProbeCapabilities {
+	streaming: boolean;
+	tools: boolean;
+	mcp: boolean;
+	models: boolean;
+	modes: boolean;
+	effort: boolean;
+	loadSession: boolean;
+	mcpHttp?: boolean;
+	mcpSse?: boolean;
+	promptImage?: boolean;
+	promptAudio?: boolean;
+	embeddedContext?: boolean;
+	raw?: Record<string, unknown>;
+}
+
+export interface LocalAgentProbeResult {
+	ok: boolean;
+	engineId: string;
+	profileId?: string;
+	kind: LocalAgentKind;
+	protocolVersion?: number | string;
+	agentInfo?: { name?: string; title?: string; version?: string } | null;
+	capabilities?: LocalAgentProbeCapabilities;
+	models?: Array<{ id: string; label: string }>;
+	modes?: Array<{ id: string; label: string; description?: string }>;
+	efforts?: string[];
+	latencyMs: number;
+	error?: string;
 }
 
 const EFFORT_RANK: Record<string, number> = {
@@ -71,10 +105,16 @@ export function acpModelOptions(
 }
 
 export interface ProbeDriverLike {
-	start(): Promise<{ sessionId: string }>;
+	start(options?: { timeoutMs?: number; skipNewSession?: boolean }): Promise<{
+		sessionId: string;
+		initializeInfo?: AcpInitializeInfo;
+	}>;
 	dispose(): Promise<void>;
+	readonly initializeInfo?: AcpInitializeInfo;
 	readonly configOptions?: readonly SessionConfigOption[];
 	readonly effortLevels?: string[];
+	readonly availableModels?: Array<{ id: string; label: string }>;
+	readonly availableModes?: Array<{ id: string; label: string; description?: string }>;
 }
 
 export interface ProbeOptions {
@@ -86,6 +126,7 @@ export interface ProbeOptions {
 }
 
 const PROBE_TIMEOUT_MS = 20_000;
+const HANDSHAKE_PROBE_TIMEOUT_MS = 10_000;
 
 /** Open one MCP-less ACP session and read the advertised models/efforts. */
 export async function probeAcpCatalog(spec: AcpAgentSpec, options: ProbeOptions = {}): Promise<AcpCatalogProbe | null> {
@@ -106,11 +147,12 @@ export async function probeAcpCatalog(spec: AcpAgentSpec, options: ProbeOptions 
 		}, timeoutMs);
 	});
 	try {
-		await Promise.race([driver.start(), timeout]);
+		await Promise.race([driver.start({ timeoutMs }), timeout]);
 		const configOptions = driver.configOptions ?? [];
 		const rawEfforts = driver.effortLevels ?? acpEffortLevels(configOptions);
+		const models = driver.availableModels?.length ? driver.availableModels : acpModelOptions(configOptions);
 		return {
-			models: acpModelOptions(configOptions),
+			models,
 			efforts: sortEffortLevels(rawEfforts),
 		};
 	} catch {
@@ -123,6 +165,186 @@ export async function probeAcpCatalog(spec: AcpAgentSpec, options: ProbeOptions 
 				fs.rmSync(dir, { recursive: true, force: true });
 			} catch {
 				// temp cleanup is best-effort
+			}
+		}
+	}
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+	return value !== null && typeof value === "object" && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: undefined;
+}
+
+function normalizeAcpCapabilities(
+	rawCaps: Record<string, unknown> | undefined,
+	modelsCount: number,
+	modesCount: number,
+	effortsCount: number,
+): LocalAgentProbeCapabilities {
+	const mcpCaps = asRecord(rawCaps?.mcpCapabilities);
+	const promptCaps = asRecord(rawCaps?.promptCapabilities);
+	const mcpHttp = typeof mcpCaps?.http === "boolean" ? mcpCaps.http : true;
+	const mcpSse = typeof mcpCaps?.sse === "boolean" ? mcpCaps.sse : undefined;
+	return {
+		streaming: true,
+		tools: true,
+		mcp: mcpHttp || mcpSse === true,
+		models: modelsCount > 0,
+		modes: modesCount > 0,
+		effort: effortsCount > 0,
+		loadSession: rawCaps?.loadSession === true,
+		...(mcpCaps !== undefined ? { mcpHttp } : {}),
+		...(mcpSse !== undefined ? { mcpSse } : {}),
+		...(typeof promptCaps?.image === "boolean" ? { promptImage: promptCaps.image } : {}),
+		...(typeof promptCaps?.audio === "boolean" ? { promptAudio: promptCaps.audio } : {}),
+		...(typeof promptCaps?.embeddedContext === "boolean" ? { embeddedContext: promptCaps.embeddedContext } : {}),
+		...(rawCaps ? { raw: rawCaps } : {}),
+	};
+}
+
+export interface HandshakeProbeOptions extends ProbeOptions {
+	kind?: LocalAgentKind;
+	profileId?: string;
+	homeDir?: string;
+	pathEnv?: string;
+	platform?: NodeJS.Platform;
+	fileExists?: (candidate: string) => boolean;
+	runVersion?: ProbeRunner;
+}
+
+/**
+ * Run a fast real handshake diagnostic against an ACP, Codex, or Claude local
+ * agent spec. Never throws for connection/binary failures — always returns a
+ * structured {@link LocalAgentProbeResult} with `latencyMs`.
+ */
+export async function probeLocalAgentHandshake(
+	spec: AcpAgentSpec,
+	options: HandshakeProbeOptions = {},
+): Promise<LocalAgentProbeResult> {
+	const kind: LocalAgentKind = options.kind ?? "acp";
+	const timeoutMs = Math.max(500, Math.min(30_000, options.timeoutMs ?? HANDSHAKE_PROBE_TIMEOUT_MS));
+	const startedAt = performance.now();
+	const elapsed = () => Math.max(0, Math.round(performance.now() - startedAt));
+
+	const expanded = expandHome(spec.command, options.homeDir);
+	const resolved = findExecutable(expanded, {
+		pathEnv: options.pathEnv,
+		homeDir: options.homeDir,
+		platform: options.platform,
+		fileExists: options.fileExists,
+	});
+	if (!resolved && !options.createDriver) {
+		return {
+			ok: false,
+			engineId: spec.id,
+			...(options.profileId ? { profileId: options.profileId } : {}),
+			kind,
+			latencyMs: elapsed(),
+			error: `Executable "${spec.command}" was not found on PATH or standard install directories.`,
+		};
+	}
+
+	if (kind !== "acp") {
+		// Native drivers (Codex app-server, Claude stream-json): run a fast
+		// bounded `--version` probe to confirm the binary launches cleanly.
+		const run = options.runVersion ?? defaultRunVersion;
+		try {
+			const res = await run([resolved ?? expanded, "--version"], {
+				env: spec.env,
+				timeoutMs,
+			});
+			if (!res.ok) {
+				const detail = (res.stderr || res.stdout || "command exited with non-zero status").trim();
+				return {
+					ok: false,
+					engineId: spec.id,
+					...(options.profileId ? { profileId: options.profileId } : {}),
+					kind,
+					latencyMs: elapsed(),
+					error: detail.slice(0, 400),
+				};
+			}
+			const version = parseCliVersion(`${res.stdout}\n${res.stderr}`);
+			return {
+				ok: true,
+				engineId: spec.id,
+				...(options.profileId ? { profileId: options.profileId } : {}),
+				kind,
+				protocolVersion: kind === "codex" ? "codex-app-server" : "claude-stream-json",
+				agentInfo: {
+					name: spec.id,
+					...(version ? { version } : {}),
+				},
+				capabilities: {
+					streaming: true,
+					tools: true,
+					mcp: false,
+					models: true,
+					modes: false,
+					effort: false,
+					loadSession: false,
+				},
+				latencyMs: elapsed(),
+			};
+		} catch (error) {
+			return {
+				ok: false,
+				engineId: spec.id,
+				...(options.profileId ? { profileId: options.profileId } : {}),
+				kind,
+				latencyMs: elapsed(),
+				error: error instanceof Error ? error.message : String(error),
+			};
+		}
+	}
+
+	const dir = options.cwd ?? fs.mkdtempSync(path.join(os.tmpdir(), "musepi-acp-probe-"));
+	const probeSpec: AcpAgentSpec = {
+		...spec,
+		command: resolved ?? expanded,
+		cwd: dir,
+		model: undefined,
+		effort: undefined,
+		mode: undefined,
+	};
+	const driver = options.createDriver?.(probeSpec) ?? new AcpDriver(probeSpec, {});
+	try {
+		const started = await driver.start({ timeoutMs });
+		const init = started.initializeInfo ?? driver.initializeInfo;
+		const configOptions = driver.configOptions ?? [];
+		const models = driver.availableModels?.length ? driver.availableModels : acpModelOptions(configOptions);
+		const modes = driver.availableModes ?? [];
+		const efforts = sortEffortLevels(driver.effortLevels ?? acpEffortLevels(configOptions));
+		return {
+			ok: true,
+			engineId: spec.id,
+			...(options.profileId ? { profileId: options.profileId } : {}),
+			kind,
+			...(init?.protocolVersion !== undefined ? { protocolVersion: init.protocolVersion } : {}),
+			agentInfo: init?.agentInfo ?? null,
+			capabilities: normalizeAcpCapabilities(init?.agentCapabilities, models.length, modes.length, efforts.length),
+			models,
+			...(modes.length > 0 ? { modes } : {}),
+			...(efforts.length > 0 ? { efforts } : {}),
+			latencyMs: elapsed(),
+		};
+	} catch (error) {
+		return {
+			ok: false,
+			engineId: spec.id,
+			...(options.profileId ? { profileId: options.profileId } : {}),
+			kind,
+			latencyMs: elapsed(),
+			error: error instanceof Error ? error.message : String(error),
+		};
+	} finally {
+		await driver.dispose().catch(() => {});
+		if (!options.cwd) {
+			try {
+				fs.rmSync(dir, { recursive: true, force: true });
+			} catch {
+				// best-effort temp cleanup
 			}
 		}
 	}

@@ -312,6 +312,7 @@ function stylesheetText() {
 		join(CORE_STYLES, "bot-manage-hub.css"),
 		join(CORE_STYLES, "split-drop.css"),
 		join(REPO_ROOT, "packages/client-core/src/components/shell/SplitDropOverlay.css"),
+		join(STYLES, "gui-acp-switcher.css"),
 		...entrySheets,
 		// Assembles from the real entry imports, not from `gui.css`: this sheet
 		// overrides surface fallbacks for reduced transparency / no backdrop-filter

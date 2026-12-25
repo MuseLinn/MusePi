@@ -1,17 +1,18 @@
 /**
  * Local ACP agents as a pseudo-provider (dsbot `LlmAdapter` parity).
  *
- * A bot bound to a local agent carries `engine: "local:<engineId>"`. At
- * session creation the daemon synthesizes one Model per bound engine
+ * A bot or workbench session bound to a local agent carries
+ * `engine: "local:<engineId>[/<modelId>]"`. At session creation or runtime
+ * switching the daemon synthesizes one Model per bound engine
  * (provider `local`, api `local-acp`, id `<engineId>`) and registers the
  * custom-API stream for it; the ordinary agent loop then talks to the
  * local CLI through the standard stream surface — session, transcript,
  * approvals (via the session ClientBridge) and tools (via the MCP bridge)
- * all stay on the normal pipeline. Unbound bots never see this provider.
+ * all stay on the normal pipeline. Unbound sessions never see this provider.
  *
- * Binding is refused at write time (bot.upsert) when the engine does not
- * exist or is not detected — a bound bot whose CLI vanished fails loudly
- * at session entry instead of silently continuing on a built-in model.
+ * Binding is refused at write time when the engine does not exist or is not
+ * detected — a bound session whose CLI vanished fails loudly at entry
+ * instead of silently continuing on a built-in model.
  */
 import {
 	type AssistantMessage,
@@ -25,7 +26,7 @@ import {
 import type { SessionNotification } from "@musepi/pi-utils/acp";
 import type { ClientBridge } from "../session/client-bridge";
 import type { ToolSession } from "../tools";
-import { type AcpAgentSpec, AcpDriver, AcpDriverError } from "./acp-driver";
+import { type AcpAgentSpec, AcpDriver, AcpDriverError, type AcpMcpServerSpec } from "./acp-driver";
 import { ClaudeDriver } from "./claude-driver";
 import { CodexDriver } from "./codex-driver";
 import { findExecutable } from "./detect";
@@ -87,7 +88,7 @@ export function localAgentModel(engineId: string, name?: string): Model<typeof L
 export interface LocalDriverDeps {
 	/** Resolve an engine id to its spawn spec (registry or custom entry). */
 	resolveSpec(engineId: string): AcpAgentSpec | undefined;
-	/** Engine kind for `engineId` (`acp` | `codex`); routes the driver
+	/** Engine kind for `engineId` (`acp` | `codex` | `claude`); routes the driver
 	 *  factory. Absent = acp (the phase-two default). */
 	resolveKind?(engineId: string): string | undefined;
 	/** The session whose tools/approvals bridge through. */
@@ -98,6 +99,8 @@ export interface LocalDriverDeps {
 	sessionId?: string;
 	/** Session ClientBridge for permission requests (approval pipeline). */
 	permissionBridge?: ClientBridge;
+	/** Additional eligible HTTP/SSE MCP servers to forward to ACP sessions. */
+	extraMcpServers?(): AcpMcpServerSpec[];
 	/** MCP bridge factory override (tests). */
 	startBridge?: typeof startMcpBridge;
 	/** Driver factory override (tests). */
@@ -107,15 +110,33 @@ export interface LocalDriverDeps {
 	) => AcpDriver;
 }
 
-/** Structural driver surface both kinds implement (see acp-driver/codex-driver). */
+/** Structural driver surface all kinds implement (see acp-driver/codex-driver/claude-driver). */
 export interface LocalSessionDriver {
 	readonly sessionId: string | undefined;
-	start(): Promise<{ sessionId: string }>;
-	prompt(text: string): Promise<LocalPromptOutcome>;
+	start(options?: { signal?: AbortSignal }): Promise<{ sessionId: string }>;
+	prompt(text: string, options?: { signal?: AbortSignal; systemPrompt?: string }): Promise<LocalPromptOutcome>;
 	cancel(): Promise<void>;
 	dispose(): Promise<void>;
+	/** ACP engines let a started session change its model live. */
+	setModel?(modelId: string): Promise<boolean>;
+	/** ACP engines let a started session change its mode live. */
+	setMode?(modeId: string): Promise<boolean>;
 	/** ACP engines let a started session change its thinking effort live. */
 	setEffort?(effort: string | undefined): Promise<boolean>;
+	readonly availableModels?: Array<{ id: string; label: string }>;
+	readonly currentModelId?: string;
+	readonly availableModes?: Array<{ id: string; label: string; description?: string }>;
+	readonly currentModeId?: string;
+	readonly effortLevels?: string[];
+}
+
+export interface LiveLocalSessionState {
+	connected: boolean;
+	currentModelId?: string;
+	currentModeId?: string;
+	availableModels?: Array<{ id: string; label: string }>;
+	availableModes?: Array<{ id: string; label: string; description?: string }>;
+	effortLevels?: string[];
 }
 
 interface LiveDriver {
@@ -146,6 +167,26 @@ function sessionKey(session: ToolSession, model: Model<string>, explicitSessionI
 
 function sessionKeyId(session: ToolSession): string | undefined {
 	return session.getSessionId?.() ?? undefined;
+}
+
+const MAX_INLINE_INSTRUCTIONS_CHARS = 16_000;
+
+function extractSystemPrompt(context: GenerateContext): string | undefined {
+	const raw = context.systemPrompt as string | readonly string[] | undefined;
+	let text = "";
+	if (typeof raw === "string") {
+		text = raw.trim();
+	} else if (Array.isArray(raw)) {
+		text = raw
+			.filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+			.map(part => part.trim())
+			.join("\n\n");
+	}
+	if (!text) return undefined;
+	if (text.length <= MAX_INLINE_INSTRUCTIONS_CHARS) return text;
+	// Bot persona and workspace overrides are appended at the tail of the
+	// system prompt, so preserve the tail when capping inline instructions.
+	return text.slice(-MAX_INLINE_INSTRUCTIONS_CHARS);
 }
 
 function lastUserText(context: GenerateContext): string {
@@ -218,17 +259,58 @@ export function ensureLocalAcpApiRegistered(sourceId = "local-acp"): void {
 }
 
 /**
- * Register the `local-acp` custom API stream for one bot session. The
- * registry is process-global, so the entry is keyed by session id and the
- * dispatcher resolves the calling session from `options.sessionId`; the
- * driver process itself starts lazily on the first prompt and is reused for
- * that session's life.
+ * Register the `local-acp` custom API stream for one session. The registry is
+ * process-global, so the entry is keyed by session id and the dispatcher
+ * resolves the calling session from `options.sessionId`; the driver process
+ * itself starts lazily on the first prompt and is reused for that session's
+ * life.
  */
 export function registerLocalAcpDriver(deps: LocalDriverDeps, sourceId = "local-acp"): void {
 	const sessionId = depsSessionId(deps);
 	if (sessionId) depsBySession.set(sessionId, deps);
 	fallbackDeps = deps;
 	ensureLocalAcpApiRegistered(sourceId);
+}
+
+interface AgentSessionToolAdapter {
+	readonly sessionId?: string;
+	getActiveToolNames?(): string[];
+	getEnabledToolNames?(): string[];
+	getToolByName?(name: string): { name: string; description?: string; parameters?: unknown } | undefined;
+}
+
+/**
+ * Adapt either a real `ToolSession` (already carrying `toolRegistry`) or an
+ * `AgentSession` (exposing `getActiveToolNames()` / `getToolByName()`) into a
+ * `ToolSession` the loopback MCP bridge and `callSessionTool` can dispatch.
+ */
+function resolveBridgeToolSession(session: ToolSession): {
+	toolSession: ToolSession;
+	tools: Array<{ name: string; description?: string; parameters?: unknown }>;
+} {
+	if (session.toolRegistry && session.toolRegistry.size > 0) {
+		const tools = [...session.toolRegistry.values()].filter(tool => session.isToolActive?.(tool.name) !== false);
+		return { toolSession: session, tools };
+	}
+	const agentLike = session as unknown as AgentSessionToolAdapter;
+	if (typeof agentLike.getToolByName === "function") {
+		const activeNames = agentLike.getActiveToolNames?.() ?? agentLike.getEnabledToolNames?.() ?? [];
+		const registry = new Map<string, { name: string; description?: string; parameters?: unknown }>();
+		for (const name of activeNames) {
+			const tool = agentLike.getToolByName(name);
+			if (tool) registry.set(name, tool);
+		}
+		if (registry.size > 0) {
+			const activeSet = new Set(registry.keys());
+			const adapted = Object.assign(Object.create(session as object), {
+				toolRegistry: registry,
+				isToolActive: (name: string) => activeSet.has(name),
+				getSessionId: () => agentLike.sessionId ?? session.getSessionId?.() ?? "",
+			}) as ToolSession;
+			return { toolSession: adapted, tools: [...registry.values()] };
+		}
+	}
+	return { toolSession: session, tools: [] };
 }
 
 function streamLocalAcp(
@@ -244,7 +326,18 @@ function streamLocalAcp(
 	const key = sessionKey(deps.session, model, sessionId);
 	void (async () => {
 		let live = liveBySession.get(key);
+		let pendingBridge: McpBridgeHandle | undefined;
 		try {
+			if (options?.signal?.aborted) {
+				stream.push({
+					type: "error",
+					reason: "aborted",
+					error: { ...assistant, stopReason: "aborted", errorMessage: "aborted" },
+				} as AssistantMessageEvent);
+				stream.end();
+				return;
+			}
+			const systemPrompt = extractSystemPrompt(context);
 			if (!live) {
 				const spec = deps.resolveSpec(engineId);
 				if (!spec) {
@@ -258,25 +351,42 @@ function streamLocalAcp(
 					);
 				}
 				const kind = deps.resolveKind?.(engineId);
-				let bridge: McpBridgeHandle | undefined;
+				const mcpServers: AcpMcpServerSpec[] = [...(spec.mcpServers ?? [])];
 				// The MCP bridge serves ACP agents only. Codex and Claude run
 				// their own tools (see their drivers' tool strategies);
 				// offering them the bridge would imply a tool surface they
 				// cannot call back into.
 				if (kind !== "codex" && kind !== "claude") {
-					const registryTools = [...(deps.session.toolRegistry?.values() ?? [])].filter(
-						tool => deps.session.isToolActive?.(tool.name) !== false,
-					);
+					const { toolSession, tools: registryTools } = resolveBridgeToolSession(deps.session);
 					const toolSpecs = bridgeToolSpecs(registryTools);
 					if (toolSpecs.length > 0) {
 						const startBridge = deps.startBridge ?? startMcpBridge;
-						bridge = await startBridge({ session: deps.session, tools: toolSpecs });
+						pendingBridge = await startBridge({ session: toolSession, tools: toolSpecs });
+						mcpServers.push({
+							name: pendingBridge.name,
+							url: pendingBridge.url,
+							type: "http",
+							token: pendingBridge.token,
+						});
+					}
+					for (const extra of deps.extraMcpServers?.() ?? []) {
+						if (!mcpServers.some(existing => existing.name === extra.name)) {
+							mcpServers.push(extra);
+						}
 					}
 				}
-				const fullSpec = {
+				const bridgeEnv: Record<string, string> = pendingBridge
+					? {
+							MUSEPI_MCP_URL: pendingBridge.url,
+							MUSEPI_MCP_TOKEN: pendingBridge.token,
+						}
+					: {};
+				const fullSpec: AcpAgentSpec = {
 					...spec,
 					command: executable,
-					...(bridge ? { mcpServers: [{ name: bridge.name, url: bridge.url }] } : {}),
+					...(spec.env || pendingBridge ? { env: { ...(spec.env ?? {}), ...bridgeEnv } } : {}),
+					...(mcpServers.length > 0 ? { mcpServers } : {}),
+					...(spec.systemPrompt || systemPrompt ? { systemPrompt: spec.systemPrompt ?? systemPrompt } : {}),
 				};
 				const sink: { current?: (update: SessionNotification) => void } = {};
 				const driverHooks = {
@@ -297,11 +407,12 @@ function streamLocalAcp(
 							: new AcpDriver(fullSpec, driverHooks));
 				live = {
 					driver,
-					bridge,
+					bridge: pendingBridge,
 					setSink: next => {
 						sink.current = next;
 					},
 				};
+				pendingBridge = undefined;
 				liveBySession.set(key, live);
 			}
 			if (options?.signal?.aborted) {
@@ -313,7 +424,16 @@ function streamLocalAcp(
 				stream.end();
 				return;
 			}
-			if (!live.driver.sessionId) await live.driver.start();
+			if (!live.driver.sessionId) await live.driver.start({ signal: options?.signal });
+			if (options?.signal?.aborted) {
+				stream.push({
+					type: "error",
+					reason: "aborted",
+					error: { ...assistant, stopReason: "aborted", errorMessage: "aborted" },
+				} as AssistantMessageEvent);
+				stream.end();
+				return;
+			}
 			stream.push({ type: "start", partial: assistant } as AssistantMessageEvent);
 			const onAbort = (): void => {
 				void live?.driver.cancel();
@@ -324,7 +444,10 @@ function streamLocalAcp(
 			live.setSink?.(update => applyUpdate(assistant, stream, update, accounting, model));
 			try {
 				const text = lastUserText(context);
-				const result = await live.driver.prompt(text);
+				const result = await live.driver.prompt(text, {
+					signal: options?.signal,
+					...(systemPrompt ? { systemPrompt } : {}),
+				});
 				const finishedAt = performance.now();
 				applyPromptOutcome(assistant, result, model);
 				const measuredMs = Math.max(0, Math.round(finishedAt - startedAt));
@@ -336,21 +459,36 @@ function streamLocalAcp(
 				if (accounting.firstContentAt !== undefined) {
 					assistant.ttft = Math.max(0, Math.min(durationMs, Math.round(accounting.firstContentAt - startedAt)));
 				}
-				stream.push({
-					type: "done",
-					reason: result.stopReason === "cancelled" ? "error" : "stop",
-					message: assistant,
-				} as AssistantMessageEvent);
+				if (result.stopReason === "cancelled" || options?.signal?.aborted) {
+					assistant.stopReason = "aborted";
+					assistant.errorMessage = "aborted";
+					stream.push({
+						type: "error",
+						reason: "aborted",
+						error: assistant,
+					} as AssistantMessageEvent);
+				} else {
+					stream.push({
+						type: "done",
+						reason: "stop",
+						message: assistant,
+					} as AssistantMessageEvent);
+				}
 			} finally {
 				live.setSink?.(undefined);
 				options?.signal?.removeEventListener("abort", onAbort);
 			}
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
+			if (pendingBridge) {
+				await pendingBridge.close().catch(() => {});
+				pendingBridge = undefined;
+			}
+			const isAborted = options?.signal?.aborted === true;
+			const message = isAborted ? "aborted" : error instanceof Error ? error.message : String(error);
 			stream.push({
 				type: "error",
-				reason: "error",
-				error: { ...assistant, stopReason: "error", errorMessage: message },
+				reason: isAborted ? "aborted" : "error",
+				error: { ...assistant, stopReason: isAborted ? "aborted" : "error", errorMessage: message },
 			} as AssistantMessageEvent);
 			if (live) {
 				await live.driver.dispose().catch(() => {});
@@ -482,13 +620,49 @@ function applyPromptOutcome(assistant: AssistantMessage, outcome: LocalPromptOut
 	}
 }
 
-/** Push a changed bot effort to an already-running local session driver. The
+function liveDriversForSession(sessionId: string): LiveDriver[] {
+	const out: LiveDriver[] = [];
+	const prefix = `${sessionId}:`;
+	for (const [key, live] of liveBySession) {
+		if (key === sessionId || key.startsWith(prefix)) out.push(live);
+	}
+	return out;
+}
+
+/** Push a changed model to an already-running local session driver. */
+export async function updateLocalSessionModel(sessionId: string, modelId: string): Promise<boolean> {
+	let applied = false;
+	for (const live of liveDriversForSession(sessionId)) {
+		if (typeof live.driver.setModel !== "function") continue;
+		try {
+			if (await live.driver.setModel(modelId)) applied = true;
+		} catch {
+			// Best-effort live update
+		}
+	}
+	return applied;
+}
+
+/** Push a changed mode to an already-running local session driver. */
+export async function updateLocalSessionMode(sessionId: string, modeId: string): Promise<boolean> {
+	let applied = false;
+	for (const live of liveDriversForSession(sessionId)) {
+		if (typeof live.driver.setMode !== "function") continue;
+		try {
+			if (await live.driver.setMode(modeId)) applied = true;
+		} catch {
+			// Best-effort live update
+		}
+	}
+	return applied;
+}
+
+/** Push a changed effort to an already-running local session driver. The
  *  driver's session config option is the live truth; a driver that has not
- *  started yet picks the identity's fresh effort when its first prompt runs. */
+ *  started yet picks the fresh effort when its first prompt runs. */
 export async function updateLocalSessionEffort(sessionId: string, effort: string | undefined): Promise<boolean> {
 	let applied = false;
-	for (const [key, live] of liveBySession) {
-		if (key !== sessionId && !key.startsWith(`${sessionId}:`)) continue;
+	for (const live of liveDriversForSession(sessionId)) {
 		if (typeof live.driver.setEffort !== "function") continue;
 		try {
 			if (await live.driver.setEffort(effort)) applied = true;
@@ -497,6 +671,25 @@ export async function updateLocalSessionEffort(sessionId: string, effort: string
 		}
 	}
 	return applied;
+}
+
+/** Read live ACP driver state for a session snapshot (`session.getEngine` / `session.snapshot`). */
+export function getLocalSessionState(sessionId: string): LiveLocalSessionState | null {
+	const live = liveDriversForSession(sessionId)[0];
+	if (!live) return null;
+	const driver = live.driver;
+	return {
+		connected: Boolean(driver.sessionId),
+		...(driver.currentModelId ? { currentModelId: driver.currentModelId } : {}),
+		...(driver.currentModeId ? { currentModeId: driver.currentModeId } : {}),
+		...(driver.availableModels && driver.availableModels.length > 0
+			? { availableModels: [...driver.availableModels] }
+			: {}),
+		...(driver.availableModes && driver.availableModes.length > 0
+			? { availableModes: [...driver.availableModes] }
+			: {}),
+		...(driver.effortLevels && driver.effortLevels.length > 0 ? { effortLevels: [...driver.effortLevels] } : {}),
+	};
 }
 
 /** Dispose every live driver (session teardown hook). */
@@ -512,8 +705,8 @@ export async function disposeLocalDrivers(): Promise<void> {
 }
 
 /** Dispose one session's live drivers and drop its wiring. Called when the
- *  daemon closes a live session so a resumed session with the same id
- *  starts a fresh driver instead of reusing a disposed one. */
+ *  daemon closes a live session or switches its runtime so a fresh driver
+ *  starts cleanly without reusing a disposed one. */
 export async function disposeLocalDriversForSession(sessionId: string): Promise<void> {
 	const removed = depsBySession.get(sessionId);
 	depsBySession.delete(sessionId);
