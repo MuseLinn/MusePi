@@ -58,6 +58,7 @@ import { enableNativeGlass } from "./lib/native-glass";
 import { mountHostExtensions } from "./lib/peer-artifacts";
 import { useShellLayout } from "./lib/responsive-shell";
 import { cacheMorphRects, stageLeavingScene } from "./lib/scene-morph";
+import { hasPendingShare, SHARE_RECEIVED_EVENT } from "./lib/share-target";
 import {
 	chromeProfile,
 	hasWindowForm,
@@ -252,10 +253,22 @@ export function App(): ReactNode {
 				setMobileTab("chat");
 				return;
 			}
+			if (link.startsWith("musepi://pair")) {
+				setMobileTab("connect");
+				return;
+			}
 			connect(link, storedName());
 		};
+		const onShare = (): void => {
+			setMobileTab("chat");
+		};
 		window.addEventListener(DEEP_LINK_EVENT, onLink);
-		return () => window.removeEventListener(DEEP_LINK_EVENT, onLink);
+		window.addEventListener(SHARE_RECEIVED_EVENT, onShare);
+		if (hasPendingShare()) setMobileTab("chat");
+		return () => {
+			window.removeEventListener(DEEP_LINK_EVENT, onLink);
+			window.removeEventListener(SHARE_RECEIVED_EVENT, onShare);
+		};
 	}, [connect]);
 
 	// CollabSocket owns live reconnect backoff. This application-level path is

@@ -2,17 +2,10 @@ name: Mobile Release
 
 # The Capacitor shell's own release, independent of the desktop.
 #
-# It used to be a job inside gui-release.yml, so every desktop tag also rebuilt
-# and republished the APK even when nothing under apps/mobile had changed — and a
-# mobile-only change had no release path at all. The two surfaces share no
-# version contract: the shell bundles the client packages rather than depending
-# on them, and its version lives in Android's build.gradle, which is what an
-# installed app and the store report. Splitting the workflow is what makes
-# "release the client" and "release the app" separate acts.
-#
 # Triggers:
-#   - `mobile-v*` tag: a mobile release the release script cut.
-#   - workflow_dispatch: build an APK from any ref without publishing.
+#   - `mobile-v*` tag: a signed release APK cut by the release script.
+#   - workflow_dispatch: signed release APK when signing secrets exist, or a
+#     `-debug.apk` smoke-test artifact when no keystore secrets are configured.
 on:
    push:
       tags:
@@ -28,9 +21,6 @@ permissions:
    actions: read
 
 jobs:
-   # The APK's own version is read from gradle, not from a manifest the desktop
-   # release rewrites. Both numbers must agree with the tag, because the asset
-   # name comes from one and the installed app reports the other.
    version_gate:
       name: Verify the mobile version holds together
       runs-on: ubuntu-22.04
@@ -66,6 +56,10 @@ jobs:
       runs-on: ubuntu-22.04
       env:
          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+         ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+         ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+         ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+         ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       steps:
          - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
 
@@ -80,6 +74,31 @@ jobs:
               yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager \
                 "platforms;android-36" "build-tools;36.0.0" > /dev/null 2>&1 || true
 
+         - name: Check signing secrets
+           id: signing
+           shell: bash
+           run: |
+              set -euo pipefail
+              if [[ -n "${ANDROID_KEYSTORE_BASE64}" && -n "${ANDROID_KEYSTORE_PASSWORD}" && -n "${ANDROID_KEY_ALIAS}" && -n "${ANDROID_KEY_PASSWORD}" ]]; then
+                 echo "has_signing=true" >> "$GITHUB_OUTPUT"
+              elif [[ "${GITHUB_REF}" == refs/tags/mobile-v* ]]; then
+                 echo "::error::Tagged mobile releases require ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD secrets."
+                 exit 1
+              else
+                 echo "::warning::Signing secrets missing on workflow_dispatch; building debug smoke-test APK only."
+                 echo "has_signing=false" >> "$GITHUB_OUTPUT"
+              fi
+
+         - name: Decode release keystore
+           if: steps.signing.outputs.has_signing == 'true'
+           shell: bash
+           run: |
+              set -euo pipefail
+              keystore_path="${RUNNER_TEMP}/musepi-release.jks"
+              printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${keystore_path}"
+              chmod 600 "${keystore_path}"
+              echo "ANDROID_KEYSTORE_PATH=${keystore_path}" >> "$GITHUB_ENV"
+
          - name: Install workspace
            uses: ./.github/actions/bun-install
 
@@ -91,27 +110,58 @@ jobs:
            working-directory: apps/mobile
            run: bunx cap sync android
 
-         - name: Build debug APK
+         - name: Build signed release APK
+           if: steps.signing.outputs.has_signing == 'true'
            working-directory: apps/mobile
            run: |
+              set -euo pipefail
               chmod +x ./android/gradlew
-              ./android/gradlew -p android assembleDebug --no-daemon
+              ./android/gradlew -p android assembleRelease --no-daemon
 
-         - name: Rename APK to the release asset name
-           working-directory: apps/mobile/android/app/build/outputs/apk/debug
-           # The file name here IS the release asset name. gradle always emits
-           # `app-debug.apk`, which shipped an unlabelled asset whose version only
-           # the body revealed. The version comes from the gate, which read it
-           # from the mobile package the release script wrote.
+         - name: Verify release APK signature and stage release assets
+           if: steps.signing.outputs.has_signing == 'true'
+           working-directory: apps/mobile
+           shell: bash
            run: |
               set -euo pipefail
-              mv app-debug.apk "MusePi-${{ needs.version_gate.outputs.version }}-app-debug.apk"
+              apk_in="android/app/build/outputs/apk/release/app-release.apk"
+              out_dir="release-assets"
+              apk_out="${out_dir}/MusePi-${{ needs.version_gate.outputs.version }}-android-arm64.apk"
+              mkdir -p "${out_dir}"
+              apksigner="/usr/local/lib/android/sdk/build-tools/36.0.0/apksigner"
+              verify_out="$("${apksigner}" verify --verbose --print-certs "${apk_in}")"
+              echo "${verify_out}"
+              if grep -q "CN=Android Debug" <<< "${verify_out}"; then
+                 echo "::error::Release APK is signed with CN=Android Debug; refusing to publish."
+                 exit 1
+              fi
+              cp "${apk_in}" "${apk_out}"
+              (cd "${out_dir}" && sha256sum "$(basename "${apk_out}")" > SHA256SUMS.txt)
+
+         - name: Build debug smoke-test APK
+           if: steps.signing.outputs.has_signing != 'true'
+           working-directory: apps/mobile
+           shell: bash
+           run: |
+              set -euo pipefail
+              chmod +x ./android/gradlew
+              ./android/gradlew -p android assembleDebug --no-daemon
+              out_dir="release-assets"
+              apk_out="${out_dir}/MusePi-${{ needs.version_gate.outputs.version }}-android-arm64-debug.apk"
+              mkdir -p "${out_dir}"
+              cp "android/app/build/outputs/apk/debug/app-debug.apk" "${apk_out}"
+              (cd "${out_dir}" && sha256sum "$(basename "${apk_out}")" > SHA256SUMS.txt)
+
+         - name: Destroy temporary keystore
+           if: always()
+           shell: bash
+           run: rm -f "${RUNNER_TEMP}/musepi-release.jks"
 
          - name: Upload artifact
            uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
            with:
               name: musepi-mobile
-              path: apps/mobile/android/app/build/outputs/apk/debug/MusePi-*-app-debug.apk
+              path: apps/mobile/release-assets/*
               if-no-files-found: error
 
    publish:
@@ -131,6 +181,8 @@ jobs:
            uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
            with:
               tag_name: ${{ github.ref_name }}
-              prerelease: true
+              prerelease: ${{ contains(needs.version_gate.outputs.version, '-') }}
               generate_release_notes: true
-              files: dist/*.apk
+              files: |
+                 dist/*.apk
+                 dist/SHA256SUMS.txt

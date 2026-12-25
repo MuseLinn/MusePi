@@ -28,6 +28,7 @@ import {
 import { cssColorToHex } from "./lib/color";
 import { ensureLiquidGlass } from "./lib/liquid-glass";
 import { installNativePrefBridge, pushAccentPalette, syncNativePrefs } from "./lib/native-prefs";
+import { setupShareTargetHandler } from "./lib/share-target";
 import { applyTextScale } from "./lib/text-scale";
 import { initTooltips } from "./lib/tooltips";
 
@@ -221,6 +222,7 @@ installNativePrefBridge();
 syncNativePrefs();
 void setupAndroidBackHandler();
 void setupDeepLinkHandler();
+void setupShareTargetHandler();
 void setupNotificationTapHandler();
 // Physical-density text correction (text only — geometry keeps its scale).
 void applyTextScale();

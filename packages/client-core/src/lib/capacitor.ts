@@ -417,10 +417,35 @@ export async function setupDeepLinkHandler(): Promise<void> {
 		const handle = (url: string): void => {
 			try {
 				const parsed = new URL(url);
-				const link = parsed.searchParams.get("link");
-				if (parsed.protocol !== "musepi:" || !link) return;
-				pendingDeepLink = link;
-				window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link } }));
+				if (parsed.protocol !== "musepi:") return;
+				const host = parsed.hostname.toLowerCase();
+				if (host === "shortcut") {
+					const action = parsed.searchParams.get("action");
+					if (action) window.dispatchEvent(new CustomEvent(SHORTCUT_EVENT, { detail: { action } }));
+					return;
+				}
+				if (host === "chat") {
+					pendingDeepLink = "musepi://chat";
+					window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link: "musepi://chat" } }));
+					return;
+				}
+				if (host === "session") {
+					const target = `musepi://session${parsed.pathname}`;
+					pendingDeepLink = target;
+					window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link: target } }));
+					return;
+				}
+				if (host === "pair") {
+					pendingDeepLink = url;
+					window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link: url } }));
+					return;
+				}
+				if (host === "connect") {
+					const link = parsed.searchParams.get("link");
+					if (!link) return;
+					pendingDeepLink = link;
+					window.dispatchEvent(new CustomEvent(DEEP_LINK_EVENT, { detail: { link } }));
+				}
 			} catch {
 				// malformed deep link — ignore
 			}

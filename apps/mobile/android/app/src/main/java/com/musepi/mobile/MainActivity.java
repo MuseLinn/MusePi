@@ -2,22 +2,32 @@ package com.musepi.mobile;
 
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.ClipData;
+import android.content.ContentResolver;
 import android.content.Intent;
+import android.database.Cursor;
 import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.util.Base64;
 import android.webkit.WebView;
-import android.widget.Toast;
 import androidx.core.content.ContextCompat;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.WebViewListener;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends BridgeActivity {
 	/**
@@ -26,7 +36,7 @@ public class MainActivity extends BridgeActivity {
 	 */
 	private static final String SESSION_CHANNEL_ID = "musepi-session";
 
-	/** Deep link the web layer understands (see lib/capacitor.ts). */
+	/** Deep link prefix the web layer understands (see lib/capacitor.ts). */
 	private static final String CONNECT_URI = "musepi://connect?link=";
 
 	/**
@@ -47,118 +57,199 @@ public class MainActivity extends BridgeActivity {
 
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
-		// Must run before super.onCreate(): it resolves the launch theme's
-		// splash attributes and re-themes the window to postSplashScreenTheme.
-		// Without it `Theme.SplashScreen` behaves as a plain theme and the
-		// system splash is dismissed the moment the (still blank) WebView
-		// window draws — the white/blank frame the web BootSplash cannot cover.
 		long splashDeadline = SystemClock.uptimeMillis() + SPLASH_TIMEOUT_MS;
 		SplashScreen.installSplashScreen(this).setKeepOnScreenCondition(
 			() -> !pageLoaded && SystemClock.uptimeMillis() < splashDeadline);
-		// Queued on bridgeBuilder, which super.onCreate() hands to the bridge:
-		// the listener has to exist before the WebView starts loading.
 		bridgeBuilder.addWebViewListener(new WebViewListener() {
 			@Override
 			public void onPageLoaded(WebView webView) {
 				pageLoaded = true;
 			}
 		});
-		// registerPlugin() only appends to bridgeBuilder — the bridge is
-		// built (and plugins loaded) inside super.onCreate(), so the custom
-		// Insets plugin must be queued BEFORE the super call.
 		registerPlugin(InsetsPlugin.class);
 		registerPlugin(LanDiscoveryPlugin.class);
-		// A share-sheet handoff has to become this activity's intent before the
-		// bridge is built: the bridge reads the launch data once in its
-		// constructor, and the App plugin forwards only ACTION_VIEW intents to
-		// the web layer's `appUrlOpen`.
+		registerPlugin(ShareTargetPlugin.class);
+		// A share-sheet handoff carrying only a connect/pair link becomes an
+		// ACTION_VIEW intent before the bridge reads launch data. Every other
+		// ACTION_SEND payload (text, logs, URLs, subjects, images) is read
+		// immediately while FLAG_GRANT_READ_URI_PERMISSION is valid and queued
+		// in ShareTargetPlugin.
 		Intent incoming = getIntent();
-		Intent shared = sharedDeepLinkIntent(incoming);
-		if (shared != null) setIntent(shared);
+		Intent delivered = handleIncomingShare(incoming);
+		if (delivered != null) setIntent(delivered);
 		super.onCreate(savedInstanceState);
-		// After super: plugin load has created its own "default" channel, and
-		// this one is independent of it.
 		ensureSessionChannel();
-		// True edge-to-edge: the WebView paints under the transparent status
-		// and gesture-navigation bars; the web UI offsets itself via the
-		// Insets plugin (Android WebView ignores env(safe-area-inset-*)).
 		WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-		// Consume every inset type at the decor so the WebView is laid out in
-		// the full window (content bleeds behind the status and nav bars).
-		// IME insets are deliberately included too — the Capacitor keyboard
-		// plugin and CSS visualViewport handling manage keyboard offsets.
 		ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (v, insets) ->
 			WindowInsetsCompat.CONSUMED);
 	}
 
-	/**
-	 * Second launch of the running app (launchMode="singleTask"): a warm share
-	 * or `musepi://` link arrives here instead of through onCreate. Capacitor
-	 * also routes the launch intent through here (`BridgeActivity.load()` calls
-	 * `onNewIntent(getIntent())`), so the no-link notice lives only in this
-	 * method and fires once per handoff.
-	 */
 	@Override
 	public void onNewIntent(Intent intent) {
-		Intent shared = sharedDeepLinkIntent(intent);
-		Intent delivered = shared != null ? shared : intent;
-		// Android contract: the newest intent becomes getIntent(), so a later
-		// activity recreate or WebView reload cannot replay an intent the
-		// running page has already consumed.
+		Intent rewritten = handleIncomingShare(intent);
+		Intent delivered = rewritten != null ? rewritten : intent;
 		setIntent(delivered);
 		super.onNewIntent(delivered);
-		if (shared == null && isSharedText(intent)) {
-			Toast.makeText(this, R.string.share_no_link, Toast.LENGTH_LONG).show();
-		}
 	}
 
-	/** True for a share-sheet handoff carrying text (the SEND filter's MIME). */
-	private static boolean isSharedText(Intent intent) {
+	/**
+	 * Returns an ACTION_VIEW intent when an ACTION_SEND carries strictly a
+	 * single collab `/r/` link or `musepi://connect`/`pair` link (with no
+	 * image stream), or null after queueing general share payloads in
+	 * {@link ShareTargetPlugin}.
+	 */
+	private Intent handleIncomingShare(Intent intent) {
+		if (!isShareSend(intent)) return null;
+		Intent deepLink = soleQuickConnectIntent(intent);
+		if (deepLink != null) return deepLink;
+		JSObject payload = buildSharePayload(intent);
+		if (payload != null) {
+			ShareTargetPlugin.enqueue(payload);
+		}
+		return null;
+	}
+
+	private static boolean isShareSend(Intent intent) {
 		return intent != null && Intent.ACTION_SEND.equals(intent.getAction());
 	}
 
-	/**
-	 * The `musepi://connect` intent for a collab link shared into the app, or
-	 * null when the intent is not a share / the shared text carries no link.
-	 *
-	 * Only the shape is recognised here; whether the room and key are usable is
-	 * decided by `parseCollabLink` in the web layer, which stays the single
-	 * validator for every link source (QR, paste, notification, share).
-	 */
-	private static Intent sharedDeepLinkIntent(Intent intent) {
-		if (!isSharedText(intent)) return null;
-		CharSequence extra = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-		if (extra == null) return null;
-		String link = firstCollabLink(extra.toString());
-		if (link == null) return null;
-		// Not started, only handed to the bridge as this activity's launch data:
-		// no component is needed, and the App plugin keys off action + data.
-		return new Intent(Intent.ACTION_VIEW, Uri.parse(CONNECT_URI + Uri.encode(link)));
+	private boolean hasSharedStream(Intent intent) {
+		if (extractStreamUri(intent) != null) return true;
+		ClipData clip = intent.getClipData();
+		if (clip != null) {
+			for (int i = 0; i < clip.getItemCount(); i++) {
+				if (clip.getItemAt(i).getUri() != null) return true;
+			}
+		}
+		return false;
 	}
 
-	/**
-	 * First whitespace-delimited token that looks like a collab link:
-	 * `ws(s)://host/r/<room>.<key>`, its http(s) form, or an already-formed
-	 * `musepi://connect?link=` deep link. Chat apps wrap links in punctuation
-	 * and prose, so tokens are split on whitespace and stripped of trailing
-	 * sentence punctuation before parsing.
-	 */
-	private static String firstCollabLink(String shared) {
-		for (String raw : shared.trim().split("\\s+")) {
-			String token = stripTrailingPunctuation(raw);
-			Uri uri = Uri.parse(token);
-			String scheme = uri.getScheme();
-			if (scheme == null) continue;
-			if ("musepi".equalsIgnoreCase(scheme)) {
-				String link = uri.getQueryParameter("link");
-				if ("connect".equalsIgnoreCase(uri.getHost()) && link != null && !link.isEmpty()) return link;
-				continue;
+	@SuppressWarnings("deprecation")
+	private static Uri extractStreamUri(Intent intent) {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+			return intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+		}
+		return intent.getParcelableExtra(Intent.EXTRA_STREAM);
+	}
+
+	private Intent soleQuickConnectIntent(Intent intent) {
+		if (hasSharedStream(intent)) return null;
+		CharSequence extra = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+		if (extra == null) return null;
+		String trimmed = extra.toString().trim();
+		if (trimmed.isEmpty()) return null;
+		String[] tokens = trimmed.split("\\s+");
+		if (tokens.length != 1) return null;
+		String token = stripTrailingPunctuation(tokens[0]);
+		Uri uri = Uri.parse(token);
+		String scheme = uri.getScheme();
+		if (scheme == null) return null;
+		if ("musepi".equalsIgnoreCase(scheme)) {
+			String host = uri.getHost();
+			if ("connect".equalsIgnoreCase(host) || "pair".equalsIgnoreCase(host)) {
+				return new Intent(Intent.ACTION_VIEW, uri);
 			}
-			if (!isTransportScheme(scheme)) continue;
+			return null;
+		}
+		if (isTransportScheme(scheme)) {
 			String path = uri.getPath();
-			if (path != null && path.contains("/r/")) return token;
+			if (path != null && path.contains("/r/")) {
+				return new Intent(Intent.ACTION_VIEW, Uri.parse(CONNECT_URI + Uri.encode(token)));
+			}
 		}
 		return null;
+	}
+
+	private JSObject buildSharePayload(Intent intent) {
+		String subject = readTextExtra(intent, Intent.EXTRA_SUBJECT);
+		String text = readTextExtra(intent, Intent.EXTRA_TEXT);
+		JSArray images = readSharedImages(intent);
+
+		boolean hasSubject = subject != null && !subject.isEmpty();
+		boolean hasText = text != null && !text.isEmpty();
+		boolean hasImages = images.length() > 0;
+		if (!hasSubject && !hasText && !hasImages) return null;
+
+		JSObject payload = new JSObject();
+		if (hasSubject) payload.put("subject", subject);
+		if (hasText) payload.put("text", text);
+		if (hasImages) payload.put("images", images);
+		return payload;
+	}
+
+	private static String readTextExtra(Intent intent, String key) {
+		CharSequence value = intent.getCharSequenceExtra(key);
+		if (value == null) return null;
+		String trimmed = value.toString().trim();
+		return trimmed.isEmpty() ? null : trimmed;
+	}
+
+	private JSArray readSharedImages(Intent intent) {
+		JSArray out = new JSArray();
+		List<Uri> uris = new ArrayList<>();
+		Uri stream = extractStreamUri(intent);
+		if (stream != null) uris.add(stream);
+		ClipData clip = intent.getClipData();
+		if (clip != null) {
+			for (int i = 0; i < clip.getItemCount(); i++) {
+				Uri itemUri = clip.getItemAt(i).getUri();
+				if (itemUri != null && !uris.contains(itemUri)) {
+					uris.add(itemUri);
+				}
+			}
+		}
+		if (uris.isEmpty()) return out;
+		ContentResolver resolver = getContentResolver();
+		String intentMime = intent.getType();
+		for (Uri uri : uris) {
+			String mime = resolver.getType(uri);
+			if (mime == null || mime.isEmpty()) mime = intentMime;
+			if (mime == null || !mime.startsWith("image/")) continue;
+			byte[] bytes = readUriBytesBounded(resolver, uri, ShareTargetPlugin.MAX_IMAGE_BYTES);
+			if (bytes == null || bytes.length == 0) continue;
+			JSObject image = new JSObject();
+			image.put("name", resolveDisplayName(resolver, uri, mime));
+			image.put("mimeType", mime);
+			image.put("data", Base64.encodeToString(bytes, Base64.NO_WRAP));
+			out.put(image);
+		}
+		return out;
+	}
+
+	private static byte[] readUriBytesBounded(ContentResolver resolver, Uri uri, int maxBytes) {
+		try (InputStream input = resolver.openInputStream(uri)) {
+			if (input == null) return null;
+			ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+			byte[] chunk = new byte[16 * 1024];
+			int total = 0;
+			int read;
+			while ((read = input.read(chunk)) != -1) {
+				total += read;
+				if (total > maxBytes) return null;
+				buffer.write(chunk, 0, read);
+			}
+			return buffer.toByteArray();
+		} catch (Exception ignored) {
+			return null;
+		}
+	}
+
+	private static String resolveDisplayName(ContentResolver resolver, Uri uri, String mimeType) {
+		try (Cursor cursor = resolver.query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+			if (cursor != null && cursor.moveToFirst()) {
+				int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+				if (idx >= 0) {
+					String name = cursor.getString(idx);
+					if (name != null && !name.trim().isEmpty()) return name.trim();
+				}
+			}
+		} catch (Exception ignored) {
+			// Fall back to MIME-derived filename below.
+		}
+		int slash = mimeType.indexOf('/');
+		String ext = slash >= 0 ? mimeType.substring(slash + 1).replaceAll("[^a-zA-Z0-9]", "") : "img";
+		if (ext.isEmpty()) ext = "img";
+		return "shared-image." + ext;
 	}
 
 	private static boolean isTransportScheme(String scheme) {
@@ -185,17 +276,6 @@ public class MainActivity extends BridgeActivity {
 		return token.substring(0, end);
 	}
 
-	/**
-	 * Branded channel for session-update notifications.
-	 *
-	 * @capacitor/local-notifications (v8) reads only `smallIcon`, `iconColor` and
-	 * `sound` from capacitor.config.ts; it has no channel configuration and
-	 * hard-codes its own IMPORTANCE_DEFAULT "default" channel named "Default".
-	 * Channels cannot be changed afterwards (only the user can), so the branded
-	 * one has to be created here, natively, from the system APIs. Notifications
-	 * only land on it once the web layer passes `channelId: SESSION_CHANNEL_ID`
-	 * to LocalNotifications.schedule().
-	 */
 	private void ensureSessionChannel() {
 		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
 		NotificationManager manager = getSystemService(NotificationManager.class);
@@ -212,15 +292,9 @@ public class MainActivity extends BridgeActivity {
 			.setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
 			.setUsage(AudioAttributes.USAGE_NOTIFICATION)
 			.build());
-		// Re-creating an existing channel is a no-op for behaviour it already
-		// locked and keeps the localized name/description current.
 		manager.createNotificationChannel(channel);
 	}
 
-	// The Android 12+ SplashScreen (core-splashscreen) drives the window
-	// through the launch transition and may restore decor-fit after onCreate.
-	// Re-assert edge-to-edge once the window gains focus (post-transition) so
-	// the WebView reliably bleeds under the system bars.
 	@Override
 	public void onWindowFocusChanged(boolean hasFocus) {
 		super.onWindowFocusChanged(hasFocus);
