@@ -60,6 +60,24 @@ export const sessions = {
 	"session status error": "出错",
 	"session status pending": "处理中",
 	"session status unknown": "未知状态",
+
+	// ── Workbench session tabs & 4-way split panes ────────────────────────────
+	"sessions.pinTab": "固定标签页",
+	"sessions.unpinTab": "取消固定标签页",
+	"sessions.splitRight": "向右分栏",
+	"sessions.splitDown": "向下分栏",
+	"sessions.splitLeft": "向左分栏",
+	"sessions.splitUp": "向上分栏",
+	"sessions.closeTabsToRight": "关闭右侧标签页",
+	"sessions.newSessionTab": "新建会话",
+	"sessions.swapPanes": "交换分栏",
+	"sessions.closePane": "关闭分栏",
+	"sessions.resetSplitRatio": "双击恢复 50/50 均分",
+	"sessions.dropSplitLeft": "向左分栏",
+	"sessions.dropSplitRight": "向右分栏",
+	"sessions.dropSplitTop": "向上分栏",
+	"sessions.dropSplitBottom": "向下分栏",
+	"sessions.dropReplacePane": "在此处打开",
 } as const;
 
 /** Key union for the sessions domain (source of truth). */

@@ -3705,35 +3705,11 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	animation: gui-menu-out var(--gui-motion-menu-out) ease-in forwards;
 }
 
-/* ── Header session tabs (multi-session working set): every tab shares the
- *    same title box; selection changes color only. ── */
-/* Tab strips: equal width, horizontal scroll, no indicator.
- *
- * Both strips in the app obey one contract, stated here and nowhere else:
- *   1. every tab holds the SAME width — the header's --gui-session-tab-w
- *      (176px; bot-lane strips use --gui-session-tab-w-bot 140px for their
- *      face+name tabs) and the right panel's --gui-surface-tab-w — so no
- *      title is squeezed by its neighbours and a long one ellipsizes inside
- *      its own tab;
- *   2. a crowded strip still SCROLLS (`overflow-x: auto`) — hiding the
- *      indicator is `scrollbar-width: none` + `::-webkit-scrollbar`, never
- *      `overflow: hidden`, because removing the scrolling is the regression
- *      this contract exists to prevent;
- *   3. the strip reveals the active tab on activation (header:
- *      `lib/session-tab-reveal.ts`; panel: `scrollIntoView` in
- *      `surface-tabs.tsx`).
- * The panel tabs are narrower than the header's because its pane can be 260px
- * wide while the header spans the window; icons and titles are the same shape,
- * so only the number differs.
- *
- * Only the header half is declared in this file. `.gui-surface-tabs` and
- * `.gui-surface-tab` are declared in gui-settings.css beside the enter/exit
- * keyframes that animate them, so the panel strip has one home and this file
- * carries the shared contract rather than a second copy of it. */
+/* ── Header session tabs (workbench + bot lane): IDE-grade elevated surface,
+ *    luminous hairline active accent, adaptive fluid sizing in workbench mode,
+ *    horizontal overflow scroll with hidden indicator. ── */
 :root {
 	--gui-session-tab-w: 176px;
-	/* Bot-lane tabs hold a face + short name, so the bot strip uses a narrower
-	 * equal width: more bots fit before it scrolls (W438). */
 	--gui-session-tab-w-bot: 140px;
 	--gui-surface-tab-w: 132px;
 }
@@ -3743,6 +3719,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	min-width: 0;
 	flex: 1;
 	align-items: center;
+	gap: 4px;
 }
 
 .gui-session-tabs-scroll {
@@ -3750,17 +3727,10 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	min-width: 0;
 	flex: 1;
 	align-items: center;
-	gap: 2px;
+	gap: 3px;
 	overflow-x: auto;
 	overflow-y: hidden;
 	padding: 2px 4px;
-	/* Tab strip contract (§5z + §4 "tab strips"): equal-width tabs, horizontal
-	 * scroll kept, indicator hidden. Hiding the scrollbar must never be done by
-	 * removing the scrolling — a crowded row keeps `overflow-x: auto` and every
-	 * tab keeps its width; the strip slides under the pointer instead of
-	 * squeezing titles. `.gui-surface-tabs` (right panel) is the same contract
-	 * with a narrower width; its declarations live in gui-settings.css beside
-	 * the enter/exit keyframes that animate them. */
 	scrollbar-width: none;
 	-ms-overflow-style: none;
 	overscroll-behavior-x: contain;
@@ -3772,78 +3742,132 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 
 .gui-session-tab-slot {
 	display: flex;
-	/* Equal length, never shrink: each slot holds the same --gui-session-tab-w
-	 * so three tabs are three identical widths and a long title ellipsizes
-	 * inside its own tab. `min-width: 0` keeps the automatic minimum size from
-	 * inflating a slot around a long nowrap title. Sharing the strip
-	 * (`flex: 1 1 auto` with a floor) squeezed every title instead and made the
-	 * row stop scrolling. */
 	flex: 0 0 var(--gui-session-tab-w);
 	min-width: 0;
 }
 
-/* Bot-lane strips keep every tab equal at the narrower face+name width. */
 .gui-session-tabs--bot .gui-session-tab-slot {
 	flex-basis: var(--gui-session-tab-w-bot);
 }
 
+/* Workbench adaptive fluid sizing: spacious when room is available, graceful
+ * shrink down to 112px before horizontal scrolling engages. */
+.gui-session-tabs--workbench .gui-session-tab-slot {
+	flex: 0 1 200px;
+	min-width: 112px;
+	max-width: 220px;
+}
+
+.gui-session-tabs--workbench.gui-session-tabs--bot .gui-session-tab-slot {
+	flex: 0 1 196px;
+	min-width: 112px;
+	max-width: 220px;
+}
+
+.gui-session-tabs--workbench .gui-session-tab-slot--pinned {
+	flex: 0 0 auto;
+	min-width: 36px;
+	max-width: 124px;
+}
+
 .gui-session-tab-slot--dragging {
 	z-index: 10;
-	opacity: 0.6;
+	opacity: 0.65;
 }
 
 .gui-session-tab {
 	position: relative;
 	display: flex;
-	height: 28px;
+	height: 30px;
 	width: 100%;
 	min-width: 0;
 	align-items: center;
-	gap: 4px;
-	border-radius: 999px;
-	padding: 0 8px;
+	gap: 6px;
+	border-radius: var(--radius-md);
+	padding: 0 10px;
 	cursor: pointer;
+	color: var(--color-text-muted);
+	background: transparent;
 	transition:
-		background 120ms ease-out,
-		color 120ms ease-out;
+		background 140ms ease-out,
+		color 140ms ease-out,
+		box-shadow 140ms ease-out;
+}
+
+.gui-session-tab::after {
+	content: "";
+	position: absolute;
+	inset-inline: 10px;
+	bottom: 1px;
+	height: 2px;
+	border-radius: var(--radius-full);
+	background: var(--tab-tint, var(--color-accent));
+	opacity: 0;
+	transform: scaleX(0.45);
+	transition:
+		opacity 160ms ease-out,
+		transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+	pointer-events: none;
 }
 
 .gui-session-tab:hover {
 	background: var(--color-hover);
+	color: var(--color-text);
 }
 
 .gui-session-tab--active,
 .gui-session-tab--active:hover {
-	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 22%, transparent);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	box-shadow:
+		inset 0 0 0 1px var(--border),
+		0 1px 2px color-mix(in oklab, var(--color-shadow) 16%, transparent);
 }
 
-/* Single open tab: drop the heavy capsule fill so the topbar title doesn't
- * compete with the Dynamic Island directly beneath it. */
+.gui-session-tab--active::after {
+	opacity: 1;
+	transform: scaleX(1);
+	box-shadow: 0 0 8px color-mix(in oklab, var(--tab-tint, var(--color-accent)) 38%, transparent);
+}
+
+/* Single open tab: keep crisp elevated craft without heavy chrome competition. */
 .gui-session-tab-slot:only-child .gui-session-tab--active {
-	background: transparent;
-	box-shadow: none;
+	background: color-mix(in oklab, var(--color-surface-raised) 72%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 80%, transparent);
 }
 
 .gui-session-tab-slot:only-child .gui-session-tab--active:hover {
-	background: var(--color-hover);
-	box-shadow: none;
+	background: var(--color-surface-raised);
 }
 
-/* Bot-lane tabs (#W341): the active/hover ground wears the bot's own tint
- * (set inline per row) so adjacent bot tabs read apart by color as well as
- * face. Workbench tabs carry no --tab-tint and keep the accent ground. */
+/* Bot-lane tabs: refined IDE surface + crisp bot-color accent hairline and
+ * subtle rim glow (never washing out the whole tab in muddy tint fill). */
 .gui-session-tab[data-bot-tab]:hover {
-	background: color-mix(in oklab, var(--tab-tint) 10%, transparent);
+	background: color-mix(in oklab, var(--tab-tint) 6%, var(--color-hover));
 }
 
 .gui-session-tab--active[data-bot-tab],
 .gui-session-tab--active[data-bot-tab]:hover {
-	background: color-mix(in oklab, var(--tab-tint) 18%, transparent);
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tab-tint) 45%, transparent);
+	background: var(--color-surface-raised);
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--tab-tint) 28%, var(--border)),
+		0 1px 2px color-mix(in oklab, var(--color-shadow) 16%, transparent);
+}
+
+.gui-session-tab--pinned {
+	padding: 0 8px;
+}
+
+.gui-session-tab-pin-icon {
+	height: 11px;
+	width: 11px;
+	flex-shrink: 0;
+	color: var(--tab-tint, var(--color-accent));
+	opacity: 0.85;
 }
 
 .gui-session-tab-face {
+	position: relative;
 	display: inline-flex;
 	flex: none;
 	width: 16px;
@@ -3853,10 +3877,18 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	line-height: 0;
 }
 
-/* W438: the face seat owns exactly the avatar box with zero line-height.
- * Previously flex blockification left the AgentAvatar as a 16px art inside an
- * inherited 22.5px line box, so the pet/aora art climbed ~3px above the name
- * it sits beside. The header's bot identity seat shares the same fix. */
+.gui-session-tab-bot-dot {
+	position: absolute;
+	right: -2px;
+	bottom: -2px;
+	width: 5px;
+	height: 5px;
+	border-radius: var(--radius-full);
+	background: var(--tab-tint, var(--color-accent));
+	box-shadow: 0 0 0 1.5px var(--color-surface-raised);
+	opacity: 0.9;
+}
+
 .gui-session-tab-face > .gui-agent-avatar,
 .gui-header-bot-id > .gui-agent-avatar {
 	display: inline-flex;
@@ -3889,9 +3921,14 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	color: var(--color-text);
 }
 
-.gui-session-tab--active .gui-session-tab-label,
-.gui-session-tab--active:hover .gui-session-tab-label {
-	color: var(--color-accent);
+.gui-session-tab-main {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	padding-right: 0;
+	transition: padding-right 120ms ease-out;
 }
 
 .gui-session-tab-label {
@@ -3900,27 +3937,18 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-size: 12.5px;
-	color: var(--color-text-faint);
+	font-weight: 450;
+	font-style: normal;
+	color: var(--color-text-muted);
+	transition: color 120ms ease-out;
 }
 
-/* Title + status row. On hover it reserves the controls' width so the
- * text ellipsizes in place instead of sliding under the buttons. */
-.gui-session-tab-main {
-	display: flex;
-	min-width: 0;
-	flex: 1;
-	align-items: center;
-	gap: 4px;
-	padding-right: 0;
-	transition: padding-right 120ms ease-out;
+.gui-session-tab--active .gui-session-tab-label,
+.gui-session-tab--active:hover .gui-session-tab-label {
+	font-weight: 500;
+	color: var(--color-text);
 }
 
-.gui-session-tab:hover .gui-session-tab-main,
-.gui-session-tab:has(.gui-session-tab-controls[data-open="true"]) .gui-session-tab-main {
-	padding-right: 42px;
-}
-
-.gui-session-tab-label--draft,
 .gui-session-tab-label--preview {
 	font-style: italic;
 }
@@ -3929,18 +3957,29 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	color: var(--color-text);
 }
 
-/* Working spinner (li 进行中 parity) + unread dot (sidebar unread parity). */
+/* Live CSS-only pulse dot for active runs + unread dot. */
 .gui-session-tab-working {
-	height: 12px;
-	width: 12px;
+	position: relative;
+	display: inline-block;
+	height: 6px;
+	width: 6px;
 	flex-shrink: 0;
-	color: var(--color-accent);
-	animation: gui-session-tab-spin 1s linear infinite;
+	border-radius: var(--radius-full);
+	background: var(--tab-tint, var(--color-accent));
+	box-shadow: 0 0 0 0 color-mix(in oklab, var(--tab-tint, var(--color-accent)) 55%, transparent);
+	animation: gui-session-tab-pulse 1.8s ease-in-out infinite;
+	transition: opacity 120ms ease-out;
 }
 
-@keyframes gui-session-tab-spin {
-	to {
-		transform: rotate(360deg);
+@keyframes gui-session-tab-pulse {
+	0%,
+	100% {
+		opacity: 1;
+		box-shadow: 0 0 0 0 color-mix(in oklab, var(--tab-tint, var(--color-accent)) 50%, transparent);
+	}
+	50% {
+		opacity: 0.72;
+		box-shadow: 0 0 0 4px transparent;
 	}
 }
 
@@ -3948,20 +3987,19 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	height: 6px;
 	width: 6px;
 	flex-shrink: 0;
-	border-radius: 999px;
-	background: var(--color-accent);
+	border-radius: var(--radius-full);
+	background: var(--tab-tint, var(--color-accent));
+	transition: opacity 120ms ease-out;
 }
 
-/* Hover-revealed controls at the pill's end: session menu first, close
- * after it. Hidden until hover (or while the menu is open); the status dot
- * fades out in their place. */
+/* Hover + :focus-visible revealed controls (never :focus-within). */
 .gui-session-tab-controls {
 	position: absolute;
 	inset-inline-end: 5px;
 	top: 50%;
 	display: inline-flex;
 	align-items: center;
-	gap: 1px;
+	gap: 2px;
 	opacity: 0;
 	pointer-events: none;
 	transform: translateY(-50%);
@@ -3976,13 +4014,18 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	pointer-events: auto;
 }
 
-/* Pad the label only while the controls can actually cover it, using the same
- * state set that reveals them. */
 .gui-session-tab:hover .gui-session-tab-main,
 .gui-session-tab:focus-visible .gui-session-tab-main,
 .gui-session-tab:has(.gui-session-tab-ctl:focus-visible) .gui-session-tab-main,
 .gui-session-tab:has(.gui-session-tab-controls[data-open="true"]) .gui-session-tab-main {
-	padding-right: 42px;
+	padding-right: 40px;
+}
+
+.gui-session-tab--pinned:hover .gui-session-tab-main,
+.gui-session-tab--pinned:focus-visible .gui-session-tab-main,
+.gui-session-tab--pinned:has(.gui-session-tab-ctl:focus-visible) .gui-session-tab-main,
+.gui-session-tab--pinned:has(.gui-session-tab-controls[data-open="true"]) .gui-session-tab-main {
+	padding-right: 20px;
 }
 
 .gui-session-tab:hover .gui-session-tab-working,
@@ -3996,11 +4039,6 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	opacity: 0;
 }
 
-.gui-session-tab-working,
-.gui-session-tab-unread {
-	transition: opacity 120ms ease-out;
-}
-
 .gui-session-tab-ctl {
 	display: inline-flex;
 	height: 18px;
@@ -4008,13 +4046,328 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	border-radius: 999px;
+	border-radius: var(--radius-sm);
 	color: var(--color-text-faint);
+	transition:
+		background 110ms ease-out,
+		color 110ms ease-out;
 }
 
-.gui-session-tab-ctl:hover {
+.gui-session-tab-ctl:hover,
+.gui-session-tab-ctl:focus-visible {
 	background: var(--color-hover);
 	color: var(--color-text);
+}
+
+/* Strip trailing quick actions (+ New, Split Right, Split Down). */
+.gui-session-tabs-actions {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 2px;
+	padding-inline-start: 4px;
+	border-inline-start: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+	-webkit-app-region: no-drag;
+}
+
+.gui-session-tabs-action-btn {
+	display: inline-flex;
+	height: 26px;
+	width: 26px;
+	align-items: center;
+	justify-content: center;
+	border: none;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	-webkit-app-region: no-drag;
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out;
+}
+
+.gui-session-tabs-action-btn:hover,
+.gui-session-tabs-action-btn:focus-visible {
+	background: var(--color-hover);
+	color: var(--color-text);
+}
+
+/* ── 4-Way Split Panes, Draggable Dividers & Drag-to-Split Overlay ──────── */
+.gui-split-leaf {
+	position: relative;
+	min-width: 0;
+	min-height: 0;
+}
+
+.gui-split-pane-header {
+	position: relative;
+	display: flex;
+	height: 32px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 0 10px;
+	border-bottom: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-bg) 88%, var(--color-surface-raised));
+	color: var(--color-text-muted);
+	font-size: 12px;
+	transition:
+		background 130ms ease-out,
+		color 130ms ease-out;
+}
+
+.gui-split-pane-header::before {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	top: 0;
+	height: 2px;
+	background: var(--color-accent);
+	opacity: 0;
+	transition: opacity 150ms ease-out;
+	pointer-events: none;
+}
+
+.gui-split-pane-header--focused {
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+}
+
+.gui-split-pane-header--focused::before {
+	opacity: 1;
+}
+
+.gui-split-pane-identity {
+	display: flex;
+	min-width: 0;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-split-pane-indicator {
+	height: 6px;
+	width: 6px;
+	flex-shrink: 0;
+	border-radius: var(--radius-full);
+	background: var(--color-text-faint);
+	opacity: 0.45;
+	transition:
+		background 130ms ease-out,
+		opacity 130ms ease-out;
+}
+
+.gui-split-pane-header--focused .gui-split-pane-indicator {
+	background: var(--color-accent);
+	opacity: 1;
+}
+
+.gui-split-pane-avatar {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	line-height: 0;
+}
+
+.gui-split-pane-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
+.gui-split-pane-actions {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 2px;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-split-pane-header--focused .gui-split-pane-actions,
+.gui-split-pane-header:hover .gui-split-pane-actions,
+.gui-split-pane-header:has(.gui-split-pane-btn:focus-visible) .gui-split-pane-actions {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.gui-split-pane-btn {
+	display: inline-flex;
+	height: 22px;
+	width: 22px;
+	align-items: center;
+	justify-content: center;
+	border: none;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition:
+		background 110ms ease-out,
+		color 110ms ease-out;
+}
+
+.gui-split-pane-btn:hover,
+.gui-split-pane-btn:focus-visible {
+	background: var(--color-hover);
+	color: var(--color-text);
+}
+
+.gui-split-pane-btn--close:hover,
+.gui-split-pane-btn--close:focus-visible {
+	color: var(--color-danger);
+}
+
+/* Split divider handles: crisp 1px seam at rest, glowing 2px accent bar on hover/drag. */
+.gui-split-handle {
+	position: relative;
+	flex-shrink: 0;
+	user-select: none;
+	touch-action: none;
+	z-index: 4;
+}
+
+.gui-split-handle--row {
+	width: 7px;
+	margin-inline: -3px;
+	cursor: col-resize;
+}
+
+.gui-split-handle--col {
+	height: 7px;
+	margin-block: -3px;
+	cursor: row-resize;
+}
+
+.gui-split-handle-line {
+	position: absolute;
+	pointer-events: none;
+	background: var(--border);
+	transition:
+		background 120ms ease-out,
+		box-shadow 120ms ease-out,
+		transform 120ms ease-out;
+}
+
+.gui-split-handle--row .gui-split-handle-line {
+	inset-block: 0;
+	left: 50%;
+	width: 1px;
+	transform: translateX(-50%);
+}
+
+.gui-split-handle--col .gui-split-handle-line {
+	inset-inline: 0;
+	top: 50%;
+	height: 1px;
+	transform: translateY(-50%);
+}
+
+.gui-split-handle:hover .gui-split-handle-line,
+.gui-split-handle:focus-visible .gui-split-handle-line,
+.gui-split-handle[data-dragging="true"] .gui-split-handle-line {
+	background: var(--color-accent);
+	box-shadow: 0 0 8px color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+.gui-split-handle--row:hover .gui-split-handle-line,
+.gui-split-handle--row:focus-visible .gui-split-handle-line,
+.gui-split-handle--row[data-dragging="true"] .gui-split-handle-line {
+	width: 2px;
+}
+
+.gui-split-handle--col:hover .gui-split-handle-line,
+.gui-split-handle--col:focus-visible .gui-split-handle-line,
+.gui-split-handle--col[data-dragging="true"] .gui-split-handle-line {
+	height: 2px;
+}
+
+/* Drag-to-Split glass drop-zone overlay. */
+.gui-split-drop-overlay {
+	position: absolute;
+	inset: 0;
+	z-index: 40;
+	pointer-events: none;
+}
+
+.gui-split-drop-preview {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--radius-lg);
+	border: 1.5px solid color-mix(in oklab, var(--color-accent) 68%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 14%, var(--color-surface-raised) 56%);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--color-accent) 24%, transparent),
+		0 10px 30px color-mix(in oklab, var(--color-shadow) 24%, transparent);
+	transition:
+		top 140ms cubic-bezier(0.22, 1, 0.36, 1),
+		right 140ms cubic-bezier(0.22, 1, 0.36, 1),
+		bottom 140ms cubic-bezier(0.22, 1, 0.36, 1),
+		left 140ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 120ms ease-out;
+}
+
+.gui-split-drop-badge {
+	display: inline-flex;
+	max-width: 82%;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 12px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 42%, var(--border));
+	background: color-mix(in oklab, var(--color-surface-raised) 90%, transparent);
+	color: var(--color-text);
+	font-size: 12.5px;
+	font-weight: 500;
+	box-shadow: 0 6px 18px color-mix(in oklab, var(--color-shadow) 22%, transparent);
+}
+
+.gui-split-drop-badge svg {
+	color: var(--color-accent);
+}
+
+.gui-split-drop-action {
+	flex-shrink: 0;
+}
+
+.gui-split-drop-session {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text-muted);
+	font-weight: 400;
+}
+
+/* Reduced-motion & .gui-motion-off compliance. */
+.gui-motion-off .gui-session-tab,
+.gui-motion-off .gui-session-tab::after,
+.gui-motion-off .gui-session-tab-working,
+.gui-motion-off .gui-split-handle-line,
+.gui-motion-off .gui-split-drop-preview {
+	animation: none;
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-session-tab,
+	.gui-session-tab::after,
+	.gui-session-tab-working,
+	.gui-split-handle-line,
+	.gui-split-drop-preview {
+		animation: none;
+		transition: none;
+	}
 }
 
 .gui-header-session-row {

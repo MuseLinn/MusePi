@@ -1,17 +1,18 @@
 /**
  * Header session tabs — the window's horizontal working set of sessions.
  *
- * The store owns session ids, their order, and the single preview id (each
- * persisted separately in localStorage); titles and live status resolve at
- * render time from the app's session metadata. A tab is a per-client projection:
- * closing one never touches the session itself, and ids whose session the
- * client has not loaded stay stored but do not render (a partially loaded
- * session list must not destroy the working set).
+ * The store owns session ids, their order, pinned ids, and the single preview
+ * id (each persisted separately in localStorage); titles and live status
+ * resolve at render time from the app's session metadata. A tab is a per-client
+ * projection: closing one never touches the session itself, and ids whose
+ * session the client has not loaded stay stored but do not render (a partially
+ * loaded session list must not destroy the working set).
  */
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
 
 export const SESSION_TABS_ENABLED_KEY = "musepi-gui-session-tabs";
 export const SESSION_TAB_IDS_KEY = "musepi-gui-session-tab-ids";
+export const SESSION_PINNED_TAB_IDS_KEY = "musepi-gui-session-pinned-tab-ids";
 export const SESSION_PREVIEW_TAB_ID_KEY = "musepi-gui-session-preview-tab-id";
 /** Fired on window when the enabled toggle changes (settings page and header
  * live in different subtrees; storage events only reach OTHER windows). */
@@ -23,6 +24,32 @@ export const SESSION_TABS_CHANGED_EVENT = "musepi-gui-session-tabs-changed";
  * opened, which always lands last.
  */
 export const MAX_SESSION_TABS = 10;
+
+export interface TabSplitDragPayload {
+	readonly tabId: string;
+	readonly label: string;
+	readonly clientX: number;
+	readonly clientY: number;
+}
+
+export interface SessionTabsWorkbenchContextValue {
+	readonly pinnedIds?: readonly string[];
+	readonly onTogglePin?: (id: string) => void;
+	readonly onCloseToRight?: (id: string) => void;
+	readonly onNewSession?: () => void;
+	readonly onSplitRight?: (id: string) => void;
+	readonly onSplitDown?: (id: string) => void;
+	readonly onTabDragSplitMove?: (payload: TabSplitDragPayload) => void;
+	readonly onTabDragSplitEnd?: (payload: TabSplitDragPayload & { readonly cancelled: boolean }) => void;
+}
+
+/**
+ * Bridges desktop workbench tab capabilities (pin/unpin, close tabs to right,
+ * quick actions, and drag-to-split hand-off) between `app.tsx` and
+ * `SessionTabsStrip` without forcing intermediate header chrome to forward
+ * every optional workbench callback.
+ */
+export const SessionTabsWorkbenchContext = createContext<SessionTabsWorkbenchContextValue | null>(null);
 
 /** Live view of the settings toggle (multi-session header tabs). */
 export function useSessionTabsEnabled(): boolean {
@@ -79,10 +106,10 @@ function defaultStorage(): StorageLike | null {
 	}
 }
 
-export function loadTabIds(storage: StorageLike | null = defaultStorage()): string[] {
+function loadStringArray(key: string, storage: StorageLike | null): string[] {
 	if (!storage) return [];
 	try {
-		const raw = storage.getItem(SESSION_TAB_IDS_KEY);
+		const raw = storage.getItem(key);
 		if (!raw) return [];
 		const parsed = JSON.parse(raw) as unknown;
 		if (!Array.isArray(parsed)) return [];
@@ -92,13 +119,52 @@ export function loadTabIds(storage: StorageLike | null = defaultStorage()): stri
 	}
 }
 
-export function saveTabIds(ids: readonly string[], storage: StorageLike | null = defaultStorage()): void {
+function saveStringArray(key: string, ids: readonly string[], storage: StorageLike | null): void {
 	if (!storage) return;
 	try {
-		storage.setItem(SESSION_TAB_IDS_KEY, JSON.stringify(ids));
+		storage.setItem(key, JSON.stringify(ids));
 	} catch {
 		// storage unavailable — the working set just won't persist
 	}
+}
+
+export function loadTabIds(storage: StorageLike | null = defaultStorage()): string[] {
+	return loadStringArray(SESSION_TAB_IDS_KEY, storage);
+}
+
+export function saveTabIds(ids: readonly string[], storage: StorageLike | null = defaultStorage()): void {
+	saveStringArray(SESSION_TAB_IDS_KEY, ids, storage);
+}
+
+export function loadPinnedTabIds(storage: StorageLike | null = defaultStorage()): string[] {
+	return loadStringArray(SESSION_PINNED_TAB_IDS_KEY, storage);
+}
+
+export function savePinnedTabIds(ids: readonly string[], storage: StorageLike | null = defaultStorage()): void {
+	saveStringArray(SESSION_PINNED_TAB_IDS_KEY, ids, storage);
+}
+
+export function togglePinTabId(pinnedIds: readonly string[], sessionId: string): string[] {
+	if (!sessionId) return [...pinnedIds];
+	return pinnedIds.includes(sessionId) ? pinnedIds.filter(id => id !== sessionId) : [...pinnedIds, sessionId];
+}
+
+export function isPinnedTab(pinnedIds: readonly string[], sessionId: string): boolean {
+	return pinnedIds.includes(sessionId);
+}
+
+/** Order tabs so pinned tabs sit cleanly at the leading edge while preserving
+ * relative order within both pinned and unpinned groups. */
+export function orderTabsWithPinned(ids: readonly string[], pinnedIds: readonly string[]): string[] {
+	if (pinnedIds.length === 0) return [...ids];
+	const pinnedSet = new Set(pinnedIds);
+	const pinned: string[] = [];
+	const unpinned: string[] = [];
+	for (const id of ids) {
+		if (pinnedSet.has(id)) pinned.push(id);
+		else unpinned.push(id);
+	}
+	return [...pinned, ...unpinned];
 }
 
 export function loadPreviewTabId(storage: StorageLike | null = defaultStorage()): string | null {
@@ -162,11 +228,29 @@ export function removeTabId(ids: readonly string[], sessionId: string): string[]
 	return ids.filter(id => id !== sessionId);
 }
 
-/** Keep only the given tab (no-op when it is the only one). */
-export function closeOtherTabIds(ids: readonly string[], sessionId: string): string[] {
+/** Keep only the given tab (plus any pinned tabs when supplied). */
+export function closeOtherTabIds(
+	ids: readonly string[],
+	sessionId: string,
+	pinnedIds: readonly string[] = [],
+): string[] {
 	if (!ids.includes(sessionId)) return [...ids];
 	if (ids.length === 1) return [...ids];
-	return [sessionId];
+	if (pinnedIds.length === 0) return [sessionId];
+	const pinnedSet = new Set(pinnedIds);
+	return ids.filter(id => id === sessionId || pinnedSet.has(id));
+}
+
+/** Close all unpinned tabs to the right of `sessionId`. */
+export function closeTabsToRight(
+	ids: readonly string[],
+	sessionId: string,
+	pinnedIds: readonly string[] = [],
+): string[] {
+	const index = ids.indexOf(sessionId);
+	if (index < 0 || index === ids.length - 1) return [...ids];
+	const pinnedSet = new Set(pinnedIds);
+	return ids.filter((id, i) => i <= index || pinnedSet.has(id));
 }
 
 export function reorderTabIds(ids: readonly string[], activeId: string, overId: string): string[] {

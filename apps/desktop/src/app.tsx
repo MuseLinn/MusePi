@@ -21,6 +21,7 @@ import {
 import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
+import { computeSplitDropZone, SplitDropOverlay } from "@musepi/client-core/src/components/shell/SplitDropOverlay";
 import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import { type ActionToastInput, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { peekAgentRoleSeed, seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
@@ -142,27 +143,40 @@ import {
 	clearPreviewTab,
 	closeOtherTabIds,
 	closeTabAndActivateNeighbour,
+	closeTabsToRight,
+	loadPinnedTabIds,
 	loadPreviewTabId,
 	loadTabIds,
 	openPreviewTab,
+	orderTabsWithPinned,
 	pinPreviewTab,
 	removeTabId,
 	reorderTabIds,
+	SessionTabsWorkbenchContext,
+	savePinnedTabIds,
 	savePreviewTabId,
 	saveTabIds,
+	type TabSplitDragPayload,
+	togglePinTabId,
 	useSessionTabsEnabled,
 } from "@musepi/client-core/src/lib/session-tabs";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { applySideSessionEvent } from "@musepi/client-core/src/lib/side-session-stores";
 import {
 	closePane,
+	collectLeafPanes,
 	countLeafPanes,
 	createSinglePane,
 	findLeafPane,
+	moveSessionToPane,
+	resetRatio,
 	type SplitDirection,
+	type SplitDropZone,
+	type SplitEdge,
 	type SplitNode,
 	setSplitRatio,
 	splitPane,
+	swapPanes,
 } from "@musepi/client-core/src/lib/split-tree";
 import { detectClientSurface } from "@musepi/client-core/src/lib/surface";
 import { readHiddenSurfaces, readSurfaceOrder, surfaceById } from "@musepi/client-core/src/lib/surfaces/registry";
@@ -3211,8 +3225,18 @@ function AppInner(): ReactNode {
 			return pruned;
 		});
 	}, [selectedId, sessionMeta, botIdentities]);
+	const [pinnedTabIds, setPinnedTabIds] = useState<string[]>(() => loadPinnedTabIds());
+	const pinnedTabIdsRef = useRef<string[]>(pinnedTabIds);
+	pinnedTabIdsRef.current = pinnedTabIds;
 	const [previewTabId, setPreviewTabId] = useState<string | null>(() => loadPreviewTabId());
 	const [splitState, setSplitState] = useState<{ root: SplitNode; focusedPaneId: string } | null>(null);
+	const splitViewportRef = useRef<HTMLDivElement | null>(null);
+	const [tabSplitDrag, setTabSplitDrag] = useState<{
+		tabId: string;
+		label: string;
+		targetPaneId: string;
+		zone: SplitDropZone;
+	} | null>(null);
 	const focusedSplitSessionId = useMemo(() => {
 		if (!splitState || countLeafPanes(splitState.root) <= 1) return null;
 		const leaf = findLeafPane(splitState.root, splitState.focusedPaneId);
@@ -7947,7 +7971,9 @@ function AppInner(): ReactNode {
 			) {
 				orderedIds.push(selectedId);
 			}
-			return orderedIds.map(id => {
+			const pinnedSet = new Set(pinnedTabIds);
+			const sortedBotIds = orderTabsWithPinned(orderedIds, pinnedTabIds);
+			return sortedBotIds.map(id => {
 				const meta = byId.get(id);
 				const roleId = meta?.agentRole?.id ?? "";
 				const botId = roleId === "bot" ? (meta?.agentRole?.ownerId ?? "") : "";
@@ -7968,14 +7994,17 @@ function AppInner(): ReactNode {
 					label: name,
 					working: meta?.working === true && meta?.paused !== true,
 					unread: unreadSessions.has(id),
-					draft: meta ? (meta.messageCount ?? 0) === 0 : false,
+					draft: false,
+					pinned: pinnedSet.has(id),
 					cwd: meta?.cwd,
 					...(roleId === "bot" ? { bot: botTabOf(botId || id, name) } : {}),
 				};
 			});
 		}
+		const pinnedSet = new Set(pinnedTabIds);
+		const orderedWorkbenchIds = orderTabsWithPinned(tabIds, pinnedTabIds);
 		const rows: SessionTabRow[] = [];
-		for (const id of tabIds) {
+		for (const id of orderedWorkbenchIds) {
 			if (!tabRenderable(id)) continue;
 			const meta = sessionMeta.get(id);
 			if (!tabEligibleForRole(meta?.agentRole?.id)) continue;
@@ -7988,8 +8017,8 @@ function AppInner(): ReactNode {
 					t("transcript.untitledSession"),
 				working: meta?.working === true && meta?.paused !== true,
 				unread: unreadSessions.has(id),
-				// No messages yet — the tab reads as a temporary draft (italic).
 				draft: meta ? (meta.messageCount ?? 0) === 0 : false,
+				pinned: pinnedSet.has(id),
 				cwd: meta?.cwd,
 			});
 		}
@@ -8024,10 +8053,25 @@ function AppInner(): ReactNode {
 	const handleKeepOpenTab = (id: string): void => {
 		updatePreviewTabId(pinPreviewTab(previewTabIdRef.current, id));
 	};
+	const handleTogglePinTab = (id: string): void => {
+		const nextPinned = togglePinTabId(pinnedTabIdsRef.current, id);
+		pinnedTabIdsRef.current = nextPinned;
+		savePinnedTabIds(nextPinned);
+		setPinnedTabIds(nextPinned);
+		if (nextPinned.includes(id)) {
+			updatePreviewTabId(pinPreviewTab(previewTabIdRef.current, id));
+		}
+	};
 	const handleSelectTab = (id: string): void => {
 		void openSession(id);
 	};
 	const handleCloseTab = (id: string): void => {
+		if (pinnedTabIdsRef.current.includes(id)) {
+			const nextPinned = pinnedTabIdsRef.current.filter(pid => pid !== id);
+			pinnedTabIdsRef.current = nextPinned;
+			savePinnedTabIds(nextPinned);
+			setPinnedTabIds(nextPinned);
+		}
 		// Bot-lane tabs own their own closable working set (`botTabIds`) so the
 		// persisted workbench working set is never touched from here.
 		if (botLaneActive || botTabIdsRef.current.includes(id)) {
@@ -8067,18 +8111,38 @@ function AppInner(): ReactNode {
 	closeTabRef.current = handleCloseTab;
 	const handleCloseOtherTabs = (id: string): void => {
 		if (botLaneActive || botTabIdsRef.current.includes(id)) {
-			const next = [id];
-			botTabIdsRef.current = next;
-			setBotTabIds(next);
+			const next = closeOtherTabIds(botTabIdsRef.current, id, pinnedTabIdsRef.current);
+			const resolved = next.length > 0 ? next : [id];
+			botTabIdsRef.current = resolved;
+			setBotTabIds(resolved);
 			if (id !== selectedId) void openSession(id);
 			return;
 		}
-		const next = closeOtherTabIds(tabIdsRef.current, id);
+		const next = closeOtherTabIds(tabIdsRef.current, id, pinnedTabIdsRef.current);
 		saveTabIds(next);
 		tabIdsRef.current = next;
 		setTabIds(next);
 		updatePreviewTabId(previewTabIdRef.current === id ? id : null);
 		if (selectedId !== id) void openSession(id);
+	};
+	const handleCloseTabsToRight = (id: string): void => {
+		if (botLaneActive || botTabIdsRef.current.includes(id)) {
+			const ordered = orderTabsWithPinned(botTabIdsRef.current, pinnedTabIdsRef.current);
+			const next = closeTabsToRight(ordered, id, pinnedTabIdsRef.current);
+			botTabIdsRef.current = next;
+			setBotTabIds(next);
+			if (selectedId && !next.includes(selectedId)) void openSession(id);
+			return;
+		}
+		const ordered = orderTabsWithPinned(tabIdsRef.current, pinnedTabIdsRef.current);
+		const next = closeTabsToRight(ordered, id, pinnedTabIdsRef.current);
+		saveTabIds(next);
+		tabIdsRef.current = next;
+		setTabIds(next);
+		if (previewTabIdRef.current && !next.includes(previewTabIdRef.current)) {
+			updatePreviewTabId(null);
+		}
+		if (selectedId && !next.includes(selectedId)) void openSession(id);
 	};
 	const handleArchiveTab = (id: string): void => {
 		// The archive is a local list edit — the undo is a synchronous
@@ -8103,7 +8167,7 @@ function AppInner(): ReactNode {
 		saveTabIds(next);
 		setTabIds(next);
 	};
-	const handleSplitSession = (tabId: string, direction: SplitDirection): void => {
+	const handleSplitSession = (tabId: string, direction: SplitDirection | SplitEdge, targetPaneId?: string): void => {
 		const label = sessionTabRows.find(row => row.id === tabId)?.label ?? t("general.sideSession");
 		setSplitState(prev => {
 			if (!prev || countLeafPanes(prev.root) <= 1) {
@@ -8115,9 +8179,65 @@ function AppInner(): ReactNode {
 				const { root, newPaneId } = splitPane(primary, primary.id, direction, tabId, label);
 				return { root, focusedPaneId: newPaneId ?? primary.id };
 			}
-			const { root, newPaneId } = splitPane(prev.root, prev.focusedPaneId, direction, tabId, label);
+			const anchor = targetPaneId && findLeafPane(prev.root, targetPaneId) ? targetPaneId : prev.focusedPaneId;
+			const { root, newPaneId } = splitPane(prev.root, anchor, direction, tabId, label);
 			return { root, focusedPaneId: newPaneId ?? prev.focusedPaneId };
 		});
+	};
+	const resolveSplitDropTarget = (
+		clientX: number,
+		clientY: number,
+	): { targetPaneId: string; zone: SplitDropZone } | null => {
+		const host = splitViewportRef.current;
+		if (!host) return null;
+		const leaves = host.querySelectorAll<HTMLElement>("[data-split-pane-id]");
+		if (leaves.length > 0) {
+			for (const leafEl of leaves) {
+				const paneId = leafEl.getAttribute("data-split-pane-id");
+				if (!paneId) continue;
+				const zone = computeSplitDropZone(clientX, clientY, leafEl.getBoundingClientRect());
+				if (zone) return { targetPaneId: paneId, zone };
+			}
+			return null;
+		}
+		const zone = computeSplitDropZone(clientX, clientY, host.getBoundingClientRect());
+		return zone ? { targetPaneId: "primary", zone } : null;
+	};
+	const handleTabDragSplitMove = (payload: TabSplitDragPayload): void => {
+		const hit = resolveSplitDropTarget(payload.clientX, payload.clientY);
+		setTabSplitDrag(prev => {
+			if (!hit) return prev === null ? prev : null;
+			if (prev && prev.tabId === payload.tabId && prev.targetPaneId === hit.targetPaneId && prev.zone === hit.zone) {
+				return prev;
+			}
+			return {
+				tabId: payload.tabId,
+				label: payload.label,
+				targetPaneId: hit.targetPaneId,
+				zone: hit.zone,
+			};
+		});
+	};
+	const handleTabDragSplitEnd = (payload: TabSplitDragPayload & { readonly cancelled: boolean }): void => {
+		const hit = payload.cancelled ? null : resolveSplitDropTarget(payload.clientX, payload.clientY);
+		setTabSplitDrag(null);
+		if (!hit) return;
+		if (hit.zone === "center") {
+			if (!splitState || countLeafPanes(splitState.root) <= 1 || hit.targetPaneId === "primary") {
+				void openSession(payload.tabId);
+				return;
+			}
+			setSplitState(prev =>
+				prev
+					? {
+							root: moveSessionToPane(prev.root, hit.targetPaneId, payload.tabId, payload.label),
+							focusedPaneId: hit.targetPaneId,
+						}
+					: null,
+			);
+			return;
+		}
+		handleSplitSession(payload.tabId, hit.zone, hit.targetPaneId);
 	};
 	// ── Mini chat window (?mini=1): the SAME boot/connect/session wiring,
 	// rendered as a chat-only surface — a slim drag strip on top, then
@@ -8815,90 +8935,103 @@ function AppInner(): ReactNode {
 							 * below swaps — the keeper hides it (display:none, not
 							 * unmount) while settings fills the column, so the
 							 * transcript/virtual-list state survives the round-trip. */}
-							<GuiHeader
-								store={store}
-								rpc={rpc}
-								sideCollapsed={
-									pageDestinationActive && !secondTierPanelVisible
-										? false
-										: narrowSidebarOpen
+							<SessionTabsWorkbenchContext.Provider
+								value={{
+									pinnedIds: pinnedTabIds,
+									onTogglePin: handleTogglePinTab,
+									onCloseToRight: handleCloseTabsToRight,
+									onNewSession: startNewTask,
+									onSplitRight: id => handleSplitSession(id, "right"),
+									onSplitDown: id => handleSplitSession(id, "bottom"),
+									onTabDragSplitMove: handleTabDragSplitMove,
+									onTabDragSplitEnd: handleTabDragSplitEnd,
+								}}
+							>
+								<GuiHeader
+									store={store}
+									rpc={rpc}
+									sideCollapsed={
+										pageDestinationActive && !secondTierPanelVisible
 											? false
-											: sideCollapsed
-								}
-								panelAvailable={!pageDestinationActive || secondTierPanelVisible}
-								// Narrow windows run the sidebar as an overlay drawer: it
-								// leaves the flow, so the leading-cluster spacer must not
-								// subtract its width there (W438).
-								// A contributed destination that has not registered its panel yet
-								// leaves the sidebar slot 0px wide: reporting it as docked made the
-								// header spacer assume the missing sidebar already covered the
-								// leading cluster, so the bot title overlapped the command capsule.
-								sidebarDocked={
-									!sidebarDrawer &&
-									!sideCollapsed &&
-									activePanelPresent &&
-									(!pageDestinationActive || secondTierPanelVisible)
-								}
-								settingsActive={settingsActive}
-								botLane={botLaneActive}
-								// Board / task center / capability / PR / artifacts /
-								// notifications / plugin pages own the column with their own
-								// workspace header: no session title, switcher or tabs in the
-								// topbar there (W438). The bot lane is the other non-session
-								// topbar and has its own bot strip branch.
-								pageDestination={pageSurfaceActive && !botLaneActive}
-								botIdentity={headerBotIdentity}
-								paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
-								pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}
-								onTogglePause={() => void togglePause()}
-								pauseDisabled={selectedId === null}
-								globalPaused={globalPause.paused}
-								onToggleGlobalPause={() => void toggleGlobalPause()}
-								onNewSession={startNewTask}
-								onOpenSettings={openSettings}
-								onToggleSidebar={toggleSidebar}
-								onToggleRightPanel={toggleRightPanel}
-								onToggleFocusMode={() =>
-									withViewTransition(() => setFocusMode(v => !v), {
-										surfaceOnly: true,
-										extraClass: "gui-vt-focus",
-									})
-								}
-								onOpenShortcuts={() => setShortcutsOpen(true)}
-								onOpenSearch={openPalette}
-								terminalOpen={bottomTerminal}
-								onToggleTerminal={toggleTerminalDock}
-								project={project}
-								// Reuse addProject: a bare pickDirectory here updated
-								// musepi-gui-project (welcome chip) but never announced the
-								// workspace, so the sidebar 项目 tab stayed empty — the two
-								// surfaces disagreed on what "added" means.
-								onAddProject={addProject}
-								sessions={recentSessions}
-								onSelectSession={id => void openSession(id)}
-								onRenameSession={renameSession}
-								sessionLabel={activeSessionLabel}
-								remote={activeSessionRemote}
-								onOpenCollab={() => openRemoteAccess("session")}
-								onDeleteSession={deleteSession}
-								tabs={sessionTabRows}
-								previewTabId={previewTabId}
-								onSelectTab={handleSelectTab}
-								onKeepOpenTab={handleKeepOpenTab}
-								onCloseTab={handleCloseTab}
-								onCloseOtherTabs={handleCloseOtherTabs}
-								onArchiveTab={handleArchiveTab}
-								onExportSession={exportSessionById}
-								onOpenMiniChat={openMiniChatFor}
-								onReorderTabs={handleReorderTabs}
-								onSplitRight={id => handleSplitSession(id, "row")}
-								onSplitDown={id => handleSplitSession(id, "col")}
-								instanceControl={instanceControl}
-								onGoBack={goNavBack}
-								onGoForward={goNavForward}
-								canGoBack={canGoBackInHistory(navHistory)}
-								canGoForward={canGoForwardInHistory(navHistory)}
-							/>
+											: narrowSidebarOpen
+												? false
+												: sideCollapsed
+									}
+									panelAvailable={!pageDestinationActive || secondTierPanelVisible}
+									// Narrow windows run the sidebar as an overlay drawer: it
+									// leaves the flow, so the leading-cluster spacer must not
+									// subtract its width there (W438).
+									// A contributed destination that has not registered its panel yet
+									// leaves the sidebar slot 0px wide: reporting it as docked made the
+									// header spacer assume the missing sidebar already covered the
+									// leading cluster, so the bot title overlapped the command capsule.
+									sidebarDocked={
+										!sidebarDrawer &&
+										!sideCollapsed &&
+										activePanelPresent &&
+										(!pageDestinationActive || secondTierPanelVisible)
+									}
+									settingsActive={settingsActive}
+									botLane={botLaneActive}
+									// Board / task center / capability / PR / artifacts /
+									// notifications / plugin pages own the column with their own
+									// workspace header: no session title, switcher or tabs in the
+									// topbar there (W438). The bot lane is the other non-session
+									// topbar and has its own bot strip branch.
+									pageDestination={pageSurfaceActive && !botLaneActive}
+									botIdentity={headerBotIdentity}
+									paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
+									pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}
+									onTogglePause={() => void togglePause()}
+									pauseDisabled={selectedId === null}
+									globalPaused={globalPause.paused}
+									onToggleGlobalPause={() => void toggleGlobalPause()}
+									onNewSession={startNewTask}
+									onOpenSettings={openSettings}
+									onToggleSidebar={toggleSidebar}
+									onToggleRightPanel={toggleRightPanel}
+									onToggleFocusMode={() =>
+										withViewTransition(() => setFocusMode(v => !v), {
+											surfaceOnly: true,
+											extraClass: "gui-vt-focus",
+										})
+									}
+									onOpenShortcuts={() => setShortcutsOpen(true)}
+									onOpenSearch={openPalette}
+									terminalOpen={bottomTerminal}
+									onToggleTerminal={toggleTerminalDock}
+									project={project}
+									// Reuse addProject: a bare pickDirectory here updated
+									// musepi-gui-project (welcome chip) but never announced the
+									// workspace, so the sidebar 项目 tab stayed empty — the two
+									// surfaces disagreed on what "added" means.
+									onAddProject={addProject}
+									sessions={recentSessions}
+									onSelectSession={id => void openSession(id)}
+									onRenameSession={renameSession}
+									sessionLabel={activeSessionLabel}
+									remote={activeSessionRemote}
+									onOpenCollab={() => openRemoteAccess("session")}
+									onDeleteSession={deleteSession}
+									tabs={sessionTabRows}
+									previewTabId={previewTabId}
+									onSelectTab={handleSelectTab}
+									onKeepOpenTab={handleKeepOpenTab}
+									onCloseTab={handleCloseTab}
+									onCloseOtherTabs={handleCloseOtherTabs}
+									onArchiveTab={handleArchiveTab}
+									onExportSession={exportSessionById}
+									onOpenMiniChat={openMiniChatFor}
+									onReorderTabs={handleReorderTabs}
+									onSplitRight={id => handleSplitSession(id, "right")}
+									onSplitDown={id => handleSplitSession(id, "bottom")}
+									instanceControl={instanceControl}
+									onGoBack={goNavBack}
+									onGoForward={goNavForward}
+									canGoBack={canGoBackInHistory(navHistory)}
+									canGoForward={canGoForwardInHistory(navHistory)}
+								/>
+							</SessionTabsWorkbenchContext.Provider>
 							<div
 								className={
 									shell.chatColKeeperHidden
@@ -9113,92 +9246,148 @@ function AppInner(): ReactNode {
 														}
 													>
 														<RegionBoundary scope="session" resetKey={selectedId ?? "none"}>
-															{splitState && countLeafPanes(splitState.root) > 1 ? (
-																<SplitPaneContainer
-																	root={splitState.root}
-																	focusedPaneId={splitState.focusedPaneId}
-																	onFocusPane={paneId =>
-																		setSplitState(prev =>
-																			prev ? { ...prev, focusedPaneId: paneId } : null,
-																		)
-																	}
-																	onResizeSplit={(splitId, ratio) =>
-																		setSplitState(prev =>
-																			prev
+															<div
+																ref={splitViewportRef}
+																className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
+															>
+																{splitState && countLeafPanes(splitState.root) > 1 ? (
+																	<SplitPaneContainer
+																		root={splitState.root}
+																		focusedPaneId={splitState.focusedPaneId}
+																		onFocusPane={paneId =>
+																			setSplitState(prev =>
+																				prev ? { ...prev, focusedPaneId: paneId } : null,
+																			)
+																		}
+																		onResizeSplit={(splitId, ratio) =>
+																			setSplitState(prev =>
+																				prev
+																					? {
+																							...prev,
+																							root: setSplitRatio(prev.root, splitId, ratio),
+																						}
+																					: null,
+																			)
+																		}
+																		onResetSplit={splitId =>
+																			setSplitState(prev =>
+																				prev
+																					? {
+																							...prev,
+																							root: resetRatio(prev.root, splitId),
+																						}
+																					: null,
+																			)
+																		}
+																		onSwapPanes={(paneIdA, paneIdB) =>
+																			setSplitState(prev =>
+																				prev
+																					? {
+																							...prev,
+																							root: swapPanes(prev.root, paneIdA, paneIdB),
+																						}
+																					: null,
+																			)
+																		}
+																		onSplitPane={(paneId, dir) => {
+																			const activeId = store?.sessionId ?? null;
+																			const label = activeSessionLabel ?? t("settings.session2");
+																			setSplitState(prev => {
+																				if (!prev) return null;
+																				const { root, newPaneId } = splitPane(
+																					prev.root,
+																					paneId,
+																					dir,
+																					activeId,
+																					label,
+																				);
+																				return {
+																					root,
+																					focusedPaneId: newPaneId ?? prev.focusedPaneId,
+																				};
+																			});
+																		}}
+																		onClosePane={paneId =>
+																			setSplitState(prev => {
+																				if (!prev) return null;
+																				const next = closePane(prev.root, paneId);
+																				if (countLeafPanes(next) <= 1) return null;
+																				const fallbackFocus =
+																					collectLeafPanes(next)[0]?.id ?? next.id;
+																				return {
+																					root: next,
+																					focusedPaneId:
+																						prev.focusedPaneId === paneId
+																							? fallbackFocus
+																							: prev.focusedPaneId,
+																				};
+																			})
+																		}
+																		activeDropTarget={
+																			tabSplitDrag
 																				? {
-																						...prev,
-																						root: setSplitRatio(prev.root, splitId, ratio),
+																						paneId: tabSplitDrag.targetPaneId,
+																						zone: tabSplitDrag.zone,
+																						label: tabSplitDrag.label,
 																					}
-																				: null,
-																		)
-																	}
-																	onSplitPane={(paneId, dir) => {
-																		const activeId = store?.sessionId ?? null;
-																		const label = activeSessionLabel ?? t("settings.session2");
-																		setSplitState(prev => {
-																			if (!prev) return null;
-																			const { root, newPaneId } = splitPane(
-																				prev.root,
-																				paneId,
-																				dir,
-																				activeId,
-																				label,
-																			);
-																			return {
-																				root,
-																				focusedPaneId: newPaneId ?? prev.focusedPaneId,
-																			};
-																		});
-																	}}
-																	onClosePane={paneId =>
-																		setSplitState(prev => {
-																			if (!prev) return null;
-																			const next = closePane(prev.root, paneId);
-																			if (countLeafPanes(next) <= 1) return null;
-																			return {
-																				root: next,
-																				focusedPaneId:
-																					prev.focusedPaneId === paneId
-																						? next.id
-																						: prev.focusedPaneId,
-																			};
-																		})
-																	}
-																	renderPane={(leaf, ctx) => {
-																		const isPrimary = leaf.id === "primary";
-																		const title = isPrimary
-																			? (activeSessionLabel ?? t("settings.session2"))
-																			: (leaf.label ?? t("general.sideSession"));
-																		return (
-																			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-																				<SplitPaneHeader
-																					title={title}
-																					focused={ctx.focused}
-																					onSplitRight={ctx.onSplitRight}
-																					onSplitDown={ctx.onSplitDown}
-																					onClose={ctx.onClose}
-																				/>
+																				: null
+																		}
+																		renderPane={(leaf, ctx) => {
+																			const isPrimary = leaf.id === "primary";
+																			const targetSessionId = isPrimary
+																				? (store?.sessionId ?? leaf.sessionId)
+																				: leaf.sessionId;
+																			const tabRow = targetSessionId
+																				? sessionTabRows.find(r => r.id === targetSessionId)
+																				: undefined;
+																			const title = isPrimary
+																				? (activeSessionLabel ?? t("settings.session2"))
+																				: (leaf.label ?? tabRow?.label ?? t("general.sideSession"));
+																			return (
 																				<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-																					{isPrimary ? (
-																						chatSurface
-																					) : (
-																						<SideSessionView
-																							sessionId={leaf.sessionId}
-																							label={title}
-																							rpc={rpc}
-																							activeSessionId={store?.sessionId ?? null}
-																							onOpenSession={id => void openSession(id)}
-																							renderComposer={props => <Composer {...props} />}
-																						/>
-																					)}
+																					<SplitPaneHeader
+																						title={title}
+																						avatar={tabRow?.bot?.face}
+																						focused={ctx.focused}
+																						onSplitRight={ctx.onSplitRight}
+																						onSplitDown={ctx.onSplitDown}
+																						onSwap={ctx.canSwap ? ctx.onSwap : undefined}
+																						onClose={ctx.onClose}
+																					/>
+																					<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+																						{isPrimary ? (
+																							chatSurface
+																						) : (
+																							<SideSessionView
+																								sessionId={leaf.sessionId}
+																								label={title}
+																								rpc={rpc}
+																								activeSessionId={store?.sessionId ?? null}
+																								onOpenSession={id => void openSession(id)}
+																								renderComposer={props => (
+																									<Composer {...props} />
+																								)}
+																							/>
+																						)}
+																					</div>
 																				</div>
-																			</div>
-																		);
-																	}}
-																/>
-															) : (
-																chatSurface
-															)}
+																			);
+																		}}
+																	/>
+																) : (
+																	<>
+																		{chatSurface}
+																		<SplitDropOverlay
+																			active={
+																				tabSplitDrag !== null &&
+																				tabSplitDrag.targetPaneId === "primary"
+																			}
+																			zone={tabSplitDrag?.zone ?? null}
+																			label={tabSplitDrag?.label}
+																		/>
+																	</>
+																)}
+															</div>
 														</RegionBoundary>
 													</div>
 												</div>

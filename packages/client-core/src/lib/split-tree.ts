@@ -5,11 +5,24 @@
  * its box horizontally (`"row"`, side-by-side) or vertically (`"col"`, stacked)
  * with a clamped `ratio` in `[MIN_SPLIT_RATIO, MAX_SPLIT_RATIO]`.
  *
+ * Supports 4-way splitting (`left`, `right`, `top`, `bottom` as well as `"row"`/`"col"`),
+ * pane session replacement, pane swapping, ratio reset, and automatic branch
+ * collapse when closing panes.
+ *
  * Zero React/DOM dependencies so layout transitions stay unit-testable and
  * shareable across desktop/web shells.
  */
 
 export type SplitDirection = "row" | "col";
+
+/** 4-way split edge relative to a target pane. */
+export type SplitEdge = "left" | "right" | "top" | "bottom";
+
+/** Drop zone computed over a pane or viewport. */
+export type SplitDropZone = SplitEdge | "center";
+
+/** Where a newly split pane is placed relative to the target leaf. */
+export type SplitPlacement = "before" | "after";
 
 export interface SplitLeafNode {
 	readonly kind: "leaf";
@@ -29,8 +42,8 @@ export interface SplitBranchNode {
 
 export type SplitNode = SplitLeafNode | SplitBranchNode;
 
-export const MIN_SPLIT_RATIO = 0.15;
-export const MAX_SPLIT_RATIO = 0.85;
+export const MIN_SPLIT_RATIO = 0.2;
+export const MAX_SPLIT_RATIO = 0.8;
 export const DEFAULT_SPLIT_RATIO = 0.5;
 
 let nextNodeSeq = 1;
@@ -68,29 +81,54 @@ export function findLeafPane(node: SplitNode, paneId: string): SplitLeafNode | n
 	return findLeafPane(node.first, paneId) ?? findLeafPane(node.second, paneId);
 }
 
+function resolveAxisAndPlacement(
+	direction: SplitDirection | SplitEdge,
+	explicitPlacement?: SplitPlacement,
+): { readonly axis: SplitDirection; readonly placement: SplitPlacement } {
+	switch (direction) {
+		case "left":
+			return { axis: "row", placement: explicitPlacement ?? "before" };
+		case "right":
+			return { axis: "row", placement: explicitPlacement ?? "after" };
+		case "top":
+			return { axis: "col", placement: explicitPlacement ?? "before" };
+		case "bottom":
+			return { axis: "col", placement: explicitPlacement ?? "after" };
+		case "row":
+			return { axis: "row", placement: explicitPlacement ?? "after" };
+		case "col":
+			return { axis: "col", placement: explicitPlacement ?? "after" };
+	}
+}
+
 /**
- * Split `targetPaneId` into two panes arranged in `direction` (`row` = right,
- * `col` = down). Returns the original tree unchanged if the target is missing.
+ * Split `targetPaneId` into two panes in any of the 4 directions (`left`,
+ * `right`, `top`, `bottom`) or axis shorthands (`row` = right, `col` = down).
+ * Returns the original tree unchanged if the target is missing.
  */
 export function splitPane(
 	root: SplitNode,
 	targetPaneId: string,
-	direction: SplitDirection,
+	direction: SplitDirection | SplitEdge,
 	newSessionId: string | null,
 	newLabel?: string,
+	placement?: SplitPlacement,
 ): { readonly root: SplitNode; readonly newPaneId: string | null } {
+	const resolved = resolveAxisAndPlacement(direction, placement);
 	let createdId: string | null = null;
 	const walk = (node: SplitNode): SplitNode => {
 		if (node.kind === "leaf") {
 			if (node.id !== targetPaneId) return node;
-			const second = createSinglePane(newSessionId, newLabel);
-			createdId = second.id;
+			const created = createSinglePane(newSessionId, newLabel);
+			createdId = created.id;
+			const first = resolved.placement === "before" ? created : node;
+			const second = resolved.placement === "before" ? node : created;
 			return {
 				kind: "split",
 				id: makeSplitNodeId("split"),
-				direction,
+				direction: resolved.axis,
 				ratio: DEFAULT_SPLIT_RATIO,
-				first: node,
+				first,
 				second,
 			};
 		}
@@ -142,6 +180,13 @@ export function setSplitRatio(root: SplitNode, splitId: string, ratio: number): 
 }
 
 /**
+ * Reset a split branch's ratio back to `DEFAULT_SPLIT_RATIO` (0.5).
+ */
+export function resetRatio(root: SplitNode, splitId: string): SplitNode {
+	return setSplitRatio(root, splitId, DEFAULT_SPLIT_RATIO);
+}
+
+/**
  * Replace the session shown inside `targetPaneId`.
  */
 export function updatePaneSession(
@@ -163,4 +208,58 @@ export function updatePaneSession(
 	const nextSecond = updatePaneSession(root.second, targetPaneId, sessionId, label);
 	if (nextSecond !== root.second) return { ...root, second: nextSecond };
 	return root;
+}
+
+/**
+ * Move (assign) a session into an existing leaf pane.
+ */
+export function moveSessionToPane(
+	root: SplitNode,
+	targetPaneId: string,
+	sessionId: string | null,
+	label?: string,
+): SplitNode {
+	return updatePaneSession(root, targetPaneId, sessionId, label);
+}
+
+/**
+ * Swap the positions of two leaf panes in the split tree.
+ * Preserves each leaf's identity and session while trading slots.
+ */
+export function swapPanes(root: SplitNode, paneIdA: string, paneIdB: string): SplitNode {
+	if (paneIdA === paneIdB) return root;
+	const leafA = findLeafPane(root, paneIdA);
+	const leafB = findLeafPane(root, paneIdB);
+	if (!leafA || !leafB) return root;
+	const walk = (node: SplitNode): SplitNode => {
+		if (node.kind === "leaf") {
+			if (node.id === paneIdA) return leafB;
+			if (node.id === paneIdB) return leafA;
+			return node;
+		}
+		const nextFirst = walk(node.first);
+		const nextSecond = walk(node.second);
+		if (nextFirst === node.first && nextSecond === node.second) return node;
+		return { ...node, first: nextFirst, second: nextSecond };
+	};
+	return walk(root);
+}
+
+/**
+ * Find the nearest sibling leaf pane for a given leaf (used for single-click
+ * swap controls in pane headers). Returns `null` when the tree has only 1 leaf.
+ */
+export function findSiblingPaneId(root: SplitNode, paneId: string): string | null {
+	if (root.kind === "leaf") return null;
+	const contains = (node: SplitNode, id: string): boolean => findLeafPane(node, id) !== null;
+	const firstLeafId = (node: SplitNode): string => (node.kind === "leaf" ? node.id : firstLeafId(node.first));
+	const walk = (node: SplitNode): string | null => {
+		if (node.kind === "leaf") return null;
+		if (node.first.kind === "leaf" && node.first.id === paneId) return firstLeafId(node.second);
+		if (node.second.kind === "leaf" && node.second.id === paneId) return firstLeafId(node.first);
+		if (contains(node.first, paneId)) return walk(node.first);
+		if (contains(node.second, paneId)) return walk(node.second);
+		return null;
+	};
+	return walk(root);
 }

@@ -62,4 +62,22 @@ export const sessions = {
 	"session status error": "session status error",
 	"session status pending": "session status pending",
 	"session status unknown": "session status unknown",
+
+	// ── Workbench session tabs & 4-way split panes ────────────────────────────
+	"sessions.pinTab": "Pin tab",
+	"sessions.unpinTab": "Unpin tab",
+	"sessions.splitRight": "Split right",
+	"sessions.splitDown": "Split down",
+	"sessions.splitLeft": "Split left",
+	"sessions.splitUp": "Split up",
+	"sessions.closeTabsToRight": "Close tabs to the right",
+	"sessions.newSessionTab": "New session",
+	"sessions.swapPanes": "Swap panes",
+	"sessions.closePane": "Close pane",
+	"sessions.resetSplitRatio": "Double-click to reset 50/50",
+	"sessions.dropSplitLeft": "Split Left",
+	"sessions.dropSplitRight": "Split Right",
+	"sessions.dropSplitTop": "Split Up",
+	"sessions.dropSplitBottom": "Split Down",
+	"sessions.dropReplacePane": "Open Here",
 } as const satisfies Record<SessionsKey, string>;
