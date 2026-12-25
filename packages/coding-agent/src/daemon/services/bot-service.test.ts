@@ -771,7 +771,7 @@ describe("BotService duplicate", () => {
 
 		const copy = await service.duplicate({ id: "marvin" });
 		expect(copy.id).not.toBe("marvin");
-		expect(copy.name).toBe("Marvin copy");
+		expect(copy.name).toBe("Marvin 2");
 		expect(copy.preset).toBe("chat");
 		expect(copy.model).toBe("mock/one");
 		// Marks belong to the original: a copy that arrived pinned or hidden
@@ -825,14 +825,70 @@ describe("BotService duplicate", () => {
 		expect(service.list().map(bot => bot.id)).toEqual(["chief", "vault"]);
 	});
 
-	it("freshens the copy name on collision instead of failing", async () => {
+	it("freshens the copy name on collision without stacking copy suffixes", async () => {
 		const agentDir = tempAgentDir();
 		const service = new BotService(agentDir);
 		service.upsert({ id: "marvin", name: "Marvin" });
-		expect((await service.duplicate({ id: "marvin" })).name).toBe("Marvin copy");
-		expect((await service.duplicate({ id: "marvin" })).name).toBe("Marvin copy 2");
-		// A caller-supplied colliding name increments the same way.
-		expect((await service.duplicate({ id: "marvin", name: "Marvin copy" })).name).toBe("Marvin copy 3");
+		const first = await service.duplicate({ id: "marvin" });
+		expect(first.name).toBe("Marvin 2");
+		const second = await service.duplicate({ id: "marvin" });
+		expect(second.name).toBe("Marvin 3");
+		// Duplicating a copy increments cleanly instead of stacking "copy copy".
+		expect((await service.duplicate({ id: first.id })).name).toBe("Marvin 4");
+		// An explicit unused name is respected verbatim (trimmed).
+		expect((await service.duplicate({ id: "marvin", name: "  Marvin Lab  " })).name).toBe("Marvin Lab");
+		// A colliding explicit name increments cleanly without failing.
+		expect((await service.duplicate({ id: "marvin", name: "Marvin Lab" })).name).toBe("Marvin Lab 2");
+	});
+
+	it("clones bot-owned routines only when copyRoutines is explicitly enabled", async () => {
+		const agentDir = tempAgentDir();
+		const createdTasks: Array<Record<string, unknown>> = [];
+		const ownedTask = {
+			id: "cron-src-1",
+			name: "Daily digest",
+			enabled: true,
+			triggers: [{ kind: "cron", expr: "0 9 * * *" }],
+			prompt: "Summarize updates",
+			cwd: "/tmp/old",
+			botId: "marvin",
+			target: { kind: "session", sessionId: "bot:marvin" },
+			state: { lastRunAt: 12345, lastSessionId: "sess-old" },
+		};
+		const otherTask = {
+			id: "cron-other-1",
+			name: "Other bot routine",
+			enabled: true,
+			triggers: [{ kind: "cron", expr: "0 10 * * *" }],
+			prompt: "Other",
+			cwd: "/tmp/other",
+			botId: "ford",
+			target: { kind: "session", sessionId: "bot:ford" },
+			state: {},
+		};
+		const service = new BotService(agentDir, {
+			...fakeHost().deps,
+			listAllRoutines: () => [ownedTask, otherTask] as never,
+			upsertRoutine: task => {
+				createdTasks.push(task as unknown as Record<string, unknown>);
+				return task;
+			},
+		});
+		service.upsert({ id: "marvin", name: "Marvin" });
+
+		// Default: copyRoutines is false, nothing cloned.
+		await service.duplicate({ id: "marvin" });
+		expect(createdTasks.length).toBe(0);
+
+		// Explicit opt-in: only marvin's routine is cloned, rebound to the copy with fresh state.
+		const copy = await service.duplicate({ id: "marvin", copyRoutines: true });
+		expect(createdTasks.length).toBe(1);
+		const cloned = createdTasks[0]!;
+		expect(cloned.id).not.toBe("cron-src-1");
+		expect(cloned.botId).toBe(copy.id);
+		expect(cloned.target).toEqual({ kind: "session", sessionId: `bot:${copy.id}` });
+		expect(cloned.state).toEqual({ createdAt: expect.any(Number) });
+		expect(cloned.name).toBe("Daily digest");
 	});
 
 	it("falls back from a stale served model, keeps served and custom models", async () => {

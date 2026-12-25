@@ -35,6 +35,7 @@ export default class EntryAbility extends UIAbility {
 	private onAvoidAreaChange: ((options: window.AvoidAreaOptions) => void) | null = null;
 	private onKeyboardHeightChange: ((height: number) => void) | null = null;
 	private onWindowSizeChange: ((size: window.Size) => void) | null = null;
+	private onWindowStatusChange: ((status: window.WindowStatusType) => void) | null = null;
 	private onFoldStatusChange: ((status: display.FoldStatus) => void) | null = null;
 	/** Whether the background long task is currently requested. */
 	private continuousTaskActive: boolean = false;
@@ -204,9 +205,10 @@ export default class EntryAbility extends UIAbility {
 				// 2. Transparent status bar + readable system icons, matching
 				//    the page's scheme (see Index.setThemeColor).
 				this.applySystemBarStyle(win);
-				// 3. Avoid areas, window size and the fold form.
+				// 3. Avoid areas, window size, window status and the fold form.
 				this.publishInsets(win);
 				this.publishMetrics(win);
+				this.publishWindowStatus(win);
 				this.publishFoldForm();
 				this.subscribeWindowEvents(win);
 			} catch (e) {
@@ -215,9 +217,14 @@ export default class EntryAbility extends UIAbility {
 		});
 	}
 
-	/** Keep the status bar transparent and its content readable on both schemes. */
+	/** Keep the status bar transparent, window backing matched, and icons readable on both schemes. */
 	private applySystemBarStyle(win: window.Window): void {
 		const dark = windowState().themeDark;
+		try {
+			win.setWindowBackgroundColor(dark ? '#0B0E14' : '#FAF7FC');
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'windowBackgroundColor failed: %{public}s', JSON.stringify(e));
+		}
 		win.setWindowSystemBarProperties({
 			statusBarColor: '#00000000',
 			statusBarContentColor: dark ? '#E5FFFFFF' : '#FF1A1A1A',
@@ -235,15 +242,18 @@ export default class EntryAbility extends UIAbility {
 				if (this.onAvoidAreaChange) win.off('avoidAreaChange', this.onAvoidAreaChange);
 				if (this.onKeyboardHeightChange) win.off('keyboardHeightChange', this.onKeyboardHeightChange);
 				if (this.onWindowSizeChange) win.off('windowSizeChange', this.onWindowSizeChange);
+				if (this.onWindowStatusChange) win.off('windowStatusChange', this.onWindowStatusChange);
 			} catch (e) {
 				hilog.warn(DOMAIN, TAG, 'off window events failed: %{public}s', JSON.stringify(e));
 			}
 		}
 		// The fold listener is display-scoped, not window-scoped: it must be
 		// removed with the same function reference that registered it.
-		if (this.onFoldStatusChange && display.isFoldable()) {
+		if (this.onFoldStatusChange) {
 			try {
-				display.off('foldStatusChange', this.onFoldStatusChange);
+				if (display.isFoldable()) {
+					display.off('foldStatusChange', this.onFoldStatusChange);
+				}
 			} catch (e) {
 				hilog.warn(DOMAIN, TAG, 'off fold status failed: %{public}s', JSON.stringify(e));
 			}
@@ -251,6 +261,7 @@ export default class EntryAbility extends UIAbility {
 		this.onAvoidAreaChange = null;
 		this.onKeyboardHeightChange = null;
 		this.onWindowSizeChange = null;
+		this.onWindowStatusChange = null;
 		this.onFoldStatusChange = null;
 		this.win = null;
 	}
@@ -384,10 +395,20 @@ export default class EntryAbility extends UIAbility {
 		}
 	}
 
+	/** Publish the current window status (full-screen, maximized, floating, split). */
+	private publishWindowStatus(win: window.Window): void {
+		try {
+			windowState().windowStatus = win.getWindowStatus();
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'window status failed: %{public}s', JSON.stringify(e));
+		}
+	}
+
 	/**
 	 * Window events the page cannot subscribe to itself: rotation/cutout/fold
-	 * changes, the soft keyboard and window resizing. The IME height also
-	 * drives "back dismisses the keyboard first" in `Index.onBackPress()`.
+	 * changes, window mode switches, the soft keyboard and window resizing.
+	 * The IME height also drives "back dismisses the keyboard first" in
+	 * `Index.onBackPress()`.
 	 */
 	private subscribeWindowEvents(win: window.Window): void {
 		this.onAvoidAreaChange = (_options: window.AvoidAreaOptions): void => {
@@ -396,12 +417,19 @@ export default class EntryAbility extends UIAbility {
 		this.onKeyboardHeightChange = (height: number): void => {
 			windowState().imeHeightPx = height;
 		};
-		this.onWindowSizeChange = (size: window.Size): void => {
+		this.onWindowSizeChange = (_size: window.Size): void => {
 			this.publishInsets(win);
 			this.publishMetrics(win);
+			this.publishWindowStatus(win);
 			// Split screen, a free window and an unfolded foldable all arrive
 			// here; the fold form can flip without moving the avoid areas.
 			this.publishFoldForm();
+		};
+		this.onWindowStatusChange = (status: window.WindowStatusType): void => {
+			windowState().windowStatus = status;
+			this.publishInsets(win);
+			this.publishMetrics(win);
+			this.applySystemBarStyle(win);
 		};
 		try {
 			win.on('avoidAreaChange', this.onAvoidAreaChange);
@@ -410,18 +438,23 @@ export default class EntryAbility extends UIAbility {
 		} catch (e) {
 			hilog.warn(DOMAIN, TAG, 'window events failed: %{public}s', JSON.stringify(e));
 		}
-		if (display.isFoldable()) {
-			this.onFoldStatusChange = (status: display.FoldStatus): void => {
-				windowState().foldForm = foldFormOf(status);
-				this.publishFoldCrease();
-				// A hinge turning moves the avoid areas on some products.
-				this.publishInsets(win);
-			};
-			try {
+		try {
+			win.on('windowStatusChange', this.onWindowStatusChange);
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'windowStatusChange listener failed: %{public}s', JSON.stringify(e));
+		}
+		try {
+			if (display.isFoldable()) {
+				this.onFoldStatusChange = (status: display.FoldStatus): void => {
+					windowState().foldForm = foldFormOf(status);
+					this.publishFoldCrease();
+					// A hinge turning moves the avoid areas on some products.
+					this.publishInsets(win);
+				};
 				display.on('foldStatusChange', this.onFoldStatusChange);
-			} catch (e) {
-				hilog.warn(DOMAIN, TAG, 'fold listener failed: %{public}s', JSON.stringify(e));
 			}
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'fold listener failed: %{public}s', JSON.stringify(e));
 		}
 	}
 }

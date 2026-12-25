@@ -51,6 +51,12 @@ export class WindowState {	/** A deep link or launcher shortcut waiting to be co
 	@Trace themeDarkBooted: boolean = false;
 	/** Soft-keyboard height in px (0 = no IME). */
 	@Trace imeHeightPx: number = 0;
+	/**
+	 * Current `window.WindowStatusType` (0 UNDEFINED, 1 FULL_SCREEN,
+	 * 2 MAXIMIZE, 3 MINIMIZE, 4 FLOATING, 5 SPLIT_SCREEN), published by
+	 * EntryAbility at startup and on `windowStatusChange`.
+	 */
+	@Trace windowStatus: number = 0;
 }
 
 const WINDOW_STATE_KEY: string = 'musepiWindowState';

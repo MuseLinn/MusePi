@@ -107,6 +107,20 @@ export interface DesktopCapability {
  * either: a wide window is not a desktop mode, and a small free-floating window in
  * computer mode still is one.
  */
+/**
+ * Whether a `window.WindowStatusType` value indicates a desktop/freeform
+ * windowing mode.
+ *
+ * `FLOATING` (4) is a resizable floating window and `MAXIMIZE` (2) is a
+ * maximized freeform window — per the HarmonyOS WindowStatusType contract,
+ * `MAXIMIZE` only exists under freeform (PC/desktop) windowing, whereas tablet
+ * and phone full-screen use `FULL_SCREEN` (1). Comparing numbers avoids
+ * requiring the enum symbol on older SDK floors.
+ */
+export function isFreeformWindowStatus(status: number): boolean {
+	return status === 4 || status === 2;
+}
+
 export function desktopCapabilityOf(
 	deviceType: string,
 	widthVp: number,

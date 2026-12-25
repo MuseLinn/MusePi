@@ -2,5 +2,28 @@
 	"meta": {
 		"title": "MusePi bot lane",
 		"description": "The bot list in the rail’s second-tier panel, with start-chat and rename actions."
+	},
+	"duplicate": {
+		"title": "Duplicate Bot",
+		"subtitle": "Create an independent copy from “{name}”.",
+		"nameLabel": "New bot name",
+		"namePlaceholder": "e.g. {example}",
+		"nameEmpty": "Enter a name for the duplicated bot.",
+		"scopeLabel": "Copy scope",
+		"alwaysIncludedTitle": "Persona, avatar & model settings",
+		"alwaysIncludedDesc": "IDENTITY/SOUL/USER notes, avatar, preset, model, and thinking preferences.",
+		"alwaysIncludedBadge": "Always included",
+		"copyMemoryTitle": "Long-term memory",
+		"copyMemoryDesc": "Copy learned memories into the new bot’s isolated memory store.",
+		"copyKnowledgeTitle": "Knowledge & skills",
+		"copyKnowledgeDesc": "Copy notes, plans, todos, and approved bot skills.",
+		"copyRoutinesTitle": "Scheduled routines",
+		"copyRoutinesDesc": "Clone scheduled tasks rebound to the new bot.",
+		"copyRoutinesWarning": "Duplicated routines run independently on their own schedule and may trigger duplicate notifications or actions.",
+		"channelsNote": "External channel tokens and bindings stay bound to the source bot to avoid dual-bot conflicts.",
+		"confirm": "Duplicate",
+		"confirming": "Duplicating…",
+		"cancel": "Cancel",
+		"successToast": "Duplicated bot “{name}”"
 	}
 }

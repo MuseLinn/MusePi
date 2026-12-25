@@ -306,6 +306,7 @@ function stylesheetText() {
 		join(REPO_ROOT, "packages/client-core/src/components/agents/agents.css"),
 		join(CORE_STYLES, "pull-to-refresh.css"),
 		join(CORE_STYLES, "mobile-split.css"),
+		join(CORE_STYLES, "mobile-settings-split.css"),
 		join(CORE_STYLES, "mobile-onboarding.css"),
 		join(CORE_STYLES, "swipe-reply.css"),
 		join(CORE_STYLES, "bot-manage-hub.css"),

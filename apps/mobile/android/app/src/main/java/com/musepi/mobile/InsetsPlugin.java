@@ -31,31 +31,44 @@ public class InsetsPlugin extends Plugin {
 		int bottom = 0;
 		int left = 0;
 		int right = 0;
+		int ime = 0;
 		try {
-			WindowInsets insets = getActivity().getWindow().getDecorView().getRootWindowInsets();
-			if (insets != null) {
-				WindowInsetsCompat compat = WindowInsetsCompat.toWindowInsetsCompat(insets);
-				Insets bars = compat.getInsets(WindowInsetsCompat.Type.systemBars());
-				// A landscape cutout sits on the side and a foldable's hinge can
-				// push content away from either edge; status/navigation bars alone
-				// report 0 there. Max keeps the pair additive rather than letting a
-				// zero from one source erase the other.
-				Insets cutout = compat.getInsets(WindowInsetsCompat.Type.displayCutout());
-				top = bars.top;
-				bottom = bars.bottom;
-				left = Math.max(bars.left, cutout.left);
-				right = Math.max(bars.right, cutout.right);
+			android.app.Activity activity = getActivity();
+			if (activity != null && activity.getWindow() != null) {
+				WindowInsets insets = activity.getWindow().getDecorView().getRootWindowInsets();
+				if (insets != null) {
+					WindowInsetsCompat compat = WindowInsetsCompat.toWindowInsetsCompat(insets);
+					Insets bars = compat.getInsets(WindowInsetsCompat.Type.systemBars());
+					// A punch-hole or display cutout can exceed system bars on any edge
+					// (deep portrait notches on top, landscape camera cutouts on the sides).
+					Insets cutout = compat.getInsets(WindowInsetsCompat.Type.displayCutout());
+					Insets imeInsets = compat.getInsets(WindowInsetsCompat.Type.ime());
+					top = Math.max(bars.top, cutout.top);
+					bottom = Math.max(bars.bottom, cutout.bottom);
+					left = Math.max(bars.left, cutout.left);
+					right = Math.max(bars.right, cutout.right);
+					ime = Math.max(0, imeInsets.bottom);
+				}
+				float rawDensity = activity.getResources().getDisplayMetrics().density;
+				float density = rawDensity > 0f ? rawDensity : 1f;
+				ret.put("top", Math.round(top / density));
+				ret.put("bottom", Math.round(bottom / density));
+				ret.put("left", Math.round(left / density));
+				ret.put("right", Math.round(right / density));
+				ret.put("ime", Math.round(ime / density));
+			} else {
+				ret.put("top", 0);
+				ret.put("bottom", 0);
+				ret.put("left", 0);
+				ret.put("right", 0);
+				ret.put("ime", 0);
 			}
-			float density = getActivity().getResources().getDisplayMetrics().density;
-			ret.put("top", Math.round(top / density));
-			ret.put("bottom", Math.round(bottom / density));
-			ret.put("left", Math.round(left / density));
-			ret.put("right", Math.round(right / density));
 		} catch (Exception e) {
 			ret.put("top", 0);
 			ret.put("bottom", 0);
 			ret.put("left", 0);
 			ret.put("right", 0);
+			ret.put("ime", 0);
 		}
 		call.resolve(ret);
 	}

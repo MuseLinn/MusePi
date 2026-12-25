@@ -2,20 +2,32 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CONFIG_DIR_NAME } from "@musepi/pi-utils";
+import { projectSlug } from "../knowledge/store";
+import { getMemoryRoot } from "../memories/index";
+import { memoryDirectoryFor } from "../memory-backend/memory-directory";
 import {
 	botNameForListing,
 	botsDir,
+	botWorkspaceDir,
 	botWorkspaceRoot,
 	deleteBot,
+	duplicateBot,
 	listBots,
+	nextDuplicateBotName,
 	readBot,
+	readBotMcpToken,
 	readBotPersona,
+	readBotWebhookSecret,
 	resolveBotExtraWorkspaces,
 	resolveBotWorkspace,
+	rotateBotMcpToken,
+	rotateBotWebhookSecret,
 	setBotCurrentPart,
 	setBotFlags,
 	setBotPinOrder,
 	writeBot,
+	writeBotPersonaPart,
 } from "./store";
 
 function tempAgentDir(): string {
@@ -375,5 +387,117 @@ describe("bot workspace", () => {
 		expect(resolveBotExtraWorkspaces([forbidden], agentDir)).toEqual({
 			error: `${forbidden} holds MusePi agent data, so a bot cannot work there`,
 		});
+	});
+});
+
+describe("nextDuplicateBotName & duplicateBot", () => {
+	it("increments cleanly without stacking copy / 副本 / (N) / N suffixes", () => {
+		expect(nextDuplicateBotName("小紫", ["小紫"])).toBe("小紫 2");
+		expect(nextDuplicateBotName("小紫", ["小紫", "小紫 2"])).toBe("小紫 3");
+		// Picks lowest unused clean increment when there is a gap.
+		expect(nextDuplicateBotName("小紫", ["小紫", "小紫 3"])).toBe("小紫 2");
+		// Strips legacy copy / 副本 / parenthesized / numeric suffixes without stacking.
+		expect(nextDuplicateBotName("小紫 copy", ["小紫", "小紫 copy"])).toBe("小紫 2");
+		expect(nextDuplicateBotName("小紫 copy copy", ["小紫", "小紫 copy", "小紫 copy copy"])).toBe("小紫 2");
+		expect(nextDuplicateBotName("小紫 copy 2", ["小紫", "小紫 2", "小紫 copy 2"])).toBe("小紫 3");
+		expect(nextDuplicateBotName("小紫 副本", ["小紫", "小紫 副本"])).toBe("小紫 2");
+		expect(nextDuplicateBotName("小紫 副本 2", ["小紫", "小紫 2"])).toBe("小紫 3");
+		expect(nextDuplicateBotName("小紫 (2)", ["小紫", "小紫 (2)"])).toBe("小紫 2");
+		expect(nextDuplicateBotName("小紫（3）", ["小紫", "小紫 2"])).toBe("小紫 3");
+		expect(nextDuplicateBotName("小紫 2", ["小紫", "小紫 2"])).toBe("小紫 3");
+		// Case-insensitive collision detection.
+		expect(nextDuplicateBotName("Marvin", ["marvin", "MARVIN 2"])).toBe("Marvin 3");
+		// Never strips a bot whose entire name is "Copy" or "副本" to empty.
+		expect(nextDuplicateBotName("Copy", ["Copy"])).toBe("Copy 2");
+		expect(nextDuplicateBotName("副本", ["副本"])).toBe("副本 2");
+	});
+
+	it("uses smart naming when omitted, respects custom trimmed name, and defaults copy-scope flags off", () => {
+		const agentDir = tempAgentDir();
+		writeBot(
+			{
+				id: "xiaozi",
+				name: "小紫",
+				preset: "chat",
+				model: "mock/one",
+				effort: "high",
+				pinned: true,
+			},
+			agentDir,
+		);
+		writeBotPersonaPart("xiaozi", "soul", "冷静、细致", agentDir);
+		rotateBotMcpToken("xiaozi", agentDir);
+		rotateBotWebhookSecret("xiaozi", agentDir);
+
+		// Seed memory and knowledge on the source bot.
+		const sourceCwd = botWorkspaceDir("xiaozi", agentDir);
+		const sourceMemRoot = getMemoryRoot(agentDir, memoryDirectoryFor(sourceCwd, "bot:xiaozi"));
+		mkdirSync(join(sourceMemRoot, "threads"), { recursive: true });
+		writeFileSync(join(sourceMemRoot, "MEMORY.md"), "# Long-term memory\n");
+		writeFileSync(join(sourceMemRoot, "threads", "old-session.md"), "thread secret\n");
+
+		const sourceSlug = projectSlug(sourceCwd);
+		mkdirSync(join(agentDir, "notes", sourceSlug), { recursive: true });
+		writeFileSync(join(agentDir, "notes", sourceSlug, "n1.md"), "note one");
+		mkdirSync(join(agentDir, "todos"), { recursive: true });
+		writeFileSync(join(agentDir, "todos", `${sourceSlug}.json`), JSON.stringify([{ id: "t1", text: "Ship" }]));
+
+		// Default duplicate: smart name, persona/model/effort copied, memory/knowledge/secrets NOT copied.
+		const copy1 = duplicateBot("xiaozi", "xiaozi-2", undefined, agentDir);
+		expect(copy1.name).toBe("小紫 2");
+		expect(copy1.preset).toBe("chat");
+		expect(copy1.model).toBe("mock/one");
+		expect(copy1.effort).toBe("high");
+		expect(copy1.pinned).toBeUndefined();
+		expect(readBotPersona("xiaozi-2", agentDir).soul).toBe("冷静、细致");
+		expect(readBotMcpToken("xiaozi-2", agentDir)).toBeNull();
+		expect(readBotWebhookSecret("xiaozi-2", agentDir)).toBeNull();
+
+		const copy1Cwd = botWorkspaceDir("xiaozi-2", agentDir);
+		const copy1MemRoot = getMemoryRoot(agentDir, memoryDirectoryFor(copy1Cwd, "bot:xiaozi-2"));
+		expect(existsSync(join(copy1MemRoot, "MEMORY.md"))).toBe(false);
+		expect(existsSync(join(agentDir, "notes", projectSlug(copy1Cwd), "n1.md"))).toBe(false);
+
+		// Custom trimmed name via options.name.
+		const copy2 = duplicateBot("xiaozi", "xiaozi-custom", undefined, agentDir, { name: "  小紫实验版  " });
+		expect(copy2.name).toBe("小紫实验版");
+	});
+
+	it("copies memory (excluding thread notes) and knowledge/skills only when opted in", () => {
+		const agentDir = tempAgentDir();
+		writeBot({ id: "src", name: "Source" }, agentDir);
+		const sourceCwd = botWorkspaceDir("src", agentDir);
+
+		const sourceMemRoot = getMemoryRoot(agentDir, memoryDirectoryFor(sourceCwd, "bot:src"));
+		mkdirSync(join(sourceMemRoot, "threads"), { recursive: true });
+		writeFileSync(join(sourceMemRoot, "MEMORY.md"), "remembered fact");
+		writeFileSync(join(sourceMemRoot, "learned.md"), "learned lesson");
+		writeFileSync(join(sourceMemRoot, "threads", "s1.md"), "private thread note");
+
+		const sourceSlug = projectSlug(sourceCwd);
+		mkdirSync(join(agentDir, "notes", sourceSlug), { recursive: true });
+		writeFileSync(join(agentDir, "notes", sourceSlug, "note.md"), "project note");
+		mkdirSync(join(agentDir, "plans", sourceSlug), { recursive: true });
+		writeFileSync(join(agentDir, "plans", sourceSlug, "plan.md"), "project plan");
+		mkdirSync(join(agentDir, "todos"), { recursive: true });
+		writeFileSync(join(agentDir, "todos", `${sourceSlug}.json`), JSON.stringify([{ id: "1", text: "Check" }]));
+		mkdirSync(join(sourceCwd, CONFIG_DIR_NAME, "skills", "deploy"), { recursive: true });
+		writeFileSync(join(sourceCwd, CONFIG_DIR_NAME, "skills", "deploy", "SKILL.md"), "# Deploy");
+
+		duplicateBot("src", "dst", "Source 2", agentDir, { copyMemory: true, copyKnowledge: true });
+
+		const destCwd = botWorkspaceDir("dst", agentDir);
+		const destMemRoot = getMemoryRoot(agentDir, memoryDirectoryFor(destCwd, "bot:dst"));
+		expect(readFileSync(join(destMemRoot, "MEMORY.md"), "utf8")).toBe("remembered fact");
+		expect(readFileSync(join(destMemRoot, "learned.md"), "utf8")).toBe("learned lesson");
+		expect(existsSync(join(destMemRoot, "threads"))).toBe(false);
+
+		const destSlug = projectSlug(destCwd);
+		expect(readFileSync(join(agentDir, "notes", destSlug, "note.md"), "utf8")).toBe("project note");
+		expect(readFileSync(join(agentDir, "plans", destSlug, "plan.md"), "utf8")).toBe("project plan");
+		expect(JSON.parse(readFileSync(join(agentDir, "todos", `${destSlug}.json`), "utf8"))).toEqual([
+			{ id: "1", text: "Check" },
+		]);
+		expect(readFileSync(join(destCwd, CONFIG_DIR_NAME, "skills", "deploy", "SKILL.md"), "utf8")).toBe("# Deploy");
 	});
 });

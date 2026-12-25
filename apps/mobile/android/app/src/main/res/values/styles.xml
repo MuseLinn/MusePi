@@ -43,11 +43,18 @@
 
     <!-- Launch theme: the brand background and the app icon, so the pre-API-31
          window matches what the API 31+ system splash draws from the same pair
-         of attributes. postSplashScreenTheme lands on the edge-to-edge theme. -->
+         of attributes. Transparent edge-to-edge bars and matching icon polarity
+         prevent any bar flash when postSplashScreenTheme takes over. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splashBackground</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="android:windowBackground">@drawable/splash_window_background</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

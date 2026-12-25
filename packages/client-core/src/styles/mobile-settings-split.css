@@ -1,0 +1,771 @@
+/* 2-Column Master-Detail Mobile Settings & Local Linux Runtime Workbench.
+ *
+ * Uses semantic design tokens and var(--radius-*) exclusively (verified by
+ * scripts/check-radius-tokens.ts and scripts/check-css-structure.ts).
+ * Zero background rAF; all transitions honour prefers-reduced-motion and
+ * :root.gui-motion-off. */
+
+/* ── Local Linux tile colour ────────────────────────────────────────────── */
+.sh-setting-tile[data-tile="local-linux"] {
+	--tile-color: #16a34a;
+}
+
+.sh-mobile-settings-section[data-tile="local-linux"] {
+	--tile-color: #16a34a;
+}
+
+/* ── Master-Detail Split Container (>= 720px: tablet / foldable / PC) ───── */
+.ms-settings-master {
+	min-width: 0;
+}
+
+.ms-settings-master-head {
+	display: none;
+}
+
+.ms-settings-divider {
+	display: none;
+}
+
+.ms-settings-detail {
+	display: none;
+}
+
+@media (min-width: 720px) {
+	.sh-mobile-settings[data-layout="split"],
+	.sh-tab-page .sh-mobile-settings[data-layout="split"],
+	.sh-has-tabbar .sh-tab-page .sh-mobile-settings[data-layout="split"] {
+		width: 100%;
+		max-width: 1180px;
+		height: 100%;
+		margin: 0 auto;
+		padding: 0;
+		columns: auto;
+		display: grid;
+		grid-template-columns: minmax(310px, 380px) 16px minmax(0, 1fr);
+		align-items: stretch;
+		overflow: hidden;
+	}
+
+	.sh-mobile-settings[data-layout="split"] .ms-settings-master {
+		height: 100%;
+		overflow-y: auto;
+		overscroll-behavior-y: contain;
+		padding: 22px 14px calc(32px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px)) 20px;
+	}
+
+	.sh-mobile-settings[data-layout="split"] .ms-settings-master-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin: 0 0 18px 4px;
+	}
+
+	.sh-mobile-settings[data-layout="split"] .ms-settings-master-head > h1 {
+		margin: 0;
+		font-size: 26px;
+		font-weight: 700;
+		letter-spacing: -0.025em;
+		color: var(--fg);
+		line-height: 1.2;
+	}
+
+	/* Refined rounded-square semantic icon badges in the 2-column master list. */
+	.sh-mobile-settings[data-layout="split"] .sh-setting-tile {
+		width: 30px;
+		height: 30px;
+		border-radius: var(--radius-lg);
+		box-shadow: inset 0 1px 0 oklch(1 0 0 / 24%);
+	}
+
+	.sh-mobile-settings[data-layout="split"] .sh-setting-tile > svg {
+		width: 16px;
+		height: 16px;
+	}
+
+	.sh-mobile-settings[data-layout="split"] .sh-mobile-settings-section {
+		margin-bottom: 20px;
+		break-inside: avoid;
+	}
+
+	.sh-mobile-settings[data-layout="split"] .sh-mobile-setting-row {
+		transition:
+			background var(--duration-quick, 150ms) var(--ease-appear-snappy, ease),
+			border-color var(--duration-quick, 150ms) var(--ease-appear-snappy, ease),
+			color var(--duration-quick, 150ms) var(--ease-appear-snappy, ease);
+	}
+
+	.sh-mobile-settings[data-layout="split"] button.sh-mobile-setting-row:hover:not(:disabled) {
+		background: color-mix(in oklab, var(--fg) 5%, transparent);
+	}
+
+	.sh-mobile-settings[data-layout="split"] button.sh-mobile-setting-row:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+
+	/* Warm active highlight border + leading pill indicator for the selected row. */
+	.sh-mobile-settings[data-layout="split"] .sh-mobile-setting-row--active {
+		background: color-mix(in oklab, var(--accent) 15%, var(--bg-raised));
+		box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 44%, transparent);
+		border-radius: var(--radius-xl);
+	}
+
+	.sh-mobile-settings[data-layout="split"] .sh-mobile-setting-row--active::before {
+		display: none;
+	}
+
+	.sh-mobile-settings[data-layout="split"] .sh-mobile-setting-row--active::after {
+		content: "";
+		position: absolute;
+		left: 6px;
+		top: 50%;
+		width: 3px;
+		height: 22px;
+		transform: translateY(-50%);
+		border-radius: var(--radius-full);
+		background: var(--accent);
+	}
+
+	.sh-mobile-settings[data-layout="split"] .sh-mobile-setting-row--active .sh-setting-label {
+		color: var(--accent);
+	}
+
+	.sh-mobile-settings[data-layout="split"] .sh-mobile-setting-row--active .sh-mobile-setting-value {
+		color: color-mix(in oklab, var(--accent) 85%, var(--fg));
+	}
+
+	.sh-mobile-settings[data-layout="split"] .ms-settings-divider {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		height: 100%;
+	}
+
+	.sh-mobile-settings[data-layout="split"] .ms-settings-divider::before {
+		content: "";
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 50%;
+		width: 1px;
+		transform: translateX(-50%);
+		background: var(--border);
+	}
+
+	.sh-mobile-settings[data-layout="split"] .ms-settings-divider-grip {
+		position: relative;
+		z-index: 1;
+		width: 14px;
+		height: 36px;
+		border-radius: var(--radius-full);
+		border: 1px solid var(--border);
+		background: var(--bg-raised);
+		box-shadow: 0 2px 8px oklch(0 0 0 / 18%);
+	}
+
+	.sh-mobile-settings[data-layout="split"] .ms-settings-divider-grip::before {
+		content: "";
+		position: absolute;
+		inset: 10px 5px;
+		border-left: 1px solid color-mix(in oklab, var(--fg) 36%, transparent);
+		border-right: 1px solid color-mix(in oklab, var(--fg) 36%, transparent);
+	}
+
+	.sh-mobile-settings[data-layout="split"] .ms-settings-detail {
+		display: block;
+		height: 100%;
+		min-width: 0;
+		overflow-y: auto;
+		overscroll-behavior-y: contain;
+		padding: 24px 28px calc(36px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px)) 20px;
+	}
+
+	.ms-settings-detail-inner {
+		width: 100%;
+		max-width: 680px;
+		margin: 0 auto;
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+	}
+
+	.ms-settings-detail-head {
+		display: flex;
+		align-items: center;
+		min-height: 36px;
+	}
+
+	.ms-settings-detail-head > h2 {
+		margin: 0;
+		font-size: 24px;
+		font-weight: 700;
+		letter-spacing: -0.02em;
+		color: var(--fg);
+		line-height: 1.25;
+	}
+
+	.ms-settings-detail-body {
+		min-width: 0;
+	}
+
+	.ms-settings-detail-subpage {
+		padding: 0;
+	}
+}
+
+/* ── Local Linux Runtime Panel (Code Workbench) ─────────────────────────── */
+.lr-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+	min-width: 0;
+}
+
+/* Dark atmospheric hero banner card (both dark and light themes). */
+.lr-hero {
+	position: relative;
+	overflow: hidden;
+	isolation: isolate;
+	padding: 20px;
+	border-radius: var(--radius-3xl);
+	border: 1px solid color-mix(in oklab, var(--fg) 14%, transparent);
+	background:
+		radial-gradient(
+			90% 110% at 92% 18%,
+			color-mix(in oklab, var(--ok) 22%, transparent) 0%,
+			transparent 62%
+		),
+		radial-gradient(
+			80% 90% at 12% 100%,
+			color-mix(in oklab, var(--accent) 16%, transparent) 0%,
+			transparent 64%
+		),
+		linear-gradient(155deg, color-mix(in oklab, var(--bg-inset) 92%, black) 0%, var(--bg-raised) 100%);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 10%, transparent),
+		0 10px 28px oklch(0 0 0 / 26%);
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+/* Subtle decorative contour waves in the hero background (static, zero rAF). */
+.lr-hero::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	opacity: 0.45;
+	background:
+		repeating-radial-gradient(
+			circle at 104% 112%,
+			transparent 0 14px,
+			color-mix(in oklab, var(--fg) 7%, transparent) 14px 15px
+		);
+	mask-image: radial-gradient(75% 95% at 92% 76%, black 0%, transparent 72%);
+	-webkit-mask-image: radial-gradient(75% 95% at 92% 76%, black 0%, transparent 72%);
+}
+
+[data-theme="light"] .lr-hero,
+[data-color-scheme="light"] .lr-hero {
+	border-color: color-mix(in oklab, var(--fg) 14%, transparent);
+	background:
+		radial-gradient(
+			85% 105% at 92% 18%,
+			color-mix(in oklab, var(--ok) 15%, transparent) 0%,
+			transparent 62%
+		),
+		radial-gradient(
+			75% 85% at 10% 100%,
+			color-mix(in oklab, var(--accent) 14%, transparent) 0%,
+			transparent 64%
+		),
+		linear-gradient(155deg, var(--bg-raised) 0%, var(--bg-inset) 100%);
+	box-shadow:
+		inset 0 1px 0 oklch(1 0 0 / 80%),
+		0 8px 22px oklch(0 0 0 / 8%);
+}
+
+.lr-hero-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+}
+
+.lr-hero-identity {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-width: 0;
+}
+
+.lr-hero-badge {
+	flex: none;
+	width: 48px;
+	height: 48px;
+	border-radius: var(--radius-xl);
+	display: grid;
+	place-items: center;
+	color: var(--fg);
+	background:
+		linear-gradient(
+			145deg,
+			color-mix(in oklab, var(--bg-overlay) 92%, var(--fg) 8%) 0%,
+			color-mix(in oklab, var(--bg-inset) 95%, transparent) 100%
+		);
+	border: 1px solid color-mix(in oklab, var(--fg) 16%, transparent);
+	box-shadow:
+		0 6px 16px oklch(0 0 0 / 28%),
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 18%, transparent);
+}
+
+.lr-hero-copy {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.lr-hero-title {
+	margin: 0;
+	font-size: 19px;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	color: var(--fg);
+	line-height: 1.2;
+}
+
+.lr-status-line {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 20px;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--fg-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.lr-status-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: var(--radius-full);
+	background: var(--fg-faint);
+}
+
+.lr-status-dot--running {
+	background: var(--ok);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 24%, transparent);
+}
+
+.lr-status-dot--probing {
+	background: var(--warn);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--warn) 22%, transparent);
+}
+
+.lr-status-text--running {
+	color: var(--ok);
+}
+
+.lr-hero-desc {
+	margin: 0;
+	font-size: 13.5px;
+	line-height: 1.5;
+	color: var(--fg-muted);
+}
+
+.lr-refresh-btn {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 36px;
+	padding: 0 13px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border-strong);
+	background: color-mix(in oklab, var(--bg-overlay) 78%, transparent);
+	color: var(--fg);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		border-color var(--duration-quick, 150ms) ease,
+		transform 120ms ease;
+}
+
+.lr-refresh-btn:hover:not(:disabled) {
+	background: var(--bg-overlay);
+	border-color: color-mix(in oklab, var(--fg) 28%, transparent);
+}
+
+.lr-refresh-btn:active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+.lr-refresh-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.lr-refresh-btn:disabled {
+	opacity: 0.65;
+	cursor: default;
+}
+
+.lr-spin {
+	animation: lr-spin-kf 900ms linear infinite;
+}
+
+@keyframes lr-spin-kf {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+/* ── Grouped cards inside LocalRuntimePanel ─────────────────────────────── */
+.lr-section {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.lr-section-title {
+	margin: 0 0 0 4px;
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: var(--fg-muted);
+}
+
+.lr-card {
+	overflow: hidden;
+	border-radius: var(--radius-3xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 12%, transparent);
+	background: var(--gui-card-surface, var(--bg-raised));
+	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 7%, transparent);
+}
+
+.lr-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	padding: 15px 16px;
+}
+
+.lr-row--stack {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 12px;
+}
+
+.lr-row + .lr-row::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 16px;
+	right: 0;
+	height: 0.5px;
+	background: var(--border);
+}
+
+.lr-row-lead {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.lr-icon-badge {
+	flex: none;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-lg);
+	display: grid;
+	place-items: center;
+	color: #fff;
+	background: var(--lr-badge-color, var(--accent));
+	box-shadow: inset 0 1px 0 oklch(1 0 0 / 24%);
+}
+
+.lr-icon-badge[data-tone="connect"] {
+	--lr-badge-color: #16a34a;
+}
+
+.lr-icon-badge[data-tone="port"] {
+	--lr-badge-color: #0e9da8;
+}
+
+.lr-icon-badge[data-tone="command"] {
+	--lr-badge-color: #8b5cf6;
+}
+
+.lr-icon-badge[data-tone="forward"] {
+	--lr-badge-color: #3b7cf6;
+}
+
+.lr-icon-badge[data-tone="harmony"] {
+	--lr-badge-color: #6366f1;
+}
+
+.lr-icon-badge[data-tone="android"] {
+	--lr-badge-color: #e8883c;
+}
+
+.lr-row-copy {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.lr-row-title {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--fg);
+	line-height: 1.3;
+}
+
+.lr-row-desc {
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--fg-muted);
+}
+
+.lr-connect-btn {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 38px;
+	padding: 0 16px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--accent);
+	color: var(--accent-fg);
+	font: inherit;
+	font-size: 13.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		opacity var(--duration-quick, 150ms) ease,
+		transform 120ms ease;
+}
+
+.lr-connect-btn:hover:not(:disabled) {
+	background: var(--accent-hover);
+}
+
+.lr-connect-btn:active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+.lr-connect-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.lr-connect-btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.lr-connect-btn--connected {
+	background: color-mix(in oklab, var(--ok) 18%, var(--bg-overlay));
+	color: var(--ok);
+	border: 1px solid color-mix(in oklab, var(--ok) 36%, transparent);
+}
+
+/* ── Custom loopback port form ──────────────────────────────────────────── */
+.lr-port-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.lr-port-input {
+	width: 112px;
+	height: var(--control-height-field, 34px);
+	padding: 0 12px;
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--border-strong);
+	background: var(--bg-inset);
+	color: var(--fg);
+	font-family: var(--font-mono);
+	font-size: 13.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.lr-port-input:focus-visible {
+	outline: none;
+	border-color: var(--control-focus-border);
+	box-shadow: var(--control-focus-ring);
+}
+
+.lr-action-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: var(--control-height-field, 34px);
+	padding: 0 12px;
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--border-strong);
+	background: var(--bg-overlay);
+	color: var(--fg);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		border-color var(--duration-quick, 150ms) ease;
+}
+
+.lr-action-btn:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--fg) 10%, var(--bg-overlay));
+}
+
+.lr-action-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.lr-action-btn--ghost {
+	background: transparent;
+	border-color: var(--border);
+	color: var(--fg-muted);
+}
+
+.lr-port-error {
+	margin: 0;
+	min-height: 18px;
+	font-size: 12.5px;
+	color: var(--err);
+}
+
+/* ── Bootstrap command card ─────────────────────────────────────────────── */
+.lr-cmd-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.lr-cmd-box {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 12px 14px;
+	border-radius: var(--radius-xl);
+	border: 1px solid var(--border);
+	background: var(--bg-inset);
+}
+
+.lr-cmd-code {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-family: var(--font-mono);
+	font-size: 12.5px;
+	line-height: 1.55;
+	color: var(--fg);
+	word-break: break-all;
+	white-space: pre-wrap;
+	user-select: text;
+}
+
+.lr-copy-btn {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-height: 32px;
+	padding: 0 11px;
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--border-strong);
+	background: var(--bg-raised);
+	color: var(--fg);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		color var(--duration-quick, 150ms) ease,
+		border-color var(--duration-quick, 150ms) ease;
+}
+
+.lr-copy-btn:hover:not(:disabled) {
+	background: var(--bg-overlay);
+}
+
+.lr-copy-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.lr-copy-btn--copied {
+	color: var(--ok);
+	border-color: color-mix(in oklab, var(--ok) 40%, transparent);
+	background: color-mix(in oklab, var(--ok) 12%, var(--bg-raised));
+}
+
+.lr-meta-foot {
+	margin: 0 4px;
+	font-size: 12px;
+	color: var(--fg-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 520px) {
+	.lr-hero-top {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.lr-row {
+		flex-wrap: wrap;
+	}
+}
+
+/* ── Reduced motion & explicit motion-off toggle ────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+	.lr-spin {
+		animation: none;
+	}
+
+	.lr-refresh-btn,
+	.lr-connect-btn,
+	.lr-action-btn,
+	.lr-copy-btn,
+	.sh-mobile-setting-row {
+		transition: none;
+	}
+}
+
+:root.gui-motion-off .lr-spin {
+	animation: none;
+}
+
+:root.gui-motion-off .lr-refresh-btn,
+:root.gui-motion-off .lr-connect-btn,
+:root.gui-motion-off .lr-action-btn,
+:root.gui-motion-off .lr-copy-btn,
+:root.gui-motion-off .sh-mobile-setting-row {
+	transition: none;
+}

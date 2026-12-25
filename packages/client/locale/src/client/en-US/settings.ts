@@ -9364,4 +9364,58 @@ export const settings = {
 	"settings.onboardingShowcaseCaption2": "Local daemon & tabs",
 	"settings.onboardingShowcaseCaption3": "Private local voice",
 	"settings.onboardingShowcaseCaption4": "Approval-first control",
+	// ── Local Linux Runtime & Code Workbench ──
+	"settings.localLinux.navTitle": "Code Workbench",
+	"settings.localLinux.navHint": "Local Linux runtime & loopback connect",
+	"settings.localLinux.title": "Local Linux Runtime",
+	"settings.localLinux.heroDesc":
+		"Connect directly to an on-device Linux daemon over 127.0.0.1 — no manual host address or pairing key required.",
+	"settings.localLinux.statusRunning": "Running",
+	"settings.localLinux.statusRunningMeta": "Running · 127.0.0.1:{port} · {latency} ms",
+	"settings.localLinux.statusProbing": "Probing localhost…",
+	"settings.localLinux.statusOffline": "Offline",
+	"settings.localLinux.statusOfflineDetail": "No local daemon detected on loopback",
+	"settings.localLinux.navStatusRunning": "Running · :{port}",
+	"settings.localLinux.navStatusOffline": "Offline",
+	"settings.localLinux.refresh": "Refresh",
+	"settings.localLinux.refreshing": "Probing…",
+	"settings.localLinux.sectionRuntime": "Runtime & Connection",
+	"settings.localLinux.oneClickConnect": "One-click Local Connect",
+	"settings.localLinux.oneClickConnectReady":
+		"Direct loopback connection to 127.0.0.1:{port} without manual address or key",
+	"settings.localLinux.oneClickConnectOffline":
+		"Start MusePi daemon in your local Linux shell, then refresh to connect",
+	"settings.localLinux.connectAction": "Connect",
+	"settings.localLinux.connectedBadge": "Connected",
+	"settings.localLinux.connectingAction": "Connecting…",
+	"settings.localLinux.customPort": "Loopback port",
+	"settings.localLinux.customPortHint": "Default probe order: 3113, 8301, 8399",
+	"settings.localLinux.customPortPlaceholder": "3113",
+	"settings.localLinux.customPortApply": "Save",
+	"settings.localLinux.customPortReset": "Reset",
+	"settings.localLinux.customPortInvalid": "Enter a valid port between 1 and 65535",
+	"settings.localLinux.bootstrapTitle": "Quick bootstrap command",
+	"settings.localLinux.bootstrapHint": "Run inside your local Alpine or Debian container to start MusePi on 127.0.0.1",
+	"settings.localLinux.distroAlpine": "Alpine",
+	"settings.localLinux.distroDebian": "Debian / Ubuntu",
+	"settings.localLinux.copyCommand": "Copy",
+	"settings.localLinux.copiedCommand": "Copied",
+	"settings.localLinux.sectionPlatform": "Platform Guide",
+	"settings.localLinux.hostDetected": "Detected host",
+	"settings.localLinux.envHarmony": "HarmonyOS PC / Tablet",
+	"settings.localLinux.envAndroid": "Android 15/16+ Shell",
+	"settings.localLinux.envWeb": "Web / Desktop Browser",
+	"settings.localLinux.forwardHarmony":
+		"Forward container ports to 127.0.0.1 in HiShell, Termony, or uml-ohos so MusePi reaches the daemon directly.",
+	"settings.localLinux.forwardAndroid":
+		"Enable port forwarding in Android 15/16+ AVF Linux Terminal (virtio-vsock) or run directly inside Termux on 127.0.0.1.",
+	"settings.localLinux.forwardWeb":
+		"Start MusePi daemon on 127.0.0.1 in your local Linux environment, WSL, or container with port forwarding enabled.",
+	"settings.localLinux.harmonyGuideTitle": "HarmonyOS · HiShell / Termony / uml-ohos",
+	"settings.localLinux.harmonyGuideDesc":
+		"Runs an on-device Alpine Linux userspace container. Bind the daemon to 127.0.0.1 and keep loopback port forwarding enabled.",
+	"settings.localLinux.androidGuideTitle": "Android 15/16+ · AVF Linux Terminal / Termux",
+	"settings.localLinux.androidGuideDesc":
+		"Supports Debian inside Android Virtualization Framework (virtio-vsock port forward) as well as native Termux loopback sockets.",
+	"settings.localLinux.probeSummary": "Checked {count} loopback port(s)",
 } as const satisfies Record<SettingsKey, string>;

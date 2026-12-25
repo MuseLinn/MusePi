@@ -80,7 +80,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
 	 */
 	onAddForm(want: Want): formBindingData.FormBindingData {
 		const id = want.parameters?.['ohos.extra.param.key.form_identity'];
-		if (typeof id === 'string' && id !== '') {
+		if (typeof id === 'string' && id !== '' && formIds.indexOf(id) < 0) {
 			formIds.push(id);
 		}
 		hilog.info(DOMAIN, TAG, 'onAddForm: %{public}s', typeof id === 'string' ? id : 'unknown');

@@ -14,13 +14,6 @@
  * A card may not use arbitrary components. `Column` / `Row` / `Text` / `Image`
  * / `Divider` are all on the allowed list, which is what this uses.
  */
-interface CardData {
-	hostLabel: string;
-	sessionCount: string;
-	statusText: string;
-	/** `live` | `offline` — picks the dot colour. */
-	status: string;
-}
 
 /**
  * One card, one LocalStorage.

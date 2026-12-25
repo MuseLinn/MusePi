@@ -14,6 +14,7 @@ import {
 	Pencil,
 	Sparkles,
 	SunMoon,
+	Terminal,
 	Trash2,
 	Type,
 } from "lucide-react";
@@ -31,14 +32,22 @@ import {
 	removeHost,
 	renameHost,
 } from "../../lib/hosts.js";
+import {
+	DEFAULT_LOCAL_RUNTIME_PORTS,
+	LOCAL_RUNTIME_STATUS_EVENT,
+	type LocalRuntimeProbeResult,
+	readSavedLocalRuntimePort,
+} from "../../lib/local-runtime";
 import { readMobilePref, writeMobilePref } from "../../lib/mobile-prefs.js";
 import { publishFontScalePref } from "../../lib/native-prefs";
 import { ACCENT_PRESETS, type AccentPreference, useAccentPreference } from "../../lib/theme.js";
 import { VoicePanel } from "../panels/VoicePanel";
+import { LocalRuntimePanel } from "./LocalRuntimePanel";
 import { MOBILE_ONBOARDING_OPEN_EVENT, MobileOnboarding } from "./MobileOnboarding";
 import { pressableProps } from "./Pressable";
 import { Segmented } from "./Segmented";
 import { ThemeToggle } from "./ThemeToggle";
+import "../../styles/mobile-settings-split.css";
 
 const INTERFACE_FONT_SCALE_KEY = "musepi-gui-font-scale";
 type InterfaceFontScale = "13" | "15" | "17";
@@ -366,7 +375,60 @@ function SettingLabel({
 
 /** A settings sub-page id. The hub navigates; these are the destinations that
  *  used to be painted inline in the list. */
-type SettingsPage = "voice" | "storage" | "about";
+type SettingsPage = "local-linux" | "voice" | "storage" | "about";
+
+const SETTINGS_SPLIT_MIN_WIDTH_PX = 720;
+
+function readIsWideSettingsViewport(): boolean {
+	if (typeof window === "undefined") return false;
+	if (typeof window.innerWidth === "number" && window.innerWidth > 0) {
+		return window.innerWidth >= SETTINGS_SPLIT_MIN_WIDTH_PX;
+	}
+	return typeof window.matchMedia === "function"
+		? window.matchMedia(`(min-width: ${SETTINGS_SPLIT_MIN_WIDTH_PX}px)`).matches
+		: false;
+}
+
+/** Reactive 2-column breakpoint hook for tablet / foldable / HarmonyOS PC widths (`>= 720px`). */
+function useIsWideSettingsViewport(): boolean {
+	const [wide, setWide] = useState<boolean>(readIsWideSettingsViewport);
+	useEffect(() => {
+		const sync = (): void => setWide(readIsWideSettingsViewport());
+		sync();
+		window.addEventListener("resize", sync);
+		const media =
+			typeof window.matchMedia === "function"
+				? window.matchMedia(`(min-width: ${SETTINGS_SPLIT_MIN_WIDTH_PX}px)`)
+				: null;
+		media?.addEventListener?.("change", sync);
+		return () => {
+			window.removeEventListener("resize", sync);
+			media?.removeEventListener?.("change", sync);
+		};
+	}, []);
+	return wide;
+}
+
+/** Trailing readout for the Local Linux Runtime row, synchronized with live probe events. */
+function useLocalRuntimeRowLabel(): string {
+	const [status, setStatus] = useState<LocalRuntimeProbeResult | null>(null);
+	useEffect(() => {
+		const onStatus = (event: Event): void => {
+			const detail = (event as CustomEvent<LocalRuntimeProbeResult>).detail;
+			if (detail) setStatus(detail);
+		};
+		window.addEventListener(LOCAL_RUNTIME_STATUS_EVENT, onStatus);
+		return () => window.removeEventListener(LOCAL_RUNTIME_STATUS_EVENT, onStatus);
+	}, []);
+	if (status?.status === "running" && status.port !== null) {
+		return t("settings.localLinux.navStatusRunning", { port: String(status.port) });
+	}
+	if (status?.status === "unreachable") {
+		return t("settings.localLinux.navStatusOffline");
+	}
+	const port = readSavedLocalRuntimePort() ?? DEFAULT_LOCAL_RUNTIME_PORTS[0];
+	return `127.0.0.1:${port}`;
+}
 
 /** Approximate on-disk size of what the page cached, per origin. */
 async function cacheFootprint(): Promise<number> {
@@ -487,20 +549,31 @@ function SettingsNavRow({
 	icon,
 	tile,
 	label,
+	hint,
 	value,
+	active,
 	onOpen,
 }: {
 	icon: LucideIcon;
 	tile: string;
 	label: string;
+	hint?: string;
 	/** What the sub-page currently reads as — the reason to open it is usually
 	 *  to check this, so it belongs on the row. */
 	value?: string;
+	/** Highlights the currently visible destination in the 2-column split layout. */
+	active?: boolean;
 	onOpen(): void;
 }): ReactNode {
 	return (
-		<button type="button" className="sh-mobile-setting-row" onClick={onOpen} {...pressableProps()}>
-			<SettingLabel label={label} icon={icon} tile={tile} />
+		<button
+			type="button"
+			className={`sh-mobile-setting-row${active ? " sh-mobile-setting-row--active" : ""}`}
+			aria-current={active ? "page" : undefined}
+			onClick={onOpen}
+			{...pressableProps()}
+		>
+			<SettingLabel label={label} hint={hint} icon={icon} tile={tile} />
 			<span className="sh-mobile-setting-value">
 				{value !== undefined && <span className="sh-setting-row-value">{value}</span>}
 				<ChevronRight size={15} aria-hidden="true" />
@@ -839,6 +912,52 @@ function MobileAboutSettings({ link, bare }: { link: string; bare?: boolean }): 
 	);
 }
 
+/** Detail pane for the 2-column tablet / foldable / PC settings layout.
+ *  Defined above `MobileSettings` so the hub list stays pure navigation. */
+function SettingsDetailPane({
+	activePage,
+	client,
+	currentLink,
+	onConnect,
+}: {
+	activePage: SettingsPage;
+	client?: SessionClient | null;
+	currentLink: string;
+	onConnect?(link: string, name: string): void;
+}): ReactNode {
+	const title =
+		activePage === "voice"
+			? t("settings.voice")
+			: activePage === "storage"
+				? t("settings.mobile.storage")
+				: activePage === "about"
+					? t("settings.mobile.about")
+					: t("settings.localLinux.title");
+
+	return (
+		<aside className="ms-settings-detail" aria-label={title} data-detail-page={activePage}>
+			<div className="ms-settings-detail-inner">
+				<header className="ms-settings-detail-head">
+					<h2>{title}</h2>
+				</header>
+				<div className="ms-settings-detail-body">
+					{activePage === "voice" && client ? (
+						<div className="sh-settings-subpage ms-settings-detail-subpage">
+							<VoicePanel client={client} />
+						</div>
+					) : activePage === "storage" ? (
+						<MobileStorageSettings onCleared={() => {}} bare />
+					) : activePage === "about" ? (
+						<MobileAboutSettings link={currentLink} bare />
+					) : (
+						<LocalRuntimePanel currentLink={currentLink} onConnect={onConnect} bare />
+					)}
+				</div>
+			</div>
+		</aside>
+	);
+}
+
 /** Full-screen mobile settings. Controls reuse the same preferences and host
  *  store as the connect screen and desktop header. */
 export function MobileSettings({
@@ -895,141 +1014,179 @@ export function MobileSettings({
 	const voiceEngine = useVoiceEngineLabel();
 	const cacheLabel = useCacheFootprintLabel();
 	const version = useAppVersion();
+	const localRuntimeLabel = useLocalRuntimeRowLabel();
+	const isWide = useIsWideSettingsViewport();
+	const connectHandler = client && onSwitchTo ? onSwitchTo : onConnectHost;
+	const activeDetailPage: SettingsPage = page === "voice" && !client ? "local-linux" : (page ?? "local-linux");
 
-	if (page === "voice" && client) {
-		return (
-			<SettingsSubPage title={t("settings.voice")} onBack={() => setPage(null)}>
-				<VoicePanel client={client} />
-			</SettingsSubPage>
-		);
-	}
-	if (page === "storage") {
-		return (
-			<SettingsSubPage title={t("settings.mobile.storage")} onBack={() => setPage(null)}>
-				<MobileStorageSettings onCleared={() => {}} bare />
-			</SettingsSubPage>
-		);
-	}
-	if (page === "about") {
-		return (
-			<SettingsSubPage title={t("settings.mobile.about")} onBack={() => setPage(null)}>
-				<MobileAboutSettings link={currentLink} bare />
-			</SettingsSubPage>
-		);
+	if (!isWide) {
+		if (page === "voice" && client) {
+			return (
+				<SettingsSubPage title={t("settings.voice")} onBack={() => setPage(null)}>
+					<VoicePanel client={client} />
+				</SettingsSubPage>
+			);
+		}
+		if (page === "local-linux") {
+			return (
+				<SettingsSubPage title={t("settings.localLinux.title")} onBack={() => setPage(null)}>
+					<LocalRuntimePanel currentLink={currentLink} onConnect={connectHandler} bare />
+				</SettingsSubPage>
+			);
+		}
+		if (page === "storage") {
+			return (
+				<SettingsSubPage title={t("settings.mobile.storage")} onBack={() => setPage(null)}>
+					<MobileStorageSettings onCleared={() => {}} bare />
+				</SettingsSubPage>
+			);
+		}
+		if (page === "about") {
+			return (
+				<SettingsSubPage title={t("settings.mobile.about")} onBack={() => setPage(null)}>
+					<MobileAboutSettings link={currentLink} bare />
+				</SettingsSubPage>
+			);
+		}
 	}
 
 	return (
-		<div className="sh-mobile-settings" role="region" aria-label={t("settings.settings")}>
-			<section
-				className="sh-mobile-settings-section"
-				data-tile="appearance"
-				aria-labelledby="mobile-appearance-title"
-			>
-				<h3 id="mobile-appearance-title">{t("settings.appearance")}</h3>
-				<div className="sh-setting-group">
-					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-						<SettingLabel label={t("settings.theme")} icon={SunMoon} tile="theme" />
-						<ThemeToggle />
-					</div>
-					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-						<SettingLabel label={t("settings.accent")} icon={Palette} tile="accent" />
-						<AccentSwatches />
-					</div>
-					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-						<SettingLabel label={t("settings.interfaceFontSize")} icon={Type} tile="font" />
-						<InterfaceFontSizeControl />
-					</div>
-					<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-						<SettingLabel label={t("settings.language")} icon={Languages} tile="language" />
-						<MobileLanguageControl />
-					</div>
-					{isHarmonyShell() && (
+		<div
+			className="sh-mobile-settings"
+			data-layout={isWide ? "split" : "single"}
+			role="region"
+			aria-label={t("settings.settings")}
+		>
+			<div className="ms-settings-master">
+				{isWide && (
+					<header className="ms-settings-master-head">
+						<h1>{t("settings.settings")}</h1>
+					</header>
+				)}
+				<section
+					className="sh-mobile-settings-section"
+					data-tile="appearance"
+					aria-labelledby="mobile-appearance-title"
+				>
+					<h3 id="mobile-appearance-title">{t("settings.appearance")}</h3>
+					<div className="sh-setting-group">
 						<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-							<span className="sh-setting-label">
-								{t("settings.tabBarMaterial")}
-								<small className="sh-setting-hint">{t("settings.materialHint")}</small>
-							</span>
-							<TabBarMaterialControl />
+							<SettingLabel label={t("settings.theme")} icon={SunMoon} tile="theme" />
+							<ThemeToggle />
 						</div>
-					)}
-				</div>
-			</section>
+						<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
+							<SettingLabel label={t("settings.accent")} icon={Palette} tile="accent" />
+							<AccentSwatches />
+						</div>
+						<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
+							<SettingLabel label={t("settings.interfaceFontSize")} icon={Type} tile="font" />
+							<InterfaceFontSizeControl />
+						</div>
+						<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
+							<SettingLabel label={t("settings.language")} icon={Languages} tile="language" />
+							<MobileLanguageControl />
+						</div>
+						{isHarmonyShell() && (
+							<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
+								<span className="sh-setting-label">
+									{t("settings.tabBarMaterial")}
+									<small className="sh-setting-hint">{t("settings.materialHint")}</small>
+								</span>
+								<TabBarMaterialControl />
+							</div>
+						)}
+					</div>
+				</section>
 
-			{/* Saved computers are local, so this section never depends on a live
-			 * session: the moment a user needs it most is right after a failed
-			 * connect. It also replaces the header switcher on phones — one list,
-			 * one place, whether or not anything is connected. */}
-			<section className="sh-mobile-settings-section" data-tile="computers" aria-labelledby="mobile-hosts-title">
-				<h3 id="mobile-hosts-title">
-					{t("settings.manageHosts")}
-					{phase === "live" || phase === "workspace" ? (
-						<span className="sh-setting-section-note">{t("transcript.connected")}</span>
-					) : null}
-				</h3>
-				<div className="sh-setting-group">
-					<MobileComputers
-						currentLink={currentLink}
-						onConnect={client && onSwitchTo ? onSwitchTo : onConnectHost}
-						onLeave={onLeave}
-					/>
-				</div>
-			</section>
+				{/* Saved computers are local, so this section never depends on a live
+				 * session: the moment a user needs it most is right after a failed
+				 * connect. It also replaces the header switcher on phones — one list,
+				 * one place, whether or not anything is connected. */}
+				<section className="sh-mobile-settings-section" data-tile="computers" aria-labelledby="mobile-hosts-title">
+					<h3 id="mobile-hosts-title">
+						{t("settings.manageHosts")}
+						{phase === "live" || phase === "workspace" ? (
+							<span className="sh-setting-section-note">{t("transcript.connected")}</span>
+						) : null}
+					</h3>
+					<div className="sh-setting-group">
+						<MobileComputers currentLink={currentLink} onConnect={connectHandler} onLeave={onLeave} />
+					</div>
+				</section>
 
-			{/* One group, three destinations — not three groups of one row each.
-			 *
-			 * Each of these used to be its own section with its own heading, so
-			 * the list read "语音 / 语音", "存储与隐私 / 存储与隐私", "关于 / 关于":
-			 * six lines of chrome carrying three entries, and the heading said
-			 * nothing the row did not. A heading earns its place by naming a
-			 * GROUP, so they share one.
-			 *
-			 * Every row states its current value, which is the rule that makes a
-			 * hub worth having (docs/mobile-app-redesign.md §3, from dsh-go's
-			 * `settings-ia.md`): the reason to open a page is usually to check
-			 * what it says, and a row that answers that costs no navigation. */}
-			<section className="sh-mobile-settings-section" data-tile="general" aria-labelledby="mobile-general-title">
-				<h3 id="mobile-general-title">{t("settings.general")}</h3>
-				<div className="sh-setting-group">
-					{client && (
+				{/* One group for all navigation destinations so every row carries its
+				 * live readout on the right and opens in the right detail pane (>= 720px)
+				 * or as a pushed sub-page on portrait phones (< 720px). */}
+				<section className="sh-mobile-settings-section" data-tile="general" aria-labelledby="mobile-general-title">
+					<h3 id="mobile-general-title">{t("settings.general")}</h3>
+					<div className="sh-setting-group">
 						<SettingsNavRow
-							icon={AudioLines}
-							tile="voice"
-							label={t("settings.voice")}
-							value={voiceEngine}
-							onOpen={() => setPage("voice")}
+							icon={Terminal}
+							tile="local-linux"
+							label={t("settings.localLinux.navTitle")}
+							hint={t("settings.localLinux.navHint")}
+							value={localRuntimeLabel}
+							active={isWide && activeDetailPage === "local-linux"}
+							onOpen={() => setPage("local-linux")}
 						/>
-					)}
-					<SettingsNavRow
-						icon={Database}
-						tile="storage"
-						label={t("settings.mobile.storage")}
-						value={cacheLabel}
-						onOpen={() => setPage("storage")}
-					/>
-					<SettingsNavRow
-						icon={Sparkles}
-						tile="accent"
-						label={t("settings.mobile.replayOnboarding")}
-						value={t("settings.mobile.replayOnboardingAction")}
-						onOpen={() => setOnboardingOpen(true)}
-					/>
-					<SettingsNavRow
-						icon={Info}
-						tile="about"
-						label={t("settings.mobile.about")}
-						value={version !== "" ? version : undefined}
-						onOpen={() => setPage("about")}
-					/>
-				</div>
-			</section>
+						{client && (
+							<SettingsNavRow
+								icon={AudioLines}
+								tile="voice"
+								label={t("settings.voice")}
+								value={voiceEngine}
+								active={isWide && activeDetailPage === "voice"}
+								onOpen={() => setPage("voice")}
+							/>
+						)}
+						<SettingsNavRow
+							icon={Database}
+							tile="storage"
+							label={t("settings.mobile.storage")}
+							value={cacheLabel}
+							active={isWide && activeDetailPage === "storage"}
+							onOpen={() => setPage("storage")}
+						/>
+						<SettingsNavRow
+							icon={Sparkles}
+							tile="accent"
+							label={t("settings.mobile.replayOnboarding")}
+							value={t("settings.mobile.replayOnboardingAction")}
+							onOpen={() => setOnboardingOpen(true)}
+						/>
+						<SettingsNavRow
+							icon={Info}
+							tile="about"
+							label={t("settings.mobile.about")}
+							value={version !== "" ? version : undefined}
+							active={isWide && activeDetailPage === "about"}
+							onOpen={() => setPage("about")}
+						/>
+					</div>
+				</section>
 
-			<MobileNotificationSettings />
+				<MobileNotificationSettings />
 
-			{onLeave && (
-				<button type="button" className="sh-mobile-disconnect" onClick={onLeave}>
-					<LogOut size={17} aria-hidden />
-					<span>{t("settings.disconnect2")}</span>
-				</button>
+				{onLeave && (
+					<button type="button" className="sh-mobile-disconnect" onClick={onLeave}>
+						<LogOut size={17} aria-hidden />
+						<span>{t("settings.disconnect2")}</span>
+					</button>
+				)}
+			</div>
+
+			{isWide && (
+				<>
+					<div className="ms-settings-divider" aria-hidden="true">
+						<span className="ms-settings-divider-grip" />
+					</div>
+					<SettingsDetailPane
+						activePage={activeDetailPage}
+						client={client}
+						currentLink={currentLink}
+						onConnect={connectHandler}
+					/>
+				</>
 			)}
 			{onboardingOpen && <MobileOnboarding onComplete={() => setOnboardingOpen(false)} />}
 		</div>

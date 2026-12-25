@@ -46,6 +46,7 @@
  * surface that only edits `bot.json`.
  */
 
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@musepi/pi-utils";
@@ -91,6 +92,7 @@ import {
 	type BotFlags,
 	type BotIdentity,
 	botHasAvatarPhoto,
+	botWorkspaceDir,
 	deleteBot,
 	deleteBotAvatarLibraryPhoto,
 	deleteBotAvatarPhoto,
@@ -99,6 +101,7 @@ import {
 	isValidBotId,
 	listBotAvatarLibrary,
 	listBots,
+	nextDuplicateBotName,
 	parseBotAvatarPhotoDataUrl,
 	parseBotCodeMode,
 	readBot,
@@ -185,6 +188,9 @@ export interface BotServiceDeps {
 	 *  routine section (the service owns the owned-filter). Absent =
 	 *  exports carry no routines (identity-only hosts). */
 	listAllRoutines?(): readonly CronTask[];
+	/** Create/upsert a scheduled task, used when `bot.duplicate` opts into
+	 *  `copyRoutines: true`. Absent = identity-only hosts skip routine cloning. */
+	upsertRoutine?(task: CronTask): CronTask;
 	/** Full cron run history for `bot.activity.list`. */
 	listAllRoutineRuns?(): readonly CronRun[];
 	/** Every session owned by a bot (current + rolled parts + host lookup). */
@@ -1029,14 +1035,25 @@ export class BotService implements DaemonService {
 	}
 
 	/**
-	 * Copy a bot: same identity fields and persona, a new id, fresh memory.
+	 * Copy a bot: identity fields, avatar, and persona always travel; memory,
+	 * knowledge, and scheduled routines are opt-in (all default false).
 	 *
 	 * The copy does NOT inherit the workspace: a shared folder would put two
 	 * bots editing the same files, which is the contention the lane exists to
-	 * avoid. It also inherits no marks — a copy that arrived pinned or hidden
-	 * would be a bot the person did not place.
+	 * avoid. External channels stay bound to the source bot so live tokens are
+	 * never silently cloned. It also inherits no marks — a copy that arrived
+	 * pinned or hidden would be a bot the person did not place.
 	 */
-	async duplicate(params: { id?: unknown; name?: unknown } = {}): Promise<BotIdentity & { photoDropped?: boolean }> {
+	async duplicate(
+		params: {
+			id?: unknown;
+			name?: unknown;
+			copyMemory?: unknown;
+			copyKnowledge?: unknown;
+			copyRoutines?: unknown;
+			copyChannels?: unknown;
+		} = {},
+	): Promise<BotIdentity & { photoDropped?: boolean }> {
 		const botId = assertBotId("bot.duplicate", params.id);
 		const agentDir = this.#dir();
 		const source = readBot(botId, agentDir);
@@ -1053,26 +1070,57 @@ export class BotService implements DaemonService {
 				`bot.duplicate: bot ${botId} is pinned to preset "${pinnedPreset}", which is not available; refusing to copy`,
 			);
 		}
-		const requested =
-			typeof params.name === "string" && params.name.trim() ? params.name.trim() : `${source.name} copy`;
-		// A taken name increments ("… copy", "… copy 2", …) instead of failing:
-		// copying twice in a row is the normal case, not an error. The stem is
-		// capped the way the reference's freshName caps it.
-		const taken = new Set(listBots(agentDir).map(bot => bot.name.trim().toLowerCase()));
-		const stem = requested.slice(0, 34);
-		let name = stem;
-		for (let suffix = 2; taken.has(name.toLowerCase()); suffix += 1) name = `${stem} ${suffix}`;
+		const existingBots = listBots(agentDir);
+		const existingNames = existingBots.map(bot => bot.name);
+		const taken = new Set(existingNames.map(n => n.trim().toLowerCase()).filter(Boolean));
+		const explicit = typeof params.name === "string" ? params.name.trim().slice(0, 60).trim() : "";
+		const name = explicit
+			? taken.has(explicit.toLowerCase())
+				? nextDuplicateBotName(explicit, existingNames)
+				: explicit
+			: nextDuplicateBotName(source.name, existingNames);
+		const copyMemory = params.copyMemory === true;
+		const copyKnowledge = params.copyKnowledge === true;
+		const copyRoutines = params.copyRoutines === true;
+		const copyChannels = params.copyChannels === true;
 		// Mint a fresh globally unique id for the copy (sync-safe across devices,
 		// decoupled from the display name, and guaranteed not to overwrite).
-		const existingIds = listBots(agentDir).map(bot => bot.id);
+		const existingIds = existingBots.map(bot => bot.id);
 		const newId = freeBotId(name, existingIds);
 		try {
 			const copy = duplicateBot(botId, newId, name, agentDir, {
+				name,
+				copyMemory,
+				copyKnowledge,
+				copyRoutines,
+				copyChannels,
 				// The async verdict was computed above; the store re-checks it
 				// synchronously so a zero-write refusal holds even if a future
 				// caller reaches duplicateBot directly.
 				presetUsable: pinnedPreset && checkPreset ? () => true : undefined,
 			});
+			// Optionally clone bot-owned scheduled routines rebound to the copy.
+			// Default is false to avoid surprise duplicate cron runs.
+			if (copyRoutines && this.#deps.listAllRoutines && this.#deps.upsertRoutine) {
+				const copyCwd = botWorkspaceDir(copy.id, agentDir);
+				const owned = (task: CronTask): boolean => {
+					if (createSpecOf(task).botId === botId || task.botId === botId) return true;
+					const target = targetOf(task);
+					return target.kind === "session" && target.sessionId === `bot:${botId}`;
+				};
+				for (const task of this.#deps.listAllRoutines().filter(owned)) {
+					const cloned: CronTask = {
+						...task,
+						id: `cron-${randomBytes(4).toString("hex")}`,
+						botId: copy.id,
+						cwd: copyCwd,
+						target: { kind: "session", sessionId: `bot:${copy.id}` },
+						...(task.create ? { create: { ...task.create, botId: copy.id, cwd: copyCwd } } : {}),
+						state: { createdAt: Date.now() },
+					};
+					this.#deps.upsertRoutine(cloned);
+				}
+			}
 			// Inherit sidebar section membership (ds-bot parity): if the source
 			// bot sits in a custom section, place the copy beside it instead of
 			// dropping it into the ungrouped list.

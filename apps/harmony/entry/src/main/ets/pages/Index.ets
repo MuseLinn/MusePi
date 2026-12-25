@@ -6,6 +6,7 @@ import { notificationManager } from '@kit.NotificationKit';
 import { abilityAccessCtrl, bundleManager, common, ConfigurationConstant, Permissions } from '@kit.AbilityKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
+import { KeyCode } from '@kit.InputKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { liveViewManager } from '@kit.LiveViewKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
@@ -18,6 +19,7 @@ import {
 	WindowMetrics,
 	clampPaneWidth,
 	desktopCapabilityOf,
+	isFreeformWindowStatus,
 	listPaneWidthOf,
 	metricsOf,
 	parseCrease,
@@ -535,6 +537,7 @@ struct Index {
 		// after layout, so without this an unfolded foldable or a tablet paints
 		// one frame of phone chrome and then jumps to the rail.
 		this.seedWindowSize();
+		this.freeformWindow = isFreeformWindowStatus(this.window.windowStatus);
 		// No pointer seed: computer mode is a SYSTEM mode, and
 		// `desktopCapabilityOf` reports the fine pointer that mode implies. Guessing
 		// one here from the device class is what made the old derivation look
@@ -590,6 +593,7 @@ struct Index {
 		window.getLastWindow(ctx).then((win: window.Window) => {
 			this.hostWindow = win;
 			this.applySystemBarStyle(this.window.themeDark);
+			this.refreshFreeformWindow();
 		}).catch((e: BusinessError) => {
 			console.warn(`[musepi] main window unavailable: ${JSON.stringify(e)}`);
 		});
@@ -717,6 +721,18 @@ struct Index {
 		const vp = this.pxToVp(this.window.imeHeightPx);
 		this.controller.runJavaScript(`window.__harmonyKeyboard && window.__harmonyKeyboard(${vp})`)
 			.catch(() => {});
+	}
+
+	/**
+	 * Window mode changed (full-screen / maximized / floating / split-screen),
+	 * published by EntryAbility's `windowStatusChange` listener.
+	 */
+	@Monitor('window.windowStatus')
+	onWindowStatusChanged(): void {
+		const next = isFreeformWindowStatus(this.window.windowStatus);
+		if (next !== this.freeformWindow) {
+			this.freeformWindow = next;
+		}
 	}
 
 	/**
@@ -879,6 +895,11 @@ struct Index {
 	private applySystemBarStyle(dark: boolean): void {
 		const win = this.hostWindow;
 		if (!win) return;
+		try {
+			win.setWindowBackgroundColor(dark ? '#0B0E14' : '#FAF7FC');
+		} catch (e) {
+			console.warn(`[musepi] window background color failed: ${JSON.stringify(e)}`);
+		}
 		win.setWindowSystemBarProperties({
 			statusBarColor: '#00000000',
 			statusBarContentColor: dark ? '#E5FFFFFF' : '#FF1A1A1A',
@@ -1578,32 +1599,120 @@ struct Index {
 	}
 
 	/**
-	 * Whether this window is a resizable freeform window.	 *
+	 * Whether this window is in freeform/PC windowing (`FLOATING` or `MAXIMIZE`).
+	 *
 	 * The second signal for computer mode, and the one that does not depend on
 	 * `deviceType` changing when the user switches modes: in computer mode the app
-	 * runs in a freeform window (`WindowStatusType.FLOATING`), in tablet mode it is
-	 * full screen.
-	 *
-	 * `getLastWindow` is asynchronous, so this starts a read and lets the state
-	 * change re-render; every unexpected answer — the handle missing, the call
-	 * rejecting, a status the build does not define — leaves `freeformWindow`
-	 * false, which lets the device-class signal decide alone. This is a second
-	 * opinion, never the only one.
+	 * runs as a floating or maximized freeform window, while tablet mode uses
+	 * `FULL_SCREEN`. Uses `hostWindow` synchronously when cached, falling back to
+	 * `UIContext.getHostContext()` (avoiding deprecated global `getContext`).
 	 */
 	private refreshFreeformWindow(): void {
+		const cached = this.hostWindow;
+		if (cached !== null) {
+			try {
+				const next = isFreeformWindowStatus(cached.getWindowStatus());
+				if (next !== this.freeformWindow) {
+					this.freeformWindow = next;
+				}
+			} catch (e) {
+				// Window status unavailable — device class alone decides the mode.
+			}
+			return;
+		}
+		const ctx = this.getUIContext().getHostContext();
+		if (!ctx) {
+			return;
+		}
 		window
-			.getLastWindow(getContext(this))
+			.getLastWindow(ctx)
 			.then((win: window.Window) => {
-				// `FLOATING` is 4 in `WindowStatusType`; comparing the number rather
-				// than the enum member keeps this compiling on API levels that predate
-				// the enum export while reading the same platform answer.
-				const FLOATING = 4;
-				const next = win.getWindowStatus() === FLOATING;
-				if (next !== this.freeformWindow) this.freeformWindow = next;
+				this.hostWindow = win;
+				try {
+					const next = isFreeformWindowStatus(win.getWindowStatus());
+					if (next !== this.freeformWindow) {
+						this.freeformWindow = next;
+					}
+				} catch (e) {
+					// Window status unavailable — device class alone decides the mode.
+				}
 			})
 			.catch(() => {
 				// No window handle: the device class alone decides the mode.
 			});
+	}
+
+	/**
+	 * Hardware keyboard observer and desktop shortcuts for MatePad Edge / PC mode.
+	 *
+	 * Records hardware keyboard presence honestly on first key input and handles
+	 * shell-owned navigation shortcuts (`Esc` closes overlays/settings, `Ctrl+,`
+	 * toggles settings, `Ctrl+1/2/3` switches top-level destinations).
+	 */
+	private handleKeyEvent(event: KeyEvent): void {
+		if (!this.hardwareKeyboardAttached) {
+			this.hardwareKeyboardAttached = true;
+			this.pushWindowForm();
+		}
+		if (event.type !== KeyType.Down) {
+			return;
+		}
+		if (event.keyCode === KeyCode.KEYCODE_ESCAPE) {
+			if (this.whatsNewOpen) {
+				this.dismissWhatsNew();
+				event.stopPropagation();
+				return;
+			}
+			if (this.sheetVisible) {
+				this.sheetVisible = false;
+				event.stopPropagation();
+				return;
+			}
+			if (this.sessionSheetOpen) {
+				this.sessionSheetOpen = false;
+				event.stopPropagation();
+				return;
+			}
+			if (this.settingsOpen) {
+				if (!this.settingsWide() && this.settingsPage !== 'hub') {
+					animateSettingsPush(this.getUIContext(), () => {
+						this.settingsPage = 'hub';
+					});
+				} else {
+					this.settingsOpen = false;
+				}
+				event.stopPropagation();
+			}
+			return;
+		}
+		let ctrlDown = false;
+		try {
+			ctrlDown = event.getModifierKeyState ? event.getModifierKeyState(['Ctrl']) : false;
+		} catch (e) {
+			ctrlDown = false;
+		}
+		if (!ctrlDown) {
+			return;
+		}
+		if (event.keyCode === KeyCode.KEYCODE_COMMA) {
+			if (this.settingsOpen) {
+				this.settingsOpen = false;
+			} else {
+				this.activateTab(2);
+			}
+			event.stopPropagation();
+			return;
+		}
+		if (event.keyCode === KeyCode.KEYCODE_1) {
+			this.activateTab(0);
+			event.stopPropagation();
+		} else if (event.keyCode === KeyCode.KEYCODE_2) {
+			this.activateTab(1);
+			event.stopPropagation();
+		} else if (event.keyCode === KeyCode.KEYCODE_3) {
+			this.activateTab(2);
+			event.stopPropagation();
+		}
 	}
 
 	/** Rail → page: the page owns the session rows, so the rail only asks its
@@ -1654,6 +1763,7 @@ struct Index {
 		.borderRadius(12)
 		.backgroundColor(row.current ? this.accentTint(this.window.themeDark ? 0.20 : 0.16) : Color.Transparent)
 		.alignItems(HorizontalAlign.Start)
+		.hoverEffect(HoverEffect.Highlight)
 		.accessibilityText(`${row.title} ${row.meta}`)
 		.accessibilityDescription(row.current ? this.selectedLabel : '')
 	}
@@ -1917,6 +2027,7 @@ struct Index {
 			y: 0,
 		})
 		.zIndex(11)
+		.hoverEffect(HoverEffect.Highlight)
 		.accessibilityText($r('app.string.settings_pane_width'))
 		.accessibilityLevel('yes')
 		.gesture(
@@ -2337,7 +2448,13 @@ struct Index {
 	 *  the bar only reports what the user did. */
 	private composerIntent(kind: string, text: string): void {
 		const payload: ComposerIntentPayload = { type: kind, text: text };
-		this.controller.runJavaScript(`window.__musepiComposer && window.__musepiComposer(${JSON.stringify(payload)})`);
+		try {
+			this.controller
+				.runJavaScript(`window.__musepiComposer && window.__musepiComposer(${JSON.stringify(payload)})`)
+				.catch(() => {});
+		} catch (e) {
+			console.warn(`[musepi] composer intent failed: ${JSON.stringify(e)}`);
+		}
 	}
 
 	/**
@@ -2914,7 +3031,7 @@ struct Index {
 			return;
 		}
 		try {
-			const result = await scanBarcode.startScan({
+			const result = await scanBarcode.startScanForResult(context, {
 				scanTypes: [scanCore.ScanType.ALL],
 				enableMultiMode: false,
 				enableAlbum: false,
@@ -3604,6 +3721,7 @@ struct Index {
 				// needs a base of its own: the material alone paints nothing here.
 				.backgroundColor(this.chipBg())
 				.systemMaterial(this.surfaceMaterial())
+				.hoverEffect(HoverEffect.Highlight)
 				.accessibilityText($r('app.string.connect_settings_a11y'))
 				.onClick(() => {
 					this.activateTab(2);
@@ -3674,12 +3792,14 @@ struct Index {
 					}
 				}
 				.width('100%')
-				.padding({ left: 20 + this.paneShift(), right: 20, top: 4, bottom: 16 })
+				.constraintSize({ maxWidth: 560 })
+				.padding({ left: 20, right: 20, top: 4, bottom: 16 })
 			}
 			.width('100%')
 			.layoutWeight(1)
+			.padding({ left: this.paneShift() })
 			.scrollBar(BarState.Off)
-			.align(Alignment.TopStart)
+			.align(Alignment.Top)
 
 			// Skip stays pinned below the scroll so the guide's actions never
 			// squeeze it away — last resort, visually the quietest element.
@@ -3958,6 +4078,7 @@ struct Index {
 						.constraintSize({ minHeight: 62 })
 						.padding({ left: 14, right: 14, top: 6, bottom: 6 })
 						.alignItems(VerticalAlign.Center)
+						.hoverEffect(HoverEffect.Highlight)
 						.stateStyles({
 							pressed: {
 								.backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16))
@@ -4016,6 +4137,7 @@ struct Index {
 				.type(ButtonType.Normal)
 				.borderRadius(14)
 				.backgroundColor(this.tabSelectedColor())
+				.hoverEffect(HoverEffect.Highlight)
 				.stateStyles({
 					pressed: {
 						.scale({ x: 0.97, y: 0.97 })
@@ -4084,6 +4206,7 @@ struct Index {
 		.constraintSize({ minHeight: 62 })
 		.padding({ left: 14, right: 14, top: 6, bottom: 6 })
 		.alignItems(VerticalAlign.Center)
+		.hoverEffect(HoverEffect.Highlight)
 		.stateStyles({
 			pressed: {
 				.backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16))
@@ -4317,6 +4440,7 @@ struct Index {
 			? this.accentTint(this.window.themeDark ? 0.22 : 0.16) : Color.Transparent)
 		.alignItems(HorizontalAlign.Center)
 		.justifyContent(FlexAlign.Center)
+		.hoverEffect(HoverEffect.Highlight)
 		.stateStyles({
 			pressed: {
 				.backgroundColor(this.activeTab === index
@@ -4748,6 +4872,15 @@ struct Index {
 		.expandSafeArea([SafeAreaType.SYSTEM],
 			[SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
 		.backgroundColor(this.window.themeDark ? '#0B0E14' : '#FAF7FC')
+		.onHover((isHover: boolean): void => {
+			if (isHover && !this.pointerFine) {
+				this.pointerFine = true;
+				this.pushWindowForm();
+			}
+		})
+		.onKeyEvent((event: KeyEvent): void => {
+			this.handleKeyEvent(event);
+		})
 		.onAreaChange((_old: Area, area: Area) => {
 			this.applyWindowArea(area.width, area.height);
 		})

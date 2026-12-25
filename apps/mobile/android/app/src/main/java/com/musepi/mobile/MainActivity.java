@@ -5,6 +5,7 @@ import android.app.NotificationManager;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.media.AudioAttributes;
 import android.net.Uri;
@@ -14,12 +15,14 @@ import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.View;
+import android.view.Window;
 import android.webkit.WebView;
 import androidx.core.content.ContextCompat;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -79,9 +82,51 @@ public class MainActivity extends BridgeActivity {
 		if (delivered != null) setIntent(delivered);
 		super.onCreate(savedInstanceState);
 		ensureSessionChannel();
-		WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-		ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (v, insets) ->
-			WindowInsetsCompat.CONSUMED);
+		applyEdgeToEdge();
+		attachEdgeToEdgeInsets();
+	}
+
+	/**
+	 * Keep the WebView edge-to-edge without consuming window insets at the
+	 * DecorView: returning CONSUMED on the DecorView blocks system-bar, cutout,
+	 * and IME insets from reaching Capacitor's Keyboard plugin and WebView on
+	 * Android 11-16. Zeroing padding on android.R.id.content and returning the
+	 * insets intact prevents framework auto-padding while keeping IME & cutout
+	 * dispatch alive.
+	 */
+	private void attachEdgeToEdgeInsets() {
+		View content = findViewById(android.R.id.content);
+		if (content == null) return;
+		ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
+			v.setPadding(0, 0, 0, 0);
+			return insets;
+		});
+		ViewCompat.requestApplyInsets(content);
+	}
+
+	private void applyEdgeToEdge() {
+		Window window = getWindow();
+		if (window == null) return;
+		WindowCompat.setDecorFitsSystemWindows(window, false);
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+			// Prevent Android 10+ from painting a translucent contrast scrim
+			// over the transparent gesture/navigation bar in dark or light mode.
+			window.setStatusBarContrastEnforced(false);
+			window.setNavigationBarContrastEnforced(false);
+		}
+		boolean isNight = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+			== Configuration.UI_MODE_NIGHT_YES;
+		WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+		if (controller != null) {
+			controller.setAppearanceLightStatusBars(!isNight);
+			controller.setAppearanceLightNavigationBars(!isNight);
+		}
+	}
+
+	@Override
+	public void onConfigurationChanged(Configuration newConfig) {
+		super.onConfigurationChanged(newConfig);
+		applyEdgeToEdge();
 	}
 
 	@Override
@@ -299,7 +344,7 @@ public class MainActivity extends BridgeActivity {
 	public void onWindowFocusChanged(boolean hasFocus) {
 		super.onWindowFocusChanged(hasFocus);
 		if (hasFocus) {
-			WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+			applyEdgeToEdge();
 		}
 	}
 }

@@ -274,11 +274,21 @@ export struct MuseSettings {
 		if (this.wide) {
 			this.onNavigate('appearance');
 		}
+		this.paneW = Number(PrefsStore.get('settingsPaneWidth', '0')) || 0;
 		try {
 			this.version = bundleManager.getBundleInfoForSelfSync(0).versionName;
-		this.paneW = Number(PrefsStore.get('settingsPaneWidth', '0')) || 0;
 		} catch (e) {
 			hilog.warn(DOMAIN, TAG, 'version unavailable: %{public}s', JSON.stringify(e));
+		}
+	}
+
+	/** Resizing a narrow window across the 600vp tablet/PC threshold promotes
+	 *  the hub straight to the first section so the split detail pane never
+	 *  falls through to an unrelated page. */
+	@Monitor('wide')
+	onWideChanged(): void {
+		if (this.wide && this.page === 'hub') {
+			this.onNavigate('appearance');
 		}
 	}
 
@@ -400,6 +410,7 @@ export struct MuseSettings {
 			case 'appearance':
 				return '#F0574B';
 			case 'material':
+			case 'tabbar':
 				return '#E8883C';
 			case 'language':
 				return '#3B7CF6';
@@ -417,6 +428,42 @@ export struct MuseSettings {
 				return '#C2569E';
 			default:
 				return this.accentColor();
+		}
+	}
+
+	/** Locale-agnostic system vector symbol for each settings destination. */
+	private tileSymbol(target: string): Resource {
+		switch (target) {
+			case 'appearance':
+				return $r('sys.symbol.paintbrush_fill');
+			case 'material':
+			case 'tabbar':
+				return $r('sys.symbol.sun_max_fill');
+			case 'language':
+				return $r('sys.symbol.compass_circle');
+			case 'notifications':
+				return $r('sys.symbol.bell_fill');
+			case 'voice':
+				return $r('sys.symbol.mic_fill');
+			case 'computers':
+				return $r('sys.symbol.desktop');
+			case 'storage':
+				return $r('sys.symbol.archivebox');
+			case 'diagnostics':
+				return $r('sys.symbol.gauge_with_dots_needle_33percent');
+			case 'about':
+				return $r('sys.symbol.info_circle_fill');
+			default:
+				return $r('sys.symbol.gearshape_fill');
+		}
+	}
+
+	/** Safe ColorMetrics conversion for V2 segmented buttons. */
+	private colorMetric(color: ResourceColor): ColorMetrics {
+		try {
+			return ColorMetrics.resourceColor(color);
+		} catch (e) {
+			return ColorMetrics.rgba(128, 128, 128);
 		}
 	}
 
@@ -931,99 +978,45 @@ export struct MuseSettings {
 		return scaledFontSize(base, fontScaleStepOf(this.fontScale));
 	}
 
-	/** A row that opens a page: icon tile left, label + subtitle, current value
-	 *  and chevron right.
-	 *
-	 *  The tile is a filled circle in the destination's own hue (see
-	 *  `tileColor`), matching the desktop client's section language. It used to
-	 *  be a rounded square tinted from the single accent, which made every
-	 *  section the same colour and the list read as one flat block. */
-	@Builder
 	/**
-	 * A row that opens a page: icon tile left, label + subtitle, current value
-	 * and chevron right.
-	 *
-	 * The system's own list card, so press, hover and focus behave the way every
-	 * other list in the system does. The tile rides in as the card's prefix area
-	 * (`PrefixCustomBuilder`), because the built-in prefix items cover images,
-	 * icons, badges and switches but not a filled glyph disc.
-	 *
-	 * `last` is gone: HdsListItemCard separates itself from the next card.
+	 * A row that opens a section: semantic rounded-square symbol badge,
+	 * label + subtitle, current value, and trailing chevron on narrow screens.
+	 * In wide 2-column split mode (`this.wide`) the active section wears a
+	 * subtle accent-tinted rounded plate and omits the drill-in chevron.
 	 */
 	@Builder
-	/**
-	 * A row that opens a page: icon disc, label + subtitle, current value, arrow.
-	 *
-	 * The card itself is the system's, so the press, hover and focus states and
-	 * the surface are the platform's. Only the content line is drawn here, via
-	 * `textItem.customBuilder` — the documented way to put arbitrary content in
-	 * the middle band. `PrefixCustomBuilder` was tried first and does not lay
-	 * out inside the prefix area: the disc claimed a whole line above the label
-	 * no matter what size it was given.
-	 *
-	 * `last` is gone: HdsListItemCard separates itself from the next card.
-	 */
-	@Builder
-	/**
-	 * A row that opens a page: icon disc left, label + subtitle, current value,
-	 * arrow.
-	 *
-	 * Structure is the card's own: `prefixItem` carries the disc, `textItem`
-	 * carries the two text lines, `suffixItem` the arrow. Everything goes
-	 * through the slots the component provides — handing the whole line to
-	 * `textItem.customBuilder` was tried and drew the content above the card
-	 * surface instead of inside it, because that slot is laid out inside the
-	 * card's own band rather than replacing it.
-	 */
-	@Builder
-	/**
-	 * A row that opens a page: icon disc left, label + subtitle, current value,
-	 * arrow.
-	 *
-	 * `HdsListItem` with `customItemBuilder`, not `HdsListItemCard`: the card's
-	 * prefix slot does not lay out a custom child (the disc ended up on a line
-	 * above the label at every size tried), and its `customBuilder` slot draws
-	 * inside the card band rather than replacing it. `HdsListItem` takes the
-	 * whole row as a builder and still supplies the press state through
-	 * `listItemStateStyles`, which is the part that has to be the platform's.
-	 */
-	@Builder
-	navRow(tile: string, label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string) {
+	navRow(_tile: string, label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string) {
 		HdsListItem({
-			// The builder is passed as a closure, not invoked: writing
-			// `this.navRowContent(...)` hands over the render result, and the
-			// component then rendered both that result and its own call of the
-			// param — every row appeared twice.
 			customItemBuilder: () => {
-				this.navRowContent(tile, label, subtitle, value, target)
+				this.navRowContent(label, subtitle, value, target)
 			},
 		})
 	}
 
 	@Builder
-	navRowContent(tile: string, label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string) {
+	navRowContent(label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string) {
 		Row() {
 			Row() {
-				Text(tile)
-					.fontSize(this.fs(17))
-					.fontWeight(FontWeight.Bold)
-					.fontColor(Color.White)
+				SymbolGlyph(this.tileSymbol(target))
+					.fontSize(this.fs(18))
+					.fontColor([Color.White])
 			}
-			.width(40)
-			.height(40)
-			.borderRadius(20)
+			.width(36)
+			.height(36)
+			.borderRadius(10)
 			.backgroundColor(this.tileColor(target))
 			.justifyContent(FlexAlign.Center)
-			.margin({ right: 14 })
+			.alignItems(VerticalAlign.Center)
+			.margin({ right: 12 })
 
 			Column({ space: 2 }) {
 				Text(label)
-					.fontSize(this.fs(17))
-					.fontWeight(FontWeight.Medium)
-					.fontColor(this.textPrimary())
+					.fontSize(this.fs(16))
+					.fontWeight(this.wide && this.page === target ? FontWeight.Bold : FontWeight.Medium)
+					.fontColor(this.wide && this.page === target ? this.accentColor() : this.textPrimary())
 					.maxLines(1)
 				Text(subtitle)
-					.fontSize(this.fs(13))
+					.fontSize(this.fs(12))
 					.fontColor(this.textSecondary())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1033,92 +1026,34 @@ export struct MuseSettings {
 
 			if (value !== '') {
 				Text(value)
-					.fontSize(this.fs(14))
-					.fontColor(this.textSecondary())
+					.fontSize(this.fs(13))
+					.fontColor(this.wide && this.page === target ? this.accentColor() : this.textSecondary())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
-					.margin({ right: 8 })
+					.margin({ right: this.wide ? 0 : 8 })
 			}
-			Text('›')
-				.fontSize(this.fs(20))
-				.fontColor(this.textSecondary())
+			if (!this.wide) {
+				SymbolGlyph($r('sys.symbol.chevron_right'))
+					.fontSize(this.fs(16))
+					.fontColor([this.textSecondary()])
+			}
 		}
 		.width('100%')
-		.height(72)
-		.padding({ left: 16, right: 16 })
+		.height(this.wide ? 62 : 70)
+		.padding({ left: 14, right: 14 })
+		.borderRadius(this.wide ? 14 : 0)
 		.alignItems(VerticalAlign.Center)
-		.backgroundColor(this.cardBg())
+		.backgroundColor(this.wide
+			? (this.page === target ? this.tint(this.themeDark ? 0.20 : 0.14) : Color.Transparent)
+			: this.cardBg())
+		.hoverEffect(HoverEffect.Highlight)
+		.accessibilityDescription(this.wide && this.page === target ? this.selectedLabel : '')
 		.onClick(() => this.goTo(target))
 	}
 
-	@Builder
-	navContent(tile: string, label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string) {
-		Row() {
-			// The disc needs a box of its own: a bare Text with width/height
-			// reaches this band unconstrained and stretches across the row.
-			Row() {
-				Text(tile)
-					.fontSize(this.fs(17))
-					.fontWeight(FontWeight.Bold)
-					.fontColor(Color.White)
-			}
-			.width(40)
-			.height(40)
-			.borderRadius(20)
-			.backgroundColor(this.tileColor(target))
-			.justifyContent(FlexAlign.Center)
-			.margin({ right: 14 })
-
-			Column({ space: 2 }) {
-				Text(label)
-					.fontSize(this.fs(17))
-					.fontWeight(FontWeight.Medium)
-					.fontColor(this.textPrimary())
-					.maxLines(1)
-				Text(subtitle)
-					.fontSize(this.fs(13))
-					.fontColor(this.textSecondary())
-					.maxLines(1)
-					.textOverflow({ overflow: TextOverflow.Ellipsis })
-			}
-			.alignItems(HorizontalAlign.Start)
-			.layoutWeight(1)
-
-			if (value !== '') {
-				Text(value)
-					.fontSize(this.fs(14))
-					.fontColor(this.textSecondary())
-					.maxLines(1)
-					.textOverflow({ overflow: TextOverflow.Ellipsis })
-					.margin({ right: 8 })
-			}
-		}
-		.width('100%')
-		.alignItems(VerticalAlign.Center)
-	}
-
 	/**
-	 * The material row, with its value resolved INSIDE the builder.
-	 *
-	 * `navRow` takes the value as a parameter, and an ArkUI builder argument is
-	 * evaluated when the parent builds — the row then keeps that string even
-	 * after the preference changes. The slider therefore moved and its own
-	 * caption followed, while the list summary stayed on the old value until
-	 * the whole page was rebuilt.
-	 *
-	 * Reading `this.material` inside the builder body is what registers the
-	 * dependency: ArkUI re-runs the builder when a state variable it read
-	 * changes. Every other row passes a plain value and is unaffected.
-	 */
-	@Builder
-	/**
-	 * The material row, with its value resolved INSIDE the builder.
-	 *
-	 * `navRow` takes the value as a parameter, and an ArkUI builder argument is
-	 * evaluated when the parent builds — the row then keeps that string even
-	 * after the preference changes. Reading `this.material` inside the builder
-	 * body is what registers the dependency, so this row has its own builder
-	 * rather than reusing `navRow`.
+	 * The material row, with its value resolved INSIDE the builder so changes
+	 * to `@Local material` immediately re-render the summary label.
 	 */
 	@Builder
 	materialNavRow(target: string) {
@@ -1133,26 +1068,26 @@ export struct MuseSettings {
 	materialRowContent(target: string) {
 		Row() {
 			Row() {
-				Text('材')
-					.fontSize(this.fs(17))
-					.fontWeight(FontWeight.Bold)
-					.fontColor(Color.White)
+				SymbolGlyph(this.tileSymbol('material'))
+					.fontSize(this.fs(18))
+					.fontColor([Color.White])
 			}
-			.width(40)
-			.height(40)
-			.borderRadius(20)
+			.width(36)
+			.height(36)
+			.borderRadius(10)
 			.backgroundColor(this.tileColor('material'))
 			.justifyContent(FlexAlign.Center)
-			.margin({ right: 14 })
+			.alignItems(VerticalAlign.Center)
+			.margin({ right: 12 })
 
 			Column({ space: 2 }) {
 				Text($r('app.string.settings_material'))
-					.fontSize(this.fs(17))
-					.fontWeight(FontWeight.Medium)
-					.fontColor(this.textPrimary())
+					.fontSize(this.fs(16))
+					.fontWeight(this.wide && this.page === target ? FontWeight.Bold : FontWeight.Medium)
+					.fontColor(this.wide && this.page === target ? this.accentColor() : this.textPrimary())
 					.maxLines(1)
 				Text($r('app.string.settings_material_sub'))
-					.fontSize(this.fs(13))
+					.fontSize(this.fs(12))
 					.fontColor(this.textSecondary())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1161,60 +1096,27 @@ export struct MuseSettings {
 			.layoutWeight(1)
 
 			Text(this.materialLabel())
-				.fontSize(this.fs(14))
-				.fontColor(this.textSecondary())
+				.fontSize(this.fs(13))
+				.fontColor(this.wide && this.page === target ? this.accentColor() : this.textSecondary())
 				.maxLines(1)
-				.margin({ right: 8 })
-			Text('›')
-				.fontSize(this.fs(20))
-				.fontColor(this.textSecondary())
+				.margin({ right: this.wide ? 0 : 8 })
+			if (!this.wide) {
+				SymbolGlyph($r('sys.symbol.chevron_right'))
+					.fontSize(this.fs(16))
+					.fontColor([this.textSecondary()])
+			}
 		}
 		.width('100%')
-		.height(72)
-		.padding({ left: 16, right: 16 })
+		.height(this.wide ? 62 : 70)
+		.padding({ left: 14, right: 14 })
+		.borderRadius(this.wide ? 14 : 0)
 		.alignItems(VerticalAlign.Center)
-		.backgroundColor(this.cardBg())
-	}
-
-	@Builder
-	materialContent(target: string) {
-		Row() {
-			Row() {
-				Text('材')
-					.fontSize(this.fs(17))
-					.fontWeight(FontWeight.Bold)
-					.fontColor(Color.White)
-			}
-			.width(40)
-			.height(40)
-			.borderRadius(20)
-			.backgroundColor(this.tileColor('material'))
-			.justifyContent(FlexAlign.Center)
-			.margin({ right: 14 })
-
-			Column({ space: 2 }) {
-				Text($r('app.string.settings_material'))
-					.fontSize(this.fs(17))
-					.fontWeight(FontWeight.Medium)
-					.fontColor(this.textPrimary())
-					.maxLines(1)
-				Text($r('app.string.settings_material_sub'))
-					.fontSize(this.fs(13))
-					.fontColor(this.textSecondary())
-					.maxLines(1)
-					.textOverflow({ overflow: TextOverflow.Ellipsis })
-			}
-			.alignItems(HorizontalAlign.Start)
-			.layoutWeight(1)
-
-			Text(this.materialLabel())
-				.fontSize(this.fs(14))
-				.fontColor(this.textSecondary())
-				.maxLines(1)
-				.margin({ right: 8 })
-		}
-		.width('100%')
-		.alignItems(VerticalAlign.Center)
+		.backgroundColor(this.wide
+			? (this.page === target ? this.tint(this.themeDark ? 0.20 : 0.14) : Color.Transparent)
+			: this.cardBg())
+		.hoverEffect(HoverEffect.Highlight)
+		.accessibilityDescription(this.wide && this.page === target ? this.selectedLabel : '')
+		.onClick(() => this.goTo(target))
 	}
 
 	/**
@@ -1260,15 +1162,10 @@ export struct MuseSettings {
 	}
 
 
-	/** A row that destroys something. Same geometry and press feedback as the
-	 *  diagnostics row, with the label in the danger ink. */
-	@Builder
 	/**
 	 * A row that destroys something.
 	 *
 	 * Same official card as every other row, with the label in the danger ink.
-	 * A hand-built row here would be the one control on the page whose press
-	 * feedback differed from its neighbours.
 	 */
 	@Builder
 	dangerRow(label: Resource, hint: ResourceStr) {
@@ -1340,9 +1237,9 @@ export struct MuseSettings {
 					apply(next);
 				});
 			},
-			itemFontColor: ColorMetrics.resourceColor(this.textSecondary()),
-			itemSelectedFontColor: ColorMetrics.resourceColor(this.inkOn(this.accentColor())),
-			itemSelectedBackgroundColor: ColorMetrics.resourceColor(this.accentColor()),
+			itemFontColor: this.colorMetric(this.textSecondary()),
+			itemSelectedFontColor: this.colorMetric(this.inkOn(this.accentColor())),
+			itemSelectedBackgroundColor: this.colorMetric(this.accentColor()),
 			itemFontSize: LengthMetrics.vp(this.fs(13)),
 			itemSelectedFontSize: LengthMetrics.vp(this.fs(13)),
 			itemFontWeight: FontWeight.Medium,
@@ -1387,15 +1284,16 @@ export struct MuseSettings {
 						.borderRadius(15)
 						.backgroundColor(item.hex)
 					if (this.accent === item.id) {
-						Text('✓')
+						SymbolGlyph($r('sys.symbol.checkmark'))
 							.fontSize(this.fs(14))
 							.fontWeight(FontWeight.Bold)
-							.fontColor(this.inkOn(item.hex))
+							.fontColor([this.inkOn(item.hex)])
 					}
 				}
 				.width(44)
 				.height(44)
 				.borderRadius(22)
+				.hoverEffect(HoverEffect.Scale)
 				.accessibilityText(item.label)
 				.accessibilityDescription(this.accent === item.id ? this.selectedLabel : '')
 				.stateStyles({
@@ -1599,13 +1497,15 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: this.contentTop() })
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.Top)
+		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
@@ -1678,7 +1578,7 @@ export struct MuseSettings {
 	@Builder
 	sectionList() {
 		Scroll() {
-			Column({ space: 2 }) {
+			Column({ space: 4 }) {
 				this.navRow('外', $r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'),
 					this.themeValue(), 'appearance')
 				this.navRow('语', $r('app.string.settings_language'), $r('app.string.settings_language_sub'),
@@ -1698,7 +1598,7 @@ export struct MuseSettings {
 					this.formatBytes(this.cacheBytes), 'storage')
 			}
 			.width('100%')
-			.padding({ left: 8, right: 8, top: this.contentTop() })
+			.padding({ left: 10, right: 10, top: this.contentTop(), bottom: this.contentBottom() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
@@ -1718,13 +1618,15 @@ export struct MuseSettings {
 					onClick: (): void => this.copyDiagnostics(),
 				})
 			}
-			.padding({ left: 16, right: 16, top: this.contentTop() })
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.Top)
+		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
@@ -1744,19 +1646,20 @@ export struct MuseSettings {
 				.backgroundColor(this.cardBg())
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: this.contentTop() })
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.Top)
+		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
 	}
 
-	@Builder
 	@Builder
 	computersPage() {
 		Scroll() {
@@ -1838,6 +1741,7 @@ export struct MuseSettings {
 						.clip(true)
 						.backgroundColor(this.cardBg())
 						.systemMaterial(this.surfaceMaterial())
+						.hoverEffect(HoverEffect.Highlight)
 						.stateStyles({
 							pressed: {
 								.scale({ x: 0.98, y: 0.98 })
@@ -1853,13 +1757,15 @@ export struct MuseSettings {
 
 				Blank().height(this.contentBottom())
 			}
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
 			.padding({ left: 16, right: 16, top: this.contentTop() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.Top)
+		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
@@ -1885,13 +1791,15 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: this.contentTop() })
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.Top)
+		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
@@ -1958,13 +1866,15 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: this.contentTop() })
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.Top)
+		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
@@ -2058,13 +1968,15 @@ export struct MuseSettings {
 			// margins (cardPrefixMargin / cardSuffixMargin). Padding the column
 			// as well would inset the cards twice, and a cardWidth in percent is
 			// rejected — the component measures itself.
-			.padding({ top: this.contentTop() })
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ top: this.contentTop(), bottom: this.contentBottom() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.Top)
+		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
@@ -2112,13 +2024,15 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: this.contentTop() })
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.Top)
+		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
@@ -2170,13 +2084,15 @@ export struct MuseSettings {
 
 				.systemMaterial(this.surfaceMaterial())
 			}
-			.padding({ left: 16, right: 16, top: this.contentTop() })
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.Top)
+		.align(Alignment.TopStart)
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
@@ -2274,7 +2190,6 @@ export struct MuseSettings {
 						onClick: (): void => this.copyDiagnostics(),
 					})
 				}
-				.width('100%')
 				.width('100%')
 
 				Column() {
@@ -2425,6 +2340,7 @@ export struct MuseSettings {
 						}
 						.width(this.listW())
 						.height('100%')
+						.border({ width: { right: 0.5 }, color: this.hairline() })
 
 						Column() {
 							Row() {
@@ -2436,7 +2352,7 @@ export struct MuseSettings {
 							}
 							.width('100%')
 							.height(64)
-							.padding({ left: 16, right: 16 })
+							.padding({ left: 20, right: 20 })
 							.alignItems(VerticalAlign.Center)
 							this.detailBody()
 						}
@@ -2466,6 +2382,7 @@ export struct MuseSettings {
 					.alignItems(HorizontalAlign.Center)
 					.position({ x: this.listW() - 11, y: 0 })
 					.backgroundColor(Color.Transparent)
+					.hoverEffect(HoverEffect.Highlight)
 					.accessibilityText($r('app.string.settings_pane_width'))
 					.gesture(
 						GestureGroup(GestureMode.Exclusive,

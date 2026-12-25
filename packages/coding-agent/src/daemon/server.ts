@@ -987,6 +987,7 @@ export class DaemonServer {
 					else await agent.prompt(text, { synthetic: true });
 				},
 				listAllRoutines: () => this.#services.get<ScheduleService>("schedule").list().tasks,
+				upsertRoutine: task => this.#services.get<ScheduleService>("schedule").upsert({ task }).task,
 				listAllRoutineRuns: () => this.#services.get<ScheduleService>("schedule").allRuns(),
 				botSessionIds: botId => {
 					const ids = new Set<string>();
@@ -9169,7 +9170,16 @@ export class DaemonServer {
 					.grantRevoke((params ?? {}) as { id?: unknown; kind?: unknown; dir?: unknown });
 			}
 			case "bot.duplicate": {
-				return this.#services.get<BotService>("bots").duplicate((params ?? {}) as { id?: unknown; name?: unknown });
+				return this.#services.get<BotService>("bots").duplicate(
+					(params ?? {}) as {
+						id?: unknown;
+						name?: unknown;
+						copyMemory?: unknown;
+						copyKnowledge?: unknown;
+						copyRoutines?: unknown;
+						copyChannels?: unknown;
+					},
+				);
 			}
 			case "bot.persona": {
 				return this.#services.get<BotService>("bots").persona((params ?? {}) as { id?: unknown });

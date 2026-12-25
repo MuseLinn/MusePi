@@ -2,5 +2,28 @@
 	"meta": {
 		"title": "MusePi bot 左栏",
 		"description": "rail 二级左栏里的 bot 列表与开始对话、重命名动作。"
+	},
+	"duplicate": {
+		"title": "复制 Bot",
+		"subtitle": "基于「{name}」创建一个独立副本。",
+		"nameLabel": "新 Bot 名称",
+		"namePlaceholder": "例如：{example}",
+		"nameEmpty": "请输入新 Bot 的名称。",
+		"scopeLabel": "复制范围",
+		"alwaysIncludedTitle": "人格、头像与模型配置",
+		"alwaysIncludedDesc": "包含 IDENTITY/SOUL/USER 人格设定、头像、预设、模型与思考强度偏好。",
+		"alwaysIncludedBadge": "默认包含",
+		"copyMemoryTitle": "长期记忆",
+		"copyMemoryDesc": "将长期记忆复制到新 Bot 的独立记忆空间。",
+		"copyKnowledgeTitle": "知识库与技能",
+		"copyKnowledgeDesc": "复制笔记、计划、待办及已批准的 Bot 技能。",
+		"copyRoutinesTitle": "定时任务",
+		"copyRoutinesDesc": "克隆并重新绑定到新 Bot 的定时例行任务。",
+		"copyRoutinesWarning": "复制后的定时任务将独立运行，可能产生重复通知或重复执行。",
+		"channelsNote": "外部渠道令牌与绑定保留在源 Bot 上，不会随副本克隆，以避免双 Bot 冲突。",
+		"confirm": "创建副本",
+		"confirming": "正在复制…",
+		"cancel": "取消",
+		"successToast": "已复制 Bot「{name}」"
 	}
 }

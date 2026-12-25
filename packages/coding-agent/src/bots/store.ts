@@ -9,6 +9,7 @@
  */
 import { randomBytes } from "node:crypto";
 import {
+	copyFileSync,
 	type Dirent,
 	existsSync,
 	mkdirSync,
@@ -19,14 +20,23 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { extname, isAbsolute, join, resolve } from "node:path";
+import { dirname, extname, isAbsolute, join, resolve } from "node:path";
 import {
 	type GeneratedProvider,
 	getBundledModels,
 	getBundledModelsDevCapabilities,
 	getBundledProviders,
 } from "@musepi/pi-catalog/models";
-import { getAgentDir, isEisdir, isEnoent, isEnotdir, pathIsWithin, removeSyncWithRetries } from "@musepi/pi-utils";
+import {
+	CONFIG_DIR_NAME,
+	getAgentDir,
+	getMemoriesDir,
+	isEisdir,
+	isEnoent,
+	isEnotdir,
+	pathIsWithin,
+	removeSyncWithRetries,
+} from "@musepi/pi-utils";
 import {
 	BOT_CODE_MODES,
 	BOT_COMPUTER_LEVELS,
@@ -39,6 +49,8 @@ import {
 	type BotIdentity,
 	type BotPermission,
 } from "@musepi/pi-wire";
+import { projectSlug } from "../knowledge/store";
+import { memoryDirectoryFor } from "../memory-backend/memory-directory";
 import { isLegalBotFaceColor, isLegalBotMaterial } from "./look";
 
 export {
@@ -772,12 +784,100 @@ function botModelStillServed(model: string | undefined): boolean {
 	return getBundledModelsDevCapabilities().has(id);
 }
 
+const DUPLICATE_NAME_SUFFIX_RE = /(?:\s+(?:copy|副本)(?:\s+\d+)?|\s*[（(]\s*(?:copy|副本|\d+)\s*[)）]|\s+\d+)$/i;
+
+function stripDuplicateBotNameSuffix(sourceName: string): string {
+	let stem = sourceName.trim();
+	for (;;) {
+		const next = stem.replace(DUPLICATE_NAME_SUFFIX_RE, "").trim();
+		if (!next || next === stem) break;
+		stem = next;
+	}
+	return stem || "Bot";
+}
+
+/**
+ * Derive a clean, deduplicated display name for a duplicated bot.
+ *
+ * Strips trailing ` copy`, ` 副本`, `(N)` / `（N）`, or ` N` copy suffixes
+ * iteratively so duplicating a copy never stacks `小紫 copy copy`, then picks
+ * the lowest unused integer increment (`小紫 2`, `小紫 3`, …).
+ */
+export function nextDuplicateBotName(sourceName: string, existingNames: readonly string[]): string {
+	const stem = stripDuplicateBotNameSuffix(sourceName).slice(0, 52).trimEnd() || "Bot";
+	const taken = new Set(existingNames.map(name => name.trim().toLowerCase()).filter(Boolean));
+	for (let n = 2; ; n += 1) {
+		const candidate = `${stem} ${n}`;
+		if (!taken.has(candidate.toLowerCase())) return candidate;
+	}
+}
+
+function encodeMemoryProjectPath(cwd: string): string {
+	return `--${cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
+}
+
+function botMemoryRootDir(botId: string, botCwd: string, agentDir: string): string {
+	return join(getMemoriesDir(agentDir), encodeMemoryProjectPath(memoryDirectoryFor(botCwd, `bot:${botId}`)));
+}
+
+function copyDirectoryTree(srcDir: string, destDir: string, skipTopNames?: ReadonlySet<string>): void {
+	let entries: Dirent[];
+	try {
+		entries = readdirSync(srcDir, { withFileTypes: true });
+	} catch (err) {
+		if (isEnoent(err) || isEnotdir(err)) return;
+		throw err;
+	}
+	if (entries.length === 0) return;
+	mkdirSync(destDir, { recursive: true });
+	for (const entry of entries) {
+		if (skipTopNames?.has(entry.name)) continue;
+		const srcPath = join(srcDir, entry.name);
+		const destPath = join(destDir, entry.name);
+		if (entry.isDirectory()) {
+			copyDirectoryTree(srcPath, destPath);
+		} else if (entry.isFile()) {
+			copyFileSync(srcPath, destPath);
+		}
+	}
+}
+
+function copyBotMemoryStore(sourceId: string, sourceCwd: string, newId: string, agentDir: string): void {
+	const srcRoot = botMemoryRootDir(sourceId, sourceCwd, agentDir);
+	const destRoot = botMemoryRootDir(newId, botWorkspaceDir(newId, agentDir), agentDir);
+	if (srcRoot === destRoot) return;
+	// Exclude `threads/` (per-session conversation notes of the source bot).
+	copyDirectoryTree(srcRoot, destRoot, new Set(["threads"]));
+}
+
+function copyBotKnowledgeStore(sourceCwd: string, newId: string, agentDir: string): void {
+	const destCwd = botWorkspaceDir(newId, agentDir);
+	const srcSlug = projectSlug(sourceCwd);
+	const destSlug = projectSlug(destCwd);
+	if (srcSlug !== destSlug) {
+		copyDirectoryTree(join(agentDir, "notes", srcSlug), join(agentDir, "notes", destSlug));
+		copyDirectoryTree(join(agentDir, "plans", srcSlug), join(agentDir, "plans", destSlug));
+		const srcTodos = join(agentDir, "todos", `${srcSlug}.json`);
+		if (existsSync(srcTodos)) {
+			const destTodos = join(agentDir, "todos", `${destSlug}.json`);
+			mkdirSync(dirname(destTodos), { recursive: true });
+			copyFileSync(srcTodos, destTodos);
+		}
+	}
+	const srcSkills = join(sourceCwd, CONFIG_DIR_NAME, "skills");
+	const destSkills = join(destCwd, CONFIG_DIR_NAME, "skills");
+	if (srcSkills !== destSkills && existsSync(srcSkills)) {
+		copyDirectoryTree(srcSkills, destSkills);
+	}
+}
+
 /**
  * 复制一个 bot：身份字段与三份人格说明照抄，换一个 id。
  *
- * 不复制的是**记忆与工作目录**：记忆是这次对话的产物，副本应当从干净状态
- * 开始（参考实现的说法是 “fresh memory”）；工作目录若指向用户自己的项目，
- * 两个 bot 同时改同一个目录正是要避免的事，所以副本回到自己的默认目录。
+ * 默认只复制身份配置（人格、头像、模型/预设/思考强度偏好），不复制工作目录、
+ * 记忆、知识库、定时任务与外部渠道绑定；显式传入 {@link DuplicateBotOptions}
+ * 时按需复制记忆或知识库（定时任务由 daemon 服务层克隆，外部渠道始终保留在
+ * 源 bot 上以避免双 bot 令牌冲突）。
  *
  * 私密 bot 拒绝复制（参考实现同一口径）：隐私是这个身份的立场，复制成一个
  * 公开副本等于未经同意把它介绍给了所有人。preset：源 bot 显式 pin 了 preset
@@ -788,10 +888,17 @@ function botModelStillServed(model: string | undefined): boolean {
  * 三份人格在同一个调用里写完，因为「有身份、没人格」的中间态一旦被别的窗口
  * 读到，就是一个刚建好就失忆的 bot。
  */
-/** Optional hard-checks for {@link duplicateBot}, injected by the service
- *  layer (the store stays a pure file layer and never imports daemon
- *  enumeration). */
-interface DuplicateBotOptions {
+export interface DuplicateBotOptions {
+	/** Explicit display name override (trimmed); falls back to smart naming when omitted/blank. */
+	name?: string;
+	/** Copy the source bot's long-term memory store into the copy's isolated scope. Default: false. */
+	copyMemory?: boolean;
+	/** Copy the source bot's notes, plans, todos, and approved skills. Default: false. */
+	copyKnowledge?: boolean;
+	/** Copy the source bot's scheduled routines (handled by daemon BotService). Default: false. */
+	copyRoutines?: boolean;
+	/** Reserved external-channel scope flag; defaults to false (channels stay bound to source). */
+	copyChannels?: boolean;
 	/** Whether the source's pinned preset is in the authoritative usable
 	 *  set. Absent = no check (current default). */
 	presetUsable?: (presetId: string) => boolean;
@@ -800,7 +907,7 @@ interface DuplicateBotOptions {
 export function duplicateBot(
 	sourceId: string,
 	newId: string,
-	newName: string,
+	newName?: string,
 	agentDir: string = getAgentDir(),
 	options: DuplicateBotOptions = {},
 ): BotIdentity & { photoDropped?: boolean } {
@@ -819,10 +926,20 @@ export function duplicateBot(
 	}
 	if (!isValidBotId(newId)) throw new Error(invalidBotIdMessage(newId));
 	if (readBot(newId, agentDir)) throw new Error(`bot "${newId}" already exists`);
+	const explicitName =
+		(typeof options.name === "string" && options.name.trim()) ||
+		(typeof newName === "string" && newName.trim()) ||
+		"";
+	const resolvedName =
+		explicitName ||
+		nextDuplicateBotName(
+			source.name,
+			listBots(agentDir).map(bot => bot.name),
+		);
 	const copy: BotIdentity = {
 		...(source as BotIdentity),
 		id: newId,
-		name: newName,
+		name: resolvedName,
 		// Identity flags belong to the original: a copy is not the main bot, not
 		// pinned, and not hidden — it just appeared, so it must be findable.
 		pinned: undefined,
@@ -861,6 +978,13 @@ export function duplicateBot(
 	for (const part of ["identity", "soul", "user"] as const) {
 		const text = persona[part];
 		if (text) writeBotPersonaPart(newId, part, text, agentDir);
+	}
+	const sourceCwd = source.workspace?.trim() || botWorkspaceDir(sourceId, agentDir);
+	if (options.copyMemory === true) {
+		copyBotMemoryStore(sourceId, sourceCwd, newId, agentDir);
+	}
+	if (options.copyKnowledge === true) {
+		copyBotKnowledgeStore(sourceCwd, newId, agentDir);
 	}
 	// The photo asset travels with the copy when it can. A failed copy must
 	// not leave the `photo` token pointing at a missing file: drop the token

@@ -267,6 +267,7 @@ describe("bot-lane plugin", () => {
 				"panel.tsx",
 				"settings.tsx",
 				"BotLaneFirstRun.tsx",
+				"DuplicateBotDialog.tsx",
 				"room-settings.tsx",
 				"routines.tsx",
 				"create-room.tsx",
@@ -277,6 +278,10 @@ describe("bot-lane plugin", () => {
 				"package.json",
 			]) {
 				await fs.copyFileSync(path.join(PLUGIN_DIR, file), path.join(pluginRoot, file));
+			}
+			await fs.mkdirSync(path.join(pluginRoot, "locale"), { recursive: true });
+			for (const file of ["en-US.json", "zh-CN.json"]) {
+				await fs.copyFileSync(path.join(PLUGIN_DIR, "locale", file), path.join(pluginRoot, "locale", file));
 			}
 			const { manifestPath } = await buildPlugins({
 				pluginsDir: path.join(root, "plugins"),
@@ -1007,6 +1012,11 @@ describe("duplicating a bot", () => {
 		};
 		const container = await mount(<BotLanePanel rpc={rpc as never} />);
 		await chooseMenuAction(container, "marvin", "menu-duplicate");
+		await flush(6);
+		// Clicking menu-duplicate opens the confirmation dialog first; confirm it.
+		const confirmBtn = document.querySelector<HTMLButtonElement>("[data-duplicate-submit='true']");
+		expect(confirmBtn !== null).toBe(true);
+		await click(confirmBtn!);
 		await flush(8);
 
 		const duplicateAt = calls.findIndex(call => call.method === "bot.duplicate");

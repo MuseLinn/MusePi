@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { SearchField, t } from "@musepi/client-core";
+import { SearchField, t, useLocale } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { type BotFace, botFace } from "@musepi/client-core/src/lib/bot-face";
@@ -45,6 +45,7 @@ interface SlotProps {
 import { withViewTransition } from "@musepi/client-core/src/lib/view-transition";
 import { HeightMorph, type MenuPoint, useFloatingMenu } from "@musepi/client-ui-primitives";
 import { CreateRoomDialog } from "./create-room";
+import { type DuplicateBotConfirmInput, DuplicateBotDialog, duplicateCopy } from "./DuplicateBotDialog";
 import { hideBot, pinBot, setBotPinOrder, setMainBot } from "./flags";
 import { ReplaceMainDialog } from "./replace-main";
 import { hideRoom, pinRoom } from "./room-flags";
@@ -462,15 +463,30 @@ export function suggestBotName(existing: readonly Pick<BotRow, "name">[]): strin
 	for (let n = 2; ; n += 1) if (!taken.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
 }
 
+export interface DuplicateBotParams {
+	name?: string;
+	copyMemory?: boolean;
+	copyKnowledge?: boolean;
+	copyRoutines?: boolean;
+	copyChannels?: boolean;
+}
+
 /**
- * Copy a bot: same identity and persona, a new id, fresh memory.
+ * Copy a bot: same identity and persona, a new id, and opt-in copy scope.
  *
  * The daemon derives the id and refuses to overwrite, so this sends only the
- * source and a name — a client-side id would be a second place that knows the
- * store's grammar.
+ * source id and optional name/scope flags — a client-side id would be a second
+ * place that knows the store's grammar.
  */
-export async function duplicateBot(rpc: BotRpc, botId: string): Promise<BotIdentity> {
-	return rpc.request<BotIdentity>("bot.duplicate", { id: botId });
+export async function duplicateBot(rpc: BotRpc, botId: string, options?: DuplicateBotParams): Promise<BotIdentity> {
+	return rpc.request<BotIdentity>("bot.duplicate", {
+		id: botId,
+		...(options?.name !== undefined ? { name: options.name } : {}),
+		...(options?.copyMemory !== undefined ? { copyMemory: options.copyMemory } : {}),
+		...(options?.copyKnowledge !== undefined ? { copyKnowledge: options.copyKnowledge } : {}),
+		...(options?.copyRoutines !== undefined ? { copyRoutines: options.copyRoutines } : {}),
+		...(options?.copyChannels !== undefined ? { copyChannels: options.copyChannels } : {}),
+	});
 }
 
 /**
@@ -941,6 +957,9 @@ export default function BotLanePanel({
 	const [creatingGroup, setCreatingGroup] = useState(false);
 	/** The replace-main-bot picker dialog (one entry in the main bot's menu). */
 	const [replacingMain, setReplacingMain] = useState(false);
+	/** The bot whose duplicate confirmation dialog is open; null when closed. */
+	const [duplicatingBot, setDuplicatingBot] = useState<BotRow | null>(null);
+	const locale = useLocale();
 	/** The room whose settings dialog is open; null when closed. */
 	const [roomSettingsFor, setRoomSettingsFor] = useState<GroupRow | null>(null);
 	/** Bumped when a bot is marked read, so the dot recomputes without waiting
@@ -1496,14 +1515,14 @@ export default function BotLanePanel({
 	}, []);
 
 	/**
-	 * Duplicate a bot and open the copy.
+	 * Duplicate a bot with the confirmed name/scope and open the copy.
 	 *
 	 * Opening it is the reference's behaviour and the useful one: a copy nobody
 	 * is taken to is a row the person has to go find, and they cannot tell it
 	 * apart from the original until they read two names.
 	 */
 	const duplicate = useCallback(
-		async (target: BotRow): Promise<void> => {
+		async (target: BotRow, input?: DuplicateBotConfirmInput): Promise<void> => {
 			if (!rpc || busy) return;
 			// Private bots refuse at every door: the menu greys the verb, and
 			// this guard refuses a programmatic call the same way the store does.
@@ -1513,10 +1532,26 @@ export default function BotLanePanel({
 			}
 			setBusy(true);
 			try {
-				const copy = await duplicateBot(rpc, target.id);
+				const copy = await duplicateBot(
+					rpc,
+					target.id,
+					input
+						? {
+								name: input.name,
+								copyMemory: input.copyMemory,
+								copyKnowledge: input.copyKnowledge,
+								copyRoutines: input.copyRoutines,
+							}
+						: undefined,
+				);
+				setDuplicatingBot(null);
 				if ((copy as BotIdentity & { photoDropped?: boolean }).photoDropped === true) {
 					pushActionToast({ kind: "warning", message: t("agents.botsDuplicatePhotoDropped") });
 				}
+				pushActionToast({
+					kind: "success",
+					message: duplicateCopy(locale, "successToast", { name: copy.name }),
+				});
 				setReloadToken(token => token + 1);
 				setSelectedId(copy.id);
 				const sessionId = await startBotChat(rpc, copy.id);
@@ -1528,7 +1563,7 @@ export default function BotLanePanel({
 				setBusy(false);
 			}
 		},
-		[rpc, busy, onOpenSession],
+		[rpc, busy, locale, onOpenSession],
 	);
 
 	/**
@@ -3289,6 +3324,27 @@ export default function BotLanePanel({
 					if (target) void setMain(target, true);
 				}}
 			/>
+			<DuplicateBotDialog
+				open={duplicatingBot !== null}
+				source={
+					duplicatingBot
+						? {
+								id: duplicatingBot.id,
+								name: duplicatingBot.name,
+								title: duplicatingBot.title,
+								avatar: duplicatingBot.avatar,
+								color: duplicatingBot.color,
+								photoSrc: botPhotos[duplicatingBot.id],
+							}
+						: null
+				}
+				existingNames={(bots ?? []).map(bot => bot.name)}
+				busy={busy}
+				onClose={() => setDuplicatingBot(null)}
+				onConfirm={input => {
+					if (duplicatingBot) void duplicate(duplicatingBot, input);
+				}}
+			/>
 			<BotSettingsDialog
 				rpc={rpc ?? null}
 				bot={settingsFor}
@@ -3665,7 +3721,11 @@ export default function BotLanePanel({
 									onClick={() => {
 										const target = menuBot;
 										setMenu(null);
-										void duplicate(target);
+										if (target.private === true) {
+											pushActionToast({ kind: "error", message: t("agents.botsDuplicatePrivate") });
+											return;
+										}
+										setDuplicatingBot(target);
 									}}
 								>
 									{t("agents.botsDuplicate")}
