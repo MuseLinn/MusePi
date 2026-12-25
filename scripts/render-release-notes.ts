@@ -721,7 +721,7 @@ function projectBulletToEnglish(block: string): string {
 	if (!enMatch) return block;
 	const text = enMatch[1]!.trim();
 	if (text.startsWith("**")) return `- ${text}`;
-	const leadMatch = /^([^:\n]{1,100}):\s+(.+)$/.exec(text);
+	const leadMatch = /^([^:\n]{1,160}):\s+(.+)$/.exec(text);
 	if (leadMatch && !/^https?$/i.test(leadMatch[1]!.trim())) {
 		return `- **${leadMatch[1]!.trim()}**: ${leadMatch[2]!}`;
 	}
@@ -785,11 +785,7 @@ function buildPage(input: {
 	contributors?: readonly ReleaseContributor[];
 	pullRequests?: readonly ReleasePullRequest[];
 }): string {
-	const blocks = [
-		`# MusePi ${input.version}`,
-		buildDownloadTable(input.version, input.assetsTag ?? input.tag, input.repo),
-		input.summaryEn,
-	];
+	const blocks = [input.summaryEn];
 	const enBody = renderGroupsMarkdown(input.enGroups);
 	if (enBody !== "") blocks.push(enBody);
 	if (input.omitted > 0) blocks.push(omittedNotice(input.omitted, input.repo));
@@ -799,6 +795,7 @@ function buildPage(input: {
 			blocks.push(`<details>\n<summary>中文更新日志（${input.summaryZh}）</summary>\n\n${zhBody}\n\n</details>`);
 		}
 	}
+	blocks.push(`### Downloads\n\n${buildDownloadTable(input.version, input.assetsTag ?? input.tag, input.repo)}`);
 	const contributorsBlock = input.contributors ? formatContributorsSection(input.contributors, input.repo) : "";
 	if (contributorsBlock !== "") blocks.push(contributorsBlock);
 	const prsBlock = input.pullRequests ? formatPullRequestsSection(input.pullRequests, input.repo) : "";
