@@ -236,7 +236,7 @@ describe("Wave-18 Stream 18A: Android Local Linux Runtime edition labeling & run
 		expect(loopbackFact !== null).toBe(true);
 
 		expect(editionBadge?.textContent ?? "").toContain("Android 移动版 · 内置轻量 Linux 容器");
-		expect(specPill?.textContent ?? "").toContain("Alpine 3.21.3 · aarch64/x86_64 · 应用沙箱");
+		expect(specPill?.textContent ?? "").toContain("Ubuntu 24.04.5 LTS · arm64/x86_64 · 应用沙箱");
 		expect(termuxPill?.textContent ?? "").toContain("Termux 终端兼容兜底");
 		expect(distinction?.textContent ?? "").toContain("桌面端");
 		expect(distinction?.textContent ?? "").toContain("HarmonyOS PC 融合开发引擎");
@@ -284,7 +284,7 @@ describe("Wave-18 Stream 18A: Android Local Linux Runtime edition labeling & run
 			"Android Mobile · Built-in Lightweight Linux Container",
 		);
 		expect(host.querySelector('[data-runtime-spec="alpine"]')?.textContent ?? "").toContain(
-			"Alpine 3.21.3 · aarch64/x86_64 · App Sandbox",
+			"Ubuntu 24.04.5 LTS · arm64/x86_64 · App Sandbox",
 		);
 		expect(host.querySelector('[data-runtime-fallback="termux"]')?.textContent ?? "").toContain(
 			"Termux terminal fallback",
@@ -295,7 +295,9 @@ describe("Wave-18 Stream 18A: Android Local Linux Runtime edition labeling & run
 		expect(host.querySelector('[data-runtime-fact="install-path"]')?.textContent ?? "").toContain(
 			"/data/user/0/com.musepi.mobile/files/linux-runtime",
 		);
-		expect(host.querySelector('[data-runtime-fact="bundle-size"]')?.textContent ?? "").toContain("85.0 MB (ready)");
+		expect(host.querySelector('[data-runtime-fact="bundle-size"]')?.textContent ?? "").toContain(
+			"Linux rootfs downloaded & SHA-256 verified · 85.0 MB",
+		);
 		expect(host.querySelector('[data-runtime-fact="sha256"]')?.textContent ?? "").toContain(
 			"Verified · a1b2c3d4…bcdef0",
 		);

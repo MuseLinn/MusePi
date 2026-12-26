@@ -12,14 +12,19 @@ import {
 	DEFAULT_MIRROR_PROBE_TIMEOUT_MS,
 	DEFAULT_RUNTIME_MANIFEST,
 	downloadWithMirrorFallback,
+	getUbuntuBaseFileName,
 	type MirrorFetch,
 	type NativeMirrorProbeEntry,
+	type RuntimeArch,
 	type RuntimeArtifactManifest,
 	type RuntimeMirror,
 	type RuntimeMirrorRaceResult,
 	type RuntimeMirrorSelectionMode,
 	raceRuntimeMirrors,
 	resolveRuntimeMirrors,
+	UBUNTU_BASE_BYTES,
+	UBUNTU_BASE_SHA256,
+	UBUNTU_BASE_VERSION,
 } from "./runtime-mirrors";
 import { readVersioned, type VersionedKey, writeVersioned } from "./storage-keys";
 
@@ -455,6 +460,58 @@ export interface LocalRuntimeEnvironment {
 	sha256: string | null;
 	installedAt: number | null;
 	downloading: boolean;
+	arch?: RuntimeArch;
+	prootBundled?: boolean;
+	rootfsExtracted?: boolean;
+	distroName?: string | null;
+	distroRelease?: string | null;
+	alpineRelease?: string | null;
+	running?: boolean;
+	pid?: number | null;
+	port?: number | null;
+	workspaceDir?: string | null;
+}
+
+export interface LocalRuntimeStateEvent {
+	running: boolean;
+	pid?: number | null;
+	port?: number | null;
+	alpineRelease?: string | null;
+	arch?: RuntimeArch;
+	error?: string | null;
+}
+
+export interface LocalRuntimeLogEvent {
+	line: string;
+	stream?: "stdout" | "stderr" | "system";
+	timestamp?: number;
+}
+
+export interface LocalRuntimeStartResult {
+	ok: boolean;
+	running: boolean;
+	pid: number | null;
+	port: number | null;
+	error?: string;
+}
+
+export interface LocalRuntimeStopResult {
+	ok: boolean;
+	stopped: boolean;
+	error?: string;
+}
+
+export interface LocalRuntimeExecResult {
+	ok: boolean;
+	exitCode: number | null;
+	output: string;
+	error?: string;
+}
+
+export interface LocalRuntimeEventHandlers {
+	onProgress?: (event: RuntimeDownloadProgress) => void;
+	onStateChanged?: (event: LocalRuntimeStateEvent) => void;
+	onLog?: (event: LocalRuntimeLogEvent) => void;
 }
 
 export interface LocalRuntimeRemoveResult {
@@ -480,6 +537,16 @@ export interface NativeLocalRuntimePlugin {
 		sha256?: string | null;
 		installedAt?: number | null;
 		downloading?: boolean;
+		arch?: string | null;
+		prootBundled?: boolean;
+		rootfsExtracted?: boolean;
+		distroName?: string | null;
+		distroRelease?: string | null;
+		alpineRelease?: string | null;
+		running?: boolean;
+		pid?: number | null;
+		port?: number | null;
+		workspaceDir?: string | null;
 	}>;
 	probeMirrors: (options: {
 		urls: ReadonlyArray<{ id: string; url: string }>;
@@ -500,13 +567,41 @@ export interface NativeLocalRuntimePlugin {
 		fileName?: string | null;
 		sha256?: string | null;
 		installedAt?: number | null;
+		rootfsExtracted?: boolean;
+		distroName?: string | null;
+		distroRelease?: string | null;
+		alpineRelease?: string | null;
 	}>;
 	removeRuntime: () => Promise<{ removed?: boolean; freedBytes?: number }>;
 	cancelDownload: () => Promise<{ cancelled?: boolean }>;
-	addListener?: (
-		eventName: "runtimeDownloadProgress",
-		listenerFunc: (event: RuntimeDownloadProgress) => void,
-	) => Promise<NativePluginListenerHandle> | NativePluginListenerHandle;
+	startRuntime?: (options?: { port?: number; mirrorId?: string | null }) => Promise<{
+		running?: boolean;
+		pid?: number | null;
+		port?: number | null;
+		error?: string | null;
+	}>;
+	stopRuntime?: () => Promise<{ stopped?: boolean; running?: boolean }>;
+	getRuntimeLogs?: (options?: { limit?: number }) => Promise<{ lines?: string[]; logs?: string[] }>;
+	execCommand?: (options: { command: string; timeoutMs?: number }) => Promise<{
+		exitCode?: number | null;
+		stdout?: string;
+		stderr?: string;
+		output?: string;
+	}>;
+	addListener?: {
+		(
+			eventName: "runtimeDownloadProgress",
+			listenerFunc: (event: RuntimeDownloadProgress) => void,
+		): Promise<NativePluginListenerHandle> | NativePluginListenerHandle;
+		(
+			eventName: "runtimeStateChanged",
+			listenerFunc: (event: LocalRuntimeStateEvent) => void,
+		): Promise<NativePluginListenerHandle> | NativePluginListenerHandle;
+		(
+			eventName: "runtimeLog",
+			listenerFunc: (event: LocalRuntimeLogEvent) => void,
+		): Promise<NativePluginListenerHandle> | NativePluginListenerHandle;
+	};
 }
 
 const WEB_RUNTIME_INSTALL_KEY: VersionedKey = {
@@ -527,7 +622,7 @@ export function getNativeLocalRuntimePlugin(): NativeLocalRuntimePlugin | null {
 				addListener?: (
 					pluginName: string,
 					eventName: string,
-					cb: (event: RuntimeDownloadProgress) => void,
+					cb: (event: never) => void,
 				) => Promise<NativePluginListenerHandle> | NativePluginListenerHandle;
 		  }
 		| undefined;
@@ -546,9 +641,14 @@ export function getNativeLocalRuntimePlugin(): NativeLocalRuntimePlugin | null {
 		downloadAndInstall: options => nativePromise("LocalRuntime", "downloadAndInstall", options),
 		removeRuntime: () => nativePromise("LocalRuntime", "removeRuntime", {}),
 		cancelDownload: () => nativePromise("LocalRuntime", "cancelDownload", {}),
+		startRuntime: options => nativePromise("LocalRuntime", "startRuntime", options ?? {}),
+		stopRuntime: () => nativePromise("LocalRuntime", "stopRuntime", {}),
+		getRuntimeLogs: options => nativePromise("LocalRuntime", "getRuntimeLogs", options ?? {}),
+		execCommand: options => nativePromise("LocalRuntime", "execCommand", options),
 		addListener:
 			typeof cap.addListener === "function"
-				? (eventName, cb) => cap.addListener!("LocalRuntime", eventName, cb)
+				? (((eventName: string, cb: (event: never) => void) =>
+						cap.addListener!("LocalRuntime", eventName, cb)) as NativeLocalRuntimePlugin["addListener"])
 				: undefined,
 	};
 }
@@ -595,6 +695,16 @@ function writeWebRuntimeInstall(record: StoredWebRuntimeInstall | null): void {
 	writeVersioned(WEB_RUNTIME_INSTALL_KEY, JSON.stringify(record));
 }
 
+function normalizeRuntimeArch(raw: unknown): RuntimeArch | undefined {
+	if (raw === "x86_64" || raw === "aarch64") return raw;
+	if (typeof raw === "string") {
+		const lower = raw.trim().toLowerCase();
+		if (lower === "x86_64" || lower === "amd64") return "x86_64";
+		if (lower === "arm64" || lower === "arm64-v8a" || lower === "aarch64") return "aarch64";
+	}
+	return undefined;
+}
+
 /** Query the on-device local runtime environment (Android native plugin or web fallback). */
 export async function getLocalRuntimeEnvironment(): Promise<LocalRuntimeEnvironment> {
 	const plugin = getNativeLocalRuntimePlugin();
@@ -615,6 +725,18 @@ export async function getLocalRuntimeEnvironment(): Promise<LocalRuntimeEnvironm
 				sha256: typeof env.sha256 === "string" ? env.sha256 : null,
 				installedAt: typeof env.installedAt === "number" && env.installedAt > 0 ? env.installedAt : null,
 				downloading: Boolean(env.downloading),
+				arch: normalizeRuntimeArch(env.arch),
+				prootBundled: Boolean(env.prootBundled),
+				rootfsExtracted: Boolean(env.rootfsExtracted),
+				distroName: typeof env.distroName === "string" && env.distroName.trim() ? env.distroName.trim() : null,
+				distroRelease:
+					typeof env.distroRelease === "string" && env.distroRelease.trim() ? env.distroRelease.trim() : null,
+				alpineRelease:
+					typeof env.alpineRelease === "string" && env.alpineRelease.trim() ? env.alpineRelease.trim() : null,
+				running: Boolean(env.running),
+				pid: typeof env.pid === "number" && Number.isFinite(env.pid) ? env.pid : null,
+				port: typeof env.port === "number" && Number.isFinite(env.port) ? env.port : null,
+				workspaceDir: typeof env.workspaceDir === "string" && env.workspaceDir.trim() ? env.workspaceDir : null,
 			};
 		} catch {
 			// Fall back to web state if plugin bridge fails.
@@ -636,6 +758,15 @@ export async function getLocalRuntimeEnvironment(): Promise<LocalRuntimeEnvironm
 		sha256: stored?.sha256 ?? null,
 		installedAt: stored?.installedAt ?? null,
 		downloading: activeWebDownloadController !== null,
+		prootBundled: false,
+		rootfsExtracted: false,
+		distroName: null,
+		distroRelease: null,
+		alpineRelease: null,
+		running: false,
+		pid: null,
+		port: null,
+		workspaceDir: null,
 	};
 }
 
@@ -643,6 +774,7 @@ export interface ProbeLocalRuntimeMirrorsOptions {
 	mirrors?: readonly RuntimeMirror[];
 	mode?: RuntimeMirrorSelectionMode;
 	customUrl?: string | null;
+	arch?: RuntimeArch;
 	timeoutMs?: number;
 	signal?: AbortSignal;
 	fetchImpl?: MirrorFetch;
@@ -661,6 +793,7 @@ export async function probeLocalRuntimeMirrors(
 		resolveRuntimeMirrors({
 			mode: options.mode,
 			customUrl: options.customUrl,
+			arch: options.arch,
 		});
 	const plugin = getNativeLocalRuntimePlugin();
 	return raceRuntimeMirrors(mirrors, {
@@ -683,6 +816,7 @@ export async function probeLocalRuntimeMirrors(
 export interface InstallOnDemandRuntimeOptions {
 	mirrors?: readonly RuntimeMirror[];
 	manifest?: RuntimeArtifactManifest;
+	arch?: RuntimeArch;
 	signal?: AbortSignal;
 	fetchImpl?: MirrorFetch;
 	onProgress?: (progress: RuntimeDownloadProgress) => void;
@@ -708,15 +842,39 @@ export type InstallOnDemandRuntimeResult =
 export async function installOnDemandLocalRuntime(
 	options: InstallOnDemandRuntimeOptions = {},
 ): Promise<InstallOnDemandRuntimeResult> {
+	const plugin = getNativeLocalRuntimePlugin();
+	let resolvedArch = options.arch;
+	let prootBundled = false;
+	if (plugin && (!resolvedArch || !options.manifest)) {
+		try {
+			const env = await plugin.getEnvironment();
+			if (!resolvedArch) resolvedArch = normalizeRuntimeArch(env.arch);
+			prootBundled = Boolean(env.prootBundled);
+		} catch {
+			// Best-effort arch/proot lookup.
+		}
+	}
 	const manifest = options.manifest ?? DEFAULT_RUNTIME_MANIFEST;
+	const customManifest =
+		options.manifest && options.manifest !== DEFAULT_RUNTIME_MANIFEST ? options.manifest : undefined;
+	const useUbuntuBase = !customManifest && (prootBundled || resolvedArch !== undefined);
+	const effectiveArch: RuntimeArch = resolvedArch ?? "aarch64";
+	const installVersion = useUbuntuBase ? UBUNTU_BASE_VERSION : manifest.version;
+	const installFileName = useUbuntuBase ? getUbuntuBaseFileName(effectiveArch) : manifest.fileName;
+	const installSha256 = useUbuntuBase ? UBUNTU_BASE_SHA256[effectiveArch] : manifest.sha256;
+	const installExpectedBytes = useUbuntuBase ? UBUNTU_BASE_BYTES[effectiveArch] : manifest.expectedBytes;
 	const mirrors =
-		options.mirrors && options.mirrors.length > 0 ? [...options.mirrors] : resolveRuntimeMirrors({ manifest });
+		options.mirrors && options.mirrors.length > 0
+			? [...options.mirrors]
+			: resolveRuntimeMirrors({
+					...(customManifest ? { manifest: customManifest } : {}),
+					...(resolvedArch ? { arch: resolvedArch } : {}),
+				});
 	const firstMirror = mirrors[0];
 	if (!firstMirror) {
 		return { ok: false, aborted: false, error: "no_mirrors" };
 	}
 
-	const plugin = getNativeLocalRuntimePlugin();
 	if (plugin && options.fetchImpl === undefined) {
 		let handle: NativePluginListenerHandle | null = null;
 		const onExternalAbort = (): void => {
@@ -734,7 +892,7 @@ export async function installOnDemandLocalRuntime(
 					options.onProgress?.({
 						stage: event.stage ?? "downloading",
 						bytesReceived: Number(event.bytesReceived ?? 0),
-						totalBytes: Number(event.totalBytes ?? manifest.expectedBytes),
+						totalBytes: Number(event.totalBytes ?? installExpectedBytes),
 						mirrorId: event.mirrorId ?? firstMirror.id,
 						mirrorUrl: event.mirrorUrl,
 					});
@@ -742,10 +900,10 @@ export async function installOnDemandLocalRuntime(
 			}
 			const installed = await plugin.downloadAndInstall({
 				urls: mirrors.map(m => ({ id: m.id, url: m.url })),
-				sha256: manifest.sha256,
-				version: manifest.version,
-				fileName: manifest.fileName,
-				expectedBytes: manifest.expectedBytes,
+				sha256: installSha256,
+				version: installVersion,
+				fileName: installFileName,
+				expectedBytes: installExpectedBytes,
 			});
 			const chosenMirror = mirrors.find(m => m.id === installed.mirrorId) ?? firstMirror;
 			const environment = await getLocalRuntimeEnvironment();
@@ -754,15 +912,21 @@ export async function installOnDemandLocalRuntime(
 				environment: {
 					...environment,
 					installed: true,
-					version: installed.version ?? manifest.version,
+					version: installed.version ?? installVersion,
 					mirrorId: installed.mirrorId ?? chosenMirror.id,
 					mirrorUrl: installed.mirrorUrl ?? chosenMirror.url,
-					fileName: installed.fileName ?? manifest.fileName,
+					fileName: installed.fileName ?? installFileName,
 					sha256: installed.sha256 ?? environment.sha256,
 					installedBytes:
 						typeof installed.installedBytes === "number" && installed.installedBytes > 0
 							? installed.installedBytes
 							: environment.installedBytes,
+					...(installed.rootfsExtracted !== undefined
+						? { rootfsExtracted: Boolean(installed.rootfsExtracted) }
+						: {}),
+					...(installed.distroName !== undefined ? { distroName: installed.distroName } : {}),
+					...(installed.distroRelease !== undefined ? { distroRelease: installed.distroRelease } : {}),
+					...(installed.alpineRelease !== undefined ? { alpineRelease: installed.alpineRelease } : {}),
 				},
 				mirror: chosenMirror,
 			};
@@ -876,6 +1040,122 @@ export async function removeOnDemandLocalRuntime(): Promise<LocalRuntimeRemoveRe
 	const freedBytes = existing?.installedBytes ?? 0;
 	writeWebRuntimeInstall(null);
 	return { removed: true, freedBytes };
+}
+
+/** Start the bundled Android PRoot local Linux runtime service. */
+export async function startOnDemandLocalRuntime(options?: {
+	port?: number;
+	mirrorId?: string | null;
+}): Promise<LocalRuntimeStartResult> {
+	const plugin = getNativeLocalRuntimePlugin();
+	if (!plugin || typeof plugin.startRuntime !== "function") {
+		return { ok: false, running: false, pid: null, port: null, error: "proot_unavailable" };
+	}
+	try {
+		const res = await plugin.startRuntime(options);
+		const running = Boolean(res?.running ?? true);
+		return {
+			ok: running && !res?.error,
+			running,
+			pid: typeof res?.pid === "number" && Number.isFinite(res.pid) ? res.pid : null,
+			port: typeof res?.port === "number" && Number.isFinite(res.port) ? res.port : (options?.port ?? null),
+			...(typeof res?.error === "string" && res.error ? { error: res.error } : {}),
+		};
+	} catch (err) {
+		const message = err instanceof Error && err.message ? err.message : String(err ?? "start_failed");
+		return { ok: false, running: false, pid: null, port: null, error: message };
+	}
+}
+
+/** Stop the running Android PRoot local Linux runtime service. */
+export async function stopOnDemandLocalRuntime(): Promise<LocalRuntimeStopResult> {
+	const plugin = getNativeLocalRuntimePlugin();
+	if (!plugin || typeof plugin.stopRuntime !== "function") {
+		return { ok: false, stopped: false, error: "proot_unavailable" };
+	}
+	try {
+		const res = await plugin.stopRuntime();
+		return { ok: true, stopped: Boolean(res?.stopped ?? !res?.running) };
+	} catch (err) {
+		const message = err instanceof Error && err.message ? err.message : String(err ?? "stop_failed");
+		return { ok: false, stopped: false, error: message };
+	}
+}
+
+/** Read recent log lines captured by the Android PRoot runtime supervisor. */
+export async function getLocalRuntimeLogs(limit = 120): Promise<string[]> {
+	const plugin = getNativeLocalRuntimePlugin();
+	if (!plugin || typeof plugin.getRuntimeLogs !== "function") return [];
+	try {
+		const res = await plugin.getRuntimeLogs({ limit });
+		const source = Array.isArray(res?.lines) ? res.lines : Array.isArray(res?.logs) ? res.logs : [];
+		return source.filter((line): line is string => typeof line === "string");
+	} catch {
+		return [];
+	}
+}
+
+/** Execute a bounded shell command inside the extracted Android PRoot rootfs. */
+export async function execInLocalRuntime(command: string, timeoutMs = 15_000): Promise<LocalRuntimeExecResult> {
+	const plugin = getNativeLocalRuntimePlugin();
+	if (!plugin || typeof plugin.execCommand !== "function") {
+		return { ok: false, exitCode: null, output: "", error: "proot_unavailable" };
+	}
+	try {
+		const res = await plugin.execCommand({ command, timeoutMs });
+		const exitCode = typeof res?.exitCode === "number" && Number.isFinite(res.exitCode) ? res.exitCode : null;
+		const combined =
+			typeof res?.output === "string"
+				? res.output
+				: [res?.stdout ?? "", res?.stderr ?? ""].filter(Boolean).join("\n").trim();
+		return {
+			ok: exitCode === null ? true : exitCode === 0,
+			exitCode,
+			output: combined,
+		};
+	} catch (err) {
+		const message = err instanceof Error && err.message ? err.message : String(err ?? "exec_failed");
+		return { ok: false, exitCode: null, output: "", error: message };
+	}
+}
+
+/** Subscribe to native PRoot runtime progress, state, and log events (no-op on web). */
+export function subscribeLocalRuntimeEvents(handlers: LocalRuntimeEventHandlers): () => void {
+	const plugin = getNativeLocalRuntimePlugin();
+	if (!plugin || typeof plugin.addListener !== "function") {
+		return () => {};
+	}
+	let disposed = false;
+	const handles: NativePluginListenerHandle[] = [];
+	const track = (pending: Promise<NativePluginListenerHandle> | NativePluginListenerHandle): void => {
+		Promise.resolve(pending)
+			.then(handle => {
+				if (disposed) {
+					void Promise.resolve(handle.remove()).catch(() => {});
+				} else {
+					handles.push(handle);
+				}
+			})
+			.catch(() => {});
+	};
+
+	if (handlers.onProgress) {
+		track(plugin.addListener("runtimeDownloadProgress", handlers.onProgress));
+	}
+	if (handlers.onStateChanged) {
+		track(plugin.addListener("runtimeStateChanged", handlers.onStateChanged));
+	}
+	if (handlers.onLog) {
+		track(plugin.addListener("runtimeLog", handlers.onLog));
+	}
+
+	return () => {
+		disposed = true;
+		for (const handle of handles) {
+			void Promise.resolve(handle.remove()).catch(() => {});
+		}
+		handles.length = 0;
+	};
 }
 
 /** Format byte sizes cleanly for storage footprint and download progress displays. */

@@ -13058,3 +13058,5 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	position: relative;
 	isolation: isolate;
 }
+.lr-proot-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%}
+.lr-log-box{width:100%;max-height:160px;overflow:auto;margin:0;padding:8px 10px;border-radius:var(--radius-md);border:1px solid var(--border);background:var(--bg-inset);color:var(--fg-muted);font:11.5px/1.45 var(--font-mono);white-space:pre-wrap;word-break:break-word;box-sizing:border-box}

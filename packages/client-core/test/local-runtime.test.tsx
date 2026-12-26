@@ -548,7 +548,7 @@ describe("On-Demand Local Runtime Android bridge & UI", () => {
 		});
 
 		expect(host.querySelector('[data-runtime-installed="true"]')).not.toBeNull();
-		expect(host.textContent ?? "").toContain("已安装 · v0.9.0");
+		expect(host.textContent ?? "").toContain("Linux rootfs 已下载并校验 SHA-256");
 
 		const uninstallBtn = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("卸载并重置"));
 		expect(uninstallBtn).toBeDefined();

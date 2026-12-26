@@ -16,7 +16,17 @@ export type RuntimeMirrorRegion = "global" | "china" | "custom";
 
 export type RuntimeMirrorSelectionMode = "auto" | "global" | "china" | "custom";
 
-export type RuntimeMirrorId = "github-releases" | "cloudflare-r2" | "tuna" | "aliyun" | "huawei" | "custom";
+export type RuntimeArch = "aarch64" | "x86_64";
+
+export type RuntimeMirrorId =
+	| "github-releases"
+	| "cloudflare-r2"
+	| "tuna"
+	| "aliyun"
+	| "huawei"
+	| "alpine-cdn"
+	| "ubuntu-cdn"
+	| "custom";
 
 export type RuntimeMirrorLabelKey =
 	| "shell.localRuntime.mirrorNameGithub"
@@ -24,7 +34,9 @@ export type RuntimeMirrorLabelKey =
 	| "shell.localRuntime.mirrorNameTuna"
 	| "shell.localRuntime.mirrorNameAliyun"
 	| "shell.localRuntime.mirrorNameHuawei"
-	| "shell.localRuntime.mirrorNameCustom";
+	| "shell.localRuntime.mirrorNameCustom"
+	| "settings.localLinux.mirrorNameAlpineCdn"
+	| "settings.localLinux.mirrorNameUbuntuCdn";
 
 export interface RuntimeMirror {
 	readonly id: RuntimeMirrorId | (string & {});
@@ -69,6 +81,65 @@ export const RUNTIME_CUSTOM_MIRROR_URL_KEY: VersionedKey = {
 	key: "musepi.local-runtime.custom-mirror-url.v1",
 	legacy: [],
 };
+
+export const ALPINE_MINIROOTFS_VERSION = "3.21.3";
+
+export const UBUNTU_BASE_VERSION = "24.04.5";
+
+export const UBUNTU_BASE_SHA256: Readonly<Record<RuntimeArch, string>> = {
+	aarch64: "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2",
+	x86_64: "e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86",
+};
+
+export const UBUNTU_BASE_BYTES: Readonly<Record<RuntimeArch, number>> = {
+	aarch64: 29_936_675,
+	x86_64: 30_028_293,
+};
+
+export function getUbuntuBaseFileName(arch: RuntimeArch = "aarch64"): string {
+	const debArch = arch === "x86_64" ? "amd64" : "arm64";
+	return `ubuntu-base-${UBUNTU_BASE_VERSION}-base-${debArch}.tar.gz`;
+}
+
+/**
+ * Build arch-matched Ubuntu 24.04.5 LTS (glibc) base rootfs mirrors for
+ * `aarch64` (`arm64`) or `x86_64` (`amd64`). Ubuntu uses glibc `SYS_clone`,
+ * avoiding Android x86_64 Zygote seccomp `SYS_fork -> ENOSYS` blocks.
+ */
+export function buildBuiltinRuntimeMirrors(arch: RuntimeArch = "aarch64"): RuntimeMirror[] {
+	const fileName = getUbuntuBaseFileName(arch);
+	const suffix = `ubuntu-cdimage/ubuntu-base/releases/24.04/release/${fileName}`;
+	return [
+		{
+			id: "tuna",
+			labelKey: "shell.localRuntime.mirrorNameTuna",
+			region: "china",
+			url: `https://mirrors.tuna.tsinghua.edu.cn/${suffix}`,
+			priority: 1,
+		},
+		{
+			id: "aliyun",
+			labelKey: "shell.localRuntime.mirrorNameAliyun",
+			region: "china",
+			url: `https://mirrors.aliyun.com/${suffix}`,
+			priority: 2,
+		},
+		{
+			id: "huawei",
+			labelKey: "shell.localRuntime.mirrorNameHuawei",
+			region: "china",
+			url: `https://repo.huaweicloud.com/${suffix}`,
+			priority: 3,
+		},
+		{
+			id: "ubuntu-cdn",
+			labelKey: "settings.localLinux.mirrorNameUbuntuCdn",
+			region: "global",
+			url: `https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/${fileName}`,
+			priority: 4,
+		},
+	];
+}
 
 export const BUILTIN_RUNTIME_MIRRORS: readonly RuntimeMirror[] = [
 	{
@@ -279,13 +350,18 @@ export function writeCustomMirrorUrl(raw: string | null): string | null {
 	return normalized;
 }
 
-/** Build the candidate mirror list for a given selection mode and optional custom URL. */
+/** Build the candidate mirror list for a given selection mode, optional custom URL, and target arch. */
 export function resolveRuntimeMirrors(options?: {
 	mode?: RuntimeMirrorSelectionMode;
 	customUrl?: string | null;
 	manifest?: RuntimeArtifactManifest;
+	arch?: RuntimeArch;
 }): RuntimeMirror[] {
-	const manifest = options?.manifest ?? DEFAULT_RUNTIME_MANIFEST;
+	const baseMirrors = options?.manifest
+		? options.manifest.mirrors
+		: options?.arch
+			? buildBuiltinRuntimeMirrors(options.arch)
+			: DEFAULT_RUNTIME_MANIFEST.mirrors;
 	const mode = options?.mode ?? readMirrorSelectionMode();
 	const customUrl = options?.customUrl !== undefined ? normalizeMirrorUrl(options.customUrl) : readCustomMirrorUrl();
 
@@ -300,19 +376,19 @@ export function resolveRuntimeMirrors(options?: {
 		: null;
 
 	if (mode === "custom") {
-		return customMirror ? [customMirror, ...manifest.mirrors] : [...manifest.mirrors];
+		return customMirror ? [customMirror, ...baseMirrors] : [...baseMirrors];
 	}
 	if (mode === "global") {
-		const primary = manifest.mirrors.filter(m => m.region === "global");
-		const fallback = manifest.mirrors.filter(m => m.region !== "global");
+		const primary = baseMirrors.filter(m => m.region === "global");
+		const fallback = baseMirrors.filter(m => m.region !== "global");
 		return [...primary, ...fallback];
 	}
 	if (mode === "china") {
-		const primary = manifest.mirrors.filter(m => m.region === "china");
-		const fallback = manifest.mirrors.filter(m => m.region !== "china");
+		const primary = baseMirrors.filter(m => m.region === "china");
+		const fallback = baseMirrors.filter(m => m.region !== "china");
 		return [...primary, ...fallback];
 	}
-	return customMirror ? [customMirror, ...manifest.mirrors] : [...manifest.mirrors];
+	return customMirror ? [customMirror, ...baseMirrors] : [...baseMirrors];
 }
 
 function nowMs(): number {

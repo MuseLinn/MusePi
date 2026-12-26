@@ -1,4 +1,5 @@
 import {
+	Activity,
 	Check,
 	ChevronDown,
 	Copy,
@@ -9,10 +10,12 @@ import {
 	Laptop,
 	Link2,
 	Network,
+	Play,
 	Plug,
 	RefreshCw,
 	ShieldCheck,
 	Smartphone,
+	Square,
 	Terminal,
 	Trash2,
 	X,
@@ -26,8 +29,10 @@ import {
 	cancelOnDemandLocalRuntimeDownload,
 	DEFAULT_LOCAL_RUNTIME_PORTS,
 	detectHostPlatformHints,
+	execInLocalRuntime,
 	formatRuntimeBytes,
 	getLocalRuntimeEnvironment,
+	getLocalRuntimeLogs,
 	type HostRuntimePlatform,
 	installOnDemandLocalRuntime,
 	isLocalRuntimeLink,
@@ -42,9 +47,14 @@ import {
 	type RuntimeDownloadStage,
 	readSavedLocalRuntimePort,
 	removeOnDemandLocalRuntime,
+	startOnDemandLocalRuntime,
+	stopOnDemandLocalRuntime,
+	subscribeLocalRuntimeEvents,
 	writeSavedLocalRuntimePort,
 } from "../../lib/local-runtime";
 import {
+	ALPINE_MINIROOTFS_VERSION,
+	buildBuiltinRuntimeMirrors,
 	DEFAULT_RUNTIME_MANIFEST,
 	type MirrorFetch,
 	normalizeMirrorUrl,
@@ -56,6 +66,7 @@ import {
 	readMirrorSelectionMode,
 	readSelectedMirrorId,
 	resolveRuntimeMirrors,
+	UBUNTU_BASE_VERSION,
 	writeCustomMirrorUrl,
 	writeMirrorSelectionMode,
 	writeSelectedMirrorId,
@@ -90,19 +101,32 @@ export interface LocalRuntimePanelProps {
 }
 
 const STAGE_ORDER: readonly RuntimeDownloadStage[] = ["probing", "downloading", "verifying", "ready"];
+const PROOT_STAGE_ORDER: readonly RuntimeDownloadStage[] = [
+	"probing",
+	"downloading",
+	"verifying",
+	"extracting",
+	"ready",
+];
+const SELF_CHECK_COMMAND =
+	'uname -a && (. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME" || cat /etc/alpine-release 2>/dev/null) && id';
+const MAX_VISIBLE_LOG_LINES = 200;
 
-function stageRank(stage: RuntimeDownloadStage): number {
+function stageRank(stage: RuntimeDownloadStage, includeExtract: boolean): number {
 	if (stage === "probing") return 0;
 	if (stage === "downloading") return 1;
-	if (stage === "verifying" || stage === "extracting") return 2;
-	if (stage === "ready") return 3;
+	if (stage === "verifying") return 2;
+	if (stage === "extracting") return includeExtract ? 3 : 2;
+	if (stage === "ready") return includeExtract ? 4 : 3;
 	return -1;
 }
 
 function mirrorLabel(mirror: RuntimeMirror | null | undefined, fallbackId?: string | null): string {
 	if (mirror) return t(mirror.labelKey);
 	if (fallbackId) {
-		const builtin = DEFAULT_RUNTIME_MANIFEST.mirrors.find(entry => entry.id === fallbackId);
+		const builtin =
+			DEFAULT_RUNTIME_MANIFEST.mirrors.find(entry => entry.id === fallbackId) ??
+			buildBuiltinRuntimeMirrors("aarch64").find(entry => entry.id === fallbackId);
 		if (builtin) return t(builtin.labelKey);
 		if (fallbackId === "custom") return t("shell.localRuntime.mirrorNameCustom");
 		return fallbackId;
@@ -182,6 +206,16 @@ export function LocalRuntimePanel({
 	const [fallbackDownloadUrl, setFallbackDownloadUrl] = useState<string | null>(null);
 	const [statusNotice, setStatusNotice] = useState<string | null>(null);
 	const [removing, setRemoving] = useState(false);
+	const [lifecycleBusy, setLifecycleBusy] = useState<"starting" | "stopping" | "checking" | null>(null);
+	const [runtimeLogs, setRuntimeLogs] = useState<string[]>([]);
+
+	const appendLogLines = useCallback((lines: readonly string[]): void => {
+		if (lines.length === 0) return;
+		setRuntimeLogs(prev => {
+			const next = [...prev, ...lines];
+			return next.length > MAX_VISIBLE_LOG_LINES ? next.slice(next.length - MAX_VISIBLE_LOG_LINES) : next;
+		});
+	}, []);
 
 	useEffect(() => {
 		if (initialResult !== undefined) {
@@ -263,10 +297,50 @@ export function LocalRuntimePanel({
 		};
 	}, [compact]);
 
+	const prootBundled = runtimeEnv?.prootBundled === true;
+	const rootfsExtracted = runtimeEnv?.rootfsExtracted === true;
+	const runtimeArch = prootBundled ? runtimeEnv?.arch : undefined;
 	const candidateMirrors = useMemo(
-		() => resolveRuntimeMirrors({ mode: mirrorMode, customUrl }),
-		[mirrorMode, customUrl],
+		() => resolveRuntimeMirrors({ mode: mirrorMode, customUrl, ...(runtimeArch ? { arch: runtimeArch } : {}) }),
+		[mirrorMode, customUrl, runtimeArch],
 	);
+
+	// Load initial logs and subscribe to native PRoot runtime events.
+	useEffect(() => {
+		if (compact || !prootBundled) return;
+		let alive = true;
+		if (rootfsExtracted) {
+			void getLocalRuntimeLogs(120).then(lines => {
+				if (alive && mountedRef.current && lines.length > 0) {
+					setRuntimeLogs(lines.slice(-MAX_VISIBLE_LOG_LINES));
+				}
+			});
+		}
+		const unsubscribe = subscribeLocalRuntimeEvents({
+			onLog: event => {
+				if (mountedRef.current && event.line) appendLogLines([event.line]);
+			},
+			onStateChanged: event => {
+				if (!mountedRef.current) return;
+				setRuntimeEnv(prev =>
+					prev
+						? {
+								...prev,
+								running: event.running,
+								...(event.pid !== undefined ? { pid: event.pid } : {}),
+								...(event.port !== undefined ? { port: event.port } : {}),
+								...(event.alpineRelease !== undefined ? { alpineRelease: event.alpineRelease } : {}),
+							}
+						: prev,
+				);
+				if (event.running) void runProbe();
+			},
+		});
+		return () => {
+			alive = false;
+			unsubscribe();
+		};
+	}, [compact, prootBundled, rootfsExtracted, appendLogLines, runProbe]);
 
 	const runMirrorRace = useCallback(
 		async (overrideMirrors?: readonly RuntimeMirror[]): Promise<RuntimeMirrorRaceResult | null> => {
@@ -340,7 +414,11 @@ export function LocalRuntimePanel({
 			setSelectedMirrorId(null);
 			writeSelectedMirrorId(null);
 		}
-		const nextCandidates = resolveRuntimeMirrors({ mode: nextMode, customUrl });
+		const nextCandidates = resolveRuntimeMirrors({
+			mode: nextMode,
+			customUrl,
+			...(runtimeArch ? { arch: runtimeArch } : {}),
+		});
 		if (mirrorRace || shouldAutoProbeMirrors) {
 			void runMirrorRace(nextCandidates);
 		}
@@ -381,7 +459,13 @@ export function LocalRuntimePanel({
 		writeMirrorSelectionMode("custom");
 		setSelectedMirrorId("custom");
 		writeSelectedMirrorId("custom");
-		void runMirrorRace(resolveRuntimeMirrors({ mode: "custom", customUrl: normalized }));
+		void runMirrorRace(
+			resolveRuntimeMirrors({
+				mode: "custom",
+				customUrl: normalized,
+				...(runtimeArch ? { arch: runtimeArch } : {}),
+			}),
+		);
 	};
 
 	const handleClearCustomMirror = (): void => {
@@ -430,7 +514,7 @@ export function LocalRuntimePanel({
 		setDownloadStage("downloading");
 		const outcome = await installOnDemandLocalRuntime({
 			mirrors: chain,
-			manifest: DEFAULT_RUNTIME_MANIFEST,
+			...(runtimeArch ? { arch: runtimeArch } : { manifest: DEFAULT_RUNTIME_MANIFEST }),
 			signal: controller.signal,
 			fetchImpl: mirrorFetchImpl,
 			onProgress: progress => {
@@ -485,9 +569,68 @@ export function LocalRuntimePanel({
 			setRuntimeEnv(nextEnv);
 			setDownloadStage("idle");
 			setDownloadProgress(null);
+			setRuntimeLogs([]);
 			setStatusNotice(t("shell.localRuntime.removedNotice", { size: formatRuntimeBytes(res.freedBytes) }));
 		} finally {
 			if (mountedRef.current) setRemoving(false);
+		}
+	};
+
+	const handleToggleProotRuntime = async (): Promise<void> => {
+		if (lifecycleBusy !== null) return;
+		setDownloadError(null);
+		setStatusNotice(null);
+		const currentlyRunning = runtimeEnv?.running === true;
+		setLifecycleBusy(currentlyRunning ? "stopping" : "starting");
+		try {
+			if (currentlyRunning) {
+				const res = await stopOnDemandLocalRuntime();
+				if (!mountedRef.current) return;
+				if (!res.ok) {
+					setDownloadError(t("settings.localLinux.runtimeStopFailed", { reason: res.error ?? "stop_failed" }));
+					return;
+				}
+				setRuntimeEnv(prev => (prev ? { ...prev, running: false, pid: null } : prev));
+				void runProbe();
+				return;
+			}
+			const targetPort = savedPort ?? runtimeEnv?.port ?? DEFAULT_LOCAL_RUNTIME_PORTS[0];
+			const res = await startOnDemandLocalRuntime({
+				port: targetPort,
+				mirrorId: runtimeEnv?.mirrorId ?? activeMirror.id,
+			});
+			if (!mountedRef.current) return;
+			if (!res.ok) {
+				setDownloadError(t("settings.localLinux.runtimeStartFailed", { reason: res.error ?? "start_failed" }));
+				return;
+			}
+			setRuntimeEnv(prev => (prev ? { ...prev, running: true, pid: res.pid, port: res.port ?? targetPort } : prev));
+			const refreshedLogs = await getLocalRuntimeLogs(120);
+			if (mountedRef.current && refreshedLogs.length > 0) {
+				setRuntimeLogs(refreshedLogs.slice(-MAX_VISIBLE_LOG_LINES));
+			}
+			void runProbe();
+		} finally {
+			if (mountedRef.current) setLifecycleBusy(null);
+		}
+	};
+
+	const handleRunSelfCheck = async (): Promise<void> => {
+		if (lifecycleBusy !== null) return;
+		setDownloadError(null);
+		setLifecycleBusy("checking");
+		try {
+			const res = await execInLocalRuntime(SELF_CHECK_COMMAND);
+			if (!mountedRef.current) return;
+			if (!res.ok) {
+				const errLine = res.output || res.error || "exec_failed";
+				appendLogLines([`$ ${SELF_CHECK_COMMAND}`, errLine]);
+				setDownloadError(t("settings.localLinux.selfCheckFailed", { reason: res.error ?? "exec_failed" }));
+				return;
+			}
+			appendLogLines([`$ ${SELF_CHECK_COMMAND}`, ...res.output.split(/\r?\n/).filter(Boolean)]);
+		} finally {
+			if (mountedRef.current) setLifecycleBusy(null);
 		}
 	};
 
@@ -580,9 +723,29 @@ export function LocalRuntimePanel({
 		return Math.max(4, Math.min(95, Math.round((downloadProgress.bytesReceived / downloadProgress.totalBytes) * 95)));
 	}, [downloadStage, downloadProgress]);
 
-	const currentStageIndex = stageRank(downloadStage);
-	const isInstalled = Boolean(runtimeEnv?.installed);
+	const includeExtractStage = prootBundled || downloadStage === "extracting";
+	const activeStages = includeExtractStage ? PROOT_STAGE_ORDER : STAGE_ORDER;
+	const currentStageIndex = stageRank(downloadStage, includeExtractStage);
+	const isInstalled = Boolean(runtimeEnv?.installed) || (prootBundled && rootfsExtracted);
+	const prootRunning = prootBundled && runtimeEnv?.running === true;
+	const prootPort = runtimeEnv?.port ?? result?.port ?? savedPort ?? DEFAULT_LOCAL_RUNTIME_PORTS[0];
+	const prootAbi = runtimeEnv?.arch === "x86_64" ? "x86_64" : "arm64-v8a";
+	const distroLabel =
+		runtimeEnv?.distroName?.trim() ||
+		(runtimeEnv?.distroRelease?.trim() ? `Ubuntu ${runtimeEnv.distroRelease.trim()}` : null) ||
+		(runtimeEnv?.alpineRelease?.trim() ? `Alpine ${runtimeEnv.alpineRelease.trim()}` : null) ||
+		(prootBundled ? `Ubuntu ${UBUNTU_BASE_VERSION}` : `Alpine ${ALPINE_MINIROOTFS_VERSION}`);
 	const displayPort = result?.port ?? savedPort ?? DEFAULT_LOCAL_RUNTIME_PORTS[0];
+	const prootStatusKind = isRunning && result?.service ? "daemon-online" : prootRunning ? "running" : "stopped";
+	const prootStatusText =
+		prootStatusKind === "daemon-online"
+			? t("settings.localLinux.statusDaemonOnline")
+			: prootStatusKind === "running"
+				? t("settings.localLinux.statusProotRunning", {
+						release: distroLabel,
+						port: String(prootPort),
+					})
+				: t("settings.localLinux.statusProotReadyStopped");
 	const installPathText = runtimeEnv?.runtimeDir?.trim() || t("shell.localRuntime.factInstallPathDefault");
 	const sizeFactText =
 		isInstalled && runtimeEnv && runtimeEnv.installedBytes > 0
@@ -699,12 +862,22 @@ export function LocalRuntimePanel({
 										<span className="lr-row-desc">{t("shell.localRuntime.onDemandDesc")}</span>
 									</div>
 								</div>
-								{runtimeEnv?.avfSupported && runtimeEnv.apiLevel !== null && (
-									<span className="lr-env-chip">
-										<ShieldCheck size={12} aria-hidden="true" />
-										<span>{t("shell.localRuntime.avfReadyBadge", { api: String(runtimeEnv.apiLevel) })}</span>
-									</span>
-								)}
+								<div className="lr-mirror-actions">
+									{prootBundled && (
+										<span className="lr-env-chip" data-proot-bundled="true">
+											<ShieldCheck size={12} aria-hidden="true" />
+											<span>{t("settings.localLinux.prootReadyBadge", { abi: prootAbi })}</span>
+										</span>
+									)}
+									{runtimeEnv?.avfSupported && runtimeEnv.apiLevel !== null && (
+										<span className="lr-env-chip">
+											<ShieldCheck size={12} aria-hidden="true" />
+											<span>
+												{t("shell.localRuntime.avfReadyBadge", { api: String(runtimeEnv.apiLevel) })}
+											</span>
+										</span>
+									)}
+								</div>
 							</div>
 
 							<div className="lr-facts-grid" data-runtime-facts="true">
@@ -858,7 +1031,7 @@ export function LocalRuntimePanel({
 							{isDeploying && (
 								<div className="lr-progress-box" data-download-stage={downloadStage}>
 									<div className="lr-stage-steps" aria-live="polite">
-										{STAGE_ORDER.map((stage, idx) => {
+										{activeStages.map((stage, idx) => {
 											const done = currentStageIndex > idx;
 											const active = currentStageIndex === idx;
 											const stageLabel =
@@ -868,7 +1041,9 @@ export function LocalRuntimePanel({
 														? t("shell.localRuntime.stageDownload")
 														: stage === "verifying"
 															? t("shell.localRuntime.stageVerify")
-															: t("shell.localRuntime.stageReady");
+															: stage === "extracting"
+																? t("settings.localLinux.stageExtract")
+																: t("shell.localRuntime.stageReady");
 											return (
 												<span
 													key={stage}
@@ -912,7 +1087,78 @@ export function LocalRuntimePanel({
 								</div>
 							)}
 
-							{isInstalled && !isDeploying && (
+							{isInstalled && !isDeploying && prootBundled && rootfsExtracted && (
+								<div className="lr-installed-bar" data-runtime-installed="true" data-proot-runtime="true">
+									<div className="lr-installed-meta">
+										<span className="lr-installed-badge" data-proot-status={prootStatusKind}>
+											<Check size={14} aria-hidden="true" />
+											<span>{prootStatusText}</span>
+										</span>
+										{runtimeEnv?.mirrorId && (
+											<span className="lr-installed-source">
+												{t("shell.localRuntime.installedSource", {
+													mirror: mirrorLabel(null, runtimeEnv.mirrorId),
+												})}
+											</span>
+										)}
+									</div>
+									<div className="lr-proot-row">
+										<button
+											type="button"
+											className="lr-deploy-btn"
+											data-proot-toggle="true"
+											disabled={lifecycleBusy !== null}
+											onClick={() => void handleToggleProotRuntime()}
+										>
+											{prootRunning ? (
+												<Square size={14} aria-hidden="true" />
+											) : (
+												<Play size={14} aria-hidden="true" />
+											)}
+											<span>
+												{lifecycleBusy === "starting"
+													? t("settings.localLinux.startingRuntime")
+													: lifecycleBusy === "stopping"
+														? t("settings.localLinux.stoppingRuntime")
+														: prootRunning
+															? t("settings.localLinux.stopRuntime")
+															: t("settings.localLinux.startRuntime")}
+											</span>
+										</button>
+										<button
+											type="button"
+											className="lr-action-btn"
+											data-proot-self-check="true"
+											disabled={lifecycleBusy !== null}
+											onClick={() => void handleRunSelfCheck()}
+										>
+											<Activity size={14} aria-hidden="true" />
+											<span>
+												{lifecycleBusy === "checking"
+													? t("settings.localLinux.selfCheckRunning")
+													: t("settings.localLinux.selfCheckAction")}
+											</span>
+										</button>
+										<button
+											type="button"
+											className="lr-action-btn lr-action-btn--danger"
+											disabled={removing || lifecycleBusy !== null}
+											onClick={() => void handleUninstall()}
+										>
+											<Trash2 size={14} aria-hidden="true" />
+											<span>{t("shell.localRuntime.uninstallAction")}</span>
+										</button>
+									</div>
+									<div className="lr-row-copy" style={{ width: "100%" }}>
+										<span className="lr-fact-label">{t("settings.localLinux.logsTitle")}</span>
+										<pre className="lr-log-box" data-proot-logs="true">
+											{runtimeLogs.length > 0 ? runtimeLogs.join("\n") : t("settings.localLinux.logsEmpty")}
+										</pre>
+									</div>
+								</div>
+							)}
+
+							{isInstalled && !isDeploying && !(prootBundled && rootfsExtracted) && (
 								<div className="lr-installed-bar" data-runtime-installed="true">
 									<div className="lr-installed-meta">
 										<span className="lr-installed-badge" data-runtime-archive-verified="true">
@@ -922,11 +1168,13 @@ export function LocalRuntimePanel({
 												{formatRuntimeBytes(runtimeEnv?.installedBytes ?? 0)})
 											</span>
 										</span>
-										<span className="lr-installed-source" data-runtime-daemon-note="true">
-											{isRunning
-												? t("settings.localLinux.daemonRunningHonest", { port: String(displayPort) })
-												: t("settings.localLinux.daemonNoProotHint")}
-										</span>
+										{!prootBundled && (
+											<span className="lr-installed-source" data-runtime-daemon-note="true">
+												{isRunning
+													? t("settings.localLinux.daemonRunningHonest", { port: String(displayPort) })
+													: t("settings.localLinux.daemonNoProotHint")}
+											</span>
+										)}
 										{runtimeEnv?.mirrorId && (
 											<span className="lr-installed-source">
 												{t("shell.localRuntime.installedSource", {
@@ -954,7 +1202,9 @@ export function LocalRuntimePanel({
 										<span>
 											{downloadStage === "error"
 												? t("shell.localRuntime.retryDownload")
-												: t("shell.localRuntime.downloadAction")}
+												: prootBundled
+													? t("settings.localLinux.deployLocalLinux")
+													: t("shell.localRuntime.downloadAction")}
 										</span>
 									</button>
 								</div>

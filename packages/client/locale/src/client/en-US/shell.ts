@@ -256,7 +256,7 @@ export const shell = {
 	"shell.localRuntime.onDemandDesc":
 		"Opt-in Alpine Linux aarch64 rootfs + MusePi daemon bundle (~85 MB). Never bundled in the base app.",
 	"shell.localRuntime.editionBadge": "Android Mobile · Built-in Lightweight Linux Container",
-	"shell.localRuntime.editionSpec": "Alpine 3.21.3 · aarch64/x86_64 · App Sandbox",
+	"shell.localRuntime.editionSpec": "Ubuntu 24.04.5 LTS · arm64/x86_64 · App Sandbox",
 	"shell.localRuntime.termuxFallbackBadge": "Termux terminal fallback",
 	"shell.localRuntime.editionDistinction":
 		"Distinct from Desktop native daemon and HarmonyOS PC Fusion Dev Engine: runs an opt-in lightweight Alpine Linux container in the Android app sandbox, with Termux terminal fallback.",

@@ -250,7 +250,7 @@ export const shell = {
 	"shell.localRuntime.onDemandDesc":
 		"按需下载 Alpine Linux aarch64 根文件系统与 MusePi 守护进程（约 85 MB），默认安装包保持轻量。",
 	"shell.localRuntime.editionBadge": "Android 移动版 · 内置轻量 Linux 容器",
-	"shell.localRuntime.editionSpec": "Alpine 3.21.3 · aarch64/x86_64 · 应用沙箱",
+	"shell.localRuntime.editionSpec": "Ubuntu 24.04.5 LTS · arm64/x86_64 · 应用沙箱",
 	"shell.localRuntime.termuxFallbackBadge": "Termux 终端兼容兜底",
 	"shell.localRuntime.editionDistinction":
 		"区别于桌面端原生环境与 HarmonyOS PC 融合开发引擎：本组件在 Android 应用沙箱内按需运行轻量 Alpine Linux 容器，并支持 Termux 终端兼容兜底。",

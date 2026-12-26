@@ -12,6 +12,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
+        android:extractNativeLibs="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/AppTheme"
         android:enableOnBackInvokedCallback="true">
@@ -75,6 +76,11 @@
                 android:resource="@xml/musepi_widget_info" />
         </receiver>
 
+        <service
+            android:name=".LocalRuntimeService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -111,4 +117,11 @@
          and BiometricPrompt on Settings open; USE_BIOMETRIC is a normal install-time
          permission (no runtime prompt) required on Android 9+. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Built-in PRoot local Linux runtime: foreground dataSync supervisor
+         keeps the container alive across app switches with a silent status
+         notification and optional partial wake lock. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 </manifest>
