@@ -301,7 +301,7 @@ export type SessionStreamEvent =
 			payload: {
 				kind: "learned" | "noted" | "consolidated" | "cleared";
 				backend: string;
-				scope: "project" | "thread" | "global";
+				scope: "project" | "thread" | "global" | "bot" | "group";
 				count?: number;
 				at: number;
 			};

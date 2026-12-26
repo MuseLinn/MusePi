@@ -214,6 +214,7 @@ import {
 import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
 import { MCP_CONNECTION_STATUS_EVENT_CHANNEL, type McpConnectionStatusEvent } from "../mcp/startup-events";
+import { onMemoryActivity } from "../memory-backend/activity";
 import { initializeExtensions } from "../modes/runtime-init";
 import { computeContextBreakdown } from "../modes/utils/context-usage";
 import { presetsDir } from "../presets/locations";
@@ -7627,6 +7628,7 @@ export class DaemonSessionHost {
 			}, 100);
 		};
 		const goalController = new GoalContinuationController(agentSession, () => this.#noteActivity(sessionId));
+		let unsubscribeMemoryActivity: (() => void) | undefined;
 		const live: LiveSession = {
 			sessionId,
 			cwd,
@@ -7719,6 +7721,7 @@ export class DaemonSessionHost {
 				unsubscribeLifecycle();
 				unsubscribeEvent();
 				unsubscribePauseGate();
+				unsubscribeMemoryActivity?.();
 				if (persistTimer) {
 					clearTimeout(persistTimer);
 					persistTimer = undefined;
@@ -7752,6 +7755,29 @@ export class DaemonSessionHost {
 				text,
 				...(images && images.length > 0 ? { images } : {}),
 			});
+		});
+		// Forward memory writes reported through the process-wide activity seam
+		// to this session's subscribers only when scoped here (or unscoped).
+		unsubscribeMemoryActivity = onMemoryActivity(activity => {
+			if (activity.sessionId !== undefined && activity.sessionId !== sessionId) return;
+			const event: SessionStreamEvent = {
+				kind: "memory-activity",
+				seq: 0,
+				payload: {
+					kind: activity.kind,
+					backend: activity.backend,
+					scope: activity.scope,
+					...(activity.count !== undefined ? { count: activity.count } : {}),
+					at: activity.at,
+				},
+			};
+			for (const send of live.subscribers.values()) {
+				try {
+					send(event);
+				} catch {
+					// subscriber socket died; removed on close
+				}
+			}
 		});
 		await initializeExtensions(agentSession, {
 			reportSendError: (action, error) => {
