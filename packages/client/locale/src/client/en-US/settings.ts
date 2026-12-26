@@ -9550,6 +9550,24 @@ export const settings = {
 	"settings.localLinux.androidGuideDesc":
 		"Supports Debian inside Android Virtualization Framework (virtio-vsock port forward) as well as native Termux loopback sockets.",
 	"settings.localLinux.probeSummary": "Checked {count} loopback port(s)",
+	"settings.connectInFlight": "Connecting…",
+	"settings.connectWaiting": "Waiting for host handshake…",
+	"settings.connectReconnecting": "Reconnecting to host…",
+	"settings.connectCancel": "Cancel",
+	"settings.connectTargetLabel": "Target: {target}",
+	"settings.connectDiagUnreachable":
+		"Unable to reach the host. Check that the computer is online, on the same network, and firewall rules allow the port.",
+	"settings.connectDiagInvalidCode":
+		"The link, room, or pair code is invalid or expired. Generate a fresh QR code or 6-digit pair code on the desktop.",
+	"settings.connectDiagUnauthorized":
+		"Authentication failed — check the access token or re-scan the latest QR code from the desktop.",
+	"settings.connectDiagClosed":
+		"The connection closed before handshake completed. Verify the host daemon is running and try again.",
+	"settings.localLinux.rootfsVerifiedNote": "Alpine rootfs downloaded & SHA-256 verified",
+	"settings.localLinux.daemonStatusTitle": "Local daemon status",
+	"settings.localLinux.daemonRunningHonest": "Local daemon running on 127.0.0.1:{port}",
+	"settings.localLinux.daemonNoProotHint":
+		"Downloaded archive only — Android does not yet include a built-in proot launcher. Start the daemon on 127.0.0.1:3113 in your local Linux environment (AVF Linux Terminal or Termux).",
 	// ── Wave-14 Onboarding Focused Slices & Agent Search ──
 	"settings.onboardingSlicePrompt": "Refactor auth-session.ts & run tests",
 	"settings.onboardingSliceReply": "Updated token refresh and verified 42 passing tests.",

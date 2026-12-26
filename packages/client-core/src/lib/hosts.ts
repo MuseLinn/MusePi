@@ -18,7 +18,7 @@ export interface HostRecord {
 	id: string;
 	label: string;
 	deviceName: string;
-	access: { kind: "peer"; credentialRef: string };
+	access: { kind: "peer" | "direct"; credentialRef: string };
 	candidates: HostCandidate[];
 	lastUsedAt: number;
 }
@@ -42,10 +42,42 @@ function credentialRef(id: string): string {
 	return `musepi.host.${id}.credential`;
 }
 
+/**
+ * Parse a direct daemon host link (`ws://`, `wss://`, or `musepi-host://`,
+ * excluding collab `/r/<roomId>` room links) and return its sanitized WebSocket
+ * address with `?token=` and `#fragment` stripped.
+ */
+export function parseDirectHostAddress(link: string): string | null {
+	const trimmed = link.trim();
+	if (!trimmed) return null;
+	const isWs = /^wss?:\/\//i.test(trimmed);
+	const isMusepiHost = /^musepi-host:\/\//i.test(trimmed);
+	if (!isWs && !isMusepiHost) return null;
+	try {
+		const parsed = new URL(isMusepiHost ? trimmed.replace(/^musepi-host:\/\//i, "https://") : trimmed);
+		if (/^\/r\/[A-Za-z0-9_-]{10,64}/.test(parsed.pathname)) return null;
+		parsed.searchParams.delete("token");
+		parsed.hash = "";
+		if (isMusepiHost) {
+			const isLocal =
+				parsed.hostname === "127.0.0.1" ||
+				parsed.hostname === "localhost" ||
+				parsed.hostname === "::1" ||
+				parsed.hostname === "[::1]";
+			const proto = isLocal ? "ws:" : "wss:";
+			const pathname = parsed.pathname === "/" ? "/ws" : parsed.pathname;
+			return `${proto}//${parsed.host}${pathname}${parsed.search}`;
+		}
+		return parsed.toString();
+	} catch {
+		return null;
+	}
+}
+
 /** Stable local dedupe id. This is not a server-issued identity. */
 export function hostIdForLink(link: string): string {
 	const parsed = parseCollabLink(link);
-	const text = "error" in parsed ? link : parsed.wsUrl;
+	const text = "error" in parsed ? (parseDirectHostAddress(link) ?? link) : parsed.wsUrl;
 	let first = 0x811c9dc5;
 	let second = 0x9e3779b9;
 	for (let index = 0; index < text.length; index++) {
@@ -60,7 +92,7 @@ export function hostIdForLink(link: string): string {
 export function hostOf(link: string): string {
 	const parsed = parseCollabLink(link);
 	try {
-		return new URL("error" in parsed ? link : parsed.wsUrl).host;
+		return new URL("error" in parsed ? (parseDirectHostAddress(link) ?? link) : parsed.wsUrl).host;
 	} catch {
 		return link;
 	}
@@ -129,7 +161,7 @@ function isHostRecord(value: unknown): value is HostRecord {
 		typeof host.id === "string" &&
 		typeof host.label === "string" &&
 		typeof host.deviceName === "string" &&
-		host.access?.kind === "peer" &&
+		(host.access?.kind === "peer" || host.access?.kind === "direct") &&
 		typeof host.access.credentialRef === "string" &&
 		Array.isArray(host.candidates) &&
 		host.candidates.every(
@@ -178,7 +210,24 @@ export async function rememberHost(
 	options?: { preferredAddress?: string },
 ): Promise<ResolvedHost | null> {
 	const parsed = parseCollabLink(link);
-	if ("error" in parsed) return null;
+	if ("error" in parsed) {
+		const directAddress = parseDirectHostAddress(link);
+		if (!directAddress) return null;
+		const id = hostIdForLink(link);
+		const access = { kind: "direct" as const, credentialRef: credentialRef(id) };
+		if (!(await secureSet(access.credentialRef, link, { mirror: false }))) return null;
+		const existing = loadHosts().find(host => host.id === id);
+		const record: HostRecord = {
+			id,
+			label: label?.trim() || existing?.label || hostOf(link),
+			deviceName: deviceName.trim() || existing?.deviceName || "peer",
+			access,
+			candidates: [candidateFor(directAddress, "primary")],
+			lastUsedAt: Date.now(),
+		};
+		persistHosts([record, ...loadHosts().filter(host => host.id !== id)]);
+		return { ...record, link };
+	}
 	const id = hostIdForLink(link);
 	const access = { kind: "peer" as const, credentialRef: credentialRef(id) };
 	if (!(await secureSet(access.credentialRef, link, { mirror: false }))) return null;

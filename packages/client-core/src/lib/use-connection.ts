@@ -87,6 +87,47 @@ export function parseDirectHostLink(raw: string): { wsUrl: string; token?: strin
 	return null;
 }
 
+/**
+ * Subscribe once to a direct `HostClient` and persist it via `rememberHost`
+ * when its first `"live"` or `"workspace"` snapshot arrives for the matching
+ * generation. Unsubscribes immediately on persist, stale generation, or end.
+ */
+export function bindHostClientOnReady(
+	client: HostClient,
+	generation: number,
+	currentGeneration: () => number,
+	link: string,
+	name: string,
+	remember: (link: string, name: string) => Promise<unknown> = rememberHost,
+): () => void {
+	let done = false;
+	const check = (): void => {
+		if (done) return;
+		if (generation !== currentGeneration()) {
+			done = true;
+			unsub();
+			return;
+		}
+		const phase = client.getSnapshot().phase;
+		if (phase === "live" || phase === "workspace") {
+			done = true;
+			unsub();
+			void remember(link, name);
+			return;
+		}
+		if (phase === "ended") {
+			done = true;
+			unsub();
+		}
+	};
+	const unsub = client.subscribe(check);
+	check();
+	return () => {
+		done = true;
+		unsub();
+	};
+}
+
 export interface UseConnectionOptions {
 	/** Storage key for the peer's display name. */
 	nameKey: string;
@@ -145,10 +186,16 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 			// Direct daemon host links route straight to the unified JSON-RPC HostClient.
 			const direct = parseDirectHostLink(link);
 			if (direct) {
-				++generationRef.current;
+				const generation = ++generationRef.current;
 				autoRestoreRef.current = true;
 				const next = new HostClient(direct.wsUrl, direct.token);
+				bindHostClientOnReady(next, generation, () => generationRef.current, link, name);
 				next.connect();
+				try {
+					localStorage.setItem(nameKey, name);
+				} catch {
+					// storage unavailable (private mode) — non-fatal
+				}
 				hostRef.current = { wsUrl: direct.wsUrl, token: direct.token };
 				credsRef.current = { link, name };
 				setConnectError(null);
@@ -244,6 +291,7 @@ export function useConnection({ nameKey }: UseConnectionOptions): Connection {
 		});
 		hostRef.current = null;
 		credsRef.current = null;
+		setConnectError(null);
 		history.replaceState(null, "", window.location.pathname + window.location.search);
 	}, []);
 

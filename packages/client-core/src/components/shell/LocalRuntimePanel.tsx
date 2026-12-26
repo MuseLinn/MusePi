@@ -586,7 +586,7 @@ export function LocalRuntimePanel({
 	const installPathText = runtimeEnv?.runtimeDir?.trim() || t("shell.localRuntime.factInstallPathDefault");
 	const sizeFactText =
 		isInstalled && runtimeEnv && runtimeEnv.installedBytes > 0
-			? t("shell.localRuntime.factSizeInstalled", { size: formatRuntimeBytes(runtimeEnv.installedBytes) })
+			? `${t("settings.localLinux.rootfsVerifiedNote")} · ${formatRuntimeBytes(runtimeEnv.installedBytes)}`
 			: isDeploying && downloadProgress
 				? t("shell.localRuntime.progressDetail", {
 						received: formatRuntimeBytes(downloadProgress.bytesReceived),
@@ -607,7 +607,9 @@ export function LocalRuntimePanel({
 				: isInstalled
 					? t("shell.localRuntime.factShaUnpinned")
 					: t("shell.localRuntime.factShaPending");
-	const loopbackFactText = t("shell.localRuntime.factLoopbackValue", { port: String(displayPort) });
+	const loopbackFactText = isRunning
+		? t("settings.localLinux.daemonRunningHonest", { port: String(displayPort) })
+		: t("shell.localRuntime.factLoopbackValue", { port: String(displayPort) });
 
 	const editionLabeling = (
 		<div
@@ -721,7 +723,7 @@ export function LocalRuntimePanel({
 									<span className="lr-fact-value">{shaFactText}</span>
 								</div>
 								<div className="lr-fact-cell" data-runtime-fact="loopback">
-									<span className="lr-fact-label">{t("shell.localRuntime.factLoopbackLabel")}</span>
+									<span className="lr-fact-label">{t("settings.localLinux.daemonStatusTitle")}</span>
 									<code className="lr-fact-value lr-fact-value--mono" data-selectable="true">
 										{loopbackFactText}
 									</code>
@@ -913,14 +915,17 @@ export function LocalRuntimePanel({
 							{isInstalled && !isDeploying && (
 								<div className="lr-installed-bar" data-runtime-installed="true">
 									<div className="lr-installed-meta">
-										<span className="lr-installed-badge">
+										<span className="lr-installed-badge" data-runtime-archive-verified="true">
 											<Check size={14} aria-hidden="true" />
 											<span>
-												{t("shell.localRuntime.installedSummary", {
-													version: runtimeEnv?.version ?? DEFAULT_RUNTIME_MANIFEST.version,
-													size: formatRuntimeBytes(runtimeEnv?.installedBytes ?? 0),
-												})}
+												{t("settings.localLinux.rootfsVerifiedNote")} (
+												{formatRuntimeBytes(runtimeEnv?.installedBytes ?? 0)})
 											</span>
+										</span>
+										<span className="lr-installed-source" data-runtime-daemon-note="true">
+											{isRunning
+												? t("settings.localLinux.daemonRunningHonest", { port: String(displayPort) })
+												: t("settings.localLinux.daemonNoProotHint")}
 										</span>
 										{runtimeEnv?.mirrorId && (
 											<span className="lr-installed-source">

@@ -769,14 +769,34 @@ export class DaemonServer {
 		dropManagedBrowserBridge(connectionId);
 	}
 
+	/** Shutdown/dispose guard and coalesced in-flight startup for the pair endpoint + LAN beacon. */
+	#pairServerPromise: Promise<void> | null = null;
+	#pairDisposed = false;
+
+	async #closePairEndpoint(): Promise<void> {
+		if (this.#pairWs) {
+			await this.#pairWs.close().catch(() => {});
+			this.#pairWs = null;
+		}
+		if (this.#lanBeacon) {
+			await this.#lanBeacon.close().catch(() => {});
+			this.#lanBeacon = null;
+		}
+	}
+
 	/** 拆卸 cordis 根 Context（daemon close 路径调用；双跑期幂等且不触碰
 	 *  服务 stop——回滚后 P1 代码路径不受影响）。 */
 	async disposeHostContext(): Promise<void> {
+		this.#pairDisposed = true;
 		// The HMR plugin owns the watcher; the daemon only releases its
 		// subscription so the process-level service can outlive a daemon instance.
 		this.#hmrUnsubscribe?.();
 		this.#hmrUnsubscribe = null;
 		await this.#services.get<UiThemeService>("ui-themes").stopWatcher();
+		if (this.#pairServerPromise) {
+			await this.#pairServerPromise.catch(() => {});
+		}
+		await this.#closePairEndpoint();
 		await this.#hostContext.dispose();
 	}
 
@@ -815,6 +835,9 @@ export class DaemonServer {
 			return runtime.invokeRpc(entryPath, method, params, ctx);
 		});
 		this.#services.get<UiThemeService>("ui-themes").startWatcher();
+		if (process.env.MUSEPI_DISABLE_LAN_BEACON !== "1" && process.env.NODE_ENV !== "test") {
+			void this.#ensurePairServer().catch(() => {});
+		}
 	}
 	/** 宿主级 user 插件 cordis 运行时（收编第二刀）——惰性装配：首个
 	 *  session-less 装载请求到达时才动态 import 并挂到宿主根 Context。 */
@@ -2113,14 +2136,7 @@ export class DaemonServer {
 		await current.host.stop(reason).catch(() => {});
 		await current.transport.stop().catch(() => {});
 		this.#pairCodes.clear();
-		if (this.#pairWs) {
-			await this.#pairWs.close().catch(() => {});
-			this.#pairWs = null;
-		}
-		if (this.#lanBeacon) {
-			await this.#lanBeacon.close().catch(() => {});
-			this.#lanBeacon = null;
-		}
+		await this.#closePairEndpoint();
 	}
 
 	/** Mobile pair codes: 6-digit code → the shared webLink. The GUI displays
@@ -2271,57 +2287,75 @@ export class DaemonServer {
 	#pairWsError: string | null = null;
 
 	async #ensurePairServer(): Promise<void> {
+		if (this.#pairDisposed) return;
 		if (this.#pairWs) {
 			this.#pairWsError = null;
 			return;
 		}
-		try {
-			this.#pairWs = await startDaemonWs({
-				port: PAIR_PORT,
-				host: "0.0.0.0",
-				onMessage: (conn, text) => {
-					let req: { method?: unknown; params?: { code?: unknown } };
-					try {
-						req = JSON.parse(text) as { method?: unknown; params?: { code?: unknown } };
-					} catch {
-						conn.send({ error: { message: "invalid json" } });
-						return;
+		if (this.#pairServerPromise) return this.#pairServerPromise;
+		const start = (async () => {
+			try {
+				const ws = await startDaemonWs({
+					port: PAIR_PORT,
+					host: "0.0.0.0",
+					onMessage: (conn, text) => {
+						let req: { method?: unknown; params?: { code?: unknown } };
+						try {
+							req = JSON.parse(text) as { method?: unknown; params?: { code?: unknown } };
+						} catch {
+							conn.send({ error: { message: "invalid json" } });
+							return;
+						}
+						if (req.method !== "pair.resolve") {
+							conn.send({ error: { message: "unsupported method" } });
+							return;
+						}
+						const code = typeof req.params?.code === "string" ? req.params.code : "";
+						const peer = conn.remoteAddress ?? "unknown";
+						if (!this.#pairResolveLimiter.allowed(peer)) {
+							conn.send({ error: { message: "too many pair attempts" } });
+							return;
+						}
+						// Spent, not merely read: a resolved code is gone (see PairCodes).
+						const webLink = this.#pairCodes.spend(code);
+						if (!webLink) {
+							this.#pairResolveLimiter.fail(peer);
+							conn.send({ error: { message: "invalid or expired pair code" } });
+							return;
+						}
+						conn.send({ result: { webLink } });
+					},
+					onClose: () => {},
+				});
+				if (this.#pairDisposed) {
+					await ws.close().catch(() => {});
+					return;
+				}
+				this.#pairWs = ws;
+				this.#pairWsError = null;
+				// Announce on the LAN while the pair endpoint is up, so a phone can
+				// find this computer by listening instead of by typing its address.
+				if (!this.#lanBeacon && process.env.MUSEPI_DISABLE_LAN_BEACON !== "1") {
+					const beacon = await startLanBeacon({
+						name: os.hostname() || "MusePi",
+						pairPort: PAIR_PORT,
+						onError: error => logger.warn("lan beacon unavailable", { error: error.message }),
+					}).catch(() => null);
+					if (this.#pairDisposed) {
+						await beacon?.close().catch(() => {});
+					} else {
+						this.#lanBeacon = beacon;
 					}
-					if (req.method !== "pair.resolve") {
-						conn.send({ error: { message: "unsupported method" } });
-						return;
-					}
-					const code = typeof req.params?.code === "string" ? req.params.code : "";
-					const peer = conn.remoteAddress ?? "unknown";
-					if (!this.#pairResolveLimiter.allowed(peer)) {
-						conn.send({ error: { message: "too many pair attempts" } });
-						return;
-					}
-					// Spent, not merely read: a resolved code is gone (see PairCodes).
-					const webLink = this.#pairCodes.spend(code);
-					if (!webLink) {
-						this.#pairResolveLimiter.fail(peer);
-						conn.send({ error: { message: "invalid or expired pair code" } });
-						return;
-					}
-					conn.send({ result: { webLink } });
-				},
-				onClose: () => {},
-			});
-			this.#pairWsError = null;
-			// Announce on the LAN while pairing is armed, so a phone can find
-			// this computer by listening instead of by typing its address.
-			if (!this.#lanBeacon) {
-				this.#lanBeacon = await startLanBeacon({
-					name: os.hostname() || "MusePi",
-					pairPort: PAIR_PORT,
-					onError: error => logger.warn("lan beacon unavailable", { error: error.message }),
-				}).catch(() => null);
+				}
+			} catch (err) {
+				this.#pairWsError = err instanceof Error ? err.message : String(err);
+				logger.warn("pair endpoint unavailable", { error: this.#pairWsError });
+			} finally {
+				this.#pairServerPromise = null;
 			}
-		} catch (err) {
-			this.#pairWsError = err instanceof Error ? err.message : String(err);
-			logger.warn("pair endpoint unavailable", { error: this.#pairWsError });
-		}
+		})();
+		this.#pairServerPromise = start;
+		return start;
 	}
 
 	/** The LAN address a phone should dial. Reuses `findLanIpv4()` so virtual

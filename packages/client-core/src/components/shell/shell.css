@@ -3721,6 +3721,9 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	border-radius: var(--radius-lg);
 	animation: sh-shake 340ms ease-out;
 }
+.sh-connect-progress{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;font-size:var(--ui-font-size-xs);color:var(--fg);background:color-mix(in oklab,var(--accent) 10%,transparent);border:0.5px solid color-mix(in oklab,var(--accent) 32%,transparent);border-radius:var(--radius-lg)}
+.sh-connect-progress-copy{display:flex;align-items:center;gap:8px;min-width:0}
+.sh-connect-progress-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .sh-connect-offline {
 	padding: 9px 12px;

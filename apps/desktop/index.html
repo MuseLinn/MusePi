@@ -23,7 +23,7 @@
 	</head>
 	<body>
 		<div id="root"></div>
-		<script>(function(){try{var s=localStorage.getItem("musepi.theme.preference.v1")||localStorage.getItem("omp-collab-theme");var sys=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";var t=(s==="light"||s==="dark")?s:sys;document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;var a=localStorage.getItem("musepi.theme.accent.v1")||localStorage.getItem("omp-collab-accent");if(a==="mono"||a==="ocean"||a==="jade")document.documentElement.dataset.accent=a;}catch(e){}})();</script>
+		<script>(function(){try{var r=document.documentElement;var s=localStorage.getItem("musepi.theme.preference.v1")||localStorage.getItem("omp-collab-theme");var sys=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";var t=(s==="light"||s==="dark")?s:sys;r.dataset.theme=t;r.dataset.colorScheme=t;r.style.colorScheme=t;var a=localStorage.getItem("musepi.theme.accent.v1")||localStorage.getItem("omp-collab-accent");if(a==="theme"||a==="brand"||a==="mono"||a==="ocean"||a==="jade"||a==="custom")r.dataset.accent=a;var raw=localStorage.getItem("musepi.theme.boot-cache.v1");if(raw){var c=JSON.parse(raw);if(c&&c.scheme===t){if(typeof c.uiTheme==="string"&&c.uiTheme)r.dataset.uiTheme=c.uiTheme;if(typeof c.uiThemeId==="string"&&c.uiThemeId)r.dataset.uiThemeId=c.uiThemeId;if(!a&&typeof c.accent==="string"&&c.accent)r.dataset.accent=c.accent;if(c.contrast==="strong")r.dataset.contrast="strong";var v=c.vars;if(v&&typeof v==="object"){for(var k in v){if(Object.prototype.hasOwnProperty.call(v,k)&&k.indexOf("--")===0&&typeof v[k]==="string"&&v[k])r.style.setProperty(k,v[k]);}}}}}catch(e){}})();</script>
 		<script type="module" src="./src/main.tsx"></script>
 	</body>
 </html>

@@ -454,6 +454,8 @@ interface ConnectInfoPayload {
 	skipped: boolean;
 	offline: boolean;
 	error: string;
+	phase?: string;
+	target?: string;
 }
 
 /** Window size in vp as seeded by EntryAbility before the first layout pass. */
@@ -812,6 +814,8 @@ struct Index {
 	@Local connectSkipped: boolean = false;
 	@Local connectOffline: boolean = false;
 	@Local connectError: string = '';
+	@Local connectPhase: string = '';
+	@Local connectTarget: string = '';
 	/**
 	 * This device has bound a computer at least once (the `everBound`
 	 * preference, mirrored reactively so the disconnected overlay can follow
@@ -4850,10 +4854,30 @@ struct Index {
 			this.connectSkipped = parsed.skipped === true;
 			this.connectOffline = parsed.offline === true;
 			this.connectError = typeof parsed.error === 'string' ? parsed.error : '';
+			this.connectPhase = typeof parsed.phase === 'string' ? parsed.phase : '';
+			this.connectTarget = typeof parsed.target === 'string' ? parsed.target : '';
 			this.publishCard();
 		} catch (e) {
 			console.warn(`[musepi] connect info parse failed: ${JSON.stringify(e)}`);
 		}
+	}
+
+	private connectInFlight(): boolean {
+		return this.connectPhase === 'connecting' || this.connectPhase === 'waiting' || this.connectPhase === 'reconnecting';
+	}
+
+	private connectPhaseLabel(): string {
+		if (this.connectPhase === 'waiting') {
+			return '正在等待主机握手…';
+		}
+		if (this.connectPhase === 'reconnecting') {
+			return '正在重新连接主机…';
+		}
+		return '正在连接…';
+	}
+
+	private cancelConnect(): void {
+		this.pushToPage('window.__musepiCancelConnect && window.__musepiCancelConnect()');
 	}
 
 	/** Page → native: saved computers for the native connect page. */
@@ -5892,6 +5916,9 @@ struct Index {
 								this.returnToConnect();
 							})
 					} else {
+						if (this.connectInFlight() && !this.connectOffline && this.connectError === '') {
+							this.connectStatusCard()
+						}
 						if (this.connectOffline || this.connectError !== '') {
 							this.connectStatusCard()
 						}
@@ -6443,6 +6470,27 @@ struct Index {
 	@Builder
 	connectStatusCard() {
 		Column({ space: 6 }) {
+			if (this.connectInFlight()) {
+				Row({ space: 10 }) {
+					Text(this.connectTarget !== '' ? `${this.connectPhaseLabel()} · ${this.connectTarget}` : this.connectPhaseLabel())
+						.fontSize(this.nativeFontSize(13))
+						.fontColor(this.primaryTextColor())
+						.layoutWeight(1)
+						.maxLines(2)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+					Text('取消')
+						.fontSize(this.nativeFontSize(13))
+						.fontColor(this.tabSelectedColor())
+						.padding({ left: 10, right: 10, top: 6, bottom: 6 })
+						.borderRadius(999)
+						.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.12))
+						.onClick(() => {
+							this.cancelConnect();
+						})
+				}
+				.width('100%')
+				.alignItems(VerticalAlign.Center)
+			}
 			if (this.connectError !== '') {
 				Text(this.connectError)
 					.fontSize(this.nativeFontSize(13))

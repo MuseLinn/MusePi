@@ -126,6 +126,11 @@
 	padding: 8px;
 	overflow: hidden;
 	color: var(--color-text);
+	background:
+		radial-gradient(120% 70% at 50% -10%, var(--theme-home-glow, transparent), transparent 65%),
+		color-mix(in oklab, var(--theme-sidebar-bg, var(--bg)) 88%, transparent);
+	border: 1px solid var(--border);
+	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 10%, transparent);
 	font-size: 12.5px;
 	line-height: 1.45;
 }
@@ -166,8 +171,9 @@
 	align-items: center;
 	gap: 5px;
 	padding: 1px 8px;
-	border-radius: 999px;
-	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	border: 1px solid color-mix(in oklab, var(--accent) 32%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--accent) 16%, transparent);
 	font-size: 11px;
 	font-weight: 600;
 	color: var(--color-text);
@@ -176,14 +182,18 @@
 .gui-tray-menu__live-dot {
 	width: 6px;
 	height: 6px;
-	border-radius: 999px;
-	background: var(--color-accent);
+	border-radius: var(--radius-full);
+	background: var(--accent);
 	flex: none;
 }
 
 .gui-tray-menu__section {
-	padding: 6px 4px;
+	padding: 6px 5px;
+	margin-bottom: 6px;
+	border: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
 	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--bg-raised) 74%, transparent);
+	box-shadow: 0 2px 8px #0002, inset 0 1px 0 color-mix(in oklab, var(--fg) 8%, transparent);
 }
 
 /* Pending approvals are the tray's loudest content: a warm wash separates
@@ -468,7 +478,7 @@
 	flex-direction: column;
 	gap: 6px;
 	padding: 10px 10px 14px;
-	border-top: 1px solid color-mix(in oklab, var(--color-text-faint) 25%, transparent);
+	border-top: 1px solid var(--border);
 }
 
 /* Two rows of three (the DS footer's open / reload / settings / quit
@@ -504,8 +514,9 @@
 }
 
 .gui-tray-menu__foot button.gui-tray-menu__foot-primary {
-	border-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
-	background: color-mix(in oklab, var(--color-accent) 20%, transparent);
+	border-color: color-mix(in oklab, var(--accent) 52%, transparent);
+	background: color-mix(in oklab, var(--accent) 22%, transparent);
+	color: var(--fg);
 	font-weight: 600;
 }
 

@@ -33,6 +33,17 @@ export const CUSTOM_ACCENT_KEY: VersionedKey = {
 	key: "musepi.theme.accent-custom.v1",
 	legacy: ["omp-collab-accent-custom"],
 };
+export const THEME_BOOT_CACHE_KEY = "musepi.theme.boot-cache.v1";
+
+export interface ThemeBootCache {
+	scheme: SystemTheme;
+	uiTheme: string;
+	uiThemeId?: string;
+	accent: AccentPreference;
+	contrast?: "strong";
+	vars: Record<string, string>;
+}
+
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 
 /**
@@ -575,20 +586,137 @@ function getThemeCatalogSnapshot() {
 	return cachedCatalogSnapshot;
 }
 
-function applyThemeSurfaceTokens(root: HTMLElement): void {
-	for (const name of PLUGIN_THEME_INLINE_VARS) {
-		root.style.removeProperty(name);
+function readThemeBootCache(): ThemeBootCache | null {
+	if (typeof localStorage === "undefined") return null;
+	try {
+		const raw = localStorage.getItem(THEME_BOOT_CACHE_KEY);
+		if (!raw) return null;
+		const parsed: unknown = JSON.parse(raw);
+		if (!parsed || typeof parsed !== "object") return null;
+		const rec = parsed as Record<string, unknown>;
+		if (rec.scheme !== "light" && rec.scheme !== "dark") return null;
+		if (typeof rec.uiTheme !== "string" || !rec.uiTheme.trim()) return null;
+		if (typeof rec.accent !== "string" || !VALID_ACCENTS.has(rec.accent as AccentPreference)) return null;
+		const vars: Record<string, string> = {};
+		if (rec.vars && typeof rec.vars === "object" && !Array.isArray(rec.vars)) {
+			for (const [key, value] of Object.entries(rec.vars as Record<string, unknown>)) {
+				if (key.startsWith("--") && typeof value === "string" && value.trim()) {
+					vars[key] = value.trim();
+				}
+			}
+		}
+		return {
+			scheme: rec.scheme,
+			uiTheme: rec.uiTheme.trim(),
+			uiThemeId: typeof rec.uiThemeId === "string" && rec.uiThemeId.trim() ? rec.uiThemeId.trim() : undefined,
+			accent: rec.accent as AccentPreference,
+			contrast: rec.contrast === "strong" ? "strong" : undefined,
+			vars,
+		};
+	} catch {
+		return null;
 	}
+}
+
+function writeThemeBootCache(root: HTMLElement): void {
+	if (typeof localStorage === "undefined") return;
+	try {
+		const uiTheme = root.dataset.uiTheme?.trim() || "default";
+		const uiThemeId = root.dataset.uiThemeId?.trim() || undefined;
+		const contrast = root.dataset.contrast === "strong" ? "strong" : undefined;
+		const computed = typeof getComputedStyle === "function" ? getComputedStyle(root) : null;
+		const vars: Record<string, string> = {};
+		const keys: readonly string[] = [...PLUGIN_THEME_INLINE_VARS, ...ACCENT_INLINE_VARS, "--theme-wallpaper-veil"];
+		for (const name of keys) {
+			const inlineVal = root.style.getPropertyValue(name).trim();
+			const raw = inlineVal || computed?.getPropertyValue(name).trim() || "";
+			if (raw && !raw.includes("/*")) {
+				vars[name] = raw;
+			}
+		}
+		// Preserve previously cached core surface vars when writing during cold boot before CSS finishes loading.
+		if (!vars["--bg"]) {
+			const prev = readThemeBootCache();
+			if (
+				prev &&
+				prev.scheme === resolved &&
+				prev.uiTheme === uiTheme &&
+				prev.uiThemeId === uiThemeId &&
+				prev.accent === accent &&
+				prev.contrast === contrast
+			) {
+				for (const [key, value] of Object.entries(prev.vars)) {
+					if (!(key in vars)) vars[key] = value;
+				}
+			}
+		}
+		const payload: ThemeBootCache = {
+			scheme: resolved,
+			uiTheme,
+			...(uiThemeId ? { uiThemeId } : {}),
+			accent,
+			...(contrast ? { contrast } : {}),
+			vars,
+		};
+		localStorage.setItem(THEME_BOOT_CACHE_KEY, JSON.stringify(payload));
+	} catch {
+		// Ignore quota or private-mode storage errors.
+	}
+}
+
+function isPendingDynamicTheme(rawId: string = resolveActiveThemeId(resolved)): boolean {
+	return isDynamicThemeId(rawId) && !pluginThemesHydrated;
+}
+
+function applyThemeSurfaceTokens(root: HTMLElement): boolean {
 	const rawId = resolveActiveThemeId(resolved);
 	const plugin = isDynamicThemeId(rawId) ? findPluginThemeById(rawId, resolved) : null;
+	let pendingPlugin = false;
 	if (plugin) {
+		for (const name of PLUGIN_THEME_INLINE_VARS) {
+			root.style.removeProperty(name);
+		}
 		root.dataset.uiTheme = "plugin";
 		root.dataset.uiThemeId = plugin.id;
 		const derived = deriveThemeTokensFromSeeds(plugin.seeds, resolved, strongContrast);
 		for (const [name, value] of Object.entries(derived)) {
 			root.style.setProperty(name, value);
 		}
+	} else if (isPendingDynamicTheme(rawId)) {
+		const cached = readThemeBootCache();
+		const cacheMatches =
+			cached !== null &&
+			cached.scheme === resolved &&
+			cached.uiTheme === "plugin" &&
+			Boolean(cached.uiThemeId) &&
+			(cached.uiThemeId === rawId || rawId.startsWith("pair:"));
+		if (cacheMatches && cached) {
+			// Restore/preserve cached plugin tokens until setPluginThemes() hydrates — avoid flashing "default".
+			root.dataset.uiTheme = "plugin";
+			if (cached.uiThemeId) root.dataset.uiThemeId = cached.uiThemeId;
+			for (const [name, value] of Object.entries(cached.vars)) {
+				root.style.setProperty(name, value);
+			}
+			pendingPlugin = true;
+		} else if (root.dataset.uiTheme === "plugin" && root.dataset.uiThemeId) {
+			// Already hydrated by the pre-React boot script; keep intact until setPluginThemes() resolves.
+			pendingPlugin = true;
+		} else {
+			for (const name of PLUGIN_THEME_INLINE_VARS) {
+				root.style.removeProperty(name);
+			}
+			root.dataset.uiTheme = "default";
+			delete root.dataset.uiThemeId;
+			const profile = getBuiltinThemeProfile("default", resolved);
+			root.style.setProperty("--theme-home-glow", profile.homeGlow);
+			root.style.setProperty("--theme-link", profile.link);
+			root.style.setProperty("--code-fg-inline", profile.codeForeground);
+			pendingPlugin = true;
+		}
 	} else {
+		for (const name of PLUGIN_THEME_INLINE_VARS) {
+			root.style.removeProperty(name);
+		}
 		const builtinId = isDynamicThemeId(rawId) ? "default" : rawId;
 		root.dataset.uiTheme = builtinId;
 		delete root.dataset.uiThemeId;
@@ -604,6 +732,7 @@ function applyThemeSurfaceTokens(root: HTMLElement): void {
 	} else {
 		root.style.removeProperty("--theme-wallpaper-veil");
 	}
+	return pendingPlugin;
 }
 
 /** Mirror the scheme-resolved theme pick onto `data-ui-theme`. Unified mode
@@ -616,11 +745,14 @@ function applyUiTheme(): void {
 	const root = document.documentElement;
 	if (strongContrast) root.dataset.contrast = "strong";
 	else delete root.dataset.contrast;
-	applyThemeSurfaceTokens(root);
-	// A follow-theme accent is resolved from --theme-hue / --theme-l etc. on
-	// the ROOT element. Changing the color theme (or the scheme, via
-	// applyResolvedTheme) must re-materialize those inline tokens.
-	applyAccent();
+	const pendingPlugin = applyThemeSurfaceTokens(root);
+	// Avoid clobbering cached plugin accent vars with fallback gold before stylesheets/catalog hydrate.
+	if (!pendingPlugin || accent !== "theme" || !root.style.getPropertyValue("--accent").trim()) {
+		applyAccent();
+	}
+	if (!pendingPlugin) {
+		writeThemeBootCache(root);
+	}
 	if (typeof window !== "undefined") window.dispatchEvent(new Event("musepi-ui-theme-changed"));
 }
 
@@ -845,9 +977,6 @@ function applyResolvedTheme(): void {
 		document.documentElement.dataset.colorScheme = resolved;
 		document.documentElement.style.colorScheme = resolved;
 		applyUiTheme();
-		// Custom-accent companions (hover direction, readability) are
-		// scheme-derived — re-derive when the scheme flips.
-		applyAccent();
 	}
 }
 
@@ -857,7 +986,13 @@ function applyResolvedTheme(): void {
 function initThemeModule(): void {
 	if (typeof window === "undefined") return;
 	applyResolvedTheme();
-	applyAccent();
+	if (
+		!isPendingDynamicTheme() ||
+		accent !== "theme" ||
+		!document.documentElement.style.getPropertyValue("--accent").trim()
+	) {
+		applyAccent();
+	}
 	// No media query to hold (see getSystemTheme) → no subscription, the
 	// same guard the dsh theme service applies at construction.
 	window.matchMedia?.(DARK_SCHEME_QUERY)?.addEventListener("change", () => {
@@ -1236,6 +1371,9 @@ export function setAccentPreference(next: AccentPreference): void {
 		accent = next;
 		writeVersioned(ACCENT_KEY, next);
 		applyAccent();
+		if (typeof document !== "undefined" && !isPendingDynamicTheme()) {
+			writeThemeBootCache(document.documentElement);
+		}
 		emitAccent();
 	}, "accent");
 }
@@ -1248,6 +1386,9 @@ export function setCustomAccentColor(input: string): void {
 	writeVersioned(CUSTOM_ACCENT_KEY, hex);
 	if (accent === "custom") {
 		applyAccent();
+		if (typeof document !== "undefined" && !isPendingDynamicTheme()) {
+			writeThemeBootCache(document.documentElement);
+		}
 	}
 	emitAccent();
 }
@@ -1265,6 +1406,9 @@ export function applyCustomAccent(input: string): void {
 		writeVersioned(CUSTOM_ACCENT_KEY, hex);
 		writeVersioned(ACCENT_KEY, "custom");
 		applyAccent();
+		if (typeof document !== "undefined" && !isPendingDynamicTheme()) {
+			writeThemeBootCache(document.documentElement);
+		}
 		emitAccent();
 	}, "accent");
 }
@@ -1323,5 +1467,38 @@ export const ACCENT_PRESETS: ReadonlyArray<{ id: AccentPreference; label: string
 	{ id: "ocean", label: "Ocean blue" },
 	{ id: "jade", label: "Jade green" },
 ];
+
+/** Re-read theme preferences from storage with plugin hydration cleared
+ *  (replays cold-boot initialization deterministically across tests). */
+export function reloadThemeStateFromStorageForTests(): void {
+	pluginThemes = [];
+	pluginThemeErrors = [];
+	pluginThemesHydrated = false;
+	strongContrast = readStoredFlag(STRONG_CONTRAST_KEY, false);
+	wallpapersEnabled = readStoredFlag(WALLPAPERS_ENABLED_KEY, true);
+	wallpaperVeilMode = readStoredVeilMode();
+	followDesktopTheme = readStoredFlag(FOLLOW_DESKTOP_THEME_KEY, true);
+	lightThemeId = readStoredUiTheme(LIGHT_THEME_STORAGE_KEY, BUILTIN_LIGHT_IDS);
+	darkThemeId = readStoredUiTheme(DARK_THEME_STORAGE_KEY, BUILTIN_DARK_IDS);
+	unifiedMode = readStoredFlag(UNIFIED_MODE_KEY, false);
+	unifiedThemeId = readStoredUiTheme(UNIFIED_THEME_KEY, BUILTIN_UNIFIED_IDS);
+	preference = readStoredPreference();
+	accent = readStoredAccent();
+	customAccent = readStoredCustomAccent();
+	catalogVersion++;
+	if (typeof document !== "undefined") {
+		applyResolvedTheme();
+		if (
+			!isPendingDynamicTheme() ||
+			accent !== "theme" ||
+			!document.documentElement.style.getPropertyValue("--accent").trim()
+		) {
+			applyAccent();
+		}
+	}
+	emitUiTheme();
+	emitAccent();
+	emit();
+}
 
 initThemeModule();

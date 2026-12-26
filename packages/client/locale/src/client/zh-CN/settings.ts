@@ -9144,6 +9144,20 @@ export const settings = {
 	"settings.localLinux.androidGuideDesc":
 		"支持 Android 虚拟化框架（AVF）内的 Debian 终端（virtio-vsock 转发）及 Termux 本机回环套接字。",
 	"settings.localLinux.probeSummary": "已探测 {count} 个回环端口",
+	"settings.connectInFlight": "正在连接…",
+	"settings.connectWaiting": "正在等待主机握手…",
+	"settings.connectReconnecting": "正在重新连接主机…",
+	"settings.connectCancel": "取消",
+	"settings.connectTargetLabel": "目标：{target}",
+	"settings.connectDiagUnreachable": "无法连接到主机。请确认电脑在线、处于同一网络，且防火墙放行了对应端口。",
+	"settings.connectDiagInvalidCode": "链接、房间或配对码无效或已过期，请在桌面端重新生成二维码或 6 位配对码。",
+	"settings.connectDiagUnauthorized": "认证失败，请检查访问令牌或重新扫描桌面端最新二维码。",
+	"settings.connectDiagClosed": "连接在握手完成前已断开，请确认主机守护进程正在运行后重试。",
+	"settings.localLinux.rootfsVerifiedNote": "Alpine rootfs 已下载并校验 SHA-256",
+	"settings.localLinux.daemonStatusTitle": "本地守护进程运行状态",
+	"settings.localLinux.daemonRunningHonest": "本地守护进程运行中：127.0.0.1:{port}",
+	"settings.localLinux.daemonNoProotHint":
+		"当前仅表示压缩包已校验完成：Android 端暂未内置 proot 进程拉起器，需由本地环境启动 127.0.0.1:3113（如 AVF Linux 终端或 Termux）。",
 	// ── Wave-14 Onboarding Focused Slices & Agent Search ──
 	"settings.onboardingSlicePrompt": "重构 auth-session.ts 并运行测试",
 	"settings.onboardingSliceReply": "已更新令牌刷新逻辑，42 项测试全部通过。",

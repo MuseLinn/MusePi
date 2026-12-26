@@ -6844,6 +6844,11 @@ button.gui-group-detail-member:hover {
 .bm-pane-back:hover {
 	background: transparent;
 }
+.bm-library-search{padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius-full);background:var(--glass-bg-strong);box-shadow:inset 0 1px 0 var(--glass-edge-hi)}
+.bm-library-search:has(input:focus-visible){border-color:var(--color-accent-bd)}
+.bm-library-search .bm-input,.bm-library-search .bm-input:focus-visible{padding:0;border:0;background:none;box-shadow:none;outline:0}
+.bm-library-sort-wrap { margin-left: auto; }
+.bm-library-sort.gui-select-trigger, .bm-rules-select.gui-select-trigger { min-width: 0; height: 28px; padding: 0 8px; font-size: var(--ui-font-size-xs); }
 
 /* Narrow/desktop sheet chrome: cap height; width follows SessionsSheet (.ss-card). */
 .gui-bot-manage-sheet.ss-card {

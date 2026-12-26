@@ -23,6 +23,7 @@ import { useLocale } from "../../i18n/use-locale.js";
 import { useBackLayer } from "../../lib/back-stack";
 import { readRequireAuthPref, requireSystemAuthIfEnabled } from "../../lib/biometric-auth";
 import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
+import type { ConnectionPhase } from "../../lib/client";
 import { formatWhen } from "../../lib/format";
 import { hapticSemantic } from "../../lib/haptics";
 import {
@@ -70,6 +71,14 @@ export interface ConnectScreenProps {
 	/** Active session link when viewing Connect as a destination, so Local Linux displays a Connected state. */
 	currentLink?: string;
 	error: string | null;
+	/** Live connection phase while a handshake is in flight or has ended. */
+	connectPhase?: ConnectionPhase | null;
+	/** Ended/disconnect reason surfaced when the handshake fails before going live. */
+	connectEndedReason?: string | null;
+	/** Sanitized target label (host:port) shown in the connecting progress card. */
+	connectTarget?: string | null;
+	/** Cancel an in-flight connection attempt (calls `leave()`). */
+	onCancelConnect?: () => void;
 	onConnect(link: string, name: string): void;
 	/**
 	 * Rendered as a tab DESTINATION while a session is live, not as the
@@ -121,27 +130,102 @@ export function normalizePairHost(raw: string): string | null {
 	return `${host}:${port}`;
 }
 
+const SCANNED_LINK_SCHEME_RE = /^(wss?|https?|musepi-host):\/\//i;
+const SCHEMELESS_ROOM_RE = /^[A-Za-z0-9.-]+(?::\d{1,5})?\/r\/[A-Za-z0-9_-]{10,64}/;
+
 /**
- * The collab link behind a scanned code, or null.
+ * The collab or direct-host link behind a scanned code, or null.
  *
  * A camera scans whatever is in front of it — a Wi-Fi join code, a product
- * barcode — and the old path connected with any string, so the guide closed and
- * a protocol error appeared as if MusePi itself had failed. `musepi://connect`
- * links (the same shape the Android deep link uses) are unwrapped; only a
- * transport URL survives.
+ * barcode — and only MusePi transport links survive. Unwraps both
+ * `musepi://connect?link=...` / `?url=...` and Desktop's
+ * `musepi://pair?v=1&n=...&u=...&t=...`, plus direct `musepi-host://`,
+ * `ws(s)://`, `http(s)://`, and scheme-less `host[:port]/r/<roomId>` links.
  */
 export function linkFromScannedCode(raw: string): string | null {
 	const value = raw.trim();
+	if (!value) return null;
 	try {
 		const url = new URL(value);
 		if (url.protocol === "musepi:") {
-			const link = url.searchParams.get("link") ?? url.searchParams.get("url");
-			return link && /^(wss?|https?):\/\//i.test(link) ? link : null;
+			if (url.hostname === "pair" || url.pathname === "//pair" || url.pathname === "/pair") {
+				const primary = url.searchParams.get("u")?.trim() ?? "";
+				if (!primary || !SCANNED_LINK_SCHEME_RE.test(primary)) return null;
+				const token = url.searchParams.get("t")?.trim();
+				if (!token) return primary;
+				try {
+					const target = new URL(primary);
+					if (!target.searchParams.has("token")) target.searchParams.set("token", token);
+					return target.toString();
+				} catch {
+					return primary;
+				}
+			}
+			if (url.hostname === "connect" || url.pathname === "//connect" || url.pathname === "/connect") {
+				const link = (url.searchParams.get("link") ?? url.searchParams.get("url"))?.trim() ?? "";
+				return link && (SCANNED_LINK_SCHEME_RE.test(link) || SCHEMELESS_ROOM_RE.test(link)) ? link : null;
+			}
+			return null;
 		}
-	} catch {
+		if (
+			url.protocol === "musepi-host:" ||
+			url.protocol === "ws:" ||
+			url.protocol === "wss:" ||
+			url.protocol === "http:" ||
+			url.protocol === "https:"
+		) {
+			return value;
+		}
 		return null;
+	} catch {
+		return SCHEMELESS_ROOM_RE.test(value) ? value : null;
 	}
-	return /^(wss?|https?):\/\//i.test(value) ? value : null;
+}
+
+/** Map a raw connection/handshake failure into actionable localized guidance. */
+export function formatActionableConnectError(raw: string): string {
+	const text = raw.trim();
+	if (!text) return "";
+	const lower = text.toLowerCase();
+	if (
+		lower.includes("unreachable") ||
+		lower.includes("econnrefused") ||
+		lower.includes("failed to fetch") ||
+		lower.includes("network") ||
+		lower.includes("timed out") ||
+		lower.includes("timeout")
+	) {
+		return t("settings.connectDiagUnreachable");
+	}
+	if (
+		lower.includes("invalid") ||
+		lower.includes("expired") ||
+		lower.includes("not found") ||
+		lower.includes("no such room") ||
+		lower.includes("room") ||
+		lower.includes("404")
+	) {
+		return t("settings.connectDiagInvalidCode");
+	}
+	if (
+		lower.includes("unauthorized") ||
+		lower.includes("forbidden") ||
+		lower.includes("token") ||
+		lower.includes("auth") ||
+		lower.includes("401") ||
+		lower.includes("403")
+	) {
+		return t("settings.connectDiagUnauthorized");
+	}
+	if (
+		lower.includes("connection closed") ||
+		lower.includes("connection lost") ||
+		lower.includes("disconnected") ||
+		lower.includes("closed")
+	) {
+		return t("settings.connectDiagClosed");
+	}
+	return tLoose(text);
 }
 
 /**
@@ -416,6 +500,10 @@ export function ConnectScreen({
 	defaultLink,
 	currentLink = "",
 	error,
+	connectPhase = null,
+	connectEndedReason = null,
+	connectTarget = null,
+	onCancelConnect,
 	onConnect,
 	destination = false,
 	localRuntimePorts,
@@ -793,8 +881,8 @@ export function ConnectScreen({
 	// connecting to a saved computer, opening the QR scanner, and toggling
 	// the skip state. Same ref pattern — registered once, latest closures,
 	// torn down with the rest.
-	const guideHandlers = useRef({ connectHost, skip, returnToGuide, scanQr, scanResult });
-	guideHandlers.current = { connectHost, skip, returnToGuide, scanQr, scanResult };
+	const guideHandlers = useRef({ connectHost, skip, returnToGuide, scanQr, scanResult, onCancelConnect });
+	guideHandlers.current = { connectHost, skip, returnToGuide, scanQr, scanResult, onCancelConnect };
 	useEffect(() => {
 		if (!isHarmonyShell()) return;
 		const w = window as unknown as Record<string, unknown>;
@@ -815,12 +903,16 @@ export function ConnectScreen({
 				guideHandlers.current.scanResult(link);
 			}
 		};
+		w.__musepiCancelConnect = (): void => {
+			guideHandlers.current.onCancelConnect?.();
+		};
 		return () => {
 			delete w.__musepiConnectHost;
 			delete w.__musepiSkipConnect;
 			delete w.__musepiReturnToConnect;
 			delete w.__musepiOpenScanner;
 			delete w.__musepiScanResult;
+			delete w.__musepiCancelConnect;
 		};
 	}, []);
 
@@ -871,16 +963,34 @@ export function ConnectScreen({
 		setScanning(false);
 	};
 
-	const shown = localError ?? error;
+	const isInFlight = connectPhase === "connecting" || connectPhase === "waiting" || connectPhase === "reconnecting";
+	const endedError =
+		connectPhase === "ended" && connectEndedReason && connectEndedReason !== "closed" ? connectEndedReason : null;
+	const shownRaw = localError ?? error ?? endedError;
+	const shown = shownRaw ? formatActionableConnectError(shownRaw) : null;
+	const progressLabel =
+		connectPhase === "waiting"
+			? t("settings.connectWaiting")
+			: connectPhase === "reconnecting"
+				? t("settings.connectReconnecting")
+				: t("settings.connectInFlight");
 
 	// Mirror the guide into the native connect page (HarmonyOS tab 0): the
 	// shell paints its own ArkTS page over this one, so it needs the state
-	// this card owns — skipped / offline / error. Error text is already
-	// localized here and rendered verbatim by the native side.
+	// this card owns — skipped / offline / error / phase / target. Error text
+	// is already localized here and rendered verbatim by the native side.
 	useEffect(() => {
 		if (!isHarmonyShell()) return;
-		window.harmonyNative?.setConnectInfo?.(JSON.stringify({ skipped, offline, error: shown ?? "" }));
-	}, [skipped, offline, shown]);
+		window.harmonyNative?.setConnectInfo?.(
+			JSON.stringify({
+				skipped,
+				offline,
+				error: shown ?? "",
+				phase: connectPhase ?? "",
+				target: connectTarget ?? "",
+			}),
+		);
+	}, [skipped, offline, shown, connectPhase, connectTarget]);
 
 	// Same mirror for the saved computers. Public metadata only — the rows
 	// carry the same subtitle the web card shows (relay hint or the
@@ -1555,12 +1665,40 @@ export function ConnectScreen({
 					</section>
 				</div>
 
+				{isInFlight && (
+					<div
+						className="sh-connect-progress"
+						data-connect-progress="true"
+						data-connect-phase={connectPhase}
+						role="status"
+						aria-live="polite"
+					>
+						<div className="sh-connect-progress-copy">
+							<span className="sh-connect-radar-dot" aria-hidden="true" />
+							<span className="sh-connect-progress-text">
+								{progressLabel}
+								{connectTarget ? ` · ${t("settings.connectTargetLabel", { target: connectTarget })}` : ""}
+							</span>
+						</div>
+						{onCancelConnect && (
+							<button
+								type="button"
+								className="sh-btn"
+								data-connect-cancel="true"
+								onClick={() => {
+									hapticSemantic("tap");
+									onCancelConnect();
+								}}
+								{...pressableProps()}
+							>
+								{t("settings.connectCancel")}
+							</button>
+						)}
+					</div>
+				)}
 				{shown && (
-					<div key={shown} className="sh-connect-error" role="alert">
-						{/* Protocol errors arrive as English strings; the zh map carries
-						 *  the same text as a key, so known ones translate and unknown
-						 *  ones pass through unchanged. */}
-						{tLoose(shown)}
+					<div key={shown} className="sh-connect-error" data-connect-error="true" role="alert">
+						{shown}
 					</div>
 				)}
 				{/* Which device am I? With more than one phone paired to the same

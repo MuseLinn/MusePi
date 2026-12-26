@@ -14,6 +14,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { availableLevels } from "@musepi/pi-coding-agent/tools/approval-tiers";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -328,6 +329,11 @@ export function BotPermissionPane({
 	const all = useMemo(() => choices(reviewAvailable === true), [reviewAvailable]);
 	const current = value ?? null;
 	const selected = all.find(choice => choice.value === current);
+	const rulePolicyOptions: Array<{ value: GlobalRulePolicy; label: string }> = [
+		{ value: "deny", label: t("agents.botManageGlobalRulesDeny") },
+		{ value: "prompt", label: t("agents.botManageGlobalRulesPrompt") },
+		{ value: "allow", label: t("agents.botManageGlobalRulesAllow") },
+	];
 
 	return (
 		<div className="bm-page" data-bot-permission={botId}>
@@ -420,17 +426,16 @@ export function BotPermissionPane({
 							disabled={busy || rulesBusy}
 							data-rule-tool-input=""
 						/>
-						<select
-							className="bm-rules-select"
-							value={rulePolicyInput}
-							onChange={e => setRulePolicyInput(e.target.value as GlobalRulePolicy)}
-							disabled={busy || rulesBusy}
-							data-rule-policy-input=""
-						>
-							<option value="deny">{t("agents.botManageGlobalRulesDeny")}</option>
-							<option value="prompt">{t("agents.botManageGlobalRulesPrompt")}</option>
-							<option value="allow">{t("agents.botManageGlobalRulesAllow")}</option>
-						</select>
+						<span data-rule-policy-input="">
+							<GuiSelect<GlobalRulePolicy>
+								className="bm-rules-select"
+								value={rulePolicyInput}
+								ariaLabel={t("agents.botManageGlobalRules")}
+								disabled={busy || rulesBusy}
+								options={rulePolicyOptions}
+								onChange={setRulePolicyInput}
+							/>
+						</span>
 						<button
 							type="submit"
 							className="gui-btn gui-btn-quiet"
@@ -475,17 +480,14 @@ export function BotPermissionPane({
 									data-rule-policy={entry.policy}
 								>
 									<span className="bm-audit-tool">{entry.tool}</span>
-									<select
+									<GuiSelect<GlobalRulePolicy>
 										className="bm-rules-select"
 										value={entry.policy}
-										aria-label={entry.tool}
+										ariaLabel={entry.tool}
 										disabled={busy || rulesBusy}
-										onChange={e => void saveRule(entry.tool, e.target.value as GlobalRulePolicy)}
-									>
-										<option value="deny">{t("agents.botManageGlobalRulesDeny")}</option>
-										<option value="prompt">{t("agents.botManageGlobalRulesPrompt")}</option>
-										<option value="allow">{t("agents.botManageGlobalRulesAllow")}</option>
-									</select>
+										options={rulePolicyOptions}
+										onChange={next => void saveRule(entry.tool, next)}
+									/>
 									<button
 										type="button"
 										className="gui-btn gui-btn-quiet"

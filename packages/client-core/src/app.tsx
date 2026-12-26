@@ -53,7 +53,7 @@ import {
 	SHORTCUT_EVENT,
 	setNotificationLink,
 } from "./lib/capacitor";
-import { PeerClient } from "./lib/client";
+import { type ConnectionPhase, PeerClient } from "./lib/client";
 import { isCompatShell } from "./lib/compat-shell";
 import { CompatSlotHost } from "./lib/compat-slot-host";
 import { useConnectionHealth } from "./lib/connection-health";
@@ -118,6 +118,35 @@ const MobileSettings = lazy(() =>
 enableNativeGlass();
 
 const NAME_KEY = "omp.collab.name";
+
+/** Whether a client phase represents a completed initial handshake ready to enter chat. */
+export function isHandshakeReadyPhase(phase: ConnectionPhase | null | undefined): boolean {
+	return phase === "live" || phase === "workspace";
+}
+
+/** Sanitized host summary for connecting progress UI (strips keys, hashes, and tokens). */
+export function formatConnectTarget(raw: string | null | undefined): string {
+	const value = raw?.trim() ?? "";
+	if (!value) return "";
+	const withoutHash = value.split("#", 1)[0] ?? value;
+	try {
+		const normalized = withoutHash.replace(/^musepi-host:\/\//i, "https://");
+		const parsed = new URL(normalized.includes("://") ? normalized : `wss://${normalized}`);
+		return parsed.host || parsed.pathname || "";
+	} catch {
+		return withoutHash.split("?", 1)[0] ?? "";
+	}
+}
+
+function useConnectionPhaseKey(client: PeerClient | HostClient | null): string {
+	const subscribe = useCallback((listener: () => void) => (client ? client.subscribe(listener) : () => {}), [client]);
+	const getSnapshot = useCallback((): string => {
+		if (!client) return "";
+		const snap = client.getSnapshot();
+		return `${snap.phase}\0${snap.endedReason ?? ""}`;
+	}, [client]);
+	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
 
 /** Saved peer name for the connect card's default value. */
 const storedName = (): string => storedNameFrom(NAME_KEY);
@@ -575,17 +604,31 @@ export function App(): ReactNode {
 		};
 	}, [showTabBar]);
 
-	// First-run handover only: arriving on a live session moves the Connect
-	// wall aside when the user never chose that tab themselves. A background
-	// reconnect must not yank someone off the management page they opened on
-	// purpose, and disconnecting NEVER navigates — the Chat tab's empty
-	// state owns that moment (it used to bounce the user back to Connect,
-	// which read as the app giving up on their place).
+	// First-run handover only: wait until the new client completes its initial
+	// handshake ("live" or "workspace") before moving the Connect wall aside.
+	// Handing over on an in-flight/failed client flashes a blank Sessions page.
 	useEffect(() => {
-		if (client && !tabChosenRef.current) {
-			setMobileTab(prev => (prev === "connect" ? "chat" : prev));
-		}
+		if (!client) return;
+		const maybeHandover = (): void => {
+			if (client && !tabChosenRef.current) {
+				if (isHandshakeReadyPhase(client.getSnapshot().phase)) {
+					setMobileTab(prev => (prev === "connect" ? "chat" : prev));
+				}
+			}
+		};
+		maybeHandover();
+		return client.subscribe(maybeHandover);
 	}, [client]);
+
+	const connectionPhaseKey = useConnectionPhaseKey(client);
+	const connectionSep = connectionPhaseKey.indexOf("\0");
+	const connectionPhase: ConnectionPhase | null =
+		client === null
+			? null
+			: ((connectionSep >= 0 ? connectionPhaseKey.slice(0, connectionSep) : connectionPhaseKey) as ConnectionPhase);
+	const connectionEndedReason: string | null =
+		client === null || connectionSep < 0 ? null : connectionPhaseKey.slice(connectionSep + 1) || null;
+	const connectionTarget = formatConnectTarget(credsRef.current?.link ?? hostRef.current?.wsUrl ?? null);
 
 	// A destination change invalidates every transient popover.
 	//
@@ -787,6 +830,10 @@ export function App(): ReactNode {
 					defaultLink={hashLink() ?? undefined}
 					currentLink={credsRef.current?.link ?? ""}
 					error={connectError}
+					connectPhase={connectionPhase}
+					connectEndedReason={connectionEndedReason}
+					connectTarget={connectionTarget}
+					onCancelConnect={leave}
 					onConnect={connectTarget}
 					destination={client !== null || boundBefore}
 				/>

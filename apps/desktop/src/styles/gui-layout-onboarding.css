@@ -930,3 +930,26 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 		transition: none;
 	}
 }
+
+/* ── Theme-aware startup splash backdrop & stacking ──────────────────── */
+.gui-splash {
+	background: var(--bg);
+	isolation: isolate;
+}
+
+.gui-splash > .gui-theme-wallpaper {
+	pointer-events: none;
+	z-index: 0;
+}
+
+.gui-splash-inner {
+	position: relative;
+	z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-splash > .gui-theme-wallpaper {
+		animation: none;
+		transition: none;
+	}
+}

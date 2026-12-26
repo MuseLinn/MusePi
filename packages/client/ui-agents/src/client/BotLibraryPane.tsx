@@ -14,6 +14,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { ChevronRight, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -171,18 +172,19 @@ export function BotLibraryPane({ rpc, botId, onOpenFile }: BotLibraryPaneProps):
 					</button>
 				))}
 				{showFiles ? (
-					<select
-						className="bm-input bm-select bm-library-sort"
-						value={sort}
-						aria-label={t("agents.botLibrarySort")}
-						title={t("agents.botLibrarySort")}
-						data-library-sort=""
-						onChange={event => setSort(event.target.value as LibrarySort)}
-					>
-						<option value="date-desc">{t("agents.botLibrarySortDateDesc")}</option>
-						<option value="date-asc">{t("agents.botLibrarySortDateAsc")}</option>
-						<option value="name">{t("agents.botLibrarySortName")}</option>
-					</select>
+					<span className="bm-library-sort-wrap" data-library-sort="" title={t("agents.botLibrarySort")}>
+						<GuiSelect<LibrarySort>
+							className="bm-library-sort"
+							value={sort}
+							ariaLabel={t("agents.botLibrarySort")}
+							options={[
+								{ value: "date-desc", label: t("agents.botLibrarySortDateDesc") },
+								{ value: "date-asc", label: t("agents.botLibrarySortDateAsc") },
+								{ value: "name", label: t("agents.botLibrarySortName") },
+							]}
+							onChange={setSort}
+						/>
+					</span>
 				) : null}
 			</div>
 

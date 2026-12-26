@@ -21,6 +21,7 @@
 
 import { ensureLiquidGlass } from "@musepi/client-core";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
+import { THEME_BOOT_CACHE_KEY, type ThemeBootCache } from "@musepi/client-core/src/lib/theme";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import type { OrbState } from "@musepi/client-core/src/vendor/thinking-orbs";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
@@ -541,11 +542,126 @@ export function Menu({ snap }: { snap: TraySnapshot }): ReactNode {
 	);
 }
 
+const VALID_TRAY_ACCENTS = new Set(["theme", "brand", "mono", "ocean", "jade", "custom"]);
+const DYNAMIC_THEME_PREFIXES = ["plugin:", "user:", "pair:"] as const;
+const appliedTrayThemeVars = new Set<string>();
+
+function readTrayStorageItem(storage: Pick<Storage, "getItem">, key: string, legacyKey?: string): string | null {
+	try {
+		return storage.getItem(key) ?? (legacyKey ? storage.getItem(legacyKey) : null);
+	} catch {
+		return null;
+	}
+}
+
+function readTrayBootCache(storage: Pick<Storage, "getItem">): ThemeBootCache | null {
+	try {
+		const raw = storage.getItem(THEME_BOOT_CACHE_KEY);
+		if (!raw) return null;
+		const parsed: unknown = JSON.parse(raw);
+		if (!parsed || typeof parsed !== "object") return null;
+		const rec = parsed as Record<string, unknown>;
+		if (rec.scheme !== "light" && rec.scheme !== "dark") return null;
+		if (typeof rec.uiTheme !== "string" || !rec.uiTheme.trim()) return null;
+		const vars: Record<string, string> = {};
+		if (rec.vars && typeof rec.vars === "object" && !Array.isArray(rec.vars)) {
+			for (const [k, v] of Object.entries(rec.vars as Record<string, unknown>)) {
+				if (k.startsWith("--") && typeof v === "string" && v.trim()) vars[k] = v.trim();
+			}
+		}
+		return {
+			scheme: rec.scheme,
+			uiTheme: rec.uiTheme.trim(),
+			uiThemeId: typeof rec.uiThemeId === "string" && rec.uiThemeId.trim() ? rec.uiThemeId.trim() : undefined,
+			accent:
+				typeof rec.accent === "string" && VALID_TRAY_ACCENTS.has(rec.accent)
+					? (rec.accent as ThemeBootCache["accent"])
+					: "theme",
+			contrast: rec.contrast === "strong" ? "strong" : undefined,
+			vars,
+		};
+	} catch {
+		return null;
+	}
+}
+
+/** Sync scheme, UI theme, accent, contrast, and cached inline CSS vars from
+ *  shared localStorage onto the tray document root so the frosted tray matches
+ *  the active main-window theme immediately on open and across updates. */
+export function syncTrayThemeFromStorage(
+	root: HTMLElement = document.documentElement,
+	storage: Pick<Storage, "getItem"> | null = typeof localStorage === "undefined" ? null : localStorage,
+): void {
+	const pref = storage ? readTrayStorageItem(storage, "musepi.theme.preference.v1", "omp-collab-theme") : null;
+	const sysDark = typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)")?.matches;
+	const scheme = pref === "light" || pref === "dark" ? pref : sysDark ? "dark" : "light";
+	root.dataset.theme = scheme;
+	root.dataset.colorScheme = scheme;
+	root.style.colorScheme = scheme;
+
+	for (const name of appliedTrayThemeVars) {
+		root.style.removeProperty(name);
+	}
+	appliedTrayThemeVars.clear();
+
+	if (!storage) return;
+
+	const storedAccent = readTrayStorageItem(storage, "musepi.theme.accent.v1", "omp-collab-accent");
+	const storedContrast = readTrayStorageItem(storage, "musepi.theme.strong-contrast.v1");
+	const cache = readTrayBootCache(storage);
+
+	if (cache && cache.scheme === scheme) {
+		root.dataset.uiTheme = cache.uiTheme;
+		if (cache.uiThemeId) root.dataset.uiThemeId = cache.uiThemeId;
+		else delete root.dataset.uiThemeId;
+		const resolvedAccent = storedAccent && VALID_TRAY_ACCENTS.has(storedAccent) ? storedAccent : cache.accent;
+		root.dataset.accent = resolvedAccent;
+		if (storedContrast === "1" || (storedContrast === null && cache.contrast === "strong")) {
+			root.dataset.contrast = "strong";
+		} else {
+			delete root.dataset.contrast;
+		}
+		for (const [name, value] of Object.entries(cache.vars)) {
+			root.style.setProperty(name, value);
+			appliedTrayThemeVars.add(name);
+		}
+		return;
+	}
+
+	const unifiedMode = readTrayStorageItem(
+		storage,
+		"musepi.theme.ui-unified-mode.v1",
+		"omp-collab-ui-theme-unified-mode",
+	);
+	const rawUiTheme =
+		unifiedMode === "1"
+			? readTrayStorageItem(storage, "musepi.theme.ui-unified.v1", "omp-collab-ui-theme-unified")
+			: scheme === "light"
+				? readTrayStorageItem(storage, "musepi.theme.ui-light.v1", "omp-collab-ui-theme-light")
+				: readTrayStorageItem(storage, "musepi.theme.ui-dark.v1", "omp-collab-ui-theme-dark");
+	const trimmedUiTheme = rawUiTheme?.trim() || "default";
+	const isDynamic = DYNAMIC_THEME_PREFIXES.some(prefix => trimmedUiTheme.startsWith(prefix));
+	root.dataset.uiTheme = isDynamic ? "default" : trimmedUiTheme;
+	delete root.dataset.uiThemeId;
+	root.dataset.accent = storedAccent && VALID_TRAY_ACCENTS.has(storedAccent) ? storedAccent : "theme";
+	if (storedContrast === "1") root.dataset.contrast = "strong";
+	else delete root.dataset.contrast;
+}
+
 function TrayMenuApp(): ReactNode {
 	const [snap, setSnap] = useState<TraySnapshot>({});
 	useEffect(() => {
-		const off = trayApi?.onSnapshot(s => setSnap(s));
-		return () => off?.();
+		syncTrayThemeFromStorage();
+		const onStorage = (): void => syncTrayThemeFromStorage();
+		window.addEventListener("storage", onStorage);
+		const off = trayApi?.onSnapshot(s => {
+			syncTrayThemeFromStorage();
+			setSnap(s);
+		});
+		return () => {
+			window.removeEventListener("storage", onStorage);
+			off?.();
+		};
 	}, []);
 	return <Menu snap={snap} />;
 }
@@ -555,14 +671,10 @@ function TrayMenuApp(): ReactNode {
 // Self-mount only in the real tray window (marked root); probe scenarios
 // import `Menu` directly without this entry side effect.
 if (document.querySelector("[data-tray-menu-root]")) {
-	const rootEl = document.documentElement;
-	if (!rootEl.dataset.theme && typeof window.matchMedia === "function") {
+	syncTrayThemeFromStorage();
+	if (typeof window.matchMedia === "function") {
 		const mq = window.matchMedia("(prefers-color-scheme: dark)");
-		const syncTheme = (): void => {
-			rootEl.dataset.theme = mq.matches ? "dark" : "light";
-		};
-		syncTheme();
-		mq.addEventListener?.("change", syncTheme);
+		mq.addEventListener?.("change", () => syncTrayThemeFromStorage());
 	}
 	ensureLiquidGlass();
 	mountSpatialLightListener();

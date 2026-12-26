@@ -1,4 +1,4 @@
-import { BlurText, t } from "@musepi/client-core";
+import { BlurText, ThemeWallpaperLayer, t } from "@musepi/client-core";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import {
 	readSplashMascot,
@@ -361,8 +361,15 @@ export function StartupSplash({
 	const state = ready ? "ready" : level === "stalled" ? "stalled" : level === "slow" ? "slow" : "booting";
 	const beadPosition = `${(stage / (SPLASH_STAGES.length - 1)) * 100}%`;
 	return (
-		<div className="gui-splash" data-splash-phase={phase ?? ""} data-splash-stage={stage} data-splash-state={state}>
-			<div className="gui-splash-inner">
+		<div
+			className="gui-splash"
+			data-splash-phase={phase ?? ""}
+			data-splash-stage={stage}
+			data-splash-state={state}
+			style={{ background: "var(--bg)", isolation: "isolate" }}
+		>
+			<ThemeWallpaperLayer surface="home" />
+			<div className="gui-splash-inner" style={{ position: "relative", zIndex: 2 }}>
 				{/* Render the animated mascot (BrandMark by default, or active/picked
 				 *  companion) framed by a compositor-only halo & rotating arc. */}
 				<div className={`gui-splash-orb${ready ? " gui-splash-orb--ready" : ""}`}>

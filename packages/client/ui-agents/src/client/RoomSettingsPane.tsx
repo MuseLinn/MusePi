@@ -36,6 +36,7 @@ import { withViewTransition } from "@musepi/client-core/src/lib/view-transition"
 import { RoutineList, type RoutineView, routinesFor } from "@musepi/client-ui-agents/src/client/Routines";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
@@ -773,26 +774,20 @@ export function RoomSettingsPane({
 							{kinds.find(entry => entry.kind === responder.kind)?.hint ?? ""}
 						</span>
 						{(responder.kind === "member" || responder.kind === "auto") && (
-							<select
-								className="gui-room-settings-input"
+							<GuiSelect
+								className="gui-room-settings-select"
 								value={responder.kind === "member" ? responder.botId : (responder.fallbackBotId ?? "")}
-								aria-label={t("agents.groupsFieldWhoBot")}
+								ariaLabel={t("agents.groupsFieldWhoBot")}
 								disabled={busy}
-								onChange={event => {
-									const botId = event.target.value;
+								options={members.map(member => ({ value: member.id, label: member.name }))}
+								onChange={botId => {
 									commitResponder(
 										responder.kind === "member"
 											? { kind: "member", botId }
 											: { kind: "auto", fallbackBotId: botId },
 									);
 								}}
-							>
-								{members.map(member => (
-									<option key={member.id} value={member.id}>
-										{member.name}
-									</option>
-								))}
-							</select>
+							/>
 						)}
 					</div>
 				)}
