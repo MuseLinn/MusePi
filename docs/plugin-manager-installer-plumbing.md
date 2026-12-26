@@ -9,7 +9,7 @@ There are two plugin-management implementations in the codebase:
 1. **Active path used by CLI commands**: `PluginManager` (`src/extensibility/plugins/management/manager.ts`)
 2. **Legacy helper module**: installer functions (`src/extensibility/plugins/management/installer.ts`)
 
-`musepi plugin` npm/git/link actions go through `PluginManager`; marketplace actions go through `MarketplaceManager`. `install` classifies each target (`classifyInstallTarget` in `cli/classify-install-target.ts`): `name@marketplace` routes to the marketplace manager, an existing local directory routes to `PluginManager.link()`, and archive paths, git specs, and npm specs route to `PluginManager.install()`. In particular, an absolute `.tgz` path is an install target, not a directory link.
+`musepi plugin` npm/git/link actions go through `PluginManager`; marketplace actions go through `MarketplaceManager`. `install` classifies each target (`classifyInstallTarget` in `cli/classify-install-target.ts`): `name@marketplace` routes to the marketplace manager, an existing local directory is copied into `~/.musepi/plugins/node_modules/<pkg.name>` by `PluginManager.installLocal()` (excluding `node_modules` and `.git`, so the install survives moving or deleting the source), and archive paths, git specs, and npm specs route to `PluginManager.install()`. Only `musepi plugin link <path>` (or a `link:` spec) symlinks a local directory. In particular, an absolute `.tgz` path is an install target, not a local directory. The GUI install flow reaches the same split through `PluginManager.install()`.
 
 `installer.ts` still documents important safety checks and filesystem behavior, but it is not the path used by `src/commands/plugin.ts` + `src/cli/plugin-cli.ts`.
 
@@ -46,7 +46,7 @@ musepi plugin install name@marketplace / musepi install name@marketplace
 Global plugin state lives under `~/.musepi/plugins`:
 
 - `package.json` — dependency manifest used by `bun install`/`bun uninstall` for npm-installed plugins
-- `node_modules/` — installed npm packages plus link and marketplace-cache symlinks
+- `node_modules/` — installed npm packages, copied local-directory installs, and link and marketplace-cache symlinks
 - `musepi-plugins.lock.json` — runtime state for npm/link/marketplace plugins:
   - enabled/disabled per plugin
   - selected feature set per plugin
@@ -130,12 +130,11 @@ Because update is install-driven:
 ## Remove flow (`PluginManager.uninstall`)
 
 1. Validate package name.
-2. Run `bun uninstall <name>` in plugin dir.
-3. Remove plugin runtime state from lockfile:
+2. When the name is a `package.json` dependency, run `bun uninstall <name>` in plugin dir; a failure aborts before any state changes.
+3. Remove `node_modules/<name>` without following symlinks: a link is unlinked (its source directory is untouched), a copied directory is deleted.
+4. Remove plugin runtime state from lockfile:
    - `config.plugins[name]`
    - `config.settings[name]`
-
-If uninstall command fails, runtime state is not changed.
 
 ## List flow (`PluginManager.list`)
 
@@ -161,7 +160,7 @@ Behavior:
 2. Require local `package.json` and `name` field.
 3. Ensure plugin dirs exist.
 4. For scoped names, create scope directory.
-5. Remove existing path at target link location.
+5. Unlink any existing entry at the target link location; a directory left by a copy install is not removed this way, so uninstall it first.
 6. Create symlink.
 7. Add runtime lockfile entry enabled with default features (`null`).
 
@@ -173,7 +172,7 @@ Caveat: current `PluginManager.link` does not enforce the `cwd` path-boundary ch
 
 `getEnabledPlugins(cwd)` (`plugins/loader.ts`) reads:
 
-- plugin dependency manifest (`package.json`), unioned with lockfile plugin entries so `plugin link`-only plugins without a dependency entry are still discovered
+- plugin dependency manifest (`package.json`), unioned with lockfile plugin entries so link and local-copy plugins without a dependency entry are still discovered
 - lockfile runtime state
 - project overrides via `getConfigDirPaths("plugin-overrides.json", { user: false, cwd })`
 

@@ -5,8 +5,9 @@
  * Rules (applied in order):
  *  0. Looks like a filesystem path (`.`, `..`, `./…`, `..\…`, `/…`, `~/…`,
  *     `C:\…`, `\\unc`) -> local directory, except tarballs, which stay on the
- *     package-manager install path. Directories route through `PluginManager.link()`
- *     so `musepi plugin install <path>` and `musepi plugin link <path>` agree.
+ *     package-manager install path. `musepi plugin install <path>` copies a
+ *     local directory into the plugins directory (`PluginManager.installLocal`);
+ *     only `musepi plugin link <path>` symlinks it.
  *  1. Starts with `@` (scoped npm) -> always npm.
  *  2. Contains `@` after the first character -> split on the LAST `@`.
  *     If the right-hand side is a known marketplace name, it's a marketplace ref.
@@ -37,7 +38,7 @@ const LOOKS_LIKE_VERSION = /^[\d~^>=<]/;
  * `..`, cwd-relative (`./`, `../`, `.\`, `..\`), absolute (`/`, `C:\`, `C:/`,
  * UNC `\\`), and tilde-prefixed (`~`, `~/`, `~\`). Tilde paths still rely on
  * the shell or the caller for expansion — we only classify them so they reach
- * the link path instead of npm-name validation.
+ * the local-directory path instead of npm-name validation.
  */
 function isLocalPathSpec(spec: string): boolean {
 	if (spec === "." || spec === ".." || spec === "~") return true;
@@ -56,12 +57,12 @@ export type ClassifiedInstallTarget =
 	| { type: "npm"; spec: string };
 
 export function classifyInstallTarget(spec: string, knownMarketplaces: Set<string>): ClassifiedInstallTarget {
-	// Rule 0: filesystem path — an archive is package-manager input, not a directory to link.
+	// Rule 0: filesystem path — an archive is package-manager input, not a local directory.
 	if (isLocalPathSpec(spec)) {
 		try {
 			if (parseInstallSpec(spec).kind === "tarball") return { type: "npm", spec };
 		} catch {
-			// Relative directory spellings are link inputs; the link path owns their diagnostics.
+			// Relative directory spellings are local-directory inputs; the local install path owns their diagnostics.
 		}
 		return { type: "local", path: spec };
 	}
