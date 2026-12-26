@@ -5,7 +5,8 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { setLocale } from "../src/i18n";
+import { ImageSideOpenContext } from "../src/components/image-actions-menu";
+import { setLocale, t } from "../src/i18n";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -118,5 +119,28 @@ describe("image card stack: unavailable images", () => {
 		expect(opened).toHaveLength(1);
 		expect(opened[0]!.index).toBe(0);
 		expect(opened[0]!.gallery.map(item => item.src)).toEqual(["data:image/png;base64,BBBB"]);
+	});
+
+	test("exposes Open in side panel in the image actions menu when the host provides a handler", () => {
+		const sideOpened: { src: string; alt?: string }[] = [];
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		roots.push(root);
+		act(() =>
+			root.render(
+				<ImageSideOpenContext.Provider value={item => sideOpened.push(item)}>
+					<ImageCardStack items={[{ src: "data:image/png;base64,CCCC", alt: "附件.png" }]} onOpen={() => {}} />
+				</ImageSideOpenContext.Provider>,
+			),
+		);
+		const moreBtn = host.querySelector<HTMLButtonElement>(".tr-img-more-btn");
+		expect(moreBtn).not.toBeNull();
+		act(() => moreBtn!.click());
+		const menuItems = [...document.body.querySelectorAll<HTMLButtonElement>(".tr-img-more-item")];
+		const sideBtn = menuItems.find(btn => btn.textContent?.includes(t("settings.openImageInTab")));
+		expect(sideBtn).toBeDefined();
+		act(() => sideBtn!.click());
+		expect(sideOpened).toEqual([{ src: "data:image/png;base64,CCCC", alt: "附件.png" }]);
 	});
 });

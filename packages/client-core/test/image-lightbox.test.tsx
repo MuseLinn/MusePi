@@ -2,7 +2,9 @@ import { afterAll, afterEach, describe, expect, test, vi } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { ImageSideOpenContext } from "../src/components/image-actions-menu";
 import { ImageLightbox } from "../src/components/image-lightbox";
+import { t } from "../src/i18n";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -133,5 +135,29 @@ describe("ImageLightbox", () => {
 		expect(backdrop?.style.viewTransitionName).toBe("transcript-image-backdrop");
 		expect(chrome?.style.viewTransitionName).toBe("transcript-image-chrome");
 		expect(stage?.style.viewTransitionName).toBe("transcript-image");
+	});
+
+	test("offers Open in side panel via context and closes on click", () => {
+		const sideOpened: { src: string; alt?: string }[] = [];
+		let closed = false;
+		mount(
+			<ImageSideOpenContext.Provider value={item => sideOpened.push(item)}>
+				<ImageLightbox
+					items={[{ src: "data:image/png;base64,DDDD", alt: "shot.png" }]}
+					index={0}
+					onClose={() => {
+						closed = true;
+					}}
+					onIndexChange={() => {}}
+				/>
+			</ImageSideOpenContext.Provider>,
+		);
+		const btn = [...document.querySelectorAll<HTMLButtonElement>(".tr-img-lb-x")].find(
+			el => el.getAttribute("aria-label") === t("settings.openImageInTab"),
+		);
+		expect(btn).toBeDefined();
+		act(() => btn!.click());
+		expect(sideOpened).toEqual([{ src: "data:image/png;base64,DDDD", alt: "shot.png" }]);
+		expect(closed).toBe(true);
 	});
 });

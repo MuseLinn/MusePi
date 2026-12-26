@@ -7238,7 +7238,7 @@ export function ChatView({
 																						}),
 																					);
 																				}}
-																				onOpenImage={openImageInSidePanel}
+																				onOpenImageInPanel={openImageInSidePanel}
 																				/* Chat settings: user message
 																				 * markdown/plain + long-message collapse. */
 																				userPlain={(() => {

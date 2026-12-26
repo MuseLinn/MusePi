@@ -331,4 +331,41 @@ describe("user body path/url chips (#W375)", () => {
 		}
 		expect(seen).toEqual([{ url: "https://example.com/a/b?x=1" }]);
 	});
+
+	it("opens the matching image in the preview gallery when clicking an inline image chip", async () => {
+		const opened: { index: number; count: number; srcs: string[] }[] = [];
+		host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		act(() =>
+			root?.render(
+				<UserMsgContent
+					content={[
+						{ type: "text", text: "对比 [Image #1] 和 [Image #2]" },
+						{ type: "image", mimeType: "image/png", data: "AAAA" },
+						{ type: "image", mimeType: "image/png", data: "BBBB" },
+					]}
+					plain
+					collapse={false}
+					displayContext={[
+						{ kind: "attachment-ref", attachmentKind: "image", ordinal: 1, name: "one.png" },
+						{ kind: "attachment-ref", attachmentKind: "image", ordinal: 2, name: "two.png" },
+					]}
+					onPreviewImage={(list, index) => {
+						opened.push({ index, count: list.length, srcs: list.map(item => item.src) });
+					}}
+				/>,
+			),
+		);
+		const chips = [...host.querySelectorAll<HTMLButtonElement>("button.tr-inline-ref--image")];
+		expect(chips).toHaveLength(2);
+		await act(async () => chips[1]?.click());
+		expect(opened).toEqual([
+			{
+				index: 1,
+				count: 2,
+				srcs: ["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"],
+			},
+		]);
+	});
 });

@@ -12,6 +12,7 @@ import {
 	type ImageActionItem,
 	openImageItemInTab,
 } from "./image-actions.js";
+import { useImageSideOpen } from "./image-actions-menu.js";
 import { flyFrame, flyImageFrame, type ImageFlightInfo, type MorphRect, motionDisabled } from "./image-morph.js";
 import "./image-lightbox.css";
 
@@ -80,6 +81,7 @@ export function ImageLightbox({
 }): ReactNode {
 	const open = index !== null && index >= 0 && index < items.length;
 	const hasNav = items.length > 1;
+	const openInSideFromCtx = useImageSideOpen();
 	const dialogRef = useModalFocus<HTMLDivElement>(open);
 	const stageNameRef = useRef(stageName);
 	stageNameRef.current = stageName;
@@ -588,14 +590,18 @@ export function ImageLightbox({
 							<Pencil size={16} />
 						</button>
 					)}
-					{canOpenImageInTab(shownItem) && (
+					{(Boolean(openInSideFromCtx) || canOpenImageInTab(shownItem)) && (
 						<button
 							type="button"
 							className="tr-img-lb-x"
 							aria-label={t("settings.openImageInTab")}
 							title={t("settings.openImageInTab")}
 							onClick={() => {
-								void openImageItemInTab(shownItem);
+								if (openInSideFromCtx) {
+									openInSideFromCtx(shownItem);
+								} else {
+									void openImageItemInTab(shownItem);
+								}
 								onClose();
 							}}
 						>

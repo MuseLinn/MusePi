@@ -1,5 +1,5 @@
 import { Check, Copy, Download, MoreVertical, PanelRightOpen } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.js";
 import {
@@ -10,6 +10,14 @@ import {
 	openImageItemInTab,
 } from "./image-actions.js";
 import "./image-actions-menu.css";
+
+/** Host-level handler allowing any inline image menu or fullscreen lightbox to
+ *  open an image (including inline `data:`/`blob:` images) in the right panel. */
+export const ImageSideOpenContext = createContext<((item: ImageActionItem) => void) | null>(null);
+
+export function useImageSideOpen(): ((item: ImageActionItem) => void) | null {
+	return useContext(ImageSideOpenContext);
+}
 
 export interface ImageActionsMenuProps {
 	item: ImageActionItem;
@@ -23,7 +31,8 @@ export interface ImageActionsMenuProps {
 
 /**
  * Shared top-right overflow (`⋮`) menu for inline transcript images and image
- * card stacks: Open in tab (when a local path is known), Copy image, and Save image.
+ * card stacks: Open in tab (when a local path is known or the host provides a
+ * side-panel opener), Copy image, and Save image.
  */
 export function ImageActionsMenu({
 	item,
@@ -38,8 +47,10 @@ export function ImageActionsMenu({
 	const btnRef = useRef<HTMLButtonElement | null>(null);
 	const menuRef = useRef<HTMLDivElement | null>(null);
 	const resetTimerRef = useRef<number | null>(null);
+	const openInSideFromCtx = useImageSideOpen();
+	const effectiveOpenInTab = onOpenInTab ?? openInSideFromCtx ?? undefined;
 
-	const showOpenInTab = Boolean(onOpenInTab) || canOpenImageInTab(item);
+	const showOpenInTab = Boolean(effectiveOpenInTab) || canOpenImageInTab(item);
 
 	const setMenuOpen = (next: boolean): void => {
 		setOpen(next);
@@ -97,8 +108,8 @@ export function ImageActionsMenu({
 	};
 
 	const handleOpenInTab = (): void => {
-		if (onOpenInTab) {
-			onOpenInTab(item);
+		if (effectiveOpenInTab) {
+			effectiveOpenInTab(item);
 		} else {
 			void openImageItemInTab(item);
 		}

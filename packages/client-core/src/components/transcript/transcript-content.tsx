@@ -22,6 +22,7 @@ import type { ComponentType, MouseEvent, ReactNode } from "react";
 import { createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
+import { useResolvedImageItems } from "../../lib/blob-image";
 import type { ActiveTool } from "../../lib/client";
 import { fmtDuration } from "../../lib/format.js";
 import { collapseStyle, useCollapseHeight } from "../../lib/use-collapse.js";
@@ -787,13 +788,17 @@ const USER_COLLAPSE_MIN_CHARS = 240;
 function UserTextWithRefs({
 	text,
 	refs: recorded,
+	images,
 	onOpenBot,
+	onPreviewImage,
 }: {
 	text: string;
 	refs?: readonly InlineRef[];
+	images?: readonly { src: string; alt: string }[];
 	/** Open the bot a mention names. Absent = mentions are inert (a peer with no
 	 *  roster, an exported transcript). */
 	onOpenBot?: (botName: string) => void;
+	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
 }): ReactNode {
 	// The chip copy is localized, and `t()` is resolved during render: without
 	// subscribing, a language switch would leave the previous language painted.
@@ -890,11 +895,19 @@ function UserTextWithRefs({
 			);
 		} else {
 			const ref = span.ref;
-			const label = <span className="tr-inline-ref-label">{refChipLabel(ref)}</span>;
+			const chipText = refChipLabel(ref);
+			const label = <span className="tr-inline-ref-label">{chipText}</span>;
 			const fileBadge = ref.kind === "file" ? fileTypeBadge(ref.label, false) : null;
-			// A mention is a way to reach another bot, so it behaves like a link when
-			// the host can resolve one. Without a resolver it stays a span: an inert
-			// chip that looks clickable is worse than one that does not.
+			const imageIndex = ref.kind === "image" && ref.ordinal !== undefined ? ref.ordinal - 1 : -1;
+			const canOpenImage =
+				ref.kind === "image" &&
+				onPreviewImage !== undefined &&
+				images !== undefined &&
+				imageIndex >= 0 &&
+				imageIndex < images.length;
+			// A mention or image chip behaves like a link when the host can
+			// resolve it. Without a resolver it stays a span: an inert chip
+			// that looks clickable is worse than one that does not.
 			parts.push(
 				ref.kind === "bot" && onOpenBot ? (
 					<button
@@ -903,6 +916,23 @@ function UserTextWithRefs({
 						className="tr-inline-ref tr-inline-ref--bot tr-inline-ref--action"
 						title={`@${ref.label}`}
 						onClick={() => onOpenBot(ref.label)}
+					>
+						{label}
+					</button>
+				) : canOpenImage && images && onPreviewImage ? (
+					<button
+						key={ref.start}
+						type="button"
+						className="tr-inline-ref tr-inline-ref--image tr-inline-ref--action"
+						title={chipText}
+						aria-label={chipText}
+						onClick={event =>
+							onPreviewImage(
+								images.map(item => ({ src: item.src, alt: item.alt })),
+								imageIndex,
+								event.currentTarget,
+							)
+						}
 					>
 						{label}
 					</button>
@@ -995,21 +1025,31 @@ function UserBody({
 	text,
 	plain,
 	refs,
+	images,
 	onOpenBot,
+	onPreviewImage,
 }: {
 	text: string;
 	plain: boolean;
 	// The message's recorded references; absent for conversation history written
 	// before they existed, which falls back to reading the pointers from text.
 	refs?: readonly InlineRef[];
+	images?: readonly { src: string; alt: string }[];
 	/** Open the bot a mention names; absent leaves the mention inert. */
 	onOpenBot?: (botName: string) => void;
+	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
 }): ReactNode {
 	const hasRefs = refs !== undefined && refs.length > 0;
 	if (plain) {
 		return (
 			<span className="tr-md tr-user-plain">
-				<UserTextWithRefs text={text} refs={refs} onOpenBot={onOpenBot} />
+				<UserTextWithRefs
+					text={text}
+					refs={refs}
+					images={images}
+					onOpenBot={onOpenBot}
+					onPreviewImage={onPreviewImage}
+				/>
 			</span>
 		);
 	}
@@ -1018,7 +1058,13 @@ function UserBody({
 	// Whitespace-preserving so the reader's own line breaks survive.
 	return (
 		<span className="tr-md tr-user-plain tr-user-refs">
-			<UserTextWithRefs text={text} refs={refs} onOpenBot={onOpenBot} />
+			<UserTextWithRefs
+				text={text}
+				refs={refs}
+				images={images}
+				onOpenBot={onOpenBot}
+				onPreviewImage={onPreviewImage}
+			/>
 		</span>
 	);
 }
@@ -1028,16 +1074,20 @@ export function UserText({
 	plain,
 	collapse,
 	refs,
+	images,
 	onOpenBot,
+	onPreviewImage,
 }: {
 	text: string;
 	plain: boolean;
 	collapse: boolean;
 	/** The message's recorded attachment references, when it has any. */
 	refs?: readonly InlineRef[];
+	images?: readonly { src: string; alt: string }[];
 	/** Open the bot a `@mention` names. Absent = the mention is inert text, which
 	 *  is correct for a peer or an export with no roster. */
 	onOpenBot?: (botName: string) => void;
+	onPreviewImage?(images: { src: string; alt: string }[], index: number, element?: HTMLElement | null): void;
 }): ReactNode {
 	const [open, setOpen] = useState(false);
 	// The clamp preview is the settled closed state only: it comes OFF when
@@ -1059,7 +1109,16 @@ export function UserText({
 			if (!isOpen) setClamped(true);
 		},
 	});
-	const body = <UserBody text={text} plain={plain} refs={refs} onOpenBot={onOpenBot} />;
+	const body = (
+		<UserBody
+			text={text}
+			plain={plain}
+			refs={refs}
+			images={images}
+			onOpenBot={onOpenBot}
+			onPreviewImage={onPreviewImage}
+		/>
+	);
 	if (!collapse || text.length <= USER_COLLAPSE_MIN_CHARS) return body;
 	return (
 		<div className={`tr-md tr-user-collapse${clamped ? " tr-user-collapse--clamped" : ""}`}>
@@ -1262,13 +1321,6 @@ export function UserMsgContent({
 	// Absent on conversation history written before they existed, which is why
 	// the body still falls back to reading the pointers out of the text.
 	const attachmentRefs = recordedRefs(contexts);
-	const userText = (text: string): ReactNode => {
-		const remainder = textWithoutDisplayContext(text, displayContext);
-		const visible = parseAttachmentRefs(remainder).text;
-		return visible ? (
-			<UserText text={visible} plain={plain} collapse={collapse} refs={attachmentRefs} onOpenBot={onOpenBot} />
-		) : null;
-	};
 	// Attachment references live in the message text (the model reads them);
 	// the transcript lifts them out of the body and renders cards instead.
 	const attachments = useMemo(() => {
@@ -1305,6 +1357,22 @@ export function UserMsgContent({
 				alt: t("settings.attachment"),
 			}));
 	}, [content]);
+	const resolvedImages = useResolvedImageItems(images, host);
+	const userText = (text: string): ReactNode => {
+		const remainder = textWithoutDisplayContext(text, displayContext);
+		const visible = parseAttachmentRefs(remainder).text;
+		return visible ? (
+			<UserText
+				text={visible}
+				plain={plain}
+				collapse={collapse}
+				refs={attachmentRefs}
+				images={resolvedImages}
+				onOpenBot={onOpenBot}
+				onPreviewImage={onPreviewImage}
+			/>
+		) : null;
+	};
 	// Bot lane (#W220): the received capsule REPLACES the bubble — no body,
 	// no quote cards. The text still lives in the DM transcript the capsule
 	// opens, and in the model context either way (display-only change).
