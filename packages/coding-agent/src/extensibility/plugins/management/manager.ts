@@ -1076,8 +1076,13 @@ export class PluginManager {
 		const parentDir = path.dirname(destPath);
 		await fs.promises.mkdir(parentDir, { recursive: true });
 
-		// Stage into a sibling temp directory before replacing `destPath`.
+		// Stage into a sibling temp directory and swap via rename so a locked
+		// destination (EBUSY/EPERM on Windows) fails without wiping the existing
+		// install. Roll back the backup if moving the staged copy into place fails.
 		const stagingDir = await fs.promises.mkdtemp(path.join(parentDir, ".musepi-copy-"));
+		let backupPath: string | null = null;
+		let replacedIsSymlink = false;
+		let installedIntoPlace = false;
 		try {
 			await fs.promises.cp(absolutePath, stagingDir, {
 				recursive: true,
@@ -1089,23 +1094,31 @@ export class PluginManager {
 					return !parts.includes("node_modules") && !parts.includes(".git");
 				},
 			});
-			// Remove any previous symlink (unlink only!) or copied directory.
 			try {
 				const stats = await fs.promises.lstat(destPath);
-				if (stats.isSymbolicLink()) {
-					await fs.promises.unlink(destPath);
-				} else if (stats.isDirectory()) {
-					await fs.promises.rm(destPath, { recursive: true, force: true });
-				} else {
-					await fs.promises.unlink(destPath);
-				}
+				replacedIsSymlink = stats.isSymbolicLink();
+				backupPath = path.join(parentDir, `.musepi-bak-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`);
+				await fs.promises.rename(destPath, backupPath);
 			} catch (err) {
-				if (!isEnoent(err)) throw err;
+				if (!isEnoent(err)) {
+					backupPath = null;
+					throw err;
+				}
 			}
 			await fs.promises.rename(stagingDir, destPath);
+			installedIntoPlace = true;
 		} catch (err) {
+			if (!installedIntoPlace && backupPath !== null) {
+				await fs.promises.rename(backupPath, destPath).catch(() => {});
+			}
 			await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
 			throw err;
+		}
+		if (backupPath !== null) {
+			const cleanup = replacedIsSymlink
+				? fs.promises.unlink(backupPath)
+				: fs.promises.rm(backupPath, { recursive: true, force: true });
+			await cleanup.catch(() => {});
 		}
 
 		// Clear any stale external dependency entry from package.json so a later
