@@ -202,7 +202,11 @@ export function formatImageRegion(anchor: NonNullable<FileQuoteContext["image"]>
 	return base;
 }
 
+const INLINE_IMAGE_PATH_RE = /^musepi-image:\/\/\d+\//;
+
 function fileQuotePrompt(context: FileQuoteContext): string {
+	const isVirtualImage = INLINE_IMAGE_PATH_RE.test(context.path);
+	const displayPath = isVirtualImage ? context.path.replace(INLINE_IMAGE_PATH_RE, "") || "image.png" : context.path;
 	const location = context.pdf
 		? ` PDF pages ${context.pdf.startPage}-${context.pdf.endPage}`
 		: context.office?.kind === "word"
@@ -217,10 +221,12 @@ function fileQuotePrompt(context: FileQuoteContext): string {
 							? ` lines ${context.startLine}-${context.endLine}`
 							: "";
 	const source = context.image
-		? `Comment on this region of \`${context.path}\`${location}:`
+		? `Comment on this region of \`${displayPath}\`${location}:`
 		: context.quote
-			? `Comment on this fragment of \`${context.path}\`${location}:\n> ${context.quote.split("\n").join("\n> ")}`
-			: `Workspace file reference: \`${context.path}\``;
+			? `Comment on this fragment of \`${displayPath}\`${location}:\n> ${context.quote.split("\n").join("\n> ")}`
+			: isVirtualImage
+				? `Attached image reference: \`${displayPath}\``
+				: `Workspace file reference: \`${displayPath}\``;
 	const comment = context.comment?.trim();
 	return comment ? `${source}\n\n${comment}` : source;
 }

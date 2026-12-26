@@ -116,7 +116,7 @@ import type { FileEditorSelection } from "./FileCodeEditor";
 import { FileDirectoryMenu } from "./FileDirectoryMenu";
 import type { FileMarkdownEditorHandle } from "./FileMarkdownEditor";
 import { FileOpenWith } from "./FileOpenWith";
-import { ImagePreview } from "./FilePaneImagePreview";
+import { ImagePreview, imageElementToDataUrl } from "./FilePaneImagePreview";
 import { useMarkdownFileNavigation } from "./FilePaneMarkdownNav";
 import { FontPreview, MediaPreview, MermaidPreview } from "./FilePanePreviews";
 import type { PdfEditorSelection } from "./FilePdfPreview";
@@ -746,6 +746,8 @@ export function FilePane({
 	const [htmlLiveMode, setHtmlLiveMode] = useState<"live" | "source">("live");
 	/** .md preview: rendered Markdown (default) or raw source. */
 	const [mdRender, setMdRender] = useState(true);
+	/** Active mode reported by ImagePreview so header Quote stays unambiguous during sketch edits. */
+	const [imageEditMode, setImageEditMode] = useState<"preview" | "sketch">("preview");
 	/** File pages hide their non-modal project tree until explicitly expanded. */
 	const [treeExpanded, setTreeExpanded] = useState(false);
 	/** Workspace-relative directory and clicked segment for the anchored menu. */
@@ -821,12 +823,9 @@ export function FilePane({
 		},
 		[viewers],
 	);
-	const openInPluginPanel = useCallback(
-		(filePath: string) => {
-			window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path: filePath } }));
-		},
-		[],
-	);
+	const openInPluginPanel = useCallback((filePath: string) => {
+		window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path: filePath } }));
+	}, []);
 	const { confirm } = useConfirm();
 	// Mirror of `edit` for async guards (openPreview/activeFile effect read it
 	// without re-memoizing their callbacks on every keystroke).
@@ -1584,6 +1583,47 @@ export function FilePane({
 	const appendFileQuote = useCallback(
 		(selection: FileEditorSelection | PdfEditorSelection | OfficeEditorSelection | null, comment?: string): void => {
 			if (!preview) return;
+			// Never emit a `musepi-image://...` virtual URI as a workspace file quote:
+			// the model would attempt to read it as a file / MCP resource and fail.
+			if (isInlineImagePreviewPath(preview.path) && !preview.imageUrl) return;
+			if (preview.imageUrl) {
+				if (imageEditMode === "sketch") return;
+				const attachDataUrl = async (): Promise<string | null> => {
+					if (preview.imageUrl!.startsWith("data:")) return preview.imageUrl!;
+					const img = bodyRef.current?.querySelector<HTMLImageElement>(".gui-filepane-preview-image-img");
+					if (img) {
+						const exported = imageElementToDataUrl(img);
+						if (exported) return exported;
+					}
+					return null;
+				};
+				void attachDataUrl().then(async dataUrl => {
+					if (dataUrl) {
+						const attached = await addImageToChat({ dataUrl, name: preview.name });
+						if (attached) {
+							pushActionToast({
+								kind: "info",
+								dedupeKey: "filepane-image-quote",
+								message: t("settings.previewImageAddedToComposer"),
+							});
+							return;
+						}
+					}
+					if (!isInlineImagePreviewPath(preview.path)) {
+						const displayContext = createFileQuoteContext({
+							path: filePreviewWorkspacePath(cwd, preview.path),
+							quote: "",
+							...(comment?.trim() ? { comment: comment.trim() } : {}),
+						});
+						window.dispatchEvent(
+							new CustomEvent("musepi-gui-quote-append", {
+								detail: { text: "", displayContext },
+							}),
+						);
+					}
+				});
+				return;
+			}
 			const pdfSelection: PdfEditorSelection | null =
 				selection && "anchor" in selection && "startPage" in selection.anchor
 					? (selection as PdfEditorSelection)
@@ -1621,7 +1661,7 @@ export function FilePane({
 				}),
 			);
 		},
-		[preview, edit?.text, cwd],
+		[preview, edit?.text, cwd, imageEditMode],
 	);
 
 	const menuItems = useMemo(() => {
@@ -1686,7 +1726,19 @@ export function FilePane({
 		});
 		items.push({ label: t("settings.refresh"), icon: "refresh", onSelect: () => void load() });
 		return items;
-	}, [ctx, openFile, copyPath, load, startNewFile, startNewDir, startRename, confirmDelete, cwd, pluginPanelViewersFor, openInPluginPanel]);
+	}, [
+		ctx,
+		openFile,
+		copyPath,
+		load,
+		startNewFile,
+		startNewDir,
+		startRename,
+		confirmDelete,
+		cwd,
+		pluginPanelViewersFor,
+		openInPluginPanel,
+	]);
 
 	const renderRow = (row: { node: TreeNode; depth: number }, posInSet?: number, setSize?: number): ReactNode => {
 		const { node, depth } = row;
@@ -2109,8 +2161,21 @@ export function FilePane({
 								<button
 									type="button"
 									className="gui-btn gui-btn-icon gui-filepane-quote"
-									title={t("general.citeFileComposer")}
-									aria-label={t("general.citeFileComposer")}
+									disabled={Boolean(preview.imageUrl) && imageEditMode === "sketch"}
+									title={
+										preview.imageUrl
+											? imageEditMode === "sketch"
+												? t("settings.previewImageSketchActiveQuoteHint")
+												: t("settings.previewImageAttachToComposer")
+											: t("general.citeFileComposer")
+									}
+									aria-label={
+										preview.imageUrl
+											? imageEditMode === "sketch"
+												? t("settings.previewImageSketchActiveQuoteHint")
+												: t("settings.previewImageAttachToComposer")
+											: t("general.citeFileComposer")
+									}
 									onMouseDown={event => event.preventDefault()}
 									onClick={() =>
 										appendFileQuote(
@@ -2290,7 +2355,8 @@ export function FilePane({
 										}
 										activeAnnotationNonce={openRequest?.nonce ?? 0}
 										onOpenLightbox={el => openLightbox(preview.imageUrl!, preview.name, el)}
-										onQuoteRegion={(anchor, comment) => {
+										onEditModeChange={setImageEditMode}
+										onQuoteRegion={(anchor, comment, cropDataUrl) => {
 											const displayPath = isInlineImagePreviewPath(preview.path)
 												? preview.name
 												: filePreviewWorkspacePath(cwd, preview.path);
@@ -2309,6 +2375,24 @@ export function FilePane({
 													detail: { text: "", displayContext },
 												}),
 											);
+											if (cropDataUrl) {
+												const stem = preview.name.replace(/\.[^.]+$/, "") || "image";
+												void addImageToChat({
+													dataUrl: cropDataUrl,
+													name: `${stem}-region.png`,
+												}).then(attached => {
+													pushActionToast({
+														kind: "info",
+														dedupeKey: "filepane-image-quote",
+														message: t(
+															attached
+																? "settings.previewImageRegionAttached"
+																: "settings.previewImageRegionAdded",
+														),
+													});
+												});
+												return;
+											}
 											pushActionToast({
 												kind: "info",
 												dedupeKey: "filepane-image-quote",

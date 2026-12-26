@@ -140,6 +140,7 @@ export const composer = {
 	"composer.sketchRedo": "重做",
 	"composer.sketchClear": "清空",
 	"composer.sketchDone": "完成",
+	"composer.sketchDoneAttach": "完成并附加",
 	"composer.sketchExportLight": "导出浅色底（不随主题）",
 	"composer.sketchDiscardTitle": "放弃这次绘画？",
 	"composer.sketchDiscardConfirm": "画布上有未发送的内容，丢弃后无法恢复。",

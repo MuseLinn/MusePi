@@ -4568,6 +4568,18 @@ textarea.gui-input,
 	border-radius: var(--radius-xl);
 }
 
+.gui-sketch-board--inline .gui-sketch-done {
+	width: auto;
+	height: 28px;
+	padding: 0 11px;
+	gap: 5px;
+	border-radius: var(--radius-full);
+	font-size: 12px;
+	font-weight: 600;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
 .gui-sketch-board--inline .gui-sketch-spacer {
 	display: none;
 }

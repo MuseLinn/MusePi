@@ -3,6 +3,7 @@ import {
 	acceptsShapeDrag,
 	caretWrapWidth,
 	dragBox,
+	exportCropRect,
 	hasVisibleExtent,
 	heartPoints,
 	isDegenerateDrag,
@@ -645,5 +646,34 @@ describe("image strokes", () => {
 	it("needs both sides to count as visible", () => {
 		expect(hasVisibleExtent({ tool: "image", points: [0, 0, 300, 200] })).toBe(true);
 		expect(hasVisibleExtent({ tool: "image", points: [0, 0, 300, 1] })).toBe(false);
+	});
+});
+
+describe("exportCropRect", () => {
+	it("crops letterbox padding around a contain-fitted image and includes outside annotations", () => {
+		const crop = exportCropRect(
+			[
+				{ tool: "image", size: 4, points: [100, 60, 400, 300] },
+				{ tool: "rect", size: 4, points: [480, 100, 560, 200] },
+			],
+			800,
+			600,
+		);
+		expect(crop).not.toBeNull();
+		expect(crop!.x).toBe(100);
+		expect(crop!.y).toBe(60);
+		expect(crop!.x + crop!.w).toBeGreaterThanOrEqual(560);
+		expect(crop!.y + crop!.h).toBe(360);
+	});
+
+	it("returns null for empty stages or invisible strokes", () => {
+		expect(exportCropRect([], 800, 600)).toBeNull();
+		expect(exportCropRect([{ tool: "rect", size: 4, points: [10, 10, 10, 10] }], 800, 600)).toBeNull();
+		expect(exportCropRect([{ tool: "image", size: 4, points: [0, 0, 100, 100] }], 0, 600)).toBeNull();
+	});
+
+	it("clamps padded vector bounds strictly inside the stage", () => {
+		const crop = exportCropRect([{ tool: "rect", size: 10, points: [2, 2, 198, 148] }], 200, 150);
+		expect(crop).toEqual({ x: 0, y: 0, w: 200, h: 150 });
 	});
 });

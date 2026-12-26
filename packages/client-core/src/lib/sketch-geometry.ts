@@ -496,3 +496,38 @@ export function hasVisibleExtent(s: { tool: Tool; points: readonly number[] }): 
 	const [x0, y0, x1, y1] = s.points;
 	return Math.abs(x1 - x0) >= MIN_DRAG || Math.abs(y1 - y0) >= MIN_DRAG;
 }
+
+/**
+ * Compute the tight export crop rectangle spanning all visible strokes inside
+ * `[0, stageW] × [0, stageH]`. Eliminates dead letterbox padding around
+ * contain-fitted screenshots so exported PNGs retain crisp visual density.
+ * Returns `null` when the stage is empty or has no visible strokes.
+ */
+export function exportCropRect(
+	strokes: ReadonlyArray<{ tool: Tool; size: number; points: readonly number[] }>,
+	stageW: number,
+	stageH: number,
+	padding = 8,
+): Rect | null {
+	if (stageW <= 0 || stageH <= 0) return null;
+	let minX = Number.POSITIVE_INFINITY;
+	let minY = Number.POSITIVE_INFINITY;
+	let maxX = Number.NEGATIVE_INFINITY;
+	let maxY = Number.NEGATIVE_INFINITY;
+	for (const stroke of strokes) {
+		if (!hasVisibleExtent(stroke)) continue;
+		const box = strokeBox(stroke);
+		const pad = stroke.tool === "image" ? 0 : padding;
+		minX = Math.min(minX, box.x - pad);
+		minY = Math.min(minY, box.y - pad);
+		maxX = Math.max(maxX, box.x + box.w + pad);
+		maxY = Math.max(maxY, box.y + box.h + pad);
+	}
+	if (!Number.isFinite(minX)) return null;
+	const x = Math.max(0, Math.floor(minX));
+	const y = Math.max(0, Math.floor(minY));
+	const right = Math.min(stageW, Math.ceil(maxX));
+	const bottom = Math.min(stageH, Math.ceil(maxY));
+	if (right - x < 1 || bottom - y < 1) return null;
+	return { x, y, w: right - x, h: bottom - y };
+}

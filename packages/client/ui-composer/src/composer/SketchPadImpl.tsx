@@ -3,6 +3,7 @@ import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	acceptsShapeDrag,
 	caretWrapWidth,
+	exportCropRect,
 	MIN_DRAG,
 	measureTextWidth,
 	outlinePoints,
@@ -265,6 +266,7 @@ export function SketchPadImpl({
 	 *  what makes undo/redo and the op stack cheap. */
 	const [imageCache, setImageCache] = useState<Record<string, HTMLImageElement>>({});
 	const idRef = useRef(1);
+	const baseStrokeIdRef = useRef<number | null>(null);
 	const [dirty, setDirty] = useState(false);
 	/** 浅色底导出 (user request): dark-theme sketches export on white so
 	 *  shared/sent images stay readable outside the app. */
@@ -431,8 +433,10 @@ export function SketchPadImpl({
 		if (!src || initialScene || !baseImage || stageSize.w === 0 || importedRef.current) return;
 		importedRef.current = true;
 		const box = fitImage(baseImage, stageSize.w, stageSize.h);
+		const strokeId = idRef.current++;
+		baseStrokeIdRef.current = strokeId;
 		const stroke: SketchStroke = {
-			id: idRef.current++,
+			id: strokeId,
 			tool: "image",
 			color,
 			size,
@@ -515,13 +519,15 @@ export function SketchPadImpl({
 	}, [future]);
 
 	const clearAll = useCallback((): void => {
-		if (strokes.length === 0) return;
-		setPast(p => [...p.slice(-99), { kind: "clear", strokes }]);
+		const baseId = initialImage && !initialScene ? baseStrokeIdRef.current : null;
+		const removable = baseId !== null ? strokes.filter(s => s.id !== baseId) : strokes;
+		if (removable.length === 0) return;
+		setPast(p => [...p.slice(-99), { kind: "clear", strokes: removable }]);
 		setFuture([]);
-		setStrokes([]);
-		// An emptied board holds nothing worth a discard prompt.
+		setStrokes(prev => (baseId !== null ? prev.filter(s => s.id === baseId) : []));
+		// Clearing annotations on an imported screenshot leaves the untouched base image.
 		setDirty(false);
-	}, [strokes]);
+	}, [strokes, initialImage, initialScene]);
 
 	/** Land whatever is in the caret, then close the overlay. Anything that
 	 *  dismisses the editor (blur, Escape, switching tools) has to route
@@ -587,6 +593,7 @@ export function SketchPadImpl({
 	// Escape closes (with the discard guard); Ctrl/Cmd+Z undo, +Shift redo.
 	// Rebound whenever the editor state changes so the caret gets first claim
 	// on Escape (see requestClose).
+	const finishRef = useRef<() => void>(() => {});
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent): void => {
 			const veil = veilRef.current;
@@ -596,6 +603,13 @@ export function SketchPadImpl({
 				e.preventDefault();
 				e.stopPropagation();
 				requestClose();
+			} else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+				const canConfirmNow = inline && initialImage && !initialScene ? dirty : strokesRef.current.length > 0;
+				if (canConfirmNow) {
+					e.preventDefault();
+					e.stopPropagation();
+					finishRef.current();
+				}
 			} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
 				e.preventDefault();
 				if (e.shiftKey) redo();
@@ -604,7 +618,7 @@ export function SketchPadImpl({
 		};
 		document.addEventListener("keydown", onKey, true);
 		return () => document.removeEventListener("keydown", onKey, true);
-	}, [inline, requestClose, undo, redo, veilRef]);
+	}, [inline, initialImage, initialScene, dirty, requestClose, undo, redo, veilRef]);
 
 	const onPointerDown = useCallback(
 		(e: Konva.KonvaEventObject<PointerEvent>): void => {
@@ -849,16 +863,21 @@ export function SketchPadImpl({
 			// white under the light-export toggle, else the theme colour —
 			// waits a frame for React to apply it, then restores.
 			setExportBg(lightExport ? "#ffffff" : bg);
-			await new Promise(resolve => setTimeout(resolve, 80));
-			const url = stage.toDataURL({ pixelRatio: 2 });
+			await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+			const currentStrokes = strokesRef.current;
+			const crop = exportCropRect(currentStrokes, stageSize.w, stageSize.h);
+			const url = crop
+				? stage.toDataURL({ x: crop.x, y: crop.y, width: crop.w, height: crop.h, pixelRatio: 2 })
+				: stage.toDataURL({ pixelRatio: 2 });
 			setExportBg(null);
 			// The scene is read from the mirror, not from this closure: a
 			// caret label landed moments ago only reaches `strokes` on the
 			// next render, and a scene that missed it would silently reopen
 			// the board without its text.
-			onDone(url, serializeScene(strokesRef.current, stageSize.w, stageSize.h));
+			onDone(url, serializeScene(currentStrokes, stageSize.w, stageSize.h));
 		})();
 	};
+	finishRef.current = finish;
 
 	const renderStroke = useCallback(
 		(s: SketchStroke, isPreview = false): ReactNode => {
@@ -1299,12 +1318,13 @@ export function SketchPadImpl({
 			<button
 				type="button"
 				className="gui-sketch-done"
-				title={t("composer.sketchDone")}
-				aria-label={t("composer.sketchDone")}
-				disabled={!drawing && !strokes.length}
+				title={inline ? `${t("composer.sketchDoneAttach")} (Ctrl/Cmd+Enter)` : t("composer.sketchDone")}
+				aria-label={inline ? t("composer.sketchDoneAttach") : t("composer.sketchDone")}
+				disabled={inline && initialImage && !initialScene ? !dirty : !drawing && !strokes.length}
 				onClick={finish}
 			>
-				<Check size={16} />
+				<Check size={inline ? 14 : 16} />
+				{inline ? <span>{t("composer.sketchDoneAttach")}</span> : null}
 			</button>
 		</div>
 	);

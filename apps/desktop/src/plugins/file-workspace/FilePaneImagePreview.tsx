@@ -90,6 +90,34 @@ interface TouchPinch {
 const POPOVER_EDGE_PAD = 12;
 const POPOVER_DOCK_RESERVE = 66;
 const POPOVER_GAP = 10;
+const CROP_MAX_EDGE = 1600;
+
+/** Export an `<img>` (or a normalized sub-region of it) as a PNG data URL.
+ *  Returns `null` if the image is unloaded, empty, or tainted by CORS. */
+export function imageElementToDataUrl(img: HTMLImageElement, crop?: NormalizedRect): string | null {
+	if (!img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) return null;
+	if (typeof document === "undefined") return null;
+	try {
+		const sx = crop ? Math.max(0, Math.floor(crop.x * img.naturalWidth)) : 0;
+		const sy = crop ? Math.max(0, Math.floor(crop.y * img.naturalHeight)) : 0;
+		const sw = crop
+			? Math.max(1, Math.min(img.naturalWidth - sx, Math.ceil(crop.width * img.naturalWidth)))
+			: img.naturalWidth;
+		const sh = crop
+			? Math.max(1, Math.min(img.naturalHeight - sy, Math.ceil(crop.height * img.naturalHeight)))
+			: img.naturalHeight;
+		const scale = Math.min(1, CROP_MAX_EDGE / Math.max(sw, sh));
+		const canvas = document.createElement("canvas");
+		canvas.width = Math.max(1, Math.round(sw * scale));
+		canvas.height = Math.max(1, Math.round(sh * scale));
+		const ctx = canvas.getContext("2d");
+		if (!ctx) return null;
+		ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+		return canvas.toDataURL("image/png");
+	} catch {
+		return null;
+	}
+}
 
 function touchDistance(a: Touch, b: Touch): number {
 	return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
@@ -127,14 +155,16 @@ export interface ImagePreviewProps {
 	activeAnnotationNonce?: number;
 	/** Receives the preview `<img>` so the host can fly the lightbox from it. */
 	onOpenLightbox?(el: HTMLElement | null): void;
-	/** Submits a normalized region selection comment to the composer. */
-	onQuoteRegion?(anchor: ImageQuoteAnchor, comment: string): void;
+	/** Submits a normalized region selection comment (plus optional cropped PNG) to the composer. */
+	onQuoteRegion?(anchor: ImageQuoteAnchor, comment: string, cropDataUrl?: string | null): void;
 	/** Updates an existing staged annotation's comment. */
 	onUpdateAnnotation?(id: string, comment: string): void;
 	/** Deletes an existing staged annotation. */
 	onRemoveAnnotation?(id: string): void;
 	/** Receives the exported PNG data URL and editable scene when finishing inline SketchPad edits. */
 	onEditedImage?(dataUrl: string, scene?: SketchScene): void;
+	/** Notifies the hosting tab whenever preview vs inline sketch mode changes. */
+	onEditModeChange?(mode: "preview" | "sketch"): void;
 }
 
 export function ImagePreview({
@@ -150,6 +180,7 @@ export function ImagePreview({
 	onUpdateAnnotation,
 	onRemoveAnnotation,
 	onEditedImage,
+	onEditModeChange,
 }: ImagePreviewProps): ReactNode {
 	const [scale, setScale] = useState<number | null>(null);
 	const [natural, setNatural] = useState<Size | null>(naturalProp);
@@ -237,6 +268,10 @@ export function ImagePreview({
 		setPopoverGliding(false);
 		wasPopoverOpenRef.current = false;
 	}, [src, naturalProp]);
+
+	useEffect(() => {
+		onEditModeChange?.(editMode);
+	}, [editMode, onEditModeChange]);
 
 	useEffect(() => {
 		if (!activeAnnotationId) return;
@@ -611,6 +646,7 @@ export function ImagePreview({
 		if (!pendingRegion || !onQuoteRegion) return;
 		const trimmed = commentDraft.trim();
 		if (!trimmed) return;
+		const cropDataUrl = imageRef.current ? imageElementToDataUrl(imageRef.current, pendingRegion) : null;
 		onQuoteRegion(
 			{
 				x: Number(pendingRegion.x.toFixed(4)),
@@ -620,6 +656,7 @@ export function ImagePreview({
 				...(natural ? { naturalWidth: natural.width, naturalHeight: natural.height } : {}),
 			},
 			trimmed,
+			cropDataUrl,
 		);
 		cancelPendingRegion();
 	};

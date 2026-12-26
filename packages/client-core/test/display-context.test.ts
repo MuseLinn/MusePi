@@ -177,4 +177,12 @@ describe("DisplayContext contract", () => {
 		expect(isDisplayContext({ kind: "chat-quote", quote: "plain", anchor: { text: 42 } })).toBe(false);
 		expect(isDisplayContext({ kind: "chat-quote", quote: "plain", anchor: { text: "x", start: "12" } })).toBe(false);
 	});
+
+	it("strips virtual musepi-image:// URIs so the model never treats them as workspace files or MCP resources", () => {
+		const virtualImageRef = createFileQuoteContext({ path: "musepi-image://1/附件.png", quote: "" });
+		const prompt = composeDisplayContextPrompt([virtualImageRef], "你看得到吗");
+		expect(prompt).toBe("Attached image reference: `附件.png`\n\n你看得到吗");
+		expect(prompt).not.toContain("musepi-image://");
+		expect(prompt).not.toContain("Workspace file reference");
+	});
 });

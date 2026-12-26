@@ -8088,6 +8088,9 @@ export const settings = {
 	"settings.previewImageZoomToActualSize": "切换 100%",
 	"settings.previewImageAnnotateRegion": "框选批注",
 	"settings.previewImageRegionAdded": "已添加图片区域批注",
+	"settings.previewImageRegionAttached": "已添加区域批注并附加裁剪图",
+	"settings.previewImageAttachToComposer": "附加当前图片到输入框",
+	"settings.previewImageSketchActiveQuoteHint": "正在画板编辑，请使用底部「完成并附加」提交编辑后的图片",
 	"settings.previewImageAddedToComposer": "已添加到输入框附件",
 	"settings.previewImageEditedExported": "已导出编辑后的图片",
 	// ── 会话信息面板（session-info 插件）──

@@ -8446,6 +8446,10 @@ export const settings = {
 	"settings.previewImageZoomToActualSize": "Switch to 100%",
 	"settings.previewImageAnnotateRegion": "Annotate region",
 	"settings.previewImageRegionAdded": "Image region annotation added",
+	"settings.previewImageRegionAttached": "Region annotation and crop attached",
+	"settings.previewImageAttachToComposer": "Attach current image to composer",
+	"settings.previewImageSketchActiveQuoteHint":
+		"Editing in sketchpad — use Done & attach below to send the edited image",
 	"settings.previewImageAddedToComposer": "Added to composer attachments",
 	"settings.previewImageEditedExported": "Exported the edited image",
 	// ── Session info panel (session-info plugin) ──

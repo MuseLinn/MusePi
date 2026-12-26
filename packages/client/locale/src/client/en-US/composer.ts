@@ -141,6 +141,7 @@ export const composer = {
 	"composer.sketchRedo": "Redo",
 	"composer.sketchClear": "Clear",
 	"composer.sketchDone": "Done",
+	"composer.sketchDoneAttach": "Done & attach",
 	"composer.sketchExportLight": "Export on a white background",
 	"composer.sketchDiscardTitle": "Discard this sketch?",
 	"composer.sketchDiscardConfirm": "The canvas has unsent content — discarding cannot be undone.",
