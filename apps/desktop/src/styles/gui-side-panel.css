@@ -7418,3 +7418,43 @@ button.gui-group-detail-member:hover {
 	font-size: var(--ui-font-size-xs);
 	color: var(--color-text-muted);
 }
+
+/* Wave-15 Side Question */
+.gui-rp-row-wrap{position:relative;display:flex;align-items:center}
+.gui-rp-row-wrap>.gui-rp-row{padding-right:30px}
+.gui-rp-row-delete{position:absolute;right:4px;width:22px;height:22px;border-radius:var(--radius-md);opacity:0;pointer-events:none;transition:opacity 120ms ease}
+.gui-rp-row-wrap:hover .gui-rp-row-delete,.gui-rp-row:focus-visible+.gui-rp-row-delete,.gui-rp-row-delete:focus-visible{opacity:1;pointer-events:auto}
+.gui-rp-row-delete:is(:hover,:focus-visible){background:var(--color-hover);color:var(--color-danger,#e5484d);outline:0}
+.gui-rp-row-delete,.gui-btw-ref-chip-remove{display:inline-flex;align-items:center;justify-content:center;padding:0;color:var(--color-text-muted)}
+.gui-rp-row-delete,.gui-btw-title-btn,.gui-btw-thinking-btn,.gui-btw-ref-chip-remove{border:0;background:0;cursor:pointer}
+.gui-btw-title-btn,.gui-btw-title-input{flex:1;min-width:0;border-radius:var(--radius-sm);font:inherit}
+.gui-btw-title-btn{padding:2px 4px;color:inherit;text-align:left}
+.gui-btw-title-btn:disabled{cursor:default}
+.gui-btw-title-input{height:24px;padding:0 6px;border:1px solid var(--color-accent-bd);background:var(--color-surface-sunken);color:var(--color-text);font-size:var(--ui-font-size-xs);outline:0}
+.gui-btw-origin,.gui-btw-thinking-wrap{display:flex;flex-direction:column;gap:4px}
+.gui-btw-origin{padding:8px 12px;border-bottom:1px solid var(--border);background:var(--color-hover);font-size:11.5px;color:var(--color-text-muted)}
+.gui-btw-origin-head{display:flex;align-items:center;gap:8px}
+.gui-btw-origin-label,.gui-btw-thinking-btn,.gui-btw-action-btn,.gui-btw-ref-chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px}
+.gui-btw-origin-label{flex:1;min-width:0}
+.gui-btw-origin-text,.gui-btw-ref-chip-title,.gui-btw-ref-chip-snippet{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gui-btw-origin-view,.gui-btw-action-btn,.gui-btw-ref-chip,.gui-btw-ref-chip-remove{border-radius:var(--radius-full)}
+.gui-btw-origin-view,.gui-btw-action-btn{border:1px solid var(--border);background:0;cursor:pointer}
+.gui-btw-origin-view{padding:2px 8px;color:var(--color-accent);font-size:11px;font-weight:500}
+.gui-btw-origin-quote{margin:0;padding:4px 8px;border-left:2px solid var(--color-accent-bd);border-radius:var(--radius-xs);background:var(--color-surface-sunken);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gui-btw-thinking-btn{align-self:flex-start;padding:2px 6px;border-radius:var(--radius-sm);color:var(--color-text-muted)}
+.gui-btw-thinking-chevron{transition:transform 140ms ease}
+.gui-btw-thinking-btn--open .gui-btw-thinking-chevron{transform:rotate(90deg)}
+.gui-btw-thinking-summary{padding:6px 9px;border-radius:var(--radius-md);background:var(--color-hover);color:var(--color-text-muted);font-size:11.5px;white-space:pre-wrap}
+.gui-btw-actions,.gui-btw-ref-chips{display:flex;flex-wrap:wrap;gap:6px}
+.gui-btw-action-btn{padding:3px 8px;color:var(--color-text-muted)}
+.gui-btw-action-btn--primary{border-color:var(--color-accent-bd);color:var(--color-accent)}
+:is(.gui-btw-title-btn:not(:disabled),.gui-btw-thinking-btn,.gui-btw-action-btn,.gui-btw-ref-chip-remove,.gui-btw-origin-view):is(:hover,:focus-visible){background:var(--color-hover);outline:0}
+.gui-btw-ref-chips{padding:0 2px 6px}
+.gui-btw-ref-chip{max-width:100%;padding:3px 6px 3px 8px;border:1px solid var(--color-accent-bd);background:var(--color-hover);color:var(--color-text)}
+.gui-btw-ref-chip-icon{color:var(--color-accent)}
+.gui-btw-ref-chip-title{max-width:150px;font-weight:600}
+.gui-btw-ref-chip-snippet{flex:1;min-width:0;max-width:240px;color:var(--color-text-muted)}
+.gui-btw-ref-chip-remove{width:18px;height:18px}
+[data-btw-jump-highlight="true"]{outline:2px solid var(--color-accent);outline-offset:2px;border-radius:var(--radius-md)}
+html.gui-motion-off :is(.gui-rp-row-delete,.gui-btw-thinking-chevron){transition:none!important}
+@media (prefers-reduced-motion:reduce){.gui-rp-row-delete,.gui-btw-thinking-chevron{transition:none!important}}

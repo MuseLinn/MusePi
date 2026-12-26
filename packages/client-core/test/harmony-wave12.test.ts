@@ -217,14 +217,14 @@ describe("Wave-12 Stream 12D: Merged Appearance + Interface Material & 5-Stop Fo
 		expect(appBlock).toContain("ForEach(MATERIAL_OPTIONS,");
 		expect(appBlock).toContain("this.stops('material'");
 
-		// Sidebar sectionList has 8 categorized items (tabbar & language folded into appearance)
+		// Sidebar sectionList has 11 categorized items (8 core + 3 Wave-15 Models & Usage; tabbar & language folded into appearance)
 		const listStart = SETTINGS.indexOf("sectionList() {");
 		const listEnd = SETTINGS.indexOf("private copyDiagnostics()", listStart);
 		const listBlock = SETTINGS.slice(listStart, listEnd);
 		expect(listBlock).not.toContain("'tabbar'");
 		expect(listBlock).not.toContain("'language'");
 		const rowCount = (listBlock.match(/this\.(navRow|workbenchNavRow)\(/g) ?? []).length;
-		expect(rowCount).toBe(8);
+		expect(rowCount).toBe(11);
 
 		// Phone hubPage also has NO separate 'tabbar' or 'language' row
 		const hubStart = SETTINGS.indexOf("hubPage() {");

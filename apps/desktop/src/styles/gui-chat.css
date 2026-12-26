@@ -4825,141 +4825,104 @@ body.gui-window-resizing .gui-header-spacer {
 	transition: none;
 }
 
-/* ── Session cold-open loading (React-Bits-style skeleton) ────────────── */
-.gui-session-loading {
+/* ── Session loading transition: 2px hairline + in-flow conversation skeleton ─ */
+.gui-session-hairline {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	z-index: 6;
+	overflow: hidden;
+	pointer-events: none;
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+}
+.gui-session-hairline::after {
+	content: "";
 	position: absolute;
 	inset: 0;
-	z-index: 5;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 22px;
-	padding: 0 28px;
-	background: color-mix(in oklab, var(--color-surface) 86%, transparent);
-	backdrop-filter: blur(5px);
-	animation: gui-loading-fadein var(--gui-motion-fade-in) ease-out;
+	width: 38%;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	animation: gui-hairline-sweep 1.1s ease-in-out infinite;
 }
-
-.gui-loading-skeleton {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 10px;
-	width: min(420px, 78%);
+@keyframes gui-hairline-sweep {
+	0% { transform: translateX(-110%); }
+	100% { transform: translateX(310%); }
 }
-
-.gui-loading-bar {
-	display: block;
+.gui-session-skeleton {
+	height: 100%;
 	width: 100%;
-	height: 13px;
-	border-radius: var(--radius-md);
+	overflow: hidden;
+	padding: 20px 20px 16px;
+}
+.gui-session-skeleton--compact { padding: 12px; }
+.gui-session-skeleton-inner {
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	width: 100%;
+	max-width: var(--gui-chat-max-w, 820px);
+	margin-inline: auto;
+	animation: gui-loading-fadein 140ms ease-out;
+}
+.gui-skel-row { display: flex; flex-direction: column; gap: 8px; }
+.gui-skel-row--user { align-items: flex-end; }
+.gui-skel-row--assistant { align-items: flex-start; }
+.gui-skel-pill,
+.gui-skel-line {
+	display: block;
 	background: linear-gradient(
 		90deg,
 		color-mix(in oklab, var(--color-text) 5%, transparent) 25%,
-		color-mix(in oklab, var(--color-text) 12%, transparent) 50%,
+		color-mix(in oklab, var(--color-text) 11%, transparent) 50%,
 		color-mix(in oklab, var(--color-text) 5%, transparent) 75%
 	);
 	background-size: 200% 100%;
-	animation:
-		gui-loading-bar-in 360ms var(--spring) both,
-		gui-loading-shimmer 1.4s ease-in-out infinite;
+	animation: gui-loading-shimmer 1.35s ease-in-out infinite;
 }
-/* Staggered rise-in: the three skeleton bars settle one after another
- * (session-switch polish — the overlay itself fades, the bars drift up). */
-.gui-loading-bar:nth-child(2) {
-	animation-delay:
-		70ms,
-		0ms;
-}
-.gui-loading-bar:nth-child(3) {
-	animation-delay:
-		140ms,
-		0ms;
-}
-@keyframes gui-loading-bar-in {
-	from {
-		opacity: 0;
-		transform: translateY(8px) scale(0.98);
-	}
-	to {
-		opacity: 1;
-		transform: none;
-	}
-}
-
-.gui-loading-note {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 8px;
-	font-size: 12.5px;
-	color: var(--color-text-faint);
-	animation: gui-loading-bar-in 360ms var(--spring) 160ms both;
-}
-
-.gui-loading-orb {
-	width: 7px;
-	height: 7px;
-	border-radius: 9999px;
-	background: var(--color-accent);
-	animation: gui-loading-pulse 1.1s ease-in-out infinite;
-}
-
-/* Elapsed readout inside the skeleton note. Tabular figures so the number
-   does not shift the note's width as it ticks. */
-.gui-loading-elapsed {
-	font-variant-numeric: tabular-nums;
-	color: var(--color-text-faint);
-	opacity: 0.85;
-}
+.gui-skel-pill { height: 34px; border-radius: var(--radius-lg); }
+.gui-skel-line { height: 12px; border-radius: var(--radius-sm); }
 
 @keyframes gui-loading-fadein {
-	from {
-		opacity: 0;
-	}
-	to {
-		opacity: 1;
-	}
+	from { opacity: 0; }
+	to { opacity: 1; }
 }
-
 @keyframes gui-loading-shimmer {
-	0% {
-		background-position: 100% 0;
-	}
-	100% {
-		background-position: -100% 0;
-	}
+	0% { background-position: 100% 0; }
+	100% { background-position: -100% 0; }
 }
-
 @keyframes gui-loading-pulse {
-	0%,
-	100% {
-		opacity: 0.35;
-		transform: scale(0.85);
-	}
-	50% {
-		opacity: 1;
-		transform: scale(1.05);
-	}
+	0%, 100% { opacity: 0.35; transform: scale(0.85); }
+	50% { opacity: 1; transform: scale(1.05); }
 }
 
-/* Transcript fade-in once the loading overlay leaves. */
-.gui-transcript--fadein {
-	animation: gui-loading-fadein 200ms ease-out;
+.gui-transcript--fadein { animation: gui-loading-fadein 140ms ease-out; }
+
+/* Cascading submenu + Side-Question jump-to-turn highlight. */
+.gui-context-submenu { min-width: 210px; z-index: 901; }
+.gui-context-chevron { margin-left: auto; opacity: 0.6; flex-shrink: 0; }
+.gui-context-item--submenu-open { background: var(--color-surface-raised); }
+.gui-turn-jump-highlight {
+	border-radius: var(--radius-md);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 48%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 7%, transparent);
+	transition: box-shadow 260ms ease-out, background-color 260ms ease-out;
 }
 
-.gui-motion-off .gui-loading-bar,
-.gui-motion-off .gui-loading-orb,
-.gui-motion-off .gui-loading-note {
-	animation: none;
-}
+.gui-motion-off .gui-session-hairline::after,
+.gui-motion-off .gui-session-skeleton-inner,
+.gui-motion-off .gui-skel-pill,
+.gui-motion-off .gui-skel-line,
+.gui-motion-off .gui-transcript--fadein { animation: none; }
+.gui-motion-off .gui-turn-jump-highlight { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-	.gui-loading-bar,
-	.gui-loading-orb,
-	.gui-loading-note {
-		animation: none;
-	}
+	.gui-session-hairline::after,
+	.gui-session-skeleton-inner,
+	.gui-skel-pill,
+	.gui-skel-line,
+	.gui-transcript--fadein { animation: none; }
+	.gui-turn-jump-highlight { transition: none; }
 }
 
 /* ── Transcript scroll progress rail (openchamber overlay scrollbar) ─── */

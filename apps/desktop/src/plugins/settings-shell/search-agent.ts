@@ -282,7 +282,7 @@ export const BILINGUAL_SETTINGS_ENTRIES: readonly BilingualSettingEntry[] = [
 		icon: "git-branch",
 		labelKey: "general.gitSettings",
 		keywords:
-			"git github account auth oauth login commit push pull repo repository avatar ssh token 账号 账户 仓库 提交 推送 拉取 登录 认证 头像",
+			"git github account auth oauth login commit push pull repo repository avatar ssh token system 账户与系统 账号 账户 仓库 提交 推送 拉取 登录 认证 头像",
 	},
 	{
 		id: "files",
@@ -326,7 +326,7 @@ export const BILINGUAL_SETTINGS_ENTRIES: readonly BilingualSettingEntry[] = [
 		icon: "ai-agent",
 		labelKey: "settings.modelSettings",
 		keywords:
-			"model models provider providers api key openai anthropic claude gemini deepseek role smol orchestrator thinking reasoning endpoint custom 模型 供应商 服务商 密钥 角色 编排 思考 推理 自定义 接口",
+			"model models provider providers api key openai anthropic claude gemini deepseek role smol orchestrator thinking reasoning endpoint custom default 对话与模型 模型与用量 服务商管理 默认模型 模型 供应商 服务商 密钥 角色 编排 思考 推理 自定义 接口",
 	},
 	{
 		id: "skills",
@@ -390,14 +390,16 @@ export const BILINGUAL_SETTINGS_ENTRIES: readonly BilingualSettingEntry[] = [
 		section: "usage",
 		icon: "star",
 		labelKey: "settings.usageStatistics",
-		keywords: "usage stats token cost billing monthly chart 用量 统计 成本 消耗 图表 账单",
+		keywords:
+			"usage stats token cost billing monthly chart quota system 账户与系统 模型与用量 用量 统计 成本 消耗 配额 图表 账单",
 	},
 	{
 		id: "migration",
 		section: "migration",
 		icon: "download",
 		labelKey: "settings.dataMigration",
-		keywords: "migration import export backup sessions data 迁移 导入 导出 备份 会话数据",
+		keywords:
+			"migration import export backup sessions data advanced 账户与系统 更多高级设置 迁移 导入 导出 备份 会话数据",
 	},
 ] as const;
 

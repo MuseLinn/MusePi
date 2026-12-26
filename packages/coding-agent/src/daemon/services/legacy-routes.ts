@@ -112,6 +112,7 @@ export const LEGACY_ROUTES: readonly string[] = [
 	"session.delete",
 	"session.entryPayload",
 	"session.ephemeralAsk",
+	"session.fork",
 	"session.forkAt",
 	"session.fresh",
 	"session.getSystemPrompt",

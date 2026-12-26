@@ -374,6 +374,7 @@ export function SettingsView({
 							settingsRows={settingRows}
 							onSelectRow={jumpToSetting}
 							contributionsKnown={contributionsKnown}
+							rpc={rpc}
 						/>
 					);
 					return navSlot ? createPortal(nav, navSlot) : nav;

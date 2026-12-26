@@ -1,5 +1,11 @@
 import { t } from "@musepi/client-core";
 import { type ArtifactRow, sessionArtifactFiles, useArtifactScan } from "@musepi/client-core/src/lib/artifact-index";
+import {
+	deleteBtwThread,
+	dockBtwToPanel,
+	selectBtwThread,
+	useBtwSessionState,
+} from "@musepi/client-core/src/lib/btw-store";
 import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
 import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
@@ -10,6 +16,7 @@ import {
 	FileCode2,
 	FileSearch,
 	FolderOpen,
+	GitBranch,
 	Globe,
 	Layers,
 	MessageSquarePlus,
@@ -17,6 +24,7 @@ import {
 	Plug,
 	Search,
 	Terminal,
+	Trash2,
 	X,
 } from "lucide-react";
 import {
@@ -401,6 +409,10 @@ export function RightPanelEmptyHome({
 	// Live subagents from session snapshot.
 	const subagents = snap?.agents ?? [];
 
+	// Live multi-thread side questions for the current session.
+	const btwState = useBtwSessionState(sessionId);
+	const sideQuestions = btwState.threads;
+
 	// Live background tasks from `session.jobs` (fetched when visible; updated on
 	// agent-lifecycle events, zero polling loop).
 	const [jobs, setJobs] = useState<readonly BackgroundJobSummary[]>([]);
@@ -560,6 +572,17 @@ export function RightPanelEmptyHome({
 				: subagents,
 		[subagents, needle],
 	);
+	const filteredSideQuestions = useMemo(
+		() =>
+			needle
+				? sideQuestions.filter(th =>
+						`${th.title} ${th.originAnchor?.promptPreview ?? ""} ${th.turns.map(turn => turn.question).join(" ")}`
+							.toLowerCase()
+							.includes(needle),
+					)
+				: sideQuestions,
+		[sideQuestions, needle],
+	);
 	const filteredJobs = useMemo(
 		() => (needle ? jobs.filter(j => `${j.label} ${j.status} ${j.type}`.toLowerCase().includes(needle)) : jobs),
 		[jobs, needle],
@@ -567,7 +590,21 @@ export function RightPanelEmptyHome({
 
 	const totalArtifacts = filteredSessionFiles.length + filteredArtifacts.length;
 	const hasAnyMatch =
-		filteredActions.length > 0 || totalArtifacts > 0 || filteredSubagents.length > 0 || filteredJobs.length > 0;
+		filteredActions.length > 0 ||
+		totalArtifacts > 0 ||
+		filteredSubagents.length > 0 ||
+		filteredSideQuestions.length > 0 ||
+		filteredJobs.length > 0;
+
+	const openSideQuestionThread = useCallback(
+		(threadId: string, title: string): void => {
+			if (!sessionId) return;
+			selectBtwThread(sessionId, threadId);
+			dockBtwToPanel(sessionId);
+			openSurface("ext:panel.tab.side-question", `${t("transcript.btwTabPrefix")}: ${title}`);
+		},
+		[sessionId, openSurface],
+	);
 
 	const openUrlDirect = useCallback(
 		(url: string): void => {
@@ -600,6 +637,10 @@ export function RightPanelEmptyHome({
 		}
 		if (filteredSubagents[0]) {
 			onAgentSelect(filteredSubagents[0].id);
+			return;
+		}
+		if (filteredSideQuestions[0]) {
+			openSideQuestionThread(filteredSideQuestions[0].id, filteredSideQuestions[0].title);
 			return;
 		}
 		if (filteredJobs[0]) {
@@ -841,6 +882,58 @@ export function RightPanelEmptyHome({
 						)}
 					</section>
 				) : null}
+
+				<section
+					className="gui-rp-section"
+					data-rp-section="sideQuestions"
+					aria-label={t("transcript.btwSectionTitle")}
+				>
+					<div className="gui-rp-section-head">
+						<span className="gui-rp-section-title">{t("transcript.btwSectionTitle")}</span>
+						<span className="gui-rp-section-count">({filteredSideQuestions.length})</span>
+					</div>
+					{filteredSideQuestions.length === 0 ? (
+						<div className="gui-rp-section-empty">{t("transcript.btwSectionEmpty")}</div>
+					) : (
+						<ul className="gui-rp-list">
+							{filteredSideQuestions.map(thread => (
+								<li key={thread.id} className="gui-rp-row-wrap">
+									<button
+										type="button"
+										className="gui-rp-row"
+										data-rp-side-question={thread.id}
+										data-rp-tip={thread.title}
+										data-rp-tip-detail={thread.originAnchor?.promptPreview ?? thread.turns[0]?.question}
+										onClick={() => openSideQuestionThread(thread.id, thread.title)}
+									>
+										<span className="gui-rp-row-icon" aria-hidden="true">
+											<GitBranch size={14} />
+										</span>
+										<span className="gui-rp-row-label">{thread.title}</span>
+										{thread.turns.length > 0 ? (
+											<span className="gui-rp-row-meta tabular-nums">{thread.turns.length}</span>
+										) : null}
+									</button>
+									{sessionId ? (
+										<button
+											type="button"
+											className="gui-rp-row-delete"
+											data-rp-side-question-delete={thread.id}
+											aria-label={t("transcript.btwDeleteThread")}
+											title={t("transcript.btwDeleteThread")}
+											onClick={event => {
+												event.stopPropagation();
+												deleteBtwThread(sessionId, thread.id);
+											}}
+										>
+											<Trash2 size={12} />
+										</button>
+									) : null}
+								</li>
+							))}
+						</ul>
+					)}
+				</section>
 
 				{sections.tasks ? (
 					<section

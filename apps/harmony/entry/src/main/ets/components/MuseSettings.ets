@@ -68,6 +68,7 @@ import {
 	formatAuthMethodsSummary,
 	probeSystemAuthAvailability,
 } from '../common/user-auth';
+import { MuseModelsUsage } from './MuseModelsUsage';
 import {
 	DEFAULT_LOCAL_LINUX_PORTS,
 	DEFAULT_MIRROR_PROBE_TIMEOUT_MS,
@@ -328,6 +329,11 @@ export struct MuseSettings {
 	@Local themeFadeColor: ResourceColor = '#FF0E0F12';
 	private themeFadeGen: number = 0;
 
+	/** Live trailing badge readouts pushed back from MuseModelsUsage. */
+	@Local providersBadge: string = '';
+	@Local defaultModelBadge: string = '';
+	@Local usageBadge: string = '';
+
 	private selectedLabel: string = '';
 
 	aboutToAppear(): void {
@@ -518,6 +524,12 @@ export struct MuseSettings {
 				return this.accentColor();
 			case 'voice':
 				return '#F59E0B';
+			case 'providers':
+				return '#4F46E5';
+			case 'models':
+				return '#D97706';
+			case 'usage':
+				return '#0891B2';
 			case 'workbench':
 				return '#10B981';
 			case 'computers':
@@ -1253,6 +1265,12 @@ export struct MuseSettings {
 				return '#F0A020';
 			case 'voice':
 				return '#8B5CF6';
+			case 'providers':
+				return '#4F46E5';
+			case 'models':
+				return '#D97706';
+			case 'usage':
+				return '#0891B2';
 			case 'workbench':
 				return '#16A34A';
 			case 'computers':
@@ -1282,6 +1300,12 @@ export struct MuseSettings {
 				return $r('sys.symbol.bell_fill');
 			case 'voice':
 				return $r('sys.symbol.mic_fill');
+			case 'providers':
+				return $r('sys.symbol.network_acceleration');
+			case 'models':
+				return $r('sys.symbol.wand_and_stars');
+			case 'usage':
+				return $r('sys.symbol.waveform');
 			case 'workbench':
 				return $r('sys.symbol.pc_fill');
 			case 'computers':
@@ -1667,6 +1691,15 @@ export struct MuseSettings {
 		}
 		if (this.page === 'voice') {
 			return $r('app.string.settings_voice');
+		}
+		if (this.page === 'providers') {
+			return $r('app.string.settings_providers');
+		}
+		if (this.page === 'models') {
+			return $r('app.string.settings_models');
+		}
+		if (this.page === 'usage') {
+			return $r('app.string.settings_usage');
 		}
 		if (this.page === 'workbench') {
 			return $r('app.string.settings_workbench');
@@ -2174,6 +2207,12 @@ export struct MuseSettings {
 				return this.notificationsValue();
 			case 'voice':
 				return this.voiceValue();
+			case 'providers':
+				return this.providersBadge;
+			case 'models':
+				return this.defaultModelBadge;
+			case 'usage':
+				return this.usageBadge;
 			case 'workbench':
 				return this.workbenchValue();
 			case 'computers':
@@ -2197,6 +2236,9 @@ export struct MuseSettings {
 		}
 		if (target === 'computers') {
 			return this.sessionCount > 0;
+		}
+		if (target === 'providers') {
+			return this.providersBadge !== '';
 		}
 		return false;
 	}
@@ -5548,6 +5590,12 @@ export struct MuseSettings {
 				return $r('app.string.settings_notifications');
 			case 'voice':
 				return $r('app.string.settings_voice');
+			case 'providers':
+				return $r('app.string.settings_providers');
+			case 'models':
+				return $r('app.string.settings_models');
+			case 'usage':
+				return $r('app.string.settings_usage');
 			case 'workbench':
 				return $r('app.string.settings_workbench');
 			case 'computers':
@@ -5571,6 +5619,12 @@ export struct MuseSettings {
 				return $r('app.string.settings_notifications_sub');
 			case 'voice':
 				return $r('app.string.settings_voice_sub');
+			case 'providers':
+				return $r('app.string.settings_providers_sub');
+			case 'models':
+				return $r('app.string.settings_models_sub');
+			case 'usage':
+				return $r('app.string.settings_usage_sub');
 			case 'workbench':
 				return $r('app.string.settings_workbench_sub');
 			case 'computers':
@@ -6128,8 +6182,25 @@ export struct MuseSettings {
 				}
 				.width('100%')
 
-				// Wave-15 extension slot: 「模型与用量」 (`models.*` / `providers.*` / `usage.*` daemon RPCs)
-				// slots cleanly right here between 应用与体验 and 工作台与连接 as its own rounded category card.
+				// Group 2 (Wave-15): 模型与用量 (`providers.*` / `models.*` / `usage.*` daemon RPCs)
+				Column({ space: 4 }) {
+					this.sectionCategoryHeader($r('app.string.settings_cat_models_usage'))
+					Column() {
+						this.navRow($r('app.string.settings_providers'), $r('app.string.settings_providers_sub'), 'providers')
+						Divider().color(this.hairline()).margin({ left: 56, right: 12 })
+						this.navRow($r('app.string.settings_models'), $r('app.string.settings_models_sub'), 'models')
+						Divider().color(this.hairline()).margin({ left: 56, right: 12 })
+						this.navRow($r('app.string.settings_usage'), $r('app.string.settings_usage_sub'), 'usage')
+					}
+					.width('100%')
+					.borderRadius(20)
+					.clip(true)
+					.backgroundColor(this.cardBg())
+					.border({ width: 0.5, color: this.hairline() })
+					.systemMaterial(this.surfaceMaterial())
+					.animation({ duration: 260, curve: Curve.EaseInOut })
+				}
+				.width('100%')
 
 				// Group 2: 工作台与连接
 				Column({ space: 4 }) {
@@ -6238,6 +6309,24 @@ export struct MuseSettings {
 					.width('100%')
 
 					Column() {
+						this.section($r('app.string.settings_cat_models_usage'))
+						Column() {
+							this.navRow($r('app.string.settings_providers'), $r('app.string.settings_providers_sub'), 'providers')
+							Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+							this.navRow($r('app.string.settings_models'), $r('app.string.settings_models_sub'), 'models')
+							Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+							this.navRow($r('app.string.settings_usage'), $r('app.string.settings_usage_sub'), 'usage')
+						}
+						.width('100%')
+						.borderRadius(22)
+						.clip(true)
+						.backgroundColor(this.cardBg())
+						.border({ width: 0.5, color: this.hairline() })
+						.systemMaterial(this.surfaceMaterial())
+					}
+					.width('100%')
+
+					Column() {
 						this.section($r('app.string.settings_cat_workspace'))
 						Column() {
 							this.workbenchNavRow('workbench')
@@ -6294,6 +6383,33 @@ export struct MuseSettings {
 										.width('100%')
 									},
 									(entry: SettingsSearchEntry): string => `hub_exp_${entry.id}`,
+								)
+							}
+							.width('100%')
+							.borderRadius(22)
+							.clip(true)
+							.backgroundColor(this.cardBg())
+							.border({ width: 0.5, color: this.hairline() })
+							.systemMaterial(this.surfaceMaterial())
+						}
+						.width('100%')
+					}
+					if (settingsEntriesForCategory(this.filteredSearchEntries(), 'models_usage').length > 0) {
+						Column() {
+							this.section($r('app.string.settings_cat_models_usage'))
+							Column() {
+								ForEach(
+									settingsEntriesForCategory(this.filteredSearchEntries(), 'models_usage'),
+									(entry: SettingsSearchEntry, idx: number) => {
+										Column() {
+											if (idx > 0) {
+												Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+											}
+											this.categoryNavEntry(entry.id)
+										}
+										.width('100%')
+									},
+									(entry: SettingsSearchEntry): string => `hub_mu_${entry.id}`,
 								)
 							}
 							.width('100%')
@@ -6422,6 +6538,32 @@ export struct MuseSettings {
 			this.notificationsPage()
 		} else if (this.page === 'voice') {
 			this.voicePage()
+		} else if (this.page === 'providers' || this.page === 'models' || this.page === 'usage') {
+			MuseModelsUsage({
+				mode: this.page,
+				themeDark: this.themeDark,
+				accentHex: this.accentColor(),
+				fontScale: this.fontScale,
+				fontFollowSystem: this.fontFollowSystem,
+				systemFontScale: this.systemFontScale,
+				locale: this.locale,
+				materialTier: this.material,
+				wide: this.wide,
+				topReserve: this.contentTop(),
+				bottomReserve: this.contentBottom(),
+				localRunning: this.localIsRunning(),
+				localWsUrl: this.localResult !== null ? buildLocalLinuxWsUrl(this.localResult) : '',
+				currentHostLabel: this.currentHostLabel,
+				savedHostsJson: this.savedHostsJson,
+				sessionCount: this.sessionCount,
+				onGoWorkbench: (): void => this.goTo('workbench'),
+				onGoConnect: (): void => this.onGoConnect(),
+				onSummaryChange: (providerBadge: string, modelBadge: string, usageBadge: string): void => {
+					this.providersBadge = providerBadge;
+					this.defaultModelBadge = modelBadge;
+					this.usageBadge = usageBadge;
+				},
+			})
 		} else if (this.page === 'workbench') {
 			this.workbenchPage()
 		} else if (this.page === 'computers') {

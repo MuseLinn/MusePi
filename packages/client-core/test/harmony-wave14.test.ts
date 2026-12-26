@@ -263,8 +263,8 @@ describe("Wave-14 Stream 14E: Categorized Sidebar Cards + Fold Language into App
 });
 
 describe("Wave-14 Stream 14E: Top-Right Search Button, Dedicated Search Page, AI Settings Assistant & Configurable Search Model", () => {
-	test("bilingual settings index covers all 8 sections and local intent matcher handles common commands deterministically", () => {
-		expect(searchPure.SETTINGS_SEARCH_INDEX).toHaveLength(8);
+	test("bilingual settings index covers all 11 sections and local intent matcher handles common commands deterministically", () => {
+		expect(searchPure.SETTINGS_SEARCH_INDEX).toHaveLength(11);
 		expect(searchPure.SETTINGS_QUICK_SUGGESTIONS).toHaveLength(6);
 
 		expect(searchPure.searchSettingsCatalog("主题")[0]?.id).toBe("appearance");

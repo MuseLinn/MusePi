@@ -76,9 +76,9 @@ describe("resolveActiveSection", () => {
 });
 
 describe("navGroups", () => {
-	it("keeps every built-in page in exactly one purpose group", () => {
+	it("keeps every built-in page in exactly one of the four consolidated groups", () => {
 		const groups = navGroups([], { contributionsKnown: false });
-		expect(groups.map(group => group.id)).toEqual(["basic", "conversation", "workspace", "agent", "data"]);
+		expect(groups.map(group => group.id)).toEqual(["basic", "conversation", "workspace", "system"]);
 		const ids = groups.flatMap(group => group.items.map(item => item.id));
 		expect(new Set(ids).size).toBe(ids.length);
 		expect(groups.find(group => group.id === "basic")?.items.map(item => item.id)).toEqual([
@@ -89,18 +89,20 @@ describe("navGroups", () => {
 			"pet",
 			"shortcuts",
 		]);
-		expect(groups.find(group => group.id === "agent")?.items.map(item => item.id)).toContain("model");
-		expect(groups.find(group => group.id === "basic")?.items.map(item => item.id)).not.toContain("model");
-		expect(groups.find(group => group.id === "workspace")?.items.map(item => item.id)).toContain("git");
+		expect(groups.find(group => group.id === "conversation")?.items.map(item => item.id)).toContain("model");
 		expect(groups.find(group => group.id === "conversation")?.items.map(item => item.id)).toContain("session-memory");
+		expect(groups.find(group => group.id === "basic")?.items.map(item => item.id)).not.toContain("model");
+		expect(groups.find(group => group.id === "workspace")?.items.map(item => item.id)).toContain("skills");
+		expect(groups.find(group => group.id === "system")?.items.map(item => item.id)).toContain("git");
+		expect(groups.find(group => group.id === "system")?.items.map(item => item.id)).toContain("usage");
 	});
 
-	it("appends a new extension page to Agent capabilities, not the second group", () => {
+	it("appends a new extension page to Workspace & Capabilities, not the second group", () => {
 		const groups = navGroups([{ id: "widgets", label: "Widgets" }], { contributionsKnown: false });
 		expect(groups.find(group => group.id === "conversation")?.items.some(item => item.id === "ext:widgets")).toBe(
 			false,
 		);
-		expect(groups.find(group => group.id === "agent")?.items.some(item => item.id === "ext:widgets")).toBe(true);
+		expect(groups.find(group => group.id === "workspace")?.items.some(item => item.id === "ext:widgets")).toBe(true);
 	});
 });
 

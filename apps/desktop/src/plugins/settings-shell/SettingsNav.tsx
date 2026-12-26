@@ -4,9 +4,9 @@ import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { GuiSelect, Icon, type IconName, iconSpriteData } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
-import { Sparkles } from "lucide-react";
+import { ChevronRight, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SECTION_ALIAS, type SectionId, type SectionRequest } from "../../lib/settings-nav";
 import {
 	BILINGUAL_SETTINGS_ENTRIES,
@@ -34,7 +34,7 @@ import {
  * The section id contract lives in lib/settings-nav.ts.
  */
 
-interface SectionDef {
+export interface SectionDef {
 	id: SectionId | string;
 	/** Must be a real sprite key — IconName is derived from the sprite, so
 	 *  a typo'd name is a compile error, not a silent blank tab icon. */
@@ -42,6 +42,9 @@ interface SectionDef {
 	label: string;
 	/** Implemented sections are clickable; placeholders stay disabled. */
 	enabled: boolean;
+	/** Low-frequency/power-user item grouped under the collapsible "More advanced"
+	 *  disclosure when browsing without an active search query. */
+	advanced?: boolean;
 	/** Owner-provided search terms (settings.section keywords); additive to
 	 *  SECTION_SEARCH_TERMS. */
 	keywords?: readonly string[];
@@ -57,6 +60,7 @@ interface SectionDef {
  * just "通用". Bilingual on purpose (users search in either language).
  */
 const SECTION_SEARCH_TERMS: Record<string, string[]> = {
+	overview: ["概览", "总览", "首页", "状态", "摘要", "overview", "home", "status", "summary", "health"],
 	general: [
 		"通用",
 		"头像",
@@ -372,7 +376,8 @@ const SECTION_SEARCH_TERMS: Record<string, string[]> = {
 	],
 	modes: ["预设", "模式", "mode", "preset", "profile", "角色", "role", "work", "design"],
 	indexes: ["索引", "index", "库", "代码库", "搜索", "search", "扫描", "scan", "cwd", "工作区"],
-	usage: ["统计", "usage", "用量", "成本", "cost", "token", "模型", "model", "月度", "monthly"],
+	usage: ["统计", "usage", "用量", "成本", "cost", "token", "模型", "model", "月度", "monthly", "配额", "quota"],
+	migration: ["迁移", "migration", "导入", "import", "导出", "export", "备份", "backup", "数据", "data"],
 	voice: [
 		"语音",
 		"voice",
@@ -434,10 +439,13 @@ const PLUGIN_OWNED_SECTIONS: ReadonlySet<string> = new Set([
 	"media",
 ]);
 
-/** Stable group ids so extension pages append to Agent capabilities even
- *  after the nav grows extra groups. Titles stay render-time `t()` so a
- *  locale switch cannot freeze the first language. */
-export type SettingsNavGroupId = "basic" | "conversation" | "workspace" | "agent" | "data";
+/** Stable 4-group cross-platform-aligned nav ids:
+ *  - `basic`: 基础与外观 (Basics & Appearance)
+ *  - `conversation`: 对话与模型 (Chat & Models)
+ *  - `workspace`: 工作区与能力 (Workspace & Capabilities — also hosts new `ext:` pages)
+ *  - `system`: 账户与系统 (Account & System)
+ *  Titles stay render-time `t()` so a locale switch cannot freeze the first language. */
+export type SettingsNavGroupId = "basic" | "conversation" | "workspace" | "system";
 
 export interface SettingsNavGroup {
 	id: SettingsNavGroupId;
@@ -445,10 +453,11 @@ export interface SettingsNavGroup {
 	items: SectionDef[];
 }
 
-/** Grouped navigation: app chrome, conversation behaviour, workspace tools,
- *  agent capabilities, then data. Evaluated at render so the labels follow
- *  locale switches (a module-level const would freeze the first locale's
- *  strings). */
+/** Consolidated 4-group navigation aligned with Mobile & HarmonyOS settings.
+ *  Every built-in page stays in its owning group; low-frequency power-user items
+ *  carry `advanced: true` so the sidebar can fold them into a collapsible
+ *  "More advanced" disclosure while keeping all routes, deep links, and search
+ *  results 100% intact. Evaluated at render so labels follow locale switches. */
 export function navGroups(
 	extTabs: ReadonlyArray<{
 		id?: string;
@@ -468,7 +477,7 @@ export function navGroups(
 	const groups: SettingsNavGroup[] = [
 		{
 			id: "basic",
-			title: t("settings.basicSettings"),
+			title: t("settings.navGroupBasic"),
 			items: [
 				{ id: "overview", icon: "eye", label: t("settings.overview"), enabled: true },
 				{ id: "general", icon: "settings-3", label: t("settings.general2"), enabled: true },
@@ -480,49 +489,49 @@ export function navGroups(
 		},
 		{
 			id: "conversation",
-			title: t("settings.conversationSettings"),
+			title: t("settings.navGroupConversation"),
 			items: [
+				{ id: "model", icon: "ai-agent", label: t("settings.modelSettings"), enabled: true },
 				{ id: "session-memory", icon: "brain", label: t("settings.sessionMemory"), enabled: true },
 				{ id: "interaction", icon: "shuffle", label: t("settings.interaction"), enabled: true },
 				{ id: "voice", icon: "mic", label: t("voice settings"), enabled: true },
-				{ id: "context", icon: "stack", label: t("settings.context"), enabled: true },
 				{ id: "modes", icon: "stack", label: t("settings.modesTitle"), enabled: true },
+				{ id: "context", icon: "stack", label: t("settings.context"), enabled: true, advanced: true },
 			],
 		},
 		{
 			id: "workspace",
-			title: t("settings.workspaceSettings"),
+			title: t("settings.navGroupWorkspace"),
 			items: [
 				{ id: "project", icon: "folder", label: t("settings.project"), enabled: true },
-				{ id: "git", icon: "git-branch", label: t("general.gitSettings"), enabled: true },
 				{ id: "files", icon: "file-text", label: t("general.filesLsp"), enabled: true },
 				{ id: "shell", icon: "terminal-window", label: t("settings.shell"), enabled: true },
 				{ id: "tools", icon: "plug-2", label: t("settings.tools"), enabled: true },
 				{ id: "browser", icon: "compass-3", label: t("settings.browser"), enabled: true },
-				{ id: "media", icon: "image-download", label: t("settings.imageVideoGeneration"), enabled: true },
-			],
-		},
-		{
-			id: "agent",
-			title: t("settings.agentCapabilities"),
-			items: [
-				{ id: "model", icon: "ai-agent", label: t("settings.modelSettings"), enabled: true },
 				{ id: "skills", icon: "sparkling", label: t("tools.extensionsPlugins"), enabled: true },
-				{ id: "subagents", icon: "user", label: t("settings.tasksSubagents"), enabled: true },
-				{ id: "bots", icon: "robot", label: t("settings.botManagement"), enabled: true },
 				{ id: "connectors", icon: "plug", label: t("settings.connectors"), enabled: true },
-				{ id: "secrets", icon: "key", label: t("settings.secrets"), enabled: true },
-				{ id: "commands", icon: "terminal-box", label: t("settings.commands"), enabled: true },
-				{ id: "hooks", icon: "node-tree", label: t("settings.hooks"), enabled: true },
+				{ id: "subagents", icon: "user", label: t("settings.tasksSubagents"), enabled: true, advanced: true },
+				{ id: "bots", icon: "robot", label: t("settings.botManagement"), enabled: true, advanced: true },
+				{
+					id: "media",
+					icon: "image-download",
+					label: t("settings.imageVideoGeneration"),
+					enabled: true,
+					advanced: true,
+				},
+				{ id: "commands", icon: "terminal-box", label: t("settings.commands"), enabled: true, advanced: true },
+				{ id: "hooks", icon: "node-tree", label: t("settings.hooks"), enabled: true, advanced: true },
 			],
 		},
 		{
-			id: "data",
-			title: t("settings.dataStatistics"),
+			id: "system",
+			title: t("settings.navGroupSystem"),
 			items: [
-				{ id: "indexes", icon: "book", label: t("settings.indexLibrary"), enabled: true },
+				{ id: "git", icon: "git-branch", label: t("general.gitSettings"), enabled: true },
+				{ id: "secrets", icon: "key", label: t("settings.secrets"), enabled: true },
 				{ id: "usage", icon: "star", label: t("settings.usageStatistics"), enabled: true },
-				{ id: "migration", icon: "download", label: t("settings.dataMigration"), enabled: true },
+				{ id: "indexes", icon: "book", label: t("settings.indexLibrary"), enabled: true, advanced: true },
+				{ id: "migration", icon: "download", label: t("settings.dataMigration"), enabled: true, advanced: true },
 			],
 		},
 	];
@@ -567,8 +576,8 @@ export function navGroups(
 			});
 			continue;
 		}
-		const agentGroup = groups.find(group => group.id === "agent");
-		agentGroup?.items.push({
+		const workspaceGroup = groups.find(group => group.id === "workspace");
+		workspaceGroup?.items.push({
 			id: `ext:${sectionId}`,
 			icon: iconOf(c.icon) ?? "plug",
 			label: c.label ?? sectionId,
@@ -705,12 +714,35 @@ export function SettingsNav({
 	const settingMatches = matchSettingRows(settingsRows ?? [], query);
 	const collapsedNav = useCollapsedNav();
 	const [searchOpen, setSearchOpen] = useState(false);
+	const [aiPanelOpen, setAiPanelOpen] = useState(false);
+	const [advancedOpen, setAdvancedOpen] = useState(false);
 	const [agentBusy, setAgentBusy] = useState(false);
 	const [agentFeedback, setAgentFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 	const searchModel = useSearchAgentModel(rpc);
 	const queryTrimmed = query.trim();
 	const naturalIntent = useMemo(() => resolveNaturalSettingsIntent(queryTrimmed), [queryTrimmed]);
-	const showAgentCard = isNaturalLanguageQuery(queryTrimmed);
+	const showAgentCard = aiPanelOpen || isNaturalLanguageQuery(queryTrimmed);
+	const advancedItems = useMemo(
+		() => groups.flatMap(group => group.items.filter(item => item.advanced === true)),
+		[groups],
+	);
+	const activeIsAdvanced = useMemo(
+		() => advancedItems.some(item => item.id === activeSection),
+		[advancedItems, activeSection],
+	);
+	const isAdvancedExpanded = advancedOpen || activeIsAdvanced;
+	const primaryGroups = useMemo(
+		() =>
+			groups
+				.map(group => ({
+					...group,
+					items: group.items.filter(item => !item.advanced),
+				}))
+				.filter(group => group.items.length > 0),
+		[groups],
+	);
+	const isSearching = !collapsedNav && queryTrimmed.length > 0;
+	const displayedGroups = isSearching ? filterNavGroups(groups, query) : primaryGroups;
 	useEffect(() => {
 		setAgentFeedback(null);
 	}, [queryTrimmed]);
@@ -733,18 +765,13 @@ export function SettingsNav({
 			setAgentBusy(false);
 		}
 	}, [agentBusy, onSelect, onSelectRow, pageLabel, queryTrimmed, rpc, searchModel.effectiveModel]);
+	const quickAiPrompts = [t("settings.navAiQuickDark"), t("settings.navAiQuickFont"), t("settings.navAiQuickVoice")];
 	const renderAgentCard = (): ReactNode => {
 		if (!showAgentCard) return null;
 		return (
-			<div
-				className="mx-1.5 mb-2 flex flex-col gap-1.5 rounded-[var(--radius-lg)] border border-[color-mix(in_oklab,var(--color-accent)_32%,var(--border))] bg-[color-mix(in_oklab,var(--color-accent)_8%,var(--color-surface-raised))] p-2"
-				data-settings-agent-card=""
-			>
+			<div className="gui-settings-ai-card" data-settings-agent-card="">
 				<div className="flex items-start gap-2">
-					<span
-						className="mt-0.5 inline-flex h-5 w-5 flex-none items-center justify-center rounded-[var(--radius-sm)] bg-[color-mix(in_oklab,var(--color-accent)_16%,transparent)] text-[var(--color-accent)]"
-						aria-hidden="true"
-					>
+					<span className="gui-settings-ai-icon" aria-hidden="true">
 						<Sparkles className="h-3 w-3" />
 					</span>
 					<div className="min-w-0 flex-1">
@@ -752,16 +779,32 @@ export function SettingsNav({
 							{t("settings.searchAgentTitle")}
 						</div>
 						<div className="mt-0.5 truncate text-[10.5px] text-[var(--color-text-muted)]">
-							{naturalIntent.hasLocalActions
-								? naturalIntent.summaryLabels.join(" · ")
-								: naturalIntent.targetSection
-									? t("settings.searchAgentSectionHint", {
-											section: pageLabel(naturalIntent.targetSection),
-										})
-									: queryTrimmed}
+							{!queryTrimmed
+								? t("settings.navAiQuickHint")
+								: naturalIntent.hasLocalActions
+									? naturalIntent.summaryLabels.join(" · ")
+									: naturalIntent.targetSection
+										? t("settings.searchAgentSectionHint", {
+												section: pageLabel(naturalIntent.targetSection),
+											})
+										: queryTrimmed}
 						</div>
 					</div>
 				</div>
+				{!queryTrimmed && (
+					<div className="gui-settings-ai-chips" data-settings-ai-chips="">
+						{quickAiPrompts.map(prompt => (
+							<button
+								key={prompt}
+								type="button"
+								className="gui-settings-ai-chip"
+								onClick={() => onQueryChange(prompt)}
+							>
+								{prompt}
+							</button>
+						))}
+					</div>
+				)}
 				<div className="flex items-center gap-1.5" data-settings-agent-model-picker="">
 					<GuiSelect
 						className="min-w-0 flex-1 text-[11px]"
@@ -772,8 +815,8 @@ export function SettingsNav({
 					/>
 					<button
 						type="button"
-						disabled={agentBusy}
-						className="inline-flex h-6 flex-none items-center rounded-[var(--radius-full)] bg-[var(--color-accent)] px-2 text-[11px] font-semibold text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:opacity-50"
+						disabled={agentBusy || !queryTrimmed}
+						className="gui-settings-ai-apply"
 						onClick={() => void runAgentFromNav()}
 					>
 						{agentBusy
@@ -812,6 +855,9 @@ export function SettingsNav({
 		},
 		[thumb.setRoot],
 	);
+	useLayoutEffect(() => {
+		thumb.place();
+	}, [queryTrimmed, aiPanelOpen, isAdvancedExpanded, settingMatches.length, thumb.place]);
 	const closeSearch = useCallback(() => {
 		setSearchOpen(false);
 		onQueryChange("");
@@ -828,6 +874,22 @@ export function SettingsNav({
 		window.addEventListener("resize", close);
 		return () => window.removeEventListener("resize", close);
 	}, [searchOpen, closeSearch]);
+	const renderNavItem = (item: SectionDef): ReactNode => (
+		<button
+			key={item.id}
+			type="button"
+			title={item.enabled ? item.label : `${item.label} · ${t("settings.comingSoon")}`}
+			className={`gui-settings-nav${activeSection === item.id ? " gui-settings-nav--active" : ""}${!item.enabled ? " gui-settings-nav--disabled" : ""}`}
+			data-thumb-active={activeSection === item.id ? "" : undefined}
+			data-settings-nav-id={item.id}
+			onClick={() => {
+				if (item.enabled) onSelect(item.id as SectionRequest);
+			}}
+		>
+			<Icon name={item.icon} className="h-4 w-4 flex-none" />
+			<span className="gui-settings-nav-label">{item.label}</span>
+		</button>
+	);
 	return (
 		<nav
 			className="gui-settings-nav-col flex h-full w-full flex-shrink-0 flex-col overflow-hidden"
@@ -947,26 +1009,42 @@ export function SettingsNav({
 					</MenuPopup>
 				</div>
 			) : (
-				<SearchField
-					className="gui-settings-search"
-					size="compact"
-					value={query}
-					onChange={onQueryChange}
-					placeholder={t("settings.searchSettings")}
-					trailing={
-						query && (
-							<button
-								type="button"
-								className="rounded-md p-0.5 text-[var(--color-text-faint)] hover:text-[var(--color-text)]"
-								onClick={() => onQueryChange("")}
-								title={t("settings.clear")}
-								aria-label={t("settings.clear")}
-							>
-								<Icon name="close" className="h-3 w-3" />
-							</button>
-						)
-					}
-				/>
+				<div className="gui-settings-search-row">
+					<SearchField
+						className="gui-settings-search"
+						size="compact"
+						value={query}
+						onChange={onQueryChange}
+						placeholder={t("settings.searchSettings")}
+						trailing={
+							<span className="gui-settings-search-trailing">
+								{query && (
+									<button
+										type="button"
+										className="gui-settings-search-clear"
+										onClick={() => onQueryChange("")}
+										title={t("settings.clear")}
+										aria-label={t("settings.clear")}
+									>
+										<Icon name="close" className="h-3 w-3" />
+									</button>
+								)}
+								<button
+									type="button"
+									className={`gui-settings-ai-trigger${showAgentCard ? " gui-settings-ai-trigger--active" : ""}`}
+									data-settings-ai-trigger=""
+									aria-pressed={showAgentCard}
+									title={t("settings.navAiTrigger")}
+									aria-label={t("settings.navAiTrigger")}
+									onClick={() => setAiPanelOpen(open => !open)}
+								>
+									<Sparkles className="h-3 w-3" aria-hidden="true" />
+									<span>{t("settings.navAiShort")}</span>
+								</button>
+							</span>
+						}
+					/>
+				</div>
 			)}
 			{/* A STABLE callback ref, not an inline one: React re-runs an inline
 			 *  ref (null, then node) on every render, and `setRoot` resets the
@@ -987,78 +1065,95 @@ export function SettingsNav({
 				{!collapsedNav && settingMatches.length > 0 && (
 					<div className="gui-settings-nav-matches">
 						<div className="gui-settings-nav-group">{t("settings.matchingSettings")}</div>
-						{settingMatches.map(row => (
-							<button
-								key={row.key}
-								type="button"
-								className="gui-settings-nav gui-settings-nav--setting"
-								title={`${pageLabel(row.section)}${row.group ? ` · ${tLoose(row.group)}` : ""}`}
-								onClick={() => {
-									onSelectRow?.(row.section, row.key);
-									onQueryChange("");
-								}}
-							>
-								<Icon name="settings-3" className="h-4 w-4 flex-none" />
-								<span className="gui-settings-nav-label truncate">{tLoose(row.label)}</span>
-							</button>
-						))}
+						<div className="gui-settings-nav-card">
+							{settingMatches.map(row => (
+								<button
+									key={row.key}
+									type="button"
+									className="gui-settings-nav gui-settings-nav--setting"
+									title={`${pageLabel(row.section)}${row.group ? ` · ${tLoose(row.group)}` : ""}`}
+									onClick={() => {
+										onSelectRow?.(row.section, row.key);
+										onQueryChange("");
+									}}
+								>
+									<Icon name="settings-3" className="h-4 w-4 flex-none" />
+									<span className="gui-settings-nav-label truncate">{tLoose(row.label)}</span>
+								</button>
+							))}
+						</div>
 					</div>
 				)}
-				{filterNavGroups(groups, collapsedNav ? "" : query).map(group => (
-					<div key={group.id} className="mb-1">
+				{displayedGroups.map(group => (
+					<div key={group.id} className="gui-settings-nav-section" data-settings-nav-group={group.id}>
 						<div className="gui-settings-nav-group">{group.title}</div>
-						{group.items.map(item => (
-							<button
-								key={item.id}
-								type="button"
-								title={item.enabled ? item.label : `${item.label} · ${t("settings.comingSoon")}`}
-								className={`gui-settings-nav${activeSection === item.id ? " gui-settings-nav--active" : ""}${!item.enabled ? " gui-settings-nav--disabled" : ""}`}
-								data-thumb-active={activeSection === item.id ? "" : undefined}
-								onClick={() => {
-									if (item.enabled) onSelect(item.id as SectionRequest);
-								}}
-							>
-								<Icon name={item.icon} className="h-4 w-4" />
-								<span className="gui-settings-nav-label">{item.label}</span>
-							</button>
-						))}
+						<div className="gui-settings-nav-card">{group.items.map(renderNavItem)}</div>
 					</div>
 				))}
+				{!isSearching && advancedItems.length > 0 && (
+					<div className="gui-settings-nav-section gui-settings-nav-disclosure" data-settings-advanced-group="">
+						<button
+							type="button"
+							className="gui-settings-nav-disclosure-btn"
+							title={t("settings.navMoreAdvanced")}
+							aria-label={t("settings.navMoreAdvanced")}
+							aria-expanded={isAdvancedExpanded}
+							aria-controls="gui-settings-advanced-list"
+							onClick={() => setAdvancedOpen(open => !open)}
+						>
+							<ChevronRight
+								className={`gui-settings-nav-disclosure-chevron h-3.5 w-3.5${isAdvancedExpanded ? " gui-settings-nav-disclosure-chevron--open" : ""}`}
+								aria-hidden="true"
+							/>
+							<span className="gui-settings-nav-label">{t("settings.navMoreAdvanced")}</span>
+							<span className="gui-settings-nav-disclosure-count" aria-hidden="true">
+								{advancedItems.length}
+							</span>
+						</button>
+						<div
+							id="gui-settings-advanced-list"
+							className={`gui-settings-nav-disclosure-panel${isAdvancedExpanded ? " gui-settings-nav-disclosure-panel--open" : ""}`}
+						>
+							<div className="gui-settings-nav-disclosure-inner">
+								{isAdvancedExpanded && (
+									<div className="gui-settings-nav-card">{advancedItems.map(renderNavItem)}</div>
+								)}
+							</div>
+						</div>
+					</div>
+				)}
 			</div>
-			{/* Bottom: onboarding + announcements + daemon status (user-area slot). */}
-			<div className="flex flex-col gap-0.5 border-t border-[var(--border)] px-2 py-2">
+			{/* Compact docked footer strip: onboarding, getting started, what's new. */}
+			<div className="gui-settings-footer-strip" data-settings-footer-strip="">
 				<button
 					type="button"
-					className="gui-settings-nav"
+					className="gui-settings-footer-btn"
 					title={t("settings.onboarding")}
 					aria-label={t("settings.onboarding")}
 					onClick={() => window.dispatchEvent(new CustomEvent("musepi-open-onboarding"))}
 				>
-					<Icon name="rocket" className="h-4 w-4" />
-					<span className="gui-settings-nav-label">{t("settings.onboarding")}</span>
+					<Icon name="rocket" className="h-3.5 w-3.5 flex-none" />
+					<span className="gui-settings-footer-label">{t("settings.onboarding")}</span>
 				</button>
-				{/* The getting-started rail capsule can be hidden from its panel;
-				 * this is the way back (the shell clears the hide and opens
-				 * the floating panel). Literal event name, like its neighbours. */}
 				<button
 					type="button"
-					className="gui-settings-nav"
+					className="gui-settings-footer-btn"
 					title={t("settings.gettingStarted")}
 					aria-label={t("settings.gettingStarted")}
 					onClick={() => window.dispatchEvent(new CustomEvent("musepi-getting-started-show"))}
 				>
-					<Icon name="compass-3" className="h-4 w-4" />
-					<span className="gui-settings-nav-label">{t("settings.gettingStarted")}</span>
+					<Icon name="compass-3" className="h-3.5 w-3.5 flex-none" />
+					<span className="gui-settings-footer-label">{t("settings.gettingStarted")}</span>
 				</button>
 				<button
 					type="button"
-					className="gui-settings-nav"
+					className="gui-settings-footer-btn"
 					title={t("settings.whatSNew")}
 					aria-label={t("settings.whatSNew")}
 					onClick={() => window.dispatchEvent(new CustomEvent("musepi-open-announcement"))}
 				>
-					<Icon name="sparkling" className="h-4 w-4" />
-					<span className="gui-settings-nav-label">{t("settings.whatSNew")}</span>
+					<Icon name="sparkling" className="h-3.5 w-3.5 flex-none" />
+					<span className="gui-settings-footer-label">{t("settings.whatSNew")}</span>
 				</button>
 			</div>
 		</nav>

@@ -162,6 +162,7 @@ export function SessionSidebar({
 	onExportSession,
 	onRetitleSession,
 	onReloadSession,
+	onForkSession,
 	unread,
 	failed,
 	onToggleUnread,
@@ -230,6 +231,8 @@ export function SessionSidebar({
 	onRetitleSession?(sessionId: string): Promise<SessionRetitleResult>;
 	/** Reload a session from disk (daemon session.reload), then reopen it. */
 	onReloadSession?(sessionId: string): void;
+	/** Fork a session from its row context menu (current folder or new Git worktree). */
+	onForkSession?(sessionId: string, mode: "current" | "worktree"): Promise<void> | void;
 	/** Pane width in px (draggable resize). */
 	width?: number;
 	/** Unread session ids (daemon-owned read state, projected by the app's
@@ -2426,6 +2429,46 @@ export function SessionSidebar({
 									disabled: !onReloadSession,
 									onSelect: () => onReloadSession?.(sessionCtx.id),
 								},
+								...(onForkSession
+									? [
+											{
+												label: t("sessions.fork"),
+												icon: "git-branch",
+												disabled: sessionNodeOf(sessionCtx.id)?.entry.advisor === true,
+												submenu: [
+													{
+														label: t("sessions.forkInCurrentFolder"),
+														icon: "folder",
+														onSelect: () => {
+															void onForkSession(sessionCtx.id, "current");
+														},
+													},
+													{
+														label: t("sessions.forkInNewWorktree"),
+														icon: "git-branch",
+														onSelect: () => {
+															const id = sessionCtx.id;
+															const cwd = sessionMeta.get(id)?.cwd;
+															const project = cwd ? projectOf(cwd) : undefined;
+															const isMultiFolder =
+																(sessionDirs !== null && sessionDirs.length > 1) ||
+																(project !== undefined && project.additionalDirs.length > 0);
+															if (isMultiFolder) {
+																pushActionToast({
+																	kind: "error",
+																	title: t("sessions.forkFailedTitle"),
+																	message: t("sessions.forkWorktreeMultiFolder"),
+																	dedupeKey: `session:fork:${id}`,
+																});
+																return;
+															}
+															void onForkSession(id, "worktree");
+														},
+													},
+												],
+											},
+										]
+									: []),
 								{
 									label: t("settings.renameTask"),
 									icon: "pencil",

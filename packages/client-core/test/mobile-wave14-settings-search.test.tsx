@@ -311,7 +311,7 @@ describe("Wave-14 Stream 14D: Smooth Theme / Accent Transitions (zero rAF, reduc
 });
 
 describe("Wave-14 Stream 14D: Categorized Settings Sidebar (Language Folded) + Search View + AI Config + Search Model", () => {
-	it("groups MobileSettings into 3 rounded categories and folds Language cleanly inside Appearance & Language", async () => {
+	it("groups MobileSettings into 4 rounded categories (including Models & Usage) and folds Language cleanly inside Appearance & Language", async () => {
 		setLocale("zh-CN");
 		Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 900 });
 		const host = await mountNode(createElement(MobileSettings, {}));
@@ -319,11 +319,12 @@ describe("Wave-14 Stream 14D: Categorized Settings Sidebar (Language Folded) + S
 		const categories = [...host.querySelectorAll("[data-settings-category]")].map(el =>
 			el.getAttribute("data-settings-category"),
 		);
-		expect(categories).toEqual(["app-experience", "workbench-connections", "system-support"]);
-		expect(host.querySelectorAll(".ms-settings-category-card").length).toBe(3);
+		expect(categories).toEqual(["app-experience", "models-usage", "workbench-connections", "system-support"]);
+		expect(host.querySelectorAll(".ms-settings-category-card").length).toBe(4);
 
 		const text = host.textContent ?? "";
 		expect(text).toContain("应用与体验");
+		expect(text).toContain("模型与用量");
 		expect(text).toContain("外观与语言");
 		expect(text).toContain("语音输入与播报");
 		expect(text).toContain("工作台与连接");

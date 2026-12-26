@@ -1563,6 +1563,298 @@
     {
       "name": "voice_input_system_badge",
       "value": "System CoreSpeechKit"
+    },
+    {
+      "name": "settings_cat_models_usage",
+      "value": "Models & Usage"
+    },
+    {
+      "name": "settings_providers",
+      "value": "Providers"
+    },
+    {
+      "name": "settings_providers_sub",
+      "value": "API keys, custom endpoints & catalog"
+    },
+    {
+      "name": "settings_models",
+      "value": "Default Models"
+    },
+    {
+      "name": "settings_models_sub",
+      "value": "Role models (provider/id) & effort"
+    },
+    {
+      "name": "settings_usage",
+      "value": "Usage & Quota"
+    },
+    {
+      "name": "settings_usage_sub",
+      "value": "Tokens, cache hit, cost & quota"
+    },
+    {
+      "name": "models_usage_disconnected_title",
+      "value": "Not connected to a MusePi daemon"
+    },
+    {
+      "name": "models_usage_disconnected_desc",
+      "value": "Start your Local Linux Runtime (127.0.0.1) or pair a desktop host to manage providers, role models, and live usage."
+    },
+    {
+      "name": "models_usage_go_workbench",
+      "value": "Open Code Workbench"
+    },
+    {
+      "name": "models_usage_go_connect",
+      "value": "Connect Desktop"
+    },
+    {
+      "name": "models_usage_retry",
+      "value": "Retry"
+    },
+    {
+      "name": "models_usage_connecting",
+      "value": "Connecting to daemon…"
+    },
+    {
+      "name": "models_usage_connected_local",
+      "value": "Local Linux (127.0.0.1)"
+    },
+    {
+      "name": "models_usage_connected_remote",
+      "value": "Remote daemon connected"
+    },
+    {
+      "name": "models_usage_offline_pill",
+      "value": "Offline"
+    },
+    {
+      "name": "providers_hero_desc",
+      "value": "Manage provider API keys, custom compatible endpoints, and one-tap model catalog sync. Secrets stay masked and never enter plaintext logs."
+    },
+    {
+      "name": "providers_refresh_catalog",
+      "value": "Refresh Catalog"
+    },
+    {
+      "name": "providers_refreshing",
+      "value": "Refreshing catalog…"
+    },
+    {
+      "name": "providers_refresh_done",
+      "value": "Catalog synced (%d providers · %d models)"
+    },
+    {
+      "name": "providers_badge_configured",
+      "value": "Configured"
+    },
+    {
+      "name": "providers_badge_available",
+      "value": "Available"
+    },
+    {
+      "name": "providers_badge_custom",
+      "value": "Custom"
+    },
+    {
+      "name": "providers_filter_placeholder",
+      "value": "Filter providers by name or ID…"
+    },
+    {
+      "name": "providers_configure_btn",
+      "value": "Configure"
+    },
+    {
+      "name": "providers_add_custom_btn",
+      "value": "Add Custom Endpoint"
+    },
+    {
+      "name": "providers_editor_title",
+      "value": "API Key & Custom Endpoint"
+    },
+    {
+      "name": "providers_editor_id_hint",
+      "value": "Provider ID (e.g. openai / deepseek / custom)"
+    },
+    {
+      "name": "providers_editor_key_hint",
+      "value": "API key (masked input, never logged)"
+    },
+    {
+      "name": "providers_editor_url_hint",
+      "value": "Custom base URL (optional, https://…/v1)"
+    },
+    {
+      "name": "providers_editor_model_hint",
+      "value": "Model ID for custom endpoint (required with URL)"
+    },
+    {
+      "name": "providers_editor_save",
+      "value": "Save & Sync"
+    },
+    {
+      "name": "providers_editor_saved",
+      "value": "Provider saved and catalog refreshed"
+    },
+    {
+      "name": "providers_editor_invalid_url",
+      "value": "Enter a valid http:// or https:// base URL"
+    },
+    {
+      "name": "providers_editor_invalid_fields",
+      "value": "Enter provider ID and API key (or endpoint URL + model ID)"
+    },
+    {
+      "name": "providers_empty_hint",
+      "value": "No providers returned yet. Tap Refresh Catalog or add a custom endpoint."
+    },
+    {
+      "name": "providers_models_count",
+      "value": "%d models"
+    },
+    {
+      "name": "models_hero_desc",
+      "value": "Assign default, smol, and slow role models in strict provider/id format with thinking effort, synced live to the daemon."
+    },
+    {
+      "name": "models_role_default_title",
+      "value": "Default Model (DEFAULT)"
+    },
+    {
+      "name": "models_role_default_sub",
+      "value": "Primary model for new sessions and daily work"
+    },
+    {
+      "name": "models_role_smol_title",
+      "value": "Fast / Lightweight (SMOL)"
+    },
+    {
+      "name": "models_role_smol_sub",
+      "value": "Low-latency tasks like summaries, search & helpers"
+    },
+    {
+      "name": "models_role_slow_title",
+      "value": "Deep Reasoning (SLOW)"
+    },
+    {
+      "name": "models_role_slow_sub",
+      "value": "Complex planning, refactoring & deep analysis"
+    },
+    {
+      "name": "models_selector_placeholder",
+      "value": "provider/id (e.g. anthropic/claude-sonnet-4)"
+    },
+    {
+      "name": "models_selector_invalid",
+      "value": "Use strict provider/id format without spaces"
+    },
+    {
+      "name": "models_effort_title",
+      "value": "Thinking Effort"
+    },
+    {
+      "name": "models_effort_inherit",
+      "value": "Inherit"
+    },
+    {
+      "name": "models_effort_auto",
+      "value": "Auto"
+    },
+    {
+      "name": "models_effort_off",
+      "value": "Off"
+    },
+    {
+      "name": "models_effort_minimal",
+      "value": "Minimal"
+    },
+    {
+      "name": "models_effort_low",
+      "value": "Low"
+    },
+    {
+      "name": "models_effort_medium",
+      "value": "Medium"
+    },
+    {
+      "name": "models_effort_high",
+      "value": "High"
+    },
+    {
+      "name": "models_effort_xhigh",
+      "value": "X-High"
+    },
+    {
+      "name": "models_effort_max",
+      "value": "Max"
+    },
+    {
+      "name": "models_apply_btn",
+      "value": "Sync Role"
+    },
+    {
+      "name": "models_saved_toast",
+      "value": "Role models synced to daemon"
+    },
+    {
+      "name": "models_resolved_label",
+      "value": "Resolved"
+    },
+    {
+      "name": "models_quick_pick_label",
+      "value": "Available Models"
+    },
+    {
+      "name": "usage_hero_desc",
+      "value": "Track multi-session token usage, prompt cache hit rate, estimated cost, per-model shares, and subscription quotas."
+    },
+    {
+      "name": "usage_range_7d",
+      "value": "7D"
+    },
+    {
+      "name": "usage_range_30d",
+      "value": "30D"
+    },
+    {
+      "name": "usage_range_all",
+      "value": "All"
+    },
+    {
+      "name": "usage_kpi_tokens",
+      "value": "Total Tokens"
+    },
+    {
+      "name": "usage_kpi_cache",
+      "value": "Cache Hit"
+    },
+    {
+      "name": "usage_kpi_cost",
+      "value": "Est. Cost"
+    },
+    {
+      "name": "usage_section_models",
+      "value": "Model Breakdown"
+    },
+    {
+      "name": "usage_section_quotas",
+      "value": "Subscription Quotas"
+    },
+    {
+      "name": "usage_sync_btn",
+      "value": "Sync Stats"
+    },
+    {
+      "name": "usage_no_data",
+      "value": "No usage recorded in this range"
+    },
+    {
+      "name": "usage_quota_used",
+      "value": "Used"
+    },
+    {
+      "name": "usage_requests_sessions",
+      "value": "%d requests · %d sessions"
     }
   ]
 }

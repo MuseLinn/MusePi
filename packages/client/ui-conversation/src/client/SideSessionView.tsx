@@ -70,6 +70,17 @@ export function SideSessionView({
 	renderComposer?(props: SessionComposerProps): ReactNode;
 }): ReactNode {
 	const { store, loading, error, retry } = useSideSessionStore(sessionId, rpc, activeSessionId);
+	const [showSkeleton, setShowSkeleton] = useState(false);
+
+	useEffect(() => {
+		if (!loading) {
+			setShowSkeleton(false);
+			return;
+		}
+		setShowSkeleton(false);
+		const timer = setTimeout(() => setShowSkeleton(true), 200);
+		return () => clearTimeout(timer);
+	}, [loading, sessionId]);
 
 	if (!sessionId) {
 		return <div className="gui-side-session-empty">{t("general.sideSessionMissing")}</div>;
@@ -87,7 +98,48 @@ export function SideSessionView({
 		);
 	}
 	if (loading) {
-		return <div className="gui-side-session-empty">{t("general.sideSessionLoading")}</div>;
+		return (
+			<div className="gui-side-session">
+				<header className="gui-side-session-head">
+					<span className="gui-side-session-title" title={label}>
+						{label}
+					</span>
+				</header>
+				<div className="gui-scroll-frame gui-side-session-frame">
+					<div
+						className="gui-session-hairline"
+						role="progressbar"
+						aria-label={t("sessions.loadingConversation")}
+						aria-busy="true"
+					/>
+					{showSkeleton ? (
+						<div
+							className="gui-session-skeleton gui-session-skeleton--compact"
+							role="status"
+							aria-label={t("sessions.loadingConversation")}
+						>
+							<div className="gui-session-skeleton-inner" aria-hidden="true">
+								<div className="gui-skel-row gui-skel-row--user">
+									<span className="gui-skel-pill" style={{ width: "48%" }} />
+								</div>
+								<div className="gui-skel-row gui-skel-row--assistant">
+									<span className="gui-skel-line" style={{ width: "84%" }} />
+									<span className="gui-skel-line" style={{ width: "68%" }} />
+									<span className="gui-skel-line" style={{ width: "52%" }} />
+								</div>
+								<div className="gui-skel-row gui-skel-row--user">
+									<span className="gui-skel-pill" style={{ width: "38%" }} />
+								</div>
+								<div className="gui-skel-row gui-skel-row--assistant">
+									<span className="gui-skel-line" style={{ width: "76%" }} />
+									<span className="gui-skel-line" style={{ width: "58%" }} />
+								</div>
+							</div>
+						</div>
+					) : null}
+				</div>
+			</div>
+		);
 	}
 	if (error || !store) {
 		return (

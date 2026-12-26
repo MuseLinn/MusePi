@@ -360,23 +360,11 @@
  * the only search surface, so cross-page hits live here and jump to the page
  * that renders the row. */
 .gui-settings-nav-matches {
-	margin-bottom: 4px;
-	padding-bottom: 4px;
-	border-bottom: 1px solid var(--border);
+	margin-bottom: 10px;
 }
 
 .gui-settings-nav--setting .gui-settings-nav-label {
 	font-weight: 500;
-}
-
-.gui-settings-search-pop-hint {
-	flex: none;
-	max-width: 40%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 11px;
-	color: var(--color-text-faint);
 }
 
 .gui-settings-nav {
@@ -384,35 +372,312 @@
 	align-items: center;
 	gap: 8px;
 	width: 100%;
-	/* openchamber SettingsSidebarItem: compact rounded row, subtle hover. */
-	padding: 5px 8px;
+	/* Compact rounded row inside subtle group card, crisp hover & focus-visible. */
+	padding: 6px 9px;
 	border-radius: var(--radius-md);
 	border: none;
 	background: transparent;
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-sm);
+	line-height: 1.3;
 	cursor: pointer;
 	text-align: left;
-	transition: background 120ms ease-out, color 120ms ease-out;
+	transition: background-color 120ms ease-out, color 120ms ease-out;
 }
 
-.gui-settings-nav:hover {
-	background: var(--color-surface-raised);
+.gui-settings-nav:hover,
+.gui-settings-nav:focus-visible {
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
 	color: var(--color-text);
 }
 
-/* The traveling thumb behind the active row IS its fill (it carries the
- * accent-soft wash via --slide-thumb-bg on the scroll container); the row
- * keeps only the accent text. Rows sit above the thumb. */
+.gui-settings-nav:focus-visible {
+	outline: 1.5px solid color-mix(in oklab, var(--color-accent) 60%, transparent);
+	outline-offset: -1px;
+}
+
+/* The traveling thumb behind the active row IS its champagne pill fill;
+ * rows sit above the thumb (all wrappers stay position: static so offsetLeft/
+ * offsetTop resolve against .gui-settings-nav-scroll). */
 .gui-settings-nav-scroll .gui-settings-nav {
 	position: relative;
 	z-index: 1;
 }
 
+.gui-settings-nav-scroll .gui-slide-thumb {
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 24%, transparent);
+}
+
 .gui-settings-nav--active,
-.gui-settings-nav--active:hover {
+.gui-settings-nav--active:hover,
+.gui-settings-nav--active:focus-visible {
 	background: transparent;
 	color: var(--color-accent);
+	font-weight: 550;
+}
+
+.gui-settings-nav-section {
+	margin-bottom: 10px;
+}
+
+.gui-settings-nav-card {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: 4px;
+	border-radius: var(--radius-xl);
+	border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised) 44%, transparent);
+}
+
+.gui-settings-search-row {
+	margin: 4px 10px 8px;
+}
+
+.gui-settings-search-row > .gui-settings-search {
+	margin: 0;
+}
+
+.gui-settings-search-trailing {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+}
+
+.gui-settings-search-clear {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 3px;
+	border-radius: var(--radius-sm);
+	color: var(--color-text-faint);
+	transition: color 120ms ease-out;
+}
+
+.gui-settings-search-clear:hover,
+.gui-settings-search-clear:focus-visible {
+	color: var(--color-text);
+}
+
+.gui-settings-ai-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	height: 20px;
+	padding: 0 7px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 28%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	color: var(--color-accent);
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 1;
+	cursor: pointer;
+	transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+}
+
+.gui-settings-ai-trigger:hover,
+.gui-settings-ai-trigger:focus-visible {
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 48%, var(--border));
+}
+
+.gui-settings-ai-trigger--active {
+	background: var(--color-accent);
+	border-color: transparent;
+	color: var(--accent-fg);
+}
+
+.gui-settings-ai-trigger--active:hover,
+.gui-settings-ai-trigger--active:focus-visible {
+	background: color-mix(in oklab, var(--color-accent) 88%, var(--color-text));
+	color: var(--accent-fg);
+}
+
+.gui-settings-ai-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0 2px 10px;
+	padding: 8px;
+	border-radius: var(--radius-xl);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 30%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 7%, var(--color-surface-raised));
+}
+
+.gui-settings-ai-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	margin-top: 1px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-settings-ai-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.gui-settings-ai-chip {
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
+	background: color-mix(in oklab, var(--color-surface) 80%, transparent);
+	color: var(--color-text-muted);
+	font-size: 10.5px;
+	cursor: pointer;
+	transition: border-color 120ms ease-out, color 120ms ease-out, background-color 120ms ease-out;
+}
+
+.gui-settings-ai-chip:hover,
+.gui-settings-ai-chip:focus-visible {
+	border-color: color-mix(in oklab, var(--color-accent) 42%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface));
+	color: var(--color-text);
+}
+
+.gui-settings-ai-apply {
+	display: inline-flex;
+	align-items: center;
+	height: 24px;
+	flex-shrink: 0;
+	padding: 0 9px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	color: var(--accent-fg);
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: opacity 120ms ease-out;
+}
+
+.gui-settings-ai-apply:hover:not(:disabled),
+.gui-settings-ai-apply:focus-visible:not(:disabled) {
+	opacity: 0.9;
+}
+
+.gui-settings-ai-apply:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.gui-settings-nav-disclosure-btn {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 6px 9px;
+	border-radius: var(--radius-lg);
+	border: 1px dashed color-mix(in oklab, var(--border) 85%, transparent);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	font-weight: 550;
+	cursor: pointer;
+	text-align: left;
+	transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.gui-settings-nav-disclosure-btn:hover,
+.gui-settings-nav-disclosure-btn:focus-visible {
+	background: color-mix(in oklab, var(--color-surface-raised) 65%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 34%, var(--border));
+	color: var(--color-text);
+}
+
+.gui-settings-nav-disclosure-chevron {
+	flex-shrink: 0;
+	transition: transform 160ms ease-out;
+}
+
+.gui-settings-nav-disclosure-chevron--open {
+	transform: rotate(90deg);
+}
+
+.gui-settings-nav-disclosure-count {
+	margin-left: auto;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text-faint);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-settings-nav-disclosure-panel {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows 180ms ease-out;
+}
+
+.gui-settings-nav-disclosure-panel--open {
+	grid-template-rows: 1fr;
+	margin-top: 5px;
+}
+
+.gui-settings-nav-disclosure-inner {
+	overflow: hidden;
+	min-height: 0;
+}
+
+/* Compact docked footer strip: onboarding, getting started, what's new. */
+.gui-settings-footer-strip {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 4px;
+	flex-shrink: 0;
+	padding: 7px 8px 8px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+}
+
+.gui-settings-footer-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	min-width: 0;
+	height: 28px;
+	padding: 0 6px;
+	border-radius: var(--radius-md);
+	border: none;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 11px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+
+.gui-settings-footer-btn:hover,
+.gui-settings-footer-btn:focus-visible {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text);
+}
+
+.gui-settings-footer-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-motion-off .gui-settings-nav-disclosure-chevron,
+.gui-motion-off .gui-settings-nav-disclosure-panel {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-settings-nav-disclosure-chevron,
+	.gui-settings-nav-disclosure-panel {
+		transition: none;
+	}
 }
 
 /* ── Model selector (live, daemon-backed) ────────────────────────────── */
@@ -1463,12 +1728,6 @@
 	background: var(--color-surface-raised);
 }
 
-/* Persistent on-state for toggles (archive view). */
-.gui-tab-action--active {
-	color: var(--color-accent);
-	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-}
-
 .gui-view-opt {
 	display: flex;
 	align-items: center;
@@ -1566,39 +1825,6 @@
 	cursor: default;
 }
 
-.gui-login-panel {
-	margin-bottom: 16px;
-	padding: 10px;
-	border-radius: var(--radius-lg);
-	border: 1px solid var(--color-accent-bd);
-	background: var(--color-surface-raised);
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
-
-.gui-login-title {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	font-size: var(--ui-font-size-sm);
-	font-weight: 600;
-	color: var(--color-accent);
-}
-
-.gui-login-url {
-	font-family: var(--font-mono);
-	font-size: var(--ui-font-size-sm);
-	color: var(--color-accent);
-	word-break: break-all;
-	line-height: 1.4;
-}
-
-.gui-login-msg {
-	font-size: var(--ui-font-size-sm);
-	color: var(--color-text-muted);
-}
-
 /* ── Collapsed-pane edge tabs (ZCode reopen affordance) ───────────────── */
 
 .gui-pane-edge {
@@ -1634,73 +1860,6 @@
 
 .gui-pane-edge--right {
 	right: 6px;
-}
-
-/* ── Window-level toolbar (opencode layout, rides the immersive edge) ── */
-
-/* macOS traffic-light safe area: 88px (openchamber --oc-titlebar-left-inset
- * 5.5rem) so the left cluster never collides with the OS window controls. */
-.gui-toolbar {
-	position: relative;
-	z-index: 20;
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	height: 56px;
-	padding: 0 12px;
-	flex-shrink: 0;
-	/* Center-column header: macOS traffic lights sit over the left pane's
-	 * drag strip; the button cluster stays at a fixed position, never
-	 * shifting with pane state. */
-	background: color-mix(in oklab, var(--color-bg) 55%, transparent);
-	backdrop-filter: blur(18px);
-	-webkit-backdrop-filter: blur(18px);
-}
-
-/* Sidebar's top clearance row: macOS traffic lights float over it (overlay
- * title bar) and the empty area drags the window (gui-window-drag.css). */
-.gui-toolbar-drag {
-	position: absolute;
-	top: 0;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	pointer-events: auto;
-	z-index: -1;
-}
-
-.gui-toolbar .gui-tool-btn {
-	position: relative;
-	z-index: 2;
-	/* openchamber header icon button: 32px hit area, rounded-md */
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 32px;
-	height: 32px;
-	border-radius: var(--radius-lg);
-	color: var(--color-text-muted);
-	transition: background 120ms ease-out, color 120ms ease-out;
-}
-
-.gui-toolbar .gui-tool-btn:hover {
-	background: var(--color-surface-raised);
-	color: var(--color-text);
-}
-
-.gui-toolbar-title {
-	position: relative;
-	z-index: 2;
-	min-width: 0;
-	margin-left: 8px;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	/* mac title-bar text: 14px / weight 500 / secondary (openchamber header) */
-	font-size: var(--ui-font-size);
-	font-weight: 500;
-	color: var(--color-text-muted);
-	pointer-events: none;
 }
 
 /* ── Context menu (ZCode task/group right-click) ───────────────────────
@@ -2286,11 +2445,10 @@
 }
 
 .gui-settings-nav-group {
-	padding: 10px 8px 4px;
+	padding: 2px 8px 5px;
 	font-size: 11px;
 	font-weight: 600;
-	letter-spacing: 0.05em;
-	text-transform: uppercase;
+	letter-spacing: 0.04em;
 	color: var(--color-text-faint);
 }
 
@@ -2327,13 +2485,29 @@
 		width: 64px !important;
 	}
 
+	.gui-settings-nav-card {
+		padding: 2px;
+	}
+
 	.gui-settings-nav {
 		justify-content: center;
 		padding: 8px;
 	}
 
+	.gui-settings-nav-disclosure-btn {
+		justify-content: center;
+		padding: 6px;
+	}
+
+	.gui-settings-footer-strip {
+		grid-template-columns: 1fr;
+		padding: 6px 8px;
+	}
+
 	.gui-settings-nav-label,
 	.gui-settings-nav-group,
+	.gui-settings-nav-disclosure-count,
+	.gui-settings-footer-label,
 	.gui-settings-back-label {
 		display: none;
 	}
@@ -4153,99 +4327,6 @@
 	gap: 6px;
 	flex-shrink: 0;
 }
-.gui-plugin-settings-desc {
-	font-size: 11.5px;
-	line-height: 1.5;
-	color: var(--color-text-muted);
-	padding: 2px 2px 6px;
-}
-
-
-.gui-collab-desc {
-	margin: 0;
-	font-size: 12px;
-	line-height: 1.55;
-	color: var(--color-text-muted);
-}
-
-/* Guided 3-step micro-flow so first-time users grasp the sequence in <1s */
-.gui-collab-steps {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	font-size: 11.5px;
-	color: var(--color-text-faint);
-}
-
-.gui-collab-steps > li {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-}
-
-.gui-collab-steps > li > span {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 17px;
-	height: 17px;
-	border-radius: 999px;
-	font-size: 10px;
-	font-weight: 600;
-	background: var(--color-surface-raised);
-	border: 1px solid var(--border);
-	color: var(--color-text-muted);
-}
-
-.gui-collab-steps > li[data-active="true"] {
-	color: var(--color-text);
-	font-weight: 500;
-}
-
-.gui-collab-steps > li[data-active="true"] > span {
-	background: var(--color-accent);
-	border-color: var(--color-accent);
-	color: #fff;
-}
-
-.gui-collab-step-sep {
-	opacity: 0.45;
-	font-size: 12px;
-}
-
-/* What is being shared is a fact with consequences: render as a crisp metadata pill */
-.gui-collab-scope-row {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin: 0;
-	padding: 8px 11px;
-	border-radius: var(--radius-lg);
-	border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
-	background: color-mix(in oklab, var(--color-surface-raised) 65%, transparent);
-	font-size: 11.5px;
-	line-height: 1.45;
-}
-
-.gui-collab-scope-label {
-	flex: 0 0 auto;
-	padding: 1px 6px;
-	border-radius: var(--radius-sm);
-	background: var(--color-surface);
-	border: 1px solid var(--border);
-	font-size: 10.5px;
-	font-weight: 500;
-	color: var(--color-text-muted);
-}
-
-.gui-collab-scope-value {
-	min-width: 0;
-	color: var(--color-text);
-}
 
 .gui-collab-exposures {
 	display: flex;
@@ -4900,126 +4981,6 @@
 	margin-top: 10px;
 }
 
-.gui-collab-bot-callout {
-	display: flex;
-	align-items: flex-start;
-	gap: 7px;
-	padding: 9px 11px;
-	border-radius: var(--radius-lg);
-	border: 1px solid color-mix(in oklab, var(--color-accent) 20%, var(--border));
-	background: color-mix(in oklab, var(--color-accent) 6%, var(--color-surface));
-	font-size: 11.5px;
-	line-height: 1.45;
-	color: var(--color-text-muted);
-}
-
-.gui-collab-bot-callout > svg {
-	margin-top: 2px;
-	color: var(--color-accent);
-}
-
-.gui-collab-bots {
-	display: flex;
-	flex-direction: column;
-	gap: 0;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	border-radius: var(--radius-xl);
-	border: 1px solid var(--border);
-	background: var(--color-surface);
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-	overflow: hidden;
-}
-
-.gui-collab-bot-wrap + .gui-collab-bot-wrap {
-	position: relative;
-}
-
-.gui-collab-bot-wrap + .gui-collab-bot-wrap::before {
-	content: "";
-	position: absolute;
-	top: 0;
-	left: 56px;
-	right: 14px;
-	height: 1px;
-	background: var(--border);
-}
-
-.gui-collab-bot {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	min-height: 58px;
-	padding: 10px 14px;
-	transition: background-color var(--transition-fast);
-}
-
-.gui-collab-bot:hover {
-	background: color-mix(in oklab, var(--color-surface-raised) 65%, transparent);
-}
-
-.gui-collab-bot-copy {
-	flex: 1;
-	min-width: 0;
-}
-
-.gui-collab-bot-title {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	font-size: 13px;
-	font-weight: 600;
-}
-
-.gui-collab-bot-status {
-	margin-top: 2px;
-	overflow: hidden;
-	font-size: 11px;
-	line-height: 1.4;
-	color: var(--color-text-muted);
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.gui-collab-bot-actions {
-	display: flex;
-	align-items: center;
-	gap: 5px;
-	flex-shrink: 0;
-}
-
-.gui-collab-icon-action {
-	justify-content: center;
-	min-width: 30px;
-	padding-inline: 7px;
-}
-
-/* Channel brand icon styles moved to @musepi/client-ui-primitives/src/client/ChannelBrandIcon.css */
-
-.gui-collab-channel-config {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	margin: 0 0 12px 42px;
-	padding: 12px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-xl);
-	background: var(--color-surface-raised);
-}
-
-.gui-collab-channel-config .gui-btn {
-	align-self: flex-end;
-}
-
-.gui-collab-channel-field {
-	display: flex;
-	flex-direction: column;
-	gap: 5px;
-	font-size: 11px;
-	color: var(--color-text-muted);
-}
-
 .gui-collab-channel-input {
 	width: 100%;
 	padding: 8px 10px;
@@ -5034,30 +4995,6 @@
 
 .gui-collab-channel-input:focus {
 	border-color: var(--color-accent);
-}
-
-.gui-collab-channel-qr {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 6px;
-	margin: 0 0 12px 42px;
-	padding: 12px;
-	border: 1px dashed var(--border);
-	border-radius: var(--radius-xl);
-	background: var(--color-surface-raised);
-}
-
-.gui-collab-channel-qr img {
-	width: 148px;
-	height: 148px;
-	border-radius: var(--radius-lg);
-	background: #fff;
-}
-
-.gui-collab-channel-qr span {
-	font-size: 12px;
-	color: var(--color-text-muted);
 }
 
 .gui-im-pairing-card {
@@ -5142,65 +5079,6 @@
 	align-items: center;
 	justify-content: flex-end;
 	gap: 6px;
-}
-
-.gui-im-target-bot {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	padding: 8px 11px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface-raised);
-	font-size: 12px;
-	color: var(--color-text-muted);
-}
-
-.gui-im-target-bot select {
-	min-width: 140px;
-	max-width: 240px;
-	padding: 4px 8px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-md);
-	background: var(--color-surface);
-	color: var(--color-text);
-	font-size: 12px;
-}
-
-.gui-im-guide-card {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding: 10px 12px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface);
-	font-size: 11.5px;
-	line-height: 1.45;
-	color: var(--color-text-muted);
-}
-
-.gui-im-guide-title {
-	font-size: 12px;
-	font-weight: 600;
-	color: var(--color-text);
-}
-
-.gui-im-guide-steps {
-	margin: 0;
-	padding-left: 16px;
-	display: flex;
-	flex-direction: column;
-	gap: 3px;
-}
-
-.gui-im-guide-actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px;
-	margin-top: 2px;
 }
 
 .gui-im-pin-row {
@@ -9403,27 +9281,6 @@ body.gui-resizing {
 	font-weight: 600;
 }
 
-/* Widget persistent preview tab: the latest visualization, full-height. */
-.gui-widget-tab {
-	padding: 10px 2px 4px;
-}
-
-.gui-widget-tab-empty {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 8px;
-	padding: 28px 12px;
-	text-align: center;
-	font-size: var(--ui-font-size-xs);
-	line-height: 1.6;
-	color: var(--color-text-faint);
-}
-
-.gui-widget-tab-empty p {
-	margin: 0;
-}
-
 /* Generic right-pane empty state: icon + title + optional hint. */
 .gui-pane-tab-empty {
 	display: flex;
@@ -11002,35 +10859,7 @@ body.gui-resizing {
 	overflow-y: clip;
 }
 
-/* ── Settings: shortcuts reference table ────────────────────────────── */
-.gui-kbd-table {
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	overflow: hidden;
-}
-
-.gui-kbd-row {
-	display: flex;
-	align-items: center;
-	gap: 14px;
-	padding: 9px 14px;
-	border-bottom: 1px solid var(--border);
-	font-size: var(--ui-font-size-sm);
-}
-
-.gui-kbd-row:last-child {
-	border-bottom: none;
-}
-
-.gui-kbd-row--head {
-	font-size: var(--ui-font-size-xs);
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: var(--color-text-muted);
-	background: color-mix(in oklab, var(--color-surface-sunken) 55%, transparent);
-}
-
+/* ── Settings: shortcuts reference keycap ───────────────────────────── */
 .gui-kbd {
 	display: inline-flex;
 	align-items: center;
@@ -13488,201 +13317,6 @@ body.gui-resizing {
 	box-shadow:
 		inset 0 0 0 1.5px var(--color-accent),
 		inset 0 1px 0 var(--glass-pane-band);
-}
-
-/* Range-switch blur morph (trend chart): when the 7d↔30d toggle swaps
- * bar sets, newly appearing/disappearing bars would pop — the chart
- * container instead blurs in (6px → 0) while the FLIP transform stretches
- * shared bars to their new geometry. */
-@keyframes gui-blur-morph-in {
-	from {
-		filter: blur(6px);
-		opacity: 0.55;
-	}
-	to {
-		filter: blur(0);
-		opacity: 1;
-	}
-}
-
-.gui-blur-morph {
-	animation: gui-blur-morph-in 220ms var(--spring);
-}
-
-.gui-agent-status {
-	padding: 2px 9px;
-	border-radius: 999px;
-	font-size: var(--ui-font-size-xs);
-	border: 1px solid var(--border);
-	color: var(--color-text-muted);
-}
-
-.gui-agent-status--working {
-	color: var(--color-accent);
-	border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
-}
-
-/* ── openchamber-style toolbar: model chip + centered title ─────────── */
-.gui-toolbar-title {
-	display: flex;
-	align-items: center;
-	min-width: 0;
-	font-size: 13.5px;
-	font-weight: 600;
-	color: var(--color-text);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	position: absolute;
-	left: 50%;
-	transform: translateX(-50%);
-	max-width: 40%;
-}
-
-.gui-tool-model {
-	display: inline-flex;
-	align-items: center;
-	gap: 2px;
-	padding: 0 8px;
-	width: auto;
-	height: 28px;
-	border-radius: var(--radius-lg);
-	border: 1px solid var(--border);
-	background: color-mix(in oklab, var(--color-surface-raised) 70%, transparent);
-}
-
-.gui-model-chip {
-	max-width: 140px;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 12.5px;
-	font-weight: 500;
-	color: var(--color-text);
-}
-
-/* ── Model picker popover (openchamber: searchable list) ────────────── */
-.gui-modal-backdrop {
-	position: fixed;
-	inset: 0;
-	z-index: 60;
-	display: grid;
-	place-items: center;
-	background: color-mix(in oklab, var(--color-bg) 45%, transparent);
-	backdrop-filter: blur(3px);
-	-webkit-backdrop-filter: blur(3px);
-}
-
-.gui-model-picker {
-	width: min(420px, calc(100vw - 48px));
-	max-height: min(560px, calc(100vh - 96px));
-	display: flex;
-	flex-direction: column;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-2xl);
-	background: var(--color-surface-raised);
-	box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
-	overflow: hidden;
-}
-
-.gui-model-picker-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 12px 14px 8px;
-}
-
-.gui-model-picker-search {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin: 0 14px 10px;
-	padding: 7px 10px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--color-surface-sunken) 55%, transparent);
-}
-
-.gui-model-picker-input {
-	flex: 1;
-	min-width: 0;
-	border: none;
-	outline: none;
-	background: transparent;
-	color: var(--color-text);
-	font-size: var(--ui-font-size-sm);
-}
-
-.gui-model-picker-list {
-	overflow-y: auto;
-	overflow-x: hidden;
-	padding: 0 8px 8px;
-}
-
-.gui-model-picker-empty {
-	padding: 18px 10px;
-	text-align: center;
-	font-size: var(--ui-font-size-sm);
-	color: var(--color-text-faint);
-}
-
-.gui-model-row {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	width: 100%;
-	padding: 8px 10px;
-	border: none;
-	border-radius: var(--radius-lg);
-	background: transparent;
-	cursor: pointer;
-}
-
-.gui-model-row:hover {
-	background: color-mix(in oklab, var(--color-surface-sunken) 60%, transparent);
-}
-
-.gui-model-row--active {
-	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-}
-
-.gui-model-provider {
-	flex-shrink: 0;
-	padding: 1px 8px;
-	border-radius: 999px;
-	border: 1px solid var(--border);
-	font-size: 11.5px;
-	color: var(--color-text-muted);
-}
-
-.gui-statusbar-info {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: 3px 14px;
-	/* Owns the one-gutter gap to the cards below (the chat surface's flex
-	 * gap was removed — card spacing lives on each card's own margin). */
-	margin-bottom: var(--gui-card-gutter);
-	border-bottom: 1px solid var(--border);
-	font-size: var(--ui-font-size-xs);
-	color: var(--color-text-muted);
-	flex-shrink: 0;
-}
-
-.gui-statusbar-info-seg {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	font-family: var(--font-mono);
-}
-
-.gui-statusbar-info-seg + .gui-statusbar-info-seg::before {
-	content: "·";
-	margin-right: 10px;
-	color: var(--color-text-faint);
 }
 
 /* ── Terminal pane (xterm.js host) ──────────────────────────────────── */

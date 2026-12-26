@@ -1,8 +1,17 @@
-import { Transcript, t } from "@musepi/client-core";
+import { Markdown, t } from "@musepi/client-core";
 import {
 	askBtwTurn,
+	type BtwTurn,
+	buildBtwSnippet,
 	clearBtwTurns,
+	createBtwThread,
+	deleteBtwThread,
+	dispatchInsertSideQuestionRef,
+	dispatchJumpToTurn,
+	formatBtwThinkingDuration,
 	popOutBtwToFloating,
+	promoteBtwToSession,
+	renameBtwThread,
 	setBtwModelOverride,
 	setBtwQuote,
 	stopBtwTurn,
@@ -11,8 +20,22 @@ import {
 import { COMPOSER_LINE_PX, COMPOSER_PAD_Y, writeComposerFormProbe } from "@musepi/client-core/src/lib/composer-form";
 import { ComposerFrame, type ComposerFrameAttachment } from "@musepi/client-core/src/lib/composer-frame";
 import { GuiSelect } from "@musepi/client-ui-primitives";
-import type { SessionEntry } from "@musepi/pi-wire";
-import { ExternalLink, GitBranch, SendHorizontal, Sparkles, Square, Trash2, X } from "lucide-react";
+import {
+	ArrowUpRight,
+	Check,
+	ChevronRight,
+	Copy,
+	CornerDownRight,
+	CornerUpLeft,
+	ExternalLink,
+	GitBranch,
+	Plus,
+	SendHorizontal,
+	Sparkles,
+	Square,
+	Trash2,
+	X,
+} from "lucide-react";
 import {
 	type FormEvent,
 	type KeyboardEvent,
@@ -32,17 +55,8 @@ interface ModelRow {
 }
 
 const EMPTY_ATTACHMENTS: ComposerFrameAttachment[] = [];
-const EMPTY_ACTIVE_TOOLS = new Map<string, never>();
 const NOOP = (): void => {};
 const MAX_TEXTAREA_HEIGHT = 8 * COMPOSER_LINE_PX + COMPOSER_PAD_Y;
-
-function readMessageLayout(): "flat" | "bubble" {
-	try {
-		return localStorage.getItem("musepi-gui-chat-layout") === "bubble" ? "bubble" : "flat";
-	} catch {
-		return "flat";
-	}
-}
 
 function autosizeSideTextarea(el: HTMLTextAreaElement | null): void {
 	if (!el) return;
@@ -67,27 +81,70 @@ function autosizeSideTextarea(el: HTMLTextAreaElement | null): void {
 
 /**
  * Right-panel side question tab (`panel.tab.side-question`).
- * Reuses the exact `<Transcript>` renderer and `<ComposerFrame>` rounded-capsule
- * composer from the main session view (without seasonal theme or pixel pets),
- * sharing the live `btw-store` with `BtwFloatingCard`.
+ * Shares live multi-thread state via `btw-store` with `BtwFloatingCard` and
+ * `RightPanelEmptyHome`, rendering origin anchors, thinking duration readouts,
+ * per-reply Copy / Insert-to-main / Branch actions, and promote-to-session.
  */
 export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentProps): ReactNode {
 	const btw = useBtwSessionState(sessionId);
 	const [draft, setDraft] = useState("");
 	const [models, setModels] = useState<Array<{ value: string; label: string }>>([]);
-	const [messageLayout, setMessageLayout] = useState<"flat" | "bubble">(readMessageLayout);
+	const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+	const [insertedIdx, setInsertedIdx] = useState<number | null>(null);
+	const [expandedThinking, setExpandedThinking] = useState<Record<number, boolean>>({});
+	const [elapsedMs, setElapsedMs] = useState(0);
+	const [editingTitle, setEditingTitle] = useState(false);
+	const [titleDraft, setTitleDraft] = useState("");
 	const taRef = useRef<HTMLTextAreaElement | null>(null);
+	const bodyRef = useRef<HTMLDivElement | null>(null);
+	const titleInputRef = useRef<HTMLInputElement | null>(null);
 	const composingRef = useRef(false);
+	const feedbackTimersRef = useRef<number[]>([]);
+
+	const activeThread = useMemo(
+		() => btw.threads.find(item => item.id === btw.activeThreadId) ?? btw.threads[0] ?? null,
+		[btw.threads, btw.activeThreadId],
+	);
 
 	useEffect(() => {
-		const syncLayout = (): void => setMessageLayout(readMessageLayout());
-		window.addEventListener("storage", syncLayout);
-		return () => window.removeEventListener("storage", syncLayout);
+		return () => {
+			for (const timer of feedbackTimersRef.current) window.clearTimeout(timer);
+			feedbackTimersRef.current = [];
+		};
 	}, []);
 
 	useEffect(() => {
 		autosizeSideTextarea(taRef.current);
 	}, [draft]);
+
+	useEffect(() => {
+		if (editingTitle) titleInputRef.current?.focus();
+	}, [editingTitle]);
+
+	// Reset expanded-thinking map when switching threads.
+	useEffect(() => {
+		setExpandedThinking({});
+		setEditingTitle(false);
+	}, [activeThread?.id]);
+
+	useEffect(() => {
+		const el = bodyRef.current;
+		if (el) el.scrollTop = el.scrollHeight;
+	}, [btw.turns.length, btw.asking]);
+
+	// Live thinking timer only while asking (zero rAF).
+	useEffect(() => {
+		if (!btw.asking) {
+			setElapsedMs(0);
+			return;
+		}
+		const startedAt = btw.askingStartedAt ?? Date.now();
+		setElapsedMs(Math.max(0, Date.now() - startedAt));
+		const interval = window.setInterval(() => {
+			setElapsedMs(Math.max(0, Date.now() - startedAt));
+		}, 250);
+		return () => window.clearInterval(interval);
+	}, [btw.asking, btw.askingStartedAt]);
 
 	useEffect(() => {
 		if (!rpc) return;
@@ -110,47 +167,6 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 			alive = false;
 		};
 	}, [rpc]);
-
-	const transcriptEntries = useMemo<SessionEntry[]>(() => {
-		const entries: SessionEntry[] = [];
-		let parentId: string | null = null;
-		for (let i = 0; i < btw.turns.length; i++) {
-			const turn = btw.turns[i];
-			if (!turn) continue;
-			const userId = `btw-u-${i}`;
-			const ts = new Date(Date.now() - (btw.turns.length - i) * 1000).toISOString();
-			entries.push({
-				type: "message",
-				id: userId,
-				parentId,
-				timestamp: ts,
-				message: {
-					role: "user",
-					content: turn.question,
-					timestamp: Date.now(),
-				},
-			} as unknown as SessionEntry);
-			parentId = userId;
-
-			if (turn.error || turn.answer) {
-				const assistantId = `btw-a-${i}`;
-				const body = turn.error ? `> ⚠️ ${turn.error}` : turn.answer;
-				entries.push({
-					type: "message",
-					id: assistantId,
-					parentId,
-					timestamp: ts,
-					message: {
-						role: "assistant",
-						content: [{ type: "text", text: body }],
-						timestamp: Date.now(),
-					},
-				} as unknown as SessionEntry);
-				parentId = assistantId;
-			}
-		}
-		return entries;
-	}, [btw.turns]);
 
 	const submitQuestion = useCallback(async () => {
 		const question = draft.trim();
@@ -200,11 +216,60 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 		[rpc, sessionId],
 	);
 
+	const handlePromote = useCallback(async () => {
+		if (!rpc || !sessionId || btw.asking) return;
+		await promoteBtwToSession(rpc, sessionId, activeThread?.id);
+	}, [rpc, sessionId, btw.asking, activeThread?.id]);
+
+	const handleCopyTurn = (turn: BtwTurn, idx: number): void => {
+		void navigator.clipboard?.writeText(turn.answer).catch(() => {});
+		setCopiedIdx(idx);
+		const timer = window.setTimeout(() => {
+			setCopiedIdx(prev => (prev === idx ? null : prev));
+		}, 1500);
+		feedbackTimersRef.current.push(timer);
+	};
+
+	const handleInsertTurn = (turn: BtwTurn, idx: number): void => {
+		if (!sessionId) return;
+		dispatchInsertSideQuestionRef({
+			sessionId,
+			threadId: activeThread?.id ?? "btw-panel",
+			title: activeThread?.title ?? t("transcript.btwTabPrefix"),
+			question: turn.question,
+			answerSnippet: buildBtwSnippet(turn.answer, 84),
+			fullAnswer: turn.answer,
+		});
+		setInsertedIdx(idx);
+		const timer = window.setTimeout(() => {
+			setInsertedIdx(prev => (prev === idx ? null : prev));
+		}, 1500);
+		feedbackTimersRef.current.push(timer);
+	};
+
+	const handleJumpOrigin = (): void => {
+		if (!sessionId || !btw.originAnchor) return;
+		dispatchJumpToTurn({
+			sessionId,
+			turnId: btw.originAnchor.turnId,
+			quoteText: btw.originAnchor.quoteText,
+		});
+	};
+
+	const commitTitleEdit = (): void => {
+		if (sessionId && activeThread && titleDraft.trim()) {
+			renameBtwThread(sessionId, activeThread.id, titleDraft);
+		}
+		setEditingTitle(false);
+	};
+
 	const disabled = !rpc || !sessionId;
-	const selectOptions = [{ value: "__default__", label: "跟随默认模型" }, ...models];
-	const lastTurn = btw.turns[btw.turns.length - 1];
-	const canBranch = Boolean(!btw.asking && lastTurn && !lastTurn.error && lastTurn.answer);
+	const selectOptions = [{ value: "__default__", label: t("transcript.btwDefaultModel") }, ...models];
+	const hasCompletedTurn = btw.turns.some(turn => !turn.error && turn.answer.trim().length > 0);
 	const canSend = !disabled && !btw.asking && draft.trim().length > 0;
+	const headerTitle = activeThread?.title
+		? `${t("transcript.btwTabPrefix")}: ${activeThread.title}`
+		: t("transcript.btwTabPrefix");
 
 	const quoteRow =
 		btw.quote && sessionId ? (
@@ -248,12 +313,45 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 		);
 
 	return (
-		<div className="gui-btw-panel">
+		<div className="gui-btw-panel" data-btw-panel="">
 			<div className="gui-btw-head gui-btw-head--panel">
 				<span className="gui-btw-icon" aria-hidden="true">
 					<Sparkles size={13} />
 				</span>
-				<span className="gui-btw-title">旁路提问</span>
+				{editingTitle && activeThread ? (
+					<input
+						ref={titleInputRef}
+						className="gui-btw-title-input"
+						value={titleDraft}
+						aria-label={t("transcript.btwRenameThread")}
+						onChange={e => setTitleDraft(e.target.value)}
+						onBlur={commitTitleEdit}
+						onKeyDown={e => {
+							if (e.key === "Enter") {
+								e.preventDefault();
+								commitTitleEdit();
+							} else if (e.key === "Escape") {
+								e.preventDefault();
+								setEditingTitle(false);
+							}
+						}}
+					/>
+				) : (
+					<button
+						type="button"
+						className="gui-btw-title gui-btw-title-btn"
+						title={activeThread ? `${headerTitle} — ${t("transcript.btwRenameThread")}` : headerTitle}
+						data-btw-panel-title=""
+						disabled={!activeThread}
+						onClick={() => {
+							if (!activeThread) return;
+							setTitleDraft(activeThread.title);
+							setEditingTitle(true);
+						}}
+					>
+						{headerTitle}
+					</button>
+				)}
 				<div className="gui-btw-model">
 					<GuiSelect<string>
 						ariaLabel="旁路提问模型"
@@ -266,6 +364,34 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 					<button
 						type="button"
 						className="gui-btw-x"
+						data-btw-promote=""
+						disabled={!hasCompletedTurn || btw.asking || !rpc}
+						title={t("transcript.btwPromoteToSession")}
+						aria-label={t("transcript.btwPromoteToSession")}
+						onClick={() => void handlePromote()}
+					>
+						<ArrowUpRight size={14} />
+					</button>
+				)}
+				{sessionId && (
+					<button
+						type="button"
+						className="gui-btw-x"
+						data-btw-new-thread=""
+						title={t("transcript.btwNewThread")}
+						aria-label={t("transcript.btwNewThread")}
+						onClick={() => {
+							createBtwThread(sessionId);
+							taRef.current?.focus();
+						}}
+					>
+						<Plus size={14} />
+					</button>
+				)}
+				{sessionId && (
+					<button
+						type="button"
+						className="gui-btw-x"
 						title="弹出为独立浮窗"
 						aria-label="弹出为浮窗"
 						onClick={() => popOutBtwToFloating(sessionId)}
@@ -273,59 +399,160 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 						<ExternalLink size={13} />
 					</button>
 				)}
-				{btw.turns.length > 0 && sessionId && (
+				{sessionId && (activeThread || btw.turns.length > 0) && (
 					<button
 						type="button"
 						className="gui-btw-x"
-						title="清空旁路记录"
-						aria-label="清空"
-						onClick={() => clearBtwTurns(sessionId)}
+						data-btw-delete-thread=""
+						title={t("transcript.btwDeleteThread")}
+						aria-label={t("transcript.btwDeleteThread")}
+						onClick={() => {
+							if (activeThread) deleteBtwThread(sessionId, activeThread.id);
+							else clearBtwTurns(sessionId);
+						}}
 					>
 						<Trash2 size={13} />
 					</button>
 				)}
 			</div>
 
-			<div className="gui-btw-transcript-wrap">
-				<Transcript
-					key={sessionId ? `btw-panel-${sessionId}` : "btw-panel-empty"}
-					entries={transcriptEntries}
-					sessionKey={sessionId ? `btw-panel-${sessionId}` : "btw-panel-empty"}
-					branchEntries={transcriptEntries}
-					stream={null}
-					streamDone={!btw.asking}
-					activeTools={EMPTY_ACTIVE_TOOLS}
-					working={btw.asking}
-					stickyUserPrompt={false}
-					messageLayout={messageLayout}
-					userGutter=""
-					agentGutter=""
-					emptySlot={
-						<div className="gui-btw-empty gui-btw-empty--panel">
-							{disabled
-								? "请先打开一个会话，再发起旁路提问。"
-								: "在不打断主对话的情况下随时追问；与旁路浮窗实时同步，默认复用当前会话缓存。"}
-						</div>
-					}
-				/>
-				{btw.asking && (
-					<div className="gui-btw-panel-status">
-						<span className="gui-btw-spinner" aria-hidden />
-						<span>{t("settings.thinking")}</span>
-					</div>
-				)}
-				{canBranch && lastTurn && (
-					<div className="gui-btw-panel-actions">
+			{btw.originAnchor && (
+				<div className="gui-btw-origin" data-btw-origin="">
+					<div className="gui-btw-origin-head">
+						<span className="gui-btw-origin-label" title={btw.originAnchor.promptPreview}>
+							<CornerDownRight size={12} aria-hidden="true" />
+							<span className="gui-btw-origin-text">
+								{t("transcript.btwStartedFrom", { prompt: btw.originAnchor.promptPreview })}
+							</span>
+						</span>
 						<button
 							type="button"
-							className="gui-btw-branch"
-							title={t("transcript.branchAnswer")}
-							onClick={() => void handleBranch(lastTurn.question, lastTurn.answer)}
+							className="gui-btw-origin-view"
+							data-btw-origin-view=""
+							onClick={handleJumpOrigin}
 						>
-							<GitBranch size={12} />
-							<span>{t("settings.branch")}</span>
+							{t("transcript.btwOriginView")}
 						</button>
 					</div>
+					{btw.originAnchor.quoteText && (
+						<blockquote className="gui-btw-origin-quote">{btw.originAnchor.quoteText}</blockquote>
+					)}
+				</div>
+			)}
+
+			<div className="gui-btw-body gui-btw-body--panel" ref={bodyRef}>
+				{btw.turns.length === 0 ? (
+					<div className="gui-btw-empty gui-btw-empty--panel">
+						{disabled
+							? t("transcript.sideQuestionNeedSession")
+							: "在不打断主对话的情况下随时追问；与旁路浮窗实时同步，默认复用当前会话缓存。"}
+					</div>
+				) : (
+					btw.turns.map((turn, i) => {
+						const isStreamingTurn = btw.asking && i === btw.turns.length - 1;
+						const isCompleted = !turn.error && turn.answer.length > 0 && !isStreamingTurn;
+						const hasThinking = typeof turn.thinkingMs === "number" && !isStreamingTurn;
+						const thinkingOpen = Boolean(expandedThinking[i]);
+						const durationText = hasThinking ? formatBtwThinkingDuration(turn.thinkingMs ?? 0) : "";
+
+						return (
+							<div className="gui-btw-turn" key={turn.id ?? i} data-btw-turn="">
+								<div className="gui-btw-q">{turn.question}</div>
+								{turn.error ? (
+									<div className="gui-btw-error">{turn.error}</div>
+								) : isStreamingTurn ? (
+									<>
+										<div className="gui-btw-loading" data-btw-thinking-live="">
+											<span className="gui-btw-spinner" aria-hidden="true" />
+											<span>
+												{elapsedMs > 0
+													? t("transcript.btwThinkingFor", {
+															duration: formatBtwThinkingDuration(elapsedMs),
+														})
+													: t("settings.thinking")}
+											</span>
+										</div>
+										{turn.answer.length > 0 && (
+											<div className="gui-btw-a">
+												<Markdown text={turn.answer} />
+											</div>
+										)}
+									</>
+								) : (
+									<>
+										{hasThinking && (
+											<div className="gui-btw-thinking-wrap">
+												<button
+													type="button"
+													className={`gui-btw-thinking-btn${thinkingOpen ? " gui-btw-thinking-btn--open" : ""}`}
+													aria-expanded={thinkingOpen}
+													data-btw-thinking-toggle=""
+													onClick={() => setExpandedThinking(prev => ({ ...prev, [i]: !prev[i] }))}
+												>
+													<span>{t("transcript.btwThoughtFor", { duration: durationText })}</span>
+													<ChevronRight
+														size={12}
+														className="gui-btw-thinking-chevron"
+														aria-hidden="true"
+													/>
+												</button>
+												{thinkingOpen && (
+													<div className="gui-btw-thinking-summary">
+														{turn.thinkingSummary ||
+															t("transcript.btwThinkingMeta", { duration: durationText })}
+													</div>
+												)}
+											</div>
+										)}
+										<div className="gui-btw-a">
+											<Markdown text={turn.answer || "…"} />
+										</div>
+									</>
+								)}
+								{isCompleted && (
+									<div className="gui-btw-actions" data-btw-turn-actions="">
+										<button
+											type="button"
+											className="gui-btw-action-btn"
+											data-btw-action="copy"
+											title={t("transcript.btwCopyAnswer")}
+											aria-label={t("transcript.btwCopyAnswer")}
+											onClick={() => handleCopyTurn(turn, i)}
+										>
+											{copiedIdx === i ? <Check size={12} /> : <Copy size={12} />}
+											<span>
+												{copiedIdx === i ? t("transcript.btwCopied") : t("transcript.btwCopyAnswer")}
+											</span>
+										</button>
+										<button
+											type="button"
+											className="gui-btw-action-btn gui-btw-action-btn--primary"
+											data-btw-action="insert-main"
+											title={t("transcript.btwInsertToMain")}
+											onClick={() => handleInsertTurn(turn, i)}
+										>
+											{insertedIdx === i ? <Check size={12} /> : <CornerUpLeft size={12} />}
+											<span>
+												{insertedIdx === i
+													? t("transcript.btwInsertedToMain")
+													: t("transcript.btwInsertToMain")}
+											</span>
+										</button>
+										<button
+											type="button"
+											className="gui-btw-branch"
+											data-btw-action="branch"
+											title={t("transcript.branchAnswer")}
+											onClick={() => void handleBranch(turn.question, turn.answer)}
+										>
+											<GitBranch size={12} />
+											<span>{t("settings.branch")}</span>
+										</button>
+									</div>
+								)}
+							</div>
+						);
+					})
 				)}
 			</div>
 
@@ -351,7 +578,13 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 							rows={1}
 							value={draft}
 							disabled={disabled || btw.asking}
-							placeholder={disabled ? "无活动会话" : btw.quote ? "针对选中内容提问…" : "输入旁路问题…"}
+							placeholder={
+								disabled
+									? t("transcript.sideQuestionNoSession")
+									: btw.quote
+										? "针对选中内容提问…"
+										: t("transcript.sideQuestionPlaceholder")
+							}
 							onChange={event => setDraft(event.target.value)}
 							onCompositionStart={() => {
 								composingRef.current = true;

@@ -200,7 +200,13 @@ import {
 	morphSurfaceFrom,
 	withViewTransition,
 } from "@musepi/client-core/src/lib/view-transition";
-import { createProject, type WorkspaceMutationResult } from "@musepi/client-core/src/lib/workspace-projects";
+import {
+	createProject,
+	directoriesEqual,
+	listProjects,
+	listSessionDirectories,
+	type WorkspaceMutationResult,
+} from "@musepi/client-core/src/lib/workspace-projects";
 import {
 	createChatQuoteContext,
 	createFileQuoteContext,
@@ -1336,6 +1342,56 @@ async function fetchSessionInitial(rpc: RpcClient, sessionId: string): Promise<S
 	}
 }
 
+export const SESSION_SNAPSHOT_CACHE_MAX = 12;
+
+export type SessionLoadingStage = "idle" | "hairline" | "skeleton";
+
+/** Bounded in-memory LRU cache of recent session snapshots so switching back
+ *  to recently opened sessions paints immediately (0ms, zero loading state)
+ *  while stale-while-revalidate refreshes silently in the background. */
+export class SessionSnapshotLruCache<T = SessionInitialSnapshot> {
+	readonly #entries = new Map<string, T>();
+	readonly #max: number;
+
+	constructor(max = SESSION_SNAPSHOT_CACHE_MAX) {
+		this.#max = Math.max(1, max);
+	}
+
+	get size(): number {
+		return this.#entries.size;
+	}
+
+	has(sessionId: string): boolean {
+		return this.#entries.has(sessionId);
+	}
+
+	get(sessionId: string): T | undefined {
+		const hit = this.#entries.get(sessionId);
+		if (hit === undefined) return undefined;
+		this.#entries.delete(sessionId);
+		this.#entries.set(sessionId, hit);
+		return hit;
+	}
+
+	set(sessionId: string, snapshot: T): void {
+		if (this.#entries.has(sessionId)) this.#entries.delete(sessionId);
+		this.#entries.set(sessionId, snapshot);
+		while (this.#entries.size > this.#max) {
+			const oldest = this.#entries.keys().next().value as string | undefined;
+			if (oldest === undefined) break;
+			this.#entries.delete(oldest);
+		}
+	}
+
+	delete(sessionId: string): void {
+		this.#entries.delete(sessionId);
+	}
+
+	clear(): void {
+		this.#entries.clear();
+	}
+}
+
 function AppInner(): ReactNode {
 	// Re-render the whole tree when the locale flips (i18n toggle parity —
 	// t() reads the module-level locale, so without a subscription the
@@ -1781,22 +1837,20 @@ function AppInner(): ReactNode {
 	 *  to know whether boot (which owns its own attempt flag) is driving. */
 	const bootingRef = useRef(booting);
 	bootingRef.current = booting;
-	// Session-open loading overlay (React-Bits-style skeleton): armed by
-	// openSession with a 250ms flicker threshold, cleared when the store
-	// lands (or the open fails). MUST sit above the booting/connect early
-	// returns below — a hook after them is skipped by the splash/connect
-	// renders and throws "Rendered more hooks than during the previous
-	// render" on the splash → full-app transition (Rules of Hooks).
-	const [sessionLoading, setSessionLoading] = useState(false);
-	/** Seconds the open/create wait has run, once past the skeleton threshold.
-	 *  A frozen screen during a multi-second RPC reads as "it broke"; a live
-	 *  counter reads as "it is working". */
-	const [waitSeconds, setWaitSeconds] = useState(0);
-	const sessionLoadingTimerRef = useRef<Timer | null>(null);
-	/** Monotonic token for the deferred skeleton clear: each arm and each
-	 *  scheduled clear bumps it, so a superseded open's delayed clear can
-	 *  never dismiss a newer open's skeleton. */
+	// Two-stage session loading transition:
+	// - "idle": warm hit (retained store or LRU snapshot cache) — 0ms, zero loading chrome.
+	// - "hairline": 0–200ms cold fetch grace window — razor-thin 2px top edge progress hairline only.
+	// - "skeleton": >200ms cold fetch — in-flow conversation skeleton inside the transcript area
+	//   (zero frosted curtain, Header & Composer stay live and uncovered).
+	// MUST sit above booting/connect early returns (Rules of Hooks).
+	const [sessionLoadingStage, setSessionLoadingStage] = useState<SessionLoadingStage>("idle");
+	const sessionLoadingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	/** Monotonic token guarding the 200ms skeleton escalation timer so a
+	 *  superseded open can never escalate a newer open's loading stage. */
 	const sessionLoadingTokenRef = useRef(0);
+	/** In-memory LRU snapshot cache (max 12 sessions) for 0ms warm returns +
+	 *  background stale-while-revalidate. */
+	const snapshotCacheRef = useRef(new SessionSnapshotLruCache<SessionInitialSnapshot>(SESSION_SNAPSHOT_CACHE_MAX));
 	// Panel collapse: side rail and context panel fold to thin
 	// strips with a reopen button.
 	const [sideCollapsed, setSideCollapsed] = useState(() => localStorage.getItem("musepi-gui-side") === "0");
@@ -5345,8 +5399,8 @@ function AppInner(): ReactNode {
 			clearTimeout(sessionLoadingTimerRef.current);
 			sessionLoadingTimerRef.current = null;
 		}
-		setSessionLoading(false);
-		setWaitSeconds(0);
+		setSessionLoadingStage("idle");
+		snapshotCacheRef.current.delete(sessionId);
 		retainedStoresRef.current?.drop(sessionId);
 		storeRef.current?.dispose();
 		storeRef.current = null;
@@ -5428,231 +5482,20 @@ function AppInner(): ReactNode {
 			// animation) on every session switch. Only on failure do we fall
 			// back to the welcome state.
 			const previous = storeRef.current;
-			// This open's skeleton token. It is claimed when the loading timer
-			// is armed below — NOT when the skeleton appears: arming used to
-			// increment it, so a fast finish racing the 250ms arm saw a token
-			// mismatch, skipped the clear, and left the skeleton (and its
-			// wait counter) on screen over the loaded session indefinitely.
+			// Monotonic token for this open's 200ms skeleton escalation timer.
 			let openToken = sessionLoadingTokenRef.current;
-			// Shared open tail for the cold path (fresh store) and the warm
-			// path (retained store painted instantly): settle deferred
-			// resolutions, swap the view, lift the skeleton after paint, and
-			// refresh pause status without gating the verdict.
-			const finishOpen = (openedStore: GuiSessionStore): SessionOpenOutcome => {
-				// Apply settlements that arrived while this store was being built.
-				const deferredResolutions = deferredResolutionsRef.current.get(sessionId);
-				if (deferredResolutions) {
-					for (const requestId of deferredResolutions.approvals) openedStore.dismissApproval(requestId);
-					if (deferredResolutions.asks.size > 0) {
-						const settled = deferredResolutions.asks;
-						setPendingAsks(current => current.filter(item => !settled.has(item.requestId)));
-					}
-					deferredResolutionsRef.current.delete(sessionId);
-				}
-				// View swap deferred to here: the chat frame renders with the
-				// new session content already mounted (no welcome flash).
-				// A background restore (reconnect / gap resync of the already-
-				// selected session) must NOT swap: it replaces the store
-				// underneath whatever surface the user is on, and swapping
-				// here yanked a person sitting in Settings (or a board page)
-				// back to chat mid-turn — a same-target swap still closes
-				// Settings, which sits on top of chat.
-				if (mode === "pick") viewSwapRef.current("chat");
-				// Cold-open skeleton cleared AFTER the new store's first paint
-				// (two frames): clearing it in the same commit as the transcript
-				// mount starved the fade-in (the mount is a long synchronous
-				// task — the browser never painted an intermediate frame, and
-				// the switch read as a freeze-then-cut with no transition).
-				// Holding the skeleton two frames lets the mount paint under it
-				// and the fade-in animation start on a free main thread.
-				const loadToken = openToken;
-				let skeletonCleared = false;
-				const clearSkeleton = (): void => {
-					if (skeletonCleared) return;
-					skeletonCleared = true;
-					if (sessionLoadingTokenRef.current !== loadToken) return;
-					if (sessionLoadingTimerRef.current !== null) {
-						clearTimeout(sessionLoadingTimerRef.current);
-						sessionLoadingTimerRef.current = null;
-					}
-					setSessionLoading(false);
-					setWaitSeconds(0);
-				};
-				requestAnimationFrame(() => requestAnimationFrame(clearSkeleton));
-				// rAF pauses in a background/minimized window — the timeout
-				// guarantees the skeleton still lifts (same belt-and-braces
-				// shape as TrajectoryView's afterPaint).
-				setTimeout(clearSkeleton, 250);
-				// Pause status rides along but must NOT gate the open verdict:
-				// awaiting it held the scheduler (and thus the next click) for
-				// a full round-trip after the session was already on screen.
-				void client
-					.request<{ paused: boolean; pausedAt: number | null }>("session.pauseStatus", { sessionId })
-					.then(st => {
-						if (!st) return;
-						setPauseInfo({
-							sessionId,
-							paused: st.paused === true,
-							pausedAt: st.pausedAt ?? null,
-						});
-						setSessionMeta(prev => {
-							const row = prev.get(sessionId);
-							// Decorate only a row the list already published: a
-							// synthesized partial row has no agentRole, so the lane
-							// sync would read a bot session as coder and leave the
-							// lane (the create-bot jump to the workbench).
-							if (!row) return prev;
-							const next = new Map(prev);
-							next.set(sessionId, { ...row, paused: st.paused === true });
-							return next;
-						});
-					})
-					.catch(() => {
-						// older daemon without pause RPC — header button stays hidden
-					});
-				return { status: "opened" };
-			};
-			// Session-open loading overlay (React-Bits-style skeleton): history
-			// sessions are reactivated on demand and the RPC can take seconds on
-			// a cold open — show the skeleton only when the wait actually
-			// exceeds the flicker threshold, clear it when the store lands.
-			if (sessionLoadingTimerRef.current !== null) clearTimeout(sessionLoadingTimerRef.current);
-			// Claim this open's token now: any clear scheduled by an older open
-			// now mismatches and stands down, and this open's clear always
-			// matches no matter when the skeleton arms.
-			sessionLoadingTokenRef.current += 1;
-			openToken = sessionLoadingTokenRef.current;
-			// Switching away from an open session: hold the previous transcript
-			// uncovered for up to 400ms (openchamber's switch-hold) — local
-			// opens land well inside that and never flash a skeleton, while a
-			// slow cold open still covers the stale session instead of letting
-			// its scroll paint under the new selection indefinitely. From the
-			// welcome page, keep the shorter flicker threshold.
-			const armLoading = (): void => {
-				// A newer open cleared this timer before it could fire, so
-				// reaching here means this open still owns the skeleton.
-				if (sessionLoadingTokenRef.current !== openToken) return;
-				setSessionLoading(true);
-				// Elapsed counter for the skeleton: the wait is real work (a
-				// cold history open reactivates on demand), and a live number
-				// tells the user it is progressing rather than stuck.
-				setWaitSeconds(1);
-				sessionLoadingTimerRef.current = setInterval(() => {
-					setWaitSeconds(s => s + 1);
-				}, 1_000);
-				sessionLoadingTimerRef.current.unref?.();
-			};
-			if (previous !== null && previous.sessionId !== sessionId) {
-				sessionLoadingTimerRef.current = setTimeout(armLoading, 400);
-			} else {
-				sessionLoadingTimerRef.current = setTimeout(armLoading, 250);
-			}
-			setUnreadSessions(prev => {
-				if (!prev.has(sessionId)) return prev;
-				const next = new Set(prev);
-				next.delete(sessionId);
-				// Opening the session marks its notifications read — tell the
-				// bubble window to dismiss that session's completion/error
-				// bubbles (they persist until read; this is the read 闭环).
-				try {
-					const api = (
-						window as unknown as {
-							electronAPI?: { petActivity?(p: unknown): Promise<unknown> };
-						}
-					).electronAPI;
-					if (companionEnabled() && companionPlacementShowsDesktop(effectiveCompanionPlacement())) {
-						void api?.petActivity?.({ dismissSessions: [sessionId] });
-					}
-				} catch {
-					// pet bridge unavailable — bubbles just stay until dismissed
-				}
-				return next;
-			});
-			// The previous session's pause state must never leak into the new one.
-			setPauseInfo({ sessionId, paused: false, pausedAt: null });
-			// Warm path: a retained store for this session paints immediately
-			// (take() already unregistered it from the side-session pump, so
-			// the active-store routing owns its envelopes again) and the
-			// journal catchup replay reconciles whatever it missed while
-			// parked — resyncRequired escalates through the store's own
-			// onResyncRequired hook into a fresh cold open. A same-session
-			// reopen (restore/resync) skips this: the active store is
-			// replaced by a fresh snapshot there, by design.
-			const retainedHit = retainedStoresRef.current.take(sessionId);
-			if (retainedHit && retainedHit !== previous) {
+			const clearLoading = (): void => {
 				if (sessionLoadingTimerRef.current !== null) {
 					clearTimeout(sessionLoadingTimerRef.current);
 					sessionLoadingTimerRef.current = null;
 				}
-				storeRef.current = retainedHit;
-				setStore(retainedHit);
-				const retainedModel = retainedHit.getSnapshot().state?.model;
-				if (retainedModel?.id) {
-					setPresetModelId(
-						retainedModel.provider ? `${retainedModel.provider}/${retainedModel.id}` : retainedModel.id,
-					);
-				}
-				retainedHit.requestCatchupReplay();
-				return finishOpen(retainedHit);
-			}
-			try {
-				// Live sessions subscribe (streaming); history sessions resume
-				// (snapshot-only, no live stream). Both return the same snapshot
-				// shape, so one store path serves both. Live sessions additionally
-				// carry stream-only visual hydration (running tool calls + owned
-				// subagent progress) so switching back restores the composer
-				// dock / swarm card immediately instead of waiting for a frame.
-				// Consume a hover warm-up when the click follows it closely on
-				// the same socket — the snapshot fetch latency is already paid
-				// (the warm-up is read-only; attach+activation fire below).
-				// A stale or failed warm-up falls through to a fresh fetch: a
-				// snapshot older than the watermark would paint behind the
-				// live journal instead of an edge-triggered event covering it.
-				let initial: SessionInitialSnapshot | null = null;
-				const prefetched = prefetchInitialsRef.current.get(sessionId);
-				if (prefetched) prefetchInitialsRef.current.delete(sessionId);
-				let consumedPrefetch = false;
-				if (prefetched && prefetched.client === client && Date.now() - prefetched.startedAt < 30_000) {
-					try {
-						initial = await prefetched.promise;
-						consumedPrefetch = true;
-					} catch {
-						initial = await fetchSessionInitial(client, sessionId);
-					}
-				} else {
-					initial = await fetchSessionInitial(client, sessionId);
-				}
-				for (const pending of initial.pendingAsks ?? []) upsertPendingAsk({ ...pending, sessionId });
-				const firstPendingMcpAuth = initial.pendingMcpAuth?.[0];
-				if (firstPendingMcpAuth) {
-					setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
-					// Seeded payload only (no note — the live event stamps it,
-					// and a replayed pending grant is not a new ask).
-					mcpAuthRequests.register({ ...firstPendingMcpAuth, sessionId });
-				}
-				// A newer user action (another session opened while this RPC was
-				// in flight) supersedes this result: mounting the stale session's
-				// store would paint the wrong transcript under the new highlight
-				// and leak its model into the composer preselect.
-				if (selectedIdRef.current !== sessionId) {
-					if (sessionLoadingTokenRef.current === openToken) {
-						if (sessionLoadingTimerRef.current !== null) {
-							clearTimeout(sessionLoadingTimerRef.current);
-							sessionLoadingTimerRef.current = null;
-						}
-						setSessionLoading(false);
-						setWaitSeconds(0);
-					}
-					return { status: "superseded" };
-				}
-
+				setSessionLoadingStage("idle");
+			};
+			const buildStoreFromSnapshot = (initial: SessionInitialSnapshot): GuiSessionStore => {
 				const cwd =
 					typeof (initial as { header?: { cwd?: unknown } } | null)?.header?.cwd === "string"
 						? (initial as { header: { cwd: string } }).header.cwd
 						: "";
-				// Preselect the session's current model (live: state.model; history:
-				// the persisted header.model choice) so the composer selector shows
-				// what the session actually uses instead of the welcome default.
 				const header = (initial as { header?: { model?: string; title?: string } } | null)?.header;
 				const state = (
 					initial as {
@@ -5662,13 +5505,7 @@ function AppInner(): ReactNode {
 				const sessionModel =
 					header?.model ?? (state?.model?.id ? `${state.model.provider}/${state.model.id}` : null);
 				if (sessionModel) setPresetModelId(sessionModel);
-				// Park the outgoing store for a warm return (it keeps applying
-				// its envelopes via the side-session registry); a same-session
-				// reopen instead replaces it with this fresh snapshot — that
-				// replace-in-place is the resync semantics restore relies on.
-				if (previous && previous.sessionId === sessionId) previous.dispose();
-				else if (previous) retainedStoresRef.current.retain(previous);
-				const next = new GuiSessionStore(
+				return new GuiSessionStore(
 					sessionId,
 					{
 						entries: (initial?.entries ?? []) as never,
@@ -5695,20 +5532,12 @@ function AppInner(): ReactNode {
 					},
 					cwd,
 					{
-						// A bot conversation keeps its context rewrite unnoticeable,
-						// so its compaction marks are withheld; the workbench keeps
-						// them. Decided from the opened header — the same lane the
-						// sidebar card would report.
 						showsCompactionMarks: () =>
 							showsCompactionMarks(
 								laneOfHeader(
 									(initial as { header?: { kind?: string; owner?: { kind?: string } } } | null)?.header,
 								),
 							),
-						// Who speaks in this session, for the stamps on its notes:
-						// a bot/group lane's owner id + published name (the same
-						// agentRole the lane label reads). Resolved per dispatch
-						// from the live meta map, so a rename lands immediately.
 						notifySender: () => {
 							const role = sessionMetaRef.current.get(sessionId)?.agentRole;
 							if (!role?.ownerId || (role.id !== "bot" && role.id !== "group")) return undefined;
@@ -5717,13 +5546,7 @@ function AppInner(): ReactNode {
 								...(role.name?.trim() ? { memberLabel: role.name.trim() } : {}),
 							};
 						},
-						// M1.4 gap fill: the store detected a journal-seq hole in
-						// the event stream — replay everything after its
-						// watermark through the normal push channel.
 						onGapDetected: async (afterSeq: number) => {
-							// Current client, not the construction-time capture: a
-							// retained store may outlive a reconnect, and its
-							// activation catchup must ride the live socket.
 							const current = rpcRef.current ?? client;
 							const r = await current.request<{
 								ok?: boolean;
@@ -5734,23 +5557,9 @@ function AppInner(): ReactNode {
 							});
 							return { resyncRequired: r?.resyncRequired === true };
 						},
-						// Unrecoverable gap (compaction / guard timeout): the only
-						// honest recovery is the whole-snapshot re-subscribe the
-						// open path already implements.
 						onResyncRequired: () => {
-							// Force path: a resync must really re-open even though
-							// this session is already wanted+open (the pick path
-							// now settles those as no-ops in the scheduler).
 							restoreSessionRef.current(sessionId);
 						},
-						// session_leaf_moved (daemon broadcast after session.branchAt
-						// — 撤回/编辑/重试/branch switch): the active path changed
-						// server-side with no entries appended, so re-fetch the
-						// snapshot and swap the view IN PLACE. The store identity
-						// is preserved (openSession would tear down the chat view's
-						// pinned leaf + jump-back dock); the fresh snapshot's
-						// cursor re-aligns the journal watermark, so catchup
-						// replays landing at seqs ≤ cursor drop as duplicates.
 						onLeafMoved: async () => {
 							try {
 								const res = await client.request<{
@@ -5762,9 +5571,6 @@ function AppInner(): ReactNode {
 										tail?: { hasMore: boolean; beforeId: string | null };
 									};
 								}>("session.resume", { sessionId });
-								// Same wire→view casts the open path applies: the daemon
-								// snapshot carries loose wire shapes the store projects
-								// into its typed view.
 								storeRef.current?.reloadFromSnapshot(
 									{
 										entries: res.snapshot.entries as never,
@@ -5776,52 +5582,193 @@ function AppInner(): ReactNode {
 									{ allowStaleCursor: true },
 								);
 							} catch {
-								// History session gone / daemon restarting / older
-								// daemon without the broadcast: the reconnect path
-								// re-opens the session; nothing to do here.
+								// History session gone / daemon restarting / older daemon
 							}
 						},
 					},
 				);
+			};
+			// Shared open tail for warm paths (retained store or LRU snapshot
+			// cache) and cold path: settle deferred resolutions, swap view,
+			// clear loading synchronously (zero rAF), and refresh pause status.
+			const finishOpen = (openedStore: GuiSessionStore): SessionOpenOutcome => {
+				const deferredResolutions = deferredResolutionsRef.current.get(sessionId);
+				if (deferredResolutions) {
+					for (const requestId of deferredResolutions.approvals) openedStore.dismissApproval(requestId);
+					if (deferredResolutions.asks.size > 0) {
+						const settled = deferredResolutions.asks;
+						setPendingAsks(current => current.filter(item => !settled.has(item.requestId)));
+					}
+					deferredResolutionsRef.current.delete(sessionId);
+				}
+				if (mode === "pick") viewSwapRef.current("chat");
+				if (sessionLoadingTokenRef.current === openToken) {
+					clearLoading();
+				}
+				void client
+					.request<{ paused: boolean; pausedAt: number | null }>("session.pauseStatus", { sessionId })
+					.then(st => {
+						if (!st) return;
+						setPauseInfo({
+							sessionId,
+							paused: st.paused === true,
+							pausedAt: st.pausedAt ?? null,
+						});
+						setSessionMeta(prev => {
+							const row = prev.get(sessionId);
+							if (!row) return prev;
+							const next = new Map(prev);
+							next.set(sessionId, { ...row, paused: st.paused === true });
+							return next;
+						});
+					})
+					.catch(() => {
+						// older daemon without pause RPC — header button stays hidden
+					});
+				return { status: "opened" };
+			};
+			if (sessionLoadingTimerRef.current !== null) {
+				clearTimeout(sessionLoadingTimerRef.current);
+				sessionLoadingTimerRef.current = null;
+			}
+			sessionLoadingTokenRef.current += 1;
+			openToken = sessionLoadingTokenRef.current;
+			setUnreadSessions(prev => {
+				if (!prev.has(sessionId)) return prev;
+				const next = new Set(prev);
+				next.delete(sessionId);
+				try {
+					const api = (
+						window as unknown as {
+							electronAPI?: { petActivity?(p: unknown): Promise<unknown> };
+						}
+					).electronAPI;
+					if (companionEnabled() && companionPlacementShowsDesktop(effectiveCompanionPlacement())) {
+						void api?.petActivity?.({ dismissSessions: [sessionId] });
+					}
+				} catch {
+					// pet bridge unavailable — bubbles just stay until dismissed
+				}
+				return next;
+			});
+			// The previous session's pause state must never leak into the new one.
+			setPauseInfo({ sessionId, paused: false, pausedAt: null });
+			// Warm path 1: a retained live store paints immediately (0ms, zero
+			// loading chrome) and reconciles via journal catchup replay.
+			const retainedHit = retainedStoresRef.current.take(sessionId);
+			if (retainedHit && retainedHit !== previous) {
+				clearLoading();
+				storeRef.current = retainedHit;
+				setStore(retainedHit);
+				const retainedModel = retainedHit.getSnapshot().state?.model;
+				if (retainedModel?.id) {
+					setPresetModelId(
+						retainedModel.provider ? `${retainedModel.provider}/${retainedModel.id}` : retainedModel.id,
+					);
+				}
+				retainedHit.requestCatchupReplay();
+				return finishOpen(retainedHit);
+			}
+			// Warm path 2: LRU snapshot cache hit (max 12 recent sessions) renders
+			// immediately (0ms, zero loading state) and silently refreshes via
+			// stale-while-revalidate in the background.
+			const cachedSnapshot =
+				mode === "pick" && previous?.sessionId !== sessionId ? snapshotCacheRef.current.get(sessionId) : undefined;
+			if (cachedSnapshot) {
+				clearLoading();
+				if (previous) retainedStoresRef.current.retain(previous);
+				const cachedStore = buildStoreFromSnapshot(cachedSnapshot);
+				cachedStore.carryOptimisticFrom(previous);
+				storeRef.current = cachedStore;
+				setStore(cachedStore);
+				// Stale-while-revalidate in the background without blocking or showing loading chrome.
+				void fetchSessionInitial(client, sessionId)
+					.then(fresh => {
+						snapshotCacheRef.current.set(sessionId, fresh);
+						for (const pending of fresh.pendingAsks ?? []) upsertPendingAsk({ ...pending, sessionId });
+						const firstPendingMcpAuth = fresh.pendingMcpAuth?.[0];
+						if (firstPendingMcpAuth) {
+							setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
+							mcpAuthRequests.register({ ...firstPendingMcpAuth, sessionId });
+						}
+						if (storeRef.current === cachedStore && selectedIdRef.current === sessionId) {
+							cachedStore.reloadFromSnapshot(
+								{
+									entries: (fresh?.entries ?? []) as never,
+									state: fresh?.state as never,
+									cursor: fresh?.cursor ?? 0,
+									roundDurations: (fresh as { roundDurations?: [number, number][] } | null)?.roundDurations,
+									tail: (
+										fresh as {
+											tail?: { hasMore: boolean; beforeId: string | null };
+										} | null
+									)?.tail,
+								},
+								{ allowStaleCursor: true },
+							);
+						}
+					})
+					.catch(() => {
+						// Background SWR failure keeps the cached snapshot intact.
+					});
+				return finishOpen(cachedStore);
+			}
+			// Cold path: 0–200ms shows ONLY the razor-thin 2px top progress
+			// hairline (zero skeleton flash on fast local loads); only if the
+			// fetch exceeds 200ms do we escalate to the in-flow conversation skeleton.
+			setSessionLoadingStage("hairline");
+			sessionLoadingTimerRef.current = setTimeout(() => {
+				sessionLoadingTimerRef.current = null;
+				if (sessionLoadingTokenRef.current !== openToken) return;
+				setSessionLoadingStage("skeleton");
+			}, 200);
+			(sessionLoadingTimerRef.current as { unref?: () => void }).unref?.();
+			try {
+				let initial: SessionInitialSnapshot | null = null;
+				const prefetched = prefetchInitialsRef.current.get(sessionId);
+				if (prefetched) prefetchInitialsRef.current.delete(sessionId);
+				let consumedPrefetch = false;
+				if (prefetched && prefetched.client === client && Date.now() - prefetched.startedAt < 30_000) {
+					try {
+						initial = await prefetched.promise;
+						consumedPrefetch = true;
+					} catch {
+						initial = await fetchSessionInitial(client, sessionId);
+					}
+				} else {
+					initial = await fetchSessionInitial(client, sessionId);
+				}
+				snapshotCacheRef.current.set(sessionId, initial);
+				for (const pending of initial.pendingAsks ?? []) upsertPendingAsk({ ...pending, sessionId });
+				const firstPendingMcpAuth = initial.pendingMcpAuth?.[0];
+				if (firstPendingMcpAuth) {
+					setPendingMcpAuth({ ...firstPendingMcpAuth, sessionId, state: "pending" });
+					mcpAuthRequests.register({ ...firstPendingMcpAuth, sessionId });
+				}
+				if (selectedIdRef.current !== sessionId) {
+					if (sessionLoadingTokenRef.current === openToken) {
+						clearLoading();
+					}
+					return { status: "superseded" };
+				}
+				if (previous && previous.sessionId === sessionId) previous.dispose();
+				else if (previous) retainedStoresRef.current.retain(previous);
+				const next = buildStoreFromSnapshot(initial);
 				next.carryOptimisticFrom(storeRef.current);
 				storeRef.current = next;
 				setStore(next);
-				// A consumed prefetch snapshot can be up to 30s behind the
-				// journal (a turn may have run and settled while hovering);
-				// replay the delta past its watermark instead of painting
-				// the stale snapshot until the next live event. Also fire the
-				// (now pure-read) resume so the server replays recent card
-				// settlements this connection may have missed; its snapshot
-				// response is not needed here. Activation happens lazily on
-				// first send/subscribe.
 				if (consumedPrefetch) {
 					next.requestCatchupReplay();
 					void client.request("session.resume", { sessionId }).catch(() => {});
 				}
 				return finishOpen(next);
 			} catch (err) {
-				if (sessionLoadingTimerRef.current !== null) {
-					clearTimeout(sessionLoadingTimerRef.current);
-					sessionLoadingTimerRef.current = null;
-				}
-				setSessionLoading(false);
-				setWaitSeconds(0);
+				clearLoading();
 				if (isConnectionNotReadyError(err)) {
-					// The socket is up but not accepting requests yet (the shell
-					// reconnected to a daemon that is still rebuilding). That is no
-					// verdict on the session: keep the selection and the idle
-					// transcript on screen and let the open scheduler retry,
-					// instead of dropping the user onto the welcome page.
 					console.error("[open] deferred", err);
 					return { status: "transient", error: err };
 				}
-				// A verdict on the session: return to the welcome page so its row
-				// stays clickable instead of erroring on every attempt.
 				abandonSession(sessionId, err);
-				// The failing session may have been deleted while the tree was
-				// stale — refresh so its row disappears instead of erroring on
-				// every click (the 5s poll would catch it eventually; this is
-				// immediate).
 				void refreshSessions(client);
 				console.error("[open] failed", err);
 				return { status: "failed", error: err };
@@ -5874,8 +5821,7 @@ function AppInner(): ReactNode {
 					clearTimeout(sessionLoadingTimerRef.current);
 					sessionLoadingTimerRef.current = null;
 				}
-				setSessionLoading(false);
-				setWaitSeconds(0);
+				setSessionLoadingStage("idle");
 			}
 			// Session switch sound (page flip) — only when another session was open.
 			if (storeRef.current && storeRef.current.sessionId !== sessionId) sfxFor("switch");
@@ -5884,6 +5830,90 @@ function AppInner(): ReactNode {
 		[scheduler],
 	);
 	openSessionRef.current = openSession;
+
+	// Side-question "查看" bridge: scroll & briefly highlight the originating
+	// turn in the main transcript when `musepi:jump-to-turn` fires.
+	useEffect(() => {
+		let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+		let retryTimer: ReturnType<typeof setTimeout> | null = null;
+		let highlightedEl: HTMLElement | null = null;
+
+		const clearHighlight = (): void => {
+			if (highlightTimer !== null) {
+				clearTimeout(highlightTimer);
+				highlightTimer = null;
+			}
+			if (highlightedEl) {
+				highlightedEl.classList.remove("gui-turn-jump-highlight");
+				highlightedEl = null;
+			}
+		};
+
+		const locateAndHighlight = (turnId?: string, quoteText?: string): boolean => {
+			const root = document.querySelector<HTMLElement>(".gui-transcript");
+			if (!root) return false;
+			let target: HTMLElement | null = null;
+			if (turnId?.trim()) {
+				const escaped =
+					typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(turnId) : turnId;
+				target =
+					root.querySelector<HTMLElement>(`[data-entry-id="${escaped}"]`) ??
+					root.querySelector<HTMLElement>(`[data-turn-id="${escaped}"]`);
+			}
+			if (!target && quoteText?.trim()) {
+				const needle = quoteText.trim().slice(0, 80);
+				const candidates = root.querySelectorAll<HTMLElement>(".tr-entry, .tr-row");
+				for (const node of candidates) {
+					if ((node.textContent ?? "").includes(needle)) {
+						target = node;
+						break;
+					}
+				}
+			}
+			if (!target) return false;
+			clearHighlight();
+			const reducedMotion =
+				document.documentElement.classList.contains("gui-motion-off") ||
+				(typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+			target.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });
+			target.classList.add("gui-turn-jump-highlight");
+			highlightedEl = target;
+			highlightTimer = setTimeout(clearHighlight, 1600);
+			return true;
+		};
+
+		const onJumpToTurn = (event: Event): void => {
+			const detail = (event as CustomEvent<{ sessionId?: string; turnId?: string; quoteText?: string }>).detail;
+			if (!detail) return;
+			if (retryTimer !== null) {
+				clearTimeout(retryTimer);
+				retryTimer = null;
+			}
+			const { sessionId, turnId, quoteText } = detail;
+			if (sessionId && sessionId !== selectedIdRef.current) {
+				void openSessionRef.current(sessionId).then(() => {
+					retryTimer = setTimeout(() => {
+						retryTimer = null;
+						locateAndHighlight(turnId, quoteText);
+					}, 120);
+				});
+				return;
+			}
+			if (!locateAndHighlight(turnId, quoteText)) {
+				retryTimer = setTimeout(() => {
+					retryTimer = null;
+					locateAndHighlight(turnId, quoteText);
+				}, 120);
+			}
+		};
+
+		window.addEventListener("musepi:jump-to-turn", onJumpToTurn);
+		return () => {
+			window.removeEventListener("musepi:jump-to-turn", onJumpToTurn);
+			if (retryTimer !== null) clearTimeout(retryTimer);
+			clearHighlight();
+		};
+	}, []);
 	// ── Reconnect restore ─────────────────────────────────────────────────
 	// A drop keeps the session selected (adoptIdleState leaves the idle
 	// transcript up), so this brings back exactly what was on screen. The
@@ -6850,6 +6880,7 @@ function AppInner(): ReactNode {
 		(sessionId: string): void => {
 			const client = rpcRef.current;
 			if (!client) return;
+			snapshotCacheRef.current.delete(sessionId);
 			// Re-open after the reload: the current session must really reload
 			// (restore path — the pick path now no-ops an already-open session);
 			// another session keeps the pick semantics (select + open).
@@ -6882,6 +6913,100 @@ function AppInner(): ReactNode {
 				});
 		},
 		[openSession, refreshSessions, scheduler],
+	);
+
+	/** Fork a session from the sidebar Fork > submenu (current folder or new Git worktree). */
+	const forkSession = useCallback(
+		async (sessionId: string, mode: "current" | "worktree"): Promise<void> => {
+			const client = rpcRef.current;
+			if (!client) return;
+			const dedupeKey = `session:fork:${sessionId}`;
+			if (mode === "worktree") {
+				const cwd = sessionMetaRef.current.get(sessionId)?.cwd ?? "";
+				// Multi-folder pre-flight guard: refuse before creating any worktree
+				// if the session or its managed workspace spans multiple folders.
+				const [liveDirs, projects] = await Promise.all([
+					listSessionDirectories(client, sessionId).catch(() => null),
+					listProjects(client).catch(() => []),
+				]);
+				const matchedProject = cwd ? projects.find(project => directoriesEqual(project.root, cwd)) : undefined;
+				const isMultiFolder =
+					(Array.isArray(liveDirs) && liveDirs.length > 1) ||
+					(matchedProject !== undefined && matchedProject.additionalDirs.length > 0);
+				if (isMultiFolder) {
+					pushActionToast({
+						kind: "error",
+						title: t("sessions.forkFailedTitle"),
+						message: t("sessions.forkWorktreeMultiFolder"),
+						dedupeKey,
+					});
+					return;
+				}
+			}
+			try {
+				const result = await client.request<{
+					sessionId?: string;
+					parentId?: string;
+					cwd?: string;
+					errorCode?: string;
+					error?: string;
+				}>("session.fork", {
+					sessionId,
+					...(mode === "worktree" ? { worktree: true } : {}),
+				});
+				if (result?.errorCode === "multi-folder") {
+					pushActionToast({
+						kind: "error",
+						title: t("sessions.forkFailedTitle"),
+						message: t("sessions.forkWorktreeMultiFolder"),
+						dedupeKey,
+					});
+					return;
+				}
+				if (result?.errorCode === "not-git" || (result?.error && /not a git repositor/i.test(result.error))) {
+					pushActionToast({
+						kind: "error",
+						title: t("sessions.forkFailedTitle"),
+						message: t("sessions.forkWorktreeNotGit"),
+						dedupeKey,
+					});
+					return;
+				}
+				if (result?.error || !result?.sessionId) {
+					pushActionToast({
+						kind: "error",
+						title: t("sessions.forkFailedTitle"),
+						message: result?.error || t("sessions.forkFailed"),
+						dedupeKey,
+					});
+					return;
+				}
+				if (mode === "worktree") {
+					window.dispatchEvent(new CustomEvent("musepi-gui-projects-changed"));
+				}
+				await refreshSessions(client);
+				await openSession(result.sessionId);
+				pushActionToast({
+					kind: "success",
+					message: mode === "worktree" ? t("sessions.forkWorktreeSucceeded") : t("sessions.forkSucceeded"),
+					dedupeKey,
+				});
+			} catch (err) {
+				const msg = err instanceof Error ? err.message : String(err);
+				const message = /WORKTREE_FORK_MULTI_FOLDER|multi-folder/i.test(msg)
+					? t("sessions.forkWorktreeMultiFolder")
+					: /not a git repositor/i.test(msg)
+						? t("sessions.forkWorktreeNotGit")
+						: t("sessions.forkFailed");
+				pushActionToast({
+					kind: "error",
+					title: t("sessions.forkFailedTitle"),
+					message,
+					dedupeKey,
+				});
+			}
+		},
+		[openSession, refreshSessions],
 	);
 
 	const decideApproval = useCallback(
@@ -7053,6 +7178,7 @@ function AppInner(): ReactNode {
 					if (!ok) return false;
 				}
 				await client.request("session.delete", { sessionId });
+				snapshotCacheRef.current.delete(sessionId);
 				// Drop the deleted session's frozen round totals + unviewed marks.
 				clearRoundDurations(sessionId);
 				clearUnviewedCompletions(sessionId);
@@ -9151,8 +9277,8 @@ function AppInner(): ReactNode {
 								reminders,
 								onSelectReminder: id => void openSession(id),
 								onMarkAllRead: markAllRead,
-								sessionLoading,
-								waitSeconds,
+								sessionLoading: sessionLoadingStage === "skeleton",
+								sessionLoadingStage,
 								asks: activeAsks,
 								onAskAnswer: answerAsk,
 								mcpAuth: activeMcpAuth,
@@ -9591,6 +9717,7 @@ function AppInner(): ReactNode {
 								onOpenConnect={() => setConnectOpen(true)}
 								onRenameSession={renameSession}
 								onReloadSession={reloadSession}
+								onForkSession={forkSession}
 								onQuickReply={quickReply}
 								onOpenSearch={openPalette}
 								onOpenMiniChat={openMiniChatFor}
@@ -9944,8 +10071,8 @@ function AppInner(): ReactNode {
 													sessionTitle: activeSessionLabel,
 													sessionInfoOpen: sessionInfo.open,
 													onToggleSessionInfo: sessionInfo.toggle,
-													sessionLoading,
-													waitSeconds,
+													sessionLoading: sessionLoadingStage === "skeleton",
+													sessionLoadingStage,
 													asks: activeAsks,
 													onAskAnswer: answerAsk,
 													mcpAuth: activeMcpAuth,

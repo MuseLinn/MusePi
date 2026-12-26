@@ -9559,4 +9559,16 @@ export const settings = {
 	"settings.searchAgentActionTabsOff": "Disable session tabs",
 	"settings.searchAgentActionAccent": "Accent: {accent}",
 	"settings.searchAgentSectionHint": "Jump to {section}",
+	// ── Wave-15 Settings Left-Sidebar Consolidation ──
+	"settings.navGroupBasic": "Basics & Appearance",
+	"settings.navGroupConversation": "Chat & Models",
+	"settings.navGroupWorkspace": "Workspace & Capabilities",
+	"settings.navGroupSystem": "Account & System",
+	"settings.navMoreAdvanced": "More advanced",
+	"settings.navAiTrigger": "AI settings assistant",
+	"settings.navAiShort": "AI",
+	"settings.navAiQuickHint": "Describe a change or pick a quick action",
+	"settings.navAiQuickDark": "Dark theme",
+	"settings.navAiQuickFont": "Larger font",
+	"settings.navAiQuickVoice": "Enable read-aloud",
 } as const satisfies Record<SettingsKey, string>;

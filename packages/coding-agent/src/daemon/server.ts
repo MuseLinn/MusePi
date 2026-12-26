@@ -5956,6 +5956,187 @@ export class DaemonServer {
 				});
 				return { replyText };
 			}
+			case "session.fork": {
+				// Whole-session fork (sidebar Fork > submenu): copies the parent
+				// session's settled transcript into a new session file, either in
+				// the current working directory or inside a freshly created linked
+				// Git worktree (`worktree: true`). Refuses multi-folder workspaces
+				// and non-Git folders cleanly before touching the filesystem.
+				const p = (params ?? {}) as {
+					sessionId?: unknown;
+					cwd?: unknown;
+					worktree?: unknown;
+					branch?: unknown;
+				};
+				const sessionId = typeof p.sessionId === "string" ? p.sessionId.trim() : "";
+				if (!sessionId) throw new Error("sessionId required");
+				if (this.#forkInFlight.has(sessionId)) {
+					throw new Error("SESSION_FORK_IN_PROGRESS: another fork of this session is still being written; retry");
+				}
+				this.#forkInFlight.add(sessionId);
+				try {
+					const live = this.#host.get(sessionId);
+					const turnInFlight =
+						live !== undefined && (live.agentSession.isStreaming || live.activeToolCalls.size > 0);
+					if (live) {
+						const mgr = (
+							live.agentSession as unknown as {
+								sessionManager?: { flush?(): Promise<unknown> };
+							}
+						)?.sessionManager;
+						await mgr?.flush?.();
+					}
+					const { resolveResumableSession } = await import("../session/session-listing");
+					const match = await resolveResumableSession(sessionId, this.#host.cwd());
+					if (!match) throw new Error(`Unknown session: ${sessionId}`);
+					const file = match.session.path;
+					const lines = (await fs.promises.readFile(file, "utf8")).split("\n");
+					let headerIdx = -1;
+					let header: Record<string, unknown> = {};
+					for (let i = 0; i < Math.min(lines.length, 8); i++) {
+						const line = lines[i];
+						if (!line?.trim()) continue;
+						try {
+							const rec = JSON.parse(line) as { type?: unknown; id?: unknown };
+							if (rec.type === "session" && typeof rec.id === "string") {
+								headerIdx = i;
+								header = rec as Record<string, unknown>;
+								break;
+							}
+						} catch {
+							// malformed early line — skip
+						}
+					}
+					if (headerIdx < 0) throw new Error(`Unreadable session file: ${file}`);
+					if (isBotHeader(header)) {
+						return {
+							errorCode: "bot-session",
+							error: "A bot has one continuous conversation; it cannot be forked.",
+						};
+					}
+					const sourceCwd =
+						typeof header.cwd === "string" && header.cwd.trim()
+							? path.resolve(header.cwd)
+							: match.session.cwd
+								? path.resolve(match.session.cwd)
+								: path.resolve(this.#host.cwd());
+					let targetCwd = typeof p.cwd === "string" && p.cwd.trim() ? path.resolve(p.cwd) : sourceCwd;
+					let worktreeResult: { path: string; branch: string; repoRoot: string; reused: boolean } | undefined;
+
+					if (p.worktree === true) {
+						// Multi-folder guard: check live session directories, session
+						// header additionalDirs, and managed workspace additionalDirs.
+						const distinctRoots = new Set<string>();
+						const addRoot = (dir: string | undefined): void => {
+							if (!dir?.trim()) return;
+							const resolved = path.resolve(dir);
+							distinctRoots.add(process.platform === "win32" ? resolved.toLowerCase() : resolved);
+						};
+						addRoot(sourceCwd);
+						if (Array.isArray(header.additionalDirs)) {
+							for (const dir of header.additionalDirs) {
+								if (typeof dir === "string") addRoot(dir);
+							}
+						}
+						try {
+							const wsSvc = this.#services.get<WorkspaceService>("workspaces");
+							const liveDirs = await wsSvc.listSessionDirectories({ sessionId }).catch(() => null);
+							if (Array.isArray(liveDirs?.directories)) {
+								for (const entry of liveDirs.directories) {
+									if (typeof entry?.path === "string") addRoot(entry.path);
+								}
+							}
+							const listed = await wsSvc.listWorkspaces().catch(() => null);
+							if (Array.isArray(listed?.workspaces)) {
+								const sourceKey = process.platform === "win32" ? sourceCwd.toLowerCase() : sourceCwd;
+								const matchedWorkspace = listed.workspaces.find(w => {
+									const rootKey =
+										process.platform === "win32" ? path.resolve(w.root).toLowerCase() : path.resolve(w.root);
+									return rootKey === sourceKey;
+								});
+								if (matchedWorkspace && matchedWorkspace.additionalDirs.length > 0) {
+									for (const dir of matchedWorkspace.additionalDirs) addRoot(dir);
+								}
+							}
+						} catch {
+							// workspace registry unavailable — keep header/source check
+						}
+						if (distinctRoots.size > 1) {
+							return {
+								errorCode: "multi-folder",
+								error: "Forking into a new Git worktree is only supported for single-folder Git workspaces.",
+							};
+						}
+						try {
+							worktreeResult = await createSessionWorktree({
+								cwd: sourceCwd,
+								...(typeof p.branch === "string" && p.branch.trim() ? { branch: p.branch } : {}),
+							});
+							targetCwd = worktreeResult.path;
+						} catch (err) {
+							const message = err instanceof Error ? err.message : String(err);
+							const notGit = /not a git repositor/i.test(message);
+							return {
+								errorCode: notGit ? "not-git" : "worktree-failed",
+								error: message,
+							};
+						}
+					}
+
+					const titleSlot = lines.slice(0, headerIdx).join("\n");
+					let keep = lines.length - 1;
+					if (turnInFlight) {
+						let turnStart = headerIdx;
+						for (let i = headerIdx + 1; i < lines.length; i++) {
+							const line = lines[i];
+							if (!line?.trim()) continue;
+							try {
+								const rec = JSON.parse(line) as { type?: string; message?: { role?: string } };
+								if (rec.type === "message" && rec.message?.role === "user") turnStart = i;
+							} catch {
+								// malformed line — keep scanning
+							}
+						}
+						keep = turnStart;
+					}
+
+					const newId = randomUUID();
+					const timestamp = new Date().toISOString();
+					const newHeader: Record<string, unknown> = {
+						...header,
+						id: newId,
+						timestamp,
+						cwd: targetCwd,
+						parentSession: typeof header.id === "string" ? header.id : sessionId,
+					};
+					if (targetCwd !== sourceCwd) {
+						delete newHeader.additionalDirs;
+					}
+					let targetDir = path.dirname(file);
+					if (targetCwd !== sourceCwd) {
+						const { peekDefaultSessionDir } = await import("../session/session-paths");
+						const sessionsRoot = path.dirname(path.dirname(file));
+						targetDir = peekDefaultSessionDir(targetCwd, sessionsRoot);
+						await fs.promises.mkdir(targetDir, { recursive: true });
+					}
+					const newFile = path.join(targetDir, `${timestamp.replace(/[:.]/g, "-")}_${newId}.jsonl`);
+					const body = lines
+						.slice(headerIdx + 1, keep + 1)
+						.filter(l => l?.trim())
+						.join("\n");
+					const head = titleSlot ? `${titleSlot}\n` : "";
+					await fs.promises.writeFile(newFile, `${head}${JSON.stringify(newHeader)}\n${body}${body ? "\n" : ""}`);
+					this.#host.invalidateHistoryCache();
+					return {
+						sessionId: newId,
+						parentId: typeof header.id === "string" ? header.id : sessionId,
+						cwd: targetCwd,
+						...(worktreeResult ? { worktree: worktreeResult } : {}),
+					};
+				} finally {
+					this.#forkInFlight.delete(sessionId);
+				}
+			}
 			case "session.forkAt": {
 				// Non-destructive fork (GUI 分叉): copy the parent session's
 				// transcript truncated at the target message into a new

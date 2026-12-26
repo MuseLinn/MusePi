@@ -1,11 +1,14 @@
 import { GuiSelect, type SelectOption } from "@musepi/client-ui-primitives";
 import type { LucideIcon } from "lucide-react";
 import {
+	AlertCircle,
 	AudioLines,
+	BarChart3,
 	Bell,
 	Check,
 	ChevronLeft,
 	ChevronRight,
+	Cpu,
 	Database,
 	Info,
 	Languages,
@@ -14,7 +17,9 @@ import {
 	Monitor,
 	Palette,
 	Pencil,
+	RefreshCw,
 	Search,
+	Server,
 	ShieldCheck,
 	Sparkles,
 	Square,
@@ -73,8 +78,10 @@ import {
 	type ThemePreference,
 	useAccentPreference,
 } from "../../lib/theme.js";
+import { formatCompactCount } from "../../lib/usage-insights";
 import { VoicePanel } from "../panels/VoicePanel";
 import { LocalRuntimePanel } from "./LocalRuntimePanel";
+import { MobileModelsUsagePanel, useMobileModelsSummary } from "./MobileModelsUsagePanel";
 import { MOBILE_ONBOARDING_OPEN_EVENT, MobileOnboarding } from "./MobileOnboarding";
 import { MuseBrandMark } from "./MuseBrandMark";
 import { pressableProps } from "./Pressable";
@@ -84,6 +91,9 @@ import "../../styles/mobile-settings-split.css";
 
 export type SettingsHeroVariant =
 	| "appearance"
+	| "providers"
+	| "role-models"
+	| "usage"
 	| "local-linux"
 	| "computers"
 	| "notifications"
@@ -107,6 +117,18 @@ function SettingsHeroCard({
 		appearance: {
 			title: "shell.settingsHeroAppearanceTitle",
 			desc: "shell.settingsHeroAppearanceDesc",
+		},
+		providers: {
+			title: "shell.settingsHeroProvidersTitle",
+			desc: "shell.settingsHeroProvidersDesc",
+		},
+		"role-models": {
+			title: "shell.settingsHeroRoleModelsTitle",
+			desc: "shell.settingsHeroRoleModelsDesc",
+		},
+		usage: {
+			title: "shell.settingsHeroUsageTitle",
+			desc: "shell.settingsHeroUsageDesc",
 		},
 		"local-linux": {
 			title: "shell.settingsHeroLocalTitle",
@@ -148,6 +170,34 @@ function SettingsHeroCard({
 						<span className="ms-hero-glass-card ms-hero-glass-card--front">
 							<Palette size={17} />
 						</span>
+					</div>
+				)}
+				{variant === "providers" && (
+					<div className="ms-hero-providers-stage">
+						<span className="ms-hero-provider-ring" />
+						<span className="ms-hero-provider-core">
+							<Server size={18} />
+						</span>
+						<span className="ms-hero-live-dot" />
+					</div>
+				)}
+				{variant === "role-models" && (
+					<div className="ms-hero-roles-stage">
+						<span className="ms-hero-orbit-track">
+							<span className="ms-hero-orbit-node" />
+						</span>
+						<span className="ms-hero-role-core">
+							<Cpu size={18} />
+						</span>
+					</div>
+				)}
+				{variant === "usage" && (
+					<div className="ms-hero-usage-stage">
+						<span className="ms-hero-usage-glow" />
+						<span className="ms-hero-usage-bar ms-hero-usage-bar--1" />
+						<span className="ms-hero-usage-bar ms-hero-usage-bar--2" />
+						<span className="ms-hero-usage-bar ms-hero-usage-bar--3" />
+						<span className="ms-hero-usage-bar ms-hero-usage-bar--4" />
 					</div>
 				)}
 				{variant === "local-linux" && (
@@ -428,6 +478,9 @@ export type SettingsDestinationId =
 	| "appearance"
 	| "notifications"
 	| "voice"
+	| "providers"
+	| "role-models"
+	| "usage"
 	| "local-linux"
 	| "computers"
 	| "storage"
@@ -520,6 +573,26 @@ export function parseDeterministicSettingsIntent(rawQuery: string): Deterministi
 		return { kind: "navigate", target: "notifications" };
 	}
 
+	// Models & Usage sections
+	if (
+		/\b(provider|providers|api ?key|base ?url|catalog|refresh catalog|endpoint)\b/.test(query) ||
+		/(服务商|供应商|密钥|更新模型库|自定义端点|接口地址)/.test(query)
+	) {
+		return { kind: "navigate", target: "providers" };
+	}
+	if (
+		/\b(default model|role model|role models|smol|slow|thinking effort|reasoning effort)\b/.test(query) ||
+		/(默认模型|角色模型|轻量模型|规划模型|思考强度|推理强度)/.test(query)
+	) {
+		return { kind: "navigate", target: "role-models" };
+	}
+	if (
+		/\b(usage|quota|tokens|cache hit|cost|billing|stats|statistics)\b/.test(query) ||
+		/(使用统计|用量|配额|额度|费用|缓存命中|消耗)/.test(query)
+	) {
+		return { kind: "navigate", target: "usage" };
+	}
+
 	// Section navigation
 	if (/\b(voice|speech|tts|stt|dictation|speak|audio)\b/.test(query) || /(语音|播报|朗读|听写|音色)/.test(query)) {
 		return { kind: "navigate", target: "voice" };
@@ -600,6 +673,43 @@ const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 		],
 	},
 	{
+		id: "providers",
+		categoryKey: "shell.settingsCatModelsUsage",
+		labelKey: "shell.modelsUsage.providersTitle",
+		icon: Server,
+		tile: "providers",
+		bilingualKeywords: [
+			"Providers",
+			"服务商管理",
+			"Models & Usage 模型与用量",
+			"api key secret base url custom endpoint oauth anthropic openai google deepseek openrouter refresh catalog 服务商 供应商 密钥 接口 更新模型库",
+		],
+	},
+	{
+		id: "role-models",
+		categoryKey: "shell.settingsCatModelsUsage",
+		labelKey: "shell.modelsUsage.roleModelsTitle",
+		icon: Cpu,
+		tile: "role-models",
+		bilingualKeywords: [
+			"Default & Role Models",
+			"默认与角色模型",
+			"default model smol slow fast planning thinking effort reasoning provider/id 默认模型 角色模型 轻量模型 规划模型 思考强度 切换模型",
+		],
+	},
+	{
+		id: "usage",
+		categoryKey: "shell.settingsCatModelsUsage",
+		labelKey: "shell.modelsUsage.usageTitle",
+		icon: BarChart3,
+		tile: "usage",
+		bilingualKeywords: [
+			"Usage & Quota",
+			"使用统计",
+			"tokens cache hit cost subscription quota 7d 30d all stats 用量 统计 额度 配额 费用 缓存命中",
+		],
+	},
+	{
 		id: "local-linux",
 		categoryKey: "shell.settingsCatWorkbenchConnections",
 		labelKey: "settings.localLinux.navTitle",
@@ -668,6 +778,30 @@ interface QuickSuggestionItem {
 
 const QUICK_SUGGESTIONS: readonly QuickSuggestionItem[] = [
 	{
+		id: "role-models",
+		labelKey: "shell.settingsSuggestDefaultModel",
+		subtitleKey: "shell.settingsCatModelsUsage",
+		target: "role-models",
+		icon: Cpu,
+		tile: "role-models",
+	},
+	{
+		id: "providers",
+		labelKey: "shell.settingsSuggestProviders",
+		subtitleKey: "shell.settingsCatModelsUsage",
+		target: "providers",
+		icon: Server,
+		tile: "providers",
+	},
+	{
+		id: "usage",
+		labelKey: "shell.settingsSuggestUsage",
+		subtitleKey: "shell.settingsCatModelsUsage",
+		target: "usage",
+		icon: BarChart3,
+		tile: "usage",
+	},
+	{
 		id: "display-mode",
 		labelKey: "shell.settingsSuggestDisplayMode",
 		subtitleKey: "shell.settingsAppearanceLanguage",
@@ -676,36 +810,12 @@ const QUICK_SUGGESTIONS: readonly QuickSuggestionItem[] = [
 		tile: "theme",
 	},
 	{
-		id: "font-size",
-		labelKey: "shell.settingsSuggestFontSize",
-		subtitleKey: "shell.settingsAppearanceLanguage",
-		target: "appearance",
-		icon: Type,
-		tile: "font",
-	},
-	{
-		id: "language",
-		labelKey: "shell.settingsSuggestLanguage",
-		subtitleKey: "shell.settingsAppearanceLanguage",
-		target: "appearance",
-		icon: Languages,
-		tile: "language",
-	},
-	{
 		id: "local-linux",
 		labelKey: "shell.settingsSuggestLocalLinux",
 		subtitleKey: "shell.settingsCatWorkbenchConnections",
 		target: "local-linux",
 		icon: Terminal,
 		tile: "local-linux",
-	},
-	{
-		id: "voice",
-		labelKey: "shell.settingsSuggestVoice",
-		subtitleKey: "shell.settingsCatAppExperience",
-		target: "voice",
-		icon: AudioLines,
-		tile: "voice",
 	},
 	{
 		id: "storage",
@@ -881,7 +991,7 @@ function SettingLabel({
 }
 
 /** A settings sub-page / right-pane destination id. */
-type SettingsPage = "local-linux" | "voice" | "storage" | "about" | "search";
+type SettingsPage = "providers" | "role-models" | "usage" | "local-linux" | "voice" | "storage" | "about" | "search";
 
 const SETTINGS_SPLIT_MIN_WIDTH_PX = 720;
 
@@ -1961,6 +2071,9 @@ function SettingsDetailPane({
 	client,
 	currentLink,
 	localRuntimeLabel,
+	providersBadge,
+	defaultModelBadge,
+	usageBadge,
 	voiceEngine,
 	cacheLabel,
 	version,
@@ -1970,11 +2083,17 @@ function SettingsDetailPane({
 	onOpenGuide,
 	onNavigateFromSearch,
 	onSetRequireAuth,
+	onOpenLocalLinux,
+	onOpenComputers,
+	onModelsDataChanged,
 }: {
 	activePage: SettingsPage;
 	client?: SessionClient | null;
 	currentLink: string;
 	localRuntimeLabel: string;
+	providersBadge: string;
+	defaultModelBadge: string;
+	usageBadge: string;
 	voiceEngine: string;
 	cacheLabel: string;
 	version: string;
@@ -1984,25 +2103,40 @@ function SettingsDetailPane({
 	onOpenGuide(): void;
 	onNavigateFromSearch(target: SettingsDestinationId): void;
 	onSetRequireAuth(enabled: boolean): void;
+	onOpenLocalLinux(): void;
+	onOpenComputers(): void;
+	onModelsDataChanged(): void;
 }): ReactNode {
 	const title =
 		activePage === "search"
 			? t("shell.settingsSearchTitle")
-			: activePage === "voice"
-				? t("shell.settingsVoiceIo")
-				: activePage === "storage"
-					? t("settings.mobile.storage")
-					: activePage === "about"
-						? t("settings.mobile.about")
-						: t("settings.localLinux.title");
+			: activePage === "providers"
+				? t("shell.modelsUsage.providersTitle")
+				: activePage === "role-models"
+					? t("shell.modelsUsage.roleModelsTitle")
+					: activePage === "usage"
+						? t("shell.modelsUsage.usageTitle")
+						: activePage === "voice"
+							? t("shell.settingsVoiceIo")
+							: activePage === "storage"
+								? t("settings.mobile.storage")
+								: activePage === "about"
+									? t("settings.mobile.about")
+									: t("settings.localLinux.title");
 	const heroBadge =
-		activePage === "voice"
-			? voiceEngine
-			: activePage === "storage"
-				? cacheLabel
-				: activePage === "about"
-					? version || undefined
-					: localRuntimeLabel;
+		activePage === "providers"
+			? providersBadge
+			: activePage === "role-models"
+				? defaultModelBadge
+				: activePage === "usage"
+					? usageBadge
+					: activePage === "voice"
+						? voiceEngine
+						: activePage === "storage"
+							? cacheLabel
+							: activePage === "about"
+								? version || undefined
+								: localRuntimeLabel;
 
 	return (
 		<aside className="ms-settings-detail" aria-label={title} data-detail-page={activePage}>
@@ -2019,6 +2153,14 @@ function SettingsDetailPane({
 							onQueryChange={onSearchQueryChange}
 							onNavigate={onNavigateFromSearch}
 							onSetRequireAuth={onSetRequireAuth}
+						/>
+					) : activePage === "providers" || activePage === "role-models" || activePage === "usage" ? (
+						<MobileModelsUsagePanel
+							section={activePage}
+							client={client}
+							onOpenLocalLinux={onOpenLocalLinux}
+							onOpenComputers={onOpenComputers}
+							onDataChanged={onModelsDataChanged}
 						/>
 					) : activePage === "voice" ? (
 						<div className="sh-settings-subpage ms-settings-detail-subpage">
@@ -2092,7 +2234,21 @@ export function MobileSettings({
 	const cacheLabel = useCacheFootprintLabel();
 	const version = useAppVersion();
 	const localRuntimeLabel = useLocalRuntimeRowLabel();
+	const modelsSummary = useMobileModelsSummary(client);
 	const isWide = useIsWideSettingsViewport();
+	const providersBadge = !modelsSummary.connected
+		? t("shell.modelsUsage.offlineBadge")
+		: modelsSummary.configuredProviders !== null
+			? t("shell.modelsUsage.configuredCount", { count: modelsSummary.configuredProviders })
+			: undefined;
+	const defaultModelBadge = !modelsSummary.connected
+		? t("shell.modelsUsage.offlineBadge")
+		: modelsSummary.defaultModel || t("shell.modelsUsage.autoLabel");
+	const usageBadge = !modelsSummary.connected
+		? t("shell.modelsUsage.offlineBadge")
+		: modelsSummary.usageTokens30d !== null
+			? formatCompactCount(modelsSummary.usageTokens30d)
+			: undefined;
 	const connectHandler = client && onSwitchTo ? onSwitchTo : onConnectHost;
 	const guardedConnectHandler = useCallback(
 		(link: string, name: string): void => {
@@ -2122,13 +2278,31 @@ export function MobileSettings({
 		writeRequireAuthPref(next);
 	}, []);
 
+	const openLocalLinux = useCallback((): void => {
+		setPage("local-linux");
+	}, []);
+
+	const openComputers = useCallback((): void => {
+		if (!isWide) setPage(null);
+		const sectionEl = document.getElementById("mobile-settings-computers");
+		sectionEl?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+	}, [isWide]);
+
 	const navigateFromSearch = useCallback(
 		(target: SettingsDestinationId): void => {
 			if (target === "guide") {
 				setOnboardingOpen(true);
 				return;
 			}
-			if (target === "local-linux" || target === "voice" || target === "storage" || target === "about") {
+			if (
+				target === "providers" ||
+				target === "role-models" ||
+				target === "usage" ||
+				target === "local-linux" ||
+				target === "voice" ||
+				target === "storage" ||
+				target === "about"
+			) {
 				setPage(target);
 				return;
 			}
@@ -2147,6 +2321,28 @@ export function MobileSettings({
 	);
 
 	if (!isWide) {
+		if (page === "providers" || page === "role-models" || page === "usage") {
+			const subTitle =
+				page === "providers"
+					? t("shell.modelsUsage.providersTitle")
+					: page === "role-models"
+						? t("shell.modelsUsage.roleModelsTitle")
+						: t("shell.modelsUsage.usageTitle");
+			const subBadge =
+				page === "providers" ? providersBadge : page === "role-models" ? defaultModelBadge : usageBadge;
+			return (
+				<SettingsSubPage title={subTitle} onBack={() => setPage(null)}>
+					<SettingsHeroCard variant={page} badge={subBadge} />
+					<MobileModelsUsagePanel
+						section={page}
+						client={client}
+						onOpenLocalLinux={openLocalLinux}
+						onOpenComputers={openComputers}
+						onDataChanged={() => void modelsSummary.reloadSummary()}
+					/>
+				</SettingsSubPage>
+			);
+		}
 		if (page === "search") {
 			return (
 				<>
@@ -2291,11 +2487,81 @@ export function MobileSettings({
 					</div>
 				</div>
 
-				{/* Wave-15 slot: a dedicated "模型与用量" (`models-usage`) category for
-				 * `models.*` / `providers.*` / `usage.*` daemon RPCs inserts cleanly right
-				 * here between `app-experience` and `workbench-connections`. */}
+				{/* Category 2: Models & Usage (Providers, Default & Role Models, Usage & Quota + 1-tap catalog refresh). */}
+				<div className="ms-settings-category" data-settings-category="models-usage">
+					<div className="ms-settings-category-head">
+						<div className="ms-settings-category-label">{t("shell.settingsCatModelsUsage")}</div>
+						<button
+							type="button"
+							className="ms-category-sync-btn"
+							data-models-catalog-sync="true"
+							data-sync-state={modelsSummary.refreshState}
+							disabled={!modelsSummary.connected || modelsSummary.refreshState === "loading"}
+							onClick={() => void modelsSummary.refreshCatalog()}
+							{...pressableProps()}
+						>
+							{modelsSummary.refreshState === "success" ? (
+								<Check size={12} aria-hidden="true" />
+							) : modelsSummary.refreshState === "error" ? (
+								<AlertCircle size={12} aria-hidden="true" />
+							) : (
+								<RefreshCw
+									size={12}
+									className={modelsSummary.refreshState === "loading" ? "lr-spin" : ""}
+									aria-hidden="true"
+								/>
+							)}
+							<span>
+								{modelsSummary.refreshState === "loading"
+									? t("shell.modelsUsage.refreshingCatalog")
+									: modelsSummary.refreshState === "success"
+										? t("shell.modelsUsage.catalogRefreshed")
+										: modelsSummary.refreshState === "error"
+											? t("shell.modelsUsage.catalogRefreshFailed")
+											: t("shell.modelsUsage.refreshCatalog")}
+							</span>
+						</button>
+					</div>
+					<div className="ms-settings-category-card">
+						<section
+							className="sh-mobile-settings-section"
+							data-tile="models-usage"
+							aria-label={t("shell.settingsCatModelsUsage")}
+						>
+							<div className="sh-setting-group">
+								<SettingsNavRow
+									icon={Server}
+									tile="providers"
+									label={t("shell.modelsUsage.providersTitle")}
+									hint={t("shell.modelsUsage.providersHint")}
+									value={providersBadge}
+									active={isWide && activeDetailPage === "providers"}
+									onOpen={() => setPage("providers")}
+								/>
+								<SettingsNavRow
+									icon={Cpu}
+									tile="role-models"
+									label={t("shell.modelsUsage.roleModelsTitle")}
+									hint={t("shell.modelsUsage.roleModelsHint")}
+									value={defaultModelBadge}
+									active={isWide && activeDetailPage === "role-models"}
+									onOpen={() => setPage("role-models")}
+								/>
+								<SettingsNavRow
+									icon={BarChart3}
+									tile="usage"
+									label={t("shell.modelsUsage.usageTitle")}
+									hint={t("shell.modelsUsage.usageHint")}
+									value={usageBadge}
+									active={isWide && activeDetailPage === "usage"}
+									onOpen={() => setPage("usage")}
+								/>
+							</div>
+						</section>
+					</div>
+				</div>
 
-				{/* Category 2: Workbench & Connections (Code Workbench + Computers & Security). */}
+				{/* Category 3: Workbench & Connections (Code Workbench + Computers & Security). */}
 				<div className="ms-settings-category" data-settings-category="workbench-connections">
 					<div className="ms-settings-category-label">{t("shell.settingsCatWorkbenchConnections")}</div>
 					<div className="ms-settings-category-card">
@@ -2414,6 +2680,9 @@ export function MobileSettings({
 						client={client}
 						currentLink={currentLink}
 						localRuntimeLabel={localRuntimeLabel}
+						providersBadge={providersBadge ?? ""}
+						defaultModelBadge={defaultModelBadge ?? ""}
+						usageBadge={usageBadge ?? ""}
 						voiceEngine={voiceEngine}
 						cacheLabel={cacheLabel}
 						version={version}
@@ -2423,6 +2692,9 @@ export function MobileSettings({
 						onOpenGuide={openGuide}
 						onNavigateFromSearch={navigateFromSearch}
 						onSetRequireAuth={handleSetRequireAuth}
+						onOpenLocalLinux={openLocalLinux}
+						onOpenComputers={openComputers}
+						onModelsDataChanged={() => void modelsSummary.reloadSummary()}
 					/>
 				</>
 			)}

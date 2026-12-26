@@ -538,7 +538,7 @@ export function ChatView({
 	onSelectReminder,
 	onMarkAllRead,
 	sessionLoading,
-	waitSeconds,
+	sessionLoadingStage,
 	asks = [],
 	onAskAnswer,
 	mcpAuth,
@@ -680,11 +680,12 @@ export function ChatView({
 	reminders?: readonly ReminderRow[];
 	onSelectReminder?(sessionId: string): void;
 	onMarkAllRead?(): void;
-	/** History-session cold open in flight: show the skeleton overlay
-	 *  over the transcript until the store lands. */
+	/** Legacy boolean cold-open indicator; prefer `sessionLoadingStage`. */
 	sessionLoading?: boolean;
-	/** Seconds the open has been waiting, for the skeleton's elapsed readout. */
-	waitSeconds?: number;
+	/** Two-stage session loading transition: `"hairline"` (0–200ms razor-thin
+	 *  top progress bar only) → `"skeleton"` (>200ms in-flow conversation
+	 *  skeleton inside the transcript area, zero frosted curtain). */
+	sessionLoadingStage?: "idle" | "hairline" | "skeleton";
 	/** Pending ask questions (TUI ask parity), oldest first. The daemon can
 	 *  park several at once; the dock shows every one that belongs to this
 	 *  session, and each card answers its own request via onAskAnswer
@@ -7018,521 +7019,572 @@ export function ChatView({
 														/>
 													</div>
 												)}
-												{/* History-session cold-open skeleton (React-Bits style):
-												 * the daemon reactivates the session on demand — cover
-												 * the (stale) previous transcript while the RPC runs. */}
-												{sessionLoading === true && (
-													<div
-														className="gui-session-loading"
-														role="status"
-														aria-label={t("settings.loadingSession")}
-													>
-														<div className="gui-loading-skeleton" aria-hidden>
-															<span className="gui-loading-bar" />
-															<span className="gui-loading-bar" style={{ width: "82%" }} />
-															<span className="gui-loading-bar" style={{ width: "58%" }} />
-														</div>
-														<div className="gui-loading-note">
-															<span className="gui-loading-orb" aria-hidden />
-															{t("settings.loadingSession")}
-															{/* Elapsed, once the wait is long enough to notice. A frozen
-														    skeleton reads as "it broke"; a live number reads as
-														    "it is working". */}
-															{(waitSeconds ?? 0) >= 2 ? (
-																<span className="gui-loading-elapsed">
-																	{t("settings.waitingSWithSeconds", { seconds: String(waitSeconds) })}
-																</span>
-															) : null}
-														</div>
-													</div>
-												)}
-												{viewMode === "canvas" ? (
-													<TurnMapCanvas
-														entries={overviewEntries}
-														loading={snap?.historyLoading === true && overviewEntries.length === 0}
-														hasMore={store?.hasMore ?? false}
-														loadingOlder={snap?.historyLoading === true}
-														historyBlocked={store?.historyBlocked ?? false}
-														onLoadOlder={onLoadOlderStable}
-														roundDurations={snap?.roundDurations}
-														leafId={currentLeafKey === "root" ? "" : effectiveLeaf}
-														pathIds={onPathIds}
-														onJumpToEntry={handleCanvasJumpToEntry}
-														onSwitchToBranch={readOnly ? undefined : handleCanvasSwitchToBranch}
-														onBranchTo={readOnly ? undefined : handleCanvasBranchTo}
-														onForkAt={readOnly ? undefined : handleCanvasForkAt}
-														composerInset={composerInset}
-													/>
-												) : (
-													<>
-														<div
-															ref={transcriptScrollerRef}
-															className={`gui-transcript min-h-0 min-w-0 h-full overflow-y-auto px-5 py-4${sessionLoading === true ? "" : " gui-transcript--fadein"}`}
-															data-top-scroll="false"
-															data-bottom-scroll="false"
-															onContextMenu={e => {
-																if (e.shiftKey) return;
-																const target = e.target as HTMLElement | null;
-																if (target?.closest("a, input, textarea, [contenteditable], button"))
-																	return;
-																e.preventDefault();
-																const sel = window.getSelection();
-																const selText =
-																	sel && sel.rangeCount > 0 && e.currentTarget.contains(sel.anchorNode)
-																		? sel.toString().trim()
-																		: "";
-																setTranscriptMenu({ x: e.clientX, y: e.clientY, selection: selText });
-															}}
-														>
-															<CodeHighlightProvider highlight={chatHighlight}>
-																<Transcript
-																	key={store?.sessionId ?? ""}
-																	entries={visibleEntries}
-																	structureRev={snap?.structureRev}
-																	sessionKey={store?.sessionId ?? ""}
-																	registerComposerInsetReader={registerComposerInsetReader}
-																	/* The branch bar lists siblings that are OFF the
-																	 * active path, so it needs the full tree while the
-																	 * transcript renders the path. */
-																	branchEntries={snap?.entries ?? []}
-																	/* No stream ghost: the view folds the assistant message into
-																	 * entries at message_start, so the entry row IS the live
-																	 * stream renderer (immutable upserts re-render it). */
-																	stream={null}
-																	streamDone={true}
-																	/* A brand-new bot's first screen: one line
-																	 * saying what it is for, saved as its identity
-																	 * note. Absent for every other lane and once
-																	 * the conversation has anything in it. */
-																	emptySlot={
-																		agentRole.id === "bot" && sessionBotId ? (
-																			<>
-																				{openingHint ? (
-																					<div
-																						className="gui-bot-opening-hint"
-																						data-bot-opening-hint=""
-																					>
-																						{openingHint}
-																					</div>
-																				) : null}
-																				<BotIntro
-																					rpc={rpc}
-																					bot={{
-																						botId: sessionBotId,
-																						name:
-																							sessionBot?.name ??
-																							agentRole.name ??
-																							t("general.agentRoleBot"),
-																						avatar: sessionBot?.avatar,
-																						color: sessionBot?.color,
-																					}}
-																					hasMessages={hasSpokenBotMessages}
-																				/>
-																			</>
-																		) : undefined
-																	}
-																	jumpRequest={jumpRequest}
-																	activeTools={snap?.activeTools ?? new Map()}
-																	working={snap?.working ?? false}
-																	roundDurations={snap?.roundDurations}
-																	thinkingLevel={resolvedThinkingLevel ?? undefined}
-																	host={host}
-																	/* A posted `@Name` opens that bot. Only where a
-																	 * roster exists: a workbench session has no other
-																	 * bots to reach, so its mentions stay inert. */
-																	onOpenBot={canMentionBots ? openMentionedBot : undefined}
-																	renderTranscriptNode={renderTranscriptNode}
-																	renderMcpApp={renderMcpApp}
-																	onOpenCompaction={openCompaction}
-																	openCompactionEntryId={openCompactionEntryId}
-																	/* Codex 编辑预览 parity: the lightbox edit button
-																	 * opens the composer's sketch board with the image
-																	 * as its base layer (event channel — the board
-																	 * state lives inside the Composer). */
-																	onEditImage={src => {
-																		window.dispatchEvent(
-																			new CustomEvent("musepi-gui-sketch-open", {
-																				detail: { dataUrl: src },
-																			}),
-																		);
-																	}}
-																	onOpenImage={openImageInSidePanel}
-																	/* Chat settings: user message
-																	 * markdown/plain + long-message collapse. */
-																	userPlain={(() => {
-																		try {
-																			return (
-																				localStorage.getItem("musepi-gui-chat-usermsg") === "plain"
-																			);
-																		} catch {
-																			return false;
-																		}
-																	})()}
-																	collapseLongUserMessages={(() => {
-																		try {
-																			return (
-																				localStorage.getItem("musepi-gui-chat-collapseuser") !== "0"
-																			);
-																		} catch {
-																			return true;
-																		}
-																	})()}
-																	defaultRoundFoldExpanded={defaultRoundFoldExpanded}
-																	toolCallSummary={toolCallSummary}
-																	stickyUserPrompt={stickyUserPrompt}
-																	/* TUI display-settings parity: the daemon
-																	 * settings drive the transcript (unflagged
-																	 * from tuiOnly 2026-08-12). */
-																	smoothStreaming={
-																		displaySettings["display.smoothStreaming"] !== false
-																	}
-																	hideToolActivity={
-																		displaySettings["display.hideToolActivity"] === true
-																	}
-																	/* The bot lane reads its OWN switch: its
-																	 * default is the opposite of the workbench's,
-																	 * so one key cannot answer for both. Unset
-																	 * keeps the lane's own hidden default. */
-																	hideBotToolActivity={
-																		displaySettings["display.hideToolActivity.bot"] === undefined
-																			? undefined
-																			: displaySettings["display.hideToolActivity.bot"] === true
-																	}
-																	/* The lane comes from the daemon's listing row
-																	 * (`agentRole`, read by `useAgentIdentity`): a bot
-																	 * session hides its own tool activity. */
-																	lane={toolLaneOf(agentRole)}
-																	botChat={toolLaneOf(agentRole) === "bot"}
-																	directRoom={roomIsDirect}
-																	serverReactions={
-																		toolLaneOf(agentRole) === "bot" ? serverReactions : undefined
-																	}
-																	onToggleReaction={
-																		toolLaneOf(agentRole) === "bot" ? handleToggleReaction : undefined
-																	}
-																	messageLayout={messageLayout}
-																	messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
-																	showThinking={showThinking}
-																	showTokenUsage={displaySettings["display.showTokenUsage"] === true}
-																	collapseCompacted={
-																		displaySettings["display.collapseCompacted"] === true
-																	}
-																	liveActivityRows={
-																		// The setting is a NAMED choice ('all' | '3' | '5' | '7' | '10'), so a
-																		// bare 0 can never be mistaken for 'show nothing'.
-																		activityRowsToNumber(displaySettings["display.liveActivityRows"])
-																	}
-																	taskCardStyle={
-																		displaySettings["display.taskCardStyle"] === "classic"
-																			? "classic"
-																			: "swarm"
-																	}
-																	colorBlind={displaySettings.colorBlindMode === true}
-																	onQuote={
-																		roomIsDirect
-																			? quoteFromDm
-																			: (text, messageId) => appendQuote(text, messageId)
-																	}
-																	onJumpToMessage={entryId => requestJump({ entryId })}
-																	/* 撤回: move the leaf; the prompt is backfilled only
-																	 * into an EMPTY composer (TUI /tree parity — typed
-																	 * drafts are never clobbered by a tree move). */
-																	onRevert={
-																		readOnly
-																			? undefined
-																			: (id, text) => void rewindFromUserMessage(id, text)
-																	}
-																	/* 编辑并重发 (TUI navigateTree 选用户消息 parity):
-																	 * branchAt 到该消息(leaf 落父节点,旧尾部成为
-																	 * sibling branch)+ 原文回填 composer——发送即在
-																	 * 该位置重答。后果与撤回相同(唯一的区别是草稿
-																	 * 里已经填好原文),所以问同一句。 */
-																	onEdit={
-																		readOnly
-																			? undefined
-																			: (id, text) =>
-																					void withdrawSettled(text, () =>
-																						jumpBackToMessage(id, text, { replace: true }),
-																					)
-																	}
-																	onFork={
-																		readOnly
-																			? undefined
-																			: (id, text, includeTarget) =>
-																					void forkFromMessage(id, text, includeTarget)
-																	}
-																	onLoadOlder={onLoadOlderStable}
-																	loadingOlder={loadingOlder}
-																	historyBlocked={store.historyBlocked}
-																	anchorCtlRef={anchorCtlRef}
-																	onRetry={
-																		readOnly
-																			? undefined
-																			: (id, _text) => void regenerateFromAssistant(id)
-																	}
-																	onSpeak={(text, id) => {
-																		// TTS read-aloud via the daemon's local Kokoro worker;
-																		// 行级播放状态(朗读中 → 该行按钮高亮,点击停止)。
-																		if (stopSpeakRef.current) {
-																			stopSpeakRef.current();
-																			setSpeakingId(null);
-																			return;
-																		}
-																		// Manual read-aloud takes over the shared audio graph.
-																		autoSpeakerRef.current?.stop();
-																		autoSpeakerRef.current = null;
-																		autoSpeakerKeyRef.current = null;
-																		const entryId = id ?? null;
-																		stopSpeakRef.current = speak(
-																			text,
-																			rpc,
-																			{
-																				rate:
-																					typeof displaySettings["tts.rate"] === "number"
-																						? (displaySettings["tts.rate"] as number)
-																						: undefined,
-																			},
-																			activity => {
-																				if (activity.phase === "speaking") setSpeakingId(entryId);
-																				else if (
-																					activity.phase === "done" ||
-																					activity.phase === "stopped"
-																				) {
-																					stopSpeakRef.current = null;
-																					setSpeakingId(prev => (prev === entryId ? null : prev));
-																				} else if (activity.phase === "error") {
-																					stopSpeakRef.current = null;
-																					setSpeakingId(prev => (prev === entryId ? null : prev));
-																					dispatchNotification("error", {
-																						lastMessage: activity.message,
-																					});
-																				}
-																			},
-																		);
-																		setSpeakingId(entryId);
-																	}}
-																	speakingId={speakingId}
-																	onStopSpeak={() => {
-																		stopSpeakRef.current?.();
-																		stopSpeakRef.current = null;
-																		setSpeakingId(null);
-																	}}
-																	onSaveImage={text => setSaveImageText(text)}
-																	/* One identity per conversation, not one per
-																	 * row: the agent's orb lives in the centered
-																	 * island above the transcript and the user's
-																	 * picture is the rail's account button. Empty
-																	 * gutters let every row reclaim the 64px orb /
-																	 * 28px user column (`.tr-gutter:empty`,
-																	 * gui-chat.css) so the text gets the full
-																	 * width. */
-																	userGutter=""
-																	agentGutter=""
-																	/* The tail presence's mark: the same 28px orb the
-																	 * island carries, so the conversation keeps ONE
-																	 * identity while the work row stands where the reply
-																	 * will land. */
-																	tailAvatar={
-																		showAvatars ? (
-																			<AgentAvatar
-																				state={orb}
-																				pinnedMood={sessionBot?.defaultMood}
-																				size={28}
-																				signals={agentSignals}
-																				seed={sessionFace?.seed ?? store.sessionId}
-																				preset={sessionFace?.preset}
-																				style={sessionFace?.style}
-																				tint={sessionBot?.color}
-																				ink={sessionFace?.faceColor}
-																				material={sessionFace?.material}
-																				photoSrc={sessionPhoto}
-																			/>
-																		) : undefined
-																	}
-																	/* A room line's face: the same avatar the lane
-																	 * draws for that bot — its configured look when
-																	 * the roster knows it, seeded on its id otherwise
-																	 * (the capsule's botFace path, #W229). The
-																	 * transcript has none of its own, so the host
-																	 * supplies it — and only a shared timeline asks,
-																	 * because only there must several voices be told
-																	 * apart within one column. The speaker's name
-																	 * wears the same tint (configured color, else
-																	 * the name hash the capsule falls back to). */
-																	roomAvatar={
-																		roomId && showAvatars
-																			? botId => {
-																					const bot = dmBots[botId];
-																					const face = botFace(
-																						{ id: botId, avatar: bot?.avatar },
-																						AVATAR_PRESETS.map(preset => preset.id),
-																					);
-																					return (
-																						<AgentAvatar
-																							state="listening"
-																							size={20}
-																							preset={face.preset}
-																							seed={face.seed}
-																							style={face.style}
-																							tint={bot?.color}
-																							ink={face.faceColor}
-																							material={face.material}
-																						/>
-																					);
-																				}
-																			: undefined
-																	}
-																	roomSpeakerTint={
-																		roomId && showAvatars
-																			? (botId, name) =>
-																					dmBots[botId]?.color ??
-																					tintFromText(name.trim() ? name : botId)
-																			: undefined
-																	}
-																	tailBadge={tailBadgeNode}
-																	tailDetail={tailDetailNode}
-																	onOpenTrace={setTurnTrace}
-																	approvals={snap?.approvals.length ?? 0}
-																	paused={snap?.state?.paused === true}
-																	/* Layer-1 branch topology: multi-child messages render a
-																	 * switchable branch bar; off-path entries collapse. */
-																	branchInfo={{
-																		childCount: new Map(
-																			[...branchChildren.entries()].map(([pid, kids]) => [
-																				pid,
-																				kids.length,
-																			]),
-																		),
-																		activePathIds,
-																		onSwitchBranch: switchBranch,
-																	}}
+												{(() => {
+													const effectiveLoadingStage =
+														sessionLoadingStage ?? (sessionLoading === true ? "skeleton" : "idle");
+													return (
+														<>
+															{(effectiveLoadingStage === "hairline" ||
+																effectiveLoadingStage === "skeleton") && (
+																<div
+																	className="gui-session-hairline"
+																	role="progressbar"
+																	aria-label={t("sessions.loadingConversation")}
+																	aria-busy="true"
 																/>
-															</CodeHighlightProvider>
-															{/* Tail spacer. The composer floats over this
-															 * scroller, so without a reserved band the last
-															 * row would sit under it. INSIDE the scroller on
-															 * purpose: only scroll content counts toward
-															 * scrollHeight — parked below the scroller (its
-															 * old spot) it never entered the pin math and the
-															 * last row hid under the composer. The height is a
-															 * CSS variable the composer's ResizeObserver writes
-															 * (see the --chat-composer-inset effect), so a
-															 * growing textarea or a queue row resizes the
-															 * footer without re-rendering the list. The band is
-															 * exactly the floating stack's height, because every
-															 * dock (approvals, asks, jump-back, session-tree nav)
-															 * is a child of the wrap. While the session works
-															 * the growth allowance is off: the working strip and
-															 * the live-end fade sit in the gap, so a composer
-															 * grown into it (a queued message, the working strip)
-															 * left the last line under the glass. The ask card
-															 * above the composer is absolutely anchored (not part
-															 * of the wrap), so its published clearance is added
-															 * on top. A DM room has no composer (#W229): its band
-															 * is just the bottom close capsule's height plus any
-															 * floating-panel clearance, so the last line rests
-															 * right above the capsule. */}
-															<div
-																className="gui-chat-tail-spacer flex-shrink-0"
-																ref={registerComposerInsetReader}
-																style={{
-																	height: roomIsDirect
-																		? "calc(56px + var(--chat-floating-panel-clearance, 0px))"
-																		: `calc(${
-																				(snap?.working ?? false)
-																					? `max(var(--chat-composer-tail-inset, ${FLOATING_COMPOSER_DEFAULT_TAIL_INSET_PX}px), calc(var(--chat-composer-inset, 0px) + ${FLOATING_COMPOSER_GAP_PX}px))`
-																					: `var(--chat-composer-tail-inset, ${FLOATING_COMPOSER_DEFAULT_TAIL_INSET_PX}px)`
-																			} + var(--chat-floating-panel-clearance, 0px))`,
-																}}
-																aria-hidden="true"
-															/>
-														</div>
-														{/* DM room bottom close capsule (#W236): fixed to the wrap's
-														 * bottom edge (absolute overlay on the relative wrap), so it
-														 * sits at the viewport bottom at any scroll depth or content
-														 * height; same close logic as the island hover button. The
-														 * tail spacer above still reserves its height in flow. */}
-														{roomIsDirect ? <DmCloseCapsule onClose={closeDmRoom} /> : null}
-														{/* Jump-to-bottom: the shared client-core Transcript owns the
-														 * canonical .tr-back-bottom (M1.10 follow re-arm).
-														 * The old desktop-local JumpToBottomButton was a DUPLICATE of
-														 * it (user: 滚动到底部的按钮有俩) and has been removed. */}
-														{/* Message-tree navigation now lives in the chat head row
-														 * (left of the session-info toggle), so it no longer
-														 * overlays the transcript's first row. */}
-														{/* In-message text selection actions:
-														 * quote a snippet (not the whole message), quote it with a comment,
-														 * ask about it, or copy it. */}
-														<SelectionToolbar
-															containerRef={transcriptRef}
-															onQuote={(text, _pdf, _office, comment, source) => {
-																appendQuote(text, source?.messageId, comment, source?.anchor);
-																// A selection quote in a DM room rides the same
-																// exit-to-the-viewer-lane path as a row quote.
-																if (roomIsDirect) leaveDmForQuote();
-															}}
-															onAsk={(text, x, y) => {
-																if (btwSessionId) {
-																	openBtwFloating(btwSessionId, undefined, { text });
-																} else {
-																	window.dispatchEvent(
-																		new CustomEvent("musepi-gui-ask", { detail: { text, x, y } }),
-																	);
-																}
-															}}
-															onCopy={text => void navigator.clipboard.writeText(text)}
-														/>
-														{/* Idle recap (TUI `※ recap:` status-line parity): the daemon
-														 * generates it after recap.idleSeconds of quiet; a rounded
-														 * floating card above the composer edge, foldable to one
-														 * line (click to expand/collapse), cleared by the next
-														 * wire activity or the dismiss button. */}
-														{snap?.recap && (
-															<div
-																className={`gui-recap-row gui-liquid-glass${recapExpanded ? " gui-recap-row--expanded" : ""}`}
-																title={recapExpanded ? t("tools.collapse") : t("tools.expand")}
-																role="button"
-																onClick={() => setRecapExpanded(v => !v)}
-															>
-																<span className="gui-recap-prefix">※</span>
-																<span className="gui-recap-text">{snap.recap.text}</span>
-																<span className="gui-recap-time">{relTime(snap.recap.at)}</span>
-																<Icon
-																	name="arrow-down-s"
-																	className={`gui-recap-chevron${recapExpanded ? " gui-recap-chevron--open" : ""}`}
-																/>
-																<button
-																	type="button"
-																	className="gui-recap-dismiss"
-																	title={t("settings.dismiss")}
-																	aria-label={t("settings.dismiss")}
-																	onClick={e => {
-																		e.stopPropagation();
-																		store?.dismissRecap();
-																	}}
+															)}
+															{effectiveLoadingStage === "skeleton" ? (
+																<div
+																	className="gui-session-skeleton"
+																	role="status"
+																	aria-label={t("sessions.loadingConversation")}
 																>
-																	<Icon name="close" className="h-3 w-3" />
-																</button>
-															</div>
-														)}
-														{/* Progressive-blur edge bands: THREE sibling backdrop
-														 * One bounded blur layer per edge graded by an eased
-														 * multi-stop mask on the parent band: matches the soft
-														 * progressive dissolve while cutting compositor blur
-														 * passes from 6 to 2. The end band is still the
-														 * composer-inset reader. */}
-														<div aria-hidden="true" className="gui-chat-fade gui-chat-fade--top">
-															<span className="gui-chat-fade-layer" />
-														</div>
-														<div
-															ref={registerComposerInsetReader}
-															aria-hidden="true"
-															className="gui-chat-fade gui-chat-fade--end"
-														>
-															<span className="gui-chat-fade-layer" />
-														</div>
-													</>
-												)}
+																	<div className="gui-session-skeleton-inner" aria-hidden="true">
+																		<div className="gui-skel-row gui-skel-row--user">
+																			<span className="gui-skel-pill" style={{ width: "44%" }} />
+																		</div>
+																		<div className="gui-skel-row gui-skel-row--assistant">
+																			<span className="gui-skel-line" style={{ width: "86%" }} />
+																			<span className="gui-skel-line" style={{ width: "72%" }} />
+																			<span className="gui-skel-line" style={{ width: "54%" }} />
+																		</div>
+																		<div className="gui-skel-row gui-skel-row--user">
+																			<span className="gui-skel-pill" style={{ width: "36%" }} />
+																		</div>
+																		<div className="gui-skel-row gui-skel-row--assistant">
+																			<span className="gui-skel-line" style={{ width: "78%" }} />
+																			<span className="gui-skel-line" style={{ width: "61%" }} />
+																		</div>
+																	</div>
+																</div>
+															) : viewMode === "canvas" ? (
+																<TurnMapCanvas
+																	entries={overviewEntries}
+																	loading={
+																		snap?.historyLoading === true && overviewEntries.length === 0
+																	}
+																	hasMore={store?.hasMore ?? false}
+																	loadingOlder={snap?.historyLoading === true}
+																	historyBlocked={store?.historyBlocked ?? false}
+																	onLoadOlder={onLoadOlderStable}
+																	roundDurations={snap?.roundDurations}
+																	leafId={currentLeafKey === "root" ? "" : effectiveLeaf}
+																	pathIds={onPathIds}
+																	onJumpToEntry={handleCanvasJumpToEntry}
+																	onSwitchToBranch={readOnly ? undefined : handleCanvasSwitchToBranch}
+																	onBranchTo={readOnly ? undefined : handleCanvasBranchTo}
+																	onForkAt={readOnly ? undefined : handleCanvasForkAt}
+																	composerInset={composerInset}
+																/>
+															) : (
+																<>
+																	<div
+																		ref={transcriptScrollerRef}
+																		className={`gui-transcript min-h-0 min-w-0 h-full overflow-y-auto px-5 py-4${effectiveLoadingStage === "idle" ? " gui-transcript--fadein" : ""}`}
+																		data-top-scroll="false"
+																		data-bottom-scroll="false"
+																		onContextMenu={e => {
+																			if (e.shiftKey) return;
+																			const target = e.target as HTMLElement | null;
+																			if (
+																				target?.closest(
+																					"a, input, textarea, [contenteditable], button",
+																				)
+																			)
+																				return;
+																			e.preventDefault();
+																			const sel = window.getSelection();
+																			const selText =
+																				sel &&
+																				sel.rangeCount > 0 &&
+																				e.currentTarget.contains(sel.anchorNode)
+																					? sel.toString().trim()
+																					: "";
+																			setTranscriptMenu({
+																				x: e.clientX,
+																				y: e.clientY,
+																				selection: selText,
+																			});
+																		}}
+																	>
+																		<CodeHighlightProvider highlight={chatHighlight}>
+																			<Transcript
+																				key={store?.sessionId ?? ""}
+																				entries={visibleEntries}
+																				structureRev={snap?.structureRev}
+																				sessionKey={store?.sessionId ?? ""}
+																				registerComposerInsetReader={registerComposerInsetReader}
+																				/* The branch bar lists siblings that are OFF the
+																				 * active path, so it needs the full tree while the
+																				 * transcript renders the path. */
+																				branchEntries={snap?.entries ?? []}
+																				/* No stream ghost: the view folds the assistant message into
+																				 * entries at message_start, so the entry row IS the live
+																				 * stream renderer (immutable upserts re-render it). */
+																				stream={null}
+																				streamDone={true}
+																				/* A brand-new bot's first screen: one line
+																				 * saying what it is for, saved as its identity
+																				 * note. Absent for every other lane and once
+																				 * the conversation has anything in it. */
+																				emptySlot={
+																					agentRole.id === "bot" && sessionBotId ? (
+																						<>
+																							{openingHint ? (
+																								<div
+																									className="gui-bot-opening-hint"
+																									data-bot-opening-hint=""
+																								>
+																									{openingHint}
+																								</div>
+																							) : null}
+																							<BotIntro
+																								rpc={rpc}
+																								bot={{
+																									botId: sessionBotId,
+																									name:
+																										sessionBot?.name ??
+																										agentRole.name ??
+																										t("general.agentRoleBot"),
+																									avatar: sessionBot?.avatar,
+																									color: sessionBot?.color,
+																								}}
+																								hasMessages={hasSpokenBotMessages}
+																							/>
+																						</>
+																					) : undefined
+																				}
+																				jumpRequest={jumpRequest}
+																				activeTools={snap?.activeTools ?? new Map()}
+																				working={snap?.working ?? false}
+																				roundDurations={snap?.roundDurations}
+																				thinkingLevel={resolvedThinkingLevel ?? undefined}
+																				host={host}
+																				/* A posted `@Name` opens that bot. Only where a
+																				 * roster exists: a workbench session has no other
+																				 * bots to reach, so its mentions stay inert. */
+																				onOpenBot={canMentionBots ? openMentionedBot : undefined}
+																				renderTranscriptNode={renderTranscriptNode}
+																				renderMcpApp={renderMcpApp}
+																				onOpenCompaction={openCompaction}
+																				openCompactionEntryId={openCompactionEntryId}
+																				/* Codex 编辑预览 parity: the lightbox edit button
+																				 * opens the composer's sketch board with the image
+																				 * as its base layer (event channel — the board
+																				 * state lives inside the Composer). */
+																				onEditImage={src => {
+																					window.dispatchEvent(
+																						new CustomEvent("musepi-gui-sketch-open", {
+																							detail: { dataUrl: src },
+																						}),
+																					);
+																				}}
+																				onOpenImage={openImageInSidePanel}
+																				/* Chat settings: user message
+																				 * markdown/plain + long-message collapse. */
+																				userPlain={(() => {
+																					try {
+																						return (
+																							localStorage.getItem("musepi-gui-chat-usermsg") ===
+																							"plain"
+																						);
+																					} catch {
+																						return false;
+																					}
+																				})()}
+																				collapseLongUserMessages={(() => {
+																					try {
+																						return (
+																							localStorage.getItem(
+																								"musepi-gui-chat-collapseuser",
+																							) !== "0"
+																						);
+																					} catch {
+																						return true;
+																					}
+																				})()}
+																				defaultRoundFoldExpanded={defaultRoundFoldExpanded}
+																				toolCallSummary={toolCallSummary}
+																				stickyUserPrompt={stickyUserPrompt}
+																				/* TUI display-settings parity: the daemon
+																				 * settings drive the transcript (unflagged
+																				 * from tuiOnly 2026-08-12). */
+																				smoothStreaming={
+																					displaySettings["display.smoothStreaming"] !== false
+																				}
+																				hideToolActivity={
+																					displaySettings["display.hideToolActivity"] === true
+																				}
+																				/* The bot lane reads its OWN switch: its
+																				 * default is the opposite of the workbench's,
+																				 * so one key cannot answer for both. Unset
+																				 * keeps the lane's own hidden default. */
+																				hideBotToolActivity={
+																					displaySettings["display.hideToolActivity.bot"] ===
+																					undefined
+																						? undefined
+																						: displaySettings["display.hideToolActivity.bot"] ===
+																							true
+																				}
+																				/* The lane comes from the daemon's listing row
+																				 * (`agentRole`, read by `useAgentIdentity`): a bot
+																				 * session hides its own tool activity. */
+																				lane={toolLaneOf(agentRole)}
+																				botChat={toolLaneOf(agentRole) === "bot"}
+																				directRoom={roomIsDirect}
+																				serverReactions={
+																					toolLaneOf(agentRole) === "bot"
+																						? serverReactions
+																						: undefined
+																				}
+																				onToggleReaction={
+																					toolLaneOf(agentRole) === "bot"
+																						? handleToggleReaction
+																						: undefined
+																				}
+																				messageLayout={messageLayout}
+																				messageWidth={
+																					messageLayout === "bubble" ? bubbleWidth : flatWidth
+																				}
+																				showThinking={showThinking}
+																				showTokenUsage={
+																					displaySettings["display.showTokenUsage"] === true
+																				}
+																				collapseCompacted={
+																					displaySettings["display.collapseCompacted"] === true
+																				}
+																				liveActivityRows={
+																					// The setting is a NAMED choice ('all' | '3' | '5' | '7' | '10'), so a
+																					// bare 0 can never be mistaken for 'show nothing'.
+																					activityRowsToNumber(
+																						displaySettings["display.liveActivityRows"],
+																					)
+																				}
+																				taskCardStyle={
+																					displaySettings["display.taskCardStyle"] === "classic"
+																						? "classic"
+																						: "swarm"
+																				}
+																				colorBlind={displaySettings.colorBlindMode === true}
+																				onQuote={
+																					roomIsDirect
+																						? quoteFromDm
+																						: (text, messageId) => appendQuote(text, messageId)
+																				}
+																				onJumpToMessage={entryId => requestJump({ entryId })}
+																				/* 撤回: move the leaf; the prompt is backfilled only
+																				 * into an EMPTY composer (TUI /tree parity — typed
+																				 * drafts are never clobbered by a tree move). */
+																				onRevert={
+																					readOnly
+																						? undefined
+																						: (id, text) => void rewindFromUserMessage(id, text)
+																				}
+																				/* 编辑并重发 (TUI navigateTree 选用户消息 parity):
+																				 * branchAt 到该消息(leaf 落父节点,旧尾部成为
+																				 * sibling branch)+ 原文回填 composer——发送即在
+																				 * 该位置重答。后果与撤回相同(唯一的区别是草稿
+																				 * 里已经填好原文),所以问同一句。 */
+																				onEdit={
+																					readOnly
+																						? undefined
+																						: (id, text) =>
+																								void withdrawSettled(text, () =>
+																									jumpBackToMessage(id, text, {
+																										replace: true,
+																									}),
+																								)
+																				}
+																				onFork={
+																					readOnly
+																						? undefined
+																						: (id, text, includeTarget) =>
+																								void forkFromMessage(id, text, includeTarget)
+																				}
+																				onLoadOlder={onLoadOlderStable}
+																				loadingOlder={loadingOlder}
+																				historyBlocked={store.historyBlocked}
+																				anchorCtlRef={anchorCtlRef}
+																				onRetry={
+																					readOnly
+																						? undefined
+																						: (id, _text) => void regenerateFromAssistant(id)
+																				}
+																				onSpeak={(text, id) => {
+																					// TTS read-aloud via the daemon's local Kokoro worker;
+																					// 行级播放状态(朗读中 → 该行按钮高亮,点击停止)。
+																					if (stopSpeakRef.current) {
+																						stopSpeakRef.current();
+																						setSpeakingId(null);
+																						return;
+																					}
+																					// Manual read-aloud takes over the shared audio graph.
+																					autoSpeakerRef.current?.stop();
+																					autoSpeakerRef.current = null;
+																					autoSpeakerKeyRef.current = null;
+																					const entryId = id ?? null;
+																					stopSpeakRef.current = speak(
+																						text,
+																						rpc,
+																						{
+																							rate:
+																								typeof displaySettings["tts.rate"] === "number"
+																									? (displaySettings["tts.rate"] as number)
+																									: undefined,
+																						},
+																						activity => {
+																							if (activity.phase === "speaking")
+																								setSpeakingId(entryId);
+																							else if (
+																								activity.phase === "done" ||
+																								activity.phase === "stopped"
+																							) {
+																								stopSpeakRef.current = null;
+																								setSpeakingId(prev =>
+																									prev === entryId ? null : prev,
+																								);
+																							} else if (activity.phase === "error") {
+																								stopSpeakRef.current = null;
+																								setSpeakingId(prev =>
+																									prev === entryId ? null : prev,
+																								);
+																								dispatchNotification("error", {
+																									lastMessage: activity.message,
+																								});
+																							}
+																						},
+																					);
+																					setSpeakingId(entryId);
+																				}}
+																				speakingId={speakingId}
+																				onStopSpeak={() => {
+																					stopSpeakRef.current?.();
+																					stopSpeakRef.current = null;
+																					setSpeakingId(null);
+																				}}
+																				onSaveImage={text => setSaveImageText(text)}
+																				/* One identity per conversation, not one per
+																				 * row: the agent's orb lives in the centered
+																				 * island above the transcript and the user's
+																				 * picture is the rail's account button. Empty
+																				 * gutters let every row reclaim the 64px orb /
+																				 * 28px user column (`.tr-gutter:empty`,
+																				 * gui-chat.css) so the text gets the full
+																				 * width. */
+																				userGutter=""
+																				agentGutter=""
+																				/* The tail presence's mark: the same 28px orb the
+																				 * island carries, so the conversation keeps ONE
+																				 * identity while the work row stands where the reply
+																				 * will land. */
+																				tailAvatar={
+																					showAvatars ? (
+																						<AgentAvatar
+																							state={orb}
+																							pinnedMood={sessionBot?.defaultMood}
+																							size={28}
+																							signals={agentSignals}
+																							seed={sessionFace?.seed ?? store.sessionId}
+																							preset={sessionFace?.preset}
+																							style={sessionFace?.style}
+																							tint={sessionBot?.color}
+																							ink={sessionFace?.faceColor}
+																							material={sessionFace?.material}
+																							photoSrc={sessionPhoto}
+																						/>
+																					) : undefined
+																				}
+																				/* A room line's face: the same avatar the lane
+																				 * draws for that bot — its configured look when
+																				 * the roster knows it, seeded on its id otherwise
+																				 * (the capsule's botFace path, #W229). The
+																				 * transcript has none of its own, so the host
+																				 * supplies it — and only a shared timeline asks,
+																				 * because only there must several voices be told
+																				 * apart within one column. The speaker's name
+																				 * wears the same tint (configured color, else
+																				 * the name hash the capsule falls back to). */
+																				roomAvatar={
+																					roomId && showAvatars
+																						? botId => {
+																								const bot = dmBots[botId];
+																								const face = botFace(
+																									{ id: botId, avatar: bot?.avatar },
+																									AVATAR_PRESETS.map(preset => preset.id),
+																								);
+																								return (
+																									<AgentAvatar
+																										state="listening"
+																										size={20}
+																										preset={face.preset}
+																										seed={face.seed}
+																										style={face.style}
+																										tint={bot?.color}
+																										ink={face.faceColor}
+																										material={face.material}
+																									/>
+																								);
+																							}
+																						: undefined
+																				}
+																				roomSpeakerTint={
+																					roomId && showAvatars
+																						? (botId, name) =>
+																								dmBots[botId]?.color ??
+																								tintFromText(name.trim() ? name : botId)
+																						: undefined
+																				}
+																				tailBadge={tailBadgeNode}
+																				tailDetail={tailDetailNode}
+																				onOpenTrace={setTurnTrace}
+																				approvals={snap?.approvals.length ?? 0}
+																				paused={snap?.state?.paused === true}
+																				/* Layer-1 branch topology: multi-child messages render a
+																				 * switchable branch bar; off-path entries collapse. */
+																				branchInfo={{
+																					childCount: new Map(
+																						[...branchChildren.entries()].map(([pid, kids]) => [
+																							pid,
+																							kids.length,
+																						]),
+																					),
+																					activePathIds,
+																					onSwitchBranch: switchBranch,
+																				}}
+																			/>
+																		</CodeHighlightProvider>
+																		{/* Tail spacer. The composer floats over this
+																		 * scroller, so without a reserved band the last
+																		 * row would sit under it. INSIDE the scroller on
+																		 * purpose: only scroll content counts toward
+																		 * scrollHeight — parked below the scroller (its
+																		 * old spot) it never entered the pin math and the
+																		 * last row hid under the composer. The height is a
+																		 * CSS variable the composer's ResizeObserver writes
+																		 * (see the --chat-composer-inset effect), so a
+																		 * growing textarea or a queue row resizes the
+																		 * footer without re-rendering the list. The band is
+																		 * exactly the floating stack's height, because every
+																		 * dock (approvals, asks, jump-back, session-tree nav)
+																		 * is a child of the wrap. While the session works
+																		 * the growth allowance is off: the working strip and
+																		 * the live-end fade sit in the gap, so a composer
+																		 * grown into it (a queued message, the working strip)
+																		 * left the last line under the glass. The ask card
+																		 * above the composer is absolutely anchored (not part
+																		 * of the wrap), so its published clearance is added
+																		 * on top. A DM room has no composer (#W229): its band
+																		 * is just the bottom close capsule's height plus any
+																		 * floating-panel clearance, so the last line rests
+																		 * right above the capsule. */}
+																		<div
+																			className="gui-chat-tail-spacer flex-shrink-0"
+																			ref={registerComposerInsetReader}
+																			style={{
+																				height: roomIsDirect
+																					? "calc(56px + var(--chat-floating-panel-clearance, 0px))"
+																					: `calc(${
+																							(snap?.working ?? false)
+																								? `max(var(--chat-composer-tail-inset, ${FLOATING_COMPOSER_DEFAULT_TAIL_INSET_PX}px), calc(var(--chat-composer-inset, 0px) + ${FLOATING_COMPOSER_GAP_PX}px))`
+																								: `var(--chat-composer-tail-inset, ${FLOATING_COMPOSER_DEFAULT_TAIL_INSET_PX}px)`
+																						} + var(--chat-floating-panel-clearance, 0px))`,
+																			}}
+																			aria-hidden="true"
+																		/>
+																	</div>
+																	{/* DM room bottom close capsule (#W236): fixed to the wrap's
+																	 * bottom edge (absolute overlay on the relative wrap), so it
+																	 * sits at the viewport bottom at any scroll depth or content
+																	 * height; same close logic as the island hover button. The
+																	 * tail spacer above still reserves its height in flow. */}
+																	{roomIsDirect ? <DmCloseCapsule onClose={closeDmRoom} /> : null}
+																	{/* Jump-to-bottom: the shared client-core Transcript owns the
+																	 * canonical .tr-back-bottom (M1.10 follow re-arm).
+																	 * The old desktop-local JumpToBottomButton was a DUPLICATE of
+																	 * it (user: 滚动到底部的按钮有俩) and has been removed. */}
+																	{/* Message-tree navigation now lives in the chat head row
+																	 * (left of the session-info toggle), so it no longer
+																	 * overlays the transcript's first row. */}
+																	{/* In-message text selection actions:
+																	 * quote a snippet (not the whole message), quote it with a comment,
+																	 * ask about it, or copy it. */}
+																	<SelectionToolbar
+																		containerRef={transcriptRef}
+																		onQuote={(text, _pdf, _office, comment, source) => {
+																			appendQuote(text, source?.messageId, comment, source?.anchor);
+																			// A selection quote in a DM room rides the same
+																			// exit-to-the-viewer-lane path as a row quote.
+																			if (roomIsDirect) leaveDmForQuote();
+																		}}
+																		onAsk={(text, x, y) => {
+																			if (btwSessionId) {
+																				openBtwFloating(btwSessionId, undefined, { text });
+																			} else {
+																				window.dispatchEvent(
+																					new CustomEvent("musepi-gui-ask", {
+																						detail: { text, x, y },
+																					}),
+																				);
+																			}
+																		}}
+																		onCopy={text => void navigator.clipboard.writeText(text)}
+																	/>
+																	{/* Idle recap (TUI `※ recap:` status-line parity): the daemon
+																	 * generates it after recap.idleSeconds of quiet; a rounded
+																	 * floating card above the composer edge, foldable to one
+																	 * line (click to expand/collapse), cleared by the next
+																	 * wire activity or the dismiss button. */}
+																	{snap?.recap && (
+																		<div
+																			className={`gui-recap-row gui-liquid-glass${recapExpanded ? " gui-recap-row--expanded" : ""}`}
+																			title={recapExpanded ? t("tools.collapse") : t("tools.expand")}
+																			role="button"
+																			onClick={() => setRecapExpanded(v => !v)}
+																		>
+																			<span className="gui-recap-prefix">※</span>
+																			<span className="gui-recap-text">{snap.recap.text}</span>
+																			<span className="gui-recap-time">
+																				{relTime(snap.recap.at)}
+																			</span>
+																			<Icon
+																				name="arrow-down-s"
+																				className={`gui-recap-chevron${recapExpanded ? " gui-recap-chevron--open" : ""}`}
+																			/>
+																			<button
+																				type="button"
+																				className="gui-recap-dismiss"
+																				title={t("settings.dismiss")}
+																				aria-label={t("settings.dismiss")}
+																				onClick={e => {
+																					e.stopPropagation();
+																					store?.dismissRecap();
+																				}}
+																			>
+																				<Icon name="close" className="h-3 w-3" />
+																			</button>
+																		</div>
+																	)}
+																	{/* Progressive-blur edge bands: THREE sibling backdrop
+																	 * One bounded blur layer per edge graded by an eased
+																	 * multi-stop mask on the parent band: matches the soft
+																	 * progressive dissolve while cutting compositor blur
+																	 * passes from 6 to 2. The end band is still the
+																	 * composer-inset reader. */}
+																	<div aria-hidden="true" className="gui-chat-fade gui-chat-fade--top">
+																		<span className="gui-chat-fade-layer" />
+																	</div>
+																	<div
+																		ref={registerComposerInsetReader}
+																		aria-hidden="true"
+																		className="gui-chat-fade gui-chat-fade--end"
+																	>
+																		<span className="gui-chat-fade-layer" />
+																	</div>
+																</>
+															)}
+														</>
+													);
+												})()}
 											</div>
 											{/* Turn-position rail: a marker per user message — hover previews
 											 * the prompt, click jumps to that turn. In canvas mode

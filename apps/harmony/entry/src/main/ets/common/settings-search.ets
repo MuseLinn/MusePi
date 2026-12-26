@@ -3,7 +3,7 @@
  * AI settings-assistant model presets for HarmonyOS `MuseSettings`.
  */
 
-export type SettingsCategoryId = 'experience' | 'workspace' | 'system';
+export type SettingsCategoryId = 'experience' | 'models_usage' | 'workspace' | 'system';
 
 export interface SettingsSearchEntry {
 	id: string;
@@ -51,6 +51,36 @@ export interface SettingsQuickSuggestion {
 /** 2-column "Guess you're looking for / 猜你想找" quick cards in the dedicated Search view. */
 export const SETTINGS_QUICK_SUGGESTIONS: SettingsQuickSuggestion[] = [
 	{
+		id: 'default_models',
+		targetPage: 'models',
+		titleZh: '默认模型',
+		titleEn: 'Default Models',
+		subZh: '模型与用量 · 角色模型与思考强度',
+		subEn: 'Models · Roles & thinking effort',
+		color: '#D97706',
+		iconKey: 'models',
+	},
+	{
+		id: 'model_providers',
+		targetPage: 'providers',
+		titleZh: '服务商管理',
+		titleEn: 'Providers',
+		subZh: '模型与用量 · API 密钥与更新模型库',
+		subEn: 'Models · API keys & catalog sync',
+		color: '#4F46E5',
+		iconKey: 'providers',
+	},
+	{
+		id: 'usage_stats',
+		targetPage: 'usage',
+		titleZh: '使用统计',
+		titleEn: 'Usage & Quota',
+		subZh: '模型与用量 · Token、缓存与配额',
+		subEn: 'Models · Tokens, cache & quota',
+		color: '#0891B2',
+		iconKey: 'usage',
+	},
+	{
 		id: 'display_mode',
 		targetPage: 'appearance',
 		titleZh: '显示模式',
@@ -59,26 +89,6 @@ export const SETTINGS_QUICK_SUGGESTIONS: SettingsQuickSuggestion[] = [
 		subEn: 'Appearance · Dark, light & accent',
 		color: '#F0574B',
 		iconKey: 'appearance',
-	},
-	{
-		id: 'font_size',
-		targetPage: 'appearance',
-		titleZh: '字体大小',
-		titleEn: 'Text Size',
-		subZh: '外观与语言 · 5 档缩放与系统字号',
-		subEn: 'Appearance · 5-step & system scale',
-		color: '#E8883C',
-		iconKey: 'font',
-	},
-	{
-		id: 'app_language',
-		targetPage: 'appearance',
-		titleZh: '界面语言',
-		titleEn: 'Language',
-		subZh: '外观与语言 · 简体中文 / English',
-		subEn: 'Appearance · Chinese / English',
-		color: '#3B7CF6',
-		iconKey: 'language',
 	},
 	{
 		id: 'local_linux',
@@ -100,32 +110,24 @@ export const SETTINGS_QUICK_SUGGESTIONS: SettingsQuickSuggestion[] = [
 		color: '#8B5CF6',
 		iconKey: 'voice',
 	},
-	{
-		id: 'storage_manage',
-		targetPage: 'storage',
-		titleZh: '存储管理',
-		titleEn: 'Storage',
-		subZh: '存储与隐私 · 缓存与镜像占用',
-		subEn: 'Storage · Cache & runtime image',
-		color: '#0E9DA8',
-		iconKey: 'storage',
-	},
 ];
 
 export const AI_SETTINGS_QUICK_PROMPTS_ZH: string[] = [
+	'默认模型',
+	'服务商管理',
+	'使用统计',
+	'更新模型库',
 	'深色模式',
-	'浅色模式',
 	'字体调大',
-	'切换英文',
-	'开启身份验证',
 ];
 
 export const AI_SETTINGS_QUICK_PROMPTS_EN: string[] = [
+	'Default models',
+	'Manage providers',
+	'Usage stats',
+	'Refresh models',
 	'Dark mode',
-	'Light mode',
 	'Larger font',
-	'Switch to Chinese',
-	'Enable auth',
 ];
 
 export const DEFAULT_SEARCH_AGENT_MODEL: string = 'auto';
@@ -155,8 +157,8 @@ export const SEARCH_AGENT_MODEL_PRESETS: SearchAgentModelPreset[] = [
 ];
 
 /**
- * Categorized settings catalog (8 sections across 3 groups, with Language
- * folded into Appearance & Language).
+ * Categorized settings catalog (11 sections across 4 groups, including
+ * Wave-15 Models & Usage and Language folded into Appearance & Language).
  */
 export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 	{
@@ -196,9 +198,48 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 		subEn: 'Voice playback, speed & system dictation',
 		keywords: [
 			'语音', '播报', '音色', '语速', '音调', '试听', '朗读', '听写', '识别', '麦克风',
-			'模型', '助手模型', '搜索模型',
+			'助手模型', '搜索模型',
 			'voice', 'speech', 'tts', 'asr', 'dictation', 'recognition', 'microphone',
-			'speaker', 'speed', 'pitch', 'textreader', 'model',
+			'speaker', 'speed', 'pitch', 'textreader',
+		],
+	},
+	{
+		id: 'providers',
+		category: 'models_usage',
+		titleZh: '服务商管理',
+		titleEn: 'Providers',
+		subZh: 'API 密钥、自定义端点与更新模型库',
+		subEn: 'API keys, custom endpoints & catalog sync',
+		keywords: [
+			'服务商', '服务商管理', '供应商', '密钥', 'api', 'key', 'apikey', '端点', '自定义端点',
+			'更新模型库', '刷新模型库', '模型库', '同步模型', 'openai', 'anthropic', 'gemini', 'deepseek',
+			'providers', 'provider', 'endpoint', 'base url', 'refresh', 'catalog', 'sync', 'models',
+		],
+	},
+	{
+		id: 'models',
+		category: 'models_usage',
+		titleZh: '默认模型',
+		titleEn: 'Default Models',
+		subZh: '默认 / 轻量 / 深度角色模型与思考强度',
+		subEn: 'Default, smol & slow role models & thinking effort',
+		keywords: [
+			'默认模型', '模型', '角色模型', '思考', '思考强度', '推理', '深度', '轻量', '极速',
+			'default', 'smol', 'slow', 'model', 'models', 'role', 'roles', 'thinking', 'effort',
+			'provider/id', 'reasoning', 'modelroles',
+		],
+	},
+	{
+		id: 'usage',
+		category: 'models_usage',
+		titleZh: '使用统计',
+		titleEn: 'Usage & Quota',
+		subZh: 'Token 消耗、缓存命中、费用与配额',
+		subEn: 'Tokens, cache hit rate, cost & quotas',
+		keywords: [
+			'使用统计', '用量', '统计', '配额', '费用', '成本', '缓存', '缓存命中', '占比',
+			'token', 'tokens', '7天', '30天', '全部',
+			'usage', 'quota', 'quotas', 'stats', 'statistics', 'cost', 'cache', 'billing',
 		],
 	},
 	{
@@ -569,6 +610,60 @@ export function matchLocalSettingIntent(query: string): LocalSettingIntent | nul
 			titleEn: 'Enable Do Not Disturb',
 			summaryZh: '静默保留通知中心记录，不弹出打断横幅',
 			summaryEn: 'Keep alerts silently in notification center',
+		};
+	}
+
+	// Models & Usage navigation intents
+	if (q.includes('更新模型库') || q.includes('刷新模型库') || q.includes('refresh model') || q.includes('sync catalog')) {
+		return {
+			id: 'refresh_model_catalog',
+			action: 'navigate',
+			prefKey: '',
+			prefValue: '',
+			targetPage: 'providers',
+			titleZh: '前往更新模型库',
+			titleEn: 'Refresh Model Catalog',
+			summaryZh: '打开服务商管理并一键同步最新可用模型库',
+			summaryEn: 'Open Providers to sync the latest available model catalog',
+		};
+	}
+	if (q.includes('服务商') || q.includes('供应商') || q.includes('api key') || q.includes('api密钥') || q.includes('provider')) {
+		return {
+			id: 'open_providers',
+			action: 'navigate',
+			prefKey: '',
+			prefValue: '',
+			targetPage: 'providers',
+			titleZh: '打开服务商管理',
+			titleEn: 'Open Providers',
+			summaryZh: '配置服务商 API 密钥、自定义端点或刷新模型库',
+			summaryEn: 'Configure provider API keys, custom endpoints, or refresh catalog',
+		};
+	}
+	if (q.includes('默认模型') || q.includes('角色模型') || q.includes('思考强度') || q.includes('default model') || q.includes('role model')) {
+		return {
+			id: 'open_default_models',
+			action: 'navigate',
+			prefKey: '',
+			prefValue: '',
+			targetPage: 'models',
+			titleZh: '配置默认与角色模型',
+			titleEn: 'Configure Default & Role Models',
+			summaryZh: '设置 default / smol / slow 角色模型与思考强度',
+			summaryEn: 'Set default, smol, and slow role models with thinking effort',
+		};
+	}
+	if (q.includes('使用统计') || q.includes('用量') || q.includes('配额') || q.includes('token') || q.includes('usage') || q.includes('quota')) {
+		return {
+			id: 'open_usage_stats',
+			action: 'navigate',
+			prefKey: '',
+			prefValue: '',
+			targetPage: 'usage',
+			titleZh: '查看使用统计与配额',
+			titleEn: 'View Usage & Quota',
+			summaryZh: '查看 Token 消耗、缓存命中率、估算费用与订阅配额',
+			summaryEn: 'Inspect tokens, cache hit rate, estimated cost, and quotas',
 		};
 	}
 

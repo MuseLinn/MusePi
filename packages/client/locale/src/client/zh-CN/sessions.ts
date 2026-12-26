@@ -88,6 +88,18 @@ export const sessions = {
 	"sessions.readingWidthFull": "平铺全宽",
 	"sessions.toggleReadingWidth": "切换阅读宽度（居中 / 全宽）",
 	"sessions.openInMainPane": "在主视图打开",
+
+	// ── Session Fork submenu & loading transition ─────────────────────────────
+	"sessions.fork": "Fork",
+	"sessions.forkInCurrentFolder": "在当前文件夹中 Fork",
+	"sessions.forkInNewWorktree": "在新 Git 工作树中 Fork",
+	"sessions.forkFailedTitle": "未能 Fork 对话",
+	"sessions.forkWorktreeMultiFolder": "新建 Git 工作树 Fork 仅支持单文件夹 Git 仓库，请改用「在当前文件夹中 Fork」。",
+	"sessions.forkWorktreeNotGit": "当前文件夹不是 Git 仓库，无法创建工作树；请改用「在当前文件夹中 Fork」。",
+	"sessions.forkFailed": "Fork 对话失败，请稍后重试。",
+	"sessions.forkSucceeded": "已 Fork 对话",
+	"sessions.forkWorktreeSucceeded": "已在新 Git 工作树中 Fork 对话",
+	"sessions.loadingConversation": "正在加载对话",
 } as const;
 
 /** Key union for the sessions domain (source of truth). */

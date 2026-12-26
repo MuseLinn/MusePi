@@ -90,4 +90,18 @@ export const sessions = {
 	"sessions.readingWidthFull": "Full width",
 	"sessions.toggleReadingWidth": "Toggle reading width (centered / full)",
 	"sessions.openInMainPane": "Open in main",
+
+	// ── Session Fork submenu & loading transition ─────────────────────────────
+	"sessions.fork": "Fork",
+	"sessions.forkInCurrentFolder": "Fork in current folder",
+	"sessions.forkInNewWorktree": "Fork in a new Git worktree",
+	"sessions.forkFailedTitle": "Could not fork conversation",
+	"sessions.forkWorktreeMultiFolder":
+		"Forking into a new Git worktree is only supported for single-folder Git workspaces; fork in the current folder instead.",
+	"sessions.forkWorktreeNotGit":
+		"This folder is not a Git repository, so a new worktree cannot be created; fork in the current folder instead.",
+	"sessions.forkFailed": "Failed to fork conversation. Please try again.",
+	"sessions.forkSucceeded": "Conversation forked",
+	"sessions.forkWorktreeSucceeded": "Conversation forked in a new Git worktree",
+	"sessions.loadingConversation": "Loading conversation",
 } as const satisfies Record<SessionsKey, string>;

@@ -12,6 +12,11 @@ import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/cl
 import { t } from "@musepi/client-core/src/i18n/index.js";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import {
+	formatSideQuestionRefsContext,
+	SIDE_QUESTION_INSERT_REF_EVENT,
+	type SideQuestionRefPayload,
+} from "@musepi/client-core/src/lib/btw-store";
+import {
 	type CompanionMood,
 	type CompanionState,
 	companionPlacementShowsComposer,
@@ -159,6 +164,7 @@ import type {
 	SessionModeProjection,
 	VoiceCallStateSnapshot,
 } from "@musepi/pi-wire";
+import { GitBranch, X } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -473,6 +479,34 @@ export function SessionComposer({
 		window.addEventListener("musepi-gui-insert-text", onInsert);
 		return () => window.removeEventListener("musepi-gui-insert-text", onInsert);
 	}, []);
+	// Side-question reply references inserted as removable structured chips.
+	const [sideQuestionRefs, setSideQuestionRefs] = useState<Array<SideQuestionRefPayload & { key: string }>>([]);
+	useEffect(() => {
+		setSideQuestionRefs([]);
+	}, [sessionId]);
+	useEffect(() => {
+		const onInsertSideRef = (e: Event): void => {
+			const detail = (e as CustomEvent<SideQuestionRefPayload>).detail;
+			if (!detail || typeof detail.fullAnswer !== "string" || !detail.fullAnswer.trim()) return;
+			if (detail.sessionId && sessionId && detail.sessionId !== sessionId) return;
+			setSideQuestionRefs(prev => {
+				if (
+					prev.some(
+						item =>
+							item.threadId === detail.threadId &&
+							item.question === detail.question &&
+							item.fullAnswer === detail.fullAnswer,
+					)
+				) {
+					return prev;
+				}
+				return [...prev, { ...detail, key: `${detail.threadId}:${Date.now()}:${prev.length}` }];
+			});
+			taRef.current?.focus();
+		};
+		window.addEventListener(SIDE_QUESTION_INSERT_REF_EVENT, onInsertSideRef);
+		return () => window.removeEventListener(SIDE_QUESTION_INSERT_REF_EVENT, onInsertSideRef);
+	}, [sessionId]);
 	const [enhance, setEnhance] = useState<EnhanceState>("idle");
 	// Correction learning: where the last dictation landed in the draft.
 	// On send, a single-span user edit inside that span becomes a
@@ -1655,7 +1689,7 @@ export function SessionComposer({
 	const send = useCallback(
 		(accelerated = false, forceQueue = false): void => {
 			const trimmed = text.trim();
-			if (!trimmed && quotes.length === 0 && attachments.length === 0) return;
+			if (!trimmed && quotes.length === 0 && attachments.length === 0 && sideQuestionRefs.length === 0) return;
 			// One send identity per send, minted HERE — before anything in the
 			// send path changes the DOM. The host threads it to the optimistic
 			// row and the RPC alike, so the daemon echoes the same identity the
@@ -1804,7 +1838,7 @@ export function SessionComposer({
 				runBash(trimmed);
 				return;
 			}
-			if (!payload && attachments.length === 0) return;
+			if (!payload && attachments.length === 0 && sideQuestionRefs.length === 0) return;
 			// Armed goal: the sent message becomes the
 			// objective — no popup dialog. The daemon creates the goal from the
 			// prompt text; the chip confirms via the modes poll.
@@ -1824,12 +1858,21 @@ export function SessionComposer({
 			// The same resolution also yields the records the bubble needs to paint
 			// those pointers as chips; the text keeps the pointer the model reads.
 			const referenceContexts = mentionReferenceContexts(payload, attachments);
-			const finalMsg = composeDisplayContextPrompt(quotes, expanded);
+			const composedBase = composeDisplayContextPrompt(quotes, expanded);
+			const sideRefBlock = sideQuestionRefs.length > 0 ? formatSideQuestionRefsContext(sideQuestionRefs) : "";
+			const finalMsg = sideRefBlock
+				? composedBase.trim().length > 0
+					? `${sideRefBlock}\n\n${composedBase}`
+					: sideRefBlock
+				: composedBase;
 			// TUI "." / "c" continue-shortcut parity: a bare dot or c (no
 			// quote/attachment) is the "continue working" signal — delivered
 			// as a hidden synthetic directive, not a visible user message.
 			const isContinueShortcut =
-				(finalMsg === "." || finalMsg === "c") && quotes.length === 0 && attachments.length === 0;
+				(finalMsg === "." || finalMsg === "c") &&
+				quotes.length === 0 &&
+				attachments.length === 0 &&
+				sideQuestionRefs.length === 0;
 			// Record the submitted prompt in the recall ring (TUI history
 			// parity): the exact message that lands on the wire, so ArrowUp
 			// recovers it verbatim. Consecutive repeats are deduped.
@@ -1847,6 +1890,9 @@ export function SessionComposer({
 				if (quotes.length > 0) {
 					handledQuoteCountRef.current = 0;
 					onQuotesChange([]);
+				}
+				if (sideQuestionRefs.length > 0) {
+					setSideQuestionRefs([]);
 				}
 				// Busy-time send just enqueued (steer/followUp) — surface it in the
 				// queue chip/panel immediately instead of waiting for the next
@@ -1931,6 +1977,7 @@ export function SessionComposer({
 			sessionId,
 			quotes,
 			onQuotesChange,
+			sideQuestionRefs,
 			busyEnter,
 			openUsagePanel,
 			openArPanel,
@@ -2104,7 +2151,7 @@ export function SessionComposer({
 	};
 
 	const hasText = text.trim().length > 0;
-	const canSend = hasText || quotes.length > 0 || attachments.length > 0;
+	const canSend = hasText || quotes.length > 0 || attachments.length > 0 || sideQuestionRefs.length > 0;
 
 	const enhanceSeqRef = useRef(0);
 	const enhancedTextRef = useRef<string | null>(null);
@@ -2632,7 +2679,12 @@ export function SessionComposer({
 							canSend={canSend}
 							busy={enhance === "enhancing"}
 							working={working}
-							hasContent={text.trim().length > 0 || quotes.length > 0 || attachments.length > 0}
+							hasContent={
+								text.trim().length > 0 ||
+								quotes.length > 0 ||
+								attachments.length > 0 ||
+								sideQuestionRefs.length > 0
+							}
 							voiceMode={voiceMode}
 							onToggleVoiceMode={onToggleVoiceMode}
 							onPress={() => send()}
@@ -2746,6 +2798,31 @@ export function SessionComposer({
 								<span className="gui-panel-context-chip-label">{dismissedPanelChip.label}</span>
 							</button>
 						) : null}
+					</div>
+				)}
+				{sideQuestionRefs.length > 0 && (
+					<div className="gui-btw-ref-chips" data-side-question-refs="">
+						{sideQuestionRefs.map((refChip, idx) => (
+							<span
+								key={refChip.key}
+								className="gui-btw-ref-chip"
+								data-side-question-ref-chip=""
+								title={`${refChip.title}\n${refChip.answerSnippet}`}
+							>
+								<GitBranch size={12} className="gui-btw-ref-chip-icon" aria-hidden="true" />
+								<span className="gui-btw-ref-chip-title">{refChip.title}</span>
+								<span className="gui-btw-ref-chip-snippet">“{refChip.answerSnippet}”</span>
+								<button
+									type="button"
+									className="gui-btw-ref-chip-remove"
+									aria-label={t("transcript.btwRefRemove")}
+									title={t("transcript.btwRefRemove")}
+									onClick={() => setSideQuestionRefs(prev => prev.filter((_, i) => i !== idx))}
+								>
+									<X size={11} />
+								</button>
+							</span>
+						))}
 					</div>
 				)}
 				{quotes.length > 0 && (

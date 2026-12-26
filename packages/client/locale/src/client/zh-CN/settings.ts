@@ -9152,6 +9152,18 @@ export const settings = {
 	"settings.searchAgentActionTabsOff": "关闭多会话标签",
 	"settings.searchAgentActionAccent": "强调色：{accent}",
 	"settings.searchAgentSectionHint": "定位至「{section}」",
+	// ── Wave-15 Settings Left-Sidebar Consolidation ──
+	"settings.navGroupBasic": "基础与外观",
+	"settings.navGroupConversation": "对话与模型",
+	"settings.navGroupWorkspace": "工作区与能力",
+	"settings.navGroupSystem": "账户与系统",
+	"settings.navMoreAdvanced": "更多高级设置",
+	"settings.navAiTrigger": "AI 设置助手",
+	"settings.navAiShort": "AI",
+	"settings.navAiQuickHint": "输入自然语言，或点选下方快捷操作",
+	"settings.navAiQuickDark": "深色模式",
+	"settings.navAiQuickFont": "大号字体",
+	"settings.navAiQuickVoice": "开启语音播报",
 } as const;
 
 /** Key union for the settings domain (source of truth). */
