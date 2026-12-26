@@ -53,8 +53,10 @@ import {
 	getPanelMaximized,
 	measurePanelMaximizedGeometry,
 	panelMaximizeColumn,
+	panelSeamAnchorRect,
 	panelSeamX,
 	SCENE_CARD_SELECTOR,
+	SESSION_INFO_SEAT_SELECTOR,
 	subscribePanelMaximize,
 } from "@musepi/client-core/src/lib/panel-maximize";
 import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
@@ -1112,8 +1114,7 @@ export function ContextPanel({
 			panel.style.setProperty(name, value);
 		};
 		const write = (): void => {
-			const card = panelMaximizeColumn(panel);
-			const cardRect = card?.getBoundingClientRect() ?? null;
+			const cardRect = panelSeamAnchorRect(panel);
 			const panelRect = panel.getBoundingClientRect();
 			// A fixed box declares its own height: the band spans the panel, not
 			// the viewport. Only the y coordinate needs the containing-block
@@ -1132,33 +1133,49 @@ export function ContextPanel({
 			handle?.removeAttribute("data-seam");
 		};
 		let frame = 0;
+		const observer = new ResizeObserver(() => schedule());
+		const observed = new WeakSet<Element>();
+		const surface = panel.closest<HTMLElement>(".gui-chat-surface");
+		const observeSeamBoxes = (): void => {
+			if (!observed.has(panel)) {
+				observed.add(panel);
+				observer.observe(panel);
+			}
+			if (!surface) return;
+			if (!observed.has(surface)) {
+				observed.add(surface);
+				observer.observe(surface);
+			}
+			surface.querySelectorAll<HTMLElement>(`${SCENE_CARD_SELECTOR}, ${SESSION_INFO_SEAT_SELECTOR}`).forEach(box => {
+				if (observed.has(box)) return;
+				observed.add(box);
+				observer.observe(box);
+			});
+		};
 		const schedule = (): void => {
+			observeSeamBoxes();
 			if (frame) return;
 			frame = requestAnimationFrame(() => {
 				frame = 0;
 				write();
 			});
 		};
+		observeSeamBoxes();
 		write();
-		const observer = new ResizeObserver(schedule);
-		// Every card and the surface they share: a card's own box does not
-		// change when only its ancestors move, and an entering card replaces the
-		// observed one.
-		const surface = panel.closest<HTMLElement>(".gui-chat-surface");
-		observer.observe(panel);
-		if (surface) {
-			observer.observe(surface);
-			surface.querySelectorAll<HTMLElement>(SCENE_CARD_SELECTOR).forEach(card => observer.observe(card));
-		}
-		// A scene swap keeps the surface and replaces the card, which changes
-		// which boxes matter without changing any of them.
+		// A scene swap or session-info dock toggle keeps the surface and
+		// mounts/classes the card, which changes which boxes own the seam.
 		const mutations = new MutationObserver(schedule);
 		if (surface) mutations.observe(surface, { childList: true, subtree: true, attributeFilter: ["class"] });
+		const onTransitionEnd = (event: TransitionEvent): void => {
+			if (event.propertyName === "width" || event.propertyName === "transform") schedule();
+		};
+		surface?.addEventListener("transitionend", onTransitionEnd);
 		window.addEventListener("resize", schedule);
 		return () => {
 			if (frame) cancelAnimationFrame(frame);
 			observer.disconnect();
 			mutations.disconnect();
+			surface?.removeEventListener("transitionend", onTransitionEnd);
 			window.removeEventListener("resize", schedule);
 		};
 		// NOT [width]: width changes are exactly what the ResizeObserver on

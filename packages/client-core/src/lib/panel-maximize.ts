@@ -48,6 +48,11 @@ export function setPanelMaximized(next: boolean): void {
  *  and the float-card wrapper around either. */
 export const SCENE_CARD_SELECTOR = ".gui-chat-column, .gui-welcome-card, .gui-float-card";
 
+/** Docked session-info column wrapper sitting between the chat column and the
+ *  right panel when open (or mid-close transition). */
+export const SESSION_INFO_SEAT_SELECTOR = ".gui-session-info-seat";
+const SESSION_INFO_DOCK_SELECTOR = ".gui-session-info--dock";
+
 /** Cards inside `scenes`, most specific first — the column holding the
  *  transcript, then any column, then the welcome card, then an outer wrapper.
  *  A generic `.gui-float-card` query is what once let a leaving scene's wrapper
@@ -86,10 +91,11 @@ export function panelMaximizeColumn(panel: HTMLElement | null): HTMLElement | nu
 }
 
 /** Where the right panel's left-edge grip sits on the viewport x-axis: the
- *  middle of the gap between the scene card and the panel. `null` means there
- *  is no seam — a card parked off-screen has no edge to grab, so the band must
- *  hide rather than stay at its previous position. The panel overlaying the
- *  card (maximized) is NOT an absent seam. */
+ *  middle of the gap between the scene card (or the docked session-info card
+ *  beside it) and the panel. `null` means there is no seam — a card parked
+ *  off-screen has no edge to grab, so the band must hide rather than stay at
+ *  its previous position. The panel overlaying the card (maximized) is NOT an
+ *  absent seam. */
 export function panelSeamX(
 	cardRect: Pick<DOMRect, "right"> | null,
 	panelRect: Pick<DOMRect, "left">,
@@ -97,6 +103,39 @@ export function panelSeamX(
 ): number | null {
 	if (!cardRect || cardRect.right <= 0 || cardRect.right >= viewportWidth) return null;
 	return (cardRect.right + panelRect.left) / 2;
+}
+
+/** Pick the visible left-hand edge adjacent to the right panel: when the
+ *  docked session-info seat is open or shrinking closed (`width > 0`), its
+ *  inner card edge owns the gap beside the panel; otherwise fall back to the
+ *  chat/welcome scene card. Clipping to `seatRect.right` keeps the seam from
+ *  jumping past the seat's clip edge while collapsing. */
+export function seamAnchorRight(
+	cardRect: Pick<DOMRect, "right"> | null,
+	seatRect: Pick<DOMRect, "right" | "width" | "height"> | null,
+	dockCardRect: Pick<DOMRect, "right"> | null,
+): Pick<DOMRect, "right"> | null {
+	if (seatRect && seatRect.width > 0 && seatRect.height > 0) {
+		return { right: dockCardRect ? Math.min(dockCardRect.right, seatRect.right) : seatRect.right };
+	}
+	return cardRect;
+}
+
+/** Measure the right edge that faces the right panel's left resize seam. */
+export function panelSeamAnchorRect(panel: HTMLElement | null): Pick<DOMRect, "right"> | null {
+	if (!panel) return null;
+	const surface = panel.closest<HTMLElement>(".gui-chat-surface") ?? null;
+	const cardRect = panelMaximizeColumn(panel)?.getBoundingClientRect() ?? null;
+	if (!surface) return cardRect;
+	const seat =
+		[...surface.querySelectorAll<HTMLElement>(SESSION_INFO_SEAT_SELECTOR)].find(el => {
+			if (panel.contains(el) || el.closest(".gui-scene--leaving") !== null) return false;
+			const rect = el.getBoundingClientRect();
+			return rect.width > 0 && rect.height > 0;
+		}) ?? null;
+	if (!seat) return cardRect;
+	const dockCard = seat.querySelector<HTMLElement>(SESSION_INFO_DOCK_SELECTOR);
+	return seamAnchorRight(cardRect, seat.getBoundingClientRect(), dockCard?.getBoundingClientRect() ?? null);
 }
 
 /** Write the scene card's box onto --pane-max-*; the panel's CSS paints it. */
