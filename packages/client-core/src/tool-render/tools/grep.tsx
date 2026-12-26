@@ -41,7 +41,7 @@ function Summary({ args }: ToolRenderProps): ReactNode {
 	);
 }
 
-function Body({ args, result }: ToolRenderProps): ReactNode {
+function Body({ args, result, intent }: ToolRenderProps): ReactNode {
 	const details = detailsRecord(result);
 	const matchCount = num(details?.matchCount);
 	const fileCount = num(details?.fileCount);
@@ -56,18 +56,33 @@ function Body({ args, result }: ToolRenderProps): ReactNode {
 	const badges = argBadges(args);
 	if (matchCount !== null) badges.push(t("tools.matchWithCount", { count: String(matchCount) }));
 	if (fileCount !== null) badges.push(t("tools.fileWithCount", { count: String(fileCount) }));
+	const hasIntentCallHeader = Boolean(intent?.trim());
 	return (
 		<>
-			<div>
-				<Pattern args={args} /> <span className="tv-muted">{t("tools.in")}</span>{" "}
-				<span className="tv-path">{pathsOf(args).join(", ")}</span> <Badges items={badges} />
-				{truncated && (
-					<>
-						{" "}
-						<Badge tone="warn">{t("tools.truncated")}</Badge>
-					</>
-				)}
-			</div>
+			{hasIntentCallHeader ? (
+				(badges.length > 0 || truncated) && (
+					<div>
+						<Badges items={badges} />
+						{truncated && (
+							<>
+								{" "}
+								<Badge tone="warn">{t("tools.truncated")}</Badge>
+							</>
+						)}
+					</div>
+				)
+			) : (
+				<div>
+					<Pattern args={args} /> <span className="tv-muted">{t("tools.in")}</span>{" "}
+					<span className="tv-path">{pathsOf(args).join(", ")}</span> <Badges items={badges} />
+					{truncated && (
+						<>
+							{" "}
+							<Badge tone="warn">{t("tools.truncated")}</Badge>
+						</>
+					)}
+				</div>
+			)}
 			{missing.length > 0 && (
 				<Note tone="warn">{t("tools.skippedMissingWithPath", { path: missing.join(", ") })}</Note>
 			)}

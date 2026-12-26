@@ -27,11 +27,14 @@
 
 import { useScrollShadow } from "@musepi/client-ui-primitives";
 import { Brain, ChevronRight, CircleAlert, Terminal, X } from "lucide-react";
-import type { ReactNode } from "react";
-import { useRef } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { fmtDuration } from "../../lib/format.js";
+import { Segmented, type SegmentedOption } from "../shell/Segmented";
 import type { TraceStep, TraceSubStep, TurnTrace } from "./turn-trace";
+
+export type TraceViewMode = "timeline" | "ranking";
 
 /** `12.5k` / `1.2M`: tokens at a glance, never a full seven-digit number. */
 function compactTokens(value: number): string {
@@ -98,8 +101,31 @@ function ToolGlyph({ kind }: { kind: TraceStep["kind"] }): ReactNode {
 	);
 }
 
-function SubRow({ child, maxMs }: { child: TraceSubStep; maxMs: number }): ReactNode {
-	const width = Math.max(2, Math.min(100, (child.durationMs / maxMs) * 100));
+function SubRow({
+	child,
+	maxMs,
+	view,
+	spanMs,
+	parentOffsetPct,
+	parentWidthPct,
+}: {
+	child: TraceSubStep;
+	maxMs: number;
+	view: TraceViewMode;
+	spanMs: number;
+	parentOffsetPct: number;
+	parentWidthPct: number;
+}): ReactNode {
+	const barStyle: CSSProperties =
+		view === "timeline"
+			? {
+					insetInlineStart: `${parentOffsetPct}%`,
+					width: `${Math.min(Math.max(0.8, parentWidthPct), Math.max(0.8, (child.durationMs / spanMs) * 100))}%`,
+				}
+			: {
+					insetInlineStart: "0%",
+					width: `${Math.max(2, Math.min(100, (child.durationMs / maxMs) * 100))}%`,
+				};
 	return (
 		<li className="tr-trace-row tr-trace-row--sub" data-kind="subagent" data-status={child.status}>
 			<span className="tr-trace-lead" aria-hidden="true">
@@ -117,10 +143,12 @@ function SubRow({ child, maxMs }: { child: TraceSubStep; maxMs: number }): React
 					</span>
 				)}
 			</span>
-			<span className="tr-trace-gauge" aria-hidden="true">
-				<span className="tr-trace-gauge-fill tr-trace-gauge-fill--sub" style={{ width: `${width}%` }} />
+			<span className={`tr-trace-gauge${view === "timeline" ? " tr-trace-gauge--timeline" : ""}`} aria-hidden="true">
+				<span className="tr-trace-gauge-fill tr-trace-gauge-fill--sub" style={barStyle} />
 			</span>
-			<span className="tr-trace-duration">{fmtDuration(child.durationMs)}</span>
+			<span className="tr-trace-time">
+				<span className="tr-trace-duration">{fmtDuration(child.durationMs)}</span>
+			</span>
 		</li>
 	);
 }
@@ -128,19 +156,34 @@ function SubRow({ child, maxMs }: { child: TraceSubStep; maxMs: number }): React
 function StepRow({
 	step,
 	maxMs,
+	turnStartedAt,
+	view,
 	modelLabel,
 }: {
 	step: TraceStep;
 	maxMs: number;
+	turnStartedAt: number;
+	view: TraceViewMode;
 	/** Shown instead of the model id: the round names it once, and a repeated
 	 *  id five times down the list is noise, not information. */
 	modelLabel?: string;
 }): ReactNode {
 	const isModel = step.kind === "model";
 	const failed = step.status === "error";
-	// A floor keeps a 23ms step visible next to a five-minute one; scaled to the
-	// longest step, not to the turn span.
-	const width = step.durationMs === undefined ? 2 : Math.max(2, Math.min(100, (step.durationMs / maxMs) * 100));
+	const startOffsetMs = Math.max(0, step.startedAt - turnStartedAt);
+	const endOffsetMs = step.durationMs === undefined ? null : startOffsetMs + step.durationMs;
+	const offsetPct = Math.min(Math.max(0, step.offsetPct), 99.2);
+	const timelineWidth = Math.min(100 - offsetPct, Math.max(0.8, step.widthPct));
+	const rankingWidth = step.durationMs === undefined ? 2 : Math.max(2, Math.min(100, (step.durationMs / maxMs) * 100));
+	const barStyle: CSSProperties =
+		view === "timeline"
+			? { insetInlineStart: `${offsetPct}%`, width: `${timelineWidth}%` }
+			: { insetInlineStart: "0%", width: `${rankingWidth}%` };
+	const durationText = step.durationMs === undefined ? t("transcript.traceUnTimed") : fmtDuration(step.durationMs);
+	const timeTitle =
+		endOffsetMs === null
+			? `+${fmtDuration(startOffsetMs)} · ${durationText}`
+			: `+${fmtDuration(startOffsetMs)} → +${fmtDuration(endOffsetMs)} · ${durationText}`;
 	return (
 		<li
 			className={`tr-trace-row${isModel ? " tr-trace-row--model" : ""}`}
@@ -172,14 +215,22 @@ function StepRow({
 					</span>
 				)}
 			</span>
-			<span className="tr-trace-gauge" aria-hidden="true">
+			<span
+				className={`tr-trace-gauge${view === "timeline" ? " tr-trace-gauge--timeline" : ""}`}
+				title={timeTitle}
+				aria-hidden="true"
+			>
 				<span
 					className={`tr-trace-gauge-fill${failed ? " tr-trace-gauge-fill--failed" : ""}`}
-					style={{ width: `${width}%` }}
+					data-running={step.running ? "true" : undefined}
+					style={barStyle}
 				/>
 			</span>
-			<span className="tr-trace-duration" data-running={step.running ? "true" : undefined}>
-				{step.durationMs === undefined ? t("transcript.traceUnTimed") : fmtDuration(step.durationMs)}
+			<span className="tr-trace-time" title={timeTitle}>
+				<span className="tr-trace-duration" data-running={step.running ? "true" : undefined}>
+					{durationText}
+				</span>
+				<span className="tr-trace-offset">{`+${fmtDuration(startOffsetMs)}`}</span>
 			</span>
 		</li>
 	);
@@ -188,19 +239,30 @@ function StepRow({
 export function TurnTracePanel({
 	trace,
 	className,
+	defaultView = "timeline",
 	onClose,
 }: {
 	trace: TurnTrace;
 	className?: string;
+	/** Initial visualization mode: true waterfall timeline or duration ranking. */
+	defaultView?: TraceViewMode;
 	/** Close the host dialog; the host passes it so the formal header can own
 	 *  the close affordance (presentational-only hosts may omit it). */
 	onClose?(): void;
 }): ReactNode {
 	const { totals } = trace;
+	const [view, setView] = useState<TraceViewMode>(defaultView);
 	const scrollRef = useRef<HTMLDivElement | null>(null);
 	// Shared scroll-edge feather: data-top/bottom-scroll drive the mask in
 	// transcript.css, only while content really continues past that edge.
 	useScrollShadow(scrollRef);
+	const viewOptions = useMemo<readonly SegmentedOption<TraceViewMode>[]>(
+		() => [
+			{ value: "timeline", label: t("transcript.traceViewTimeline") },
+			{ value: "ranking", label: t("transcript.traceViewRanking") },
+		],
+		[],
+	);
 	const untimedOf = (kind: TraceStep["kind"]): number =>
 		trace.steps.filter(step => step.kind === kind && step.durationMs === undefined).length;
 
@@ -237,6 +299,16 @@ export function TurnTracePanel({
 		);
 		previousModel = round.model.label;
 	}
+	const rankedSteps = useMemo(() => {
+		const ordered = [...trace.steps];
+		ordered.sort((a, b) => {
+			if (a.durationMs === undefined && b.durationMs === undefined) return a.startedAt - b.startedAt;
+			if (a.durationMs === undefined) return 1;
+			if (b.durationMs === undefined) return -1;
+			return b.durationMs - a.durationMs || a.startedAt - b.startedAt;
+		});
+		return ordered;
+	}, [trace.steps]);
 	const modelStepCount = trace.steps.filter(step => step.kind === "model").length;
 	const toolStepCount = trace.steps.filter(step => step.kind === "tool").length;
 	const failedSteps = Math.max(
@@ -252,9 +324,13 @@ export function TurnTracePanel({
 	const durationLabel = fmtDuration(trace.endedAt - trace.startedAt);
 
 	return (
-		<div className={`tr-trace${className ? ` ${className}` : ""}`} data-live={trace.live ? "true" : undefined}>
-			{/* Formal dialog header (W466): icon + visible title + live badge, and
-			 *  the dialog-owning host passes onClose for the standard close button.
+		<div
+			className={`tr-trace${className ? ` ${className}` : ""}`}
+			data-live={trace.live ? "true" : undefined}
+			data-view={view}
+		>
+			{/* Formal dialog header (W466): icon + visible title + live badge,
+			 *  timeline/ranking switch, and the dialog-owning host's close button.
 			 *  DialogFrame itself only carries the accessible label. */}
 			<header className="tr-trace-head">
 				<div className="tr-trace-title">
@@ -264,17 +340,26 @@ export function TurnTracePanel({
 					<span className="tr-trace-title-name">{t("transcript.traceTitle")}</span>
 					{trace.live && <span className="tr-trace-live">{t("transcript.traceLive")}</span>}
 				</div>
-				{onClose !== undefined && (
-					<button
-						type="button"
-						className="tr-trace-close"
-						onClick={onClose}
-						aria-label={t("settings.close")}
-						title={t("settings.close")}
-					>
-						<X size={16} aria-hidden="true" />
-					</button>
-				)}
+				<div className="tr-trace-head-actions">
+					<Segmented<TraceViewMode>
+						value={view}
+						options={viewOptions}
+						onChange={setView}
+						ariaLabel={t("transcript.traceViewModeAria")}
+						className="gui-seg--compact tr-trace-view-switch"
+					/>
+					{onClose !== undefined && (
+						<button
+							type="button"
+							className="tr-trace-close"
+							onClick={onClose}
+							aria-label={t("settings.close")}
+							title={t("settings.close")}
+						>
+							<X size={16} aria-hidden="true" />
+						</button>
+					)}
+				</div>
 			</header>
 
 			{/* Six-cell summary strip: duration, cost, tokens, AI steps, tool
@@ -347,31 +432,73 @@ export function TurnTracePanel({
 						</div>
 					</div>
 
-					<ol className="tr-trace-list">
-						{rounds.map((round, index) => (
-							<li key={round.key} className="tr-trace-round" data-first={index === 0 ? "true" : undefined}>
-								{round.model !== undefined && (
-									<StepRow step={round.model} maxMs={maxMs} modelLabel={modelLabels.get(round.key)} />
-								)}
-								{round.tools.length > 0 && (
-									<ol className="tr-trace-tools">
-										{round.tools.map((step, stepIndex) => (
-											<StepRow key={`${step.id}:${stepIndex}`} step={step} maxMs={maxMs} />
-										))}
-										{round.tools.flatMap((step, stepIndex) =>
-											(step.children ?? []).map((child, childIndex) => (
-												<SubRow
-													key={`${step.id}:sub:${child.id}:${childIndex}`}
-													child={child}
-													maxMs={maxMs}
-												/>
-											)),
+					{view === "timeline" ? (
+						<>
+							<div className="tr-trace-axis" aria-hidden="true">
+								<span className="tr-trace-axis-spacer" />
+								<span className="tr-trace-axis-spacer" />
+								<span className="tr-trace-axis-ticks">
+									<span>0s</span>
+									<span>{fmtDuration(spanMs / 2)}</span>
+									<span>{fmtDuration(spanMs)}</span>
+								</span>
+								<span className="tr-trace-axis-spacer" />
+							</div>
+							<ol className="tr-trace-list">
+								{rounds.map((round, index) => (
+									<li key={round.key} className="tr-trace-round" data-first={index === 0 ? "true" : undefined}>
+										{round.model !== undefined && (
+											<StepRow
+												step={round.model}
+												maxMs={maxMs}
+												turnStartedAt={trace.startedAt}
+												view="timeline"
+												modelLabel={modelLabels.get(round.key)}
+											/>
 										)}
-									</ol>
-								)}
-							</li>
-						))}
-					</ol>
+										{round.tools.length > 0 && (
+											<ol className="tr-trace-tools">
+												{round.tools.map((step, stepIndex) => (
+													<StepRow
+														key={`${step.id}:${stepIndex}`}
+														step={step}
+														maxMs={maxMs}
+														turnStartedAt={trace.startedAt}
+														view="timeline"
+													/>
+												))}
+												{round.tools.flatMap((step, stepIndex) =>
+													(step.children ?? []).map((child, childIndex) => (
+														<SubRow
+															key={`${step.id}:sub:${child.id}:${childIndex}`}
+															child={child}
+															maxMs={maxMs}
+															view="timeline"
+															spanMs={spanMs}
+															parentOffsetPct={step.offsetPct}
+															parentWidthPct={step.widthPct}
+														/>
+													)),
+												)}
+											</ol>
+										)}
+									</li>
+								))}
+							</ol>
+						</>
+					) : (
+						<ol className="tr-trace-list tr-trace-list--ranked">
+							{rankedSteps.map((step, stepIndex) => (
+								<StepRow
+									key={`${step.id}:rank:${stepIndex}`}
+									step={step}
+									maxMs={maxMs}
+									turnStartedAt={trace.startedAt}
+									view="ranking"
+								/>
+							))}
+						</ol>
+					)}
 
 					{(totals.untimedSteps > 0 || totals.failed > 0) && (
 						<footer className="tr-trace-foot">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { SessionEntry } from "@musepi/pi-wire";
-import { buildTurnTrace } from "../src/components/transcript/turn-trace";
+import { buildTurnTrace, resolveTurnTraceEndIdx } from "../src/components/transcript/turn-trace";
 
 const base = { parentId: null, timestamp: "0" };
 let seq = 0;
@@ -239,5 +239,32 @@ describe("buildTurnTrace — a live turn", () => {
 		const entries = [user(0), call(1_000, "c1"), result(2_000, "c1", { durationMs: 900 })];
 		const trace = buildTurnTrace(entries, 0, entries.length - 1)!;
 		expect(trace.live).toBeUndefined();
+	});
+
+	it("tracks an in-flight model call with live elapsed time instead of untimed", () => {
+		const inFlight = withId({
+			type: "message",
+			message: {
+				role: "assistant",
+				content: [],
+				model: "test/model",
+				usage: usage(1_000, 0, 0),
+				timestamp: 5_000,
+			},
+		});
+		const entries = [user(1_000), model(2_000, { duration: 800 }), inFlight];
+		const trace = buildTurnTrace(entries, 0, entries.length - 1, { now: 11_000, streaming: true, active: [] })!;
+		const pending = trace.steps.at(-1)!;
+		expect(pending.kind).toBe("model");
+		expect(pending.running).toBe(true);
+		expect(pending.durationMs).toBe(6_000);
+		expect(trace.totals.untimedSteps).toBe(0);
+		expect(trace.totals.modelMs).toBe(6_800);
+	});
+
+	it("keeps a live trace target scoped to its own turn when a follow-up user turn lands", () => {
+		const entries = [user(1_000), model(2_000, { duration: 500 }), user(10_000), model(11_000, { duration: 400 })];
+		expect(resolveTurnTraceEndIdx(entries, { startIdx: 0, endIdx: 1, live: true })).toBe(1);
+		expect(resolveTurnTraceEndIdx(entries, { startIdx: 2, endIdx: 2, live: true })).toBe(3);
 	});
 });

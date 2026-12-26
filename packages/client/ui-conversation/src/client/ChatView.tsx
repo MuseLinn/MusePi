@@ -74,7 +74,13 @@ import type { SecretAnswer, SecretRequest } from "@musepi/client-core/src/compon
 import { openNoteFromChat, openPlanFromChat } from "@musepi/client-core/src/components/transcript/canvas-jump";
 import { hasTruncatedLeadingTurn } from "@musepi/client-core/src/components/transcript/round-collapse";
 import { TurnTracePanel } from "@musepi/client-core/src/components/transcript/TurnTracePanel";
-import type { TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
+import {
+	buildTurnTrace,
+	resolveTurnTraceEndIdx,
+	type TurnTrace,
+	type TurnTraceTarget,
+} from "@musepi/client-core/src/components/transcript/turn-trace";
+import { useWorkingNow } from "@musepi/client-core/src/components/transcript/use-working-now";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { AGENT_ISLAND_TRANSITION, useAgentIdentity } from "@musepi/client-core/src/lib/agent-identity";
 import {
@@ -154,7 +160,7 @@ import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { roomDisplayName, viewerFirstMembers } from "@musepi/client-core/src/lib/room-settings";
 import { useMorphWidth } from "@musepi/client-core/src/lib/scene-morph";
 import type { SendCorrelation } from "@musepi/client-core/src/lib/send-identity";
-import type { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import type { ActiveTool, GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { selectPanelTabComponent, selectTranscriptNodeComponents } from "@musepi/client-core/src/lib/slot-core";
 import {
 	resolveManagedBrowserPanelTab,
@@ -483,6 +489,47 @@ export function resolveMessageLayout(input: {
 		valid(input.configured) ??
 		(input.isBotLane ? "bubble" : "flat")
 	);
+}
+
+interface OpenTurnTraceState {
+	snapshot: TurnTrace;
+	target?: TurnTraceTarget;
+	sessionId: string | null;
+}
+
+/** Keeps the 1s `useWorkingNow` tick scoped to the open trace dialog so a
+ *  live trace refreshes smoothly without re-rendering all of `ChatView`. */
+function LiveTurnTracePanel({
+	state,
+	entries,
+	activeTools,
+	working,
+	streaming,
+	onClose,
+}: {
+	state: OpenTurnTraceState;
+	entries: readonly SessionEntry[];
+	activeTools: ReadonlyMap<string, ActiveTool>;
+	working: boolean;
+	streaming: boolean;
+	onClose(): void;
+}): ReactNode {
+	const endIdx = state.target ? resolveTurnTraceEndIdx(entries, state.target) : -1;
+	const isLive = Boolean(working && state.target?.live && endIdx === entries.length - 1);
+	const now = useWorkingNow(isLive);
+	const activeList = useMemo(() => (isLive ? [...activeTools.values()] : []), [isLive, activeTools]);
+	const trace = useMemo(() => {
+		if (!state.target || endIdx < 0) return state.snapshot;
+		return (
+			buildTurnTrace(
+				entries,
+				state.target.startIdx,
+				endIdx,
+				isLive ? { now, streaming, active: activeList } : undefined,
+			) ?? state.snapshot
+		);
+	}, [state.target, state.snapshot, entries, endIdx, isLive, now, streaming, activeList]);
+	return <TurnTracePanel trace={trace} onClose={onClose} />;
 }
 
 export function ChatView({
@@ -2008,9 +2055,20 @@ export function ChatView({
 		if (activeSubagentCount === 0) return undefined;
 		return t("transcript.presenceSubagentsRunning", { count: String(activeSubagentCount) });
 	}, [isBotLane, runningHelpers.length, activeSubagentCount]);
-	/* The transcript derives a round's trace and hands it up; the desktop owns
-	 * the dialog shell, so the shared layer never reaches for a desktop one. */
-	const [turnTrace, setTurnTrace] = useState<TurnTrace | null>(null);
+	/* The transcript or tail popover hands up a trace snapshot plus its index
+	 * target so the dialog recomputes live from the session store while open. */
+	const [turnTraceState, setTurnTraceState] = useState<OpenTurnTraceState | null>(null);
+	const openTurnTrace = useCallback(
+		(snapshot: TurnTrace, target?: TurnTraceTarget) => {
+			setTurnTraceState({ snapshot, target, sessionId: snap?.sessionId ?? null });
+		},
+		[snap?.sessionId],
+	);
+	useEffect(() => {
+		if (turnTraceState && turnTraceState.sessionId !== (snap?.sessionId ?? null)) {
+			setTurnTraceState(null);
+		}
+	}, [turnTraceState, snap?.sessionId]);
 	const tailDetailNode = useMemo(() => {
 		if (!snap?.working) return undefined;
 		if (isBotLane) {
@@ -2045,7 +2103,7 @@ export function ChatView({
 					setActiveView("agents");
 					if (!rightPanelOpen || focusMode) onExpandRightPanel?.();
 				}}
-				onOpenTrace={setTurnTrace}
+				onOpenTrace={openTurnTrace}
 			/>
 		);
 	}, [
@@ -2060,6 +2118,7 @@ export function ChatView({
 		rightPanelOpen,
 		focusMode,
 		onExpandRightPanel,
+		openTurnTrace,
 	]);
 	// Resizable terminal dock (drag the top edge).
 	const [dockHeight, setDockHeight] = useState(176);
@@ -7155,7 +7214,7 @@ export function ChatView({
 																					) : undefined
 																				}
 																				jumpRequest={jumpRequest}
-																				activeTools={snap?.activeTools ?? new Map()}
+																				activeTools={snap?.activeTools ?? EMPTY_ACTIVE_TOOLS}
 																				working={snap?.working ?? false}
 																				roundDurations={snap?.roundDurations}
 																				thinkingLevel={resolvedThinkingLevel ?? undefined}
@@ -7436,7 +7495,7 @@ export function ChatView({
 																				}
 																				tailBadge={tailBadgeNode}
 																				tailDetail={tailDetailNode}
-																				onOpenTrace={setTurnTrace}
+																				onOpenTrace={openTurnTrace}
 																				approvals={snap?.approvals.length ?? 0}
 																				paused={snap?.state?.paused === true}
 																				/* Layer-1 branch topology: multi-child messages render a
@@ -8252,7 +8311,7 @@ export function ChatView({
 									branchEntries={snap?.entries ?? []}
 									stream={null}
 									streamDone={true}
-									activeTools={snap?.activeTools ?? new Map()}
+									activeTools={snap?.activeTools ?? EMPTY_ACTIVE_TOOLS}
 									working={snap?.working ?? false}
 									roundDurations={snap?.roundDurations}
 									thinkingLevel={resolvedThinkingLevel ?? undefined}
@@ -8529,14 +8588,21 @@ export function ChatView({
 			 * it and hands it up; the shell lives here because DialogFrame is a
 			 * desktop component and the shared layer must not reach for it. */}
 			<DialogFrame
-				open={turnTrace !== null}
-				onClose={() => setTurnTrace(null)}
+				open={turnTraceState !== null}
+				onClose={() => setTurnTraceState(null)}
 				label={t("transcript.traceTitle")}
 				className="gui-dialog--turn-trace"
 			>
-				{turnTrace !== null && (
+				{turnTraceState !== null && (
 					<div className="gui-turn-trace-body">
-						<TurnTracePanel trace={turnTrace} onClose={() => setTurnTrace(null)} />
+						<LiveTurnTracePanel
+							state={turnTraceState}
+							entries={snap?.entries ?? []}
+							activeTools={snap?.activeTools ?? EMPTY_ACTIVE_TOOLS}
+							working={snap?.working === true}
+							streaming={snap?.streaming === true}
+							onClose={() => setTurnTraceState(null)}
+						/>
 					</div>
 				)}
 			</DialogFrame>

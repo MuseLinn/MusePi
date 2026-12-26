@@ -232,7 +232,10 @@ describe("Transcript live tool rendering", () => {
 
 		expect(countOccurrences(html, 'class="tv-card"')).toBe(1);
 		expect(countOccurrences(html, 'aria-label="Running"')).toBe(1);
-		expect(countOccurrences(html, TOOL_TITLE)).toBe(1);
+		// Intent leads the collapsed row; the readable tool title stays in the
+		// tooltip and expanded call-detail header.
+		expect(html).toContain("Inspect fixture input");
+		expect(html).toContain(TOOL_TITLE);
 		expect(html).not.toContain("thinking…");
 		expect(html).toContain(ACTIVE_TOOL_TARGET);
 		expect(html).not.toContain(RAW_ASSISTANT_TARGET);

@@ -52,14 +52,15 @@
 }
 
 .tv-card {
-	border: 1px solid var(--tv-card-border);
-	border-radius: var(--radius-xl);
-	background: var(--tv-card-bg);
-	box-shadow: var(--tv-card-shadow);
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	box-shadow: none;
 }
 
 .tv-card--error {
-	border-color: color-mix(in oklch, var(--tv-err) 40%, var(--tv-border));
+	border: 1px solid color-mix(in oklch, var(--tv-err) 30%, transparent);
+	background: color-mix(in oklch, var(--tv-err) 5%, transparent);
 }
 
 /* ---- header ---- */
@@ -67,18 +68,20 @@
 .tv-head {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 	width: 100%;
-	min-height: 34px;
-	padding: 6px 12px;
+	min-height: 28px;
+	padding: 3px 8px;
 	background: none;
 	border: 0;
+	border-radius: var(--radius-md);
 	font: inherit;
 	color: inherit;
 	text-align: left;
 	cursor: pointer;
 	touch-action: manipulation;
 	-webkit-tap-highlight-color: transparent;
+	transition: background-color 140ms ease;
 }
 
 .tv-head:hover {
@@ -156,6 +159,25 @@
 	 * eye and the argument summary reads as its value. 13px keeps a long
 	 * action ("校验扩展") sharing the row with its target comfortably. */
 	color: var(--tv-fg);
+}
+
+.tv-name--intent {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 450;
+	color: var(--tv-muted);
+}
+
+.tv-head:hover .tv-name--intent,
+.tv-head[aria-expanded="true"] .tv-name--intent {
+	color: var(--tv-fg);
+}
+
+.tv-card[data-intent="true"] .tv-status--ok {
+	opacity: 0.6;
 }
 
 .tv-sum {
@@ -259,7 +281,7 @@
 	gap: 8px;
 	/* The expanded body hangs off a 2px vertical rail instead of a horizontal
 	 * rule: no border-top. Content is indented past the rail. */
-	padding: 2px 12px 12px 27px;
+	padding: 4px 10px 10px 23px;
 	box-sizing: content-box;
 	height: var(--h, 0px);
 	overflow: hidden;
@@ -271,9 +293,9 @@
 .tv-body::before {
 	content: "";
 	position: absolute;
-	left: 14px;
-	top: 3px;
-	bottom: 12px;
+	left: 11px;
+	top: 4px;
+	bottom: 10px;
 	width: 2px;
 	border-radius: var(--radius-full);
 	background: color-mix(in oklab, var(--tv-fg) 12%, transparent);
@@ -317,6 +339,33 @@
 	font-style: italic;
 	font-size: 12px;
 	color: var(--tv-faint);
+}
+
+.tv-body-call {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 4px;
+	font-style: normal;
+	font-size: 11.5px;
+	color: var(--tv-faint);
+}
+
+.tv-body-call-name {
+	flex: none;
+	font-weight: 600;
+	color: var(--tv-muted);
+}
+
+.tv-body-call-sum {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-family: var(--tv-mono);
+	font-size: 11px;
+}
+
+.tv-body-call:has(> .tv-body-call-sum:empty) > .tv-arg-sep {
+	display: none;
 }
 
 /* ---- inline atoms ---- */

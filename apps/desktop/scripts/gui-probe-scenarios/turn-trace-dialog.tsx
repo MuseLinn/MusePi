@@ -180,6 +180,7 @@ function measureDialog(body: ParentNode) {
 		statValues: stats.map(stat => stat.querySelector(".tr-trace-stat-value")?.textContent?.trim() ?? ""),
 		errorTone: body.querySelector<HTMLElement>(".tr-trace-stat--danger") !== null,
 		closePresent: close !== null,
+		closeBox: readBox(close),
 		closeLabel: close?.getAttribute("aria-label") ?? null,
 		titleText: body.querySelector(".tr-trace-title-name")?.textContent?.trim() ?? null,
 		topScrollAttr: scroller?.dataset.topScroll ?? null,

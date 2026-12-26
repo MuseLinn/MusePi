@@ -147,7 +147,7 @@ import { createTurnDeriveCache, deriveTurns, sessionDeriveCache } from "./turn-d
 import { collectTurnFiles, type TurnFileChange } from "./turn-files.js";
 import { collectTurnPresented, mergePresentedFiles, presentedEntryFiles } from "./turn-presented.js";
 import { collectTurnSources, type TurnSources } from "./turn-sources.js";
-import { buildTurnTrace, type TurnTrace } from "./turn-trace";
+import { buildTurnTrace, type TurnTrace, type TurnTraceTarget } from "./turn-trace";
 import { VoiceCallEventDivider, VoiceCallSummaryCard } from "./VoiceCallCard";
 
 export {
@@ -302,7 +302,8 @@ export interface TranscriptProps {
 	/** Host-supplied: hand this round's trace to the host's own dialog. Omitted
 	 *  hides the affordance, which is how mobile and the subagent panel stay
 	 *  free of a shell they do not have. */
-	onOpenTrace?(trace: TurnTrace): void;
+	/** Open the full trace for one turn (optionally with its live index target). */
+	onOpenTrace?(trace: TurnTrace, target?: TurnTraceTarget): void;
 
 	compact?: boolean; // dense variant for the agent drawer
 	/** Sub-session drill-down capabilities forwarded to tool renderers. */
@@ -4841,7 +4842,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 											row.fold.endIdx,
 											running ? { now: Date.now(), active: [...activeTools.values()] } : undefined,
 										);
-										if (trace !== null) onOpenTrace(trace);
+										if (trace !== null) {
+											onOpenTrace(trace, {
+												startIdx: row.fold.startIdx,
+												endIdx: row.fold.endIdx,
+												...(running ? { live: true } : {}),
+											});
+										}
 									}
 						}
 					/>

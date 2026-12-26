@@ -241,8 +241,12 @@ export function ToolView(props: ToolViewProps): ReactNode {
 		return <renderer.Card {...renderProps} />;
 	}
 
+	const hasIntentHead = Boolean(intent);
 	const nativeCard = (
-		<div className={`tv-card${isError ? " tv-card--error" : ""}${props.kind ? ` tr-card--${props.kind}` : ""}`}>
+		<div
+			className={`tv-card${isError ? " tv-card--error" : ""}${props.kind ? ` tr-card--${props.kind}` : ""}`}
+			data-intent={hasIntentHead ? "true" : undefined}
+		>
 			<button
 				type="button"
 				className="tv-head"
@@ -264,7 +268,7 @@ export function ToolView(props: ToolViewProps): ReactNode {
 						return next;
 					});
 				}}
-				title={intent || undefined}
+				title={intent ? `${title} — ${intent}` : undefined}
 			>
 				{/* One anchor for every foldable process row: the chevron leads,
 				 *  status/result dots follow. It used to trail the argument, so a
@@ -280,33 +284,51 @@ export function ToolView(props: ToolViewProps): ReactNode {
 						<ToolIcon />
 					</span>
 				) : null}
-				<span className="tv-name">{title}</span>
-				<span className="tv-arg">
-					{titled ? (
-						// A separator, not parentheses. `运行命令（ls -la）` reads as a
-						// program call taking an argument, so a transcript full of them
-						// scans as code rather than as things that happened — the eye
-						// skips every row. `运行命令 · ls -la` states an action and its
-						// detail, which is what the row is.
-						//
-						// Hidden when the summary renders nothing, or the head would end
-						// in a dangling separator (`查看看板 ·`).
-						<span className="tv-arg-sep" aria-hidden="true">
-							{" · "}
-						</span>
-					) : null}
-					<span className="tv-sum">
-						<renderer.Summary {...renderProps} />
-						{errorLine !== "" && (
-							<>
-								<span className="tv-faint" aria-hidden="true">
+				{hasIntentHead ? (
+					<>
+						<span className="tv-name tv-name--intent">{intent}</span>
+						{errorLine !== "" ? (
+							<span className="tv-arg">
+								<span className="tv-arg-sep" aria-hidden="true">
 									{" · "}
 								</span>
-								<span className="tv-err-text">{errorLine}</span>
-							</>
-						)}
-					</span>
-				</span>
+								<span className="tv-sum">
+									<span className="tv-err-text">{errorLine}</span>
+								</span>
+							</span>
+						) : null}
+					</>
+				) : (
+					<>
+						<span className="tv-name">{title}</span>
+						<span className="tv-arg">
+							{titled ? (
+								// A separator, not parentheses. `运行命令（ls -la）` reads as a
+								// program call taking an argument, so a transcript full of them
+								// scans as code rather than as things that happened — the eye
+								// skips every row. `运行命令 · ls -la` states an action and its
+								// detail, which is what the row is.
+								//
+								// Hidden when the summary renders nothing, or the head would end
+								// in a dangling separator (`查看看板 ·`).
+								<span className="tv-arg-sep" aria-hidden="true">
+									{" · "}
+								</span>
+							) : null}
+							<span className="tv-sum">
+								<renderer.Summary {...renderProps} />
+								{errorLine !== "" && (
+									<>
+										<span className="tv-faint" aria-hidden="true">
+											{" · "}
+										</span>
+										<span className="tv-err-text">{errorLine}</span>
+									</>
+								)}
+							</span>
+						</span>
+					</>
+				)}
 				{meta !== null && (
 					<span
 						className={`tv-meta${props.running === true ? " tv-meta--run" : ""}${isError ? " tv-meta--err" : ""}${props.interrupted === true ? " tv-meta--warn" : ""}`}
@@ -316,7 +338,17 @@ export function ToolView(props: ToolViewProps): ReactNode {
 				)}
 			</button>
 			<div ref={bodyRef} className={`tv-body${open ? "" : " tv-body--closed"}`} style={collapseStyle(open)}>
-				{intent && <div className="tv-intent">{intent}</div>}
+				{hasIntentHead && (
+					<div className="tv-intent tv-body-call">
+						<span className="tv-body-call-name">{title}</span>
+						<span className="tv-arg-sep" aria-hidden="true">
+							{" · "}
+						</span>
+						<span className="tv-body-call-sum">
+							<renderer.Summary {...renderProps} />
+						</span>
+					</div>
+				)}
 				{props.interrupted && <div className="tv-interrupted">{t("tools.callInterrupted")}</div>}
 				{renderer.Body ? <renderer.Body {...renderProps} /> : null}
 			</div>

@@ -1637,7 +1637,7 @@ button.tr-display-context-source:hover {
 
 .tr-body > .tv-card {
 	align-self: stretch;
-	background: var(--bg-raised);
+	background: transparent;
 }
 
 /* ---- markdown ---- */
@@ -9018,6 +9018,7 @@ button.presence-pop-row:focus-visible {
  * The scroller uses the shared scroll-shadow data attributes for masked top /
  * bottom fades; the body never paints a hard cut mid-row. */
 .tr-trace {
+	--tr-trace-gauge-w: 220px;
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;
@@ -9037,6 +9038,17 @@ button.presence-pop-row:focus-visible {
 	gap: 12px;
 	padding: 14px 16px 12px;
 	border-bottom: 1px solid var(--border);
+}
+
+.tr-trace-head-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+}
+
+.tr-trace-view-switch {
+	flex: none;
 }
 
 .tr-trace-title {
@@ -9247,11 +9259,71 @@ button.presence-pop-row:focus-visible {
 	padding-left: 24px;
 }
 
-.tr-trace-row {
-	grid-template-columns: 16px minmax(0, 1fr) minmax(48px, 26%) 64px;
+.tr-trace-axis {
+	display: grid;
+	grid-template-columns: 16px minmax(0, 1fr) var(--tr-trace-gauge-w) 72px;
+	align-items: center;
 	gap: 8px;
-	min-height: 26px;
-	line-height: 1.55;
+	padding-bottom: 4px;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+	color: var(--fg-faint);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.tr-trace-axis-ticks {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+}
+
+.tr-trace-row {
+	grid-template-columns: 16px minmax(0, 1fr) var(--tr-trace-gauge-w) 72px;
+	gap: 8px;
+	min-height: 30px;
+	line-height: 1.4;
+}
+
+.tr-trace-row--sub {
+	grid-template-columns: 16px minmax(0, 1fr) var(--tr-trace-gauge-w) 72px;
+}
+
+.tr-trace-list--ranked {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.tr-trace-gauge--timeline {
+	height: 6px;
+	background-color: color-mix(in oklab, var(--fg) 5%, transparent);
+	background-image:
+		linear-gradient(
+			to right,
+			color-mix(in oklab, var(--fg) 10%, transparent) 1px,
+			transparent 1px
+		);
+	background-size: 25% 100%;
+	background-repeat: repeat-x;
+}
+
+.tr-trace-gauge-fill[data-running="true"] {
+	box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 40%, transparent);
+}
+
+.tr-trace-time {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	justify-content: center;
+	line-height: 1.15;
+	font-variant-numeric: tabular-nums;
+}
+
+.tr-trace-offset {
+	font-size: 10px;
+	color: var(--fg-faint);
+	white-space: nowrap;
 }
 
 .tr-trace-name {
@@ -9321,7 +9393,12 @@ button.presence-pop-row:focus-visible {
 
 @media (max-width: 560px) {
 	.tr-trace-head {
+		flex-wrap: wrap;
 		padding: 12px 12px 10px;
+	}
+
+	.tr-trace-axis {
+		display: none;
 	}
 
 	.tr-trace-stats {

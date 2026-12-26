@@ -14,7 +14,11 @@ import {
 	phraseAt,
 } from "@musepi/client-core/src/components/transcript/live-phrase";
 import { collectTurnFiles } from "@musepi/client-core/src/components/transcript/turn-files.js";
-import { buildTurnTrace, type TurnTrace } from "@musepi/client-core/src/components/transcript/turn-trace";
+import {
+	buildTurnTrace,
+	type TurnTrace,
+	type TurnTraceTarget,
+} from "@musepi/client-core/src/components/transcript/turn-trace";
 import { useWorkingNow } from "@musepi/client-core/src/components/transcript/use-working-now";
 import type { ActiveTool } from "@musepi/client-core/src/lib/session-store";
 import { toolActivityKind } from "@musepi/client-core/src/lib/tool-activity";
@@ -202,7 +206,7 @@ export interface WorkbenchTailDetailProps {
 	turnStartIdx: number;
 	turnStartMs: number;
 	onOpenAgent?(id: string): void;
-	onOpenTrace?(trace: TurnTrace): void;
+	onOpenTrace?(trace: TurnTrace, target?: TurnTraceTarget): void;
 }
 
 /**
@@ -358,7 +362,17 @@ export function WorkbenchTailDetail({
 					)}
 				</span>
 				{liveTrace && onOpenTrace ? (
-					<button type="button" className="presence-pop-action" onClick={() => onOpenTrace(liveTrace)}>
+					<button
+						type="button"
+						className="presence-pop-action"
+						onClick={() =>
+							onOpenTrace(liveTrace, {
+								startIdx: turnStartIdx,
+								endIdx: entries.length - 1,
+								live: true,
+							})
+						}
+					>
 						{t("transcript.presenceOpenFullTrace")} <ArrowUpRight size={12} aria-hidden="true" />
 					</button>
 				) : null}

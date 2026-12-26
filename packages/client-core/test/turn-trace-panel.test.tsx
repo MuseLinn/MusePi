@@ -54,12 +54,31 @@ describe("TurnTracePanel", () => {
 		expect(html.match(/class="tr-trace-gauge-fill[ "]/g)?.length).toBe(2);
 	});
 
-	it("scales each bar to the turn's longest step, not to the span", () => {
-		// 800ms model next to a 3s tool: the model bar is ~27% of the tool's, so
-		// both stay visible instead of collapsing into sub-pixel slivers.
+	it("defaults to a real waterfall timeline positioned by offsetPct and widthPct", () => {
 		const html = renderToStaticMarkup(<TurnTracePanel trace={trace()} />);
+		expect(html).toContain('data-view="timeline"');
+		expect(html).toContain("tr-trace-axis");
+		expect(html).toContain("tr-trace-gauge--timeline");
+		expect(html).toContain("inset-inline-start:20%");
+		expect(html).toContain("width:30%");
+		expect(html).toContain("+2.0s");
+	});
+
+	it("switches cleanly to duration ranking scaled to the longest step", () => {
+		const html = renderToStaticMarkup(<TurnTracePanel trace={trace()} defaultView="ranking" />);
+		expect(html).toContain('data-view="ranking"');
+		expect(html).toContain("tr-trace-list--ranked");
 		expect(html).toContain("width:100%");
 		expect(html).toMatch(/width:26\.6/);
+		// The 3s tool leads the ranking ahead of the 800ms model step.
+		expect(html.indexOf("bun test")).toBeLessThan(html.indexOf("test/model"));
+	});
+
+	it("renders a Segmented view switch between timeline and duration ranking", () => {
+		const html = renderToStaticMarkup(<TurnTracePanel trace={trace()} />);
+		expect(html).toContain("tr-trace-view-switch");
+		expect(html).toMatch(/时间轴|Timeline/);
+		expect(html).toMatch(/耗时排行|By duration/);
 	});
 
 	it("marks a failed step in words, not only in colour", () => {

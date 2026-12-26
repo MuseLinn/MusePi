@@ -63,6 +63,8 @@ export interface TraceStep {
  *  person is watching the whole transcript wait on. */
 export interface TurnTraceLive {
 	now?: number;
+	/** True while the active assistant message is still streaming/awaiting tokens. */
+	streaming?: boolean;
 	/** Tools with no result row yet: `activeTools` from the session store. */
 	active?: readonly {
 		toolCallId: string;
@@ -71,6 +73,27 @@ export interface TurnTraceLive {
 		args?: unknown;
 		partialResult?: unknown;
 	}[];
+}
+
+/** Identifies which turn a trace dialog tracks so it can recompute live from
+ *  the session store instead of freezing on the snapshot taken at open time. */
+export interface TurnTraceTarget {
+	startIdx: number;
+	endIdx: number;
+	live?: boolean;
+}
+
+/** Resolve the inclusive end index for `target`, keeping a live trace scoped
+ *  to its own turn even after the turn settles or a follow-up user turn lands. */
+export function resolveTurnTraceEndIdx(entries: readonly SessionEntry[], target: TurnTraceTarget): number {
+	if (entries.length === 0) return -1;
+	const start = Math.max(0, Math.min(target.startIdx, entries.length - 1));
+	if (!target.live) return Math.min(Math.max(start, target.endIdx), entries.length - 1);
+	for (let i = start + 1; i < entries.length; i++) {
+		const entry = entries[i];
+		if (entry?.type === "message" && entry.message.role === "user") return i - 1;
+	}
+	return entries.length - 1;
 }
 
 export interface TurnTrace {
@@ -161,6 +184,8 @@ export function buildTurnTrace(
 	// Call id → the call's own detail, so the result row can show what it ran.
 	const callDetails = new Map<string, { name: string; detail?: string }>();
 	const raw: Array<Omit<TraceStep, "offsetPct" | "widthPct">> = [];
+	const liveNow = live !== undefined ? Math.max(0, live.now ?? Date.now()) : undefined;
+	const rawAssistants = new Map<number, AssistantMessage>();
 
 	for (const entry of span) {
 		if (entry.type !== "message") continue;
@@ -180,6 +205,7 @@ export function buildTurnTrace(
 			// text or only tool calls. Usage is normally present; a hand-written
 			// or partial row must not throw the whole trace away.
 			const usage = assistant.usage;
+			rawAssistants.set(raw.length, assistant);
 			raw.push({
 				id: entry.id ?? `model:${assistant.timestamp}`,
 				kind: "model",
@@ -235,9 +261,10 @@ export function buildTurnTrace(
 	// Calls still in flight, appended as running steps. Their elapsed time is
 	// real (it is the number the tail timer shows), so it is measured, not
 	// guessed; a call that already has a result row is never doubled.
+	let appendedActiveTools = 0;
 	if (live?.active !== undefined) {
 		const committed = new Set(raw.map(step => step.id));
-		const now = Math.max(0, live.now ?? Date.now());
+		const now = liveNow ?? Date.now();
 		for (const tool of live.active) {
 			if (committed.has(tool.toolCallId)) continue;
 			const startedAt = typeof tool.startedAt === "number" ? tool.startedAt : now;
@@ -251,6 +278,29 @@ export function buildTurnTrace(
 				status: "ok",
 				running: true,
 			});
+			appendedActiveTools++;
+		}
+	}
+
+	// A trailing live model request has no `duration` yet while streaming or
+	// waiting on its first output token. Treat it as running instead of an
+	// untimed legacy row so it ticks live and stays out of `untimedSteps`.
+	if (liveNow !== undefined && appendedActiveTools === 0 && raw.length > 0) {
+		const lastIdx = raw.length - 1;
+		const lastStep = raw[lastIdx]!;
+		const assistant = rawAssistants.get(lastIdx);
+		const stopReason = assistant?.stopReason as string | undefined;
+		const finalizedStop =
+			stopReason === "error" || stopReason === "aborted" || stopReason === "toolUse" || stopReason === "length";
+		const openStop = stopReason === undefined || stopReason === "";
+		if (
+			lastStep.kind === "model" &&
+			lastStep.durationMs === undefined &&
+			!finalizedStop &&
+			(openStop || (live?.streaming === true && stopReason === "stop"))
+		) {
+			lastStep.durationMs = Math.max(0, liveNow - lastStep.startedAt);
+			lastStep.running = true;
 		}
 	}
 

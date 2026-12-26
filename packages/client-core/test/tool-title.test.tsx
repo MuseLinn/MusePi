@@ -39,6 +39,43 @@ describe("tool card titles", () => {
 		expect(html).toContain("tv-spin");
 	});
 
+	it("leads with intent on the collapsed row and moves tool name and args into the body", () => {
+		const html = renderToStaticMarkup(
+			<ToolView
+				name="read"
+				intent="Read splitter grip test geometry section"
+				args={{ path: "apps/desktop/test/splitter-grip.test.ts" }}
+				result={{ content: [] }}
+			/>,
+		);
+		const headEnd = html.indexOf("</button>");
+		const head = html.slice(0, headEnd);
+		const headText = head.replace(/<[^>]+>/g, "");
+		const body = html.slice(headEnd);
+		expect(head).toContain("tv-name--intent");
+		expect(headText).toBe("Read splitter grip test geometry section");
+		expect(head).toContain(`title="${t("tools.toolRead")} — Read splitter grip test geometry section"`);
+		// Exact action + target stay one click away inside the expanded body, without repeating intent.
+		expect(body).toContain("tv-body-call");
+		expect(body).toContain(t("tools.toolRead"));
+		expect(body).toContain("splitter-grip.test.ts");
+		expect(body).not.toContain("Read splitter grip test geometry section");
+	});
+
+	it("avoids duplicating grep pattern and path inside the body when intent leads the row", () => {
+		const html = renderToStaticMarkup(
+			<ToolView
+				name="grep"
+				intent="Find panel seam callers"
+				args={{ pattern: "panelSeamX", path: "packages/client" }}
+				result={{ content: [], details: { matchCount: 2, fileCount: 1 } }}
+			/>,
+		);
+		const body = html.slice(html.indexOf("</button>"));
+		expect(body.match(/panelSeamX/g)?.length).toBe(1);
+		expect(body).toContain(t("tools.matchWithCount", { count: "2" }));
+	});
+
 	it("titles a shared renderer by the wire name that was called", () => {
 		expect(resolveToolRenderer("puppeteer")).toBe(resolveToolRenderer("browser"));
 		expect(toolCallTitle("puppeteer", resolveToolRenderer("puppeteer"))).toBe(t("tools.toolPuppeteer"));

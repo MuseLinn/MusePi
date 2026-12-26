@@ -469,16 +469,17 @@ describe("tool card design-language CSS contract (W487)", () => {
 		return "";
 	}
 
-	it("generic cards are non-mono 12px+ cards with 34px heads and 13px names", () => {
+	it("generic process rows are borderless non-mono 12px+ rows with 28px heads and 13px names", () => {
 		const tokens = block(".tv-card,\n.tv-swarm-card,\n.tv-scope");
 		expect(tokens).toContain("font-family: var(--tv-font)");
 		expect(tokens).not.toContain("font-family: var(--tv-mono)");
 		expect(tokens).toMatch(/font-size:\s*13px/);
 		const card = block(".tv-card");
-		expect(card).toContain("border-radius: var(--radius-xl)");
-		expect(card).toContain("background: var(--tv-card-bg)");
+		expect(card).toContain("border: 0");
+		expect(card).toContain("border-radius: var(--radius-lg)");
+		expect(card).toContain("background: transparent");
 		const head = block(".tv-head");
-		expect(head).toMatch(/min-height:\s*34px/);
+		expect(head).toMatch(/min-height:\s*28px/);
 		const name = block(".tv-name");
 		expect(name).toMatch(/font-size:\s*13px/);
 		const sum = block(".tv-sum");
@@ -490,7 +491,7 @@ describe("tool card design-language CSS contract (W487)", () => {
 	it("the generic body hangs from a 2px left rail and has no horizontal border-top", () => {
 		const body = block(".tv-body");
 		expect(body).not.toMatch(/border-top\s*:/);
-		expect(body).toMatch(/padding:\s*2px 12px 12px 27px/);
+		expect(body).toMatch(/padding:\s*4px 10px 10px 23px/);
 		// Fold animation contract: height is driven by the --h custom property
 		// through the shared height/padding transition.
 		expect(body).toMatch(/height:\s*var\(--h, 0px\)/);
