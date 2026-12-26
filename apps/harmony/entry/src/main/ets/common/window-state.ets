@@ -57,6 +57,16 @@ export class WindowState {	/** A deep link or launcher shortcut waiting to be co
 	 * EntryAbility at startup and on `windowStatusChange`.
 	 */
 	@Trace windowStatus: number = 0;
+	/**
+	 * True when the system freeform titlebar decor is hidden
+	 * (`setWindowDecorVisible(false)`) and MusePi integrates its own chrome
+	 * right up to the top edge beside the floating 3-button cluster.
+	 */
+	@Trace decorHidden: boolean = false;
+	/** Width (vp) from the right window edge occupied by the 3-button cluster. */
+	@Trace titleButtonWidthVp: number = 0;
+	/** Height (vp) of the immersive top titlebar / 3-button cluster. */
+	@Trace titleButtonHeightVp: number = 0;
 }
 
 const WINDOW_STATE_KEY: string = 'musepiWindowState';

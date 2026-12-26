@@ -2,6 +2,7 @@ import { compactAge, t } from "@musepi/client-core";
 import { animateFlip, captureRectsByKey, type FlipPoint, takeFlipHandoff } from "@musepi/client-core/src/lib/flip";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import type { SessionListNode } from "@musepi/client-core/src/lib/session-list-types";
+import { setActiveSidebarSessionDrag, writeSidebarSessionDragData } from "@musepi/client-core/src/lib/session-tabs";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -715,8 +716,16 @@ const SessionRow = memo(function SessionRow({
 				aria-busy={retitling || undefined}
 				draggable
 				onDragStart={e => {
-					e.dataTransfer.setData("text/plain", id);
-					e.dataTransfer.effectAllowed = "copy";
+					clearSessionHover();
+					writeSidebarSessionDragData(e.dataTransfer, {
+						sessionId: id,
+						title: label?.trim() || id,
+						isBot: false,
+					});
+					e.dataTransfer.effectAllowed = "copyMove";
+				}}
+				onDragEnd={() => {
+					setActiveSidebarSessionDrag(null);
 				}}
 			>
 				{/* Sub-session fold: its own control, beside the row's main

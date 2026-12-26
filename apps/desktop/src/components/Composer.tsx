@@ -10,23 +10,63 @@
  * session call sites read unchanged; the empty state must say `mode="hero"`.
  */
 
+import { t } from "@musepi/client-core";
+import {
+	hasSidebarSessionDrag,
+	readSidebarSessionDragData,
+	SessionTabsWorkbenchContext,
+	type SidebarSessionDragPayload,
+	setActiveSidebarSessionDrag,
+} from "@musepi/client-core/src/lib/session-tabs";
 import { COMPOSER_MODEL_SLOT } from "@musepi/client-ui-composer/client";
+import { addTextToChat, noteAddToChatFocus } from "@musepi/client-ui-composer/src/composer/add-to-chat";
 import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
+import { extractReferencedSessions } from "@musepi/client-ui-composer/src/composer/session-references";
 import {
 	type ComposerSurface,
 	ComposerSurfaceContext,
 	createSurfaceSend,
 } from "@musepi/client-ui-composer/src/composer/surface";
 import { useAttachments } from "@musepi/client-ui-composer/src/composer/use-attachments";
-import { type ComponentProps, type ComponentType, type ReactNode, useCallback, useMemo, useState } from "react";
+import { HERO_AGENT_PRESET_SLOT } from "@musepi/client-ui-conversation/client";
+import {
+	type ComponentProps,
+	type ComponentType,
+	type DragEvent as ReactDragEvent,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { registerHostModule } from "../lib/host-modules";
 import { WorkbenchEngineSwitcher } from "./composer/WorkbenchEngineSwitcher";
 
 type HeroComposerProps = ComponentProps<typeof HeroComposer>;
 type SlotHostProps = ComponentProps<NonNullable<SessionComposerProps["slotHost"]>>;
 
-export type ComposerProps = ({ mode?: "session" } & SessionComposerProps) | ({ mode: "hero" } & HeroComposerProps);
+export type ComposerProps = (({ mode?: "session" } & SessionComposerProps) | ({ mode: "hero" } & HeroComposerProps)) & {
+	/** Optional callback notified when a dragged workbench session is dropped onto the composer. */
+	onSessionReferenceDrop?: (payload: SidebarSessionDragPayload) => void;
+};
+
+/**
+ * Append a `@history://<sessionId>` reference token to `currentText` using the
+ * shared `session-references` contract, avoiding duplicate tokens for the same
+ * conversation.
+ */
+export function appendSessionReferenceToken(currentText: string, sessionId: string): string {
+	const trimmedId = sessionId.trim();
+	if (!trimmedId) return currentText;
+	if (extractReferencedSessions(currentText).includes(trimmedId)) return currentText;
+	const token = `@history://${trimmedId}`;
+	if (!currentText) return `${token} `;
+	const sep = /\s$/.test(currentText) ? "" : " ";
+	return `${currentText}${sep}${token} `;
+}
 
 export function Composer(props: ComposerProps): ReactNode {
 	// The draft lives HERE: this entry keeps its identity across a welcome ⇄
@@ -35,8 +75,14 @@ export function Composer(props: ComposerProps): ReactNode {
 	// may adopt when that session has no stored draft of its own — without it
 	// `useDraftPersistence` restores "" and the carried text disappears.
 	const [draft, setDraft] = useState("");
+	const draftRef = useRef(draft);
+	draftRef.current = draft;
 	const [carry, setCarry] = useState("");
 	const [carryChips, setCarryChips] = useState(false);
+	const [localPendingEdit, setLocalPendingEdit] = useState<{ text: string; replace?: boolean } | null>(null);
+	const [sessionDropTarget, setSessionDropTarget] = useState<{ title: string } | null>(null);
+	const dropDepthRef = useRef(0);
+	const workbench = useContext(SessionTabsWorkbenchContext);
 	const hero = props.mode === "hero";
 	const onDraftChange = useCallback(
 		(text: string) => {
@@ -79,32 +125,203 @@ export function Composer(props: ComposerProps): ReactNode {
 		send,
 		...(hero ? {} : { carryDraft: carry, carryChips }),
 	};
-	// Workbench sessions (not Bot/Room lanes) mount the runtime switcher right
-	// beside the composer model slot so users can toggle Native <-> ACP/Codex/Claude.
-	const isWorkbenchSession = !hero && !(props as SessionComposerProps).canMentionBots;
+
+	const isBotSession = !hero && Boolean((props as SessionComposerProps).canMentionBots);
+	const isWorkbenchSurface = !isBotSession;
+	const sessionEntries = !hero ? (props as SessionComposerProps).entries : undefined;
+	const hasMessages = useMemo(
+		() => Boolean(sessionEntries?.some(entry => entry.type === "message")),
+		[sessionEntries],
+	);
+
 	const rawSlotHost = props.slotHost;
+	const pendingEngine = workbench?.pendingEngine;
+	const onPendingEngineChange = workbench?.onPendingEngineChange;
+	const onStartNewSessionWithEngine = workbench?.onStartNewSessionWithEngine;
+
 	const workbenchSlotHost = useMemo<ComponentType<SlotHostProps> | undefined>(() => {
-		if (!isWorkbenchSession) return rawSlotHost;
+		if (!isWorkbenchSurface) return rawSlotHost;
 		const Inner = rawSlotHost;
 		return function WorkbenchComposerSlotHost(slotProps: SlotHostProps): ReactNode {
 			const contributed = Inner ? <Inner {...slotProps} /> : (slotProps.fallback ?? slotProps.children ?? null);
-			if (slotProps.slot !== COMPOSER_MODEL_SLOT || !slotProps.rpc) return contributed;
-			return (
-				<>
-					<WorkbenchEngineSwitcher rpc={slotProps.rpc} sessionId={slotProps.sessionId ?? null} />
-					{contributed}
-				</>
-			);
+			if (!slotProps.rpc) return contributed;
+			// Empty/new Workbench draft state (HeroComposer): show active runtime switcher
+			// right beside the workspace/preset chips so users pick Native vs ACP/Codex/Claude
+			// BEFORE sending their first prompt.
+			if (hero && slotProps.slot === HERO_AGENT_PRESET_SLOT) {
+				return (
+					<>
+						{contributed}
+						<WorkbenchEngineSwitcher
+							rpc={slotProps.rpc}
+							sessionId={null}
+							engine={pendingEngine ?? "native"}
+							onEngineChange={next => onPendingEngineChange?.(next.engine)}
+						/>
+					</>
+				);
+			}
+			// Active Workbench session: unlocked while empty (`hasMessages === false`),
+			// locked read-only once messages exist (`hasMessages === true`) with a
+			// "Start new session with another runtime" action instead of mid-stream mutation.
+			if (!hero && slotProps.slot === COMPOSER_MODEL_SLOT) {
+				return (
+					<>
+						<WorkbenchEngineSwitcher
+							rpc={slotProps.rpc}
+							sessionId={slotProps.sessionId ?? null}
+							hasMessages={hasMessages}
+							onStartNewSession={onStartNewSessionWithEngine}
+						/>
+						{contributed}
+					</>
+				);
+			}
+			return contributed;
 		};
-	}, [isWorkbenchSession, rawSlotHost]);
+	}, [
+		isWorkbenchSurface,
+		rawSlotHost,
+		hero,
+		pendingEngine,
+		onPendingEngineChange,
+		hasMessages,
+		onStartNewSessionWithEngine,
+	]);
+
+	// Clear drag highlight whenever a global drag finishes or cancels.
+	useEffect(() => {
+		if (!sessionDropTarget) return;
+		const clear = (): void => {
+			dropDepthRef.current = 0;
+			setSessionDropTarget(null);
+		};
+		window.addEventListener("dragend", clear);
+		window.addEventListener("drop", clear);
+		return () => {
+			window.removeEventListener("dragend", clear);
+			window.removeEventListener("drop", clear);
+		};
+	}, [sessionDropTarget]);
+
+	const resolveReferenceDrag = useCallback(
+		(e: ReactDragEvent<HTMLDivElement>): SidebarSessionDragPayload | null => {
+			if (!isWorkbenchSurface) return null;
+			if (!hasSidebarSessionDrag(e.dataTransfer)) return null;
+			const payload = readSidebarSessionDragData(e.dataTransfer);
+			if (!payload || payload.isBot || !payload.sessionId) return null;
+			return payload;
+		},
+		[isWorkbenchSurface],
+	);
+
+	const handleSessionDragEnter = useCallback(
+		(e: ReactDragEvent<HTMLDivElement>): void => {
+			const payload = resolveReferenceDrag(e);
+			if (!payload) return;
+			dropDepthRef.current += 1;
+			e.preventDefault();
+			e.stopPropagation();
+			setSessionDropTarget(prev => (prev?.title === payload.title ? prev : { title: payload.title }));
+		},
+		[resolveReferenceDrag],
+	);
+
+	const handleSessionDragOver = useCallback(
+		(e: ReactDragEvent<HTMLDivElement>): void => {
+			const payload = resolveReferenceDrag(e);
+			if (!payload) return;
+			e.preventDefault();
+			e.stopPropagation();
+			if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+			setSessionDropTarget(prev => (prev?.title === payload.title ? prev : { title: payload.title }));
+		},
+		[resolveReferenceDrag],
+	);
+
+	const handleSessionDragLeave = useCallback((e: ReactDragEvent<HTMLDivElement>): void => {
+		if (dropDepthRef.current <= 0) return;
+		const related = e.relatedTarget as Node | null;
+		if (related && e.currentTarget.contains(related)) return;
+		dropDepthRef.current = 0;
+		setSessionDropTarget(null);
+	}, []);
+
+	const handleSessionDrop = useCallback(
+		(e: ReactDragEvent<HTMLDivElement>): void => {
+			const payload = resolveReferenceDrag(e);
+			dropDepthRef.current = 0;
+			setSessionDropTarget(null);
+			if (!payload) return;
+			e.preventDefault();
+			e.stopPropagation();
+			setActiveSidebarSessionDrag(null);
+			const nextDraft = appendSessionReferenceToken(draftRef.current, payload.sessionId);
+			if (nextDraft !== draftRef.current) {
+				const token = `@history://${payload.sessionId}`;
+				noteAddToChatFocus(intake.setAttachments);
+				const insertedLive = addTextToChat(token);
+				if (!insertedLive) {
+					setDraft(nextDraft);
+					if (hero) {
+						setCarryChips(true);
+						setCarry(nextDraft);
+					} else {
+						setLocalPendingEdit({ text: nextDraft, replace: true });
+					}
+				}
+			}
+			props.onSessionReferenceDrop?.(payload);
+		},
+		[resolveReferenceDrag, intake.setAttachments, hero, props.onSessionReferenceDrop],
+	);
+
+	const { onSessionReferenceDrop: _dropCb, ...innerProps } = props;
+	const sessionProps = innerProps as SessionComposerProps;
+	const mergedPendingEdit = !hero ? (localPendingEdit ?? sessionProps.pendingEdit) : undefined;
+	const handleEditConsumed = useCallback((): void => {
+		setLocalPendingEdit(null);
+		if (!hero) (innerProps as SessionComposerProps).onEditConsumed?.();
+	}, [hero, innerProps]);
 
 	return (
 		<ComposerSurfaceContext.Provider value={surface}>
-			{hero ? (
-				<HeroComposer {...props} {...handoff} />
-			) : (
-				<SessionComposer {...props} {...handoff} slotHost={workbenchSlotHost} />
-			)}
+			<div
+				className="gui-composer-session-drop-host"
+				data-composer-session-drop={isWorkbenchSurface ? "true" : undefined}
+				data-session-drop-active={sessionDropTarget ? "true" : undefined}
+				onDragEnter={handleSessionDragEnter}
+				onDragOver={handleSessionDragOver}
+				onDragLeave={handleSessionDragLeave}
+				onDrop={handleSessionDrop}
+			>
+				{hero ? (
+					<HeroComposer {...(innerProps as HeroComposerProps)} {...handoff} slotHost={workbenchSlotHost} />
+				) : (
+					<SessionComposer
+						{...sessionProps}
+						{...handoff}
+						pendingEdit={mergedPendingEdit}
+						onEditConsumed={handleEditConsumed}
+						slotHost={workbenchSlotHost}
+					/>
+				)}
+				{sessionDropTarget ? (
+					<div
+						className="gui-composer-session-drop-ring"
+						data-composer-session-drop-ring=""
+						role="status"
+						aria-live="polite"
+					>
+						<span className="gui-composer-session-drop-pill">
+							<span className="gui-composer-session-drop-action">{t("sessions.dropToReferenceSession")}</span>
+							{sessionDropTarget.title ? (
+								<span className="gui-composer-session-drop-name">{sessionDropTarget.title}</span>
+							) : null}
+						</span>
+					</div>
+				) : null}
+			</div>
 		</ComposerSurfaceContext.Provider>
 	);
 }

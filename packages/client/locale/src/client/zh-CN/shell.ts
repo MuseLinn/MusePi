@@ -7,6 +7,17 @@ export const shell = {
 	"shell.pasteJoinLinkFirst": "请先粘贴远程访问链接",
 	"shell.pasteCollabLinkAny": "粘贴 MusePi 远程访问链接",
 	"shell.wsHostPortR": "适用于隧道、中继或高级网络配置",
+	"shell.localLinuxCardTitle": "本机 Linux 运行环境",
+	"shell.localLinuxRunning": "运行中 · 127.0.0.1:{port} · {latency} ms",
+	"shell.localLinuxProbing": "正在探测本机 127.0.0.1…",
+	"shell.localLinuxOffline": "未启动 · 查看配置指引",
+	"shell.localLinuxConnectOneTap": "一键连接",
+	"shell.localLinuxConnected": "已连接",
+	"shell.localLinuxSetupGuide": "配置指引",
+	"shell.localLinuxHideGuide": "收起指引",
+	"shell.localLinuxRefresh": "重新检测本机服务",
+	"shell.localLinuxEnvHint": "AVF Linux 终端 / Termux / 本机容器直连",
+	"shell.connectSectionRemote": "连接其他电脑",
 
 	// ── 底部页签（移动端壳） ──────────────────────────────────────────────────
 	"shell.tabNavigation": "主导航",

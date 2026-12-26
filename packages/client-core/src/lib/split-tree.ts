@@ -102,9 +102,33 @@ function resolveAxisAndPlacement(
 }
 
 /**
+ * Return `true` when splitting `targetSessionId` against `candidateSessionId`
+ * would duplicate the exact same session in adjacent panes (or split an empty
+ * draft against itself).
+ */
+export function isSelfSplitBlocked(targetSessionId: string | null, candidateSessionId: string | null): boolean {
+	if (targetSessionId === null && candidateSessionId === null) return true;
+	return targetSessionId !== null && candidateSessionId !== null && targetSessionId === candidateSessionId;
+}
+
+/**
+ * Whether `targetPaneId` can be split with `candidateSessionId`.
+ */
+export function canSplitPaneWithSession(
+	root: SplitNode,
+	targetPaneId: string,
+	candidateSessionId: string | null,
+): boolean {
+	const leaf = findLeafPane(root, targetPaneId);
+	if (!leaf) return false;
+	return !isSelfSplitBlocked(leaf.sessionId, candidateSessionId);
+}
+
+/**
  * Split `targetPaneId` into two panes in any of the 4 directions (`left`,
  * `right`, `top`, `bottom`) or axis shorthands (`row` = right, `col` = down).
- * Returns the original tree unchanged if the target is missing.
+ * Returns the original tree unchanged if the target is missing or if
+ * `newSessionId` equals the target pane's own `sessionId` (no self-split).
  */
 export function splitPane(
 	root: SplitNode,
@@ -119,6 +143,7 @@ export function splitPane(
 	const walk = (node: SplitNode): SplitNode => {
 		if (node.kind === "leaf") {
 			if (node.id !== targetPaneId) return node;
+			if (isSelfSplitBlocked(node.sessionId, newSessionId)) return node;
 			const created = createSinglePane(newSessionId, newLabel);
 			createdId = created.id;
 			const first = resolved.placement === "before" ? created : node;

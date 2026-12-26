@@ -32,6 +32,16 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PrefsStore } from '../common/prefs';
 import { inkOn, readableOn } from '../common/contrast';
 import { fontScaleStepOf, scaledFontSize } from '../common/font-scale';
+import {
+	DEFAULT_LOCAL_LINUX_PORTS,
+	LocalLinuxProbeResult,
+	buildLocalLinuxBootstrapCommand,
+	buildLocalLinuxWsUrl,
+	parseLocalLinuxPort,
+	probeLocalLinuxDaemon,
+	readSavedLocalLinuxPort,
+	writeSavedLocalLinuxPort,
+} from '../common/local-runtime';
 
 const TAG: string = 'MuseSettings';
 const DOMAIN: number = 0x0000;
@@ -163,6 +173,9 @@ export struct MuseSettings {
 	/** Left gutter owned by the wide-window sidebar. Zero on phones: settings is
 	 *  a full page there, and a page docked beside the sidebar otherwise. */
 	@Param insetLeft: number = 0;
+	/** Right-edge width (vp) occupied by the floating PC 3-button cluster when
+	 *  the system titlebar decor is hidden. */
+	@Param titleButtonsReserve: number = 0;
 	/** `{ theme, brand, mono, ocean, jade }` → hex, pushed by the page. */
 	@Param palette: string = '{}';
 	/** True when the content column is wide enough for list + detail side by
@@ -192,6 +205,8 @@ export struct MuseSettings {
 	/** Publish a sample notification, so the switches above can be checked
 	 *  against the real system rather than trusted. */
 	@Event onTestNotify: () => void = () => {};
+	/** One-click direct connect to a detected local Linux loopback daemon. */
+	@Event onConnectLocalLinux: (wsUrl: string, port: number) => void = () => {};
 	/** Number of sessions the page currently has, for the computers row. */
 	@Param sessionCount: number = 0;
 	/**
@@ -240,6 +255,15 @@ export struct MuseSettings {
 	@Local paneW: number = 0;
 	private paneDragFrom: number = 0;
 	@Local paneDragging: boolean = false;
+	/** Local Linux Runtime (127.0.0.1) loopback probe state. */
+	@Local localProbing: boolean = false;
+	@Local localResult: LocalLinuxProbeResult | null = null;
+	@Local localSavedPort: number | null = null;
+	@Local localPortDraft: string = '';
+	@Local localPortInvalid: boolean = false;
+	@Local localDistro: string = 'alpine';
+	@Local localCopied: boolean = false;
+	private localProbeGen: number = 0;
 	/** Localized "selected" hint, resolved once: `accessibilityDescription` has
 	 *  separate string/Resource overloads, so a `Resource | ''` ternary matches
 	 *  neither. */
@@ -268,10 +292,13 @@ export struct MuseSettings {
 		this.notifyDnd = PrefsStore.get('notifyDnd', '0') === '1';
 		this.voiceStyle = PrefsStore.get('voiceStyle', 'default');
 		this.voiceLocale = PrefsStore.get('voiceLocale', 'system');
+		this.localSavedPort = readSavedLocalLinuxPort();
+		this.localPortDraft = this.localSavedPort !== null ? `${this.localSavedPort}` : '';
 		this.refreshFootprint();
-		// A docked page opens on its first section: an empty right-hand column
-		// with only a title would read as "nothing here".
-		if (this.wide) {
+		void this.runLocalProbe();
+		// A docked page opens on its first section unless a specific section
+		// (e.g. 'workbench') was already requested before opening.
+		if (this.wide && this.page === 'hub') {
 			this.onNavigate('appearance');
 		}
 		this.paneW = Number(PrefsStore.get('settingsPaneWidth', '0')) || 0;
@@ -311,6 +338,108 @@ export struct MuseSettings {
 		if (target === 'storage') {
 			this.refreshFootprint();
 		}
+		if (target === 'workbench') {
+			void this.runLocalProbe();
+		}
+	}
+
+	/* ---- local Linux runtime (127.0.0.1) -------------------------------- */
+
+	private async runLocalProbe(): Promise<void> {
+		const gen = ++this.localProbeGen;
+		this.localProbing = true;
+		const res = await probeLocalLinuxDaemon(this.localSavedPort, 900);
+		if (gen !== this.localProbeGen) {
+			return;
+		}
+		this.localResult = res;
+		this.localProbing = false;
+	}
+
+	private localIsRunning(): boolean {
+		return this.localResult !== null && this.localResult.status === 'running' && this.localResult.port !== null;
+	}
+
+	private localActivePort(): number {
+		if (this.localResult !== null && this.localResult.port !== null) {
+			return this.localResult.port;
+		}
+		if (this.localSavedPort !== null) {
+			return this.localSavedPort;
+		}
+		return DEFAULT_LOCAL_LINUX_PORTS[0];
+	}
+
+	private saveCustomLocalPort(): void {
+		const trimmed = this.localPortDraft.trim();
+		if (trimmed === '') {
+			this.localSavedPort = null;
+			this.localPortInvalid = false;
+			writeSavedLocalLinuxPort(null);
+			void this.runLocalProbe();
+			return;
+		}
+		const parsed = parseLocalLinuxPort(trimmed);
+		if (parsed === null) {
+			this.localPortInvalid = true;
+			return;
+		}
+		this.localSavedPort = parsed;
+		this.localPortDraft = `${parsed}`;
+		this.localPortInvalid = false;
+		writeSavedLocalLinuxPort(parsed);
+		void this.runLocalProbe();
+	}
+
+	private resetCustomLocalPort(): void {
+		this.localSavedPort = null;
+		this.localPortDraft = '';
+		this.localPortInvalid = false;
+		writeSavedLocalLinuxPort(null);
+		void this.runLocalProbe();
+	}
+
+	private copyBootstrapCommand(): void {
+		const cmd = buildLocalLinuxBootstrapCommand(this.localDistro, this.localActivePort());
+		try {
+			const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, cmd);
+			pasteboard.getSystemPasteboard().setDataSync(data);
+			this.localCopied = true;
+			this.getUIContext().getPromptAction().showToast({
+				message: $r('app.string.local_linux_copied'),
+				duration: 1500,
+			});
+			setTimeout(() => {
+				this.localCopied = false;
+			}, 1800);
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'copy bootstrap command failed: %{public}s', JSON.stringify(e));
+		}
+	}
+
+	private workbenchValue(): ResourceStr {
+		if (this.localProbing && this.localResult === null) {
+			return $r('app.string.local_linux_probing_short');
+		}
+		if (this.localIsRunning() && this.localResult !== null && this.localResult.port !== null) {
+			return `:${this.localResult.port} · ${this.localResult.latencyMs ?? 1}ms`;
+		}
+		return $r('app.string.local_linux_pill_offline');
+	}
+
+	private localStatusSummary(): string {
+		if (this.localIsRunning() && this.localResult !== null && this.localResult.port !== null) {
+			const ms = this.localResult.latencyMs !== null ? this.localResult.latencyMs : 1;
+			return `127.0.0.1:${this.localResult.port} · ${ms}ms`;
+		}
+		return '127.0.0.1';
+	}
+
+	private probedPortsLabel(): string {
+		const ports = this.localResult !== null && this.localResult.attemptedPorts.length > 0
+			? this.localResult.attemptedPorts
+			: DEFAULT_LOCAL_LINUX_PORTS;
+		return ports.map((p: number): string => `${p}`).join(' · ');
 	}
 
 	/**
@@ -422,6 +551,8 @@ export struct MuseSettings {
 				return '#F0A020';
 			case 'voice':
 				return '#8B5CF6';
+			case 'workbench':
+				return '#16A34A';
 			case 'computers':
 				return '#2FA36B';
 			case 'storage':
@@ -449,6 +580,8 @@ export struct MuseSettings {
 				return $r('sys.symbol.bell_fill');
 			case 'voice':
 				return $r('sys.symbol.mic_fill');
+			case 'workbench':
+				return $r('sys.symbol.pc');
 			case 'computers':
 				return $r('sys.symbol.desktop');
 			case 'storage':
@@ -941,6 +1074,9 @@ export struct MuseSettings {
 		if (this.page === 'voice') {
 			return $r('app.string.settings_voice');
 		}
+		if (this.page === 'workbench') {
+			return $r('app.string.settings_workbench');
+		}
 		if (this.page === 'computers') {
 			return $r('app.string.settings_computers');
 		}
@@ -1036,6 +1172,77 @@ export struct MuseSettings {
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
 					.margin({ right: this.wide ? 0 : 8 })
 			}
+			if (!this.wide) {
+				SymbolGlyph($r('sys.symbol.chevron_right'))
+					.fontSize(this.fs(16))
+					.fontColor([this.textSecondary()])
+			}
+		}
+		.width('100%')
+		.height(this.wide ? 62 : 70)
+		.padding({ left: 14, right: 14 })
+		.borderRadius(this.wide ? 14 : 0)
+		.alignItems(VerticalAlign.Center)
+		.backgroundColor(this.wide
+			? (this.page === target ? this.tint(this.themeDark ? 0.20 : 0.14) : Color.Transparent)
+			: this.cardBg())
+		.hoverEffect(HoverEffect.Highlight)
+		.accessibilityDescription(this.wide && this.page === target ? this.selectedLabel : '')
+		.onClick(() => this.goTo(target))
+	}
+
+	/**
+	 * The Code Workbench row, resolving live loopback probe state INSIDE the
+	 * builder so `@Local localProbing` / `localResult` updates re-render the
+	 * trailing status badge immediately without staying frozen on "Probing…".
+	 */
+	@Builder
+	workbenchNavRow(target: string) {
+		HdsListItem({
+			customItemBuilder: () => {
+				this.workbenchRowContent(target)
+			},
+		})
+	}
+
+	@Builder
+	workbenchRowContent(target: string) {
+		Row() {
+			Row() {
+				SymbolGlyph(this.tileSymbol('workbench'))
+					.fontSize(this.fs(18))
+					.fontColor([Color.White])
+			}
+			.width(36)
+			.height(36)
+			.borderRadius(10)
+			.backgroundColor(this.tileColor('workbench'))
+			.justifyContent(FlexAlign.Center)
+			.alignItems(VerticalAlign.Center)
+			.margin({ right: 12 })
+
+			Column({ space: 2 }) {
+				Text($r('app.string.settings_workbench'))
+					.fontSize(this.fs(16))
+					.fontWeight(this.wide && this.page === target ? FontWeight.Bold : FontWeight.Medium)
+					.fontColor(this.wide && this.page === target ? this.accentColor() : this.textPrimary())
+					.maxLines(1)
+				Text($r('app.string.settings_workbench_sub'))
+					.fontSize(this.fs(12))
+					.fontColor(this.textSecondary())
+					.maxLines(1)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
+			}
+			.alignItems(HorizontalAlign.Start)
+			.layoutWeight(1)
+
+			Text(this.workbenchValue())
+				.fontSize(this.fs(12.5))
+				.fontColor(this.localIsRunning()
+					? '#10B981'
+					: (this.wide && this.page === target ? this.accentColor() : this.textSecondary()))
+				.maxLines(1)
+				.margin({ right: this.wide ? 0 : 8 })
 			if (!this.wide) {
 				SymbolGlyph($r('sys.symbol.chevron_right'))
 					.fontSize(this.fs(16))
@@ -1214,6 +1421,9 @@ export struct MuseSettings {
 		}
 		if (key === 'voiceLocale') {
 			return this.voiceLocale;
+		}
+		if (key === 'localDistro') {
+			return this.localDistro;
 		}
 		return '';
 	}
@@ -1597,6 +1807,7 @@ export struct MuseSettings {
 					this.notificationsValue(), 'notifications')
 				this.navRow('声', $r('app.string.settings_voice'), $r('app.string.settings_voice_sub'),
 					this.voiceValue(), 'voice')
+				this.workbenchNavRow('workbench')
 				this.navRow('电', $r('app.string.settings_computers'), $r('app.string.settings_computers_sub'),
 					this.sessionsValue(), 'computers')
 				this.navRow('帮', $r('app.string.settings_diagnostics'), $r('app.string.settings_copy_diagnostics'),
@@ -1653,6 +1864,366 @@ export struct MuseSettings {
 				.borderRadius(22)
 				.clip(true)
 				.backgroundColor(this.cardBg())
+				.systemMaterial(this.surfaceMaterial())
+			}
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
+		}
+		.height('100%')
+		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.align(Alignment.TopStart)
+		.transition(TransitionEffect.OPACITY
+			.combine(TransitionEffect.translate({ x: 28 }))
+			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
+	}
+
+	@Builder
+	workbenchPage() {
+		Scroll() {
+			Column({ space: 16 }) {
+				// Hero card: emerald terminal/PC badge + live loopback status & latency + re-probe action.
+				Column({ space: 12 }) {
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph($r('sys.symbol.pc'))
+								.fontSize(this.fs(22))
+								.fontColor([Color.White])
+						}
+						.width(44)
+						.height(44)
+						.borderRadius(12)
+						.backgroundColor('#16A34A')
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 4 }) {
+							Text($r('app.string.local_linux_title'))
+								.fontSize(this.fs(17))
+								.fontWeight(FontWeight.Bold)
+								.fontColor(this.textPrimary())
+								.maxLines(1)
+							Row({ space: 6 }) {
+								Row()
+									.width(8)
+									.height(8)
+									.borderRadius(4)
+									.backgroundColor(this.localProbing
+										? '#F59E0B'
+										: (this.localIsRunning() ? '#10B981' : this.textSecondary()))
+								if (this.localProbing) {
+									Text($r('app.string.local_linux_status_probing'))
+										.fontSize(this.fs(12.5))
+										.fontColor(this.textSecondary())
+										.maxLines(1)
+								} else if (this.localIsRunning()) {
+									Text($r('app.string.local_linux_status_running'))
+										.fontSize(this.fs(12.5))
+										.fontWeight(FontWeight.Medium)
+										.fontColor('#10B981')
+										.maxLines(1)
+									Text(`· ${this.localStatusSummary()}`)
+										.fontSize(this.fs(12.5))
+										.fontColor(this.textSecondary())
+										.maxLines(1)
+								} else {
+									Text($r('app.string.local_linux_status_offline'))
+										.fontSize(this.fs(12.5))
+										.fontColor(this.textSecondary())
+										.maxLines(1)
+								}
+							}
+							.alignItems(VerticalAlign.Center)
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						Button({ type: ButtonType.Normal }) {
+							Row({ space: 6 }) {
+								if (this.localProbing) {
+									LoadingProgress()
+										.width(14)
+										.height(14)
+										.color(this.textPrimary())
+								} else {
+									SymbolGlyph($r('sys.symbol.arrow_clockwise'))
+										.fontSize(this.fs(14))
+										.fontColor([this.textPrimary()])
+								}
+								Text($r('app.string.local_linux_refresh'))
+									.fontSize(this.fs(13))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.textPrimary())
+							}
+							.alignItems(VerticalAlign.Center)
+						}
+						.height(34)
+						.padding({ left: 12, right: 12 })
+						.borderRadius(17)
+						.backgroundColor(this.themeDark ? '#24FFFFFF' : '#12000000')
+						.hoverEffect(HoverEffect.Highlight)
+						.enabled(!this.localProbing)
+						.onClick(() => {
+							void this.runLocalProbe();
+						})
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					Text($r('app.string.local_linux_hero_desc'))
+						.fontSize(this.fs(13))
+						.lineHeight(20)
+						.fontColor(this.textSecondary())
+						.width('100%')
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.localIsRunning() ? '#6616A34A' : this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+
+				// Direct connect + custom port card.
+				Column({ space: 14 }) {
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph($r('sys.symbol.bolt_1'))
+								.fontSize(this.fs(18))
+								.fontColor([this.localIsRunning() ? '#16A34A' : this.textSecondary()])
+						}
+						.width(38)
+						.height(38)
+						.borderRadius(11)
+						.backgroundColor(this.localIsRunning()
+							? (this.themeDark ? '#2E16A34A' : '#1E16A34A')
+							: (this.themeDark ? '#18FFFFFF' : '#0E000000'))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 3 }) {
+							Text($r('app.string.local_linux_one_click_title'))
+								.fontSize(this.fs(15))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+							Text(this.localIsRunning()
+								? $r('app.string.local_linux_one_click_ready')
+								: $r('app.string.local_linux_one_click_offline'))
+								.fontSize(this.fs(12))
+								.fontColor(this.textSecondary())
+								.maxLines(2)
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						Button({ type: ButtonType.Normal }) {
+							Text($r('app.string.local_linux_connect_btn'))
+								.fontSize(this.fs(14))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.localIsRunning() ? Color.White : this.textSecondary())
+						}
+						.height(38)
+						.padding({ left: 16, right: 16 })
+						.borderRadius(19)
+						.backgroundColor(this.localIsRunning()
+							? '#16A34A'
+							: (this.themeDark ? '#1AFFFFFF' : '#12000000'))
+						.hoverEffect(HoverEffect.Highlight)
+						.enabled(this.localIsRunning())
+						.onClick(() => {
+							if (this.localResult !== null && this.localResult.port !== null) {
+								this.onConnectLocalLinux(buildLocalLinuxWsUrl(this.localResult), this.localResult.port);
+							}
+						})
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					Divider().color(this.hairline())
+
+					Column({ space: 10 }) {
+						this.cardHead($r('app.string.local_linux_port_title'), $r('app.string.local_linux_port_hint'), true)
+						Row({ space: 8 }) {
+							TextInput({
+								text: this.localPortDraft,
+								placeholder: $r('app.string.local_linux_port_placeholder'),
+							})
+								.type(InputType.Number)
+								.maxLength(5)
+								.height(42)
+								.layoutWeight(1)
+								.fontSize(this.fs(14))
+								.fontColor(this.textPrimary())
+								.placeholderColor(this.textSecondary())
+								.backgroundColor(this.themeDark ? '#1FFFFFFF' : '#0D000000')
+								.borderRadius(12)
+								.padding({ left: 12, right: 12 })
+								.onChange((value: string) => {
+									this.localPortDraft = value;
+									if (this.localPortInvalid) {
+										this.localPortInvalid = false;
+									}
+								})
+								.onSubmit(() => {
+									this.saveCustomLocalPort();
+								})
+							Button({ type: ButtonType.Normal }) {
+								Text($r('app.string.local_linux_port_apply'))
+									.fontSize(this.fs(13))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.inkOn(this.accentColor()))
+							}
+							.height(42)
+							.padding({ left: 14, right: 14 })
+							.borderRadius(12)
+							.backgroundColor(this.accentColor())
+							.hoverEffect(HoverEffect.Highlight)
+							.onClick(() => {
+								this.saveCustomLocalPort();
+							})
+							if (this.localSavedPort !== null) {
+								Button({ type: ButtonType.Normal }) {
+									Text($r('app.string.local_linux_port_reset'))
+										.fontSize(this.fs(13))
+										.fontColor(this.textSecondary())
+								}
+								.height(42)
+								.padding({ left: 12, right: 12 })
+								.borderRadius(12)
+								.backgroundColor(this.themeDark ? '#1AFFFFFF' : '#0E000000')
+								.hoverEffect(HoverEffect.Highlight)
+								.onClick(() => {
+									this.resetCustomLocalPort();
+								})
+							}
+						}
+						.width('100%')
+						.alignItems(VerticalAlign.Center)
+						if (this.localPortInvalid) {
+							Text($r('app.string.local_linux_port_invalid'))
+								.fontSize(this.fs(12))
+								.fontColor(this.dangerColor())
+								.width('100%')
+						}
+					}
+					.width('100%')
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+
+				// Copyable bootstrap command card (Alpine HiShell / Termony & Debian / Ubuntu).
+				Column({ space: 12 }) {
+					this.cardHead($r('app.string.local_linux_bootstrap_title'), $r('app.string.local_linux_bootstrap_hint'), true)
+					CapsuleSegmentButtonV2({
+						items: capsuleItems([
+							$r('app.string.local_linux_distro_alpine'),
+							$r('app.string.local_linux_distro_debian'),
+						]),
+						selectedIndex: this.localDistro === 'debian' ? 1 : 0,
+						onItemClicked: (index: number) => {
+							this.localDistro = index === 1 ? 'debian' : 'alpine';
+							this.localCopied = false;
+						},
+						itemFontColor: this.colorMetric(this.textSecondary()),
+						itemSelectedFontColor: this.colorMetric(this.inkOn(this.accentColor())),
+						itemSelectedBackgroundColor: this.colorMetric(this.accentColor()),
+						itemFontSize: LengthMetrics.vp(this.fs(13)),
+						itemSelectedFontSize: LengthMetrics.vp(this.fs(13)),
+						itemFontWeight: FontWeight.Medium,
+						itemSelectedFontWeight: FontWeight.Medium,
+						itemBorderRadius: LengthMetrics.vp(16),
+					})
+						.backgroundColor(this.apiLevel() < 26 ? (this.themeDark ? '#1FFFFFFF' : '#0A000000') : Color.Transparent)
+						.width('100%')
+
+					Column({ space: 10 }) {
+						Text(buildLocalLinuxBootstrapCommand(this.localDistro, this.localActivePort()))
+							.fontSize(this.fs(12))
+							.lineHeight(18)
+							.fontFamily('monospace')
+							.fontColor(this.themeDark ? '#D8E3F0' : '#26303D')
+							.copyOption(CopyOptions.LocalDevice)
+							.width('100%')
+						Row() {
+							Blank()
+							Button({ type: ButtonType.Normal }) {
+								Row({ space: 6 }) {
+									SymbolGlyph(this.localCopied
+										? $r('sys.symbol.checkmark')
+										: $r('sys.symbol.doc_text_on_doc_text'))
+										.fontSize(this.fs(14))
+										.fontColor([this.localCopied ? '#10B981' : this.textPrimary()])
+									Text(this.localCopied
+										? $r('app.string.local_linux_copied')
+										: $r('app.string.local_linux_copy_cmd'))
+										.fontSize(this.fs(13))
+										.fontWeight(FontWeight.Medium)
+										.fontColor(this.localCopied ? '#10B981' : this.textPrimary())
+								}
+								.alignItems(VerticalAlign.Center)
+							}
+							.height(34)
+							.padding({ left: 12, right: 12 })
+							.borderRadius(10)
+							.backgroundColor(this.themeDark ? '#24FFFFFF' : '#14000000')
+							.hoverEffect(HoverEffect.Highlight)
+							.onClick(() => {
+								this.copyBootstrapCommand();
+							})
+						}
+						.width('100%')
+					}
+					.width('100%')
+					.padding(12)
+					.borderRadius(14)
+					.backgroundColor(this.themeDark ? '#FF101319' : '#FFF1EFEA')
+					.border({ width: 0.5, color: this.hairline() })
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+
+				// HarmonyOS container guidance & probed ports summary.
+				Column({ space: 8 }) {
+					Text($r('app.string.local_linux_guide_title'))
+						.fontSize(this.fs(14))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.textPrimary())
+						.width('100%')
+					Text($r('app.string.local_linux_guide_body'))
+						.fontSize(this.fs(12.5))
+						.lineHeight(19)
+						.fontColor(this.textSecondary())
+						.width('100%')
+					Row({ space: 6 }) {
+						Text($r('app.string.local_linux_probed_ports'))
+							.fontSize(this.fs(12))
+							.fontColor(this.textSecondary())
+						Text(this.probedPortsLabel())
+							.fontSize(this.fs(12))
+							.fontFamily('monospace')
+							.fontColor(this.textPrimary())
+					}
+					.width('100%')
+					.padding({ top: 4 })
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 			}
 			.width('100%')
@@ -2179,6 +2750,7 @@ export struct MuseSettings {
 				Column() {
 					this.section($r('app.string.settings_computers'))
 					Column() {
+						this.workbenchNavRow('workbench')
 						this.navRow('电', $r('app.string.settings_computers'), $r('app.string.settings_computers_sub'),
 							this.sessionsValue(), 'computers')
 					}
@@ -2321,6 +2893,8 @@ export struct MuseSettings {
 			this.notificationsPage()
 		} else if (this.page === 'voice') {
 			this.voicePage()
+		} else if (this.page === 'workbench') {
+			this.workbenchPage()
 		} else if (this.page === 'computers') {
 			this.computersPage()
 		} else if (this.page === 'diagnostics') {
@@ -2361,7 +2935,7 @@ export struct MuseSettings {
 							}
 							.width('100%')
 							.height(64)
-							.padding({ left: 20, right: 20 })
+							.padding({ left: 20, right: 20 + this.titleButtonsReserve })
 							.alignItems(VerticalAlign.Center)
 							this.detailBody()
 						}

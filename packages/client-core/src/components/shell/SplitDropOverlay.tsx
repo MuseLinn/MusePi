@@ -14,9 +14,28 @@ export interface SplitDropRect {
 	readonly height: number;
 }
 
+export interface SplitDropZoneOptions {
+	/** When `false` (e.g. dragging a session onto the pane already displaying it),
+	 *  directional split zones (`left/right/top/bottom`) are suppressed. */
+	readonly allowDirectionalSplit?: boolean;
+	/** When `false`, the center/replace zone is also suppressed. */
+	readonly allowCenter?: boolean;
+}
+
+/** Whether `draggedSessionId` is allowed to split against `targetSessionId`. */
+export function canSplitDropSession(
+	draggedSessionId: string | null | undefined,
+	targetSessionId: string | null | undefined,
+): boolean {
+	if (!draggedSessionId) return false;
+	if (!targetSessionId) return true;
+	return draggedSessionId !== targetSessionId;
+}
+
 /**
  * Compute which 4-way split quadrant (or center) a pointer occupies inside
- * `rect`. Returns `null` when the pointer is outside `rect` or `rect` is empty.
+ * `rect`. Returns `null` when the pointer is outside `rect`, `rect` is empty,
+ * or the resolved zone is disallowed by `options`.
  *
  * Corner overlaps resolve cleanly to whichever edge the pointer is closest to
  * (normalized by axis length), preventing edge flicker as the cursor moves.
@@ -26,6 +45,7 @@ export function computeSplitDropZone(
 	clientY: number,
 	rect: SplitDropRect,
 	edgeRatio: number = SPLIT_DROP_EDGE_RATIO,
+	options?: SplitDropZoneOptions,
 ): SplitDropZone | null {
 	if (rect.width <= 0 || rect.height <= 0) return null;
 	if (
@@ -52,7 +72,10 @@ export function computeSplitDropZone(
 			nearest = edge;
 		}
 	}
-	return minDist <= edgeRatio ? nearest : "center";
+	const zone: SplitDropZone = minDist <= edgeRatio ? nearest : "center";
+	if (zone !== "center" && options?.allowDirectionalSplit === false) return null;
+	if (zone === "center" && options?.allowCenter === false) return null;
+	return zone;
 }
 
 /**
@@ -109,14 +132,27 @@ export interface SplitDropOverlayProps {
 	readonly zone: SplitDropZone | null;
 	/** Optional dragged session title shown in the preview badge. */
 	readonly label?: string;
+	/** Optional dragged session id — suppresses directional self-split when matching `targetSessionId`. */
+	readonly draggedSessionId?: string | null;
+	/** Optional current session id displayed in the target pane. */
+	readonly targetSessionId?: string | null;
 }
 
 /**
  * Translucent glass drop-preview overlay rendered over a workbench viewport or
- * split leaf pane while dragging a session tab out of the tab strip.
+ * split leaf pane while dragging a session tab or sidebar row.
  */
-export function SplitDropOverlay({ active, zone, label }: SplitDropOverlayProps): ReactNode {
+export function SplitDropOverlay({
+	active,
+	zone,
+	label,
+	draggedSessionId,
+	targetSessionId,
+}: SplitDropOverlayProps): ReactNode {
 	if (!active || !zone) return null;
+	if (draggedSessionId && targetSessionId && draggedSessionId === targetSessionId) {
+		return null;
+	}
 	const actionText = zoneLabel(zone);
 	return (
 		<div className="gui-split-drop-overlay" aria-hidden="true" data-split-drop-zone={zone}>

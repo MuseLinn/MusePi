@@ -3723,6 +3723,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 
 .gui-session-tabs-scroll {
+	position: relative;
 	display: flex;
 	min-width: 0;
 	flex: 1;
@@ -3734,6 +3735,40 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	scrollbar-width: none;
 	-ms-overflow-style: none;
 	overscroll-behavior-x: contain;
+}
+
+/* Crisp vertical accent drop-insertion indicator while reordering tabs. */
+.gui-session-tab-drop-line {
+	position: absolute;
+	top: 4px;
+	bottom: 4px;
+	width: 2px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	box-shadow: 0 0 8px color-mix(in oklab, var(--color-accent) 55%, transparent);
+	transform: translateX(-50%);
+	pointer-events: none;
+	z-index: 20;
+}
+
+.gui-session-tab-drop-line::before,
+.gui-session-tab-drop-line::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	transform: translateX(-50%);
+}
+
+.gui-session-tab-drop-line::before {
+	top: -2px;
+}
+
+.gui-session-tab-drop-line::after {
+	bottom: -2px;
 }
 
 .gui-session-tabs-scroll::-webkit-scrollbar {
@@ -4087,10 +4122,20 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 		color 120ms ease-out;
 }
 
-.gui-session-tabs-action-btn:hover,
-.gui-session-tabs-action-btn:focus-visible {
+.gui-session-tabs-action-btn:hover:not(:disabled),
+.gui-session-tabs-action-btn:focus-visible:not(:disabled) {
 	background: var(--color-hover);
 	color: var(--color-text);
+}
+
+.gui-session-tabs-action-btn:disabled {
+	opacity: 0.35;
+	cursor: not-allowed;
+}
+
+.gui-session-tabs-action-btn[data-chat-width="full"] {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
 }
 
 /* ── 4-Way Split Panes, Draggable Dividers & Drag-to-Split Overlay ──────── */
@@ -4213,10 +4258,15 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 		color 110ms ease-out;
 }
 
-.gui-split-pane-btn:hover,
-.gui-split-pane-btn:focus-visible {
+.gui-split-pane-btn:hover:not(:disabled),
+.gui-split-pane-btn:focus-visible:not(:disabled) {
 	background: var(--color-hover);
 	color: var(--color-text);
+}
+
+.gui-split-pane-btn:disabled {
+	opacity: 0.35;
+	cursor: not-allowed;
 }
 
 .gui-split-pane-btn--close:hover,
@@ -4349,12 +4399,139 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	font-weight: 400;
 }
 
+/* ── Independent Right Dock Outside Split Panes & Per-Pane Hygiene ─────── */
+.gui-workbench-stage {
+	min-width: 0;
+	min-height: 0;
+}
+
+.gui-workbench-panes {
+	min-width: 0;
+	min-height: 0;
+}
+
+.gui-workbench-right-dock {
+	margin: var(--gui-card-gutter) var(--gui-card-gutter) var(--gui-card-gutter) 0;
+	gap: 0;
+}
+
+/* Consolidate split pane chrome: SplitPaneHeader owns the title & controls,
+ * so SideSessionView's nested header stays hidden inside split leaves and
+ * primary ChatView's card drops its redundant outer gutter margin. */
+.gui-split-leaf .gui-side-session-head {
+	display: none;
+}
+
+.gui-split-leaf .gui-chat-surface {
+	margin: 0 !important;
+}
+
+.gui-split-leaf .gui-drag-strip {
+	display: none;
+}
+
+.gui-split-pane-header[data-working="true"] .gui-split-pane-indicator {
+	background: var(--color-success);
+	opacity: 1;
+}
+
+/* ── Composer Session-Reference Drop Ring ──────────────────────────────── */
+.gui-composer-session-drop-host {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	width: 100%;
+	flex: 1 1 auto;
+}
+
+.gui-composer-session-drop-ring {
+	position: absolute;
+	inset: 4px 12px 8px;
+	z-index: 35;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--radius-2xl);
+	border: 1.5px dashed color-mix(in oklab, var(--color-accent) 78%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 12%, var(--color-surface-raised) 76%);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--color-accent) 26%, transparent),
+		0 8px 24px color-mix(in oklab, var(--color-shadow) 20%, transparent);
+	pointer-events: none;
+}
+
+.gui-composer-session-drop-pill {
+	display: inline-flex;
+	max-width: 88%;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 14px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 45%, var(--border));
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	font-size: 12.5px;
+	font-weight: 600;
+	box-shadow: 0 4px 14px color-mix(in oklab, var(--color-shadow) 18%, transparent);
+}
+
+.gui-composer-session-drop-action {
+	flex-shrink: 0;
+	color: var(--color-accent);
+}
+
+.gui-composer-session-drop-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--color-text-muted);
+	font-weight: 400;
+}
+
+/* ── Chat Reading Width Toggle (Centered 820px vs Full Width) ──────────── */
+:root[data-chat-width="centered"] .gui-chat-column .gui-transcript .tr-root,
+:root[data-chat-width="centered"] .gui-side-session-body .tr-root,
+:root[data-chat-width="centered"] .gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer,
+:root[data-chat-width="centered"] .gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer-dock-layer,
+:root[data-chat-width="centered"] .gui-side-session .gui-composer {
+	max-width: 820px;
+	width: 100%;
+	margin-inline: auto;
+}
+
+:root[data-chat-width="full"] .gui-chat-column .gui-transcript .tr-root,
+:root[data-chat-width="full"] .gui-side-session-body .tr-root,
+:root[data-chat-width="full"] .gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer,
+:root[data-chat-width="full"] .gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer-dock-layer,
+:root[data-chat-width="full"] .gui-side-session .gui-composer {
+	max-width: 100%;
+	width: 100%;
+	margin-inline: auto;
+}
+
+.gui-chat-column .gui-transcript .tr-root,
+.gui-side-session-body .tr-root,
+.gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer,
+.gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer-dock-layer,
+.gui-side-session .gui-composer {
+	transition: max-width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* Reduced-motion & .gui-motion-off compliance. */
 .gui-motion-off .gui-session-tab,
 .gui-motion-off .gui-session-tab::after,
 .gui-motion-off .gui-session-tab-working,
 .gui-motion-off .gui-split-handle-line,
-.gui-motion-off .gui-split-drop-preview {
+.gui-motion-off .gui-split-drop-preview,
+.gui-motion-off .gui-chat-column .gui-transcript .tr-root,
+.gui-motion-off .gui-side-session-body .tr-root,
+.gui-motion-off .gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer,
+.gui-motion-off .gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer-dock-layer,
+.gui-motion-off .gui-side-session .gui-composer {
 	animation: none;
 	transition: none;
 }
@@ -4364,7 +4541,12 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	.gui-session-tab::after,
 	.gui-session-tab-working,
 	.gui-split-handle-line,
-	.gui-split-drop-preview {
+	.gui-split-drop-preview,
+	.gui-chat-column .gui-transcript .tr-root,
+	.gui-side-session-body .tr-root,
+	.gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer,
+	.gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer-dock-layer,
+	.gui-side-session .gui-composer {
 		animation: none;
 		transition: none;
 	}

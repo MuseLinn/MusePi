@@ -7,6 +7,7 @@ import { botFaceSignals, botFaceState } from "@musepi/client-core/src/lib/bot-fa
 import { applyBotPackage, freeBotId, parseBotPackage } from "@musepi/client-core/src/lib/bot-identity";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
+import { setActiveSidebarSessionDrag, writeSidebarSessionDragData } from "@musepi/client-core/src/lib/session-tabs";
 import { BotEngineBadge, engineBadgeId } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
@@ -1751,8 +1752,14 @@ export default function BotLanePanel({
 					// A drag never carries a hover card: starting one dismisses any
 					// settled preview and cancels a pending timer.
 					clearHoverPreview();
-					event.dataTransfer.effectAllowed = "move";
+					event.dataTransfer.effectAllowed = "copyMove";
 					event.dataTransfer.setData(BOT_DRAG_TYPE, bot.id);
+					writeSidebarSessionDragData(event.dataTransfer, {
+						sessionId: bot.currentSessionId ?? "",
+						title: bot.name?.trim() || bot.id,
+						isBot: true,
+						botId: bot.id,
+					});
 					// The cursor carries the FACE, not the whole row: the row's own
 					// snapshot is as wide as the panel and lands on top of the ghost
 					// tile previewing in the zone, so the two read as one smear.
@@ -1773,6 +1780,7 @@ export default function BotLanePanel({
 					zoneDepthRef.current = 0;
 					setDragging(null);
 					setDropZone(null);
+					setActiveSidebarSessionDrag(null);
 				},
 			};
 		},
@@ -1794,8 +1802,15 @@ export default function BotLanePanel({
 				draggable: true,
 				onDragStart: (event: DragEvent<HTMLElement>) => {
 					clearHoverPreview();
-					event.dataTransfer.effectAllowed = "move";
+					event.dataTransfer.effectAllowed = "copyMove";
 					event.dataTransfer.setData(GROUP_DRAG_TYPE, group.id);
+					if (group.sessionId) {
+						writeSidebarSessionDragData(event.dataTransfer, {
+							sessionId: group.sessionId,
+							title: group.name?.trim() || group.id,
+							isBot: true,
+						});
+					}
 					const face = event.currentTarget.querySelector<HTMLElement>("[data-group-face]");
 					if (face && typeof event.dataTransfer.setDragImage === "function") {
 						const box = face.getBoundingClientRect();
@@ -1809,6 +1824,7 @@ export default function BotLanePanel({
 					zoneDepthRef.current = 0;
 					setDragging(null);
 					setDropZone(null);
+					setActiveSidebarSessionDrag(null);
 				},
 			};
 		},

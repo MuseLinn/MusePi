@@ -278,13 +278,36 @@ function CheckSvg(): ReactNode {
 	);
 }
 
+function LockSvg(): ReactNode {
+	return (
+		<svg viewBox="0 0 16 16" className="gui-acp-lock" aria-hidden="true">
+			<rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7"
+				fill="none"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
 export interface WorkbenchEngineSwitcherProps {
 	rpc: RpcClient;
 	sessionId: string | null;
 	/** Optional controlled engine route (`"native"` or `"local:<id>"`). */
 	engine?: string | null;
+	/** True once the conversation has at least one message — locks the runtime
+	 *  pill to read-only so in-progress sessions never mutate engines mid-stream. */
+	hasMessages?: boolean;
+	/** Explicit read-only lock override (same behavior as `hasMessages`). */
+	locked?: boolean;
 	/** Called after a switch commits (or immediately when `sessionId` is null). */
 	onEngineChange?: (next: { engine: string; localAgent: SessionLocalAgentInfo | null }) => void;
+	/** Invoked from the locked popover to open a fresh empty session (optionally
+	 *  pre-selected to `engine`). */
+	onStartNewSession?: (engine?: string) => void;
 	/** Optional override for navigating to Settings → Local Agents (tests). */
 	onOpenLocalSettings?: () => void;
 	compact?: boolean;
@@ -294,10 +317,14 @@ export function WorkbenchEngineSwitcher({
 	rpc,
 	sessionId,
 	engine: controlledEngine,
+	hasMessages = false,
+	locked = false,
 	onEngineChange,
+	onStartNewSession,
 	onOpenLocalSettings,
 	compact = false,
 }: WorkbenchEngineSwitcherProps): ReactNode {
+	const isLocked = Boolean(locked || hasMessages);
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [refreshing, setRefreshing] = useState(false);
@@ -462,6 +489,13 @@ export function WorkbenchEngineSwitcher({
 	const selectEngine = useCallback(
 		async (nextRoute: string, targetRow?: SwitcherEngineRow): Promise<void> => {
 			if (busy) return;
+			if (isLocked) {
+				setOpen(false);
+				if (nextRoute !== activeEngine) {
+					onStartNewSession?.(nextRoute);
+				}
+				return;
+			}
 			if (nextRoute === activeEngine) {
 				setOpen(false);
 				return;
@@ -521,23 +555,33 @@ export function WorkbenchEngineSwitcher({
 				setBusy(false);
 			}
 		},
-		[busy, activeEngine, sessionId, rpc, onEngineChange],
+		[busy, isLocked, activeEngine, sessionId, rpc, onEngineChange, onStartNewSession],
 	);
 
 	return (
-		<div className="gui-acp-switcher" data-workbench-engine-switcher="">
+		<div className="gui-acp-switcher" data-workbench-engine-switcher="" data-locked={isLocked ? "true" : "false"}>
 			<button
 				ref={attachTrigger}
 				type="button"
-				className="gui-acp-trigger"
+				className={`gui-acp-trigger${isLocked ? " gui-acp-trigger--locked" : ""}`}
 				data-workbench-engine-trigger=""
 				data-runtime={isLocal ? "local" : "native"}
 				data-engine={activeEngine}
+				data-locked={isLocked ? "true" : "false"}
 				data-open={open ? "true" : "false"}
 				aria-haspopup="listbox"
 				aria-expanded={open}
-				aria-label={`${t("agents.workbenchEngineLabel")}: ${triggerLabel}`}
-				title={`${t("agents.workbenchEngineLabel")}: ${triggerLabel}`}
+				aria-readonly={isLocked || undefined}
+				aria-label={
+					isLocked
+						? `${t("agents.workbenchEngineLabel")}: ${triggerLabel} (${t("sessions.runtimeLockedBadge")})`
+						: `${t("agents.workbenchEngineLabel")}: ${triggerLabel}`
+				}
+				title={
+					isLocked
+						? `${t("agents.workbenchEngineLabel")}: ${triggerLabel} — ${t("sessions.runtimeLockedHint")}`
+						: `${t("agents.workbenchEngineLabel")}: ${triggerLabel}`
+				}
 				disabled={busy}
 				onClick={() => setOpen(prev => !prev)}
 			>
@@ -558,23 +602,56 @@ export function WorkbenchEngineSwitcher({
 				)}
 				{!compact ? <span className="gui-acp-trigger-label">{triggerLabel}</span> : null}
 				{!compact && triggerKind ? <span className="gui-acp-trigger-kind">{triggerKind}</span> : null}
-				<ChevronSvg />
+				{isLocked ? <LockSvg /> : <ChevronSvg />}
 			</button>
 
 			{renderMenu(
-				<div role="listbox" aria-label={t("agents.workbenchEngineLabel")} data-workbench-engine-popover="">
+				<div
+					role="listbox"
+					aria-label={t("agents.workbenchEngineLabel")}
+					data-workbench-engine-popover=""
+					data-locked={isLocked ? "true" : "false"}
+				>
 					<div className="gui-acp-popover-head">
-						<span className="gui-acp-popover-title">{t("agents.workbenchEngineLabel")}</span>
-						<button
-							type="button"
-							className="gui-acp-popover-refresh"
-							data-workbench-engine-refresh=""
-							disabled={refreshing || busy}
-							onClick={() => void loadRows(true)}
-						>
-							{refreshing ? t("agents.localAgentsLoading") : t("agents.workbenchEngineRefresh")}
-						</button>
+						<span className="gui-acp-popover-title">
+							{t("agents.workbenchEngineLabel")}
+							{isLocked ? (
+								<span className="gui-acp-locked-tag" data-workbench-engine-locked-badge="">
+									{t("sessions.runtimeLockedBadge")}
+								</span>
+							) : null}
+						</span>
+						{!isLocked ? (
+							<button
+								type="button"
+								className="gui-acp-popover-refresh"
+								data-workbench-engine-refresh=""
+								disabled={refreshing || busy}
+								onClick={() => void loadRows(true)}
+							>
+								{refreshing ? t("agents.localAgentsLoading") : t("agents.workbenchEngineRefresh")}
+							</button>
+						) : null}
 					</div>
+
+					{isLocked ? (
+						<div className="gui-acp-locked-banner" data-workbench-engine-locked="true" role="note">
+							<p className="gui-acp-locked-hint">{t("sessions.runtimeLockedHint")}</p>
+							{onStartNewSession ? (
+								<button
+									type="button"
+									className="gui-acp-start-new-btn"
+									data-workbench-engine-start-new=""
+									onClick={() => {
+										setOpen(false);
+										onStartNewSession();
+									}}
+								>
+									{t("sessions.startNewWithOtherRuntime")} →
+								</button>
+							) : null}
+						</div>
+					) : null}
 
 					<div className="gui-acp-popover-list">
 						{/* MusePi Native option */}

@@ -20,7 +20,6 @@ import { useBackLayer } from "../../lib/back-stack";
 import { isNativeShell } from "../../lib/capacitor";
 import { haptic } from "../../lib/haptics";
 import { readMobilePref, writeMobilePref } from "../../lib/mobile-prefs.js";
-import "../../styles/mobile-onboarding.css";
 
 /** Persisted flag indicating the user has completed or skipped mobile onboarding. */
 export const MOBILE_ONBOARDING_DONE_KEY = "musepi.mobile.onboarding.done.v1";

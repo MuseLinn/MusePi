@@ -30,6 +30,12 @@ import { fontScaleStepOf, scaledFontSize } from '../common/font-scale';
 import { inkOn } from '../common/contrast';
 import { deleteCredential, getCredential, putCredential } from '../common/credential-store';
 import { LanDiscoveryScanner, NearbyLanHost } from '../common/lan-discovery';
+import {
+	LocalLinuxProbeResult,
+	buildLocalLinuxWsUrl,
+	probeLocalLinuxDaemon,
+	readSavedLocalLinuxPort,
+} from '../common/local-runtime';
 import { PairError, resolvePairCode } from '../common/pair-code';
 import { WindowState, windowState } from '../common/window-state';
 import { publishCardData } from '../form/EntryFormAbility';
@@ -471,6 +477,10 @@ struct Index {
 	@Local pairHost: string = '';
 	@Local nearbyHosts: NearbyLanHost[] = [];
 	private lanScanner: LanDiscoveryScanner = new LanDiscoveryScanner();
+	/** On-device Local Linux Runtime (127.0.0.1) loopback status for Connect & Sessions. */
+	@Local localRuntimeProbing: boolean = false;
+	@Local localRuntimeResult: LocalLinuxProbeResult | null = null;
+	private localRuntimeGen: number = 0;
 	@Local linkUrl: string = '';
 	@Local linkName: string = '';
 	/** Native session switcher: rows fed by the page, one intent sent back. */
@@ -548,14 +558,12 @@ struct Index {
 		const prefsCtx = this.getUIContext().getHostContext();
 		if (prefsCtx) {
 			PrefsStore.init(prefsCtx);
-			this.window.themeDark = PrefsStore.get('theme', 'system') === 'dark' ||
-				(PrefsStore.get('theme', 'system') === 'system' && this.window.themeDark);
-			// The shell is the single writer of the theme, so it must also be the
-			// one that tells the SYSTEM about it. Without this the app booted in
-			// dark while `prefers-color-scheme` still answered light: every
-			// ArkUI surface (sheets especially, which resolve their material at
-			// creation) rendered its light variant over a dark page.
-			this.applyAppColorMode(this.window.themeDark);
+			const storedTheme = PrefsStore.get('theme', 'system');
+			this.window.themeDark = storedTheme === 'dark' ||
+				(storedTheme === 'system' && this.window.systemColorMode === 'dark');
+			// Keep app colorMode aligned with the preference: follow system uses
+			// COLOR_MODE_NOT_SET so live OS light/dark flips keep reaching the app.
+			this.applyAppColorModeForPref(storedTheme, this.window.themeDark);
 			this.materialStyle = Number(PrefsStore.get('tabBarMaterial', '0'));
 			this.nativeFontScaleStep = fontScaleStepOf(PrefsStore.get('fontScale', '15'));
 			this.paneWidthPref = Number(PrefsStore.get('paneWidth', '0')) || 0;
@@ -577,6 +585,8 @@ struct Index {
 				this.appVersion = '';
 			}
 			this.maybeShowWhatsNew();
+			void this.refreshLocalRuntime();
+			this.startConnectLanScan();
 		}
 		// Debug builds expose the WebView to the Chrome DevTools Protocol so an
 		// attached inspector can read the DOM and console that ArkUI's layout
@@ -667,10 +677,17 @@ struct Index {
 	 */
 	@Monitor('window.systemColorMode')
 	onSystemColorModeChanged(): void {
+		const mode = this.window.systemColorMode === 'light' ? 'light' : 'dark';
+		if (PrefsStore.get('theme', 'system') === 'system') {
+			const nextDark = mode === 'dark';
+			if (this.window.themeDark !== nextDark) {
+				this.window.themeDark = nextDark;
+			}
+			this.applySystemBarStyle(nextDark);
+		}
 		if (!this.webReady) {
 			return;
 		}
-		const mode = this.window.systemColorMode === 'light' ? 'light' : 'dark';
 		this.controller.runJavaScript(`window.__harmonyColorMode && window.__harmonyColorMode("${mode}")`)
 			.catch(() => {});
 	}
@@ -874,28 +891,108 @@ struct Index {
 	private setThemeColor(dark: boolean): void {
 		this.window.themeDark = dark;
 		this.applySystemBarStyle(dark);
-		// The immersive light-sense material samples the SYSTEM colour mode,
-		// not the page's data-theme. Forcing dark in the app while the OS was
-		// light left a white material bar on a dark page, so pin the app-level
-		// colour mode to the page's resolved scheme.
-		this.applyAppColorMode(dark);
+		this.applyAppColorModeForPref(PrefsStore.get('theme', 'system'), dark);
 	}
 
-	/** Pin the app-level colour mode to the page's resolved scheme. */
-	private applyAppColorMode(dark: boolean): void {
+	/** Apply app-level colour mode while preserving live OS tracking on `system`. */
+	private applyAppColorModeForPref(pref: string, dark: boolean): void {
 		const ctx = this.getUIContext().getHostContext();
 		if (!ctx) {
 			return;
 		}
 		try {
-			ctx.getApplicationContext().setColorMode(
-				dark
+			const mode = pref === 'system'
+				? ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET
+				: (dark
 					? ConfigurationConstant.ColorMode.COLOR_MODE_DARK
-					: ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT,
-			);
+					: ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
+			ctx.getApplicationContext().setColorMode(mode);
 		} catch (e) {
 			console.warn(`[musepi] setColorMode failed: ${JSON.stringify(e)}`);
 		}
+	}
+
+	/** Pin the app-level colour mode to the page's resolved scheme. */
+	private applyAppColorMode(dark: boolean): void {
+		this.applyAppColorModeForPref(PrefsStore.get('theme', 'system'), dark);
+	}
+
+	aboutToDisappear(): void {
+		this.lanScanner.stop();
+	}
+
+	/** Probe `127.0.0.1` for a local Linux MusePi daemon without blocking UI paint. */
+	private async refreshLocalRuntime(): Promise<void> {
+		const gen = ++this.localRuntimeGen;
+		this.localRuntimeProbing = true;
+		const res = await probeLocalLinuxDaemon(readSavedLocalLinuxPort(), 900);
+		if (gen !== this.localRuntimeGen) {
+			return;
+		}
+		this.localRuntimeResult = res;
+		this.localRuntimeProbing = false;
+	}
+
+	private localRuntimeRunning(): boolean {
+		return this.localRuntimeResult !== null
+			&& this.localRuntimeResult.status === 'running'
+			&& this.localRuntimeResult.port !== null;
+	}
+
+	private localRuntimeStatusLine(): string {
+		if (this.localRuntimeRunning() && this.localRuntimeResult !== null && this.localRuntimeResult.port !== null) {
+			const ms = this.localRuntimeResult.latencyMs !== null ? this.localRuntimeResult.latencyMs : 1;
+			return `127.0.0.1:${this.localRuntimeResult.port} · ${ms}ms`;
+		}
+		return '127.0.0.1';
+	}
+
+	/** Start background LAN discovery so nearby computers appear directly on Connect. */
+	private startConnectLanScan(): void {
+		this.lanScanner.start((host: NearbyLanHost) => {
+			const exists = this.nearbyHosts.some((item: NearbyLanHost): boolean => item.address === host.address);
+			if (!exists) {
+				this.nearbyHosts = [...this.nearbyHosts, host];
+			}
+		});
+	}
+
+	/** Open the Pair sheet pre-populated with a discovered LAN host. */
+	private openPairSheetForHost(host: NearbyLanHost): void {
+		this.lastPairHost = `${host.address}:${host.pairPort}`;
+		this.openPairSheet();
+	}
+
+	/**
+	 * Connect directly to a running local Linux loopback daemon without any
+	 * pairing code or E2E key. Delivered via `window.__harmonyDeepLink` so
+	 * client-core's top-level `App` handles it regardless of active tab.
+	 */
+	private connectLocalLinux(wsUrl: string, port: number): void {
+		this.lastPairHost = `127.0.0.1:${port}`;
+		if (PrefsStore.get('everBound', '0') !== '1') {
+			PrefsStore.set('everBound', '1');
+			this.everBound = true;
+		}
+		this.settingsOpen = false;
+		this.activateTab(1);
+		const deepLink = `musepi://connect?link=${encodeURIComponent(wsUrl)}`;
+		this.runPageJs(`window.__harmonyDeepLink && window.__harmonyDeepLink(${JSON.stringify(deepLink)})`,
+			'local linux connect');
+	}
+
+	/** Jump straight to Native Settings → Code Workbench / Local Linux Runtime. */
+	private openWorkbenchSettings(): void {
+		this.settingsPage = 'workbench';
+		this.activateTab(2);
+	}
+
+	/** Right-edge width (vp) reserved for the floating PC 3-button cluster. */
+	private titleButtonsReserve(): number {
+		if (!this.window.decorHidden || !this.freeformWindow) {
+			return 0;
+		}
+		return Math.max(this.window.titleButtonWidthVp, 128);
 	}
 
 	private applySystemBarStyle(dark: boolean): void {
@@ -905,6 +1002,19 @@ struct Index {
 			win.setWindowBackgroundColor(dark ? '#0B0E14' : '#FAF7FC');
 		} catch (e) {
 			console.warn(`[musepi] window background color failed: ${JSON.stringify(e)}`);
+		}
+		try {
+			win.setDecorButtonStyle({
+				colorMode: dark
+					? ConfigurationConstant.ColorMode.COLOR_MODE_DARK
+					: ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT,
+				buttonBackgroundSize: 28,
+				buttonIconSize: 20,
+				spacingBetweenButtons: 10,
+				closeButtonRightMargin: 16,
+			});
+		} catch (e) {
+			console.warn(`[musepi] decor button style failed: ${JSON.stringify(e)}`);
 		}
 		win.setWindowSystemBarProperties({
 			statusBarColor: '#00000000',
@@ -1307,12 +1417,7 @@ struct Index {
 	private applyPref(key: string, value: string): void {
 		if (key === 'theme') {
 			this.window.themeDark = value === 'dark' || (value === 'system' && this.window.systemColorMode === 'dark');
-			// `backgroundBlurStyle` and the system materials pick their mask from
-			// the APP colour mode, not from our tints: without this the sidebar
-			// stayed a dark glass slab on a light page.
-			this.applyAppColorMode(this.window.themeDark);
-			// Bar icons belong to the same decision: the page no longer pushes
-			// the scheme, so the shell has to repaint them itself.
+			this.applyAppColorModeForPref(value, this.window.themeDark);
 			this.applySystemBarStyle(this.window.themeDark);
 		}
 		if (key === 'tabBarMaterial') {
@@ -1453,8 +1558,18 @@ struct Index {
 	 * unmounts, and the shell clears it on every page load (a reload runs
 	 * no unmount cleanup).
 	 */
+	/**
+	 * Wide-window native welcome stage inside the right workspace pane when no
+	 * live session is active yet — replaces the sparse 1-line WebView fallback
+	 * while keeping the 3-column rail + session pane + draggable divider intact.
+	 */
+	private workspaceWelcomeVisible(): boolean {
+		return this.listPaneWidth() > 0 && this.connectSettled && this.activeTab === 1 &&
+			!this.settingsOpen && this.tabBarVisible && !this.cLive;
+	}
+
 	private disconnectedOverlayVisible(): boolean {
-		return this.everBound && this.connectSettled && this.activeTab === 1 &&
+		return this.listPaneWidth() === 0 && this.everBound && this.connectSettled && this.activeTab === 1 &&
 			!this.settingsOpen && this.tabBarVisible && !this.cLive;
 	}
 
@@ -1818,13 +1933,20 @@ struct Index {
 			Divider().strokeWidth(0.5).color(this.dividerColor()).margin({ left: 14, right: 14 })
 
 			if (this.sessionRows.length === 0) {
-				// An empty column with one button at the bottom reads as broken.
-				// Centre the state instead: what is missing, why, and the way out.
-				Column({ space: 8 }) {
-					Image($r('app.media.tab_chat'))
-						.width(34)
-						.height(34)
-						.fillColor(this.accentTint(this.window.themeDark ? 0.55 : 0.45))
+				// Cohesive empty workspace card with direct local Linux & remote connect paths.
+				Column({ space: 12 }) {
+					Row() {
+						Image($r('app.media.brand_32'))
+							.width(26)
+							.height(26)
+					}
+					.width(48)
+					.height(48)
+					.borderRadius(16)
+					.backgroundColor(this.accentTint(this.window.themeDark ? 0.16 : 0.12))
+					.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.32 : 0.24) })
+					.justifyContent(FlexAlign.Center)
+					.alignItems(VerticalAlign.Center)
 					Text($r('app.string.sessions_none'))
 						.fontSize(this.nativeFontSize(14))
 						.fontWeight(FontWeight.Medium)
@@ -1832,8 +1954,57 @@ struct Index {
 					Text($r('app.string.sessions_connect_hint'))
 						.fontSize(this.nativeFontSize(12))
 						.fontColor(this.secondaryTextColor())
+						.textAlign(TextAlign.Center)
+					Column({ space: 8 }) {
+						Button({ type: ButtonType.Normal }) {
+							Row({ space: 6 }) {
+								SymbolGlyph($r('sys.symbol.pc'))
+									.fontSize(this.nativeFontSize(14))
+									.fontColor([this.localRuntimeRunning() ? Color.White : '#16A34A'])
+								Text(this.localRuntimeRunning()
+									? $r('app.string.connect_local_connect_now')
+									: $r('app.string.connect_local_title'))
+									.fontSize(this.nativeFontSize(12.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.localRuntimeRunning() ? Color.White : this.primaryTextColor())
+									.maxLines(1)
+							}
+							.alignItems(VerticalAlign.Center)
+						}
+						.width('100%')
+						.height(36)
+						.borderRadius(10)
+						.backgroundColor(this.localRuntimeRunning() ? '#16A34A' : this.chipBg())
+						.hoverEffect(HoverEffect.Highlight)
+						.onClick(() => {
+							if (this.localRuntimeRunning() && this.localRuntimeResult !== null
+								&& this.localRuntimeResult.port !== null) {
+								this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult),
+									this.localRuntimeResult.port);
+							} else {
+								this.openWorkbenchSettings();
+							}
+						})
+						Button({ type: ButtonType.Normal }) {
+							Text($r('app.string.sessions_connect_action'))
+								.fontSize(this.nativeFontSize(12.5))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.primaryTextColor())
+						}
+						.width('100%')
+						.height(36)
+						.borderRadius(10)
+						.backgroundColor(this.chipBg())
+						.hoverEffect(HoverEffect.Highlight)
+						.onClick(() => {
+							this.activateTab(0);
+						})
+					}
+					.width('100%')
+					.padding({ top: 4 })
 				}
 				.width('100%')
+				.padding({ left: 12, right: 12, top: 20, bottom: 20 })
 				.layoutWeight(1)
 				.justifyContent(FlexAlign.Center)
 				.alignItems(HorizontalAlign.Center)
@@ -3705,18 +3876,23 @@ struct Index {
 	@Builder
 	connectRow() {
 		Column() {
-			Row({ space: 12 }) {
-				// The brand mark is a 1024px SVG with the master artwork embedded
-				// as a base64 PNG — ArkUI does not rasterise that, so the header
-				// drew nothing at all. This is the same artwork pre-rasterised at
-				// the size the header draws it.
-				Image($r('app.media.brand_42'))
-					.width(42)
-					.height(42)
+			Row({ space: 10 }) {
+				if (!this.sideRailOn()) {
+					Image($r('app.media.brand_42'))
+						.width(34)
+						.height(34)
+				}
 				Text($r('app.string.app_name'))
-					.fontSize(this.nativeFontSize(20))
+					.fontSize(this.nativeFontSize(19))
 					.fontWeight(FontWeight.Bold)
 					.fontColor(this.primaryTextColor())
+				Text($r('app.string.connect_workbench_badge'))
+					.fontSize(this.nativeFontSize(11))
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.tabSelectedColor())
+					.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+					.borderRadius(999)
+					.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
 				Blank()
 				if (!this.sideRailOn()) {
 					Button() {
@@ -3725,11 +3901,9 @@ struct Index {
 							.height(20)
 							.fillColor(this.primaryTextColor())
 					}
-					.width(40)
-					.height(40)
+					.width(38)
+					.height(38)
 					.type(ButtonType.Circle)
-					// The settings affordance sits on the page, not on a card, so it
-					// needs a base of its own: the material alone paints nothing here.
 					.backgroundColor(this.chipBg())
 					.systemMaterial(this.surfaceMaterial())
 					.hoverEffect(HoverEffect.Highlight)
@@ -3740,39 +3914,108 @@ struct Index {
 				}
 			}
 			.width('100%')
-			// The mark is the first thing on the page; without this it sat flush
-			// against the window edge while every card below insets by 20.
-			// From `lg` up the side rail owns the left strip, so the guide's
-			// edge moves right by the same shift as the session column.
-			.padding({ left: 20 + this.paneShift(), right: 20 })
+			.height(48)
+			.padding({ left: 20 + this.paneShift(), right: 20 + this.titleButtonsReserve() })
+			.alignItems(VerticalAlign.Center)
 
 			Scroll() {
 				Column({ space: 14 }) {
-					// The client carries the identity in its top lockup and leaves
-					// the centre of the connect screen to the promise. This page
-					// centred a 72px orb instead, so the shell read as a different
-					// product from the client it mirrors.
-					Column({ space: 10 }) {
-						Text($r('app.string.connect_title'))
-							.fontSize(this.nativeFontSize(26))
-							.fontWeight(FontWeight.Bold)
-							.fontColor(this.primaryTextColor())
-							.textAlign(TextAlign.Center)
-						Text($r('app.string.connect_sub'))
-							.fontSize(this.nativeFontSize(13))
-							.fontColor(this.secondaryTextColor())
-							.textAlign(TextAlign.Center)
+					// Atmospheric hero card with subtle warm brand glow and live status badges.
+					Column({ space: 12 }) {
+						Row({ space: 12 }) {
+							Row() {
+								Image($r('app.media.brand_42'))
+									.width(38)
+									.height(38)
+							}
+							.width(54)
+							.height(54)
+							.borderRadius(16)
+							.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
+							.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.34 : 0.24) })
+							.justifyContent(FlexAlign.Center)
+							.alignItems(VerticalAlign.Center)
+
+							Column({ space: 4 }) {
+								Text($r('app.string.connect_title'))
+									.fontSize(this.nativeFontSize(26))
+									.fontWeight(FontWeight.Bold)
+									.fontColor(this.primaryTextColor())
+								Text($r('app.string.connect_sub'))
+									.fontSize(this.nativeFontSize(13))
+									.fontColor(this.secondaryTextColor())
+							}
+							.alignItems(HorizontalAlign.Start)
+							.layoutWeight(1)
+						}
+						.width('100%')
+						.alignItems(VerticalAlign.Center)
+
+						Row({ space: 8 }) {
+							Row({ space: 6 }) {
+								Row()
+									.width(7)
+									.height(7)
+									.borderRadius(4)
+									.backgroundColor(this.localRuntimeProbing
+										? '#F59E0B'
+										: (this.localRuntimeRunning() ? '#10B981' : this.secondaryTextColor()))
+								Text(this.localRuntimeRunning()
+									? `${this.localRuntimeStatusLine()}`
+									: $r('app.string.connect_local_title'))
+									.fontSize(this.nativeFontSize(12))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.localRuntimeRunning() ? '#10B981' : this.secondaryTextColor())
+									.maxLines(1)
+							}
+							.padding({ left: 10, right: 10, top: 5, bottom: 5 })
+							.borderRadius(999)
+							.backgroundColor(this.localRuntimeRunning()
+								? (this.window.themeDark ? '#2610B981' : '#1A10B981')
+								: this.chipBg())
+							.onClick(() => {
+								this.openWorkbenchSettings();
+							})
+
+							if (this.nearbyHosts.length > 0) {
+								Row({ space: 6 }) {
+									SymbolGlyph($r('sys.symbol.wifi_router_fill'))
+										.fontSize(this.nativeFontSize(12))
+										.fontColor([this.tabSelectedColor()])
+									Text(`${this.nearbyHosts.length}`)
+										.fontSize(this.nativeFontSize(12))
+										.fontWeight(FontWeight.Medium)
+										.fontColor(this.primaryTextColor())
+								}
+								.padding({ left: 10, right: 10, top: 5, bottom: 5 })
+								.borderRadius(999)
+								.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
+							}
+						}
+						.width('100%')
+						.alignItems(VerticalAlign.Center)
 					}
 					.width('100%')
-					.padding({ top: 8, bottom: 4 })
+					.padding(18)
+					.borderRadius(24)
+					.clip(true)
+					.linearGradient({
+						angle: 145,
+						colors: this.window.themeDark
+							? [[this.accentTint(0.16), 0], ['#FF17181C', 0.65], ['#FF141519', 1]]
+							: [[this.accentTint(0.12), 0], ['#FFFFFFFF', 0.65], ['#FFFAF7F2', 1]],
+					})
+					.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.30 : 0.22) })
+					.systemMaterial(this.surfaceMaterial())
 
 					if (this.connectSkipped) {
+						this.connectLocalRuntimeCard()
 						this.connectComputers()
 						Button($r('app.string.connect_connect'))
 							.width('100%')
 							.height(50)
 							.type(ButtonType.Normal)
-							.borderRadius(12)
+							.borderRadius(14)
 							.backgroundColor(this.tabSelectedColor())
 							.hoverEffect(HoverEffect.Highlight)
 							.fontColor(this.sheetActionFg())
@@ -3788,15 +4031,16 @@ struct Index {
 								this.returnToConnect();
 							})
 					} else {
-						// Information groups as cards, top to bottom by intent:
-						// connection state first (only when there is state to
-						// report), then saved computers, then how to connect.
 						if (this.connectOffline || this.connectError !== '') {
 							this.connectStatusCard()
 						}
-						// Saved computers lead the actions, exactly as on the web
-						// guide: reconnecting to a known machine is the likeliest
-						// intent, scanning/adding is for a new one.
+						// Dedicated on-device Local Linux Runtime (127.0.0.1) quick-connect card.
+						this.connectLocalRuntimeCard()
+						// Nearby LAN hosts discovered automatically on the local network.
+						if (this.nearbyHosts.length > 0) {
+							this.connectNearbyLanCard()
+						}
+						// Saved computers lead remote actions.
 						if (this.connectHosts.length > 0) {
 							this.connectComputers()
 						}
@@ -3804,8 +4048,8 @@ struct Index {
 					}
 				}
 				.width('100%')
-				.constraintSize({ maxWidth: 560 })
-				.padding({ left: 20, right: 20, top: 4, bottom: 16 })
+				.constraintSize({ maxWidth: 640 })
+				.padding({ left: 20, right: 20, top: 6, bottom: 18 })
 			}
 			.width('100%')
 			.layoutWeight(1)
@@ -3813,16 +4057,14 @@ struct Index {
 			.scrollBar(BarState.Off)
 			.align(Alignment.Top)
 
-			// Skip stays pinned below the scroll so the guide's actions never
-			// squeeze it away — last resort, visually the quietest element.
 			if (!this.connectSkipped) {
 				Text($r('app.string.connect_skip'))
-					.fontSize(this.nativeFontSize(14))
+					.fontSize(this.nativeFontSize(13.5))
 					.fontColor(this.secondaryTextColor())
 					.width('100%')
-					.constraintSize({ minHeight: 44 })
+					.constraintSize({ minHeight: 40 })
 					.textAlign(TextAlign.Center)
-					.padding({ top: 10, bottom: 6 })
+					.padding({ left: this.paneShift(), top: 6, bottom: 6 })
 					.stateStyles({
 						pressed: { .opacity(0.6) },
 					})
@@ -3834,9 +4076,234 @@ struct Index {
 		}
 		.width('100%')
 		.height('100%')
-		.padding({ top: this.insets().top, bottom: this.bottomChromeHeight() })
+		.padding({ top: this.insets().top, bottom: this.sideRailOn() ? this.insets().bottom : this.bottomChromeHeight() })
 		.linearGradient({ angle: 180, colors: this.pageBgGradient() })
 		.zIndex(5)
+	}
+
+	/** On-device Local Linux Runtime (127.0.0.1) quick-connect card on Connect tab. */
+	@Builder
+	connectLocalRuntimeCard() {
+		Column({ space: 12 }) {
+			Row({ space: 12 }) {
+				Row() {
+					SymbolGlyph($r('sys.symbol.pc'))
+						.fontSize(this.nativeFontSize(20))
+						.fontColor([Color.White])
+				}
+				.width(42)
+				.height(42)
+				.borderRadius(12)
+				.backgroundColor('#16A34A')
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+
+				Column({ space: 4 }) {
+					Row({ space: 8 }) {
+						Text($r('app.string.connect_local_title'))
+							.fontSize(this.nativeFontSize(16))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.primaryTextColor())
+							.maxLines(1)
+						Row({ space: 5 }) {
+							Row()
+								.width(6)
+								.height(6)
+								.borderRadius(3)
+								.backgroundColor(this.localRuntimeProbing
+									? '#F59E0B'
+									: (this.localRuntimeRunning() ? '#10B981' : this.secondaryTextColor()))
+							Text(this.localRuntimeProbing
+								? $r('app.string.local_linux_probing_short')
+								: (this.localRuntimeRunning()
+									? $r('app.string.local_linux_status_running')
+									: $r('app.string.local_linux_pill_offline')))
+								.fontSize(this.nativeFontSize(11))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.localRuntimeRunning() ? '#10B981' : this.secondaryTextColor())
+						}
+						.padding({ left: 8, right: 8, top: 2, bottom: 2 })
+						.borderRadius(999)
+						.backgroundColor(this.localRuntimeRunning()
+							? (this.window.themeDark ? '#2610B981' : '#1A10B981')
+							: this.chipBg())
+					}
+					.alignItems(VerticalAlign.Center)
+
+					if (this.localRuntimeRunning()) {
+						Text(`${this.localRuntimeStatusLine()}`)
+							.fontSize(this.nativeFontSize(12))
+							.fontColor('#10B981')
+							.maxLines(1)
+					} else {
+						Text($r('app.string.connect_local_sub_offline'))
+							.fontSize(this.nativeFontSize(12))
+							.fontColor(this.secondaryTextColor())
+							.maxLines(2)
+					}
+				}
+				.alignItems(HorizontalAlign.Start)
+				.layoutWeight(1)
+
+				Button({ type: ButtonType.Circle }) {
+					if (this.localRuntimeProbing) {
+						LoadingProgress()
+							.width(16)
+							.height(16)
+							.color(this.primaryTextColor())
+					} else {
+						SymbolGlyph($r('sys.symbol.arrow_clockwise'))
+							.fontSize(this.nativeFontSize(16))
+							.fontColor([this.primaryTextColor()])
+					}
+				}
+				.width(36)
+				.height(36)
+				.backgroundColor(this.chipBg())
+				.hoverEffect(HoverEffect.Highlight)
+				.enabled(!this.localRuntimeProbing)
+				.accessibilityText($r('app.string.local_linux_refresh'))
+				.onClick(() => {
+					void this.refreshLocalRuntime();
+				})
+			}
+			.width('100%')
+			.alignItems(VerticalAlign.Center)
+
+			Row({ space: 10 }) {
+				if (this.localRuntimeRunning()) {
+					Button({ type: ButtonType.Normal }) {
+						Row({ space: 6 }) {
+							SymbolGlyph($r('sys.symbol.bolt_1'))
+								.fontSize(this.nativeFontSize(15))
+								.fontColor([Color.White])
+							Text($r('app.string.connect_local_connect_now'))
+								.fontSize(this.nativeFontSize(14))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(Color.White)
+						}
+						.alignItems(VerticalAlign.Center)
+					}
+					.layoutWeight(1)
+					.height(42)
+					.borderRadius(12)
+					.backgroundColor('#16A34A')
+					.hoverEffect(HoverEffect.Highlight)
+					.onClick(() => {
+						if (this.localRuntimeResult !== null && this.localRuntimeResult.port !== null) {
+							this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult),
+								this.localRuntimeResult.port);
+						}
+					})
+				}
+				Button({ type: ButtonType.Normal }) {
+					Row({ space: 6 }) {
+						Text($r('app.string.connect_local_setup'))
+							.fontSize(this.nativeFontSize(14))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.primaryTextColor())
+						SymbolGlyph($r('sys.symbol.chevron_right'))
+							.fontSize(this.nativeFontSize(14))
+							.fontColor([this.secondaryTextColor()])
+					}
+					.alignItems(VerticalAlign.Center)
+				}
+				.layoutWeight(this.localRuntimeRunning() ? 0 : 1)
+				.height(42)
+				.padding({ left: 14, right: 14 })
+				.borderRadius(12)
+				.backgroundColor(this.chipBg())
+				.hoverEffect(HoverEffect.Highlight)
+				.onClick(() => {
+					this.openWorkbenchSettings();
+				})
+			}
+			.width('100%')
+		}
+		.width('100%')
+		.padding(16)
+		.borderRadius(22)
+		.clip(true)
+		.backgroundColor(this.cardBg())
+		.systemMaterial(this.surfaceMaterial())
+		.border({ width: 0.5, color: this.localRuntimeRunning() ? '#6616A34A' : this.dividerColor() })
+	}
+
+	/** Automatically discovered LAN hosts card surfaced directly on Connect. */
+	@Builder
+	connectNearbyLanCard() {
+		Column({ space: 0 }) {
+			Row({ space: 6 }) {
+				SymbolGlyph($r('sys.symbol.wifi_router_fill'))
+					.fontSize(this.nativeFontSize(14))
+					.fontColor([this.tabSelectedColor()])
+				Text($r('app.string.connect_lan_discovered'))
+					.fontSize(this.nativeFontSize(13))
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.secondaryTextColor())
+					.layoutWeight(1)
+				Text(`${this.nearbyHosts.length}`)
+					.fontSize(this.nativeFontSize(13))
+					.fontColor(this.secondaryTextColor())
+			}
+			.width('100%')
+			.padding({ left: 16, right: 16, top: 14, bottom: 8 })
+
+			ForEach(this.nearbyHosts, (host: NearbyLanHost, idx: number) => {
+				Column({ space: 0 }) {
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph($r('sys.symbol.desktop'))
+								.fontSize(this.nativeFontSize(18))
+								.fontColor([this.tabSelectedColor()])
+						}
+						.width(38)
+						.height(38)
+						.borderRadius(12)
+						.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 2 }) {
+							Text(host.name)
+								.fontSize(this.nativeFontSize(15))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.primaryTextColor())
+								.maxLines(1)
+							Text(`${host.address}:${host.pairPort}`)
+								.fontSize(this.nativeFontSize(12))
+								.fontColor(this.secondaryTextColor())
+								.maxLines(1)
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						SymbolGlyph($r('sys.symbol.chevron_right'))
+							.fontSize(this.nativeFontSize(16))
+							.fontColor([this.secondaryTextColor()])
+					}
+					.width('100%')
+					.constraintSize({ minHeight: 58 })
+					.padding({ left: 14, right: 14, top: 6, bottom: 6 })
+					.alignItems(VerticalAlign.Center)
+					.hoverEffect(HoverEffect.Highlight)
+					.onClick(() => {
+						this.openPairSheetForHost(host);
+					})
+					if (idx < this.nearbyHosts.length - 1) {
+						Divider().color(this.hairline()).margin({ left: 64, right: 14 })
+					}
+				}
+				.width('100%')
+			}, (host: NearbyLanHost): string => host.address)
+		}
+		.width('100%')
+		.padding({ bottom: 8 })
+		.borderRadius(22)
+		.clip(true)
+		.backgroundColor(this.cardBg())
+		.systemMaterial(this.surfaceMaterial())
+		.border({ width: 0.5, color: this.dividerColor() })
 	}
 
 	/**
@@ -3916,6 +4383,50 @@ struct Index {
 					.onClick(() => {
 						this.reconnectFromOverlay();
 					})
+				Divider().color(this.hairline()).margin({ top: 10 })
+				Row({ space: 12 }) {
+					Row() {
+						SymbolGlyph($r('sys.symbol.pc'))
+							.fontSize(this.nativeFontSize(18))
+							.fontColor([Color.White])
+					}
+					.width(34)
+					.height(34)
+					.borderRadius(10)
+					.backgroundColor('#16A34A')
+					.justifyContent(FlexAlign.Center)
+					.alignItems(VerticalAlign.Center)
+					Column({ space: 2 }) {
+						Text($r('app.string.connect_local_title'))
+							.fontSize(this.nativeFontSize(15))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.primaryTextColor())
+						Text(this.localRuntimeRunning()
+							? this.localRuntimeStatusLine()
+							: $r('app.string.connect_local_setup'))
+							.fontSize(this.nativeFontSize(12))
+							.fontColor(this.localRuntimeRunning() ? '#10B981' : this.secondaryTextColor())
+					}
+					.alignItems(HorizontalAlign.Start)
+					.layoutWeight(1)
+					SymbolGlyph($r('sys.symbol.chevron_right'))
+						.fontSize(this.nativeFontSize(16))
+						.fontColor([this.secondaryTextColor()])
+				}
+				.width('100%')
+				.constraintSize({ minHeight: 56 })
+				.padding({ left: 4, right: 4 })
+				.alignItems(VerticalAlign.Center)
+				.hoverEffect(HoverEffect.Highlight)
+				.onClick(() => {
+					if (this.localRuntimeRunning() && this.localRuntimeResult !== null
+						&& this.localRuntimeResult.port !== null) {
+						this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult),
+							this.localRuntimeResult.port);
+					} else {
+						this.openWorkbenchSettings();
+					}
+				})
 				if (this.connectHosts.length > 0) {
 					Divider().color(this.hairline())
 					Row({ space: 12 }) {
@@ -4131,6 +4642,12 @@ struct Index {
 	@Builder
 	connectMethodGroup() {
 		Column({ space: 0 }) {
+			Text($r('app.string.connect_remote_methods'))
+				.fontSize(this.nativeFontSize(13))
+				.fontWeight(FontWeight.Medium)
+				.fontColor(this.secondaryTextColor())
+				.width('100%')
+				.padding({ left: 16, right: 16, top: 14, bottom: 8 })
 			Column() {
 				Button() {
 					Row({ space: 8 }) {
@@ -4162,7 +4679,7 @@ struct Index {
 				})
 			}
 			.width('100%')
-			.padding({ left: 12, right: 12, top: 12 })
+			.padding({ left: 12, right: 12, top: 2 })
 			Divider().color(this.hairline()).margin({ left: 64, right: 14, top: 12 })
 			this.connectMethodRow($r('app.media.connect_pair'), $r('app.string.connect_pair'),
 				$r('app.string.sheet_pair_hint'), 1)
@@ -4411,6 +4928,19 @@ struct Index {
 	@Builder
 	sideRail() {
 		Column({ space: 8 }) {
+			if (this.window.decorHidden && this.freeformWindow) {
+				Row() {
+					Image($r('app.media.brand_32'))
+						.width(28)
+						.height(28)
+				}
+				.width(44)
+				.height(44)
+				.borderRadius(12)
+				.margin({ bottom: 4 })
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+			}
 			this.sideRailItem($r('app.media.tab_connect'), $r('app.string.tab_connect'), 0)
 			this.sideRailItem($r('app.media.tab_chat'), $r('app.string.tab_chat'), 1)
 			this.sideRailItem($r('app.media.tab_settings'), $r('app.string.tab_settings'), 2)
@@ -4604,6 +5134,56 @@ struct Index {
 		};
 	}
 
+	/**
+	 * Rich empty-workspace stage for the right column in wide/PC 3-column mode
+	 * whenever no live session is active yet.
+	 */
+	@Builder
+	workspaceWelcomeStage() {
+		Scroll() {
+			Column({ space: 16 }) {
+				Column({ space: 10 }) {
+					Row() {
+						Image($r('app.media.brand_42'))
+							.width(42)
+							.height(42)
+					}
+					.width(64)
+					.height(64)
+					.borderRadius(20)
+					.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
+					.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.34 : 0.24) })
+					.justifyContent(FlexAlign.Center)
+					.alignItems(VerticalAlign.Center)
+
+					Text($r('app.string.workspace_welcome_title'))
+						.fontSize(this.nativeFontSize(24))
+						.fontWeight(FontWeight.Bold)
+						.fontColor(this.primaryTextColor())
+						.textAlign(TextAlign.Center)
+					Text($r('app.string.workspace_welcome_sub'))
+						.fontSize(this.nativeFontSize(13.5))
+						.fontColor(this.secondaryTextColor())
+						.textAlign(TextAlign.Center)
+				}
+				.width('100%')
+				.padding({ top: 12, bottom: 4 })
+				.alignItems(HorizontalAlign.Center)
+
+				this.connectLocalRuntimeCard()
+				this.connectMethodGroup()
+			}
+			.width('100%')
+			.constraintSize({ maxWidth: 580 })
+			.padding({ left: 24, right: 24, top: 56, bottom: 32 })
+		}
+		.width('100%')
+		.height('100%')
+		.scrollBar(BarState.Off)
+		.align(Alignment.Center)
+		.linearGradient({ angle: 180, colors: this.pageBgGradient() })
+	}
+
 	@Builder
 	webViewNode() {
 			Column() {
@@ -4794,8 +5374,11 @@ struct Index {
 				if (!this.settingsOpen && this.activeTab !== 0 && this.listPaneWidth() > 0) {
 					this.sessionPane()
 				}
-				Column() {
+				Stack() {
 					this.webViewNode()
+					if (this.workspaceWelcomeVisible()) {
+						this.workspaceWelcomeStage()
+					}
 				}
 				.layoutWeight(1)
 				.height('100%')
@@ -4911,7 +5494,8 @@ struct Index {
 				open: this.settingsOpen,
 				themeDark: this.window.themeDark,
 				insetTop: this.insets().top,
-				bottomReserve: this.bottomChromeHeight(),
+				bottomReserve: this.sideRailOn() ? this.insets().bottom : this.bottomChromeHeight(),
+				titleButtonsReserve: this.titleButtonsReserve(),
 				palette: this.accentPalette,
 				wide: this.settingsWide(),
 				page: this.settingsPage,
@@ -4946,6 +5530,7 @@ struct Index {
 					);
 				},
 				onClearWebData: (): void => this.reloadPage(),
+				onConnectLocalLinux: (wsUrl: string, port: number): void => this.connectLocalLinux(wsUrl, port),
 				sessionCount: this.sessionRows.length,
 				currentHostLabel: this.activeHostLabel(),
 			})

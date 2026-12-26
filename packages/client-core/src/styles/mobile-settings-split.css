@@ -223,6 +223,18 @@
 	min-width: 0;
 }
 
+.lr-panel--compact {
+	gap: 14px;
+}
+
+.lr-panel--compact .lr-card {
+	border-radius: var(--radius-2xl);
+}
+
+.lr-panel--compact .lr-row {
+	padding: 12px 14px;
+}
+
 /* Dark atmospheric hero banner card (both dark and light themes). */
 .lr-hero {
 	position: relative;

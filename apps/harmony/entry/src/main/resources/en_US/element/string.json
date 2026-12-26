@@ -599,6 +599,174 @@
     {
       "name": "composer_voice_setup_needed",
       "value": "The voice model is not ready yet — finish voice setup on the desktop app first"
+    },
+    {
+      "name": "connect_workbench_badge",
+      "value": "HarmonyOS Workbench"
+    },
+    {
+      "name": "connect_lan_discovered",
+      "value": "Nearby computers on LAN"
+    },
+    {
+      "name": "connect_lan_tap_pair",
+      "value": "Tap to pre-fill address and enter pair code"
+    },
+    {
+      "name": "connect_remote_methods",
+      "value": "Connect a remote computer"
+    },
+    {
+      "name": "connect_local_title",
+      "value": "Local Linux Runtime"
+    },
+    {
+      "name": "connect_local_sub_ready",
+      "value": "Ready · Direct loopback connect with no pair code"
+    },
+    {
+      "name": "connect_local_sub_offline",
+      "value": "Start the MusePi daemon in HiShell, Termony, or uml-ohos to connect locally"
+    },
+    {
+      "name": "connect_local_connect_now",
+      "value": "Connect Local"
+    },
+    {
+      "name": "connect_local_setup",
+      "value": "Setup Guide"
+    },
+    {
+      "name": "settings_workbench",
+      "value": "Code Workbench"
+    },
+    {
+      "name": "settings_workbench_sub",
+      "value": "Local Linux runtime (127.0.0.1)"
+    },
+    {
+      "name": "local_linux_title",
+      "value": "Local Linux Runtime"
+    },
+    {
+      "name": "local_linux_hero_desc",
+      "value": "Probes 127.0.0.1 loopback ports for a MusePi daemon running inside an on-device HarmonyOS Linux environment — zero relay hops and no pair code."
+    },
+    {
+      "name": "local_linux_status_probing",
+      "value": "Probing 127.0.0.1…"
+    },
+    {
+      "name": "local_linux_status_running",
+      "value": "Running"
+    },
+    {
+      "name": "local_linux_status_offline",
+      "value": "No local daemon detected"
+    },
+    {
+      "name": "local_linux_refresh",
+      "value": "Re-probe"
+    },
+    {
+      "name": "local_linux_section_connect",
+      "value": "Direct Connect"
+    },
+    {
+      "name": "local_linux_one_click_title",
+      "value": "One-Click Local Workbench"
+    },
+    {
+      "name": "local_linux_one_click_ready",
+      "value": "Connect directly to 127.0.0.1 with no pairing code or E2E key"
+    },
+    {
+      "name": "local_linux_one_click_offline",
+      "value": "Start the MusePi daemon in your local Linux shell first"
+    },
+    {
+      "name": "local_linux_connect_btn",
+      "value": "Connect"
+    },
+    {
+      "name": "local_linux_port_title",
+      "value": "Custom Loopback Port"
+    },
+    {
+      "name": "local_linux_port_hint",
+      "value": "Probes 3113, 8301, 8399 by default; pin a custom port to check first"
+    },
+    {
+      "name": "local_linux_port_placeholder",
+      "value": "Port (e.g. 3113)"
+    },
+    {
+      "name": "local_linux_port_apply",
+      "value": "Save & Probe"
+    },
+    {
+      "name": "local_linux_port_reset",
+      "value": "Reset"
+    },
+    {
+      "name": "local_linux_port_invalid",
+      "value": "Enter a valid TCP port between 1 and 65535"
+    },
+    {
+      "name": "local_linux_bootstrap_title",
+      "value": "Quick Bootstrap Command"
+    },
+    {
+      "name": "local_linux_bootstrap_hint",
+      "value": "Paste into HiShell, Termony, or uml-ohos to launch the local daemon"
+    },
+    {
+      "name": "local_linux_distro_alpine",
+      "value": "Alpine (HiShell)"
+    },
+    {
+      "name": "local_linux_distro_debian",
+      "value": "Debian / Ubuntu"
+    },
+    {
+      "name": "local_linux_copy_cmd",
+      "value": "Copy command"
+    },
+    {
+      "name": "local_linux_copied",
+      "value": "Copied"
+    },
+    {
+      "name": "local_linux_guide_title",
+      "value": "HarmonyOS Local Container Notes"
+    },
+    {
+      "name": "local_linux_guide_body",
+      "value": "When MusePi listens on 127.0.0.1:<port> inside HiShell, Termony, or uml-ohos on MatePad Edge or HarmonyOS PC, this app connects natively over loopback with ultra-low latency."
+    },
+    {
+      "name": "local_linux_probed_ports",
+      "value": "Probed ports"
+    },
+    {
+      "name": "sessions_connect_action",
+      "value": "Connect a computer"
+    },
+    {
+      "name": "local_linux_probing_short",
+      "value": "Probing…"
+    },
+    {
+      "name": "local_linux_pill_offline",
+      "value": "Offline"
+    },
+    {
+      "name": "workspace_welcome_title",
+      "value": "MusePi Workbench"
+    },
+    {
+      "name": "workspace_welcome_sub",
+      "value": "Connect your local Linux runtime or a remote computer to start coding and chatting"
     }
   ]
 }

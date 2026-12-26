@@ -59,6 +59,7 @@ import { electronBridge } from "./lib/electron-bridge";
 import { HostClient } from "./lib/host-client";
 import { hostIdForLink, hostOf, loadHosts, loadResolvedHosts } from "./lib/hosts";
 import { SHELL_MEDIUM_MAX_PX } from "./lib/layout-metrics";
+import { writeSavedLocalRuntimePort } from "./lib/local-runtime";
 import { enableNativeGlass } from "./lib/native-glass";
 import { mountHostExtensions } from "./lib/peer-artifacts";
 import { useShellLayout } from "./lib/responsive-shell";
@@ -81,6 +82,9 @@ import { type SessionClient, usePeerSelector } from "./lib/use-peer";
 import type { ToolRenderHost } from "./tool-render";
 import { UI_BLOCK_ANSWER_EVENT } from "./ui-blocks/answers.js";
 import "./components/shell/shell.css";
+import "./styles/mobile-connect-polish.css";
+import "./styles/mobile-onboarding.css";
+import "./styles/mobile-settings-split.css";
 import "./styles/mobile-split.css";
 
 const MarketplacePanel = lazy(() =>
@@ -108,6 +112,68 @@ const NAME_KEY = "omp.collab.name";
 
 /** Saved peer name for the connect card's default value. */
 const storedName = (): string => storedNameFrom(NAME_KEY);
+
+/**
+ * Detect a bare loopback HTTP(S) origin (`http://127.0.0.1:<port>` or
+ * `http://localhost:<port>`) emitted by LocalRuntimePanel / ConnectScreen's
+ * Local Linux card so App can resolve its direct daemon WebSocket URL and
+ * connect cleanly via HostClient instead of failing collab-link parsing.
+ */
+function parseLoopbackHttpTarget(raw: string): { httpBase: string; defaultWsUrl: string; port: number } | null {
+	const trimmed = raw.trim();
+	if (!/^https?:\/\//i.test(trimmed)) return null;
+	try {
+		const parsed = new URL(trimmed);
+		const host = parsed.hostname.toLowerCase();
+		if (host !== "127.0.0.1" && host !== "localhost" && host !== "::1" && host !== "[::1]") return null;
+		if (/^\/r\/[A-Za-z0-9_-]{10,64}/.test(parsed.pathname) || parsed.hash.length > 1) return null;
+		const wsProto = parsed.protocol === "https:" ? "wss:" : "ws:";
+		const pathname = parsed.pathname === "/" || parsed.pathname === "" ? "/ws" : parsed.pathname;
+		const port = Number.parseInt(parsed.port || (parsed.protocol === "https:" ? "443" : "80"), 10);
+		return {
+			httpBase: parsed.origin,
+			defaultWsUrl: `${wsProto}//${parsed.host}${pathname}${parsed.search}`,
+			port,
+		};
+	} catch {
+		return null;
+	}
+}
+
+/** Resolve the loopback daemon's `/__daemon.json` config if advertised, falling back to `/ws`. */
+async function resolveLoopbackDaemonWsUrl(target: { httpBase: string; defaultWsUrl: string }): Promise<string> {
+	if (typeof fetch !== "function") return target.defaultWsUrl;
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), 800);
+	try {
+		const res = await fetch(`${target.httpBase}/__daemon.json`, {
+			method: "GET",
+			cache: "no-store",
+			signal: controller.signal,
+		});
+		if (!res.ok) return target.defaultWsUrl;
+		const config = (await res.json()) as { wsUrl?: unknown; wsPath?: unknown; token?: unknown };
+		let baseWs = target.defaultWsUrl;
+		if (typeof config.wsUrl === "string" && /^wss?:\/\//i.test(config.wsUrl.trim())) {
+			baseWs = config.wsUrl.trim();
+		} else if (typeof config.wsPath === "string" && config.wsPath.trim() !== "") {
+			const wsPath = config.wsPath.trim();
+			const origin = new URL(target.httpBase);
+			const wsProto = origin.protocol === "https:" ? "wss:" : "ws:";
+			baseWs = `${wsProto}//${origin.host}${wsPath.startsWith("/") ? wsPath : `/${wsPath}`}`;
+		}
+		if (typeof config.token === "string" && config.token.trim() !== "") {
+			const withToken = new URL(baseWs);
+			withToken.searchParams.set("token", config.token.trim());
+			return withToken.toString();
+		}
+		return baseWs;
+	} catch {
+		return target.defaultWsUrl;
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 /** Whether this device has ever completed a connect ("bound"). Reads the
  *  synchronous public metadata only — credential resolution stays async in
@@ -156,6 +222,7 @@ export function App(): ReactNode {
 	const [boundBefore, setBoundBefore] = useState<boolean>(hasSavedHosts);
 	const [hostMissing, setHostMissing] = useState(false);
 	const [bootRestorePending, setBootRestorePending] = useState<boolean>(() => hasSavedHosts() && !hashLink());
+	const localConnectSeqRef = useRef(0);
 
 	// Liveness (bitfun useConnectionHealth parity): a socket the OS tore down
 	// during suspension never fires `close`, so the shell would keep claiming
@@ -518,6 +585,40 @@ export function App(): ReactNode {
 	// going to look at the other computers — or at the address of this one — no
 	// longer costs the conversation. `client !== null && mobileTab !== "connect"`
 	// is the whole rule.
+	// Unified entry for ConnectScreen and MobileSettings (including Local Linux
+	// 127.0.0.1 one-click connect): loopback HTTP URLs resolve their direct
+	// daemon WebSocket URL and route into HostClient, then switch to Chat so the
+	// user lands straight in the on-device workspace.
+	const connectTarget = useCallback(
+		(link: string, name: string): void => {
+			const loopback = parseLoopbackHttpTarget(link);
+			if (!loopback) {
+				localConnectSeqRef.current += 1;
+				connect(link, name);
+				return;
+			}
+			writeSavedLocalRuntimePort(loopback.port);
+			const seq = ++localConnectSeqRef.current;
+			const generation = connectionGenerationRef.current;
+			void resolveLoopbackDaemonWsUrl(loopback).then(wsUrl => {
+				if (seq !== localConnectSeqRef.current || generation !== connectionGenerationRef.current) return;
+				const currentWs = hostRef.current?.wsUrl;
+				const normalizedTarget = wsUrl.split("?")[0];
+				if (
+					clientRef.current instanceof HostClient &&
+					currentWs === normalizedTarget &&
+					clientRef.current.getSnapshot().phase !== "ended"
+				) {
+					setMobileTab("chat");
+					return;
+				}
+				connect(wsUrl, name);
+				setMobileTab("chat");
+			});
+		},
+		[connect, clientRef, hostRef, connectionGenerationRef],
+	);
+
 	const showSession = client !== null && mobileTab !== "connect";
 	const screen = showSession ? (
 		<Session
@@ -525,7 +626,7 @@ export function App(): ReactNode {
 			onLeave={leave}
 			onRejoin={rejoin}
 			currentLink={credsRef.current?.link ?? ""}
-			onSwitchTo={connect}
+			onSwitchTo={connectTarget}
 			mobileTab={mobileTab}
 			onMobileTabChange={setMobileTab}
 		/>
@@ -541,11 +642,11 @@ export function App(): ReactNode {
 		<div className="sh-tab-scene" key={mobileTab} data-surface={tabSurface}>
 			{mobileTab === "settings" ? (
 				<div className="sh-tab-page">
-					{/* Saved computers work offline: `connect` is the same path the
-					 * connect screen uses, so retrying one from here needs neither a
-					 * session nor a detour. */}
+					{/* Saved computers and Local Linux work offline: `connectTarget`
+					 * is the same path the connect screen uses, so connecting from
+					 * here needs neither an existing session nor a detour. */}
 					<Suspense fallback={null}>
-						<MobileSettings onConnectHost={connect} />
+						<MobileSettings onConnectHost={connectTarget} />
 					</Suspense>
 				</div>
 			) : mobileTab === "chat" ? (
@@ -575,8 +676,9 @@ export function App(): ReactNode {
 				<ConnectScreen
 					defaultName={storedName()}
 					defaultLink={hashLink() ?? undefined}
+					currentLink={credsRef.current?.link ?? ""}
 					error={connectError}
-					onConnect={connect}
+					onConnect={connectTarget}
 					destination={client !== null || boundBefore}
 				/>
 			)}

@@ -9,6 +9,17 @@ export const shell = {
 	"shell.pasteJoinLinkFirst": "Paste a remote access link first",
 	"shell.pasteCollabLinkAny": "Paste a MusePi remote access link",
 	"shell.wsHostPortR": "For tunnels, relays, or advanced network setups",
+	"shell.localLinuxCardTitle": "Local Linux Runtime",
+	"shell.localLinuxRunning": "Running · 127.0.0.1:{port} · {latency} ms",
+	"shell.localLinuxProbing": "Probing localhost 127.0.0.1…",
+	"shell.localLinuxOffline": "Not running · View setup guide",
+	"shell.localLinuxConnectOneTap": "Connect Local",
+	"shell.localLinuxConnected": "Connected",
+	"shell.localLinuxSetupGuide": "Setup guide",
+	"shell.localLinuxHideGuide": "Hide guide",
+	"shell.localLinuxRefresh": "Re-check local daemon",
+	"shell.localLinuxEnvHint": "AVF Linux Terminal / Termux / on-device container",
+	"shell.connectSectionRemote": "Connect a computer",
 
 	// ── Bottom tab bar (mobile shells) ────────────────────────────────────────
 	"shell.tabNavigation": "Main navigation",

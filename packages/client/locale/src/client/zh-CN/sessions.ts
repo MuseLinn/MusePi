@@ -78,6 +78,16 @@ export const sessions = {
 	"sessions.dropSplitTop": "向上分栏",
 	"sessions.dropSplitBottom": "向下分栏",
 	"sessions.dropReplacePane": "在此处打开",
+	"sessions.runtimeLockedHint": "当前会话已开始，运行时已锁定；切换请新建会话",
+	"sessions.runtimeLockedBadge": "已锁定",
+	"sessions.startNewWithOtherRuntime": "使用其他运行时新建会话",
+	"sessions.startNewWithRuntime": "使用 {name} 新建会话",
+	"sessions.selfSplitBlocked": "当前会话已在此分栏中打开",
+	"sessions.dropToReferenceSession": "松手添加会话引用",
+	"sessions.readingWidthCentered": "居中阅读",
+	"sessions.readingWidthFull": "平铺全宽",
+	"sessions.toggleReadingWidth": "切换阅读宽度（居中 / 全宽）",
+	"sessions.openInMainPane": "在主视图打开",
 } as const;
 
 /** Key union for the sessions domain (source of truth). */

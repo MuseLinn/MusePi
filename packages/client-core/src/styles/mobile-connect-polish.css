@@ -1,0 +1,573 @@
+/* Mobile / Android / Web Connect Screen Polish & On-Device Local Linux Card.
+ *
+ * Uses semantic design tokens and var(--radius-*) exclusively (verified by
+ * scripts/check-radius-tokens.ts and scripts/check-css-structure.ts).
+ * Zero background rAF; all motion honours prefers-reduced-motion and
+ * :root.gui-motion-off. */
+
+/* ── Atmospheric warm glow backdrop ─────────────────────────────────────── */
+.sh-connect {
+	position: relative;
+	isolation: isolate;
+}
+
+.sh-connect-atmosphere {
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	overflow: hidden;
+	background:
+		radial-gradient(
+			76% 52% at 50% 6%,
+			color-mix(in oklab, var(--accent) 18%, transparent) 0%,
+			color-mix(in oklab, var(--accent) 6%, transparent) 44%,
+			transparent 76%
+		),
+		radial-gradient(
+			64% 46% at 88% 82%,
+			color-mix(in oklab, var(--ok) 11%, transparent) 0%,
+			transparent 68%
+		),
+		radial-gradient(
+			58% 44% at 12% 88%,
+			color-mix(in oklab, var(--accent) 9%, transparent) 0%,
+			transparent 66%
+		);
+}
+
+:root[data-theme="light"] .sh-connect-atmosphere,
+:root[data-color-scheme="light"] .sh-connect-atmosphere {
+	background:
+		radial-gradient(
+			72% 48% at 50% 6%,
+			color-mix(in oklab, var(--accent) 13%, transparent) 0%,
+			color-mix(in oklab, var(--accent) 4%, transparent) 45%,
+			transparent 76%
+		),
+		radial-gradient(
+			60% 42% at 88% 84%,
+			color-mix(in oklab, var(--ok) 9%, transparent) 0%,
+			transparent 68%
+		),
+		radial-gradient(
+			54% 40% at 12% 88%,
+			color-mix(in oklab, var(--accent) 6%, transparent) 0%,
+			transparent 66%
+		);
+}
+
+/* ── Elevated brand hero with zero-rAF MusePi π emblem ──────────────────── */
+.sh-connect-head,
+.sh-connect-recent,
+.sh-connect-device {
+	flex: none;
+}
+
+.sh-connect-hero {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 8px;
+}
+
+.sh-connect-emblem-row {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	margin-bottom: 4px;
+}
+
+.sh-connect-emblem {
+	position: relative;
+	flex: none;
+	width: 56px;
+	height: 56px;
+	border-radius: var(--radius-2xl);
+	display: grid;
+	place-items: center;
+	color: var(--accent);
+	background:
+		radial-gradient(
+			120% 120% at 28% 16%,
+			color-mix(in oklab, var(--accent) 24%, transparent) 0%,
+			color-mix(in oklab, var(--bg-raised) 88%, transparent) 72%
+		);
+	border: 1px solid color-mix(in oklab, var(--accent) 36%, var(--border));
+	box-shadow:
+		0 12px 30px color-mix(in oklab, var(--accent) 18%, oklch(0 0 0 / 24%)),
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 16%, transparent);
+}
+
+:root[data-theme="light"] .sh-connect-emblem,
+:root[data-color-scheme="light"] .sh-connect-emblem {
+	background:
+		radial-gradient(
+			120% 120% at 28% 16%,
+			color-mix(in oklab, var(--accent) 16%, transparent) 0%,
+			var(--bg-raised) 76%
+		);
+	box-shadow:
+		0 10px 24px color-mix(in oklab, var(--accent) 14%, oklch(0 0 0 / 8%)),
+		inset 0 1px 0 oklch(1 0 0 / 85%);
+}
+
+.sh-connect-emblem-svg {
+	width: 32px;
+	height: 32px;
+	display: block;
+	filter: drop-shadow(0 0 8px color-mix(in oklab, var(--accent) 32%, transparent));
+}
+
+.sh-connect-emblem-dot {
+	fill: currentColor;
+	opacity: 0.88;
+}
+
+.sh-connect-hero-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 11px;
+	border-radius: var(--radius-full);
+	border: 0.5px solid color-mix(in oklab, var(--accent) 28%, var(--border));
+	background: color-mix(in oklab, var(--bg-raised) 74%, transparent);
+	color: var(--fg-muted);
+	font-size: 12px;
+	font-weight: 500;
+	letter-spacing: 0.01em;
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+}
+
+/* ── On-Device Local Linux Runtime (127.0.0.1) Quick-Connect Card ───────── */
+.sh-connect-local {
+	flex: none;
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--radius-2xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 13%, transparent);
+	background:
+		radial-gradient(
+			90% 120% at 96% 8%,
+			color-mix(in oklab, var(--ok) 15%, transparent) 0%,
+			transparent 62%
+		),
+		linear-gradient(
+			155deg,
+			color-mix(in oklab, var(--bg-raised) 90%, transparent) 0%,
+			color-mix(in oklab, var(--bg-inset) 86%, transparent) 100%
+		);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 10%, transparent),
+		0 8px 24px oklch(0 0 0 / 16%);
+	transition:
+		border-color var(--duration-quick, 160ms) ease,
+		box-shadow var(--duration-quick, 160ms) ease;
+}
+
+.sh-connect-local[data-local-status="running"] {
+	border-color: color-mix(in oklab, var(--ok) 44%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--ok) 22%, transparent),
+		0 10px 26px color-mix(in oklab, var(--ok) 12%, oklch(0 0 0 / 18%));
+}
+
+:root[data-theme="light"] .sh-connect-local,
+:root[data-color-scheme="light"] .sh-connect-local {
+	background:
+		radial-gradient(
+			88% 115% at 96% 8%,
+			color-mix(in oklab, var(--ok) 12%, transparent) 0%,
+			transparent 60%
+		),
+		linear-gradient(155deg, var(--bg-raised) 0%, color-mix(in oklab, var(--bg-inset) 65%, var(--bg-raised)) 100%);
+	box-shadow:
+		inset 0 1px 0 oklch(1 0 0 / 85%),
+		0 6px 18px oklch(0 0 0 / 7%);
+}
+
+.sh-connect-local-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 14px 15px;
+}
+
+.sh-connect-local-lead {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.sh-connect-local-ico {
+	flex: none;
+	width: 42px;
+	height: 42px;
+	border-radius: var(--radius-xl);
+	display: grid;
+	place-items: center;
+	color: var(--fg);
+	background: color-mix(in oklab, var(--ok) 14%, var(--bg-overlay));
+	border: 0.5px solid color-mix(in oklab, var(--ok) 30%, var(--border));
+	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 14%, transparent);
+}
+
+.sh-connect-local[data-local-status="running"] .sh-connect-local-ico {
+	color: #fff;
+	background: linear-gradient(145deg, color-mix(in oklab, var(--ok) 92%, white 8%), var(--ok));
+	border-color: color-mix(in oklab, var(--ok) 65%, transparent);
+	box-shadow:
+		0 6px 14px color-mix(in oklab, var(--ok) 28%, transparent),
+		inset 0 1px 0 oklch(1 0 0 / 30%);
+}
+
+.sh-connect-local-copy {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.sh-connect-local-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.sh-connect-local-title {
+	font-size: 14.5px;
+	font-weight: 650;
+	color: var(--fg);
+	line-height: 1.25;
+}
+
+.sh-connect-local-addr {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	border: 0.5px solid var(--border);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg-muted);
+}
+
+.sh-connect-local-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	min-height: 18px;
+	font-size: 12.5px;
+	font-weight: 500;
+	color: var(--fg-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.sh-connect-local-dot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	background: var(--fg-faint);
+}
+
+.sh-connect-local-dot--running {
+	background: var(--ok);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 24%, transparent);
+}
+
+.sh-connect-local-dot--probing {
+	background: var(--warn);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--warn) 22%, transparent);
+}
+
+.sh-connect-local-status--running {
+	color: var(--ok);
+}
+
+.sh-connect-local-env {
+	font-size: 11.5px;
+	color: var(--fg-faint);
+	line-height: 1.35;
+}
+
+.sh-connect-local-actions {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.sh-connect-local-refresh {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	border-radius: var(--radius-full);
+	border: 0.5px solid var(--border-strong);
+	background: color-mix(in oklab, var(--bg-overlay) 74%, transparent);
+	color: var(--fg-muted);
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		color var(--duration-quick, 150ms) ease,
+		border-color var(--duration-quick, 150ms) ease;
+}
+
+.sh-connect-local-refresh:hover:not(:disabled) {
+	background: var(--bg-overlay);
+	color: var(--fg);
+	border-color: color-mix(in oklab, var(--fg) 26%, transparent);
+}
+
+.sh-connect-local-refresh:focus-visible,
+.sh-connect-local-cta:focus-visible,
+.sh-connect-local-guide-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.sh-connect-local-refresh:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.sh-connect-local-spin {
+	animation: sh-connect-local-spin-kf 900ms linear infinite;
+}
+
+@keyframes sh-connect-local-spin-kf {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.sh-connect-local-cta {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 38px;
+	padding: 0 15px;
+	border-radius: var(--radius-full);
+	border: 0.5px solid var(--border-strong);
+	background: color-mix(in oklab, var(--bg-overlay) 84%, transparent);
+	color: var(--fg);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		border-color var(--duration-quick, 150ms) ease,
+		color var(--duration-quick, 150ms) ease;
+}
+
+.sh-connect-local-cta:hover:not(:disabled) {
+	background: var(--bg-overlay);
+	border-color: color-mix(in oklab, var(--fg) 28%, transparent);
+}
+
+.sh-connect-local-cta--primary {
+	border-color: transparent;
+	background: var(--accent);
+	color: var(--accent-fg);
+	box-shadow: 0 4px 14px color-mix(in oklab, var(--accent) 28%, transparent);
+}
+
+.sh-connect-local-cta--primary:hover:not(:disabled) {
+	background: var(--accent-hover);
+	border-color: transparent;
+}
+
+.sh-connect-local-cta--connected {
+	border-color: color-mix(in oklab, var(--ok) 40%, transparent);
+	background: color-mix(in oklab, var(--ok) 16%, var(--bg-overlay));
+	color: var(--ok);
+}
+
+.sh-connect-local-guide-btn {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	border-radius: var(--radius-full);
+	border: 0.5px solid var(--border);
+	background: transparent;
+	color: var(--fg-muted);
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		color var(--duration-quick, 150ms) ease;
+}
+
+.sh-connect-local-guide-btn:hover {
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
+	color: var(--fg);
+}
+
+.sh-connect-local-guide-chev {
+	transition: transform 200ms var(--spring-snappy, ease);
+}
+
+.sh-connect-local-guide-btn[aria-expanded="true"] .sh-connect-local-guide-chev {
+	transform: rotate(90deg);
+}
+
+.sh-connect-local-guide {
+	padding: 0 14px 14px;
+	border-top: 0.5px solid var(--border);
+	background: color-mix(in oklab, var(--bg-inset) 56%, transparent);
+}
+
+.sh-connect-local-guide-inner {
+	padding-top: 12px;
+}
+
+/* ── Grouped glass card polish for Saved Computers & Remote Methods ─────── */
+.sh-connect-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 2px 4px 6px;
+}
+
+.sh-connect-methods-group {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.sh-connect-methods {
+	border-radius: var(--radius-2xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 11%, transparent);
+	background: color-mix(in oklab, var(--bg-raised) 76%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 8%, transparent),
+		0 6px 20px oklch(0 0 0 / 12%);
+	backdrop-filter: blur(14px);
+	-webkit-backdrop-filter: blur(14px);
+}
+
+:root[data-theme="light"] .sh-connect-methods,
+:root[data-color-scheme="light"] .sh-connect-methods {
+	background: color-mix(in oklab, var(--bg-raised) 92%, transparent);
+	box-shadow:
+		inset 0 1px 0 oklch(1 0 0 / 82%),
+		0 6px 18px oklch(0 0 0 / 6%);
+}
+
+.sh-connect-recent-list {
+	border-radius: var(--radius-2xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 11%, transparent);
+	background: color-mix(in oklab, var(--bg-raised) 78%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 8%, transparent),
+		0 6px 18px oklch(0 0 0 / 10%);
+	overflow: hidden;
+}
+
+.sh-connect-device {
+	border-radius: var(--radius-full);
+	border: 0.5px solid var(--border);
+	background: color-mix(in oklab, var(--bg-raised) 66%, transparent);
+	padding: 8px 14px;
+}
+
+/* ── Responsive rhythm on portrait phones & wide foldables/tablets ──────── */
+@media (max-width: 640px) {
+	.sh-connect-local-row {
+		flex-wrap: wrap;
+		gap: 10px;
+		padding: 13px 14px;
+	}
+
+	.sh-connect-local-actions {
+		width: 100%;
+		justify-content: flex-end;
+	}
+
+	.sh-connect-local-cta {
+		flex: 1 1 auto;
+		min-height: 42px;
+	}
+
+	.sh-connect-emblem {
+		width: 50px;
+		height: 50px;
+	}
+
+	.sh-connect-emblem-svg {
+		width: 28px;
+		height: 28px;
+	}
+}
+
+@media (min-width: 840px) {
+	.sh-connect .sh-connect-card {
+		border-radius: var(--radius-3xl);
+		border: 0.5px solid color-mix(in oklab, var(--fg) 12%, transparent);
+		background: color-mix(in oklab, var(--bg) 78%, transparent);
+		backdrop-filter: blur(20px);
+		-webkit-backdrop-filter: blur(20px);
+		box-shadow:
+			inset 0 1px 0 color-mix(in oklab, var(--fg) 10%, transparent),
+			0 22px 60px oklch(0 0 0 / 26%);
+	}
+
+	:root[data-theme="light"] .sh-connect .sh-connect-card,
+	:root[data-color-scheme="light"] .sh-connect .sh-connect-card {
+		background: color-mix(in oklab, var(--bg-raised) 88%, transparent);
+		box-shadow:
+			inset 0 1px 0 oklch(1 0 0 / 90%),
+			0 18px 46px oklch(0 0 0 / 9%);
+	}
+}
+
+/* ── Reduced motion & explicit motion-off toggle ────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+	.sh-connect-local-spin {
+		animation: none;
+	}
+
+	.sh-connect-local,
+	.sh-connect-local-refresh,
+	.sh-connect-local-cta,
+	.sh-connect-local-guide-btn,
+	.sh-connect-local-guide-chev {
+		transition: none;
+	}
+}
+
+:root.gui-motion-off .sh-connect-local-spin {
+	animation: none;
+}
+
+:root.gui-motion-off .sh-connect-local,
+:root.gui-motion-off .sh-connect-local-refresh,
+:root.gui-motion-off .sh-connect-local-cta,
+:root.gui-motion-off .sh-connect-local-guide-btn,
+:root.gui-motion-off .sh-connect-local-guide-chev {
+	transition: none;
+}

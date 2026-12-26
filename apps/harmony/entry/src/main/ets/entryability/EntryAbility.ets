@@ -36,6 +36,8 @@ export default class EntryAbility extends UIAbility {
 	private onKeyboardHeightChange: ((height: number) => void) | null = null;
 	private onWindowSizeChange: ((size: window.Size) => void) | null = null;
 	private onWindowStatusChange: ((status: window.WindowStatusType) => void) | null = null;
+	private onTitleButtonRectChange: ((rect: window.TitleButtonRect) => void) | null = null;
+	private onFreeWindowModeChange: ((isFree: boolean) => void) | null = null;
 	private onFoldStatusChange: ((status: display.FoldStatus) => void) | null = null;
 	/** Whether the background long task is currently requested. */
 	private continuousTaskActive: boolean = false;
@@ -202,6 +204,10 @@ export default class EntryAbility extends UIAbility {
 				win.setWindowLayoutFullScreen(true).catch((e: BusinessError) => {
 					hilog.warn(DOMAIN, TAG, 'layoutFullScreen failed: %{public}s', JSON.stringify(e));
 				});
+				// 1b. Immersive PC/freeform titlebar: hide the detached gray
+				//     system titlebar strip while keeping the native top-right
+				//     minimize/maximize/close cluster and top drag region intact.
+				this.configureImmersiveTitlebar(win);
 				// 2. Transparent status bar + readable system icons, matching
 				//    the page's scheme (see Index.setThemeColor).
 				this.applySystemBarStyle(win);
@@ -209,12 +215,72 @@ export default class EntryAbility extends UIAbility {
 				this.publishInsets(win);
 				this.publishMetrics(win);
 				this.publishWindowStatus(win);
+				this.publishTitleButtonRect(win);
 				this.publishFoldForm();
 				this.subscribeWindowEvents(win);
 			} catch (e) {
 				hilog.warn(DOMAIN, TAG, 'main window setup failed: %{public}s', JSON.stringify(e));
 			}
 		});
+	}
+
+	/**
+	 * Hide the detached system window titlebar in freeform/PC mode while
+	 * preserving the floating 3-button cluster (minimize / maximize / close)
+	 * and top-edge drag/double-click window management.
+	 */
+	private configureImmersiveTitlebar(win: window.Window): void {
+		const state = windowState();
+		try {
+			win.setWindowDecorVisible(false);
+			state.decorHidden = true;
+		} catch (e) {
+			state.decorHidden = false;
+			hilog.warn(DOMAIN, TAG, 'setWindowDecorVisible failed: %{public}s', JSON.stringify(e));
+		}
+		try {
+			win.setWindowDecorHeight(48);
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'setWindowDecorHeight failed: %{public}s', JSON.stringify(e));
+		}
+		try {
+			win.setWindowTitleMoveEnabled(true);
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'setWindowTitleMoveEnabled failed: %{public}s', JSON.stringify(e));
+		}
+		this.applyDecorButtonStyle(win, state.themeDark);
+	}
+
+	/** Keep the floating top-right 3-button cluster matched to MusePi's scheme. */
+	private applyDecorButtonStyle(win: window.Window, dark: boolean): void {
+		try {
+			win.setDecorButtonStyle({
+				colorMode: dark
+					? ConfigurationConstant.ColorMode.COLOR_MODE_DARK
+					: ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT,
+				buttonBackgroundSize: 28,
+				buttonIconSize: 20,
+				spacingBetweenButtons: 10,
+				closeButtonRightMargin: 16,
+			});
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'setDecorButtonStyle failed: %{public}s', JSON.stringify(e));
+		}
+	}
+
+	/** Publish the floating top-right 3-button reserve (in vp) for header avoidance. */
+	private publishTitleButtonRect(win: window.Window): void {
+		const state = windowState();
+		try {
+			const rect: window.TitleButtonRect = win.getTitleButtonRect();
+			const reserveW = Math.max(0, Math.round((rect.width ?? 0) + (rect.right ?? 0)));
+			const reserveH = Math.max(0, Math.round(rect.height ?? 0));
+			state.titleButtonWidthVp = reserveW;
+			state.titleButtonHeightVp = reserveH > 0 ? reserveH : (state.decorHidden ? 48 : 0);
+		} catch (e) {
+			state.titleButtonWidthVp = 0;
+			state.titleButtonHeightVp = state.decorHidden ? 48 : 0;
+		}
 	}
 
 	/** Keep the status bar transparent, window backing matched, and icons readable on both schemes. */
@@ -225,6 +291,7 @@ export default class EntryAbility extends UIAbility {
 		} catch (e) {
 			hilog.warn(DOMAIN, TAG, 'windowBackgroundColor failed: %{public}s', JSON.stringify(e));
 		}
+		this.applyDecorButtonStyle(win, dark);
 		win.setWindowSystemBarProperties({
 			statusBarColor: '#00000000',
 			statusBarContentColor: dark ? '#E5FFFFFF' : '#FF1A1A1A',
@@ -243,6 +310,8 @@ export default class EntryAbility extends UIAbility {
 				if (this.onKeyboardHeightChange) win.off('keyboardHeightChange', this.onKeyboardHeightChange);
 				if (this.onWindowSizeChange) win.off('windowSizeChange', this.onWindowSizeChange);
 				if (this.onWindowStatusChange) win.off('windowStatusChange', this.onWindowStatusChange);
+				if (this.onTitleButtonRectChange) win.off('windowTitleButtonRectChange', this.onTitleButtonRectChange);
+				if (this.onFreeWindowModeChange) win.off('freeWindowModeChange', this.onFreeWindowModeChange);
 			} catch (e) {
 				hilog.warn(DOMAIN, TAG, 'off window events failed: %{public}s', JSON.stringify(e));
 			}
@@ -262,6 +331,8 @@ export default class EntryAbility extends UIAbility {
 		this.onKeyboardHeightChange = null;
 		this.onWindowSizeChange = null;
 		this.onWindowStatusChange = null;
+		this.onTitleButtonRectChange = null;
+		this.onFreeWindowModeChange = null;
 		this.onFoldStatusChange = null;
 		this.win = null;
 	}
@@ -427,9 +498,23 @@ export default class EntryAbility extends UIAbility {
 		};
 		this.onWindowStatusChange = (status: window.WindowStatusType): void => {
 			windowState().windowStatus = status;
+			this.configureImmersiveTitlebar(win);
+			this.publishTitleButtonRect(win);
 			this.publishInsets(win);
 			this.publishMetrics(win);
 			this.applySystemBarStyle(win);
+		};
+		this.onTitleButtonRectChange = (rect: window.TitleButtonRect): void => {
+			const state = windowState();
+			state.titleButtonWidthVp = Math.max(0, Math.round((rect.width ?? 0) + (rect.right ?? 0)));
+			state.titleButtonHeightVp = Math.max(0, Math.round(rect.height ?? 0));
+		};
+		this.onFreeWindowModeChange = (_isFree: boolean): void => {
+			this.configureImmersiveTitlebar(win);
+			this.publishTitleButtonRect(win);
+			this.publishWindowStatus(win);
+			this.publishInsets(win);
+			this.publishMetrics(win);
 		};
 		try {
 			win.on('avoidAreaChange', this.onAvoidAreaChange);
@@ -442,6 +527,16 @@ export default class EntryAbility extends UIAbility {
 			win.on('windowStatusChange', this.onWindowStatusChange);
 		} catch (e) {
 			hilog.warn(DOMAIN, TAG, 'windowStatusChange listener failed: %{public}s', JSON.stringify(e));
+		}
+		try {
+			win.on('windowTitleButtonRectChange', this.onTitleButtonRectChange);
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'windowTitleButtonRectChange listener failed: %{public}s', JSON.stringify(e));
+		}
+		try {
+			win.on('freeWindowModeChange', this.onFreeWindowModeChange);
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'freeWindowModeChange listener failed: %{public}s', JSON.stringify(e));
 		}
 		try {
 			if (display.isFoldable()) {

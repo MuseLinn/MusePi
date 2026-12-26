@@ -40,6 +40,7 @@ export interface SplitActiveDropTarget {
 	readonly paneId: string;
 	readonly zone: SplitDropZone;
 	readonly label?: string;
+	readonly sessionId?: string | null;
 }
 
 export interface SplitPaneContainerProps {
@@ -216,11 +217,19 @@ export function SplitPaneContainer({
 		if (node.kind === "leaf") {
 			const focused = !isOnly && node.id === focusedPaneId;
 			const siblingId = !isOnly && onSwapPanes ? findSiblingPaneId(root, node.id) : null;
-			const dropZone = activeDropTarget && activeDropTarget.paneId === node.id ? activeDropTarget.zone : null;
+			const isSameSessionDrop =
+				Boolean(activeDropTarget?.sessionId) &&
+				Boolean(node.sessionId) &&
+				activeDropTarget?.sessionId === node.sessionId;
+			const dropZone =
+				activeDropTarget && activeDropTarget.paneId === node.id && !isSameSessionDrop
+					? activeDropTarget.zone
+					: null;
 			return (
 				<div
 					key={node.id}
 					data-split-pane-id={node.id}
+					data-split-session-id={node.sessionId ?? ""}
 					data-focused={focused ? "true" : undefined}
 					className={`gui-split-leaf relative flex min-h-0 min-w-0 flex-1 flex-col${focused ? " gui-split-leaf--focused" : ""}`}
 					onPointerDown={() => {
@@ -242,7 +251,13 @@ export function SplitPaneContainer({
 						},
 						onClose: () => onClosePane(node.id),
 					})}
-					<SplitDropOverlay active={dropZone !== null} zone={dropZone} label={activeDropTarget?.label} />
+					<SplitDropOverlay
+						active={dropZone !== null}
+						zone={dropZone}
+						label={activeDropTarget?.label}
+						draggedSessionId={activeDropTarget?.sessionId}
+						targetSessionId={node.sessionId}
+					/>
 				</div>
 			);
 		}
@@ -305,6 +320,10 @@ export function SplitPaneHeader({
 	title,
 	avatar,
 	focused,
+	working = false,
+	canSplit = true,
+	extraActions,
+	onOpenInMain,
 	onSplitRight,
 	onSplitDown,
 	onSwap,
@@ -313,6 +332,10 @@ export function SplitPaneHeader({
 	readonly title: string;
 	readonly avatar?: ReactNode;
 	readonly focused: boolean;
+	readonly working?: boolean;
+	readonly canSplit?: boolean;
+	readonly extraActions?: ReactNode;
+	readonly onOpenInMain?: () => void;
 	readonly onSplitRight: () => void;
 	readonly onSplitDown: () => void;
 	readonly onSwap?: () => void;
@@ -322,6 +345,7 @@ export function SplitPaneHeader({
 		<div
 			className={`gui-split-pane-header${focused ? " gui-split-pane-header--focused" : ""}`}
 			data-focused={focused ? "true" : undefined}
+			data-working={working ? "true" : undefined}
 		>
 			<div className="gui-split-pane-identity">
 				<span className="gui-split-pane-indicator" aria-hidden="true" />
@@ -335,11 +359,29 @@ export function SplitPaneHeader({
 				</span>
 			</div>
 			<div className="gui-split-pane-actions">
+				{extraActions}
+				{onOpenInMain ? (
+					<button
+						type="button"
+						className="gui-split-pane-btn"
+						title={t("sessions.openInMainPane")}
+						aria-label={t("sessions.openInMainPane")}
+						onClick={e => {
+							e.stopPropagation();
+							onOpenInMain();
+						}}
+					>
+						<span aria-hidden="true" className="text-[11px] leading-none">
+							↗
+						</span>
+					</button>
+				) : null}
 				<button
 					type="button"
 					className="gui-split-pane-btn"
 					title={t("sessions.splitRight")}
 					aria-label={t("sessions.splitRight")}
+					disabled={!canSplit}
 					onClick={e => {
 						e.stopPropagation();
 						onSplitRight();
@@ -352,6 +394,7 @@ export function SplitPaneHeader({
 					className="gui-split-pane-btn"
 					title={t("sessions.splitDown")}
 					aria-label={t("sessions.splitDown")}
+					disabled={!canSplit}
 					onClick={e => {
 						e.stopPropagation();
 						onSplitDown();

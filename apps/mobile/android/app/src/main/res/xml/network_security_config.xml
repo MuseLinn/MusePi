@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Dynamic RFC1918 LAN IPs (192.168.x.x / 10.x.x.x / 172.16-31.x.x) used
+         by LAN pairing (ws://<lan>:8301) and E2E-encrypted collab sockets
+         cannot be enumerated in <domain-config> because Android does not
+         support CIDR wildcards (see apps/mobile/capacitor.config.ts). -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Explicitly declare loopback cleartext HTTP/WS for the on-device
+         Local Linux daemon (Android 15/16+ AVF Linux Terminal / Termux)
+         and Capacitor's local WebView bridge. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

@@ -68,6 +68,77 @@
 	cursor: default;
 }
 
+.gui-acp-trigger--locked {
+	background: color-mix(in oklab, var(--color-surface-sunken) 75%, var(--glass-on-pane-tint));
+	color: var(--color-text-muted);
+}
+
+.gui-acp-lock {
+	width: 11px;
+	height: 11px;
+	flex: none;
+	color: var(--color-text-faint);
+}
+
+.gui-acp-locked-tag {
+	display: inline-flex;
+	align-items: center;
+	margin-left: 6px;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-sunken);
+	border: 1px solid var(--color-border);
+	color: var(--color-text-muted);
+	font-size: 10px;
+	font-weight: 500;
+}
+
+.gui-acp-locked-banner {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px 10px;
+	margin: 8px 8px 0;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--color-border);
+	background: var(--color-surface-sunken);
+}
+
+.gui-acp-locked-hint {
+	margin: 0;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+	line-height: 1.4;
+}
+
+.gui-acp-start-new-btn {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 10px;
+	border: 1px solid var(--color-accent-bd);
+	border-radius: var(--radius-full);
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+	font-family: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	cursor: pointer;
+	transition:
+		background-color var(--duration-quick) ease-out,
+		border-color var(--duration-quick) ease-out;
+}
+
+.gui-acp-start-new-btn:hover {
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-acp-start-new-btn:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
 .gui-acp-native-mark {
 	display: inline-flex;
 	align-items: center;
@@ -783,6 +854,7 @@
 	.gui-acp-option-card,
 	.gui-acp-profile-pill,
 	.gui-acp-popover-manage,
+	.gui-acp-start-new-btn,
 	.local-agent-preset-chip {
 		transition: none !important;
 	}
@@ -794,6 +866,7 @@
 .gui-motion-off .gui-acp-option-card,
 .gui-motion-off .gui-acp-profile-pill,
 .gui-motion-off .gui-acp-popover-manage,
+.gui-motion-off .gui-acp-start-new-btn,
 .gui-motion-off .local-agent-preset-chip {
 	transition: none !important;
 }

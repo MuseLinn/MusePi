@@ -14,9 +14,14 @@ export const SESSION_TABS_ENABLED_KEY = "musepi-gui-session-tabs";
 export const SESSION_TAB_IDS_KEY = "musepi-gui-session-tab-ids";
 export const SESSION_PINNED_TAB_IDS_KEY = "musepi-gui-session-pinned-tab-ids";
 export const SESSION_PREVIEW_TAB_ID_KEY = "musepi-gui-session-preview-tab-id";
+export const CHAT_WIDTH_STORAGE_KEY = "musepi-gui-chat-width";
+export const CHAT_WIDTH_CHANGED_EVENT = "musepi-gui-chat-width-changed";
+export const WORKBENCH_SESSION_DRAG_MIME = "application/x-musepi-session-drag";
 /** Fired on window when the enabled toggle changes (settings page and header
  * live in different subtrees; storage events only reach OTHER windows). */
 export const SESSION_TABS_CHANGED_EVENT = "musepi-gui-session-tabs-changed";
+
+export type ChatReadingWidth = "centered" | "full";
 
 /**
  * Soft cap: opening sessions auto-adds tabs, so the strip only grows. Past
@@ -25,11 +30,27 @@ export const SESSION_TABS_CHANGED_EVENT = "musepi-gui-session-tabs-changed";
  */
 export const MAX_SESSION_TABS = 10;
 
+export const TAB_DROP_HYSTERESIS_PX = 8;
+
+export interface TabSlotGeometry {
+	readonly id: string;
+	readonly left: number;
+	readonly right: number;
+}
+
 export interface TabSplitDragPayload {
 	readonly tabId: string;
 	readonly label: string;
 	readonly clientX: number;
 	readonly clientY: number;
+	readonly isBot?: boolean;
+}
+
+export interface SidebarSessionDragPayload {
+	readonly sessionId: string;
+	readonly title: string;
+	readonly isBot: boolean;
+	readonly botId?: string;
 }
 
 export interface SessionTabsWorkbenchContextValue {
@@ -41,6 +62,154 @@ export interface SessionTabsWorkbenchContextValue {
 	readonly onSplitDown?: (id: string) => void;
 	readonly onTabDragSplitMove?: (payload: TabSplitDragPayload) => void;
 	readonly onTabDragSplitEnd?: (payload: TabSplitDragPayload & { readonly cancelled: boolean }) => void;
+	/** Persisted workbench reading-width preference (`"centered"` at 820px vs `"full"`). */
+	readonly chatWidth?: ChatReadingWidth;
+	readonly onToggleChatWidth?: () => void;
+	/** Empty-state pending runtime (`"native"` or `"local:<id>"`) forwarded into `session.create`. */
+	readonly pendingEngine?: string;
+	readonly onPendingEngineChange?: (engine: string) => void;
+	/** Starts a fresh empty workbench draft optionally pre-selected to `engine`. */
+	readonly onStartNewSessionWithEngine?: (engine?: string) => void;
+}
+
+let activeSidebarDrag: SidebarSessionDragPayload | null = null;
+const sidebarDragListeners = new Set<(payload: SidebarSessionDragPayload | null) => void>();
+
+export function getActiveSidebarSessionDrag(): SidebarSessionDragPayload | null {
+	return activeSidebarDrag;
+}
+
+export function setActiveSidebarSessionDrag(payload: SidebarSessionDragPayload | null): void {
+	activeSidebarDrag = payload;
+	for (const listener of sidebarDragListeners) listener(payload);
+}
+
+export function subscribeSidebarSessionDrag(listener: (payload: SidebarSessionDragPayload | null) => void): () => void {
+	sidebarDragListeners.add(listener);
+	return () => {
+		sidebarDragListeners.delete(listener);
+	};
+}
+
+export function writeSidebarSessionDragData(
+	dataTransfer: DataTransfer | null | undefined,
+	payload: SidebarSessionDragPayload,
+): void {
+	setActiveSidebarSessionDrag(payload);
+	if (!dataTransfer) return;
+	try {
+		dataTransfer.setData(WORKBENCH_SESSION_DRAG_MIME, JSON.stringify(payload));
+		if (payload.sessionId) dataTransfer.setData("text/plain", payload.sessionId);
+	} catch {
+		// Synthetic DataTransfer objects in tests may not support custom MIME types.
+	}
+}
+
+export function readSidebarSessionDragData(dataTransfer?: DataTransfer | null): SidebarSessionDragPayload | null {
+	if (dataTransfer) {
+		try {
+			const raw = dataTransfer.getData(WORKBENCH_SESSION_DRAG_MIME);
+			if (raw) {
+				const parsed = JSON.parse(raw) as Partial<SidebarSessionDragPayload>;
+				const sessionId = typeof parsed.sessionId === "string" ? parsed.sessionId : "";
+				const botId = typeof parsed.botId === "string" && parsed.botId.length > 0 ? parsed.botId : undefined;
+				if (sessionId.length > 0 || botId) {
+					return {
+						sessionId,
+						title:
+							typeof parsed.title === "string" && parsed.title.trim() ? parsed.title : sessionId || botId || "",
+						isBot: parsed.isBot === true,
+						...(botId ? { botId } : {}),
+					};
+				}
+			}
+		} catch {
+			// Fall back to in-memory active drag state (browsers hide getData during dragover).
+		}
+	}
+	return activeSidebarDrag;
+}
+
+export function hasSidebarSessionDrag(dataTransfer?: DataTransfer | null): boolean {
+	if (activeSidebarDrag !== null) return true;
+	if (!dataTransfer?.types) return false;
+	return Array.from(dataTransfer.types).includes(WORKBENCH_SESSION_DRAG_MIME);
+}
+
+/**
+ * Compute target insertion boundary index `0..slots.length` for horizontal tab
+ * dragging with midpoint hysteresis so crossing a slot boundary never
+ * oscillates between adjacent tabs.
+ */
+export function computeTabDropInsertIndex(
+	clientX: number,
+	slots: readonly TabSlotGeometry[],
+	prevIndex: number | null,
+	hysteresisPx: number = TAB_DROP_HYSTERESIS_PX,
+): number {
+	const count = slots.length;
+	if (count === 0) return 0;
+	if (prevIndex !== null && prevIndex >= 0 && prevIndex <= count) {
+		const leftSlot = prevIndex > 0 ? slots[prevIndex - 1] : null;
+		const rightSlot = prevIndex < count ? slots[prevIndex] : null;
+		const leftThreshold = leftSlot ? (leftSlot.left + leftSlot.right) / 2 - hysteresisPx : Number.NEGATIVE_INFINITY;
+		const rightThreshold = rightSlot
+			? (rightSlot.left + rightSlot.right) / 2 + hysteresisPx
+			: Number.POSITIVE_INFINITY;
+		if (clientX >= leftThreshold && clientX <= rightThreshold) {
+			return prevIndex;
+		}
+	}
+	for (let i = 0; i < count; i++) {
+		const slot = slots[i]!;
+		const mid = (slot.left + slot.right) / 2;
+		if (clientX < mid) return i;
+	}
+	return count;
+}
+
+/**
+ * Map a drag insertion boundary `0..ids.length` for `activeId` to the `overId`
+ * argument expected by `reorderTabIds(ids, activeId, overId)`. Returns `null`
+ * when dropping at a no-op position adjacent to `activeId`.
+ */
+export function tabDropInsertToOverId(ids: readonly string[], activeId: string, insertIndex: number): string | null {
+	const from = ids.indexOf(activeId);
+	if (from < 0 || insertIndex < 0 || insertIndex > ids.length) return null;
+	if (insertIndex === from || insertIndex === from + 1) return null;
+	const targetIndex = insertIndex > from ? insertIndex - 1 : insertIndex;
+	return ids[targetIndex] ?? null;
+}
+
+/** Read persisted chat reading width (`"centered"` default, `"full"` opt-in). */
+export function readChatReadingWidth(storage: Pick<Storage, "getItem"> | null = defaultStorage()): ChatReadingWidth {
+	if (!storage) return "centered";
+	try {
+		return storage.getItem(CHAT_WIDTH_STORAGE_KEY) === "full" ? "full" : "centered";
+	} catch {
+		return "centered";
+	}
+}
+
+/** Persist chat reading width and notify listeners in this window. */
+export function writeChatReadingWidth(
+	mode: ChatReadingWidth,
+	storage: Pick<Storage, "setItem"> | null = defaultStorage(),
+): void {
+	if (storage) {
+		try {
+			storage.setItem(CHAT_WIDTH_STORAGE_KEY, mode);
+		} catch {
+			// Storage can be unavailable in restricted contexts.
+		}
+	}
+	if (typeof window !== "undefined") {
+		window.dispatchEvent(new CustomEvent(CHAT_WIDTH_CHANGED_EVENT, { detail: mode }));
+	}
+}
+
+export function toggleChatReadingWidth(current: ChatReadingWidth): ChatReadingWidth {
+	return current === "centered" ? "full" : "centered";
 }
 
 /**

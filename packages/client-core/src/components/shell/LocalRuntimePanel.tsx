@@ -17,7 +17,6 @@ import {
 	writeSavedLocalRuntimePort,
 } from "../../lib/local-runtime";
 import { Segmented } from "./Segmented";
-import "../../styles/mobile-settings-split.css";
 
 export interface LocalRuntimePanelProps {
 	/** Active session link, used to show an already-connected badge for this loopback port. */
@@ -26,6 +25,10 @@ export interface LocalRuntimePanelProps {
 	onConnect?(link: string, name: string): void;
 	/** Suppress redundant panel title when hosted inside a sub-page or split detail header. */
 	bare?: boolean;
+	/** Compact inline mode for embedding inside ConnectScreen's Local Linux expandable guide. */
+	compact?: boolean;
+	/** Optional pre-fetched probe result so inline embeds render immediately without double-probing. */
+	initialResult?: LocalRuntimeProbeResult | null;
 	/** Auto-probe loopback ports on mount (default `true`). */
 	autoProbe?: boolean;
 	/** Optional explicit port list override (primarily for tests). */
@@ -51,6 +54,8 @@ export function LocalRuntimePanel({
 	currentLink = "",
 	onConnect,
 	bare,
+	compact = false,
+	initialResult,
 	autoProbe = true,
 	ports,
 	timeoutMs,
@@ -67,11 +72,18 @@ export function LocalRuntimePanel({
 	const [portError, setPortError] = useState<string | null>(null);
 	const shouldAutoProbe =
 		autoProbe &&
+		initialResult === undefined &&
 		(fetchImpl !== undefined || (typeof window !== "undefined" && window.location?.href !== "about:blank"));
 	const [probing, setProbing] = useState<boolean>(shouldAutoProbe);
-	const [result, setResult] = useState<LocalRuntimeProbeResult | null>(null);
+	const [result, setResult] = useState<LocalRuntimeProbeResult | null>(initialResult ?? null);
 	const [connecting, setConnecting] = useState(false);
 	const [copied, setCopied] = useState(false);
+
+	useEffect(() => {
+		if (initialResult !== undefined) {
+			setResult(initialResult);
+		}
+	}, [initialResult]);
 
 	const hints = useMemo(
 		() =>
@@ -195,45 +207,50 @@ export function LocalRuntimePanel({
 			: t("settings.localLinux.statusOfflineDetail");
 
 	return (
-		<div className="lr-panel" data-runtime-status={probing ? "probing" : (result?.status ?? "idle")}>
-			<section className="lr-hero" aria-label={t("settings.localLinux.title")}>
-				<div className="lr-hero-top">
-					<div className="lr-hero-identity">
-						<span className="lr-hero-badge" aria-hidden="true">
-							<Terminal size={24} strokeWidth={2} />
-						</span>
-						<div className="lr-hero-copy">
-							{bare !== true ? (
-								<h2 className="lr-hero-title">{t("settings.localLinux.title")}</h2>
-							) : (
-								<div className="lr-hero-title">{t("settings.localLinux.title")}</div>
-							)}
-							<div className="lr-status-line" role="status" aria-live="polite">
-								<span
-									className={`lr-status-dot${
-										probing ? " lr-status-dot--probing" : isRunning ? " lr-status-dot--running" : ""
-									}`}
-									aria-hidden="true"
-								/>
-								<span className={isRunning && !probing ? "lr-status-text--running" : undefined}>
-									{statusText}
-								</span>
+		<div
+			className={`lr-panel${compact ? " lr-panel--compact" : ""}`}
+			data-runtime-status={probing ? "probing" : (result?.status ?? "idle")}
+		>
+			{!compact && (
+				<section className="lr-hero" aria-label={t("settings.localLinux.title")}>
+					<div className="lr-hero-top">
+						<div className="lr-hero-identity">
+							<span className="lr-hero-badge" aria-hidden="true">
+								<Terminal size={24} strokeWidth={2} />
+							</span>
+							<div className="lr-hero-copy">
+								{bare !== true ? (
+									<h2 className="lr-hero-title">{t("settings.localLinux.title")}</h2>
+								) : (
+									<div className="lr-hero-title">{t("settings.localLinux.title")}</div>
+								)}
+								<div className="lr-status-line" role="status" aria-live="polite">
+									<span
+										className={`lr-status-dot${
+											probing ? " lr-status-dot--probing" : isRunning ? " lr-status-dot--running" : ""
+										}`}
+										aria-hidden="true"
+									/>
+									<span className={isRunning && !probing ? "lr-status-text--running" : undefined}>
+										{statusText}
+									</span>
+								</div>
 							</div>
 						</div>
+						<button
+							type="button"
+							className="lr-refresh-btn"
+							disabled={probing}
+							onClick={() => void runProbe()}
+							aria-label={t("settings.localLinux.refresh")}
+						>
+							<RefreshCw size={14} className={probing ? "lr-spin" : undefined} aria-hidden="true" />
+							<span>{probing ? t("settings.localLinux.refreshing") : t("settings.localLinux.refresh")}</span>
+						</button>
 					</div>
-					<button
-						type="button"
-						className="lr-refresh-btn"
-						disabled={probing}
-						onClick={() => void runProbe()}
-						aria-label={t("settings.localLinux.refresh")}
-					>
-						<RefreshCw size={14} className={probing ? "lr-spin" : undefined} aria-hidden="true" />
-						<span>{probing ? t("settings.localLinux.refreshing") : t("settings.localLinux.refresh")}</span>
-					</button>
-				</div>
-				<p className="lr-hero-desc">{t("settings.localLinux.heroDesc")}</p>
-			</section>
+					<p className="lr-hero-desc">{t("settings.localLinux.heroDesc")}</p>
+				</section>
+			)}
 
 			<section className="lr-section" aria-labelledby="lr-runtime-heading">
 				<h3 id="lr-runtime-heading" className="lr-section-title">
