@@ -7,8 +7,10 @@ import {
 	type TranslationKey,
 	t,
 } from "@musepi/client-core";
+import { readInterfaceLayout, setInterfaceLayout } from "@musepi/client-core/src/lib/interface-layout";
 import { setSessionTabsEnabled } from "@musepi/client-core/src/lib/session-tabs";
 import { setThemePreference } from "@musepi/client-core/src/lib/theme";
+import { STATS_MODE_EVENT, STATS_MODE_KEY } from "@musepi/client-ui-composer/src/composer/stats-pills";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 /** Persisted search helper model key (`provider/id` format; empty = follow `smol` role). */
@@ -865,5 +867,794 @@ export async function executeSearchAgentIntent({
 			targetSection: intent.targetSection,
 			modelUsed,
 		};
+	}
+}
+
+// ── Agent-First Actionable Settings Catalog & Live LLM Lifecycle (Wave 20A) ──
+
+export type SettingControlKind = "segmented" | "toggle" | "select";
+export type ActionableSettingValue = string | boolean | number;
+
+export interface ActionableSettingOption {
+	value: ActionableSettingValue;
+	label: () => string;
+}
+
+export interface ActionableSettingDef {
+	key: string;
+	section: string;
+	settingKey?: string;
+	control: SettingControlKind;
+	label: () => string;
+	description: () => string;
+	keywords: string;
+	options: readonly ActionableSettingOption[];
+	readCurrent(): ActionableSettingValue;
+	applyValue(value: ActionableSettingValue, rpc?: RpcClient | null): Promise<void>;
+	formatValue(value: ActionableSettingValue): string;
+}
+
+function safeReadStorage(key: string): string | null {
+	if (typeof localStorage === "undefined") return null;
+	try {
+		return localStorage.getItem(key);
+	} catch {
+		return null;
+	}
+}
+
+function safeWriteStorage(key: string, value: string): void {
+	if (typeof localStorage === "undefined") return;
+	try {
+		localStorage.setItem(key, value);
+	} catch {
+		// ignore quota / unavailable storage
+	}
+}
+
+function readThemePref(): "dark" | "light" | "system" {
+	const raw = safeReadStorage("musepi.theme.preference.v1") ?? safeReadStorage("omp-collab-theme");
+	return raw === "dark" || raw === "light" || raw === "system" ? raw : "system";
+}
+
+function readAccentPref(): AccentPreference {
+	const raw = safeReadStorage("musepi.theme.accent.v1") ?? safeReadStorage("omp-collab-accent");
+	return raw === "brand" || raw === "mono" || raw === "ocean" || raw === "jade" || raw === "theme" ? raw : "theme";
+}
+
+function readDesktopFontScale(): 14 | 15 | 17 {
+	const raw = Number(safeReadStorage("musepi-gui-font-scale") ?? 15);
+	if (raw <= 14) return 14;
+	if (raw >= 17) return 17;
+	return 15;
+}
+
+function readStatsModePref(): "detailed" | "compact" {
+	return safeReadStorage(STATS_MODE_KEY) === "compact" ? "compact" : "detailed";
+}
+
+function readVoiceAutoReadPref(): boolean {
+	return safeReadStorage("omp.collab.tts.autoRead") === "1";
+}
+
+function readNotifyPref(): boolean {
+	return safeReadStorage("musepi-gui-notify") !== "0";
+}
+
+function readSessionTabsPref(): boolean {
+	return safeReadStorage("musepi-gui-session-tabs") === "1";
+}
+
+function readStreamingCaretPref(): boolean {
+	return safeReadStorage("musepi-gui-chat-caret") !== "0";
+}
+
+function formatOptionLabel(options: readonly ActionableSettingOption[], value: ActionableSettingValue): string {
+	const match = options.find(opt => opt.value === value);
+	return match ? match.label() : String(value);
+}
+
+/**
+ * Real, executable settings catalog exposed to the search AI assistant.
+ * Every entry binds directly to MusePi's canonical persistence keys & events
+ * so Proposal Cards always display the true current value and persist edits
+ * immediately.
+ */
+export const ACTIONABLE_SETTINGS_CATALOG: readonly ActionableSettingDef[] = [
+	{
+		key: "theme",
+		section: "appearance",
+		settingKey: "musepi.theme.preference.v1",
+		control: "segmented",
+		label: () => t("settings.searchAgentSettingTheme"),
+		description: () => "Color scheme: dark, light, or follow system",
+		keywords: "theme dark light system 主题 深色 浅色 跟随系统",
+		options: [
+			{ value: "dark", label: () => t("settings.searchAgentOptDark") },
+			{ value: "light", label: () => t("settings.searchAgentOptLight") },
+			{ value: "system", label: () => t("settings.searchAgentOptSystem") },
+		],
+		readCurrent: readThemePref,
+		applyValue: async value => {
+			if (value === "dark" || value === "light" || value === "system") setThemePreference(value);
+		},
+		formatValue(value) {
+			return formatOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "fontSize",
+		section: "appearance",
+		settingKey: "ui.fontSize",
+		control: "segmented",
+		label: () => t("settings.searchAgentSettingFontSize"),
+		description: () => "Interface & chat font size in px (14, 15, 17)",
+		keywords: "font size text scale 字号 字体 放大 缩小",
+		options: [
+			{ value: 14, label: () => "14px" },
+			{ value: 15, label: () => "15px" },
+			{ value: 17, label: () => "17px" },
+		],
+		readCurrent: readDesktopFontScale,
+		applyValue: async value => {
+			const n = Number(value);
+			const px: 14 | 15 | 17 = n <= 14 ? 14 : n >= 17 ? 17 : 15;
+			applyDesktopFontScale(px);
+		},
+		formatValue(value) {
+			return formatOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "accent",
+		section: "appearance",
+		settingKey: "musepi.theme.accent.v1",
+		control: "select",
+		label: () => t("settings.searchAgentSettingAccent"),
+		description: () => "UI accent palette (theme, brand, mono, ocean, jade)",
+		keywords: "accent color palette 强调色 主题色 海洋蓝 翡翠绿 单色",
+		options: [
+			{ value: "theme", label: () => t("settings.searchAgentOptThemeAccent") },
+			{ value: "brand", label: () => t("settings.searchAgentOptBrandAccent") },
+			{ value: "mono", label: () => t("settings.accentMono") },
+			{ value: "ocean", label: () => t("settings.accentOcean") },
+			{ value: "jade", label: () => t("settings.accentJade") },
+		],
+		readCurrent: readAccentPref,
+		applyValue: async value => {
+			if (value === "theme" || value === "brand" || value === "mono" || value === "ocean" || value === "jade") {
+				setAccentPreference(value);
+			}
+		},
+		formatValue(value) {
+			return formatOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "locale",
+		section: "general",
+		settingKey: "omp.collab.locale",
+		control: "segmented",
+		label: () => t("settings.searchAgentSettingLocale"),
+		description: () => "Display language (zh-CN or en-US)",
+		keywords: "locale language chinese english 语言 中文 英文",
+		options: [
+			{ value: "zh-CN", label: () => "中文" },
+			{ value: "en-US", label: () => "English" },
+		],
+		readCurrent: () => (getLocaleSnapshot().startsWith("zh") ? "zh-CN" : "en-US"),
+		applyValue: async value => {
+			const next = value === "en-US" ? "en-US" : "zh-CN";
+			safeWriteStorage("omp.collab.locale", next);
+			setLocale(next);
+		},
+		formatValue(value) {
+			return formatOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "composerStats",
+		section: "appearance",
+		settingKey: STATS_MODE_KEY,
+		control: "segmented",
+		label: () => t("general.performanceUsage"),
+		description: () => "Performance & usage capsule density below composer (detailed or compact)",
+		keywords: "performance usage capsule stats pills speed cache 性能与用量 性能 用量 胶囊 简洁 详细",
+		options: [
+			{ value: "detailed", label: () => t("general.statsModeDetailed") },
+			{ value: "compact", label: () => t("general.statsModeCompact") },
+		],
+		readCurrent: readStatsModePref,
+		applyValue: async value => {
+			const next = value === "compact" ? "compact" : "detailed";
+			safeWriteStorage(STATS_MODE_KEY, next);
+			if (typeof window !== "undefined") window.dispatchEvent(new Event(STATS_MODE_EVENT));
+		},
+		formatValue(value) {
+			return formatOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "interfaceLayout",
+		section: "appearance",
+		settingKey: "musepi-gui-interface-layout",
+		control: "segmented",
+		label: () => t("settings.searchAgentSettingLayout"),
+		description: () => "Workspace layout density (knowledge=simple, engineering=full)",
+		keywords: "interface layout simple full knowledge engineering 界面布局 简洁 完整",
+		options: [
+			{ value: "knowledge", label: () => t("settings.searchAgentSettingLayoutKnowledge") },
+			{ value: "engineering", label: () => t("settings.searchAgentSettingLayoutEngineering") },
+		],
+		readCurrent: readInterfaceLayout,
+		applyValue: async value => {
+			setInterfaceLayout(value === "knowledge" ? "knowledge" : "engineering");
+		},
+		formatValue(value) {
+			return formatOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "voiceAutoRead",
+		section: "voice",
+		settingKey: "tts.autoRead",
+		control: "toggle",
+		label: () => t("settings.searchAgentSettingVoiceAutoRead"),
+		description: () => "Automatically read assistant replies aloud (TTS)",
+		keywords: "voice tts read aloud auto read 语音播报 朗读 自动朗读",
+		options: [
+			{ value: true, label: () => t("settings.searchAgentOptOn") },
+			{ value: false, label: () => t("settings.searchAgentOptOff") },
+		],
+		readCurrent: readVoiceAutoReadPref,
+		applyValue: async (value, rpc) => {
+			const enabled = value === true;
+			safeWriteStorage("omp.collab.tts.autoRead", enabled ? "1" : "0");
+			if (rpc) {
+				await rpc.request("settings.set", { key: "tts.autoRead", value: enabled }).catch(() => {});
+			}
+		},
+		formatValue(value) {
+			return formatOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "notifications",
+		section: "notifications",
+		settingKey: "musepi-gui-notify",
+		control: "toggle",
+		label: () => t("settings.searchAgentSettingNotify"),
+		description: () => "Master switch for desktop notifications",
+		keywords: "notifications desktop alert 通知 桌面通知 提醒",
+		options: [
+			{ value: true, label: () => t("settings.searchAgentOptOn") },
+			{ value: false, label: () => t("settings.searchAgentOptOff") },
+		],
+		readCurrent: readNotifyPref,
+		applyValue: async value => {
+			safeWriteStorage("musepi-gui-notify", value === true ? "1" : "0");
+		},
+		formatValue(value) {
+			return formatOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "sessionTabs",
+		section: "appearance",
+		settingKey: "musepi-gui-session-tabs",
+		control: "toggle",
+		label: () => t("settings.sessionTabs"),
+		description: () => "Show multi-session tab strip in header",
+		keywords: "session tabs strip header 多标签 会话标签 标签页",
+		options: [
+			{ value: true, label: () => t("settings.searchAgentOptOn") },
+			{ value: false, label: () => t("settings.searchAgentOptOff") },
+		],
+		readCurrent: readSessionTabsPref,
+		applyValue: async value => {
+			setSessionTabsEnabled(value === true);
+		},
+		formatValue(value) {
+			return formatOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "streamingCaret",
+		section: "appearance",
+		settingKey: "musepi-gui-chat-caret",
+		control: "toggle",
+		label: () => t("settings.searchAgentSettingCaret"),
+		description: () => "Show animated caret while assistant streams replies",
+		keywords: "streaming caret cursor 流式光标 光标",
+		options: [
+			{ value: true, label: () => t("settings.searchAgentOptOn") },
+			{ value: false, label: () => t("settings.searchAgentOptOff") },
+		],
+		readCurrent: readStreamingCaretPref,
+		applyValue: async value => {
+			const enabled = value === true;
+			safeWriteStorage("musepi-gui-chat-caret", enabled ? "1" : "0");
+			if (typeof document !== "undefined") {
+				document.documentElement.classList.toggle("gui-chat-no-caret", !enabled);
+			}
+		},
+		formatValue(value) {
+			return formatOptionLabel(this.options, value);
+		},
+	},
+] as const;
+
+export function getActionableSetting(key: string): ActionableSettingDef | undefined {
+	return ACTIONABLE_SETTINGS_CATALOG.find(item => item.key === key);
+}
+
+/** Apply a single catalog proposal immediately (localStorage + DOM + daemon RPC). */
+export async function applyCatalogProposal(
+	key: string,
+	value: ActionableSettingValue,
+	rpc?: RpcClient | null,
+): Promise<boolean> {
+	const def = getActionableSetting(key);
+	if (!def) return false;
+	await def.applyValue(value, rpc);
+	return true;
+}
+
+export interface SearchAgentProposalItem {
+	key: string;
+	value: ActionableSettingValue;
+	reason?: string;
+}
+
+export type SearchAgentState =
+	| { status: "idle" }
+	| { status: "thinking"; query: string; model: string | null }
+	| {
+			status: "proposal";
+			query: string;
+			model: string;
+			reply: string;
+			proposals: SearchAgentProposalItem[];
+			section?: string;
+			applied?: boolean;
+	  }
+	| {
+			status: "answer";
+			query: string;
+			model: string;
+			reply: string;
+	  }
+	| {
+			status: "navigate";
+			query: string;
+			model: string;
+			reply: string;
+			section: string;
+			settingKey?: string;
+	  }
+	| {
+			status: "offline" | "error";
+			query: string;
+			model: string | null;
+			message: string;
+			localFallback?: ResolvedSettingsIntent;
+	  };
+
+export type SearchAgentResult = Exclude<SearchAgentState, { status: "idle" | "thinking" }>;
+
+export interface ParsedSearchAgentPayload {
+	kind: "proposal" | "answer" | "navigate";
+	reply: string;
+	proposals: SearchAgentProposalItem[];
+	section?: string;
+}
+
+function coerceOptionValue(def: ActionableSettingDef, raw: unknown): ActionableSettingValue | null {
+	for (const opt of def.options) {
+		if (opt.value === raw) return opt.value;
+		if (typeof opt.value === "boolean" && typeof raw === "string") {
+			const lower = raw.trim().toLowerCase();
+			if ((lower === "true" || lower === "on" || lower === "1") && opt.value) return true;
+			if ((lower === "false" || lower === "off" || lower === "0") && !opt.value) return false;
+		}
+		if (typeof opt.value === "number" && (typeof raw === "number" || typeof raw === "string")) {
+			const num = Number(raw);
+			if (Number.isFinite(num) && num === opt.value) return opt.value;
+		}
+		if (typeof opt.value === "string" && typeof raw === "string" && raw.trim().toLowerCase() === opt.value.toLowerCase()) {
+			return opt.value;
+		}
+	}
+	return null;
+}
+
+function extractFirstJsonObject(raw: string): string | null {
+	const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+	if (fenced?.[1]) {
+		const inner = fenced[1].trim();
+		if (inner.startsWith("{")) return inner;
+	}
+	const start = raw.indexOf("{");
+	if (start < 0) return null;
+	let depth = 0;
+	let inString = false;
+	let escape = false;
+	for (let i = start; i < raw.length; i++) {
+		const ch = raw[i];
+		if (inString) {
+			if (escape) escape = false;
+			else if (ch === "\\") escape = true;
+			else if (ch === '"') inString = false;
+			continue;
+		}
+		if (ch === '"') inString = true;
+		else if (ch === "{") depth++;
+		else if (ch === "}") {
+			depth--;
+			if (depth === 0) return raw.slice(start, i + 1);
+		}
+	}
+	return null;
+}
+
+const VALID_SECTIONS = new Set<string>(BILINGUAL_SETTINGS_ENTRIES.map(e => e.section));
+
+/**
+ * Parse a live model reply into a structured `proposal` | `answer` | `navigate`
+ * response. Extracts fenced or inline JSON and strictly validates setting keys,
+ * values, and section ids against the real catalog. Plain text degrades to `answer`.
+ */
+export function parseSearchAgentJson(raw: string): ParsedSearchAgentPayload | null {
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+
+	const candidate = extractFirstJsonObject(trimmed);
+	if (candidate) {
+		try {
+			const parsed = JSON.parse(candidate) as Record<string, unknown>;
+			if (parsed && typeof parsed === "object") {
+				const reply = typeof parsed.reply === "string" ? parsed.reply.trim() : "";
+				const rawSection = typeof parsed.section === "string" ? parsed.section.trim() : undefined;
+				const section = rawSection && VALID_SECTIONS.has(rawSection) ? rawSection : undefined;
+				const proposals: SearchAgentProposalItem[] = [];
+				if (Array.isArray(parsed.proposals)) {
+					for (const row of parsed.proposals) {
+						if (!row || typeof row !== "object") continue;
+						const r = row as Record<string, unknown>;
+						const key = typeof r.key === "string" ? r.key.trim() : "";
+						const def = getActionableSetting(key);
+						if (!def) continue;
+						const value = coerceOptionValue(def, r.value);
+						if (value === null) continue;
+						if (proposals.some(p => p.key === key)) continue;
+						const reason = typeof r.reason === "string" && r.reason.trim() ? r.reason.trim() : undefined;
+						proposals.push({ key, value, ...(reason ? { reason } : {}) });
+					}
+				}
+				const kind = parsed.kind;
+				if (kind === "proposal" && proposals.length > 0) {
+					return { kind: "proposal", reply, proposals, ...(section ? { section } : {}) };
+				}
+				if (kind === "navigate" && section) {
+					return { kind: "navigate", reply, proposals: [], section };
+				}
+				if (proposals.length > 0) {
+					return { kind: "proposal", reply, proposals, ...(section ? { section } : {}) };
+				}
+				if (kind === "answer" && reply) {
+					return { kind: "answer", reply, proposals: [] };
+				}
+				if (section) {
+					return { kind: "navigate", reply, proposals: [], section };
+				}
+				if (reply) {
+					return { kind: "answer", reply, proposals: [] };
+				}
+			}
+		} catch {
+			// Fall through to plain-text answer below.
+		}
+	}
+
+	return { kind: "answer", reply: trimmed, proposals: [] };
+}
+
+/** Build the compact structured prompt sent to the live helper model. */
+export function buildSearchAgentPrompt(query: string, locale = getLocaleSnapshot()): string {
+	const catalogLines = ACTIONABLE_SETTINGS_CATALOG.map(item => {
+		const opts = item.options.map(o => JSON.stringify(o.value)).join(" | ");
+		const cur = JSON.stringify(item.readCurrent());
+		return `- ${item.key} (${item.label()}): options=[${opts}], current=${cur}`;
+	}).join("\n");
+	const sections = [...VALID_SECTIONS].join(", ");
+	const langHint = locale.startsWith("zh") ? "简体中文" : "English";
+	return [
+		"You are MusePi's inline settings & command assistant. Do NOT call tools.",
+		`Respond ONLY with a single JSON object (no prose outside JSON), replying in ${langHint}:`,
+		'{"kind":"proposal"|"answer"|"navigate","reply":"short helpful text","proposals":[{"key":"<key>","value":<option>,"reason":"short reason"}],"section":"<optional section id>"}',
+		"Rules:",
+		"- Use kind='proposal' when the user wants to change one or more catalog settings below. Include only valid keys & exact option values.",
+		"- Use kind='navigate' when the user wants to open a settings page not directly toggled below.",
+		"- Use kind='answer' for questions (e.g. what this bar can do, explanations).",
+		"Actionable settings:",
+		catalogLines,
+		`Sections: ${sections}`,
+		`User request: ${query.trim()}`,
+	].join("\n");
+}
+
+function extractAssistantText(content: unknown): string {
+	if (typeof content === "string") {
+		const trimmed = content.trim();
+		if (trimmed.startsWith("[")) {
+			try {
+				const parsed = JSON.parse(trimmed) as unknown;
+				if (Array.isArray(parsed)) return extractAssistantText(parsed);
+			} catch {
+				// Return raw string below.
+			}
+		}
+		return trimmed;
+	}
+	if (Array.isArray(content)) {
+		const chunks: string[] = [];
+		for (const part of content) {
+			if (typeof part === "string") chunks.push(part);
+			else if (part && typeof part === "object") {
+				const p = part as { type?: unknown; text?: unknown };
+				if ((p.type === "text" || p.type === undefined) && typeof p.text === "string") {
+					chunks.push(p.text);
+				}
+			}
+		}
+		return chunks.join("").trim();
+	}
+	return "";
+}
+
+function resolveLocalFallback(query: string): ResolvedSettingsIntent | undefined {
+	const intent = resolveNaturalSettingsIntent(query);
+	if (intent.hasLocalActions || intent.targetSection) return intent;
+	return undefined;
+}
+
+const LIVE_AGENT_TIMEOUT_MS = 25_000;
+const LIVE_AGENT_POLL_MS = 1_500;
+
+/**
+ * Invoke the real live LLM via the connected daemon using an ephemeral session.
+ * Never disguises a local regex hit as an AI response: transport disconnects
+ * return `status: "offline"`, timeouts/errors return `status: "error"`, with an
+ * optional `localFallback` surfaced only as an explicitly badged fallback button.
+ */
+export async function runLiveSearchAgent({
+	query,
+	rpc,
+	model,
+	cwd,
+	signal,
+	timeoutMs = LIVE_AGENT_TIMEOUT_MS,
+	pollMs = LIVE_AGENT_POLL_MS,
+}: {
+	query: string;
+	rpc: RpcClient | null | undefined;
+	model?: string | null;
+	cwd?: string | null;
+	signal?: AbortSignal;
+	timeoutMs?: number;
+	pollMs?: number;
+}): Promise<SearchAgentResult | null> {
+	const trimmed = query.trim();
+	const modelUsed = normalizeProviderModelId(model ?? readSearchAgentModel());
+	const fallback = resolveLocalFallback(trimmed);
+
+	if (!rpc) {
+		return {
+			status: "offline",
+			query: trimmed,
+			model: modelUsed,
+			message: t("settings.searchAgentDisconnected"),
+			...(fallback ? { localFallback: fallback } : {}),
+		};
+	}
+
+	if (signal?.aborted) return null;
+
+	const prompt = buildSearchAgentPrompt(trimmed);
+	const modelLabel = modelUsed ?? t("settings.searchAgentModelAuto");
+	let sessionId: string | null = null;
+	let finished = false;
+	let removeListener: (() => void) | null = null;
+
+	const cleanupSession = async (): Promise<void> => {
+		removeListener?.();
+		removeListener = null;
+		if (!sessionId) return;
+		const sid = sessionId;
+		sessionId = null;
+		if (!finished) {
+			await rpc.request("session.abort", { sessionId: sid }).catch(() => {});
+		}
+		await rpc.request("session.close", { sessionId: sid }).catch(() => {});
+		await rpc.request("session.delete", { sessionId: sid }).catch(() => {});
+	};
+
+	try {
+		const createParams: Record<string, unknown> = {};
+		if (modelUsed) createParams.modelPattern = modelUsed;
+		if (cwd?.trim()) createParams.cwd = cwd.trim();
+		const created = await rpc.request<{ sessionId?: string; id?: string }>("session.create", createParams, {
+			timeoutMs: Math.min(timeoutMs, 20_000),
+		});
+		if (signal?.aborted) {
+			sessionId = created?.sessionId ?? created?.id ?? null;
+			return null;
+		}
+		sessionId = created?.sessionId ?? created?.id ?? null;
+		if (!sessionId) {
+			return {
+				status: "error",
+				query: trimmed,
+				model: modelUsed,
+				message: t("settings.searchAgentUnresponsive"),
+				...(fallback ? { localFallback: fallback } : {}),
+			};
+		}
+		const sid = sessionId;
+
+		const replyText = await new Promise<string>((resolve, reject) => {
+			let settled = false;
+			let lastStreamText = "";
+			let pollTimer: ReturnType<typeof setTimeout> | null = null;
+
+			const done = (fn: () => void): void => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timeoutHandle);
+				if (pollTimer) clearTimeout(pollTimer);
+				signal?.removeEventListener("abort", onAbort);
+				removeListener?.();
+				removeListener = null;
+				fn();
+			};
+
+			const onAbort = (): void => {
+				done(() => reject(new DOMException("Aborted", "AbortError")));
+			};
+
+			const timeoutHandle = setTimeout(() => {
+				done(() => reject(new Error(t("settings.searchAgentUnresponsive"))));
+			}, timeoutMs);
+
+			signal?.addEventListener("abort", onAbort, { once: true });
+
+			if (typeof rpc.addEventListener === "function") {
+				removeListener = rpc.addEventListener(event => {
+					if (event.sessionId && event.sessionId !== sid) return;
+					if (event.kind !== "event") return;
+					const payload = event.payload as
+						| {
+								type?: string;
+								message?: { role?: string; content?: unknown };
+								messages?: Array<{ role?: string; content?: unknown }>;
+						  }
+						| undefined;
+					if (!payload) return;
+					if (payload.type === "message_update" && payload.message?.role === "assistant") {
+						const text = extractAssistantText(payload.message.content);
+						if (text) lastStreamText = text;
+					} else if (payload.type === "message_end" && payload.message?.role === "assistant") {
+						const text = extractAssistantText(payload.message.content) || lastStreamText;
+						if (text) {
+							finished = true;
+							done(() => resolve(text));
+						}
+					} else if (payload.type === "agent_end") {
+						const tailAssistant = [...(payload.messages ?? [])]
+							.reverse()
+							.find(m => m?.role === "assistant");
+						const text = extractAssistantText(tailAssistant?.content) || lastStreamText;
+						finished = true;
+						if (text) done(() => resolve(text));
+						else done(() => reject(new Error(t("settings.searchAgentUnresponsive"))));
+					}
+				});
+			}
+
+			const schedulePoll = (): void => {
+				if (settled) return;
+				pollTimer = setTimeout(() => {
+					if (settled) return;
+					void rpc
+						.request<Array<{ role?: string; content?: unknown }>>("history.messages", {
+							sessionId: sid,
+							limit: 10,
+							tail: true,
+						})
+						.then(rows => {
+							if (settled || !Array.isArray(rows)) return;
+							const assistant = [...rows].reverse().find(r => r?.role === "assistant");
+							const text = extractAssistantText(assistant?.content);
+							if (text) {
+								finished = true;
+								done(() => resolve(text));
+								return;
+							}
+							schedulePoll();
+						})
+						.catch(() => {
+							if (!settled) schedulePoll();
+						});
+				}, pollMs);
+			};
+
+			void (async () => {
+				await rpc.request("session.subscribe", { sessionId: sid }).catch(() => {});
+				if (settled) return;
+				await rpc.request("session.send", { sessionId: sid, text: prompt });
+				schedulePoll();
+			})().catch(err => {
+				done(() => reject(err));
+			});
+		});
+
+		const parsed = parseSearchAgentJson(replyText);
+		if (!parsed) {
+			return {
+				status: "error",
+				query: trimmed,
+				model: modelUsed,
+				message: t("settings.searchAgentUnresponsive"),
+				...(fallback ? { localFallback: fallback } : {}),
+			};
+		}
+		if (parsed.kind === "proposal") {
+			return {
+				status: "proposal",
+				query: trimmed,
+				model: modelLabel,
+				reply: parsed.reply,
+				proposals: parsed.proposals,
+				...(parsed.section ? { section: parsed.section } : {}),
+			};
+		}
+		if (parsed.kind === "navigate" && parsed.section) {
+			return {
+				status: "navigate",
+				query: trimmed,
+				model: modelLabel,
+				reply: parsed.reply,
+				section: parsed.section,
+			};
+		}
+		return {
+			status: "answer",
+			query: trimmed,
+			model: modelLabel,
+			reply: parsed.reply,
+		};
+	} catch (err) {
+		if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+			return null;
+		}
+		if (isTransportDisconnectError(err)) {
+			return {
+				status: "offline",
+				query: trimmed,
+				model: modelUsed,
+				message: t("settings.searchAgentDisconnected"),
+				...(fallback ? { localFallback: fallback } : {}),
+			};
+		}
+		const msg = err instanceof Error && err.message.trim() ? err.message.trim() : t("settings.searchAgentUnresponsive");
+		return {
+			status: "error",
+			query: trimmed,
+			model: modelUsed,
+			message: msg,
+			...(fallback ? { localFallback: fallback } : {}),
+		};
+	} finally {
+		await cleanupSession();
 	}
 }

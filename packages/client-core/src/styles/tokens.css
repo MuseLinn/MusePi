@@ -60,6 +60,7 @@
 	--theme-link: var(--accent);
 	--code-fg-inline: var(--accent);
 	--theme-wallpaper-veil: 0%;
+	--theme-sidebar-bg: var(--bg-inset);
 
 	/* hairlines */
 	--border: oklch(1 0 0 / 11%);

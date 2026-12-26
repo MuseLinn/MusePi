@@ -1494,7 +1494,15 @@
     },
     {
       "name": "settings_search_matches",
-      "value": "Matching Settings"
+      "value": "Local matches"
+    },
+    {
+      "name": "settings_search_local_matches",
+      "value": "Local matches"
+    },
+    {
+      "name": "settings_search_send_ai_a11y",
+      "value": "Send to AI Assistant"
     },
     {
       "name": "settings_search_button_a11y",
@@ -1502,7 +1510,7 @@
     },
     {
       "name": "settings_search_empty",
-      "value": "No matching settings — try asking AI Assistant below"
+      "value": "No local matches — press Enter or tap ↑ to ask AI Assistant"
     },
     {
       "name": "settings_ai_title",
@@ -1510,7 +1518,83 @@
     },
     {
       "name": "settings_ai_subtitle",
-      "value": "Apply local settings instantly or forward complex requests to MusePi"
+      "value": "Press Enter or tap ↑ to ask AI — typing only filters local settings"
+    },
+    {
+      "name": "settings_ai_empty_hint",
+      "value": "Press Enter or tap ↑ to ask AI — typing only filters local settings"
+    },
+    {
+      "name": "settings_ai_thinking_suffix",
+      "value": "Understanding your request…"
+    },
+    {
+      "name": "settings_ai_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "settings_ai_proposal_badge",
+      "value": "AI Suggestion"
+    },
+    {
+      "name": "settings_ai_reply_badge",
+      "value": "AI Reply"
+    },
+    {
+      "name": "settings_ai_navigate_badge",
+      "value": "AI Navigation"
+    },
+    {
+      "name": "settings_ai_current_prefix",
+      "value": "Current: %s"
+    },
+    {
+      "name": "settings_ai_apply_btn",
+      "value": "Apply"
+    },
+    {
+      "name": "settings_ai_applied_badge",
+      "value": "Applied"
+    },
+    {
+      "name": "settings_ai_open_section",
+      "value": "Open section"
+    },
+    {
+      "name": "settings_ai_offline_title",
+      "value": "Daemon not connected"
+    },
+    {
+      "name": "settings_ai_offline_desc",
+      "value": "Connect to Local Linux or a remote desktop to use AI settings assistant. You can still browse local matches below."
+    },
+    {
+      "name": "settings_ai_error_title",
+      "value": "AI did not respond"
+    },
+    {
+      "name": "settings_ai_error_timeout",
+      "value": "Request timed out. Retry or check your daemon connection."
+    },
+    {
+      "name": "settings_ai_error_generic",
+      "value": "Could not complete the request. Retry or rephrase."
+    },
+    {
+      "name": "settings_ai_retry",
+      "value": "Retry"
+    },
+    {
+      "name": "settings_ai_local_fallback_badge",
+      "value": "Local match"
+    },
+    {
+      "name": "settings_ai_local_fallback_btn",
+      "value": "Use local match"
+    },
+    {
+      "name": "settings_ai_dismiss",
+      "value": "Dismiss"
     },
     {
       "name": "settings_ai_apply_now",

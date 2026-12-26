@@ -2,6 +2,7 @@ import { GuiSelect, type SelectOption } from "@musepi/client-ui-primitives";
 import type { LucideIcon } from "lucide-react";
 import {
 	AlertCircle,
+	ArrowUp,
 	AudioLines,
 	BarChart3,
 	Bell,
@@ -12,6 +13,7 @@ import {
 	Database,
 	Info,
 	Languages,
+	Loader2,
 	LogOut,
 	Mic,
 	Monitor,
@@ -28,10 +30,11 @@ import {
 	Trash2,
 	Type,
 	Volume2,
+	WifiOff,
 	X,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { setLocale, type TranslationKey, t } from "../../i18n/index.js";
+import { getLocaleSnapshot, setLocale, type TranslationKey, t } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
 import { useBackLayer } from "../../lib/back-stack";
 import {
@@ -1703,10 +1706,677 @@ function describeDeterministicAction(action: DeterministicSettingsAction): strin
 	}
 }
 
+export type MobileActionableSettingKey =
+	| "theme"
+	| "accent"
+	| "fontScale"
+	| "language"
+	| "requireAuth"
+	| "notifications";
+
+export type MobileActionableControlKind = "segmented" | "select" | "toggle";
+export type MobileActionableValue = string | boolean;
+
+export interface MobileActionableOption {
+	value: MobileActionableValue;
+	label: () => string;
+}
+
+export interface MobileSettingApplyDeps {
+	onSetRequireAuth(enabled: boolean): void;
+}
+
+export interface MobileActionableSettingDef {
+	key: MobileActionableSettingKey;
+	section: SettingsDestinationId;
+	control: MobileActionableControlKind;
+	label: () => string;
+	description: string;
+	options: readonly MobileActionableOption[];
+	readCurrent(): MobileActionableValue;
+	applyValue(value: MobileActionableValue, deps: MobileSettingApplyDeps): void;
+	formatValue(value: MobileActionableValue): string;
+}
+
+type ExtendedFontScale = "13" | "14" | "15" | "16" | "17";
+
+function readMobileThemePref(): ThemePreference {
+	try {
+		const raw = localStorage.getItem("musepi.theme.preference.v1") ?? localStorage.getItem("omp-collab-theme");
+		if (raw === "light" || raw === "dark" || raw === "system") return raw;
+	} catch {
+		// storage unavailable
+	}
+	return "system";
+}
+
+function readMobileAccentPref(): Exclude<AccentPreference, "custom"> {
+	try {
+		const raw = localStorage.getItem("musepi.theme.accent.v1") ?? localStorage.getItem("omp-collab-accent");
+		if (raw === "theme" || raw === "brand" || raw === "mono" || raw === "ocean" || raw === "jade") return raw;
+	} catch {
+		// storage unavailable
+	}
+	return "theme";
+}
+
+function readMobileFontScalePref(): ExtendedFontScale {
+	try {
+		const raw = localStorage.getItem(INTERFACE_FONT_SCALE_KEY);
+		if (raw === "13" || raw === "14" || raw === "15" || raw === "16" || raw === "17") return raw;
+	} catch {
+		// storage unavailable
+	}
+	return "15";
+}
+
+function applyMobileFontScalePref(value: ExtendedFontScale): void {
+	if (typeof document !== "undefined") {
+		document.documentElement.style.setProperty("--gui-font-scale", `${value}px`);
+	}
+	try {
+		localStorage.setItem(INTERFACE_FONT_SCALE_KEY, value);
+	} catch {
+		// storage unavailable
+	}
+	publishFontScalePref(value);
+	if (typeof window !== "undefined") {
+		window.dispatchEvent(new CustomEvent(MOBILE_FONT_SCALE_EVENT, { detail: value }));
+	}
+}
+
+function formatMobileOptionLabel(options: readonly MobileActionableOption[], value: MobileActionableValue): string {
+	const match = options.find(opt => opt.value === value);
+	return match ? match.label() : String(value);
+}
+
+/** Canonical catalog of mobile settings executable directly from an AI Proposal Card. */
+export const MOBILE_ACTIONABLE_SETTINGS: readonly MobileActionableSettingDef[] = [
+	{
+		key: "theme",
+		section: "appearance",
+		control: "segmented",
+		label: () => t("shell.settingsAiOptTheme"),
+		description: "Color scheme: light, dark, or system",
+		options: [
+			{ value: "light", label: () => t("shell.settingsAiOptThemeLight") },
+			{ value: "dark", label: () => t("shell.settingsAiOptThemeDark") },
+			{ value: "system", label: () => t("shell.settingsAiOptThemeSystem") },
+		],
+		readCurrent: readMobileThemePref,
+		applyValue: value => {
+			if (value === "light" || value === "dark" || value === "system") setThemePreference(value);
+		},
+		formatValue(value) {
+			return formatMobileOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "accent",
+		section: "appearance",
+		control: "select",
+		label: () => t("shell.settingsAiOptAccent"),
+		description: "Accent palette preset: theme, brand, mono, ocean, jade",
+		options: [
+			{ value: "theme", label: () => t(ACCENT_LABEL.theme) },
+			{ value: "brand", label: () => t(ACCENT_LABEL.brand) },
+			{ value: "mono", label: () => t(ACCENT_LABEL.mono) },
+			{ value: "ocean", label: () => t(ACCENT_LABEL.ocean) },
+			{ value: "jade", label: () => t(ACCENT_LABEL.jade) },
+		],
+		readCurrent: readMobileAccentPref,
+		applyValue: value => {
+			if (value === "theme" || value === "brand" || value === "mono" || value === "ocean" || value === "jade") {
+				setAccentPreference(value);
+			}
+		},
+		formatValue(value) {
+			return formatMobileOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "fontScale",
+		section: "appearance",
+		control: "select",
+		label: () => t("shell.settingsAiOptFontScale"),
+		description: "Interface font size in px: 13, 14, 15, 16, or 17",
+		options: [
+			{ value: "13", label: () => "13px" },
+			{ value: "14", label: () => "14px" },
+			{ value: "15", label: () => "15px" },
+			{ value: "16", label: () => "16px" },
+			{ value: "17", label: () => "17px" },
+		],
+		readCurrent: readMobileFontScalePref,
+		applyValue: value => {
+			if (value === "13" || value === "14" || value === "15" || value === "16" || value === "17") {
+				applyMobileFontScalePref(value);
+			}
+		},
+		formatValue(value) {
+			return formatMobileOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "language",
+		section: "appearance",
+		control: "segmented",
+		label: () => t("shell.settingsAiOptLanguage"),
+		description: "Display language: zh-CN or en-US",
+		options: [
+			{ value: "zh-CN", label: () => t("settings.languageNameZh") },
+			{ value: "en-US", label: () => t("settings.languageNameEn") },
+		],
+		readCurrent: () => (getLocaleSnapshot().toLowerCase().startsWith("zh") ? "zh-CN" : "en-US"),
+		applyValue: value => {
+			setLocale(value === "zh-CN" ? "zh-CN" : "en-US");
+		},
+		formatValue(value) {
+			return formatMobileOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "requireAuth",
+		section: "computers",
+		control: "toggle",
+		label: () => t("shell.settingsAiOptRequireAuth"),
+		description: "Require biometric or screen-lock auth before connecting",
+		options: [
+			{ value: true, label: () => t("shell.settingsAiOptOn") },
+			{ value: false, label: () => t("shell.settingsAiOptOff") },
+		],
+		readCurrent: readRequireAuthPref,
+		applyValue: (value, deps) => {
+			deps.onSetRequireAuth(value === true);
+		},
+		formatValue(value) {
+			return formatMobileOptionLabel(this.options, value);
+		},
+	},
+	{
+		key: "notifications",
+		section: "notifications",
+		control: "toggle",
+		label: () => t("shell.settingsAiOptNotifications"),
+		description: "Live notifications on turn finish and approval prompts",
+		options: [
+			{ value: true, label: () => t("shell.settingsAiOptOn") },
+			{ value: false, label: () => t("shell.settingsAiOptOff") },
+		],
+		readCurrent: () => readMobilePref("notifyOnFinish", true) || readMobilePref("notifyOnAsk", true),
+		applyValue: value => {
+			const enabled = value === true;
+			writeMobilePref("notifyOnFinish", enabled);
+			writeMobilePref("notifyOnAsk", enabled);
+			if (typeof window !== "undefined") window.dispatchEvent(new Event(MOBILE_NOTIFY_SYNC_EVENT));
+		},
+		formatValue(value) {
+			return formatMobileOptionLabel(this.options, value);
+		},
+	},
+];
+
+export function getMobileActionableSetting(key: string): MobileActionableSettingDef | undefined {
+	return MOBILE_ACTIONABLE_SETTINGS.find(item => item.key === key);
+}
+
+export interface MobileAgentProposalItem {
+	key: MobileActionableSettingKey;
+	value: MobileActionableValue;
+	reason?: string;
+}
+
+export type MobileSettingsAgentState =
+	| { status: "idle" }
+	| { status: "thinking"; query: string; model: string }
+	| {
+			status: "proposal";
+			query: string;
+			model: string;
+			reply: string;
+			proposals: MobileAgentProposalItem[];
+			section?: SettingsDestinationId;
+			applied?: boolean;
+	  }
+	| {
+			status: "answer";
+			query: string;
+			model: string;
+			reply: string;
+	  }
+	| {
+			status: "navigate";
+			query: string;
+			model: string;
+			reply: string;
+			section: SettingsDestinationId;
+	  }
+	| {
+			status: "offline" | "error";
+			query: string;
+			model: string;
+			message: string;
+			localFallback?: DeterministicSettingsAction;
+	  };
+
+export type MobileSettingsAgentResult = Exclude<MobileSettingsAgentState, { status: "idle" | "thinking" }>;
+
+export interface ParsedMobileAgentPayload {
+	kind: "proposal" | "answer" | "navigate";
+	reply: string;
+	proposals: MobileAgentProposalItem[];
+	section?: SettingsDestinationId;
+}
+
+const VALID_MOBILE_SECTIONS = new Set<string>(SETTINGS_SEARCH_ENTRIES.map(entry => entry.id));
+
+function coerceMobileOptionValue(def: MobileActionableSettingDef, raw: unknown): MobileActionableValue | null {
+	for (const opt of def.options) {
+		if (opt.value === raw) return opt.value;
+		if (typeof opt.value === "boolean") {
+			if (typeof raw === "boolean" && raw === opt.value) return opt.value;
+			if (typeof raw === "string") {
+				const lower = raw.trim().toLowerCase();
+				if ((lower === "true" || lower === "on" || lower === "1") && opt.value) return true;
+				if ((lower === "false" || lower === "off" || lower === "0") && !opt.value) return false;
+			}
+			continue;
+		}
+		if (typeof raw === "number" && String(raw) === opt.value) return opt.value;
+		if (typeof raw === "string" && raw.trim().toLowerCase() === opt.value.toLowerCase()) return opt.value;
+	}
+	return null;
+}
+
+function extractFirstJsonObject(raw: string): string | null {
+	const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+	if (fenced?.[1]) {
+		const inner = fenced[1].trim();
+		if (inner.startsWith("{")) return inner;
+	}
+	const start = raw.indexOf("{");
+	if (start < 0) return null;
+	let depth = 0;
+	let inString = false;
+	let escaped = false;
+	for (let i = start; i < raw.length; i++) {
+		const ch = raw[i];
+		if (inString) {
+			if (escaped) escaped = false;
+			else if (ch === "\\") escaped = true;
+			else if (ch === '"') inString = false;
+			continue;
+		}
+		if (ch === '"') inString = true;
+		else if (ch === "{") depth++;
+		else if (ch === "}") {
+			depth--;
+			if (depth === 0) return raw.slice(start, i + 1);
+		}
+	}
+	return null;
+}
+
+/** Parse strict JSON `{ kind: "proposal" | "answer" | "navigate", reply, proposals, section }`.
+ *  Plain text degrades gracefully to `{ kind: "answer" }`. */
+export function parseMobileSettingsAgentJson(raw: string): ParsedMobileAgentPayload | null {
+	const trimmed = raw.trim();
+	if (trimmed === "") return null;
+
+	const candidate = extractFirstJsonObject(trimmed);
+	if (candidate) {
+		try {
+			const parsed = JSON.parse(candidate) as Record<string, unknown>;
+			if (parsed && typeof parsed === "object") {
+				const reply = typeof parsed.reply === "string" ? parsed.reply.trim() : "";
+				const rawSection = typeof parsed.section === "string" ? parsed.section.trim() : "";
+				const section = VALID_MOBILE_SECTIONS.has(rawSection) ? (rawSection as SettingsDestinationId) : undefined;
+				const proposals: MobileAgentProposalItem[] = [];
+				if (Array.isArray(parsed.proposals)) {
+					for (const row of parsed.proposals) {
+						if (!row || typeof row !== "object") continue;
+						const item = row as Record<string, unknown>;
+						const key = typeof item.key === "string" ? item.key.trim() : "";
+						const def = getMobileActionableSetting(key);
+						if (!def) continue;
+						const value = coerceMobileOptionValue(def, item.value);
+						if (value === null) continue;
+						if (proposals.some(existing => existing.key === def.key)) continue;
+						const reason =
+							typeof item.reason === "string" && item.reason.trim() !== "" ? item.reason.trim() : undefined;
+						proposals.push({ key: def.key, value, ...(reason ? { reason } : {}) });
+					}
+				}
+				const kind = parsed.kind;
+				if (kind === "proposal" && proposals.length > 0) {
+					return { kind: "proposal", reply, proposals, ...(section ? { section } : {}) };
+				}
+				if (kind === "navigate" && section) {
+					return { kind: "navigate", reply, proposals: [], section };
+				}
+				if (proposals.length > 0) {
+					return { kind: "proposal", reply, proposals, ...(section ? { section } : {}) };
+				}
+				if (kind === "answer" && reply !== "") {
+					return { kind: "answer", reply, proposals: [] };
+				}
+				if (section) {
+					return { kind: "navigate", reply, proposals: [], section };
+				}
+				if (reply !== "") {
+					return { kind: "answer", reply, proposals: [] };
+				}
+			}
+		} catch {
+			// Fall through to plain-text answer degradation.
+		}
+	}
+
+	return { kind: "answer", reply: trimmed, proposals: [] };
+}
+
+/** Build structured JSON prompt carrying the live catalog values for the helper model. */
+export function buildMobileSettingsAgentPrompt(query: string, locale = getLocaleSnapshot()): string {
+	const catalogLines = MOBILE_ACTIONABLE_SETTINGS.map(item => {
+		const opts = item.options.map(opt => JSON.stringify(opt.value)).join(" | ");
+		const current = JSON.stringify(item.readCurrent());
+		return `- ${item.key} (${item.label()}): options=[${opts}], current=${current}`;
+	}).join("\n");
+	const sections = [...VALID_MOBILE_SECTIONS].join(", ");
+	const langHint = locale.toLowerCase().startsWith("zh") ? "简体中文" : "English";
+	return [
+		"You are MusePi's mobile settings assistant. Do NOT call tools.",
+		`Respond ONLY with a single JSON object (no prose outside JSON), replying in ${langHint}:`,
+		'{"kind":"proposal"|"answer"|"navigate","reply":"short helpful text","proposals":[{"key":"<key>","value":<option>,"reason":"short reason"}],"section":"<optional section id>"}',
+		"Rules:",
+		"- Use kind='proposal' when the user wants to change one or more catalog settings below. Include only exact catalog keys and option values.",
+		"- Use kind='navigate' when the user wants to open a settings section not directly toggled below.",
+		"- Use kind='answer' for questions or explanations.",
+		"Actionable settings:",
+		catalogLines,
+		`Sections: ${sections}`,
+		`User request: ${query.trim()}`,
+	].join("\n");
+}
+
+function extractMobileAssistantText(content: unknown): string {
+	if (typeof content === "string") {
+		const trimmed = content.trim();
+		if (trimmed.startsWith("[")) {
+			try {
+				const parsed = JSON.parse(trimmed) as unknown;
+				if (Array.isArray(parsed)) return extractMobileAssistantText(parsed);
+			} catch {
+				// Return raw string below.
+			}
+		}
+		return trimmed;
+	}
+	if (Array.isArray(content)) {
+		const parts: string[] = [];
+		for (const item of content) {
+			if (typeof item === "string") parts.push(item);
+			else if (item && typeof item === "object") {
+				const block = item as { type?: unknown; text?: unknown };
+				if ((block.type === "text" || block.type === undefined) && typeof block.text === "string") {
+					parts.push(block.text);
+				}
+			}
+		}
+		return parts.join("").trim();
+	}
+	return "";
+}
+
+function isMobileDisconnectError(err: unknown): boolean {
+	const msg = err instanceof Error ? err.message.toLowerCase() : String(err ?? "").toLowerCase();
+	return (
+		msg.includes("not connected") ||
+		msg.includes("connection closed") ||
+		msg.includes("cannot connect") ||
+		msg.includes("econnrefused") ||
+		msg.includes("websocket") ||
+		msg.includes("socket") ||
+		msg.includes("unknown method")
+	);
+}
+
+const MOBILE_AGENT_TIMEOUT_MS = 25_000;
+const MOBILE_AGENT_POLL_MS = 1_500;
+
+/** Invoke the connected daemon with an ephemeral session, wait via event/poll,
+ *  always clean up fail-soft (`session.abort` / `session.close` / `session.delete`),
+ *  and return an honest structured result (never disguising local regex as AI). */
+export async function runMobileSettingsAgent({
+	query,
+	client,
+	model,
+	signal,
+	timeoutMs = MOBILE_AGENT_TIMEOUT_MS,
+	pollMs = MOBILE_AGENT_POLL_MS,
+}: {
+	query: string;
+	client?: SessionClient | null;
+	model?: string | null;
+	signal?: AbortSignal;
+	timeoutMs?: number;
+	pollMs?: number;
+}): Promise<MobileSettingsAgentResult | null> {
+	const trimmed = query.trim();
+	const modelUsed = model && isValidProviderModelId(model) ? model.trim() : "";
+	const modelLabel = modelUsed !== "" ? modelUsed : t("shell.settingsAiModelAuto");
+	const localFallback = parseDeterministicSettingsIntent(trimmed) ?? undefined;
+
+	if (!client) {
+		return {
+			status: "offline",
+			query: trimmed,
+			model: modelLabel,
+			message: t("shell.settingsAiOfflineDesc"),
+			...(localFallback ? { localFallback } : {}),
+		};
+	}
+
+	if (signal?.aborted) return null;
+
+	const prompt = buildMobileSettingsAgentPrompt(trimmed);
+	let sessionId: string | null = null;
+	let finished = false;
+	let removeListener: (() => void) | null = null;
+
+	const cleanupSession = async (): Promise<void> => {
+		removeListener?.();
+		removeListener = null;
+		if (!sessionId) return;
+		const sid = sessionId;
+		sessionId = null;
+		if (!finished) {
+			await client.rpc("session.abort", { sessionId: sid }).catch(() => {});
+		}
+		await client.rpc("session.close", { sessionId: sid }).catch(() => {});
+		await client.rpc("session.delete", { sessionId: sid }).catch(() => {});
+	};
+
+	try {
+		const createParams: Record<string, unknown> = {};
+		if (modelUsed !== "") createParams.modelPattern = modelUsed;
+		const created = await client.rpc<{ sessionId?: string; id?: string }>("session.create", createParams, {
+			timeoutMs: Math.min(timeoutMs, 20_000),
+		});
+		if (signal?.aborted) {
+			sessionId = created?.sessionId ?? created?.id ?? null;
+			return null;
+		}
+		sessionId = created?.sessionId ?? created?.id ?? null;
+		if (!sessionId) {
+			return {
+				status: "error",
+				query: trimmed,
+				model: modelLabel,
+				message: t("shell.settingsAiErrorTitle"),
+				...(localFallback ? { localFallback } : {}),
+			};
+		}
+		const sid = sessionId;
+
+		const replyText = await new Promise<string>((resolve, reject) => {
+			let settled = false;
+			let lastStreamText = "";
+			let pollTimer: ReturnType<typeof setTimeout> | null = null;
+
+			const done = (fn: () => void): void => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timeoutHandle);
+				if (pollTimer) clearTimeout(pollTimer);
+				signal?.removeEventListener("abort", onAbort);
+				removeListener?.();
+				removeListener = null;
+				fn();
+			};
+
+			const onAbort = (): void => {
+				done(() => reject(new DOMException("Aborted", "AbortError")));
+			};
+
+			const timeoutHandle = setTimeout(() => {
+				done(() => reject(new Error(t("shell.settingsAiErrorTitle"))));
+			}, timeoutMs);
+
+			signal?.addEventListener("abort", onAbort, { once: true });
+
+			if (typeof client.onDaemonEvent === "function") {
+				removeListener = client.onDaemonEvent(event => {
+					const evSession = typeof event.sessionId === "string" ? event.sessionId : undefined;
+					if (evSession && evSession !== sid) return;
+					const payload = (event.payload ?? event) as {
+						type?: string;
+						message?: { role?: string; content?: unknown };
+						messages?: Array<{ role?: string; content?: unknown }>;
+					};
+					if (payload.type === "message_update" && payload.message?.role === "assistant") {
+						const text = extractMobileAssistantText(payload.message.content);
+						if (text !== "") lastStreamText = text;
+					} else if (payload.type === "message_end" && payload.message?.role === "assistant") {
+						const text = extractMobileAssistantText(payload.message.content) || lastStreamText;
+						if (text !== "") {
+							finished = true;
+							done(() => resolve(text));
+						}
+					} else if (payload.type === "agent_end") {
+						const tail = [...(payload.messages ?? [])].reverse().find(m => m?.role === "assistant");
+						const text = extractMobileAssistantText(tail?.content) || lastStreamText;
+						finished = true;
+						if (text !== "") done(() => resolve(text));
+						else done(() => reject(new Error(t("shell.settingsAiErrorTitle"))));
+					}
+				});
+			}
+
+			const schedulePoll = (): void => {
+				if (settled) return;
+				pollTimer = setTimeout(() => {
+					if (settled) return;
+					void client
+						.rpc<Array<{ role?: string; content?: unknown }>>("history.messages", {
+							sessionId: sid,
+							limit: 10,
+							tail: true,
+						})
+						.then(rows => {
+							if (settled || !Array.isArray(rows)) return;
+							const assistant = [...rows].reverse().find(row => row?.role === "assistant");
+							const text = extractMobileAssistantText(assistant?.content);
+							if (text !== "") {
+								finished = true;
+								done(() => resolve(text));
+								return;
+							}
+							schedulePoll();
+						})
+						.catch(() => {
+							if (!settled) schedulePoll();
+						});
+				}, pollMs);
+			};
+
+			void (async () => {
+				await client.rpc("session.subscribe", { sessionId: sid }).catch(() => {});
+				if (settled) return;
+				await client.rpc("session.send", { sessionId: sid, text: prompt });
+				schedulePoll();
+			})().catch(err => {
+				done(() => reject(err));
+			});
+		});
+
+		const parsed = parseMobileSettingsAgentJson(replyText);
+		if (!parsed) {
+			return {
+				status: "error",
+				query: trimmed,
+				model: modelLabel,
+				message: t("shell.settingsAiErrorTitle"),
+				...(localFallback ? { localFallback } : {}),
+			};
+		}
+		if (parsed.kind === "proposal") {
+			return {
+				status: "proposal",
+				query: trimmed,
+				model: modelLabel,
+				reply: parsed.reply,
+				proposals: parsed.proposals,
+				...(parsed.section ? { section: parsed.section } : {}),
+			};
+		}
+		if (parsed.kind === "navigate" && parsed.section) {
+			return {
+				status: "navigate",
+				query: trimmed,
+				model: modelLabel,
+				reply: parsed.reply,
+				section: parsed.section,
+			};
+		}
+		return {
+			status: "answer",
+			query: trimmed,
+			model: modelLabel,
+			reply: parsed.reply,
+		};
+	} catch (err) {
+		if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+			return null;
+		}
+		if (isMobileDisconnectError(err)) {
+			return {
+				status: "offline",
+				query: trimmed,
+				model: modelLabel,
+				message: t("shell.settingsAiOfflineDesc"),
+				...(localFallback ? { localFallback } : {}),
+			};
+		}
+		const msg =
+			err instanceof Error && err.message.trim() !== "" ? err.message.trim() : t("shell.settingsAiErrorTitle");
+		return {
+			status: "error",
+			query: trimmed,
+			model: modelLabel,
+			message: msg,
+			...(localFallback ? { localFallback } : {}),
+		};
+	} finally {
+		await cleanupSession();
+	}
+}
+
 /** Dedicated Search Settings view (right detail pane on wide screens, pushed sub-page on phones):
- *  capsule search bar, 2-column "猜你想找" quick suggestions, live bilingual section matches,
- *  and the "✨ 让 AI 助手配置 / 定位" card with configurable `provider/id` search helper model. */
-function MobileSettingsSearchView({
+ *  - Typing filters ONLY clearly labeled local section matches (or "猜你想找" when empty).
+ *  - Pressing Enter or tapping the circular ↑ button explicitly invokes the live daemon agent
+ *    and renders Proposal / Answer / Navigate / honest Offline or Error cards. */
+export function MobileSettingsSearchView({
 	client,
 	query,
 	onQueryChange,
@@ -1724,8 +2394,27 @@ function MobileSettingsSearchView({
 	const [customMode, setCustomMode] = useState<boolean>(false);
 	const [customDraft, setCustomDraft] = useState<string>("");
 	const [customError, setCustomError] = useState<string>("");
-	const [aiBusy, setAiBusy] = useState<boolean>(false);
-	const [aiFeedback, setAiFeedback] = useState<string>("");
+	const [aiState, setAiState] = useState<MobileSettingsAgentState>({ status: "idle" });
+	const [proposalDrafts, setProposalDrafts] = useState<Record<string, MobileActionableValue>>({});
+	const [applyVersion, setApplyVersion] = useState<number>(0);
+	const [applyFeedback, setApplyFeedback] = useState<string>("");
+	const abortRef = useRef<AbortController | null>(null);
+	const reqSeqRef = useRef<number>(0);
+
+	useEffect(() => {
+		return () => {
+			abortRef.current?.abort();
+			abortRef.current = null;
+		};
+	}, []);
+
+	const cancelInFlight = useCallback((): void => {
+		reqSeqRef.current += 1;
+		abortRef.current?.abort();
+		abortRef.current = null;
+		setAiState({ status: "idle" });
+		setApplyFeedback("");
+	}, []);
 
 	const searchIndex = useMemo(() => {
 		void locale;
@@ -1736,22 +2425,19 @@ function MobileSettingsSearchView({
 	}, [locale]);
 
 	const trimmedQuery = query.trim();
-	const deterministicAction = useMemo(
-		() => (trimmedQuery === "" ? null : parseDeterministicSettingsIntent(trimmedQuery)),
-		[trimmedQuery],
-	);
 	const matchedEntries = useMemo(() => {
 		if (trimmedQuery === "") return [];
 		const direct = [...searchIndex.search(trimmedQuery)];
-		if (deterministicAction) {
-			const targetId = targetSectionForAction(deterministicAction);
+		const hint = parseDeterministicSettingsIntent(trimmedQuery);
+		if (hint) {
+			const targetId = targetSectionForAction(hint);
 			if (!direct.some(entry => entry.id === targetId)) {
 				const resolved = SETTINGS_SEARCH_ENTRIES.find(entry => entry.id === targetId);
 				if (resolved) direct.unshift(resolved);
 			}
 		}
 		return direct;
-	}, [searchIndex, trimmedQuery, deterministicAction]);
+	}, [searchIndex, trimmedQuery]);
 
 	const modelOptions = useMemo<SelectOption<string>[]>(() => {
 		const seen = new Set<string>();
@@ -1836,44 +2522,64 @@ function MobileSettingsSearchView({
 				onNavigate(action.target);
 				break;
 		}
-		setAiFeedback(t("shell.settingsAiApplied", { summary: describeDeterministicAction(action) }));
+		setApplyVersion(v => v + 1);
+		setApplyFeedback(t("shell.settingsAiApplied", { summary: describeDeterministicAction(action) }));
 	};
 
-	const runAiAssist = async (): Promise<void> => {
-		if (trimmedQuery === "" || aiBusy) return;
-		setAiFeedback("");
-		if (deterministicAction) {
-			applyLocalAction(deterministicAction);
-			return;
-		}
-		if (!client) {
-			if (matchedEntries[0]) {
-				onNavigate(matchedEntries[0].id);
-				return;
+	const submitToAi = async (explicitQuery?: string): Promise<void> => {
+		const text = (explicitQuery ?? query).trim();
+		if (text === "") return;
+		abortRef.current?.abort();
+		const controller = new AbortController();
+		abortRef.current = controller;
+		const reqSeq = reqSeqRef.current + 1;
+		reqSeqRef.current = reqSeq;
+		const modelLabel = searchModel !== "" ? searchModel : t("shell.settingsAiModelAuto");
+		setApplyFeedback("");
+		setProposalDrafts({});
+		setAiState({ status: "thinking", query: text, model: modelLabel });
+
+		const result = await runMobileSettingsAgent({
+			query: text,
+			client,
+			model: searchModel !== "" ? searchModel : null,
+			signal: controller.signal,
+		});
+		if (reqSeqRef.current !== reqSeq || result === null) return;
+		if (result.status === "proposal") {
+			const nextDrafts: Record<string, MobileActionableValue> = {};
+			for (const item of result.proposals) {
+				nextDrafts[item.key] = item.value;
 			}
-			setAiFeedback(t("shell.settingsAiOfflineHint"));
-			return;
+			setProposalDrafts(nextDrafts);
 		}
-		setAiBusy(true);
-		const modelLabel = searchModel || t("shell.settingsAiModelAuto");
-		try {
-			try {
-				await client.rpc("settings.assist", {
-					query: trimmedQuery,
-					...(searchModel !== "" ? { model: searchModel } : {}),
-				});
-			} catch {
-				const prefix = searchModel !== "" ? `[settings-assistant model=${searchModel}] ` : "[settings-assistant] ";
-				await client.sendPrompt(`${prefix}${trimmedQuery}`);
-			}
-			hapticSemantic("confirm");
-			setAiFeedback(t("shell.settingsAiDispatched", { model: modelLabel }));
-		} catch (err) {
-			setAiFeedback(err instanceof Error ? err.message : String(err));
-		} finally {
-			setAiBusy(false);
-		}
+		setAiState(result);
 	};
+
+	const applyProposals = (): void => {
+		if (aiState.status !== "proposal") return;
+		const summaries: string[] = [];
+		const deps: MobileSettingApplyDeps = { onSetRequireAuth };
+		for (const item of aiState.proposals) {
+			const def = getMobileActionableSetting(item.key);
+			if (!def) continue;
+			const chosen = proposalDrafts[item.key] ?? item.value;
+			def.applyValue(chosen, deps);
+			summaries.push(`${def.label()} → ${def.formatValue(chosen)}`);
+		}
+		hapticSemantic("confirm");
+		setApplyVersion(v => v + 1);
+		setAiState({ ...aiState, applied: true });
+		setApplyFeedback(t("shell.settingsAiApplied", { summary: summaries.join(" · ") }));
+	};
+
+	const sectionLabel = (id: SettingsDestinationId): string => {
+		const entry = SETTINGS_SEARCH_ENTRIES.find(item => item.id === id);
+		return entry ? t(entry.labelKey) : id;
+	};
+
+	// Depend on applyVersion so current readouts refresh immediately after Apply.
+	void applyVersion;
 
 	return (
 		<div className="ms-search-view" data-settings-search-view="true">
@@ -1885,13 +2591,14 @@ function MobileSettingsSearchView({
 					data-settings-search-input="true"
 					value={query}
 					onChange={event => {
-						setAiFeedback("");
+						if (aiState.status !== "idle") cancelInFlight();
+						else setApplyFeedback("");
 						onQueryChange(event.target.value);
 					}}
 					onKeyDown={event => {
 						if (event.key === "Enter" && trimmedQuery !== "") {
 							event.preventDefault();
-							void runAiAssist();
+							void submitToAi();
 						}
 					}}
 					placeholder={t("shell.settingsSearchPlaceholder")}
@@ -1904,14 +2611,309 @@ function MobileSettingsSearchView({
 						className="ms-search-clear-btn"
 						aria-label={t("shell.settingsSearchClear")}
 						onClick={() => {
-							setAiFeedback("");
+							cancelInFlight();
 							onQueryChange("");
 						}}
 					>
 						<X size={14} aria-hidden="true" />
 					</button>
 				)}
+				<button
+					type="button"
+					className="ms-search-send-btn"
+					data-settings-ai-send="true"
+					disabled={trimmedQuery === "" || aiState.status === "thinking"}
+					aria-label={t("shell.settingsAiSendAria")}
+					title={t("shell.settingsAiSendAria")}
+					onClick={() => void submitToAi()}
+				>
+					<ArrowUp size={15} strokeWidth={2.4} aria-hidden="true" />
+				</button>
 			</div>
+
+			<div className="ms-search-model-pill-row" data-settings-search-model="true">
+				<span className="ms-search-model-label">{t("shell.settingsAiModelLabel")}</span>
+				<GuiSelect
+					className="ms-search-model-select"
+					ariaLabel={t("shell.settingsAiModelLabel")}
+					value={customMode ? CUSTOM_MODEL_SENTINEL : searchModel}
+					options={modelOptions}
+					onChange={handleSelectModel}
+				/>
+			</div>
+			{customMode && (
+				<form
+					className="ms-search-model-custom"
+					onSubmit={event => {
+						event.preventDefault();
+						saveCustomModel();
+					}}
+				>
+					<input
+						type="text"
+						className="ms-search-model-input"
+						data-settings-custom-model-input="true"
+						value={customDraft}
+						onChange={event => {
+							setCustomError("");
+							setCustomDraft(event.target.value);
+						}}
+						placeholder={t("shell.settingsAiModelCustomPlaceholder")}
+						aria-label={t("shell.settingsAiModelCustom")}
+					/>
+					<button type="submit" className="ms-action-pill" data-settings-custom-model-save="true">
+						{t("shell.settingsAiModelSave")}
+					</button>
+				</form>
+			)}
+			{customError !== "" && (
+				<p className="ms-native-speech-error" data-settings-custom-model-error="true">
+					{customError}
+				</p>
+			)}
+
+			{aiState.status === "thinking" && (
+				<section
+					className="ms-ai-card ms-ai-card--thinking"
+					data-settings-ai-card="true"
+					data-settings-ai-status="thinking"
+					aria-live="polite"
+				>
+					<div className="ms-ai-thinking-row">
+						<Loader2 size={16} className="ms-ai-spinner" aria-hidden="true" />
+						<span className="ms-ai-thinking-text">{t("shell.settingsAiThinking", { model: aiState.model })}</span>
+						<button
+							type="button"
+							className="ms-ai-ghost-btn"
+							data-settings-ai-cancel="true"
+							onClick={cancelInFlight}
+						>
+							{t("shell.settingsAiCancel")}
+						</button>
+					</div>
+				</section>
+			)}
+
+			{aiState.status === "proposal" && (
+				<section
+					className="ms-ai-card ms-ai-card--proposal"
+					data-settings-ai-card="true"
+					data-settings-ai-status="proposal"
+					aria-live="polite"
+				>
+					<div className="ms-ai-card-head">
+						<span className="ms-ai-card-title">
+							<Sparkles size={14} aria-hidden="true" />
+							<span>{t("shell.settingsAiProposalTitle", { model: aiState.model })}</span>
+						</span>
+						{aiState.applied && (
+							<span className="ms-ai-status-badge ms-ai-status-badge--ok">
+								<Check size={12} aria-hidden="true" />
+								<span>{t("shell.settingsAiAppliedBadge")}</span>
+							</span>
+						)}
+					</div>
+					{aiState.reply !== "" && <p className="ms-ai-card-desc">{aiState.reply}</p>}
+					<div className="ms-ai-proposal-list">
+						{aiState.proposals.map(proposal => {
+							const def = getMobileActionableSetting(proposal.key);
+							if (!def) return null;
+							const currentVal = def.readCurrent();
+							const draftVal = proposalDrafts[proposal.key] ?? proposal.value;
+							return (
+								<div key={proposal.key} className="ms-ai-proposal-row" data-settings-ai-proposal={proposal.key}>
+									<div className="ms-ai-proposal-meta">
+										<span className="ms-ai-proposal-label">{def.label()}</span>
+										<span className="ms-ai-proposal-current">
+											{t("shell.settingsAiCurrentValue", { value: def.formatValue(currentVal) })}
+										</span>
+									</div>
+									<div className="ms-ai-proposal-control">
+										{def.control === "segmented" ? (
+											<Segmented
+												ariaLabel={def.label()}
+												value={String(draftVal)}
+												options={def.options.map(opt => ({
+													value: String(opt.value),
+													label: opt.label(),
+												}))}
+												onChange={next => setProposalDrafts(prev => ({ ...prev, [proposal.key]: next }))}
+											/>
+										) : def.control === "select" ? (
+											<GuiSelect
+												className="ms-search-model-select"
+												ariaLabel={def.label()}
+												value={String(draftVal)}
+												options={def.options.map(opt => ({
+													value: String(opt.value),
+													label: opt.label(),
+												}))}
+												onChange={next => setProposalDrafts(prev => ({ ...prev, [proposal.key]: next }))}
+											/>
+										) : (
+											<button
+												type="button"
+												role="switch"
+												aria-checked={draftVal === true}
+												aria-label={def.label()}
+												className="ms-ai-toggle-btn"
+												onClick={() =>
+													setProposalDrafts(prev => ({
+														...prev,
+														[proposal.key]: draftVal !== true,
+													}))
+												}
+											>
+												<span
+													className={`sh-switch${draftVal === true ? " sh-switch--on" : ""}`}
+													aria-hidden="true"
+												>
+													<span className="sh-switch-knob" />
+												</span>
+											</button>
+										)}
+									</div>
+								</div>
+							);
+						})}
+					</div>
+					<div className="ms-ai-card-actions">
+						<button
+							type="button"
+							className="ms-ai-apply-btn"
+							data-settings-ai-apply="true"
+							onClick={applyProposals}
+						>
+							<Check size={14} aria-hidden="true" />
+							<span>{t("shell.settingsAiApplyBtn")}</span>
+						</button>
+						{aiState.section && (
+							<button
+								type="button"
+								className="ms-ai-ghost-btn"
+								data-settings-ai-navigate={aiState.section}
+								onClick={() => onNavigate(aiState.section!)}
+							>
+								{t("shell.settingsAiOpenSection", { section: sectionLabel(aiState.section) })}
+							</button>
+						)}
+						<button type="button" className="ms-ai-ghost-btn" onClick={() => setAiState({ status: "idle" })}>
+							{t("shell.settingsAiDismiss")}
+						</button>
+					</div>
+					{applyFeedback !== "" && (
+						<p className="ms-ai-feedback" data-settings-ai-feedback="true" role="status">
+							{applyFeedback}
+						</p>
+					)}
+				</section>
+			)}
+
+			{aiState.status === "answer" && (
+				<section
+					className="ms-ai-card ms-ai-card--answer"
+					data-settings-ai-card="true"
+					data-settings-ai-status="answer"
+					aria-live="polite"
+				>
+					<div className="ms-ai-card-head">
+						<span className="ms-ai-card-title">
+							<Sparkles size={14} aria-hidden="true" />
+							<span>{t("shell.settingsAiAnswerTitle", { model: aiState.model })}</span>
+						</span>
+						<button type="button" className="ms-ai-ghost-btn" onClick={() => setAiState({ status: "idle" })}>
+							{t("shell.settingsAiDismiss")}
+						</button>
+					</div>
+					<p className="ms-ai-answer-body">{aiState.reply}</p>
+				</section>
+			)}
+
+			{aiState.status === "navigate" && (
+				<section
+					className="ms-ai-card ms-ai-card--navigate"
+					data-settings-ai-card="true"
+					data-settings-ai-status="navigate"
+					aria-live="polite"
+				>
+					<div className="ms-ai-card-head">
+						<span className="ms-ai-card-title">
+							<Sparkles size={14} aria-hidden="true" />
+							<span>{t("shell.settingsAiProposalTitle", { model: aiState.model })}</span>
+						</span>
+						<button type="button" className="ms-ai-ghost-btn" onClick={() => setAiState({ status: "idle" })}>
+							{t("shell.settingsAiDismiss")}
+						</button>
+					</div>
+					{aiState.reply !== "" && <p className="ms-ai-card-desc">{aiState.reply}</p>}
+					<div className="ms-ai-card-actions">
+						<button
+							type="button"
+							className="ms-ai-apply-btn"
+							data-settings-ai-navigate={aiState.section}
+							onClick={() => onNavigate(aiState.section)}
+						>
+							<span>{t("shell.settingsAiOpenSection", { section: sectionLabel(aiState.section) })}</span>
+							<ChevronRight size={14} aria-hidden="true" />
+						</button>
+					</div>
+				</section>
+			)}
+
+			{(aiState.status === "offline" || aiState.status === "error") && (
+				<section
+					className={`ms-ai-card ms-ai-card--${aiState.status}`}
+					data-settings-ai-card="true"
+					data-settings-ai-status={aiState.status}
+					aria-live="polite"
+				>
+					<div className="ms-ai-card-head">
+						<span className="ms-ai-card-title">
+							{aiState.status === "offline" ? (
+								<WifiOff size={14} aria-hidden="true" />
+							) : (
+								<AlertCircle size={14} aria-hidden="true" />
+							)}
+							<span>
+								{aiState.status === "offline"
+									? t("shell.settingsAiOfflineTitle")
+									: t("shell.settingsAiErrorTitle")}
+							</span>
+						</span>
+						<button type="button" className="ms-ai-ghost-btn" onClick={() => setAiState({ status: "idle" })}>
+							{t("shell.settingsAiDismiss")}
+						</button>
+					</div>
+					<p className="ms-ai-card-desc">{aiState.message}</p>
+					<div className="ms-ai-card-actions">
+						<button
+							type="button"
+							className="ms-ai-ghost-btn"
+							data-settings-ai-retry="true"
+							onClick={() => void submitToAi(aiState.query)}
+						>
+							<RefreshCw size={13} aria-hidden="true" />
+							<span>{t("shell.settingsAiRetry")}</span>
+						</button>
+						{aiState.localFallback && (
+							<button
+								type="button"
+								className="ms-ai-fallback-btn"
+								data-settings-ai-fallback="true"
+								onClick={() => applyLocalAction(aiState.localFallback!)}
+							>
+								<span className="ms-ai-fallback-badge">{t("shell.settingsAiLocalFallbackBadge")}</span>
+								<span>{describeDeterministicAction(aiState.localFallback)}</span>
+							</button>
+						)}
+					</div>
+					{applyFeedback !== "" && (
+						<p className="ms-ai-feedback" data-settings-ai-feedback="true" role="status">
+							{applyFeedback}
+						</p>
+					)}
+				</section>
+			)}
 
 			{trimmedQuery === "" ? (
 				<section className="ms-suggestions-section" data-settings-suggestions="true">
@@ -1946,7 +2948,7 @@ function MobileSettingsSearchView({
 				</section>
 			) : (
 				<div className="ms-search-results" data-settings-search-results="true">
-					<section className="ms-search-matches">
+					<section className="ms-search-matches" data-settings-local-matches="true">
 						<h3 className="ms-suggestions-title">{t("shell.settingsSearchMatchesTitle")}</h3>
 						{matchedEntries.length === 0 ? (
 							<p className="ms-search-empty">{t("shell.settingsSearchNoMatches")}</p>
@@ -1977,90 +2979,8 @@ function MobileSettingsSearchView({
 							</div>
 						)}
 					</section>
-
-					<section className="ms-ai-card" data-settings-ai-card="true">
-						<div className="ms-ai-card-head">
-							<span className="ms-ai-card-title">{t("shell.settingsAiCardTitle")}</span>
-							<span className="ms-ai-model-chip" data-active-search-model={searchModel || "auto"}>
-								{searchModel || t("shell.settingsAiModelAuto")}
-							</span>
-						</div>
-						<p className="ms-ai-card-desc">{t("shell.settingsAiCardHint")}</p>
-						{deterministicAction && (
-							<div className="ms-ai-preview-chip" data-settings-ai-preview="true">
-								<Sparkles size={13} aria-hidden="true" />
-								<span>{describeDeterministicAction(deterministicAction)}</span>
-							</div>
-						)}
-						<div className="ms-ai-card-actions">
-							<button
-								type="button"
-								className="ms-ai-apply-btn"
-								data-settings-ai-apply="true"
-								disabled={aiBusy}
-								onClick={() => void runAiAssist()}
-							>
-								<Sparkles size={14} aria-hidden="true" />
-								<span>
-									{aiBusy
-										? t("shell.settingsAiActionBusy")
-										: deterministicAction
-											? t("shell.settingsAiActionApply")
-											: t("shell.settingsAiActionDispatch")}
-								</span>
-							</button>
-						</div>
-						{aiFeedback !== "" && (
-							<p className="ms-ai-feedback" data-settings-ai-feedback="true" role="status">
-								{aiFeedback}
-							</p>
-						)}
-					</section>
 				</div>
 			)}
-
-			<section className="ms-search-model-card" data-settings-search-model="true">
-				<div className="ms-search-model-row">
-					<span className="ms-search-model-label">{t("shell.settingsAiModelLabel")}</span>
-					<GuiSelect
-						className="ms-search-model-select"
-						ariaLabel={t("shell.settingsAiModelLabel")}
-						value={customMode ? CUSTOM_MODEL_SENTINEL : searchModel}
-						options={modelOptions}
-						onChange={handleSelectModel}
-					/>
-				</div>
-				{customMode && (
-					<form
-						className="ms-search-model-custom"
-						onSubmit={event => {
-							event.preventDefault();
-							saveCustomModel();
-						}}
-					>
-						<input
-							type="text"
-							className="ms-search-model-input"
-							data-settings-custom-model-input="true"
-							value={customDraft}
-							onChange={event => {
-								setCustomError("");
-								setCustomDraft(event.target.value);
-							}}
-							placeholder={t("shell.settingsAiModelCustomPlaceholder")}
-							aria-label={t("shell.settingsAiModelCustom")}
-						/>
-						<button type="submit" className="ms-action-pill" data-settings-custom-model-save="true">
-							{t("shell.settingsAiModelSave")}
-						</button>
-					</form>
-				)}
-				{customError !== "" && (
-					<p className="ms-native-speech-error" data-settings-custom-model-error="true">
-						{customError}
-					</p>
-				)}
-			</section>
 		</div>
 	);
 }

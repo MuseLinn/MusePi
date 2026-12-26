@@ -12,17 +12,17 @@ import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-ente
 import { GuiSelect, HeightMorph, Icon, shortcutLabel } from "@musepi/client-ui-primitives";
 import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
-import { LayoutGrid, Loader2, MessageSquare, Rocket, Search, Sparkles, X } from "lucide-react";
+import { ArrowUp, LayoutGrid, Loader2, MessageSquare, Rocket, Search, Sparkles, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { navGroups } from "./SettingsNav";
+import { navGroups, SearchAgentCard } from "./SettingsNav";
 import {
 	executeSearchAgentIntent,
 	formatShortModelLabel,
-	isNaturalLanguageQuery,
-	resolveNaturalSettingsIntent,
+	runLiveSearchAgent,
 	SEARCH_AGENT_AUTO_VALUE,
+	type SearchAgentState,
 	searchBilingualSettings,
 	useSearchAgentModel,
 } from "./search-agent";
@@ -162,9 +162,11 @@ export function CommandPalette({
 	const [searching, setSearching] = useState(false);
 	const [active, setActive] = useState(0);
 	const [configOpen, setConfigOpen] = useState(false);
-	const [agentBusy, setAgentBusy] = useState(false);
-	const [agentFeedback, setAgentFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+	const [agentState, setAgentState] = useState<SearchAgentState>({ status: "idle" });
+	const [agentStatus, setAgentStatus] = useState<{ ok: boolean; message: string } | null>(null);
+	const abortRef = useRef<AbortController | null>(null);
 	const searchModel = useSearchAgentModel(rpc);
+	const shortModelLabel = formatShortModelLabel(searchModel.effectiveModel);
 	const pendingSelectRef = useRef(false);
 	// Only keyboard navigation (↑/↓) may scroll the active row into view.
 	// Running scrollIntoView on mouse hover causes hovering near the top/bottom
@@ -297,25 +299,40 @@ export function CommandPalette({
 		// Closed: defer the reset until the exit animation finished so the
 		// list doesn't collapse mid-fade.
 		if (!visible) {
+			abortRef.current?.abort();
+			abortRef.current = null;
 			setQuery("");
 			setRows(null);
-			setAgentFeedback(null);
+			setAgentState({ status: "idle" });
+			setAgentStatus(null);
 		}
 		return;
 	}, [query, open, visible, rpc, sessions, exactSession]);
 
 	useEffect(() => {
-		setAgentFeedback(null);
+		abortRef.current?.abort();
+		abortRef.current = null;
+		setAgentState({ status: "idle" });
+		setAgentStatus(null);
 	}, [query]);
+
+	useEffect(() => () => abortRef.current?.abort(), []);
+
+	const cancelAgent = useCallback((): void => {
+		abortRef.current?.abort();
+		abortRef.current = null;
+		setAgentState({ status: "idle" });
+	}, []);
 
 	useEffect(() => {
 		if (!open) return;
 		const onKey = (e: KeyboardEvent): void => {
 			if (e.key === "Escape") {
 				// Claim the key (lib/escape-stop): unclaimed Escape interrupts
-				// the running turn.
+				// the running turn. If an AI search request is running, cancel it first.
 				e.preventDefault();
-				onClose();
+				if (agentState.status === "thinking") cancelAgent();
+				else onClose();
 			} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 				e.preventDefault();
 				const count = listRef.current?.querySelectorAll("[data-palette-row]").length ?? 0;
@@ -512,27 +529,63 @@ export function CommandPalette({
 		return items;
 	}, [onOpenSetting, queryText, settingPageLabels, settingPages, settingRows]);
 
-	const naturalIntent = useMemo(() => resolveNaturalSettingsIntent(queryText), [queryText]);
-	const showAgentAction = tab !== "sessions" && isNaturalLanguageQuery(queryText);
-
 	const runAgentAction = useCallback(async (): Promise<void> => {
-		if (!queryText || agentBusy) return;
+		if (!queryText) return;
 		tapFeedback();
-		setAgentBusy(true);
-		try {
+		abortRef.current?.abort();
+		const controller = new AbortController();
+		abortRef.current = controller;
+		setAgentStatus(null);
+		setAgentState({ status: "thinking", query: queryText, model: searchModel.effectiveModel });
+		const result = await runLiveSearchAgent({
+			query: queryText,
+			rpc,
+			model: searchModel.effectiveModel,
+			signal: controller.signal,
+		});
+		if (abortRef.current !== controller) return;
+		abortRef.current = null;
+		if (!result) {
+			setAgentState({ status: "idle" });
+			return;
+		}
+		setAgentState(result);
+	}, [queryText, rpc, searchModel.effectiveModel]);
+
+	const applyLocalFallback = useCallback(async (): Promise<void> => {
+		if (!queryText) return;
+		const result = await executeSearchAgentIntent({
+			query: queryText,
+			rpc,
+			model: searchModel.effectiveModel,
+			onNavigate: onOpenSetting ? (section, key) => onOpenSetting(section, key ?? "") : undefined,
+			onSelectSession,
+			sectionLabel: section => settingPageLabels.get(section) ?? section,
+		});
+		setAgentState({ status: "idle" });
+		setAgentStatus({ ok: result.ok, message: result.message });
+	}, [onOpenSetting, onSelectSession, queryText, rpc, searchModel.effectiveModel, settingPageLabels]);
+
+	const continueInChat = useCallback(
+		async (q: string): Promise<void> => {
 			const result = await executeSearchAgentIntent({
-				query: queryText,
+				query: q,
 				rpc,
 				model: searchModel.effectiveModel,
-				onNavigate: onOpenSetting ? (section, key) => onOpenSetting(section, key ?? "") : undefined,
-				onSelectSession,
+				onSelectSession: id => {
+					onSelectSession(id);
+					onClose();
+				},
 				sectionLabel: section => settingPageLabels.get(section) ?? section,
+				forceLiveAgent: true,
 			});
-			setAgentFeedback({ ok: result.ok, message: result.message });
-		} finally {
-			setAgentBusy(false);
-		}
-	}, [agentBusy, onOpenSetting, onSelectSession, queryText, rpc, searchModel.effectiveModel, settingPageLabels]);
+			if (result.ok) setAgentState({ status: "idle" });
+			setAgentStatus({ ok: result.ok, message: result.message });
+		},
+		[onClose, onSelectSession, rpc, searchModel.effectiveModel, settingPageLabels],
+	);
+
+	const showAskAiRow = tab !== "sessions" && queryText.length > 0;
 
 	// A query filters the commands too, ranked by the same tiers: with "鹅鹅"
 	// typed, the three unrelated suggestions must not sit above the session
@@ -578,6 +631,21 @@ export function CommandPalette({
 		sections.push({
 			title: queryText ? t("general.sessions") : t("general.recentSessions"),
 			rows: sessionRows,
+		});
+	}
+	if (showAskAiRow) {
+		sections.push({
+			title: t("settings.searchAgentSend"),
+			rows: [
+				{
+					icon: "sparkling",
+					label: t("settings.searchAgentRowAsk"),
+					snippet: t("settings.searchAgentRowAskHint", { model: shortModelLabel }),
+					tag: shortModelLabel,
+					hint: "⇧↵",
+					fn: () => void runAgentAction(),
+				},
+			],
 		});
 	}
 	const items = sections.flatMap(section => section.rows);
@@ -641,11 +709,21 @@ export function CommandPalette({
 						e.keyCode !== 229 &&
 						e.target === inputRef.current
 					) {
+						if ((e.shiftKey || e.ctrlKey || e.metaKey) && queryText) {
+							e.preventDefault();
+							void runAgentAction();
+							return;
+						}
 						const item = items[active];
 						if (item) {
 							e.preventDefault();
-							run(item.fn);
-						} else if (showAgentAction) {
+							// Executing the explicit "Ask AI" row keeps the palette open to show the response card.
+							if (showAskAiRow && item.label === t("settings.searchAgentRowAsk")) {
+								void runAgentAction();
+							} else {
+								run(item.fn);
+							}
+						} else if (queryText) {
 							e.preventDefault();
 							void runAgentAction();
 						}
@@ -683,6 +761,20 @@ export function CommandPalette({
 							<X className="h-3.5 w-3.5" aria-hidden="true" />
 						</button>
 					)}
+					{queryText && (
+						<button
+							type="button"
+							tabIndex={-1}
+							className="gui-search-agent-send"
+							data-palette-agent-send=""
+							disabled={agentState.status === "thinking"}
+							title={`${t("settings.searchAgentSend")} · ${shortModelLabel}`}
+							aria-label={t("settings.searchAgentSend")}
+							onClick={() => void runAgentAction()}
+						>
+							<ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+						</button>
+					)}
 					<kbd className="gui-palette-esc" aria-hidden="true">
 						Esc
 					</kbd>
@@ -717,67 +809,42 @@ export function CommandPalette({
 							}
 						}}
 					>
-						{showAgentAction && (
-							<div
-								className="mx-2 mb-2 flex items-center gap-2.5 rounded-[var(--radius-lg)] border border-[color-mix(in_oklab,var(--color-accent)_32%,var(--border))] bg-[color-mix(in_oklab,var(--color-accent)_8%,var(--color-surface-raised))] px-3 py-2"
-								data-search-agent-action=""
-							>
-								<span
-									className="inline-flex h-7 w-7 flex-none items-center justify-center rounded-[var(--radius-md)] bg-[color-mix(in_oklab,var(--color-accent)_16%,transparent)] text-[var(--color-accent)]"
-									aria-hidden="true"
-								>
-									<Sparkles className="h-3.5 w-3.5" />
-								</span>
-								<div className="min-w-0 flex-1">
-									<div className="truncate text-[12.5px] font-semibold text-[var(--color-text)]">
-										{t("settings.searchAgentTitle")}
+						{(agentState.status !== "idle" || agentStatus) && (
+							<div className="mx-2 mb-2 flex flex-col gap-1" data-search-agent-action="">
+								{agentState.status !== "idle" && (
+									<SearchAgentCard
+										state={agentState}
+										rpc={rpc}
+										sectionLabel={section => settingPageLabels.get(section) ?? section}
+										onCancel={cancelAgent}
+										onRetry={() => void runAgentAction()}
+										onDismiss={cancelAgent}
+										onNavigate={
+											onOpenSetting
+												? (section, key) => {
+														onOpenSetting(section, key ?? "");
+														onClose();
+													}
+												: undefined
+										}
+										onContinueChat={q => void continueInChat(q)}
+										onApplyLocalFallback={() => void applyLocalFallback()}
+										onApplied={() =>
+											setAgentState(prev => (prev.status === "proposal" ? { ...prev, applied: true } : prev))
+										}
+									/>
+								)}
+								{agentStatus && (
+									<div
+										role="status"
+										data-search-agent-status=""
+										className={`truncate px-1 text-[11px] font-medium ${
+											agentStatus.ok ? "text-[var(--color-ok,var(--ok))]" : "text-[var(--color-text-muted)]"
+										}`}
+									>
+										{agentStatus.message}
 									</div>
-									<div className="truncate text-[11px] text-[var(--color-text-muted)]">
-										{naturalIntent.hasLocalActions && !naturalIntent.preferLiveAgent
-											? naturalIntent.summaryLabels.join(" · ")
-											: naturalIntent.targetSection && !naturalIntent.preferLiveAgent
-												? t("settings.searchAgentSectionHint", {
-														section:
-															settingPageLabels.get(naturalIntent.targetSection) ??
-															naturalIntent.targetSection,
-													})
-												: `${queryText} · ${formatShortModelLabel(searchModel.effectiveModel)}`}
-									</div>
-									{agentFeedback && (
-										<div
-											role="status"
-											data-search-agent-status=""
-											className={`mt-1 truncate text-[11px] font-medium ${
-												agentFeedback.ok
-													? "text-[var(--color-ok,var(--ok))]"
-													: "text-[var(--color-text-muted)]"
-											}`}
-										>
-											{agentFeedback.message}
-										</div>
-									)}
-								</div>
-								<button
-									type="button"
-									tabIndex={-1}
-									disabled={agentBusy}
-									className="inline-flex h-7 flex-none items-center gap-1 rounded-[var(--radius-full)] bg-[var(--color-accent)] px-2.5 text-[11.5px] font-semibold text-[var(--accent-fg)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50"
-									onClick={() => void runAgentAction()}
-								>
-									<span>
-										{agentBusy
-											? t("settings.searchAgentApplying")
-											: (naturalIntent.hasLocalActions || naturalIntent.targetSection) &&
-													!naturalIntent.preferLiveAgent
-												? t("settings.searchAgentApplyInstant")
-												: t("settings.searchAgentAskLive")}
-									</span>
-									{items.length === 0 && (
-										<kbd className="text-[10px] opacity-80" aria-hidden="true">
-											↵
-										</kbd>
-									)}
-								</button>
+								)}
 							</div>
 						)}
 						{/* 高度形变 (HeightMorph): a tab switch morphs the panel from the
@@ -785,7 +852,7 @@ export function CommandPalette({
 						 * tab is the morph key — typing already streams rows in, and a
 						 * height spring per keystroke would read as jitter. */}
 						<HeightMorph morphKey={tab}>
-							{sections.length === 0 && !showAgentAction ? (
+							{sections.length === 0 && agentState.status === "idle" ? (
 								<div className="gui-palette-empty">
 									<Search className="gui-palette-empty-icon h-5 w-5" aria-hidden="true" />
 									<span>{searching ? "…" : t("general.noResults")}</span>

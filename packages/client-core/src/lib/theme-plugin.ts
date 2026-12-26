@@ -261,7 +261,7 @@ export function deriveThemeTokensFromSeeds(
 	const homeGlow = seeds.homeGlow ?? defaultGlow;
 	const linkColor = seeds.link ?? primaryHex;
 	const codeFgInline = seeds.codeForeground ?? primaryHex;
-	const sidebarBg = (strongContrast ? seeds.sidebarStrong : seeds.sidebar) ?? bgHex;
+	const sidebarBg = (strongContrast ? (seeds.sidebarStrong ?? seeds.sidebar) : seeds.sidebar) ?? bgHex;
 	const cardBorder = (strongContrast ? seeds.cardBorderStrong : seeds.cardBorder) ?? borderBase;
 
 	const tokens: Record<string, string> = {

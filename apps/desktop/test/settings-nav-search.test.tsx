@@ -6,9 +6,13 @@
 import "./happy-dom-shim"; // MUST be first: installs the DOM globals.
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { setLocale } from "@musepi/client-core";
+import { STATS_MODE_KEY } from "@musepi/client-ui-composer/src/composer/stats-pills";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { RpcClient } from "../src/lib/rpc";
+import { CommandPalette } from "../src/plugins/settings-shell/CommandPalette";
 import { SettingsNav } from "../src/plugins/settings-shell/SettingsNav";
+import { setFieldValue } from "./input-driver";
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -141,5 +145,239 @@ describe("collapsed settings search", () => {
 		const popup = document.body.querySelector(".gui-settings-search-pop");
 		expect(popup?.querySelector(".gui-settings-search-pop-empty") === null).toBe(true);
 		expect(popup?.textContent).toContain("Compaction Threshold");
+	});
+});
+
+describe("Wave-20A agent-first settings search lifecycle", () => {
+	it("never disguises local matches as AI results while typing and shows explicit send button", () => {
+		setLocale("zh-CN");
+		const element = document.createElement("div");
+		document.body.appendChild(element);
+		root = createRoot(element);
+		act(() => {
+			root?.render(
+				createElement(SettingsNav, {
+					extTabs: [{ slot: "settings.section", id: "usage" } as never],
+					activeSection: "appearance",
+					onSelect: () => {},
+					onBack: () => {},
+					query: "使用统计",
+					onQueryChange: () => {},
+					rpc: null,
+				}),
+			);
+		});
+		host = element;
+
+		expect(element.textContent).not.toContain("定位至「");
+		expect(element.querySelector("[data-settings-agent-send]") !== null).toBe(true);
+		expect(element.querySelector('[data-search-agent-state="thinking"]') === null).toBe(true);
+	});
+
+	it("transitions to honest offline card with clearly badged local fallback on explicit send", async () => {
+		setLocale("zh-CN");
+		const element = document.createElement("div");
+		document.body.appendChild(element);
+		root = createRoot(element);
+		act(() => {
+			root?.render(
+				createElement(SettingsNav, {
+					extTabs: [{ slot: "settings.section", id: "appearance" } as never],
+					activeSection: "overview",
+					onSelect: () => {},
+					onBack: () => {},
+					query: "切换深色模式",
+					onQueryChange: () => {},
+					rpc: null,
+				}),
+			);
+		});
+		host = element;
+
+		await act(async () => {
+			element.querySelector<HTMLButtonElement>("[data-settings-agent-send]")?.click();
+			await Promise.resolve();
+		});
+
+		const card = element.querySelector('[data-search-agent-state="offline"]');
+		expect(card !== null).toBe(true);
+		expect(card?.textContent).toContain("未连接守护进程");
+		expect(card?.querySelector("[data-search-agent-local-fallback]")?.textContent).toContain("本地匹配");
+	});
+
+	it("renders thinking -> interactive proposal card with 现在：<current> and persists on Apply", async () => {
+		localStorage.setItem(STATS_MODE_KEY, "detailed");
+		setLocale("zh-CN");
+		const listeners = new Set<(event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void>();
+		let resolveSend!: () => void;
+		const rpc = {
+			addEventListener: (fn: (event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void) => {
+				listeners.add(fn);
+				return () => listeners.delete(fn);
+			},
+			request: (method: string) => {
+				if (method === "models.listAvailable") {
+					return Promise.resolve([{ provider: "openai", id: "gpt-4o-mini", name: "GPT-4o mini" }]);
+				}
+				if (method === "settings.get") {
+					return Promise.resolve({ modelRoles: { smol: "openai/gpt-4o-mini" } });
+				}
+				if (method === "session.create") return Promise.resolve({ sessionId: "sess-prop-1" });
+				if (method === "session.send") {
+					return new Promise(resolve => {
+						resolveSend = () => {
+							resolve({ ok: true });
+							for (const fn of listeners) {
+								fn({
+									kind: "event",
+									seq: 1,
+									sessionId: "sess-prop-1",
+									payload: {
+										type: "message_end",
+										message: {
+											role: "assistant",
+											content: JSON.stringify({
+												kind: "proposal",
+												reply: "可以把性能与用量胶囊改为简洁模式。",
+												proposals: [{ key: "composerStats", value: "compact" }],
+											}),
+										},
+									},
+								});
+							}
+						};
+					});
+				}
+				return Promise.resolve({ ok: true });
+			},
+		} as unknown as RpcClient;
+
+		const element = document.createElement("div");
+		document.body.appendChild(element);
+		root = createRoot(element);
+		act(() => {
+			root?.render(
+				createElement(SettingsNav, {
+					extTabs: [{ slot: "settings.section", id: "appearance" } as never],
+					activeSection: "appearance",
+					onSelect: () => {},
+					onBack: () => {},
+					query: "把性能与用量胶囊改简洁",
+					onQueryChange: () => {},
+					rpc,
+				}),
+			);
+		});
+		host = element;
+		await act(async () => {
+			await new Promise(r => setTimeout(r, 15));
+		});
+
+		await act(async () => {
+			element.querySelector<HTMLButtonElement>("[data-settings-agent-send]")?.click();
+			await new Promise(r => setTimeout(r, 15));
+		});
+		expect(element.querySelector('[data-search-agent-state="thinking"]') !== null).toBe(true);
+		expect(element.textContent).toContain("gpt-4o-mini");
+
+		await act(async () => {
+			resolveSend();
+			await new Promise(r => setTimeout(r, 20));
+		});
+
+		const proposal = element.querySelector('[data-search-agent-state="proposal"]');
+		expect(proposal !== null).toBe(true);
+		expect(proposal?.textContent).toContain("AI 建议 · gpt-4o-mini");
+		expect(proposal?.textContent).toContain("现在：");
+
+		await act(async () => {
+			proposal?.querySelector<HTMLButtonElement>("[data-search-agent-apply]")?.click();
+			await Promise.resolve();
+		});
+		expect(localStorage.getItem(STATS_MODE_KEY)).toBe("compact");
+	});
+
+	it("CommandPalette separates local typing from explicit ↑ AI trigger and renders answer card", async () => {
+		setLocale("zh-CN");
+		const listeners = new Set<(event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void>();
+		const rpc = {
+			addEventListener: (fn: (event: { kind: string; seq: number; sessionId?: string; payload: unknown }) => void) => {
+				listeners.add(fn);
+				return () => listeners.delete(fn);
+			},
+			request: (method: string) => {
+				if (method === "models.listAvailable") {
+					return Promise.resolve([{ provider: "openai", id: "gpt-4o-mini", name: "GPT-4o mini" }]);
+				}
+				if (method === "settings.get") return Promise.resolve({ modelRoles: { smol: "openai/gpt-4o-mini" } });
+				if (method === "settings.schema") return Promise.resolve({});
+				if (method === "session.create") return Promise.resolve({ sessionId: "sess-pal-1" });
+				if (method === "session.send") {
+					setTimeout(() => {
+						for (const fn of listeners) {
+							fn({
+								kind: "event",
+								seq: 1,
+								sessionId: "sess-pal-1",
+								payload: {
+									type: "message_end",
+									message: {
+										role: "assistant",
+										content: JSON.stringify({ kind: "answer", reply: "这里可以搜索命令、会话或让 AI 修改设置。" }),
+									},
+								},
+							});
+						}
+					}, 10);
+					return Promise.resolve({ ok: true });
+				}
+				return Promise.resolve({ matches: [], sessions: [] });
+			},
+		} as unknown as RpcClient;
+
+		const element = document.createElement("div");
+		element.id = "root";
+		document.body.appendChild(element);
+		root = createRoot(element);
+		act(() => {
+			root?.render(
+				createElement(CommandPalette, {
+					open: true,
+					onClose: () => {},
+					rpc,
+					sessions: [],
+					onNewSession: () => {},
+					onOpenWorkspace: () => {},
+					onSettings: () => {},
+					onToggleSidebar: () => {},
+					onToggleTerminal: () => {},
+					onTogglePreview: () => {},
+					onSelectSession: () => {},
+				}),
+			);
+		});
+		host = element;
+
+		const input = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
+		act(() => {
+			setFieldValue(input, "这里能做什么？");
+		});
+		await act(async () => {
+			await new Promise(r => setTimeout(r, 20));
+		});
+
+		expect(document.querySelector('[data-search-agent-state="proposal"]') === null).toBe(true);
+		expect(document.querySelector("[data-palette-agent-send]") !== null).toBe(true);
+		expect(document.body.textContent).not.toContain("定位至「");
+
+		await act(async () => {
+			document.querySelector<HTMLButtonElement>("[data-palette-agent-send]")?.click();
+			await new Promise(r => setTimeout(r, 35));
+		});
+
+		const answer = document.querySelector('[data-search-agent-state="answer"]');
+		expect(answer !== null).toBe(true);
+		expect(answer?.textContent).toContain("AI 回复 · gpt-4o-mini");
+		expect(answer?.textContent).toContain("这里可以搜索命令、会话或让 AI 修改设置。");
 	});
 });

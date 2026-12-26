@@ -2877,9 +2877,9 @@
 .ms-search-capsule {
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	min-height: 44px;
-	padding: 0 14px;
+	gap: 8px;
+	min-height: 46px;
+	padding: 0 7px 0 14px;
 	border-radius: var(--radius-full);
 	border: 1px solid var(--border-strong);
 	background: var(--bg-raised);
@@ -2887,11 +2887,6 @@
 	transition:
 		border-color var(--duration-quick, 150ms) ease,
 		box-shadow var(--duration-quick, 150ms) ease;
-}
-
-.ms-search-capsule:focus-within {
-	border-color: var(--control-focus-border, var(--accent));
-	box-shadow: var(--control-focus-ring, 0 0 0 3px color-mix(in oklab, var(--accent) 20%, transparent));
 }
 
 .ms-search-capsule-icon {
@@ -2908,6 +2903,12 @@
 	font: inherit;
 	font-size: 14.5px;
 	outline: none;
+}
+
+.ms-search-capsule-input:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+	border-radius: var(--radius-md);
 }
 
 .ms-search-capsule-input::placeholder {
@@ -2927,9 +2928,50 @@
 	cursor: pointer;
 }
 
+.ms-search-clear-btn:hover {
+	background: color-mix(in oklab, var(--fg) 16%, transparent);
+	color: var(--fg);
+}
+
 .ms-search-clear-btn:focus-visible {
 	outline: 2px solid var(--ring);
 	outline-offset: 2px;
+}
+
+.ms-search-send-btn {
+	flex: none;
+	width: 32px;
+	height: 32px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--accent);
+	color: var(--accent-fg);
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		opacity var(--duration-quick, 150ms) ease,
+		transform 120ms ease;
+}
+
+.ms-search-send-btn:hover:not(:disabled) {
+	background: var(--accent-hover);
+}
+
+.ms-search-send-btn:active:not(:disabled) {
+	transform: scale(0.94);
+}
+
+.ms-search-send-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.ms-search-send-btn:disabled {
+	background: color-mix(in oklab, var(--fg) 12%, transparent);
+	color: var(--fg-faint);
+	cursor: default;
 }
 
 .ms-suggestions-section,
@@ -3086,14 +3128,65 @@
 .ms-ai-card {
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
-	padding: 15px 16px;
+	gap: 11px;
+	padding: 14px 15px;
 	border-radius: var(--radius-2xl);
-	border: 1px solid color-mix(in oklab, var(--accent) 36%, transparent);
+	border: 1px solid color-mix(in oklab, var(--accent) 34%, transparent);
 	background:
-		radial-gradient(90% 120% at 95% 0%, color-mix(in oklab, var(--accent) 18%, transparent) 0%, transparent 65%),
+		radial-gradient(90% 120% at 95% 0%, color-mix(in oklab, var(--accent) 16%, transparent) 0%, transparent 65%),
 		var(--bg-raised);
 	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 8%, transparent);
+}
+
+.ms-ai-card--thinking {
+	border-color: color-mix(in oklab, var(--accent) 28%, transparent);
+}
+
+.ms-ai-card--offline {
+	border-color: color-mix(in oklab, var(--warn) 38%, transparent);
+	background:
+		radial-gradient(90% 120% at 95% 0%, color-mix(in oklab, var(--warn) 12%, transparent) 0%, transparent 65%),
+		var(--bg-raised);
+}
+
+.ms-ai-card--error {
+	border-color: color-mix(in oklab, var(--err) 38%, transparent);
+	background:
+		radial-gradient(90% 120% at 95% 0%, color-mix(in oklab, var(--err) 12%, transparent) 0%, transparent 65%),
+		var(--bg-raised);
+}
+
+.ms-ai-thinking-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.ms-ai-thinking-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--fg-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ms-ai-spinner {
+	flex: none;
+	color: var(--accent);
+	animation: ms-ai-spin-kf 900ms linear infinite;
+}
+
+@keyframes ms-ai-spin-kf {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
 }
 
 .ms-ai-card-head {
@@ -3105,41 +3198,110 @@
 }
 
 .ms-ai-card-title {
-	font-size: 14.5px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 13.5px;
 	font-weight: 650;
 	color: var(--fg);
+	min-width: 0;
 }
 
-.ms-ai-model-chip {
+.ms-ai-card-title > svg {
+	flex: none;
+	color: var(--accent);
+}
+
+.ms-ai-card--offline .ms-ai-card-title > svg {
+	color: var(--warn);
+}
+
+.ms-ai-card--error .ms-ai-card-title > svg {
+	color: var(--err);
+}
+
+.ms-ai-status-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	padding: 2px 9px;
 	border-radius: var(--radius-full);
-	border: 0.5px solid color-mix(in oklab, var(--accent) 34%, transparent);
-	background: color-mix(in oklab, var(--accent) 12%, var(--bg-overlay));
-	color: var(--accent);
-	font-family: var(--font-mono);
 	font-size: 11px;
 	font-weight: 600;
 }
 
-.ms-ai-card-desc {
+.ms-ai-status-badge--ok {
+	border: 0.5px solid color-mix(in oklab, var(--ok) 36%, transparent);
+	background: color-mix(in oklab, var(--ok) 14%, var(--bg-overlay));
+	color: var(--ok);
+}
+
+.ms-ai-card-desc,
+.ms-ai-answer-body {
 	margin: 0;
-	font-size: 12.5px;
-	line-height: 1.45;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--fg-muted);
+	white-space: pre-wrap;
+}
+
+.ms-ai-answer-body {
+	color: var(--fg);
+}
+
+.ms-ai-proposal-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ms-ai-proposal-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 10px 12px;
+	border-radius: var(--radius-xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 10%, transparent);
+	background: color-mix(in oklab, var(--bg-inset) 70%, var(--bg-raised));
+}
+
+.ms-ai-proposal-meta {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.ms-ai-proposal-label {
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--fg);
+}
+
+.ms-ai-proposal-current {
+	font-size: 11.5px;
 	color: var(--fg-muted);
 }
 
-.ms-ai-preview-chip {
+.ms-ai-proposal-control {
 	display: inline-flex;
 	align-items: center;
-	align-self: flex-start;
-	gap: 6px;
-	padding: 5px 11px;
+	max-width: 100%;
+}
+
+.ms-ai-toggle-btn {
+	border: 0;
+	background: transparent;
+	padding: 0;
+	cursor: pointer;
 	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--ok) 14%, var(--bg-overlay));
-	border: 0.5px solid color-mix(in oklab, var(--ok) 36%, transparent);
-	color: var(--ok);
-	font-size: 12.5px;
-	font-weight: 600;
+}
+
+.ms-ai-toggle-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
 }
 
 .ms-ai-card-actions {
@@ -3154,14 +3316,14 @@
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	min-height: 38px;
+	min-height: 36px;
 	padding: 0 16px;
 	border: 0;
 	border-radius: var(--radius-full);
 	background: var(--accent);
 	color: var(--accent-fg);
 	font: inherit;
-	font-size: 13.5px;
+	font-size: 13px;
 	font-weight: 600;
 	cursor: pointer;
 	transition:
@@ -3187,6 +3349,76 @@
 	cursor: default;
 }
 
+.ms-ai-ghost-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	min-height: 32px;
+	padding: 0 12px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border);
+	background: var(--bg-overlay);
+	color: var(--fg-muted);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		border-color var(--duration-quick, 150ms) ease,
+		color var(--duration-quick, 150ms) ease;
+}
+
+.ms-ai-ghost-btn:hover {
+	border-color: var(--border-strong);
+	color: var(--fg);
+}
+
+.ms-ai-ghost-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.ms-ai-fallback-btn {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 7px;
+	min-height: 34px;
+	padding: 4px 12px 4px 6px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border-strong);
+	background: var(--bg-inset);
+	color: var(--fg);
+	font: inherit;
+	font-size: 12.5px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		border-color var(--duration-quick, 150ms) ease;
+}
+
+.ms-ai-fallback-btn:hover {
+	background: var(--bg-overlay);
+	border-color: color-mix(in oklab, var(--accent) 44%, var(--border-strong));
+}
+
+.ms-ai-fallback-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.ms-ai-fallback-badge {
+	padding: 2px 7px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
+	color: var(--fg-muted);
+	font-size: 11px;
+	font-weight: 600;
+}
+
 .ms-ai-feedback {
 	margin: 0;
 	font-size: 12.5px;
@@ -3194,33 +3426,53 @@
 	color: var(--ok);
 }
 
-.ms-search-model-card {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	padding: 13px 15px;
-	border-radius: var(--radius-2xl);
+.ms-search-model-pill-row {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	align-self: flex-start;
+	gap: 8px;
+	max-width: 100%;
+	padding: 4px 6px 4px 12px;
+	border-radius: var(--radius-full);
 	border: 0.5px solid color-mix(in oklab, var(--fg) 10%, transparent);
 	background: var(--bg-raised);
 }
 
-.ms-search-model-row {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-}
-
 .ms-search-model-label {
-	font-size: 13px;
+	font-size: 12px;
 	font-weight: 600;
-	color: var(--fg);
+	color: var(--fg-muted);
+	white-space: nowrap;
 }
 
 .ms-search-model-select {
-	min-width: 190px;
+	min-width: 160px;
 	max-width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ms-ai-spinner {
+		animation: none !important;
+	}
+
+	.ms-search-send-btn,
+	.ms-search-clear-btn,
+	.ms-ai-ghost-btn,
+	.ms-ai-fallback-btn {
+		transition: none;
+	}
+}
+
+:root.gui-motion-off .ms-ai-spinner {
+	animation: none !important;
+}
+
+:root.gui-motion-off .ms-search-send-btn,
+:root.gui-motion-off .ms-search-clear-btn,
+:root.gui-motion-off .ms-ai-ghost-btn,
+:root.gui-motion-off .ms-ai-fallback-btn {
+	transition: none;
 }
 
 /* Mobile bundle omits desktop gui-taskcenter.css, so GuiSelect needs trigger and

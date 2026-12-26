@@ -127,7 +127,7 @@ html:root body {
  */
 :root[data-platform="win32"]:not([data-transparent-window]) body,
 :root[data-platform="linux"]:not([data-transparent-window]) body {
-	background: var(--bg);
+	background: var(--theme-sidebar-bg, var(--bg));
 }
 
 /* ── Selection scope (dsh parity) ─────────────────────────────────────

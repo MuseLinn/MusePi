@@ -55,12 +55,20 @@ import {
 	SEARCH_AGENT_MODEL_PRESETS,
 	SETTINGS_QUICK_SUGGESTIONS,
 	SearchAgentModelPreset,
+	SettingsActionableMeta,
+	SettingsAgentProposal,
+	SettingsAgentResponse,
 	SettingsCategoryId,
+	SettingsProposalOptionMeta,
 	SettingsQuickSuggestion,
 	SettingsSearchEntry,
 	formatSearchAgentModelLabel,
+	formatSettingOptionLabel,
+	formatSettingTitle,
+	getActionableSettingMeta,
 	matchLocalSettingIntent,
 	normalizeSearchAgentModel,
+	parseSettingsAgentResponse,
 	searchSettingsCatalog,
 	settingsEntriesForCategory,
 } from '../common/settings-search';
@@ -231,6 +239,9 @@ export struct MuseSettings {
 	@Event onConnectLocalLinux: (wsUrl: string, port: number) => void = () => {};
 	@Event onReplayOnboarding: () => void = () => {};
 	@Event onAskSettingsAgent: (prompt: string, model: string) => void = () => {};
+	@Event onCancelSettingsAgent: () => void = () => {};
+	@Param aiResultJson: string = '';
+	@Param aiResultSeq: number = 0;
 	@Param sessionCount: number = 0;
 	@Param currentHostLabel: string = '';
 	@Param savedHostsJson: string = '[]';
@@ -335,6 +346,18 @@ export struct MuseSettings {
 	@Local searchModelPickerOpen: boolean = false;
 	@Local searchModelDraft: string = '';
 
+	/** Explicit Agent-First lifecycle state: idle | thinking | proposal | answer | navigate | offline | error. */
+	@Local aiState: string = 'idle';
+	@Local aiSubmittedQuery: string = '';
+	@Local aiReply: string = '';
+	@Local aiModelUsed: string = '';
+	@Local aiErrorCode: string = '';
+	@Local aiNavSection: string = '';
+	@Local aiProposals: SettingsAgentProposal[] = [];
+	@Local aiDraftValues: Record<string, string> = {};
+	@Local aiApplied: boolean = false;
+	@Local aiFallbackAvailable: boolean = false;
+
 	/** Smooth theme & accent cross-fade transition veil state. */
 	@Local themeFadeOpacity: number = 0;
 	@Local themeFadeColor: ResourceColor = '#FF0E0F12';
@@ -432,6 +455,33 @@ export struct MuseSettings {
 	onThemeDarkPropChanged(): void {
 		if (this.open) {
 			this.triggerColorTransitionVeil(this.themeDark);
+		}
+	}
+
+	@Monitor('aiResultSeq')
+	onAiResultSeqChanged(): void {
+		if (this.aiResultSeq <= 0 || this.aiState !== 'thinking') {
+			return;
+		}
+		const parsed: SettingsAgentResponse = parseSettingsAgentResponse(this.aiResultJson, this.searchAgentModel);
+		this.aiModelUsed = parsed.model;
+		this.aiReply = parsed.reply;
+		this.aiErrorCode = parsed.errorCode;
+		this.aiNavSection = parsed.section;
+		this.aiProposals = parsed.proposals;
+		this.aiApplied = false;
+		const nextDraft: Record<string, string> = {};
+		for (const item of parsed.proposals) {
+			nextDraft[item.key] = item.value;
+		}
+		this.aiDraftValues = nextDraft;
+		this.aiFallbackAvailable = (parsed.kind === 'offline' || parsed.kind === 'error')
+			&& matchLocalSettingIntent(this.aiSubmittedQuery) !== null;
+		this.aiState = parsed.kind;
+		if (parsed.kind === 'proposal' || parsed.kind === 'answer' || parsed.kind === 'navigate') {
+			triggerHaptic('success');
+		} else {
+			triggerHaptic('warning');
 		}
 	}
 
@@ -5931,7 +5981,197 @@ export struct MuseSettings {
 			return;
 		}
 		triggerHaptic('confirm');
+		this.aiSubmittedQuery = trimmed;
+		this.aiModelUsed = this.searchAgentModel;
+		this.aiReply = '';
+		this.aiErrorCode = '';
+		this.aiNavSection = '';
+		this.aiProposals = [];
+		this.aiDraftValues = {};
+		this.aiApplied = false;
+		this.aiFallbackAvailable = false;
+		this.aiState = 'thinking';
 		this.onAskSettingsAgent(trimmed, this.searchAgentModel);
+	}
+
+	private cancelSettingsAgentQuery(): void {
+		triggerHaptic('tap');
+		this.onCancelSettingsAgent();
+		this.aiState = 'idle';
+		this.aiErrorCode = '';
+	}
+
+	private dismissAiResponseCard(): void {
+		triggerHaptic('tap');
+		this.aiState = 'idle';
+		this.aiReply = '';
+		this.aiProposals = [];
+		this.aiDraftValues = {};
+		this.aiNavSection = '';
+		this.aiErrorCode = '';
+		this.aiApplied = false;
+		this.aiFallbackAvailable = false;
+	}
+
+	private currentSettingRawValue(key: string): string {
+		switch (key) {
+			case 'theme':
+				return this.theme;
+			case 'accent':
+				return this.accent;
+			case 'locale':
+				return this.locale;
+			case 'fontScale':
+				return this.fontScale;
+			case 'requireAuth':
+				return this.requireAuth ? '1' : '0';
+			case 'notifyDnd':
+				return this.notifyDnd ? '1' : '0';
+			default:
+				return '';
+		}
+	}
+
+	private currentSettingSubtitle(key: string): string {
+		const isZh = this.locale.startsWith('zh');
+		const label = formatSettingOptionLabel(key, this.currentSettingRawValue(key), isZh);
+		try {
+			const res = this.getUIContext().getHostContext()?.resourceManager;
+			if (res) {
+				return res.getStringSync($r('app.string.settings_ai_current_prefix').id, label);
+			}
+		} catch (_e) {
+			// fallback
+		}
+		return isZh ? `现在：${label}` : `Current: ${label}`;
+	}
+
+	private draftProposalValue(key: string, fallback: string): string {
+		const chosen = this.aiDraftValues[key];
+		return chosen !== undefined && chosen !== '' ? chosen : fallback;
+	}
+
+	private setDraftProposalValue(key: string, val: string): void {
+		triggerHaptic('tick');
+		const next: Record<string, string> = {};
+		const keys = Object.keys(this.aiDraftValues);
+		for (const k of keys) {
+			next[k] = this.aiDraftValues[k]!;
+		}
+		next[key] = val;
+		this.aiDraftValues = next;
+		this.aiApplied = false;
+	}
+
+	private proposalOptionsFor(key: string): SettingsProposalOptionMeta[] {
+		const meta: SettingsActionableMeta | null = getActionableSettingMeta(key);
+		return meta !== null ? meta.options : [];
+	}
+
+	private applySinglePrefChange(key: string, val: string): void {
+		if (key === 'theme') {
+			const toDark = val === 'dark' || (val === 'system' && this.themeDark);
+			this.triggerColorTransitionVeil(toDark);
+			this.animateColorChange((): void => {
+				this.theme = val;
+				this.commit('theme', val);
+			});
+		} else if (key === 'accent') {
+			const swatch = this.swatches().find((item: AccentSwatch): boolean => item.id === val);
+			this.triggerColorTransitionVeil(this.themeDark, swatch !== undefined ? swatch.hex : this.accentColor());
+			this.animateColorChange((): void => {
+				this.accent = val;
+				this.commit('accent', val);
+			});
+		} else if (key === 'locale') {
+			this.selectAppLocale(val);
+		} else if (key === 'fontScale') {
+			if (this.fontFollowSystem) {
+				this.fontFollowSystem = false;
+				this.commit('fontFollowSystem', '0');
+			}
+			this.fontScale = val;
+			this.commit('fontScale', val);
+		} else if (key === 'requireAuth') {
+			this.setRequireAuth(val === '1');
+		} else if (key === 'notifyDnd') {
+			this.setDnd(val === '1');
+		} else {
+			this.commit(key, val);
+		}
+	}
+
+	private applyAiProposals(): void {
+		if (this.aiProposals.length === 0) {
+			return;
+		}
+		triggerHaptic('confirm');
+		const isZh = this.locale.startsWith('zh');
+		const summaries: string[] = [];
+		for (const proposal of this.aiProposals) {
+			const chosen = this.draftProposalValue(proposal.key, proposal.value);
+			this.applySinglePrefChange(proposal.key, chosen);
+			summaries.push(`${formatSettingTitle(proposal.key, isZh)} → ${formatSettingOptionLabel(proposal.key, chosen, isZh)}`);
+		}
+		this.aiApplied = true;
+		try {
+			const res = this.getUIContext().getHostContext()?.resourceManager;
+			const summaryText = summaries.join(' · ');
+			const msg = res
+				? res.getStringSync($r('app.string.settings_ai_applied_toast').id, summaryText)
+				: summaryText;
+			this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 });
+		} catch (_e) {
+			// ignore toast error
+		}
+	}
+
+	private aiModelBadgeText(): string {
+		const target = this.aiModelUsed !== '' ? this.aiModelUsed : this.searchAgentModel;
+		return formatSearchAgentModelLabel(target, this.locale.startsWith('zh'));
+	}
+
+	private aiHeaderText(prefixRes: Resource, fallbackZh: string, fallbackEn: string): string {
+		const modelLabel = this.aiModelBadgeText();
+		let prefix = this.locale.startsWith('zh') ? fallbackZh : fallbackEn;
+		try {
+			const res = this.getUIContext().getHostContext()?.resourceManager;
+			if (res) {
+				prefix = res.getStringSync(prefixRes.id);
+			}
+		} catch (_e) {
+			// keep fallback
+		}
+		return `${prefix} · ${modelLabel}`;
+	}
+
+	private aiThinkingText(): string {
+		const modelLabel = this.aiModelBadgeText();
+		let suffix = this.locale.startsWith('zh') ? '正在理解你的需求…' : 'Understanding your request…';
+		try {
+			const res = this.getUIContext().getHostContext()?.resourceManager;
+			if (res) {
+				suffix = res.getStringSync($r('app.string.settings_ai_thinking_suffix').id);
+			}
+		} catch (_e) {
+			// keep fallback
+		}
+		return `${modelLabel} · ${suffix}`;
+	}
+
+	private aiErrorDescResource(): Resource {
+		if (this.aiErrorCode === 'timeout') {
+			return $r('app.string.settings_ai_error_timeout');
+		}
+		return $r('app.string.settings_ai_error_generic');
+	}
+
+	private offlineFallbackIntent(): LocalSettingIntent | null {
+		return matchLocalSettingIntent(this.aiSubmittedQuery);
+	}
+
+	private canSendToAi(): boolean {
+		return this.settingsQuery.trim() !== '' && this.aiState !== 'thinking';
 	}
 
 	private navEntryLabel(id: string): Resource {
@@ -5994,36 +6234,52 @@ export struct MuseSettings {
 
 	@Builder
 	settingsSearchBar() {
-		Search({
-			value: this.settingsQuery,
-			placeholder: $r('app.string.settings_search_placeholder'),
-		})
-			.width('100%')
-			.height(44)
-			.textFont({ size: this.fs(14) })
-			.placeholderFont({ size: this.fs(13.5) })
-			.placeholderColor(this.textSecondary())
-			.fontColor(this.textPrimary())
-			.backgroundColor(this.cardBg())
-			.border({ width: 0.75, color: this.settingsQuery.trim() !== '' ? this.accentColor() : this.hairline() })
-			.borderRadius(22)
-			.onChange((val: string): void => {
-				this.settingsQuery = val;
+		Row({ space: 8 }) {
+			Search({
+				value: this.settingsQuery,
+				placeholder: $r('app.string.settings_search_placeholder'),
 			})
-			.onSubmit((val: string): void => {
-				this.settingsQuery = val;
-				const localIntent = matchLocalSettingIntent(val);
-				if (localIntent !== null) {
-					this.executeLocalSettingIntent(localIntent);
-					return;
-				}
-				const matches = searchSettingsCatalog(val);
-				if (matches.length === 1) {
-					this.goTo(matches[0]!.id);
-				} else if (val.trim() !== '') {
-					this.submitSettingsQueryToAgent();
-				}
+				.layoutWeight(1)
+				.height(44)
+				.textFont({ size: this.fs(14) })
+				.placeholderFont({ size: this.fs(13.5) })
+				.placeholderColor(this.textSecondary())
+				.fontColor(this.textPrimary())
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.75, color: this.settingsQuery.trim() !== '' ? this.accentColor() : this.hairline() })
+				.borderRadius(22)
+				.onChange((val: string): void => {
+					this.settingsQuery = val;
+					if (val.trim() === '' && this.aiState !== 'thinking') {
+						this.aiState = 'idle';
+					}
+				})
+				.onSubmit((val: string): void => {
+					this.settingsQuery = val;
+					if (val.trim() !== '') {
+						this.submitSettingsQueryToAgent();
+					}
+				})
+
+			Button({ type: ButtonType.Circle }) {
+				SymbolGlyph($r('sys.symbol.arrow_up'))
+					.fontSize(this.fs(17))
+					.fontWeight(FontWeight.Bold)
+					.fontColor([this.canSendToAi() ? this.inkOn(this.accentColor()) : this.textSecondary()])
+			}
+			.width(42)
+			.height(42)
+			.backgroundColor(this.canSendToAi() ? this.accentColor() : this.chipBg())
+			.border({ width: 0.5, color: this.canSendToAi() ? this.accentColor() : this.hairline() })
+			.enabled(this.canSendToAi())
+			.accessibilityText($r('app.string.settings_search_send_ai_a11y'))
+			.hoverEffect(HoverEffect.Highlight)
+			.onClick((): void => {
+				this.submitSettingsQueryToAgent();
 			})
+		}
+		.width('100%')
+		.alignItems(VerticalAlign.Center)
 	}
 
 	private suggestionSymbol(iconKey: string): Resource {
@@ -6111,17 +6367,29 @@ export struct MuseSettings {
 					// Interactive AI Settings Assistant card + quick command chips
 					this.aiSettingsAssistantCard()
 				} else {
-					// Live AI Assistant execution / forwarding card
-					this.aiSettingsAssistantCard()
+					// Explicit Agent-First response card (shown only after explicit AI submit)
+					if (this.aiState !== 'idle') {
+						this.aiSettingsAssistantCard()
+					}
 
-					// Filtered setting section matches
+					// Clearly labeled local deterministic matches
 					Column({ space: 8 }) {
-						Text($r('app.string.settings_search_matches'))
-							.fontSize(this.fs(13))
-							.fontWeight(FontWeight.Bold)
-							.fontColor(this.textSecondary())
-							.width('100%')
-							.padding({ left: 4 })
+						Row({ space: 6 }) {
+							Text($r('app.string.settings_search_local_matches'))
+								.fontSize(this.fs(13))
+								.fontWeight(FontWeight.Bold)
+								.fontColor(this.textSecondary())
+							Text(`${this.filteredSearchEntries().length}`)
+								.fontSize(this.fs(11))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textSecondary())
+								.padding({ left: 6, right: 6, top: 1, bottom: 1 })
+								.borderRadius(999)
+								.backgroundColor(this.chipBg())
+						}
+						.width('100%')
+						.padding({ left: 4 })
+						.alignItems(VerticalAlign.Center)
 
 						if (this.filteredSearchEntries().length === 0) {
 							Text($r('app.string.settings_search_empty'))
@@ -6172,6 +6440,327 @@ export struct MuseSettings {
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 24 }))
 			.animation({ duration: 220, curve: Curve.FastOutSlowIn }))
+	}
+
+	@Builder
+	aiThinkingStateView() {
+		Row({ space: 10 }) {
+			LoadingProgress()
+				.width(20)
+				.height(20)
+				.color(this.accentColor())
+			Text(this.aiThinkingText())
+				.fontSize(this.fs(13))
+				.fontWeight(FontWeight.Medium)
+				.fontColor(this.textPrimary())
+				.layoutWeight(1)
+				.maxLines(2)
+			Button({ type: ButtonType.Normal }) {
+				Text($r('app.string.settings_ai_cancel'))
+					.fontSize(this.fs(12))
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.textSecondary())
+			}
+			.height(30)
+			.padding({ left: 10, right: 10 })
+			.borderRadius(15)
+			.backgroundColor(this.chipBg())
+			.onClick((): void => {
+				this.cancelSettingsAgentQuery();
+			})
+		}
+		.width('100%')
+		.padding(12)
+		.borderRadius(14)
+		.backgroundColor(this.tint(this.themeDark ? 0.14 : 0.08))
+		.alignItems(VerticalAlign.Center)
+	}
+
+	@Builder
+	aiProposalStateView() {
+		Column({ space: 10 }) {
+			Row({ space: 8 }) {
+				Text(this.aiHeaderText($r('app.string.settings_ai_proposal_badge'), 'AI 建议', 'AI Suggestion'))
+					.fontSize(this.fs(12))
+					.fontWeight(FontWeight.Bold)
+					.fontColor(this.accentColor())
+					.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+					.borderRadius(999)
+					.backgroundColor(this.tint(this.themeDark ? 0.22 : 0.14))
+				Blank()
+				Button({ type: ButtonType.Circle }) {
+					SymbolGlyph($r('sys.symbol.xmark'))
+						.fontSize(this.fs(12))
+						.fontColor([this.textSecondary()])
+				}
+				.width(26)
+				.height(26)
+				.backgroundColor(this.chipBg())
+				.onClick((): void => {
+					this.dismissAiResponseCard();
+				})
+			}
+			.width('100%')
+			.alignItems(VerticalAlign.Center)
+
+			if (this.aiReply !== '') {
+				Text(this.aiReply)
+					.fontSize(this.fs(12.5))
+					.lineHeight(18)
+					.fontColor(this.textPrimary())
+					.width('100%')
+			}
+
+			ForEach(this.aiProposals, (prop: SettingsAgentProposal) => {
+				Column({ space: 8 }) {
+					Row({ space: 8 }) {
+						Text(formatSettingTitle(prop.key, this.locale.startsWith('zh')))
+							.fontSize(this.fs(13.5))
+							.fontWeight(FontWeight.Bold)
+							.fontColor(this.textPrimary())
+						Text(this.currentSettingSubtitle(prop.key))
+							.fontSize(this.fs(11.5))
+							.fontColor(this.textSecondary())
+							.layoutWeight(1)
+							.maxLines(1)
+							.textOverflow({ overflow: TextOverflow.Ellipsis })
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					if (prop.reason !== '') {
+						Text(prop.reason)
+							.fontSize(this.fs(11.5))
+							.fontColor(this.textSecondary())
+							.width('100%')
+					}
+
+					Flex({ wrap: FlexWrap.Wrap }) {
+						ForEach(
+							this.proposalOptionsFor(prop.key),
+							(opt: SettingsProposalOptionMeta) => {
+								Text(this.locale.startsWith('zh') ? opt.labelZh : opt.labelEn)
+									.fontSize(this.fs(12))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.draftProposalValue(prop.key, prop.value) === opt.value
+										? this.inkOn(this.accentColor()) : this.textPrimary())
+									.padding({ left: 12, right: 12, top: 6, bottom: 6 })
+									.margin({ right: 6, bottom: 6 })
+									.borderRadius(999)
+									.backgroundColor(this.draftProposalValue(prop.key, prop.value) === opt.value
+										? this.accentColor() : this.chipBg())
+									.hoverEffect(HoverEffect.Highlight)
+									.onClick((): void => {
+										this.setDraftProposalValue(prop.key, opt.value);
+									})
+							},
+							(opt: SettingsProposalOptionMeta): string => `prop_opt_${prop.key}_${opt.value}`,
+						)
+					}
+					.width('100%')
+				}
+				.width('100%')
+				.padding(10)
+				.borderRadius(14)
+				.backgroundColor(this.subtlePanelBg())
+			}, (prop: SettingsAgentProposal): string => `ai_prop_${prop.key}`)
+
+			Button({ type: ButtonType.Normal }) {
+				Row({ space: 6 }) {
+					SymbolGlyph(this.aiApplied ? $r('sys.symbol.checkmark_circle_fill') : $r('sys.symbol.checkmark'))
+						.fontSize(this.fs(14))
+						.fontColor([this.aiApplied ? '#10B981' : this.inkOn(this.accentColor())])
+					Text(this.aiApplied ? $r('app.string.settings_ai_applied_badge') : $r('app.string.settings_ai_apply_btn'))
+						.fontSize(this.fs(13.5))
+						.fontWeight(FontWeight.Bold)
+						.fontColor(this.aiApplied ? '#10B981' : this.inkOn(this.accentColor()))
+				}
+				.alignItems(VerticalAlign.Center)
+			}
+			.width('100%')
+			.height(38)
+			.borderRadius(19)
+			.backgroundColor(this.aiApplied ? this.tintColor('#10B981', this.themeDark ? 0.22 : 0.14) : this.accentColor())
+			.hoverEffect(HoverEffect.Highlight)
+			.onClick((): void => {
+				this.applyAiProposals();
+			})
+		}
+		.width('100%')
+	}
+
+	@Builder
+	aiAnswerStateView() {
+		Column({ space: 8 }) {
+			Row({ space: 8 }) {
+				Text(this.aiHeaderText(
+					this.aiState === 'navigate' ? $r('app.string.settings_ai_navigate_badge') : $r('app.string.settings_ai_reply_badge'),
+					this.aiState === 'navigate' ? 'AI 导航' : 'AI 回复',
+					this.aiState === 'navigate' ? 'AI Navigation' : 'AI Reply',
+				))
+					.fontSize(this.fs(12))
+					.fontWeight(FontWeight.Bold)
+					.fontColor(this.accentColor())
+					.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+					.borderRadius(999)
+					.backgroundColor(this.tint(this.themeDark ? 0.22 : 0.14))
+				Blank()
+				Button({ type: ButtonType.Circle }) {
+					SymbolGlyph($r('sys.symbol.xmark'))
+						.fontSize(this.fs(12))
+						.fontColor([this.textSecondary()])
+				}
+				.width(26)
+				.height(26)
+				.backgroundColor(this.chipBg())
+				.onClick((): void => {
+					this.dismissAiResponseCard();
+				})
+			}
+			.width('100%')
+			.alignItems(VerticalAlign.Center)
+
+			if (this.aiReply !== '') {
+				Text(this.aiReply)
+					.fontSize(this.fs(13))
+					.lineHeight(19)
+					.fontColor(this.textPrimary())
+					.width('100%')
+			}
+
+			if (this.aiNavSection !== '') {
+				Button({ type: ButtonType.Normal }) {
+					Row({ space: 6 }) {
+						Text($r('app.string.settings_ai_open_section'))
+							.fontSize(this.fs(12.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.inkOn(this.accentColor()))
+						Text(this.navEntryLabel(this.aiNavSection))
+							.fontSize(this.fs(12.5))
+							.fontWeight(FontWeight.Bold)
+							.fontColor(this.inkOn(this.accentColor()))
+						SymbolGlyph($r('sys.symbol.chevron_right'))
+							.fontSize(this.fs(12))
+							.fontColor([this.inkOn(this.accentColor())])
+					}
+					.alignItems(VerticalAlign.Center)
+				}
+				.width('100%')
+				.height(36)
+				.borderRadius(18)
+				.backgroundColor(this.accentColor())
+				.onClick((): void => {
+					this.goTo(this.aiNavSection);
+				})
+			}
+		}
+		.width('100%')
+	}
+
+	@Builder
+	aiOfflineOrErrorStateView() {
+		Column({ space: 10 }) {
+			Row({ space: 8 }) {
+				Row() {
+					SymbolGlyph(this.aiState === 'offline' ? $r('sys.symbol.wifi_router_fill') : $r('sys.symbol.info_circle_fill'))
+						.fontSize(this.fs(14))
+						.fontColor([this.aiState === 'offline' ? '#F59E0B' : this.dangerColor()])
+				}
+				.width(26)
+				.height(26)
+				.borderRadius(8)
+				.backgroundColor(this.tintColor(this.aiState === 'offline' ? '#F59E0B' : '#EF4444', this.themeDark ? 0.22 : 0.14))
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+
+				Text(this.aiState === 'offline'
+					? $r('app.string.settings_ai_offline_title')
+					: $r('app.string.settings_ai_error_title'))
+					.fontSize(this.fs(13.5))
+					.fontWeight(FontWeight.Bold)
+					.fontColor(this.textPrimary())
+					.layoutWeight(1)
+
+				Button({ type: ButtonType.Normal }) {
+					Row({ space: 4 }) {
+						SymbolGlyph($r('sys.symbol.arrow_clockwise'))
+							.fontSize(this.fs(12))
+							.fontColor([this.textPrimary()])
+						Text($r('app.string.settings_ai_retry'))
+							.fontSize(this.fs(12))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.textPrimary())
+					}
+					.alignItems(VerticalAlign.Center)
+				}
+				.height(30)
+				.padding({ left: 10, right: 10 })
+				.borderRadius(15)
+				.backgroundColor(this.chipBg())
+				.onClick((): void => {
+					this.settingsQuery = this.aiSubmittedQuery !== '' ? this.aiSubmittedQuery : this.settingsQuery;
+					this.submitSettingsQueryToAgent();
+				})
+			}
+			.width('100%')
+			.alignItems(VerticalAlign.Center)
+
+			Text(this.aiState === 'offline'
+				? $r('app.string.settings_ai_offline_desc')
+				: this.aiErrorDescResource())
+				.fontSize(this.fs(12))
+				.lineHeight(18)
+				.fontColor(this.textSecondary())
+				.width('100%')
+
+			if (this.aiFallbackAvailable && this.offlineFallbackIntent() !== null) {
+				Row({ space: 10 }) {
+					Column({ space: 3 }) {
+						Text($r('app.string.settings_ai_local_fallback_badge'))
+							.fontSize(this.fs(10.5))
+							.fontWeight(FontWeight.Bold)
+							.fontColor(this.textSecondary())
+							.padding({ left: 6, right: 6, top: 2, bottom: 2 })
+							.borderRadius(999)
+							.backgroundColor(this.chipBg())
+						Text(this.locale.startsWith('zh')
+							? this.offlineFallbackIntent()!.titleZh
+							: this.offlineFallbackIntent()!.titleEn)
+							.fontSize(this.fs(13))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.textPrimary())
+							.maxLines(1)
+					}
+					.alignItems(HorizontalAlign.Start)
+					.layoutWeight(1)
+
+					Button({ type: ButtonType.Normal }) {
+						Text($r('app.string.settings_ai_local_fallback_btn'))
+							.fontSize(this.fs(12))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.textPrimary())
+					}
+					.height(32)
+					.padding({ left: 12, right: 12 })
+					.borderRadius(16)
+					.backgroundColor(this.chipBg())
+					.border({ width: 0.5, color: this.hairline() })
+					.onClick((): void => {
+						const fallback = this.offlineFallbackIntent();
+						if (fallback !== null) {
+							this.executeLocalSettingIntent(fallback);
+						}
+					})
+				}
+				.width('100%')
+				.padding(10)
+				.borderRadius(14)
+				.backgroundColor(this.subtlePanelBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.alignItems(VerticalAlign.Center)
+			}
+		}
+		.width('100%')
 	}
 
 	@Builder
@@ -6284,58 +6873,23 @@ export struct MuseSettings {
 				.backgroundColor(this.subtlePanelBg())
 			}
 
-			if (this.activeLocalSettingIntent() !== null) {
-				Row({ space: 10 }) {
-					Column({ space: 2 }) {
-						Text(this.locale.startsWith('zh')
-							? this.activeLocalSettingIntent()!.titleZh
-							: this.activeLocalSettingIntent()!.titleEn)
-							.fontSize(this.fs(13.5))
-							.fontWeight(FontWeight.Bold)
-							.fontColor(this.textPrimary())
-							.maxLines(1)
-						Text(this.locale.startsWith('zh')
-							? this.activeLocalSettingIntent()!.summaryZh
-							: this.activeLocalSettingIntent()!.summaryEn)
-							.fontSize(this.fs(11.5))
-							.fontColor(this.textSecondary())
-							.maxLines(2)
-					}
-					.alignItems(HorizontalAlign.Start)
-					.layoutWeight(1)
-
-					Button({ type: ButtonType.Normal }) {
-						Text($r('app.string.settings_ai_apply_now'))
-							.fontSize(this.fs(12))
-							.fontWeight(FontWeight.Medium)
-							.fontColor(this.inkOn(this.accentColor()))
-					}
-					.height(34)
-					.padding({ left: 12, right: 12 })
-					.borderRadius(17)
-					.backgroundColor(this.accentColor())
-					.onClick(() => {
-						const intent = this.activeLocalSettingIntent();
-						if (intent !== null) {
-							this.executeLocalSettingIntent(intent);
-						}
-					})
-				}
-				.width('100%')
-				.padding(10)
-				.borderRadius(14)
-				.backgroundColor(this.tint(this.themeDark ? 0.16 : 0.10))
-				.border({ width: 0.75, color: this.tint(0.38) })
-				.alignItems(VerticalAlign.Center)
+			if (this.aiState === 'thinking') {
+				this.aiThinkingStateView()
+			} else if (this.aiState === 'proposal') {
+				this.aiProposalStateView()
+			} else if (this.aiState === 'answer' || this.aiState === 'navigate') {
+				this.aiAnswerStateView()
+			} else if (this.aiState === 'offline' || this.aiState === 'error') {
+				this.aiOfflineOrErrorStateView()
 			} else {
-				Text($r('app.string.settings_ai_subtitle'))
+				Text($r('app.string.settings_ai_empty_hint'))
 					.fontSize(this.fs(11.5))
 					.lineHeight(17)
 					.fontColor(this.textSecondary())
 					.width('100%')
 			}
 
-			if (this.settingsQuery.trim() === '') {
+			if (this.settingsQuery.trim() === '' && this.aiState === 'idle') {
 				Flex({ wrap: FlexWrap.Wrap }) {
 					ForEach(this.quickPromptChips(), (chip: string) => {
 						Text(chip)
@@ -6355,33 +6909,12 @@ export struct MuseSettings {
 				}
 				.width('100%')
 			}
-
-			if (this.settingsQuery.trim() !== '') {
-				Button({ type: ButtonType.Normal }) {
-					Row({ space: 6 }) {
-						SymbolGlyph($r('sys.symbol.wand_and_stars'))
-							.fontSize(this.fs(13))
-							.fontColor([this.activeLocalSettingIntent() === null ? this.inkOn(this.accentColor()) : this.textPrimary()])
-						Text($r('app.string.settings_ai_ask_agent'))
-							.fontSize(this.fs(12.5))
-							.fontWeight(FontWeight.Medium)
-							.fontColor(this.activeLocalSettingIntent() === null ? this.inkOn(this.accentColor()) : this.textPrimary())
-					}
-					.alignItems(VerticalAlign.Center)
-				}
-				.width('100%')
-				.height(36)
-				.borderRadius(12)
-				.backgroundColor(this.activeLocalSettingIntent() === null ? this.accentColor() : this.chipBg())
-				.hoverEffect(HoverEffect.Highlight)
-				.onClick(() => this.submitSettingsQueryToAgent())
-			}
 		}
 		.width('100%')
 		.padding(12)
 		.borderRadius(18)
 		.backgroundColor(this.cardBg())
-		.border({ width: 0.75, color: this.tint(0.36) })
+		.border({ width: 0.75, color: this.aiState === 'offline' || this.aiState === 'error' ? this.hairline() : this.tint(0.36) })
 		.animation({ duration: 260, curve: Curve.EaseInOut })
 	}
 
@@ -6637,7 +7170,7 @@ export struct MuseSettings {
 			Column({ space: 18 }) {
 				this.settingsSearchBar()
 
-				if (this.settingsQuery.trim() !== '') {
+				if (this.settingsQuery.trim() !== '' && this.aiState !== 'idle') {
 					this.aiSettingsAssistantCard()
 				}
 

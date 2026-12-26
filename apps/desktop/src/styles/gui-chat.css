@@ -521,7 +521,7 @@
 	 * at equal specificity and would otherwise win. `background:` shorthand is
 	 * unsafe here (var() in the shorthand parses as an image), so set the
 	 * colour longhand — the same reason the maximized rule does. */
-	background-color: var(--color-surface) !important;
+	background-color: var(--theme-sidebar-bg, var(--bg)) !important;
 	min-width: 0;
 	box-sizing: border-box;
 }
@@ -4057,7 +4057,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 .gui-split-pane-card {
 	border-radius: var(--radius-2xl);
 	border: 1px solid var(--glass-hairline, var(--border));
-	background-color: var(--glass-card-bg, var(--color-surface));
+	background-color: var(--bg);
 	box-shadow:
 		inset 0 1px 0 var(--glass-rim-hi, transparent),
 		inset 0 -1px 0 var(--glass-rim-lo, transparent),
@@ -4232,9 +4232,19 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	margin: var(--gui-shell-inset-top) var(--gui-card-gutter) var(--gui-shell-inset-bottom) var(--gui-shell-rail-gap);
 	border-radius: var(--radius-2xl);
 	border: 1px solid var(--glass-hairline, var(--border));
-	background-color: var(--glass-card-bg, var(--color-surface));
+	background-color: var(--bg);
 	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent), inset 0 -1px 0 var(--glass-rim-lo, transparent), var(--glass-card-shadow, var(--gui-card-shadow));
 	overflow: hidden;
+}
+.gui-shell .gui-rail,
+.gui-shell .gui-right-rail,
+.gui-shell .gui-side-keeper > .gui-pane-side,
+.gui-shell [data-contributed-panel] > .gui-pane-side,
+.gui-shell .gui-settings-nav-col {
+	background-color: var(--theme-sidebar-bg, var(--bg));
+}
+:root:not([data-platform="darwin"]):not([data-transparent-window]) .gui-header:not(.gui-header--split) {
+	background-color: var(--theme-sidebar-bg, var(--bg));
 }
 .gui-main:has(.gui-pane-side--collapsed) .gui-workbench-frame,
 .gui-main:has(.gui-side-keeper--peek) .gui-workbench-frame { margin-left: 0; }
@@ -4243,7 +4253,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 .gui-workbench-right-dock { margin: 0; gap: 0; }
 .gui-workbench-frame .gui-chat-surface { margin: 0 !important; }
 .gui-workbench-frame .gui-chat-column,
-.gui-workbench-frame .gui-welcome-card { margin: 0 !important; border-radius: 0; box-shadow: none; }
+.gui-workbench-frame .gui-welcome-card { margin: 0 !important; border-radius: 0; box-shadow: none; background-color: var(--bg); }
 .gui-workbench-frame .gui-pane-right--inner:not(.gui-pane-right--maximized),
 .gui-workbench-frame .gui-right-rail { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 .gui-workbench-frame .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) {
@@ -4252,7 +4262,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 .gui-workbench-frame .gui-right-rail {
 	border-left: 1px solid var(--glass-hairline, var(--border));
-	background-color: color-mix(in oklab, var(--glass-card-bg, var(--color-surface)) 96%, var(--color-text) 4%);
+	background-color: var(--theme-sidebar-bg, var(--bg));
 }
 /* ── AGY Bottom-Anchored Empty Home & Knowledge Layout ── */
 .gui-welcome:not([data-focused]) { justify-content: flex-start; padding-top: clamp(20px, 6vh, 52px); padding-bottom: clamp(16px, 3vh, 28px); }
@@ -4282,7 +4292,7 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	margin-top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	border-radius: var(--radius-2xl);
 	border: 1px solid var(--glass-hairline, var(--border));
-	background-color: var(--glass-card-bg, var(--color-surface));
+	background-color: var(--theme-sidebar-bg, var(--bg));
 	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent), inset 0 -1px 0 var(--glass-rim-lo, transparent), var(--glass-card-shadow, var(--gui-card-shadow));
 	overflow: hidden;
 }
@@ -4298,6 +4308,7 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 .gui-split-leaf .gui-chat-surface {
 	margin: 0 !important;
 	border-top: none;
+	background-color: var(--bg);
 }
 
 .gui-split-leaf .gui-drag-strip {
@@ -13810,30 +13821,9 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	width: 100%;
 }
 
-@container gui-wallpaper-chat (max-width: 1080px) {
-	.gui-theme-wallpaper-img--chat {
-		--gui-wallpaper-scale-opacity: 0.78;
-	}
-	.gui-theme-wallpaper-column {
-		width: min(100%, calc(820px + 3rem));
-	}
-}
-
 @container gui-wallpaper-chat (max-width: 860px) {
-	.gui-theme-wallpaper-img--chat {
-		--gui-wallpaper-scale-opacity: 0.52;
-	}
 	.gui-theme-wallpaper-column {
 		width: 100%;
-	}
-	.gui-theme-wallpaper-veil {
-		background: color-mix(in oklab, var(--bg) max(var(--theme-wallpaper-veil, 0%), 24%), transparent);
-	}
-}
-
-@container gui-wallpaper-chat (max-width: 560px) {
-	.gui-theme-wallpaper-img--chat {
-		--gui-wallpaper-scale-opacity: 0.34;
 	}
 }
 

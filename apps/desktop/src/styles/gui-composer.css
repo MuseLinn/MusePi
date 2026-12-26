@@ -4937,7 +4937,7 @@ textarea.gui-input,
 .gui-ta-highlight--welcome {
 	font-size: 14px;
 	line-height: 1.625;
-	padding: 14px 4px;
+	padding: 8px 4px;
 }
 
 /* Welcome textarea: the same box metrics as the overlay variant above,
@@ -4957,7 +4957,7 @@ textarea.gui-input,
 	font-family: inherit;
 	font-size: 14px;
 	line-height: 1.625;
-	padding: 14px 4px;
+	padding: 8px 4px;
 	color: transparent;
 	caret-color: var(--color-text);
 }
@@ -4965,6 +4965,32 @@ textarea.gui-input,
 .gui-ta-welcome::placeholder {
 	color: var(--color-text-faint);
 	opacity: 1;
+}
+
+/* Compact resting height for the empty-home composer (~121px with chip row,
+ * 1-line editor, and footer) while keeping multi-line auto-grow and focus mode
+ * intact. `!important` overrides the 3-row inline min-height written by
+ * ComposerEditor.autosize(). */
+.gui-welcome:not([data-focused]) .gui-composer-shell-head {
+	padding: 2px 4px 4px;
+}
+
+.gui-welcome:not([data-focused]) .gui-composer-shell > .gui-composer-frame {
+	gap: 4px;
+	padding: 6px 10px 6px;
+}
+
+.gui-welcome:not([data-focused]) .musepi-composer-editor--welcome {
+	min-height: 0 !important;
+}
+
+.gui-welcome:not([data-focused]) .musepi-composer-editor--welcome .cm-content {
+	min-height: calc(1.625em + 16px);
+	padding: 8px 4px;
+}
+
+.gui-welcome:not([data-focused]) .musepi-composer-editor--welcome .musepi-composer-editor__placeholder {
+	padding: 8px 4px;
 }
 
 /* Token pills — slash command / shell bang / magic keyword. The MATERIAL

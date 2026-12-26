@@ -580,6 +580,8 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	 * (`@kit.UserAuthenticationKit`: Face / Fingerprint / PIN).
 	 */
 	authenticate: (title?: string) => Promise<boolean>;
+	/** Settings Agent async callback returning structured JSON back to MuseSettings. */
+	reportSettingsAgentResult: (json: string, requestId: string) => void;
 }
 
 @Entry
@@ -677,6 +679,12 @@ struct Index {
 	/** `{theme,brand,mono,ocean,jade}` → hex, pushed by the page so the accent
 	 *  swatches show the colour they will actually apply. */
 	@Local accentPalette: string = '{}';
+	/** Structured response JSON + monotonic sequence pushed from askSettingsAgent back to MuseSettings. */
+	@Local settingsAgentResultJson: string = '';
+	@Local settingsAgentResultSeq: number = 0;
+	private settingsAgentReqGen: number = 0;
+	private settingsAgentReqId: string = '';
+	private settingsAgentTimer: number = -1;
 	/** Full-screen overlays (QR scanner) hide the chrome; page pushes this. */
 	@Local tabBarVisible: boolean = true;
 	/**
@@ -1331,6 +1339,7 @@ struct Index {
 	}
 
 	aboutToDisappear(): void {
+		this.clearSettingsAgentTimer();
 		this.stopLanPulse();
 		void this.lanScanner.stop();
 		if (this.liveViewRunning || this.liveViewStarted) {
@@ -2150,34 +2159,128 @@ struct Index {
 		this.runPageJs(js, 'custom accent');
 	}
 
-	/** Forward a natural-language settings request to the connected MusePi Agent using the chosen helper model. */
+	private clearSettingsAgentTimer(): void {
+		if (this.settingsAgentTimer !== -1) {
+			clearTimeout(this.settingsAgentTimer);
+			this.settingsAgentTimer = -1;
+		}
+	}
+
+	private emitSettingsAgentResult(json: string): void {
+		this.clearSettingsAgentTimer();
+		this.settingsAgentResultJson = json;
+		this.settingsAgentResultSeq += 1;
+	}
+
+	private cancelSettingsAgent(): void {
+		this.settingsAgentReqGen += 1;
+		this.settingsAgentReqId = '';
+		this.clearSettingsAgentTimer();
+	}
+
+	private reportSettingsAgentResult(json: string, requestId: string): void {
+		if (requestId === '' || requestId !== this.settingsAgentReqId) {
+			return;
+		}
+		this.settingsAgentReqId = '';
+		this.emitSettingsAgentResult(json);
+	}
+
+	/** Route an explicit settings-search prompt to the connected daemon WebView bridge with real JSON/status callback. */
 	private askSettingsAgent(prompt: string, model: string): void {
 		const trimmed = prompt.trim();
 		if (trimmed === '') {
 			return;
 		}
 		const safeModel = model.trim() !== '' ? model.trim() : 'auto';
-		if (this.webReady && this.cLive) {
-			const js = `window.__musepiSettingsAgent ? window.__musepiSettingsAgent(${JSON.stringify(trimmed)}, ${JSON.stringify(safeModel)}) : (window.__musepiComposer && window.__musepiComposer(${JSON.stringify(JSON.stringify({ type: 'send', text: trimmed }))}))`;
-			this.runPageJs(js, 'settings agent');
-			try {
-				const res = this.getUIContext().getHostContext()?.resourceManager;
-				const msg = res
-					? res.getStringSync($r('app.string.settings_ai_forwarded_toast').id, safeModel)
-					: `Sent to MusePi Agent (${safeModel})`;
-				this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2200 });
-			} catch (_e) {
-				// ignore toast error
-			}
+		const reqGen = ++this.settingsAgentReqGen;
+		const reqId = `sa_${Date.now()}_${reqGen}`;
+		this.settingsAgentReqId = reqId;
+		this.clearSettingsAgentTimer();
+
+		if (!this.webReady || !this.cLive) {
+			this.settingsAgentReqId = '';
+			this.emitSettingsAgentResult(JSON.stringify({
+				kind: 'offline',
+				reply: '',
+				proposals: [],
+				section: '',
+				model: safeModel,
+				errorCode: 'offline',
+			}));
 			return;
 		}
+
+		this.settingsAgentTimer = setTimeout((): void => {
+			if (reqGen !== this.settingsAgentReqGen) {
+				return;
+			}
+			this.settingsAgentReqId = '';
+			this.emitSettingsAgentResult(JSON.stringify({
+				kind: 'error',
+				reply: '',
+				proposals: [],
+				section: '',
+				model: safeModel,
+				errorCode: 'timeout',
+			}));
+		}, 25000);
+
+		const promptLit = JSON.stringify(trimmed);
+		const modelLit = JSON.stringify(safeModel);
+		const reqIdLit = JSON.stringify(reqId);
+		const js = `(function(){try{if(typeof window.__musepiSettingsAgent!=='function'){return 'NO_BRIDGE';}var r=window.__musepiSettingsAgent(${promptLit},${modelLit},${reqIdLit});Promise.resolve(r).then(function(res){var out=typeof res==='string'?res:JSON.stringify(res);if(window.harmonyNative&&window.harmonyNative.reportSettingsAgentResult){window.harmonyNative.reportSettingsAgentResult(out,${reqIdLit});}}).catch(function(err){var msg=(err&&err.message)?String(err.message):String(err||'error');if(window.harmonyNative&&window.harmonyNative.reportSettingsAgentResult){window.harmonyNative.reportSettingsAgentResult(JSON.stringify({kind:'error',reply:msg,proposals:[],section:'',model:${modelLit},errorCode:'bridge_error'}),${reqIdLit});}});return 'PENDING';}catch(e){return JSON.stringify({kind:'error',reply:String(e&&e.message?e.message:e),proposals:[],section:'',model:${modelLit},errorCode:'js_exception'});}})()`;
 		try {
-			this.getUIContext().getPromptAction().showToast({
-				message: $r('app.string.settings_ai_offline_toast'),
-				duration: 2400,
-			});
+			this.controller.runJavaScript(js)
+				.then((raw: string): void => {
+					if (reqGen !== this.settingsAgentReqGen) {
+						return;
+					}
+					const cleaned = raw.trim();
+					if (cleaned === '"NO_BRIDGE"' || cleaned === 'NO_BRIDGE') {
+						this.settingsAgentReqId = '';
+						this.emitSettingsAgentResult(JSON.stringify({
+							kind: 'offline',
+							reply: '',
+							proposals: [],
+							section: '',
+							model: safeModel,
+							errorCode: 'bridge_unavailable',
+						}));
+						return;
+					}
+					if (cleaned !== '"PENDING"' && cleaned !== 'PENDING' && cleaned !== '' && cleaned !== 'null') {
+						this.settingsAgentReqId = '';
+						this.emitSettingsAgentResult(cleaned);
+					}
+				})
+				.catch((_e: BusinessError): void => {
+					if (reqGen !== this.settingsAgentReqGen) {
+						return;
+					}
+					this.settingsAgentReqId = '';
+					this.emitSettingsAgentResult(JSON.stringify({
+						kind: 'offline',
+						reply: '',
+						proposals: [],
+						section: '',
+						model: safeModel,
+						errorCode: 'offline',
+					}));
+				});
 		} catch (_e) {
-			// ignore toast error
+			if (reqGen !== this.settingsAgentReqGen) {
+				return;
+			}
+			this.settingsAgentReqId = '';
+			this.emitSettingsAgentResult(JSON.stringify({
+				kind: 'offline',
+				reply: '',
+				proposals: [],
+				section: '',
+				model: safeModel,
+				errorCode: 'offline',
+			}));
 		}
 	}
 
@@ -7005,6 +7108,7 @@ struct Index {
 			getCredential: (key: string): Promise<string | null> => getCredential(key),
 			deleteCredential: (key: string): Promise<boolean> => deleteCredential(key),
 			authenticate: (title?: string): Promise<boolean> => this.authenticateNative(title),
+			reportSettingsAgentResult: (json: string, requestId: string): void => this.reportSettingsAgentResult(json, requestId),
 		};
 	}
 
@@ -7127,7 +7231,7 @@ struct Index {
 							'openLinkSheet', 'closeConnectSheet', 'openSessionsSheet', 'setSessions', 'setConnectInfo', 'setHosts',
 							'setLiveView', 'notify', 'vibrate', 'haptic', 'setClipboard',
 							// Async credential & biometric surface.
-							'putCredential', 'getCredential', 'deleteCredential', 'authenticate'],
+							'putCredential', 'getCredential', 'deleteCredential', 'authenticate', 'reportSettingsAgentResult'],
 						controller: this.controller,
 					})
 					.onPermissionRequest((event) => {
@@ -7422,6 +7526,9 @@ struct Index {
 				onPref: (key: string, value: string): void => this.applyPref(key, value),
 				onCustomAccent: (hex: string): void => this.applyCustomAccent(hex),
 				onAskSettingsAgent: (prompt: string, model: string): void => this.askSettingsAgent(prompt, model),
+				onCancelSettingsAgent: (): void => this.cancelSettingsAgent(),
+				aiResultJson: this.settingsAgentResultJson,
+				aiResultSeq: this.settingsAgentResultSeq,
 				onOpenSessions: (): void => this.openSessionsFromChrome(),
 				onGoConnect: (): void => {
 					this.settingsOpen = false;

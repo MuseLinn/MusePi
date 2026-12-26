@@ -184,11 +184,13 @@ describe("Wave-16 Stream 16B: Live daemon RPC connection fix", () => {
 			await Promise.resolve();
 		});
 
-		const status = host.querySelector("[data-settings-agent-status]");
+		const status = host.querySelector(".gui-search-agent-card");
 		expect(status === null).toBe(false);
-		expect(status!.textContent).toContain("opencode-zen/minimax-m2.5-free");
+		expect(status!.textContent).toContain("minimax-m2.5-free");
 		expect(status!.textContent).not.toContain("连接守护进程");
-		expect(openedSessions).toEqual(["live-ai-sess-42"]);
+		expect(calls.some(c => c.method === "session.create")).toBe(true);
+		expect(calls.some(c => c.method === "session.send")).toBe(true);
+		expect(openedSessions).toEqual([]);
 	});
 });
 
@@ -266,7 +268,8 @@ describe("Wave-16 Stream 16B: SettingsNav AI UX redesign & sliding thumb alignme
 			const aiBar = host.querySelector("[data-settings-agent-card]");
 			expect(aiBar === null).toBe(false);
 			expect(scroll!.contains(aiBar!)).toBe(false);
-			expect(aiBar!.textContent).toContain("定位至「外观」");
+			expect(aiBar!.textContent).toContain("问 AI 助手");
+			expect(aiBar!.textContent).not.toContain("定位至「外观」");
 			expect(aiBar!.textContent).toContain("↵");
 
 			// Tiny gear button opens floating MenuPopup model picker on demand.
@@ -337,14 +340,14 @@ describe("Wave-16 Stream 16B: CommandPalette clean footer, collapsible ⚙ 配�
 		expect(drawer!.classList.contains("gui-palette-drawer--open")).toBe(true);
 		expect(drawer!.querySelector("[data-search-agent-model-picker]") === null).toBe(false);
 
-		// Open-ended query with no command/settings rows -> Enter triggers live AI dispatch cleanly!
+		// Open-ended query with only the explicit AI row -> Enter triggers live AI request cleanly!
 		const input = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
 		act(() => {
 			setFieldValue(input, "帮我诊断为什么流水线一直卡住");
 		});
 		await flush(20);
-		expect(document.querySelectorAll("[data-palette-row]").length).toBe(0);
-		const aiRow = document.querySelector("[data-search-agent-action]");
+		expect(document.querySelectorAll("[data-palette-row]").length).toBe(1);
+		const aiRow = document.querySelector("[data-palette-row]");
 		expect(aiRow === null).toBe(false);
 		expect(aiRow!.textContent).toContain("minimax-m2.5-free");
 		expect(aiRow!.textContent).toContain("↵");
@@ -359,7 +362,7 @@ describe("Wave-16 Stream 16B: CommandPalette clean footer, collapsible ⚙ 配�
 			method: "session.create",
 			params: { modelPattern: "opencode-zen/minimax-m2.5-free" },
 		});
-		expect(openedSessions).toEqual(["live-ai-sess-42"]);
+		expect(calls.some(c => c.method === "session.send")).toBe(true);
 		expect(settingsOpened).toBe(0);
 	});
 });

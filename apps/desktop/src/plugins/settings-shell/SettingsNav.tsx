@@ -1,22 +1,320 @@
 import { getLocaleSnapshot, type RpcClient, SearchField, t, tLoose } from "@musepi/client-core";
+import { Segmented } from "@musepi/client-core/src/components/shell/Segmented";
 import { matchSettingRows, type SettingSearchRow } from "@musepi/client-core/src/lib/settings-search";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
-import { Icon, type IconName, iconSpriteData } from "@musepi/client-ui-primitives";
+import { GuiSelect, Icon, type IconName, iconSpriteData } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
-import { Check, ChevronRight, Sparkles } from "lucide-react";
+import { ArrowUp, Check, ChevronRight, Loader2, Sparkles, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SECTION_ALIAS, type SectionId, type SectionRequest } from "../../lib/settings-nav";
 import {
+	type ActionableSettingValue,
+	applyCatalogProposal,
 	BILINGUAL_SETTINGS_ENTRIES,
 	executeSearchAgentIntent,
 	formatShortModelLabel,
-	resolveNaturalSettingsIntent,
+	getActionableSetting,
+	runLiveSearchAgent,
 	SEARCH_AGENT_AUTO_VALUE,
+	type SearchAgentState,
 	searchBilingualSettings,
 	useSearchAgentModel,
 } from "./search-agent";
+
+/**
+ * Shared DS-Bot-style interactive AI response card used by both `SettingsNav`
+ * and `CommandPalette`. Displays strict provenance (`AI 建议` / `AI 回复` /
+ * `AI 建议前往` vs honest `未连接守护进程` / `AI 未响应` + optional clearly
+ * badged `本地匹配` fallback).
+ */
+export function SearchAgentCard({
+	state,
+	rpc,
+	sectionLabel,
+	onCancel,
+	onRetry,
+	onDismiss,
+	onNavigate,
+	onContinueChat,
+	onApplyLocalFallback,
+	onApplied,
+}: {
+	state: SearchAgentState;
+	rpc?: RpcClient | null;
+	sectionLabel(section: string): string;
+	onCancel(): void;
+	onRetry(): void;
+	onDismiss(): void;
+	onNavigate?(section: string, key?: string): void;
+	onContinueChat?(query: string): void;
+	onApplyLocalFallback?(): void;
+	onApplied?(section?: string): void;
+}): ReactNode {
+	const [draftValues, setDraftValues] = useState<Record<string, ActionableSettingValue>>({});
+	const [applying, setApplying] = useState(false);
+
+	useEffect(() => {
+		if (state.status !== "proposal") {
+			setDraftValues({});
+			return;
+		}
+		const initial: Record<string, ActionableSettingValue> = {};
+		for (const item of state.proposals) initial[item.key] = item.value;
+		setDraftValues(initial);
+	}, [state]);
+
+	if (state.status === "idle") return null;
+
+	if (state.status === "thinking") {
+		const model = state.model ? formatShortModelLabel(state.model) : t("settings.searchAgentModelAuto");
+		return (
+			<div className="gui-search-agent-card" role="status" data-search-agent-state="thinking">
+				<div className="flex items-center gap-2">
+					<Loader2 className="gui-search-agent-spin h-3.5 w-3.5 flex-none text-[var(--color-accent)]" aria-hidden="true" />
+					<span className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--color-text-muted)]">
+						{t("settings.searchAgentThinking", { model })}
+					</span>
+					<button type="button" className="gui-search-agent-btn" data-search-agent-cancel="" onClick={onCancel}>
+						{t("settings.searchAgentCancel")}
+					</button>
+				</div>
+			</div>
+		);
+	}
+
+	if (state.status === "proposal") {
+		const modelShort = formatShortModelLabel(state.model);
+		const applied = state.applied === true;
+		const handleApply = async (): Promise<void> => {
+			if (applying || applied) return;
+			setApplying(true);
+			try {
+				for (const item of state.proposals) {
+					const val = draftValues[item.key] ?? item.value;
+					await applyCatalogProposal(item.key, val, rpc);
+				}
+				onApplied?.(state.section);
+			} finally {
+				setApplying(false);
+			}
+		};
+		return (
+			<div className="gui-search-agent-card" role="region" data-search-agent-state="proposal">
+				<div className="flex items-center justify-between gap-2">
+					<span className="gui-search-agent-badge truncate">
+						<Sparkles className="h-3 w-3 flex-none" aria-hidden="true" />
+						<span className="truncate">{t("settings.searchAgentBadgeProposal", { model: modelShort })}</span>
+					</span>
+					<button
+						type="button"
+						className="rounded-[var(--radius-sm)] p-0.5 text-[var(--color-text-faint)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]"
+						aria-label={t("settings.searchAgentDismiss")}
+						onClick={onDismiss}
+					>
+						<X className="h-3 w-3" aria-hidden="true" />
+					</button>
+				</div>
+				{state.reply && <div className="text-[11.5px] leading-[1.45] text-[var(--color-text)]">{state.reply}</div>}
+				<div className="flex flex-col gap-1.5">
+					{state.proposals.map(item => {
+						const def = getActionableSetting(item.key);
+						if (!def) return null;
+						const currentRaw = def.readCurrent();
+						const currentLabel = def.formatValue(currentRaw);
+						const val = draftValues[item.key] ?? item.value;
+						return (
+							<div key={item.key} className="gui-search-agent-item" data-search-agent-proposal-key={item.key}>
+								<div className="flex items-baseline justify-between gap-2">
+									<span className="truncate text-[11.5px] font-semibold text-[var(--color-text)]">
+										{def.label()}
+									</span>
+									<span className="flex-none text-[10.5px] text-[var(--color-text-muted)]">
+										{t("settings.searchAgentCurrentValue", { value: currentLabel })}
+									</span>
+								</div>
+								{item.reason && (
+									<div className="text-[10.5px] leading-[1.35] text-[var(--color-text-muted)]">{item.reason}</div>
+								)}
+								{def.control === "select" ? (
+									<GuiSelect
+										className="text-[11px]"
+										ariaLabel={def.label()}
+										value={String(val)}
+										options={def.options.map(opt => ({ value: String(opt.value), label: opt.label() }))}
+										onChange={next => {
+											const matched = def.options.find(opt => String(opt.value) === next);
+											setDraftValues(prev => ({ ...prev, [item.key]: matched ? matched.value : next }));
+										}}
+									/>
+								) : (
+									<Segmented
+										className="gui-seg--compact"
+										ariaLabel={def.label()}
+										value={String(val)}
+										options={def.options.map(opt => ({ value: String(opt.value), label: opt.label() }))}
+										onChange={next => {
+											const matched = def.options.find(opt => String(opt.value) === next);
+											setDraftValues(prev => ({ ...prev, [item.key]: matched ? matched.value : next }));
+										}}
+									/>
+								)}
+							</div>
+						);
+					})}
+				</div>
+				<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+					<button
+						type="button"
+						disabled={applying || applied}
+						className="gui-search-agent-btn gui-search-agent-btn--primary"
+						data-search-agent-apply=""
+						onClick={() => void handleApply()}
+					>
+						{applied ? (
+							<>
+								<Check className="h-3 w-3" aria-hidden="true" />
+								<span>{t("settings.searchAgentApplied", { summary: "" }).replace(/[:：]\s*$/, "")}</span>
+							</>
+						) : applying ? (
+							<>
+								<Loader2 className="gui-search-agent-spin h-3 w-3" aria-hidden="true" />
+								<span>{t("settings.searchAgentApplying")}</span>
+							</>
+						) : (
+							<span>{t("settings.searchAgentApply")}</span>
+						)}
+					</button>
+					<button type="button" className="gui-search-agent-btn" onClick={onDismiss}>
+						{t("settings.searchAgentDismiss")}
+					</button>
+				</div>
+			</div>
+		);
+	}
+
+	if (state.status === "answer") {
+		const modelShort = formatShortModelLabel(state.model);
+		return (
+			<div className="gui-search-agent-card" role="region" data-search-agent-state="answer">
+				<div className="flex items-center justify-between gap-2">
+					<span className="gui-search-agent-badge truncate">
+						<Sparkles className="h-3 w-3 flex-none" aria-hidden="true" />
+						<span className="truncate">{t("settings.searchAgentBadgeAnswer", { model: modelShort })}</span>
+					</span>
+					<button
+						type="button"
+						className="rounded-[var(--radius-sm)] p-0.5 text-[var(--color-text-faint)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]"
+						aria-label={t("settings.searchAgentDismiss")}
+						onClick={onDismiss}
+					>
+						<X className="h-3 w-3" aria-hidden="true" />
+					</button>
+				</div>
+				<div className="whitespace-pre-wrap text-[11.5px] leading-[1.45] text-[var(--color-text)]">
+					{state.reply}
+				</div>
+				<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+					{onContinueChat && (
+						<button
+							type="button"
+							className="gui-search-agent-btn gui-search-agent-btn--primary"
+							data-search-agent-continue=""
+							onClick={() => onContinueChat(state.query)}
+						>
+							{t("settings.searchAgentContinueChat")}
+						</button>
+					)}
+					<button type="button" className="gui-search-agent-btn" onClick={onDismiss}>
+						{t("settings.searchAgentDismiss")}
+					</button>
+				</div>
+			</div>
+		);
+	}
+
+	if (state.status === "navigate") {
+		const label = sectionLabel(state.section);
+		return (
+			<div className="gui-search-agent-card" role="region" data-search-agent-state="navigate">
+				<div className="flex items-center justify-between gap-2">
+					<span className="gui-search-agent-badge truncate">
+						<Sparkles className="h-3 w-3 flex-none" aria-hidden="true" />
+						<span className="truncate">{t("settings.searchAgentBadgeNavigate", { section: label })}</span>
+					</span>
+					<button
+						type="button"
+						className="rounded-[var(--radius-sm)] p-0.5 text-[var(--color-text-faint)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]"
+						aria-label={t("settings.searchAgentDismiss")}
+						onClick={onDismiss}
+					>
+						<X className="h-3 w-3" aria-hidden="true" />
+					</button>
+				</div>
+				{state.reply && <div className="text-[11.5px] leading-[1.45] text-[var(--color-text)]">{state.reply}</div>}
+				<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+					{onNavigate && (
+						<button
+							type="button"
+							className="gui-search-agent-btn gui-search-agent-btn--primary"
+							data-search-agent-open=""
+							onClick={() => onNavigate(state.section, state.settingKey)}
+						>
+							{t("settings.searchAgentOpen")}
+						</button>
+					)}
+					<button type="button" className="gui-search-agent-btn" onClick={onDismiss}>
+						{t("settings.searchAgentDismiss")}
+					</button>
+				</div>
+			</div>
+		);
+	}
+
+	// Honest `offline` or `error` state — never disguised as AI!
+	const title =
+		state.status === "offline" ? t("settings.searchAgentOfflineTitle") : t("settings.searchAgentUnresponsive");
+	const hasFallback = Boolean(
+		onApplyLocalFallback &&
+			state.localFallback &&
+			(state.localFallback.hasLocalActions || state.localFallback.targetSection),
+	);
+	return (
+		<div className="gui-search-agent-card" role="alert" data-search-agent-state={state.status}>
+			<div className="flex items-center justify-between gap-2">
+				<span className="gui-search-agent-badge gui-search-agent-badge--warn truncate">{title}</span>
+				<button
+					type="button"
+					className="rounded-[var(--radius-sm)] p-0.5 text-[var(--color-text-faint)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]"
+					aria-label={t("settings.searchAgentDismiss")}
+					onClick={onDismiss}
+				>
+					<X className="h-3 w-3" aria-hidden="true" />
+				</button>
+			</div>
+			<div className="text-[11px] leading-[1.4] text-[var(--color-text-muted)]">{state.message}</div>
+			<div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+				<button type="button" className="gui-search-agent-btn gui-search-agent-btn--primary" onClick={onRetry}>
+					{t("settings.searchAgentRetry")}
+				</button>
+				{hasFallback && (
+					<button
+						type="button"
+						className="gui-search-agent-btn"
+						data-search-agent-local-fallback=""
+						onClick={onApplyLocalFallback}
+					>
+						<span>{t("settings.searchAgentBadgeLocal")}</span>
+					</button>
+				)}
+				<button type="button" className="gui-search-agent-btn" onClick={onDismiss}>
+					{t("settings.searchAgentDismiss")}
+				</button>
+			</div>
+		</div>
+	);
+}
 
 /**
  * The settings navigation column as a controlled component (2026-09-24 slot
@@ -723,11 +1021,11 @@ export function SettingsNav({
 	const [aiPanelOpen, setAiPanelOpen] = useState(false);
 	const [modelMenuOpen, setModelMenuOpen] = useState(false);
 	const [advancedOpen, setAdvancedOpen] = useState(false);
-	const [agentBusy, setAgentBusy] = useState(false);
-	const [agentFeedback, setAgentFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+	const [agentState, setAgentState] = useState<SearchAgentState>({ status: "idle" });
+	const [agentStatus, setAgentStatus] = useState<{ ok: boolean; message: string } | null>(null);
+	const abortRef = useRef<AbortController | null>(null);
 	const searchModel = useSearchAgentModel(rpc);
 	const queryTrimmed = query.trim();
-	const naturalIntent = useMemo(() => resolveNaturalSettingsIntent(queryTrimmed), [queryTrimmed]);
 	const isZh = getLocaleSnapshot().startsWith("zh");
 	const advancedItems = useMemo(
 		() => groups.flatMap(group => group.items.filter(item => item.advanced === true)),
@@ -751,42 +1049,75 @@ export function SettingsNav({
 	const isSearching = !collapsedNav && queryTrimmed.length > 0;
 	const displayedGroups = isSearching ? filterNavGroups(groups, query) : primaryGroups;
 	const activeModelValue = searchModel.selectedModel ?? SEARCH_AGENT_AUTO_VALUE;
-	const modelButtonTitle = `${t("settings.searchAgentModelLabel")}: ${
-		searchModel.effectiveModel ?? formatShortModelLabel(searchModel.effectiveModel)
-	}`;
-	const aiActionLabel = agentBusy
-		? t("settings.searchAgentApplying")
-		: naturalIntent.hasLocalActions && !naturalIntent.preferLiveAgent
-			? naturalIntent.summaryLabels.join(" · ")
-			: naturalIntent.targetSection && !naturalIntent.preferLiveAgent
-				? t("settings.searchAgentSectionHint", {
-						section: pageLabel(naturalIntent.targetSection),
-					})
-				: t("settings.searchAgentAskLive");
+	const shortModelLabel = formatShortModelLabel(searchModel.effectiveModel);
+	const modelButtonTitle = `${t("settings.searchAgentModelLabel")}: ${searchModel.effectiveModel ?? shortModelLabel}`;
+	const cancelAgent = useCallback((): void => {
+		abortRef.current?.abort();
+		abortRef.current = null;
+		setAgentState({ status: "idle" });
+	}, []);
 	useEffect(() => {
-		setAgentFeedback(null);
+		abortRef.current?.abort();
+		abortRef.current = null;
+		setAgentState({ status: "idle" });
+		setAgentStatus(null);
 	}, [queryTrimmed]);
+	useEffect(() => () => abortRef.current?.abort(), []);
 	const runAgentFromNav = useCallback(async (): Promise<void> => {
-		if (!queryTrimmed || agentBusy) return;
-		setAgentBusy(true);
-		try {
+		if (!queryTrimmed) return;
+		abortRef.current?.abort();
+		const controller = new AbortController();
+		abortRef.current = controller;
+		setAgentStatus(null);
+		setAgentState({ status: "thinking", query: queryTrimmed, model: searchModel.effectiveModel });
+		const res = await runLiveSearchAgent({
+			query: queryTrimmed,
+			rpc,
+			model: searchModel.effectiveModel,
+			cwd,
+			signal: controller.signal,
+		});
+		if (abortRef.current !== controller) return;
+		abortRef.current = null;
+		if (!res) {
+			setAgentState({ status: "idle" });
+			return;
+		}
+		setAgentState(res);
+	}, [cwd, queryTrimmed, rpc, searchModel.effectiveModel]);
+	const applyLocalFallbackFromNav = useCallback(async (): Promise<void> => {
+		if (!queryTrimmed) return;
+		const res = await executeSearchAgentIntent({
+			query: queryTrimmed,
+			rpc,
+			model: searchModel.effectiveModel,
+			cwd,
+			onNavigate: (section, key) => {
+				if (key && onSelectRow) onSelectRow(section, key);
+				else onSelect(section as SectionRequest);
+			},
+			onSelectSession: onOpenSession,
+			sectionLabel: pageLabel,
+		});
+		setAgentState({ status: "idle" });
+		setAgentStatus({ ok: res.ok, message: res.message });
+	}, [cwd, onOpenSession, onSelect, onSelectRow, pageLabel, queryTrimmed, rpc, searchModel.effectiveModel]);
+	const continueInChatFromNav = useCallback(
+		async (q: string): Promise<void> => {
 			const res = await executeSearchAgentIntent({
-				query: queryTrimmed,
+				query: q,
 				rpc,
 				model: searchModel.effectiveModel,
 				cwd,
-				onNavigate: (section, key) => {
-					if (key && onSelectRow) onSelectRow(section, key);
-					else onSelect(section as SectionRequest);
-				},
 				onSelectSession: onOpenSession,
 				sectionLabel: pageLabel,
+				forceLiveAgent: true,
 			});
-			setAgentFeedback({ ok: res.ok, message: res.message });
-		} finally {
-			setAgentBusy(false);
-		}
-	}, [agentBusy, cwd, onOpenSession, onSelect, onSelectRow, pageLabel, queryTrimmed, rpc, searchModel.effectiveModel]);
+			if (res.ok) setAgentState({ status: "idle" });
+			setAgentStatus({ ok: res.ok, message: res.message });
+		},
+		[cwd, onOpenSession, pageLabel, rpc, searchModel.effectiveModel],
+	);
 	const quickAiPrompts = isZh
 		? ["切换深色模式", "字体调大", "打开快捷键"]
 		: [t("settings.navAiQuickDark"), t("settings.navAiQuickFont"), "Open shortcuts"];
@@ -843,28 +1174,48 @@ export function SettingsNav({
 		return () => window.removeEventListener("resize", close);
 	}, [searchOpen, closeSearch]);
 	const renderCompactAiBar = (inPopup = false): ReactNode => {
-		if (!queryTrimmed) return null;
+		if (!queryTrimmed && agentState.status === "idle" && !agentStatus) return null;
 		return (
 			<div
 				className="flex flex-none flex-col gap-1 border-t border-[color-mix(in_oklab,var(--border)_74%,transparent)] px-2 py-1.5"
 				data-settings-agent-card=""
 			>
-				<div className="flex items-center gap-1">
-					<button
-						type="button"
-						disabled={agentBusy}
-						className="gui-settings-ai-action"
-						data-settings-agent-run=""
-						title={aiActionLabel}
-						onClick={() => void runAgentFromNav()}
-					>
-						<Sparkles className="h-3 w-3 flex-none" aria-hidden="true" />
-						<span className="min-w-0 flex-1 truncate">{aiActionLabel}</span>
-						<kbd className="flex-none font-mono text-[10px] opacity-70" aria-hidden="true">
-							↵
-						</kbd>
-					</button>
-					{!inPopup && (
+				{agentState.status !== "idle" && (
+					<SearchAgentCard
+						state={agentState}
+						rpc={rpc}
+						sectionLabel={pageLabel}
+						onCancel={cancelAgent}
+						onRetry={() => void runAgentFromNav()}
+						onDismiss={cancelAgent}
+						onNavigate={(section, key) => {
+							if (key && onSelectRow) onSelectRow(section, key);
+							else onSelect(section as SectionRequest);
+							setAgentState({ status: "idle" });
+						}}
+						onContinueChat={q => void continueInChatFromNav(q)}
+						onApplyLocalFallback={() => void applyLocalFallbackFromNav()}
+						onApplied={() =>
+							setAgentState(prev => (prev.status === "proposal" ? { ...prev, applied: true } : prev))
+						}
+					/>
+				)}
+				{!inPopup && (
+					<div className="flex items-center justify-between gap-1.5 px-0.5">
+						<button
+							type="button"
+							className="flex min-w-0 flex-1 items-center gap-1 text-left text-[10.5px] text-[var(--color-text-muted)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:text-[var(--color-text)]"
+							data-settings-agent-run=""
+							disabled={agentState.status === "thinking"}
+							onClick={() => void runAgentFromNav()}
+						>
+							<Sparkles className="h-3 w-3 flex-none text-[var(--color-accent)]" aria-hidden="true" />
+							<span className="truncate">{t("settings.searchAgentRowAsk")}</span>
+							<span className="truncate text-[var(--color-text-faint)]">· {shortModelLabel}</span>
+							<kbd className="ml-auto flex-none font-mono text-[10px] opacity-70" aria-hidden="true">
+								↵
+							</kbd>
+						</button>
 						<button
 							ref={modelBtnRef}
 							type="button"
@@ -876,19 +1227,19 @@ export function SettingsNav({
 							title={modelButtonTitle}
 							onClick={() => setModelMenuOpen(open => !open)}
 						>
-							<Icon name="settings-3" className="h-3.5 w-3.5" />
+							<Icon name="settings-3" className="h-3 w-3" />
 						</button>
-					)}
-				</div>
-				{agentFeedback && (
+					</div>
+				)}
+				{agentStatus && (
 					<div
 						role="status"
 						data-settings-agent-status=""
 						className={`truncate text-[10.5px] font-medium ${
-							agentFeedback.ok ? "text-[var(--color-ok,var(--ok))]" : "text-[var(--color-text-muted)]"
+							agentStatus.ok ? "text-[var(--color-ok,var(--ok))]" : "text-[var(--color-text-muted)]"
 						}`}
 					>
-						{agentFeedback.message}
+						{agentStatus.message}
 					</div>
 				)}
 			</div>
@@ -959,7 +1310,8 @@ export function SettingsNav({
 										if (e.key === "Escape") {
 											e.preventDefault();
 											e.stopPropagation();
-											closeSearch();
+											if (agentState.status === "thinking") cancelAgent();
+											else closeSearch();
 										} else if (e.key === "Enter" && !e.nativeEvent.isComposing && queryTrimmed) {
 											e.preventDefault();
 											void runAgentFromNav();
@@ -967,15 +1319,28 @@ export function SettingsNav({
 									}}
 									trailing={
 										query && (
-											<button
-												type="button"
-												className="rounded-md p-0.5 text-[var(--color-text-faint)] hover:text-[var(--color-text)]"
-												onClick={() => onQueryChange("")}
-												title={t("settings.clear")}
-												aria-label={t("settings.clear")}
-											>
-												<Icon name="close" className="h-3 w-3" />
-											</button>
+											<span className="gui-settings-search-trailing">
+												<button
+													type="button"
+													className="rounded-md p-0.5 text-[var(--color-text-faint)] hover:text-[var(--color-text)]"
+													onClick={() => onQueryChange("")}
+													title={t("settings.clear")}
+													aria-label={t("settings.clear")}
+												>
+													<Icon name="close" className="h-3 w-3" />
+												</button>
+												<button
+													type="button"
+													className="gui-search-agent-send"
+													data-settings-agent-send=""
+													disabled={agentState.status === "thinking"}
+													title={`${t("settings.searchAgentSend")} · ${shortModelLabel}`}
+													aria-label={t("settings.searchAgentSend")}
+													onClick={() => void runAgentFromNav()}
+												>
+													<ArrowUp className="h-3 w-3" aria-hidden="true" />
+												</button>
+											</span>
 										)
 									}
 								/>
@@ -1038,7 +1403,11 @@ export function SettingsNav({
 							onChange={onQueryChange}
 							placeholder={t("settings.searchSettings")}
 							onKeyDown={e => {
-								if (e.key === "Enter" && !e.defaultPrevented && !e.nativeEvent.isComposing && queryTrimmed) {
+								if (e.key === "Escape" && agentState.status === "thinking") {
+									e.preventDefault();
+									e.stopPropagation();
+									cancelAgent();
+								} else if (e.key === "Enter" && !e.defaultPrevented && !e.nativeEvent.isComposing && queryTrimmed) {
 									e.preventDefault();
 									void runAgentFromNav();
 								}
@@ -1056,17 +1425,31 @@ export function SettingsNav({
 											<Icon name="close" className="h-3 w-3" />
 										</button>
 									)}
-									<button
-										type="button"
-										className={`gui-settings-ai-trigger${aiPanelOpen || isSearching ? " gui-settings-ai-trigger--active" : ""}`}
-										data-settings-ai-trigger=""
-										aria-pressed={aiPanelOpen}
-										title={t("settings.navAiTrigger")}
-										aria-label={t("settings.navAiTrigger")}
-										onClick={() => setAiPanelOpen(open => !open)}
-									>
-										<Sparkles className="h-3 w-3" aria-hidden="true" />
-									</button>
+									{queryTrimmed ? (
+										<button
+											type="button"
+											className="gui-search-agent-send"
+											data-settings-agent-send=""
+											disabled={agentState.status === "thinking"}
+											title={`${t("settings.searchAgentSend")} · ${shortModelLabel}`}
+											aria-label={t("settings.searchAgentSend")}
+											onClick={() => void runAgentFromNav()}
+										>
+											<ArrowUp className="h-3 w-3" aria-hidden="true" />
+										</button>
+									) : (
+										<button
+											type="button"
+											className={`gui-settings-ai-trigger${aiPanelOpen ? " gui-settings-ai-trigger--active" : ""}`}
+											data-settings-ai-trigger=""
+											aria-pressed={aiPanelOpen}
+											title={t("settings.navAiTrigger")}
+											aria-label={t("settings.navAiTrigger")}
+											onClick={() => setAiPanelOpen(open => !open)}
+										>
+											<Sparkles className="h-3 w-3" aria-hidden="true" />
+										</button>
+									)}
 								</span>
 							}
 						/>

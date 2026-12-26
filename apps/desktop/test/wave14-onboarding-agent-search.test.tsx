@@ -213,38 +213,27 @@ describe("Wave-14 CommandPalette agent-driven settings search & search model pic
 		act(() => haikuOption!.click());
 		expect(localStorage.getItem(SEARCH_AGENT_MODEL_KEY)).toBe("anthropic/claude-haiku-4-5");
 
-		// Compound natural-language settings intent: "把字体调大并切换深色模式".
+		// Wave-20: Typing NEVER shows disguised AI proposals before explicit submit;
+		// the footer shows an explicit "问 AI 助手" row with the active model.
 		const input = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
 		act(() => {
 			setFieldValue(input, "把字体调大并切换深色模式");
 		});
 		await flush(20);
 
-		const agentCard = document.querySelector("[data-search-agent-action]");
-		expect(agentCard === null).toBe(false);
-		expect(agentCard!.textContent).toContain("让 AI 助手定位或应用此设置");
-		expect(agentCard!.textContent).toContain("切换深色模式");
-		expect(agentCard!.textContent).toContain("字体调大");
+		const sendBtn = document.querySelector<HTMLButtonElement>(".gui-search-agent-send");
+		expect(sendBtn === null).toBe(false);
+		expect(document.querySelector(".gui-search-agent-card") === null).toBe(true);
+		const askRow = [...document.querySelectorAll<HTMLElement>("[data-palette-row]")].find(el =>
+			el.textContent?.includes("问 AI 助手"),
+		);
+		expect(askRow === undefined).toBe(false);
+		expect(askRow!.textContent).toContain("问 AI 助手");
 
-		const applyBtn = agentCard!.querySelector<HTMLButtonElement>("button");
-		expect(applyBtn === null).toBe(false);
+		// Explicit send triggers real LLM session call; when fake RPC returns no reply,
+		// the card honestly reports error/unresponsive with an optional clearly-badged local fallback.
 		await act(async () => {
-			applyBtn!.click();
-			await Promise.resolve();
-		});
-		expect(document.documentElement.style.getPropertyValue("--tr-font-size")).toBe("17px");
-		expect(localStorage.getItem("musepi-gui-font-scale")).toBe("17");
-		expect(openedSettings).toEqual([["appearance", "ui.fontSize"]]);
-		expect(document.querySelector("[data-search-agent-status]")?.textContent).toContain("已应用");
-
-		// Open-ended natural-language request dispatches to daemon using the selected provider/id search model.
-		act(() => {
-			setFieldValue(input, "帮我检查为什么我的自动化任务没有触发");
-		});
-		await flush(20);
-		const askBtn = document.querySelector<HTMLButtonElement>("[data-search-agent-action] button")!;
-		await act(async () => {
-			askBtn.click();
+			sendBtn!.click();
 			await Promise.resolve();
 			await Promise.resolve();
 		});
@@ -255,8 +244,8 @@ describe("Wave-14 CommandPalette agent-driven settings search & search model pic
 		const sendCall = calls.find(c => c.method === "session.send");
 		expect(sendCall !== undefined).toBe(true);
 		expect((sendCall?.params as { sessionId?: string; text?: string })?.sessionId).toBe("agent-search-sess-1");
-		expect((sendCall?.params as { text?: string })?.text).toContain("帮我检查为什么我的自动化任务没有触发");
-		expect(selectedSessions).toEqual(["agent-search-sess-1"]);
+		expect((sendCall?.params as { text?: string })?.text).toContain("把字体调大并切换深色模式");
+		expect(selectedSessions).toEqual([]);
 	});
 });
 
@@ -291,7 +280,7 @@ describe("Wave-14 SettingsNav bilingual search & agent-driven action card", () =
 			});
 		};
 
-		// 1. Bilingual query "开启语音播报" finds Voice section + surfaces compact AI bar + applies tts.autoRead.
+		// 1. Bilingual query "开启语音播报" finds Voice section + explicit "问 AI 助手" footer (NOT auto-applied).
 		renderNav("开启语音播报");
 		await flush(30);
 		expect(host.textContent).toContain("语音");
@@ -306,29 +295,15 @@ describe("Wave-14 SettingsNav bilingual search & agent-driven action card", () =
 
 		const runBtn = card!.querySelector<HTMLButtonElement>("[data-settings-agent-run]");
 		expect(runBtn === null).toBe(false);
-		expect(runBtn!.textContent).toContain("开启语音播报");
-		await act(async () => {
-			runBtn!.click();
-			await Promise.resolve();
-		});
-		expect(calls).toContainEqual({
-			method: "settings.set",
-			params: { key: "tts.autoRead", value: true },
-		});
-		expect(selectedRows).toEqual([["voice", "tts.autoRead"]]);
-		expect(host.querySelector("[data-settings-agent-status]")?.textContent).toContain("开启语音播报");
+		expect(runBtn!.textContent).toContain("问 AI 助手");
+		expect(runBtn!.textContent).toContain("gpt-4o-mini");
 
-		// 2. Bilingual routing query "配置 git 账号" surfaces Git section and navigates directly on click.
+		// 2. Bilingual routing query "配置 git 账号" surfaces Git section in local list without pretending to be AI.
 		renderNav("配置 git 账号");
 		await flush(20);
 		expect(host.textContent).toContain("Git");
-		const gitBtn = host.querySelector<HTMLButtonElement>("[data-settings-agent-run]");
-		expect(gitBtn === null).toBe(false);
-		expect(gitBtn!.textContent).toContain("定位至");
-		await act(async () => {
-			gitBtn!.click();
-			await Promise.resolve();
-		});
-		expect(selectedSections).toContain("git");
+		expect(host.querySelector("[data-settings-agent-run]")?.textContent).not.toContain("定位至");
+		expect(selectedSections).toEqual([]);
+		expect(selectedRows).toEqual([]);
 	});
 });

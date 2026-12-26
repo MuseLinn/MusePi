@@ -396,3 +396,122 @@ describe("Wave 17D.3 — Strict Antigravity /theme Chat Wallpaper Parity", () =>
 		expect(transitions.veil).toBe("0s");
 	});
 });
+
+describe("Wave 20B — Full Theme Surface Parity (Sidebars, Rails, Header & Full-Width Canvas)", () => {
+	it("defaults --theme-sidebar-bg to --bg-inset and removes legacy @container wallpaper dimming/veil rules", () => {
+		const tokensCss = fs.readFileSync(
+			path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/tokens.css"),
+			"utf8",
+		);
+		const chatCss = fs.readFileSync(path.join(STYLES, "gui-chat.css"), "utf8");
+		expect(tokensCss).toContain("--theme-sidebar-bg: var(--bg-inset);");
+		expect(chatCss).not.toContain("--gui-wallpaper-scale-opacity: 0.");
+		expect(chatCss).not.toContain("max(var(--theme-wallpaper-veil");
+	});
+
+	it("tints sidebars, rails, header, and right dock with --theme-sidebar-bg while painting chat surfaces edge-to-edge with --bg", async () => {
+		const p = await ensureBrowserPage();
+		const inspectSurfaces = async (opts: { platform: "win32" | "darwin"; transparent?: boolean; split?: boolean }) => {
+			const { platform, transparent = false, split = false } = opts;
+			await p.setViewport({ width: 1280, height: 800 });
+			await p.setContent(`
+				<html data-platform="${platform}"${transparent ? ' data-transparent-window="1"' : ""}>
+				<head>
+					<style>
+						${BASE_VARS}
+						:root {
+							--bg: #fff8ec;
+							--bg-raised: #fffdf7;
+							--bg-inset: #f5ebd8;
+							--color-surface: #fffdf7;
+							--theme-sidebar-bg: #fbefdc;
+						}
+						${UTILITIES}
+						${LAYOUT_TOKENS}
+						${CASCADE}
+					</style>
+				</head>
+				<body>
+					<div class="gui-shell">
+						<header class="gui-header${split ? " gui-header--split" : ""}"></header>
+						<div class="gui-main">
+							<aside class="gui-rail"></aside>
+							<div class="gui-side-keeper">
+								<aside class="gui-pane-side"></aside>
+								<div data-contributed-panel="1">
+									<aside class="gui-pane-side gui-pane-side--immersive"></aside>
+								</div>
+							</div>
+							<div class="gui-settings-nav-col"></div>
+							<div class="gui-workbench-frame"${split ? ' data-split-active="true"' : ""}>
+								<div class="gui-chat-column"></div>
+								<div class="gui-welcome-card"></div>
+								<div class="gui-split-pane-card">
+									<div class="gui-split-leaf">
+										<div class="gui-chat-surface"></div>
+									</div>
+								</div>
+								<div class="gui-workbench-right-dock">
+									<aside class="gui-pane-right--inner"></aside>
+									<aside class="gui-right-rail"></aside>
+								</div>
+							</div>
+						</div>
+					</div>
+				</body>
+				</html>
+			`);
+			return p.evaluate(() => {
+				const bgOf = (sel: string) => {
+					const el = document.querySelector<HTMLElement>(sel);
+					return el ? getComputedStyle(el).backgroundColor : null;
+				};
+				return {
+					body: bgOf("body"),
+					header: bgOf(".gui-header"),
+					rail: bgOf(".gui-rail"),
+					paneSide: bgOf(".gui-side-keeper > .gui-pane-side"),
+					contributedSide: bgOf("[data-contributed-panel] > .gui-pane-side"),
+					settingsNav: bgOf(".gui-settings-nav-col"),
+					paneRight: bgOf(".gui-workbench-frame .gui-pane-right--inner"),
+					rightRail: bgOf(".gui-workbench-frame .gui-right-rail"),
+					splitRightDock: bgOf('.gui-workbench-frame[data-split-active="true"] > .gui-workbench-right-dock'),
+					workbenchFrame: bgOf(".gui-workbench-frame"),
+					chatColumn: bgOf(".gui-workbench-frame .gui-chat-column"),
+					welcomeCard: bgOf(".gui-workbench-frame .gui-welcome-card"),
+					splitCard: bgOf(".gui-split-pane-card"),
+					splitLeafSurface: bgOf(".gui-split-leaf .gui-chat-surface"),
+				};
+			});
+		};
+
+		const sidebarColor = "rgb(251, 239, 220)";
+		const canvasColor = "rgb(255, 248, 236)";
+
+		const win = await inspectSurfaces({ platform: "win32" });
+		expect(win.body).toBe(sidebarColor);
+		expect(win.header).toBe(sidebarColor);
+		expect(win.rail).toBe(sidebarColor);
+		expect(win.paneSide).toBe(sidebarColor);
+		expect(win.contributedSide).toBe(sidebarColor);
+		expect(win.settingsNav).toBe(sidebarColor);
+		expect(win.paneRight).toBe(sidebarColor);
+		expect(win.rightRail).toBe(sidebarColor);
+		expect(win.workbenchFrame).toBe(canvasColor);
+		expect(win.chatColumn).toBe(canvasColor);
+		expect(win.welcomeCard).toBe(canvasColor);
+		expect(win.splitCard).toBe(canvasColor);
+		expect(win.splitLeafSurface).toBe(canvasColor);
+
+		const winSplit = await inspectSurfaces({ platform: "win32", split: true });
+		expect(winSplit.header).toBe("rgba(0, 0, 0, 0)");
+		expect(winSplit.splitRightDock).toBe(sidebarColor);
+		expect(winSplit.splitLeafSurface).toBe(canvasColor);
+
+		const mac = await inspectSurfaces({ platform: "darwin", transparent: true });
+		expect(mac.body).toBe("rgba(0, 0, 0, 0)");
+		expect(mac.header).toBe("rgba(0, 0, 0, 0)");
+		expect(mac.rail).toBe(sidebarColor);
+		expect(mac.workbenchFrame).toBe(canvasColor);
+	});
+});

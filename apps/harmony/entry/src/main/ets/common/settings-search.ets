@@ -699,3 +699,382 @@ export function matchLocalSettingIntent(query: string): LocalSettingIntent | nul
 
 	return null;
 }
+
+export type SettingsAgentKind = 'proposal' | 'answer' | 'navigate' | 'offline' | 'error';
+
+export interface SettingsAgentProposal {
+	key: string;
+	value: string;
+	reason: string;
+}
+
+export interface SettingsAgentResponse {
+	kind: SettingsAgentKind;
+	reply: string;
+	proposals: SettingsAgentProposal[];
+	section: string;
+	model: string;
+	errorCode: string;
+}
+
+export interface SettingsProposalOptionMeta {
+	value: string;
+	labelZh: string;
+	labelEn: string;
+}
+
+export interface SettingsActionableMeta {
+	key: string;
+	titleZh: string;
+	titleEn: string;
+	targetPage: string;
+	options: SettingsProposalOptionMeta[];
+}
+
+export interface SettingsCurrentSnapshot {
+	theme: string;
+	accent: string;
+	locale: string;
+	fontScale: string;
+	requireAuth: string;
+	notifyDnd: string;
+}
+
+export const ACTIONABLE_SETTINGS_META: SettingsActionableMeta[] = [
+	{
+		key: 'theme',
+		titleZh: '外观主题',
+		titleEn: 'Theme',
+		targetPage: 'appearance',
+		options: [
+			{ value: 'light', labelZh: '浅色', labelEn: 'Light' },
+			{ value: 'dark', labelZh: '深色', labelEn: 'Dark' },
+			{ value: 'system', labelZh: '跟随系统', labelEn: 'System' },
+		],
+	},
+	{
+		key: 'accent',
+		titleZh: '强调色',
+		titleEn: 'Accent Color',
+		targetPage: 'appearance',
+		options: [
+			{ value: 'theme', labelZh: '随主题', labelEn: 'Auto' },
+			{ value: 'brand', labelZh: '品牌金', labelEn: 'Brand' },
+			{ value: 'mono', labelZh: '单色', labelEn: 'Mono' },
+			{ value: 'ocean', labelZh: '海洋蓝', labelEn: 'Ocean' },
+			{ value: 'jade', labelZh: '翡翠绿', labelEn: 'Jade' },
+		],
+	},
+	{
+		key: 'locale',
+		titleZh: '界面语言',
+		titleEn: 'Language',
+		targetPage: 'appearance',
+		options: [
+			{ value: 'zh-CN', labelZh: '简体中文', labelEn: '简体中文' },
+			{ value: 'en-US', labelZh: 'English', labelEn: 'English' },
+		],
+	},
+	{
+		key: 'fontScale',
+		titleZh: '界面字号',
+		titleEn: 'Text Size',
+		targetPage: 'appearance',
+		options: [
+			{ value: '13', labelZh: '13 小', labelEn: '13 S' },
+			{ value: '14', labelZh: '14 较紧凑', labelEn: '14 SM' },
+			{ value: '15', labelZh: '15 标准', labelEn: '15 M' },
+			{ value: '16', labelZh: '16 舒适', labelEn: '16 ML' },
+			{ value: '17', labelZh: '17 大', labelEn: '17 L' },
+		],
+	},
+	{
+		key: 'requireAuth',
+		titleZh: '连接身份验证',
+		titleEn: 'Connection Auth',
+		targetPage: 'computers',
+		options: [
+			{ value: '1', labelZh: '开启', labelEn: 'On' },
+			{ value: '0', labelZh: '关闭', labelEn: 'Off' },
+		],
+	},
+	{
+		key: 'notifyDnd',
+		titleZh: '通知免打扰',
+		titleEn: 'Do Not Disturb',
+		targetPage: 'notifications',
+		options: [
+			{ value: '1', labelZh: '开启', labelEn: 'On' },
+			{ value: '0', labelZh: '关闭', labelEn: 'Off' },
+		],
+	},
+];
+
+export function isValidSettingsSection(section: string): boolean {
+	const target = section.trim();
+	if (target === '') {
+		return false;
+	}
+	for (const entry of SETTINGS_SEARCH_INDEX) {
+		if (entry.id === target) {
+			return true;
+		}
+	}
+	return false;
+}
+
+export function getActionableSettingMeta(key: string): SettingsActionableMeta | null {
+	for (const item of ACTIONABLE_SETTINGS_META) {
+		if (item.key === key) {
+			return item;
+		}
+	}
+	return null;
+}
+
+export function validateProposalValue(key: string, value: string): string | null {
+	const meta = getActionableSettingMeta(key);
+	if (meta === null) {
+		return null;
+	}
+	const trimmed = value.trim();
+	const lower = trimmed.toLowerCase();
+	if (key === 'requireAuth' || key === 'notifyDnd') {
+		if (lower === '1' || lower === 'true' || lower === 'on') {
+			return '1';
+		}
+		if (lower === '0' || lower === 'false' || lower === 'off') {
+			return '0';
+		}
+		return null;
+	}
+	if (key === 'locale') {
+		if (lower === 'zh-cn' || lower === 'zh' || lower === 'cn') {
+			return 'zh-CN';
+		}
+		if (lower === 'en-us' || lower === 'en') {
+			return 'en-US';
+		}
+		return null;
+	}
+	for (const opt of meta.options) {
+		if (opt.value.toLowerCase() === lower) {
+			return opt.value;
+		}
+	}
+	return null;
+}
+
+export function formatSettingTitle(key: string, isZh: boolean): string {
+	const meta = getActionableSettingMeta(key);
+	if (meta === null) {
+		return key;
+	}
+	return isZh ? meta.titleZh : meta.titleEn;
+}
+
+export function formatSettingOptionLabel(key: string, value: string, isZh: boolean): string {
+	const meta = getActionableSettingMeta(key);
+	if (meta === null) {
+		return value;
+	}
+	const normalized = validateProposalValue(key, value) ?? value;
+	for (const opt of meta.options) {
+		if (opt.value === normalized) {
+			return isZh ? opt.labelZh : opt.labelEn;
+		}
+	}
+	return value;
+}
+
+/** Build the structured JSON instruction sent to the connected settings agent. */
+export function buildSettingsAgentPrompt(
+	query: string,
+	current: SettingsCurrentSnapshot,
+	isZh: boolean,
+): string {
+	const catalog: string[] = [
+		`theme (current=${current.theme}): light | dark | system`,
+		`accent (current=${current.accent}): theme | brand | mono | ocean | jade`,
+		`locale (current=${current.locale}): zh-CN | en-US`,
+		`fontScale (current=${current.fontScale}): 13 | 14 | 15 | 16 | 17`,
+		`requireAuth (current=${current.requireAuth}): 1 | 0`,
+		`notifyDnd (current=${current.notifyDnd}): 1 | 0`,
+	];
+	const sections = SETTINGS_SEARCH_INDEX.map((item: SettingsSearchEntry): string => item.id).join(', ');
+	const langHint = isZh ? 'Reply concisely in Simplified Chinese.' : 'Reply concisely in English.';
+	return [
+		'You are the MusePi HarmonyOS Settings Assistant.',
+		'Respond ONLY with a single JSON object (no prose or markdown fences):',
+		'{"kind":"proposal"|"answer"|"navigate","reply":"...","proposals":[{"key":"...","value":"...","reason":"..."}],"section":""}',
+		`Actionable settings:\n- ${catalog.join('\n- ')}`,
+		`Navigable sections: ${sections}`,
+		langHint,
+		`User request: ${query.trim()}`,
+	].join('\n');
+}
+
+function unwrapJsonStringIfNeeded(raw: string): string {
+	const trimmed = raw.trim();
+	if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+		try {
+			const unwrapped = JSON.parse(trimmed) as string;
+			if (typeof unwrapped === 'string') {
+				return unwrapped.trim();
+			}
+		} catch (_e) {
+			// keep original
+		}
+	}
+	return trimmed;
+}
+
+function extractJsonObjectCandidate(text: string): string {
+	const trimmed = text.trim();
+	const fenceMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
+	const body = fenceMatch !== null && fenceMatch[1] !== undefined ? fenceMatch[1].trim() : trimmed;
+	const firstBrace = body.indexOf('{');
+	const lastBrace = body.lastIndexOf('}');
+	if (firstBrace >= 0 && lastBrace > firstBrace) {
+		return body.slice(firstBrace, lastBrace + 1);
+	}
+	return '';
+}
+
+/**
+ * Parse a structured response returned by `window.__musepiSettingsAgent`
+ * (or ArkWeb `runJavaScript`) into a safe UI-ready `SettingsAgentResponse`.
+ */
+export function parseSettingsAgentResponse(raw: string, fallbackModel: string): SettingsAgentResponse {
+	const defaultModel = normalizeSearchAgentModel(fallbackModel);
+	const unwrapped = unwrapJsonStringIfNeeded(raw);
+	if (unwrapped === '' || unwrapped === 'null' || unwrapped === 'undefined') {
+		return {
+			kind: 'error',
+			reply: '',
+			proposals: [],
+			section: '',
+			model: defaultModel,
+			errorCode: 'empty_response',
+		};
+	}
+
+	const jsonCandidate = extractJsonObjectCandidate(unwrapped);
+	if (jsonCandidate !== '') {
+		try {
+			const parsed = JSON.parse(jsonCandidate) as Record<string, Object>;
+			if (parsed !== null && typeof parsed === 'object') {
+				const rawKind = typeof parsed.kind === 'string' ? parsed.kind.trim().toLowerCase() : '';
+				const rawReply = typeof parsed.reply === 'string' ? parsed.reply.trim() : '';
+				const rawSection = typeof parsed.section === 'string' ? parsed.section.trim() : '';
+				const rawModel = typeof parsed.model === 'string' && parsed.model.trim() !== ''
+					? normalizeSearchAgentModel(parsed.model)
+					: defaultModel;
+				const rawErrorCode = typeof parsed.errorCode === 'string' ? parsed.errorCode.trim() : '';
+
+				if (rawKind === 'offline') {
+					return {
+						kind: 'offline',
+						reply: rawReply,
+						proposals: [],
+						section: '',
+						model: rawModel,
+						errorCode: rawErrorCode !== '' ? rawErrorCode : 'offline',
+					};
+				}
+				if (rawKind === 'error') {
+					return {
+						kind: 'error',
+						reply: rawReply,
+						proposals: [],
+						section: '',
+						model: rawModel,
+						errorCode: rawErrorCode !== '' ? rawErrorCode : 'runtime_error',
+					};
+				}
+
+				const validProposals: SettingsAgentProposal[] = [];
+				const seenKeys: string[] = [];
+				if (Array.isArray(parsed.proposals)) {
+					const rawList = parsed.proposals as Array<Record<string, Object>>;
+					for (const item of rawList) {
+						if (item === null || typeof item !== 'object') {
+							continue;
+						}
+						const pKey = typeof item.key === 'string' ? item.key.trim() : '';
+						const pValRaw = typeof item.value === 'string'
+							? item.value
+							: (typeof item.value === 'number' || typeof item.value === 'boolean'
+								? `${item.value}`
+								: '');
+						const pReason = typeof item.reason === 'string' ? item.reason.trim() : '';
+						const validated = validateProposalValue(pKey, pValRaw);
+						if (validated !== null && seenKeys.indexOf(pKey) < 0) {
+							seenKeys.push(pKey);
+							validProposals.push({
+								key: pKey,
+								value: validated,
+								reason: pReason,
+							});
+						}
+					}
+				}
+
+				if (validProposals.length > 0) {
+					return {
+						kind: 'proposal',
+						reply: rawReply,
+						proposals: validProposals,
+						section: isValidSettingsSection(rawSection) ? rawSection : '',
+						model: rawModel,
+						errorCode: '',
+					};
+				}
+
+				if (rawKind === 'navigate' && isValidSettingsSection(rawSection)) {
+					return {
+						kind: 'navigate',
+						reply: rawReply,
+						proposals: [],
+						section: rawSection,
+						model: rawModel,
+						errorCode: '',
+					};
+				}
+
+				if (rawReply !== '') {
+					return {
+						kind: 'answer',
+						reply: rawReply,
+						proposals: [],
+						section: isValidSettingsSection(rawSection) ? rawSection : '',
+						model: rawModel,
+						errorCode: '',
+					};
+				}
+
+				if (isValidSettingsSection(rawSection)) {
+					return {
+						kind: 'navigate',
+						reply: '',
+						proposals: [],
+						section: rawSection,
+						model: rawModel,
+						errorCode: '',
+					};
+				}
+			}
+		} catch (_e) {
+			// Fall through to plain-text answer degradation.
+		}
+	}
+
+	return {
+		kind: 'answer',
+		reply: unwrapped,
+		proposals: [],
+		section: '',
+		model: defaultModel,
+		errorCode: '',
+	};
+}
