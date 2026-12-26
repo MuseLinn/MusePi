@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { LocalAgentsSettingsPort } from "../../src/local-agents/service";
-import { LocalAgentsService } from "../../src/local-agents/service";
+import { DETECT_CACHE_MS, LocalAgentsService } from "../../src/local-agents/service";
 
 /**
  * W522: local engine model/effort discovery. The effort ladder is read lazily
@@ -157,5 +157,98 @@ describe("LocalAgentsService.list marks model-capable engines (W522)", () => {
 		const undetected = rows.find(row => row.id === "codex");
 		expect(undetected?.detected).toBe(false);
 		expect(undetected?.modelsCapable).toBeUndefined();
+	});
+});
+
+describe("LocalAgentsService SWR and warmUp", () => {
+	it("serves stale rows immediately after TTL while revalidating in background, and refresh awaits fresh rows", async () => {
+		let clock = 1_000;
+		let version = "1.0.0";
+		let probeCalls = 0;
+		let blockNextProbe = false;
+		const started: { resolve?: () => void } = {};
+		const blocked: { resolve?: () => void } = {};
+
+		const service = new LocalAgentsService({
+			settings: memorySettings(),
+			configRoot: "/cfg-root",
+			now: () => clock,
+			detectDeps: {
+				platform: "win32",
+				homeDir: "C:\\home\\tester",
+				pathEnv: "C:\\tools",
+				fileExists: candidate => candidate === "C:\\tools\\opencode.cmd",
+				runVersion: async argv => {
+					if (argv.includes("models")) return { stdout: "", stderr: "", ok: true };
+					probeCalls += 1;
+					if (blockNextProbe) {
+						blockNextProbe = false;
+						started.resolve?.();
+						await new Promise<void>(resolve => {
+							blocked.resolve = resolve;
+						});
+					}
+					return { stdout: `opencode v${version}`, stderr: "", ok: true };
+				},
+			},
+		});
+
+		const first = await service.list();
+		expect(first.find(row => row.id === "opencode")?.version).toBe("1.0.0");
+		const initialCalls = probeCalls;
+		expect(initialCalls).toBe(1);
+
+		// Advance past TTL and block the background revalidation probe.
+		clock += DETECT_CACHE_MS + 1;
+		version = "2.0.0";
+		blockNextProbe = true;
+		const bgStarted = new Promise<void>(resolve => {
+			started.resolve = resolve;
+		});
+
+		const staleRows = await service.list();
+		// Returned immediately with stale version without waiting for probe completion.
+		expect(staleRows.find(row => row.id === "opencode")?.version).toBe("1.0.0");
+		await bgStarted;
+		expect(probeCalls).toBe(initialCalls + 1);
+
+		// Release the background revalidation and verify cache updates to 2.0.0.
+		blocked.resolve?.();
+		await Bun.sleep(25);
+		const updated = await service.list();
+		expect(updated.find(row => row.id === "opencode")?.version).toBe("2.0.0");
+
+		// Explicit refresh bypasses cache and awaits the fresh result.
+		version = "3.0.0";
+		const refreshed = await service.refresh();
+		expect(refreshed.find(row => row.id === "opencode")?.version).toBe("3.0.0");
+	});
+
+	it("warmUp triggers non-blocking detection only when cold", async () => {
+		let probeCalls = 0;
+		const service = new LocalAgentsService({
+			settings: memorySettings(),
+			configRoot: "/cfg-root",
+			detectDeps: {
+				platform: "win32",
+				homeDir: "C:\\home\\tester",
+				pathEnv: "C:\\tools",
+				fileExists: candidate => candidate === "C:\\tools\\opencode.cmd",
+				runVersion: async argv => {
+					if (argv.includes("models")) return { stdout: "", stderr: "", ok: true };
+					probeCalls += 1;
+					return { stdout: "opencode v1.2.3", stderr: "", ok: true };
+				},
+			},
+		});
+
+		service.warmUp();
+		await Bun.sleep(25);
+		expect(probeCalls).toBe(1);
+		const rows = await service.list();
+		expect(rows.find(row => row.id === "opencode")?.version).toBe("1.2.3");
+		service.warmUp();
+		await Bun.sleep(10);
+		expect(probeCalls).toBe(1);
 	});
 });

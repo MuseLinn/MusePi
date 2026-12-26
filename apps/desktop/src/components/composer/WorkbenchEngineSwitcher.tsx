@@ -313,6 +313,51 @@ export interface WorkbenchEngineSwitcherProps {
 	compact?: boolean;
 }
 
+const ENGINE_ROWS_STORAGE_KEY = "musepi-gui-local-agents-cache-v1";
+const ENGINE_ROWS_STORAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const rowsCacheByRpc = new WeakMap<RpcClient, SwitcherEngineRow[]>();
+
+function readPersistedEngineRows(): SwitcherEngineRow[] | null {
+	if (typeof window === "undefined") return null;
+	try {
+		const raw = window.localStorage.getItem(ENGINE_ROWS_STORAGE_KEY);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw) as { at?: unknown; rows?: unknown };
+		if (
+			typeof parsed?.at !== "number" ||
+			Date.now() - parsed.at > ENGINE_ROWS_STORAGE_MAX_AGE_MS ||
+			!Array.isArray(parsed.rows) ||
+			parsed.rows.length === 0
+		) {
+			return null;
+		}
+		return parsed.rows.map(row => normalizeEngineRow(row as RawEngineRow));
+	} catch {
+		return null;
+	}
+}
+
+function writePersistedEngineRows(rows: SwitcherEngineRow[]): void {
+	if (typeof window === "undefined") return;
+	try {
+		if (rows.length === 0) {
+			window.localStorage.removeItem(ENGINE_ROWS_STORAGE_KEY);
+		} else {
+			window.localStorage.setItem(ENGINE_ROWS_STORAGE_KEY, JSON.stringify({ at: Date.now(), rows }));
+		}
+	} catch {
+		// Ignore quota / storage-disabled environments.
+	}
+}
+
+function readInitialEngineRows(rpc: RpcClient): { rows: SwitcherEngineRow[]; fromRpc: boolean } {
+	const cached = rowsCacheByRpc.get(rpc);
+	if (cached) return { rows: cached, fromRpc: true };
+	const persisted = readPersistedEngineRows();
+	if (persisted) return { rows: persisted, fromRpc: false };
+	return { rows: [], fromRpc: false };
+}
+
 export function WorkbenchEngineSwitcher({
 	rpc,
 	sessionId,
@@ -330,9 +375,14 @@ export function WorkbenchEngineSwitcher({
 	const [refreshing, setRefreshing] = useState(false);
 	const [internalEngine, setInternalEngine] = useState<string>(() => controlledEngine || "native");
 	const [localAgent, setLocalAgent] = useState<SessionLocalAgentInfo | null>(null);
-	const [rows, setRows] = useState<SwitcherEngineRow[]>([]);
-	const [loadedRows, setLoadedRows] = useState(false);
+	const [initialSnapshot] = useState(() => readInitialEngineRows(rpc));
+	const [rows, setRows] = useState<SwitcherEngineRow[]>(initialSnapshot.rows);
+	const [loadedRows, setLoadedRows] = useState<boolean>(initialSnapshot.fromRpc);
+	const [loadingRows, setLoadingRows] = useState(false);
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
+	const lastRpcRef = useRef<RpcClient>(rpc);
+	const loadSeqRef = useRef(0);
+	const inflightListRef = useRef<Promise<void> | null>(null);
 
 	const activeEngine = controlledEngine !== undefined ? controlledEngine || "native" : internalEngine;
 	const isLocal = activeEngine.startsWith("local:");
@@ -353,20 +403,50 @@ export function WorkbenchEngineSwitcher({
 		anchorRef(node);
 	};
 
+	useEffect(() => {
+		if (lastRpcRef.current === rpc) return;
+		lastRpcRef.current = rpc;
+		inflightListRef.current = null;
+		loadSeqRef.current += 1;
+		const next = readInitialEngineRows(rpc);
+		setRows(next.rows);
+		setLoadedRows(next.fromRpc);
+		setLoadingRows(false);
+	}, [rpc]);
+
 	const loadRows = useCallback(
 		async (refresh = false): Promise<void> => {
+			if (!refresh && inflightListRef.current) return inflightListRef.current;
+			const seq = ++loadSeqRef.current;
 			if (refresh) setRefreshing(true);
-			try {
-				const list = await rpc.request<RawEngineRow[]>(refresh ? "localAgents.refresh" : "localAgents.list", {});
-				if (Array.isArray(list)) {
-					setRows(list.map(normalizeEngineRow));
-					setLoadedRows(true);
+			else setLoadingRows(true);
+			let run: Promise<void> | undefined;
+			run = (async () => {
+				try {
+					const list = await rpc.request<RawEngineRow[]>(refresh ? "localAgents.refresh" : "localAgents.list", {});
+					if (seq !== loadSeqRef.current) return;
+					if (Array.isArray(list)) {
+						const next = list.map(normalizeEngineRow);
+						rowsCacheByRpc.set(rpc, next);
+						writePersistedEngineRows(next);
+						setRows(next);
+						setLoadedRows(true);
+					}
+				} catch {
+					// Older daemon or test stub without localAgents.list: degrade silently.
+					if (seq === loadSeqRef.current) setLoadedRows(true);
+				} finally {
+					if (seq === loadSeqRef.current) {
+						if (refresh) setRefreshing(false);
+						else setLoadingRows(false);
+					}
+					if (!refresh && inflightListRef.current === run) {
+						inflightListRef.current = null;
+					}
 				}
-			} catch {
-				// Older daemon or test stub without localAgents.list: degrade silently.
-			} finally {
-				if (refresh) setRefreshing(false);
-			}
+			})();
+			if (!refresh) inflightListRef.current = run;
+			return run;
 		},
 		[rpc],
 	);
@@ -583,6 +663,12 @@ export function WorkbenchEngineSwitcher({
 						: `${t("agents.workbenchEngineLabel")}: ${triggerLabel}`
 				}
 				disabled={busy}
+				onPointerEnter={() => {
+					if (!loadedRows) void loadRows(false);
+				}}
+				onFocus={() => {
+					if (!loadedRows) void loadRows(false);
+				}}
 				onClick={() => setOpen(prev => !prev)}
 			>
 				{isLocal ? (
@@ -607,6 +693,7 @@ export function WorkbenchEngineSwitcher({
 
 			{renderMenu(
 				<div
+					className="gui-picker-body gui-acp-popover-body"
 					role="listbox"
 					aria-label={t("agents.workbenchEngineLabel")}
 					data-workbench-engine-popover=""
@@ -629,7 +716,9 @@ export function WorkbenchEngineSwitcher({
 								disabled={refreshing || busy}
 								onClick={() => void loadRows(true)}
 							>
-								{refreshing ? t("agents.localAgentsLoading") : t("agents.workbenchEngineRefresh")}
+								{refreshing || (loadingRows && rows.length > 0)
+									? t("agents.localAgentsLoading")
+									: t("agents.workbenchEngineRefresh")}
 							</button>
 						) : null}
 					</div>
@@ -653,7 +742,7 @@ export function WorkbenchEngineSwitcher({
 						</div>
 					) : null}
 
-					<div className="gui-acp-popover-list">
+					<div className="gui-picker-list gui-acp-popover-list">
 						{/* MusePi Native option */}
 						<div className="gui-acp-option-card" data-selected={!isLocal ? "true" : "false"}>
 							<button
@@ -699,9 +788,20 @@ export function WorkbenchEngineSwitcher({
 						<div className="gui-acp-popover-section">{t("agents.workbenchEngineLocalSection")}</div>
 
 						{groupedRuntimes.length === 0 ? (
-							<div className="gui-acp-popover-empty" data-workbench-engine-empty="">
-								{t("agents.workbenchEngineEmpty")}
-							</div>
+							!loadedRows ? (
+								<div
+									className="gui-acp-popover-empty gui-acp-popover-loading"
+									data-workbench-engine-loading=""
+									aria-live="polite"
+								>
+									<span className="gui-acp-loading-dot" aria-hidden="true" />
+									<span>{t("agents.workbenchEngineDetecting")}</span>
+								</div>
+							) : (
+								<div className="gui-acp-popover-empty" data-workbench-engine-empty="">
+									{t("agents.workbenchEngineEmpty")}
+								</div>
+							)
 						) : (
 							groupedRuntimes.map(({ base, profiles }) => {
 								const baseRoute = `local:${base.id}`;

@@ -121,6 +121,7 @@ export class LocalAgentsService implements DaemonService {
 	readonly #now: () => number;
 	#cache: { at: number; rows: LocalAgentRow[] } | null = null;
 	#inflight: Promise<LocalAgentRow[]> | null = null;
+	#detectGen = 0;
 	#effortCache = new Map<string, { at: number; efforts: string[] }>();
 
 	constructor(options: LocalAgentsServiceOptions) {
@@ -227,7 +228,7 @@ export class LocalAgentsService implements DaemonService {
 		const at = current.findIndex(profile => profile.engineId === entry.engineId && profile.id === entry.id);
 		const list = at >= 0 ? current.map((profile, index) => (index === at ? entry : profile)) : [...current, entry];
 		await this.#settings.set("localAgents.profiles", list);
-		this.#cache = null;
+		this.#invalidateCache();
 		this.#effortCache.clear();
 		return { entry, list };
 	}
@@ -256,7 +257,7 @@ export class LocalAgentsService implements DaemonService {
 		}
 		const list = profiles.filter(profile => profile !== target);
 		await this.#settings.set("localAgents.profiles", list);
-		this.#cache = null;
+		this.#invalidateCache();
 		this.#effortCache.clear();
 		return { list };
 	}
@@ -274,7 +275,7 @@ export class LocalAgentsService implements DaemonService {
 		const current = await this.customList();
 		const { list, entry } = upsertCustomLocalAgent(current, params.entry ?? params);
 		await this.#settings.set("localAgents.custom", list);
-		this.#cache = null;
+		this.#invalidateCache();
 		this.#effortCache.clear();
 		return { entry, list };
 	}
@@ -284,32 +285,58 @@ export class LocalAgentsService implements DaemonService {
 		if (!id) throw new Error("localAgents.customRemove: id is required");
 		const list = removeCustomLocalAgent(await this.customList(), id);
 		await this.#settings.set("localAgents.custom", list);
-		this.#cache = null;
+		this.#invalidateCache();
 		this.#effortCache.clear();
 		return { list };
 	}
 
 	// ── detection ───────────────────────────────────────────────────────────
 
-	async list(): Promise<LocalAgentRow[]> {
-		const now = this.#now();
-		if (this.#cache && now - this.#cache.at < DETECT_CACHE_MS) return this.#cache.rows;
+	#invalidateCache(): void {
+		this.#cache = null;
+		this.#detectGen += 1;
+		this.#inflight = null;
+	}
+
+	#startDetect(): Promise<LocalAgentRow[]> {
 		if (this.#inflight) return this.#inflight;
+		const gen = this.#detectGen;
 		const run = this.#detectAll()
 			.then(rows => {
-				this.#cache = { at: this.#now(), rows };
+				if (this.#detectGen === gen) {
+					this.#cache = { at: this.#now(), rows };
+				}
 				return rows;
 			})
 			.finally(() => {
-				this.#inflight = null;
+				if (this.#inflight === run) this.#inflight = null;
 			});
 		this.#inflight = run;
 		return run;
 	}
 
+	async list(): Promise<LocalAgentRow[]> {
+		const now = this.#now();
+		if (this.#cache) {
+			if (now - this.#cache.at >= DETECT_CACHE_MS && !this.#inflight) {
+				// Stale-while-revalidate: serve last known rows immediately so
+				// opening a picker never blocks on CLI probes after the TTL.
+				void this.#startDetect().catch(() => {});
+			}
+			return this.#cache.rows;
+		}
+		return this.#startDetect();
+	}
+
 	async refresh(): Promise<LocalAgentRow[]> {
-		this.#cache = null;
-		return this.list();
+		this.#invalidateCache();
+		return this.#startDetect();
+	}
+
+	/** Kick off non-blocking startup detection when cache is cold. */
+	warmUp(): void {
+		if (this.#cache || this.#inflight) return;
+		void this.#startDetect().catch(() => {});
 	}
 
 	/**

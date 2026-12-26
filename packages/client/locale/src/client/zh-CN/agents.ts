@@ -518,6 +518,7 @@ export const agents = {
 	"agents.workbenchEngineManage": "管理本地 Agent",
 	"agents.workbenchEngineOpenSettings": "前往设置",
 	"agents.workbenchEngineSwitchFailed": "切换运行引擎失败",
+	"agents.workbenchEngineDetecting": "正在检测本地与 ACP 引擎…",
 	"agents.workbenchEngineEmpty": "暂未检测到可用的本地或 ACP 引擎",
 	"agents.workbenchEngineUnavailableNotInstalled": "本机未安装该 CLI，请在设置 → 本地 Agent 中安装或配置路径",
 	"agents.workbenchEngineUnavailableSignIn": "尚未登录该引擎，请前往设置 → 本地 Agent 完成登录",

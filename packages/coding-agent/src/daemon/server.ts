@@ -3606,6 +3606,7 @@ export class DaemonServer {
 				return { protocol: 1, capabilities: { subscribe: true } };
 			case "system.prewarmStart":
 				startSdkPrewarm();
+				this.#services.get<LocalAgentsService>("localAgents").warmUp();
 				return { started: true };
 			case "system.prewarmStatus":
 				return { ready: sdkPrewarmed };

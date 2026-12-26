@@ -517,6 +517,7 @@ export const agents = {
 	"agents.workbenchEngineManage": "Manage local agents",
 	"agents.workbenchEngineOpenSettings": "Open settings",
 	"agents.workbenchEngineSwitchFailed": "Could not switch runtime engine",
+	"agents.workbenchEngineDetecting": "Detecting local & ACP runtimes…",
 	"agents.workbenchEngineEmpty": "No local or ACP runtimes detected yet",
 	"agents.workbenchEngineUnavailableNotInstalled":
 		"CLI not installed on this machine — install or configure in Settings → Local agents",

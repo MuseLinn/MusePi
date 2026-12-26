@@ -25,6 +25,7 @@ afterEach(async () => {
 	for (const root of roots) await act(async () => root.unmount());
 	roots.clear();
 	document.body.innerHTML = "";
+	window.localStorage.removeItem("musepi-gui-local-agents-cache-v1");
 });
 
 afterAll(() => {
@@ -669,5 +670,129 @@ describe("LocalAgentsPane quick presets & handshake diagnostics", () => {
 		expect(failResult?.getAttribute("data-ok")).toBe("false");
 		expect(failResult?.textContent ?? "").toContain("5012 ms");
 		expect(failResult?.textContent ?? "").toContain("handshake timed out after 5000ms");
+	});
+});
+
+describe("WorkbenchEngineSwitcher cold load and inner scroll contract", () => {
+	it("shows detecting state before first response, uses picker scroll classes, and shows empty only after load", async () => {
+		window.localStorage.removeItem("musepi-gui-local-agents-cache-v1");
+		let resolveList: ((rows: unknown[]) => void) | null = null;
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "localAgents.list") {
+					return new Promise<unknown[]>(resolve => {
+						resolveList = resolve;
+					});
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const host = await mount(<WorkbenchEngineSwitcher rpc={rpc} sessionId="sess-cold" />);
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>("[data-workbench-engine-trigger]")?.click();
+		});
+		await flush(2);
+
+		const popover = document.body.querySelector("[data-workbench-engine-popover]");
+		expect(popover?.classList.contains("gui-picker-body")).toBe(true);
+		expect(popover?.querySelector(".gui-picker-list.gui-acp-popover-list") !== null).toBe(true);
+		expect(popover?.querySelector("[data-workbench-engine-loading]")?.textContent ?? "").toContain("Detecting");
+		expect(popover?.querySelector("[data-workbench-engine-empty]")).toBeNull();
+
+		await act(async () => {
+			resolveList?.([]);
+		});
+		await flush(3);
+
+		expect(popover?.querySelector("[data-workbench-engine-loading]")).toBeNull();
+		expect(popover?.querySelector("[data-workbench-engine-empty]")?.textContent ?? "").toContain(
+			"No local or ACP runtimes detected yet",
+		);
+	});
+
+	it("hydrates persisted rows immediately before live rpc settles and reconciles on response", async () => {
+		window.localStorage.setItem(
+			"musepi-gui-local-agents-cache-v1",
+			JSON.stringify({
+				at: Date.now(),
+				rows: [
+					{
+						id: "claude",
+						name: "Claude Code",
+						kind: "claude",
+						detected: true,
+						signedIn: true,
+						loginState: true,
+						drivable: true,
+					},
+				],
+			}),
+		);
+		let resolveList: ((rows: unknown[]) => void) | null = null;
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "localAgents.list") {
+					return new Promise<unknown[]>(resolve => {
+						resolveList = resolve;
+					});
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const host = await mount(<WorkbenchEngineSwitcher rpc={rpc} sessionId="sess-cached" />);
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>("[data-workbench-engine-trigger]")?.click();
+		});
+		await flush(2);
+
+		const popover = document.body.querySelector("[data-workbench-engine-popover]");
+		expect(popover?.querySelector("[data-workbench-engine-card='claude']") !== null).toBe(true);
+		expect(popover?.querySelector("[data-workbench-engine-loading]")).toBeNull();
+
+		await act(async () => {
+			resolveList?.([
+				{
+					id: "codex",
+					name: "Codex",
+					kind: "codex",
+					detected: true,
+					signedIn: true,
+					loginState: true,
+					drivable: true,
+				},
+			]);
+		});
+		await flush(3);
+
+		expect(popover?.querySelector("[data-workbench-engine-card='codex']") !== null).toBe(true);
+		expect(popover?.querySelector("[data-workbench-engine-card='claude']")).toBeNull();
+	});
+
+	it("prefetches localAgents.list on pointer enter before clicking", async () => {
+		let listCalls = 0;
+		const rpc = {
+			request: async (method: string) => {
+				if (method === "localAgents.list") {
+					listCalls += 1;
+					return [];
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const host = await mount(<WorkbenchEngineSwitcher rpc={rpc} sessionId="sess-hover" />);
+		expect(listCalls).toBe(0);
+		await act(async () => {
+			host
+				.querySelector<HTMLButtonElement>("[data-workbench-engine-trigger]")
+				?.dispatchEvent(new Event("pointerover", { bubbles: true }));
+		});
+		await flush(2);
+		expect(listCalls).toBe(1);
 	});
 });
