@@ -7,18 +7,8 @@
 import { useLocale } from "@musepi/client-core";
 import { faceForRoomMember } from "@musepi/client-ui-agents/src/client/RoomFaceStack";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { DialogFrame, Reveal, Switch } from "@musepi/client-ui-primitives";
-import {
-	type CSSProperties,
-	type FormEvent,
-	type ReactNode,
-	useCallback,
-	useEffect,
-	useId,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { DialogFrame, Icon, Reveal, Switch } from "@musepi/client-ui-primitives";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import enUS from "./locale/en-US.json";
 import zhCN from "./locale/zh-CN.json";
 
@@ -85,50 +75,6 @@ export interface DuplicateBotDialogProps {
 	onConfirm(input: DuplicateBotConfirmInput): void;
 }
 
-const SCOPE_CARD_STYLE: CSSProperties = {
-	borderRadius: "var(--radius-md)",
-	border: "1px solid var(--color-border, color-mix(in oklab, var(--color-text) 14%, transparent))",
-	background: "var(--color-surface-sunken, color-mix(in oklab, var(--color-text) 3%, transparent))",
-};
-
-const SCOPE_ROW_DIVIDER_STYLE: CSSProperties = {
-	borderBottom: "1px solid var(--color-border, color-mix(in oklab, var(--color-text) 10%, transparent))",
-};
-
-const LOCKED_BADGE_STYLE: CSSProperties = {
-	borderRadius: "var(--radius-full)",
-	color: "var(--color-accent)",
-	background: "var(--color-accent-soft, color-mix(in oklab, var(--color-accent) 12%, transparent))",
-	border: "1px solid color-mix(in oklab, var(--color-accent) 26%, transparent)",
-};
-
-const ROUTINES_WARNING_STYLE: CSSProperties = {
-	borderRadius: "var(--radius-sm)",
-	color: "var(--color-warning, var(--color-accent))",
-	background:
-		"var(--color-warning-soft, color-mix(in oklab, var(--color-warning, var(--color-accent)) 10%, transparent))",
-	border: "1px solid color-mix(in oklab, var(--color-warning, var(--color-accent)) 30%, transparent)",
-};
-
-const CHANNELS_NOTE_STYLE: CSSProperties = {
-	borderRadius: "var(--radius-sm)",
-	color: "var(--color-text-muted)",
-	background: "var(--color-surface-sunken, color-mix(in oklab, var(--color-text) 4%, transparent))",
-	border: "1px solid var(--color-border, color-mix(in oklab, var(--color-text) 10%, transparent))",
-};
-
-const TITLE_TEXT_STYLE: CSSProperties = {
-	color: "var(--color-text)",
-};
-
-const MUTED_TEXT_STYLE: CSSProperties = {
-	color: "var(--color-text-muted)",
-};
-
-const WARNING_TEXT_STYLE: CSSProperties = {
-	color: "var(--color-warning, var(--color-accent))",
-};
-
 export function DuplicateBotDialog({
 	open,
 	source,
@@ -145,6 +91,8 @@ export function DuplicateBotDialog({
 	const titleId = useId();
 	const descId = useId();
 	const inputRef = useRef<HTMLInputElement | null>(null);
+	const bodyRef = useRef<HTMLDivElement | null>(null);
+	const [scrollFlags, setScrollFlags] = useState({ top: false, bottom: false });
 	// Snapshot the last open target so DialogFrame's 180ms exit transition keeps
 	// its face and heading rendered instead of collapsing to empty mid-fade.
 	const lastSourceRef = useRef<DuplicateBotTarget | null>(source);
@@ -161,6 +109,14 @@ export function DuplicateBotDialog({
 	const [copyKnowledge, setCopyKnowledge] = useState(false);
 	const [copyRoutines, setCopyRoutines] = useState(false);
 
+	const measureScroll = useCallback((): void => {
+		const el = bodyRef.current;
+		if (!el) return;
+		const top = el.scrollTop > 2;
+		const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+		setScrollFlags(prev => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+	}, []);
+
 	// Re-seed every time the dialog opens for a bot, then focus + select the
 	// pre-filled name so the person can type a custom name or hit Enter at once.
 	useEffect(() => {
@@ -174,11 +130,17 @@ export function DuplicateBotDialog({
 			if (!el) return;
 			el.focus();
 			el.select();
+			measureScroll();
 		};
 		focusAndSelect();
 		const raf = requestAnimationFrame(focusAndSelect);
 		return () => cancelAnimationFrame(raf);
-	}, [open, source, suggestedName]);
+	}, [open, source, suggestedName, measureScroll]);
+
+	useEffect(() => {
+		if (!open) return;
+		measureScroll();
+	}, [open, copyRoutines, measureScroll]);
 
 	const trimmedName = name.trim();
 	const canSubmit = Boolean(source) && trimmedName.length > 0 && !busy;
@@ -212,19 +174,15 @@ export function DuplicateBotDialog({
 			label={copy("title")}
 			labelledBy={titleId}
 			describedBy={descId}
-			className="gui-dialog--room-create"
+			className="gui-dialog--duplicate-bot"
 		>
-			<form className="gui-room-create" onSubmit={handleSubmit} data-duplicate-bot-dialog={shown?.id ?? ""}>
-				<div className="flex items-center gap-2.5">
+			<form className="gui-duplicate-bot" onSubmit={handleSubmit} data-duplicate-bot-dialog={shown?.id ?? ""}>
+				<header className="gui-duplicate-bot-head">
 					{face && shown ? (
-						<span
-							className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden"
-							style={{ borderRadius: "var(--radius-sm)" }}
-							aria-hidden="true"
-						>
+						<span className="gui-duplicate-bot-avatar" aria-hidden="true">
 							<AgentAvatar
 								state="listening"
-								size={28}
+								size={30}
 								preset={face.preset}
 								seed={face.seed}
 								style={face.style}
@@ -235,158 +193,149 @@ export function DuplicateBotDialog({
 							/>
 						</span>
 					) : null}
-					<div className="min-w-0 flex-1">
-						<div id={titleId} className="gui-room-create-title">
+					<div className="gui-duplicate-bot-heading">
+						<h3 id={titleId} className="gui-duplicate-bot-title">
 							{copy("title")}
-						</div>
-						<p id={descId} className="m-0 text-xs truncate" style={MUTED_TEXT_STYLE}>
+						</h3>
+						<p id={descId} className="gui-duplicate-bot-subtitle">
 							{copy("subtitle", { name: shown?.name ?? "" })}
 						</p>
 					</div>
-				</div>
-
-				<label className="gui-room-create-row">
-					<span className="gui-room-create-label">{copy("nameLabel")}</span>
-					<input
-						ref={inputRef}
-						type="text"
-						className="gui-room-create-input"
-						data-duplicate-name-input="true"
-						value={name}
-						onChange={event => setName(event.target.value)}
-						placeholder={copy("namePlaceholder", { example: suggestedName || "Bot 2" })}
-						maxLength={60}
+					<button
+						type="button"
+						className="gui-duplicate-bot-close"
+						aria-label={copy("cancel")}
+						data-duplicate-close="true"
 						disabled={busy}
-						aria-invalid={trimmedName.length === 0}
-					/>
-					{trimmedName.length === 0 ? (
-						<span className="text-xs" style={WARNING_TEXT_STYLE} role="alert">
-							{copy("nameEmpty")}
-						</span>
-					) : null}
-				</label>
+						onClick={onClose}
+					>
+						<Icon name="close" className="gui-duplicate-bot-close-icon" />
+					</button>
+				</header>
 
-				<div className="gui-room-create-row" role="group" aria-label={copy("scopeLabel")}>
-					<span className="gui-room-create-label">{copy("scopeLabel")}</span>
-
-					<div className="flex flex-col overflow-hidden" style={SCOPE_CARD_STYLE}>
-						{/* Always-included core identity summary (locked on) */}
-						<div
-							className="flex items-start justify-between gap-3 px-3 py-2.5"
-							style={SCOPE_ROW_DIVIDER_STYLE}
-							data-duplicate-scope-locked="true"
-						>
-							<div className="min-w-0 flex-1">
-								<div className="text-sm font-medium leading-5" style={TITLE_TEXT_STYLE}>
-									{copy("alwaysIncludedTitle")}
-								</div>
-								<div className="mt-0.5 text-xs leading-4" style={MUTED_TEXT_STYLE}>
-									{copy("alwaysIncludedDesc")}
-								</div>
-							</div>
-							<span className="shrink-0 px-2 py-0.5 text-xs font-medium leading-4" style={LOCKED_BADGE_STYLE}>
-								{copy("alwaysIncludedBadge")}
+				<div
+					ref={bodyRef}
+					className="gui-duplicate-bot-body"
+					data-scrolled-top={scrollFlags.top ? "true" : undefined}
+					data-scrolled-bottom={scrollFlags.bottom ? "true" : undefined}
+					onScroll={measureScroll}
+				>
+					<label className="gui-duplicate-bot-field">
+						<span className="gui-duplicate-bot-label">{copy("nameLabel")}</span>
+						<input
+							ref={inputRef}
+							type="text"
+							className="gui-duplicate-bot-input"
+							data-duplicate-name-input="true"
+							value={name}
+							onChange={event => setName(event.target.value)}
+							placeholder={copy("namePlaceholder", { example: suggestedName || "Bot 2" })}
+							maxLength={60}
+							disabled={busy}
+							aria-invalid={trimmedName.length === 0}
+						/>
+						{trimmedName.length === 0 ? (
+							<span className="gui-duplicate-bot-error" role="alert">
+								{copy("nameEmpty")}
 							</span>
-						</div>
+						) : null}
+					</label>
 
-						{/* Optional: Long-term memory */}
-						<div className="flex items-center justify-between gap-3 px-3 py-2.5" style={SCOPE_ROW_DIVIDER_STYLE}>
-							<div className="min-w-0 flex-1">
-								<div className="text-sm font-medium leading-5" style={TITLE_TEXT_STYLE}>
-									{copy("copyMemoryTitle")}
+					<div className="gui-duplicate-bot-field" role="group" aria-label={copy("scopeLabel")}>
+						<span className="gui-duplicate-bot-label">{copy("scopeLabel")}</span>
+
+						<div className="gui-duplicate-bot-scope-card">
+							{/* Always-included core identity summary (locked on) */}
+							<div className="gui-duplicate-bot-scope-row" data-duplicate-scope-locked="true">
+								<div className="gui-duplicate-bot-scope-copy">
+									<div className="gui-duplicate-bot-scope-title">{copy("alwaysIncludedTitle")}</div>
+									<div className="gui-duplicate-bot-scope-desc">{copy("alwaysIncludedDesc")}</div>
 								</div>
-								<div className="mt-0.5 text-xs leading-4" style={MUTED_TEXT_STYLE}>
-									{copy("copyMemoryDesc")}
-								</div>
+								<span className="gui-duplicate-bot-badge">{copy("alwaysIncludedBadge")}</span>
 							</div>
-							<Switch
-								checked={copyMemory}
-								onChange={setCopyMemory}
-								disabled={busy}
-								size="sm"
-								ariaLabel={copy("copyMemoryTitle")}
-								dataAttrs={{ "data-duplicate-toggle": "memory" }}
-							/>
-						</div>
 
-						{/* Optional: Knowledge & approved skills */}
-						<div className="flex items-center justify-between gap-3 px-3 py-2.5" style={SCOPE_ROW_DIVIDER_STYLE}>
-							<div className="min-w-0 flex-1">
-								<div className="text-sm font-medium leading-5" style={TITLE_TEXT_STYLE}>
-									{copy("copyKnowledgeTitle")}
-								</div>
-								<div className="mt-0.5 text-xs leading-4" style={MUTED_TEXT_STYLE}>
-									{copy("copyKnowledgeDesc")}
-								</div>
-							</div>
-							<Switch
-								checked={copyKnowledge}
-								onChange={setCopyKnowledge}
-								disabled={busy}
-								size="sm"
-								ariaLabel={copy("copyKnowledgeTitle")}
-								dataAttrs={{ "data-duplicate-toggle": "knowledge" }}
-							/>
-						</div>
-
-						{/* Optional: Scheduled routines + independent-run warning */}
-						<div className="px-3 py-2.5">
-							<div className="flex items-center justify-between gap-3">
-								<div className="min-w-0 flex-1">
-									<div className="text-sm font-medium leading-5" style={TITLE_TEXT_STYLE}>
-										{copy("copyRoutinesTitle")}
-									</div>
-									<div className="mt-0.5 text-xs leading-4" style={MUTED_TEXT_STYLE}>
-										{copy("copyRoutinesDesc")}
-									</div>
+							{/* Optional: Long-term memory */}
+							<div className="gui-duplicate-bot-scope-row">
+								<div className="gui-duplicate-bot-scope-copy">
+									<div className="gui-duplicate-bot-scope-title">{copy("copyMemoryTitle")}</div>
+									<div className="gui-duplicate-bot-scope-desc">{copy("copyMemoryDesc")}</div>
 								</div>
 								<Switch
-									checked={copyRoutines}
-									onChange={setCopyRoutines}
+									checked={copyMemory}
+									onChange={setCopyMemory}
 									disabled={busy}
 									size="sm"
-									ariaLabel={copy("copyRoutinesTitle")}
-									dataAttrs={{ "data-duplicate-toggle": "routines" }}
+									ariaLabel={copy("copyMemoryTitle")}
+									dataAttrs={{ "data-duplicate-toggle": "memory" }}
 								/>
 							</div>
-							<Reveal open={copyRoutines}>
-								<div
-									className="mt-2 px-2.5 py-1.5 text-xs leading-4"
-									style={ROUTINES_WARNING_STYLE}
-									role="note"
-									data-duplicate-routines-warning="true"
-								>
-									{copy("copyRoutinesWarning")}
-								</div>
-							</Reveal>
-						</div>
-					</div>
 
-					{/* External channels stay anchored to the source bot */}
-					<div
-						className="flex items-start gap-2 px-2.5 py-2 text-xs leading-4"
-						style={CHANNELS_NOTE_STYLE}
-						data-duplicate-channels-note="true"
-					>
-						<svg
-							viewBox="0 0 16 16"
-							className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-80"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="1.5"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							aria-hidden="true"
-						>
-							<circle cx="8" cy="8" r="6.25" />
-							<path d="M8 7.25v3.5" />
-							<circle cx="8" cy="4.75" r="0.5" fill="currentColor" stroke="none" />
-						</svg>
-						<span>{copy("channelsNote")}</span>
+							{/* Optional: Knowledge & approved skills */}
+							<div className="gui-duplicate-bot-scope-row">
+								<div className="gui-duplicate-bot-scope-copy">
+									<div className="gui-duplicate-bot-scope-title">{copy("copyKnowledgeTitle")}</div>
+									<div className="gui-duplicate-bot-scope-desc">{copy("copyKnowledgeDesc")}</div>
+								</div>
+								<Switch
+									checked={copyKnowledge}
+									onChange={setCopyKnowledge}
+									disabled={busy}
+									size="sm"
+									ariaLabel={copy("copyKnowledgeTitle")}
+									dataAttrs={{ "data-duplicate-toggle": "knowledge" }}
+								/>
+							</div>
+
+							{/* Optional: Scheduled routines + independent-run warning */}
+							<div className="gui-duplicate-bot-scope-row gui-duplicate-bot-scope-row--stack">
+								<div className="gui-duplicate-bot-scope-row-head">
+									<div className="gui-duplicate-bot-scope-copy">
+										<div className="gui-duplicate-bot-scope-title">{copy("copyRoutinesTitle")}</div>
+										<div className="gui-duplicate-bot-scope-desc">{copy("copyRoutinesDesc")}</div>
+									</div>
+									<Switch
+										checked={copyRoutines}
+										onChange={setCopyRoutines}
+										disabled={busy}
+										size="sm"
+										ariaLabel={copy("copyRoutinesTitle")}
+										dataAttrs={{ "data-duplicate-toggle": "routines" }}
+									/>
+								</div>
+								<Reveal open={copyRoutines}>
+									<div
+										className="gui-duplicate-bot-warning"
+										role="note"
+										data-duplicate-routines-warning="true"
+									>
+										{copy("copyRoutinesWarning")}
+									</div>
+								</Reveal>
+							</div>
+						</div>
+
+						{/* External channels stay anchored to the source bot */}
+						<div className="gui-duplicate-bot-note" data-duplicate-channels-note="true">
+							<svg
+								viewBox="0 0 16 16"
+								className="gui-duplicate-bot-note-icon"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="1.5"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								aria-hidden="true"
+							>
+								<circle cx="8" cy="8" r="6.25" />
+								<path d="M8 7.25v3.5" />
+								<circle cx="8" cy="4.75" r="0.5" fill="currentColor" stroke="none" />
+							</svg>
+							<span>{copy("channelsNote")}</span>
+						</div>
 					</div>
 				</div>
 
-				<div className="gui-room-create-actions">
+				<footer className="gui-duplicate-bot-foot">
 					<button type="button" className="gui-btn" data-duplicate-cancel="true" onClick={onClose} disabled={busy}>
 						{copy("cancel")}
 					</button>
@@ -398,7 +347,7 @@ export function DuplicateBotDialog({
 					>
 						{busy ? copy("confirming") : copy("confirm")}
 					</button>
-				</div>
+				</footer>
 			</form>
 		</DialogFrame>
 	);

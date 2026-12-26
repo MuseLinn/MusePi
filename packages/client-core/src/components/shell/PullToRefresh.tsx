@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { haptic } from "../../lib/haptics";
+import { MuseBrandMark } from "./MuseBrandMark";
 import "../../styles/pull-to-refresh.css";
 
 /** Pull distance (px, damped) that triggers a refresh. */
@@ -289,37 +290,7 @@ export function PullToRefresh({
 				<div className="ptr-halo" />
 				<div className="ptr-horizon" />
 				<div className="ptr-emblem">
-					<svg
-						className="ptr-emblem-svg"
-						viewBox="0 0 32 32"
-						fill="none"
-						xmlns="http://www.w3.org/2000/svg"
-						aria-hidden="true"
-					>
-						<circle className="ptr-emblem-dot" cx="16" cy="5.2" r="1.25" />
-						<circle className="ptr-emblem-dot" cx="9.2" cy="6.8" r="0.9" />
-						<circle className="ptr-emblem-dot" cx="22.8" cy="6.2" r="0.9" />
-						<path
-							d="M6.4 11.6C9.5 9.3 13.8 9.2 18.8 9.6C21.8 9.85 24.1 9.5 25.8 8.5"
-							stroke="currentColor"
-							strokeWidth="2.35"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
-						<path
-							d="M12.5 10.3C12.2 15.6 11.3 19.9 9.5 23.4"
-							stroke="currentColor"
-							strokeWidth="2.35"
-							strokeLinecap="round"
-						/>
-						<path
-							d="M20.2 10.2C19.6 14.9 19.5 18.9 20.5 21.8C21 23.1 22.3 23.6 23.7 22.8"
-							stroke="currentColor"
-							strokeWidth="2.35"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
-					</svg>
+					<MuseBrandMark size={28} variant="orb" className="ptr-emblem-mark" />
 				</div>
 			</div>
 			{children}

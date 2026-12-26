@@ -1,11 +1,24 @@
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { ChevronDown, ListFilter, Monitor, Plus, Search, Settings, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
+import { botFace } from "../../lib/bot-face";
+import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
+import { tintFromText } from "../../lib/bot-tints";
+import type { SessionClient } from "../../lib/client";
 import { formatWhen } from "../../lib/format";
+import type { RpcClient } from "../../lib/rpc";
+import { MuseBrandMark } from "./MuseBrandMark";
 import { PullToRefresh } from "./PullToRefresh";
+import { Segmented } from "./Segmented";
+import { type LaneIdentity, type MobileLaneFilter, orphanIdentities } from "./SessionsSheet";
+import { laneOf } from "./session-lane";
 import "../../styles/mobile-split.css";
+
+const KNOWN_AVATAR_PRESETS = AVATAR_PRESETS.map(preset => preset.id);
 
 /** Minimum viewport width (CSS px) for the wide-mobile / tablet / unfolded
  *  foldable master-detail split layout. */
@@ -69,18 +82,25 @@ export interface MobileSplitSidebarProps {
 	hostPillLabel: string;
 	/** Host name shown in each session row's `host · project` subtitle. */
 	hostRowName: string;
+	/** Optional live client for fetching uploaded bot photos (`bot.avatarRead`). */
+	client?: SessionClient;
+	/** Bot & room identities (drives rich avatars on bot sessions and 1-tap unstarted bot rows). */
+	laneIdentities?: readonly LaneIdentity[];
 	onOpenDevices(): void;
 	onOpenSettings(): void;
 	onSelectSession(id: string): void;
 	onNewSession(): void;
+	onOpenBot?(botId: string): void;
+	onOpenGroup?(groupId: string): void;
 	onRefresh(): void | Promise<void>;
 }
 
 /**
  * Collapsible master sidebar for wide mobile / unfolded foldable / tablet
- * split-pane view. Composes MusePi's static SVG π emblem (zero background rAF),
- * host switcher pill, status-grouped session list wrapped in PullToRefresh,
- * and sticky bottom "+ Ask anything, or start a run" + quick search controls.
+ * split-pane view. Composes the official MusePi mascot orb badge (zero background
+ * rAF), host switcher pill, All | Workbench | Bot lane switcher, AgentAvatar rows
+ * wrapped in PullToRefresh, and sticky bottom "+ Ask anything, or start a run" +
+ * quick search controls.
  */
 export function MobileSplitSidebar({
 	open,
@@ -88,14 +108,19 @@ export function MobileSplitSidebar({
 	focusedSessionId,
 	hostPillLabel,
 	hostRowName,
+	client,
+	laneIdentities,
 	onOpenDevices,
 	onOpenSettings,
 	onSelectSession,
 	onNewSession,
+	onOpenBot,
+	onOpenGroup,
 	onRefresh,
 }: MobileSplitSidebarProps): ReactNode {
 	const [filterOpen, setFilterOpen] = useState(false);
 	const [filter, setFilter] = useState<SplitSessionFilter>("all");
+	const [laneFilter, setLaneFilter] = useState<MobileLaneFilter>("all");
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -104,28 +129,105 @@ export function MobileSplitSidebar({
 		if (searchOpen) searchInputRef.current?.focus();
 	}, [searchOpen]);
 
-	const { workingSessions, idleSessions, totalVisible } = useMemo(() => {
-		const q = query.trim().toLowerCase();
-		const sorted = [...sessions]
-			.filter(session => {
-				if (filter === "working" && session.working !== true) return false;
-				if (filter === "idle" && session.working === true) return false;
-				if (!q) return true;
-				const title = (session.title ?? "").toLowerCase();
-				const cwd = (session.cwd ?? "").toLowerCase();
-				const project = projectBasename(session.cwd).toLowerCase();
-				return title.includes(q) || cwd.includes(q) || project.includes(q) || hostRowName.toLowerCase().includes(q);
-			})
-			.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+	const rpc = useMemo<RpcClient | null>(
+		() =>
+			client
+				? ({
+						request: (method: string, params?: unknown) =>
+							client.rpc(method, params as Record<string, unknown> | undefined),
+					} as unknown as RpcClient)
+				: null,
+		[client],
+	);
 
-		const working: WorkspaceSessionInfo[] = [];
-		const idle: WorkspaceSessionInfo[] = [];
-		for (const session of sorted) {
-			if (session.working === true) working.push(session);
-			else idle.push(session);
+	const identityMap = useMemo(() => {
+		const map = new Map<string, LaneIdentity>();
+		for (const identity of laneIdentities ?? []) {
+			map.set(`${identity.kind}:${identity.id}`, identity);
 		}
-		return { workingSessions: working, idleSessions: idle, totalVisible: sorted.length };
-	}, [sessions, filter, query, hostRowName]);
+		return map;
+	}, [laneIdentities]);
+
+	const photoBotIds = useMemo(
+		() =>
+			(laneIdentities ?? [])
+				.filter(identity => identity.kind === "bot" && isPhotoAvatar(identity.avatar))
+				.map(identity => identity.id),
+		[laneIdentities],
+	);
+	const botPhotos = useBotPhotos(open ? rpc : null, photoBotIds);
+
+	const { workingSessions, idleSessions, botSessions, groupSessions, botOrphans, groupOrphans, totalVisible } =
+		useMemo(() => {
+			const q = query.trim().toLowerCase();
+			const matchesLane = (session: WorkspaceSessionInfo): boolean => {
+				const lane = laneOf(session);
+				if (laneFilter === "workbench") return lane === "project";
+				if (laneFilter === "bot") return lane === "bot" || lane === "group";
+				return true;
+			};
+			const sorted = [...sessions]
+				.filter(session => {
+					if (!matchesLane(session)) return false;
+					if (filter === "working" && session.working !== true) return false;
+					if (filter === "idle" && session.working === true) return false;
+					if (!q) return true;
+					const title = (session.title ?? "").toLowerCase();
+					const ownerName = (session.ownerName ?? "").toLowerCase();
+					const cwd = (session.cwd ?? "").toLowerCase();
+					const project = projectBasename(session.cwd).toLowerCase();
+					return (
+						title.includes(q) ||
+						ownerName.includes(q) ||
+						cwd.includes(q) ||
+						project.includes(q) ||
+						hostRowName.toLowerCase().includes(q)
+					);
+				})
+				.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+
+			const working: WorkspaceSessionInfo[] = [];
+			const idle: WorkspaceSessionInfo[] = [];
+			const bots: WorkspaceSessionInfo[] = [];
+			const groups: WorkspaceSessionInfo[] = [];
+			for (const session of sorted) {
+				const lane = laneOf(session);
+				if (session.working === true) {
+					working.push(session);
+				} else if (lane === "bot") {
+					bots.push(session);
+				} else if (lane === "group") {
+					groups.push(session);
+				} else {
+					idle.push(session);
+				}
+			}
+
+			const includeOrphans = laneFilter !== "workbench" && filter !== "working";
+			const orphans = includeOrphans
+				? orphanIdentities(laneIdentities, sessions).filter(
+						identity => !q || identity.name.toLowerCase().includes(q),
+					)
+				: [];
+			const unstartedBots = orphans.filter(identity => identity.kind === "bot");
+			const unstartedGroups = orphans.filter(identity => identity.kind === "group");
+
+			return {
+				workingSessions: working,
+				idleSessions: idle,
+				botSessions: bots,
+				groupSessions: groups,
+				botOrphans: unstartedBots,
+				groupOrphans: unstartedGroups,
+				totalVisible:
+					working.length +
+					idle.length +
+					bots.length +
+					groups.length +
+					unstartedBots.length +
+					unstartedGroups.length,
+			};
+		}, [sessions, laneIdentities, laneFilter, filter, query, hostRowName]);
 
 	const toggleSearch = (): void => {
 		setSearchOpen(prev => {
@@ -136,25 +238,113 @@ export function MobileSplitSidebar({
 
 	const renderRow = (session: WorkspaceSessionInfo): ReactNode => {
 		const active = session.id === focusedSessionId;
+		const rowLane = laneOf(session);
+		const isBotOrGroup = rowLane === "bot" || rowLane === "group";
+		const ownerKey = session.owner ? `${session.owner.kind}:${session.owner.id}` : null;
+		const identity = ownerKey ? identityMap.get(ownerKey) : undefined;
+		const photoSrc = session.owner?.kind === "bot" ? botPhotos[session.owner.id] : undefined;
+		const avatarState = session.working ? "working" : session.paused ? "waiting" : "listening";
+		const face = isBotOrGroup
+			? botFace(
+					{
+						id: identity?.id ?? session.owner?.id ?? session.id,
+						avatar: identity?.avatar,
+						mascotFaceColor: identity?.mascotFaceColor,
+						material: identity?.material,
+					},
+					KNOWN_AVATAR_PRESETS,
+				)
+			: null;
+		const tint = isBotOrGroup
+			? identity?.color || tintFromText(identity?.name ?? session.ownerName ?? session.id)
+			: undefined;
+		const displayTitle =
+			isBotOrGroup && (identity?.name || session.ownerName)
+				? (identity?.name ?? session.ownerName ?? t("transcript.untitledSession"))
+				: session.title?.trim() || t("transcript.untitledSession");
 		const project = projectBasename(session.cwd);
-		const subtitle = project ? `${hostRowName} · ${project}` : hostRowName;
+		const subtitle = isBotOrGroup
+			? session.title?.trim() || hostRowName
+			: project
+				? `${hostRowName} · ${project}`
+				: hostRowName;
 		return (
 			<button
 				key={session.id}
 				type="button"
 				className={active ? "ms-session-row ms-session-row--active" : "ms-session-row"}
 				data-split-session-id={session.id}
+				data-split-lane={rowLane}
 				aria-current={active ? "true" : undefined}
 				onClick={() => onSelectSession(session.id)}
 			>
-				<span className="ms-session-row-head">
-					{session.working === true && <span className="ms-session-working-dot" aria-hidden="true" />}
-					<span className="ms-session-title">{session.title?.trim() || t("transcript.untitledSession")}</span>
-					<span className="ms-session-time">{formatWhen(session.updatedAt)}</span>
+				<span className="ms-session-avatar" aria-hidden="true">
+					{face ? (
+						<AgentAvatar
+							state={avatarState}
+							size={28}
+							preset={face.preset}
+							seed={face.seed}
+							style={face.style}
+							tint={tint}
+							ink={face.faceColor}
+							material={face.material}
+							photoSrc={photoSrc}
+						/>
+					) : (
+						<AgentAvatar state={avatarState} size={28} seed={session.id} />
+					)}
+					{session.working === true && <span className="ms-session-working-dot" />}
 				</span>
-				<span className="ms-session-row-sub">
-					<Monitor size={12} className="ms-session-sub-icon" aria-hidden="true" />
-					<span className="ms-session-sub-text">{subtitle}</span>
+				<span className="ms-session-copy">
+					<span className="ms-session-row-head">
+						<span className="ms-session-title">{displayTitle}</span>
+						<span className="ms-session-time">{formatWhen(session.updatedAt)}</span>
+					</span>
+					<span className="ms-session-row-sub">
+						{!isBotOrGroup && <Monitor size={12} className="ms-session-sub-icon" aria-hidden="true" />}
+						<span className="ms-session-sub-text">{subtitle}</span>
+					</span>
+				</span>
+			</button>
+		);
+	};
+
+	const renderOrphanRow = (identity: LaneIdentity): ReactNode => {
+		const face = botFace(identity, KNOWN_AVATAR_PRESETS);
+		const tint = identity.color || tintFromText(identity.name);
+		const photoSrc = identity.kind === "bot" ? botPhotos[identity.id] : undefined;
+		return (
+			<button
+				key={`${identity.kind}:${identity.id}`}
+				type="button"
+				className="ms-session-row ms-session-row--orphan"
+				data-split-orphan-id={`${identity.kind}:${identity.id}`}
+				onClick={() => {
+					if (identity.kind === "bot") onOpenBot?.(identity.id);
+					else onOpenGroup?.(identity.id);
+				}}
+			>
+				<span className="ms-session-avatar" aria-hidden="true">
+					<AgentAvatar
+						state="listening"
+						size={28}
+						preset={face.preset}
+						seed={face.seed}
+						style={face.style}
+						tint={tint}
+						ink={face.faceColor}
+						material={face.material}
+						photoSrc={photoSrc}
+					/>
+				</span>
+				<span className="ms-session-copy">
+					<span className="ms-session-row-head">
+						<span className="ms-session-title">{identity.name}</span>
+					</span>
+					<span className="ms-session-row-sub">
+						<span className="ms-session-sub-text">{t("shell.botTapToStart")}</span>
+					</span>
 				</span>
 			</button>
 		);
@@ -170,37 +360,7 @@ export function MobileSplitSidebar({
 			<div className="ms-sidebar-inner">
 				<div className="ms-sidebar-top">
 					<div className="ms-brand-mark" aria-hidden="true">
-						<svg
-							className="ms-brand-emblem"
-							viewBox="0 0 32 32"
-							fill="none"
-							xmlns="http://www.w3.org/2000/svg"
-							aria-hidden="true"
-						>
-							<circle className="ms-brand-emblem-dot" cx="16" cy="5.2" r="1.35" />
-							<circle className="ms-brand-emblem-dot" cx="9.2" cy="6.8" r="0.95" />
-							<circle className="ms-brand-emblem-dot" cx="22.8" cy="6.2" r="0.95" />
-							<path
-								d="M6.4 11.6C9.5 9.3 13.8 9.2 18.8 9.6C21.8 9.85 24.1 9.5 25.8 8.5"
-								stroke="currentColor"
-								strokeWidth="2.45"
-								strokeLinecap="round"
-								strokeLinejoin="round"
-							/>
-							<path
-								d="M12.5 10.3C12.2 15.6 11.3 19.9 9.5 23.4"
-								stroke="currentColor"
-								strokeWidth="2.45"
-								strokeLinecap="round"
-							/>
-							<path
-								d="M20.2 10.2C19.6 14.9 19.5 18.9 20.5 21.8C21 23.1 22.3 23.6 23.7 22.8"
-								stroke="currentColor"
-								strokeWidth="2.45"
-								strokeLinecap="round"
-								strokeLinejoin="round"
-							/>
-						</svg>
+						<MuseBrandMark size={32} variant="badge" className="ms-brand-emblem" />
 					</div>
 					<button
 						type="button"
@@ -236,6 +396,19 @@ export function MobileSplitSidebar({
 							<Settings size={15} aria-hidden="true" />
 						</button>
 					</div>
+				</div>
+
+				<div className="ms-lane-bar" data-split-lane-switcher="">
+					<Segmented<MobileLaneFilter>
+						value={laneFilter}
+						onChange={setLaneFilter}
+						ariaLabel={t("shell.laneFilterLabel")}
+						options={[
+							{ value: "all", label: t("shell.laneAll") },
+							{ value: "workbench", label: t("shell.laneWorkbench") },
+							{ value: "bot", label: t("shell.laneBot") },
+						]}
+					/>
 				</div>
 
 				{filterOpen && (
@@ -307,9 +480,25 @@ export function MobileSplitSidebar({
 									{idleSessions.map(renderRow)}
 								</div>
 							)}
+							{(botSessions.length > 0 || botOrphans.length > 0) && (
+								<div className="ms-group" data-split-group="bots">
+									<div className="ms-group-heading">{t("shell.splitBotsGroup")}</div>
+									{botSessions.map(renderRow)}
+									{botOrphans.map(renderOrphanRow)}
+								</div>
+							)}
+							{(groupSessions.length > 0 || groupOrphans.length > 0) && (
+								<div className="ms-group" data-split-group="groups">
+									<div className="ms-group-heading">{t("shell.splitGroupsGroup")}</div>
+									{groupSessions.map(renderRow)}
+									{groupOrphans.map(renderOrphanRow)}
+								</div>
+							)}
 							{totalVisible === 0 && (
 								<div className="ms-session-empty">
-									{sessions.length === 0 ? t("shell.splitNoSessions") : t("shell.splitNoMatches")}
+									{sessions.length === 0 && (laneIdentities?.length ?? 0) === 0
+										? t("shell.splitNoSessions")
+										: t("shell.splitNoMatches")}
 								</div>
 							)}
 						</div>

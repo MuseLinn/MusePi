@@ -22,9 +22,10 @@ const STRINGS_EN = readFileSync(join(HARMONY, "entry/src/main/resources/en_US/el
 
 describe("the page ships orphans and accepts the new actions", () => {
 	test("payload carries orphans, the create-group gate and the owner id", () => {
-		expect(HEADER).toContain(
-			"orphans: orphans.map(identity => ({ id: identity.id, name: identity.name, lane: identity.kind }))",
-		);
+		expect(HEADER).toContain("orphans: orphans.map(identity =>");
+		expect(HEADER).toContain("id: identity.id,");
+		expect(HEADER).toContain("name: identity.name,");
+		expect(HEADER).toContain("lane: identity.kind,");
 		expect(HEADER).toContain("canCreateGroup: botCount >= 2");
 		expect(HEADER).toContain('ownerId: session.owner?.id ?? ""');
 	});

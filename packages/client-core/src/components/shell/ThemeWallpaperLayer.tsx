@@ -13,7 +13,7 @@
  *   layer + readability veil driven by `--theme-wallpaper-veil` (`55%` in
  *   Strong Contrast).
  */
-import { type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { useActiveThemeWallpapers } from "../../lib/theme";
 
 export interface ThemeWallpaperLayerProps {
@@ -46,7 +46,11 @@ export function ThemeWallpaperLayer({ surface, onPluginHomeLoadedChange }: Theme
 
 	if (surface === "home") {
 		return (
-			<div className="gui-theme-wallpaper gui-theme-wallpaper--home" aria-hidden="true">
+			<div
+				className="gui-theme-wallpaper gui-theme-wallpaper--home"
+				data-wallpaper-surface="home"
+				aria-hidden="true"
+			>
 				<div className="gui-theme-home-glow" />
 				{homeLayer ? (
 					<img
@@ -67,7 +71,7 @@ export function ThemeWallpaperLayer({ surface, onPluginHomeLoadedChange }: Theme
 	if (!chatLayer && !columnLayer) return null;
 
 	return (
-		<div className="gui-theme-wallpaper gui-theme-wallpaper--chat" aria-hidden="true">
+		<div className="gui-theme-wallpaper gui-theme-wallpaper--chat" data-wallpaper-surface="chat" aria-hidden="true">
 			{chatLayer ? (
 				<img
 					className={`gui-theme-wallpaper-img gui-theme-wallpaper-img--chat${
@@ -76,7 +80,7 @@ export function ThemeWallpaperLayer({ surface, onPluginHomeLoadedChange }: Theme
 					src={chatLayer.dataUrl}
 					alt=""
 					draggable={false}
-					style={{ opacity: chatLayer.opacity }}
+					style={{ "--gui-wallpaper-opacity": String(chatLayer.opacity) } as CSSProperties}
 					onError={() => markFailed(chatLayer.dataUrl)}
 				/>
 			) : null}

@@ -89,15 +89,8 @@
 }
 
 .sh-welcome-mark {
-	width: 40px;
-	height: 40px;
-	display: block;
-	filter: drop-shadow(0 0 10px color-mix(in oklab, var(--accent) 35%, transparent));
-}
-
-.sh-welcome-mark-dot {
-	fill: currentColor;
-	opacity: 0.85;
+	display: inline-flex;
+	filter: drop-shadow(0 6px 18px color-mix(in oklab, var(--accent) 34%, oklch(0 0 0 / 20%)));
 }
 
 .sh-welcome-hint--hero .sh-welcome-greeting {
@@ -258,27 +251,26 @@
 
 .ms-brand-mark {
 	flex: none;
-	width: 36px;
-	height: 36px;
-	border-radius: var(--radius-full);
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-xl);
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	overflow: hidden;
-	color: var(--accent);
-	background: color-mix(in oklab, var(--accent) 12%, var(--bg-raised));
-	border: 1px solid color-mix(in oklab, var(--accent) 28%, var(--border));
 }
 
 .ms-brand-emblem {
-	width: 22px;
-	height: 22px;
-	display: block;
+	display: inline-flex;
 }
 
-.ms-brand-emblem-dot {
-	fill: currentColor;
-	opacity: 0.85;
+.ms-lane-bar {
+	flex: none;
+	padding: 2px 12px 8px;
+}
+
+.ms-lane-bar .gui-seg {
+	width: 100%;
 }
 
 .ms-host-pill {
@@ -497,9 +489,10 @@
 .ms-session-row {
 	width: 100%;
 	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	padding: 10px 12px;
+	flex-direction: row;
+	align-items: center;
+	gap: 10px;
+	padding: 9px 10px;
 	border: 1px solid transparent;
 	border-radius: var(--radius-xl);
 	background: transparent;
@@ -534,6 +527,32 @@
 	background: color-mix(in oklab, var(--accent) 17%, var(--bg-raised));
 }
 
+.ms-session-avatar {
+	position: relative;
+	flex: none;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-xl);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: color-mix(in oklab, var(--bg-raised) 82%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
+}
+
+.ms-session-avatar .gui-agent-avatar-photo {
+	border-radius: var(--radius-lg);
+	object-fit: cover;
+}
+
+.ms-session-copy {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
 .ms-session-row-head {
 	display: flex;
 	align-items: center;
@@ -542,11 +561,67 @@
 }
 
 .ms-session-working-dot {
-	flex: none;
-	width: 7px;
-	height: 7px;
+	position: absolute;
+	right: -2px;
+	bottom: -2px;
+	width: 9px;
+	height: 9px;
 	border-radius: var(--radius-full);
 	background: var(--ok);
+	border: 2px solid var(--bg-inset);
+}
+
+/* ── SessionsSheet Lane Switcher & AgentAvatar Rows ─────────────────────── */
+.ss-lane-bar {
+	flex: none;
+	padding: 0 16px 8px;
+}
+
+.ss-lane-bar .gui-seg {
+	width: 100%;
+}
+
+.ss-item-avatar-shell {
+	position: relative;
+	flex: none;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-xl);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: color-mix(in oklab, var(--bg-inset) 78%, var(--bg-raised));
+	border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
+}
+
+.ss-item-avatar-wrap {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.ss-item-avatar-wrap .gui-agent-avatar-photo {
+	border-radius: var(--radius-lg);
+	object-fit: cover;
+}
+
+.ss-item-status.ss-item-status--corner {
+	position: absolute;
+	right: -3px;
+	bottom: -3px;
+	width: 14px;
+	height: 14px;
+	border-radius: var(--radius-full);
+	background: var(--bg-raised);
+	border: 1.5px solid var(--bg-raised);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.ss-item-status--corner .ss-item-dot {
+	width: 8px;
+	height: 8px;
 }
 
 .ms-session-title {

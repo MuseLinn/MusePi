@@ -1175,6 +1175,34 @@
     {
       "name": "connect_local_badge",
       "value": "Zero-latency Loopback"
+    },
+    {
+      "name": "sessions_lane_all",
+      "value": "All"
+    },
+    {
+      "name": "sessions_lane_workbench",
+      "value": "Workbench"
+    },
+    {
+      "name": "sessions_lane_bot",
+      "value": "Bot"
+    },
+    {
+      "name": "sessions_lane_empty_workbench",
+      "value": "No Workbench sessions yet"
+    },
+    {
+      "name": "sessions_lane_empty_bot",
+      "value": "No Bot sessions or bots yet"
+    },
+    {
+      "name": "sessions_orphan_hint",
+      "value": "Tap to start chatting"
+    },
+    {
+      "name": "sessions_empty_modes_hint",
+      "value": "Connect a computer or local Linux runtime to work with Workbench projects and Bots"
     }
   ]
 }

@@ -1,10 +1,15 @@
 import { Marked, type Renderer, type Tokens } from "@musepi/pi-utils/marked";
 import {
 	Check as CheckGlyphData,
+	CircleAlert as CircleAlertIconData,
 	Copy as CopyGlyphData,
+	Info as InfoIconData,
+	Lightbulb as LightbulbIconData,
 	ListOrdered as LinesGlyphData,
 	AlignJustify as NoLinesGlyphData,
 	StretchHorizontal as NoWrapGlyphData,
+	ShieldAlert as ShieldAlertIconData,
+	TriangleAlert as TriangleAlertIconData,
 	WrapText as WrapGlyphData,
 } from "lucide";
 import type { IconInput } from "morphicons";
@@ -19,12 +24,20 @@ interface MorphIconElement extends HTMLElement {
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type TranslationKey, t } from "../../i18n/index.js";
+import { getLocaleSnapshot, type TranslationKey, t } from "../../i18n/index.js";
 
 const ADVISORY_SEV_KEY: Record<string, TranslationKey> = {
 	blocker: "general.advisoryBlocker",
 	concern: "general.advisoryConcern",
 	nit: "general.advisoryNit",
+};
+
+const ALERT_ICON_SVG: Record<GithubAlertKind, string> = {
+	note: renderLucideIconSvg(InfoIconData),
+	tip: renderLucideIconSvg(LightbulbIconData),
+	important: renderLucideIconSvg(CircleAlertIconData),
+	warning: renderLucideIconSvg(TriangleAlertIconData),
+	caution: renderLucideIconSvg(ShieldAlertIconData),
 };
 
 import {
@@ -58,7 +71,14 @@ import { escapeHtml, highlightToCodeHtml } from "./highlight";
 import { useCodeHighlight } from "./highlight-context";
 import { parseInlineRefs } from "./inline-refs";
 import { isLocalImageSrc, localImagePath } from "./local-image.js";
-import { isLocalFilePath } from "./markdown-shared";
+import { MarkdownCarousel } from "./MarkdownCarousel";
+import {
+	type GithubAlertKind,
+	githubAlertLabel,
+	isLocalFilePath,
+	renderLucideIconSvg,
+	splitCarouselSlides,
+} from "./markdown-shared";
 import { displayMathSource, isKatexReady, mathExtensions, preloadKatex, renderDisplayHtml } from "./math";
 import {
 	diagramBlockSource,
@@ -72,6 +92,7 @@ import {
 import { compactPathLabel, type FileTarget, parseFileTarget, scanPathRefs } from "./path-refs";
 
 import "../../ui-blocks/ui-blocks.css";
+import "./markdown.css";
 import { useStreamingReveal } from "./use-streaming-reveal";
 
 export { isLocalImageSrc } from "./local-image.js";
@@ -544,24 +565,27 @@ const md = new Marked({
 		text({ text }) {
 			return dropContentTag ? "" : text;
 		},
-		// GitHub alert blockquotes (`> [!NOTE]` …): the marker line is consumed
-		// and the rest renders as a titled callout. Titles are GitHub's
-		// canonical English labels (GitHub renders them untranslated too).
+		// GitHub alert blockquotes (`> [!NOTE]` / `[!TIP]` / `[!IMPORTANT]` /
+		// `[!WARNING]` / `[!CAUTION]`): consume the marker line (and any leading
+		// `<br>` emitted by `breaks: true`) and render a semantic tinted callout
+		// card with its matching Lucide icon and localized label.
 		blockquote({ tokens }) {
 			const first = tokens?.[0];
 			if (first?.type === "paragraph") {
 				const html = this.parser.parseInline(first.tokens ?? []);
-				const match = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i.exec(html);
+				const match = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s*<br\s*\/?>\s*|\s*)/i.exec(html);
 				if (match) {
-					const kind = (match[1] ?? "").toLowerCase();
-					const title =
-						{ note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution" }[
-							kind as "note" | "tip" | "important" | "warning" | "caution"
-						] ?? "Note";
+					const kind = (match[1] ?? "note").toLowerCase() as GithubAlertKind;
+					const iconSvg = ALERT_ICON_SVG[kind];
+					const title = githubAlertLabel(kind, getLocaleSnapshot());
 					const rest = html.slice(match[0].length);
 					const lead = rest.trim() ? `<p>${rest}</p>` : "";
 					const body = this.parser.parse(tokens.slice(1));
-					return `<div class="tr-md-alert tr-md-alert--${kind}"><p class="tr-md-alert-title">${title}</p>${lead}${body}</div>\n`;
+					return (
+						`<div class="tr-md-alert tr-md-alert--${kind}" data-alert-kind="${kind}">` +
+						`<p class="tr-md-alert-title"><span class="tr-md-alert-icon" aria-hidden="true">${iconSvg}</span><span>${escapeHtml(title)}</span></p>` +
+						`${lead}${body}</div>\n`
+					);
 				}
 			}
 			const body = this.parser.parse(tokens);
@@ -624,6 +648,14 @@ const md = new Marked({
 		// chat setting) and never reach the highlighter.
 		code({ text, lang, escaped }) {
 			const l = (lang ?? "").trim().toLowerCase();
+			if (l === "carousel") {
+				const slides = splitCarouselSlides(text);
+				if (slides.length > 0) {
+					const hash = fnv1a(`carousel:${text}`).toString(36);
+					rememberCarouselBlock(hash, slides);
+					return `<div data-carousel-block="${hash}"></div>`;
+				}
+			}
 			if (l === "mermaid" || l === "mmd") {
 				return emitDiagramBlock(text, mermaidMode());
 			}
@@ -721,30 +753,35 @@ function rememberTableBlock(hash: string, payload: MarkdownTablePayload): void {
 	}
 }
 
+/** Parsed carousel payloads by content hash (the pipeline's lookup for a carousel block). */
+const carouselBlocks = new Map<string, readonly string[]>();
+const CAROUSEL_BLOCKS_LIMIT = TABLE_BLOCKS_LIMIT;
+
+/** A carousel fence's split slide markdown strings by content hash. */
+export function markdownCarouselBlock(hash: string): readonly string[] | undefined {
+	return carouselBlocks.get(hash);
+}
+
+function rememberCarouselBlock(hash: string, slides: readonly string[]): void {
+	carouselBlocks.set(hash, slides);
+	if (carouselBlocks.size <= CAROUSEL_BLOCKS_LIMIT) return;
+	const overflow = carouselBlocks.size - CAROUSEL_BLOCKS_LIMIT;
+	const iterator = carouselBlocks.keys();
+	for (let i = 0; i < overflow; i++) {
+		const key = iterator.next().value;
+		if (key !== undefined) carouselBlocks.delete(key);
+	}
+}
+
 /**
- * True when `s` has no open code fence (``` / ~~~) or block math ($$)
- * at its end. Block tokenization is local across a balanced "\n\n"
- * boundary, which is what makes the streaming fast path safe. A trailing
- * unmatched fence (rare in streamed output) degrades the whole buffer to
- * the full parse instead of producing a split render.
+ * True when `s` has no open code fence (``` / ```` / ~~~) or block math ($$)
+ * at its end. Tracks opening fence character and run length so a 4-backtick
+ * `carousel` fence containing nested 3-backtick code blocks stays balanced.
  */
 function fencesBalanced(s: string): boolean {
-	let code = 0;
-	let math = 0;
-	for (let i = 0; i < s.length; i++) {
-		const c = s[i];
-		if (c === "`" && s[i + 1] === "`" && s[i + 2] === "`") {
-			code = code === 0 ? 1 : 0;
-			i += 2;
-		} else if (c === "~" && s[i + 1] === "~" && s[i + 2] === "~") {
-			code = code === 0 ? 1 : 0;
-			i += 2;
-		} else if (c === "$" && s[i + 1] === "$") {
-			math = math === 0 ? 1 : 0;
-			i += 1;
-		}
-	}
-	return code === 0 && math === 0;
+	const state = emptyFenceMarkerState();
+	advanceFenceMarkers(state, s, s.length);
+	return fenceMarkerStateBalanced(state);
 }
 
 /**
@@ -861,27 +898,63 @@ function CodeFragment({
 	);
 }
 
-/** One run of the rendered HTML, or one table handed to its block component. */
+/** A fenced `carousel` block: renders slides via MarkdownCarousel using the
+ *  same Markdown pipeline (supporting images, code blocks, tables, alerts, and lightbox). */
+function CarouselFragment({
+	hash,
+	basePath,
+	allowHtml,
+	onImagePreview,
+	onOpenBot,
+}: {
+	hash: string;
+	basePath?: string;
+	allowHtml: boolean;
+	onImagePreview?: (img: HTMLImageElement) => void;
+	onOpenBot?: (botName: string) => void;
+}): ReactNode {
+	const slides = markdownCarouselBlock(hash);
+	if (!slides || slides.length === 0) return null;
+	return (
+		<MarkdownCarousel
+			slides={slides}
+			onImagePreview={onImagePreview}
+			renderSlide={slide => (
+				<Markdown
+					text={slide}
+					basePath={basePath}
+					allowHtml={allowHtml}
+					repair="off"
+					onImagePreview={onImagePreview}
+					onOpenBot={onOpenBot}
+				/>
+			)}
+		/>
+	);
+}
+
+/** One run of the rendered HTML, or one block handed to its React component. */
 export type MessageFragment =
 	| { kind: "html"; html: string }
 	| { kind: "table"; hash: string }
 	| { kind: "code"; hash: string }
 	| { kind: "diagram"; hash: string }
-	| { kind: "math"; hash: string };
+	| { kind: "math"; hash: string }
+	| { kind: "carousel"; hash: string };
 
 /**
  * Split the rendered HTML at the block placeholders the renderer emits.
  *
- * Everything else stays one `innerHTML` blob; a table and a code fence become
- * React blocks of their own, which is what keeps their `<table>` / `<pre>`
- * alive across a stream tick (an element rebuilt from `innerHTML` loses its
- * scroll position — measured, not assumed).
+ * Everything else stays one `innerHTML` blob; tables, code fences, diagrams,
+ * display math, and carousels become React blocks of their own, which keeps
+ * interactive state and scroll position alive across stream ticks.
  */
 export function splitTableFragments(html: string): MessageFragment[] {
 	const fragments: MessageFragment[] = [];
 	// A math marker is a bare, empty span: the formula's markup is rendered by
 	// its block, never carried through the string.
-	const pattern = /<div data-(table|code|diagram)-block="([^"]+)"><\/div>|<span data-math-block="([^"]+)"><\/span>/g;
+	const pattern =
+		/<div data-(table|code|diagram|carousel)-block="([^"]+)"><\/div>|<span data-math-block="([^"]+)"><\/span>/g;
 	let cursor = 0;
 	let match: RegExpExecArray | null = pattern.exec(html);
 	while (match !== null) {
@@ -890,7 +963,14 @@ export function splitTableFragments(html: string): MessageFragment[] {
 			fragments.push({ kind: "math", hash: match[3] });
 		} else {
 			const hash = match[2] ?? "";
-			const kind = match[1] === "code" ? "code" : match[1] === "diagram" ? "diagram" : "table";
+			const kind =
+				match[1] === "code"
+					? "code"
+					: match[1] === "diagram"
+						? "diagram"
+						: match[1] === "carousel"
+							? "carousel"
+							: "table";
 			fragments.push({ kind, hash } as MessageFragment);
 		}
 		cursor = match.index + match[0].length;
@@ -1042,10 +1122,13 @@ export interface FenceMarkerState {
 	code: number;
 	math: number;
 	at: number;
+	fenceChar?: "`" | "~" | null;
+	fenceLen?: number;
+	openingRunEnd?: number;
 }
 
 export function emptyFenceMarkerState(): FenceMarkerState {
-	return { code: 0, math: 0, at: 0 };
+	return { code: 0, math: 0, at: 0, fenceChar: null, fenceLen: 0, openingRunEnd: -1 };
 }
 
 export function fenceMarkerStateBalanced(state: FenceMarkerState): boolean {
@@ -1054,23 +1137,54 @@ export function fenceMarkerStateBalanced(state: FenceMarkerState): boolean {
 
 /** Advance fence/math toggles from `state.at` up to `end`. Never rewinds past
  *  a completed toggle. An incomplete opener at the scan edge (` `` `, `~`,
- *  `$`) is left unconsumed so the next append can still form the fence. */
+ *  `$`) is left unconsumed so the next append can still form the fence.
+ *  Tracks opening fence char and length so 4+ backtick fences (e.g. `carousel`)
+ *  are not closed prematurely by nested 3-backtick code fences. */
 export function advanceFenceMarkers(state: FenceMarkerState, s: string, end: number = s.length): FenceMarkerState {
 	const limit = Math.min(end, s.length);
 	if (state.at >= limit) return state;
 	let i = state.at;
 	while (i < limit) {
 		const c = s[i];
+		if (state.code === 1 && state.fenceChar === c && state.openingRunEnd === i) {
+			state.fenceLen = (state.fenceLen ?? 3) + 1;
+			state.openingRunEnd = i + 1;
+			i += 1;
+			continue;
+		}
 		if (c === "`" || c === "~") {
-			if (i + 2 >= limit) {
-				state.at = i;
-				return state;
+			let run = 1;
+			while (i + run < limit && s[i + run] === c) run += 1;
+			if (state.code === 0) {
+				if (run < 3 && i + run >= limit) {
+					state.at = i;
+					return state;
+				}
+				if (run >= 3) {
+					state.code = 1;
+					state.fenceChar = c;
+					state.fenceLen = run;
+					state.openingRunEnd = i + run;
+					i += run;
+					continue;
+				}
+			} else if (state.fenceChar === c) {
+				const need = state.fenceLen ?? 3;
+				if (run < need && i + run >= limit) {
+					state.at = i;
+					return state;
+				}
+				if (run >= need) {
+					state.code = 0;
+					state.fenceChar = null;
+					state.fenceLen = 0;
+					state.openingRunEnd = -1;
+					i += run;
+					continue;
+				}
 			}
-			if (s[i + 1] === c && s[i + 2] === c) {
-				state.code = state.code === 0 ? 1 : 0;
-				i += 3;
-				continue;
-			}
+			i += run;
+			continue;
 		} else if (c === "$") {
 			if (i + 1 >= limit) {
 				state.at = i;
@@ -2138,6 +2252,15 @@ export const Markdown = memo(function Markdown({
 						/>
 					) : fragment.kind === "diagram" ? (
 						<DiagramFragment key={`diagram:${fragment.hash}`} hash={fragment.hash} labels={blockLabels} />
+					) : fragment.kind === "carousel" ? (
+						<CarouselFragment
+							key={`carousel:${fragment.hash}`}
+							hash={fragment.hash}
+							basePath={basePath}
+							allowHtml={allowHtml}
+							onImagePreview={onImagePreview}
+							onOpenBot={onOpenBot}
+						/>
 					) : (
 						<MathFragment key={`math:${fragment.hash}`} hash={fragment.hash} labels={blockLabels} />
 					),

@@ -284,6 +284,7 @@ function stylesheetText() {
 	];
 	const extraPaths = [
 		transcript,
+		join(REPO_ROOT, "packages/client-core/src/components/transcript/markdown.css"),
 		shellCss,
 		// Component-local sheet imported by WorkspacePicker.tsx (W458); a bot
 		// settings probe otherwise renders the workspace picker unstyled.

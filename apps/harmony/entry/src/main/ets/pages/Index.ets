@@ -1,6 +1,18 @@
 import { webview } from '@kit.ArkWeb';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
-import { SymbolGlyphModifier, curves, display, promptAction, uiMaterial, window } from '@kit.ArkUI';
+import {
+	CapsuleSegmentButtonV2,
+	ColorMetrics,
+	LengthMetrics,
+	SegmentButtonV2ItemOptions,
+	SegmentButtonV2Items,
+	SymbolGlyphModifier,
+	curves,
+	display,
+	promptAction,
+	uiMaterial,
+	window,
+} from '@kit.ArkUI';
 import { HdsSceneController, HdsSceneType, HdsVisualComponent } from '@kit.UIDesignKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { abilityAccessCtrl, bundleManager, common, ConfigurationConstant, Permissions } from '@kit.AbilityKit';
@@ -136,6 +148,125 @@ interface HarmonySessionRow {
 	/** True for session-less identity rows built shell-side: picking one
 	 *  opens the identity (bot.open/group.open), never a session id. */
 	orphan?: boolean;
+	/** Optional avatar slug / persona hint pushed from HeaderBar. */
+	avatar?: string;
+	/** Optional hex accent tint (e.g. `#8B5CF6`) pushed from HeaderBar. */
+	color?: string;
+	/** Optional safe photo URL (`data:image/...`, `file://`, `resource://`). */
+	photoUrl?: string;
+}
+
+const HARMONY_WORKBENCH_AVATAR_HEX: string = '#D9A441';
+const HARMONY_BOT_AVATAR_PALETTE: string[] = [
+	'#8B5CF6',
+	'#14B8A6',
+	'#F97316',
+	'#6366F1',
+	'#EC4899',
+	'#10B981',
+];
+const HARMONY_LANE_FILTERS: string[] = ['all', 'workbench', 'bot'];
+
+function buildSessionLaneItems(labels: Resource[]): SegmentButtonV2Items {
+	const items: SegmentButtonV2ItemOptions[] = [];
+	for (const label of labels) {
+		items.push({ text: label });
+	}
+	return new SegmentButtonV2Items(items);
+}
+
+function isSafeAvatarPhotoUrl(url?: string): boolean {
+	if (url === undefined) {
+		return false;
+	}
+	const trimmed = url.trim();
+	if (trimmed === '') {
+		return false;
+	}
+	return trimmed.startsWith('data:image/') ||
+		trimmed.startsWith('file://') ||
+		trimmed.startsWith('resource://');
+}
+
+function normalizeAvatarHexColor(raw?: string): string {
+	if (raw === undefined) {
+		return '';
+	}
+	const trimmed = raw.trim();
+	if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+		return trimmed.toUpperCase();
+	}
+	if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+		const r = trimmed.charAt(1);
+		const g = trimmed.charAt(2);
+		const b = trimmed.charAt(3);
+		return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+	}
+	return '';
+}
+
+function hashAvatarSeed(seed: string): number {
+	let hash = 5381;
+	for (let i = 0; i < seed.length; i++) {
+		hash = ((hash * 33) + seed.charCodeAt(i)) % 2147483647;
+	}
+	return hash < 0 ? -hash : hash;
+}
+
+function resolveAvatarAccentHex(row: HarmonySessionRow): string {
+	const explicit = normalizeAvatarHexColor(row.color);
+	if (explicit !== '') {
+		return explicit;
+	}
+	if (row.lane === 'bot' || row.lane === 'group') {
+		const seed = (row.ownerId !== undefined && row.ownerId !== '') ? row.ownerId : (row.id !== '' ? row.id : row.title);
+		const idx = hashAvatarSeed(seed) % HARMONY_BOT_AVATAR_PALETTE.length;
+		return HARMONY_BOT_AVATAR_PALETTE[idx] ?? '#8B5CF6';
+	}
+	return HARMONY_WORKBENCH_AVATAR_HEX;
+}
+
+function applyHexAlpha(hex: string, alpha: number): string {
+	const normalized = normalizeAvatarHexColor(hex);
+	const rgb = (normalized !== '' ? normalized : HARMONY_WORKBENCH_AVATAR_HEX).slice(1);
+	const value = Math.round(Math.min(1, Math.max(0, alpha)) * 255);
+	const aa = value.toString(16).padStart(2, '0');
+	return `#${aa}${rgb}`;
+}
+
+function resolveAvatarSymbolKey(row: HarmonySessionRow): string {
+	const hint = (row.avatar ?? '').toLowerCase();
+	if (row.lane === 'group') {
+		return 'person_2_fill';
+	}
+	if (row.lane === 'bot') {
+		if (hint.includes('spark') || hint.includes('star') || hint.includes('magic') || hint.includes('muse')) {
+			return 'wand_and_stars';
+		}
+		if (hint.includes('bot') || hint.includes('robot') || hint.includes('mech') || hint.includes('code')) {
+			return 'robot';
+		}
+		if (hint.includes('person') || hint.includes('face') || hint.includes('human')) {
+			return 'person_crop_circle_fill';
+		}
+		const seed = (row.ownerId !== undefined && row.ownerId !== '') ? row.ownerId : (row.id !== '' ? row.id : row.title);
+		const symbols: string[] = ['person_crop_circle_fill', 'wand_and_stars', 'robot'];
+		return symbols[hashAvatarSeed(seed) % symbols.length] ?? 'person_crop_circle_fill';
+	}
+	if (hint.includes('tool') || hint.includes('wrench') || hint.includes('build')) {
+		return 'wrench_and_screwdriver_fill';
+	}
+	return 'pc_fill';
+}
+
+function matchesLaneFilter(lane: string | undefined, filter: string): boolean {
+	if (filter === 'workbench') {
+		return lane !== 'bot' && lane !== 'group';
+	}
+	if (filter === 'bot') {
+		return lane === 'bot' || lane === 'group';
+	}
+	return true;
 }
 
 /** One destination in the side rail shown on tablet / unfolded / landscape. */
@@ -179,6 +310,9 @@ interface HarmonyOrphanRow {
 	id: string;
 	name: string;
 	lane: string;
+	avatar?: string;
+	color?: string;
+	photoUrl?: string;
 }
 
 /**
@@ -511,6 +645,8 @@ struct Index {
 	@Local sessionQuery: string = '';
 	/** Filter typed into the wide-window list column (not the sheet's). */
 	@Local paneQuery: string = '';
+	/** Active lane filter shared by sessionPane() and sessionsSheetBody(): 'all' | 'workbench' | 'bot'. */
+	@Local sessionLaneFilter: string = 'all';
 	/** Connect guide mirror (skipped / offline / error), pushed by the page. */
 	@Local connectSkipped: boolean = false;
 	@Local connectOffline: boolean = false;
@@ -2030,29 +2166,218 @@ struct Index {
 	 * list beside the transcript, so it trades the cwd line and the time for
 	 * more rows in the same height.
 	 */
+	private avatarSymbolOf(row: HarmonySessionRow): Resource {
+		const key = resolveAvatarSymbolKey(row);
+		if (key === 'person_2_fill') {
+			return $r('sys.symbol.person_2_fill');
+		}
+		if (key === 'wand_and_stars') {
+			return $r('sys.symbol.wand_and_stars');
+		}
+		if (key === 'robot') {
+			return $r('sys.symbol.robot');
+		}
+		if (key === 'person_crop_circle_fill') {
+			return $r('sys.symbol.person_crop_circle_fill');
+		}
+		if (key === 'wrench_and_screwdriver_fill') {
+			return $r('sys.symbol.wrench_and_screwdriver_fill');
+		}
+		return $r('sys.symbol.pc_fill');
+	}
+
+	private colorMetric(color: ResourceColor): ColorMetrics {
+		try {
+			return ColorMetrics.resourceColor(color);
+		} catch (e) {
+			return ColorMetrics.rgba(128, 128, 128);
+		}
+	}
+
+	private laneFilterIndex(): number {
+		const idx = HARMONY_LANE_FILTERS.indexOf(this.sessionLaneFilter);
+		return idx >= 0 ? idx : 0;
+	}
+
+	private selectLaneFilter(index: number): void {
+		const next = HARMONY_LANE_FILTERS[index] ?? 'all';
+		triggerHaptic('tick');
+		if (next !== this.sessionLaneFilter) {
+			this.sessionLaneFilter = next;
+		}
+	}
+
+	private totalSessionIdentityCount(): number {
+		return this.sessionRows.length + this.sessionOrphans.length;
+	}
+
+	private emptyLaneMessage(query: string): Resource {
+		if (query.trim() !== '') {
+			return $r('app.string.sessions_empty');
+		}
+		if (this.sessionLaneFilter === 'workbench') {
+			return $r('app.string.sessions_lane_empty_workbench');
+		}
+		if (this.sessionLaneFilter === 'bot') {
+			return $r('app.string.sessions_lane_empty_bot');
+		}
+		return $r('app.string.sessions_none');
+	}
+
+	/**
+	 * Native Workbench & Bot avatar badge (`32vp × 32vp`, `borderRadius(10)`).
+	 * Renders a crisp image with subtle ring when `photoUrl` is a safe data/local
+	 * URL; otherwise renders a color-tinted squircle with an SDK-verified
+	 * `SymbolGlyph`. Overlays a live green dot when `row.working` is true.
+	 */
 	@Builder
-	paneRowBody(row: HarmonySessionRow) {
-		Column({ space: 2 }) {
-			Text(row.title)
-				.fontSize(this.nativeFontSize(14))
-				.fontWeight(row.current ? FontWeight.Medium : FontWeight.Normal)
-				.fontColor(row.current ? this.primaryTextColor() : this.secondaryTextColor())
-				.maxLines(1)
-				.textOverflow({ overflow: TextOverflow.Ellipsis })
-				.width('100%')
-			if (row.meta !== '') {
-				Text(row.meta)
-					.fontSize(this.nativeFontSize(11))
-					.fontColor(this.secondaryTextColor())
-					.maxLines(1)
-					.width('100%')
+	sessionAvatarBadge(row: HarmonySessionRow) {
+		Stack({ alignContent: Alignment.BottomEnd }) {
+			if (isSafeAvatarPhotoUrl(row.photoUrl)) {
+				Image(row.photoUrl ?? '')
+					.width(32)
+					.height(32)
+					.objectFit(ImageFit.Cover)
+					.borderRadius(10)
+					.border({
+						width: 1,
+						color: applyHexAlpha(resolveAvatarAccentHex(row), this.window.themeDark ? 0.55 : 0.42),
+					})
+			} else {
+				Row() {
+					SymbolGlyph(this.avatarSymbolOf(row))
+						.fontSize(this.nativeFontSize(16))
+						.fontColor([resolveAvatarAccentHex(row)])
+						.renderingStrategy(SymbolRenderingStrategy.SINGLE)
+				}
+				.width(32)
+				.height(32)
+				.borderRadius(10)
+				.backgroundColor(applyHexAlpha(resolveAvatarAccentHex(row), this.window.themeDark ? 0.22 : 0.14))
+				.border({
+					width: 0.8,
+					color: applyHexAlpha(resolveAvatarAccentHex(row), this.window.themeDark ? 0.40 : 0.28),
+				})
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+			}
+			if (row.working) {
+				Row()
+					.width(9)
+					.height(9)
+					.borderRadius(5)
+					.backgroundColor('#22C55E')
+					.border({
+						width: 1.5,
+						color: this.window.themeDark ? '#18181C' : '#FFFFFF',
+					})
+					.translate({ x: 2, y: 2 })
 			}
 		}
+		.width(32)
+		.height(32)
+		.flexShrink(0)
+	}
+
+	/** Native avatar badge wrapper for session-less Bot / Group orphan rows. */
+	@Builder
+	orphanAvatarBadge(orphan: HarmonyOrphanRow) {
+		this.sessionAvatarBadge({
+			id: orphan.id,
+			title: orphan.name,
+			cwd: '',
+			meta: '',
+			when: '',
+			current: false,
+			working: false,
+			lane: orphan.lane,
+			ownerId: orphan.id,
+			orphan: true,
+			avatar: orphan.avatar,
+			color: orphan.color,
+			photoUrl: orphan.photoUrl,
+		})
+	}
+
+	/** Native 3-stop All | Workbench | Bot lane filter pill switcher. */
+	@Builder
+	sessionLaneSwitcher() {
+		CapsuleSegmentButtonV2({
+			items: buildSessionLaneItems([
+				$r('app.string.sessions_lane_all'),
+				$r('app.string.sessions_lane_workbench'),
+				$r('app.string.sessions_lane_bot'),
+			]),
+			selectedIndex: this.laneFilterIndex(),
+			onItemClicked: (index: number) => {
+				this.selectLaneFilter(index);
+			},
+			itemFontColor: this.colorMetric(this.secondaryTextColor()),
+			itemSelectedFontColor: this.colorMetric(this.inkOnAccent()),
+			itemSelectedBackgroundColor: this.colorMetric(this.tabSelectedColor()),
+			itemFontSize: LengthMetrics.vp(this.nativeFontSize(12)),
+			itemSelectedFontSize: LengthMetrics.vp(this.nativeFontSize(12)),
+			itemFontWeight: FontWeight.Medium,
+			itemSelectedFontWeight: FontWeight.Medium,
+			itemBorderRadius: LengthMetrics.vp(14),
+		})
+			.backgroundColor(this.apiLevel < 26 ? (this.window.themeDark ? '#1FFFFFFF' : '#0A000000') : Color.Transparent)
+			.width('100%')
+	}
+
+	@Builder
+	paneRowBody(row: HarmonySessionRow) {
+		Row({ space: 10 }) {
+			this.sessionAvatarBadge(row)
+			Column({ space: 2 }) {
+				Row({ space: 6 }) {
+					Text(row.title)
+						.fontSize(this.nativeFontSize(13.5))
+						.fontWeight(row.current ? FontWeight.Medium : FontWeight.Normal)
+						.fontColor(row.current ? this.primaryTextColor() : this.secondaryTextColor())
+						.maxLines(1)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+						.layoutWeight(1)
+					if (row.when !== '') {
+						Text(row.when)
+							.fontSize(this.nativeFontSize(10.5))
+							.fontColor(this.secondaryTextColor())
+							.maxLines(1)
+					}
+				}
+				.width('100%')
+				.alignItems(VerticalAlign.Center)
+				if (row.meta !== '') {
+					Text(row.meta)
+						.fontSize(this.nativeFontSize(11))
+						.fontColor(this.secondaryTextColor())
+						.maxLines(1)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+						.width('100%')
+				} else if (row.orphan) {
+					Text($r('app.string.sessions_orphan_hint'))
+						.fontSize(this.nativeFontSize(11))
+						.fontColor(this.secondaryTextColor())
+						.maxLines(1)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+						.width('100%')
+				} else if (row.cwd !== '') {
+					Text(row.cwd)
+						.fontSize(this.nativeFontSize(11))
+						.fontColor(this.secondaryTextColor())
+						.maxLines(1)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+						.width('100%')
+				}
+			}
+			.layoutWeight(1)
+			.alignItems(HorizontalAlign.Start)
+		}
 		.width('100%')
-		.padding({ left: 12, right: 8, top: 9, bottom: 9 })
+		.padding({ left: 8, right: 8, top: 8, bottom: 8 })
 		.borderRadius(12)
 		.backgroundColor(row.current ? this.accentTint(this.window.themeDark ? 0.20 : 0.16) : Color.Transparent)
-		.alignItems(HorizontalAlign.Start)
+		.alignItems(VerticalAlign.Center)
 		.hoverEffect(HoverEffect.Highlight)
 		.accessibilityText(`${row.title} ${row.meta}`)
 		.accessibilityDescription(row.current ? this.selectedLabel : '')
@@ -2076,9 +2401,9 @@ struct Index {
 						.fontSize(this.nativeFontSize(15))
 						.fontWeight(FontWeight.Bold)
 						.fontColor(this.primaryTextColor())
-					Text(this.sessionRows.length === 0
+					Text(this.totalSessionIdentityCount() === 0
 						? $r('app.string.sessions_none')
-						: `${this.sessionRows.length}`)
+						: `${this.totalSessionIdentityCount()}`)
 						.fontSize(this.nativeFontSize(11))
 						.fontColor(this.secondaryTextColor())
 				}
@@ -2090,10 +2415,17 @@ struct Index {
 			.padding({ left: 14, right: 10 })
 			.alignItems(VerticalAlign.Center)
 
+			// 3-stop All | Workbench | Bot lane switcher pinned under header.
+			Row() {
+				this.sessionLaneSwitcher()
+			}
+			.width('100%')
+			.padding({ left: 8, right: 8, top: 2, bottom: 8 })
+
 			// Search sits in the column instead of a sheet: with the list
 			// permanently on screen, filtering it in place is what the shape
 			// affords — opening a modal to filter a visible list is a detour.
-			if (this.sessionRows.length > 6) {
+			if (this.totalSessionIdentityCount() > 6) {
 				Search({ value: this.paneQuery, placeholder: $r('app.string.sessions_search') })
 					.height(36)
 					.textFont({ size: this.nativeFontSize(13) })
@@ -2101,7 +2433,7 @@ struct Index {
 					.placeholderColor(this.secondaryTextColor())
 					.fontColor(this.primaryTextColor())
 					.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0D000000')
-					.margin({ left: 8, right: 8, top: 4 })
+					.margin({ left: 8, right: 8, bottom: 6 })
 					.onChange((value: string) => {
 						this.paneQuery = value;
 					})
@@ -2109,8 +2441,8 @@ struct Index {
 
 			Divider().strokeWidth(0.5).color(this.dividerColor()).margin({ left: 14, right: 14 })
 
-			if (this.sessionRows.length === 0) {
-				// Cohesive empty workspace card with direct local Linux & remote connect paths.
+			if (this.totalSessionIdentityCount() === 0) {
+				// Cohesive empty workspace card covering Workbench & Bot modes with direct local & remote connect paths.
 				Column({ space: 12 }) {
 					Row() {
 						Image($r('app.media.brand_32'))
@@ -2128,7 +2460,7 @@ struct Index {
 						.fontSize(this.nativeFontSize(14))
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.primaryTextColor())
-					Text($r('app.string.sessions_connect_hint'))
+					Text($r('app.string.sessions_empty_modes_hint'))
 						.fontSize(this.nativeFontSize(12))
 						.fontColor(this.secondaryTextColor())
 						.textAlign(TextAlign.Center)
@@ -2185,19 +2517,36 @@ struct Index {
 				.layoutWeight(1)
 				.justifyContent(FlexAlign.Center)
 				.alignItems(HorizontalAlign.Center)
-			} else if (this.paneSessions().length === 0) {
-				// A filter that matched nothing is not an empty workspace: say
-				// what is empty, and leave the filter in place to be corrected.
-				Text($r('app.string.sessions_empty'))
-					.fontSize(this.nativeFontSize(13))
-					.fontColor(this.secondaryTextColor())
-					.width('100%')
-					.textAlign(TextAlign.Center)
-					.padding({ top: 28, bottom: 28 })
+			} else if (this.sessionGroups(this.paneQuery, this.sessionLaneFilter).length === 0) {
+				// A filter or lane choice that matched nothing: show specific guidance.
+				Column({ space: 10 }) {
+					Text(this.emptyLaneMessage(this.paneQuery))
+						.fontSize(this.nativeFontSize(13))
+						.fontColor(this.secondaryTextColor())
+						.width('100%')
+						.textAlign(TextAlign.Center)
+					if (this.sessionLaneFilter === 'bot' && this.paneQuery.trim() === '') {
+						Button($r('app.string.sessions_create_bot'))
+							.type(ButtonType.Normal)
+							.height(34)
+							.borderRadius(10)
+							.fontSize(this.nativeFontSize(12.5))
+							.backgroundColor(this.chipBg())
+							.fontColor(this.primaryTextColor())
+							.padding({ left: 14, right: 14 })
+							.onClick(() => {
+								triggerHaptic('select');
+								this.pushSessionAction('createBot', '');
+							})
+					}
+				}
+				.width('100%')
+				.padding({ left: 12, right: 12, top: 28, bottom: 28 })
+				.alignItems(HorizontalAlign.Center)
 				Blank()
 			} else {
 				List({ space: 2 }) {
-					ForEach(this.sessionGroups(this.paneQuery), (group: HarmonySessionGroup) => {
+					ForEach(this.sessionGroups(this.paneQuery, this.sessionLaneFilter), (group: HarmonySessionGroup) => {
 						ListItemGroup({
 							header: group.header === '' ? undefined : () => {
 								this.sessionGroupHeader(group.header);
@@ -2210,8 +2559,16 @@ struct Index {
 								.stateStyles({
 									pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.26 : 0.20)) },
 								})
-								.onClick(() => this.pushSessionAction('pick', row.id))
-							}, (row: HarmonySessionRow) => `${row.id}|${row.current}|${row.meta}|${row.title}`)
+								.onClick(() => {
+									triggerHaptic('select');
+									if (row.orphan) {
+										this.pushSessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
+									} else {
+										this.pushSessionAction('pick', row.id);
+									}
+								})
+							}, (row: HarmonySessionRow) =>
+								`${row.id}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}|${row.title}`)
 						}
 					}, (group: HarmonySessionGroup) => group.key)
 				}
@@ -2226,7 +2583,9 @@ struct Index {
 			Button({ type: ButtonType.Normal }) {
 				Row({ space: 6 }) {
 					Text('＋').fontSize(this.nativeFontSize(15)).fontColor(this.inkOnAccent())
-					Text($r('app.string.sessions_new'))
+					Text(this.sessionLaneFilter === 'bot'
+						? $r('app.string.sessions_create_bot')
+						: $r('app.string.sessions_new'))
 						.fontSize(this.nativeFontSize(14))
 						.fontWeight(FontWeight.Medium)
 						.fontColor(this.inkOnAccent())
@@ -2243,7 +2602,10 @@ struct Index {
 				pressed: { .scale({ x: 0.97, y: 0.97 }).opacity(0.9) },
 			})
 			.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
-			.onClick(() => this.pushSessionAction('new', ''))
+			.onClick(() => {
+				triggerHaptic('select');
+				this.pushSessionAction(this.sessionLaneFilter === 'bot' ? 'createBot' : 'new', '');
+			})
 		}
 		.width(this.listPaneWidth() + this.insets().left + this.paneShift())
 		.height('100%')
@@ -3321,11 +3683,9 @@ struct Index {
 		this.sessionSheetOpen = true;
 	}
 
-	/** Page → native: refresh the rows of an open switcher. */
+	/** Page → native: refresh the live session mirror for both the wide pane,
+	 *  desktop card, and open phone sheet. */
 	setSessions(payload: string): void {
-		if (!this.sessionSheetOpen) {
-			return;
-		}
 		const parsed = this.parseSessions(payload);
 		if (parsed === undefined) {
 			return;
@@ -3505,7 +3865,7 @@ struct Index {
 	 * groups are a stable partition rather than a re-sort: running sessions
 	 * first, everything else exactly as delivered.
 	 */
-	private sessionGroups(query: string): HarmonySessionGroup[] {
+	private sessionGroups(query: string, laneFilter: string = this.sessionLaneFilter): HarmonySessionGroup[] {
 		const rows = this.filterRows(query, this.sessionRows);
 		// The lane splits first: a bot is its own kind of session, so it cannot
 		// sit under "running" beside a project folder. Inside each lane the
@@ -3514,6 +3874,9 @@ struct Index {
 		const groupRows: HarmonySessionRow[] = [];
 		const projectRows: HarmonySessionRow[] = [];
 		for (const row of rows) {
+			if (!matchesLaneFilter(row.lane, laneFilter)) {
+				continue;
+			}
 			if (row.lane === 'bot') {
 				botRows.push(row);
 			} else if (row.lane === 'group') {
@@ -3525,19 +3888,23 @@ struct Index {
 		// Session-less identities join their own lane's tail (a bot that has
 		// never spoken is still a bot, an unopened room is still a room):
 		// same heading, same rows, delete names the identity itself.
-		for (const row of this.filteredOrphans(query)) {
-			if (row.lane === 'group') {
-				groupRows.push(row);
-			} else {
-				botRows.push(row);
+		if (laneFilter !== 'workbench') {
+			for (const row of this.filteredOrphans(query)) {
+				if (row.lane === 'group') {
+					groupRows.push(row);
+				} else {
+					botRows.push(row);
+				}
 			}
 		}
 		const groups: HarmonySessionGroup[] = [];
-		this.pushWorkingSplit(groups, projectRows, 'project');
-		// The bot lane names itself before its first row: without it a bot row
-		// reads as another project folder in the same list. Appended after the
-		// project groups, which is where its rows are.
-		if (botRows.length > 0) {
+		if (laneFilter !== 'bot') {
+			this.pushWorkingSplit(groups, projectRows, 'project');
+		}
+		// The bot lane names itself before its first row in All mode: without it
+		// a bot row reads as another project folder in the same list. In Bot-only
+		// mode the active pill already names the lane.
+		if (laneFilter === 'all' && botRows.length > 0) {
 			groups.push({ header: $r('app.string.sessions_group_bot'), rows: [], key: 'bot-head' });
 		}
 		this.pushWorkingSplit(groups, botRows, 'bot');
@@ -3568,6 +3935,9 @@ struct Index {
 			lane: row.lane,
 			ownerId: row.id,
 			orphan: true,
+			avatar: row.avatar,
+			color: row.color,
+			photoUrl: row.photoUrl,
 		}));
 	}
 
@@ -3693,17 +4063,11 @@ struct Index {
 			.padding({ left: 4, top: 10, bottom: 6 })
 	}
 
-	/** One session row: state dot, title + cwd, counters + time, current mark. */
+	/** One session row: native avatar badge, title + cwd/hint, delete, meta + time, current mark. */
 	@Builder
 	sessionRowBody(row: HarmonySessionRow) {
 		Row({ space: 12 }) {
-			// A 8vp dot, drawn as a filled box: `Circle().fill()` is
-			// API 26 and would abort the list on an older device.
-			Row()
-				.width(8)
-				.height(8)
-				.borderRadius(4)
-				.backgroundColor(row.current ? this.tabSelectedColor() : this.secondaryTextColor())
+			this.sessionAvatarBadge(row)
 			Column({ space: 2 }) {
 				Text(row.title)
 					.fontSize(this.nativeFontSize(16))
@@ -3712,6 +4076,12 @@ struct Index {
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
 				if (row.cwd !== '') {
 					Text(row.cwd)
+						.fontSize(this.nativeFontSize(12))
+						.fontColor(this.secondaryTextColor())
+						.maxLines(1)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+				} else if (row.orphan) {
+					Text($r('app.string.sessions_orphan_hint'))
 						.fontSize(this.nativeFontSize(12))
 						.fontColor(this.secondaryTextColor())
 						.maxLines(1)
@@ -3768,6 +4138,7 @@ struct Index {
 	@Builder
 	sessionsSheetBody() {
 		Column({ space: 10 }) {
+			this.sessionLaneSwitcher()
 			Search({ value: this.sessionQuery, placeholder: $r('app.string.sessions_search') })
 				.width('100%')
 				.height(44)
@@ -3775,10 +4146,8 @@ struct Index {
 				.onChange((value: string) => {
 					this.sessionQuery = value;
 				})
-			if (this.sessionGroups(this.sessionQuery).length === 0) {
-				Text(this.sessionRows.length === 0 && this.sessionOrphans.length === 0
-					? $r('app.string.sessions_none')
-					: $r('app.string.sessions_empty'))
+			if (this.sessionGroups(this.sessionQuery, this.sessionLaneFilter).length === 0) {
+				Text(this.emptyLaneMessage(this.sessionQuery))
 					.fontSize(this.nativeFontSize(14))
 					.fontColor(this.secondaryTextColor())
 					.width('100%')
@@ -3787,7 +4156,7 @@ struct Index {
 				Blank()
 			} else {
 				List({ space: 0 }) {
-					ForEach(this.sessionGroups(this.sessionQuery), (group: HarmonySessionGroup) => {
+					ForEach(this.sessionGroups(this.sessionQuery, this.sessionLaneFilter), (group: HarmonySessionGroup) => {
 						ListItemGroup({
 							header: group.header === '' ? undefined : () => {
 								this.sessionGroupHeader(group.header);
@@ -3798,13 +4167,15 @@ struct Index {
 									this.sessionRowBody(row)
 								}
 								.onClick(() => {
+									triggerHaptic('select');
 									if (row.orphan) {
 										this.sessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
 									} else {
 										this.sessionAction('pick', row.id);
 									}
 								})
-							}, (row: HarmonySessionRow) => `${row.id}|${row.current}|${row.meta}|${row.when}|${row.title}`)
+							}, (row: HarmonySessionRow) =>
+								`${row.id}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}|${row.title}`)
 						}
 					}, (group: HarmonySessionGroup) => group.key)
 				}

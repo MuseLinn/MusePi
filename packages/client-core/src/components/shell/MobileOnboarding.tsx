@@ -22,6 +22,7 @@ import { isNativeShell } from "../../lib/capacitor";
 import { hapticSemantic } from "../../lib/haptics";
 import { readMobilePref, writeMobilePref } from "../../lib/mobile-prefs.js";
 import { readVersionedOneOf, type VersionedKey, writeVersioned } from "../../lib/storage-keys";
+import { MuseBrandMark } from "./MuseBrandMark";
 
 /** Persisted flag indicating the user has completed or skipped mobile onboarding. */
 export const MOBILE_ONBOARDING_DONE_KEY = "musepi.mobile.onboarding.done.v1";
@@ -94,7 +95,9 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 				<span className="mobo-phone-camera" />
 				<div className="mobo-cards">
 					<div className="mobo-card mobo-card--tilt-right" data-card-index="0">
-						<span className="mobo-sat mobo-sat--orb mobo-sat--bl">π</span>
+						<span className="mobo-sat mobo-sat--orb mobo-sat--bl">
+							<MuseBrandMark size={22} variant="orb" />
+						</span>
 						<div className="mobo-card-copy">
 							<span className="mobo-card-title">{t("settings.mobile.onboardingPromptDemo")}</span>
 						</div>
@@ -219,7 +222,9 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 
 			<div className="mobo-cards">
 				<div className="mobo-card mobo-card--tilt-right" data-card-index="0">
-					<span className="mobo-card-icon mobo-card-icon--orb">π</span>
+					<span className="mobo-card-icon mobo-card-icon--orb">
+						<MuseBrandMark size={22} variant="orb" />
+					</span>
 					<div className="mobo-card-copy">
 						<span className="mobo-card-title">{t("settings.mobile.onboardingNotifAgo")}</span>
 						<span className="mobo-card-sub">{t("settings.mobile.onboardingNotifPassed")}</span>
@@ -230,7 +235,9 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 				</div>
 
 				<div className="mobo-card mobo-card--tilt-left" data-card-index="1">
-					<span className="mobo-card-icon mobo-card-icon--orb">π</span>
+					<span className="mobo-card-icon mobo-card-icon--orb">
+						<MuseBrandMark size={22} variant="orb" />
+					</span>
 					<div className="mobo-card-copy">
 						<span className="mobo-card-title">{t("settings.mobile.onboardingNotifNow")}</span>
 						<span className="mobo-card-sub">{t("settings.mobile.onboardingNotifOk")}</span>
@@ -416,6 +423,10 @@ export function MobileOnboarding({
 			</div>
 
 			<header className="mobo-topbar">
+				<div className="mobo-brand">
+					<MuseBrandMark size={26} variant="badge" className="mobo-brand-mark" />
+					<span className="mobo-brand-name">{t("shell.musepiCollab")}</span>
+				</div>
 				<button type="button" className="mobo-skip" onClick={dismiss}>
 					{isLast ? t("settings.mobile.onboardingMaybeLater") : t("settings.mobile.onboardingSkip")}
 				</button>

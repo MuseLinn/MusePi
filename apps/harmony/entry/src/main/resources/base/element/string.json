@@ -298,6 +298,13 @@
 		{ "name": "connect_pair_short", "value": "6 位配对码" },
 		{ "name": "connect_pair_sub", "value": "输入桌面端配对码" },
 		{ "name": "connect_link_short", "value": "远程访问链接" },
-		{ "name": "connect_local_badge", "value": "零延迟回环" }
+		{ "name": "connect_local_badge", "value": "零延迟回环" },
+		{ "name": "sessions_lane_all", "value": "全部" },
+		{ "name": "sessions_lane_workbench", "value": "工作台" },
+		{ "name": "sessions_lane_bot", "value": "Bot" },
+		{ "name": "sessions_lane_empty_workbench", "value": "暂无工作台会话" },
+		{ "name": "sessions_lane_empty_bot", "value": "暂无 Bot 会话或成员" },
+		{ "name": "sessions_orphan_hint", "value": "轻点开始对话" },
+		{ "name": "sessions_empty_modes_hint", "value": "支持工作台项目会话与独立 Bot 协同，连接电脑或本机 Linux 即可开始" }
 	]
 }

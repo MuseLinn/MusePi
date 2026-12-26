@@ -28,6 +28,7 @@ import { type InspectorTab, MobileInspectorPane } from "./components/shell/Mobil
 import { MobileSplitSidebar, projectBasename, useMobileSplitMode } from "./components/shell/MobileSplitSidebar";
 import { type MobileTab, MobileTabBar } from "./components/shell/MobileTabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
+import { type LaneIdentity, parseLaneIdentities } from "./components/shell/SessionsSheet";
 import { laneOf, toolLaneOfLane } from "./components/shell/session-lane";
 import { Toasts } from "./components/shell/Toasts";
 import { TranscriptSkeleton } from "./components/shell/TranscriptSkeleton";
@@ -1762,6 +1763,45 @@ function Session({
 	const [inspectorTab, setInspectorTab] = useState<InspectorTab | null>(null);
 	const [devicesOpen, setDevicesOpen] = useState(false);
 	const [selectedHostId, setSelectedHostId] = useState<string | null>(null);
+	const [laneIdentities, setLaneIdentities] = useState<LaneIdentity[]>([]);
+	useEffect(() => {
+		let alive = true;
+		void Promise.all([client.rpc("bot.list").catch(() => []), client.rpc("group.list").catch(() => [])]).then(
+			([bots, groups]) => {
+				if (!alive) return;
+				setLaneIdentities([...parseLaneIdentities(bots, "bot"), ...parseLaneIdentities(groups, "group")]);
+			},
+		);
+		return () => {
+			alive = false;
+		};
+	}, [client, workspace?.length]);
+	const openBotIdentity = useCallback(
+		(botId: string): void => {
+			void client
+				.rpc<{ sessionId?: string }>("bot.open", { botId })
+				.then(res => {
+					if (res?.sessionId) selectSession(res.sessionId);
+				})
+				.catch(() => {
+					pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
+				});
+		},
+		[client, selectSession],
+	);
+	const openGroupIdentity = useCallback(
+		(groupId: string): void => {
+			void client
+				.rpc<{ sessionId?: string }>("group.open", { groupId })
+				.then(res => {
+					if (res?.sessionId) selectSession(res.sessionId);
+				})
+				.catch(() => {
+					pushActionToast({ kind: "error", message: t("agents.botsLoadFailed") });
+				});
+		},
+		[client, selectSession],
+	);
 	useEffect(() => {
 		const dismiss = (): void => setDevicesOpen(false);
 		window.addEventListener(DISMISS_TRANSIENT_EVENT, dismiss);
@@ -1942,6 +1982,7 @@ function Session({
 					splitSidebarOpen={splitMode ? splitSidebarOpen : undefined}
 					onToggleSplitSidebar={splitMode ? toggleSplitSidebar : undefined}
 					onOpenDevices={mobile ? () => setDevicesOpen(true) : undefined}
+					externalLaneIdentities={laneIdentities}
 				/>
 			)}
 			{client.plaintext && <PlaintextBanner />}
@@ -2071,10 +2112,14 @@ function Session({
 						focusedSessionId={focusedSessionId}
 						hostPillLabel={hostPillLabel}
 						hostRowName={activeHostName}
+						client={client}
+						laneIdentities={laneIdentities}
 						onOpenDevices={() => setDevicesOpen(true)}
 						onOpenSettings={() => selectPanel(activePanel === "settings" ? null : "settings")}
 						onSelectSession={selectSession}
 						onNewSession={newSession}
+						onOpenBot={openBotIdentity}
+						onOpenGroup={openGroupIdentity}
 						onRefresh={refreshTranscript}
 					/>
 					<div className="ms-detail" data-mobile-split-detail="">

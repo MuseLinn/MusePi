@@ -57,7 +57,7 @@
 		);
 }
 
-/* ── Elevated brand hero with zero-rAF MusePi π emblem ──────────────────── */
+/* ── Elevated brand hero with official MusePi mascot orb ────────────────── */
 .sh-connect-head,
 .sh-connect-recent,
 .sh-connect-device {
@@ -84,21 +84,20 @@
 .sh-connect-emblem {
 	position: relative;
 	flex: none;
-	width: 56px;
-	height: 56px;
+	width: 60px;
+	height: 60px;
 	border-radius: var(--radius-2xl);
 	display: grid;
 	place-items: center;
-	color: var(--accent);
 	background:
 		radial-gradient(
 			120% 120% at 28% 16%,
-			color-mix(in oklab, var(--accent) 24%, transparent) 0%,
+			color-mix(in oklab, var(--accent) 26%, transparent) 0%,
 			color-mix(in oklab, var(--bg-raised) 88%, transparent) 72%
 		);
 	border: 1px solid color-mix(in oklab, var(--accent) 36%, var(--border));
 	box-shadow:
-		0 12px 30px color-mix(in oklab, var(--accent) 18%, oklch(0 0 0 / 24%)),
+		0 14px 34px color-mix(in oklab, var(--accent) 20%, oklch(0 0 0 / 26%)),
 		inset 0 1px 0 color-mix(in oklab, var(--fg) 16%, transparent);
 }
 
@@ -107,24 +106,17 @@
 	background:
 		radial-gradient(
 			120% 120% at 28% 16%,
-			color-mix(in oklab, var(--accent) 16%, transparent) 0%,
+			color-mix(in oklab, var(--accent) 18%, transparent) 0%,
 			var(--bg-raised) 76%
 		);
 	box-shadow:
-		0 10px 24px color-mix(in oklab, var(--accent) 14%, oklch(0 0 0 / 8%)),
-		inset 0 1px 0 oklch(1 0 0 / 85%);
+		0 10px 26px color-mix(in oklab, var(--accent) 16%, oklch(0 0 0 / 8%)),
+		inset 0 1px 0 oklch(1 0 0 / 88%);
 }
 
-.sh-connect-emblem-svg {
-	width: 32px;
-	height: 32px;
-	display: block;
-	filter: drop-shadow(0 0 8px color-mix(in oklab, var(--accent) 32%, transparent));
-}
-
-.sh-connect-emblem-dot {
-	fill: currentColor;
-	opacity: 0.88;
+.sh-connect-emblem-mark {
+	display: inline-flex;
+	filter: drop-shadow(0 4px 12px color-mix(in oklab, var(--accent) 34%, oklch(0 0 0 / 18%)));
 }
 
 .sh-connect-hero-badge {
@@ -814,13 +806,12 @@
 	}
 
 	.sh-connect-emblem {
-		width: 50px;
-		height: 50px;
+		width: 54px;
+		height: 54px;
 	}
 
-	.sh-connect-emblem-svg {
-		width: 28px;
-		height: 28px;
+	.sh-connect-emblem-mark {
+		transform: scale(0.9);
 	}
 
 	.sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile {
@@ -861,13 +852,12 @@
 	}
 
 	.sh-connect .sh-connect-emblem {
-		width: 48px;
-		height: 48px;
+		width: 54px;
+		height: 54px;
 	}
 
-	.sh-connect .sh-connect-emblem-svg {
-		width: 28px;
-		height: 28px;
+	.sh-connect .sh-connect-emblem-mark {
+		transform: scale(0.92);
 	}
 
 	.sh-connect .sh-connect-methods.sh-connect-deck {

@@ -1,6 +1,7 @@
 import { ChevronDown, FolderGit2, Monitor } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
+import { MuseBrandMark } from "./MuseBrandMark";
 import "../../styles/mobile-split.css";
 
 /** Time-of-day greeting for the mobile welcome hero. */
@@ -28,8 +29,8 @@ export interface WelcomeHintProps {
 /**
  * Immersive centered welcome canvas for portrait phone drafts and wide-mobile
  * split-pane new-run drafts. Combines a subtle radial ambient glow behind the
- * crisp SVG MusePi π brand emblem (zero background rAF), a time-of-day greeting,
- * a concise subtitle, and optional host/project quick-context pills above the composer.
+ * official MusePi mascot orb emblem (zero background rAF), a time-of-day
+ * greeting, a concise subtitle, and optional host/project quick-context pills.
  */
 export function WelcomeHint({
 	hostLabel,
@@ -45,37 +46,7 @@ export function WelcomeHint({
 			<div className="sh-welcome-glow" aria-hidden="true" />
 			<div className="sh-welcome-center">
 				<div className="sh-welcome-brand" aria-hidden="true">
-					<svg
-						className="sh-welcome-mark"
-						viewBox="0 0 32 32"
-						fill="none"
-						xmlns="http://www.w3.org/2000/svg"
-						aria-hidden="true"
-					>
-						<circle className="sh-welcome-mark-dot" cx="16" cy="5.2" r="1.35" />
-						<circle className="sh-welcome-mark-dot" cx="9.2" cy="6.8" r="0.95" />
-						<circle className="sh-welcome-mark-dot" cx="22.8" cy="6.2" r="0.95" />
-						<path
-							d="M6.4 11.6C9.5 9.3 13.8 9.2 18.8 9.6C21.8 9.85 24.1 9.5 25.8 8.5"
-							stroke="currentColor"
-							strokeWidth="2.35"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
-						<path
-							d="M12.5 10.3C12.2 15.6 11.3 19.9 9.5 23.4"
-							stroke="currentColor"
-							strokeWidth="2.35"
-							strokeLinecap="round"
-						/>
-						<path
-							d="M20.2 10.2C19.6 14.9 19.5 18.9 20.5 21.8C21 23.1 22.3 23.6 23.7 22.8"
-							stroke="currentColor"
-							strokeWidth="2.35"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
-					</svg>
+					<MuseBrandMark size={50} variant="orb" className="sh-welcome-mark" />
 				</div>
 				<h1 className="sh-welcome-greeting">{greeting(new Date().getHours())}</h1>
 				<p className="sh-welcome-tip">{t("shell.welcomeSubtitle")}</p>

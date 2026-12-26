@@ -3865,14 +3865,64 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	box-shadow: 0 0 8px color-mix(in oklab, var(--tab-tint, var(--color-accent)) 38%, transparent);
 }
 
-/* Single open tab: keep crisp elevated craft without heavy chrome competition. */
-.gui-session-tab-slot:only-child .gui-session-tab--active {
-	background: color-mix(in oklab, var(--color-surface-raised) 72%, transparent);
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--border) 80%, transparent);
+/* Single-session clean AGY breadcrumb mode: sleek Project / Session Title
+ * without standalone tab pill chrome or disabled split-button clutter. */
+.gui-session-tabs--single .gui-session-tab-slot--breadcrumb {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
 }
 
-.gui-session-tab-slot:only-child .gui-session-tab--active:hover {
-	background: var(--color-surface-raised);
+.gui-session-tabs--single .gui-session-breadcrumb,
+.gui-session-tabs--single .gui-session-breadcrumb.gui-session-tab--active,
+.gui-session-tabs--single .gui-session-breadcrumb.gui-session-tab--active[data-bot-tab] {
+	width: auto;
+	max-width: 100%;
+	padding: 0 8px;
+	background: transparent;
+	box-shadow: none;
+}
+
+.gui-session-tabs--single .gui-session-breadcrumb::after {
+	display: none;
+}
+
+.gui-session-tabs--single .gui-session-breadcrumb:hover,
+.gui-session-tabs--single .gui-session-breadcrumb:focus-visible {
+	background: var(--color-hover);
+	box-shadow: none;
+}
+
+.gui-session-breadcrumb-project {
+	min-width: 0;
+	max-width: 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12.5px;
+	font-weight: 450;
+	color: var(--color-text-muted);
+}
+
+.gui-session-breadcrumb-sep {
+	flex-shrink: 0;
+	font-size: 12px;
+	color: var(--color-text-faint);
+	opacity: 0.6;
+}
+
+.gui-session-breadcrumb-title {
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--color-text);
+}
+
+.gui-session-tabs--single .gui-session-tabs-actions {
+	border-inline-start-color: transparent;
+}
+
+.gui-session-tabs--single .gui-session-tabs-action-btn:disabled {
+	display: none;
 }
 
 /* Bot-lane tabs: refined IDE surface + crisp bot-color accent hairline and
@@ -4143,6 +4193,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	position: relative;
 	min-width: 0;
 	min-height: 0;
+	overflow: hidden;
 }
 
 .gui-split-pane-header {
@@ -4424,6 +4475,9 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 
 .gui-split-leaf .gui-chat-surface {
 	margin: 0 !important;
+	border-top: none;
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
 }
 
 .gui-split-leaf .gui-drag-strip {
@@ -13553,11 +13607,28 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
  * active chat. The header stays fixed; the transcript owns the scroll; the
  * approval/ask dock sits above the composer so a side session remains
  * steerable without duplicating the main chat's shell. */
+.gui-side-session-stage {
+	position: relative;
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
+	isolation: isolate;
+}
+
+.gui-side-session-stage > :where(:not(.gui-theme-wallpaper)) {
+	position: relative;
+	z-index: 1;
+}
+
 .gui-side-session {
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
 	height: 100%;
+	background: transparent;
 }
 .gui-side-session-head {
 	display: flex;
@@ -13894,32 +13965,36 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	pointer-events: none;
 }
 
+.gui-theme-wallpaper--chat {
+	container-type: inline-size;
+	container-name: gui-wallpaper-chat;
+	--gui-wallpaper-scale-opacity: 1;
+}
+
 .gui-theme-wallpaper-img--home {
 	object-fit: cover;
 	object-position: center;
 	-webkit-mask-image: linear-gradient(
 		to bottom,
 		rgba(0, 0, 0, 1) 0%,
-		rgba(0, 0, 0, 1) 12%,
-		rgba(0, 0, 0, 0.6) 35%,
-		rgba(0, 0, 0, 0.25) 55%,
-		rgba(0, 0, 0, 0.07) 72%,
-		rgba(0, 0, 0, 0) 85%
+		rgba(0, 0, 0, 1) 82%,
+		rgba(0, 0, 0, 0.45) 92%,
+		rgba(0, 0, 0, 0) 98%
 	);
 	mask-image: linear-gradient(
 		to bottom,
 		rgba(0, 0, 0, 1) 0%,
-		rgba(0, 0, 0, 1) 12%,
-		rgba(0, 0, 0, 0.6) 35%,
-		rgba(0, 0, 0, 0.25) 55%,
-		rgba(0, 0, 0, 0.07) 72%,
-		rgba(0, 0, 0, 0) 85%
+		rgba(0, 0, 0, 1) 82%,
+		rgba(0, 0, 0, 0.45) 92%,
+		rgba(0, 0, 0, 0) 98%
 	);
 }
 
 .gui-theme-wallpaper-img--chat {
 	object-fit: cover;
 	object-position: center;
+	opacity: calc(var(--gui-wallpaper-opacity, 1) * var(--gui-wallpaper-scale-opacity, 1));
+	transition: opacity 220ms ease;
 }
 
 .gui-theme-wallpaper-column {
@@ -13928,8 +14003,40 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	bottom: 0;
 	left: 50%;
 	transform: translateX(-50%);
-	width: min(100%, calc(var(--gui-reading-column-max, 760px) + 6rem));
+	width: min(100%, calc(820px + 5rem));
 	overflow: hidden;
+	transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-chat-width="full"] .gui-theme-wallpaper-column {
+	width: 100%;
+}
+
+@container gui-wallpaper-chat (max-width: 1080px) {
+	.gui-theme-wallpaper-img--chat {
+		--gui-wallpaper-scale-opacity: 0.78;
+	}
+	.gui-theme-wallpaper-column {
+		width: min(100%, calc(820px + 3rem));
+	}
+}
+
+@container gui-wallpaper-chat (max-width: 860px) {
+	.gui-theme-wallpaper-img--chat {
+		--gui-wallpaper-scale-opacity: 0.52;
+	}
+	.gui-theme-wallpaper-column {
+		width: 100%;
+	}
+	.gui-theme-wallpaper-veil {
+		background: color-mix(in oklab, var(--bg) max(var(--theme-wallpaper-veil, 0%), 24%), transparent);
+	}
+}
+
+@container gui-wallpaper-chat (max-width: 560px) {
+	.gui-theme-wallpaper-img--chat {
+		--gui-wallpaper-scale-opacity: 0.34;
+	}
 }
 
 .gui-theme-wallpaper-img--fill {
@@ -13983,13 +14090,240 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 }
 
 .gui-motion-off .gui-theme-home-glow,
-.gui-motion-off .gui-theme-wallpaper-veil {
+.gui-motion-off .gui-theme-wallpaper-veil,
+.gui-motion-off .gui-theme-wallpaper-img--chat,
+.gui-motion-off .gui-theme-wallpaper-column {
 	transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.gui-theme-home-glow,
-	.gui-theme-wallpaper-veil {
+	.gui-theme-wallpaper-veil,
+	.gui-theme-wallpaper-img--chat,
+	.gui-theme-wallpaper-column {
 		transition: none;
 	}
+}
+
+/* ── Duplicate Bot Dialog (docs/gui/dialogs.md tall-form contract) ──────── */
+.gui-dialog.gui-dialog--duplicate-bot {
+	display: flex;
+	flex-direction: column;
+	width: min(460px, calc(100vw - 48px));
+	height: auto;
+	max-height: min(680px, calc(100vh - 64px));
+	padding: 0;
+	overflow: hidden;
+	isolation: isolate;
+}
+.gui-dialog.gui-dialog--duplicate-bot > .gui-dialog-morph,
+.gui-duplicate-bot {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+.gui-duplicate-bot {
+	--dup-bd: var(--color-border, color-mix(in oklab, var(--color-text) 12%, transparent));
+	--dup-sunk: var(--color-surface-sunken, color-mix(in oklab, var(--color-text) 3%, transparent));
+	--dup-warn: var(--color-warning, var(--color-accent));
+}
+.gui-duplicate-bot-head {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--gui-space-3);
+	padding: var(--gui-space-5) var(--gui-space-6) var(--gui-space-4);
+	border-bottom: 1px solid var(--dup-bd);
+}
+.gui-duplicate-bot-avatar {
+	display: flex;
+	width: 36px;
+	height: 36px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	border-radius: var(--radius-md);
+	background: var(--dup-sunk);
+}
+.gui-duplicate-bot-heading,
+.gui-duplicate-bot-scope-copy {
+	min-width: 0;
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.gui-duplicate-bot-title {
+	margin: 0;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-lg);
+	font-weight: 600;
+	line-height: 1.3;
+}
+.gui-duplicate-bot-subtitle {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.35;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-duplicate-bot-close {
+	display: inline-flex;
+	width: 28px;
+	height: 28px;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	border: none;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	transition: background 120ms ease-out, color 120ms ease-out;
+}
+.gui-duplicate-bot-close:hover:not(:disabled),
+.gui-duplicate-bot-close:focus-visible:not(:disabled) {
+	background: var(--color-hover);
+	color: var(--color-text);
+}
+.gui-duplicate-bot-close-icon {
+	width: 15px;
+	height: 15px;
+}
+.gui-duplicate-bot-body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: var(--gui-space-5);
+	min-height: 0;
+	overflow-y: auto;
+	overflow-x: clip;
+	overscroll-behavior: contain;
+	padding: var(--gui-space-5) var(--gui-space-6);
+}
+.gui-duplicate-bot-body[data-scrolled-top="true"] {
+	box-shadow: inset 0 8px 8px -8px color-mix(in oklab, var(--color-shadow) 32%, transparent);
+}
+.gui-duplicate-bot-body[data-scrolled-bottom="true"] {
+	box-shadow: inset 0 -8px 8px -8px color-mix(in oklab, var(--color-shadow) 32%, transparent);
+}
+.gui-duplicate-bot-body[data-scrolled-top="true"][data-scrolled-bottom="true"] {
+	box-shadow:
+		inset 0 8px 8px -8px color-mix(in oklab, var(--color-shadow) 32%, transparent),
+		inset 0 -8px 8px -8px color-mix(in oklab, var(--color-shadow) 32%, transparent);
+}
+.gui-duplicate-bot-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gui-space-2);
+}
+.gui-duplicate-bot-label,
+.gui-duplicate-bot-scope-title {
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	line-height: 1.35;
+}
+.gui-duplicate-bot-input {
+	width: 100%;
+	height: 36px;
+	padding: 0 var(--gui-space-3);
+	border: 1px solid var(--dup-bd);
+	border-radius: var(--radius-md);
+	background: var(--color-surface, transparent);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+.gui-duplicate-bot-input:focus-visible {
+	outline: none;
+	border-color: color-mix(in oklab, var(--color-accent) 60%, transparent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+.gui-duplicate-bot-error {
+	color: var(--dup-warn);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.35;
+}
+.gui-duplicate-bot-scope-card {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--dup-bd);
+	background: var(--dup-sunk);
+}
+.gui-duplicate-bot-scope-row,
+.gui-duplicate-bot-scope-row-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--gui-space-3);
+}
+.gui-duplicate-bot-scope-row {
+	padding: var(--gui-space-3) var(--gui-space-4);
+}
+.gui-duplicate-bot-scope-row + .gui-duplicate-bot-scope-row {
+	border-top: 1px solid var(--dup-bd);
+}
+.gui-duplicate-bot-scope-row--stack {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0;
+}
+.gui-duplicate-bot-scope-desc,
+.gui-duplicate-bot-note {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+}
+.gui-duplicate-bot-badge {
+	flex-shrink: 0;
+	padding: 2px var(--gui-space-2);
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 26%, transparent);
+	background: var(--color-accent-soft, color-mix(in oklab, var(--color-accent) 12%, transparent));
+	color: var(--color-accent);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+}
+.gui-duplicate-bot-warning {
+	margin-top: var(--gui-space-2);
+	padding: var(--gui-space-2) var(--gui-space-3);
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in oklab, var(--dup-warn) 30%, transparent);
+	background: var(--color-warning-soft, color-mix(in oklab, var(--dup-warn) 10%, transparent));
+	color: var(--dup-warn);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+}
+.gui-duplicate-bot-note {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--gui-space-2);
+	padding: var(--gui-space-2) var(--gui-space-3);
+	border-radius: var(--radius-md);
+	border: 1px solid var(--dup-bd);
+	background: var(--dup-sunk);
+}
+.gui-duplicate-bot-note-icon {
+	width: 14px;
+	height: 14px;
+	margin-top: 2px;
+	flex-shrink: 0;
+	opacity: 0.8;
+}
+.gui-duplicate-bot-foot {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--gui-space-2);
+	padding: var(--gui-space-4) var(--gui-space-6) var(--gui-space-5);
+	border-top: 1px solid var(--dup-bd);
 }

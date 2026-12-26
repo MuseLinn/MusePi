@@ -1,0 +1,277 @@
+/* TurnNavigator minimap dot rail & frosted popovers */
+.gui-turn-nav.gui-turn-nav--rail {
+	width: 28px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+.gui-turn-nav.gui-turn-nav--rail .gui-turn-frame {
+	width: 28px;
+	padding-block: 4px;
+	border-radius: var(--radius-full);
+	background: transparent;
+	border: 1px solid transparent;
+	transition: background 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+.gui-turn-nav.gui-turn-nav--rail:hover .gui-turn-frame,
+.gui-turn-nav.gui-turn-nav--rail .gui-turn-frame:focus-visible {
+	background: color-mix(in oklab, var(--bg-overlay) 62%, transparent);
+	border-color: color-mix(in oklab, var(--border) 55%, transparent);
+	backdrop-filter: blur(var(--gui-glass-blur, 12px)) saturate(var(--gui-glass-saturate, 1.35));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 12px)) saturate(var(--gui-glass-saturate, 1.35));
+	box-shadow: 0 4px 16px color-mix(in oklab, #000 18%, transparent);
+}
+.gui-turn-nav.gui-turn-nav--rail .gui-turn-frame:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+	border-radius: var(--radius-full);
+}
+.gui-turn-nav.gui-turn-nav--rail .gui-turn-mark {
+	inset-inline: 0;
+	justify-content: center;
+	outline: none;
+}
+.gui-turn-nav.gui-turn-nav--rail[data-style="burger"] .gui-turn-mark-bar {
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 34%, transparent);
+	box-shadow: none;
+	transform: scale(1);
+	transition:
+		transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+		width 140ms cubic-bezier(0.22, 1, 0.36, 1),
+		background 140ms ease-out,
+		box-shadow 140ms ease-out;
+}
+.gui-turn-nav.gui-turn-nav--rail[data-style="burger"] .gui-turn-mark--advisor .gui-turn-mark-bar {
+	background: color-mix(in oklab, var(--color-info) 60%, transparent);
+}
+.gui-turn-nav.gui-turn-nav--rail[data-style="burger"] .gui-turn-mark:hover .gui-turn-mark-bar,
+.gui-turn-nav.gui-turn-nav--rail[data-style="burger"] .gui-turn-mark:focus-visible .gui-turn-mark-bar,
+.gui-turn-nav.gui-turn-nav--rail[data-style="burger"] .gui-turn-mark--preview .gui-turn-mark-bar {
+	background: color-mix(in oklab, var(--color-text) 88%, transparent);
+	transform: scale(1.35);
+}
+.gui-turn-nav.gui-turn-nav--rail[data-style="burger"] .gui-turn-mark--active .gui-turn-mark-bar {
+	width: 12px;
+	height: 5px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 22%, transparent);
+}
+.gui-turn-nav.gui-turn-nav--rail[data-style="burger"] .gui-turn-mark--active.gui-turn-mark--preview .gui-turn-mark-bar {
+	width: 14px;
+	transform: scale(1.1);
+}
+.gui-turn-cluster-dot {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 14px;
+	border-radius: var(--radius-full);
+	color: color-mix(in oklab, var(--color-text) 56%, transparent);
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	transition: background 140ms ease-out, color 140ms ease-out, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.gui-turn-mark--cluster:hover .gui-turn-cluster-dot,
+.gui-turn-mark--cluster:focus-visible .gui-turn-cluster-dot,
+.gui-turn-mark--cluster.gui-turn-mark--preview .gui-turn-cluster-dot {
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-accent) 20%, transparent);
+	transform: scale(1.1);
+}
+.gui-turn-mark--cluster.gui-turn-mark--active .gui-turn-cluster-dot {
+	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+.gui-turn-nav.gui-turn-nav--rail .gui-turn-preview {
+	pointer-events: auto;
+	box-sizing: border-box;
+	width: min(19.5rem, 44vw);
+	max-width: min(19.5rem, 44vw);
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0;
+	border-radius: var(--radius-xl);
+	border: 1px solid color-mix(in oklab, var(--border-strong, var(--border)) 72%, transparent);
+	background: color-mix(in oklab, var(--bg-overlay) 92%, transparent);
+	backdrop-filter: blur(var(--gui-glass-blur, 16px)) saturate(var(--gui-glass-saturate, 1.45));
+	-webkit-backdrop-filter: blur(var(--gui-glass-blur, 16px)) saturate(var(--gui-glass-saturate, 1.45));
+	box-shadow: 0 12px 32px color-mix(in oklab, #000 24%, transparent), 0 1px 0 color-mix(in oklab, #fff 8%, transparent) inset;
+	color: var(--color-text);
+	overflow: visible;
+}
+.gui-turn-nav.gui-turn-nav--rail .gui-turn-preview::after {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	width: 14px;
+}
+.gui-turn-nav.gui-turn-nav--rail[data-side="right"] .gui-turn-preview::after { left: 100%; }
+.gui-turn-nav.gui-turn-nav--rail[data-side="left"] .gui-turn-preview::after { right: 100%; }
+.gui-turn-card-btn {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 12px;
+	border: none;
+	border-radius: var(--radius-xl);
+	background: transparent;
+	color: inherit;
+	text-align: start;
+	font: inherit;
+	cursor: pointer;
+	transition: background 120ms ease-out;
+}
+.gui-turn-card-btn:hover,
+.gui-turn-card-btn:focus-visible { background: color-mix(in oklab, var(--color-text) 5%, transparent); }
+.gui-turn-card-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.gui-turn-card-head { display: flex; align-items: flex-start; gap: 6px; }
+.gui-turn-nav.gui-turn-nav--rail .gui-turn-preview-text {
+	font-size: var(--ui-font-size-xs, 12px);
+	font-weight: 500;
+	line-height: 1.42;
+	color: var(--color-text);
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+.gui-turn-preview-reply {
+	font-size: var(--ui-font-size-xs, 12px);
+	line-height: 1.4;
+	color: var(--color-text-muted);
+	padding-inline-start: 8px;
+	border-inline-start: 2px solid color-mix(in oklab, var(--color-accent) 45%, var(--border));
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+.gui-turn-preview-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding-top: 4px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+	font-family: var(--font-mono);
+	font-size: var(--ui-font-size-2xs, 11px);
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-faint, var(--color-text-muted));
+}
+.gui-turn-nav.gui-turn-nav--rail .gui-turn-preview--cluster {
+	width: min(21.5rem, 48vw);
+	max-width: min(21.5rem, 48vw);
+}
+.gui-turn-cluster-head {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 10px 12px 8px;
+	border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+	overflow: hidden;
+}
+.gui-turn-cluster-title {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	font-size: var(--ui-font-size-xs, 12px);
+	font-weight: 600;
+	line-height: 1.35;
+	color: var(--color-text);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.gui-turn-cluster-meta {
+	font-size: var(--ui-font-size-2xs, 11px);
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.gui-turn-cluster-list {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 6px;
+	max-height: 210px;
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+}
+.gui-turn-cluster-row {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	padding: 6px 8px;
+	border: none;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	text-align: start;
+	font-size: var(--ui-font-size-xs, 12px);
+	line-height: 1.35;
+	overflow: hidden;
+	cursor: pointer;
+	transition: background 120ms ease-out, color 120ms ease-out;
+}
+.gui-turn-cluster-row:hover,
+.gui-turn-cluster-row:focus-visible { background: color-mix(in oklab, var(--color-accent) 12%, transparent); }
+.gui-turn-cluster-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+.gui-turn-cluster-row--active {
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+}
+.gui-turn-cluster-time {
+	flex: none;
+	font-family: var(--font-mono);
+	font-size: var(--ui-font-size-2xs, 11px);
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-faint, var(--color-text-muted));
+}
+.gui-turn-cluster-snippet {
+	min-width: 0;
+	flex: 1;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+:root[data-theme="light"] .gui-turn-nav.gui-turn-nav--rail .gui-turn-preview,
+:root[data-color-scheme="light"] .gui-turn-nav.gui-turn-nav--rail .gui-turn-preview {
+	background: color-mix(in oklab, var(--bg-overlay) 95%, #fff);
+	box-shadow: 0 10px 28px color-mix(in oklab, #000 12%, transparent), 0 1px 0 color-mix(in oklab, #fff 60%, transparent) inset;
+}
+@media (prefers-reduced-motion: reduce) {
+	.gui-turn-nav.gui-turn-nav--rail *,
+	.gui-turn-nav.gui-turn-nav--rail .gui-turn-frame,
+	.gui-turn-nav.gui-turn-nav--rail .gui-turn-preview { transition: none !important; animation: none !important; }
+}
+.gui-motion-off .gui-turn-nav.gui-turn-nav--rail *,
+.gui-motion-off .gui-turn-nav.gui-turn-nav--rail .gui-turn-frame,
+.gui-motion-off .gui-turn-nav.gui-turn-nav--rail .gui-turn-preview { transition: none !important; animation: none !important; }

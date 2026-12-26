@@ -51,11 +51,39 @@
 	opacity: 0.72;
 	background:
 		radial-gradient(54% 44% at 24% 18%, color-mix(in oklab, oklch(0.54 0.16 258) 42%, transparent), transparent 72%),
-		radial-gradient(48% 42% at 78% 24%, color-mix(in oklab, var(--accent) 26%, transparent), transparent 74%),
+		radial-gradient(48% 42% at 78% 24%, color-mix(in oklab, var(--accent) 28%, transparent), transparent 74%),
 		radial-gradient(52% 46% at 50% 88%, color-mix(in oklab, oklch(0.32 0.08 262) 34%, transparent), transparent 76%);
 	filter: blur(48px);
 	transform: translate3d(0, 0, 0);
 	transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease;
+}
+
+.mobo-aurora::before {
+	content: "";
+	position: absolute;
+	inset: 6%;
+	border-radius: var(--radius-full);
+	background:
+		radial-gradient(46% 42% at 68% 30%, color-mix(in oklab, var(--accent) 34%, transparent), transparent 72%),
+		radial-gradient(44% 38% at 32% 68%, color-mix(in oklab, oklch(0.62 0.14 256) 28%, transparent), transparent 74%);
+	opacity: 0.78;
+	transform: translate3d(0, 0, 0) scale(1);
+	animation: mobo-aurora-breathe 9s ease-in-out infinite alternate;
+}
+
+@keyframes mobo-aurora-breathe {
+	0% {
+		opacity: 0.62;
+		transform: translate3d(-2%, -1.5%, 0) scale(0.97);
+	}
+	50% {
+		opacity: 0.92;
+		transform: translate3d(2.5%, 1.5%, 0) scale(1.04);
+	}
+	100% {
+		opacity: 0.72;
+		transform: translate3d(-1%, 2%, 0) scale(1.01);
+	}
 }
 
 .mobo-stage[data-slide="1"] .mobo-aurora {
@@ -66,15 +94,29 @@
 	transform: translate3d(4%, -2%, 0) scale(1.06);
 }
 
-/* ── Top bar (Skip / Maybe later pill) ───────────────────────────────── */
+/* ── Top bar (MusePi brand lockup + Skip / Maybe later pill) ─────────── */
 .mobo-topbar {
 	position: relative;
 	z-index: 2;
 	display: flex;
 	align-items: center;
-	justify-content: flex-end;
+	justify-content: space-between;
+	gap: 12px;
 	min-height: 44px;
 	flex: none;
+}
+
+.mobo-brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 9px;
+	min-width: 0;
+}
+
+.mobo-brand-name {
+	font: 600 15px / 1.2 var(--font-mono);
+	letter-spacing: 0.01em;
+	color: var(--fg);
 }
 
 .mobo-skip {
@@ -205,6 +247,15 @@
 	}
 }
 
+@keyframes mobo-card-float {
+	0% {
+		transform: translate3d(var(--card-x, 0px), 0px, 0) rotate(var(--card-rot, 0deg));
+	}
+	100% {
+		transform: translate3d(var(--card-x, 0px), -5px, 0) rotate(calc(var(--card-rot, 0deg) * 1.15));
+	}
+}
+
 @keyframes mobo-sat-pop {
 	0% {
 		opacity: 0;
@@ -217,6 +268,27 @@
 	100% {
 		opacity: 1;
 		transform: scale(1);
+	}
+}
+
+@keyframes mobo-sat-breathe {
+	0% {
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+	100% {
+		transform: translate3d(0, -2.5px, 0) scale(1.045);
+	}
+}
+
+@keyframes mobo-grid-dot-pulse {
+	0%,
+	100% {
+		opacity: 0.45;
+		transform: scale(0.88);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.12);
 	}
 }
 
@@ -355,19 +427,24 @@
 	color: var(--fg);
 	text-align: left;
 	transform: translate3d(var(--card-x, 0px), 0, 0) rotate(var(--card-rot, 0deg));
-	animation: mobo-card-stagger 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay, 50ms) both;
+	animation:
+		mobo-card-stagger 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay, 50ms) both,
+		mobo-card-float var(--card-float-dur, 4.6s) ease-in-out calc(var(--card-delay, 50ms) + 420ms) infinite alternate;
 }
 
 .mobo-card[data-card-index="0"] {
 	--card-delay: 50ms;
+	--card-float-dur: 4.4s;
 }
 
 .mobo-card[data-card-index="1"] {
 	--card-delay: 130ms;
+	--card-float-dur: 5.2s;
 }
 
 .mobo-card[data-card-index="2"] {
 	--card-delay: 210ms;
+	--card-float-dur: 4.8s;
 }
 
 .mobo-card--tilt-right {
@@ -450,11 +527,9 @@
 }
 
 .mobo-card-icon--orb {
-	background: var(--brand-mark-gradient);
-	border: 1px solid color-mix(in oklab, var(--fg) 24%, transparent);
-	color: var(--accent-fg);
-	font-weight: 700;
-	font-size: 13px;
+	background: linear-gradient(155deg, #23212e 0%, #15141c 100%);
+	border: 1px solid color-mix(in oklab, var(--accent) 32%, color-mix(in oklab, var(--fg) 18%, transparent));
+	box-shadow: 0 4px 12px oklch(0 0 0 / 24%);
 }
 
 .mobo-card-send {
@@ -484,6 +559,19 @@
 	border-radius: var(--radius-full);
 	background: var(--accent);
 	box-shadow: 0 0 6px color-mix(in oklab, var(--accent) 60%, transparent);
+	animation: mobo-grid-dot-pulse 1.8s ease-in-out infinite;
+}
+
+.mobo-grid-dots > i:nth-child(2) {
+	animation-delay: 240ms;
+}
+
+.mobo-grid-dots > i:nth-child(3) {
+	animation-delay: 480ms;
+}
+
+.mobo-grid-dots > i:nth-child(4) {
+	animation-delay: 720ms;
 }
 
 /* Floating satellite badges pinned to card corners */
@@ -501,7 +589,9 @@
 	font-size: 10.5px;
 	font-weight: 600;
 	z-index: 3;
-	animation: mobo-sat-pop 340ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay, 50ms) + 120ms) both;
+	animation:
+		mobo-sat-pop 340ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay, 50ms) + 120ms) both,
+		mobo-sat-breathe 3.8s ease-in-out calc(var(--card-delay, 50ms) + 460ms) infinite alternate;
 }
 
 .mobo-sat--circle {
@@ -510,13 +600,11 @@
 }
 
 .mobo-sat--orb {
-	width: 28px;
-	height: 28px;
+	width: 30px;
+	height: 30px;
 	border-radius: var(--radius-lg);
-	background: var(--brand-mark-gradient);
-	color: var(--accent-fg);
-	font-weight: 700;
-	font-size: 13px;
+	background: linear-gradient(155deg, #23212e 0%, #15141c 100%);
+	border-color: color-mix(in oklab, var(--accent) 34%, color-mix(in oklab, var(--fg) 18%, transparent));
 }
 
 .mobo-sat--pill {
@@ -1126,11 +1214,13 @@
 
 /* ── Reduced motion & explicit motion-off compliance ─────────────────── */
 .gui-motion-off .mobo-stage,
+.gui-motion-off .mobo-aurora::before,
 .gui-motion-off .mobo-slide-anim[data-dir="fwd"],
 .gui-motion-off .mobo-slide-anim[data-dir="back"],
 .gui-motion-off .mobo-phone,
 .gui-motion-off .mobo-card,
 .gui-motion-off .mobo-sat,
+.gui-motion-off .mobo-grid-dots > i,
 .gui-motion-off .mobo-progress-fill,
 .gui-motion-off .mobo-title,
 .gui-motion-off .mobo-subtitle,
@@ -1153,11 +1243,13 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.mobo-stage,
+	.mobo-aurora::before,
 	.mobo-slide-anim[data-dir="fwd"],
 	.mobo-slide-anim[data-dir="back"],
 	.mobo-phone,
 	.mobo-card,
 	.mobo-sat,
+	.mobo-grid-dots > i,
 	.mobo-progress-fill,
 	.mobo-title,
 	.mobo-subtitle,

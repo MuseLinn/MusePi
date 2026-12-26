@@ -27,11 +27,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { type TranslationKey, t } from "../../i18n/index.js";
 import { pushActionToast } from "../../lib/action-toast";
 import { useBackLayer } from "../../lib/back-stack";
+import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
 import type { SessionActionDetail } from "../../lib/capacitor";
 import { DISMISS_TRANSIENT_EVENT, isHarmonyShell, SESSION_ACTION_EVENT } from "../../lib/capacitor";
 import type { SessionClient } from "../../lib/client";
 import { fmtPercent, formatWhen, shortenPath } from "../../lib/format";
 import { useShellLayout } from "../../lib/responsive-shell";
+import type { RpcClient } from "../../lib/rpc";
 import { sessionTitleMorphId, useMorphTarget } from "../../lib/scene-morph";
 import { useFoldScreen } from "../../lib/use-fold-screen";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
@@ -44,7 +46,14 @@ import { HostManager } from "./HostManager";
 import { LanguageToggle } from "./LanguageToggle";
 import { MobileAgentIsland } from "./MobileAgentIsland";
 import { phaseLabel } from "./phase-label";
-import { bodyNames, type LaneIdentity, orphanIdentities, SessionsSheet, suggestedBotName } from "./SessionsSheet";
+import {
+	bodyNames,
+	type LaneIdentity,
+	orphanIdentities,
+	parseLaneIdentities,
+	SessionsSheet,
+	suggestedBotName,
+} from "./SessionsSheet";
 import { laneOf } from "./session-lane";
 import { ThemeToggle } from "./ThemeToggle";
 import { thinkingLevelLabel } from "./thinking-level";
@@ -112,6 +121,8 @@ export interface HeaderBarProps {
 	onToggleSplitSidebar?(): void;
 	/** Opens the unified DevicesSheet when owned by the parent Session. */
 	onOpenDevices?(): void;
+	/** Optional preloaded lane identities from the parent Session (keeps sidebars & HarmonyOS bridge warm). */
+	externalLaneIdentities?: readonly LaneIdentity[];
 }
 
 const PANEL_BUTTONS: ReadonlyArray<{ panel: PeerPanel; icon: ReactNode; title: TranslationKey }> = [
@@ -129,35 +140,59 @@ const PANEL_BUTTONS: ReadonlyArray<{ panel: PeerPanel; icon: ReactNode; title: T
  * it needs no session state and no i18n of its own. Times and counts are
  * pre-formatted here for the same reason.
  */
-function nativeSessionPayload(
+export function nativeSessionPayload(
 	sessions: readonly WorkspaceSessionInfo[],
 	currentId: string | null,
 	orphans: readonly LaneIdentity[] = [],
 	botCount = 0,
+	identities: readonly LaneIdentity[] = [],
+	botPhotos: Readonly<Record<string, string>> = {},
 ): string {
+	const identityByKey = new Map<string, LaneIdentity>();
+	for (const identity of identities) {
+		identityByKey.set(`${identity.kind}:${identity.id}`, identity);
+	}
 	return JSON.stringify({
 		current: currentId ?? "",
-		sessions: sessions.map(session => ({
-			id: session.id,
-			title: session.title ?? t("transcript.untitledSession"),
-			cwd: session.cwd ? shortenPath(session.cwd) : "",
-			meta: t("transcript.messagesWithCount", { count: String(session.messageCount) }),
-			when: formatWhen(session.updatedAt),
-			current: session.id === currentId,
-			working: session.working === true,
-			// The lane travels with the row so the ArkTS sheet can group without
-			// repeating the owner rule; it is not a display string. The owner
-			// id rides along so the sheet's delete can name the bot/room the
-			// row belongs to (deleting a bot removes its conversations, like
-			// the web sheet; the row id alone is only the session).
-			lane: laneOf(session),
-			ownerId: session.owner?.id ?? "",
-		})),
+		sessions: sessions.map(session => {
+			const ownerKey = session.owner ? `${session.owner.kind}:${session.owner.id}` : null;
+			const identity = ownerKey ? identityByKey.get(ownerKey) : undefined;
+			const photoUrl = session.owner?.kind === "bot" ? botPhotos[session.owner.id] : undefined;
+			return {
+				id: session.id,
+				title: session.title ?? t("transcript.untitledSession"),
+				cwd: session.cwd ? shortenPath(session.cwd) : "",
+				meta: t("transcript.messagesWithCount", { count: String(session.messageCount) }),
+				when: formatWhen(session.updatedAt),
+				current: session.id === currentId,
+				working: session.working === true,
+				// The lane travels with the row so the ArkTS sheet can group without
+				// repeating the owner rule; it is not a display string. The owner
+				// id rides along so the sheet's delete can name the bot/room the
+				// row belongs to (deleting a bot removes its conversations, like
+				// the web sheet; the row id alone is only the session).
+				lane: laneOf(session),
+				ownerId: session.owner?.id ?? "",
+				...(identity?.avatar ? { avatar: identity.avatar } : {}),
+				...(identity?.color ? { color: identity.color } : {}),
+				...(photoUrl ? { photoUrl } : {}),
+			};
+		}),
 		// Identities with no session row yet (the same orphans the web sheet
 		// lists under each lane heading), so the native sheet can open a bot
 		// that has never spoken. Ships only the orphans: the shell renders
 		// rows, it does not re-derive the rule (orphanIdentities owns it).
-		orphans: orphans.map(identity => ({ id: identity.id, name: identity.name, lane: identity.kind })),
+		orphans: orphans.map(identity => {
+			const photoUrl = identity.kind === "bot" ? botPhotos[identity.id] : undefined;
+			return {
+				id: identity.id,
+				name: identity.name,
+				lane: identity.kind,
+				...(identity.avatar ? { avatar: identity.avatar } : {}),
+				...(identity.color ? { color: identity.color } : {}),
+				...(photoUrl ? { photoUrl } : {}),
+			};
+		}),
 		// Whether a room can be built at all (the daemon refuses fewer than
 		// two members): the native create entry hides without it, like the
 		// web picker's "+" (`bots.length >= 2`).
@@ -228,6 +263,7 @@ export function HeaderBar({
 	splitSidebarOpen,
 	onToggleSplitSidebar,
 	onOpenDevices,
+	externalLaneIdentities,
 }: HeaderBarProps): ReactNode {
 	// Field-level subscriptions: the header only re-renders when its own
 	// fields change, never on every transcript/notice frame.
@@ -304,8 +340,13 @@ export function HeaderBar({
 	const currentSession = sessions?.find(session => session.id === focusedSessionId);
 	const currentBotId = currentSession?.owner?.kind === "bot" ? currentSession.owner.id : null;
 	/** The lane's identities, so the sheet can show a bot that has no session. */
-	const [laneIdentities, setLaneIdentities] = useState<LaneIdentity[]>([]);
+	const [laneIdentities, setLaneIdentities] = useState<LaneIdentity[]>(() => [...(externalLaneIdentities ?? [])]);
 	const [laneReloadToken, setLaneReloadToken] = useState(0);
+	useEffect(() => {
+		if (externalLaneIdentities && externalLaneIdentities.length > 0) {
+			setLaneIdentities(prev => (prev.length === 0 ? [...externalLaneIdentities] : prev));
+		}
+	}, [externalLaneIdentities]);
 	/** Whether the NATIVE (HarmonyOS) switcher sheet is up; declared here
 	 *  because the identities read below arms on either sheet opening. */
 	const [nativeSheetOpen, setNativeSheetOpen] = useState(false);
@@ -319,20 +360,7 @@ export function HeaderBar({
 		void Promise.all([client.rpc("bot.list").catch(() => []), client.rpc("group.list").catch(() => [])]).then(
 			([bots, groups]) => {
 				if (!alive) return;
-				const list = (rows: unknown, kind: "bot" | "group"): LaneIdentity[] =>
-					Array.isArray(rows)
-						? (rows as Array<{ id?: unknown; name?: unknown; hidden?: unknown; dm?: unknown; color?: unknown }>)
-								.filter(row => typeof row.id === "string" && row.hidden !== true && row.dm !== true)
-								.map(row => ({
-									id: String(row.id),
-									name: String(row.name ?? row.id),
-									kind,
-									// The phone draws no orb, so the colour is the only
-									// thing that distinguishes one bot from another.
-									...(typeof row.color === "string" && row.color ? { color: row.color } : {}),
-								}))
-						: [];
-				setLaneIdentities([...list(bots, "bot"), ...list(groups, "group")]);
+				setLaneIdentities([...parseLaneIdentities(bots, "bot"), ...parseLaneIdentities(groups, "group")]);
 			},
 		);
 		return () => {
@@ -362,17 +390,34 @@ export function HeaderBar({
 			alive = false;
 		};
 	}, [client, currentBotId, currentSession?.ownerName]);
+	const rpc = useMemo(
+		() =>
+			({
+				request: (method: string, params?: unknown) =>
+					client.rpc(method, params as Record<string, unknown> | undefined),
+			}) as unknown as RpcClient,
+		[client],
+	);
+	const effectiveLaneIdentities = laneIdentities.length > 0 ? laneIdentities : (externalLaneIdentities ?? []);
+	const photoBotIds = useMemo(
+		() =>
+			effectiveLaneIdentities
+				.filter(identity => identity.kind === "bot" && isPhotoAvatar(identity.avatar))
+				.map(identity => identity.id),
+		[effectiveLaneIdentities],
+	);
 	// HarmonyOS draws the switcher natively (system sheet + List): the page
 	// feeds it rows and receives the chosen id back. Other shells keep the web
 	// sheet, so the native path is opt-in on the bridge being present.
 	const nativeSessions = isHarmonyShell() && typeof window.harmonyNative?.openSessionsSheet === "function";
+	const botPhotos = useBotPhotos(nativeSessions || sheetOpen || nativeSheetOpen ? rpc : null, photoBotIds);
 	/** Payload extras both pushes share: session-less identities + the room gate. */
 	const nativePayloadExtras = useCallback(
 		(): { orphans: LaneIdentity[]; botCount: number } => ({
-			orphans: orphanIdentities(laneIdentities, sessions ?? []),
-			botCount: laneIdentities.filter(identity => identity.kind === "bot").length,
+			orphans: orphanIdentities(effectiveLaneIdentities, sessions ?? []),
+			botCount: effectiveLaneIdentities.filter(identity => identity.kind === "bot").length,
 		}),
-		[laneIdentities, sessions],
+		[effectiveLaneIdentities, sessions],
 	);
 	/** Wide-shell appearance popover: theme, accent and language share one
 	 *  button instead of three separate controls competing with the panels. */
@@ -387,13 +432,20 @@ export function HeaderBar({
 		if (nativeSessions && sessions != null) {
 			const extras = nativePayloadExtras();
 			window.harmonyNative?.openSessionsSheet?.(
-				nativeSessionPayload(sessions, focusedSessionId, extras.orphans, extras.botCount),
+				nativeSessionPayload(
+					sessions,
+					focusedSessionId,
+					extras.orphans,
+					extras.botCount,
+					effectiveLaneIdentities,
+					botPhotos,
+				),
 			);
 			setNativeSheetOpen(true);
 			return;
 		}
 		setSheetOpen(open => !open);
-	}, [focusedSessionId, nativeSessions, nativePayloadExtras, sessions]);
+	}, [botPhotos, effectiveLaneIdentities, focusedSessionId, nativeSessions, nativePayloadExtras, sessions]);
 
 	// The native side rail (unfolded foldable / landscape) has no session list
 	// of its own; it asks this header to run the same open path as the title.
@@ -415,9 +467,16 @@ export function HeaderBar({
 		if (!nativeSessions || sessions == null) return;
 		const extras = nativePayloadExtras();
 		window.harmonyNative?.setSessions?.(
-			nativeSessionPayload(sessions, focusedSessionId, extras.orphans, extras.botCount),
+			nativeSessionPayload(
+				sessions,
+				focusedSessionId,
+				extras.orphans,
+				extras.botCount,
+				effectiveLaneIdentities,
+				botPhotos,
+			),
 		);
-	}, [nativeSessions, nativePayloadExtras, sessions, focusedSessionId]);
+	}, [botPhotos, effectiveLaneIdentities, nativeSessions, nativePayloadExtras, sessions, focusedSessionId]);
 
 	// The lane verbs, shared by the web sheet's props and the native sheet's
 	// actions (SESSION_ACTION_EVENT), so the two switchers can never drift:
@@ -1106,7 +1165,7 @@ export function HeaderBar({
 						if (onOpenDevices) onOpenDevices();
 						else setHostManagerOpen(true);
 					}}
-					laneIdentities={laneIdentities}
+					laneIdentities={effectiveLaneIdentities}
 					onOpenBot={botId => {
 						setSheetOpen(false);
 						openBotIdentity(botId);

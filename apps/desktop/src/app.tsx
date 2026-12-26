@@ -12,6 +12,7 @@ import {
 	setPromptSuggestion,
 	subscribeLocale,
 	type ThemeLoadError,
+	ThemeWallpaperLayer,
 	type TranslationKey,
 	t,
 	toolCallTitle,
@@ -449,6 +450,54 @@ import { WELCOME_MODES_FALLBACK } from "./lib/welcome-modes";
 import { BotLaneFirstRun } from "./plugins/bot-lane/BotLaneFirstRun";
 import { faceOf } from "./plugins/bot-lane/panel";
 import { CommandPalette } from "./plugins/settings-shell/CommandPalette";
+
+/** Cold-boot landing preference: `"home"` (default) opens straight onto the
+ *  Empty Home / New Chat canvas without blocking on heavy transcript hydration;
+ *  `"restore"` opts back into reopening the last active session. */
+export const STARTUP_MODE_KEY = "musepi-gui-startup-mode";
+export const STARTUP_MODE_CHANGED_EVENT = "musepi-gui-startup-mode-changed";
+export type StartupMode = "home" | "restore";
+
+/** Read the persisted cold-boot landing mode (`"home"` default, `"restore"` opt-in). */
+export function readStartupMode(storage?: Pick<Storage, "getItem"> | null): StartupMode {
+	const store = storage === undefined ? safeLocalStorage() : storage;
+	if (!store) return "home";
+	try {
+		return store.getItem(STARTUP_MODE_KEY) === "restore" ? "restore" : "home";
+	} catch {
+		return "home";
+	}
+}
+
+/** Persist the cold-boot landing mode and notify listeners in this window. */
+export function writeStartupMode(mode: StartupMode, storage?: Pick<Storage, "setItem"> | null): void {
+	const store = storage === undefined ? safeLocalStorage() : storage;
+	if (store) {
+		try {
+			store.setItem(STARTUP_MODE_KEY, mode);
+		} catch {
+			// storage unavailable
+		}
+	}
+	if (typeof window !== "undefined") {
+		window.dispatchEvent(new CustomEvent(STARTUP_MODE_CHANGED_EVENT, { detail: mode }));
+	}
+}
+
+/** Whether a cold boot should auto-restore the last active session. Deep links
+ *  and mini-chat windows own their own session target and never auto-restore. */
+export function shouldAutoRestoreOnBoot(
+	storage: Pick<Storage, "getItem"> | null | undefined,
+	options?: { isMini?: boolean; hasDeepLinkSession?: boolean },
+): boolean {
+	if (options?.isMini || options?.hasDeepLinkSession) return false;
+	if (readStartupMode(storage) !== "restore") return false;
+	try {
+		return Boolean(storage?.getItem(ACTIVE_SESSION_KEY));
+	} catch {
+		return false;
+	}
+}
 
 (window as unknown as { MusePiReact: unknown }).MusePiReact = hostReactBindings;
 (window as unknown as { MusePiReactDOM: unknown }).MusePiReactDOM = hostReactDOMBindings;
@@ -1533,11 +1582,11 @@ function AppInner(): ReactNode {
 	 *  restored bot session never reveals the workbench first (and a stale id
 	 *  clears before the reveal). */
 	const [bootRestorePending, setBootRestorePending] = useState(() => {
-		try {
-			return Boolean(localStorage.getItem(ACTIVE_SESSION_KEY));
-		} catch {
-			return false;
-		}
+		const params = typeof location !== "undefined" ? new URLSearchParams(location.search) : null;
+		return shouldAutoRestoreOnBoot(safeLocalStorage(), {
+			isMini: params?.get("mini") === "1",
+			hasDeepLinkSession: Boolean(params?.get("session")?.trim()),
+		});
 	});
 	/** The mounted main shell; the UI-ready surface probe reads this subtree. */
 	const shellRootRef = useRef<HTMLDivElement | null>(null);
@@ -2119,9 +2168,10 @@ function AppInner(): ReactNode {
 	const registryLoaded = navData !== null;
 	/** The plugin destination the user selected, if any. Its own panel is the
 	 *  surface — a plugin destination has no page of its own. */
-	const [contributedDestinationId, setContributedDestinationId] = useState<string | null>(() =>
-		initialDestinationForPersistedLane(safeLocalStorage()),
-	);
+	const [contributedDestinationId, setContributedDestinationId] = useState<string | null>(() => {
+		const storage = safeLocalStorage();
+		return readStartupMode(storage) === "restore" ? initialDestinationForPersistedLane(storage) : null;
+	});
 	/** How many bots exist (`bot.list`), or null until the first read lands.
 	 *  The bot lane's first-run page is a claim about the LIST, not about
 	 *  whether a chat is open: `selectedId` is the open session, so keying the
@@ -3341,7 +3391,9 @@ function AppInner(): ReactNode {
 	const tabsEnabled = useSessionTabsEnabled();
 	const tabsEnabledRef = useRef(tabsEnabled);
 	tabsEnabledRef.current = tabsEnabled;
-	const [tabIds, setTabIds] = useState<string[]>(() => loadTabIds());
+	const [tabIds, setTabIds] = useState<string[]>(() =>
+		readStartupMode(safeLocalStorage()) === "restore" ? loadTabIds() : [],
+	);
 	const tabIdsRef = useRef<string[]>(tabIds);
 	tabIdsRef.current = tabIds;
 	/** Bot-lane open tabs (independent of workbench `tabIds`): tracks only
@@ -3825,11 +3877,15 @@ function AppInner(): ReactNode {
 			setBootRestorePending(false);
 			return;
 		}
-		if (selectedIdRef.current) {
+		if (selectedIdRef.current || urlSessionDeepLinkRef.current) {
 			setBootRestorePending(false);
 			return;
 		}
 		const storage = safeLocalStorage();
+		if (readStartupMode(storage) !== "restore") {
+			setBootRestorePending(false);
+			return;
+		}
 		let persisted: string | null = null;
 		try {
 			persisted = storage?.getItem(ACTIVE_SESSION_KEY) ?? null;
@@ -5633,17 +5689,19 @@ function AppInner(): ReactNode {
 	bootRestoreRef.current = (sessionId: string): void => {
 		void scheduler.open(sessionId).catch(err => console.error("[open] boot restore error", err));
 	};
-	// Mini chat deep-link (?mini=1&session=<id>, Electron mini-chat-open IPC):
-	// open the requested session once the socket is up. The id is consumed
-	// once — a later reconnect must not silently re-steal the mini window.
-	const miniDeepLinkRef = useRef<string | null>(isMini ? new URLSearchParams(location.search).get("session") : null);
+	// Explicit URL / CLI session deep-link (`?session=<id>` or `?mini=1&session=<id>`):
+	// open the requested session once the socket is up regardless of startup mode.
+	// Consumed once so a later reconnect never silently re-steals the window.
+	const urlSessionDeepLinkRef = useRef<string | null>(
+		typeof location !== "undefined" ? new URLSearchParams(location.search).get("session")?.trim() || null : null,
+	);
 	useEffect(() => {
-		if (!isMini || status !== "open") return;
-		const id = miniDeepLinkRef.current;
+		if (status !== "open") return;
+		const id = urlSessionDeepLinkRef.current;
 		if (!id) return;
-		miniDeepLinkRef.current = null;
+		urlSessionDeepLinkRef.current = null;
 		void openSession(id);
-	}, [isMini, status, openSession]);
+	}, [status, openSession]);
 	// Stable sidebar row handler: rows are memoized, so an inline arrow at the
 	// call site would re-render every row on each app render.
 	const selectSession = useCallback(
@@ -9874,14 +9932,24 @@ function AppInner(): ReactNode {
 																					const sideHost = getPaneHost(item.key);
 																					if (!sideHost) return null;
 																					return createPortal(
-																						<SideSessionView
-																							sessionId={item.sessionId}
-																							label={item.label}
-																							rpc={rpc}
-																							activeSessionId={store?.sessionId ?? null}
-																							onOpenSession={id => void openSession(id)}
-																							renderComposer={props => <Composer {...props} />}
-																						/>,
+																						<div
+																							className="gui-side-session-stage"
+																							data-side-session-stage={
+																								item.sessionId ?? item.key
+																							}
+																						>
+																							<ThemeWallpaperLayer surface="chat" />
+																							<SideSessionView
+																								sessionId={item.sessionId}
+																								label={item.label}
+																								rpc={rpc}
+																								activeSessionId={store?.sessionId ?? null}
+																								onOpenSession={id => void openSession(id)}
+																								renderComposer={props => (
+																									<Composer {...props} />
+																								)}
+																							/>
+																						</div>,
 																						sideHost,
 																						item.key,
 																					);

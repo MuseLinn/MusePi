@@ -106,7 +106,7 @@ describe("ConnectScreen Local Linux Runtime integration", () => {
 		);
 
 		expect(host.querySelectorAll(".sh-connect-atmosphere").length).toBe(1);
-		expect(host.querySelectorAll(".sh-connect-emblem-svg").length).toBe(1);
+		expect(host.querySelectorAll('.sh-connect-emblem [data-brand-mark="orb"]').length).toBe(1);
 		// Zero-rAF ConnectScreen: no background DotMatrixMark canvas is mounted.
 		expect(host.querySelectorAll("canvas").length).toBe(0);
 		expect(host.querySelector(".sh-connect-local")?.getAttribute("data-local-status")).toBe("running");

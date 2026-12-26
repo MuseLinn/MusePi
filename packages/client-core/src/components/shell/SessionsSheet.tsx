@@ -1,3 +1,5 @@
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
+import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import { Check, Loader2, Pencil, Server, Settings, SquarePen, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
@@ -5,15 +7,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../i18n/index.js";
 import { useBackLayer } from "../../lib/back-stack";
+import { type BotFaceColor, type BotMaterial, botFace } from "../../lib/bot-face";
+import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
+import { tintFromText } from "../../lib/bot-tints";
 import type { SessionClient } from "../../lib/client";
 import { type DragSample, isFlick, settleMs, velocityFrom } from "../../lib/drag-settle";
 import { formatWhen, shortenPath } from "../../lib/format";
 import { haptic } from "../../lib/haptics";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
+import type { RpcClient } from "../../lib/rpc";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
 import { SearchField } from "../common/SearchField.js";
 import { PullToRefresh } from "./PullToRefresh";
-import { partitionByLane } from "./session-lane";
+import { Segmented } from "./Segmented";
+import { laneOf, partitionByLane } from "./session-lane";
+import "../../styles/mobile-split.css";
+
+const KNOWN_AVATAR_PRESETS = AVATAR_PRESETS.map(preset => preset.id);
+
+export type MobileLaneFilter = "all" | "workbench" | "bot";
 
 /**
  * Floating bottom sheet for switching live sessions (openchamber
@@ -50,10 +62,49 @@ export interface LaneIdentity {
 	id: string;
 	name: string;
 	kind: "bot" | "group";
-	/** The identity's own colour, when it has one. A phone has no orb kit to
-	 *  draw (that lives in the desktop app), so a coloured disc is what tells
-	 *  two bots apart at a glance. */
+	/** The identity's own colour, when it has one. */
 	color?: string;
+	/** Avatar token (`preset`, `preset:seed`, `family/style`, or `photo`). */
+	avatar?: string;
+	/** Optional mascot face ink override (`white` | `black`). */
+	mascotFaceColor?: BotFaceColor;
+	/** Optional companion material override. */
+	material?: BotMaterial;
+	/** Optional model selector (`provider/id`) for compact model badges. */
+	model?: string;
+}
+
+/** Shared parser for `bot.list` / `group.list` RPC rows into `LaneIdentity[]`. */
+export function parseLaneIdentities(rows: unknown, kind: "bot" | "group"): LaneIdentity[] {
+	if (!Array.isArray(rows)) return [];
+	return (
+		rows as Array<{
+			id?: unknown;
+			name?: unknown;
+			hidden?: unknown;
+			dm?: unknown;
+			color?: unknown;
+			avatar?: unknown;
+			mascotFaceColor?: unknown;
+			material?: unknown;
+			model?: unknown;
+		}>
+	)
+		.filter(row => typeof row.id === "string" && row.hidden !== true && row.dm !== true)
+		.map(row => ({
+			id: String(row.id),
+			name: String(row.name ?? row.id),
+			kind,
+			...(typeof row.color === "string" && row.color ? { color: row.color } : {}),
+			...(typeof row.avatar === "string" && row.avatar ? { avatar: row.avatar } : {}),
+			...(row.mascotFaceColor === "white" || row.mascotFaceColor === "black"
+				? { mascotFaceColor: row.mascotFaceColor }
+				: {}),
+			...(row.material === "fluffy" || row.material === "matte" || row.material === "metallic"
+				? { material: row.material }
+				: {}),
+			...(typeof row.model === "string" && row.model ? { model: row.model } : {}),
+		}));
 }
 
 /** Names already taken on this host, for picking a free default. */
@@ -182,10 +233,34 @@ export function SessionsSheet({
 	const lastSample = useRef<DragSample | null>(null);
 	const velocity = useRef(0);
 	const [query, setQuery] = useState("");
+	const [laneFilter, setLaneFilter] = useState<MobileLaneFilter>("all");
 	const filtered = useMemo(() => filterSessions(sessions, query), [sessions, query]);
 	/** Bots are their own lane: a bot's workspace may be a real project folder,
 	 *  so the owner decides and the list is split rather than path-sorted. */
 	const lanes = useMemo(() => partitionByLane(filtered), [filtered]);
+	const rpc = useMemo(
+		() =>
+			({
+				request: (method: string, params?: unknown) =>
+					client.rpc(method, params as Record<string, unknown> | undefined),
+			}) as unknown as RpcClient,
+		[client],
+	);
+	const identityMap = useMemo(() => {
+		const map = new Map<string, LaneIdentity>();
+		for (const identity of laneIdentities ?? []) {
+			map.set(`${identity.kind}:${identity.id}`, identity);
+		}
+		return map;
+	}, [laneIdentities]);
+	const photoBotIds = useMemo(
+		() =>
+			(laneIdentities ?? [])
+				.filter(identity => identity.kind === "bot" && isPhotoAvatar(identity.avatar))
+				.map(identity => identity.id),
+		[laneIdentities],
+	);
+	const botPhotos = useBotPhotos(open ? rpc : null, photoBotIds);
 	// Unread / failed markers come from the same host-authoritative read state
 	// the desktop polls; the sheet only needs them while it is visible, so the
 	// fetch arms on open and stops on close.
@@ -373,40 +448,70 @@ export function SessionsSheet({
 
 	/** One row of either lane. Extracted so the bot section renders the SAME
 	 *  swipe/select behaviour instead of a second copy of it. */
-	const renderRow = (session: WorkspaceSessionInfo): ReactNode => (
-		<SwipeableRow
-			key={session.id}
-			client={client}
-			session={session}
-			active={session.id === currentId}
-			read={readMarks.get(session.id)}
-			anySwiped={swipedId !== null && swipedId !== session.id}
-			onSwiped={setSwipedId}
-			onSelect={() => {
-				// Opening is the explicit read shared by every client: the daemon
-				// clears the dot on the desktop too.
-				void client.rpc("sessionStatus.mark", { sessionId: session.id, read: true }).catch(() => {});
-				onSelect(session.id);
-				onClose();
-			}}
-		/>
-	);
+	const renderRow = (session: WorkspaceSessionInfo): ReactNode => {
+		const ownerKey = session.owner ? `${session.owner.kind}:${session.owner.id}` : null;
+		const identity = ownerKey ? identityMap.get(ownerKey) : undefined;
+		const photoSrc = session.owner?.kind === "bot" ? botPhotos[session.owner.id] : undefined;
+		return (
+			<SwipeableRow
+				key={session.id}
+				client={client}
+				session={session}
+				identity={identity}
+				photoSrc={photoSrc}
+				active={session.id === currentId}
+				read={readMarks.get(session.id)}
+				anySwiped={swipedId !== null && swipedId !== session.id}
+				onSwiped={setSwipedId}
+				onSelect={() => {
+					// Opening is the explicit read shared by every client: the daemon
+					// clears the dot on the desktop too.
+					void client.rpc("sessionStatus.mark", { sessionId: session.id, read: true }).catch(() => {});
+					onSelect(session.id);
+					onClose();
+				}}
+			/>
+		);
+	};
 
 	/** The bots a room can be built from. */
 	const bots = (laneIdentities ?? []).filter(identity => identity.kind === "bot");
 
-	/** The identities of one kind that no session row stands for. */
-	const orphansOf = (kind: "bot" | "group"): LaneIdentity[] =>
-		orphanIdentities(laneIdentities, filtered).filter(identity => identity.kind === kind);
+	/** The identities of one kind that no session row stands for (respecting active search). */
+	const orphansOf = (kind: "bot" | "group"): LaneIdentity[] => {
+		const q = query.trim().toLowerCase();
+		return orphanIdentities(laneIdentities, sessions).filter(
+			identity => identity.kind === kind && (q.length === 0 || identity.name.toLowerCase().includes(q)),
+		);
+	};
+
+	const botOrphans = orphansOf("bot");
+	const groupOrphans = orphansOf("group");
+	const showWorkbench = laneFilter === "all" || laneFilter === "workbench";
+	const showBots = laneFilter === "all" || laneFilter === "bot";
+	const visibleProject = showWorkbench ? lanes.project : [];
+	const visibleBots = showBots ? lanes.bot : [];
+	const visibleGroups = showBots ? lanes.group : [];
+	const visibleBotOrphans = showBots ? botOrphans : [];
+	const visibleGroupOrphans = showBots ? groupOrphans : [];
+	const hasAnyVisible =
+		visibleProject.length > 0 ||
+		visibleBots.length > 0 ||
+		visibleGroups.length > 0 ||
+		visibleBotOrphans.length > 0 ||
+		visibleGroupOrphans.length > 0;
 
 	/** Those rows, shaped like a conversation row: same box, same press.
 	 *
 	 *  A long press asks before removing: a swipe row would promise rename and
 	 *  delete, and an identity with no conversation has no title to rename. */
-	const orphanRows = (kind: "bot" | "group"): ReactNode =>
-		orphansOf(kind).map(identity => {
+	const orphanRows = (identities: readonly LaneIdentity[]): ReactNode =>
+		identities.map(identity => {
 			const key = `${identity.kind}:${identity.id}`;
 			const pending = pendingRemoval === key;
+			const face = botFace(identity, KNOWN_AVATAR_PRESETS);
+			const tint = identity.color || tintFromText(identity.name);
+			const photoSrc = identity.kind === "bot" ? botPhotos[identity.id] : undefined;
 			return (
 				<div
 					key={key}
@@ -423,26 +528,24 @@ export function SessionsSheet({
 							else onOpenGroup?.(identity.id);
 						}}
 					>
-						{/* A bot with a colour gets a disc of it, with the first
-						 *  character as its mark. The plain status dot stays for
-						 *  identities without one (and for rooms), because a row
-						 *  that suddenly has no leading mark reads as a different
-						 *  kind of row. */}
-						{identity.kind === "bot" && identity.color ? (
-							<span className="ss-item-avatar" style={{ background: identity.color }} aria-hidden>
-								{[...identity.name][0] ?? "?"}
+						<span className="ss-item-avatar-shell" aria-hidden="true">
+							<span className="ss-item-avatar-wrap">
+								<AgentAvatar
+									state="listening"
+									size={28}
+									preset={face.preset}
+									seed={face.seed}
+									style={face.style}
+									tint={tint}
+									ink={face.faceColor}
+									material={face.material}
+									photoSrc={photoSrc}
+								/>
 							</span>
-						) : (
-							<span className="ss-item-status" aria-hidden>
-								<span className="ss-item-dot" aria-hidden />
-							</span>
-						)}
+						</span>
 						<span className="ss-item-body">
 							<span className="ss-item-title">{identity.name}</span>
-							{/* No subtitle: this row sits under a heading that already
-							 *  says "Bot" (or the room heading), and an identity with no
-							 *  conversation has nothing else to report. Repeating the
-							 *  heading on every row was pure noise on a phone. */}
+							<span className="ss-item-cwd">{t("shell.botTapToStart")}</span>
 						</span>
 					</button>
 					{onDeleteBot && onDeleteGroup ? (
@@ -501,6 +604,18 @@ export function SessionsSheet({
 						</button>
 					</div>
 				</div>
+				<div className="ss-lane-bar" data-sessions-lane-switcher="">
+					<Segmented<MobileLaneFilter>
+						value={laneFilter}
+						onChange={setLaneFilter}
+						ariaLabel={t("shell.laneFilterLabel")}
+						options={[
+							{ value: "all", label: t("shell.laneAll") },
+							{ value: "workbench", label: t("shell.laneWorkbench") },
+							{ value: "bot", label: t("shell.laneBot") },
+						]}
+					/>
+				</div>
 				{sessions.length > 0 && (
 					<SearchField
 						className="ss-search"
@@ -525,32 +640,15 @@ export function SessionsSheet({
 				)}
 				<PullToRefresh variant="list" onRefresh={handleRefresh}>
 					<div className="ss-list">
-						{/* "No sessions yet" only speaks for an actually empty sheet. With
-						 *  bots or a room listed below it, the message sat above real
-						 *  content and read as a contradiction. Both counts matter: a
-						 *  bot can appear as a session row (`lanes`) or as an identity
-						 *  that has never spoken (`orphansOf`). A search that matched
-						 *  nothing still says so, because every section is filtered by
-						 *  the same query. */}
-						{filtered.length === 0 &&
-							(query.trim().length > 0 ||
-								(lanes.bot.length === 0 &&
-									lanes.group.length === 0 &&
-									orphansOf("bot").length === 0 &&
-									orphansOf("group").length === 0)) && (
-								<p className="ss-empty">
-									{query.trim().length > 0 ? t("general.noResults") : t("transcript.noSessionsYet")}
-								</p>
-							)}
-						{lanes.project.map(session => renderRow(session))}
-						{/* Bots after the project sessions, under their own heading: the
-						 *  sheet is a switcher, so one flat list would make a bot look
-						 *  like a project folder. The heading is omitted when empty. */}
-						{(lanes.bot.length > 0 || orphansOf("bot").length > 0 || onCreateBot) && (
+						{!hasAnyVisible && (
+							<p className="ss-empty">
+								{query.trim().length > 0 ? t("general.noResults") : t("transcript.noSessionsYet")}
+							</p>
+						)}
+						{visibleProject.map(session => renderRow(session))}
+						{showBots && (visibleBots.length > 0 || visibleBotOrphans.length > 0 || onCreateBot) && (
 							<p className="ss-lane-title">
 								<span>{t("agents.botsTitle")}</span>
-								{/* The reference's phone app can make a bot. Without this the
-								 *  peer could only work with bots made on the desktop. */}
 								{onCreateBot ? (
 									<button
 										type="button"
@@ -565,40 +663,30 @@ export function SessionsSheet({
 								) : null}
 							</p>
 						)}
-						{lanes.bot.map(session => renderRow(session))}
-						{/* A bot that has never spoken has no session, so the directory
-						 *  frame cannot carry it — and on a phone this sheet is the only
-						 *  place to find one. It joins the SAME lane rather than a second
-						 *  heading: two "Bots" titles read as two different lists. */}
-						{orphanRows("bot")}
-						{/* A room's shared timeline is its own heading: it belongs to
-						 *  several bots at once, so filing it under one would hide it
-						 *  from the others. */}
-						{/* A heading with no action and no rows is a dead control: with
-						 *  fewer than two bots the "+" cannot open the picker, so the title
-						 *  promised something the sheet could not do. It appears only when
-						 *  there is a room to show or a room that could be made. */}
-						{(lanes.group.length > 0 || orphansOf("group").length > 0 || (onCreateGroup && bots.length >= 2)) && (
-							<p className="ss-lane-title">
-								<span>{t("agents.groupsTitle")}</span>
-								{/* A room is a choice of members, so the action opens a picker
-								 *  rather than creating one blind. */}
-								{onCreateGroup && bots.length >= 2 ? (
-									<button
-										type="button"
-										className="ss-lane-action"
-										data-lane-action="create-group"
-										onClick={() => setPicking(picking === null ? [] : null)}
-										aria-label={t("agents.groupsCreate")}
-										aria-expanded={picking !== null}
-										title={t("agents.groupsCreate")}
-									>
-										＋
-									</button>
-								) : null}
-							</p>
-						)}
-						{picking !== null && onCreateGroup ? (
+						{visibleBots.map(session => renderRow(session))}
+						{orphanRows(visibleBotOrphans)}
+						{showBots &&
+							(visibleGroups.length > 0 ||
+								visibleGroupOrphans.length > 0 ||
+								(onCreateGroup && bots.length >= 2)) && (
+								<p className="ss-lane-title">
+									<span>{t("agents.groupsTitle")}</span>
+									{onCreateGroup && bots.length >= 2 ? (
+										<button
+											type="button"
+											className="ss-lane-action"
+											data-lane-action="create-group"
+											onClick={() => setPicking(picking === null ? [] : null)}
+											aria-label={t("agents.groupsCreate")}
+											aria-expanded={picking !== null}
+											title={t("agents.groupsCreate")}
+										>
+											＋
+										</button>
+									) : null}
+								</p>
+							)}
+						{showBots && picking !== null && onCreateGroup ? (
 							<div className="ss-lane-picker" data-lane-picker="group">
 								{bots.map(bot => {
 									const picked = picking.includes(bot.id);
@@ -621,8 +709,6 @@ export function SessionsSheet({
 									type="button"
 									className="ss-lane-picker-create"
 									data-lane-picker-create="group"
-									// The daemon refuses a room of fewer than two, so the button
-									// says so before the press rather than after the error.
 									disabled={picking.length < 2}
 									onClick={() => {
 										const chosen = bots.filter(bot => picking.includes(bot.id)).map(bot => bot.name);
@@ -634,8 +720,8 @@ export function SessionsSheet({
 								</button>
 							</div>
 						) : null}
-						{lanes.group.map(session => renderRow(session))}
-						{orphanRows("group")}
+						{visibleGroups.map(session => renderRow(session))}
+						{orphanRows(visibleGroupOrphans)}
 					</div>
 				</PullToRefresh>
 				{surface && (
@@ -686,6 +772,8 @@ const SWIPE_ACTIONS_PX = 142;
 function SwipeableRow({
 	client,
 	session,
+	identity,
+	photoSrc,
 	active,
 	read,
 	anySwiped,
@@ -694,6 +782,8 @@ function SwipeableRow({
 }: {
 	client: SessionClient;
 	session: WorkspaceSessionInfo;
+	identity?: LaneIdentity;
+	photoSrc?: string;
 	active: boolean;
 	/** Host read state for this row; absent = read (no record). */
 	read?: SessionReadMark;
@@ -821,6 +911,25 @@ function SwipeableRow({
 		}
 	}, [client, confirming, session.id]);
 
+	const rowLane = laneOf(session);
+	const avatarState = session.working ? "working" : session.paused ? "waiting" : "listening";
+	const botAvatar =
+		rowLane === "bot" || rowLane === "group"
+			? botFace(
+					{
+						id: identity?.id ?? session.owner?.id ?? session.id,
+						avatar: identity?.avatar,
+						mascotFaceColor: identity?.mascotFaceColor,
+						material: identity?.material,
+					},
+					KNOWN_AVATAR_PRESETS,
+				)
+			: null;
+	const botTint =
+		rowLane === "bot" || rowLane === "group"
+			? identity?.color || tintFromText(identity?.name ?? session.ownerName ?? session.id)
+			: undefined;
+
 	return (
 		<div className="ss-swipe">
 			<div className="ss-swipe-actions" data-open={open ? "true" : undefined} aria-hidden={!open} inert={!open}>
@@ -885,23 +994,42 @@ function SwipeableRow({
 					onPointerUp={onPointerUp}
 					onPointerCancel={onPointerUp}
 				>
-					{/* 必须 `role="img"`：裸 span 的 generic role 会丢弃 aria-label，
-					 * 有它标签才能并入行按钮的名字而不是覆盖标题。图标本身留
-					 * aria-hidden，同一个状态只念一次。 */}
-					<span
-						className="ss-item-status"
-						role={statusLabel ? "img" : undefined}
-						aria-label={statusLabel ?? undefined}
-						aria-hidden={statusLabel ? undefined : true}
-					>
-						{session.working ? (
-							<Loader2 size={13} className="ss-spin" aria-hidden />
-						) : (
-							<span
-								className={`ss-item-dot${dotState === "idle" ? "" : ` ss-item-dot--${dotState}`}`}
-								aria-hidden
-							/>
-						)}
+					<span className="ss-item-avatar-shell">
+						<span className="ss-item-avatar-wrap" aria-hidden="true">
+							{botAvatar ? (
+								<AgentAvatar
+									state={avatarState}
+									size={28}
+									preset={botAvatar.preset}
+									seed={botAvatar.seed}
+									style={botAvatar.style}
+									tint={botTint}
+									ink={botAvatar.faceColor}
+									material={botAvatar.material}
+									photoSrc={photoSrc}
+								/>
+							) : (
+								<AgentAvatar state={avatarState} size={28} seed={session.id} />
+							)}
+						</span>
+						{/* 必须 `role="img"`：裸 span 的 generic role 会丢弃 aria-label，
+						 * 有它标签才能并入行按钮的名字而不是覆盖标题。图标本身留
+						 * aria-hidden，同一个状态只念一次。 */}
+						<span
+							className="ss-item-status ss-item-status--corner"
+							role={statusLabel ? "img" : undefined}
+							aria-label={statusLabel ?? undefined}
+							aria-hidden={statusLabel ? undefined : true}
+						>
+							{session.working ? (
+								<Loader2 size={11} className="ss-spin" aria-hidden />
+							) : (
+								<span
+									className={`ss-item-dot${dotState === "idle" ? "" : ` ss-item-dot--${dotState}`}`}
+									aria-hidden
+								/>
+							)}
+						</span>
 					</span>
 					<span className="ss-item-body">
 						<span className="ss-item-title">

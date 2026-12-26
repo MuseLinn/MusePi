@@ -255,12 +255,22 @@ function tabMenuItems(
 	];
 }
 
+/** Extract the trailing project directory name from a POSIX or Windows cwd. */
+function projectSegmentFromCwd(cwd?: string): string | null {
+	if (!cwd) return null;
+	const trimmed = cwd.trim().replace(/[\\/]+$/, "");
+	if (!trimmed) return null;
+	const parts = trimmed.split(/[\\/]/).filter(Boolean);
+	return parts.at(-1) ?? null;
+}
+
 function SessionTabItem({
 	tab,
 	isActive,
 	isPreview,
 	isPinned,
 	isDragging,
+	singleBreadcrumb,
 	menuOpen,
 	onOpenMenu,
 	onPointerDownSlot,
@@ -272,6 +282,7 @@ function SessionTabItem({
 	isPreview: boolean;
 	isPinned: boolean;
 	isDragging: boolean;
+	singleBreadcrumb: boolean;
 	menuOpen: boolean;
 	onOpenMenu(id: string, x: number, y: number): void;
 	onPointerDownSlot(event: ReactPointerEvent<HTMLDivElement>, tab: SessionTabRow): void;
@@ -281,7 +292,9 @@ function SessionTabItem({
 	const showDot = tab.working || (tab.unread && !isActive);
 	// Italic ONLY when truly an unpinned preview tab — never make normal bot
 	// tabs or regular drafts look broken/italic.
-	const italicPreview = isPreview && !isPinned && !tab.bot;
+	const italicPreview = isPreview && !isPinned && !tab.bot && !singleBreadcrumb;
+	const projectSegment = singleBreadcrumb && !tab.bot ? projectSegmentFromCwd(tab.cwd) : null;
+	const showBreadcrumbProject = Boolean(projectSegment && projectSegment !== tab.label.trim());
 	const select = (): void => {
 		if (shouldSuppressClick()) return;
 		if (isPreview) actions.onKeepOpen(tab.id);
@@ -294,8 +307,8 @@ function SessionTabItem({
 			data-dragging={isDragging ? "true" : undefined}
 			className={`gui-session-tab-slot${isPinned ? " gui-session-tab-slot--pinned" : ""}${
 				isDragging ? " gui-session-tab-slot--dragging" : ""
-			}`}
-			onPointerDown={event => onPointerDownSlot(event, tab)}
+			}${singleBreadcrumb ? " gui-session-tab-slot--breadcrumb" : ""}`}
+			onPointerDown={singleBreadcrumb ? undefined : event => onPointerDownSlot(event, tab)}
 		>
 			<div
 				role="tab"
@@ -306,10 +319,11 @@ function SessionTabItem({
 				data-active-session-tab={isActive ? true : undefined}
 				data-bot-tab={tab.bot ? "" : undefined}
 				data-pinned-tab={isPinned ? "true" : undefined}
+				data-breadcrumb-tab={singleBreadcrumb ? "true" : undefined}
 				style={tab.bot ? ({ "--tab-tint": tab.bot.tint } as React.CSSProperties) : undefined}
 				className={`gui-session-tab group/session-tab${isActive ? " gui-session-tab--active" : ""}${
 					isPinned ? " gui-session-tab--pinned" : ""
-				}`}
+				}${singleBreadcrumb ? " gui-session-breadcrumb" : ""}`}
 				onClick={select}
 				onDoubleClick={() => {
 					if (isPreview) actions.onKeepOpen(tab.id);
@@ -353,7 +367,7 @@ function SessionTabItem({
 				}}
 			>
 				<span className="gui-session-tab-main">
-					{isPinned ? (
+					{isPinned && !singleBreadcrumb ? (
 						<Icon name="pushpin-2-fill" className="gui-session-tab-pin-icon" aria-hidden="true" />
 					) : null}
 					{tab.bot ? (
@@ -362,8 +376,20 @@ function SessionTabItem({
 							<span className="gui-session-tab-bot-dot" />
 						</span>
 					) : null}
+					{showBreadcrumbProject ? (
+						<>
+							<span className="gui-session-breadcrumb-project" dir="auto" title={tab.cwd}>
+								{projectSegment}
+							</span>
+							<span className="gui-session-breadcrumb-sep" aria-hidden="true">
+								/
+							</span>
+						</>
+					) : null}
 					<span
-						className={`gui-session-tab-label${italicPreview ? " gui-session-tab-label--preview" : ""}`}
+						className={`gui-session-tab-label${italicPreview ? " gui-session-tab-label--preview" : ""}${
+							singleBreadcrumb ? " gui-session-breadcrumb-title" : ""
+						}`}
 						dir="auto"
 						title={tab.label}
 					>
@@ -754,6 +780,7 @@ export function SessionTabsStrip(props: SessionTabsStripProps): ReactNode {
 					: undefined;
 
 	const readingWidth: ChatReadingWidth = resolvedActions.chatWidth ?? "centered";
+	const isSingleBreadcrumb = tabs.length === 1 && activeId === tabs[0]?.id;
 	const showQuickActions = Boolean(
 		resolvedActions.onNewSession ||
 			resolvedActions.onToggleChatWidth ||
@@ -762,7 +789,10 @@ export function SessionTabsStrip(props: SessionTabsStripProps): ReactNode {
 
 	return (
 		<div
-			className={`gui-session-tabs gui-session-tabs--workbench${props.botLane ? " gui-session-tabs--bot" : ""}`}
+			className={`gui-session-tabs gui-session-tabs--workbench${props.botLane ? " gui-session-tabs--bot" : ""}${
+				isSingleBreadcrumb ? " gui-session-tabs--single" : ""
+			}`}
+			data-tabs-mode={isSingleBreadcrumb ? "breadcrumb" : "strip"}
 			data-split-dragging={splitDragging ? "true" : undefined}
 			data-tab-dragging={draggingTabId ? "true" : undefined}
 			role="tablist"
@@ -783,6 +813,7 @@ export function SessionTabsStrip(props: SessionTabsStripProps): ReactNode {
 						isPreview={tab.id === previewTabId}
 						isPinned={Boolean(tab.pinned) || pinnedSet.has(tab.id)}
 						isDragging={draggingTabId === tab.id}
+						singleBreadcrumb={isSingleBreadcrumb}
 						menuOpen={menu?.id === tab.id}
 						onOpenMenu={openMenu}
 						onPointerDownSlot={handlePointerDownSlot}

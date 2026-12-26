@@ -138,32 +138,23 @@
 	filter: blur(1px);
 }
 
-/* Luminous MusePi pi brand mark rising and scaling (0.72 -> 1.0) out of the well. */
+/* Luminous MusePi mascot orb rising and scaling (0.72 -> 1.0) out of the well. */
 .ptr-emblem {
 	position: relative;
 	z-index: 1;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
-	color: var(--fg);
+	width: 30px;
+	height: 30px;
 	opacity: clamp(0, calc(var(--pull-progress, 0) * 1.25), 1);
 	transform: translate3d(0, calc((1 - var(--pull-progress, 0)) * 14px), 0)
 		scale(calc(0.72 + var(--pull-progress, 0) * 0.28));
 	filter: drop-shadow(0 0 calc(2px + var(--pull-progress, 0) * 8px) color-mix(in oklab, var(--accent) 46%, transparent));
 }
 
-.ptr-emblem-svg {
-	display: block;
-	width: 26px;
-	height: 26px;
-	overflow: visible;
-}
-
-.ptr-emblem-dot {
-	fill: var(--accent);
-	opacity: clamp(0.25, calc(0.25 + var(--pull-progress, 0) * 0.75), 1);
+.ptr-emblem-mark {
+	display: inline-flex;
 }
 
 .sh-pull.ptr-host[data-armed="true"] .ptr-emblem,

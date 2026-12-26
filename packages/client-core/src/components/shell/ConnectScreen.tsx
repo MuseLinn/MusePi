@@ -46,6 +46,7 @@ import { BlurText } from "./BlurText";
 import { LanguageToggle } from "./LanguageToggle";
 import { LocalRuntimePanel } from "./LocalRuntimePanel";
 import { isMobileOnboardingDone, MOBILE_ONBOARDING_OPEN_EVENT, MobileOnboarding } from "./MobileOnboarding";
+import { MuseBrandMark } from "./MuseBrandMark";
 import { pressableProps } from "./Pressable";
 import { QrScanner } from "./QrScanner";
 import { ThemeToggle } from "./ThemeToggle";
@@ -787,13 +788,10 @@ export function ConnectScreen({
 		const hostname = lan ? candidateHostname(lan.address) : null;
 		return hostname ? [{ id: host.id, label: host.label, hostname }] : [];
 	});
-	const brand = (
+	const renderBrandHeader = (showLockupMark: boolean): ReactNode => (
 		<div className="sh-connect-head">
 			<div className="sh-lockup">
-				{/* Brand S5 orb mark. The retired pi glyph used to be a separate
-				 * span sitting OUTSIDE the gradient tile, which showed the old
-				 * identity and read as a misaligned icon/background pair. */}
-				<img className="sh-lockup-mark" src="./public/favicon.svg" alt="" aria-hidden="true" />
+				{showLockupMark && <MuseBrandMark size={26} variant="badge" className="sh-lockup-mark" />}
 				<BlurText text={t("shell.musepiCollab")} />
 			</div>
 			<div className="sh-connect-preferences">
@@ -832,7 +830,7 @@ export function ConnectScreen({
 			<div className="sh-connect">
 				<div className="sh-connect-atmosphere" aria-hidden="true" />
 				<div className="sh-connect-card sh-connect-card--empty">
-					{brand}
+					{renderBrandHeader(true)}
 					<div className="sh-connect-hero sh-connect-hero--compact">
 						<h1>{t("settings.connectComputer")}</h1>
 					</div>
@@ -872,37 +870,7 @@ export function ConnectScreen({
 	const heroEmblem = (
 		<div className="sh-connect-emblem-row">
 			<div className="sh-connect-emblem" aria-hidden="true">
-				<svg
-					className="sh-connect-emblem-svg"
-					viewBox="0 0 32 32"
-					fill="none"
-					xmlns="http://www.w3.org/2000/svg"
-					aria-hidden="true"
-				>
-					<circle className="sh-connect-emblem-dot" cx="16" cy="5.2" r="1.35" />
-					<circle className="sh-connect-emblem-dot" cx="9.2" cy="6.8" r="0.95" />
-					<circle className="sh-connect-emblem-dot" cx="22.8" cy="6.2" r="0.95" />
-					<path
-						d="M6.4 11.6C9.5 9.3 13.8 9.2 18.8 9.6C21.8 9.85 24.1 9.5 25.8 8.5"
-						stroke="currentColor"
-						strokeWidth="2.35"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-					/>
-					<path
-						d="M12.5 10.3C12.2 15.6 11.3 19.9 9.5 23.4"
-						stroke="currentColor"
-						strokeWidth="2.35"
-						strokeLinecap="round"
-					/>
-					<path
-						d="M20.2 10.2C19.6 14.9 19.5 18.9 20.5 21.8C21 23.1 22.3 23.6 23.7 22.8"
-						stroke="currentColor"
-						strokeWidth="2.35"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-					/>
-				</svg>
+				<MuseBrandMark size={44} variant="orb" className="sh-connect-emblem-mark" />
 			</div>
 			<span className="sh-connect-hero-badge">{t("shell.liveAgentSession.info")}</span>
 		</div>
@@ -912,7 +880,7 @@ export function ConnectScreen({
 		<div className="sh-connect">
 			<div className="sh-connect-atmosphere" aria-hidden="true" />
 			<div className="sh-connect-card">
-				{brand}
+				{renderBrandHeader(false)}
 				<section className="sh-connect-hero">
 					{heroEmblem}
 					<h1>{t("settings.mobileConnectTitle")}</h1>
