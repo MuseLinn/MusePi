@@ -11,7 +11,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
+import { ThemeWallpaperLayer, t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
@@ -34,6 +34,7 @@ export function BotLaneLanding({
 }): ReactNode {
 	const [bots, setBots] = useState<BotIdentity[] | null>(null);
 	const [busyId, setBusyId] = useState<string | null>(null);
+	const [homeWallpaperLoaded, setHomeWallpaperLoaded] = useState(false);
 
 	useEffect(() => {
 		if (!rpc) return;
@@ -79,7 +80,8 @@ export function BotLaneLanding({
 	};
 
 	return (
-		<div className="gui-bot-firstrun" role="status">
+		<div className="gui-bot-firstrun" role="status" data-home-wallpaper={homeWallpaperLoaded ? "1" : undefined}>
+			<ThemeWallpaperLayer surface="home" onPluginHomeLoadedChange={setHomeWallpaperLoaded} />
 			{/* No decorative mascot/face above this copy (#W457): the empty
 			 *  state used to frame a generic, non-customisable bot avatar in a
 			 *  ring, which read as a bot you could edit. The pickable faces

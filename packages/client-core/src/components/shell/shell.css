@@ -626,6 +626,7 @@
 
 .sh-transcript {
 	position: relative;
+	isolation: isolate;
 	width: 100%;
 	max-width: 880px;
 	min-height: 0;
@@ -9840,6 +9841,8 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 /* Chat destination while offline: an empty state that keeps the tab bar
  * honest (no bounce, no icon/label split). */
 .sh-tab-page--empty {
+	position: relative;
+	isolation: isolate;
 	display: grid;
 	place-items: center;
 }
@@ -13020,4 +13023,35 @@ button.bm-activity-group-head:not(:disabled):focus-visible {
 	text-overflow: ellipsis;
 	cursor: pointer;
 	min-height: 44px;
+}
+
+.gui-theme-wallpaper {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	overflow: hidden;
+	pointer-events: none;
+}
+.gui-theme-home-glow {
+	position: absolute;
+	inset: 0 0 24%;
+	background: radial-gradient(ellipse at 50% 18%, var(--theme-home-glow, transparent), transparent 72%);
+}
+.gui-theme-wallpaper-img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	opacity: var(--gui-wallpaper-opacity, 1);
+}
+.gui-theme-wallpaper-veil {
+	position: absolute;
+	inset: 0;
+	background: color-mix(in oklab, var(--bg) var(--theme-wallpaper-veil, 0%), transparent);
+}
+.sh-ws-main,
+.ms-empty-pane {
+	position: relative;
+	isolation: isolate;
 }

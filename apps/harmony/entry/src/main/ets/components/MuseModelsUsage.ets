@@ -10,6 +10,12 @@ import {
 } from '@kit.ArkUI';
 import { inkOn } from '../common/contrast';
 import {
+	HarmonyThemeSurfacePalette,
+	activeThemePalette,
+	shiftThemeHex,
+	themeHexWithAlpha,
+} from '../common/theme-palette';
+import {
 	CORE_MODEL_ROLES,
 	DaemonConnectionTarget,
 	DaemonModelOption,
@@ -54,6 +60,7 @@ function buildCapsuleItems(labels: Resource[]): SegmentButtonV2Items {
 export struct MuseModelsUsage {
 	@Param mode: string = 'providers';
 	@Param themeDark: boolean = true;
+	@Param themePalette: HarmonyThemeSurfacePalette | null = null;
 	@Param accentHex: string = '#D9A441';
 	@Param fontScale: string = '15';
 	@Param fontFollowSystem: boolean = false;
@@ -567,28 +574,44 @@ export struct MuseModelsUsage {
 		return scaledFontSize(base, effectiveFontScaleStep(this.fontScale, this.fontFollowSystem, this.systemFontScale));
 	}
 
+	private activePalette(): HarmonyThemeSurfacePalette | null {
+		return activeThemePalette(this.themePalette, this.themeDark);
+	}
+
 	private textPrimary(): ResourceColor {
-		return this.themeDark ? '#F2F1F3' : '#1B1A1D';
+		const palette = this.activePalette();
+		return palette !== null ? palette.fg : (this.themeDark ? '#F2F1F3' : '#1B1A1D');
 	}
 
 	private textSecondary(): ResourceColor {
-		return this.themeDark ? '#9C9AA1' : '#6E6B73';
+		const palette = this.activePalette();
+		return palette !== null ? palette.muted : (this.themeDark ? '#9C9AA1' : '#6E6B73');
 	}
 
 	private cardBg(): ResourceColor {
-		return this.themeDark ? '#17181C' : '#FFFFFF';
+		const palette = this.activePalette();
+		return palette !== null ? palette.card : (this.themeDark ? '#17181C' : '#FFFFFF');
 	}
 
 	private subtlePanelBg(): ResourceColor {
+		const palette = this.activePalette();
+		if (palette !== null) {
+			return shiftThemeHex(palette.card, palette.bg, 0.55);
+		}
 		return this.themeDark ? '#FF101319' : '#FFF4F2ED';
 	}
 
 	private chipBg(): ResourceColor {
+		const palette = this.activePalette();
+		if (palette !== null) {
+			return themeHexWithAlpha(palette.fg, this.themeDark ? 0.12 : 0.06);
+		}
 		return this.themeDark ? '#20FFFFFF' : '#10000000';
 	}
 
 	private hairline(): ResourceColor {
-		return this.themeDark ? '#26FFFFFF' : '#14000000';
+		const palette = this.activePalette();
+		return palette !== null ? palette.border : (this.themeDark ? '#26FFFFFF' : '#14000000');
 	}
 
 	private inkOn(hex: string): string {

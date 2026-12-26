@@ -2536,6 +2536,9 @@ html.gui-vt-bot-pin .gui-bot-list {
  * a bot is, the primary action, then a quieter route. Centred and roomy,
  * because it is the only screen with room to explain itself. */
 .gui-bot-firstrun {
+	position: relative;
+	isolation: isolate;
+	background: var(--bg);
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -2546,6 +2549,24 @@ html.gui-vt-bot-pin .gui-bot-list {
 	overflow-y: auto;
 	overflow-x: clip;
 	text-align: center;
+}
+
+.gui-bot-firstrun > :not(.gui-theme-wallpaper) {
+	position: relative;
+	z-index: 2;
+}
+
+.gui-bot-firstrun[data-home-wallpaper="1"] :is(.gui-bot-firstrun-title, .gui-bot-firstrun-body, .gui-bot-firstrun-links, .gui-bot-firstrun-hint, .gui-bot-landing-faces) {
+	padding: 5px 12px;
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--bg-raised) 74%, transparent);
+	backdrop-filter: blur(12px) saturate(130%);
+	-webkit-backdrop-filter: blur(12px) saturate(130%);
+}
+
+.gui-bot-firstrun[data-home-wallpaper="1"] .gui-bot-landing-faces {
+	padding: 10px 12px;
+	border-radius: var(--radius-2xl);
 }
 
 .gui-bot-firstrun-mark {

@@ -30,6 +30,7 @@ import { ensureLiquidGlass } from "./lib/liquid-glass";
 import { installNativePrefBridge, pushAccentPalette, syncNativePrefs } from "./lib/native-prefs";
 import { setupShareTargetHandler } from "./lib/share-target";
 import { applyTextScale } from "./lib/text-scale";
+import { getActiveThemeSurfacePalette } from "./lib/theme";
 import { initTooltips } from "./lib/tooltips";
 
 // Capacitor keyboard bridge: with Keyboard resize 'none' the WebView keeps its
@@ -90,6 +91,7 @@ function setupImmersiveSystemBars(): void {
 	// a concrete rgb value; `--accent` is authored in oklch, so the conversion
 	// lives in lib/color.ts next to the palette reader.
 	let lastAccent = "";
+	let lastPalette = "";
 	const syncNative = (): void => {
 		const dark = root.dataset.theme !== "light";
 		if (isHarmonyShell()) {
@@ -108,6 +110,11 @@ function setupImmersiveSystemBars(): void {
 					// The palette is scheme-dependent: a light flip recolours every
 					// preset, and the native swatches would keep the dark values.
 					pushAccentPalette();
+				}
+				const paletteJson = JSON.stringify(getActiveThemeSurfacePalette());
+				if (paletteJson !== lastPalette) {
+					lastPalette = paletteJson;
+					window.harmonyNative?.setThemePalette?.(paletteJson);
 				}
 			} catch {
 				// bridge not injected yet — the delayed pass below retries
@@ -129,12 +136,20 @@ function setupImmersiveSystemBars(): void {
 	syncNative();
 	// javaScriptProxy may land a tick after the module graph executes.
 	window.setTimeout(syncNative, 60);
+	window.addEventListener("musepi-ui-theme-changed", syncNative);
 	const observer = new MutationObserver(records => {
 		syncNative();
-		// A custom accent lands as an inline `--accent` right after
-		// `data-accent="custom"`, so one more pass after the style flush sees
-		// the real value instead of the previous preset.
-		if (records.some(r => r.attributeName === "data-accent" || r.attributeName === "data-theme")) {
+		// A custom accent or plugin theme lands as inline vars right after
+		// the attribute flip, so one more pass after style flush sees them.
+		if (
+			records.some(
+				r =>
+					r.attributeName === "data-accent" ||
+					r.attributeName === "data-theme" ||
+					r.attributeName === "data-ui-theme" ||
+					r.attributeName === "data-ui-theme-id",
+			)
+		) {
 			requestAnimationFrame(syncNative);
 		}
 	});
@@ -143,7 +158,7 @@ function setupImmersiveSystemBars(): void {
 	// would re-enter this callback on every layout change.
 	observer.observe(root, {
 		attributes: true,
-		attributeFilter: ["data-theme", "data-color-scheme", "data-accent"],
+		attributeFilter: ["data-theme", "data-color-scheme", "data-accent", "data-ui-theme", "data-ui-theme-id"],
 	});
 }
 

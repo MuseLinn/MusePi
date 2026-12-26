@@ -8,6 +8,8 @@ import { WindowManager } from '@kit.SpeechKit';
 import { creaseRectOf, foldFormOf, Insets, FoldForm } from '../common/window-model';
 import { windowState } from '../common/window-state';
 import { restorePersistedAppLanguage } from '../common/locale';
+import { PrefsStore } from '../common/prefs';
+import { THEME_PALETTE_PREF_KEY, activeThemePalette, parseThemeSurfacePalette } from '../common/theme-palette';
 
 const TAG: string = 'MusePiEntry';
 const DOMAIN: number = 0x0000;
@@ -223,6 +225,7 @@ export default class EntryAbility extends UIAbility {
 				// 0. Restore persisted app-scoped language immediately after loadContent
 				//    so cold boot renders in the user's chosen language without flash.
 				restorePersistedAppLanguage(this.context);
+				PrefsStore.init(this.context);
 				// 1. Window-level immersive layout (after content is attached).
 				win.setWindowLayoutFullScreen(true).catch((e: BusinessError) => {
 					hilog.warn(DOMAIN, TAG, 'layoutFullScreen failed: %{public}s', JSON.stringify(e));
@@ -309,8 +312,12 @@ export default class EntryAbility extends UIAbility {
 	/** Keep the status bar transparent, window backing matched, and icons readable on both schemes. */
 	private applySystemBarStyle(win: window.Window): void {
 		const dark = windowState().themeDark;
+		const palette = activeThemePalette(
+			parseThemeSurfacePalette(PrefsStore.get(THEME_PALETTE_PREF_KEY, '')),
+			dark,
+		);
 		try {
-			win.setWindowBackgroundColor(dark ? '#0B0E14' : '#FAF7FC');
+			win.setWindowBackgroundColor(palette !== null ? palette.bg : (dark ? '#0B0E14' : '#FAF7FC'));
 		} catch (e) {
 			hilog.warn(DOMAIN, TAG, 'windowBackgroundColor failed: %{public}s', JSON.stringify(e));
 		}

@@ -76,11 +76,20 @@ import { TextSearchIndex } from "../../lib/text-search";
 import {
 	ACCENT_PRESETS,
 	type AccentPreference,
+	applyPairedPluginTheme,
+	resolveActiveThemeId,
 	setAccentPreference,
+	setFollowDesktopTheme,
 	setThemePreference,
 	type ThemePreference,
 	useAccentPreference,
+	useFollowDesktopTheme,
+	useSystemTheme,
+	useThemeCatalog,
+	useUiThemePreferences,
+	useWallpapersEnabled,
 } from "../../lib/theme.js";
+import { resolveThemePresetLabel } from "../../lib/theme-preset-labels";
 import { formatCompactCount } from "../../lib/usage-insights";
 import { VoicePanel } from "../panels/VoicePanel";
 import { LocalRuntimePanel } from "./LocalRuntimePanel";
@@ -365,6 +374,114 @@ const ACCENT_LABEL: Record<Exclude<AccentPreference, "custom">, TranslationKey> 
 	ocean: "settings.accentOcean",
 	jade: "settings.accentJade",
 };
+
+/** Follow-desktop sync, color theme selector, and wallpaper toggle. */
+function MobileColorThemeControls(): ReactNode {
+	const locale = useLocale();
+	const [followDesktop, setFollow] = useFollowDesktopTheme();
+	const [wallpapersOn, setWallpapers] = useWallpapersEnabled();
+	const resolved = useSystemTheme();
+	const catalog = useThemeCatalog();
+	const { unifiedMode, setUnifiedMode, setUnifiedTheme, setLightTheme, setDarkTheme } = useUiThemePreferences();
+
+	const { options, itemById, pairedByMemberId } = useMemo(() => {
+		const builtinGroup = t("settings.themeGroupBuiltin");
+		const pluginGroup = t("settings.themeGroupPlugin");
+		const byId = new Map<string, (typeof catalog.unifiedPresets)[number]>();
+		const memberToPair = new Map<string, string>();
+		const opts: SelectOption<string>[] = [];
+
+		for (const item of catalog.unifiedPresets) {
+			byId.set(item.id, item);
+			if (item.lightId) memberToPair.set(item.lightId, item.id);
+			if (item.darkId) memberToPair.set(item.darkId, item.id);
+			opts.push({
+				value: item.id,
+				label: resolveThemePresetLabel(item.id, t, item.label),
+				group: item.source === "builtin" ? builtinGroup : pluginGroup,
+			});
+		}
+
+		const schemeItems = resolved === "light" ? catalog.lightPresets : catalog.darkPresets;
+		for (const item of schemeItems) {
+			if (item.source === "builtin" || memberToPair.has(item.id)) continue;
+			byId.set(item.id, item);
+			opts.push({
+				value: item.id,
+				label: resolveThemePresetLabel(item.id, t, item.label),
+				group: pluginGroup,
+			});
+		}
+
+		return { options: opts, itemById: byId, pairedByMemberId: memberToPair };
+	}, [catalog, resolved, locale]);
+
+	const rawActiveId = resolveActiveThemeId(resolved);
+	const activeValue = pairedByMemberId.get(rawActiveId) ?? (itemById.has(rawActiveId) ? rawActiveId : "default");
+	const activeItem = itemById.get(activeValue);
+	const activeLabel = resolveThemePresetLabel(activeValue, t, activeItem?.label);
+
+	const handleSelectTheme = (next: string): void => {
+		setFollowDesktopTheme(false);
+		const item = itemById.get(next);
+		if (next.startsWith("pair:") && item?.lightId && item.darkId) {
+			if (unifiedMode) {
+				setUnifiedTheme(next);
+			} else {
+				applyPairedPluginTheme(item.lightId, item.darkId, next.slice("pair:".length));
+			}
+			return;
+		}
+		if (item && item.source !== "builtin") {
+			if (unifiedMode) setUnifiedMode(false);
+			if (resolved === "light") setLightTheme(next);
+			else setDarkTheme(next);
+			return;
+		}
+		if (!unifiedMode) setUnifiedMode(true);
+		setUnifiedTheme(next);
+	};
+
+	return (
+		<>
+			<SettingSwitch
+				label={t("settings.followDesktopTheme")}
+				hint={
+					followDesktop
+						? t("settings.followDesktopThemeHint", { theme: activeLabel })
+						: t("settings.followDesktopThemeHintOff")
+				}
+				icon={Monitor}
+				tile="theme"
+				checked={followDesktop}
+				onChange={next => {
+					hapticSemantic("toggle");
+					setFollow(next);
+				}}
+			/>
+			<div className="sh-mobile-setting-row sh-mobile-setting-row--stack" data-mobile-theme-select="">
+				<SettingLabel label={t("settings.unifiedTheme")} icon={Palette} tile="theme" />
+				<GuiSelect
+					className="ms-search-model-select"
+					ariaLabel={t("settings.unifiedTheme")}
+					value={activeValue}
+					options={options}
+					onChange={handleSelectTheme}
+				/>
+			</div>
+			<SettingSwitch
+				label={t("settings.themeWallpapers")}
+				icon={Sparkles}
+				tile="accent"
+				checked={wallpapersOn}
+				onChange={next => {
+					hapticSemantic("toggle");
+					setWallpapers(next);
+				}}
+			/>
+		</>
+	);
+}
 
 /**
  * Accent as a row of real swatches instead of a cycle button.
@@ -3359,6 +3476,7 @@ export function MobileSettings({
 									<SettingLabel label={t("settings.theme")} icon={SunMoon} tile="theme" />
 									<ThemeToggle />
 								</div>
+								<MobileColorThemeControls />
 								<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
 									<SettingLabel label={t("settings.accent")} icon={Palette} tile="accent" />
 									<AccentSwatches />

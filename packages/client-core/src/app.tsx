@@ -30,6 +30,7 @@ import { type MobileTab, MobileTabBar } from "./components/shell/MobileTabBar";
 import { PullToRefresh } from "./components/shell/PullToRefresh";
 import { type LaneIdentity, parseLaneIdentities } from "./components/shell/SessionsSheet";
 import { laneOf, toolLaneOfLane } from "./components/shell/session-lane";
+import { ThemeWallpaperLayer } from "./components/shell/ThemeWallpaperLayer";
 import { Toasts } from "./components/shell/Toasts";
 import { TranscriptSkeleton } from "./components/shell/TranscriptSkeleton";
 import { WelcomeHint, type WelcomeHintProps } from "./components/shell/WelcomeHint";
@@ -75,6 +76,13 @@ import {
 } from "./lib/shell-bridge";
 import { loadSlotSnapshot, resetSlotSnapshot } from "./lib/slot-snapshot";
 import { isMobileSurface, setReportedDesktopCapability } from "./lib/surface";
+import {
+	applySyncedThemePreference,
+	isFollowDesktopThemeEnabled,
+	type SyncedThemePreference,
+	setPluginThemes,
+} from "./lib/theme";
+import type { ResolvedPluginTheme, ThemeLoadError } from "./lib/theme-plugin";
 import { useTts } from "./lib/tts";
 import { hashLink, storedName as storedNameFrom, useConnection } from "./lib/use-connection";
 import { useFoldScreen } from "./lib/use-fold-screen";
@@ -174,6 +182,30 @@ async function resolveLoopbackDaemonWsUrl(target: { httpBase: string; defaultWsU
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+const SYNCED_THEME_PREF_KEYS = [
+	"unifiedMode",
+	"unifiedThemeId",
+	"lightThemeId",
+	"darkThemeId",
+	"strongContrast",
+	"wallpapersEnabled",
+	"wallpaperVeilMode",
+	"accent",
+	"customAccent",
+	"updatedAt",
+] as const;
+
+function extractSyncedThemePreference(raw: unknown): SyncedThemePreference | null {
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+	const record = raw as Record<string, unknown>;
+	const candidate =
+		typeof record.preference === "object" && record.preference !== null && !Array.isArray(record.preference)
+			? (record.preference as Record<string, unknown>)
+			: record;
+	if (!SYNCED_THEME_PREF_KEYS.some(key => key in candidate)) return null;
+	return candidate as SyncedThemePreference;
 }
 
 /** Whether this device has ever completed a connect ("bound"). Reads the
@@ -412,6 +444,81 @@ export function App(): ReactNode {
 	}, []);
 
 	useMobileNotifications(client, credsRef.current?.link ?? null);
+
+	// Paired-desktop theme hydration & live sync for HostClient sessions.
+	useEffect(() => {
+		if (!(client instanceof HostClient)) return;
+		let disposed = false;
+		let hydrated = false;
+		let latestSyncedPref: SyncedThemePreference | null = null;
+		let prefSeq = 0;
+
+		const isReady = (): boolean => {
+			const phase = client.getSnapshot().phase;
+			return phase === "live" || phase === "workspace";
+		};
+
+		const applyIfFollowing = (pref: SyncedThemePreference | null): void => {
+			if (!pref || !isFollowDesktopThemeEnabled()) return;
+			applySyncedThemePreference(pref);
+		};
+
+		const fetchThemes = async (): Promise<void> => {
+			try {
+				const res = await client.rpc<{
+					themes?: ResolvedPluginTheme[];
+					errors?: ThemeLoadError[];
+				}>("themes.list", {});
+				if (disposed) return;
+				setPluginThemes(Array.isArray(res?.themes) ? res.themes : [], Array.isArray(res?.errors) ? res.errors : []);
+				// Re-apply after plugin hydration so plugin theme tokens materialize immediately.
+				applyIfFollowing(latestSyncedPref);
+			} catch {
+				// Host without themes.list — keep built-in themes.
+			}
+		};
+
+		const fetchPreference = async (): Promise<void> => {
+			const seq = ++prefSeq;
+			try {
+				const res = await client.rpc<unknown>("themes.getPreference", {});
+				if (disposed || seq !== prefSeq) return;
+				const pref = extractSyncedThemePreference(res);
+				if (!pref) return;
+				latestSyncedPref = pref;
+				applyIfFollowing(pref);
+			} catch {
+				// Host without themes.getPreference — keep local preference.
+			}
+		};
+
+		const hydrate = (): void => {
+			if (hydrated || disposed || !isReady()) return;
+			hydrated = true;
+			void Promise.all([fetchThemes(), fetchPreference()]);
+		};
+
+		const unsubState = client.subscribe(hydrate);
+		const unsubEvents = client.onDaemonEvent(payload => {
+			if (disposed) return;
+			if (payload.type === "themes.changed") {
+				void fetchThemes();
+			} else if (payload.type === "themes.preferenceChanged") {
+				const pref = extractSyncedThemePreference(payload);
+				if (!pref) return;
+				latestSyncedPref = pref;
+				applyIfFollowing(pref);
+			}
+		});
+		hydrate();
+
+		return () => {
+			disposed = true;
+			unsubState();
+			unsubEvents();
+		};
+	}, [client]);
+
 	// The connected session's running state, for the tab bar's chat dot: the
 	// same snapshot field Session's header island reads, lifted here so the
 	// chrome can say "something is working" from any destination tab.
@@ -655,6 +762,7 @@ export function App(): ReactNode {
 				 * bounce back. Bouncing made the native bar's icon and label
 				 * disagree for a frame. */
 				<div className="sh-tab-page sh-tab-page--empty">
+					<ThemeWallpaperLayer surface="home" />
 					<div className="sh-not-connected">
 						{/* Boot restore still in flight: the session page says so
 						 * in place (requirement: connecting is a status on the
@@ -2001,6 +2109,7 @@ function Session({
 				) : splitQuietEmpty ? (
 					<section className="sh-content" data-rail="false">
 						<div className="ms-empty-pane" data-split-empty-pane="">
+							<ThemeWallpaperLayer surface="home" />
 							<p className="ms-empty-prompt">{t("shell.splitEmptyPrompt")}</p>
 						</div>
 					</section>
@@ -2016,6 +2125,7 @@ function Session({
 						data-tab-scene={!inlinePanelOpen ? mobileTab : undefined}
 					>
 						<div className="sh-transcript">
+							{mobile && <ThemeWallpaperLayer surface="chat" />}
 							<PullToRefresh onRefresh={refreshTranscript}>
 								<TranscriptPane
 									client={client}

@@ -10,6 +10,7 @@ import { formatWhen, shortenPath } from "../../lib/format";
 import { sessionTitleMorphId, useMorphTarget } from "../../lib/scene-morph";
 import { useArchivedSessions } from "../../lib/session-archive";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ThemeWallpaperLayer } from "./ThemeWallpaperLayer";
 
 /**
  * Multi-session workspace: a directory of session cards so remote peers can
@@ -161,6 +162,7 @@ export function WorkspaceView({
 				)}
 			</aside>
 			<div className="sh-ws-main">
+				<ThemeWallpaperLayer surface="home" />
 				<div className="sh-workspace-head">
 					<div className="sh-workspace-head-text">
 						<h1 className="sh-workspace-title">{t("tools.workspace")}</h1>

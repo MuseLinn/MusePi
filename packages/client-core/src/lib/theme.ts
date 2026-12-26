@@ -1,6 +1,7 @@
 import chromaJs from "chroma-js";
 import { useSyncExternalStore } from "react";
 import { getBuiltinThemeProfile } from "./builtin-themes";
+import { cssColorToHex } from "./color";
 import { readVersioned, readVersionedOneOf, type VersionedKey, writeVersioned } from "./storage-keys";
 import {
 	computeThemeSwatches,
@@ -183,6 +184,31 @@ const UNIFIED_THEME_KEY: VersionedKey = {
 const STRONG_CONTRAST_KEY: VersionedKey = { key: "musepi.theme.strong-contrast.v1", legacy: [] };
 const WALLPAPERS_ENABLED_KEY: VersionedKey = { key: "musepi.theme.wallpapers.v1", legacy: [] };
 const WALLPAPER_VEIL_KEY: VersionedKey = { key: "musepi.theme.wallpaper-veil.v1", legacy: [] };
+export const FOLLOW_DESKTOP_THEME_KEY: VersionedKey = { key: "musepi.theme.follow-desktop.v1", legacy: [] };
+
+export interface SyncedThemePreference {
+	unifiedMode?: boolean;
+	unifiedThemeId?: string;
+	lightThemeId?: string;
+	darkThemeId?: string;
+	strongContrast?: boolean;
+	wallpapersEnabled?: boolean;
+	wallpaperVeilMode?: WallpaperVeilMode;
+	accent?: string;
+	customAccent?: string;
+	updatedAt?: number;
+}
+
+export interface ActiveThemeSurfacePalette {
+	dark: boolean;
+	bg: string;
+	sidebar: string;
+	card: string;
+	fg: string;
+	muted: string;
+	accent: string;
+	border: string;
+}
 
 const BUILTIN_LIGHT_IDS = new Set<string>(LIGHT_THEME_PRESETS.map(p => p.id));
 const BUILTIN_DARK_IDS = new Set<string>(DARK_THEME_PRESETS.map(p => p.id));
@@ -216,6 +242,7 @@ let pluginThemesHydrated = false;
 let strongContrast: boolean = readStoredFlag(STRONG_CONTRAST_KEY, false);
 let wallpapersEnabled: boolean = readStoredFlag(WALLPAPERS_ENABLED_KEY, true);
 let wallpaperVeilMode: WallpaperVeilMode = readStoredVeilMode();
+let followDesktopTheme: boolean = readStoredFlag(FOLLOW_DESKTOP_THEME_KEY, true);
 let lightThemeId: ActiveUiThemeId = readStoredUiTheme(LIGHT_THEME_STORAGE_KEY, BUILTIN_LIGHT_IDS);
 let darkThemeId: ActiveUiThemeId = readStoredUiTheme(DARK_THEME_STORAGE_KEY, BUILTIN_DARK_IDS);
 let unifiedMode: boolean = readStoredFlag(UNIFIED_MODE_KEY, false);
@@ -310,6 +337,155 @@ export function setWallpaperVeilMode(mode: WallpaperVeilMode): void {
 	writeVersioned(WALLPAPER_VEIL_KEY, mode);
 	applyUiTheme();
 	emitUiTheme();
+}
+
+export function isFollowDesktopThemeEnabled(): boolean {
+	return followDesktopTheme;
+}
+
+export function setFollowDesktopTheme(enabled: boolean): void {
+	if (followDesktopTheme === enabled) return;
+	followDesktopTheme = enabled;
+	writeVersioned(FOLLOW_DESKTOP_THEME_KEY, enabled ? "1" : "0");
+	emitUiTheme();
+}
+
+export function useFollowDesktopTheme(): [boolean, (enabled: boolean) => void] {
+	const enabled = useSyncExternalStore(
+		subscribeUiTheme,
+		() => followDesktopTheme,
+		() => true,
+	);
+	return [enabled, setFollowDesktopTheme];
+}
+
+const VALID_ACCENTS = new Set<AccentPreference>(["theme", "brand", "mono", "ocean", "jade", "custom"]);
+const VALID_VEIL_MODES = new Set<WallpaperVeilMode>(["auto", "subtle", "strong"]);
+
+function normalizeSyncedThemeId(raw: unknown, builtinIds: Set<string>): ActiveUiThemeId | null {
+	if (typeof raw !== "string") return null;
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+	return builtinIds.has(trimmed) || isDynamicThemeId(trimmed) ? trimmed : null;
+}
+
+/** Atomically apply synced desktop theme preferences while keeping OS
+ *  light/dark/system scheme local to the mobile device. */
+export function applySyncedThemePreference(pref: SyncedThemePreference): void {
+	if (typeof pref !== "object" || pref === null) return;
+	let changed = false;
+	let accentChanged = false;
+
+	if (typeof pref.unifiedMode === "boolean") {
+		unifiedMode = pref.unifiedMode;
+		writeVersioned(UNIFIED_MODE_KEY, pref.unifiedMode ? "1" : "0");
+		changed = true;
+	}
+	const nextUnified = normalizeSyncedThemeId(pref.unifiedThemeId, BUILTIN_UNIFIED_IDS);
+	if (nextUnified !== null) {
+		unifiedThemeId = nextUnified;
+		writeVersioned(UNIFIED_THEME_KEY, nextUnified);
+		changed = true;
+	}
+	const nextLight = normalizeSyncedThemeId(pref.lightThemeId, BUILTIN_LIGHT_IDS);
+	if (nextLight !== null) {
+		lightThemeId = nextLight;
+		writeVersioned(LIGHT_THEME_STORAGE_KEY, nextLight);
+		changed = true;
+	}
+	const nextDark = normalizeSyncedThemeId(pref.darkThemeId, BUILTIN_DARK_IDS);
+	if (nextDark !== null) {
+		darkThemeId = nextDark;
+		writeVersioned(DARK_THEME_STORAGE_KEY, nextDark);
+		changed = true;
+	}
+	if (typeof pref.strongContrast === "boolean") {
+		strongContrast = pref.strongContrast;
+		writeVersioned(STRONG_CONTRAST_KEY, pref.strongContrast ? "1" : "0");
+		changed = true;
+	}
+	if (typeof pref.wallpapersEnabled === "boolean") {
+		wallpapersEnabled = pref.wallpapersEnabled;
+		writeVersioned(WALLPAPERS_ENABLED_KEY, pref.wallpapersEnabled ? "1" : "0");
+		changed = true;
+	}
+	if (typeof pref.wallpaperVeilMode === "string" && VALID_VEIL_MODES.has(pref.wallpaperVeilMode)) {
+		wallpaperVeilMode = pref.wallpaperVeilMode;
+		writeVersioned(WALLPAPER_VEIL_KEY, pref.wallpaperVeilMode);
+		changed = true;
+	}
+	if (typeof pref.accent === "string" && VALID_ACCENTS.has(pref.accent as AccentPreference)) {
+		accent = pref.accent as AccentPreference;
+		writeVersioned(ACCENT_KEY, accent);
+		changed = true;
+		accentChanged = true;
+	}
+	if (typeof pref.customAccent === "string") {
+		const hex = normalizeHex(pref.customAccent);
+		if (hex) {
+			customAccent = hex;
+			writeVersioned(CUSTOM_ACCENT_KEY, hex);
+			changed = true;
+			accentChanged = true;
+		}
+	}
+
+	if (!changed) return;
+	applyUiTheme();
+	emitUiTheme();
+	if (accentChanged) emitAccent();
+	emit();
+}
+
+function resolveConcreteHex(raw: string, backdropHex?: string): string {
+	const trimmed = raw.trim();
+	if (!trimmed) return "";
+	const direct = normalizeHex(trimmed);
+	if (direct) return direct;
+	if (backdropHex && trimmed.includes("/")) {
+		try {
+			const alphaMatch = /\/\s*([0-9.]+)(%?)\s*\)$/.exec(trimmed);
+			if (alphaMatch) {
+				const num = Number.parseFloat(alphaMatch[1]!);
+				const alpha = alphaMatch[2] === "%" ? num / 100 : num;
+				if (Number.isFinite(alpha) && alpha >= 0 && alpha < 1) {
+					const opaque = trimmed.replace(/\s*\/[^)]+\)$/, ")");
+					const fgHex = cssColorToHex(opaque);
+					if (fgHex) return chromaJs.mix(backdropHex, fgHex, alpha, "rgb").hex().toLowerCase();
+				}
+			}
+		} catch {
+			// Fall through to cssColorToHex below.
+		}
+	}
+	return cssColorToHex(trimmed);
+}
+
+/** Read concrete `#rrggbb` surface palette values from `:root` computed styles
+ *  for native shells (e.g. HarmonyOS ArkTS chrome & settings). */
+export function getActiveThemeSurfacePalette(): ActiveThemeSurfacePalette {
+	const root = typeof document !== "undefined" ? document.documentElement : null;
+	const dark = root ? root.dataset.theme !== "light" : resolved === "dark";
+	const computed = root && typeof getComputedStyle === "function" ? getComputedStyle(root) : null;
+	const readHex = (names: readonly string[], fallback: string, backdrop?: string): string => {
+		if (computed) {
+			for (const name of names) {
+				const raw = computed.getPropertyValue(name).trim();
+				if (!raw) continue;
+				const hex = resolveConcreteHex(raw, backdrop);
+				if (hex) return hex;
+			}
+		}
+		return fallback;
+	};
+	const bg = readHex(["--bg"], dark ? "#1c1c1e" : "#f7f6f3");
+	const sidebar = readHex(["--sidebar", "--bg"], bg);
+	const card = readHex(["--bg-raised", "--card"], dark ? "#252527" : "#ffffff");
+	const fg = readHex(["--fg"], dark ? "#ece7dc" : "#28221d");
+	const muted = readHex(["--fg-muted"], dark ? "#bfb8aa" : "#64594f");
+	const accentHex = readHex(["--accent"], dark ? "#d9a441" : "#9c6d1e");
+	const border = readHex(["--border"], dark ? "#38383a" : "#dedcd8", bg);
+	return { dark, bg, sidebar, card, fg, muted, accent: accentHex, border };
 }
 
 /** Build the merged built-in + plugin catalog for one mode picker. */

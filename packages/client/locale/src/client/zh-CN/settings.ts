@@ -9226,6 +9226,10 @@ export const settings = {
 	"settings.navAiQuickDark": "深色模式",
 	"settings.navAiQuickFont": "大号字体",
 	"settings.navAiQuickVoice": "开启语音播报",
+	// ── Wave-23 Mobile Theme Sync ──
+	"settings.followDesktopTheme": "跟随已配对桌面端主题",
+	"settings.followDesktopThemeHint": "当前生效：{theme}",
+	"settings.followDesktopThemeHintOff": "从已配对桌面端同步配色主题、壁纸与强调色",
 } as const;
 
 /** Key union for the settings domain (source of truth). */

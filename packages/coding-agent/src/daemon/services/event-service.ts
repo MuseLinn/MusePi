@@ -1,6 +1,7 @@
 import type { ExtensionNotificationMessage } from "../../extensibility/extensions/types";
 import type { BatchedEvent } from "../event-batcher";
 import type { DaemonService } from "./types";
+import type { SyncedThemePreference } from "./ui-theme-service";
 
 /**
  * EventService — 全局事件面（L2 宿主服务，P1 抽取）。
@@ -113,6 +114,11 @@ export class EventService implements DaemonService {
 	/** Broadcast themes.changed after theme plugin HMR, import, or removal. */
 	broadcastThemesChanged(): void {
 		this.broadcast({ type: "themes.changed", at: Date.now() });
+	}
+
+	/** Broadcast themes.preferenceChanged when paired appearance preferences are updated. */
+	broadcastThemesPreferenceChanged(preference: SyncedThemePreference): void {
+		this.broadcast({ type: "themes.preferenceChanged", preference, at: Date.now() });
 	}
 
 	/** Broadcast bots.changed after an identity, flag or persona write so the

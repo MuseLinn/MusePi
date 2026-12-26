@@ -373,4 +373,127 @@ describe("UiThemeService", () => {
 		expect(fs.existsSync(bundleDir)).toBe(false);
 		expect(service.removeTheme({ id: "plugin:foo:bar" }).ok).toBe(false);
 	});
+
+	test("persists and validates synced theme preferences while keeping .preference.json invisible in themes.list", async () => {
+		const pluginsDir = makeTempDir("musepi-themes-pref-p-");
+		const agentDir = makeTempDir("musepi-themes-pref-a-");
+		const broadcasted: unknown[] = [];
+		const service = new UiThemeService({
+			pluginsDir: () => pluginsDir,
+			agentDir: () => agentDir,
+			onPreferenceChanged: pref => {
+				broadcasted.push(pref);
+			},
+		});
+
+		expect(service.getPreference()).toBeNull();
+
+		// Invalid payloads are rejected without persisting or broadcasting.
+		expect(service.setPreference(null).ok).toBe(false);
+		expect(service.setPreference([]).ok).toBe(false);
+		expect(service.setPreference({ unifiedMode: "yes" }).ok).toBe(false);
+		expect(service.setPreference({ wallpaperVeilMode: "opaque" }).ok).toBe(false);
+		expect(service.setPreference({ accent: "neon" }).ok).toBe(false);
+		expect(service.setPreference({ customAccent: "red" }).ok).toBe(false);
+		expect(service.setPreference({ customAccent: "#12345" }).ok).toBe(false);
+		expect(service.setPreference({ darkThemeId: "x".repeat(129) }).ok).toBe(false);
+		expect(service.setPreference({ lightThemeId: "bad\u0000id" }).ok).toBe(false);
+		expect(broadcasted).toHaveLength(0);
+		expect(service.getPreference()).toBeNull();
+
+		const saved = service.setPreference({
+			unifiedMode: true,
+			unifiedThemeId: "pair:aurora mist",
+			lightThemeId: "default",
+			darkThemeId: "user:ember-night",
+			strongContrast: true,
+			wallpapersEnabled: false,
+			wallpaperVeilMode: "subtle",
+			accent: "custom",
+			customAccent: "#AABBCC",
+		});
+		expect(saved.ok).toBe(true);
+		expect(saved.preference).toMatchObject({
+			unifiedMode: true,
+			unifiedThemeId: "pair:aurora mist",
+			lightThemeId: "default",
+			darkThemeId: "user:ember-night",
+			strongContrast: true,
+			wallpapersEnabled: false,
+			wallpaperVeilMode: "subtle",
+			accent: "custom",
+			customAccent: "#aabbcc",
+		});
+		expect(typeof saved.preference?.updatedAt).toBe("number");
+		expect(broadcasted).toHaveLength(1);
+
+		// A fresh service instance reads the persisted preference from disk.
+		const reader = new UiThemeService({ pluginsDir: () => pluginsDir, agentDir: () => agentDir });
+		expect(reader.getPreference()).toEqual(saved.preference!);
+
+		// .preference.json is a dotfile and must not appear as a discovered theme.
+		const listed = await reader.list({ force: true });
+		expect(listed.themes).toEqual([]);
+		expect(listed.errors).toEqual([]);
+	});
+
+	test("startWatcher detects direct .json writes, ignores dotfiles, and stopWatcher cleans up", async () => {
+		const pluginsDir = makeTempDir("musepi-themes-watch-p-");
+		const agentDir = makeTempDir("musepi-themes-watch-a-");
+		const guiDir = path.join(agentDir, "themes", "gui");
+		let changed = 0;
+		const service = new UiThemeService({
+			pluginsDir: () => pluginsDir,
+			agentDir: () => agentDir,
+			onChanged: () => {
+				changed++;
+			},
+		});
+
+		service.startWatcher();
+		service.startWatcher(); // idempotent
+		try {
+			// Prime the cache before writing directly to disk.
+			expect((await service.list()).themes).toEqual([]);
+			await Bun.sleep(150);
+
+			// Dotfiles and staging directories must be ignored.
+			service.setPreference({ strongContrast: true });
+			writeFile(path.join(guiDir, ".import-staging", "draft.json"), JSON.stringify({ id: "draft", label: "Draft" }));
+			await Bun.sleep(450);
+			expect(changed).toBe(0);
+
+			// Direct theme file write must invalidate cache and fire onChanged after debounce.
+			writeFile(
+				path.join(guiDir, "live-night.json"),
+				JSON.stringify({
+					id: "live-night",
+					label: "Live Night",
+					mode: "dark",
+					seeds: { background: "#101218", foreground: "#edf2f7", primary: "#63b3ed" },
+				}),
+			);
+
+			const deadline = Date.now() + 5_000;
+			while (changed === 0 && Date.now() < deadline) {
+				await Bun.sleep(50);
+			}
+			expect(changed).toBeGreaterThanOrEqual(1);
+			const after = await service.list();
+			expect(after.themes.map(t => t.id)).toContain("user:live-night");
+
+			// Stopping clears any pending debounce timer and prevents subsequent callbacks.
+			const countBeforeStop = changed;
+			writeFile(
+				path.join(guiDir, "after-stop.json"),
+				JSON.stringify({ id: "after-stop", label: "After Stop", mode: "dark" }),
+			);
+			await service.stopWatcher();
+			await service.stopWatcher(); // idempotent
+			await Bun.sleep(400);
+			expect(changed).toBe(countBeforeStop);
+		} finally {
+			await service.stopWatcher();
+		}
+	});
 });

@@ -579,6 +579,43 @@ function safeLocalStorage(): Storage | null {
 	}
 }
 
+const DESKTOP_THEME_PREF_VEIL_MODES = new Set(["auto", "subtle", "strong"]);
+const DESKTOP_THEME_PREF_ACCENTS = new Set(["theme", "brand", "mono", "ocean", "jade", "custom"]);
+const DESKTOP_THEME_PREF_HEX_RE = /^#[0-9a-f]{6}$/i;
+
+function readDesktopThemePreferenceSnapshot(): Record<string, unknown> | null {
+	const store = safeLocalStorage();
+	if (!store) return null;
+	const snapshot: Record<string, unknown> = {};
+	try {
+		const unifiedMode = store.getItem("musepi.theme.ui-unified-mode.v1");
+		if (unifiedMode === "1" || unifiedMode === "0") snapshot.unifiedMode = unifiedMode === "1";
+		const unifiedThemeId = store.getItem("musepi.theme.ui-unified.v1")?.trim();
+		if (unifiedThemeId) snapshot.unifiedThemeId = unifiedThemeId;
+		const lightThemeId = store.getItem("musepi.theme.ui-light.v1")?.trim();
+		if (lightThemeId) snapshot.lightThemeId = lightThemeId;
+		const darkThemeId = store.getItem("musepi.theme.ui-dark.v1")?.trim();
+		if (darkThemeId) snapshot.darkThemeId = darkThemeId;
+		const strongContrast = store.getItem("musepi.theme.strong-contrast.v1");
+		if (strongContrast === "1" || strongContrast === "0") snapshot.strongContrast = strongContrast === "1";
+		const wallpapersEnabled = store.getItem("musepi.theme.wallpapers.v1");
+		if (wallpapersEnabled === "1" || wallpapersEnabled === "0") {
+			snapshot.wallpapersEnabled = wallpapersEnabled === "1";
+		}
+		const veilMode = store.getItem("musepi.theme.wallpaper-veil.v1");
+		if (veilMode && DESKTOP_THEME_PREF_VEIL_MODES.has(veilMode)) snapshot.wallpaperVeilMode = veilMode;
+		const accent = store.getItem("musepi.theme.accent.v1");
+		if (accent && DESKTOP_THEME_PREF_ACCENTS.has(accent)) snapshot.accent = accent;
+		const customAccent = store.getItem("musepi.theme.accent-custom.v1")?.trim();
+		if (customAccent && DESKTOP_THEME_PREF_HEX_RE.test(customAccent)) {
+			snapshot.customAccent = customAccent.toLowerCase();
+		}
+	} catch {
+		return null;
+	}
+	return Object.keys(snapshot).length > 0 ? snapshot : null;
+}
+
 /**
  * The lane role of the persisted active session, seeded before the first
  * shell paint so a restored bot/group chat resolves as the lane from frame
@@ -2893,6 +2930,36 @@ function AppInner(): ReactNode {
 			off?.();
 		};
 	}, [rpc, readBotCount]);
+	// Push active desktop theme preferences to the connected daemon so paired
+	// mobile/Harmony clients follow desktop appearance choices.
+	useEffect(() => {
+		if (!rpc) return;
+		let lastPushedJson: string | null = null;
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		const pushNow = (): void => {
+			const snapshot = readDesktopThemePreferenceSnapshot();
+			if (!snapshot) return;
+			const serialized = JSON.stringify(snapshot);
+			if (serialized === lastPushedJson) return;
+			lastPushedJson = serialized;
+			void rpc.request("themes.setPreference", snapshot).catch(() => {
+				// Older daemon without themes.setPreference — ignore silently.
+			});
+		};
+		const schedulePush = (): void => {
+			if (timer !== null) clearTimeout(timer);
+			timer = setTimeout(() => {
+				timer = null;
+				pushNow();
+			}, 150);
+		};
+		pushNow();
+		window.addEventListener("musepi-ui-theme-changed", schedulePush);
+		return () => {
+			if (timer !== null) clearTimeout(timer);
+			window.removeEventListener("musepi-ui-theme-changed", schedulePush);
+		};
+	}, [rpc]);
 	const [prBoardOpen, setPrBoardOpen] = useState(false);
 	// 产物 library page (left rail 产物): the workspace scan at page width,
 	// twin of the right panel's artifacts surface. A jump dir from the

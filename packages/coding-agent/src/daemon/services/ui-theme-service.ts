@@ -3,7 +3,8 @@
  * import/export persistence, and live reload broadcasting.
  *
  * Seam:
- * - Input: RPCs `themes.list`, `themes.import`, `themes.remove`; scans:
+ * - Input: RPCs `themes.list`, `themes.import`, `themes.importBundle`,
+ *   `themes.remove`, `themes.getPreference`, `themes.setPreference`; scans:
  *   1. Enabled plugins under `getPluginsDir()` (both Antigravity layout
  *      `plugin.json` + `themes/*.json` + `assets/*` and MusePi package layout
  *      `package.json` `musepi.themes`), plus `node_modules/*` packages that
@@ -14,7 +15,11 @@
  *   raster data URLs. Never executes JS, never switches the active theme, and
  *   isolates per-file/per-surface errors so one bad file cannot break the list.
  * - Lifecycle: cached snapshot invalidated on `invalidate()`, imports, removes,
- *   and daemon HMR reloads (`themes.changed` event fanout).
+ *   live `chokidar` watches of `<agentDir>/themes/gui/` (250ms debounce,
+ *   ignoring dotfiles and staging dirs), and daemon HMR reloads
+ *   (`themes.changed` event fanout). Paired appearance preferences persist in
+ *   `<agentDir>/themes/gui/.preference.json` and broadcast
+ *   `themes.preferenceChanged`.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -37,16 +42,25 @@ import {
 	type ThemeSwatches,
 	type WallpaperSurfaceName,
 } from "@musepi/pi-utils/ui-theme-schema";
+import { type FSWatcher, watch } from "chokidar";
 import { unzipSync } from "fflate";
 import type { Settings } from "../../config/settings";
 import type { DaemonService } from "./types";
 
 const MAX_THEME_FILE_BYTES = 64 * 1024;
+const MAX_PREFERENCE_FILE_BYTES = 16 * 1024;
 const MAX_THEMES_PER_PLUGIN = 32;
 const MAX_RASTER_BYTES = 4 * 1024 * 1024;
 const MAX_BUNDLE_ZIP_BYTES = 16 * 1024 * 1024;
 const MAX_BUNDLE_UNCOMPRESSED_BYTES = 32 * 1024 * 1024;
 const MAX_BUNDLE_ENTRIES = 128;
+const MAX_THEME_ID_LENGTH = 128;
+const PREFERENCE_FILENAME = ".preference.json";
+const WATCHER_DEBOUNCE_MS = 250;
+const WATCHED_THEME_EXTENSIONS = new Set([".json", ".jsonc", ".svg", ".png", ".jpg", ".jpeg", ".webp"]);
+const VALID_VEIL_MODES = new Set<SyncedWallpaperVeilMode>(["auto", "subtle", "strong"]);
+const VALID_ACCENTS = new Set(["theme", "brand", "mono", "ocean", "jade", "custom"]);
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 const WALLPAPER_SURFACES: readonly WallpaperSurfaceName[] = ["home", "chat", "chatColumn"] as const;
 const SAFE_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
@@ -55,11 +69,27 @@ const MODE_FALLBACK_SWATCHES: Record<ThemeMode, ThemeSwatches> = {
 	light: { bg: "#faf8f5", card: "#ffffff", fg: "#2b2118", accent: "#9e6b1e" },
 };
 
+export type SyncedWallpaperVeilMode = "auto" | "subtle" | "strong";
+
+export interface SyncedThemePreference {
+	unifiedMode?: boolean;
+	unifiedThemeId?: string;
+	lightThemeId?: string;
+	darkThemeId?: string;
+	strongContrast?: boolean;
+	wallpapersEnabled?: boolean;
+	wallpaperVeilMode?: SyncedWallpaperVeilMode;
+	accent?: string;
+	customAccent?: string;
+	updatedAt: number;
+}
+
 export interface UiThemeServiceDeps {
 	pluginsDir?(): string;
 	agentDir?(): string;
 	settings?(): Settings | null;
 	onChanged?(): void;
+	onPreferenceChanged?(preference: SyncedThemePreference): void;
 	/** Active Cordis plugin themes (`ctx.ui.theme` / `registerUiTheme`). */
 	cordisThemes?(): Promise<UiThemeListResult>;
 }
@@ -146,13 +176,87 @@ function readJsonObject(filePath: string): Record<string, unknown> | null {
 	}
 }
 
+function hasControlChar(value: string): boolean {
+	for (let i = 0; i < value.length; i++) {
+		const code = value.charCodeAt(i);
+		if (code < 0x20 || code === 0x7f) return true;
+	}
+	return false;
+}
+
+function validateThemeIdField(
+	raw: unknown,
+	field: string,
+): { ok: true; value?: string } | { ok: false; error: string } {
+	if (raw === undefined) return { ok: true };
+	if (typeof raw !== "string") return { ok: false, error: `${field} must be a string` };
+	const trimmed = raw.trim();
+	if (!trimmed || trimmed.length > MAX_THEME_ID_LENGTH || hasControlChar(trimmed)) {
+		return { ok: false, error: `${field} must be a non-empty string up to ${MAX_THEME_ID_LENGTH} chars` };
+	}
+	return { ok: true, value: trimmed };
+}
+
+function sanitizeThemePreference(
+	raw: unknown,
+	updatedAtOverride?: number,
+): { ok: true; preference: SyncedThemePreference } | { ok: false; error: string } {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+		return { ok: false, error: "Preference payload must be an object" };
+	}
+	const input = raw as Record<string, unknown>;
+	const pref: SyncedThemePreference = { updatedAt: 0 };
+
+	for (const key of ["unifiedMode", "strongContrast", "wallpapersEnabled"] as const) {
+		const value = input[key];
+		if (value === undefined) continue;
+		if (typeof value !== "boolean") return { ok: false, error: `${key} must be a boolean` };
+		pref[key] = value;
+	}
+	for (const key of ["unifiedThemeId", "lightThemeId", "darkThemeId"] as const) {
+		const res = validateThemeIdField(input[key], key);
+		if (!res.ok) return res;
+		if (res.value !== undefined) pref[key] = res.value;
+	}
+	if (input.wallpaperVeilMode !== undefined) {
+		if (
+			typeof input.wallpaperVeilMode !== "string" ||
+			!VALID_VEIL_MODES.has(input.wallpaperVeilMode as SyncedWallpaperVeilMode)
+		) {
+			return { ok: false, error: 'wallpaperVeilMode must be "auto", "subtle", or "strong"' };
+		}
+		pref.wallpaperVeilMode = input.wallpaperVeilMode as SyncedWallpaperVeilMode;
+	}
+	if (input.accent !== undefined) {
+		if (typeof input.accent !== "string" || !VALID_ACCENTS.has(input.accent)) {
+			return { ok: false, error: "accent must be a supported accent preset" };
+		}
+		pref.accent = input.accent;
+	}
+	if (input.customAccent !== undefined) {
+		if (typeof input.customAccent !== "string" || !HEX_COLOR_RE.test(input.customAccent.trim())) {
+			return { ok: false, error: "customAccent must be a #rrggbb hex color" };
+		}
+		pref.customAccent = input.customAccent.trim().toLowerCase();
+	}
+
+	if (updatedAtOverride !== undefined) {
+		pref.updatedAt = updatedAtOverride;
+	} else if (typeof input.updatedAt === "number" && Number.isFinite(input.updatedAt) && input.updatedAt > 0) {
+		pref.updatedAt = Math.floor(input.updatedAt);
+	} else {
+		return { ok: false, error: "updatedAt must be a positive timestamp" };
+	}
+	return { ok: true, preference: pref };
+}
+
 function listThemeFilesInDir(dirPath: string): string[] {
 	try {
 		const stat = fs.lstatSync(dirPath);
 		if (!stat.isDirectory() || stat.isSymbolicLink()) return [];
 		return fs
 			.readdirSync(dirPath)
-			.filter(isJsonThemeFile)
+			.filter(name => !name.startsWith(".") && isJsonThemeFile(name))
 			.sort((a, b) => a.localeCompare(b))
 			.map(name => path.join(dirPath, name));
 	} catch {
@@ -367,9 +471,14 @@ export class UiThemeService implements DaemonService {
 		"themes.import": "importTheme",
 		"themes.importBundle": "importBundle",
 		"themes.remove": "removeTheme",
+		"themes.getPreference": "getPreference",
+		"themes.setPreference": "setPreference",
 	} as const;
 
 	#cache: UiThemeListResult | null = null;
+	#watcher: FSWatcher | null = null;
+	#watchedDir: string | null = null;
+	#watchTimer: ReturnType<typeof setTimeout> | null = null;
 	readonly #deps: UiThemeServiceDeps;
 
 	constructor(deps: UiThemeServiceDeps = {}) {
@@ -384,8 +493,135 @@ export class UiThemeService implements DaemonService {
 		return path.join(this.#deps.agentDir?.() ?? getAgentDir(), "themes", "gui");
 	}
 
+	#preferenceFilePath(): string {
+		return path.join(this.#userGuiThemesDir(), PREFERENCE_FILENAME);
+	}
+
 	invalidate(): void {
 		this.#cache = null;
+	}
+
+	/** Watch `<agentDir>/themes/gui/` for direct theme/asset writes and broadcast `themes.changed`. */
+	startWatcher(): void {
+		const userDir = this.#userGuiThemesDir();
+		if (this.#watcher && this.#watchedDir === userDir) return;
+		if (this.#watcher) void this.stopWatcher();
+
+		try {
+			fs.mkdirSync(userDir, { recursive: true });
+		} catch (error) {
+			logger.warn("ui-theme: failed to ensure user GUI themes directory for watch", {
+				dir: userDir,
+				error: String(error),
+			});
+			return;
+		}
+
+		try {
+			const watcher = watch(userDir, {
+				ignoreInitial: true,
+				persistent: false,
+				followSymlinks: false,
+				ignored: (candidate: string) => {
+					const rel = path.relative(userDir, candidate);
+					if (!rel || rel.startsWith("..")) return false;
+					return rel.split(/[\\/]/).some(part => part.startsWith("."));
+				},
+			});
+			const onFsEvent = (filePath: string): void => {
+				const base = path.basename(filePath);
+				if (base.startsWith(".")) return;
+				const ext = path.extname(base).toLowerCase();
+				if (!WATCHED_THEME_EXTENSIONS.has(ext)) return;
+				this.#scheduleWatchRefresh();
+			};
+			watcher.on("add", onFsEvent);
+			watcher.on("change", onFsEvent);
+			watcher.on("unlink", onFsEvent);
+			watcher.on("error", error => {
+				logger.warn("ui-theme: watcher error", { dir: userDir, error: String(error) });
+			});
+			this.#watcher = watcher;
+			this.#watchedDir = userDir;
+		} catch (error) {
+			logger.warn("ui-theme: failed to start user GUI themes watcher", {
+				dir: userDir,
+				error: String(error),
+			});
+		}
+	}
+
+	#scheduleWatchRefresh(): void {
+		if (this.#watchTimer) clearTimeout(this.#watchTimer);
+		this.#watchTimer = setTimeout(() => {
+			this.#watchTimer = null;
+			this.invalidate();
+			this.#deps.onChanged?.();
+		}, WATCHER_DEBOUNCE_MS);
+	}
+
+	/** Stop the live themes watcher and clear any pending debounce timer. */
+	async stopWatcher(): Promise<void> {
+		if (this.#watchTimer) {
+			clearTimeout(this.#watchTimer);
+			this.#watchTimer = null;
+		}
+		const watcher = this.#watcher;
+		this.#watcher = null;
+		this.#watchedDir = null;
+		if (watcher) {
+			await watcher.close().catch(() => {});
+		}
+	}
+
+	/** RPC `themes.getPreference`: read synced appearance preferences from `<agentDir>/themes/gui/.preference.json`. */
+	getPreference(): SyncedThemePreference | null {
+		const prefPath = this.#preferenceFilePath();
+		try {
+			const stat = fs.lstatSync(prefPath);
+			if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_PREFERENCE_FILE_BYTES) return null;
+			const parsed: unknown = JSON.parse(fs.readFileSync(prefPath, "utf8"));
+			const result = sanitizeThemePreference(parsed);
+			return result.ok ? result.preference : null;
+		} catch {
+			return null;
+		}
+	}
+
+	/** RPC `themes.setPreference`: validate, persist, and broadcast paired appearance preferences. */
+	setPreference(params: unknown): { ok: boolean; preference?: SyncedThemePreference; error?: string } {
+		const result = sanitizeThemePreference(params, Date.now());
+		if (!result.ok) {
+			return { ok: false, error: result.error };
+		}
+		const userDir = this.#userGuiThemesDir();
+		const prefPath = path.join(userDir, PREFERENCE_FILENAME);
+		const tmpPath = path.join(userDir, `${PREFERENCE_FILENAME}.tmp-${process.pid}-${Date.now()}`);
+		try {
+			fs.mkdirSync(userDir, { recursive: true });
+			try {
+				const existing = fs.lstatSync(prefPath);
+				if (existing.isSymbolicLink()) {
+					return { ok: false, error: "Preference path must not be a symlink" };
+				}
+			} catch {
+				// file does not exist yet
+			}
+			fs.writeFileSync(tmpPath, `${JSON.stringify(result.preference, null, 2)}\n`, "utf8");
+			fs.renameSync(tmpPath, prefPath);
+		} catch (error) {
+			try {
+				fs.unlinkSync(tmpPath);
+			} catch {
+				// ignore cleanup failure
+			}
+			return {
+				ok: false,
+				error: `Failed to save theme preference: ${error instanceof Error ? error.message : String(error)}`,
+			};
+		}
+		this.#deps.onPreferenceChanged?.(result.preference);
+		return { ok: true, preference: result.preference };
 	}
 
 	#discoverBundles(disabled: Set<string>): DiscoveredBundle[] {

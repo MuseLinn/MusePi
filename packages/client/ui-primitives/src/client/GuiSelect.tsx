@@ -106,9 +106,14 @@ export function GuiSelect<T extends string>({
 	// or more options keep the list. Renders the shared sliding-thumb
 	// Segmented, so every binary setting in the app slides identically.
 	if (options.length === 2) {
+		const segClassName =
+			className
+				?.split(/\s+/)
+				.filter(c => c && c !== "gui-settings-select")
+				.join(" ") || undefined;
 		return (
 			<Segmented
-				className={className}
+				className={segClassName}
 				ariaLabel={ariaLabel}
 				value={value}
 				options={options}

@@ -9632,4 +9632,8 @@ export const settings = {
 	"settings.navAiQuickDark": "Dark theme",
 	"settings.navAiQuickFont": "Larger font",
 	"settings.navAiQuickVoice": "Enable read-aloud",
+	// ── Wave-23 Mobile Theme Sync ──
+	"settings.followDesktopTheme": "Follow paired desktop theme",
+	"settings.followDesktopThemeHint": "Active: {theme}",
+	"settings.followDesktopThemeHintOff": "Sync color theme, wallpapers, and accent from the paired desktop",
 } as const satisfies Record<SettingsKey, string>;

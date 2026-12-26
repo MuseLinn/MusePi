@@ -11,7 +11,7 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { t } from "@musepi/client-core";
+import { ThemeWallpaperLayer, t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
 import { applyBotPackage, freeBotId, parseBotPackage } from "@musepi/client-core/src/lib/bot-identity";
@@ -42,6 +42,7 @@ export function BotLaneFirstRun({
 	onCreated(sessionId: string): void;
 }): ReactNode {
 	const [busy, setBusy] = useState(false);
+	const [homeWallpaperLoaded, setHomeWallpaperLoaded] = useState(false);
 
 	/**
 	 * New bot opens the identity form — the same one the lane's panel opens.
@@ -116,7 +117,8 @@ export function BotLaneFirstRun({
 	}, [rpc, busy, onCreated]);
 
 	return (
-		<div className="gui-bot-firstrun" role="status">
+		<div className="gui-bot-firstrun" role="status" data-home-wallpaper={homeWallpaperLoaded ? "1" : undefined}>
+			<ThemeWallpaperLayer surface="home" onPluginHomeLoadedChange={setHomeWallpaperLoaded} />
 			<span className="gui-bot-firstrun-mark" aria-hidden="true">
 				{/* A bot face, not a generic sparkle: the thing being created is an
 				 *  identity with a face, and this is the only screen that has one

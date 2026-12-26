@@ -776,6 +776,7 @@ export class DaemonServer {
 		// subscription so the process-level service can outlive a daemon instance.
 		this.#hmrUnsubscribe?.();
 		this.#hmrUnsubscribe = null;
+		await this.#services.get<UiThemeService>("ui-themes").stopWatcher();
 		await this.#hostContext.dispose();
 	}
 
@@ -813,6 +814,7 @@ export class DaemonServer {
 			if (runtime === null) return { found: false as const };
 			return runtime.invokeRpc(entryPath, method, params, ctx);
 		});
+		this.#services.get<UiThemeService>("ui-themes").startWatcher();
 	}
 	/** 宿主级 user 插件 cordis 运行时（收编第二刀）——惰性装配：首个
 	 *  session-less 装载请求到达时才动态 import 并挂到宿主根 Context。 */
@@ -1528,6 +1530,8 @@ export class DaemonServer {
 			new UiThemeService({
 				settings: () => this.#host.settings(),
 				onChanged: () => this.#services.get<EventService>("events").broadcastThemesChanged(),
+				onPreferenceChanged: preference =>
+					this.#services.get<EventService>("events").broadcastThemesPreferenceChanged(preference),
 				cordisThemes: () => this.#services.get<ExtensionService>("extensions").collectActiveCordisThemes(),
 			}),
 		);
@@ -5358,6 +5362,12 @@ export class DaemonServer {
 			}
 			case "themes.remove": {
 				return this.#services.get<UiThemeService>("ui-themes").removeTheme(params ?? {});
+			}
+			case "themes.getPreference": {
+				return this.#services.get<UiThemeService>("ui-themes").getPreference();
+			}
+			case "themes.setPreference": {
+				return this.#services.get<UiThemeService>("ui-themes").setPreference(params ?? {});
 			}
 			case "session.history": {
 				// Bounded paging over the materialized entries

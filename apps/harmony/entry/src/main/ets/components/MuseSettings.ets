@@ -23,6 +23,12 @@ import {
 } from '@kit.UIDesignKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PrefsStore } from '../common/prefs';
+import {
+	HarmonyThemeSurfacePalette,
+	activeThemePalette,
+	shiftThemeHex,
+	themeHexWithAlpha,
+} from '../common/theme-palette';
 import { inkOn } from '../common/contrast';
 import {
 	FONT_SCALE_STOP_STRINGS,
@@ -227,6 +233,7 @@ export struct MuseSettings {
 	@Param insetLeft: number = 0;
 	@Param titleButtonsReserve: number = 0;
 	@Param palette: string = '{}';
+	@Param themePalette: HarmonyThemeSurfacePalette | null = null;
 	@Param systemFontScale: number = 1.0;
 	@Param wide: boolean = false;
 	@Event onPref: (key: string, value: string) => void = () => {};
@@ -514,9 +521,12 @@ export struct MuseSettings {
 			return;
 		}
 		const gen = ++this.themeFadeGen;
+		const targetPalette = activeThemePalette(this.themePalette, toDark);
 		this.themeFadeColor = accentHex !== undefined
 			? this.tintColor(accentHex, 0.16)
-			: (toDark ? '#FF0E0F12' : '#FFF6F4F1');
+			: (targetPalette !== null
+				? `#FF${targetPalette.bg.slice(1)}`
+				: (toDark ? '#FF0E0F12' : '#FFF6F4F1'));
 		this.themeFadeOpacity = accentHex !== undefined ? 0.14 : 0.18;
 		setTimeout((): void => {
 			if (gen !== this.themeFadeGen) {
@@ -612,17 +622,18 @@ export struct MuseSettings {
 
 	private heroStageGradient(target: string): Array<[ResourceColor, number]> {
 		const hue = this.heroStageHue(target);
+		const palette = this.activePalette();
 		if (this.themeDark) {
 			return [
 				[this.tintColor(hue, 0.25), 0],
 				[this.tintColor(hue, 0.09), 0.50],
-				['#FF15171D', 1],
+				[palette !== null ? `#FF${palette.card.slice(1)}` : '#FF15171D', 1],
 			];
 		}
 		return [
 			[this.tintColor(hue, 0.17), 0],
 			[this.tintColor(hue, 0.06), 0.52],
-			['#FFFFFFFF', 1],
+			[palette !== null ? `#FF${palette.card.slice(1)}` : '#FFFFFFFF', 1],
 		];
 	}
 
@@ -1334,28 +1345,49 @@ export struct MuseSettings {
 		return deviceInfo.sdkApiVersion;
 	}
 
+	private activePalette(): HarmonyThemeSurfacePalette | null {
+		return activeThemePalette(this.themePalette, this.themeDark);
+	}
+
 	private textPrimary(): ResourceColor {
-		return this.themeDark ? '#F2F1F3' : '#1B1A1D';
+		const palette = this.activePalette();
+		return palette !== null ? palette.fg : (this.themeDark ? '#F2F1F3' : '#1B1A1D');
 	}
 
 	private textSecondary(): ResourceColor {
-		return this.themeDark ? '#9C9AA1' : '#6E6B73';
+		const palette = this.activePalette();
+		return palette !== null ? palette.muted : (this.themeDark ? '#9C9AA1' : '#6E6B73');
 	}
 
 	private cardBg(): ResourceColor {
-		return this.themeDark ? '#17181C' : '#FFFFFF';
+		const palette = this.activePalette();
+		return palette !== null ? palette.card : (this.themeDark ? '#17181C' : '#FFFFFF');
 	}
 
 	private chipBg(): ResourceColor {
+		const palette = this.activePalette();
+		if (palette !== null) {
+			return themeHexWithAlpha(palette.fg, this.themeDark ? 0.12 : 0.06);
+		}
 		return this.themeDark ? '#20FFFFFF' : '#10000000';
 	}
 
 	private subtlePanelBg(): ResourceColor {
+		const palette = this.activePalette();
+		if (palette !== null) {
+			return shiftThemeHex(palette.card, palette.bg, 0.55);
+		}
 		return this.themeDark ? '#FF101319' : '#FFF4F2ED';
 	}
 
 	private pageBgGradient(): Array<[ResourceColor, number]> {
 		const stops: Array<[ResourceColor, number]> = [];
+		const palette = this.activePalette();
+		if (palette !== null) {
+			stops.push([palette.bg, 0]);
+			stops.push([shiftThemeHex(palette.bg, palette.sidebar, 0.45), 1]);
+			return stops;
+		}
 		if (this.themeDark) {
 			stops.push(['#0E0F12', 0]);
 			stops.push(['#17121A', 1]);
@@ -1367,7 +1399,8 @@ export struct MuseSettings {
 	}
 
 	private hairline(): ResourceColor {
-		return this.themeDark ? '#26FFFFFF' : '#14000000';
+		const palette = this.activePalette();
+		return palette !== null ? palette.border : (this.themeDark ? '#26FFFFFF' : '#14000000');
 	}
 
 	/** Per-destination semantic badge hue matching Code Workbench's emerald tile. */
@@ -1485,8 +1518,15 @@ export struct MuseSettings {
 		if (this.accent === 'custom') {
 			return this.customAccent;
 		}
+		const palette = this.activePalette();
+		if (palette !== null && this.accent === 'theme') {
+			return palette.accent;
+		}
 		const wanted = this.swatches().find((item: AccentSwatch): boolean => item.id === this.accent);
-		return wanted !== undefined ? wanted.hex : (this.themeDark ? '#D9A441' : '#8A6A1F');
+		if (wanted !== undefined) {
+			return wanted.hex;
+		}
+		return palette !== null ? palette.accent : (this.themeDark ? '#D9A441' : '#8A6A1F');
 	}
 
 	private dangerColor(): ResourceColor {
@@ -2126,7 +2166,7 @@ export struct MuseSettings {
 						.height(12)
 						.borderRadius(6)
 						.backgroundColor(this.notificationsOn ? '#22C55E' : '#F59E0B')
-						.border({ width: 2, color: this.themeDark ? '#15171D' : '#FFFFFF' })
+						.border({ width: 2, color: this.cardBg() })
 						.scale(this.heroAnimActive('notifications') ? { x: 1.2, y: 1.2 } : { x: 0.92, y: 0.92 })
 						.translate({ x: 3, y: -3 })
 				}
@@ -7427,6 +7467,7 @@ export struct MuseSettings {
 			MuseModelsUsage({
 				mode: this.page,
 				themeDark: this.themeDark,
+				themePalette: this.themePalette,
 				accentHex: this.accentColor(),
 				fontScale: this.fontScale,
 				fontFollowSystem: this.fontFollowSystem,

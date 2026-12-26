@@ -83,6 +83,8 @@ declare global {
 			setPref?: (key: string, value: string) => void;
 			/** `{theme,brand,mono,ocean,jade}` → hex, for the native swatch row. */
 			setAccentPalette?: (json: string) => void;
+			/** `{dark,bg,sidebar,card,fg,muted,accent,border}` → concrete hex palette. */
+			setThemePalette?: (json: string) => void;
 			getBadge: () => string;
 			setBadgeCount: (count: number) => void;
 			clearBadge: () => void;

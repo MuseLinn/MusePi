@@ -39,6 +39,16 @@ import {
 	parseInsets,
 } from '../common/window-model';
 import { PREF_KEYS, PrefsStore } from '../common/prefs';
+import {
+	HarmonyThemeSurfacePalette,
+	THEME_PALETTE_PREF_KEY,
+	activeThemePalette,
+	isSameThemePalette,
+	isValidThemeHex,
+	parseThemeSurfacePalette,
+	shiftThemeHex,
+	themeHexWithAlpha,
+} from '../common/theme-palette';
 import { effectiveFontScaleStep, fontScaleStepOf, scaledFontSize } from '../common/font-scale';
 import { authenticateUser, isSystemAuthAvailable } from '../common/user-auth';
 import { inkOn } from '../common/contrast';
@@ -73,6 +83,7 @@ import { MuseOnboarding } from '../components/MuseOnboarding';
  * - getSystemBars(): '{"top":<vp>,"bottom":<vp>,"left":<vp>,"right":<vp>}'
  * - getColorMode(): '"dark"' | '"light"' — authoritative OS colour mode
  * - setThemeColor(dark) — page scheme → window background + system bar icons
+ * - setThemePalette(json) — surface palette (dark/bg/sidebar/card/fg/muted/accent/border)
  * - getBadge(): '{"count":<n>}' — launcher badge number
  * - setBadgeCount(n) / clearBadge() — badge updates
  * - consumeDeepLink(): pending `musepi://` URI or '' (drained once)
@@ -516,6 +527,7 @@ interface AttachPayloadItem {
 interface MuseBridgeObject {	getSystemBars: () => string;
 	getColorMode: () => string;
 	setThemeColor: (dark: boolean) => void;
+	setThemePalette: (json: string) => void;
 	setAccentColor: (hex: string) => void;
 	getPrefs: () => string;
 	setPref: (key: string, value: string) => void;
@@ -679,6 +691,8 @@ struct Index {
 	/** `{theme,brand,mono,ocean,jade}` → hex, pushed by the page so the accent
 	 *  swatches show the colour they will actually apply. */
 	@Local accentPalette: string = '{}';
+	/** Full surface palette pushed via `setThemePalette`, persisted for cold launch. */
+	@Local themePalette: HarmonyThemeSurfacePalette | null = null;
 	/** Structured response JSON + monotonic sequence pushed from askSettingsAgent back to MuseSettings. */
 	@Local settingsAgentResultJson: string = '';
 	@Local settingsAgentResultSeq: number = 0;
@@ -862,6 +876,12 @@ struct Index {
 			const storedTheme = PrefsStore.get('theme', 'system');
 			this.window.themeDark = storedTheme === 'dark' ||
 				(storedTheme === 'system' && this.window.systemColorMode === 'dark');
+			const storedPalette = parseThemeSurfacePalette(PrefsStore.get(THEME_PALETTE_PREF_KEY, ''));
+			this.themePalette = storedPalette;
+			const activeBootPalette = activeThemePalette(storedPalette, this.window.themeDark);
+			if (activeBootPalette !== null) {
+				this.accentHex = activeBootPalette.accent;
+			}
 			// Keep app colorMode aligned with the preference: follow system uses
 			// COLOR_MODE_NOT_SET so live OS light/dark flips keep reaching the app.
 			this.applyAppColorModeForPref(storedTheme, this.window.themeDark);
@@ -1029,7 +1049,10 @@ struct Index {
 			return;
 		}
 		const gen = ++this.themeVeilGen;
-		this.themeVeilColor = nextDark ? '#FF0E0F12' : '#FFF6F4F1';
+		const targetPalette = activeThemePalette(this.themePalette, nextDark);
+		this.themeVeilColor = targetPalette !== null
+			? `#FF${targetPalette.bg.slice(1)}`
+			: (nextDark ? '#FF0E0F12' : '#FFF6F4F1');
 		this.themeVeilOpacity = 0.22;
 		try {
 			this.getUIContext().animateTo({ duration: 280, curve: Curve.EaseInOut }, (): void => {
@@ -1473,8 +1496,9 @@ struct Index {
 	private applySystemBarStyle(dark: boolean): void {
 		const win = this.hostWindow;
 		if (!win) return;
+		const palette = activeThemePalette(this.themePalette, dark);
 		try {
-			win.setWindowBackgroundColor(dark ? '#0B0E14' : '#FAF7FC');
+			win.setWindowBackgroundColor(palette !== null ? palette.bg : (dark ? '#0B0E14' : '#FAF7FC'));
 		} catch (e) {
 			console.warn(`[musepi] window background color failed: ${JSON.stringify(e)}`);
 		}
@@ -2143,6 +2167,62 @@ struct Index {
 	/** Page → native: the resolved colour of each accent preset. */
 	setAccentPalette(json: string): void {
 		this.accentPalette = json;
+	}
+
+	/** Page → native: full surface palette for native shell fusion & cold-launch match. */
+	setThemePalette(json: string): void {
+		const parsed = parseThemeSurfacePalette(json);
+		if (parsed === null) {
+			if (this.themePalette === null) {
+				PrefsStore.set(THEME_PALETTE_PREF_KEY, '');
+				return;
+			}
+			this.themePalette = null;
+			PrefsStore.set(THEME_PALETTE_PREF_KEY, '');
+			this.applySystemBarStyle(this.window.themeDark);
+			return;
+		}
+		if (isSameThemePalette(this.themePalette, parsed)) {
+			return;
+		}
+		if (this.isReducedMotionEnabled()) {
+			this.themePalette = parsed;
+		} else {
+			try {
+				this.getUIContext().animateTo({ duration: 260, curve: Curve.EaseInOut }, (): void => {
+					this.themePalette = parsed;
+				});
+			} catch (_e) {
+				this.themePalette = parsed;
+			}
+		}
+		PrefsStore.set(THEME_PALETTE_PREF_KEY, JSON.stringify(parsed));
+		if (parsed.dark === this.window.themeDark) {
+			this.accentHex = parsed.accent;
+			this.applySystemBarStyle(this.window.themeDark);
+		}
+	}
+
+	private activePalette(): HarmonyThemeSurfacePalette | null {
+		return activeThemePalette(this.themePalette, this.window.themeDark);
+	}
+
+	private activeAccentHex(): string {
+		const palette = this.activePalette();
+		return palette !== null ? palette.accent : this.accentHex;
+	}
+
+	private windowRootBg(): ResourceColor {
+		const palette = this.activePalette();
+		return palette !== null ? palette.bg : (this.window.themeDark ? '#0B0E14' : '#FAF7FC');
+	}
+
+	private sidebarSurfaceBg(): ResourceColor {
+		const palette = this.activePalette();
+		if (palette !== null) {
+			return themeHexWithAlpha(palette.sidebar, this.window.themeDark ? 0.68 : 0.74);
+		}
+		return this.window.themeDark ? '#400C0E12' : '#33F5F2EC';
 	}
 
 	/**
@@ -3646,7 +3726,7 @@ struct Index {
 			bottom: this.insets().bottom + BAR_GAP,
 		})
 		.backgroundBlurStyle(BlurStyle.COMPONENT_THIN, { colorMode: this.blurMode() })
-		.backgroundColor(this.window.themeDark ? '#400C0E12' : '#33F5F2EC')
+		.backgroundColor(this.sidebarSurfaceBg())
 		.border({ width: { right: 0.5 }, color: this.dividerColor() })
 	}
 
@@ -3696,7 +3776,8 @@ struct Index {
 
 	/** Accent at an alpha byte, for translucent fills built from `accentHex`. */
 	private accentAt(alpha: string): string {
-		return this.accentHex.startsWith('#') ? alpha + this.accentHex.slice(1) : this.accentHex;
+		const accent = this.activeAccentHex();
+		return accent.startsWith('#') ? alpha + accent.slice(1) : accent;
 	}
 
 	/** Grip fill: translucent ink at rest (the desktop `--gui-grip-rest`), accent while dragging. */
@@ -3906,7 +3987,7 @@ struct Index {
 	}
 
 	private inkOnAccent(): ResourceColor {
-		return inkOn(this.accentHex);
+		return inkOn(this.activeAccentHex());
 	}
 
 	/** The material mask follows the PAGE's scheme, not the system's: an app
@@ -3995,42 +4076,58 @@ struct Index {
 
 	/** Page → native: mirror the accent. Shape-checked, not trusted. */
 	setAccentColor(hex: string): void {
-		if (!/^#[0-9a-fA-F]{6}$/.test(hex) || hex.toLowerCase() === this.accentHex.toLowerCase()) {
+		if (!isValidThemeHex(hex)) {
 			return;
 		}
+		const normalized = hex.trim().toUpperCase();
+		if (normalized === this.activeAccentHex().toUpperCase() && normalized === this.accentHex.toUpperCase()) {
+			return;
+		}
+		const applyAccent = (): void => {
+			this.accentHex = normalized;
+			if (this.themePalette !== null && this.themePalette.dark === this.window.themeDark) {
+				this.themePalette = {
+					dark: this.themePalette.dark,
+					bg: this.themePalette.bg,
+					sidebar: this.themePalette.sidebar,
+					card: this.themePalette.card,
+					fg: this.themePalette.fg,
+					muted: this.themePalette.muted,
+					accent: normalized,
+					border: this.themePalette.border,
+				};
+			}
+		};
 		if (this.isReducedMotionEnabled()) {
-			this.accentHex = hex;
+			applyAccent();
 			return;
 		}
 		try {
-			this.getUIContext().animateTo({ duration: 260, curve: Curve.EaseInOut }, (): void => {
-				this.accentHex = hex;
-			});
+			this.getUIContext().animateTo({ duration: 260, curve: Curve.EaseInOut }, applyAccent);
 		} catch (_e) {
-			this.accentHex = hex;
+			applyAccent();
 		}
 	}
 
 	/** Selected tab / action colour: the page's accent. */
 	private tabSelectedColor(): ResourceColor {
-		return this.accentHex;
+		return this.activeAccentHex();
 	}
 
 	/** Accent at low alpha — the selected rail row's tint. ArkUI takes
 	 *  `#AARRGGBB`, so the alpha is prepended to the page's rgb. */
 	private accentTint(alpha: number): string {
-		const rgb = this.accentHex.replace('#', '');
-		const value = Math.round(Math.min(1, Math.max(0, alpha)) * 255);
-		const aa = value.toString(16).padStart(2, '0');
-		return `#${aa}${rgb}`;
+		return themeHexWithAlpha(this.activeAccentHex(), alpha);
 	}
 
 	private tabIdleColor(): ResourceColor {
-		return this.window.themeDark ? '#8E8A93' : '#7A7480';
+		const palette = this.activePalette();
+		return palette !== null ? palette.muted : (this.window.themeDark ? '#8E8A93' : '#7A7480');
 	}
 
 	private dividerColor(): ResourceColor {
-		return this.window.themeDark ? '#2A3140' : '#E2D9CB';
+		const palette = this.activePalette();
+		return palette !== null ? palette.border : (this.window.themeDark ? '#2A3140' : '#E2D9CB');
 	}
 
 	/** Ink on the accent-coloured action button, chosen by measured contrast so
@@ -4038,7 +4135,7 @@ struct Index {
 	 *  hard-coding it by scheme inverted the label whenever the user changed
 	 *  accent without changing the theme. */
 	private sheetActionFg(): ResourceColor {
-		return inkOn(this.accentHex);
+		return inkOn(this.activeAccentHex());
 	}
 
 	/** A designed font size at the mirrored `fontScale` stop. Read inside
@@ -4051,7 +4148,8 @@ struct Index {
 	/* ---- connect-page palette (same tokens as the settings page) ------- */
 
 	private pageBg(): ResourceColor {
-		return this.window.themeDark ? '#0E0F12' : '#F6F4F1';
+		const palette = this.activePalette();
+		return palette !== null ? palette.bg : (this.window.themeDark ? '#0E0F12' : '#F6F4F1');
 	}
 
 	/**
@@ -4062,6 +4160,12 @@ struct Index {
 	 */
 	private pageBgGradient(): Array<[ResourceColor, number]> {
 		const stops: Array<[ResourceColor, number]> = [];
+		const palette = this.activePalette();
+		if (palette !== null) {
+			stops.push([palette.bg, 0]);
+			stops.push([shiftThemeHex(palette.bg, palette.sidebar, 0.45), 1]);
+			return stops;
+		}
 		if (this.window.themeDark) {
 			stops.push(['#0E0F12', 0]);
 			stops.push(['#17121A', 1]);
@@ -4073,7 +4177,8 @@ struct Index {
 	}
 
 	private cardBg(): ResourceColor {
-		return this.window.themeDark ? '#17181C' : '#FFFFFF';
+		const palette = this.activePalette();
+		return palette !== null ? palette.card : (this.window.themeDark ? '#17181C' : '#FFFFFF');
 	}
 
 	/** Base for the small chips that sit directly on the page (offline notice,
@@ -4081,11 +4186,16 @@ struct Index {
 	 *  nothing over a flat page colour on the device this was measured on, so
 	 *  these surfaces carry their own tint and let the material add the rest. */
 	private chipBg(): ResourceColor {
+		const palette = this.activePalette();
+		if (palette !== null) {
+			return shiftThemeHex(palette.card, palette.fg, this.window.themeDark ? 0.08 : 0.06);
+		}
 		return this.window.themeDark ? '#1C1D22' : '#EFEBE6';
 	}
 
 	private hairline(): ResourceColor {
-		return this.window.themeDark ? '#26FFFFFF' : '#14000000';
+		const palette = this.activePalette();
+		return palette !== null ? palette.border : (this.window.themeDark ? '#26FFFFFF' : '#14000000');
 	}
 
 	private errorColor(): ResourceColor {
@@ -4363,7 +4473,7 @@ struct Index {
 				Button() {
 					SymbolGlyph(this.tabSymbolFor(this.activeTab, true))
 						.fontSize(this.nativeFontSize(21))
-						.fontColor([this.accentHex])
+						.fontColor([this.activeAccentHex()])
 						.renderingStrategy(SymbolRenderingStrategy.SINGLE)
 						.symbolEffect(
 							new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP),
@@ -4484,7 +4594,7 @@ struct Index {
 				.width(40)
 				.height(40)
 				.borderRadius(20)
-				.backgroundColor(this.accentHex)
+				.backgroundColor(this.activeAccentHex())
 				.enabled(this.cStreaming ? true : this.cCanSend)
 				.opacity(this.cStreaming ? 1 : (this.cCanSend ? 1 : 0.4))
 				.onClick(() => {
@@ -5404,11 +5514,13 @@ struct Index {
 	}
 
 	private primaryTextColor(): ResourceColor {
-		return this.window.themeDark ? '#F5F5F5' : '#1F1F1F';
+		const palette = this.activePalette();
+		return palette !== null ? palette.fg : (this.window.themeDark ? '#F5F5F5' : '#1F1F1F');
 	}
 
 	private secondaryTextColor(): ResourceColor {
-		return this.window.themeDark ? '#9A9AA2' : '#767676';
+		const palette = this.activePalette();
+		return palette !== null ? palette.muted : (this.window.themeDark ? '#9A9AA2' : '#767676');
 	}
 
 	/**
@@ -6918,7 +7030,7 @@ struct Index {
 		})
 		.alignItems(HorizontalAlign.Center)
 		.backgroundBlurStyle(BlurStyle.COMPONENT_THIN, { colorMode: this.blurMode() })
-		.backgroundColor(this.window.themeDark ? '#400C0E12' : '#33F5F2EC')
+		.backgroundColor(this.sidebarSurfaceBg())
 		.systemMaterial(this.surfaceMaterial())
 		.border({ width: { right: 0.5 }, color: this.dividerColor() })
 	}
@@ -6931,7 +7043,7 @@ struct Index {
 		Column({ space: 4 }) {
 			SymbolGlyph(this.activeTab === index ? activeSymbol : idleSymbol)
 				.fontSize(this.nativeFontSize(22))
-				.fontColor([this.activeTab === index ? this.accentHex : this.tabIdleColor()])
+				.fontColor([this.activeTab === index ? this.activeAccentHex() : this.tabIdleColor()])
 				.renderingStrategy(SymbolRenderingStrategy.SINGLE)
 				.symbolEffect(
 					new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP),
@@ -6944,7 +7056,7 @@ struct Index {
 			Text(label)
 				.fontSize(this.nativeFontSize(11))
 				.fontWeight(this.activeTab === index ? FontWeight.Bold : FontWeight.Medium)
-				.fontColor(this.activeTab === index ? this.accentHex : this.tabIdleColor())
+				.fontColor(this.activeTab === index ? this.activeAccentHex() : this.tabIdleColor())
 		}
 		.width(SIDE_RAIL_WIDTH - 16)
 		.constraintSize({ minHeight: RAIL_ROW_MIN })
@@ -7072,6 +7184,7 @@ struct Index {
 			getSystemBars: (): string => this.systemBars(),
 			getColorMode: (): string => this.getColorMode(),
 			setThemeColor: (dark: boolean): void => this.setThemeColor(dark),
+			setThemePalette: (json: string): void => this.setThemePalette(json),
 			setAccentColor: (hex: string): void => this.setAccentColor(hex),
 			getPrefs: (): string => this.getPrefs(),
 			setPref: (key: string, value: string): void => this.setPref(key, value),
@@ -7199,7 +7312,7 @@ struct Index {
 					// page pads with --safe-left/--safe-right.
 					.expandSafeArea([SafeAreaType.SYSTEM],
 						[SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
-					.backgroundColor(this.window.themeDark ? '#0B0E14' : '#FAF7FC')
+					.backgroundColor(this.windowRootBg())
 					.overScrollMode(OverScrollMode.NEVER)
 					.verticalScrollBarAccess(false)
 					// This is an app surface, not a web page: pinch / double-tap
@@ -7224,7 +7337,7 @@ struct Index {
 						// all, and capability checks in the bundle read that as "shell
 						// lacks the feature" rather than as an error. Keep it in lockstep
 						// with the interface above.
-						methodList: ['getSystemBars', 'getColorMode', 'setThemeColor', 'setAccentColor', 'getPrefs',
+						methodList: ['getSystemBars', 'getColorMode', 'setThemeColor', 'setThemePalette', 'setAccentColor', 'getPrefs',
 							'setPref', 'setAccentPalette', 'getBadge', 'setBadgeCount', 'clearBadge', 'consumeDeepLink',
 							'setBackDepth', 'setActiveTab', 'getChromeLayout', 'getWindowForm', 'setTabBarVisible',
 							'openCameraSettings', 'getCameraDiagnostics', 'setTabBarMaterial', 'setComposerState', 'openPairSheet',
@@ -7445,7 +7558,7 @@ struct Index {
 			if (this.onboardingOpen) {
 				MuseOnboarding({
 					themeDark: this.window.themeDark,
-					accentHex: this.accentHex,
+					accentHex: this.activeAccentHex(),
 					insetTop: this.insets().top,
 					insetBottom: this.insets().bottom,
 					titleButtonsReserve: this.titleButtonsReserve(),
@@ -7477,7 +7590,7 @@ struct Index {
 		.height('100%')
 		.expandSafeArea([SafeAreaType.SYSTEM],
 			[SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
-		.backgroundColor(this.window.themeDark ? '#0B0E14' : '#FAF7FC')
+		.backgroundColor(this.windowRootBg())
 		.animation({ duration: 260, curve: Curve.EaseInOut })
 		.onHover((isHover: boolean): void => {
 			if (isHover && !this.pointerFine) {
@@ -7511,6 +7624,7 @@ struct Index {
 				bottomReserve: this.sideRailOn() ? this.insets().bottom : this.bottomChromeHeight(),
 				titleButtonsReserve: this.titleButtonsReserve(),
 				palette: this.accentPalette,
+				themePalette: this.themePalette,
 				systemFontScale: this.window.systemFontScale,
 				wide: this.settingsWide(),
 				page: this.settingsPage,
