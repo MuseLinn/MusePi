@@ -5353,6 +5353,9 @@ export class DaemonServer {
 			case "themes.import": {
 				return this.#services.get<UiThemeService>("ui-themes").importTheme(params ?? {});
 			}
+			case "themes.importBundle": {
+				return this.#services.get<UiThemeService>("ui-themes").importBundle(params ?? {});
+			}
 			case "themes.remove": {
 				return this.#services.get<UiThemeService>("ui-themes").removeTheme(params ?? {});
 			}

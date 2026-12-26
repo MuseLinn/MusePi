@@ -8,12 +8,13 @@
  *
  * Surfaces:
  * - `"home"`: radial `--theme-home-glow` halo + `home` wallpaper with a vertical
- *   fade mask into `--bg`.
+ *   fade mask into `--bg`, plus optional event-driven (zero-rAF) interaction
+ *   effects declared via `wallpapers.home.interaction`.
  * - `"chat"`: full-pane `chat` wallpaper + reading-column-anchored `chatColumn`
  *   layer + readability veil driven by `--theme-wallpaper-veil` (`55%` in
  *   Strong Contrast).
  */
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { useActiveThemeWallpapers } from "../../lib/theme";
 
 export interface ThemeWallpaperLayerProps {
@@ -22,9 +23,38 @@ export interface ThemeWallpaperLayerProps {
 	onPluginHomeLoadedChange?: (loaded: boolean) => void;
 }
 
+const ASCII_SPARK_GLYPHS = ["·", "⊹", "✦", "✧", "+", "∘", "░"] as const;
+const RIPPLE_GLYPHS = ["·", "∘", "○", "✧"] as const;
+const INTERACTION_IGNORE_SELECTOR =
+	'button, a, input, textarea, select, [contenteditable="true"], .gui-composer-shell, .gui-welcome-dock, [role="button"]';
+const SPARK_GRID_PX = 16;
+const SPARK_MIN_INTERVAL_MS = 48;
+const SPARK_MIN_MOVE_PX = 18;
+const MAX_SPARKS = 14;
+const SPARK_TTL_MS = 680;
+const MAX_RIPPLES = 4;
+const RIPPLE_TTL_MS = 740;
+
+interface WallpaperParticle {
+	id: number;
+	x: number;
+	y: number;
+	glyph: string;
+}
+
+function isMotionAllowed(): boolean {
+	if (typeof document === "undefined" || typeof window === "undefined") return false;
+	if (document.documentElement.classList.contains("gui-motion-off")) return false;
+	return !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
 export function ThemeWallpaperLayer({ surface, onPluginHomeLoadedChange }: ThemeWallpaperLayerProps): ReactNode {
 	const state = useActiveThemeWallpapers();
 	const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(() => new Set());
+	const [sparks, setSparks] = useState<readonly WallpaperParticle[]>([]);
+	const [ripples, setRipples] = useState<readonly WallpaperParticle[]>([]);
+	const containerRef = useRef<HTMLDivElement | null>(null);
+	const nextIdRef = useRef(0);
 
 	const markFailed = (url: string): void => {
 		setFailedUrls(prev => {
@@ -39,16 +69,152 @@ export function ThemeWallpaperLayer({ surface, onPluginHomeLoadedChange }: Theme
 	const chatLayer = state.chat && !failedUrls.has(state.chat.dataUrl) ? state.chat : undefined;
 	const columnLayer = state.chatColumn && !failedUrls.has(state.chatColumn.dataUrl) ? state.chatColumn : undefined;
 
+	const rawInteraction = surface === "home" ? homeLayer?.interaction : undefined;
+	const parallaxPx =
+		typeof rawInteraction?.parallax === "number" &&
+		Number.isFinite(rawInteraction.parallax) &&
+		rawInteraction.parallax > 0
+			? Math.min(24, rawInteraction.parallax)
+			: 0;
+	const spotlight = rawInteraction?.spotlight === true;
+	const asciiField = rawInteraction?.asciiField === true;
+	const rippleOnClick = rawInteraction?.rippleOnClick === true;
+	const hasInteraction = surface === "home" && (parallaxPx > 0 || spotlight || asciiField || rippleOnClick);
+
 	useEffect(() => {
 		if (surface !== "home" || !onPluginHomeLoadedChange) return;
 		onPluginHomeLoadedChange(Boolean(homeLayer));
 	}, [surface, homeLayer, onPluginHomeLoadedChange]);
 
+	useEffect(() => {
+		const el = containerRef.current;
+		const host = el?.parentElement;
+		if (!hasInteraction || !el || !host || !isMotionAllowed()) {
+			if (el) {
+				el.style.removeProperty("--wp-px");
+				el.style.removeProperty("--wp-py");
+				el.style.removeProperty("--wp-mx");
+				el.style.removeProperty("--wp-my");
+				delete el.dataset.wpHover;
+			}
+			setSparks(prev => (prev.length === 0 ? prev : []));
+			setRipples(prev => (prev.length === 0 ? prev : []));
+			return;
+		}
+
+		const timers = new Set<number>();
+		let lastSparkAt = 0;
+		let lastSparkX = Number.NEGATIVE_INFINITY;
+		let lastSparkY = Number.NEGATIVE_INFINITY;
+
+		const schedulePrune = (delayMs: number, fn: () => void): void => {
+			const timer = window.setTimeout(() => {
+				timers.delete(timer);
+				fn();
+			}, delayMs);
+			timers.add(timer);
+		};
+
+		const resetPointer = (): void => {
+			if (parallaxPx > 0) {
+				el.style.setProperty("--wp-px", "0");
+				el.style.setProperty("--wp-py", "0");
+			}
+			delete el.dataset.wpHover;
+		};
+
+		const onPointerMove = (event: PointerEvent): void => {
+			if (!isMotionAllowed()) {
+				resetPointer();
+				setSparks(prev => (prev.length === 0 ? prev : []));
+				return;
+			}
+			const rect = host.getBoundingClientRect();
+			const localX = event.clientX - rect.left;
+			const localY = event.clientY - rect.top;
+
+			if (parallaxPx > 0 && rect.width > 0 && rect.height > 0) {
+				const nx = Math.max(-1, Math.min(1, (localX / rect.width) * 2 - 1));
+				const ny = Math.max(-1, Math.min(1, (localY / rect.height) * 2 - 1));
+				el.style.setProperty("--wp-px", nx.toFixed(4));
+				el.style.setProperty("--wp-py", ny.toFixed(4));
+			}
+
+			if (spotlight) {
+				el.style.setProperty("--wp-mx", `${Math.round(localX)}px`);
+				el.style.setProperty("--wp-my", `${Math.round(localY)}px`);
+				el.dataset.wpHover = "1";
+			}
+
+			if (asciiField) {
+				const now = Date.now();
+				if (
+					now - lastSparkAt >= SPARK_MIN_INTERVAL_MS &&
+					Math.hypot(localX - lastSparkX, localY - lastSparkY) >= SPARK_MIN_MOVE_PX
+				) {
+					lastSparkAt = now;
+					lastSparkX = localX;
+					lastSparkY = localY;
+					const id = ++nextIdRef.current;
+					const x = Math.round(localX / SPARK_GRID_PX) * SPARK_GRID_PX;
+					const y = Math.round(localY / SPARK_GRID_PX) * SPARK_GRID_PX;
+					const glyph = ASCII_SPARK_GLYPHS[id % ASCII_SPARK_GLYPHS.length]!;
+					setSparks(prev => [...prev.slice(-(MAX_SPARKS - 1)), { id, x, y, glyph }]);
+					schedulePrune(SPARK_TTL_MS, () => {
+						setSparks(prev => prev.filter(item => item.id !== id));
+					});
+				}
+			}
+		};
+
+		const onPointerLeave = (): void => {
+			resetPointer();
+		};
+
+		const onPointerDown = (event: PointerEvent): void => {
+			if (!rippleOnClick || !isMotionAllowed()) return;
+			const target = event.target;
+			if (target instanceof Element && target.closest(INTERACTION_IGNORE_SELECTOR)) return;
+			const rect = host.getBoundingClientRect();
+			const id = ++nextIdRef.current;
+			const x = Math.round(event.clientX - rect.left);
+			const y = Math.round(event.clientY - rect.top);
+			const glyph = RIPPLE_GLYPHS[id % RIPPLE_GLYPHS.length]!;
+			setRipples(prev => [...prev.slice(-(MAX_RIPPLES - 1)), { id, x, y, glyph }]);
+			schedulePrune(RIPPLE_TTL_MS, () => {
+				setRipples(prev => prev.filter(item => item.id !== id));
+			});
+		};
+
+		host.addEventListener("pointermove", onPointerMove, { passive: true });
+		host.addEventListener("pointerleave", onPointerLeave, { passive: true });
+		host.addEventListener("pointerdown", onPointerDown, { passive: true });
+
+		return () => {
+			host.removeEventListener("pointermove", onPointerMove);
+			host.removeEventListener("pointerleave", onPointerLeave);
+			host.removeEventListener("pointerdown", onPointerDown);
+			for (const timer of timers) window.clearTimeout(timer);
+			timers.clear();
+			el.style.removeProperty("--wp-px");
+			el.style.removeProperty("--wp-py");
+			el.style.removeProperty("--wp-mx");
+			el.style.removeProperty("--wp-my");
+			delete el.dataset.wpHover;
+			setSparks(prev => (prev.length === 0 ? prev : []));
+			setRipples(prev => (prev.length === 0 ? prev : []));
+		};
+	}, [hasInteraction, parallaxPx, spotlight, asciiField, rippleOnClick]);
+
 	if (surface === "home") {
+		const rootStyle = parallaxPx > 0 ? ({ "--wp-parallax": `${parallaxPx}px` } as CSSProperties) : undefined;
 		return (
 			<div
+				ref={containerRef}
 				className="gui-theme-wallpaper gui-theme-wallpaper--home"
 				data-wallpaper-surface="home"
+				data-wp-parallax={parallaxPx > 0 ? "1" : undefined}
+				style={rootStyle}
 				aria-hidden="true"
 			>
 				<div className="gui-theme-home-glow" />
@@ -64,6 +230,27 @@ export function ThemeWallpaperLayer({ surface, onPluginHomeLoadedChange }: Theme
 						onError={() => markFailed(homeLayer.dataUrl)}
 					/>
 				) : null}
+				{spotlight ? <div className="gui-theme-wallpaper-spotlight" /> : null}
+				{sparks.map(spark => (
+					<span
+						key={spark.id}
+						className="gui-theme-wallpaper-spark"
+						style={{ left: `${spark.x}px`, top: `${spark.y}px` }}
+						onAnimationEnd={() => setSparks(prev => prev.filter(item => item.id !== spark.id))}
+					>
+						{spark.glyph}
+					</span>
+				))}
+				{ripples.map(ripple => (
+					<span
+						key={ripple.id}
+						className="gui-theme-wallpaper-ripple"
+						style={{ left: `${ripple.x}px`, top: `${ripple.y}px` }}
+						onAnimationEnd={() => setRipples(prev => prev.filter(item => item.id !== ripple.id))}
+					>
+						{ripple.glyph}
+					</span>
+				))}
 			</div>
 		);
 	}

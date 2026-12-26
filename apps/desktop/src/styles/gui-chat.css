@@ -13898,20 +13898,31 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	color: var(--code-fg-inline, var(--accent));
 }
 
-.gui-motion-off .gui-theme-home-glow,
-.gui-motion-off .gui-theme-wallpaper-veil,
-.gui-motion-off .gui-theme-wallpaper-img--chat,
-.gui-motion-off .gui-theme-wallpaper-column {
-	transition: none;
+.gui-theme-wallpaper--home[data-wp-parallax="1"] .gui-theme-wallpaper-img--home {
+	transform: translate3d(calc(var(--wp-px,0)*var(--wp-parallax)),calc(var(--wp-py,0)*var(--wp-parallax)),0) scale(1.03);
+	transition: transform .24s ease-out;
 }
-
+.gui-theme-wallpaper-spotlight {
+	position: absolute; inset: 0; opacity: 0; transition: opacity .22s ease;
+	background: radial-gradient(280px circle at var(--wp-mx,50%) var(--wp-my,42%),var(--theme-home-glow,transparent),transparent 72%);
+}
+.gui-theme-wallpaper--home[data-wp-hover="1"] .gui-theme-wallpaper-spotlight { opacity: 1; }
+:is(.gui-theme-wallpaper-spark,.gui-theme-wallpaper-ripple) {
+	position: absolute; pointer-events: none; transform: translate(-50%,-50%);
+	font: 500 12px/1 var(--font-mono,monospace); color: var(--fg-muted,var(--fg));
+}
+.gui-theme-wallpaper-spark { animation: wp-spark .68s ease-out forwards; }
+.gui-theme-wallpaper-ripple {
+	border: 1px solid color-mix(in oklab,var(--fg) 18%,transparent); border-radius: var(--radius-full);
+	animation: wp-ripple .74s ease-out forwards;
+}
+@keyframes wp-spark { to { opacity: 0; transform: translate(-50%,calc(-50% - 10px)) scale(1.1); } }
+@keyframes wp-ripple { to { opacity: 0; transform: translate(-50%,-50%) scale(2.8); } }
+.gui-motion-off :is(.gui-theme-home-glow,.gui-theme-wallpaper-veil,.gui-theme-wallpaper-img,.gui-theme-wallpaper-column,.gui-theme-wallpaper-spotlight) { transition: none; }
+.gui-motion-off :is(.gui-theme-wallpaper-spark,.gui-theme-wallpaper-ripple) { display: none; }
 @media (prefers-reduced-motion: reduce) {
-	.gui-theme-home-glow,
-	.gui-theme-wallpaper-veil,
-	.gui-theme-wallpaper-img--chat,
-	.gui-theme-wallpaper-column {
-		transition: none;
-	}
+	:is(.gui-theme-home-glow,.gui-theme-wallpaper-veil,.gui-theme-wallpaper-img,.gui-theme-wallpaper-column,.gui-theme-wallpaper-spotlight) { transition: none; }
+	:is(.gui-theme-wallpaper-spark,.gui-theme-wallpaper-ripple) { display: none; }
 }
 
 /* ── Duplicate Bot Dialog (docs/gui/dialogs.md tall-form contract) ──────── */

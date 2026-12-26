@@ -467,6 +467,23 @@ function setUiThemeId(next: ActiveUiThemeId, spec: VersionedKey, store: (v: Acti
 	}, "ui-theme");
 }
 
+/** Apply a paired Light/Dark plugin theme in one transition. */
+export function applyPairedPluginTheme(lightId: string, darkId: string, labelKey: string): void {
+	withColorTransition(() => {
+		if (unifiedMode) {
+			unifiedThemeId = `pair:${labelKey}`;
+			writeVersioned(UNIFIED_THEME_KEY, unifiedThemeId);
+		} else {
+			lightThemeId = lightId;
+			darkThemeId = darkId;
+			writeVersioned(LIGHT_THEME_STORAGE_KEY, lightId);
+			writeVersioned(DARK_THEME_STORAGE_KEY, darkId);
+		}
+		applyUiTheme();
+		emitUiTheme();
+	}, "ui-theme");
+}
+
 /** Reader + writer for the theme axis: separate light/dark picks, plus the
  *  unified mode (one theme across both schemes) and its pick. */
 export function useUiThemePreferences(): {
@@ -508,8 +525,27 @@ export function useUiThemePreferences(): {
 		unifiedThemeId: unifiedId,
 		setUnifiedMode: next => {
 			withColorTransition(() => {
+				const wasUnified = unifiedMode;
 				unifiedMode = next;
 				writeVersioned(UNIFIED_MODE_KEY, next ? "1" : "0");
+				if (!wasUnified && next) {
+					const currentId = resolved === "light" ? lightThemeId : darkThemeId;
+					if (isDynamicThemeId(currentId)) {
+						const active = findPluginThemeById(currentId, resolved);
+						if (active) {
+							const key = active.label.toLowerCase();
+							const hasLight = pluginThemes.some(t => t.mode === "light" && t.label.toLowerCase() === key);
+							const hasDark = pluginThemes.some(t => t.mode === "dark" && t.label.toLowerCase() === key);
+							if (hasLight && hasDark) {
+								unifiedThemeId = `pair:${key}`;
+								writeVersioned(UNIFIED_THEME_KEY, unifiedThemeId);
+							}
+						}
+					} else if (BUILTIN_UNIFIED_IDS.has(currentId)) {
+						unifiedThemeId = currentId;
+						writeVersioned(UNIFIED_THEME_KEY, unifiedThemeId);
+					}
+				}
 				applyUiTheme();
 				emitUiTheme();
 			}, "ui-theme");

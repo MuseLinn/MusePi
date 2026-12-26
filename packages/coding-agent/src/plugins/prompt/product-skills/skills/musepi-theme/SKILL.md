@@ -89,7 +89,18 @@ Documents support JSONC (`//` line comments, `/* */` block comments, trailing co
 
   // Optional relative POSIX asset paths contained inside the theme/plugin root
   "wallpapers": {
-    "home": { "src": "assets/home.svg", "rendering": "auto", "opacity": 0.9 },
+    "home": {
+      "src": "assets/home.svg",
+      "rendering": "auto",
+      "opacity": 0.9,
+      // Optional event-driven (zero-rAF) interaction effects on the Home surface
+      "interaction": {
+        "parallax": 10,
+        "spotlight": true,
+        "asciiField": true,
+        "rippleOnClick": true
+      }
+    },
     "chat": { "src": "assets/chat.webp", "rendering": "auto", "opacity": 0.25 },
     "chatColumn": { "src": "assets/column.svg", "rendering": "auto", "opacity": 0.85 }
   }
@@ -111,7 +122,7 @@ Native MusePi keys win whenever both are provided. When omitted, Antigravity/Pri
 
 ### Reserved Built-in IDs & Labels (Rejected by Loader)
 
-- **Reserved IDs**: `default`, `warm`, `cool`, `midnight`, `graphite`, `anthro`, `openchamber`, `catppuccin`, `nord`, `tokyonight`, `aura`, `ayu`, `dracula`, `gruvbox`, `kanagawa`, `monokai`, `solarized`, `vesper`, `plugin`.
+- **Reserved IDs**: `default`, `default-animated`, `warm`, `cool`, `midnight`, `graphite`, `anthro`, `openchamber`, `catppuccin`, `nord`, `tokyonight`, `aura`, `ayu`, `dracula`, `gruvbox`, `kanagawa`, `monokai`, `solarized`, `vesper`, `plugin`.
 - **Reserved Labels** (case-insensitive): `Default`, `Default Dark`, `Default Light`, `Legacy Dark`, `Legacy Light`, `Warm`, `Cool`, `Midnight`, `Graphite`, `Anthropic`, `OpenChamber`, `Catppuccin`, `Everforest`, `Gruvbox Material`, `Nord`, `Tokyo Night`, `Aura`, `Ayu`, `Dracula`, `Gruvbox`, `Kanagawa`, `Monokai`, `One Dark Pro`, `One Light`, `Solarized`, `Solarized Dark`, `Solarized Light`, `Vesper`, `默认`, `暖阳`, `冷灰`, `午夜蓝`, `石墨`, `神奈川`.
 
 ---
@@ -129,6 +140,7 @@ Native MusePi keys win whenever both are provided. When omitted, Antigravity/Pri
 | Asset `src` path | Relative POSIX path only — no leading `/`, no `\`, no `://`, no drive letters (`C:`), no `.` or `..` segments; `realpath` must remain inside bundle root |
 | Extra seed CSS values | Rejects `url()`, `@import`, `expression()`, `image-set()`, `javascript:`, `vbscript:`, `data:`, `;`, `{`, `}` |
 | Wallpaper `opacity` | Finite number in `(0, 1]` (defaults to `1`); `rendering`: `"auto"` (default) or `"pixelated"` |
+| `wallpapers.home.interaction` | Optional object: `parallax` (finite number clamped to `[0, 24]`, omitted when `<= 0`), `spotlight` / `asciiField` / `rippleOnClick` (strict `true` only); event-driven (zero-rAF), Home-only, honors `prefers-reduced-motion` and `.gui-motion-off` |
 
 ### SVG Sanitizer Contract (`sanitizeWallpaperSvg`)
 
@@ -174,9 +186,10 @@ Every wallpaper renders strictly inside `<img src="data:..." />` (never `dangero
 
 ### Import & Remove
 
-- **GUI Import**: **设置 → 外观 → 导入 JSONC** (**Settings → Appearance → Import JSONC**). This invokes RPC `themes.import` (`{ filename, content, overwrite: true }`), validates the document, and saves canonical JSON to `<agentDir>/themes/gui/<id>.json`.
-  - Note: `themes.import` saves standalone JSONC files without copying external wallpaper assets. Packs with wallpapers should be installed into `<agentDir>/themes/gui/<bundle>/` or `<pluginsDir>/<plugin-id>/`.
-- **Remove User Theme**: Click delete in **Settings → Appearance**, or call RPC `themes.remove` (`{ id: "user:<rawId>" }`).
+- **GUI Import**: **设置 → 外观 → 导入主题 / 包** (**Settings → Appearance → Import theme / ZIP**).
+  - **`.zip` theme bundle** (`<= 16 MiB` zip / `<= 32 MiB` uncompressed / `<= 128` entries): invokes RPC `themes.importBundle` (`{ filename, zipBase64, overwrite: true }`), strips an optional single common root directory prefix (e.g. GitHub archive folders), sanitizes `assets/*.svg` and verifies raster magic bytes (`png`/`jpg`/`webp`), and installs atomically into `<agentDir>/themes/gui/<bundleId>/`. Matching `label` (case-insensitive) Light + Dark files automatically pair into one row with auto-follow switching.
+  - **Standalone `.json`/`.jsonc`**: invokes RPC `themes.import` (`{ filename, content, overwrite: true }`), validates the document, and saves canonical JSON to `<agentDir>/themes/gui/<id>.json`. Returns a `warning` if `wallpapers` are declared, since local assets require `.zip` bundle import.
+- **Remove User Theme**: Click delete in **Settings → Appearance**, or call RPC `themes.remove` (`{ id?: "user:<rawId>", ids?: string[], bundleId?: string }`). Removing all theme files inside a user bundle directory removes the bundle directory automatically.
 - **Live Preview**: Saving changes under `<agentDir>/themes/gui/` or `<pluginsDir>/` triggers daemon `themes.changed` HMR reload automatically — open **Settings → Appearance** to preview and select without restarting the daemon.
 
 ### Cross-Platform MusePi + Antigravity Theme Pack

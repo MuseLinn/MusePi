@@ -75,10 +75,18 @@ export const SYNTAX_TOKEN_ROLES: readonly SyntaxTokenRole[] = [
 export type WallpaperSurfaceName = "home" | "chat" | "chatColumn";
 export type WallpaperRendering = "auto" | "pixelated";
 
+export interface ThemeWallpaperInteraction {
+	parallax?: number;
+	spotlight?: boolean;
+	asciiField?: boolean;
+	rippleOnClick?: boolean;
+}
+
 export interface ThemeWallpaperSpec {
 	src: string;
 	rendering?: WallpaperRendering;
 	opacity?: number;
+	interaction?: ThemeWallpaperInteraction;
 }
 
 export interface ResolvedWallpaperSurface {
@@ -86,6 +94,7 @@ export interface ResolvedWallpaperSurface {
 	rendering: WallpaperRendering;
 	opacity: number;
 	kind: "svg" | "raster";
+	interaction?: ThemeWallpaperInteraction;
 }
 
 export interface ResolvedThemeWallpapers {
@@ -128,6 +137,7 @@ export interface ThemeLoadError {
 /** Built-in theme ids reserved from plugin collisions. */
 export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
 	"default",
+	"default-animated",
 	"warm",
 	"cool",
 	"midnight",
@@ -365,7 +375,7 @@ export function normalizeSyntaxTokens(raw: unknown): ThemeSyntaxTokens | undefin
 	return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** Parse a raw wallpaper surface spec (`src`, `rendering`, `opacity`). */
+/** Parse a raw wallpaper surface spec (`src`, `rendering`, `opacity`, `interaction`). */
 export function parseWallpaperSpec(raw: unknown): ThemeWallpaperSpec | null {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
 	const input = raw as Record<string, unknown>;
@@ -377,7 +387,20 @@ export function parseWallpaperSpec(raw: unknown): ThemeWallpaperSpec | null {
 	if (typeof input.opacity === "number" && Number.isFinite(input.opacity) && input.opacity > 0 && input.opacity <= 1) {
 		opacity = input.opacity;
 	}
-	return { src, rendering, opacity };
+	const spec: ThemeWallpaperSpec = { src, rendering, opacity };
+	const rawInteraction = input.interaction;
+	if (typeof rawInteraction === "object" && rawInteraction !== null && !Array.isArray(rawInteraction)) {
+		const fields = rawInteraction as Record<string, unknown>;
+		const interaction: ThemeWallpaperInteraction = {};
+		if (typeof fields.parallax === "number" && Number.isFinite(fields.parallax) && fields.parallax > 0) {
+			interaction.parallax = Math.min(24, fields.parallax);
+		}
+		if (fields.spotlight === true) interaction.spotlight = true;
+		if (fields.asciiField === true) interaction.asciiField = true;
+		if (fields.rippleOnClick === true) interaction.rippleOnClick = true;
+		if (Object.keys(interaction).length > 0) spec.interaction = interaction;
+	}
+	return spec;
 }
 
 /** Parse theme mode: `"light"` (case-insensitive) or `"dark"` (default). */

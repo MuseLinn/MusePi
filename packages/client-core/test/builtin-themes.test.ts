@@ -38,20 +38,52 @@ describe("official default themes", () => {
 		}
 	});
 
-	test("default-animated provides both homeWallpaper and edge-framed chatWallpaper in light and dark", () => {
+	test("default-animated provides ASCII/pixel homeWallpaper with interaction and outer-margin-only chatWallpaper in light and dark", () => {
 		for (const mode of ["light", "dark"] as const) {
 			const profile = getBuiltinThemeProfile("default-animated", mode);
 			expect(profile.homeWallpaper?.kind).toBe("svg");
 			expect(profile.chatWallpaper?.kind).toBe("svg");
+			expect(profile.homeWallpaper?.interaction).toEqual({
+				parallax: 10,
+				spotlight: true,
+				asciiField: true,
+				rippleOnClick: true,
+			});
+
+			const homeSvg = decodeSvgDataUrl(profile.homeWallpaper!.dataUrl);
+			expect(homeSvg).toContain('shape-rendering="crispEdges"');
+			expect(homeSvg).toContain("ui-monospace");
+			expect(homeSvg).toContain("steps(");
+			expect(homeSvg).toContain("@media (prefers-reduced-motion: reduce)");
+			// Ensure <style> contains zero url(...) while <defs> gradients/patterns remain allowed in attributes.
+			const styleMatch = homeSvg.match(/<style>([\s\S]*?)<\/style>/);
+			expect(styleMatch).toBeTruthy();
+			expect(styleMatch![1]).not.toMatch(/url\s*\(/i);
+
 			const chatSvg = decodeSvgDataUrl(profile.chatWallpaper!.dataUrl);
-			// Verify every x coordinate on path/circle elements sits outside the center reading column (180..1420).
-			for (const m of chatSvg.matchAll(/cx="([\d.]+)"/g)) {
+			expect(chatSvg).toContain('shape-rendering="crispEdges"');
+			expect(chatSvg).toContain("ui-monospace");
+			expect(chatSvg).toContain("steps(2");
+			expect(chatSvg).toContain("@media (prefers-reduced-motion: reduce)");
+			const chatNoDefs = chatSvg.replace(/<defs>[\s\S]*?<\/defs>/g, "");
+			// Verify every positional x coordinate sits strictly in the outer margins (x < 175 or x > 1425).
+			for (const m of chatNoDefs.matchAll(/cx="([\d.]+)"/g)) {
 				const cx = Number(m[1]);
-				expect(cx < 180 || cx > 1420, `${mode} chat cx=${cx} intrudes on center column`).toBe(true);
+				expect(cx < 175 || cx > 1425, `${mode} chat cx=${cx} intrudes on center column`).toBe(true);
 			}
-			for (const m of chatSvg.matchAll(/[MLCQ]\s*([\d.-]+)\s+[\d.-]+/g)) {
+			for (const m of chatNoDefs.matchAll(/\bx="([\d.-]+)"(?:\s+[^>]*?\bwidth="([\d.-]+)")?/g)) {
 				const x = Number(m[1]);
-				expect(x < 180 || x > 1420, `${mode} chat path x=${x} intrudes on center column`).toBe(true);
+				const w = m[2] ? Number(m[2]) : 0;
+				expect(x < 175 || x > 1425, `${mode} chat x=${x} intrudes on center column`).toBe(true);
+				if (w > 0) {
+					expect(x + w < 175 || x > 1425, `${mode} chat rect x=${x}..${x + w} intrudes on center column`).toBe(
+						true,
+					);
+				}
+			}
+			for (const m of chatNoDefs.matchAll(/[MLCQ]\s*([\d.-]+)\s+[\d.-]+/g)) {
+				const x = Number(m[1]);
+				expect(x < 175 || x > 1425, `${mode} chat path x=${x} intrudes on center column`).toBe(true);
 			}
 		}
 	});

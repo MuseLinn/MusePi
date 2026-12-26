@@ -337,6 +337,7 @@ export {
 	type ActiveThemeWallpapersState,
 	type ActiveUiThemeId,
 	accentInkContrast,
+	applyPairedPluginTheme,
 	DARK_THEME_PRESETS,
 	getPluginThemeErrors,
 	getPluginThemes,

@@ -1,4 +1,5 @@
 import {
+	applyPairedPluginTheme,
 	buildExportableThemeJson,
 	countThemeWallpapers,
 	DARK_THEME_PRESETS,
@@ -206,6 +207,75 @@ export function normalizeDesktopFontScale(value: number): DesktopFontScaleStop {
 	if (value <= 15) return 15;
 	if (value <= 17) return 17;
 	return 19;
+}
+
+const MAX_THEME_BUNDLE_BYTES = 16 * 1024 * 1024;
+
+export interface ThemePluginGroup {
+	key: string;
+	label: string;
+	labelKey: string;
+	source: "plugin" | "user";
+	pluginId: string;
+	pluginName: string;
+	light?: ResolvedPluginTheme;
+	dark?: ResolvedPluginTheme;
+}
+
+export function groupPluginThemes(themes: readonly ResolvedPluginTheme[]): ThemePluginGroup[] {
+	const groups = new Map<string, ThemePluginGroup>();
+	for (const item of themes) {
+		const labelKey = item.label.toLowerCase();
+		const key = `${item.source}::${item.pluginId}::${labelKey}`;
+		let group = groups.get(key);
+		if (!group) {
+			group = {
+				key,
+				label: item.label,
+				labelKey,
+				source: item.source,
+				pluginId: item.pluginId,
+				pluginName: item.pluginName,
+			};
+			groups.set(key, group);
+		}
+		if (item.mode === "light") group.light = item;
+		else group.dark = item;
+	}
+	return [...groups.values()];
+}
+
+export function themeGroupHasInteraction(group: ThemePluginGroup): boolean {
+	for (const variant of [group.light, group.dark]) {
+		const wp = variant?.wallpapers;
+		if (wp?.home?.interaction || wp?.chat?.interaction || wp?.chatColumn?.interaction) return true;
+	}
+	return false;
+}
+
+export function isThemeGroupActive(
+	group: ThemePluginGroup,
+	state: { unifiedMode: boolean; unifiedThemeId: string; lightThemeId: string; darkThemeId: string },
+): boolean {
+	if (group.light && group.dark) {
+		return (
+			(state.unifiedMode && state.unifiedThemeId === `pair:${group.labelKey}`) ||
+			(!state.unifiedMode && state.lightThemeId === group.light.id && state.darkThemeId === group.dark.id)
+		);
+	}
+	if (group.light) return !state.unifiedMode && state.lightThemeId === group.light.id;
+	if (group.dark) return !state.unifiedMode && state.darkThemeId === group.dark.id;
+	return false;
+}
+
+export function arrayBufferToBase64(buffer: ArrayBuffer): string {
+	const bytes = new Uint8Array(buffer);
+	const chunkSize = 0x8000;
+	let binary = "";
+	for (let i = 0; i < bytes.length; i += chunkSize) {
+		binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+	}
+	return btoa(binary);
 }
 
 /** Build the 5-stop segmented labels in the active locale without editing shared locale barrels. */
@@ -436,8 +506,47 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 		if (!file || !rpc) return;
 		setThemeBusy(true);
 		try {
+			if (file.name.toLowerCase().endsWith(".zip")) {
+				if (file.size > MAX_THEME_BUNDLE_BYTES) {
+					pushActionToast({ kind: "error", message: "ZIP bundle exceeds 16 MiB limit" });
+					return;
+				}
+				const zipBase64 = arrayBufferToBase64(await file.arrayBuffer());
+				const res = await rpc.request<{
+					ok?: boolean;
+					bundleId?: string;
+					themes?: ResolvedPluginTheme[];
+					warnings?: string[];
+					error?: string;
+				}>("themes.importBundle", {
+					filename: file.name,
+					zipBase64,
+					overwrite: true,
+				});
+				if (!res?.ok) {
+					pushActionToast({
+						kind: "error",
+						message: res?.error ?? "Import failed",
+						details: res?.warnings?.length ? res.warnings.join("\n") : undefined,
+					});
+					return;
+				}
+				const count = Array.isArray(res.themes) ? res.themes.length : 0;
+				pushActionToast({
+					kind: "success",
+					message: `${t("settings.themeBundleImported")} (${count})`,
+					details: res.warnings?.length ? res.warnings.join("\n") : undefined,
+				});
+				await refreshPluginThemes();
+				return;
+			}
 			const content = await file.text();
-			const res = await rpc.request<{ ok?: boolean; theme?: ResolvedPluginTheme; error?: string }>("themes.import", {
+			const res = await rpc.request<{
+				ok?: boolean;
+				theme?: ResolvedPluginTheme;
+				warning?: string;
+				error?: string;
+			}>("themes.import", {
 				filename: file.name,
 				content,
 				overwrite: true,
@@ -452,6 +561,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			pushActionToast({
 				kind: "success",
 				message: `${t("settings.themePluginImported")}: ${res.theme?.label ?? file.name}`,
+				details: res.warning,
 			});
 			await refreshPluginThemes();
 		} catch (err) {
@@ -464,11 +574,11 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 			if (importFileRef.current) importFileRef.current.value = "";
 		}
 	};
-	const handleRemoveUserTheme = async (id: string): Promise<void> => {
-		if (!rpc) return;
+	const handleRemoveUserTheme = async (ids: string[]): Promise<void> => {
+		if (!rpc || ids.length === 0) return;
 		setThemeBusy(true);
 		try {
-			const res = await rpc.request<{ ok?: boolean; error?: string }>("themes.remove", { id });
+			const res = await rpc.request<{ ok?: boolean; error?: string }>("themes.remove", { ids });
 			if (!res?.ok) {
 				pushActionToast({ kind: "error", message: res?.error ?? "Remove failed" });
 				return;
@@ -1019,7 +1129,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 								<input
 									ref={importFileRef}
 									type="file"
-									accept=".json,.jsonc"
+									accept=".zip,.json,.jsonc"
 									className="hidden"
 									onChange={e => void handleImportThemeFile(e.target.files?.[0])}
 								/>
@@ -1063,36 +1173,85 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 							</button>
 						) : (
 							<div className="gui-theme-plugin-list">
-								{themeCatalog.pluginThemes.map(item => {
-									const wpCount = countThemeWallpapers(item.wallpapers);
+								{groupPluginThemes(themeCatalog.pluginThemes).map(group => {
+									const paired = Boolean(group.light && group.dark);
+									const primary = group.light ?? group.dark!;
+									const wpCount = Math.max(
+										countThemeWallpapers(group.light?.wallpapers),
+										countThemeWallpapers(group.dark?.wallpapers),
+									);
+									const interactive = themeGroupHasInteraction(group);
+									const active = isThemeGroupActive(group, {
+										unifiedMode,
+										unifiedThemeId,
+										lightThemeId,
+										darkThemeId,
+									});
+									const removeIds = [group.light?.id, group.dark?.id].filter((id): id is string =>
+										Boolean(id),
+									);
+									const handleApplyGroup = (): void => {
+										if (group.light && group.dark) {
+											applyPairedPluginTheme(group.light.id, group.dark.id, group.labelKey);
+											return;
+										}
+										if (unifiedMode) setUnifiedMode(false);
+										if (group.light) setLightTheme(group.light.id);
+										else if (group.dark) setDarkTheme(group.dark.id);
+									};
 									return (
-										<div className="gui-theme-plugin-row" key={item.id}>
-											<span className="gui-theme-card-swatches gui-theme-card-swatches--compact">
-												<span style={{ background: item.swatches.bg }} />
-												<span style={{ background: item.swatches.card }} />
-												<span style={{ background: item.swatches.accent }} />
-												<span style={{ background: item.swatches.fg }} />
-											</span>
+										<div
+											className={`gui-theme-plugin-row${active ? " gui-theme-plugin-row--active" : ""}`}
+											key={group.key}
+										>
+											{paired && group.light && group.dark ? (
+												<span className="gui-theme-card-swatches gui-theme-card-swatches--compact gui-theme-card-swatches--pair">
+													<span style={{ background: group.light.swatches.bg }} />
+													<span style={{ background: group.light.swatches.accent }} />
+													<span style={{ background: group.dark.swatches.bg }} />
+													<span style={{ background: group.dark.swatches.accent }} />
+												</span>
+											) : (
+												<span className="gui-theme-card-swatches gui-theme-card-swatches--compact">
+													<span style={{ background: primary.swatches.bg }} />
+													<span style={{ background: primary.swatches.card }} />
+													<span style={{ background: primary.swatches.accent }} />
+													<span style={{ background: primary.swatches.fg }} />
+												</span>
+											)}
 											<div className="gui-theme-plugin-meta">
-												<div className="gui-theme-plugin-name">{item.label}</div>
+												<div className="gui-theme-plugin-name">{group.label}</div>
 												<div className="gui-theme-plugin-sub">
-													{item.source === "user" ? t("settings.themeSourceUser") : item.pluginName}
+													{group.source === "user" ? t("settings.themeSourceUser") : group.pluginName}
 													{" · "}
-													{item.mode === "light"
-														? t("settings.themeModeLightBadge")
-														: t("settings.themeModeDarkBadge")}
+													{paired
+														? t("settings.themeModePairedBadge")
+														: primary.mode === "light"
+															? t("settings.themeModeLightBadge")
+															: t("settings.themeModeDarkBadge")}
 													{wpCount > 0 ? ` · ${t("settings.themeHasWallpaper")} (${wpCount})` : ""}
+													{interactive ? ` · ${t("settings.themeHasInteraction")}` : ""}
 												</div>
 											</div>
-											{item.source === "user" && (
+											<div className="gui-theme-plugin-row-actions">
 												<Button
 													size="sm"
-													disabled={!rpc || themeBusy}
-													onClick={() => void handleRemoveUserTheme(item.id)}
+													variant={active ? "secondary" : "primary"}
+													disabled={active || themeBusy}
+													onClick={handleApplyGroup}
 												>
-													{t("settings.themePluginRemove")}
+													{active ? t("settings.themePluginApplied") : t("settings.themePluginApply")}
 												</Button>
-											)}
+												{group.source === "user" && (
+													<Button
+														size="sm"
+														disabled={!rpc || themeBusy}
+														onClick={() => void handleRemoveUserTheme(removeIds)}
+													>
+														{t("settings.themePluginRemove")}
+													</Button>
+												)}
+											</div>
 										</div>
 									);
 								})}

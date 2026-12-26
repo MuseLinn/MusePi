@@ -18061,6 +18061,19 @@ body.gui-window-resizing .gui-browser-control-line {
 	border-color: var(--border-strong);
 	background: var(--glass-hover);
 }
+.gui-theme-plugin-row--active {
+	border-color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-accent) 7%, var(--color-surface-raised));
+}
+.gui-theme-plugin-row-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+}
+.gui-theme-card-swatches--pair > span:nth-child(2) {
+	border-right: 1px solid color-mix(in oklab, var(--fg) 18%, transparent);
+}
 
 .gui-theme-plugin-meta {
 	flex: 1 1 auto;

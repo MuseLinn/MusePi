@@ -11,6 +11,7 @@ import type {
 	ThemeMode,
 	ThemeSwatches,
 	ThemeSyntaxTokens,
+	ThemeWallpaperInteraction,
 } from "@musepi/pi-utils/ui-theme-schema";
 
 export type RequiredSyntaxPalette = Record<SyntaxTokenRole, string>;
@@ -27,10 +28,303 @@ export interface BuiltinThemeRichProfile {
 
 const REDUCED_MOTION_CSS = "@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }";
 
-function makeAnimatedSvg(body: string, styleCss = "", opacity = 0.92): ResolvedWallpaperSurface {
+function makeAnimatedSvg(
+	body: string,
+	styleCss = "",
+	opacity = 0.92,
+	interaction?: ThemeWallpaperInteraction,
+): ResolvedWallpaperSurface {
 	const css = `${styleCss}\n${REDUCED_MOTION_CSS}`.trim();
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice"><style>${css}</style>${body}</svg>`;
-	return { dataUrl: svgDataUrl(svg), rendering: "auto", opacity, kind: "svg" };
+	return {
+		dataUrl: svgDataUrl(svg),
+		rendering: "auto",
+		opacity,
+		kind: "svg",
+		...(interaction ? { interaction } : {}),
+	};
+}
+
+const ASCII_MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+
+const MUSE_HOME_INTERACTION: ThemeWallpaperInteraction = {
+	parallax: 10,
+	spotlight: true,
+	asciiField: true,
+	rippleOnClick: true,
+};
+
+/** Run-length-encode a crisp pixel-art character grid into color-grouped `<rect>` elements. */
+function pixelSprite(
+	rows: readonly string[],
+	x0: number,
+	y0: number,
+	cell: number,
+	palette: Record<string, string>,
+): string {
+	const buckets = new Map<string, string>();
+	for (let r = 0; r < rows.length; r++) {
+		const row = rows[r]!;
+		let c = 0;
+		while (c < row.length) {
+			const ch = row[c]!;
+			const fill = palette[ch];
+			if (!fill) {
+				c++;
+				continue;
+			}
+			let end = c + 1;
+			while (end < row.length && row[end] === ch) end++;
+			const rect = `<rect x="${x0 + c * cell}" y="${y0 + r * cell}" width="${(end - c) * cell}" height="${cell}"/>`;
+			buckets.set(fill, (buckets.get(fill) ?? "") + rect);
+			c = end;
+		}
+	}
+	let out = "";
+	for (const [fill, rects] of buckets) out += `<g fill="${fill}">${rects}</g>`;
+	return out;
+}
+
+/** Build a stepped pixel-dithered horizon band with merged plateaus and alternating crest pixels. */
+function pixelHorizon(
+	heights: readonly number[],
+	stepW: number,
+	bottomY: number,
+	fill: string,
+	fillOpacity: string,
+	ditherColor: string,
+	ditherOpacity: string,
+): string {
+	let body = "";
+	let dither = "";
+	let i = 0;
+	while (i < heights.length) {
+		const y = heights[i]!;
+		let end = i + 1;
+		while (end < heights.length && heights[end] === y) end++;
+		const x = i * stepW;
+		const w = (end - i) * stepW;
+		body += `<rect x="${x}" y="${y}" width="${w}" height="${bottomY - y}"/>`;
+		i = end;
+	}
+	for (let k = 0; k < heights.length; k++) {
+		const y = heights[k]!;
+		const x = k * stepW;
+		if (k % 2 === 0) {
+			dither += `<rect x="${x}" y="${y}" width="8" height="8"/><rect x="${x + 16}" y="${y}" width="8" height="8"/>`;
+		} else {
+			dither += `<rect x="${x + 8}" y="${y + 8}" width="8" height="8"/><rect x="${x + 24}" y="${y - 8}" width="8" height="8"/>`;
+		}
+	}
+	return `<g fill="${fill}" fill-opacity="${fillOpacity}">${body}</g><g fill="${ditherColor}" fill-opacity="${ditherOpacity}">${dither}</g>`;
+}
+
+/** Build 7 crisp stacked-brick pixel harmonic wave bars that hop in integer pixel steps. */
+function pixelWaveBars(x0: number, baseY: number, counts: readonly number[], colors: readonly string[]): string {
+	const barW = 10;
+	const gap = 7;
+	const brickH = 5;
+	const pitch = 8;
+	let out = "";
+	for (let col = 0; col < counts.length; col++) {
+		const count = counts[col]!;
+		const bx = x0 + col * (barW + gap);
+		const color = colors[col % colors.length]!;
+		let bricks = "";
+		for (let b = 0; b < count; b++) {
+			const by = baseY - (b + 1) * pitch + 3;
+			const op = b === count - 1 ? ' fill-opacity="0.9"' : b >= count - 2 ? ' fill-opacity="0.72"' : "";
+			bricks += `<rect x="${bx}" y="${by}" width="${barW}" height="${brickH}"${op}/>`;
+		}
+		out += `<g class="pw-b${col}" fill="${color}" fill-opacity="0.52">${bricks}</g>`;
+	}
+	return out;
+}
+
+/** Tiny pixel cross star (`+` / diamond) snapped to an integer cell grid. */
+function pixelCrossStar(cx: number, cy: number, unit: number, fill: string, cls: string, opacity = "0.78"): string {
+	return `<g class="${cls}" fill="${fill}" fill-opacity="${opacity}"><rect x="${cx - unit}" y="${cy}" width="${unit * 3}" height="${unit}"/><rect x="${cx}" y="${cy - unit}" width="${unit}" height="${unit * 3}"/></g>`;
+}
+
+/** Shared outer-margin ASCII drafting chat wallpaper (all shapes strictly x < 175 or x > 1425). */
+function makeAsciiChatSvg(opts: {
+	bracket: string;
+	ruler: string;
+	starA: string;
+	starB: string;
+	accent: string;
+	isLight?: boolean;
+}): ResolvedWallpaperSurface {
+	const bracketOp = opts.isLight ? "0.36" : "0.34";
+	const rulerOp = opts.isLight ? "0.28" : "0.24";
+	const tickOp = opts.isLight ? "0.36" : "0.30";
+	const starOp = opts.isLight ? "0.70" : "0.80";
+	const rulerMarks = [
+		{ y: 150, glyph: "├" },
+		{ y: 190, glyph: "│" },
+		{ y: 230, glyph: "·" },
+		{ y: 270, glyph: "│" },
+		{ y: 310, glyph: "├" },
+		{ y: 350, glyph: "│" },
+		{ y: 390, glyph: "·" },
+		{ y: 430, glyph: "│" },
+		{ y: 470, glyph: "⊹" },
+		{ y: 510, glyph: "│" },
+		{ y: 550, glyph: "·" },
+		{ y: 590, glyph: "│" },
+		{ y: 630, glyph: "├" },
+		{ y: 670, glyph: "│" },
+		{ y: 710, glyph: "·" },
+		{ y: 750, glyph: "│" },
+		{ y: 790, glyph: "├" },
+		{ y: 830, glyph: "·" },
+	];
+	const leftRuler = rulerMarks
+		.map(m =>
+			m.glyph === "├" || m.glyph === "⊹"
+				? `<text x="42" y="${m.y}" fill-opacity="${tickOp}">${m.glyph}</text>`
+				: `<text x="42" y="${m.y}">${m.glyph}</text>`,
+		)
+		.join("");
+	const rightRuler = rulerMarks
+		.map(m => {
+			const g = m.glyph === "├" ? "┤" : m.glyph;
+			return g === "┤" || g === "⊹"
+				? `<text x="1558" y="${m.y}" text-anchor="end" fill-opacity="${tickOp}">${g}</text>`
+				: `<text x="1558" y="${m.y}" text-anchor="end">${g}</text>`;
+		})
+		.join("");
+	return makeAnimatedSvg(
+		`<g font-family="${ASCII_MONO}" font-size="12" fill="${opts.bracket}" fill-opacity="${bracketOp}">
+			<text x="28" y="42">╭───</text>
+			<text x="28" y="60">│</text>
+			<text x="28" y="948">│</text>
+			<text x="28" y="966">╰───</text>
+			<text x="1572" y="42" text-anchor="end">───╮</text>
+			<text x="1572" y="60" text-anchor="end">│</text>
+			<text x="1572" y="948" text-anchor="end">│</text>
+			<text x="1572" y="966" text-anchor="end">───╯</text>
+		</g>
+		<g font-family="${ASCII_MONO}" font-size="11" fill="${opts.ruler}" fill-opacity="${rulerOp}">${leftRuler}${rightRuler}</g>
+		<g shape-rendering="crispEdges">
+			<g fill="${opts.accent}" fill-opacity="${bracketOp}">
+				<rect x="28" y="106" width="20" height="1"/>
+				<rect x="28" y="894" width="20" height="1"/>
+				<rect x="1552" y="106" width="20" height="1"/>
+				<rect x="1552" y="894" width="20" height="1"/>
+			</g>
+			<rect x="92" y="168" width="4" height="4" fill="${opts.starB}" fill-opacity="${opts.isLight ? "0.42" : "0.46"}" class="px-tw-b"/>
+			<rect x="1504" y="812" width="4" height="4" fill="${opts.starB}" fill-opacity="${opts.isLight ? "0.42" : "0.46"}" class="px-tw-a"/>
+			${pixelCrossStar(112, 294, 4, opts.starA, "px-tw-a", starOp)}
+			${pixelCrossStar(88, 728, 3, opts.starB, "px-tw-b", starOp)}
+			${pixelCrossStar(1488, 242, 4, opts.starA, "px-tw-b", starOp)}
+			${pixelCrossStar(1506, 654, 3, opts.starB, "px-tw-a", starOp)}
+		</g>`,
+		`@keyframes pxTwinkle { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+		.px-tw-a { animation: pxTwinkle 4.4s steps(2, end) infinite; }
+		.px-tw-b { animation: pxTwinkle 6s steps(2, end) 1.8s infinite; }`,
+		opts.isLight ? 0.86 : 0.82,
+	);
+}
+
+const LIGHT_BACK_HILL: readonly number[] = [
+	736, 736, 736, 744, 744, 752, 760, 760, 768, 776, 784, 784, 792, 792, 800, 808, 808, 816, 816, 816, 808, 808, 808,
+	800, 800, 800, 808, 808, 816, 816, 816, 808, 808, 800, 792, 792, 784, 776, 776, 768, 760, 760, 752, 752, 744, 744,
+	736, 736, 736, 744,
+];
+const LIGHT_FRONT_HILL: readonly number[] = [
+	792, 792, 792, 800, 800, 800, 808, 808, 816, 816, 824, 832, 832, 840, 840, 848, 848, 856, 856, 864, 864, 864, 864,
+	856, 856, 856, 848, 848, 848, 840, 840, 832, 832, 824, 824, 816, 816, 808, 808, 800, 800, 800, 792, 792, 792, 784,
+	784, 784, 792, 792,
+];
+
+const DARK_BACK_RIDGE: readonly number[] = [
+	736, 736, 744, 744, 752, 752, 760, 768, 768, 776, 784, 784, 792, 792, 800, 800, 808, 808, 816, 816, 816, 816, 808,
+	808, 808, 800, 800, 800, 808, 808, 816, 816, 808, 808, 800, 792, 792, 784, 776, 776, 768, 768, 760, 752, 752, 744,
+	744, 736, 736, 744,
+];
+const DARK_FRONT_RIDGE: readonly number[] = [
+	792, 792, 792, 800, 800, 808, 808, 816, 816, 824, 832, 832, 840, 840, 848, 848, 856, 856, 864, 864, 864, 864, 856,
+	856, 856, 848, 848, 840, 840, 832, 832, 824, 824, 816, 816, 808, 808, 800, 800, 792, 792, 792, 784, 784, 784, 792,
+	792, 792, 800, 800,
+];
+
+const DESK_LAMP_SPRITE = [
+	"....BB........",
+	"...BggB.......",
+	"..BGGGGB......",
+	"..B.BGGgB.....",
+	".B...BGGgB....",
+	".B....BggGB...",
+	"B......BBBB...",
+	"B.............",
+	".B............",
+	"..B...........",
+	"..B...........",
+	".BBBB.........",
+	"BGGGGB........",
+	"BBBBBB........",
+] as const;
+
+const MUSE_PRISM_SPRITE = [
+	".....h.....",
+	"....hGg....",
+	"...hGGgg...",
+	"..hGGGggg..",
+	".hGGGGgggg.",
+	"hGGGGGGgggg",
+	".bGGGGgggg.",
+	"..bGGGggg..",
+	"...bGGgg...",
+	"....bGg....",
+	".....b.....",
+] as const;
+
+const CRESCENT_MOON_SPRITE = [
+	".....MMMM.....",
+	"...MMMMm......",
+	"..MMM.........",
+	".MMM..........",
+	".MMM..........",
+	"MMM...........",
+	"MMm...........",
+	"MMM...........",
+	".MMM..........",
+	".MMMM......M..",
+	"..MMMMM...MM..",
+	"...MMMMmMMM...",
+	".....MMMMM....",
+] as const;
+
+const STUDIO_LANTERN_SPRITE = [
+	"...FFFFF...",
+	"..F.....F..",
+	"..FFFFFFF..",
+	".FFFFFFFFF.",
+	"..FgggggF..",
+	"..FgcccgF..",
+	"..FgCWCgF..",
+	"..FgcccgF..",
+	"..FgggggF..",
+	".FFFFFFFFF.",
+	"..FFFFFFF..",
+	"..F..F..F..",
+	"..FFFFFFF..",
+	".FFFFFFFFF.",
+] as const;
+
+const PIXEL_CLOUD_SM = ["....cc....", "..cccccc..", ".cccccccc.", "cccccccccc"] as const;
+
+const PIXEL_CLOUD_LG = [
+	".....ccc......",
+	"...ccccccc....",
+	"..ccccccccc...",
+	".ccccccccccc..",
+	"cccccccccccccc",
+] as const;
+
+function asciiWeaveLine(repeats: number, unit: string): string {
+	return Array.from({ length: repeats }, () => unit).join(" ");
 }
 
 /** Shared CSS-animated soft silk ribbon home wallpaper generator for curated themes. */
@@ -100,191 +394,264 @@ function makeAuroraHomeSvg(opts: {
 	);
 }
 
-/**
- * Edge-framed ambient SVG chat wallpaper: every visual element sits strictly in
- * the outer left (x < 180) and right (x > 1420) margins of viewBox="0 0 1600 1000"
- * so the central reading column (x = 180..1420) stays 100% pure and crisp.
- */
-function makeEdgeFramedChatSvg(opts: {
-	ribbonA: string;
-	ribbonB: string;
-	spark: string;
-	isLight?: boolean;
-}): ResolvedWallpaperSurface {
-	const opA = opts.isLight ? "0.22" : "0.20";
-	const opB = opts.isLight ? "0.14" : "0.14";
-	const sparkOp = opts.isLight ? "0.42" : "0.48";
-	return makeAnimatedSvg(
-		`<defs>
-			<linearGradient id="ml" x1="0%" y1="0%" x2="0%" y2="100%">
-				<stop offset="0%" stop-color="${opts.ribbonA}" stop-opacity="0"/>
-				<stop offset="28%" stop-color="${opts.ribbonA}" stop-opacity="${opA}"/>
-				<stop offset="68%" stop-color="${opts.ribbonB}" stop-opacity="${opB}"/>
-				<stop offset="100%" stop-color="${opts.ribbonB}" stop-opacity="0"/>
-			</linearGradient>
-			<linearGradient id="mr" x1="0%" y1="100%" x2="0%" y2="0%">
-				<stop offset="0%" stop-color="${opts.ribbonA}" stop-opacity="0"/>
-				<stop offset="32%" stop-color="${opts.ribbonA}" stop-opacity="${opA}"/>
-				<stop offset="72%" stop-color="${opts.ribbonB}" stop-opacity="${opB}"/>
-				<stop offset="100%" stop-color="${opts.ribbonB}" stop-opacity="0"/>
-			</linearGradient>
-		</defs>
-		<g class="edge-l">
-			<path d="M0 0 L84 0 C118 220 34 420 112 640 C150 755 96 890 66 1000 L0 1000 Z" fill="url(#ml)"/>
-			<path d="M18 110 C86 300 26 520 98 760 C118 830 82 910 56 970" fill="none" stroke="${opts.ribbonA}" stroke-opacity="${opA}" stroke-width="1"/>
-			<path d="M72 138 L76 150 L88 154 L76 158 L72 170 L68 158 L56 154 L68 150 Z" fill="${opts.spark}" fill-opacity="${sparkOp}" class="tw-a"/>
-			<circle cx="44" cy="480" r="2.2" fill="${opts.spark}" fill-opacity="${sparkOp}" class="tw-b"/>
-			<circle cx="92" cy="842" r="1.8" fill="${opts.ribbonB}" fill-opacity="${sparkOp}" class="tw-a"/>
-		</g>
-		<g class="edge-r">
-			<path d="M1600 0 L1516 0 C1482 240 1566 440 1488 660 C1450 770 1504 895 1534 1000 L1600 1000 Z" fill="url(#mr)"/>
-			<path d="M1582 90 C1514 290 1574 510 1502 750 C1482 820 1518 905 1544 965" fill="none" stroke="${opts.ribbonA}" stroke-opacity="${opA}" stroke-width="1"/>
-			<path d="M1528 158 L1532 170 L1544 174 L1532 178 L1528 190 L1524 178 L1512 174 L1524 170 Z" fill="${opts.spark}" fill-opacity="${sparkOp}" class="tw-b"/>
-			<circle cx="1556" cy="520" r="2.2" fill="${opts.spark}" fill-opacity="${sparkOp}" class="tw-a"/>
-			<path d="M1512 830 L1515 839 L1524 842 L1515 845 L1512 854 L1509 845 L1500 842 L1509 839 Z" fill="${opts.spark}" fill-opacity="${sparkOp}" class="tw-a"/>
-		</g>`,
-		`@keyframes edgeDriftL { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(6px, -12px, 0); } }
-		@keyframes edgeDriftR { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(-6px, 12px, 0); } }
-		@keyframes twinkle { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.9; } }
-		.edge-l { animation: edgeDriftL 22s ease-in-out infinite; }
-		.edge-r { animation: edgeDriftR 26s ease-in-out infinite; }
-		.tw-a { animation: twinkle 6s ease-in-out infinite; }
-		.tw-b { animation: twinkle 8s ease-in-out 2s infinite; }`,
-		opts.isLight ? 0.78 : 0.74,
-	);
-}
-
-/** Curated CSS-animated SVG artworks for Default (Animated SVG) + all 17 built-in themes. */
+/** Curated CSS-animated SVG artworks for Default (ASCII Pixel Muse) + all 17 built-in themes. */
 const THEME_WALLPAPERS = {
 	defaultAnimatedLightHome: makeAnimatedSvg(
 		`<defs>
-			<linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%">
-				<stop offset="0%" stop-color="#f7f1e5"/>
-				<stop offset="55%" stop-color="#faf8f4"/>
+			<linearGradient id="sky-l" x1="0%" y1="0%" x2="0%" y2="100%">
+				<stop offset="0%" stop-color="#f5efe3"/>
+				<stop offset="56%" stop-color="#faf8f4"/>
 				<stop offset="100%" stop-color="#faf8f4" stop-opacity="0"/>
 			</linearGradient>
-			<radialGradient id="sun" cx="50%" cy="24%" r="36%">
-				<stop offset="0%" stop-color="#f3d494" stop-opacity="0.46"/>
-				<stop offset="38%" stop-color="#f2c49b" stop-opacity="0.22"/>
-				<stop offset="72%" stop-color="#dce8d8" stop-opacity="0.09"/>
+			<radialGradient id="sun-l" cx="50%" cy="20%" r="44%">
+				<stop offset="0%" stop-color="#f2d28e" stop-opacity="0.34"/>
+				<stop offset="46%" stop-color="#efc7a1" stop-opacity="0.14"/>
+				<stop offset="78%" stop-color="#dce7d7" stop-opacity="0.05"/>
 				<stop offset="100%" stop-color="#faf8f4" stop-opacity="0"/>
 			</radialGradient>
-			<linearGradient id="silk1" x1="0%" y1="0%" x2="100%" y2="0%">
-				<stop offset="0%" stop-color="#e5b869" stop-opacity="0"/>
-				<stop offset="30%" stop-color="#e5b869" stop-opacity="0.28"/>
-				<stop offset="65%" stop-color="#e8b298" stop-opacity="0.22"/>
-				<stop offset="100%" stop-color="#b8cbb4" stop-opacity="0"/>
-			</linearGradient>
-			<linearGradient id="silk2" x1="100%" y1="0%" x2="0%" y2="0%">
-				<stop offset="0%" stop-color="#b8cbb4" stop-opacity="0"/>
-				<stop offset="38%" stop-color="#b8cbb4" stop-opacity="0.24"/>
-				<stop offset="72%" stop-color="#ecc08f" stop-opacity="0.18"/>
-				<stop offset="100%" stop-color="#ecc08f" stop-opacity="0"/>
-			</linearGradient>
-			<linearGradient id="hill1" x1="0%" y1="0%" x2="0%" y2="100%">
-				<stop offset="0%" stop-color="#eadfce" stop-opacity="0.48"/>
-				<stop offset="100%" stop-color="#faf8f4" stop-opacity="0.06"/>
-			</linearGradient>
-			<linearGradient id="hill2" x1="0%" y1="0%" x2="0%" y2="100%">
-				<stop offset="0%" stop-color="#dfd3be" stop-opacity="0.34"/>
-				<stop offset="100%" stop-color="#faf8f4" stop-opacity="0"/>
-			</linearGradient>
+			<pattern id="grid-l" width="16" height="16" patternUnits="userSpaceOnUse">
+				<rect x="0" y="0" width="1" height="1" fill="#8c7355" fill-opacity="0.11"/>
+			</pattern>
 		</defs>
-		<rect width="1600" height="1000" fill="url(#sky)"/>
-		<circle cx="800" cy="240" r="340" fill="url(#sun)" class="halo"/>
-		<path class="ribbon-a" d="M-120 320 C240 190 560 400 960 250 C1280 130 1480 270 1720 195 L1720 325 C1450 405 1230 270 910 385 C530 515 210 325 -120 445 Z" fill="url(#silk1)"/>
-		<path class="ribbon-b" d="M-140 430 C280 300 620 515 1030 355 C1320 245 1510 355 1740 280 L1740 390 C1470 465 1260 365 970 475 C560 625 230 435 -140 545 Z" fill="url(#silk2)"/>
-		<path d="M-60 740 Q320 630 740 705 T1660 660 L1660 1000 L-60 1000 Z" fill="url(#hill1)"/>
-		<path d="M-60 800 Q440 705 920 775 T1660 735 L1660 1000 L-60 1000 Z" fill="url(#hill2)"/>
-		<g fill="#b98734">
-			<path class="spark-a" d="M430 212 L434 224 L446 228 L434 232 L430 244 L426 232 L414 228 L426 224 Z"/>
-			<path class="spark-b" d="M1170 178 L1173 188 L1183 191 L1173 194 L1170 204 L1167 194 L1157 191 L1167 188 Z"/>
-			<path class="spark-c" d="M1050 326 L1052.5 334 L1060 336.5 L1052.5 339 L1050 347 L1047.5 339 L1040 336.5 L1047.5 334 Z"/>
-			<circle class="spark-b" cx="565" cy="312" r="2.2" fill-opacity="0.5"/>
-			<circle class="spark-a" cx="920" cy="198" r="1.9" fill-opacity="0.46"/>
-		</g>`,
-		`@keyframes haloBreathe { 0%, 100% { transform: scale(0.96); opacity: 0.84; } 50% { transform: scale(1.06); opacity: 1; } }
-		@keyframes ribbonDriftA { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(34px, -18px, 0); } }
-		@keyframes ribbonDriftB { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(-30px, 16px, 0); } }
-		@keyframes sparkTwinkle { 0%, 100% { opacity: 0.25; transform: scale(0.85); } 50% { opacity: 0.8; transform: scale(1.12); } }
-		.halo { transform-origin: 800px 240px; animation: haloBreathe 12s ease-in-out infinite; }
-		.ribbon-a { animation: ribbonDriftA 22s ease-in-out infinite; }
-		.ribbon-b { animation: ribbonDriftB 28s ease-in-out infinite; }
-		.spark-a { transform-origin: 430px 228px; animation: sparkTwinkle 5.8s ease-in-out infinite; }
-		.spark-b { transform-origin: 1170px 191px; animation: sparkTwinkle 7.2s ease-in-out 1.8s infinite; }
-		.spark-c { transform-origin: 1050px 336.5px; animation: sparkTwinkle 6.4s ease-in-out 3.2s infinite; }`,
+		<rect width="1600" height="1000" fill="url(#sky-l)"/>
+		<rect width="1600" height="1000" fill="url(#grid-l)"/>
+		<circle cx="800" cy="200" r="420" fill="url(#sun-l)" class="halo-l"/>
+		<g fill="none" stroke="#9e825b" stroke-opacity="0.24" stroke-width="1" stroke-dasharray="3 7">
+			<path d="M210 218 L345 154 L495 190"/>
+			<path d="M345 154 L415 246"/>
+			<path d="M1105 186 L1255 148 L1390 212"/>
+			<path d="M1255 148 L1190 248"/>
+			<path d="M645 118 L800 92 L955 118"/>
+		</g>
+		<g font-family="${ASCII_MONO}" text-anchor="middle">
+			<text class="tw-a" x="210" y="222" font-size="14" fill="#a97828">✧</text>
+			<text class="tw-b" x="345" y="159" font-size="16" fill="#a97828">✦</text>
+			<text class="tw-c" x="495" y="194" font-size="13" fill="#6a8567">⊹</text>
+			<text class="tw-a" x="415" y="250" font-size="12" fill="#8c7355">+</text>
+			<text class="tw-b" x="645" y="122" font-size="11" fill="#8c7355">∘</text>
+			<text class="tw-c" x="800" y="96" font-size="15" fill="#b4832c">✦</text>
+			<text class="tw-a" x="955" y="122" font-size="11" fill="#8c7355">∘</text>
+			<text class="tw-b" x="1105" y="190" font-size="13" fill="#6a8567">⊹</text>
+			<text class="tw-c" x="1255" y="153" font-size="16" fill="#a97828">✦</text>
+			<text class="tw-a" x="1390" y="216" font-size="14" fill="#a97828">✧</text>
+			<text class="tw-b" x="1190" y="252" font-size="12" fill="#8c7355">+</text>
+			<text class="tw-c" x="278" y="138" font-size="11" fill="#8c7355">·</text>
+			<text class="tw-a" x="546" y="136" font-size="11" fill="#6a8567">·</text>
+			<text class="tw-b" x="1044" y="134" font-size="11" fill="#6a8567">·</text>
+			<text class="tw-c" x="1340" y="132" font-size="11" fill="#8c7355">·</text>
+		</g>
+		<g shape-rendering="crispEdges" fill-opacity="0.34">
+			<g class="cloud-l">
+				${pixelSprite(PIXEL_CLOUD_SM, 198, 344, 5, { c: "#ded4c0" })}
+				<rect x="188" y="366" width="70" height="1" fill="#b5a488" fill-opacity="0.5"/>
+			</g>
+			<g class="cloud-r">
+				${pixelSprite(PIXEL_CLOUD_LG, 1252, 306, 5, { c: "#d8e0cf" })}
+				<rect x="1244" y="334" width="86" height="1" fill="#8d9e86" fill-opacity="0.45"/>
+			</g>
+			<g class="cloud-l">
+				${pixelSprite(PIXEL_CLOUD_SM, 1344, 424, 4, { c: "#e2d9c6" })}
+			</g>
+		</g>
+		<g shape-rendering="crispEdges">
+			${pixelHorizon(LIGHT_BACK_HILL, 32, 1000, "#e2e7da", "0.62", "#cdd6c2", "0.52")}
+			${pixelHorizon(LIGHT_FRONT_HILL, 32, 1000, "#ece2ce", "0.78", "#d8c6a6", "0.52")}
+		</g>
+		<g font-family="${ASCII_MONO}" font-size="11" letter-spacing="3.2" fill="#8c7355" fill-opacity="0.22" text-anchor="middle">
+			<text class="weave-a" x="800" y="892">${asciiWeaveLine(10, "· ─ ∘ ─ + ─ ·")}</text>
+			<text class="weave-b" x="800" y="928">${asciiWeaveLine(10, "∘ ─ · ─ ─ · ∘")}</text>
+			<text class="weave-a" x="800" y="964">${asciiWeaveLine(10, "· ─ + ─ ∘ ─ ·")}</text>
+		</g>
+		<g shape-rendering="crispEdges">
+			<rect x="112" y="784" width="194" height="1" fill="#8c7355" fill-opacity="0.32"/>
+			<rect x="174" y="736" width="38" height="4" fill="#f2d28e" fill-opacity="0.26"/>
+			<rect x="180" y="746" width="44" height="4" fill="#f2d28e" fill-opacity="0.20"/>
+			<rect x="188" y="756" width="44" height="4" fill="#f2d28e" fill-opacity="0.14"/>
+			<rect x="198" y="766" width="40" height="4" fill="#f2d28e" fill-opacity="0.09"/>
+			<rect x="208" y="776" width="32" height="4" fill="#f2d28e" fill-opacity="0.05"/>
+			${pixelSprite(DESK_LAMP_SPRITE, 126, 700, 6, { B: "#8e6723", G: "#c9953b", g: "#f0dfa8" })}
+			<g class="prism-float">
+				${pixelSprite(MUSE_PRISM_SPRITE, 224, 650, 6, { h: "#f5de9b", G: "#c9953b", g: "#e3be6b", b: "#8f6824" })}
+				${pixelCrossStar(292, 658, 2, "#a97828", "tw-b", "0.7")}
+				<rect x="214" y="694" width="4" height="4" fill="#6a8567" fill-opacity="0.6" class="tw-a"/>
+			</g>
+		</g>
+		<text x="209" y="836" text-anchor="middle" font-family="${ASCII_MONO}" font-size="10" letter-spacing="2.4" fill="#7a6549" fill-opacity="0.38">MUSE // ATELIER</text>
+		<g shape-rendering="crispEdges">
+			<path d="M1292 612 H1304 M1292 612 V624 M1460 612 H1448 M1460 612 V624 M1292 762 H1304 M1292 762 V750 M1460 762 H1448 M1460 762 V750" fill="none" stroke="#8c7355" stroke-opacity="0.28" stroke-width="1"/>
+			<rect x="1312" y="748" width="128" height="1" fill="#8c7355" fill-opacity="0.26"/>
+			${pixelWaveBars(1320, 748, [4, 7, 10, 6, 9, 5, 3], ["#c9953b", "#7a9476", "#c9953b", "#dfc07c", "#7a9476", "#c9953b", "#dfc07c"])}
+		</g>
+		<text x="1376" y="836" text-anchor="middle" font-family="${ASCII_MONO}" font-size="10" letter-spacing="2.2" fill="#7a6549" fill-opacity="0.34">WAVE · 07</text>`,
+		`@keyframes haloBreatheL { 0%, 100% { transform: scale(0.97); opacity: 0.86; } 50% { transform: scale(1.04); opacity: 1; } }
+		@keyframes pxTwinkle { 0%, 100% { opacity: 0.28; } 50% { opacity: 0.92; } }
+		@keyframes prismFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-8px); } }
+		@keyframes cloudDriftL { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(22px); } }
+		@keyframes cloudDriftR { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(-20px); } }
+		@keyframes weaveA { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(18px); } }
+		@keyframes weaveB { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(-18px); } }
+		@keyframes barHopA { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
+		@keyframes barHopB { 0%, 100% { transform: translateY(-6px); } 50% { transform: translateY(4px); } }
+		.halo-l { transform-origin: 800px 220px; animation: haloBreatheL 14s ease-in-out infinite; }
+		.tw-a { animation: pxTwinkle 4.2s steps(2, end) infinite; }
+		.tw-b { animation: pxTwinkle 5.6s steps(2, end) 1.4s infinite; }
+		.tw-c { animation: pxTwinkle 4.8s steps(2, end) 2.7s infinite; }
+		.prism-float { animation: prismFloat 4.8s steps(4, end) infinite; }
+		.cloud-l { animation: cloudDriftL 28s ease-in-out infinite; }
+		.cloud-r { animation: cloudDriftR 32s ease-in-out infinite; }
+		.weave-a { animation: weaveA 36s ease-in-out infinite; }
+		.weave-b { animation: weaveB 40s ease-in-out infinite; }
+		.pw-b0 { animation: barHopA 2.6s steps(4, end) 0s infinite; }
+		.pw-b1 { animation: barHopB 2.2s steps(4, end) 0.4s infinite; }
+		.pw-b2 { animation: barHopA 2.4s steps(4, end) 0.8s infinite; }
+		.pw-b3 { animation: barHopB 2.8s steps(4, end) 0.2s infinite; }
+		.pw-b4 { animation: barHopA 2.3s steps(4, end) 1s infinite; }
+		.pw-b5 { animation: barHopB 2.5s steps(4, end) 0.6s infinite; }
+		.pw-b6 { animation: barHopA 2.9s steps(4, end) 1.2s infinite; }`,
 		0.96,
+		MUSE_HOME_INTERACTION,
 	),
 	defaultAnimatedDarkHome: makeAnimatedSvg(
 		`<defs>
-			<linearGradient id="night" x1="0%" y1="0%" x2="0%" y2="100%">
-				<stop offset="0%" stop-color="#14131a"/>
-				<stop offset="48%" stop-color="#171614"/>
+			<linearGradient id="sky-d" x1="0%" y1="0%" x2="0%" y2="100%">
+				<stop offset="0%" stop-color="#131218"/>
+				<stop offset="54%" stop-color="#161513"/>
 				<stop offset="100%" stop-color="#181817" stop-opacity="0"/>
 			</linearGradient>
-			<radialGradient id="aura" cx="50%" cy="24%" r="48%">
-				<stop offset="0%" stop-color="#dca94a" stop-opacity="0.28"/>
-				<stop offset="42%" stop-color="#7c87d4" stop-opacity="0.14"/>
-				<stop offset="78%" stop-color="#221f1c" stop-opacity="0.04"/>
-				<stop offset="100%" stop-color="#171614" stop-opacity="0"/>
+			<radialGradient id="gold-d" cx="46%" cy="22%" r="44%">
+				<stop offset="0%" stop-color="#dca94a" stop-opacity="0.14"/>
+				<stop offset="58%" stop-color="#dca94a" stop-opacity="0.03"/>
+				<stop offset="100%" stop-color="#161513" stop-opacity="0"/>
 			</radialGradient>
-			<linearGradient id="wave1" x1="0%" y1="0%" x2="100%" y2="0%">
-				<stop offset="0%" stop-color="#dca94a" stop-opacity="0"/>
-				<stop offset="32%" stop-color="#dca94a" stop-opacity="0.24"/>
-				<stop offset="68%" stop-color="#7e88d6" stop-opacity="0.22"/>
-				<stop offset="100%" stop-color="#7e88d6" stop-opacity="0"/>
-			</linearGradient>
-			<linearGradient id="wave2" x1="100%" y1="0%" x2="0%" y2="0%">
-				<stop offset="0%" stop-color="#8b96e0" stop-opacity="0"/>
-				<stop offset="40%" stop-color="#8b96e0" stop-opacity="0.18"/>
-				<stop offset="75%" stop-color="#e3ba68" stop-opacity="0.16"/>
-				<stop offset="100%" stop-color="#e3ba68" stop-opacity="0"/>
-			</linearGradient>
-			<linearGradient id="ridge" x1="0%" y1="0%" x2="0%" y2="100%">
-				<stop offset="0%" stop-color="#2a241d" stop-opacity="0.58"/>
-				<stop offset="100%" stop-color="#181817" stop-opacity="0"/>
-			</linearGradient>
+			<radialGradient id="indigo-d" cx="78%" cy="24%" r="42%">
+				<stop offset="0%" stop-color="#5c78b8" stop-opacity="0.11"/>
+				<stop offset="62%" stop-color="#5c78b8" stop-opacity="0.02"/>
+				<stop offset="100%" stop-color="#131218" stop-opacity="0"/>
+			</radialGradient>
+			<pattern id="grid-d" width="16" height="16" patternUnits="userSpaceOnUse">
+				<rect x="0" y="0" width="1" height="1" fill="#dca94a" fill-opacity="0.095"/>
+			</pattern>
 		</defs>
-		<rect width="1600" height="1000" fill="url(#night)"/>
-		<rect width="1600" height="1000" fill="url(#aura)"/>
-		<path class="wave-a" d="M-120 355 C240 210 560 420 980 265 C1290 155 1500 285 1720 210 L1720 345 C1450 425 1220 295 920 400 C530 535 210 340 -120 470 Z" fill="url(#wave1)"/>
-		<path class="wave-b" d="M-140 465 C280 335 610 530 1030 375 C1320 270 1510 365 1740 295 L1740 400 C1470 475 1250 385 970 485 C560 635 230 460 -140 565 Z" fill="url(#wave2)"/>
-		<g class="orbit">
-			<circle cx="800" cy="235" r="142" fill="none" stroke="#dca94a" stroke-opacity="0.16" stroke-width="1" stroke-dasharray="4 10"/>
-			<path d="M800 84 L804 96 L816 100 L804 104 L800 116 L796 104 L784 100 L796 96 Z" fill="#f0c975" fill-opacity="0.88"/>
+		<rect width="1600" height="1000" fill="url(#sky-d)"/>
+		<rect width="1600" height="1000" fill="url(#gold-d)"/>
+		<rect width="1600" height="1000" fill="url(#indigo-d)"/>
+		<rect width="1600" height="1000" fill="url(#grid-d)"/>
+		<g fill="none" stroke="#9fb3e6" stroke-opacity="0.16" stroke-width="1" stroke-dasharray="3 8">
+			<path d="M196 226 L342 152 L498 188"/>
+			<path d="M342 152 L428 264"/>
+			<path d="M680 112 L800 88 L920 112"/>
 		</g>
-		<path d="M-60 760 Q360 650 800 725 T1660 675 L1660 1000 L-60 1000 Z" fill="url(#ridge)"/>
-		<g fill="#f0d9a3">
-			<circle class="dust-a" cx="280" cy="185" r="1.8"/>
-			<circle class="dust-b" cx="465" cy="145" r="1.4"/>
-			<circle class="dust-a" cx="1140" cy="160" r="2.1"/>
-			<circle class="dust-b" cx="1325" cy="220" r="1.6"/>
-			<circle class="dust-a" cx="1220" cy="340" r="1.5"/>
-			<circle class="dust-b" cx="375" cy="330" r="1.9"/>
-			<circle class="dust-a" cx="620" cy="265" r="1.2"/>
-			<circle class="dust-b" cx="995" cy="250" r="1.3"/>
-		</g>`,
-		`@keyframes waveDriftA { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(32px, -18px, 0); } }
-		@keyframes waveDriftB { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(-28px, 14px, 0); } }
-		@keyframes museOrbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-		@keyframes dustPulse { 0%, 100% { opacity: 0.22; } 50% { opacity: 0.85; } }
-		.wave-a { animation: waveDriftA 22s ease-in-out infinite; }
-		.wave-b { animation: waveDriftB 28s ease-in-out infinite; }
-		.orbit { transform-origin: 800px 235px; animation: museOrbit 60s linear infinite; }
-		.dust-a { animation: dustPulse 5.2s ease-in-out infinite; }
-		.dust-b { animation: dustPulse 7.4s ease-in-out 2.1s infinite; }`,
+		<g font-family="${ASCII_MONO}" text-anchor="middle">
+			<text class="tw-a" x="196" y="230" font-size="13" fill="#b8c8ec">✧</text>
+			<text class="tw-b" x="342" y="157" font-size="15" fill="#f0d9a3">✦</text>
+			<text class="tw-c" x="498" y="192" font-size="12" fill="#dca94a">⊹</text>
+			<text class="tw-a" x="428" y="268" font-size="12" fill="#9fb3e6">+</text>
+			<text class="tw-b" x="680" y="116" font-size="11" fill="#b8c8ec">·</text>
+			<text class="tw-c" x="800" y="92" font-size="14" fill="#f0c975">⊹</text>
+			<text class="tw-a" x="920" y="116" font-size="11" fill="#b8c8ec">·</text>
+			<text class="tw-b" x="262" y="118" font-size="11" fill="#dca94a">·</text>
+			<text class="tw-c" x="556" y="138" font-size="11" fill="#f0d9a3">·</text>
+			<text class="tw-a" x="1062" y="158" font-size="11" fill="#b8c8ec">·</text>
+			<text class="tw-b" x="1414" y="128" font-size="12" fill="#f0d9a3">+</text>
+			<text class="tw-c" x="1442" y="276" font-size="11" fill="#9fb3e6">·</text>
+			<text class="tw-a" x="1112" y="284" font-size="11" fill="#dca94a">⊹</text>
+		</g>
+		<g>
+			<circle cx="1250" cy="175" r="78" fill="none" stroke="#dca94a" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="3 8"/>
+			<g shape-rendering="crispEdges">
+				${pixelSprite(CRESCENT_MOON_SPRITE, 1201, 130, 7, { M: "#f0d9a3", m: "#cfa96a" })}
+			</g>
+			<g class="moon-orbit">
+				<text x="1250" y="102" text-anchor="middle" font-family="${ASCII_MONO}" font-size="15" fill="#f5cf78">✦</text>
+			</g>
+		</g>
+		<g shape-rendering="crispEdges" fill-opacity="0.16">
+			<g class="mist-l">
+				${pixelSprite(PIXEL_CLOUD_SM, 174, 348, 5, { c: "#8da4d6" })}
+			</g>
+			<g class="mist-r">
+				${pixelSprite(PIXEL_CLOUD_LG, 1308, 336, 4, { c: "#8da4d6" })}
+			</g>
+		</g>
+		<g shape-rendering="crispEdges">
+			${pixelHorizon(DARK_BACK_RIDGE, 32, 1000, "#221f1a", "0.84", "#352f25", "0.7")}
+			${pixelHorizon(DARK_FRONT_RIDGE, 32, 1000, "#2e281f", "0.9", "#463c2c", "0.68")}
+		</g>
+		<g font-family="${ASCII_MONO}" font-size="11" letter-spacing="3.2" fill="#dca94a" fill-opacity="0.16" text-anchor="middle">
+			<text class="weave-a" x="800" y="900">${asciiWeaveLine(10, "· ─ ∘ ─ + ─ ·")}</text>
+			<text class="weave-b" x="800" y="944">${asciiWeaveLine(10, "∘ ─ · ─ ─ · ∘")}</text>
+		</g>
+		<g shape-rendering="crispEdges" fill="#f0c975">
+			<rect class="ff-a" x="364" y="810" width="4" height="4"/>
+			<rect class="ff-b" x="518" y="838" width="3" height="3"/>
+			<rect class="ff-c" x="688" y="862" width="4" height="4"/>
+			<rect class="ff-a" x="912" y="846" width="3" height="3"/>
+			<rect class="ff-b" x="1084" y="818" width="4" height="4"/>
+			<rect class="ff-c" x="1192" y="788" width="3" height="3"/>
+			<rect class="ff-b" x="268" y="768" width="3" height="3"/>
+			<rect class="ff-a" x="1456" y="796" width="3" height="3"/>
+		</g>
+		<g shape-rendering="crispEdges">
+			<rect x="122" y="784" width="122" height="1" fill="#dca94a" fill-opacity="0.24"/>
+			<g class="lantern-glow">
+				<rect x="150" y="706" width="66" height="66" fill="#dca94a" fill-opacity="0.08"/>
+				<rect x="162" y="718" width="42" height="42" fill="#f0c975" fill-opacity="0.14"/>
+			</g>
+			${pixelSprite(STUDIO_LANTERN_SPRITE, 150, 700, 6, { F: "#5c5346", g: "#dca94a", c: "#f8dc90", C: "#fff0c4", W: "#fff8e6" })}
+			${pixelCrossStar(228, 708, 2, "#f0c975", "tw-a", "0.7")}
+		</g>
+		<g shape-rendering="crispEdges">
+			<path d="M1292 612 H1304 M1292 612 V624 M1460 612 H1448 M1460 612 V624 M1292 762 H1304 M1292 762 V750 M1460 762 H1448 M1460 762 V750" fill="none" stroke="#dca94a" stroke-opacity="0.22" stroke-width="1"/>
+			<rect x="1312" y="748" width="128" height="1" fill="#7e9be0" fill-opacity="0.22"/>
+			${pixelWaveBars(1320, 748, [4, 7, 10, 6, 9, 5, 3], ["#dca94a", "#7e9be0", "#f0d9a3", "#a8c0f0", "#dca94a", "#7e9be0", "#f0d9a3"])}
+		</g>
+		<text x="1376" y="838" text-anchor="middle" font-family="${ASCII_MONO}" font-size="10" letter-spacing="2.4" fill="#e6cfa0" fill-opacity="0.34">MUSE // NOCTURNE</text>`,
+		`@keyframes pxTwinkle { 0%, 100% { opacity: 0.24; } 50% { opacity: 0.94; } }
+		@keyframes moonOrbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+		@keyframes lanternPulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+		@keyframes ffFloat { 0% { transform: translateY(0px); opacity: 0; } 25% { opacity: 0.85; } 75% { opacity: 0.65; } 100% { transform: translateY(-48px); opacity: 0; } }
+		@keyframes mistL { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(18px); } }
+		@keyframes mistR { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(-18px); } }
+		@keyframes weaveA { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(16px); } }
+		@keyframes weaveB { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(-16px); } }
+		@keyframes barHopA { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
+		@keyframes barHopB { 0%, 100% { transform: translateY(-6px); } 50% { transform: translateY(4px); } }
+		.moon-orbit { transform-origin: 1250px 175px; animation: moonOrbit 54s linear infinite; }
+		.lantern-glow { animation: lanternPulse 3.6s steps(4, end) infinite; }
+		.tw-a { animation: pxTwinkle 4.2s steps(2, end) infinite; }
+		.tw-b { animation: pxTwinkle 5.8s steps(2, end) 1.5s infinite; }
+		.tw-c { animation: pxTwinkle 4.9s steps(2, end) 2.6s infinite; }
+		.ff-a { animation: ffFloat 6.6s steps(6, end) 0s infinite; }
+		.ff-b { animation: ffFloat 7.8s steps(6, end) 2.2s infinite; }
+		.ff-c { animation: ffFloat 7.2s steps(6, end) 4.1s infinite; }
+		.mist-l { animation: mistL 28s ease-in-out infinite; }
+		.mist-r { animation: mistR 30s ease-in-out infinite; }
+		.weave-a { animation: weaveA 36s ease-in-out infinite; }
+		.weave-b { animation: weaveB 40s ease-in-out infinite; }
+		.pw-b0 { animation: barHopA 2.6s steps(4, end) 0s infinite; }
+		.pw-b1 { animation: barHopB 2.2s steps(4, end) 0.4s infinite; }
+		.pw-b2 { animation: barHopA 2.4s steps(4, end) 0.8s infinite; }
+		.pw-b3 { animation: barHopB 2.8s steps(4, end) 0.2s infinite; }
+		.pw-b4 { animation: barHopA 2.3s steps(4, end) 1s infinite; }
+		.pw-b5 { animation: barHopB 2.5s steps(4, end) 0.6s infinite; }
+		.pw-b6 { animation: barHopA 2.9s steps(4, end) 1.2s infinite; }`,
 		0.95,
+		MUSE_HOME_INTERACTION,
 	),
-	defaultAnimatedLightChat: makeEdgeFramedChatSvg({
-		ribbonA: "#dca94a",
-		ribbonB: "#b5c8b0",
-		spark: "#9e6b1e",
+	defaultAnimatedLightChat: makeAsciiChatSvg({
+		bracket: "#8c7355",
+		ruler: "#8c7355",
+		starA: "#b4832c",
+		starB: "#6a8567",
+		accent: "#b4832c",
 		isLight: true,
 	}),
-	defaultAnimatedDarkChat: makeEdgeFramedChatSvg({
-		ribbonA: "#dca94a",
-		ribbonB: "#7e88d6",
-		spark: "#f0c975",
+	defaultAnimatedDarkChat: makeAsciiChatSvg({
+		bracket: "#dca94a",
+		ruler: "#9fb3e6",
+		starA: "#f0c975",
+		starB: "#7e9be0",
+		accent: "#dca94a",
 	}),
 	warmLightHome: makeAuroraHomeSvg({
 		bg: "#fef8f1",

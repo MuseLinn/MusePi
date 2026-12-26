@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { strToU8, zipSync } from "fflate";
 import { UiThemeService } from "./ui-theme-service";
 
 const tempDirs: string[] = [];
@@ -225,5 +226,151 @@ describe("UiThemeService", () => {
 		expect(themes).toHaveLength(32);
 		expect(themes.find(t => t.label === "Theme t00")?.seeds.primary).toBe("#ff5500");
 		expect(errors.some(e => e.error.includes("32 themes"))).toBe(true);
+	});
+
+	test("preserves declarative wallpaper interaction on plugin themes and warns on standalone JSONC wallpapers", async () => {
+		const pluginsDir = makeTempDir("musepi-themes-int-");
+		const agentDir = makeTempDir("musepi-themes-agent-");
+		const pluginDir = path.join(pluginsDir, "flux-pack");
+		writeFile(path.join(pluginDir, "plugin.json"), JSON.stringify({ name: "flux-pack" }));
+		writeFile(
+			path.join(pluginDir, "assets", "home.svg"),
+			`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" fill="#7aa2f7"/></svg>`,
+		);
+		writeFile(
+			path.join(pluginDir, "themes", "flux.json"),
+			JSON.stringify({
+				id: "flux",
+				label: "Flux Studio",
+				mode: "dark",
+				seeds: { background: "#11131a", foreground: "#eceff4", primary: "#7aa2f7" },
+				wallpapers: {
+					home: {
+						src: "assets/home.svg",
+						opacity: 0.85,
+						interaction: { parallax: 14, spotlight: true, asciiField: true, rippleOnClick: false },
+					},
+				},
+			}),
+		);
+		const service = new UiThemeService({ pluginsDir: () => pluginsDir, agentDir: () => agentDir });
+		const { themes, errors } = await service.list();
+		expect(errors).toEqual([]);
+		expect(themes[0]?.wallpapers?.home?.interaction).toEqual({
+			parallax: 14,
+			spotlight: true,
+			asciiField: true,
+		});
+
+		const imp = service.importTheme({
+			filename: "with-wp.json",
+			content: JSON.stringify({
+				id: "with-wp",
+				label: "With Wallpaper",
+				mode: "dark",
+				wallpapers: { home: { src: "assets/home.svg" } },
+			}),
+		});
+		expect(imp.ok).toBe(true);
+		expect(imp.warning).toContain(".zip");
+	});
+
+	test("importBundle unpacks wrapped zip with paired themes + assets and rejects unsafe entries", async () => {
+		const pluginsDir = makeTempDir("musepi-themes-zip-p-");
+		const agentDir = makeTempDir("musepi-themes-zip-a-");
+		let changed = 0;
+		const service = new UiThemeService({
+			pluginsDir: () => pluginsDir,
+			agentDir: () => agentDir,
+			onChanged: () => {
+				changed++;
+			},
+		});
+
+		const pngBytes = new Uint8Array([
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+		]);
+		const goodZip = zipSync({
+			"my-suite-main/plugin.json": strToU8(JSON.stringify({ name: "My Suite" })),
+			"my-suite-main/themes/suite-light.json": strToU8(
+				JSON.stringify({
+					id: "suite-light",
+					label: "Harbor Glow",
+					mode: "light",
+					seeds: { background: "#faf8f4", foreground: "#1e1b18", primary: "#2b6cb0" },
+					wallpapers: {
+						home: {
+							src: "assets/home.svg",
+							interaction: { parallax: 10, spotlight: true },
+						},
+					},
+				}),
+			),
+			"my-suite-main/themes/suite-dark.json": strToU8(
+				JSON.stringify({
+					id: "suite-dark",
+					label: "Harbor Glow",
+					mode: "dark",
+					seeds: { background: "#111520", foreground: "#edf2f7", primary: "#63b3ed" },
+					wallpapers: { chat: { src: "assets/chat.png" } },
+				}),
+			),
+			"my-suite-main/assets/home.svg": strToU8(
+				`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect width="200" height="100" fill="#abc"/></svg>`,
+			),
+			"my-suite-main/assets/chat.png": pngBytes,
+			"my-suite-main/assets/evil.svg": strToU8(`<svg viewBox="0 0 10 10"><script>alert(1)</script></svg>`),
+			"my-suite-main/assets/anim.gif": strToU8("GIF89a"),
+		});
+		const res = service.importBundle({
+			filename: "harbor.zip",
+			zipBase64: Buffer.from(goodZip).toString("base64"),
+		});
+		expect(res.ok).toBe(true);
+		expect(res.bundleId).toBe("my-suite");
+		expect(res.themes).toHaveLength(2);
+		expect(res.warnings?.some(w => w.includes("evil.svg"))).toBe(true);
+		expect(res.warnings?.some(w => w.includes(".gif"))).toBe(true);
+		const light = res.themes?.find(t => t.mode === "light");
+		expect(light?.wallpapers?.home?.interaction).toEqual({ parallax: 10, spotlight: true });
+		expect(changed).toBe(1);
+
+		const slipZip = zipSync({
+			"../escape.json": strToU8(JSON.stringify({ id: "bad", label: "Bad" })),
+		});
+		const slipRes = service.importBundle({
+			filename: "slip.zip",
+			zipBase64: Buffer.from(slipZip).toString("base64"),
+		});
+		expect(slipRes.ok).toBe(false);
+		expect(slipRes.error).toContain("Unsafe path");
+
+		// removeTheme deletes one variant leaving the bundle intact, then deletes the bundle when emptied.
+		const bundleDir = path.join(agentDir, "themes", "gui", "my-suite");
+		expect(fs.existsSync(bundleDir)).toBe(true);
+		expect(service.removeTheme({ id: "user:suite-light" }).ok).toBe(true);
+		expect(fs.existsSync(bundleDir)).toBe(true);
+		expect(service.removeTheme({ id: "user:suite-dark" }).ok).toBe(true);
+		expect(fs.existsSync(bundleDir)).toBe(false);
+		expect(changed).toBe(3);
+	});
+
+	test("removeTheme deletes paired user bundle themes in one call and removes standalone themes", () => {
+		const pluginsDir = makeTempDir("musepi-themes-rem-p-");
+		const agentDir = makeTempDir("musepi-themes-rem-a-");
+		const service = new UiThemeService({ pluginsDir: () => pluginsDir, agentDir: () => agentDir });
+
+		const zip = zipSync({
+			"plugin.json": strToU8(JSON.stringify({ name: "pair-pack" })),
+			"themes/p-light.json": strToU8(JSON.stringify({ id: "p-light", label: "Pair Pack", mode: "light" })),
+			"themes/p-dark.json": strToU8(JSON.stringify({ id: "p-dark", label: "Pair Pack", mode: "dark" })),
+		});
+		const imported = service.importBundle({ filename: "pair.zip", zipBase64: Buffer.from(zip).toString("base64") });
+		expect(imported.ok).toBe(true);
+		const bundleDir = path.join(agentDir, "themes", "gui", "pair-pack");
+		expect(fs.existsSync(bundleDir)).toBe(true);
+		expect(service.removeTheme({ ids: ["user:p-light", "user:p-dark"] }).ok).toBe(true);
+		expect(fs.existsSync(bundleDir)).toBe(false);
+		expect(service.removeTheme({ id: "plugin:foo:bar" }).ok).toBe(false);
 	});
 });

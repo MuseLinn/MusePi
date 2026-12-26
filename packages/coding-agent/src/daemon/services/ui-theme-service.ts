@@ -37,12 +37,16 @@ import {
 	type ThemeSwatches,
 	type WallpaperSurfaceName,
 } from "@musepi/pi-utils/ui-theme-schema";
+import { unzipSync } from "fflate";
 import type { Settings } from "../../config/settings";
 import type { DaemonService } from "./types";
 
 const MAX_THEME_FILE_BYTES = 64 * 1024;
 const MAX_THEMES_PER_PLUGIN = 32;
 const MAX_RASTER_BYTES = 4 * 1024 * 1024;
+const MAX_BUNDLE_ZIP_BYTES = 16 * 1024 * 1024;
+const MAX_BUNDLE_UNCOMPRESSED_BYTES = 32 * 1024 * 1024;
+const MAX_BUNDLE_ENTRIES = 128;
 const WALLPAPER_SURFACES: readonly WallpaperSurfaceName[] = ["home", "chat", "chatColumn"] as const;
 const SAFE_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
@@ -220,6 +224,7 @@ export function resolveWallpaperSurface(
 			rendering: spec.rendering ?? "auto",
 			opacity: spec.opacity ?? 1,
 			kind: "svg",
+			...(spec.interaction ? { interaction: spec.interaction } : {}),
 		};
 	}
 	if (ext === ".png" || ext === ".jpg" || ext === ".jpeg" || ext === ".webp") {
@@ -238,6 +243,7 @@ export function resolveWallpaperSurface(
 			rendering: spec.rendering ?? "auto",
 			opacity: spec.opacity ?? 1,
 			kind: "raster",
+			...(spec.interaction ? { interaction: spec.interaction } : {}),
 		};
 	}
 	errors.push({ source, file, error: `wallpaper.${surface}: unsupported extension "${ext}"` });
@@ -359,6 +365,7 @@ export class UiThemeService implements DaemonService {
 	readonly routes = {
 		"themes.list": "list",
 		"themes.import": "importTheme",
+		"themes.importBundle": "importBundle",
 		"themes.remove": "removeTheme",
 	} as const;
 
@@ -639,6 +646,7 @@ export class UiThemeService implements DaemonService {
 	importTheme(params: { filename?: unknown; content?: unknown; overwrite?: unknown }): {
 		ok: boolean;
 		theme?: ResolvedPluginTheme;
+		warning?: string;
 		error?: string;
 	} {
 		const content = params.content;
@@ -669,6 +677,14 @@ export class UiThemeService implements DaemonService {
 			typeof parsed.description === "string" && parsed.description.trim()
 				? parsed.description.trim().slice(0, 240)
 				: undefined;
+		const hasWallpapers =
+			typeof parsed.wallpapers === "object" &&
+			parsed.wallpapers !== null &&
+			!Array.isArray(parsed.wallpapers) &&
+			Object.keys(parsed.wallpapers).length > 0;
+		const warning = hasWallpapers
+			? "Standalone JSONC import does not copy local wallpaper files; import a .zip theme bundle to include wallpapers."
+			: undefined;
 
 		const userDir = this.#userGuiThemesDir();
 		fs.mkdirSync(userDir, { recursive: true });
@@ -702,15 +718,312 @@ export class UiThemeService implements DaemonService {
 			swatches: fallbackSwatches(seeds, mode),
 		};
 		logger.info("ui-theme: imported user theme", { id: theme.id, label: theme.label, mode: theme.mode });
-		return { ok: true, theme };
+		return { ok: true, theme, ...(warning ? { warning } : {}) };
 	}
 
-	/** RPC `themes.remove`: remove a standalone user theme from `<agentDir>/themes/gui/`. */
-	removeTheme(params: { id?: unknown }): { ok: boolean; error?: string } {
-		if (typeof params.id !== "string" || !params.id.startsWith("user:")) {
+	/** RPC `themes.importBundle`: safely unpack and validate a `.zip` theme bundle into `<agentDir>/themes/gui/<bundleId>/`. */
+	importBundle(params: { filename?: unknown; zipBase64?: unknown; overwrite?: unknown }): {
+		ok: boolean;
+		bundleId?: string;
+		themes?: ResolvedPluginTheme[];
+		warnings?: string[];
+		error?: string;
+	} {
+		if (typeof params.zipBase64 !== "string" || !params.zipBase64.trim()) {
+			return { ok: false, error: "ZIP bundle payload is required" };
+		}
+		const zipBuf = Buffer.from(params.zipBase64.trim(), "base64");
+		if (zipBuf.length === 0) {
+			return { ok: false, error: "ZIP bundle payload is empty or invalid base64" };
+		}
+		if (zipBuf.length > MAX_BUNDLE_ZIP_BYTES) {
+			return { ok: false, error: "ZIP bundle exceeds 16 MiB limit" };
+		}
+
+		const warnings: string[] = [];
+		let rawEntryCount = 0;
+		let tooManyEntries = false;
+		let headerBytes = 0;
+		let tooLargeHeader = false;
+		let unzipped: Record<string, Uint8Array>;
+		try {
+			unzipped = unzipSync(new Uint8Array(zipBuf), {
+				filter(file) {
+					const name = file.name;
+					if (name.endsWith("/")) return false;
+					const lower = name.toLowerCase();
+					if (lower.startsWith("__macosx/") || path.posix.basename(lower) === ".ds_store") return false;
+					rawEntryCount++;
+					if (rawEntryCount > MAX_BUNDLE_ENTRIES) {
+						tooManyEntries = true;
+						return false;
+					}
+					if (Number.isFinite(file.originalSize) && file.originalSize > 0) {
+						headerBytes += file.originalSize;
+						if (headerBytes > MAX_BUNDLE_UNCOMPRESSED_BYTES) {
+							tooLargeHeader = true;
+							return false;
+						}
+					}
+					return true;
+				},
+			});
+		} catch (err) {
+			return { ok: false, error: `Invalid ZIP archive: ${err instanceof Error ? err.message : String(err)}` };
+		}
+		if (tooManyEntries) {
+			return { ok: false, error: `ZIP bundle exceeds ${MAX_BUNDLE_ENTRIES} entries limit` };
+		}
+		if (tooLargeHeader) {
+			return { ok: false, error: "ZIP bundle uncompressed size exceeds 32 MiB limit" };
+		}
+
+		const entries = Object.entries(unzipped);
+		if (entries.length === 0) {
+			return { ok: false, error: "ZIP bundle contains no usable files" };
+		}
+
+		let totalUncompressed = 0;
+		for (const [entryName, data] of entries) {
+			totalUncompressed += data.byteLength;
+			if (totalUncompressed > MAX_BUNDLE_UNCOMPRESSED_BYTES) {
+				return { ok: false, error: "ZIP bundle uncompressed size exceeds 32 MiB limit" };
+			}
+			if (!isSafeRelativeAssetPath(entryName)) {
+				return { ok: false, error: `Unsafe path in ZIP bundle: "${entryName}"` };
+			}
+		}
+
+		// Strip optional single common top-level directory prefix (e.g. GitHub `my-theme-main/`).
+		let stripPrefix = "";
+		const firstSegs = new Set<string>();
+		let allNested = true;
+		for (const [entryName] of entries) {
+			const slash = entryName.indexOf("/");
+			if (slash === -1) {
+				allNested = false;
+				break;
+			}
+			firstSegs.add(entryName.slice(0, slash));
+		}
+		if (allNested && firstSegs.size === 1) {
+			const [only] = firstSegs;
+			if (only && only !== "themes" && only !== "assets") {
+				stripPrefix = `${only}/`;
+			}
+		}
+
+		const filesToWrite = new Map<string, Buffer>();
+		let pluginJson: Record<string, unknown> | null = null;
+		let packageJson: Record<string, unknown> | null = null;
+		let themeCount = 0;
+
+		for (const [entryName, rawBytes] of entries) {
+			const relPath =
+				stripPrefix && entryName.startsWith(stripPrefix) ? entryName.slice(stripPrefix.length) : entryName;
+			if (!isSafeRelativeAssetPath(relPath)) {
+				return { ok: false, error: `Unsafe path in ZIP bundle: "${entryName}"` };
+			}
+			const buf = Buffer.from(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
+			const lowerRel = relPath.toLowerCase();
+
+			if (lowerRel === "plugin.json" || lowerRel === "package.json") {
+				if (buf.length > MAX_THEME_FILE_BYTES) {
+					warnings.push(`${relPath}: exceeds 64 KiB limit`);
+					continue;
+				}
+				const parsed = parseThemeJsonc(buf.toString("utf8"));
+				if (!parsed) {
+					warnings.push(`${relPath}: invalid JSON object`);
+					continue;
+				}
+				if (lowerRel === "plugin.json") pluginJson = parsed;
+				else packageJson = parsed;
+				filesToWrite.set(lowerRel, buf);
+				continue;
+			}
+
+			const isTopTheme = !relPath.includes("/") && isJsonThemeFile(relPath);
+			const isNestedTheme =
+				relPath.startsWith("themes/") && !relPath.slice("themes/".length).includes("/") && isJsonThemeFile(relPath);
+			if (isTopTheme || isNestedTheme) {
+				if (themeCount >= MAX_THEMES_PER_PLUGIN) {
+					warnings.push(`${relPath}: exceeded ${MAX_THEMES_PER_PLUGIN} themes per bundle limit`);
+					continue;
+				}
+				if (buf.length > MAX_THEME_FILE_BYTES) {
+					warnings.push(`${relPath}: exceeds 64 KiB limit`);
+					continue;
+				}
+				const parsed = parseThemeJsonc(buf.toString("utf8"));
+				if (!parsed) {
+					warnings.push(`${relPath}: invalid JSONC theme document`);
+					continue;
+				}
+				const stem = path.posix.basename(relPath).replace(/\.jsonc?$/i, "");
+				const rawId =
+					typeof parsed.id === "string" && parsed.id.trim() ? sanitizeSlug(parsed.id) : sanitizeSlug(stem);
+				const label =
+					typeof parsed.label === "string" && parsed.label.trim() ? parsed.label.trim().slice(0, 64) : rawId;
+				if (isReservedTheme(rawId, label)) {
+					warnings.push(`${relPath}: reserved built-in theme name "${label}"`);
+					continue;
+				}
+				const dest = isTopTheme ? `themes/${path.posix.basename(relPath)}` : relPath;
+				filesToWrite.set(dest, buf);
+				themeCount++;
+				continue;
+			}
+
+			if (relPath.startsWith("assets/")) {
+				const ext = path.posix.extname(lowerRel);
+				if (ext === ".gif") {
+					warnings.push(`${relPath}: .gif wallpapers are not supported`);
+					continue;
+				}
+				if (ext === ".svg") {
+					if (buf.length > SVG_MAX_BYTES_SINGLE) {
+						warnings.push(`${relPath}: SVG exceeds 512 KiB limit`);
+						continue;
+					}
+					const sanitized = sanitizeWallpaperSvg(buf.toString("utf8"));
+					if (!sanitized.ok) {
+						warnings.push(`${relPath}: rejected SVG (${sanitized.error})`);
+						continue;
+					}
+					filesToWrite.set(relPath, Buffer.from(sanitized.svg, "utf8"));
+					continue;
+				}
+				if (ext === ".png" || ext === ".jpg" || ext === ".jpeg" || ext === ".webp") {
+					if (buf.length > MAX_RASTER_BYTES) {
+						warnings.push(`${relPath}: raster exceeds 4 MiB limit`);
+						continue;
+					}
+					if (!detectRasterMime(buf, ext)) {
+						warnings.push(`${relPath}: invalid image signature for ${ext}`);
+						continue;
+					}
+					filesToWrite.set(relPath, buf);
+					continue;
+				}
+				warnings.push(`${relPath}: unsupported asset extension "${ext || "(none)"}"`);
+				continue;
+			}
+
+			warnings.push(`${relPath}: skipped unsupported file`);
+		}
+
+		if (themeCount === 0) {
+			return {
+				ok: false,
+				error: warnings[0] ?? "No valid theme files found in bundle",
+				...(warnings.length > 0 ? { warnings } : {}),
+			};
+		}
+
+		const zipStem = typeof params.filename === "string" ? params.filename.replace(/\.zip$/i, "") : "";
+		const rawBundleName =
+			(typeof pluginJson?.name === "string" && pluginJson.name.trim()) ||
+			(typeof packageJson?.name === "string" && packageJson.name.trim()) ||
+			zipStem ||
+			"custom-bundle";
+		const bundleId = sanitizeSlug(rawBundleName);
+
+		const userDir = this.#userGuiThemesDir();
+		fs.mkdirSync(userDir, { recursive: true });
+		const userReal = fs.realpathSync(userDir);
+		const targetDir = path.join(userReal, bundleId);
+		const overwrite = params.overwrite === true;
+		if (fs.existsSync(targetDir)) {
+			try {
+				const st = fs.lstatSync(targetDir);
+				if (st.isSymbolicLink() || !st.isDirectory()) {
+					return { ok: false, error: `Target bundle path "${bundleId}" is not a regular directory` };
+				}
+			} catch {
+				// proceed
+			}
+			if (!overwrite) {
+				return { ok: false, error: `A user theme bundle with id "${bundleId}" already exists` };
+			}
+		}
+
+		const nonce = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+		const stageDir = path.join(userReal, `.tmp-${bundleId}-${nonce}`);
+		const backupDir = path.join(userReal, `.bak-${bundleId}-${nonce}`);
+		try {
+			fs.mkdirSync(stageDir, { recursive: true });
+			const stageReal = fs.realpathSync(stageDir);
+			for (const [relPath, data] of filesToWrite) {
+				const destAbs = path.resolve(stageReal, relPath);
+				if (!isContained(stageReal, destAbs)) {
+					throw new Error(`Unsafe target path "${relPath}"`);
+				}
+				fs.mkdirSync(path.dirname(destAbs), { recursive: true });
+				fs.writeFileSync(destAbs, data);
+			}
+			if (fs.existsSync(targetDir)) {
+				fs.renameSync(targetDir, backupDir);
+				try {
+					fs.renameSync(stageDir, targetDir);
+				} catch (swapErr) {
+					fs.renameSync(backupDir, targetDir);
+					throw swapErr;
+				}
+				fs.rmSync(backupDir, { recursive: true, force: true });
+			} else {
+				fs.renameSync(stageDir, targetDir);
+			}
+		} catch (err) {
+			fs.rmSync(stageDir, { recursive: true, force: true });
+			fs.rmSync(backupDir, { recursive: true, force: true });
+			return {
+				ok: false,
+				error: `Failed to install theme bundle: ${err instanceof Error ? err.message : String(err)}`,
+			};
+		}
+
+		this.invalidate();
+		this.#deps.onChanged?.();
+
+		const loadErrors: ThemeLoadError[] = [];
+		const discovered = inspectPluginDirectory(targetDir, "user", false);
+		const themes = discovered ? this.#loadBundleThemes(discovered, loadErrors) : [];
+		for (const err of loadErrors) {
+			warnings.push(`${err.file ?? err.source}: ${err.error}`);
+		}
+		logger.info("ui-theme: imported user theme bundle", {
+			bundleId,
+			count: themes.length,
+			warnings: warnings.length,
+		});
+		return { ok: true, bundleId, themes, warnings };
+	}
+
+	/** RPC `themes.remove`: remove standalone user theme(s) and/or user bundle theme files/directories. */
+	removeTheme(params: { id?: unknown; ids?: unknown; bundleId?: unknown }): { ok: boolean; error?: string } {
+		const rawIds = new Set<string>();
+		const collectId = (value: unknown): boolean => {
+			if (typeof value !== "string" || !value.startsWith("user:")) return false;
+			rawIds.add(sanitizeSlug(value.slice("user:".length)));
+			return true;
+		};
+		if (params.id !== undefined) {
+			if (!collectId(params.id)) {
+				return { ok: false, error: "Only user-imported themes can be removed here" };
+			}
+		}
+		if (params.ids !== undefined) {
+			if (!Array.isArray(params.ids) || params.ids.some(item => !collectId(item))) {
+				return { ok: false, error: "Only user-imported themes can be removed here" };
+			}
+		}
+		const requestedBundleId =
+			typeof params.bundleId === "string" && params.bundleId.trim() ? sanitizeSlug(params.bundleId) : null;
+		if (rawIds.size === 0 && !requestedBundleId) {
 			return { ok: false, error: "Only user-imported themes can be removed here" };
 		}
-		const rawId = sanitizeSlug(params.id.slice("user:".length));
+
 		const userDir = this.#userGuiThemesDir();
 		let userReal: string;
 		try {
@@ -718,21 +1031,104 @@ export class UiThemeService implements DaemonService {
 		} catch {
 			return { ok: false, error: "Theme not found" };
 		}
-		const candidates = [path.join(userDir, `${rawId}.json`), path.join(userDir, `${rawId}.jsonc`)];
-		for (const filePath of candidates) {
+
+		let removed = false;
+		if (requestedBundleId) {
+			const bundlePath = path.join(userReal, requestedBundleId);
 			try {
-				const stat = fs.lstatSync(filePath);
-				if (!stat.isFile() || stat.isSymbolicLink()) continue;
-				const real = fs.realpathSync(filePath);
-				if (!isContained(userReal, real)) continue;
-				fs.unlinkSync(real);
-				this.invalidate();
-				this.#deps.onChanged?.();
-				return { ok: true };
+				const stat = fs.lstatSync(bundlePath);
+				if (stat.isDirectory() && !stat.isSymbolicLink()) {
+					const realBundle = fs.realpathSync(bundlePath);
+					if (isContained(userReal, realBundle) && realBundle !== userReal) {
+						fs.rmSync(realBundle, { recursive: true, force: true });
+						removed = true;
+					}
+				}
 			} catch {
-				// try next extension
+				// missing bundle
 			}
 		}
-		return { ok: false, error: "Theme not found" };
+
+		if (rawIds.size > 0) {
+			for (const rawId of rawIds) {
+				for (const ext of [".json", ".jsonc"]) {
+					const filePath = path.join(userReal, `${rawId}${ext}`);
+					try {
+						const stat = fs.lstatSync(filePath);
+						if (!stat.isFile() || stat.isSymbolicLink()) continue;
+						const real = fs.realpathSync(filePath);
+						if (!isContained(userReal, real)) continue;
+						fs.unlinkSync(real);
+						removed = true;
+					} catch {
+						// try next extension
+					}
+				}
+			}
+
+			// Delete matching theme files inside user bundle subdirectories and clean up emptied bundles.
+			try {
+				const dirEntries = fs.readdirSync(userReal, { withFileTypes: true });
+				for (const entry of dirEntries) {
+					if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+					const bundleDir = path.join(userReal, entry.name);
+					let realBundle: string;
+					try {
+						const bStat = fs.lstatSync(bundleDir);
+						if (!bStat.isDirectory() || bStat.isSymbolicLink()) continue;
+						realBundle = fs.realpathSync(bundleDir);
+					} catch {
+						continue;
+					}
+					if (!isContained(userReal, realBundle) || realBundle === userReal) continue;
+
+					const themesDir = path.join(realBundle, "themes");
+					let realThemesDir: string;
+					try {
+						const tStat = fs.lstatSync(themesDir);
+						if (!tStat.isDirectory() || tStat.isSymbolicLink()) continue;
+						realThemesDir = fs.realpathSync(themesDir);
+					} catch {
+						continue;
+					}
+					if (!isContained(realBundle, realThemesDir)) continue;
+
+					let removedInBundle = false;
+					const themeFiles = listThemeFilesInDir(realThemesDir);
+					for (const filePath of themeFiles) {
+						try {
+							const fStat = fs.lstatSync(filePath);
+							if (!fStat.isFile() || fStat.isSymbolicLink()) continue;
+							const realFile = fs.realpathSync(filePath);
+							if (!isContained(realThemesDir, realFile)) continue;
+							const stemSlug = sanitizeSlug(stemOfThemeFile(realFile));
+							const parsed = readJsonObject(realFile);
+							const declaredSlug =
+								typeof parsed?.id === "string" && parsed.id.trim() ? sanitizeSlug(parsed.id) : null;
+							if (rawIds.has(stemSlug) || (declaredSlug && rawIds.has(declaredSlug))) {
+								fs.unlinkSync(realFile);
+								removedInBundle = true;
+								removed = true;
+							}
+						} catch {
+							// skip unreadable entry
+						}
+					}
+
+					if (removedInBundle && listThemeFilesInDir(realThemesDir).length === 0) {
+						fs.rmSync(realBundle, { recursive: true, force: true });
+					}
+				}
+			} catch {
+				// ignore scan failures
+			}
+		}
+
+		if (!removed) {
+			return { ok: false, error: "Theme not found" };
+		}
+		this.invalidate();
+		this.#deps.onChanged?.();
+		return { ok: true };
 	}
 }
