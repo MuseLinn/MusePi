@@ -4620,11 +4620,11 @@ a.tr-tool-search-title:hover {
 }
 
 .presence-pop-dot--tools {
-	background: var(--accent);
+	background: color-mix(in oklab, var(--fg) 45%, transparent);
 }
 
 .presence-pop-dot--model {
-	background: color-mix(in oklab, var(--fg) 45%, transparent);
+	background: var(--accent);
 }
 
 .presence-pop-section {
@@ -7763,11 +7763,11 @@ button.presence-pop-row:focus-visible {
 }
 
 .tr-trace-split-tools {
-	background: color-mix(in oklab, var(--accent) 72%, transparent);
+	background: color-mix(in oklab, var(--fg) 36%, transparent);
 }
 
 .tr-trace-split-model {
-	background: color-mix(in oklab, var(--fg) 36%, transparent);
+	background: color-mix(in oklab, var(--accent) 72%, transparent);
 }
 
 /* Neither model nor tool: queueing, or waiting on a person. Left in the faint
@@ -7798,11 +7798,11 @@ button.presence-pop-row:focus-visible {
 	width: 6px;
 	height: 6px;
 	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--accent) 72%, transparent);
+	background: color-mix(in oklab, var(--fg) 36%, transparent);
 }
 
 .tr-trace-legend-model .tr-trace-legend-dot {
-	background: color-mix(in oklab, var(--fg) 36%, transparent);
+	background: color-mix(in oklab, var(--accent) 72%, transparent);
 }
 
 .tr-trace-legend-rest .tr-trace-legend-dot {
@@ -7920,11 +7920,11 @@ button.presence-pop-row:focus-visible {
 	inset-block: 0;
 	inset-inline-start: 0;
 	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--fg) 28%, transparent);
+	background: color-mix(in oklab, var(--fg) 36%, transparent);
 }
 
 .tr-trace-row--model .tr-trace-gauge-fill {
-	background: color-mix(in oklab, var(--accent) 60%, transparent);
+	background: color-mix(in oklab, var(--accent) 72%, transparent);
 }
 
 .tr-trace-gauge-fill--failed {

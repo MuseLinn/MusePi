@@ -1669,4 +1669,72 @@ describe("a failed call stays visible in a folded round", () => {
 		// while the round is collapsed.
 		expect(html).toContain("command failed");
 	});
+
+	it("hides succeeded sibling tool calls in the same assistant row while a round is closed", () => {
+		const entries: SessionEntry[] = [
+			userEntry(100),
+			{
+				type: "message",
+				id: "a-mixed",
+				parentId: null,
+				timestamp: "2026-07-09T00:00:00Z",
+				message: {
+					role: "assistant",
+					content: [
+						{
+							type: "toolCall",
+							id: "c-ok",
+							name: "grep",
+							intent: "Find SplitterGrip usage",
+							arguments: { pattern: "SplitterGrip", path: "packages" },
+						},
+						{
+							type: "toolCall",
+							id: "c-err",
+							name: "read",
+							intent: "Read SplitterGrip component",
+							arguments: { path: "packages/missing.tsx" },
+						},
+					],
+					model: "test/model",
+					usage: assistantUsage(),
+					stopReason: "toolUse",
+					timestamp: 101,
+				},
+			} as SessionEntry,
+			{
+				type: "message",
+				id: "r-ok",
+				parentId: null,
+				timestamp: "2026-07-09T00:00:01Z",
+				message: {
+					role: "toolResult",
+					toolCallId: "c-ok",
+					toolName: "grep",
+					content: [{ type: "text", text: "found" }],
+					isError: false,
+					timestamp: 102,
+				},
+			} as unknown as SessionEntry,
+			{
+				type: "message",
+				id: "r-err",
+				parentId: null,
+				timestamp: "2026-07-09T00:00:01Z",
+				message: {
+					role: "toolResult",
+					toolCallId: "c-err",
+					toolName: "read",
+					content: [{ type: "text", text: "file not found" }],
+					isError: true,
+					timestamp: 103,
+				},
+			} as unknown as SessionEntry,
+			assistantEntry({ timestamp: 110, text: "已排查。" }),
+		];
+		const closedHtml = renderTranscript({ entries, working: false });
+		expect(closedHtml).toContain("Read SplitterGrip component");
+		expect(closedHtml).toContain("file not found");
+		expect(closedHtml).not.toContain("Find SplitterGrip usage");
+	});
 });

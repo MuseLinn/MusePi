@@ -4586,8 +4586,12 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// tail rows take the same slot treatment.
 		const collapsible = inHiddenSpan || isRunHidden;
 		// Collapsed turn = 活动 row + the answer: the reply row renders its
-		// TEXT only (thinking/tool parts fold into the activity row).
-		const rowTextOnly = foldClosed && (isReplyRow || isKeptReplyRow);
+		// TEXT only (thinking/tool parts fold into the activity row). Exempt
+		// mid-round assistant rows (carrying a failure, artifact, or media)
+		// take the same filter while closed so succeeded sibling process calls
+		// in the same assistant message fold away instead of leaking out.
+		const exemptFoldClosedAssistant = foldClosed && isExemptRow && isAssistantMessage;
+		const rowTextOnly = foldClosed && (isReplyRow || isKeptReplyRow || exemptFoldClosedAssistant);
 		// A closed fold shows the 活动 header row + the reply (+ exempt widget
 		// rows): every other row of the turn loses its body. The header keeps its
 		// OWN row in both states — hoisting it onto the reply made the turn's
@@ -4680,7 +4684,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							agentGutter={rowOwnsOrb ? agentGutter : ""}
 							userPlain={userPlain}
 							collapseLongUserMessages={collapseLongUserMessages}
-							toolPolicy={rowHideTools ? hiddenToolsPolicy : toolPolicy}
+							toolPolicy={rowHideTools || exemptFoldClosedAssistant ? hiddenToolsPolicy : toolPolicy}
 							textOnly={rowTextOnly}
 							settledReasoningPreview={policy.settledReasoningPreview}
 							suppressThinking={thinkingGroups.suppressed.has(absIdx)}

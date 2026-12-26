@@ -2197,6 +2197,7 @@ export function AssistantBody({
 							key={block.id}
 							toolCallId={block.id}
 							name={block.name}
+							intent={block.intent}
 							args={block.arguments}
 							result={produced}
 							host={botMessageEvent || isArtifact || hasStandaloneRich ? host : undefined}
