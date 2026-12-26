@@ -98,7 +98,7 @@ import {
 	loadOfficeWorkbook,
 	loadXlsx,
 } from "../../lib/file-preview-loaders";
-import { listFileViewers, orderViewers, renderWithViewerList } from "../../lib/file-viewers";
+import { listFileViewers, orderViewers, renderWithViewerList, subscribeFileViewers } from "../../lib/file-viewers";
 import {
 	onGitPrefsChanged,
 	readShowHidden,
@@ -167,6 +167,13 @@ interface PreviewState {
 		serverName: string;
 		toolName: string;
 		title?: string;
+		filePath: string;
+		fileName: string;
+	};
+	pluginPanel?: {
+		label: string;
+		panelSlot: string;
+		pluginName: string;
 		filePath: string;
 		fileName: string;
 	};
@@ -786,15 +793,40 @@ export function FilePane({
 		}),
 		[highlight],
 	);
+	const [viewerEpoch, setViewerEpoch] = useState(0);
+	useEffect(() => subscribeFileViewers(() => setViewerEpoch(n => n + 1)), []);
 	// Built-ins from this pane's services, then anything registered globally,
 	// ordered by declared priority. The global half is what makes the seam real
 	// rather than decorative: without it a plugin calling `registerFileViewer`
 	// would register into a table no component consults. Ordering merges them
 	// instead of concatenating, so a plugin at `override` priority takes a format
 	// the built-ins also claim, and one at `fallback` only sees what they
-	// declined. The table is read at setup — a registration that arrives after
-	// this pane mounted is seen on the next pane, not mid-life.
-	const viewers = useMemo(() => orderViewers([...builtinFileViewers(viewerDeps), ...listFileViewers()]), [viewerDeps]);
+	// declined. Subscribing to viewer mutations lets already-mounted panes pick
+	// up asynchronously discovered MCP App and Cordis plugin viewers right away.
+	const viewers = useMemo(
+		() => orderViewers([...builtinFileViewers(viewerDeps), ...listFileViewers()]),
+		[viewerDeps, viewerEpoch],
+	);
+	const pluginPanelViewersFor = useCallback(
+		(filePath: string, fileName: string, fileSize = 0) => {
+			const ext = extOf(fileName);
+			const input = {
+				name: fileName,
+				path: filePath,
+				size: fileSize,
+				bytes: new Uint8Array(new ArrayBuffer(0)),
+				ext,
+			};
+			return viewers.filter(v => Boolean(v.panelSlot && v.label && v.matches(input)));
+		},
+		[viewers],
+	);
+	const openInPluginPanel = useCallback(
+		(filePath: string) => {
+			window.dispatchEvent(new CustomEvent("musepi-open-file", { detail: { path: filePath } }));
+		},
+		[],
+	);
 	const { confirm } = useConfirm();
 	// Mirror of `edit` for async guards (openPreview/activeFile effect read it
 	// without re-memoizing their callbacks on every keystroke).
@@ -1621,10 +1653,18 @@ export function FilePane({
 				icon: "file-add",
 				onSelect: () => openFile(entry, { pin: true, newTab: true }),
 			});
+			const absPath = resolveNativeFilePath(cwd, entry.path);
+			for (const viewer of pluginPanelViewersFor(absPath, entry.name, entry.size)) {
+				items.push({
+					label: t("tools.pluginOpenWith", { label: viewer.label! }),
+					icon: "plug-2",
+					onSelect: () => openInPluginPanel(absPath),
+				});
+			}
 			items.push({
 				label: t("general.openApp"),
 				icon: "external-link",
-				onSelect: () => void window.electronAPI?.openWith("", resolveNativeFilePath(cwd, entry.path)),
+				onSelect: () => void window.electronAPI?.openWith("", absPath),
 			});
 		}
 		items.push({ label: t("settings.rename"), icon: "pencil", onSelect: () => startRename(entry, depth) });
@@ -1646,7 +1686,7 @@ export function FilePane({
 		});
 		items.push({ label: t("settings.refresh"), icon: "refresh", onSelect: () => void load() });
 		return items;
-	}, [ctx, openFile, copyPath, load, startNewFile, startNewDir, startRename, confirmDelete, cwd]);
+	}, [ctx, openFile, copyPath, load, startNewFile, startNewDir, startRename, confirmDelete, cwd, pluginPanelViewersFor, openInPluginPanel]);
 
 	const renderRow = (row: { node: TreeNode; depth: number }, posInSet?: number, setSize?: number): ReactNode => {
 		const { node, depth } = row;
@@ -1740,7 +1780,16 @@ export function FilePane({
 					type="button"
 					className="gui-filepane-row"
 					onClick={() => openFile(entry, { pin: false })}
-					onDoubleClick={() => openFile(entry, { pin: true })}
+					onDoubleClick={() => {
+						if (!entry.isDir) {
+							const absPath = resolveNativeFilePath(cwd, entry.path);
+							if (pluginPanelViewersFor(absPath, entry.name, entry.size).length > 0) {
+								openInPluginPanel(absPath);
+								return;
+							}
+						}
+						openFile(entry, { pin: true });
+					}}
 					onContextMenu={ev => {
 						ev.preventDefault();
 						setCtx({ entry, x: ev.clientX, y: ev.clientY });
@@ -2035,6 +2084,16 @@ export function FilePane({
 								/>
 							)}
 							<span className="gui-filepane-preview-tools">
+								{pluginPanelViewersFor(preview.path, preview.name, preview.size).map(viewer => (
+									<button
+										key={viewer.id}
+										type="button"
+										className="gui-btn"
+										onClick={() => openInPluginPanel(preview.path)}
+									>
+										{t("tools.pluginOpenWith", { label: viewer.label! })}
+									</button>
+								))}
 								{preview.office && (
 									<button
 										type="button"
@@ -2300,6 +2359,30 @@ export function FilePane({
 											}
 										/>
 									</Suspense>
+								)}
+								{preview.pluginPanel && (
+									<div className="gui-filepane-preview-media">
+										<p className="gui-filepane-preview-media-name">{preview.pluginPanel.fileName}</p>
+										<p className="gui-filepane-preview-note">
+											{t("tools.pluginViewerHint", { label: preview.pluginPanel.label })}
+										</p>
+										<div className="flex flex-wrap items-center gap-2">
+											<button
+												type="button"
+												className="gui-btn"
+												onClick={() => openInPluginPanel(preview.pluginPanel!.filePath)}
+											>
+												{t("tools.pluginOpenWith", { label: preview.pluginPanel!.label })}
+											</button>
+											<button
+												type="button"
+												className="gui-btn"
+												onClick={() => void window.electronAPI?.openWith("", preview.pluginPanel!.filePath)}
+											>
+												{t("general.openApp")}
+											</button>
+										</div>
+									</div>
 								)}
 								{preview.external && (
 									<p className="gui-filepane-preview-note">

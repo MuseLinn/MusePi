@@ -3,6 +3,7 @@ import "./compose-preview-panel.css";
 
 declare const React: {
 	createElement: (type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]) => ReactNode;
+	useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => void;
 	useState: <T>(initial: T) => [T, (value: T | ((current: T) => T)) => void];
 };
 
@@ -115,6 +116,11 @@ export function ComposePreviewPanel({ extensionCall, panelTab }: PanelProps): Re
 	const [output, setOutput] = React.useState("");
 	const [error, setError] = React.useState("");
 	const [busy, setBusy] = React.useState(false);
+
+	React.useEffect(() => {
+		const target = panelTab?.target?.trim();
+		if (target) setReference(target);
+	}, [panelTab?.target]);
 
 	if (!extensionCall) return h("div", { className: "compose-preview-state", role: "alert" }, t("unavailable"));
 

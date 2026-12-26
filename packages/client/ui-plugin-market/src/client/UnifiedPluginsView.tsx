@@ -652,6 +652,7 @@ export function UnifiedPluginsView({
 	onTogglePackage,
 	onOpenMarketplace,
 	onError,
+	onApplyPrompt,
 	onPackagesRefreshed,
 	onCountChange,
 	onInventoryCountChange,
@@ -664,6 +665,7 @@ export function UnifiedPluginsView({
 	onOpenMarketplace(): void;
 	/** 模块开关/组件开关的错误出口（父级顶栏 error 横幅）。 */
 	onError(message: string | null): void;
+	onApplyPrompt?: (text: string) => void;
 	/** 父级持有插件包清单；spec 安装完成后由本视图回读并交给它替换。 */
 	onPackagesRefreshed?(packages: PluginPackageEntry[]): void;
 	/** 本面板可管理条目的总数（官方 manage 层 + 插件包 + 未归属模块），
@@ -722,6 +724,7 @@ export function UnifiedPluginsView({
 	 */
 	const refreshPackages = useCallback((): void => {
 		if (!rpc) return;
+		window.dispatchEvent(new Event("musepi-plugins-changed"));
 		void readPluginPackages(rpc)
 			.then(packages => onPackagesRefreshed?.(packages))
 			.catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
@@ -1299,6 +1302,7 @@ export function UnifiedPluginsView({
 				rpc={rpc}
 				onError={onError}
 				onToggle={toggleModule}
+				onApplyPrompt={onApplyPrompt}
 				toggleBusy={busyId !== null}
 			/>
 			<PluginInstallDialog
@@ -1319,6 +1323,7 @@ export function UnifiedPluginsView({
 				onTogglePackage={onTogglePackage}
 				onToggleModule={toggleModule}
 				onError={onError}
+				onApplyPrompt={onApplyPrompt}
 				rpc={rpc}
 			/>
 		</div>

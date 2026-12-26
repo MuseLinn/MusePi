@@ -39,7 +39,7 @@ type SkillPane = "discover" | "installed";
  *  overlay band. */
 export function CapabilityCenterPage({
 	rpc,
-	page: { tab, onTabChange, pluginsMode = "manage", onPluginsModeChange },
+	page: { tab, onTabChange, pluginsMode = "manage", onPluginsModeChange, onBack },
 }: {
 	rpc: RpcClient | null;
 	/** SlotComponentMount keeps full-page navigation under the `page` prop. */
@@ -176,6 +176,7 @@ export function CapabilityCenterPage({
 						prev.map(x => (x.name === p.name ? { ...x, enabled: res.enabled ?? !p.enabled } : x)),
 					);
 					clearPluginsError();
+					window.dispatchEvent(new Event("musepi-plugins-changed"));
 				} else {
 					// Load failed: leave the toggle where it was and surface why.
 					setPlugins(prev => prev.map(x => (x.name === p.name ? { ...x, enabled: false } : x)));
@@ -186,6 +187,14 @@ export function CapabilityCenterPage({
 				reportPluginsError(err instanceof Error ? err.message : String(err), t("tools.operationFailed"), p.name),
 			);
 	};
+
+	const applyPrompt = useCallback(
+		(text: string): void => {
+			window.dispatchEvent(new CustomEvent("musepi-gui-insert-text", { detail: { text } }));
+			onBack();
+		},
+		[onBack],
+	);
 	// No daemon-side plugin removal RPC (list/packages/setEnabled only) — the
 	// enable toggle is the management surface; removal happens on disk.
 
@@ -289,6 +298,7 @@ export function CapabilityCenterPage({
 							onTogglePackage={togglePlugin}
 							onOpenMarketplace={() => onTabChange("marketplace")}
 							onError={reportPluginsError}
+							onApplyPrompt={applyPrompt}
 							onCountChange={pluginsMode === "manage" ? setPluginCount : undefined}
 							onInventoryCountChange={setInventoryCount}
 						/>

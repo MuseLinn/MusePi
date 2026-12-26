@@ -39,6 +39,20 @@
 		"description": "Android CLI, Device Hub and Compose Preview: manage emulators and devices, capture annotated screens, inspect layouts, run apps, read logcat, and render Jetpack Compose @Preview functions.",
 		"listedByDefault": false,
 		"defaultEnabled": false,
+		"suggestedPrompts": [
+			"检查 Android SDK / ADB / 模拟器状态并列出当前连接设备与 AVD",
+			"截取当前 Android 设备标注屏幕并导出 UI 布局树",
+			"发现并渲染当前工程中的 Jetpack Compose @Preview 函数"
+		],
+		"fileViewers": [
+			{
+				"extensions": [
+					".apk"
+				],
+				"label": "Android 设备中心",
+				"panelSlot": "panel.tab.android-emulator"
+			}
+		],
 		"extensions": [
 			"./index.ts"
 		]

@@ -168,9 +168,11 @@ export function apply(ctx: { effect(dispose: () => void): void }): void {
 
 export function AndroidEmulatorPanel({ extensionCall, panelTab }: PanelProps): ReactNode {
 	const h = React.createElement;
+	const initialTarget = panelTab?.target?.trim() ?? "";
+	const initialIsApk = initialTarget.toLowerCase().endsWith(".apk");
 	const [devices, setDevices] = React.useState<AndroidDevice[]>([]);
 	const [avds, setAvds] = React.useState<string[]>([]);
-	const [device, setDevice] = React.useState(panelTab?.target ?? "");
+	const [device, setDevice] = React.useState(initialIsApk ? "" : initialTarget);
 	const [avd, setAvd] = React.useState("");
 	const [frame, setFrame] = React.useState<Frame | null>(null);
 	const [sdk, setSdk] = React.useState<SdkStatus | null>(null);
@@ -178,12 +180,19 @@ export function AndroidEmulatorPanel({ extensionCall, panelTab }: PanelProps): R
 	const [busy, setBusy] = React.useState(false);
 	const [loaded, setLoaded] = React.useState(false);
 	const [text, setText] = React.useState("");
-	const [apkPath, setApkPath] = React.useState("app-debug.apk");
+	const [apkPath, setApkPath] = React.useState(initialIsApk ? initialTarget : "app-debug.apk");
 	const [component, setComponent] = React.useState("");
 	const [packageName, setPackageName] = React.useState("");
 	const [output, setOutput] = React.useState("");
 	const image = React.useRef<ScreenImage | null>(null);
 	const gesture = React.useRef<Gesture | null>(null);
+
+	React.useEffect(() => {
+		const target = panelTab?.target?.trim();
+		if (!target) return;
+		if (target.toLowerCase().endsWith(".apk")) setApkPath(target);
+		else setDevice(target);
+	}, [panelTab?.target]);
 
 	const checkSdk = async () => {
 		if (!extensionCall) return;

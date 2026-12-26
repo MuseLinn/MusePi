@@ -201,6 +201,22 @@ export function BlenderPanel({ extensionCall, panelTab }: PanelProps): ReactNode
 		void refreshStatus();
 	}, [extensionCall]);
 
+	React.useEffect(() => {
+		const target = panelTab?.target?.trim();
+		if (!target) return;
+		setBlendPath(target);
+		if (!extensionCall) return;
+		void (async () => {
+			setError("");
+			try {
+				const next = (await extensionCall("inspectBlend", { blendPath: target })) as BlenderInspectReport;
+				setReport(next);
+			} catch (cause) {
+				setError(cause instanceof Error ? cause.message : String(cause));
+			}
+		})();
+	}, [extensionCall, panelTab?.target]);
+
 	const inspect = async () => {
 		if (!extensionCall || busy || !blendPath.trim()) return;
 		setBusy(true);

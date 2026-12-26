@@ -36,6 +36,7 @@ import {
 	resolveActiveTab,
 	resolvePluginDetailTabs,
 } from "./plugin-detail-tabs";
+import { SuggestedPromptsList } from "./SuggestedPromptsList";
 import { type PluginPackageEntry, sourceLevelLabel } from "./UnifiedPluginsView";
 
 function renderPkgChips(
@@ -99,6 +100,7 @@ export function PluginPackageDialog({
 	onTogglePackage,
 	onToggleModule,
 	onError,
+	onApplyPrompt,
 	rpc,
 }: {
 	open: boolean;
@@ -114,6 +116,7 @@ export function PluginPackageDialog({
 	onTogglePackage(p: PluginPackageEntry): void;
 	onToggleModule(e: ExtensionItem): void;
 	onError(m: string | null): void;
+	onApplyPrompt?: (text: string) => void;
 	rpc: RpcClient | null;
 }): ReactNode {
 	const { confirm } = useConfirm();
@@ -285,6 +288,11 @@ export function PluginPackageDialog({
 										<div className="gui-ext-plugins-desc">—</div>
 									)}
 								</div>
+								<SuggestedPromptsList
+									prompts={pkg.declared?.suggestedPrompts}
+									onApplyPrompt={onApplyPrompt}
+									onApplied={onClose}
+								/>
 							</>
 						)}
 						{activeTab === "skills" && (

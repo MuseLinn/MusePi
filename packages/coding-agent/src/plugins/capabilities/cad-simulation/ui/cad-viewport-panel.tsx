@@ -427,10 +427,17 @@ export function CadViewportPanel({ extensionCall, panelTab }: PanelProps): React
 	};
 
 	React.useEffect(() => {
+		const target = panelTab?.target?.trim();
+		if (!target || target === "workspace") return;
+		setFilePath(target);
+		if (!extensionCall) return;
+		void inspectPath(target);
+	}, [extensionCall, panelTab?.target]);
+
+	React.useEffect(() => {
 		if (!extensionCall) return;
 		void loadAudit();
-		if (initialPath) void inspectPath(initialPath);
-	}, [extensionCall, initialPath]);
+	}, [extensionCall]);
 
 	React.useEffect(() => {
 		const ObserverCtor = (

@@ -39,6 +39,20 @@
 		"description": "Connect to Blender (live Blender Lab MCP or headless CLI) to inspect .blend scenes, render viewports/thumbnails, and run controlled bpy scripts.",
 		"listedByDefault": false,
 		"defaultEnabled": false,
+		"suggestedPrompts": [
+			"检查当前 Blender 场景的物体、材质、缺失文件与外部链接库",
+			"用 EEVEE 或 Cycles 渲染当前 .blend 文件的视口预览图",
+			"在 Blender 中编写并执行受控 bpy 脚本来调整材质与相机角度"
+		],
+		"fileViewers": [
+			{
+				"extensions": [
+					".blend"
+				],
+				"label": "Blender",
+				"panelSlot": "panel.tab.blender"
+			}
+		],
 		"extensions": [
 			"./index.ts"
 		]

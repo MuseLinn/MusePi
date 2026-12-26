@@ -8,6 +8,12 @@ export interface PluginStaticSlotItem {
 	readonly hosted: boolean;
 }
 
+export interface PluginStaticFileViewer {
+	readonly extensions: readonly string[];
+	readonly label: string;
+	readonly panelSlot: string;
+}
+
 export interface PluginStaticCounts {
 	readonly skills: number;
 	readonly agents: number;
@@ -39,6 +45,10 @@ export interface PluginStaticInventory {
 	readonly counts: PluginStaticCounts;
 	readonly items: PluginStaticItems;
 	readonly dynamicSlotCalls: number;
+	/** Starter prompts declared in `plugin.json` or `package.json` (`musepi.suggestedPrompts`). */
+	readonly suggestedPrompts?: readonly string[];
+	/** File-extension → right-panel slot associations declared in `package.json` (`musepi.fileViewers`). */
+	readonly fileViewers?: readonly PluginStaticFileViewer[];
 }
 
 export interface PluginRuntimeCounts {

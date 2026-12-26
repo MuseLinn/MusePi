@@ -7,7 +7,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import * as path from "node:path";
-import type { PluginStaticInventory } from "@musepi/pi-wire";
+import type { PluginStaticFileViewer, PluginStaticInventory } from "@musepi/pi-wire";
 import type { SlotScanResult } from "./slot-static-scanner";
 
 export interface BuildStaticInventoryInput {
@@ -173,6 +173,61 @@ function collectAssets(
 	return [...found].sort();
 }
 
+const MAX_SUGGESTED_PROMPTS = 8;
+
+function collectSuggestedPrompts(
+	pkg?: Record<string, unknown>,
+	pluginJson?: Record<string, unknown>,
+): string[] {
+	const seen = new Set<string>();
+	const candidates: unknown[] = [
+		pluginJson?.suggestedPrompts,
+		(pkg?.musepi as Record<string, unknown> | undefined)?.suggestedPrompts,
+		(pkg?.omp as Record<string, unknown> | undefined)?.suggestedPrompts,
+		(pkg?.pi as Record<string, unknown> | undefined)?.suggestedPrompts,
+	];
+	for (const list of candidates) {
+		if (!Array.isArray(list)) continue;
+		for (const raw of list) {
+			if (typeof raw !== "string") continue;
+			const trimmed = raw.trim();
+			if (!trimmed || seen.has(trimmed)) continue;
+			seen.add(trimmed);
+			if (seen.size >= MAX_SUGGESTED_PROMPTS) return [...seen];
+		}
+	}
+	return [...seen];
+}
+
+function normalizeFileViewerExtension(raw: string): string | null {
+	const trimmed = raw.trim().toLowerCase();
+	if (!trimmed) return null;
+	const normalized = trimmed.startsWith(".") ? trimmed : `.${trimmed}`;
+	if (!/^\.[a-z0-9][a-z0-9._-]*$/i.test(normalized)) return null;
+	return normalized;
+}
+
+function collectFileViewers(pkg?: Record<string, unknown>): PluginStaticFileViewer[] {
+	const declared = (pkg?.musepi as Record<string, unknown> | undefined)?.fileViewers;
+	if (!Array.isArray(declared)) return [];
+	const out: PluginStaticFileViewer[] = [];
+	const seen = new Set<string>();
+	for (const entry of declared) {
+		if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+		const rec = entry as Record<string, unknown>;
+		const label = typeof rec.label === "string" ? rec.label.trim() : "";
+		const panelSlot = typeof rec.panelSlot === "string" ? rec.panelSlot.trim() : "";
+		if (!label || !panelSlot.startsWith("panel.tab.") || !Array.isArray(rec.extensions)) continue;
+		const exts = [...new Set(rec.extensions.filter((v): v is string => typeof v === "string").map(normalizeFileViewerExtension).filter((v): v is string => v !== null))];
+		if (exts.length === 0) continue;
+		const key = `${panelSlot}:${exts.join(",")}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		out.push({ extensions: exts, label, panelSlot });
+	}
+	return out;
+}
+
 function detectManifests(
 	pluginPath: string,
 	pkg?: Record<string, unknown>,
@@ -222,6 +277,8 @@ export function buildPluginStaticInventory(input: BuildStaticInventoryInput): Pl
 	}
 	const uiModules = [...uiModuleSet].sort();
 	const assets = collectAssets(pluginPath, packageJson, pluginJson);
+	const suggestedPrompts = collectSuggestedPrompts(packageJson, pluginJson);
+	const fileViewers = collectFileViewers(packageJson);
 
 	return {
 		manifests,
@@ -250,5 +307,7 @@ export function buildPluginStaticInventory(input: BuildStaticInventoryInput): Pl
 			assets,
 		},
 		dynamicSlotCalls: slotScan?.dynamicSlotCalls ?? 0,
+		...(suggestedPrompts.length > 0 ? { suggestedPrompts } : {}),
+		...(fileViewers.length > 0 ? { fileViewers } : {}),
 	};
 }

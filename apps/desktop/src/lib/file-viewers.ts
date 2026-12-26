@@ -83,11 +83,26 @@ export type ViewerResult =
 			readonly title?: string;
 			readonly filePath: string;
 			readonly fileName: string;
+	  }
+	/** A native Cordis plugin right-panel viewer associated with this file extension. */
+	| {
+			readonly kind: "plugin-panel";
+			readonly label: string;
+			readonly panelSlot: string;
+			readonly pluginName: string;
+			readonly filePath: string;
+			readonly fileName: string;
 	  };
 
 export interface FileViewer {
 	/** Stable id, for diagnostics and for a plugin to claim a slot by name. */
 	readonly id: string;
+	/** Optional human-readable label (shown in file-tree "Open with" menus). */
+	readonly label?: string;
+	/** Optional right-panel slot launched when opening the file in the plugin panel. */
+	readonly panelSlot?: string;
+	/** Optional owning plugin package/module name. */
+	readonly pluginName?: string;
 	/**
 	 * Lowerest first: a viewer runs before any viewer with a higher priority.
 	 *
@@ -128,6 +143,25 @@ export const VIEWER_PRIORITY = {
 } as const;
 
 const registry: FileViewer[] = [];
+const listeners = new Set<() => void>();
+
+function notifyFileViewers(): void {
+	for (const listener of listeners) {
+		try {
+			listener();
+		} catch {
+			// A misbehaving subscriber must not block other panes.
+		}
+	}
+}
+
+/** Subscribe to global viewer registry mutations (plugin/MCP App sync). */
+export function subscribeFileViewers(listener: () => void): () => void {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
 
 /**
  * Register a viewer.
@@ -140,9 +174,13 @@ export function registerFileViewer(viewer: FileViewer): () => void {
 	const existing = registry.findIndex(v => v.id === viewer.id);
 	if (existing === -1) registry.push(viewer);
 	else registry[existing] = viewer;
+	notifyFileViewers();
 	return () => {
 		const index = registry.findIndex(v => v.id === viewer.id);
-		if (index !== -1) registry.splice(index, 1);
+		if (index !== -1) {
+			registry.splice(index, 1);
+			notifyFileViewers();
+		}
 	};
 }
 
@@ -161,6 +199,7 @@ export function listFileViewers(): readonly FileViewer[] {
 /** Drop every registration. Tests only — a real unload goes through the returned disposer. */
 export function resetFileViewers(): void {
 	registry.length = 0;
+	notifyFileViewers();
 }
 
 /**

@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect } from "react";
 import { InlineMcpAppCard } from "../../components/InlineMcpAppCard";
 import { McpAppHostPanel } from "../../components/McpAppHostPanel";
 import { syncMcpAppFileViewers } from "../../lib/mcp-app-file-viewer";
+import { syncPluginFileViewers } from "../../lib/plugin-file-viewer";
 import type { SlotComponentProps } from "../../lib/slot-host";
 
 /** Extract plain text from a SEP-1865 `ui/message` payload for `chatView.onSend`. */
@@ -27,7 +28,8 @@ export default function ChatViewPage({ chatView, rpc, sessionId, cwd }: SlotComp
 	useEffect(() => {
 		if (!rpc) return;
 		let disposed = false;
-		let cleanup: (() => void) | undefined;
+		let cleanupMcp: (() => void) | undefined;
+		let cleanupPlugins: (() => void) | undefined;
 		const sync = (): void => {
 			void syncMcpAppFileViewers(rpc, {
 				sessionId: sessionId ?? undefined,
@@ -38,27 +40,49 @@ export default function ChatViewPage({ chatView, rpc, sessionId, cwd }: SlotComp
 						dispose();
 						return;
 					}
-					cleanup?.();
-					cleanup = dispose;
+					cleanupMcp?.();
+					cleanupMcp = dispose;
 				})
 				.catch(() => {
 					// Best-effort discovery: servers without MCP Apps leave viewers untouched.
 				});
+			void syncPluginFileViewers(rpc)
+				.then(dispose => {
+					if (disposed) {
+						dispose();
+						return;
+					}
+					cleanupPlugins?.();
+					cleanupPlugins = dispose;
+				})
+				.catch(() => {
+					// Best-effort discovery: unavailable plugin list leaves viewers untouched.
+				});
 		};
 		sync();
+		const unlisten = rpc.addEventListener(event => {
+			const payload = event.payload as { type?: string } | undefined;
+			if (payload?.type === "extensions.changed") sync();
+		});
 		if (typeof window === "undefined") {
 			return () => {
 				disposed = true;
-				cleanup?.();
+				unlisten();
+				cleanupMcp?.();
+				cleanupPlugins?.();
 			};
 		}
 		window.addEventListener("focus", sync);
 		window.addEventListener("musepi-mcp-servers-changed", sync);
+		window.addEventListener("musepi-plugins-changed", sync);
 		return () => {
 			disposed = true;
+			unlisten();
 			window.removeEventListener("focus", sync);
 			window.removeEventListener("musepi-mcp-servers-changed", sync);
-			cleanup?.();
+			window.removeEventListener("musepi-plugins-changed", sync);
+			cleanupMcp?.();
+			cleanupPlugins?.();
 		};
 	}, [rpc, sessionId, cwd]);
 

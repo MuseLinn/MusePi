@@ -14,6 +14,7 @@ import {
 	resolveActiveTab,
 	resolvePluginDetailTabs,
 } from "./plugin-detail-tabs";
+import { SuggestedPromptsList } from "./SuggestedPromptsList";
 import "./gui-marketplace-detail.css";
 
 export interface MarketplaceDetailEntry extends MarketplaceCardEntry {
@@ -21,6 +22,7 @@ export interface MarketplaceDetailEntry extends MarketplaceCardEntry {
 	longDescription?: string;
 	capabilities?: string[];
 	skills?: Array<{ name: string; description: string }>;
+	suggestedPrompts?: string[];
 }
 
 export function MarketplaceDetailDialog({
@@ -33,6 +35,7 @@ export function MarketplaceDetailDialog({
 	onClose,
 	onAction,
 	onToggleEnabled,
+	onApplyPrompt,
 }: {
 	open: boolean;
 	entry: MarketplaceDetailEntry | null;
@@ -44,6 +47,7 @@ export function MarketplaceDetailDialog({
 	onClose(): void;
 	onAction(action: MarketplaceCardAction): Promise<void>;
 	onToggleEnabled(enabled: boolean): Promise<void>;
+	onApplyPrompt?: (text: string) => void;
 }): ReactNode {
 	const scrollRef = useRef<HTMLDivElement>(null);
 	useScrollShadow(scrollRef);
@@ -198,6 +202,11 @@ export function MarketplaceDetailDialog({
 									</div>
 								</section>
 							)}
+							<SuggestedPromptsList
+								prompts={entry.suggestedPrompts}
+								onApplyPrompt={onApplyPrompt}
+								onApplied={onClose}
+							/>
 						</>
 					)}
 					{activeTab === "skills" && entry.skills && entry.skills.length > 0 && (

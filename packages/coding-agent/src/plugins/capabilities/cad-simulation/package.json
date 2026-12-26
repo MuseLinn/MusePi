@@ -39,6 +39,30 @@
 		"description": "Parametric 3D CAD, PCB/ECAD, SPICE, and FEA workflows backed by real local open-source kernels or commercial desktop suites, with an interactive right-panel viewport.",
 		"listedByDefault": false,
 		"defaultEnabled": false,
+		"suggestedPrompts": [
+			"审计当前环境可用的 CAD、PCB、SPICE 与 FEA 内核及商业套件",
+			"检查并预览工作区内的 .step / .stl / .dxf / .s2p 工程文件",
+			"对指定 KiCad PCB 运行 DRC 或对 .cir 电路执行 Ngspice 仿真"
+		],
+		"fileViewers": [
+			{
+				"extensions": [
+					".step",
+					".stp",
+					".stl",
+					".dxf",
+					".s1p",
+					".s2p",
+					".raw",
+					".cir",
+					".scad",
+					".kicad_pcb",
+					".inp"
+				],
+				"label": "CAD 视口",
+				"panelSlot": "panel.tab.cad-viewport"
+			}
+		],
 		"extensions": [
 			"./index.ts"
 		]

@@ -361,4 +361,99 @@ describe("plugin detail dialog segmented tabs rendering", () => {
 		act(() => root.unmount());
 		container.remove();
 	});
+
+	test("renders suggestedPrompts and invokes onApplyPrompt + onClose in PluginPackageDialog and MarketplaceDetailDialog, and shows fileViewers in UI tab", () => {
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		const applied: string[] = [];
+		let closed = 0;
+
+		act(() => {
+			root.render(
+				<PluginPackageDialog
+					open
+					onClose={() => {
+						closed += 1;
+					}}
+					pkg={{
+						name: "musepi-blender",
+						version: "0.8.6",
+						path: "/p/blender",
+						scope: "user",
+						enabled: true,
+						description: "Blender",
+						icon: null,
+						tools: 1,
+						commands: 0,
+						handlers: 0,
+						management: "package",
+						track: "cordis",
+						removable: true,
+						declared: {
+							...makeDeclared(),
+							suggestedPrompts: ["Inspect hero.blend"],
+							fileViewers: [{ extensions: [".blend"], label: "Blender", panelSlot: "panel.tab.blender" }],
+						},
+					}}
+					modules={[]}
+					components={[]}
+					busy={false}
+					uninstalling={false}
+					onUninstall={() => {}}
+					onTogglePackage={() => {}}
+					onToggleModule={() => {}}
+					onError={() => {}}
+					onApplyPrompt={text => applied.push(text)}
+					rpc={null}
+				/>,
+			);
+		});
+
+		expect(document.body.textContent).toContain("Inspect hero.blend");
+		const applyBtn = document.body.querySelector<HTMLButtonElement>(".gui-connector-example-action");
+		expect(applyBtn).not.toBeNull();
+		act(() => {
+			applyBtn!.click();
+		});
+		expect(applied).toEqual(["Inspect hero.blend"]);
+		expect(closed).toBe(1);
+
+		const uiTab = document.body.querySelector<HTMLButtonElement>("#gui-pkg-tab-ui")!;
+		act(() => {
+			uiTab.click();
+		});
+		expect(document.body.textContent).toContain("Blender (.blend)");
+
+		act(() => {
+			root.render(
+				<MarketplaceDetailDialog
+					open
+					entry={{
+						name: "mkt-prompts",
+						marketplace: "official",
+						description: "Prompts",
+						suggestedPrompts: ["Audit CAD kernels"],
+					}}
+					busy={false}
+					error={null}
+					onClose={() => {
+						closed += 1;
+					}}
+					onAction={async () => {}}
+					onToggleEnabled={async () => {}}
+					onApplyPrompt={text => applied.push(text)}
+				/>,
+			);
+		});
+		expect(document.body.textContent).toContain("Audit CAD kernels");
+		act(() => {
+			document.body.querySelector<HTMLButtonElement>(".gui-connector-example-action")?.click();
+		});
+		expect(applied).toEqual(["Inspect hero.blend", "Audit CAD kernels"]);
+		expect(closed).toBe(2);
+
+		act(() => root.unmount());
+		container.remove();
+	});
 });

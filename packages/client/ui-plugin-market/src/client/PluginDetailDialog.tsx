@@ -26,6 +26,7 @@ import {
 	resolveActiveTab,
 	resolvePluginDetailTabs,
 } from "./plugin-detail-tabs";
+import { SuggestedPromptsList } from "./SuggestedPromptsList";
 
 import {
 	builtinDescription,
@@ -362,6 +363,7 @@ export function PluginDetailDialog({
 	rpc,
 	onError,
 	onToggle,
+	onApplyPrompt,
 	toggleBusy,
 }: {
 	open: boolean;
@@ -373,6 +375,7 @@ export function PluginDetailDialog({
 	/** 条目整体启停（与插件包开关同一 RPC：extensions.setEnabled）。
 	 *  缺省 = 只读条目（无禁用语义），不渲染总开关。 */
 	onToggle?(item: ExtensionItem): void;
+	onApplyPrompt?: (text: string) => void;
 	/** 总开关忙碌中（父级同一把锁，防连点）。 */
 	toggleBusy?: boolean;
 }): ReactNode {
@@ -588,6 +591,11 @@ export function PluginDetailDialog({
 									</div>
 									<div className="gui-ext-detail-path">{item.path}</div>
 								</div>
+								<SuggestedPromptsList
+									prompts={item.declared?.suggestedPrompts}
+									onApplyPrompt={onApplyPrompt}
+									onApplied={onClose}
+								/>
 							</>
 						)}
 						{activeTab === "skills" && (

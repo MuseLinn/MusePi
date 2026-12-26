@@ -39,6 +39,13 @@ interface PreviewFields {
 		filePath: string;
 		fileName: string;
 	};
+	pluginPanel?: {
+		label: string;
+		panelSlot: string;
+		pluginName: string;
+		filePath: string;
+		fileName: string;
+	};
 }
 
 /** What the pane must do with a viewer result: what to show, plus the two
@@ -97,6 +104,18 @@ export function previewMappingFor(result: ViewerResult): PreviewMapping {
 			return { fields: { media: { kind: result.media, url: result.blobUrl } } };
 		case "font":
 			return { fields: { fontUrl: result.blobUrl } };
+		case "plugin-panel":
+			return {
+				fields: {
+					pluginPanel: {
+						label: result.label,
+						panelSlot: result.panelSlot,
+						pluginName: result.pluginName,
+						filePath: result.filePath,
+						fileName: result.fileName,
+					},
+				},
+			};
 		case "mermaid":
 			return { fields: { mermaidSource: result.source } };
 		case "mcp-app":

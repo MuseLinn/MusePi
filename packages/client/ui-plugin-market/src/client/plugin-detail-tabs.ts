@@ -35,6 +35,7 @@ export interface NamedGroup {
 		| "tools.pluginGroupToolViews"
 		| "tools.pluginGroupWidgets"
 		| "tools.pluginGroupRuntimeSlots"
+		| "tools.pluginGroupFileViewers"
 		| "tools.pluginGroupRules"
 		| "tools.pluginGroupAgents"
 		| "tools.pluginGroupCommands"
@@ -141,6 +142,7 @@ export function resolvePluginDetailTabs(input: PluginDetailTabInput): PluginDeta
 	const uiCount =
 		countForSurface(d?.items.slots, d?.counts.slots) +
 		countForSurface(d?.items.uiModules, d?.counts.uiModules) +
+		(d?.fileViewers?.length ?? 0) +
 		(r?.slots.length ?? 0) +
 		(r?.toolViews.length ?? 0) +
 		(r?.widgets.length ?? 0);
@@ -189,6 +191,14 @@ export function buildPluginUiGroups(
 		labelKey: "tools.pluginGroupUiModules",
 		items: stringChips("ui", declared?.items.uiModules),
 		declaredCount: declared?.counts.uiModules,
+	});
+	push({
+		id: "declared-file-viewers",
+		labelKey: "tools.pluginGroupFileViewers",
+		items: (declared?.fileViewers ?? []).map((fv, i) => ({
+			key: `fv:${fv.panelSlot}:${i}`,
+			label: `${fv.label} (${fv.extensions.join(", ")})`,
+		})),
 	});
 	push({
 		id: "runtime-slots",
