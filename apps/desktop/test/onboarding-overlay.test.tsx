@@ -94,12 +94,14 @@ describe("OnboardingOverlay desktop walkthrough (Wave-16 polished real component
 		expect(host.querySelector(".gui-obo-step-motion")?.getAttribute("data-step-dir")).toBe("back");
 	});
 
-	test("step 2 renders focused split header + Swarm status card slice in engineering layout and switches live to knowledge layout", () => {
+	test("step 2 renders AGY breadcrumb header + split dock + Swarm status card slice in engineering layout and switches live to knowledge layout", () => {
 		renderOverlay();
 		clickDot(2);
 
 		expect(host.querySelector('[data-slice="workbench-swarm"]') === null).toBe(false);
-		expect(host.querySelector(".gui-obo-session-tabs--live") === null).toBe(false);
+		expect(host.querySelector(".gui-obo-session-tabs--live") === null).toBe(true);
+		expect(host.querySelector(".gui-obo-breadcrumb")?.textContent).toContain("MusePi");
+		expect(host.querySelector(".gui-obo-breadcrumb")?.textContent).toContain("auth-refactor");
 		expect(host.querySelector(".gui-obo-mention-chip")?.textContent).toContain("auth.ts");
 		expect(host.querySelector(".gui-obo-dock-tabs")?.textContent).toContain("Diff");
 		expect(host.querySelector(".gui-obo-dock-tabs")?.textContent).toContain("Files");
@@ -113,6 +115,8 @@ describe("OnboardingOverlay desktop walkthrough (Wave-16 polished real component
 			host.querySelector<HTMLButtonElement>('[data-layout-choice="knowledge"]')?.click();
 		});
 		expect(host.querySelector('[data-slice="workbench-knowledge"]') === null).toBe(false);
+		expect(host.querySelector(".gui-obo-session-tabs") === null).toBe(true);
+		expect(host.querySelector(".gui-obo-breadcrumb") === null).toBe(true);
 		expect(host.querySelector(".gui-obo-dock-tabs") === null).toBe(true);
 		expect(host.querySelector(".gui-obo-swarm-rail") === null).toBe(true);
 	});
@@ -163,9 +167,9 @@ describe("OnboardingOverlay desktop walkthrough (Wave-16 polished real component
 		expect(rightPane === null).toBe(false);
 
 		const chips = [...host.querySelectorAll(".gui-obo-summary-chip")].map(el => el.textContent);
-		expect(chips).toHaveLength(4);
+		expect(chips).toHaveLength(3);
 		expect(chips.some(text => text?.includes("Layout"))).toBe(true);
-		expect(chips.some(text => text?.includes("Tabs"))).toBe(true);
+		expect(chips.some(text => text?.includes("Tabs"))).toBe(false);
 		expect(chips.some(text => text?.includes("Smooth caret"))).toBe(true);
 		expect(chips.some(text => text?.includes("Stats"))).toBe(true);
 

@@ -90,3 +90,94 @@ describe("PresetsService.save", () => {
 		await expect(service().save({ id: "bad id!", label: "Bad" })).rejects.toThrow();
 	});
 });
+
+describe("PresetsService.agentPresets discovery", () => {
+	it("surfaces workspace .agents/agents/*.md and installed plugin agents cleanly", async () => {
+		const wsAgents = path.join(cwd, ".agents", "agents");
+		fs.mkdirSync(wsAgents, { recursive: true });
+		fs.writeFileSync(
+			path.join(wsAgents, "local-reviewer.md"),
+			"---\nname: local-reviewer\ndescription: Reviews workspace PRs.\n---\n\nFocus on correctness.\n",
+		);
+		// Non-markdown files in the directory must never be surfaced.
+		fs.writeFileSync(path.join(wsAgents, ".env"), "SECRET_TOKEN=should-not-leak\n");
+
+		const geminiPluginAgents = path.join(home, ".gemini", "config", "plugins", "re-craft-studio", "agents");
+		fs.mkdirSync(geminiPluginAgents, { recursive: true });
+		fs.writeFileSync(
+			path.join(geminiPluginAgents, "reverse-investigator.md"),
+			"---\nname: reverse-investigator\ndescription: Read-only reverse-engineering specialist.\n---\n\nInvestigate binaries.\n",
+		);
+		fs.writeFileSync(
+			path.join(geminiPluginAgents, "fidelity-auditor.md"),
+			"---\nname: fidelity-auditor\ndescription: Independent acceptance auditor.\n---\n\nAudit thoroughly.\n",
+		);
+		// Duplicate id colliding with workspace agent must be deduped (workspace wins).
+		fs.writeFileSync(
+			path.join(geminiPluginAgents, "local-reviewer.md"),
+			"---\nname: local-reviewer\ndescription: Plugin shadow that must not win.\n---\n\nShadow body.\n",
+		);
+
+		const musepiPluginAgents = path.join(
+			home,
+			".musepi",
+			"plugins",
+			"cache",
+			"plugins",
+			"acme___design-helper___1.0.0",
+			"agents",
+		);
+		fs.mkdirSync(musepiPluginAgents, { recursive: true });
+		fs.writeFileSync(
+			path.join(musepiPluginAgents, "token-checker.md"),
+			"---\nname: token-checker\ndescription: Audits CSS design tokens.\n---\n\nCheck tokens.\n",
+		);
+
+		const presets = service();
+		const res = (await presets.agentPresets({})) as {
+			presets: Array<{ id: string; name: string; description?: string; source: string; builtin?: boolean }>;
+		};
+
+		const byId = new Map(res.presets.map(p => [p.id, p]));
+		expect(byId.get("work")?.builtin).toBe(true);
+		expect(byId.get("work")?.source).toBe("file");
+
+		const local = byId.get("local-reviewer");
+		expect(local?.source).toBe("workspace");
+		expect(local?.description).toBe("Reviews workspace PRs.");
+
+		const rev = byId.get("reverse-investigator");
+		expect(rev?.source).toBe("plugin:re-craft-studio");
+		expect(rev?.name).toBe("reverse-investigator");
+		expect(rev?.description).toBe("Read-only reverse-engineering specialist.");
+
+		const auditor = byId.get("fidelity-auditor");
+		expect(auditor?.source).toBe("plugin:re-craft-studio");
+
+		const checker = byId.get("token-checker");
+		expect(checker?.source).toBe("plugin:design-helper");
+
+		// Deduplication: local-reviewer appears only once.
+		expect(res.presets.filter(p => p.id === "local-reviewer").length).toBe(1);
+		// Secrets / non-md files never surfaced.
+		expect(res.presets.some(p => p.id.includes("env"))).toBe(false);
+
+		// agentPresets.read reads discovered markdown agent verbatim.
+		const doc = (await presets.agentPreset({ id: "reverse-investigator" })) as {
+			id: string;
+			source: string;
+			document: string;
+		};
+		expect(doc.id).toBe("reverse-investigator");
+		expect(doc.source).toBe("plugin:re-craft-studio");
+		expect(doc.document).toContain("Investigate binaries.");
+	});
+
+	it("succeeds gracefully when workspace and plugin directories do not exist", async () => {
+		const presets = service();
+		const res = (await presets.agentPresets({})) as {
+			presets: Array<{ id: string; source: string; builtin?: boolean }>;
+		};
+		expect(res.presets.some(p => p.id === "work" && p.builtin === true)).toBe(true);
+	});
+});

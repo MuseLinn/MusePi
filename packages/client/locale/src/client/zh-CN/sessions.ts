@@ -88,6 +88,13 @@ export const sessions = {
 	"sessions.readingWidthFull": "平铺全宽",
 	"sessions.toggleReadingWidth": "切换阅读宽度（居中 / 全宽）",
 	"sessions.openInMainPane": "在主视图打开",
+	"sessions.backToProjectHome": "返回 {project} 首页",
+	"sessions.clickToRename": "点击重命名会话",
+	"sessions.renameInputLabel": "会话标题",
+	"sessions.dragHeaderToSplit": "拖动标题栏可分屏",
+	"sessions.pauseSession": "暂停此会话",
+	"sessions.resumeSession": "恢复此会话",
+	"sessions.openInIde": "在 IDE 中打开",
 
 	// ── Session Fork submenu & loading transition ─────────────────────────────
 	"sessions.fork": "Fork",

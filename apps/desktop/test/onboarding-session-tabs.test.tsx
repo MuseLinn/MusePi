@@ -38,7 +38,7 @@ function mountOnboarding(step?: number): void {
 	}
 }
 
-function showSessionTabsStep(): void {
+function showWorkspacePreferencesStep(): void {
 	for (let i = 0; i < 2; i++) {
 		act(() => {
 			host.querySelector<HTMLButtonElement>(".gui-onboarding-next")?.click();
@@ -52,55 +52,47 @@ function closeOnboarding(): void {
 	});
 }
 
-describe("onboarding session tabs preference", () => {
-	test("first launch recommends tabs and closing accepts the recommendation", () => {
-		mountOnboarding();
-		showSessionTabsStep();
-
-		expect(host.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
-		expect(host.querySelector(".gui-obo-session-tabs") === null).toBe(false);
-		closeOnboarding();
-
-		expect(localStorage.getItem(SESSION_TABS_ENABLED_KEY)).toBe("1");
-		expect(localStorage.getItem(DONE_KEY)).toBe("1");
-	});
-
-	test("an explicit off choice wins over the first-launch recommendation", () => {
-		localStorage.setItem(SESSION_TABS_ENABLED_KEY, "0");
-		mountOnboarding();
-		showSessionTabsStep();
-
-		expect(host.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
-		closeOnboarding();
-
-		expect(localStorage.getItem(SESSION_TABS_ENABLED_KEY)).toBe("0");
-	});
-
-	test("the switch updates the shared preference and preview, then survives a manual replay", () => {
-		localStorage.setItem(SESSION_TABS_ENABLED_KEY, "1");
-		mountOnboarding(2);
+describe("onboarding session tabs retirement", () => {
+	test("first launch renders no session-tabs toggle or strip and closing does not write session-tabs storage", () => {
 		let changes = 0;
 		const onChange = (): void => {
 			changes += 1;
 		};
 		window.addEventListener(SESSION_TABS_CHANGED_EVENT, onChange);
 		try {
-			act(() => {
-				host.querySelector<HTMLButtonElement>('[role="switch"]')?.click();
-			});
+			mountOnboarding();
+			showWorkspacePreferencesStep();
 
-			expect(localStorage.getItem(SESSION_TABS_ENABLED_KEY)).toBe("0");
-			expect(changes).toBe(1);
-			expect(host.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+			const switches = [...host.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
+			expect(switches).toHaveLength(1);
+			expect(switches[0]?.getAttribute("aria-label")).toBe("Smooth typing caret");
 			expect(host.querySelector(".gui-obo-session-tabs") === null).toBe(true);
+			expect(host.querySelector('[data-breadcrumb-preview="1"]') === null).toBe(false);
+
 			closeOnboarding();
 
-			act(() => {
-				window.dispatchEvent(new CustomEvent("musepi-open-onboarding", { detail: { step: 2 } }));
-			});
-			expect(host.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+			expect(localStorage.getItem(SESSION_TABS_ENABLED_KEY) === null).toBe(true);
+			expect(localStorage.getItem(DONE_KEY)).toBe("1");
+			expect(changes).toBe(0);
 		} finally {
 			window.removeEventListener(SESSION_TABS_CHANGED_EVENT, onChange);
 		}
+	});
+
+	test("preserves any pre-existing session-tabs storage value untouched across onboarding replay", () => {
+		localStorage.setItem(SESSION_TABS_ENABLED_KEY, "0");
+		mountOnboarding(2);
+
+		expect(host.querySelector(".gui-obo-session-tabs") === null).toBe(true);
+		expect(host.textContent).not.toContain("Session tabs");
+		closeOnboarding();
+
+		expect(localStorage.getItem(SESSION_TABS_ENABLED_KEY)).toBe("0");
+
+		act(() => {
+			window.dispatchEvent(new CustomEvent("musepi-open-onboarding", { detail: { step: 2 } }));
+		});
+		expect(host.querySelector(".gui-obo-session-tabs") === null).toBe(true);
+		expect(localStorage.getItem(SESSION_TABS_ENABLED_KEY)).toBe("0");
 	});
 });

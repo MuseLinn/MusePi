@@ -82,7 +82,8 @@ import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/edi
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
 import { MemoryModeChip, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
-import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
+import { isDefaultAgentPreset, useAgentPresets } from "@musepi/client-ui-composer/src/composer/ModelSelector";
+import { AgentPresetChip, ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
 import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import {
 	deleteMentionTokenAfter,
@@ -442,6 +443,8 @@ export function HeroComposer({
 			videos?: { type: "video"; mimeType: string; url?: string; data?: string }[];
 			planMode?: boolean;
 			goalMode?: boolean;
+			/** Selected custom agent preset id (null/omitted = default Main agent). */
+			agentPreset?: string | null;
 			/** Guided goal (TUI /guided-goal parity): the host creates the
 			 *  session and fires `session.goal op:"guided"` instead of sending
 			 *  the text as a first message; `text` is the rough objective. */
@@ -1078,11 +1081,23 @@ export function HeroComposer({
 	// first 8 chips in engineering mode (6 in knowledge mode); + expands with
 	// a staggered blur-in and morphs into ✕; a 自定义补充 chip jumps to settings.
 	const [suggestions, setSuggestions] = useState<StoredSuggestion[]>(() => loadSuggestions());
-	// Active preset mode: the welcome default is always a real mode ("work")
-	// — there is no "no preset" state anymore, so null never
-	// reaches the UI (chip label / active check / session create all use
-	// this normalized id).
-	const activeModeId = agentPreset ?? "work";
+	// Active preset mode: track local selection so direct mounts work even
+	// without a controlled `agentPreset` prop while still syncing to `app.tsx`
+	// through `onModeChange`.
+	const [localAgentPreset, setLocalAgentPreset] = useState<string | null>(agentPreset ?? null);
+	useEffect(() => {
+		if (agentPreset !== undefined) setLocalAgentPreset(agentPreset);
+	}, [agentPreset]);
+	const selectedAgentPreset = agentPreset !== undefined ? agentPreset : localAgentPreset;
+	const handleAgentPresetChange = useCallback(
+		(nextId: string | null): void => {
+			setLocalAgentPreset(nextId);
+			onModeChange?.(nextId);
+		},
+		[onModeChange],
+	);
+	const agentPresets = useAgentPresets(rpc, project ?? null, Boolean(rpc));
+	const activeModeId = selectedAgentPreset ?? "work";
 	useEffect(() => {
 		const reload = (): void => setSuggestions(loadSuggestions());
 		window.addEventListener(SUGGESTIONS_CHANGED_EVENT, reload);
@@ -1660,7 +1675,8 @@ export function HeroComposer({
 			planMode: planArmed,
 			goalMode: applyGoal,
 			guidedGoal: applyGuided,
-		});
+			...(isDefaultAgentPreset(selectedAgentPreset) ? {} : { agentPreset: selectedAgentPreset }),
+		} as ComposerSendPayload);
 	};
 
 	const submit = (e: FormEvent<HTMLFormElement>): void => {
@@ -1933,7 +1949,7 @@ export function HeroComposer({
 											type="button"
 											className={`gui-view-opt${activeModeId === m.id ? " gui-view-opt--active" : ""}${desc ? " gui-view-opt--desc" : ""}`}
 											onClick={() => {
-												onModeChange?.(m.id);
+												handleAgentPresetChange(m.id);
 												setPresetOpen(false);
 											}}
 										>
@@ -2313,6 +2329,19 @@ export function HeroComposer({
 											thinkingTouched.current = true;
 											setThinking(v);
 										}}
+										agentPicker={{
+											value: selectedAgentPreset,
+											options: agentPresets,
+											cwd: project ?? null,
+											onSelect: nextId => handleAgentPresetChange(nextId),
+										}}
+									/>
+									<AgentPresetChip
+										rpc={rpc}
+										value={selectedAgentPreset}
+										options={agentPresets}
+										cwd={project ?? null}
+										onSelect={nextId => handleAgentPresetChange(nextId)}
 									/>
 									{/* Design style select (M3.7b §3, WorkBuddy footer-pill
 									 * parity): the pick lands in the creation draft

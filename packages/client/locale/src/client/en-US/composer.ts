@@ -88,6 +88,16 @@ export const composer = {
 	"composer.modelThinking": "Model & thinking",
 	"composer.switchModel": "Switch model",
 	"composer.hostSessionModel": "Current model of the host session",
+	"composer.agentSection": "Agent",
+	"composer.mainAgent": "Main agent",
+	"composer.mainAgentDesc": "Default general-purpose main agent",
+	"composer.selectAgent": "Select agent",
+	"composer.clearAgent": "Switch back to main agent",
+	"composer.agentSourceBuiltin": "Built-in",
+	"composer.agentSourceWorkspace": "Workspace",
+	"composer.agentSourcePluginWithName": "Plugin · {name}",
+	"composer.agentPresetLockedAfterStart": "Cannot switch agent after session has started",
+	"composer.noCustomAgents": "No additional agents",
 
 	// ── Attachment mention (Kimi desktop parity): chip → token in the
 	// textarea, rendered as an accent pill with a hover preview. ──

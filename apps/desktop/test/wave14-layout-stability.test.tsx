@@ -347,7 +347,7 @@ describe("Wave-14 Req 2: AGY-style unified rounded frame, single shared top bar,
 	it("wraps chat/split stage and right dock inside one .gui-workbench-frame with 1px hairline dividers", () => {
 		expect(APP_TSX).toContain('className="gui-workbench-frame gui-workbench-stage');
 		expect(APP_TSX).toContain('data-workbench-frame="true"');
-		expect(APP_TSX).toContain("tabs={isSplitActive ? undefined : sessionTabRows}");
+		expect(APP_TSX).toContain("splitActive={isSplitActive}");
 
 		expect(GUI_CHAT_CSS).toContain(".gui-workbench-frame {");
 		expect(GUI_CHAT_CSS).toMatch(/\.gui-workbench-frame\s*\{[^}]*border-radius:\s*var\(--radius-2xl\);/s);

@@ -328,9 +328,10 @@ describe("Wave 16C.2 — AGY Bottom-Anchored Empty Home & Pet-Stage Clearance", 
 			});
 		};
 
-		// Tall viewport: greeting stays in upper band, dock anchors cleanly near bottom, generous sky above pets.
+		// Tall viewport: greeting sits along the lowered horizon band, dock anchors cleanly near bottom, generous clearance above pets.
 		const tall = await renderWelcome(800);
-		expect(tall.greetTop).toBeLessThan(120);
+		expect(tall.greetTop).toBeGreaterThanOrEqual(180);
+		expect(tall.greetTop).toBeLessThanOrEqual(290);
 		expect(tall.dockBottom).toBeGreaterThan(740);
 		expect(tall.petTop).toBeGreaterThan(tall.statsBottom + 80);
 

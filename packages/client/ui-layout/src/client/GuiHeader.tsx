@@ -37,16 +37,10 @@ import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine"
 import { useStore } from "@musepi/client-core/src/lib/use-store";
 import { Icon } from "@musepi/client-ui-primitives";
 import { NOTIFICATIONS_BELL_SLOT } from "@musepi/client-ui-shell/client";
-import { type SessionTabRow, SessionTabsStrip } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
-import {
-	MessageSquare as MessageSquareIconData,
-	MessageSquareText as MessageSquareTextIconData,
-	Pause as PauseIconData,
-	Play as PlayIconData,
-	Square as SquareIconData,
-} from "lucide";
+import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
+import { Pause as PauseIconData, Play as PlayIconData, Square as SquareIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** Known open-in app ids → built-in oc-icon fallback (shown when the
@@ -127,6 +121,7 @@ export function GuiHeader({
 	settingsActive = false,
 	botLane = false,
 	pageDestination = false,
+	splitActive = false,
 	botIdentity,
 	paused,
 	pausedAt,
@@ -135,6 +130,7 @@ export function GuiHeader({
 	globalPaused,
 	onToggleGlobalPause,
 	onNewSession,
+	onNavigateProjectHome,
 	onOpenSettings,
 	onToggleSidebar,
 	onToggleRightPanel,
@@ -145,25 +141,13 @@ export function GuiHeader({
 	onToggleTerminal,
 	project,
 	onAddProject,
-	sessions,
-	onSelectSession,
 	onRenameSession,
 	sessionLabel,
 	remote,
 	onOpenCollab,
 	onDeleteSession,
-	tabs,
-	previewTabId,
-	onSelectTab,
-	onKeepOpenTab,
-	onCloseTab,
-	onCloseOtherTabs,
-	onArchiveTab,
-	onExportSession,
-	onOpenMiniChat,
-	onReorderTabs,
-	onSplitRight,
-	onSplitDown,
+	onHeaderSplitDragMove,
+	onHeaderSplitDragEnd,
 	instanceControl,
 	onGoBack,
 	onGoForward,
@@ -177,39 +161,30 @@ export function GuiHeader({
 	sideCollapsed: boolean;
 	/** False for a page destination with no left panel (board / PR / capability
 	 *  center): the fold button would fold nothing, and the collapsed spacer
-	 *  would shove the session tabs into the far left. */
+	 *  would shove the breadcrumb into the far left. */
 	panelAvailable?: boolean;
 	/** Settings shell fills the column: the header is RESIDENT (mounted above
-	 *  both the chat keeper and the settings shell), so the session title,
-	 *  tab strip, title menu and per-session pause hide — their surface is
-	 *  not on screen — and the title seat becomes the section-title slot the
-	 *  settings shell portals its active section name into. Window-level
-	 *  controls (hamburger, history, instance pill, command capsule, bell)
-	 *  stay live exactly as in the chat column. */
+	 *  both the chat keeper and the settings shell), so the session breadcrumb,
+	 *  title menu and per-session controls hide — their surface is not on
+	 *  screen — and the title seat becomes the section-title slot the settings
+	 *  shell portals its active section name into. */
 	settingsActive?: boolean;
 	/** Whether the sidebar slot is DOCKED in the flow next to the chat column
-	 *  (its width = `--gui-side-w`). False when it is folded to the rail, the
-	 *  window is in drawer mode (the sidebar overlays), or the destination has
-	 *  no panel. Defaults to `!sideCollapsed && panelAvailable`; the host
-	 *  passes the narrow-drawer fact explicitly so the leading-cluster spacer
-	 *  never under-reserves there (W438). */
+	 *  (its width = `--gui-side-w`). */
 	sidebarDocked?: boolean;
-	/** Bot lane (#W341): the header carries no workbench session chrome. With
-	 *  tabs off the title seat is the minimal bot identity (face + name, no
-	 *  switcher, no subrow, no title menu); with tabs on the strip lists bot
-	 *  sessions only (still no recent-sessions switcher — that belongs to the
-	 *  Sessions destination) and the title menu keeps only read-only exports. */
+	/** Bot lane (#W341): minimal bot identity + read-only exports only. */
 	botLane?: boolean;
-	/** A page destination (board / task center / capability center / PR board /
-	 *  artifacts / notifications / a plugin page) owns the column with its own
-	 *  workspace header: this topbar must not paint the session title, the
-	 *  recent-sessions switcher, the session tabs or the session title menu.
-	 *  The leading window cluster and trailing window controls stay. */
+	/** A page destination owns the column with its own workspace header: this
+	 *  topbar leaves the center bare and keeps only window-level controls. */
 	pageDestination?: boolean;
+	/** Split view active: each split pane renders its own external borderless
+	 *  header with `<项目名> / <会话标题>` and per-session controls outside its
+	 *  rounded card, so GuiHeader renders only the leading window cluster and
+	 *  the global top-right utility cluster (`全局暂停`, `迷你窗`, bell). */
+	splitActive?: boolean;
 	/** The current bot's face+name node for the minimal title seat. */
 	botIdentity?: ReactNode;
-	/** Per-session agent freeze (TUI `/pause` parity): engaged state + epoch
-	 *  ms when the freeze began (drives the live hold timer). */
+	/** Per-session agent freeze (TUI `/pause` parity). */
 	paused?: boolean;
 	pausedAt?: number | null;
 	onTogglePause?(): void;
@@ -219,23 +194,24 @@ export function GuiHeader({
 	globalPaused?: boolean;
 	onToggleGlobalPause?(): void;
 	onNewSession(): void;
+	/** Clicking `<项目名>` in the breadcrumb returns to Empty Home with that
+	 *  project pre-selected (`selectedId = null`, keeping `project` set). */
+	onNavigateProjectHome?(cwd: string | null): void;
 	onOpenSettings(): void;
 	/** App-menu actions that live in the shell, not in the header. */
 	onToggleSidebar?(): void;
 	onToggleRightPanel?(): void;
 	onToggleFocusMode?(): void;
 	onOpenShortcuts?(): void;
-	/** Receives the capsule element when the click came from it, so the
-	 *  host can morph the palette out of the capsule; keyboard/menu
-	 *  invocations pass nothing and open plainly. */
 	onOpenSearch?(origin?: HTMLElement | null): void;
 	terminalOpen: boolean;
 	onToggleTerminal(): void;
 	project: string | null;
 	onAddProject(): void;
-	/** Recent sessions for the header switcher, newest first. */
-	sessions: { id: string; label: string; timestamp: number }[];
-	onSelectSession(id: string): void;
+	/** Deprecated legacy prop retained optional for call-site compatibility. */
+	sessions?: { id: string; label: string; timestamp: number }[];
+	/** Deprecated legacy prop retained optional for call-site compatibility. */
+	onSelectSession?(id: string): void;
 	/** Persist a user-set session title (daemon session.rename). */
 	onRenameSession(sessionId: string, title: string): void;
 	/** Tree label of the active session — reflects renames. */
@@ -245,36 +221,31 @@ export function GuiHeader({
 	remote?: boolean;
 	/** Open the collab remote-control dialog (session 分享). */
 	onOpenCollab(): void;
-	/** Permanently delete a session (journal + index); the caller also
-	 *  resets the UI when it was the active session. Returns success. */
+	/** Permanently delete a session (journal + index). */
 	onDeleteSession(sessionId: string): Promise<boolean>;
-	/** Header tab strip rows (multi-session tabs); empty/undefined renders the
-	 *  single-session title only. Closing a tab never deletes the session. */
+	/** Header-region pointer drag-to-split callbacks (4-way drop zone). */
+	onHeaderSplitDragMove?(payload: { tabId: string; label: string; clientX: number; clientY: number }): void;
+	onHeaderSplitDragEnd?(payload: {
+		tabId: string;
+		label: string;
+		clientX: number;
+		clientY: number;
+		cancelled: boolean;
+	}): void;
+	/** Deprecated tab-strip props retained optional for test/caller compatibility. */
 	tabs?: SessionTabRow[];
 	previewTabId?: string | null;
 	onSelectTab?(id: string): void;
 	onKeepOpenTab?(id: string): void;
 	onCloseTab?(id: string): void;
-	/** Close every tab except this one and activate it. */
 	onCloseOtherTabs?(id: string): void;
-	/** Archive the tab's session (local archive list + undo toast). */
 	onArchiveTab?(id: string): void;
 	onExportSession?(sessionId: string, title: string): Promise<boolean>;
 	onOpenMiniChat?(sessionId: string): void;
 	onReorderTabs?(activeId: string, overId: string): void;
 	onSplitRight?(sessionId: string): void;
 	onSplitDown?(sessionId: string): void;
-	/** The current-instance pill (host switcher + instance manager entry),
-	 *  seated in the fixed leading cluster after the history arrows. A slot,
-	 *  not props: the shell owns the connection facts and the pill is one
-	 *  self-contained control (`InstanceButton`). Absent in hosts without
-	 *  instance switching (tests, previews). */
 	instanceControl?: ReactNode;
-	/** Window navigation history (destinations + settings shell — see
-	 *  `lib/nav-history.ts`). Rendered in the fixed leading cluster beside
-	 *  the hamburger, KiroCrew's titlebar order; either handler's absence
-	 *  drops its button, and the `can*` flags disable at the stack ends
-	 *  instead of leaving a dead control. */
 	onGoBack?(): void;
 	onGoForward?(): void;
 	canGoBack?: boolean;
@@ -297,23 +268,17 @@ export function GuiHeader({
 	const isWin = shellPlatform() === "win32";
 	const isLinux = shellPlatform() === "linux";
 	const hasOverlay = isWin || isLinux;
-	const [ceiling, setCeiling] = useState<string | null>(null);
-	const projectLabel = snap?.state?.cwd
-		? projectName(snap.state.cwd)
-		: store
-			? t("settings.session2")
-			: t("general.local");
+	const projectCwd = snap?.state?.cwd ?? store?.cwd ?? project ?? null;
+	const projectLabel = projectCwd ? projectName(projectCwd) : t("general.local");
 	// Trigger refs for the portaled popups (global z-order above the chat
 	// surface — the header itself is z-1 and would trap in-flow menus).
 	const projBtnRef = useRef<HTMLButtonElement | null>(null);
-	const switcherBtnRef = useRef<HTMLButtonElement | null>(null);
 	const titleMenuBtnRef = useRef<HTMLButtonElement | null>(null);
 	const openInBtnRef = useRef<HTMLButtonElement | null>(null);
+	const globalControlsRef = useRef<HTMLDivElement | null>(null);
 	// §5t titlebar avoidance: the fixed float cluster publishes its measured
 	// width as --gui-float-controls-width; the collapsed-sidebar spacer carves
-	// exactly that much. The cluster div is the ONLY element carrying this
-	// ref — the project capsule on the right once shared it, and last-mount
-	// won, so the spacer carved the wrong width.
+	// exactly that much.
 	const floatRef = useRef<HTMLDivElement | null>(null);
 	useEffect(() => {
 		const el = floatRef.current;
@@ -326,12 +291,29 @@ export function GuiHeader({
 		ro.observe(el);
 		return () => ro.disconnect();
 	}, []);
+	useEffect(() => {
+		const el = globalControlsRef.current;
+		if (!el) return;
+		const publish = () => {
+			const total = el.offsetWidth + (hasOverlay ? 150 : 16) + 8;
+			document.documentElement.style.setProperty("--gui-global-controls-width", `${total}px`);
+		};
+		publish();
+		const ro = new ResizeObserver(publish);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [hasOverlay]);
 	const menuBtnRef = useRef<HTMLButtonElement | null>(null);
 	const [appMenuOpen, setAppMenuOpen] = useState(false);
 	const [openInOpen, setOpenInOpen] = useState(false);
 	const [projOpen, setProjOpen] = useState(false);
-	const [switcherOpen, setSwitcherOpen] = useState(false);
 	const [titleMenuOpen, setTitleMenuOpen] = useState(false);
+	const [editingTitle, setEditingTitle] = useState(false);
+	const [draftTitle, setDraftTitle] = useState("");
+	const cancelRenameRef = useRef(false);
+	const renameInputRef = useRef<HTMLInputElement | null>(null);
+	const didHeaderDragRef = useRef(false);
+	const dragCleanupRef = useRef<(() => void) | null>(null);
 	const openInDir = store?.cwd ?? project ?? "";
 	const [devRunning, setDevRunning] = useState(false);
 	const [devStopping, setDevStopping] = useState(false);
@@ -523,48 +505,6 @@ export function GuiHeader({
 			window.dispatchEvent(new CustomEvent("musepi-gui-terminal-cmd", { detail: action.command }));
 		}, 900);
 	};
-	useEffect(() => {
-		if (!store) return;
-		let cancelled = false;
-		void rpc
-			.request<{ ceiling?: string }>("session.thinkingInfo", {
-				sessionId: store.sessionId,
-			})
-			.then(info => {
-				if (!cancelled) setCeiling(info.ceiling ?? null);
-			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
-	}, [rpc, store]);
-
-	// Git branch chip: read-only display (branch switching lives in the
-	// transcript session info card); 15s cadence matches the RightRail counters.
-	const [gitBranch, setGitBranch] = useState<string | null>(null);
-	useEffect(() => {
-		const cwd = store?.cwd ?? null;
-		setGitBranch(null);
-		if (!cwd) return;
-		let cancelled = false;
-		const load = (): void => {
-			void rpc
-				.request<{ branch?: string | null; error?: string }>("git.status", {
-					cwd,
-				})
-				.then(res => {
-					if (cancelled) return;
-					setGitBranch(res && !res.error ? (res.branch ?? null) : null);
-				})
-				.catch(() => {});
-		};
-		load();
-		const id = window.setInterval(load, 15_000);
-		return () => {
-			cancelled = true;
-			window.clearInterval(id);
-		};
-	}, [rpc, store?.cwd]);
 
 	const sessionTitle = ((): string => {
 		if (!store) return t("settings.musepi");
@@ -589,27 +529,94 @@ export function GuiHeader({
 	})();
 	// A renamed title comes from the session tree, not the message stream.
 	const title = sessionLabel?.trim() ? sessionLabel : sessionTitle;
-	// Workbench session chrome (title / recent-sessions switcher / tabs / title
-	// menu) belongs to the Sessions destination alone. The bot lane carries
-	// only its bot strip/identity; a page destination renders its workspace
-	// header inside the page card and the topbar stays bare between the window
-	// clusters (W438).
-	const sessionHome = !settingsActive && !pageDestination && !botLane;
+	const sessionHome = !settingsActive && !pageDestination && !botLane && !splitActive;
+	const showSessionControls = Boolean(store) && !settingsActive && !pageDestination && !splitActive;
 	useEffect(() => {
-		if (sessionHome) return;
-		setSwitcherOpen(false);
-		if (pageDestination || settingsActive) setTitleMenuOpen(false);
-	}, [sessionHome, pageDestination, settingsActive]);
+		if (showSessionControls) return;
+		setTitleMenuOpen(false);
+		setProjOpen(false);
+		setOpenInOpen(false);
+		setEditingTitle(false);
+	}, [showSessionControls]);
+	useEffect(() => {
+		setEditingTitle(false);
+	}, [store?.sessionId]);
+	useEffect(() => {
+		if (!editingTitle) return;
+		const input = renameInputRef.current;
+		if (!input) return;
+		input.focus();
+		input.select();
+	}, [editingTitle]);
+	useEffect(() => () => dragCleanupRef.current?.(), []);
 
 	const { prompt } = usePrompt();
-	const renameSessionById = (sessionId: string, current: string): void => {
-		void prompt({ title: t("settings.renameSession"), defaultValue: current }).then(next => {
-			if (!next || next === current) return;
-			onRenameSession(sessionId, next);
-		});
+	const beginInlineRename = (): void => {
+		if (!store) return;
+		cancelRenameRef.current = false;
+		setDraftTitle(title);
+		setEditingTitle(true);
 	};
-	const renameActiveSession = (): void => {
-		if (store) renameSessionById(store.sessionId, title);
+	const commitInlineRename = (): void => {
+		if (cancelRenameRef.current) {
+			cancelRenameRef.current = false;
+			setEditingTitle(false);
+			return;
+		}
+		const trimmed = draftTitle.trim();
+		setEditingTitle(false);
+		if (store && trimmed && trimmed !== title) {
+			onRenameSession(store.sessionId, trimmed);
+		}
+	};
+	const cancelInlineRename = (): void => {
+		cancelRenameRef.current = true;
+		setEditingTitle(false);
+	};
+	const beginHeaderSplitDrag = (e: ReactPointerEvent<HTMLDivElement>): void => {
+		if (e.button !== 0 || editingTitle || !store || !onHeaderSplitDragMove || !onHeaderSplitDragEnd) return;
+		if (e.target instanceof HTMLElement && e.target.closest("input, textarea")) return;
+		const startX = e.clientX;
+		const startY = e.clientY;
+		const sessionId = store.sessionId;
+		const dragLabel = title;
+		let active = false;
+		didHeaderDragRef.current = false;
+		dragCleanupRef.current?.();
+		const finish = (clientX: number, clientY: number, cancelled: boolean): void => {
+			cleanup();
+			if (active) {
+				onHeaderSplitDragEnd({ tabId: sessionId, label: dragLabel, clientX, clientY, cancelled });
+			}
+		};
+		const onMove = (ev: PointerEvent): void => {
+			if (!active) {
+				if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+				active = true;
+				didHeaderDragRef.current = true;
+			}
+			onHeaderSplitDragMove({ tabId: sessionId, label: dragLabel, clientX: ev.clientX, clientY: ev.clientY });
+		};
+		const onUp = (ev: PointerEvent): void => finish(ev.clientX, ev.clientY, false);
+		const onCancel = (ev: PointerEvent): void => finish(ev.clientX, ev.clientY, true);
+		const onKey = (ev: KeyboardEvent): void => {
+			if (ev.key === "Escape") finish(startX, startY, true);
+		};
+		const onBlur = (): void => finish(startX, startY, true);
+		const cleanup = (): void => {
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onCancel);
+			window.removeEventListener("keydown", onKey);
+			window.removeEventListener("blur", onBlur);
+			if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
+		};
+		dragCleanupRef.current = cleanup;
+		window.addEventListener("pointermove", onMove);
+		window.addEventListener("pointerup", onUp);
+		window.addEventListener("pointercancel", onCancel);
+		window.addEventListener("keydown", onKey);
+		window.addEventListener("blur", onBlur);
 	};
 
 	/** Export the active session transcript as a downloadable Markdown file
@@ -756,12 +763,11 @@ export function GuiHeader({
 	// DropdownMenu semantics). Clicking a trigger closes the OTHER menus and
 	// lets its own onClick toggle (single-open); clicks inside a popup are
 	// left to the item handlers.
-	const anyMenuOpen = projOpen || switcherOpen || titleMenuOpen || openInOpen;
+	const anyMenuOpen = projOpen || titleMenuOpen || openInOpen;
 	useEffect(() => {
 		if (!anyMenuOpen) return;
 		const closeAll = (except?: string): void => {
 			if (except !== "proj") setProjOpen(false);
-			if (except !== "switcher") setSwitcherOpen(false);
 			if (except !== "titleMenu") setTitleMenuOpen(false);
 			if (except !== "openIn") setOpenInOpen(false);
 		};
@@ -784,59 +790,17 @@ export function GuiHeader({
 		};
 	}, [anyMenuOpen]);
 
-	const fmtSessionTime = (ts: number): string => {
-		const d = new Date(ts);
-		if (Number.isNaN(d.getTime())) return "";
-		const now = new Date();
-		return d.toDateString() === now.toDateString()
-			? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-			: d.toLocaleDateString([], { month: "short", day: "numeric" });
-	};
-
-	/** The working-set tab strip, shared by the Sessions destination and the
-	 *  bot lane (which feeds it bot-only rows). */
-	const tabsStrip =
-		tabs && tabs.length > 0 ? (
-			<SessionTabsStrip
-				botLane={botLane}
-				tabs={tabs}
-				activeId={store?.sessionId ?? null}
-				previewTabId={previewTabId ?? null}
-				onSelect={onSelectTab ?? (() => {})}
-				onKeepOpen={onKeepOpenTab ?? (() => {})}
-				onRename={id => renameSessionById(id, tabs.find(tab => tab.id === id)?.label ?? "")}
-				onCopyId={id => void copyToClipboard(id)}
-				onExport={id => {
-					const label = tabs.find(tab => tab.id === id)?.label ?? t("transcript.untitledSession");
-					void onExportSession?.(id, label).then(ok => {
-						if (!ok) toast(t("general.exportFailed"), "error");
-					});
-				}}
-				onOpenMiniChat={id => onOpenMiniChat?.(id)}
-				onMoveToWorktree={id => void moveToNewWorktree(id, tabs.find(tab => tab.id === id)?.cwd)}
-				onArchive={onArchiveTab ?? (() => {})}
-				onDelete={id => void onDeleteSession(id)}
-				onClose={onCloseTab ?? (() => {})}
-				onCloseOthers={onCloseOtherTabs ?? (() => {})}
-				onReorder={onReorderTabs ?? (() => {})}
-				onSplitRight={onSplitRight}
-				onSplitDown={onSplitDown}
-			/>
-		) : null;
-
 	return (
 		<header
 			className={`gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4${
 				store ? " gui-header--session" : " gui-header--welcome"
-			}`}
+			}${splitActive ? " gui-header--split" : ""}`}
+			data-split-active={splitActive ? "true" : undefined}
 			style={
 				{
 					// Right carve only: native titleBarOverlay hit area (win/linux).
 					// Left clearance is the .gui-header-spacer's job (§5t) — never
-					// an inline paddingLeft guess. The spacer also reads how much of
-					// the leading window cluster a DOCKED sidebar slot already covers,
-					// so the cluster's overhang into the chat column is carved out at
-					// every sidebar state (W438).
+					// an inline paddingLeft guess.
 					...(hasOverlay ? { paddingRight: 150 } : {}),
 					"--gui-side-w-visible":
 						(sidebarDocked ?? (!sideCollapsed && panelAvailable)) ? "var(--gui-side-w)" : "0px",
@@ -961,23 +925,11 @@ export function GuiHeader({
 				aria-hidden="true"
 			/>
 			<div className="flex min-w-0 flex-1 items-center gap-0.5">
-				{/* Session title = switcher trigger: clicking opens 新建会话 +
-				 * recent sessions. Essential when the sidebar is collapsed. */}
 				{settingsActive ? (
-					/* Settings section-name seat: SettingsView portals the active
-					 * section label here (same lookup pattern as the nav slot), so
-					 * the title form is the header's own — 14px medium, not a
-					 * second hand-aligned strip. */
 					<div className="gui-header-title">
 						<span id="gui-settings-header-title-slot" className="gui-settings-header-title-slot" />
 					</div>
-				) : botLane && tabs && tabs.length > 0 ? (
-					tabsStrip
-				) : botLane ? (
-					/* Bot lane, tabs off (#W341): identity only — face + name, no
-					 * switcher trigger, no branch/project subrow, no title menu.
-					 * The island already carries status; the header must not
-					 * re-stack the workbench session furniture over it. */
+				) : botLane && !splitActive ? (
 					<div className="gui-header-title">
 						<span className="gui-header-bot-title" title={title}>
 							{botIdentity ?? (
@@ -987,40 +939,74 @@ export function GuiHeader({
 							)}
 						</span>
 					</div>
-				) : pageDestination ? null : tabs && tabs.length > 0 ? (
-					<>
-						<button
-							type="button"
-							ref={switcherBtnRef}
-							data-header-trigger="switcher"
-							className="gui-tool-btn h-6 w-6 flex-shrink-0"
-							title={t("general.recentSessions")}
-							aria-label={t("general.recentSessions")}
-							onClick={() => setSwitcherOpen(v => !v)}
-						>
-							<Icon name="chat-thread" className="h-3.5 w-3.5" />
-						</button>
-						{tabsStrip}
-					</>
-				) : (
-					<div className="gui-header-title">
-						<button
-							type="button"
-							ref={switcherBtnRef}
-							data-header-trigger="switcher"
-							className="gui-header-title-btn"
-							title={t("general.recentSessions")}
-							aria-label={t("general.recentSessions")}
-							onClick={() => setSwitcherOpen(v => !v)}
-						>
-							<span className="gui-header-title-row">
-								{botIdentity ?? (
-									<span
-										className="min-w-0 truncate text-[14px] font-medium text-[var(--color-text)]"
-										title={title}
+				) : sessionHome && store ? (
+					<div
+						className="gui-header-breadcrumb"
+						data-header-breadcrumb="true"
+						data-session-drag-header={store.sessionId}
+						data-gui-window-drag="off"
+						onPointerDown={beginHeaderSplitDrag}
+						onClickCapture={event => {
+							if (!didHeaderDragRef.current) return;
+							didHeaderDragRef.current = false;
+							event.preventDefault();
+							event.stopPropagation();
+						}}
+					>
+						{botIdentity ? (
+							<span className="gui-header-bot-title" title={title}>
+								{botIdentity}
+							</span>
+						) : (
+							<>
+								<button
+									type="button"
+									className="gui-breadcrumb-project"
+									data-breadcrumb-project="true"
+									title={t("sessions.backToProjectHome", { project: projectLabel })}
+									aria-label={t("sessions.backToProjectHome", { project: projectLabel })}
+									onClick={() => {
+										if (onNavigateProjectHome) onNavigateProjectHome(projectCwd);
+										else onNewSession();
+									}}
+								>
+									{projectLabel}
+								</button>
+								<span className="gui-breadcrumb-sep" aria-hidden="true">
+									/
+								</span>
+								{editingTitle ? (
+									<input
+										ref={renameInputRef}
+										type="text"
+										className="gui-breadcrumb-title-input"
+										data-breadcrumb-rename-input="true"
+										aria-label={t("sessions.renameInputLabel")}
+										value={draftTitle}
+										onChange={e => setDraftTitle(e.target.value)}
+										onBlur={commitInlineRename}
+										onKeyDown={e => {
+											if (e.key === "Enter") {
+												e.preventDefault();
+												commitInlineRename();
+											} else if (e.key === "Escape") {
+												e.preventDefault();
+												cancelInlineRename();
+											}
+										}}
+									/>
+								) : (
+									<button
+										type="button"
+										className="gui-breadcrumb-title"
+										data-breadcrumb-title="true"
+										dir="auto"
+										title={`${title} · ${t("sessions.clickToRename")}`}
+										aria-label={t("sessions.clickToRename")}
+										onClick={beginInlineRename}
 									>
 										{title}
-									</span>
+									</button>
 								)}
 								{remote && (
 									<span className="gui-remote-chip" title={t("settings.remoteWorkspace")}>
@@ -1028,559 +1014,478 @@ export function GuiHeader({
 										{t("settings.remote2")}
 									</span>
 								)}
-								{ceiling && (
-									<span className="hidden text-[12px] text-[var(--color-text-faint)] md:inline">
-										{t("settings.thinking2")} · {ceiling}
-									</span>
-								)}
-							</span>
-							<span className="gui-header-subrow">
-								{gitBranch && (
-									<span className="gui-header-chip" title={`${t("general.gitBranch")} · ${gitBranch}`}>
-										<Icon name="git-branch" className="h-2.5 w-2.5" />
-										{gitBranch}
-									</span>
-								)}
-								<span
-									className="min-w-0 truncate text-[10.5px] text-[var(--color-text-faint)]"
-									title={store ? projectLabel : project ? projectName(project) : t("general.local")}
-								>
-									{store ? projectLabel : project ? projectName(project) : t("general.local")}
-								</span>
-							</span>
-						</button>
-					</div>
-				)}
-				{sessionHome && (
-					<MenuPopup
-						open={switcherOpen}
-						className="gui-header-title-menu"
-						portal
-						anchor={switcherBtnRef.current}
-						onOpenChange={setSwitcherOpen}
-					>
-						<button
-							type="button"
-							className="gui-header-session-row"
-							onClick={() => {
-								setSwitcherOpen(false);
-								onNewSession();
-							}}
-						>
-							<Icon name="chat-new" className="h-4 w-4 text-[var(--color-text-faint)]" />
-							<span className="truncate text-[13px] text-[var(--color-text)]">{t("settings.newSession")}</span>
-						</button>
-						<div className="my-1 border-t border-[var(--border)]" />
-						{sessions.length === 0 ? (
-							<div className="px-3 py-4 text-center text-[12px] text-[var(--color-text-faint)]">
-								{t("settings.selectSession")}
-							</div>
-						) : (
-							sessions.map(s => {
-								const active = store?.sessionId === s.id;
-								return (
-									<button
-										key={s.id}
-										type="button"
-										className={`gui-header-session-row${active ? " gui-header-session-row--active" : ""}`}
-										title={s.id}
-										onClick={() => {
-											setSwitcherOpen(false);
-											onSelectSession(s.id);
-										}}
-									>
-										<MorphIcon
-											icon={active ? MessageSquareTextIconData : MessageSquareIconData}
-											size={14}
-											spring="snappy"
-											reducedMotion="user"
-											className="h-3.5 w-3.5 flex-shrink-0"
-										/>
-										<span className="min-w-0 flex-1 truncate">
-											{s.label.trim() || t("transcript.untitledSession")}
-										</span>
-										{active && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
-										<span className="flex-shrink-0 text-[11px] text-[var(--color-text-faint)]">
-											{fmtSessionTime(s.timestamp)}
-										</span>
-									</button>
-								);
-							})
+							</>
 						)}
-					</MenuPopup>
-				)}
-				{/* Session-title menu: horizontal
-				 * ellipsis; rename / copy id / share / export / worktree /
-				 * archive / delete. In the bot lane with tabs off the minimal
-				 * title carries no menu at all (#W341). */}
-				{store && !settingsActive && !pageDestination && !(botLane && !(tabs && tabs.length > 0)) && (
-					<div className="relative">
-						<button
-							type="button"
-							ref={titleMenuBtnRef}
-							data-header-trigger="titleMenu"
-							className="gui-tool-btn h-6 w-6"
-							title={t("tools.more")}
-							aria-label={t("tools.more")}
-							onClick={() => setTitleMenuOpen(v => !v)}
-						>
-							<Icon name="more" className="h-3.5 w-3.5" />
-						</button>
-						<MenuPopup
-							open={titleMenuOpen}
-							className="gui-overlay-menu"
-							portal
-							anchor={titleMenuBtnRef.current}
-							onOpenChange={setTitleMenuOpen}
-						>
-							{/* Bot lane (#W341): rename/copy-id/share are workbench
-							    session ops — a bot chat's title IS the bot, and its
-							    session id/share surface belong to the bot's own
-							    surfaces. Read-only exports stay below. */}
-							{!botLane && (
-								<>
-									<button
-										type="button"
-										className="gui-view-opt"
-										onClick={() => {
-											setTitleMenuOpen(false);
-											renameActiveSession();
-										}}
-									>
-										<Icon name="pencil" className="h-3.5 w-3.5" />
-										<span>{t("settings.renameSession")}</span>
-									</button>
-									<button
-										type="button"
-										className="gui-view-opt"
-										onClick={() => {
-											setTitleMenuOpen(false);
-											if (store) void copyToClipboard(store.sessionId);
-										}}
-									>
-										<Icon name="clipboard" className="h-3.5 w-3.5" />
-										<span>{t("transcript.copySessionId")}</span>
-									</button>
-									<button
-										type="button"
-										className="gui-view-opt"
-										onClick={() => {
-											setTitleMenuOpen(false);
-											onOpenCollab();
-										}}
-									>
-										<Icon name="share-2" className="h-3.5 w-3.5" />
-										<span>{t("settings.shareCurrentSession")}</span>
-									</button>
-								</>
-							)}
+					</div>
+				) : null}
+			</div>
+			<div className="ml-auto flex shrink-0 items-center gap-1">
+				{/* Per-session controls live strictly inside each session's header
+				 * segment (hidden in split view where every split pane owns its own
+				 * external header segment — never duplicated into global controls). */}
+				{showSessionControls && (
+					<div
+						className="gui-header-session-controls flex shrink-0 items-center gap-1"
+						data-session-controls="true"
+						data-gui-window-drag="off"
+					>
+						<div className="relative">
 							<button
 								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setTitleMenuOpen(false);
-									exportSessionMarkdown();
-								}}
+								ref={titleMenuBtnRef}
+								data-header-trigger="titleMenu"
+								className="gui-tool-btn h-7 w-7"
+								title={t("tools.more")}
+								aria-label={t("tools.more")}
+								onClick={() => setTitleMenuOpen(v => !v)}
 							>
-								<Icon name="download" className="h-3.5 w-3.5" />
-								<span>{t("general.exportMarkdown")}</span>
+								<Icon name="more-2" className="h-3.5 w-3.5" />
 							</button>
-							<button
-								type="button"
-								className={`gui-view-opt${copyActions.conversation ? "" : " opacity-50"}`}
-								disabled={!copyActions.conversation}
-								onClick={() => {
-									setTitleMenuOpen(false);
-									copyConversation("all");
-								}}
+							<MenuPopup
+								open={titleMenuOpen}
+								className="gui-overlay-menu"
+								portal
+								anchor={titleMenuBtnRef.current}
+								align="right"
+								onOpenChange={setTitleMenuOpen}
 							>
-								<Icon name="file-copy" className="h-3.5 w-3.5" />
-								<span>{t("general.copyAllConversation")}</span>
-							</button>
-							<button
-								type="button"
-								className={`gui-view-opt${copyActions.final === "" ? " opacity-50" : ""}`}
-								disabled={copyActions.final === ""}
-								onClick={() => {
-									setTitleMenuOpen(false);
-									copyConversation("final");
-								}}
-							>
-								<Icon name="clipboard" className="h-3.5 w-3.5" />
-								<span>{t("general.copyFinalSummary")}</span>
-							</button>
-							{/* Bot lane (#W341): worktree moves are workspace ops and
-							    archive/delete would tear the bot's current
-							    conversation out from under the lane — all hidden.
-							    The read-only exports above remain. */}
-							{!botLane && (
-								<>
+								{!botLane && (
+									<>
+										<button
+											type="button"
+											className="gui-view-opt"
+											onClick={() => {
+												setTitleMenuOpen(false);
+												beginInlineRename();
+											}}
+										>
+											<Icon name="pencil" className="h-3.5 w-3.5" />
+											<span>{t("settings.renameSession")}</span>
+										</button>
+										<button
+											type="button"
+											className="gui-view-opt"
+											onClick={() => {
+												setTitleMenuOpen(false);
+												if (store) void copyToClipboard(store.sessionId);
+											}}
+										>
+											<Icon name="clipboard" className="h-3.5 w-3.5" />
+											<span>{t("transcript.copySessionId")}</span>
+										</button>
+										<button
+											type="button"
+											className="gui-view-opt"
+											onClick={() => {
+												setTitleMenuOpen(false);
+												onOpenCollab();
+											}}
+										>
+											<Icon name="share-2" className="h-3.5 w-3.5" />
+											<span>{t("settings.shareCurrentSession")}</span>
+										</button>
+									</>
+								)}
+								<button
+									type="button"
+									className="gui-view-opt"
+									onClick={() => {
+										setTitleMenuOpen(false);
+										exportSessionMarkdown();
+									}}
+								>
+									<Icon name="download" className="h-3.5 w-3.5" />
+									<span>{t("general.exportMarkdown")}</span>
+								</button>
+								<button
+									type="button"
+									className={`gui-view-opt${copyActions.conversation ? "" : " opacity-50"}`}
+									disabled={!copyActions.conversation}
+									onClick={() => {
+										setTitleMenuOpen(false);
+										copyConversation("all");
+									}}
+								>
+									<Icon name="file-copy" className="h-3.5 w-3.5" />
+									<span>{t("general.copyAllConversation")}</span>
+								</button>
+								<button
+									type="button"
+									className={`gui-view-opt${copyActions.final === "" ? " opacity-50" : ""}`}
+									disabled={copyActions.final === ""}
+									onClick={() => {
+										setTitleMenuOpen(false);
+										copyConversation("final");
+									}}
+								>
+									<Icon name="clipboard" className="h-3.5 w-3.5" />
+									<span>{t("general.copyFinalSummary")}</span>
+								</button>
+								{!botLane && (
+									<>
+										<button
+											type="button"
+											className="gui-view-opt"
+											onClick={() => {
+												setTitleMenuOpen(false);
+												void moveToNewWorktree();
+											}}
+										>
+											<Icon name="folder-shared" className="h-3.5 w-3.5" />
+											<span>{t("general.moveNewWorktree")}</span>
+										</button>
+										<div className="my-1 border-t border-[var(--border)]" />
+										<button
+											type="button"
+											className="gui-view-opt"
+											onClick={() => {
+												setTitleMenuOpen(false);
+												archiveActiveSession();
+											}}
+										>
+											<Icon name="inbox-archive" className="h-3.5 w-3.5" />
+											<span>{t("settings.archive")}</span>
+										</button>
+										<button
+											type="button"
+											className="gui-view-opt gui-view-opt--danger"
+											onClick={() => {
+												setTitleMenuOpen(false);
+												deleteActiveSession();
+											}}
+										>
+											<Icon name="delete-bin" className="h-3.5 w-3.5" />
+											<span>{t("general.deleteSession")}</span>
+										</button>
+									</>
+								)}
+							</MenuPopup>
+						</div>
+						{!botLane && (
+							<div className="gui-float-controls gui-float-controls--overlay">
+								<div className="gui-openin-capsule" data-gui-window-drag="off">
+									<button
+										type="button"
+										data-header-trigger="proj-main"
+										className={`gui-openin-main${devRunning ? " gui-openin-main--running" : ""}`}
+										title={
+											devRunning || devStopping
+												? t("general.stopDevServer")
+												: devCommand
+													? t("general.runDevServer")
+													: t("general.autoDiscover")
+										}
+										aria-label={
+											devRunning || devStopping
+												? t("general.stopDevServer")
+												: devCommand
+													? t("general.runDevServer")
+													: t("general.autoDiscover")
+										}
+										onClick={runDevServer}
+									>
+										{devRunning || devStopping ? (
+											devStopping ? (
+												<Icon
+													name="loader-4"
+													className="h-3.5 w-3.5 animate-spin text-[var(--color-warning)]"
+												/>
+											) : (
+												<Icon name="stop" className="h-3.5 w-3.5" />
+											)
+										) : (
+											<Icon name="scan-2" className="h-3.5 w-3.5" />
+										)}
+									</button>
+									{devRunning && devPreviewUrl && (
+										<button
+											type="button"
+											data-header-trigger="proj-preview"
+											className="gui-openin-more"
+											title={t("general.openPreview")}
+											aria-label={t("general.openPreview")}
+											onClick={() => void openExternalUrl(devPreviewUrl)}
+										>
+											<Icon name="global" className="h-3.5 w-3.5" />
+										</button>
+									)}
+									<button
+										type="button"
+										ref={projBtnRef}
+										data-header-trigger="proj"
+										className="gui-openin-more"
+										title={t("general.projectActions")}
+										aria-label={t("general.projectActions")}
+										onClick={() => setProjOpen(v => !v)}
+									>
+										<Icon name="arrow-down-s" className="h-3 w-3" />
+									</button>
+									{noDevFlash && (
+										<div className="gui-openin-menu gui-header-no-dev" role="status">
+											{t("general.noDevScript")}
+										</div>
+									)}
+									<MenuPopup
+										open={projOpen}
+										className="gui-openin-menu"
+										portal
+										anchor={projBtnRef.current}
+										align="right"
+										onOpenChange={setProjOpen}
+									>
+										{projectActions.map(action => (
+											<button
+												key={action.id}
+												type="button"
+												className="gui-view-opt"
+												onClick={() => {
+													setProjOpen(false);
+													runProjectAction(action);
+												}}
+											>
+												<Icon name={resolveProjectActionIcon(action.icon)} className="h-3.5 w-3.5" />
+												<span>{action.name}</span>
+											</button>
+										))}
+										{projectActions.length > 0 && <div className="my-1 border-t border-[var(--border)]" />}
+										<button
+											type="button"
+											className="gui-view-opt"
+											onClick={() => {
+												setProjOpen(false);
+												setActionsEditorOpen(true);
+											}}
+										>
+											<Icon name="add" className="h-3.5 w-3.5" />
+											<span>{t("general.addNewAction")}</span>
+										</button>
+										<div className="my-1 border-t border-[var(--border)]" />
+										<button
+											type="button"
+											className="gui-view-opt"
+											onClick={() => {
+												setProjOpen(false);
+												runDevServer();
+											}}
+										>
+											{devRunning || devStopping ? (
+												devStopping ? (
+													<Icon
+														name="loader-4"
+														className="h-3.5 w-3.5 animate-spin text-[var(--color-warning)]"
+													/>
+												) : (
+													<Icon name="stop" className="h-3.5 w-3.5 text-[var(--color-warning)]" />
+												)
+											) : (
+												<Icon name="scan-2" className="h-3.5 w-3.5" />
+											)}
+											<span>{t("general.autoDiscover")}</span>
+											{!devCommand && (
+												<span className="ml-auto pl-3 text-[11px] text-[var(--color-text-faint)]">
+													{t("general.noDevScript")}
+												</span>
+											)}
+										</button>
+									</MenuPopup>
+								</div>
+							</div>
+						)}
+						{!botLane && openInDir && (
+							<div className="gui-openin-capsule" data-gui-window-drag="off">
+								<button
+									type="button"
+									data-header-trigger="openIn-main"
+									className={`gui-openin-main${openInScanning ? " gui-openin-main--scanning" : ""}`}
+									title={
+										selectedOpenInApp
+											? t("settings.openWithWithApp", {
+													app: openInLabel(selectedOpenInApp),
+												})
+											: t("general.openActions")
+									}
+									aria-label={
+										selectedOpenInApp
+											? t("settings.openWithWithApp", {
+													app: openInLabel(selectedOpenInApp),
+												})
+											: t("general.openActions")
+									}
+									onClick={() => {
+										if (selectedOpenInApp) void openWith(selectedOpenInApp.appName, openInDir);
+									}}
+								>
+									<span className="gui-openin-app-icon">
+										{selectedOpenInApp?.iconDataUrl ? (
+											<img src={selectedOpenInApp.iconDataUrl} alt="" draggable={false} />
+										) : selectedOpenInApp && OPENIN_FALLBACK_ICON[selectedOpenInApp.id] ? (
+											<Icon name={OPENIN_FALLBACK_ICON[selectedOpenInApp.id] as never} className="h-4 w-4" />
+										) : (
+											(selectedOpenInApp?.label.trim().slice(0, 1).toUpperCase() ?? "?")
+										)}
+									</span>
+								</button>
+								<button
+									type="button"
+									ref={openInBtnRef}
+									data-header-trigger="openIn"
+									className="gui-openin-more"
+									title={t("settings.chooseOpenApp")}
+									aria-label={t("settings.chooseOpenApp")}
+									onClick={() => setOpenInOpen(v => !v)}
+								>
+									<Icon name="arrow-down-s" className="h-3 w-3" />
+								</button>
+								<MenuPopup
+									open={openInOpen}
+									className="gui-openin-menu"
+									portal
+									anchor={openInBtnRef.current}
+									align="right"
+									onOpenChange={setOpenInOpen}
+								>
 									<button
 										type="button"
 										className="gui-view-opt"
 										onClick={() => {
-											setTitleMenuOpen(false);
-											void moveToNewWorktree();
+											setOpenInOpen(false);
+											void copyToClipboard(openInDir);
 										}}
 									>
-										<Icon name="folder-shared" className="h-3.5 w-3.5" />
-										<span>{t("general.moveNewWorktree")}</span>
+										<Icon name="file-copy" className="h-3.5 w-3.5" />
+										<span>{t("settings.copyPath")}</span>
+									</button>
+									<div className="my-1 border-t border-[var(--border)]" />
+									{openInApps.map(app => {
+										const active = selectedOpenInApp?.id === app.id;
+										return (
+											<button
+												key={app.id}
+												type="button"
+												className={`gui-view-opt${active ? " gui-view-opt--active" : ""}`}
+												onClick={() => selectOpenInApp(app)}
+											>
+												<span className="gui-openin-app-icon">
+													{app.iconDataUrl ? (
+														<img src={app.iconDataUrl} alt="" draggable={false} />
+													) : OPENIN_FALLBACK_ICON[app.id] ? (
+														<Icon name={OPENIN_FALLBACK_ICON[app.id] as never} className="h-4 w-4" />
+													) : (
+														(app.label.trim().slice(0, 1).toUpperCase() ?? "?")
+													)}
+												</span>
+												<span>{openInLabel(app)}</span>
+												{active && <Icon name="check" className="ml-auto h-3 w-3" />}
+											</button>
+										);
+									})}
+									{openInApps.length === 0 && (
+										<div className="px-3 py-2 text-[12px] text-[var(--color-text-faint)]">
+											{t("general.noApps")}
+										</div>
+									)}
+									<button
+										type="button"
+										className="gui-view-opt"
+										onClick={() => {
+											setOpenInOpen(false);
+											loadOpenInApps();
+										}}
+									>
+										<Icon name="refresh" className="h-3.5 w-3.5" />
+										<span>{t("general.refreshApps")}</span>
 									</button>
 									<div className="my-1 border-t border-[var(--border)]" />
 									<button
 										type="button"
 										className="gui-view-opt"
 										onClick={() => {
-											setTitleMenuOpen(false);
-											archiveActiveSession();
+											setOpenInOpen(false);
+											onAddProject();
 										}}
 									>
-										<Icon name="inbox-archive" className="h-3.5 w-3.5" />
-										<span>{t("settings.archive")}</span>
+										<Icon name="folder-add" className="h-3.5 w-3.5" />
+										<span>{t("settings.addProject")}</span>
 									</button>
-									<button
-										type="button"
-										className="gui-view-opt gui-view-opt--danger"
-										onClick={() => {
-											setTitleMenuOpen(false);
-											deleteActiveSession();
-										}}
-									>
-										<Icon name="delete-bin" className="h-3.5 w-3.5" />
-										<span>{t("general.deleteSession")}</span>
-									</button>
-								</>
-							)}
-						</MenuPopup>
-					</div>
-				)}
-			</div>
-			<div className="ml-auto flex shrink-0 items-center gap-1">
-				{/* Project + dev-server capsule: trailing edge, beside the session
-				 * controls. It used to float at the window's top-left. */}
-				{/* TitlebarLeftControls: the project-actions capsule stays fixed to
-				 * the drag header; the sidebar toggle lives in the panel itself. */}
-				<div className="gui-float-controls gui-float-controls--overlay">
-					<div className="gui-openin-capsule" data-gui-window-drag="off">
-						<button
-							type="button"
-							data-header-trigger="proj-main"
-							className={`gui-openin-main${devRunning ? " gui-openin-main--running" : ""}`}
-							title={
-								devRunning || devStopping
-									? t("general.stopDevServer")
-									: devCommand
-										? t("general.runDevServer")
-										: t("general.autoDiscover")
-							}
-							aria-label={
-								devRunning || devStopping
-									? t("general.stopDevServer")
-									: devCommand
-										? t("general.runDevServer")
-										: t("general.autoDiscover")
-							}
-							onClick={runDevServer}
-						>
-							{devRunning || devStopping ? (
-								devStopping ? (
-									<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin text-[var(--color-warning)]" />
-								) : (
-									<Icon name="stop" className="h-3.5 w-3.5" />
-								)
-							) : (
-								<Icon name="scan-2" className="h-3.5 w-3.5" />
-							)}
-						</button>
-						{/* Preview button: appears
-						 * once the dev server printed its URL; click re-opens it. */}
-						{devRunning && devPreviewUrl && (
-							<button
-								type="button"
-								data-header-trigger="proj-preview"
-								className="gui-openin-more"
-								title={t("general.openPreview")}
-								aria-label={t("general.openPreview")}
-								onClick={() => void openExternalUrl(devPreviewUrl)}
-							>
-								<Icon name="global" className="h-3.5 w-3.5" />
-							</button>
-						)}
-						<button
-							type="button"
-							ref={projBtnRef}
-							data-header-trigger="proj"
-							className="gui-openin-more"
-							title={t("general.projectActions")}
-							aria-label={t("general.projectActions")}
-							onClick={() => setProjOpen(v => !v)}
-						>
-							<Icon name="arrow-down-s" className="h-3 w-3" />
-						</button>
-						{noDevFlash && (
-							<div className="gui-openin-menu gui-header-no-dev" role="status">
-								{t("general.noDevScript")}
+								</MenuPopup>
 							</div>
 						)}
-						<MenuPopup
-							open={projOpen}
-							className="gui-openin-menu"
-							portal
-							anchor={projBtnRef.current}
-							align="right"
-							onOpenChange={setProjOpen}
-						>
-							{/* Custom actions: run
-							 * in the dock terminal like the dev server. */}
-							{projectActions.map(action => (
-								<button
-									key={action.id}
-									type="button"
-									className="gui-view-opt"
-									onClick={() => {
-										setProjOpen(false);
-										runProjectAction(action);
-									}}
-								>
-									<Icon name={resolveProjectActionIcon(action.icon)} className="h-3.5 w-3.5" />
-									<span>{action.name}</span>
-								</button>
-							))}
-							{projectActions.length > 0 && <div className="my-1 border-t border-[var(--border)]" />}
+						{!botLane && onTogglePause && (
 							<button
 								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setProjOpen(false);
-									setActionsEditorOpen(true);
-								}}
+								data-header-trigger="pause"
+								className={`gui-pause-btn gui-tool-btn--p2${paused ? " gui-pause-btn--active" : ""}`}
+								title={
+									pauseDisabled
+										? t("tools.selectSessionPause")
+										: paused
+											? pausedAt
+												? `${t("tools.resumeAllAgents")} · ${formatPauseElapsed(pausedAt)}`
+												: t("tools.resumeAllAgents")
+											: t("tools.pauseAllAgents")
+								}
+								aria-label={
+									pauseDisabled
+										? t("tools.selectSessionPause")
+										: paused
+											? t("tools.resumeAllAgents")
+											: t("tools.pauseAllAgents")
+								}
+								aria-pressed={paused === true}
+								disabled={pauseDisabled === true}
+								onClick={() => onTogglePause()}
 							>
-								<Icon name="add" className="h-3.5 w-3.5" />
-								<span>{t("general.addNewAction")}</span>
+								<MorphIcon
+									icon={paused ? PlayIconData : PauseIconData}
+									size={14}
+									spring="snappy"
+									reducedMotion="user"
+									className="h-3.5 w-3.5"
+								/>
 							</button>
-							<div className="my-1 border-t border-[var(--border)]" />
-							<button
-								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setProjOpen(false);
-									runDevServer();
-								}}
-							>
-								{devRunning || devStopping ? (
-									devStopping ? (
-										<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin text-[var(--color-warning)]" />
-									) : (
-										<Icon name="stop" className="h-3.5 w-3.5 text-[var(--color-warning)]" />
-									)
-								) : (
-									<Icon name="scan-2" className="h-3.5 w-3.5" />
-								)}
-								<span>{t("general.autoDiscover")}</span>
-								{!devCommand && (
-									<span className="ml-auto pl-3 text-[11px] text-[var(--color-text-faint)]">
-										{t("general.noDevScript")}
-									</span>
-								)}
-							</button>
-						</MenuPopup>
+						)}
 					</div>
-				</div>
-				{/* Pause controls (per-session then global), left of the
-				 * terminal toggle — kept out of the left titlebar overlay so
-				 * they never collide with the session-title button. The
-				 * per-session freeze hides while settings fills the column
-				 * (its session surface is not on screen); the daemon-wide
-				 * freeze stays — it is window-level, like the bell. */}
-				{onTogglePause && !settingsActive && (
-					<button
-						type="button"
-						data-header-trigger="pause"
-						className={`gui-pause-btn gui-tool-btn--p2${paused ? " gui-pause-btn--active" : ""}`}
-						title={
-							pauseDisabled
-								? t("tools.selectSessionPause")
-								: paused
-									? pausedAt
-										? `${t("tools.resumeAllAgents")} · ${formatPauseElapsed(pausedAt)}`
-										: t("tools.resumeAllAgents")
-									: t("tools.pauseAllAgents")
-						}
-						aria-label={
-							pauseDisabled
-								? t("tools.selectSessionPause")
-								: paused
-									? t("tools.resumeAllAgents")
-									: t("tools.pauseAllAgents")
-						}
-						aria-pressed={paused === true}
-						disabled={pauseDisabled === true}
-						onClick={() => onTogglePause()}
-					>
-						<MorphIcon
-							icon={paused ? PlayIconData : PauseIconData}
-							size={14}
-							spring="snappy"
-							reducedMotion="user"
-							className="h-3.5 w-3.5"
-						/>
-					</button>
 				)}
-				{onToggleGlobalPause && (
-					<button
-						type="button"
-						data-header-trigger="global-pause"
-						className={`gui-pause-btn gui-global-pause-btn gui-tool-btn--p2${globalPaused ? " gui-pause-btn--active" : ""}`}
-						title={globalPaused ? t("tools.resumeAllSessions") : t("tools.pauseAllSessions")}
-						aria-label={globalPaused ? t("tools.resumeAllSessions") : t("tools.pauseAllSessions")}
-						aria-pressed={globalPaused === true}
-						onClick={() => onToggleGlobalPause()}
-					>
-						<MorphIcon
-							icon={globalPaused ? PlayIconData : SquareIconData}
-							size={14}
-							spring="snappy"
-							reducedMotion="user"
-							className="h-3.5 w-3.5"
-						/>
-					</button>
-				)}
-				{/* Mini chat (picture-in-picture). */}
-				<button
-					type="button"
-					className="gui-tool-btn gui-tool-btn--p2 h-7 w-7"
-					title={t("general.miniChat")}
-					aria-label={t("general.miniChat")}
-					onClick={() => void openMiniChat()}
+				{showSessionControls && <span className="gui-header-cluster-sep" aria-hidden="true" />}
+				{/* Global utility cluster: daemon-wide pause, mini-chat PiP, and
+				 * Notification Center bell right beside native OS window controls. */}
+				<div
+					ref={globalControlsRef}
+					className="gui-header-global-controls flex shrink-0 items-center gap-1"
+					data-global-controls="true"
+					data-gui-window-drag="off"
 				>
-					<Icon name="apps-2-ai" className="h-4 w-4" />
-				</button>
-				{/* Open-in capsule: the selected
-				 * app's icon with a dropdown of every installed app. */}
-				{openInDir && (
-					<div className="gui-openin-capsule" data-gui-window-drag="off">
+					{onToggleGlobalPause && (
 						<button
 							type="button"
-							data-header-trigger="openIn-main"
-							className={`gui-openin-main${openInScanning ? " gui-openin-main--scanning" : ""}`}
-							title={
-								selectedOpenInApp
-									? t("settings.openWithWithApp", {
-											app: openInLabel(selectedOpenInApp),
-										})
-									: t("general.openActions")
-							}
-							aria-label={
-								selectedOpenInApp
-									? t("settings.openWithWithApp", {
-											app: openInLabel(selectedOpenInApp),
-										})
-									: t("general.openActions")
-							}
-							onClick={() => {
-								if (selectedOpenInApp) void openWith(selectedOpenInApp.appName, openInDir);
-							}}
+							data-header-trigger="global-pause"
+							className={`gui-pause-btn gui-global-pause-btn gui-tool-btn--p2${globalPaused ? " gui-pause-btn--active" : ""}`}
+							title={globalPaused ? t("tools.resumeAllSessions") : t("tools.pauseAllSessions")}
+							aria-label={globalPaused ? t("tools.resumeAllSessions") : t("tools.pauseAllSessions")}
+							aria-pressed={globalPaused === true}
+							onClick={() => onToggleGlobalPause()}
 						>
-							<span className="gui-openin-app-icon">
-								{selectedOpenInApp?.iconDataUrl ? (
-									<img src={selectedOpenInApp.iconDataUrl} alt="" draggable={false} />
-								) : selectedOpenInApp && OPENIN_FALLBACK_ICON[selectedOpenInApp.id] ? (
-									<Icon name={OPENIN_FALLBACK_ICON[selectedOpenInApp.id] as never} className="h-4 w-4" />
-								) : (
-									(selectedOpenInApp?.label.trim().slice(0, 1).toUpperCase() ?? "?")
-								)}
-							</span>
+							<MorphIcon
+								icon={globalPaused ? PlayIconData : SquareIconData}
+								size={14}
+								spring="snappy"
+								reducedMotion="user"
+								className="h-3.5 w-3.5"
+							/>
 						</button>
-						<button
-							type="button"
-							ref={openInBtnRef}
-							data-header-trigger="openIn"
-							className="gui-openin-more"
-							title={t("settings.chooseOpenApp")}
-							aria-label={t("settings.chooseOpenApp")}
-							onClick={() => setOpenInOpen(v => !v)}
-						>
-							<Icon name="arrow-down-s" className="h-3 w-3" />
-						</button>
-						<MenuPopup
-							open={openInOpen}
-							className="gui-openin-menu"
-							portal
-							anchor={openInBtnRef.current}
-							align="right"
-							onOpenChange={setOpenInOpen}
-						>
-							<button
-								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setOpenInOpen(false);
-									void copyToClipboard(openInDir);
-								}}
-							>
-								<Icon name="file-copy" className="h-3.5 w-3.5" />
-								<span>{t("settings.copyPath")}</span>
-							</button>
-							<div className="my-1 border-t border-[var(--border)]" />
-							{openInApps.map(app => {
-								const active = selectedOpenInApp?.id === app.id;
-								return (
-									<button
-										key={app.id}
-										type="button"
-										className={`gui-view-opt${active ? " gui-view-opt--active" : ""}`}
-										onClick={() => selectOpenInApp(app)}
-									>
-										<span className="gui-openin-app-icon">
-											{app.iconDataUrl ? (
-												<img src={app.iconDataUrl} alt="" draggable={false} />
-											) : OPENIN_FALLBACK_ICON[app.id] ? (
-												<Icon name={OPENIN_FALLBACK_ICON[app.id] as never} className="h-4 w-4" />
-											) : (
-												(app.label.trim().slice(0, 1).toUpperCase() ?? "?")
-											)}
-										</span>
-										<span>{openInLabel(app)}</span>
-										{active && <Icon name="check" className="ml-auto h-3 w-3" />}
-									</button>
-								);
-							})}
-							{openInApps.length === 0 && (
-								<div className="px-3 py-2 text-[12px] text-[var(--color-text-faint)]">
-									{t("general.noApps")}
-								</div>
-							)}
-							<button
-								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setOpenInOpen(false);
-									loadOpenInApps();
-								}}
-							>
-								<Icon name="refresh" className="h-3.5 w-3.5" />
-								<span>{t("general.refreshApps")}</span>
-							</button>
-							<div className="my-1 border-t border-[var(--border)]" />
-							<button
-								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setOpenInOpen(false);
-									onAddProject();
-								}}
-							>
-								<Icon name="folder-add" className="h-3.5 w-3.5" />
-								<span>{t("settings.addProject")}</span>
-							</button>
-						</MenuPopup>
-					</div>
-				)}
-				{/* The bell is the LAST control: it anchors the notice deck, which
-				 * is right-aligned to the window, and a bell with neighbours to
-				 * its right would leave the deck under those instead. The bell
-				 * itself belongs to the notifications plugin. */}
-				<SlotComponentHost rpc={rpc} slot={NOTIFICATIONS_BELL_SLOT} />
+					)}
+					<button
+						type="button"
+						data-header-trigger="mini-chat"
+						className="gui-tool-btn gui-tool-btn--p2 h-7 w-7"
+						title={t("general.miniChat")}
+						aria-label={t("general.miniChat")}
+						onClick={() => void openMiniChat()}
+					>
+						<Icon name="apps-2-ai" className="h-4 w-4" />
+					</button>
+					<SlotComponentHost rpc={rpc} slot={NOTIFICATIONS_BELL_SLOT} />
+				</div>
 			</div>
 			{/* statusText mirrors the orb state for screen readers. */}
 			<span className="sr-only">{statusText}</span>

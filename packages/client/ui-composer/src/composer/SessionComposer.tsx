@@ -96,7 +96,8 @@ import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/edi
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LargeTextPasteGesture } from "@musepi/client-ui-composer/src/composer/large-text-paste";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
-import { ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
+import { useAgentPresets } from "@musepi/client-ui-composer/src/composer/ModelSelector";
+import { AgentPresetChip, ModelThinkingCapsule } from "@musepi/client-ui-composer/src/composer/ModelThinkingCapsule";
 import { MultiPetStage, usePetStageConfig } from "@musepi/client-ui-composer/src/composer/MultiPetStage";
 import { MagicKeywordTip } from "@musepi/client-ui-composer/src/composer/magic-keyword-tip";
 import {
@@ -265,6 +266,8 @@ export interface SessionComposerProps {
 	 *  The thinking segment renders only when the host supplies
 	 *  {@link onSetThinking} — the side session does not. */
 	keepModelChip?: boolean;
+	/** Optional initial/fallback agent preset id for the active session. */
+	agentPreset?: string | null;
 	/** Which dictation surface this instance registers as for external
 	 *  dictate requests (the pet quick bar). The main session composer is
 	 *  the default; the right-panel side session registers as "side" so one
@@ -428,6 +431,7 @@ export function SessionComposer({
 	onDraftChange,
 	attachmentsApi,
 	keepModelChip = true,
+	agentPreset,
 	dictateSurfaceKind = "session",
 	canMentionBots = false,
 	thinkingLevel,
@@ -806,13 +810,15 @@ export function SessionComposer({
 		sessionId,
 		sessionMode,
 	);
+	const activeAgentPreset = modes?.agentPreset ?? agentPreset ?? null;
+	const agentPresets = useAgentPresets(rpc, cwd ?? null, Boolean(rpc));
 	// ── Design-session style select（M3.7b §3 生效链路）──────────────────
 	// session.modes.agentPreset === "design" gates the row; the pick writes via
 	// session.setDesignSystem RPC (null = 跟随既有/清除) and the initial
 	// value hydrates from the session header's projectMetadata — the
 	// brief-update-sentence path (设计稿 08) is retired: the daemon injects
 	// the resolved system's promptSection on rebuild.
-	const isDesignSession = modes?.agentPreset === "design";
+	const isDesignSession = activeAgentPreset === "design";
 	const designSystems = useDesignSystems(rpc);
 	const { designStyle, pickDesignStyle } = useSessionDesignSystem(rpc, sessionId, isDesignSession);
 
@@ -2596,6 +2602,7 @@ export function SessionComposer({
 								onSetThinking={onSetThinking}
 							/>
 						) : null}
+						<AgentPresetChip rpc={rpc} value={activeAgentPreset} options={agentPresets} cwd={cwd ?? null} />
 						{/* conversation.input.model 座位槽:
 						 * 模型选择器旁的事实位——积分余额、模型配额、该模型的
 						 * 专属控件都挂这里,而不是挤进模型菜单里。 */}

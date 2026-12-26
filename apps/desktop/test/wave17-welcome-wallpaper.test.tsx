@@ -1,0 +1,398 @@
+import "./happy-dom-shim";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { setPluginThemes, setWallpapersEnabled, ThemeWallpaperLayer, useUiThemePreferences } from "@musepi/client-core";
+import { setNativeColorMode } from "@musepi/client-core/src/lib/theme";
+import puppeteer, { type Browser, type Page } from "puppeteer-core";
+import { act, type ReactNode, useEffect } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { ensureChromiumExecutable } from "../../../packages/coding-agent/src/tools/browser/launch";
+
+const STYLES = path.resolve(import.meta.dir, "../src/styles");
+const LAYOUT_TOKENS = fs.readFileSync(
+	path.resolve(import.meta.dir, "../../../packages/client-core/src/styles/generated/layout-tokens.css"),
+	"utf8",
+);
+const CASCADE = [
+	"gui-base.css",
+	"gui-tone.css",
+	"gui-chrome.css",
+	"gui-composer.css",
+	"gui-settings.css",
+	"gui-chat.css",
+	"gui-workspace.css",
+	"gui-creation.css",
+	"gui-pet.css",
+	"gui-pixel-pet.css",
+	"gui-board.css",
+	"gui-widgets.css",
+	"gui-misc.css",
+	"gui-side-panel.css",
+	"gui-welcome-stats.css",
+	"gui-window-drag.css",
+	"gui-glass.css",
+]
+	.map(file => fs.readFileSync(path.join(STYLES, file), "utf8"))
+	.join("\n");
+
+const UTILITIES = `
+	* { box-sizing: border-box; }
+	p { margin: 0; }
+	.flex { display: flex; }
+	.flex-row { flex-direction: row; }
+	.flex-col { flex-direction: column; }
+	.flex-1 { flex: 1 1 0%; }
+	.min-h-0 { min-height: 0; }
+	.min-w-0 { min-width: 0; }
+	.w-full { width: 100%; }
+	.h-full { height: 100%; }
+	.items-center { align-items: center; }
+	.justify-center { justify-content: center; }
+	.px-8 { padding-left: 32px; padding-right: 32px; }
+	.mb-4 { margin-bottom: 16px; }
+	.relative { position: relative; }
+	.overflow-hidden { overflow: hidden; }
+`;
+
+const BASE_VARS = `
+	:root {
+		font-size: 16px;
+		--bg: rgb(20, 20, 22);
+		--bg-overlay: rgb(24, 24, 28);
+		--bg-raised: rgb(36, 36, 42);
+		--fg: rgb(235, 235, 240);
+		--color-surface: rgb(30, 30, 34);
+		--color-surface-sunken: rgb(24, 24, 28);
+		--color-surface-raised: rgb(38, 38, 44);
+		--color-text: rgb(235, 235, 240);
+		--color-text-muted: rgb(160, 160, 170);
+		--color-text-faint: rgb(120, 120, 130);
+		--color-accent: rgb(90, 150, 240);
+		--border: rgb(70, 70, 78);
+		--radius-xs: 4px;
+		--radius-sm: 6px;
+		--radius-md: 8px;
+		--radius-lg: 12px;
+		--radius-xl: 16px;
+		--radius-2xl: 20px;
+		--radius-full: 9999px;
+		--theme-wallpaper-veil: 0%;
+	}
+`;
+
+const WIDE_SVG_DATA_URL = `data:image/svg+xml;base64,${Buffer.from(
+	`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900"><circle cx="140" cy="640" r="90" fill="#ff9eb5"/><circle cx="1460" cy="640" r="90" fill="#9ed8ff"/></svg>`,
+).toString("base64")}`;
+
+const RASTER_DATA_URL =
+	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+
+const roots = new Set<Root>();
+let browser: Browser;
+let page: Page;
+
+async function ensureBrowserPage(): Promise<Page> {
+	if (!browser) {
+		const executablePath = await ensureChromiumExecutable();
+		if (!executablePath) throw new Error("No Chromium executable resolved");
+		browser = await puppeteer.launch({ executablePath, headless: true });
+		page = await browser.newPage();
+	}
+	return page;
+}
+
+async function mountReact(node: ReactNode): Promise<HTMLDivElement> {
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	const root = createRoot(host);
+	roots.add(root);
+	await act(async () => {
+		root.render(node);
+	});
+	return host;
+}
+
+beforeEach(() => {
+	setWallpapersEnabled(true);
+});
+
+afterEach(async () => {
+	for (const root of roots) {
+		await act(async () => root.unmount());
+	}
+	roots.clear();
+	document.body.innerHTML = "";
+	setPluginThemes([], []);
+	setNativeColorMode(null);
+	localStorage.clear();
+});
+
+afterAll(async () => {
+	if (browser) await browser.close();
+}, 60_000);
+
+describe("Wave 17D.1 — ThemeWallpaperLayer Antigravity /theme Surface Contract", () => {
+	it("renders chat + chatColumn layers with fill for SVG column and cover for raster column", async () => {
+		setNativeColorMode("dark");
+		setPluginThemes([
+			{
+				id: "user:agy-svg-col",
+				rawId: "agy-svg-col",
+				label: "AGY SVG Column",
+				mode: "dark",
+				source: "user",
+				pluginId: "agy",
+				pluginName: "AGY",
+				seeds: { background: "#1e2236", foreground: "#f4ead8", primary: "#f49ab5" },
+				swatches: { bg: "#1e2236", card: "#262b42", fg: "#f4ead8", accent: "#f49ab5" },
+				wallpapers: {
+					chat: { dataUrl: WIDE_SVG_DATA_URL, rendering: "auto", opacity: 0.9, kind: "svg" },
+					chatColumn: { dataUrl: WIDE_SVG_DATA_URL, rendering: "auto", opacity: 1, kind: "svg" },
+				},
+			},
+			{
+				id: "user:agy-raster-col",
+				rawId: "agy-raster-col",
+				label: "AGY Raster Column",
+				mode: "dark",
+				source: "user",
+				pluginId: "agy",
+				pluginName: "AGY",
+				seeds: { background: "#181715", foreground: "#ede7db", primary: "#d9a441" },
+				swatches: { bg: "#181715", card: "#22201d", fg: "#ede7db", accent: "#d9a441" },
+				wallpapers: {
+					chat: { dataUrl: RASTER_DATA_URL, rendering: "auto", opacity: 0.85, kind: "raster" },
+					chatColumn: { dataUrl: RASTER_DATA_URL, rendering: "auto", opacity: 0.95, kind: "raster" },
+				},
+			},
+		]);
+
+		let switchTheme!: (id: string) => void;
+		function Harness() {
+			const { setDarkTheme } = useUiThemePreferences();
+			switchTheme = setDarkTheme;
+			useEffect(() => {
+				setDarkTheme("user:agy-svg-col");
+				return () => setDarkTheme("default");
+			}, []);
+			return <ThemeWallpaperLayer surface="chat" />;
+		}
+
+		const host = await mountReact(<Harness />);
+
+		const svgChatImg = host.querySelector<HTMLImageElement>(".gui-theme-wallpaper-img--chat");
+		const svgColImg = host.querySelector<HTMLImageElement>(".gui-theme-wallpaper-img--column");
+		expect(svgChatImg !== null).toBe(true);
+		expect(svgColImg !== null).toBe(true);
+		expect(svgColImg?.classList.contains("gui-theme-wallpaper-img--fill")).toBe(true);
+		expect(svgColImg?.classList.contains("gui-theme-wallpaper-img--cover")).toBe(false);
+
+		await act(async () => switchTheme("user:agy-raster-col"));
+		const rasterColImg = host.querySelector<HTMLImageElement>(".gui-theme-wallpaper-img--column");
+		expect(rasterColImg !== null).toBe(true);
+		expect(rasterColImg?.classList.contains("gui-theme-wallpaper-img--cover")).toBe(true);
+		expect(rasterColImg?.classList.contains("gui-theme-wallpaper-img--fill")).toBe(false);
+	});
+});
+
+describe("Wave 17D.2 — Lower Empty-State Greeting Horizon & Pet Clearance", () => {
+	it("positions the greeting at the lower horizon across 900px and 720px heights while collapsing cleanly on compact 460px viewports", async () => {
+		const p = await ensureBrowserPage();
+		const measureWelcome = async (height: number, opts: { wallpaper?: boolean; focused?: boolean } = {}) => {
+			const { wallpaper = true, focused = false } = opts;
+			await p.setViewport({ width: 1080, height });
+			await p.setContent(`
+				<style>
+					${BASE_VARS}
+					${UTILITIES}
+					${LAYOUT_TOKENS}
+					${CASCADE}
+				</style>
+				<div style="width: 1080px; height: ${height}px; display: flex;">
+					<div class="gui-welcome relative flex h-full flex-1 flex-col items-center justify-center overflow-hidden px-8"
+						${wallpaper ? 'data-home-wallpaper="1"' : ""}
+						${focused ? 'data-focused="1"' : ""}>
+						<div class="relative z-10 flex w-full flex-col items-center gui-welcome-inner" style="max-width: 720px;">
+							<div class="gui-brand" style="height: 30px;">MusePi</div>
+							<p class="gui-welcome-greet mb-4">下午好</p>
+							<div class="gui-welcome-stats-morph">
+								<div class="gui-welcome-stats-strip">
+									<button type="button" class="gui-welcome-stats-pill">1.3B tok · 缓存 80.3%</button>
+								</div>
+							</div>
+							<div class="gui-welcome-dock">
+								<form class="gui-welcome-form relative w-full">
+									<div class="gui-composer-shell relative" style="height: 112px;">
+										<div class="gui-pet-stage" aria-hidden="true"></div>
+									</div>
+								</form>
+								<p class="gui-tip">按提示词快速开始</p>
+								<div class="gui-suggest-reveal">
+									<div class="gui-suggest">
+										<button type="button" class="gui-suggest-chip">探索代码库</button>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			`);
+			return p.evaluate(() => {
+				const welcome = document.querySelector<HTMLElement>(".gui-welcome")!.getBoundingClientRect();
+				const greet = document.querySelector<HTMLElement>(".gui-welcome-greet")!.getBoundingClientRect();
+				const stats = document.querySelector<HTMLElement>(".gui-welcome-stats-morph")!.getBoundingClientRect();
+				const pet = document.querySelector<HTMLElement>(".gui-pet-stage")!.getBoundingClientRect();
+				const dock = document.querySelector<HTMLElement>(".gui-welcome-dock")!.getBoundingClientRect();
+				return {
+					welcomeHeight: Math.round(welcome.height),
+					greetTop: Math.round(greet.top - welcome.top),
+					statsBottom: Math.round(stats.bottom - welcome.top),
+					petTop: Math.round(pet.top - welcome.top),
+					dockBottom: Math.round(dock.bottom - welcome.top),
+				};
+			});
+		};
+
+		// 900px desktop window: greeting lowered to horizon (~220-270px), bottom dock anchored, generous pet clearance.
+		const tall = await measureWelcome(900);
+		expect(tall.greetTop).toBeGreaterThanOrEqual(190);
+		expect(tall.greetTop).toBeLessThanOrEqual(290);
+		expect(tall.dockBottom).toBeGreaterThan(850);
+		expect(tall.petTop).toBeGreaterThan(tall.statsBottom + 80);
+
+		// 720px laptop height: greeting scales down smoothly (~170-235px) while keeping pet clearance.
+		const laptop = await measureWelcome(720);
+		expect(laptop.greetTop).toBeGreaterThanOrEqual(150);
+		expect(laptop.greetTop).toBeLessThanOrEqual(245);
+		expect(laptop.dockBottom).toBeGreaterThan(670);
+		expect(laptop.petTop).toBeGreaterThan(laptop.statsBottom + 40);
+
+		// Compact 460px viewport: flex spacer collapses cleanly so pets never collide with stats pill.
+		const compact = await measureWelcome(460);
+		expect(compact.greetTop).toBeLessThan(110);
+		expect(compact.petTop).toBeGreaterThanOrEqual(compact.statsBottom);
+	});
+});
+
+describe("Wave 17D.3 — Strict Antigravity /theme Chat Wallpaper Parity", () => {
+	it("keeps wallpapers.chat strictly cover+center with exact opacity, chatColumn at reading column + 3rem each side, and normal-contrast veil at 0% (55% Strong Contrast)", async () => {
+		const p = await ensureBrowserPage();
+		const inspect = async (
+			paneWidth: number,
+			opts: { veil?: string; fullWidth?: boolean; inPreview?: boolean; columnKind?: "svg" | "raster" } = {},
+		) => {
+			const { veil = "0%", fullWidth = false, inPreview = false, columnKind = "svg" } = opts;
+			await p.setViewport({ width: Math.max(paneWidth + 80, 600), height: 820 });
+			await p.setContent(`
+				<html${fullWidth ? ' data-chat-width="full"' : ""}>
+				<head>
+					<style>
+						${BASE_VARS}
+						:root { --theme-wallpaper-veil: ${veil}; }
+						${UTILITIES}
+						${LAYOUT_TOKENS}
+						${CASCADE}
+					</style>
+				</head>
+				<body>
+					<div class="${inPreview ? "gui-effect-preview gui-effect-preview--session" : "gui-chat-body"}"
+						style="position: relative; width: ${paneWidth}px; height: 760px;">
+						<div class="gui-theme-wallpaper gui-theme-wallpaper--chat" data-wallpaper-surface="chat">
+							<img class="gui-theme-wallpaper-img gui-theme-wallpaper-img--chat"
+								src="${WIDE_SVG_DATA_URL}"
+								style="--gui-wallpaper-opacity: 0.9;" />
+							<div class="gui-theme-wallpaper-column">
+								<img class="gui-theme-wallpaper-img gui-theme-wallpaper-img--column ${
+									columnKind === "svg" ? "gui-theme-wallpaper-img--fill" : "gui-theme-wallpaper-img--cover"
+								}" src="${columnKind === "svg" ? WIDE_SVG_DATA_URL : RASTER_DATA_URL}" style="opacity: 1;" />
+							</div>
+							<div class="gui-theme-wallpaper-veil"></div>
+						</div>
+					</div>
+				</body>
+				</html>
+			`);
+			return p.evaluate(() => {
+				const chatImg = document.querySelector<HTMLImageElement>(".gui-theme-wallpaper-img--chat")!;
+				const col = document.querySelector<HTMLElement>(".gui-theme-wallpaper-column")!;
+				const colImg = document.querySelector<HTMLImageElement>(".gui-theme-wallpaper-img--column")!;
+				const veilEl = document.querySelector<HTMLElement>(".gui-theme-wallpaper-veil")!;
+				const chatCs = getComputedStyle(chatImg);
+				const colCs = getComputedStyle(colImg);
+				const veilCs = getComputedStyle(veilEl);
+				return {
+					chatObjectFit: chatCs.objectFit,
+					chatObjectPosition: chatCs.objectPosition,
+					chatOpacity: Number.parseFloat(chatCs.opacity),
+					colWidth: Math.round(col.getBoundingClientRect().width),
+					colObjectFit: colCs.objectFit,
+					veilBgColor: veilCs.backgroundColor,
+					veilBgImage: veilCs.backgroundImage,
+				};
+			});
+		};
+
+		// Wide pane (1200px): cover+center, exact declared opacity (0.9), column = 820px + 6rem (916px), 0% veil.
+		const wide = await inspect(1200);
+		expect(wide.chatObjectFit).toBe("cover");
+		expect(wide.chatObjectPosition).toBe("50% 50%");
+		expect(wide.chatOpacity).toBeCloseTo(0.9, 2);
+		expect(wide.colWidth).toBe(916);
+		expect(wide.colObjectFit).toBe("fill");
+		expect(wide.veilBgImage).toBe("none");
+		expect(wide.veilBgColor).toMatch(/(?:oklab|color)\([^/]+\/ 0\)|rgba?\([^)]*, 0\)/);
+
+		// Medium / Right-Panel-open pane (680px): NO unsolicited opacity dimming (stays 0.9) and NO unsolicited 24% veil!
+		const medium = await inspect(680);
+		expect(medium.chatObjectFit).toBe("cover");
+		expect(medium.chatOpacity).toBeCloseTo(0.9, 2);
+		expect(medium.colWidth).toBe(680);
+		expect(medium.veilBgImage).toBe("none");
+		expect(medium.veilBgColor).toMatch(/(?:oklab|color)\([^/]+\/ 0\)|rgba?\([^)]*, 0\)/);
+
+		// Strong Contrast (55% veil): flat 55% veil applies cleanly across the pane.
+		const strong = await inspect(680, { veil: "55%" });
+		expect(strong.veilBgImage).toBe("none");
+		expect(strong.veilBgColor).not.toMatch(/\/ 0\)|, 0\)$/);
+
+		// Raster chatColumn uses object-fit: cover, and full-width chat mode stretches column to 100%.
+		const fullRaster = await inspect(1200, { fullWidth: true, columnKind: "raster" });
+		expect(fullRaster.colWidth).toBe(1200);
+		expect(fullRaster.colObjectFit).toBe("cover");
+
+		// Appearance Hero preview keeps its dedicated vertical veil and 0.42 opacity.
+		const preview = await inspect(520, { inPreview: true });
+		expect(preview.chatOpacity).toBeCloseTo(0.9 * 0.42, 2);
+		expect(preview.veilBgImage).toContain("linear-gradient(");
+	});
+
+	it("disables wallpaper transitions when .gui-motion-off is active", async () => {
+		const p = await ensureBrowserPage();
+		await p.setViewport({ width: 760, height: 640 });
+		await p.setContent(`
+			<style>
+				${BASE_VARS}
+				${UTILITIES}
+				${LAYOUT_TOKENS}
+				${CASCADE}
+			</style>
+			<div class="gui-motion-off" style="position: relative; width: 700px; height: 600px;">
+				<div class="gui-theme-wallpaper gui-theme-wallpaper--chat" data-wallpaper-surface="chat">
+					<img class="gui-theme-wallpaper-img gui-theme-wallpaper-img--chat" src="${WIDE_SVG_DATA_URL}" />
+					<div class="gui-theme-wallpaper-veil"></div>
+				</div>
+			</div>
+		`);
+		const transitions = await p.evaluate(() => {
+			const img = document.querySelector<HTMLElement>(".gui-theme-wallpaper-img--chat")!;
+			const veil = document.querySelector<HTMLElement>(".gui-theme-wallpaper-veil")!;
+			return {
+				img: getComputedStyle(img).transitionDuration,
+				veil: getComputedStyle(veil).transitionDuration,
+			};
+		});
+		expect(transitions.img).toBe("0s");
+		expect(transitions.veil).toBe("0s");
+	});
+});

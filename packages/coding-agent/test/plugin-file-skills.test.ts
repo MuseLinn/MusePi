@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import * as path from "node:path";
 import { loadSkills } from "../src/extensibility/skills";
+import { PRODUCT_SKILL_NAMES as DECLARED_PRODUCT_SKILLS } from "../src/plugins/prompt/product-skills/index";
 
 const DISABLE_THIRD_PARTY_SKILLS = {
 	enableCodexUser: false,
@@ -12,14 +13,23 @@ const DISABLE_THIRD_PARTY_SKILLS = {
 	enableAgentsProject: false,
 } as const;
 
-const PRODUCT_SKILLS = ["board-design", "musepi-plugin-dev", "musepi-help", "ui-ux-pro-max", "widget-design"] as const;
-const PRODUCT_SKILL_NAMES = new Set<string>(PRODUCT_SKILLS);
+const PRODUCT_SKILL_NAMES = new Set<string>(DECLARED_PRODUCT_SKILLS);
 
 describe("MusePi plugin file skills", () => {
 	it("loads package resources and removes the package skills when its plugin is disabled", async () => {
 		const enabled = await loadSkills({ ...DISABLE_THIRD_PARTY_SKILLS });
 		const product = enabled.skills.filter(skill => PRODUCT_SKILL_NAMES.has(skill.name));
-		expect(product.map(skill => skill.name).sort()).toEqual([...PRODUCT_SKILLS].sort());
+		expect(product.map(skill => skill.name).sort()).toEqual([...DECLARED_PRODUCT_SKILLS].sort());
+
+		for (const name of ["musepi-customizations", "musepi-theme"] as const) {
+			const skill = product.find(item => item.name === name);
+			expect(skill).toBeDefined();
+			expect(skill?.filePath).toBe(
+				path.resolve(import.meta.dir, `../src/plugins/prompt/product-skills/skills/${name}/SKILL.md`),
+			);
+			expect(skill?.description.trim().length).toBeGreaterThan(20);
+			expect(skill?.version).toBe("1.0.0");
+		}
 
 		const design = product.find(skill => skill.name === "ui-ux-pro-max");
 		expect(design?.filePath).toBe(

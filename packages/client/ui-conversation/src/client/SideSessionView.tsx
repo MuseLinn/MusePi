@@ -51,6 +51,7 @@ export function SideSessionView({
 	sessionId,
 	label,
 	readOnly = false,
+	hideHeader = false,
 	rpc,
 	activeSessionId,
 	onOpenSession,
@@ -61,6 +62,9 @@ export function SideSessionView({
 	/** Advisor transcripts are documentation, not a conversation: the main
 	 *  chat replaces its composer with the same read-only note. */
 	readOnly?: boolean;
+	/** Suppress the internal `.gui-side-session-head` when an external split-pane
+	 *  header renders outside the rounded card container. */
+	hideHeader?: boolean;
 	rpc: RpcClient | null;
 	activeSessionId: string | null;
 	onOpenSession?(id: string): void;
@@ -100,11 +104,13 @@ export function SideSessionView({
 	if (loading) {
 		return (
 			<div className="gui-side-session">
-				<header className="gui-side-session-head">
-					<span className="gui-side-session-title" title={label}>
-						{label}
-					</span>
-				</header>
+				{!hideHeader ? (
+					<header className="gui-side-session-head">
+						<span className="gui-side-session-title" title={label}>
+							{label}
+						</span>
+					</header>
+				) : null}
 				<div className="gui-scroll-frame gui-side-session-frame">
 					<div
 						className="gui-session-hairline"
@@ -158,6 +164,7 @@ export function SideSessionView({
 			sessionId={sessionId}
 			label={label}
 			readOnly={readOnly}
+			hideHeader={hideHeader}
 			rpc={rpc}
 			onOpenSession={onOpenSession}
 			renderComposer={renderComposer}
@@ -170,6 +177,7 @@ function SideSessionBody({
 	sessionId,
 	label,
 	readOnly,
+	hideHeader,
 	rpc,
 	onOpenSession,
 	renderComposer,
@@ -178,6 +186,7 @@ function SideSessionBody({
 	sessionId: string;
 	label: string;
 	readOnly: boolean;
+	hideHeader: boolean;
 	rpc: RpcClient | null;
 	onOpenSession?(id: string): void;
 	/** Host-composer renderer (see SideSessionViewProps.renderComposer). */
@@ -368,26 +377,30 @@ function SideSessionBody({
 
 	return (
 		<div className="gui-side-session">
-			<header className="gui-side-session-head">
-				<span className="gui-side-session-title" title={label}>
-					{label}
-				</span>
-				<span className={`gui-side-session-status${snap.working ? " gui-side-session-status--working" : ""}`}>
-					{snap.working ? t("settings.inProgress") : t("general.sideSessionIdle")}
-				</span>
-				{snap.approvals.length > 0 ? <span className="gui-side-session-count">{snap.approvals.length}</span> : null}
-				{onOpenSession ? (
-					<button
-						type="button"
-						className="gui-btn gui-btn--icon"
-						title={t("general.openInMain")}
-						aria-label={t("general.openInMain")}
-						onClick={() => onOpenSession(sessionId)}
-					>
-						↗
-					</button>
-				) : null}
-			</header>
+			{!hideHeader ? (
+				<header className="gui-side-session-head">
+					<span className="gui-side-session-title" title={label}>
+						{label}
+					</span>
+					<span className={`gui-side-session-status${snap.working ? " gui-side-session-status--working" : ""}`}>
+						{snap.working ? t("settings.inProgress") : t("general.sideSessionIdle")}
+					</span>
+					{snap.approvals.length > 0 ? (
+						<span className="gui-side-session-count">{snap.approvals.length}</span>
+					) : null}
+					{onOpenSession ? (
+						<button
+							type="button"
+							className="gui-btn gui-btn--icon"
+							title={t("general.openInMain")}
+							aria-label={t("general.openInMain")}
+							onClick={() => onOpenSession(sessionId)}
+						>
+							↗
+						</button>
+					) : null}
+				</header>
+			) : null}
 
 			<div className="gui-scroll-frame gui-side-session-frame">
 				<div ref={bodyRef} className="gui-side-session-body">

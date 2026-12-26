@@ -35,6 +35,7 @@
  */
 import { statSync } from "node:fs";
 import { listHostExtensionModes } from "../extensibility/extensions/host-modes";
+import { findMarkdownAgentPreset, markdownAgentToModeDefinition } from "./markdown-agents";
 import {
 	ensureModeTemplates,
 	listModeIds,
@@ -163,7 +164,11 @@ export class PresetRegistry {
 		const session = scope?.sessionMode?.(modeId);
 		if (session !== undefined) return session;
 		const hosted = listHostExtensionModes().find(entry => entry.mode.id === modeId);
-		return hosted ? ({ ...hosted.mode } as ModeDefinition) : undefined;
+		if (hosted) return { ...hosted.mode } as ModeDefinition;
+		const cwd = scope?.cwd ?? this.#deps.cwd();
+		const homeDir = scope?.homeDir ?? this.#deps.homeDir();
+		const mdAgent = findMarkdownAgentPreset(modeId, cwd, homeDir);
+		return mdAgent ? markdownAgentToModeDefinition(mdAgent) : undefined;
 	}
 
 	/** File-layer freshness: any touched file whose mtime moved (or vanished)
@@ -197,7 +202,9 @@ export class PresetRegistry {
 	 */
 	resolve(modeId: string, scope?: PresetResolveScope): ResolvedMode {
 		this.#refreshIfStale();
-		const key = `${scope?.sessionVersion?.() ?? ""}\u0000${this.#staticFingerprint()}\u0000${modeId}`;
+		const scopeCwd = scope?.cwd ?? this.#deps.cwd();
+		const scopeHome = scope?.homeDir ?? this.#deps.homeDir();
+		const key = `${scopeCwd}\u0000${scopeHome}\u0000${scope?.sessionVersion?.() ?? ""}\u0000${this.#staticFingerprint()}\u0000${modeId}`;
 		const hit = this.#resolved.get(key);
 		if (hit) return structuredClone(hit);
 		const dir = this.#deps.modesDir();

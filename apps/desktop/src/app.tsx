@@ -321,10 +321,13 @@ import {
 	LayoutDashboard,
 	LayoutPanelTop,
 	ListTodo,
+	Pause as PauseIconData,
+	Play as PlayIconData,
 	Sparkles,
 	Star,
 } from "lucide";
-import type { CSSProperties, DragEvent as ReactDragEvent, ReactNode } from "react";
+import { MorphIcon } from "morphicons/react";
+import type { CSSProperties, DragEvent as ReactDragEvent, ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import {
 	lazy,
 	Suspense,
@@ -374,7 +377,15 @@ import { type BootOutcome, runBootAttempt } from "./lib/connection/boot-attempt"
 import { projectDaemonChoice } from "./lib/connection/project-instance";
 import { observeCronRuns, readCronSeenAt, saveCronSeenAt } from "./lib/cron-notify";
 import { cuaAvatarSignature, cuaPhotoFingerprint } from "./lib/cua-avatar";
-import { copyToClipboard, openExternalUrl, openMiniChat, shellPlatform } from "./lib/electron";
+import {
+	copyToClipboard,
+	listOpenInApps,
+	openExternalUrl,
+	openMiniChat,
+	openWith,
+	projectName,
+	shellPlatform,
+} from "./lib/electron";
 import { escapeStopsTurn } from "./lib/escape-stop";
 import { applyGlass, applyGlassMaterial, applyGlassTint, readGlassTint } from "./lib/glass";
 import { syncLidSleepToShell } from "./lib/lid-sleep-sync";
@@ -899,52 +910,359 @@ export function wrapSideSessionRpc(rpc: RpcClient): RpcClient {
 	});
 }
 
-/** Compact AGY-style split-pane top header bar shared on the same top baseline
- *  as the right panel inside `.gui-workbench-frame`, tucking secondary split/swap
- *  actions into a single `⋮` overflow menu so multi-pane chrome stays quiet. */
+/** Placement of a split leaf in the layout tree: top-row panes float their
+ *  borderless breadcrumb header in the top titlebar band above their rounded
+ *  cards, while vertically stacked lower panes render an identical borderless
+ *  header strip between the upper and lower cards. */
+export interface SplitLeafPlacement {
+	readonly topRow: boolean;
+	readonly topLeft: boolean;
+	readonly topRight: boolean;
+}
+
+export function computeSplitLeafPlacements(root: SplitNode): Map<string, SplitLeafPlacement> {
+	const map = new Map<string, SplitLeafPlacement>();
+	const walk = (node: SplitNode, topRow: boolean, leftEdge: boolean, rightEdge: boolean): void => {
+		if (node.kind === "leaf") {
+			map.set(node.id, { topRow, topLeft: topRow && leftEdge, topRight: topRow && rightEdge });
+			return;
+		}
+		if (node.direction === "row") {
+			walk(node.first, topRow, leftEdge, false);
+			walk(node.second, topRow, false, rightEdge);
+		} else {
+			walk(node.first, topRow, leftEdge, rightEdge);
+			walk(node.second, false, leftEdge, rightEdge);
+		}
+	};
+	walk(root, true, true, true);
+	return map;
+}
+
+/** Active chat stage bounds inside `.gui-workbench-panes`, strictly excluding
+ *  `.gui-pane-right--inner` and `.gui-right-rail` so split drop-zone magnets
+ *  never extend over or obscure the Right Panel. */
+export interface ScopedStageRect {
+	readonly viewport: { readonly left: number; readonly top: number; readonly width: number; readonly height: number };
+	readonly relative: { readonly left: number; readonly top: number; readonly width: number; readonly height: number };
+}
+
+export function computeScopedChatStageRect(host: HTMLElement): ScopedStageRect {
+	const hostRect = host.getBoundingClientRect();
+	const stageEl =
+		host.querySelector<HTMLElement>(".gui-scenes") ?? host.querySelector<HTMLElement>(".gui-chat-column");
+	if (stageEl) {
+		const r = stageEl.getBoundingClientRect();
+		if (r.width > 0 && r.height > 0) {
+			return {
+				viewport: { left: r.left, top: r.top, width: r.width, height: r.height },
+				relative: {
+					left: Math.max(0, r.left - hostRect.left),
+					top: Math.max(0, r.top - hostRect.top),
+					width: Math.min(r.width, Math.max(0, hostRect.right - r.left)),
+					height: Math.min(r.height, Math.max(0, hostRect.bottom - r.top)),
+				},
+			};
+		}
+	}
+	let rightLimit = hostRect.right;
+	for (const el of host.querySelectorAll<HTMLElement>(
+		".gui-pane-right--inner:not(.gui-pane-right--inner--closed), .gui-right-rail",
+	)) {
+		const r = el.getBoundingClientRect();
+		if (r.width > 0 && r.left > hostRect.left) {
+			rightLimit = Math.min(rightLimit, r.left);
+		}
+	}
+	const width = Math.max(0, rightLimit - hostRect.left);
+	return {
+		viewport: { left: hostRect.left, top: hostRect.top, width, height: hostRect.height },
+		relative: { left: 0, top: 0, width, height: hostRect.height },
+	};
+}
+
+/** Borderless AGY-style external split-pane header rendered OUTSIDE each pane's
+ *  rounded card (in the top titlebar band for top-row panes, or directly above
+ *  lower stacked cards). Per-session actions reveal only on the focused pane
+ *  or on hover / `:focus-visible`. */
 export function WorkbenchSplitPaneHeader({
+	paneId,
+	sessionId,
+	projectLabel,
 	title,
 	avatar,
 	focused,
 	working = false,
+	topRow = false,
+	topLeft = false,
+	topRight = false,
 	canSplit = true,
+	paused = false,
+	onTogglePause,
+	onOpenInIde,
+	onNavigateProjectHome,
+	onRenameSession,
 	onOpenInMain,
 	onSplitRight,
 	onSplitDown,
 	onSwap,
 	onClose,
+	onDragSplitMove,
+	onDragSplitEnd,
 }: {
+	readonly paneId?: string;
+	readonly sessionId?: string | null;
+	readonly projectLabel?: string | null;
 	readonly title: string;
 	readonly avatar?: ReactNode;
 	readonly focused: boolean;
 	readonly working?: boolean;
+	readonly topRow?: boolean;
+	readonly topLeft?: boolean;
+	readonly topRight?: boolean;
 	readonly canSplit?: boolean;
+	readonly paused?: boolean;
+	readonly onTogglePause?: () => void;
+	readonly onOpenInIde?: () => void;
+	readonly onNavigateProjectHome?: () => void;
+	readonly onRenameSession?: (nextTitle: string) => void;
 	readonly onOpenInMain?: () => void;
 	readonly onSplitRight: () => void;
 	readonly onSplitDown: () => void;
 	readonly onSwap?: () => void;
 	readonly onClose: () => void;
+	readonly onDragSplitMove?: (payload: { tabId: string; label: string; clientX: number; clientY: number }) => void;
+	readonly onDragSplitEnd?: (payload: {
+		tabId: string;
+		label: string;
+		clientX: number;
+		clientY: number;
+		cancelled: boolean;
+	}) => void;
 }): ReactNode {
 	const [menuOpen, setMenuOpen] = useState(false);
+	const [editingTitle, setEditingTitle] = useState(false);
+	const [draftTitle, setDraftTitle] = useState("");
+	const cancelRenameRef = useRef(false);
+	const renameInputRef = useRef<HTMLInputElement | null>(null);
 	const overflowBtnRef = useRef<HTMLButtonElement | null>(null);
+	const didDragRef = useRef(false);
+	const dragCleanupRef = useRef<(() => void) | null>(null);
+
+	useEffect(() => {
+		setEditingTitle(false);
+	}, [sessionId]);
+	useEffect(() => {
+		if (!editingTitle) return;
+		const input = renameInputRef.current;
+		if (!input) return;
+		input.focus();
+		input.select();
+	}, [editingTitle]);
+	useEffect(() => () => dragCleanupRef.current?.(), []);
+
+	const beginInlineRename = (): void => {
+		if (!onRenameSession) return;
+		cancelRenameRef.current = false;
+		setDraftTitle(title);
+		setEditingTitle(true);
+	};
+	const commitInlineRename = (): void => {
+		if (cancelRenameRef.current) {
+			cancelRenameRef.current = false;
+			setEditingTitle(false);
+			return;
+		}
+		const trimmed = draftTitle.trim();
+		setEditingTitle(false);
+		if (onRenameSession && trimmed && trimmed !== title) {
+			onRenameSession(trimmed);
+		}
+	};
+	const cancelInlineRename = (): void => {
+		cancelRenameRef.current = true;
+		setEditingTitle(false);
+	};
+
+	const beginHeaderDrag = (e: ReactPointerEvent<HTMLDivElement>): void => {
+		if (e.button !== 0 || editingTitle || !sessionId || !onDragSplitMove || !onDragSplitEnd) return;
+		if (e.target instanceof HTMLElement && e.target.closest("input, textarea")) return;
+		const startX = e.clientX;
+		const startY = e.clientY;
+		let active = false;
+		didDragRef.current = false;
+		dragCleanupRef.current?.();
+		const finish = (clientX: number, clientY: number, cancelled: boolean): void => {
+			cleanup();
+			if (active) {
+				onDragSplitEnd({ tabId: sessionId, label: title, clientX, clientY, cancelled });
+			}
+		};
+		const onMove = (ev: PointerEvent): void => {
+			if (!active) {
+				if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+				active = true;
+				didDragRef.current = true;
+			}
+			onDragSplitMove({ tabId: sessionId, label: title, clientX: ev.clientX, clientY: ev.clientY });
+		};
+		const onUp = (ev: PointerEvent): void => finish(ev.clientX, ev.clientY, false);
+		const onCancel = (ev: PointerEvent): void => finish(ev.clientX, ev.clientY, true);
+		const onKey = (ev: KeyboardEvent): void => {
+			if (ev.key === "Escape") finish(startX, startY, true);
+		};
+		const onBlur = (): void => finish(startX, startY, true);
+		const cleanup = (): void => {
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onCancel);
+			window.removeEventListener("keydown", onKey);
+			window.removeEventListener("blur", onBlur);
+			if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
+		};
+		dragCleanupRef.current = cleanup;
+		window.addEventListener("pointermove", onMove);
+		window.addEventListener("pointerup", onUp);
+		window.addEventListener("pointercancel", onCancel);
+		window.addEventListener("keydown", onKey);
+		window.addEventListener("blur", onBlur);
+	};
+
+	const placementClass = topRow ? " gui-split-pane-header--top-row" : " gui-split-pane-header--stacked";
+	const edgeClasses = `${topLeft ? " gui-split-pane-header--top-left" : ""}${topRight ? " gui-split-pane-header--top-right" : ""}`;
 	return (
 		<div
-			className={`gui-split-pane-header${focused ? " gui-split-pane-header--focused" : ""}`}
+			className={`gui-split-pane-header${focused ? " gui-split-pane-header--focused" : ""}${placementClass}${edgeClasses}`}
+			data-split-pane-header={paneId ?? undefined}
+			data-split-pane-placement={topRow ? "top-row" : "stacked"}
 			data-focused={focused ? "true" : undefined}
 			data-working={working ? "true" : undefined}
 		>
-			<div className="gui-split-pane-identity">
+			<div
+				className="gui-split-pane-identity"
+				data-session-drag-header={sessionId ?? undefined}
+				data-gui-window-drag="off"
+				onPointerDown={beginHeaderDrag}
+				onClickCapture={event => {
+					if (!didDragRef.current) return;
+					didDragRef.current = false;
+					event.preventDefault();
+					event.stopPropagation();
+				}}
+			>
 				<span className="gui-split-pane-indicator" aria-hidden="true" />
 				{avatar ? (
 					<span className="gui-split-pane-avatar" aria-hidden="true">
 						{avatar}
 					</span>
 				) : null}
-				<span className="gui-split-pane-title" dir="auto" title={title}>
-					{title}
-				</span>
+				{projectLabel ? (
+					<>
+						<button
+							type="button"
+							className="gui-breadcrumb-project"
+							data-breadcrumb-project="true"
+							title={t("sessions.backToProjectHome", { project: projectLabel })}
+							aria-label={t("sessions.backToProjectHome", { project: projectLabel })}
+							onClick={e => {
+								e.stopPropagation();
+								onNavigateProjectHome?.();
+							}}
+						>
+							{projectLabel}
+						</button>
+						<span className="gui-breadcrumb-sep" aria-hidden="true">
+							/
+						</span>
+					</>
+				) : null}
+				{editingTitle ? (
+					<input
+						ref={renameInputRef}
+						type="text"
+						className="gui-breadcrumb-title-input"
+						data-breadcrumb-rename-input="true"
+						aria-label={t("sessions.renameInputLabel")}
+						value={draftTitle}
+						onClick={e => e.stopPropagation()}
+						onChange={e => setDraftTitle(e.target.value)}
+						onBlur={commitInlineRename}
+						onKeyDown={e => {
+							if (e.key === "Enter") {
+								e.preventDefault();
+								commitInlineRename();
+							} else if (e.key === "Escape") {
+								e.preventDefault();
+								cancelInlineRename();
+							}
+						}}
+					/>
+				) : onRenameSession ? (
+					<button
+						type="button"
+						className="gui-split-pane-title gui-breadcrumb-title"
+						data-breadcrumb-title="true"
+						dir="auto"
+						title={`${title} · ${t("sessions.clickToRename")}`}
+						aria-label={t("sessions.clickToRename")}
+						onClick={e => {
+							e.stopPropagation();
+							beginInlineRename();
+						}}
+					>
+						{title}
+					</button>
+				) : (
+					<span className="gui-split-pane-title" dir="auto" title={title}>
+						{title}
+					</span>
+				)}
 			</div>
-			<div className="gui-split-pane-actions" data-open={menuOpen ? "true" : undefined}>
+			{topRow ? <div className="gui-split-pane-drag-fill" data-gui-window-drag="band" aria-hidden="true" /> : null}
+			<div
+				className="gui-split-pane-actions"
+				data-split-pane-actions="true"
+				data-session-controls="true"
+				data-gui-window-drag="off"
+				data-open={menuOpen ? "true" : undefined}
+			>
+				{onOpenInIde ? (
+					<button
+						type="button"
+						data-split-pane-open-ide="true"
+						className="gui-split-pane-btn"
+						title={t("sessions.openInIde")}
+						aria-label={t("sessions.openInIde")}
+						onClick={e => {
+							e.stopPropagation();
+							onOpenInIde();
+						}}
+					>
+						<Icon name="code" className="h-3.5 w-3.5" />
+					</button>
+				) : null}
+				{onTogglePause ? (
+					<button
+						type="button"
+						data-split-pane-pause="true"
+						className={`gui-split-pane-btn${paused ? " gui-split-pane-btn--active" : ""}`}
+						title={paused ? t("sessions.resumeSession") : t("sessions.pauseSession")}
+						aria-label={paused ? t("sessions.resumeSession") : t("sessions.pauseSession")}
+						aria-pressed={paused}
+						onClick={e => {
+							e.stopPropagation();
+							onTogglePause();
+						}}
+					>
+						<MorphIcon
+							icon={paused ? PlayIconData : PauseIconData}
+							size={13}
+							spring="snappy"
+							reducedMotion="user"
+							className="h-3.5 w-3.5"
+						/>
+					</button>
+				) : null}
 				<button
 					type="button"
 					ref={overflowBtnRef}
@@ -982,6 +1300,21 @@ export function WorkbenchSplitPaneHeader({
 						>
 							<Icon name="arrow-right" className="h-3.5 w-3.5" />
 							<span>{t("sessions.openInMainPane")}</span>
+						</button>
+					) : null}
+					{onRenameSession ? (
+						<button
+							type="button"
+							role="menuitem"
+							className="gui-view-opt"
+							onClick={e => {
+								e.stopPropagation();
+								setMenuOpen(false);
+								beginInlineRename();
+							}}
+						>
+							<Icon name="pencil" className="h-3.5 w-3.5" />
+							<span>{t("settings.renameSession")}</span>
 						</button>
 					) : null}
 					<button
@@ -3755,7 +4088,9 @@ function AppInner(): ReactNode {
 		targetPaneId: string;
 		zone: SplitDropZone;
 		botId?: string;
+		overlayRect?: ScopedStageRect["relative"] | null;
 	} | null>(null);
+	const [sidePausedIds, setSidePausedIds] = useState<ReadonlySet<string>>(() => new Set());
 	const focusedSplitSessionId = useMemo(() => {
 		if (!splitState || countLeafPanes(splitState.root) <= 1) return null;
 		const leaf = findLeafPane(splitState.root, splitState.focusedPaneId);
@@ -6081,6 +6416,53 @@ function AppInner(): ReactNode {
 		}
 	}, [pauseInfo.paused, pauseInfo.sessionId]);
 
+	const toggleSessionPause = useCallback(
+		async (targetSessionId: string): Promise<void> => {
+			if (targetSessionId === selectedIdRef.current) {
+				await togglePause();
+				return;
+			}
+			const client = rpcRef.current;
+			if (!client) return;
+			const currentlyPaused =
+				sidePausedIds.has(targetSessionId) || sessionMeta.get(targetSessionId)?.paused === true;
+			try {
+				const res = await client.request<{ paused?: boolean }>(
+					currentlyPaused ? "session.pauseRelease" : "session.pause",
+					{ sessionId: targetSessionId },
+				);
+				const nextPaused = res ? res.paused === true : !currentlyPaused;
+				setSidePausedIds(prev => {
+					const next = new Set(prev);
+					if (nextPaused) next.add(targetSessionId);
+					else next.delete(targetSessionId);
+					return next;
+				});
+			} catch (err) {
+				setError(fmtError("pause", err));
+			}
+		},
+		[togglePause, sidePausedIds, sessionMeta],
+	);
+
+	const openPaneInIde = useCallback(async (cwd: string): Promise<void> => {
+		if (!cwd) return;
+		try {
+			const apps = await listOpenInApps();
+			const preferredId = (() => {
+				try {
+					return localStorage.getItem("musepi-gui-openin-app");
+				} catch {
+					return null;
+				}
+			})();
+			const target = apps.find(app => app.id === preferredId) ?? apps[0];
+			if (target) await openWith(target.appName, cwd);
+		} catch {
+			// open-in unavailable outside Electron
+		}
+	}, []);
+
 	const toggleGlobalPause = useCallback(async (): Promise<void> => {
 		const client = rpcRef.current;
 		if (!client) return;
@@ -6256,6 +6638,25 @@ function AppInner(): ReactNode {
 		[changeWelcomeMemoryMode, handlePendingEngineChange],
 	);
 	startNewTaskRef.current = startNewTask;
+
+	/** Clicking `<项目名>` in the header breadcrumb returns directly to Empty
+	 *  Home with that project pre-selected (`selectedId = null`, keeping
+	 *  `project` set). */
+	const navigateToProjectHome = useCallback(
+		(cwd: string | null): void => {
+			if (cwd) {
+				setProject(cwd);
+				try {
+					localStorage.setItem("musepi-gui-project", cwd);
+				} catch {
+					// storage unavailable
+				}
+			}
+			setSplitState(null);
+			startNewTask();
+		},
+		[startNewTask],
+	);
 
 	/** 空态(design 模式页 / 欢迎页)的文件附件:这两处都没有工作区,上传
 	 *  只能发生在会话创建之后 —— 内容地址(blob://)前缀到提示词上再发送
@@ -8972,7 +9373,8 @@ function AppInner(): ReactNode {
 		clientX: number,
 		clientY: number,
 		draggedSessionId?: string | null,
-	): { targetPaneId: string; zone: SplitDropZone } | null => {
+		sourcePaneId?: string | null,
+	): { targetPaneId: string; zone: SplitDropZone; overlayRect: ScopedStageRect["relative"] | null } | null => {
 		const host = splitViewportRef.current;
 		if (!host) return null;
 		const primarySessionId = store?.sessionId ?? null;
@@ -8980,7 +9382,7 @@ function AppInner(): ReactNode {
 		if (leaves.length > 0) {
 			for (const leafEl of leaves) {
 				const paneId = leafEl.getAttribute("data-split-pane-id");
-				if (!paneId) continue;
+				if (!paneId || (sourcePaneId && paneId === sourcePaneId)) continue;
 				const leafSessionId =
 					paneId === "primary"
 						? primarySessionId
@@ -8988,32 +9390,41 @@ function AppInner(): ReactNode {
 							(splitState ? findLeafPane(splitState.root, paneId)?.sessionId : null) ||
 							null;
 				const blockedSelf = isSelfSplitBlocked(leafSessionId, draggedSessionId ?? null);
+				const cardEl = leafEl.querySelector<HTMLElement>("[data-split-pane-card='true']") ?? leafEl;
 				const zone = computeSplitDropZone(
 					clientX,
 					clientY,
-					leafEl.getBoundingClientRect(),
+					cardEl.getBoundingClientRect(),
 					undefined,
 					blockedSelf ? { allowDirectionalSplit: false, allowCenter: false } : undefined,
 				);
-				if (zone) return { targetPaneId: paneId, zone };
+				if (zone) return { targetPaneId: paneId, zone, overlayRect: null };
 			}
 			return null;
 		}
 		const blockedSelf = isSelfSplitBlocked(primarySessionId, draggedSessionId ?? null);
+		const stage = computeScopedChatStageRect(host);
 		const zone = computeSplitDropZone(
 			clientX,
 			clientY,
-			host.getBoundingClientRect(),
+			stage.viewport,
 			undefined,
 			blockedSelf ? { allowDirectionalSplit: false, allowCenter: false } : undefined,
 		);
-		return zone ? { targetPaneId: "primary", zone } : null;
+		return zone ? { targetPaneId: "primary", zone, overlayRect: stage.relative } : null;
 	};
-	const handleTabDragSplitMove = (payload: TabSplitDragPayload): void => {
-		const hit = resolveSplitDropTarget(payload.clientX, payload.clientY, payload.tabId);
+	const handleTabDragSplitMove = (payload: TabSplitDragPayload, sourcePaneId?: string | null): void => {
+		const hit = resolveSplitDropTarget(payload.clientX, payload.clientY, payload.tabId, sourcePaneId);
 		setTabSplitDrag(prev => {
 			if (!hit) return prev === null ? prev : null;
-			if (prev && prev.tabId === payload.tabId && prev.targetPaneId === hit.targetPaneId && prev.zone === hit.zone) {
+			if (
+				prev &&
+				prev.tabId === payload.tabId &&
+				prev.targetPaneId === hit.targetPaneId &&
+				prev.zone === hit.zone &&
+				prev.overlayRect?.width === hit.overlayRect?.width &&
+				prev.overlayRect?.height === hit.overlayRect?.height
+			) {
 				return prev;
 			}
 			return {
@@ -9021,14 +9432,31 @@ function AppInner(): ReactNode {
 				label: payload.label,
 				targetPaneId: hit.targetPaneId,
 				zone: hit.zone,
+				overlayRect: hit.overlayRect,
 			};
 		});
 	};
-	const handleTabDragSplitEnd = (payload: TabSplitDragPayload & { readonly cancelled: boolean }): void => {
-		const hit = payload.cancelled ? null : resolveSplitDropTarget(payload.clientX, payload.clientY, payload.tabId);
+	const handleTabDragSplitEnd = (
+		payload: TabSplitDragPayload & { readonly cancelled: boolean },
+		sourcePaneId?: string | null,
+	): void => {
+		const hit = payload.cancelled
+			? null
+			: resolveSplitDropTarget(payload.clientX, payload.clientY, payload.tabId, sourcePaneId);
 		setTabSplitDrag(null);
 		if (!hit) return;
 		if (hit.zone === "center") {
+			if (sourcePaneId && splitState && countLeafPanes(splitState.root) > 1 && sourcePaneId !== hit.targetPaneId) {
+				setSplitState(prev =>
+					prev
+						? {
+								root: swapPanes(prev.root, sourcePaneId, hit.targetPaneId),
+								focusedPaneId: hit.targetPaneId,
+							}
+						: null,
+				);
+				return;
+			}
 			if (!splitState || countLeafPanes(splitState.root) <= 1 || hit.targetPaneId === "primary") {
 				void openSession(payload.tabId);
 				return;
@@ -9043,7 +9471,35 @@ function AppInner(): ReactNode {
 			);
 			return;
 		}
-		handleSplitSession(payload.tabId, hit.zone, hit.targetPaneId, payload.label);
+		const dropEdge: SplitEdge = hit.zone;
+		if (sourcePaneId && splitState && countLeafPanes(splitState.root) > 1 && sourcePaneId !== hit.targetPaneId) {
+			setSplitState(prev => {
+				if (!prev) return prev;
+				const withoutSource = closePane(prev.root, sourcePaneId);
+				const anchor = findLeafPane(withoutSource, hit.targetPaneId)
+					? hit.targetPaneId
+					: (collectLeafPanes(withoutSource)[0]?.id ?? withoutSource.id);
+				const { root, newPaneId } = splitPane(withoutSource, anchor, dropEdge, payload.tabId, payload.label);
+				return newPaneId ? { root, focusedPaneId: newPaneId } : prev;
+			});
+			return;
+		}
+		handleSplitSession(payload.tabId, dropEdge, hit.targetPaneId, payload.label);
+	};
+	const handleSingleHeaderSplitDragMove = (payload: TabSplitDragPayload): void => {
+		const primaryId = store?.sessionId ?? null;
+		const alt = resolveAlternateSplitCandidate(new Set(primaryId ? [primaryId] : []));
+		if (!alt) return;
+		handleTabDragSplitMove({ ...payload, tabId: alt.id, label: alt.label });
+	};
+	const handleSingleHeaderSplitDragEnd = (payload: TabSplitDragPayload & { readonly cancelled: boolean }): void => {
+		const primaryId = store?.sessionId ?? null;
+		const alt = resolveAlternateSplitCandidate(new Set(primaryId ? [primaryId] : []));
+		if (!alt) {
+			setTabSplitDrag(null);
+			return;
+		}
+		handleTabDragSplitEnd({ ...payload, tabId: alt.id, label: alt.label });
 	};
 	// HTML5 drag-and-drop bridge for left-sidebar session & bot rows:
 	// - Dropping onto the chat viewport splits (4-way) or replaces the target pane.
@@ -9065,7 +9521,13 @@ function AppInner(): ReactNode {
 		if (e.dataTransfer) e.dataTransfer.dropEffect = hit ? "copy" : "none";
 		setTabSplitDrag(prev => {
 			if (!hit) return prev === null ? prev : null;
-			if (prev && prev.tabId === dragId && prev.targetPaneId === hit.targetPaneId && prev.zone === hit.zone) {
+			if (
+				prev &&
+				prev.tabId === dragId &&
+				prev.targetPaneId === hit.targetPaneId &&
+				prev.zone === hit.zone &&
+				prev.overlayRect?.width === hit.overlayRect?.width
+			) {
 				return prev;
 			}
 			return {
@@ -9073,6 +9535,7 @@ function AppInner(): ReactNode {
 				label: payload.title,
 				targetPaneId: hit.targetPaneId,
 				zone: hit.zone,
+				overlayRect: hit.overlayRect,
 				...(payload.botId ? { botId: payload.botId } : {}),
 			};
 		});
@@ -9896,9 +10359,9 @@ function AppInner(): ReactNode {
 									// header row directly above each split column & right dock.
 									pageDestination={
 										(pageSurfaceActive && !botLaneActive) ||
-										isSplitActive ||
-										(selectedId === null && !settingsActive && !botLaneActive && sessionTabRows.length === 0)
+										(selectedId === null && !settingsActive && !botLaneActive)
 									}
+									splitActive={isSplitActive}
 									botIdentity={headerBotIdentity}
 									paused={pauseInfo.sessionId === selectedId && pauseInfo.paused}
 									pausedAt={pauseInfo.sessionId === selectedId ? pauseInfo.pausedAt : null}
@@ -9907,6 +10370,7 @@ function AppInner(): ReactNode {
 									globalPaused={globalPause.paused}
 									onToggleGlobalPause={() => void toggleGlobalPause()}
 									onNewSession={startNewTask}
+									onNavigateProjectHome={navigateToProjectHome}
 									onOpenSettings={openSettings}
 									onToggleSidebar={toggleSidebar}
 									onToggleRightPanel={toggleRightPanel}
@@ -9921,30 +10385,14 @@ function AppInner(): ReactNode {
 									terminalOpen={bottomTerminal}
 									onToggleTerminal={toggleTerminalDock}
 									project={project}
-									// Reuse addProject: a bare pickDirectory here updated
-									// musepi-gui-project (welcome chip) but never announced the
-									// workspace, so the sidebar 项目 tab stayed empty — the two
-									// surfaces disagreed on what "added" means.
 									onAddProject={addProject}
-									sessions={recentSessions}
-									onSelectSession={id => void openSession(id)}
 									onRenameSession={renameSession}
 									sessionLabel={activeSessionLabel}
 									remote={activeSessionRemote}
 									onOpenCollab={() => openRemoteAccess("session")}
 									onDeleteSession={deleteSession}
-									tabs={isSplitActive ? undefined : sessionTabRows}
-									previewTabId={previewTabId}
-									onSelectTab={handleSelectTab}
-									onKeepOpenTab={handleKeepOpenTab}
-									onCloseTab={handleCloseTab}
-									onCloseOtherTabs={handleCloseOtherTabs}
-									onArchiveTab={handleArchiveTab}
-									onExportSession={exportSessionById}
-									onOpenMiniChat={openMiniChatFor}
-									onReorderTabs={handleReorderTabs}
-									onSplitRight={id => handleSplitSession(id, "right")}
-									onSplitDown={id => handleSplitSession(id, "bottom")}
+									onHeaderSplitDragMove={handleSingleHeaderSplitDragMove}
+									onHeaderSplitDragEnd={handleSingleHeaderSplitDragEnd}
 									instanceControl={instanceControl}
 									onGoBack={goNavBack}
 									onGoForward={goNavForward}
@@ -10197,12 +10645,34 @@ function AppInner(): ReactNode {
 																	}
 																	const canSplitMore =
 																		resolveAlternateSplitCandidate(openPaneSessionIds) !== null;
+																	const splitPlacements =
+																		isSplitActive && splitState
+																			? computeSplitLeafPlacements(splitState.root)
+																			: null;
+																	const sidebarDockedNow =
+																		!sidebarDrawer &&
+																		!sideCollapsed &&
+																		activePanelPresent &&
+																		(!pageDestinationActive || secondTierPanelVisible);
+																	const splitFrameStyle = isSplitActive
+																		? ({
+																				"--gui-side-w-visible": sidebarDockedNow
+																					? "var(--gui-side-w)"
+																					: "0px",
+																				"--gui-right-dock-w": focusMode
+																					? "0px"
+																					: rightCollapsed
+																						? "44px"
+																						: "332px",
+																			} as CSSProperties)
+																		: undefined;
 																	return (
 																		<div
 																			className="gui-workbench-frame gui-workbench-stage relative flex h-full min-h-0 min-w-0 flex-1 flex-row"
 																			data-workbench-frame="true"
 																			data-split-active={isSplitActive ? "true" : "false"}
 																			data-empty-home={selectedId === null ? "true" : "false"}
+																			style={splitFrameStyle}
 																		>
 																			<div
 																				ref={splitViewportRef}
@@ -10307,11 +10777,38 @@ function AppInner(): ReactNode {
 																										r => r.id === targetSessionId,
 																									)
 																								: undefined;
+																							const paneMeta = targetSessionId
+																								? sessionMeta.get(targetSessionId)
+																								: undefined;
+																							const paneCwd = isPrimary
+																								? (store?.cwd ??
+																									paneMeta?.cwd ??
+																									project ??
+																									null)
+																								: (paneMeta?.cwd ?? project ?? null);
+																							const paneProjectLabel = paneCwd
+																								? projectName(paneCwd)
+																								: t("general.local");
 																							const title = isPrimary
 																								? (activeSessionLabel ?? t("settings.session2"))
 																								: (leaf.label ??
 																									tabRow?.label ??
+																									paneMeta?.title ??
 																									t("general.sideSession"));
+																							const panePaused = targetSessionId
+																								? isPrimary
+																									? pauseInfo.sessionId === targetSessionId &&
+																										pauseInfo.paused
+																									: sidePausedIds.has(targetSessionId) ||
+																										paneMeta?.paused === true
+																								: false;
+																							const placement = splitPlacements?.get(
+																								leaf.id,
+																							) ?? {
+																								topRow: true,
+																								topLeft: false,
+																								topRight: false,
+																							};
 																							const portalKey = isPrimary
 																								? "primary"
 																								: (leaf.sessionId ?? leaf.id);
@@ -10342,13 +10839,61 @@ function AppInner(): ReactNode {
 																								void openSession(promotedId);
 																							};
 																							return (
-																								<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+																								<div
+																									className={`gui-split-pane-shell flex min-h-0 min-w-0 flex-1 flex-col${
+																										placement.topRow
+																											? " gui-split-pane-shell--top-row"
+																											: " gui-split-pane-shell--stacked"
+																									}${ctx.focused ? " gui-split-pane-shell--focused" : ""}`}
+																									data-split-pane-placement={
+																										placement.topRow ? "top-row" : "stacked"
+																									}
+																									data-focused={
+																										ctx.focused ? "true" : undefined
+																									}
+																								>
 																									<WorkbenchSplitPaneHeader
+																										paneId={leaf.id}
+																										sessionId={targetSessionId}
+																										projectLabel={paneProjectLabel}
 																										title={title}
 																										avatar={tabRow?.bot?.face}
 																										focused={ctx.focused}
-																										working={tabRow?.working ?? false}
+																										working={
+																											tabRow?.working ??
+																											paneMeta?.working ??
+																											false
+																										}
+																										topRow={placement.topRow}
+																										topLeft={placement.topLeft}
+																										topRight={placement.topRight}
 																										canSplit={canSplitMore}
+																										paused={panePaused}
+																										onTogglePause={
+																											targetSessionId
+																												? () =>
+																														void toggleSessionPause(
+																															targetSessionId,
+																														)
+																												: undefined
+																										}
+																										onOpenInIde={
+																											paneCwd
+																												? () => void openPaneInIde(paneCwd)
+																												: undefined
+																										}
+																										onNavigateProjectHome={() =>
+																											navigateToProjectHome(paneCwd)
+																										}
+																										onRenameSession={
+																											targetSessionId
+																												? nextTitle =>
+																														renameSession(
+																															targetSessionId,
+																															nextTitle,
+																														)
+																												: undefined
+																										}
 																										onOpenInMain={
 																											!isPrimary && leaf.sessionId
 																												? promoteSideToMain
@@ -10360,10 +10905,24 @@ function AppInner(): ReactNode {
 																											ctx.canSwap ? ctx.onSwap : undefined
 																										}
 																										onClose={ctx.onClose}
+																										onDragSplitMove={payload =>
+																											handleTabDragSplitMove(
+																												payload,
+																												leaf.id,
+																											)
+																										}
+																										onDragSplitEnd={payload =>
+																											handleTabDragSplitEnd(payload, leaf.id)
+																										}
 																									/>
-																									<SplitPaneSlot
-																										host={getPaneHost(portalKey)}
-																									/>
+																									<div
+																										className="gui-split-pane-card relative flex min-h-0 min-w-0 flex-1 flex-col"
+																										data-split-pane-card="true"
+																									>
+																										<SplitPaneSlot
+																											host={getPaneHost(portalKey)}
+																										/>
+																									</div>
 																								</div>
 																							);
 																						}}
@@ -10371,16 +10930,31 @@ function AppInner(): ReactNode {
 																				) : (
 																					<>
 																						<SplitPaneSlot host={primaryPaneHost} />
-																						<SplitDropOverlay
-																							active={
-																								tabSplitDrag !== null &&
-																								tabSplitDrag.targetPaneId === "primary"
-																							}
-																							zone={tabSplitDrag?.zone ?? null}
-																							label={tabSplitDrag?.label}
-																							draggedSessionId={tabSplitDrag?.tabId ?? null}
-																							targetSessionId={store?.sessionId ?? null}
-																						/>
+																						{tabSplitDrag &&
+																						tabSplitDrag.targetPaneId === "primary" ? (
+																							<div
+																								className="gui-split-drop-scope"
+																								data-split-drop-scope="chat-stage"
+																								style={
+																									tabSplitDrag.overlayRect
+																										? {
+																												left: `${tabSplitDrag.overlayRect.left}px`,
+																												top: `${tabSplitDrag.overlayRect.top}px`,
+																												width: `${tabSplitDrag.overlayRect.width}px`,
+																												height: `${tabSplitDrag.overlayRect.height}px`,
+																											}
+																										: undefined
+																								}
+																							>
+																								<SplitDropOverlay
+																									active
+																									zone={tabSplitDrag.zone}
+																									label={tabSplitDrag.label}
+																									draggedSessionId={tabSplitDrag.tabId}
+																									targetSessionId={store?.sessionId ?? null}
+																								/>
+																							</div>
+																						) : null}
 																					</>
 																				)}
 																				{/* Persistent session-keyed portals keep ChatView and
@@ -10403,6 +10977,7 @@ function AppInner(): ReactNode {
 																							<SideSessionView
 																								sessionId={item.sessionId}
 																								label={item.label}
+																								hideHeader
 																								rpc={sideSessionRpc}
 																								activeSessionId={store?.sessionId ?? null}
 																								onOpenSession={id => {

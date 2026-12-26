@@ -247,25 +247,11 @@ describe("SessionTabsStrip shared menu", () => {
 	});
 });
 
-describe("GuiHeader tab navigation", () => {
-	testInEnglish("keeps new-session and recent-session navigation available with tabs", async () => {
-		const { host, selected, newSessions } = await renderHeader();
-		const switcher = host.querySelector<HTMLButtonElement>("button[aria-label='Recent sessions']");
-		expect(switcher === null).toBe(false);
-		act(() => switcher!.click());
-		const newSession = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-header-session-row")).find(
-			button => button.textContent === "New session",
-		);
-		expect(newSession === undefined).toBe(false);
-		act(() => newSession!.click());
-		expect(newSessions()).toBe(1);
-
-		act(() => switcher!.click());
-		const recent = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-header-session-row")).find(button =>
-			button.textContent?.includes("Recent session"),
-		);
-		expect(recent === undefined).toBe(false);
-		act(() => recent!.click());
-		expect(selected).toEqual(["recent"]);
+describe("GuiHeader retired tabs and recent-sessions switcher", () => {
+	testInEnglish("omits session tabs and recent-sessions dropdown from GuiHeader", async () => {
+		const { host } = await renderHeader();
+		expect(host.querySelector("button[aria-label='Recent sessions']") === null).toBe(true);
+		expect(host.querySelector(".gui-session-tabs") === null).toBe(true);
+		expect(host.querySelector('[data-global-controls="true"]') !== null).toBe(true);
 	});
 });

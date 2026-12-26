@@ -20,6 +20,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import YAML from "yaml";
+import { discoverMarkdownAgentPresets, findMarkdownAgentPreset } from "../../presets/markdown-agents";
 import { listAllPresets, PresetRegistry, presetUsableIn } from "../../presets/registry";
 import type { DaemonSessionHost } from "../session-host";
 import type { DaemonService } from "./types";
@@ -287,25 +288,31 @@ export class PresetsService implements DaemonService {
 	}
 
 	async agentPresets(params: unknown): Promise<unknown> {
-		// Every declarative preset source — file presets, profile presets, and
-		// modes contributed by extensions (the host registry is populated by
-		// mounts and by the daemon preload). File presets win an id collision.
-		const { listModeIds, loadModeFile, ensureModeTemplates } = await import("../../presets/resolve");
+		// Every declarative preset source — file presets, profile presets,
+		// extension modes, and read-only markdown agents discovered from
+		// workspace `.agents/agents/*.md` and installed plugin `agents/*.md`
+		// directories. File/profile/extension presets win an id collision.
+		const { listModeIds, loadModeFile, ensureModeTemplates, BUILTIN_MODE_TEMPLATES } = await import(
+			"../../presets/resolve"
+		);
 		const { readDefaultPresetId, collectProfilePresetDefinitions } = await import(
 			"../../extensibility/plugins/profile/profile-presets"
 		);
 		const { listHostExtensionModes } = await import("../../extensibility/extensions/host-modes");
+		const p = (params ?? {}) as { cwd?: string };
+		const cwd = typeof p.cwd === "string" && p.cwd.trim() ? p.cwd.trim() : this.host.cwd();
 		const dir = this.host.modesDir();
 		ensureModeTemplates(dir);
-		const home = os.homedir();
-		const defaultId = await readDefaultPresetId(this.host.cwd(), home);
+		const home = this.#home();
+		const defaultId = await readDefaultPresetId(cwd, home);
 		const presets: Array<{
 			id: string;
 			name: string;
 			description?: string;
 			order: number;
 			default: boolean;
-			source: "file" | "profile" | "extension";
+			builtin?: boolean;
+			source: "file" | "profile" | "extension" | "workspace" | `plugin:${string}`;
 		}> = [];
 		const seen = new Set<string>();
 		for (const [index, id] of listModeIds(dir).entries()) {
@@ -316,11 +323,12 @@ export class PresetsService implements DaemonService {
 				description: def?.description,
 				order: index,
 				default: id === defaultId,
+				builtin: id in BUILTIN_MODE_TEMPLATES,
 				source: "file",
 			});
 			seen.add(id);
 		}
-		for (const def of await collectProfilePresetDefinitions(this.host.cwd(), home)) {
+		for (const def of await collectProfilePresetDefinitions(cwd, home)) {
 			if (seen.has(def.id)) continue;
 			presets.push({
 				id: def.id,
@@ -328,6 +336,7 @@ export class PresetsService implements DaemonService {
 				description: def.description,
 				order: presets.length,
 				default: def.id === defaultId,
+				builtin: false,
 				source: "profile",
 			});
 			seen.add(def.id);
@@ -340,9 +349,23 @@ export class PresetsService implements DaemonService {
 				description: mode.description,
 				order: 1000 + presets.length,
 				default: mode.id === defaultId,
+				builtin: false,
 				source: "extension",
 			});
 			seen.add(mode.id);
+		}
+		for (const agent of discoverMarkdownAgentPresets(cwd, home)) {
+			if (seen.has(agent.id)) continue;
+			presets.push({
+				id: agent.id,
+				name: agent.name,
+				description: agent.description,
+				order: 2000 + presets.length,
+				default: agent.id === defaultId,
+				builtin: false,
+				source: agent.source,
+			});
+			seen.add(agent.id);
 		}
 		return { presets };
 	}
@@ -350,20 +373,22 @@ export class PresetsService implements DaemonService {
 	async agentPreset(params: unknown): Promise<unknown> {
 		// The preset's document. File presets return their YAML bytes; profile
 		// and extension presets are serialized here (dynamic prompt text is
-		// shown as a placeholder, never as code).
+		// shown as a placeholder, never as code); markdown agents return their
+		// source markdown document verbatim.
 		const { loadModeFile, modeFilePath, ensureModeTemplates } = await import("../../presets/resolve");
 		const { collectProfilePresetDefinitions } = await import("../../extensibility/plugins/profile/profile-presets");
 		const { listHostExtensionModes } = await import("../../extensibility/extensions/host-modes");
-		const p = (params ?? {}) as { agentPreset?: string; id?: string };
+		const p = (params ?? {}) as { agentPreset?: string; id?: string; cwd?: string };
 		const id = p.agentPreset ?? p.id;
 		if (typeof id !== "string" || id === "") throw new Error("agentPreset is required");
+		const cwd = typeof p.cwd === "string" && p.cwd.trim() ? p.cwd.trim() : this.host.cwd();
 		const dir = this.host.modesDir();
 		ensureModeTemplates(dir);
 		if (loadModeFile(dir, id)) {
 			return { id, document: fs.readFileSync(modeFilePath(dir, id), "utf8"), source: "file" };
 		}
-		const home = os.homedir();
-		const profile = (await collectProfilePresetDefinitions(this.host.cwd(), home)).find(def => def.id === id);
+		const home = this.#home();
+		const profile = (await collectProfilePresetDefinitions(cwd, home)).find(def => def.id === id);
 		if (profile) return { id, document: YAML.stringify(profile), source: "profile" };
 		const mode = listHostExtensionModes().find(entry => entry.mode.id === id)?.mode;
 		if (mode) {
@@ -375,6 +400,14 @@ export class PresetsService implements DaemonService {
 				})),
 			};
 			return { id, document: YAML.stringify(document), source: "extension" };
+		}
+		const mdAgent = findMarkdownAgentPreset(id, cwd, home);
+		if (mdAgent) {
+			return {
+				id: mdAgent.id,
+				document: fs.readFileSync(mdAgent.filePath, "utf8"),
+				source: mdAgent.source,
+			};
 		}
 		throw new Error(`Unknown agent preset: ${id}`);
 	}

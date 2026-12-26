@@ -49,7 +49,6 @@ import { DONE_KEY, onboardingPending } from "@musepi/client-core/src/lib/onboard
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
 import { addProviderModels, logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
-import { readSessionTabsEnabled, setSessionTabsEnabled } from "@musepi/client-core/src/lib/session-tabs";
 import { resolveThemePresetLabel, THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
 import {
 	readWelcomeStatsMode,
@@ -317,7 +316,6 @@ function StepDemo({
 	stepIndex,
 	showPersonalize,
 	companionPlacement,
-	sessionTabsEnabled,
 	interfaceLayout,
 	welcomeStatsMode,
 	smoothCaret,
@@ -328,7 +326,6 @@ function StepDemo({
 	stepIndex: number;
 	showPersonalize: boolean;
 	companionPlacement: "input" | "desktop";
-	sessionTabsEnabled: boolean;
 	interfaceLayout: InterfaceLayout;
 	welcomeStatsMode: WelcomeStatsMode;
 	smoothCaret: boolean;
@@ -545,19 +542,10 @@ function StepDemo({
 									restingOpacity={0}
 								>
 									<div className="gui-obo-split-header-slice">
-										{sessionTabsEnabled ? (
-											<div className="gui-obo-session-tabs gui-obo-session-tabs--live">
-												<span className="gui-obo-session-tab gui-obo-session-tab--active">
-													{t("settings.onboardingKnowledgeTabA")}
-												</span>
-												<span className="gui-obo-session-tab">{t("settings.onboardingKnowledgeTabB")}</span>
-											</div>
-										) : (
-											<span className="gui-obo-slice-tag">
-												<BookOpenIcon size={12} />
-												<span>{t("settings.onboardingKnowledgeTitle")}</span>
-											</span>
-										)}
+										<span className="gui-obo-slice-tag">
+											<BookOpenIcon size={12} />
+											<span>{t("settings.onboardingKnowledgeTitle")}</span>
+										</span>
 										<span className="gui-obo-window-posture">{t("settings.onboardingKnowledgeBadge")}</span>
 									</div>
 									<div className="gui-obo-knowledge-prompt">{t("settings.onboardingKnowledgePrompt")}</div>
@@ -613,19 +601,17 @@ function StepDemo({
 							>
 								<SpotlightCard className="gui-obo-slice-card" glowSize={230} restingOpacity={0}>
 									<div className="gui-obo-split-header-slice">
-										{sessionTabsEnabled ? (
-											<div className="gui-obo-session-tabs gui-obo-session-tabs--live">
-												<span className="gui-obo-session-tab gui-obo-session-tab--active">
-													auth-refactor
-												</span>
-												<span className="gui-obo-session-tab">ui-review</span>
-											</div>
-										) : (
-											<span className="gui-obo-slice-tag">
-												<LayoutGridIcon size={12} />
-												<span>{t("settings.onboardingWorkbenchTitle")}</span>
+										<div
+											className="gui-obo-breadcrumb"
+											data-breadcrumb-preview="1"
+											aria-label="MusePi / auth-refactor"
+										>
+											<span className="gui-obo-breadcrumb-project">MusePi</span>
+											<span className="gui-obo-breadcrumb-sep" aria-hidden="true">
+												/
 											</span>
-										)}
+											<span className="gui-obo-breadcrumb-session">auth-refactor</span>
+										</div>
 										<div className="gui-obo-dock-tabs">
 											<span className="gui-obo-dock-tab gui-obo-dock-tab--active">
 												{t("settings.onboardingStageDockDiff")}
@@ -894,28 +880,6 @@ export function MemorySetup({
 				</SpotlightCard>
 			</Reveal>
 		</div>
-	);
-}
-
-function SessionTabsSetup({ enabled, onChange }: { enabled: boolean; onChange(enabled: boolean): void }): ReactNode {
-	return (
-		<SpotlightCard className="gui-obo-preference" glowSize={200} restingOpacity={0}>
-			<div className="gui-obo-preference-copy">
-				<div className="gui-obo-preference-label">
-					<span>{t("settings.sessionTabs")}</span>
-					<span className="gui-obo-recommended">{t("settings.onboardingRecommended")}</span>
-				</div>
-				<div className="gui-obo-preference-description">{t("settings.onboardingSessionTabsDescription")}</div>
-			</div>
-			<Switch
-				checked={enabled}
-				ariaLabel={t("settings.sessionTabs")}
-				onChange={next => {
-					tapFeedback();
-					onChange(next);
-				}}
-			/>
-		</SpotlightCard>
 	);
 }
 
@@ -1735,9 +1699,6 @@ export function OnboardingOverlay({
 		if (open) ensureOnboardingStyles();
 	}, [open]);
 
-	const [sessionTabsEnabled, setSessionTabsEnabledState] = useState(() =>
-		readSessionTabsEnabled(open && onboardingPending()),
-	);
 	const [voiceModelKey, setVoiceModelKey] = useState("");
 	const [branch, setBranch] = useState<"import" | "personalize" | "memory" | null>(null);
 	const [memoryBackend, setMemoryBackend] = useState("off");
@@ -1792,7 +1753,6 @@ export function OnboardingOverlay({
 			const targetStep =
 				typeof raw === "number" && Number.isInteger(raw) && raw >= 0 && raw < STEPS.length ? raw : 0;
 			setStep(targetStep);
-			setSessionTabsEnabledState(readSessionTabsEnabled());
 			setClosing(false);
 			setOpen(true);
 		};
@@ -1807,7 +1767,6 @@ export function OnboardingOverlay({
 		} catch {
 			// ignore
 		}
-		setSessionTabsEnabled(sessionTabsEnabled);
 		try {
 			localStorage.setItem(DONE_KEY, "1");
 		} catch {
@@ -1818,7 +1777,7 @@ export function OnboardingOverlay({
 			() => window.dispatchEvent(new CustomEvent("musepi-onboarding-finished", { detail: { firstRun } })),
 			ONBOARDING_EXIT_MS + 40,
 		);
-	}, [requestClose, sessionTabsEnabled]);
+	}, [requestClose]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -1914,13 +1873,6 @@ export function OnboardingOverlay({
 								)}
 								{step === 2 && (
 									<div className="mt-3 flex flex-col gap-2.5">
-										<SessionTabsSetup
-											enabled={sessionTabsEnabled}
-											onChange={enabled => {
-												setSessionTabsEnabledState(enabled);
-												setSessionTabsEnabled(enabled);
-											}}
-										/>
 										<div className="gui-obo-section-lbl">{t("settings.onboardingInterfaceLayout")}</div>
 										<InterfaceLayoutPicker compact onChange={setInterfaceLayoutState} />
 										<SpotlightCard className="gui-obo-toggle-row" glowSize={190} restingOpacity={0}>
@@ -1988,11 +1940,6 @@ export function OnboardingOverlay({
 													{interfaceLayout === "knowledge"
 														? t("settings.onboardingSummaryLayoutKnowledge")
 														: t("settings.onboardingSummaryLayoutEngineering")}
-												</span>
-												<span className="gui-obo-summary-chip">
-													{sessionTabsEnabled
-														? t("settings.onboardingSummaryTabsOn")
-														: t("settings.onboardingSummaryTabsOff")}
 												</span>
 												<span className="gui-obo-summary-chip">
 													{smoothCaret
@@ -2138,7 +2085,6 @@ export function OnboardingOverlay({
 							stepIndex={step}
 							showPersonalize={branch === "personalize" && last}
 							companionPlacement={persCompanionPlacement}
-							sessionTabsEnabled={sessionTabsEnabled}
 							interfaceLayout={interfaceLayout}
 							welcomeStatsMode={welcomeStatsMode}
 							smoothCaret={smoothCaret}

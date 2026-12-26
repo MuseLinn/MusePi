@@ -2542,6 +2542,15 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	border-bottom: none;
 }
 
+.gui-header--split {
+	pointer-events: none;
+}
+
+.gui-header--split .gui-header-menu,
+.gui-header--split .gui-header-global-controls {
+	pointer-events: auto;
+}
+
 /* ── Floating controls (openchamber TitlebarLeftControls parity) ─────── */
 .gui-float-controls {
 	display: flex;
@@ -3621,36 +3630,106 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	background: transparent;
 }
 
-/* ── Header session title: switcher trigger (openchamber
- *    SessionSwitcherDropdown parity) + its ⋯ menu. ─────────────────── */
+/* ── Header AGY breadcrumb (`<项目名> / <会话标题>`), inline rename &
+ *    per-session vs global control clusters. ─────────────────────────── */
 .gui-header-title {
 	position: relative;
 	min-width: 0;
 }
 
-.gui-header-title-btn {
-	display: flex;
+.gui-header-breadcrumb {
+	display: inline-flex;
 	min-width: 0;
-	max-width: min(46vw, 420px);
-	flex-direction: column;
-	align-items: flex-start;
-	border-radius: var(--radius-lg);
-	padding: 1px 6px;
-	margin-left: -6px;
+	max-width: min(52vw, 520px);
+	align-items: center;
+	gap: 4px;
+	cursor: grab;
+}
+
+.gui-header-breadcrumb:active {
+	cursor: grabbing;
+}
+
+.gui-breadcrumb-project {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	padding: 2px 6px;
+	color: var(--color-text-muted);
+	font-size: 13px;
+	font-weight: 450;
+	cursor: pointer;
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out;
+}
+
+.gui-breadcrumb-project:hover,
+.gui-breadcrumb-project:focus-visible {
+	background: var(--color-hover);
+	color: var(--color-text);
+	outline: none;
+}
+
+.gui-breadcrumb-sep {
+	flex-shrink: 0;
+	font-size: 12.5px;
+	color: var(--color-text-faint);
+	opacity: 0.6;
+	user-select: none;
+}
+
+.gui-breadcrumb-title {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	padding: 2px 6px;
+	color: var(--color-text);
+	font-size: 13px;
+	font-weight: 500;
 	text-align: left;
+	cursor: pointer;
 	transition: background 120ms ease-out;
 }
 
-.gui-header-title-btn:hover {
+.gui-breadcrumb-title:hover,
+.gui-breadcrumb-title:focus-visible {
 	background: var(--color-hover);
+	outline: none;
 }
 
-.gui-header-title-row {
-	display: flex;
-	min-width: 0;
-	max-width: 100%;
-	align-items: center;
-	gap: 5px;
+.gui-breadcrumb-title-input {
+	min-width: 120px;
+	max-width: 300px;
+	height: 24px;
+	padding: 0 7px;
+	border: 1px solid var(--color-accent);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	outline: none;
+}
+
+.gui-header-cluster-sep {
+	width: 1px;
+	height: 16px;
+	margin-inline: 2px;
+	flex-shrink: 0;
+	background: color-mix(in oklab, var(--border) 72%, transparent);
 }
 
 .gui-remote-chip {
@@ -3659,51 +3738,20 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	gap: 3px;
 	flex-shrink: 0;
 	padding: 1px 7px;
-	border-radius: 999px;
+	border-radius: var(--radius-full);
 	font-size: 11px;
 	font-weight: 500;
 	color: var(--color-accent-fg);
 	background: var(--color-accent);
 }
 
-.gui-header-title-row > span:first-child {
-	min-width: 0;
-}
-
 .gui-header-title-menu {
-	position: absolute;
-	top: calc(100% + 6px);
-	left: 0;
-	z-index: 60;
-	width: 280px;
-	max-height: min(60vh, 420px);
 	overflow-y: auto;
 	overflow-x: hidden;
 	overscroll-behavior: contain;
-	padding: 4px;
-	/* Frosted surface lives on .gui-menu-popup (single glass recipe). */
-	box-shadow:
-		inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
-		inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-		0 0 0 1px rgba(0, 0, 0, 0.36),
-		0 1px 1px -0.5px rgba(0, 0, 0, 0.22),
-		0 3px 3px -1.5px rgba(0, 0, 0, 0.2),
-		0 6px 6px -3px rgba(0, 0, 0, 0.16),
-		0 12px 32px rgba(0, 0, 0, 0.45);
-	/* animation moved to .gui-menu-popup--entered (two-phase enter) */
-	transform-origin: top left;
-	/* Legibility floor over the page-transparent header strip (same reason
-	 * as .gui-openin-menu — the backdrop has nothing to blur there). */
-	background-color: color-mix(in oklab, var(--color-bg) 74%, transparent);
 }
 
-.gui-header-title-menu.gui-menu-popup--closing {
-	animation: gui-menu-out var(--gui-motion-menu-out) ease-in forwards;
-}
-
-/* ── Header session tabs (workbench + bot lane): IDE-grade elevated surface,
- *    luminous hairline active accent, adaptive fluid sizing in workbench mode,
- *    horizontal overflow scroll with hidden indicator. ── */
+/* ── Shared strip geometry tokens & base rules (panel + standalone strip) ── */
 :root {
 	--gui-session-tab-w: 176px;
 	--gui-session-tab-w-bot: 140px;
@@ -3733,40 +3781,6 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	overscroll-behavior-x: contain;
 }
 
-/* Crisp vertical accent drop-insertion indicator while reordering tabs. */
-.gui-session-tab-drop-line {
-	position: absolute;
-	top: 4px;
-	bottom: 4px;
-	width: 2px;
-	border-radius: var(--radius-full);
-	background: var(--color-accent);
-	box-shadow: 0 0 8px color-mix(in oklab, var(--color-accent) 55%, transparent);
-	transform: translateX(-50%);
-	pointer-events: none;
-	z-index: 20;
-}
-
-.gui-session-tab-drop-line::before,
-.gui-session-tab-drop-line::after {
-	content: "";
-	position: absolute;
-	left: 50%;
-	width: 6px;
-	height: 6px;
-	border-radius: var(--radius-full);
-	background: var(--color-accent);
-	transform: translateX(-50%);
-}
-
-.gui-session-tab-drop-line::before {
-	top: -2px;
-}
-
-.gui-session-tab-drop-line::after {
-	bottom: -2px;
-}
-
 .gui-session-tabs-scroll::-webkit-scrollbar {
 	display: none;
 }
@@ -3779,31 +3793,6 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 
 .gui-session-tabs--bot .gui-session-tab-slot {
 	flex-basis: var(--gui-session-tab-w-bot);
-}
-
-/* Workbench adaptive fluid sizing: spacious when room is available, graceful
- * shrink down to 112px before horizontal scrolling engages. */
-.gui-session-tabs--workbench .gui-session-tab-slot {
-	flex: 0 1 200px;
-	min-width: 112px;
-	max-width: 220px;
-}
-
-.gui-session-tabs--workbench.gui-session-tabs--bot .gui-session-tab-slot {
-	flex: 0 1 196px;
-	min-width: 112px;
-	max-width: 220px;
-}
-
-.gui-session-tabs--workbench .gui-session-tab-slot--pinned {
-	flex: 0 0 auto;
-	min-width: 36px;
-	max-width: 124px;
-}
-
-.gui-session-tab-slot--dragging {
-	z-index: 10;
-	opacity: 0.65;
 }
 
 .gui-session-tab {
@@ -3819,132 +3808,6 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	cursor: pointer;
 	color: var(--color-text-muted);
 	background: transparent;
-	transition:
-		background 140ms ease-out,
-		color 140ms ease-out,
-		box-shadow 140ms ease-out;
-}
-
-.gui-session-tab::after {
-	content: "";
-	position: absolute;
-	inset-inline: 10px;
-	bottom: 1px;
-	height: 2px;
-	border-radius: var(--radius-full);
-	background: var(--tab-tint, var(--color-accent));
-	opacity: 0;
-	transform: scaleX(0.45);
-	transition:
-		opacity 160ms ease-out,
-		transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-	pointer-events: none;
-}
-
-.gui-session-tab:hover {
-	background: var(--color-hover);
-	color: var(--color-text);
-}
-
-.gui-session-tab--active,
-.gui-session-tab--active:hover {
-	background: var(--color-surface-raised);
-	color: var(--color-text);
-	box-shadow:
-		inset 0 0 0 1px var(--border),
-		0 1px 2px color-mix(in oklab, var(--color-shadow) 16%, transparent);
-}
-
-.gui-session-tab--active::after {
-	opacity: 1;
-	transform: scaleX(1);
-	box-shadow: 0 0 8px color-mix(in oklab, var(--tab-tint, var(--color-accent)) 38%, transparent);
-}
-
-/* Single-session clean AGY breadcrumb mode: sleek Project / Session Title
- * without standalone tab pill chrome or disabled split-button clutter. */
-.gui-session-tabs--single .gui-session-tab-slot--breadcrumb {
-	flex: 0 1 auto;
-	min-width: 0;
-	max-width: 100%;
-}
-
-.gui-session-tabs--single .gui-session-breadcrumb,
-.gui-session-tabs--single .gui-session-breadcrumb.gui-session-tab--active,
-.gui-session-tabs--single .gui-session-breadcrumb.gui-session-tab--active[data-bot-tab] {
-	width: auto;
-	max-width: 100%;
-	padding: 0 8px;
-	background: transparent;
-	box-shadow: none;
-}
-
-.gui-session-tabs--single .gui-session-breadcrumb::after {
-	display: none;
-}
-
-.gui-session-tabs--single .gui-session-breadcrumb:hover,
-.gui-session-tabs--single .gui-session-breadcrumb:focus-visible {
-	background: var(--color-hover);
-	box-shadow: none;
-}
-
-.gui-session-breadcrumb-project {
-	min-width: 0;
-	max-width: 180px;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 12.5px;
-	font-weight: 450;
-	color: var(--color-text-muted);
-}
-
-.gui-session-breadcrumb-sep {
-	flex-shrink: 0;
-	font-size: 12px;
-	color: var(--color-text-faint);
-	opacity: 0.6;
-}
-
-.gui-session-breadcrumb-title {
-	font-size: 13px;
-	font-weight: 500;
-	color: var(--color-text);
-}
-
-.gui-session-tabs--single .gui-session-tabs-actions {
-	border-inline-start-color: transparent;
-}
-
-.gui-session-tabs--single .gui-session-tabs-action-btn:disabled {
-	display: none;
-}
-
-/* Bot-lane tabs: refined IDE surface + crisp bot-color accent hairline and
- * subtle rim glow (never washing out the whole tab in muddy tint fill). */
-.gui-session-tab[data-bot-tab]:hover {
-	background: color-mix(in oklab, var(--tab-tint) 6%, var(--color-hover));
-}
-
-.gui-session-tab--active[data-bot-tab],
-.gui-session-tab--active[data-bot-tab]:hover {
-	background: var(--color-surface-raised);
-	box-shadow:
-		inset 0 0 0 1px color-mix(in oklab, var(--tab-tint) 28%, var(--border)),
-		0 1px 2px color-mix(in oklab, var(--color-shadow) 16%, transparent);
-}
-
-.gui-session-tab--pinned {
-	padding: 0 8px;
-}
-
-.gui-session-tab-pin-icon {
-	height: 11px;
-	width: 11px;
-	flex-shrink: 0;
-	color: var(--tab-tint, var(--color-accent));
-	opacity: 0.85;
 }
 
 .gui-session-tab-face {
@@ -3956,18 +3819,6 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	align-items: center;
 	justify-content: center;
 	line-height: 0;
-}
-
-.gui-session-tab-bot-dot {
-	position: absolute;
-	right: -2px;
-	bottom: -2px;
-	width: 5px;
-	height: 5px;
-	border-radius: var(--radius-full);
-	background: var(--tab-tint, var(--color-accent));
-	box-shadow: 0 0 0 1.5px var(--color-surface-raised);
-	opacity: 0.9;
 }
 
 .gui-session-tab-face > .gui-agent-avatar,
@@ -4008,8 +3859,6 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	flex: 1;
 	align-items: center;
 	gap: 6px;
-	padding-right: 0;
-	transition: padding-right 120ms ease-out;
 }
 
 .gui-session-tab-label {
@@ -4019,172 +3868,10 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	white-space: nowrap;
 	font-size: 12.5px;
 	font-weight: 450;
-	font-style: normal;
 	color: var(--color-text-muted);
-	transition: color 120ms ease-out;
 }
 
-.gui-session-tab--active .gui-session-tab-label,
-.gui-session-tab--active:hover .gui-session-tab-label {
-	font-weight: 500;
-	color: var(--color-text);
-}
-
-.gui-session-tab-label--preview {
-	font-style: italic;
-}
-
-.gui-session-tab:hover .gui-session-tab-label {
-	color: var(--color-text);
-}
-
-/* Live CSS-only pulse dot for active runs + unread dot. */
-.gui-session-tab-working {
-	position: relative;
-	display: inline-block;
-	height: 6px;
-	width: 6px;
-	flex-shrink: 0;
-	border-radius: var(--radius-full);
-	background: var(--tab-tint, var(--color-accent));
-	box-shadow: 0 0 0 0 color-mix(in oklab, var(--tab-tint, var(--color-accent)) 55%, transparent);
-	animation: gui-session-tab-pulse 1.8s ease-in-out infinite;
-	transition: opacity 120ms ease-out;
-}
-
-@keyframes gui-session-tab-pulse {
-	0%,
-	100% {
-		opacity: 1;
-		box-shadow: 0 0 0 0 color-mix(in oklab, var(--tab-tint, var(--color-accent)) 50%, transparent);
-	}
-	50% {
-		opacity: 0.72;
-		box-shadow: 0 0 0 4px transparent;
-	}
-}
-
-.gui-session-tab-unread {
-	height: 6px;
-	width: 6px;
-	flex-shrink: 0;
-	border-radius: var(--radius-full);
-	background: var(--tab-tint, var(--color-accent));
-	transition: opacity 120ms ease-out;
-}
-
-/* Hover + :focus-visible revealed controls (never :focus-within). */
-.gui-session-tab-controls {
-	position: absolute;
-	inset-inline-end: 5px;
-	top: 50%;
-	display: inline-flex;
-	align-items: center;
-	gap: 2px;
-	opacity: 0;
-	pointer-events: none;
-	transform: translateY(-50%);
-	transition: opacity 120ms ease-out;
-}
-
-.gui-session-tab:hover .gui-session-tab-controls,
-.gui-session-tab:focus-visible .gui-session-tab-controls,
-.gui-session-tab:has(.gui-session-tab-ctl:focus-visible) .gui-session-tab-controls,
-.gui-session-tab-controls[data-open="true"] {
-	opacity: 1;
-	pointer-events: auto;
-}
-
-.gui-session-tab:hover .gui-session-tab-main,
-.gui-session-tab:focus-visible .gui-session-tab-main,
-.gui-session-tab:has(.gui-session-tab-ctl:focus-visible) .gui-session-tab-main,
-.gui-session-tab:has(.gui-session-tab-controls[data-open="true"]) .gui-session-tab-main {
-	padding-right: 40px;
-}
-
-.gui-session-tab--pinned:hover .gui-session-tab-main,
-.gui-session-tab--pinned:focus-visible .gui-session-tab-main,
-.gui-session-tab--pinned:has(.gui-session-tab-ctl:focus-visible) .gui-session-tab-main,
-.gui-session-tab--pinned:has(.gui-session-tab-controls[data-open="true"]) .gui-session-tab-main {
-	padding-right: 20px;
-}
-
-.gui-session-tab:hover .gui-session-tab-working,
-.gui-session-tab:hover .gui-session-tab-unread,
-.gui-session-tab:focus-visible .gui-session-tab-working,
-.gui-session-tab:focus-visible .gui-session-tab-unread,
-.gui-session-tab:has(.gui-session-tab-ctl:focus-visible) .gui-session-tab-working,
-.gui-session-tab:has(.gui-session-tab-ctl:focus-visible) .gui-session-tab-unread,
-.gui-session-tab:has(.gui-session-tab-controls[data-open="true"]) .gui-session-tab-working,
-.gui-session-tab:has(.gui-session-tab-controls[data-open="true"]) .gui-session-tab-unread {
-	opacity: 0;
-}
-
-.gui-session-tab-ctl {
-	display: inline-flex;
-	height: 18px;
-	width: 18px;
-	flex-shrink: 0;
-	align-items: center;
-	justify-content: center;
-	border-radius: var(--radius-sm);
-	color: var(--color-text-faint);
-	transition:
-		background 110ms ease-out,
-		color 110ms ease-out;
-}
-
-.gui-session-tab-ctl:hover,
-.gui-session-tab-ctl:focus-visible {
-	background: var(--color-hover);
-	color: var(--color-text);
-}
-
-/* Strip trailing quick actions (+ New, Split Right, Split Down). */
-.gui-session-tabs-actions {
-	display: inline-flex;
-	flex-shrink: 0;
-	align-items: center;
-	gap: 2px;
-	padding-inline-start: 4px;
-	border-inline-start: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
-	-webkit-app-region: no-drag;
-}
-
-.gui-session-tabs-action-btn {
-	display: inline-flex;
-	height: 26px;
-	width: 26px;
-	align-items: center;
-	justify-content: center;
-	border: none;
-	border-radius: var(--radius-md);
-	background: transparent;
-	color: var(--color-text-muted);
-	cursor: pointer;
-	-webkit-app-region: no-drag;
-	transition:
-		background 120ms ease-out,
-		color 120ms ease-out;
-}
-
-.gui-session-tabs-action-btn:hover:not(:disabled),
-.gui-session-tabs-action-btn:focus-visible:not(:disabled) {
-	background: var(--color-hover);
-	color: var(--color-text);
-}
-
-.gui-session-tabs-action-btn:disabled {
-	opacity: 0.35;
-	cursor: not-allowed;
-}
-
-.gui-session-tabs-action-btn[data-chat-width="full"] {
-	color: var(--color-accent);
-	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-}
-
-/* ── 4-Way Split Panes, Draggable Dividers & Drag-to-Split Overlay ──────── */
+/* ── 4-Way Split Panes: External Borderless Headers & Scoped Drop Magnet ── */
 .gui-split-leaf {
 	position: relative;
 	min-width: 0;
@@ -4192,51 +3879,85 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	overflow: hidden;
 }
 
+.gui-split-pane-shell {
+	position: relative;
+	min-width: 0;
+	min-height: 0;
+}
+
 .gui-split-pane-header {
 	position: relative;
 	display: flex;
-	height: 36px;
+	height: 32px;
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: space-between;
-	gap: 8px;
+	gap: 6px;
 	padding: 0 10px;
-	border-bottom: 1px solid var(--border);
-	background: color-mix(in oklab, var(--color-surface) 92%, var(--color-bg));
+	border: 0;
+	background: transparent;
 	color: var(--color-text-muted);
-	font-size: 12px;
-	transition:
-		background 130ms ease-out,
-		color 130ms ease-out;
+	font-size: 12.5px;
+	transition: color 130ms ease-out;
 }
 
-.gui-split-pane-header::before {
-	content: "";
-	position: absolute;
-	inset-inline: 0;
-	top: 0;
-	height: 2px;
-	background: var(--color-accent);
-	opacity: 0;
-	transition: opacity 150ms ease-out;
-	pointer-events: none;
+.gui-split-pane-header--top-row {
+	height: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
+	padding-bottom: var(--gui-shell-inset-top);
+}
+
+.gui-split-pane-header--top-left {
+	padding-left: calc(
+		10px +
+			max(
+				0px,
+				calc(var(--gui-float-controls-width, 86px) - var(--gui-rail-w, 52px) - var(--gui-side-w-visible, 0px) + 8px)
+			)
+	);
+}
+
+:root[data-platform="darwin"] .gui-split-pane-header--top-left {
+	padding-left: calc(
+		10px +
+			max(
+				0px,
+				calc(
+					68px + var(--gui-float-controls-width, 86px) - var(--gui-rail-w, 52px) - var(--gui-side-w-visible, 0px) +
+						8px
+				)
+			)
+	);
+}
+
+.gui-split-pane-header--top-right {
+	padding-right: calc(10px + max(0px, calc(var(--gui-global-controls-width, 0px) - var(--gui-right-dock-w, 0px))));
+}
+
+.gui-split-pane-header--stacked {
+	height: 32px;
 }
 
 .gui-split-pane-header--focused {
-	background: var(--color-surface-raised);
 	color: var(--color-text);
-}
-
-.gui-split-pane-header--focused::before {
-	opacity: 1;
 }
 
 .gui-split-pane-identity {
 	display: flex;
 	min-width: 0;
-	flex: 1;
+	flex: 0 1 auto;
 	align-items: center;
-	gap: 6px;
+	gap: 4px;
+	cursor: grab;
+}
+
+.gui-split-pane-identity:active {
+	cursor: grabbing;
+}
+
+.gui-split-pane-drag-fill {
+	flex: 1 1 12px;
+	min-width: 8px;
+	align-self: stretch;
 }
 
 .gui-split-pane-indicator {
@@ -4282,6 +4003,8 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	transition: opacity 120ms ease-out;
 }
 
+.gui-split-pane-shell--focused .gui-split-pane-actions,
+.gui-split-pane-shell:hover .gui-split-pane-actions,
 .gui-split-pane-header--focused .gui-split-pane-actions,
 .gui-split-pane-header:hover .gui-split-pane-actions,
 .gui-split-pane-actions[data-open="true"],
@@ -4297,8 +4020,8 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 
 .gui-split-pane-btn {
 	display: inline-flex;
-	height: 22px;
-	width: 22px;
+	height: 24px;
+	width: 24px;
 	align-items: center;
 	justify-content: center;
 	border: none;
@@ -4317,6 +4040,10 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	color: var(--color-text);
 }
 
+.gui-split-pane-btn--active {
+	color: var(--color-warning);
+}
+
 .gui-split-pane-btn:disabled {
 	opacity: 0.35;
 	cursor: not-allowed;
@@ -4325,6 +4052,29 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 .gui-split-pane-btn--close:hover,
 .gui-split-pane-btn--close:focus-visible {
 	color: var(--color-danger);
+}
+
+.gui-split-pane-card {
+	border-radius: var(--radius-2xl);
+	border: 1px solid var(--glass-hairline, var(--border));
+	background-color: var(--glass-card-bg, var(--color-surface));
+	box-shadow:
+		inset 0 1px 0 var(--glass-rim-hi, transparent),
+		inset 0 -1px 0 var(--glass-rim-lo, transparent),
+		var(--glass-card-shadow, var(--gui-card-shadow));
+	overflow: hidden;
+	transition: border-color 140ms ease-out;
+}
+
+.gui-split-pane-shell--focused > .gui-split-pane-card {
+	border-color: color-mix(in oklab, var(--color-accent) 40%, var(--glass-hairline, var(--border)));
+}
+
+.gui-split-drop-scope {
+	position: absolute;
+	inset: 0;
+	z-index: 40;
+	pointer-events: none;
 }
 
 /* Split divider handles: crisp 1px seam at rest, glowing 2px accent bar on hover/drag. */
@@ -4519,23 +4269,35 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail { o
 html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:hover,
 html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has(:focus-visible) { opacity: 1; }
 
+.gui-workbench-frame[data-split-active="true"] {
+	margin-top: calc(var(--gui-header-h) * -1);
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	overflow: visible;
+	gap: var(--gui-shell-rail-gap);
+}
+.gui-workbench-frame[data-split-active="true"] > .gui-workbench-right-dock {
+	margin-top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
+	border-radius: var(--radius-2xl);
+	border: 1px solid var(--glass-hairline, var(--border));
+	background-color: var(--glass-card-bg, var(--color-surface));
+	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent), inset 0 -1px 0 var(--glass-rim-lo, transparent), var(--glass-card-shadow, var(--gui-card-shadow));
+	overflow: hidden;
+}
+.gui-workbench-frame[data-split-active="true"] .gui-split-branch {
+	gap: var(--gui-shell-rail-gap);
+}
 .gui-workbench-frame[data-split-active="true"] .gui-pane-head {
 	height: 36px;
 	min-height: 36px;
 	box-sizing: border-box;
 }
 
-/* Consolidate split pane chrome: WorkbenchSplitPaneHeader owns the title & controls,
- * so SideSessionView's nested header stays hidden inside split leaves. */
-.gui-split-leaf .gui-side-session-head {
-	display: none;
-}
-
 .gui-split-leaf .gui-chat-surface {
 	margin: 0 !important;
 	border-top: none;
-	border-top-left-radius: 0;
-	border-top-right-radius: 0;
 }
 
 .gui-split-leaf .gui-drag-strip {
@@ -4634,11 +4396,10 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 }
 
 /* Reduced-motion & .gui-motion-off compliance. */
-.gui-motion-off .gui-session-tab,
-.gui-motion-off .gui-session-tab::after,
-.gui-motion-off .gui-session-tab-working,
 .gui-motion-off .gui-split-handle-line,
 .gui-motion-off .gui-split-drop-preview,
+.gui-motion-off .gui-split-pane-actions,
+.gui-motion-off .gui-split-pane-card,
 .gui-motion-off .gui-chat-column .gui-transcript .tr-root,
 .gui-motion-off .gui-side-session-body .tr-root,
 .gui-motion-off .gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer,
@@ -4649,11 +4410,10 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-session-tab,
-	.gui-session-tab::after,
-	.gui-session-tab-working,
 	.gui-split-handle-line,
 	.gui-split-drop-preview,
+	.gui-split-pane-actions,
+	.gui-split-pane-card,
 	.gui-chat-column .gui-transcript .tr-root,
 	.gui-side-session-body .tr-root,
 	.gui-composer-wrap:not(.gui-composer-wrap--hero) .gui-composer,
@@ -4662,32 +4422,6 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 		animation: none;
 		transition: none;
 	}
-}
-
-.gui-header-session-row {
-	display: flex;
-	min-width: 0;
-	align-items: center;
-	gap: 8px;
-	width: 100%;
-	padding: 5px 8px;
-	border-radius: var(--radius-md);
-	border: none;
-	background: transparent;
-	color: var(--color-text-muted);
-	font-size: var(--ui-font-size-sm);
-	cursor: pointer;
-	text-align: left;
-	transition: background 120ms ease-out, color 120ms ease-out;
-}
-
-.gui-header-session-row:hover {
-	background: var(--color-surface-raised);
-	color: var(--color-text);
-}
-
-.gui-header-session-row--active {
-	color: var(--color-accent);
 }
 
 /* ── Open-in app icon (openchamber OpenInAppButton parity): real .icns

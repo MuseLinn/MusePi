@@ -1,6 +1,5 @@
 import "./happy-dom-shim"; // MUST be first: the layout graph touches DOM globals at evaluation time.
 import { afterEach, describe, expect, it } from "bun:test";
-import { t } from "@musepi/client-core";
 import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
 import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
@@ -102,38 +101,38 @@ async function mountHeader(overrides: Record<string, unknown> = {}, searches = {
 const count = (host: ParentNode, selector: string): number => host.querySelectorAll(selector).length;
 
 describe("topbar session chrome by destination", () => {
-	it("shows the recent-sessions switcher and tab strip on the Sessions destination", async () => {
+	it("shows the AGY breadcrumb and per-session controls on the Sessions destination without tabs or recent-sessions switcher", async () => {
 		const host = await mountHeader();
-		expect(count(host, '[data-header-trigger="switcher"]')).toBe(1);
-		expect(count(host, ".gui-session-tabs")).toBe(1);
-		expect(count(host, ".gui-session-tabs--bot")).toBe(0);
-		expect(count(host, ".gui-session-tab")).toBe(2);
-		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(1);
-		// The switcher trigger is the chat-thread button outside the strip.
-		expect(host.querySelector(".gui-session-tabs [data-header-trigger='switcher']") === null).toBe(true);
-	});
-
-	it("shows the title switcher when the Sessions destination has no tabs", async () => {
-		const host = await mountHeader({ tabs: [] });
-		expect(count(host, ".gui-header-title-btn")).toBe(1);
-		expect(count(host, '[data-header-trigger="switcher"]')).toBe(1);
-		expect(host.querySelector(".gui-header-title-btn")?.getAttribute("aria-label")).toBe(t("general.recentSessions"));
-	});
-
-	it("bot lane with tabs renders only the bot strip — no recent-sessions switcher", async () => {
-		const host = await mountHeader({ botLane: true, tabs: botTabs() });
 		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
-		expect(count(host, ".gui-session-tabs")).toBe(1);
-		expect(count(host, ".gui-session-tabs--bot")).toBe(1);
-		expect(count(host, ".gui-session-tab")).toBe(2);
-		// Each bot tab row carries the bot's face and name (not a title).
-		const rows = [...host.querySelectorAll<HTMLElement>(".gui-session-tab")];
-		expect(rows.map(row => row.querySelector(".gui-session-tab-label")?.textContent)).toEqual(["鲸娘", "砥柱"]);
-		expect(rows.every(row => row.querySelector(".gui-session-tab-face .stub-face") !== null)).toBe(true);
-		expect(rows.every(row => row.hasAttribute("data-bot-tab"))).toBe(true);
-		// Bot lane keeps its read-only title menu.
+		expect(count(host, ".gui-session-tabs")).toBe(0);
+		expect(count(host, ".gui-session-tab")).toBe(0);
+		expect(count(host, '[data-header-breadcrumb="true"]')).toBe(1);
+		expect(count(host, '[data-breadcrumb-project="true"]')).toBe(1);
+		expect(count(host, '[data-breadcrumb-title="true"]')).toBe(1);
+		expect(count(host, '[data-session-controls="true"]')).toBe(1);
+		expect(count(host, '[data-global-controls="true"]')).toBe(1);
 		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(1);
-		// The switcher popup itself is not mounted either.
+	});
+
+	it("shows the AGY breadcrumb regardless of legacy tabs prop", async () => {
+		const host = await mountHeader({ tabs: [] });
+		expect(count(host, '[data-header-breadcrumb="true"]')).toBe(1);
+		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
+		expect(count(host, ".gui-header-title-btn")).toBe(0);
+	});
+
+	it("bot lane renders minimal bot identity with read-only exports — no tabs or switcher", async () => {
+		const identity: ReactNode = (
+			<span className="gui-header-bot-id">
+				<span className="stub-avatar" />
+				<span>鲸娘</span>
+			</span>
+		);
+		const host = await mountHeader({ botLane: true, tabs: botTabs(), botIdentity: identity });
+		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
+		expect(count(host, ".gui-session-tabs")).toBe(0);
+		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(1);
+		expect(host.querySelector(".gui-header-bot-id")?.textContent).toContain("鲸娘");
 		expect(host.querySelector(".gui-header-title-menu") === null).toBe(true);
 	});
 
@@ -147,40 +146,43 @@ describe("topbar session chrome by destination", () => {
 		const host = await mountHeader({ tabs: [], sessionLabel: "帮我清理缓存", botIdentity: identity });
 		expect(host.querySelector(".gui-header-bot-id")?.textContent).toContain("鲸娘");
 		expect(host.querySelector(".stub-avatar") !== null).toBe(true);
-		expect(host.querySelector(".gui-header-title-btn")?.textContent ?? "").not.toContain("帮我清理缓存");
+		expect(host.querySelector('[data-header-breadcrumb="true"]')?.textContent ?? "").not.toContain("帮我清理缓存");
 	});
 
-	it("bot lane without tabs shows the minimal identity with no switcher", async () => {
+	it("bot lane without store hides session title menu and keeps minimal identity", async () => {
 		const identity: ReactNode = (
 			<span className="gui-header-bot-id">
 				<span className="stub-avatar" />
 				<span>鲸娘</span>
 			</span>
 		);
-		const host = await mountHeader({ botLane: true, tabs: [], botIdentity: identity });
+		const host = await mountHeader({ store: null, botLane: true, tabs: [], botIdentity: identity });
 		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
 		expect(count(host, ".gui-session-tabs")).toBe(0);
 		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(0);
 		expect(host.querySelector(".gui-header-bot-id")?.textContent).toContain("鲸娘");
 	});
 
-	it("page destinations render no session title, switcher, tabs or title menu", async () => {
+	it("page destinations render no session breadcrumb, switcher, tabs or per-session controls", async () => {
 		const host = await mountHeader({ pageDestination: true, tabs: plainTabs() });
 		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
-		expect(count(host, ".gui-header-title-btn")).toBe(0);
+		expect(count(host, '[data-header-breadcrumb="true"]')).toBe(0);
 		expect(count(host, ".gui-session-tabs")).toBe(0);
 		expect(count(host, ".gui-session-tab")).toBe(0);
 		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(0);
+		expect(count(host, '[data-session-controls="true"]')).toBe(0);
 		expect(host.querySelector(".gui-header-title")?.textContent?.trim() ?? "").toBe("");
 		// Window-level controls stay.
 		expect(count(host, ".gui-header-menu")).toBe(1);
-		expect(count(host, ".ml-auto")).toBe(1);
+		expect(count(host, '[data-global-controls="true"]')).toBe(1);
 	});
 
-	it("page destinations also hide the no-tab title switcher", async () => {
-		const host = await mountHeader({ pageDestination: true, tabs: [] });
-		expect(count(host, ".gui-header-title")).toBe(0);
-		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
+	it("split mode hides top-bar breadcrumb and per-session controls while keeping global controls", async () => {
+		const host = await mountHeader({ splitActive: true, tabs: plainTabs() });
+		expect(count(host, '[data-header-breadcrumb="true"]')).toBe(0);
+		expect(count(host, '[data-session-controls="true"]')).toBe(0);
+		expect(count(host, '[data-header-trigger="titleMenu"]')).toBe(0);
+		expect(count(host, '[data-global-controls="true"]')).toBe(1);
 	});
 
 	it("settings keeps its section slot and hides session chrome", async () => {
@@ -188,6 +190,7 @@ describe("topbar session chrome by destination", () => {
 		expect(count(host, "#gui-settings-header-title-slot")).toBe(1);
 		expect(count(host, '[data-header-trigger="switcher"]')).toBe(0);
 		expect(count(host, ".gui-session-tabs")).toBe(0);
+		expect(count(host, '[data-session-controls="true"]')).toBe(0);
 	});
 });
 

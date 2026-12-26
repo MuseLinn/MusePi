@@ -455,25 +455,37 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	flex-wrap: wrap;
 }
 
-.gui-obo-session-tabs--live {
-	height: auto;
-	padding: 0;
-	border-bottom: 0;
-}
-
-.gui-obo-session-tabs--live .gui-obo-session-tab {
-	width: auto;
-	height: auto;
-	padding: 4px 10px;
-	border-bottom: 1px solid color-mix(in oklab, var(--fg) 10%, transparent);
+.gui-obo-breadcrumb {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	padding: 3px 8px;
 	border-radius: var(--radius-md);
-	font: 500 11px var(--font-mono);
-	color: var(--fg-muted);
+	border: 1px solid color-mix(in oklab, var(--fg) 9%, transparent);
+	background: color-mix(in oklab, var(--fg) 5%, transparent);
+	font-size: 11.5px;
+	line-height: 1.25;
 }
 
-.gui-obo-session-tabs--live .gui-obo-session-tab--active {
-	border-color: color-mix(in oklab, var(--color-accent) 42%, transparent);
+.gui-obo-breadcrumb-project {
+	font-weight: 550;
+	color: var(--fg-muted);
+	white-space: nowrap;
+}
+
+.gui-obo-breadcrumb-sep {
+	color: color-mix(in oklab, var(--fg-muted) 60%, transparent);
+	font-weight: 400;
+	user-select: none;
+}
+
+.gui-obo-breadcrumb-session {
+	font: 600 11px var(--font-mono);
 	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .gui-obo-dock-tabs {

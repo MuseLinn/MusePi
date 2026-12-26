@@ -90,6 +90,13 @@ export const sessions = {
 	"sessions.readingWidthFull": "Full width",
 	"sessions.toggleReadingWidth": "Toggle reading width (centered / full)",
 	"sessions.openInMainPane": "Open in main",
+	"sessions.backToProjectHome": "Return to {project} home",
+	"sessions.clickToRename": "Click to rename session",
+	"sessions.renameInputLabel": "Session title",
+	"sessions.dragHeaderToSplit": "Drag header to split",
+	"sessions.pauseSession": "Pause this session",
+	"sessions.resumeSession": "Resume this session",
+	"sessions.openInIde": "Open in IDE",
 
 	// ── Session Fork submenu & loading transition ─────────────────────────────
 	"sessions.fork": "Fork",

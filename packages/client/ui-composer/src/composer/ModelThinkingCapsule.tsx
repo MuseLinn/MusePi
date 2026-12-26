@@ -1,10 +1,20 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { thinkingValueLabel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
+import { Icon, useFloatingMenu } from "@musepi/client-ui-primitives";
 import type { ThinkingLevel } from "@musepi/client-ui-settings-form";
 import type { ModelRef } from "@musepi/pi-catalog/identity/ref";
 import type { ReactNode } from "react";
-import { ModelSelector } from "./ModelSelector";
+import { useMemo, useState } from "react";
+import {
+	AgentPresetMenuList,
+	type AgentPresetOption,
+	formatAgentTooltip,
+	isDefaultAgentPreset,
+	ModelSelector,
+	type ModelSelectorAgentPicker,
+	useAgentPresets,
+} from "./ModelSelector";
 import { useModeToggles } from "./use-mode-toggles";
 
 /**
@@ -34,6 +44,7 @@ export function ModelThinkingCapsule({
 	thinkingEfforts,
 	allowSetDefault = false,
 	onAddProvider,
+	agentPicker,
 }: {
 	rpc: RpcClient;
 	sessionId: string | null;
@@ -53,6 +64,8 @@ export function ModelThinkingCapsule({
 	/** Top-menu 添加新提供商 action — opens the settings providers page;
 	 *  omitted where no settings opener is reachable. */
 	onAddProvider?(): void;
+	/** Cascading `Agent >` submenu seated at the bottom of the model popover. */
+	agentPicker?: ModelSelectorAgentPicker;
 }): ReactNode {
 	const configured = thinkingConfigLevel ?? thinkingLevel ?? null;
 	const label = thinkingValueLabel(configured, thinkingResolved ?? null);
@@ -113,7 +126,137 @@ export function ModelThinkingCapsule({
 							}
 						: undefined
 				}
+				agentPicker={agentPicker}
 			/>
+		</div>
+	);
+}
+
+/**
+ * Compact selected-agent chip rendered right beside the Model Picker chip in
+ * both Empty Home (`HeroComposer`) and Active Session (`SessionComposer`).
+ * Hidden when the default Main agent (`null` / `""` / `"work"`) is active.
+ */
+export function AgentPresetChip({
+	rpc,
+	value,
+	options,
+	cwd,
+	onSelect,
+	disabledReason,
+}: {
+	rpc?: RpcClient | null;
+	value: string | null | undefined;
+	options?: readonly AgentPresetOption[];
+	cwd?: string | null;
+	onSelect?(agentId: string | null, option?: AgentPresetOption | null): void;
+	disabledReason?: string | null;
+}): ReactNode {
+	const [open, setOpen] = useState(false);
+	const { anchorRef, renderMenu } = useFloatingMenu(open, setOpen, { className: "gui-proj-menu" });
+	const fetched = useAgentPresets(rpc, cwd ?? null, Boolean(!options && !isDefaultAgentPreset(value)));
+	const resolvedOptions = options ?? fetched;
+	const matched = useMemo(
+		() => (isDefaultAgentPreset(value) ? undefined : resolvedOptions.find(opt => opt.id === value)),
+		[resolvedOptions, value],
+	);
+
+	if (isDefaultAgentPreset(value)) return null;
+
+	const agentId = value as string;
+	const displayName = matched?.name ?? agentId;
+	const isMarkdown = matched ? matched.source === "workspace" || Boolean(matched.source?.startsWith("plugin:")) : true;
+	const iconName = isMarkdown ? "file-code" : "ai-agent";
+	const baseTooltip = matched ? formatAgentTooltip(matched) : undefined;
+	const interactive = Boolean(onSelect) && !disabledReason;
+	const tooltip = [displayName, baseTooltip, disabledReason].filter(Boolean).join(" · ");
+
+	if (!interactive) {
+		return (
+			<span
+				className="gui-mode-chip"
+				data-composer-agent-chip=""
+				data-agent-id={agentId}
+				data-agent-source={matched?.source ?? "custom"}
+				data-agent-readonly="true"
+				title={tooltip}
+				style={{ cursor: "default" }}
+			>
+				<Icon name={iconName} className="h-3 w-3 flex-shrink-0" />
+				<span className="max-w-[150px] truncate">{displayName}</span>
+			</span>
+		);
+	}
+
+	return (
+		<div
+			ref={anchorRef}
+			className="gui-mode-chip"
+			data-composer-agent-chip=""
+			data-agent-id={agentId}
+			data-agent-source={matched?.source ?? "custom"}
+			style={{ paddingRight: "4px", gap: "4px" }}
+		>
+			<button
+				type="button"
+				data-agent-chip-trigger=""
+				aria-haspopup="menu"
+				aria-expanded={open}
+				title={tooltip}
+				onClick={() => setOpen(v => !v)}
+				style={{
+					display: "inline-flex",
+					alignItems: "center",
+					gap: "5px",
+					minWidth: 0,
+					padding: 0,
+					border: "none",
+					background: "transparent",
+					color: "inherit",
+					font: "inherit",
+					cursor: "pointer",
+				}}
+			>
+				<Icon name={iconName} className="h-3 w-3 flex-shrink-0" />
+				<span className="max-w-[150px] truncate">{displayName}</span>
+			</button>
+			<button
+				type="button"
+				data-agent-chip-clear=""
+				aria-label={t("composer.clearAgent")}
+				title={t("composer.clearAgent")}
+				onClick={() => {
+					setOpen(false);
+					onSelect?.(null, null);
+				}}
+				style={{
+					display: "inline-flex",
+					alignItems: "center",
+					justifyContent: "center",
+					width: "16px",
+					height: "16px",
+					padding: 0,
+					border: "none",
+					borderRadius: "var(--radius-full)",
+					background: "transparent",
+					color: "inherit",
+					opacity: 0.72,
+					cursor: "pointer",
+				}}
+			>
+				<Icon name="close" className="h-2.5 w-2.5" />
+			</button>
+			{renderMenu(
+				<AgentPresetMenuList
+					value={agentId}
+					options={resolvedOptions}
+					onSelect={(nextId, option) => {
+						setOpen(false);
+						onSelect?.(nextId, option);
+					}}
+					onClose={() => setOpen(false)}
+				/>,
+			)}
 		</div>
 	);
 }

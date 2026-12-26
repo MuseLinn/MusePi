@@ -1,5 +1,8 @@
 /* Collapsible welcome empty-state usage summary card */
 
+.gui-welcome:not([data-focused]) .gui-welcome-inner::before { content: ""; flex: 1 1 0; max-height: clamp(64px, 16vh, 160px); pointer-events: none; }
+.gui-welcome:not([data-focused]):is([data-home-wallpaper="1"], :has(.gui-theme-wallpaper-img--home)) .gui-welcome-inner::before { max-height: clamp(104px, 22vh, 210px); }
+
 .gui-welcome-stats-morph {
 	width: min(100%, 580px);
 	max-width: 640px;

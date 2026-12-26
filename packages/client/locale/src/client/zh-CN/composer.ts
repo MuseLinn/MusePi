@@ -86,6 +86,16 @@ export const composer = {
 	"composer.modelThinking": "模型与思考",
 	"composer.switchModel": "切换模型",
 	"composer.hostSessionModel": "电脑端会话当前模型",
+	"composer.agentSection": "智能体",
+	"composer.mainAgent": "主智能体",
+	"composer.mainAgentDesc": "默认通用主智能体",
+	"composer.selectAgent": "选择智能体",
+	"composer.clearAgent": "切回主智能体",
+	"composer.agentSourceBuiltin": "内置",
+	"composer.agentSourceWorkspace": "工作区",
+	"composer.agentSourcePluginWithName": "插件 · {name}",
+	"composer.agentPresetLockedAfterStart": "会话已开始，无法切换智能体",
+	"composer.noCustomAgents": "暂无更多智能体",
 
 	// ── 附件提及（Kimi 桌面端对齐）：chip → 输入框 token，渲染为 accent pill + hover 预览 ──
 	"composer.mentionAttachment": "提及",

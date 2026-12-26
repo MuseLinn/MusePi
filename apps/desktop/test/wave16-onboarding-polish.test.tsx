@@ -262,8 +262,8 @@ describe("Wave-16 Stream 16A onboarding polish", () => {
 		expect(leftPane === null).toBe(false);
 		expect(rightPane === null).toBe(false);
 
-		// Left column: setup summary chips + optional quick setup branches only (no pillar wall).
-		expect(leftPane!.querySelectorAll(".gui-obo-summary-chip").length).toBe(4);
+		// Left column: setup summary chips (layout, smooth caret, stats — no session tabs) + optional quick setup branches only (no pillar wall).
+		expect(leftPane!.querySelectorAll(".gui-obo-summary-chip").length).toBe(3);
 		expect(leftPane!.querySelectorAll(".gui-obo-pillar-card").length).toBe(0);
 		expect(leftPane!.querySelector(".gui-obo-launchpad") === null).toBe(true);
 		const branches = [...leftPane!.querySelectorAll(".gui-obo-branch-head")].map(el => el.textContent?.trim());

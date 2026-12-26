@@ -32,6 +32,253 @@ export interface WireModel {
 	text?: boolean;
 }
 
+export interface AgentPresetOption {
+	id: string;
+	name: string;
+	description?: string;
+	source?: string;
+	builtin?: boolean;
+	default?: boolean;
+}
+
+export interface ModelSelectorAgentPicker {
+	/** Active agent preset id (`null`, `""`, or `"work"` means default Main agent). */
+	value?: string | null;
+	/** Optional pre-fetched list from `agentPresets.list`; when omitted, fetched on open. */
+	options?: readonly AgentPresetOption[];
+	/** Workspace cwd forwarded to `agentPresets.list` for `.agents/agents/*.md` discovery. */
+	cwd?: string | null;
+	/** Invoked when the user selects an agent (`null` clears to Main agent). */
+	onSelect(agentId: string | null, option?: AgentPresetOption | null): void;
+	/** Non-null explains why switching is currently disabled (e.g. session already started). */
+	disabledReason?: string | null;
+}
+
+/** True when `agentId` represents the default Main agent (no custom preset active). */
+export function isDefaultAgentPreset(agentId: string | null | undefined): boolean {
+	if (!agentId) return true;
+	const trimmed = agentId.trim();
+	return trimmed === "" || trimmed === "work";
+}
+
+function isMarkdownAgentOption(option: AgentPresetOption | undefined): boolean {
+	if (!option?.source) return false;
+	return option.source === "workspace" || option.source.startsWith("plugin:");
+}
+
+export function formatAgentSourceBadge(option: AgentPresetOption): string | null {
+	if (option.source?.startsWith("plugin:")) {
+		const pluginName = option.source.slice("plugin:".length).trim();
+		return pluginName || null;
+	}
+	if (option.source === "workspace") return t("composer.agentSourceWorkspace");
+	return null;
+}
+
+export function formatAgentTooltip(option: AgentPresetOption): string | undefined {
+	let sourceLabel: string | null = null;
+	if (option.source?.startsWith("plugin:")) {
+		const pluginName = option.source.slice("plugin:".length).trim();
+		if (pluginName) sourceLabel = t("composer.agentSourcePluginWithName", { name: pluginName });
+	} else if (option.source === "workspace") {
+		sourceLabel = t("composer.agentSourceWorkspace");
+	} else if (option.builtin) {
+		sourceLabel = t("composer.agentSourceBuiltin");
+	}
+	const parts = [sourceLabel, option.description?.trim() || null].filter((part): part is string => Boolean(part));
+	return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
+/**
+ * Subscribe to `agentPresets.list` for a composer surface, refreshing on
+ * `modes-changed` / `modes.changed` broadcasts and whenever `refreshSeq` bumps.
+ */
+export function useAgentPresets(
+	rpc: RpcClient | null | undefined,
+	cwd?: string | null,
+	enabled = true,
+	refreshSeq = 0,
+): AgentPresetOption[] {
+	const [presets, setPresets] = useState<AgentPresetOption[]>([]);
+	const [eventSeq, setEventSeq] = useState(0);
+
+	useEffect(() => {
+		if (!rpc || !enabled) return;
+		return rpc.addEventListener(event => {
+			const payload = event.payload as { type?: string } | undefined;
+			if (payload?.type === "modes-changed" || payload?.type === "modes.changed") {
+				setEventSeq(s => s + 1);
+			}
+		});
+	}, [rpc, enabled]);
+
+	useEffect(() => {
+		if (!rpc || !enabled) return;
+		let alive = true;
+		void rpc
+			.request<{ presets?: AgentPresetOption[] } | null>("agentPresets.list", cwd ? { cwd } : {})
+			.then(res => {
+				if (!alive) return;
+				const raw = Array.isArray(res?.presets) ? res.presets : [];
+				const seen = new Set<string>();
+				const deduped: AgentPresetOption[] = [];
+				for (const item of raw) {
+					if (!item || typeof item.id !== "string" || !item.id || seen.has(item.id)) continue;
+					seen.add(item.id);
+					deduped.push({
+						id: item.id,
+						name: typeof item.name === "string" && item.name.trim() ? item.name.trim() : item.id,
+						description: typeof item.description === "string" ? item.description : undefined,
+						source: typeof item.source === "string" ? item.source : undefined,
+						builtin: item.builtin === true,
+						default: item.default === true,
+					});
+				}
+				setPresets(deduped);
+			})
+			.catch(() => {
+				if (alive) setPresets([]);
+			});
+		return () => {
+			alive = false;
+		};
+	}, [rpc, cwd, enabled, refreshSeq, eventSeq]);
+
+	return presets;
+}
+
+/** Shared accessible radio-menu list of Main agent + discovered agent presets. */
+export function AgentPresetMenuList({
+	value,
+	options,
+	focusOnOpen = false,
+	onMouseEnter,
+	onMouseLeave,
+	onSelect,
+	onClose,
+}: {
+	value?: string | null;
+	options: readonly AgentPresetOption[];
+	focusOnOpen?: boolean;
+	onMouseEnter?(): void;
+	onMouseLeave?(): void;
+	onSelect(agentId: string | null, option?: AgentPresetOption | null): void;
+	onClose?(): void;
+}): ReactNode {
+	const menuRef = useRef<HTMLDivElement | null>(null);
+	const isMain = isDefaultAgentPreset(value);
+	const customOptions = useMemo(() => options.filter(opt => opt.id !== "work"), [options]);
+
+	useEffect(() => {
+		if (!focusOnOpen) return;
+		const root = menuRef.current;
+		if (!root) return;
+		const items = root.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]');
+		const checked = root.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]');
+		(checked ?? items[0])?.focus();
+	}, [focusOnOpen]);
+
+	const handleKeyDown = useCallback(
+		(e: React.KeyboardEvent<HTMLDivElement>): void => {
+			const root = menuRef.current;
+			if (!root) return;
+			const items = [...root.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+			if (e.key === "Escape" || e.key === "ArrowLeft") {
+				e.preventDefault();
+				e.stopPropagation();
+				onClose?.();
+				return;
+			}
+			if (items.length === 0) return;
+			const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+			if (e.key === "ArrowDown") {
+				e.preventDefault();
+				e.stopPropagation();
+				items[currentIdx < 0 ? 0 : (currentIdx + 1) % items.length]?.focus();
+			} else if (e.key === "ArrowUp") {
+				e.preventDefault();
+				e.stopPropagation();
+				items[currentIdx < 0 ? items.length - 1 : (currentIdx - 1 + items.length) % items.length]?.focus();
+			} else if (e.key === "Home") {
+				e.preventDefault();
+				e.stopPropagation();
+				items[0]?.focus();
+			} else if (e.key === "End") {
+				e.preventDefault();
+				e.stopPropagation();
+				items[items.length - 1]?.focus();
+			}
+		},
+		[onClose],
+	);
+
+	return (
+		<div
+			ref={menuRef}
+			role="menu"
+			aria-label={t("composer.selectAgent")}
+			data-agent-submenu=""
+			onMouseEnter={onMouseEnter}
+			onMouseLeave={onMouseLeave}
+			onKeyDown={handleKeyDown}
+			style={{ minWidth: "220px", maxWidth: "300px" }}
+		>
+			<button
+				type="button"
+				role="menuitemradio"
+				aria-checked={isMain}
+				data-agent-option=""
+				data-agent-id=""
+				title={t("composer.mainAgentDesc")}
+				className={`gui-view-opt${isMain ? " gui-view-opt--active" : ""}`}
+				style={{ borderRadius: "var(--radius-md)" }}
+				onClick={() => onSelect(null, null)}
+			>
+				<Icon name="ai-agent" className="h-3.5 w-3.5 flex-shrink-0" />
+				<span className="min-w-0 flex-1 truncate">{t("composer.mainAgent")}</span>
+				{isMain && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
+			</button>
+			{customOptions.length > 0 && <div className="gui-proj-menu-sep" role="separator" />}
+			{customOptions.map(agent => {
+				const selected = value === agent.id;
+				const badge = formatAgentSourceBadge(agent);
+				const tooltip = formatAgentTooltip(agent);
+				const iconName = isMarkdownAgentOption(agent) ? "file-code" : "ai-agent";
+				return (
+					<button
+						key={agent.id}
+						type="button"
+						role="menuitemradio"
+						aria-checked={selected}
+						data-agent-option={agent.id}
+						data-agent-id={agent.id}
+						data-agent-source={agent.source ?? (agent.builtin ? "builtin" : "file")}
+						title={tooltip}
+						className={`gui-view-opt${selected ? " gui-view-opt--active" : ""}`}
+						style={{ borderRadius: "var(--radius-md)" }}
+						onClick={() => onSelect(agent.id, agent)}
+					>
+						<Icon name={iconName} className="h-3.5 w-3.5 flex-shrink-0" />
+						<span className="min-w-0 flex-1 truncate">{agent.name}</span>
+						{badge && (
+							<span
+								className="flex-shrink-0 px-1.5 py-0.5 text-[10px] text-[var(--color-text-faint)]"
+								style={{
+									borderRadius: "var(--radius-sm)",
+									background: "color-mix(in oklab, var(--color-text) 7%, transparent)",
+								}}
+							>
+								{badge}
+							</span>
+						)}
+						{selected && <Icon name="check" className="h-3 w-3 flex-shrink-0" />}
+					</button>
+				);
+			})}
+		</div>
+	);
+}
+
 /** Compact context-window label ("128K", "1M", "200K") for the row chip. */
 /** Generation endpoints (image/video gen) are not chat models: rows are
  *  grayed, refuse selection, and explain why on hover. */
@@ -256,6 +503,7 @@ export function ModelSelector({
 	allowNone = false,
 	thinking,
 	orchestrator,
+	agentPicker,
 	trailing,
 }: {
 	rpc: RpcClient;
@@ -336,8 +584,33 @@ export function ModelSelector({
 		targetLabel?: string | null;
 		onToggle(next: boolean): void;
 	};
+	/** Cascading `Agent >` submenu seated at the foot of the model popover. */
+	agentPicker?: ModelSelectorAgentPicker;
 }): ReactNode {
 	const [open, setOpen] = useState(false);
+	const [agentSubOpen, setAgentSubOpen] = useState(false);
+	const [agentRefreshSeq, setAgentRefreshSeq] = useState(0);
+	const agentSubCloseTimer = useRef(0);
+	const agentFocusOnOpenRef = useRef(false);
+	const agentTriggerElRef = useRef<HTMLButtonElement | null>(null);
+	const clearAgentSubTimer = useCallback((): void => {
+		window.clearTimeout(agentSubCloseTimer.current);
+	}, []);
+	const scheduleCloseAgentSub = useCallback((): void => {
+		window.clearTimeout(agentSubCloseTimer.current);
+		agentSubCloseTimer.current = window.setTimeout(() => setAgentSubOpen(false), 140);
+	}, []);
+	useEffect(() => () => window.clearTimeout(agentSubCloseTimer.current), []);
+	const handleOpenChange = useCallback(
+		(next: boolean): void => {
+			if (!next) {
+				clearAgentSubTimer();
+				setAgentSubOpen(false);
+			}
+			setOpen(next);
+		},
+		[clearAgentSubTimer],
+	);
 	// Seeded from the cache so a RE-CREATED selector (a tab switch away and
 	// back, or an app remount — never a fold, which keeps this instance)
 	// paints its rows immediately; the mount still re-reads.
@@ -357,7 +630,56 @@ export function ModelSelector({
 	useEffect(() => {
 		setRowBudget(MODEL_LIST_INITIAL_ROWS);
 	}, [query]);
-	const { anchorRef, renderMenu } = useFloatingMenu(open, setOpen);
+	const { anchorRef, renderMenu } = useFloatingMenu(open, handleOpenChange);
+	const { anchorRef: agentAnchorRef, renderMenu: renderAgentSubmenu } = useFloatingMenu(
+		agentSubOpen && open,
+		setAgentSubOpen,
+		{
+			side: "right",
+			nested: true,
+			gap: 6,
+			className: "gui-proj-menu",
+		},
+	);
+	const setAgentTriggerNode = useCallback(
+		(el: HTMLButtonElement | null): void => {
+			agentTriggerElRef.current = el;
+			agentAnchorRef(el);
+		},
+		[agentAnchorRef],
+	);
+	const fetchedAgentOptions = useAgentPresets(
+		rpc,
+		agentPicker?.cwd ?? null,
+		Boolean(agentPicker && !agentPicker.options && !inline),
+		agentRefreshSeq,
+	);
+	const resolvedAgentOptions = agentPicker?.options ?? fetchedAgentOptions;
+	const activeAgentMatch = useMemo(() => {
+		const selectedId = agentPicker?.value;
+		if (isDefaultAgentPreset(selectedId)) return undefined;
+		return resolvedAgentOptions.find(opt => opt.id === selectedId);
+	}, [agentPicker?.value, resolvedAgentOptions]);
+	const activeAgentLabel = isDefaultAgentPreset(agentPicker?.value)
+		? t("composer.mainAgent")
+		: (activeAgentMatch?.name ?? agentPicker?.value ?? t("composer.mainAgent"));
+	const activeAgentTooltip = activeAgentMatch ? formatAgentTooltip(activeAgentMatch) : t("composer.mainAgentDesc");
+
+	// First Escape peels only the cascading agent submenu before the parent
+	// model popover's document-capture Escape handler closes the whole picker.
+	useEffect(() => {
+		if (!agentSubOpen || !open) return;
+		const onWinKey = (e: KeyboardEvent): void => {
+			if (e.key !== "Escape") return;
+			e.preventDefault();
+			e.stopPropagation();
+			e.stopImmediatePropagation();
+			setAgentSubOpen(false);
+			agentTriggerElRef.current?.focus();
+		};
+		window.addEventListener("keydown", onWinKey, true);
+		return () => window.removeEventListener("keydown", onWinKey, true);
+	}, [agentSubOpen, open]);
 	// Both scrollers feather their own content at the edges the shared recipe
 	// masks (`.gui-fade-scroll` reads `data-top-scroll` / `data-bottom-scroll`).
 	// The list is long enough to always scroll, and the rail overflows once a
@@ -459,7 +781,10 @@ export function ModelSelector({
 	// nothing; the daemon reloads it on the next models.list, and this pull is
 	// what makes an already-mounted selector show the result.
 	useEffect(() => {
-		if (open) setCatalogSeq(s => s + 1);
+		if (open) {
+			setCatalogSeq(s => s + 1);
+			setAgentRefreshSeq(s => s + 1);
+		}
 	}, [open]);
 
 	// Refresh the catalog only (no seeding): session mode lists the session's
@@ -1011,7 +1336,16 @@ export function ModelSelector({
 	selectRef.current = select;
 
 	const menu = (
-		<div className={`gui-model-menu${inline ? " gui-model-menu--inline" : ""}`} onKeyDown={onMenuKeyDown}>
+		<div
+			className={`gui-model-menu${inline ? " gui-model-menu--inline" : ""}`}
+			/* Keep popup `.gui-model-menu` overflow visible so `useFloatingMenu`'s
+			 * `menuRoom()` does not treat the model card itself as a horizontal
+			 * clipping boundary and clamp the nested `Agent >` flyout back on top
+			 * of its parent card (`.gui-menu-popup` + `.gui-model-list` already own
+			 * clipping). */
+			style={inline ? undefined : { overflow: "visible" }}
+			onKeyDown={onMenuKeyDown}
+		>
 			{onAddProvider && (
 				<button type="button" className="gui-model-add" onClick={onAddProvider}>
 					<Icon name="add" className="h-3.5 w-3.5" />
@@ -1309,6 +1643,91 @@ export function ModelSelector({
 						modelHint={currentModelId ?? presetId ?? null}
 						onCommit={level => thinking.onCommit?.(level)}
 					/>
+				</div>
+			)}
+			{agentPicker && !inline && (
+				<div
+					className="flex-shrink-0"
+					style={{
+						marginTop: "4px",
+						paddingTop: "4px",
+						borderTop: "1px solid color-mix(in oklab, var(--border) 60%, transparent)",
+					}}
+					onMouseEnter={() => {
+						if (agentPicker.disabledReason) return;
+						clearAgentSubTimer();
+						agentFocusOnOpenRef.current = false;
+						setAgentSubOpen(true);
+					}}
+					onMouseLeave={scheduleCloseAgentSub}
+				>
+					<button
+						type="button"
+						ref={setAgentTriggerNode}
+						data-agent-picker-trigger=""
+						aria-haspopup="menu"
+						aria-expanded={agentSubOpen}
+						aria-disabled={Boolean(agentPicker.disabledReason) || undefined}
+						title={agentPicker.disabledReason ?? activeAgentTooltip}
+						className={`gui-view-opt w-full${agentSubOpen ? " gui-view-opt--active" : ""}`}
+						style={{
+							borderRadius: "var(--radius-md)",
+							opacity: agentPicker.disabledReason ? 0.58 : undefined,
+							cursor: agentPicker.disabledReason ? "not-allowed" : "pointer",
+						}}
+						onClick={() => {
+							if (agentPicker.disabledReason) return;
+							tapFeedback(1);
+							clearAgentSubTimer();
+							agentFocusOnOpenRef.current = false;
+							setAgentSubOpen(v => !v);
+						}}
+						onKeyDown={e => {
+							if (agentPicker.disabledReason) return;
+							if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") {
+								e.preventDefault();
+								e.stopPropagation();
+								clearAgentSubTimer();
+								agentFocusOnOpenRef.current = true;
+								setAgentSubOpen(true);
+							} else if (e.key === "ArrowLeft" && agentSubOpen) {
+								e.preventDefault();
+								e.stopPropagation();
+								setAgentSubOpen(false);
+							}
+						}}
+					>
+						<Icon name="ai-agent" className="h-3.5 w-3.5 flex-shrink-0" />
+						<span className="min-w-0 flex-1 truncate text-left">{t("composer.agentSection")}</span>
+						<span
+							className="max-w-[130px] truncate text-[11px] text-[var(--color-text-muted)]"
+							data-agent-picker-current=""
+						>
+							{activeAgentLabel}
+						</span>
+						<Icon name="arrow-right-s" className="h-3.5 w-3.5 flex-shrink-0 opacity-70" />
+					</button>
+					{renderAgentSubmenu(
+						<AgentPresetMenuList
+							value={agentPicker.value}
+							options={resolvedAgentOptions}
+							focusOnOpen={agentFocusOnOpenRef.current}
+							onMouseEnter={clearAgentSubTimer}
+							onMouseLeave={scheduleCloseAgentSub}
+							onSelect={(nextId, option) => {
+								tapFeedback(1);
+								clearAgentSubTimer();
+								setAgentSubOpen(false);
+								setOpen(false);
+								agentPicker.onSelect(nextId, option);
+							}}
+							onClose={() => {
+								clearAgentSubTimer();
+								setAgentSubOpen(false);
+								agentTriggerElRef.current?.focus();
+							}}
+						/>,
+					)}
 				</div>
 			)}
 			<div className="gui-model-menu-foot">{t("settings.modelMenuHint")}</div>
