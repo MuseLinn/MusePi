@@ -1,12 +1,22 @@
-import { SearchField, t, tLoose } from "@musepi/client-core";
+import { type RpcClient, SearchField, t, tLoose } from "@musepi/client-core";
 import { matchSettingRows, type SettingSearchRow } from "@musepi/client-core/src/lib/settings-search";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
-import { Icon, type IconName, iconSpriteData } from "@musepi/client-ui-primitives";
+import { GuiSelect, Icon, type IconName, iconSpriteData } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
+import { Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SECTION_ALIAS, type SectionId, type SectionRequest } from "../../lib/settings-nav";
+import {
+	BILINGUAL_SETTINGS_ENTRIES,
+	executeSearchAgentIntent,
+	isNaturalLanguageQuery,
+	resolveNaturalSettingsIntent,
+	SEARCH_AGENT_AUTO_VALUE,
+	searchBilingualSettings,
+	useSearchAgentModel,
+} from "./search-agent";
 
 /**
  * The settings navigation column as a controlled component (2026-09-24 slot
@@ -363,6 +373,29 @@ const SECTION_SEARCH_TERMS: Record<string, string[]> = {
 	modes: ["预设", "模式", "mode", "preset", "profile", "角色", "role", "work", "design"],
 	indexes: ["索引", "index", "库", "代码库", "搜索", "search", "扫描", "scan", "cwd", "工作区"],
 	usage: ["统计", "usage", "用量", "成本", "cost", "token", "模型", "model", "月度", "monthly"],
+	voice: [
+		"语音",
+		"voice",
+		"播报",
+		"朗读",
+		"tts",
+		"stt",
+		"听写",
+		"dictation",
+		"麦克风",
+		"mic",
+		"microphone",
+		"音色",
+		"光球",
+		"orb",
+		"全双工",
+		"full duplex",
+		"声纹",
+		"sensevoice",
+		"whisper",
+		"kokoro",
+		"melotts",
+	],
 };
 
 /** Nav ids whose page body ships as a plugin contribution only. The host keeps
@@ -584,6 +617,7 @@ export function navGroups(
 function filterNavGroups(groups: SettingsNavGroup[], query: string): SettingsNavGroup[] {
 	const q = query.trim().toLowerCase();
 	if (!q) return groups;
+	const bilingualHits = new Set(searchBilingualSettings(q, { limit: 12 }).map(hit => hit.section));
 	return groups
 		.map(group => ({
 			...group,
@@ -592,7 +626,11 @@ function filterNavGroups(groups: SettingsNavGroup[], query: string): SettingsNav
 				// Extension rows carry `ext:<id>`; search the underlying section id so
 				// a replaced page keeps the built-in keywords.
 				const termsKey = item.id.startsWith("ext:") ? (item.id.slice(4).split(".").pop() ?? item.id) : item.id;
-				const terms = [...(SECTION_SEARCH_TERMS[termsKey] ?? []), ...(item.keywords ?? [])];
+				if (bilingualHits.has(termsKey)) return true;
+				const bilingualKeywords = BILINGUAL_SETTINGS_ENTRIES.filter(e => e.section === termsKey)
+					.flatMap(e => e.keywords.toLowerCase().split(/\s+/))
+					.filter(Boolean);
+				const terms = [...(SECTION_SEARCH_TERMS[termsKey] ?? []), ...(item.keywords ?? []), ...bilingualKeywords];
 				return terms.some(k => k.includes(q) || q.includes(k));
 			}),
 		}))
@@ -635,6 +673,7 @@ export function SettingsNav({
 	settingsRows,
 	onSelectRow,
 	contributionsKnown = true,
+	rpc = null,
 }: {
 	extTabs: ReadonlyArray<{
 		slot: string;
@@ -657,6 +696,8 @@ export function SettingsNav({
 	/** False while the contribution list is still loading: plugin-owned pages
 	 *  keep their rows until the answer is known. */
 	contributionsKnown?: boolean;
+	/** Optional daemon RPC for live agent-driven settings config & model catalog. */
+	rpc?: RpcClient | null;
 }): ReactNode {
 	const groups = navGroups(extTabs, { contributionsKnown });
 	const sectionLabels = new Map(groups.flatMap(group => group.items.map(item => [item.id, item.label] as const)));
@@ -664,6 +705,98 @@ export function SettingsNav({
 	const settingMatches = matchSettingRows(settingsRows ?? [], query);
 	const collapsedNav = useCollapsedNav();
 	const [searchOpen, setSearchOpen] = useState(false);
+	const [agentBusy, setAgentBusy] = useState(false);
+	const [agentFeedback, setAgentFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+	const searchModel = useSearchAgentModel(rpc);
+	const queryTrimmed = query.trim();
+	const naturalIntent = useMemo(() => resolveNaturalSettingsIntent(queryTrimmed), [queryTrimmed]);
+	const showAgentCard = isNaturalLanguageQuery(queryTrimmed);
+	useEffect(() => {
+		setAgentFeedback(null);
+	}, [queryTrimmed]);
+	const runAgentFromNav = useCallback(async (): Promise<void> => {
+		if (!queryTrimmed || agentBusy) return;
+		setAgentBusy(true);
+		try {
+			const res = await executeSearchAgentIntent({
+				query: queryTrimmed,
+				rpc,
+				model: searchModel.effectiveModel,
+				onNavigate: (section, key) => {
+					if (key && onSelectRow) onSelectRow(section, key);
+					else onSelect(section as SectionRequest);
+				},
+				sectionLabel: pageLabel,
+			});
+			setAgentFeedback({ ok: res.ok, message: res.message });
+		} finally {
+			setAgentBusy(false);
+		}
+	}, [agentBusy, onSelect, onSelectRow, pageLabel, queryTrimmed, rpc, searchModel.effectiveModel]);
+	const renderAgentCard = (): ReactNode => {
+		if (!showAgentCard) return null;
+		return (
+			<div
+				className="mx-1.5 mb-2 flex flex-col gap-1.5 rounded-[var(--radius-lg)] border border-[color-mix(in_oklab,var(--color-accent)_32%,var(--border))] bg-[color-mix(in_oklab,var(--color-accent)_8%,var(--color-surface-raised))] p-2"
+				data-settings-agent-card=""
+			>
+				<div className="flex items-start gap-2">
+					<span
+						className="mt-0.5 inline-flex h-5 w-5 flex-none items-center justify-center rounded-[var(--radius-sm)] bg-[color-mix(in_oklab,var(--color-accent)_16%,transparent)] text-[var(--color-accent)]"
+						aria-hidden="true"
+					>
+						<Sparkles className="h-3 w-3" />
+					</span>
+					<div className="min-w-0 flex-1">
+						<div className="text-[11.5px] font-semibold leading-tight text-[var(--color-text)]">
+							{t("settings.searchAgentTitle")}
+						</div>
+						<div className="mt-0.5 truncate text-[10.5px] text-[var(--color-text-muted)]">
+							{naturalIntent.hasLocalActions
+								? naturalIntent.summaryLabels.join(" · ")
+								: naturalIntent.targetSection
+									? t("settings.searchAgentSectionHint", {
+											section: pageLabel(naturalIntent.targetSection),
+										})
+									: queryTrimmed}
+						</div>
+					</div>
+				</div>
+				<div className="flex items-center gap-1.5" data-settings-agent-model-picker="">
+					<GuiSelect
+						className="min-w-0 flex-1 text-[11px]"
+						ariaLabel={t("settings.searchAgentModelLabel")}
+						value={searchModel.selectedModel ?? SEARCH_AGENT_AUTO_VALUE}
+						options={searchModel.options}
+						onChange={searchModel.setSelectedModel}
+					/>
+					<button
+						type="button"
+						disabled={agentBusy}
+						className="inline-flex h-6 flex-none items-center rounded-[var(--radius-full)] bg-[var(--color-accent)] px-2 text-[11px] font-semibold text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:opacity-50"
+						onClick={() => void runAgentFromNav()}
+					>
+						{agentBusy
+							? t("settings.searchAgentApplying")
+							: (naturalIntent.hasLocalActions || naturalIntent.targetSection) && !naturalIntent.preferLiveAgent
+								? t("settings.searchAgentApplyInstant")
+								: t("settings.searchAgentAskLive")}
+					</button>
+				</div>
+				{agentFeedback && (
+					<div
+						role="status"
+						data-settings-agent-status=""
+						className={`truncate text-[10.5px] font-medium ${
+							agentFeedback.ok ? "text-[var(--color-ok,var(--ok))]" : "text-[var(--color-text-muted)]"
+						}`}
+					>
+						{agentFeedback.message}
+					</div>
+				)}
+			</div>
+		);
+	};
 	const searchFabRef = useRef<HTMLButtonElement | null>(null);
 	const wasCollapsed = useRef(collapsedNav);
 	const navRef = useRef<HTMLDivElement | null>(null);
@@ -763,6 +896,7 @@ export function SettingsNav({
 								/>
 							</div>
 							<div className="gui-settings-search-pop-results">
+								{renderAgentCard()}
 								{settingMatches.length > 0 && (
 									<div className="mb-0.5">
 										<div className="gui-settings-search-pop-group">{t("settings.matchingSettings")}</div>
@@ -802,9 +936,12 @@ export function SettingsNav({
 										))}
 									</div>
 								))}
-								{query.trim() && settingMatches.length === 0 && filterNavGroups(groups, query).length === 0 && (
-									<div className="gui-settings-search-pop-empty">{t("general.noResults")}</div>
-								)}
+								{query.trim() &&
+									!showAgentCard &&
+									settingMatches.length === 0 &&
+									filterNavGroups(groups, query).length === 0 && (
+										<div className="gui-settings-search-pop-empty">{t("general.noResults")}</div>
+									)}
 							</div>
 						</div>
 					</MenuPopup>
@@ -846,6 +983,7 @@ export function SettingsNav({
 				onScroll={thumb.onScroll}
 			>
 				<span className="gui-slide-thumb" ref={thumb.thumbRef} aria-hidden="true" />
+				{!collapsedNav && renderAgentCard()}
 				{!collapsedNav && settingMatches.length > 0 && (
 					<div className="gui-settings-nav-matches">
 						<div className="gui-settings-nav-group">{t("settings.matchingSettings")}</div>

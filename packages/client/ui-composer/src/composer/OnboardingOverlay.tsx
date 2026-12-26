@@ -1,18 +1,13 @@
 /**
  * First-launch onboarding overlay (settings footer 引导 entry + auto-open
- * on first run). ZCode-style two-pane primer: the left pane holds step
- * content with a morphing icon (MorphIcon spring between step icons); the
- * right pane is an animated, purely-visual mini-demo of each feature
- * (CSS keyframes, replays on step switch).
+ * on first run). Two-pane primer built on real `@musepi/client-ui-primitives`
+ * and `@musepi/client-core` components (`Button`, `Segmented`, `Switch`,
+ * `GuiSelect`, `SpotlightCard`, `VoiceOrb`, `CompanionArt`):
+ * - Left pane holds interactive step controls with a morphing step icon.
+ * - Right pane renders a focused, complete real-UI slice for the active step
+ *   with pointer-tracking spotlight glow (never a cramped miniature window).
  *
- * The main spine combines language and appearance, provider setup, session
- * tabs, voice setup, and optional completion branches. Provider setup uses
- * the same daemon RPCs as Settings. Session tabs use the same preference as
- * the header, with a recommended default only on the first run. Voice setup
- * recommends a recognition model by locale without downloading it eagerly.
- * A fresh install can therefore configure the essentials without opening Settings.
- *
- * Completing it stores musepi-gui-onboarding-done so it never auto-opens
+ * Completing stores `musepi-gui-onboarding-done` so it never auto-opens
  * again; the settings footer button reopens it on demand.
  */
 
@@ -20,8 +15,11 @@ import {
 	DARK_THEME_PRESETS,
 	isTopModal,
 	LIGHT_THEME_PRESETS,
+	type RpcClient,
 	Segmented,
 	type SegmentedOption,
+	SpotlightCard,
+	type StreamEvent,
 	setLocale,
 	type ThemePreference,
 	type TranslationKey,
@@ -39,6 +37,7 @@ import {
 	setSmoothCaretEnabled,
 } from "@musepi/client-core/src/components/composer/composer-smooth-caret";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
+import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "@musepi/client-core/src/lib/companion";
 import { PET_CHANGED_EVENT } from "@musepi/client-core/src/lib/companion-events";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import {
@@ -57,28 +56,36 @@ import {
 	setWelcomeStatsMode,
 	type WelcomeStatsMode,
 } from "@musepi/client-core/src/lib/usage-insights";
+import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
 import { useProviderLogin } from "@musepi/client-core/src/lib/use-provider-catalog";
+import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
+import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { ColorPickerPanel } from "@musepi/client-ui-composer/src/composer/ColorPicker";
+import { CompanionArt, useCompanionDecor } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import {
 	type CustomProviderDraft,
 	CustomProviderForm,
 	type CustomProviderPayload,
 	emptyCustomProviderDraft,
 } from "@musepi/client-ui-composer/src/composer/CustomProviderForm";
+import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
 import { InterfaceLayoutPicker } from "@musepi/client-ui-composer/src/composer/InterfaceLayoutPicker";
-import { OnboardingVoiceSetup } from "@musepi/client-ui-composer/src/composer/OnboardingVoiceSetup";
+import {
+	OnboardingVoiceSetup,
+	type VoiceShowcaseMode,
+	voiceOrbPhaseForMode,
+} from "@musepi/client-ui-composer/src/composer/OnboardingVoiceSetup";
 import { PersonalizeSetup } from "@musepi/client-ui-composer/src/composer/PersonalizeSetup";
-import { GuiSelect, Reveal, useFloatingMenu, useGuiModalOpen } from "@musepi/client-ui-primitives";
+import { VoiceOrb } from "@musepi/client-ui-composer/src/composer/VoiceOrb";
+import { Button, GuiSelect, Icon, Reveal, useFloatingMenu, useGuiModalOpen } from "@musepi/client-ui-primitives";
 import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
 import {
-	ArrowUp as ArrowUpIcon,
 	AtSign as AtSignIcon,
 	Check as CheckIcon,
 	Cpu as CpuIcon,
 	GitBranch as GitBranchIcon,
-	Laptop as LaptopIcon,
 	LayoutGrid as LayoutGridIcon,
 	Lock as LockIcon,
 	Mic as MicIcon,
@@ -89,17 +96,15 @@ import {
 	ShieldCheck as ShieldCheckIcon,
 	Smartphone as SmartphoneIcon,
 	Sun as SunIcon,
-	Tablet as TabletIcon,
 	Terminal as TerminalIcon,
-	Zap as ZapIcon,
 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
-import type { ComponentType } from "react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import type { ComponentType, ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ImportSessionsSetup } from "./ImportSessionsSetup";
 import type { SlotHostProps } from "./SessionComposer";
 
-/** Exit animation duration (mirrors gui-obo-card-out below). */
+/** Exit animation duration (mirrors gui-obo-card-out). */
 const ONBOARDING_EXIT_MS = 180;
 
 let onboardingStylesLoaded = false;
@@ -136,14 +141,6 @@ function ensureOnboardingStyles(): void {
 	onboardingStylesLoaded = true;
 }
 
-import type { RpcClient, StreamEvent } from "@musepi/client-core";
-import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "@musepi/client-core/src/lib/companion";
-import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
-import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
-import { CompanionArt, useCompanionDecor } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
-import { Icon } from "@musepi/client-ui-primitives";
-
 const STEPS = [
 	{ icon: Languages, key: "settings.onboardingStep1" },
 	{ icon: KeyRound, key: "settings.onboardingStep6" },
@@ -157,12 +154,6 @@ const STEPS = [
  *  `musepi-open-onboarding` event's `detail.step`. */
 export const ONBOARDING_PROVIDER_STEP = 1;
 
-/** Main-spine step → right-pane demo index (DemoContent still speaks the
- *  original 8-step vocabulary): 语言/外观 merged → appearance demo,
- *  model setup → provider demo, session tabs → sessions demo, voice → mic demo,
- *  done → chat demo. */
-const DEMO_STEP: readonly number[] = [1, 5, 2, 7, 3];
-
 /** Per-step title — each page carries its own heading, not "Welcome". */
 const STEP_TITLES: Record<(typeof STEPS)[number]["key"], TranslationKey> = {
 	"settings.onboardingStep1": "settings.onboardingTitleMain1",
@@ -172,8 +163,7 @@ const STEP_TITLES: Record<(typeof STEPS)[number]["key"], TranslationKey> = {
 	"onboarding done": "settings.onboardingTitleDone",
 };
 
-/** Per-step body copy (the merged/done steps carry their own wording; the
- *  provider step reuses the original step6 copy). */
+/** Per-step body copy. */
 const STEP_BODIES: Record<(typeof STEPS)[number]["key"], TranslationKey> = {
 	"settings.onboardingStep1": "settings.onboardingStepMain1",
 	"settings.onboardingStep6": "settings.onboardingStep6",
@@ -204,16 +194,6 @@ interface CredentialInfo {
 	note?: string | null;
 }
 
-/** Animated feature previews — pure CSS loops, no live data. The window
- *  mock is the same "software window" frame every step's visual uses
- *  (统一窗口尺寸演示), recolored by the live theme/accent vars. */
-/**
- * Step demos: ONE morph window frame (traffic-light title bar + sidebar)
- * persists across every step — the sidebar's active item transfers
- * smoothly, and only the content pane remounts per step so each step's
- * entrance animations replay. The right preview container (rounded panel)
- * never remounts; the content morphs inside it.
- */
 type OnboardingEngineId = "native" | "claude" | "codex" | "gemini";
 
 interface OnboardingEnginePreset {
@@ -261,13 +241,6 @@ const ONBOARDING_ENGINES: readonly OnboardingEnginePreset[] = [
 	},
 ] as const;
 
-const ONBOARDING_SHORTCUTS = [
-	{ keys: "⌘K / Ctrl+K", labelKey: "settings.onboardingShortcutPalette" },
-	{ keys: "/", labelKey: "settings.onboardingShortcutSkills" },
-	{ keys: "@", labelKey: "settings.onboardingShortcutRef" },
-	{ keys: "Enter / ⇧Enter", labelKey: "settings.onboardingShortcutSend" },
-] as const;
-
 const ONBOARDING_PILLARS = [
 	{
 		id: "voice",
@@ -309,207 +282,65 @@ const SHOWCASE_CAPTIONS: readonly TranslationKey[] = [
 	"settings.onboardingShowcaseCaption4",
 ];
 
-function StepDemo({
-	step,
-	stepIndex,
-	companionPlacement,
-	sessionTabsEnabled,
-	demoProviders,
-	selectedEngine,
-	onSelectEngine,
-}: {
-	step: number;
-	stepIndex: number;
-	companionPlacement: "input" | "desktop";
-	sessionTabsEnabled: boolean;
-	demoProviders: DemoProviderRow[];
-	selectedEngine: OnboardingEngineId;
-	onSelectEngine(engine: OnboardingEngineId): void;
-}): ReactNode {
-	// Sidebar active row: steps 0-2 highlight their row, the rest use row 0.
-	const sideActive = [0, 1, 2].includes(step) ? step : 0;
-	const showAmbientCards = step !== 6;
-	const captionKey = SHOWCASE_CAPTIONS[stepIndex] ?? SHOWCASE_CAPTIONS[0];
-	const activeEngine = ONBOARDING_ENGINES.find(e => e.id === selectedEngine) ?? ONBOARDING_ENGINES[0];
-	return (
-		<div className="gui-obo-demo">
-			<div className="gui-obo-showcase-stage" data-showcase-step={stepIndex}>
-				{showAmbientCards && (
-					<div
-						className="pointer-events-none absolute inset-x-4 top-4 flex items-center justify-between gap-2"
-						aria-hidden="true"
-					>
-						<span className="gui-obo-showcase-index">
-							{String(stepIndex + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}
-						</span>
-						<span className="text-[11.5px] font-medium text-[var(--fg-muted)]">{t(captionKey)}</span>
-					</div>
-				)}
-				<div className="gui-obo-showcase-canvas relative flex items-center justify-center px-3 py-7">
-					<div className="gui-obo-morph-window">
-						<div className="gui-obo-window-bar">
-							<span className="gui-obo-window-light gui-obo-window-light--close" />
-							<span className="gui-obo-window-light gui-obo-window-light--min" />
-							<span className="gui-obo-window-light gui-obo-window-light--max" />
-							{stepIndex === 0 && (
-								<span className="gui-obo-window-posture">
-									<ShieldCheckIcon size={10} />
-									{t(activeEngine.postureKey)}
-								</span>
-							)}
-						</div>
-						<div className="gui-obo-morph-body">
-							<div className="gui-obo-morph-side">
-								{[0, 1, 2].map(i => (
-									<div
-										key={i}
-										className={`gui-obo-morph-side-item${sideActive === i ? " gui-obo-morph-side-item--active" : ""}`}
-									/>
-								))}
-							</div>
-							<div className="gui-obo-morph-content" key={`morph-${step}`}>
-								<DemoContent
-									step={step}
-									companionPlacement={companionPlacement}
-									sessionTabsEnabled={sessionTabsEnabled}
-									demoProviders={demoProviders}
-									selectedEngine={selectedEngine}
-									onSelectEngine={onSelectEngine}
-								/>
-							</div>
-						</div>
-					</div>
-
-					{showAmbientCards && stepIndex === 0 && (
-						<>
-							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
-								<span className="gui-obo-float-orb">π</span>
-								<span className="truncate">{t("settings.mobile.onboardingPromptDemo")}</span>
-								<span className="gui-obo-float-send">
-									<ArrowUpIcon size={12} strokeWidth={2.5} />
-								</span>
-							</div>
-							<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
-								<span className="gui-obo-float-ico">
-									<ZapIcon size={12} />
-								</span>
-								<span className="truncate">
-									{activeEngine.labelKey ? t(activeEngine.labelKey) : activeEngine.label}
-								</span>
-								<span className="font-mono text-[10.5px] text-[var(--fg-muted)]">
-									<span className="text-[var(--ok)]">{activeEngine.diffAdd}</span> {activeEngine.diffDel}
-								</span>
-							</div>
-						</>
-					)}
-
-					{showAmbientCards && stepIndex === 1 && (
-						<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
-							<span className="gui-obo-float-ico">
-								<LockIcon size={12} />
-							</span>
-							<span className="truncate">{t("settings.onboardingShowcaseVault")}</span>
-						</div>
-					)}
-
-					{showAmbientCards && stepIndex === 2 && (
-						<>
-							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
-								<span className="gui-obo-float-ico">
-									<GitBranchIcon size={12} />
-								</span>
-								<span className="truncate">{t("settings.onboardingStageSwarmLead")} · 3×</span>
-							</div>
-							<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
-								<span className="gui-obo-float-ico gui-obo-float-ico--ok">
-									<CheckIcon size={12} strokeWidth={2.5} />
-								</span>
-								<span className="truncate">{t("settings.mobile.onboardingPassedTitle")}</span>
-								<span className="gui-obo-float-badge">{t("settings.mobile.onboardingDoneBadge")}</span>
-							</div>
-						</>
-					)}
-
-					{showAmbientCards && stepIndex === 3 && (
-						<>
-							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
-								<span className="gui-obo-float-ico">
-									<RadioIcon size={12} />
-								</span>
-								<span className="truncate">{t("settings.onboardingShowcaseFullDuplex")}</span>
-							</div>
-							<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
-								<span className="gui-obo-float-ico">
-									<MicIcon size={12} />
-								</span>
-								<span className="truncate">{t("settings.onboardingShowcaseOnDevice")}</span>
-							</div>
-						</>
-					)}
-
-					{showAmbientCards && stepIndex === 4 && (
-						<>
-							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
-								<span className="gui-obo-float-orb">π</span>
-								<span className="truncate">{t("settings.mobile.onboardingNotifPassed")}</span>
-							</div>
-							<div
-								className="gui-obo-float-card gui-obo-float-card--br gui-obo-float-card--approval"
-								aria-hidden="true"
-							>
-								<div className="flex items-center gap-1.5">
-									<span className="gui-obo-float-ico">
-										<ShieldCheckIcon size={12} />
-									</span>
-									<span className="truncate">{t("settings.mobile.onboardingApprovalTitle")}</span>
-								</div>
-								<div className="grid grid-cols-2 gap-1.5">
-									<span className="gui-obo-float-pill gui-obo-float-pill--deny">
-										{t("settings.mobile.onboardingDeny")}
-									</span>
-									<span className="gui-obo-float-pill gui-obo-float-pill--allow">
-										{t("settings.mobile.onboardingAllow")}
-									</span>
-								</div>
-							</div>
-						</>
-					)}
-				</div>
-			</div>
-		</div>
-	);
-}
+const FALLBACK_DEMO_PROVIDERS: readonly DemoProviderRow[] = [
+	{ id: "anthropic", name: "Anthropic", kind: "configured" },
+	{ id: "openai", name: "OpenAI", kind: "login" },
+	{ id: "deepseek", name: "DeepSeek", kind: "import" },
+];
 
 type PreviewPet = CompanionArtDescriptor;
 
-/** One provider row as the demo pane draws it — the SAME merged list the
- *  setup step renders (configured first), so the preview can never drift
- *  from the real catalog again. */
+/** One provider row as the demo pane draws it — mirrors the real catalog
+ *  (configured first) when connected. */
 export interface DemoProviderRow {
 	id: string;
 	name: string;
 	kind: "configured" | "login" | "import";
 }
 
-function DemoContent({
-	step,
+function updateSpotlightVars(e: ReactPointerEvent<HTMLElement>): void {
+	const el = e.currentTarget;
+	const rect = el.getBoundingClientRect();
+	if (rect.width <= 0 || rect.height <= 0) return;
+	el.style.setProperty("--spot-x", `${Math.round(e.clientX - rect.left)}px`);
+	el.style.setProperty("--spot-y", `${Math.round(e.clientY - rect.top)}px`);
+}
+
+function resetSpotlightVars(e: ReactPointerEvent<HTMLElement>): void {
+	e.currentTarget.style.removeProperty("--spot-x");
+	e.currentTarget.style.removeProperty("--spot-y");
+}
+
+/**
+ * Right-pane focused real-UI slice stage: renders ONLY the focused, complete
+ * UI component slice for the active step (never a cramped miniature window),
+ * tracked by live pointer spotlight (`--spot-x`/`--spot-y` + shared
+ * `pointer-light-bus`).
+ */
+function StepDemo({
+	stepIndex,
+	showPersonalize,
 	companionPlacement,
 	sessionTabsEnabled,
 	demoProviders,
 	selectedEngine,
 	onSelectEngine,
+	voiceMode,
+	onFinish,
 }: {
-	step: number;
+	stepIndex: number;
+	showPersonalize: boolean;
 	companionPlacement: "input" | "desktop";
 	sessionTabsEnabled: boolean;
 	demoProviders: DemoProviderRow[];
 	selectedEngine: OnboardingEngineId;
 	onSelectEngine(engine: OnboardingEngineId): void;
+	voiceMode: VoiceShowcaseMode;
+	onFinish(): void;
 }): ReactNode {
-	// Hooks MUST run before every early return (React hook rules — the step
-	// branches below bail out early). The pet state is only rendered at
-	// step 6, but loading it unconditionally is cheap and keeps the hook
-	// count stable across step changes.
+	const stageRef = useRef<HTMLDivElement | null>(null);
+	usePointerLight(stageRef, { glowSize: 280, nearDistance: 160, restingOpacity: 0 });
+
 	const [pet, setPet] = useState<PreviewPet>(() => companionArtForId(companionArtId()));
 	const decor = useCompanionDecor();
 	useEffect(() => {
@@ -517,296 +348,325 @@ function DemoContent({
 		window.addEventListener(PET_CHANGED_EVENT, on);
 		return () => window.removeEventListener(PET_CHANGED_EVENT, on);
 	}, []);
-	if (step === 0) {
-		// Language — bilingual speech bubbles.
-		return (
-			<div className="gui-obo-morph-fill">
-				<div className="gui-obo-main-bar" />
-				<div className="gui-obo-lang-row">
-					<span className="gui-obo-lang-bubble">你好，MusePi</span>
-				</div>
-				<div className="gui-obo-lang-row gui-obo-lang-row--alt">
-					<span className="gui-obo-lang-bubble">Hello, MusePi</span>
-				</div>
-			</div>
-		);
-	}
-	if (step === 1) {
-		// Multi-engine agent workbench + live theme/accent stage.
-		const engine = ONBOARDING_ENGINES.find(e => e.id === selectedEngine) ?? ONBOARDING_ENGINES[0];
-		return (
-			<div className="gui-obo-morph-fill gui-obo-engine-stage">
-				<div className="gui-obo-engine-pills" role="group" aria-label={t("settings.onboardingEngineLabel")}>
-					{ONBOARDING_ENGINES.map(item => {
-						const active = item.id === engine.id;
-						const label = item.labelKey ? t(item.labelKey) : (item.label ?? item.id);
-						return (
-							<button
-								key={item.id}
-								type="button"
-								className={`gui-obo-engine-pill${active ? " gui-obo-engine-pill--active" : ""}`}
-								aria-pressed={active}
-								onClick={() => {
-									tapFeedback();
-									onSelectEngine(item.id);
-								}}
-							>
-								{label}
-							</button>
-						);
-					})}
-				</div>
-				<div className="gui-obo-tool-card flex flex-col gap-1.5" key={engine.id}>
-					<div className="flex items-center gap-1.5 font-mono text-[10px]">
-						<span className="gui-obo-tool-ico">
-							<TerminalIcon size={11} />
-						</span>
-						<span className="gui-obo-tool-name min-w-0 flex-1 truncate">{t(engine.toolKey)}</span>
-						<span className="gui-obo-tool-diff shrink-0">{engine.diffAdd}</span>
-					</div>
-					<div className="gui-obo-tool-lines flex flex-col gap-1" aria-hidden="true">
-						<span />
-						<span />
-					</div>
-				</div>
-				<div className="gui-obo-theme-accent" />
-			</div>
-		);
-	}
-	if (step === 2) {
-		// Split workbench + Session tabs + Swarm multi-agent topology.
-		return (
-			<div className="gui-obo-morph-fill gui-obo-split-stage">
-				{sessionTabsEnabled ? (
-					<div className="gui-obo-session-tabs" aria-hidden="true">
-						<span className="gui-obo-session-tab gui-obo-session-tab--active" />
-						<span className="gui-obo-session-tab" />
-						<span className="gui-obo-session-tab gui-obo-session-tab--short" />
-					</div>
-				) : (
-					<div className="gui-obo-main-bar" />
-				)}
-				<div className="gui-obo-split-panes grid min-h-0 flex-1 gap-1.5" aria-hidden="true">
-					<div className="gui-obo-split-pane flex flex-col gap-1">
-						<span className="gui-obo-mention-chip">
-							<AtSignIcon size={9} />
-							auth.ts
-						</span>
-						<span className="gui-obo-mini-line w-[92%]" />
-						<span className="gui-obo-mini-line w-[68%]" />
-					</div>
-					<div className="gui-obo-split-pane gui-obo-split-pane--dock flex flex-col gap-1">
-						<div className="gui-obo-dock-tabs flex gap-0.5">
-							<span className="gui-obo-dock-tab gui-obo-dock-tab--active">
-								{t("settings.onboardingStageDockDiff")}
-							</span>
-							<span className="gui-obo-dock-tab">{t("settings.onboardingStageDockFiles")}</span>
-							<span className="gui-obo-dock-tab">{t("settings.onboardingStageDockTerm")}</span>
-						</div>
-						<span className="gui-obo-mini-line gui-obo-mini-line--accent w-[82%]" />
-						<span className="gui-obo-mini-line w-[54%]" />
-					</div>
-				</div>
-				<div className="gui-obo-swarm-rail" aria-hidden="true">
-					<span className="gui-obo-swarm-node gui-obo-swarm-node--lead">
-						{t("settings.onboardingStageSwarmLead")}
-					</span>
-					<span className="gui-obo-swarm-link" />
-					<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmWorkerA")}</span>
-					<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmWorkerB")}</span>
-					<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmVerify")}</span>
-				</div>
-			</div>
-		);
-	}
-	if (step === 3) {
-		// Modern Launchpad preview: Voice Orb + workspace split + ready cues.
-		return (
-			<div className="gui-obo-morph-fill gui-obo-launchpad-stage" aria-hidden="true">
-				<div className="gui-obo-launchpad-bar">
-					<span className="gui-obo-orb gui-obo-orb--sm" data-orb-mode="full-duplex">
-						<span className="gui-obo-orb-core" />
-					</span>
-					<span className="gui-obo-mini-line gui-obo-mini-line--accent w-[54%]" />
-					<span className="gui-obo-dock-tab gui-obo-dock-tab--active">ACP</span>
-				</div>
-				<div className="gui-obo-split-panes grid min-h-0 flex-1 gap-1.5">
-					<div className="gui-obo-split-pane flex flex-col gap-1">
-						<div className="gui-obo-bubble gui-obo-bubble--user" />
-						<div className="gui-obo-bubble gui-obo-bubble--assistant" />
-					</div>
-					<div className="gui-obo-split-pane gui-obo-split-pane--dock flex flex-col gap-1">
-						<div className="gui-obo-dock-tabs flex gap-0.5">
-							<span className="gui-obo-dock-tab gui-obo-dock-tab--active">
-								{t("settings.rightPanelSectionArtifacts")}
-							</span>
-							<span className="gui-obo-dock-tab">{t("settings.rightPanelSectionSubagents")}</span>
-						</div>
-						<span className="gui-obo-mini-line w-[84%]" />
-						<span className="gui-obo-mini-line w-[62%]" />
-					</div>
-				</div>
-			</div>
-		);
-	}
-	if (step === 4) {
-		// Settings — toggle rows mock.
-		return (
-			<div className="gui-obo-morph-fill">
-				<div className="gui-obo-setting-row">
-					<div className="gui-obo-setting-label" />
-					<div className="gui-obo-toggle gui-obo-toggle--on" />
-				</div>
-				<div className="gui-obo-setting-row">
-					<div className="gui-obo-setting-label" />
-					<div className="gui-obo-toggle" />
-				</div>
-				<div className="gui-obo-setting-row gui-obo-setting-row--open">
-					<div className="gui-obo-setting-label" />
-					<div className="gui-obo-setting-expand" />
-				</div>
-			</div>
-		);
-	}
-	if (step === 5) {
-		// Provider — the FIRST THREE rows of the same merged list the step
-		// itself renders (configured first, brand mark + name + the same
-		// status/action word). The preview mirrors the real catalog instead
-		// of an invented one; until providers.list lands it shows the
-		// skeleton lines rather than claiming providers that may not exist.
-		const demoRows = demoProviders.slice(0, 3);
-		return (
-			<div className="gui-obo-morph-fill gui-obo-providers">
-				<div className="gui-obo-demo-search">
-					<Icon name="search" className="h-3 w-3" />
-					<span>{t("settings.searchProviders2")}</span>
-				</div>
-				{demoRows.length === 0 ? (
-					<div className="gui-obo-main-lines" />
-				) : (
-					demoRows.map(row => (
-						<div key={row.id} className="gui-obo-provider-row">
-							<span className="gui-obo-provider-logo" aria-hidden="true">
-								<ModelBrandIcon provider={row.id} modelId="" size={13} />
-							</span>
-							<span className="gui-obo-provider-name">{row.name}</span>
-							{row.kind === "configured" ? (
-								<span className="gui-obo-provider-status">
-									<Icon name="check" className="h-3 w-3" />
-									{t("settings.configured")}
-								</span>
-							) : row.kind === "login" ? (
-								<span className="gui-obo-demo-login">{t("settings.login")}</span>
-							) : (
-								<span className="gui-obo-demo-login">{t("general.importApiKey")}</span>
-							)}
-						</div>
-					))
-				)}
-			</div>
-		);
-	}
-	if (step === 7) {
-		// Voice Orb + Full-Duplex live conversation + Cross-device continuity trio.
-		return (
-			<div className="gui-obo-morph-fill gui-obo-companion-stage" aria-hidden="true">
-				<div className="gui-obo-voice-preview gui-obo-voice-preview--duplex">
-					<div className="gui-obo-orb" data-orb-mode="full-duplex">
-						<svg viewBox="0 0 64 64" className="gui-obo-orb-svg" focusable="false">
-							<circle cx="32" cy="32" r="28" className="gui-obo-orb-ring gui-obo-orb-ring--outer" />
-							<circle cx="32" cy="32" r="21" className="gui-obo-orb-ring gui-obo-orb-ring--inner" />
-						</svg>
-						<span className="gui-obo-orb-core" />
-					</div>
-					<div className="gui-obo-voice-preview-duplex-copy">
-						<div className="gui-obo-voice-preview-wave">
-							{Array.from({ length: 7 }, (_, index) => (
-								<i key={index} />
-							))}
-						</div>
-						<span className="gui-obo-voice-caption">{t("settings.onboardingVoiceDemoCaption")}</span>
-						<span className="gui-obo-voice-caption gui-obo-voice-caption--reply">
-							{t("settings.onboardingVoiceDemoReply")}
-						</span>
-					</div>
-				</div>
-				<div className="gui-obo-sync-trio">
-					<span className="gui-obo-sync-node">
-						<LaptopIcon size={12} />
-						<span>{t("settings.onboardingCompanionDesktop")}</span>
-					</span>
-					<span className="gui-obo-sync-beam" />
-					<span className="gui-obo-sync-node gui-obo-sync-node--active">
-						<SmartphoneIcon size={12} />
-						<span>{t("settings.onboardingCompanionPhone")}</span>
-					</span>
-					<span className="gui-obo-sync-beam" />
-					<span className="gui-obo-sync-node">
-						<TabletIcon size={12} />
-						<span>{t("settings.onboardingCompanionEdge")}</span>
-					</span>
-				</div>
-			</div>
-		);
-	}
-	// Step 6 — personalization: both display locations render the REAL
-	// selected pet and decoration. Desktop mode gets its own pet-and-bubble
-	// scene instead of leaving an empty composer where the pet used to be.
-	if (companionPlacement === "desktop") {
-		return (
-			<div className="gui-obo-morph-fill gui-obo-pers-desktop" role="img" aria-label={t("settings.petModeDesktop")}>
-				<div className="gui-obo-pers-desktop-bubble" aria-hidden="true">
-					<span className="gui-obo-pers-desktop-title">{t("settings.petBubbleKindCompleted")}</span>
-					<span className="gui-obo-pers-desktop-status">{t("settings.petBubblesCount", { count: 1 })}</span>
-				</div>
-				<div className="gui-obo-pers-desktop-pet" aria-hidden="true">
-					<CompanionArt
-						mood="rest"
-						art={pet}
-						size={48}
-						scale={0.56}
-						frozen
-						gloss={decor.gloss}
-						accessory={decor.accessory}
-						body={decor.body}
-						bead={decor.bead}
-						beadSize={decor.beadSize}
-					/>
-				</div>
-			</div>
-		);
-	}
+
+	const captionKey = SHOWCASE_CAPTIONS[stepIndex] ?? SHOWCASE_CAPTIONS[0];
+	const activeEngine = ONBOARDING_ENGINES.find(e => e.id === selectedEngine) ?? ONBOARDING_ENGINES[0];
+	const engineOptions: SegmentedOption<OnboardingEngineId>[] = ONBOARDING_ENGINES.map(item => ({
+		value: item.id,
+		label: item.labelKey ? t(item.labelKey) : (item.label ?? item.id),
+	}));
+
+	const providerRows = (demoProviders.length > 0 ? demoProviders : FALLBACK_DEMO_PROVIDERS).slice(0, 3);
+	const orbPhase = voiceOrbPhaseForMode(voiceMode);
+
 	return (
-		<div className="gui-obo-morph-fill gui-obo-morph-fill--chat">
-			<div className="gui-obo-pers-row gui-obo-pers-row--user">
-				<div className="gui-obo-bubble gui-obo-bubble--user" />
-			</div>
-			<div className="gui-obo-pers-row">
-				<AgentAvatar size={20} />
-				<div className="gui-obo-bubble gui-obo-bubble--assistant" />
-			</div>
-			<div className="gui-obo-pers-row">
-				<AgentAvatar size={20} />
-				<div className="gui-obo-pers-typing">
-					<span />
-					<span />
-					<span />
+		<div className="gui-obo-demo">
+			<div
+				ref={stageRef}
+				className="gui-obo-showcase-stage gui-obo-stage-frame gui-edge-glow"
+				data-showcase-step={stepIndex}
+				onPointerMove={updateSpotlightVars}
+				onPointerLeave={resetSpotlightVars}
+			>
+				<div className="gui-obo-stage-head">
+					<span className="gui-obo-showcase-index">
+						{String(stepIndex + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}
+					</span>
+					<span className="gui-obo-stage-caption">{t(captionKey)}</span>
 				</div>
-			</div>
-			<div className="gui-obo-pers-composer">
-				<div className="gui-obo-pers-input" />
-				<div className="gui-obo-pers-pet" aria-hidden="true">
-					<CompanionArt
-						mood="rest"
-						art={pet}
-						size={16}
-						frozen
-						gloss={decor.gloss}
-						accessory={decor.accessory}
-						body={decor.body}
-						bead={decor.bead}
-						beadSize={decor.beadSize}
-					/>
+
+				<div className="gui-obo-slice-viewport" key={`slice-${showPersonalize ? "pet" : stepIndex}`}>
+					{/* Step 0: Focused engine-switcher pill + live compact message bubble slice */}
+					{stepIndex === 0 && (
+						<div className="gui-obo-slice-stack" data-slice="appearance-engines">
+							<SpotlightCard className="gui-obo-slice-card" glowSize={220} restingOpacity={0}>
+								<div className="gui-obo-slice-row-head">
+									<span className="gui-obo-slice-tag">
+										<CpuIcon size={12} />
+										<span>{t("settings.onboardingEngineLabel")}</span>
+									</span>
+									<span className="gui-obo-window-posture">
+										<ShieldCheckIcon size={11} />
+										{t(activeEngine.postureKey)}
+									</span>
+								</div>
+								<Segmented<OnboardingEngineId>
+									className="gui-seg--compact gui-obo-engine-seg"
+									ariaLabel={t("settings.onboardingEngineLabel")}
+									value={selectedEngine}
+									options={engineOptions}
+									onChange={next => {
+										tapFeedback();
+										onSelectEngine(next);
+									}}
+								/>
+							</SpotlightCard>
+
+							<SpotlightCard className="gui-obo-slice-card gui-obo-chat-slice" glowSize={240} restingOpacity={0}>
+								<div className="gui-obo-chat-user-bubble">{t("settings.onboardingSlicePrompt")}</div>
+								<div className="gui-obo-chat-assistant-row">
+									<AgentAvatar size={24} />
+									<div className="gui-obo-chat-assistant-body">
+										<div className="gui-obo-tool-card" key={activeEngine.id}>
+											<span className="gui-obo-tool-ico">
+												<TerminalIcon size={12} />
+											</span>
+											<span className="gui-obo-tool-name">{t(activeEngine.toolKey)}</span>
+											<span className="gui-obo-tool-diff">
+												{activeEngine.diffAdd} <em className="gui-obo-tool-del">{activeEngine.diffDel}</em>
+											</span>
+										</div>
+										<p className="gui-obo-chat-reply">{t("settings.onboardingSliceReply")}</p>
+									</div>
+								</div>
+							</SpotlightCard>
+						</div>
+					)}
+
+					{/* Step 1: Focused provider credential card + vault lock badge slice */}
+					{stepIndex === 1 && (
+						<div className="gui-obo-slice-stack" data-slice="providers-vault">
+							<SpotlightCard className="gui-obo-slice-card" glowSize={240} restingOpacity={0}>
+								<div className="gui-obo-slice-row-head">
+									<span className="gui-obo-slice-tag">
+										<Icon name="key" className="h-3.5 w-3.5" />
+										<span>{t("settings.onboardingBuiltin")}</span>
+									</span>
+									<span className="gui-obo-slice-meta">{providerRows.length}</span>
+								</div>
+								<div className="gui-obo-provider-slice-list">
+									{providerRows.map(row => (
+										<div key={row.id} className="gui-obo-provider-slice-row">
+											<span className="gui-obo-provider-logo" aria-hidden="true">
+												<ModelBrandIcon provider={row.id} modelId="" size={16} />
+											</span>
+											<span className="gui-obo-provider-name">{row.name}</span>
+											{row.kind === "configured" ? (
+												<span className="gui-obo-provider-status">
+													<CheckIcon size={12} />
+													{t("settings.configured")}
+												</span>
+											) : (
+												<span className="gui-obo-demo-login">
+													{row.kind === "login" ? t("settings.login") : t("general.importApiKey")}
+												</span>
+											)}
+										</div>
+									))}
+								</div>
+								<p className="gui-obo-slice-hint">{t("settings.onboardingSliceProviderHint")}</p>
+							</SpotlightCard>
+
+							<SpotlightCard
+								className="gui-obo-slice-card gui-obo-vault-slice"
+								glowSize={200}
+								restingOpacity={0}
+							>
+								<span className="gui-obo-vault-icon" aria-hidden="true">
+									<LockIcon size={15} />
+								</span>
+								<div className="min-w-0 flex-1">
+									<div className="gui-obo-vault-title">{t("settings.onboardingShowcaseVault")}</div>
+									<div className="gui-obo-vault-desc">{t("settings.onboardingSliceVaultDesc")}</div>
+								</div>
+								<span className="gui-obo-vault-badge">
+									<ShieldCheckIcon size={12} />
+								</span>
+							</SpotlightCard>
+						</div>
+					)}
+
+					{/* Step 2: Focused compact split header + Swarm status card slice */}
+					{stepIndex === 2 && (
+						<div className="gui-obo-slice-stack" data-slice="workbench-swarm">
+							<SpotlightCard className="gui-obo-slice-card" glowSize={230} restingOpacity={0}>
+								<div className="gui-obo-split-header-slice">
+									{sessionTabsEnabled ? (
+										<div className="gui-obo-session-tabs gui-obo-session-tabs--live">
+											<span className="gui-obo-session-tab gui-obo-session-tab--active">auth-refactor</span>
+											<span className="gui-obo-session-tab">ui-review</span>
+										</div>
+									) : (
+										<span className="gui-obo-slice-tag">
+											<LayoutGridIcon size={12} />
+											<span>{t("settings.onboardingWorkbenchTitle")}</span>
+										</span>
+									)}
+									<div className="gui-obo-dock-tabs">
+										<span className="gui-obo-dock-tab gui-obo-dock-tab--active">
+											{t("settings.onboardingStageDockDiff")}
+										</span>
+										<span className="gui-obo-dock-tab">{t("settings.onboardingStageDockFiles")}</span>
+										<span className="gui-obo-dock-tab">{t("settings.onboardingStageDockTerm")}</span>
+									</div>
+								</div>
+								<div className="gui-obo-split-mention-bar">
+									<span className="gui-obo-mention-chip">
+										<AtSignIcon size={10} />
+										auth.ts
+									</span>
+									<span className="gui-obo-slice-meta">{t("settings.onboardingWorkbenchSplit")}</span>
+								</div>
+							</SpotlightCard>
+
+							<SpotlightCard
+								className="gui-obo-slice-card gui-obo-swarm-slice"
+								glowSize={240}
+								restingOpacity={0}
+							>
+								<div className="gui-obo-slice-row-head">
+									<span className="gui-obo-slice-tag">
+										<GitBranchIcon size={12} />
+										<span>{t("settings.onboardingStageSwarmLead")}</span>
+									</span>
+									<span className="gui-obo-swarm-status">
+										<i aria-hidden="true" />
+										{t("settings.onboardingSliceSwarmActive")}
+									</span>
+								</div>
+								<div className="gui-obo-swarm-rail">
+									<span className="gui-obo-swarm-node gui-obo-swarm-node--lead">
+										{t("settings.onboardingStageSwarmLead")}
+									</span>
+									<span className="gui-obo-swarm-link" />
+									<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmWorkerA")}</span>
+									<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmWorkerB")}</span>
+									<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmVerify")}</span>
+								</div>
+							</SpotlightCard>
+						</div>
+					)}
+
+					{/* Step 3: Real Voice Orb + clean full-duplex live waveform slice */}
+					{stepIndex === 3 && (
+						<div className="gui-obo-slice-stack" data-slice="voice-orb">
+							<SpotlightCard
+								className="gui-obo-slice-card gui-obo-voice-slice"
+								glowSize={260}
+								restingOpacity={0}
+							>
+								<div className="gui-obo-voice-slice-orb">
+									<VoiceOrb phase={orbPhase} size={78} />
+								</div>
+								<div className="gui-obo-voice-preview-wave gui-obo-voice-slice-wave" aria-hidden="true">
+									{Array.from({ length: 7 }, (_, index) => (
+										<i key={index} />
+									))}
+								</div>
+								<div className="gui-obo-voice-slice-transcript">
+									<span className="gui-obo-voice-caption">{t("settings.onboardingVoiceDemoCaption")}</span>
+									<span className="gui-obo-voice-caption gui-obo-voice-caption--reply">
+										{t("settings.onboardingVoiceDemoReply")}
+									</span>
+								</div>
+								<div className="gui-obo-voice-slice-pills">
+									<span className="gui-obo-slice-pill">
+										<RadioIcon size={11} />
+										{t("settings.onboardingShowcaseFullDuplex")}
+									</span>
+									<span className="gui-obo-slice-pill">
+										<MicIcon size={11} />
+										{t("settings.onboardingShowcaseOnDevice")}
+									</span>
+								</div>
+							</SpotlightCard>
+						</div>
+					)}
+
+					{/* Step 4: Live Personalize pet slice OR focused pointer-spotlight launchpad action cards */}
+					{stepIndex === 4 &&
+						(showPersonalize ? (
+							<SpotlightCard className="gui-obo-slice-card gui-obo-pet-slice" glowSize={240} restingOpacity={0}>
+								{companionPlacement === "desktop" ? (
+									<div className="gui-obo-pers-desktop" role="img" aria-label={t("settings.petModeDesktop")}>
+										<div className="gui-obo-pers-desktop-bubble" aria-hidden="true">
+											<span className="gui-obo-pers-desktop-title">
+												{t("settings.petBubbleKindCompleted")}
+											</span>
+											<span className="gui-obo-pers-desktop-status">
+												{t("settings.petBubblesCount", { count: 1 })}
+											</span>
+										</div>
+										<div className="gui-obo-pers-desktop-pet" aria-hidden="true">
+											<CompanionArt
+												mood="rest"
+												art={pet}
+												size={52}
+												scale={0.6}
+												frozen
+												gloss={decor.gloss}
+												accessory={decor.accessory}
+												body={decor.body}
+												bead={decor.bead}
+												beadSize={decor.beadSize}
+											/>
+										</div>
+									</div>
+								) : (
+									<div className="gui-obo-pet-inline-preview">
+										<div className="gui-obo-chat-assistant-row">
+											<AgentAvatar size={22} />
+											<div className="gui-obo-chat-reply">{t("settings.onboardingSliceReply")}</div>
+										</div>
+										<div className="gui-obo-pet-composer-bar">
+											<span className="gui-obo-slice-meta">{t("settings.onboardingLaunchActionChat")}</span>
+											<CompanionArt
+												mood="rest"
+												art={pet}
+												size={22}
+												frozen
+												gloss={decor.gloss}
+												accessory={decor.accessory}
+												body={decor.body}
+												bead={decor.bead}
+												beadSize={decor.beadSize}
+											/>
+										</div>
+									</div>
+								)}
+							</SpotlightCard>
+						) : (
+							<div className="gui-obo-slice-stack" data-slice="ready-launchpad">
+								<div className="gui-obo-launchpad-stage-grid">
+									{ONBOARDING_PILLARS.slice(0, 4).map(pillar => {
+										const PillarIcon = pillar.icon;
+										return (
+											<SpotlightCard
+												key={pillar.id}
+												className="gui-obo-slice-card gui-obo-stage-action-card"
+												data-stage-action={pillar.id}
+												glowSize={180}
+												restingOpacity={0}
+											>
+												<span className="gui-obo-pillar-ico" aria-hidden="true">
+													<PillarIcon size={14} />
+												</span>
+												<div className="gui-obo-stage-action-title">{t(pillar.titleKey)}</div>
+												<div className="gui-obo-stage-action-desc">{t(pillar.descKey)}</div>
+											</SpotlightCard>
+										);
+									})}
+								</div>
+								<SpotlightCard
+									className="gui-obo-slice-card gui-obo-ready-cta-slice"
+									glowSize={200}
+									restingOpacity={0}
+								>
+									<span className="gui-obo-ready-cta-copy">{t("settings.onboardingSliceLaunchReady")}</span>
+									<Button
+										variant="primary"
+										size="sm"
+										trailingIcon="arrow-right"
+										onClick={() => {
+											tapFeedback();
+											onFinish();
+										}}
+									>
+										{t("settings.onboardingLaunchActionChat")}
+									</Button>
+								</SpotlightCard>
+							</div>
+						))}
 				</div>
 			</div>
 		</div>
@@ -816,8 +676,7 @@ function DemoContent({
 /**
  * Memory setup for the done step: one choice between the recommended on-device
  * pipeline and no memory, and an optional idle pass that stays off until the
- * person opts in. Missing preferences are written only when the user changes
- * them, so a skipped branch leaves the profile's memory settings untouched.
+ * person opts in.
  */
 export function MemorySetup({
 	rpc,
@@ -839,7 +698,7 @@ export function MemorySetup({
 	const enabled = memoryBackend !== "off";
 	return (
 		<div className="flex flex-col gap-2">
-			<div className="gui-obo-preference">
+			<SpotlightCard className="gui-obo-preference" glowSize={190} restingOpacity={0}>
 				<div className="gui-obo-preference-copy">
 					<div className="gui-obo-preference-label">
 						<span>{t("settings.onboardingMemoryBackend")}</span>
@@ -852,16 +711,14 @@ export function MemorySetup({
 					ariaLabel={t("settings.onboardingMemoryBackend")}
 					onChange={next => {
 						tapFeedback();
-						// Turning memory on selects the recommended backend; off keeps
-						// the stored choice so toggling back restores it.
 						const backend = next ? "local" : "off";
 						onMemoryBackend(backend);
 						write("memory.backend", backend);
 					}}
 				/>
-			</div>
-			{enabled && (
-				<div className="gui-obo-preference">
+			</SpotlightCard>
+			<Reveal open={enabled}>
+				<SpotlightCard className="gui-obo-preference" glowSize={190} restingOpacity={0}>
 					<div className="gui-obo-preference-copy">
 						<div className="gui-obo-preference-label">
 							<span>{t("settings.onboardingMemoryIdle")}</span>
@@ -877,84 +734,63 @@ export function MemorySetup({
 							write("memory.idleEnqueueEnabled", next);
 						}}
 					/>
-				</div>
-			)}
+				</SpotlightCard>
+			</Reveal>
 		</div>
 	);
 }
 
 function SessionTabsSetup({ enabled, onChange }: { enabled: boolean; onChange(enabled: boolean): void }): ReactNode {
 	return (
-		<>
-			<div className="gui-obo-preference">
-				<div className="gui-obo-preference-copy">
-					<div className="gui-obo-preference-label">
-						<span>{t("settings.sessionTabs")}</span>
-						<span className="gui-obo-recommended">{t("settings.onboardingRecommended")}</span>
-					</div>
-					<div className="gui-obo-preference-description">{t("settings.onboardingSessionTabsDescription")}</div>
+		<SpotlightCard className="gui-obo-preference" glowSize={200} restingOpacity={0}>
+			<div className="gui-obo-preference-copy">
+				<div className="gui-obo-preference-label">
+					<span>{t("settings.sessionTabs")}</span>
+					<span className="gui-obo-recommended">{t("settings.onboardingRecommended")}</span>
 				</div>
-				<Switch
-					checked={enabled}
-					ariaLabel={t("settings.sessionTabs")}
-					onChange={next => {
-						tapFeedback();
-						onChange(next);
-					}}
-				/>
+				<div className="gui-obo-preference-description">{t("settings.onboardingSessionTabsDescription")}</div>
 			</div>
-			{/* No feature bullet rail here (#W341): the workbench-shaped promo
-			    list misdescribed what the switch does in Bot mode, so this
-			    row now carries only the label, one honest sentence, and the
-			    switch. */}
-		</>
+			<Switch
+				checked={enabled}
+				ariaLabel={t("settings.sessionTabs")}
+				onChange={next => {
+					tapFeedback();
+					onChange(next);
+				}}
+			/>
+		</SpotlightCard>
 	);
 }
 
-/** Step 4 — provider setup: builtin OAuth/API-key rows + custom
+/** Step 1 — provider setup: builtin OAuth/API-key rows + custom
  *  OpenAI-compatible form with a live connection test. */
 function ProviderSetup({
 	rpc,
 	onDemoRows,
 }: {
 	rpc: RpcClient | null;
-	/** Publishes the merged row list (id+kind) so the demo pane mirrors the
-	 *  real catalog — the preview used to invent OpenAI/Claude/DeepSeek rows
-	 *  that had nothing to do with what the daemon actually offers. */
 	onDemoRows?(rows: DemoProviderRow[]): void;
 }): ReactNode {
 	const [tab, setTab] = useState<"builtin" | "custom">("builtin");
 	const [builtins, setBuiltins] = useState<BuiltinProviderInfo[] | null>(null);
 	const [apiProviders, setApiProviders] = useState<ApiProviderInfo[]>([]);
-	// Custom form: the same CustomProviderForm the settings dialog renders, so
-	// the guide and the settings page cannot drift apart again.
 	const [customDraft] = useState(() => emptyCustomProviderDraft());
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [added, setAdded] = useState<{ name: string } | null>(null);
-	// Connection test.
 	const [testing, setTesting] = useState(false);
 	const [testOk, setTestOk] = useState(false);
-	// Login state machine is the shared useProviderLogin (below, after
-	// loadProviders): this surface previously carried its own copy that
-	// drifted — it dropped url/instructions on progress events and never
-	// learned the device-code field.
 	const [promptValue, setPromptValue] = useState("");
 	const [copied, setCopied] = useState(false);
-	// API-key import inline editor.
 	const [importTarget, setImportTarget] = useState<ApiProviderInfo | null>(null);
 	const [importValue, setImportValue] = useState("");
 	const [importBusy, setImportBusy] = useState(false);
-	// Multi-account credential menus (settings provider-card parity): per-
-	// provider account list + single-open dropdown + portal-rendered anchors.
 	const [credsByProvider, setCredsByProvider] = useState<Record<string, CredentialInfo[]>>({});
 	const [credsMenu, setCredsMenu] = useState<string | null>(null);
-	// Builtin provider list search (declared with the other hooks — before
-	// the renderCredsMenu closure, so useHookAtTopLevel stays satisfied).
 	const [providerQuery, setProviderQuery] = useState("");
 	const credsAnchors = useRef(new Map<string, HTMLElement>());
 	const { prompt } = usePrompt();
-	// Close the credential menus on outside click / Escape (settings parity).
+
 	useEffect(() => {
 		if (!credsMenu) return;
 		const onDown = (e: MouseEvent | KeyboardEvent): void => {
@@ -988,8 +824,6 @@ function ProviderSetup({
 			}
 			setBuiltins(oauth);
 			setApiProviders(api);
-			// Multi-account menus: fetch per-provider credentials for
-			// everything logged-in / configured.
 			const ids = [...oauth.filter(p => p.loggedIn).map(p => p.id), ...api.filter(p => p.configured).map(p => p.id)];
 			const entries = await Promise.all(
 				ids.map(async id => {
@@ -997,7 +831,6 @@ function ProviderSetup({
 						const creds = await rpc.request<CredentialInfo[]>("providers.credentials", { providerId: id });
 						return [id, creds ?? []] as [string, CredentialInfo[]];
 					} catch (err) {
-						// An empty list here reads as "no accounts"; keep the reason.
 						console.warn("[gui] providers.credentials failed", id, err);
 						return [id, []] as [string, CredentialInfo[]];
 					}
@@ -1006,13 +839,8 @@ function ProviderSetup({
 			const next: Record<string, CredentialInfo[]> = {};
 			for (const [id, list] of entries) next[id] = list;
 			setCredsByProvider(next);
-			// Provider state changed (login/logout/import/add) — notify the
-			// welcome recovery card (and any other readiness listener) so it
-			// re-evaluates setup.status without waiting for a window refocus.
 			window.dispatchEvent(new Event("musepi-gui-providers-changed"));
 		} catch (err) {
-			// The list is empty either way — name the failure so a broken
-			// providers.list is not read as "no providers configured".
 			console.error("[gui] providers.list failed", err);
 			setBuiltins([]);
 		}
@@ -1022,8 +850,6 @@ function ProviderSetup({
 		void loadProviders();
 	}, [loadProviders]);
 
-	// Shared login state machine (settings parity): auth/prompt/progress
-	// envelopes merge append-only, device code included.
 	const {
 		loginState,
 		pendingLogins: loginPending,
@@ -1047,8 +873,6 @@ function ProviderSetup({
 		setPromptValue("");
 	};
 
-	// Remove exactly one stored credential (providers.logout with
-	// credentialId) — the provider stays logged in until the last one goes.
 	const logoutCredential = async (providerId: string, credentialId: number): Promise<void> => {
 		if (!rpc) return;
 		setCredsMenu(null);
@@ -1056,13 +880,10 @@ function ProviderSetup({
 			await logoutProvider(rpc, { providerId, credentialId });
 			await loadProviders();
 		} catch (err) {
-			// The row stays; report the reason instead of pretending it went. A
-			// logout is not a login flow, so it must not raise the auth dialog.
 			reportRequestFailure(t("settings.logout"), err);
 		}
 	};
 
-	// Remove every stored credential for the provider.
 	const logoutAll = async (providerId: string): Promise<void> => {
 		if (!rpc) return;
 		setCredsMenu(null);
@@ -1074,7 +895,6 @@ function ProviderSetup({
 		}
 	};
 
-	// Credential note editing (multi-account labeling, settings parity).
 	const editCredentialNote = async (
 		providerId: string,
 		credentialId: number,
@@ -1082,12 +902,11 @@ function ProviderSetup({
 	): Promise<void> => {
 		if (!rpc) return;
 		const note = await prompt({ title: t("general.credentialNote"), defaultValue: current ?? "" });
-		if (note === null) return; // cancelled
+		if (note === null) return;
 		try {
 			await rpc.request("providers.setCredentialNote", { providerId, credentialId, note });
 			await loadProviders();
 		} catch (err) {
-			// The note did not persist; report instead of leaving the old one shown.
 			reportRequestFailure(t("general.credentialNote"), err);
 		}
 	};
@@ -1164,15 +983,12 @@ function ProviderSetup({
 	const importable = apiProviders.filter(p => !p.configured);
 	const configuredApi = apiProviders.filter(p => p.configured);
 
-	// Multi-account logout menu (settings provider-card parity): account
-	// list with per-credential note/remove, add-another-credential, logout
-	// all. `onAddAnother` differs per provider kind (OAuth → login flow,
-	// API-key → inline import editor).
 	const renderCredsMenu = (id: string, onAddAnother: () => void): ReactNode => (
 		<div className="relative shrink-0">
-			<button
-				type="button"
-				className="gui-btn gui-btn-stop"
+			<Button
+				variant="danger"
+				size="xs"
+				trailingIcon="arrow-down-s"
 				ref={el => {
 					if (el) credsAnchors.current.set(id, el);
 					else credsAnchors.current.delete(id);
@@ -1181,8 +997,7 @@ function ProviderSetup({
 				onClick={() => setCredsMenu(menu => (menu === id ? null : id))}
 			>
 				{t("settings.logout")}
-				<Icon name="arrow-down-s" className="h-3 w-3 opacity-60" />
-			</button>
+			</Button>
 			<MenuPopup
 				open={credsMenu === id}
 				className="gui-creds-menu"
@@ -1200,24 +1015,22 @@ function ProviderSetup({
 							<div className="truncate text-[13px] text-[var(--color-text)]">{c.accountLabel}</div>
 							{c.note && <div className="truncate text-[12px] text-[var(--color-text-faint)]">{c.note}</div>}
 						</div>
-						<button
-							type="button"
-							className="gui-btn gui-btn--icon"
+						<Button
+							variant="ghost"
+							size="icon"
+							leadingIcon="pencil"
 							title={t("general.editCredentialNote")}
 							aria-label={t("general.editCredentialNote")}
 							onClick={() => void editCredentialNote(id, c.id, c.note ?? null)}
-						>
-							<Icon name="pencil" className="h-3 w-3" />
-						</button>
-						<button
-							type="button"
-							className="gui-btn gui-btn--icon"
+						/>
+						<Button
+							variant="ghost"
+							size="icon"
+							leadingIcon="delete-bin"
 							title={t("general.removeCredential")}
 							aria-label={t("general.removeCredential")}
 							onClick={() => void logoutCredential(id, c.id)}
-						>
-							<Icon name="delete-bin" className="h-3 w-3" />
-						</button>
+						/>
 					</div>
 				))}
 				<div className="gui-creds-menu-sep" />
@@ -1239,17 +1052,8 @@ function ProviderSetup({
 		</div>
 	);
 
-	// Builtin list: all providers (no cap), logged-in first, local search.
-	// API-key-import rows join the SAME list (one scroll, one filter, one row
-	// shape) — they used to sit in a separate "API 密钥导入" group under the
-	// subscription rows, which read as two disconnected features.
 	const q = providerQuery.trim().toLowerCase();
 	const matchQ = (name: string): boolean => !q || name.toLowerCase().includes(q);
-	// One merged row list: OAuth logins + key imports + already-configured
-	// key providers, deduped by id (a provider that supports both login and
-	// import shows ONE row whose action prefers login). `managed` marks rows
-	// whose credential menu adds another key (API-configured rows) vs another
-	// login (OAuth rows) — the menu's onAddAnother differs by source.
 	type OboRow = {
 		id: string;
 		name: string;
@@ -1273,7 +1077,7 @@ function ProviderSetup({
 			});
 		}
 		for (const p of importable) {
-			if (map.has(p.id)) continue; // login flow exists — import reachable via it
+			if (map.has(p.id)) continue;
 			map.set(p.id, {
 				id: p.id,
 				name: p.name,
@@ -1304,10 +1108,6 @@ function ProviderSetup({
 			);
 	})();
 
-	// Mirror the merged rows into the demo pane (unfiltered: the preview
-	// shows the catalog as configured-first, not the search narrowing).
-	// Keyed by a serialized signature so re-renders with identical rows do
-	// not re-notify the parent.
 	const demoRowsRef = useRef("");
 	useEffect(() => {
 		if (!onDemoRows) return;
@@ -1331,10 +1131,6 @@ function ProviderSetup({
 
 	return (
 		<div className="gui-obo-provider-form">
-			{/* The shared sliding segmented control, not a hand-rolled pair of
-			 * buttons: the thumb tracks the pointer before the click, arrow keys
-			 * and Home/End move it, and it is the same control every binary
-			 * setting in the app uses. */}
 			<Segmented
 				ariaLabel={t("settings.onboardingProviderTabs")}
 				value={tab}
@@ -1375,18 +1171,24 @@ function ProviderSetup({
 										{renderCredsMenu(p.id, p.addAnother)}
 									</div>
 								) : p.kind === "login" ? (
-									<button
-										type="button"
-										className="gui-btn gui-obo-provider-login"
+									<Button
+										variant="secondary"
+										size="xs"
+										className="gui-obo-provider-login"
 										disabled={loginPending.includes(p.id)}
 										onClick={() => void login(p.id)}
 									>
 										{t("settings.login")}
-									</button>
+									</Button>
 								) : (
-									<button type="button" className="gui-btn gui-obo-provider-login" onClick={p.addAnother}>
+									<Button
+										variant="secondary"
+										size="xs"
+										className="gui-obo-provider-login"
+										onClick={p.addAnother}
+									>
 										{t("general.importApiKey")}
-									</button>
+									</Button>
 								)}
 							</div>
 						))}
@@ -1410,17 +1212,17 @@ function ProviderSetup({
 								autoFocus
 							/>
 							<div className="flex gap-2">
-								<button
-									type="button"
-									className="gui-btn gui-btn-approve"
+								<Button
+									variant="primary"
+									size="sm"
 									disabled={importBusy || !importValue.trim()}
 									onClick={() => void importKey()}
 								>
 									{importBusy ? `${t("settings.saving")}…` : t("general.importApiKey")}
-								</button>
-								<button type="button" className="gui-btn gui-btn-ghost" onClick={() => setImportTarget(null)}>
+								</Button>
+								<Button variant="ghost" size="sm" onClick={() => setImportTarget(null)}>
 									{t("settings.cancel")}
-								</button>
+								</Button>
 							</div>
 						</div>
 					)}
@@ -1436,14 +1238,15 @@ function ProviderSetup({
 					onSubmit={submit}
 					renderActions={draft => (
 						<>
-							<button
-								type="button"
-								className="gui-btn gui-obo-test"
+							<Button
+								variant="secondary"
+								size="sm"
+								className="gui-obo-test"
 								disabled={testing || busy}
 								onClick={() => void testConnection(draft)}
 							>
 								{testing ? `${t("settings.testing")}…` : t("settings.testConnection")}
-							</button>
+							</Button>
 							{testOk && (
 								<span className="gui-obo-test-ok">
 									<Icon name="check" className="h-3.5 w-3.5" />
@@ -1455,9 +1258,6 @@ function ProviderSetup({
 				/>
 			)}
 
-			{/* Conditional block → Reveal: the inline login panel grows and
-			 * collapses the card instead of jumping, and its inputs keep their
-			 * state while it is closed. */}
 			<Reveal open={Boolean(loginState)}>
 				{loginState && (
 					<div className="gui-obo-login" role="dialog">
@@ -1467,8 +1267,9 @@ function ProviderSetup({
 								<a href={loginState.url} target="_blank" rel="noreferrer" className="gui-obo-login-url">
 									{loginState.url}
 								</a>
-								<button
-									type="button"
+								<Button
+									variant="ghost"
+									size="xs"
 									className="gui-obo-login-copy"
 									onClick={() => {
 										void navigator.clipboard.writeText(loginState.url ?? "").catch(() => {});
@@ -1477,7 +1278,7 @@ function ProviderSetup({
 									}}
 								>
 									{copied ? t("settings.linkCopied") : t("settings.copyLink")}
-								</button>
+								</Button>
 							</div>
 						)}
 						{loginState.userCode && (
@@ -1506,34 +1307,34 @@ function ProviderSetup({
 									autoFocus
 								/>
 								<div className="flex gap-2">
-									<button
-										type="button"
-										className="gui-btn gui-btn-approve"
+									<Button
+										variant="primary"
+										size="sm"
 										disabled={!promptValue.trim()}
 										onClick={() => void submitLoginInput()}
 									>
 										{t("settings.confirmLogin")}
-									</button>
-									<button type="button" className="gui-btn gui-btn-ghost" onClick={() => void cancelLogin()}>
+									</Button>
+									<Button variant="ghost" size="sm" onClick={() => void cancelLogin()}>
 										{t("settings.cancel")}
-									</button>
+									</Button>
 								</div>
 							</>
 						) : (
 							<div className="flex gap-2">
-								<button
-									type="button"
-									className="gui-btn gui-btn-approve"
+								<Button
+									variant="primary"
+									size="sm"
 									onClick={() => {
 										dismissLogin();
 										void loadProviders();
 									}}
 								>
 									{t("settings.authorizationDone")}
-								</button>
-								<button type="button" className="gui-btn gui-btn-ghost" onClick={() => void cancelLogin()}>
+								</Button>
+								<Button variant="ghost" size="sm" onClick={() => void cancelLogin()}>
 									{t("settings.cancel")}
-								</button>
+								</Button>
 							</div>
 						)}
 					</div>
@@ -1543,7 +1344,7 @@ function ProviderSetup({
 	);
 }
 
-/** Step 1 — language (first page: welcome + language). */
+/** Step 0 — language picker (real Segmented). */
 function LanguageSetup(): ReactNode {
 	const [locale, setLocaleState] = useState<string | null>(null);
 
@@ -1583,29 +1384,11 @@ function LanguageSetup(): ReactNode {
 	);
 }
 
-/** Language is a binary choice, so it is the shared segmented control too. */
 const LANGUAGE_SEGMENTS: SegmentedOption<"zh-CN" | "en-US">[] = [
 	{ value: "zh-CN", label: "中文" },
 	{ value: "en-US", label: "English" },
 ];
 
-/** Follow-system / light / dark with the same icons the settings page uses —
- * the theme-flip overlay morphs between these glyphs. */
-const TYPE_THEME_SEGMENTS: SegmentedOption<ThemePreference>[] = [
-	{ value: "system", label: t("settings.followSystem"), icon: MonitorIcon },
-	{ value: "light", label: t("settings.light"), icon: SunIcon },
-	{ value: "dark", label: t("settings.dark"), icon: MoonIcon },
-];
-
-/** One palette for both schemes vs one per scheme (settings parity). */
-const THEME_MODE_SEGMENTS: SegmentedOption<"separate" | "unified">[] = [
-	{ value: "separate", label: t("settings.themeModeSeparate") },
-	{ value: "unified", label: t("settings.themeModeUnified") },
-];
-
-// Six chips share one row, so the custom entry uses the short label: the
-// full "自定义强调色" wrapped to two lines and made that chip taller than its
-// neighbours, which read as a different weight for the same control.
 const ACCENT_OPTIONS = [
 	{ id: "theme", key: "settings.accentTheme" },
 	{ id: "brand", key: "settings.accentBrand" },
@@ -1615,18 +1398,9 @@ const ACCENT_OPTIONS = [
 	{ id: "custom", key: "settings.customAccentShort" },
 ] as const;
 
-/** Step 2 — appearance: scheme (dark/light/system), palette mode (one theme
- *  for both schemes, or one per scheme), the palette itself, and accent
- *  (follow-theme / brand/mono/ocean/jade + custom). Applied live through
- *  peer-client's theme module so the data-theme × data-color-scheme ×
- *  data-ui-theme × data-accent axes all stay in sync (same path as the
- *  settings page). The right-pane window preview recolors through the same
- *  CSS vars.
- *
- *  Every choice here is the shared Segmented or GuiSelect the settings page
- *  uses, so the primer cannot drift into a second control vocabulary. */
+/** Step 0 — appearance setup using shared Segmented, GuiSelect & ColorPickerPanel. */
 function AppearanceSetup(): ReactNode {
-	const { preference, resolved, setPreference } = useThemePreference();
+	const { preference, setPreference } = useThemePreference();
 	const {
 		lightThemeId,
 		darkThemeId,
@@ -1638,25 +1412,24 @@ function AppearanceSetup(): ReactNode {
 		setUnifiedTheme,
 	} = useUiThemePreferences();
 	const { accent, setAccent, customAccent, applyCustomAccent } = useAccentPreference();
-	// Custom-accent picker popover (same app-styled panel as the settings).
-	// No className — the panel root owns the card surface (see SettingsView).
-	// Preview-first: opening snapshots the preference; edits stay local;
-	// 「应用」 applies (veil); closing discards.
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const [pickerPreview, setPickerPreview] = useState<string | null>(null);
 	const { anchorRef: customAccentRef, renderMenu: renderAccentMenu } = useFloatingMenu(pickerOpen, setPickerOpen);
-	// The palette on screen right now — the resolved scheme's pick.
-	const schemePalette = resolved === "light" ? lightThemeId : darkThemeId;
-	// A scheme-only preset (midnight under light, warm under dark…) is not in
-	// the unified list; it stays selectable so the trigger never renders a raw
-	// id, and picking a unified preset replaces it.
-	// `UiThemeId` is a closed union, so the extra entry is typed by widening the
-	// element rather than by casting the array.
 	const withCurrent = (
 		list: ReadonlyArray<{ id: UiThemeId; label: string }>,
 		id: string,
 	): Array<{ id: string; label: string }> => (list.some(p => p.id === id) ? [...list] : [...list, { id, label: id }]);
-	const paletteOptions = withCurrent(UNIFIED_THEME_PRESETS, schemePalette);
+
+	// Evaluate locale labels per render so switching language updates immediately.
+	const themeSegments: SegmentedOption<ThemePreference>[] = [
+		{ value: "system", label: t("settings.followSystem"), icon: MonitorIcon },
+		{ value: "light", label: t("settings.light"), icon: SunIcon },
+		{ value: "dark", label: t("settings.dark"), icon: MoonIcon },
+	];
+	const themeModeSegments: SegmentedOption<"separate" | "unified">[] = [
+		{ value: "separate", label: t("settings.themeModeSeparate") },
+		{ value: "unified", label: t("settings.themeModeUnified") },
+	];
 
 	return (
 		<div className="gui-obo-appearance">
@@ -1665,7 +1438,7 @@ function AppearanceSetup(): ReactNode {
 				<Segmented
 					ariaLabel={t("settings.interfaceTheme")}
 					value={preference}
-					options={TYPE_THEME_SEGMENTS}
+					options={themeSegments}
 					onChange={next => {
 						tapFeedback();
 						setPreference(next);
@@ -1677,15 +1450,13 @@ function AppearanceSetup(): ReactNode {
 				<Segmented
 					ariaLabel={t("settings.themeMode")}
 					value={unifiedMode ? "unified" : "separate"}
-					options={THEME_MODE_SEGMENTS}
+					options={themeModeSegments}
 					onChange={next => {
 						tapFeedback();
 						setUnifiedMode(next === "unified");
 					}}
 				/>
 			</div>
-			{/* Unified: one palette drives both schemes. Separate: each scheme
-			 * picks its own, exactly like the settings page. */}
 			{unifiedMode ? (
 				<div className="gui-obo-appearance-group">
 					<span className="gui-obo-quick-label">{t("settings.unifiedTheme")}</span>
@@ -1704,9 +1475,6 @@ function AppearanceSetup(): ReactNode {
 					/>
 				</div>
 			) : (
-				/* The two picks are children of the mode above, not peers: one
-				 * rail and one row express that, where three equal rows made the
-				 * dependency read as three separate settings. */
 				<div className="gui-obo-appearance-dependent">
 					<div className="gui-obo-appearance-group">
 						<span className="gui-obo-quick-label">{t("settings.lightTheme")}</span>
@@ -1757,13 +1525,10 @@ function AppearanceSetup(): ReactNode {
 								type="button"
 								key={opt.id}
 								ref={isCustom ? customAccentRef : undefined}
-								className={`gui-obo-appearance-card${accent === opt.id ? " gui-obo-appearance-card--active" : ""}`}
+								className={`gui-obo-appearance-card gui-edge-glow${accent === opt.id ? " gui-obo-appearance-card--active" : ""}`}
 								onClick={() => {
 									tapFeedback();
 									if (isCustom) {
-										// Open only — no accent switch, no veil; the
-										// card edits a local preview, apply happens via
-										// the card buttons (settings parity).
 										setPickerPreview(customAccent);
 										setPickerOpen(true);
 									} else {
@@ -1774,8 +1539,6 @@ function AppearanceSetup(): ReactNode {
 								{isCustom ? (
 									<span className="gui-obo-accent-swatch" style={{ background: customAccent }} />
 								) : isTheme ? (
-									// The theme swatch must read the theme's own accent, not a
-									// data-accent-scoped literal (which would self-influence).
 									<span className="gui-obo-accent-swatch" style={{ background: "var(--theme-accent)" }} />
 								) : (
 									<span className="gui-obo-accent-swatch" data-accent={opt.id} />
@@ -1812,10 +1575,12 @@ export function OnboardingOverlay({
 	const [step, setStep] = useState(0);
 	const [stepDir, setStepDir] = useState<"fwd" | "back">("fwd");
 	const [selectedEngine, setSelectedEngine] = useState<OnboardingEngineId>("native");
+	const [voiceMode, setVoiceMode] = useState<VoiceShowcaseMode>("full-duplex");
 	const [interfaceLayout, setInterfaceLayoutState] = useState<InterfaceLayout>(readInterfaceLayout);
 	const [welcomeStatsMode, setWelcomeStatsModeState] = useState<WelcomeStatsMode>(readWelcomeStatsMode);
 	const [smoothCaret, setSmoothCaretState] = useState<boolean>(readSmoothCaretEnabled);
 	void _locale;
+
 	const goToStep = useCallback((next: number): void => {
 		const clamped = Math.max(0, Math.min(STEPS.length - 1, next));
 		setStep(prev => {
@@ -1829,23 +1594,16 @@ export function OnboardingOverlay({
 	useEffect(() => {
 		if (open) ensureOnboardingStyles();
 	}, [open]);
-	// First run recommends session tabs; a manual replay reads the current
-	// preference instead of silently turning the feature on again.
+
 	const [sessionTabsEnabled, setSessionTabsEnabledState] = useState(() =>
 		readSessionTabsEnabled(open && onboardingPending()),
 	);
-	// Preserve the voice-model choice while the voice step is unmounted.
 	const [voiceModelKey, setVoiceModelKey] = useState("");
-	// Optional setup branches stay collapsed on Step 4 so the modern launchpad
-	// is visible immediately; clicking Personalize/Import/Memory expands inline.
 	const [branch, setBranch] = useState<"import" | "personalize" | "memory" | null>(null);
-	// Memory choices made in the done step's branch. They start from the daemon's
-	// current values and are written on change only, so opening and closing the
-	// branch never rewrites a profile the person did not touch.
 	const [memoryBackend, setMemoryBackend] = useState("off");
-	/** The provider step's merged row list, mirrored into the demo pane. */
 	const [demoProviders, setDemoProviders] = useState<DemoProviderRow[]>([]);
 	const [memoryIdleEnqueue, setMemoryIdleEnqueue] = useState(false);
+
 	useEffect(() => {
 		if (!open || !rpc) return;
 		let alive = true;
@@ -1866,9 +1624,7 @@ export function OnboardingOverlay({
 			alive = false;
 		};
 	}, [open, rpc]);
-	// Pet display mode shared by the personalize step's controls (left) and
-	// the chat preview (right): "desktop" hides the pet from the preview's
-	// composer — it lives in its own desktop window there.
+
 	const [persCompanionPlacement, setPersCompanionPlacement] = useState<"input" | "desktop">(() => {
 		try {
 			return localStorage.getItem("musepi-gui-pet-mode") === "desktop" ? "desktop" : "input";
@@ -1876,17 +1632,10 @@ export function OnboardingOverlay({
 			return "input";
 		}
 	});
-	// Stay mounted through the exit (Pop/DialogFrame parity): closing plays
-	// the fade-out before unmounting, so close animates instead of cutting.
+
 	const [closing, setClosing] = useState(false);
-	// Two-phase enter: the 24px frosted backdrop paints at opacity 0 first
-	// so it composites before gui-fade-in (mount-frame animation on a
-	// backdrop-filter element kills the frost — gui/implementation.md §6.5).
 	const enteredCls = useTwoPhaseEnter(open);
 	const overlayRef = useModalFocus<HTMLDivElement>(open);
-	// Hand-rolled modal (not DialogFrame): mark the root so shell chrome
-	// behind the scrim — the sidebar fold toggle and its tooltip — hides
-	// instead of floating over the primer (#W306).
 	useGuiModalOpen(open);
 
 	const requestClose = useCallback((): void => {
@@ -1897,14 +1646,12 @@ export function OnboardingOverlay({
 		}, ONBOARDING_EXIT_MS);
 	}, []);
 
-	// Settings footer 引导 button reopens the primer on demand. Optional
-	// `detail.step` (0-based) lands directly on one step — the welcome
-	// recovery card uses it to jump straight to provider setup.
 	useEffect(() => {
 		const onOpen = (e: Event): void => {
 			const raw = (e as CustomEvent<{ step?: number }>).detail?.step;
-			const step = typeof raw === "number" && Number.isInteger(raw) && raw >= 0 && raw < STEPS.length ? raw : 0;
-			setStep(step);
+			const targetStep =
+				typeof raw === "number" && Number.isInteger(raw) && raw >= 0 && raw < STEPS.length ? raw : 0;
+			setStep(targetStep);
 			setSessionTabsEnabledState(readSessionTabsEnabled());
 			setClosing(false);
 			setOpen(true);
@@ -1914,11 +1661,6 @@ export function OnboardingOverlay({
 	}, []);
 
 	const finish = useCallback((): void => {
-		// First-run detection BEFORE writing DONE_KEY: a brand-new user has
-		// no "previous version" to compare — the what's-new announcement is
-		// meaningless noise right after onboarding, so the event carries
-		// firstRun and AnnouncementOverlay skips this session (it shows
-		// normally from the next launch onward).
 		let firstRun = false;
 		try {
 			firstRun = localStorage.getItem(DONE_KEY) === null;
@@ -1932,33 +1674,25 @@ export function OnboardingOverlay({
 			// ignore
 		}
 		requestClose();
-		// First-run flow continues into the what's-new announcement when one
-		// is pending (AnnouncementOverlay listens for this) — after the exit
-		// animation, so the announcement fades in over the settled screen.
 		setTimeout(
 			() => window.dispatchEvent(new CustomEvent("musepi-onboarding-finished", { detail: { firstRun } })),
 			ONBOARDING_EXIT_MS + 40,
 		);
 	}, [requestClose, sessionTabsEnabled]);
 
-	// Keyboard priority: while the primer is up, Enter advances (next step /
-	// finish) and Escape steps back / closes on the first step — the page
-	// behind (composer) must not swallow them. Inputs keep their own Enter
-	// (import key / login prompt), so the handler skips text fields. Nested
-	// dialogs retain keyboard ownership until they close.
 	useEffect(() => {
 		if (!open) return;
 		const onKey = (e: KeyboardEvent): void => {
 			const overlay = overlayRef.current;
 			if (!overlay || !isTopModal(overlay)) return;
-			const t = e.target as HTMLElement | null;
+			const target = e.target as HTMLElement | null;
 			const typing =
-				t &&
-				(t.tagName === "INPUT" ||
-					t.tagName === "TEXTAREA" ||
-					t.tagName === "SELECT" ||
-					t.tagName === "BUTTON" ||
-					t.isContentEditable);
+				target &&
+				(target.tagName === "INPUT" ||
+					target.tagName === "TEXTAREA" ||
+					target.tagName === "SELECT" ||
+					target.tagName === "BUTTON" ||
+					target.isContentEditable);
 			if (e.key === "Enter" && !typing) {
 				e.preventDefault();
 				e.stopPropagation();
@@ -1993,26 +1727,20 @@ export function OnboardingOverlay({
 			<div className={`gui-onboarding-card gui-liquid-glass${closing ? " gui-onboarding-card--closing" : ""}`}>
 				<div className="gui-onboarding-topbar">
 					<span className="gui-onboarding-badge">{t("settings.onboardingBadge")}</span>
-					<button
-						type="button"
+					<Button
+						variant="ghost"
+						size="icon"
+						leadingIcon="close"
 						className="gui-onboarding-close"
 						aria-label={t("settings.close")}
 						onClick={() => {
 							tapFeedback();
 							finish();
 						}}
-					>
-						<Icon name="close" className="h-4 w-4" />
-					</button>
+					/>
 				</div>
 				<div className="gui-onboarding-grid">
 					<div className="gui-onboarding-pane">
-						{/* Icon and heading share one row: the icon is an anchor, not a
-						 * masthead, so the vertical budget goes to the step content.
-						 * NOTE: the pane itself must NOT remount on step change —
-						 * key={step} would unmount MorphIcon and kill the morph
-						 * transition (icon snaps). Children that need re-entry
-						 * animations carry their own step keys. */}
 						<div className="gui-onboarding-head">
 							<div className="gui-onboarding-icon">
 								<MorphIcon icon={current.icon} size={26} spring="snappy" />
@@ -2026,10 +1754,6 @@ export function OnboardingOverlay({
 								</div>
 							</div>
 						</div>
-						{/* Step content scrolls inside the pane (provider config is
-						 * tall); dots + actions stay pinned. Main spine = 5 steps;
-						 * the optional branches (import/personalize/feature tour)
-						 * live in the done step's accordion and never block Enter. */}
 						<FadeScroll className="gui-obo-step-body">
 							<div className="gui-obo-step-motion" key={`step-pane-${step}`} data-step-dir={stepDir}>
 								{step === 0 && (
@@ -2048,7 +1772,7 @@ export function OnboardingOverlay({
 									</>
 								)}
 								{step === 2 && (
-									<>
+									<div className="mt-3 flex flex-col gap-2.5">
 										<SessionTabsSetup
 											enabled={sessionTabsEnabled}
 											onChange={enabled => {
@@ -2056,93 +1780,60 @@ export function OnboardingOverlay({
 												setSessionTabsEnabled(enabled);
 											}}
 										/>
-										<div className="gui-obo-cap-card mt-2.5 flex flex-col gap-2">
-											<div className="gui-obo-section-lbl">{t("settings.onboardingWorkbenchTitle")}</div>
-											<div className="flex flex-col gap-1.5">
-												<span className="gui-obo-cap-item flex items-center gap-1.5 text-[12px]">
-													<LayoutGridIcon size={12} />
-													<span>{t("settings.onboardingWorkbenchSplit")}</span>
-												</span>
-												<span className="gui-obo-cap-item flex items-center gap-1.5 text-[12px]">
-													<AtSignIcon size={12} />
-													<span>{t("settings.onboardingWorkbenchMention")}</span>
-												</span>
-												<span className="gui-obo-cap-item flex items-center gap-1.5 text-[12px]">
-													<GitBranchIcon size={12} />
-													<span>{t("settings.onboardingWorkbenchSwarm")}</span>
-												</span>
-											</div>
-										</div>
-										<div className="mt-3 flex flex-col gap-2.5">
-											<div className="gui-obo-section-lbl">{t("settings.onboardingInterfaceLayout")}</div>
-											<InterfaceLayoutPicker compact onChange={setInterfaceLayoutState} />
-											<div className="gui-obo-toggle-row">
-												<div>
-													<div className="text-[12.5px] font-medium">
-														{t("settings.onboardingWelcomeStats")}
-													</div>
-													<div className="text-[11.5px] text-[var(--color-text-muted)]">
-														{t("settings.onboardingWelcomeStatsDesc")}
-													</div>
+										<div className="gui-obo-section-lbl">{t("settings.onboardingInterfaceLayout")}</div>
+										<InterfaceLayoutPicker compact onChange={setInterfaceLayoutState} />
+										<SpotlightCard className="gui-obo-toggle-row" glowSize={190} restingOpacity={0}>
+											<div>
+												<div className="text-[12.5px] font-medium">
+													{t("settings.onboardingWelcomeStats")}
 												</div>
-												<Segmented<WelcomeStatsMode>
-													className="gui-seg--compact"
-													ariaLabel={t("settings.onboardingWelcomeStats")}
-													value={welcomeStatsMode}
-													options={[
-														{ value: "compact", label: t("settings.onboardingWelcomeStatsCompact") },
-														{ value: "expanded", label: t("settings.onboardingWelcomeStatsExpanded") },
-														{ value: "hidden", label: t("settings.onboardingWelcomeStatsHidden") },
-													]}
-													onChange={next => {
-														setWelcomeStatsModeState(next);
-														setWelcomeStatsMode(next);
-													}}
-												/>
-											</div>
-											<div className="gui-obo-toggle-row">
-												<div>
-													<div className="text-[12.5px] font-medium">
-														{t("settings.onboardingSmoothCaret")}
-													</div>
-													<div className="text-[11.5px] text-[var(--color-text-muted)]">
-														{t("settings.onboardingSmoothCaretDesc")}
-													</div>
+												<div className="text-[11.5px] text-[var(--color-text-muted)]">
+													{t("settings.onboardingWelcomeStatsDesc")}
 												</div>
-												<Switch
-													checked={smoothCaret}
-													ariaLabel={t("settings.onboardingSmoothCaret")}
-													onChange={next => {
-														setSmoothCaretState(next);
-														setSmoothCaretEnabled(next);
-													}}
-												/>
 											</div>
-										</div>
-									</>
+											<Segmented<WelcomeStatsMode>
+												className="gui-seg--compact"
+												ariaLabel={t("settings.onboardingWelcomeStats")}
+												value={welcomeStatsMode}
+												options={[
+													{ value: "compact", label: t("settings.onboardingWelcomeStatsCompact") },
+													{ value: "expanded", label: t("settings.onboardingWelcomeStatsExpanded") },
+													{ value: "hidden", label: t("settings.onboardingWelcomeStatsHidden") },
+												]}
+												onChange={next => {
+													setWelcomeStatsModeState(next);
+													setWelcomeStatsMode(next);
+												}}
+											/>
+										</SpotlightCard>
+										<SpotlightCard className="gui-obo-toggle-row" glowSize={190} restingOpacity={0}>
+											<div>
+												<div className="text-[12.5px] font-medium">
+													{t("settings.onboardingSmoothCaret")}
+												</div>
+												<div className="text-[11.5px] text-[var(--color-text-muted)]">
+													{t("settings.onboardingSmoothCaretDesc")}
+												</div>
+											</div>
+											<Switch
+												checked={smoothCaret}
+												ariaLabel={t("settings.onboardingSmoothCaret")}
+												onChange={next => {
+													setSmoothCaretState(next);
+													setSmoothCaretEnabled(next);
+												}}
+											/>
+										</SpotlightCard>
+									</div>
 								)}
 								{step === 3 && (
-									<>
-										<OnboardingVoiceSetup
-											rpc={rpc}
-											selectedKey={voiceModelKey}
-											onSelectedKey={setVoiceModelKey}
-										/>
-										<div className="gui-obo-cap-card gui-obo-craft-card mt-2.5 flex flex-col gap-2">
-											<div className="gui-obo-section-lbl">{t("settings.onboardingCompanionTitle")}</div>
-											<p className="m-0 text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
-												{t("settings.onboardingCompanionDesc")}
-											</p>
-											<div className="gui-obo-kbd-grid">
-												{ONBOARDING_SHORTCUTS.map(item => (
-													<div key={item.keys} className="flex items-center gap-1.5 text-[11.5px]">
-														<kbd className="gui-obo-kbd">{item.keys}</kbd>
-														<span>{t(item.labelKey)}</span>
-													</div>
-												))}
-											</div>
-										</div>
-									</>
+									<OnboardingVoiceSetup
+										rpc={rpc}
+										selectedKey={voiceModelKey}
+										onSelectedKey={setVoiceModelKey}
+										voiceMode={voiceMode}
+										onVoiceModeChange={setVoiceMode}
+									/>
 								)}
 								{step === 4 && (
 									<>
@@ -2183,9 +1874,11 @@ export function OnboardingOverlay({
 												{ONBOARDING_PILLARS.map(pillar => {
 													const PillarIcon = pillar.icon;
 													return (
-														<div
+														<SpotlightCard
 															key={pillar.id}
 															data-launchpad-card={pillar.id}
+															glowSize={180}
+															restingOpacity={0}
 															className={`gui-obo-pillar-card flex flex-col gap-1${pillar.id === "voice" ? " gui-obo-pillar-card--lead" : ""}`}
 														>
 															<div className="flex items-center gap-1.5">
@@ -2197,7 +1890,7 @@ export function OnboardingOverlay({
 															<p className="m-0 text-[11px] leading-snug text-[var(--color-text-muted)]">
 																{t(pillar.descKey)}
 															</p>
-														</div>
+														</SpotlightCard>
 													);
 												})}
 											</div>
@@ -2303,44 +1996,41 @@ export function OnboardingOverlay({
 						</div>
 						<div className="gui-onboarding-actions">
 							{step > 0 && (
-								<button
-									type="button"
-									className="gui-btn gui-btn-ghost"
+								<Button
+									variant="ghost"
 									onClick={() => {
 										tapFeedback();
 										goToStep(step - 1);
 									}}
 								>
 									{t("settings.back")}
-								</button>
+								</Button>
 							)}
-							<button
-								type="button"
-								className="gui-btn gui-btn-primary gui-onboarding-next"
+							<Button
+								variant="primary"
+								trailingIcon="arrow-right"
+								className="gui-onboarding-next"
 								onClick={() => {
 									tapFeedback();
 									if (!last) goToStep(step + 1);
 									else finish();
 								}}
 							>
-								<span>{last ? t("settings.getStarted") : t("settings.next")}</span>
-								<Icon name="arrow-right" className="h-4 w-4" />
-							</button>
+								{last ? t("settings.getStarted") : t("settings.next")}
+							</Button>
 						</div>
 					</div>
 					<div className="gui-onboarding-visual">
-						{/* Demo index remap (DEMO_STEP): the demo vocabulary still
-						 * speaks the original 8 steps — appearance for the merged
-						 * first step, provider for model setup, session tabs for the preference
-						 * step, and chat for done. Personalization switches to its live pet demo. */}
 						<StepDemo
-							step={branch === "personalize" && last ? 6 : (DEMO_STEP[step] ?? 0)}
 							stepIndex={step}
+							showPersonalize={branch === "personalize" && last}
 							companionPlacement={persCompanionPlacement}
 							sessionTabsEnabled={sessionTabsEnabled}
 							demoProviders={demoProviders}
 							selectedEngine={selectedEngine}
 							onSelectEngine={setSelectedEngine}
+							voiceMode={voiceMode}
+							onFinish={finish}
 						/>
 					</div>
 				</div>

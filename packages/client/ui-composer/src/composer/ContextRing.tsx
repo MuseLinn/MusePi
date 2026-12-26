@@ -253,6 +253,11 @@ export function ContextRing({
 	const [quotaLoading, setQuotaLoading] = useState(false);
 	const [quotaLoaded, setQuotaLoaded] = useState(false);
 	const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const fetchQuotaRef = useRef(fetchQuota);
+	fetchQuotaRef.current = fetchQuota;
+	const lastQuotaFetchAtRef = useRef(0);
+	const quotaRef = useRef<UsageQuotaView | null>(null);
+	quotaRef.current = quota;
 	const open = pinned || hovered;
 
 	const clearHoverTimer = useCallback((): void => {
@@ -293,20 +298,26 @@ export function ContextRing({
 
 	// Subscription quota is fetched lazily on popover open (the
 	// provider call is a network round-trip — don't pay it on mount).
+	// Read `fetchQuota` through a ref and guard with a 30s TTL so parent
+	// re-renders or quick hover re-opens never flash `"…"` or re-poll.
 	useEffect(() => {
-		if (!open || !fetchQuota) return;
+		const fetcher = fetchQuotaRef.current;
+		if (!open || !fetcher) return;
+		const now = Date.now();
+		if (quotaRef.current !== null && now - lastQuotaFetchAtRef.current < 30_000) return;
 		let cancelled = false;
-		setQuotaLoading(true);
-		void fetchQuota()
+		if (quotaRef.current === null) setQuotaLoading(true);
+		void fetcher()
 			.then(v => {
 				if (!cancelled) {
+					lastQuotaFetchAtRef.current = Date.now();
 					setQuota(v);
 					setQuotaLoaded(true);
 				}
 			})
 			.catch(() => {
 				if (!cancelled) {
-					setQuota(null);
+					if (quotaRef.current === null) setQuota(null);
 					setQuotaLoaded(true);
 				}
 			})
@@ -316,7 +327,7 @@ export function ContextRing({
 		return () => {
 			cancelled = true;
 		};
-	}, [open, fetchQuota]);
+	}, [open]);
 
 	const handleHoverEnter = useCallback((): void => {
 		clearHoverTimer();
@@ -456,6 +467,7 @@ export function ContextRing({
 			{renderMenu(
 				<div
 					className="gui-context-pop"
+					data-context-pop="true"
 					role="tooltip"
 					onMouseEnter={handleHoverEnter}
 					onMouseLeave={handleHoverLeave}
@@ -626,8 +638,13 @@ export function ContextRing({
 															<div className="gui-context-pop-cell-label">{cell.cred}</div>
 															<div className="gui-usage-bar-track">
 																<div
-																	className={`gui-usage-bar ${quotaTone(cell.usedPercent)}`}
-																	style={{ width: `${Math.min(100, Math.max(0, cell.usedPercent))}%` }}
+																	className={`gui-usage-bar gui-context-quota-bar ${quotaTone(cell.usedPercent)}`}
+																	style={
+																		{
+																			width: `${Math.min(100, Math.max(0, cell.usedPercent))}%`,
+																			"--quota-bar-delay": `${ci * 40}ms`,
+																		} as CSSProperties
+																	}
 																/>
 															</div>
 															<div className="gui-context-pop-cell-pct">
@@ -639,8 +656,13 @@ export function ContextRing({
 														<div className="gui-context-pop-cell-label">{t("general.total")}</div>
 														<div className="gui-usage-bar-track">
 															<div
-																className={`gui-usage-bar ${quotaTone(avg)}`}
-																style={{ width: `${Math.min(100, Math.max(0, avg))}%` }}
+																className={`gui-usage-bar gui-context-quota-bar ${quotaTone(avg)}`}
+																style={
+																	{
+																		width: `${Math.min(100, Math.max(0, avg))}%`,
+																		"--quota-bar-delay": `${Math.min(win.cells.length, 4) * 40}ms`,
+																	} as CSSProperties
+																}
 															/>
 														</div>
 														<div className="gui-context-pop-cell-pct">{Math.round(avg)}%</div>

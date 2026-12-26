@@ -11,6 +11,7 @@ import {
 	SegmentButtonV2Items,
 } from '@kit.ArkUI';
 import { bundleManager, common } from '@kit.AbilityKit';
+import { accessibility } from '@kit.AccessibilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { webview } from '@kit.ArkWeb';
 import { notificationManager } from '@kit.NotificationKit';
@@ -46,6 +47,23 @@ import {
 	resolveSpeechLanguage,
 	resolveSpeechVoiceParams,
 } from '../common/speech-engine';
+import {
+	AI_SETTINGS_QUICK_PROMPTS_EN,
+	AI_SETTINGS_QUICK_PROMPTS_ZH,
+	DEFAULT_SEARCH_AGENT_MODEL,
+	LocalSettingIntent,
+	SEARCH_AGENT_MODEL_PRESETS,
+	SETTINGS_QUICK_SUGGESTIONS,
+	SearchAgentModelPreset,
+	SettingsCategoryId,
+	SettingsQuickSuggestion,
+	SettingsSearchEntry,
+	formatSearchAgentModelLabel,
+	matchLocalSettingIntent,
+	normalizeSearchAgentModel,
+	searchSettingsCatalog,
+	settingsEntriesForCategory,
+} from '../common/settings-search';
 import {
 	formatAuthMethodsSummary,
 	probeSystemAuthAvailability,
@@ -202,6 +220,7 @@ export struct MuseSettings {
 	@Event onTestNotify: () => void = () => {};
 	@Event onConnectLocalLinux: (wsUrl: string, port: number) => void = () => {};
 	@Event onReplayOnboarding: () => void = () => {};
+	@Event onAskSettingsAgent: (prompt: string, model: string) => void = () => {};
 	@Param sessionCount: number = 0;
 	@Param currentHostLabel: string = '';
 	@Param savedHostsJson: string = '[]';
@@ -298,6 +317,17 @@ export struct MuseSettings {
 	@Local heroStagePulse: boolean = false;
 	private heroStageGen: number = 0;
 
+	/** Settings search query, AI assistant helper model, and inline model picker state. */
+	@Local settingsQuery: string = '';
+	@Local searchAgentModel: string = DEFAULT_SEARCH_AGENT_MODEL;
+	@Local searchModelPickerOpen: boolean = false;
+	@Local searchModelDraft: string = '';
+
+	/** Smooth theme & accent cross-fade transition veil state. */
+	@Local themeFadeOpacity: number = 0;
+	@Local themeFadeColor: ResourceColor = '#FF0E0F12';
+	private themeFadeGen: number = 0;
+
 	private selectedLabel: string = '';
 
 	aboutToAppear(): void {
@@ -331,6 +361,8 @@ export struct MuseSettings {
 		const storedPerson = PrefsStore.get('voicePerson', '');
 		const parsedPerson = storedPerson !== '' ? Number(storedPerson) : -1;
 		this.speechPerson = Number.isInteger(parsedPerson) && parsedPerson >= 0 ? parsedPerson : -1;
+		this.searchAgentModel = normalizeSearchAgentModel(PrefsStore.get('searchAgentModel', DEFAULT_SEARCH_AGENT_MODEL));
+		this.searchModelDraft = this.isPresetSearchModel(this.searchAgentModel) ? '' : this.searchAgentModel;
 		this.textReaderAvailable = this.textReaderController.isCapabilityAvailable();
 		this.refreshAuthAvailability();
 		this.localSavedPort = readSavedLocalLinuxPort();
@@ -342,7 +374,7 @@ export struct MuseSettings {
 		this.refreshFootprint();
 		this.refreshRuntimeStorage();
 		void this.runLocalProbe();
-		if (this.page === 'tabbar') {
+		if (this.page === 'tabbar' || this.page === 'language') {
 			this.onNavigate('appearance');
 		} else if (this.wide && this.page === 'hub') {
 			this.onNavigate('appearance');
@@ -377,6 +409,60 @@ export struct MuseSettings {
 	@Monitor('open', 'page')
 	onHeroStageScopeChanged(): void {
 		this.syncHeroStageMotion();
+	}
+
+	@Monitor('themeDark')
+	onThemeDarkPropChanged(): void {
+		if (this.open) {
+			this.triggerColorTransitionVeil(this.themeDark);
+		}
+	}
+
+	private isReducedMotionEnabled(): boolean {
+		try {
+			if (deviceInfo.sdkApiVersion >= 23) {
+				return accessibility.isAnimationReduceEnabledSync();
+			}
+		} catch (_e) {
+			// Default to normal motion on older HarmonyOS APIs.
+		}
+		return false;
+	}
+
+	private animateColorChange(apply: () => void): void {
+		if (this.isReducedMotionEnabled()) {
+			apply();
+			return;
+		}
+		try {
+			this.getUIContext().animateTo({ duration: 280, curve: Curve.EaseInOut }, apply);
+		} catch (_e) {
+			apply();
+		}
+	}
+
+	private triggerColorTransitionVeil(toDark: boolean, accentHex?: string): void {
+		if (this.isReducedMotionEnabled()) {
+			this.themeFadeOpacity = 0;
+			return;
+		}
+		const gen = ++this.themeFadeGen;
+		this.themeFadeColor = accentHex !== undefined
+			? this.tintColor(accentHex, 0.16)
+			: (toDark ? '#FF0E0F12' : '#FFF6F4F1');
+		this.themeFadeOpacity = accentHex !== undefined ? 0.14 : 0.18;
+		setTimeout((): void => {
+			if (gen !== this.themeFadeGen) {
+				return;
+			}
+			try {
+				this.getUIContext().animateTo({ duration: 280, curve: Curve.EaseInOut }, (): void => {
+					this.themeFadeOpacity = 0;
+				});
+			} catch (_e) {
+				this.themeFadeOpacity = 0;
+			}
+		}, 16);
 	}
 
 	private stopHeroStageMotion(): void {
@@ -420,7 +506,7 @@ export struct MuseSettings {
 			return false;
 		}
 		if (target === 'appearance') {
-			return this.page === 'appearance' || this.page === 'tabbar';
+			return this.page === 'appearance' || this.page === 'tabbar' || this.page === 'language';
 		}
 		return this.page === target;
 	}
@@ -512,7 +598,7 @@ export struct MuseSettings {
 	}
 
 	private goTo(target: string): void {
-		const resolved = target === 'tabbar' ? 'appearance' : target;
+		const resolved = target === 'tabbar' || target === 'language' ? 'appearance' : target;
 		triggerHaptic('select');
 		if (this.wide) {
 			this.onNavigate(resolved);
@@ -603,6 +689,8 @@ export struct MuseSettings {
 			(next: SpeechRecognizerSnapshot): void => {
 				this.applyAsrSnapshot(next);
 			},
+			this.voiceLocale,
+			this.locale,
 		);
 		this.applyAsrSnapshot(snap);
 	}
@@ -677,12 +765,19 @@ export struct MuseSettings {
 			(next: SpeechRecognizerSnapshot): void => {
 				this.applyAsrSnapshot(next);
 			},
+			this.voiceLocale,
+			this.locale,
 		);
 		if (!ok) {
 			triggerHaptic('warning');
-			const toastMsg = this.asrLastError === 'mic_denied'
-				? $r('app.string.voice_input_mic_denied')
-				: $r('app.string.voice_input_unavailable');
+			let toastMsg: Resource = $r('app.string.voice_input_runtime_error');
+			if (this.asrLastError === 'mic_denied') {
+				toastMsg = $r('app.string.voice_input_mic_denied');
+			} else if (this.asrLastError.startsWith('busy:')) {
+				toastMsg = $r('app.string.voice_input_busy_toast');
+			} else if (this.asrState === 'unavailable') {
+				toastMsg = $r('app.string.voice_input_unavailable');
+			}
 			try {
 				this.getUIContext().getPromptAction().showToast({
 					message: toastMsg,
@@ -733,8 +828,17 @@ export struct MuseSettings {
 		if (this.asrState === 'ready') {
 			return $r('app.string.voice_input_ready');
 		}
-		if (this.asrState === 'unavailable' || this.asrState === 'error') {
+		if (this.asrState === 'unavailable') {
 			return $r('app.string.voice_input_unavailable');
+		}
+		if (this.asrState === 'error') {
+			if (this.asrLastError === 'mic_denied') {
+				return $r('app.string.voice_input_mic_denied');
+			}
+			if (this.asrLastError.startsWith('busy:')) {
+				return $r('app.string.voice_input_busy_toast');
+			}
+			return $r('app.string.voice_input_runtime_error');
 		}
 		return $r('app.string.voice_engine_idle');
 	}
@@ -1462,16 +1566,37 @@ export struct MuseSettings {
 
 	@Builder
 	header() {
-		Row() {
+		Row({ space: 10 }) {
 			Text(this.page === 'hub' || this.wide ? $r('app.string.tab_settings') : this.pageTitle())
-				.fontSize(this.page === 'hub' || this.wide ? this.fs(26) : this.fs(20))
+				.fontSize(this.page === 'hub' || this.wide ? this.fs(24) : this.fs(20))
 				.fontWeight(FontWeight.Bold)
 				.fontColor(this.textPrimary())
 				.layoutWeight(1)
+
+			if (this.wide) {
+				Button({ type: ButtonType.Circle }) {
+					SymbolGlyph($r('sys.symbol.magnifyingglass'))
+						.fontSize(this.fs(17))
+						.fontColor([this.page === 'search' ? this.inkOn(this.accentColor()) : this.textPrimary()])
+				}
+				.width(38)
+				.height(38)
+				.backgroundColor(this.page === 'search' ? this.accentColor() : this.chipBg())
+				.border({
+					width: 0.5,
+					color: this.page === 'search' ? this.accentColor() : this.hairline(),
+				})
+				.hoverEffect(HoverEffect.Highlight)
+				.accessibilityText($r('app.string.settings_search_button_a11y'))
+				.onClick(() => {
+					triggerHaptic('select');
+					this.goTo('search');
+				})
+			}
 		}
 		.width('100%')
 		.height(64)
-		.padding({ left: 16, right: 16 })
+		.padding({ left: 16, right: 14 })
 		.alignItems(VerticalAlign.Center)
 	}
 
@@ -1531,11 +1656,11 @@ export struct MuseSettings {
 	}
 
 	private pageTitle(): Resource {
-		if (this.page === 'appearance' || this.page === 'tabbar') {
-			return $r('app.string.settings_appearance');
+		if (this.page === 'search') {
+			return $r('app.string.settings_search_title');
 		}
-		if (this.page === 'language') {
-			return $r('app.string.settings_language');
+		if (this.page === 'appearance' || this.page === 'tabbar' || this.page === 'language') {
+			return $r('app.string.settings_appearance');
 		}
 		if (this.page === 'notifications') {
 			return $r('app.string.settings_notifications');
@@ -1585,7 +1710,7 @@ export struct MuseSettings {
 		if (!this.wide) {
 			return false;
 		}
-		if (target === 'appearance' && this.page === 'tabbar') {
+		if (target === 'appearance' && (this.page === 'tabbar' || this.page === 'language')) {
 			return true;
 		}
 		return this.page === target;
@@ -2130,16 +2255,14 @@ export struct MuseSettings {
 			}
 		}
 		.width('100%')
-		.constraintSize({ minHeight: this.wide ? 60 : 66 })
+		.constraintSize({ minHeight: this.wide ? 58 : 66 })
 		.padding({ left: 12, right: 12, top: 8, bottom: 8 })
-		.borderRadius(this.wide ? 16 : 0)
+		.borderRadius(0)
 		.alignItems(VerticalAlign.Center)
 		.backgroundColor(this.wide
-			? (this.isNavSelected(target) ? this.tint(this.themeDark ? 0.20 : 0.14) : Color.Transparent)
+			? (this.isNavSelected(target) ? this.tint(this.themeDark ? 0.18 : 0.12) : Color.Transparent)
 			: this.cardBg())
-		.border(this.isNavSelected(target)
-			? { width: 0.5, color: this.tint(0.36) }
-			: { width: 0.5, color: Color.Transparent })
+		.animation({ duration: 220, curve: Curve.EaseInOut })
 		.hoverEffect(HoverEffect.Highlight)
 		.accessibilityDescription(this.isNavSelected(target) ? this.selectedLabel : '')
 		.onClick(() => this.goTo(target))
@@ -2231,6 +2354,16 @@ export struct MuseSettings {
 					return;
 				}
 				triggerHaptic('select');
+				if (key === 'theme') {
+					const toDark = next === 'dark' || (next === 'system' && this.themeDark);
+					this.triggerColorTransitionVeil(toDark);
+					this.animateColorChange((): void => {
+						this.pick('theme', next, () => {
+							apply(next);
+						});
+					});
+					return;
+				}
 				this.pick(key === 'material' ? 'tabBarMaterial' : key, next, () => {
 					apply(next);
 				});
@@ -2296,8 +2429,11 @@ export struct MuseSettings {
 				})
 				.onClick(() => {
 					triggerHaptic('select');
-					this.pick('accent', item.id, () => {
-						this.accent = item.id;
+					this.triggerColorTransitionVeil(this.themeDark, item.hex);
+					this.animateColorChange((): void => {
+						this.pick('accent', item.id, () => {
+							this.accent = item.id;
+						});
 					});
 				})
 				.border(this.accent === item.id
@@ -2361,7 +2497,8 @@ export struct MuseSettings {
 		}
 		const digits = match[1]!;
 		const normalized = `#${(digits.length === 8 ? digits.slice(2) : digits).toUpperCase()}`;
-		this.getUIContext().animateTo({ duration: 200, curve: Curve.FastOutSlowIn }, () => {
+		this.triggerColorTransitionVeil(this.themeDark, normalized);
+		this.animateColorChange((): void => {
 			this.accent = 'custom';
 			this.customAccent = normalized;
 		});
@@ -2509,6 +2646,7 @@ export struct MuseSettings {
 					.borderRadius(16)
 					.backgroundColor(this.subtlePanelBg())
 					.border({ width: 0.5, color: this.hairline() })
+					.animation({ duration: 260, curve: Curve.EaseInOut })
 				}
 				.width('100%')
 				.constraintSize({ minHeight: 152 })
@@ -2518,6 +2656,7 @@ export struct MuseSettings {
 				.linearGradient({ angle: 135, colors: this.heroStageGradient('appearance') })
 				.border({ width: 0.75, color: this.heroStageBorder('appearance') })
 				.systemMaterial(this.surfaceMaterial())
+				.animation({ duration: 260, curve: Curve.EaseInOut })
 
 				// Grouped Theme + Accent Card.
 				Column({ space: 14 }) {
@@ -2540,6 +2679,95 @@ export struct MuseSettings {
 				.backgroundColor(this.cardBg())
 				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
+				.animation({ duration: 260, curve: Curve.EaseInOut })
+
+				// Folded Display Language Card (instant live language switching without app restart).
+				Column({ space: 10 }) {
+					Row({ space: 10 }) {
+						Row() {
+							SymbolGlyph(this.tileSymbol('language'))
+								.fontSize(this.fs(18))
+								.fontColor([Color.White])
+						}
+						.width(36)
+						.height(36)
+						.borderRadius(10)
+						.backgroundColor(this.tileColor('language'))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 2 }) {
+							Text($r('app.string.settings_language'))
+								.fontSize(this.fs(15.5))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+							Text($r('app.string.settings_language_sub'))
+								.fontSize(this.fs(12))
+								.fontColor(this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						Text(this.localeValue())
+							.fontSize(this.fs(12))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.accentColor())
+							.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+							.borderRadius(999)
+							.backgroundColor(this.tint(this.themeDark ? 0.20 : 0.14))
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					Column({ space: 6 }) {
+						ForEach(LANGUAGE_OPTIONS, (opt: LanguageOptionItem) => {
+							Row({ space: 12 }) {
+								Column({ space: 2 }) {
+									Text(opt.nativeLabel)
+										.fontSize(this.fs(14.5))
+										.fontWeight(this.isLocaleActive(opt.code) ? FontWeight.Bold : FontWeight.Medium)
+										.fontColor(this.isLocaleActive(opt.code) ? this.accentColor() : this.textPrimary())
+									Text(opt.subLabel)
+										.fontSize(this.fs(12))
+										.fontColor(this.textSecondary())
+								}
+								.alignItems(HorizontalAlign.Start)
+								.layoutWeight(1)
+
+								if (this.isLocaleActive(opt.code)) {
+									SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
+										.fontSize(this.fs(19))
+										.fontColor([this.accentColor()])
+								}
+							}
+							.width('100%')
+							.constraintSize({ minHeight: 54 })
+							.padding({ left: 12, right: 12, top: 8, bottom: 8 })
+							.borderRadius(14)
+							.alignItems(VerticalAlign.Center)
+							.backgroundColor(this.isLocaleActive(opt.code)
+								? this.tint(this.themeDark ? 0.16 : 0.10)
+								: this.subtlePanelBg())
+							.border(this.isLocaleActive(opt.code)
+								? { width: 1.2, color: this.accentColor() }
+								: { width: 0.5, color: this.hairline() })
+							.hoverEffect(HoverEffect.Highlight)
+							.accessibilityDescription(this.isLocaleActive(opt.code) ? this.selectedLabel : '')
+							.onClick(() => {
+								this.selectAppLocale(opt.code);
+							})
+						}, (opt: LanguageOptionItem) => `inline_lang_${opt.code}`)
+					}
+					.width('100%')
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+				.animation({ duration: 260, curve: Curve.EaseInOut })
 
 				// 5-Stop Font Scale Slider + Follow System Text Size Toggle Card.
 				Column({ space: 12 }) {
@@ -2814,6 +3042,10 @@ export struct MuseSettings {
 				.backgroundColor(this.cardBg())
 				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
+				.animation({ duration: 260, curve: Curve.EaseInOut })
+
+				// Configurable AI Settings Search Helper Model Card.
+				this.searchAgentModelCard()
 			}
 			.width('100%')
 			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
@@ -2827,6 +3059,26 @@ export struct MuseSettings {
 		.transition(TransitionEffect.OPACITY
 			.combine(TransitionEffect.translate({ x: 28 }))
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
+	}
+
+	private selectAppLocale(code: string): void {
+		if (!this.isLocaleActive(code)) {
+			triggerHaptic('confirm');
+			applyAppLanguage(this.getUIContext().getHostContext(), code);
+			this.pick('locale', code, () => {
+				this.locale = code;
+			});
+			try {
+				const res = this.getUIContext().getHostContext()?.resourceManager;
+				if (res) {
+					this.selectedLabel = res.getStringSync($r('app.string.a11y_selected').id);
+				}
+			} catch (_e) {
+				// ignore resource refresh failure
+			}
+		} else {
+			triggerHaptic('tick');
+		}
 	}
 
 	/* ---- 2. Language subpage -------------------------------------------- */
@@ -3490,10 +3742,24 @@ export struct MuseSettings {
 						.alignItems(VerticalAlign.Center)
 
 						Column({ space: 3 }) {
-							Text($r('app.string.voice_input_title'))
-								.fontSize(this.fs(14.5))
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.textPrimary())
+							Row({ space: 6 }) {
+								Text($r('app.string.voice_input_title'))
+									.fontSize(this.fs(14.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.textPrimary())
+									.layoutWeight(1)
+									.maxLines(1)
+									.textOverflow({ overflow: TextOverflow.Ellipsis })
+								Text($r('app.string.voice_input_system_badge'))
+									.fontSize(this.fs(10.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor('#0EA5E9')
+									.padding({ left: 7, right: 7, top: 2, bottom: 2 })
+									.borderRadius(999)
+									.backgroundColor(this.tintColor('#0EA5E9', this.themeDark ? 0.22 : 0.14))
+							}
+							.width('100%')
+							.alignItems(VerticalAlign.Center)
 							Row({ space: 6 }) {
 								Row()
 									.width(7)
@@ -3573,6 +3839,9 @@ export struct MuseSettings {
 				.backgroundColor(this.cardBg())
 				.border({ width: 0.5, color: this.asrState === 'listening' ? this.tint(0.42) : this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
+
+				// Configurable AI Settings Search Helper Model Card (mirrored from General/Search).
+				this.searchAgentModelCard()
 			}
 			.width('100%')
 			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
@@ -4284,6 +4553,7 @@ export struct MuseSettings {
 				.backgroundColor(this.cardBg())
 				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
+				.animation({ duration: 260, curve: Curve.EaseInOut })
 			}
 			.width('100%')
 			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
@@ -5153,26 +5423,758 @@ export struct MuseSettings {
 		PrefsStore.set('settingsPaneWidth', `${this.paneW}`);
 	}
 
+	/* ---- settings search, AI config assistant & model picker ------------ */
+
+	private isPresetSearchModel(model: string): boolean {
+		for (const preset of SEARCH_AGENT_MODEL_PRESETS) {
+			if (preset.id === model) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private searchModelDisplayLabel(): string {
+		return formatSearchAgentModelLabel(this.searchAgentModel, this.locale.startsWith('zh'));
+	}
+
+	private selectSearchAgentModel(model: string): void {
+		const normalized = normalizeSearchAgentModel(model);
+		triggerHaptic('select');
+		this.searchAgentModel = normalized;
+		if (this.isPresetSearchModel(normalized)) {
+			this.searchModelDraft = '';
+		} else {
+			this.searchModelDraft = normalized;
+		}
+		this.commit('searchAgentModel', normalized);
+		try {
+			this.getUIContext().getPromptAction().showToast({
+				message: $r('app.string.settings_ai_model_saved'),
+				duration: 1500,
+			});
+		} catch (_e) {
+			// ignore toast error
+		}
+	}
+
+	private applyCustomSearchAgentModel(): void {
+		const trimmed = this.searchModelDraft.trim();
+		if (trimmed === '') {
+			this.selectSearchAgentModel(DEFAULT_SEARCH_AGENT_MODEL);
+			return;
+		}
+		this.selectSearchAgentModel(trimmed);
+	}
+
+	private filteredSearchEntries(): SettingsSearchEntry[] {
+		return searchSettingsCatalog(this.settingsQuery);
+	}
+
+	private activeLocalSettingIntent(): LocalSettingIntent | null {
+		return matchLocalSettingIntent(this.settingsQuery);
+	}
+
+	private executeLocalSettingIntent(intent: LocalSettingIntent): void {
+		triggerHaptic('confirm');
+		const title = this.locale.startsWith('zh') ? intent.titleZh : intent.titleEn;
+		if (intent.action === 'pref') {
+			if (intent.prefKey === 'theme') {
+				const toDark = intent.prefValue === 'dark' || (intent.prefValue === 'system' && this.themeDark);
+				this.triggerColorTransitionVeil(toDark);
+				this.animateColorChange((): void => {
+					this.theme = intent.prefValue;
+					this.commit('theme', intent.prefValue);
+				});
+			} else if (intent.prefKey === 'accent') {
+				const swatch = this.swatches().find((item: AccentSwatch): boolean => item.id === intent.prefValue);
+				this.triggerColorTransitionVeil(this.themeDark, swatch !== undefined ? swatch.hex : this.accentColor());
+				this.animateColorChange((): void => {
+					this.accent = intent.prefValue;
+					this.commit('accent', intent.prefValue);
+				});
+			} else if (intent.prefKey === 'locale') {
+				this.selectAppLocale(intent.prefValue);
+			} else if (intent.prefKey === 'fontScale') {
+				if (this.fontFollowSystem) {
+					this.fontFollowSystem = false;
+					this.commit('fontFollowSystem', '0');
+				}
+				this.fontScale = intent.prefValue;
+				this.commit('fontScale', intent.prefValue);
+			} else if (intent.prefKey === 'requireAuth') {
+				this.setRequireAuth(intent.prefValue === '1');
+			} else if (intent.prefKey === 'notifyDnd') {
+				this.setDnd(intent.prefValue === '1');
+			} else {
+				this.commit(intent.prefKey, intent.prefValue);
+			}
+			if (intent.targetPage !== '') {
+				this.goTo(intent.targetPage);
+			}
+		} else if (intent.action === 'replay_onboarding') {
+			this.onReplayOnboarding();
+		} else if (intent.action === 'clear_cache') {
+			this.goTo('storage');
+			this.confirmClear();
+		} else if (intent.targetPage !== '') {
+			this.goTo(intent.targetPage);
+		}
+		try {
+			const res = this.getUIContext().getHostContext()?.resourceManager;
+			const msg = res
+				? res.getStringSync($r('app.string.settings_ai_applied_toast').id, title)
+				: title;
+			this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+		} catch (_e) {
+			// ignore toast error
+		}
+	}
+
+	private submitSettingsQueryToAgent(): void {
+		const trimmed = this.settingsQuery.trim();
+		if (trimmed === '') {
+			return;
+		}
+		triggerHaptic('confirm');
+		this.onAskSettingsAgent(trimmed, this.searchAgentModel);
+	}
+
+	private navEntryLabel(id: string): Resource {
+		switch (id) {
+			case 'appearance':
+				return $r('app.string.settings_appearance');
+			case 'notifications':
+				return $r('app.string.settings_notifications');
+			case 'voice':
+				return $r('app.string.settings_voice');
+			case 'workbench':
+				return $r('app.string.settings_workbench');
+			case 'computers':
+				return $r('app.string.settings_computers');
+			case 'storage':
+				return $r('app.string.settings_storage');
+			case 'diagnostics':
+				return $r('app.string.settings_diagnostics');
+			case 'about':
+				return $r('app.string.settings_about');
+			default:
+				return $r('app.string.settings_appearance');
+		}
+	}
+
+	private navEntrySub(id: string): Resource {
+		switch (id) {
+			case 'appearance':
+				return $r('app.string.settings_appearance_sub');
+			case 'notifications':
+				return $r('app.string.settings_notifications_sub');
+			case 'voice':
+				return $r('app.string.settings_voice_sub');
+			case 'workbench':
+				return $r('app.string.settings_workbench_sub');
+			case 'computers':
+				return $r('app.string.settings_computers_sub');
+			case 'storage':
+				return $r('app.string.settings_storage_sub');
+			case 'diagnostics':
+				return $r('app.string.settings_copy_diagnostics');
+			case 'about':
+				return $r('app.string.settings_version');
+			default:
+				return $r('app.string.settings_appearance_sub');
+		}
+	}
+
 	@Builder
-	sectionList() {
+	settingsSearchBar() {
+		Search({
+			value: this.settingsQuery,
+			placeholder: $r('app.string.settings_search_placeholder'),
+		})
+			.width('100%')
+			.height(44)
+			.textFont({ size: this.fs(14) })
+			.placeholderFont({ size: this.fs(13.5) })
+			.placeholderColor(this.textSecondary())
+			.fontColor(this.textPrimary())
+			.backgroundColor(this.cardBg())
+			.border({ width: 0.75, color: this.settingsQuery.trim() !== '' ? this.accentColor() : this.hairline() })
+			.borderRadius(22)
+			.onChange((val: string): void => {
+				this.settingsQuery = val;
+			})
+			.onSubmit((val: string): void => {
+				this.settingsQuery = val;
+				const localIntent = matchLocalSettingIntent(val);
+				if (localIntent !== null) {
+					this.executeLocalSettingIntent(localIntent);
+					return;
+				}
+				const matches = searchSettingsCatalog(val);
+				if (matches.length === 1) {
+					this.goTo(matches[0]!.id);
+				} else if (val.trim() !== '') {
+					this.submitSettingsQueryToAgent();
+				}
+			})
+	}
+
+	private suggestionSymbol(iconKey: string): Resource {
+		if (iconKey === 'font') {
+			return $r('sys.symbol.textformat_size_square_fill');
+		}
+		return this.tileSymbol(iconKey);
+	}
+
+	private quickPromptChips(): string[] {
+		return this.locale.startsWith('zh') ? AI_SETTINGS_QUICK_PROMPTS_ZH : AI_SETTINGS_QUICK_PROMPTS_EN;
+	}
+
+	/**
+	 * Dedicated "搜索设置 / Search Settings" right-pane (and phone drill-in) page
+	 * matching Cube Agent's spacious HarmonyOS tablet pattern:
+	 * capsule Search input -> 2-column "猜你想找" quick cards -> live filtered
+	 * matches + interactive AI Settings Assistant & configurable helper model.
+	 */
+	@Builder
+	searchPage() {
 		Scroll() {
-			Column({ space: 4 }) {
-				this.navRow($r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'), 'appearance')
-				this.navRow($r('app.string.settings_language'), $r('app.string.settings_language_sub'), 'language')
-				this.navRow($r('app.string.settings_notifications'), $r('app.string.settings_notifications_sub'), 'notifications')
-				this.navRow($r('app.string.settings_voice'), $r('app.string.settings_voice_sub'), 'voice')
-				this.workbenchNavRow('workbench')
-				this.navRow($r('app.string.settings_computers'), $r('app.string.settings_computers_sub'), 'computers')
-				this.navRow($r('app.string.settings_diagnostics'), $r('app.string.settings_copy_diagnostics'), 'diagnostics')
-				this.navRow($r('app.string.settings_about'), $r('app.string.settings_version'), 'about')
-				this.navRow($r('app.string.settings_storage'), $r('app.string.settings_storage_sub'), 'storage')
+			Column({ space: 18 }) {
+				this.settingsSearchBar()
+
+				if (this.settingsQuery.trim() === '') {
+					// 2-column "猜你想找 / Quick Suggestions" cards
+					Column({ space: 10 }) {
+						Text($r('app.string.settings_search_suggestions'))
+							.fontSize(this.fs(13))
+							.fontWeight(FontWeight.Bold)
+							.fontColor(this.textSecondary())
+							.width('100%')
+							.padding({ left: 4 })
+
+						Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween }) {
+							ForEach(SETTINGS_QUICK_SUGGESTIONS, (item: SettingsQuickSuggestion) => {
+								Row({ space: 10 }) {
+									Row() {
+										SymbolGlyph(this.suggestionSymbol(item.iconKey))
+											.fontSize(this.fs(18))
+											.fontColor([Color.White])
+									}
+									.width(38)
+									.height(38)
+									.borderRadius(11)
+									.backgroundColor(item.color)
+									.justifyContent(FlexAlign.Center)
+									.alignItems(VerticalAlign.Center)
+
+									Column({ space: 2 }) {
+										Text(this.locale.startsWith('zh') ? item.titleZh : item.titleEn)
+											.fontSize(this.fs(14.5))
+											.fontWeight(FontWeight.Medium)
+											.fontColor(this.textPrimary())
+											.maxLines(1)
+										Text(this.locale.startsWith('zh') ? item.subZh : item.subEn)
+											.fontSize(this.fs(11.5))
+											.fontColor(this.textSecondary())
+											.maxLines(1)
+											.textOverflow({ overflow: TextOverflow.Ellipsis })
+									}
+									.alignItems(HorizontalAlign.Start)
+									.layoutWeight(1)
+								}
+								.width('48.6%')
+								.constraintSize({ minHeight: 68 })
+								.padding({ left: 12, right: 12, top: 12, bottom: 12 })
+								.margin({ bottom: 10 })
+								.borderRadius(18)
+								.backgroundColor(this.cardBg())
+								.border({ width: 0.5, color: this.hairline() })
+								.systemMaterial(this.surfaceMaterial())
+								.hoverEffect(HoverEffect.Highlight)
+								.alignItems(VerticalAlign.Center)
+								.onClick(() => {
+									this.goTo(item.targetPage);
+								})
+							}, (item: SettingsQuickSuggestion): string => `sug_${item.id}`)
+						}
+						.width('100%')
+					}
+					.width('100%')
+
+					// Interactive AI Settings Assistant card + quick command chips
+					this.aiSettingsAssistantCard()
+				} else {
+					// Live AI Assistant execution / forwarding card
+					this.aiSettingsAssistantCard()
+
+					// Filtered setting section matches
+					Column({ space: 8 }) {
+						Text($r('app.string.settings_search_matches'))
+							.fontSize(this.fs(13))
+							.fontWeight(FontWeight.Bold)
+							.fontColor(this.textSecondary())
+							.width('100%')
+							.padding({ left: 4 })
+
+						if (this.filteredSearchEntries().length === 0) {
+							Text($r('app.string.settings_search_empty'))
+								.fontSize(this.fs(13))
+								.fontColor(this.textSecondary())
+								.textAlign(TextAlign.Center)
+								.width('100%')
+								.padding({ top: 22, bottom: 22, left: 16, right: 16 })
+								.borderRadius(20)
+								.backgroundColor(this.cardBg())
+								.border({ width: 0.5, color: this.hairline() })
+						} else {
+							Column() {
+								ForEach(
+									this.filteredSearchEntries(),
+									(entry: SettingsSearchEntry, idx: number) => {
+										Column() {
+											if (idx > 0) {
+												Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+											}
+											this.categoryNavEntry(entry.id)
+										}
+										.width('100%')
+									},
+									(entry: SettingsSearchEntry): string => `search_hit_${entry.id}`,
+								)
+							}
+							.width('100%')
+							.borderRadius(20)
+							.clip(true)
+							.backgroundColor(this.cardBg())
+							.border({ width: 0.5, color: this.hairline() })
+							.systemMaterial(this.surfaceMaterial())
+						}
+					}
+					.width('100%')
+				}
 			}
 			.width('100%')
-			.padding({ left: 10, right: 10, top: this.contentTop(), bottom: this.contentBottom() })
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
 		}
 		.height('100%')
 		.scrollBar(BarState.Off)
 		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.align(Alignment.TopStart)
+		.transition(TransitionEffect.OPACITY
+			.combine(TransitionEffect.translate({ x: 24 }))
+			.animation({ duration: 220, curve: Curve.FastOutSlowIn }))
+	}
+
+	@Builder
+	aiSettingsAssistantCard() {
+		Column({ space: 10 }) {
+			Row({ space: 8 }) {
+				Row() {
+					SymbolGlyph($r('sys.symbol.wand_and_stars'))
+						.fontSize(this.fs(14))
+						.fontColor([this.inkOn(this.accentColor())])
+				}
+				.width(26)
+				.height(26)
+				.borderRadius(8)
+				.backgroundColor(this.accentColor())
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+
+				Text($r('app.string.settings_ai_title'))
+					.fontSize(this.fs(13.5))
+					.fontWeight(FontWeight.Bold)
+					.fontColor(this.textPrimary())
+					.layoutWeight(1)
+					.maxLines(1)
+
+				Row({ space: 4 }) {
+					Text(this.searchModelDisplayLabel())
+						.fontSize(this.fs(11))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.accentColor())
+						.maxLines(1)
+					SymbolGlyph(this.searchModelPickerOpen
+						? $r('sys.symbol.chevron_up')
+						: $r('sys.symbol.chevron_down'))
+						.fontSize(this.fs(11))
+						.fontColor([this.accentColor()])
+				}
+				.padding({ left: 8, right: 8, top: 4, bottom: 4 })
+				.borderRadius(999)
+				.backgroundColor(this.tint(this.themeDark ? 0.22 : 0.14))
+				.onClick(() => {
+					triggerHaptic('tick');
+					this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseInOut }, (): void => {
+						this.searchModelPickerOpen = !this.searchModelPickerOpen;
+					});
+				})
+			}
+			.width('100%')
+			.alignItems(VerticalAlign.Center)
+
+			if (this.searchModelPickerOpen) {
+				Column({ space: 8 }) {
+					Flex({ wrap: FlexWrap.Wrap }) {
+						ForEach(SEARCH_AGENT_MODEL_PRESETS, (preset: SearchAgentModelPreset) => {
+							Row({ space: 4 }) {
+								if (this.searchAgentModel === preset.id) {
+									SymbolGlyph($r('sys.symbol.checkmark'))
+										.fontSize(this.fs(11))
+										.fontColor([this.inkOn(this.accentColor())])
+								}
+								Text(this.locale.startsWith('zh') ? preset.labelZh : preset.labelEn)
+									.fontSize(this.fs(11.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.searchAgentModel === preset.id
+										? this.inkOn(this.accentColor()) : this.textPrimary())
+							}
+							.padding({ left: 9, right: 9, top: 5, bottom: 5 })
+							.margin({ right: 6, bottom: 6 })
+							.borderRadius(999)
+							.backgroundColor(this.searchAgentModel === preset.id ? this.accentColor() : this.chipBg())
+							.onClick(() => this.selectSearchAgentModel(preset.id))
+						}, (preset: SearchAgentModelPreset) => `ai_model_${preset.id}`)
+					}
+					.width('100%')
+
+					Row({ space: 6 }) {
+						TextInput({
+							text: this.searchModelDraft,
+							placeholder: $r('app.string.settings_ai_model_custom_hint'),
+						})
+							.height(34)
+							.layoutWeight(1)
+							.fontSize(this.fs(12))
+							.fontColor(this.textPrimary())
+							.placeholderColor(this.textSecondary())
+							.backgroundColor(this.themeDark ? '#1FFFFFFF' : '#0D000000')
+							.borderRadius(10)
+							.padding({ left: 10, right: 10 })
+							.onChange((val: string): void => {
+								this.searchModelDraft = val;
+							})
+							.onSubmit(() => this.applyCustomSearchAgentModel())
+						Button({ type: ButtonType.Normal }) {
+							Text($r('app.string.settings_ai_model_save'))
+								.fontSize(this.fs(11.5))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+						}
+						.height(34)
+						.padding({ left: 10, right: 10 })
+						.borderRadius(10)
+						.backgroundColor(this.chipBg())
+						.onClick(() => this.applyCustomSearchAgentModel())
+					}
+					.width('100%')
+				}
+				.width('100%')
+				.padding(10)
+				.borderRadius(12)
+				.backgroundColor(this.subtlePanelBg())
+			}
+
+			if (this.activeLocalSettingIntent() !== null) {
+				Row({ space: 10 }) {
+					Column({ space: 2 }) {
+						Text(this.locale.startsWith('zh')
+							? this.activeLocalSettingIntent()!.titleZh
+							: this.activeLocalSettingIntent()!.titleEn)
+							.fontSize(this.fs(13.5))
+							.fontWeight(FontWeight.Bold)
+							.fontColor(this.textPrimary())
+							.maxLines(1)
+						Text(this.locale.startsWith('zh')
+							? this.activeLocalSettingIntent()!.summaryZh
+							: this.activeLocalSettingIntent()!.summaryEn)
+							.fontSize(this.fs(11.5))
+							.fontColor(this.textSecondary())
+							.maxLines(2)
+					}
+					.alignItems(HorizontalAlign.Start)
+					.layoutWeight(1)
+
+					Button({ type: ButtonType.Normal }) {
+						Text($r('app.string.settings_ai_apply_now'))
+							.fontSize(this.fs(12))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.inkOn(this.accentColor()))
+					}
+					.height(34)
+					.padding({ left: 12, right: 12 })
+					.borderRadius(17)
+					.backgroundColor(this.accentColor())
+					.onClick(() => {
+						const intent = this.activeLocalSettingIntent();
+						if (intent !== null) {
+							this.executeLocalSettingIntent(intent);
+						}
+					})
+				}
+				.width('100%')
+				.padding(10)
+				.borderRadius(14)
+				.backgroundColor(this.tint(this.themeDark ? 0.16 : 0.10))
+				.border({ width: 0.75, color: this.tint(0.38) })
+				.alignItems(VerticalAlign.Center)
+			} else {
+				Text($r('app.string.settings_ai_subtitle'))
+					.fontSize(this.fs(11.5))
+					.lineHeight(17)
+					.fontColor(this.textSecondary())
+					.width('100%')
+			}
+
+			if (this.settingsQuery.trim() === '') {
+				Flex({ wrap: FlexWrap.Wrap }) {
+					ForEach(this.quickPromptChips(), (chip: string) => {
+						Text(chip)
+							.fontSize(this.fs(11.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.textPrimary())
+							.padding({ left: 10, right: 10, top: 5, bottom: 5 })
+							.margin({ right: 6, bottom: 6 })
+							.borderRadius(999)
+							.backgroundColor(this.chipBg())
+							.hoverEffect(HoverEffect.Highlight)
+							.onClick(() => {
+								triggerHaptic('tick');
+								this.settingsQuery = chip;
+							})
+					}, (chip: string): string => `ai_chip_${chip}`)
+				}
+				.width('100%')
+			}
+
+			if (this.settingsQuery.trim() !== '') {
+				Button({ type: ButtonType.Normal }) {
+					Row({ space: 6 }) {
+						SymbolGlyph($r('sys.symbol.wand_and_stars'))
+							.fontSize(this.fs(13))
+							.fontColor([this.activeLocalSettingIntent() === null ? this.inkOn(this.accentColor()) : this.textPrimary()])
+						Text($r('app.string.settings_ai_ask_agent'))
+							.fontSize(this.fs(12.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.activeLocalSettingIntent() === null ? this.inkOn(this.accentColor()) : this.textPrimary())
+					}
+					.alignItems(VerticalAlign.Center)
+				}
+				.width('100%')
+				.height(36)
+				.borderRadius(12)
+				.backgroundColor(this.activeLocalSettingIntent() === null ? this.accentColor() : this.chipBg())
+				.hoverEffect(HoverEffect.Highlight)
+				.onClick(() => this.submitSettingsQueryToAgent())
+			}
+		}
+		.width('100%')
+		.padding(12)
+		.borderRadius(18)
+		.backgroundColor(this.cardBg())
+		.border({ width: 0.75, color: this.tint(0.36) })
+		.animation({ duration: 260, curve: Curve.EaseInOut })
+	}
+
+	/** Standalone Search Helper Model card surfaced inside Appearance/General & Voice subpages. */
+	@Builder
+	searchAgentModelCard() {
+		Column({ space: 12 }) {
+			Row({ space: 10 }) {
+				Row() {
+					SymbolGlyph($r('sys.symbol.wand_and_stars'))
+						.fontSize(this.fs(18))
+						.fontColor([Color.White])
+				}
+				.width(36)
+				.height(36)
+				.borderRadius(10)
+				.backgroundColor(this.accentColor())
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+
+				Column({ space: 2 }) {
+					Text($r('app.string.settings_ai_model_title'))
+						.fontSize(this.fs(15))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.textPrimary())
+					Text($r('app.string.settings_ai_model_sub'))
+						.fontSize(this.fs(12))
+						.fontColor(this.textSecondary())
+				}
+				.alignItems(HorizontalAlign.Start)
+				.layoutWeight(1)
+
+				Text(this.searchModelDisplayLabel())
+					.fontSize(this.fs(11.5))
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.accentColor())
+					.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+					.borderRadius(999)
+					.backgroundColor(this.tint(this.themeDark ? 0.20 : 0.14))
+			}
+			.width('100%')
+			.alignItems(VerticalAlign.Center)
+
+			Flex({ wrap: FlexWrap.Wrap }) {
+				ForEach(SEARCH_AGENT_MODEL_PRESETS, (preset: SearchAgentModelPreset) => {
+					Row({ space: 5 }) {
+						if (this.searchAgentModel === preset.id) {
+							SymbolGlyph($r('sys.symbol.checkmark'))
+								.fontSize(this.fs(12))
+								.fontColor([this.inkOn(this.accentColor())])
+						}
+						Text(this.locale.startsWith('zh') ? preset.labelZh : preset.labelEn)
+							.fontSize(this.fs(12.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.searchAgentModel === preset.id
+								? this.inkOn(this.accentColor()) : this.textPrimary())
+					}
+					.padding({ left: 10, right: 10, top: 6, bottom: 6 })
+					.margin({ right: 8, bottom: 8 })
+					.borderRadius(999)
+					.backgroundColor(this.searchAgentModel === preset.id ? this.accentColor() : this.chipBg())
+					.onClick(() => this.selectSearchAgentModel(preset.id))
+				}, (preset: SearchAgentModelPreset) => `card_model_${preset.id}`)
+			}
+			.width('100%')
+
+			Row({ space: 8 }) {
+				TextInput({
+					text: this.searchModelDraft,
+					placeholder: $r('app.string.settings_ai_model_custom_hint'),
+				})
+					.height(40)
+					.layoutWeight(1)
+					.fontSize(this.fs(13))
+					.fontColor(this.textPrimary())
+					.placeholderColor(this.textSecondary())
+					.backgroundColor(this.themeDark ? '#1FFFFFFF' : '#0D000000')
+					.borderRadius(12)
+					.padding({ left: 12, right: 12 })
+					.onChange((val: string): void => {
+						this.searchModelDraft = val;
+					})
+					.onSubmit(() => this.applyCustomSearchAgentModel())
+
+				Button({ type: ButtonType.Normal }) {
+					Text($r('app.string.settings_ai_model_save'))
+						.fontSize(this.fs(13))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.textPrimary())
+				}
+				.height(40)
+				.padding({ left: 14, right: 14 })
+				.borderRadius(12)
+				.backgroundColor(this.chipBg())
+				.onClick(() => this.applyCustomSearchAgentModel())
+			}
+			.width('100%')
+		}
+		.width('100%')
+		.padding(16)
+		.borderRadius(22)
+		.clip(true)
+		.backgroundColor(this.cardBg())
+		.border({ width: 0.5, color: this.hairline() })
+		.systemMaterial(this.surfaceMaterial())
+		.animation({ duration: 260, curve: Curve.EaseInOut })
+	}
+
+	@Builder
+	sectionCategoryHeader(title: Resource) {
+		Text(title)
+			.fontSize(this.fs(11.5))
+			.fontWeight(FontWeight.Bold)
+			.fontColor(this.textSecondary())
+			.letterSpacing(0.4)
+			.width('100%')
+			.padding({ left: 12, right: 12, top: 10, bottom: 4 })
+	}
+
+	@Builder
+	categoryNavEntry(entryId: string) {
+		if (entryId === 'workbench') {
+			this.workbenchNavRow('workbench')
+		} else {
+			this.navRow(this.navEntryLabel(entryId), this.navEntrySub(entryId), entryId)
+		}
+	}
+
+	@Builder
+	sectionList() {
+		Scroll() {
+			Column({ space: 14 }) {
+				// Group 1: 应用与体验 (Language folded into Appearance & Language)
+				Column({ space: 4 }) {
+					this.sectionCategoryHeader($r('app.string.settings_cat_experience'))
+					Column() {
+						this.navRow($r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'), 'appearance')
+						Divider().color(this.hairline()).margin({ left: 56, right: 12 })
+						this.navRow($r('app.string.settings_notifications'), $r('app.string.settings_notifications_sub'), 'notifications')
+						Divider().color(this.hairline()).margin({ left: 56, right: 12 })
+						this.navRow($r('app.string.settings_voice'), $r('app.string.settings_voice_sub'), 'voice')
+					}
+					.width('100%')
+					.borderRadius(20)
+					.clip(true)
+					.backgroundColor(this.cardBg())
+					.border({ width: 0.5, color: this.hairline() })
+					.systemMaterial(this.surfaceMaterial())
+					.animation({ duration: 260, curve: Curve.EaseInOut })
+				}
+				.width('100%')
+
+				// Wave-15 extension slot: 「模型与用量」 (`models.*` / `providers.*` / `usage.*` daemon RPCs)
+				// slots cleanly right here between 应用与体验 and 工作台与连接 as its own rounded category card.
+
+				// Group 2: 工作台与连接
+				Column({ space: 4 }) {
+					this.sectionCategoryHeader($r('app.string.settings_cat_workspace'))
+					Column() {
+						this.workbenchNavRow('workbench')
+						Divider().color(this.hairline()).margin({ left: 56, right: 12 })
+						this.navRow($r('app.string.settings_computers'), $r('app.string.settings_computers_sub'), 'computers')
+					}
+					.width('100%')
+					.borderRadius(20)
+					.clip(true)
+					.backgroundColor(this.cardBg())
+					.border({ width: 0.5, color: this.hairline() })
+					.systemMaterial(this.surfaceMaterial())
+					.animation({ duration: 260, curve: Curve.EaseInOut })
+				}
+				.width('100%')
+
+				// Group 3: 系统与支持
+				Column({ space: 4 }) {
+					this.sectionCategoryHeader($r('app.string.settings_cat_system'))
+					Column() {
+						this.navRow($r('app.string.settings_storage'), $r('app.string.settings_storage_sub'), 'storage')
+						Divider().color(this.hairline()).margin({ left: 56, right: 12 })
+						this.navRow($r('app.string.settings_diagnostics'), $r('app.string.settings_copy_diagnostics'), 'diagnostics')
+						Divider().color(this.hairline()).margin({ left: 56, right: 12 })
+						this.navRow($r('app.string.settings_about'), $r('app.string.settings_version'), 'about')
+					}
+					.width('100%')
+					.borderRadius(20)
+					.clip(true)
+					.backgroundColor(this.cardBg())
+					.border({ width: 0.5, color: this.hairline() })
+					.systemMaterial(this.surfaceMaterial())
+					.animation({ duration: 260, curve: Curve.EaseInOut })
+				}
+				.width('100%')
+			}
+			.width('100%')
+			.padding({ left: 12, right: 12, top: 4, bottom: this.contentBottom() })
+		}
+		.layoutWeight(1)
+		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(56) })
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
 	}
@@ -5209,72 +6211,155 @@ export struct MuseSettings {
 	@Builder
 	hubPage() {
 		Scroll() {
-			Column({ space: 22 }) {
-				Column() {
-					this.section($r('app.string.settings_group_general'))
-					Column() {
-						this.navRow($r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'), 'appearance')
-						Divider().color(this.hairline()).margin({ left: 60, right: 14 })
-						this.navRow($r('app.string.settings_language'), $r('app.string.settings_language_sub'), 'language')
-					}
-					.width('100%')
-					.borderRadius(22)
-					.clip(true)
-					.backgroundColor(this.cardBg())
-					.border({ width: 0.5, color: this.hairline() })
-					.systemMaterial(this.surfaceMaterial())
-				}
-				.width('100%')
+			Column({ space: 18 }) {
+				this.settingsSearchBar()
 
-				Column() {
-					this.section($r('app.string.settings_group_reach'))
-					Column() {
-						this.navRow($r('app.string.settings_notifications'), $r('app.string.settings_notifications_sub'), 'notifications')
-						Divider().color(this.hairline()).margin({ left: 60, right: 14 })
-						this.navRow($r('app.string.settings_voice'), $r('app.string.settings_voice_sub'), 'voice')
-					}
-					.width('100%')
-					.borderRadius(22)
-					.clip(true)
-					.backgroundColor(this.cardBg())
-					.border({ width: 0.5, color: this.hairline() })
-					.systemMaterial(this.surfaceMaterial())
+				if (this.settingsQuery.trim() !== '') {
+					this.aiSettingsAssistantCard()
 				}
-				.width('100%')
 
-				Column() {
-					this.section($r('app.string.settings_computers'))
+				if (this.settingsQuery.trim() === '') {
 					Column() {
-						this.workbenchNavRow('workbench')
-						Divider().color(this.hairline()).margin({ left: 60, right: 14 })
-						this.navRow($r('app.string.settings_computers'), $r('app.string.settings_computers_sub'), 'computers')
+						this.section($r('app.string.settings_cat_experience'))
+						Column() {
+							this.navRow($r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'), 'appearance')
+							Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+							this.navRow($r('app.string.settings_notifications'), $r('app.string.settings_notifications_sub'), 'notifications')
+							Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+							this.navRow($r('app.string.settings_voice'), $r('app.string.settings_voice_sub'), 'voice')
+						}
+						.width('100%')
+						.borderRadius(22)
+						.clip(true)
+						.backgroundColor(this.cardBg())
+						.border({ width: 0.5, color: this.hairline() })
+						.systemMaterial(this.surfaceMaterial())
 					}
 					.width('100%')
-					.borderRadius(22)
-					.clip(true)
-					.backgroundColor(this.cardBg())
-					.border({ width: 0.5, color: this.hairline() })
-					.systemMaterial(this.surfaceMaterial())
-				}
-				.width('100%')
 
-				Column() {
-					this.section($r('app.string.settings_about'))
 					Column() {
-						this.navRow($r('app.string.settings_diagnostics'), $r('app.string.settings_copy_diagnostics'), 'diagnostics')
-						Divider().color(this.hairline()).margin({ left: 60, right: 14 })
-						this.navRow($r('app.string.settings_about'), $r('app.string.settings_version'), 'about')
-						Divider().color(this.hairline()).margin({ left: 60, right: 14 })
-						this.navRow($r('app.string.settings_storage'), $r('app.string.settings_storage_sub'), 'storage')
+						this.section($r('app.string.settings_cat_workspace'))
+						Column() {
+							this.workbenchNavRow('workbench')
+							Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+							this.navRow($r('app.string.settings_computers'), $r('app.string.settings_computers_sub'), 'computers')
+						}
+						.width('100%')
+						.borderRadius(22)
+						.clip(true)
+						.backgroundColor(this.cardBg())
+						.border({ width: 0.5, color: this.hairline() })
+						.systemMaterial(this.surfaceMaterial())
 					}
 					.width('100%')
-					.borderRadius(22)
-					.clip(true)
-					.backgroundColor(this.cardBg())
-					.border({ width: 0.5, color: this.hairline() })
-					.systemMaterial(this.surfaceMaterial())
+
+					Column() {
+						this.section($r('app.string.settings_cat_system'))
+						Column() {
+							this.navRow($r('app.string.settings_storage'), $r('app.string.settings_storage_sub'), 'storage')
+							Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+							this.navRow($r('app.string.settings_diagnostics'), $r('app.string.settings_copy_diagnostics'), 'diagnostics')
+							Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+							this.navRow($r('app.string.settings_about'), $r('app.string.settings_version'), 'about')
+						}
+						.width('100%')
+						.borderRadius(22)
+						.clip(true)
+						.backgroundColor(this.cardBg())
+						.border({ width: 0.5, color: this.hairline() })
+						.systemMaterial(this.surfaceMaterial())
+					}
+					.width('100%')
+				} else if (this.filteredSearchEntries().length === 0) {
+					Text($r('app.string.settings_search_empty'))
+						.fontSize(this.fs(13))
+						.fontColor(this.textSecondary())
+						.textAlign(TextAlign.Center)
+						.width('100%')
+						.padding({ top: 20, bottom: 20 })
+				} else {
+					if (settingsEntriesForCategory(this.filteredSearchEntries(), 'experience').length > 0) {
+						Column() {
+							this.section($r('app.string.settings_cat_experience'))
+							Column() {
+								ForEach(
+									settingsEntriesForCategory(this.filteredSearchEntries(), 'experience'),
+									(entry: SettingsSearchEntry, idx: number) => {
+										Column() {
+											if (idx > 0) {
+												Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+											}
+											this.categoryNavEntry(entry.id)
+										}
+										.width('100%')
+									},
+									(entry: SettingsSearchEntry): string => `hub_exp_${entry.id}`,
+								)
+							}
+							.width('100%')
+							.borderRadius(22)
+							.clip(true)
+							.backgroundColor(this.cardBg())
+							.border({ width: 0.5, color: this.hairline() })
+							.systemMaterial(this.surfaceMaterial())
+						}
+						.width('100%')
+					}
+					if (settingsEntriesForCategory(this.filteredSearchEntries(), 'workspace').length > 0) {
+						Column() {
+							this.section($r('app.string.settings_cat_workspace'))
+							Column() {
+								ForEach(
+									settingsEntriesForCategory(this.filteredSearchEntries(), 'workspace'),
+									(entry: SettingsSearchEntry, idx: number) => {
+										Column() {
+											if (idx > 0) {
+												Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+											}
+											this.categoryNavEntry(entry.id)
+										}
+										.width('100%')
+									},
+									(entry: SettingsSearchEntry): string => `hub_ws_${entry.id}`,
+								)
+							}
+							.width('100%')
+							.borderRadius(22)
+							.clip(true)
+							.backgroundColor(this.cardBg())
+							.border({ width: 0.5, color: this.hairline() })
+							.systemMaterial(this.surfaceMaterial())
+						}
+						.width('100%')
+					}
+					if (settingsEntriesForCategory(this.filteredSearchEntries(), 'system').length > 0) {
+						Column() {
+							this.section($r('app.string.settings_cat_system'))
+							Column() {
+								ForEach(
+									settingsEntriesForCategory(this.filteredSearchEntries(), 'system'),
+									(entry: SettingsSearchEntry, idx: number) => {
+										Column() {
+											if (idx > 0) {
+												Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+											}
+											this.categoryNavEntry(entry.id)
+										}
+										.width('100%')
+									},
+									(entry: SettingsSearchEntry): string => `hub_sys_${entry.id}`,
+								)
+							}
+							.width('100%')
+							.borderRadius(22)
+							.clip(true)
+							.backgroundColor(this.cardBg())
+							.border({ width: 0.5, color: this.hairline() })
+							.systemMaterial(this.surfaceMaterial())
+						}
+						.width('100%')
+					}
 				}
-				.width('100%')
 
 				Blank().height(this.contentBottom())
 			}
@@ -5329,10 +6414,10 @@ export struct MuseSettings {
 
 	@Builder
 	detailBody() {
-		if (this.page === 'appearance' || this.page === 'tabbar') {
+		if (this.page === 'search') {
+			this.searchPage()
+		} else if (this.page === 'appearance' || this.page === 'tabbar' || this.page === 'language') {
 			this.appearancePage()
-		} else if (this.page === 'language') {
-			this.languagePage()
 		} else if (this.page === 'notifications') {
 			this.notificationsPage()
 		} else if (this.page === 'voice') {
@@ -5353,89 +6438,103 @@ export struct MuseSettings {
 	}
 
 	build() {
-		Column() {
-			if (this.wide) {
-				Stack({ alignContent: Alignment.TopStart }) {
-					Row() {
-						Column() {
-							this.header()
-							this.sectionList()
+		Stack({ alignContent: Alignment.TopStart }) {
+			Column() {
+				if (this.wide) {
+					Stack({ alignContent: Alignment.TopStart }) {
+						Row() {
+							Column() {
+								this.header()
+								this.sectionList()
+							}
+							.width(this.listW())
+							.height('100%')
+							.border({ width: { right: 0.5 }, color: this.hairline() })
+
+							Column() {
+								Row() {
+									Text(this.pageTitle())
+										.fontSize(22)
+										.fontWeight(FontWeight.Bold)
+										.fontColor(this.textPrimary())
+										.layoutWeight(1)
+								}
+								.width('100%')
+								.height(64)
+								.padding({ left: 20, right: 20 + this.titleButtonsReserve })
+								.alignItems(VerticalAlign.Center)
+								this.detailBody()
+							}
+							.layoutWeight(1)
+							.height('100%')
 						}
-						.width(this.listW())
+						.width('100%')
 						.height('100%')
-						.border({ width: { right: 0.5 }, color: this.hairline() })
 
 						Column() {
-							Row() {
-								Text(this.pageTitle())
-									.fontSize(22)
-									.fontWeight(FontWeight.Bold)
-									.fontColor(this.textPrimary())
-									.layoutWeight(1)
-							}
-							.width('100%')
-							.height(64)
-							.padding({ left: 20, right: 20 + this.titleButtonsReserve })
-							.alignItems(VerticalAlign.Center)
-							this.detailBody()
+							Row()
+								.width(3)
+								.height(this.paneDragging ? 44 : 26)
+								.borderRadius(2)
+								.backgroundColor(this.paneDragging
+									? this.accentColor()
+									: this.hairline())
+								.animation({ duration: 180, curve: Curve.FastOutSlowIn })
 						}
-						.layoutWeight(1)
+						.width(22)
 						.height('100%')
+						.justifyContent(FlexAlign.Center)
+						.alignItems(HorizontalAlign.Center)
+						.position({ x: this.listW() - 11, y: 0 })
+						.backgroundColor(Color.Transparent)
+						.hoverEffect(HoverEffect.Highlight)
+						.accessibilityText($r('app.string.settings_pane_width'))
+						.gesture(
+							GestureGroup(GestureMode.Exclusive,
+								PanGesture({ direction: PanDirection.Horizontal, distance: 1 })
+									.onActionStart(() => {
+										this.paneDragging = true;
+										this.paneDragFrom = this.listW();
+									})
+									.onActionUpdate((event: GestureEvent) => this.onPaneDrag(event.offsetX))
+									.onActionEnd(() => {
+										this.paneDragging = false;
+										this.commitPaneW();
+									})
+									.onActionCancel(() => {
+										this.paneDragging = false;
+									}),
+								TapGesture({ count: 2 }).onAction(() => {
+									this.paneW = 0;
+									this.commitPaneW();
+								}),
+							),
+						)
 					}
 					.width('100%')
+					.layoutWeight(1)
 					.height('100%')
-
-					Column() {
-						Row()
-							.width(3)
-							.height(this.paneDragging ? 44 : 26)
-							.borderRadius(2)
-							.backgroundColor(this.paneDragging
-								? this.accentColor()
-								: this.hairline())
-							.animation({ duration: 180, curve: Curve.FastOutSlowIn })
-					}
-					.width(22)
-					.height('100%')
-					.justifyContent(FlexAlign.Center)
-					.alignItems(HorizontalAlign.Center)
-					.position({ x: this.listW() - 11, y: 0 })
-					.backgroundColor(Color.Transparent)
-					.hoverEffect(HoverEffect.Highlight)
-					.accessibilityText($r('app.string.settings_pane_width'))
-					.gesture(
-						GestureGroup(GestureMode.Exclusive,
-							PanGesture({ direction: PanDirection.Horizontal, distance: 1 })
-								.onActionStart(() => {
-									this.paneDragging = true;
-									this.paneDragFrom = this.listW();
-								})
-								.onActionUpdate((event: GestureEvent) => this.onPaneDrag(event.offsetX))
-								.onActionEnd(() => {
-									this.paneDragging = false;
-									this.commitPaneW();
-								})
-								.onActionCancel(() => {
-									this.paneDragging = false;
-								}),
-							TapGesture({ count: 2 }).onAction(() => {
-								this.paneW = 0;
-								this.commitPaneW();
-							}),
-						),
-					)
+				} else {
+					this.titleBar()
 				}
-				.width('100%')
-				.layoutWeight(1)
-				.height('100%')
-			} else {
-				this.titleBar()
+			}
+			.width('100%')
+			.height('100%')
+			.padding({ top: this.insetTop })
+			.linearGradient({ angle: 180, colors: this.pageBgGradient() })
+			.animation({ duration: 260, curve: Curve.EaseInOut })
+
+			if (this.themeFadeOpacity > 0.001) {
+				Row()
+					.width('100%')
+					.height('100%')
+					.backgroundColor(this.themeFadeColor)
+					.opacity(this.themeFadeOpacity)
+					.hitTestBehavior(HitTestMode.None)
 			}
 		}
 		.width('100%')
 		.height('100%')
-		.padding({ top: this.insetTop })
-		.linearGradient({ angle: 180, colors: this.pageBgGradient() })
 		.transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
 	}
 }

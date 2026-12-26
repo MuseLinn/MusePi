@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { SearchField, Segmented, SpotlightCard, type TranslationKey, t } from "@musepi/client-core";
+import { SearchField, Segmented, SpotlightCard, type TranslationKey, t, useLocale } from "@musepi/client-core";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
 import { animateFlip, captureRectsByKey } from "@musepi/client-core/src/lib/flip";
 import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
@@ -150,6 +150,8 @@ interface CredentialInfo {
 }
 
 export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: SlotProps): ReactNode {
+	const locale = useLocale();
+	const isZh = locale.toLowerCase().startsWith("zh");
 	// The provider catalog and its login flows come from the shared hook, so
 	// this page owns no copy of that state; the daemon's auth envelopes are
 	// subscribed here because the page is mounted on its own.
@@ -1501,12 +1503,12 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 				title={t("settings.modelSettings")}
 				meta={
 					defaultModelRaw ? (
-						<span className="gui-ctx-meta-pill tabular-nums" title={defaultModelRaw}>
+						<span className="gui-ctx-meta-pill gui-models-hero-pill tabular-nums" title={defaultModelRaw}>
 							{defaultModelRaw}
 						</span>
 					) : null
 				}
-				className="mb-4"
+				className="gui-models-hero mb-4"
 			>
 				<div className="grid grid-cols-3 gap-2">
 					<StatTile
@@ -1659,35 +1661,51 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 														return (
 															<SpotlightCard
 																className={`gui-orchestrator-card gui-edge-glow${prewalkEnabled ? " gui-orchestrator-card--on" : ""}`}
+																data-orchestrator-card=""
 															>
 																<div className="gui-orchestrator-head">
 																	<div className="gui-orchestrator-head-text">
 																		<div className="gui-orchestrator-title">
 																			<Icon name="git-branch" className="h-3.5 w-3.5" />
-																			<span>编排器设置</span>
+																			<span>{isZh ? "编排器设置" : "Orchestrator"}</span>
 																			<span className="gui-orchestrator-badge">
-																				{prewalkEnabled ? "新会话默认开启" : "按需在模型菜单开启"}
+																				{prewalkEnabled
+																					? isZh
+																						? "新会话默认开启"
+																						: "On by default"
+																					: isZh
+																						? "按需在模型菜单开启"
+																						: "Toggle in model menu"}
 																			</span>
 																		</div>
 																		<p className="gui-orchestrator-desc">
-																			搭配能力更强的编排模型与速度更快、成本更低的执行模型，在规划完成并开始改动文件时自动交接，以更少
-																			Token 获得高质量结果。
+																			{isZh
+																				? "搭配能力更强的编排模型与速度更快、成本更低的执行模型，在规划完成并开始改动文件时自动交接，以更少 Token 获得高质量结果。"
+																				: "Pair a stronger planning model with a faster, lower-cost execution model and hand off automatically once edits begin."}
 																		</p>
 																	</div>
 																	<div className="gui-orchestrator-toggle">
 																		<Switch
 																			checked={prewalkEnabled}
 																			onChange={togglePrewalkEnabled}
-																			ariaLabel="新会话默认开启编排模式"
+																			ariaLabel={
+																				isZh
+																					? "新会话默认开启编排模式"
+																					: "Enable orchestrator mode by default"
+																			}
 																		/>
 																	</div>
 																</div>
 																<div className="gui-orchestrator-rows">
 																	<div className="gui-orchestrator-row">
 																		<div className="gui-orchestrator-row-copy">
-																			<div className="gui-orchestrator-row-title">编排模型</div>
+																			<div className="gui-orchestrator-row-title">
+																				{isZh ? "编排模型" : "Planner model"}
+																			</div>
 																			<div className="gui-orchestrator-row-desc">
-																				负责规划工作、作出设计决策并拆解步骤。也可在对话模型菜单中为当前会话单独切换。
+																				{isZh
+																					? "负责规划工作、作出设计决策并拆解步骤。也可在对话模型菜单中为当前会话单独切换。"
+																					: "Handles architecture, planning, and step breakdown. Also switchable per session from the model menu."}
 																			</div>
 																		</div>
 																		<div className="gui-orchestrator-row-picker">
@@ -1727,13 +1745,17 @@ export default function ModelSettingsPage({ rpc, sessionId, settingsSection }: S
 																	<div className="gui-orchestrator-row">
 																		<div className="gui-orchestrator-row-copy">
 																			<div className="gui-orchestrator-row-title">
-																				<span>执行模型</span>
+																				<span>{isZh ? "执行模型" : "Execution model"}</span>
 																				<span className="gui-orchestrator-role-chip">@smol</span>
 																			</div>
 																			<div className="gui-orchestrator-row-desc">
-																				按计划执行搜索、编辑、构建和测试，建议选择速度更快、成本更低的模型。
+																				{isZh
+																					? "按计划执行搜索、编辑、构建和测试，建议选择速度更快、成本更低的模型。"
+																					: "Executes search, edits, builds, and tests according to plan; choose a faster, lower-cost model."}
 																				{!smolModel && smolResolved
-																					? ` 当前自动解析：${smolResolved.name || smolResolved.id}`
+																					? isZh
+																						? ` 当前自动解析：${smolResolved.name || smolResolved.id}`
+																						: ` Auto-resolved: ${smolResolved.name || smolResolved.id}`
 																					: ""}
 																			</div>
 																		</div>

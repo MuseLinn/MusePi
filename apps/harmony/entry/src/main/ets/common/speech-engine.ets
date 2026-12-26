@@ -134,6 +134,62 @@ export function resolveSpeechLanguage(voiceLocale: string, appLocale: string): s
 	return appLocale.startsWith('en') ? 'en-US' : 'zh-CN';
 }
 
+/**
+ * Resolve the system `speechRecognizer` language against the device's
+ * supported list (`listLanguages()`), cleanly falling back to `'zh-CN'`
+ * (HarmonyOS CoreSpeechKit's guaranteed system locale) without throwing
+ * offline-model errors when the user's UI or voice locale is `'en-US'`.
+ */
+export function resolveRecognizerLanguage(
+	voiceLocale: string,
+	appLocale: string,
+	supportedLanguages?: string[],
+): string {
+	const preferred = resolveSpeechLanguage(voiceLocale, appLocale);
+	if (supportedLanguages !== undefined && supportedLanguages.length > 0) {
+		if (supportedLanguages.indexOf(preferred) >= 0) {
+			return preferred;
+		}
+		if (supportedLanguages.indexOf('zh-CN') >= 0) {
+			return 'zh-CN';
+		}
+		return supportedLanguages[0]!;
+	}
+	// CoreSpeechKit speechRecognizer API 11-26 ships 'zh-CN' as the primary
+	// system recognizer locale; avoid passing unsupported 'en-US' to createEngine.
+	return 'zh-CN';
+}
+
+/**
+ * Error codes from `@kit.CoreSpeechKit` `speechRecognizer` that reflect a
+ * transient engine busy/teardown/uninitialized conflict rather than a missing
+ * system recognition model.
+ */
+export function isSpeechRecognizerRetryableError(code: number): boolean {
+	return code === 1002200002 ||
+		code === 1002200006 ||
+		code === 1002200007 ||
+		code === 1002200008 ||
+		code === 1002200009;
+}
+
+export type SpeechRecognizerErrorKind = 'mic_denied' | 'busy' | 'unavailable' | 'runtime';
+
+/** Classify a `speechRecognizer` failure so transient conflicts never masquerade as missing offline models. */
+export function classifyRecognizerError(code: number, message: string): SpeechRecognizerErrorKind {
+	const normalized = message.trim().toLowerCase();
+	if (normalized === 'mic_denied') {
+		return 'mic_denied';
+	}
+	if (code === 1002200006 || code === 1002200007 || code === 1002200008 || code === 1002200009) {
+		return 'busy';
+	}
+	if (code === 1002200001 || normalized === 'syscap_unavailable') {
+		return 'unavailable';
+	}
+	return 'runtime';
+}
+
 /** Default CoreSpeechKit offline timbre id per language (per `@kit.CoreSpeechKit` SDK docs). */
 export function resolveSpeechPerson(language: string): number {
 	return language === 'en-US' ? 8 : 13;
@@ -568,18 +624,35 @@ export class MuseTextReaderController {
 /**
  * Manages HarmonyOS `@kit.CoreSpeechKit` `speechRecognizer` availability probe
  * and live microphone PCM dictation testing via `@kit.AudioKit`.
+ *
+ * All engine lifecycle operations (`createEngine`, `startListening`, `finish`,
+ * `cancel`, `shutdown`, and `AudioCapturer` stop/release) are serialized behind
+ * an async lock + generation counter so concurrent probes and rapid test taps
+ * never trigger `1002200006` (engine busy) or `1002200008` (being destroyed).
  */
 export class MuseSpeechRecognizer {
 	private engine: speechRecognizer.SpeechRecognitionEngine | null = null;
 	private capturer: audio.AudioCapturer | null = null;
 	private state: SpeechRecognizerState = 'idle';
 	private supportedLanguages: string[] = [];
+	private activeEngineLanguage: string = '';
 	private transcript: string = '';
 	private isFinal: boolean = false;
 	private lastError: string = '';
 	private activeSessionId: string = '';
 	private sessionCounter: number = 0;
+	private lifecycleGen: number = 0;
+	private engineDirty: boolean = false;
+	private lifecycleChain: Promise<void> = Promise.resolve();
 	private onUpdate: ((snap: SpeechRecognizerSnapshot) => void) | null = null;
+
+	isCapabilityAvailable(): boolean {
+		try {
+			return canIUse('SystemCapability.AI.SpeechRecognizer');
+		} catch (_e) {
+			return false;
+		}
+	}
 
 	getSnapshot(): SpeechRecognizerSnapshot {
 		return {
@@ -599,79 +672,252 @@ export class MuseSpeechRecognizer {
 		}
 	}
 
-	private attachListener(engine: speechRecognizer.SpeechRecognitionEngine): void {
+	private delayMs(ms: number): Promise<void> {
+		return new Promise<void>((resolve: () => void): void => {
+			setTimeout((): void => {
+				resolve();
+			}, ms);
+		});
+	}
+
+	/** Serialize every mutating engine/capturer lifecycle step to prevent CoreSpeechKit busy conflicts. */
+	private enqueueLifecycle<T>(task: () => Promise<T>): Promise<T> {
+		const next: Promise<T> = this.lifecycleChain.then(task, task);
+		this.lifecycleChain = next.then((): void => {}, (): void => {});
+		return next;
+	}
+
+	private attachListener(engine: speechRecognizer.SpeechRecognitionEngine, engineGen: number): void {
 		const listener: speechRecognizer.RecognitionListener = {
-			onStart: (_sessionId: string, _eventMessage: string): void => {
+			onStart: (sessionId: string, _eventMessage: string): void => {
+				if (engineGen !== this.lifecycleGen) {
+					return;
+				}
+				if (this.activeSessionId !== '' && sessionId !== '' && sessionId !== this.activeSessionId) {
+					return;
+				}
 				this.emit('listening');
 			},
 			onEvent: (_sessionId: string, _eventCode: number, _eventMessage: string): void => {
 				// VAD start/end event
 			},
-			onResult: (_sessionId: string, result: speechRecognizer.SpeechRecognitionResult): void => {
+			onResult: (sessionId: string, result: speechRecognizer.SpeechRecognitionResult): void => {
+				if (engineGen !== this.lifecycleGen) {
+					return;
+				}
+				if (this.activeSessionId !== '' && sessionId !== '' && sessionId !== this.activeSessionId) {
+					return;
+				}
 				if (typeof result.result === 'string' && result.result.trim() !== '') {
 					this.transcript = result.result;
 					this.isFinal = result.isFinal;
 					this.emit(this.state);
 				}
 			},
-			onComplete: (_sessionId: string, _eventMessage: string): void => {
-				this.stopCapturerOnly();
+			onComplete: (sessionId: string, _eventMessage: string): void => {
+				if (engineGen !== this.lifecycleGen) {
+					return;
+				}
+				if (this.activeSessionId !== '' && sessionId !== '' && sessionId !== this.activeSessionId) {
+					return;
+				}
+				this.activeSessionId = '';
+				void this.stopCapturerLocked();
 				this.emit('ready');
 			},
-			onError: (_sessionId: string, errorCode: number, errorMessage: string): void => {
+			onError: (sessionId: string, errorCode: number, errorMessage: string): void => {
+				if (engineGen !== this.lifecycleGen) {
+					return;
+				}
+				if (this.activeSessionId !== '' && sessionId !== '' && sessionId !== this.activeSessionId) {
+					return;
+				}
 				hilog.warn(DOMAIN, TAG, 'ASR error %{public}d: %{public}s', errorCode, errorMessage);
-				this.stopCapturerOnly();
-				this.emit('error', `${errorCode}: ${errorMessage}`);
+				this.activeSessionId = '';
+				void this.stopCapturerLocked();
+				if (isSpeechRecognizerRetryableError(errorCode)) {
+					this.engineDirty = true;
+				}
+				const kind = classifyRecognizerError(errorCode, errorMessage);
+				if (kind === 'unavailable') {
+					this.emit('unavailable', `${errorCode}`);
+				} else {
+					this.emit('error', `${kind}:${errorCode}`);
+				}
 			},
 		};
 		engine.setListener(listener);
 	}
 
-	private async ensureEngine(): Promise<boolean> {
-		if (this.engine !== null) {
-			return true;
+	private async stopCapturerLocked(): Promise<void> {
+		if (this.capturer === null) {
+			return;
 		}
-		this.emit('probing');
+		const cap = this.capturer;
+		this.capturer = null;
 		try {
-			const params: speechRecognizer.CreateEngineParams = {
-				language: 'zh-CN',
-				online: 1,
-				extraParams: {
-					'locate': 'CN',
-					'recognizerMode': 'short',
-				},
-			};
-			const created = await speechRecognizer.createEngine(params);
-			this.engine = created;
-			this.attachListener(created);
-			try {
-				const langs = await created.listLanguages({
-					sessionId: `musepi_asr_lang_${++this.sessionCounter}`,
-					extraParams: { 'online': 1 },
-				});
-				this.supportedLanguages = langs.length > 0 ? langs : ['zh-CN'];
-			} catch (_e) {
-				this.supportedLanguages = ['zh-CN'];
-			}
-			this.emit('ready');
-			return true;
-		} catch (e) {
-			const err = e as BusinessError;
-			const code = err.code ?? -1;
-			hilog.warn(DOMAIN, TAG, 'ASR engine unavailable: %{public}d %{public}s', code, err.message ?? String(e));
-			this.supportedLanguages = [];
-			this.emit('unavailable', `${code}`);
-			return false;
+			cap.off('readData');
+		} catch (_e) {
+			// ignore listener detach race
+		}
+		try {
+			await cap.stop();
+		} catch (_e) {
+			// ignore if already stopped
+		}
+		try {
+			await cap.release();
+		} catch (_e) {
+			// ignore if already released
 		}
 	}
 
-	/** Probe CoreSpeechKit speechRecognizer readiness and supported offline languages. */
-	async probeAvailability(onUpdate?: (snap: SpeechRecognizerSnapshot) => void): Promise<SpeechRecognizerSnapshot> {
+	private async stopActiveSessionLocked(cancelSession: boolean): Promise<void> {
+		await this.stopCapturerLocked();
+		if (this.engine !== null && this.activeSessionId !== '') {
+			const sid = this.activeSessionId;
+			this.activeSessionId = '';
+			try {
+				if (cancelSession) {
+					this.engine.cancel(sid);
+				} else {
+					this.engine.finish(sid);
+				}
+			} catch (_e) {
+				try {
+					this.engine.cancel(sid);
+				} catch (_e2) {
+					// ignore if session already ended
+				}
+			}
+			// Give CoreSpeechKit a brief tick to settle before starting a new session.
+			await this.delayMs(60);
+		}
+	}
+
+	private async releaseEngineLocked(): Promise<void> {
+		await this.stopActiveSessionLocked(true);
+		if (this.engine !== null) {
+			const oldEngine = this.engine;
+			this.engine = null;
+			this.activeEngineLanguage = '';
+			this.engineDirty = false;
+			try {
+				oldEngine.shutdown();
+			} catch (_e) {
+				// ignore shutdown race
+			}
+			// Allow native CoreSpeechKit service to complete teardown before next createEngine().
+			await this.delayMs(120);
+		}
+	}
+
+	private async createSystemEngineOnce(language: string, engineGen: number): Promise<speechRecognizer.SpeechRecognitionEngine> {
+		const params: speechRecognizer.CreateEngineParams = {
+			language: language,
+			online: 1,
+			extraParams: {
+				'locate': 'CN',
+				'recognizerMode': 'short',
+			},
+		};
+		const created = await speechRecognizer.createEngine(params);
+		this.engine = created;
+		this.activeEngineLanguage = language;
+		this.engineDirty = false;
+		this.attachListener(created, engineGen);
+		try {
+			const langs = await created.listLanguages({
+				sessionId: `musepi_asr_lang_${++this.sessionCounter}`,
+				extraParams: { 'online': 1 },
+			});
+			this.supportedLanguages = langs.length > 0 ? langs : ['zh-CN'];
+		} catch (_e) {
+			this.supportedLanguages = ['zh-CN'];
+		}
+		return created;
+	}
+
+	private async ensureEngineLocked(
+		voiceLocale: string = 'system',
+		appLocale: string = 'zh-CN',
+		forceRecreate: boolean = false,
+	): Promise<boolean> {
+		if (!this.isCapabilityAvailable()) {
+			this.supportedLanguages = [];
+			this.emit('unavailable', 'syscap_unavailable');
+			return false;
+		}
+		const targetLanguage = resolveRecognizerLanguage(voiceLocale, appLocale, this.supportedLanguages);
+
+		if (this.engine !== null && !forceRecreate && !this.engineDirty && this.activeEngineLanguage === targetLanguage) {
+			try {
+				const busy = this.engine.isBusy();
+				if (!busy || this.activeSessionId !== '') {
+					if (this.state !== 'listening' && this.state !== 'ready') {
+						this.emit('ready');
+					}
+					return true;
+				}
+				// Engine reports busy with no active MusePi session: recreate cleanly.
+				hilog.warn(DOMAIN, TAG, 'ASR engine stuck busy without active session; recreating');
+			} catch (_e) {
+				// e.g. 1002200007 not initialized -> recreate cleanly below
+			}
+		}
+
+		if (this.engine !== null) {
+			await this.releaseEngineLocked();
+		}
+
+		this.emit('probing');
+		const engineGen = ++this.lifecycleGen;
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const langForAttempt = attempt === 0 ? targetLanguage : 'zh-CN';
+			try {
+				await this.createSystemEngineOnce(langForAttempt, engineGen);
+				if (engineGen !== this.lifecycleGen) {
+					return false;
+				}
+				this.emit('ready');
+				return true;
+			} catch (e) {
+				const err = e as BusinessError;
+				const code = err.code ?? -1;
+				const msg = err.message ?? String(e);
+				hilog.warn(DOMAIN, TAG, 'ASR createEngine attempt %{public}d (%{public}s) failed: %{public}d %{public}s',
+					attempt + 1, langForAttempt, code, msg);
+				await this.releaseEngineLocked();
+				if (attempt === 0 && (isSpeechRecognizerRetryableError(code) || langForAttempt !== 'zh-CN')) {
+					await this.delayMs(180);
+					continue;
+				}
+				this.supportedLanguages = [];
+				const kind = classifyRecognizerError(code, msg);
+				if (kind === 'unavailable') {
+					this.emit('unavailable', `${code}`);
+				} else {
+					this.emit('error', `${kind}:${code}`);
+				}
+				return false;
+			}
+		}
+		return false;
+	}
+
+	/** Probe CoreSpeechKit system speechRecognizer readiness and supported languages cleanly. */
+	probeAvailability(
+		onUpdate?: (snap: SpeechRecognizerSnapshot) => void,
+		voiceLocale: string = 'system',
+		appLocale: string = 'zh-CN',
+	): Promise<SpeechRecognizerSnapshot> {
 		if (onUpdate !== undefined) {
 			this.onUpdate = onUpdate;
 		}
-		await this.ensureEngine();
-		return this.getSnapshot();
+		return this.enqueueLifecycle<SpeechRecognizerSnapshot>(async (): Promise<SpeechRecognizerSnapshot> => {
+			await this.ensureEngineLocked(voiceLocale, appLocale, false);
+			return this.getSnapshot();
+		});
 	}
 
 	private async ensureMicPermission(ctx: common.Context): Promise<boolean> {
@@ -689,10 +935,12 @@ export class MuseSpeechRecognizer {
 		}
 	}
 
-	/** Start a live microphone dictation test streaming 16kHz mono PCM to speechRecognizer. */
+	/** Start a deterministic live microphone dictation session streaming 16kHz mono PCM to system speechRecognizer. */
 	async startDictation(
 		ctx: common.Context,
 		onUpdate?: (snap: SpeechRecognizerSnapshot) => void,
+		voiceLocale: string = 'system',
+		appLocale: string = 'zh-CN',
 	): Promise<boolean> {
 		if (onUpdate !== undefined) {
 			this.onUpdate = onUpdate;
@@ -702,130 +950,127 @@ export class MuseSpeechRecognizer {
 			this.emit('error', 'mic_denied');
 			return false;
 		}
-		const ready = await this.ensureEngine();
-		if (!ready || this.engine === null) {
-			return false;
-		}
-		this.stopDictation();
+		return this.enqueueLifecycle<boolean>(async (): Promise<boolean> => {
+			await this.stopActiveSessionLocked(true);
+			const ready = await this.ensureEngineLocked(voiceLocale, appLocale, false);
+			if (!ready || this.engine === null) {
+				return false;
+			}
 
-		const sessionId = `musepi_asr_${Date.now()}_${++this.sessionCounter}`;
-		this.activeSessionId = sessionId;
-		this.transcript = '';
-		this.isFinal = false;
-
-		const audioInfo: speechRecognizer.AudioInfo = {
-			audioType: 'pcm',
-			sampleRate: 16000,
-			soundChannel: 1,
-			sampleBit: 16,
-		};
-		const startParams: speechRecognizer.StartParams = {
-			sessionId: sessionId,
-			audioInfo: audioInfo,
-			extraParams: {
-				'recognitionMode': 0,
-				'vadBegin': 2500,
-				'vadEnd': 3000,
-				'maxAudioDuration': 20000,
-			},
-		};
-		try {
-			this.engine.startListening(startParams);
-			const capturerOptions: audio.AudioCapturerOptions = {
-				streamInfo: {
-					samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_16000,
-					channels: audio.AudioChannel.CHANNEL_1,
-					sampleFormat: audio.AudioSampleFormat.SAMPLE_FORMAT_S16LE,
-					encodingType: audio.AudioEncodingType.ENCODING_TYPE_RAW,
-				},
-				capturerInfo: {
-					source: audio.SourceType.SOURCE_TYPE_VOICE_RECOGNITION,
-					capturerFlags: 0,
-				},
-			};
-			const cap = await audio.createAudioCapturer(capturerOptions);
-			this.capturer = cap;
-			cap.on('readData', (buffer: ArrayBuffer): void => {
-				if (this.engine === null || this.activeSessionId !== sessionId) {
-					return;
+			for (let attempt = 0; attempt < 2; attempt++) {
+				if (this.engine === null) {
+					return false;
 				}
-				const bytes = new Uint8Array(buffer);
-				const chunkSize = 1280;
-				let offset = 0;
-				while (offset < bytes.length) {
-					const end = Math.min(offset + chunkSize, bytes.length);
-					const slice = bytes.slice(offset, end);
-					if (slice.length === 1280 || slice.length === 640) {
+				const sessionId = `musepi_asr_${Date.now()}_${++this.sessionCounter}`;
+				this.activeSessionId = sessionId;
+				this.transcript = '';
+				this.isFinal = false;
+
+				const audioInfo: speechRecognizer.AudioInfo = {
+					audioType: 'pcm',
+					sampleRate: 16000,
+					soundChannel: 1,
+					sampleBit: 16,
+				};
+				const startParams: speechRecognizer.StartParams = {
+					sessionId: sessionId,
+					audioInfo: audioInfo,
+					extraParams: {
+						'online': 1,
+						'recognitionMode': 0,
+						'vadBegin': 2500,
+						'vadEnd': 3000,
+						'maxAudioDuration': 20000,
+					},
+				};
+				try {
+					this.engine.startListening(startParams);
+					const capturerOptions: audio.AudioCapturerOptions = {
+						streamInfo: {
+							samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_16000,
+							channels: audio.AudioChannel.CHANNEL_1,
+							sampleFormat: audio.AudioSampleFormat.SAMPLE_FORMAT_S16LE,
+							encodingType: audio.AudioEncodingType.ENCODING_TYPE_RAW,
+						},
+						capturerInfo: {
+							source: audio.SourceType.SOURCE_TYPE_VOICE_RECOGNITION,
+							capturerFlags: 0,
+						},
+					};
+					const cap = await audio.createAudioCapturer(capturerOptions);
+					if (this.activeSessionId !== sessionId || this.engine === null) {
 						try {
-							this.engine.writeAudio(sessionId, slice);
+							await cap.release();
 						} catch (_e) {
-							// ignore write race after stop
+							// ignore
+						}
+						return false;
+					}
+					this.capturer = cap;
+					cap.on('readData', (buffer: ArrayBuffer): void => {
+						if (this.engine === null || this.activeSessionId !== sessionId) {
+							return;
+						}
+						const bytes = new Uint8Array(buffer);
+						const chunkSize = 1280;
+						let offset = 0;
+						while (offset < bytes.length) {
+							const end = Math.min(offset + chunkSize, bytes.length);
+							const slice = bytes.slice(offset, end);
+							if (slice.length === 1280 || slice.length === 640) {
+								try {
+									this.engine.writeAudio(sessionId, slice);
+								} catch (_e) {
+									// ignore write race after stop
+								}
+							}
+							offset = end;
+						}
+					});
+					await cap.start();
+					this.emit('listening');
+					return true;
+				} catch (e) {
+					const err = e as BusinessError;
+					const code = err.code ?? -1;
+					const msg = err.message ?? String(e);
+					hilog.warn(DOMAIN, TAG, 'ASR startDictation attempt %{public}d failed: %{public}d %{public}s',
+						attempt + 1, code, msg);
+					await this.stopActiveSessionLocked(true);
+					if (attempt === 0 && isSpeechRecognizerRetryableError(code)) {
+						const recreated = await this.ensureEngineLocked(voiceLocale, appLocale, true);
+						if (recreated) {
+							continue;
 						}
 					}
-					offset = end;
+					const kind = classifyRecognizerError(code, msg);
+					if (kind === 'unavailable') {
+						this.emit('unavailable', `${code}`);
+					} else {
+						this.emit('error', `${kind}:${code}`);
+					}
+					return false;
 				}
-			});
-			await cap.start();
-			this.emit('listening');
-			return true;
-		} catch (e) {
-			const err = e as BusinessError;
-			hilog.warn(DOMAIN, TAG, 'ASR startDictation failed: %{public}d %{public}s',
-				err.code ?? -1, err.message ?? String(e));
-			this.stopCapturerOnly();
-			this.emit('error', `${err.code ?? -1}`);
-			return false;
-		}
-	}
-
-	private stopCapturerOnly(): void {
-		if (this.capturer !== null) {
-			const cap = this.capturer;
-			this.capturer = null;
-			try {
-				cap.off('readData');
-			} catch (_e) {
-				// ignore
 			}
-			cap.stop()
-				.catch(() => {})
-				.finally(() => {
-					cap.release().catch(() => {});
-				});
-		}
+			return false;
+		});
 	}
 
 	stopDictation(): void {
-		this.stopCapturerOnly();
-		if (this.engine !== null && this.activeSessionId !== '') {
-			const sid = this.activeSessionId;
-			this.activeSessionId = '';
-			try {
-				this.engine.finish(sid);
-			} catch (_e) {
-				try {
-					this.engine.cancel(sid);
-				} catch (_e2) {
-					// ignore
-				}
+		void this.enqueueLifecycle<void>(async (): Promise<void> => {
+			await this.stopActiveSessionLocked(false);
+			if (this.state === 'listening') {
+				this.emit('ready');
 			}
-		}
-		if (this.state === 'listening') {
-			this.emit('ready');
-		}
+		});
 	}
 
 	shutdown(): void {
-		this.stopDictation();
-		if (this.engine !== null) {
-			try {
-				this.engine.shutdown();
-			} catch (_e) {
-				// ignore
-			}
-			this.engine = null;
-		}
+		this.lifecycleGen++;
 		this.onUpdate = null;
 		this.state = 'idle';
+		void this.enqueueLifecycle<void>(async (): Promise<void> => {
+			await this.releaseEngineLocked();
+		});
 	}
 }

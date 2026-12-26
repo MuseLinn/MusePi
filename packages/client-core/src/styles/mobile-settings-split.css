@@ -20,7 +20,90 @@
 }
 
 .ms-settings-master-head {
-	display: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 0 0 16px 4px;
+}
+
+.ms-settings-master-head > h1 {
+	margin: 0;
+	font-size: 24px;
+	font-weight: 700;
+	letter-spacing: -0.025em;
+	color: var(--fg);
+	line-height: 1.2;
+}
+
+.ms-search-trigger-btn {
+	flex: none;
+	width: 38px;
+	height: 38px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border);
+	background: var(--bg-raised);
+	color: var(--fg);
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 8%, transparent);
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		border-color var(--duration-quick, 150ms) ease,
+		color var(--duration-quick, 150ms) ease,
+		transform 120ms ease;
+}
+
+.ms-search-trigger-btn:hover {
+	background: var(--bg-overlay);
+	border-color: var(--border-strong);
+}
+
+.ms-search-trigger-btn:active {
+	transform: scale(0.95);
+}
+
+.ms-search-trigger-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.ms-search-trigger-btn--active {
+	border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+	background: color-mix(in oklab, var(--accent) 16%, var(--bg-raised));
+	color: var(--accent);
+}
+
+/* ── Grouped rounded category cards (Cube Agent / MusePi Desktop style) ─── */
+.ms-settings-category {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 20px;
+}
+
+.ms-settings-category-label {
+	margin: 0 0 0 8px;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	color: var(--fg-muted);
+}
+
+.ms-settings-category-card {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 12px;
+	border-radius: var(--radius-3xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 10%, transparent);
+	background: color-mix(in oklab, var(--bg-raised) 76%, var(--bg-inset));
+	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 6%, transparent);
+}
+
+.ms-settings-category-card > .sh-mobile-settings-section {
+	margin-bottom: 0;
 }
 
 .ms-settings-divider {
@@ -55,19 +138,11 @@
 	}
 
 	.sh-mobile-settings[data-layout="split"] .ms-settings-master-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
 		margin: 0 0 18px 4px;
 	}
 
 	.sh-mobile-settings[data-layout="split"] .ms-settings-master-head > h1 {
-		margin: 0;
 		font-size: 26px;
-		font-weight: 700;
-		letter-spacing: -0.025em;
-		color: var(--fg);
-		line-height: 1.2;
 	}
 
 	/* Refined rounded-square semantic icon badges in the 2-column master list. */
@@ -1679,6 +1754,572 @@
 	z-index: 1;
 }
 
+/* ── Dedicated Search Settings View & AI Config Card ────────────────────── */
+.ms-search-view {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	min-width: 0;
+}
+
+.ms-search-capsule {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	padding: 0 14px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border-strong);
+	background: var(--bg-raised);
+	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 8%, transparent);
+	transition:
+		border-color var(--duration-quick, 150ms) ease,
+		box-shadow var(--duration-quick, 150ms) ease;
+}
+
+.ms-search-capsule:focus-within {
+	border-color: var(--control-focus-border, var(--accent));
+	box-shadow: var(--control-focus-ring, 0 0 0 3px color-mix(in oklab, var(--accent) 20%, transparent));
+}
+
+.ms-search-capsule-icon {
+	flex: none;
+	color: var(--fg-muted);
+}
+
+.ms-search-capsule-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	border: 0;
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	font-size: 14.5px;
+	outline: none;
+}
+
+.ms-search-capsule-input::placeholder {
+	color: var(--fg-faint);
+}
+
+.ms-search-clear-btn {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 10%, transparent);
+	color: var(--fg-muted);
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+}
+
+.ms-search-clear-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.ms-suggestions-section,
+.ms-search-matches {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.ms-suggestions-title {
+	margin: 0 0 0 4px;
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--fg-muted);
+}
+
+.ms-suggestions-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+}
+
+.ms-suggestion-card {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	padding: 12px 13px;
+	border-radius: var(--radius-2xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 12%, transparent);
+	background: var(--bg-raised);
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		border-color var(--duration-quick, 150ms) ease,
+		transform 120ms ease;
+}
+
+.ms-suggestion-card:hover {
+	background: var(--bg-overlay);
+	border-color: var(--border-strong);
+}
+
+.ms-suggestion-card:active {
+	transform: scale(0.98);
+}
+
+.ms-suggestion-card:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.ms-suggestion-tile {
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-xl);
+}
+
+.ms-suggestion-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.ms-suggestion-label {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--fg);
+	line-height: 1.25;
+}
+
+.ms-suggestion-sub {
+	font-size: 11.5px;
+	color: var(--fg-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ms-search-results {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.ms-search-empty {
+	margin: 0;
+	padding: 12px 14px;
+	border-radius: var(--radius-xl);
+	border: 1px dashed var(--border);
+	color: var(--fg-muted);
+	font-size: 13px;
+}
+
+.ms-search-hit-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.ms-search-hit {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	width: 100%;
+	padding: 11px 13px;
+	border-radius: var(--radius-xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 10%, transparent);
+	background: var(--bg-raised);
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		border-color var(--duration-quick, 150ms) ease;
+}
+
+.ms-search-hit:hover {
+	background: var(--bg-overlay);
+	border-color: var(--border-strong);
+}
+
+.ms-search-hit:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.ms-search-hit-copy {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.ms-search-hit-label {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--fg);
+}
+
+.ms-search-hit-cat {
+	font-size: 11.5px;
+	color: var(--fg-muted);
+}
+
+.ms-search-hit-arrow {
+	flex: none;
+	color: var(--fg-faint);
+}
+
+.ms-ai-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 15px 16px;
+	border-radius: var(--radius-2xl);
+	border: 1px solid color-mix(in oklab, var(--accent) 36%, transparent);
+	background:
+		radial-gradient(90% 120% at 95% 0%, color-mix(in oklab, var(--accent) 18%, transparent) 0%, transparent 65%),
+		var(--bg-raised);
+	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 8%, transparent);
+}
+
+.ms-ai-card-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.ms-ai-card-title {
+	font-size: 14.5px;
+	font-weight: 650;
+	color: var(--fg);
+}
+
+.ms-ai-model-chip {
+	padding: 2px 9px;
+	border-radius: var(--radius-full);
+	border: 0.5px solid color-mix(in oklab, var(--accent) 34%, transparent);
+	background: color-mix(in oklab, var(--accent) 12%, var(--bg-overlay));
+	color: var(--accent);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.ms-ai-card-desc {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--fg-muted);
+}
+
+.ms-ai-preview-chip {
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: 6px;
+	padding: 5px 11px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--ok) 14%, var(--bg-overlay));
+	border: 0.5px solid color-mix(in oklab, var(--ok) 36%, transparent);
+	color: var(--ok);
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.ms-ai-card-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.ms-ai-apply-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 38px;
+	padding: 0 16px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--accent);
+	color: var(--accent-fg);
+	font: inherit;
+	font-size: 13.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		transform 120ms ease;
+}
+
+.ms-ai-apply-btn:hover:not(:disabled) {
+	background: var(--accent-hover);
+}
+
+.ms-ai-apply-btn:active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+.ms-ai-apply-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.ms-ai-apply-btn:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+.ms-ai-feedback {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--ok);
+}
+
+.ms-search-model-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 13px 15px;
+	border-radius: var(--radius-2xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 10%, transparent);
+	background: var(--bg-raised);
+}
+
+.ms-search-model-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.ms-search-model-label {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--fg);
+}
+
+.ms-search-model-select {
+	min-width: 190px;
+	max-width: 100%;
+}
+
+.ms-search-model-custom {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.ms-search-model-input {
+	flex: 1 1 180px;
+	min-width: 0;
+	height: var(--control-height-field, 34px);
+	padding: 0 11px;
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--border-strong);
+	background: var(--bg-inset);
+	color: var(--fg);
+	font-family: var(--font-mono);
+	font-size: 12.5px;
+}
+
+.ms-search-model-input:focus-visible {
+	outline: none;
+	border-color: var(--control-focus-border, var(--accent));
+	box-shadow: var(--control-focus-ring);
+}
+
+/* ── On-Device Native Speech Card (Voice detail / sub-page) ─────────────── */
+.ms-native-speech-card {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin-bottom: 14px;
+	padding: 15px 16px;
+	border-radius: var(--radius-2xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 12%, transparent);
+	background: var(--bg-raised);
+}
+
+.ms-native-speech-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.ms-native-speech-title {
+	font-size: 14.5px;
+	font-weight: 650;
+	color: var(--fg);
+}
+
+.ms-native-speech-badge {
+	padding: 2px 9px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--accent) 14%, var(--bg-overlay));
+	border: 0.5px solid color-mix(in oklab, var(--accent) 34%, transparent);
+	color: var(--accent);
+	font-size: 11.5px;
+	font-weight: 600;
+}
+
+.ms-native-speech-stats {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.ms-native-speech-stat {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	font-size: 13px;
+	color: var(--fg-muted);
+}
+
+.ms-native-speech-pill {
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--fg) 8%, transparent);
+	color: var(--fg-muted);
+	font-size: 11.5px;
+	font-weight: 600;
+}
+
+.ms-native-speech-pill--ok {
+	background: color-mix(in oklab, var(--ok) 15%, transparent);
+	color: var(--ok);
+}
+
+.ms-native-speech-meta {
+	font-size: 12px;
+	color: var(--fg-faint);
+}
+
+.ms-native-speech-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.ms-action-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 34px;
+	padding: 0 13px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--border-strong);
+	background: var(--bg-overlay);
+	color: var(--fg);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		border-color var(--duration-quick, 150ms) ease;
+}
+
+.ms-action-pill:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--fg) 10%, var(--bg-overlay));
+}
+
+.ms-action-pill:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.ms-action-pill:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.ms-native-speech-note,
+.ms-native-speech-hint {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.45;
+	color: var(--fg-muted);
+}
+
+.ms-native-speech-transcript {
+	margin: 0;
+	padding: 8px 11px;
+	border-radius: var(--radius-lg);
+	background: var(--bg-inset);
+	color: var(--fg);
+	font-size: 13px;
+}
+
+.ms-native-speech-error {
+	margin: 0;
+	font-size: 12px;
+	color: var(--err);
+}
+
+/* ── Smooth Theme / Accent Transitions (View Transitions + CSS fallback) ── */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 300ms;
+	animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+	mix-blend-mode: normal;
+}
+
+:root[data-theme-transition="scheme"]::view-transition-new(root) {
+	animation-name: ms-vt-theme-reveal;
+}
+
+:root[data-theme-transition="scheme"]::view-transition-old(root) {
+	animation-name: ms-vt-theme-hold;
+}
+
+@keyframes ms-vt-theme-reveal {
+	from {
+		clip-path: circle(0% at var(--theme-vt-x, 50%) var(--theme-vt-y, 50%));
+		opacity: 0.92;
+	}
+	to {
+		clip-path: circle(150% at var(--theme-vt-x, 50%) var(--theme-vt-y, 50%));
+		opacity: 1;
+	}
+}
+
+@keyframes ms-vt-theme-hold {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+:root.gui-theme-transitioning,
+:root.gui-theme-transitioning .sh-mobile-settings,
+:root.gui-theme-transitioning .ms-settings-category-card,
+:root.gui-theme-transitioning .ms-hero-card,
+:root.gui-theme-transitioning .ms-ai-card,
+:root.gui-theme-transitioning .ms-suggestion-card,
+:root.gui-theme-transitioning .sh-mobile-setting-row {
+	transition:
+		background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* ── Reduced motion & explicit motion-off toggle ────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
 	.lr-spin,
@@ -1704,8 +2345,28 @@
 	.lr-chevron,
 	.lr-mirror-option,
 	.lr-progress-fill,
-	.sh-mobile-setting-row {
+	.sh-mobile-setting-row,
+	.ms-search-trigger-btn,
+	.ms-suggestion-card,
+	.ms-search-hit,
+	.ms-ai-apply-btn,
+	.ms-action-pill {
 		transition: none;
+	}
+
+	::view-transition-old(root),
+	::view-transition-new(root) {
+		animation: none !important;
+	}
+
+	:root.gui-theme-transitioning,
+	:root.gui-theme-transitioning .sh-mobile-settings,
+	:root.gui-theme-transitioning .ms-settings-category-card,
+	:root.gui-theme-transitioning .ms-hero-card,
+	:root.gui-theme-transitioning .ms-ai-card,
+	:root.gui-theme-transitioning .ms-suggestion-card,
+	:root.gui-theme-transitioning .sh-mobile-setting-row {
+		transition: none !important;
 	}
 }
 
@@ -1732,6 +2393,26 @@
 :root.gui-motion-off .lr-chevron,
 :root.gui-motion-off .lr-mirror-option,
 :root.gui-motion-off .lr-progress-fill,
-:root.gui-motion-off .sh-mobile-setting-row {
+:root.gui-motion-off .sh-mobile-setting-row,
+:root.gui-motion-off .ms-search-trigger-btn,
+:root.gui-motion-off .ms-suggestion-card,
+:root.gui-motion-off .ms-search-hit,
+:root.gui-motion-off .ms-ai-apply-btn,
+:root.gui-motion-off .ms-action-pill {
 	transition: none;
+}
+
+:root.gui-motion-off::view-transition-old(root),
+:root.gui-motion-off::view-transition-new(root) {
+	animation: none !important;
+}
+
+:root.gui-motion-off.gui-theme-transitioning,
+:root.gui-motion-off.gui-theme-transitioning .sh-mobile-settings,
+:root.gui-motion-off.gui-theme-transitioning .ms-settings-category-card,
+:root.gui-motion-off.gui-theme-transitioning .ms-hero-card,
+:root.gui-motion-off.gui-theme-transitioning .ms-ai-card,
+:root.gui-motion-off.gui-theme-transitioning .ms-suggestion-card,
+:root.gui-motion-off.gui-theme-transitioning .sh-mobile-setting-row {
+	transition: none !important;
 }

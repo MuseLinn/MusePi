@@ -2531,6 +2531,10 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	z-index: 20;
 }
 
+.gui-header--welcome .gui-header-title {
+	display: none;
+}
+
 /* Session header floats seamlessly above the rounded chat surface — no
  * bottom hairline, so the line never cuts across the surface's rounded
  * shadow edge. */
@@ -2705,8 +2709,9 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	height: 28px;
 	flex-shrink: 0;
 	align-items: center;
-	gap: 6px;
-	padding: 0 10px 0 11px;
+	gap: 5px;
+	max-width: 112px;
+	padding: 0 10px 0 9px;
 	border: 1px solid color-mix(in oklab, var(--glass-hairline, var(--border)) 92%, transparent);
 	border-radius: var(--radius-full);
 	background: color-mix(in oklab, var(--color-surface-raised, var(--color-surface)) 72%, transparent);
@@ -2730,22 +2735,13 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 .gui-header-command-label {
 	min-width: 0;
-	max-width: 140px;
+	max-width: 78px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 .gui-header-command-key {
-	display: inline-flex;
-	align-items: center;
-	height: 18px;
-	padding: 0 5px;
-	border-radius: var(--radius-sm);
-	background: color-mix(in oklab, var(--color-text-muted) 10%, transparent);
-	font-family: ui-monospace, "SF Mono", "Cascadia Mono", monospace;
-	font-size: 10px;
-	line-height: 1;
-	color: var(--color-text-faint);
+	display: none;
 }
 
 /* §5t leading-cluster carve spacer: the float cluster is position:fixed, so
@@ -4199,14 +4195,14 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 .gui-split-pane-header {
 	position: relative;
 	display: flex;
-	height: 32px;
+	height: 36px;
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
 	padding: 0 10px;
 	border-bottom: 1px solid var(--border);
-	background: color-mix(in oklab, var(--color-bg) 88%, var(--color-surface-raised));
+	background: color-mix(in oklab, var(--color-surface) 92%, var(--color-bg));
 	color: var(--color-text-muted);
 	font-size: 12px;
 	transition:
@@ -4288,9 +4284,15 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 
 .gui-split-pane-header--focused .gui-split-pane-actions,
 .gui-split-pane-header:hover .gui-split-pane-actions,
+.gui-split-pane-actions[data-open="true"],
 .gui-split-pane-header:has(.gui-split-pane-btn:focus-visible) .gui-split-pane-actions {
 	opacity: 1;
 	pointer-events: auto;
+}
+
+.gui-split-pane-menu {
+	min-width: 172px;
+	padding: 4px;
 }
 
 .gui-split-pane-btn {
@@ -4450,7 +4452,21 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	font-weight: 400;
 }
 
-/* ── Independent Right Dock Outside Split Panes & Per-Pane Hygiene ─────── */
+/* ── Unified AGY-Style Outer Rounded Frame & Hairline Split/Dock Chrome ── */
+.gui-workbench-frame {
+	margin: 0 var(--gui-card-gutter) var(--gui-card-gutter) var(--gui-card-gutter);
+	border-radius: var(--radius-2xl);
+	border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
+	background-color: var(--color-surface);
+	box-shadow: var(--gui-card-shadow);
+	overflow: hidden;
+}
+
+.gui-main:has(.gui-pane-side--collapsed) .gui-workbench-frame,
+.gui-main:has(.gui-side-keeper--peek) .gui-workbench-frame {
+	margin-left: 0;
+}
+
 .gui-workbench-stage {
 	min-width: 0;
 	min-height: 0;
@@ -4462,13 +4478,47 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 
 .gui-workbench-right-dock {
-	margin: var(--gui-card-gutter) var(--gui-card-gutter) var(--gui-card-gutter) 0;
+	margin: 0;
 	gap: 0;
 }
 
-/* Consolidate split pane chrome: SplitPaneHeader owns the title & controls,
- * so SideSessionView's nested header stays hidden inside split leaves and
- * primary ChatView's card drops its redundant outer gutter margin. */
+/* Strip nested floating card margins/radii/shadows inside the shared outer frame
+ * and separate chat/split stage, right panel, and right rail with crisp 1px hairlines. */
+.gui-workbench-frame .gui-chat-surface {
+	margin: 0 !important;
+}
+
+.gui-workbench-frame .gui-chat-column,
+.gui-workbench-frame .gui-welcome-card {
+	margin: 0 !important;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.gui-workbench-frame .gui-pane-right--inner:not(.gui-pane-right--maximized),
+.gui-workbench-frame .gui-right-rail {
+	margin: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.gui-workbench-frame .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) {
+	width: 288px;
+	border-left: 1px solid var(--border);
+}
+
+.gui-workbench-frame .gui-right-rail {
+	border-left: 1px solid var(--border);
+}
+
+.gui-workbench-frame[data-split-active="true"] .gui-pane-head {
+	height: 36px;
+	min-height: 36px;
+	box-sizing: border-box;
+}
+
+/* Consolidate split pane chrome: WorkbenchSplitPaneHeader owns the title & controls,
+ * so SideSessionView's nested header stays hidden inside split leaves. */
 .gui-split-leaf .gui-side-session-head {
 	display: none;
 }
@@ -11251,6 +11301,8 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	gap: 6px;
 	flex: 0 0 auto;
 	padding: 6px 12px 2px;
+	container-type: inline-size;
+	container-name: chat-head;
 	/* Immersive: the controls float over the transcript instead of owning a
 	 * flow row above it. No background at all — the transcript's own top fade
 	 * and blur sit underneath, so head + content read as one surface. */
@@ -11274,6 +11326,47 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	gap: 6px;
 	flex: 1;
 	min-width: 0;
+}
+
+/* Prevent the floating Agent island from colliding with right-aligned
+ * Chat|Map pills inside narrow or split panes: switch to an in-flow flex
+ * layout cleanly once pane width drops below 680px or inside `.gui-split-leaf`. */
+@container chat-head (max-width: 680px) {
+	.gui-chat-head-left:empty {
+		display: none;
+	}
+	.gui-agent-island-body {
+		position: static;
+		left: auto;
+		top: auto;
+		--gui-island-shift: translateX(0);
+		margin-right: auto;
+		min-width: 0;
+		max-width: calc(100% - 170px);
+	}
+	.gui-agent-island {
+		height: 34px;
+		padding: 0 10px 0 8px;
+	}
+}
+
+.gui-split-leaf .gui-chat-head-left:empty {
+	display: none;
+}
+
+.gui-split-leaf .gui-agent-island-body {
+	position: static;
+	left: auto;
+	top: auto;
+	--gui-island-shift: translateX(0);
+	margin-right: auto;
+	min-width: 0;
+	max-width: calc(100% - 170px);
+}
+
+.gui-split-leaf .gui-agent-island {
+	height: 34px;
+	padding: 0 10px 0 8px;
 }
 /* ── Agent island ──────────────────────────────────────────────────────
  * ONE avatar per conversation instead of one per row. The orb, the assistant
@@ -14059,10 +14152,14 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	transition: background 200ms ease;
 }
 
-/* Home greeting frosted pill & watermark suppression when a plugin Home wallpaper loads. */
-.gui-welcome[data-home-wallpaper="1"] .gui-welcome-mark {
+/* Home greeting frosted pill & full watermark/brand lockup suppression when a Home wallpaper loads. */
+.gui-welcome[data-home-wallpaper="1"] .gui-welcome-mark,
+.gui-welcome[data-home-wallpaper="1"] .gui-brand,
+.gui-welcome:has(.gui-theme-wallpaper-img--home) .gui-welcome-mark,
+.gui-welcome:has(.gui-theme-wallpaper-img--home) .gui-brand {
+	display: none;
 	opacity: 0;
-	transition: opacity 240ms ease;
+	pointer-events: none;
 }
 
 .gui-welcome[data-home-wallpaper="1"] .gui-welcome-greet {

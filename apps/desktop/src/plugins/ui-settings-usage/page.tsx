@@ -440,8 +440,12 @@ function useTweenNumber(target: number): number {
 	return value;
 }
 
-/** localStorage key for the persisted usage dashboard snapshot. */
-const DASHBOARD_CACHE_KEY = "musepi-gui-usage-stats";
+/** localStorage key for the persisted compact usage snapshot (v2 stores
+ *  yearly heatSeries once instead of duplicating full yearly payloads across
+ *  every range, preventing silent QuotaExceededError drops). */
+export const USAGE_SNAPSHOT_CACHE_KEY = "musepi-gui-usage-stats.v2";
+/** Legacy localStorage key retained as a read-only migration fallback. */
+const LEGACY_DASHBOARD_CACHE_KEY = "musepi-gui-usage-stats";
 
 /** localStorage key for the 7d/30d range preference (survives restarts). */
 const RANGE_PREF_KEY = "musepi-gui-usage-range";
@@ -450,6 +454,9 @@ const RANGE_PREF_KEY = "musepi-gui-usage-range";
  *  range preference alone said "custom" but forgot WHICH span, so every
  *  revisit re-seeded the trailing 30 days. */
 const CUSTOM_SPAN_PREF_KEY = "musepi-gui-usage-range-custom";
+
+/** localStorage key for the trend chart dimension ("model" | "bot"). */
+const TREND_BY_PREF_KEY = "musepi-gui-usage-trend-by";
 
 /** A restored custom window older than this is stale: its `to` sits beyond
  *  the widest preset's trailing window (12m ≈ 365d), so restoring it would
@@ -532,36 +539,100 @@ function persistCustomSpan(span: { from: string; to: string }): void {
 	}
 }
 
-type DashboardCache = Partial<Record<UsageRange, { main: UsageDashboard; yearly: UsageDashboard }>>;
-
-/** Restore the last dashboard from localStorage so a full GUI restart still
- * renders instantly instead of blanking while stats.sync + the RPC run. */
-function loadPersistedDashboard(): DashboardCache {
+function loadPersistedTrendBy(): "model" | "bot" {
 	try {
-		const raw = localStorage.getItem(DASHBOARD_CACHE_KEY);
-		if (!raw) return {};
-		const parsed = JSON.parse(raw) as DashboardCache;
-		return parsed && typeof parsed === "object" ? parsed : {};
+		return localStorage.getItem(TREND_BY_PREF_KEY) === "bot" ? "bot" : "model";
 	} catch {
-		return {};
+		return "model";
 	}
 }
 
-/** Persist the cache for the next launch. Failure is silent — the cache only
- * accelerates paint; correctness comes from the live dashboard fetch. */
-function persistDashboard(cache: DashboardCache): void {
+function persistTrendBy(value: "model" | "bot"): void {
 	try {
-		localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(cache));
+		localStorage.setItem(TREND_BY_PREF_KEY, value);
 	} catch {
-		// localStorage unavailable (private mode / quota) — keep the in-memory
-		// cache working for this session and drop cross-launch persistence.
+		// localStorage unavailable — keep the session-local value
 	}
 }
 
-/** Module-level cache (backed by localStorage): survives tab unmount AND a
- * full GUI restart. The settings tab renders the last snapshot immediately on
- * re-entry, then background-refreshes in place. */
-const dashboardCache: DashboardCache = loadPersistedDashboard();
+function usageCacheKeyFor(range: UsageRange, customSpan?: { from: string; to: string } | null): string {
+	if (range === "custom" && isValidCustomSpan(customSpan)) {
+		return `custom:${customSpan.from}:${customSpan.to}`;
+	}
+	return range;
+}
+
+interface CompactUsageSnapshot {
+	byRange: Partial<Record<string, UsageDashboard>>;
+	heatSeries: UsagePoint[];
+	quotaReports: UsageReportView[];
+	updatedAt: number;
+}
+
+/** Restore the persisted compact snapshot from localStorage (migrating from
+ *  the legacy v1 cache if present) so page revisits and full GUI restarts
+ *  render immediately instead of blanking while stats.sync + RPCs run. */
+function readPersistedUsageSnapshot(): CompactUsageSnapshot {
+	try {
+		const raw = localStorage.getItem(USAGE_SNAPSHOT_CACHE_KEY);
+		if (raw) {
+			const parsed = JSON.parse(raw) as Partial<CompactUsageSnapshot>;
+			if (parsed && typeof parsed === "object") {
+				return {
+					byRange: parsed.byRange && typeof parsed.byRange === "object" ? parsed.byRange : {},
+					heatSeries: Array.isArray(parsed.heatSeries) ? parsed.heatSeries : [],
+					quotaReports: Array.isArray(parsed.quotaReports) ? parsed.quotaReports : [],
+					updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0,
+				};
+			}
+		}
+		const legacyRaw = localStorage.getItem(LEGACY_DASHBOARD_CACHE_KEY);
+		if (legacyRaw) {
+			const legacy = JSON.parse(legacyRaw) as Partial<
+				Record<UsageRange, { main?: UsageDashboard; yearly?: UsageDashboard }>
+			>;
+			if (legacy && typeof legacy === "object") {
+				const byRange: Partial<Record<string, UsageDashboard>> = {};
+				let heatSeries: UsagePoint[] = [];
+				for (const [k, entry] of Object.entries(legacy)) {
+					if (entry?.main) byRange[k] = entry.main;
+					if (heatSeries.length === 0 && Array.isArray(entry?.yearly?.timeSeries)) {
+						heatSeries = entry.yearly.timeSeries;
+					}
+				}
+				return { byRange, heatSeries, quotaReports: [], updatedAt: Date.now() };
+			}
+		}
+	} catch {
+		// corrupt or unavailable storage
+	}
+	return { byRange: {}, heatSeries: [], quotaReports: [], updatedAt: 0 };
+}
+
+/** Persist the compact snapshot. On quota overflow, automatically trims to the
+ *  active range + heatSeries + quotaReports so restarts never lose data. */
+function writePersistedUsageSnapshot(snapshot: CompactUsageSnapshot, activeKey?: string): void {
+	const serialize = (data: CompactUsageSnapshot): string => JSON.stringify(data);
+	try {
+		localStorage.setItem(USAGE_SNAPSHOT_CACHE_KEY, serialize(snapshot));
+		return;
+	} catch {
+		// Likely QuotaExceededError when many ranges accumulated — retry with
+		// only the active range kept so the current view always survives restart.
+	}
+	if (!activeKey || !snapshot.byRange[activeKey]) return;
+	try {
+		const trimmed: CompactUsageSnapshot = {
+			byRange: { [activeKey]: snapshot.byRange[activeKey] },
+			heatSeries: snapshot.heatSeries,
+			quotaReports: snapshot.quotaReports,
+			updatedAt: snapshot.updatedAt,
+		};
+		localStorage.setItem(USAGE_SNAPSHOT_CACHE_KEY, serialize(trimmed));
+	} catch {
+		// localStorage unavailable (private mode) — session still works in memory
+	}
+}
 
 /** Settings → 数据与统计 → 使用统计: daemon stats.dashboard (packages/stats
  * aggregation over every session file) + stats.sync (incremental rescan).
@@ -589,18 +660,30 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 		window.addEventListener(USAGE_METRIC_MODE_CHANGED_EVENT, syncMetric);
 		return () => window.removeEventListener(USAGE_METRIC_MODE_CHANGED_EVENT, syncMetric);
 	}, []);
-	const [stats, setStats] = useState<UsageDashboard | null>(null);
-	const [heatSeries, setHeatSeries] = useState<UsageDashboard["timeSeries"]>([]);
-	// Range + custom span seed from ONE persisted read (#W314) so a stored
-	// "custom" and its span can never disagree.
-	const [persisted] = useState(loadPersistedRangeState);
+	// Range + custom span + cached snapshot seed synchronously from ONE
+	// persisted read on mount so revisiting Usage or restarting the app paints
+	// immediately with zero blank flash, then smoothly refreshes in background.
+	const [persisted] = useState(() => {
+		const rangeState = loadPersistedRangeState();
+		const snapshot = readPersistedUsageSnapshot();
+		const cacheKey = usageCacheKeyFor(rangeState.range, rangeState.customSpan);
+		return {
+			...rangeState,
+			initialStats: snapshot.byRange[cacheKey] ?? null,
+			initialHeat: snapshot.heatSeries,
+			initialQuotas: snapshot.quotaReports,
+			initialTrendBy: loadPersistedTrendBy(),
+		};
+	});
+	const [stats, setStats] = useState<UsageDashboard | null>(persisted.initialStats);
+	const [heatSeries, setHeatSeries] = useState<UsageDashboard["timeSeries"]>(persisted.initialHeat);
 	const [range, setRange] = useState<UsageRange>(persisted.range);
 	// Custom day span for the ledger endpoints, seeded to the trailing 30
 	// days (or the restored span). The date inputs edit it directly; every
 	// change re-runs the load effect (ledgerParamsFor validates before
 	// anything is sent) and persists the new span.
 	const [customSpan, setCustomSpan] = useState<{ from: string; to: string }>(persisted.customSpan);
-	const [trendBy, setTrendBy] = useState<"model" | "bot">("model");
+	const [trendBy, setTrendBy] = useState<"model" | "bot">(persisted.initialTrendBy);
 	// Legend-hover cross-highlight for the two trend charts (host-owned:
 	// hovering a legend entry keeps that series at full strength).
 	const [lineHighlight, setLineHighlight] = useState<string | null>(null);
@@ -612,7 +695,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	const [drillModel, setDrillModel] = useState<string | null>(null);
 	const [modelDetail, setModelDetail] = useState<LedgerModelDetailShape | null>(null);
 	const [modelDetailError, setModelDetailError] = useState<string | null>(null);
-	const [quotaReports, setQuotaReports] = useState<UsageReportView[]>([]);
+	const [quotaReports, setQuotaReports] = useState<UsageReportView[]>(persisted.initialQuotas);
 	const [quotaNow, setQuotaNow] = useState(() => Date.now());
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -623,7 +706,13 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 		if (!rpc) return;
 		try {
 			const res = await rpc.request<UsageReportsData>("usage.reports", {});
-			if (res?.reports) setQuotaReports(res.reports);
+			if (res?.reports) {
+				setQuotaReports(res.reports);
+				const snapshot = readPersistedUsageSnapshot();
+				snapshot.quotaReports = res.reports;
+				snapshot.updatedAt = Date.now();
+				writePersistedUsageSnapshot(snapshot);
+			}
 		} catch {
 			// Keep last good values; the section simply stays as rendered.
 		}
@@ -650,15 +739,17 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 	}, [loadQuota]);
 	const load = useCallback(
 		async (doSync: boolean, rng: UsageRange, manual = false): Promise<void> => {
-			if (!rpc) return;
-			const cached = dashboardCache[rng];
-			// Serve the cached dashboard immediately (no blank "…" on tab
-			// re-entry), then refresh in place.
+			const cacheKey = usageCacheKeyFor(rng, customSpan);
+			const snapshot = readPersistedUsageSnapshot();
+			const cached = snapshot.byRange[cacheKey] ?? null;
+			// Serve the cached dashboard immediately (even if rpc is temporarily
+			// disconnected or warming up), then refresh cleanly in place.
 			if (cached) {
-				setStats(cached.main);
-				setHeatSeries(cached.yearly.timeSeries ?? []);
+				setStats(cached);
+				if (snapshot.heatSeries.length > 0) setHeatSeries(snapshot.heatSeries);
 				setError(null);
 			}
+			if (!rpc) return;
 			// A manual refresh always shows the spinner (explicit user action
 			// expects feedback); the auto re-entry path only spins when there
 			// is no cache to show (first-ever visit).
@@ -695,10 +786,14 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 					extension = {};
 				}
 				const merged: UsageDashboard = { ...main, ...extension };
+				const nextHeat = yearly.timeSeries ?? [];
 				setStats(merged);
-				setHeatSeries(yearly.timeSeries ?? []);
-				dashboardCache[rng] = { main: merged, yearly };
-				persistDashboard(dashboardCache);
+				setHeatSeries(nextHeat);
+				const nextSnapshot = readPersistedUsageSnapshot();
+				nextSnapshot.byRange[cacheKey] = merged;
+				if (nextHeat.length > 0) nextSnapshot.heatSeries = nextHeat;
+				nextSnapshot.updatedAt = Date.now();
+				writePersistedUsageSnapshot(nextSnapshot, cacheKey);
 			} catch (err) {
 				setError(err instanceof Error ? err.message : String(err));
 				if (!cached) setStats(null);
@@ -1317,7 +1412,20 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 						{error ? (
 							<div className="gui-settings-row text-[13px] text-[var(--color-error)]">{error}</div>
 						) : !stats || !overall ? (
-							<div className="gui-settings-row text-[13px] text-[var(--color-text-faint)]">…</div>
+							<div className="gui-usage-skeleton" role="status" aria-busy="true" data-usage-skeleton="">
+								<div className="gui-usage-skel-head" aria-hidden="true">
+									<span className="gui-git-skel-line gui-usage-skel-pill" />
+									<span className="gui-git-skel-line gui-usage-skel-cost" />
+								</div>
+								<div className="gui-usage-skel-total" aria-hidden="true" />
+								<div className="gui-usage-skel-kpis" aria-hidden="true">
+									<span className="gui-usage-skel-tile" />
+									<span className="gui-usage-skel-tile" />
+									<span className="gui-usage-skel-tile" />
+									<span className="gui-usage-skel-tile" />
+								</div>
+								<span className="sr-only">{t("settings.loading")}</span>
+							</div>
 						) : (
 							<>
 								{/* Hero: liquid-glass pointer-lit headline card — range total +
@@ -1749,6 +1857,7 @@ export default function UsageSettingsPage({ rpc }: SlotProps): ReactNode {
 												]}
 												onChange={next => {
 													setTrendBy(next);
+													persistTrendBy(next);
 													setTrendKey(null);
 												}}
 											/>

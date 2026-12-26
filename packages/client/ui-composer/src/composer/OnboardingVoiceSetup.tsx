@@ -1,4 +1,4 @@
-import { getLocaleSnapshot, t, tLoose, useLocale } from "@musepi/client-core";
+import { getLocaleSnapshot, SpotlightCard, t, tLoose, useLocale } from "@musepi/client-core";
 import { isSttDownloadEvent, type SttModelStatusResponse } from "@musepi/pi-wire";
 import {
 	Check as CheckIconData,
@@ -11,14 +11,16 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import "@musepi/client-ui-composer/src/i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
+import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { onboardingPending } from "@musepi/client-core/src/lib/onboarding";
 import { SpeakerEnrollment } from "@musepi/client-ui-composer/src/composer/speaker-enrollment";
-import { GuiSelect } from "@musepi/client-ui-primitives";
+import { Button, GuiSelect } from "@musepi/client-ui-primitives";
 import { VoiceInputDevicePicker } from "./VoiceInputDevicePicker";
+import { VoiceOrb, type VoiceOrbPhase } from "./VoiceOrb";
 
 type MicrophonePhase = "unknown" | "granted" | "checking" | "ready" | "denied" | "unavailable";
 type ModelPhase = "loading" | "missing" | "ready" | "downloading" | "error" | "unavailable";
-type VoiceShowcaseMode = "full-duplex" | "orb" | "dictation";
+export type VoiceShowcaseMode = "full-duplex" | "orb" | "dictation";
 type ModelRow = SttModelStatusResponse["models"][number];
 
 const VOICE_MODES = [
@@ -52,21 +54,46 @@ function recommendedSttModelKey(locale = getLocaleSnapshot()): "balanced" | "sen
 	return locale.toLowerCase().startsWith("zh") ? "sensevoice" : "balanced";
 }
 
+export function voiceOrbPhaseForMode(
+	mode: VoiceShowcaseMode,
+	opts?: { microphone?: MicrophonePhase; modelPhase?: ModelPhase },
+): VoiceOrbPhase {
+	if (opts?.microphone === "denied" || opts?.microphone === "unavailable" || opts?.modelPhase === "error") {
+		return "error";
+	}
+	if (opts?.modelPhase === "downloading") return "downloading";
+	if (mode === "orb") return "working";
+	if (mode === "dictation") return "transcribing";
+	return "listening";
+}
+
 /** Voice onboarding performs real device and model checks. Leaving the step
  * never cancels a daemon download; returning reconciles with modelStatus. */
 export function OnboardingVoiceSetup({
 	rpc,
 	selectedKey,
 	onSelectedKey,
+	voiceMode: controlledMode,
+	onVoiceModeChange,
 }: {
 	rpc: RpcClient | null;
 	selectedKey: string;
 	onSelectedKey(key: string): void;
+	voiceMode?: VoiceShowcaseMode;
+	onVoiceModeChange?(mode: VoiceShowcaseMode): void;
 }): ReactNode {
 	const locale = useLocale();
 	const recommendedKey = recommendedSttModelKey(locale);
 	const [microphone, setMicrophone] = useState<MicrophonePhase>("unknown");
-	const [voiceMode, setVoiceMode] = useState<VoiceShowcaseMode>("full-duplex");
+	const [internalMode, setInternalMode] = useState<VoiceShowcaseMode>("full-duplex");
+	const voiceMode = controlledMode ?? internalMode;
+	const setVoiceMode = useCallback(
+		(next: VoiceShowcaseMode) => {
+			setInternalMode(next);
+			onVoiceModeChange?.(next);
+		},
+		[onVoiceModeChange],
+	);
 	// Voiceprint: the daemon owns the profile, the step only reads whether one
 	// exists and re-reads it after the enrollment dialog closes.
 	const [enrollmentOpen, setEnrollmentOpen] = useState(false);
@@ -217,18 +244,15 @@ export function OnboardingVoiceSetup({
 		: voiceMode === "full-duplex"
 			? t("settings.onboardingVoiceStatusLive")
 			: t("settings.onboardingVoiceStatusSetup");
+	const orbPhase = voiceOrbPhaseForMode(voiceMode, { microphone, modelPhase: model.phase });
 
 	return (
 		<div className="gui-obo-voice-setup">
-			<section className="gui-obo-voice-hero" data-voice-mode={voiceMode}>
+			<SpotlightCard className="gui-obo-voice-hero" data-voice-mode={voiceMode} glowSize={220} restingOpacity={0}>
 				<div className="gui-obo-voice-hero-top">
-					<div className="gui-obo-orb" data-orb-mode={voiceMode} aria-hidden="true">
-						<svg viewBox="0 0 64 64" className="gui-obo-orb-svg" focusable="false">
-							<circle cx="32" cy="32" r="28" className="gui-obo-orb-ring gui-obo-orb-ring--outer" />
-							<circle cx="32" cy="32" r="21" className="gui-obo-orb-ring gui-obo-orb-ring--inner" />
-						</svg>
-						<span className="gui-obo-orb-core" />
-					</div>
+					<span className="gui-obo-voice-orb-slot">
+						<VoiceOrb phase={orbPhase} size={52} />
+					</span>
 					<div className="gui-obo-voice-hero-copy">
 						<div className="gui-obo-voice-hero-head">
 							<div
@@ -239,16 +263,21 @@ export function OnboardingVoiceSetup({
 								{VOICE_MODES.map(item => {
 									const selected = item.id === voiceMode;
 									return (
-										<button
+										<Button
 											key={item.id}
-											type="button"
+											variant="secondary"
+											size="xs"
 											role="tab"
+											active={selected}
 											aria-selected={selected}
-											className={`gui-obo-voice-mode-pill${selected ? " gui-obo-voice-mode-pill--active" : ""}`}
-											onClick={() => setVoiceMode(item.id)}
+											className={`gui-obo-voice-mode-btn${selected ? " gui-obo-voice-mode-btn--active" : ""}`}
+											onClick={() => {
+												tapFeedback();
+												setVoiceMode(item.id);
+											}}
 										>
 											{t(item.labelKey)}
-										</button>
+										</Button>
 									);
 								})}
 							</div>
@@ -260,9 +289,9 @@ export function OnboardingVoiceSetup({
 						<p className="gui-obo-voice-hero-desc">{t(activeVoiceMode.descKey)}</p>
 					</div>
 				</div>
-			</section>
+			</SpotlightCard>
 
-			<section className="gui-obo-voice-check" data-state={microphone}>
+			<SpotlightCard className="gui-obo-voice-check" data-state={microphone} glowSize={190} restingOpacity={0}>
 				<span className="gui-obo-voice-check-icon" aria-hidden="true">
 					<MorphIcon
 						icon={microphone === "denied" || microphone === "unavailable" ? TriangleAlertIconData : MicIconData}
@@ -286,9 +315,9 @@ export function OnboardingVoiceSetup({
 						<VoiceInputDevicePicker active />
 					</div>
 				</div>
-			</section>
+			</SpotlightCard>
 
-			<section className="gui-obo-voice-check" data-state={model.phase}>
+			<SpotlightCard className="gui-obo-voice-check" data-state={model.phase} glowSize={190} restingOpacity={0}>
 				<span className="gui-obo-voice-check-icon" aria-hidden="true">
 					<MorphIcon
 						icon={
@@ -342,18 +371,23 @@ export function OnboardingVoiceSetup({
 					)}
 				</div>
 				{(model.phase === "missing" || model.phase === "error") && (
-					<button type="button" className="gui-btn gui-btn-primary" disabled={!rpc} onClick={download}>
+					<Button variant="primary" size="sm" disabled={!rpc} onClick={download}>
 						{model.phase === "error" ? t("settings.retry") : tLoose("Download recognition model")}
-					</button>
+					</Button>
 				)}
 				{model.phase === "unavailable" && (
-					<button type="button" className="gui-btn" disabled={!rpc} onClick={() => void refreshModel()}>
+					<Button variant="secondary" size="sm" disabled={!rpc} onClick={() => void refreshModel()}>
 						{tLoose("Recheck")}
-					</button>
+					</Button>
 				)}
-			</section>
+			</SpotlightCard>
 
-			<section className="gui-obo-voice-check" data-state={hasVoiceProfile ? "ready" : "unknown"}>
+			<SpotlightCard
+				className="gui-obo-voice-check"
+				data-state={hasVoiceProfile ? "ready" : "unknown"}
+				glowSize={190}
+				restingOpacity={0}
+			>
 				<span className="gui-obo-voice-check-icon" aria-hidden="true">
 					<MorphIcon
 						icon={hasVoiceProfile ? CheckIconData : UserRoundIconData}
@@ -370,10 +404,10 @@ export function OnboardingVoiceSetup({
 							: tLoose("Only your voiceprint is stored on this device.")}
 					</p>
 				</div>
-				<button type="button" className="gui-btn" disabled={!rpc} onClick={() => setEnrollmentOpen(true)}>
+				<Button variant="secondary" size="sm" disabled={!rpc} onClick={() => setEnrollmentOpen(true)}>
 					{hasVoiceProfile ? tLoose("Re-enroll") : tLoose("Enroll voice")}
-				</button>
-			</section>
+				</Button>
+			</SpotlightCard>
 
 			<SpeakerEnrollment
 				open={enrollmentOpen}

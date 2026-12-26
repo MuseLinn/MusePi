@@ -1,7 +1,4 @@
 import chromaJs from "chroma-js";
-import { Monitor, Moon, Palette, Sun } from "lucide";
-import type { IconInput } from "morphicons";
-import { defineMorphIcon } from "morphicons/element";
 import { useSyncExternalStore } from "react";
 import { getBuiltinThemeProfile } from "./builtin-themes";
 import { readVersioned, readVersionedOneOf, type VersionedKey, writeVersioned } from "./storage-keys";
@@ -458,10 +455,12 @@ function subscribeUiTheme(callback: () => void): () => void {
 }
 
 function setUiThemeId(next: ActiveUiThemeId, spec: VersionedKey, store: (v: ActiveUiThemeId) => void): void {
-	store(next);
-	writeVersioned(spec, next);
-	applyUiTheme();
-	emitUiTheme();
+	withColorTransition(() => {
+		store(next);
+		writeVersioned(spec, next);
+		applyUiTheme();
+		emitUiTheme();
+	}, "ui-theme");
 }
 
 /** Reader + writer for the theme axis: separate light/dark picks, plus the
@@ -504,10 +503,12 @@ export function useUiThemePreferences(): {
 		unifiedMode: unified,
 		unifiedThemeId: unifiedId,
 		setUnifiedMode: next => {
-			unifiedMode = next;
-			writeVersioned(UNIFIED_MODE_KEY, next ? "1" : "0");
-			applyUiTheme();
-			emitUiTheme();
+			withColorTransition(() => {
+				unifiedMode = next;
+				writeVersioned(UNIFIED_MODE_KEY, next ? "1" : "0");
+				applyUiTheme();
+				emitUiTheme();
+			}, "ui-theme");
 		},
 		setUnifiedTheme: next => setUiThemeId(next, UNIFIED_THEME_KEY, v => (unifiedThemeId = v)),
 	};
@@ -641,10 +642,6 @@ function initThemeModule(): void {
 	if (typeof window === "undefined") return;
 	applyResolvedTheme();
 	applyAccent();
-	// The module-init apply above is the "first paint" — user-initiated
-	// flips AFTER this point must show the veil (without this, the FIRST
-	// click skipped the overlay entirely).
-	themeBooted = true;
 	// No media query to hold (see getSystemTheme) → no subscription, the
 	// same guard the dsh theme service applies at construction.
 	window.matchMedia?.(DARK_SCHEME_QUERY)?.addEventListener("change", () => {
@@ -657,24 +654,26 @@ function initThemeModule(): void {
 }
 
 /**
- * Smooth theme/accent flips via a full-screen overlay + morphing icon
- * (sun↔moon for the scheme, palette for accent): the overlay fades in,
- * the icon morphs, the swap happens under it, then the overlay fades out.
- * A transient `*` color transition on every element was too expensive on
- * M1 (whole-window color tween) — the overlay hides the swap for a
- * fraction of the cost. The module-init apply is skipped.
+ * Smooth theme/accent transitions using the View Transitions API
+ * (`document.startViewTransition`) with a brief `.gui-theme-transitioning`
+ * CSS fallback when View Transitions are unavailable. Zero rAF; switches
+ * apply instantaneously under `.gui-motion-off` or `prefers-reduced-motion`.
  */
-let themeBooted = false;
+type ThemeTransitionKind = "scheme" | "accent" | "ui-theme";
 
-/** MorphIcons icon data (lucide IconNodes) keyed by the overlay icon
- *  name — the shapes the veil's icon morphs BETWEEN (shape interpolation,
- *  not a cross-fade of two stacked SVGs). */
-const MORPH_ICONS: Record<string, IconInput> = {
-	sun: Sun,
-	moon: Moon,
-	monitor: Monitor,
-	palette: Palette,
+interface ViewTransitionLike {
+	finished?: Promise<unknown>;
+	ready?: Promise<unknown>;
+}
+
+type DocumentWithViewTransition = Document & {
+	startViewTransition?: (update: () => void) => ViewTransitionLike;
 };
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+const THEME_TRANSITION_STYLE_ID = "musepi-theme-transition-style";
+const THEME_TRANSITION_FALLBACK_MS = 280;
+let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Theme-mode icons keyed by preference (monitor = follow system). */
 export const THEME_MODE_ICON: Record<ThemePreference, "monitor" | "sun" | "moon"> = {
@@ -683,164 +682,112 @@ export const THEME_MODE_ICON: Record<ThemePreference, "monitor" | "sun" | "moon"
 	dark: "moon",
 };
 
-/** Picking the already-active theme/accent: no veil, jiggle the caller's
- *  control instead. */
+/** Picking the already-active theme/accent: jiggle the caller's control instead. */
 function emitThemeShake(): void {
 	if (typeof window === "undefined") return;
 	window.dispatchEvent(new Event("musepi-theme-toggle-shake"));
 }
 
-/** CSS var() substitution inserts empty comment tokens between numeric
- * channels (Chromium serializes an oklch with comments between L/C/H).
- * That is valid CSS but chroma-js and canvas consumers cannot parse it.
- * Follow-theme accents are written as concrete inline values, so this is a
- * belt-and-braces guard for CSS-only reads (SSR / before module init). */
-function normalizeColorToken(value: string): string {
-	return value
-		.replace(/\/\*[\s\S]*?\*\//g, " ")
-		.replace(/\s+/g, " ")
-		.trim();
+function isThemeMotionReduced(root: HTMLElement): boolean {
+	if (root.classList.contains("gui-motion-off")) return true;
+	if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+		try {
+			if (window.matchMedia(REDUCED_MOTION_QUERY).matches) return true;
+		} catch {
+			// Ignore exotic matchMedia failures.
+		}
+	}
+	return false;
 }
 
-function readVar(name: string, fallback: string): string {
-	const root = document.documentElement;
-	const value = normalizeColorToken(getComputedStyle(root).getPropertyValue(name));
-	return value || fallback;
+function ensureThemeTransitionStyles(): void {
+	if (typeof document === "undefined" || !document.head) return;
+	if (document.getElementById(THEME_TRANSITION_STYLE_ID)) return;
+	const style = document.createElement("style");
+	style.id = THEME_TRANSITION_STYLE_ID;
+	style.textContent = [
+		"::view-transition-old(root), ::view-transition-new(root) { animation-duration: 300ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); mix-blend-mode: normal; }",
+		":root[data-theme-transition='scheme']::view-transition-new(root) { animation-name: musepi-vt-circular-reveal; }",
+		":root[data-theme-transition='scheme']::view-transition-old(root) { animation-name: musepi-vt-hold; }",
+		"@keyframes musepi-vt-circular-reveal { from { clip-path: circle(0% at var(--theme-vt-x, 50%) var(--theme-vt-y, 50%)); opacity: 0.92; } to { clip-path: circle(150% at var(--theme-vt-x, 50%) var(--theme-vt-y, 50%)); opacity: 1; } }",
+		"@keyframes musepi-vt-hold { from { opacity: 1; } to { opacity: 1; } }",
+		":root.gui-theme-transitioning, :root.gui-theme-transitioning body, :root.gui-theme-transitioning .sh-mobile-settings, :root.gui-theme-transitioning .sh-setting-group, :root.gui-theme-transitioning .ms-hero-card, :root.gui-theme-transitioning .sh-mobile-setting-row { transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1), color 240ms cubic-bezier(0.22, 1, 0.36, 1), border-color 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1); }",
+		"@media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; } :root.gui-theme-transitioning, :root.gui-theme-transitioning * { transition: none !important; } }",
+		":root.gui-motion-off::view-transition-old(root), :root.gui-motion-off::view-transition-new(root) { animation: none !important; }",
+		":root.gui-motion-off.gui-theme-transitioning, :root.gui-motion-off.gui-theme-transitioning * { transition: none !important; }",
+	].join("\n");
+	document.head.appendChild(style);
+}
+
+function applyWithCssFallback(root: HTMLElement, fn: () => void): void {
+	if (themeTransitionTimer !== null) {
+		clearTimeout(themeTransitionTimer);
+		themeTransitionTimer = null;
+	}
+	root.classList.add("gui-theme-transitioning");
+	fn();
+	themeTransitionTimer = setTimeout(() => {
+		root.classList.remove("gui-theme-transitioning");
+		themeTransitionTimer = null;
+	}, THEME_TRANSITION_FALLBACK_MS);
 }
 
 /**
- * Predict a CSS variable's computed value for a TARGET theme/accent without
- * repainting: flip the dataset attributes, read computed style, restore —
- * all synchronous in one frame, so no paint ever shows the wrong theme.
+ * Run a theme or accent mutation inside a smooth View Transition
+ * (`document.startViewTransition`) when available, falling back to a brief
+ * `.gui-theme-transitioning` CSS class otherwise. Instant (no transition,
+ * no class, no timer) when reduced motion or `.gui-motion-off` is active.
  */
-/** Restore a dataset attribute captured by a predictor; undefined = delete
- *  (assigning undefined would write the literal string "undefined"). */
-function restoreDataset(name: string, prev: string | undefined): void {
-	const root = document.documentElement;
-	if (prev === undefined) delete root.dataset[name];
-	else root.dataset[name] = prev;
-}
-
-function predictBg(targetResolved: SystemTheme): string {
-	const root = document.documentElement;
-	const prevTheme = root.dataset.theme;
-	const prevColorScheme = root.dataset.colorScheme;
-	const prevUi = root.dataset.uiTheme;
-	const targetRaw = unifiedMode ? unifiedThemeId : targetResolved === "light" ? lightThemeId : darkThemeId;
-	const targetPlugin = isDynamicThemeId(targetRaw) ? findPluginThemeById(targetRaw, targetResolved) : null;
-	if (targetPlugin) {
-		return targetPlugin.swatches.bg;
-	}
-	const targetUi = isDynamicThemeId(targetRaw) ? "default" : targetRaw;
-	// tokens.css matches the light palette on EITHER data-theme OR
-	// data-color-scheme (applyResolvedTheme writes both) — flip both or a
-	// stale colorScheme keeps the wrong --bg.
-	root.dataset.theme = targetResolved;
-	root.dataset.colorScheme = targetResolved;
-	root.dataset.uiTheme = targetUi;
-	const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
-	restoreDataset("theme", prevTheme);
-	restoreDataset("colorScheme", prevColorScheme);
-	restoreDataset("uiTheme", prevUi);
-	return bg || (targetResolved === "dark" ? "#17151a" : "#f5f2ea");
-}
-
-function predictAccent(targetAccent: AccentPreference): string {
-	const root = document.documentElement;
-	const prev = root.dataset.accent;
-	// A follow-theme accent materializes its whole family as CONCRETE inline
-	// tokens (deriveThemeAccent -> --accent: oklch(...)). Inline declarations
-	// outrank every [data-accent] block in tokens.css, so flipping only the
-	// dataset while probing would read the CURRENT accent back: leaving
-	// `data-accent="theme"` then would predict the theme accent as the target
-	// color, the veil icon would keep its old color, and the theme->preset
-	// flip would show a color-less morph. Drop the overrides for the probe
-	// (same rationale as predictBg flipping both scheme attributes).
-	const inlinePrev = ACCENT_INLINE_VARS.map(
-		name => [name, root.style.getPropertyValue(name), root.style.getPropertyPriority(name)] as const,
-	);
-	for (const name of ACCENT_INLINE_VARS) root.style.removeProperty(name);
-	root.dataset.accent = targetAccent;
-	const value = normalizeColorToken(getComputedStyle(root).getPropertyValue("--accent"));
-	for (const [name, inlineValue, priority] of inlinePrev) {
-		if (inlineValue) root.style.setProperty(name, inlineValue, priority);
-	}
-	restoreDataset("accent", prev);
-	return value || "#d9a441";
-}
-
-type ThemeOverlayOpts = {
-	/** Icon shown on the FROM side (defaults to `icon` = no morph). */
-	fromIcon?: string;
-	/** Veil color when the overlay appears (default: current --bg). */
-	fromColor?: string;
-	/** Veil color it fades INTO while the swap happens (default: fromColor). */
-	toColor?: string;
-	/** Accent color for the from-icon (default: current --accent). */
-	fromAccent?: string;
-	/** Accent color the to-icon morphs into (default: fromAccent). */
-	toAccent?: string;
-};
-
-/**
- * Smooth theme/accent flips via a full-screen overlay + a MorphIcons icon
- * that SHAPE-MORPHS (Procrustes-optimal rotation + polar-space
- * interpolation, spring physics — the same morphicons.com effect the
- * composer's send/stop icon uses) from the current mode's icon into the
- * target's. The veil fades from the current scheme color to the target
- * scheme color while the morph runs, the swap fires mid-fade, then the
- * veil fades out. Picking the already-active mode skips the veil and
- * emits `musepi-theme-toggle-shake` so the caller's button can jiggle
- * instead. The module-init apply is skipped.
- */
-function withColorTransition(fn: () => void, icon: keyof typeof MORPH_ICONS, opts: ThemeOverlayOpts = {}): void {
+function withColorTransition(fn: () => void, kind: ThemeTransitionKind = "scheme"): void {
 	const root = typeof document !== "undefined" ? document.documentElement : null;
-	if (!root || !themeBooted) {
+	if (!root) {
 		fn();
-		themeBooted = true;
 		return;
 	}
-	if (root.querySelector(".gui-theme-overlay")) return; // a flip is already running
-	const fromIcon = opts.fromIcon && MORPH_ICONS[opts.fromIcon] ? opts.fromIcon : icon;
-	const fromColor = opts.fromColor ?? readVar("--bg", "#17151a");
-	const toColor = opts.toColor ?? fromColor;
-	const fromAccent = opts.fromAccent ?? readVar("--accent", "#d9a441");
-	const toAccent = opts.toAccent ?? fromAccent;
-	defineMorphIcon(); // idempotent per tag — registers <morph-icon>
-	const overlay = document.createElement("div");
-	overlay.className = "gui-theme-overlay";
-	overlay.setAttribute("role", "presentation");
-	overlay.style.setProperty("--overlay-from", fromColor);
-	overlay.style.setProperty("--overlay-to", toColor);
-	const iconEl = document.createElement("morph-icon");
-	iconEl.setAttribute("size", "76");
-	iconEl.setAttribute("stroke-width", "1.6");
-	iconEl.style.color = fromAccent;
-	// Plant the CURRENT icon with no animation; the TARGET morphs in at
-	// --morph (shape interpolation, not a cross-fade of two icons).
-	iconEl.set(MORPH_ICONS[fromIcon]);
-	overlay.appendChild(iconEl);
-	document.body.appendChild(overlay);
-	requestAnimationFrame(() => overlay.classList.add("gui-theme-overlay--in"));
-	setTimeout(() => {
-		overlay.classList.add("gui-theme-overlay--morph");
-		iconEl.morphTo(MORPH_ICONS[icon], "snappy");
-		iconEl.style.color = toAccent; // CSS color transition trails the morph
-	}, 200);
-	// The swap + veil fade-out must wait for the morph to FINISH — a fixed
-	// 340ms teardown cut the spring at ~140ms of travel, leaving the icon
-	// half-morphed when the veil vanished. morphicons exposes no completion
-	// event/promise (progress is a controlled-seek input, not a live read),
-	// so time it from the spring physics: snappy is k=420/c=30 → ζ≈0.73,
-	// ωn≈20.5 rad/s, ~1% settle = 5/(ζ·ωn) ≈ 334ms, started at 200ms →
-	// ~534ms. 560ms = completion + margin, so the flip fires and the veil
-	// fades out only after the icon has fully settled.
-	setTimeout(() => {
+	if (isThemeMotionReduced(root)) {
+		if (themeTransitionTimer !== null) {
+			clearTimeout(themeTransitionTimer);
+			themeTransitionTimer = null;
+		}
+		root.classList.remove("gui-theme-transitioning");
+		delete root.dataset.themeTransition;
 		fn();
-		overlay.classList.remove("gui-theme-overlay--in");
-		overlay.classList.add("gui-theme-overlay--out");
-		setTimeout(() => overlay.remove(), 260);
-	}, 560);
+		return;
+	}
+
+	ensureThemeTransitionStyles();
+	const doc = document as DocumentWithViewTransition;
+	if (typeof doc.startViewTransition === "function") {
+		if (themeTransitionTimer !== null) {
+			clearTimeout(themeTransitionTimer);
+			themeTransitionTimer = null;
+			root.classList.remove("gui-theme-transitioning");
+		}
+		root.dataset.themeTransition = kind;
+		root.style.setProperty("--theme-vt-x", "50%");
+		root.style.setProperty("--theme-vt-y", "50%");
+		try {
+			const transition = doc.startViewTransition(() => {
+				fn();
+			});
+			const cleanup = (): void => {
+				if (root.dataset.themeTransition === kind) {
+					delete root.dataset.themeTransition;
+				}
+			};
+			if (transition?.finished && typeof transition.finished.then === "function") {
+				void transition.finished.then(cleanup, cleanup);
+			} else {
+				cleanup();
+			}
+			return;
+		} catch {
+			delete root.dataset.themeTransition;
+			// Fall through to the CSS transition fallback if View Transitions fail.
+		}
+	}
+
+	applyWithCssFallback(root, fn);
 }
 
 export function setThemePreference(next: ThemePreference): void {
@@ -848,26 +795,12 @@ export function setThemePreference(next: ThemePreference): void {
 		emitThemeShake();
 		return;
 	}
-	const targetResolved: SystemTheme = next === "system" ? getSystemTheme() : next;
-	withColorTransition(
-		() => {
-			preference = next;
-			writeVersioned(THEME_KEY, next);
-			applyResolvedTheme();
-			// Emit INSIDE the swap callback: the store must read the NEW
-			// preference. Emitting outside it (synchronously after
-			// withColorTransition returns) broadcasts the OLD value — the
-			// toggle buttons then lag one click behind (clicked "light",
-			// theme flips, but the button still shows "system").
-			emit();
-		},
-		THEME_MODE_ICON[next],
-		{
-			fromIcon: THEME_MODE_ICON[preference],
-			fromColor: readVar("--bg", "#17151a"),
-			toColor: predictBg(targetResolved),
-		},
-	);
+	withColorTransition(() => {
+		preference = next;
+		writeVersioned(THEME_KEY, next);
+		applyResolvedTheme();
+		emit();
+	}, "scheme");
 }
 
 function subscribe(callback: () => void): () => void {
@@ -1082,22 +1015,13 @@ function applyAccent(): void {
 }
 
 export function setAccentPreference(next: AccentPreference): void {
-	if (next === accent) return; // already active — no veil
-	withColorTransition(
-		() => {
-			accent = next;
-			writeVersioned(ACCENT_KEY, next);
-			applyAccent();
-			// Emit inside the swap (see setThemePreference) so the swatch
-			// buttons read the NEW accent, not the pre-swap value.
-			emitAccent();
-		},
-		"palette",
-		{
-			fromAccent: readVar("--accent", "#d9a441"),
-			toAccent: predictAccent(next),
-		},
-	);
+	if (next === accent) return; // already active — no transition
+	withColorTransition(() => {
+		accent = next;
+		writeVersioned(ACCENT_KEY, next);
+		applyAccent();
+		emitAccent();
+	}, "accent");
 }
 
 /** Pick a custom accent color; switches the accent axis to "custom". */
@@ -1114,30 +1038,19 @@ export function setCustomAccentColor(input: string): void {
 
 /**
  * Apply a custom accent color: persists it, switches the accent axis to
- * "custom", and runs the full-screen veil + morphicon transition — the
- * exact experience of switching presets (the picker's 「应用」 button).
- * Unlike setCustomAccentColor this ALWAYS veils, even when the custom axis
- * is already active (a color change still reads as a switch).
+ * "custom", and runs the smooth theme transition.
  */
 export function applyCustomAccent(input: string): void {
 	const hex = normalizeHex(input);
 	if (!hex) return;
-	withColorTransition(
-		() => {
-			customAccent = hex;
-			accent = "custom";
-			writeVersioned(CUSTOM_ACCENT_KEY, hex);
-			writeVersioned(ACCENT_KEY, "custom");
-			applyAccent();
-			// Emit inside the swap so subscribers read the NEW color.
-			emitAccent();
-		},
-		"palette",
-		{
-			fromAccent: readVar("--accent", "#d9a441"),
-			toAccent: hex,
-		},
-	);
+	withColorTransition(() => {
+		customAccent = hex;
+		accent = "custom";
+		writeVersioned(CUSTOM_ACCENT_KEY, hex);
+		writeVersioned(ACCENT_KEY, "custom");
+		applyAccent();
+		emitAccent();
+	}, "accent");
 }
 
 function subscribeAccent(callback: () => void): () => void {

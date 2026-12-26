@@ -122,4 +122,5 @@ export const PREF_KEYS: string[] = [
 	'voiceSpeed',
 	'voicePitch',
 	'voicePerson',
+	'searchAgentModel',
 ];

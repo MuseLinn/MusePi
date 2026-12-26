@@ -41,8 +41,8 @@ export function ThemeWallpaperLayer({ surface, onPluginHomeLoadedChange }: Theme
 
 	useEffect(() => {
 		if (surface !== "home" || !onPluginHomeLoadedChange) return;
-		onPluginHomeLoadedChange(Boolean(state.isPluginHomeWallpaper && homeLayer));
-	}, [surface, state.isPluginHomeWallpaper, homeLayer, onPluginHomeLoadedChange]);
+		onPluginHomeLoadedChange(Boolean(homeLayer));
+	}, [surface, homeLayer, onPluginHomeLoadedChange]);
 
 	if (surface === "home") {
 		return (

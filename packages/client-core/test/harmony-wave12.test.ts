@@ -217,24 +217,30 @@ describe("Wave-12 Stream 12D: Merged Appearance + Interface Material & 5-Stop Fo
 		expect(appBlock).toContain("ForEach(MATERIAL_OPTIONS,");
 		expect(appBlock).toContain("this.stops('material'");
 
-		// Sidebar sectionList must have 9 items and NO separate 'tabbar' row
+		// Sidebar sectionList has 8 categorized items (tabbar & language folded into appearance)
 		const listStart = SETTINGS.indexOf("sectionList() {");
 		const listEnd = SETTINGS.indexOf("private copyDiagnostics()", listStart);
 		const listBlock = SETTINGS.slice(listStart, listEnd);
 		expect(listBlock).not.toContain("'tabbar'");
+		expect(listBlock).not.toContain("'language'");
 		const rowCount = (listBlock.match(/this\.(navRow|workbenchNavRow)\(/g) ?? []).length;
-		expect(rowCount).toBe(9);
+		expect(rowCount).toBe(8);
 
-		// Phone hubPage also has NO separate 'tabbar' row
+		// Phone hubPage also has NO separate 'tabbar' or 'language' row
 		const hubStart = SETTINGS.indexOf("hubPage() {");
 		const hubEnd = SETTINGS.indexOf("private sessionsValue()", hubStart);
 		const hubBlock = SETTINGS.slice(hubStart, hubEnd);
 		expect(hubBlock).not.toContain("'tabbar'");
+		expect(hubBlock).not.toContain("'language'");
 
-		// Backward compatibility redirect for 'tabbar'
-		expect(SETTINGS).toContain("if (this.page === 'appearance' || this.page === 'tabbar')");
-		expect(SETTINGS).toContain("const resolved = target === 'tabbar' ? 'appearance' : target;");
-		expect(INDEX).toContain("this.settingsPage = page === 'tabbar' ? 'appearance' : page;");
+		// Backward compatibility redirect for 'tabbar' and 'language'
+		expect(SETTINGS).toContain(
+			"if (this.page === 'appearance' || this.page === 'tabbar' || this.page === 'language')",
+		);
+		expect(SETTINGS).toContain(
+			"const resolved = target === 'tabbar' || target === 'language' ? 'appearance' : target;",
+		);
+		expect(INDEX).toContain("this.settingsPage = (page === 'tabbar' || page === 'language') ? 'appearance' : page;");
 	});
 });
 

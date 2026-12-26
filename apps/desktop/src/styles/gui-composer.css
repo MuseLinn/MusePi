@@ -2118,8 +2118,10 @@
 }
 
 .gui-context-pop {
-	min-width: 180px;
-	padding: 10px 12px;
+	min-width: 284px;
+	max-width: 320px;
+	width: max-content;
+	padding: 12px 14px;
 	/* Frosted surface + two-phase enter live on the .gui-menu-popup shell
 	 * (批次 C2/C3) — this card keeps layout only. */
 }
@@ -2136,9 +2138,72 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
-	padding: 2px 0;
+	padding: 4px 6px;
+	margin-inline: -6px;
+	border-radius: var(--radius-sm);
 	font-size: var(--ui-font-size-sm);
 	color: var(--color-text-muted);
+	transition:
+		background-color 140ms ease-out,
+		color 140ms ease-out;
+}
+
+.gui-context-pop-row:hover {
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text);
+}
+
+.gui-context-pop .gui-context-pop-cell {
+	padding: 4px 5px;
+	border-radius: var(--radius-sm);
+	transition: background-color 140ms ease-out;
+}
+
+.gui-context-pop .gui-context-pop-cell:hover {
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+
+.gui-context-pop .gui-usage-bar-track {
+	height: 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+}
+
+.gui-context-pop .gui-context-quota-bar {
+	border-radius: var(--radius-full);
+	transform-origin: left center;
+	animation: gui-context-bar-enter 320ms var(--spring-liquid, cubic-bezier(0.22, 1, 0.36, 1)) var(--quota-bar-delay, 0ms)
+		both;
+	transition:
+		width 280ms var(--spring-liquid, ease-out),
+		opacity 180ms ease-out;
+}
+
+@keyframes gui-context-bar-enter {
+	from {
+		opacity: 0.2;
+		transform: scaleX(0);
+	}
+	to {
+		opacity: 1;
+		transform: scaleX(1);
+	}
+}
+
+.gui-motion-off .gui-context-pop-row,
+.gui-motion-off .gui-context-pop .gui-context-pop-cell,
+.gui-motion-off .gui-context-pop .gui-context-quota-bar {
+	animation: none;
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-context-pop-row,
+	.gui-context-pop .gui-context-pop-cell,
+	.gui-context-pop .gui-context-quota-bar {
+		animation: none;
+		transition: none;
+	}
 }
 
 .gui-context-pop-val {

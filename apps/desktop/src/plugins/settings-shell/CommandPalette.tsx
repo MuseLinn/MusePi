@@ -9,14 +9,22 @@ import { useFocusTrap } from "@musepi/client-core/src/lib/use-focus-trap";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
-import { HeightMorph, Icon, shortcutLabel } from "@musepi/client-ui-primitives";
+import { GuiSelect, HeightMorph, Icon, shortcutLabel } from "@musepi/client-ui-primitives";
 import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
-import { LayoutGrid, Loader2, MessageSquare, Rocket, Search, X } from "lucide-react";
+import { LayoutGrid, Loader2, MessageSquare, Rocket, Search, Sparkles, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { navGroups } from "./SettingsNav";
+import {
+	executeSearchAgentIntent,
+	isNaturalLanguageQuery,
+	resolveNaturalSettingsIntent,
+	SEARCH_AGENT_AUTO_VALUE,
+	searchBilingualSettings,
+	useSearchAgentModel,
+} from "./search-agent";
 
 type PaletteTab = "all" | "actions" | "sessions";
 
@@ -152,6 +160,9 @@ export function CommandPalette({
 	const [rows, setRows] = useState<SearchRow[] | null>(null);
 	const [searching, setSearching] = useState(false);
 	const [active, setActive] = useState(0);
+	const [agentBusy, setAgentBusy] = useState(false);
+	const [agentFeedback, setAgentFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+	const searchModel = useSearchAgentModel(rpc);
 	// Only keyboard navigation (↑/↓) may scroll the active row into view.
 	// Running scrollIntoView on mouse hover causes hovering near the top/bottom
 	// edge (especially with scroll-margin) to shift rows under the cursor and
@@ -278,9 +289,14 @@ export function CommandPalette({
 		if (!visible) {
 			setQuery("");
 			setRows(null);
+			setAgentFeedback(null);
 		}
 		return;
 	}, [query, open, visible, rpc, sessions, exactSession]);
+
+	useEffect(() => {
+		setAgentFeedback(null);
+	}, [query]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -434,17 +450,25 @@ export function CommandPalette({
 		}));
 	}, [exactSession, queryText, rows, sessions, onSelectSession, titleHits]);
 
-	/** Settings pages and schema rows for the current query. The same index
-	 *  the settings pane searches (`settings.schema {all:true}`), so ⌘K can name
-	 *  a switch without the user opening settings first. */
+	/** Settings pages and schema rows for the current query. Combines the
+	 *  live schema index (`settings.schema {all:true}`) with the rich bilingual
+	 *  keyword catalog so Chinese/English phrases (e.g. "git 账号", "语音播报",
+	 *  "深色模式") resolve instantaneously. */
 	const settingRows = useSettingSearchRows(rpc);
+	const settingPages = useMemo(() => navGroups([], { contributionsKnown: false }).flatMap(group => group.items), []);
+	const settingPageLabels = useMemo(
+		() => new Map(settingPages.map(item => [item.id, item.label] as const)),
+		[settingPages],
+	);
 	const settingItems = useMemo<PaletteItem[]>(() => {
 		if (!queryText || !onOpenSetting) return [];
 		const items: PaletteItem[] = [];
-		const pages = navGroups([], { contributionsKnown: false }).flatMap(group => group.items);
-		const pageLabels = new Map(pages.map(item => [item.id, item.label] as const));
-		const pageIndex = new TextSearchIndex(pages, item => ({ fuzzy: [item.label, item.id] }));
+		const seen = new Set<string>();
+		const pageIndex = new TextSearchIndex(settingPages, item => ({ fuzzy: [item.label, item.id] }));
 		for (const item of pageIndex.search(queryText).slice(0, 6)) {
+			const dedupe = `page:${item.id}`;
+			if (seen.has(dedupe)) continue;
+			seen.add(dedupe);
 			items.push({
 				icon: item.icon,
 				label: item.label,
@@ -452,17 +476,53 @@ export function CommandPalette({
 				fn: () => onOpenSetting(item.id, ""),
 			});
 		}
+		for (const hit of searchBilingualSettings(queryText, { limit: 6 })) {
+			const dedupe = hit.settingKey ? `row:${hit.section}:${hit.settingKey}` : `page:${hit.section}`;
+			if (seen.has(dedupe)) continue;
+			seen.add(dedupe);
+			items.push({
+				icon: hit.icon,
+				label: settingPageLabels.get(hit.section) ?? hit.title,
+				tag: t("settings.settings"),
+				fn: () => onOpenSetting(hit.section, hit.settingKey ?? ""),
+			});
+		}
 		for (const row of matchSettingRows(settingRows, queryText, 6)) {
+			const dedupe = `row:${row.section}:${row.key}`;
+			if (seen.has(dedupe)) continue;
+			seen.add(dedupe);
 			items.push({
 				icon: "settings-3",
 				label: tLoose(row.label),
-				tag: pageLabels.get(row.section) ?? t("settings.settings"),
+				tag: settingPageLabels.get(row.section) ?? t("settings.settings"),
 				snippet: row.description ? tLoose(row.description) : undefined,
 				fn: () => onOpenSetting(row.section, row.key),
 			});
 		}
 		return items;
-	}, [onOpenSetting, queryText, settingRows]);
+	}, [onOpenSetting, queryText, settingPageLabels, settingPages, settingRows]);
+
+	const naturalIntent = useMemo(() => resolveNaturalSettingsIntent(queryText), [queryText]);
+	const showAgentAction = tab !== "sessions" && isNaturalLanguageQuery(queryText);
+
+	const runAgentAction = useCallback(async (): Promise<void> => {
+		if (!queryText || agentBusy) return;
+		tapFeedback();
+		setAgentBusy(true);
+		try {
+			const result = await executeSearchAgentIntent({
+				query: queryText,
+				rpc,
+				model: searchModel.effectiveModel,
+				onNavigate: onOpenSetting ? (section, key) => onOpenSetting(section, key ?? "") : undefined,
+				onSelectSession,
+				sectionLabel: section => settingPageLabels.get(section) ?? section,
+			});
+			setAgentFeedback({ ok: result.ok, message: result.message });
+		} finally {
+			setAgentBusy(false);
+		}
+	}, [agentBusy, onOpenSetting, onSelectSession, queryText, rpc, searchModel.effectiveModel, settingPageLabels]);
 
 	// A query filters the commands too, ranked by the same tiers: with "鹅鹅"
 	// typed, the three unrelated suggestions must not sit above the session
@@ -644,12 +704,68 @@ export function CommandPalette({
 							}
 						}}
 					>
+						{showAgentAction && (
+							<div
+								className="mx-2 mb-2 flex items-center gap-2.5 rounded-[var(--radius-lg)] border border-[color-mix(in_oklab,var(--color-accent)_32%,var(--border))] bg-[color-mix(in_oklab,var(--color-accent)_8%,var(--color-surface-raised))] px-3 py-2"
+								data-search-agent-action=""
+							>
+								<span
+									className="inline-flex h-7 w-7 flex-none items-center justify-center rounded-[var(--radius-md)] bg-[color-mix(in_oklab,var(--color-accent)_16%,transparent)] text-[var(--color-accent)]"
+									aria-hidden="true"
+								>
+									<Sparkles className="h-3.5 w-3.5" />
+								</span>
+								<div className="min-w-0 flex-1">
+									<div className="truncate text-[12.5px] font-semibold text-[var(--color-text)]">
+										{t("settings.searchAgentTitle")}
+									</div>
+									<div className="truncate text-[11px] text-[var(--color-text-muted)]">
+										{naturalIntent.hasLocalActions
+											? naturalIntent.summaryLabels.join(" · ")
+											: naturalIntent.targetSection
+												? t("settings.searchAgentSectionHint", {
+														section:
+															settingPageLabels.get(naturalIntent.targetSection) ??
+															naturalIntent.targetSection,
+													})
+												: queryText}
+									</div>
+									{agentFeedback && (
+										<div
+											role="status"
+											data-search-agent-status=""
+											className={`mt-1 truncate text-[11px] font-medium ${
+												agentFeedback.ok
+													? "text-[var(--color-ok,var(--ok))]"
+													: "text-[var(--color-text-muted)]"
+											}`}
+										>
+											{agentFeedback.message}
+										</div>
+									)}
+								</div>
+								<button
+									type="button"
+									tabIndex={-1}
+									disabled={agentBusy}
+									className="inline-flex h-7 flex-none items-center rounded-[var(--radius-full)] bg-[var(--color-accent)] px-2.5 text-[11.5px] font-semibold text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:opacity-50"
+									onClick={() => void runAgentAction()}
+								>
+									{agentBusy
+										? t("settings.searchAgentApplying")
+										: (naturalIntent.hasLocalActions || naturalIntent.targetSection) &&
+												!naturalIntent.preferLiveAgent
+											? t("settings.searchAgentApplyInstant")
+											: t("settings.searchAgentAskLive")}
+								</button>
+							</div>
+						)}
 						{/* 高度形变 (HeightMorph): a tab switch morphs the panel from the
 						 * old body height, instead of snapping to the new one. Only the
 						 * tab is the morph key — typing already streams rows in, and a
 						 * height spring per keystroke would read as jitter. */}
 						<HeightMorph morphKey={tab}>
-							{sections.length === 0 ? (
+							{sections.length === 0 && !showAgentAction ? (
 								<div className="gui-palette-empty">
 									<Search className="gui-palette-empty-icon h-5 w-5" aria-hidden="true" />
 									<span>{searching ? "…" : t("general.noResults")}</span>
@@ -738,10 +854,24 @@ export function CommandPalette({
 					<ScrollEdgeBlur edge="end" />
 				</div>
 				<div className="gui-palette-footer">
-					<button type="button" className="gui-palette-config" onClick={() => run(onSettings)}>
-						<Icon name="settings-3" className="h-3.5 w-3.5" />
-						<span>{t("general.configure")}</span>
-					</button>
+					<div className="flex min-w-0 items-center gap-2">
+						<div className="flex min-w-0 items-center gap-1.5" data-search-agent-model-picker="">
+							<span className="hidden text-[11px] text-[var(--color-text-muted)] sm:inline">
+								{t("settings.searchAgentModelLabel")}
+							</span>
+							<GuiSelect
+								className="min-w-[132px] max-w-[210px] text-[11.5px]"
+								ariaLabel={t("settings.searchAgentModelLabel")}
+								value={searchModel.selectedModel ?? SEARCH_AGENT_AUTO_VALUE}
+								options={searchModel.options}
+								onChange={searchModel.setSelectedModel}
+							/>
+						</div>
+						<button type="button" className="gui-palette-config" onClick={() => run(onSettings)}>
+							<Icon name="settings-3" className="h-3.5 w-3.5" />
+							<span>{t("general.configure")}</span>
+						</button>
+					</div>
 					<div className="gui-palette-hints" aria-hidden="true">
 						<span className="gui-palette-hint">
 							<kbd>↑↓</kbd>

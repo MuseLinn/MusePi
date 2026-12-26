@@ -56,6 +56,7 @@ declare const localStorage: {
 };
 declare const document: {
 	readonly body: unknown;
+	readonly hidden?: boolean;
 	addEventListener(type: string, cb: (ev?: unknown) => void): void;
 	removeEventListener(type: string, cb: (ev?: unknown) => void): void;
 };
@@ -105,6 +106,7 @@ interface ContextUsageResponse {
 export interface SlotProps {
 	rpc?: {
 		request: <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
+		addEventListener?: (listener: (event: { sessionId?: string; kind?: string }) => void) => () => void;
 	} | null;
 	sessionId?: string | null;
 }
@@ -112,6 +114,9 @@ export interface SlotProps {
 const STATS_MODE_KEY = "musepi-gui-stats-mode";
 const STATS_MODE_EVENT = "musepi-stats-mode-changed";
 const POLL_INTERVAL_MS = 3000;
+/** Stop periodic polling after this many consecutive unchanged reads on an idle session;
+ *  resumes immediately on any RPC session event or sessionId change. */
+const IDLE_UNCHANGED_POLL_LIMIT = 2;
 
 interface SharedReadingState {
 	usage: UsageView | null;
@@ -123,10 +128,63 @@ interface SharedSessionEntry {
 	listeners: Set<() => void>;
 	timer: ReturnType<typeof setInterval> | null;
 	inFlight: boolean;
+	unchangedPolls: number;
+	idlePaused: boolean;
+	unsubEvents: (() => void) | null;
+	onVisibilityChange: (() => void) | null;
 }
 
 const EMPTY_READINGS: SharedReadingState = { usage: null, windowStats: null };
 const SHARED_READINGS = new WeakMap<object, Map<string, SharedSessionEntry>>();
+/** Tracks whether an empty-state placeholder rendered before a pill populated, so
+ *  `mpstats-pill-morph` plays strictly one-shot on real empty -> populated transitions. */
+const PENDING_EMPTY_MORPH = new Set<StatId>();
+
+function markEmptyRendered(): void {
+	PENDING_EMPTY_MORPH.add("activity");
+	PENDING_EMPTY_MORPH.add("usage");
+}
+
+function consumePendingMorph(stat: StatId): boolean {
+	if (!PENDING_EMPTY_MORPH.has(stat)) return false;
+	PENDING_EMPTY_MORPH.delete(stat);
+	return true;
+}
+
+function sameUsage(a: UsageView | null, b: UsageView | null): boolean {
+	if (a === b) return true;
+	if (!a || !b) return false;
+	return (
+		a.input === b.input &&
+		a.output === b.output &&
+		a.cacheRead === b.cacheRead &&
+		a.cacheWrite === b.cacheWrite &&
+		a.totalTokens === b.totalTokens &&
+		a.cost === b.cost &&
+		a.cacheHitRate === b.cacheHitRate
+	);
+}
+
+function sameWindowStats(a: WindowStatsView | null, b: WindowStatsView | null): boolean {
+	if (a === b) return true;
+	if (!a || !b) return false;
+	return (
+		a.turns === b.turns &&
+		a.steps === b.steps &&
+		a.llmMs === b.llmMs &&
+		a.toolMs === b.toolMs &&
+		a.ttftMs === b.ttftMs &&
+		a.ttftSteps === b.ttftSteps &&
+		a.decodeMs === b.decodeMs &&
+		a.decodeTokens === b.decodeTokens
+	);
+}
+
+function normalizeSessionId(sessionId: string | null | undefined): string | null {
+	if (typeof sessionId !== "string") return null;
+	const trimmed = sessionId.trim();
+	return trimmed.length > 0 ? trimmed : null;
+}
 
 function subscribeSharedReadings(
 	rpc: NonNullable<SlotProps["rpc"]>,
@@ -145,6 +203,10 @@ function subscribeSharedReadings(
 			listeners: new Set(),
 			timer: null,
 			inFlight: false,
+			unchangedPolls: 0,
+			idlePaused: false,
+			unsubEvents: null,
+			onVisibilityChange: null,
 		};
 		bySession.set(sessionId, entry);
 	}
@@ -152,15 +214,44 @@ function subscribeSharedReadings(
 	const activeMap = bySession;
 	activeEntry.listeners.add(onChange);
 
+	const stopTimer = (): void => {
+		if (activeEntry.timer !== null) {
+			clearInterval(activeEntry.timer);
+			activeEntry.timer = null;
+		}
+	};
+
 	const poll = (): void => {
-		if (activeEntry.inFlight || activeEntry.listeners.size === 0) return;
+		if (activeEntry.inFlight || activeEntry.listeners.size === 0 || activeEntry.idlePaused) return;
+		if (typeof document !== "undefined" && document.hidden === true) return;
 		activeEntry.inFlight = true;
 		void rpc
 			.request<ContextUsageResponse | null>("session.contextUsage", { sessionId })
 			.then(row => {
-				if (activeEntry.listeners.size === 0 || row === null) return;
+				if (activeEntry.listeners.size === 0) return;
+				if (row === null) {
+					activeEntry.unchangedPolls += 1;
+					if (activeEntry.unchangedPolls >= IDLE_UNCHANGED_POLL_LIMIT) {
+						activeEntry.idlePaused = true;
+						stopTimer();
+					}
+					return;
+				}
 				const nextUsage = row.usage ?? null;
 				const nextWindow = row.windowStats ?? null;
+				const unchanged =
+					sameUsage(activeEntry.state.usage, nextUsage) &&
+					sameWindowStats(activeEntry.state.windowStats, nextWindow);
+				if (unchanged) {
+					activeEntry.unchangedPolls += 1;
+					if (activeEntry.unchangedPolls >= IDLE_UNCHANGED_POLL_LIMIT) {
+						activeEntry.idlePaused = true;
+						stopTimer();
+					}
+					return;
+				}
+				activeEntry.unchangedPolls = 0;
+				activeEntry.idlePaused = false;
 				activeEntry.state = { usage: nextUsage, windowStats: nextWindow };
 				for (const listener of activeEntry.listeners) listener();
 			})
@@ -172,9 +263,37 @@ function subscribeSharedReadings(
 			});
 	};
 
-	if (activeEntry.timer === null) {
+	const ensurePolling = (): void => {
+		if (activeEntry.listeners.size === 0) return;
+		activeEntry.idlePaused = false;
+		activeEntry.unchangedPolls = 0;
 		poll();
-		activeEntry.timer = setInterval(poll, POLL_INTERVAL_MS);
+		if (activeEntry.timer === null) {
+			activeEntry.timer = setInterval(poll, POLL_INTERVAL_MS);
+		}
+	};
+
+	if (activeEntry.timer === null && !activeEntry.idlePaused) {
+		ensurePolling();
+	}
+
+	if (activeEntry.unsubEvents === null && typeof rpc.addEventListener === "function") {
+		activeEntry.unsubEvents = rpc.addEventListener(event => {
+			if (event.sessionId !== sessionId) return;
+			ensurePolling();
+		});
+	}
+
+	if (activeEntry.onVisibilityChange === null && typeof document !== "undefined") {
+		const onVis = (): void => {
+			if (document.hidden !== true && activeEntry.listeners.size > 0 && activeEntry.idlePaused) {
+				activeEntry.idlePaused = false;
+				activeEntry.unchangedPolls = IDLE_UNCHANGED_POLL_LIMIT - 1;
+				poll();
+			}
+		};
+		activeEntry.onVisibilityChange = onVis;
+		document.addEventListener("visibilitychange", onVis);
 	}
 
 	return {
@@ -182,9 +301,14 @@ function subscribeSharedReadings(
 		unsubscribe: () => {
 			activeEntry.listeners.delete(onChange);
 			if (activeEntry.listeners.size === 0) {
-				if (activeEntry.timer !== null) {
-					clearInterval(activeEntry.timer);
-					activeEntry.timer = null;
+				stopTimer();
+				if (activeEntry.unsubEvents) {
+					activeEntry.unsubEvents();
+					activeEntry.unsubEvents = null;
+				}
+				if (activeEntry.onVisibilityChange && typeof document !== "undefined") {
+					document.removeEventListener("visibilitychange", activeEntry.onVisibilityChange);
+					activeEntry.onVisibilityChange = null;
 				}
 				activeMap.delete(sessionId);
 			}
@@ -194,6 +318,7 @@ function subscribeSharedReadings(
 
 /** 空读数占位（第一枚胶囊负责，精致微胶囊占位保持 24px 恒定高度，消除原始 `—` 字符与跳动）。 */
 export function StatsEmpty(): ReactNode {
+	markEmptyRendered();
 	return React.createElement(
 		"span",
 		{ className: "mpstats-empty", "data-composer-stat": "idle", "aria-hidden": true },
@@ -207,39 +332,51 @@ export function useStatsMode(): StatsMode {
 }
 
 /** `session.contextUsage` 读数。同一 `(rpc, sessionId)` 下的两枚胶囊共享一次
- *  轮询并在同一帧同步更新，彻底消除 activity/usage 异步竞态造成的闪烁与塌陷。 */
+ *  轮询并在同一帧同步更新；空闲会话读数未变化时跳过状态写入并暂停轮询，
+ *  收到会话事件或切换会话后再唤醒，彻底消除周期性闪烁与重渲染。 */
 export function useStatsReadings(
 	rpc: SlotProps["rpc"],
 	sessionId: string | null | undefined,
 ): { usage: UsageView | null; windowStats: WindowStatsView | null } {
+	const currentSessionId = normalizeSessionId(sessionId);
 	const [readings, setReadings] = React.useState<{
 		sessionId: string | null;
 		usage: UsageView | null;
 		windowStats: WindowStatsView | null;
 	}>({ sessionId: null, usage: null, windowStats: null });
-	const currentSessionId = sessionId ?? null;
 	React.useEffect(() => {
 		setReadings(current =>
 			current.sessionId === currentSessionId
 				? current
 				: { sessionId: currentSessionId, usage: null, windowStats: null },
 		);
-		if (!rpc || !sessionId) return;
+		if (!rpc || !currentSessionId) return;
 		let alive = true;
-		const sub = subscribeSharedReadings(rpc, sessionId, () => {
+		const applySnapshot = (next: SharedReadingState): void => {
+			setReadings(current => {
+				if (
+					current.sessionId === currentSessionId &&
+					sameUsage(current.usage, next.usage) &&
+					sameWindowStats(current.windowStats, next.windowStats)
+				) {
+					return current;
+				}
+				return { sessionId: currentSessionId, usage: next.usage, windowStats: next.windowStats };
+			});
+		};
+		const sub = subscribeSharedReadings(rpc, currentSessionId, () => {
 			if (!alive) return;
-			const next = sub.getSnapshot();
-			setReadings({ sessionId, usage: next.usage, windowStats: next.windowStats });
+			applySnapshot(sub.getSnapshot());
 		});
 		const initial = sub.getSnapshot();
 		if (initial !== EMPTY_READINGS) {
-			setReadings({ sessionId, usage: initial.usage, windowStats: initial.windowStats });
+			applySnapshot(initial);
 		}
 		return () => {
 			alive = false;
 			sub.unsubscribe();
 		};
-	}, [rpc, currentSessionId, sessionId]);
+	}, [rpc, currentSessionId]);
 	return currentSessionId === readings.sessionId
 		? { usage: readings.usage, windowStats: readings.windowStats }
 		: { usage: null, windowStats: null };
@@ -476,14 +613,38 @@ interface PillShellProps {
 	dialog?: ReactNode;
 }
 
+/** One-shot morph class: applies `mpstats-pill--morph-in` strictly once when
+ *  transitioning from empty -> populated, then clears it so subsequent poll ticks
+ *  or re-renders never replay `mpstats-pill-morph`. */
+function useOneShotPillMorph(stat: StatId): { morphing: boolean; clearMorph: () => void } {
+	const [morphing, setMorphing] = React.useState<boolean>(() => consumePendingMorph(stat));
+	React.useEffect(() => {
+		if (!morphing) return;
+		const timer = setTimeout(() => setMorphing(false), 280);
+		return () => clearTimeout(timer);
+	}, [morphing]);
+	const clearMorph = (): void => {
+		if (morphing) setMorphing(false);
+	};
+	return { morphing, clearMorph };
+}
+
 /** 一枚胶囊：可点击时是 button + 弹窗，否则只是静态读数。 */
 function PillShell(props: PillShellProps): ReactNode {
 	const { stat, icon, label, ariaLabel, open, onToggle, clickable, anchorRef, dialog } = props;
+	const { morphing, clearMorph } = useOneShotPillMorph(stat);
+	const morphCls = morphing ? " mpstats-pill--morph-in" : "";
 	const inner = [icon, React.createElement("span", { className: "mpstats-pill-label", key: "l" }, label)];
 	if (!clickable) {
 		return React.createElement(
 			"span",
-			{ className: "mpstats-pill", "data-composer-stat": stat, key: stat },
+			{
+				className: `mpstats-pill${morphCls}`,
+				"data-composer-stat": stat,
+				"data-pill-morph": morphing ? "enter" : undefined,
+				onAnimationEnd: clearMorph,
+				key: stat,
+			},
 			...inner,
 		);
 	}
@@ -494,10 +655,12 @@ function PillShell(props: PillShellProps): ReactNode {
 			"button",
 			{
 				type: "button",
-				className: open ? "mpstats-pill mpstats-pill--open" : "mpstats-pill",
+				className: `${open ? "mpstats-pill mpstats-pill--open" : "mpstats-pill"}${morphCls}`,
+				"data-pill-morph": morphing ? "enter" : undefined,
 				"aria-haspopup": "dialog",
 				"aria-expanded": open,
 				"aria-label": ariaLabel,
+				onAnimationEnd: clearMorph,
 				onClick: onToggle,
 			},
 			...inner,

@@ -777,21 +777,29 @@
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
 	margin-bottom: 14px;
 	padding: 14px 16px;
-	border-radius: var(--radius-xl, 14px);
-	background: color-mix(in oklab, var(--bg-raised) 62%, transparent);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface-raised) 82%, transparent);
 	border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
-	transition: border-color 180ms var(--ease-out), background 180ms var(--ease-out);
+	box-shadow: 0 2px 10px oklch(0 0 0 / 8%);
+	transition: border-color 180ms var(--ease-out), background 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
 }
 
 .gui-orchestrator-card--on {
 	background: linear-gradient(
 		135deg,
-		color-mix(in oklab, var(--accent) 8%, var(--bg-raised) 68%),
-		color-mix(in oklab, var(--bg-raised) 62%, transparent)
+		color-mix(in oklab, var(--accent) 10%, var(--color-surface-raised) 86%),
+		color-mix(in oklab, var(--color-surface-raised) 82%, transparent)
 	);
-	border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+	border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in srgb, var(--accent) 26%, transparent),
+		0 4px 16px color-mix(in oklab, var(--accent) 10%, oklch(0 0 0 / 10%));
 }
 
 .gui-orchestrator-head {
@@ -799,10 +807,12 @@
 	align-items: flex-start;
 	justify-content: space-between;
 	gap: 14px;
+	min-width: 0;
 }
 
 .gui-orchestrator-head-text {
 	min-width: 0;
+	flex: 1 1 auto;
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
@@ -815,6 +825,7 @@
 	gap: 7px;
 	font-size: 13.5px;
 	font-weight: 600;
+	letter-spacing: -0.01em;
 	color: var(--color-text);
 }
 
@@ -831,7 +842,7 @@
 
 .gui-orchestrator-card--on .gui-orchestrator-badge {
 	color: var(--accent);
-	background: color-mix(in srgb, var(--accent) 14%, transparent);
+	background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .gui-orchestrator-desc {
@@ -849,18 +860,29 @@
 .gui-orchestrator-rows {
 	display: flex;
 	flex-direction: column;
-	border-radius: var(--radius-lg, 10px);
-	background: color-mix(in oklab, var(--bg-inset) 54%, transparent);
-	border: 1px solid color-mix(in srgb, var(--fg) 7%, transparent);
+	min-width: 0;
+	max-width: 100%;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--bg-inset) 52%, transparent);
+	border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
 	overflow: visible;
 }
 
 .gui-orchestrator-row {
-	display: flex;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(168px, 232px);
 	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
+	gap: 14px;
+	min-width: 0;
+	max-width: 100%;
 	padding: 12px 14px;
+}
+
+@container (max-width: 580px) {
+	.gui-orchestrator-row {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 8px;
+	}
 }
 
 .gui-orchestrator-row + .gui-orchestrator-row {
@@ -869,7 +891,6 @@
 
 .gui-orchestrator-row-copy {
 	min-width: 0;
-	flex: 1 1 auto;
 	display: flex;
 	flex-direction: column;
 	gap: 3px;
@@ -878,6 +899,7 @@
 .gui-orchestrator-row-title {
 	display: inline-flex;
 	align-items: center;
+	flex-wrap: wrap;
 	gap: 6px;
 	font-size: 12.5px;
 	font-weight: 600;
@@ -903,9 +925,44 @@
 }
 
 .gui-orchestrator-row-picker {
-	flex: 0 0 210px;
-	max-width: 240px;
-	min-width: 170px;
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.gui-orchestrator-row-picker .gui-model {
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.gui-orchestrator-row-picker .gui-model-btn {
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	height: var(--control-height-field);
+	justify-content: flex-start;
+	padding: 0 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-sm);
+	box-sizing: border-box;
+}
+
+.gui-orchestrator-row-picker .gui-model-btn:hover {
+	border-color: var(--border-strong);
+	background: color-mix(in oklab, var(--color-surface-raised), var(--color-text) 4%);
+}
+
+.gui-orchestrator-row-picker .gui-model-btn .truncate {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: left;
 }
 
 /* The level on a closed trigger: a quiet suffix after the model name. It is a
@@ -18375,4 +18432,623 @@ body.gui-window-resizing .gui-browser-control-line {
 html[data-interface-layout="knowledge"] :is([data-panel-tab="terminal"], [data-panel-tab="git"], .gui-welcome-stats__eng-only) {
 	opacity: 0.6;
 }
+
+/* ── Wave-14 Settings Polish: SFX grouped list, Git/Usage skeletons, Avatar picker, Real CUA preview & Models elevation ── */
+
+.gui-sfx-group .gui-sfx-event-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	padding: 10px 14px;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	transition: background-color 140ms ease;
+}
+
+.gui-sfx-group .gui-sfx-event-row + .gui-sfx-event-row {
+	border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+}
+
+.gui-sfx-group .gui-sfx-event-row:hover {
+	background: color-mix(in oklab, var(--color-text) 3.5%, transparent);
+}
+
+.gui-sfx-group .gui-sfx-controls {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-shrink: 0;
+}
+
+.gui-sfx-group .gui-sfx-select {
+	width: 136px;
+	min-width: 136px;
+}
+
+.gui-sfx-group .gui-sfx-play-btn {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	flex-shrink: 0;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 32%, transparent);
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+	cursor: pointer;
+	transition: transform 140ms ease, background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.gui-sfx-group .gui-sfx-play-btn:hover:not(:disabled) {
+	transform: scale(1.06);
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+	border-color: transparent;
+}
+
+.gui-sfx-group .gui-sfx-play-btn:active:not(:disabled) {
+	transform: scale(0.95);
+}
+
+.gui-sfx-group .gui-sfx-play-btn:disabled {
+	opacity: 0.35;
+	cursor: default;
+	transform: none;
+}
+
+.gui-sfx-group .gui-sfx-play-btn--playing {
+	background: var(--color-accent);
+	color: var(--color-accent-fg);
+	border-color: transparent;
+}
+
+.gui-sfx-group .gui-sfx-play-btn--playing::after {
+	content: "";
+	position: absolute;
+	inset: -3px;
+	border-radius: 999px;
+	border: 2px solid color-mix(in oklab, var(--color-accent) 65%, transparent);
+	animation: gui-sfx-ring 650ms ease-out forwards;
+	pointer-events: none;
+}
+
+@keyframes gui-sfx-ring {
+	0% {
+		transform: scale(0.88);
+		opacity: 0.9;
+	}
+	100% {
+		transform: scale(1.42);
+		opacity: 0;
+	}
+}
+
+/* Git & Usage subtle inline loading skeletons */
+.gui-git-auth-skeleton,
+.gui-usage-skeleton {
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-raised);
+}
+
+.gui-git-auth-skeleton {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 14px;
+}
+
+.gui-git-skel-avatar {
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+	flex-shrink: 0;
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	animation: gui-skel-pulse 1.5s ease-in-out infinite;
+}
+
+.gui-git-skel-body {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gui-git-skel-line {
+	display: block;
+	height: 10px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	animation: gui-skel-pulse 1.5s ease-in-out infinite;
+}
+
+.gui-git-skel-line--title {
+	width: 42%;
+	max-width: 160px;
+}
+
+.gui-git-skel-line--sub {
+	width: 64%;
+	max-width: 240px;
+	height: 8px;
+	opacity: 0.72;
+}
+
+.gui-git-skel-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+	font-size: 11.5px;
+	color: var(--color-text-faint);
+}
+
+.gui-usage-skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 16px;
+}
+
+.gui-usage-skel-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+}
+
+.gui-usage-skel-pill {
+	width: 96px;
+	height: 12px;
+}
+
+.gui-usage-skel-cost {
+	width: 58px;
+	height: 12px;
+}
+
+.gui-usage-skel-total {
+	width: 148px;
+	height: 28px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	animation: gui-skel-pulse 1.5s ease-in-out infinite;
+}
+
+.gui-usage-skel-kpis {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 10px;
+}
+
+.gui-usage-skel-tile {
+	height: 38px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	animation: gui-skel-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes gui-skel-pulse {
+	0%,
+	100% {
+		opacity: 0.48;
+	}
+	50% {
+		opacity: 0.92;
+	}
+}
+
+/* Git -> User Avatar source controls + custom 128×128 upload panel */
+.gui-avatar-source-row {
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.gui-avatar-source-controls {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.gui-avatar-preview-chip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	border-radius: 50%;
+	overflow: hidden;
+	flex-shrink: 0;
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text-muted);
+}
+
+.gui-avatar-preview-img,
+.gui-avatar-upload-thumb {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.gui-avatar-upload-panel {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 12px 14px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+	background: color-mix(in oklab, var(--bg-inset) 36%, transparent);
+}
+
+.gui-avatar-upload-preview {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	flex: 1 1 220px;
+}
+
+.gui-avatar-upload-thumb,
+.gui-avatar-upload-placeholder {
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+	flex-shrink: 0;
+	border: 1px solid var(--border-strong);
+}
+
+.gui-avatar-upload-placeholder {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text-faint);
+}
+
+.gui-avatar-upload-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.gui-avatar-github-hint {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 14px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+/* Real CUA Desktop Operation Preview (mirrors electron/glow.html + computer-indicator.cjs) */
+.gui-computer-glow-preview.gui-cua-preview {
+	height: 220px;
+	background:
+		radial-gradient(circle at 75% 28%, color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 14%, transparent), transparent 56%),
+		linear-gradient(180deg, color-mix(in oklab, var(--color-surface-sunken) 90%, transparent), color-mix(in oklab, var(--color-bg) 96%, transparent));
+}
+
+.gui-cua-capsule {
+	position: absolute;
+	top: 24px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 4;
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	max-width: calc(100% - 28px);
+	height: 32px;
+	padding: 0 8px 0 11px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-surface) 88%, #141519);
+	border: 1px solid color-mix(in oklab, var(--color-text) 18%, transparent);
+	box-shadow: inset 0 1px 0 color-mix(in oklab, #fff 14%, transparent), 0 6px 20px oklch(0 0 0 / 28%);
+	font-size: 11.5px;
+	color: var(--color-text);
+	white-space: nowrap;
+}
+
+.gui-cua-capsule-hang {
+	position: absolute;
+	top: -15px;
+	left: 50%;
+	transform: translateX(-50%);
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 11px;
+	font-weight: 700;
+	color: #fff;
+	background: linear-gradient(135deg, var(--cgp-accent, var(--color-accent)), color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 60%, #4c8dff));
+	border: 2px solid var(--color-surface);
+	box-shadow: 0 3px 10px oklch(0 0 0 / 26%);
+}
+
+.gui-cua-brand-mark {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: radial-gradient(circle at 35% 35%, #fff 0%, color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 40%, #fff) 65%, transparent 100%);
+}
+
+.gui-cua-capsule-live {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	flex-shrink: 0;
+	background: var(--cgp-accent, var(--color-accent));
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 24%, transparent);
+}
+
+.gui-cua-capsule-status {
+	font-weight: 600;
+	flex-shrink: 0;
+}
+
+.gui-cua-capsule-sep {
+	width: 1px;
+	height: 12px;
+	flex-shrink: 0;
+	background: currentColor;
+	opacity: 0.2;
+}
+
+.gui-cua-capsule-task {
+	min-width: 0;
+	max-width: 150px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--color-text-muted);
+	font-weight: 500;
+}
+
+.gui-cua-capsule-level,
+.gui-cua-capsule-demo {
+	flex-shrink: 0;
+	padding: 1px 6px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 600;
+	border: 1px dashed color-mix(in oklab, var(--color-text) 32%, transparent);
+	color: var(--color-text-muted);
+}
+
+.gui-cua-capsule-dur {
+	flex-shrink: 0;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-faint);
+}
+
+.gui-cua-capsule-stop {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	flex-shrink: 0;
+	background: color-mix(in oklab, var(--color-text) 12%, transparent);
+}
+
+.gui-cua-capsule-stop-sq {
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-xs);
+	background: var(--color-text);
+}
+
+.gui-cua-target-window {
+	position: absolute;
+	left: 50%;
+	top: 84px;
+	transform: translateX(-52%);
+	width: min(296px, calc(100% - 64px));
+	height: 112px;
+	border-radius: var(--radius-lg);
+	border: 3px solid color-mix(in oklab, var(--cgp-accent, rgb(42 102 217)) 92%, transparent);
+	background: color-mix(in oklab, var(--color-surface) 92%, var(--color-surface-raised));
+	box-shadow:
+		0 0 0 3px color-mix(in oklab, var(--cgp-accent, rgb(64 130 237)) 22%, transparent),
+		0 10px 26px color-mix(in oklab, var(--cgp-accent, rgb(64 130 237)) 30%, transparent);
+	overflow: visible;
+}
+
+.gui-cua-target-label {
+	position: absolute;
+	top: -13px;
+	left: 12px;
+	padding: 2px 9px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 600;
+	color: #fff;
+	background: color-mix(in oklab, var(--cgp-accent, rgb(42 102 217)) 82%, #12141a);
+	border: 1px solid color-mix(in oklab, var(--cgp-accent, rgb(107 169 250)) 65%, transparent);
+	box-shadow: 0 3px 10px oklch(0 0 0 / 26%);
+	white-space: nowrap;
+}
+
+.gui-cua-target-bar {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	padding: 9px 10px 6px;
+	border-bottom: 1px solid var(--border);
+}
+
+.gui-cua-target-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: color-mix(in oklab, var(--color-text) 20%, transparent);
+}
+
+.gui-cua-target-title {
+	margin-left: 4px;
+	font-size: 10.5px;
+	font-weight: 600;
+	color: var(--color-text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-cua-target-body {
+	display: flex;
+	gap: 10px;
+	padding: 10px;
+	height: 72px;
+	box-sizing: border-box;
+}
+
+.gui-cua-target-nav {
+	width: 56px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 6px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+
+.gui-cua-target-bar-line {
+	height: 6px;
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--color-text) 14%, transparent);
+}
+
+.gui-cua-target-bar-line--active {
+	background: color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 55%, transparent);
+}
+
+.gui-cua-target-canvas {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.gui-cua-target-card {
+	height: 26px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+}
+
+.gui-cua-target-cta {
+	align-self: flex-end;
+	width: 68px;
+	height: 18px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 28%, transparent);
+	border: 1px solid color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 55%, transparent);
+}
+
+.gui-cua-cursor {
+	position: absolute;
+	left: calc(50% + 92px);
+	top: 158px;
+	z-index: 5;
+	pointer-events: none;
+}
+
+.gui-cua-cursor-arrow {
+	display: block;
+	width: 16px;
+	height: 20px;
+	background: var(--cgp-accent, var(--color-accent));
+	clip-path: polygon(0 0, 0 100%, 26% 76%, 44% 68%, 100% 62%);
+	filter: drop-shadow(0 1px 2px oklch(0 0 0 / 42%)) drop-shadow(0 0 8px color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 55%, transparent));
+}
+
+.gui-cua-cursor-ring {
+	position: absolute;
+	left: -8px;
+	top: -8px;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	border: 2px solid color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 85%, transparent);
+	animation: gui-sfx-ring 1.6s ease-out infinite;
+}
+
+.gui-cua-cursor-tag {
+	position: absolute;
+	left: 16px;
+	top: 14px;
+	padding: 2px 7px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-weight: 600;
+	color: #fff;
+	background: color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 78%, #141519);
+	border: 1px solid color-mix(in oklab, var(--cgp-accent, var(--color-accent)) 60%, transparent);
+	white-space: nowrap;
+}
+
+/* Models & Providers visual elevation (scoped to beat gui-chat.css cascade without !important) */
+.gui-models-hero .gui-models-hero-pill {
+	max-width: 240px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-model-rail-body .gui-role-card {
+	border-radius: var(--radius-xl);
+	box-shadow: inset 0 0 0 1px var(--border), 0 2px 8px oklch(0 0 0 / 6%);
+	transition: box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.gui-model-rail-body .gui-role-card:hover {
+	box-shadow: inset 0 0 0 1px var(--border-strong), 0 6px 18px oklch(0 0 0 / 10%);
+}
+
+.gui-model-pane .gui-provider-card {
+	padding: 13px 14px;
+	box-shadow: inset 0 0 0 1px var(--border), 0 2px 8px oklch(0 0 0 / 7%);
+	transition: transform 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.gui-model-pane .gui-provider-card:hover {
+	transform: translateY(-1px);
+	box-shadow: inset 0 0 0 1px var(--border-strong), 0 8px 20px oklch(0 0 0 / 12%);
+}
+
+.gui-motion-off .gui-sfx-play-btn--playing::after,
+.gui-motion-off .gui-git-skel-avatar,
+.gui-motion-off .gui-git-skel-line,
+.gui-motion-off .gui-usage-skel-total,
+.gui-motion-off .gui-usage-skel-tile,
+.gui-motion-off .gui-cua-cursor-ring {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-sfx-play-btn--playing::after,
+	.gui-git-skel-avatar,
+	.gui-git-skel-line,
+	.gui-usage-skel-total,
+	.gui-usage-skel-tile,
+	.gui-cua-cursor-ring {
+		animation: none;
+	}
+}
+
 

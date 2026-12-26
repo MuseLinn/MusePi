@@ -218,11 +218,11 @@
     },
     {
       "name": "settings_appearance",
-      "value": "Appearance"
+      "value": "Appearance & Language"
     },
     {
       "name": "settings_appearance_sub",
-      "value": "Theme, accent, text size & material"
+      "value": "Theme, accent, text size, material & language"
     },
     {
       "name": "settings_language",
@@ -254,11 +254,11 @@
     },
     {
       "name": "settings_computers",
-      "value": "Computers"
+      "value": "Computers & Security"
     },
     {
       "name": "settings_computers_sub",
-      "value": "Sessions and saved computers"
+      "value": "Saved computers, multi-instance & biometrics"
     },
     {
       "name": "settings_connect_other",
@@ -1467,6 +1467,102 @@
     {
       "name": "widget_running_turn",
       "value": "Agent running"
+    },
+    {
+      "name": "settings_cat_experience",
+      "value": "App & Experience"
+    },
+    {
+      "name": "settings_cat_workspace",
+      "value": "Workbench & Connection"
+    },
+    {
+      "name": "settings_cat_system",
+      "value": "System & Support"
+    },
+    {
+      "name": "settings_search_placeholder",
+      "value": "Search settings or ask AI to configure…"
+    },
+    {
+      "name": "settings_search_title",
+      "value": "Search Settings"
+    },
+    {
+      "name": "settings_search_suggestions",
+      "value": "Quick Suggestions"
+    },
+    {
+      "name": "settings_search_matches",
+      "value": "Matching Settings"
+    },
+    {
+      "name": "settings_search_button_a11y",
+      "value": "Search settings"
+    },
+    {
+      "name": "settings_search_empty",
+      "value": "No matching settings — try asking AI Assistant below"
+    },
+    {
+      "name": "settings_ai_title",
+      "value": "AI Settings Assistant"
+    },
+    {
+      "name": "settings_ai_subtitle",
+      "value": "Apply local settings instantly or forward complex requests to MusePi"
+    },
+    {
+      "name": "settings_ai_apply_now",
+      "value": "Apply now"
+    },
+    {
+      "name": "settings_ai_ask_agent",
+      "value": "Ask MusePi Agent"
+    },
+    {
+      "name": "settings_ai_applied_toast",
+      "value": "Applied: %s"
+    },
+    {
+      "name": "settings_ai_forwarded_toast",
+      "value": "Sent to MusePi Agent via %s"
+    },
+    {
+      "name": "settings_ai_offline_toast",
+      "value": "Not connected to desktop yet — local quick commands still work"
+    },
+    {
+      "name": "settings_ai_model_title",
+      "value": "Settings Search Model"
+    },
+    {
+      "name": "settings_ai_model_sub",
+      "value": "Model used to parse natural-language settings queries"
+    },
+    {
+      "name": "settings_ai_model_custom_hint",
+      "value": "Custom provider/id (e.g. openai/gpt-4o-mini)"
+    },
+    {
+      "name": "settings_ai_model_save",
+      "value": "Use model"
+    },
+    {
+      "name": "settings_ai_model_saved",
+      "value": "Search helper model updated"
+    },
+    {
+      "name": "voice_input_busy_toast",
+      "value": "System speech engine is resetting — please retry"
+    },
+    {
+      "name": "voice_input_runtime_error",
+      "value": "Dictation hit a transient error and reset automatically"
+    },
+    {
+      "name": "voice_input_system_badge",
+      "value": "System CoreSpeechKit"
     }
   ]
 }

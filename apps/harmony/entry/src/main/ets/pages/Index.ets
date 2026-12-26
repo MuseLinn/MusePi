@@ -16,6 +16,7 @@ import {
 import { HdsSceneController, HdsSceneType, HdsVisualComponent } from '@kit.UIDesignKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { abilityAccessCtrl, bundleManager, common, ConfigurationConstant, Permissions, wantAgent, WantAgent } from '@kit.AbilityKit';
+import { accessibility } from '@kit.AccessibilityKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { KeyCode } from '@kit.InputKit';
@@ -649,6 +650,10 @@ struct Index {
 	/** First-launch 3-slide native onboarding overlay + geometryTransition hero id. */
 	@Local onboardingOpen: boolean = false;
 	@Local onboardingHeroGeoId: string = 'muse_onboarding_hero';
+	/** Smooth cross-fade veil for Dark↔Light & accent color switches. */
+	@Local themeVeilOpacity: number = 0;
+	@Local themeVeilColor: ResourceColor = '#FF0E0F12';
+	private themeVeilGen: number = 0;
 	/** Shared-element geometryTransition id bridging Connect tiles to Pair/Link sheet. */
 	@Local connectSheetGeoId: string = '';
 	/**
@@ -982,7 +987,7 @@ struct Index {
 		if (PrefsStore.get('theme', 'system') === 'system') {
 			const nextDark = mode === 'dark';
 			if (this.window.themeDark !== nextDark) {
-				this.window.themeDark = nextDark;
+				this.animateThemeDarkFlip(nextDark);
 			}
 			this.applySystemBarStyle(nextDark);
 		}
@@ -991,6 +996,52 @@ struct Index {
 		}
 		this.controller.runJavaScript(`window.__harmonyColorMode && window.__harmonyColorMode("${mode}")`)
 			.catch(() => {});
+	}
+
+	/** Respect HarmonyOS system reduced-motion accessibility setting (API 23+). */
+	private isReducedMotionEnabled(): boolean {
+		try {
+			if (deviceInfo.sdkApiVersion >= 23) {
+				return accessibility.isAnimationReduceEnabledSync();
+			}
+		} catch (_e) {
+			// Default to normal motion on older HarmonyOS APIs.
+		}
+		return false;
+	}
+
+	/** Smoothly animate Dark↔Light surface flips with a brief non-blocking cross-fade veil. */
+	private animateThemeDarkFlip(nextDark: boolean): void {
+		if (this.window.themeDark === nextDark) {
+			return;
+		}
+		if (this.isReducedMotionEnabled()) {
+			this.themeVeilOpacity = 0;
+			this.window.themeDark = nextDark;
+			return;
+		}
+		const gen = ++this.themeVeilGen;
+		this.themeVeilColor = nextDark ? '#FF0E0F12' : '#FFF6F4F1';
+		this.themeVeilOpacity = 0.22;
+		try {
+			this.getUIContext().animateTo({ duration: 280, curve: Curve.EaseInOut }, (): void => {
+				this.window.themeDark = nextDark;
+			});
+		} catch (_e) {
+			this.window.themeDark = nextDark;
+		}
+		setTimeout((): void => {
+			if (gen !== this.themeVeilGen) {
+				return;
+			}
+			try {
+				this.getUIContext().animateTo({ duration: 280, curve: Curve.EaseInOut }, (): void => {
+					this.themeVeilOpacity = 0;
+				});
+			} catch (_e) {
+				this.themeVeilOpacity = 0;
+			}
+		}, 16);
 	}
 
 	/**
@@ -1250,7 +1301,7 @@ struct Index {
 
 	/** Page flipped its theme: keep the window background and bar icons in sync. */
 	private setThemeColor(dark: boolean): void {
-		this.window.themeDark = dark;
+		this.animateThemeDarkFlip(dark);
 		this.applySystemBarStyle(dark);
 		this.applyAppColorModeForPref(PrefsStore.get('theme', 'system'), dark);
 		this.publishCard();
@@ -2042,9 +2093,10 @@ struct Index {
 	 */
 	private applyPref(key: string, value: string): void {
 		if (key === 'theme') {
-			this.window.themeDark = value === 'dark' || (value === 'system' && this.window.systemColorMode === 'dark');
-			this.applyAppColorModeForPref(value, this.window.themeDark);
-			this.applySystemBarStyle(this.window.themeDark);
+			const nextDark = value === 'dark' || (value === 'system' && this.window.systemColorMode === 'dark');
+			this.animateThemeDarkFlip(nextDark);
+			this.applyAppColorModeForPref(value, nextDark);
+			this.applySystemBarStyle(nextDark);
 		}
 		if (key === 'tabBarMaterial') {
 			const style = Number(value);
@@ -2093,8 +2145,40 @@ struct Index {
 	 * path — one code path, one veil, one store write.
 	 */
 	private applyCustomAccent(hex: string): void {
+		this.setAccentColor(hex);
 		const js = `window.__musepiCustomAccent && window.__musepiCustomAccent(${JSON.stringify(hex)})`;
 		this.runPageJs(js, 'custom accent');
+	}
+
+	/** Forward a natural-language settings request to the connected MusePi Agent using the chosen helper model. */
+	private askSettingsAgent(prompt: string, model: string): void {
+		const trimmed = prompt.trim();
+		if (trimmed === '') {
+			return;
+		}
+		const safeModel = model.trim() !== '' ? model.trim() : 'auto';
+		if (this.webReady && this.cLive) {
+			const js = `window.__musepiSettingsAgent ? window.__musepiSettingsAgent(${JSON.stringify(trimmed)}, ${JSON.stringify(safeModel)}) : (window.__musepiComposer && window.__musepiComposer(${JSON.stringify(JSON.stringify({ type: 'send', text: trimmed }))}))`;
+			this.runPageJs(js, 'settings agent');
+			try {
+				const res = this.getUIContext().getHostContext()?.resourceManager;
+				const msg = res
+					? res.getStringSync($r('app.string.settings_ai_forwarded_toast').id, safeModel)
+					: `Sent to MusePi Agent (${safeModel})`;
+				this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2200 });
+			} catch (_e) {
+				// ignore toast error
+			}
+			return;
+		}
+		try {
+			this.getUIContext().getPromptAction().showToast({
+				message: $r('app.string.settings_ai_offline_toast'),
+				duration: 2400,
+			});
+		} catch (_e) {
+			// ignore toast error
+		}
 	}
 
 	private pushTab(index: number): void {
@@ -3811,7 +3895,17 @@ struct Index {
 		if (!/^#[0-9a-fA-F]{6}$/.test(hex) || hex.toLowerCase() === this.accentHex.toLowerCase()) {
 			return;
 		}
-		this.accentHex = hex;
+		if (this.isReducedMotionEnabled()) {
+			this.accentHex = hex;
+			return;
+		}
+		try {
+			this.getUIContext().animateTo({ duration: 260, curve: Curve.EaseInOut }, (): void => {
+				this.accentHex = hex;
+			});
+		} catch (_e) {
+			this.accentHex = hex;
+		}
 	}
 
 	/** Selected tab / action colour: the page's accent. */
@@ -7264,12 +7358,23 @@ struct Index {
 				})
 					.zIndex(40)
 			}
+
+			if (this.themeVeilOpacity > 0.001) {
+				Row()
+					.width('100%')
+					.height('100%')
+					.backgroundColor(this.themeVeilColor)
+					.opacity(this.themeVeilOpacity)
+					.hitTestBehavior(HitTestMode.None)
+					.zIndex(45)
+			}
 		}
 		.width('100%')
 		.height('100%')
 		.expandSafeArea([SafeAreaType.SYSTEM],
 			[SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
 		.backgroundColor(this.window.themeDark ? '#0B0E14' : '#FAF7FC')
+		.animation({ duration: 260, curve: Curve.EaseInOut })
 		.onHover((isHover: boolean): void => {
 			if (isHover && !this.pointerFine) {
 				this.pointerFine = true;
@@ -7309,13 +7414,14 @@ struct Index {
 				// the back key walks the same stack — so the page reports moves
 				// instead of writing them.
 				onNavigate: (page: string): void => {
-					this.settingsPage = page === 'tabbar' ? 'appearance' : page;
+					this.settingsPage = (page === 'tabbar' || page === 'language') ? 'appearance' : page;
 				},
 				onClose: (): void => {
 					this.settingsOpen = false;
 				},
 				onPref: (key: string, value: string): void => this.applyPref(key, value),
 				onCustomAccent: (hex: string): void => this.applyCustomAccent(hex),
+				onAskSettingsAgent: (prompt: string, model: string): void => this.askSettingsAgent(prompt, model),
 				onOpenSessions: (): void => this.openSessionsFromChrome(),
 				onGoConnect: (): void => {
 					this.settingsOpen = false;

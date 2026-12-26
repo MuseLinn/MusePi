@@ -46,27 +46,35 @@ function clickDot(index: number): void {
 	});
 }
 
-describe("OnboardingOverlay desktop walkthrough", () => {
-	test("step 0 renders interactive multi-engine workbench stage alongside language & theme setup", () => {
+describe("OnboardingOverlay desktop walkthrough (Wave-14 real components)", () => {
+	test("step 0 renders focused engine-switcher Segmented + complete message bubble slice alongside language & theme setup", () => {
 		renderOverlay();
 
-		const pills = [...host.querySelectorAll<HTMLButtonElement>(".gui-obo-engine-pill")];
-		expect(pills.map(p => p.textContent)).toEqual(["MusePi Native", "Claude Code", "Codex CLI", "Gemini CLI"]);
-		expect(pills[0]?.getAttribute("aria-pressed")).toBe("true");
+		// No legacy cramped miniature app window.
+		expect(host.querySelector(".gui-obo-morph-window") === null).toBe(true);
+		expect(host.querySelector('[data-slice="appearance-engines"]') === null).toBe(false);
+
+		const engineRadios = [...host.querySelectorAll<HTMLButtonElement>('.gui-obo-engine-seg [role="radio"]')];
+		expect(engineRadios.map(el => el.textContent?.trim())).toEqual([
+			"MusePi Native",
+			"Claude Code",
+			"Codex CLI",
+			"Gemini CLI",
+		]);
+		expect(engineRadios[0]?.getAttribute("aria-checked")).toBe("true");
 		expect(host.querySelector(".gui-obo-window-posture")?.textContent).toContain("Approval-first");
 		expect(host.querySelector(".gui-obo-tool-name")?.textContent).toBe("edit · auth-session.ts");
 
-		// Switch through ACP third-party runtimes and verify live card & posture updates.
-		act(() => pills[1]?.click());
-		expect(pills[1]?.getAttribute("aria-pressed")).toBe("true");
-		expect(pills[0]?.getAttribute("aria-pressed")).toBe("false");
+		// Switch through ACP third-party runtimes and verify live slice updates.
+		act(() => engineRadios[1]?.click());
+		expect(engineRadios[1]?.getAttribute("aria-checked")).toBe("true");
 		expect(host.querySelector(".gui-obo-window-posture")?.textContent).toContain("ACP Bridge");
 		expect(host.querySelector(".gui-obo-tool-name")?.textContent).toBe("patch · agent-router.ts");
 
-		act(() => pills[2]?.click());
+		act(() => engineRadios[2]?.click());
 		expect(host.querySelector(".gui-obo-tool-name")?.textContent).toBe("bash · bun test --ci");
 
-		act(() => pills[3]?.click());
+		act(() => engineRadios[3]?.click());
 		expect(host.querySelector(".gui-obo-tool-name")?.textContent).toBe("inspect · schema.sql");
 
 		// Language & appearance controls remain intact.
@@ -74,10 +82,11 @@ describe("OnboardingOverlay desktop walkthrough", () => {
 		expect(host.textContent).toContain("Interface theme");
 	});
 
-	test("tracks directional step transitions via buttons, dots, and keyboard", () => {
+	test("tracks directional step transitions via Button, dots, and keyboard", () => {
 		renderOverlay();
 
 		expect(host.querySelector(".gui-onboarding-backdrop")?.getAttribute("data-step")).toBe("0");
+		expect(host.querySelector(".gui-onboarding-next.gui-pbtn") === null).toBe(false);
 
 		act(() => {
 			host.querySelector<HTMLButtonElement>(".gui-onboarding-next")?.click();
@@ -86,6 +95,8 @@ describe("OnboardingOverlay desktop walkthrough", () => {
 			String(ONBOARDING_PROVIDER_STEP),
 		);
 		expect(host.querySelector(".gui-obo-step-motion")?.getAttribute("data-step-dir")).toBe("fwd");
+		expect(host.querySelector('[data-slice="providers-vault"]') === null).toBe(false);
+		expect(host.querySelector(".gui-obo-vault-slice") === null).toBe(false);
 		expect(host.querySelector(".gui-obo-acp-note")?.textContent).toContain("Claude Code");
 
 		clickDot(3);
@@ -100,55 +111,58 @@ describe("OnboardingOverlay desktop walkthrough", () => {
 		expect(host.querySelector(".gui-obo-step-motion")?.getAttribute("data-step-dir")).toBe("back");
 	});
 
-	test("step 2 showcases split workbench, right dock, @ mentions, and Swarm topology", () => {
+	test("step 2 renders focused split header + Swarm status card slice with real Switch & Segmented controls", () => {
 		renderOverlay();
 		clickDot(2);
 
-		expect(host.querySelector(".gui-obo-session-tabs") === null).toBe(false);
+		expect(host.querySelector('[data-slice="workbench-swarm"]') === null).toBe(false);
+		expect(host.querySelector(".gui-obo-session-tabs--live") === null).toBe(false);
 		expect(host.querySelector(".gui-obo-mention-chip")?.textContent).toContain("auth.ts");
 		expect(host.querySelector(".gui-obo-dock-tabs")?.textContent).toContain("Diff");
 		expect(host.querySelector(".gui-obo-dock-tabs")?.textContent).toContain("Files");
 		expect(host.querySelector(".gui-obo-dock-tabs")?.textContent).toContain("Term");
 		expect(host.querySelector(".gui-obo-swarm-rail")?.textContent).toContain("Coordinator");
 		expect(host.querySelector(".gui-obo-swarm-rail")?.textContent).toContain("Verifier");
-		expect(host.querySelector(".gui-obo-cap-card")?.textContent).toContain("4-way drag-to-split");
-		expect(host.querySelector(".gui-obo-cap-card")?.textContent).toContain("Swarm multi-agent");
+		expect(host.querySelectorAll(".gui-spotlight").length).toBeGreaterThanOrEqual(4);
 	});
 
-	test("step 3 showcases Voice Orb, full-duplex voice modes, cross-device trio, and keyboard shortcuts", async () => {
+	test("step 3 mounts the REAL VoiceOrb in both setup hero and focused waveform slice with Segmented mode picker", async () => {
 		renderOverlay(3);
 		await act(async () => {
 			await Promise.resolve();
 			await Promise.resolve();
 		});
 
-		// Pure CSS/SVG Voice Orb hero with interactive mode tabs (zero canvas).
 		const voiceHero = host.querySelector(".gui-obo-voice-hero");
 		expect(voiceHero === null).toBe(false);
-		expect(host.querySelector(".gui-obo-voice-hero .gui-obo-orb") === null).toBe(false);
-		expect(host.querySelector(".gui-obo-voice-hero canvas") === null).toBe(true);
+		expect(voiceHero?.classList.contains("gui-spotlight")).toBe(true);
+		// Real VoiceOrb component (`.gui-voice-orb`) replaces legacy fake `.gui-obo-orb`.
+		expect(host.querySelector(".gui-obo-orb") === null).toBe(true);
+		const realOrbs = [...host.querySelectorAll(".gui-voice-orb")];
+		expect(realOrbs.length).toBe(2);
+		expect(realOrbs[0]?.getAttribute("data-phase")).toBe("listening");
+
+		// Real Button tablist drives VoiceOrb phase synchronously across left hero and right slice.
 		const modeTabs = [...host.querySelectorAll<HTMLButtonElement>('.gui-obo-voice-modes [role="tab"]')];
-		expect(modeTabs.map(el => el.textContent)).toEqual(["Full-Duplex", "Voice Orb", "Live Dictation"]);
+		expect(modeTabs.map(el => el.textContent?.trim())).toEqual(["Full-Duplex", "Voice Orb", "Live Dictation"]);
+		expect(modeTabs.every(el => el.classList.contains("gui-pbtn"))).toBe(true);
 		expect(voiceHero?.getAttribute("data-voice-mode")).toBe("full-duplex");
+
 		act(() => modeTabs[1]?.click());
 		expect(voiceHero?.getAttribute("data-voice-mode")).toBe("orb");
+		expect(host.querySelector(".gui-obo-voice-slice .gui-voice-orb")?.getAttribute("data-phase")).toBe("working");
+
 		act(() => modeTabs[2]?.click());
 		expect(voiceHero?.getAttribute("data-voice-mode")).toBe("dictation");
+		expect(host.querySelector(".gui-obo-voice-slice .gui-voice-orb")?.getAttribute("data-phase")).toBe(
+			"transcribing",
+		);
 
-		// Right-pane full-duplex preview + cross-device continuity trio.
-		expect(host.querySelector(".gui-obo-voice-preview--duplex") === null).toBe(false);
-		const syncTrio = host.querySelector(".gui-obo-sync-trio");
-		expect(syncTrio === null).toBe(false);
-		expect(syncTrio?.textContent).toContain("Desktop");
-		expect(syncTrio?.textContent).toContain("Android / HarmonyOS");
-		expect(syncTrio?.textContent).toContain("MatePad Edge · Linux");
-
-		const kbdTexts = [...host.querySelectorAll(".gui-obo-kbd")].map(el => el.textContent);
-		expect(kbdTexts).toEqual(["⌘K / Ctrl+K", "/", "@", "Enter / ⇧Enter"]);
-		expect(host.querySelector(".gui-obo-craft-card")?.textContent).toContain("HarmonyOS");
+		expect(host.querySelector('[data-slice="voice-orb"]') === null).toBe(false);
+		expect(host.querySelectorAll(".gui-obo-voice-slice-wave i").length).toBe(7);
 	});
 
-	test("step 4 renders modern 5-capability launchpad without outdated design-mode clutter and finishes cleanly", () => {
+	test("step 4 renders pointer-spotlight launchpad cards and completes cleanly", () => {
 		renderOverlay(4);
 
 		const chips = [...host.querySelectorAll(".gui-obo-summary-chip")].map(el => el.textContent);
@@ -158,32 +172,26 @@ describe("OnboardingOverlay desktop walkthrough", () => {
 		expect(chips.some(text => text?.includes("Smooth caret"))).toBe(true);
 		expect(chips.some(text => text?.includes("Stats"))).toBe(true);
 
-		// Modern launchpad is visible immediately without expanding an accordion.
 		const launchpad = host.querySelector(".gui-obo-launchpad");
 		expect(launchpad === null).toBe(false);
 		const pillars = [...host.querySelectorAll(".gui-obo-pillar-card")];
 		expect(pillars).toHaveLength(5);
-		expect(launchpad?.textContent).toContain("Full-Duplex Voice Orb");
-		expect(launchpad?.textContent).toContain("Multi-engine workbench");
-		expect(launchpad?.textContent).toContain("Split panes & Swarm Hub");
-		expect(launchpad?.textContent).toContain("Cross-device continuity");
-		expect(launchpad?.textContent).toContain("Theme plugins & Liquid Glass");
+		expect(pillars.every(card => card.classList.contains("gui-spotlight"))).toBe(true);
 
-		// Outdated "Design mode (new)" branch is retired.
+		expect(host.querySelector('[data-slice="ready-launchpad"]') === null).toBe(false);
+		expect(host.querySelectorAll("[data-stage-action].gui-spotlight").length).toBe(4);
 		expect(host.textContent).not.toContain("Design mode (new)");
 
-		// Clean optional shortcuts remain available.
 		const branchLabels = [...host.querySelectorAll(".gui-obo-branch-head")].map(el => el.textContent);
 		expect(branchLabels).toEqual(["Import sessions", "Personalize", "Memory"]);
 
-		// Completing marks DONE_KEY immediately.
 		act(() => {
 			host.querySelector<HTMLButtonElement>(".gui-onboarding-next")?.click();
 		});
 		expect(localStorage.getItem(DONE_KEY)).toBe("1");
 	});
 
-	test("renders localized zh-CN copy across all steps without raw key leaks or canvas/DotMatrixMark", () => {
+	test("renders localized zh-CN copy across all steps without raw key leaks or DotMatrixMark", () => {
 		setLocale("zh-CN");
 		renderOverlay();
 
@@ -191,11 +199,9 @@ describe("OnboardingOverlay desktop walkthrough", () => {
 			clickDot(i);
 			const text = host.textContent ?? "";
 			expect(text).not.toContain("settings.onboarding");
-			expect(host.querySelector(".gui-onboarding-visual canvas") === null).toBe(true);
 			expect(host.querySelector("[data-dot-matrix]") === null).toBe(true);
 		}
 
-		// Verify zh-CN text on final step and step 0.
 		expect(host.textContent).toContain("全双工语音光球");
 		expect(host.textContent).toContain("多引擎智能体工作台");
 		expect(host.textContent).toContain("自由分屏与 Swarm 编排");
@@ -204,6 +210,6 @@ describe("OnboardingOverlay desktop walkthrough", () => {
 		expect(host.textContent).not.toContain("设计模式（新）");
 
 		clickDot(0);
-		expect(host.querySelector(".gui-obo-engine-pill")?.textContent).toBe("MusePi 原生引擎");
+		expect(host.querySelector('.gui-obo-engine-seg [role="radio"]')?.textContent).toContain("MusePi 原生引擎");
 	});
 });

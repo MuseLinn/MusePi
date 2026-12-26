@@ -1,13 +1,17 @@
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented, type SegmentedOption, t } from "@musepi/client-core";
+import { Segmented, type SegmentedOption, t, useLocale } from "@musepi/client-core";
 import { dispatchDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { githubCommitIdentity, isValidGitEmail } from "@musepi/client-core/src/lib/git-identity";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	onUserAvatarChanged,
+	readCustomAvatarUrl,
+	readGithubAvatarUrl,
 	readUserAvatarMode,
+	resizeAvatarImageToDataUrl,
 	syncUserAvatarUrl,
 	type UserAvatarMode,
+	writeCustomAvatarUrl,
 	writeUserAvatarMode,
 } from "@musepi/client-core/src/lib/user-avatar";
 import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
@@ -45,15 +49,81 @@ function changesViewSegments(): SegmentedOption<"flat" | "tree">[] {
 	];
 }
 
-/** Chat-bubble avatar source. The fallback order (GitHub → identity pixel
- *  face → initial) lives in the row description, so the segments stay one
- *  short label each — a 38px square button was never able to hold them. */
-function userAvatarSegments(): SegmentedOption<UserAvatarMode>[] {
+/** Chat-bubble avatar source: auto, explicit GitHub photo, custom uploaded
+ *  128×128 image, pixel face, or initial letter. */
+function userAvatarSegments(isZh: boolean): SegmentedOption<UserAvatarMode>[] {
 	return [
 		{ value: "auto", label: t("settings.userAvatarAuto") },
+		{ value: "github", label: "GitHub" },
+		{ value: "custom", label: isZh ? "自定义" : "Custom" },
 		{ value: "punk", label: t("settings.userAvatarPunk") },
 		{ value: "initial", label: t("settings.userAvatarInitial") },
 	];
+}
+
+/** Local cache key for non-secret hydrated Git settings display state
+ *  (prevents blank/"加载中" flashes and state loss across page switches). */
+export const GIT_STATE_CACHE_KEY = "musepi-gui-git-state-cache.v1";
+
+interface GitAccountRow {
+	id: string;
+	host: string;
+	kind: string;
+	apiBase: string | null;
+	login?: string;
+	userId?: number;
+	email?: string;
+	updatedAt: string;
+	active: boolean;
+	tokenTail: string;
+	invalidReason?: string;
+}
+
+interface GitSystemIdentity {
+	name: string | null;
+	email: string | null;
+	source: "local" | "global";
+}
+
+interface CodeReviewPrefsSnapshot {
+	collapseTests: boolean;
+	triggerPolicy: "mention" | "pr_open" | "every_push";
+	severity: "critical" | "high" | "medium" | "low";
+	instructions: string;
+}
+
+interface GitStateCache {
+	auth?: GitAuthState | null;
+	accounts?: GitAccountRow[] | null;
+	storageWarning?: string | null;
+	bindings?: GitRepoBindingRow[] | null;
+	systemIdentity?: GitSystemIdentity | null;
+	codeReview?: Partial<CodeReviewPrefsSnapshot>;
+}
+
+function readGitStateCache(): GitStateCache {
+	try {
+		const raw = localStorage.getItem(GIT_STATE_CACHE_KEY);
+		if (!raw) return {};
+		const parsed = JSON.parse(raw) as GitStateCache;
+		return parsed && typeof parsed === "object" ? parsed : {};
+	} catch {
+		return {};
+	}
+}
+
+function writeGitStateCache(patch: Partial<GitStateCache>): void {
+	try {
+		const prev = readGitStateCache();
+		const next: GitStateCache = {
+			...prev,
+			...patch,
+			codeReview: patch.codeReview ? { ...(prev.codeReview ?? {}), ...patch.codeReview } : prev.codeReview,
+		};
+		localStorage.setItem(GIT_STATE_CACHE_KEY, JSON.stringify(next));
+	} catch {
+		// storage unavailable — in-memory state still drives this session
+	}
 }
 
 /** Simple ok/error acknowledgement returned by account mutation RPCs. */
@@ -105,19 +175,61 @@ interface GitRepoBindingRow {
  *  them as `-c user.name/email` on git.commit; the default identity is what
  *  that flow uses. */
 export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
+	const locale = useLocale();
+	const isZh = locale.toLowerCase().startsWith("zh");
 	const { prompt } = usePrompt();
 	const { confirm } = useConfirm();
-	// ── GitHub auth ──────────────────────────────────────────────────────
+	// ── GitHub auth & user avatar ────────────────────────────────────────
 	const [avatarFailed, setAvatarFailed] = useState(false);
 	const [userAvatarMode, setUserAvatarMode] = useState<UserAvatarMode>(readUserAvatarMode);
+	const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(readCustomAvatarUrl);
+	const [githubAvatarUrl, setGithubAvatarUrl] = useState<string | null>(readGithubAvatarUrl);
+	const [avatarUploading, setAvatarUploading] = useState(false);
+	const [avatarUploadError, setAvatarUploadError] = useState<string | null>(null);
+	const avatarInputRef = useRef<HTMLInputElement | null>(null);
 	// Another window writes the same key; follow it so the control never
 	// shows the value this window happened to mount with.
-	useEffect(() => onUserAvatarChanged(() => setUserAvatarMode(readUserAvatarMode())), []);
+	useEffect(
+		() =>
+			onUserAvatarChanged(() => {
+				setUserAvatarMode(readUserAvatarMode());
+				setCustomAvatarUrl(readCustomAvatarUrl());
+				setGithubAvatarUrl(readGithubAvatarUrl());
+			}),
+		[],
+	);
 	const pickUserAvatarMode = (mode: UserAvatarMode): void => {
 		setUserAvatarMode(mode);
+		setAvatarUploadError(null);
 		writeUserAvatarMode(mode);
 	};
-	const [auth, setAuth] = useState<GitAuthState | null>(null);
+	const handleAvatarFileSelected = async (file: File | null | undefined): Promise<void> => {
+		if (!file) return;
+		setAvatarUploading(true);
+		setAvatarUploadError(null);
+		try {
+			const dataUrl = await resizeAvatarImageToDataUrl(file, 128);
+			writeCustomAvatarUrl(dataUrl);
+			setCustomAvatarUrl(dataUrl);
+			if (userAvatarMode !== "custom") {
+				setUserAvatarMode("custom");
+				writeUserAvatarMode("custom");
+			}
+		} catch (err) {
+			setAvatarUploadError(
+				err instanceof Error ? err.message : isZh ? "头像图片处理失败，请重试。" : "Failed to process image.",
+			);
+		} finally {
+			setAvatarUploading(false);
+			if (avatarInputRef.current) avatarInputRef.current.value = "";
+		}
+	};
+	const clearCustomAvatar = (): void => {
+		setAvatarUploadError(null);
+		writeCustomAvatarUrl(null);
+		setCustomAvatarUrl(null);
+	};
+	const [auth, setAuth] = useState<GitAuthState | null>(() => readGitStateCache().auth ?? null);
 	const [authLoading, setAuthLoading] = useState(false);
 	const [flow, setFlow] = useState<GitDeviceFlow | null>(null);
 	const lastFlowRef = useRef<GitDeviceFlow | null>(null);
@@ -131,13 +243,19 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		try {
 			const next = await rpc.request<GitAuthState>("github.authStatus", {});
 			setAuth(next);
+			writeGitStateCache({ auth: next });
 			// Sync the GitHub avatar to the chat user bubble (UserAvatar
 			// reads this key synchronously — zero RPC per message).
 			syncUserAvatarUrl(next?.avatarUrl ?? null);
+			setGithubAvatarUrl(next?.avatarUrl ?? null);
 		} catch (err) {
 			// RPC failure (e.g. daemon predates github.authStatus) is NOT the
 			// same as gh missing — keep the detail so the UI can say so.
-			setAuth({ installed: false, detail: err instanceof Error ? err.message : String(err) });
+			const fallback: GitAuthState = {
+				installed: false,
+				detail: err instanceof Error ? err.message : String(err),
+			};
+			setAuth(prev => prev ?? fallback);
 		} finally {
 			setAuthLoading(false);
 		}
@@ -237,23 +355,10 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	// ── Host accounts（git-accounts store）────────────────────────────────
 	// 掩码账号列表 + PAT 直接接入（含 GitHub Enterprise 自托管域名）。
 	// 旧守护进程没有这些 RPC —— 请求失败时整块不渲染，设备流卡片照旧。
-	interface GitAccountRow {
-		id: string;
-		host: string;
-		kind: string;
-		apiBase: string | null;
-		login?: string;
-		userId?: number;
-		email?: string;
-		updatedAt: string;
-		active: boolean;
-		tokenTail: string;
-		invalidReason?: string;
-	}
 	// Named response types keep the literal RPC method readable to the client
 	// method-name gate (it does not parse semicolons inside inline generics).
 	type GitAccountListResult = { accounts?: GitAccountRow[]; warning?: string };
-	const [accounts, setAccounts] = useState<GitAccountRow[] | null>(null);
+	const [accounts, setAccounts] = useState<GitAccountRow[] | null>(() => readGitStateCache().accounts ?? null);
 	const [patHost, setPatHost] = useState("");
 	const [patToken, setPatToken] = useState("");
 	const [showPatToken, setShowPatToken] = useState(false);
@@ -261,14 +366,19 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [patError, setPatError] = useState<string | null>(null);
 	const [accountBusy, setAccountBusy] = useState<string | null>(null);
 	const [accountError, setAccountError] = useState<string | null>(null);
-	const [storageWarning, setStorageWarning] = useState<string | null>(null);
+	const [storageWarning, setStorageWarning] = useState<string | null>(
+		() => readGitStateCache().storageWarning ?? null,
+	);
 
 	const refreshAccounts = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
 		try {
 			const res = await rpc.request<GitAccountListResult>("github.accountList", {});
-			setAccounts(Array.isArray(res?.accounts) ? res.accounts : []);
-			setStorageWarning(typeof res?.warning === "string" && res.warning ? res.warning : null);
+			const nextAccounts = Array.isArray(res?.accounts) ? res.accounts : [];
+			const nextWarning = typeof res?.warning === "string" && res.warning ? res.warning : null;
+			setAccounts(nextAccounts);
+			setStorageWarning(nextWarning);
+			writeGitStateCache({ accounts: nextAccounts, storageWarning: nextWarning });
 		} catch {
 			// daemon predates github.accountList — keep the section hidden
 			setAccounts(null);
@@ -278,7 +388,7 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 
 	// ── Per-repo identity bindings（repo → same-host account）────────────
 	// 旧守护进程没有这些 RPC 时整块隐藏（与账号列表同策略）。
-	const [bindings, setBindings] = useState<GitRepoBindingRow[] | null>(null);
+	const [bindings, setBindings] = useState<GitRepoBindingRow[] | null>(() => readGitStateCache().bindings ?? null);
 	const [bindingRepo, setBindingRepo] = useState("");
 	const [bindingAccountId, setBindingAccountId] = useState("");
 	const [bindingBusy, setBindingBusy] = useState(false);
@@ -288,7 +398,9 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		if (!rpc) return;
 		try {
 			const res = await rpc.request<{ bindings?: GitRepoBindingRow[] }>("github.repoBindingList", {});
-			setBindings(Array.isArray(res?.bindings) ? res.bindings : []);
+			const nextBindings = Array.isArray(res?.bindings) ? res.bindings : [];
+			setBindings(nextBindings);
+			writeGitStateCache({ bindings: nextBindings });
 		} catch {
 			setBindings(null);
 		}
@@ -438,18 +550,22 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	// 系统身份：git config 解析出的本机身份（git.identity RPC，daemon 侧
 	// local→global 链解析）。只读，列在自定义身份之前；没有自定义默认身份时
 	// 它就是实际使用的身份，所以带「默认」徽标。
-	const [systemIdentity, setSystemIdentity] = useState<{
-		name: string | null;
-		email: string | null;
-		source: "local" | "global";
-	} | null>(null);
+	const [systemIdentity, setSystemIdentity] = useState<GitSystemIdentity | null>(
+		() => readGitStateCache().systemIdentity ?? null,
+	);
 	useEffect(() => {
 		if (!rpc) return;
 		void rpc
 			.request<{ name?: string | null; email?: string | null; source?: "local" | "global" }>("git.identity", {})
 			.then(res => {
 				if (!res) return;
-				setSystemIdentity({ name: res.name ?? null, email: res.email ?? null, source: res.source ?? "global" });
+				const next: GitSystemIdentity = {
+					name: res.name ?? null,
+					email: res.email ?? null,
+					source: res.source ?? "global",
+				};
+				setSystemIdentity(next);
+				writeGitStateCache({ systemIdentity: next });
 			})
 			.catch(() => {
 				// 守护进程版本早于 git.identity：不显示系统身份行。
@@ -538,8 +654,16 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 				<div className="gui-settings-section-title">{t("general.githubOauthToken")}</div>
 				<div className="gui-settings-section-desc">{t("general.githubOauthTokenDescription")}</div>
 				{authLoading && !auth ? (
-					<div className="gui-settings-row">
-						<div className="gui-settings-row-desc">{t("settings.loading")}</div>
+					<div className="gui-git-auth-skeleton" role="status" aria-busy="true" data-git-auth-skeleton="">
+						<span className="gui-git-skel-avatar" aria-hidden="true" />
+						<div className="gui-git-skel-body" aria-hidden="true">
+							<span className="gui-git-skel-line gui-git-skel-line--title" />
+							<span className="gui-git-skel-line gui-git-skel-line--sub" />
+						</div>
+						<span className="gui-git-skel-status">
+							<span className="gui-flow-spinner" aria-hidden="true" />
+							<span>{t("settings.loading")}</span>
+						</span>
 					</div>
 				) : auth?.installed === false ? (
 					<div className="gui-settings-row">
@@ -944,18 +1068,115 @@ export function GitSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			)}
 
 			<div className="gui-settings-group-card">
-				<div className="gui-settings-row">
-					<div>
+				<div className="gui-settings-row gui-avatar-source-row">
+					<div className="min-w-0 flex-1">
 						<div className="gui-settings-row-label">{t("settings.userAvatarSource")}</div>
 						<div className="gui-settings-row-desc">{t("settings.userAvatarSourceDescription")}</div>
 					</div>
-					<Segmented
-						ariaLabel={t("settings.userAvatarSource")}
-						value={userAvatarMode}
-						options={userAvatarSegments()}
-						onChange={pickUserAvatarMode}
-					/>
+					<div className="gui-avatar-source-controls">
+						<span className="gui-avatar-preview-chip" data-user-avatar-preview="" aria-hidden="true">
+							{userAvatarMode === "custom" && customAvatarUrl ? (
+								<img src={customAvatarUrl} alt="" className="gui-avatar-preview-img" />
+							) : (userAvatarMode === "github" || userAvatarMode === "auto") &&
+								(auth?.avatarUrl || githubAvatarUrl) &&
+								!avatarFailed ? (
+								<img
+									src={auth?.avatarUrl ?? githubAvatarUrl ?? ""}
+									alt=""
+									className="gui-avatar-preview-img"
+									onError={() => setAvatarFailed(true)}
+								/>
+							) : userAvatarMode === "auto" && customAvatarUrl ? (
+								<img src={customAvatarUrl} alt="" className="gui-avatar-preview-img" />
+							) : (
+								<Icon name={userAvatarMode === "github" ? "github" : "user-3"} className="h-3.5 w-3.5" />
+							)}
+						</span>
+						<Segmented
+							ariaLabel={t("settings.userAvatarSource")}
+							value={userAvatarMode}
+							options={userAvatarSegments(isZh)}
+							onChange={pickUserAvatarMode}
+						/>
+					</div>
 				</div>
+				<Reveal open={userAvatarMode === "custom"}>
+					<div className="gui-avatar-upload-panel" data-user-avatar-custom-panel="">
+						<div className="gui-avatar-upload-preview">
+							{customAvatarUrl ? (
+								<img src={customAvatarUrl} alt="" className="gui-avatar-upload-thumb" />
+							) : (
+								<span className="gui-avatar-upload-placeholder" aria-hidden="true">
+									<Icon name="user-3" className="h-5 w-5" />
+								</span>
+							)}
+							<div className="min-w-0 flex-1">
+								<div className="text-[12.5px] font-medium text-[var(--color-text)]">
+									{customAvatarUrl
+										? isZh
+											? "已使用自定义头像"
+											: "Custom avatar active"
+										: isZh
+											? "上传自定义头像"
+											: "Upload custom avatar"}
+								</div>
+								<div className="text-[11.5px] text-[var(--color-text-muted)]">
+									{isZh
+										? "上传后将自动居中裁剪为 128×128 WebP/PNG 并本地保存。"
+										: "Center-cropped once to 128×128 WebP/PNG and saved locally."}
+								</div>
+							</div>
+						</div>
+						<div className="gui-avatar-upload-actions">
+							<input
+								ref={avatarInputRef}
+								type="file"
+								accept="image/*"
+								className="sr-only"
+								data-user-avatar-file=""
+								onChange={e => void handleAvatarFileSelected(e.target.files?.[0])}
+							/>
+							<Button
+								size="xs"
+								variant="primary"
+								leadingIcon="upload-2"
+								disabled={avatarUploading}
+								data-user-avatar-upload=""
+								onClick={() => avatarInputRef.current?.click()}
+							>
+								{avatarUploading
+									? t("settings.loading")
+									: customAvatarUrl
+										? isZh
+											? "更换图片"
+											: "Replace image"
+										: isZh
+											? "上传头像"
+											: "Upload avatar"}
+							</Button>
+							{customAvatarUrl && (
+								<Button size="xs" variant="ghost" data-user-avatar-clear="" onClick={clearCustomAvatar}>
+									{t("settings.clear")}
+								</Button>
+							)}
+						</div>
+						{avatarUploadError && (
+							<div className="text-[12px] text-[var(--color-danger)]" role="alert">
+								{avatarUploadError}
+							</div>
+						)}
+					</div>
+				</Reveal>
+				<Reveal open={userAvatarMode === "github" && !(auth?.avatarUrl || githubAvatarUrl)}>
+					<div className="gui-avatar-github-hint">
+						<Icon name="github" className="h-3.5 w-3.5 shrink-0" />
+						<span>
+							{isZh
+								? "连接上方 GitHub 账号后将自动同步并使用你的 GitHub 头像。"
+								: "Connect a GitHub account above to automatically display your GitHub photo."}
+						</span>
+					</div>
+				</Reveal>
 			</div>
 
 			<div className="gui-settings-section">
@@ -1126,11 +1347,25 @@ export function GitPrefsRow(): ReactNode {
 
 /** Personal code review defaults inherited by repositories without overrides. */
 function CodeReviewPrefsCard({ rpc }: { rpc: RpcClient | null }): ReactNode {
-	const [collapseTests, setCollapseTests] = useState(true);
-	const [triggerPolicy, setTriggerPolicy] = useState<"mention" | "pr_open" | "every_push">("mention");
-	const [severity, setSeverity] = useState<"critical" | "high" | "medium" | "low">("medium");
-	const [instructions, setInstructions] = useState("");
+	const [collapseTests, setCollapseTests] = useState<boolean>(
+		() => readGitStateCache().codeReview?.collapseTests ?? true,
+	);
+	const [triggerPolicy, setTriggerPolicy] = useState<"mention" | "pr_open" | "every_push">(
+		() => readGitStateCache().codeReview?.triggerPolicy ?? "mention",
+	);
+	const [severity, setSeverity] = useState<"critical" | "high" | "medium" | "low">(
+		() => readGitStateCache().codeReview?.severity ?? "medium",
+	);
+	const [instructions, setInstructions] = useState<string>(() => readGitStateCache().codeReview?.instructions ?? "");
 	const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const pendingInstructionsRef = useRef<string | null>(null);
+
+	const writeSetting = useCallback(
+		(key: string, value: unknown): void => {
+			void rpc?.request("settings.set", { key, value }).catch(() => {});
+		},
+		[rpc],
+	);
 
 	useEffect(() => {
 		if (!rpc) return;
@@ -1146,27 +1381,40 @@ function CodeReviewPrefsCard({ rpc }: { rpc: RpcClient | null }): ReactNode {
 			})
 			.then(values => {
 				if (!alive || !values) return;
+				const patch: Partial<CodeReviewPrefsSnapshot> = {};
 				if (typeof values["codeReview.collapseTestFiles"] === "boolean") {
 					setCollapseTests(values["codeReview.collapseTestFiles"]);
+					patch.collapseTests = values["codeReview.collapseTestFiles"];
 				}
 				const trig = values["codeReview.triggerPolicy"];
-				if (trig === "mention" || trig === "pr_open" || trig === "every_push") setTriggerPolicy(trig);
+				if (trig === "mention" || trig === "pr_open" || trig === "every_push") {
+					setTriggerPolicy(trig);
+					patch.triggerPolicy = trig;
+				}
 				const sev = values["codeReview.severityThreshold"];
-				if (sev === "critical" || sev === "high" || sev === "medium" || sev === "low") setSeverity(sev);
+				if (sev === "critical" || sev === "high" || sev === "medium" || sev === "low") {
+					setSeverity(sev);
+					patch.severity = sev;
+				}
 				if (typeof values["codeReview.instructions"] === "string") {
 					setInstructions(values["codeReview.instructions"]);
+					patch.instructions = values["codeReview.instructions"];
 				}
+				if (Object.keys(patch).length > 0) writeGitStateCache({ codeReview: patch });
 			})
 			.catch(() => {});
 		return () => {
 			alive = false;
-			if (saveTimer.current) clearTimeout(saveTimer.current);
+			if (saveTimer.current) {
+				clearTimeout(saveTimer.current);
+				saveTimer.current = null;
+				if (pendingInstructionsRef.current !== null) {
+					writeSetting("codeReview.instructions", pendingInstructionsRef.current);
+					pendingInstructionsRef.current = null;
+				}
+			}
 		};
-	}, [rpc]);
-
-	const writeSetting = (key: string, value: unknown): void => {
-		void rpc?.request("settings.set", { key, value }).catch(() => {});
-	};
+	}, [rpc, writeSetting]);
 
 	return (
 		<div className="gui-settings-group-card">
@@ -1181,6 +1429,7 @@ function CodeReviewPrefsCard({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					disabled={!rpc}
 					onChange={next => {
 						setCollapseTests(next);
+						writeGitStateCache({ codeReview: { collapseTests: next } });
 						writeSetting("codeReview.collapseTestFiles", next);
 					}}
 				/>
@@ -1200,6 +1449,7 @@ function CodeReviewPrefsCard({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					]}
 					onChange={next => {
 						setTriggerPolicy(next);
+						writeGitStateCache({ codeReview: { triggerPolicy: next } });
 						writeSetting("codeReview.triggerPolicy", next);
 					}}
 				/>
@@ -1220,6 +1470,7 @@ function CodeReviewPrefsCard({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					]}
 					onChange={next => {
 						setSeverity(next);
+						writeGitStateCache({ codeReview: { severity: next } });
 						writeSetting("codeReview.severityThreshold", next);
 					}}
 				/>
@@ -1237,10 +1488,23 @@ function CodeReviewPrefsCard({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						onChange={e => {
 							const next = e.target.value;
 							setInstructions(next);
+							writeGitStateCache({ codeReview: { instructions: next } });
+							pendingInstructionsRef.current = next;
 							if (saveTimer.current) clearTimeout(saveTimer.current);
 							saveTimer.current = setTimeout(() => {
+								saveTimer.current = null;
+								pendingInstructionsRef.current = null;
 								writeSetting("codeReview.instructions", next);
 							}, 350);
+						}}
+						onBlur={() => {
+							if (saveTimer.current && pendingInstructionsRef.current !== null) {
+								clearTimeout(saveTimer.current);
+								saveTimer.current = null;
+								const pending = pendingInstructionsRef.current;
+								pendingInstructionsRef.current = null;
+								writeSetting("codeReview.instructions", pending);
+							}
 						}}
 					/>
 				</div>

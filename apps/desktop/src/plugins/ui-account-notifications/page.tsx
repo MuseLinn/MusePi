@@ -41,19 +41,19 @@ import {
 	Bell as BellIconData,
 	CircleCheck as CircleCheckIconData,
 	LoaderCircle as LoaderCircleIconData,
+	Play as PlayIconData,
 	TriangleAlert as TriangleAlertIconData,
+	Volume2 as Volume2IconData,
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** The members this contribution renders with; declared here so the plugin
  *  depends on what it uses, not on the host's whole slot interface. */
 interface SlotProps {
 	rpc?: RpcClient | null;
 }
-
-import { Icon } from "@musepi/client-ui-primitives";
 
 /** Sfx/notification event labels are keyed per event id; the ids come from
  *  SFX_EVENTS / NOTIFY_EVENTS, so both lookups are closed over that set. */
@@ -127,25 +127,42 @@ function soundLabel(name: SoundName): string {
 const NOTIFICATION_SFX_EVENTS: ReadonlySet<SfxEvent> = new Set(["complete", "question", "subtask", "error"]);
 const INTERACTION_SFX_EVENTS: readonly SfxEvent[] = SFX_EVENTS.filter(ev => !NOTIFICATION_SFX_EVENTS.has(ev));
 
-/** One sound choice: preview + palette select (with an explicit "none"). */
+/** One sound choice: tactile circular preview + aligned palette select (with an explicit "none"). */
 function SoundPicker({ ev }: { ev: SfxEvent }): ReactNode {
 	const [choice, setChoice] = useState<SfxChoice>(() => soundFor(ev));
+	const [playing, setPlaying] = useState(false);
+	const playTimerRef = useRef<number | null>(null);
+	useEffect(
+		() => () => {
+			if (playTimerRef.current !== null) window.clearTimeout(playTimerRef.current);
+		},
+		[],
+	);
+	const triggerPreview = (): void => {
+		if (choice === "none") return;
+		previewSound(choice);
+		setPlaying(true);
+		if (playTimerRef.current !== null) window.clearTimeout(playTimerRef.current);
+		playTimerRef.current = window.setTimeout(() => {
+			setPlaying(false);
+			playTimerRef.current = null;
+		}, 650);
+	};
 	return (
 		<div className="gui-sfx-controls">
 			<button
 				type="button"
-				className="gui-sfx-preview"
+				className={`gui-sfx-preview gui-sfx-play-btn${playing ? " gui-sfx-play-btn--playing" : ""}`}
+				data-playing={playing ? "true" : undefined}
 				disabled={choice === "none"}
-				onClick={() => {
-					if (choice !== "none") previewSound(choice);
-				}}
+				onClick={triggerPreview}
 				aria-label={t("companion.preview")}
 				title={t("companion.preview")}
 			>
-				<Icon name="play" className="h-3.5 w-3.5" />
+				<MorphIcon icon={playing ? Volume2IconData : PlayIconData} size={12} spring="snappy" reducedMotion="user" />
 			</button>
 			<GuiSelect
-				className="gui-settings-select"
+				className="gui-settings-select gui-sfx-select"
 				value={choice}
 				onChange={v => {
 					const next = v as SfxChoice;
@@ -405,7 +422,8 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 			</div>
 			<div className="gui-settings-section">
 				<div className="gui-settings-section-title">{t("settings.notificationEvents")}</div>
-				<div className="gui-sfx-event-list">
+				<div className="gui-settings-section-desc">{t("settings.sfxChoosePerActivity")}</div>
+				<div className="gui-settings-group-card gui-sfx-group">
 					{NOTIFY_EVENTS.map(ev => (
 						<NotifyEventRow
 							key={ev}
@@ -592,17 +610,22 @@ export default function NotificationsSettingsPage({ rpc }: SlotProps): ReactNode
 								}}
 							/>
 						</div>
-						<div className="gui-settings-row-desc">{t("settings.sfxChoosePerActivity")}</div>
-						<div className="gui-settings-section-title">{t("settings.interactionSounds")}</div>
-						<div className="gui-settings-row-desc">{t("settings.interactionSoundsDescription")}</div>
-						<div className="gui-sfx-event-list">
-							{INTERACTION_SFX_EVENTS.map(ev => (
-								<SoundEventRow key={ev} ev={ev} />
-							))}
-						</div>
 					</Reveal>
 				</div>
 			</div>
+			<Reveal open={sound}>
+				<div className="gui-settings-section gui-sfx-interaction-section" data-sfx-interaction-section="">
+					<div className="gui-settings-section-title">{t("settings.interactionSounds")}</div>
+					<div className="gui-settings-section-desc">
+						{t("settings.interactionSoundsDescription")} · {t("settings.sfxChoosePerActivity")}
+					</div>
+					<div className="gui-settings-group-card gui-sfx-group">
+						{INTERACTION_SFX_EVENTS.map(ev => (
+							<SoundEventRow key={ev} ev={ev} />
+						))}
+					</div>
+				</div>
+			</Reveal>
 			{/* Idle recap (TUI 通知组 parity): daemon-side, persisted to
 			 * config.yml — the same recap.enabled / recap.idleSeconds keys
 			 * the terminal uses. */}

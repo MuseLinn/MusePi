@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { Segmented, t } from "@musepi/client-core";
+import { Segmented, t, useLocale } from "@musepi/client-core";
 import {
 	BROWSER_PREFERENCES_CHANGED_EVENT,
 	type BrowserSettingsTab,
@@ -37,6 +37,8 @@ interface BrowserTabInfo {
 /** Browser engine and Agent defaults, real-Chrome Relay/extensions, and
  *  shared-profile data operations. Each view owns one task group. */
 export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
+	const locale = useLocale();
+	const isZh = locale.toLowerCase().startsWith("zh");
 	const [settingsTab, setSettingsTab] = useState<BrowserSettingsTab>(readBrowserSettingsTab);
 	const [showFullUrl, setShowFullUrl] = useState(readBrowserShowFullUrl);
 	const [headless, setHeadless] = useState<boolean | null>(null);
@@ -218,12 +220,25 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 		});
 	};
 
-	// Banner identity (#W342): the live holder when the registry has one;
-	// otherwise the roster demo bot, explicitly badged as 示意/Demo.
+	// Banner identity: live CUA holder when the registry has one; otherwise a
+	// clean MusePi demo identity explicitly badged as 示意/Demo (mirrors the
+	// real OS identity capsule in electron/computer-indicator.cjs).
 	const shownHolder =
 		holderEntry ??
-		(demoBot ? { name: demoBot.name, appName: "Finder", level: "background", color: demoBot.color } : null);
-	const holderIsDemo = !holderEntry && !!demoBot;
+		(demoBot
+			? {
+					name: demoBot.name,
+					task: isZh ? "整理工作区文档并检查输出" : "Reviewing workspace output",
+					level: "background",
+					color: demoBot.color,
+				}
+			: {
+					name: "MusePi",
+					task: isZh ? "整理工作区文档并检查输出" : "Reviewing workspace output",
+					level: "background",
+					color: undefined,
+				});
+	const holderIsDemo = !holderEntry;
 
 	const setValue = (key: string, value: string | number): void => {
 		void rpc?.request("settings.set", { key, value }).then(() => {
@@ -483,68 +498,76 @@ export function BrowserSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 						<div className="gui-settings-group-card">
 							{glow === true && (
 								<div
-									className="gui-computer-glow-preview"
+									className="gui-computer-glow-preview gui-cua-preview"
+									data-cua-preview=""
 									aria-hidden="true"
 									style={
 										shownHolder?.color ? ({ "--cgp-accent": shownHolder.color } as CSSProperties) : undefined
 									}
 								>
+									{/* 4-edge screen halo glow matching electron/glow.html */}
 									<div className="gui-cgp-edge" />
-									<div className="gui-cgp-badge">
-										<span className="gui-cgp-dot" />
-										<span>AI 正在操作桌面</span>
+									{/* Real single top-center OS identity capsule matching electron/computer-indicator.cjs */}
+									<div className="gui-cua-capsule" data-holder={holderEntry ? "live" : "demo"}>
+										<span className="gui-cua-capsule-hang" title={shownHolder.name}>
+											{holderEntry ? (
+												String(shownHolder.name ?? "M").slice(0, 1)
+											) : (
+												<span className="gui-cua-brand-mark" aria-hidden="true" />
+											)}
+										</span>
+										<span className="gui-cua-capsule-live" />
+										<span className="gui-cua-capsule-status">
+											{isZh ? "AI 正在操作桌面" : "AI is operating the desktop"}
+										</span>
+										<span className="gui-cua-capsule-sep" />
+										<span className="gui-cua-capsule-task">
+											{shownHolder.task || shownHolder.appName || shownHolder.name}
+										</span>
+										{shownHolder.level && LEVEL_LABEL_KEYS[shownHolder.level] && !holderIsDemo ? (
+											<span className="gui-cua-capsule-level">
+												{t(LEVEL_LABEL_KEYS[shownHolder.level] as never)}
+											</span>
+										) : null}
+										{holderIsDemo ? (
+											<span className="gui-cua-capsule-demo">{t("tools.computerGlowDemo")}</span>
+										) : null}
+										<span className="gui-cua-capsule-dur">0:18</span>
+										<span className="gui-cua-capsule-stop" aria-hidden="true">
+											<span className="gui-cua-capsule-stop-sq" />
+										</span>
 									</div>
-									{/* Identity line: the live holder when the registry
-									    has one; the roster demo bot, badged 示意, when it
-									    does not; muted idle line with neither (#W342).
-									    Single-holder subform (#W384): the bot disc hangs
-									    on the bar's top edge and the text slot carries
-									    the task line (app name when none was sent). */}
-									<div className="gui-cgp-idbar" data-holder={shownHolder ? "" : undefined}>
-										{shownHolder ? (
-											<>
-												<span className="gui-cgp-hang" aria-hidden="true">
-													{String(shownHolder.name ?? "?").slice(0, 1)}
-												</span>
-												<b className="gui-cgp-idbar-task" title={shownHolder.name}>
-													{shownHolder.task || shownHolder.appName || shownHolder.name}
-												</b>
-												{shownHolder.level && LEVEL_LABEL_KEYS[shownHolder.level] ? (
-													<span className="gui-cgp-idbar-level">
-														{t(LEVEL_LABEL_KEYS[shownHolder.level] as never)}
-													</span>
-												) : null}
-												{holderIsDemo ? (
-													<span className="gui-cgp-idbar-demo">{t("tools.computerGlowDemo")}</span>
-												) : null}
-											</>
-										) : (
-											<span className="gui-cgp-idbar-idle">{t("tools.computerNotInUse")}</span>
-										)}
-									</div>
-									<div className="gui-cgp-finder">
-										<div className="gui-cgp-finder-bar">
-											<span className="gui-cgp-light gui-cgp-light--close" />
-											<span className="gui-cgp-light gui-cgp-light--min" />
-											<span className="gui-cgp-light gui-cgp-light--max" />
-											<span className="gui-cgp-finder-title">Finder</span>
-											{shownHolder?.name ? (
-												<span className="gui-cgp-botlabel">{shownHolder.name}</span>
-											) : null}
+									{/* Real target window outline (cobalt 3px frame + top action pill from glow.html) */}
+									<div className="gui-cua-target-window" data-cua-target="">
+										<span className="gui-cua-target-label">
+											{isZh ? "点击 · 确认发布" : "Click · Confirm"}
+										</span>
+										<div className="gui-cua-target-bar">
+											<span className="gui-cua-target-dot" />
+											<span className="gui-cua-target-dot" />
+											<span className="gui-cua-target-dot" />
+											<span className="gui-cua-target-title">
+												{holderEntry?.appName || (isZh ? "MusePi 工作区" : "MusePi Workspace")}
+											</span>
 										</div>
-										<div className="gui-cgp-finder-body">
-											<div className="gui-cgp-finder-side" />
-											<div className="gui-cgp-finder-files">
-												<i />
-												<i />
-												<i />
-												<i />
-												<i />
-												<i />
+										<div className="gui-cua-target-body">
+											<div className="gui-cua-target-nav">
+												<span className="gui-cua-target-bar-line gui-cua-target-bar-line--active" />
+												<span className="gui-cua-target-bar-line" />
+												<span className="gui-cua-target-bar-line" />
+											</div>
+											<div className="gui-cua-target-canvas">
+												<span className="gui-cua-target-card" />
+												<span className="gui-cua-target-cta" />
 											</div>
 										</div>
 									</div>
-									<div className="gui-cgp-ring" />
+									{/* Real pure-arrowhead virtual pointer + press ring + action pill from glow.html */}
+									<div className="gui-cua-cursor" data-cua-cursor="">
+										<span className="gui-cua-cursor-arrow" />
+										<span className="gui-cua-cursor-ring" />
+										<span className="gui-cua-cursor-tag">{isZh ? "点击" : "Click"}</span>
+									</div>
 								</div>
 							)}
 							<div className="gui-settings-row">
