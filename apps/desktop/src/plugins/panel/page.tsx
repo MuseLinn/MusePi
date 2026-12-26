@@ -148,16 +148,31 @@ export interface PortalTooltipPlacement {
 	side: "left" | "bottom" | "top";
 }
 
-const TOOLTIP_GAP = 10;
+const TOOLTIP_GAP = 6;
 const TOOLTIP_EDGE_PAD = 8;
-const TOOLTIP_DEFAULT_W = 280;
+const TOOLTIP_DEFAULT_W = 240;
 const TOOLTIP_DEFAULT_H = 44;
 
 /**
+ * Gate right-panel portal tooltips so rows whose visible label is already 100%
+ * shown with no extra detail (e.g. "打开文件", "终端", "浏览器", "插件") never
+ * pop a redundant duplicate box.
+ */
+export function shouldShowPortalTooltip(el: HTMLElement, text: string, detail?: string): boolean {
+	const trimmedText = text.trim();
+	if (!trimmedText) return false;
+	if (detail && detail.trim().length > 0) return true;
+	const labelEl = el.querySelector<HTMLElement>(".gui-rp-row-label") ?? el;
+	const visibleLabel = (labelEl.textContent ?? "").trim();
+	if (trimmedText !== visibleLabel) return true;
+	return labelEl.clientWidth > 0 && labelEl.scrollWidth > labelEl.clientWidth + 1;
+}
+
+/**
  * Pure placement helper for right-panel anti-clip portal tooltips:
- * prefers opening cleanly to the LEFT of the right panel into the open chat
- * area so long paths/commands are never clipped by `overflow: hidden`.
- * Falls back below/above on narrow viewports and clamps strictly inside edges.
+ * anchors tightly below (or above near the viewport bottom) the hovered row
+ * aligned with the row/panel left edge and clamped strictly inside the viewport
+ * so tips never drift across into the main chat surface.
  */
 export function computeLeftPortalTooltipPosition({
 	anchorRect,
@@ -184,18 +199,13 @@ export function computeLeftPortalTooltipPosition({
 			Math.min(y, Math.max(TOOLTIP_EDGE_PAD, viewportHeight - tipHeight - TOOLTIP_EDGE_PAD)),
 		);
 
-	const leftEdge = panelRect ? Math.min(panelRect.left, anchorRect.left) : anchorRect.left;
-	const candidateLeft = leftEdge - gap - tipWidth;
-	if (candidateLeft >= TOOLTIP_EDGE_PAD) {
-		const centeredTop = anchorRect.top + (anchorRect.height - tipHeight) / 2;
-		return { left: candidateLeft, top: clampY(centeredTop), side: "left" };
-	}
-
+	const anchorLeft = panelRect ? Math.max(panelRect.left + TOOLTIP_EDGE_PAD, anchorRect.left) : anchorRect.left;
+	const left = clampX(anchorLeft);
 	const belowTop = anchorRect.bottom + gap;
 	if (belowTop + tipHeight <= viewportHeight - TOOLTIP_EDGE_PAD) {
-		return { left: clampX(anchorRect.left), top: belowTop, side: "bottom" };
+		return { left, top: clampY(belowTop), side: "bottom" };
 	}
-	return { left: clampX(anchorRect.left), top: clampY(anchorRect.top - gap - tipHeight), side: "top" };
+	return { left, top: clampY(anchorRect.top - gap - tipHeight), side: "top" };
 }
 
 interface ActivePortalTooltip {
@@ -212,6 +222,7 @@ function readTooltipPayload(target: HTMLElement): { el: HTMLElement; text: strin
 		const text = explicit.dataset.rpTip?.trim();
 		if (!text) return null;
 		const detail = explicit.dataset.rpTipDetail?.trim() || undefined;
+		if (!shouldShowPortalTooltip(explicit, text, detail)) return null;
 		return { el: explicit, text, detail };
 	}
 	// Fallback for long right-panel items (artifact rows, job rows, pane actions)
@@ -220,7 +231,7 @@ function readTooltipPayload(target: HTMLElement): { el: HTMLElement; text: strin
 	if (!row) return null;
 	const titleHost = row.hasAttribute("title") ? row : row.querySelector<HTMLElement>("[title]");
 	const text = (titleHost?.getAttribute("title") ?? row.textContent ?? "").trim();
-	if (text.length < 22) return null;
+	if (text.length < 22 || !shouldShowPortalTooltip(row, text)) return null;
 	return { el: row, text };
 }
 
@@ -235,11 +246,13 @@ function isFocusVisibleMatch(el: HTMLElement): boolean {
 /**
  * Top-level `createPortal(..., document.body)` floating tooltip for any item
  * inside a right-panel container (`aside`). Zero rAF, hover + `:focus-visible`,
- * auto-positioned to the LEFT of the right panel into the open chat area.
+ * suppressed when the visible label is already complete with no extra detail,
+ * and tightly anchored directly below/above the hovered row.
  */
 export function RightPanelPortalTooltip({ container }: { container: HTMLElement | null }): ReactNode {
 	const [tip, setTip] = useState<ActivePortalTooltip | null>(null);
 	const activeElRef = useRef<HTMLElement | null>(null);
+	const tipRef = useRef<HTMLDivElement | null>(null);
 
 	useEffect(() => {
 		if (typeof window === "undefined") return;
@@ -253,6 +266,29 @@ export function RightPanelPortalTooltip({ container }: { container: HTMLElement 
 			}
 		};
 	}, []);
+
+	useLayoutEffect(() => {
+		if (!tip || !tipRef.current || !activeElRef.current || !container) return;
+		const measured = tipRef.current.getBoundingClientRect();
+		if (measured.width <= 0 || measured.height <= 0) return;
+		const anchorRect = activeElRef.current.getBoundingClientRect();
+		const panelRect = container.getBoundingClientRect();
+		const placed = computeLeftPortalTooltipPosition({
+			anchorRect,
+			panelRect: panelRect.width > 0 ? panelRect : null,
+			viewportWidth: window.innerWidth || 1280,
+			viewportHeight: window.innerHeight || 800,
+			tipWidth: measured.width,
+			tipHeight: measured.height,
+		});
+		if (
+			Math.round(placed.left) !== Math.round(tip.left) ||
+			Math.round(placed.top) !== Math.round(tip.top) ||
+			placed.side !== tip.side
+		) {
+			setTip(prev => (prev ? { ...prev, ...placed } : prev));
+		}
+	}, [tip, container]);
 
 	useEffect(() => {
 		if (!container) return;
@@ -270,8 +306,8 @@ export function RightPanelPortalTooltip({ container }: { container: HTMLElement 
 			activeElRef.current = el;
 			const anchorRect = el.getBoundingClientRect();
 			const panelRect = container.getBoundingClientRect();
-			const estWidth = Math.min(340, Math.max(160, Math.max(text.length, detail?.length ?? 0) * 7.2 + 28));
-			const estHeight = detail ? 54 : 34;
+			const estWidth = Math.min(320, Math.max(120, Math.max(text.length, detail?.length ?? 0) * 7 + 24));
+			const estHeight = detail ? 52 : 32;
 			const placed = computeLeftPortalTooltipPosition({
 				anchorRect,
 				panelRect: panelRect.width > 0 ? panelRect : null,
@@ -339,6 +375,7 @@ export function RightPanelPortalTooltip({ container }: { container: HTMLElement 
 
 	return createPortal(
 		<div
+			ref={tipRef}
 			role="tooltip"
 			className="gui-rp-portal-tip gui-liquid-glass"
 			data-rp-portal-tip=""
@@ -980,6 +1017,7 @@ export function RightPanelEmptyHome({
 interface EmptySlotTarget {
 	el: HTMLElement;
 	column?: 0 | 1;
+	blankTabId?: string;
 }
 
 /**
@@ -1015,11 +1053,17 @@ export default function RightPanelPage({ panelShell }: SlotComponentProps): Reac
 						? 1
 						: 0
 					: undefined;
-				return { el, column };
+				const blankTabId = el.closest<HTMLElement>("[data-blank-panel-tab]")?.dataset.blankPanelTab;
+				return { el, column, blankTabId };
 			});
 			setEmptyTargets(prev =>
 				prev.length === next.length &&
-				prev.every((item, idx) => item.el === next[idx]?.el && item.column === next[idx]?.column)
+				prev.every(
+					(item, idx) =>
+						item.el === next[idx]?.el &&
+						item.column === next[idx]?.column &&
+						item.blankTabId === next[idx]?.blankTabId,
+				)
 					? prev
 					: next,
 			);
@@ -1028,7 +1072,14 @@ export default function RightPanelPage({ panelShell }: SlotComponentProps): Reac
 		const observer = new MutationObserver(syncTargets);
 		observer.observe(aside, { childList: true, subtree: true });
 		return () => observer.disconnect();
-	}, [instClass, panelShell, panelShell?.panelTabs.tabs, panelShell?.panelTabs.split, panelShell?.open]);
+	}, [
+		instClass,
+		panelShell,
+		panelShell?.panelTabs.tabs,
+		panelShell?.panelTabs.activeId,
+		panelShell?.panelTabs.split,
+		panelShell?.open,
+	]);
 
 	if (!panelShell) return null;
 
@@ -1037,11 +1088,11 @@ export default function RightPanelPage({ panelShell }: SlotComponentProps): Reac
 	return (
 		<>
 			<ContextPanel {...panelShell} className={enhancedClass} />
-			{emptyTargets.map(({ el, column }, idx) =>
+			{emptyTargets.map(({ el, column, blankTabId }, idx) =>
 				createPortal(
 					<RightPanelEmptyHome panelShell={panelShell} column={column} />,
 					el,
-					`rp-home-${column ?? idx}`,
+					`rp-home-${blankTabId ?? column ?? idx}`,
 				),
 			)}
 			<RightPanelPortalTooltip container={asideEl} />

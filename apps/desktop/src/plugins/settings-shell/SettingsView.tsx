@@ -373,6 +373,8 @@ export function SettingsView({
 							onQueryChange={setSettingsQuery}
 							settingsRows={settingRows}
 							onSelectRow={jumpToSetting}
+							onOpenSession={onOpenSession}
+							cwd={cwd ?? undefined}
 							contributionsKnown={contributionsKnown}
 							rpc={rpc}
 						/>

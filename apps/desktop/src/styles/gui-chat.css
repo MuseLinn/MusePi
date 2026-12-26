@@ -1962,39 +1962,38 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 .gui-appearance-hero-window {
 	display: flex;
 	align-items: stretch;
-	gap: calc(8px * var(--gui-density, 1));
-	/* Layout/inert carrier only — no card frame of its own: the three real
-	 * cards (left rail / session / right rail) already ARE the L1 cards, each
-	 * painted by gui-glass.css. A bordered, shadowed outer window around them
-	 * read as a fourth card in a card and stole 8px from every inner card. */
-	height: 468px;
+	gap: var(--gui-shell-rail-gap, 6px);
+	height: 456px;
+	padding: 6px;
+	box-sizing: border-box;
+	border-radius: var(--radius-2xl);
+	border: 1px solid var(--glass-hairline, var(--border));
+	background: color-mix(in oklab, var(--bg-overlay, var(--color-surface-sunken)) 72%, var(--color-surface));
+	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent), var(--gui-card-shadow);
+	overflow: hidden;
 }
-
-.gui-appearance-hero-window > .gui-effect-preview--session {
-	flex: 1;
-	min-width: 0;
-}
-
-/* The rails are cards with their own outer gutters in the app (the left
- * rail's margin even carries the header clearance); the hero row supplies
- * the seam gap, so drop every rail margin here and let all three cards
- * share the row's top and bottom edges and stretch to its height. */
-.gui-appearance-hero-window > .gui-rail,
-.gui-appearance-hero-window > .gui-right-rail {
+.gui-appearance-hero-window > .gui-effect-preview--session { flex: 1; min-width: 0; }
+.gui-appearance-hero-window > :is(.gui-rail, .gui-right-rail, .gui-effect-preview--session) {
+	height: 100%;
 	margin: 0;
+	border-radius: var(--radius-xl);
+	border: 1px solid var(--glass-hairline, var(--border));
+	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent);
 }
-
 .gui-effect-preview--session {
 	position: relative;
 	height: 100%;
-	padding: calc(56px * var(--gui-density, 1)) calc(20px * var(--gui-density, 1)) 0;
+	padding: calc(64px * var(--gui-density, 1)) calc(18px * var(--gui-density, 1)) 0;
 	border-radius: var(--radius-2xl);
 	overflow: hidden;
 }
+.gui-effect-preview--session .gui-theme-wallpaper-img--chat {
+	opacity: calc(var(--gui-wallpaper-opacity, 1) * 0.42);
+}
+.gui-effect-preview--session .gui-theme-wallpaper-veil {
+	background: linear-gradient(180deg, color-mix(in oklab, var(--color-surface) 64%, transparent) 0%, color-mix(in oklab, var(--color-surface) 74%, transparent) 56%, color-mix(in oklab, var(--color-surface) 92%, transparent) 100%);
+}
 
-/* In the flat settings box the wrapper is pure grouping; the session card
- * gives it the scroller's remaining height so the sample clips at the head
- * band and the composer, like a real transcript viewport. */
 .gui-effect-preview-body {
 	display: contents;
 }
@@ -2006,35 +2005,27 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 	min-height: 0;
 	overflow: hidden;
 	transition: opacity 260ms ease, filter 260ms ease;
-	/* Soft cut where the sample meets the docked composer — the transcript's
-	 * own bottom feather, not a hard box edge. */
 	-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
 	mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
 }
 
-/* Subtle depth focus when a real island pod card is expanded over the chat.
- * The island floats above the transcript via absolute positioning, so expanding
- * or collapsing a pod never pushes or reflows the conversation rows underneath. */
 .gui-effect-preview--session.gui-effect-preview--island-open > .gui-effect-preview-body {
 	opacity: 0.56;
 	filter: saturate(0.9);
 }
 
-/* Head band: pinned over the scroller like `.gui-chat-head`, center-aligned. */
 .gui-effect-preview--session .gui-effect-preview-identity {
 	position: absolute;
-	top: 0;
+	top: 10px;
 	left: 0;
 	right: 0;
 	z-index: 8;
-	padding: calc(8px * var(--gui-density, 1)) 12px 2px;
+	padding: 0 12px;
 	display: flex;
 	justify-content: center;
 	transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Approval decision pill rendered inline in the hero transcript right after
- * the virtual pointer clicks Deny, preserving narrative continuity into Reply. */
 .gui-hero-decision-note {
 	display: inline-flex;
 	align-items: center;
@@ -2117,7 +2108,7 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	gap: 8px;
+	gap: 6px;
 	margin-top: 10px;
 }
 
@@ -2125,55 +2116,64 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 26px;
-	height: 26px;
+	width: 24px;
+	height: 24px;
 	border-radius: var(--radius-full);
-	border: 1px solid color-mix(in oklab, var(--border) 74%, transparent);
-	background: color-mix(in oklab, var(--color-surface-raised) 82%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised) 56%, transparent);
 	color: var(--color-text-muted);
 	cursor: pointer;
 	transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
-.gui-appearance-hero-play:hover {
+.gui-appearance-hero-play:hover,
+.gui-appearance-hero-play:focus-visible {
 	color: var(--color-text);
 	border-color: var(--border-strong);
 	background: var(--glass-hover);
+	outline: none;
 }
 
 .gui-appearance-hero-scenes {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	padding: 3px;
+	gap: 2px;
+	padding: 2px;
 	border-radius: var(--radius-full);
-	border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
-	background: color-mix(in oklab, var(--color-surface-raised) 76%, transparent);
+	border: 1px solid color-mix(in oklab, var(--border) 58%, transparent);
+	background: color-mix(in oklab, var(--color-surface-sunken, var(--color-surface)) 64%, transparent);
 }
 
 .gui-appearance-hero-scene-btn {
 	position: relative;
 	overflow: hidden;
-	padding: 3px 11px;
+	height: 22px;
+	padding: 0 10px;
 	border-radius: var(--radius-full);
 	border: none;
 	background: transparent;
 	color: var(--color-text-muted);
 	font-size: 11px;
 	font-weight: 500;
+	line-height: 22px;
 	cursor: pointer;
-	transition: background 140ms ease, color 140ms ease;
+	transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
-.gui-appearance-hero-scene-btn:hover {
+.gui-appearance-hero-scene-btn:hover,
+.gui-appearance-hero-scene-btn:focus-visible {
 	color: var(--color-text);
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	outline: none;
 }
 
 .gui-appearance-hero-scene-btn--active {
-	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
-	color: var(--color-accent);
+	background: color-mix(in oklab, var(--color-surface) 88%, var(--color-accent) 12%);
+	color: var(--color-text);
 	font-weight: 600;
+	box-shadow:
+		0 1px 2px oklch(0 0 0 / 12%),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 26%, var(--border));
 }
 
 .gui-hero-composer-typing {
@@ -2414,16 +2414,16 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	}
 }
 
-/* The composer is the card's bottom edge, not the last flow row: auto top
- * margin keeps it docked however short the sample is. */
 .gui-effect-preview--session > .gui-effect-preview-composer-shell {
 	position: relative;
 	z-index: 2;
-	margin: auto calc(12px * var(--gui-density, 1)) calc(12px * var(--gui-density, 1));
+	margin: auto 10px 10px;
 }
 
-/* End fade — rows meeting the docked composer dissolve into the card surface
- * the way the chat's bottom band does. The composer paints above it. */
+.gui-effect-preview--session .gui-effect-preview-composer {
+	overflow: hidden;
+}
+
 .gui-effect-preview--session::after {
 	content: "";
 	position: absolute;
@@ -4452,64 +4452,72 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	font-weight: 400;
 }
 
-/* ── Unified AGY-Style Outer Rounded Frame & Hairline Split/Dock Chrome ── */
+/* ── Unified 4-Column Shell Alignment & AGY Workbench Frame ── */
+.gui-main:has(.gui-workbench-frame) > .gui-rail {
+	margin: calc(var(--gui-header-h) + var(--gui-shell-inset-top)) var(--gui-shell-rail-gap) var(--gui-shell-inset-bottom) var(--gui-card-gutter);
+}
+.gui-shell .gui-main:has(.gui-workbench-frame) :is(
+	.gui-side-keeper[data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
+	.gui-side-keeper[data-panel="scheduled"] > .gui-scheduled-slot,
+	.gui-side-keeper[data-panel="capability"] > .gui-capability-slot,
+	.gui-side-keeper[data-panel] > [data-contributed-panel][data-promoted="true"]
+) {
+	height: calc(100% - var(--gui-header-h) - var(--gui-shell-inset-top) - var(--gui-shell-inset-bottom));
+	margin: calc(var(--gui-header-h) + var(--gui-shell-inset-top)) 0 var(--gui-shell-inset-bottom) 0;
+}
+.gui-shell .gui-main:has(.gui-workbench-frame) > .gui-side-keeper[data-peek="true"] > .gui-pane-side {
+	top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
+	bottom: var(--gui-shell-inset-bottom);
+	left: 0;
+}
+.gui-shell .gui-main:has(.gui-workbench-frame) > .gui-side-keeper > .gui-sidebar-toggle { left: var(--gui-side-panel-inset); }
+.gui-main:has(.gui-workbench-frame) .gui-resize-x--side {
+	top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
+	bottom: var(--gui-shell-inset-bottom);
+}
 .gui-workbench-frame {
-	margin: 0 var(--gui-card-gutter) var(--gui-card-gutter) var(--gui-card-gutter);
+	height: auto;
+	flex: 1 1 0%;
+	min-height: 0;
+	margin: var(--gui-shell-inset-top) var(--gui-card-gutter) var(--gui-shell-inset-bottom) var(--gui-shell-rail-gap);
 	border-radius: var(--radius-2xl);
-	border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
-	background-color: var(--color-surface);
-	box-shadow: var(--gui-card-shadow);
+	border: 1px solid var(--glass-hairline, var(--border));
+	background-color: var(--glass-card-bg, var(--color-surface));
+	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent), inset 0 -1px 0 var(--glass-rim-lo, transparent), var(--glass-card-shadow, var(--gui-card-shadow));
 	overflow: hidden;
 }
-
 .gui-main:has(.gui-pane-side--collapsed) .gui-workbench-frame,
-.gui-main:has(.gui-side-keeper--peek) .gui-workbench-frame {
-	margin-left: 0;
-}
-
-.gui-workbench-stage {
-	min-width: 0;
-	min-height: 0;
-}
-
-.gui-workbench-panes {
-	min-width: 0;
-	min-height: 0;
-}
-
-.gui-workbench-right-dock {
-	margin: 0;
-	gap: 0;
-}
-
-/* Strip nested floating card margins/radii/shadows inside the shared outer frame
- * and separate chat/split stage, right panel, and right rail with crisp 1px hairlines. */
-.gui-workbench-frame .gui-chat-surface {
-	margin: 0 !important;
-}
-
+.gui-main:has(.gui-side-keeper--peek) .gui-workbench-frame { margin-left: 0; }
+.gui-workbench-stage,
+.gui-workbench-panes { min-width: 0; min-height: 0; }
+.gui-workbench-right-dock { margin: 0; gap: 0; }
+.gui-workbench-frame .gui-chat-surface { margin: 0 !important; }
 .gui-workbench-frame .gui-chat-column,
-.gui-workbench-frame .gui-welcome-card {
-	margin: 0 !important;
-	border-radius: 0;
-	box-shadow: none;
-}
-
+.gui-workbench-frame .gui-welcome-card { margin: 0 !important; border-radius: 0; box-shadow: none; }
 .gui-workbench-frame .gui-pane-right--inner:not(.gui-pane-right--maximized),
-.gui-workbench-frame .gui-right-rail {
-	margin: 0;
-	border-radius: 0;
-	box-shadow: none;
-}
-
+.gui-workbench-frame .gui-right-rail { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 .gui-workbench-frame .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) {
 	width: 288px;
-	border-left: 1px solid var(--border);
+	border-left: 1px solid var(--glass-hairline, var(--border));
 }
-
 .gui-workbench-frame .gui-right-rail {
-	border-left: 1px solid var(--border);
+	border-left: 1px solid var(--glass-hairline, var(--border));
+	background-color: color-mix(in oklab, var(--glass-card-bg, var(--color-surface)) 96%, var(--color-text) 4%);
 }
+/* ── AGY Bottom-Anchored Empty Home & Knowledge Layout ── */
+.gui-welcome:not([data-focused]) { justify-content: flex-start; padding-top: clamp(20px, 6vh, 52px); padding-bottom: clamp(16px, 3vh, 28px); }
+.gui-welcome:not([data-focused]) .gui-welcome-inner { min-height: 100%; }
+.gui-welcome-dock { width: 100%; display: flex; flex-direction: column; align-items: center; }
+.gui-welcome:not([data-focused]) .gui-welcome-dock { margin-top: auto; }
+.gui-welcome:not([data-focused]):has(.gui-pet-stage, .gui-composer-pet) .gui-welcome-dock { padding-top: 52px; }
+.gui-welcome[data-focused] .gui-welcome-dock { flex: 1 1 auto; min-height: 0; }
+.gui-welcome .gui-tip { margin-top: 12px; font-size: 12.5px; }
+.gui-welcome .gui-suggest-reveal { margin-top: 10px; }
+html[data-interface-layout="knowledge"] { --gui-chat-max-w: 720px; }
+html[data-interface-layout="knowledge"] .gui-welcome-inner { max-width: 660px; }
+html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail { opacity: 0.84; transition: opacity 160ms ease; }
+html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:hover,
+html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has(:focus-visible) { opacity: 1; }
 
 .gui-workbench-frame[data-split-active="true"] .gui-pane-head {
 	height: 36px;

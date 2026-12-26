@@ -474,4 +474,6 @@ export const transcript = {
 	"transcript.presenceBotSummarySteps": "{count} steps completed so far",
 	"transcript.imOriginDm": "via {channel} · DM",
 	"transcript.imOriginGroup": "via {channel} · Group",
+	"transcript.panelNewBlankTab": "New blank tab",
+	"transcript.panelBlankTabTitle": "Blank tab",
 } as const satisfies Record<TranscriptKey, string>;

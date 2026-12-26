@@ -52,6 +52,9 @@
  * menus 130ms, fade 160ms, height/morph 240ms (capped 480ms), chip
  * 180ms, blur 280ms. */
 :root {
+	--gui-shell-inset-top: var(--gui-card-gutter, 8px);
+	--gui-shell-inset-bottom: var(--gui-card-gutter, 8px);
+	--gui-shell-rail-gap: 6px;
 	--gui-motion-menu-in: 130ms;
 	--gui-motion-menu-out: 130ms;
 	--gui-motion-chip: 180ms;

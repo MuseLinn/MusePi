@@ -747,7 +747,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 				 * rail, with the chat card between them — its side panel folded,
 				 * which is a real state of the app. `inert` keeps a preview from
 				 * being clicked or tabbed into. */}
-				<div className="gui-appearance-hero-window" inert>
+				<div className="gui-appearance-hero-window" data-hero-bezel="true" inert>
 					<AppRail destinations={HERO_RAIL} panelAvailable onTogglePanel={noop} />
 					<MockConversationPreview
 						showAvatars={showAvatars}
@@ -758,7 +758,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 					/>
 					<RightRail rpc={null} rightPanelOpen={false} terminalOpen={false} onSelect={noop} />
 				</div>
-				<div className="gui-appearance-hero-reel">
+				<div className="gui-appearance-hero-reel" data-hero-reel="pill-strip">
 					<button
 						type="button"
 						className="gui-appearance-hero-play"

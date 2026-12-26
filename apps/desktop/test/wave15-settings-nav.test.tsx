@@ -172,18 +172,18 @@ describe("Wave-15 Stream 15C: 4-group consolidated SettingsNav", () => {
 		const aiTrigger = host.querySelector<HTMLButtonElement>("[data-settings-ai-trigger]");
 		expect(aiTrigger !== null).toBe(true);
 		expect(aiTrigger?.getAttribute("aria-pressed")).toBe("false");
-		expect(host.querySelector("[data-settings-agent-card]") === null).toBe(true);
+		expect(host.querySelector("[data-settings-ai-hint]") === null).toBe(true);
 
 		act(() => aiTrigger?.click());
 		expect(aiTrigger?.getAttribute("aria-pressed")).toBe("true");
-		expect(host.querySelector("[data-settings-agent-card]") !== null).toBe(true);
-		expect(host.querySelector("[data-settings-agent-model-picker]") !== null).toBe(true);
+		expect(host.querySelector("[data-settings-ai-hint]") !== null).toBe(true);
+		expect(host.querySelector("[data-settings-agent-model-trigger]") !== null).toBe(true);
 
 		const chips = host.querySelectorAll<HTMLButtonElement>("[data-settings-ai-chips] button");
 		expect(chips.length).toBe(3);
 		act(() => chips[0]?.click());
 		const input = host.querySelector<HTMLInputElement>(".gui-settings-search input");
-		expect(input?.value).toBe("深色模式");
+		expect(input?.value).toBe("切换深色模式");
 	});
 
 	it("docks onboarding, getting started, and what's new in a compact footer strip without breaking events", () => {

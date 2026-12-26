@@ -472,6 +472,8 @@ export const transcript = {
 	"transcript.presenceBotSummarySteps": "已完成 {count} 个步骤",
 	"transcript.imOriginDm": "来自 {channel} · 私聊",
 	"transcript.imOriginGroup": "来自 {channel} · 群聊",
+	"transcript.panelNewBlankTab": "新建空白标签页",
+	"transcript.panelBlankTabTitle": "空白标签页",
 } as const;
 
 /** Key union for the transcript domain (source of truth). */

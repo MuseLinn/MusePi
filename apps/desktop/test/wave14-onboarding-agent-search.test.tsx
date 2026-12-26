@@ -186,7 +186,17 @@ describe("Wave-14 CommandPalette agent-driven settings search & search model pic
 		});
 		await flush(40);
 
-		// Footer exposes configurable search model picker defaulting to Auto (smol -> openai/gpt-4o-mini).
+		// Footer stays sleek with a compact active-model pill; opening ⚙ 配置 reveals the model picker.
+		const modelPill = document.querySelector("[data-palette-model-pill]");
+		expect(modelPill === null).toBe(false);
+		expect(modelPill!.textContent).toContain("gpt-4o-mini");
+		expect(document.querySelector("[data-search-agent-model-picker]") === null).toBe(true);
+
+		const configToggle = document.querySelector<HTMLButtonElement>(".gui-palette-config");
+		expect(configToggle === null).toBe(false);
+		act(() => configToggle!.click());
+		await flush(15);
+
 		const pickerWrap = document.querySelector("[data-search-agent-model-picker]");
 		expect(pickerWrap === null).toBe(false);
 		expect(pickerWrap!.textContent).toContain("openai/gpt-4o-mini");
@@ -240,9 +250,12 @@ describe("Wave-14 CommandPalette agent-driven settings search & search model pic
 		});
 		expect(calls).toContainEqual({
 			method: "session.create",
-			params: { model: "anthropic/claude-haiku-4-5" },
+			params: { modelPattern: "anthropic/claude-haiku-4-5" },
 		});
-		expect(calls.some(c => c.method === "session.send")).toBe(true);
+		const sendCall = calls.find(c => c.method === "session.send");
+		expect(sendCall !== undefined).toBe(true);
+		expect((sendCall?.params as { sessionId?: string; text?: string })?.sessionId).toBe("agent-search-sess-1");
+		expect((sendCall?.params as { text?: string })?.text).toContain("帮我检查为什么我的自动化任务没有触发");
 		expect(selectedSessions).toEqual(["agent-search-sess-1"]);
 	});
 });
@@ -278,18 +291,22 @@ describe("Wave-14 SettingsNav bilingual search & agent-driven action card", () =
 			});
 		};
 
-		// 1. Bilingual query "开启语音播报" finds Voice section + surfaces AI card + applies tts.autoRead.
+		// 1. Bilingual query "开启语音播报" finds Voice section + surfaces compact AI bar + applies tts.autoRead.
 		renderNav("开启语音播报");
 		await flush(30);
 		expect(host.textContent).toContain("语音");
 		const card = host.querySelector("[data-settings-agent-card]");
 		expect(card === null).toBe(false);
-		expect(host.querySelector("[data-settings-agent-model-picker]") === null).toBe(false);
+		const modelTrigger = host.querySelector<HTMLButtonElement>("[data-settings-agent-model-trigger]");
+		expect(modelTrigger === null).toBe(false);
+		act(() => modelTrigger!.click());
+		await flush(15);
+		expect(document.querySelector("[data-settings-agent-model-picker]") === null).toBe(false);
+		act(() => modelTrigger!.click());
 
-		const runBtn = [...card!.querySelectorAll<HTMLButtonElement>("button")].find(btn =>
-			btn.textContent?.includes("立即应用"),
-		);
+		const runBtn = card!.querySelector<HTMLButtonElement>("[data-settings-agent-run]");
 		expect(runBtn === null).toBe(false);
+		expect(runBtn!.textContent).toContain("开启语音播报");
 		await act(async () => {
 			runBtn!.click();
 			await Promise.resolve();
@@ -305,10 +322,9 @@ describe("Wave-14 SettingsNav bilingual search & agent-driven action card", () =
 		renderNav("配置 git 账号");
 		await flush(20);
 		expect(host.textContent).toContain("Git");
-		const gitBtn = [...host.querySelectorAll<HTMLButtonElement>("[data-settings-agent-card] button")].find(btn =>
-			btn.textContent?.includes("立即应用"),
-		);
+		const gitBtn = host.querySelector<HTMLButtonElement>("[data-settings-agent-run]");
 		expect(gitBtn === null).toBe(false);
+		expect(gitBtn!.textContent).toContain("定位至");
 		await act(async () => {
 			gitBtn!.click();
 			await Promise.resolve();

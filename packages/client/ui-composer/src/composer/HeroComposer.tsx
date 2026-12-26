@@ -1,5 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
-import { BlurText, type ComposerEditorHandle, composerPlaceholder, ThemeWallpaperLayer, t } from "@musepi/client-core";
+import {
+	BlurText,
+	type ComposerEditorHandle,
+	composerPlaceholder,
+	ThemeWallpaperLayer,
+	t,
+	useLocale,
+} from "@musepi/client-core";
 import { ANNOTATION_ATTACH_EVENT, type AnnotationAttachDetail } from "@musepi/client-core/src/annotation/index";
 import { companionPlacementShowsComposer } from "@musepi/client-core/src/lib/companion";
 import type { ComposerAttachRef } from "@musepi/client-core/src/lib/composer-attach";
@@ -8,6 +15,13 @@ import { stripToken } from "@musepi/client-core/src/lib/connection/targets";
 import { isContextCommand } from "@musepi/client-core/src/lib/context-command";
 import { templateTabForChip } from "@musepi/client-core/src/lib/creation";
 import { syncImageAnnotations } from "@musepi/client-core/src/lib/image-annotations";
+import {
+	applyInterfaceLayoutToDocument,
+	INTERFACE_LAYOUT_CHANGED_EVENT,
+	INTERFACE_LAYOUT_KEY,
+	type InterfaceLayout,
+	readInterfaceLayout,
+} from "@musepi/client-core/src/lib/interface-layout";
 import { type ModeLabelEntry, resolveModeDescription, resolveModeLabel } from "@musepi/client-core/src/lib/mode-label";
 import { projectLabels } from "@musepi/client-core/src/lib/project-label";
 import type { RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
@@ -145,6 +159,7 @@ import {
 	Bug,
 	CalendarClock,
 	Compass,
+	FileText,
 	FlaskConical,
 	Gauge,
 	GitPullRequest,
@@ -153,11 +168,14 @@ import {
 	ImagePlus,
 	Layers,
 	LayoutGrid,
+	ListChecks,
 	type LucideIcon,
+	PenLine,
 	Scale,
 	SlidersHorizontal,
 	Sparkles,
 	Target,
+	Wand2,
 	Workflow,
 	Wrench,
 } from "lucide-react";
@@ -183,6 +201,104 @@ const SUGGESTION_ICON_MAP: Record<string, LucideIcon> = {
 	"general.chipCreateBoard": LayoutGrid,
 	"general.chipDrawDiagram": Workflow,
 };
+
+interface KnowledgeSuggestionSpec {
+	id: string;
+	icon: LucideIcon;
+	labelZh: string;
+	labelEn: string;
+	promptZh: string;
+	promptEn: string;
+}
+
+const KNOWLEDGE_COLLAPSED_COUNT = 6;
+
+const KNOWLEDGE_SUGGESTIONS: readonly KnowledgeSuggestionSpec[] = [
+	{
+		id: "distill-notes",
+		icon: FileText,
+		labelZh: "整理资料要点",
+		labelEn: "Distill key takeaways",
+		promptZh: "请帮我整理「主题或资料」的核心要点，按结论、论据与待确认问题分组。",
+		promptEn:
+			"Summarize the key takeaways from [topic or source], grouped by conclusions, evidence, and open questions.",
+	},
+	{
+		id: "structured-doc",
+		icon: PenLine,
+		labelZh: "撰写结构化文档",
+		labelEn: "Draft structured doc",
+		promptZh: "请围绕「主题」起草一份结构化文档，包含背景、核心方案、执行步骤与风险清单。",
+		promptEn:
+			"Draft a structured document on [topic] covering background, core proposal, execution steps, and risks.",
+	},
+	{
+		id: "weigh-options",
+		icon: Scale,
+		labelZh: "权衡与对比方案",
+		labelEn: "Compare & weigh options",
+		promptZh: "请从收益、成本、风险和适用场景四个维度对比「方案 A」与「方案 B」，并给出建议。",
+		promptEn:
+			"Compare [Option A] and [Option B] across benefits, cost, risks, and best-fit scenarios, then recommend one.",
+	},
+	{
+		id: "polish-rewrite",
+		icon: Wand2,
+		labelZh: "润色与改写",
+		labelEn: "Polish & rewrite",
+		promptZh: "请帮我润色下面这段文字，保持原意并让表达更清晰自然：「粘贴文字」",
+		promptEn:
+			"Polish and tighten the following draft for clarity and flow while preserving its meaning: [paste text]",
+	},
+	{
+		id: "research-brief",
+		icon: Globe,
+		labelZh: "调研与检索脉络",
+		labelEn: "Research & synthesize",
+		promptZh: "请调研「主题」的最新进展，梳理关键事实、代表观点与信息来源。",
+		promptEn: "Research the latest developments on [topic] and synthesize key facts, perspectives, and sources.",
+	},
+	{
+		id: "meeting-minutes",
+		icon: ListChecks,
+		labelZh: "提炼会议纪要",
+		labelEn: "Summarize meeting notes",
+		promptZh: "请从这份记录中提炼决策事项、行动项、负责人与截止时间：「粘贴纪要」",
+		promptEn: "Extract decisions, action items, owners, and deadlines from these notes: [paste notes]",
+	},
+	{
+		id: "milestone-goal",
+		icon: Target,
+		labelZh: "制定推进目标",
+		labelEn: "Plan a milestone goal",
+		promptZh: "请帮我把「目标」拆解为阶段性里程碑、验收标准和推进节奏。",
+		promptEn: "Break down [goal] into phased milestones, clear acceptance criteria, and a practical cadence.",
+	},
+	{
+		id: "schedule-briefing",
+		icon: CalendarClock,
+		labelZh: "定时整理简报",
+		labelEn: "Schedule a briefing",
+		promptZh: "请帮我设计一个定期执行的「主题」简报任务，明确收集范围和输出格式。",
+		promptEn: "Design a recurring briefing task for [topic] with clear scope and a concise output format.",
+	},
+	{
+		id: "concept-diagram",
+		icon: Workflow,
+		labelZh: "绘制概念示意图",
+		labelEn: "Sketch concept diagram",
+		promptZh: "请用清晰的结构图或流程图展示「概念或流程」的上下游关系。",
+		promptEn: "Create a clear structure or flow diagram showing the relationships across [concept or process].",
+	},
+	{
+		id: "visual-concept",
+		icon: ImagePlus,
+		labelZh: "生成配图灵感",
+		labelEn: "Generate visual concept",
+		promptZh: "请为「主题」构思 3 个不同风格的配图视觉方向与画面说明。",
+		promptEn: "Propose 3 distinct visual directions and art descriptions for [topic].",
+	},
+];
 
 function findPlaceholderRange(prompt: string): [number, number] | null {
 	const zhMatch = /「[^」]+」/.exec(prompt);
@@ -938,11 +1054,29 @@ export function HeroComposer({
 			? worktrees.findIndex(w => normalizeWtPath(w.path) === normalizeWtPath(project))
 			: -1;
 	const inLinkedWorktree = worktrees.length > 1 && currentWtIndex > 0;
+	const locale = useLocale();
+	const isZhLocale = locale.toLowerCase().startsWith("zh");
+	const [interfaceLayout, setInterfaceLayoutState] = useState<InterfaceLayout>(() => readInterfaceLayout());
+	useEffect(() => {
+		applyInterfaceLayoutToDocument(interfaceLayout);
+	}, [interfaceLayout]);
+	useEffect(() => {
+		const syncLayout = (event?: Event): void => {
+			if (event?.type === "storage" && (event as StorageEvent).key !== INTERFACE_LAYOUT_KEY) return;
+			setInterfaceLayoutState(readInterfaceLayout());
+		};
+		window.addEventListener(INTERFACE_LAYOUT_CHANGED_EVENT, syncLayout);
+		window.addEventListener("storage", syncLayout);
+		return () => {
+			window.removeEventListener(INTERFACE_LAYOUT_CHANGED_EVENT, syncLayout);
+			window.removeEventListener("storage", syncLayout);
+		};
+	}, []);
 	// Draft suggestions: user-curated
 	// via 设置 → 预设提示词 (lib/suggestions — localStorage + change event);
 	// builtins fall back to the i18n-keyed defaults. Collapsed shows the
-	// first 8 chips; + expands with a staggered blur-in and morphs into ✕;
-	// a 自定义补充 chip jumps to the settings section.
+	// first 8 chips in engineering mode (6 in knowledge mode); + expands with
+	// a staggered blur-in and morphs into ✕; a 自定义补充 chip jumps to settings.
 	const [suggestions, setSuggestions] = useState<StoredSuggestion[]>(() => loadSuggestions());
 	// Active preset mode: the welcome default is always a real mode ("work")
 	// — there is no "no preset" state anymore, so null never
@@ -973,14 +1107,44 @@ export function HeroComposer({
 	const collapseSuggestions = (): void => {
 		setShowMore(false);
 	};
-	// Chips shown: base 8 always, extras only while expanded.
-	const visibleSuggestions = showMore ? suggestions : suggestions.slice(0, SUGGESTIONS_COLLAPSED_COUNT);
+	const isKnowledgeLayout = interfaceLayout === "knowledge";
+	const activeSuggestions = useMemo<Array<{ key: string; label: string; prompt: string; icon: LucideIcon }>>(() => {
+		if (isKnowledgeLayout) {
+			const base = KNOWLEDGE_SUGGESTIONS.map(item => ({
+				key: `k:${item.id}`,
+				label: isZhLocale ? item.labelZh : item.labelEn,
+				prompt: isZhLocale ? item.promptZh : item.promptEn,
+				icon: item.icon,
+			}));
+			const custom = suggestions
+				.filter((s): s is { label: string; prompt: string } => !("labelKey" in s))
+				.map((s, idx) => ({
+					key: `c:${idx}-${s.label}`,
+					label: s.label,
+					prompt: s.prompt,
+					icon: Sparkles,
+				}));
+			return [...base, ...custom];
+		}
+		return suggestions.map((s, idx) => {
+			const r = resolveSuggestion(s);
+			return {
+				key: `${idx}-${r.label}`,
+				label: r.label,
+				prompt: r.prompt,
+				icon: ("labelKey" in s ? SUGGESTION_ICON_MAP[s.labelKey] : undefined) ?? Sparkles,
+			};
+		});
+	}, [isKnowledgeLayout, isZhLocale, suggestions]);
+	const collapsedCount = isKnowledgeLayout ? KNOWLEDGE_COLLAPSED_COUNT : SUGGESTIONS_COLLAPSED_COUNT;
+	// Chips shown: base set always, extras only while expanded.
+	const visibleSuggestions = showMore ? activeSuggestions : activeSuggestions.slice(0, collapsedCount);
 	/** Stagger for a chip's rise, in row order. Carried as a custom property,
 	 *  not `animationDelay`: the label's own animation must land on the same
 	 *  beat as the pane's, and `animation-delay` does not inherit — a var does. */
 	const chipDelay = (index: number): CSSProperties =>
 		({
-			"--gui-suggest-delay": `${Math.max(0, index - SUGGESTIONS_COLLAPSED_COUNT) * 40}ms`,
+			"--gui-suggest-delay": `${Math.max(0, index - collapsedCount) * 40}ms`,
 		}) as CSSProperties;
 	const [hoveredSuggestion, setHoveredSuggestion] = useState<string | null>(null);
 	const applySuggestion = (prompt: string, sendImmediately = false): void => {
@@ -1959,572 +2123,586 @@ export function HeroComposer({
 					<BlurText text={resolveWelcomeGreeting(welcomeGreeting, greeting(hour))} stepMs={38} />
 				</p>
 				{!focused && <WelcomeStatsCard rpc={rpc} scene="workbench" />}
-				{/* 恢复引导卡（就绪态 P0）：模型未配置时在输入框上方提示，
-				 * 一键跳引导的服务商配置步（musepi-open-onboarding detail.step，
-				 * OnboardingOverlay 支持可选定位）。ready 时零渲染——就绪态是
-				 * 引导不是门禁，专注模式下也不显示（输入优先）。 */}
-				{modelMissing && !focused && (
-					<div className="gui-welcome-setup mb-3" role="status">
-						<div className="gui-welcome-setup-text">
-							<span className="gui-welcome-setup-title">{t("general.setUpModelStart")}</span>
-							<span className="gui-welcome-setup-desc">{t("general.connectProviderAdd.info")}</span>
-						</div>
-						<button
-							type="button"
-							className="gui-btn gui-btn-primary gui-welcome-setup-btn"
-							onClick={() =>
-								window.dispatchEvent(
-									new CustomEvent("musepi-open-onboarding", { detail: { step: ONBOARDING_PROVIDER_STEP } }),
-								)
-							}
-						>
-							{t("general.addModel")}
-						</button>
-					</div>
-				)}
-				{/* M3.7a design 模式内联形态(v2 修订):类型 chip 排直接落在
-				 * 工作区 chip 排上方一行,无弹层/无第二输入框。opendesign 铁律:
-				 * composer 是创建页永久锚点——template chip 选中时输入框常驻,
-				 * 模板 rail 落在 composer 下方(见 form 之后的 TemplateRail)。
-				 * 进出场走 Reveal(高度 240ms + 淡出 160ms + 内层位移,
-				 * gui-creation-reveal),收起的退场动画播完前保持挂载,
-				 * 草稿/句柄不因收起丢失。 */}
-				<Reveal open={designActive} className="gui-creation-reveal w-full">
-					<CreationModeRow
-						rpc={rpc}
-						active={designActive}
-						project={project ?? null}
-						assetSlot={assetSlot}
-						// 发送只在 designActive 时可达(§2.4 发送钩子由 composer
-						// 的 designActive 分支调用),designSubmit 缺省时兜底 false。
-						// 设计体系轴(M3.7b §3):选中体系的 id 在这里落进
-						// projectMetadata——只在选中时覆盖 designSystemId 键,
-						// 未选中保持 buildProjectMetadata 的 M3.1 占位(null)。
-						onSubmit={(metadata, message) => {
-							const withDesign = designStyle ? { ...metadata, designSystemId: designStyle } : metadata;
-							return designSubmit ? designSubmit(withDesign, message) : Promise.resolve(false);
-						}}
-						onClose={() => onModeChange?.("work")}
-						onStartFromChange={id => {
-							setStartFrom(id);
-							railRef.current?.setStartFrom(id);
-						}}
-						onStateChange={setRailState}
-						onReady={handle => {
-							railRef.current = handle;
-						}}
-					/>
-				</Reveal>
-				{/* Project target chips live inside the outer composer shell above the
-				 * inner card so they sit between the concentric double borders. */}
-				{/* composer 是创建页的永久锚点(opendesign 铁律):任何 chip
-				 * 选中态下输入框都保持可见可用——template chip 选中时模板 rail
-				 * 在 composer 下方展开(见 form 之后的 TemplateRail),输入框
-				 * 不再被替换/卸载,草稿跨 chip 切换存活。 */}
-				{/* Start-from picker (open-design StartFromPicker): which shape
-				 *  this creation begins from. Sits directly above the input —
-				 *  it is a decision made before writing, so it belongs with the
-				 *  input rather than up among the type chips, where it read as a
-				 *  layer squeezed between two chip rows. Hidden unless the
-				 *  design mode is armed; choosing nothing is a decision too, and
-				 *  that is the blank option inside this radio group. */}
-				{designActive && rpc && railState ? (
-					<div className="w-full px-0.5 pb-2">
-						<StartFromPicker
-							rpc={rpc}
-							value={startFrom}
-							onChange={setStartFrom}
-							tab={templateTabForChip(railState.chip)}
-						/>
-					</div>
-				) : null}
-				<form ref={formRef} className="gui-welcome-form relative w-full" onSubmit={submit}>
-					<ComposerFrame
-						className="gui-welcome-input"
-						hero
-						heroActive={beamOn}
-						frameOnly
-						chatInput
-						textLength={text.length}
-						onEditTextAttachment={onEditPaste}
-						shellHeader={projectChipsRow}
-						petStage={
-							pet.enabled && petStageConfig.enabled && companionPlacementShowsComposer(pet.mode) ? (
-								<MultiPetStage working={beamOn} petSize={44} />
-							) : null
-						}
-						pet={
-							pet.enabled && !petStageConfig.enabled && companionPlacementShowsComposer(pet.mode)
-								? ({ hovered, hopping }) => (
-										<CompanionArt
-											mood={hopping ? "dragging" : hovered ? "hover" : "rest"}
-											art={pet.art}
-											size={34}
-											gloss={pet.decor.gloss}
-											accessory={pet.decor.accessory}
-										/>
-									)
-								: null
-						}
-						attachments={attachments}
-						voiceActive={
-							dictation.phase === "recording" || dictation.phase === "transcribing" ? dictation.phase : undefined
-						}
-						onVoiceHoldStart={() => {
-							if (dictation.phase === "idle") void voiceSetup.onToggle();
-						}}
-						voiceDock={<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} />}
-						aboveRow={<SlotHost rpc={rpc} slot={COMPOSER_INPUT_DOCK_SLOT} cwd={project ?? undefined} />}
-						{...attachmentChipActions({
-							attachments,
-							setAttachments,
-							setText,
-							editorRef: taRef,
-							setSketch,
-							openAddMenu: () => openAttachMenu.current?.(),
-						})}
-						footerLeft={
-							<>
-								<AttachMenu
-									onReady={open => {
-										openAttachMenu.current = open;
-									}}
-									goalMode={goalArmed}
-									planMode={planArmed}
-									guidedMode={guidedArmed}
-									// Welcome toggles ARM the mode chip only — no popup
-									// dialog, no session creation (the input keeps its
-									// shape). The first sent message applies the mode
-									// to the session it creates.
-									onToggleGoal={() => setGoalArmed(v => !v)}
-									onTogglePlan={() => setPlanArmed(v => !v)}
-									// Guided goal needs a live session (the interview runs
-									// Guided goal is ARMED here, not started: the row used to create
-									// a session and fire the hidden interview kickoff immediately,
-									// which read as "click = a message I did not write". The user
-									// writes the objective and sends; that first prompt carries
-									// guidedGoal so the daemon opens the interview from it.
-									onGuidedGoal={() => {
-										sfxFor("first");
-										setGuidedArmed(true);
-										setGoalArmed(false);
-										setPlanArmed(false);
-										requestAnimationFrame(() => taRef.current?.focus());
-									}}
-									onPickImages={files => void addFiles(files)}
-									// Same entry set as the session composer: the empty
-									// state is not a reduced product. File chips wait in
-									// state until the session this prompt creates exists.
-									onPickFiles={files => void addFiles(files)}
-									onSketch={() => setSketch({ open: true, editId: null, initial: null, scene: null })}
-									onCaptureScreen={openCapture}
-									// Welcome = no session workspace: without rpc/cwd the
-									//「＋」sub-pickers stay hidden (M2-2.6 spec), so only
-									// the focus hand-back is wired here.
-									onFocusComposer={() => taRef.current?.focus()}
-									onInsert={token => insertComposerToken(taRef.current, token, setText)}
-								/>
-								{/* Focus mode sits between the attach menu and the model
-								 * selector — between the attach menu and the model selector. */}
-								{onToggleFocus && <FocusButton focused={focused ?? false} onPress={onToggleFocus} />}
-								<ModelThinkingCapsule
-									rpc={rpc}
-									sessionId={null}
-									presetModelId={presetModelId ?? modelId}
-									thinkingLevel={thinking}
-									thinkingConfigLevel={thinking}
-									thinkingEfforts={thinkingEfforts}
-									allowSetDefault
-									onAddProvider={onAddProvider}
-									onModelSelect={pick => {
-										modelTouched.current = true;
-										setModelId(pick);
-									}}
-									onSetThinking={v => {
-										thinkingTouched.current = true;
-										setThinking(v);
-									}}
-								/>
-								{/* Design style select (M3.7b §3, WorkBuddy footer-pill
-								 * parity): the pick lands in the creation draft
-								 * (designSystemId → projectMetadata), same source as
-								 * the preview rail below the composer. */}
-								{isDesignArmed && (
-									<DesignStyleSelect systems={designSystems} selected={designStyle} onPick={pickDesignStyle} />
-								)}
-								{/* Armed mode chips (plan/goal): shown IN the button row
-								 * right of the thinking selector so the armed state is
-								 * visible without opening the attach menu. */}
-								{goalArmed && (
-									<button
-										type="button"
-										className="gui-mode-chip gui-mode-chip--armed"
-										title={t("general.nextMessageBecomesGoal")}
-										onClick={() => setGoalArmed(false)}
-									>
-										<Icon name="target" className="h-3 w-3" />
-										<span>{t("general.goal")}</span>
-									</button>
-								)}
-								{planArmed && (
-									<button
-										type="button"
-										className="gui-mode-chip gui-mode-chip--armed"
-										title={t("general.planMode")}
-										onClick={() => setPlanArmed(false)}
-									>
-										<Icon name="compass-3" className="h-3 w-3" />
-										<span>{t("tools.plan")}</span>
-									</button>
-								)}
-								{guidedArmed && (
-									<button
-										type="button"
-										className="gui-mode-chip gui-mode-chip--armed"
-										title={t("general.guidedGoalModeHint")}
-										onClick={() => setGuidedArmed(false)}
-									>
-										<Icon name="chat-1" className="h-3 w-3" />
-										<span>{t("general.guidedGoalMode")}</span>
-									</button>
-								)}
-							</>
-						}
-						footerRight={
-							<>
-								{/* Approval mode — a global setting, so it works session-less. */}
-								<ApprovalModeButton rpc={rpc} />
-								{/* Provider subscription quota ring — keeps /usage quota accessible on
-								 * the empty home composer before a session starts. */}
-								{rpc && (
-									<ContextRing
-										mode="quota"
-										percent={null}
-										tokens={null}
-										contextWindow={null}
-										fetchQuota={fetchHeroQuota}
-									/>
-								)}
-								{/* Mic: a state icon only. The clock, the level and the phase
-								 * all live in the in-input dictation strip. */}
-								<VoiceButton
-									state={dictation.phase}
-									disabled={!sttEnabled}
-									onToggle={() => void voiceSetup.onToggle()}
-								/>
-								<button
-									type="submit"
-									ref={quotaAnchorRef}
-									className="gui-send-btn"
-									disabled={!canSend}
-									aria-label={t("settings.sendMessage")}
-								>
-									<Icon name="send-plane" className="h-3.5 w-3.5" />
-								</button>
-							</>
-						}
-					>
-						<div className="gui-welcome-ta-wrap flex items-start gap-1.5">
-							{quotes.length > 0 && (
-								<div className="gui-welcome-quotes">
-									<QuoteCards
-										contexts={quotes}
-										onRemove={index => setQuotes(current => current.filter((_, i) => i !== index))}
-										onChange={(index, context) =>
-											setQuotes(current => current.map((item, i) => (i === index ? context : item)))
-										}
-									/>
-								</div>
-							)}
-							{renderCompMenu(
-								<CompletionMenus
-									slashOpen={slashOpen}
-									slashItems={slashFilter}
-									slashIdx={slashIdx}
-									onPickSlash={insertSlash}
-									atOpen={atOpen}
-									atEntries={atFilter}
-									atIdx={atIdx}
-									atQuery={atQuery}
-									onPickAt={insertAt}
-								/>,
-							)}
-
-							{editingPaste && (
-								<LongPasteDialog
-									lineCount={editingPaste.text.split(String.fromCharCode(10)).length}
-									charCount={editingPaste.text.length}
-									text={editingPaste.text}
-									onSave={text => {
-										saveEditedPaste({ id: editingPaste.id, text, attachments, setAttachments, rpc });
-										setEditingPaste(null);
-									}}
-									onDismiss={() => setEditingPaste(null)}
-								/>
-							)}
-							<ComposerEditorStack
-								editorRef={el => {
-									taRef.current = el;
-									compAnchorRef(el?.dom ?? null);
-								}}
-								value={text}
-								variant="welcome"
-								className="gui-composer-editor gui-composer-editor--welcome"
-								focused={focused}
-								autoFocus
-								onPaste={intake.onPaste}
-								onDragOver={intake.onDragOver}
-								onDrop={intake.onDrop}
-								onChange={intake.onChange}
-								onKeyDown={e => {
-									// IME composition: the confirming Enter commits the
-									// candidate text — never submit while composing.
-									if (e.isComposing || e.keyCode === 229) return;
-									// Attachment keyboard flow (WeChat parity): Backspace/
-									// Delete on an empty input removes the last image chip;
-									// a select-all delete empties attachments too.
-									if (e.key === "Backspace" || e.key === "Delete") {
-										const ta = taRef.current;
-										if (ta) {
-											// Mention tokens are atoms: one key removes the whole
-											// `@图片N` (and its trailing space); unresolved
-											// `@名字` stays prose.
-											if (ta.selectionStart === ta.selectionEnd) {
-												const live = (name: string): boolean =>
-													resolveMentionChip(name, attachments) !== null;
-												const edit =
-													e.key === "Backspace"
-														? deleteMentionTokenBefore(ta.value, ta.selectionStart, live)
-														: deleteMentionTokenAfter(ta.value, ta.selectionStart, live);
-												if (edit) {
-													e.preventDefault();
-													setText(edit.next);
-													const caret = edit.caret;
-													requestAnimationFrame(() => taRef.current?.setSelectionRange(caret, caret));
-													return;
-												}
-											}
-											if (ta.value.length === 0 && attachments.length > 0) {
-												e.preventDefault();
-												setAttachments(prev => prev.slice(0, -1));
-												return;
-											}
-											if (
-												ta.selectionStart === 0 &&
-												ta.selectionEnd === ta.value.length &&
-												ta.value.length > 0
-											) {
-												clearAllRef.current = true;
-											}
-										}
-									}
-									const menus: {
-										open: boolean;
-										list: unknown[];
-										idx: number;
-										setIdx: (n: number) => void;
-										insert: () => void;
-									}[] = [
-										{
-											open: slashOpen,
-											list: slashFilter,
-											idx: slashIdx,
-											setIdx: setSlashIdx,
-											insert: () => slashFilter[slashIdx] && insertSlash(slashFilter[slashIdx]!.name),
-										},
-										{
-											open: atOpen,
-											list: atFilter,
-											idx: atIdx,
-											setIdx: setAtIdx,
-											insert: () => atFilter[atIdx] && insertAt(atFilter[atIdx]!),
-										},
-									];
-									for (const m of menus) {
-										if (!m.open || m.list.length === 0) continue;
-										if (e.key === "ArrowDown") {
-											e.preventDefault();
-											m.setIdx((m.idx + 1) % m.list.length);
-											return;
-										}
-										if (e.key === "ArrowUp") {
-											e.preventDefault();
-											m.setIdx((m.idx - 1 + m.list.length) % m.list.length);
-											return;
-										}
-										if (e.key === "Enter" || e.key === "Tab") {
-											e.preventDefault();
-											m.insert();
-											return;
-										}
-										if (e.key === "Escape") {
-											e.preventDefault();
-											setSlashOpen(false);
-											setAtOpen(false);
-											return;
-										}
-									}
-									if (e.key === "Enter" && !e.shiftKey) {
-										e.preventDefault();
-										submit(e as unknown as FormEvent<HTMLFormElement>);
-									}
-								}}
-								placeholder={
-									// Dictating means "speak": the state line says so, and a
-									// "what you could type" hint under it competes with it.
-									dictation.phase !== "idle"
-										? ""
-										: (placeholder ??
-											composerPlaceholder({
-												surface: "welcome",
-												working: busy === true,
-												attachmentCount: attachments.length,
-												designPlaceholder:
-													designActive && railState?.placeholder
-														? railState.placeholder
-														: isDesignArmed
-															? t("composer.designEmptyPlaceholder")
-															: null,
-											}))
-								}
-								spellCheck={(() => {
-									try {
-										return localStorage.getItem("musepi-gui-chat-spellcheck") === "1";
-									} catch {
-										return false;
-									}
-								})()}
-								marks={marks}
-								resolveMention={resolveMention}
-								onMentionClick={intake.onMentionClick}
-							/>
-						</div>
-					</ComposerFrame>
-				</form>
-				{/* 模板 rail（template chip 的内容区，§3.4 机制不变）：composer
-				 * 下方、设计体系 rail 上方内联展开（与 DesignSystemRail 同层
-				 * 同构）。opendesign 铁律——composer 是创建页永久锚点，选中
-				 * template chip 只展开本 rail，输入框纹丝不动；展开把下方内容
-				 * 下推，不做位移动画。进出场走 Reveal（高度 240ms + 淡出 160ms
-				 * + 内层位移，gui-creation-reveal），gui-motion-off /
-				 * prefers-reduced-motion 归零；节点常驻，草稿不因切换丢失。 */}
-				<Reveal open={designTemplate} className="gui-creation-reveal w-full">
-					<TemplateRail
-						rpc={rpc}
-						active={designTemplate}
-						// 点模板行 = 带模板快照建会话（createFromTemplate 语义不变）；
-						// 设计体系轴（M3.7b §3）与 chip 排发送同源：选中体系的 id 在这里
-						// 落进 projectMetadata，未选中不覆盖快照里的键。
-						onCreate={metadata => {
-							const withDesign = designStyle ? { ...metadata, designSystemId: designStyle } : metadata;
-							return designSubmit ? designSubmit(withDesign) : Promise.resolve(false);
-						}}
-						// 创建成功 → mode chip 复位 work（与原 createFromTemplate 的
-						// onClose 收尾一致）。
-						onCreated={() => onModeChange?.("work")}
-						onBusyChange={setTemplateBusy}
-						// 「空白起步」等价路径：聚焦 composer，直接输入发送即可建会话。
-						onBlankStart={() => taRef.current?.focus()}
-					/>
-				</Reveal>
-				{/* 设计体系预览 rail（M3.7b §3.3）：design armed 时落在 composer
-				 * 下方——120×72 色卡+名称卡横排，选中与风格胶囊同源 state；
-				 * 左右边缘羽化与入场 stagger 见 design-system-rail.tsx。 */}
-				{isDesignArmed && (
-					<DesignSystemRail systems={designSystems} selected={designStyle} onPick={pickDesignStyle} />
-				)}
-				{/* 素材策略行 + 「高级 ▸」折叠区（M3.7c §4）的 portal 插槽：composer
-				 *  下方、设计体系 rail 之下（§2.2 信息架构最底行）。空容器，内容由
-				 *  CreationModeRow 经 portal 渲染（草稿单一所有权在 chip 排侧）。 */}
-				{designActive && (
-					<div ref={setAssetSlot} className="gui-creation-assetslot w-full" data-testid="gui-creation-assetslot" />
-				)}
-				{/* Static tip, or live prompt preview while hovering/focusing a suggestion chip. */}
-				<p
-					key={hoveredSuggestion ? "suggest-preview" : tipKey}
-					className={`gui-tip mt-5 text-[13.5px] ${hoveredSuggestion ? "gui-tip--preview" : "text-[var(--color-text-faint)]"}`}
-					title={hoveredSuggestion ?? undefined}
-				>
-					{hoveredSuggestion ?? t(tipKey).replace("{mod}", modLabel()).replace("⌘", modLabel())}
-				</p>
-				{/* Suggestion chips: click fills composer (auto-selecting any editable
-				 * placeholder), Shift+Click / Cmd+Click sends immediately. */}
-				<HeightMorph
-					morphKey={`${showMore ? "open" : "closed"}:${suggestions.length}`}
-					className="gui-suggest-reveal mt-4"
-					fade={false}
-				>
-					<div className="gui-suggest">
-						{visibleSuggestions.map((s, i) => {
-							const r = resolveSuggestion(s);
-							const extra = i >= SUGGESTIONS_COLLAPSED_COUNT;
-							const chipCls = extra
-								? "gui-suggest-chip gui-liquid-glass gui-suggest-chip--expand"
-								: "gui-suggest-chip gui-liquid-glass";
-							const ChipIcon = ("labelKey" in s ? SUGGESTION_ICON_MAP[s.labelKey] : undefined) ?? Sparkles;
-							const applied = text.trim() === r.prompt.trim();
-							return (
-								<button
-									key={`${i}-${r.label}`}
-									type="button"
-									className={chipCls}
-									style={extra ? chipDelay(i) : undefined}
-									data-applied={applied ? "true" : undefined}
-									title={`${r.prompt}\n${t("general.suggestionClickHint")}`}
-									onPointerEnter={() => setHoveredSuggestion(r.prompt)}
-									onPointerLeave={() => setHoveredSuggestion(cur => (cur === r.prompt ? null : cur))}
-									onFocus={() => setHoveredSuggestion(r.prompt)}
-									onBlur={() => setHoveredSuggestion(cur => (cur === r.prompt ? null : cur))}
-									onClick={e => applySuggestion(r.prompt, e.shiftKey || e.metaKey || e.ctrlKey)}
-								>
-									<ChipIcon size={13} className="gui-suggest-chip-icon" aria-hidden="true" />
-									{/* The blur-in rides the label: the pane must keep its
-									 * backdrop sampling for the whole reveal. The label is
-									 * named, never `> span`: the liquid-glass runtime
-									 * inserts its warp layer as a <span> first child. */}
-									<span className="gui-suggest-chip-label">{r.label}</span>
-								</button>
-							);
-						})}
-						{/* conversation.hero.options 座位槽：快捷选项行追加的 list 席位。 */}
-						<SlotHost rpc={rpc} slot={HERO_OPTIONS_SLOT} cwd={project ?? undefined} />
-						{showMore && (
+				<div className="gui-welcome-dock">
+					{/* 恢复引导卡（就绪态 P0）：模型未配置时在输入框上方提示，
+					 * 一键跳引导的服务商配置步（musepi-open-onboarding detail.step，
+					 * OnboardingOverlay 支持可选定位）。ready 时零渲染——就绪态是
+					 * 引导不是门禁，专注模式下也不显示（输入优先）。 */}
+					{modelMissing && !focused && (
+						<div className="gui-welcome-setup mb-3" role="status">
+							<div className="gui-welcome-setup-text">
+								<span className="gui-welcome-setup-title">{t("general.setUpModelStart")}</span>
+								<span className="gui-welcome-setup-desc">{t("general.connectProviderAdd.info")}</span>
+							</div>
 							<button
 								type="button"
-								className="gui-suggest-chip gui-liquid-glass gui-suggest-chip--manage gui-suggest-chip--expand"
-								style={chipDelay(visibleSuggestions.length)}
+								className="gui-btn gui-btn-primary gui-welcome-setup-btn"
 								onClick={() =>
 									window.dispatchEvent(
-										new CustomEvent("musepi-gui-open-settings-section", { detail: "suggestions" }),
+										new CustomEvent("musepi-open-onboarding", { detail: { step: ONBOARDING_PROVIDER_STEP } }),
 									)
 								}
 							>
-								<SlidersHorizontal size={13} className="gui-suggest-chip-icon" aria-hidden="true" />
-								<span className="gui-suggest-chip-label">{t("general.customSupplement")}</span>
+								{t("general.addModel")}
 							</button>
-						)}
-						<button
-							type="button"
-							className="gui-suggest-chip gui-liquid-glass gui-suggest-chip--more"
-							title={showMore ? t("general.collapseSuggestions") : t("general.moreSuggestions")}
-							aria-label={showMore ? t("general.collapseSuggestions") : t("general.moreSuggestions")}
-							aria-expanded={showMore}
-							onClick={showMore ? collapseSuggestions : expandSuggestions}
+						</div>
+					)}
+					{/* M3.7a design 模式内联形态(v2 修订):类型 chip 排直接落在
+					 * 工作区 chip 排上方一行,无弹层/无第二输入框。opendesign 铁律:
+					 * composer 是创建页永久锚点——template chip 选中时输入框常驻,
+					 * 模板 rail 落在 composer 下方(见 form 之后的 TemplateRail)。
+					 * 进出场走 Reveal(高度 240ms + 淡出 160ms + 内层位移,
+					 * gui-creation-reveal),收起的退场动画播完前保持挂载,
+					 * 草稿/句柄不因收起丢失。 */}
+					<Reveal open={designActive} className="gui-creation-reveal w-full">
+						<CreationModeRow
+							rpc={rpc}
+							active={designActive}
+							project={project ?? null}
+							assetSlot={assetSlot}
+							// 发送只在 designActive 时可达(§2.4 发送钩子由 composer
+							// 的 designActive 分支调用),designSubmit 缺省时兜底 false。
+							// 设计体系轴(M3.7b §3):选中体系的 id 在这里落进
+							// projectMetadata——只在选中时覆盖 designSystemId 键,
+							// 未选中保持 buildProjectMetadata 的 M3.1 占位(null)。
+							onSubmit={(metadata, message) => {
+								const withDesign = designStyle ? { ...metadata, designSystemId: designStyle } : metadata;
+								return designSubmit ? designSubmit(withDesign, message) : Promise.resolve(false);
+							}}
+							onClose={() => onModeChange?.("work")}
+							onStartFromChange={id => {
+								setStartFrom(id);
+								railRef.current?.setStartFrom(id);
+							}}
+							onStateChange={setRailState}
+							onReady={handle => {
+								railRef.current = handle;
+							}}
+						/>
+					</Reveal>
+					{/* Project target chips live inside the outer composer shell above the
+					 * inner card so they sit between the concentric double borders. */}
+					{/* composer 是创建页的永久锚点(opendesign 铁律):任何 chip
+					 * 选中态下输入框都保持可见可用——template chip 选中时模板 rail
+					 * 在 composer 下方展开(见 form 之后的 TemplateRail),输入框
+					 * 不再被替换/卸载,草稿跨 chip 切换存活。 */}
+					{/* Start-from picker (open-design StartFromPicker): which shape
+					 *  this creation begins from. Sits directly above the input —
+					 *  it is a decision made before writing, so it belongs with the
+					 *  input rather than up among the type chips, where it read as a
+					 *  layer squeezed between two chip rows. Hidden unless the
+					 *  design mode is armed; choosing nothing is a decision too, and
+					 *  that is the blank option inside this radio group. */}
+					{designActive && rpc && railState ? (
+						<div className="w-full px-0.5 pb-2">
+							<StartFromPicker
+								rpc={rpc}
+								value={startFrom}
+								onChange={setStartFrom}
+								tab={templateTabForChip(railState.chip)}
+							/>
+						</div>
+					) : null}
+					<form ref={formRef} className="gui-welcome-form relative w-full" onSubmit={submit}>
+						<ComposerFrame
+							className="gui-welcome-input"
+							hero
+							heroActive={beamOn}
+							frameOnly
+							chatInput
+							textLength={text.length}
+							onEditTextAttachment={onEditPaste}
+							shellHeader={projectChipsRow}
+							petStage={
+								pet.enabled && petStageConfig.enabled && companionPlacementShowsComposer(pet.mode) ? (
+									<MultiPetStage working={beamOn} petSize={44} />
+								) : null
+							}
+							pet={
+								pet.enabled && !petStageConfig.enabled && companionPlacementShowsComposer(pet.mode)
+									? ({ hovered, hopping }) => (
+											<CompanionArt
+												mood={hopping ? "dragging" : hovered ? "hover" : "rest"}
+												art={pet.art}
+												size={34}
+												gloss={pet.decor.gloss}
+												accessory={pet.decor.accessory}
+											/>
+										)
+									: null
+							}
+							attachments={attachments}
+							voiceActive={
+								dictation.phase === "recording" || dictation.phase === "transcribing"
+									? dictation.phase
+									: undefined
+							}
+							onVoiceHoldStart={() => {
+								if (dictation.phase === "idle") void voiceSetup.onToggle();
+							}}
+							voiceDock={
+								<VoiceOverlays dictation={dictation} modelKey={sttModelKey} dialog={voiceSetup.dialog} />
+							}
+							aboveRow={<SlotHost rpc={rpc} slot={COMPOSER_INPUT_DOCK_SLOT} cwd={project ?? undefined} />}
+							{...attachmentChipActions({
+								attachments,
+								setAttachments,
+								setText,
+								editorRef: taRef,
+								setSketch,
+								openAddMenu: () => openAttachMenu.current?.(),
+							})}
+							footerLeft={
+								<>
+									<AttachMenu
+										onReady={open => {
+											openAttachMenu.current = open;
+										}}
+										goalMode={goalArmed}
+										planMode={planArmed}
+										guidedMode={guidedArmed}
+										// Welcome toggles ARM the mode chip only — no popup
+										// dialog, no session creation (the input keeps its
+										// shape). The first sent message applies the mode
+										// to the session it creates.
+										onToggleGoal={() => setGoalArmed(v => !v)}
+										onTogglePlan={() => setPlanArmed(v => !v)}
+										// Guided goal needs a live session (the interview runs
+										// Guided goal is ARMED here, not started: the row used to create
+										// a session and fire the hidden interview kickoff immediately,
+										// which read as "click = a message I did not write". The user
+										// writes the objective and sends; that first prompt carries
+										// guidedGoal so the daemon opens the interview from it.
+										onGuidedGoal={() => {
+											sfxFor("first");
+											setGuidedArmed(true);
+											setGoalArmed(false);
+											setPlanArmed(false);
+											requestAnimationFrame(() => taRef.current?.focus());
+										}}
+										onPickImages={files => void addFiles(files)}
+										// Same entry set as the session composer: the empty
+										// state is not a reduced product. File chips wait in
+										// state until the session this prompt creates exists.
+										onPickFiles={files => void addFiles(files)}
+										onSketch={() => setSketch({ open: true, editId: null, initial: null, scene: null })}
+										onCaptureScreen={openCapture}
+										// Welcome = no session workspace: without rpc/cwd the
+										//「＋」sub-pickers stay hidden (M2-2.6 spec), so only
+										// the focus hand-back is wired here.
+										onFocusComposer={() => taRef.current?.focus()}
+										onInsert={token => insertComposerToken(taRef.current, token, setText)}
+									/>
+									{/* Focus mode sits between the attach menu and the model
+									 * selector — between the attach menu and the model selector. */}
+									{onToggleFocus && <FocusButton focused={focused ?? false} onPress={onToggleFocus} />}
+									<ModelThinkingCapsule
+										rpc={rpc}
+										sessionId={null}
+										presetModelId={presetModelId ?? modelId}
+										thinkingLevel={thinking}
+										thinkingConfigLevel={thinking}
+										thinkingEfforts={thinkingEfforts}
+										allowSetDefault
+										onAddProvider={onAddProvider}
+										onModelSelect={pick => {
+											modelTouched.current = true;
+											setModelId(pick);
+										}}
+										onSetThinking={v => {
+											thinkingTouched.current = true;
+											setThinking(v);
+										}}
+									/>
+									{/* Design style select (M3.7b §3, WorkBuddy footer-pill
+									 * parity): the pick lands in the creation draft
+									 * (designSystemId → projectMetadata), same source as
+									 * the preview rail below the composer. */}
+									{isDesignArmed && (
+										<DesignStyleSelect
+											systems={designSystems}
+											selected={designStyle}
+											onPick={pickDesignStyle}
+										/>
+									)}
+									{/* Armed mode chips (plan/goal): shown IN the button row
+									 * right of the thinking selector so the armed state is
+									 * visible without opening the attach menu. */}
+									{goalArmed && (
+										<button
+											type="button"
+											className="gui-mode-chip gui-mode-chip--armed"
+											title={t("general.nextMessageBecomesGoal")}
+											onClick={() => setGoalArmed(false)}
+										>
+											<Icon name="target" className="h-3 w-3" />
+											<span>{t("general.goal")}</span>
+										</button>
+									)}
+									{planArmed && (
+										<button
+											type="button"
+											className="gui-mode-chip gui-mode-chip--armed"
+											title={t("general.planMode")}
+											onClick={() => setPlanArmed(false)}
+										>
+											<Icon name="compass-3" className="h-3 w-3" />
+											<span>{t("tools.plan")}</span>
+										</button>
+									)}
+									{guidedArmed && (
+										<button
+											type="button"
+											className="gui-mode-chip gui-mode-chip--armed"
+											title={t("general.guidedGoalModeHint")}
+											onClick={() => setGuidedArmed(false)}
+										>
+											<Icon name="chat-1" className="h-3 w-3" />
+											<span>{t("general.guidedGoalMode")}</span>
+										</button>
+									)}
+								</>
+							}
+							footerRight={
+								<>
+									{/* Approval mode — a global setting, so it works session-less. */}
+									<ApprovalModeButton rpc={rpc} />
+									{/* Provider subscription quota ring — keeps /usage quota accessible on
+									 * the empty home composer before a session starts. */}
+									{rpc && (
+										<ContextRing
+											mode="quota"
+											percent={null}
+											tokens={null}
+											contextWindow={null}
+											fetchQuota={fetchHeroQuota}
+										/>
+									)}
+									{/* Mic: a state icon only. The clock, the level and the phase
+									 * all live in the in-input dictation strip. */}
+									<VoiceButton
+										state={dictation.phase}
+										disabled={!sttEnabled}
+										onToggle={() => void voiceSetup.onToggle()}
+									/>
+									<button
+										type="submit"
+										ref={quotaAnchorRef}
+										className="gui-send-btn"
+										disabled={!canSend}
+										aria-label={t("settings.sendMessage")}
+									>
+										<Icon name="send-plane" className="h-3.5 w-3.5" />
+									</button>
+								</>
+							}
 						>
-							<MorphIcon icon={showMore ? XIcon : PlusIcon} size={13} spring="snappy" />
-						</button>
-					</div>
-				</HeightMorph>
-				{/* Real-time reminders (kimi 实时提醒 parity): background-working
-				 * sessions (进行中) + completed-but-unread ones below the empty
-				 * composer; click opens the session, 一键已读 clears unread. */}
-				{reminders && reminders.length > 0 && (
-					<RemindersPanel
-						reminders={reminders}
-						onSelect={onSelectReminder ?? (() => {})}
-						onMarkAllRead={onMarkAllRead ?? (() => {})}
-					/>
-				)}
+							<div className="gui-welcome-ta-wrap flex items-start gap-1.5">
+								{quotes.length > 0 && (
+									<div className="gui-welcome-quotes">
+										<QuoteCards
+											contexts={quotes}
+											onRemove={index => setQuotes(current => current.filter((_, i) => i !== index))}
+											onChange={(index, context) =>
+												setQuotes(current => current.map((item, i) => (i === index ? context : item)))
+											}
+										/>
+									</div>
+								)}
+								{renderCompMenu(
+									<CompletionMenus
+										slashOpen={slashOpen}
+										slashItems={slashFilter}
+										slashIdx={slashIdx}
+										onPickSlash={insertSlash}
+										atOpen={atOpen}
+										atEntries={atFilter}
+										atIdx={atIdx}
+										atQuery={atQuery}
+										onPickAt={insertAt}
+									/>,
+								)}
+
+								{editingPaste && (
+									<LongPasteDialog
+										lineCount={editingPaste.text.split(String.fromCharCode(10)).length}
+										charCount={editingPaste.text.length}
+										text={editingPaste.text}
+										onSave={text => {
+											saveEditedPaste({ id: editingPaste.id, text, attachments, setAttachments, rpc });
+											setEditingPaste(null);
+										}}
+										onDismiss={() => setEditingPaste(null)}
+									/>
+								)}
+								<ComposerEditorStack
+									editorRef={el => {
+										taRef.current = el;
+										compAnchorRef(el?.dom ?? null);
+									}}
+									value={text}
+									variant="welcome"
+									className="gui-composer-editor gui-composer-editor--welcome"
+									focused={focused}
+									autoFocus
+									onPaste={intake.onPaste}
+									onDragOver={intake.onDragOver}
+									onDrop={intake.onDrop}
+									onChange={intake.onChange}
+									onKeyDown={e => {
+										// IME composition: the confirming Enter commits the
+										// candidate text — never submit while composing.
+										if (e.isComposing || e.keyCode === 229) return;
+										// Attachment keyboard flow (WeChat parity): Backspace/
+										// Delete on an empty input removes the last image chip;
+										// a select-all delete empties attachments too.
+										if (e.key === "Backspace" || e.key === "Delete") {
+											const ta = taRef.current;
+											if (ta) {
+												// Mention tokens are atoms: one key removes the whole
+												// `@图片N` (and its trailing space); unresolved
+												// `@名字` stays prose.
+												if (ta.selectionStart === ta.selectionEnd) {
+													const live = (name: string): boolean =>
+														resolveMentionChip(name, attachments) !== null;
+													const edit =
+														e.key === "Backspace"
+															? deleteMentionTokenBefore(ta.value, ta.selectionStart, live)
+															: deleteMentionTokenAfter(ta.value, ta.selectionStart, live);
+													if (edit) {
+														e.preventDefault();
+														setText(edit.next);
+														const caret = edit.caret;
+														requestAnimationFrame(() => taRef.current?.setSelectionRange(caret, caret));
+														return;
+													}
+												}
+												if (ta.value.length === 0 && attachments.length > 0) {
+													e.preventDefault();
+													setAttachments(prev => prev.slice(0, -1));
+													return;
+												}
+												if (
+													ta.selectionStart === 0 &&
+													ta.selectionEnd === ta.value.length &&
+													ta.value.length > 0
+												) {
+													clearAllRef.current = true;
+												}
+											}
+										}
+										const menus: {
+											open: boolean;
+											list: unknown[];
+											idx: number;
+											setIdx: (n: number) => void;
+											insert: () => void;
+										}[] = [
+											{
+												open: slashOpen,
+												list: slashFilter,
+												idx: slashIdx,
+												setIdx: setSlashIdx,
+												insert: () => slashFilter[slashIdx] && insertSlash(slashFilter[slashIdx]!.name),
+											},
+											{
+												open: atOpen,
+												list: atFilter,
+												idx: atIdx,
+												setIdx: setAtIdx,
+												insert: () => atFilter[atIdx] && insertAt(atFilter[atIdx]!),
+											},
+										];
+										for (const m of menus) {
+											if (!m.open || m.list.length === 0) continue;
+											if (e.key === "ArrowDown") {
+												e.preventDefault();
+												m.setIdx((m.idx + 1) % m.list.length);
+												return;
+											}
+											if (e.key === "ArrowUp") {
+												e.preventDefault();
+												m.setIdx((m.idx - 1 + m.list.length) % m.list.length);
+												return;
+											}
+											if (e.key === "Enter" || e.key === "Tab") {
+												e.preventDefault();
+												m.insert();
+												return;
+											}
+											if (e.key === "Escape") {
+												e.preventDefault();
+												setSlashOpen(false);
+												setAtOpen(false);
+												return;
+											}
+										}
+										if (e.key === "Enter" && !e.shiftKey) {
+											e.preventDefault();
+											submit(e as unknown as FormEvent<HTMLFormElement>);
+										}
+									}}
+									placeholder={
+										// Dictating means "speak": the state line says so, and a
+										// "what you could type" hint under it competes with it.
+										dictation.phase !== "idle"
+											? ""
+											: (placeholder ??
+												composerPlaceholder({
+													surface: "welcome",
+													working: busy === true,
+													attachmentCount: attachments.length,
+													designPlaceholder:
+														designActive && railState?.placeholder
+															? railState.placeholder
+															: isDesignArmed
+																? t("composer.designEmptyPlaceholder")
+																: null,
+												}))
+									}
+									spellCheck={(() => {
+										try {
+											return localStorage.getItem("musepi-gui-chat-spellcheck") === "1";
+										} catch {
+											return false;
+										}
+									})()}
+									marks={marks}
+									resolveMention={resolveMention}
+									onMentionClick={intake.onMentionClick}
+								/>
+							</div>
+						</ComposerFrame>
+					</form>
+					{/* 模板 rail（template chip 的内容区，§3.4 机制不变）：composer
+					 * 下方、设计体系 rail 上方内联展开（与 DesignSystemRail 同层
+					 * 同构）。opendesign 铁律——composer 是创建页永久锚点，选中
+					 * template chip 只展开本 rail，输入框纹丝不动；展开把下方内容
+					 * 下推，不做位移动画。进出场走 Reveal（高度 240ms + 淡出 160ms
+					 * + 内层位移，gui-creation-reveal），gui-motion-off /
+					 * prefers-reduced-motion 归零；节点常驻，草稿不因切换丢失。 */}
+					<Reveal open={designTemplate} className="gui-creation-reveal w-full">
+						<TemplateRail
+							rpc={rpc}
+							active={designTemplate}
+							// 点模板行 = 带模板快照建会话（createFromTemplate 语义不变）；
+							// 设计体系轴（M3.7b §3）与 chip 排发送同源：选中体系的 id 在这里
+							// 落进 projectMetadata，未选中不覆盖快照里的键。
+							onCreate={metadata => {
+								const withDesign = designStyle ? { ...metadata, designSystemId: designStyle } : metadata;
+								return designSubmit ? designSubmit(withDesign) : Promise.resolve(false);
+							}}
+							// 创建成功 → mode chip 复位 work（与原 createFromTemplate 的
+							// onClose 收尾一致）。
+							onCreated={() => onModeChange?.("work")}
+							onBusyChange={setTemplateBusy}
+							// 「空白起步」等价路径：聚焦 composer，直接输入发送即可建会话。
+							onBlankStart={() => taRef.current?.focus()}
+						/>
+					</Reveal>
+					{/* 设计体系预览 rail（M3.7b §3.3）：design armed 时落在 composer
+					 * 下方——120×72 色卡+名称卡横排，选中与风格胶囊同源 state；
+					 * 左右边缘羽化与入场 stagger 见 design-system-rail.tsx。 */}
+					{isDesignArmed && (
+						<DesignSystemRail systems={designSystems} selected={designStyle} onPick={pickDesignStyle} />
+					)}
+					{/* 素材策略行 + 「高级 ▸」折叠区（M3.7c §4）的 portal 插槽：composer
+					 *  下方、设计体系 rail 之下（§2.2 信息架构最底行）。空容器，内容由
+					 *  CreationModeRow 经 portal 渲染（草稿单一所有权在 chip 排侧）。 */}
+					{designActive && (
+						<div
+							ref={setAssetSlot}
+							className="gui-creation-assetslot w-full"
+							data-testid="gui-creation-assetslot"
+						/>
+					)}
+					{/* Static tip, or live prompt preview while hovering/focusing a suggestion chip. */}
+					<p
+						key={hoveredSuggestion ? "suggest-preview" : tipKey}
+						className={`gui-tip mt-5 text-[13.5px] ${hoveredSuggestion ? "gui-tip--preview" : "text-[var(--color-text-faint)]"}`}
+						title={hoveredSuggestion ?? undefined}
+					>
+						{hoveredSuggestion ?? t(tipKey).replace("{mod}", modLabel()).replace("⌘", modLabel())}
+					</p>
+					{/* Suggestion chips: click fills composer (auto-selecting any editable
+					 * placeholder), Shift+Click / Cmd+Click sends immediately. */}
+					<HeightMorph
+						morphKey={`${interfaceLayout}:${showMore ? "open" : "closed"}:${activeSuggestions.length}`}
+						className="gui-suggest-reveal mt-4"
+						fade={false}
+					>
+						<div className="gui-suggest" data-suggestion-layout={interfaceLayout}>
+							{visibleSuggestions.map((item, i) => {
+								const extra = i >= collapsedCount;
+								const chipCls = extra
+									? "gui-suggest-chip gui-liquid-glass gui-suggest-chip--expand"
+									: "gui-suggest-chip gui-liquid-glass";
+								const ChipIcon = item.icon;
+								const applied = text.trim() === item.prompt.trim();
+								return (
+									<button
+										key={item.key}
+										type="button"
+										className={chipCls}
+										style={extra ? chipDelay(i) : undefined}
+										data-applied={applied ? "true" : undefined}
+										data-suggestion-mode={interfaceLayout}
+										title={`${item.prompt}\n${t("general.suggestionClickHint")}`}
+										onPointerEnter={() => setHoveredSuggestion(item.prompt)}
+										onPointerLeave={() => setHoveredSuggestion(cur => (cur === item.prompt ? null : cur))}
+										onFocus={() => setHoveredSuggestion(item.prompt)}
+										onBlur={() => setHoveredSuggestion(cur => (cur === item.prompt ? null : cur))}
+										onClick={e => applySuggestion(item.prompt, e.shiftKey || e.metaKey || e.ctrlKey)}
+									>
+										<ChipIcon size={13} className="gui-suggest-chip-icon" aria-hidden="true" />
+										{/* The blur-in rides the label: the pane must keep its
+										 * backdrop sampling for the whole reveal. The label is
+										 * named, never `> span`: the liquid-glass runtime
+										 * inserts its warp layer as a <span> first child. */}
+										<span className="gui-suggest-chip-label">{item.label}</span>
+									</button>
+								);
+							})}
+							{/* conversation.hero.options 座位槽：快捷选项行追加的 list 席位。 */}
+							<SlotHost rpc={rpc} slot={HERO_OPTIONS_SLOT} cwd={project ?? undefined} />
+							{showMore && (
+								<button
+									type="button"
+									className="gui-suggest-chip gui-liquid-glass gui-suggest-chip--manage gui-suggest-chip--expand"
+									style={chipDelay(visibleSuggestions.length)}
+									onClick={() =>
+										window.dispatchEvent(
+											new CustomEvent("musepi-gui-open-settings-section", { detail: "suggestions" }),
+										)
+									}
+								>
+									<SlidersHorizontal size={13} className="gui-suggest-chip-icon" aria-hidden="true" />
+									<span className="gui-suggest-chip-label">{t("general.customSupplement")}</span>
+								</button>
+							)}
+							<button
+								type="button"
+								className="gui-suggest-chip gui-liquid-glass gui-suggest-chip--more"
+								title={showMore ? t("general.collapseSuggestions") : t("general.moreSuggestions")}
+								aria-label={showMore ? t("general.collapseSuggestions") : t("general.moreSuggestions")}
+								aria-expanded={showMore}
+								onClick={showMore ? collapseSuggestions : expandSuggestions}
+							>
+								<MorphIcon icon={showMore ? XIcon : PlusIcon} size={13} spring="snappy" />
+							</button>
+						</div>
+					</HeightMorph>
+					{/* Real-time reminders (kimi 实时提醒 parity): background-working
+					 * sessions (进行中) + completed-but-unread ones below the empty
+					 * composer; click opens the session, 一键已读 clears unread. */}
+					{reminders && reminders.length > 0 && (
+						<RemindersPanel
+							reminders={reminders}
+							onSelect={onSelectReminder ?? (() => {})}
+							onMarkAllRead={onMarkAllRead ?? (() => {})}
+						/>
+					)}
+				</div>
 			</div>
 		</>
 	);
@@ -2607,6 +2785,7 @@ export function HeroComposer({
 				className="gui-welcome relative flex h-full flex-1 flex-col items-center justify-center overflow-hidden px-8"
 				data-focused={focused ? "1" : undefined}
 				data-home-wallpaper={pluginHomeWallpaperLoaded ? "1" : undefined}
+				data-interface-layout={interfaceLayout}
 			>
 				<ThemeWallpaperLayer surface="home" onPluginHomeLoadedChange={setPluginHomeWallpaperLoaded} />
 				<SlotHost

@@ -542,19 +542,21 @@ export function useFloatingMenu(
 		};
 		const onKey = (e: KeyboardEvent): void => {
 			if (e.key !== "Escape") return;
-			// Claim the key: the window-level bare-Escape binding only
-			// interrupts the running turn for UNCLAIMED Escape, and the
-			// popup's own focus stays on its trigger (outside this portal),
-			// so the target cannot mark it.
+			// Claim Escape in capture phase and stop propagation so outer modals
+			// (such as OnboardingOverlay) and window-level bare-Escape bindings
+			// never close the underlying modal or interrupt the running turn
+			// while a floating dropdown is open.
 			e.preventDefault();
+			e.stopPropagation();
+			e.stopImmediatePropagation();
 			close();
 			if (anchorEl instanceof HTMLElement) anchorEl.focus();
 		};
 		document.addEventListener("mousedown", onDocDown);
-		document.addEventListener("keydown", onKey);
+		document.addEventListener("keydown", onKey, true);
 		return () => {
 			document.removeEventListener("mousedown", onDocDown);
-			document.removeEventListener("keydown", onKey);
+			document.removeEventListener("keydown", onKey, true);
 		};
 	}, [open, onOpenChange, anchorEl]);
 

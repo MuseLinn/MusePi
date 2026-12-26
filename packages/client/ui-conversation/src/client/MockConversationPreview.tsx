@@ -369,6 +369,7 @@ export function MockComposer({
 	onVoiceHoldStart,
 	focused = false,
 	sendPressed = false,
+	suppressSeasonal = false,
 }: {
 	mic?: ReactNode;
 	/** Input-area override; defaults to the localized placeholder. */
@@ -387,8 +388,11 @@ export function MockComposer({
 	focused?: boolean;
 	/** Momentary press highlight when the Hero virtual pointer clicks Send. */
 	sendPressed?: boolean;
+	/** Omit seasonal snow cap and corner frost inside compact hero previews to avoid chip overlap. */
+	suppressSeasonal?: boolean;
 }): ReactNode {
 	const seasonal = useSeasonalTouches();
+	const showSeasonal = seasonal.enabled && !suppressSeasonal;
 	const pill = inputStyle === "pill";
 	const voiceHold = useComposerVoiceHold({
 		enabled: Boolean(onVoiceHoldStart) && !voiceActive,
@@ -401,21 +405,21 @@ export function MockComposer({
 			className={`gui-composer-shell gui-liquid-glass gui-effect-preview-composer-shell${
 				pill ? " gui-composer-shell--pill" : ""
 			}`}
-			data-snow={seasonal.enabled ? "true" : undefined}
-			data-season={seasonal.enabled ? seasonal.activeSeason : undefined}
+			data-snow={showSeasonal ? "true" : undefined}
+			data-season={showSeasonal ? seasonal.activeSeason : undefined}
 			data-voice-active={voiceActive || undefined}
 			data-voice-hold={voiceHold.charging ? "charging" : undefined}
 			{...voiceHold.handlers}
 		>
 			{overlays}
-			{seasonal.enabled && <ComposerSnowCap season={seasonal.activeSeason} />}
+			{showSeasonal && <ComposerSnowCap season={seasonal.activeSeason} />}
 			<div
 				className={`gui-effect-preview-composer gui-composer-frame${pill ? " gui-composer-frame--pill" : ""}${
 					focused ? " gui-effect-preview-composer--focused" : ""
 				}`}
 				data-composer-form={pill ? "pill" : "frame"}
 			>
-				{seasonal.enabled && <ComposerFrostCorners textLength={0} season={seasonal.activeSeason} />}
+				{showSeasonal && <ComposerFrostCorners textLength={0} season={seasonal.activeSeason} />}
 				{pill && (
 					<span className="gui-effect-preview-plus" aria-hidden="true">
 						+
@@ -911,6 +915,7 @@ export function MockConversationPreview({
 	return (
 		<div
 			ref={stageRef}
+			data-hero-framed={framed ? "true" : undefined}
 			className={`gui-effect-preview${framed ? " gui-effect-preview--session" : ""}${
 				inWelcome ? " gui-effect-preview--welcome" : ""
 			}${islandExpanded ? " gui-effect-preview--island-open" : ""}${
@@ -1008,6 +1013,7 @@ export function MockConversationPreview({
 					input={typingInput}
 					focused={composerFocused}
 					sendPressed={sendPressed}
+					suppressSeasonal={framed}
 				/>
 			)}
 			{heroScene && closingFlourish && (

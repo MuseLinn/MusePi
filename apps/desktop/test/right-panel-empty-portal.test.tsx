@@ -311,7 +311,7 @@ describe("RightPanelEmptyHome quick search, URL bar, live sections & customizati
 });
 
 describe("Portal Anti-Clip Tooltips & Browser Layering Coordination", () => {
-	test("positions portal tooltip to the left of right panel and clamps on narrow viewports", () => {
+	test("positions portal tooltip tightly below the hovered row and flips/clamps near viewport edges", () => {
 		const placed = computeLeftPortalTooltipPosition({
 			anchorRect: { left: 960, top: 200, right: 1260, bottom: 230, width: 300, height: 30 },
 			panelRect: { left: 940, top: 48, right: 1280, bottom: 800, width: 340, height: 752 },
@@ -320,9 +320,21 @@ describe("Portal Anti-Clip Tooltips & Browser Layering Coordination", () => {
 			tipWidth: 280,
 			tipHeight: 44,
 		});
-		expect(placed.side).toBe("left");
-		expect(placed.left).toBe(650);
-		expect(placed.top).toBeGreaterThanOrEqual(8);
+		expect(placed.side).toBe("bottom");
+		expect(placed.top).toBe(236);
+		expect(placed.left).toBe(960);
+		expect(placed.left).toBeGreaterThanOrEqual(940);
+
+		const nearBottom = computeLeftPortalTooltipPosition({
+			anchorRect: { left: 960, top: 740, right: 1260, bottom: 770, width: 300, height: 30 },
+			panelRect: { left: 940, top: 48, right: 1280, bottom: 800, width: 340, height: 752 },
+			viewportWidth: 1280,
+			viewportHeight: 800,
+			tipWidth: 280,
+			tipHeight: 44,
+		});
+		expect(nearBottom.side).toBe("top");
+		expect(nearBottom.top).toBe(690);
 
 		const narrow = computeLeftPortalTooltipPosition({
 			anchorRect: { left: 20, top: 100, right: 300, bottom: 130, width: 280, height: 30 },
@@ -386,7 +398,7 @@ describe("Portal Anti-Clip Tooltips & Browser Layering Coordination", () => {
 		expect(tip === null).toBe(false);
 		expect(tip?.parentElement).toBe(document.body);
 		expect(tip?.style.position).toBe("fixed");
-		expect(tip?.dataset.side).toBe("left");
+		expect(tip?.dataset.side).toBe("bottom");
 		expect(tip?.textContent).toContain("--verbose");
 		expect(overlayEvents.includes(true)).toBe(true);
 

@@ -78,7 +78,12 @@ export function GuiSelect<T extends string>({
 			// Navigation applies while focus is on the trigger OR inside the
 			// listbox (opening via keyboard leaves focus on the trigger).
 			if (t && !listRef.current?.contains(t) && !btnRef.current?.contains(t)) return;
-			if (e.key === "ArrowDown") {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				e.stopPropagation();
+				setOpen(false);
+				btnRef.current?.focus();
+			} else if (e.key === "ArrowDown") {
 				e.preventDefault();
 				setHighlight(h => (h + 1) % options.length);
 			} else if (e.key === "ArrowUp") {
@@ -128,6 +133,13 @@ export function GuiSelect<T extends string>({
 				}}
 				onKeyDown={e => {
 					if (disabled) return;
+					if (open && e.key === "Escape") {
+						e.preventDefault();
+						e.stopPropagation();
+						setOpen(false);
+						btnRef.current?.focus();
+						return;
+					}
 					if (!open && (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp")) {
 						e.preventDefault();
 						setOpen(true);

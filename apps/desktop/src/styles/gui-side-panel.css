@@ -7377,8 +7377,8 @@ button.gui-group-detail-member:hover {
 }
 
 .gui-rp-portal-tip {
-	max-width: min(340px, calc(100vw - 16px));
-	padding: 7px 10px;
+	max-width: min(320px, calc(100vw - 16px));
+	padding: 6px 10px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--bg-overlay) 92%, transparent);

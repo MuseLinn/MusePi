@@ -20,14 +20,14 @@ import { VoiceOrb, type VoiceOrbPhase } from "./VoiceOrb";
 
 type MicrophonePhase = "unknown" | "granted" | "checking" | "ready" | "denied" | "unavailable";
 type ModelPhase = "loading" | "missing" | "ready" | "downloading" | "error" | "unavailable";
-export type VoiceShowcaseMode = "full-duplex" | "orb" | "dictation";
+export type VoiceShowcaseMode = "dictation" | "orb" | "read-aloud";
 type ModelRow = SttModelStatusResponse["models"][number];
 
 const VOICE_MODES = [
 	{
-		id: "full-duplex",
-		labelKey: "settings.onboardingVoiceModeFullDuplex",
-		descKey: "settings.onboardingVoiceModeFullDuplexDesc",
+		id: "dictation",
+		labelKey: "settings.onboardingVoiceModeDictation",
+		descKey: "settings.onboardingVoiceModeDictationDesc",
 	},
 	{
 		id: "orb",
@@ -35,9 +35,9 @@ const VOICE_MODES = [
 		descKey: "settings.onboardingVoiceModeOrbDesc",
 	},
 	{
-		id: "dictation",
-		labelKey: "settings.onboardingVoiceModeDictation",
-		descKey: "settings.onboardingVoiceModeDictationDesc",
+		id: "read-aloud",
+		labelKey: "settings.onboardingVoiceModeReadAloud",
+		descKey: "settings.onboardingVoiceModeReadAloudDesc",
 	},
 ] as const;
 
@@ -62,8 +62,8 @@ export function voiceOrbPhaseForMode(
 		return "error";
 	}
 	if (opts?.modelPhase === "downloading") return "downloading";
-	if (mode === "orb") return "working";
-	if (mode === "dictation") return "transcribing";
+	if (mode === "orb") return "transcribing";
+	if (mode === "read-aloud") return "working";
 	return "listening";
 }
 
@@ -85,7 +85,7 @@ export function OnboardingVoiceSetup({
 	const locale = useLocale();
 	const recommendedKey = recommendedSttModelKey(locale);
 	const [microphone, setMicrophone] = useState<MicrophonePhase>("unknown");
-	const [internalMode, setInternalMode] = useState<VoiceShowcaseMode>("full-duplex");
+	const [internalMode, setInternalMode] = useState<VoiceShowcaseMode>("dictation");
 	const voiceMode = controlledMode ?? internalMode;
 	const setVoiceMode = useCallback(
 		(next: VoiceShowcaseMode) => {
@@ -239,11 +239,7 @@ export function OnboardingVoiceSetup({
 
 	const activeVoiceMode = VOICE_MODES.find(item => item.id === voiceMode) ?? VOICE_MODES[0];
 	const voiceReady = (microphone === "granted" || microphone === "ready") && model.phase === "ready";
-	const liveBadge = voiceReady
-		? t("settings.onboardingVoiceStatusReady")
-		: voiceMode === "full-duplex"
-			? t("settings.onboardingVoiceStatusLive")
-			: t("settings.onboardingVoiceStatusSetup");
+	const liveBadge = voiceReady ? t("settings.onboardingVoiceStatusReady") : t("settings.onboardingVoiceStatusSetup");
 	const orbPhase = voiceOrbPhaseForMode(voiceMode, { microphone, modelPhase: model.phase });
 
 	return (

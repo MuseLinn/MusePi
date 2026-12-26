@@ -248,9 +248,12 @@ describe("ContextPanel managed browser integration", () => {
 	it("localizes every add-menu surface and opens browser content by managed id", () => {
 		const { latest } = mountPanel();
 		openAddMenu();
-		const expected = SURFACES.filter(surface => surface.group === "primary" && surface.availability === "always").map(
-			surface => t(surface.label as TranslationKey),
-		);
+		const expected = [
+			t("transcript.panelNewBlankTab"),
+			...SURFACES.filter(surface => surface.group === "primary" && surface.availability === "always").map(surface =>
+				t(surface.label as TranslationKey),
+			),
+		];
 		const labels = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].map(button =>
 			button.textContent?.trim(),
 		);

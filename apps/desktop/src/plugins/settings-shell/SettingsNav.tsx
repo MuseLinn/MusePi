@@ -1,17 +1,17 @@
-import { type RpcClient, SearchField, t, tLoose } from "@musepi/client-core";
+import { getLocaleSnapshot, type RpcClient, SearchField, t, tLoose } from "@musepi/client-core";
 import { matchSettingRows, type SettingSearchRow } from "@musepi/client-core/src/lib/settings-search";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
-import { GuiSelect, Icon, type IconName, iconSpriteData } from "@musepi/client-ui-primitives";
+import { Icon, type IconName, iconSpriteData } from "@musepi/client-ui-primitives";
 import { MenuPopup } from "@musepi/client-ui-primitives/client";
-import { ChevronRight, Sparkles } from "lucide-react";
+import { Check, ChevronRight, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SECTION_ALIAS, type SectionId, type SectionRequest } from "../../lib/settings-nav";
 import {
 	BILINGUAL_SETTINGS_ENTRIES,
 	executeSearchAgentIntent,
-	isNaturalLanguageQuery,
+	formatShortModelLabel,
 	resolveNaturalSettingsIntent,
 	SEARCH_AGENT_AUTO_VALUE,
 	searchBilingualSettings,
@@ -681,6 +681,8 @@ export function SettingsNav({
 	onQueryChange,
 	settingsRows,
 	onSelectRow,
+	onOpenSession,
+	cwd = null,
 	contributionsKnown = true,
 	rpc = null,
 }: {
@@ -702,6 +704,10 @@ export function SettingsNav({
 	 *  and jump to the page that renders it. */
 	settingsRows?: readonly SettingSearchRow[];
 	onSelectRow?(section: string, key: string): void;
+	/** Opens a newly dispatched AI settings session in the main chat surface. */
+	onOpenSession?(sessionId: string): void;
+	/** Active workspace directory forwarded to live AI `session.create`. */
+	cwd?: string | null;
 	/** False while the contribution list is still loading: plugin-owned pages
 	 *  keep their rows until the answer is known. */
 	contributionsKnown?: boolean;
@@ -715,13 +721,14 @@ export function SettingsNav({
 	const collapsedNav = useCollapsedNav();
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [aiPanelOpen, setAiPanelOpen] = useState(false);
+	const [modelMenuOpen, setModelMenuOpen] = useState(false);
 	const [advancedOpen, setAdvancedOpen] = useState(false);
 	const [agentBusy, setAgentBusy] = useState(false);
 	const [agentFeedback, setAgentFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 	const searchModel = useSearchAgentModel(rpc);
 	const queryTrimmed = query.trim();
 	const naturalIntent = useMemo(() => resolveNaturalSettingsIntent(queryTrimmed), [queryTrimmed]);
-	const showAgentCard = aiPanelOpen || isNaturalLanguageQuery(queryTrimmed);
+	const isZh = getLocaleSnapshot().startsWith("zh");
 	const advancedItems = useMemo(
 		() => groups.flatMap(group => group.items.filter(item => item.advanced === true)),
 		[groups],
@@ -743,6 +750,19 @@ export function SettingsNav({
 	);
 	const isSearching = !collapsedNav && queryTrimmed.length > 0;
 	const displayedGroups = isSearching ? filterNavGroups(groups, query) : primaryGroups;
+	const activeModelValue = searchModel.selectedModel ?? SEARCH_AGENT_AUTO_VALUE;
+	const modelButtonTitle = `${t("settings.searchAgentModelLabel")}: ${
+		searchModel.effectiveModel ?? formatShortModelLabel(searchModel.effectiveModel)
+	}`;
+	const aiActionLabel = agentBusy
+		? t("settings.searchAgentApplying")
+		: naturalIntent.hasLocalActions && !naturalIntent.preferLiveAgent
+			? naturalIntent.summaryLabels.join(" · ")
+			: naturalIntent.targetSection && !naturalIntent.preferLiveAgent
+				? t("settings.searchAgentSectionHint", {
+						section: pageLabel(naturalIntent.targetSection),
+					})
+				: t("settings.searchAgentAskLive");
 	useEffect(() => {
 		setAgentFeedback(null);
 	}, [queryTrimmed]);
@@ -754,77 +774,111 @@ export function SettingsNav({
 				query: queryTrimmed,
 				rpc,
 				model: searchModel.effectiveModel,
+				cwd,
 				onNavigate: (section, key) => {
 					if (key && onSelectRow) onSelectRow(section, key);
 					else onSelect(section as SectionRequest);
 				},
+				onSelectSession: onOpenSession,
 				sectionLabel: pageLabel,
 			});
 			setAgentFeedback({ ok: res.ok, message: res.message });
 		} finally {
 			setAgentBusy(false);
 		}
-	}, [agentBusy, onSelect, onSelectRow, pageLabel, queryTrimmed, rpc, searchModel.effectiveModel]);
-	const quickAiPrompts = [t("settings.navAiQuickDark"), t("settings.navAiQuickFont"), t("settings.navAiQuickVoice")];
-	const renderAgentCard = (): ReactNode => {
-		if (!showAgentCard) return null;
+	}, [agentBusy, cwd, onOpenSession, onSelect, onSelectRow, pageLabel, queryTrimmed, rpc, searchModel.effectiveModel]);
+	const quickAiPrompts = isZh
+		? ["切换深色模式", "字体调大", "打开快捷键"]
+		: [t("settings.navAiQuickDark"), t("settings.navAiQuickFont"), "Open shortcuts"];
+	const quickAiExplain = isZh
+		? "本地秒改常用设置，开放问题自动交由 AI 助手"
+		: "Instant local changes, or live AI for open questions";
+	const modelBtnRef = useRef<HTMLButtonElement | null>(null);
+	const searchFabRef = useRef<HTMLButtonElement | null>(null);
+	const wasCollapsed = useRef(collapsedNav);
+	const navRef = useRef<HTMLDivElement | null>(null);
+	const scrollContentRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(navRef);
+	// One traveling wash for the whole nav (shared with the model rail and
+	// the PR board rail): hidden cleanly while filtering so row reshuffles
+	// never leave the champagne pill overlapping a section header.
+	const thumb = useSlidingThumb(isSearching ? null : activeSection);
+	const setScrollRoot = useCallback(
+		(el: HTMLDivElement | null): void => {
+			navRef.current = el;
+			thumb.setRoot(el);
+		},
+		[thumb.setRoot],
+	);
+	useLayoutEffect(() => {
+		if (!isSearching) thumb.place();
+	}, [activeSection, isSearching, aiPanelOpen, isAdvancedExpanded, displayedGroups.length, thumb.place]);
+	useEffect(() => {
+		if (isSearching || typeof ResizeObserver === "undefined") return;
+		const root = navRef.current;
+		const content = scrollContentRef.current;
+		if (!root && !content) return;
+		const observer = new ResizeObserver(() => {
+			thumb.place();
+		});
+		if (root) observer.observe(root);
+		if (content) observer.observe(content);
+		return () => observer.disconnect();
+	}, [isSearching, thumb.place]);
+	const closeSearch = useCallback(() => {
+		setSearchOpen(false);
+		onQueryChange("");
+		searchFabRef.current?.focus();
+	}, [onQueryChange]);
+	useEffect(() => {
+		if (wasCollapsed.current === collapsedNav) return;
+		wasCollapsed.current = collapsedNav;
+		setModelMenuOpen(false);
+		closeSearch();
+	}, [collapsedNav, closeSearch]);
+	useEffect(() => {
+		if (!searchOpen) return;
+		const close = (): void => closeSearch();
+		window.addEventListener("resize", close);
+		return () => window.removeEventListener("resize", close);
+	}, [searchOpen, closeSearch]);
+	const renderCompactAiBar = (inPopup = false): ReactNode => {
+		if (!queryTrimmed) return null;
 		return (
-			<div className="gui-settings-ai-card" data-settings-agent-card="">
-				<div className="flex items-start gap-2">
-					<span className="gui-settings-ai-icon" aria-hidden="true">
-						<Sparkles className="h-3 w-3" />
-					</span>
-					<div className="min-w-0 flex-1">
-						<div className="text-[11.5px] font-semibold leading-tight text-[var(--color-text)]">
-							{t("settings.searchAgentTitle")}
-						</div>
-						<div className="mt-0.5 truncate text-[10.5px] text-[var(--color-text-muted)]">
-							{!queryTrimmed
-								? t("settings.navAiQuickHint")
-								: naturalIntent.hasLocalActions
-									? naturalIntent.summaryLabels.join(" · ")
-									: naturalIntent.targetSection
-										? t("settings.searchAgentSectionHint", {
-												section: pageLabel(naturalIntent.targetSection),
-											})
-										: queryTrimmed}
-						</div>
-					</div>
-				</div>
-				{!queryTrimmed && (
-					<div className="gui-settings-ai-chips" data-settings-ai-chips="">
-						{quickAiPrompts.map(prompt => (
-							<button
-								key={prompt}
-								type="button"
-								className="gui-settings-ai-chip"
-								onClick={() => onQueryChange(prompt)}
-							>
-								{prompt}
-							</button>
-						))}
-					</div>
-				)}
-				<div className="flex items-center gap-1.5" data-settings-agent-model-picker="">
-					<GuiSelect
-						className="min-w-0 flex-1 text-[11px]"
-						ariaLabel={t("settings.searchAgentModelLabel")}
-						value={searchModel.selectedModel ?? SEARCH_AGENT_AUTO_VALUE}
-						options={searchModel.options}
-						onChange={searchModel.setSelectedModel}
-					/>
+			<div
+				className="flex flex-none flex-col gap-1 border-t border-[color-mix(in_oklab,var(--border)_74%,transparent)] px-2 py-1.5"
+				data-settings-agent-card=""
+			>
+				<div className="flex items-center gap-1">
 					<button
 						type="button"
-						disabled={agentBusy || !queryTrimmed}
-						className="gui-settings-ai-apply"
+						disabled={agentBusy}
+						className="gui-settings-ai-action"
+						data-settings-agent-run=""
+						title={aiActionLabel}
 						onClick={() => void runAgentFromNav()}
 					>
-						{agentBusy
-							? t("settings.searchAgentApplying")
-							: (naturalIntent.hasLocalActions || naturalIntent.targetSection) && !naturalIntent.preferLiveAgent
-								? t("settings.searchAgentApplyInstant")
-								: t("settings.searchAgentAskLive")}
+						<Sparkles className="h-3 w-3 flex-none" aria-hidden="true" />
+						<span className="min-w-0 flex-1 truncate">{aiActionLabel}</span>
+						<kbd className="flex-none font-mono text-[10px] opacity-70" aria-hidden="true">
+							↵
+						</kbd>
 					</button>
+					{!inPopup && (
+						<button
+							ref={modelBtnRef}
+							type="button"
+							className="gui-settings-ai-model-btn"
+							data-settings-agent-model-trigger=""
+							aria-expanded={modelMenuOpen}
+							aria-haspopup="listbox"
+							aria-label={t("settings.searchAgentModelLabel")}
+							title={modelButtonTitle}
+							onClick={() => setModelMenuOpen(open => !open)}
+						>
+							<Icon name="settings-3" className="h-3.5 w-3.5" />
+						</button>
+					)}
 				</div>
 				{agentFeedback && (
 					<div
@@ -840,47 +894,13 @@ export function SettingsNav({
 			</div>
 		);
 	};
-	const searchFabRef = useRef<HTMLButtonElement | null>(null);
-	const wasCollapsed = useRef(collapsedNav);
-	const navRef = useRef<HTMLDivElement | null>(null);
-	useScrollShadow(navRef);
-	// One traveling wash for the whole nav (shared with the model rail and
-	// the PR board rail): switching sections slides it between rows
-	// instead of repainting a second row's background.
-	const thumb = useSlidingThumb(activeSection);
-	const setScrollRoot = useCallback(
-		(el: HTMLDivElement | null): void => {
-			navRef.current = el;
-			thumb.setRoot(el);
-		},
-		[thumb.setRoot],
-	);
-	useLayoutEffect(() => {
-		thumb.place();
-	}, [queryTrimmed, aiPanelOpen, isAdvancedExpanded, settingMatches.length, thumb.place]);
-	const closeSearch = useCallback(() => {
-		setSearchOpen(false);
-		onQueryChange("");
-		searchFabRef.current?.focus();
-	}, [onQueryChange]);
-	useEffect(() => {
-		if (wasCollapsed.current === collapsedNav) return;
-		wasCollapsed.current = collapsedNav;
-		closeSearch();
-	}, [collapsedNav, closeSearch]);
-	useEffect(() => {
-		if (!searchOpen) return;
-		const close = (): void => closeSearch();
-		window.addEventListener("resize", close);
-		return () => window.removeEventListener("resize", close);
-	}, [searchOpen, closeSearch]);
 	const renderNavItem = (item: SectionDef): ReactNode => (
 		<button
 			key={item.id}
 			type="button"
 			title={item.enabled ? item.label : `${item.label} · ${t("settings.comingSoon")}`}
 			className={`gui-settings-nav${activeSection === item.id ? " gui-settings-nav--active" : ""}${!item.enabled ? " gui-settings-nav--disabled" : ""}`}
-			data-thumb-active={activeSection === item.id ? "" : undefined}
+			data-thumb-active={activeSection === item.id && !isSearching ? "" : undefined}
 			data-settings-nav-id={item.id}
 			onClick={() => {
 				if (item.enabled) onSelect(item.id as SectionRequest);
@@ -940,6 +960,9 @@ export function SettingsNav({
 											e.preventDefault();
 											e.stopPropagation();
 											closeSearch();
+										} else if (e.key === "Enter" && !e.nativeEvent.isComposing && queryTrimmed) {
+											e.preventDefault();
+											void runAgentFromNav();
 										}
 									}}
 									trailing={
@@ -958,7 +981,6 @@ export function SettingsNav({
 								/>
 							</div>
 							<div className="gui-settings-search-pop-results">
-								{renderAgentCard()}
 								{settingMatches.length > 0 && (
 									<div className="mb-0.5">
 										<div className="gui-settings-search-pop-group">{t("settings.matchingSettings")}</div>
@@ -998,53 +1020,93 @@ export function SettingsNav({
 										))}
 									</div>
 								))}
-								{query.trim() &&
-									!showAgentCard &&
-									settingMatches.length === 0 &&
-									filterNavGroups(groups, query).length === 0 && (
-										<div className="gui-settings-search-pop-empty">{t("general.noResults")}</div>
-									)}
+								{queryTrimmed && renderCompactAiBar(true)}
+								{queryTrimmed && settingMatches.length === 0 && filterNavGroups(groups, query).length === 0 && (
+									<div className="gui-settings-search-pop-empty">{t("general.noResults")}</div>
+								)}
 							</div>
 						</div>
 					</MenuPopup>
 				</div>
 			) : (
-				<div className="gui-settings-search-row">
-					<SearchField
-						className="gui-settings-search"
-						size="compact"
-						value={query}
-						onChange={onQueryChange}
-						placeholder={t("settings.searchSettings")}
-						trailing={
-							<span className="gui-settings-search-trailing">
-								{query && (
+				<>
+					<div className="gui-settings-search-row">
+						<SearchField
+							className="gui-settings-search"
+							size="compact"
+							value={query}
+							onChange={onQueryChange}
+							placeholder={t("settings.searchSettings")}
+							onKeyDown={e => {
+								if (e.key === "Enter" && !e.defaultPrevented && !e.nativeEvent.isComposing && queryTrimmed) {
+									e.preventDefault();
+									void runAgentFromNav();
+								}
+							}}
+							trailing={
+								<span className="gui-settings-search-trailing">
+									{query && (
+										<button
+											type="button"
+											className="gui-settings-search-clear"
+											onClick={() => onQueryChange("")}
+											title={t("settings.clear")}
+											aria-label={t("settings.clear")}
+										>
+											<Icon name="close" className="h-3 w-3" />
+										</button>
+									)}
 									<button
 										type="button"
-										className="gui-settings-search-clear"
-										onClick={() => onQueryChange("")}
-										title={t("settings.clear")}
-										aria-label={t("settings.clear")}
+										className={`gui-settings-ai-trigger${aiPanelOpen || isSearching ? " gui-settings-ai-trigger--active" : ""}`}
+										data-settings-ai-trigger=""
+										aria-pressed={aiPanelOpen}
+										title={t("settings.navAiTrigger")}
+										aria-label={t("settings.navAiTrigger")}
+										onClick={() => setAiPanelOpen(open => !open)}
 									>
-										<Icon name="close" className="h-3 w-3" />
+										<Sparkles className="h-3 w-3" aria-hidden="true" />
 									</button>
-								)}
+								</span>
+							}
+						/>
+					</div>
+					{aiPanelOpen && !queryTrimmed && (
+						<div
+							className="mx-2.5 mb-2 flex flex-col gap-1.5 rounded-[var(--radius-lg)] border border-[color-mix(in_oklab,var(--color-accent)_26%,var(--border))] bg-[color-mix(in_oklab,var(--color-accent)_6%,var(--color-surface-raised))] px-2 py-1.5"
+							data-settings-ai-hint=""
+						>
+							<div className="flex items-center gap-1 text-[10.5px] text-[var(--color-text-muted)]">
+								<span className="min-w-0 flex-1 truncate">{quickAiExplain}</span>
 								<button
+									ref={modelBtnRef}
 									type="button"
-									className={`gui-settings-ai-trigger${showAgentCard ? " gui-settings-ai-trigger--active" : ""}`}
-									data-settings-ai-trigger=""
-									aria-pressed={showAgentCard}
-									title={t("settings.navAiTrigger")}
-									aria-label={t("settings.navAiTrigger")}
-									onClick={() => setAiPanelOpen(open => !open)}
+									className="gui-settings-ai-model-btn"
+									data-settings-agent-model-trigger=""
+									aria-expanded={modelMenuOpen}
+									aria-haspopup="listbox"
+									aria-label={t("settings.searchAgentModelLabel")}
+									title={modelButtonTitle}
+									onClick={() => setModelMenuOpen(open => !open)}
 								>
-									<Sparkles className="h-3 w-3" aria-hidden="true" />
-									<span>{t("settings.navAiShort")}</span>
+									<Icon name="settings-3" className="h-3 w-3" />
 								</button>
-							</span>
-						}
-					/>
-				</div>
+							</div>
+							<div className="gui-settings-ai-chips" data-settings-ai-chips="">
+								{quickAiPrompts.map(prompt => (
+									<button
+										key={prompt}
+										type="button"
+										className="gui-settings-ai-chip"
+										onClick={() => onQueryChange(prompt)}
+									>
+										{prompt}
+									</button>
+								))}
+							</div>
+						</div>
+					)}
+				</>
 			)}
 			{/* A STABLE callback ref, not an inline one: React re-runs an inline
 			 *  ref (null, then node) on every render, and `setRoot` resets the
@@ -1055,74 +1117,119 @@ export function SettingsNav({
 			 *  primary rail and model rail already attach it this way). */}
 			<div
 				ref={setScrollRoot}
-				className="gui-settings-nav-scroll"
+				className={`gui-settings-nav-scroll${isSearching ? " gui-settings-nav-scroll--searching" : ""}`}
 				data-top-scroll="false"
 				data-bottom-scroll="false"
 				onScroll={thumb.onScroll}
 			>
 				<span className="gui-slide-thumb" ref={thumb.thumbRef} aria-hidden="true" />
-				{!collapsedNav && renderAgentCard()}
-				{!collapsedNav && settingMatches.length > 0 && (
-					<div className="gui-settings-nav-matches">
-						<div className="gui-settings-nav-group">{t("settings.matchingSettings")}</div>
-						<div className="gui-settings-nav-card">
-							{settingMatches.map(row => (
-								<button
-									key={row.key}
-									type="button"
-									className="gui-settings-nav gui-settings-nav--setting"
-									title={`${pageLabel(row.section)}${row.group ? ` · ${tLoose(row.group)}` : ""}`}
-									onClick={() => {
-										onSelectRow?.(row.section, row.key);
-										onQueryChange("");
-									}}
-								>
-									<Icon name="settings-3" className="h-4 w-4 flex-none" />
-									<span className="gui-settings-nav-label truncate">{tLoose(row.label)}</span>
-								</button>
-							))}
-						</div>
-					</div>
-				)}
-				{displayedGroups.map(group => (
-					<div key={group.id} className="gui-settings-nav-section" data-settings-nav-group={group.id}>
-						<div className="gui-settings-nav-group">{group.title}</div>
-						<div className="gui-settings-nav-card">{group.items.map(renderNavItem)}</div>
-					</div>
-				))}
-				{!isSearching && advancedItems.length > 0 && (
-					<div className="gui-settings-nav-section gui-settings-nav-disclosure" data-settings-advanced-group="">
-						<button
-							type="button"
-							className="gui-settings-nav-disclosure-btn"
-							title={t("settings.navMoreAdvanced")}
-							aria-label={t("settings.navMoreAdvanced")}
-							aria-expanded={isAdvancedExpanded}
-							aria-controls="gui-settings-advanced-list"
-							onClick={() => setAdvancedOpen(open => !open)}
-						>
-							<ChevronRight
-								className={`gui-settings-nav-disclosure-chevron h-3.5 w-3.5${isAdvancedExpanded ? " gui-settings-nav-disclosure-chevron--open" : ""}`}
-								aria-hidden="true"
-							/>
-							<span className="gui-settings-nav-label">{t("settings.navMoreAdvanced")}</span>
-							<span className="gui-settings-nav-disclosure-count" aria-hidden="true">
-								{advancedItems.length}
-							</span>
-						</button>
-						<div
-							id="gui-settings-advanced-list"
-							className={`gui-settings-nav-disclosure-panel${isAdvancedExpanded ? " gui-settings-nav-disclosure-panel--open" : ""}`}
-						>
-							<div className="gui-settings-nav-disclosure-inner">
-								{isAdvancedExpanded && (
-									<div className="gui-settings-nav-card">{advancedItems.map(renderNavItem)}</div>
-								)}
+				<div ref={scrollContentRef}>
+					{!collapsedNav && settingMatches.length > 0 && (
+						<div className="gui-settings-nav-matches">
+							<div className="gui-settings-nav-group">{t("settings.matchingSettings")}</div>
+							<div className="gui-settings-nav-card">
+								{settingMatches.map(row => (
+									<button
+										key={row.key}
+										type="button"
+										className="gui-settings-nav gui-settings-nav--setting"
+										title={`${pageLabel(row.section)}${row.group ? ` · ${tLoose(row.group)}` : ""}`}
+										onClick={() => {
+											onSelectRow?.(row.section, row.key);
+											onQueryChange("");
+										}}
+									>
+										<Icon name="settings-3" className="h-4 w-4 flex-none" />
+										<span className="gui-settings-nav-label truncate">{tLoose(row.label)}</span>
+									</button>
+								))}
 							</div>
 						</div>
-					</div>
-				)}
+					)}
+					{displayedGroups.map(group => (
+						<div key={group.id} className="gui-settings-nav-section" data-settings-nav-group={group.id}>
+							<div className="gui-settings-nav-group">{group.title}</div>
+							<div className="gui-settings-nav-card">{group.items.map(renderNavItem)}</div>
+						</div>
+					))}
+					{!isSearching && advancedItems.length > 0 && (
+						<div className="gui-settings-nav-section gui-settings-nav-disclosure" data-settings-advanced-group="">
+							<button
+								type="button"
+								className="gui-settings-nav-disclosure-btn"
+								title={t("settings.navMoreAdvanced")}
+								aria-label={t("settings.navMoreAdvanced")}
+								aria-expanded={isAdvancedExpanded}
+								aria-controls="gui-settings-advanced-list"
+								onClick={() => setAdvancedOpen(open => !open)}
+							>
+								<ChevronRight
+									className={`gui-settings-nav-disclosure-chevron h-3.5 w-3.5${isAdvancedExpanded ? " gui-settings-nav-disclosure-chevron--open" : ""}`}
+									aria-hidden="true"
+								/>
+								<span className="gui-settings-nav-label">{t("settings.navMoreAdvanced")}</span>
+								<span className="gui-settings-nav-disclosure-count" aria-hidden="true">
+									{advancedItems.length}
+								</span>
+							</button>
+							<div
+								id="gui-settings-advanced-list"
+								className={`gui-settings-nav-disclosure-panel${isAdvancedExpanded ? " gui-settings-nav-disclosure-panel--open" : ""}`}
+								onTransitionEnd={() => {
+									if (!isSearching) thumb.place();
+								}}
+							>
+								<div className="gui-settings-nav-disclosure-inner">
+									{isAdvancedExpanded && (
+										<div className="gui-settings-nav-card">{advancedItems.map(renderNavItem)}</div>
+									)}
+								</div>
+							</div>
+						</div>
+					)}
+				</div>
 			</div>
+			{!collapsedNav && renderCompactAiBar(false)}
+			{!collapsedNav && (
+				<MenuPopup
+					open={modelMenuOpen}
+					className="gui-settings-ai-model-popup"
+					anchor={modelBtnRef.current}
+					side="top"
+					align="right"
+					onOpenChange={setModelMenuOpen}
+				>
+					<div
+						className="flex max-h-[240px] min-w-[200px] max-w-[260px] flex-col gap-0.5 overflow-y-auto p-1.5"
+						role="listbox"
+						aria-label={t("settings.searchAgentModelLabel")}
+						data-settings-agent-model-picker=""
+					>
+						<div className="px-1.5 pb-1 pt-0.5 text-[10.5px] font-semibold text-[var(--color-text-faint)]">
+							{t("settings.searchAgentModelLabel")}
+						</div>
+						{searchModel.options.map(opt => {
+							const selected = opt.value === activeModelValue;
+							return (
+								<button
+									key={opt.value}
+									type="button"
+									role="option"
+									aria-selected={selected}
+									className={`gui-settings-nav${selected ? " text-[var(--color-text)]" : ""}`}
+									onClick={() => {
+										searchModel.setSelectedModel(opt.value);
+										setModelMenuOpen(false);
+									}}
+								>
+									<span className="min-w-0 flex-1 truncate text-left">{opt.label}</span>
+									{selected && <Check className="h-3.5 w-3.5 flex-none text-[var(--color-accent)]" />}
+								</button>
+							);
+						})}
+					</div>
+				</MenuPopup>
+			)}
 			{/* Compact docked footer strip: onboarding, getting started, what's new. */}
 			<div className="gui-settings-footer-strip" data-settings-footer-strip="">
 				<button

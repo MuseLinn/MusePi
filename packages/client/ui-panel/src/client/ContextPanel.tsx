@@ -132,7 +132,7 @@ import {
 	Minimize2 as Minimize2IconData,
 	PanelLeft as PanelLeftIconData,
 } from "lucide";
-import { X } from "lucide-react";
+import { LayoutGrid, X } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import {
 	Fragment,
@@ -490,6 +490,9 @@ function mergeSubagentRoster(
  *  1440). The double-click reset must not call `panelWidth()` itself — it reads
  *  the stored width, so the reset would be a no-op. */
 const DEFAULT_PANEL_WIDTH = PANEL_WIDTH_DEFAULT_PX;
+
+/** Dedicated blank right-panel home tab surface (`+` → New blank tab). */
+export const BLANK_PANEL_SURFACE = "blank";
 
 /**
  * Right pane — ZCode-style session tools: 上下文 / 文件 tabs plus a tool
@@ -1766,6 +1769,94 @@ export function ContextPanel({
 	// surface is launchable from the strip itself, into the clicked column.
 	const [addMenu, setAddMenu] = useState<{ column: PanelColumn; x: number; y: number } | null>(null);
 
+	const openBlankPanelTab = (column: PanelColumn): void => {
+		const label = t("transcript.panelBlankTabTitle");
+		if (!panelTabs.tabs.some(tab => tab.surface === BLANK_PANEL_SURFACE)) {
+			panelTabs.open({ surface: BLANK_PANEL_SURFACE, label }, { column });
+			return;
+		}
+		let index = 2;
+		while (panelTabs.tabs.some(tab => tab.id === `${BLANK_PANEL_SURFACE}::blank-${index}`)) index += 1;
+		panelTabs.open({ surface: BLANK_PANEL_SURFACE, dedupeKey: `blank-${index}`, label }, { column });
+	};
+
+	const renderEmptyState = (column?: PanelColumn): ReactNode => (
+		<PanelTabsEmptyState
+			heading={t("general.startHere")}
+			items={[
+				...primarySurfaces.map(s => {
+					const launchable = surfaceLaunchable(s);
+					return {
+						id: s.id,
+						label: t(s.label as TranslationKey),
+						icon: <Icon name={s.icon as IconName} className="h-4 w-4" />,
+						disabled: !launchable,
+						hint: launchable ? undefined : t("general.sessionRequired"),
+						onSelect: () => {
+							if (s.id === "browser") {
+								if (column !== undefined) openBrowserPanel({ column, forceNew: true });
+								else openBrowserPanel();
+								return;
+							}
+							if (column !== undefined) {
+								panelTabs.open({ surface: s.id, label: t(s.label as TranslationKey) }, { column });
+							} else {
+								onViewChange(s.id);
+							}
+						},
+					};
+				}),
+				...promotedExtTabs.map(item => {
+					const Glyph = extTabGlyph(item.slot);
+					const surfaceId = `ext:${item.slot}`;
+					const label = item.label ?? item.slot;
+					return {
+						id: surfaceId,
+						label,
+						icon: Glyph ? (
+							<Glyph className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+						) : (
+							<Icon name="plug" className="h-4 w-4" />
+						),
+						onSelect: () =>
+							column !== undefined
+								? panelTabs.open({ surface: surfaceId, label }, { column })
+								: onViewChange(surfaceId),
+					};
+				}),
+				...pluginExtTabs.map(item => {
+					const Glyph = extTabGlyph(item.slot);
+					const surfaceId = `ext:${item.slot}`;
+					const label = item.label ?? item.slot;
+					return {
+						id: surfaceId,
+						label,
+						hint: "插件",
+						icon: Glyph ? (
+							<Glyph className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+						) : (
+							<Icon name="plug" className="h-4 w-4" />
+						),
+						onSelect: () =>
+							column !== undefined
+								? panelTabs.open({ surface: surfaceId, label }, { column })
+								: onViewChange(surfaceId),
+					};
+				}),
+				...liveMcpApps.map(app => ({
+					id: `mcp-app:${app.appKey}`,
+					label: app.label,
+					hint: app.serverName,
+					icon: <Icon name="plug" className="h-4 w-4" />,
+					onSelect: () =>
+						column !== undefined
+							? panelTabs.open({ surface: `mcp-app:${app.appKey}`, label: app.label }, { column })
+							: onViewChange(`mcp-app:${app.appKey}`),
+				})),
+			]}
+		/>
+	);
+
 	// Single-column drag-to-split (dsh dock-zone parity, user 2026-09-29):
 	//  dragging a tab onto the body's right half splits the panel and seats
 	//  the tab in column 1 — no pre-clicked split toggle needed. Same
@@ -1801,7 +1892,15 @@ export function ContextPanel({
 	 *  identical in either shape. The browser singleton renders only in
 	 *  the globally-focused column (the page host projects onto one slot). */
 	const renderPanelBody = (bodyView: string | null, bodyTab: PanelTab | null): ReactNode =>
-		bodyView === "browser" ? (
+		bodyView === BLANK_PANEL_SURFACE ? (
+			<div
+				key={bodyTab?.id ?? BLANK_PANEL_SURFACE}
+				className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+				data-blank-panel-tab={bodyTab?.id ?? BLANK_PANEL_SURFACE}
+			>
+				{renderEmptyState(bodyTab?.column)}
+			</div>
+		) : bodyView === "browser" ? (
 			bodyTab !== null && bodyTab.id !== panelTabs.activeId ? (
 				<button
 					type="button"
@@ -2568,12 +2667,15 @@ export function ContextPanel({
 		const managed = managedId ? browserTabs.find(candidate => candidate.id === managedId) : undefined;
 		const registry = surfaceById(tab.surface);
 		const isMcpApp = tab.surface.startsWith("mcp-app:");
+		const isBlank = tab.surface === BLANK_PANEL_SURFACE;
 		return {
-			glyph: managedId || isMcpApp ? undefined : surfaceGlyph(tab.surface),
+			glyph: managedId || isMcpApp ? undefined : isBlank ? LayoutGrid : surfaceGlyph(tab.surface),
 			icon: managedId ? (
 				<BrowserPanelTabIcon key={`${managedId}:${managed?.favicon ?? ""}`} favicon={managed?.favicon ?? null} />
 			) : isMcpApp ? (
 				<Icon name="apps-2-ai" className="h-3.5 w-3.5" />
+			) : isBlank ? (
+				<LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
 			) : registry ? (
 				<Icon name={registry.icon as IconName} className="h-3.5 w-3.5" />
 			) : undefined,
@@ -2831,6 +2933,12 @@ export function ContextPanel({
 					x={addMenu.x}
 					y={addMenu.y}
 					items={[
+						{
+							label: t("transcript.panelNewBlankTab"),
+							iconNode: <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />,
+							onSelect: () => openBlankPanelTab(addMenu.column),
+						},
+						...(primarySurfaces.length > 0 || promotedExtTabs.length > 0 ? [{ divider: true }] : []),
 						...primarySurfaces.map(s => ({
 							label: t(s.label as TranslationKey),
 							icon: s.icon as IconName,
@@ -3074,91 +3182,13 @@ export function ContextPanel({
 															</>
 														}
 													/>
-													{colTab === null ? (
-														/* Empty column shows the guide (dsh default-page
-														 * parity): the same launchable entries as the
-														 * zero-tabs state, opening into THIS column. The
-														 * column droppable still accepts tab drops. */
-														<PanelTabsEmptyState
-															heading={t("general.startHere")}
-															items={[
-																...primarySurfaces.map(s => {
-																	const launchable = surfaceLaunchable(s);
-																	return {
-																		id: s.id,
-																		label: t(s.label as TranslationKey),
-																		icon: <Icon name={s.icon as IconName} className="h-4 w-4" />,
-																		disabled: !launchable,
-																		hint: launchable ? undefined : t("general.sessionRequired"),
-																		onSelect: () =>
-																			s.id === "browser"
-																				? openBrowserPanel({ column: col, forceNew: true })
-																				: panelTabs.open(
-																						{
-																							surface: s.id,
-																							label: t(s.label as TranslationKey),
-																						},
-																						{ column: col },
-																					),
-																	};
-																}),
-																...promotedExtTabs.map(item => {
-																	const Glyph = extTabGlyph(item.slot);
-																	const surfaceId = `ext:${item.slot}`;
-																	const label = item.label ?? item.slot;
-																	return {
-																		id: surfaceId,
-																		label,
-																		icon: Glyph ? (
-																			<Glyph
-																				className="h-4 w-4"
-																				strokeWidth={1.75}
-																				aria-hidden="true"
-																			/>
-																		) : (
-																			<Icon name="plug" className="h-4 w-4" />
-																		),
-																		onSelect: () =>
-																			panelTabs.open({ surface: surfaceId, label }, { column: col }),
-																	};
-																}),
-																...pluginExtTabs.map(item => {
-																	const Glyph = extTabGlyph(item.slot);
-																	const surfaceId = `ext:${item.slot}`;
-																	const label = item.label ?? item.slot;
-																	return {
-																		id: surfaceId,
-																		label,
-																		hint: "插件",
-																		icon: Glyph ? (
-																			<Glyph
-																				className="h-4 w-4"
-																				strokeWidth={1.75}
-																				aria-hidden="true"
-																			/>
-																		) : (
-																			<Icon name="plug" className="h-4 w-4" />
-																		),
-																		onSelect: () =>
-																			panelTabs.open({ surface: surfaceId, label }, { column: col }),
-																	};
-																}),
-																...liveMcpApps.map(app => ({
-																	id: `mcp-app:${app.appKey}`,
-																	label: app.label,
-																	hint: app.serverName,
-																	icon: <Icon name="plug" className="h-4 w-4" />,
-																	onSelect: () =>
-																		panelTabs.open(
-																			{ surface: `mcp-app:${app.appKey}`, label: app.label },
-																			{ column: col },
-																		),
-																})),
-															]}
-														/>
-													) : (
-														renderPanelBody(colTab.surface, colTab)
-													)}
+													{colTab === null
+														? /* Empty column shows the guide (dsh default-page
+															 * parity): the same launchable entries as the
+															 * zero-tabs state, opening into THIS column. The
+															 * column droppable still accepts tab drops. */
+															renderEmptyState(col)
+														: renderPanelBody(colTab.surface, colTab)}
 												</PanelColumnZone>
 											</Fragment>
 										);
@@ -3252,69 +3282,13 @@ export function ContextPanel({
 									}
 								/>
 								<div className="gui-pane-body-wrap">
-									{dockedTabs.length === 0 ? (
-										/* Zero tabs → empty-state navigation page (Kimi "从这里开始"
-										 * parity): the rail's primary surfaces as launchable entries.
-										 * Session-scoped ones stay listed but disabled before a
-										 * session exists, with the reason as the hint. */
-										<PanelTabsEmptyState
-											heading={t("general.startHere")}
-											items={[
-												...primarySurfaces.map(s => {
-													const launchable = surfaceLaunchable(s);
-													return {
-														id: s.id,
-														label: t(s.label as TranslationKey),
-														icon: <Icon name={s.icon as IconName} className="h-4 w-4" />,
-														disabled: !launchable,
-														hint: launchable ? undefined : t("general.sessionRequired"),
-														onSelect: () =>
-															s.id === "browser" ? openBrowserPanel() : onViewChange(s.id),
-													};
-												}),
-												...promotedExtTabs.map(item => {
-													const Glyph = extTabGlyph(item.slot);
-													const surfaceId = `ext:${item.slot}`;
-													const label = item.label ?? item.slot;
-													return {
-														id: surfaceId,
-														label,
-														icon: Glyph ? (
-															<Glyph className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-														) : (
-															<Icon name="plug" className="h-4 w-4" />
-														),
-														onSelect: () => onViewChange(surfaceId),
-													};
-												}),
-												...pluginExtTabs.map(item => {
-													const Glyph = extTabGlyph(item.slot);
-													const surfaceId = `ext:${item.slot}`;
-													const label = item.label ?? item.slot;
-													return {
-														id: surfaceId,
-														label,
-														hint: "插件",
-														icon: Glyph ? (
-															<Glyph className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-														) : (
-															<Icon name="plug" className="h-4 w-4" />
-														),
-														onSelect: () => onViewChange(surfaceId),
-													};
-												}),
-												...liveMcpApps.map(app => ({
-													id: `mcp-app:${app.appKey}`,
-													label: app.label,
-													hint: app.serverName,
-													icon: <Icon name="plug" className="h-4 w-4" />,
-													onSelect: () => onViewChange(`mcp-app:${app.appKey}`),
-												})),
-											]}
-										/>
-									) : (
-										renderPanelBody(dockedActiveTab?.surface ?? null, dockedActiveTab)
-									)}
+									{dockedTabs.length === 0
+										? /* Zero tabs → empty-state navigation page (Kimi "从这里开始"
+											 * parity): the rail's primary surfaces as launchable entries.
+											 * Session-scoped ones stay listed but disabled before a
+											 * session exists, with the reason as the hint. */
+											renderEmptyState()
+										: renderPanelBody(dockedActiveTab?.surface ?? null, dockedActiveTab)}
 									<PanelSplitZone active={stripDragId !== null} />
 								</div>
 							</DndContext>

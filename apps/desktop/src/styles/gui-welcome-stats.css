@@ -3,7 +3,12 @@
 .gui-welcome-stats-morph {
 	width: min(100%, 580px);
 	max-width: 640px;
-	margin: 0 auto 14px;
+	margin: 0 auto 20px;
+}
+
+/* Reserve clearance when pixel companions / campfire sit above the composer rim. */
+.gui-welcome:not([data-focused]):has(.gui-pet-stage, .gui-composer-pet) .gui-welcome-stats-morph {
+	margin-bottom: 58px;
 }
 
 .gui-welcome-stats-strip {
@@ -454,8 +459,11 @@
 	background: #ef4444;
 }
 
-/* Knowledge layout hides technical cache/billable toggles on the welcome card. */
-html[data-interface-layout="knowledge"] .gui-welcome-stats__eng-only {
+/* Knowledge layout hides technical cache/billable details on both the
+ * expanded welcome card and the collapsed welcome stats pill. */
+html[data-interface-layout="knowledge"] .gui-welcome-stats__eng-only,
+html[data-interface-layout="knowledge"] .gui-welcome .gui-welcome-stats-pill__sep:not(.gui-welcome-stats-pill__book),
+html[data-interface-layout="knowledge"] .gui-welcome .gui-welcome-stats-pill__sep:not(.gui-welcome-stats-pill__book) + .gui-welcome-stats-pill__item {
 	display: none;
 }
 

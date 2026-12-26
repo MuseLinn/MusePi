@@ -25,6 +25,15 @@ interface AvailableModelRow {
 	provider: string;
 	id: string;
 	name?: string;
+	isDefault?: boolean;
+}
+
+/** Compact display name for a `provider/id` ref (display-only; identity stays `provider/id`). */
+export function formatShortModelLabel(model: string | null | undefined): string {
+	const normalized = normalizeProviderModelId(model);
+	if (!normalized) return t("settings.searchAgentModelAuto");
+	const slash = normalized.indexOf("/");
+	return slash >= 0 ? normalized.slice(slash + 1) : normalized;
 }
 
 /** Validate strict `provider/id` format (never accept a bare model id). */
@@ -87,12 +96,16 @@ export function useSearchAgentModel(rpc: RpcClient | null | undefined): {
 	effectiveModel: string | null;
 	/** Active daemon `smol` role default (`provider/id`) if known. */
 	smolDefault: string | null;
+	/** True when a daemon RPC client is attached. */
+	connected: boolean;
 	/** Picker options starting with Auto (`__auto__`) followed by registered `provider/id` models. */
 	options: SearchModelOption[];
 	setSelectedModel(value: string): void;
 } {
 	const [selectedModel, setSelectedModelState] = useState<string | null>(() => readSearchAgentModel());
 	const [smolDefault, setSmolDefault] = useState<string | null>(null);
+	const [defaultAvailable, setDefaultAvailable] = useState<string | null>(null);
+	const [resolvedBareSmol, setResolvedBareSmol] = useState<string | null>(null);
 	const [available, setAvailable] = useState<SearchModelOption[]>([]);
 
 	useEffect(() => {
@@ -106,7 +119,13 @@ export function useSearchAgentModel(rpc: RpcClient | null | undefined): {
 	}, []);
 
 	useEffect(() => {
-		if (!rpc) return;
+		if (!rpc) {
+			setAvailable([]);
+			setDefaultAvailable(null);
+			setSmolDefault(null);
+			setResolvedBareSmol(null);
+			return;
+		}
 		let alive = true;
 		void rpc
 			.request<AvailableModelRow[]>("models.listAvailable", {})
@@ -114,26 +133,41 @@ export function useSearchAgentModel(rpc: RpcClient | null | undefined): {
 				if (!alive || !Array.isArray(rows)) return;
 				const seen = new Set<string>();
 				const list: SearchModelOption[] = [];
+				let fallbackDefault: string | null = null;
 				for (const row of rows) {
 					if (!row || typeof row.provider !== "string" || typeof row.id !== "string") continue;
 					const ref = normalizeProviderModelId(`${row.provider}/${row.id}`);
 					if (!ref || seen.has(ref)) continue;
 					seen.add(ref);
+					if (row.isDefault && !fallbackDefault) fallbackDefault = ref;
 					list.push({
 						value: ref,
 						label: row.name ? `${row.name} · ${ref}` : ref,
 					});
 				}
 				setAvailable(list);
+				setDefaultAvailable(fallbackDefault);
 			})
 			.catch(() => {});
 
 		void rpc
-			.request<Record<string, unknown>>("settings.get", { keys: ["modelRoles"] })
+			.request<Record<string, unknown>>("settings.get", { keys: ["modelRoles", "resolvedRoleModels"] })
 			.then(res => {
 				if (!alive || !res) return;
 				const resolved = extractSmolRoleModel(res.modelRoles);
-				if (resolved) setSmolDefault(resolved);
+				if (resolved) {
+					setSmolDefault(resolved);
+					return;
+				}
+				const resolvedMap = res.resolvedRoleModels as
+					| Record<string, { id?: string } | null | undefined>
+					| undefined;
+				const candidateId = resolvedMap?.smol?.id ?? resolvedMap?.default?.id;
+				if (typeof candidateId === "string" && candidateId.trim()) {
+					const asComposite = normalizeProviderModelId(candidateId);
+					if (asComposite) setSmolDefault(asComposite);
+					else setResolvedBareSmol(candidateId.trim());
+				}
 			})
 			.catch(() => {});
 
@@ -142,26 +176,41 @@ export function useSearchAgentModel(rpc: RpcClient | null | undefined): {
 		};
 	}, [rpc]);
 
+	const matchedResolvedSmol = useMemo(() => {
+		if (smolDefault || !resolvedBareSmol) return null;
+		const hit = available.find(item => item.value.endsWith(`/${resolvedBareSmol}`));
+		return hit?.value ?? null;
+	}, [available, resolvedBareSmol, smolDefault]);
+
+	const resolvedSmolDefault = smolDefault ?? matchedResolvedSmol;
+
 	const setSelectedModel = useCallback((value: string): void => {
 		const next = value === SEARCH_AGENT_AUTO_VALUE ? null : normalizeProviderModelId(value);
 		setSelectedModelState(next);
 		writeSearchAgentModel(next);
 	}, []);
 
-	const effectiveModel = selectedModel ?? smolDefault ?? available[0]?.value ?? null;
+	const effectiveModel = selectedModel ?? resolvedSmolDefault ?? defaultAvailable ?? available[0]?.value ?? null;
 
 	const options = useMemo<SearchModelOption[]>(() => {
-		const autoLabel = smolDefault
-			? t("settings.searchAgentModelAutoWithId", { model: smolDefault })
+		const autoLabel = resolvedSmolDefault
+			? t("settings.searchAgentModelAutoWithId", { model: resolvedSmolDefault })
 			: t("settings.searchAgentModelAuto");
 		const list: SearchModelOption[] = [{ value: SEARCH_AGENT_AUTO_VALUE, label: autoLabel }, ...available];
 		if (selectedModel && !list.some(item => item.value === selectedModel)) {
 			list.push({ value: selectedModel, label: selectedModel });
 		}
 		return list;
-	}, [available, selectedModel, smolDefault]);
+	}, [available, resolvedSmolDefault, selectedModel]);
 
-	return { selectedModel, effectiveModel, smolDefault, options, setSelectedModel };
+	return {
+		selectedModel,
+		effectiveModel,
+		smolDefault: resolvedSmolDefault,
+		connected: Boolean(rpc),
+		options,
+		setSelectedModel,
+	};
 }
 
 /**
@@ -643,11 +692,23 @@ export function isNaturalLanguageQuery(query: string): boolean {
 
 export interface SearchAgentExecutionResult {
 	ok: boolean;
-	kind: "applied" | "navigated" | "dispatched" | "offline";
+	kind: "applied" | "navigated" | "dispatched" | "offline" | "error";
 	message: string;
 	appliedSummaries: string[];
 	targetSection: string | null;
 	modelUsed: string | null;
+}
+
+function isTransportDisconnectError(err: unknown): boolean {
+	const msg = err instanceof Error ? err.message.toLowerCase() : String(err ?? "").toLowerCase();
+	return (
+		msg.includes("not connected") ||
+		msg.includes("connection closed") ||
+		msg.includes("cannot connect") ||
+		msg.includes("econnrefused") ||
+		msg.includes("websocket") ||
+		msg.includes("socket")
+	);
 }
 
 function applyDesktopFontScale(px: 14 | 15 | 17): void {
@@ -679,6 +740,7 @@ export async function executeSearchAgentIntent({
 	query,
 	rpc,
 	model,
+	cwd,
 	onNavigate,
 	onSelectSession,
 	sectionLabel,
@@ -687,6 +749,7 @@ export async function executeSearchAgentIntent({
 	query: string;
 	rpc?: RpcClient | null;
 	model?: string | null;
+	cwd?: string | null;
 	onNavigate?(section: string, key?: string): void;
 	onSelectSession?(sessionId: string): void;
 	sectionLabel?(section: string): string;
@@ -762,13 +825,15 @@ export async function executeSearchAgentIntent({
 		? `请帮我定位或应用以下 MusePi 设置需求：${query.trim()}`
 		: `Help me locate or apply this MusePi settings request: ${query.trim()}`;
 	try {
-		const created = await rpc.request<{ sessionId?: string; id?: string }>(
-			"session.create",
-			modelUsed ? { model: modelUsed } : {},
-		);
+		const createParams: Record<string, unknown> = {};
+		if (modelUsed) createParams.modelPattern = modelUsed;
+		if (cwd?.trim()) createParams.cwd = cwd.trim();
+		const created = await rpc.request<{ sessionId?: string; id?: string }>("session.create", createParams, {
+			timeoutMs: 120_000,
+		});
 		const sid = created?.sessionId ?? created?.id;
 		if (sid) {
-			await rpc.request("session.send", { sessionId: sid, message: promptText });
+			await rpc.request("session.send", { sessionId: sid, text: promptText });
 			onSelectSession?.(sid);
 		}
 		return {
@@ -779,11 +844,23 @@ export async function executeSearchAgentIntent({
 			targetSection: intent.targetSection,
 			modelUsed,
 		};
-	} catch {
+	} catch (err) {
+		if (isTransportDisconnectError(err)) {
+			return {
+				ok: false,
+				kind: "offline",
+				message: t("settings.searchAgentDisconnected"),
+				appliedSummaries: [],
+				targetSection: intent.targetSection,
+				modelUsed,
+			};
+		}
+		const errMsg =
+			err instanceof Error && err.message.trim() ? err.message.trim() : t("settings.searchAgentDisconnected");
 		return {
 			ok: false,
-			kind: "offline",
-			message: t("settings.searchAgentDisconnected"),
+			kind: "error",
+			message: errMsg,
 			appliedSummaries: [],
 			targetSection: intent.targetSection,
 			modelUsed,

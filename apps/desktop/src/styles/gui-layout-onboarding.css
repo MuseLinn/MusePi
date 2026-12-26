@@ -249,14 +249,52 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	font: 600 10.5px var(--font-mono);
 }
 
-/* ── Step 0: Engine switcher + live compact message bubble slice ─────── */
-.gui-obo-engine-seg {
-	width: 100%;
-	max-width: none;
-}
-
+/* ── Step 0: Live Language + Theme + Palette + Accent preview ────────── */
 .gui-obo-chat-slice {
 	gap: 12px;
+}
+
+.gui-obo-appearance-preview-card {
+	gap: 11px;
+}
+
+.gui-obo-appearance-sample-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-top: 2px;
+}
+
+.gui-obo-appearance-accent-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 9px;
+	border-radius: var(--radius-full);
+	background: var(--obo-ac);
+	color: var(--color-accent);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.gui-obo-appearance-meta-card {
+	padding: 11px 12px;
+}
+
+.gui-obo-appearance-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.gui-obo-appearance-chip-dot {
+	width: 8px;
+	height: 8px;
+	flex: none;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
 }
 
 .gui-obo-chat-user-bubble {
@@ -467,6 +505,54 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	gap: 8px;
 	padding-top: 4px;
 	border-top: 1px solid color-mix(in oklab, var(--border) 64%, transparent);
+}
+
+.gui-obo-knowledge-card {
+	gap: 11px;
+}
+
+.gui-obo-knowledge-prompt {
+	padding: 9px 11px;
+	border-radius: var(--radius-lg);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 26%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 9%, var(--obo-s));
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.45;
+	color: var(--fg);
+}
+
+.gui-obo-knowledge-reader {
+	padding: 10px 12px;
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--obo-b);
+	background: color-mix(in oklab, var(--bg) 52%, transparent);
+}
+
+.gui-obo-pref-meta-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.gui-obo-caret-indicator {
+	width: 2px;
+	height: 12px;
+	border-radius: var(--radius-full);
+	background: var(--fg-muted);
+}
+
+.gui-obo-caret-indicator--smooth {
+	background: var(--color-accent);
+	box-shadow: 0 0 8px color-mix(in oklab, var(--color-accent) 55%, transparent);
+}
+
+.gui-obo-summary-section {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	margin-bottom: 12px;
 }
 
 .gui-obo-swarm-status {

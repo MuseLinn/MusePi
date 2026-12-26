@@ -12,23 +12,23 @@
  */
 
 import {
-	DARK_THEME_PRESETS,
+	type ActiveUiThemeId,
 	isTopModal,
-	LIGHT_THEME_PRESETS,
 	type RpcClient,
 	Segmented,
 	type SegmentedOption,
 	SpotlightCard,
 	type StreamEvent,
 	setLocale,
+	type ThemeCatalogItem,
 	type ThemePreference,
 	type TranslationKey,
 	t,
 	type UiThemeId,
-	UNIFIED_THEME_PRESETS,
 	useAccentPreference,
 	useLocale,
 	useModalFocus,
+	useThemeCatalog,
 	useThemePreference,
 	useUiThemePreferences,
 } from "@musepi/client-core";
@@ -50,7 +50,7 @@ import { usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
 import { addProviderModels, logoutProvider } from "@musepi/client-core/src/lib/rpc-commands";
 import { readSessionTabsEnabled, setSessionTabsEnabled } from "@musepi/client-core/src/lib/session-tabs";
-import { THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
+import { resolveThemePresetLabel, THEME_PRESET_LABEL } from "@musepi/client-core/src/lib/theme-preset-labels";
 import {
 	readWelcomeStatsMode,
 	setWelcomeStatsMode,
@@ -77,26 +77,36 @@ import {
 } from "@musepi/client-ui-composer/src/composer/OnboardingVoiceSetup";
 import { PersonalizeSetup } from "@musepi/client-ui-composer/src/composer/PersonalizeSetup";
 import { VoiceOrb } from "@musepi/client-ui-composer/src/composer/VoiceOrb";
-import { Button, GuiSelect, Icon, Reveal, useFloatingMenu, useGuiModalOpen } from "@musepi/client-ui-primitives";
+import {
+	Button,
+	GuiSelect,
+	getFloatingMenuOpen,
+	Icon,
+	Reveal,
+	useFloatingMenu,
+	useGuiModalOpen,
+} from "@musepi/client-ui-primitives";
 import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
 import {
 	AtSign as AtSignIcon,
+	BookOpen as BookOpenIcon,
 	Check as CheckIcon,
 	Cpu as CpuIcon,
 	GitBranch as GitBranchIcon,
+	Languages as LanguagesIcon,
 	LayoutGrid as LayoutGridIcon,
 	Lock as LockIcon,
 	Mic as MicIcon,
 	Monitor as MonitorIcon,
 	Moon as MoonIcon,
 	Palette as PaletteIcon,
-	Radio as RadioIcon,
 	ShieldCheck as ShieldCheckIcon,
 	Smartphone as SmartphoneIcon,
 	Sun as SunIcon,
-	Terminal as TerminalIcon,
+	UserRound as UserRoundIcon,
+	Volume2 as Volume2Icon,
 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { ComponentType, ReactNode, PointerEvent as ReactPointerEvent } from "react";
@@ -194,57 +204,10 @@ interface CredentialInfo {
 	note?: string | null;
 }
 
-type OnboardingEngineId = "native" | "claude" | "codex" | "gemini";
-
-interface OnboardingEnginePreset {
-	id: OnboardingEngineId;
-	labelKey?: TranslationKey;
-	label?: string;
-	toolKey: TranslationKey;
-	postureKey: TranslationKey;
-	diffAdd: string;
-	diffDel: string;
-}
-
-const ONBOARDING_ENGINES: readonly OnboardingEnginePreset[] = [
-	{
-		id: "native",
-		labelKey: "settings.onboardingEngineNative",
-		toolKey: "settings.onboardingEngineToolNative",
-		postureKey: "settings.onboardingEnginePostureApproval",
-		diffAdd: "+18",
-		diffDel: "-4",
-	},
-	{
-		id: "claude",
-		label: "Claude Code",
-		toolKey: "settings.onboardingEngineToolClaude",
-		postureKey: "settings.onboardingEnginePostureAcp",
-		diffAdd: "+24",
-		diffDel: "-6",
-	},
-	{
-		id: "codex",
-		label: "Codex CLI",
-		toolKey: "settings.onboardingEngineToolCodex",
-		postureKey: "settings.onboardingEnginePostureAcp",
-		diffAdd: "42 ✓",
-		diffDel: "0 ✕",
-	},
-	{
-		id: "gemini",
-		label: "Gemini CLI",
-		toolKey: "settings.onboardingEngineToolGemini",
-		postureKey: "settings.onboardingEnginePostureAcp",
-		diffAdd: "+9",
-		diffDel: "-2",
-	},
-] as const;
-
 const ONBOARDING_PILLARS = [
 	{
 		id: "voice",
-		icon: RadioIcon,
+		icon: MicIcon,
 		titleKey: "settings.onboardingPillarVoiceTitle",
 		descKey: "settings.onboardingPillarVoiceDesc",
 	},
@@ -266,13 +229,46 @@ const ONBOARDING_PILLARS = [
 		titleKey: "settings.onboardingPillarSyncTitle",
 		descKey: "settings.onboardingPillarSyncDesc",
 	},
-	{
-		id: "themes",
-		icon: PaletteIcon,
-		titleKey: "settings.onboardingPillarThemesTitle",
-		descKey: "settings.onboardingPillarThemesDesc",
-	},
 ] as const;
+
+function humanizeThemeId(id: string): string {
+	if (id.startsWith("pair:")) return id.slice("pair:".length);
+	const lastColon = id.lastIndexOf(":");
+	if (lastColon >= 0 && lastColon < id.length - 1) return id.slice(lastColon + 1);
+	return id;
+}
+
+function formatThemeCatalogLabel(item: Pick<ThemeCatalogItem, "id" | "label">): string {
+	return THEME_PRESET_LABEL[item.id as UiThemeId]
+		? t(THEME_PRESET_LABEL[item.id as UiThemeId])
+		: resolveThemePresetLabel(item.id, t, item.label);
+}
+
+function themeSelectOptions(
+	items: readonly ThemeCatalogItem[],
+	activeId: string,
+): Array<{ value: string; label: string }> {
+	const options = items.map(item => ({
+		value: item.id,
+		label: formatThemeCatalogLabel(item),
+	}));
+	if (!options.some(option => option.value === activeId)) {
+		options.push({
+			value: activeId,
+			label: resolveThemePresetLabel(activeId, t, humanizeThemeId(activeId)),
+		});
+	}
+	return options;
+}
+
+function hasOpenFloatingMenu(): boolean {
+	if (getFloatingMenuOpen()) return true;
+	const openMenus = document.querySelectorAll('.gui-menu-popup, .gui-menu-pop, .gui-select-menu, [role="listbox"]');
+	for (const el of openMenus) {
+		if (!el.closest(".gui-menu-popup--closing")) return true;
+	}
+	return false;
+}
 
 const SHOWCASE_CAPTIONS: readonly TranslationKey[] = [
 	"settings.onboardingShowcaseCaption0",
@@ -322,9 +318,10 @@ function StepDemo({
 	showPersonalize,
 	companionPlacement,
 	sessionTabsEnabled,
+	interfaceLayout,
+	welcomeStatsMode,
+	smoothCaret,
 	demoProviders,
-	selectedEngine,
-	onSelectEngine,
 	voiceMode,
 	onFinish,
 }: {
@@ -332,14 +329,21 @@ function StepDemo({
 	showPersonalize: boolean;
 	companionPlacement: "input" | "desktop";
 	sessionTabsEnabled: boolean;
+	interfaceLayout: InterfaceLayout;
+	welcomeStatsMode: WelcomeStatsMode;
+	smoothCaret: boolean;
 	demoProviders: DemoProviderRow[];
-	selectedEngine: OnboardingEngineId;
-	onSelectEngine(engine: OnboardingEngineId): void;
 	voiceMode: VoiceShowcaseMode;
 	onFinish(): void;
 }): ReactNode {
 	const stageRef = useRef<HTMLDivElement | null>(null);
 	usePointerLight(stageRef, { glowSize: 280, nearDistance: 160, restingOpacity: 0 });
+
+	const locale = useLocale();
+	const { preference: themePreference, resolved: resolvedTheme } = useThemePreference();
+	const { lightThemeId, darkThemeId, unifiedMode, unifiedThemeId } = useUiThemePreferences();
+	const themeCatalog = useThemeCatalog();
+	const { accent } = useAccentPreference();
 
 	const [pet, setPet] = useState<PreviewPet>(() => companionArtForId(companionArtId()));
 	const decor = useCompanionDecor();
@@ -350,14 +354,46 @@ function StepDemo({
 	}, []);
 
 	const captionKey = SHOWCASE_CAPTIONS[stepIndex] ?? SHOWCASE_CAPTIONS[0];
-	const activeEngine = ONBOARDING_ENGINES.find(e => e.id === selectedEngine) ?? ONBOARDING_ENGINES[0];
-	const engineOptions: SegmentedOption<OnboardingEngineId>[] = ONBOARDING_ENGINES.map(item => ({
-		value: item.id,
-		label: item.labelKey ? t(item.labelKey) : (item.label ?? item.id),
-	}));
-
 	const providerRows = (demoProviders.length > 0 ? demoProviders : FALLBACK_DEMO_PROVIDERS).slice(0, 3);
 	const orbPhase = voiceOrbPhaseForMode(voiceMode);
+
+	// Live Step 0 appearance readout chips (always cleanly resolved, never raw pair:/plugin: ids).
+	const activeLanguageLabel = locale.toLowerCase().startsWith("zh") ? "中文" : "English";
+	const activeSchemeLabel =
+		themePreference === "system"
+			? `${t("settings.followSystem")} · ${resolvedTheme === "light" ? t("settings.light") : t("settings.dark")}`
+			: themePreference === "light"
+				? t("settings.light")
+				: t("settings.dark");
+	const SchemeIcon = themePreference === "system" ? MonitorIcon : resolvedTheme === "light" ? SunIcon : MoonIcon;
+	const activeThemeId = unifiedMode ? unifiedThemeId : resolvedTheme === "light" ? lightThemeId : darkThemeId;
+	const activeThemeList = unifiedMode
+		? themeCatalog.unifiedPresets
+		: resolvedTheme === "light"
+			? themeCatalog.lightPresets
+			: themeCatalog.darkPresets;
+	const activeThemeItem = activeThemeList.find(item => item.id === activeThemeId);
+	const activeThemeLabel = activeThemeItem
+		? formatThemeCatalogLabel(activeThemeItem)
+		: resolveThemePresetLabel(activeThemeId, t, humanizeThemeId(activeThemeId));
+	const activeAccentOpt = ACCENT_OPTIONS.find(opt => opt.id === accent) ?? ACCENT_OPTIONS[0];
+	const activeAccentLabel = t(activeAccentOpt.key);
+
+	const voiceTranscript =
+		voiceMode === "orb"
+			? {
+					primary: t("settings.onboardingVoiceDemoOrb"),
+					secondary: t("settings.onboardingVoiceDemoOrbStatus"),
+				}
+			: voiceMode === "read-aloud"
+				? {
+						primary: t("settings.onboardingVoiceDemoReadAloud"),
+						secondary: t("settings.onboardingVoiceDemoReadAloudStatus"),
+					}
+				: {
+						primary: t("settings.onboardingVoiceDemoCaption"),
+						secondary: t("settings.onboardingVoiceDemoReply"),
+					};
 
 	return (
 		<div className="gui-obo-demo">
@@ -376,48 +412,67 @@ function StepDemo({
 				</div>
 
 				<div className="gui-obo-slice-viewport" key={`slice-${showPersonalize ? "pet" : stepIndex}`}>
-					{/* Step 0: Focused engine-switcher pill + live compact message bubble slice */}
+					{/* Step 0: Live Language + Light/Dark Theme + Palette + Accent preview */}
 					{stepIndex === 0 && (
-						<div className="gui-obo-slice-stack" data-slice="appearance-engines">
-							<SpotlightCard className="gui-obo-slice-card" glowSize={220} restingOpacity={0}>
+						<div
+							className="gui-obo-slice-stack"
+							data-slice="appearance-live"
+							data-preview-scheme={resolvedTheme}
+							data-preview-accent={accent}
+						>
+							<SpotlightCard
+								className="gui-obo-slice-card gui-obo-chat-slice gui-obo-appearance-preview-card"
+								glowSize={240}
+								restingOpacity={0}
+							>
 								<div className="gui-obo-slice-row-head">
 									<span className="gui-obo-slice-tag">
-										<CpuIcon size={12} />
-										<span>{t("settings.onboardingEngineLabel")}</span>
+										<PaletteIcon size={12} />
+										<span>{t("settings.onboardingAppearancePreviewGreeting")}</span>
 									</span>
 									<span className="gui-obo-window-posture">
-										<ShieldCheckIcon size={11} />
-										{t(activeEngine.postureKey)}
+										<SchemeIcon size={11} />
+										{activeSchemeLabel}
 									</span>
 								</div>
-								<Segmented<OnboardingEngineId>
-									className="gui-seg--compact gui-obo-engine-seg"
-									ariaLabel={t("settings.onboardingEngineLabel")}
-									value={selectedEngine}
-									options={engineOptions}
-									onChange={next => {
-										tapFeedback();
-										onSelectEngine(next);
-									}}
-								/>
-							</SpotlightCard>
-
-							<SpotlightCard className="gui-obo-slice-card gui-obo-chat-slice" glowSize={240} restingOpacity={0}>
-								<div className="gui-obo-chat-user-bubble">{t("settings.onboardingSlicePrompt")}</div>
+								<div className="gui-obo-chat-user-bubble">{t("settings.onboardingAppearancePreviewUser")}</div>
 								<div className="gui-obo-chat-assistant-row">
 									<AgentAvatar size={24} />
 									<div className="gui-obo-chat-assistant-body">
-										<div className="gui-obo-tool-card" key={activeEngine.id}>
-											<span className="gui-obo-tool-ico">
-												<TerminalIcon size={12} />
+										<p className="gui-obo-chat-reply">{t("settings.onboardingAppearancePreviewAssistant")}</p>
+										<div className="gui-obo-appearance-sample-row">
+											<span className="gui-obo-appearance-accent-pill">
+												<span className="gui-obo-appearance-chip-dot" aria-hidden="true" />
+												{t("settings.onboardingAppearancePreviewSampleTag")}
 											</span>
-											<span className="gui-obo-tool-name">{t(activeEngine.toolKey)}</span>
-											<span className="gui-obo-tool-diff">
-												{activeEngine.diffAdd} <em className="gui-obo-tool-del">{activeEngine.diffDel}</em>
-											</span>
+											<span className="gui-obo-slice-meta">{activeThemeLabel}</span>
 										</div>
-										<p className="gui-obo-chat-reply">{t("settings.onboardingSliceReply")}</p>
 									</div>
+								</div>
+							</SpotlightCard>
+
+							<SpotlightCard
+								className="gui-obo-slice-card gui-obo-appearance-meta-card"
+								glowSize={220}
+								restingOpacity={0}
+							>
+								<div className="gui-obo-appearance-chips">
+									<span className="gui-obo-slice-pill" data-preview-chip="language">
+										<LanguagesIcon size={11} />
+										{activeLanguageLabel}
+									</span>
+									<span className="gui-obo-slice-pill" data-preview-chip="scheme">
+										<SchemeIcon size={11} />
+										{activeSchemeLabel}
+									</span>
+									<span className="gui-obo-slice-pill" data-preview-chip="palette">
+										<PaletteIcon size={11} />
+										{activeThemeLabel}
+									</span>
+									<span className="gui-obo-slice-pill" data-preview-chip="accent">
+										<span className="gui-obo-appearance-chip-dot" aria-hidden="true" />
+										{activeAccentLabel}
+									</span>
 								</div>
 							</SpotlightCard>
 						</div>
@@ -476,70 +531,168 @@ function StepDemo({
 						</div>
 					)}
 
-					{/* Step 2: Focused compact split header + Swarm status card slice */}
-					{stepIndex === 2 && (
-						<div className="gui-obo-slice-stack" data-slice="workbench-swarm">
-							<SpotlightCard className="gui-obo-slice-card" glowSize={230} restingOpacity={0}>
-								<div className="gui-obo-split-header-slice">
-									{sessionTabsEnabled ? (
-										<div className="gui-obo-session-tabs gui-obo-session-tabs--live">
-											<span className="gui-obo-session-tab gui-obo-session-tab--active">auth-refactor</span>
-											<span className="gui-obo-session-tab">ui-review</span>
-										</div>
-									) : (
-										<span className="gui-obo-slice-tag">
-											<LayoutGridIcon size={12} />
-											<span>{t("settings.onboardingWorkbenchTitle")}</span>
-										</span>
-									)}
-									<div className="gui-obo-dock-tabs">
-										<span className="gui-obo-dock-tab gui-obo-dock-tab--active">
-											{t("settings.onboardingStageDockDiff")}
-										</span>
-										<span className="gui-obo-dock-tab">{t("settings.onboardingStageDockFiles")}</span>
-										<span className="gui-obo-dock-tab">{t("settings.onboardingStageDockTerm")}</span>
-									</div>
-								</div>
-								<div className="gui-obo-split-mention-bar">
-									<span className="gui-obo-mention-chip">
-										<AtSignIcon size={10} />
-										auth.ts
-									</span>
-									<span className="gui-obo-slice-meta">{t("settings.onboardingWorkbenchSplit")}</span>
-								</div>
-							</SpotlightCard>
-
-							<SpotlightCard
-								className="gui-obo-slice-card gui-obo-swarm-slice"
-								glowSize={240}
-								restingOpacity={0}
+					{/* Step 2: Live Knowledge Work vs Software Engineering preview */}
+					{stepIndex === 2 &&
+						(interfaceLayout === "knowledge" ? (
+							<div
+								className="gui-obo-slice-stack"
+								data-slice="workbench-knowledge"
+								data-layout-preview="knowledge"
 							>
-								<div className="gui-obo-slice-row-head">
-									<span className="gui-obo-slice-tag">
-										<GitBranchIcon size={12} />
-										<span>{t("settings.onboardingStageSwarmLead")}</span>
-									</span>
-									<span className="gui-obo-swarm-status">
-										<i aria-hidden="true" />
-										{t("settings.onboardingSliceSwarmActive")}
-									</span>
-								</div>
-								<div className="gui-obo-swarm-rail">
-									<span className="gui-obo-swarm-node gui-obo-swarm-node--lead">
-										{t("settings.onboardingStageSwarmLead")}
-									</span>
-									<span className="gui-obo-swarm-link" />
-									<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmWorkerA")}</span>
-									<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmWorkerB")}</span>
-									<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmVerify")}</span>
-								</div>
-							</SpotlightCard>
-						</div>
-					)}
+								<SpotlightCard
+									className="gui-obo-slice-card gui-obo-knowledge-card"
+									glowSize={230}
+									restingOpacity={0}
+								>
+									<div className="gui-obo-split-header-slice">
+										{sessionTabsEnabled ? (
+											<div className="gui-obo-session-tabs gui-obo-session-tabs--live">
+												<span className="gui-obo-session-tab gui-obo-session-tab--active">
+													{t("settings.onboardingKnowledgeTabA")}
+												</span>
+												<span className="gui-obo-session-tab">{t("settings.onboardingKnowledgeTabB")}</span>
+											</div>
+										) : (
+											<span className="gui-obo-slice-tag">
+												<BookOpenIcon size={12} />
+												<span>{t("settings.onboardingKnowledgeTitle")}</span>
+											</span>
+										)}
+										<span className="gui-obo-window-posture">{t("settings.onboardingKnowledgeBadge")}</span>
+									</div>
+									<div className="gui-obo-knowledge-prompt">{t("settings.onboardingKnowledgePrompt")}</div>
+									<div className="gui-obo-knowledge-reader">
+										<p className="gui-obo-chat-reply">{t("settings.onboardingKnowledgeSummary")}</p>
+									</div>
+									<div className="gui-obo-pref-meta-row" data-smooth-caret={smoothCaret ? "on" : "off"}>
+										<span
+											className={`gui-obo-caret-indicator${smoothCaret ? " gui-obo-caret-indicator--smooth" : ""}`}
+											aria-hidden="true"
+										/>
+										<span className="gui-obo-slice-meta">
+											{smoothCaret
+												? t("settings.onboardingSummaryCaretOn")
+												: t("settings.onboardingSummaryCaretOff")}
+										</span>
+									</div>
+								</SpotlightCard>
 
-					{/* Step 3: Real Voice Orb + clean full-duplex live waveform slice */}
+								<SpotlightCard
+									className="gui-obo-slice-card gui-obo-knowledge-stats"
+									data-stats-preview={welcomeStatsMode}
+									glowSize={220}
+									restingOpacity={0}
+								>
+									<div className="gui-obo-slice-row-head">
+										<span className="gui-obo-slice-tag">
+											<BookOpenIcon size={12} />
+											<span>{t("settings.onboardingWelcomeStats")}</span>
+										</span>
+										<span className="gui-obo-slice-meta">
+											{welcomeStatsMode === "hidden"
+												? t("settings.onboardingWelcomeStatsHidden")
+												: welcomeStatsMode === "expanded"
+													? t("settings.onboardingWelcomeStatsExpanded")
+													: t("settings.onboardingWelcomeStatsCompact")}
+										</span>
+									</div>
+									<p className="gui-obo-slice-hint">
+										{welcomeStatsMode === "hidden"
+											? t("settings.onboardingKnowledgeQuietCanvas")
+											: welcomeStatsMode === "expanded"
+												? t("settings.onboardingKnowledgeStatsExpanded")
+												: t("settings.onboardingKnowledgeStatsCompact")}
+									</p>
+								</SpotlightCard>
+							</div>
+						) : (
+							<div
+								className="gui-obo-slice-stack"
+								data-slice="workbench-swarm"
+								data-layout-preview="engineering"
+							>
+								<SpotlightCard className="gui-obo-slice-card" glowSize={230} restingOpacity={0}>
+									<div className="gui-obo-split-header-slice">
+										{sessionTabsEnabled ? (
+											<div className="gui-obo-session-tabs gui-obo-session-tabs--live">
+												<span className="gui-obo-session-tab gui-obo-session-tab--active">
+													auth-refactor
+												</span>
+												<span className="gui-obo-session-tab">ui-review</span>
+											</div>
+										) : (
+											<span className="gui-obo-slice-tag">
+												<LayoutGridIcon size={12} />
+												<span>{t("settings.onboardingWorkbenchTitle")}</span>
+											</span>
+										)}
+										<div className="gui-obo-dock-tabs">
+											<span className="gui-obo-dock-tab gui-obo-dock-tab--active">
+												{t("settings.onboardingStageDockDiff")}
+											</span>
+											<span className="gui-obo-dock-tab">{t("settings.onboardingStageDockFiles")}</span>
+											<span className="gui-obo-dock-tab">{t("settings.onboardingStageDockTerm")}</span>
+										</div>
+									</div>
+									<div className="gui-obo-split-mention-bar">
+										<span className="gui-obo-mention-chip">
+											<AtSignIcon size={10} />
+											auth.ts
+										</span>
+										<span className="gui-obo-slice-meta">{t("settings.onboardingWorkbenchSplit")}</span>
+									</div>
+									<div
+										className="gui-obo-pref-meta-row"
+										data-stats-preview={welcomeStatsMode}
+										data-smooth-caret={smoothCaret ? "on" : "off"}
+									>
+										<span className="gui-obo-slice-meta">
+											{welcomeStatsMode === "hidden"
+												? t("settings.onboardingSummaryStatsOff")
+												: welcomeStatsMode === "expanded"
+													? t("settings.onboardingSummaryStatsExpanded")
+													: t("settings.onboardingSummaryStatsCompact")}
+										</span>
+										<span className="gui-obo-slice-meta">·</span>
+										<span className="gui-obo-slice-meta">
+											{smoothCaret
+												? t("settings.onboardingSummaryCaretOn")
+												: t("settings.onboardingSummaryCaretOff")}
+										</span>
+									</div>
+								</SpotlightCard>
+
+								<SpotlightCard
+									className="gui-obo-slice-card gui-obo-swarm-slice"
+									glowSize={240}
+									restingOpacity={0}
+								>
+									<div className="gui-obo-slice-row-head">
+										<span className="gui-obo-slice-tag">
+											<GitBranchIcon size={12} />
+											<span>{t("settings.onboardingStageSwarmLead")}</span>
+										</span>
+										<span className="gui-obo-swarm-status">
+											<i aria-hidden="true" />
+											{t("settings.onboardingSliceSwarmActive")}
+										</span>
+									</div>
+									<div className="gui-obo-swarm-rail">
+										<span className="gui-obo-swarm-node gui-obo-swarm-node--lead">
+											{t("settings.onboardingStageSwarmLead")}
+										</span>
+										<span className="gui-obo-swarm-link" />
+										<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmWorkerA")}</span>
+										<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmWorkerB")}</span>
+										<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmVerify")}</span>
+									</div>
+								</SpotlightCard>
+							</div>
+						))}
+
+					{/* Step 3: Real Voice Orb + truthful dictation / orb / read-aloud slice */}
 					{stepIndex === 3 && (
-						<div className="gui-obo-slice-stack" data-slice="voice-orb">
+						<div className="gui-obo-slice-stack" data-slice="voice-orb" data-voice-mode={voiceMode}>
 							<SpotlightCard
 								className="gui-obo-slice-card gui-obo-voice-slice"
 								glowSize={260}
@@ -554,19 +707,23 @@ function StepDemo({
 									))}
 								</div>
 								<div className="gui-obo-voice-slice-transcript">
-									<span className="gui-obo-voice-caption">{t("settings.onboardingVoiceDemoCaption")}</span>
+									<span className="gui-obo-voice-caption">{voiceTranscript.primary}</span>
 									<span className="gui-obo-voice-caption gui-obo-voice-caption--reply">
-										{t("settings.onboardingVoiceDemoReply")}
+										{voiceTranscript.secondary}
 									</span>
 								</div>
 								<div className="gui-obo-voice-slice-pills">
 									<span className="gui-obo-slice-pill">
-										<RadioIcon size={11} />
-										{t("settings.onboardingShowcaseFullDuplex")}
-									</span>
-									<span className="gui-obo-slice-pill">
 										<MicIcon size={11} />
 										{t("settings.onboardingShowcaseOnDevice")}
+									</span>
+									<span className="gui-obo-slice-pill">
+										<UserRoundIcon size={11} />
+										{t("settings.onboardingShowcaseVoiceprint")}
+									</span>
+									<span className="gui-obo-slice-pill">
+										<Volume2Icon size={11} />
+										{t("settings.onboardingShowcaseReadAloud")}
 									</span>
 								</div>
 							</SpotlightCard>
@@ -628,7 +785,7 @@ function StepDemo({
 						) : (
 							<div className="gui-obo-slice-stack" data-slice="ready-launchpad">
 								<div className="gui-obo-launchpad-stage-grid">
-									{ONBOARDING_PILLARS.slice(0, 4).map(pillar => {
+									{ONBOARDING_PILLARS.map(pillar => {
 										const PillarIcon = pillar.icon;
 										return (
 											<SpotlightCard
@@ -1411,14 +1568,11 @@ function AppearanceSetup(): ReactNode {
 		setUnifiedMode,
 		setUnifiedTheme,
 	} = useUiThemePreferences();
+	const themeCatalog = useThemeCatalog();
 	const { accent, setAccent, customAccent, applyCustomAccent } = useAccentPreference();
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const [pickerPreview, setPickerPreview] = useState<string | null>(null);
 	const { anchorRef: customAccentRef, renderMenu: renderAccentMenu } = useFloatingMenu(pickerOpen, setPickerOpen);
-	const withCurrent = (
-		list: ReadonlyArray<{ id: UiThemeId; label: string }>,
-		id: string,
-	): Array<{ id: string; label: string }> => (list.some(p => p.id === id) ? [...list] : [...list, { id, label: id }]);
 
 	// Evaluate locale labels per render so switching language updates immediately.
 	const themeSegments: SegmentedOption<ThemePreference>[] = [
@@ -1466,12 +1620,9 @@ function AppearanceSetup(): ReactNode {
 						value={unifiedThemeId}
 						onChange={next => {
 							tapFeedback();
-							setUnifiedTheme(next as UiThemeId);
+							setUnifiedTheme(next as ActiveUiThemeId);
 						}}
-						options={UNIFIED_THEME_PRESETS.map(p => ({
-							value: p.id,
-							label: t(THEME_PRESET_LABEL[p.id]),
-						}))}
+						options={themeSelectOptions(themeCatalog.unifiedPresets, unifiedThemeId)}
 					/>
 				</div>
 			) : (
@@ -1484,14 +1635,9 @@ function AppearanceSetup(): ReactNode {
 							value={lightThemeId}
 							onChange={next => {
 								tapFeedback();
-								setLightTheme(next as UiThemeId);
+								setLightTheme(next as ActiveUiThemeId);
 							}}
-							options={withCurrent(LIGHT_THEME_PRESETS, lightThemeId).map(p => ({
-								value: p.id,
-								label: THEME_PRESET_LABEL[p.id as UiThemeId]
-									? t(THEME_PRESET_LABEL[p.id as UiThemeId])
-									: p.label,
-							}))}
+							options={themeSelectOptions(themeCatalog.lightPresets, lightThemeId)}
 						/>
 					</div>
 					<div className="gui-obo-appearance-group">
@@ -1502,14 +1648,9 @@ function AppearanceSetup(): ReactNode {
 							value={darkThemeId}
 							onChange={next => {
 								tapFeedback();
-								setDarkTheme(next as UiThemeId);
+								setDarkTheme(next as ActiveUiThemeId);
 							}}
-							options={withCurrent(DARK_THEME_PRESETS, darkThemeId).map(p => ({
-								value: p.id,
-								label: THEME_PRESET_LABEL[p.id as UiThemeId]
-									? t(THEME_PRESET_LABEL[p.id as UiThemeId])
-									: p.label,
-							}))}
+							options={themeSelectOptions(themeCatalog.darkPresets, darkThemeId)}
 						/>
 					</div>
 				</div>
@@ -1574,8 +1715,7 @@ export function OnboardingOverlay({
 	const [open, setOpen] = useState(onboardingPending);
 	const [step, setStep] = useState(0);
 	const [stepDir, setStepDir] = useState<"fwd" | "back">("fwd");
-	const [selectedEngine, setSelectedEngine] = useState<OnboardingEngineId>("native");
-	const [voiceMode, setVoiceMode] = useState<VoiceShowcaseMode>("full-duplex");
+	const [voiceMode, setVoiceMode] = useState<VoiceShowcaseMode>("dictation");
 	const [interfaceLayout, setInterfaceLayoutState] = useState<InterfaceLayout>(readInterfaceLayout);
 	const [welcomeStatsMode, setWelcomeStatsModeState] = useState<WelcomeStatsMode>(readWelcomeStatsMode);
 	const [smoothCaret, setSmoothCaretState] = useState<boolean>(readSmoothCaretEnabled);
@@ -1699,6 +1839,7 @@ export function OnboardingOverlay({
 				if (step === STEPS.length - 1) finish();
 				else goToStep(step + 1);
 			} else if (e.key === "Escape") {
+				if (e.defaultPrevented || hasOpenFloatingMenu()) return;
 				e.preventDefault();
 				e.stopPropagation();
 				if (step > 0) goToStep(step - 1);
@@ -1837,62 +1978,34 @@ export function OnboardingOverlay({
 								)}
 								{step === 4 && (
 									<>
-										<div
-											className="mb-2.5 flex flex-wrap gap-1.5"
+										<section
+											className="gui-obo-summary-section"
 											aria-label={t("settings.onboardingSummaryLabel")}
 										>
-											<span className="gui-obo-summary-chip">
-												{interfaceLayout === "knowledge"
-													? t("settings.onboardingSummaryLayoutKnowledge")
-													: t("settings.onboardingSummaryLayoutEngineering")}
-											</span>
-											<span className="gui-obo-summary-chip">
-												{sessionTabsEnabled
-													? t("settings.onboardingSummaryTabsOn")
-													: t("settings.onboardingSummaryTabsOff")}
-											</span>
-											<span className="gui-obo-summary-chip">
-												{smoothCaret
-													? t("settings.onboardingSummaryCaretOn")
-													: t("settings.onboardingSummaryCaretOff")}
-											</span>
-											<span className="gui-obo-summary-chip">
-												{welcomeStatsMode === "hidden"
-													? t("settings.onboardingSummaryStatsOff")
-													: welcomeStatsMode === "expanded"
-														? t("settings.onboardingSummaryStatsExpanded")
-														: t("settings.onboardingSummaryStatsCompact")}
-											</span>
-										</div>
-
-										<section
-											className="gui-obo-launchpad"
-											aria-label={t("settings.onboardingLaunchpadTitle")}
-										>
-											<div className="gui-obo-section-lbl">{t("settings.onboardingLaunchpadTitle")}</div>
-											<div className="gui-obo-pillar-grid">
-												{ONBOARDING_PILLARS.map(pillar => {
-													const PillarIcon = pillar.icon;
-													return (
-														<SpotlightCard
-															key={pillar.id}
-															data-launchpad-card={pillar.id}
-															glowSize={180}
-															restingOpacity={0}
-															className={`gui-obo-pillar-card flex flex-col gap-1${pillar.id === "voice" ? " gui-obo-pillar-card--lead" : ""}`}
-														>
-															<div className="flex items-center gap-1.5">
-																<span className="gui-obo-pillar-ico" aria-hidden="true">
-																	<PillarIcon size={13} />
-																</span>
-																<span className="text-[12px] font-semibold">{t(pillar.titleKey)}</span>
-															</div>
-															<p className="m-0 text-[11px] leading-snug text-[var(--color-text-muted)]">
-																{t(pillar.descKey)}
-															</p>
-														</SpotlightCard>
-													);
-												})}
+											<div className="gui-obo-section-lbl">{t("settings.onboardingSummaryLabel")}</div>
+											<div className="flex flex-wrap gap-1.5">
+												<span className="gui-obo-summary-chip">
+													{interfaceLayout === "knowledge"
+														? t("settings.onboardingSummaryLayoutKnowledge")
+														: t("settings.onboardingSummaryLayoutEngineering")}
+												</span>
+												<span className="gui-obo-summary-chip">
+													{sessionTabsEnabled
+														? t("settings.onboardingSummaryTabsOn")
+														: t("settings.onboardingSummaryTabsOff")}
+												</span>
+												<span className="gui-obo-summary-chip">
+													{smoothCaret
+														? t("settings.onboardingSummaryCaretOn")
+														: t("settings.onboardingSummaryCaretOff")}
+												</span>
+												<span className="gui-obo-summary-chip">
+													{welcomeStatsMode === "hidden"
+														? t("settings.onboardingSummaryStatsOff")
+														: welcomeStatsMode === "expanded"
+															? t("settings.onboardingSummaryStatsExpanded")
+															: t("settings.onboardingSummaryStatsCompact")}
+												</span>
 											</div>
 										</section>
 
@@ -2026,9 +2139,10 @@ export function OnboardingOverlay({
 							showPersonalize={branch === "personalize" && last}
 							companionPlacement={persCompanionPlacement}
 							sessionTabsEnabled={sessionTabsEnabled}
+							interfaceLayout={interfaceLayout}
+							welcomeStatsMode={welcomeStatsMode}
+							smoothCaret={smoothCaret}
 							demoProviders={demoProviders}
-							selectedEngine={selectedEngine}
-							onSelectEngine={setSelectedEngine}
 							voiceMode={voiceMode}
 							onFinish={finish}
 						/>

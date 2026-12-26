@@ -14,11 +14,12 @@ import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import { LayoutGrid, Loader2, MessageSquare, Rocket, Search, Sparkles, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { navGroups } from "./SettingsNav";
 import {
 	executeSearchAgentIntent,
+	formatShortModelLabel,
 	isNaturalLanguageQuery,
 	resolveNaturalSettingsIntent,
 	SEARCH_AGENT_AUTO_VALUE,
@@ -160,9 +161,11 @@ export function CommandPalette({
 	const [rows, setRows] = useState<SearchRow[] | null>(null);
 	const [searching, setSearching] = useState(false);
 	const [active, setActive] = useState(0);
+	const [configOpen, setConfigOpen] = useState(false);
 	const [agentBusy, setAgentBusy] = useState(false);
 	const [agentFeedback, setAgentFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 	const searchModel = useSearchAgentModel(rpc);
+	const pendingSelectRef = useRef(false);
 	// Only keyboard navigation (↑/↓) may scroll the active row into view.
 	// Running scrollIntoView on mouse hover causes hovering near the top/bottom
 	// edge (especially with scroll-margin) to shift rows under the cursor and
@@ -202,13 +205,14 @@ export function CommandPalette({
 			// selects it so typing immediately replaces it while arrow keys keep it.
 			if (seed) {
 				setQuery(seed);
-				requestAnimationFrame(() => inputRef.current?.select());
+				pendingSelectRef.current = true;
 			}
 			return;
 		}
 		// Capture the query for the next open (openchamber parity: the palette
 		// remembers it, so ⌘K does not wipe a half-typed search).
 		setSeed(query);
+		setConfigOpen(false);
 		setClosing(true);
 		const t = setTimeout(() => {
 			setVisible(false);
@@ -216,6 +220,12 @@ export function CommandPalette({
 		}, MENU_ANIM_MS);
 		return () => clearTimeout(t);
 	}, [open]);
+
+	useLayoutEffect(() => {
+		if (!open || !visible || !pendingSelectRef.current) return;
+		pendingSelectRef.current = false;
+		inputRef.current?.select();
+	}, [open, visible, query]);
 
 	// Pasting a full session id resolves to exactly that session (openchamber
 	// parity). Fuzzy text search cannot do this: an id is a long hex string
@@ -635,6 +645,9 @@ export function CommandPalette({
 						if (item) {
 							e.preventDefault();
 							run(item.fn);
+						} else if (showAgentAction) {
+							e.preventDefault();
+							void runAgentAction();
 						}
 					}
 				}}
@@ -720,15 +733,15 @@ export function CommandPalette({
 										{t("settings.searchAgentTitle")}
 									</div>
 									<div className="truncate text-[11px] text-[var(--color-text-muted)]">
-										{naturalIntent.hasLocalActions
+										{naturalIntent.hasLocalActions && !naturalIntent.preferLiveAgent
 											? naturalIntent.summaryLabels.join(" · ")
-											: naturalIntent.targetSection
+											: naturalIntent.targetSection && !naturalIntent.preferLiveAgent
 												? t("settings.searchAgentSectionHint", {
 														section:
 															settingPageLabels.get(naturalIntent.targetSection) ??
 															naturalIntent.targetSection,
 													})
-												: queryText}
+												: `${queryText} · ${formatShortModelLabel(searchModel.effectiveModel)}`}
 									</div>
 									{agentFeedback && (
 										<div
@@ -748,15 +761,22 @@ export function CommandPalette({
 									type="button"
 									tabIndex={-1}
 									disabled={agentBusy}
-									className="inline-flex h-7 flex-none items-center rounded-[var(--radius-full)] bg-[var(--color-accent)] px-2.5 text-[11.5px] font-semibold text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:opacity-50"
+									className="inline-flex h-7 flex-none items-center gap-1 rounded-[var(--radius-full)] bg-[var(--color-accent)] px-2.5 text-[11.5px] font-semibold text-[var(--accent-fg)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50"
 									onClick={() => void runAgentAction()}
 								>
-									{agentBusy
-										? t("settings.searchAgentApplying")
-										: (naturalIntent.hasLocalActions || naturalIntent.targetSection) &&
-												!naturalIntent.preferLiveAgent
-											? t("settings.searchAgentApplyInstant")
-											: t("settings.searchAgentAskLive")}
+									<span>
+										{agentBusy
+											? t("settings.searchAgentApplying")
+											: (naturalIntent.hasLocalActions || naturalIntent.targetSection) &&
+													!naturalIntent.preferLiveAgent
+												? t("settings.searchAgentApplyInstant")
+												: t("settings.searchAgentAskLive")}
+									</span>
+									{items.length === 0 && (
+										<kbd className="text-[10px] opacity-80" aria-hidden="true">
+											↵
+										</kbd>
+									)}
 								</button>
 							</div>
 						)}
@@ -853,24 +873,54 @@ export function CommandPalette({
 					<ScrollEdgeBlur edge="top" />
 					<ScrollEdgeBlur edge="end" />
 				</div>
+				<div
+					id="gui-palette-config-drawer"
+					className={`gui-palette-drawer${configOpen ? " gui-palette-drawer--open" : ""}`}
+					data-palette-config-drawer=""
+				>
+					<div className="min-h-0 overflow-hidden">
+						{configOpen && (
+							<div className="flex items-center gap-2 px-3.5 py-2">
+								<div className="flex min-w-0 flex-1 items-center gap-2" data-search-agent-model-picker="">
+									<span className="flex-none text-[11.5px] text-[var(--color-text-muted)]">
+										{t("settings.searchAgentModelLabel")}
+									</span>
+									<GuiSelect
+										className="min-w-0 flex-1 text-[11.5px]"
+										ariaLabel={t("settings.searchAgentModelLabel")}
+										value={searchModel.selectedModel ?? SEARCH_AGENT_AUTO_VALUE}
+										options={searchModel.options}
+										onChange={searchModel.setSelectedModel}
+									/>
+								</div>
+								<button type="button" className="gui-palette-config" onClick={() => run(onSettings)}>
+									<Icon name="settings-3" className="h-3.5 w-3.5" />
+									<span>{t("settings.settings")}</span>
+								</button>
+							</div>
+						)}
+					</div>
+				</div>
 				<div className="gui-palette-footer">
 					<div className="flex min-w-0 items-center gap-2">
-						<div className="flex min-w-0 items-center gap-1.5" data-search-agent-model-picker="">
-							<span className="hidden text-[11px] text-[var(--color-text-muted)] sm:inline">
-								{t("settings.searchAgentModelLabel")}
-							</span>
-							<GuiSelect
-								className="min-w-[132px] max-w-[210px] text-[11.5px]"
-								ariaLabel={t("settings.searchAgentModelLabel")}
-								value={searchModel.selectedModel ?? SEARCH_AGENT_AUTO_VALUE}
-								options={searchModel.options}
-								onChange={searchModel.setSelectedModel}
-							/>
-						</div>
-						<button type="button" className="gui-palette-config" onClick={() => run(onSettings)}>
+						<button
+							type="button"
+							className={`gui-palette-config${configOpen ? " gui-palette-config--active" : ""}`}
+							aria-expanded={configOpen}
+							aria-controls="gui-palette-config-drawer"
+							onClick={() => setConfigOpen(open => !open)}
+						>
 							<Icon name="settings-3" className="h-3.5 w-3.5" />
 							<span>{t("general.configure")}</span>
 						</button>
+						<span
+							className="inline-flex max-w-[150px] items-center gap-1 rounded-[var(--radius-full)] bg-[color-mix(in_oklab,var(--color-text)_5%,transparent)] px-2 py-0.5 text-[11px] leading-[1.3] text-[var(--color-text-faint)]"
+							data-palette-model-pill=""
+							title={searchModel.effectiveModel ?? t("settings.searchAgentModelAuto")}
+						>
+							<Sparkles className="h-2.5 w-2.5 flex-none text-[var(--color-accent)]" aria-hidden="true" />
+							<span className="truncate">{formatShortModelLabel(searchModel.effectiveModel)}</span>
+						</span>
 					</div>
 					<div className="gui-palette-hints" aria-hidden="true">
 						<span className="gui-palette-hint">
