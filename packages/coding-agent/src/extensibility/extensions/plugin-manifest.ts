@@ -105,6 +105,11 @@ export interface ExtensionPluginMeta {
 	 * 只有字面 `false` 有意义，true/缺省同为默认显示。
 	 */
 	listedByDefault?: boolean;
+	/**
+	 * When literally `false`, the plugin ships disabled by default until the user
+	 * explicitly enables it. `true` or omitted keeps default-enabled behavior.
+	 */
+	defaultEnabled?: boolean;
 }
 
 function parseHostBinding(raw: unknown): ExtensionHostBinding | undefined {
@@ -166,6 +171,7 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 	const banner = await parseBannerPath(raw.banner, manifest.root);
 	const presetOnly = raw.presetOnly === true;
 	const listedByDefault = raw.listedByDefault === false ? false : undefined;
+	const defaultEnabled = raw.defaultEnabled === false ? false : undefined;
 	const packageName =
 		typeof manifest.pkg.name === "string" && manifest.pkg.name.trim() ? manifest.pkg.name.trim() : undefined;
 	const packagePath = packageName !== undefined ? manifest.root : undefined;
@@ -187,7 +193,8 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 		!presetOnly &&
 		!experimental &&
 		!packageName &&
-		listedByDefault === undefined
+		listedByDefault === undefined &&
+		defaultEnabled === undefined
 	) {
 		return null;
 	}
@@ -208,6 +215,7 @@ export async function readExtensionPluginMeta(entryPath: string): Promise<Extens
 		...(packageName ? { packageName } : {}),
 		...(packagePath ? { packagePath } : {}),
 		...(listedByDefault === false ? { listedByDefault: false } : {}),
+		...(defaultEnabled === false ? { defaultEnabled: false } : {}),
 	};
 }
 
@@ -223,6 +231,7 @@ interface ManifestBlock {
 	experimental?: unknown;
 	host?: unknown;
 	listedByDefault?: unknown;
+	defaultEnabled?: unknown;
 }
 
 interface PackageManifest {

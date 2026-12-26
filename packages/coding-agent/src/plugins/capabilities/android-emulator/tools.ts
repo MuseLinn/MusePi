@@ -1,3 +1,4 @@
+import type { type as arktype } from "@musepi/musepi-type";
 import type { AgentToolResult } from "@musepi/pi-agent-core";
 import type { ToolDefinition } from "@musepi/pi-coding-agent/extensibility/extensions/types";
 import type { AndroidDeviceService } from "./android-service";
@@ -6,15 +7,22 @@ interface AndroidToolParams {
 	action:
 		| "devices"
 		| "start"
+		| "stop"
 		| "screenshot"
+		| "annotated_screen"
 		| "tap"
 		| "swipe"
 		| "key"
 		| "text"
 		| "ui_tree"
+		| "layout"
 		| "install"
 		| "launch"
-		| "logcat";
+		| "logcat"
+		| "run"
+		| "preview_list"
+		| "preview_render"
+		| "sdk_status";
 	device?: string;
 	avd?: string;
 	x?: number;
@@ -25,9 +33,23 @@ interface AndroidToolParams {
 	key?: string;
 	text?: string;
 	apkPath?: string;
+	apks?: string[];
 	component?: string;
+	activity?: string;
+	debug?: boolean;
 	packageName?: string;
 	lines?: number;
+	flat?: boolean;
+	full?: boolean;
+	noIdle?: boolean;
+	pretty?: boolean;
+	reference?: string;
+	all?: boolean;
+	fqn?: string;
+	fqns?: string[];
+	componentTree?: boolean;
+	daemon?: boolean;
+	buildArgs?: string[];
 }
 
 function required(value: string | undefined, name: string): string {
@@ -40,20 +62,18 @@ function number(value: number | undefined, name: string): number {
 	return value;
 }
 
-import type { type as arktype } from "@musepi/musepi-type";
-
 export function createAndroidEmulatorTool(
 	schema: typeof arktype,
 	service: AndroidDeviceService | Promise<AndroidDeviceService>,
 ): ToolDefinition {
 	return {
 		name: "android_emulator",
-		label: "Android Emulator",
+		label: "Android Device Hub",
 		description:
-			"Inspect and operate an Android device or emulator. Use screenshots, UI hierarchy and logcat together to verify mobile apps after installation or changes.",
+			"Inspect and operate Android devices, emulators, and Compose previews via the android CLI with adb/emulator fallback. Use devices, sdk_status, start/stop, screenshot, annotated_screen, layout/ui_tree, run, install, launch, logcat, preview_list, and preview_render together to develop and verify Android apps.",
 		parameters: schema({
 			action: schema(
-				"'devices' | 'start' | 'screenshot' | 'tap' | 'swipe' | 'key' | 'text' | 'ui_tree' | 'install' | 'launch' | 'logcat'",
+				"'devices' | 'start' | 'stop' | 'screenshot' | 'annotated_screen' | 'tap' | 'swipe' | 'key' | 'text' | 'ui_tree' | 'layout' | 'install' | 'launch' | 'logcat' | 'run' | 'preview_list' | 'preview_render' | 'sdk_status'",
 			),
 			device: "string?",
 			avd: "string?",
@@ -65,9 +85,23 @@ export function createAndroidEmulatorTool(
 			key: "string?",
 			text: "string?",
 			apkPath: "string?",
+			apks: "string[]?",
 			component: "string?",
+			activity: "string?",
+			debug: "boolean?",
 			packageName: "string?",
 			lines: "number?",
+			flat: "boolean?",
+			full: "boolean?",
+			noIdle: "boolean?",
+			pretty: "boolean?",
+			reference: "string?",
+			all: "boolean?",
+			fqn: "string?",
+			fqns: "string[]?",
+			componentTree: "boolean?",
+			daemon: "boolean?",
+			buildArgs: "string[]?",
 		}),
 		approval: "exec",
 		loadMode: "discoverable",
@@ -83,6 +117,13 @@ export function createAndroidEmulatorTool(
 				const android = await service;
 				const device = params.device;
 				switch (params.action) {
+					case "sdk_status": {
+						const status = await android.sdkStatus();
+						return {
+							content: [{ type: "text", text: JSON.stringify(status, null, 2) }],
+							details: { action: params.action, ...status },
+						};
+					}
 					case "devices": {
 						const [devices, avds] = await Promise.all([android.devices(), android.avds().catch(() => [])]);
 						return {
@@ -97,6 +138,13 @@ export function createAndroidEmulatorTool(
 							details: { action: params.action, ...started },
 						};
 					}
+					case "stop": {
+						const stopped = await android.stop(required(device, "device"));
+						return {
+							content: [{ type: "text", text: `Stopped ${stopped.device} via ${stopped.method}.` }],
+							details: { action: params.action, ...stopped },
+						};
+					}
 					case "screenshot": {
 						const id = required(device, "device");
 						const frame = await android.frame(id, true);
@@ -109,6 +157,35 @@ export function createAndroidEmulatorTool(
 								action: params.action,
 								device: id,
 								capturedAt: frame.capturedAt,
+								panelTab: {
+									surface: "ext:panel.tab.android-emulator",
+									target: id,
+									dedupeKey: id,
+									label: `Android · ${id}`,
+								},
+							},
+						};
+					}
+					case "annotated_screen": {
+						const id = required(device, "device");
+						const screen = await android.annotatedScreen(id);
+						return {
+							content: [
+								{
+									type: "text",
+									text: screen.annotated
+										? `Captured annotated screen for ${id}.`
+										: `android screen unavailable; captured plain screenshot for ${id}.`,
+								},
+								{ type: "image", data: Buffer.from(screen.png).toString("base64"), mimeType: "image/png" },
+							],
+							details: {
+								action: params.action,
+								device: id,
+								capturedAt: screen.capturedAt,
+								annotated: screen.annotated,
+								source: screen.source,
+								...(screen.fallback ? { fallback: true } : {}),
 								panelTab: {
 									surface: "ext:panel.tab.android-emulator",
 									target: id,
@@ -139,6 +216,26 @@ export function createAndroidEmulatorTool(
 						const xml = await android.uiTree(required(device, "device"));
 						return { content: [{ type: "text", text: xml }], details: { action: params.action, device } };
 					}
+					case "layout": {
+						const result = await android.layout(required(device, "device"), {
+							flat: params.flat,
+							full: params.full,
+							noIdle: params.noIdle,
+							pretty: params.pretty,
+						});
+						const text =
+							typeof result.layout === "string" ? result.layout : JSON.stringify(result.layout, null, 2);
+						return {
+							content: [{ type: "text", text }],
+							details: {
+								action: params.action,
+								device: result.device,
+								format: result.format,
+								source: result.source,
+								...(result.fallback ? { fallback: true } : {}),
+							},
+						};
+					}
 					case "install": {
 						const installed = await android.install(
 							required(device, "device"),
@@ -156,6 +253,75 @@ export function createAndroidEmulatorTool(
 					case "launch":
 						await android.launch(required(device, "device"), required(params.component, "component"));
 						break;
+					case "run": {
+						const result = await android.runProject(ctx.cwd, {
+							device: params.device,
+							activity: params.activity,
+							apks: params.apks,
+							debug: params.debug,
+						});
+						return {
+							content: [{ type: "text", text: result.output || "android run completed." }],
+							details: { action: params.action, ...result },
+						};
+					}
+					case "preview_list": {
+						const result = await android.previewList(ctx.cwd, {
+							reference: params.reference,
+							all: params.all,
+						});
+						return {
+							content: [
+								{
+									type: "text",
+									text: JSON.stringify({ reference: result.reference, previews: result.previews }, null, 2),
+								},
+							],
+							details: { action: params.action, reference: result.reference, previews: result.previews },
+						};
+					}
+					case "preview_render": {
+						const reference = required(params.reference, "reference");
+						const fqns = params.fqns?.length ? params.fqns : params.fqn ? [params.fqn] : [];
+						if (!fqns.length) throw new Error("fqn or fqns is required");
+						const result = await android.previewRender(ctx.cwd, {
+							reference,
+							fqns,
+							buildArgs: params.buildArgs,
+							componentTree: params.componentTree,
+							daemon: params.daemon,
+						});
+						const content: AgentToolResult<Record<string, unknown>>["content"] = [
+							{
+								type: "text",
+								text:
+									result.output ||
+									`Rendered ${result.images.length} preview image(s) for ${reference}.`,
+							},
+						];
+						for (const img of result.images.slice(0, 4)) {
+							content.push({
+								type: "image",
+								data: Buffer.from(img.png).toString("base64"),
+								mimeType: "image/png",
+							});
+						}
+						return {
+							content,
+							details: {
+								action: params.action,
+								reference,
+								fqns: result.fqns,
+								imageCount: result.images.length,
+								panelTab: {
+									surface: "ext:panel.tab.android-compose-preview",
+									target: reference,
+									dedupeKey: reference,
+									label: `Compose · ${reference}`,
+								},
+							},
+						};
+					}
 					case "logcat": {
 						const logs = await android.logcat(required(device, "device"), {
 							lines: params.lines,

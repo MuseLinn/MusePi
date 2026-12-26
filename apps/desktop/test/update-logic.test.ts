@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 // update-logic.cjs lives outside tsconfig include (electron/) and has no
 // types — same convention as the daemon.cjs test imports.
 import {
+	candidateChannelsFor,
 	classifyUpdateError,
 	idleRestartStep,
 	isAllowedInstallerUrl,
@@ -10,6 +11,7 @@ import {
 	isNewerVersion,
 	nextPollDelayMs,
 	normalizeUpdateChannel,
+	pickNewerReleaseCandidate,
 	releaseChannelForVersion,
 	releaseDownloadUrl,
 	shouldAutoRestart,
@@ -171,6 +173,80 @@ describe("release channels", () => {
 		expect(updateFeedForVersion("0.6.4-beta.1", "stable")?.channel).toBe("beta");
 		expect(normalizeUpdateChannel("canary")).toBe("stable");
 		expect(normalizeUpdateChannel(undefined)).toBe("stable");
+	});
+});
+
+describe("dual-feed beta channel resolution", () => {
+	test("candidateChannelsFor expands beta to both stable and beta feeds", () => {
+		expect(candidateChannelsFor("beta")).toEqual(["stable", "beta"]);
+		expect(candidateChannelsFor("stable")).toEqual(["stable"]);
+		expect(candidateChannelsFor("canary")).toEqual(["stable"]);
+		expect(candidateChannelsFor(undefined)).toEqual(["stable"]);
+	});
+
+	test("scenario 1: 0.8.6 on beta against stable=0.8.6 & beta=0.8.5-beta.5 picks stable 0.8.6 (newer: false)", () => {
+		const winner = pickNewerReleaseCandidate([
+			{ channel: "beta", version: "0.8.5-beta.5" },
+			{ channel: "stable", version: "0.8.6" },
+		]);
+		expect(winner).toEqual({ channel: "stable", version: "0.8.6" });
+		expect(isNewerVersion(winner.version, "0.8.6")).toBe(false);
+	});
+
+	test("scenario 2: 0.8.5-beta.5 on beta against stable=0.8.6 & beta=0.8.5-beta.5 upgrades to stable 0.8.6", () => {
+		const winner = pickNewerReleaseCandidate([
+			{ channel: "beta", version: "0.8.5-beta.5" },
+			{ channel: "stable", version: "0.8.6" },
+		]);
+		expect(winner).toEqual({ channel: "stable", version: "0.8.6" });
+		expect(isNewerVersion(winner.version, "0.8.5-beta.5")).toBe(true);
+	});
+
+	test("scenario 3: 0.8.6 on beta against stable=0.8.6 & beta=0.8.7-beta.1 upgrades to beta 0.8.7-beta.1", () => {
+		const winner = pickNewerReleaseCandidate([
+			{ channel: "stable", version: "0.8.6" },
+			{ channel: "beta", version: "0.8.7-beta.1" },
+		]);
+		expect(winner).toEqual({ channel: "beta", version: "0.8.7-beta.1" });
+		expect(isNewerVersion(winner.version, "0.8.6")).toBe(true);
+	});
+
+	test("scenario 4: 0.8.6 on stable only queries stable even when beta=0.8.7-beta.1 exists", () => {
+		const feeds = {
+			stable: { channel: "stable", version: "0.8.6" },
+			beta: { channel: "beta", version: "0.8.7-beta.1" },
+		};
+		const queried = candidateChannelsFor("stable");
+		expect(queried).toEqual(["stable"]);
+		const winner = pickNewerReleaseCandidate(queried.map(ch => feeds[ch as "stable" | "beta"]));
+		expect(winner).toEqual({ channel: "stable", version: "0.8.6" });
+		expect(isNewerVersion(winner.version, "0.8.6")).toBe(false);
+	});
+
+	test("scenario 5: 0.8.6 on beta with missing beta feed falls back to stable 0.8.7", () => {
+		const winner = pickNewerReleaseCandidate([
+			{ channel: "beta", version: null },
+			{ channel: "stable", version: "0.8.7" },
+		]);
+		expect(winner).toEqual({ channel: "stable", version: "0.8.7" });
+		expect(isNewerVersion(winner.version, "0.8.6")).toBe(true);
+	});
+
+	test("prefers stable on an exact version tie and ignores invalid versions", () => {
+		expect(
+			pickNewerReleaseCandidate([
+				{ channel: "beta", version: "0.8.6" },
+				{ channel: "stable", version: "v0.8.6" },
+			]),
+		).toEqual({ channel: "stable", version: "v0.8.6" });
+		expect(
+			pickNewerReleaseCandidate([
+				{ channel: "beta", version: "invalid" },
+				null,
+				{ channel: "stable", version: undefined },
+			]),
+		).toBeNull();
+		expect(pickNewerReleaseCandidate([])).toBeNull();
 	});
 });
 

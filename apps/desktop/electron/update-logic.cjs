@@ -239,6 +239,45 @@ function releaseChannelForVersion(version, requested) {
 	return normalizeUpdateChannel(requested);
 }
 
+/**
+ * Channels to inspect for a given effective channel.
+ *
+ * Beta users must compare both stable and beta feeds so a newer stable release
+ * supersedes a stale beta tag instead of masking updates or offering a downgrade.
+ */
+function candidateChannelsFor(channel) {
+	return normalizeUpdateChannel(channel) === "beta" ? ["stable", "beta"] : ["stable"];
+}
+
+/**
+ * Pick the strictly newest valid SemVer candidate across feeds.
+ *
+ * Entries without a parseable SemVer version are ignored. On an exact version
+ * tie, `"stable"` wins over `"beta"`. Returns `null` when no entry is valid.
+ */
+function pickNewerReleaseCandidate(candidates) {
+	if (!Array.isArray(candidates)) return null;
+	let best = null;
+	for (const candidate of candidates) {
+		if (!candidate || typeof candidate !== "object") continue;
+		if (!parseChannelVersion(candidate.version)) continue;
+		if (!best) {
+			best = candidate;
+			continue;
+		}
+		if (isNewerVersion(candidate.version, best.version)) {
+			best = candidate;
+		} else if (
+			!isNewerVersion(best.version, candidate.version) &&
+			normalizeUpdateChannel(candidate.channel) === "stable" &&
+			normalizeUpdateChannel(best.channel) !== "stable"
+		) {
+			best = candidate;
+		}
+	}
+	return best;
+}
+
 function isNewerVersion(latest, current) {
 	const a = parseChannelVersion(latest);
 	const b = parseChannelVersion(current);
@@ -408,6 +447,8 @@ module.exports = {
 	shouldAutoRestart,
 	normalizeUpdateChannel,
 	UPDATE_CHANNELS,
+	candidateChannelsFor,
+	pickNewerReleaseCandidate,
 	releaseChannelForVersion,
 	releaseDownloadUrl,
 	createManifestCache,

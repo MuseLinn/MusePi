@@ -1,0 +1,260 @@
+.cad-vp {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-height: 100%;
+	padding: 12px;
+	color: var(--color-text);
+}
+
+.cad-vp-header {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.cad-vp-title-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.cad-vp-title-row h2 {
+	margin: 0;
+	font-size: var(--ui-font-size-lg);
+}
+
+.cad-vp-badge,
+.cad-vp-policy,
+.cad-vp-pill {
+	padding: 2px 8px;
+	border: var(--glass-border);
+	border-radius: var(--radius-full);
+	background: var(--glass-bg-strong);
+	color: var(--color-text-secondary);
+	font: var(--ui-font-size-xs) var(--gui-font-mono, ui-monospace, monospace);
+	white-space: nowrap;
+}
+
+.cad-vp-pill.is-ok {
+	border-color: var(--color-accent);
+	color: var(--color-accent);
+}
+
+.cad-vp-pill.is-missing {
+	opacity: 0.72;
+}
+
+.cad-vp-input-row {
+	display: flex;
+	gap: 8px;
+}
+
+.cad-vp-input-row input {
+	flex: 1;
+	width: 0;
+	min-width: 0;
+	padding-inline: 10px;
+}
+
+.cad-vp :is(input, button) {
+	min-height: 34px;
+	border: var(--glass-border);
+	border-radius: var(--radius-md);
+	background: var(--glass-bg-strong);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+}
+
+.cad-vp button {
+	padding-inline: 10px;
+	cursor: pointer;
+	transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.cad-vp button:hover:not(:disabled) {
+	border-color: var(--color-accent);
+}
+
+.cad-vp button:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.cad-vp :is(button, input, pre):focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.cad-vp-tabs {
+	display: flex;
+	gap: 6px;
+}
+
+.cad-vp-tab {
+	flex: 1;
+}
+
+.cad-vp-tab.is-active {
+	border-color: var(--color-accent);
+	color: var(--color-accent);
+}
+
+.cad-vp-section {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.cad-vp-canvas-wrap {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.cad-vp-canvas,
+.cad-vp-wave-canvas {
+	display: block;
+	width: 100%;
+	border: var(--glass-border);
+	border-radius: var(--radius-xl);
+	background: var(--glass-bg-strong);
+	touch-action: none;
+}
+
+.cad-vp-canvas {
+	height: 280px;
+	cursor: grab;
+}
+
+.cad-vp-canvas:active {
+	cursor: grabbing;
+}
+
+.cad-vp-wave-canvas {
+	height: 200px;
+}
+
+.cad-vp-presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.cad-vp-metrics {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px;
+	margin: 0;
+}
+
+.cad-vp-metric {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 8px 10px;
+	border: var(--glass-border);
+	border-radius: var(--radius-md);
+	background: var(--glass-bg-strong);
+}
+
+.cad-vp-metric dt {
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+.cad-vp-metric dd {
+	margin: 0;
+	color: var(--color-text);
+	font: var(--ui-font-size-xs) var(--gui-font-mono, ui-monospace, monospace);
+	overflow-wrap: anywhere;
+}
+
+.cad-vp-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.cad-vp-kernel-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.cad-vp-kernel-item {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px 10px;
+	border: var(--glass-border);
+	border-radius: var(--radius-md);
+	background: var(--glass-bg-strong);
+}
+
+.cad-vp-kernel-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: var(--ui-font-size-sm);
+}
+
+.cad-vp-kernel-meta {
+	color: var(--color-text-muted);
+	font: var(--ui-font-size-xs) var(--gui-font-mono, ui-monospace, monospace);
+	overflow-wrap: anywhere;
+}
+
+.cad-vp-state {
+	padding: 24px 12px;
+	border: var(--glass-border);
+	border-radius: var(--radius-xl);
+	background: var(--glass-bg-strong);
+	color: var(--color-text-muted);
+	text-align: center;
+	font-size: var(--ui-font-size-sm);
+}
+
+.cad-vp-error {
+	padding: 8px 10px;
+	border-radius: var(--radius-md);
+	background: var(--color-danger-soft, color-mix(in oklab, var(--color-danger) 12%, transparent));
+	color: var(--color-danger);
+	font-size: var(--ui-font-size-sm);
+	overflow-wrap: anywhere;
+}
+
+.cad-vp-output {
+	max-height: 260px;
+	margin: 0;
+	padding: 10px;
+	overflow: auto;
+	border: var(--glass-border);
+	border-radius: var(--radius-md);
+	background: var(--glass-bg-strong);
+	color: var(--color-text-secondary);
+	font: var(--ui-font-size-xs) var(--gui-font-mono, ui-monospace, monospace);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cad-vp button {
+		transition: none;
+	}
+}
+
+:root.gui-motion-off .cad-vp button {
+	transition: none;
+}
+
+@media (max-width: 460px) {
+	.cad-vp-metrics {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

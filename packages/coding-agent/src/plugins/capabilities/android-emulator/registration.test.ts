@@ -64,13 +64,21 @@ describe("android_emulator tool", () => {
 describe("Cordis plugin registration", () => {
 	afterEach(() => vi.restoreAllMocks());
 
+	test("declares defaultEnabled false and listedByDefault false in package.json", async () => {
+		const { readExtensionPluginMeta } = await import("../../../extensibility/extensions/plugin-manifest");
+		const entryPath = new URL("./index.ts", import.meta.url);
+		const meta = await readExtensionPluginMeta(Bun.fileURLToPath(entryPath));
+		expect(meta?.listedByDefault).toBe(false);
+		expect(meta?.defaultEnabled).toBe(false);
+	});
+
 	test("declares valid executable path settings in the plugin manifest", async () => {
 		const manifest = (await Bun.file(new URL("./config.json", import.meta.url)).json()) as {
 			fields: unknown;
 		};
 		const parsed = parseConfigFields(manifest.fields);
 		expect(parsed.errors).toEqual([]);
-		expect(parsed.fields.map(field => field.key)).toEqual(["adbPath", "emulatorPath"]);
+		expect(parsed.fields.map(field => field.key)).toEqual(["adbPath", "emulatorPath", "androidCliPath"]);
 	});
 
 	test("owns its RPC, component, tool and service disposal", async () => {
@@ -122,12 +130,26 @@ describe("Cordis plugin registration", () => {
 		expect(components).toContainEqual(
 			expect.objectContaining({ slot: "panel.tab.android-emulator", availability: "on-demand" }),
 		);
+		expect(components).toContainEqual(
+			expect.objectContaining({ slot: "panel.tab.android-compose-preview", availability: "on-demand" }),
+		);
 		expect(tools.map(tool => tool.name)).toContain("android_emulator");
 		expect(toolViews).toContainEqual({
 			tool: "android_emulator",
 			moduleUrl: "./ui/tool-view.tsx",
 			label: "Android 模拟器",
 		});
+		for (const method of [
+			"sdkStatus",
+			"stop",
+			"layout",
+			"annotatedScreen",
+			"run",
+			"previewList",
+			"previewRender",
+		]) {
+			expect(rpcs.has(method)).toBe(true);
+		}
 		const handler = rpcs.get("frame");
 		expect(handler).toBeDefined();
 		const response = await handler!({ device: "emulator-5554" }, { cwd: process.cwd() });

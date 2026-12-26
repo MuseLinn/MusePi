@@ -24,88 +24,67 @@ import { PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIco
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import { SETTINGS_EXTENSION_SLOT, SETTINGS_ITEM_SLOT_PREFIX } from "@musepi/client-ui-settings/client";
 import { Switch } from "@musepi/client-ui-settings-form";
-import type { PluginRuntimeInventory, PluginStaticInventory } from "@musepi/pi-wire";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef, useState } from "react";
+import {
+	buildPluginRulesGroups,
+	buildPluginUiGroups,
+	mergeRuntimeInventories,
+	type NamedGroup,
+	nextTabIndex,
+	PLUGIN_TAB_LABEL_KEYS,
+	type PluginDetailTabId,
+	resolveActiveTab,
+	resolvePluginDetailTabs,
+} from "./plugin-detail-tabs";
 import { type PluginPackageEntry, sourceLevelLabel } from "./UnifiedPluginsView";
 
-const DECLARED_SURFACE_ORDER: ReadonlyArray<keyof PluginStaticInventory["counts"]> = [
-	"skills",
-	"agents",
-	"rules",
-	"commands",
-	"mcpServers",
-	"hooks",
-	"extensions",
-	"slots",
-	"uiModules",
-	"assets",
-];
-
-function mergeRuntimeInventories(modules: readonly ExtensionItem[]): PluginRuntimeInventory | null {
-	const active = modules.map(m => m.runtimeInventory).filter((v): v is PluginRuntimeInventory => v !== undefined);
-	if (active.length === 0) return null;
-	const uniq = (fn: (inv: PluginRuntimeInventory) => readonly string[]): string[] =>
-		[...new Set(active.flatMap(fn))].sort();
-	const tools = uniq(i => i.tools);
-	const toolViews = uniq(i => i.toolViews);
-	const commands = uniq(i => i.commands);
-	const settings = uniq(i => i.settings);
-	const slots = uniq(i => i.slots);
-	const rpc = uniq(i => i.rpc);
-	const systemPromptSections = uniq(i => i.systemPromptSections);
-	const subagents = uniq(i => i.subagents);
-	const widgets = uniq(i => i.widgets);
-	const services = uniq(i => i.services);
-	return {
-		tools,
-		toolViews,
-		commands,
-		settings,
-		slots,
-		rpc,
-		systemPromptSections,
-		subagents,
-		widgets,
-		services,
-		counts: {
-			tools: tools.length,
-			toolViews: toolViews.length,
-			commands: commands.length,
-			settings: settings.length,
-			slots: slots.length,
-			rpc: rpc.length,
-			systemPromptSections: systemPromptSections.length,
-			subagents: subagents.length,
-			widgets: widgets.length,
-			services: services.length,
-		},
-	};
+function renderPkgChips(
+	list: readonly string[] | undefined,
+	declaredCount: number | undefined,
+	prefix: string,
+): ReactNode {
+	if (list && list.length > 0) {
+		return (
+			<div className="gui-plugin-named-list">
+				{list.map((name, i) => (
+					<span key={`${prefix}:${name}:${i}`} className="gui-plugin-named-chip">
+						{name}
+					</span>
+				))}
+			</div>
+		);
+	}
+	if ((declaredCount ?? 0) > 0) {
+		return <div className="gui-ext-plugins-desc">{t("tools.pluginGroupDeclaredCount", { count: declaredCount! })}</div>;
+	}
+	return null;
 }
 
-function renderRuntimeTags(inv: PluginRuntimeInventory): ReactNode {
-	const groups: Array<[string, readonly string[]]> = [
-		["tools", inv.tools],
-		["toolViews", inv.toolViews],
-		["commands", inv.commands],
-		["settings", inv.settings],
-		["slots", inv.slots],
-		["rpc", inv.rpc],
-		["systemPrompt", inv.systemPromptSections],
-		["subagents", inv.subagents],
-		["widgets", inv.widgets],
-		["services", inv.services],
-	];
-	const nonEmpty = groups.filter(([, list]) => list.length > 0);
-	if (nonEmpty.length === 0) return null;
-	return (
-		<div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
-			{nonEmpty.map(([label, list]) => (
-				<span key={label} className="gui-ext-item-tag" title={list.join(", ")}>
-					{`${label}: ${list.length}`}
-				</span>
-			))}
+function renderPkgGroups(groups: readonly NamedGroup[]): ReactNode {
+	return groups.map(group => (
+		<div key={group.id} className="gui-ext-detail-section">
+			<div className="gui-ext-detail-label">
+				{t(group.labelKey)}
+				{group.items.length > 0 ? ` · ${group.items.length}` : group.declaredCount ? ` · ${group.declaredCount}` : ""}
+			</div>
+			{group.items.length > 0 ? (
+				<div className="gui-plugin-named-list">
+					{group.items.map(chip => (
+						<span
+							key={chip.key}
+							className={`gui-plugin-named-chip${chip.warn ? " gui-plugin-named-chip--warn" : ""}`}
+						>
+							{chip.warn ? `${chip.label} (${t("tools.pluginGroupUnhosted")})` : chip.label}
+						</span>
+					))}
+				</div>
+			) : group.declaredCount ? (
+				<div className="gui-ext-plugins-desc">
+					{t("tools.pluginGroupDeclaredCount", { count: group.declaredCount })}
+				</div>
+			) : null}
 		</div>
-	);
+	));
 }
 
 export function PluginPackageDialog({
@@ -150,6 +129,28 @@ export function PluginPackageDialog({
 				set: (key: string, value: unknown) => rpc.request("settings.set", { key, value }) as Promise<void>,
 			}
 		: null;
+
+	const pkgId = pkg ? `${pkg.name}@${pkg.version}:${pkg.path}` : "";
+	const [tabState, setTabState] = useState<{ id: string; tab: PluginDetailTabId }>({
+		id: pkgId,
+		tab: "overview",
+	});
+	const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+	const mergedRuntime = mergeRuntimeInventories(modules);
+	const activeRuntime = pkg?.enabled ? mergedRuntime : null;
+	const fiberStates = [...new Set(modules.map(m => m.runtime?.fiberState).filter(Boolean))];
+	const tabs = pkg
+		? resolvePluginDetailTabs({
+				declared: pkg.declared,
+				runtimeInventory: mergedRuntime,
+				componentsCount: modules.length,
+				hasConfig: settingsComponents.length > 0,
+			})
+		: [];
+	const activeTab = resolveActiveTab(tabs, tabState.id === pkgId ? tabState.tab : "overview");
+	const selectTab = (tab: PluginDetailTabId): void => setTabState({ id: pkgId, tab });
+	const uiGroups = pkg ? buildPluginUiGroups(pkg.declared, activeRuntime) : [];
+	const rulesGroups = pkg ? buildPluginRulesGroups(pkg.declared, activeRuntime) : [];
 
 	const askUninstall = (): void => {
 		if (!pkg) return;
@@ -204,83 +205,117 @@ export function PluginPackageDialog({
 							<Icon name="close" className="h-4 w-4" />
 						</button>
 					</div>
-					<div className="gui-plugin-dialog-body">
-						<div className="gui-ext-detail-section">
-							<div className={`gui-ext-detail-status${pkg.enabled ? " gui-ext-detail-status--active" : ""}`}>
-								<span className={`gui-ext-dot${pkg.enabled ? "" : " gui-ext-dot--off"}`} />
-								{pkg.enabled ? t("tools.pluginStateEnabled") : t("tools.pluginStateDisabled")}
-								<span className="gui-ext-item-tag">{sourceLevelLabel("omp-plugins", pkg.scope)}</span>
-								<span style={{ marginLeft: "auto" }}>
-									<Switch
-										checked={pkg.enabled}
-										ariaLabel={`${t("tools.pluginEnable")} ${pkg.name}`}
-										disabled={busy}
-										onChange={() => onTogglePackage(pkg)}
-									/>
-								</span>
-							</div>
-							{pkg.description ? <div className="gui-ext-plugins-desc">{pkg.description}</div> : null}
+					{tabs.length > 1 && (
+						<div className="gui-plugin-tabs" role="tablist" aria-label={t("tools.extPluginDetails")}>
+							{tabs.map((tab, index) => {
+								const selected = tab.id === activeTab;
+								return (
+									<button
+										key={tab.id}
+										ref={el => {
+											tabRefs.current[index] = el;
+										}}
+										type="button"
+										role="tab"
+										id={`gui-pkg-tab-${tab.id}`}
+										aria-selected={selected}
+										aria-controls={`gui-pkg-panel-${tab.id}`}
+										tabIndex={selected ? 0 : -1}
+										className={`gui-plugin-tab${selected ? " gui-plugin-tab--active" : ""}`}
+										onClick={() => selectTab(tab.id)}
+										onKeyDown={e => {
+											const next = nextTabIndex(index, e.key, tabs.length);
+											if (next === null) return;
+											e.preventDefault();
+											selectTab(tabs[next].id);
+											tabRefs.current[next]?.focus();
+										}}
+									>
+										<span>{t(PLUGIN_TAB_LABEL_KEYS[tab.id])}</span>
+										{tab.count !== undefined && <span className="gui-plugin-tab-count">{tab.count}</span>}
+									</button>
+								);
+							})}
 						</div>
-						{pkg.tools > 0 || pkg.commands > 0 || pkg.handlers > 0 ? (
-							<div className="gui-ext-plugins-meta">
-								<span className="gui-ext-group-count">
-									{t("tools.pluginCounts", {
-										tools: pkg.tools,
-										commands: pkg.commands,
-										handlers: pkg.handlers,
-									})}
-								</span>
-							</div>
-						) : null}
-						{pkg.declared && (
+					)}
+					<div
+						className="gui-plugin-dialog-body"
+						role={tabs.length > 1 ? "tabpanel" : undefined}
+						id={`gui-pkg-panel-${activeTab}`}
+						aria-labelledby={tabs.length > 1 ? `gui-pkg-tab-${activeTab}` : undefined}
+					>
+						{activeTab === "overview" && (
+							<>
+								<div className="gui-ext-detail-section">
+									<div className={`gui-ext-detail-status${pkg.enabled ? " gui-ext-detail-status--active" : ""}`}>
+										<span className={`gui-ext-dot${pkg.enabled ? "" : " gui-ext-dot--off"}`} />
+										{pkg.enabled ? t("tools.pluginStateEnabled") : t("tools.pluginStateDisabled")}
+										<span className="gui-ext-item-tag">{sourceLevelLabel("omp-plugins", pkg.scope)}</span>
+										<span style={{ marginLeft: "auto" }}>
+											<Switch
+												checked={pkg.enabled}
+												ariaLabel={`${t("tools.pluginEnable")} ${pkg.name}`}
+												disabled={busy}
+												onChange={() => onTogglePackage(pkg)}
+											/>
+										</span>
+									</div>
+									{pkg.description ? <div className="gui-ext-plugins-desc">{pkg.description}</div> : null}
+								</div>
+								{pkg.tools > 0 || pkg.commands > 0 || pkg.handlers > 0 ? (
+									<div className="gui-ext-plugins-meta">
+										<span className="gui-ext-group-count">
+											{t("tools.pluginCounts", {
+												tools: pkg.tools,
+												commands: pkg.commands,
+												handlers: pkg.handlers,
+											})}
+										</span>
+									</div>
+								) : null}
+								<div className="gui-ext-detail-section">
+									<div className="gui-ext-detail-label">{t("tools.extRuntimeRegistered")}</div>
+									{!pkg.enabled ? (
+										<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
+									) : fiberStates.length > 0 ? (
+										<div className="gui-ext-plugins-desc">
+											{`${t("tools.extFiberState")}: ${fiberStates.join(" / ")}`}
+										</div>
+									) : (
+										<div className="gui-ext-plugins-desc">—</div>
+									)}
+								</div>
+							</>
+						)}
+						{activeTab === "skills" && (
 							<div className="gui-ext-detail-section">
-								<div className="gui-ext-detail-label">{t("tools.extDeclaredInventory")}</div>
-								{DECLARED_SURFACE_ORDER.some(k => (pkg.declared?.counts[k] ?? 0) > 0) ? (
-									<div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
-										{DECLARED_SURFACE_ORDER.filter(k => (pkg.declared?.counts[k] ?? 0) > 0).map(k => (
-											<span key={k} className="gui-ext-item-tag">
-												{`${k}: ${pkg.declared?.counts[k]}`}
-											</span>
-										))}
-									</div>
-								) : (
-									<div className="gui-ext-plugins-desc">{t("tools.extNoDeclaredItems")}</div>
-								)}
-								{pkg.declared.items.slots.length > 0 && (
-									<div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
-										{pkg.declared.items.slots.map(s => (
-											<span
-												key={s.name}
-												className={`gui-ext-item-tag${s.hosted ? "" : " gui-ext-item-tag--experimental"}`}
-											>
-												{s.hosted ? s.name : `${s.name} (unhosted)`}
-											</span>
-										))}
-									</div>
-								)}
+								<div className="gui-ext-detail-label">{t("tools.pluginTabSkills")}</div>
+								{renderPkgChips(pkg.declared?.items.skills, pkg.declared?.counts.skills, "skill")}
 							</div>
 						)}
-						<div className="gui-ext-detail-section">
-							<div className="gui-ext-detail-label">{t("tools.extRuntimeRegistered")}</div>
-							{(() => {
-								if (!pkg.enabled) {
-									return <div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>;
-								}
-								const merged = mergeRuntimeInventories(modules);
-								const fiberStates = [...new Set(modules.map(m => m.runtime?.fiberState).filter(Boolean))];
-								return (
-									<>
-										{fiberStates.length > 0 && (
-											<div className="gui-ext-plugins-desc">
-												{`${t("tools.extFiberState")}: ${fiberStates.join(" / ")}`}
-											</div>
-										)}
-										{merged ? renderRuntimeTags(merged) : <div className="gui-ext-plugins-desc">—</div>}
-									</>
-								);
-							})()}
-						</div>
-						{modules.length > 0 && (
+						{activeTab === "mcp" && (
+							<div className="gui-ext-detail-section">
+								<div className="gui-ext-detail-label">{t("tools.pluginTabMcp")}</div>
+								{renderPkgChips(pkg.declared?.items.mcpServers, pkg.declared?.counts.mcpServers, "mcp")}
+							</div>
+						)}
+						{activeTab === "ui" && (
+							<>
+								{!pkg.enabled && mergedRuntime && (
+									<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
+								)}
+								{renderPkgGroups(uiGroups)}
+							</>
+						)}
+						{activeTab === "rules" && (
+							<>
+								{!pkg.enabled && mergedRuntime && (
+									<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
+								)}
+								{renderPkgGroups(rulesGroups)}
+							</>
+						)}
+						{activeTab === "components" && (
 							<div className="gui-ext-detail-section">
 								<div className="gui-ext-detail-label">
 									{t("tools.extIncludedComponents")} · {modules.length}
@@ -309,7 +344,7 @@ export function PluginPackageDialog({
 								))}
 							</div>
 						)}
-						{settingsComponents.length > 0 && (
+						{activeTab === "config" && (
 							<div className="gui-ext-detail-section">
 								<div className="gui-ext-detail-label">{t("tools.pluginSettingsSection")}</div>
 								{settingsComponents.map(item => (

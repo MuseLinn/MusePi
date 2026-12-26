@@ -1,0 +1,46 @@
+{
+	"name": "musepi-cad-simulation",
+	"version": "0.8.6",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"description": "Parametric 3D CAD, PCB/ECAD, SPICE, and FEA workflows backed by real local open-source kernels or commercial desktop suites, with an interactive right-panel viewport.",
+	"main": "./lib/index.js",
+	"types": "./lib/types/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./lib/types/index.d.ts",
+			"default": "./lib/index.js"
+		},
+		"./package.json": "./package.json",
+		"./*": "./*.ts"
+	},
+	"files": [
+		"lib",
+		"*.ts",
+		"*.tsx",
+		"*.md",
+		"*.json",
+		"locale",
+		"skills"
+	],
+	"peerDependencies": {
+		"@musepi/musepi-type": "workspace:*",
+		"@musepi/pi-agent-core": "workspace:*",
+		"@musepi/pi-coding-agent": "workspace:*",
+		"@musepi/pi-wire": "workspace:*"
+	},
+	"scripts": {
+		"check": "tsgo -p tsconfig.json --noEmit"
+	},
+	"musepi": {
+		"icon": "⬡",
+		"label": "CAD and Simulation",
+		"description": "Parametric 3D CAD, PCB/ECAD, SPICE, and FEA workflows backed by real local open-source kernels or commercial desktop suites, with an interactive right-panel viewport.",
+		"listedByDefault": false,
+		"defaultEnabled": false,
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

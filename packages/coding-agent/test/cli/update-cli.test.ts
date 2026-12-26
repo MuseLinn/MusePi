@@ -3,6 +3,8 @@ import {
 	getLatestRelease,
 	getReleaseBinaryAsset,
 	parseSha256SumForBinary,
+	pickNewerReleaseInfo,
+	type ReleaseInfo,
 	releaseBinaryName,
 	resolveConfiguredUpdateChannel,
 	resolveGitHubToken,
@@ -157,18 +159,34 @@ describe("getLatestRelease rename pointers", () => {
 		]);
 	});
 
-	it("reads the beta npm dist-tag for beta builds", async () => {
-		const urls = stubRegistry({
-			"@musepi/pi-coding-agent": { version: "0.6.4-beta.2", musepi: { dist: "npm" } },
-		});
+	it("queries both stable and beta npm dist-tags for beta builds and picks the newest", async () => {
+		const urls: string[] = [];
+		const fetchStub = Object.assign(
+			async (input: FetchInput) => {
+				const url = String(input);
+				urls.push(url);
+				if (url === "https://registry.npmjs.org/@musepi/pi-coding-agent/latest") {
+					return Response.json({ version: "0.6.3", musepi: { dist: "npm" } });
+				}
+				if (url === "https://registry.npmjs.org/@musepi/pi-coding-agent/beta") {
+					return Response.json({ version: "0.6.4-beta.2", musepi: { dist: "npm" } });
+				}
+				return new Response(null, { status: 404, statusText: "Not Found" });
+			},
+			{ preconnect: globalThis.fetch.preconnect },
+		);
+		vi.spyOn(globalThis, "fetch").mockImplementation(fetchStub);
 
 		const release = await getLatestRelease({ channel: "beta" });
 
 		expect(release.version).toBe("0.6.4-beta.2");
-		expect(urls).toEqual(["https://registry.npmjs.org/@musepi/pi-coding-agent/beta"]);
+		expect(urls).toEqual([
+			"https://registry.npmjs.org/@musepi/pi-coding-agent/latest",
+			"https://registry.npmjs.org/@musepi/pi-coding-agent/beta",
+		]);
 	});
 
-	it("resolves beta binary updates from the mutable channel-beta release manifest", async () => {
+	it("resolves beta binary updates from both stable and channel-beta GitHub feeds", async () => {
 		const urls: string[] = [];
 		const manifestUrl = "https://github.com/MuseLinn/MusePi/releases/download/channel-beta/update-manifest.json";
 		const fetchStub = Object.assign(
@@ -177,6 +195,9 @@ describe("getLatestRelease rename pointers", () => {
 				urls.push(url);
 				if (url.startsWith("https://registry.npmjs.org/")) {
 					return new Response(null, { status: 404, statusText: "Not Found" });
+				}
+				if (url === "https://api.github.com/repos/MuseLinn/MusePi/releases/latest") {
+					return Response.json({ tag_name: "v0.6.3" });
 				}
 				if (url === "https://api.github.com/repos/MuseLinn/MusePi/releases/tags/channel-beta") {
 					return Response.json({
@@ -196,11 +217,63 @@ describe("getLatestRelease rename pointers", () => {
 		const release = await getLatestRelease({ channel: "beta" });
 
 		expect(release).toMatchObject({ tag: "v0.6.4-beta.2", version: "0.6.4-beta.2", dist: "binary" });
-		expect(urls).toEqual([
-			"https://registry.npmjs.org/@musepi/pi-coding-agent/beta",
-			"https://api.github.com/repos/MuseLinn/MusePi/releases/tags/channel-beta",
-			manifestUrl,
-		]);
+		expect(urls).toContain("https://registry.npmjs.org/@musepi/pi-coding-agent/latest");
+		expect(urls).toContain("https://registry.npmjs.org/@musepi/pi-coding-agent/beta");
+		expect(urls).toContain("https://api.github.com/repos/MuseLinn/MusePi/releases/latest");
+		expect(urls).toContain("https://api.github.com/repos/MuseLinn/MusePi/releases/tags/channel-beta");
+		expect(urls).toContain(manifestUrl);
+	});
+
+	it("returns the newer stable GitHub release on beta channel when beta lags or is 404", async () => {
+		const manifestUrl = "https://github.com/MuseLinn/MusePi/releases/download/channel-beta/update-manifest.json";
+		let betaMissing = false;
+		const fetchStub = Object.assign(
+			async (input: FetchInput) => {
+				const url = String(input);
+				if (url.startsWith("https://registry.npmjs.org/")) {
+					return new Response(null, { status: 404, statusText: "Not Found" });
+				}
+				if (url === "https://api.github.com/repos/MuseLinn/MusePi/releases/latest") {
+					return Response.json({ tag_name: betaMissing ? "v0.8.7" : "v0.8.6" });
+				}
+				if (url === "https://api.github.com/repos/MuseLinn/MusePi/releases/tags/channel-beta") {
+					if (betaMissing) return new Response(null, { status: 404, statusText: "Not Found" });
+					return Response.json({
+						tag_name: "channel-beta",
+						draft: false,
+						prerelease: true,
+						assets: [{ name: "update-manifest.json", state: "uploaded", browser_download_url: manifestUrl }],
+					});
+				}
+				if (url === manifestUrl) return Response.json({ version: "0.8.5-beta.5" });
+				return new Response(null, { status: 404, statusText: "Not Found" });
+			},
+			{ preconnect: globalThis.fetch.preconnect },
+		);
+		vi.spyOn(globalThis, "fetch").mockImplementation(fetchStub);
+
+		expect(await getLatestRelease({ channel: "beta" })).toMatchObject({ tag: "v0.8.6", version: "0.8.6" });
+
+		betaMissing = true;
+		expect(await getLatestRelease({ channel: "beta" })).toMatchObject({ tag: "v0.8.7", version: "0.8.7" });
+	});
+
+	it("propagates non-404 registry failures on beta when no feed succeeds", async () => {
+		const fetchStub = Object.assign(
+			async (input: FetchInput) => {
+				const url = String(input);
+				if (url.endsWith("/latest")) {
+					return new Response(null, { status: 500, statusText: "Internal Server Error" });
+				}
+				return new Response(null, { status: 404, statusText: "Not Found" });
+			},
+			{ preconnect: globalThis.fetch.preconnect },
+		);
+		vi.spyOn(globalThis, "fetch").mockImplementation(fetchStub);
+
+		await expect(getLatestRelease({ channel: "beta" })).rejects.toThrow(
+			"Failed to fetch release info for @musepi/pi-coding-agent",
+		);
 	});
 
 	it("propagates non-404 registry failures without falling back to GitHub", async () => {
@@ -239,6 +312,30 @@ describe("releaseBinaryName", () => {
 	it("rejects platforms and architectures the release does not serve", () => {
 		expect(() => releaseBinaryName("freebsd" as NodeJS.Platform, "x64", false)).toThrow("Unsupported platform");
 		expect(() => releaseBinaryName("linux", "ia32", false)).toThrow("Unsupported architecture");
+	});
+});
+
+describe("pickNewerReleaseInfo", () => {
+	const makeRelease = (version: string, dist: "npm" | "binary" = "binary"): ReleaseInfo => ({
+		tag: `v${version}`,
+		version,
+		dist,
+		packages: { pkg: "@musepi/pi-coding-agent", natives: "@musepi/pi-natives" },
+	});
+
+	it("picks stable 0.8.6 over stale beta 0.8.5-beta.5", () => {
+		expect(pickNewerReleaseInfo([makeRelease("0.8.5-beta.5"), makeRelease("0.8.6")])?.version).toBe("0.8.6");
+	});
+
+	it("picks newer beta 0.8.7-beta.1 over stable 0.8.6", () => {
+		expect(pickNewerReleaseInfo([makeRelease("0.8.6"), makeRelease("0.8.7-beta.1")])?.version).toBe("0.8.7-beta.1");
+	});
+
+	it("preserves the first (stable) candidate on exact tie and returns undefined when empty", () => {
+		const stable = makeRelease("0.8.6", "npm");
+		const duplicate = makeRelease("0.8.6", "binary");
+		expect(pickNewerReleaseInfo([stable, duplicate])).toBe(stable);
+		expect(pickNewerReleaseInfo([])).toBeUndefined();
 	});
 });
 

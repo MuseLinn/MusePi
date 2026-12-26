@@ -47,6 +47,7 @@ import { AsyncJobManager } from "./async";
 import { AutoLearnController, buildAutoLearnInstructions } from "./autolearn/controller";
 import { createAutoresearchExtension } from "./autoresearch";
 import { loadCapability } from "./capability";
+import { resolveEffectiveDisabledExtensions } from "./capability/plugin-identity";
 import { type Rule, ruleCapability, setActiveRules } from "./capability/rule";
 import { bucketRules } from "./capability/rule-buckets";
 import { shouldEnableAppendOnlyContext } from "./config/append-only-context-mode";
@@ -914,7 +915,10 @@ export async function discoverSessionExtensionPaths(
 		: [...(options.additionalExtensionPaths ?? []), ...(settings.get("extensions") ?? [])];
 	const disabledExtensionIds = options.disableExtensionDiscovery
 		? undefined
-		: (settings.get("disabledExtensions") ?? []);
+		: resolveEffectiveDisabledExtensions(
+				settings.get("disabledExtensions") ?? [],
+				settings.get("enabledOptionalExtensions") ?? [],
+			);
 	return discoverExtensionPaths(configuredPaths, cwd, disabledExtensionIds, {
 		ambient: !options.disableExtensionDiscovery,
 	});
@@ -1883,7 +1887,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		: logger.time("discoverSlashCommands", discoverSlashCommands, cwd);
 	slashCommandsPromise.catch(() => {});
 	const skillsSettings = settings.getGroup("skills");
-	const disabledExtensionIds = settings.get("disabledExtensions") ?? [];
+	const disabledExtensionIds = resolveEffectiveDisabledExtensions(
+		settings.get("disabledExtensions") ?? [],
+		settings.get("enabledOptionalExtensions") ?? [],
+	);
 	const configuredDirs = options.additionalDirectories ?? settings.get("workspace.additionalDirectories");
 	const discoveredSkillsPromise =
 		options.skills === undefined
@@ -3771,9 +3778,16 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						? await logger.time("resolveActiveRepoContext", resolveRepoContext, promptCwd)
 						: initialActiveRepoContext;
 			if (hasSession && options.contextFiles === undefined) {
-				contextFiles = await logger.time("discoverContextFiles", discoverContextFiles, promptCwd, agentDir, [
-					...(settings.get("disabledExtensions") ?? []),
-				]);
+				contextFiles = await logger.time(
+					"discoverContextFiles",
+					discoverContextFiles,
+					promptCwd,
+					agentDir,
+					resolveEffectiveDisabledExtensions(
+						settings.get("disabledExtensions") ?? [],
+						settings.get("enabledOptionalExtensions") ?? [],
+					),
+				);
 				toolSession.contextFiles = contextFiles;
 			}
 			// Every base-prompt rebuild refreshes the advisor's workspace facts, not
@@ -4982,9 +4996,14 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			// a reload re-discovers it here so the rebuilt prompt carries the
 			// current AGENTS.md bytes instead of the startup copy.
 			reloadContextFiles: async () => {
-				contextFiles = await discoverContextFiles(sessionManager.getCwd(), agentDir, [
-					...(settings.get("disabledExtensions") ?? []),
-				]);
+				contextFiles = await discoverContextFiles(
+					sessionManager.getCwd(),
+					agentDir,
+					resolveEffectiveDisabledExtensions(
+						settings.get("disabledExtensions") ?? [],
+						settings.get("enabledOptionalExtensions") ?? [],
+					),
+				);
 				toolSession.contextFiles = contextFiles;
 				session.setAdvisorContextPrompt(
 					formatAdvisorContextPrompt(contextFiles, sessionManager.getAdditionalDirectories()),

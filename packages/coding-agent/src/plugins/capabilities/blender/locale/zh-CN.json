@@ -1,0 +1,6 @@
+{
+	"meta": {
+		"title": "Blender",
+		"description": "连接 Blender（实时 Blender Lab MCP 或无头 CLI），检查 .blend 场景、渲染视口缩略图并安全执行受控 bpy 脚本。"
+	}
+}

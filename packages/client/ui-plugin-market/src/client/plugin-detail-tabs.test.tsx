@@ -1,0 +1,364 @@
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { beforeAll, describe, expect, test } from "bun:test";
+import type { ExtensionItem } from "@musepi/client-core/src/lib/slot-registry";
+import type { PluginRuntimeInventory, PluginStaticInventory } from "@musepi/pi-wire";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { MarketplaceDetailDialog } from "./MarketplaceDetailDialog";
+import {
+	buildPluginRulesGroups,
+	buildPluginUiGroups,
+	mergeRuntimeInventories,
+	nextTabIndex,
+	resolveActiveTab,
+	resolvePluginDetailTabs,
+} from "./plugin-detail-tabs";
+import { PluginDetailDialog } from "./PluginDetailDialog";
+import { PluginPackageDialog } from "./PluginPackageDialog";
+
+const emptyCounts: PluginStaticInventory["counts"] = {
+	skills: 0,
+	agents: 0,
+	rules: 0,
+	commands: 0,
+	mcpServers: 0,
+	hooks: 0,
+	extensions: 0,
+	slots: 0,
+	uiModules: 0,
+	assets: 0,
+};
+
+const emptyItems: PluginStaticInventory["items"] = {
+	skills: [],
+	agents: [],
+	rules: [],
+	commands: [],
+	mcpServers: [],
+	hooks: [],
+	extensions: [],
+	slots: [],
+	uiModules: [],
+	assets: [],
+};
+
+function makeDeclared(
+	items: Partial<PluginStaticInventory["items"]> = {},
+	counts: Partial<PluginStaticInventory["counts"]> = {},
+): PluginStaticInventory {
+	const mergedItems = { ...emptyItems, ...items };
+	return {
+		manifests: ["package.json"],
+		items: mergedItems,
+		counts: {
+			...emptyCounts,
+			skills: mergedItems.skills.length,
+			agents: mergedItems.agents.length,
+			rules: mergedItems.rules.length,
+			commands: mergedItems.commands.length,
+			mcpServers: mergedItems.mcpServers.length,
+			hooks: mergedItems.hooks.length,
+			extensions: mergedItems.extensions.length,
+			slots: mergedItems.slots.length,
+			uiModules: mergedItems.uiModules.length,
+			assets: mergedItems.assets.length,
+			...counts,
+		},
+		dynamicSlotCalls: 0,
+	};
+}
+
+function makeRuntime(partial: Partial<Omit<PluginRuntimeInventory, "counts">> = {}): PluginRuntimeInventory {
+	const inv = {
+		tools: partial.tools ?? [],
+		toolViews: partial.toolViews ?? [],
+		commands: partial.commands ?? [],
+		settings: partial.settings ?? [],
+		slots: partial.slots ?? [],
+		rpc: partial.rpc ?? [],
+		systemPromptSections: partial.systemPromptSections ?? [],
+		subagents: partial.subagents ?? [],
+		widgets: partial.widgets ?? [],
+		services: partial.services ?? [],
+	};
+	return {
+		...inv,
+		counts: {
+			tools: inv.tools.length,
+			toolViews: inv.toolViews.length,
+			commands: inv.commands.length,
+			settings: inv.settings.length,
+			slots: inv.slots.length,
+			rpc: inv.rpc.length,
+			systemPromptSections: inv.systemPromptSections.length,
+			subagents: inv.subagents.length,
+			widgets: inv.widgets.length,
+			services: inv.services.length,
+		},
+	};
+}
+
+describe("plugin-detail-tabs pure helpers", () => {
+	test("returns only overview when nothing else is declared or mounted", () => {
+		expect(resolvePluginDetailTabs({})).toEqual([{ id: "overview" }]);
+	});
+
+	test("orders all populated tabs in AGY order and omits empty ones", () => {
+		const tabs = resolvePluginDetailTabs({
+			declared: makeDeclared({
+				skills: ["alpha-skill"],
+				mcpServers: ["github-mcp"],
+				slots: [{ name: "sidebar.footer", hosted: true }],
+				rules: ["lint-rule"],
+			}),
+			runtimeInventory: makeRuntime({
+				tools: ["repo_search"],
+				widgets: ["status-badge"],
+			}),
+			componentsCount: 2,
+			hasConfig: true,
+		});
+		expect(tabs.map(t => t.id)).toEqual(["overview", "skills", "mcp", "ui", "rules", "components", "config"]);
+		expect(tabs.find(t => t.id === "ui")?.count).toBe(2);
+		expect(tabs.find(t => t.id === "rules")?.count).toBe(2);
+		expect(tabs.find(t => t.id === "components")?.count).toBe(2);
+	});
+
+	test("includes skills tab when marketplaceSkillsCount > 0 or count-only declared inventory", () => {
+		expect(resolvePluginDetailTabs({ marketplaceSkillsCount: 3 })).toEqual([
+			{ id: "overview" },
+			{ id: "skills", count: 3 },
+		]);
+		expect(resolvePluginDetailTabs({ declared: makeDeclared({}, { mcpServers: 2 }) })).toEqual([
+			{ id: "overview" },
+			{ id: "mcp", count: 2 },
+		]);
+	});
+
+	test("buildPluginUiGroups preserves unhosted warning flag on static slots", () => {
+		const groups = buildPluginUiGroups(
+			makeDeclared({ slots: [{ name: "x.custom", hosted: false }], uiModules: ["Panel.tsx"] }),
+			makeRuntime({ toolViews: ["diff_view"] }),
+		);
+		expect(groups.map(g => g.id)).toEqual(["declared-slots", "declared-ui-modules", "runtime-tool-views"]);
+		expect(groups[0]?.items[0]).toMatchObject({ label: "x.custom", warn: true });
+	});
+
+	test("buildPluginRulesGroups collects both declared and runtime entries", () => {
+		const groups = buildPluginRulesGroups(
+			makeDeclared({ rules: ["style.md"], hooks: ["pre-tool"] }),
+			makeRuntime({ tools: ["my_tool"], rpc: ["my.rpc"], services: ["svc"] }),
+		);
+		expect(groups.map(g => g.id)).toEqual([
+			"declared-rules",
+			"declared-hooks",
+			"runtime-tools",
+			"runtime-rpc",
+			"runtime-services",
+		]);
+	});
+
+	test("mergeRuntimeInventories deduplicates and sorts across modules", () => {
+		const merged = mergeRuntimeInventories([
+			{ runtimeInventory: makeRuntime({ tools: ["b", "a"], rpc: ["r2"] }) },
+			{ runtimeInventory: makeRuntime({ tools: ["a", "c"], rpc: ["r1"] }) },
+		]);
+		expect(merged?.tools).toEqual(["a", "b", "c"]);
+		expect(merged?.rpc).toEqual(["r1", "r2"]);
+		expect(merged?.counts.tools).toBe(3);
+	});
+
+	test("nextTabIndex handles ArrowLeft, ArrowRight, Home, End, and wrapping", () => {
+		expect(nextTabIndex(0, "ArrowLeft", 4)).toBe(3);
+		expect(nextTabIndex(3, "ArrowRight", 4)).toBe(0);
+		expect(nextTabIndex(2, "Home", 4)).toBe(0);
+		expect(nextTabIndex(1, "End", 4)).toBe(3);
+		expect(nextTabIndex(0, "Enter", 4)).toBeNull();
+		expect(nextTabIndex(0, "ArrowRight", 1)).toBeNull();
+	});
+
+	test("resolveActiveTab falls back to overview when tab disappears", () => {
+		expect(resolveActiveTab([{ id: "overview" }, { id: "mcp", count: 1 }], "skills")).toBe("overview");
+		expect(resolveActiveTab([{ id: "overview" }, { id: "mcp", count: 1 }], "mcp")).toBe("mcp");
+	});
+});
+
+describe("plugin detail dialog segmented tabs rendering", () => {
+	beforeAll(() => {
+		if (typeof document === "undefined") {
+			GlobalRegistrator.register();
+		}
+		(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+	});
+
+	function makeExtItem(id: string, over: Partial<ExtensionItem> = {}): ExtensionItem {
+		return {
+			id,
+			kind: "extension",
+			name: id,
+			displayName: `Plugin ${id}`,
+			description: `Description for ${id}`,
+			path: `/plugins/${id}`,
+			source: { provider: "user-ext", providerName: "User", level: "user" },
+			state: "active",
+			declared: makeDeclared({
+				skills: [`${id}-skill`],
+				mcpServers: [`${id}-mcp`],
+				slots: [{ name: `${id}.slot`, hosted: false }],
+				rules: [`${id}.rule`],
+			}),
+			runtimeInventory: makeRuntime({
+				tools: [`${id}_tool`],
+				toolViews: [`${id}_view`],
+			}),
+			...over,
+		};
+	}
+
+	test("PluginDetailDialog renders tabs, switches via click and keyboard, shows named items, and resets on id change", () => {
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		const itemA = makeExtItem("alpha");
+		const itemB = makeExtItem("beta");
+
+		act(() => {
+			root.render(<PluginDetailDialog open item={itemA} onClose={() => {}} rpc={null} onError={() => {}} />);
+		});
+
+		const tablist = document.body.querySelector('[role="tablist"]');
+		expect(tablist).not.toBeNull();
+		const tabs = Array.from(tablist!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+		expect(tabs.length).toBeGreaterThanOrEqual(5);
+		expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
+
+		// Click skills tab -> actual named skill chip renders
+		const skillsTab = tabs.find(t => t.id === "gui-ext-tab-skills")!;
+		act(() => {
+			skillsTab.click();
+		});
+		expect(skillsTab.getAttribute("aria-selected")).toBe("true");
+		expect(document.body.textContent).toContain("alpha-skill");
+
+		// Keyboard ArrowRight moves to MCP tab -> actual named MCP chip renders
+		act(() => {
+			skillsTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+		});
+		const mcpTab = document.body.querySelector<HTMLButtonElement>("#gui-ext-tab-mcp")!;
+		expect(mcpTab.getAttribute("aria-selected")).toBe("true");
+		expect(document.body.textContent).toContain("alpha-mcp");
+
+		// Switching to plugin B immediately resets active tab back to overview
+		act(() => {
+			root.render(<PluginDetailDialog open item={itemB} onClose={() => {}} rpc={null} onError={() => {}} />);
+		});
+		const overviewTab = document.body.querySelector<HTMLButtonElement>("#gui-ext-tab-overview")!;
+		expect(overviewTab.getAttribute("aria-selected")).toBe("true");
+		expect(document.body.textContent).toContain("Description for beta");
+
+		act(() => root.unmount());
+		container.remove();
+	});
+
+	test("PluginPackageDialog renders named chips in UI tab with unhosted marker", () => {
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		const pkg = {
+			name: "pkg-demo",
+			version: "1.0.0",
+			path: "/plugins/pkg-demo",
+			scope: "user" as const,
+			enabled: true,
+			description: "Demo package",
+			icon: null,
+			tools: 1,
+			commands: 0,
+			handlers: 0,
+			declared: makeDeclared({ slots: [{ name: "demo.unhosted", hosted: false }] }),
+		};
+
+		act(() => {
+			root.render(
+				<PluginPackageDialog
+					open
+					onClose={() => {}}
+					pkg={pkg}
+					modules={[makeExtItem("mod-a", { declared: undefined, runtimeInventory: makeRuntime({ widgets: ["demo-widget"] }) })]}
+					components={[]}
+					busy={false}
+					uninstalling={false}
+					onUninstall={() => {}}
+					onTogglePackage={() => {}}
+					onToggleModule={() => {}}
+					onError={() => {}}
+					rpc={null}
+				/>,
+			);
+		});
+
+		const uiTab = document.body.querySelector<HTMLButtonElement>("#gui-pkg-tab-ui")!;
+		expect(uiTab).not.toBeNull();
+		act(() => {
+			uiTab.click();
+		});
+		expect(document.body.textContent).toContain("demo.unhosted");
+		expect(document.body.textContent).toContain("demo-widget");
+
+		act(() => root.unmount());
+		container.remove();
+	});
+
+	test("MarketplaceDetailDialog shows overview + skills tabs when skills exist and hides tablist otherwise", () => {
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+
+		act(() => {
+			root.render(
+				<MarketplaceDetailDialog
+					open
+					entry={{
+						name: "mkt-plain",
+						marketplace: "official",
+						description: "No skills",
+					}}
+					busy={false}
+					error={null}
+					onClose={() => {}}
+					onAction={async () => {}}
+					onToggleEnabled={async () => {}}
+				/>,
+			);
+		});
+		expect(document.body.querySelector('[role="tablist"]')).toBeNull();
+
+		act(() => {
+			root.render(
+				<MarketplaceDetailDialog
+					open
+					entry={{
+						name: "mkt-skills",
+						marketplace: "official",
+						description: "Has skills",
+						skills: [{ name: "deploy-helper", description: "Deploys services" }],
+					}}
+					busy={false}
+					error={null}
+					onClose={() => {}}
+					onAction={async () => {}}
+					onToggleEnabled={async () => {}}
+				/>,
+			);
+		});
+		const skillsTab = document.body.querySelector<HTMLButtonElement>("#gui-mp-tab-skills")!;
+		expect(skillsTab).not.toBeNull();
+		act(() => {
+			skillsTab.click();
+		});
+		expect(document.body.textContent).toContain("deploy-helper");
+
+		act(() => root.unmount());
+		container.remove();
+	});
+});

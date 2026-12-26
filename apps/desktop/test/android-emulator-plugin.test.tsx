@@ -2,6 +2,7 @@ import "./happy-dom-shim";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { ComposePreviewPanel } from "../../../packages/coding-agent/src/plugins/capabilities/android-emulator/ui/compose-preview-panel";
 import { AndroidEmulatorPanel } from "../../../packages/coding-agent/src/plugins/capabilities/android-emulator/ui/emulator-panel";
 
 const { act, createElement } = React;
@@ -118,5 +119,58 @@ describe("Android emulator panel", () => {
 		expect(container.textContent).toContain("ready");
 		expect(calls.some(call => call.method === "uiTree")).toBe(true);
 		expect(calls.some(call => call.method === "logcat")).toBe(true);
+	});
+});
+
+describe("Compose preview panel", () => {
+	it("discovers, renders previews, and inspects component bounds", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const fqn = "com.example.ui.HomeScreenKt.HomeScreenPreview";
+		const call = async (method: string, params?: unknown) => {
+			calls.push({ method, params });
+			if (method === "previewList") return { previews: [{ fqn, name: "HomeScreenPreview" }], raw: fqn };
+			if (method === "previewRender") {
+				return {
+					output: "rendered",
+					images: [
+						{
+							fqn,
+							name: "HomeScreenPreview_0.png",
+							data: png,
+							mimeType: "image/png",
+							bounds: {
+								width: 100,
+								height: 200,
+								components: [
+									{
+										name: "GreetingText",
+										bounds: { left: 10, top: 20, right: 90, bottom: 60 },
+										sourceLocation: { fileName: "HomeScreen.kt", lineNumber: 42 },
+										semantics: { text: "Hello" },
+									},
+								],
+							},
+						},
+					],
+				};
+			}
+			return {};
+		};
+		const { container } = await mount(createElement(ComposePreviewPanel, { extensionCall: call }));
+		const buttons = Array.from(container.querySelectorAll("button"));
+		const discover = buttons.find(button => button.textContent === "发现预览");
+		const render = buttons.find(button => button.textContent === "渲染选中预览");
+		expect(discover === undefined).toBe(false);
+		expect(render === undefined).toBe(false);
+		await act(async () => discover!.click());
+		expect(container.textContent).toContain("HomeScreenPreview");
+		await act(async () => render!.click());
+		const bound = container.querySelector("button.compose-preview-bound") as HTMLButtonElement | null;
+		expect(bound === null).toBe(false);
+		await act(async () => bound!.click());
+		expect(container.textContent).toContain("GreetingText");
+		expect(container.textContent).toContain("HomeScreen.kt:42");
+		expect(calls.some(entry => entry.method === "previewList")).toBe(true);
+		expect(calls.some(entry => entry.method === "previewRender")).toBe(true);
 	});
 });

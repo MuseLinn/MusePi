@@ -14,7 +14,13 @@ import type {
 import { coerceConfigFieldValue, coerceConfigValues } from "@musepi/pi-wire";
 import { invalidateCapabilityCache } from "../../capability";
 import { isModuleEntryKind, LEGACY_EXTENSION_MODULE_KIND, PLUGIN_MODULE_KIND } from "../../capability/extension-module";
-import { pluginEntryId, pluginNameOfEntryId, setPluginEnabledIn } from "../../capability/plugin-identity";
+import {
+	DEFAULT_DISABLED_PLUGINS,
+	pluginEntryId,
+	pluginNameOfEntryId,
+	resolveEffectiveDisabledExtensions,
+	setPluginEnabledIn,
+} from "../../capability/plugin-identity";
 import type { Settings } from "../../config/settings";
 import type { ExtensionDestination } from "../../extensibility/destinations";
 import type { LoadExtensionsResult, Extension as RuntimeExtension } from "../../extensibility/extensions/types";
@@ -242,6 +248,13 @@ export interface PresetCompositionView {
 	readonly rows: PresetCompositionRowView[];
 }
 
+function effectiveDisabledExtensions(settings: Settings | null): string[] {
+	return resolveEffectiveDisabledExtensions(
+		(settings?.get("disabledExtensions") ?? []) as string[],
+		(settings?.get("enabledOptionalExtensions") ?? []) as string[],
+	);
+}
+
 /** Identity of the compiled contribution set. Cheap: the extensions' own
  *  identity/state plus the disabled-component denylist decide which slot
  *  components compile, so the client can poll a light response and only
@@ -370,10 +383,11 @@ export class ExtensionService implements DaemonService {
 				settings = this.#deps.settings();
 			}
 			const disabledIds = (settings?.get("disabledExtensions") ?? []) as string[];
+			const enabledOptionalIds = (settings?.get("enabledOptionalExtensions") ?? []) as string[];
 			// omp 生态智能兼容:显式启用集(默认空的隐藏设置键)优先于优先级去重。
 			// getRaw:forceEnabledExtensions 不在 schema(隐藏设置键),走原始读取。
 			const forceIds = (settings?.getRaw("forceEnabledExtensions") ?? []) as string[];
-			return await loadAllExtensions(this.#deps.cwd(), disabledIds, forceIds);
+			return await loadAllExtensions(this.#deps.cwd(), disabledIds, forceIds, enabledOptionalIds);
 		})();
 		try {
 			const extensions = (await this.#extensionsInflight) as Extension[];
@@ -450,7 +464,7 @@ export class ExtensionService implements DaemonService {
 				settings = this.#deps.settings();
 			}
 			const configured = (settings?.get("extensions") ?? []) as string[];
-			const disabledIds = (settings?.get("disabledExtensions") ?? []) as string[];
+			const disabledIds = effectiveDisabledExtensions(settings);
 			const cwd = this.#deps.cwd();
 			const paths = await discoverExtensionPaths(configured, cwd, disabledIds, { ambient: true });
 			// 收编第二刀：宿主级装载切 cordis fiber（生命周期/效果账本/检视），
@@ -1045,9 +1059,10 @@ export class ExtensionService implements DaemonService {
 		}
 		mark("settings");
 		const disabledIds = (settings?.get("disabledExtensions") ?? []) as string[];
+		const enabledOptionalIds = (settings?.get("enabledOptionalExtensions") ?? []) as string[];
 		const forceIds = (settings?.getRaw("forceEnabledExtensions") ?? []) as string[];
 		const { loadActiveModuleEntries } = await import("../../extensibility/extensions-center/state-manager");
-		const entries = await loadActiveModuleEntries(cwd, disabledIds, forceIds);
+		const entries = await loadActiveModuleEntries(cwd, disabledIds, forceIds, enabledOptionalIds);
 		mark("modules");
 		const rows = entries.map(entry => ({ kind: entry.kind, state: "active", path: entry.path }));
 		const { collectDestinations, collectDeclaredSlotKeys } = await import("../extension-artifact-compiler");
@@ -1140,6 +1155,13 @@ export class ExtensionService implements DaemonService {
 			if (pluginName !== undefined) {
 				const stored = (settings.get("disabledExtensions") ?? []) as string[];
 				settings.set("disabledExtensions", setPluginEnabledIn(stored, pluginName, p.enabled));
+				if (DEFAULT_DISABLED_PLUGINS.has(pluginName)) {
+					const optedIn = ((settings.get("enabledOptionalExtensions") ?? []) as string[]).filter(
+						id => id !== pluginName,
+					);
+					if (p.enabled) optedIn.push(pluginName);
+					settings.set("enabledOptionalExtensions", optedIn);
+				}
 				await settings.flush();
 				if (hostExtension || entry?.kind === PLUGIN_MODULE_KIND) {
 					const runtime = await this.#deps.dynamicRuntime?.();
@@ -1407,7 +1429,7 @@ export class ExtensionService implements DaemonService {
 			throw new Error("ext.call: method required");
 		}
 		const entryPath = p.extensionId;
-		const disabled = new Set((this.#deps.settings()?.get("disabledExtensions") ?? []) as string[]);
+		const disabled = new Set(effectiveDisabledExtensions(this.#deps.settings()));
 		if (disabled.has(entryPath) || disabled.has(`path:${entryPath}`)) {
 			throw new Error(`extension disabled: ${entryPath}`);
 		}
@@ -1491,6 +1513,15 @@ export class ExtensionService implements DaemonService {
 				settings.set(extensionsKey, disabled as never);
 				await settings.flush();
 			}
+			if (DEFAULT_DISABLED_PLUGINS.has(pluginName)) {
+				const optedInBefore = (settings.get("enabledOptionalExtensions") ?? []) as string[];
+				const optedIn = optedInBefore.filter(id => id !== pluginName);
+				if (enabled) optedIn.push(pluginName);
+				if (optedIn.length !== optedInBefore.length || optedIn.some((id, i) => id !== optedInBefore[i])) {
+					settings.set("enabledOptionalExtensions", optedIn as never);
+					await settings.flush();
+				}
+			}
 			// 2) Declared components (manifest `components`): a plugin that
 			//    declares none has no component keys to write.
 			if (declared.length > 0) {
@@ -1556,7 +1587,7 @@ export class ExtensionService implements DaemonService {
 			const { readExtensionPluginMeta } = await import("../../extensibility/extensions/plugin-manifest");
 			const { getExtensionNameFromPath } = await import("../../discovery/helpers");
 			const settings = this.#deps.settings();
-			const disabledIds = ((settings?.get("disabledExtensions") ?? []) as string[]).filter(id => id !== pluginName);
+			const disabledIds = effectiveDisabledExtensions(settings).filter(id => id !== pluginName);
 			const paths = await discoverExtensionPaths(
 				(settings?.get("extensions") ?? []) as string[],
 				this.#deps.cwd(),

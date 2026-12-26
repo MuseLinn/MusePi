@@ -3223,6 +3223,46 @@
 	max-width: 100%;
 }
 
+/* Mobile bundle omits desktop gui-taskcenter.css, so GuiSelect needs trigger and
+ * 14px SVG sizing here or WebView stretches .gui-select-chev to full button width. */
+.sh-mobile-settings .gui-select-trigger,
+.ms-search-model-select.gui-select-trigger {
+	display: inline-flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	height: 36px;
+	padding: 0 12px;
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--border);
+	background: var(--bg-inset);
+	color: var(--fg);
+	font: inherit;
+	font-size: 13px;
+}
+
+.sh-mobile-settings .gui-select-trigger:focus-visible,
+.ms-search-model-select.gui-select-trigger:focus-visible {
+	outline: none;
+	border-color: var(--control-focus-border, var(--accent));
+	box-shadow: var(--control-focus-ring);
+}
+
+.sh-mobile-settings .gui-select-chev,
+.ms-search-model-select .gui-select-chev,
+.gui-select-chev,
+.gui-select-check,
+.gui-select-leading {
+	width: 14px;
+	height: 14px;
+	flex: none;
+	flex-shrink: 0;
+}
+
+.gui-select-chev {
+	opacity: 0.6;
+}
+
 .ms-search-model-custom {
 	display: flex;
 	flex-wrap: wrap;

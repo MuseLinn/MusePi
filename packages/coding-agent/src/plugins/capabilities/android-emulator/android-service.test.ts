@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -18,13 +18,19 @@ function result(stdout: Uint8Array | string = "", exitCode = 0, stderr = ""): An
 }
 
 class FakeRunner implements AndroidProcessRunner {
-	calls: Array<{ command: string; args: string[] }> = [];
+	calls: Array<{ command: string; args: string[]; cwd?: string }> = [];
 	responses: AndroidRunResult[] = [];
 	started: Array<{ command: string; args: string[]; process: AndroidProcess & { killed: boolean } }> = [];
-	onRun: ((call: { command: string; args: string[] }) => AndroidRunResult | Promise<AndroidRunResult>) | undefined;
+	onRun:
+		| ((call: { command: string; args: string[]; cwd?: string }) => AndroidRunResult | Promise<AndroidRunResult>)
+		| undefined;
 
-	async run(command: string, args: string[]): Promise<AndroidRunResult> {
-		const call = { command, args };
+	async run(
+		command: string,
+		args: string[],
+		options?: { timeoutMs?: number; cwd?: string },
+	): Promise<AndroidRunResult> {
+		const call = { command, args, ...(options?.cwd ? { cwd: options.cwd } : {}) };
 		this.calls.push(call);
 		if (this.onRun) return this.onRun(call);
 		return this.responses.shift() ?? result();
@@ -121,9 +127,7 @@ describe("AndroidDeviceService", () => {
 			await writeFile(join(root, "app-debug.apk"), "apk");
 			const runner = new FakeRunner();
 			const service = new AndroidDeviceService({ adbPath: "adb", runner });
-			await expect(service.install("emulator-5554", root, "@musepi/pi-coding-agent/outside.apk")).rejects.toThrow(
-				"workspace",
-			);
+			await expect(service.install("emulator-5554", root, "../outside.apk")).rejects.toThrow("workspace");
 			await service.install("emulator-5554", root, "app-debug.apk");
 			expect(runner.calls[0]!.args.slice(0, 5)).toEqual(["-s", "emulator-5554", "install", "-r", "-g"]);
 		} finally {
@@ -151,5 +155,150 @@ describe("AndroidDeviceService", () => {
 		await service.dispose();
 		expect(runner.started[0]!.process.killed).toBe(true);
 		await expect(service.frame("emulator-5554")).rejects.toThrow("disposed");
+	});
+
+	test("sdkStatus probes android, adb, and emulator without throwing when missing", async () => {
+		const runner = new FakeRunner();
+		runner.onRun = ({ command }) => {
+			if (command === "android") throw new Error("ENOENT: android not found");
+			if (command === "adb") return result("Android Debug Bridge version 1.0.41\n");
+			return result("Pixel_8_API_35\n");
+		};
+		const service = new AndroidDeviceService({
+			adbPath: "adb",
+			emulatorPath: "emulator",
+			androidCliPath: "android",
+			runner,
+		});
+		const status = await service.sdkStatus();
+		expect(status.android.available).toBe(false);
+		expect(status.android.error).toContain("ENOENT");
+		expect(status.adb.available).toBe(true);
+		expect(status.adb.version).toContain("1.0.41");
+		expect(status.emulator.available).toBe(true);
+		expect(status.avds).toEqual(["Pixel_8_API_35"]);
+	});
+
+	test("stop kills emulator serials via adb and rejects physical devices when android CLI fails", async () => {
+		const runner = new FakeRunner();
+		runner.onRun = ({ command }) => {
+			if (command === "android") return result("", 1, "not an emulator");
+			return result();
+		};
+		const service = new AndroidDeviceService({ adbPath: "adb", androidCliPath: "android", runner });
+		const stopped = await service.stop("emulator-5554");
+		expect(stopped).toEqual({ device: "emulator-5554", stopped: true, method: "adb" });
+		expect(runner.calls[0]!.args).toEqual(["-s", "emulator-5554", "emu", "kill"]);
+		await expect(service.stop("R5CT123456")).rejects.toThrow("only emulators");
+	});
+
+	test("layout prefers android CLI JSON and falls back to uiautomator XML", async () => {
+		const runner = new FakeRunner();
+		runner.onRun = ({ command }) => {
+			if (command === "android") return result('{"nodes":[{"text":"OK"}]}');
+			return result();
+		};
+		const service = new AndroidDeviceService({ adbPath: "adb", androidCliPath: "android", runner });
+		const jsonResult = await service.layout("emulator-5554", { pretty: true, flat: true });
+		expect(jsonResult).toMatchObject({
+			device: "emulator-5554",
+			format: "json",
+			source: "android-cli",
+			layout: { nodes: [{ text: "OK" }] },
+		});
+
+		const fallbackRunner = new FakeRunner();
+		fallbackRunner.onRun = ({ command, args }) => {
+			if (command === "android") return result("", 1, "missing");
+			if (args.includes("cat")) return result("<hierarchy rotation=\"0\" />");
+			return result("UI hierchary dumped");
+		};
+		const fallbackService = new AndroidDeviceService({
+			adbPath: "adb",
+			androidCliPath: "android",
+			runner: fallbackRunner,
+		});
+		const xmlResult = await fallbackService.layout("emulator-5554");
+		expect(xmlResult).toMatchObject({
+			device: "emulator-5554",
+			format: "xml",
+			source: "uiautomator",
+			fallback: true,
+			layout: '<hierarchy rotation="0" />',
+		});
+	});
+
+	test("annotatedScreen writes via android CLI and falls back to screencap", async () => {
+		const runner = new FakeRunner();
+		runner.onRun = async ({ command, args }) => {
+			if (command === "android") {
+				const outIdx = args.indexOf("--output");
+				if (outIdx >= 0 && args[outIdx + 1]) await writeFile(args[outIdx + 1]!, PNG);
+				return result();
+			}
+			return result(PNG);
+		};
+		const service = new AndroidDeviceService({ adbPath: "adb", androidCliPath: "android", runner });
+		const annotated = await service.annotatedScreen("emulator-5554");
+		expect(annotated.annotated).toBe(true);
+		expect(annotated.source).toBe("android-cli");
+		expect(annotated.png).toEqual(PNG);
+
+		const fallbackRunner = new FakeRunner();
+		fallbackRunner.onRun = ({ command }) => (command === "android" ? result("", 1, "missing") : result(PNG));
+		const fallbackService = new AndroidDeviceService({
+			adbPath: "adb",
+			androidCliPath: "android",
+			runner: fallbackRunner,
+		});
+		const plain = await fallbackService.annotatedScreen("emulator-5554");
+		expect(plain.annotated).toBe(false);
+		expect(plain.source).toBe("screencap");
+		expect(plain.fallback).toBe(true);
+	});
+
+	test("runProject, previewList, and previewRender stay contained to workspace cwd", async () => {
+		const root = await mkdtemp(join(tmpdir(), "musepi-android-preview-"));
+		try {
+			const fqn = "com.example.ui.HomeScreenKt.HomeScreenPreview";
+			const outDir = join(root, "build", "compose-preview", fqn);
+			await mkdir(outDir, { recursive: true });
+			await writeFile(join(outDir, "HomeScreenPreview_0.png"), PNG);
+			await writeFile(
+				join(outDir, "HomeScreenPreview_0.json"),
+				JSON.stringify({ width: 100, height: 200, components: [{ name: "Text", bounds: { left: 0, top: 0, right: 50, bottom: 20 } }] }),
+			);
+
+			const runner = new FakeRunner();
+			runner.onRun = ({ args }) => {
+				if (args[0] === "preview" && args[1] === "list") {
+					return result(JSON.stringify([{ fqn, name: "HomeScreenPreview" }]));
+				}
+				return result("OK");
+			};
+			const service = new AndroidDeviceService({ androidCliPath: "android", runner });
+
+			const runRes = await service.runProject(root, { device: "emulator-5554", activity: ".MainActivity" });
+			expect(runRes.output).toBe("OK");
+			expect(runner.calls[0]!.args).toEqual(["run", "--device=emulator-5554", "--activity=.MainActivity"]);
+
+			const listRes = await service.previewList(root, { reference: "gradle://.?:app@debug", all: true });
+			expect(listRes.previews).toEqual([{ fqn, name: "HomeScreenPreview" }]);
+
+			const renderRes = await service.previewRender(root, {
+				reference: "gradle://.?:app@debug",
+				fqns: [fqn],
+				componentTree: true,
+			});
+			expect(renderRes.images).toHaveLength(1);
+			expect(renderRes.images[0]!.name).toBe("HomeScreenPreview_0.png");
+			expect(renderRes.images[0]!.bounds?.components?.[0]?.name).toBe("Text");
+
+			await expect(
+				service.runProject(root, { apks: ["../escape.apk"] }),
+			).rejects.toThrow("workspace");
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
 	});
 });

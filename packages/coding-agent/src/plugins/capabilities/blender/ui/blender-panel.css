@@ -1,0 +1,340 @@
+.blender-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-height: 100%;
+	padding: 12px;
+	color: var(--color-text);
+}
+
+.blender-panel-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.blender-panel-title-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.blender-panel-title-row h2 {
+	margin: 0;
+	font-size: var(--ui-font-size-lg);
+}
+
+.blender-status-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 10px;
+	border: var(--glass-border);
+	border-radius: var(--radius-full);
+	background: var(--glass-bg-strong);
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-secondary);
+	white-space: nowrap;
+}
+
+.blender-status-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	background: var(--color-text-muted);
+}
+
+.blender-status-pill--ok .blender-status-dot {
+	background: var(--color-success, #2f9e44);
+}
+
+.blender-status-pill--off .blender-status-dot {
+	background: var(--color-warning, #f08c00);
+}
+
+.blender-setup-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 12px;
+	border: var(--glass-border);
+	border-radius: var(--radius-lg);
+	background: var(--glass-bg-strong);
+	font-size: var(--ui-font-size-sm);
+}
+
+.blender-setup-card p {
+	margin: 0;
+	color: var(--color-text-secondary);
+	line-height: 1.45;
+}
+
+.blender-setup-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-top: 2px;
+}
+
+.blender-setup-links a,
+.blender-download {
+	color: var(--color-accent);
+	font-size: var(--ui-font-size-sm);
+	text-decoration: none;
+}
+
+.blender-setup-links a:hover,
+.blender-download:hover {
+	text-decoration: underline;
+}
+
+.blender-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 8px;
+}
+
+.blender-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--ui-font-size-xs);
+}
+
+.blender-field--grow {
+	flex: 1 1 200px;
+}
+
+.blender-actions {
+	display: flex;
+	gap: 8px;
+}
+
+.blender-panel :is(select, input, button) {
+	min-height: 36px;
+	border: var(--glass-border);
+	border-radius: var(--radius-md);
+	background: var(--glass-bg-strong);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.blender-panel :is(select, input) {
+	min-width: 0;
+	padding-inline: 10px;
+}
+
+.blender-panel button {
+	padding-inline: 12px;
+	cursor: pointer;
+}
+
+.blender-panel button:hover:not(:disabled) {
+	border-color: var(--color-accent);
+}
+
+.blender-panel button:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.blender-btn-primary {
+	border-color: var(--color-accent);
+}
+
+.blender-panel :is(button, select, input, a):focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.blender-error {
+	padding: 10px 12px;
+	border-radius: var(--radius-md);
+	background: var(--color-danger-soft, color-mix(in oklab, var(--color-danger) 12%, transparent));
+	color: var(--color-danger);
+	font-size: var(--ui-font-size-sm);
+	overflow-wrap: anywhere;
+}
+
+.blender-stage-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.blender-stage-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.blender-zoom-group {
+	display: inline-flex;
+	gap: 4px;
+}
+
+.blender-zoom-group button {
+	min-height: 28px;
+	padding-inline: 8px;
+	font-size: var(--ui-font-size-xs);
+}
+
+.blender-zoom-group button.is-active {
+	border-color: var(--color-accent);
+	color: var(--color-accent);
+}
+
+.blender-stage {
+	display: grid;
+	place-items: center;
+	min-height: 240px;
+	max-height: min(62vh, 640px);
+	overflow: auto;
+	border: var(--glass-border);
+	border-radius: var(--radius-xl);
+	background: var(--glass-bg-strong);
+}
+
+.blender-preview-img {
+	display: block;
+	user-select: none;
+}
+
+.blender-stage--zoom-fit .blender-preview-img {
+	max-width: 100%;
+	max-height: min(62vh, 640px);
+	object-fit: contain;
+}
+
+.blender-stage--zoom-100 .blender-preview-img {
+	width: auto;
+	max-width: none;
+}
+
+.blender-stage--zoom-200 .blender-preview-img {
+	width: 200%;
+	max-width: none;
+}
+
+.blender-panel-state {
+	padding: 32px 16px;
+	color: var(--color-text-muted);
+	text-align: center;
+	font-size: var(--ui-font-size-sm);
+}
+
+.blender-report {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.blender-report h3 {
+	margin: 0;
+	font-size: var(--ui-font-size-sm);
+	color: var(--color-text-secondary);
+}
+
+.blender-stats-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+	gap: 6px;
+}
+
+.blender-stat {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 8px 6px;
+	border: var(--glass-border);
+	border-radius: var(--radius-md);
+	background: var(--glass-bg-strong);
+}
+
+.blender-stat-value {
+	font-size: var(--ui-font-size-md, 15px);
+	font-weight: 600;
+}
+
+.blender-stat-label {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+}
+
+.blender-table-wrap {
+	max-height: 260px;
+	overflow: auto;
+	border: var(--glass-border);
+	border-radius: var(--radius-md);
+	background: var(--glass-bg-strong);
+}
+
+.blender-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--ui-font-size-xs);
+}
+
+.blender-table :is(th, td) {
+	padding: 6px 8px;
+	text-align: left;
+	border-bottom: var(--glass-border);
+	overflow-wrap: anywhere;
+}
+
+.blender-table th {
+	color: var(--color-text-secondary);
+	font-weight: 600;
+}
+
+.blender-table tbody tr:last-child td {
+	border-bottom: none;
+}
+
+.blender-empty-row {
+	padding: 12px;
+	border: var(--glass-border);
+	border-radius: var(--radius-md);
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-xs);
+}
+
+.blender-list-box {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 10px 12px;
+	border: var(--glass-border);
+	border-radius: var(--radius-md);
+	background: var(--glass-bg-strong);
+	font-size: var(--ui-font-size-xs);
+}
+
+.blender-list-box--warn {
+	color: var(--color-danger);
+}
+
+.blender-list-box ul {
+	margin: 0;
+	padding-left: 18px;
+	overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.blender-panel :is(select, input, button) {
+		transition: none;
+	}
+}
+
+:root.gui-motion-off .blender-panel :is(select, input, button) {
+	transition: none;
+}

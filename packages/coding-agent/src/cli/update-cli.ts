@@ -900,7 +900,51 @@ export async function resolveConfiguredUpdateChannel(
 	}
 }
 
-async function getLatestNpmRelease(timeoutMs: number, channel: ReleaseChannel): Promise<ReleaseInfo> {
+/**
+ * Pick the strictly newest release across candidate feeds using SemVer order.
+ * On an exact version tie, a stable release wins over a prerelease.
+ */
+export function pickNewerReleaseInfo(candidates: readonly ReleaseInfo[]): ReleaseInfo | undefined {
+	let best: ReleaseInfo | undefined;
+	for (const candidate of candidates) {
+		if (!best) {
+			best = candidate;
+			continue;
+		}
+		const cmp = compareVersions(candidate.version, best.version);
+		if (cmp > 0) {
+			best = candidate;
+		} else if (
+			cmp === 0 &&
+			releaseChannelForVersion(candidate.version) === "stable" &&
+			releaseChannelForVersion(best.version) !== "stable"
+		) {
+			best = candidate;
+		}
+	}
+	return best;
+}
+
+function isMissingFeedError(err: unknown): boolean {
+	if (err instanceof Error && (err as Error & { status?: number }).status === 404) return true;
+	const message = err instanceof Error ? err.message : String(err ?? "");
+	return /no uploaded update manifest/i.test(message);
+}
+
+function pickSettledRelease(results: PromiseSettledResult<ReleaseInfo>[]): ReleaseInfo {
+	const fulfilled: ReleaseInfo[] = [];
+	const rejected: unknown[] = [];
+	for (const result of results) {
+		if (result.status === "fulfilled") fulfilled.push(result.value);
+		else rejected.push(result.reason);
+	}
+	const winner = pickNewerReleaseInfo(fulfilled);
+	if (winner) return winner;
+	const nonMissing = rejected.find(err => !isMissingFeedError(err));
+	throw nonMissing ?? rejected[0] ?? new Error("Failed to fetch release info");
+}
+
+async function getLatestNpmReleaseForChannel(timeoutMs: number, channel: ReleaseChannel): Promise<ReleaseInfo> {
 	const packages: ReleasePackages = { ...CURRENT_PACKAGES };
 	const visited = new Set([packages.pkg]);
 	let latest = await fetchLatestManifest(packages.pkg, timeoutMs, channel);
@@ -921,6 +965,18 @@ async function getLatestNpmRelease(timeoutMs: number, channel: ReleaseChannel): 
 	};
 }
 
+async function getLatestNpmRelease(timeoutMs: number, channel: ReleaseChannel): Promise<ReleaseInfo> {
+	if (channel === "beta") {
+		return pickSettledRelease(
+			await Promise.allSettled([
+				getLatestNpmReleaseForChannel(timeoutMs, "stable"),
+				getLatestNpmReleaseForChannel(timeoutMs, "beta"),
+			]),
+		);
+	}
+	return getLatestNpmReleaseForChannel(timeoutMs, channel);
+}
+
 async function getBetaChannelVersion(
 	release: Record<string, unknown>,
 	headers: Record<string, string>,
@@ -938,7 +994,11 @@ async function getBetaChannelVersion(
 		throw new Error("GitHub channel-beta release has no uploaded update manifest");
 	}
 	const response = await fetch(manifestUrl, { headers, signal: withTimeoutSignal(timeoutMs) });
-	if (!response.ok) throw new Error(`Failed to fetch beta update manifest: ${response.statusText}`);
+	if (!response.ok) {
+		const error = new Error(`Failed to fetch beta update manifest: ${response.statusText}`);
+		(error as Error & { status?: number }).status = response.status;
+		throw error;
+	}
 	const manifest: unknown = await response.json();
 	if (
 		!isRecord(manifest) ||
@@ -951,7 +1011,7 @@ async function getBetaChannelVersion(
 }
 
 /** Resolve the stable latest release or the mutable beta channel release. */
-async function getLatestReleaseFromGitHub(timeoutMs: number, channel: ReleaseChannel): Promise<ReleaseInfo> {
+async function getLatestReleaseFromGitHubForChannel(timeoutMs: number, channel: ReleaseChannel): Promise<ReleaseInfo> {
 	const headers: Record<string, string> = {
 		Accept: "application/vnd.github+json",
 		"X-GitHub-Api-Version": "2022-11-28",
@@ -988,12 +1048,16 @@ async function getLatestReleaseFromGitHub(timeoutMs: number, channel: ReleaseCha
 				// Fall through to the original rate-limit error below.
 			}
 		}
-		throw new Error(
+		const error = new Error(
 			"GitHub API rate limit exceeded while fetching release metadata; retry later or set GITHUB_TOKEN or GH_TOKEN",
 		);
+		(error as Error & { status?: number }).status = response.status;
+		throw error;
 	}
 	if (!response.ok) {
-		throw new Error(`Failed to fetch GitHub release info: ${response.statusText}`);
+		const error = new Error(`Failed to fetch GitHub release info: ${response.statusText}`);
+		(error as Error & { status?: number }).status = response.status;
+		throw error;
 	}
 
 	const data: unknown = await response.json();
@@ -1009,6 +1073,23 @@ async function getLatestReleaseFromGitHub(timeoutMs: number, channel: ReleaseCha
 		dist: "binary",
 		packages: CURRENT_PACKAGES,
 	};
+}
+
+/**
+ * Resolve the latest release from GitHub. On the beta channel, both stable and
+ * beta feeds are queried in parallel so a newer stable release wins over a
+ * stale beta tag, and a single-channel missing/404 feed does not mask the other.
+ */
+async function getLatestReleaseFromGitHub(timeoutMs: number, channel: ReleaseChannel): Promise<ReleaseInfo> {
+	if (channel === "beta") {
+		return pickSettledRelease(
+			await Promise.allSettled([
+				getLatestReleaseFromGitHubForChannel(timeoutMs, "stable"),
+				getLatestReleaseFromGitHubForChannel(timeoutMs, "beta"),
+			]),
+		);
+	}
+	return getLatestReleaseFromGitHubForChannel(timeoutMs, channel);
 }
 
 interface BunInstallCachePruneResult {

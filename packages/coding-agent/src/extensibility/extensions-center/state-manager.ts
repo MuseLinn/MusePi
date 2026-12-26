@@ -12,7 +12,7 @@ import { type ExtensionModule, moduleEntryId } from "../../capability/extension-
 import type { GuiMotion } from "../../capability/gui-motion";
 import type { Hook } from "../../capability/hook";
 import type { MCPServer } from "../../capability/mcp";
-import { isPluginDisabled } from "../../capability/plugin-identity";
+import { isPluginDisabled, resolveEffectiveDisabledExtensions } from "../../capability/plugin-identity";
 import type { Prompt } from "../../capability/prompt";
 import type { Rule } from "../../capability/rule";
 import type { Skill } from "../../capability/skill";
@@ -184,8 +184,9 @@ export async function loadActiveModuleEntries(
 	cwd: string | undefined,
 	disabledIds: readonly string[],
 	forceEnabledIds?: readonly string[],
+	enabledOptionalIds?: readonly string[],
 ): Promise<ActiveModuleEntry[]> {
-	const disabledExtensions = new Set(disabledIds);
+	const disabledExtensions = new Set(resolveEffectiveDisabledExtensions(disabledIds, enabledOptionalIds));
 	const loadOpts: LoadOptions<ExtensionModule> = {
 		...(cwd ? { cwd } : {}),
 		includeDisabled: true,
@@ -208,9 +209,10 @@ export async function loadAllExtensions(
 	cwd?: string,
 	disabledIds?: string[],
 	forceEnabledIds?: string[],
+	enabledOptionalIds?: readonly string[],
 ): Promise<Extension[]> {
 	const extensions: Extension[] = [];
-	const disabledExtensions = new Set<string>(disabledIds ?? []);
+	const disabledExtensions = new Set<string>(resolveEffectiveDisabledExtensions(disabledIds ?? [], enabledOptionalIds));
 
 	// Helper to convert capability items to extensions
 	function addItems<T extends { name: string; path: string; _source: SourceMeta }>(
@@ -1033,8 +1035,12 @@ export function applyPluginState(state: DashboardState, getRaw: (key: string) =>
 /**
  * Create initial dashboard state.
  */
-export async function createInitialState(cwd?: string, disabledIds?: string[]): Promise<DashboardState> {
-	const extensions = await loadAllExtensions(cwd, disabledIds);
+export async function createInitialState(
+	cwd?: string,
+	disabledIds?: string[],
+	enabledOptionalIds?: readonly string[],
+): Promise<DashboardState> {
+	const extensions = await loadAllExtensions(cwd, disabledIds, undefined, enabledOptionalIds);
 	const tabs = buildProviderTabs(extensions);
 	const tabFiltered = extensions; // "all" tab by default
 	const searchFiltered = tabFiltered;
@@ -1075,8 +1081,9 @@ export async function refreshState(
 	state: DashboardState,
 	cwd?: string,
 	disabledIds?: string[],
+	enabledOptionalIds?: readonly string[],
 ): Promise<DashboardState> {
-	const extensions = await loadAllExtensions(cwd, disabledIds);
+	const extensions = await loadAllExtensions(cwd, disabledIds, undefined, enabledOptionalIds);
 	const tabs = buildProviderTabs(extensions);
 
 	// Get current provider from tabs

@@ -1486,6 +1486,11 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 		"replaceRisk": "additive",
 		"occupants": [
 			{
+				"slot": "panel.tab.android-compose-preview",
+				"source": "packages/coding-agent/src/plugins/capabilities/android-emulator/index.ts",
+				"plugin": "musepi-android-emulator"
+			},
+			{
 				"slot": "panel.tab.android-emulator",
 				"source": "packages/coding-agent/src/plugins/capabilities/android-emulator/index.ts",
 				"plugin": "musepi-android-emulator"
@@ -1496,9 +1501,19 @@ export const SLOT_PREFIX_CATALOG: readonly SlotPrefixCatalogEntry[] = [
 				"plugin": "musepi-panel-artifacts"
 			},
 			{
+				"slot": "panel.tab.blender",
+				"source": "packages/coding-agent/src/plugins/capabilities/blender/index.ts",
+				"plugin": "musepi-blender"
+			},
+			{
 				"slot": "panel.tab.browser",
 				"source": "apps/desktop/src/plugins/browser-ui/index.ts",
 				"plugin": "musepi-browser-ui"
+			},
+			{
+				"slot": "panel.tab.cad-viewport",
+				"source": "packages/coding-agent/src/plugins/capabilities/cad-simulation/index.ts",
+				"plugin": "musepi-cad-simulation"
 			},
 			{
 				"slot": "panel.tab.compaction",

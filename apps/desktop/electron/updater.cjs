@@ -61,6 +61,7 @@ const { BrowserWindow, session, shell } = electronModule;
 const fs = require("node:fs");
 const nodePath = require("node:path");
 const {
+	candidateChannelsFor,
 	classifyUpdateError,
 	createManifestCache,
 	idleRestartStep,
@@ -68,13 +69,14 @@ const {
 	isNewerVersion,
 	manifestMatchesVersion,
 	normalizeUpdateChannel,
+	pickNewerReleaseCandidate,
 	releaseChannelForVersion,
 	releaseDownloadUrl,
 	isAllowedInstallerUrl,
 	shouldAutoRestart,
 	updateFeedForChannel,
 	updateInFlightCount,
-	updateManifestUrlForVersion,
+	updateManifestUrlForChannel,
 	updateRestartBlockers,
 	UPDATE_IDLE_SAMPLE_MS,
 } = require("./update-logic.cjs");
@@ -144,44 +146,57 @@ const DEFAULT_STABLE_MANIFEST_URL =
 	"https://github.com/MuseLinn/MusePi/releases/latest/download/update-manifest.json";
 const RELEASES_PAGE = "https://github.com/MuseLinn/MusePi/releases/latest";
 
-function manifestUrl() {
-	const channelUrl = updateManifestUrlForVersion(app.getVersion(), requestedChannel);
+function customManifestUrlOverride() {
+	if (process.env.MUSEPI_UPDATE_MANIFEST_URL) return process.env.MUSEPI_UPDATE_MANIFEST_URL;
 	try {
 		const pkg = require("../package.json");
 		const configured = pkg?.update?.manifestUrl;
-		return (
-			process.env.MUSEPI_UPDATE_MANIFEST_URL ||
-			(configured && configured !== DEFAULT_STABLE_MANIFEST_URL ? configured : channelUrl)
-		);
+		if (configured && configured !== DEFAULT_STABLE_MANIFEST_URL) return configured;
 	} catch {
-		return channelUrl;
+		// fall through to channel default
 	}
+	return null;
 }
+
+function manifestUrlForChannel(channel) {
+	return customManifestUrlOverride() || updateManifestUrlForChannel(channel);
+}
+
+/**
+ * Winning feed channel from the latest update check (defaults to the
+ * effective channel before any check completes, and resets on setChannel()).
+ */
+let activeFeedChannel = "stable";
 
 /**
  * Release notes from update-manifest.json. The manifest ships `notes` as a
  * plain string (the newest CHANGELOG.musepi section, bilingual-mixed — see
  * gui-release.yml); the {zh,en} shape is reserved for a future split manifest.
- * Success is cached (shared by the enriched checkForUpdates result and the
- * updater-notes IPC); failures are not, so an offline first ask retries.
+ * Success is cached per channel (shared by the enriched checkForUpdates result
+ * and the updater-notes IPC); failures are not, so an offline first ask retries.
  */
-const manifestStore = createManifestCache({ getUrl: manifestUrl, log });
+const manifestStores = {
+	stable: createManifestCache({ getUrl: () => manifestUrlForChannel("stable"), log }),
+	beta: createManifestCache({ getUrl: () => manifestUrlForChannel("beta"), log }),
+};
 
 function clearManifestCache() {
-	manifestStore.clear();
+	manifestStores.stable.clear();
+	manifestStores.beta.clear();
 }
 
-function fetchManifest(options = {}) {
-	return manifestStore.load(options);
+function fetchManifest(options = {}, channel = activeFeedChannel) {
+	const key = normalizeUpdateChannel(channel);
+	return manifestStores[key].load(options);
 }
 
 function fetchManifestNotes() {
-	return fetchManifest().then(meta => meta?.notes ?? null);
+	return fetchManifest(undefined, activeFeedChannel).then(meta => meta?.notes ?? null);
 }
 
 /** Cached manifest metadata ({notes, url, downloads}) — resolves null when unavailable. */
 function fetchManifestMeta() {
-	return fetchManifest();
+	return fetchManifest(undefined, activeFeedChannel);
 }
 
 // ── Signing probe (macOS OTA capability) ─────────────────────────────────
@@ -347,12 +362,13 @@ function effectiveChannel() {
 	return releaseChannelForVersion(app.getVersion(), requestedChannel);
 }
 
-function applyChannelFeed() {
-	const channel = effectiveChannel();
-	autoUpdater.allowPrerelease = channel === "beta";
-	autoUpdater.setFeedURL(updateFeedForChannel(channel));
-	log(`update channel: ${channel}`);
-	return channel;
+function applyChannelFeed(channel = effectiveChannel()) {
+	const target = normalizeUpdateChannel(channel);
+	activeFeedChannel = target;
+	autoUpdater.allowPrerelease = target === "beta";
+	autoUpdater.setFeedURL(updateFeedForChannel(target));
+	log(`update channel: ${target}`);
+	return target;
 }
 
 /**
@@ -367,7 +383,8 @@ function setChannel(value) {
 	clearManifestCache();
 	// A new feed means a new target: the armed watchdog pointed at the old one.
 	stopIdleWatch("channel change");
-	return { channel: applyChannelFeed() };
+	activeFeedChannel = effectiveChannel();
+	return { channel: applyChannelFeed(activeFeedChannel) };
 }
 
 applyChannelFeed();
@@ -677,30 +694,157 @@ function setAutoRestart(value) {
  * machine; the renderer listens to updater-state for live updates.
  */
 async function checkForUpdates() {
-	// Always bypass cache on an explicit update check so a channel switch or a
-	// newly published release never mixes stale notes with a newer feed version.
-	const manifestPromise = fetchManifest({ force: true });
+	const targetChannel = effectiveChannel();
+	const current = app.getVersion();
 	try {
-		const result = await autoUpdater.checkForUpdates();
-		const latest = result?.updateInfo?.version ?? null;
-		const current = app.getVersion();
-		let meta = await manifestPromise;
-		if (meta?.version && latest && meta.version !== latest) {
-			meta = await fetchManifest({ force: true });
+		if (targetChannel !== "beta") {
+			applyChannelFeed("stable");
+			// Always bypass cache on an explicit update check so a channel switch or a
+			// newly published release never mixes stale notes with a newer feed version.
+			const manifestPromise = fetchManifest({ force: true }, "stable");
+			const result = await autoUpdater.checkForUpdates();
+			const latest = result?.updateInfo?.version ?? null;
+			let meta = await manifestPromise;
+			if (meta?.version && latest && meta.version !== latest) {
+				meta = await fetchManifest({ force: true }, "stable");
+			}
+			const notesMatch = manifestMatchesVersion(meta, latest);
+			const newer = isNewerVersion(latest, current);
+			log("check: current", current, "latest", latest, "newer", newer, "channel", "stable", "otaCapable", otaCapable());
+			return {
+				enabled: true,
+				newer,
+				latest,
+				current,
+				notes: notesMatch ? (meta?.notes ?? null) : null,
+				/** Platform-matched installer, or the releases page when none is published. */
+				url: notesMatch ? releaseDownloadUrl(meta, process.platform, process.arch, RELEASES_PAGE) : RELEASES_PAGE,
+				/** false ⇒ Squirrel cannot install here (ad-hoc signed macOS build);
+				 *  the renderer must offer the manual installer instead. */
+				otaCapable: otaCapable(),
+			};
 		}
+
+		// Beta channel compares both stable and beta feeds and picks the strictly
+		// newest SemVer (preferring stable on an exact tie).
+		const override = customManifestUrlOverride();
+		const manifestChannels = override ? [targetChannel] : candidateChannelsFor(targetChannel);
+		const manifestCandidates = await Promise.all(
+			manifestChannels.map(async channel => {
+				const meta = await fetchManifest({ force: true }, channel);
+				const resolvedChannel =
+					override && meta?.version ? releaseChannelForVersion(meta.version, "stable") : channel;
+				return {
+					channel: resolvedChannel,
+					version: meta?.version ?? null,
+					meta,
+				};
+			}),
+		);
+		const manifestWinner = pickNewerReleaseCandidate(manifestCandidates);
+		if (manifestWinner) {
+			applyChannelFeed(manifestWinner.channel);
+			const result = await autoUpdater.checkForUpdates();
+			const latest = result?.updateInfo?.version ?? null;
+			let meta = manifestWinner.meta;
+			if (meta?.version && latest && meta.version !== latest) {
+				meta = await fetchManifest({ force: true }, manifestWinner.channel);
+			}
+			const notesMatch = manifestMatchesVersion(meta, latest);
+			const newer = isNewerVersion(latest, current);
+			log(
+				"check: current",
+				current,
+				"latest",
+				latest,
+				"newer",
+				newer,
+				"channel",
+				manifestWinner.channel,
+				"otaCapable",
+				otaCapable(),
+			);
+			return {
+				enabled: true,
+				newer,
+				latest,
+				current,
+				notes: notesMatch ? (meta?.notes ?? null) : null,
+				url: notesMatch ? releaseDownloadUrl(meta, process.platform, process.arch, RELEASES_PAGE) : RELEASES_PAGE,
+				otaCapable: otaCapable(),
+			};
+		}
+
+		// Neither manifest returned a valid version: probe beta then stable feeds
+		// directly via autoUpdater, tolerating missing-feed errors, and keep the
+		// updater pointed at the highest SemVer winner.
+		const probeOrder = ["beta", "stable"];
+		const probeCandidates = [];
+		let anyMissingFeed = false;
+		let lastError = null;
+		let lastProbedChannel = null;
+		for (const probeChannel of probeOrder) {
+			applyChannelFeed(probeChannel);
+			lastProbedChannel = probeChannel;
+			try {
+				const result = await autoUpdater.checkForUpdates();
+				const version = result?.updateInfo?.version ?? null;
+				if (version) {
+					probeCandidates.push({ channel: probeChannel, version });
+				}
+			} catch (probeErr) {
+				if (isMissingUpdateFeedError(probeErr)) {
+					anyMissingFeed = true;
+					log("check: update feed not published for channel", probeChannel, ":", probeErr?.message ?? probeErr);
+					continue;
+				}
+				lastError = probeErr;
+				log("check: feed probe failed for channel", probeChannel, ":", probeErr?.message ?? probeErr);
+			}
+		}
+		const probeWinner = pickNewerReleaseCandidate(probeCandidates);
+		if (!probeWinner) {
+			if (lastError) throw lastError;
+			if (anyMissingFeed) {
+				return {
+					enabled: true,
+					newer: false,
+					latest: null,
+					current,
+					missingFeed: true,
+					url: "",
+					otaCapable: otaCapable(),
+				};
+			}
+			return {
+				enabled: true,
+				newer: false,
+				latest: null,
+				current,
+				url: RELEASES_PAGE,
+				otaCapable: otaCapable(),
+			};
+		}
+		applyChannelFeed(probeWinner.channel);
+		if (probeWinner.channel !== lastProbedChannel && isNewerVersion(probeWinner.version, current)) {
+			try {
+				await autoUpdater.checkForUpdates();
+			} catch (recheckErr) {
+				log("check: failed to re-sync winner feed", probeWinner.channel, ":", recheckErr?.message ?? recheckErr);
+			}
+		}
+		const latest = probeWinner.version;
+		const meta = await fetchManifest({ force: false }, probeWinner.channel);
 		const notesMatch = manifestMatchesVersion(meta, latest);
 		const newer = isNewerVersion(latest, current);
-		log("check: current", current, "latest", latest, "newer", newer, "otaCapable", otaCapable());
+		log("check: current", current, "latest", latest, "newer", newer, "channel", probeWinner.channel, "otaCapable", otaCapable());
 		return {
 			enabled: true,
 			newer,
 			latest,
 			current,
 			notes: notesMatch ? (meta?.notes ?? null) : null,
-			/** Platform-matched installer, or the releases page when none is published. */
 			url: notesMatch ? releaseDownloadUrl(meta, process.platform, process.arch, RELEASES_PAGE) : RELEASES_PAGE,
-			/** false ⇒ Squirrel cannot install here (ad-hoc signed macOS build);
-			 *  the renderer must offer the manual installer instead. */
 			otaCapable: otaCapable(),
 		};
 	} catch (err) {
@@ -754,6 +898,7 @@ async function downloadUpdate() {
 	setTaskbarProgress(-1); // indeterminate until the first byte flows
 	emitState();
 	try {
+		applyChannelFeed(activeFeedChannel);
 		await autoUpdater.downloadUpdate();
 		return true;
 	} catch (err) {

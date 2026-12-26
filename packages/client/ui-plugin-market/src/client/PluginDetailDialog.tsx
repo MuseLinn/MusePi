@@ -14,21 +14,18 @@ import {
 	TTS_COMPONENT_TIERS,
 	TTS_TIER_META,
 } from "@musepi/client-ui-settings-form/src/client/voice-model-picker";
-import { isSttDownloadEvent, isTtsDownloadEvent, type PluginStaticInventory } from "@musepi/pi-wire";
-import { type ReactNode, useState } from "react";
-
-const DETAIL_DECLARED_ORDER: ReadonlyArray<keyof PluginStaticInventory["counts"]> = [
-	"skills",
-	"agents",
-	"rules",
-	"commands",
-	"mcpServers",
-	"hooks",
-	"extensions",
-	"slots",
-	"uiModules",
-	"assets",
-];
+import { isSttDownloadEvent, isTtsDownloadEvent } from "@musepi/pi-wire";
+import { type ReactNode, useRef, useState } from "react";
+import {
+	buildPluginRulesGroups,
+	buildPluginUiGroups,
+	type NamedGroup,
+	nextTabIndex,
+	PLUGIN_TAB_LABEL_KEYS,
+	type PluginDetailTabId,
+	resolveActiveTab,
+	resolvePluginDetailTabs,
+} from "./plugin-detail-tabs";
 
 import {
 	builtinDescription,
@@ -309,6 +306,55 @@ function ComponentsSection({
 	);
 }
 
+function renderNamedChips(
+	list: readonly string[] | undefined,
+	declaredCount: number | undefined,
+	prefix: string,
+): ReactNode {
+	if (list && list.length > 0) {
+		return (
+			<div className="gui-plugin-named-list">
+				{list.map((name, i) => (
+					<span key={`${prefix}:${name}:${i}`} className="gui-plugin-named-chip">
+						{name}
+					</span>
+				))}
+			</div>
+		);
+	}
+	if ((declaredCount ?? 0) > 0) {
+		return <div className="gui-ext-plugins-desc">{t("tools.pluginGroupDeclaredCount", { count: declaredCount! })}</div>;
+	}
+	return null;
+}
+
+function renderNamedGroups(groups: readonly NamedGroup[]): ReactNode {
+	return groups.map(group => (
+		<div key={group.id} className="gui-ext-detail-section">
+			<div className="gui-ext-detail-label">
+				{t(group.labelKey)}
+				{group.items.length > 0 ? ` · ${group.items.length}` : group.declaredCount ? ` · ${group.declaredCount}` : ""}
+			</div>
+			{group.items.length > 0 ? (
+				<div className="gui-plugin-named-list">
+					{group.items.map(chip => (
+						<span
+							key={chip.key}
+							className={`gui-plugin-named-chip${chip.warn ? " gui-plugin-named-chip--warn" : ""}`}
+						>
+							{chip.warn ? `${chip.label} (${t("tools.pluginGroupUnhosted")})` : chip.label}
+						</span>
+					))}
+				</div>
+			) : group.declaredCount ? (
+				<div className="gui-ext-plugins-desc">
+					{t("tools.pluginGroupDeclaredCount", { count: group.declaredCount })}
+				</div>
+			) : null}
+		</div>
+	));
+}
+
 export function PluginDetailDialog({
 	open,
 	onClose,
@@ -340,6 +386,29 @@ export function PluginDetailDialog({
 	const canToggle = item?.readonly !== true && onToggle !== undefined;
 	// Banner load failure falls back to the icon head row (no empty frame).
 	const [bannerFailedFor, setBannerFailedFor] = useState<string | null>(null);
+	const pluginId = item?.id ?? "";
+	const [tabState, setTabState] = useState<{ id: string; tab: PluginDetailTabId }>({
+		id: pluginId,
+		tab: "overview",
+	});
+	const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+	const hasVoicePicker = item?.id === "stt" || item?.id === "tts";
+	const hasManifestConfig = Boolean(
+		filteredItem && (filteredItem.config?.length || item?.configErrors?.length || item?.resources),
+	);
+	const activeRuntime = item?.state === "active" ? item.runtimeInventory : null;
+	const tabs = item
+		? resolvePluginDetailTabs({
+				declared: item.declared,
+				runtimeInventory: item.runtimeInventory,
+				componentsCount: item.components?.length ?? 0,
+				hasConfig: hasVoicePicker || hasManifestConfig,
+			})
+		: [];
+	const activeTab = resolveActiveTab(tabs, tabState.id === pluginId ? tabState.tab : "overview");
+	const selectTab = (tab: PluginDetailTabId): void => setTabState({ id: pluginId, tab });
+	const uiGroups = item ? buildPluginUiGroups(item.declared, activeRuntime) : [];
+	const rulesGroups = item ? buildPluginRulesGroups(item.declared, activeRuntime) : [];
 	return (
 		<DialogFrame open={open} onClose={onClose} label={t("tools.extPluginDetails")} className="gui-plugin-dialog">
 			{item && filteredItem && (
@@ -381,158 +450,180 @@ export function PluginDetailDialog({
 							<Icon name="close" className="h-4 w-4" />
 						</button>
 					</div>
-					<div className="gui-plugin-dialog-body">
-						{item.banner && bannerFailedFor !== item.id && (
-							<img
-								className="gui-plugin-banner"
-								src={item.banner}
-								alt=""
-								onError={() => setBannerFailedFor(item.id)}
-							/>
-						)}
-						<div className="gui-ext-detail-section">
-							<div
-								className={`gui-ext-detail-status${item.state === "active" && !item.loadError ? " gui-ext-detail-status--active" : item.state === "shadowed" ? " gui-ext-detail-status--shadowed" : ""}`}
-							>
-								<span
-									className={`gui-ext-dot${item.loadError ? " gui-ext-dot--error" : item.state === "active" ? "" : item.state === "shadowed" ? " gui-ext-dot--shadowed" : " gui-ext-dot--off"}`}
-								/>
-								{pluginStateLabel(item)}
-								<span className="gui-ext-item-tag">
-									{sourceLevelLabel(item.source.provider, item.source.level)}
-								</span>
-							</div>
-							{builtinDescription(item) ? (
-								<div className="gui-ext-plugins-desc">{builtinDescription(item)}</div>
-							) : null}
-							{item.loadError && (
-								<div className="gui-ext-detail-loaderror" title={item.loadError}>
-									<Icon name="alert" className="h-3.5 w-3.5 shrink-0" />
-									<span className="min-w-0 truncate">{item.loadError}</span>
-								</div>
-							)}
+					{tabs.length > 1 && (
+						<div className="gui-plugin-tabs" role="tablist" aria-label={t("tools.extPluginDetails")}>
+							{tabs.map((tab, index) => {
+								const selected = tab.id === activeTab;
+								return (
+									<button
+										key={tab.id}
+										ref={el => {
+											tabRefs.current[index] = el;
+										}}
+										type="button"
+										role="tab"
+										id={`gui-ext-tab-${tab.id}`}
+										aria-selected={selected}
+										aria-controls={`gui-ext-panel-${tab.id}`}
+										tabIndex={selected ? 0 : -1}
+										className={`gui-plugin-tab${selected ? " gui-plugin-tab--active" : ""}`}
+										onClick={() => selectTab(tab.id)}
+										onKeyDown={e => {
+											const next = nextTabIndex(index, e.key, tabs.length);
+											if (next === null) return;
+											e.preventDefault();
+											selectTab(tabs[next].id);
+											tabRefs.current[next]?.focus();
+										}}
+									>
+										<span>{t(PLUGIN_TAB_LABEL_KEYS[tab.id])}</span>
+										{tab.count !== undefined && <span className="gui-plugin-tab-count">{tab.count}</span>}
+									</button>
+								);
+							})}
 						</div>
-						{/* dsh CardFacts parity：完整名称 / 配置状态 / 启用于。
-						 *  预设提供的条目（会话插件面）配置状态读「由 Agent 预设
-						 *  按会话提供」，与 dsh presetProvidedDetail 同语义。 */}
-						<dl className="gui-plugin-facts">
-							<div>
-								<dt>{t("tools.extFullName")}</dt>
-								<dd>
-									<code>{item.id}</code>
-								</dd>
-							</div>
-							<div>
-								<dt>{t("tools.extConfigurationStatus")}</dt>
-								<dd>
-									{item.enabledInPresets && item.enabledInPresets.length > 0
-										? t("tools.extPresetProvidedDetail")
-										: pluginStateLabel(item)}
-								</dd>
-							</div>
-							{item.enabledInPresets && item.enabledInPresets.length > 0 ? (
-								<div>
-									<dt>{t("tools.extEnabled")}</dt>
-									<dd>{item.enabledInPresets.join(" · ")}</dd>
-								</div>
-							) : null}
-							{item.runtime && (
-								<div>
-									<dt>{t("tools.extRuntimeStatus")}</dt>
-									<dd>
+					)}
+					<div
+						className="gui-plugin-dialog-body"
+						role={tabs.length > 1 ? "tabpanel" : undefined}
+						id={`gui-ext-panel-${activeTab}`}
+						aria-labelledby={tabs.length > 1 ? `gui-ext-tab-${activeTab}` : undefined}
+					>
+						{activeTab === "overview" && (
+							<>
+								{item.banner && bannerFailedFor !== item.id && (
+									<img
+										className="gui-plugin-banner"
+										src={item.banner}
+										alt=""
+										onError={() => setBannerFailedFor(item.id)}
+									/>
+								)}
+								<div className="gui-ext-detail-section">
+									<div
+										className={`gui-ext-detail-status${item.state === "active" && !item.loadError ? " gui-ext-detail-status--active" : item.state === "shadowed" ? " gui-ext-detail-status--shadowed" : ""}`}
+									>
 										<span
-											className={
-												item.runtime.operational === "running"
-													? "gui-ext-runtime-dot gui-ext-runtime-dot--running"
-													: "gui-ext-runtime-dot gui-ext-runtime-dot--stopped"
-											}
+											className={`gui-ext-dot${item.loadError ? " gui-ext-dot--error" : item.state === "active" ? "" : item.state === "shadowed" ? " gui-ext-dot--shadowed" : " gui-ext-dot--off"}`}
 										/>
-										{item.runtime.operational === "running"
-											? t("tools.extOperationalRunning")
-											: t("tools.extOperationalStopped")}
-										{item.runtime.fiberState !== "ACTIVE"
-											? ` · ${t("tools.extFiberState")} ${item.runtime.fiberState}`
-											: null}
-									</dd>
-								</div>
-							)}
-							{item.activation && (
-								<div>
-									<dt>{t("tools.extActivationCondition")}</dt>
-									<dd>
-										<code>{item.activation.key}</code> {t("tools.extActivation")}
-									</dd>
-								</div>
-							)}
-						</dl>
-						<CompatibilitySection item={item} rpc={rpc} onError={onError} />
-						{item.declared && (
-							<div className="gui-ext-detail-section">
-								<div className="gui-ext-detail-label">{t("tools.extDeclaredInventory")}</div>
-								{DETAIL_DECLARED_ORDER.some(k => (item.declared?.counts[k] ?? 0) > 0) ? (
-									<div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
-										{DETAIL_DECLARED_ORDER.filter(k => (item.declared?.counts[k] ?? 0) > 0).map(k => (
-											<span key={k} className="gui-ext-item-tag">
-												{`${k}: ${item.declared?.counts[k]}`}
-											</span>
-										))}
+										{pluginStateLabel(item)}
+										<span className="gui-ext-item-tag">
+											{sourceLevelLabel(item.source.provider, item.source.level)}
+										</span>
 									</div>
-								) : (
-									<div className="gui-ext-plugins-desc">{t("tools.extNoDeclaredItems")}</div>
+									{builtinDescription(item) ? (
+										<div className="gui-ext-plugins-desc">{builtinDescription(item)}</div>
+									) : null}
+									{item.loadError && (
+										<div className="gui-ext-detail-loaderror" title={item.loadError}>
+											<Icon name="alert" className="h-3.5 w-3.5 shrink-0" />
+											<span className="min-w-0 truncate">{item.loadError}</span>
+										</div>
+									)}
+								</div>
+								<dl className="gui-plugin-facts">
+									<div>
+										<dt>{t("tools.extFullName")}</dt>
+										<dd>
+											<code>{item.id}</code>
+										</dd>
+									</div>
+									<div>
+										<dt>{t("tools.extConfigurationStatus")}</dt>
+										<dd>
+											{item.enabledInPresets && item.enabledInPresets.length > 0
+												? t("tools.extPresetProvidedDetail")
+												: pluginStateLabel(item)}
+										</dd>
+									</div>
+									{item.enabledInPresets && item.enabledInPresets.length > 0 ? (
+										<div>
+											<dt>{t("tools.extEnabled")}</dt>
+											<dd>{item.enabledInPresets.join(" · ")}</dd>
+										</div>
+									) : null}
+									{item.runtime && (
+										<div>
+											<dt>{t("tools.extRuntimeStatus")}</dt>
+											<dd>
+												<span
+													className={
+														item.runtime.operational === "running"
+															? "gui-ext-runtime-dot gui-ext-runtime-dot--running"
+															: "gui-ext-runtime-dot gui-ext-runtime-dot--stopped"
+													}
+												/>
+												{item.runtime.operational === "running"
+													? t("tools.extOperationalRunning")
+													: t("tools.extOperationalStopped")}
+												{item.runtime.fiberState !== "ACTIVE"
+													? ` · ${t("tools.extFiberState")} ${item.runtime.fiberState}`
+													: null}
+											</dd>
+										</div>
+									)}
+									{item.activation && (
+										<div>
+											<dt>{t("tools.extActivationCondition")}</dt>
+											<dd>
+												<code>{item.activation.key}</code> {t("tools.extActivation")}
+											</dd>
+										</div>
+									)}
+								</dl>
+								<CompatibilitySection item={item} rpc={rpc} onError={onError} />
+								{item.trigger && (
+									<div className="gui-ext-detail-section">
+										<div className="gui-ext-detail-label">{t("tools.trigger")}</div>
+										<div className="gui-ext-detail-path">{item.trigger}</div>
+									</div>
 								)}
+								<div className="gui-ext-detail-section">
+									<div className="gui-ext-detail-label">{t("tools.source")}</div>
+									<div className="gui-ext-detail-value">
+										{t("tools.viaWithProviderWithLevel", {
+											provider: item.source.providerName,
+											level: sourceLevelLabel(item.source.provider, item.source.level),
+										})}
+									</div>
+									<div className="gui-ext-detail-path">{item.path}</div>
+								</div>
+							</>
+						)}
+						{activeTab === "skills" && (
+							<div className="gui-ext-detail-section">
+								<div className="gui-ext-detail-label">{t("tools.pluginTabSkills")}</div>
+								{renderNamedChips(item.declared?.items.skills, item.declared?.counts.skills, "skill")}
 							</div>
 						)}
-						{item.runtimeInventory && (
+						{activeTab === "mcp" && (
 							<div className="gui-ext-detail-section">
-								<div className="gui-ext-detail-label">{t("tools.extRuntimeRegistered")}</div>
-								{item.state !== "active" ? (
+								<div className="gui-ext-detail-label">{t("tools.pluginTabMcp")}</div>
+								{renderNamedChips(item.declared?.items.mcpServers, item.declared?.counts.mcpServers, "mcp")}
+							</div>
+						)}
+						{activeTab === "ui" && (
+							<>
+								{item.state !== "active" && item.runtimeInventory && (
 									<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
-								) : (
-									<div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
-										{(
-											[
-												["tools", item.runtimeInventory.tools],
-												["toolViews", item.runtimeInventory.toolViews],
-												["commands", item.runtimeInventory.commands],
-												["settings", item.runtimeInventory.settings],
-												["slots", item.runtimeInventory.slots],
-												["rpc", item.runtimeInventory.rpc],
-												["systemPrompt", item.runtimeInventory.systemPromptSections],
-												["subagents", item.runtimeInventory.subagents],
-												["widgets", item.runtimeInventory.widgets],
-												["services", item.runtimeInventory.services],
-											] as const
-										)
-											.filter(([, list]) => list.length > 0)
-											.map(([label, list]) => (
-												<span key={label} className="gui-ext-item-tag" title={list.join(", ")}>
-													{`${label}: ${list.length}`}
-												</span>
-											))}
-									</div>
 								)}
-							</div>
+								{renderNamedGroups(uiGroups)}
+							</>
 						)}
-						{item.trigger && (
-							<div className="gui-ext-detail-section">
-								<div className="gui-ext-detail-label">{t("tools.trigger")}</div>
-								<div className="gui-ext-detail-path">{item.trigger}</div>
-							</div>
+						{activeTab === "rules" && (
+							<>
+								{item.state !== "active" && item.runtimeInventory && (
+									<div className="gui-ext-plugins-desc">{t("tools.extNotActiveRuntime")}</div>
+								)}
+								{renderNamedGroups(rulesGroups)}
+							</>
 						)}
-						<div className="gui-ext-detail-section">
-							<div className="gui-ext-detail-label">{t("tools.source")}</div>
-							<div className="gui-ext-detail-value">
-								{t("tools.viaWithProviderWithLevel", {
-									provider: item.source.providerName,
-									level: sourceLevelLabel(item.source.provider, item.source.level),
-								})}
-							</div>
-							<div className="gui-ext-detail-path">{item.path}</div>
-						</div>
-						<ComponentsSection item={item} rpc={rpc} onError={onError} />
-						<VoiceModelPicker item={item} rpc={rpc} open={open} />
-						{(filteredItem.config?.length || item.configErrors?.length || item.resources) && (
-							<PluginManifestSections item={filteredItem} rpc={rpc} />
+						{activeTab === "components" && <ComponentsSection item={item} rpc={rpc} onError={onError} />}
+						{activeTab === "config" && (
+							<>
+								<VoiceModelPicker item={item} rpc={rpc} open={open} />
+								{hasManifestConfig && <PluginManifestSections item={filteredItem} rpc={rpc} />}
+							</>
 						)}
 					</div>
 				</>

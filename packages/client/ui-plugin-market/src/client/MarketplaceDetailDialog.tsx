@@ -7,6 +7,13 @@ import { DialogFrame } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { RefreshCw } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import {
+	nextTabIndex,
+	PLUGIN_TAB_LABEL_KEYS,
+	type PluginDetailTabId,
+	resolveActiveTab,
+	resolvePluginDetailTabs,
+} from "./plugin-detail-tabs";
 import "./gui-marketplace-detail.css";
 
 export interface MarketplaceDetailEntry extends MarketplaceCardEntry {
@@ -50,12 +57,21 @@ export function MarketplaceDetailDialog({
 		entry?.installedVersion ?? "",
 	].join(":");
 	const [picked, setPicked] = useState<{ key: string; version: string } | null>(null);
+	const entryId = `${entry?.name ?? ""}:${entry?.marketplace ?? ""}`;
+	const [tabState, setTabState] = useState<{ id: string; tab: PluginDetailTabId }>({
+		id: entryId,
+		tab: "overview",
+	});
+	const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 	if (!entry)
 		return (
 			<DialogFrame open={false} onClose={onClose} label={t("peer.pluginDetails")}>
 				{null}
 			</DialogFrame>
 		);
+	const tabs = resolvePluginDetailTabs({ marketplaceSkillsCount: entry.skills?.length ?? 0 });
+	const activeTab = resolveActiveTab(tabs, tabState.id === entryId ? tabState.tab : "overview");
+	const selectTab = (tab: PluginDetailTabId): void => setTabState({ id: entryId, tab });
 	const name = entry.displayName ?? entry.name;
 	const description = entry.longDescription ?? entry.description;
 	const versions = entry.versions ?? [];
@@ -99,48 +115,92 @@ export function MarketplaceDetailDialog({
 					</div>
 				</header>
 
-				<div ref={scrollRef} className="gui-marketplace-detail-scroll">
-					{loading && (
-						<p className="gui-marketplace-detail-loading" role="status">
-							{t("marketplace.detailLoading")}
-						</p>
+				{tabs.length > 1 && (
+					<div className="gui-plugin-tabs" role="tablist" aria-label={name}>
+						{tabs.map((tab, index) => {
+							const selected = tab.id === activeTab;
+							return (
+								<button
+									key={tab.id}
+									ref={el => {
+										tabRefs.current[index] = el;
+									}}
+									type="button"
+									role="tab"
+									id={`gui-mp-tab-${tab.id}`}
+									aria-selected={selected}
+									aria-controls={`gui-mp-panel-${tab.id}`}
+									tabIndex={selected ? 0 : -1}
+									className={`gui-plugin-tab${selected ? " gui-plugin-tab--active" : ""}`}
+									onClick={() => selectTab(tab.id)}
+									onKeyDown={e => {
+										const next = nextTabIndex(index, e.key, tabs.length);
+										if (next === null) return;
+										e.preventDefault();
+										selectTab(tabs[next].id);
+										tabRefs.current[next]?.focus();
+									}}
+								>
+									<span>{t(PLUGIN_TAB_LABEL_KEYS[tab.id])}</span>
+									{tab.count !== undefined && <span className="gui-plugin-tab-count">{tab.count}</span>}
+								</button>
+							);
+						})}
+					</div>
+				)}
+
+				<div
+					ref={scrollRef}
+					className="gui-marketplace-detail-scroll"
+					role={tabs.length > 1 ? "tabpanel" : undefined}
+					id={`gui-mp-panel-${activeTab}`}
+					aria-labelledby={tabs.length > 1 ? `gui-mp-tab-${activeTab}` : undefined}
+				>
+					{activeTab === "overview" && (
+						<>
+							{loading && (
+								<p className="gui-marketplace-detail-loading" role="status">
+									{t("marketplace.detailLoading")}
+								</p>
+							)}
+							{error && (
+								<div className="gui-ext-detail-loaderror" role="alert">
+									{error}
+								</div>
+							)}
+							{description && (
+								<section className="gui-marketplace-detail-section">
+									<h3>{t("peer.pluginDetailIntro")}</h3>
+									<p className="gui-marketplace-detail-prose">{description}</p>
+								</section>
+							)}
+							{showVersionList && (
+								<section className="gui-marketplace-detail-section">
+									<h3>{t("marketplace.versions")}</h3>
+									<MarketplaceVersionChoice
+										versions={versions}
+										installedVersion={entry.installedVersion}
+										selected={targetVersion ?? null}
+										onSelect={version => setPicked({ key: versionsKey, version })}
+										busy={busy}
+									/>
+								</section>
+							)}
+							{entry.capabilities && entry.capabilities.length > 0 && (
+								<section className="gui-marketplace-detail-section">
+									<h3>{t("peer.pluginDetailCapabilities")}</h3>
+									<div className="gui-marketplace-detail-chips">
+										{entry.capabilities.map(capability => (
+											<span key={capability} className="gui-ext-item-tag">
+												{capability}
+											</span>
+										))}
+									</div>
+								</section>
+							)}
+						</>
 					)}
-					{error && (
-						<div className="gui-ext-detail-loaderror" role="alert">
-							{error}
-						</div>
-					)}
-					{description && (
-						<section className="gui-marketplace-detail-section">
-							<h3>{t("peer.pluginDetailIntro")}</h3>
-							<p className="gui-marketplace-detail-prose">{description}</p>
-						</section>
-					)}
-					{showVersionList && (
-						<section className="gui-marketplace-detail-section">
-							<h3>{t("marketplace.versions")}</h3>
-							<MarketplaceVersionChoice
-								versions={versions}
-								installedVersion={entry.installedVersion}
-								selected={targetVersion ?? null}
-								onSelect={version => setPicked({ key: versionsKey, version })}
-								busy={busy}
-							/>
-						</section>
-					)}
-					{entry.capabilities && entry.capabilities.length > 0 && (
-						<section className="gui-marketplace-detail-section">
-							<h3>{t("peer.pluginDetailCapabilities")}</h3>
-							<div className="gui-marketplace-detail-chips">
-								{entry.capabilities.map(capability => (
-									<span key={capability} className="gui-ext-item-tag">
-										{capability}
-									</span>
-								))}
-							</div>
-						</section>
-					)}
-					{entry.skills && entry.skills.length > 0 && (
+					{activeTab === "skills" && entry.skills && entry.skills.length > 0 && (
 						<section className="gui-marketplace-detail-section">
 							<h3>{t("peer.pluginDetailSkills")}</h3>
 							<div className="gui-marketplace-skill-list">

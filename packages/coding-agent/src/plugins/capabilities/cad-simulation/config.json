@@ -1,0 +1,68 @@
+{
+	"fields": [
+		{
+			"key": "pythonPath",
+			"type": "string",
+			"label": "pythonPath",
+			"restart": "session",
+			"default": "",
+			"description": "Optional absolute path to a Python executable with build123d/cadquery/ezdxf. Uses PATH when empty."
+		},
+		{
+			"key": "freecadPath",
+			"type": "string",
+			"label": "freecadPath",
+			"restart": "session",
+			"default": "",
+			"description": "Optional absolute path to freecadcmd. Uses PATH when empty."
+		},
+		{
+			"key": "openscadPath",
+			"type": "string",
+			"label": "openscadPath",
+			"restart": "session",
+			"default": "",
+			"description": "Optional absolute path to openscad. Uses PATH when empty."
+		},
+		{
+			"key": "kicadCliPath",
+			"type": "string",
+			"label": "kicadCliPath",
+			"restart": "session",
+			"default": "",
+			"description": "Optional absolute path to kicad-cli. Uses PATH when empty."
+		},
+		{
+			"key": "ngspicePath",
+			"type": "string",
+			"label": "ngspicePath",
+			"restart": "session",
+			"default": "",
+			"description": "Optional absolute path to ngspice. Uses PATH when empty."
+		},
+		{
+			"key": "calculixPath",
+			"type": "string",
+			"label": "calculixPath",
+			"restart": "session",
+			"default": "",
+			"description": "Optional absolute path to CalculiX (ccx). Uses PATH when empty."
+		},
+		{
+			"key": "gmshPath",
+			"type": "string",
+			"label": "gmshPath",
+			"restart": "session",
+			"default": "",
+			"description": "Optional absolute path to gmsh CLI. Uses PATH when empty."
+		},
+		{
+			"key": "preferCommercial",
+			"type": "boolean",
+			"label": "preferCommercial",
+			"restart": "session",
+			"default": true,
+			"description": "Prefer installed commercial CAD/ECAD/CAE suites in routing guidance when detected."
+		}
+	]
+}

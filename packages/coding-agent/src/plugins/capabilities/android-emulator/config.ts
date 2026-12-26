@@ -9,9 +9,11 @@ import { z } from "@musepi/pi-coding-agent/plugin-config";
 export interface Config {
 	adbPath: string;
 	emulatorPath: string;
+	androidCliPath: string;
 }
 
 export const Config = z.object({
 	adbPath: z.string().default("").describe("Optional absolute path to adb. Uses PATH when empty."),
 	emulatorPath: z.string().default("").describe("Optional absolute path to emulator. Uses PATH when empty."),
+	androidCliPath: z.string().default("").describe("Optional absolute path to android CLI. Uses PATH when empty."),
 });

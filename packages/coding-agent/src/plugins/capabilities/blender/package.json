@@ -1,0 +1,46 @@
+{
+	"name": "musepi-blender",
+	"version": "0.8.6",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"description": "Connect to Blender (live Blender Lab MCP or headless CLI) to inspect .blend scenes, render viewports/thumbnails, and run controlled bpy scripts.",
+	"main": "./lib/index.js",
+	"types": "./lib/types/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./lib/types/index.d.ts",
+			"default": "./lib/index.js"
+		},
+		"./package.json": "./package.json",
+		"./*": "./*.ts"
+	},
+	"files": [
+		"lib",
+		"*.ts",
+		"*.tsx",
+		"*.md",
+		"*.json",
+		"locale",
+		"skills"
+	],
+	"peerDependencies": {
+		"@musepi/musepi-type": "workspace:*",
+		"@musepi/pi-agent-core": "workspace:*",
+		"@musepi/pi-coding-agent": "workspace:*",
+		"@musepi/pi-wire": "workspace:*"
+	},
+	"scripts": {
+		"check": "tsgo -p tsconfig.json --noEmit"
+	},
+	"musepi": {
+		"icon": "◈",
+		"label": "Blender",
+		"description": "Connect to Blender (live Blender Lab MCP or headless CLI) to inspect .blend scenes, render viewports/thumbnails, and run controlled bpy scripts.",
+		"listedByDefault": false,
+		"defaultEnabled": false,
+		"extensions": [
+			"./index.ts"
+		]
+	}
+}

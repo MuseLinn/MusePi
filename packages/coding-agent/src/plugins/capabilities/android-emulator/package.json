@@ -4,7 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
-	"description": "View and operate Android emulators, install APKs, inspect UI trees and read logcat.",
+	"description": "Android CLI, Device Hub and Compose Preview: manage emulators and devices, capture annotated screens, inspect layouts, run apps, read logcat, and render Jetpack Compose @Preview functions.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
 	"exports": {
@@ -35,9 +35,10 @@
 	},
 	"musepi": {
 		"icon": "▣",
-		"label": "Android Emulator",
-		"description": "View and operate Android emulators, install APKs, inspect UI trees and read logcat.",
+		"label": "Android Device Hub",
+		"description": "Android CLI, Device Hub and Compose Preview: manage emulators and devices, capture annotated screens, inspect layouts, run apps, read logcat, and render Jetpack Compose @Preview functions.",
 		"listedByDefault": false,
+		"defaultEnabled": false,
 		"extensions": [
 			"./index.ts"
 		]

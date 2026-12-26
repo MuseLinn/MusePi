@@ -14,10 +14,48 @@
 	align-items: end;
 }
 
-.android-emulator-header h2 {
+.android-emulator-title-row {
 	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.android-emulator-title-row h2 {
 	margin: 0;
+	margin-inline-end: auto;
 	font-size: var(--ui-font-size-lg);
+}
+
+.android-device-kind,
+.android-sdk-pill {
+	padding: 2px 8px;
+	border: var(--glass-border);
+	border-radius: var(--radius-full);
+	background: var(--glass-bg-strong);
+	color: var(--color-text-secondary);
+	font-size: var(--ui-font-size-xs);
+}
+
+.android-sdk-pill.is-ready {
+	color: var(--color-success, var(--color-accent));
+}
+
+.android-sdk-pill.is-missing {
+	color: var(--color-text-muted);
+}
+
+.android-sdk-row {
+	grid-column: 1 / -1;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.android-emulator-avd-actions {
+	display: flex;
+	gap: 6px;
 }
 
 .android-emulator-header label {
@@ -37,6 +75,7 @@
 	color: var(--color-text);
 	font: inherit;
 	font-size: var(--ui-font-size-sm);
+	transition: border-color 140ms ease, background-color 140ms ease;
 }
 
 .android-emulator :is(select, input) {
@@ -64,6 +103,7 @@
 }
 
 .android-emulator-stage {
+	position: relative;
 	display: grid;
 	place-items: center;
 	min-height: 320px;
@@ -71,6 +111,18 @@
 	border: var(--glass-border);
 	border-radius: var(--radius-xl);
 	background: var(--glass-bg-strong);
+}
+
+.android-stage-badge {
+	position: absolute;
+	top: 10px;
+	inset-inline-start: 10px;
+	padding: 2px 8px;
+	border: var(--glass-border);
+	border-radius: var(--radius-full);
+	background: var(--glass-bg-strong);
+	color: var(--color-accent);
+	font-size: var(--ui-font-size-xs);
 }
 
 .android-emulator-screen {
@@ -104,10 +156,11 @@
 .android-emulator-row {
 	display: flex;
 	gap: 8px;
+	flex-wrap: wrap;
 }
 
 .android-emulator-nav button {
-	flex: 1;
+	flex: 1 1 auto;
 }
 
 .android-emulator-controls {
@@ -119,6 +172,7 @@
 .android-emulator-row input {
 	flex: 1;
 	width: 0;
+	min-width: 140px;
 }
 
 .android-emulator-download {
@@ -145,11 +199,7 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.android-emulator-header h2 {
-		grid-column: auto;
-	}
-
-	.android-emulator-row {
+	.android-emulator-avd-actions {
 		flex-wrap: wrap;
 	}
 
@@ -157,4 +207,14 @@
 		flex-basis: 100%;
 		width: auto;
 	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.android-emulator :is(select, input, button) {
+		transition: none;
+	}
+}
+
+:root.gui-motion-off .android-emulator :is(select, input, button) {
+	transition: none;
 }

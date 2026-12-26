@@ -12,6 +12,7 @@ import { getProjectDir, logger } from "@musepi/pi-utils";
 
 import type { Settings } from "../config/settings";
 import { clearCache as clearFsCache, findRepoRoot, cacheStats as fsCacheStats, invalidate as invalidateFs } from "./fs";
+import { resolveEffectiveDisabledExtensions } from "./plugin-identity";
 import * as readiness from "./readiness.ts";
 import type {
 	Capability,
@@ -113,7 +114,13 @@ const capabilityCache = new Map<string, CapabilityCacheEntry>();
 
 function capabilityCacheKey(capabilityId: string, ctx: LoadContext, options: LoadOptions<unknown>): string {
 	const disabled = disabledProviders.size > 0 ? Array.from(disabledProviders).sort().join(",") : "";
-	const ext = Array.isArray(options.disabledExtensions) ? options.disabledExtensions.sort().join(",") : "";
+	const effectiveDisabled = options.includeDisabled
+		? []
+		: resolveEffectiveDisabledExtensions(
+				options.disabledExtensions ?? settings?.get("disabledExtensions"),
+				settings?.get("enabledOptionalExtensions"),
+			);
+	const ext = effectiveDisabled.sort().join(",");
 	// omp 兼容 force 集参与缓存键 —— 否则 setForceEnabled 后命中旧结果。
 	const force = Array.isArray(options.forceEnabledIds) ? options.forceEnabledIds.sort().join(",") : "";
 	const extra = options.cacheKeyExtra ?? "";
@@ -135,7 +142,12 @@ async function loadImpl<T>(
 	const contributingProviders: string[] = [];
 	const disabledExtensionIds = options.includeDisabled
 		? new Set<string>()
-		: new Set<string>(options.disabledExtensions ?? settings?.get("disabledExtensions") ?? []);
+		: new Set<string>(
+				resolveEffectiveDisabledExtensions(
+					options.disabledExtensions ?? settings?.get("disabledExtensions"),
+					settings?.get("enabledOptionalExtensions"),
+				),
+			);
 	// omp 生态智能兼容:显式启用集优先于优先级去重(见 LoadOptions)。
 	const forceEnabledIds = new Set<string>(options.forceEnabledIds ?? []);
 

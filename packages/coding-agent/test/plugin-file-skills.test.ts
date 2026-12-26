@@ -42,6 +42,7 @@ describe("MusePi plugin file skills", () => {
 			disabledExtensions: ["musepi-product-skills"],
 		});
 		expect(disabled.skills.some(skill => PRODUCT_SKILL_NAMES.has(skill.name))).toBe(false);
-		expect(disabled.skills.some(skill => skill.name === "android-emulator")).toBe(true);
+		// musepi-android-emulator is default-OFF until opted in via enabledOptionalExtensions.
+		expect(disabled.skills.some(skill => skill.name === "android-emulator")).toBe(false);
 	});
 });

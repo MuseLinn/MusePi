@@ -16,16 +16,23 @@ interface ToolRenderProps {
 }
 
 const ACTION_LABELS: Record<string, string> = {
+	sdk_status: "检查 SDK 状态",
 	devices: "列出设备",
 	start: "启动模拟器",
+	stop: "停止模拟器",
 	screenshot: "截图",
+	annotated_screen: "标注截图",
 	tap: "点按",
 	swipe: "滑动",
 	key: "按键",
 	text: "输入文本",
 	ui_tree: "读取 UI 树",
+	layout: "检查布局树",
 	install: "安装 APK",
 	launch: "启动应用",
+	run: "运行工程",
+	preview_list: "发现 Compose 预览",
+	preview_render: "渲染 Compose 预览",
 	logcat: "读取日志",
 };
 
@@ -49,9 +56,13 @@ function actionSummary(args: Record<string, unknown>): string {
 				? stringValue(args.apkPath)
 				: action === "launch"
 					? stringValue(args.component)
-					: action === "key"
-						? [stringValue(args.key), stringValue(args.device)].filter(Boolean).join(" · ")
-						: stringValue(args.device);
+					: action === "preview_list" || action === "preview_render"
+						? stringValue(args.reference)
+						: action === "run"
+							? stringValue(args.activity) ?? stringValue(args.device)
+							: action === "key"
+								? [stringValue(args.key), stringValue(args.device)].filter(Boolean).join(" · ")
+								: stringValue(args.device);
 	const coordinates =
 		action === "tap" && typeof args.x === "number" && typeof args.y === "number" ? ` (${args.x}, ${args.y})` : "";
 	return `${label}${target ? ` · ${target}` : ""}${coordinates}`;

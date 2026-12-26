@@ -15,6 +15,14 @@
 			"restart": "session",
 			"default": "",
 			"description": "Optional absolute path to emulator. Uses PATH when empty."
+		},
+		{
+			"key": "androidCliPath",
+			"type": "string",
+			"label": "androidCliPath",
+			"restart": "session",
+			"default": "",
+			"description": "Optional absolute path to android CLI. Uses PATH when empty."
 		}
 	]
 }

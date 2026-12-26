@@ -1,21 +1,23 @@
 /**
  * 能力缝声明（索引：docs/capability-seams.md「Android 模拟器插件」）：
- * - 名称+ns：`android-emulator` Cordis 插件、扩展隔离的 RPC 方法、
- *   `android_emulator` Agent 工具、`panel.tab.android-emulator` 插槽。
- * - 输入：ADB/Emulator 可执行文件配置、设备与 AVD 标识、设备像素手势、
- *   工作区内 APK、Activity、UI tree/logcat 查询。
- * - 输出：设备/AVD 清单、PNG 帧与模型可见截图、输入执行结果、UI tree、logcat、
- *   右侧面板交互。
+ * - 名称+ns：`musepi-android-emulator` Cordis 插件（默认关闭的可选内置插件）、
+ *   扩展隔离的 RPC 方法、`android_emulator` Agent 工具、
+ *   `panel.tab.android-emulator`（Android Device Hub）与
+ *   `panel.tab.android-compose-preview`（Compose Preview）两个按需插槽。
+ * - 输入：Android CLI/ADB/Emulator 可执行文件配置、设备与 AVD 标识、设备像素手势、
+ *   工作区内 APK/工程路径、Activity、UI tree/layout/logcat 与 Compose `@Preview` 目标。
+ * - 输出：SDK 可用性探测、设备/AVD 清单、PNG 帧与标注截图、输入执行结果、
+ *   UI tree/JSON layout、logcat、Compose 预览图与组件边界树、右侧面板交互。
  * - 生命周期：挂载时创建共享服务；面板订阅仅跟踪消费者；卸载取消引用并等待
  *   在途截图，只终止本插件启动的模拟器。
- * - 启停：普通插件启用/禁用与 Cordis fiber 一致；无全局常驻采集。
- * - 冲突：独占 `android-emulator.*` RPC 与同名工具；共享 ADB 服务，设备操作按
- *   各自命令执行，截图采集串行且仅缓存最新帧。
+ * - 启停：默认关闭（`defaultEnabled: false`），用户显式启用后挂载；无全局常驻采集。
+ * - 冲突：独占 `android-emulator.*` RPC 与同名工具；共享 ADB/Android CLI 服务，
+ *   设备操作按各自命令执行，截图采集串行且仅缓存最新帧。
  * - 检视入口：`src/plugins/capabilities/android-emulator/`、`docs/extensions-dev.md`。
  */
 import { type as arktype } from "@musepi/musepi-type";
 import type { ExtensionRpcHandler, PluginAPI } from "@musepi/pi-coding-agent/extensibility/extensions/types";
-import { AndroidDeviceService } from "./android-service";
+import { AndroidDeviceService, type AndroidLayoutOptions } from "./android-service";
 import type { Config } from "./config";
 import { createAndroidEmulatorTool } from "./tools";
 
@@ -48,6 +50,7 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 		new AndroidDeviceService({
 			adbPath: config?.adbPath || undefined,
 			emulatorPath: config?.emulatorPath || undefined,
+			androidCliPath: config?.androidCliPath || undefined,
 		}),
 	);
 	const service = () => ready;
@@ -59,17 +62,28 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 		ctx.rpc.register(method, rpc);
 	};
 
+	register("sdkStatus", android => android.sdkStatus());
 	register("devices", async android => {
 		const [devices, avds] = await Promise.all([android.devices(), android.avds().catch(() => [])]);
 		return { devices, avds };
 	});
 	register("start", async (android, value) => android.start(params<{ avd: string }>(value).avd));
+	register("stop", async (android, value) => android.stop(params<DeviceParams>(value).device));
 	register("subscribe", android => ({ subscribers: android.subscribe() }));
 	register("unsubscribe", android => ({ subscribers: android.unsubscribe() }));
 	register("frame", async (android, value) => frameResult(await android.frame(params<DeviceParams>(value).device)));
 	register("screenshot", async (android, value) =>
 		frameResult(await android.frame(params<DeviceParams>(value).device, true)),
 	);
+	register("annotatedScreen", async (android, value) => {
+		const screen = await android.annotatedScreen(params<DeviceParams>(value).device);
+		return {
+			...frameResult(screen),
+			annotated: screen.annotated,
+			source: screen.source,
+			...(screen.fallback ? { fallback: true } : {}),
+		};
+	});
 	register("tap", async (android, value) => {
 		const input = params<DeviceParams & { x: number; y: number }>(value);
 		await android.tap(input.device, input.x, input.y);
@@ -99,13 +113,65 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 		await android.launch(input.device, input.component);
 		return { device: input.device };
 	});
+	register("run", async (android, value, cwd) => {
+		const input =
+			value && typeof value === "object"
+				? (value as { device?: string; activity?: string; apks?: string[]; debug?: boolean })
+				: {};
+		return android.runProject(cwd, input);
+	});
 	register("uiTree", async (android, value) => ({
 		device: params<DeviceParams>(value).device,
 		xml: await android.uiTree(params<DeviceParams>(value).device),
 	}));
+	register("layout", async (android, value) => {
+		const input = params<DeviceParams & AndroidLayoutOptions>(value);
+		return android.layout(input.device, {
+			flat: input.flat,
+			full: input.full,
+			noIdle: input.noIdle,
+			pretty: input.pretty,
+		});
+	});
 	register("logcat", async (android, value) => {
 		const input = params<DeviceParams & { lines?: number; packageName?: string }>(value);
 		return { device: input.device, logs: await android.logcat(input.device, input) };
+	});
+	register("previewList", async (android, value, cwd) => {
+		const input =
+			value && typeof value === "object" ? (value as { reference?: string; all?: boolean }) : {};
+		return android.previewList(cwd, input);
+	});
+	register("previewRender", async (android, value, cwd) => {
+		const input = params<{
+			reference: string;
+			fqns?: string[];
+			fqn?: string;
+			buildArgs?: string[];
+			componentTree?: boolean;
+			daemon?: boolean;
+		}>(value);
+		const fqns = input.fqns?.length ? input.fqns : input.fqn ? [input.fqn] : [];
+		const result = await android.previewRender(cwd, {
+			reference: input.reference,
+			fqns,
+			buildArgs: input.buildArgs,
+			componentTree: input.componentTree,
+			daemon: input.daemon,
+		});
+		return {
+			cwd: result.cwd,
+			reference: result.reference,
+			fqns: result.fqns,
+			output: result.output,
+			images: result.images.map(image => ({
+				fqn: image.fqn,
+				name: image.name,
+				data: Buffer.from(image.png).toString("base64"),
+				mimeType: "image/png",
+				...(image.bounds ? { bounds: image.bounds } : {}),
+			})),
+		};
 	});
 
 	ctx.tools.register(createAndroidEmulatorTool(arktype, service()));
@@ -116,8 +182,15 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 	ctx.slots.register({
 		slot: "panel.tab.android-emulator",
 		moduleUrl: "./ui/emulator-panel.tsx",
-		label: "Android 模拟器",
+		label: "Android 设备中心",
 		order: 30,
+		availability: "on-demand",
+	});
+	ctx.slots.register({
+		slot: "panel.tab.android-compose-preview",
+		moduleUrl: "./ui/compose-preview-panel.tsx",
+		label: "Compose 预览",
+		order: 31,
 		availability: "on-demand",
 	});
 	ctx.effect(() => () => {

@@ -4053,6 +4053,76 @@
 	min-height: 0;
 	overflow-x: clip;
 }
+.gui-plugin-tabs {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 16px;
+	border-bottom: 1px solid var(--border);
+	overflow: auto clip;
+	flex-shrink: 0;
+	scrollbar-width: none;
+}
+.gui-plugin-tabs::-webkit-scrollbar {
+	display: none;
+}
+.gui-plugin-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 10px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: 12px;
+	font-weight: 500;
+	white-space: nowrap;
+	flex-shrink: 0;
+	cursor: pointer;
+	transition: color 140ms, background-color 140ms, border-color 140ms;
+}
+.gui-plugin-tab:hover {
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+}
+.gui-plugin-tab:focus-visible {
+	outline: none;
+	border-color: var(--color-accent);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 26%, transparent);
+}
+.gui-plugin-tab--active {
+	color: var(--color-text);
+	border-color: var(--border);
+	background: color-mix(in oklab, var(--color-text) 10%, var(--color-surface-raised));
+}
+.gui-plugin-tab-count {
+	padding: 0 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	color: var(--color-text-faint);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+}
+.gui-plugin-tab--active .gui-plugin-tab-count { color: var(--color-text-muted); }
+.gui-plugin-named-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.gui-plugin-named-chip {
+	display: inline-flex;
+	align-items: center;
+	max-width: 100%;
+	padding: 3px 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	color: var(--color-text);
+	font-family: var(--font-mono, ui-monospace, monospace);
+	font-size: 11px;
+	word-break: break-all;
+}
+.gui-plugin-named-chip--warn {
+	border-color: color-mix(in oklab, var(--color-warning, #d99428) 45%, transparent);
+	color: var(--color-warning, #d99428);
+}
 /* Manifest banner (musepi.banner): full-width 640x300 crop at the dialog top. */
 .gui-plugin-banner {
 	width: 100%;

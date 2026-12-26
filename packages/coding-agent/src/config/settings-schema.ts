@@ -879,6 +879,7 @@ export const SETTINGS_SCHEMA = {
 	},
 
 	disabledExtensions: { type: "array", default: EMPTY_STRING_ARRAY },
+	enabledOptionalExtensions: { type: "array", default: EMPTY_STRING_ARRAY },
 
 	/** 插件安装源的三态选择（registry 回退链的上游）。
 	 *  - `auto`：先问官方源，遇到「换源可能有救」的失败再试公开镜像。不测
@@ -7575,6 +7576,7 @@ export interface SkillsSettings {
 	ignoredSkills?: string[];
 	includeSkills?: string[];
 	disabledExtensions?: string[];
+	enabledOptionalExtensions?: string[];
 }
 
 export interface CommitSettings {

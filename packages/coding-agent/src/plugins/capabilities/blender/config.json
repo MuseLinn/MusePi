@@ -1,0 +1,32 @@
+{
+	"fields": [
+		{
+			"key": "blenderPath",
+			"type": "string",
+			"label": "blenderPath",
+			"restart": "session",
+			"default": "",
+			"description": "Optional absolute path to the Blender executable. Uses PATH when empty."
+		},
+		{
+			"key": "mcpEndpoint",
+			"type": "string",
+			"label": "mcpEndpoint",
+			"restart": "session",
+			"default": "",
+			"description": "Optional HTTP/HTTPS endpoint for the official Blender Lab MCP add-on."
+		},
+		{
+			"key": "defaultRenderEngine",
+			"type": "select",
+			"label": "defaultRenderEngine",
+			"restart": "session",
+			"default": "BLENDER_EEVEE_NEXT",
+			"options": [
+				"BLENDER_EEVEE_NEXT",
+				"CYCLES"
+			],
+			"description": "Default render engine for preview renders."
+		}
+	]
+}
