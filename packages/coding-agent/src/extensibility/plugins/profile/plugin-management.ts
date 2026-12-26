@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { getActiveProfile, getPluginsDir } from "@musepi/pi-utils";
+import { pathToFileURL } from "node:url";
+import { getActiveProfile, getPluginsDir, pathIsWithin } from "@musepi/pi-utils";
 import { type PluginStaticInventory, parsePluginExperimental } from "@musepi/pi-wire";
 import { describePluginCapability } from "../management/capability-report";
 import { readInstalledPluginsRegistry } from "../marketplace/registry";
@@ -38,6 +39,44 @@ async function readCachedDeclared(plugin: {
 		return report.declared;
 	} catch {
 		return undefined;
+	}
+}
+
+const IMAGE_ICON_EXT_RE = /\.(?:svg|png|jpe?g|webp|gif|ico)$/i;
+
+/**
+ * Resolve a plugin manifest `icon` field for renderer display:
+ * - remote/file/data URIs pass through verbatim;
+ * - relative file paths contained inside `pluginPath` convert to `file://` URLs;
+ * - missing or escaping path-like values return `null` so the UI uses the
+ *   deterministic name fallback instead of rendering path text;
+ * - emoji and short text glyphs pass through unchanged.
+ */
+export function resolvePluginIcon(pluginPath: string, icon: unknown): string | null {
+	if (typeof icon !== "string") return null;
+	const trimmed = icon.trim();
+	if (!trimmed) return null;
+	if (
+		trimmed.startsWith("http://") ||
+		trimmed.startsWith("https://") ||
+		trimmed.startsWith("file://") ||
+		trimmed.startsWith("data:image/")
+	) {
+		return trimmed;
+	}
+	const looksLikePath =
+		trimmed.includes("/") || trimmed.includes("\\") || trimmed.startsWith(".") || IMAGE_ICON_EXT_RE.test(trimmed);
+	if (!looksLikePath) return trimmed;
+	if (!pluginPath) return null;
+	try {
+		const root = path.resolve(pluginPath);
+		const resolved = path.resolve(root, trimmed);
+		if (!pathIsWithin(root, resolved)) return null;
+		const stat = fs.statSync(resolved);
+		if (!stat.isFile()) return null;
+		return pathToFileURL(resolved).href;
+	} catch {
+		return null;
 	}
 }
 
@@ -240,7 +279,7 @@ export async function listPluginManagementPackages(
 			enabled: plugin.enabled,
 			description: plugin.manifest.description ?? null,
 			...(parsePluginExperimental(plugin.manifest.experimental) ? { experimental: true } : {}),
-			icon: plugin.manifest.icon ?? null,
+			icon: resolvePluginIcon(plugin.path, plugin.manifest.icon),
 			tools: plugin.manifest.tools ? 1 : 0,
 			commands: Array.isArray(plugin.manifest.commands)
 				? plugin.manifest.commands.length

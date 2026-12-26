@@ -7,7 +7,12 @@ import {
 	useBtwSessionState,
 } from "@musepi/client-core/src/lib/btw-store";
 import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
-import { ContextPanel } from "@musepi/client-ui-panel/src/client/ContextPanel";
+import { selectLaunchablePanelTabs } from "@musepi/client-core/src/lib/slot-core";
+import {
+	type AuxPaneMcpApp,
+	ContextPanel,
+	selectAuxPaneMcpApps,
+} from "@musepi/client-ui-panel/src/client/ContextPanel";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import {
 	Bot,
@@ -425,6 +430,52 @@ export function RightPanelEmptyHome({
 		setCustomizeOpen,
 		{ align: "right", className: "gui-rp-customize-menu" },
 	);
+	const [pluginsMenuOpen, setPluginsMenuOpen] = useState(false);
+	const { anchorRef: pluginsMenuRef, renderMenu: renderPluginsMenu } = useFloatingMenu(
+		pluginsMenuOpen,
+		setPluginsMenuOpen,
+		{ align: "left", className: "gui-rp-customize-menu gui-rp-plugins-menu" },
+	);
+	const pluginExtTabs = useMemo(
+		() => selectLaunchablePanelTabs(panelShell.extTabs ?? []).filter(item => item.slot !== "panel.tab.side-question"),
+		[panelShell.extTabs],
+	);
+	const [liveMcpApps, setLiveMcpApps] = useState<readonly AuxPaneMcpApp[]>([]);
+	useEffect(() => {
+		if (!open || !rpc) {
+			setLiveMcpApps([]);
+			return;
+		}
+		let cancelled = false;
+		const refresh = (): void => {
+			void rpc
+				.request<{ apps?: Parameters<typeof selectAuxPaneMcpApps>[0] }>("mcp.apps.list", {
+					...(sessionId ? { sessionId } : {}),
+					...(cwd ? { cwd } : {}),
+				})
+				.then(res => {
+					if (cancelled) return;
+					const apps = Array.isArray(res?.apps) ? res.apps : [];
+					setLiveMcpApps(selectAuxPaneMcpApps(apps));
+				})
+				.catch(() => {
+					if (!cancelled) setLiveMcpApps([]);
+				});
+		};
+		refresh();
+		if (typeof window === "undefined") {
+			return () => {
+				cancelled = true;
+			};
+		}
+		window.addEventListener("focus", refresh);
+		window.addEventListener("musepi-mcp-servers-changed", refresh);
+		return () => {
+			cancelled = true;
+			window.removeEventListener("focus", refresh);
+			window.removeEventListener("musepi-mcp-servers-changed", refresh);
+		};
+	}, [open, rpc, sessionId, cwd]);
 
 	const toggleSection = useCallback((key: keyof RightPanelSectionVisibility): void => {
 		setSections(prev => {
@@ -572,12 +623,21 @@ export function RightPanelEmptyHome({
 			{
 				id: "plugins",
 				label: pluginsLabel,
+				hint:
+					pluginExtTabs.length + liveMcpApps.length > 0
+						? String(pluginExtTabs.length + liveMcpApps.length)
+						: undefined,
 				icon: <Plug size={14} />,
-				keywords: `${pluginsLabel} plugins extensions mcp 插件 扩展`,
-				onSelect: () => window.dispatchEvent(new CustomEvent("musepi-open-capability")),
+				keywords: [
+					pluginsLabel,
+					"plugins extensions mcp 插件 扩展",
+					...pluginExtTabs.map(item => `${item.label ?? ""} ${item.slot}`),
+					...liveMcpApps.map(app => `${app.serverName} ${app.label}`),
+				].join(" "),
+				onSelect: () => setPluginsMenuOpen(v => !v),
 			},
 		];
-	}, [sessionId, openSurface]);
+	}, [sessionId, openSurface, pluginExtTabs, liveMcpApps]);
 
 	const trimmed = query.trim();
 	const needle = trimmed.toLowerCase();
@@ -791,12 +851,15 @@ export function RightPanelEmptyHome({
 							{filteredActions.map(item => (
 								<li key={item.id}>
 									<button
+										ref={item.id === "plugins" ? pluginsMenuRef : undefined}
 										type="button"
 										className="gui-rp-row"
 										disabled={item.disabled}
 										data-rp-action={item.id}
 										data-rp-tip={item.label}
 										data-rp-tip-detail={item.hint}
+										aria-haspopup={item.id === "plugins" ? "menu" : undefined}
+										aria-expanded={item.id === "plugins" ? pluginsMenuOpen : undefined}
 										onClick={item.onSelect}
 									>
 										<span className="gui-rp-row-icon" aria-hidden="true">
@@ -808,6 +871,68 @@ export function RightPanelEmptyHome({
 								</li>
 							))}
 						</ul>
+						{renderPluginsMenu(
+							<div role="menu" aria-label={t("settings.rightPanelActionPlugins")}>
+								{pluginExtTabs.length === 0 && liveMcpApps.length === 0 ? (
+									<div className="gui-rp-menu-empty">{t("settings.rightPanelNoPluginPanels")}</div>
+								) : (
+									<>
+										{pluginExtTabs.map(item => {
+											const surfaceId = `ext:${item.slot}`;
+											const label = item.label ?? item.slot;
+											return (
+												<button
+													key={surfaceId}
+													type="button"
+													role="menuitem"
+													className="gui-rp-customize-item"
+													onClick={() => {
+														setPluginsMenuOpen(false);
+														openSurface(surfaceId, label);
+													}}
+												>
+													<Plug size={13} className="gui-rp-row-icon" aria-hidden="true" />
+													<span className="gui-rp-row-label">{label}</span>
+												</button>
+											);
+										})}
+										{liveMcpApps.map(app => {
+											const surfaceId = `mcp-app:${app.appKey}`;
+											return (
+												<button
+													key={surfaceId}
+													type="button"
+													role="menuitem"
+													className="gui-rp-customize-item"
+													onClick={() => {
+														setPluginsMenuOpen(false);
+														openSurface(surfaceId, app.label);
+													}}
+												>
+													<Plug size={13} className="gui-rp-row-icon" aria-hidden="true" />
+													<span className="gui-rp-row-label">{app.label}</span>
+													<span className="gui-rp-row-meta">{app.serverName}</span>
+												</button>
+											);
+										})}
+									</>
+								)}
+								<div className="gui-rp-menu-divider" role="separator" />
+								<button
+									type="button"
+									role="menuitem"
+									className="gui-rp-customize-item"
+									onClick={() => {
+										setPluginsMenuOpen(false);
+										window.dispatchEvent(
+											new CustomEvent("musepi-open-capability", { detail: { tab: "plugins" } }),
+										);
+									}}
+								>
+									<span className="gui-rp-row-label">{t("settings.rightPanelManagePlugins")}</span>
+								</button>
+							</div>,
+						)}
 					</section>
 				) : null}
 

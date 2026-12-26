@@ -80,7 +80,12 @@ function glyphOf(name: string): string {
 
 /** URI icons render as an image; everything else as a text glyph. */
 function isUri(icon: string): boolean {
-	return icon.startsWith("http://") || icon.startsWith("https://") || icon.startsWith("file://");
+	return (
+		icon.startsWith("http://") ||
+		icon.startsWith("https://") ||
+		icon.startsWith("file://") ||
+		icon.startsWith("data:image/")
+	);
 }
 
 export function PluginIcon({

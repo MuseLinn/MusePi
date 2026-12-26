@@ -9026,6 +9026,8 @@ export const settings = {
 	"settings.rightPanelActionBrowser": "浏览器",
 	"settings.rightPanelActionSideQuestion": "分支提问",
 	"settings.rightPanelActionPlugins": "插件",
+	"settings.rightPanelNoPluginPanels": "暂无带右侧面板的插件",
+	"settings.rightPanelManagePlugins": "管理插件…",
 	"settings.rightPanelBrowseAll": "产物库",
 	"settings.rightPanelSlidePrev": "上一页",
 	"settings.rightPanelSlideNext": "下一页",

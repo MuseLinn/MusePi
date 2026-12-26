@@ -7339,6 +7339,22 @@ button.gui-group-detail-member:hover {
 	z-index: var(--z-menu);
 }
 
+.gui-rp-plugins-menu {
+	min-width: 210px;
+}
+
+.gui-rp-menu-divider {
+	height: 1px;
+	margin: 4px 6px;
+	background: var(--border);
+}
+
+.gui-rp-menu-empty {
+	padding: 6px 8px;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-faint);
+}
+
 .gui-rp-customize-title {
 	padding: 3px 8px 5px;
 	font-size: 11px;

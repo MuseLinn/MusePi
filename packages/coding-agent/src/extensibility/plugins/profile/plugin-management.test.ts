@@ -6,6 +6,7 @@ import {
 	listPluginManagementPackages,
 	mergePluginTrackRows,
 	type PluginManagementPackage,
+	resolvePluginIcon,
 	uninstallIdentityOf,
 } from "./plugin-management";
 
@@ -210,5 +211,31 @@ describe("uninstall identity", () => {
 
 	it("falls back to the bare name for a package with no row", () => {
 		expect(uninstallIdentityOf(undefined, "@demo/gone")).toEqual({ name: "@demo/gone" });
+	});
+});
+
+describe("resolvePluginIcon", () => {
+	it("resolves contained relative icon files to file URLs and blocks traversal or missing paths", () => {
+		const pluginDir = path.join(home, "demo-plugin");
+		const iconFile = path.join(pluginDir, "assets", "logo.svg");
+		write(iconFile, "<svg xmlns='http://www.w3.org/2000/svg'></svg>");
+		const outsideFile = path.join(home, "outside.svg");
+		write(outsideFile, "<svg xmlns='http://www.w3.org/2000/svg'></svg>");
+
+		const resolved = resolvePluginIcon(pluginDir, "assets/logo.svg");
+		expect(resolved).toMatch(/^file:\/\/\//);
+		expect(resolved).toContain("assets/logo.svg");
+		expect(resolvePluginIcon(pluginDir, "../outside.svg")).toBeNull();
+		expect(resolvePluginIcon(pluginDir, "assets/missing.svg")).toBeNull();
+	});
+
+	it("preserves URIs and emoji/short glyphs verbatim", () => {
+		const pluginDir = path.join(home, "demo-plugin");
+		expect(resolvePluginIcon(pluginDir, "https://example.com/icon.png")).toBe("https://example.com/icon.png");
+		expect(resolvePluginIcon(pluginDir, "file:///tmp/icon.png")).toBe("file:///tmp/icon.png");
+		expect(resolvePluginIcon(pluginDir, "data:image/svg+xml;utf8,<svg/>")).toBe("data:image/svg+xml;utf8,<svg/>");
+		expect(resolvePluginIcon(pluginDir, "🧩")).toBe("🧩");
+		expect(resolvePluginIcon(pluginDir, "  ")).toBeNull();
+		expect(resolvePluginIcon(pluginDir, undefined)).toBeNull();
 	});
 });

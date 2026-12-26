@@ -259,6 +259,70 @@ describe("RightPanelEmptyHome quick search, URL bar, live sections & customizati
 		expect(views).toContain("browser");
 	});
 
+	test("clicking Plugins quick-action opens launchable plugin panel list and routes Manage plugins to plugins tab", async () => {
+		const { shell, openedTabs } = makePanelShell({
+			extTabs: [
+				{ slot: "panel.tab.re-craft", extensionId: "musepi-re-craft-studio", label: "逆向复现", code: "", availability: "always" },
+				{ slot: "panel.tab.hidden", extensionId: "hidden-plugin", label: "隐藏面板", code: "", availability: "on-demand" },
+				{ slot: "panel.tab.side-question", extensionId: "panel-side-question", label: "分支提问", code: "", availability: "always" },
+			],
+		});
+		const baseRpc = shell.rpc;
+		shell.rpc = {
+			...baseRpc,
+			request: async (method: string, params?: unknown) => {
+				if (method === "mcp.apps.list") {
+					return {
+						apps: [
+							{
+								serverName: "demo-mcp",
+								toolName: "open_view",
+								title: "Demo MCP",
+								ui: { resourceUri: "ui://demo/view.html", entrypoints: [{ type: "aux_pane", title: "Demo View" }] },
+							},
+						],
+					};
+				}
+				return baseRpc.request(method, params);
+			},
+		} as unknown as RpcClient;
+
+		await act(async () => {
+			root.render(<RightPanelEmptyHome panelShell={shell} column={0} />);
+		});
+		await flush();
+
+		const pluginsBtn = host.querySelector<HTMLButtonElement>('[data-rp-action="plugins"]');
+		expect(pluginsBtn === null).toBe(false);
+		expect(pluginsBtn?.textContent).toContain("2");
+
+		const capabilityEvents: Array<{ tab?: string } | null> = [];
+		const onCap = (e: Event): void => {
+			capabilityEvents.push((e as CustomEvent<{ tab?: string }>).detail ?? null);
+		};
+		window.addEventListener("musepi-open-capability", onCap);
+
+		// Clicking Plugins opens the picker menu instead of jumping to Skills.
+		await act(async () => pluginsBtn?.click());
+		await flush();
+		expect(capabilityEvents.length).toBe(0);
+
+		const items = [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+		expect(items.map(i => i.textContent)).toEqual(["逆向复现", "Demo Viewdemo-mcp", "管理插件…"]);
+
+		// Clicking a plugin panel opens ext:panel.tab.re-craft directly.
+		await act(async () => items[0]?.click());
+		expect(openedTabs).toEqual([{ surface: "ext:panel.tab.re-craft", label: "逆向复现" }]);
+
+		// Re-open and click Manage plugins… -> jumps to capability center plugins tab (not skills).
+		await act(async () => pluginsBtn?.click());
+		await flush();
+		const reopenItems = [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+		await act(async () => reopenItems[2]?.click());
+		window.removeEventListener("musepi-open-capability", onCap);
+		expect(capabilityEvents).toEqual([{ tab: "plugins" }]);
+	});
+
 	test("persists customize-sections toggles in localStorage", async () => {
 		const { shell } = makePanelShell();
 		await act(async () => {

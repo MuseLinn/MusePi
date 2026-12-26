@@ -9425,6 +9425,8 @@ export const settings = {
 	"settings.rightPanelActionBrowser": "Browser",
 	"settings.rightPanelActionSideQuestion": "Side question",
 	"settings.rightPanelActionPlugins": "Plugins",
+	"settings.rightPanelNoPluginPanels": "No plugin panels available",
+	"settings.rightPanelManagePlugins": "Manage plugins…",
 	"settings.rightPanelBrowseAll": "Library",
 	"settings.rightPanelSlidePrev": "Previous slide",
 	"settings.rightPanelSlideNext": "Next slide",
