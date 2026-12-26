@@ -1,4 +1,4 @@
-import { Columns2, Maximize2, Rows2 } from "lucide-react";
+import { ArrowLeftRight, Columns2, Maximize2, MessageSquarePlus, Rows2 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { t } from "../../i18n/index.js";
 import type { SplitDropZone } from "../../lib/split-tree";
@@ -97,7 +97,9 @@ export function splitDropPreviewStyle(zone: SplitDropZone): CSSProperties {
 	}
 }
 
-function zoneLabel(zone: SplitDropZone): string {
+export type SplitDropCenterMode = "reference" | "swap" | "replace";
+
+function zoneLabel(zone: SplitDropZone, centerMode: SplitDropCenterMode): string {
 	switch (zone) {
 		case "left":
 			return t("sessions.dropSplitLeft");
@@ -108,11 +110,13 @@ function zoneLabel(zone: SplitDropZone): string {
 		case "bottom":
 			return t("sessions.dropSplitBottom");
 		case "center":
-			return t("sessions.dropReplacePane");
+			if (centerMode === "swap") return t("sessions.swapPanes");
+			if (centerMode === "replace") return t("sessions.dropReplacePane");
+			return t("sessions.dropToReferenceSession");
 	}
 }
 
-function zoneIcon(zone: SplitDropZone): ReactNode {
+function zoneIcon(zone: SplitDropZone, centerMode: SplitDropCenterMode): ReactNode {
 	switch (zone) {
 		case "left":
 		case "right":
@@ -121,7 +125,9 @@ function zoneIcon(zone: SplitDropZone): ReactNode {
 		case "bottom":
 			return <Rows2 className="h-4 w-4 shrink-0" aria-hidden="true" />;
 		case "center":
-			return <Maximize2 className="h-4 w-4 shrink-0" aria-hidden="true" />;
+			if (centerMode === "swap") return <ArrowLeftRight className="h-4 w-4 shrink-0" aria-hidden="true" />;
+			if (centerMode === "replace") return <Maximize2 className="h-4 w-4 shrink-0" aria-hidden="true" />;
+			return <MessageSquarePlus className="h-4 w-4 shrink-0" aria-hidden="true" />;
 	}
 }
 
@@ -130,6 +136,8 @@ export interface SplitDropOverlayProps {
 	readonly active: boolean;
 	/** Active quadrant inside this pane/viewport. */
 	readonly zone: SplitDropZone | null;
+	/** Action semantics when dropping onto the full-pane center zone (default: `"reference"`). */
+	readonly centerMode?: SplitDropCenterMode;
 	/** Optional dragged session title shown in the preview badge. */
 	readonly label?: string;
 	/** Optional dragged session id — suppresses directional self-split when matching `targetSessionId`. */
@@ -145,6 +153,7 @@ export interface SplitDropOverlayProps {
 export function SplitDropOverlay({
 	active,
 	zone,
+	centerMode = "reference",
 	label,
 	draggedSessionId,
 	targetSessionId,
@@ -153,12 +162,17 @@ export function SplitDropOverlay({
 	if (draggedSessionId && targetSessionId && draggedSessionId === targetSessionId) {
 		return null;
 	}
-	const actionText = zoneLabel(zone);
+	const actionText = zoneLabel(zone, centerMode);
 	return (
-		<div className="gui-split-drop-overlay" aria-hidden="true" data-split-drop-zone={zone}>
+		<div
+			className="gui-split-drop-overlay"
+			aria-hidden="true"
+			data-split-drop-zone={zone}
+			data-split-center-mode={zone === "center" ? centerMode : undefined}
+		>
 			<div className="gui-split-drop-preview" data-zone={zone} style={splitDropPreviewStyle(zone)}>
 				<div className="gui-split-drop-badge">
-					{zoneIcon(zone)}
+					{zoneIcon(zone, centerMode)}
 					<span className="gui-split-drop-action">{actionText}</span>
 					{label ? <span className="gui-split-drop-session">{label}</span> : null}
 				</div>

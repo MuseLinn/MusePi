@@ -3918,7 +3918,12 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	background: transparent;
 	color: var(--color-text-muted);
 	font-size: 12.5px;
+	cursor: grab;
 	transition: color 130ms ease-out;
+}
+
+.gui-split-pane-header:active {
+	cursor: grabbing;
 }
 
 .gui-split-pane-header--top-row {
@@ -3964,7 +3969,8 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 .gui-split-pane-identity {
 	display: flex;
 	min-width: 0;
-	flex: 0 1 auto;
+	flex: 1 1 auto;
+	align-self: stretch;
 	align-items: center;
 	gap: 4px;
 	cursor: grab;
@@ -3975,8 +3981,8 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 
 .gui-split-pane-drag-fill {
-	flex: 1 1 12px;
-	min-width: 8px;
+	flex: 0 0 18px;
+	min-width: 12px;
 	align-self: stretch;
 }
 
@@ -4019,6 +4025,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	align-items: center;
 	gap: 2px;
 	opacity: 0;
+	cursor: default;
 	pointer-events: none;
 	transition: opacity 120ms ease-out;
 }
@@ -4192,13 +4199,15 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 
 .gui-split-drop-badge {
 	display: inline-flex;
-	max-width: 82%;
+	min-width: 0;
+	max-width: min(86%, 440px);
 	align-items: center;
 	gap: 8px;
-	padding: 7px 12px;
+	padding: 7px 14px;
+	overflow: hidden;
 	border-radius: var(--radius-full);
 	border: 1px solid color-mix(in oklab, var(--color-accent) 42%, var(--border));
-	background: color-mix(in oklab, var(--color-surface-raised) 90%, transparent);
+	background: color-mix(in oklab, var(--color-surface-raised) 92%, transparent);
 	color: var(--color-text);
 	font-size: 12.5px;
 	font-weight: 500;
@@ -4206,14 +4215,17 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 
 .gui-split-drop-badge svg {
+	flex-shrink: 0;
 	color: var(--color-accent);
 }
 
 .gui-split-drop-action {
 	flex-shrink: 0;
+	white-space: nowrap;
 }
 
 .gui-split-drop-session {
+	flex: 0 1 auto;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -4344,7 +4356,18 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	flex-direction: column;
 	min-width: 0;
 	width: 100%;
+	flex: 0 0 auto;
+	/* Container-query ancestor for responsive pill-to-stacked composer fallback. */
+	container-type: inline-size;
+}
+
+.gui-composer-wrap--hero > .gui-composer-session-drop-host,
+.gui-composer-host > .gui-composer-wrap--hero > .gui-composer-session-drop-host {
 	flex: 1 1 auto;
+}
+
+.gui-side-session > .gui-composer-session-drop-host {
+	padding: 0 10px 10px;
 }
 
 .gui-composer-session-drop-ring {

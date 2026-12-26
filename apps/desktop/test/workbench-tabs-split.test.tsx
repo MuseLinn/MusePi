@@ -26,6 +26,7 @@ import {
 	findSiblingPaneId,
 	MAX_SPLIT_RATIO,
 	MIN_SPLIT_RATIO,
+	movePaneToEdge,
 	moveSessionToPane,
 	resetRatio,
 	setSplitRatio,
@@ -33,9 +34,15 @@ import {
 	swapPanes,
 } from "@musepi/client-core/src/lib/split-tree";
 import { SplitPaneContainer, SplitPaneHeader } from "@musepi/client-ui-conversation/src/client/SplitPaneContainer";
+import {
+	SessionList,
+	type SessionListNode,
+	SplitVisibleSessionsContext,
+} from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { type SessionTabRow, SessionTabsStrip } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { appendSessionReferenceToken } from "../src/components/Composer";
 
 const mounted: Root[] = [];
 const hosts: HTMLElement[] = [];
@@ -443,4 +450,55 @@ describe("SplitPaneContainer & SplitPaneHeader interactions", () => {
 			expect(actions).toContain("close:primary");
 		},
 	);
+});
+
+describe("Split polish regressions", () => {
+	test("movePaneToEdge preserves primary identity and session when dragging primary to a sibling edge", () => {
+		const base = createSinglePane("s-1", "Initial", "primary");
+		const step1 = splitPane(base, "primary", "right", "s-2", "Second");
+		const secondId = step1.newPaneId!;
+		const moved = movePaneToEdge(step1.root, "primary", secondId, "bottom");
+		const leaves = collectLeafPanes(moved);
+		expect(leaves.map(l => l.id)).toEqual([secondId, "primary"]);
+		expect(leaves.map(l => l.sessionId)).toEqual(["s-2", "s-1"]);
+		expect(leaves.find(l => l.id === "primary")?.label).toBe("Initial");
+	});
+
+	testInLocale("zh-CN", "SplitDropOverlay center zone defaults to reference and supports swap/replace", () => {
+		const refHost = mount(<SplitDropOverlay active zone="center" label="目标会话" />);
+		expect(refHost.querySelector("[data-split-center-mode='reference']") === null).toBe(false);
+		expect(refHost.textContent).toContain("松手添加会话引用");
+
+		const swapHost = mount(<SplitDropOverlay active zone="center" centerMode="swap" label="目标会话" />);
+		expect(swapHost.querySelector("[data-split-center-mode='swap']") === null).toBe(false);
+		expect(swapHost.textContent).toContain("交换分栏");
+
+		const replaceHost = mount(<SplitDropOverlay active zone="center" centerMode="replace" label="Bot 会话" />);
+		expect(replaceHost.querySelector("[data-split-center-mode='replace']") === null).toBe(false);
+		expect(replaceHost.textContent).toContain("在此处打开");
+	});
+
+	test("SessionList highlights all visible split sessions while keeping thumb on focused row", () => {
+		const ts = new Date().toISOString();
+		const nodes: SessionListNode[] = ["s1", "s2", "s3"].map(id => ({
+			entry: { type: "session", id, parentId: null, timestamp: ts, updatedAt: ts, label: id },
+			children: [],
+		}));
+		const host = mount(
+			<SplitVisibleSessionsContext.Provider value={new Set(["s1", "s2"])}>
+				<SessionList nodes={nodes} selectedId="s1" onSelect={() => {}} />
+			</SplitVisibleSessionsContext.Provider>,
+		);
+		expect(host.querySelectorAll(".gui-session-row-active")).toHaveLength(1);
+		expect(host.querySelectorAll("[data-thumb-active]")).toHaveLength(1);
+		expect(host.querySelectorAll(".gui-session-row-split-visible")).toHaveLength(1);
+		expect(host.querySelector("[data-session-id='s2'] .gui-session-row-split-visible") === null).toBe(false);
+		expect(host.querySelector("[data-session-id='s3'] .gui-session-row-split-visible") === null).toBe(true);
+	});
+
+	test("appendSessionReferenceToken emits exactly one @ prefix and deduplicates", () => {
+		const once = appendSessionReferenceToken("", "abc-123");
+		expect(once).toBe("@history://abc-123 ");
+		expect(appendSessionReferenceToken(once, "abc-123")).toBe(once);
+	});
 });

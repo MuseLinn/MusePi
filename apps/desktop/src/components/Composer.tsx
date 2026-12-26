@@ -48,6 +48,8 @@ import { WorkbenchEngineSwitcher } from "./composer/WorkbenchEngineSwitcher";
 type HeroComposerProps = ComponentProps<typeof HeroComposer>;
 type SlotHostProps = ComponentProps<NonNullable<SessionComposerProps["slotHost"]>>;
 
+export const COMPOSER_INSERT_SESSION_REF_EVENT = "musepi:insert-session-ref";
+
 export type ComposerProps = (({ mode?: "session" } & SessionComposerProps) | ({ mode: "hero" } & HeroComposerProps)) & {
 	/** Optional callback notified when a dragged workbench session is dropped onto the composer. */
 	onSessionReferenceDrop?: (payload: SidebarSessionDragPayload) => void;
@@ -81,6 +83,7 @@ export function Composer(props: ComposerProps): ReactNode {
 	const [carryChips, setCarryChips] = useState(false);
 	const [localPendingEdit, setLocalPendingEdit] = useState<{ text: string; replace?: boolean } | null>(null);
 	const [sessionDropTarget, setSessionDropTarget] = useState<{ title: string } | null>(null);
+	const dropHostRef = useRef<HTMLDivElement | null>(null);
 	const dropDepthRef = useRef(0);
 	const workbench = useContext(SessionTabsWorkbenchContext);
 	const hero = props.mode === "hero";
@@ -247,20 +250,16 @@ export function Composer(props: ComposerProps): ReactNode {
 		setSessionDropTarget(null);
 	}, []);
 
-	const handleSessionDrop = useCallback(
-		(e: ReactDragEvent<HTMLDivElement>): void => {
-			const payload = resolveReferenceDrag(e);
-			dropDepthRef.current = 0;
-			setSessionDropTarget(null);
-			if (!payload) return;
-			e.preventDefault();
-			e.stopPropagation();
-			setActiveSidebarSessionDrag(null);
+	const insertSessionReference = useCallback(
+		(payload: SidebarSessionDragPayload): void => {
+			if (!payload.sessionId) return;
 			const nextDraft = appendSessionReferenceToken(draftRef.current, payload.sessionId);
 			if (nextDraft !== draftRef.current) {
-				const token = `@history://${payload.sessionId}`;
+				// `addTextToChat` invokes `insertMention`, which prepends `@` itself;
+				// passing `@history://...` produced `@@history://...` with a stray `@`.
+				const mentionBody = `history://${payload.sessionId}`;
 				noteAddToChatFocus(intake.setAttachments);
-				const insertedLive = addTextToChat(token);
+				const insertedLive = addTextToChat(mentionBody);
 				if (!insertedLive) {
 					setDraft(nextDraft);
 					if (hero) {
@@ -273,7 +272,35 @@ export function Composer(props: ComposerProps): ReactNode {
 			}
 			props.onSessionReferenceDrop?.(payload);
 		},
-		[resolveReferenceDrag, intake.setAttachments, hero, props.onSessionReferenceDrop],
+		[intake.setAttachments, hero, props.onSessionReferenceDrop],
+	);
+
+	// Accept center-of-pane drops forwarded by the workbench viewport onto this pane's composer.
+	useEffect(() => {
+		if (!isWorkbenchSurface) return;
+		const host = dropHostRef.current;
+		if (!host) return;
+		const onForwardedRef = (event: Event): void => {
+			const payload = (event as CustomEvent<SidebarSessionDragPayload>).detail;
+			if (!payload || payload.isBot || !payload.sessionId) return;
+			insertSessionReference(payload);
+		};
+		host.addEventListener(COMPOSER_INSERT_SESSION_REF_EVENT, onForwardedRef);
+		return () => host.removeEventListener(COMPOSER_INSERT_SESSION_REF_EVENT, onForwardedRef);
+	}, [isWorkbenchSurface, insertSessionReference]);
+
+	const handleSessionDrop = useCallback(
+		(e: ReactDragEvent<HTMLDivElement>): void => {
+			const payload = resolveReferenceDrag(e);
+			dropDepthRef.current = 0;
+			setSessionDropTarget(null);
+			if (!payload) return;
+			e.preventDefault();
+			e.stopPropagation();
+			setActiveSidebarSessionDrag(null);
+			insertSessionReference(payload);
+		},
+		[resolveReferenceDrag, insertSessionReference],
 	);
 
 	const { onSessionReferenceDrop: _dropCb, ...innerProps } = props;
@@ -287,6 +314,7 @@ export function Composer(props: ComposerProps): ReactNode {
 	return (
 		<ComposerSurfaceContext.Provider value={surface}>
 			<div
+				ref={dropHostRef}
 				className="gui-composer-session-drop-host"
 				data-composer-session-drop={isWorkbenchSurface ? "true" : undefined}
 				data-session-drop-active={sessionDropTarget ? "true" : undefined}

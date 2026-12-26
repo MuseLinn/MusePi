@@ -5,9 +5,22 @@ import type { SessionListNode } from "@musepi/client-core/src/lib/session-list-t
 import { setActiveSidebarSessionDrag, writeSidebarSessionDragData } from "@musepi/client-core/src/lib/session-tabs";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { CSSProperties, ReactNode } from "react";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+	createContext,
+	memo,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { clearSessionHover, isUserFork, reportSessionHover, type SessionHoverPayload } from "./SessionHoverCard";
 import { flattenTree, sessionAncestorIds, sessionSortKey, sortSessionTree } from "./session-list-shared";
+
+/** All session ids currently visible in split view panes (null in single-pane mode). */
+export const SplitVisibleSessionsContext = createContext<ReadonlySet<string> | null>(null);
 
 export type { SessionListEntry, SessionListNode } from "@musepi/client-core/src/lib/session-list-types";
 
@@ -398,6 +411,7 @@ const SessionRow = memo(function SessionRow({
 	updatedAt,
 	timeLabel,
 	selected,
+	splitVisible = false,
 	unread,
 	failed,
 	paused,
@@ -438,6 +452,7 @@ const SessionRow = memo(function SessionRow({
 	 *  the shared clock so an idle row keeps aging without a tree refresh. */
 	timeLabel: string;
 	selected: boolean;
+	splitVisible?: boolean;
 	unread: boolean;
 	/** Unread AND the latest completed turn failed (host read state) — the
 	 *  row shows the failure marker instead of the plain unread dot. */
@@ -680,9 +695,12 @@ const SessionRow = memo(function SessionRow({
 		<li ref={itemRef} data-session-id={id} data-advisor={advisor || undefined}>
 			<div
 				className={`gui-session-row${selected ? " gui-session-row-active" : ""}${
+					splitVisible && !selected ? " gui-session-row-split-visible" : ""
+				}${
 					unread && !failed ? " gui-session-row--unread" : ""
 				}${subtitle ? " gui-session-row--with-subtitle" : ""}${indent > 0 ? " gui-session-row--child" : ""}`}
 				data-thumb-active={selected ? "" : undefined}
+				data-split-visible={splitVisible ? "true" : undefined}
 				onClick={event => {
 					if ((event.target as HTMLElement).closest("button")) return;
 					tapFeedback();
@@ -717,12 +735,23 @@ const SessionRow = memo(function SessionRow({
 				draggable
 				onDragStart={e => {
 					clearSessionHover();
+					const dragTitle = label?.trim() || id;
 					writeSidebarSessionDragData(e.dataTransfer, {
 						sessionId: id,
-						title: label?.trim() || id,
+						title: dragTitle,
 						isBot: false,
 					});
 					e.dataTransfer.effectAllowed = "copyMove";
+					// Use a compact off-cursor pill so Chromium's full-row snapshot does
+					// not sit directly over the centered SplitDropOverlay badge.
+					if (typeof e.dataTransfer.setDragImage === "function" && typeof document !== "undefined") {
+						const ghost = document.createElement("div");
+						ghost.className = "gui-session-drag-ghost";
+						ghost.textContent = dragTitle.length > 28 ? `${dragTitle.slice(0, 27)}…` : dragTitle;
+						document.body.appendChild(ghost);
+						e.dataTransfer.setDragImage(ghost, -16, -12);
+						requestAnimationFrame(() => ghost.remove());
+					}
 				}}
 				onDragEnd={() => {
 					setActiveSidebarSessionDrag(null);
@@ -959,6 +988,7 @@ function SessionListComponent({
 		}
 		animateFlip(root, "[data-session-id]", "data-session-id", adjusted);
 	}, [flatIdsKey]);
+	const splitVisibleIds = useContext(SplitVisibleSessionsContext);
 	if (flat.length === 0) return null;
 	const byId = new Map(flat.map(f => [f.node.entry.id, f.node]));
 	return (
@@ -970,6 +1000,7 @@ function SessionListComponent({
 				const forked = isUserFork(node.entry);
 				const timeLabel = rowTime(node.entry.updatedAt ?? node.entry.timestamp, now);
 				const needsYou = needsYouIds?.has(node.entry.id) ?? false;
+				const isSplitVisible = splitVisibleIds?.has(node.entry.id) ?? false;
 				return (
 					<SessionRow
 						key={node.entry.id}
@@ -984,6 +1015,7 @@ function SessionListComponent({
 						updatedAt={node.entry.updatedAt}
 						timeLabel={timeLabel}
 						selected={node.entry.id === selectedId}
+						splitVisible={isSplitVisible}
 						unread={unread?.has(node.entry.id) ?? false}
 						failed={failed?.has(node.entry.id) ?? false}
 						paused={pausedIds?.has(node.entry.id) ?? false}

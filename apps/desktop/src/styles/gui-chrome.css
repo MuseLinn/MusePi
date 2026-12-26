@@ -1256,7 +1256,9 @@
 }
 
 .gui-session-row-active,
-.gui-session-row-active:hover {
+.gui-session-row-active:hover,
+.gui-session-row-split-visible,
+.gui-session-row-split-visible:hover {
 	background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface));
 	border-color: color-mix(in oklab, var(--color-accent) 20%, var(--color-border));
 	box-shadow:
@@ -1275,17 +1277,48 @@
 	box-shadow: none;
 }
 
-.gui-session-row-active::before {
+/* Split-visible sibling rows keep their own surface highlight while the single
+ * gliding thumb remains anchored to the focused session row. */
+.gui-sessions-list .gui-session-row-split-visible,
+.gui-sessions-list .gui-session-row-split-visible:hover {
+	background: color-mix(in oklab, var(--color-accent) 8%, var(--color-surface));
+	border-color: color-mix(in oklab, var(--color-accent) 18%, var(--color-border));
+	box-shadow: inset 0 1px 0 var(--glass-edge-hi, rgb(255 255 255 / 10%));
+}
+
+.gui-session-row-active::before,
+.gui-session-row-split-visible::before {
 	transform: translateY(-50%) scaleY(1);
 }
 
-.gui-session-row-active .gui-session-title {
+.gui-session-row-active .gui-session-title,
+.gui-session-row-split-visible .gui-session-title {
 	color: var(--color-text);
 	font-weight: 600;
 }
 
-.gui-session-row-active .gui-session-subtitle {
+.gui-session-row-active .gui-session-subtitle,
+.gui-session-row-split-visible .gui-session-subtitle {
 	color: var(--color-text-muted);
+}
+
+.gui-session-drag-ghost {
+	position: fixed;
+	top: -1000px;
+	left: -1000px;
+	max-width: 240px;
+	padding: 5px 10px;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 40%, var(--border));
+	background: color-mix(in oklab, var(--color-surface-raised) 94%, transparent);
+	color: var(--color-text);
+	font-size: 12px;
+	font-weight: 500;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	pointer-events: none;
+	box-shadow: 0 6px 16px color-mix(in oklab, var(--color-shadow) 24%, transparent);
 }
 
 .gui-session-title {

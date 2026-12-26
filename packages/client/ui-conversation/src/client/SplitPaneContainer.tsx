@@ -1,5 +1,5 @@
 import { t } from "@musepi/client-core";
-import { SplitDropOverlay } from "@musepi/client-core/src/components/shell/SplitDropOverlay";
+import { type SplitDropCenterMode, SplitDropOverlay } from "@musepi/client-core/src/components/shell/SplitDropOverlay";
 import {
 	clampSplitRatio,
 	countLeafPanes,
@@ -39,6 +39,7 @@ export interface SplitPaneRenderCtx {
 export interface SplitActiveDropTarget {
 	readonly paneId: string;
 	readonly zone: SplitDropZone;
+	readonly centerMode?: SplitDropCenterMode;
 	readonly label?: string;
 	readonly sessionId?: string | null;
 }
@@ -254,6 +255,7 @@ export function SplitPaneContainer({
 					<SplitDropOverlay
 						active={dropZone !== null}
 						zone={dropZone}
+						centerMode={activeDropTarget?.centerMode}
 						label={activeDropTarget?.label}
 						draggedSessionId={activeDropTarget?.sessionId}
 						targetSessionId={node.sessionId}

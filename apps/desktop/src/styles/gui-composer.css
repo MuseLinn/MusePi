@@ -5249,6 +5249,30 @@ textarea.gui-input,
 	border-radius: var(--radius-composer-pill);
 }
 
+/* Narrow split panes cannot fit toolbar + input + send controls on one row
+ * without collapsing the placeholder to a single character; fall back cleanly
+ * to a two-row stacked frame while keeping pill mode intact on wide panes. */
+@container (max-width: 620px) {
+	.gui-composer-shell.gui-composer-shell--pill {
+		border-radius: var(--radius-2xl);
+	}
+
+	.gui-composer-shell > .gui-composer-frame--pill {
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas:
+			"input input"
+			"left right";
+		row-gap: 4px;
+		padding: 8px 10px 6px;
+		border-radius: var(--radius-xl);
+	}
+
+	.gui-composer-shell > .gui-composer-frame--pill > .gui-ta-stack,
+	.gui-composer-shell > .gui-composer-frame--pill > .musepi-composer-editor {
+		align-self: stretch;
+	}
+}
+
 .gui-composer-pet-anchor {
 	position: relative;
 }

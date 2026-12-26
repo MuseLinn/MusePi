@@ -49,6 +49,7 @@ import {
 	SessionList,
 	type SessionListNode,
 	type SessionStatus,
+	SplitVisibleSessionsContext,
 	setAllSubtreesCollapsed,
 	useHasCollapsedSubtrees,
 } from "@musepi/client-ui-sidebar/src/client/SessionList";
@@ -145,6 +146,7 @@ export function SessionSidebar({
 	nodes,
 	sessionMeta,
 	selectedId,
+	visibleSessionIds,
 	onSelect,
 	onPrefetchSession,
 	onNewSession,
@@ -191,6 +193,8 @@ export function SessionSidebar({
 		}
 	>;
 	selectedId: string | null;
+	/** All session ids currently visible across split view panes (null/undefined in single-pane mode). */
+	visibleSessionIds?: ReadonlySet<string> | null;
 	onSelect(id: string): void;
 	/** Hover/press warm-up for a row (snapshot prefetch): intent arrives
 	 *  before the click lands, so the open joins an in-flight fetch instead
@@ -1144,7 +1148,7 @@ export function SessionSidebar({
 						<button
 							key={session.id}
 							type="button"
-							className={`gui-side-capsule-btn${session.id === selectedId ? " gui-side-capsule-btn--active" : ""}`}
+							className={`gui-side-capsule-btn${session.id === selectedId || visibleSessionIds?.has(session.id) ? " gui-side-capsule-btn--active" : ""}`}
 							title={session.label}
 							aria-label={session.label}
 							data-session-id={session.id}
@@ -1159,690 +1163,525 @@ export function SessionSidebar({
 		);
 	}
 	return (
-		<aside
-			className="gui-pane-side gui-pane-side--immersive flex h-full flex-shrink-0 flex-col overflow-hidden"
-			style={{ width: width ?? 256 }}
-			onPointerOver={e => prefetchFromPointerTarget(e.target, "hover")}
-			onPointerDown={e => prefetchFromPointerTarget(e.target, "press")}
-			onFocus={e => prefetchFromPointerTarget(e.target, "hover")}
-		>
-			<div className="flex h-full min-h-0 w-full flex-col">
-				{/* Traffic-light clearance (macOS overlay title bar, y=14). */}
-				<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
-				<div className="gui-sidebar-header">
-					<span className="gui-sidebar-toggle-seat" aria-hidden="true" />
-					<span className="gui-sidebar-title">{t("general.sessions")}</span>
-					<div className="gui-sidebar-new">
-						<button type="button" className="gui-sidebar-new-main" onClick={() => onNewSession()}>
-							<Icon name="add" className="h-3.5 w-3.5" />
-							{t("general.newSession")}
-						</button>
-						<button
-							type="button"
-							ref={newMenuAnchorRef}
-							className="gui-sidebar-new-more"
-							aria-label={t("general.newSession")}
-							aria-expanded={newMenuOpen}
-							onClick={() => setNewMenuOpen(open => !open)}
-						>
-							<Icon name="arrow-down-s" className="h-3 w-3" />
-						</button>
-					</div>
-					<MenuPopup
-						open={newMenuOpen}
-						className="gui-sidebar-new-menu"
-						anchor={newMenuAnchorRef.current}
-						align="right"
-						onOpenChange={setNewMenuOpen}
-					>
-						<button
-							type="button"
-							className="gui-view-opt"
-							onClick={() => {
-								setNewMenuOpen(false);
-								onNewSession();
-							}}
-						>
-							<Icon name="add-circle" className="h-3.5 w-3.5" />
-							{t("general.newSession")}
-						</button>
-						<button
-							type="button"
-							className="gui-view-opt"
-							onClick={() => {
-								setNewMenuOpen(false);
-								createGroup();
-							}}
-						>
-							<Icon name="folder" className="h-3.5 w-3.5" />
-							{t("settings.newGroup")}
-						</button>
-						<div className="gui-sidebar-new-memory">
-							<MemoryModeOptions
-								value="persistent"
-								modes={["incognito", "temporary"]}
-								onChange={mode => {
-									setNewMenuOpen(false);
-									onNewSession(mode);
-								}}
-							/>
+		<SplitVisibleSessionsContext.Provider value={visibleSessionIds ?? null}>
+			<aside
+				className="gui-pane-side gui-pane-side--immersive flex h-full flex-shrink-0 flex-col overflow-hidden"
+				style={{ width: width ?? 256 }}
+				onPointerOver={e => prefetchFromPointerTarget(e.target, "hover")}
+				onPointerDown={e => prefetchFromPointerTarget(e.target, "press")}
+				onFocus={e => prefetchFromPointerTarget(e.target, "hover")}
+			>
+				<div className="flex h-full min-h-0 w-full flex-col">
+					{/* Traffic-light clearance (macOS overlay title bar, y=14). */}
+					<div className="gui-pane-drag flex h-9 flex-shrink-0 items-center justify-end pr-2" />
+					<div className="gui-sidebar-header">
+						<span className="gui-sidebar-toggle-seat" aria-hidden="true" />
+						<span className="gui-sidebar-title">{t("general.sessions")}</span>
+						<div className="gui-sidebar-new">
+							<button type="button" className="gui-sidebar-new-main" onClick={() => onNewSession()}>
+								<Icon name="add" className="h-3.5 w-3.5" />
+								{t("general.newSession")}
+							</button>
+							<button
+								type="button"
+								ref={newMenuAnchorRef}
+								className="gui-sidebar-new-more"
+								aria-label={t("general.newSession")}
+								aria-expanded={newMenuOpen}
+								onClick={() => setNewMenuOpen(open => !open)}
+							>
+								<Icon name="arrow-down-s" className="h-3 w-3" />
+							</button>
 						</div>
-						<div className="my-1 border-t border-[var(--color-border)] opacity-60" />
-						{onAddProject && (
-							<button
-								type="button"
-								className="gui-view-opt"
-								onClick={() => {
-									setNewMenuOpen(false);
-									onAddProject();
-								}}
-							>
-								<Icon name="folder-add" className="h-3.5 w-3.5" />
-								{t("settings.addProject")}
-							</button>
-						)}
-						<button
-							type="button"
-							className="gui-view-opt"
-							onClick={() => {
-								setNewMenuOpen(false);
-								onOpenConnect();
-							}}
+						<MenuPopup
+							open={newMenuOpen}
+							className="gui-sidebar-new-menu"
+							anchor={newMenuAnchorRef.current}
+							align="right"
+							onOpenChange={setNewMenuOpen}
 						>
-							<Icon name="server" className="h-3.5 w-3.5" />
-							{t("settings.remoteConnection")}
-						</button>
-						{onImportSessions && (
 							<button
 								type="button"
 								className="gui-view-opt"
 								onClick={() => {
 									setNewMenuOpen(false);
-									onImportSessions();
+									onNewSession();
 								}}
 							>
-								<Icon name="download" className="h-3.5 w-3.5" />
-								{t("settings.importSessions")}
+								<Icon name="add-circle" className="h-3.5 w-3.5" />
+								{t("general.newSession")}
 							</button>
-						)}
-					</MenuPopup>
-				</div>
-				{/* Group / project tabs: the shared Segmented control (sliding
-				 * thumb, hover preview, drag, arrows) — the bespoke capsule
-				 * this replaced carried its own measured thumb plus a hidden
-				 * width copy; only the icon-only decision still needs the
-				 * measurement, which the hidden copy below still reports.
-				 * No ⌘K search row here anymore: the header capsule owns
-				 * global search, the cluster's magnifier owns session search.
-				 * mx-5 keeps the switch flush with the header row's content
-				 * above, and ml-auto on the cluster mirrors the shortcut
-				 * symbols' right edge — both scale with pane width. */}
-				<div className="gui-tabstrip relative mx-5 mt-3 flex items-center gap-1">
-					<button
-						ref={viewMenuAnchorRef}
-						type="button"
-						className={`gui-view-trigger${viewMenu ? " gui-view-trigger--open" : ""}`}
-						title={t("settings.viewSort")}
-						aria-label={t("settings.viewSort")}
-						aria-expanded={viewMenu}
-						onClick={() => setViewMenu(v => !v)}
-					>
-						<Icon
-							name={
-								projView === "status"
-									? "pulse"
+							<button
+								type="button"
+								className="gui-view-opt"
+								onClick={() => {
+									setNewMenuOpen(false);
+									createGroup();
+								}}
+							>
+								<Icon name="folder" className="h-3.5 w-3.5" />
+								{t("settings.newGroup")}
+							</button>
+							<div className="gui-sidebar-new-memory">
+								<MemoryModeOptions
+									value="persistent"
+									modes={["incognito", "temporary"]}
+									onChange={mode => {
+										setNewMenuOpen(false);
+										onNewSession(mode);
+									}}
+								/>
+							</div>
+							<div className="my-1 border-t border-[var(--color-border)] opacity-60" />
+							{onAddProject && (
+								<button
+									type="button"
+									className="gui-view-opt"
+									onClick={() => {
+										setNewMenuOpen(false);
+										onAddProject();
+									}}
+								>
+									<Icon name="folder-add" className="h-3.5 w-3.5" />
+									{t("settings.addProject")}
+								</button>
+							)}
+							<button
+								type="button"
+								className="gui-view-opt"
+								onClick={() => {
+									setNewMenuOpen(false);
+									onOpenConnect();
+								}}
+							>
+								<Icon name="server" className="h-3.5 w-3.5" />
+								{t("settings.remoteConnection")}
+							</button>
+							{onImportSessions && (
+								<button
+									type="button"
+									className="gui-view-opt"
+									onClick={() => {
+										setNewMenuOpen(false);
+										onImportSessions();
+									}}
+								>
+									<Icon name="download" className="h-3.5 w-3.5" />
+									{t("settings.importSessions")}
+								</button>
+							)}
+						</MenuPopup>
+					</div>
+					{/* Group / project tabs: the shared Segmented control (sliding
+					 * thumb, hover preview, drag, arrows) — the bespoke capsule
+					 * this replaced carried its own measured thumb plus a hidden
+					 * width copy; only the icon-only decision still needs the
+					 * measurement, which the hidden copy below still reports.
+					 * No ⌘K search row here anymore: the header capsule owns
+					 * global search, the cluster's magnifier owns session search.
+					 * mx-5 keeps the switch flush with the header row's content
+					 * above, and ml-auto on the cluster mirrors the shortcut
+					 * symbols' right edge — both scale with pane width. */}
+					<div className="gui-tabstrip relative mx-5 mt-3 flex items-center gap-1">
+						<button
+							ref={viewMenuAnchorRef}
+							type="button"
+							className={`gui-view-trigger${viewMenu ? " gui-view-trigger--open" : ""}`}
+							title={t("settings.viewSort")}
+							aria-label={t("settings.viewSort")}
+							aria-expanded={viewMenu}
+							onClick={() => setViewMenu(v => !v)}
+						>
+							<Icon
+								name={
+									projView === "status"
+										? "pulse"
+										: projView === "project"
+											? "folder"
+											: projView === "groups"
+												? "stack"
+												: projView === "timeline"
+													? "history"
+													: "list-unordered"
+								}
+								className="h-3.5 w-3.5 shrink-0"
+							/>
+							<span className="truncate">
+								{projView === "status"
+									? t("settings.byStatus")
 									: projView === "project"
-										? "folder"
+										? t("settings.byProject")
 										: projView === "groups"
-											? "stack"
+											? t("settings.groups")
 											: projView === "timeline"
-												? "history"
-												: "list-unordered"
-							}
-							className="h-3.5 w-3.5 shrink-0"
-						/>
-						<span className="truncate">
-							{projView === "status"
-								? t("settings.byStatus")
-								: projView === "project"
-									? t("settings.byProject")
-									: projView === "groups"
-										? t("settings.groups")
-										: projView === "timeline"
-											? t("settings.timeline")
-											: t("settings.noGrouping")}
-						</span>
-						<Icon name="arrow-down-s" className="h-3.5 w-3.5 shrink-0 opacity-60" />
-					</button>
-					{/* Right cluster: compact tools flush to the right edge. */}
-					<div className="ml-auto flex flex-shrink-0 items-center gap-0.5">
-						{projView === "groups" && (
+												? t("settings.timeline")
+												: t("settings.noGrouping")}
+							</span>
+							<Icon name="arrow-down-s" className="h-3.5 w-3.5 shrink-0 opacity-60" />
+						</button>
+						{/* Right cluster: compact tools flush to the right edge. */}
+						<div className="ml-auto flex flex-shrink-0 items-center gap-0.5">
+							{projView === "groups" && (
+								<button
+									type="button"
+									className="gui-tab-action"
+									title={t("settings.newGroup")}
+									aria-label={t("settings.newGroup")}
+									onClick={createGroup}
+								>
+									<Icon name="add-circle" className="h-3.5 w-3.5" />
+								</button>
+							)}
 							<button
 								type="button"
 								className="gui-tab-action"
-								title={t("settings.newGroup")}
-								aria-label={t("settings.newGroup")}
-								onClick={createGroup}
+								data-search-toggle="true"
+								title={`${t("settings.searchSessions")} (${shortcutLabel("⌘⇧F")})`}
+								aria-label={t("settings.searchSessions")}
+								aria-expanded={searchOpen}
+								onClick={() => {
+									if (searchOpen) closeSearch();
+									else setSearchOpen(true);
+								}}
 							>
-								<Icon name="add-circle" className="h-3.5 w-3.5" />
+								<MorphIcon
+									icon={searchOpen ? XIconData : SearchIconData}
+									size={14}
+									spring="snappy"
+									reducedMotion="user"
+									className="h-3.5 w-3.5"
+								/>
 							</button>
-						)}
+							<button
+								type="button"
+								className="gui-tab-action"
+								title={t("general.expandCollapseAll")}
+								aria-label={t("general.expandCollapseAll")}
+								onClick={() => {
+									const collapse =
+										tab === "groups"
+											? groupsAll === null
+												? !hasCollapsedSubtrees()
+												: groupsAll === true
+											: collapsedProjects.length === 0 && !hasCollapsedSubtrees();
+									if (tab === "groups") setGroupsAll(!collapse);
+									else collapseAllProjects(collapse);
+									setAllSubtreesCollapsed(collapse);
+								}}
+							>
+								<MorphIcon
+									icon={anyCollapsed ? ChevronsUpDownIconData : ChevronsDownUpIconData}
+									size={14}
+									spring="snappy"
+									reducedMotion="user"
+									className="h-3.5 w-3.5"
+								/>
+							</button>
+						</div>
+					</div>
+					{/* Unified view/sort menu across all 5 grouping modes. */}
+					<MenuPopup
+						open={viewMenu}
+						className="gui-view-menu"
+						portal
+						anchor={viewMenuAnchorRef.current}
+						align="left"
+						onOpenChange={setViewMenu}
+					>
+						<div className="px-2 py-1 text-[13px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
+							{t("settings.view")}
+						</div>
 						<button
 							type="button"
-							className="gui-tab-action"
-							data-search-toggle="true"
-							title={`${t("settings.searchSessions")} (${shortcutLabel("⌘⇧F")})`}
-							aria-label={t("settings.searchSessions")}
-							aria-expanded={searchOpen}
+							className={`gui-view-opt${projView === "status" ? " gui-view-opt--active" : ""}`}
 							onClick={() => {
-								if (searchOpen) closeSearch();
-								else setSearchOpen(true);
-							}}
-						>
-							<MorphIcon
-								icon={searchOpen ? XIconData : SearchIconData}
-								size={14}
-								spring="snappy"
-								reducedMotion="user"
-								className="h-3.5 w-3.5"
-							/>
-						</button>
-						<button
-							type="button"
-							className="gui-tab-action"
-							title={t("general.expandCollapseAll")}
-							aria-label={t("general.expandCollapseAll")}
-							onClick={() => {
-								const collapse =
-									tab === "groups"
-										? groupsAll === null
-											? !hasCollapsedSubtrees()
-											: groupsAll === true
-										: collapsedProjects.length === 0 && !hasCollapsedSubtrees();
-								if (tab === "groups") setGroupsAll(!collapse);
-								else collapseAllProjects(collapse);
-								setAllSubtreesCollapsed(collapse);
-							}}
-						>
-							<MorphIcon
-								icon={anyCollapsed ? ChevronsUpDownIconData : ChevronsDownUpIconData}
-								size={14}
-								spring="snappy"
-								reducedMotion="user"
-								className="h-3.5 w-3.5"
-							/>
-						</button>
-					</div>
-				</div>
-				{/* Unified view/sort menu across all 5 grouping modes. */}
-				<MenuPopup
-					open={viewMenu}
-					className="gui-view-menu"
-					portal
-					anchor={viewMenuAnchorRef.current}
-					align="left"
-					onOpenChange={setViewMenu}
-				>
-					<div className="px-2 py-1 text-[13px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
-						{t("settings.view")}
-					</div>
-					<button
-						type="button"
-						className={`gui-view-opt${projView === "status" ? " gui-view-opt--active" : ""}`}
-						onClick={() => {
-							updateProjView("status");
-							setViewMenu(false);
-						}}
-					>
-						<Icon name="pulse" className="h-3.5 w-3.5" />
-						<span>{t("settings.byStatus")}</span>
-						{projView === "status" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-					</button>
-					<button
-						type="button"
-						className={`gui-view-opt${projView === "project" ? " gui-view-opt--active" : ""}`}
-						onClick={() => {
-							updateProjView("project");
-							setViewMenu(false);
-						}}
-					>
-						<Icon name="folder" className="h-3.5 w-3.5" />
-						<span>{t("settings.byProject")}</span>
-						{projView === "project" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-					</button>
-					<button
-						type="button"
-						className={`gui-view-opt${projView === "groups" ? " gui-view-opt--active" : ""}`}
-						onClick={() => {
-							updateProjView("groups");
-							setViewMenu(false);
-						}}
-					>
-						<Icon name="stack" className="h-3.5 w-3.5" />
-						<span>{t("settings.groups")}</span>
-						{projView === "groups" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-					</button>
-					<button
-						type="button"
-						className={`gui-view-opt${projView === "timeline" ? " gui-view-opt--active" : ""}`}
-						onClick={() => {
-							updateProjView("timeline");
-							setViewMenu(false);
-						}}
-					>
-						<Icon name="history" className="h-3.5 w-3.5" />
-						<span>{t("settings.timeline")}</span>
-						{projView === "timeline" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-					</button>
-					<button
-						type="button"
-						className={`gui-view-opt${projView === "none" ? " gui-view-opt--active" : ""}`}
-						onClick={() => {
-							updateProjView("none");
-							setViewMenu(false);
-						}}
-					>
-						<Icon name="list-unordered" className="h-3.5 w-3.5" />
-						<span>{t("settings.noGrouping")}</span>
-						{projView === "none" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-					</button>
-					<div className="mt-1 px-2 py-1 text-[13px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
-						{t("settings.sortBy")}
-					</div>
-					<button
-						type="button"
-						className={`gui-view-opt${projSort === "updated" ? " gui-view-opt--active" : ""}`}
-						onClick={() => {
-							setProjSort("updated");
-							setViewMenu(false);
-						}}
-					>
-						<Icon name="chat-1" className="h-3.5 w-3.5" />
-						<span>{t("settings.updatedTime")}</span>
-						{projSort === "updated" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-					</button>
-					<button
-						type="button"
-						className={`gui-view-opt${projSort === "created" ? " gui-view-opt--active" : ""}`}
-						onClick={() => {
-							setProjSort("created");
-							setViewMenu(false);
-						}}
-					>
-						<Icon name="history" className="h-3.5 w-3.5" />
-						<span>{t("settings.createdTime")}</span>
-						{projSort === "created" && <Icon name="check" className="h-3 w-3 ml-auto" />}
-					</button>
-					<div className="my-1 border-t border-[var(--color-border)] opacity-60" />
-					<div className="gui-view-opt--switch">
-						<span className="gui-view-opt--switch-label">
-							<Icon name="folder-3" className="h-3.5 w-3.5" />
-							<span>{t("settings.showSubtitle")}</span>
-						</span>
-						<Switch
-							size="sm"
-							checked={showSubtitle}
-							ariaLabel={t("settings.showSubtitle")}
-							onChange={() => toggleShowSubtitle()}
-						/>
-					</div>
-					<div className="gui-view-opt--switch">
-						<span className="gui-view-opt--switch-label">
-							<Icon name="archive" className="h-3.5 w-3.5" />
-							<span>{t("settings.archivedOnly")}</span>
-						</span>
-						<Switch
-							size="sm"
-							checked={archivedView}
-							ariaLabel={t("settings.archivedOnly")}
-							onChange={next => {
-								setArchivedView(next);
+								updateProjView("status");
 								setViewMenu(false);
 							}}
-						/>
-					</div>
-				</MenuPopup>
-				{/* Sessions list — custom groups in groups tab; project/timeline in
-				 * projects; archived sessions in the archive view. */}
-				<div className="gui-sessions-tab mt-2 flex min-h-0 flex-1 flex-col overflow-hidden">
-					<SessionSearchBar
-						open={searchOpen}
-						query={sessionQuery}
-						matchCount={searchMatchCount}
-						inputRef={searchInputRef}
-						onQueryChange={setSessionQuery}
-						onOpenChange={handleSearchOpenChange}
-					/>
-					{archivedView && (
-						<div className="gui-archived-banner">
-							<span className="gui-archived-banner-label">
-								<Icon name="archive" className="h-3.5 w-3.5 shrink-0" />
+						>
+							<Icon name="pulse" className="h-3.5 w-3.5" />
+							<span>{t("settings.byStatus")}</span>
+							{projView === "status" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+						</button>
+						<button
+							type="button"
+							className={`gui-view-opt${projView === "project" ? " gui-view-opt--active" : ""}`}
+							onClick={() => {
+								updateProjView("project");
+								setViewMenu(false);
+							}}
+						>
+							<Icon name="folder" className="h-3.5 w-3.5" />
+							<span>{t("settings.byProject")}</span>
+							{projView === "project" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+						</button>
+						<button
+							type="button"
+							className={`gui-view-opt${projView === "groups" ? " gui-view-opt--active" : ""}`}
+							onClick={() => {
+								updateProjView("groups");
+								setViewMenu(false);
+							}}
+						>
+							<Icon name="stack" className="h-3.5 w-3.5" />
+							<span>{t("settings.groups")}</span>
+							{projView === "groups" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+						</button>
+						<button
+							type="button"
+							className={`gui-view-opt${projView === "timeline" ? " gui-view-opt--active" : ""}`}
+							onClick={() => {
+								updateProjView("timeline");
+								setViewMenu(false);
+							}}
+						>
+							<Icon name="history" className="h-3.5 w-3.5" />
+							<span>{t("settings.timeline")}</span>
+							{projView === "timeline" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+						</button>
+						<button
+							type="button"
+							className={`gui-view-opt${projView === "none" ? " gui-view-opt--active" : ""}`}
+							onClick={() => {
+								updateProjView("none");
+								setViewMenu(false);
+							}}
+						>
+							<Icon name="list-unordered" className="h-3.5 w-3.5" />
+							<span>{t("settings.noGrouping")}</span>
+							{projView === "none" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+						</button>
+						<div className="mt-1 px-2 py-1 text-[13px] font-semibold uppercase tracking-wider text-[var(--color-text-faint)]">
+							{t("settings.sortBy")}
+						</div>
+						<button
+							type="button"
+							className={`gui-view-opt${projSort === "updated" ? " gui-view-opt--active" : ""}`}
+							onClick={() => {
+								setProjSort("updated");
+								setViewMenu(false);
+							}}
+						>
+							<Icon name="chat-1" className="h-3.5 w-3.5" />
+							<span>{t("settings.updatedTime")}</span>
+							{projSort === "updated" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+						</button>
+						<button
+							type="button"
+							className={`gui-view-opt${projSort === "created" ? " gui-view-opt--active" : ""}`}
+							onClick={() => {
+								setProjSort("created");
+								setViewMenu(false);
+							}}
+						>
+							<Icon name="history" className="h-3.5 w-3.5" />
+							<span>{t("settings.createdTime")}</span>
+							{projSort === "created" && <Icon name="check" className="h-3 w-3 ml-auto" />}
+						</button>
+						<div className="my-1 border-t border-[var(--color-border)] opacity-60" />
+						<div className="gui-view-opt--switch">
+							<span className="gui-view-opt--switch-label">
+								<Icon name="folder-3" className="h-3.5 w-3.5" />
+								<span>{t("settings.showSubtitle")}</span>
+							</span>
+							<Switch
+								size="sm"
+								checked={showSubtitle}
+								ariaLabel={t("settings.showSubtitle")}
+								onChange={() => toggleShowSubtitle()}
+							/>
+						</div>
+						<div className="gui-view-opt--switch">
+							<span className="gui-view-opt--switch-label">
+								<Icon name="archive" className="h-3.5 w-3.5" />
 								<span>{t("settings.archivedOnly")}</span>
 							</span>
-							<button type="button" className="gui-archived-banner-back" onClick={() => setArchivedView(false)}>
-								{t("settings.back")}
-							</button>
+							<Switch
+								size="sm"
+								checked={archivedView}
+								ariaLabel={t("settings.archivedOnly")}
+								onChange={next => {
+									setArchivedView(next);
+									setViewMenu(false);
+								}}
+							/>
 						</div>
-					)}
-					{/* AI rename runs a model pass (seconds, up to the RPC cap). The
-					 *  target row shows its own spinner; this strip stays as the
-					 *  announced status (aria-live) and keeps the run visible when
-					 *  that row is scrolled out of view or inside a closed group. */}
-					{retitlingId !== null && (
-						<div
-							className="gui-group-label flex items-center gap-1.5 px-3 pb-1 pt-1 text-[var(--color-accent)]"
-							role="status"
-							aria-live="polite"
-						>
-							<Icon name="loader-4" className="h-3.5 w-3.5 flex-shrink-0 animate-spin" />
-							<span className="min-w-0 truncate">
-								{t("general.aiRenamingFor", { name: sessionLabelOf(retitlingId) })}
-							</span>
-						</div>
-					)}
-					{/* A flex column wrapper: the scroller's `flex-1` only bounds its
-					 *  height when its parent is a flex container. As a plain block the
-					 *  list grew to its content height and the pane's overflow-hidden
-					 *  clipped the tail — the list could not scroll at all. */}
-					<div className="gui-scroll-frame flex min-h-0 flex-1 flex-col">
-						<div
-							ref={el => {
-								sessionListRef.current = el;
-								sessionThumb.setRoot(el);
-							}}
-							/* Keyed by view so a groups↔projects (or archive) switch
-							 * remounts the pane with the fade-in — the swap reads as a
-							 * transition instead of an instant content replacement. */
-							key={archivedView ? "archived" : tab}
-							className="gui-sessions-list gui-tab-pane-in min-h-0 flex-1 overflow-y-auto px-1.5 pb-2"
-							data-top-scroll="false"
-							data-bottom-scroll="false"
-							aria-busy={retitlingId !== null || undefined}
-							onScroll={sessionThumb.onScroll}
-						>
-							<span className="gui-slide-thumb" ref={sessionThumb.thumbRef} aria-hidden="true" />
-							{archivedView ? (
-								archived.length === 0 ? (
-									<p className="px-2 py-4 text-[13px] text-[var(--color-text-faint)]">
-										{t("transcript.noArchivedSessions")}
-									</p>
-								) : (
-									archived.map(a => {
-										const node = nodes.find(n => n.entry.id === a.sessionId);
-										return (
-											<div key={a.sessionId} className="gui-archive-row">
-												<div className="min-w-0 flex-1">
-													<div className="truncate text-[13px]">
-														{node?.entry.label ?? t("transcript.untitledSession")}
-													</div>
-													<div className="flex items-center gap-1 text-[13px] text-[var(--color-text-faint)]">
-														<Icon name="folder-3" className="h-3 w-3 flex-shrink-0" />
-														<span className="min-w-0 flex-1 truncate" title={a.cwd || undefined}>
-															{a.cwd
-																? (archivedLabels.get(a.cwd) ?? pathBaseName(a.cwd))
-																: t("transcript.noFolder")}
-														</span>
-														<span className="flex-shrink-0">
-															{new Date(a.archivedAt).toLocaleString()}
-														</span>
-													</div>
-												</div>
-												<button
-													type="button"
-													className="gui-archive-act"
-													title={t("settings.unarchive")}
-													aria-label={t("settings.unarchive")}
-													onClick={() => unarchiveSession(a.sessionId)}
-												>
-													<Icon name="restart" className="h-3.5 w-3.5" />
-												</button>
-												<button
-													type="button"
-													className="gui-archive-act gui-archive-act--danger"
-													title={t("settings.delete")}
-													aria-label={t("settings.delete")}
-													onClick={() => void deleteArchived(a.sessionId)}
-												>
-													<Icon name="delete-bin" className="h-3.5 w-3.5" />
-												</button>
-											</div>
-										);
-									})
-								)
-							) : searchActive && searchMatchCount === 0 ? null : tab === "projects" ? (
-								<>
-									{/* Show the inline add-project/remote trigger only in
-									 * project grouping; other views keep it in the 新建对话 menu. */}
-									{projView === "project" && (
-										<div className="relative">
-											<button
-												type="button"
-												className="gui-connect-add"
-												ref={projMenuAnchorRef}
-												onClick={() => setProjMenu(v => !v)}
-											>
-												<Icon name="add-circle" className="h-4 w-4" />
-												<span>{t("settings.addProjectRemote")}</span>
-											</button>
-											<MenuPopup
-												open={projMenu}
-												className="gui-add-project-menu"
-												anchor={projMenuAnchorRef.current}
-												onOpenChange={setProjMenu}
-											>
-												<button
-													type="button"
-													className="gui-view-opt"
-													onClick={() => {
-														setProjMenu(false);
-														onAddProject?.();
-													}}
-												>
-													<Icon name="folder-add" className="h-3.5 w-3.5" />
-													<span>{t("settings.addProject")}</span>
-												</button>
-												<button
-													type="button"
-													className="gui-view-opt"
-													onClick={() => {
-														setProjMenu(false);
-														onOpenConnect();
-													}}
-												>
-													<Icon name="server" className="h-3.5 w-3.5" />
-													<span>{t("settings.remoteConnection")}</span>
-												</button>
-												<button
-													type="button"
-													className="gui-view-opt"
-													onClick={() => {
-														setProjMenu(false);
-														onImportSessions?.();
-													}}
-												>
-													<Icon name="download" className="h-3.5 w-3.5" />
-													<span>{t("settings.importSessions")}</span>
-												</button>
-											</MenuPopup>
-										</div>
-									)}
-									{projectsError && (
-										<p className="gui-error mx-2" role="alert">
-											{projectsError}
+					</MenuPopup>
+					{/* Sessions list — custom groups in groups tab; project/timeline in
+					 * projects; archived sessions in the archive view. */}
+					<div className="gui-sessions-tab mt-2 flex min-h-0 flex-1 flex-col overflow-hidden">
+						<SessionSearchBar
+							open={searchOpen}
+							query={sessionQuery}
+							matchCount={searchMatchCount}
+							inputRef={searchInputRef}
+							onQueryChange={setSessionQuery}
+							onOpenChange={handleSearchOpenChange}
+						/>
+						{archivedView && (
+							<div className="gui-archived-banner">
+								<span className="gui-archived-banner-label">
+									<Icon name="archive" className="h-3.5 w-3.5 shrink-0" />
+									<span>{t("settings.archivedOnly")}</span>
+								</span>
+								<button
+									type="button"
+									className="gui-archived-banner-back"
+									onClick={() => setArchivedView(false)}
+								>
+									{t("settings.back")}
+								</button>
+							</div>
+						)}
+						{/* AI rename runs a model pass (seconds, up to the RPC cap). The
+						 *  target row shows its own spinner; this strip stays as the
+						 *  announced status (aria-live) and keeps the run visible when
+						 *  that row is scrolled out of view or inside a closed group. */}
+						{retitlingId !== null && (
+							<div
+								className="gui-group-label flex items-center gap-1.5 px-3 pb-1 pt-1 text-[var(--color-accent)]"
+								role="status"
+								aria-live="polite"
+							>
+								<Icon name="loader-4" className="h-3.5 w-3.5 flex-shrink-0 animate-spin" />
+								<span className="min-w-0 truncate">
+									{t("general.aiRenamingFor", { name: sessionLabelOf(retitlingId) })}
+								</span>
+							</div>
+						)}
+						{/* A flex column wrapper: the scroller's `flex-1` only bounds its
+						 *  height when its parent is a flex container. As a plain block the
+						 *  list grew to its content height and the pane's overflow-hidden
+						 *  clipped the tail — the list could not scroll at all. */}
+						<div className="gui-scroll-frame flex min-h-0 flex-1 flex-col">
+							<div
+								ref={el => {
+									sessionListRef.current = el;
+									sessionThumb.setRoot(el);
+								}}
+								/* Keyed by view so a groups↔projects (or archive) switch
+								 * remounts the pane with the fade-in — the swap reads as a
+								 * transition instead of an instant content replacement. */
+								key={archivedView ? "archived" : tab}
+								className="gui-sessions-list gui-tab-pane-in min-h-0 flex-1 overflow-y-auto px-1.5 pb-2"
+								data-top-scroll="false"
+								data-bottom-scroll="false"
+								aria-busy={retitlingId !== null || undefined}
+								onScroll={sessionThumb.onScroll}
+							>
+								<span className="gui-slide-thumb" ref={sessionThumb.thumbRef} aria-hidden="true" />
+								{archivedView ? (
+									archived.length === 0 ? (
+										<p className="px-2 py-4 text-[13px] text-[var(--color-text-faint)]">
+											{t("transcript.noArchivedSessions")}
 										</p>
-									)}
-									<div key={projView} className="gui-session-view-pane">
-										{projView === "status" || projView === "none"
-											? (() => {
-													const projectNames = new Map<string, string>();
-													for (const p of orderedProjects) projectNames.set(p.root, p.name);
-													const subtitles = showSubtitle
-														? new Map(
-																[...pinnedNodes, ...regularNodes].flatMap(n => {
-																	const cwd = sessionMeta.get(n.entry.id)?.cwd;
-																	if (!cwd) return [];
-																	return [
-																		[n.entry.id, projectNames.get(cwd) ?? pathBaseName(cwd)] as const,
-																	];
-																}),
-															)
-														: undefined;
-													if (projView === "none") {
-														return (
-															<>
-																{pinnedNodes.length > 0 && (
-																	<div className="mb-1.5">
-																		<div className="gui-group-label px-2 pb-1 pt-2.5">
-																			{t("settings.pinned")}
-																		</div>
-																		<SessionList
-																			nodes={pinnedNodes}
-																			selectedId={selectedId}
-																			onSelect={onSelect}
-																			onContextMenu={openSessionCtx}
-																			unread={unread}
-																			failed={failed}
-																			pausedIds={pausedIds}
-																			workingIds={workingIds}
-																			needsYouIds={needsYouIds}
-																			emojis={sessionEmoji}
-																			subtitles={subtitles}
-																			onRenameSession={onRenameSession}
-																			searchQuery={sessionQuery}
-																			retitlingId={retitlingId}
-																		/>
-																	</div>
-																)}
-																{cronNodes.length > 0 && cronSection}
-																<SessionList
-																	nodes={regularNodes}
-																	selectedId={selectedId}
-																	onSelect={onSelect}
-																	onContextMenu={openSessionCtx}
-																	unread={unread}
-																	failed={failed}
-																	pausedIds={pausedIds}
-																	workingIds={workingIds}
-																	needsYouIds={needsYouIds}
-																	emojis={sessionEmoji}
-																	subtitles={subtitles}
-																	maxVisible={15}
-																	onRenameSession={onRenameSession}
-																	searchQuery={sessionQuery}
-																	retitlingId={retitlingId}
-																/>
-															</>
-														);
-													}
-													const runningList: SessionListNode[] = [];
-													const needsYouList: SessionListNode[] = [];
-													const idleList: SessionListNode[] = [];
-													for (const n of regularNodes) {
-														const id = n.entry.id;
-														if (workingIds?.has(id)) runningList.push(n);
-														else if (needsYouIds?.has(id) || failed?.has(id)) needsYouList.push(n);
-														else idleList.push(n);
-													}
-													return (
-														<>
-															{pinnedNodes.length > 0 && (
-																<div className="mb-1.5">
-																	<div className="gui-group-label px-2 pb-1 pt-2.5">
-																		{t("settings.pinned")}
-																	</div>
-																	<SessionList
-																		nodes={pinnedNodes}
-																		selectedId={selectedId}
-																		onSelect={onSelect}
-																		onContextMenu={openSessionCtx}
-																		unread={unread}
-																		failed={failed}
-																		pausedIds={pausedIds}
-																		workingIds={workingIds}
-																		needsYouIds={needsYouIds}
-																		emojis={sessionEmoji}
-																		subtitles={subtitles}
-																		onRenameSession={onRenameSession}
-																		searchQuery={sessionQuery}
-																		retitlingId={retitlingId}
-																	/>
-																</div>
-															)}
-															{runningList.length > 0 && (
-																<div className="mb-1.5">
-																	<div className="gui-group-label px-2 pb-1 pt-2.5">
-																		{t("settings.statusRunning")}
-																	</div>
-																	<SessionList
-																		nodes={runningList}
-																		selectedId={selectedId}
-																		onSelect={onSelect}
-																		onContextMenu={openSessionCtx}
-																		unread={unread}
-																		failed={failed}
-																		pausedIds={pausedIds}
-																		workingIds={workingIds}
-																		needsYouIds={needsYouIds}
-																		emojis={sessionEmoji}
-																		subtitles={subtitles}
-																		onRenameSession={onRenameSession}
-																		searchQuery={sessionQuery}
-																		retitlingId={retitlingId}
-																	/>
-																</div>
-															)}
-															{needsYouList.length > 0 && (
-																<div className="mb-1.5">
-																	<div className="gui-group-label px-2 pb-1 pt-2.5">
-																		{t("settings.statusNeedsYou")}
-																	</div>
-																	<SessionList
-																		nodes={needsYouList}
-																		selectedId={selectedId}
-																		onSelect={onSelect}
-																		onContextMenu={openSessionCtx}
-																		unread={unread}
-																		failed={failed}
-																		pausedIds={pausedIds}
-																		workingIds={workingIds}
-																		needsYouIds={needsYouIds}
-																		emojis={sessionEmoji}
-																		subtitles={subtitles}
-																		onRenameSession={onRenameSession}
-																		searchQuery={sessionQuery}
-																		retitlingId={retitlingId}
-																	/>
-																</div>
-															)}
-															{idleList.length > 0 && (
-																<div className="mb-1.5">
-																	<div className="gui-group-label px-2 pb-1 pt-2.5">
-																		{t("settings.statusIdle")}
-																	</div>
-																	<SessionList
-																		nodes={idleList}
-																		selectedId={selectedId}
-																		onSelect={onSelect}
-																		onContextMenu={openSessionCtx}
-																		unread={unread}
-																		failed={failed}
-																		pausedIds={pausedIds}
-																		workingIds={workingIds}
-																		needsYouIds={needsYouIds}
-																		emojis={sessionEmoji}
-																		subtitles={subtitles}
-																		maxVisible={10}
-																		onRenameSession={onRenameSession}
-																		searchQuery={sessionQuery}
-																		retitlingId={retitlingId}
-																	/>
-																</div>
-															)}
-															{cronNodes.length > 0 && cronSection}
-														</>
-													);
-												})()
-											: projView === "timeline"
+									) : (
+										archived.map(a => {
+											const node = nodes.find(n => n.entry.id === a.sessionId);
+											return (
+												<div key={a.sessionId} className="gui-archive-row">
+													<div className="min-w-0 flex-1">
+														<div className="truncate text-[13px]">
+															{node?.entry.label ?? t("transcript.untitledSession")}
+														</div>
+														<div className="flex items-center gap-1 text-[13px] text-[var(--color-text-faint)]">
+															<Icon name="folder-3" className="h-3 w-3 flex-shrink-0" />
+															<span className="min-w-0 flex-1 truncate" title={a.cwd || undefined}>
+																{a.cwd
+																	? (archivedLabels.get(a.cwd) ?? pathBaseName(a.cwd))
+																	: t("transcript.noFolder")}
+															</span>
+															<span className="flex-shrink-0">
+																{new Date(a.archivedAt).toLocaleString()}
+															</span>
+														</div>
+													</div>
+													<button
+														type="button"
+														className="gui-archive-act"
+														title={t("settings.unarchive")}
+														aria-label={t("settings.unarchive")}
+														onClick={() => unarchiveSession(a.sessionId)}
+													>
+														<Icon name="restart" className="h-3.5 w-3.5" />
+													</button>
+													<button
+														type="button"
+														className="gui-archive-act gui-archive-act--danger"
+														title={t("settings.delete")}
+														aria-label={t("settings.delete")}
+														onClick={() => void deleteArchived(a.sessionId)}
+													>
+														<Icon name="delete-bin" className="h-3.5 w-3.5" />
+													</button>
+												</div>
+											);
+										})
+									)
+								) : searchActive && searchMatchCount === 0 ? null : tab === "projects" ? (
+									<>
+										{/* Show the inline add-project/remote trigger only in
+										 * project grouping; other views keep it in the 新建对话 menu. */}
+										{projView === "project" && (
+											<div className="relative">
+												<button
+													type="button"
+													className="gui-connect-add"
+													ref={projMenuAnchorRef}
+													onClick={() => setProjMenu(v => !v)}
+												>
+													<Icon name="add-circle" className="h-4 w-4" />
+													<span>{t("settings.addProjectRemote")}</span>
+												</button>
+												<MenuPopup
+													open={projMenu}
+													className="gui-add-project-menu"
+													anchor={projMenuAnchorRef.current}
+													onOpenChange={setProjMenu}
+												>
+													<button
+														type="button"
+														className="gui-view-opt"
+														onClick={() => {
+															setProjMenu(false);
+															onAddProject?.();
+														}}
+													>
+														<Icon name="folder-add" className="h-3.5 w-3.5" />
+														<span>{t("settings.addProject")}</span>
+													</button>
+													<button
+														type="button"
+														className="gui-view-opt"
+														onClick={() => {
+															setProjMenu(false);
+															onOpenConnect();
+														}}
+													>
+														<Icon name="server" className="h-3.5 w-3.5" />
+														<span>{t("settings.remoteConnection")}</span>
+													</button>
+													<button
+														type="button"
+														className="gui-view-opt"
+														onClick={() => {
+															setProjMenu(false);
+															onImportSessions?.();
+														}}
+													>
+														<Icon name="download" className="h-3.5 w-3.5" />
+														<span>{t("settings.importSessions")}</span>
+													</button>
+												</MenuPopup>
+											</div>
+										)}
+										{projectsError && (
+											<p className="gui-error mx-2" role="alert">
+												{projectsError}
+											</p>
+										)}
+										<div key={projView} className="gui-session-view-pane">
+											{projView === "status" || projView === "none"
 												? (() => {
 														const projectNames = new Map<string, string>();
 														for (const p of orderedProjects) projectNames.set(p.root, p.name);
@@ -1860,396 +1699,71 @@ export function SessionSidebar({
 																	}),
 																)
 															: undefined;
-														return (
-															<>
-																{pinnedNodes.length > 0 && (
-																	<div className="mb-1.5">
-																		<div className="gui-group-label px-2 pb-1 pt-2.5">
-																			{t("settings.pinned")}
-																		</div>
-																		<SessionList
-																			nodes={pinnedNodes}
-																			selectedId={selectedId}
-																			onSelect={onSelect}
-																			onContextMenu={openSessionCtx}
-																			pausedIds={pausedIds}
-																			workingIds={workingIds}
-																			needsYouIds={needsYouIds}
-																			statuses={statuses}
-																			emojis={sessionEmoji}
-																			subtitles={subtitles}
-																			onRenameSession={onRenameSession}
-																			searchQuery={sessionQuery}
-																			retitlingId={retitlingId}
-																		/>
-																	</div>
-																)}
-																{cronNodes.length > 0 && cronSection}
-																<GroupedSessionList
-																	nodes={regularNodes}
-																	selectedId={selectedId}
-																	onSelect={onSelect}
-																	onContextMenu={openSessionCtx}
-																	unread={unread}
-																	failed={failed}
-																	pausedIds={pausedIds}
-																	workingIds={workingIds}
-																	needsYouIds={needsYouIds}
-																	statuses={statuses}
-																	emojis={sessionEmoji}
-																	subtitles={subtitles}
-																	onRenameSession={onRenameSession}
-																	searchQuery={sessionQuery}
-																	retitlingId={retitlingId}
-																/>
-															</>
-														);
-													})()
-												: (() => {
-														// Project blocks: registry rows from `workspace.list`,
-														// each a collapsible block. Sessions group by exact cwd;
-														// a project without sessions still shows (empty state)
-														// so a freshly picked 添加项目 appears immediately.
-														const byCwd = new Map<string, SessionListNode[]>();
-														const noFolder: SessionListNode[] = [];
-														for (const n of regularNodes) {
-															const cwd = sessionMeta.get(n.entry.id)?.cwd;
-															if (cwd) {
-																const list = byCwd.get(cwd) ?? [];
-																list.push(n);
-																byCwd.set(cwd, list);
-															} else {
-																noFolder.push(n);
-															}
-														}
-														// Issue #15: identity stays the full path; only the
-														// LABEL widens when two folders share a basename
-														// (`a/demo` vs `b/demo`). A managed project's own name
-														// wins unless two projects share it.
-														const labels = projectLabels(orderedProjects.map(project => project.root));
-														const nameCounts = new Map<string, number>();
-														for (const project of orderedProjects) {
-															nameCounts.set(project.name, (nameCounts.get(project.name) ?? 0) + 1);
-														}
-														return (
-															<>
-																{pinnedNodes.length > 0 && (
-																	<div className="mb-1.5">
-																		<div className="gui-group-label px-2 pb-1 pt-2.5">
-																			{t("settings.pinned")}
-																		</div>
-																		<SessionList
-																			nodes={pinnedNodes}
-																			selectedId={selectedId}
-																			onSelect={onSelect}
-																			onContextMenu={openSessionCtx}
-																			pausedIds={pausedIds}
-																			workingIds={workingIds}
-																			needsYouIds={needsYouIds}
-																			statuses={statuses}
-																			emojis={sessionEmoji}
-																			onRenameSession={onRenameSession}
-																			searchQuery={sessionQuery}
-																			retitlingId={retitlingId}
-																		/>
-																	</div>
-																)}
-																{cronNodes.length > 0 && cronSection}
-																{orderedProjects.map(project => {
-																	const path = project.root;
-																	const list = byCwd.get(path) ?? [];
-																	if (project.kind === "implicit" && list.length === 0) return null;
-																	const isCollapsed = collapsedProjects.includes(path);
-																	const label =
-																		(nameCounts.get(project.name) ?? 0) > 1
-																			? (labels.get(path) ?? pathBaseName(path))
-																			: project.name;
-																	return (
-																		<div
-																			key={path}
-																			data-project-root={path}
-																			className="mb-1.5"
-																			onDragOver={e => {
-																				e.preventDefault();
-																				e.dataTransfer.dropEffect = "move";
-																			}}
-																			onDrop={e => {
-																				e.preventDefault();
-																				const data = e.dataTransfer.getData("text/plain");
-																				if (!data.startsWith("project:")) return;
-																				const from = data.slice(8);
-																				if (from === path) return;
-																				const next = orderedProjects.map(project => project.root);
-																				const fi = next.indexOf(from);
-																				const ti = next.indexOf(path);
-																				if (fi < 0 || ti < 0) return;
-																				const [moved] = next.splice(fi, 1);
-																				next.splice(ti, 0, moved!);
-																				// FLIP: snapshot block tops before the reorder commits.
-																				captureProjectFlip(e.currentTarget);
-																				setProjectOrder(next);
-																			}}
-																		>
-																			<div
-																				className={`gui-project-block${
-																					projInsert?.path === path
-																						? ` gui-drop-line${projInsert.edge === "after" ? " gui-drop-line--after" : ""}`
-																						: ""
-																				}`}
-																				onMouseEnter={e => showProjectCard(path, e.currentTarget)}
-																				onMouseLeave={hideProjectCardSoon}
-																				onFocus={e => {
-																					// 键盘焦点落在可见控件上才展开(与 `:focus-visible` 同一判据);
-																					// 鼠标点击留下的焦点不展开,否则卡片会一直挂在屏幕上。
-																					if (!(e.target as HTMLElement).matches(":focus-visible"))
-																						return;
-																					showProjectCard(path, e.currentTarget);
-																				}}
-																				onBlur={e => {
-																					// 焦点仍在块内(移到另一个控件)时不收;移进卡片也不收。
-																					const next = e.relatedTarget as Node | null;
-																					if (e.currentTarget.contains(next)) return;
-																					if (
-																						next instanceof Element &&
-																						next.closest(".gui-project-hover-card")
-																					)
-																						return;
-																					hideProjectCardSoon();
-																				}}
-																				onKeyDown={e => {
-																					// 卡片 portal 在 body 末尾,原生 Tab 顺序从块内最后一个控件会跳到
-																					// 文档后续内容,永远进不了卡片。在最后那一站显式交棒。
-																					if (e.key !== "Tab" || e.shiftKey) return;
-																					if (projectCard?.path !== path) return;
-																					if (e.target !== lastFocusable(e.currentTarget)) return;
-																					e.preventDefault();
-																					focusIntoProjectCard();
-																				}}
-																			>
-																				<button
-																					type="button"
-																					className="gui-project-head"
-																					title={path}
-																					aria-expanded={!isCollapsed}
-																					draggable
-																					onDragStart={e => {
-																						e.dataTransfer.setData(
-																							"text/plain",
-																							`project:${path}`,
-																						);
-																						e.dataTransfer.effectAllowed = "move";
-																					}}
-																					onDragEnd={() => setProjInsert(null)}
-																					/** Head-level insert positioning (M2.8): hovering the
-																					 * head's top/bottom half shows the shared drop line and
-																					 * drops insert there; the block body keeps swap-on-drop. */
-																					onDragOver={e => {
-																						if (!e.dataTransfer.types.includes("text/plain"))
-																							return;
-																						e.preventDefault();
-																						e.stopPropagation();
-																						e.dataTransfer.dropEffect = "move";
-																						const r = e.currentTarget.getBoundingClientRect();
-																						setProjInsert({
-																							path,
-																							edge:
-																								e.clientY < r.top + r.height / 2
-																									? "before"
-																									: "after",
-																						});
-																					}}
-																					onDragLeave={() =>
-																						setProjInsert(cur =>
-																							cur?.path === path ? null : cur,
-																						)
-																					}
-																					onDrop={e => {
-																						e.preventDefault();
-																						e.stopPropagation();
-																						const data = e.dataTransfer.getData("text/plain");
-																						const r = e.currentTarget.getBoundingClientRect();
-																						const edge =
-																							e.clientY < r.top + r.height / 2
-																								? ("before" as const)
-																								: ("after" as const);
-																						setProjInsert(null);
-																						if (!data.startsWith("project:")) return;
-																						const from = data.slice(8);
-																						if (from === path) return;
-																						const current = orderedProjects.map(
-																							project => project.root,
-																						);
-																						const next = current.filter(root => root !== from);
-																						let ti = next.indexOf(path);
-																						if (ti < 0) return;
-																						if (edge === "after") ti += 1;
-																						next.splice(ti, 0, from);
-																						if (next.every((root, i) => root === current[i]))
-																							return;
-																						// FLIP: snapshot block tops before the reorder commits.
-																						captureProjectFlip(e.currentTarget);
-																						setProjectOrder(next);
-																					}}
-																					onClick={() => toggleProject(path)}
-																					onContextMenu={e => {
-																						// Project blocks carry the same right-click
-																						// menu as group blocks (remove project lives here, not as
-																						// a lone side button).
-																						e.preventDefault();
-																						setProjectCtx({
-																							path,
-																							x: e.clientX,
-																							y: e.clientY,
-																						});
-																					}}
-																				>
-																					<Icon name="folder" className="h-3 w-3" />
-																					<span className="min-w-0 flex-1 truncate">{label}</span>
-																					{project.kind === "implicit" && (
-																						<span
-																							className="flex-shrink-0 text-[10px] text-[var(--color-text-faint)]"
-																							title={t("settings.implicitProjectHint")}
-																						>
-																							{t("settings.implicitProject")}
-																						</span>
-																					)}
-																					<span className="gui-project-count">{list.length}</span>
-																					<Icon
-																						name="arrow-down-s"
-																						className={`gui-project-chevron${isCollapsed ? " gui-project-chevron--closed" : ""}`}
-																					/>
-																				</button>
-																				<span className="gui-project-actions">
-																					{project?.kind === "implicit" ? (
-																						<button
-																							type="button"
-																							className="gui-project-action"
-																							title={t("settings.promoteProject")}
-																							aria-label={t("settings.promoteProject")}
-																							disabled={!rpc}
-																							onClick={e => {
-																								e.stopPropagation();
-																								promoteProject(path);
-																							}}
-																						>
-																							<Icon name="folder-add" className="h-3 w-3" />
-																						</button>
-																					) : (
-																						<button
-																							type="button"
-																							className="gui-project-action"
-																							title={t("projectDialog.editTitle")}
-																							aria-label={t("projectDialog.editTitle")}
-																							disabled={!rpc}
-																							onClick={e => {
-																								e.stopPropagation();
-																								openProjectEditor(path);
-																							}}
-																						>
-																							<Icon name="pencil" className="h-3 w-3" />
-																						</button>
-																					)}
-																					<button
-																						type="button"
-																						className="gui-project-action"
-																						title={t("tools.more")}
-																						aria-label={t("tools.more")}
-																						aria-haspopup="menu"
-																						onClick={e => {
-																							e.stopPropagation();
-																							const rect =
-																								e.currentTarget.getBoundingClientRect();
-																							setProjectCtx({
-																								path,
-																								x: rect.left,
-																								y: rect.bottom + 4,
-																							});
-																						}}
-																					>
-																						<Icon name="more" className="h-3 w-3" />
-																					</button>
-																					<button
-																						type="button"
-																						className="gui-project-action gui-project-action--new"
-																						title={t("settings.newSession")}
-																						aria-label={t("settings.newSession")}
-																						disabled={!onNewSessionInProject}
-																						onClick={e => {
-																							e.stopPropagation();
-																							onNewSessionInProject?.(path);
-																						}}
-																					>
-																						<Icon name="add" className="h-3 w-3" />
-																					</button>
-																				</span>
-																				{projectCard?.path === path && (
-																					<ProjectHoverCard
-																						name={label}
-																						directories={[
-																							{ path, primary: true },
-																							...project.additionalDirs.map(root => ({
-																								path: root,
-																								primary: false,
-																							})),
-																						]}
-																						sessionCount={list.length}
-																						labelOf={pathBaseName}
-																						onOpenDirectory={openFolder}
-																						openLabel={openFolderLabel()}
-																						anchor={projectCard}
-																						cardRef={element => {
-																							projectCardEl.current = element;
-																						}}
-																						onPointerEnter={() => {
-																							if (projectCardTimer.current !== null)
-																								window.clearTimeout(projectCardTimer.current);
-																							projectCardTimer.current = null;
-																						}}
-																						onPointerLeave={hideProjectCardSoon}
-																						onRequestReturnFocus={returnFocusToProjectBlock}
-																					/>
-																				)}
+														if (projView === "none") {
+															return (
+																<>
+																	{pinnedNodes.length > 0 && (
+																		<div className="mb-1.5">
+																			<div className="gui-group-label px-2 pb-1 pt-2.5">
+																				{t("settings.pinned")}
 																			</div>
-																			<ProjectCollapse collapsed={isCollapsed}>
-																				{list.length === 0 ? (
-																					<p className="gui-project-empty">
-																						{t("settings.noSessions")}
-																					</p>
-																				) : (
-																					<SessionList
-																						nodes={list}
-																						selectedId={selectedId}
-																						onSelect={onSelect}
-																						onContextMenu={openSessionCtx}
-																						unread={unread}
-																						failed={failed}
-																						pausedIds={pausedIds}
-																						workingIds={workingIds}
-																						needsYouIds={needsYouIds}
-																						statuses={statuses}
-																						emojis={sessionEmoji}
-																						onRenameSession={onRenameSession}
-																						searchQuery={sessionQuery}
-																						retitlingId={retitlingId}
-																					/>
-																				)}
-																			</ProjectCollapse>
+																			<SessionList
+																				nodes={pinnedNodes}
+																				selectedId={selectedId}
+																				onSelect={onSelect}
+																				onContextMenu={openSessionCtx}
+																				unread={unread}
+																				failed={failed}
+																				pausedIds={pausedIds}
+																				workingIds={workingIds}
+																				needsYouIds={needsYouIds}
+																				emojis={sessionEmoji}
+																				subtitles={subtitles}
+																				onRenameSession={onRenameSession}
+																				searchQuery={sessionQuery}
+																				retitlingId={retitlingId}
+																			/>
 																		</div>
-																	);
-																})}
-																{noFolder.length > 0 && (
+																	)}
+																	{cronNodes.length > 0 && cronSection}
+																	<SessionList
+																		nodes={regularNodes}
+																		selectedId={selectedId}
+																		onSelect={onSelect}
+																		onContextMenu={openSessionCtx}
+																		unread={unread}
+																		failed={failed}
+																		pausedIds={pausedIds}
+																		workingIds={workingIds}
+																		needsYouIds={needsYouIds}
+																		emojis={sessionEmoji}
+																		subtitles={subtitles}
+																		maxVisible={15}
+																		onRenameSession={onRenameSession}
+																		searchQuery={sessionQuery}
+																		retitlingId={retitlingId}
+																	/>
+																</>
+															);
+														}
+														const runningList: SessionListNode[] = [];
+														const needsYouList: SessionListNode[] = [];
+														const idleList: SessionListNode[] = [];
+														for (const n of regularNodes) {
+															const id = n.entry.id;
+															if (workingIds?.has(id)) runningList.push(n);
+															else if (needsYouIds?.has(id) || failed?.has(id)) needsYouList.push(n);
+															else idleList.push(n);
+														}
+														return (
+															<>
+																{pinnedNodes.length > 0 && (
 																	<div className="mb-1.5">
-																		<div className="gui-group-label flex items-center gap-1 px-2 pb-1 pt-2.5">
-																			<Icon name="folder" className="h-3 w-3" />
-																			<span className="min-w-0 flex-1 truncate">
-																				{t("transcript.noFolder")}
-																			</span>
-																			<span className="text-[12px] text-[var(--color-text-faint)]">
-																				{noFolder.length}
-																			</span>
+																		<div className="gui-group-label px-2 pb-1 pt-2.5">
+																			{t("settings.pinned")}
 																		</div>
 																		<SessionList
-																			nodes={noFolder}
+																			nodes={pinnedNodes}
 																			selectedId={selectedId}
 																			onSelect={onSelect}
 																			onContextMenu={openSessionCtx}
@@ -2258,623 +1772,1141 @@ export function SessionSidebar({
 																			pausedIds={pausedIds}
 																			workingIds={workingIds}
 																			needsYouIds={needsYouIds}
-																			statuses={statuses}
 																			emojis={sessionEmoji}
+																			subtitles={subtitles}
 																			onRenameSession={onRenameSession}
 																			searchQuery={sessionQuery}
 																			retitlingId={retitlingId}
 																		/>
 																	</div>
 																)}
+																{runningList.length > 0 && (
+																	<div className="mb-1.5">
+																		<div className="gui-group-label px-2 pb-1 pt-2.5">
+																			{t("settings.statusRunning")}
+																		</div>
+																		<SessionList
+																			nodes={runningList}
+																			selectedId={selectedId}
+																			onSelect={onSelect}
+																			onContextMenu={openSessionCtx}
+																			unread={unread}
+																			failed={failed}
+																			pausedIds={pausedIds}
+																			workingIds={workingIds}
+																			needsYouIds={needsYouIds}
+																			emojis={sessionEmoji}
+																			subtitles={subtitles}
+																			onRenameSession={onRenameSession}
+																			searchQuery={sessionQuery}
+																			retitlingId={retitlingId}
+																		/>
+																	</div>
+																)}
+																{needsYouList.length > 0 && (
+																	<div className="mb-1.5">
+																		<div className="gui-group-label px-2 pb-1 pt-2.5">
+																			{t("settings.statusNeedsYou")}
+																		</div>
+																		<SessionList
+																			nodes={needsYouList}
+																			selectedId={selectedId}
+																			onSelect={onSelect}
+																			onContextMenu={openSessionCtx}
+																			unread={unread}
+																			failed={failed}
+																			pausedIds={pausedIds}
+																			workingIds={workingIds}
+																			needsYouIds={needsYouIds}
+																			emojis={sessionEmoji}
+																			subtitles={subtitles}
+																			onRenameSession={onRenameSession}
+																			searchQuery={sessionQuery}
+																			retitlingId={retitlingId}
+																		/>
+																	</div>
+																)}
+																{idleList.length > 0 && (
+																	<div className="mb-1.5">
+																		<div className="gui-group-label px-2 pb-1 pt-2.5">
+																			{t("settings.statusIdle")}
+																		</div>
+																		<SessionList
+																			nodes={idleList}
+																			selectedId={selectedId}
+																			onSelect={onSelect}
+																			onContextMenu={openSessionCtx}
+																			unread={unread}
+																			failed={failed}
+																			pausedIds={pausedIds}
+																			workingIds={workingIds}
+																			needsYouIds={needsYouIds}
+																			emojis={sessionEmoji}
+																			subtitles={subtitles}
+																			maxVisible={10}
+																			onRenameSession={onRenameSession}
+																			searchQuery={sessionQuery}
+																			retitlingId={retitlingId}
+																		/>
+																	</div>
+																)}
+																{cronNodes.length > 0 && cronSection}
 															</>
 														);
-													})()}
-									</div>
-								</>
-							) : (
-								<>
-									{/* Pinned sessions show in the groups tab too, above custom groups. */}
-									{pinnedNodes.length > 0 && (
-										<div className="mb-1.5">
-											<div className="gui-group-label px-2 pb-1 pt-2.5">{t("settings.pinned")}</div>
-											<SessionList
-												nodes={pinnedNodes}
-												selectedId={selectedId}
-												onSelect={onSelect}
-												onContextMenu={openSessionCtx}
-												pausedIds={pausedIds}
-												workingIds={workingIds}
-												needsYouIds={needsYouIds}
-												statuses={statuses}
-												emojis={sessionEmoji}
-												onRenameSession={onRenameSession}
-												searchQuery={sessionQuery}
-												retitlingId={retitlingId}
-											/>
-										</div>
-									)}
-									{/* The groups tab lists sessions too — custom
-									 * groups on top, then the time-grouped session tree. */}
-									<CustomGroups
-										groups={groups}
-										allOverride={groupsAll}
-										onOverrideClear={() => setGroupsAll(null)}
-										// Pinned sessions leave their groups (mutually exclusive): the
-										// pinned section above owns them while pinned.
-										nodes={searchedNodes.filter(n => !pinned.includes(n.entry.id))}
-										selectedId={selectedId}
-										onSelect={onSelect}
-										onSessionContextMenu={openSessionCtx}
-										onAddGroup={() =>
-											setGroups(g => [
-												...g,
-												{
-													name: t("settings.newGroup"),
-													sessions: [],
-													color: GROUP_COLORS[Math.floor(Math.random() * GROUP_COLORS.length)],
-												},
-											])
-										}
-										onNewSession={onNewSession}
-										onDropSession={(i, id) =>
-											setGroups(gs =>
-												gs.map((g, gi) =>
-													gi !== i
-														? g
-														: {
-																...g,
-																sessions: g.sessions.includes(id) ? g.sessions : [...g.sessions, id],
-															},
-												),
-											)
-										}
-										onContextMenu={(i, x, y) => setGroupCtx({ index: i, x, y })}
-										onReorder={(from, to) =>
-											setGroups(gs => {
-												const next = [...gs];
-												const [moved] = next.splice(from, 1);
-												next.splice(to, 0, moved);
-												return next;
-											})
-										}
-										editIndex={groupEditIdx}
-										onEditStart={setGroupEditIdx}
-										onRename={(i, name) =>
-											setGroups(gs => gs.map((g, gi) => (gi === i ? { ...g, name } : g)))
-										}
-										onReorderMember={(gi, sessionId, to) =>
-											setGroups(gs =>
-												gs.map((g, i) => {
-													if (i !== gi) return g;
-													const from = g.sessions.indexOf(sessionId);
-													if (from < 0) return g;
-													const next = [...g.sessions];
-													next.splice(from, 1);
-													next.splice(to, 0, sessionId);
-													return { ...g, sessions: next };
-												}),
-											)
-										}
-										unread={unread}
-										failed={failed}
-										pausedIds={pausedIds}
-										workingIds={workingIds}
-										needsYouIds={needsYouIds}
-										statuses={statuses}
-										emojis={sessionEmoji}
-										onRenameSession={onRenameSession}
-										searchQuery={sessionQuery}
-										retitlingId={retitlingId}
-									/>
-									{cronNodes.length > 0 && cronSection}
-									<GroupedSessionList
-										nodes={regularNodes}
-										selectedId={selectedId}
-										onSelect={onSelect}
-										onContextMenu={openSessionCtx}
-										unread={unread}
-										failed={failed}
-										pausedIds={pausedIds}
-										workingIds={workingIds}
-										needsYouIds={needsYouIds}
-										statuses={statuses}
-										emojis={sessionEmoji}
-										onRenameSession={onRenameSession}
-										searchQuery={sessionQuery}
-										retitlingId={retitlingId}
-									/>
-								</>
-							)}
-						</div>
-						<ScrollEdgeBlur edge="top" />
-						<ScrollEdgeBlur edge="end" />
-					</div>
-				</div>
-				{/* No sidebar footer: the instance seat is the header pill and
-				 * the account entry lives in the rail — the footer block that
-				 * duplicated both here was already always switched off in
-				 * the desktop shell, so it is gone rather than dormant. */}
-			</div>
-			{/* Session right-click menu: archive, copy id. */}
-			<ContextMenu
-				open={sessionCtx !== null}
-				x={sessionCtx?.x ?? 0}
-				y={sessionCtx?.y ?? 0}
-				onClose={() => setSessionCtx(null)}
-				items={
-					sessionCtx
-						? [
-								{
-									label: pinned.includes(sessionCtx.id) ? t("settings.unpinTask") : t("settings.pinTask"),
-									icon: "pushpin",
-									onSelect: () =>
-										persistPinned(
-											pinned.includes(sessionCtx.id)
-												? pinned.filter(x => x !== sessionCtx.id)
-												: [sessionCtx.id, ...pinned],
-										),
-								},
-								{
-									label: t("settings.setSessionEmoji"),
-									icon: "emotion-happy",
-									onSelect: () => {
-										setEmojiDraft(sessionEmoji.get(sessionCtx.id) ?? "");
-										setEmojiTarget(sessionCtx.id);
-										setSessionCtx(null);
-									},
-								},
-								{
-									label: t("general.reloadSession"),
-									icon: "refresh",
-									disabled: !onReloadSession,
-									onSelect: () => onReloadSession?.(sessionCtx.id),
-								},
-								...(onForkSession
-									? [
-											{
-												label: t("sessions.fork"),
-												icon: "git-branch",
-												disabled: sessionNodeOf(sessionCtx.id)?.entry.advisor === true,
-												submenu: [
-													{
-														label: t("sessions.forkInCurrentFolder"),
-														icon: "folder",
-														onSelect: () => {
-															void onForkSession(sessionCtx.id, "current");
-														},
-													},
-													{
-														label: t("sessions.forkInNewWorktree"),
-														icon: "git-branch",
-														onSelect: () => {
-															const id = sessionCtx.id;
-															const cwd = sessionMeta.get(id)?.cwd;
-															const project = cwd ? projectOf(cwd) : undefined;
-															const isMultiFolder =
-																(sessionDirs !== null && sessionDirs.length > 1) ||
-																(project !== undefined && project.additionalDirs.length > 0);
-															if (isMultiFolder) {
-																pushActionToast({
-																	kind: "error",
-																	title: t("sessions.forkFailedTitle"),
-																	message: t("sessions.forkWorktreeMultiFolder"),
-																	dedupeKey: `session:fork:${id}`,
-																});
-																return;
+													})()
+												: projView === "timeline"
+													? (() => {
+															const projectNames = new Map<string, string>();
+															for (const p of orderedProjects) projectNames.set(p.root, p.name);
+															const subtitles = showSubtitle
+																? new Map(
+																		[...pinnedNodes, ...regularNodes].flatMap(n => {
+																			const cwd = sessionMeta.get(n.entry.id)?.cwd;
+																			if (!cwd) return [];
+																			return [
+																				[
+																					n.entry.id,
+																					projectNames.get(cwd) ?? pathBaseName(cwd),
+																				] as const,
+																			];
+																		}),
+																	)
+																: undefined;
+															return (
+																<>
+																	{pinnedNodes.length > 0 && (
+																		<div className="mb-1.5">
+																			<div className="gui-group-label px-2 pb-1 pt-2.5">
+																				{t("settings.pinned")}
+																			</div>
+																			<SessionList
+																				nodes={pinnedNodes}
+																				selectedId={selectedId}
+																				onSelect={onSelect}
+																				onContextMenu={openSessionCtx}
+																				pausedIds={pausedIds}
+																				workingIds={workingIds}
+																				needsYouIds={needsYouIds}
+																				statuses={statuses}
+																				emojis={sessionEmoji}
+																				subtitles={subtitles}
+																				onRenameSession={onRenameSession}
+																				searchQuery={sessionQuery}
+																				retitlingId={retitlingId}
+																			/>
+																		</div>
+																	)}
+																	{cronNodes.length > 0 && cronSection}
+																	<GroupedSessionList
+																		nodes={regularNodes}
+																		selectedId={selectedId}
+																		onSelect={onSelect}
+																		onContextMenu={openSessionCtx}
+																		unread={unread}
+																		failed={failed}
+																		pausedIds={pausedIds}
+																		workingIds={workingIds}
+																		needsYouIds={needsYouIds}
+																		statuses={statuses}
+																		emojis={sessionEmoji}
+																		subtitles={subtitles}
+																		onRenameSession={onRenameSession}
+																		searchQuery={sessionQuery}
+																		retitlingId={retitlingId}
+																	/>
+																</>
+															);
+														})()
+													: (() => {
+															// Project blocks: registry rows from `workspace.list`,
+															// each a collapsible block. Sessions group by exact cwd;
+															// a project without sessions still shows (empty state)
+															// so a freshly picked 添加项目 appears immediately.
+															const byCwd = new Map<string, SessionListNode[]>();
+															const noFolder: SessionListNode[] = [];
+															for (const n of regularNodes) {
+																const cwd = sessionMeta.get(n.entry.id)?.cwd;
+																if (cwd) {
+																	const list = byCwd.get(cwd) ?? [];
+																	list.push(n);
+																	byCwd.set(cwd, list);
+																} else {
+																	noFolder.push(n);
+																}
 															}
-															void onForkSession(id, "worktree");
-														},
+															// Issue #15: identity stays the full path; only the
+															// LABEL widens when two folders share a basename
+															// (`a/demo` vs `b/demo`). A managed project's own name
+															// wins unless two projects share it.
+															const labels = projectLabels(orderedProjects.map(project => project.root));
+															const nameCounts = new Map<string, number>();
+															for (const project of orderedProjects) {
+																nameCounts.set(project.name, (nameCounts.get(project.name) ?? 0) + 1);
+															}
+															return (
+																<>
+																	{pinnedNodes.length > 0 && (
+																		<div className="mb-1.5">
+																			<div className="gui-group-label px-2 pb-1 pt-2.5">
+																				{t("settings.pinned")}
+																			</div>
+																			<SessionList
+																				nodes={pinnedNodes}
+																				selectedId={selectedId}
+																				onSelect={onSelect}
+																				onContextMenu={openSessionCtx}
+																				pausedIds={pausedIds}
+																				workingIds={workingIds}
+																				needsYouIds={needsYouIds}
+																				statuses={statuses}
+																				emojis={sessionEmoji}
+																				onRenameSession={onRenameSession}
+																				searchQuery={sessionQuery}
+																				retitlingId={retitlingId}
+																			/>
+																		</div>
+																	)}
+																	{cronNodes.length > 0 && cronSection}
+																	{orderedProjects.map(project => {
+																		const path = project.root;
+																		const list = byCwd.get(path) ?? [];
+																		if (project.kind === "implicit" && list.length === 0) return null;
+																		const isCollapsed = collapsedProjects.includes(path);
+																		const label =
+																			(nameCounts.get(project.name) ?? 0) > 1
+																				? (labels.get(path) ?? pathBaseName(path))
+																				: project.name;
+																		return (
+																			<div
+																				key={path}
+																				data-project-root={path}
+																				className="mb-1.5"
+																				onDragOver={e => {
+																					e.preventDefault();
+																					e.dataTransfer.dropEffect = "move";
+																				}}
+																				onDrop={e => {
+																					e.preventDefault();
+																					const data = e.dataTransfer.getData("text/plain");
+																					if (!data.startsWith("project:")) return;
+																					const from = data.slice(8);
+																					if (from === path) return;
+																					const next = orderedProjects.map(
+																						project => project.root,
+																					);
+																					const fi = next.indexOf(from);
+																					const ti = next.indexOf(path);
+																					if (fi < 0 || ti < 0) return;
+																					const [moved] = next.splice(fi, 1);
+																					next.splice(ti, 0, moved!);
+																					// FLIP: snapshot block tops before the reorder commits.
+																					captureProjectFlip(e.currentTarget);
+																					setProjectOrder(next);
+																				}}
+																			>
+																				<div
+																					className={`gui-project-block${
+																						projInsert?.path === path
+																							? ` gui-drop-line${projInsert.edge === "after" ? " gui-drop-line--after" : ""}`
+																							: ""
+																					}`}
+																					onMouseEnter={e =>
+																						showProjectCard(path, e.currentTarget)
+																					}
+																					onMouseLeave={hideProjectCardSoon}
+																					onFocus={e => {
+																						// 键盘焦点落在可见控件上才展开(与 `:focus-visible` 同一判据);
+																						// 鼠标点击留下的焦点不展开,否则卡片会一直挂在屏幕上。
+																						if (
+																							!(e.target as HTMLElement).matches(
+																								":focus-visible",
+																							)
+																						)
+																							return;
+																						showProjectCard(path, e.currentTarget);
+																					}}
+																					onBlur={e => {
+																						// 焦点仍在块内(移到另一个控件)时不收;移进卡片也不收。
+																						const next = e.relatedTarget as Node | null;
+																						if (e.currentTarget.contains(next)) return;
+																						if (
+																							next instanceof Element &&
+																							next.closest(".gui-project-hover-card")
+																						)
+																							return;
+																						hideProjectCardSoon();
+																					}}
+																					onKeyDown={e => {
+																						// 卡片 portal 在 body 末尾,原生 Tab 顺序从块内最后一个控件会跳到
+																						// 文档后续内容,永远进不了卡片。在最后那一站显式交棒。
+																						if (e.key !== "Tab" || e.shiftKey) return;
+																						if (projectCard?.path !== path) return;
+																						if (e.target !== lastFocusable(e.currentTarget))
+																							return;
+																						e.preventDefault();
+																						focusIntoProjectCard();
+																					}}
+																				>
+																					<button
+																						type="button"
+																						className="gui-project-head"
+																						title={path}
+																						aria-expanded={!isCollapsed}
+																						draggable
+																						onDragStart={e => {
+																							e.dataTransfer.setData(
+																								"text/plain",
+																								`project:${path}`,
+																							);
+																							e.dataTransfer.effectAllowed = "move";
+																						}}
+																						onDragEnd={() => setProjInsert(null)}
+																						/** Head-level insert positioning (M2.8): hovering the
+																						 * head's top/bottom half shows the shared drop line and
+																						 * drops insert there; the block body keeps swap-on-drop. */
+																						onDragOver={e => {
+																							if (!e.dataTransfer.types.includes("text/plain"))
+																								return;
+																							e.preventDefault();
+																							e.stopPropagation();
+																							e.dataTransfer.dropEffect = "move";
+																							const r = e.currentTarget.getBoundingClientRect();
+																							setProjInsert({
+																								path,
+																								edge:
+																									e.clientY < r.top + r.height / 2
+																										? "before"
+																										: "after",
+																							});
+																						}}
+																						onDragLeave={() =>
+																							setProjInsert(cur =>
+																								cur?.path === path ? null : cur,
+																							)
+																						}
+																						onDrop={e => {
+																							e.preventDefault();
+																							e.stopPropagation();
+																							const data = e.dataTransfer.getData("text/plain");
+																							const r = e.currentTarget.getBoundingClientRect();
+																							const edge =
+																								e.clientY < r.top + r.height / 2
+																									? ("before" as const)
+																									: ("after" as const);
+																							setProjInsert(null);
+																							if (!data.startsWith("project:")) return;
+																							const from = data.slice(8);
+																							if (from === path) return;
+																							const current = orderedProjects.map(
+																								project => project.root,
+																							);
+																							const next = current.filter(root => root !== from);
+																							let ti = next.indexOf(path);
+																							if (ti < 0) return;
+																							if (edge === "after") ti += 1;
+																							next.splice(ti, 0, from);
+																							if (next.every((root, i) => root === current[i]))
+																								return;
+																							// FLIP: snapshot block tops before the reorder commits.
+																							captureProjectFlip(e.currentTarget);
+																							setProjectOrder(next);
+																						}}
+																						onClick={() => toggleProject(path)}
+																						onContextMenu={e => {
+																							// Project blocks carry the same right-click
+																							// menu as group blocks (remove project lives here, not as
+																							// a lone side button).
+																							e.preventDefault();
+																							setProjectCtx({
+																								path,
+																								x: e.clientX,
+																								y: e.clientY,
+																							});
+																						}}
+																					>
+																						<Icon name="folder" className="h-3 w-3" />
+																						<span className="min-w-0 flex-1 truncate">
+																							{label}
+																						</span>
+																						{project.kind === "implicit" && (
+																							<span
+																								className="flex-shrink-0 text-[10px] text-[var(--color-text-faint)]"
+																								title={t("settings.implicitProjectHint")}
+																							>
+																								{t("settings.implicitProject")}
+																							</span>
+																						)}
+																						<span className="gui-project-count">
+																							{list.length}
+																						</span>
+																						<Icon
+																							name="arrow-down-s"
+																							className={`gui-project-chevron${isCollapsed ? " gui-project-chevron--closed" : ""}`}
+																						/>
+																					</button>
+																					<span className="gui-project-actions">
+																						{project?.kind === "implicit" ? (
+																							<button
+																								type="button"
+																								className="gui-project-action"
+																								title={t("settings.promoteProject")}
+																								aria-label={t("settings.promoteProject")}
+																								disabled={!rpc}
+																								onClick={e => {
+																									e.stopPropagation();
+																									promoteProject(path);
+																								}}
+																							>
+																								<Icon name="folder-add" className="h-3 w-3" />
+																							</button>
+																						) : (
+																							<button
+																								type="button"
+																								className="gui-project-action"
+																								title={t("projectDialog.editTitle")}
+																								aria-label={t("projectDialog.editTitle")}
+																								disabled={!rpc}
+																								onClick={e => {
+																									e.stopPropagation();
+																									openProjectEditor(path);
+																								}}
+																							>
+																								<Icon name="pencil" className="h-3 w-3" />
+																							</button>
+																						)}
+																						<button
+																							type="button"
+																							className="gui-project-action"
+																							title={t("tools.more")}
+																							aria-label={t("tools.more")}
+																							aria-haspopup="menu"
+																							onClick={e => {
+																								e.stopPropagation();
+																								const rect =
+																									e.currentTarget.getBoundingClientRect();
+																								setProjectCtx({
+																									path,
+																									x: rect.left,
+																									y: rect.bottom + 4,
+																								});
+																							}}
+																						>
+																							<Icon name="more" className="h-3 w-3" />
+																						</button>
+																						<button
+																							type="button"
+																							className="gui-project-action gui-project-action--new"
+																							title={t("settings.newSession")}
+																							aria-label={t("settings.newSession")}
+																							disabled={!onNewSessionInProject}
+																							onClick={e => {
+																								e.stopPropagation();
+																								onNewSessionInProject?.(path);
+																							}}
+																						>
+																							<Icon name="add" className="h-3 w-3" />
+																						</button>
+																					</span>
+																					{projectCard?.path === path && (
+																						<ProjectHoverCard
+																							name={label}
+																							directories={[
+																								{ path, primary: true },
+																								...project.additionalDirs.map(root => ({
+																									path: root,
+																									primary: false,
+																								})),
+																							]}
+																							sessionCount={list.length}
+																							labelOf={pathBaseName}
+																							onOpenDirectory={openFolder}
+																							openLabel={openFolderLabel()}
+																							anchor={projectCard}
+																							cardRef={element => {
+																								projectCardEl.current = element;
+																							}}
+																							onPointerEnter={() => {
+																								if (projectCardTimer.current !== null)
+																									window.clearTimeout(
+																										projectCardTimer.current,
+																									);
+																								projectCardTimer.current = null;
+																							}}
+																							onPointerLeave={hideProjectCardSoon}
+																							onRequestReturnFocus={returnFocusToProjectBlock}
+																						/>
+																					)}
+																				</div>
+																				<ProjectCollapse collapsed={isCollapsed}>
+																					{list.length === 0 ? (
+																						<p className="gui-project-empty">
+																							{t("settings.noSessions")}
+																						</p>
+																					) : (
+																						<SessionList
+																							nodes={list}
+																							selectedId={selectedId}
+																							onSelect={onSelect}
+																							onContextMenu={openSessionCtx}
+																							unread={unread}
+																							failed={failed}
+																							pausedIds={pausedIds}
+																							workingIds={workingIds}
+																							needsYouIds={needsYouIds}
+																							statuses={statuses}
+																							emojis={sessionEmoji}
+																							onRenameSession={onRenameSession}
+																							searchQuery={sessionQuery}
+																							retitlingId={retitlingId}
+																						/>
+																					)}
+																				</ProjectCollapse>
+																			</div>
+																		);
+																	})}
+																	{noFolder.length > 0 && (
+																		<div className="mb-1.5">
+																			<div className="gui-group-label flex items-center gap-1 px-2 pb-1 pt-2.5">
+																				<Icon name="folder" className="h-3 w-3" />
+																				<span className="min-w-0 flex-1 truncate">
+																					{t("transcript.noFolder")}
+																				</span>
+																				<span className="text-[12px] text-[var(--color-text-faint)]">
+																					{noFolder.length}
+																				</span>
+																			</div>
+																			<SessionList
+																				nodes={noFolder}
+																				selectedId={selectedId}
+																				onSelect={onSelect}
+																				onContextMenu={openSessionCtx}
+																				unread={unread}
+																				failed={failed}
+																				pausedIds={pausedIds}
+																				workingIds={workingIds}
+																				needsYouIds={needsYouIds}
+																				statuses={statuses}
+																				emojis={sessionEmoji}
+																				onRenameSession={onRenameSession}
+																				searchQuery={sessionQuery}
+																				retitlingId={retitlingId}
+																			/>
+																		</div>
+																	)}
+																</>
+															);
+														})()}
+										</div>
+									</>
+								) : (
+									<>
+										{/* Pinned sessions show in the groups tab too, above custom groups. */}
+										{pinnedNodes.length > 0 && (
+											<div className="mb-1.5">
+												<div className="gui-group-label px-2 pb-1 pt-2.5">{t("settings.pinned")}</div>
+												<SessionList
+													nodes={pinnedNodes}
+													selectedId={selectedId}
+													onSelect={onSelect}
+													onContextMenu={openSessionCtx}
+													pausedIds={pausedIds}
+													workingIds={workingIds}
+													needsYouIds={needsYouIds}
+													statuses={statuses}
+													emojis={sessionEmoji}
+													onRenameSession={onRenameSession}
+													searchQuery={sessionQuery}
+													retitlingId={retitlingId}
+												/>
+											</div>
+										)}
+										{/* The groups tab lists sessions too — custom
+										 * groups on top, then the time-grouped session tree. */}
+										<CustomGroups
+											groups={groups}
+											allOverride={groupsAll}
+											onOverrideClear={() => setGroupsAll(null)}
+											// Pinned sessions leave their groups (mutually exclusive): the
+											// pinned section above owns them while pinned.
+											nodes={searchedNodes.filter(n => !pinned.includes(n.entry.id))}
+											selectedId={selectedId}
+											onSelect={onSelect}
+											onSessionContextMenu={openSessionCtx}
+											onAddGroup={() =>
+												setGroups(g => [
+													...g,
+													{
+														name: t("settings.newGroup"),
+														sessions: [],
+														color: GROUP_COLORS[Math.floor(Math.random() * GROUP_COLORS.length)],
 													},
-												],
-											},
-										]
-									: []),
-								{
-									label: t("settings.renameTask"),
-									icon: "pencil",
-									onSelect: () => void renameSession(sessionCtx.id),
-								},
-								// AI rename (daemon session.retitle: title from the first
-								// user message, same pipeline as auto-title). Gated on the
-								// prop so hosts without it keep the old menu shape. The row
-								// carries the busy state until the call settles, so cleanup
-								// lives in `finally` — a host callback that throws
-								// synchronously must not wedge `retitlingId`.
-								...(onRetitleSession
-									? [
-											{
-												label:
-													retitlingId === sessionCtx.id ? t("general.aiRenaming") : t("general.aiRename"),
-												icon: "ai-generate-2",
-												disabled: retitlingId !== null,
-												onSelect: () => {
-													const id = sessionCtx.id;
-													const run = onRetitleSession;
-													setRetitlingId(id);
-													void (async () => {
-														try {
-															const result = await run(id);
-															if (!result.ok)
+												])
+											}
+											onNewSession={onNewSession}
+											onDropSession={(i, id) =>
+												setGroups(gs =>
+													gs.map((g, gi) =>
+														gi !== i
+															? g
+															: {
+																	...g,
+																	sessions: g.sessions.includes(id) ? g.sessions : [...g.sessions, id],
+																},
+													),
+												)
+											}
+											onContextMenu={(i, x, y) => setGroupCtx({ index: i, x, y })}
+											onReorder={(from, to) =>
+												setGroups(gs => {
+													const next = [...gs];
+													const [moved] = next.splice(from, 1);
+													next.splice(to, 0, moved);
+													return next;
+												})
+											}
+											editIndex={groupEditIdx}
+											onEditStart={setGroupEditIdx}
+											onRename={(i, name) =>
+												setGroups(gs => gs.map((g, gi) => (gi === i ? { ...g, name } : g)))
+											}
+											onReorderMember={(gi, sessionId, to) =>
+												setGroups(gs =>
+													gs.map((g, i) => {
+														if (i !== gi) return g;
+														const from = g.sessions.indexOf(sessionId);
+														if (from < 0) return g;
+														const next = [...g.sessions];
+														next.splice(from, 1);
+														next.splice(to, 0, sessionId);
+														return { ...g, sessions: next };
+													}),
+												)
+											}
+											unread={unread}
+											failed={failed}
+											pausedIds={pausedIds}
+											workingIds={workingIds}
+											needsYouIds={needsYouIds}
+											statuses={statuses}
+											emojis={sessionEmoji}
+											onRenameSession={onRenameSession}
+											searchQuery={sessionQuery}
+											retitlingId={retitlingId}
+										/>
+										{cronNodes.length > 0 && cronSection}
+										<GroupedSessionList
+											nodes={regularNodes}
+											selectedId={selectedId}
+											onSelect={onSelect}
+											onContextMenu={openSessionCtx}
+											unread={unread}
+											failed={failed}
+											pausedIds={pausedIds}
+											workingIds={workingIds}
+											needsYouIds={needsYouIds}
+											statuses={statuses}
+											emojis={sessionEmoji}
+											onRenameSession={onRenameSession}
+											searchQuery={sessionQuery}
+											retitlingId={retitlingId}
+										/>
+									</>
+								)}
+							</div>
+							<ScrollEdgeBlur edge="top" />
+							<ScrollEdgeBlur edge="end" />
+						</div>
+					</div>
+					{/* No sidebar footer: the instance seat is the header pill and
+					 * the account entry lives in the rail — the footer block that
+					 * duplicated both here was already always switched off in
+					 * the desktop shell, so it is gone rather than dormant. */}
+				</div>
+				{/* Session right-click menu: archive, copy id. */}
+				<ContextMenu
+					open={sessionCtx !== null}
+					x={sessionCtx?.x ?? 0}
+					y={sessionCtx?.y ?? 0}
+					onClose={() => setSessionCtx(null)}
+					items={
+						sessionCtx
+							? [
+									{
+										label: pinned.includes(sessionCtx.id) ? t("settings.unpinTask") : t("settings.pinTask"),
+										icon: "pushpin",
+										onSelect: () =>
+											persistPinned(
+												pinned.includes(sessionCtx.id)
+													? pinned.filter(x => x !== sessionCtx.id)
+													: [sessionCtx.id, ...pinned],
+											),
+									},
+									{
+										label: t("settings.setSessionEmoji"),
+										icon: "emotion-happy",
+										onSelect: () => {
+											setEmojiDraft(sessionEmoji.get(sessionCtx.id) ?? "");
+											setEmojiTarget(sessionCtx.id);
+											setSessionCtx(null);
+										},
+									},
+									{
+										label: t("general.reloadSession"),
+										icon: "refresh",
+										disabled: !onReloadSession,
+										onSelect: () => onReloadSession?.(sessionCtx.id),
+									},
+									...(onForkSession
+										? [
+												{
+													label: t("sessions.fork"),
+													icon: "git-branch",
+													disabled: sessionNodeOf(sessionCtx.id)?.entry.advisor === true,
+													submenu: [
+														{
+															label: t("sessions.forkInCurrentFolder"),
+															icon: "folder",
+															onSelect: () => {
+																void onForkSession(sessionCtx.id, "current");
+															},
+														},
+														{
+															label: t("sessions.forkInNewWorktree"),
+															icon: "git-branch",
+															onSelect: () => {
+																const id = sessionCtx.id;
+																const cwd = sessionMeta.get(id)?.cwd;
+																const project = cwd ? projectOf(cwd) : undefined;
+																const isMultiFolder =
+																	(sessionDirs !== null && sessionDirs.length > 1) ||
+																	(project !== undefined && project.additionalDirs.length > 0);
+																if (isMultiFolder) {
+																	pushActionToast({
+																		kind: "error",
+																		title: t("sessions.forkFailedTitle"),
+																		message: t("sessions.forkWorktreeMultiFolder"),
+																		dedupeKey: `session:fork:${id}`,
+																	});
+																	return;
+																}
+																void onForkSession(id, "worktree");
+															},
+														},
+													],
+												},
+											]
+										: []),
+									{
+										label: t("settings.renameTask"),
+										icon: "pencil",
+										onSelect: () => void renameSession(sessionCtx.id),
+									},
+									// AI rename (daemon session.retitle: title from the first
+									// user message, same pipeline as auto-title). Gated on the
+									// prop so hosts without it keep the old menu shape. The row
+									// carries the busy state until the call settles, so cleanup
+									// lives in `finally` — a host callback that throws
+									// synchronously must not wedge `retitlingId`.
+									...(onRetitleSession
+										? [
+												{
+													label:
+														retitlingId === sessionCtx.id
+															? t("general.aiRenaming")
+															: t("general.aiRename"),
+													icon: "ai-generate-2",
+													disabled: retitlingId !== null,
+													onSelect: () => {
+														const id = sessionCtx.id;
+														const run = onRetitleSession;
+														setRetitlingId(id);
+														void (async () => {
+															try {
+																const result = await run(id);
+																if (!result.ok)
+																	pushActionToast({
+																		kind: "error",
+																		message: retitleFailureMessage(result.reason),
+																	});
+															} catch {
 																pushActionToast({
 																	kind: "error",
-																	message: retitleFailureMessage(result.reason),
+																	message: retitleFailureMessage("failed"),
 																});
-														} catch {
-															pushActionToast({
-																kind: "error",
-																message: retitleFailureMessage("failed"),
-															});
-														} finally {
-															setRetitlingId(current => (current === id ? null : current));
-														}
-													})();
+															} finally {
+																setRetitlingId(current => (current === id ? null : current));
+															}
+														})();
+													},
 												},
-											},
-										]
-									: []),
-								{
-									// Open this session beside the active chat. The
-									// chat surface owns the panel tabs, so the row
-									// hands the request over as a window event — the
-									// same bridge pattern as the selection ask.
-									label: t("general.openToSide"),
-									icon: "layout-right",
-									onSelect: () => {
-										const id = sessionCtx.id;
-										const node = sessionNodeOf(id);
-										const advisor = node?.entry.advisor === true;
-										const rawEntryLabel = node?.entry.label ?? "";
-										window.dispatchEvent(
-											new CustomEvent("musepi-gui-open-session-side", {
-												detail: {
-													sessionId: id,
-													label:
-														advisor && !rawEntryLabel.trim()
-															? t("general.advisorSession")
-															: sessionLabelOf(id),
-													readOnly: advisor,
-												},
-											}),
+											]
+										: []),
+									{
+										// Open this session beside the active chat. The
+										// chat surface owns the panel tabs, so the row
+										// hands the request over as a window event — the
+										// same bridge pattern as the selection ask.
+										label: t("general.openToSide"),
+										icon: "layout-right",
+										onSelect: () => {
+											const id = sessionCtx.id;
+											const node = sessionNodeOf(id);
+											const advisor = node?.entry.advisor === true;
+											const rawEntryLabel = node?.entry.label ?? "";
+											window.dispatchEvent(
+												new CustomEvent("musepi-gui-open-session-side", {
+													detail: {
+														sessionId: id,
+														label:
+															advisor && !rawEntryLabel.trim()
+																? t("general.advisorSession")
+																: sessionLabelOf(id),
+														readOnly: advisor,
+													},
+												}),
+											);
+											setSessionCtx(null);
+										},
+									},
+									{
+										// Right-click: any session row (parent or
+										// subagent) can be popped out into the mini chat
+										// window; non-Electron hosts fall back to opening
+										// it in place (handled by the app callback).
+										label: t("general.openMiniChat"),
+										icon: "chat-1",
+										onSelect: () => onOpenMiniChat?.(sessionCtx.id),
+									},
+									{
+										label: t("settings.archiveTask"),
+										icon: "archive",
+										// cwd rides along so the archive row can show the folder.
+										// Archiving is a local list edit, so the undo is a
+										// synchronous reverse — no confirm dialog, no RPC.
+										onSelect: () => {
+											archiveSession(sessionCtx.id, sessionMeta.get(sessionCtx.id)?.cwd);
+											pushActionToast({
+												kind: "success",
+												message: t("general.sessionArchived"),
+												dedupeKey: `session:archive:${sessionCtx.id}`,
+												actionLabel: t("general.undo"),
+												onAction: () => unarchiveSession(sessionCtx.id),
+											});
+										},
+									},
+									{
+										label: unread?.has(sessionCtx.id) ? t("settings.markRead") : t("settings.markUnread"),
+										icon: "chat-1",
+										onSelect: () => onToggleUnread?.(sessionCtx.id),
+									},
+									{ divider: true },
+									{
+										label: t("settings.copyPath"),
+										icon: "folder",
+										disabled: !sessionMeta.get(sessionCtx.id)?.cwd,
+										onSelect: () => {
+											const cwd = sessionMeta.get(sessionCtx.id)?.cwd;
+											if (cwd) void navigator.clipboard?.writeText(cwd).catch(() => {});
+										},
+									},
+									// 文件面板根目录：一个会话可挂多个工作目录，文件面板
+									// 一次只浏览一个；这里选择的是「下次打开文件面板时用哪
+									// 个根」，选择按 session id 隔离，切会话不会串。
+									...(() => {
+										if (!sessionDirs || !rpc) return [];
+										const roots = sessionDirs.map(directory => directory.path);
+										const cwd = sessionMeta.get(sessionCtx.id)?.cwd ?? roots[0] ?? "";
+										if (!cwd) return [];
+										const selected = resolveWorkspaceRoot(
+											cwd,
+											roots,
+											fileRootSelection.get(rootSelectionKey(sessionCtx.id, cwd)),
 										);
-										setSessionCtx(null);
+										return [
+											{ divider: true },
+											...(roots.length > 1
+												? roots.map(path => ({
+														label: pathBaseName(path),
+														description: directoriesEqual(path, cwd)
+															? t("settings.primaryDirectory")
+															: path,
+														icon: directoriesEqual(path, selected) ? "check" : "folder",
+														onSelect: () => {
+															fileRootSelection.set(rootSelectionKey(sessionCtx.id, cwd), path);
+															pushActionToast({
+																kind: "success",
+																message: t("general.fileRootSelected", { path }),
+															});
+														},
+													}))
+												: []),
+											{
+												label: t("settings.addWorkingDirectory"),
+												icon: "folder-add",
+												onSelect: () => void addWorkingDirectory(sessionCtx.id),
+											},
+											...(isRemoteMirrorCwd(cwd)
+												? []
+												: [
+														{
+															label: t("settings.addWorkingDirectoryRemember"),
+															description: t("settings.addWorkingDirectoryRememberHint"),
+															icon: "folder-add" as const,
+															onSelect: () => void addWorkingDirectory(sessionCtx.id, true),
+														},
+													]),
+											...sessionDirs
+												.filter(directory => !directory.primary)
+												.map(directory => ({
+													label: `${t("settings.removeDirectory")}: ${pathBaseName(directory.path)}`,
+													description: directory.path,
+													icon: "delete-bin",
+													danger: true,
+													onSelect: () => void removeWorkingDirectory(sessionCtx.id, directory.path),
+												})),
+										];
+									})(),
+									{
+										label: t("transcript.copySessionId"),
+										icon: "clipboard",
+										onSelect: () => {
+											void navigator.clipboard?.writeText(sessionCtx.id).catch(() => {});
+										},
 									},
-								},
-								{
-									// Right-click: any session row (parent or
-									// subagent) can be popped out into the mini chat
-									// window; non-Electron hosts fall back to opening
-									// it in place (handled by the app callback).
-									label: t("general.openMiniChat"),
-									icon: "chat-1",
-									onSelect: () => onOpenMiniChat?.(sessionCtx.id),
-								},
-								{
-									label: t("settings.archiveTask"),
-									icon: "archive",
-									// cwd rides along so the archive row can show the folder.
-									// Archiving is a local list edit, so the undo is a
-									// synchronous reverse — no confirm dialog, no RPC.
-									onSelect: () => {
-										archiveSession(sessionCtx.id, sessionMeta.get(sessionCtx.id)?.cwd);
-										pushActionToast({
-											kind: "success",
-											message: t("general.sessionArchived"),
-											dedupeKey: `session:archive:${sessionCtx.id}`,
-											actionLabel: t("general.undo"),
-											onAction: () => unarchiveSession(sessionCtx.id),
-										});
+									{ divider: true },
+									{
+										label: openFolderLabel(),
+										icon: "folder-open",
+										disabled: !sessionMeta.get(sessionCtx.id)?.cwd,
+										onSelect: () => openInFinder(sessionCtx.id),
 									},
-								},
-								{
-									label: unread?.has(sessionCtx.id) ? t("settings.markRead") : t("settings.markUnread"),
-									icon: "chat-1",
-									onSelect: () => onToggleUnread?.(sessionCtx.id),
-								},
-								{ divider: true },
-								{
-									label: t("settings.copyPath"),
-									icon: "folder",
-									disabled: !sessionMeta.get(sessionCtx.id)?.cwd,
-									onSelect: () => {
-										const cwd = sessionMeta.get(sessionCtx.id)?.cwd;
-										if (cwd) void navigator.clipboard?.writeText(cwd).catch(() => {});
-									},
-								},
-								// 文件面板根目录：一个会话可挂多个工作目录，文件面板
-								// 一次只浏览一个；这里选择的是「下次打开文件面板时用哪
-								// 个根」，选择按 session id 隔离，切会话不会串。
-								...(() => {
-									if (!sessionDirs || !rpc) return [];
-									const roots = sessionDirs.map(directory => directory.path);
-									const cwd = sessionMeta.get(sessionCtx.id)?.cwd ?? roots[0] ?? "";
-									if (!cwd) return [];
-									const selected = resolveWorkspaceRoot(
-										cwd,
-										roots,
-										fileRootSelection.get(rootSelectionKey(sessionCtx.id, cwd)),
-									);
-									return [
-										{ divider: true },
-										...(roots.length > 1
-											? roots.map(path => ({
-													label: pathBaseName(path),
-													description: directoriesEqual(path, cwd) ? t("settings.primaryDirectory") : path,
-													icon: directoriesEqual(path, selected) ? "check" : "folder",
+									// Export transcript (read-only session.snapshot RPC,
+									// same Markdown builder as the top-bar menu). Gated on
+									// the prop like delete.
+									...(onExportSession
+										? [
+												{
+													label: t("general.exportMarkdown"),
+													icon: "download",
 													onSelect: () => {
-														fileRootSelection.set(rootSelectionKey(sessionCtx.id, cwd), path);
-														pushActionToast({
-															kind: "success",
-															message: t("general.fileRootSelected", { path }),
+														const id = sessionCtx.id;
+														void onExportSession(id, sessionLabelOf(id)).then(ok => {
+															if (!ok)
+																pushActionToast({ kind: "error", message: t("general.exportFailed") });
 														});
 													},
-												}))
-											: []),
-										{
-											label: t("settings.addWorkingDirectory"),
-											icon: "folder-add",
-											onSelect: () => void addWorkingDirectory(sessionCtx.id),
-										},
-										...(isRemoteMirrorCwd(cwd)
-											? []
-											: [
-													{
-														label: t("settings.addWorkingDirectoryRemember"),
-														description: t("settings.addWorkingDirectoryRememberHint"),
-														icon: "folder-add" as const,
-														onSelect: () => void addWorkingDirectory(sessionCtx.id, true),
+												},
+											]
+										: []),
+									// Permanent delete (daemon session.delete + centralized
+									// confirm in app.deleteSession, same as the top-bar menu).
+									// Gated on the prop so hosts without deletion keep the
+									// old menu shape.
+									...(onDeleteSession
+										? [
+												{ divider: true },
+												{
+													label: t("general.deleteSession"),
+													icon: "delete-bin",
+													danger: true,
+													onSelect: () => {
+														void onDeleteSession(sessionCtx.id);
 													},
-												]),
-										...sessionDirs
-											.filter(directory => !directory.primary)
-											.map(directory => ({
-												label: `${t("settings.removeDirectory")}: ${pathBaseName(directory.path)}`,
-												description: directory.path,
-												icon: "delete-bin",
-												danger: true,
-												onSelect: () => void removeWorkingDirectory(sessionCtx.id, directory.path),
-											})),
-									];
-								})(),
-								{
-									label: t("transcript.copySessionId"),
-									icon: "clipboard",
-									onSelect: () => {
-										void navigator.clipboard?.writeText(sessionCtx.id).catch(() => {});
+												},
+											]
+										: []),
+								]
+							: []
+					}
+				/>
+				{/* Group right-click menu: rename / delete. */}
+				<ContextMenu
+					open={groupCtx !== null}
+					x={groupCtx?.x ?? 0}
+					y={groupCtx?.y ?? 0}
+					onClose={() => setGroupCtx(null)}
+					items={
+						groupCtx
+							? [
+									{
+										label: t("transcript.renameGroup"),
+										icon: "pencil",
+										onSelect: () => renameGroup(groupCtx.index),
 									},
-								},
+									{ divider: true },
+									...GROUP_COLORS.map(color => ({
+										label: t("settings.groupColorWithColor", { color: color }),
+										icon: "circle" as const,
+										onSelect: () =>
+											setGroups(gs => gs.map((g, i) => (i === groupCtx.index ? { ...g, color } : g))),
+										color,
+									})),
+									{ divider: true },
+									{
+										label: t("transcript.deleteGroup"),
+										icon: "delete-bin",
+										danger: true,
+										onSelect: () => setGroups(gs => gs.filter((_, i) => i !== groupCtx.index)),
+									},
+								]
+							: []
+					}
+				/>
+				{/* Project block right-click menu: same frosted-glass ContextMenu
+				 * component as the group menu — open folder, copy path, rename,
+				 * working directories, remove project. An implicit row (session
+				 * history backfill) is read-only until it is promoted to managed. */}
+				<ContextMenu
+					open={projectCtx !== null}
+					x={projectCtx?.x ?? 0}
+					y={projectCtx?.y ?? 0}
+					onClose={() => setProjectCtx(null)}
+					items={(() => {
+						if (!projectCtx) return [];
+						const project = projectOf(projectCtx.path);
+						const reveal = {
+							label: openFolderLabel(),
+							icon: "folder-open",
+							onSelect: () => openFolder(projectCtx.path),
+						};
+						const copyPath = {
+							label: t("settings.copyPath"),
+							icon: "clipboard",
+							onSelect: () => {
+								void navigator.clipboard?.writeText(projectCtx.path).catch(() => {});
+							},
+						};
+						if (!project || project.kind === "implicit") {
+							return [
+								reveal,
+								copyPath,
 								{ divider: true },
 								{
-									label: openFolderLabel(),
-									icon: "folder-open",
-									disabled: !sessionMeta.get(sessionCtx.id)?.cwd,
-									onSelect: () => openInFinder(sessionCtx.id),
+									label: t("settings.promoteProject"),
+									description: t("settings.promoteProjectHint"),
+									icon: "folder-add",
+									disabled: !rpc,
+									onSelect: () => promoteProject(projectCtx.path),
 								},
-								// Export transcript (read-only session.snapshot RPC,
-								// same Markdown builder as the top-bar menu). Gated on
-								// the prop like delete.
-								...(onExportSession
-									? [
-											{
-												label: t("general.exportMarkdown"),
-												icon: "download",
-												onSelect: () => {
-													const id = sessionCtx.id;
-													void onExportSession(id, sessionLabelOf(id)).then(ok => {
-														if (!ok)
-															pushActionToast({ kind: "error", message: t("general.exportFailed") });
-													});
-												},
-											},
-										]
-									: []),
-								// Permanent delete (daemon session.delete + centralized
-								// confirm in app.deleteSession, same as the top-bar menu).
-								// Gated on the prop so hosts without deletion keep the
-								// old menu shape.
-								...(onDeleteSession
-									? [
-											{ divider: true },
-											{
-												label: t("general.deleteSession"),
-												icon: "delete-bin",
-												danger: true,
-												onSelect: () => {
-													void onDeleteSession(sessionCtx.id);
-												},
-											},
-										]
-									: []),
-							]
-						: []
-				}
-			/>
-			{/* Group right-click menu: rename / delete. */}
-			<ContextMenu
-				open={groupCtx !== null}
-				x={groupCtx?.x ?? 0}
-				y={groupCtx?.y ?? 0}
-				onClose={() => setGroupCtx(null)}
-				items={
-					groupCtx
-						? [
-								{
-									label: t("transcript.renameGroup"),
-									icon: "pencil",
-									onSelect: () => renameGroup(groupCtx.index),
-								},
-								{ divider: true },
-								...GROUP_COLORS.map(color => ({
-									label: t("settings.groupColorWithColor", { color: color }),
-									icon: "circle" as const,
-									onSelect: () =>
-										setGroups(gs => gs.map((g, i) => (i === groupCtx.index ? { ...g, color } : g))),
-									color,
-								})),
-								{ divider: true },
-								{
-									label: t("transcript.deleteGroup"),
-									icon: "delete-bin",
-									danger: true,
-									onSelect: () => setGroups(gs => gs.filter((_, i) => i !== groupCtx.index)),
-								},
-							]
-						: []
-				}
-			/>
-			{/* Project block right-click menu: same frosted-glass ContextMenu
-			 * component as the group menu — open folder, copy path, rename,
-			 * working directories, remove project. An implicit row (session
-			 * history backfill) is read-only until it is promoted to managed. */}
-			<ContextMenu
-				open={projectCtx !== null}
-				x={projectCtx?.x ?? 0}
-				y={projectCtx?.y ?? 0}
-				onClose={() => setProjectCtx(null)}
-				items={(() => {
-					if (!projectCtx) return [];
-					const project = projectOf(projectCtx.path);
-					const reveal = {
-						label: openFolderLabel(),
-						icon: "folder-open",
-						onSelect: () => openFolder(projectCtx.path),
-					};
-					const copyPath = {
-						label: t("settings.copyPath"),
-						icon: "clipboard",
-						onSelect: () => {
-							void navigator.clipboard?.writeText(projectCtx.path).catch(() => {});
-						},
-					};
-					if (!project || project.kind === "implicit") {
+							];
+						}
 						return [
 							reveal,
 							copyPath,
 							{ divider: true },
 							{
-								label: t("settings.promoteProject"),
-								description: t("settings.promoteProjectHint"),
-								icon: "folder-add",
+								label: t("projectDialog.editTitle"),
+								description: t("settings.manageDirectoriesHint"),
+								icon: "pencil",
 								disabled: !rpc,
-								onSelect: () => promoteProject(projectCtx.path),
+								onSelect: () => {
+									setProjectCtx(null);
+									openProjectEditor(projectCtx.path);
+								},
+							},
+							{ divider: true },
+							{
+								label: t("general.removeProject"),
+								icon: "delete-bin",
+								danger: true,
+								disabled: !rpc,
+								onSelect: () => removeProject(projectCtx.path),
 							},
 						];
-					}
-					return [
-						reveal,
-						copyPath,
-						{ divider: true },
-						{
-							label: t("projectDialog.editTitle"),
-							description: t("settings.manageDirectoriesHint"),
-							icon: "pencil",
-							disabled: !rpc,
-							onSelect: () => {
-								setProjectCtx(null);
-								openProjectEditor(projectCtx.path);
-							},
-						},
-						{ divider: true },
-						{
-							label: t("general.removeProject"),
-							icon: "delete-bin",
-							danger: true,
-							disabled: !rpc,
-							onSelect: () => removeProject(projectCtx.path),
-						},
-					];
-				})()}
-			/>
-			{/* Session emoji: a compact palette plus a free-text field so a
-			 * custom glyph is still possible. Stored locally like tags/pins. */}
-			<DialogFrame
-				open={emojiTarget !== null}
-				onClose={() => setEmojiTarget(null)}
-				label={t("settings.sessionEmoji")}
-				className="gui-emoji-dialog"
-			>
-				<div className="flex flex-col gap-3">
-					<div className="gui-new-project-field">
-						<div className="gui-new-project-label">{t("settings.sessionEmoji")}</div>
-						<input
-							className="gui-input w-full"
-							value={emojiDraft}
-							maxLength={16}
-							autoFocus
-							placeholder="😀"
-							onChange={event => setEmojiDraft(event.target.value)}
-							onKeyDown={event => {
-								if (event.key === "Enter" && emojiTarget) {
-									setSessionEmoji(emojiTarget, emojiDraft);
-									setEmojiTarget(null);
-								}
-							}}
-						/>
-						<p className="m-0 text-[11px] text-[var(--color-text-faint)]">{t("settings.sessionEmojiHint")}</p>
-					</div>
-					<div className="gui-emoji-grid">
-						{SESSION_EMOJI_PALETTE.map(emoji => (
-							<button
-								key={emoji}
-								type="button"
-								className={`gui-emoji-chip${emojiDraft === emoji ? " gui-emoji-chip--active" : ""}`}
-								onClick={() => setEmojiDraft(emoji)}
-							>
-								{emoji}
-							</button>
-						))}
-					</div>
-					<div className="flex items-center justify-between gap-2">
-						<button
-							type="button"
-							className="gui-btn"
-							onClick={() => {
-								if (emojiTarget) setSessionEmoji(emojiTarget, null);
-								setEmojiTarget(null);
-							}}
-						>
-							{t("settings.clearEmoji")}
-						</button>
-						<div className="flex items-center gap-2">
-							<button type="button" className="gui-btn" onClick={() => setEmojiTarget(null)}>
-								{t("settings.cancel")}
-							</button>
+					})()}
+				/>
+				{/* Session emoji: a compact palette plus a free-text field so a
+				 * custom glyph is still possible. Stored locally like tags/pins. */}
+				<DialogFrame
+					open={emojiTarget !== null}
+					onClose={() => setEmojiTarget(null)}
+					label={t("settings.sessionEmoji")}
+					className="gui-emoji-dialog"
+				>
+					<div className="flex flex-col gap-3">
+						<div className="gui-new-project-field">
+							<div className="gui-new-project-label">{t("settings.sessionEmoji")}</div>
+							<input
+								className="gui-input w-full"
+								value={emojiDraft}
+								maxLength={16}
+								autoFocus
+								placeholder="😀"
+								onChange={event => setEmojiDraft(event.target.value)}
+								onKeyDown={event => {
+									if (event.key === "Enter" && emojiTarget) {
+										setSessionEmoji(emojiTarget, emojiDraft);
+										setEmojiTarget(null);
+									}
+								}}
+							/>
+							<p className="m-0 text-[11px] text-[var(--color-text-faint)]">{t("settings.sessionEmojiHint")}</p>
+						</div>
+						<div className="gui-emoji-grid">
+							{SESSION_EMOJI_PALETTE.map(emoji => (
+								<button
+									key={emoji}
+									type="button"
+									className={`gui-emoji-chip${emojiDraft === emoji ? " gui-emoji-chip--active" : ""}`}
+									onClick={() => setEmojiDraft(emoji)}
+								>
+									{emoji}
+								</button>
+							))}
+						</div>
+						<div className="flex items-center justify-between gap-2">
 							<button
 								type="button"
-								className="gui-btn gui-btn-primary"
+								className="gui-btn"
 								onClick={() => {
-									if (emojiTarget) setSessionEmoji(emojiTarget, emojiDraft);
+									if (emojiTarget) setSessionEmoji(emojiTarget, null);
 									setEmojiTarget(null);
 								}}
 							>
-								{t("general.save")}
+								{t("settings.clearEmoji")}
 							</button>
+							<div className="flex items-center gap-2">
+								<button type="button" className="gui-btn" onClick={() => setEmojiTarget(null)}>
+									{t("settings.cancel")}
+								</button>
+								<button
+									type="button"
+									className="gui-btn gui-btn-primary"
+									onClick={() => {
+										if (emojiTarget) setSessionEmoji(emojiTarget, emojiDraft);
+										setEmojiTarget(null);
+									}}
+								>
+									{t("general.save")}
+								</button>
+							</div>
 						</div>
 					</div>
-				</div>
-			</DialogFrame>
-			{/* One project modal for name + source folders. Create and edit share
-			 * the same body so the sidebar, project header and file pane cannot
-			 * drift into separate editing surfaces. */}
-			<ProjectDialog
-				open={projectDialog !== null}
-				mode={projectDialog?.mode ?? "edit"}
-				target={projectDialog?.target ?? null}
-				rpc={rpc ?? null}
-				onClose={() => setProjectDialog(null)}
-				onSaved={applyProjectResult}
-			/>
-			{/* Session hover card — one instance for the whole sidebar; rows
-			 *  report through the module bus (SessionHoverCard.tsx), the card
-			 *  portals to document.body so the sidebar's glass/transform
-			 *  ancestors can't hijack its fixed positioning. */}
-			{hoverCardEnabled && (
-				<SessionHoverCard
-					meta={sessionMeta}
-					modeCatalog={modeCatalog}
+				</DialogFrame>
+				{/* One project modal for name + source folders. Create and edit share
+				 * the same body so the sidebar, project header and file pane cannot
+				 * drift into separate editing surfaces. */}
+				<ProjectDialog
+					open={projectDialog !== null}
+					mode={projectDialog?.mode ?? "edit"}
+					target={projectDialog?.target ?? null}
 					rpc={rpc ?? null}
-					{...(onQuickReply ? { onQuickReply } : {})}
+					onClose={() => setProjectDialog(null)}
+					onSaved={applyProjectResult}
 				/>
-			)}
-		</aside>
+				{/* Session hover card — one instance for the whole sidebar; rows
+				 *  report through the module bus (SessionHoverCard.tsx), the card
+				 *  portals to document.body so the sidebar's glass/transform
+				 *  ancestors can't hijack its fixed positioning. */}
+				{hoverCardEnabled && (
+					<SessionHoverCard
+						meta={sessionMeta}
+						modeCatalog={modeCatalog}
+						rpc={rpc ?? null}
+						{...(onQuickReply ? { onQuickReply } : {})}
+					/>
+				)}
+			</aside>
+		</SplitVisibleSessionsContext.Provider>
 	);
 }

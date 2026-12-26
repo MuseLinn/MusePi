@@ -69,7 +69,9 @@ interface Band {
 export function readingBand(scroller: HTMLElement): Band {
 	const rect = scroller.getBoundingClientRect();
 	let top = rect.top;
-	for (const el of document.querySelectorAll<HTMLElement>(".gui-island, .gui-header, .sh-header, .gui-chat-head")) {
+	for (const el of document.querySelectorAll<HTMLElement>(
+		".gui-island, .gui-header, .sh-header, .gui-chat-head, .gui-side-session-head",
+	)) {
 		const head = el.getBoundingClientRect();
 		if (
 			head.height > 0 &&
@@ -90,24 +92,39 @@ export function readingBand(scroller: HTMLElement): Band {
 	return { top: top + PAD, bottom: rect.bottom, left: rect.left, right: rect.right };
 }
 
+const MIN_SCOPED_BAND_H = 150;
+
+/** Portal container for the reading guide: inside a split pane card or side
+ *  session frame, stay strictly inside that pane so `position: absolute` clips
+ *  cleanly and never leaks over sibling panes during split layout changes. */
+function resolveReplyGuideHost(scroller: HTMLElement): { target: HTMLElement; scoped: boolean } | null {
+	if (typeof document === "undefined") return null;
+	const splitCard = scroller.closest<HTMLElement>(".gui-split-pane-card");
+	if (splitCard) return { target: splitCard, scoped: true };
+	const sideFrame = scroller.closest<HTMLElement>(".gui-side-session-frame");
+	if (sideFrame) return { target: sideFrame, scoped: true };
+	if (scroller.closest(".gui-transcript-wrap")) return { target: document.body, scoped: false };
+	return { target: scroller.parentElement ?? document.body, scoped: false };
+}
+
 interface Place {
 	top: number;
 	left: number;
 	maxWidth: number;
 }
 
-function hasEnoughToGuide(box: HTMLElement, boxRect: DOMRect, band: Band): boolean {
+function hasEnoughToGuide(box: HTMLElement, boxRect: DOMRect, band: Band, scoped = false): boolean {
 	const bandH = band.bottom - band.top;
-	if (bandH <= 0) return false;
+	if (bandH <= 0 || (scoped && bandH < MIN_SCOPED_BAND_H)) return false;
 	if (boxRect.height > bandH * FILL_RATIO) return true;
 	return headingsIn(box).length >= 2 && boxRect.height > bandH * 0.45;
 }
 
-function pillPlace(box: HTMLElement, boxRect: DOMRect, band: Band): Place | null {
-	if (!hasEnoughToGuide(box, boxRect, band)) return null;
+function pillPlace(box: HTMLElement, boxRect: DOMRect, band: Band, scoped = false): Place | null {
+	if (!hasEnoughToGuide(box, boxRect, band, scoped)) return null;
 	if (boxRect.bottom < band.top + PILL_H + HIDE_SLACK) return null;
 	const left = Math.max(boxRect.left, band.left + PAD);
-	const maxWidth = Math.max(120, Math.min(MAX_W, Math.floor(band.right - boxRect.left - PAD)));
+	const maxWidth = Math.max(120, Math.min(MAX_W, Math.floor(band.right - left - PAD)));
 	return { top: band.top, left, maxWidth };
 }
 
@@ -160,17 +177,22 @@ export function ReplyGuide({
 			return;
 		}
 		const measure = (): void => {
-			setVisible(hasEnoughToGuide(box, box.getBoundingClientRect(), readingBand(found)));
+			const host = resolveReplyGuideHost(found);
+			setVisible(hasEnoughToGuide(box, box.getBoundingClientRect(), readingBand(found), host?.scoped ?? false));
 		};
 		measure();
 		const observer =
 			typeof IntersectionObserver === "function" ? new IntersectionObserver(measure, { root: found }) : null;
 		observer?.observe(box);
+		const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+		resizeObserver?.observe(found);
+		resizeObserver?.observe(box);
 		const onScroll = (): void => measure();
 		found.addEventListener("scroll", onScroll, { passive: true });
 		window.addEventListener("resize", onScroll);
 		return () => {
 			observer?.disconnect();
+			resizeObserver?.disconnect();
 			found.removeEventListener("scroll", onScroll);
 			window.removeEventListener("resize", onScroll);
 		};
@@ -186,8 +208,19 @@ export function ReplyGuide({
 		}
 		let raf = 0;
 		const sync = (): void => {
+			const host = resolveReplyGuideHost(scroller);
+			const scoped = host?.scoped ?? false;
 			const band = readingBand(scroller);
-			const nextPlace = pillPlace(box, box.getBoundingClientRect(), band);
+			const rawPlace = pillPlace(box, box.getBoundingClientRect(), band, scoped);
+			const hostRect = rawPlace && scoped && host ? host.target.getBoundingClientRect() : null;
+			const nextPlace =
+				rawPlace && hostRect
+					? {
+							top: rawPlace.top - hostRect.top,
+							left: rawPlace.left - hostRect.left,
+							maxWidth: rawPlace.maxWidth,
+						}
+					: rawPlace;
 			const headings = headingsIn(box);
 			headingsRef.current = headings;
 			const nextOutline = outlineOf(headings);
@@ -205,10 +238,10 @@ export function ReplyGuide({
 					? prev
 					: nextOutline,
 			);
-			if (nextPlace) {
+			if (rawPlace) {
 				const nextCurrent = sectionAt(
 					headings.map(heading => heading.getBoundingClientRect().top),
-					nextPlace.top + PILL_H + CURRENT_BONUS,
+					rawPlace.top + PILL_H + CURRENT_BONUS,
 				);
 				setCurrent(prev => (prev === nextCurrent ? prev : nextCurrent));
 			}
@@ -224,12 +257,16 @@ export function ReplyGuide({
 		sync();
 		scroller.addEventListener("scroll", schedule, { passive: true });
 		window.addEventListener("resize", schedule);
+		const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+		resizeObserver?.observe(scroller);
+		resizeObserver?.observe(box);
 		const mutation = typeof MutationObserver === "function" ? new MutationObserver(() => sync()) : null;
 		mutation?.observe(box, { childList: true, subtree: true, characterData: true });
 		return () => {
 			cancelAnimationFrame(raf);
 			scroller.removeEventListener("scroll", schedule);
 			window.removeEventListener("resize", schedule);
+			resizeObserver?.disconnect();
 			mutation?.disconnect();
 		};
 	}, [visible, scroller, boxRef]);
@@ -285,6 +322,12 @@ export function ReplyGuide({
 
 	if (!visible || !scroller || !place) return null;
 
+	const host = resolveReplyGuideHost(scroller);
+	const portalTarget = host?.target ?? null;
+	const isScoped = host?.scoped ?? false;
+	const anchorTopViewport =
+		isScoped && portalTarget ? portalTarget.getBoundingClientRect().top + place.top : place.top;
+
 	const goToStart = (): void => {
 		setOpen(false);
 		const box = boxRef.current;
@@ -295,27 +338,14 @@ export function ReplyGuide({
 		setOpen(false);
 		const heading = headingsRef.current[index] ?? headingsIn(boxRef.current ?? document.createElement("div"))[index];
 		if (!heading) return;
-		scrollByDelta(scroller, heading.getBoundingClientRect().top - place.top - PILL_H - PAD);
+		scrollByDelta(scroller, heading.getBoundingClientRect().top - anchorTopViewport - PILL_H - PAD);
 	};
 	const currentLabel = outline[current]?.text ?? t("transcript.replyGuideContents");
-
-	// Portal outside `.gui-transcript` so its top-scroll `mask-image` stacking
-	// context never washes out the pill and it renders cleanly above
-	// `.gui-chat-fade--top`. Inside a full ChatView (`.gui-transcript-wrap`),
-	// portal to `document.body` to escape `container-type: size` containment;
-	// in standalone probe harnesses without a wrap, portal to the scroller's
-	// parent so scoped harness queries still locate the pill.
-	const portalTarget =
-		typeof document !== "undefined"
-			? scroller.closest(".gui-transcript-wrap")
-				? document.body
-				: (scroller.parentElement ?? document.body)
-			: null;
 
 	const pill = (
 		<div
 			ref={pillRef}
-			className="gui-reply-guide gui-liquid-glass gui-pane-regular"
+			className={`gui-reply-guide gui-liquid-glass gui-pane-regular${isScoped ? " gui-reply-guide--scoped" : ""}`}
 			data-reply-guide=""
 			style={{ top: place.top, left: place.left, maxWidth: place.maxWidth }}
 		>

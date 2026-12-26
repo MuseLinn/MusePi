@@ -248,6 +248,50 @@ export function moveSessionToPane(
 }
 
 /**
+ * Reposition an existing leaf pane onto `edge` of `targetPaneId` while
+ * preserving the moved leaf's `id`, `sessionId`, and `label`.
+ * Keeps persistent pane identities (such as `"primary"`) mounted and never
+ * orphans the active session store during drag-to-split rearrangements.
+ */
+export function movePaneToEdge(
+	root: SplitNode,
+	sourcePaneId: string,
+	targetPaneId: string,
+	edge: SplitDirection | SplitEdge,
+	placement?: SplitPlacement,
+): SplitNode {
+	if (sourcePaneId === targetPaneId) return root;
+	const sourceLeaf = findLeafPane(root, sourcePaneId);
+	if (!sourceLeaf || !findLeafPane(root, targetPaneId)) return root;
+	const withoutSource = closePane(root, sourcePaneId);
+	const anchorId = findLeafPane(withoutSource, targetPaneId)
+		? targetPaneId
+		: (collectLeafPanes(withoutSource)[0]?.id ?? withoutSource.id);
+	const resolved = resolveAxisAndPlacement(edge, placement);
+	const walk = (node: SplitNode): SplitNode => {
+		if (node.kind === "leaf") {
+			if (node.id !== anchorId) return node;
+			const first = resolved.placement === "before" ? sourceLeaf : node;
+			const second = resolved.placement === "before" ? node : sourceLeaf;
+			return {
+				kind: "split",
+				id: makeSplitNodeId("split"),
+				direction: resolved.axis,
+				ratio: DEFAULT_SPLIT_RATIO,
+				first,
+				second,
+			};
+		}
+		const nextFirst = walk(node.first);
+		if (nextFirst !== node.first) return { ...node, first: nextFirst };
+		const nextSecond = walk(node.second);
+		if (nextSecond !== node.second) return { ...node, second: nextSecond };
+		return node;
+	};
+	return walk(withoutSource);
+}
+
+/**
  * Swap the positions of two leaf panes in the split tree.
  * Preserves each leaf's identity and session while trading slots.
  */

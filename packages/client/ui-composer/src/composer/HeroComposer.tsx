@@ -419,6 +419,8 @@ export function HeroComposer({
 	remoteHosts,
 	onSwitchDevice,
 	onAddDevice,
+	/** Whether pixel companion pets render above the composer (false in unfocused split panes). */
+	showPets = true,
 }: {
 	/** First prompt; the model/thinking choices made in the composer are
 	 *  carried along so the new session starts with them. planMode/goalMode
@@ -506,6 +508,8 @@ export function HeroComposer({
 	remoteHosts?: readonly RemoteHost[];
 	onSwitchDevice?(host: RemoteHost | null): void;
 	onAddDevice?(): void;
+	/** Whether pixel companion pets render above the composer (default true). */
+	showPets?: boolean;
 }): ReactNode {
 	const SlotHost = slotHost ?? NO_SLOT_HOST;
 	const pet = useCompanionArt();
@@ -2230,12 +2234,15 @@ export function HeroComposer({
 							onEditTextAttachment={onEditPaste}
 							shellHeader={projectChipsRow}
 							petStage={
-								pet.enabled && petStageConfig.enabled && companionPlacementShowsComposer(pet.mode) ? (
+								showPets &&
+								pet.enabled &&
+								petStageConfig.enabled &&
+								companionPlacementShowsComposer(pet.mode) ? (
 									<MultiPetStage working={beamOn} petSize={44} />
 								) : null
 							}
 							pet={
-								pet.enabled && !petStageConfig.enabled && companionPlacementShowsComposer(pet.mode)
+								showPets && pet.enabled && !petStageConfig.enabled && companionPlacementShowsComposer(pet.mode)
 									? ({ hovered, hopping }) => (
 											<CompanionArt
 												mood={hopping ? "dragging" : hovered ? "hover" : "rest"}

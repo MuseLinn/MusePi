@@ -8909,6 +8909,11 @@ button.presence-pop-row:focus-visible {
 	animation: gui-reply-guide-in 140ms ease-out;
 }
 
+.gui-reply-guide--scoped {
+	position: absolute;
+	z-index: 30;
+}
+
 @keyframes gui-reply-guide-in {
 	from {
 		opacity: 0;

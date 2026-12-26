@@ -23,7 +23,11 @@ import {
 import { ActionToastStack } from "@musepi/client-core/src/components/ActionToast";
 import type { AskAnswer, AskRequest } from "@musepi/client-core/src/components/AskCard";
 import type { McpAuthRequest } from "@musepi/client-core/src/components/McpAuthCard";
-import { computeSplitDropZone, SplitDropOverlay } from "@musepi/client-core/src/components/shell/SplitDropOverlay";
+import {
+	computeSplitDropZone,
+	type SplitDropCenterMode,
+	SplitDropOverlay,
+} from "@musepi/client-core/src/components/shell/SplitDropOverlay";
 import { laneOfHeader, showsCompactionMarks } from "@musepi/client-core/src/components/shell/session-lane";
 import { type ActionToastInput, pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { peekAgentRoleSeed, seedAgentRole } from "@musepi/client-core/src/lib/agent-role";
@@ -159,6 +163,7 @@ import {
 	removeTabId,
 	reorderTabIds,
 	SessionTabsWorkbenchContext,
+	type SidebarSessionDragPayload,
 	savePinnedTabIds,
 	savePreviewTabId,
 	saveTabIds,
@@ -178,6 +183,7 @@ import {
 	createSinglePane,
 	findLeafPane,
 	isSelfSplitBlocked,
+	movePaneToEdge,
 	moveSessionToPane,
 	resetRatio,
 	type SplitDirection,
@@ -342,7 +348,7 @@ import {
 import { createPortal, flushSync } from "react-dom";
 // Loaded for its host-table registration: compiled input-card artifacts bind
 // to `window.MusePiHostModules.composer`.
-import { Composer } from "./components/Composer";
+import { COMPOSER_INSERT_SESSION_REF_EVENT, Composer } from "./components/Composer";
 import { WebGatewayAuthGate } from "./components/WebGatewayAuthGate";
 import { type CuaAvatarCapture, type CuaHolderEntry, CuaIndicatorAvatarCapture } from "./cua-indicator-avatars";
 import { createAppOpenBridge } from "./lib/app-install";
@@ -1123,7 +1129,7 @@ export function WorkbenchSplitPaneHeader({
 
 	const beginHeaderDrag = (e: ReactPointerEvent<HTMLDivElement>): void => {
 		if (e.button !== 0 || editingTitle || !sessionId || !onDragSplitMove || !onDragSplitEnd) return;
-		if (e.target instanceof HTMLElement && e.target.closest("input, textarea")) return;
+		if (e.target instanceof HTMLElement && e.target.closest(".gui-split-pane-actions, input, textarea")) return;
 		const startX = e.clientX;
 		const startY = e.clientY;
 		let active = false;
@@ -1171,21 +1177,22 @@ export function WorkbenchSplitPaneHeader({
 		<div
 			className={`gui-split-pane-header${focused ? " gui-split-pane-header--focused" : ""}${placementClass}${edgeClasses}`}
 			data-split-pane-header={paneId ?? undefined}
+			data-split-pane-drag-bar="true"
 			data-split-pane-placement={topRow ? "top-row" : "stacked"}
 			data-focused={focused ? "true" : undefined}
 			data-working={working ? "true" : undefined}
+			onPointerDown={beginHeaderDrag}
+			onClickCapture={event => {
+				if (!didDragRef.current) return;
+				didDragRef.current = false;
+				event.preventDefault();
+				event.stopPropagation();
+			}}
 		>
 			<div
 				className="gui-split-pane-identity"
 				data-session-drag-header={sessionId ?? undefined}
 				data-gui-window-drag="off"
-				onPointerDown={beginHeaderDrag}
-				onClickCapture={event => {
-					if (!didDragRef.current) return;
-					didDragRef.current = false;
-					event.preventDefault();
-					event.stopPropagation();
-				}}
 			>
 				<span className="gui-split-pane-indicator" aria-hidden="true" />
 				{avatar ? (
@@ -4154,6 +4161,7 @@ function AppInner(): ReactNode {
 		label: string;
 		targetPaneId: string;
 		zone: SplitDropZone;
+		centerMode?: SplitDropCenterMode;
 		botId?: string;
 		overlayRect?: ScopedStageRect["relative"] | null;
 	} | null>(null);
@@ -9482,6 +9490,8 @@ function AppInner(): ReactNode {
 	};
 	const handleTabDragSplitMove = (payload: TabSplitDragPayload, sourcePaneId?: string | null): void => {
 		const hit = resolveSplitDropTarget(payload.clientX, payload.clientY, payload.tabId, sourcePaneId);
+		const centerMode: SplitDropCenterMode =
+			sourcePaneId && splitState && countLeafPanes(splitState.root) > 1 ? "swap" : "replace";
 		setTabSplitDrag(prev => {
 			if (!hit) return prev === null ? prev : null;
 			if (
@@ -9489,6 +9499,7 @@ function AppInner(): ReactNode {
 				prev.tabId === payload.tabId &&
 				prev.targetPaneId === hit.targetPaneId &&
 				prev.zone === hit.zone &&
+				prev.centerMode === centerMode &&
 				prev.overlayRect?.width === hit.overlayRect?.width &&
 				prev.overlayRect?.height === hit.overlayRect?.height
 			) {
@@ -9499,6 +9510,7 @@ function AppInner(): ReactNode {
 				label: payload.label,
 				targetPaneId: hit.targetPaneId,
 				zone: hit.zone,
+				centerMode,
 				overlayRect: hit.overlayRect,
 			};
 		});
@@ -9542,12 +9554,10 @@ function AppInner(): ReactNode {
 		if (sourcePaneId && splitState && countLeafPanes(splitState.root) > 1 && sourcePaneId !== hit.targetPaneId) {
 			setSplitState(prev => {
 				if (!prev) return prev;
-				const withoutSource = closePane(prev.root, sourcePaneId);
-				const anchor = findLeafPane(withoutSource, hit.targetPaneId)
-					? hit.targetPaneId
-					: (collectLeafPanes(withoutSource)[0]?.id ?? withoutSource.id);
-				const { root, newPaneId } = splitPane(withoutSource, anchor, dropEdge, payload.tabId, payload.label);
-				return newPaneId ? { root, focusedPaneId: newPaneId } : prev;
+				// Preserve the moved leaf's identity (especially `"primary"`) so its
+				// mounted chat surface stays alive and never orphans `store.sessionId`.
+				const root = movePaneToEdge(prev.root, sourcePaneId, hit.targetPaneId, dropEdge);
+				return root === prev.root ? prev : { root, focusedPaneId: sourcePaneId };
 			});
 			return;
 		}
@@ -9586,6 +9596,7 @@ function AppInner(): ReactNode {
 		const hit = resolveSplitDropTarget(e.clientX, e.clientY, payload.sessionId || null);
 		e.preventDefault();
 		if (e.dataTransfer) e.dataTransfer.dropEffect = hit ? "copy" : "none";
+		const centerMode: SplitDropCenterMode = payload.isBot ? "replace" : "reference";
 		setTabSplitDrag(prev => {
 			if (!hit) return prev === null ? prev : null;
 			if (
@@ -9593,6 +9604,7 @@ function AppInner(): ReactNode {
 				prev.tabId === dragId &&
 				prev.targetPaneId === hit.targetPaneId &&
 				prev.zone === hit.zone &&
+				prev.centerMode === centerMode &&
 				prev.overlayRect?.width === hit.overlayRect?.width
 			) {
 				return prev;
@@ -9602,6 +9614,7 @@ function AppInner(): ReactNode {
 				label: payload.title,
 				targetPaneId: hit.targetPaneId,
 				zone: hit.zone,
+				centerMode,
 				overlayRect: hit.overlayRect,
 				...(payload.botId ? { botId: payload.botId } : {}),
 			};
@@ -9629,6 +9642,28 @@ function AppInner(): ReactNode {
 		if (!hit) return;
 		const commitDrop = (resolvedSessionId: string): void => {
 			if (hit.zone === "center") {
+				if (!payload.isBot) {
+					const hostRoot = splitViewportRef.current;
+					const selectorPane =
+						typeof CSS !== "undefined" && typeof CSS.escape === "function"
+							? CSS.escape(hit.targetPaneId)
+							: hit.targetPaneId;
+					const composerHost =
+						hostRoot?.querySelector<HTMLElement>(
+							`[data-split-pane-id="${selectorPane}"] [data-composer-session-drop='true']`,
+						) ?? hostRoot?.querySelector<HTMLElement>("[data-composer-session-drop='true']");
+					if (composerHost) {
+						composerHost.dispatchEvent(
+							new CustomEvent<SidebarSessionDragPayload>(COMPOSER_INSERT_SESSION_REF_EVENT, {
+								detail: { ...payload, sessionId: resolvedSessionId },
+							}),
+						);
+						if (splitState && countLeafPanes(splitState.root) > 1) {
+							setSplitState(prev => (prev ? { ...prev, focusedPaneId: hit.targetPaneId } : null));
+						}
+					}
+					return;
+				}
 				if (!splitState || countLeafPanes(splitState.root) <= 1 || hit.targetPaneId === "primary") {
 					void openSession(resolvedSessionId);
 					return;
@@ -9665,7 +9700,12 @@ function AppInner(): ReactNode {
 	const splitSideLeaves = (() => {
 		if (!splitState || countLeafPanes(splitState.root) <= 1) return [];
 		const seen = new Set<string>();
-		const list: Array<{ readonly key: string; readonly sessionId: string | null; readonly label: string }> = [];
+		const list: Array<{
+			readonly key: string;
+			readonly paneId: string;
+			readonly sessionId: string | null;
+			readonly label: string;
+		}> = [];
 		for (const leaf of collectLeafPanes(splitState.root)) {
 			if (leaf.id === "primary") continue;
 			const key = leaf.sessionId ?? leaf.id;
@@ -9674,12 +9714,23 @@ function AppInner(): ReactNode {
 			const row = leaf.sessionId ? sessionTabRows.find(r => r.id === leaf.sessionId) : undefined;
 			list.push({
 				key,
+				paneId: leaf.id,
 				sessionId: leaf.sessionId,
 				label: leaf.label ?? row?.label ?? t("general.sideSession"),
 			});
 		}
 		return list;
 	})();
+	const sidebarVisibleSessionIds = ((): ReadonlySet<string> | null => {
+		if (!isSplitActive || !splitState) return null;
+		const ids = new Set<string>();
+		for (const leaf of collectLeafPanes(splitState.root)) {
+			const sid = leaf.id === "primary" ? (store?.sessionId ?? leaf.sessionId) : leaf.sessionId;
+			if (sid) ids.add(sid);
+		}
+		return ids;
+	})();
+	const sidebarFocusedSessionId = isSplitActive && splitState ? (focusedSplitSessionId ?? selectedId) : selectedId;
 	workbenchActionsRef.current = {
 		handleTogglePinTab,
 		handleCloseTabsToRight,
@@ -10236,7 +10287,8 @@ function AppInner(): ReactNode {
 							<SessionSidebar
 								nodes={tree}
 								sessionMeta={sessionMeta}
-								selectedId={selectedId}
+								selectedId={sidebarFocusedSessionId}
+								visibleSessionIds={sidebarVisibleSessionIds}
 								rpc={rpc ?? undefined}
 								onSelect={selectSession}
 								onPrefetchSession={prefetchSession}
@@ -10489,7 +10541,12 @@ function AppInner(): ReactNode {
 													mini: isSplitActive,
 													focusedPanelSessionId: focusedSplitSessionId,
 													renderBotManagePane: props => <BotManagePane {...props} />,
-													renderComposer: props => <Composer {...props} />,
+													renderComposer: props => (
+														<Composer
+															{...props}
+															showPets={!isSplitActive || splitState?.focusedPaneId === "primary"}
+														/>
+													),
 													useExtensionScrollbarSkins,
 													store,
 													rpc,
@@ -10829,6 +10886,7 @@ function AppInner(): ReactNode {
 																								? {
 																										paneId: tabSplitDrag.targetPaneId,
 																										zone: tabSplitDrag.zone,
+																										centerMode: tabSplitDrag.centerMode,
 																										label: tabSplitDrag.label,
 																										sessionId: tabSplitDrag.tabId,
 																									}
@@ -11016,6 +11074,7 @@ function AppInner(): ReactNode {
 																								<SplitDropOverlay
 																									active
 																									zone={tabSplitDrag.zone}
+																									centerMode={tabSplitDrag.centerMode}
 																									label={tabSplitDrag.label}
 																									draggedSessionId={tabSplitDrag.tabId}
 																									targetSessionId={store?.sessionId ?? null}
@@ -11046,7 +11105,7 @@ function AppInner(): ReactNode {
 																								label={item.label}
 																								hideHeader
 																								rpc={sideSessionRpc}
-																								activeSessionId={store?.sessionId ?? null}
+																								activeSessionId={null}
 																								onOpenSession={id => {
 																									const prevPrimaryId =
 																										store?.sessionId ?? null;
@@ -11079,7 +11138,13 @@ function AppInner(): ReactNode {
 																									void openSession(id);
 																								}}
 																								renderComposer={props => (
-																									<Composer {...props} />
+																									<Composer
+																										{...props}
+																										showPets={
+																											splitState?.focusedPaneId ===
+																											item.paneId
+																										}
+																									/>
 																								)}
 																							/>
 																						</div>,
