@@ -4538,6 +4538,14 @@ export class DaemonServer {
 					},
 				);
 			}
+			case "plugins.checkUpdates": {
+				return this.#services.get<PluginInstallService>("pluginInstall").checkUpdates();
+			}
+			case "plugins.upgrade": {
+				return this.#services
+					.get<PluginInstallService>("pluginInstall")
+					.upgrade((params ?? {}) as { name: string; targetVersion?: string });
+			}
 			case "marketplace.list": {
 				// 实现归 MarketplaceService（marketplace/skills 面语义不变）。
 				return this.#services.get<MarketplaceService>("marketplace").list();

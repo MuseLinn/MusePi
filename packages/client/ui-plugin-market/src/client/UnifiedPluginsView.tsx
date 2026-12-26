@@ -21,7 +21,13 @@ import { coerceConfigValues, type PluginStaticInventory, resolveLocalizedText } 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PluginDetailDialog } from "./PluginDetailDialog";
 import { PluginPackageDialog } from "./PluginPackageDialog";
-import { readPluginPackages } from "./plugin-management";
+import {
+	checkPluginUpdates,
+	formatUpdateRange,
+	type InstalledPluginUpdate,
+	readPluginPackages,
+	upgradePlugin,
+} from "./plugin-management";
 
 /**
  * 插件清单（能力中心插件页 manage/inventory 两模式共用）：插件包
@@ -562,6 +568,7 @@ export function ModuleCard(props: ModuleCardProps): ReactNode {
 
 function PackagePluginCard({
 	pkg,
+	update,
 	uninstallBusy,
 	onOpen,
 	onToggle,
@@ -570,6 +577,7 @@ function PackagePluginCard({
 	readOnly = false,
 }: {
 	pkg: PluginPackageEntry;
+	update?: InstalledPluginUpdate;
 	uninstallBusy: boolean;
 	onOpen(): void;
 	onToggle(): void;
@@ -595,6 +603,14 @@ function PackagePluginCard({
 					)}
 					{detail && <span className="gui-ext-item-tag">{sourceLevelLabel("omp-plugins", pkg.scope)}</span>}
 					<span className="gui-ext-item-tag">{`v${pkg.version}`}</span>
+					{update?.pinned && (
+						<span className="gui-ext-item-tag">{t("tools.pluginUpdatePinned")}</span>
+					)}
+					{update?.updateAvailable && (
+						<span className="gui-ext-item-tag gui-ext-item-tag--gui">
+							{t("tools.pluginUpdateAvailable", formatUpdateRange(update))}
+						</span>
+					)}
 				</>
 			}
 			actions={
@@ -712,7 +728,14 @@ export function UnifiedPluginsView({
 	];
 	// 卸载在途标记（卡片直卸 + 详情弹层卸载共用,一次一个）。
 	const [uninstallBusy, setUninstallBusy] = useState(false);
+	const [updatesByName, setUpdatesByName] = useState<ReadonlyMap<string, InstalledPluginUpdate>>(() => new Map());
+	const [checkingUpdates, setCheckingUpdates] = useState(false);
+	const [updatesNote, setUpdatesNote] = useState<string | null>(null);
+	const [upgradingName, setUpgradingName] = useState<string | null>(null);
 	const { confirm } = useConfirm();
+	const applyUpdatesList = useCallback((updates: readonly InstalledPluginUpdate[]): void => {
+		setUpdatesByName(new Map(updates.map(item => [item.name, item])));
+	}, []);
 	/**
 	 * Re-read the installed packages after a spec install or uninstall.
 	 *
@@ -730,6 +753,40 @@ export function UnifiedPluginsView({
 			.catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
 	}, [rpc, onError, onPackagesRefreshed]);
 
+	const runCheckUpdates = useCallback((): void => {
+		if (!rpc || checkingUpdates) return;
+		setCheckingUpdates(true);
+		setUpdatesNote(null);
+		void checkPluginUpdates(rpc)
+			.then(res => {
+				applyUpdatesList(res.updates);
+				onError(null);
+				if (!res.updates.some(item => item.updateAvailable)) {
+					setUpdatesNote(t("tools.pluginUpToDate"));
+				}
+			})
+			.catch((err: unknown) => onError(err instanceof Error ? err.message : String(err)))
+			.finally(() => setCheckingUpdates(false));
+	}, [rpc, checkingUpdates, applyUpdatesList, onError]);
+
+	const runUpgradePackage = useCallback(
+		(p: PluginPackageEntry): void => {
+			if (!rpc || upgradingName !== null) return;
+			const pending = updatesByName.get(p.name);
+			setUpgradingName(p.name);
+			void upgradePlugin(rpc, p.name, pending?.source === "npm" ? pending.latestVersion : undefined)
+				.then(res => {
+					applyUpdatesList(res.updates);
+					setUpdatesNote(null);
+					onError(null);
+					refreshPackages();
+				})
+				.catch((err: unknown) => onError(err instanceof Error ? err.message : String(err)))
+				.finally(() => setUpgradingName(null));
+		},
+		[rpc, upgradingName, updatesByName, applyUpdatesList, onError, refreshPackages],
+	);
+
 	/** Uninstall one package (plugins.uninstall) and refresh the list. */
 	const uninstallPackage = useCallback(
 		async (p: PluginPackageEntry): Promise<void> => {
@@ -744,6 +801,13 @@ export function UnifiedPluginsView({
 					...(p.marketplace ? { marketplace: p.marketplace } : {}),
 					...(p.management ? { management: p.management } : {}),
 					scope: p.scope,
+				});
+				setPackageDetail(current => (current?.name === p.name ? null : current));
+				setUpdatesByName(current => {
+					if (!current.has(p.name)) return current;
+					const next = new Map(current);
+					next.delete(p.name);
+					return next;
 				});
 				onError(null);
 				refreshPackages();
@@ -949,14 +1013,20 @@ export function UnifiedPluginsView({
 
 	// 当前详情弹层打开的包 + 归属它的模块与设置组件。
 	const [packageDetail, setPackageDetail] = useState<PluginPackageEntry | null>(null);
+	const activePackageDetail = useMemo(
+		() => (packageDetail ? (plugins.find(p => p.name === packageDetail.name) ?? packageDetail) : null),
+		[packageDetail, plugins],
+	);
 	const packageModules = useMemo(
-		() => (packageDetail ? installedModules.filter(e => isPathInside(e.path, packageDetail.path)) : []),
-		[packageDetail, installedModules],
+		() => (activePackageDetail ? installedModules.filter(e => isPathInside(e.path, activePackageDetail.path)) : []),
+		[activePackageDetail, installedModules],
 	);
 	const packageComponents = useMemo(
 		() =>
-			packageDetail ? (data?.components ?? []).filter(c => isPathInside(c.extensionId, packageDetail.path)) : [],
-		[packageDetail, data],
+			activePackageDetail
+				? (data?.components ?? []).filter(c => isPathInside(c.extensionId, activePackageDetail.path))
+				: [],
+		[activePackageDetail, data],
 	);
 
 	// 同包模块收进一个包头之下（组内仍是逐模块行与开关）；单模块包不加头，
@@ -1054,6 +1124,17 @@ export function UnifiedPluginsView({
 						{grouped.installed.length + filteredPackages.length + standaloneModules.length}
 					</span>
 				)}
+				{plugins.length > 0 && (
+					<button
+						type="button"
+						className="gui-btn gui-btn--sm gui-cap-action"
+						disabled={!rpc || checkingUpdates || upgradingName !== null}
+						onClick={runCheckUpdates}
+					>
+						<Icon name="refresh" className={`h-3.5 w-3.5${checkingUpdates ? " gui-spin" : ""}`} />
+						{checkingUpdates ? t("tools.pluginCheckingUpdates") : t("tools.pluginCheckUpdates")}
+					</button>
+				)}
 				<button
 					type="button"
 					className="gui-btn gui-btn--sm gui-cap-action gui-cap-action--primary"
@@ -1078,6 +1159,7 @@ export function UnifiedPluginsView({
 			<div className="gui-ext-plugins-scope">
 				{variant === "cards" ? t("tools.pluginsInventoryScopeHint") : t("tools.pluginsListScopeHint")}
 			</div>
+			{updatesNote && <div className="gui-ext-plugins-scope">{updatesNote}</div>}
 			{legacyExtensionCount > 0 && (
 				<div className="gui-ext-plugins-scope">
 					{t("tools.legacyExtensionsHint", { count: legacyExtensionCount })}
@@ -1177,6 +1259,7 @@ export function UnifiedPluginsView({
 										<PackagePluginCard
 											key={p.path}
 											pkg={p}
+											update={updatesByName.get(p.name)}
 											uninstallBusy={uninstallBusy}
 											detail
 											readOnly
@@ -1265,6 +1348,7 @@ export function UnifiedPluginsView({
 								<PackagePluginCard
 									key={p.path}
 									pkg={p}
+									update={updatesByName.get(p.name)}
 									uninstallBusy={uninstallBusy}
 									onOpen={() => setPackageDetail(p)}
 									onToggle={() => onTogglePackage(p)}
@@ -1312,13 +1396,16 @@ export function UnifiedPluginsView({
 				onInstalled={refreshPackages}
 			/>
 			<PluginPackageDialog
-				open={packageDetail !== null}
+				open={activePackageDetail !== null}
 				onClose={() => setPackageDetail(null)}
-				pkg={packageDetail}
+				pkg={activePackageDetail}
 				modules={packageModules}
 				components={packageComponents}
 				busy={busyId !== null}
 				uninstalling={uninstallBusy}
+				update={activePackageDetail ? updatesByName.get(activePackageDetail.name) : undefined}
+				upgrading={activePackageDetail ? upgradingName === activePackageDetail.name : false}
+				onUpgrade={runUpgradePackage}
 				onUninstall={uninstallPackage}
 				onTogglePackage={onTogglePackage}
 				onToggleModule={toggleModule}

@@ -36,6 +36,7 @@ import {
 	resolveActiveTab,
 	resolvePluginDetailTabs,
 } from "./plugin-detail-tabs";
+import { formatUpdateRange, type InstalledPluginUpdate } from "./plugin-management";
 import { SuggestedPromptsList } from "./SuggestedPromptsList";
 import { type PluginPackageEntry, sourceLevelLabel } from "./UnifiedPluginsView";
 
@@ -96,6 +97,9 @@ export function PluginPackageDialog({
 	components,
 	busy,
 	uninstalling,
+	update,
+	upgrading = false,
+	onUpgrade,
 	onUninstall,
 	onTogglePackage,
 	onToggleModule,
@@ -112,6 +116,9 @@ export function PluginPackageDialog({
 	components: SlotComponent[];
 	busy: boolean;
 	uninstalling: boolean;
+	update?: InstalledPluginUpdate;
+	upgrading?: boolean;
+	onUpgrade?(p: PluginPackageEntry): void;
 	onUninstall(p: PluginPackageEntry): void;
 	onTogglePackage(p: PluginPackageEntry): void;
 	onToggleModule(e: ExtensionItem): void;
@@ -265,6 +272,44 @@ export function PluginPackageDialog({
 									</div>
 									{pkg.description ? <div className="gui-ext-plugins-desc">{pkg.description}</div> : null}
 								</div>
+								{update && (
+									<div className="gui-ext-detail-section">
+										<div className="gui-ext-detail-status">
+											<span className="gui-ext-item-tag">{update.source === "git" ? "Git" : "npm"}</span>
+											{update.pinned && (
+												<span className="gui-ext-item-tag">{t("tools.pluginUpdatePinned")}</span>
+											)}
+											{update.updateAvailable ? (
+												<>
+													<span className="gui-ext-item-tag gui-ext-item-tag--gui">
+														{t("tools.pluginUpdateAvailable", formatUpdateRange(update))}
+													</span>
+													{onUpgrade && (
+														<button
+															type="button"
+															className="gui-btn gui-btn--sm gui-cap-action gui-cap-action--primary"
+															style={{ marginLeft: "auto" }}
+															disabled={!rpc || upgrading || uninstalling}
+															onClick={() => onUpgrade(pkg)}
+														>
+															{upgrading ? t("tools.pluginUpgrading") : t("tools.pluginUpgrade")}
+														</button>
+													)}
+												</>
+											) : update.error ? (
+												<span className="gui-ext-item-tag gui-ext-item-tag--err">{update.error}</span>
+											) : (
+												<span className="gui-ext-item-tag">
+													{update.source === "git"
+														? (update.latestCommit ?? update.currentCommit ?? "HEAD")
+														: update.latestVersion
+															? `v${update.latestVersion}`
+															: "—"}
+												</span>
+											)}
+										</div>
+									</div>
+								)}
 								{pkg.tools > 0 || pkg.commands > 0 || pkg.handlers > 0 ? (
 									<div className="gui-ext-plugins-meta">
 										<span className="gui-ext-group-count">

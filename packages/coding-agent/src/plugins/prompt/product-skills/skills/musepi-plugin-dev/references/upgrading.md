@@ -30,8 +30,12 @@
 ## 升级一个已安装的包
 
 1. 记下当前版本与它带的配置，升级可能重置你没注意的字段。
-2. 卸载旧版本：`plugin_manager` 的 `remove_bundle`（或在插件页卸载）。**先卸载再装新版**，不要覆盖安装——同名包共存会按「项目覆盖用户」解析，行为难以推理。
-3. 装新版本，按 `references/verification.md` 的五步验收。
+2. **同源升级**可直接原位更新：
+   - npm 插件：`musepi plugin install <pkg>` 或 `plugins.upgrade`（按 `plugins/package.json` 中的 registry 来源检查并升级；精确版本 pin 会保留标记，不静默覆盖）。
+   - Git 插件：`musepi plugin install github:<owner>/<repo>[#ref]` 或 `plugins.upgrade`（刷新 Bun git 缓存并 `bun update`，不混查同名 npm 包）。
+   - 市场插件：`musepi plugin upgrade [name@marketplace]`。
+   - **跨来源或跨作用域切换**（例如从本地软链切到 npm，或从用户级切到项目级）才需要**先卸载再装新版**，避免同名包按「项目覆盖用户」解析带来歧义。
+3. 装新版本后，按 `references/verification.md` 的五步验收。
 4. 用户改过的配置要请他确认是否保留。
 
 ## 不要做的

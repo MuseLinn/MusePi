@@ -10,7 +10,9 @@
 | --- | --- |
 | `label` | 插件页标题 |
 | `description` | 一句话说明它做什么、怎么用 |
-| `icon` | 单个 emoji、`lucide:<name>`，或包内的图标文件 |
+| `icon` | 单个 emoji、`brand:<id>`（如 `claude-code`、`codex`、`android`、`blender`）、`lucide:<name>`，或包内的相对图标文件 |
+| `suggestedPrompts` | 建议提示词字符串数组（详情页与连接器同款，点击填入输入框） |
+| `fileViewers` | 文件关联数组：`{ extensions, label, panelSlot }`，关联文件树双击与右键「用 `{label}` 打开」 |
 | `config` | 配置字段表，插件页据此渲染表单 |
 | `resources` | 资源卡：`disk` / `memory` / `setupMinutes` / `models` |
 | `components` | 子组件声明（见 `components-and-compatibility.md`） |
@@ -37,4 +39,4 @@
 
 ## 图标
 
-单个 emoji 最快，适合内部插件。要精致一些用 `lucide:<name>`，界面按同一套图标集渲染。让插件自带图片时用包内相对路径，避免外链——外链在离线环境里会变成空白方块。
+单个 emoji 最快，适合内部插件；品牌/子智能体插件用 `brand:<id>`（接入 `@lobehub/icons` 与 `simple-icons`，自动跟随单色/彩色偏好）；工具类插件用 `lucide:<name>`，界面按同一套矢量图标集渲染。让插件自带图片时用包内相对路径（自动解析为 `file://`），避免外链——外链在离线环境里会变成空白方块。

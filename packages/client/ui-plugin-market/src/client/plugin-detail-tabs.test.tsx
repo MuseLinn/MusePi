@@ -456,4 +456,67 @@ describe("plugin detail dialog segmented tabs rendering", () => {
 		act(() => root.unmount());
 		container.remove();
 	});
+
+	test("PluginPackageDialog displays npm/Git update info and triggers onUpgrade", () => {
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		const upgraded: string[] = [];
+		const pkg = {
+			name: "musepi-re-craft-studio",
+			version: "1.2.3",
+			path: "/plugins/musepi-re-craft-studio",
+			scope: "user" as const,
+			enabled: true,
+			description: "RE & Craft Studio",
+			icon: null,
+			tools: 0,
+			commands: 0,
+			handlers: 0,
+		};
+
+		act(() => {
+			root.render(
+				<PluginPackageDialog
+					open
+					onClose={() => {}}
+					pkg={pkg}
+					modules={[]}
+					components={[]}
+					busy={false}
+					uninstalling={false}
+					update={{
+						name: "musepi-re-craft-studio",
+						source: "npm",
+						spec: "1.2.3",
+						installedVersion: "1.2.3",
+						latestVersion: "1.2.4",
+						updateAvailable: true,
+						pinned: true,
+						targetSpec: "musepi-re-craft-studio@1.2.4",
+					}}
+					onUpgrade={p => upgraded.push(p.name)}
+					onUninstall={() => {}}
+					onTogglePackage={() => {}}
+					onToggleModule={() => {}}
+					onError={() => {}}
+					rpc={{} as any}
+				/>,
+			);
+		});
+
+		expect(document.body.textContent).toContain("npm");
+		expect(document.body.textContent).toContain("1.2.3 → 1.2.4");
+		const upgradeBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button")).find(btn =>
+			btn.textContent?.includes("升级") || btn.textContent?.includes("Upgrade"),
+		);
+		expect(upgradeBtn).toBeDefined();
+		act(() => {
+			upgradeBtn!.click();
+		});
+		expect(upgraded).toEqual(["musepi-re-craft-studio"]);
+
+		act(() => root.unmount());
+		container.remove();
+	});
 });

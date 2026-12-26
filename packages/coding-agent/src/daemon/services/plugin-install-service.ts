@@ -53,6 +53,11 @@ import * as path from "node:path";
 import { getActiveHome } from "@musepi/pi-utils";
 import { PluginManager } from "../../extensibility/plugins/management/manager";
 import {
+	checkInstalledPluginUpdates,
+	type InstalledPluginUpdate,
+	upgradeInstalledPlugin,
+} from "../../extensibility/plugins/management/plugin-updates";
+import {
 	PluginInstallMachine,
 	type PluginInstallOutputLine,
 	type PluginInstallStartParams,
@@ -106,6 +111,8 @@ export class PluginInstallService implements DaemonService {
 		"plugins.install.cancel": "cancelInstall",
 		"plugins.install.output": "installOutput",
 		"plugins.uninstall": "uninstall",
+		"plugins.checkUpdates": "checkUpdates",
+		"plugins.upgrade": "upgrade",
 	} as const;
 
 	readonly #deps: PluginInstallServiceDeps;
@@ -270,6 +277,29 @@ export class PluginInstallService implements DaemonService {
 	/** Installed package rows, as the model-facing `plugin_manager` lists them. */
 	async list(): Promise<InstalledPlugin[]> {
 		return this.#manager.list();
+	}
+
+	/** Check remote updates for npm- and Git-installed plugins (marketplace & local skipped). */
+	async checkUpdates(): Promise<{ checkedAt: string; updates: InstalledPluginUpdate[] }> {
+		return checkInstalledPluginUpdates();
+	}
+
+	/** Upgrade one npm- or Git-installed plugin strictly along its recorded source. */
+	async upgrade(params: { name: string; targetVersion?: string }): Promise<{
+		ok: true;
+		plugin: InstalledPlugin;
+		updates: InstalledPluginUpdate[];
+	}> {
+		if (!params?.name?.trim()) throw new Error("plugins.upgrade: name is required");
+		const name = params.name.trim();
+		const plugin = await upgradeInstalledPlugin(this.#manager, name, {
+			targetVersion: params.targetVersion,
+		});
+		this.#deps.invalidatePluginCaches();
+		this.#deps.onChanged();
+		void this.#applyLive("install", plugin.name);
+		const refreshed = await checkInstalledPluginUpdates();
+		return { ok: true, plugin, updates: refreshed.updates };
 	}
 
 	/**
