@@ -108,6 +108,7 @@ import { TailPresence } from "./TailPresence";
 import { ToolCard } from "./ToolCard";
 import { type ToolActivityPolicy, type ToolLane, toolActivityPolicy } from "./tool-activity-policy";
 import {
+	ActivityScrollViewport,
 	AdvisorBlock,
 	type AdvisorNote,
 	AssistantBody,
@@ -3186,7 +3187,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	} => {
 		const byAnchor = new Map<number, ThinkingGroupData>();
 		const suppressed = new Set<number>();
-		if (showThinking === false) return { byAnchor, suppressed };
+		// Workbench displays reasoning and tool calls interleaved in strict
+		// chronological order (AGY parity); only Bot Lane folds multi-round
+		// thoughts into one summary card.
+		if (showThinking === false || (lane !== "bot" && !botChat)) return { byAnchor, suppressed };
 		let lastAssistantIdx = -1;
 		entries.forEach((entry, idx) => {
 			if (entry.type === "message" && entry.message.role === "assistant") lastAssistantIdx = idx;
@@ -3256,7 +3260,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		});
 		flush();
 		return { byAnchor, suppressed };
-	}, [entries, showThinking, working]);
+	}, [entries, showThinking, working, lane, botChat]);
 
 	// 工具调用汇总 (Kimi parity): consecutive work runs (round-collapse
 	// .buildToolRuns — streaming live tail exempt) summarized per run at the
@@ -3438,8 +3442,14 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	//
 	// Folds, runs, anchors and branch topology keep ENTRY indexes; only the list
 	// position maps through `renderRows`/`renderPos`.
+	const useActivityViewport = !botChat && lane !== "bot" && liveTrim === null;
+
+	type InnerRenderRow =
+		| { kind: "run"; run: ToolRunSummary; key: string }
+		| { kind: "entry"; entryIdx: number; key: string };
 	type RenderRow =
 		| { kind: "fold"; fold: RoundFold; key: string }
+		| { kind: "activity-span"; fold: RoundFold; rows: InnerRenderRow[]; isLive: boolean; key: string }
 		| { kind: "run"; run: ToolRunSummary; key: string }
 		| { kind: "thinking"; group: ThinkingGroupData; key: string }
 		| {
@@ -3506,6 +3516,56 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			}
 		}
 		const rows: RenderRow[] = [];
+		const isProcessRowInFold = (fold: RoundFold, idx: number, entry: SessionEntry): boolean => {
+			if (idx <= fold.startIdx || idx > fold.endIdx) return false;
+			if (fold.exempt.includes(idx)) return false;
+			const keptReply =
+				fold.replies.includes(idx) ||
+				(botChat &&
+					entry.type === "message" &&
+					entry.message.role === "assistant" &&
+					hasTextBlock(entry.message.content));
+			if (keptReply) return false;
+			const isLiveFold = working && fold.endIdx === entries.length - 1;
+			const isLiveToolFinal =
+				isLiveFold &&
+				idx === fold.finalIdx &&
+				entry.type === "message" &&
+				entry.message.role === "assistant" &&
+				(entry.message.stopReason === "toolUse" || !hasTextBlock(entry.message.content));
+			if (idx === fold.finalIdx && !isLiveToolFinal) return false;
+			return true;
+		};
+		let activeSpan: { fold: RoundFold; rows: InnerRenderRow[]; isLive: boolean; spanIndex: number } | null = null;
+		const spanCounts = new Map<number, number>();
+		const flushSpan = (): void => {
+			if (!activeSpan) return;
+			if (activeSpan.rows.length > 0) {
+				rows.push({
+					kind: "activity-span",
+					fold: activeSpan.fold,
+					rows: activeSpan.rows,
+					isLive: activeSpan.isLive,
+					key: `activity:${activeSpan.fold.startIdx}:${activeSpan.spanIndex}`,
+				});
+			}
+			activeSpan = null;
+		};
+		const pushSpanRow = (fold: RoundFold, inner: InnerRenderRow): void => {
+			if (activeSpan && activeSpan.fold !== fold) flushSpan();
+			if (!activeSpan) {
+				const spanIndex = spanCounts.get(fold.startIdx) ?? 0;
+				spanCounts.set(fold.startIdx, spanIndex + 1);
+				activeSpan = {
+					fold,
+					rows: [],
+					isLive: working && fold.endIdx === entries.length - 1,
+					spanIndex,
+				};
+			}
+			activeSpan.rows.push(inner);
+		};
+
 		entries.forEach((entry, index) => {
 			if (hiddenBotExchangeIdxs.has(index)) return;
 			if (
@@ -3516,6 +3576,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			}
 			const fold = foldByHeader.get(index);
 			if (fold !== undefined && !hiddenBotExchangeIdxs.has(fold.endIdx)) {
+				flushSpan();
 				// The key carries the open state: this row's height depends on it.
 				rows.push({
 					kind: "fold",
@@ -3523,6 +3584,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 					key: `fold:${fold.startIdx}:${foldOpenOf(fold) ? "open" : "closed"}`,
 				});
 			}
+			const entryFold = foldByEntry.get(index);
+			const inViewportProcess =
+				useActivityViewport && entryFold !== undefined && isProcessRowInFold(entryFold, index, entry);
+			if (!inViewportProcess) flushSpan();
 			const run = runByHead.get(index);
 			if (run !== undefined) {
 				const owner = foldByEntry.get(run.headIdx);
@@ -3539,14 +3604,16 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				// no way back and made the line they clicked vanish. The head
 				// stays mounted and the body grows under it.
 				if (!blocked && !ownerClosed && !trimmedAway) {
-					rows.push({
+					const runRow: InnerRenderRow = {
 						kind: "run",
 						run,
 						// Same reason as the fold: the summary row is one line whether the
 						// run is open or closed, but keying it separately keeps the
 						// measurement honest if that ever changes.
 						key: `run:${run.key}:${runsExpanded.has(run.key) ? "open" : "closed"}`,
-					});
+					};
+					if (inViewportProcess && entryFold !== undefined) pushSpanRow(entryFold, runRow);
+					else rows.push(runRow);
 				}
 			}
 			const thinkingGroup = thinkingGroups.byAnchor.get(index);
@@ -3561,8 +3628,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				const callId = (entry.message as { toolCallId?: string }).toolCallId;
 				if (callId !== undefined && callIds.has(callId)) return;
 			}
-			rows.push({ kind: "entry", entryIdx: index, key: entryViewKey(entry, index) });
+			const entryRow: InnerRenderRow = { kind: "entry", entryIdx: index, key: entryViewKey(entry, index) };
+			if (inViewportProcess && entryFold !== undefined) pushSpanRow(entryFold, entryRow);
+			else rows.push(entryRow);
 		});
+		flushSpan();
 		// Consolidate consecutive bot-to-bot receipt capsules in 1v1 bot chats
 		// (ds-bot commRunOf / rakazo CollaborationMarker parity) into a single
 		// centered summary row instead of stacking separate pills.
@@ -3637,7 +3707,20 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			return merged;
 		}
 		return rows;
-	}, [botChat, directRoom, entries, foldOpenOf, folds, runsExpanded, thinkingGroups, toolRuns, liveTrim, liveFromIdx]);
+	}, [
+		botChat,
+		directRoom,
+		entries,
+		foldOpenOf,
+		folds,
+		runsExpanded,
+		thinkingGroups,
+		toolRuns,
+		liveTrim,
+		liveFromIdx,
+		useActivityViewport,
+		working,
+	]);
 	// A row that appears after the first paint rises in once; rows that scroll
 	// into the virtual window were already known and stay still. The session
 	// switch re-primes without animating the whole history.
@@ -3662,7 +3745,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const map = new Map<number, number>();
 		renderRows.forEach((row, pos) => {
 			if (row.kind === "entry") map.set(row.entryIdx, pos);
-			else if (row.kind === "bot-exchange-group") {
+			else if (row.kind === "activity-span") {
+				for (const inner of row.rows) {
+					if (inner.kind === "entry") map.set(inner.entryIdx, pos);
+				}
+			} else if (row.kind === "bot-exchange-group") {
 				for (const idx of row.entryIdxs) map.set(idx, pos);
 			}
 		});
@@ -4455,7 +4542,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// Render ONE entry row (the virtualizer mounts only the viewport
 	// window). Fold/turn/branch decoration all happens here — the
 	// virtual-row wrapper itself is rendered by the list map in JSX.
-	const renderEntryRow = (absIdx: number, entry: SessionEntry): ReactNode => {
+	const renderEntryRow = (absIdx: number, entry: SessionEntry, insideActivitySpan = false): ReactNode => {
 		// Folded pre-compaction history: the toggle row replaces the first
 		// compaction divider; everything before it renders null (its
 		// virtual-row wrapper still mounts at estimate 0).
@@ -4589,7 +4676,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// (.tr-fold-slot, animatable via interpolate-size) so folding
 		// animates both ways instead of popping in and out. Summarized run
 		// tail rows take the same slot treatment.
-		const collapsible = inHiddenSpan || isRunHidden;
+		// Rows inside an activity-span share the outer fold slot so the whole
+		// phase animates and scrolls as one coordinated unit. Only a collapsed
+		// tool-run tail row needs its own inner fold slot.
+		const collapsible = insideActivitySpan ? isRunHidden : inHiddenSpan || isRunHidden;
 		// Collapsed turn = 活动 row + the answer: the reply row renders its
 		// TEXT only (thinking/tool parts fold into the activity row). Exempt
 		// mid-round assistant rows (carrying a failure, artifact, or media)
@@ -4603,7 +4693,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// first row render nothing, which is why the avatar vanished on collapse
 		// and why expanding jumped (the header moved rows instead of the content
 		// growing).
-		const hideRowContent = foldClosed && !isReplyRow && !isExemptRow && !isKeptReplyRow;
+		const hideRowContent = !insideActivitySpan && foldClosed && !isReplyRow && !isExemptRow && !isKeptReplyRow;
 		// Per-round work timer: the live tail row ticks from the
 		// round start (last user message); completed rounds show
 		// their frozen total under the final message. The frozen
@@ -4864,13 +4954,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				</Row>
 			);
 		}
-		if (row.kind === "run") {
-			const runTurnStart = turnStartOf(row.run.headIdx);
+		const renderRunRow = (run: ToolRunSummary): ReactNode => {
+			const runTurnStart = turnStartOf(run.headIdx);
 			const runRail = agentGutter !== "" && orbAnchorByTurnStart.get(runTurnStart ?? -1) !== undefined;
 			// Trim boundary on this run: the "+N more" line rides the summary
 			// row (the head entry row below it is a zero-height slot).
 			const boundaryHere =
-				liveTrim !== null && row.run.headIdx === liveTrim.firstVisibleIdx && row.run.headIdx >= liveFromIdx;
+				liveTrim !== null && run.headIdx === liveTrim.firstVisibleIdx && run.headIdx >= liveFromIdx;
 			return (
 				<Row kind="assistant" gutter="" rail={runRail}>
 					{boundaryHere ? (
@@ -4883,14 +4973,46 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							{t("tools.moreLinesWithCount", { count: String(liveTrim.hiddenCount) })}
 						</button>
 					) : null}
-					<ToolRunLine
-						run={row.run}
-						open={runsExpanded.has(row.run.key)}
-						onToggle={head => toggleRun(row.run.key, head)}
-					/>
+					<ToolRunLine run={run} open={runsExpanded.has(run.key)} onToggle={head => toggleRun(run.key, head)} />
 				</Row>
 			);
+		};
+		if (row.kind === "activity-span") {
+			const open = foldOpenOf(row.fold);
+			return (
+				<div
+					className={`tr-fold-slot tr-activity-slot${open ? " tr-fold-slot--open" : ""}`}
+					inert={!open}
+					aria-hidden={open ? undefined : true}
+					data-activity-span=""
+					data-live={row.isLive ? "true" : "false"}
+				>
+					<ActivityScrollViewport open={open} live={row.isLive}>
+						{row.rows.map(inner => {
+							if (inner.kind === "run") {
+								return <Fragment key={inner.key}>{renderRunRow(inner.run)}</Fragment>;
+							}
+							const item = entries[inner.entryIdx];
+							if (item === undefined) return null;
+							const node = renderEntryRow(inner.entryIdx, item, true);
+							return (
+								<Fragment key={inner.key}>
+									{host?.restoreEntryPayload && entryHasOmittedPayload(item) ? (
+										<>
+											<OmittedPayloadRestorer entryId={item.id} restore={host.restoreEntryPayload} />
+											{node}
+										</>
+									) : (
+										node
+									)}
+								</Fragment>
+							);
+						})}
+					</ActivityScrollViewport>
+				</div>
+			);
 		}
+		if (row.kind === "run") return renderRunRow(row.run);
 		const entry = entries[row.entryIdx];
 		if (entry === undefined) return null;
 		const node = renderEntryRow(row.entryIdx, entry);

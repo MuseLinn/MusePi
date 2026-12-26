@@ -19,7 +19,7 @@ import type {
 import { entryStartMs } from "@musepi/pi-wire";
 import { ChartNoAxesColumn, ChevronRight, CircleAlert, Clock, Gauge } from "lucide-react";
 import type { ComponentType, MouseEvent, ReactNode } from "react";
-import { createElement, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createElement, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
 import { useResolvedImageItems } from "../../lib/blob-image";
@@ -195,6 +195,86 @@ export function ThinkingBlock({
 					</div>
 				</div>
 			</FoldRegion>
+		</div>
+	);
+}
+
+export function ActivityScrollViewport({
+	open,
+	live,
+	children,
+}: {
+	open: boolean;
+	live: boolean;
+	children: ReactNode;
+}): ReactNode {
+	const scrollRef = useRef<HTMLDivElement | null>(null);
+	const innerRef = useRef<HTMLDivElement | null>(null);
+	const stickRef = useRef(live);
+	const prevLiveRef = useRef(live);
+	const prevOpenRef = useRef(open);
+
+	const syncFades = useCallback((el: HTMLDivElement): void => {
+		const top = el.scrollTop > 2;
+		const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 2;
+		if (top) el.dataset.fadeTop = "true";
+		else delete el.dataset.fadeTop;
+		if (bottom) el.dataset.fadeBottom = "true";
+		else delete el.dataset.fadeBottom;
+	}, []);
+
+	useEffect(() => {
+		const el = scrollRef.current;
+		if (!el) return;
+		const becameLive = live && !prevLiveRef.current;
+		const becameOpen = open && !prevOpenRef.current;
+		prevLiveRef.current = live;
+		prevOpenRef.current = open;
+		if (becameLive) stickRef.current = true;
+		if (!open) return;
+		if (live && stickRef.current) {
+			el.scrollTop = el.scrollHeight;
+		} else if (becameOpen && !live) {
+			el.scrollTop = 0;
+		}
+		syncFades(el);
+	}, [open, live, syncFades]);
+
+	useEffect(() => {
+		const el = scrollRef.current;
+		const inner = innerRef.current;
+		if (!el || !inner) return;
+		const update = (): void => {
+			if (live && open && stickRef.current) {
+				el.scrollTop = el.scrollHeight;
+			}
+			syncFades(el);
+		};
+		update();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(update);
+		observer.observe(el);
+		observer.observe(inner);
+		return () => observer.disconnect();
+	}, [live, open, syncFades]);
+
+	return (
+		<div
+			ref={scrollRef}
+			className="tr-activity-scroll"
+			data-activity-scroll=""
+			data-live={live ? "true" : "false"}
+			onScroll={event => {
+				const el = event.currentTarget;
+				if (live) {
+					stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 28;
+				}
+				syncFades(el);
+			}}
+		>
+			<div ref={innerRef} className="tr-activity-scroll-inner">
+				{children}
+			</div>
 		</div>
 	);
 }

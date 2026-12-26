@@ -5796,6 +5796,68 @@ button.presence-pop-row:focus-visible {
 	overflow: visible;
 }
 
+/* Unified scrollable activity viewport (AGY parity): wraps a workbench fold's
+ * chronological thinking + tool rows inside one bounded scroller with dynamic
+ * top/bottom edge fade masks while keeping header collapse as one transition. */
+.tr-activity-slot {
+	min-width: 0;
+}
+
+.tr-activity-scroll {
+	max-height: var(--tr-activity-settled-max-h, min(52vh, 480px));
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+	-ms-overflow-style: none;
+	--tr-think-max-h: min(26vh, 200px);
+}
+
+.tr-activity-scroll[data-live="true"] {
+	max-height: var(--tr-activity-max-h, min(42vh, 360px));
+}
+
+.tr-activity-scroll::-webkit-scrollbar {
+	width: 0;
+	height: 0;
+	display: none;
+}
+
+.tr-activity-scroll[data-fade-top="true"] {
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 32px);
+	mask-image: linear-gradient(to bottom, transparent 0, #000 32px);
+}
+
+.tr-activity-scroll[data-fade-bottom="true"] {
+	-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
+	mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
+}
+
+.tr-activity-scroll[data-fade-top="true"][data-fade-bottom="true"] {
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		#000 32px,
+		#000 calc(100% - 28px),
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		#000 32px,
+		#000 calc(100% - 28px),
+		transparent 100%
+	);
+}
+
+.tr-activity-scroll-inner {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+	padding: 6px 0;
+}
+
 /* "+N more" for a trimmed running turn (display.liveActivityRows). The
  * trimmed rows are still in memory, so this is a REVEAL control: clicking
  * expands the whole span (display-only trim, not a history boundary). Reads
