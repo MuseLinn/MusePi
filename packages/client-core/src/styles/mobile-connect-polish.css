@@ -444,7 +444,7 @@
 	padding-top: 12px;
 }
 
-/* ── Grouped glass card polish for Saved Computers & Remote Methods ─────── */
+/* ── Grouped glass card polish for Saved Computers & Remote Connect Deck ── */
 .sh-connect-section-head {
 	display: flex;
 	align-items: center;
@@ -459,23 +459,323 @@
 	gap: 6px;
 }
 
-.sh-connect-methods {
+.sh-connect .sh-connect-methods.sh-connect-deck {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+
+/* Hero Scan QR action card: elevated warm accent glass card with luminous top rim */
+.sh-connect .sh-connect-methods.sh-connect-deck > .sh-connect-hero-card {
+	position: relative;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 13px;
+	width: 100%;
+	min-height: 70px;
+	margin: 0;
+	padding: 15px 16px;
 	border-radius: var(--radius-2xl);
-	border: 0.5px solid color-mix(in oklab, var(--fg) 11%, transparent);
-	background: color-mix(in oklab, var(--bg-raised) 76%, transparent);
+	border: 0.5px solid color-mix(in oklab, var(--accent) 55%, transparent);
+	color: var(--accent-fg);
+	background:
+		radial-gradient(
+			95% 130% at 92% 0%,
+			color-mix(in oklab, #fff 26%, transparent) 0%,
+			transparent 58%
+		),
+		linear-gradient(
+			135deg,
+			color-mix(in oklab, var(--accent) 94%, #fff 6%) 0%,
+			var(--accent) 100%
+		);
 	box-shadow:
-		inset 0 1px 0 color-mix(in oklab, var(--fg) 8%, transparent),
+		inset 0 1px 0 oklch(1 0 0 / 34%),
+		0 10px 26px color-mix(in oklab, var(--accent) 28%, oklch(0 0 0 / 16%));
+	transition:
+		transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 180ms ease,
+		filter 180ms ease;
+}
+
+.sh-connect .sh-connect-methods.sh-connect-deck > .sh-connect-hero-card:hover {
+	filter: brightness(1.03);
+	box-shadow:
+		inset 0 1px 0 oklch(1 0 0 / 40%),
+		0 14px 32px color-mix(in oklab, var(--accent) 34%, oklch(0 0 0 / 20%));
+}
+
+.sh-connect .sh-connect-hero-card-ico {
+	flex: none;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--radius-xl);
+	color: var(--accent-fg);
+	background: color-mix(in oklab, var(--accent-fg) 14%, transparent);
+	box-shadow: inset 0 1px 0 oklch(1 0 0 / 22%);
+}
+
+.sh-connect .sh-connect-methods.sh-connect-deck > button.sh-connect-method.sh-connect-hero-card .sh-connect-method-body {
+	flex: 1 1 auto;
+	width: auto;
+	min-width: 0;
+	gap: 3px;
+}
+
+.sh-connect .sh-connect-hero-card .sh-connect-method-title {
+	font-size: 15px;
+	font-weight: 650;
+	line-height: 1.25;
+	color: var(--accent-fg);
+}
+
+.sh-connect .sh-connect-hero-card .sh-connect-method-desc {
+	max-width: none;
+	font-size: 12px;
+	line-height: 1.38;
+	color: color-mix(in oklab, var(--accent-fg) 80%, transparent);
+	white-space: normal;
+}
+
+.sh-connect .sh-connect-hero-card-arrow {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--accent-fg) 13%, transparent);
+	color: var(--accent-fg);
+}
+
+.sh-connect .sh-connect-methods.sh-connect-deck > button.sh-connect-method .sh-connect-hero-card-arrow .sh-connect-method-chev {
+	position: static;
+	top: auto;
+	right: auto;
+	margin: 0;
+	color: inherit;
+}
+
+/* Balanced 2-column tactile glass cards for Pair Code & Remote Link */
+.sh-connect-deck-tiles {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+	width: 100%;
+	align-items: stretch;
+}
+
+.sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+	width: 100%;
+	min-width: 0;
+	min-height: 116px;
+	height: 100%;
+	margin: 0;
+	padding: 14px;
+	border-radius: var(--radius-2xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 12%, transparent);
+	background:
+		linear-gradient(
+			160deg,
+			color-mix(in oklab, var(--bg-raised) 88%, transparent) 0%,
+			color-mix(in oklab, var(--bg-inset) 78%, transparent) 100%
+		);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 10%, transparent),
 		0 6px 20px oklch(0 0 0 / 12%);
 	backdrop-filter: blur(14px);
 	-webkit-backdrop-filter: blur(14px);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+		background 180ms ease,
+		border-color 180ms ease,
+		box-shadow 180ms ease;
 }
 
-:root[data-theme="light"] .sh-connect-methods,
-:root[data-color-scheme="light"] .sh-connect-methods {
-	background: color-mix(in oklab, var(--bg-raised) 92%, transparent);
+:root[data-theme="light"] .sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile,
+:root[data-color-scheme="light"] .sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile {
+	background:
+		linear-gradient(
+			160deg,
+			color-mix(in oklab, var(--bg-raised) 96%, transparent) 0%,
+			color-mix(in oklab, var(--bg-inset) 56%, var(--bg-raised)) 100%
+		);
+	border-color: color-mix(in oklab, var(--fg) 10%, transparent);
 	box-shadow:
-		inset 0 1px 0 oklch(1 0 0 / 82%),
+		inset 0 1px 0 oklch(1 0 0 / 88%),
 		0 6px 18px oklch(0 0 0 / 6%);
+}
+
+.sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile:hover {
+	border-color: color-mix(in oklab, var(--accent) 36%, var(--border-strong));
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 14%, transparent),
+		0 10px 24px oklch(0 0 0 / 16%);
+}
+
+.sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile:focus-visible,
+.sh-connect .sh-connect-methods.sh-connect-deck > .sh-connect-hero-card:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile[aria-expanded="true"] {
+	border-color: color-mix(in oklab, var(--accent) 56%, transparent);
+	background:
+		radial-gradient(
+			96% 110% at 10% 0%,
+			color-mix(in oklab, var(--accent) 16%, transparent) 0%,
+			transparent 64%
+		),
+		color-mix(in oklab, var(--bg-raised) 92%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--accent) 26%, transparent),
+		0 10px 26px color-mix(in oklab, var(--accent) 16%, oklch(0 0 0 / 16%));
+}
+
+.sh-connect-tile-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+}
+
+.sh-connect .sh-connect-tile-ico {
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 10%, transparent);
+	background: color-mix(in oklab, var(--fg) 6%, var(--bg-overlay));
+	color: var(--fg);
+	transition:
+		background 180ms ease,
+		border-color 180ms ease,
+		color 180ms ease;
+}
+
+.sh-connect .sh-connect-tile-ico--pair {
+	color: var(--accent);
+	background: color-mix(in oklab, var(--accent) 14%, var(--bg-overlay));
+	border-color: color-mix(in oklab, var(--accent) 26%, transparent);
+}
+
+.sh-connect .sh-connect-tile-ico--link {
+	color: var(--ok);
+	background: color-mix(in oklab, var(--ok) 14%, var(--bg-overlay));
+	border-color: color-mix(in oklab, var(--ok) 26%, transparent);
+}
+
+.sh-connect .sh-connect-tile[aria-expanded="true"] .sh-connect-tile-ico {
+	color: var(--accent-fg);
+	background: var(--accent);
+	border-color: transparent;
+}
+
+.sh-connect .sh-connect-tile-chev {
+	position: static;
+	margin: 0;
+	color: var(--fg-faint);
+	transition:
+		transform 220ms var(--spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)),
+		color 160ms ease;
+}
+
+.sh-connect .sh-connect-tile[aria-expanded="true"] .sh-connect-tile-chev {
+	transform: rotate(90deg);
+	color: var(--accent);
+}
+
+.sh-connect .sh-connect-tile-body {
+	width: 100%;
+	min-width: 0;
+	flex: 0 0 auto;
+	gap: 4px;
+}
+
+.sh-connect .sh-connect-tile .sh-connect-method-title {
+	font-size: 14px;
+	font-weight: 650;
+	line-height: 1.28;
+	color: var(--fg);
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.sh-connect .sh-connect-tile .sh-connect-method-desc {
+	max-width: none;
+	font-size: 11.5px;
+	line-height: 1.38;
+	color: var(--fg-muted);
+	white-space: normal;
+}
+
+/* Shared full-width expansion drawer directly below the balanced tiles */
+.sh-connect-deck-panels {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+}
+
+.sh-connect-deck-panel {
+	width: 100%;
+}
+
+.sh-connect-deck-form {
+	margin: 2px 0 0;
+	padding: 15px;
+	border-radius: var(--radius-2xl);
+	border: 0.5px solid color-mix(in oklab, var(--accent) 34%, var(--border));
+	background:
+		linear-gradient(
+			170deg,
+			color-mix(in oklab, var(--bg-raised) 92%, transparent) 0%,
+			color-mix(in oklab, var(--bg-inset) 86%, transparent) 100%
+		);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 10%, transparent),
+		0 10px 28px oklch(0 0 0 / 16%);
+}
+
+:root[data-theme="light"] .sh-connect-deck-form,
+:root[data-color-scheme="light"] .sh-connect-deck-form {
+	background: var(--bg-raised);
+	box-shadow:
+		inset 0 1px 0 oklch(1 0 0 / 90%),
+		0 8px 22px oklch(0 0 0 / 7%);
+}
+
+.sh-connect-deck-panel--open .sh-connect-deck-form {
+	animation: sh-connect-panel-reveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sh-connect-panel-reveal {
+	from {
+		opacity: 0;
+		transform: translate3d(0, -6px, 0) scale(0.99);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
 }
 
 .sh-connect-recent-list {
@@ -522,10 +822,18 @@
 		width: 28px;
 		height: 28px;
 	}
+
+	.sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile {
+		min-height: 110px;
+		padding: 13px;
+		gap: 10px;
+	}
 }
 
 @media (min-width: 840px) {
 	.sh-connect .sh-connect-card {
+		padding: 20px 28px;
+		gap: 14px;
 		border-radius: var(--radius-3xl);
 		border: 0.5px solid color-mix(in oklab, var(--fg) 12%, transparent);
 		background: color-mix(in oklab, var(--bg) 78%, transparent);
@@ -543,11 +851,52 @@
 			inset 0 1px 0 oklch(1 0 0 / 90%),
 			0 18px 46px oklch(0 0 0 / 9%);
 	}
+
+	.sh-connect .sh-connect-hero {
+		gap: 5px;
+	}
+
+	.sh-connect .sh-connect-emblem-row {
+		margin-bottom: 0;
+	}
+
+	.sh-connect .sh-connect-emblem {
+		width: 48px;
+		height: 48px;
+	}
+
+	.sh-connect .sh-connect-emblem-svg {
+		width: 28px;
+		height: 28px;
+	}
+
+	.sh-connect .sh-connect-methods.sh-connect-deck {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 0;
+	}
+
+	.sh-connect .sh-connect-methods.sh-connect-deck > .sh-connect-hero-card {
+		min-height: 64px;
+		padding: 13px 16px;
+	}
+
+	.sh-connect-deck-tiles {
+		gap: 10px;
+	}
+
+	.sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile {
+		min-height: 106px;
+		padding: 14px;
+		gap: 10px;
+	}
 }
 
 /* ── Reduced motion & explicit motion-off toggle ────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-	.sh-connect-local-spin {
+	.sh-connect-local-spin,
+	.sh-connect-deck-panel--open .sh-connect-deck-form {
 		animation: none;
 	}
 
@@ -555,12 +904,17 @@
 	.sh-connect-local-refresh,
 	.sh-connect-local-cta,
 	.sh-connect-local-guide-btn,
-	.sh-connect-local-guide-chev {
+	.sh-connect-local-guide-chev,
+	.sh-connect .sh-connect-methods.sh-connect-deck > .sh-connect-hero-card,
+	.sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile,
+	.sh-connect .sh-connect-tile-ico,
+	.sh-connect .sh-connect-tile-chev {
 		transition: none;
 	}
 }
 
-:root.gui-motion-off .sh-connect-local-spin {
+:root.gui-motion-off .sh-connect-local-spin,
+:root.gui-motion-off .sh-connect-deck-panel--open .sh-connect-deck-form {
 	animation: none;
 }
 
@@ -568,6 +922,10 @@
 :root.gui-motion-off .sh-connect-local-refresh,
 :root.gui-motion-off .sh-connect-local-cta,
 :root.gui-motion-off .sh-connect-local-guide-btn,
-:root.gui-motion-off .sh-connect-local-guide-chev {
+:root.gui-motion-off .sh-connect-local-guide-chev,
+:root.gui-motion-off .sh-connect .sh-connect-methods.sh-connect-deck > .sh-connect-hero-card,
+:root.gui-motion-off .sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile,
+:root.gui-motion-off .sh-connect .sh-connect-tile-ico,
+:root.gui-motion-off .sh-connect .sh-connect-tile-chev {
 	transition: none;
 }

@@ -1,14 +1,20 @@
-/* Interface layout picker (`知识工作` / `软件工程`) and atmospheric
- * showcase onboarding polish & directional motion choreography. */
-
-.gui-layout-grid {
+/* Interface layout picker & atmospheric warm-glass onboarding showcase. */
+.gui-layout-grid,
+.gui-obo-kbd-grid,
+.gui-obo-pillar-grid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.gui-layout-grid {
 	gap: 10px;
 }
 
 @media (max-width: 560px) {
-	.gui-layout-grid {
+	.gui-layout-grid,
+	.gui-obo-kbd-grid,
+	.gui-obo-pillar-grid {
 		grid-template-columns: 1fr;
 	}
 }
@@ -25,17 +31,12 @@
 	color: var(--color-text);
 	text-align: left;
 	cursor: pointer;
-	transition:
-		transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-		border-color 180ms ease,
-		background-color 180ms ease,
-		box-shadow 180ms ease;
+	transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
 .gui-layout-card--compact {
 	padding: 11px 12px;
 	gap: 4px;
-	border-radius: var(--radius-xl);
 }
 
 .gui-layout-card:hover {
@@ -57,7 +58,6 @@
 .gui-layout-card__icon {
 	display: inline-flex;
 	align-items: center;
-	justify-content: center;
 	color: var(--color-text);
 	opacity: 0.9;
 }
@@ -80,17 +80,21 @@
 	text-wrap: pretty;
 }
 
-/* Softly simplify developer-oriented quick chrome in Knowledge Work layout. */
 html[data-interface-layout="knowledge"] :is([data-panel-tab="terminal"], [data-panel-tab="git"], .gui-welcome-stats__eng-only) {
 	opacity: 0.6;
 }
 
-/* ── Full-bleed atmospheric aurora shell ─────────────────────────────── */
+/* ── Atmospheric warm-glass aurora shell & local tokens ──────────────── */
 .gui-onboarding-backdrop {
+	--obo-b: color-mix(in oklab, var(--border) 74%, transparent);
+	--obo-s: color-mix(in oklab, var(--color-surface-raised, var(--card)) 64%, transparent);
+	--obo-o: color-mix(in oklab, var(--bg-overlay) 78%, transparent);
+	--obo-ac: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	--obo-ease: cubic-bezier(0.22, 1, 0.36, 1);
 	overflow: hidden;
 	background:
 		radial-gradient(64% 58% at 18% 16%, color-mix(in oklab, oklch(0.46 0.14 258) 28%, transparent), transparent 72%),
-		radial-gradient(56% 48% at 82% 84%, color-mix(in oklab, var(--color-accent) 18%, transparent), transparent 74%),
+		radial-gradient(56% 48% at 82% 84%, color-mix(in oklab, var(--color-accent) 20%, transparent), transparent 74%),
 		color-mix(in oklab, var(--bg) 72%, oklch(0.08 0.015 260 / 60%));
 }
 
@@ -98,44 +102,55 @@ html[data-interface-layout="knowledge"] :is([data-panel-tab="terminal"], [data-p
 	position: absolute;
 	inset: -16%;
 	pointer-events: none;
-	opacity: 0.62;
+	opacity: 0.64;
+	filter: blur(48px);
 	background:
 		radial-gradient(46% 40% at 20% 22%, color-mix(in oklab, var(--color-accent) 34%, transparent), transparent 72%),
 		radial-gradient(42% 38% at 78% 72%, color-mix(in oklab, oklch(0.56 0.16 268) 28%, transparent), transparent 74%),
 		radial-gradient(38% 34% at 64% 18%, color-mix(in oklab, oklch(0.68 0.14 222) 22%, transparent), transparent 74%);
-	filter: blur(48px);
-	transition: transform 640ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease;
+	transition: opacity 420ms ease;
 	animation: gui-obo-aurora-drift 18s ease-in-out infinite alternate;
 }
 
-.gui-onboarding-backdrop[data-step="1"] .gui-onboarding-aurora {
-	opacity: 0.68;
-}
-
-.gui-onboarding-backdrop[data-step="2"] .gui-onboarding-aurora {
-	opacity: 0.64;
-}
-
 .gui-onboarding-backdrop[data-step="4"] .gui-onboarding-aurora {
-	opacity: 0.72;
+	opacity: 0.74;
 }
 
 @keyframes gui-obo-aurora-drift {
-	0% {
-		transform: translate3d(-1.8%, -1.2%, 0) scale(1);
-	}
-	100% {
-		transform: translate3d(1.8%, 1.4%, 0) scale(1.05);
-	}
+	from { transform: translate3d(-1.8%, -1.2%, 0) scale(1); }
+	to { transform: translate3d(1.8%, 1.4%, 0) scale(1.05); }
+}
+
+@keyframes gui-obo-slide-fwd {
+	from { opacity: 0; transform: translate3d(18px, 0, 0) scale(0.992); }
+	to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes gui-obo-slide-back {
+	from { opacity: 0; transform: translate3d(-18px, 0, 0) scale(0.992); }
+	to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes gui-obo-stagger-in {
+	from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.98); }
+	to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes gui-obo-float-in {
+	from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.96); }
+	to { opacity: 1; }
+}
+
+@keyframes gui-obo-beam-pulse {
+	0%, 100% { opacity: 0.35; }
+	50% { opacity: 1; }
 }
 
 .gui-onboarding-card {
 	width: min(1040px, calc(100vw - 120px));
 	height: min(648px, calc(100vh - 120px));
 	border-radius: var(--radius-3xl);
-	box-shadow:
-		0 32px 84px oklch(0 0 0 / 48%),
-		inset 0 1px 0 color-mix(in oklab, var(--fg) 22%, transparent);
+	box-shadow: 0 32px 84px oklch(0 0 0 / 48%), inset 0 1px 0 color-mix(in oklab, var(--fg) 22%, transparent);
 }
 
 .gui-onboarding-grid {
@@ -149,50 +164,15 @@ html[data-interface-layout="knowledge"] :is([data-panel-tab="terminal"], [data-p
 		width: min(760px, calc(100vw - 48px));
 		height: min(680px, calc(100vh - 64px));
 	}
-
-	.gui-onboarding-grid {
-		grid-template-columns: 1fr;
-	}
-
-	.gui-onboarding-visual {
-		display: none;
-	}
+	.gui-onboarding-grid { grid-template-columns: 1fr; }
+	.gui-onboarding-visual { display: none; }
 }
 
-.gui-obo-step-motion[data-step-dir="fwd"] {
-	animation: gui-obo-slide-fwd 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
+.gui-obo-step-motion[data-step-dir="fwd"] { animation: gui-obo-slide-fwd 280ms var(--obo-ease) both; }
+.gui-obo-step-motion[data-step-dir="back"] { animation: gui-obo-slide-back 280ms var(--obo-ease) both; }
 
-.gui-obo-step-motion[data-step-dir="back"] {
-	animation: gui-obo-slide-back 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes gui-obo-slide-fwd {
-	from {
-		opacity: 0;
-		transform: translate3d(18px, 0, 0) scale(0.992);
-	}
-	to {
-		opacity: 1;
-		transform: translate3d(0, 0, 0) scale(1);
-	}
-}
-
-@keyframes gui-obo-slide-back {
-	from {
-		opacity: 0;
-		transform: translate3d(-18px, 0, 0) scale(0.992);
-	}
-	to {
-		opacity: 1;
-		transform: translate3d(0, 0, 0) scale(1);
-	}
-}
-
-/* ── Luminous stretching pill pager dots & elevated CTA ──────────────── */
-.gui-onboarding-dots {
-	gap: 7px;
-}
+/* ── Pager dots & CTA ────────────────────────────────────────────────── */
+.gui-onboarding-dots { gap: 7px; }
 
 button.gui-onboarding-dot {
 	width: 7px;
@@ -201,31 +181,17 @@ button.gui-onboarding-dot {
 	padding: 0;
 	border-radius: var(--radius-full);
 	cursor: pointer;
-	transition:
-		width 280ms cubic-bezier(0.22, 1, 0.36, 1),
-		background-color 200ms ease,
-		box-shadow 220ms ease,
-		transform 140ms ease;
+	transition: width 280ms var(--obo-ease), background-color 200ms ease, box-shadow 220ms ease, transform 140ms ease;
 }
 
-button.gui-onboarding-dot:hover {
-	transform: scale(1.18);
-}
-
-button.gui-onboarding-dot.gui-onboarding-dot--active {
-	width: 28px;
-	border-radius: var(--radius-full);
-	box-shadow: 0 0 14px color-mix(in oklab, var(--color-accent) 46%, transparent);
-}
+button.gui-onboarding-dot:hover { transform: scale(1.18); }
+button.gui-onboarding-dot.gui-onboarding-dot--active { width: 28px; box-shadow: 0 0 14px color-mix(in oklab, var(--color-accent) 46%, transparent); }
 
 .gui-onboarding-actions .gui-onboarding-next {
 	border-radius: var(--radius-full);
 	padding: 9px 18px;
 	box-shadow: 0 8px 22px color-mix(in oklab, var(--color-accent) 28%, oklch(0 0 0 / 20%));
-	transition:
-		background-color 180ms ease,
-		transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
-		box-shadow 180ms ease;
+	transition: background-color 180ms ease, transform 150ms var(--obo-ease), box-shadow 180ms ease;
 }
 
 .gui-onboarding-actions .gui-onboarding-next:hover:not(:disabled) {
@@ -233,87 +199,99 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	box-shadow: 0 12px 28px color-mix(in oklab, var(--color-accent) 36%, oklch(0 0 0 / 24%));
 }
 
-.gui-onboarding-actions .gui-onboarding-next:active:not(:disabled) {
-	transform: scale(0.975);
-}
+.gui-onboarding-actions .gui-onboarding-next:active:not(:disabled) { transform: scale(0.975); }
 
-/* ── Atmospheric right showcase stage & floating glass preview cards ─── */
+/* ── Showcase stage & pure-DOM mockups ───────────────────────────────── */
 .gui-onboarding-visual {
 	border-radius: var(--radius-2xl);
 	border: 1px solid color-mix(in oklab, var(--fg) 12%, transparent);
 	background:
 		radial-gradient(96% 80% at 82% 12%, color-mix(in oklab, var(--color-accent) 24%, transparent), transparent 64%),
 		radial-gradient(84% 76% at 18% 88%, color-mix(in oklab, oklch(0.56 0.15 262) 20%, transparent), transparent 68%),
-		linear-gradient(
-			168deg,
-			color-mix(in oklab, var(--color-surface) 64%, oklch(0.11 0.02 258 / 65%)),
-			color-mix(in oklab, var(--bg) 78%, oklch(0.08 0.015 258 / 75%))
-		);
+		linear-gradient(168deg, color-mix(in oklab, var(--color-surface) 64%, oklch(0.11 0.02 258 / 65%)), color-mix(in oklab, var(--bg) 78%, oklch(0.08 0.015 258 / 75%)));
 	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 14%, transparent);
 }
 
-.gui-obo-showcase-stage {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	width: 100%;
-	height: 100%;
-	padding: 20px 18px;
-	gap: 18px;
-}
+.gui-obo-showcase-stage { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 20px 18px; }
+.gui-obo-showcase-index { padding: 3px 9px; border-radius: var(--radius-full); border: 1px solid var(--obo-b); background: var(--obo-o); font: 600 10.5px var(--font-mono); color: var(--fg-muted); }
+.gui-obo-showcase-canvas .gui-obo-morph-window { width: 312px; height: 214px; border-radius: var(--radius-2xl); border: 1px solid color-mix(in oklab, var(--fg) 14%, transparent); box-shadow: 0 24px 56px oklch(0 0 0 / 42%), inset 0 1px 0 color-mix(in oklab, var(--fg) 16%, transparent); }
 
-.gui-obo-showcase-meta {
-	position: absolute;
-	top: 16px;
-	left: 16px;
-	right: 16px;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	pointer-events: none;
-}
-
-.gui-obo-showcase-index {
+.gui-obo-window-posture,
+.gui-obo-mention-chip {
 	display: inline-flex;
 	align-items: center;
-	padding: 3px 9px;
+	gap: 3px;
+	padding: 2px 7px;
 	border-radius: var(--radius-full);
-	border: 1px solid color-mix(in oklab, var(--fg) 14%, transparent);
-	background: color-mix(in oklab, var(--bg-overlay) 72%, transparent);
-	font-family: var(--font-mono);
-	font-size: 10.5px;
+	background: var(--obo-ac);
+	color: var(--color-accent);
+	font-size: 9.5px;
 	font-weight: 600;
+}
+
+.gui-obo-window-posture { margin-left: auto; }
+.gui-obo-mention-chip { align-self: flex-start; font: 600 9px var(--font-mono); }
+
+.gui-obo-engine-stage,
+.gui-obo-split-stage,
+.gui-obo-companion-stage { gap: 7px; justify-content: space-between; }
+
+.gui-obo-engine-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.gui-obo-engine-pill {
+	padding: 2px 7px;
+	border-radius: var(--radius-full);
+	border: 1px solid var(--obo-b);
+	background: color-mix(in oklab, var(--bg) 60%, transparent);
 	color: var(--fg-muted);
+	font-size: 9.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
-.gui-obo-showcase-caption {
-	font-size: 11.5px;
-	font-weight: 500;
-	color: var(--fg-muted);
-	letter-spacing: 0.01em;
+.gui-obo-engine-pill:hover { color: var(--fg); border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border)); }
+.gui-obo-engine-pill--active { border-color: color-mix(in oklab, var(--color-accent) 70%, transparent); background: var(--obo-ac); color: var(--color-accent); }
+
+.gui-obo-tool-card,
+.gui-obo-split-pane,
+.gui-obo-swarm-rail,
+.gui-obo-sync-trio {
+	border-radius: var(--radius-md);
+	border: 1px solid var(--obo-b);
+	background: var(--obo-o);
+	animation: gui-obo-stagger-in 260ms var(--obo-ease) both;
 }
 
-.gui-obo-showcase-canvas {
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 26px 12px;
-}
+.gui-obo-tool-card { padding: 8px 9px; border-radius: var(--radius-lg); }
+.gui-obo-tool-ico,
+.gui-obo-pillar-ico { display: inline-flex; align-items: center; justify-content: center; flex: none; background: var(--obo-ac); color: var(--color-accent); }
+.gui-obo-tool-ico { width: 18px; height: 18px; border-radius: var(--radius-sm); }
+.gui-obo-pillar-ico { width: 22px; height: 22px; border-radius: var(--radius-md); }
+.gui-obo-tool-diff { color: var(--ok); font-weight: 600; }
+.gui-obo-tool-lines span,
+.gui-obo-mini-line { height: 5px; border-radius: var(--radius-full); background: color-mix(in oklab, var(--fg) 15%, transparent); }
+.gui-obo-tool-lines span:last-child { width: 68%; }
+.gui-obo-mini-line--accent { background: color-mix(in oklab, var(--color-accent) 44%, transparent); }
 
-.gui-obo-showcase-canvas .gui-obo-morph-window {
-	width: 292px;
-	height: 202px;
-	border-radius: var(--radius-2xl);
-	border: 1px solid color-mix(in oklab, var(--fg) 14%, transparent);
-	box-shadow:
-		0 24px 56px oklch(0 0 0 / 42%),
-		inset 0 1px 0 color-mix(in oklab, var(--fg) 16%, transparent);
-}
+.gui-obo-split-panes { grid-template-columns: 1.05fr 1fr; }
+.gui-obo-split-pane { padding: 7px; background: color-mix(in oklab, var(--bg) 52%, transparent); }
+.gui-obo-split-pane--dock { background: color-mix(in oklab, var(--color-accent) 6%, var(--bg)); animation-delay: 60ms; }
+.gui-obo-dock-tab { padding: 1px 5px; border-radius: var(--radius-xs); font-size: 8.5px; font-weight: 600; color: var(--fg-muted); }
+.gui-obo-dock-tab--active,
+.gui-obo-swarm-node--lead,
+.gui-obo-sync-node--active { background: var(--obo-ac); color: var(--color-accent); }
 
+.gui-obo-swarm-rail,
+.gui-obo-sync-trio { display: flex; align-items: center; gap: 4px; padding: 5px 6px; animation-delay: 90ms; }
+.gui-obo-swarm-node { padding: 2px 5px; border-radius: var(--radius-sm); background: color-mix(in oklab, var(--fg) 9%, transparent); color: var(--fg-muted); font-size: 8.5px; font-weight: 600; white-space: nowrap; }
+.gui-obo-swarm-link { flex: 1; min-width: 8px; height: 1.5px; border-radius: var(--radius-full); background: linear-gradient(90deg, var(--color-accent), color-mix(in oklab, var(--fg) 22%, transparent)); }
+.gui-obo-companion-stage .gui-obo-voice-preview { flex: 1; }
+.gui-obo-sync-node { display: inline-flex; align-items: center; gap: 3px; padding: 3px 5px; border-radius: var(--radius-sm); color: var(--fg-muted); font-size: 8.5px; font-weight: 600; min-width: 0; }
+.gui-obo-sync-node span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gui-obo-sync-beam { width: 10px; height: 2px; flex: none; border-radius: var(--radius-full); background: var(--color-accent); animation: gui-obo-beam-pulse 2s ease-in-out infinite; }
+
+/* ── Floating glass cards ────────────────────────────────────────────── */
 .gui-obo-float-card {
 	position: absolute;
 	display: inline-flex;
@@ -326,240 +304,98 @@ button.gui-onboarding-dot.gui-onboarding-dot--active {
 	background: color-mix(in oklab, var(--bg-overlay) 86%, transparent);
 	backdrop-filter: blur(var(--blur-lg));
 	-webkit-backdrop-filter: blur(var(--blur-lg));
-	box-shadow:
-		0 14px 32px oklch(0 0 0 / 38%),
-		inset 0 1px 0 color-mix(in oklab, var(--fg) 18%, transparent);
+	box-shadow: 0 14px 32px oklch(0 0 0 / 38%), inset 0 1px 0 color-mix(in oklab, var(--fg) 18%, transparent);
 	color: var(--fg);
 	font-size: 11.5px;
 	font-weight: 550;
 	line-height: 1.25;
 	pointer-events: none;
-	animation: gui-obo-float-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: gui-obo-float-in 360ms var(--obo-ease) both;
 }
 
-.gui-obo-float-card--tl {
-	top: -4px;
-	left: -10px;
-	transform: rotate(-1.5deg);
-}
+.gui-obo-float-card--tl { top: -4px; left: -10px; transform: rotate(-1.5deg); }
+.gui-obo-float-card--br { bottom: -6px; right: -10px; transform: rotate(1.4deg); animation-delay: 80ms; }
+.gui-obo-float-card--approval { flex-direction: column; align-items: stretch; gap: 7px; min-width: 190px; padding: 10px 12px; }
+.gui-obo-float-orb,
+.gui-obo-float-ico,
+.gui-obo-float-send { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border-radius: var(--radius-full); }
+.gui-obo-float-orb { background: var(--brand-mark-gradient); color: var(--accent-fg); font-size: 11px; font-weight: 700; }
+.gui-obo-float-ico { background: var(--obo-ac); color: var(--color-accent); }
+.gui-obo-float-ico--ok { background: color-mix(in oklab, var(--ok) 18%, transparent); color: var(--ok); }
+.gui-obo-float-send { width: 20px; height: 20px; background: var(--color-accent); color: var(--accent-fg); }
+.gui-obo-float-badge { padding: 2px 7px; border-radius: var(--radius-full); background: color-mix(in oklab, var(--ok) 16%, transparent); color: var(--ok); font-size: 10px; font-weight: 600; }
+.gui-obo-float-pill { display: inline-flex; align-items: center; justify-content: center; height: 22px; border-radius: var(--radius-full); font-size: 10.5px; font-weight: 600; }
+.gui-obo-float-pill--deny { background: color-mix(in oklab, var(--fg) 10%, transparent); color: var(--fg); }
+.gui-obo-float-pill--allow { background: var(--color-accent); color: var(--accent-fg); }
 
-.gui-obo-float-card--br {
-	bottom: -6px;
-	right: -10px;
-	transform: rotate(1.4deg);
-	animation-delay: 80ms;
-}
+/* ── Left-pane content cards & summary chips ─────────────────────────── */
+.gui-obo-acp-note,
+.gui-obo-cap-card,
+.gui-obo-toggle-row,
+.gui-obo-pillar-card { border: 1px solid var(--obo-b); background: var(--obo-s); }
 
-.gui-obo-float-card--approval {
-	flex-direction: column;
-	align-items: stretch;
-	gap: 7px;
-	min-width: 190px;
-	padding: 10px 12px;
-}
-
-@keyframes gui-obo-float-in {
-	from {
-		opacity: 0;
-		transform: translate3d(0, 10px, 0) scale(0.96);
-	}
-	to {
-		opacity: 1;
-	}
-}
-
-.gui-obo-float-orb {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 22px;
-	height: 22px;
-	flex: none;
-	border-radius: var(--radius-full);
-	background: var(--brand-mark-gradient);
-	color: var(--accent-fg);
-	font-size: 11px;
-	font-weight: 700;
-}
-
-.gui-obo-float-ico {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 22px;
-	height: 22px;
-	flex: none;
-	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
-	color: var(--color-accent);
-}
-
-.gui-obo-float-ico--ok {
-	background: color-mix(in oklab, var(--ok) 18%, transparent);
-	color: var(--ok);
-}
-
-.gui-obo-float-text {
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.gui-obo-float-send {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 20px;
-	height: 20px;
-	flex: none;
-	border-radius: var(--radius-full);
-	background: var(--color-accent);
-	color: var(--accent-fg);
-}
-
-.gui-obo-float-diff {
-	font-family: var(--font-mono);
-	font-size: 10.5px;
-	color: var(--fg-muted);
-	padding-left: 2px;
-}
-
-.gui-obo-float-diff-add {
-	color: var(--ok);
-}
-
-.gui-obo-float-badge {
-	padding: 2px 7px;
-	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--ok) 16%, transparent);
-	color: var(--ok);
-	font-size: 10px;
-	font-weight: 600;
-}
-
-.gui-obo-float-approval-head {
+.gui-obo-acp-note {
+	margin-top: 10px;
 	display: flex;
 	align-items: center;
 	gap: 7px;
+	padding: 8px 11px;
+	border-radius: var(--radius-lg);
+	border-color: color-mix(in oklab, var(--color-accent) 26%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 7%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11.5px;
+	line-height: 1.4;
 }
 
-.gui-obo-float-approval-acts {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 6px;
-}
+.gui-obo-acp-note svg,
+.gui-obo-cap-item svg { color: var(--color-accent); flex: none; }
+.gui-obo-cap-card { padding: 11px 12px; border-radius: var(--radius-xl); }
+.gui-obo-cap-item,
+.gui-obo-pillar-card,
+.gui-obo-summary-chip { animation: gui-obo-stagger-in 250ms var(--obo-ease) both; }
+.gui-obo-kbd { padding: 2px 6px; border-radius: var(--radius-sm); border: 1px solid var(--obo-b); background: var(--obo-o); font: 600 10.5px var(--font-mono); white-space: nowrap; }
+.gui-obo-pillar-card { padding: 9px 10px; border-radius: var(--radius-lg); }
+.gui-obo-section-lbl { font-size: 11.5px; font-weight: 600; color: var(--color-text-muted); }
+.gui-obo-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: var(--radius-xl); }
+.gui-obo-summary-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: var(--radius-full); border: 1px solid color-mix(in oklab, var(--color-accent) 26%, var(--border)); background: color-mix(in oklab, var(--color-accent) 8%, transparent); font-size: 11.5px; font-weight: 500; }
 
-.gui-obo-float-pill {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	height: 22px;
-	border-radius: var(--radius-full);
-	font-size: 10.5px;
-	font-weight: 600;
-}
+:is(.gui-obo-cap-item, .gui-obo-pillar-card, .gui-obo-summary-chip):nth-child(2) { animation-delay: 45ms; }
+:is(.gui-obo-cap-item, .gui-obo-pillar-card, .gui-obo-summary-chip):nth-child(3) { animation-delay: 90ms; }
+:is(.gui-obo-pillar-card, .gui-obo-summary-chip):nth-child(4) { animation-delay: 135ms; }
 
-.gui-obo-float-pill--deny {
-	background: color-mix(in oklab, var(--fg) 10%, transparent);
-	color: var(--fg);
-}
-
-.gui-obo-float-pill--allow {
-	background: var(--color-accent);
-	color: var(--accent-fg);
-}
-
-/* Light theme polarity for desktop atmospheric stage */
-[data-theme="light"] .gui-onboarding-backdrop,
-[data-color-scheme="light"] .gui-onboarding-backdrop {
+/* ── Light theme polarity & reduced-motion instant settle ────────────── */
+:is([data-theme="light"], [data-color-scheme="light"]) .gui-onboarding-backdrop {
+	--obo-o: color-mix(in oklab, var(--bg-raised) 92%, transparent);
 	background:
 		radial-gradient(64% 58% at 18% 16%, color-mix(in oklab, var(--color-accent) 18%, transparent), transparent 72%),
 		radial-gradient(56% 48% at 82% 84%, color-mix(in oklab, oklch(0.76 0.12 248) 18%, transparent), transparent 74%),
 		color-mix(in oklab, var(--bg) 70%, transparent);
 }
 
-[data-theme="light"] .gui-onboarding-visual,
-[data-color-scheme="light"] .gui-onboarding-visual {
+:is([data-theme="light"], [data-color-scheme="light"]) .gui-onboarding-visual {
 	background:
 		radial-gradient(96% 80% at 82% 12%, color-mix(in oklab, var(--color-accent) 18%, transparent), transparent 64%),
 		radial-gradient(84% 76% at 18% 88%, color-mix(in oklab, oklch(0.78 0.1 255) 18%, transparent), transparent 68%),
-		linear-gradient(
-			168deg,
-			color-mix(in oklab, var(--bg-raised) 88%, oklch(0.96 0.012 252)),
-			color-mix(in oklab, var(--bg-inset) 86%, oklch(0.94 0.016 252))
-		);
+		linear-gradient(168deg, color-mix(in oklab, var(--bg-raised) 88%, oklch(0.96 0.012 252)), color-mix(in oklab, var(--bg-inset) 86%, oklch(0.94 0.016 252)));
 }
 
-[data-theme="light"] .gui-obo-float-card,
-[data-color-scheme="light"] .gui-obo-float-card {
-	background: color-mix(in oklab, var(--bg-raised) 92%, transparent);
+:is([data-theme="light"], [data-color-scheme="light"]) .gui-obo-float-card {
+	background: color-mix(in oklab, var(--bg-raised) 94%, transparent);
 	border-color: color-mix(in oklab, var(--fg) 12%, transparent);
-	box-shadow:
-		0 10px 26px oklch(0.2 0.02 255 / 12%),
-		inset 0 1px 0 oklch(1 0 0 / 90%);
+	box-shadow: 0 10px 26px oklch(0.2 0.02 255 / 12%), inset 0 1px 0 oklch(1 0 0 / 90%);
 }
 
-/* Extra onboarding controls block & ready summary chips */
-.gui-obo-enhancements {
-	margin-top: 12px;
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-}
-
-.gui-obo-section-lbl {
-	font-size: 11.5px;
-	font-weight: 600;
-	color: var(--color-text-muted);
-	letter-spacing: 0.01em;
-}
-
-.gui-obo-toggle-row {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 10px 12px;
-	border-radius: var(--radius-xl);
-	border: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
-	background: color-mix(in oklab, var(--color-surface-raised, var(--card)) 60%, transparent);
-}
-
-.gui-obo-summary-grid {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	margin-bottom: 10px;
-}
-
-.gui-obo-summary-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	height: 26px;
-	padding: 0 10px;
-	border-radius: var(--radius-full);
-	border: 1px solid color-mix(in oklab, var(--color-accent) 26%, var(--border));
-	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
-	color: var(--color-text);
-	font-size: 11.5px;
-	font-weight: 500;
-}
-
-.gui-motion-off :is(.gui-onboarding-aurora, .gui-obo-step-motion, .gui-obo-float-card) {
+.gui-motion-off .gui-onboarding-backdrop,
+.gui-motion-off .gui-onboarding-backdrop * {
 	animation: none;
-}
-
-.gui-motion-off .gui-onboarding-aurora {
-	animation: none;
+	transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	:is(.gui-onboarding-aurora, .gui-obo-step-motion, .gui-obo-float-card) {
+	.gui-onboarding-backdrop,
+	.gui-onboarding-backdrop * {
 		animation: none;
-	}
-
-	.gui-onboarding-aurora {
-		animation: none;
+		transition: none;
 	}
 }

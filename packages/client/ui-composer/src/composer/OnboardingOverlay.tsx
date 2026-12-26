@@ -74,14 +74,23 @@ import { Switch } from "@musepi/client-ui-settings-form";
 import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
 import {
 	ArrowUp as ArrowUpIcon,
+	AtSign as AtSignIcon,
 	Check as CheckIcon,
+	Command as CommandIcon,
 	Cpu as CpuIcon,
+	GitBranch as GitBranchIcon,
+	Keyboard as KeyboardIcon,
+	Laptop as LaptopIcon,
+	LayoutGrid as LayoutGridIcon,
 	Lock as LockIcon,
 	Mic as MicIcon,
 	Monitor as MonitorIcon,
 	Moon as MoonIcon,
 	ShieldCheck as ShieldCheckIcon,
+	Smartphone as SmartphoneIcon,
 	Sun as SunIcon,
+	Tablet as TabletIcon,
+	Terminal as TerminalIcon,
 	Zap as ZapIcon,
 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
@@ -198,6 +207,87 @@ interface CredentialInfo {
  * entrance animations replay. The right preview container (rounded panel)
  * never remounts; the content morphs inside it.
  */
+type OnboardingEngineId = "native" | "claude" | "codex" | "gemini";
+
+interface OnboardingEnginePreset {
+	id: OnboardingEngineId;
+	labelKey?: TranslationKey;
+	label?: string;
+	toolKey: TranslationKey;
+	postureKey: TranslationKey;
+	diffAdd: string;
+	diffDel: string;
+}
+
+const ONBOARDING_ENGINES: readonly OnboardingEnginePreset[] = [
+	{
+		id: "native",
+		labelKey: "settings.onboardingEngineNative",
+		toolKey: "settings.onboardingEngineToolNative",
+		postureKey: "settings.onboardingEnginePostureApproval",
+		diffAdd: "+18",
+		diffDel: "-4",
+	},
+	{
+		id: "claude",
+		label: "Claude Code",
+		toolKey: "settings.onboardingEngineToolClaude",
+		postureKey: "settings.onboardingEnginePostureAcp",
+		diffAdd: "+24",
+		diffDel: "-6",
+	},
+	{
+		id: "codex",
+		label: "Codex CLI",
+		toolKey: "settings.onboardingEngineToolCodex",
+		postureKey: "settings.onboardingEnginePostureAcp",
+		diffAdd: "42 ✓",
+		diffDel: "0 ✕",
+	},
+	{
+		id: "gemini",
+		label: "Gemini CLI",
+		toolKey: "settings.onboardingEngineToolGemini",
+		postureKey: "settings.onboardingEnginePostureAcp",
+		diffAdd: "+9",
+		diffDel: "-2",
+	},
+] as const;
+
+const ONBOARDING_SHORTCUTS = [
+	{ keys: "⌘K / Ctrl+K", labelKey: "settings.onboardingShortcutPalette" },
+	{ keys: "/", labelKey: "settings.onboardingShortcutSkills" },
+	{ keys: "@", labelKey: "settings.onboardingShortcutRef" },
+	{ keys: "Enter / ⇧Enter", labelKey: "settings.onboardingShortcutSend" },
+] as const;
+
+const ONBOARDING_PILLARS = [
+	{
+		id: "engines",
+		icon: CpuIcon,
+		titleKey: "settings.onboardingPillarEnginesTitle",
+		descKey: "settings.onboardingPillarEnginesDesc",
+	},
+	{
+		id: "split",
+		icon: LayoutGridIcon,
+		titleKey: "settings.onboardingPillarSplitTitle",
+		descKey: "settings.onboardingPillarSplitDesc",
+	},
+	{
+		id: "sync",
+		icon: SmartphoneIcon,
+		titleKey: "settings.onboardingPillarSyncTitle",
+		descKey: "settings.onboardingPillarSyncDesc",
+	},
+	{
+		id: "keys",
+		icon: KeyboardIcon,
+		titleKey: "settings.onboardingPillarKeysTitle",
+		descKey: "settings.onboardingPillarKeysDesc",
+	},
+] as const;
+
 const SHOWCASE_CAPTIONS: readonly TranslationKey[] = [
 	"settings.onboardingShowcaseCaption0",
 	"settings.onboardingShowcaseCaption1",
@@ -212,34 +302,48 @@ function StepDemo({
 	companionPlacement,
 	sessionTabsEnabled,
 	demoProviders,
+	selectedEngine,
+	onSelectEngine,
 }: {
 	step: number;
 	stepIndex: number;
 	companionPlacement: "input" | "desktop";
 	sessionTabsEnabled: boolean;
 	demoProviders: DemoProviderRow[];
+	selectedEngine: OnboardingEngineId;
+	onSelectEngine(engine: OnboardingEngineId): void;
 }): ReactNode {
-	// Sidebar active row: steps 0-2 highlight their row, the rest use row 1.
+	// Sidebar active row: steps 0-2 highlight their row, the rest use row 0.
 	const sideActive = [0, 1, 2].includes(step) ? step : 0;
 	const showAmbientCards = step !== 6;
 	const captionKey = SHOWCASE_CAPTIONS[stepIndex] ?? SHOWCASE_CAPTIONS[0];
+	const activeEngine = ONBOARDING_ENGINES.find(e => e.id === selectedEngine) ?? ONBOARDING_ENGINES[0];
 	return (
 		<div className="gui-obo-demo">
 			<div className="gui-obo-showcase-stage" data-showcase-step={stepIndex}>
 				{showAmbientCards && (
-					<div className="gui-obo-showcase-meta" aria-hidden="true">
+					<div
+						className="pointer-events-none absolute inset-x-4 top-4 flex items-center justify-between gap-2"
+						aria-hidden="true"
+					>
 						<span className="gui-obo-showcase-index">
 							{String(stepIndex + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}
 						</span>
-						<span className="gui-obo-showcase-caption">{t(captionKey)}</span>
+						<span className="text-[11.5px] font-medium text-[var(--fg-muted)]">{t(captionKey)}</span>
 					</div>
 				)}
-				<div className="gui-obo-showcase-canvas">
+				<div className="gui-obo-showcase-canvas relative flex items-center justify-center px-3 py-7">
 					<div className="gui-obo-morph-window">
 						<div className="gui-obo-window-bar">
 							<span className="gui-obo-window-light gui-obo-window-light--close" />
 							<span className="gui-obo-window-light gui-obo-window-light--min" />
 							<span className="gui-obo-window-light gui-obo-window-light--max" />
+							{stepIndex === 0 && (
+								<span className="gui-obo-window-posture">
+									<ShieldCheckIcon size={10} />
+									{t(activeEngine.postureKey)}
+								</span>
+							)}
 						</div>
 						<div className="gui-obo-morph-body">
 							<div className="gui-obo-morph-side">
@@ -256,6 +360,8 @@ function StepDemo({
 									companionPlacement={companionPlacement}
 									sessionTabsEnabled={sessionTabsEnabled}
 									demoProviders={demoProviders}
+									selectedEngine={selectedEngine}
+									onSelectEngine={onSelectEngine}
 								/>
 							</div>
 						</div>
@@ -265,7 +371,7 @@ function StepDemo({
 						<>
 							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
 								<span className="gui-obo-float-orb">π</span>
-								<span className="gui-obo-float-text">{t("settings.mobile.onboardingPromptDemo")}</span>
+								<span className="truncate">{t("settings.mobile.onboardingPromptDemo")}</span>
 								<span className="gui-obo-float-send">
 									<ArrowUpIcon size={12} strokeWidth={2.5} />
 								</span>
@@ -274,9 +380,11 @@ function StepDemo({
 								<span className="gui-obo-float-ico">
 									<ZapIcon size={12} />
 								</span>
-								<span className="gui-obo-float-text">{t("settings.onboardingShowcaseAgentLive")}</span>
-								<span className="gui-obo-float-diff">
-									<span className="gui-obo-float-diff-add">+12</span> -3
+								<span className="truncate">
+									{activeEngine.labelKey ? t(activeEngine.labelKey) : activeEngine.label}
+								</span>
+								<span className="font-mono text-[10.5px] text-[var(--fg-muted)]">
+									<span className="text-[var(--ok)]">{activeEngine.diffAdd}</span> {activeEngine.diffDel}
 								</span>
 							</div>
 						</>
@@ -287,7 +395,7 @@ function StepDemo({
 							<span className="gui-obo-float-ico">
 								<LockIcon size={12} />
 							</span>
-							<span className="gui-obo-float-text">{t("settings.onboardingShowcaseVault")}</span>
+							<span className="truncate">{t("settings.onboardingShowcaseVault")}</span>
 						</div>
 					)}
 
@@ -295,46 +403,54 @@ function StepDemo({
 						<>
 							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
 								<span className="gui-obo-float-ico">
-									<CpuIcon size={12} />
+									<GitBranchIcon size={12} />
 								</span>
-								<span className="gui-obo-float-text">{t("settings.mobile.onboardingDaemonTitle")}</span>
+								<span className="truncate">{t("settings.onboardingStageSwarmLead")} · 3×</span>
 							</div>
 							<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
 								<span className="gui-obo-float-ico gui-obo-float-ico--ok">
 									<CheckIcon size={12} strokeWidth={2.5} />
 								</span>
-								<span className="gui-obo-float-text">{t("settings.mobile.onboardingPassedTitle")}</span>
+								<span className="truncate">{t("settings.mobile.onboardingPassedTitle")}</span>
 								<span className="gui-obo-float-badge">{t("settings.mobile.onboardingDoneBadge")}</span>
 							</div>
 						</>
 					)}
 
 					{showAmbientCards && stepIndex === 3 && (
-						<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
-							<span className="gui-obo-float-ico">
-								<MicIcon size={12} />
-							</span>
-							<span className="gui-obo-float-text">{t("settings.onboardingShowcaseOnDevice")}</span>
-						</div>
+						<>
+							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
+								<span className="gui-obo-float-ico">
+									<CommandIcon size={12} />
+								</span>
+								<span className="truncate">{t("settings.onboardingShowcaseShortcuts")}</span>
+							</div>
+							<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
+								<span className="gui-obo-float-ico">
+									<MicIcon size={12} />
+								</span>
+								<span className="truncate">{t("settings.onboardingShowcaseOnDevice")}</span>
+							</div>
+						</>
 					)}
 
 					{showAmbientCards && stepIndex === 4 && (
 						<>
 							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
 								<span className="gui-obo-float-orb">π</span>
-								<span className="gui-obo-float-text">{t("settings.mobile.onboardingNotifPassed")}</span>
+								<span className="truncate">{t("settings.mobile.onboardingNotifPassed")}</span>
 							</div>
 							<div
 								className="gui-obo-float-card gui-obo-float-card--br gui-obo-float-card--approval"
 								aria-hidden="true"
 							>
-								<div className="gui-obo-float-approval-head">
+								<div className="flex items-center gap-1.5">
 									<span className="gui-obo-float-ico">
 										<ShieldCheckIcon size={12} />
 									</span>
-									<span className="gui-obo-float-text">{t("settings.mobile.onboardingApprovalTitle")}</span>
+									<span className="truncate">{t("settings.mobile.onboardingApprovalTitle")}</span>
 								</div>
-								<div className="gui-obo-float-approval-acts">
+								<div className="grid grid-cols-2 gap-1.5">
 									<span className="gui-obo-float-pill gui-obo-float-pill--deny">
 										{t("settings.mobile.onboardingDeny")}
 									</span>
@@ -367,11 +483,15 @@ function DemoContent({
 	companionPlacement,
 	sessionTabsEnabled,
 	demoProviders,
+	selectedEngine,
+	onSelectEngine,
 }: {
 	step: number;
 	companionPlacement: "input" | "desktop";
 	sessionTabsEnabled: boolean;
 	demoProviders: DemoProviderRow[];
+	selectedEngine: OnboardingEngineId;
+	onSelectEngine(engine: OnboardingEngineId): void;
 }): ReactNode {
 	// Hooks MUST run before every early return (React hook rules — the step
 	// branches below bail out early). The pet state is only rendered at
@@ -399,19 +519,51 @@ function DemoContent({
 		);
 	}
 	if (step === 1) {
-		// Appearance — themed accent + content lines (live CSS vars).
+		// Multi-engine agent workbench + live theme/accent stage.
+		const engine = ONBOARDING_ENGINES.find(e => e.id === selectedEngine) ?? ONBOARDING_ENGINES[0];
 		return (
-			<div className="gui-obo-morph-fill">
-				<div className="gui-obo-main-bar" />
-				<div className="gui-obo-main-lines" />
+			<div className="gui-obo-morph-fill gui-obo-engine-stage">
+				<div className="gui-obo-engine-pills" role="group" aria-label={t("settings.onboardingEngineLabel")}>
+					{ONBOARDING_ENGINES.map(item => {
+						const active = item.id === engine.id;
+						const label = item.labelKey ? t(item.labelKey) : (item.label ?? item.id);
+						return (
+							<button
+								key={item.id}
+								type="button"
+								className={`gui-obo-engine-pill${active ? " gui-obo-engine-pill--active" : ""}`}
+								aria-pressed={active}
+								onClick={() => {
+									tapFeedback();
+									onSelectEngine(item.id);
+								}}
+							>
+								{label}
+							</button>
+						);
+					})}
+				</div>
+				<div className="gui-obo-tool-card flex flex-col gap-1.5" key={engine.id}>
+					<div className="flex items-center gap-1.5 font-mono text-[10px]">
+						<span className="gui-obo-tool-ico">
+							<TerminalIcon size={11} />
+						</span>
+						<span className="gui-obo-tool-name min-w-0 flex-1 truncate">{t(engine.toolKey)}</span>
+						<span className="gui-obo-tool-diff shrink-0">{engine.diffAdd}</span>
+					</div>
+					<div className="gui-obo-tool-lines flex flex-col gap-1" aria-hidden="true">
+						<span />
+						<span />
+					</div>
+				</div>
 				<div className="gui-obo-theme-accent" />
 			</div>
 		);
 	}
 	if (step === 2) {
-		// Session tabs — the preview follows the real onboarding toggle.
+		// Split workbench + Session tabs + Swarm multi-agent topology.
 		return (
-			<div className="gui-obo-morph-fill">
+			<div className="gui-obo-morph-fill gui-obo-split-stage">
 				{sessionTabsEnabled ? (
 					<div className="gui-obo-session-tabs" aria-hidden="true">
 						<span className="gui-obo-session-tab gui-obo-session-tab--active" />
@@ -421,7 +573,36 @@ function DemoContent({
 				) : (
 					<div className="gui-obo-main-bar" />
 				)}
-				<div className="gui-obo-main-lines" />
+				<div className="gui-obo-split-panes grid min-h-0 flex-1 gap-1.5" aria-hidden="true">
+					<div className="gui-obo-split-pane flex flex-col gap-1">
+						<span className="gui-obo-mention-chip">
+							<AtSignIcon size={9} />
+							auth.ts
+						</span>
+						<span className="gui-obo-mini-line w-[92%]" />
+						<span className="gui-obo-mini-line w-[68%]" />
+					</div>
+					<div className="gui-obo-split-pane gui-obo-split-pane--dock flex flex-col gap-1">
+						<div className="gui-obo-dock-tabs flex gap-0.5">
+							<span className="gui-obo-dock-tab gui-obo-dock-tab--active">
+								{t("settings.onboardingStageDockDiff")}
+							</span>
+							<span className="gui-obo-dock-tab">{t("settings.onboardingStageDockFiles")}</span>
+							<span className="gui-obo-dock-tab">{t("settings.onboardingStageDockTerm")}</span>
+						</div>
+						<span className="gui-obo-mini-line gui-obo-mini-line--accent w-[82%]" />
+						<span className="gui-obo-mini-line w-[54%]" />
+					</div>
+				</div>
+				<div className="gui-obo-swarm-rail" aria-hidden="true">
+					<span className="gui-obo-swarm-node gui-obo-swarm-node--lead">
+						{t("settings.onboardingStageSwarmLead")}
+					</span>
+					<span className="gui-obo-swarm-link" />
+					<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmWorkerA")}</span>
+					<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmWorkerB")}</span>
+					<span className="gui-obo-swarm-node">{t("settings.onboardingStageSwarmVerify")}</span>
+				</div>
 			</div>
 		);
 	}
@@ -497,15 +678,34 @@ function DemoContent({
 		);
 	}
 	if (step === 7) {
+		// Voice + Cross-device continuity trio (Desktop ↔ Phone/Foldable ↔ MatePad Edge PC).
 		return (
-			<div className="gui-obo-morph-fill gui-obo-voice-preview" aria-hidden="true">
-				<span className="gui-obo-voice-preview-orb">
-					<Icon name="mic" />
-				</span>
-				<div className="gui-obo-voice-preview-wave">
-					{Array.from({ length: 7 }, (_, index) => (
-						<i key={index} />
-					))}
+			<div className="gui-obo-morph-fill gui-obo-companion-stage" aria-hidden="true">
+				<div className="gui-obo-voice-preview">
+					<span className="gui-obo-voice-preview-orb">
+						<Icon name="mic" />
+					</span>
+					<div className="gui-obo-voice-preview-wave">
+						{Array.from({ length: 7 }, (_, index) => (
+							<i key={index} />
+						))}
+					</div>
+				</div>
+				<div className="gui-obo-sync-trio">
+					<span className="gui-obo-sync-node">
+						<LaptopIcon size={12} />
+						<span>{t("settings.onboardingCompanionDesktop")}</span>
+					</span>
+					<span className="gui-obo-sync-beam" />
+					<span className="gui-obo-sync-node gui-obo-sync-node--active">
+						<SmartphoneIcon size={12} />
+						<span>{t("settings.onboardingCompanionPhone")}</span>
+					</span>
+					<span className="gui-obo-sync-beam" />
+					<span className="gui-obo-sync-node">
+						<TabletIcon size={12} />
+						<span>{t("settings.onboardingCompanionEdge")}</span>
+					</span>
 				</div>
 			</div>
 		);
@@ -1584,14 +1784,15 @@ export function OnboardingOverlay({
 	/** Slot renderer passed through to the import branch (see SlotHostProps). */
 	slotHost?: ComponentType<SlotHostProps>;
 }): ReactNode {
-	const locale = useLocale();
+	const _locale = useLocale();
 	const [open, setOpen] = useState(onboardingPending);
 	const [step, setStep] = useState(0);
 	const [stepDir, setStepDir] = useState<"fwd" | "back">("fwd");
+	const [selectedEngine, setSelectedEngine] = useState<OnboardingEngineId>("native");
 	const [interfaceLayout, setInterfaceLayoutState] = useState<InterfaceLayout>(readInterfaceLayout);
 	const [welcomeStatsMode, setWelcomeStatsModeState] = useState<WelcomeStatsMode>(readWelcomeStatsMode);
 	const [smoothCaret, setSmoothCaretState] = useState<boolean>(readSmoothCaretEnabled);
-	const isZh = locale.toLowerCase().startsWith("zh");
+	void _locale;
 	const goToStep = useCallback((next: number): void => {
 		const clamped = Math.max(0, Math.min(STEPS.length - 1, next));
 		setStep(prev => {
@@ -1737,17 +1938,17 @@ export function OnboardingOverlay({
 				e.preventDefault();
 				e.stopPropagation();
 				if (step === STEPS.length - 1) finish();
-				else setStep(s => Math.min(s + 1, STEPS.length - 1));
+				else goToStep(step + 1);
 			} else if (e.key === "Escape") {
 				e.preventDefault();
 				e.stopPropagation();
-				if (step > 0) setStep(s => s - 1);
+				if (step > 0) goToStep(step - 1);
 				else requestClose();
 			}
 		};
 		document.addEventListener("keydown", onKey, true);
 		return () => document.removeEventListener("keydown", onKey, true);
-	}, [open, step, finish, requestClose, overlayRef]);
+	}, [open, step, finish, requestClose, goToStep, overlayRef]);
 
 	if (!open) return null;
 	const current = STEPS[step];
@@ -1812,7 +2013,15 @@ export function OnboardingOverlay({
 										<AppearanceSetup />
 									</>
 								)}
-								{step === 1 && <ProviderSetup rpc={rpc} onDemoRows={setDemoProviders} />}
+								{step === 1 && (
+									<>
+										<ProviderSetup rpc={rpc} onDemoRows={setDemoProviders} />
+										<div className="gui-obo-acp-note">
+											<CpuIcon size={13} />
+											<span>{t("settings.onboardingEngineAcpHint")}</span>
+										</div>
+									</>
+								)}
 								{step === 2 && (
 									<>
 										<SessionTabsSetup
@@ -1822,28 +2031,43 @@ export function OnboardingOverlay({
 												setSessionTabsEnabled(enabled);
 											}}
 										/>
-										<div className="gui-obo-enhancements">
-											<div className="gui-obo-section-lbl">{isZh ? "界面布局" : "Interface Layout"}</div>
+										<div className="gui-obo-cap-card mt-2.5 flex flex-col gap-2">
+											<div className="gui-obo-section-lbl">{t("settings.onboardingWorkbenchTitle")}</div>
+											<div className="flex flex-col gap-1.5">
+												<span className="gui-obo-cap-item flex items-center gap-1.5 text-[12px]">
+													<LayoutGridIcon size={12} />
+													<span>{t("settings.onboardingWorkbenchSplit")}</span>
+												</span>
+												<span className="gui-obo-cap-item flex items-center gap-1.5 text-[12px]">
+													<AtSignIcon size={12} />
+													<span>{t("settings.onboardingWorkbenchMention")}</span>
+												</span>
+												<span className="gui-obo-cap-item flex items-center gap-1.5 text-[12px]">
+													<GitBranchIcon size={12} />
+													<span>{t("settings.onboardingWorkbenchSwarm")}</span>
+												</span>
+											</div>
+										</div>
+										<div className="mt-3 flex flex-col gap-2.5">
+											<div className="gui-obo-section-lbl">{t("settings.onboardingInterfaceLayout")}</div>
 											<InterfaceLayoutPicker compact onChange={setInterfaceLayoutState} />
 											<div className="gui-obo-toggle-row">
 												<div>
 													<div className="text-[12.5px] font-medium">
-														{isZh ? "欢迎页用量统计卡片" : "Welcome stats summary"}
+														{t("settings.onboardingWelcomeStats")}
 													</div>
 													<div className="text-[11.5px] text-[var(--color-text-muted)]">
-														{isZh
-															? "空态展示轻量用量、热力图与书籍等效换算。"
-															: "Show compact usage, heatmap, and book equivalents."}
+														{t("settings.onboardingWelcomeStatsDesc")}
 													</div>
 												</div>
 												<Segmented<WelcomeStatsMode>
 													className="gui-seg--compact"
-													ariaLabel={isZh ? "欢迎页用量统计卡片" : "Welcome stats summary"}
+													ariaLabel={t("settings.onboardingWelcomeStats")}
 													value={welcomeStatsMode}
 													options={[
-														{ value: "compact", label: isZh ? "精简" : "Compact" },
-														{ value: "expanded", label: isZh ? "展开" : "Expanded" },
-														{ value: "hidden", label: isZh ? "关闭" : "Off" },
+														{ value: "compact", label: t("settings.onboardingWelcomeStatsCompact") },
+														{ value: "expanded", label: t("settings.onboardingWelcomeStatsExpanded") },
+														{ value: "hidden", label: t("settings.onboardingWelcomeStatsHidden") },
 													]}
 													onChange={next => {
 														setWelcomeStatsModeState(next);
@@ -1854,17 +2078,15 @@ export function OnboardingOverlay({
 											<div className="gui-obo-toggle-row">
 												<div>
 													<div className="text-[12.5px] font-medium">
-														{isZh ? "平滑打字光标" : "Smooth typing caret"}
+														{t("settings.onboardingSmoothCaret")}
 													</div>
 													<div className="text-[11.5px] text-[var(--color-text-muted)]">
-														{isZh
-															? "让输入框光标在移动和输入时更流畅自然。"
-															: "Glide the composer caret smoothly while typing."}
+														{t("settings.onboardingSmoothCaretDesc")}
 													</div>
 												</div>
 												<Switch
 													checked={smoothCaret}
-													ariaLabel={isZh ? "平滑打字光标" : "Smooth typing caret"}
+													ariaLabel={t("settings.onboardingSmoothCaret")}
 													onChange={next => {
 														setSmoothCaretState(next);
 														setSmoothCaretEnabled(next);
@@ -1875,48 +2097,55 @@ export function OnboardingOverlay({
 									</>
 								)}
 								{step === 3 && (
-									<OnboardingVoiceSetup
-										rpc={rpc}
-										selectedKey={voiceModelKey}
-										onSelectedKey={setVoiceModelKey}
-									/>
+									<>
+										<OnboardingVoiceSetup
+											rpc={rpc}
+											selectedKey={voiceModelKey}
+											onSelectedKey={setVoiceModelKey}
+										/>
+										<div className="gui-obo-cap-card gui-obo-craft-card mt-2.5 flex flex-col gap-2">
+											<div className="gui-obo-section-lbl">{t("settings.onboardingCompanionTitle")}</div>
+											<p className="m-0 text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
+												{t("settings.onboardingCompanionDesc")}
+											</p>
+											<div className="gui-obo-kbd-grid">
+												{ONBOARDING_SHORTCUTS.map(item => (
+													<div key={item.keys} className="flex items-center gap-1.5 text-[11.5px]">
+														<kbd className="gui-obo-kbd">{item.keys}</kbd>
+														<span>{t(item.labelKey)}</span>
+													</div>
+												))}
+											</div>
+										</div>
+									</>
 								)}
 								{step === 4 && (
 									<>
 										<div
-											className="gui-obo-summary-grid"
-											aria-label={isZh ? "当前配置摘要" : "Setup summary"}
+											className="mb-2.5 flex flex-wrap gap-1.5"
+											aria-label={t("settings.onboardingSummaryLabel")}
 										>
 											<span className="gui-obo-summary-chip">
 												{interfaceLayout === "knowledge"
-													? isZh
-														? "布局 · 知识工作"
-														: "Layout · Knowledge"
-													: isZh
-														? "布局 · 软件工程"
-														: "Layout · Engineering"}
+													? t("settings.onboardingSummaryLayoutKnowledge")
+													: t("settings.onboardingSummaryLayoutEngineering")}
+											</span>
+											<span className="gui-obo-summary-chip">
+												{sessionTabsEnabled
+													? t("settings.onboardingSummaryTabsOn")
+													: t("settings.onboardingSummaryTabsOff")}
 											</span>
 											<span className="gui-obo-summary-chip">
 												{smoothCaret
-													? isZh
-														? "平滑光标 · 开启"
-														: "Smooth caret · On"
-													: isZh
-														? "平滑光标 · 关闭"
-														: "Smooth caret · Off"}
+													? t("settings.onboardingSummaryCaretOn")
+													: t("settings.onboardingSummaryCaretOff")}
 											</span>
 											<span className="gui-obo-summary-chip">
 												{welcomeStatsMode === "hidden"
-													? isZh
-														? "空态统计 · 关闭"
-														: "Stats · Off"
+													? t("settings.onboardingSummaryStatsOff")
 													: welcomeStatsMode === "expanded"
-														? isZh
-															? "空态统计 · 展开"
-															: "Stats · Expanded"
-														: isZh
-															? "空态统计 · 精简"
-															: "Stats · Compact"}
+														? t("settings.onboardingSummaryStatsExpanded")
+														: t("settings.onboardingSummaryStatsCompact")}
 											</span>
 										</div>
 										<div className="gui-obo-branches">
@@ -2049,6 +2278,29 @@ export function OnboardingOverlay({
 												</button>
 												<Reveal open={branch === "features"}>
 													<div className="flex flex-col gap-3">
+														<div className="gui-obo-pillar-grid">
+															{ONBOARDING_PILLARS.map(pillar => {
+																const PillarIcon = pillar.icon;
+																return (
+																	<div
+																		key={pillar.id}
+																		className="gui-obo-pillar-card flex flex-col gap-1"
+																	>
+																		<div className="flex items-center gap-1.5">
+																			<span className="gui-obo-pillar-ico" aria-hidden="true">
+																				<PillarIcon size={13} />
+																			</span>
+																			<span className="text-[12px] font-semibold">
+																				{t(pillar.titleKey)}
+																			</span>
+																		</div>
+																		<p className="m-0 text-[11px] leading-snug text-[var(--color-text-muted)]">
+																			{t(pillar.descKey)}
+																		</p>
+																	</div>
+																);
+															})}
+														</div>
 														{(["settings.onboardingTitle4", "settings.onboardingTitle5"] as const).map(
 															k => (
 																<div key={k}>
@@ -2073,11 +2325,7 @@ export function OnboardingOverlay({
 								)}
 							</div>
 						</FadeScroll>
-						<div
-							className="gui-onboarding-dots"
-							role="tablist"
-							aria-label={isZh ? "引导步骤" : "Onboarding steps"}
-						>
+						<div className="gui-onboarding-dots" role="tablist" aria-label={t("settings.onboardingStepsLabel")}>
 							{STEPS.map((s, i) => (
 								<button
 									key={s.key}
@@ -2131,6 +2379,8 @@ export function OnboardingOverlay({
 							companionPlacement={persCompanionPlacement}
 							sessionTabsEnabled={sessionTabsEnabled}
 							demoProviders={demoProviders}
+							selectedEngine={selectedEngine}
+							onSelectEngine={setSelectedEngine}
 						/>
 					</div>
 				</div>

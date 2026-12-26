@@ -20,7 +20,7 @@ import { useLocale } from "../../i18n/use-locale.js";
 import { useBackLayer } from "../../lib/back-stack";
 import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
 import { formatWhen } from "../../lib/format";
-import { haptic } from "../../lib/haptics";
+import { hapticSemantic } from "../../lib/haptics";
 import { hostSubtitle, loadResolvedHosts, type ResolvedHost, removeHost, renameHost } from "../../lib/hosts";
 import {
 	type DiscoveredHost,
@@ -440,7 +440,20 @@ export function ConnectScreen({
 	// (useCollapseHeight drives --h; see shell.css .sh-connect-collapse).
 	const pairBodyRef = useRef<HTMLDivElement | null>(null);
 	const linkBodyRef = useRef<HTMLDivElement | null>(null);
+	const pairInputRef = useRef<HTMLInputElement | null>(null);
+	const linkInputRef = useRef<HTMLInputElement | null>(null);
 	useCollapseHeight(openMethod === "pair", pairBodyRef);
+	useEffect(() => {
+		if (openMethod === null) return;
+		const timer = setTimeout(() => {
+			if (openMethod === "pair") {
+				pairInputRef.current?.focus({ preventScroll: true });
+			} else if (openMethod === "link") {
+				linkInputRef.current?.focus({ preventScroll: true });
+			}
+		}, 140);
+		return () => clearTimeout(timer);
+	}, [openMethod]);
 	// Offline banner: the PWA shell stays readable from cache when the network
 	// drops; make the state explicit so "paste a link" failures aren't a mystery.
 	useEffect(() => {
@@ -509,7 +522,7 @@ export function ConnectScreen({
 		// Recording (host list + URL hash) happens in App.connect's onWelcome
 		// hook, so a failed connect never pollutes the saved hosts.
 		onConnect(target, who);
-		haptic(12);
+		hapticSemantic("confirm");
 		// The native sheet stays open until the page accepts the submission
 		// (HarmonyOS): a rejected code or unreachable host has to stay editable.
 		if (isHarmonyShell()) window.harmonyNative?.closeConnectSheet?.();
@@ -542,7 +555,7 @@ export function ConnectScreen({
 				connect(webLink, name.trim() || t("settings.myPhone"));
 			} catch (err) {
 				setLocalError(err instanceof Error ? err.message : String(err));
-				haptic([20, 60, 20]);
+				hapticSemantic("error");
 			} finally {
 				setPairBusy(false);
 			}
@@ -638,7 +651,7 @@ export function ConnectScreen({
 			const link = linkFromScannedCode(raw);
 			if (!link) {
 				setLocalError(t("settings.scanNotPairCode"));
-				haptic([20, 60, 20]);
+				hapticSemantic("error");
 				return;
 			}
 			setLocalError(null);
@@ -955,7 +968,10 @@ export function ConnectScreen({
 								type="button"
 								className="sh-connect-local-refresh"
 								disabled={localProbing}
-								onClick={() => void runLocalProbe()}
+								onClick={() => {
+									hapticSemantic("tick");
+									void runLocalProbe();
+								}}
 								title={t("shell.localLinuxRefresh")}
 								aria-label={t("shell.localLinuxRefresh")}
 								{...pressableProps({ disabled: localProbing })}
@@ -998,7 +1014,10 @@ export function ConnectScreen({
 											localGuideOpen ? t("shell.localLinuxHideGuide") : t("shell.localLinuxSetupGuide")
 										}
 										title={localGuideOpen ? t("shell.localLinuxHideGuide") : t("shell.localLinuxSetupGuide")}
-										onClick={() => setLocalGuideOpen(open => !open)}
+										onClick={() => {
+											hapticSemantic("tick");
+											setLocalGuideOpen(open => !open);
+										}}
 										{...pressableProps()}
 									>
 										<ChevronRight size={16} className="sh-connect-local-guide-chev" aria-hidden="true" />
@@ -1010,7 +1029,10 @@ export function ConnectScreen({
 									className="sh-connect-local-cta"
 									data-local-guide-toggle=""
 									aria-expanded={localGuideOpen}
-									onClick={() => setLocalGuideOpen(open => !open)}
+									onClick={() => {
+										hapticSemantic("tick");
+										setLocalGuideOpen(open => !open);
+									}}
 									{...pressableProps()}
 								>
 									<span>
@@ -1044,58 +1066,126 @@ export function ConnectScreen({
 					<div className="sh-connect-section-head">
 						<span className="sh-field-label">{t("shell.connectSectionRemote")}</span>
 					</div>
-					<section className="sh-connect-methods" aria-label={t("settings.newConnection")}>
+					<section
+						className="sh-connect-methods sh-connect-deck"
+						data-connect-deck="true"
+						data-open-method={openMethod ?? "none"}
+						aria-label={t("settings.newConnection")}
+					>
 						{canScan && (
 							<button
 								type="button"
-								className="sh-connect-method sh-connect-method--scan"
+								className="sh-connect-method sh-connect-method--scan sh-connect-hero-card"
+								data-connect-method="scan"
 								style={{ "--order": 0 } as CSSProperties}
-								onClick={scanQr}
+								onClick={() => {
+									hapticSemantic("tap");
+									scanQr();
+								}}
 								{...pressableProps()}
 							>
-								<span className="sh-connect-method-ico" aria-hidden="true">
-									<ScanLine size={20} />
+								<span className="sh-connect-method-ico sh-connect-hero-card-ico" aria-hidden="true">
+									<ScanLine size={22} strokeWidth={2.1} />
 								</span>
 								<span className="sh-connect-method-body">
 									<span className="sh-connect-method-title">{t("settings.scanQrCode")}</span>
 									<span className="sh-connect-method-desc">{t("settings.scanDesktopShareQr")}</span>
 								</span>
-								<ArrowUpRight className="sh-connect-method-chev" size={17} aria-hidden="true" />
+								<span className="sh-connect-hero-card-arrow" aria-hidden="true">
+									<ArrowUpRight className="sh-connect-method-chev" size={17} />
+								</span>
 							</button>
 						)}
 
-						{/* Method 2: pair code (always available — pure ws). */}
-						<div
-							className={`sh-connect-method${openMethod === "pair" ? " sh-connect-method--open" : ""}`}
-							style={{ "--order": 1 } as CSSProperties}
-						>
+						{/* Balanced 2-column glass tile row (Pair Code & Remote Link) */}
+						<div className="sh-connect-deck-tiles" data-connect-tiles="true">
 							<button
 								type="button"
-								className="sh-connect-method"
+								className="sh-connect-method sh-connect-tile"
+								data-connect-method="pair"
+								data-active={openMethod === "pair" ? "true" : undefined}
+								style={{ "--order": 1 } as CSSProperties}
 								aria-expanded={openMethod === "pair"}
-								onClick={() =>
-									isHarmonyShell()
-										? window.harmonyNative?.openPairSheet?.()
-										: setOpenMethod(openMethod === "pair" ? null : "pair")
-								}
+								aria-controls="sh-connect-panel-pair"
+								onClick={() => {
+									hapticSemantic("tap");
+									if (isHarmonyShell()) {
+										window.harmonyNative?.openPairSheet?.();
+									} else {
+										setOpenMethod(prev => (prev === "pair" ? null : "pair"));
+									}
+								}}
 								{...pressableProps()}
 							>
-								<span className="sh-connect-method-ico" aria-hidden="true">
-									<KeyRound size={18} />
+								<span className="sh-connect-tile-top">
+									<span
+										className="sh-connect-method-ico sh-connect-tile-ico sh-connect-tile-ico--pair"
+										aria-hidden="true"
+									>
+										<KeyRound size={18} strokeWidth={2} />
+									</span>
+									<ChevronRight
+										className="sh-connect-method-chev sh-connect-tile-chev"
+										size={16}
+										aria-hidden="true"
+									/>
 								</span>
-								<span className="sh-connect-method-body">
+								<span className="sh-connect-method-body sh-connect-tile-body">
 									<span className="sh-connect-method-title">{t("settings.pairCode")}</span>
 									<span className="sh-connect-method-desc">{t("settings.enter6DigitCode")}</span>
 								</span>
-								<ChevronRight className="sh-connect-method-chev" size={17} aria-hidden="true" />
 							</button>
+
+							<button
+								type="button"
+								className="sh-connect-method sh-connect-tile"
+								data-connect-method="link"
+								data-active={openMethod === "link" ? "true" : undefined}
+								style={{ "--order": 2 } as CSSProperties}
+								aria-expanded={openMethod === "link"}
+								aria-controls="sh-connect-panel-link"
+								onClick={() => {
+									hapticSemantic("tap");
+									if (isHarmonyShell()) {
+										window.harmonyNative?.openLinkSheet?.();
+									} else {
+										setOpenMethod(prev => (prev === "link" ? null : "link"));
+									}
+								}}
+								{...pressableProps()}
+							>
+								<span className="sh-connect-tile-top">
+									<span
+										className="sh-connect-method-ico sh-connect-tile-ico sh-connect-tile-ico--link"
+										aria-hidden="true"
+									>
+										<Link2 size={18} strokeWidth={2} />
+									</span>
+									<ChevronRight
+										className="sh-connect-method-chev sh-connect-tile-chev"
+										size={16}
+										aria-hidden="true"
+									/>
+								</span>
+								<span className="sh-connect-method-body sh-connect-tile-body">
+									<span className="sh-connect-method-title">{t("settings.pasteJoinLink")}</span>
+									<span className="sh-connect-method-desc">{t("settings.pasteJoinLinkHint")}</span>
+								</span>
+							</button>
+						</div>
+
+						{/* Full-width fluid inline expansion panels below the 2-column tile row */}
+						<div className="sh-connect-deck-panels">
 							<div
-								className="sh-connect-collapse"
+								id="sh-connect-panel-pair"
+								className={`sh-connect-collapse sh-connect-deck-panel${openMethod === "pair" ? " sh-connect-deck-panel--open" : ""}`}
+								data-panel-method="pair"
+								data-panel-open={openMethod === "pair" ? "true" : undefined}
 								ref={pairBodyRef}
 								aria-hidden={openMethod !== "pair"}
 								inert={openMethod !== "pair"}
 							>
-								<form className="sh-connect-pair" onSubmit={e => void resolvePair(e)}>
+								<form className="sh-connect-pair sh-connect-deck-form" onSubmit={e => void resolvePair(e)}>
 									<div className="sh-connect-pair-row">
 										{/* Shared-element morph ids (M1.10 §3.3 批次 B): the
 										 * open method's input/button fly into the session
@@ -1105,6 +1195,7 @@ export function ConnectScreen({
 										<label className="sh-field sh-connect-pair-code">
 											<span className="sh-field-label">{t("settings.pairCodeLabel")}</span>
 											<input
+												ref={pairInputRef}
 												className="sh-input sh-input-mono"
 												type="text"
 												inputMode="numeric"
@@ -1143,13 +1234,14 @@ export function ConnectScreen({
 																key={host.id}
 																type="button"
 																className="sh-connect-pair-found-row"
-																onClick={() =>
+																onClick={() => {
+																	hapticSemantic("select");
 																	setPairHost(
 																		host.pairPort === 8301
 																			? host.address
 																			: `${host.address}:${host.pairPort}`,
-																	)
-																}
+																	);
+																}}
 															>
 																<span className="sh-connect-pair-found-name">
 																	{host.name ?? host.address}
@@ -1170,7 +1262,10 @@ export function ConnectScreen({
 															key={pick.id}
 															type="button"
 															className="sh-connect-pair-chip"
-															onClick={() => setPairHost(pick.hostname)}
+															onClick={() => {
+																hapticSemantic("select");
+																setPairHost(pick.hostname);
+															}}
 														>
 															{pick.label}
 														</button>
@@ -1193,43 +1288,21 @@ export function ConnectScreen({
 									<p className="sh-field-hint">{t("settings.noAddressShown.info")}</p>
 								</form>
 							</div>
-						</div>
 
-						{/* Method 3: paste link (power users). */}
-						<div
-							className={`sh-connect-method${openMethod === "link" ? " sh-connect-method--open" : ""}`}
-							style={{ "--order": 2 } as CSSProperties}
-						>
-							<button
-								type="button"
-								className="sh-connect-method"
-								aria-expanded={openMethod === "link"}
-								onClick={() =>
-									isHarmonyShell()
-										? window.harmonyNative?.openLinkSheet?.()
-										: setOpenMethod(openMethod === "link" ? null : "link")
-								}
-								{...pressableProps()}
-							>
-								<span className="sh-connect-method-ico" aria-hidden="true">
-									<Link2 size={18} />
-								</span>
-								<span className="sh-connect-method-body">
-									<span className="sh-connect-method-title">{t("settings.pasteJoinLink")}</span>
-									<span className="sh-connect-method-desc">{t("settings.pasteJoinLinkHint")}</span>
-								</span>
-								<ChevronRight className="sh-connect-method-chev" size={17} aria-hidden="true" />
-							</button>
 							<div
-								className="sh-connect-collapse"
+								id="sh-connect-panel-link"
+								className={`sh-connect-collapse sh-connect-deck-panel${openMethod === "link" ? " sh-connect-deck-panel--open" : ""}`}
+								data-panel-method="link"
+								data-panel-open={openMethod === "link" ? "true" : undefined}
 								ref={linkBodyRef}
 								aria-hidden={openMethod !== "link"}
 								inert={openMethod !== "link"}
 							>
-								<form className="sh-connect-pair" onSubmit={submit}>
+								<form className="sh-connect-pair sh-connect-deck-form" onSubmit={submit}>
 									<label className="sh-field">
 										<span className="sh-field-label">{t("settings.pasteJoinLink")}</span>
 										<input
+											ref={linkInputRef}
 											className="sh-input sh-input-mono"
 											type="text"
 											value={link}

@@ -19,7 +19,7 @@ import { t } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
 import { useBackLayer } from "../../lib/back-stack";
 import { isNativeShell } from "../../lib/capacitor";
-import { haptic } from "../../lib/haptics";
+import { hapticSemantic } from "../../lib/haptics";
 import { readMobilePref, writeMobilePref } from "../../lib/mobile-prefs.js";
 import { readVersionedOneOf, type VersionedKey, writeVersioned } from "../../lib/storage-keys";
 
@@ -93,7 +93,7 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 			<div className="mobo-phone" aria-hidden="true">
 				<span className="mobo-phone-camera" />
 				<div className="mobo-cards">
-					<div className="mobo-card mobo-card--tilt-right">
+					<div className="mobo-card mobo-card--tilt-right" data-card-index="0">
 						<span className="mobo-sat mobo-sat--orb mobo-sat--bl">π</span>
 						<div className="mobo-card-copy">
 							<span className="mobo-card-title">{t("settings.mobile.onboardingPromptDemo")}</span>
@@ -103,7 +103,7 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 						</span>
 					</div>
 
-					<div className="mobo-card mobo-card--tilt-left">
+					<div className="mobo-card mobo-card--tilt-left" data-card-index="1">
 						<span className="mobo-card-icon">
 							<span className="mobo-grid-dots">
 								<i />
@@ -120,7 +120,7 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 						</span>
 					</div>
 
-					<div className="mobo-card mobo-card--tilt-soft">
+					<div className="mobo-card mobo-card--tilt-soft" data-card-index="2">
 						<span className="mobo-sat mobo-sat--pill mobo-sat--tr">
 							<span className="mobo-diff-add">+12</span>
 							<span className="mobo-diff-del">-3</span>
@@ -153,7 +153,7 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 			<div className="mobo-phone" aria-hidden="true">
 				<span className="mobo-phone-camera" />
 				<div className="mobo-cards">
-					<div className="mobo-card mobo-card--tilt-right">
+					<div className="mobo-card mobo-card--tilt-right" data-card-index="0">
 						<span className="mobo-card-icon">
 							<Cpu size={15} />
 						</span>
@@ -166,7 +166,7 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 						</span>
 					</div>
 
-					<div className="mobo-card mobo-card--col mobo-card--tilt-left">
+					<div className="mobo-card mobo-card--col mobo-card--tilt-left" data-card-index="1">
 						<div className="mobo-card-row">
 							<span className="mobo-card-icon">
 								<Laptop size={15} />
@@ -184,7 +184,7 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 						</span>
 					</div>
 
-					<div className="mobo-card mobo-card--tilt-soft">
+					<div className="mobo-card mobo-card--tilt-soft" data-card-index="2">
 						<span className="mobo-sat mobo-sat--pill mobo-sat--tr">
 							<Check size={11} className="mobo-diff-add" />
 							<span>{t("settings.mobile.onboardingDoneBadge")}</span>
@@ -218,7 +218,7 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 			</div>
 
 			<div className="mobo-cards">
-				<div className="mobo-card mobo-card--tilt-right">
+				<div className="mobo-card mobo-card--tilt-right" data-card-index="0">
 					<span className="mobo-card-icon mobo-card-icon--orb">π</span>
 					<div className="mobo-card-copy">
 						<span className="mobo-card-title">{t("settings.mobile.onboardingNotifAgo")}</span>
@@ -229,7 +229,7 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 					</span>
 				</div>
 
-				<div className="mobo-card mobo-card--tilt-left">
+				<div className="mobo-card mobo-card--tilt-left" data-card-index="1">
 					<span className="mobo-card-icon mobo-card-icon--orb">π</span>
 					<div className="mobo-card-copy">
 						<span className="mobo-card-title">{t("settings.mobile.onboardingNotifNow")}</span>
@@ -240,7 +240,7 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 					</span>
 				</div>
 
-				<div className="mobo-card mobo-card--col mobo-card--tilt-soft">
+				<div className="mobo-card mobo-card--col mobo-card--tilt-soft" data-card-index="2">
 					<span className="mobo-sat mobo-sat--circle mobo-sat--tr">
 						<ShieldCheck size={14} />
 					</span>
@@ -288,18 +288,20 @@ export function MobileOnboarding({
 	const [workMode, setWorkMode] = useState<MobileWorkMode>(() => readMobileWorkMode());
 	const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
-	const goTo = useCallback((next: number): void => {
-		const clamped = Math.max(0, Math.min(SLIDE_COUNT - 1, next));
-		setSlide(prev => {
-			if (clamped !== prev) setDir(clamped > prev ? "fwd" : "back");
-			return clamped;
-		});
-		haptic(8);
-	}, []);
+	const goTo = useCallback(
+		(next: number): void => {
+			const clamped = Math.max(0, Math.min(SLIDE_COUNT - 1, next));
+			if (clamped === slide) return;
+			setDir(clamped > slide ? "fwd" : "back");
+			setSlide(clamped);
+			hapticSemantic("tick");
+		},
+		[slide],
+	);
 
 	const dismiss = useCallback((): void => {
 		markMobileOnboardingDone();
-		haptic(10);
+		hapticSemantic("tap");
 		onComplete();
 	}, [onComplete]);
 
@@ -311,7 +313,7 @@ export function MobileOnboarding({
 			void requestAlertsPermission();
 		}
 		markMobileOnboardingDone();
-		haptic(12);
+		hapticSemantic("confirm");
 		onComplete();
 		if (workMode === "local-workbench") {
 			onOpenLocalWorkbench?.();
@@ -326,7 +328,7 @@ export function MobileOnboarding({
 	const selectWorkMode = (next: MobileWorkMode): void => {
 		setWorkMode(next);
 		writeMobileWorkMode(next);
-		haptic(8);
+		hapticSemantic("select");
 	};
 
 	const toggleAlerts = (): void => {
@@ -334,7 +336,7 @@ export function MobileOnboarding({
 		setAlertsEnabled(next);
 		writeMobilePref("notifyOnFinish", next);
 		writeMobilePref("notifyOnAsk", next);
-		haptic(8);
+		hapticSemantic("toggle");
 	};
 
 	const handleBack = useCallback((): boolean => {
@@ -426,7 +428,7 @@ export function MobileOnboarding({
 					</div>
 				</div>
 
-				<section className="mobo-copy" key={`copy-${slide}`}>
+				<section className="mobo-copy" key={`copy-${slide}`} data-dir={dir}>
 					<h1 className="mobo-title">{titles[slide]}</h1>
 					<p className="mobo-subtitle">{subtitles[slide]}</p>
 

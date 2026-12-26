@@ -1,0 +1,40 @@
+{
+  "insightIntents": [
+    {
+      "domain": "ProductivityDomain",
+      "intentName": "AskMusePi",
+      "intentVersion": "1.0.1",
+      "srcEntry": "./ets/entryability/MuseInsightIntentExecutor.ets",
+      "uiAbility": {
+        "ability": "EntryAbility",
+        "executeMode": [
+          "foreground"
+        ]
+      }
+    },
+    {
+      "domain": "ProductivityDomain",
+      "intentName": "ContinueSession",
+      "intentVersion": "1.0.1",
+      "srcEntry": "./ets/entryability/MuseInsightIntentExecutor.ets",
+      "uiAbility": {
+        "ability": "EntryAbility",
+        "executeMode": [
+          "foreground"
+        ]
+      }
+    },
+    {
+      "domain": "ProductivityDomain",
+      "intentName": "OpenCodeWorkbench",
+      "intentVersion": "1.0.1",
+      "srcEntry": "./ets/entryability/MuseInsightIntentExecutor.ets",
+      "uiAbility": {
+        "ability": "EntryAbility",
+        "executeMode": [
+          "foreground"
+        ]
+      }
+    }
+  ]
+}

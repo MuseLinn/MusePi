@@ -203,6 +203,67 @@ describe("ConnectScreen Local Linux Runtime integration", () => {
 		expect(host.textContent ?? "").toContain("运行中 · 127.0.0.1:3113");
 		expect(host.textContent ?? "").toContain("一键连接");
 	});
+
+	it("renders the refactored Remote Connect deck (Scan QR hero + 2 balanced glass tiles) with tap haptics and fluid panel switching", async () => {
+		localStorage.setItem(MOBILE_ONBOARDING_DONE_KEY, "1");
+		const hapticKinds: string[] = [];
+		(
+			window as unknown as {
+				Capacitor?: { Plugins?: { MuseHaptics?: { trigger: (o: { kind: string }) => void } } };
+			}
+		).Capacitor = {
+			Plugins: { MuseHaptics: { trigger: ({ kind }) => hapticKinds.push(kind) } },
+		};
+
+		const host = await mountNode(
+			createElement(ConnectScreen, {
+				defaultName: "Pixel 9",
+				error: null,
+				onConnect: () => {},
+				localRuntimeAutoProbe: false,
+			}),
+		);
+
+		const deck = host.querySelector('[data-connect-deck="true"]');
+		expect(deck === null).toBe(false);
+		expect(deck?.getAttribute("data-open-method")).toBe("none");
+
+		const tiles = host.querySelectorAll('[data-connect-tiles="true"] .sh-connect-tile');
+		expect(tiles.length).toBe(2);
+
+		const pairBtn = host.querySelector<HTMLButtonElement>('[data-connect-method="pair"]');
+		const linkBtn = host.querySelector<HTMLButtonElement>('[data-connect-method="link"]');
+		expect(pairBtn?.getAttribute("aria-expanded")).toBe("false");
+		expect(linkBtn?.getAttribute("aria-expanded")).toBe("false");
+
+		// Open Pair Code panel -> tap haptic + expanded panel below the 2-column tiles.
+		await act(async () => {
+			pairBtn?.click();
+			await Bun.sleep(160);
+		});
+		expect(deck?.getAttribute("data-open-method")).toBe("pair");
+		expect(pairBtn?.getAttribute("aria-expanded")).toBe("true");
+		expect(host.querySelector('[data-panel-method="pair"]')?.getAttribute("data-panel-open")).toBe("true");
+		expect(host.querySelector('[data-panel-method="link"]')?.getAttribute("data-panel-open")).toBe(null);
+
+		// Switch directly to Remote Access Link -> tap haptic + smooth panel swap.
+		await act(async () => {
+			linkBtn?.click();
+			await Bun.sleep(160);
+		});
+		expect(deck?.getAttribute("data-open-method")).toBe("link");
+		expect(pairBtn?.getAttribute("aria-expanded")).toBe("false");
+		expect(linkBtn?.getAttribute("aria-expanded")).toBe("true");
+		expect(host.querySelector('[data-panel-method="link"]')?.getAttribute("data-panel-open")).toBe("true");
+
+		// Tapping active Remote Link tile collapses the panel cleanly.
+		await act(async () => {
+			linkBtn?.click();
+		});
+		expect(deck?.getAttribute("data-open-method")).toBe("none");
+		expect(linkBtn?.getAttribute("aria-expanded")).toBe("false");
+		expect(hapticKinds).toEqual(["tap", "tap", "tap"]);
+	});
 });
 
 describe("App end-to-end one-click Local Linux connect wiring", () => {

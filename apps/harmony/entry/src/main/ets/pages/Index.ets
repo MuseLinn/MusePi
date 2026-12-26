@@ -38,8 +38,11 @@ import {
 } from '../common/local-runtime';
 import { PairError, resolvePairCode } from '../common/pair-code';
 import { WindowState, windowState } from '../common/window-state';
+import { triggerHaptic } from '../common/haptics';
+import { applyAppLanguage } from '../common/locale';
 import { publishCardData } from '../form/EntryFormAbility';
 import { MuseSettings, animateSettingsPush } from '../components/MuseSettings';
+import { MuseOnboarding } from '../components/MuseOnboarding';
 
 /**
  * MusePi WebView shell — loads the client-core mobile bundle from rawfile and
@@ -307,6 +310,8 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	 * send) use the same method directly.
 	 */
 	vibrate: (ms: number) => void;
+	/** Semantic preset tactile feedback (`tap` | `select` | `toggle` | `tick` | `confirm` | `success` | `warning` | `error` | `impact`). */
+	haptic: (kind: string) => void;
 	/**
 	 * Write plain text to the system clipboard. ArkWeb's async Clipboard
 	 * API is gesture/permission-bound and unreliable from copy buttons, so
@@ -385,6 +390,14 @@ struct Index {
 	@Local tabTriggerConnect: number = -1;
 	@Local tabTriggerChat: number = -1;
 	@Local tabTriggerSettings: number = -1;
+	/** Transient same-tab spring micro-nudge index (-1 when idle). */
+	@Local tabNudgeIndex: number = -1;
+	private tabNudgeGen: number = 0;
+	/** First-launch 3-slide native onboarding overlay + geometryTransition hero id. */
+	@Local onboardingOpen: boolean = false;
+	@Local onboardingHeroGeoId: string = 'muse_onboarding_hero';
+	/** Shared-element geometryTransition id bridging Connect tiles to Pair/Link sheet. */
+	@Local connectSheetGeoId: string = '';
 	/**
 	 * The destination the WebView is actually showing.
 	 *
@@ -580,6 +593,7 @@ struct Index {
 			// flashed the whole wizard on every cold start of a bound device.
 			// A pending deep link names its own destination the same way.
 			this.everBound = PrefsStore.get('everBound', '0') === '1';
+			this.onboardingOpen = PrefsStore.get('onboardingDone', '0') !== '1';
 			if (this.everBound || this.window.pendingDeepLink !== '') {
 				this.activeTab = 1;
 				this.webTab = 1;
@@ -589,7 +603,9 @@ struct Index {
 			} catch (e) {
 				this.appVersion = '';
 			}
-			this.maybeShowWhatsNew();
+			if (!this.onboardingOpen) {
+				this.maybeShowWhatsNew();
+			}
 			void this.refreshLocalRuntime();
 			this.startConnectLanScan();
 		}
@@ -775,6 +791,10 @@ struct Index {
 	 * ability), which is what "back on the root screen" should do.
 	 */
 	onBackPress(): boolean {
+		if (this.onboardingOpen) {
+			this.skipOnboarding();
+			return true;
+		}
 		// The native settings overlay is the topmost layer: back walks its own
 		// stack before the page sees the key, exactly like a system app. A
 		// section goes back to the hub; the hub closes settings. A docked page
@@ -850,6 +870,20 @@ struct Index {
 	}
 
 	private pushDeepLink(uri: string): void {
+		// Handle native Intents Kit / Xiaoyi deep-link actions immediately, even
+		// before the WebView settles.
+		if (uri.startsWith('musepi://intent?action=workbench')) {
+			if (this.window.pendingDeepLink === uri) {
+				this.window.pendingDeepLink = '';
+			}
+			this.onboardingOpen = false;
+			this.openWorkbenchSettings();
+			return;
+		}
+		if (uri.startsWith('musepi://intent?action=ask') || uri.startsWith('musepi://intent?action=continue')) {
+			this.onboardingOpen = false;
+			this.activateTab(1);
+		}
 		if (!this.webReady) {
 			return;
 		}
@@ -1213,9 +1247,86 @@ struct Index {
 			});
 	}
 
-	/** The standard shell tap: tab switches, send, mic — a 12ms tick. */
+	/** The standard shell tap: tab switches, send, mic — native preset haptic. */
 	private tapHaptic(): void {
-		this.vibrate(12);
+		triggerHaptic('tap');
+	}
+
+	/** Complete onboarding with chosen work mode and notification preference. */
+	private completeOnboarding(workMode: string, notificationsEnabled: boolean): void {
+		PrefsStore.set('onboardingDone', '1');
+		PrefsStore.set('workMode', workMode);
+		PrefsStore.set('notifyOnFinish', notificationsEnabled ? '1' : '0');
+		if (notificationsEnabled) {
+			const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+			if (ctx !== undefined) {
+				notificationManager.requestEnableNotification(ctx).catch(() => {});
+			}
+		}
+		this.onboardingHeroGeoId = 'muse_onboarding_hero';
+		this.getUIContext().animateTo({
+			duration: 360,
+			curve: curves.springMotion(0.32, 0.78),
+			onFinish: () => {
+				this.onboardingHeroGeoId = '';
+			},
+		}, () => {
+			this.onboardingOpen = false;
+			if (workMode === 'local-workbench') {
+				this.settingsPage = 'workbench';
+				this.settingsOpen = true;
+				this.activeTab = 2;
+			} else {
+				this.settingsOpen = false;
+				this.activeTab = 0;
+			}
+		});
+		this.tabsController.changeIndex(workMode === 'local-workbench' ? 2 : 0);
+	}
+
+	/** Skip onboarding and transition smoothly to the Connect screen. */
+	private skipOnboarding(): void {
+		PrefsStore.set('onboardingDone', '1');
+		this.onboardingHeroGeoId = 'muse_onboarding_hero';
+		this.getUIContext().animateTo({
+			duration: 320,
+			curve: curves.springMotion(0.32, 0.78),
+			onFinish: () => {
+				this.onboardingHeroGeoId = '';
+			},
+		}, () => {
+			this.onboardingOpen = false;
+		});
+	}
+
+	/** Re-open the 3-slide native onboarding walkthrough from Settings. */
+	private replayOnboarding(): void {
+		this.onboardingHeroGeoId = 'muse_onboarding_hero';
+		this.getUIContext().animateTo({
+			duration: 320,
+			curve: curves.springMotion(0.32, 0.78),
+		}, () => {
+			this.settingsOpen = false;
+			this.onboardingOpen = true;
+		});
+	}
+
+	/** Alive feedback when the user taps the already-active tab: bounce trigger,
+	 *  brief spring micro-nudge, and crisp `'tick'` preset haptic. */
+	private triggerSameTabFeedback(index: number): void {
+		triggerHaptic('tick');
+		const gen = ++this.tabNudgeGen;
+		this.getUIContext().animateTo({ duration: 150, curve: curves.springMotion(0.28, 0.68) }, () => {
+			this.bumpTabEffect(index);
+			this.tabNudgeIndex = index;
+		});
+		setTimeout(() => {
+			if (gen === this.tabNudgeGen) {
+				this.getUIContext().animateTo({ duration: 220, curve: curves.springMotion(0.28, 0.68) }, () => {
+					this.tabNudgeIndex = -1;
+				});
+			}
+		}, 140);
 	}
 
 	/**
@@ -1366,6 +1477,10 @@ struct Index {
 			return;
 		}
 		if (index === 2) {
+			if (this.settingsOpen && this.activeTab === 2) {
+				this.triggerSameTabFeedback(2);
+				return;
+			}
 			// The settings overlay gets the same beat as a tab switch: it is a
 			// destination, not a modal, so it arrives rather than appearing. The
 			// panel's own `transition` runs on mount; `animateTo` is what makes the
@@ -1380,6 +1495,7 @@ struct Index {
 		}
 		const wasSettings = this.settingsOpen;
 		if (!wasSettings && index === this.activeTab) {
+			this.triggerSameTabFeedback(index);
 			return;
 		}
 		// A tab switch is a page change, so it gets the platform's own beat:
@@ -1436,6 +1552,10 @@ struct Index {
 		if (key === 'fontScale') {
 			this.nativeFontScaleStep = fontScaleStepOf(value);
 		}
+		if (key === 'locale') {
+			applyAppLanguage(this.getUIContext().getHostContext(), value);
+			this.loadAccessibilityLabels();
+		}
 	}
 
 	/**
@@ -1469,6 +1589,10 @@ struct Index {
 			// native surface, so the native type follows it now, not on the
 			// next launch. The page still gets the push below.
 			this.nativeFontScaleStep = fontScaleStepOf(value);
+		}
+		if (key === 'locale') {
+			applyAppLanguage(this.getUIContext().getHostContext(), value);
+			this.loadAccessibilityLabels();
 		}
 		const js = `window.__musepiPref && window.__musepiPref(${JSON.stringify(key)}, ${JSON.stringify(value)})`;
 		this.runPageJs(js, 'pref');
@@ -3126,12 +3250,22 @@ struct Index {
 
 	/** Page → native: open the pair-code sheet and listen for nearby LAN beacons. */
 	openPairSheet(): void {
+		triggerHaptic('select');
 		this.sheetSchemeDark = this.window.themeDark;
 		this.pairCode = '';
 		this.pairHost = this.lastPairHost;
 		this.nearbyHosts = [];
 		this.sheetKind = 'pair';
-		this.sheetVisible = true;
+		this.connectSheetGeoId = 'connect_sheet_pair';
+		this.getUIContext().animateTo({
+			duration: 280,
+			curve: curves.springMotion(0.32, 0.78),
+			onFinish: () => {
+				this.connectSheetGeoId = '';
+			},
+		}, () => {
+			this.sheetVisible = true;
+		});
 		this.lanScanner.start((host: NearbyLanHost) => {
 			const exists = this.nearbyHosts.some((item: NearbyLanHost): boolean => item.address === host.address);
 			if (!exists) {
@@ -3147,12 +3281,22 @@ struct Index {
 	 *  The form is a one-shot hand-off: reusing the previous link would look
 	 *  like a pre-filled suggestion and made a mistyped link reappear. */
 	openLinkSheet(): void {
+		triggerHaptic('select');
 		this.lanScanner.stop();
 		this.sheetSchemeDark = this.window.themeDark;
 		this.linkUrl = '';
 		this.linkName = '';
 		this.sheetKind = 'link';
-		this.sheetVisible = true;
+		this.connectSheetGeoId = 'connect_sheet_link';
+		this.getUIContext().animateTo({
+			duration: 280,
+			curve: curves.springMotion(0.32, 0.78),
+			onFinish: () => {
+				this.connectSheetGeoId = '';
+			},
+		}, () => {
+			this.sheetVisible = true;
+		});
 	}
 
 	/** Page → native: the pair/link submission was accepted — close the sheet.
@@ -3763,6 +3907,7 @@ struct Index {
 		if (code === '' || host === '' || this.pairBusy) {
 			return;
 		}
+		triggerHaptic('confirm');
 		this.lastPairHost = host;
 		this.pairBusy = true;
 		this.connectError = '';
@@ -3791,6 +3936,7 @@ struct Index {
 		if (url === '') {
 			return;
 		}
+		triggerHaptic('confirm');
 		const name = this.linkName.trim();
 		const js = `window.__musepiConnectLink && window.__musepiConnectLink(${JSON.stringify(url)}, ${JSON.stringify(name)})`;
 		this.runPageJs(js, 'link');
@@ -3926,6 +4072,8 @@ struct Index {
 		}
 		.width('100%')
 		.padding({ left: 20, right: 20, top: 8, bottom: 24 })
+		.geometryTransition(this.connectSheetGeoId)
+		.transition(TransitionEffect.OPACITY)
 	}
 
 	/** True when the window is wide enough for a centred panel instead of a
@@ -4003,6 +4151,7 @@ struct Index {
 							.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.34 : 0.24) })
 							.justifyContent(FlexAlign.Center)
 							.alignItems(VerticalAlign.Center)
+							.geometryTransition(this.onboardingHeroGeoId)
 
 							Column({ space: 4 }) {
 								Text($r('app.string.connect_title'))
@@ -4102,16 +4251,16 @@ struct Index {
 						if (this.connectOffline || this.connectError !== '') {
 							this.connectStatusCard()
 						}
-						// Dedicated on-device Local Linux Runtime (127.0.0.1) quick-connect card.
-						this.connectLocalRuntimeCard()
-						// Nearby LAN hosts discovered automatically on the local network.
+						// Nearby LAN hosts and Saved Computers lead front-and-center when present.
 						if (this.nearbyHosts.length > 0) {
 							this.connectNearbyLanCard()
 						}
-						// Saved computers lead remote actions.
 						if (this.connectHosts.length > 0) {
 							this.connectComputers()
 						}
+						// Live on-device Local Linux Runtime (127.0.0.1) quick-connect card.
+						this.connectLocalRuntimeCard()
+						// Balanced 3-card tactile remote connection deck.
 						this.connectMethodGroup()
 					}
 				}
@@ -4698,63 +4847,97 @@ struct Index {
 	}
 
 	/**
-	 * How-to-connect card: the scan primary action on top, then pair code
-	 * and remote link as hairline-separated rows — one immersed card, the
-	 * same recipe as the saved-computer card above it. Scanning stays a
-	 * filled brand action, not glass (measured on device: the material's
-	 * alpha tint over the light page made a glass primary indistinguishable
-	 * from the page; the accent fill is the surface here).
+	 * Refactored 3-card tactile remote connection deck:
+	 *  - Elevated primary Scan QR tile on top (accent fill + crisp subtitle + chevron)
+	 *  - Balanced side-by-side glass tiles underneath (`6 位配对码` & `远程访问链接`)
+	 *    carrying immersive light-sense `systemMaterial`, spring press feedback,
+	 *    preset haptics, and `geometryTransition` handoff into the modal sheet.
 	 */
 	@Builder
 	connectMethodGroup() {
-		Column({ space: 0 }) {
-			Text($r('app.string.connect_remote_methods'))
-				.fontSize(this.nativeFontSize(13))
-				.fontWeight(FontWeight.Medium)
-				.fontColor(this.secondaryTextColor())
-				.width('100%')
-				.padding({ left: 16, right: 16, top: 14, bottom: 8 })
-			Column() {
-				Button() {
-					Row({ space: 8 }) {
-						Image($r('app.media.shortcut_scan'))
-							.width(20)
-							.height(20)
-							.fillColor(this.sheetActionFg())
-						Text($r('app.string.connect_scan'))
-							.fontSize(this.nativeFontSize(16))
-							.fontWeight(FontWeight.Medium)
-							.fontColor(this.sheetActionFg())
-					}
-				}
-				.width('100%')
-				.height(52)
-				.type(ButtonType.Normal)
-				.borderRadius(14)
-				.backgroundColor(this.tabSelectedColor())
-				.hoverEffect(HoverEffect.Highlight)
-				.stateStyles({
-					pressed: {
-						.scale({ x: 0.97, y: 0.97 })
-						.opacity(0.9)
-					},
-				})
-				.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
-				.onClick(() => {
-					this.openScanner();
-				})
+		Column({ space: 12 }) {
+			Row({ space: 8 }) {
+				Text($r('app.string.connect_remote_methods'))
+					.fontSize(this.nativeFontSize(13))
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.secondaryTextColor())
+					.layoutWeight(1)
+				SymbolGlyph($r('sys.symbol.wifi_router_fill'))
+					.fontSize(this.nativeFontSize(14))
+					.fontColor([this.tabSelectedColor()])
 			}
 			.width('100%')
-			.padding({ left: 12, right: 12, top: 2 })
-			Divider().color(this.hairline()).margin({ left: 64, right: 14, top: 12 })
-			this.connectMethodRow($r('app.media.connect_pair'), $r('app.string.connect_pair'),
-				$r('app.string.sheet_pair_hint'), 1)
-			Divider().color(this.hairline()).margin({ left: 64, right: 14 })
-			this.connectMethodRow($r('app.media.connect_link'), $r('app.string.connect_link'),
-				$r('app.string.sheet_link_hint'), 2)
+			.padding({ left: 4, right: 4 })
+
+			// Elevated Primary Scan QR Tile
+			Button({ type: ButtonType.Normal }) {
+				Row({ space: 14 }) {
+					Row() {
+						Image($r('app.media.shortcut_scan'))
+							.width(22)
+							.height(22)
+							.fillColor(this.sheetActionFg())
+					}
+					.width(44)
+					.height(44)
+					.borderRadius(14)
+					.backgroundColor(this.window.themeDark ? '#26000000' : '#24FFFFFF')
+					.justifyContent(FlexAlign.Center)
+					.alignItems(VerticalAlign.Center)
+
+					Column({ space: 3 }) {
+						Text($r('app.string.connect_scan'))
+							.fontSize(this.nativeFontSize(16))
+							.fontWeight(FontWeight.Bold)
+							.fontColor(this.sheetActionFg())
+							.maxLines(1)
+						Text($r('app.string.connect_scan_sub'))
+							.fontSize(this.nativeFontSize(12))
+							.fontColor(this.sheetActionFg())
+							.opacity(0.84)
+							.maxLines(1)
+							.textOverflow({ overflow: TextOverflow.Ellipsis })
+					}
+					.alignItems(HorizontalAlign.Start)
+					.layoutWeight(1)
+
+					SymbolGlyph($r('sys.symbol.chevron_right'))
+						.fontSize(this.nativeFontSize(16))
+						.fontColor([this.sheetActionFg()])
+						.opacity(0.85)
+				}
+				.width('100%')
+				.padding({ left: 14, right: 14, top: 12, bottom: 12 })
+				.alignItems(VerticalAlign.Center)
+			}
+			.width('100%')
+			.constraintSize({ minHeight: 70 })
+			.borderRadius(18)
+			.backgroundColor(this.tabSelectedColor())
+			.hoverEffect(HoverEffect.Highlight)
+			.stateStyles({
+				pressed: {
+					.scale({ x: 0.97, y: 0.97 })
+					.opacity(0.92)
+				},
+			})
+			.animation({ duration: 190, curve: curves.springMotion(0.32, 0.78) })
+			.onClick(() => {
+				triggerHaptic('confirm');
+				this.openScanner();
+			})
+
+			// Balanced side-by-side glass tiles for Pair Code & Remote Link.
+			Row({ space: 10 }) {
+				this.connectMethodRow($r('app.media.connect_pair'), $r('app.string.connect_pair_short'),
+					$r('app.string.connect_pair_sub'), 1)
+				this.connectMethodRow($r('app.media.connect_link'), $r('app.string.connect_link_short'),
+					$r('app.string.sheet_link_hint'), 2)
+			}
+			.width('100%')
 		}
 		.width('100%')
-		.padding({ bottom: 8 })
+		.padding(14)
 		.borderRadius(22)
 		.clip(true)
 		.backgroundColor(this.cardBg())
@@ -4762,53 +4945,69 @@ struct Index {
 		.border({ width: 0.5, color: this.dividerColor() })
 	}
 
-	/** One connect method row: icon + title/subtitle + chevron, the reference
-	 *  guide's list language. `kind` selects the action (1 pair / 2 link)
-	 *  because a @Builder parameter cannot be a closure. */
+	/** One tactile glass method tile in the 2-column remote connect grid.
+	 *  `kind` selects the action (1 pair / 2 link) and binds `geometryTransition`
+	 *  for smooth tile → sheet continuity. */
 	@Builder
 	connectMethodRow(icon: Resource, title: Resource, subtitle: Resource, kind: number) {
-		Row({ space: 12 }) {
+		Column({ space: 10 }) {
 			Row() {
-				Image(icon)
-					.width(20)
-					.height(20)
-					.fillColor(this.primaryTextColor())
+				Row() {
+					Image(icon)
+						.width(20)
+						.height(20)
+						.fillColor(this.tabSelectedColor())
+				}
+				.width(40)
+				.height(40)
+				.borderRadius(12)
+				.backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.14))
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+
+				Blank()
+
+				SymbolGlyph($r('sys.symbol.chevron_right'))
+					.fontSize(this.nativeFontSize(14))
+					.fontColor([this.secondaryTextColor()])
 			}
-			.width(38)
-			.height(38)
-			.borderRadius(12)
-			.backgroundColor(this.chipBg())
-			.justifyContent(FlexAlign.Center)
+			.width('100%')
 			.alignItems(VerticalAlign.Center)
-			Column({ space: 2 }) {
+
+			Column({ space: 3 }) {
 				Text(title)
-					.fontSize(this.nativeFontSize(16))
-					.fontWeight(FontWeight.Medium)
+					.fontSize(this.nativeFontSize(15))
+					.fontWeight(FontWeight.Bold)
 					.fontColor(this.primaryTextColor())
+					.maxLines(1)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
 				Text(subtitle)
 					.fontSize(this.nativeFontSize(12))
 					.fontColor(this.secondaryTextColor())
 					.maxLines(1)
 					.textOverflow({ overflow: TextOverflow.Ellipsis })
 			}
+			.width('100%')
 			.alignItems(HorizontalAlign.Start)
-			.layoutWeight(1)
-			Text('›')
-				.fontSize(this.nativeFontSize(18))
-				.fontColor(this.secondaryTextColor())
 		}
-		.width('100%')
-		.constraintSize({ minHeight: 62 })
-		.padding({ left: 14, right: 14, top: 6, bottom: 6 })
-		.alignItems(VerticalAlign.Center)
+		.layoutWeight(1)
+		.constraintSize({ minHeight: 108 })
+		.padding(14)
+		.borderRadius(18)
+		.clip(true)
+		.backgroundColor(this.window.themeDark ? '#FF1D1F25' : '#FFF7F4EE')
+		.systemMaterial(this.surfaceMaterial())
+		.border({ width: 0.5, color: this.dividerColor() })
+		.geometryTransition(this.connectSheetGeoId === (kind === 1 ? 'connect_sheet_pair' : 'connect_sheet_link')
+			? this.connectSheetGeoId : '')
 		.hoverEffect(HoverEffect.Highlight)
 		.stateStyles({
 			pressed: {
-				.backgroundColor(this.accentTint(this.window.themeDark ? 0.20 : 0.16))
-				.scale({ x: 0.99, y: 0.99 })
+				.backgroundColor(this.accentTint(this.window.themeDark ? 0.22 : 0.16))
+				.scale({ x: 0.96, y: 0.96 })
 			},
 		})
-		.animation({ duration: 150, curve: Curve.FastOutSlowIn })
+		.animation({ duration: 180, curve: curves.springMotion(0.32, 0.78) })
 		.onClick(() => {
 			if (kind === 1) {
 				this.openPairSheet();
@@ -4942,6 +5141,11 @@ struct Index {
 			// a modal): settings never hides the navigation on any form factor.
 			.zIndex(this.settingsOpen ? 30 : 5)
 			.visibility(this.bottomChromeVisible())
+			.onTabBarClick((index: number) => {
+				if (index === this.activeTab) {
+					this.triggerSameTabFeedback(index);
+				}
+			})
 			.onChange((index: number) => this.onTabChanged(index))
 		} else {
 			Tabs({
@@ -4964,6 +5168,11 @@ struct Index {
 			.padding({ bottom: this.insets().bottom + BAR_GAP })
 			.zIndex(this.settingsOpen ? 30 : 5)
 			.visibility(this.bottomChromeVisible())
+			.onTabBarClick((index: number) => {
+				if (index === this.activeTab) {
+					this.triggerSameTabFeedback(index);
+				}
+			})
 			.onChange((index: number) => this.onTabChanged(index))
 		}
 	}
@@ -5033,13 +5242,13 @@ struct Index {
 		.alignItems(HorizontalAlign.Center)
 		.backgroundBlurStyle(BlurStyle.COMPONENT_THIN, { colorMode: this.blurMode() })
 		.backgroundColor(this.window.themeDark ? '#400C0E12' : '#33F5F2EC')
+		.systemMaterial(this.surfaceMaterial())
 		.border({ width: { right: 0.5 }, color: this.dividerColor() })
 	}
 
-	/** One rail destination: native vector `SymbolGlyph` with outlined/filled
-	 *  morph transition (`ReplaceSymbolEffect` + `curves.springMotion()` scale)
-	 *  over an 11vp label. `activeTab` is read in the body so the capsule
-	 *  follows page-driven tab changes, not only taps. */
+	/** One rail destination: native vector `SymbolGlyph` with `BounceSymbolEffect`
+	 *  and `curves.springMotion(0.28, 0.68)` scale feedback so glyphs NEVER fade
+	 *  to invisible on switch and same-tab taps bounce crisply. */
 	@Builder
 	sideRailItem(idleSymbol: Resource, activeSymbol: Resource, label: Resource, index: number) {
 		Column({ space: 4 }) {
@@ -5048,13 +5257,13 @@ struct Index {
 				.fontColor([this.activeTab === index ? this.accentHex : this.tabIdleColor()])
 				.renderingStrategy(SymbolRenderingStrategy.SINGLE)
 				.symbolEffect(
-					this.apiLevel >= 20
-						? new ReplaceSymbolEffect(EffectScope.WHOLE, ReplaceEffectType.CROSS_FADE)
-						: new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP),
+					new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP),
 					this.tabEffectTrigger(index),
 				)
-				.scale(this.activeTab === index ? { x: 1.08, y: 1.08 } : { x: 1.0, y: 1.0 })
-				.animation({ curve: curves.springMotion(0.32, 0.72) })
+				.scale(this.tabNudgeIndex === index
+					? { x: 1.16, y: 1.16 }
+					: (this.activeTab === index ? { x: 1.08, y: 1.08 } : { x: 1.0, y: 1.0 }))
+				.animation({ curve: curves.springMotion(0.28, 0.68) })
 			Text(label)
 				.fontSize(this.nativeFontSize(11))
 				.fontWeight(this.activeTab === index ? FontWeight.Bold : FontWeight.Medium)
@@ -5066,6 +5275,8 @@ struct Index {
 		.borderRadius(16)
 		.backgroundColor(this.activeTab === index
 			? this.accentTint(this.window.themeDark ? 0.22 : 0.16) : Color.Transparent)
+		.scale(this.tabNudgeIndex === index ? { x: 0.94, y: 0.94 } : { x: 1.0, y: 1.0 })
+		.animation({ curve: curves.springMotion(0.28, 0.68) })
 		.alignItems(HorizontalAlign.Center)
 		.justifyContent(FlexAlign.Center)
 		.hoverEffect(HoverEffect.Highlight)
@@ -5074,6 +5285,7 @@ struct Index {
 				.backgroundColor(this.activeTab === index
 					? this.accentTint(this.window.themeDark ? 0.30 : 0.24)
 					: this.accentTint(this.window.themeDark ? 0.14 : 0.10))
+				.scale({ x: 0.93, y: 0.93 })
 			},
 		})
 		.onClick(() => {
@@ -5210,6 +5422,7 @@ struct Index {
 			setLiveView: (active: boolean, title: string, detail: string): void => this.syncLiveView(active, title, detail),
 			notify: (title: string, text: string): void => this.notify(title, text),
 			vibrate: (ms: number): void => this.vibrate(ms),
+			haptic: (kind: string): void => triggerHaptic(kind),
 			setClipboard: (text: string): Promise<boolean> => this.setClipboard(text),
 			// Credentials live in the Asset Store, not in the WebView's origin
 			// storage. `javaScriptProxy` passes async results back through a
@@ -5337,7 +5550,7 @@ struct Index {
 							'setBackDepth', 'setActiveTab', 'getChromeLayout', 'getWindowForm', 'setTabBarVisible',
 							'openCameraSettings', 'getCameraDiagnostics', 'setTabBarMaterial', 'setComposerState', 'openPairSheet',
 							'openLinkSheet', 'closeConnectSheet', 'openSessionsSheet', 'setSessions', 'setConnectInfo', 'setHosts',
-							'setLiveView', 'notify', 'vibrate', 'setClipboard',
+							'setLiveView', 'notify', 'vibrate', 'haptic', 'setClipboard',
 							// Async credential surface (system Asset Store).
 							'putCredential', 'getCredential', 'deleteCredential'],
 						controller: this.controller,
@@ -5542,8 +5755,29 @@ struct Index {
 				this.settingsRow()
 			}
 
-			if (this.whatsNewOpen) {
+			if (this.whatsNewOpen && !this.onboardingOpen) {
 				this.whatsNew()
+			}
+
+			if (this.onboardingOpen) {
+				MuseOnboarding({
+					themeDark: this.window.themeDark,
+					accentHex: this.accentHex,
+					insetTop: this.insets().top,
+					insetBottom: this.insets().bottom,
+					titleButtonsReserve: this.titleButtonsReserve(),
+					fontScaleStep: this.nativeFontScaleStep,
+					wide: this.settingsWide(),
+					materialStyle: this.materialStyle,
+					heroGeometryId: this.onboardingHeroGeoId,
+					onComplete: (workMode: string, notificationsEnabled: boolean): void => {
+						this.completeOnboarding(workMode, notificationsEnabled);
+					},
+					onSkip: (): void => {
+						this.skipOnboarding();
+					},
+				})
+					.zIndex(40)
 			}
 		}
 		.width('100%')
@@ -5617,6 +5851,7 @@ struct Index {
 				},
 				onClearWebData: (): void => this.reloadPage(),
 				onConnectLocalLinux: (wsUrl: string, port: number): void => this.connectLocalLinux(wsUrl, port),
+				onReplayOnboarding: (): void => this.replayOnboarding(),
 				sessionCount: this.sessionRows.length,
 				currentHostLabel: this.activeHostLabel(),
 			})

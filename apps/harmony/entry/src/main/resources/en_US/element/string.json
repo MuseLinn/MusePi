@@ -987,6 +987,194 @@
     {
       "name": "local_image_cleared",
       "value": "Local image cleared"
+    },
+    {
+      "name": "onboarding_skip",
+      "value": "Skip"
+    },
+    {
+      "name": "onboarding_maybe_later",
+      "value": "Maybe later"
+    },
+    {
+      "name": "onboarding_next",
+      "value": "Continue"
+    },
+    {
+      "name": "onboarding_s1_badge",
+      "value": "Seamless Continuity"
+    },
+    {
+      "name": "onboarding_s1_title",
+      "value": "Pick up where your computer left off"
+    },
+    {
+      "name": "onboarding_s1_sub",
+      "value": "Stay in sync with your desktop agent sessions, diffs, and live progress from anywhere."
+    },
+    {
+      "name": "onboarding_s1_prompt",
+      "value": "Fix the auth session test and verify"
+    },
+    {
+      "name": "onboarding_s1_working",
+      "value": "Analyzing imports and running tests…"
+    },
+    {
+      "name": "onboarding_s1_diff_sub",
+      "value": "2 test cases fixed and passing"
+    },
+    {
+      "name": "onboarding_s2_badge",
+      "value": "Multi-Form Workbench"
+    },
+    {
+      "name": "onboarding_s2_title",
+      "value": "Multi-device sync & Local Linux Workbench"
+    },
+    {
+      "name": "onboarding_s2_sub",
+      "value": "Connect remotely over LAN or relay, or tap straight into your on-device 127.0.0.1 Linux container."
+    },
+    {
+      "name": "onboarding_s2_local_title",
+      "value": "On-device Linux Container"
+    },
+    {
+      "name": "onboarding_s2_local_sub",
+      "value": "127.0.0.1:3113 · Zero-latency loopback"
+    },
+    {
+      "name": "onboarding_s2_remote_title",
+      "value": "End-to-end encrypted desktop sync"
+    },
+    {
+      "name": "onboarding_s2_remote_sub",
+      "value": "Phone · Tablet · HarmonyOS PC adaptive"
+    },
+    {
+      "name": "onboarding_s2_done_badge",
+      "value": "All passed"
+    },
+    {
+      "name": "onboarding_s3_badge",
+      "value": "Quick Setup"
+    },
+    {
+      "name": "onboarding_s3_title",
+      "value": "Choose how you want to work"
+    },
+    {
+      "name": "onboarding_s3_sub",
+      "value": "You can switch anytime from Connect or Settings → Code Workbench."
+    },
+    {
+      "name": "onboarding_s3_notif_title",
+      "value": "Task complete · All tests passed"
+    },
+    {
+      "name": "onboarding_s3_notif_sub",
+      "value": "bun test (42 passed) · Just now"
+    },
+    {
+      "name": "onboarding_mode_remote_title",
+      "value": "Connect to Desktop"
+    },
+    {
+      "name": "onboarding_mode_remote_desc",
+      "value": "Default · QR code, pair code, or LAN discovery"
+    },
+    {
+      "name": "onboarding_mode_local_title",
+      "value": "Set up Local Linux Workbench"
+    },
+    {
+      "name": "onboarding_mode_local_desc",
+      "value": "On-demand · Opens Code Workbench setup right away"
+    },
+    {
+      "name": "onboarding_alerts_title",
+      "value": "Enable system notifications"
+    },
+    {
+      "name": "onboarding_alerts_desc",
+      "value": "Get alerted when background runs finish or need approval"
+    },
+    {
+      "name": "onboarding_cta_start",
+      "value": "Get Started"
+    },
+    {
+      "name": "onboarding_cta_workbench",
+      "value": "Open Code Workbench"
+    },
+    {
+      "name": "onboarding_replay",
+      "value": "Replay Onboarding"
+    },
+    {
+      "name": "onboarding_replay_sub",
+      "value": "Revisit the 3-step interactive walkthrough"
+    },
+    {
+      "name": "voice_engine_title",
+      "value": "System Speech Engine (Core Speech Kit)"
+    },
+    {
+      "name": "voice_engine_ready",
+      "value": "Engine Ready"
+    },
+    {
+      "name": "voice_engine_speaking",
+      "value": "Speaking…"
+    },
+    {
+      "name": "voice_engine_initializing",
+      "value": "Initializing…"
+    },
+    {
+      "name": "voice_engine_unavailable",
+      "value": "Offline voice pack unavailable"
+    },
+    {
+      "name": "voice_engine_idle",
+      "value": "Standby"
+    },
+    {
+      "name": "voice_preview_btn",
+      "value": "Preview Voice"
+    },
+    {
+      "name": "voice_preview_stop",
+      "value": "Stop Preview"
+    },
+    {
+      "name": "voice_preview_sub",
+      "value": "Synthesizes a live sample with your active style & locale"
+    },
+    {
+      "name": "voice_preview_unavailable_toast",
+      "value": "System offline TTS voice pack is unavailable on this device; preference saved"
+    },
+    {
+      "name": "connect_scan_sub",
+      "value": "Point at desktop MusePi QR code"
+    },
+    {
+      "name": "connect_pair_short",
+      "value": "6-digit Pair Code"
+    },
+    {
+      "name": "connect_pair_sub",
+      "value": "Enter desktop pair code"
+    },
+    {
+      "name": "connect_link_short",
+      "value": "Remote Link"
+    },
+    {
+      "name": "connect_local_badge",
+      "value": "Zero-latency Loopback"
     }
   ]
 }

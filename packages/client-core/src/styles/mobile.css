@@ -280,15 +280,23 @@ svg {
 	color: var(--accent-fg);
 }
 
-/* ── MobileTabBar MorphIcon active lift (bottom floating pill & wide rail) ─ */
+/* ── MobileTabBar MorphIcon active lift & same-tab spring nudge ────────── */
 .sh-tabbar-icon {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	width: 22px;
 	height: 22px;
+	opacity: 1;
+	visibility: visible;
+	backface-visibility: hidden;
 	transform: translate3d(0, 0, 0) scale(1);
 	transition: transform 180ms var(--spring-snappy, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.sh-tabbar-icon svg {
+	opacity: 1;
+	visibility: visible;
 }
 
 .sh-tabbar-item--active .sh-tabbar-icon,
@@ -302,9 +310,52 @@ svg {
 	filter: drop-shadow(0 2px 6px color-mix(in oklab, var(--color-accent) 28%, transparent));
 }
 
+.sh-tabbar-item[data-tab-nudge="true"] .sh-tabbar-icon {
+	animation: sh-tabbar-nudge 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sh-side-rail .sh-tabbar-item[data-tab-nudge="true"] .sh-tabbar-icon {
+	animation: sh-tabbar-rail-nudge 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sh-tabbar-nudge {
+	0% {
+		transform: translate3d(0, -1px, 0) scale(1.06);
+	}
+	32% {
+		transform: translate3d(0, -4px, 0) scale(1.18);
+	}
+	68% {
+		transform: translate3d(0, 0.5px, 0) scale(0.96);
+	}
+	100% {
+		transform: translate3d(0, -1px, 0) scale(1.06);
+	}
+}
+
+@keyframes sh-tabbar-rail-nudge {
+	0% {
+		transform: translate3d(0, -1px, 0) scale(1.08);
+	}
+	32% {
+		transform: translate3d(0, -4px, 0) scale(1.2);
+	}
+	68% {
+		transform: translate3d(0, 0.5px, 0) scale(0.97);
+	}
+	100% {
+		transform: translate3d(0, -1px, 0) scale(1.08);
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.sh-tabbar-icon {
 		transition: none;
+	}
+
+	.sh-tabbar-item[data-tab-nudge="true"] .sh-tabbar-icon,
+	.sh-side-rail .sh-tabbar-item[data-tab-nudge="true"] .sh-tabbar-icon {
+		animation: none;
 	}
 
 	.sh-tabbar-item--active .sh-tabbar-icon,
@@ -318,6 +369,11 @@ svg {
 
 :root.gui-motion-off .sh-tabbar-icon {
 	transition: none;
+}
+
+:root.gui-motion-off .sh-tabbar-item[data-tab-nudge="true"] .sh-tabbar-icon,
+:root.gui-motion-off .sh-side-rail .sh-tabbar-item[data-tab-nudge="true"] .sh-tabbar-icon {
+	animation: none;
 }
 
 :root.gui-motion-off .sh-tabbar-item--active .sh-tabbar-icon,

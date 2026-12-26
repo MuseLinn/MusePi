@@ -143,6 +143,90 @@ describe("MobileTabBar MorphIcon upgrade", () => {
 		await act(async () => {
 			root.render(createElement(MobileTabBar, { active: "chat", chatAvailable: true, onChange: () => {} }));
 		});
-		expect(host.querySelector("nav.sh-tabbar")).toBeNull();
+		expect(host.querySelectorAll("nav.sh-tabbar").length).toBe(0);
+	});
+
+	it("triggers same-tab spring nudge + tick haptic without flickering MorphIcon across bottom pill and side rail", async () => {
+		const hapticCalls: string[] = [];
+		(
+			window as unknown as {
+				Capacitor?: { Plugins?: { MuseHaptics?: { trigger: (o: { kind: string }) => void } } };
+			}
+		).Capacitor = {
+			Plugins: { MuseHaptics: { trigger: ({ kind }) => hapticCalls.push(kind) } },
+		};
+
+		try {
+			// 1. Phone bottom floating pill
+			const switched: MobileTab[] = [];
+			const { host, root } = await mountTabBar({
+				active: "connect",
+				chatAvailable: true,
+				onChange: tab => switched.push(tab),
+			});
+
+			const connectBtn = host.querySelector<HTMLButtonElement>('[data-tab-slot="connect"]');
+			const settingsBtn = host.querySelector<HTMLButtonElement>('[data-tab-slot="settings"]');
+			expect(connectBtn?.getAttribute("data-tab-nudge")).toBe(null);
+
+			// Tapping already-active tab fires tick haptic, sets data-tab-nudge, and keeps SVG visible.
+			await act(async () => {
+				connectBtn?.click();
+			});
+			expect(connectBtn?.getAttribute("data-tab-nudge")).toBe("true");
+			expect(hapticCalls).toEqual(["tick"]);
+			expect(connectBtn?.querySelectorAll(".sh-tabbar-icon svg").length).toBe(1);
+
+			// AnimationEnd clears data-tab-nudge cleanly.
+			await act(async () => {
+				connectBtn?.dispatchEvent(new Event("animationend", { bubbles: true }));
+			});
+			expect(connectBtn?.getAttribute("data-tab-nudge")).toBe(null);
+
+			// Switching to a different tab fires select haptic and keeps SVG mounted.
+			await act(async () => {
+				settingsBtn?.click();
+			});
+			expect(hapticCalls).toEqual(["tick", "select"]);
+			expect(switched).toEqual(["connect", "settings"]);
+			expect(settingsBtn?.querySelectorAll(".sh-tabbar-icon svg").length).toBe(1);
+
+			// 2. Foldable side-rail mode: same-tab nudge works identically and clears on timeout.
+			host.className = "sh-side-rail";
+			await act(async () => {
+				root.render(
+					createElement(MobileTabBar, {
+						active: "settings",
+						chatAvailable: true,
+						onChange: tab => switched.push(tab),
+					}),
+				);
+			});
+			const railSettingsBtn = host.querySelector<HTMLButtonElement>('[data-tab-slot="settings"]');
+			await act(async () => {
+				railSettingsBtn?.click();
+			});
+			expect(railSettingsBtn?.getAttribute("data-tab-nudge")).toBe("true");
+			expect(hapticCalls).toEqual(["tick", "select", "tick"]);
+
+			// Fallback timer clears data-tab-nudge even when animationend never fires.
+			await act(async () => {
+				await Bun.sleep(380);
+			});
+			expect(railSettingsBtn?.getAttribute("data-tab-nudge")).toBe(null);
+
+			// Motion-off suppresses the visual nudge while preserving tick haptic.
+			document.documentElement.classList.add("gui-motion-off");
+			await act(async () => {
+				await Bun.sleep(10);
+			});
+			await act(async () => {
+				railSettingsBtn?.click();
+			});
+			expect(railSettingsBtn?.getAttribute("data-tab-nudge")).toBe(null);
+			expect(hapticCalls).toEqual(["tick", "select", "tick", "tick"]);
+		} finally {
+			delete (window as unknown as { Capacitor?: unknown }).Capacitor;
+		}
 	});
 });

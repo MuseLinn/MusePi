@@ -24,6 +24,14 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PrefsStore } from '../common/prefs';
 import { inkOn } from '../common/contrast';
 import { fontScaleStepOf, scaledFontSize } from '../common/font-scale';
+import { triggerHaptic } from '../common/haptics';
+import { applyAppLanguage } from '../common/locale';
+import {
+	MuseSpeechEngine,
+	SpeechEngineSnapshot,
+	resolveSpeechLanguage,
+	resolveSpeechVoiceParams,
+} from '../common/speech-engine';
 import {
 	DEFAULT_LOCAL_LINUX_PORTS,
 	DEFAULT_MIRROR_PROBE_TIMEOUT_MS,
@@ -174,6 +182,7 @@ export struct MuseSettings {
 	@Event onLeaveSession: () => void = () => {};
 	@Event onTestNotify: () => void = () => {};
 	@Event onConnectLocalLinux: (wsUrl: string, port: number) => void = () => {};
+	@Event onReplayOnboarding: () => void = () => {};
 	@Param sessionCount: number = 0;
 	@Param currentHostLabel: string = '';
 	@Param page: string = 'hub';
@@ -231,6 +240,16 @@ export struct MuseSettings {
 	/** Diagnostics copy button confirmation state. */
 	@Local diagCopied: boolean = false;
 
+	/** CoreSpeechKit TTS engine live status & preview state. */
+	@Local speechState: string = 'idle';
+	@Local speechLanguage: string = 'zh-CN';
+	@Local speechVoiceCount: number = 0;
+	@Local speechLastError: string = '';
+	private speechEngine: MuseSpeechEngine = new MuseSpeechEngine();
+
+	/** Shared-element geometryTransition id for phone hub -> subpage hero drill-in. */
+	@Local drillHeroGeoId: string = '';
+
 	private selectedLabel: string = '';
 
 	aboutToAppear(): void {
@@ -281,6 +300,7 @@ export struct MuseSettings {
 			this.runtimeDownloadHandle.cancel();
 			this.runtimeDownloadHandle = null;
 		}
+		this.speechEngine.shutdown();
 	}
 
 	@Monitor('wide')
@@ -296,9 +316,11 @@ export struct MuseSettings {
 	}
 
 	private goTo(target: string): void {
+		triggerHaptic('select');
 		if (this.wide) {
 			this.onNavigate(target);
 		} else {
+			this.drillHeroGeoId = `settings_hero_${target}`;
 			animateSettingsPush(this.getUIContext(), () => {
 				this.onNavigate(target);
 			});
@@ -310,6 +332,9 @@ export struct MuseSettings {
 		if (target === 'notifications') {
 			this.syncNotificationsOn();
 		}
+		if (target === 'voice') {
+			void this.probeSpeechEngine();
+		}
 		if (target === 'workbench') {
 			this.refreshRuntimeStorage();
 			void this.runLocalProbe();
@@ -317,6 +342,88 @@ export struct MuseSettings {
 				void this.runMirrorRace();
 			}
 		}
+	}
+
+	private applySpeechSnapshot(snap: SpeechEngineSnapshot): void {
+		this.speechState = snap.state;
+		this.speechLanguage = snap.language;
+		this.speechVoiceCount = snap.voiceCount;
+		this.speechLastError = snap.lastError;
+	}
+
+	private async probeSpeechEngine(): Promise<void> {
+		const snap = await this.speechEngine.probeAvailability(
+			this.voiceLocale,
+			this.locale,
+			(next: SpeechEngineSnapshot): void => {
+				this.applySpeechSnapshot(next);
+			},
+		);
+		this.applySpeechSnapshot(snap);
+	}
+
+	private async toggleVoicePreview(): Promise<void> {
+		if (this.speechState === 'speaking') {
+			triggerHaptic('tap');
+			this.speechEngine.stop();
+			return;
+		}
+		triggerHaptic('confirm');
+		const ok = await this.speechEngine.speakPreview(
+			this.voiceStyle,
+			this.voiceLocale,
+			this.locale,
+			(next: SpeechEngineSnapshot): void => {
+				this.applySpeechSnapshot(next);
+			},
+		);
+		if (!ok) {
+			triggerHaptic('warning');
+			try {
+				this.getUIContext().getPromptAction().showToast({
+					message: $r('app.string.voice_preview_unavailable_toast'),
+					duration: 2200,
+				});
+			} catch (_e) {
+				// ignore toast error
+			}
+		}
+	}
+
+	private speechStatusLabel(): Resource {
+		if (this.speechState === 'speaking') {
+			return $r('app.string.voice_engine_speaking');
+		}
+		if (this.speechState === 'initializing') {
+			return $r('app.string.voice_engine_initializing');
+		}
+		if (this.speechState === 'ready') {
+			return $r('app.string.voice_engine_ready');
+		}
+		if (this.speechState === 'unavailable' || this.speechState === 'error') {
+			return $r('app.string.voice_engine_unavailable');
+		}
+		return $r('app.string.voice_engine_idle');
+	}
+
+	private speechStatusColor(): ResourceColor {
+		if (this.speechState === 'speaking') {
+			return this.accentColor();
+		}
+		if (this.speechState === 'ready') {
+			return '#10B981';
+		}
+		if (this.speechState === 'initializing') {
+			return '#F59E0B';
+		}
+		return this.textSecondary();
+	}
+
+	private speechParamsReadout(): string {
+		const params = resolveSpeechVoiceParams(this.voiceStyle);
+		const lang = resolveSpeechLanguage(this.voiceLocale, this.locale);
+		const countSuffix = this.speechVoiceCount > 0 ? ` · ${this.speechVoiceCount} voices` : '';
+		return `${lang} · ${params.speed.toFixed(2)}x · pitch ${params.pitch.toFixed(2)}${countSuffix}`;
 	}
 
 	/* ---- local Linux runtime (127.0.0.1) + mirrors + image manager ------ */
@@ -359,6 +466,7 @@ export struct MuseSettings {
 	}
 
 	private selectMirror(mirrorId: string): void {
+		triggerHaptic('select');
 		this.mirrorSelectedId = mirrorId;
 		writeSavedLocalRuntimeMirrorId(mirrorId);
 	}
@@ -508,6 +616,7 @@ export struct MuseSettings {
 	}
 
 	private confirmClearRuntimeImage(): void {
+		triggerHaptic('warning');
 		this.getUIContext().showAlertDialog({
 			title: $r('app.string.local_image_clear_title'),
 			message: $r('app.string.local_image_clear_msg'),
@@ -583,6 +692,7 @@ export struct MuseSettings {
 		try {
 			const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, cmd);
 			pasteboard.getSystemPasteboard().setDataSync(data);
+			triggerHaptic('confirm');
 			this.localCopied = true;
 			this.getUIContext().getPromptAction().showToast({
 				message: $r('app.string.local_linux_copied'),
@@ -1138,9 +1248,31 @@ export struct MuseSettings {
 		return scaledFontSize(base, fontScaleStepOf(this.fontScale));
 	}
 
+	/** Reactive Hero status readout resolved inside `subpageHero` so ArkUI V2
+	 *  tracks `@Local` mutations (language switch, CoreSpeechKit readiness, material tier). */
+	private heroStatusText(target: string): ResourceStr {
+		if (target === 'language') {
+			return this.localeValue();
+		}
+		if (target === 'tabbar') {
+			return this.materialLabel();
+		}
+		if (target === 'voice') {
+			return this.speechStatusLabel();
+		}
+		return '';
+	}
+
+	private heroStatusColor(target: string): ResourceColor {
+		if (target === 'voice') {
+			return this.speechStatusColor();
+		}
+		return this.tileColor(target);
+	}
+
 	/** Standard Hero Header Card matching Code Workbench's elevated grammar. */
 	@Builder
-	subpageHero(target: string, title: ResourceStr, statusText: ResourceStr, statusColor: ResourceColor, desc: ResourceStr) {
+	subpageHero(target: string, title: ResourceStr, desc: ResourceStr) {
 		Column({ space: 12 }) {
 			Row({ space: 12 }) {
 				Row() {
@@ -1154,6 +1286,8 @@ export struct MuseSettings {
 				.backgroundColor(this.tileColor(target))
 				.justifyContent(FlexAlign.Center)
 				.alignItems(VerticalAlign.Center)
+				.geometryTransition(!this.wide && this.drillHeroGeoId === `settings_hero_${target}`
+					? `settings_hero_${target}` : '')
 
 				Column({ space: 4 }) {
 					Text(title)
@@ -1161,17 +1295,17 @@ export struct MuseSettings {
 						.fontWeight(FontWeight.Bold)
 						.fontColor(this.textPrimary())
 						.maxLines(1)
-					if (statusText !== '') {
+					if (this.heroStatusText(target) !== '') {
 						Row({ space: 6 }) {
 							Row()
 								.width(7)
 								.height(7)
 								.borderRadius(4)
-								.backgroundColor(statusColor)
-							Text(statusText)
+								.backgroundColor(this.heroStatusColor(target))
+							Text(this.heroStatusText(target))
 								.fontSize(this.fs(12.5))
 								.fontWeight(FontWeight.Medium)
-								.fontColor(statusColor)
+								.fontColor(this.heroStatusColor(target))
 								.maxLines(1)
 						}
 						.alignItems(VerticalAlign.Center)
@@ -1278,6 +1412,8 @@ export struct MuseSettings {
 			.backgroundColor(this.tileColor(target))
 			.justifyContent(FlexAlign.Center)
 			.alignItems(VerticalAlign.Center)
+			.geometryTransition(!this.wide && this.drillHeroGeoId === `settings_hero_${target}`
+				? `settings_hero_${target}` : '')
 
 			Column({ space: 2 }) {
 				Text(label)
@@ -1412,8 +1548,10 @@ export struct MuseSettings {
 			onItemClicked: (index: number) => {
 				const next = values[index];
 				if (next === undefined || next === this.prefValue(key)) {
+					triggerHaptic('tick');
 					return;
 				}
+				triggerHaptic('select');
 				this.pick(key === 'material' ? 'tabBarMaterial' : key, next, () => {
 					apply(next);
 				});
@@ -1477,9 +1615,12 @@ export struct MuseSettings {
 				.stateStyles({
 					pressed: { .scale({ x: 0.9, y: 0.9 }) },
 				})
-				.onClick(() => this.pick('accent', item.id, () => {
-					this.accent = item.id;
-				}))
+				.onClick(() => {
+					triggerHaptic('select');
+					this.pick('accent', item.id, () => {
+						this.accent = item.id;
+					});
+				})
 				.border(this.accent === item.id
 					? { width: 2, color: this.textPrimary() }
 					: { width: 2, color: Color.Transparent })
@@ -1726,13 +1867,14 @@ export struct MuseSettings {
 							.trackColor(this.themeDark ? '#33FFFFFF' : '#1F000000')
 							.showSteps(true)
 							.onChange((val: number, mode: SliderChangeMode) => {
-								if (mode !== SliderChangeMode.End && mode !== SliderChangeMode.Click) {
+								if (mode !== SliderChangeMode.End && mode !== SliderChangeMode.Click && mode !== SliderChangeMode.Moving) {
 									return;
 								}
 								const stop = FONT_SCALE_STOPS[Math.round(val)];
 								if (stop === undefined || stop === this.fontScale) {
 									return;
 								}
+								triggerHaptic('tick');
 								this.pick('fontScale', stop, () => {
 									this.fontScale = stop;
 								});
@@ -1745,11 +1887,37 @@ export struct MuseSettings {
 					.width('100%')
 					.alignItems(VerticalAlign.Center)
 
-					this.stops('fontScale', FONT_SCALE_STOPS,
-						[$r('app.string.font_small'), $r('app.string.font_default'), $r('app.string.font_large')],
-						(next: string) => {
-							this.fontScale = next;
-						})
+					// Tappable 3-stop labels directly under the unified Slider (no duplicate segmented control).
+					Row() {
+						ForEach([0, 1, 2], (idx: number) => {
+							Text(idx === 0
+								? $r('app.string.font_small')
+								: (idx === 1 ? $r('app.string.font_default') : $r('app.string.font_large')))
+								.fontSize(this.fs(12.5))
+								.fontWeight(this.fontScale === FONT_SCALE_STOPS[idx] ? FontWeight.Bold : FontWeight.Medium)
+								.fontColor(this.fontScale === FONT_SCALE_STOPS[idx]
+									? this.accentColor() : this.textSecondary())
+								.textAlign(idx === 0
+									? TextAlign.Start
+									: (idx === 2 ? TextAlign.End : TextAlign.Center))
+								.layoutWeight(1)
+								.padding({ top: 4, bottom: 4 })
+								.onClick(() => {
+									const stop = FONT_SCALE_STOPS[idx];
+									if (stop === undefined) {
+										return;
+									}
+									triggerHaptic('tick');
+									if (stop !== this.fontScale) {
+										this.pick('fontScale', stop, () => {
+											this.fontScale = stop;
+										});
+									}
+								})
+						}, (idx: number): string => `font-stop-${idx}`)
+					}
+					.width('100%')
+					.padding({ left: 18, right: 18 })
 
 					Text($r('app.string.font_scale_sample'))
 						.fontSize(this.previewFontSize())
@@ -1791,8 +1959,6 @@ export struct MuseSettings {
 				this.subpageHero(
 					'language',
 					$r('app.string.settings_language'),
-					this.localeValue(),
-					this.tileColor('language'),
 					$r('app.string.settings_language_sub'),
 				)
 
@@ -1832,9 +1998,21 @@ export struct MuseSettings {
 							.accessibilityDescription(this.isLocaleActive(opt.code) ? this.selectedLabel : '')
 							.onClick(() => {
 								if (!this.isLocaleActive(opt.code)) {
+									triggerHaptic('confirm');
+									applyAppLanguage(this.getUIContext().getHostContext(), opt.code);
 									this.pick('locale', opt.code, () => {
 										this.locale = opt.code;
 									});
+									try {
+										const res = this.getUIContext().getHostContext()?.resourceManager;
+										if (res) {
+											this.selectedLabel = res.getStringSync($r('app.string.a11y_selected').id);
+										}
+									} catch (_e) {
+										// ignore resource refresh failure
+									}
+								} else {
+									triggerHaptic('tick');
 								}
 							})
 						}
@@ -1875,8 +2053,6 @@ export struct MuseSettings {
 				this.subpageHero(
 					'tabbar',
 					$r('app.string.settings_material'),
-					this.materialLabel(),
-					this.tileColor('tabbar'),
 					$r('app.string.tabbar_hint'),
 				)
 
@@ -1986,8 +2162,11 @@ export struct MuseSettings {
 						.accessibilityDescription(this.material === opt.id ? this.selectedLabel : '')
 						.onClick(() => {
 							if (this.material !== opt.id) {
+								triggerHaptic('select');
 								this.material = opt.id;
 								this.commit('tabBarMaterial', opt.id);
+							} else {
+								triggerHaptic('tick');
 							}
 						})
 					}, (opt: MaterialOptionItem) => opt.id)
@@ -2103,6 +2282,7 @@ export struct MuseSettings {
 							.selectedColor(this.accentColor())
 							.onChange((isOn: boolean) => {
 								if (isOn !== this.notificationsOn) {
+									triggerHaptic('toggle');
 									this.setNotificationsOn(isOn);
 								}
 							})
@@ -2129,6 +2309,7 @@ export struct MuseSettings {
 							.selectedColor(this.accentColor())
 							.onChange((isOn: boolean) => {
 								if (isOn !== this.notifyOnFinish) {
+									triggerHaptic('toggle');
 									this.setTurnDone(isOn);
 								}
 							})
@@ -2155,6 +2336,7 @@ export struct MuseSettings {
 							.selectedColor(this.accentColor())
 							.onChange((isOn: boolean) => {
 								if (isOn !== this.notifyDnd) {
+									triggerHaptic('toggle');
 									this.setDnd(isOn);
 								}
 							})
@@ -2244,10 +2426,82 @@ export struct MuseSettings {
 				this.subpageHero(
 					'voice',
 					$r('app.string.settings_voice'),
-					this.voiceValue(),
-					this.tileColor('voice'),
 					$r('app.string.voice_hero_desc'),
 				)
+
+				// Real @kit.CoreSpeechKit engine status & live voice preview card.
+				Column({ space: 12 }) {
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph($r('sys.symbol.speaker_wave_2_fill'))
+								.fontSize(this.fs(19))
+								.fontColor([this.speechState === 'speaking' ? this.inkOn(this.accentColor()) : this.tileColor('voice')])
+						}
+						.width(40)
+						.height(40)
+						.borderRadius(12)
+						.backgroundColor(this.speechState === 'speaking'
+							? this.accentColor()
+							: this.tintColor(this.tileColor('voice'), this.themeDark ? 0.22 : 0.14))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 3 }) {
+							Text($r('app.string.voice_engine_title'))
+								.fontSize(this.fs(14.5))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+							Text(this.speechParamsReadout())
+								.fontSize(this.fs(12))
+								.fontFamily('monospace')
+								.fontColor(this.textSecondary())
+								.maxLines(1)
+								.textOverflow({ overflow: TextOverflow.Ellipsis })
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					Text($r('app.string.voice_preview_sub'))
+						.fontSize(this.fs(12.5))
+						.fontColor(this.textSecondary())
+						.width('100%')
+
+					Button({ type: ButtonType.Normal }) {
+						Row({ space: 8 }) {
+							SymbolGlyph(this.speechState === 'speaking'
+								? $r('sys.symbol.stop_circle_fill')
+								: $r('sys.symbol.play_fill'))
+								.fontSize(this.fs(16))
+								.fontColor([this.inkOn(this.accentColor())])
+							Text(this.speechState === 'speaking'
+								? $r('app.string.voice_preview_stop')
+								: $r('app.string.voice_preview_btn'))
+								.fontSize(this.fs(14.5))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.inkOn(this.accentColor()))
+						}
+						.alignItems(VerticalAlign.Center)
+					}
+					.width('100%')
+					.height(44)
+					.borderRadius(14)
+					.backgroundColor(this.accentColor())
+					.hoverEffect(HoverEffect.Highlight)
+					.onClick(() => {
+						void this.toggleVoicePreview();
+					})
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.speechState === 'ready' || this.speechState === 'speaking'
+					? this.tint(0.36) : this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
 
 				Column({ space: 14 }) {
 					this.cardHead($r('app.string.voice_style_title'), '', true)
@@ -2272,6 +2526,7 @@ export struct MuseSettings {
 						],
 						(next: string) => {
 							this.voiceLocale = next;
+							void this.probeSpeechEngine();
 						})
 				}
 				.width('100%')
@@ -3422,6 +3677,49 @@ export struct MuseSettings {
 				.backgroundColor(this.cardBg())
 				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
+
+				// Replay Onboarding interactive walkthrough entry.
+				Row({ space: 12 }) {
+					Row() {
+						SymbolGlyph($r('sys.symbol.arrow_counterclockwise'))
+							.fontSize(this.fs(17))
+							.fontColor([this.accentColor()])
+					}
+					.width(38)
+					.height(38)
+					.borderRadius(11)
+					.backgroundColor(this.tint(this.themeDark ? 0.20 : 0.14))
+					.justifyContent(FlexAlign.Center)
+					.alignItems(VerticalAlign.Center)
+
+					Column({ space: 2 }) {
+						Text($r('app.string.onboarding_replay'))
+							.fontSize(this.fs(15))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.textPrimary())
+						Text($r('app.string.onboarding_replay_sub'))
+							.fontSize(this.fs(12))
+							.fontColor(this.textSecondary())
+					}
+					.alignItems(HorizontalAlign.Start)
+					.layoutWeight(1)
+
+					SymbolGlyph($r('sys.symbol.chevron_right'))
+						.fontSize(this.fs(15))
+						.fontColor([this.textSecondary()])
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+				.hoverEffect(HoverEffect.Highlight)
+				.onClick(() => {
+					triggerHaptic('confirm');
+					this.onReplayOnboarding();
+				})
 			}
 			.width('100%')
 			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
@@ -3591,7 +3889,10 @@ export struct MuseSettings {
 					.padding(16)
 					.alignItems(VerticalAlign.Center)
 					.hoverEffect(HoverEffect.Highlight)
-					.onClick(() => this.confirmClear())
+					.onClick(() => {
+						triggerHaptic('warning');
+						this.confirmClear();
+					})
 				}
 				.width('100%')
 				.borderRadius(22)
@@ -3688,6 +3989,7 @@ export struct MuseSettings {
 		try {
 			const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, JSON.stringify(payload, null, 2));
 			pasteboard.getSystemPasteboard().setDataSync(data);
+			triggerHaptic('confirm');
 			this.diagCopied = true;
 			this.getUIContext().getPromptAction().showToast({ message: $r('app.string.settings_copied'), duration: 1500 });
 			setTimeout(() => {

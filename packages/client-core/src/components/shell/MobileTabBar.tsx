@@ -7,9 +7,10 @@ import {
 	SlidersHorizontal as SlidersHorizontalIconData,
 } from "lucide";
 import { type IconInput, MorphIcon } from "morphicons/react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../../i18n/index.js";
 import { isHarmonyShell } from "../../lib/capacitor";
+import { hapticSemantic } from "../../lib/haptics";
 import { flyElement, tabMorphId, takeMorphRect } from "../../lib/scene-morph";
 import { pressableProps } from "./Pressable";
 
@@ -47,23 +48,23 @@ export const MOBILE_TAB_ICONS: Readonly<Record<MobileTab, MobileTabIconPair>> = 
 const LABELS = { connect: "shell.tabConnect", chat: "shell.tabChat", settings: "shell.tabSettings" } as const;
 const ORDER: readonly MobileTab[] = ["connect", "chat", "settings"];
 
+/** Fallback duration (ms) for clearing the one-shot same-tab bounce if animationend does not fire. */
+const TAB_NUDGE_TIMEOUT_MS = 340;
+
 function readMotionOff(): boolean {
 	if (typeof document === "undefined") return false;
 	return document.documentElement.classList.contains("gui-motion-off");
 }
 
+function subscribeMotionOff(onStoreChange: () => void): () => void {
+	if (typeof document === "undefined" || typeof MutationObserver === "undefined") return () => {};
+	const observer = new MutationObserver(onStoreChange);
+	observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+	return () => observer.disconnect();
+}
+
 function useMotionOff(): boolean {
-	const [motionOff, setMotionOff] = useState<boolean>(readMotionOff);
-	useEffect(() => {
-		if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
-		const root = document.documentElement;
-		const sync = (): void => setMotionOff(root.classList.contains("gui-motion-off"));
-		sync();
-		const observer = new MutationObserver(sync);
-		observer.observe(root, { attributes: true, attributeFilter: ["class"] });
-		return () => observer.disconnect();
-	}, []);
-	return motionOff;
+	return useSyncExternalStore(subscribeMotionOff, readMotionOff, () => false);
 }
 
 /** Floating bottom navigation for the mobile shells (Capacitor / HarmonyOS
@@ -87,8 +88,39 @@ export function MobileTabBar({
 	const itemClass = (id: MobileTab): string => `sh-tabbar-item${active === id ? " sh-tabbar-item--active" : ""}`;
 	const navRef = useRef<HTMLElement | null>(null);
 	const indicatorRef = useRef<HTMLSpanElement | null>(null);
+	const nudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const [pressedTab, setPressedTab] = useState<MobileTab | null>(null);
+	const [nudgingTab, setNudgingTab] = useState<MobileTab | null>(null);
 	const motionOff = useMotionOff();
+
+	const clearNudge = (tab?: MobileTab): void => {
+		if (nudgeTimerRef.current !== null) {
+			clearTimeout(nudgeTimerRef.current);
+			nudgeTimerRef.current = null;
+		}
+		setNudgingTab(prev => (tab === undefined || prev === tab ? null : prev));
+	};
+
+	const triggerSameTabNudge = (tab: MobileTab): void => {
+		if (motionOff) return;
+		if (nudgeTimerRef.current !== null) {
+			clearTimeout(nudgeTimerRef.current);
+			nudgeTimerRef.current = null;
+		}
+		const arm = (): void => {
+			setNudgingTab(tab);
+			nudgeTimerRef.current = setTimeout(() => {
+				nudgeTimerRef.current = null;
+				setNudgingTab(prev => (prev === tab ? null : prev));
+			}, TAB_NUDGE_TIMEOUT_MS);
+		};
+		if (nudgingTab === tab) {
+			setNudgingTab(null);
+			nudgeTimerRef.current = setTimeout(arm, 0);
+		} else {
+			arm();
+		}
+	};
 
 	// Positioning the tile is this effect's job alone.
 	//
@@ -131,6 +163,10 @@ export function MobileTabBar({
 		return () => {
 			window.removeEventListener("resize", onResize);
 			ro?.disconnect();
+			if (nudgeTimerRef.current !== null) {
+				clearTimeout(nudgeTimerRef.current);
+				nudgeTimerRef.current = null;
+			}
 		};
 	}, [active]);
 
@@ -152,6 +188,7 @@ export function MobileTabBar({
 				const chatGated = tab === "chat" && !chatAvailable;
 				const isActive = active === tab;
 				const isMorphed = isActive || (!chatGated && pressedTab === tab);
+				const isNudging = isActive && nudgingTab === tab;
 				const clearPress = (): void => setPressedTab(prev => (prev === tab ? null : prev));
 				return (
 					<button
@@ -159,6 +196,7 @@ export function MobileTabBar({
 						type="button"
 						className={itemClass(tab)}
 						data-tab-slot={tab}
+						data-tab-nudge={isNudging ? "true" : undefined}
 						data-morph-id={isActive ? tabMorphId(tab) : undefined}
 						aria-current={isActive ? "page" : undefined}
 						disabled={chatGated}
@@ -166,8 +204,18 @@ export function MobileTabBar({
 						onPointerCancel={clearPress}
 						onPointerLeave={clearPress}
 						onBlur={clearPress}
+						onAnimationEnd={() => {
+							if (isNudging) clearNudge(tab);
+						}}
 						onClick={() => {
 							clearPress();
+							if (isActive) {
+								hapticSemantic("tick");
+								triggerSameTabNudge(tab);
+							} else {
+								clearNudge();
+								hapticSemantic("select");
+							}
 							onChange(tab);
 						}}
 						{...pressableProps({

@@ -81,7 +81,7 @@ describe("Wave-9 Stream 9B: Native SymbolGlyph + SymbolEffect tab & rail icons",
 		expect(INDEX).not.toContain("app.media.tab_settings");
 	});
 
-	test("side rail uses outlined/filled SymbolGlyph pairs with ReplaceSymbolEffect and springMotion", () => {
+	test("side rail uses outlined/filled SymbolGlyph pairs with BounceSymbolEffect and springMotion", () => {
 		expect(INDEX).toContain("$r('sys.symbol.desktop')");
 		expect(INDEX).toContain("$r('sys.symbol.desktop_fill')");
 		expect(INDEX).toContain("$r('sys.symbol.message')");
@@ -91,7 +91,8 @@ describe("Wave-9 Stream 9B: Native SymbolGlyph + SymbolEffect tab & rail icons",
 		expect(INDEX).toContain("@Local tabTriggerConnect: number = -1;");
 		expect(INDEX).toContain("@Local tabTriggerChat: number = -1;");
 		expect(INDEX).toContain("@Local tabTriggerSettings: number = -1;");
-		expect(INDEX).toContain("new ReplaceSymbolEffect(EffectScope.WHOLE, ReplaceEffectType.CROSS_FADE)");
+		expect(INDEX).not.toContain("new ReplaceSymbolEffect(EffectScope.WHOLE, ReplaceEffectType.CROSS_FADE)");
+		expect(INDEX).toContain("new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP)");
 		expect(INDEX).toContain("curves.springMotion(");
 	});
 

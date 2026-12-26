@@ -6,6 +6,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { creaseRectOf, foldFormOf, Insets, FoldForm } from '../common/window-model';
 import { windowState } from '../common/window-state';
+import { restorePersistedAppLanguage } from '../common/locale';
 
 const TAG: string = 'MusePiEntry';
 const DOMAIN: number = 0x0000;
@@ -200,6 +201,9 @@ export default class EntryAbility extends UIAbility {
 			try {
 				const win = windowStage.getMainWindowSync();
 				this.win = win;
+				// 0. Restore persisted app-scoped language immediately after loadContent
+				//    so cold boot renders in the user's chosen language without flash.
+				restorePersistedAppLanguage(this.context);
 				// 1. Window-level immersive layout (after content is attached).
 				win.setWindowLayoutFullScreen(true).catch((e: BusinessError) => {
 					hilog.warn(DOMAIN, TAG, 'layoutFullScreen failed: %{public}s', JSON.stringify(e));

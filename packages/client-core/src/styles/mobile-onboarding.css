@@ -156,7 +156,7 @@
 @keyframes mobo-enter-fwd {
 	from {
 		opacity: 0;
-		transform: translate3d(24px, 0, 0) scale(0.985);
+		transform: translate3d(26px, 0, 0) scale(0.965);
 	}
 	to {
 		opacity: 1;
@@ -167,11 +167,100 @@
 @keyframes mobo-enter-back {
 	from {
 		opacity: 0;
-		transform: translate3d(-24px, 0, 0) scale(0.985);
+		transform: translate3d(-26px, 0, 0) scale(0.965);
 	}
 	to {
 		opacity: 1;
 		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+@keyframes mobo-phone-spring {
+	0% {
+		opacity: 0.4;
+		transform: translate3d(0, 10px, 0) scale(0.955);
+	}
+	70% {
+		opacity: 1;
+		transform: translate3d(0, -2px, 0) scale(1.012);
+	}
+	100% {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+@keyframes mobo-card-stagger {
+	0% {
+		opacity: 0;
+		transform: translate3d(var(--card-x, 0px), 16px, 0) rotate(var(--card-rot, 0deg)) scale(0.92);
+	}
+	72% {
+		opacity: 1;
+		transform: translate3d(var(--card-x, 0px), -2px, 0) rotate(var(--card-rot, 0deg)) scale(1.018);
+	}
+	100% {
+		opacity: 1;
+		transform: translate3d(var(--card-x, 0px), 0, 0) rotate(var(--card-rot, 0deg)) scale(1);
+	}
+}
+
+@keyframes mobo-sat-pop {
+	0% {
+		opacity: 0;
+		transform: scale(0.7);
+	}
+	68% {
+		opacity: 1;
+		transform: scale(1.08);
+	}
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+}
+
+@keyframes mobo-progress-sweep {
+	from {
+		transform: scaleX(0.08);
+	}
+	to {
+		transform: scaleX(1);
+	}
+}
+
+@keyframes mobo-copy-rise {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 12px, 0);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0);
+	}
+}
+
+@keyframes mobo-check-pop {
+	0% {
+		transform: scale(0.65);
+	}
+	68% {
+		transform: scale(1.14);
+	}
+	100% {
+		transform: scale(1);
+	}
+}
+
+@keyframes mobo-dot-stretch {
+	0% {
+		transform: scaleX(0.72);
+	}
+	68% {
+		transform: scaleX(1.08);
+	}
+	100% {
+		transform: scaleX(1);
 	}
 }
 
@@ -195,6 +284,7 @@
 	justify-content: space-between;
 	padding: 14px 12px 12px;
 	overflow: visible;
+	animation: mobo-phone-spring 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .mobo-phone-camera {
@@ -265,6 +355,19 @@
 	color: var(--fg);
 	text-align: left;
 	transform: translate3d(var(--card-x, 0px), 0, 0) rotate(var(--card-rot, 0deg));
+	animation: mobo-card-stagger 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay, 50ms) both;
+}
+
+.mobo-card[data-card-index="0"] {
+	--card-delay: 50ms;
+}
+
+.mobo-card[data-card-index="1"] {
+	--card-delay: 130ms;
+}
+
+.mobo-card[data-card-index="2"] {
+	--card-delay: 210ms;
 }
 
 .mobo-card--tilt-right {
@@ -398,6 +501,7 @@
 	font-size: 10.5px;
 	font-weight: 600;
 	z-index: 3;
+	animation: mobo-sat-pop 340ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--card-delay, 50ms) + 120ms) both;
 }
 
 .mobo-sat--circle {
@@ -460,6 +564,8 @@
 	height: 100%;
 	border-radius: var(--radius-full);
 	background: linear-gradient(90deg, var(--accent), color-mix(in oklab, var(--accent) 65%, #fff));
+	transform-origin: left center;
+	animation: mobo-progress-sweep 520ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
 }
 
 /* Faux bottom composer & terminal peek inside phone frame */
@@ -540,6 +646,7 @@
 	line-height: 1.14;
 	letter-spacing: -0.028em;
 	color: var(--fg);
+	animation: mobo-copy-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) 30ms both;
 }
 
 .mobo-subtitle {
@@ -549,6 +656,7 @@
 	color: var(--fg-muted);
 	max-width: 34em;
 	text-wrap: pretty;
+	animation: mobo-copy-rise 340ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
 }
 
 /* Interactive preference cards on Slide 3 */
@@ -557,6 +665,7 @@
 	flex-direction: column;
 	gap: 10px;
 	margin-top: 6px;
+	animation: mobo-copy-rise 360ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both;
 }
 
 .mobo-mode-group {
@@ -605,7 +714,7 @@
 }
 
 .mobo-mode-card:active {
-	transform: scale(0.99);
+	transform: scale(0.975);
 }
 
 .mobo-mode-card:focus-visible {
@@ -616,6 +725,7 @@
 .mobo-mode-card--selected {
 	border-color: color-mix(in oklab, var(--accent) 62%, transparent);
 	background: color-mix(in oklab, var(--accent) 14%, color-mix(in oklab, var(--bg-raised) 82%, transparent));
+	box-shadow: 0 8px 22px color-mix(in oklab, var(--accent) 14%, oklch(0 0 0 / 12%));
 }
 
 .mobo-mode-icon {
@@ -672,6 +782,7 @@
 .mobo-mode-card--selected .mobo-mode-check {
 	border-color: transparent;
 	background: var(--accent);
+	animation: mobo-check-pop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .mobo-pref-card {
@@ -812,9 +923,10 @@
 }
 
 .mobo-dot--active {
-	width: 26px;
+	width: 28px;
 	background: var(--accent);
 	box-shadow: 0 0 14px color-mix(in oklab, var(--accent) 48%, transparent);
+	animation: mobo-dot-stretch 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .mobo-dot:focus-visible {
@@ -1015,7 +1127,16 @@
 /* ── Reduced motion & explicit motion-off compliance ─────────────────── */
 .gui-motion-off .mobo-stage,
 .gui-motion-off .mobo-slide-anim[data-dir="fwd"],
-.gui-motion-off .mobo-slide-anim[data-dir="back"] {
+.gui-motion-off .mobo-slide-anim[data-dir="back"],
+.gui-motion-off .mobo-phone,
+.gui-motion-off .mobo-card,
+.gui-motion-off .mobo-sat,
+.gui-motion-off .mobo-progress-fill,
+.gui-motion-off .mobo-title,
+.gui-motion-off .mobo-subtitle,
+.gui-motion-off .mobo-final-cards,
+.gui-motion-off .mobo-mode-card--selected .mobo-mode-check,
+.gui-motion-off .mobo-dot--active {
 	animation: none;
 }
 
@@ -1033,7 +1154,16 @@
 @media (prefers-reduced-motion: reduce) {
 	.mobo-stage,
 	.mobo-slide-anim[data-dir="fwd"],
-	.mobo-slide-anim[data-dir="back"] {
+	.mobo-slide-anim[data-dir="back"],
+	.mobo-phone,
+	.mobo-card,
+	.mobo-sat,
+	.mobo-progress-fill,
+	.mobo-title,
+	.mobo-subtitle,
+	.mobo-final-cards,
+	.mobo-mode-card--selected .mobo-mode-check,
+	.mobo-dot--active {
 		animation: none;
 	}
 

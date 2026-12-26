@@ -504,6 +504,10 @@
 	flex: 1 1 200px;
 }
 
+.lr-row--stack > .lr-row-lead {
+	flex: 0 0 auto;
+}
+
 .lr-icon-badge {
 	flex: none;
 	width: 34px;

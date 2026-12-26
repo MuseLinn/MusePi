@@ -205,6 +205,48 @@ describe("MobileOnboarding showcase flow", () => {
 			delete (window as unknown as { __musepiTab?: unknown }).__musepiTab;
 		}
 	});
+
+	it("choreographs staggered slide cards and fires semantic haptics on slide switch, mode select, toggle, and finish", async () => {
+		const hapticKinds: string[] = [];
+		(
+			window as unknown as {
+				Capacitor?: { Plugins?: { MuseHaptics?: { trigger: (o: { kind: string }) => void } } };
+			}
+		).Capacitor = {
+			Plugins: { MuseHaptics: { trigger: ({ kind }) => hapticKinds.push(kind) } },
+		};
+
+		const host = await renderNode(createElement(MobileOnboarding, { onComplete: () => {} }));
+
+		// Slide 0 renders 3 staggered floating mockup cards with explicit indices.
+		const indices = (): Array<string | null> =>
+			[...host.querySelectorAll(".mobo-card")].map(el => el.getAttribute("data-card-index"));
+		expect(indices()).toEqual(["0", "1", "2"]);
+		expect(host.querySelector(".mobo-slide-anim")?.getAttribute("data-dir")).toBe("fwd");
+
+		// Slide 0 -> 1 -> 2 fires crisp tick haptics.
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".mobo-next")?.click();
+		});
+		expect(indices()).toEqual(["0", "1", "2"]);
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".mobo-next")?.click();
+		});
+		expect(indices()).toEqual(["0", "1", "2"]);
+
+		// Workspace mode card fires select haptic, alerts switch fires toggle, finish fires confirm.
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>('[data-work-mode="local-workbench"]')?.click();
+		});
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>('[role="switch"]')?.click();
+		});
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".mobo-next")?.click();
+		});
+
+		expect(hapticKinds).toEqual(["tick", "tick", "select", "toggle", "confirm"]);
+	});
 });
 
 describe("ConnectScreen & MobileSettings onboarding wiring", () => {
