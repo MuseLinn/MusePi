@@ -72,11 +72,19 @@ function loadSpeechPure(): {
 	const transpiler = new Bun.Transpiler({ loader: "ts" });
 	const js = transpiler.transformSync(stripImportsAndExports(SPEECH_SRC));
 	const factory = new Function(
+		"speechRecognizer",
 		"textToSpeech",
+		"TextReader",
+		"audio",
+		"abilityAccessCtrl",
 		"hilog",
 		`${js}\nreturn { resolveSpeechVoiceParams, resolveSpeechLanguage, resolveSpeechPerson, buildSpeechPreviewText };`,
 	) as (
+		asr: unknown,
 		tts: unknown,
+		tr: unknown,
+		aud: unknown,
+		at: unknown,
 		hilog: unknown,
 	) => {
 		resolveSpeechVoiceParams(style: string): { style: string; speed: number; pitch: number; volume: number };
@@ -84,7 +92,7 @@ function loadSpeechPure(): {
 		resolveSpeechPerson(language: string): number;
 		buildSpeechPreviewText(language: string, style: string): string;
 	};
-	return factory({}, { warn: () => {} });
+	return factory({}, {}, {}, {}, {}, { warn: () => {} });
 }
 
 function loadLocalePure(): {
@@ -199,7 +207,7 @@ describe("Wave-10 Stream 10A: Real @kit.CoreSpeechKit voice wiring", () => {
 	});
 
 	test("MuseSpeechEngine uses @kit.CoreSpeechKit and MuseSettings voicePage adds live status + preview button", () => {
-		expect(SPEECH_SRC).toContain("import { textToSpeech } from '@kit.CoreSpeechKit';");
+		expect(SPEECH_SRC).toContain("import { speechRecognizer, textToSpeech } from '@kit.CoreSpeechKit';");
 		expect(SPEECH_SRC).toContain("textToSpeech.createEngine(");
 		expect(SPEECH_SRC).toContain("engine.speak(");
 		expect(SPEECH_SRC).toContain("engine.stop()");
@@ -230,9 +238,8 @@ describe("Wave-10 Stream 10A: Instant language switch & unified font size slider
 		expect(block).toContain("Slider({");
 		expect(block).toContain("triggerHaptic('tick')");
 		expect(block).not.toContain("this.stops('fontScale'");
-		expect(block).toContain("app.string.font_small");
-		expect(block).toContain("app.string.font_default");
-		expect(block).toContain("app.string.font_large");
+		expect(block).toContain("fontScaleLabelForIndex");
+		expect(block).toContain("ForEach([0, 1, 2, 3, 4]");
 	});
 });
 
@@ -259,7 +266,7 @@ describe("Wave-10 Stream 10A: Native 3-slide MuseOnboarding + replay + geometryT
 		expect(INDEX).toContain("PrefsStore.set('onboardingDone', '1')");
 		expect(INDEX).toContain("onReplayOnboarding: (): void => this.replayOnboarding()");
 		expect(INDEX).toContain("MuseOnboarding({");
-		expect(SETTINGS).toContain("app.string.onboarding_replay");
+		expect(SETTINGS).toContain("app.string.guide_entry_title");
 		expect(SETTINGS).toContain("this.onReplayOnboarding()");
 	});
 });

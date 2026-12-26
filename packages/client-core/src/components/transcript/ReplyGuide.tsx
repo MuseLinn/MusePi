@@ -11,9 +11,11 @@
 import { ArrowUp, ChevronDown } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { t } from "../../i18n/index.js";
 
-const PAD = 8;
+const PAD = 12;
+const TOP_FADE_CLEARANCE = 56;
 const PILL_H = 28;
 const MAX_W = 360;
 const CURRENT_BONUS = 24;
@@ -62,11 +64,12 @@ interface Band {
 }
 
 /** The readable viewport band inside the scroller: below any floating head
- *  element (chat island/header) overlapping the scroller's top edge. */
-function readingBand(scroller: HTMLElement): Band {
+ *  element (chat island/header/head) and clear of the transcript's top fade
+ *  gradient so the capsule is never washed out by the top edge mask. */
+export function readingBand(scroller: HTMLElement): Band {
 	const rect = scroller.getBoundingClientRect();
 	let top = rect.top;
-	for (const el of document.querySelectorAll<HTMLElement>(".gui-island, .gui-header, .sh-header")) {
+	for (const el of document.querySelectorAll<HTMLElement>(".gui-island, .gui-header, .sh-header, .gui-chat-head")) {
 		const head = el.getBoundingClientRect();
 		if (
 			head.height > 0 &&
@@ -77,6 +80,12 @@ function readingBand(scroller: HTMLElement): Band {
 		) {
 			top = Math.max(top, head.bottom);
 		}
+	}
+	const wrap = scroller.closest<HTMLElement>(".gui-transcript-wrap");
+	const topFade = wrap?.querySelector<HTMLElement>(".gui-chat-fade--top");
+	if (topFade) {
+		const fadeHeight = Math.max(topFade.getBoundingClientRect().height, TOP_FADE_CLEARANCE);
+		top = Math.max(top, rect.top + fadeHeight);
 	}
 	return { top: top + PAD, bottom: rect.bottom, left: rect.left, right: rect.right };
 }
@@ -290,13 +299,23 @@ export function ReplyGuide({
 	};
 	const currentLabel = outline[current]?.text ?? t("transcript.replyGuideContents");
 
-	// Inline fixed positioning (no portal): the pill must not fight
-	// transcript clipping, and inline keeps React events on the normal
-	// path for every host shell.
-	return (
+	// Portal outside `.gui-transcript` so its top-scroll `mask-image` stacking
+	// context never washes out the pill and it renders cleanly above
+	// `.gui-chat-fade--top`. Inside a full ChatView (`.gui-transcript-wrap`),
+	// portal to `document.body` to escape `container-type: size` containment;
+	// in standalone probe harnesses without a wrap, portal to the scroller's
+	// parent so scoped harness queries still locate the pill.
+	const portalTarget =
+		typeof document !== "undefined"
+			? scroller.closest(".gui-transcript-wrap")
+				? document.body
+				: (scroller.parentElement ?? document.body)
+			: null;
+
+	const pill = (
 		<div
 			ref={pillRef}
-			className="gui-reply-guide"
+			className="gui-reply-guide gui-liquid-glass gui-pane-regular"
 			data-reply-guide=""
 			style={{ top: place.top, left: place.left, maxWidth: place.maxWidth }}
 		>
@@ -338,7 +357,12 @@ export function ReplyGuide({
 				</>
 			)}
 			{open && outline.length > 0 ? (
-				<div ref={menuRef} className="gui-reply-guide-menu" role="menu" aria-label={t("transcript.replyGuideMenu")}>
+				<div
+					ref={menuRef}
+					className="gui-reply-guide-menu gui-liquid-glass gui-pane-thick"
+					role="menu"
+					aria-label={t("transcript.replyGuideMenu")}
+				>
 					{outline.map((entry, index) => (
 						<button
 							key={`${index}-${entry.text}`}
@@ -355,4 +379,6 @@ export function ReplyGuide({
 			) : null}
 		</div>
 	);
+
+	return portalTarget ? createPortal(pill, portalTarget) : pill;
 }

@@ -172,6 +172,24 @@
 
 .gui-browser-size-menu {
 	padding: 10px;
+	z-index: var(--z-menu);
+}
+
+.gui-browser-menu,
+.gui-browser-suggestions,
+.gui-browser-extensions-popup {
+	z-index: var(--z-menu);
+}
+
+.gui-browser-confirm-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: var(--z-modal);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 24px;
+	background: var(--backdrop);
 }
 
 .gui-browser-size-controls {

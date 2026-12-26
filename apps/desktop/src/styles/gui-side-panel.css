@@ -1,24 +1,4 @@
-/*
- * Second-tier sidebar panel spec (2026-11-08).
- *
- * Rail (52px) → sidebar panel → content. Every destination's panel shares ONE
- * surface language: a 36px draggable top band, one primary action, one
- * compact search/filter row, flat named sections, and full-width hover rows.
- * No nested card faces, no table borders, no per-row hairlines — those made
- * the earlier task panel read as a card stacked inside another card.
- *
- * `data-panel` on `.gui-side-keeper` is the single authority for which
- * mounted pane is visible: the active destination's own `panelId`, or absent.
- * All panes stay mounted: expanded session groups, search text, filters and
- * selection survive destination changes and hover-peek. A pane that is not
- * `home` carries its own slot class (`.gui-scheduled-slot` /
- * `.gui-capability-slot` / `.gui-contributed-slot`) so the home selector can
- * exclude it.
- *
- * `gui-contributed-slot` is the open-ended case: a plugin destination names
- * its own pane (`bot`). Only the ACTIVE contribution is mounted, so one class
- * covers every plugin id and no rule has to enumerate them.
- */
+/* Second-tier sidebar panel: rail -> mounted panes (`data-panel` authority), shared flat surface. */
 
 :root {
 	/* `--gui-side-w` (app.tsx overrides it inline from the persisted width) and
@@ -512,34 +492,17 @@ html.gui-vt-clip-to-anchor .gui-side-keeper > .gui-pane-side {
 	transition: none !important;
 }
 
-/* During a panel-level clip morph (fold / expand), only the panel itself owns
- * a view-transition-name. Persistent child names (such as `bot-face-*` kept
- * live for pin/unpin morphs) would otherwise be captured into separate
- * top-layer `::view-transition-group(*)` layers that animate independently from
- * the collapsed 2x2 zero-width box to the expanded card while the panel clips,
- * floating outside the panel card. Scoped to all `.gui-pane-side` descendants
- * so every second-tier panel (home, scheduled, capability, and plugins) shares
- * the same contract. */
+/* During clip morph, only the panel owns view-transition-name. */
 html.gui-vt-clip-from-anchor .gui-side-keeper > .gui-pane-side *,
 html.gui-vt-clip-to-anchor .gui-side-keeper > .gui-pane-side * {
 	view-transition-name: none !important;
 }
 
-/* Bot faces carry their `bot-face-*` names for their whole life (the pin
- * morph pairs them — see panel.tsx), which makes every OTHER transition
- * capture them too: the command palette's one-take washed the page out
- * under its backdrop while every bot face in the lane stayed crisp in the
- * top layer, floating over the wash. Suppress the names in any transition
- * window that is not the pin gesture's own (`gui-vt-bot-pin`); inline names
- * lose to `!important`, and inside the pin morph nothing here matches. */
+/* Suppress persistent bot-face transition names outside pin morphs. */
 html.gui-view-transition:not(.gui-vt-bot-pin) [data-bot-face] {
 	view-transition-name: none !important;
 }
 
-/* During pin/unpin shared-element flight, strip corner badges (crown + model
- * brand disc) from the captured avatar snapshots so only the clean face flies
- * between the pinned tile and list row, and tag the face into a top-layer
- * flight class so it paints strictly above the tile/list zones. */
 html.gui-vt-bot-pin [data-bot-face] {
 	view-transition-class: bot-face-flight;
 }
@@ -548,25 +511,7 @@ html.gui-vt-bot-pin [data-bot-face] .gui-agent-avatar-badge {
 	opacity: 0 !important;
 }
 
-/* ── The fold's shared element ───────────────────────────────────────────
- * The browser sizes `::view-transition-group` from the NEW state by default.
- * A fold's new state is a zero-width pane, so the group collapsed to a 2×2 box
- * in the window's top-left corner and the old snapshot was squeezed into it:
- * the panel shrank toward nothing at the wrong place instead of into the
- * button. Pinning the group to the rect the morph was measured against (set by
- * `morphSurfaceClip`) keeps the snapshot at its real size, so the clip inset is
- * the only thing that animates.
- *
- * `transform: none !important` is load-bearing, not defensive. The browser ALSO
- * runs its own group animation that translates the group from the old box to
- * the new one. `animation: none` loses to it (a UA animation outranks a normal
- * declaration, and the pinned `top`/`left` do not constrain the animated
- * `transform`), so the group sat at the pinned rect and was then translated by
- * the collapsed pane's own origin — measured mid-fold as
- * `matrix(1,0,0,1,98,20)`, i.e. the panel jumping ~98px right and ~20px down.
- * An `!important` declaration is the one thing the cascade puts ABOVE
- * animations, so it freezes the group at the pinned box and leaves `clip-path`
- * as the only moving part. */
+/* Pin fold transition group to measured surface rect (`!important` overrides UA group animation). */
 ::view-transition-group(gui-sidebar-surface) {
 	animation: none !important;
 	transform: none !important;
@@ -576,12 +521,6 @@ html.gui-vt-bot-pin [data-bot-face] .gui-agent-avatar-badge {
 	height: var(--gui-vt-surface-h, auto);
 }
 
-/* Keep the image-pair and snapshots from stretching/re-centering inside the
- * pinned group: in `to-anchor` the browser's NEW snapshot is 2×2 while the
- * group is pinned to the pre-fold box, and in `from-anchor` the OLD snapshot
- * is 2×2. `mix-blend-mode: normal` + explicit 100% size on the active snapshot
- * ensures the panel content stays 1:1 with the panel rect while only
- * `clip-path` animates. */
 ::view-transition-image-pair(gui-sidebar-surface) {
 	isolation: isolate;
 }
@@ -893,79 +832,30 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-sidebar-surface) {
 	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 55%, transparent);
 }
 
-/* ── Icon actions ───────────────────────────────────────────────────────
- * A verb that fits in one glyph carries one. A text button per verb above a
- * list makes the pane read as a toolbar, which is what the reference clients
- * avoid: the primary action keeps its label, everything else is an icon with
- * an accessible name. */
-/* ── Pinned bots: tiles above the list ──────────────────────────────────
- * 95×92 with a 60px face, the reference's pinned-bot tile. A star on a row
- * says "pinned"; a tile shows the same bot big enough to aim at without
- * reading, which is what a pin is for. */
-/* A COLUMN GRID, not a wrapped flex row: a flex row centres each line on its
- * own, so a second line of two tiles sits off-centre from the three above it
- * and the grid reads as ragged. `auto-fill` with an 80px floor resolves to
- * three columns in a 280px pane and four in a wide one, and every tile snaps to
- * the same column, so rows line up left to right. */
+/* Pinned bots column grid (`--tile-cols` capped at 3). */
 .gui-bot-tiles {
 	display: grid;
-	/* The column count is the tile count, capped at three (set from the panel as
-	 * `--tile-cols`). A fixed three-column grid left a lone tile in column one —
-	 * the row read as left-aligned when it should sit in the middle — while
-	 * `auto-fill` could not keep a wrapped row on the first row's columns.
-	 * With the count following the tiles, a short row shrinks to its own width
-	 * and centres, and a fourth tile still starts under the first column. */
 	grid-template-columns: repeat(var(--tile-cols, 3), minmax(0, 1fr));
 	width: min(100%, calc(var(--tile-cols, 3) * (var(--gui-bot-tile-w) + 1px) + (var(--tile-cols, 3) - 1) * 4px));
 	margin-inline: auto;
 	gap: 12px 4px;
 	padding: 10px var(--gui-side-panel-inset) 16px;
 	justify-items: center;
-	/* The reference caps the tile grid at 40vh and lets it scroll: many pins
-	 * must not push the list — the reason the lane is open — off the pane. */
 	max-height: 40vh;
 	overflow-y: auto;
-	/* The other axis is declared too: `auto` there would let a long
-	 * child widen the container instead of clipping. */
 	overflow-x: clip;
-	/* Nested scrollers: this grid and the pane list both scroll. No stable
-	 * gutter here: a reserved gutter shrinks the content box from the right
-	 * only, so every centred short row sat half a gutter left of the panel's
-	 * centre line (measured: the lone ghost tile 5px left of centre with both
-	 * gutters reserved). Without it the bar overlays the 10px end padding
-	 * when the grid actually scrolls — inside the padding, off the tiles. */
 	position: relative;
 	z-index: 0;
 	isolation: isolate;
 	overscroll-behavior: contain;
 }
 
-
-
-/* The HeightMorph wrapper around the grid (panel.tsx): its height is the
- * spring's property while a morph runs, the grid inside keeps its own rules.
- * Plain block otherwise, so at rest it is exactly the grid's height.
- *
- * The negative end margin is the pane scroller's stable gutter, bought back:
- * `.gui-side-panel-scroll` reserves a right gutter, which shifts this whole
- * content box — and with it any centred tile row — half a gutter left of the
- * panel's centre. Extending the wrapper back over that gutter by the shared
- * scrollbar-width token re-centres the grid on the panel; the extension is
- * transparent, and the grid inside is centred with auto margins either way. */
 .gui-bot-tiles-morph {
 	display: block;
 	min-width: 0;
 	margin-inline-end: calc(var(--mp-scrollbar-width, 5px) * -1);
 }
 
-/* Pin/unpin/main morph: the three zones the face travels between carry a
- * transition name ONLY while this gesture's own class is on <html> (passed as
- * the transition's extraClass, released with it), so their boxes interpolate
- * old → new — the tile row grows/shrinks and the list slides to its new place
- * instead of teleporting in the new root snapshot. Scoped to the gesture for
- * the same reason the composer-surface name is: an unrelated transition
- * elsewhere must not capture the zones. The panel fold's clip morph still wins
- * over these names via its `!important` descendant suppression above. */
 html.gui-vt-bot-pin .gui-bot-tiles {
 	view-transition-name: bot-tiles-zone;
 }
@@ -988,31 +878,17 @@ html.gui-vt-bot-pin .gui-bot-list {
 	z-index: 20;
 }
 
-/* No tiles and no drag: the row is a drop target with nothing to show. It stays
- * in the DOM — it is the only way to pin by dragging — but takes no space. The
- * armed rules live with the rest of the zone's states below. */
-
 .gui-bot-tile {
 	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: 4px;
-	width: var(--gui-bot-tile-w);
-	/* Solid card face (#W341, #W299 recipe): the tile reads as a card again
-	 * instead of a face floating on the panel — hero tiles and list rows
-	 * share one material level. */
-	background: var(--color-surface-raised);
+	width: 100%;
+	max-width: var(--gui-bot-tile-w);
 	box-shadow:
 		inset 0 0 0 1px var(--border),
 		0 1px 3px oklch(0 0 0 / 8%);
-	/* Height follows the content, not a fixed box.
-	 *
-	 * The tile is a 64px face, a 4px gap, a 16px name line and 14px of padding —
-	 * 98px — under a `height: 92px`. The name was simply clipped: measured at a
-	 * phone width, "Hagen·统筹" and "阮青·画师" each showed only their top half,
-	 * with the next row's dashed slot peeking through. A minimum keeps the
-	 * reference's rhythm without ever cutting text. */
 	min-height: 92px;
 	padding: 8px 6px 6px;
 	border: 0;
@@ -1033,20 +909,6 @@ html.gui-vt-bot-pin .gui-bot-list {
 		0 1px 3px oklch(0 0 0 / 8%);
 }
 
-/* A tile fills its column so the three per row are equal, up to the token
- * cap (--gui-bot-tile-w): a wider pane must not stretch one face out of
- * proportion. Declared after the base rule because `width` otherwise
- * resolves by source order. */
-.gui-bot-tile {
-	width: 100%;
-	max-width: var(--gui-bot-tile-w);
-}
-
-/* The face and every mark that belongs to it share one positioning context.
- * A mark anchored to the whole TILE lands on the name line instead, because the
- * tile is the face plus its name — that is what put the main bot's star over
- * "Whale" whenever the face drew smaller than the 95px tile. Anchored here, the
- * corner is a corner OF the picture at any column width. */
 .gui-bot-tile-mark {
 	position: relative;
 	display: flex;
@@ -1182,15 +1044,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 	box-shadow: 0 0 0 2px var(--color-surface, var(--color-bg));
 }
 
-/* Settled-hover preview card: painted by the floating-menu portal anchored
- * to the tile (fixed-positioned, flip/clamped by the shared helper), NOT
- * inside the tile button — the tiles grid is its own scroll box
- * (`overflow-y: auto`, max-height 40vh), so an in-tile absolute card was
- * clipped at the grid's bottom edge to a sliver instead of floating over
- * the list. The portal shell below carries no surface of its own; this card
- * is the surface, and it never takes pointer events (the tile's own
- * click/drag stays live underneath, and the wheel still reaches the grid
- * scroller behind the card). */
+/* Settled-hover preview card rendered through floating-menu portal. */
 .gui-bot-tile-preview-shell.gui-menu-popup {
 	overflow: visible;
 }
@@ -1240,20 +1094,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 	line-height: 1;
 }
 
-/* The main bot's mark is the reference's chief badge: a star at the picture's
- * bottom-right, its own ink stroked in the pane's colour (`paint-order: stroke`
- * keeps the stroke behind the fill) so it separates from whatever it covers
- * instead of needing a filled disc. It rides `.gui-bot-tile-mark`, NOT the tile,
- * so it can never drift onto the name.
- *
- * The offset is measured, not guessed: the orb is a dot matrix painted on a
- * square canvas, and the art fills only ~52x48.5 of that 64px box (measured
- * insets 6 left, 9 top, 6 right, 6.5 bottom) because the rig keeps room for its
- * own motion. Anchored to the box corner the star floats in that blank margin
- * and reads as detached from the picture. These values put the star's CENTRE on
- * the sphere's 45-degree edge — for the 59px box the ink radius is 26/24.25, so
- * 29.5 + 18.4 = 47.9 from the left means 11.1 from the right, minus the 7px
- * half-star. Recompute if the rig padding changes. */
+/* Main bot star badge anchored to `.gui-bot-tile-mark`. */
 .gui-bot-tile-badge--main {
 	top: auto;
 	right: 4px;
@@ -2198,39 +2039,16 @@ html.gui-vt-bot-pin .gui-bot-list {
 	line-height: 1.5;
 }
 
-/* ── Getting-started capsule + floating panel (Cordis plugin content) ────
- * The slim vertical capsule docked at the rail's bottom edge is the entry
- * (ring + count, the reference client's top-bar pill turned vertical);
- * clicking it floats this panel above the capsule through the shared
- * MenuPopup — it never replaces the second-tier column the way a rail
- * destination page did, and it never sits in the old bottom-docked card
- * whose own menu the sidebar clipped. The head stays pinned while the
- * section body scrolls inside the viewport-clamped popover. All state is
- * renderer-local; no daemon round-trip. */
+/* Getting-started capsule and floating popover. */
 .gui-getting-started-panel {
 	display: flex;
 	flex-direction: column;
 	width: min(384px, calc(100vw - 24px));
 	max-height: min(78vh, 720px);
 	overflow: hidden;
-	/* The panel root IS the glass face (gui-liquid-glass in the tsx): the
-	 * host owns radius/layout, the material owns fill/frost/edge. */
 	border-radius: var(--radius-xl);
 }
 
-/* Panel-type popover: the MenuPopup shell steps aside via the shared
- * `material={false}` opt-out in GettingStartedCapsule (the shell base rule
- * is layout-only now), so the panel's own liquid-glass warp is the only
- * material in the stack — two faces would double-paint. */
-
-/* The rail capsule: in the narrow rail a 40px vertical pill (ring, count,
- * streak) centred on the rail axis; in the wide rail a full-width horizontal
- * pill like the account row below it. Open state tints it accent, the way
- * the reference pill lights while its sheet is up. */
-/* The capsule wears the same liquid-glass material at the thin step (the
- * tsx adds gui-liquid-glass gui-pane-thin gui-pane-hover): the material owns
- * fill, edge and lift — this rule is layout only, plus the text colour the
- * material does not carry. Open state tints via gui-pane-accent. */
 .gui-getting-started-capsule {
 	position: relative;
 	display: flex;
@@ -7268,4 +7086,335 @@ button.gui-group-detail-member:hover {
 	.gui-engine-switch-actions .gui-btn {
 		width: 100%;
 	}
+}
+
+/* ── Right Panel Empty Home & Portal Anti-Clip Tooltip ───────────────── */
+.gui-rp-enhanced .gui-panel-empty {
+	padding: 0;
+	align-items: stretch;
+	justify-content: flex-start;
+	overflow: hidden;
+}
+
+.gui-rp-enhanced .gui-panel-empty > :not(.gui-rp-home) {
+	display: none;
+}
+
+.gui-rp-home {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	gap: 8px;
+	padding: 10px 10px 12px;
+	overflow: hidden;
+}
+
+.gui-rp-home-top {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+}
+
+.gui-rp-search-form {
+	display: flex;
+	align-items: center;
+	flex: 1;
+	min-width: 0;
+	height: 30px;
+	padding: 0 8px;
+	gap: 6px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-surface-sunken) 70%, transparent);
+}
+
+.gui-rp-search-form:focus-within {
+	border-color: var(--color-accent-bd);
+}
+
+.gui-rp-search-icon {
+	flex: none;
+	color: var(--color-text-muted);
+}
+
+.gui-rp-search-input {
+	flex: 1;
+	min-width: 0;
+	border: 0;
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	outline: none;
+}
+
+.gui-rp-search-clear,
+.gui-rp-customize-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-rp-customize-btn {
+	width: 28px;
+	height: 28px;
+}
+
+.gui-rp-search-clear:hover,
+.gui-rp-customize-btn:hover,
+.gui-rp-customize-btn:focus-visible {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text);
+}
+
+.gui-rp-url-banner {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 7px 9px;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 40%, var(--border));
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-rp-url-hint {
+	flex: none;
+	color: var(--color-accent);
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.gui-rp-home-scroll {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	gap: 12px;
+	overflow-y: auto;
+	overflow-x: hidden;
+	padding-right: 2px;
+}
+
+.gui-rp-section {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.gui-rp-section-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 6px;
+}
+
+.gui-rp-section-title {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+
+.gui-rp-section-count {
+	font-size: 10.5px;
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-rp-section-link {
+	margin-left: auto;
+	border: 0;
+	padding: 0;
+	background: transparent;
+	color: var(--color-accent);
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.gui-rp-section-empty,
+.gui-rp-empty-note {
+	padding: 4px 8px;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-faint);
+}
+
+.gui-rp-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.gui-rp-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	min-height: 30px;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--ui-font-size-sm);
+	text-align: left;
+	cursor: pointer;
+	transition: background-color 120ms ease;
+}
+
+.gui-rp-row:hover:not(:disabled),
+.gui-rp-row:focus-visible:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	outline: none;
+}
+
+.gui-rp-row:disabled {
+	opacity: 0.48;
+	cursor: not-allowed;
+}
+
+.gui-rp-row-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	color: var(--color-text-muted);
+}
+
+.gui-rp-row-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-rp-row-meta {
+	flex: none;
+	font-size: 11px;
+	color: var(--color-text-muted);
+}
+
+.gui-rp-row-badge {
+	flex: none;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	color: var(--color-text-muted);
+	font-size: 10.5px;
+}
+
+.gui-rp-status-dot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--color-text-faint);
+}
+
+.gui-rp-status-dot--running {
+	background: var(--ok);
+}
+
+.gui-rp-customize-menu {
+	min-width: 168px;
+	padding: 6px;
+	z-index: var(--z-menu);
+}
+
+.gui-rp-customize-title {
+	padding: 3px 8px 5px;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+
+.gui-rp-customize-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-rp-customize-item:hover,
+.gui-rp-customize-item:focus-visible {
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	outline: none;
+}
+
+.gui-rp-customize-check {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	color: var(--color-accent);
+}
+
+.gui-rp-portal-tip {
+	max-width: min(340px, calc(100vw - 16px));
+	padding: 7px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--bg-overlay) 92%, transparent);
+	color: var(--color-text);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+	pointer-events: none;
+	box-shadow: var(--shadow-overlay);
+	word-break: break-word;
+}
+
+.gui-rp-portal-tip-main {
+	font-weight: 550;
+}
+
+.gui-rp-portal-tip-detail {
+	margin-top: 2px;
+	color: var(--color-text-muted);
+	font-family: var(--font-mono);
+	font-size: 11px;
+}
+
+.gui-art-carousel {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-art-carousel-bar {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+}
+
+.gui-art-carousel-counter {
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
 }

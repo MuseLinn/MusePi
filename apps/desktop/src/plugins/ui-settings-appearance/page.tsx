@@ -192,6 +192,50 @@ const THEME_MODE_SEGMENTS: SegmentedOption<"separate" | "unified">[] = [
 	{ value: "unified", label: t("settings.themeModeUnified") },
 ];
 
+/** Unified 5-stop interface font scale (matches HarmonyOS `font-scale.ets`:
+ *  极小 12 / 小 14 / 标准 15 / 大 17 / 特大 19). All desktop UI regions derive
+ *  proportionally from `--gui-font-scale` via tokens.css. */
+export const DESKTOP_FONT_SCALE_STOPS = [12, 14, 15, 17, 19] as const;
+export type DesktopFontScaleStop = (typeof DESKTOP_FONT_SCALE_STOPS)[number];
+
+/** Snap any stored/legacy pixel size (e.g. 13, 16, 18) onto the nearest 5-stop value. */
+export function normalizeDesktopFontScale(value: number): DesktopFontScaleStop {
+	if (!Number.isFinite(value)) return 15;
+	if (value <= 12) return 12;
+	if (value <= 14) return 14;
+	if (value <= 15) return 15;
+	if (value <= 17) return 17;
+	return 19;
+}
+
+/** Build the 5-stop segmented labels in the active locale without editing shared locale barrels. */
+export function desktopFontScaleSegments(activeLocale: string): SegmentedOption<string>[] {
+	const zh = activeLocale.toLowerCase().startsWith("zh");
+	return [
+		{ value: "12", label: zh ? "极小" : "XS" },
+		{ value: "14", label: t("settings.fontSizeSmall") },
+		{ value: "15", label: t("settings.fontSizeDefault") },
+		{ value: "17", label: t("settings.fontSizeLarge") },
+		{ value: "19", label: zh ? "特大" : "XL" },
+	];
+}
+
+/** Apply a unified desktop font stop to `--gui-font-scale` and keep derived
+ *  transcript/code scales synchronized unless explicitly overridden by the user. */
+export function applyDesktopFontScale(stop: DesktopFontScaleStop, root: HTMLElement = document.documentElement): void {
+	root.style.setProperty("--gui-font-scale", `${stop}px`);
+	try {
+		if (!localStorage.getItem("musepi-gui-chat-font-size")) {
+			root.style.removeProperty("--tr-font-size");
+		}
+		if (!localStorage.getItem(EDITOR_FONT_KEY)) {
+			root.style.removeProperty("--gui-code-size");
+		}
+	} catch {
+		// storage unavailable
+	}
+}
+
 /** Read at render time (not module init) so a language switch re-labels the
  *  control immediately — module-level t() freezes the import-time locale. */
 function composerInputStyleSegments(): SegmentedOption<ComposerInputStyle>[] {
@@ -491,8 +535,8 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 		() => (localStorage.getItem("musepi-gui-motion") as "full" | "reduced" | "off") ?? "full",
 	);
 	const [inlineImages, setInlineImages] = useState<boolean>(() => localStorage.getItem("musepi-gui-images") !== "0");
-	const [fontScale, setFontScale] = useState<number>(() =>
-		Number(localStorage.getItem("musepi-gui-font-scale") ?? 15),
+	const [fontScale, setFontScale] = useState<DesktopFontScaleStop>(() =>
+		normalizeDesktopFontScale(Number(localStorage.getItem("musepi-gui-font-scale") ?? 15)),
 	);
 	const [termFont, setTermFont] = useState<number>(() =>
 		Number(localStorage.getItem("musepi-gui-terminal-font") ?? 13),
@@ -1113,21 +1157,30 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 				<div className="gui-settings-section-title">{t("settings.interfaceSettings")}</div>
 				<div className="gui-settings-section-desc">{t("settings.interfaceSettingsDescription")}</div>
 				<div className="gui-settings-group-card">
-					<div className="gui-settings-field">
-						<div className="gui-settings-field-label">{t("settings.interfaceFontSize")}</div>
-						<NumberStepper
-							label={t("settings.interfaceFontSize")}
-							value={fontScale}
-							min={12}
-							max={18}
-							unit="px"
-							defaultValue={15}
-							onChange={v => {
-								setFontScale(v);
-								setPref("musepi-gui-font-scale", v);
-								document.documentElement.style.setProperty("--gui-font-scale", `${v}px`);
-							}}
-						/>
+					<div className="gui-settings-field" data-settings-key="interfaceFontSize">
+						<div className="gui-settings-field-label">
+							{t("settings.interfaceFontSize")}
+							<span
+								className="gui-settings-row-desc"
+								style={{ marginLeft: 8, fontVariantNumeric: "tabular-nums" }}
+							>
+								{fontScale}px
+							</span>
+						</div>
+						<div className="gui-settings-field-control">
+							<Segmented
+								ariaLabel={t("settings.interfaceFontSize")}
+								className="gui-seg--wide"
+								value={String(fontScale)}
+								options={desktopFontScaleSegments(locale)}
+								onChange={v => {
+									const stop = normalizeDesktopFontScale(Number(v));
+									setFontScale(stop);
+									setPref("musepi-gui-font-scale", stop);
+									applyDesktopFontScale(stop);
+								}}
+							/>
+						</div>
 					</div>
 					<div className="gui-settings-field">
 						<div className="gui-settings-field-label">{t("general.interfaceFont")}</div>

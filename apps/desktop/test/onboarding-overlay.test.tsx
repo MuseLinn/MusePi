@@ -115,13 +115,28 @@ describe("OnboardingOverlay desktop walkthrough", () => {
 		expect(host.querySelector(".gui-obo-cap-card")?.textContent).toContain("Swarm multi-agent");
 	});
 
-	test("step 3 showcases cross-device continuity trio and keyboard craft shortcuts", async () => {
+	test("step 3 showcases Voice Orb, full-duplex voice modes, cross-device trio, and keyboard shortcuts", async () => {
 		renderOverlay(3);
 		await act(async () => {
 			await Promise.resolve();
 			await Promise.resolve();
 		});
 
+		// Pure CSS/SVG Voice Orb hero with interactive mode tabs (zero canvas).
+		const voiceHero = host.querySelector(".gui-obo-voice-hero");
+		expect(voiceHero === null).toBe(false);
+		expect(host.querySelector(".gui-obo-voice-hero .gui-obo-orb") === null).toBe(false);
+		expect(host.querySelector(".gui-obo-voice-hero canvas") === null).toBe(true);
+		const modeTabs = [...host.querySelectorAll<HTMLButtonElement>('.gui-obo-voice-modes [role="tab"]')];
+		expect(modeTabs.map(el => el.textContent)).toEqual(["Full-Duplex", "Voice Orb", "Live Dictation"]);
+		expect(voiceHero?.getAttribute("data-voice-mode")).toBe("full-duplex");
+		act(() => modeTabs[1]?.click());
+		expect(voiceHero?.getAttribute("data-voice-mode")).toBe("orb");
+		act(() => modeTabs[2]?.click());
+		expect(voiceHero?.getAttribute("data-voice-mode")).toBe("dictation");
+
+		// Right-pane full-duplex preview + cross-device continuity trio.
+		expect(host.querySelector(".gui-obo-voice-preview--duplex") === null).toBe(false);
 		const syncTrio = host.querySelector(".gui-obo-sync-trio");
 		expect(syncTrio === null).toBe(false);
 		expect(syncTrio?.textContent).toContain("Desktop");
@@ -133,7 +148,7 @@ describe("OnboardingOverlay desktop walkthrough", () => {
 		expect(host.querySelector(".gui-obo-craft-card")?.textContent).toContain("HarmonyOS");
 	});
 
-	test("step 4 renders setup summary chips, flagship 4-pillar overview, and finishes cleanly", () => {
+	test("step 4 renders modern 5-capability launchpad without outdated design-mode clutter and finishes cleanly", () => {
 		renderOverlay(4);
 
 		const chips = [...host.querySelectorAll(".gui-obo-summary-chip")].map(el => el.textContent);
@@ -143,12 +158,23 @@ describe("OnboardingOverlay desktop walkthrough", () => {
 		expect(chips.some(text => text?.includes("Smooth caret"))).toBe(true);
 		expect(chips.some(text => text?.includes("Stats"))).toBe(true);
 
+		// Modern launchpad is visible immediately without expanding an accordion.
+		const launchpad = host.querySelector(".gui-obo-launchpad");
+		expect(launchpad === null).toBe(false);
 		const pillars = [...host.querySelectorAll(".gui-obo-pillar-card")];
-		expect(pillars).toHaveLength(4);
-		expect(host.querySelector(".gui-obo-pillar-grid")?.textContent).toContain("Multi-engine workbench");
-		expect(host.querySelector(".gui-obo-pillar-grid")?.textContent).toContain("Split panes & Swarm Hub");
-		expect(host.querySelector(".gui-obo-pillar-grid")?.textContent).toContain("Cross-device continuity");
-		expect(host.querySelector(".gui-obo-pillar-grid")?.textContent).toContain("Keyboard craft");
+		expect(pillars).toHaveLength(5);
+		expect(launchpad?.textContent).toContain("Full-Duplex Voice Orb");
+		expect(launchpad?.textContent).toContain("Multi-engine workbench");
+		expect(launchpad?.textContent).toContain("Split panes & Swarm Hub");
+		expect(launchpad?.textContent).toContain("Cross-device continuity");
+		expect(launchpad?.textContent).toContain("Theme plugins & Liquid Glass");
+
+		// Outdated "Design mode (new)" branch is retired.
+		expect(host.textContent).not.toContain("Design mode (new)");
+
+		// Clean optional shortcuts remain available.
+		const branchLabels = [...host.querySelectorAll(".gui-obo-branch-head")].map(el => el.textContent);
+		expect(branchLabels).toEqual(["Import sessions", "Personalize", "Memory"]);
 
 		// Completing marks DONE_KEY immediately.
 		act(() => {
@@ -170,10 +196,12 @@ describe("OnboardingOverlay desktop walkthrough", () => {
 		}
 
 		// Verify zh-CN text on final step and step 0.
+		expect(host.textContent).toContain("全双工语音光球");
 		expect(host.textContent).toContain("多引擎智能体工作台");
 		expect(host.textContent).toContain("自由分屏与 Swarm 编排");
 		expect(host.textContent).toContain("跨端随行与本地 Linux");
-		expect(host.textContent).toContain("键盘流快捷掌控");
+		expect(host.textContent).toContain("主题插件与液态玻璃");
+		expect(host.textContent).not.toContain("设计模式（新）");
 
 		clickDot(0);
 		expect(host.querySelector(".gui-obo-engine-pill")?.textContent).toBe("MusePi 原生引擎");

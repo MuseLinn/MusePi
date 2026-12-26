@@ -456,10 +456,17 @@
 	 * rule the design-system contract states ("text_scale … applies to text
 	 * only"). 1 on every non-native surface. */
 	--ui-font-size: calc(var(--gui-font-scale, 15px) * var(--mp-text-scale, 1));
-	--ui-font-size-sm: calc(var(--ui-font-size) - 1px);
+	--ui-font-size-2xs: max(9px, calc(var(--ui-font-size) - 4px));
 	--ui-font-size-xs: calc(var(--ui-font-size) - 2px);
+	--ui-font-size-sm: calc(var(--ui-font-size) - 1px);
 	--ui-font-size-lg: calc(var(--ui-font-size) + 1px);
 	--ui-font-size-xl: calc(var(--ui-font-size) + 2px);
+	/* Cross-region typography harmony: transcript prose, markdown headings/tables
+	 * and code blocks inherit proportionally from --gui-font-scale by default;
+	 * explicit per-region overrides write inline vars on :root and still win. */
+	--tr-font-size: var(--ui-font-size-sm);
+	--tr-code-size: calc(var(--tr-font-size) - 0.5px);
+	--gui-code-size: var(--ui-font-size-xs);
 
 	/* ── Note-card type ladder ────────────────────────────────────────────
 	 * One note is rendered by three surfaces with three materials: the live
@@ -1385,7 +1392,7 @@
 
 .gui-seg--compact .gui-seg-item {
 	padding: 3px 7px;
-	font-size: 12px;
+	font-size: var(--ui-font-size-xs);
 }
 
 /* Wide variant: settings rows that dropped a many-segment control to its
@@ -1495,7 +1502,7 @@
 	border-radius: var(--radius-full);
 	background: transparent;
 	color: var(--color-text-muted);
-	font-size: 12.5px;
+	font-size: var(--ui-font-size-xs);
 	font-family: inherit;
 	line-height: 1.4;
 	cursor: pointer;
@@ -1537,7 +1544,7 @@
 	border-radius: var(--radius-full);
 	background: color-mix(in oklab, var(--color-text) 8%, transparent);
 	color: var(--color-text-muted);
-	font-size: 10.5px;
+	font-size: var(--ui-font-size-2xs);
 	font-weight: 600;
 	line-height: 1;
 	font-variant-numeric: tabular-nums;

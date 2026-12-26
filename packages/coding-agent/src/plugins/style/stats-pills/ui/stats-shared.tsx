@@ -113,9 +113,92 @@ const STATS_MODE_KEY = "musepi-gui-stats-mode";
 const STATS_MODE_EVENT = "musepi-stats-mode-changed";
 const POLL_INTERVAL_MS = 3000;
 
-/** 空读数占位（第一枚胶囊负责，保持输入区高度不跳动）。 */
+interface SharedReadingState {
+	usage: UsageView | null;
+	windowStats: WindowStatsView | null;
+}
+
+interface SharedSessionEntry {
+	state: SharedReadingState;
+	listeners: Set<() => void>;
+	timer: ReturnType<typeof setInterval> | null;
+	inFlight: boolean;
+}
+
+const EMPTY_READINGS: SharedReadingState = { usage: null, windowStats: null };
+const SHARED_READINGS = new WeakMap<object, Map<string, SharedSessionEntry>>();
+
+function subscribeSharedReadings(
+	rpc: NonNullable<SlotProps["rpc"]>,
+	sessionId: string,
+	onChange: () => void,
+): { getSnapshot: () => SharedReadingState; unsubscribe: () => void } {
+	let bySession = SHARED_READINGS.get(rpc);
+	if (!bySession) {
+		bySession = new Map();
+		SHARED_READINGS.set(rpc, bySession);
+	}
+	let entry = bySession.get(sessionId);
+	if (!entry) {
+		entry = {
+			state: EMPTY_READINGS,
+			listeners: new Set(),
+			timer: null,
+			inFlight: false,
+		};
+		bySession.set(sessionId, entry);
+	}
+	const activeEntry = entry;
+	const activeMap = bySession;
+	activeEntry.listeners.add(onChange);
+
+	const poll = (): void => {
+		if (activeEntry.inFlight || activeEntry.listeners.size === 0) return;
+		activeEntry.inFlight = true;
+		void rpc
+			.request<ContextUsageResponse | null>("session.contextUsage", { sessionId })
+			.then(row => {
+				if (activeEntry.listeners.size === 0 || row === null) return;
+				const nextUsage = row.usage ?? null;
+				const nextWindow = row.windowStats ?? null;
+				activeEntry.state = { usage: nextUsage, windowStats: nextWindow };
+				for (const listener of activeEntry.listeners) listener();
+			})
+			.catch(() => {
+				// A transient read failure must not erase the last good readings.
+			})
+			.finally(() => {
+				activeEntry.inFlight = false;
+			});
+	};
+
+	if (activeEntry.timer === null) {
+		poll();
+		activeEntry.timer = setInterval(poll, POLL_INTERVAL_MS);
+	}
+
+	return {
+		getSnapshot: () => activeEntry.state,
+		unsubscribe: () => {
+			activeEntry.listeners.delete(onChange);
+			if (activeEntry.listeners.size === 0) {
+				if (activeEntry.timer !== null) {
+					clearInterval(activeEntry.timer);
+					activeEntry.timer = null;
+				}
+				activeMap.delete(sessionId);
+			}
+		},
+	};
+}
+
+/** 空读数占位（第一枚胶囊负责，精致微胶囊占位保持 24px 恒定高度，消除原始 `—` 字符与跳动）。 */
 export function StatsEmpty(): ReactNode {
-	return React.createElement("span", { className: "mpstats-empty", "aria-hidden": true }, "—");
+	return React.createElement(
+		"span",
+		{ className: "mpstats-empty", "data-composer-stat": "idle", "aria-hidden": true },
+		React.createElement("span", { className: "mpstats-empty-dot" }),
+	);
 }
 
 /** 简洁/详细偏好：两枚胶囊各自订阅同一个 localStorage 键。 */
@@ -123,8 +206,8 @@ export function useStatsMode(): StatsMode {
 	return React.useSyncExternalStore(subscribeStatsMode, readStatsMode, () => "detailed" as StatsMode);
 }
 
-/** `session.contextUsage` 读数。每枚胶囊各自轮询：两枚是独立的 dock 席位，
- *  不能假设另一枚会替自己取数（对齐参考实现「一条条目一枚胶囊」的粒度）。 */
+/** `session.contextUsage` 读数。同一 `(rpc, sessionId)` 下的两枚胶囊共享一次
+ *  轮询并在同一帧同步更新，彻底消除 activity/usage 异步竞态造成的闪烁与塌陷。 */
 export function useStatsReadings(
 	rpc: SlotProps["rpc"],
 	sessionId: string | null | undefined,
@@ -143,26 +226,18 @@ export function useStatsReadings(
 		);
 		if (!rpc || !sessionId) return;
 		let alive = true;
-		const poll = (): void => {
-			void rpc
-				.request<ContextUsageResponse | null>("session.contextUsage", { sessionId })
-				.then(row => {
-					if (!alive || row === null) return;
-					setReadings({
-						sessionId,
-						usage: row.usage ?? null,
-						windowStats: row.windowStats ?? null,
-					});
-				})
-				.catch(() => {
-					// A transient read failure must not erase the last good readings.
-				});
-		};
-		poll();
-		const timer = setInterval(poll, POLL_INTERVAL_MS);
+		const sub = subscribeSharedReadings(rpc, sessionId, () => {
+			if (!alive) return;
+			const next = sub.getSnapshot();
+			setReadings({ sessionId, usage: next.usage, windowStats: next.windowStats });
+		});
+		const initial = sub.getSnapshot();
+		if (initial !== EMPTY_READINGS) {
+			setReadings({ sessionId, usage: initial.usage, windowStats: initial.windowStats });
+		}
 		return () => {
 			alive = false;
-			clearInterval(timer);
+			sub.unsubscribe();
 		};
 	}, [rpc, currentSessionId, sessionId]);
 	return currentSessionId === readings.sessionId

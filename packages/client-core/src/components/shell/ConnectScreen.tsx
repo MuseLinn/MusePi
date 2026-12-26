@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t, tLoose } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
 import { useBackLayer } from "../../lib/back-stack";
+import { readRequireAuthPref, requireSystemAuthIfEnabled } from "../../lib/biometric-auth";
 import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
 import { formatWhen } from "../../lib/format";
 import { hapticSemantic } from "../../lib/haptics";
@@ -341,6 +342,15 @@ function SavedComputers({
 	);
 }
 
+function isLoopbackConnectTarget(target: string): boolean {
+	try {
+		const host = new URL(target).hostname.toLowerCase();
+		return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+	} catch {
+		return false;
+	}
+}
+
 /** Remote-workspace entry point. Saved computers are the fastest route;
  *  QR is the primary new-connection action, while pair codes and links are
  *  progressively disclosed alternatives. */
@@ -384,6 +394,7 @@ export function ConnectScreen({
 	const [localRuntime, setLocalRuntime] = useState<LocalRuntimeProbeResult | null>(null);
 	const [localGuideOpen, setLocalGuideOpen] = useState(false);
 	const localProbeAbortRef = useRef<AbortController | null>(null);
+	const authInFlightRef = useRef(false);
 	const mountedRef = useRef(true);
 
 	useEffect(() => {
@@ -519,15 +530,47 @@ export function ConnectScreen({
 		};
 	}, [openMethod]);
 
-	const connect = (target: string, who: string): void => {
-		// Recording (host list + URL hash) happens in App.connect's onWelcome
-		// hook, so a failed connect never pollutes the saved hosts.
-		onConnect(target, who);
-		hapticSemantic("confirm");
-		// The native sheet stays open until the page accepts the submission
-		// (HarmonyOS): a rejected code or unreachable host has to stay editable.
-		if (isHarmonyShell()) window.harmonyNative?.closeConnectSheet?.();
-	};
+	const completeConnect = useCallback(
+		(target: string, who: string): void => {
+			// Recording (host list + URL hash) happens in App.connect's onWelcome
+			// hook, so a failed connect never pollutes the saved hosts.
+			onConnect(target, who);
+			hapticSemantic("confirm");
+			// The native sheet stays open until the page accepts the submission
+			// (HarmonyOS): a rejected code or unreachable host has to stay editable.
+			if (isHarmonyShell()) window.harmonyNative?.closeConnectSheet?.();
+		},
+		[onConnect],
+	);
+
+	const connect = useCallback(
+		(target: string, who: string): void => {
+			if (isLoopbackConnectTarget(target) || !readRequireAuthPref()) {
+				completeConnect(target, who);
+				return;
+			}
+			if (authInFlightRef.current) return;
+			authInFlightRef.current = true;
+			setLocalError(null);
+			void requireSystemAuthIfEnabled({
+				title: t("shell.security.authPromptTitle"),
+				subtitle: t("shell.security.authPromptSubtitle"),
+			})
+				.then(result => {
+					if (!mountedRef.current) return;
+					if (!result.authenticated) {
+						setLocalError(t("shell.security.authFailed"));
+						hapticSemantic("error");
+						return;
+					}
+					completeConnect(target, who);
+				})
+				.finally(() => {
+					authInFlightRef.current = false;
+				});
+		},
+		[completeConnect],
+	);
 
 	const forgetHost = async (id: string): Promise<void> => {
 		await removeHost(id);

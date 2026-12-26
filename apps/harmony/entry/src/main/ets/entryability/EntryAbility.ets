@@ -4,6 +4,7 @@ import { display, window } from '@kit.ArkUI';
 // `BusinessError` is a type, not a global: every AsyncCallback below needs it.
 import { BusinessError } from '@kit.BasicServicesKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
+import { WindowManager } from '@kit.SpeechKit';
 import { creaseRectOf, foldFormOf, Insets, FoldForm } from '../common/window-model';
 import { windowState } from '../common/window-state';
 import { restorePersistedAppLanguage } from '../common/locale';
@@ -46,12 +47,19 @@ export default class EntryAbility extends UIAbility {
 	onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
 		hilog.info(DOMAIN, TAG, 'onCreate');
 		this.publishColorMode(this.context.config.colorMode);
+		this.publishFontSizeScale(this.context.config.fontSizeScale);
 		this.captureLaunchIntent(want);
 	}
 
-	/** System light/dark flip — page mirrors it through __harmonyColorMode. */
+	/** System light/dark or font-size flip — page mirrors both live. */
 	onConfigurationUpdate(newConfig: Configuration): void {
 		this.publishColorMode(newConfig.colorMode);
+		this.publishFontSizeScale(newConfig.fontSizeScale);
+	}
+
+	private publishFontSizeScale(scale: number | undefined): void {
+		const valid = typeof scale === 'number' && Number.isFinite(scale) && scale > 0 ? scale : 1.0;
+		windowState().systemFontScale = valid;
 	}
 
 	private publishColorMode(mode: number | undefined): void {
@@ -193,6 +201,11 @@ export default class EntryAbility extends UIAbility {
 
 	onWindowStageCreate(windowStage: window.WindowStage): void {
 		hilog.info(DOMAIN, TAG, 'onWindowStageCreate');
+		try {
+			WindowManager.setWindowStage(windowStage);
+		} catch (e) {
+			hilog.warn(DOMAIN, TAG, 'TextReader WindowManager setup skipped: %{public}s', JSON.stringify(e));
+		}
 		windowStage.loadContent('pages/Index', (err) => {
 			if (err.code) {
 				hilog.error(DOMAIN, TAG, 'loadContent failed: %{public}s', JSON.stringify(err));

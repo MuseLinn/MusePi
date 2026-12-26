@@ -55,6 +55,14 @@
 				"name": "ohos.permission.VIBRATE",
 				"reason": "$string:perm_vibrate_reason",
 				"usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+			},
+			// System biometric / screen-lock authentication (`@kit.UserAuthenticationKit`)
+			// for guarding remote computer connections when enabled in Settings.
+			// System-grant permission: declaring it here grants access without a runtime prompt.
+			{
+				"name": "ohos.permission.ACCESS_BIOMETRIC",
+				"reason": "$string:perm_biometric_reason",
+				"usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
 			}
 		],
 		"abilities": [

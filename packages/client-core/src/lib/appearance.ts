@@ -292,7 +292,9 @@ export function applyAppearancePrefs(root: HTMLElement = document.documentElemen
 		applyTerminalFont(localStorage.getItem(TERMINAL_FONT_KEY), root);
 		applyDensity(Number(localStorage.getItem(DENSITY_KEY) ?? 100), root);
 		applyCodeThemes(localStorage.getItem(CODE_THEME_LIGHT_KEY), localStorage.getItem(CODE_THEME_DARK_KEY), root);
-		applyCodeSize(Number(localStorage.getItem(EDITOR_FONT_KEY) ?? 13), root);
+		const storedCodeSize = localStorage.getItem(EDITOR_FONT_KEY);
+		if (storedCodeSize) applyCodeSize(Number(storedCodeSize), root);
+		else root.style.removeProperty("--gui-code-size");
 	} catch {
 		// storage unavailable
 	}

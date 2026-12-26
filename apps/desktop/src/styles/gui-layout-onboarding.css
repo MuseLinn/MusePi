@@ -360,9 +360,55 @@ button.gui-onboarding-dot.gui-onboarding-dot--active { width: 28px; box-shadow: 
 .gui-obo-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: var(--radius-xl); }
 .gui-obo-summary-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: var(--radius-full); border: 1px solid color-mix(in oklab, var(--color-accent) 26%, var(--border)); background: color-mix(in oklab, var(--color-accent) 8%, transparent); font-size: 11.5px; font-weight: 500; }
 
+/* ── Step 3 Voice Orb & Full-Duplex Hero + Step 4 Modern Launchpad ──── */
+.gui-obo-voice-hero { padding: 10px 12px; border: 1px solid color-mix(in oklab, var(--color-accent) 28%, var(--border)); border-radius: var(--radius-xl); background: color-mix(in oklab, var(--color-accent) 7%, var(--obo-s)); }
+.gui-obo-voice-hero-top { display: flex; align-items: center; gap: 12px; }
+.gui-obo-voice-hero-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 6px; }
+.gui-obo-voice-hero-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.gui-obo-voice-hero-desc { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--color-text-muted); }
+.gui-obo-voice-modes { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.gui-obo-voice-mode-pill { padding: 2px 8px; border: 1px solid var(--obo-b); border-radius: var(--radius-full); background: color-mix(in oklab, var(--bg) 56%, transparent); color: var(--fg-muted); font-size: 11px; font-weight: 550; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+.gui-obo-voice-mode-pill:hover { color: var(--fg); }
+.gui-obo-voice-mode-pill--active { border-color: color-mix(in oklab, var(--color-accent) 68%, transparent); background: var(--obo-ac); color: var(--color-accent); }
+.gui-obo-voice-live-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--radius-full); background: color-mix(in oklab, var(--fg) 8%, transparent); color: var(--fg-muted); font-size: 10.5px; font-weight: 550; }
+.gui-obo-voice-live-pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); }
+.gui-obo-voice-live-pill--ready { background: color-mix(in oklab, var(--ok) 16%, transparent); color: var(--ok); }
+.gui-obo-voice-live-pill--ready i { background: var(--ok); }
+
+.gui-obo-orb { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 46px; height: 46px; }
+.gui-obo-orb--sm { width: 20px; height: 20px; }
+.gui-obo-orb-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.gui-obo-orb-ring { fill: none; stroke: color-mix(in oklab, var(--color-accent) 55%, transparent); stroke-width: 1.5; transform-origin: center; animation: gui-obo-orb-pulse 3.2s ease-in-out infinite; }
+.gui-obo-orb-ring--outer { opacity: 0.42; animation-delay: 0.7s; }
+.gui-obo-orb-core { width: 62%; height: 62%; border-radius: 50%; background: radial-gradient(circle at 32% 28%, color-mix(in oklab, var(--fg) 70%, var(--color-accent)), var(--color-accent) 58%, color-mix(in oklab, var(--color-accent) 40%, var(--bg))); box-shadow: 0 0 18px color-mix(in oklab, var(--color-accent) 44%, transparent); animation: gui-obo-orb-breathe 2.8s ease-in-out infinite; }
+.gui-obo-orb[data-orb-mode="orb"] .gui-obo-orb-core { background: radial-gradient(circle at 32% 28%, oklch(0.88 0.12 225), oklch(0.62 0.17 252) 56%, oklch(0.32 0.1 268)); }
+.gui-obo-orb[data-orb-mode="dictation"] .gui-obo-orb-core { background: radial-gradient(circle at 32% 28%, oklch(0.9 0.12 168), oklch(0.64 0.16 164) 56%, oklch(0.32 0.08 184)); }
+
+@keyframes gui-obo-orb-breathe {
+	0%, 100% { transform: scale(0.94); }
+	50% { transform: scale(1.06); }
+}
+
+@keyframes gui-obo-orb-pulse {
+	0%, 100% { opacity: 0.25; transform: scale(0.92); }
+	50% { opacity: 0.72; transform: scale(1.06); }
+}
+
+.gui-obo-voice-preview--duplex { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-lg); border: 1px solid var(--obo-b); background: var(--obo-o); }
+.gui-obo-voice-preview-duplex-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+.gui-obo-voice-caption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: var(--fg); }
+.gui-obo-voice-caption--reply { color: var(--color-accent); }
+
+.gui-obo-launchpad { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }
+.gui-obo-pillar-card--lead { grid-column: 1 / -1; border-color: color-mix(in oklab, var(--color-accent) 36%, var(--border)); background: color-mix(in oklab, var(--color-accent) 8%, var(--obo-s)); }
+.gui-obo-optional-head { margin: 2px 0 6px; font-size: 11px; font-weight: 600; color: var(--color-text-muted); }
+.gui-obo-launchpad-stage { gap: 7px; }
+.gui-obo-launchpad-bar { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border: 1px solid var(--obo-b); border-radius: var(--radius-md); background: var(--obo-o); }
+
 :is(.gui-obo-cap-item, .gui-obo-pillar-card, .gui-obo-summary-chip):nth-child(2) { animation-delay: 45ms; }
 :is(.gui-obo-cap-item, .gui-obo-pillar-card, .gui-obo-summary-chip):nth-child(3) { animation-delay: 90ms; }
 :is(.gui-obo-pillar-card, .gui-obo-summary-chip):nth-child(4) { animation-delay: 135ms; }
+:is(.gui-obo-pillar-card):nth-child(5) { animation-delay: 180ms; }
 
 /* ── Light theme polarity & reduced-motion instant settle ────────────── */
 :is([data-theme="light"], [data-color-scheme="light"]) .gui-onboarding-backdrop {

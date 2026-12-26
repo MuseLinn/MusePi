@@ -69,6 +69,7 @@ public class MainActivity extends BridgeActivity {
 				pageLoaded = true;
 			}
 		});
+		registerPlugin(BiometricAuthPlugin.class);
 		registerPlugin(HapticsPlugin.class);
 		registerPlugin(InsetsPlugin.class);
 		registerPlugin(LanDiscoveryPlugin.class);

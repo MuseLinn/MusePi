@@ -12,6 +12,7 @@ import {
 	Monitor,
 	Palette,
 	Pencil,
+	ShieldCheck,
 	Sparkles,
 	SunMoon,
 	Terminal,
@@ -22,8 +23,15 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { setLocale, type TranslationKey, t } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
 import { useBackLayer } from "../../lib/back-stack";
+import {
+	isSystemAuthAvailable,
+	readRequireAuthPref,
+	requireSystemAuthIfEnabled,
+	writeRequireAuthPref,
+} from "../../lib/biometric-auth";
 import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
 import type { ConnectionPhase, SessionClient } from "../../lib/client";
+import { hapticSemantic } from "../../lib/haptics";
 import {
 	hostIdForLink,
 	hostSubtitle,
@@ -857,7 +865,15 @@ function MobileStorageSettings({ onCleared, bare }: { onCleared(): void; bare?: 
 
 /** Version, platform and a diagnostics copy — the three things a support
  *  thread asks for first. */
-function MobileAboutSettings({ link, bare }: { link: string; bare?: boolean }): ReactNode {
+function MobileAboutSettings({
+	link,
+	onOpenGuide,
+	bare,
+}: {
+	link: string;
+	onOpenGuide?(): void;
+	bare?: boolean;
+}): ReactNode {
 	const [copied, setCopied] = useState(false);
 	const version = useAppVersion();
 	const platform = isHarmonyShell()
@@ -895,6 +911,15 @@ function MobileAboutSettings({ link, bare }: { link: string; bare?: boolean }): 
 		>
 			{bare !== true && <h3 id="mobile-about-title">{t("settings.mobile.about")}</h3>}
 			<div className="sh-setting-group">
+				{onOpenGuide && (
+					<SettingsNavRow
+						icon={Sparkles}
+						tile="accent"
+						label={t("shell.guide.howMusepiWorks")}
+						hint={t("shell.guide.howMusepiWorksHint")}
+						onOpen={onOpenGuide}
+					/>
+				)}
 				<div className="sh-mobile-setting-row">
 					<span className="sh-setting-label">{t("settings.mobile.version")}</span>
 					<span className="sh-mobile-setting-value">{version !== "" ? version : "—"}</span>
@@ -919,11 +944,13 @@ function SettingsDetailPane({
 	client,
 	currentLink,
 	onConnect,
+	onOpenGuide,
 }: {
 	activePage: SettingsPage;
 	client?: SessionClient | null;
 	currentLink: string;
 	onConnect?(link: string, name: string): void;
+	onOpenGuide(): void;
 }): ReactNode {
 	const title =
 		activePage === "voice"
@@ -948,7 +975,7 @@ function SettingsDetailPane({
 					) : activePage === "storage" ? (
 						<MobileStorageSettings onCleared={() => {}} bare />
 					) : activePage === "about" ? (
-						<MobileAboutSettings link={currentLink} bare />
+						<MobileAboutSettings link={currentLink} onOpenGuide={onOpenGuide} bare />
 					) : (
 						<LocalRuntimePanel currentLink={currentLink} onConnect={onConnect} bare />
 					)}
@@ -983,6 +1010,9 @@ export function MobileSettings({
 	// leaves two layers (lib/back-stack's contract).
 	const [page, setPage] = useState<SettingsPage | null>(null);
 	const [onboardingOpen, setOnboardingOpen] = useState(false);
+	const [requireAuth, setRequireAuth] = useState<boolean>(readRequireAuthPref);
+	const [authAvailable, setAuthAvailable] = useState<boolean>(false);
+	const openGuide = useCallback((): void => setOnboardingOpen(true), []);
 	// Kept in a callback so the layer registers once per `active` change rather
 	// than on every render (useBackLayer stores the handler in a ref).
 	const closePage = useCallback((): boolean => {
@@ -1008,6 +1038,16 @@ export function MobileSettings({
 		return () => window.removeEventListener(MOBILE_ONBOARDING_OPEN_EVENT, onOpenOnboarding);
 	}, []);
 
+	useEffect(() => {
+		let alive = true;
+		void isSystemAuthAvailable().then(available => {
+			if (alive) setAuthAvailable(available);
+		});
+		return () => {
+			alive = false;
+		};
+	}, []);
+
 	// Read before the sub-page returns below: a hook after a conditional return
 	// changes the hook order between the hub and a sub-page, which React treats
 	// as a different component.
@@ -1017,6 +1057,27 @@ export function MobileSettings({
 	const localRuntimeLabel = useLocalRuntimeRowLabel();
 	const isWide = useIsWideSettingsViewport();
 	const connectHandler = client && onSwitchTo ? onSwitchTo : onConnectHost;
+	const guardedConnectHandler = useCallback(
+		(link: string, name: string): void => {
+			if (!connectHandler) return;
+			if (!readRequireAuthPref()) {
+				connectHandler(link, name);
+				return;
+			}
+			void requireSystemAuthIfEnabled({
+				title: t("shell.security.authPromptTitle"),
+				subtitle: t("shell.security.authPromptSubtitle"),
+			}).then(result => {
+				if (result.authenticated) {
+					connectHandler(link, name);
+				} else {
+					hapticSemantic("error");
+				}
+			});
+		},
+		[connectHandler],
+	);
+	const computerConnectHandler = connectHandler ? guardedConnectHandler : undefined;
 	const activeDetailPage: SettingsPage = page === "voice" && !client ? "local-linux" : (page ?? "local-linux");
 
 	if (!isWide) {
@@ -1043,9 +1104,12 @@ export function MobileSettings({
 		}
 		if (page === "about") {
 			return (
-				<SettingsSubPage title={t("settings.mobile.about")} onBack={() => setPage(null)}>
-					<MobileAboutSettings link={currentLink} bare />
-				</SettingsSubPage>
+				<>
+					<SettingsSubPage title={t("settings.mobile.about")} onBack={() => setPage(null)}>
+						<MobileAboutSettings link={currentLink} onOpenGuide={openGuide} bare />
+					</SettingsSubPage>
+					{onboardingOpen && <MobileOnboarding onComplete={() => setOnboardingOpen(false)} />}
+				</>
 			);
 		}
 	}
@@ -1110,7 +1174,21 @@ export function MobileSettings({
 						) : null}
 					</h3>
 					<div className="sh-setting-group">
-						<MobileComputers currentLink={currentLink} onConnect={connectHandler} onLeave={onLeave} />
+						<MobileComputers currentLink={currentLink} onConnect={computerConnectHandler} onLeave={onLeave} />
+						{(authAvailable || requireAuth) && (
+							<SettingSwitch
+								label={t("shell.security.requireAuth")}
+								hint={t("shell.security.requireAuthHint")}
+								icon={ShieldCheck}
+								tile="computers"
+								checked={requireAuth}
+								onChange={next => {
+									hapticSemantic("toggle");
+									setRequireAuth(next);
+									writeRequireAuthPref(next);
+								}}
+							/>
+						)}
 					</div>
 				</section>
 
@@ -1150,9 +1228,9 @@ export function MobileSettings({
 						<SettingsNavRow
 							icon={Sparkles}
 							tile="accent"
-							label={t("settings.mobile.replayOnboarding")}
-							value={t("settings.mobile.replayOnboardingAction")}
-							onOpen={() => setOnboardingOpen(true)}
+							label={t("shell.guide.howMusepiWorks")}
+							hint={t("shell.guide.howMusepiWorksHint")}
+							onOpen={openGuide}
 						/>
 						<SettingsNavRow
 							icon={Info}
@@ -1185,6 +1263,7 @@ export function MobileSettings({
 						client={client}
 						currentLink={currentLink}
 						onConnect={connectHandler}
+						onOpenGuide={openGuide}
 					/>
 				</>
 			)}

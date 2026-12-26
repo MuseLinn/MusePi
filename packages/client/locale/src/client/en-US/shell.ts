@@ -21,6 +21,16 @@ export const shell = {
 	"shell.localLinuxEnvHint": "AVF Linux Terminal / Termux / on-device container",
 	"shell.connectSectionRemote": "Connect a computer",
 
+	// ── Security authentication & guide ───────────────────────────────────────
+	"shell.security.requireAuth": "Require authentication",
+	"shell.security.requireAuthHint":
+		"Ask for your screen lock or biometric verification before connecting to your computers",
+	"shell.security.authPromptTitle": "Verify to connect",
+	"shell.security.authPromptSubtitle": "Confirm with your screen lock or biometrics before connecting",
+	"shell.security.authFailed": "Authentication cancelled or failed",
+	"shell.guide.howMusepiWorks": "How MusePi works",
+	"shell.guide.howMusepiWorksHint": "Walk through remote pairing, local workbench, and quick tips",
+
 	// ── On-demand local Linux runtime & mirror selection ──────────────────────
 	"shell.localRuntime.onDemandTitle": "On-Demand Local Runtime",
 	"shell.localRuntime.onDemandDesc":

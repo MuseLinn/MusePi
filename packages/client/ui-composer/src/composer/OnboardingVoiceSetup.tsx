@@ -18,7 +18,26 @@ import { VoiceInputDevicePicker } from "./VoiceInputDevicePicker";
 
 type MicrophonePhase = "unknown" | "granted" | "checking" | "ready" | "denied" | "unavailable";
 type ModelPhase = "loading" | "missing" | "ready" | "downloading" | "error" | "unavailable";
+type VoiceShowcaseMode = "full-duplex" | "orb" | "dictation";
 type ModelRow = SttModelStatusResponse["models"][number];
+
+const VOICE_MODES = [
+	{
+		id: "full-duplex",
+		labelKey: "settings.onboardingVoiceModeFullDuplex",
+		descKey: "settings.onboardingVoiceModeFullDuplexDesc",
+	},
+	{
+		id: "orb",
+		labelKey: "settings.onboardingVoiceModeOrb",
+		descKey: "settings.onboardingVoiceModeOrbDesc",
+	},
+	{
+		id: "dictation",
+		labelKey: "settings.onboardingVoiceModeDictation",
+		descKey: "settings.onboardingVoiceModeDictationDesc",
+	},
+] as const;
 
 interface ModelState {
 	key: string;
@@ -47,6 +66,7 @@ export function OnboardingVoiceSetup({
 	const locale = useLocale();
 	const recommendedKey = recommendedSttModelKey(locale);
 	const [microphone, setMicrophone] = useState<MicrophonePhase>("unknown");
+	const [voiceMode, setVoiceMode] = useState<VoiceShowcaseMode>("full-duplex");
 	// Voiceprint: the daemon owns the profile, the step only reads whether one
 	// exists and re-reads it after the enrollment dialog closes.
 	const [enrollmentOpen, setEnrollmentOpen] = useState(false);
@@ -190,8 +210,58 @@ export function OnboardingVoiceSetup({
 		unavailable: tLoose("No microphone available"),
 	}[microphone];
 
+	const activeVoiceMode = VOICE_MODES.find(item => item.id === voiceMode) ?? VOICE_MODES[0];
+	const voiceReady = (microphone === "granted" || microphone === "ready") && model.phase === "ready";
+	const liveBadge = voiceReady
+		? t("settings.onboardingVoiceStatusReady")
+		: voiceMode === "full-duplex"
+			? t("settings.onboardingVoiceStatusLive")
+			: t("settings.onboardingVoiceStatusSetup");
+
 	return (
 		<div className="gui-obo-voice-setup">
+			<section className="gui-obo-voice-hero" data-voice-mode={voiceMode}>
+				<div className="gui-obo-voice-hero-top">
+					<div className="gui-obo-orb" data-orb-mode={voiceMode} aria-hidden="true">
+						<svg viewBox="0 0 64 64" className="gui-obo-orb-svg" focusable="false">
+							<circle cx="32" cy="32" r="28" className="gui-obo-orb-ring gui-obo-orb-ring--outer" />
+							<circle cx="32" cy="32" r="21" className="gui-obo-orb-ring gui-obo-orb-ring--inner" />
+						</svg>
+						<span className="gui-obo-orb-core" />
+					</div>
+					<div className="gui-obo-voice-hero-copy">
+						<div className="gui-obo-voice-hero-head">
+							<div
+								className="gui-obo-voice-modes"
+								role="tablist"
+								aria-label={t("settings.onboardingTitleVoice")}
+							>
+								{VOICE_MODES.map(item => {
+									const selected = item.id === voiceMode;
+									return (
+										<button
+											key={item.id}
+											type="button"
+											role="tab"
+											aria-selected={selected}
+											className={`gui-obo-voice-mode-pill${selected ? " gui-obo-voice-mode-pill--active" : ""}`}
+											onClick={() => setVoiceMode(item.id)}
+										>
+											{t(item.labelKey)}
+										</button>
+									);
+								})}
+							</div>
+							<span className={`gui-obo-voice-live-pill${voiceReady ? " gui-obo-voice-live-pill--ready" : ""}`}>
+								<i aria-hidden="true" />
+								{liveBadge}
+							</span>
+						</div>
+						<p className="gui-obo-voice-hero-desc">{t(activeVoiceMode.descKey)}</p>
+					</div>
+				</div>
+			</section>
+
 			<section className="gui-obo-voice-check" data-state={microphone}>
 				<span className="gui-obo-voice-check-icon" aria-hidden="true">
 					<MorphIcon

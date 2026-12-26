@@ -128,11 +128,10 @@ describe("Wave-9 Stream 9B: MuseSettings refactored to Code Workbench native sta
 		}
 	});
 
-	test("all 10 subpages and core native controls exist with workbench elevated grammar", () => {
+	test("all 9 consolidated subpages (with Interface Material merged into Appearance) and core native controls exist", () => {
 		for (const builder of [
 			"appearancePage()",
 			"languagePage()",
-			"tabBarPage()",
 			"notificationsPage()",
 			"voicePage()",
 			"workbenchPage()",

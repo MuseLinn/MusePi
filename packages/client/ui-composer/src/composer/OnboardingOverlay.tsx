@@ -76,16 +76,16 @@ import {
 	ArrowUp as ArrowUpIcon,
 	AtSign as AtSignIcon,
 	Check as CheckIcon,
-	Command as CommandIcon,
 	Cpu as CpuIcon,
 	GitBranch as GitBranchIcon,
-	Keyboard as KeyboardIcon,
 	Laptop as LaptopIcon,
 	LayoutGrid as LayoutGridIcon,
 	Lock as LockIcon,
 	Mic as MicIcon,
 	Monitor as MonitorIcon,
 	Moon as MoonIcon,
+	Palette as PaletteIcon,
+	Radio as RadioIcon,
 	ShieldCheck as ShieldCheckIcon,
 	Smartphone as SmartphoneIcon,
 	Sun as SunIcon,
@@ -147,33 +147,6 @@ const STEP_BODIES: Record<(typeof STEPS)[number]["key"], TranslationKey> = {
 	"settings.onboardingStepVoice": "settings.onboardingStepVoice",
 	"onboarding done": "settings.onboardingStepDone",
 };
-
-/** Feature bullets per promo step (steps 3–5) — each page carries real
- *  product facts, not a single sentence. */
-const PROMO_FEATURES = {
-	"settings.onboardingStep3": [
-		"settings.onboardingFeatS1",
-		"settings.onboardingFeatS2",
-		"settings.onboardingFeatS3",
-		"settings.onboardingFeatS4",
-		"settings.onboardingFeatS5",
-	],
-	"settings.onboardingStep4": [
-		"settings.onboardingFeatC1",
-		"settings.onboardingFeatC2",
-		"settings.onboardingFeatC3",
-		"settings.onboardingFeatC4",
-		"settings.onboardingFeatC5",
-		"settings.onboardingFeatC6",
-	],
-	"settings.onboardingStep5": [
-		"settings.onboardingFeatT1",
-		"settings.onboardingFeatT2",
-		"settings.onboardingFeatT3",
-		"settings.onboardingFeatT4",
-		"settings.onboardingFeatT5",
-	],
-} as const;
 
 /** Wire shapes from daemon providers.list (SettingsView parity). */
 interface BuiltinProviderInfo {
@@ -263,6 +236,12 @@ const ONBOARDING_SHORTCUTS = [
 
 const ONBOARDING_PILLARS = [
 	{
+		id: "voice",
+		icon: RadioIcon,
+		titleKey: "settings.onboardingPillarVoiceTitle",
+		descKey: "settings.onboardingPillarVoiceDesc",
+	},
+	{
 		id: "engines",
 		icon: CpuIcon,
 		titleKey: "settings.onboardingPillarEnginesTitle",
@@ -281,10 +260,10 @@ const ONBOARDING_PILLARS = [
 		descKey: "settings.onboardingPillarSyncDesc",
 	},
 	{
-		id: "keys",
-		icon: KeyboardIcon,
-		titleKey: "settings.onboardingPillarKeysTitle",
-		descKey: "settings.onboardingPillarKeysDesc",
+		id: "themes",
+		icon: PaletteIcon,
+		titleKey: "settings.onboardingPillarThemesTitle",
+		descKey: "settings.onboardingPillarThemesDesc",
 	},
 ] as const;
 
@@ -421,9 +400,9 @@ function StepDemo({
 						<>
 							<div className="gui-obo-float-card gui-obo-float-card--tl" aria-hidden="true">
 								<span className="gui-obo-float-ico">
-									<CommandIcon size={12} />
+									<RadioIcon size={12} />
 								</span>
-								<span className="truncate">{t("settings.onboardingShowcaseShortcuts")}</span>
+								<span className="truncate">{t("settings.onboardingShowcaseFullDuplex")}</span>
 							</div>
 							<div className="gui-obo-float-card gui-obo-float-card--br" aria-hidden="true">
 								<span className="gui-obo-float-ico">
@@ -607,15 +586,31 @@ function DemoContent({
 		);
 	}
 	if (step === 3) {
-		// Chat — conversation mock.
+		// Modern Launchpad preview: Voice Orb + workspace split + ready cues.
 		return (
-			<div className="gui-obo-morph-fill gui-obo-morph-fill--chat">
-				<div className="gui-obo-bubble gui-obo-bubble--user" />
-				<div className="gui-obo-bubble gui-obo-bubble--assistant" />
-				<div className="gui-obo-typing">
-					<span />
-					<span />
-					<span />
+			<div className="gui-obo-morph-fill gui-obo-launchpad-stage" aria-hidden="true">
+				<div className="gui-obo-launchpad-bar">
+					<span className="gui-obo-orb gui-obo-orb--sm" data-orb-mode="full-duplex">
+						<span className="gui-obo-orb-core" />
+					</span>
+					<span className="gui-obo-mini-line gui-obo-mini-line--accent w-[54%]" />
+					<span className="gui-obo-dock-tab gui-obo-dock-tab--active">ACP</span>
+				</div>
+				<div className="gui-obo-split-panes grid min-h-0 flex-1 gap-1.5">
+					<div className="gui-obo-split-pane flex flex-col gap-1">
+						<div className="gui-obo-bubble gui-obo-bubble--user" />
+						<div className="gui-obo-bubble gui-obo-bubble--assistant" />
+					</div>
+					<div className="gui-obo-split-pane gui-obo-split-pane--dock flex flex-col gap-1">
+						<div className="gui-obo-dock-tabs flex gap-0.5">
+							<span className="gui-obo-dock-tab gui-obo-dock-tab--active">
+								{t("settings.rightPanelSectionArtifacts")}
+							</span>
+							<span className="gui-obo-dock-tab">{t("settings.rightPanelSectionSubagents")}</span>
+						</div>
+						<span className="gui-obo-mini-line w-[84%]" />
+						<span className="gui-obo-mini-line w-[62%]" />
+					</div>
 				</div>
 			</div>
 		);
@@ -678,17 +673,27 @@ function DemoContent({
 		);
 	}
 	if (step === 7) {
-		// Voice + Cross-device continuity trio (Desktop ↔ Phone/Foldable ↔ MatePad Edge PC).
+		// Voice Orb + Full-Duplex live conversation + Cross-device continuity trio.
 		return (
 			<div className="gui-obo-morph-fill gui-obo-companion-stage" aria-hidden="true">
-				<div className="gui-obo-voice-preview">
-					<span className="gui-obo-voice-preview-orb">
-						<Icon name="mic" />
-					</span>
-					<div className="gui-obo-voice-preview-wave">
-						{Array.from({ length: 7 }, (_, index) => (
-							<i key={index} />
-						))}
+				<div className="gui-obo-voice-preview gui-obo-voice-preview--duplex">
+					<div className="gui-obo-orb" data-orb-mode="full-duplex">
+						<svg viewBox="0 0 64 64" className="gui-obo-orb-svg" focusable="false">
+							<circle cx="32" cy="32" r="28" className="gui-obo-orb-ring gui-obo-orb-ring--outer" />
+							<circle cx="32" cy="32" r="21" className="gui-obo-orb-ring gui-obo-orb-ring--inner" />
+						</svg>
+						<span className="gui-obo-orb-core" />
+					</div>
+					<div className="gui-obo-voice-preview-duplex-copy">
+						<div className="gui-obo-voice-preview-wave">
+							{Array.from({ length: 7 }, (_, index) => (
+								<i key={index} />
+							))}
+						</div>
+						<span className="gui-obo-voice-caption">{t("settings.onboardingVoiceDemoCaption")}</span>
+						<span className="gui-obo-voice-caption gui-obo-voice-caption--reply">
+							{t("settings.onboardingVoiceDemoReply")}
+						</span>
 					</div>
 				</div>
 				<div className="gui-obo-sync-trio">
@@ -840,22 +845,6 @@ export function MemorySetup({
 					/>
 				</div>
 			)}
-		</div>
-	);
-}
-
-/** Feature bullets shown under promo-step bodies (steps 3–5). */
-function FeatureList({ keys }: { keys: readonly TranslationKey[] }): ReactNode {
-	return (
-		<div className="gui-obo-features">
-			{keys.map(key => (
-				<div key={key} className="gui-obo-feature">
-					<span className="gui-obo-feature-check">
-						<Icon name="check" className="h-3.5 w-3.5" />
-					</span>
-					<span>{t(key)}</span>
-				</div>
-			))}
 		</div>
 	);
 }
@@ -1810,10 +1799,9 @@ export function OnboardingOverlay({
 	);
 	// Preserve the voice-model choice while the voice step is unmounted.
 	const [voiceModelKey, setVoiceModelKey] = useState("");
-	// The completion step opens on the feature tour so current workflows are
-	// visible without hunting through the optional setup accordions. The Enter
-	// spine still goes straight to finish; branch controls keep their own Enter.
-	const [branch, setBranch] = useState<"import" | "personalize" | "features" | "design" | "memory" | null>("features");
+	// Optional setup branches stay collapsed on Step 4 so the modern launchpad
+	// is visible immediately; clicking Personalize/Import/Memory expands inline.
+	const [branch, setBranch] = useState<"import" | "personalize" | "memory" | null>(null);
 	// Memory choices made in the done step's branch. They start from the daemon's
 	// current values and are written on change only, so opening and closing the
 	// branch never rewrites a profile the person did not touch.
@@ -2148,6 +2136,37 @@ export function OnboardingOverlay({
 														: t("settings.onboardingSummaryStatsCompact")}
 											</span>
 										</div>
+
+										<section
+											className="gui-obo-launchpad"
+											aria-label={t("settings.onboardingLaunchpadTitle")}
+										>
+											<div className="gui-obo-section-lbl">{t("settings.onboardingLaunchpadTitle")}</div>
+											<div className="gui-obo-pillar-grid">
+												{ONBOARDING_PILLARS.map(pillar => {
+													const PillarIcon = pillar.icon;
+													return (
+														<div
+															key={pillar.id}
+															data-launchpad-card={pillar.id}
+															className={`gui-obo-pillar-card flex flex-col gap-1${pillar.id === "voice" ? " gui-obo-pillar-card--lead" : ""}`}
+														>
+															<div className="flex items-center gap-1.5">
+																<span className="gui-obo-pillar-ico" aria-hidden="true">
+																	<PillarIcon size={13} />
+																</span>
+																<span className="text-[12px] font-semibold">{t(pillar.titleKey)}</span>
+															</div>
+															<p className="m-0 text-[11px] leading-snug text-[var(--color-text-muted)]">
+																{t(pillar.descKey)}
+															</p>
+														</div>
+													);
+												})}
+											</div>
+										</section>
+
+										<div className="gui-obo-optional-head">{t("settings.onboardingOptionalTitle")}</div>
 										<div className="gui-obo-branches">
 											<div className="gui-obo-branch">
 												<button
@@ -2197,39 +2216,6 @@ export function OnboardingOverlay({
 													/>
 												</Reveal>
 											</div>
-											{/* Design mode — the newest capability: tell people it exists and how
-											 *  to reach it, before they conclude MusePi only writes code. */}
-											<div className="gui-obo-branch">
-												<button
-													type="button"
-													className="gui-obo-branch-head"
-													aria-expanded={branch === "design"}
-													onClick={() => {
-														tapFeedback();
-														setBranch(b => (b === "design" ? null : "design"));
-													}}
-												>
-													<Icon name="sparkling" className="h-4 w-4" />
-													<span className="flex-1 text-left">{t("settings.onboardingBranchDesign")}</span>
-													<Icon
-														name="arrow-down-s"
-														className={`h-4 w-4 opacity-60${branch === "design" ? " rotate-180" : ""}`}
-													/>
-												</button>
-												<Reveal open={branch === "design"}>
-													<div className="flex flex-col gap-2">
-														<p className="text-[13px] leading-5 text-[var(--color-text-muted)]">
-															{t("settings.onboardingBranchDesignBody")}
-														</p>
-														<p className="text-[13px] leading-5 text-[var(--color-text-muted)]">
-															{t("settings.onboardingBranchDesignEntries")}
-														</p>
-													</div>
-												</Reveal>
-											</div>
-											{/* Memory — offered here rather than as its own spine step: most people
-											 *  never need to look at it on day one, and the recommended default
-											 *  is one toggle away. */}
 											<div className="gui-obo-branch">
 												<button
 													type="button"
@@ -2255,69 +2241,6 @@ export function OnboardingOverlay({
 														idleEnqueue={memoryIdleEnqueue}
 														onIdleEnqueue={setMemoryIdleEnqueue}
 													/>
-												</Reveal>
-											</div>
-											<div className="gui-obo-branch">
-												<button
-													type="button"
-													className="gui-obo-branch-head"
-													aria-expanded={branch === "features"}
-													onClick={() => {
-														tapFeedback();
-														setBranch(b => (b === "features" ? null : "features"));
-													}}
-												>
-													<Icon name="sparkling" className="h-4 w-4" />
-													<span className="flex-1 text-left">
-														{t("settings.onboardingBranchFeatures")}
-													</span>
-													<Icon
-														name="arrow-down-s"
-														className={`h-4 w-4 opacity-60${branch === "features" ? " rotate-180" : ""}`}
-													/>
-												</button>
-												<Reveal open={branch === "features"}>
-													<div className="flex flex-col gap-3">
-														<div className="gui-obo-pillar-grid">
-															{ONBOARDING_PILLARS.map(pillar => {
-																const PillarIcon = pillar.icon;
-																return (
-																	<div
-																		key={pillar.id}
-																		className="gui-obo-pillar-card flex flex-col gap-1"
-																	>
-																		<div className="flex items-center gap-1.5">
-																			<span className="gui-obo-pillar-ico" aria-hidden="true">
-																				<PillarIcon size={13} />
-																			</span>
-																			<span className="text-[12px] font-semibold">
-																				{t(pillar.titleKey)}
-																			</span>
-																		</div>
-																		<p className="m-0 text-[11px] leading-snug text-[var(--color-text-muted)]">
-																			{t(pillar.descKey)}
-																		</p>
-																	</div>
-																);
-															})}
-														</div>
-														{(["settings.onboardingTitle4", "settings.onboardingTitle5"] as const).map(
-															k => (
-																<div key={k}>
-																	<div className="mb-1 text-[13px] font-medium">{t(k)}</div>
-																	<FeatureList
-																		keys={
-																			PROMO_FEATURES[
-																				k === "settings.onboardingTitle4"
-																					? "settings.onboardingStep4"
-																					: "settings.onboardingStep5"
-																			]
-																		}
-																	/>
-																</div>
-															),
-														)}
-													</div>
 												</Reveal>
 											</div>
 										</div>

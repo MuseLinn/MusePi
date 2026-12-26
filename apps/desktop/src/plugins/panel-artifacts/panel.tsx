@@ -8,10 +8,40 @@ import {
 	useArtifactScan,
 } from "@musepi/client-core/src/lib/artifact-index";
 import { Icon } from "@musepi/client-ui-primitives";
-import { ArrowLeft, FileWarning, RefreshCw } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, FileWarning, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SlotComponentProps } from "../../lib/slot-host";
+
+/** Event dispatched by Right Panel Empty Home when clicking a workspace artifact
+ *  so the opened Artifacts tab jumps straight into the rich viewer. */
+export const ARTIFACT_PREVIEW_EVENT = "musepi-open-artifact-preview";
+
+let pendingArtifactDir: string | null = null;
+
+/** Queue a workspace artifact dir to open immediately when ArtifactsPanel mounts. */
+export function requestArtifactPreview(dir: string): void {
+	pendingArtifactDir = dir;
+	if (typeof window !== "undefined") {
+		window.dispatchEvent(new CustomEvent(ARTIFACT_PREVIEW_EVENT, { detail: { dir } }));
+	}
+}
+
+function consumePendingArtifactDir(): string | null {
+	const dir = pendingArtifactDir;
+	pendingArtifactDir = null;
+	return dir;
+}
+
+/** Split markdown containing `<!-- slide -->` markers into carousel slides. */
+function splitMarkdownSlides(markdown: string): string[] | null {
+	if (!markdown.includes("<!-- slide -->")) return null;
+	const slides = markdown
+		.split(/<!--\s*slide\s*-->/i)
+		.map(s => s.trim())
+		.filter(Boolean);
+	return slides.length > 1 ? slides : null;
+}
 
 /**
  * Artifacts panel — the consumer side of the design-preset product contract,
@@ -77,11 +107,17 @@ export function ArtifactEntryView({
 	contentError: string | null;
 }): ReactNode {
 	const [viewport, setViewport] = useState<ViewportId>("desktop");
+	const [slideIdx, setSlideIdx] = useState(0);
 	const live = IFRAME_RENDERERS.has(artifact.renderer);
 	const source = SOURCE_RENDERERS.has(artifact.renderer);
 	const markdown = artifact.renderer === "markdown";
+	const slides = useMemo(() => (markdown && content ? splitMarkdownSlides(content.text) : null), [markdown, content]);
+	useEffect(() => {
+		setSlideIdx(0);
+	}, [artifact.dir, content?.text]);
 	if (contentError) return <div className="gui-art-note gui-art-note--error">{contentError}</div>;
 	if (!content) return <div className="gui-art-note">{t("settings.loading")}</div>;
+	const activeSlide = slides ? Math.min(slideIdx, slides.length - 1) : 0;
 	return (
 		<>
 			{content.truncated && <div className="gui-art-note">{t("tools.artifactTruncated")}</div>}
@@ -116,6 +152,35 @@ export function ArtifactEntryView({
 						/>
 					</div>
 				</>
+			) : markdown && slides ? (
+				<div className="gui-art-carousel" data-artifact-carousel="">
+					<div className="gui-art-carousel-bar">
+						<button
+							type="button"
+							className="gui-btn gui-btn-icon"
+							aria-label={t("settings.rightPanelSlidePrev")}
+							disabled={activeSlide <= 0}
+							onClick={() => setSlideIdx(i => Math.max(0, i - 1))}
+						>
+							<ChevronLeft size={13} />
+						</button>
+						<span className="gui-art-carousel-counter tabular-nums">
+							{activeSlide + 1} / {slides.length}
+						</span>
+						<button
+							type="button"
+							className="gui-btn gui-btn-icon"
+							aria-label={t("settings.rightPanelSlideNext")}
+							disabled={activeSlide >= slides.length - 1}
+							onClick={() => setSlideIdx(i => Math.min(slides.length - 1, i + 1))}
+						>
+							<ChevronRight size={13} />
+						</button>
+					</div>
+					<div className="gui-art-markdown">
+						<Markdown text={slides[activeSlide] ?? ""} />
+					</div>
+				</div>
 			) : markdown ? (
 				<div className="gui-art-markdown">
 					<Markdown text={content.text} />
@@ -174,6 +239,27 @@ export function ArtifactsPanel({
 		},
 		[open],
 	);
+
+	// Auto-open a specific artifact requested by Right Panel Empty Home.
+	const [targetDir, setTargetDir] = useState<string | null>(() => consumePendingArtifactDir());
+	useEffect(() => {
+		if (typeof window === "undefined") return;
+		const onPreview = (event: Event): void => {
+			const dir = (event as CustomEvent<{ dir?: string }>).detail?.dir;
+			if (typeof dir === "string" && dir) {
+				pendingArtifactDir = null;
+				setTargetDir(dir);
+			}
+		};
+		window.addEventListener(ARTIFACT_PREVIEW_EVENT, onPreview);
+		return () => window.removeEventListener(ARTIFACT_PREVIEW_EVENT, onPreview);
+	}, []);
+	useEffect(() => {
+		if (!targetDir || !scan) return;
+		const hit = scan.artifacts.find(a => a.dir === targetDir && !a.errors);
+		setTargetDir(null);
+		if (hit) openArtifact(hit);
+	}, [targetDir, scan, openArtifact]);
 
 	const needle = query.trim().toLowerCase();
 	const visibleSessionFiles = useMemo(() => {

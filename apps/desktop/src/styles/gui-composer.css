@@ -2191,9 +2191,15 @@
 
 .gui-context-pop-note {
 	margin-top: 3px;
-	font-size: 11.5px;
+	font-size: var(--ui-font-size-xs);
 	line-height: 1.4;
 	color: var(--color-muted, var(--color-text-dim));
+}
+
+.gui-context-pop-quota--solo {
+	margin-top: 0;
+	padding-top: 0;
+	border-top: 0;
 }
 
 /* Auto-compaction trigger (percent of the context window). The slider is the
@@ -2227,7 +2233,7 @@
 	background: none;
 	color: var(--color-accent);
 	font: inherit;
-	font-size: 11.5px;
+	font-size: var(--ui-font-size-xs);
 	cursor: pointer;
 }
 
@@ -2242,84 +2248,9 @@
 
 .gui-context-threshold-error {
 	margin-top: 4px;
-	font-size: 11.5px;
+	font-size: var(--ui-font-size-xs);
 	line-height: 1.4;
 	color: var(--color-danger, #e5484d);
-}
-
-/* ── §5w composer stats row (性能与用量): L1 pills docked below the input
- * card on the window backdrop. They sit on the page rather than on the
- * tray, so the stats plugin's own sheet paints their fill and rim; this
- * block owns layout and the plain-reading vs button distinction only.
- * Popover content renders inside the shared .gui-menu-popup shell (L2
- * float, 批次 C2 recipe). */
-.gui-stats-row {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 10px;
-	box-sizing: border-box;
-	min-height: 20px;
-	padding: 1px 20px 0;
-}
-.gui-stats-anchor {
-	display: inline-flex;
-}
-/* A session reading is not a control: one quiet line, no glass pill. The
- * shared footer material still paints the interactive siblings; this row
- * opts out so two lines of usage data do not become a second button bar. */
-.gui-stats-row .gui-stats-pill {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	padding: 0;
-	border-radius: 0;
-	background: none;
-	box-shadow: none;
-	-webkit-backdrop-filter: none;
-	backdrop-filter: none;
-	font-size: 10.5px;
-	line-height: 16px;
-	color: var(--color-text-faint);
-	cursor: default;
-	animation: none;
-}
-
-.gui-stats-row .gui-stats-pill::before {
-	content: none;
-}
-
-.gui-stats-row .gui-stats-pill:hover,
-.gui-stats-row .gui-stats-pill:active {
-	background: none;
-	box-shadow: none;
-	color: var(--color-text-muted);
-	transform: none;
-}
-
-.gui-stats-row .gui-stats-pill:focus-visible {
-	outline: 1px solid var(--color-accent);
-	outline-offset: 2px;
-}
-button.gui-stats-pill {
-	cursor: pointer;
-}
-.gui-stats-pill-label {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-}
-.gui-stats-pill-sep {
-	opacity: 0.45;
-}
-.gui-stats-pop {
-	min-width: 210px;
-	padding: 10px 12px;
-}
-.gui-stats-pop .gui-context-pop-title {
-	display: flex;
-	align-items: center;
-	gap: 6px;
 }
 
 /* Slash-command output note (composer, TUI showStatus parity): a
@@ -2746,15 +2677,16 @@ button.gui-stats-pill {
 	padding: 0;
 }
 
-/* conversation.composer.dock 座位槽的挂载点：输入卡下方的整行页脚，读数类插件
- * （性能与用量）在这一行里自居中。与上方 dock 的水平边距节奏一致，
- * 但方向反过来——内容贴着输入卡的底边沿，而不是顶边沿。 */
+/* conversation.composer.dock 座位槽的挂载点：恒定 24px 高度消除统计胶囊
+ * 加载/更新/清空时的任何垂直跳动。 */
 .gui-composer-below-dock {
 	display: flex;
-	/* Each dock entry is its own seat contributor (one pill per entry), so the
-	 * row owns the spacing between them. */
-	gap: 6px;
+	align-items: center;
 	justify-content: center;
+	gap: 6px;
+	height: 24px;
+	min-height: 24px;
+	box-sizing: border-box;
 	margin: 6px 10px 0;
 	min-width: 0;
 	max-width: 100%;
@@ -5321,7 +5253,6 @@ textarea.gui-input,
 .gui-todo-chip,
 .gui-swarm-chip,
 .gui-queue-chip,
-.gui-stats-pill,
 .gui-model-capsule,
 .gui-send-btn,
 .gui-composer-queue,
@@ -5356,8 +5287,8 @@ textarea.gui-input,
 	gap: 4px;
 	height: 26px;
 	padding: 0 10px;
-	border-radius: 999px;
-	font-size: 11.5px;
+	border-radius: var(--radius-full);
+	font-size: var(--ui-font-size-xs);
 	font-family: inherit;
 	cursor: pointer;
 }
@@ -5380,7 +5311,6 @@ textarea.gui-input,
 .gui-swarm-chip--open,
 .gui-queue-chip:hover,
 .gui-queue-chip--open,
-.gui-stats-pill:hover,
 .gui-send-btn:hover:not(:disabled),
 .gui-composer-queue:hover,
 .gui-project-chip:hover,
@@ -5408,7 +5338,6 @@ textarea.gui-input,
 .gui-todo-chip:active,
 .gui-swarm-chip:active,
 .gui-queue-chip:active,
-.gui-stats-pill:active,
 .gui-send-btn:active {
 	transform: scale(0.97);
 }

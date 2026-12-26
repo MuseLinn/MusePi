@@ -40,43 +40,48 @@ function loadFontScale(): FontScaleModule {
 const { fontScaleStepOf, scaledFontSize } = loadFontScale();
 
 describe("the stop arithmetic matches the shared preference", () => {
-	test("only the product's three stops parse; anything else is the default", () => {
-		expect(fontScaleStepOf("13")).toBe(13);
+	test("all five stops parse, legacy 13 migrates to 14, and anything else is the default", () => {
+		expect(fontScaleStepOf("12")).toBe(12);
+		expect(fontScaleStepOf("13")).toBe(14);
+		expect(fontScaleStepOf("14")).toBe(14);
 		expect(fontScaleStepOf("15")).toBe(15);
 		expect(fontScaleStepOf("17")).toBe(17);
+		expect(fontScaleStepOf("19")).toBe(19);
 		expect(fontScaleStepOf("16")).toBe(15);
 		expect(fontScaleStepOf("99")).toBe(15);
 		expect(fontScaleStepOf("")).toBe(15);
 	});
 
 	test("sizes scale proportionally to the 15 default stop", () => {
-		expect(scaledFontSize(15, 13)).toBe(13);
+		expect(scaledFontSize(15, 12)).toBe(12);
+		expect(scaledFontSize(15, 14)).toBe(14);
 		expect(scaledFontSize(15, 15)).toBe(15);
 		expect(scaledFontSize(15, 17)).toBe(17);
+		expect(scaledFontSize(15, 19)).toBe(19);
 		expect(scaledFontSize(26, 17)).toBe(29);
-		expect(scaledFontSize(22, 13)).toBe(19);
+		expect(scaledFontSize(22, 14)).toBe(21);
 		expect(scaledFontSize(11, 17)).toBe(12);
 		expect(scaledFontSize(12.5, 17)).toBe(14);
 	});
 
 	test("an unknown stop falls back to the base size, never below 1vp", () => {
 		expect(scaledFontSize(16, 99)).toBe(16);
-		expect(scaledFontSize(1, 13)).toBe(1);
+		expect(scaledFontSize(1, 12)).toBe(1);
 	});
 });
 
 describe("the shell mirrors the stop from its preference store", () => {
 	test("seeded at boot and moved by both pref writers", () => {
 		expect(INDEX).toContain("@Local nativeFontScaleStep: number = 15");
-		expect(INDEX).toContain("this.nativeFontScaleStep = fontScaleStepOf(PrefsStore.get('fontScale', '15'))");
+		expect(INDEX).toContain("this.nativeFontScaleStep = effectiveFontScaleStep(");
 		const setPref = /setPref\(key: string, value: string\): void \{[\s\S]*?\n\t\}/.exec(INDEX)?.[0];
 		expect(setPref).toBeDefined();
 		expect(setPref).toContain("key === 'fontScale'");
-		expect(setPref).toContain("this.nativeFontScaleStep = fontScaleStepOf(value)");
+		expect(setPref).toContain("this.nativeFontScaleStep = effectiveFontScaleStep(value,");
 		const applyPref = /private applyPref\(key: string, value: string\): void \{[\s\S]*?\n\t\}/.exec(INDEX)?.[0];
 		expect(applyPref).toBeDefined();
 		expect(applyPref).toContain("key === 'fontScale'");
-		expect(applyPref).toContain("this.nativeFontScaleStep = fontScaleStepOf(value)");
+		expect(applyPref).toContain("this.nativeFontScaleStep = effectiveFontScaleStep(value,");
 	});
 });
 
@@ -105,8 +110,10 @@ describe("native text follows the stop", () => {
 
 describe("the settings page's own rows follow the stop", () => {
 	test("row text scales through the same font-scale module", () => {
-		expect(SETTINGS).toContain("import { fontScaleStepOf, scaledFontSize } from '../common/font-scale';");
-		expect(SETTINGS).toContain("return scaledFontSize(base, fontScaleStepOf(this.fontScale));");
+		expect(SETTINGS).toContain("from '../common/font-scale';");
+		expect(SETTINGS).toContain(
+			"return scaledFontSize(base, effectiveFontScaleStep(this.fontScale, this.fontFollowSystem, this.systemFontScale));",
+		);
 		expect(SETTINGS).toContain("modifier.titleSize = this.fs(13);");
 	});
 

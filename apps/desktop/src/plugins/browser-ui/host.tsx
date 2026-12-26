@@ -1,1 +1,1 @@
-export { ManagedBrowserHost as default } from "./ManagedBrowserHost";
+export { ManagedBrowserHost, ManagedBrowserHost as default } from "./ManagedBrowserHost";

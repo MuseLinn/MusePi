@@ -38,7 +38,8 @@ import {
 	parseInsets,
 } from '../common/window-model';
 import { PREF_KEYS, PrefsStore } from '../common/prefs';
-import { fontScaleStepOf, scaledFontSize } from '../common/font-scale';
+import { effectiveFontScaleStep, fontScaleStepOf, scaledFontSize } from '../common/font-scale';
+import { authenticateUser, isSystemAuthAvailable } from '../common/user-auth';
 import { inkOn } from '../common/contrast';
 import { deleteCredential, getCredential, putCredential } from '../common/credential-store';
 import { LanDiscoveryScanner, NearbyLanHost } from '../common/lan-discovery';
@@ -465,6 +466,11 @@ interface MuseBridgeObject {	getSystemBars: () => string;
 	putCredential: (key: string, secret: string) => Promise<boolean>;
 	getCredential: (key: string) => Promise<string | null>;
 	deleteCredential: (key: string) => Promise<boolean>;
+	/**
+	 * Native HarmonyOS biometric / screen-lock authentication
+	 * (`@kit.UserAuthenticationKit`: Face / Fingerprint / PIN).
+	 */
+	authenticate: (title?: string) => Promise<boolean>;
 }
 
 @Entry
@@ -719,7 +725,12 @@ struct Index {
 			// COLOR_MODE_NOT_SET so live OS light/dark flips keep reaching the app.
 			this.applyAppColorModeForPref(storedTheme, this.window.themeDark);
 			this.materialStyle = Number(PrefsStore.get('tabBarMaterial', '0'));
-			this.nativeFontScaleStep = fontScaleStepOf(PrefsStore.get('fontScale', '15'));
+			this.fontFollowSystem = PrefsStore.get('fontFollowSystem', '0') === '1';
+			this.nativeFontScaleStep = effectiveFontScaleStep(
+				PrefsStore.get('fontScale', '15'),
+				this.fontFollowSystem,
+				this.window.systemFontScale,
+			);
 			this.paneWidthPref = Number(PrefsStore.get('paneWidth', '0')) || 0;
 			// Launch destination. The connect guide is a first-run wall, not the
 			// front door: a device that has ever bound a computer lands on the
@@ -909,6 +920,24 @@ struct Index {
 		if (next !== this.freeformWindow) {
 			this.freeformWindow = next;
 		}
+	}
+
+	/** System font-size scale changed — mirror into native & web when Follow System is enabled. */
+	@Monitor('window.systemFontScale')
+	onSystemFontScaleChanged(): void {
+		if (!this.fontFollowSystem) {
+			return;
+		}
+		const resolved = effectiveFontScaleStep(
+			PrefsStore.get('fontScale', '15'),
+			true,
+			this.window.systemFontScale,
+		);
+		this.nativeFontScaleStep = resolved;
+		this.runPageJs(
+			`window.__musepiPref && window.__musepiPref("fontScale", ${JSON.stringify(`${resolved}`)})`,
+			'system font scale',
+		);
 	}
 
 	/**
@@ -1686,7 +1715,15 @@ struct Index {
 			this.materialStyle = Number(value);
 		}
 		if (key === 'fontScale') {
-			this.nativeFontScaleStep = fontScaleStepOf(value);
+			this.nativeFontScaleStep = effectiveFontScaleStep(value, this.fontFollowSystem, this.window.systemFontScale);
+		}
+		if (key === 'fontFollowSystem') {
+			this.fontFollowSystem = value === '1';
+			this.nativeFontScaleStep = effectiveFontScaleStep(
+				PrefsStore.get('fontScale', '15'),
+				this.fontFollowSystem,
+				this.window.systemFontScale,
+			);
 		}
 		if (key === 'locale') {
 			applyAppLanguage(this.getUIContext().getHostContext(), value);
@@ -1724,7 +1761,20 @@ struct Index {
 			// Same rule as the bar material above: the choice was made on a
 			// native surface, so the native type follows it now, not on the
 			// next launch. The page still gets the push below.
-			this.nativeFontScaleStep = fontScaleStepOf(value);
+			this.nativeFontScaleStep = effectiveFontScaleStep(value, this.fontFollowSystem, this.window.systemFontScale);
+		}
+		if (key === 'fontFollowSystem') {
+			this.fontFollowSystem = value === '1';
+			const resolved = effectiveFontScaleStep(
+				PrefsStore.get('fontScale', '15'),
+				this.fontFollowSystem,
+				this.window.systemFontScale,
+			);
+			this.nativeFontScaleStep = resolved;
+			this.runPageJs(
+				`window.__musepiPref && window.__musepiPref("fontScale", ${JSON.stringify(`${resolved}`)})`,
+				'font follow system',
+			);
 		}
 		if (key === 'locale') {
 			applyAppLanguage(this.getUIContext().getHostContext(), value);
@@ -2968,6 +3018,7 @@ struct Index {
 	 * bar material has.
 	 */
 	@Local nativeFontScaleStep: number = 15;
+	@Local fontFollowSystem: boolean = false;
 
 	/** Page → native: mirror the accent. Shape-checked, not trusted. */
 	setAccentColor(hex: string): void {
@@ -3758,9 +3809,53 @@ struct Index {
 	 *  Android path). The raw result is pushed to the page, which resolves the
 	 *  credential and connects; the E2E link never lands in ArkTS beyond the
 	 *  moment of handoff. */
+	/** Native biometric / screen-lock prompt exposed to both bridge and remote-connect flows. */
+	private async authenticateNative(title?: string): Promise<boolean> {
+		const isZh = PrefsStore.get('locale', 'zh-CN').startsWith('zh');
+		return authenticateUser(title, isZh);
+	}
+
+	/**
+	 * Guard remote computer connections when `requireAuth` is enabled in Settings.
+	 * Gracefully continues with a notice if the device has no lock screen enrolled.
+	 */
+	private async verifyConnectionAuth(title?: string): Promise<boolean> {
+		if (PrefsStore.get('requireAuth', '0') !== '1') {
+			return true;
+		}
+		if (!isSystemAuthAvailable()) {
+			try {
+				this.getUIContext().getPromptAction().showToast({
+					message: $r('app.string.auth_not_enrolled_toast'),
+					duration: 2200,
+				});
+			} catch (_e) {
+				// ignore toast error
+			}
+			return true;
+		}
+		const ok = await this.authenticateNative(title);
+		if (!ok) {
+			triggerHaptic('warning');
+			try {
+				this.getUIContext().getPromptAction().showToast({
+					message: $r('app.string.auth_cancelled_toast'),
+					duration: 2000,
+				});
+			} catch (_e) {
+				// ignore toast error
+			}
+		}
+		return ok;
+	}
+
 	private async openScanner(): Promise<void> {
 		const context = this.getUIContext().getHostContext();
 		if (context === undefined) {
+			return;
+		}
+		const authOk = await this.verifyConnectionAuth();
+		if (!authOk) {
 			return;
 		}
 		// Camera is a runtime permission. Scan Kit's page would ask anyway, but
@@ -3787,6 +3882,14 @@ struct Index {
 	/** Native connect page → page: connect to a saved computer by id — the
 	 *  page resolves the credential (never mirrored to native) and connects. */
 	connectHost(id: string): void {
+		void this.connectHostGuarded(id);
+	}
+
+	private async connectHostGuarded(id: string): Promise<void> {
+		const authOk = await this.verifyConnectionAuth();
+		if (!authOk) {
+			return;
+		}
 		this.pushToPage(`window.__musepiConnectHost && window.__musepiConnectHost(${JSON.stringify(id)})`);
 	}
 
@@ -4278,6 +4381,10 @@ struct Index {
 		if (code === '' || host === '' || this.pairBusy) {
 			return;
 		}
+		const authOk = await this.verifyConnectionAuth();
+		if (!authOk) {
+			return;
+		}
 		triggerHaptic('confirm');
 		this.lastPairHost = host;
 		this.pairBusy = true;
@@ -4302,9 +4409,13 @@ struct Index {
 		}
 	}
 
-	private submitLinkSheet(): void {
+	private async submitLinkSheet(): Promise<void> {
 		const url = this.linkUrl.trim();
 		if (url === '') {
+			return;
+		}
+		const authOk = await this.verifyConnectionAuth();
+		if (!authOk) {
 			return;
 		}
 		triggerHaptic('confirm');
@@ -4402,7 +4513,7 @@ struct Index {
 					.maxLength(32)
 					.enterKeyType(EnterKeyType.Done)
 					.onSubmit(() => {
-						this.submitLinkSheet();
+						void this.submitLinkSheet();
 					})
 					.onChange((v: string) => {
 						this.linkName = v;
@@ -4426,7 +4537,7 @@ struct Index {
 					.animation({ duration: 200, curve: curves.springMotion(0.35, 0.9) })
 					.enabled(this.linkUrl.trim() !== '')
 					.onClick(() => {
-						this.submitLinkSheet();
+						void this.submitLinkSheet();
 					})
 			}
 			// Rejections stay on the form and are reported back by the page
@@ -5801,6 +5912,7 @@ struct Index {
 			putCredential: (key: string, secret: string): Promise<boolean> => putCredential(key, secret),
 			getCredential: (key: string): Promise<string | null> => getCredential(key),
 			deleteCredential: (key: string): Promise<boolean> => deleteCredential(key),
+			authenticate: (title?: string): Promise<boolean> => this.authenticateNative(title),
 		};
 	}
 
@@ -5922,8 +6034,8 @@ struct Index {
 							'openCameraSettings', 'getCameraDiagnostics', 'setTabBarMaterial', 'setComposerState', 'openPairSheet',
 							'openLinkSheet', 'closeConnectSheet', 'openSessionsSheet', 'setSessions', 'setConnectInfo', 'setHosts',
 							'setLiveView', 'notify', 'vibrate', 'haptic', 'setClipboard',
-							// Async credential surface (system Asset Store).
-							'putCredential', 'getCredential', 'deleteCredential'],
+							// Async credential & biometric surface.
+							'putCredential', 'getCredential', 'deleteCredential', 'authenticate'],
 						controller: this.controller,
 					})
 					.onPermissionRequest((event) => {
@@ -6188,13 +6300,14 @@ struct Index {
 				bottomReserve: this.sideRailOn() ? this.insets().bottom : this.bottomChromeHeight(),
 				titleButtonsReserve: this.titleButtonsReserve(),
 				palette: this.accentPalette,
+				systemFontScale: this.window.systemFontScale,
 				wide: this.settingsWide(),
 				page: this.settingsPage,
 				// V2: the stack level and the overlay's open flag stay HERE —
 				// the back key walks the same stack — so the page reports moves
 				// instead of writing them.
 				onNavigate: (page: string): void => {
-					this.settingsPage = page;
+					this.settingsPage = page === 'tabbar' ? 'appearance' : page;
 				},
 				onClose: (): void => {
 					this.settingsOpen = false;

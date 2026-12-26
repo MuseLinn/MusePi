@@ -19,6 +19,15 @@ export const shell = {
 	"shell.localLinuxEnvHint": "AVF Linux 终端 / Termux / 本机容器直连",
 	"shell.connectSectionRemote": "连接其他电脑",
 
+	// ── 安全验证与使用指南 ────────────────────────────────────────────────────
+	"shell.security.requireAuth": "连接前需要身份验证",
+	"shell.security.requireAuthHint": "连接电脑前需要通过锁屏密码或生物识别验证",
+	"shell.security.authPromptTitle": "验证身份以连接电脑",
+	"shell.security.authPromptSubtitle": "连接前请通过锁屏密码或生物识别验证",
+	"shell.security.authFailed": "身份验证已取消或未通过",
+	"shell.guide.howMusepiWorks": "使用指南",
+	"shell.guide.howMusepiWorksHint": "了解远程配对、本机工作台与常用功能",
+
 	// ── On-demand local Linux runtime & mirror selection ──────────────────────
 	"shell.localRuntime.onDemandTitle": "按需部署本机运行环境",
 	"shell.localRuntime.onDemandDesc":

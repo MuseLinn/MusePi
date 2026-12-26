@@ -37,6 +37,10 @@
       "value": "Light tactile feedback when switching pages and sending messages"
     },
     {
+      "name": "perm_biometric_reason",
+      "value": "Verify your identity with Face, Fingerprint, or PIN before connecting to remote computers"
+    },
+    {
       "name": "camera_permission_needed",
       "value": "Camera access is needed to scan — enable it in Settings"
     },
@@ -218,7 +222,7 @@
     },
     {
       "name": "settings_appearance_sub",
-      "value": "Theme, accent, text size"
+      "value": "Theme, accent, text size & material"
     },
     {
       "name": "settings_language",
@@ -373,6 +377,10 @@
       "value": "Text size"
     },
     {
+      "name": "font_xs",
+      "value": "XS"
+    },
+    {
       "name": "font_small",
       "value": "Small"
     },
@@ -383,6 +391,18 @@
     {
       "name": "font_large",
       "value": "Large"
+    },
+    {
+      "name": "font_xl",
+      "value": "XL"
+    },
+    {
+      "name": "font_follow_system",
+      "value": "Follow system text size"
+    },
+    {
+      "name": "font_follow_system_sub",
+      "value": "Match HarmonyOS system font scaling"
     },
     {
       "name": "accent_title",
@@ -1203,6 +1223,110 @@
     {
       "name": "sessions_empty_modes_hint",
       "value": "Connect a computer or local Linux runtime to work with Workbench projects and Bots"
+    },
+    {
+      "name": "auth_section_title",
+      "value": "Connection Security"
+    },
+    {
+      "name": "auth_require_title",
+      "value": "Require authentication"
+    },
+    {
+      "name": "auth_require_sub",
+      "value": "Verify Face, Fingerprint, or PIN before connecting to a remote computer"
+    },
+    {
+      "name": "auth_status_ready",
+      "value": "System auth ready"
+    },
+    {
+      "name": "auth_status_not_enrolled",
+      "value": "No screen lock enrolled"
+    },
+    {
+      "name": "auth_prompt_title",
+      "value": "Authenticate to connect"
+    },
+    {
+      "name": "auth_cancelled_toast",
+      "value": "Authentication cancelled; connection aborted"
+    },
+    {
+      "name": "auth_not_enrolled_toast",
+      "value": "No screen lock or biometrics enrolled on this device; continuing"
+    },
+    {
+      "name": "guide_entry_title",
+      "value": "How MusePi works"
+    },
+    {
+      "name": "guide_entry_sub",
+      "value": "Learn about cross-device handoff, local workbench & tips"
+    },
+    {
+      "name": "voice_speaker_title",
+      "value": "Available Speakers"
+    },
+    {
+      "name": "voice_speaker_auto",
+      "value": "Auto"
+    },
+    {
+      "name": "voice_speed_title",
+      "value": "Speed"
+    },
+    {
+      "name": "voice_pitch_title",
+      "value": "Pitch"
+    },
+    {
+      "name": "voice_textreader_btn",
+      "value": "Read-Aloud Panel"
+    },
+    {
+      "name": "voice_textreader_ready",
+      "value": "SpeechKit TextReader available"
+    },
+    {
+      "name": "voice_textreader_unavailable",
+      "value": "System TextReader panel is unavailable on this device"
+    },
+    {
+      "name": "voice_input_title",
+      "value": "Voice Input & Dictation (Speech Recognizer)"
+    },
+    {
+      "name": "voice_input_ready",
+      "value": "Recognizer ready"
+    },
+    {
+      "name": "voice_input_probing",
+      "value": "Probing recognizer…"
+    },
+    {
+      "name": "voice_input_listening",
+      "value": "Listening…"
+    },
+    {
+      "name": "voice_input_unavailable",
+      "value": "Offline ASR model unavailable"
+    },
+    {
+      "name": "voice_input_test_btn",
+      "value": "Test Dictation"
+    },
+    {
+      "name": "voice_input_stop_btn",
+      "value": "Stop Dictation"
+    },
+    {
+      "name": "voice_input_placeholder",
+      "value": "Tap above and speak to preview live offline dictation"
+    },
+    {
+      "name": "voice_input_mic_denied",
+      "value": "Microphone access is required to test voice dictation"
     }
   ]
 }

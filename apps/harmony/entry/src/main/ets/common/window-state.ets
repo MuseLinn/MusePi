@@ -67,6 +67,8 @@ export class WindowState {	/** A deep link or launcher shortcut waiting to be co
 	@Trace titleButtonWidthVp: number = 0;
 	/** Height (vp) of the immersive top titlebar / 3-button cluster. */
 	@Trace titleButtonHeightVp: number = 0;
+	/** HarmonyOS system `Configuration.fontSizeScale` ratio (default 1.0). */
+	@Trace systemFontScale: number = 1.0;
 }
 
 const WINDOW_STATE_KEY: string = 'musepiWindowState';

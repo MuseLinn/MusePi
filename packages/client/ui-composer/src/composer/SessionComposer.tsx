@@ -71,7 +71,11 @@ import {
 import { CompactionStatusLine } from "@musepi/client-ui-composer/src/composer/agent-status-line";
 import { ApprovalModeButton } from "@musepi/client-ui-composer/src/composer/approval-mode-button";
 import { CompanionArt, SubagentMiniPets, useCompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
-import { ContextRing, type UsageQuotaView } from "@musepi/client-ui-composer/src/composer/ContextRing";
+import {
+	ContextRing,
+	fetchUsageQuotaView,
+	type UsageQuotaView,
+} from "@musepi/client-ui-composer/src/composer/ContextRing";
 import { attachmentChipActions } from "@musepi/client-ui-composer/src/composer/chip-actions";
 import { CompletionMenus, SlashNotice } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
@@ -116,7 +120,7 @@ import type {
 	UsageReportView,
 	UsageUnreportedAccountView,
 } from "@musepi/client-ui-composer/src/composer/usage-panel";
-import { fmtQuotaDuration, UsagePanelCard } from "@musepi/client-ui-composer/src/composer/usage-panel";
+import { UsagePanelCard } from "@musepi/client-ui-composer/src/composer/usage-panel";
 import {
 	attachmentFileChips,
 	attachmentImageParts,
@@ -780,8 +784,10 @@ export function SessionComposer({
 
 	// ── Context-window usage (usage ring) ─────────────────────────────────
 	// Ring numbers come from the host `contextUsage` projection (pushed per
-	// committed event). The full `/context` facets — thresholds, snapcompact,
-	// breakdown — are a user-initiated one-off read, never a poll.
+	// committed event). When a session opens or resumes before the projection
+	// lands, a one-off `session.contextUsage` read seeds the ring so it never
+	// disappears from the composer chrome; opening the popover refreshes the
+	// full `/context` facets (thresholds, snapcompact, breakdown).
 	const [usageDetails, setUsageDetails] = useState<SessionUsageSnapshot | null>(null);
 	const loadUsageDetails = useCallback((): void => {
 		if (!rpc || !sessionId) return;
@@ -790,12 +796,18 @@ export function SessionComposer({
 			.then(usage => setUsageDetails(usage ?? null))
 			.catch(() => {});
 	}, [rpc, sessionId]);
+	useEffect(() => {
+		setUsageDetails(null);
+		if (!rpc || !sessionId || contextUsage != null) return;
+		loadUsageDetails();
+	}, [rpc, sessionId, contextUsage == null, loadUsageDetails]);
 	const handleRingOpen = useCallback(
 		(open: boolean): void => {
 			if (open) loadUsageDetails();
 		},
 		[loadUsageDetails],
 	);
+	const effectiveContextUsage = contextUsage ?? usageDetails;
 
 	// ── Manual context compaction (TUI /compact parity) ────────────────────
 	// The ring shows usage; this is the escape hatch when it fills up. The
@@ -932,72 +944,10 @@ export function SessionComposer({
 	);
 
 	// ── Provider subscription quota (TUI /usage parity) ───────────────────
-	// Fetched lazily by the ContextRing popover (hover/focus); converts the
-	// daemon's UsageReport[] wire shape into the compact popover view.
+	// Fetched lazily by the ContextRing popover (hover/click) via the shared
+	// normalizer in ContextRing.tsx.
 	const fetchUsageQuota = useCallback(async (): Promise<UsageQuotaView | null> => {
-		if (!rpc || !sessionId) return null;
-		try {
-			const res = await rpc.request<{
-				reports: Array<{
-					provider: string;
-					metadata?: Record<string, unknown>;
-					limits: Array<{
-						label: string;
-						scope?: { accountId?: string; windowId?: string };
-						amount?: { usedFraction?: number; remainingFraction?: number };
-						window?: { id?: string; label?: string; resetsAt?: number; resetLabel?: string };
-					}>;
-				}>;
-			}>("usage.reports", { sessionId });
-			const reports = res?.reports ?? [];
-			if (reports.length === 0) return null;
-			// Same-provider credentials merge into window rows with one
-			// side-by-side column each (tray / TUI /usage treatment) instead
-			// of the old flattened limit list.
-			const providers: Array<{
-				provider: string;
-				windows: Array<{
-					key: string;
-					label: string;
-					cells: Array<{ cred: string; usedPercent: number; resetsIn?: string }>;
-				}>;
-			}> = [];
-			for (const report of reports) {
-				let providerEntry = providers.find(p => p.provider === report.provider);
-				if (!providerEntry) {
-					providerEntry = { provider: report.provider, windows: [] };
-					providers.push(providerEntry);
-				}
-				const meta = report.metadata ?? {};
-				const cred =
-					(typeof meta.email === "string" && meta.email ? meta.email : undefined) ??
-					(typeof meta.accountId === "string" && meta.accountId ? meta.accountId : undefined) ??
-					report.provider;
-				for (const limit of report.limits ?? []) {
-					const usedFraction = limit.amount?.usedFraction;
-					if (usedFraction === undefined) continue;
-					const windowId = limit.window?.id ?? limit.scope?.windowId ?? "default";
-					const winKey = `${limit.label}|${windowId}`;
-					let win = providerEntry.windows.find(w => w.key === winKey);
-					if (!win) {
-						win = { key: winKey, label: limit.label, cells: [] };
-						providerEntry.windows.push(win);
-					}
-					const resetsAt = limit.window?.resetsAt;
-					win.cells.push({
-						cred,
-						usedPercent: usedFraction * 100,
-						...(resetsAt && resetsAt > Date.now() ? { resetsIn: fmtQuotaDuration(resetsAt - Date.now()) } : {}),
-					});
-				}
-			}
-			const cleaned = providers
-				.map(p => ({ provider: p.provider, windows: p.windows.filter(w => w.cells.length > 0) }))
-				.filter(p => p.windows.length > 0);
-			return cleaned.length > 0 ? { providers: cleaned } : null;
-		} catch {
-			return null;
-		}
+		return fetchUsageQuotaView(rpc, sessionId);
 	}, [rpc, sessionId]);
 
 	// GUI-native /usage: typing /usage in the composer shows this quota
@@ -2645,22 +2595,22 @@ export function SessionComposer({
 						{/* conversation.input.permission 座位槽:
 						 * 权限模式旁——与「本次调用允许什么」相关的扩展控件。 */}
 						<SlotHost rpc={rpc} slot={COMPOSER_PERMISSION_SLOT} sessionId={sessionId} cwd={cwd} />
-						{contextUsage != null && (
+						{(effectiveContextUsage != null || Boolean(sessionId && rpc)) && (
 							<ContextRing
-								percent={contextUsage.percent}
-								tokens={contextUsage.tokens}
-								contextWindow={contextUsage.contextWindow}
+								percent={effectiveContextUsage?.percent ?? 0}
+								tokens={effectiveContextUsage?.tokens ?? null}
+								contextWindow={effectiveContextUsage?.contextWindow ?? null}
 								threshold={usageDetails}
 								thresholdBusy={thresholdBusy}
 								thresholdError={thresholdError}
 								onThresholdChange={writeThresholdPercent}
 								onThresholdReset={resetThresholdPercent}
 								onThresholdSwitchToPercent={switchThresholdToPercent}
-								onCompact={compactContext}
+								onCompact={effectiveContextUsage != null ? compactContext : undefined}
 								compacting={compacting}
 								compactFailed={compactFailed}
 								snapcompact={usageDetails?.snapcompact ?? null}
-								usage={usageDetails?.usage ?? contextUsage.usage}
+								usage={usageDetails?.usage ?? contextUsage?.usage ?? null}
 								anchored={usageDetails?.breakdown?.anchored ?? null}
 								onOpenChange={handleRingOpen}
 								fetchQuota={fetchUsageQuota}

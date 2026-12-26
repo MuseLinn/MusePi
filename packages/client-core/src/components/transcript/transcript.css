@@ -8900,8 +8900,8 @@ button.presence-pop-row:focus-visible {
 }
 
 /* Reply reading guide (#W343): floating capsule over a long assistant reply
- * (back-to-start + chapter dropdown). L2 floating layer — glass recipe via
- * .gui-liquid-glass; placement is fixed by the component (portal to body). */
+ * (back-to-start + chapter dropdown). Portaled above .gui-chat-fade--top;
+ * fill/frost/rim/shadow come from `.gui-liquid-glass`. */
 .gui-reply-guide {
 	position: fixed;
 	z-index: 120;
@@ -8909,11 +8909,6 @@ button.presence-pop-row:focus-visible {
 	align-items: center;
 	height: 28px;
 	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--color-surface) 80%, transparent);
-	backdrop-filter: blur(22px) saturate(1.5);
-	-webkit-backdrop-filter: blur(22px) saturate(1.5);
-	border: 1px solid color-mix(in oklab, var(--color-text) 14%, var(--border));
-	box-shadow: 0 6px 20px oklch(0 0 0 / 22%);
 	animation: gui-reply-guide-in 140ms ease-out;
 }
 
@@ -8936,7 +8931,7 @@ button.presence-pop-row:focus-visible {
 	background: transparent;
 	color: var(--color-text);
 	font: inherit;
-	font-size: 11.5px;
+	font-size: var(--ui-font-size-xs);
 	font-weight: 500;
 	cursor: pointer;
 	white-space: nowrap;
@@ -8970,17 +8965,13 @@ button.presence-pop-row:focus-visible {
 	position: absolute;
 	top: calc(100% + 6px);
 	left: 0;
+	z-index: 121;
 	min-width: 200px;
 	max-width: 320px;
 	max-height: 46vh;
 	overflow-y: auto;
 	padding: 4px;
 	border-radius: var(--radius-xl);
-	border: 1px solid color-mix(in oklab, var(--color-text) 14%, var(--border));
-	background: color-mix(in oklab, var(--color-surface) 90%, transparent);
-	backdrop-filter: blur(24px) saturate(1.6);
-	-webkit-backdrop-filter: blur(24px) saturate(1.6);
-	box-shadow: 0 12px 36px oklch(0 0 0 / 28%);
 	display: flex;
 	flex-direction: column;
 }
@@ -8991,7 +8982,7 @@ button.presence-pop-row:focus-visible {
 	min-height: 28px;
 	padding: 5px 10px;
 	border-radius: var(--radius-lg);
-	font-size: 12.5px;
+	font-size: var(--ui-font-size-xs);
 	text-align: left;
 }
 

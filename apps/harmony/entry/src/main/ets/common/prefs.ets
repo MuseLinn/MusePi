@@ -110,11 +110,16 @@ export const PREF_KEYS: string[] = [
 	// is custom but not which colour, which would boot on the last preset.
 	'accentCustom',
 	'fontScale',
+	'fontFollowSystem',
 	'locale',
 	'tabBarMaterial',
+	'requireAuth',
 	'notifyOnFinish',
 	'notifyOnAsk',
 	'notifyDnd',
 	'voiceStyle',
 	'voiceLocale',
+	'voiceSpeed',
+	'voicePitch',
+	'voicePerson',
 ];

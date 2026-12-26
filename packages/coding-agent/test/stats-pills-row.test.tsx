@@ -190,7 +190,8 @@ describe("stats row session data", () => {
 			await render("s2");
 			expect(container.textContent).not.toContain("110 tokens");
 			expect(container.textContent).not.toContain("20.0 tok/s");
-			expect(container.textContent).toContain("—");
+			expect(container.textContent).not.toContain("—");
+			expect(container.querySelector(".mpstats-empty .mpstats-empty-dot")).not.toBeNull();
 		} finally {
 			await unmount(root);
 		}
@@ -211,14 +212,15 @@ describe("stats row session data", () => {
 		try {
 			const placeholder = container.querySelector(".mpstats-empty");
 			expect(placeholder).not.toBeNull();
-			expect(container.textContent).toContain("—");
+			expect(container.textContent).not.toContain("—");
+			expect(placeholder!.querySelector(".mpstats-empty-dot")).not.toBeNull();
 			expect(view.getComputedStyle(placeholder!).minHeight).toBe("24px");
 			await act(async () => {
 				response.resolve(null);
 				await response.promise;
 			});
 			expect(container.querySelector(".mpstats-empty")).not.toBeNull();
-			expect(container.textContent).toContain("—");
+			expect(container.textContent).not.toContain("—");
 			expect(view.getComputedStyle(placeholder!).minHeight).toBe("24px");
 			await act(async () => {
 				vi.advanceTimersByTime(3000);

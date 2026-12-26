@@ -2,17 +2,37 @@
  * （--glass-* / --color-* / --radius-* 由宿主主题在 :root 提供），
  * 让这枚插件的视觉跟着应用主题走，而不是自带一份写死的配色。 */
 
-/* 两枚胶囊是同一个 dock 座位上的两条独立条目（activity / usage），
- * 排布由宿主的 dock 行负责。空读数占位由第一条条目渲染，保证输入区
- * 在初始加载与空会话之间不跳动。 */
+/* 两枚胶囊共享 24px 恒定高度与自然平滑变形：空态为精致微胶囊圆点，
+ * 读数到达时横向平滑展开且零垂直跳动（无 rAF，motion-off/reduced-motion 瞬时切换）。 */
+.mpstats-anchor {
+	display: inline-flex;
+	align-items: center;
+	height: 24px;
+	min-height: 24px;
+	box-sizing: border-box;
+}
+
 .mpstats-empty {
 	display: inline-flex;
 	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 24px;
 	min-height: 24px;
-	padding: 0 4px;
-	font-size: 11px;
-	line-height: 16px;
-	color: var(--color-text-faint);
+	padding: 0;
+	box-sizing: border-box;
+	border-radius: var(--radius-full, 999px);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-text) 10%, transparent);
+	line-height: 1;
+	transition: opacity 180ms ease-out;
+}
+
+.mpstats-empty-dot {
+	width: 4px;
+	height: 4px;
+	border-radius: var(--radius-full, 999px);
+	background: color-mix(in oklab, var(--color-text-faint) 65%, transparent);
 }
 
 .mpstats-pill {
@@ -20,11 +40,17 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
-	padding: 2px 9px;
+	height: 24px;
+	min-height: 24px;
+	max-width: 420px;
+	padding: 0 10px;
+	box-sizing: border-box;
 	border: 0;
-	border-radius: 999px;
-	font-size: 11px;
-	line-height: 16px;
+	border-radius: var(--radius-full, 999px);
+	font-size: clamp(10px, var(--ui-font-size-2xs, 11px), 13px);
+	line-height: 1;
+	white-space: nowrap;
+	overflow: hidden;
 	font-family: inherit;
 	font-variant-numeric: tabular-nums;
 	color: var(--color-text-muted);
@@ -34,11 +60,44 @@
 	box-shadow:
 		inset 0 1px 0 var(--glass-edge-hi),
 		inset 0 -1px 0 var(--glass-edge-lo);
+	animation: mpstats-pill-morph 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 	transition:
+		max-width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		padding 220ms cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 180ms ease-out,
 		color 120ms ease-out,
 		background-color 120ms ease-out,
 		box-shadow 120ms ease-out,
 		transform 120ms var(--spring-liquid, ease-out);
+}
+
+@keyframes mpstats-pill-morph {
+	from {
+		max-width: 28px;
+		padding-inline: 5px;
+		opacity: 0.35;
+	}
+	to {
+		max-width: 420px;
+		padding-inline: 10px;
+		opacity: 1;
+	}
+}
+
+.gui-motion-off .mpstats-pill,
+.gui-motion-off .mpstats-empty,
+.gui-motion-off .mpstats-pop-motion {
+	animation: none;
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.mpstats-pill,
+	.mpstats-empty,
+	.mpstats-pop-motion {
+		animation: none;
+		transition: none;
+	}
 }
 
 button.mpstats-pill {
