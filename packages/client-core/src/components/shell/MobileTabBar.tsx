@@ -56,7 +56,12 @@ function readMotionOff(): boolean {
 	return document.documentElement.classList.contains("gui-motion-off");
 }
 
-function subscribeMotionOff(onStoreChange: () => void): () => void {
+function readSideRail(): boolean {
+	if (typeof document === "undefined") return false;
+	return document.documentElement.classList.contains("sh-side-rail");
+}
+
+function subscribeRootClass(onStoreChange: () => void): () => void {
 	if (typeof document === "undefined" || typeof MutationObserver === "undefined") return () => {};
 	const observer = new MutationObserver(onStoreChange);
 	observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
@@ -64,7 +69,11 @@ function subscribeMotionOff(onStoreChange: () => void): () => void {
 }
 
 function useMotionOff(): boolean {
-	return useSyncExternalStore(subscribeMotionOff, readMotionOff, () => false);
+	return useSyncExternalStore(subscribeRootClass, readMotionOff, () => false);
+}
+
+function useSideRail(): boolean {
+	return useSyncExternalStore(subscribeRootClass, readSideRail, () => false);
 }
 
 /** Floating bottom navigation for the mobile shells (Capacitor / HarmonyOS
@@ -93,6 +102,7 @@ export function MobileTabBar({
 	const [pressedTab, setPressedTab] = useState<MobileTab | null>(null);
 	const [nudgingTab, setNudgingTab] = useState<MobileTab | null>(null);
 	const motionOff = useMotionOff();
+	const sideRail = useSideRail();
 
 	const clearNudge = (tab?: MobileTab): void => {
 		if (nudgeTimerRef.current !== null) {
@@ -154,7 +164,7 @@ export function MobileTabBar({
 		// resize listener alone races the shell's rail-class toggle (it can
 		// measure the pre-rotation geometry and strand the tile outside the
 		// rail), so also observe the bar's own box: a mode flip changes its
-		// size (239×60 ↔ 91×200) after the class lands, and RO callbacks run
+		// size (239×60 ↔ 60×viewport) after the class lands, and RO callbacks run
 		// before paint.
 		const onResize = (): void => place(false);
 		window.addEventListener("resize", onResize);
@@ -192,7 +202,12 @@ export function MobileTabBar({
 	if (isHarmonyShell()) return null;
 
 	return (
-		<nav ref={navRef} className="sh-tabbar gui-liquid-glass" aria-label={t("shell.tabNavigation")}>
+		<nav
+			ref={navRef}
+			className="sh-tabbar gui-liquid-glass"
+			data-rail-mode={sideRail ? "slim-rail" : "bottom-pill"}
+			aria-label={t("shell.tabNavigation")}
+		>
 			{/* The travelling accent tile. It sits behind the items and is
 			 * decorative: the active state is still announced by `aria-current`
 			 * on the button itself. */}

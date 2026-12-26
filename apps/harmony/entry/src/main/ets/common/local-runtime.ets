@@ -34,8 +34,35 @@ export const LOCAL_RUNTIME_META_FILENAME: string = 'runtime-meta.json';
 /** Default remote artifact filename fetched from a mirror base URL. */
 export const LOCAL_RUNTIME_REMOTE_ARTIFACT: string = 'alpine-minirootfs-3.21.3-aarch64.tar.gz';
 
+/** Runtime edition identifiers for the dual-edition HarmonyOS Code Workbench. */
+export const LOCAL_RUNTIME_EDITION_OPENEULER: string = 'openeuler';
+export const LOCAL_RUNTIME_EDITION_ALPINE: string = 'alpine';
+
+/** Built-in lightweight container distribution metadata (Edition 2). */
+export const LOCAL_RUNTIME_CONTAINER_DISTRO: string = 'Alpine 3.21.3';
+export const LOCAL_RUNTIME_CONTAINER_ARCH: string = 'aarch64';
+
+/** Official SHA-256 digest for `alpine-minirootfs-3.21.3-aarch64.tar.gz`. */
+export const LOCAL_RUNTIME_ALPINE_SHA256: string =
+	'ead8a4b37867bd19e7417dd078748e2312c0aea364403d96758d63ea8ff261ea';
+
+/** Official HarmonyOS Fusion Development Engine (openEuler) package bundle name. */
+export const LOCAL_RUNTIME_OPENEULER_BUNDLE: string =
+	'com.huawei.developer.rgm.images_openeuler22.03';
+
 /** Default per-mirror HEAD probe timeout in milliseconds. */
 export const DEFAULT_MIRROR_PROBE_TIMEOUT_MS: number = 1500;
+
+/** Resolved HarmonyOS form factor and dual-edition priority order. */
+export interface RuntimeFormFactorInfo {
+	formFactor: string;
+	isPcMode: boolean;
+	primaryEdition: string;
+	secondaryEdition: string;
+	editionOrder: string[];
+	deviceType: string;
+	freeformWindow: boolean;
+}
 
 /** Mirror preset entry for global + China accelerated runtime downloads. */
 export interface LocalRuntimeMirrorPreset {
@@ -72,6 +99,10 @@ export interface LocalRuntimeStorageInfo {
 	installed: boolean;
 	bytes: number;
 	sha256: string;
+	sha256Verified: boolean;
+	distroVersion: string;
+	arch: string;
+	artifactName: string;
 	mirrorId: string;
 	sourceUrl: string;
 	updatedAtMs: number;
@@ -123,6 +154,10 @@ interface SingleHttpOutcome {
 
 interface StoredRuntimeMeta {
 	sha256: string;
+	sha256Verified: boolean;
+	distroVersion: string;
+	arch: string;
+	artifactName: string;
 	mirrorId: string;
 	sourceUrl: string;
 	updatedAtMs: number;
@@ -142,29 +177,29 @@ export const LOCAL_RUNTIME_MIRRORS: LocalRuntimeMirrorPreset[] = [
 		id: 'cloudflare',
 		region: 'global',
 		label: 'Cloudflare CDN',
-		probeUrl: 'https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64/',
-		imageBaseUrl: 'https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64',
+		probeUrl: 'https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz',
+		imageBaseUrl: 'https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64',
 	},
 	{
 		id: 'tuna',
 		region: 'cn',
 		label: 'Tsinghua TUNA',
-		probeUrl: 'https://mirrors.tuna.tsinghua.edu.cn/alpine/latest-stable/releases/aarch64/',
-		imageBaseUrl: 'https://mirrors.tuna.tsinghua.edu.cn/alpine/latest-stable/releases/aarch64',
+		probeUrl: 'https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz',
+		imageBaseUrl: 'https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.21/releases/aarch64',
 	},
 	{
 		id: 'aliyun',
 		region: 'cn',
 		label: 'Aliyun Mirror',
-		probeUrl: 'https://mirrors.aliyun.com/alpine/latest-stable/releases/aarch64/',
-		imageBaseUrl: 'https://mirrors.aliyun.com/alpine/latest-stable/releases/aarch64',
+		probeUrl: 'https://mirrors.aliyun.com/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz',
+		imageBaseUrl: 'https://mirrors.aliyun.com/alpine/v3.21/releases/aarch64',
 	},
 	{
 		id: 'huawei',
 		region: 'cn',
 		label: 'Huawei Cloud',
-		probeUrl: 'https://repo.huaweicloud.com/alpine/latest-stable/releases/aarch64/',
-		imageBaseUrl: 'https://repo.huaweicloud.com/alpine/latest-stable/releases/aarch64',
+		probeUrl: 'https://repo.huaweicloud.com/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.3-aarch64.tar.gz',
+		imageBaseUrl: 'https://repo.huaweicloud.com/alpine/v3.21/releases/aarch64',
 	},
 ];
 
@@ -348,9 +383,80 @@ export function buildLocalLinuxWsUrl(result: LocalLinuxProbeResult): string {
 	return `ws://127.0.0.1:${port}/ws`;
 }
 
-/** Copyable 1-line bootstrap command for Alpine (HiShell / Termony) or Debian/Ubuntu. */
+/**
+ * Resolve current HarmonyOS form factor and primary runtime edition.
+ *
+ * On HarmonyOS PC (`2in1` / `pc`) or a tablet switched into freeform computer
+ * mode, Edition 1 (official Fusion Dev Engine · openEuler) is promoted to the
+ * primary top option. On Phone / Tablet touch mode, Edition 2 (on-demand
+ * sandbox Alpine 3.21.3 aarch64) is primary and Edition 1 is clearly badged
+ * as HarmonyOS PC & tablet computer mode only.
+ */
+export function resolveRuntimeFormFactor(
+	deviceType: string,
+	freeformWindow: boolean,
+): RuntimeFormFactorInfo {
+	const raw = deviceType.trim().toLowerCase();
+	const isPcMode = raw === '2in1' || raw === 'pc' || freeformWindow;
+	let formFactor = 'phone';
+	if (isPcMode) {
+		formFactor = 'pc';
+	} else if (raw === 'tablet') {
+		formFactor = 'tablet';
+	}
+	const primaryEdition = isPcMode ? LOCAL_RUNTIME_EDITION_OPENEULER : LOCAL_RUNTIME_EDITION_ALPINE;
+	const secondaryEdition = isPcMode ? LOCAL_RUNTIME_EDITION_ALPINE : LOCAL_RUNTIME_EDITION_OPENEULER;
+	return {
+		formFactor: formFactor,
+		isPcMode: isPcMode,
+		primaryEdition: primaryEdition,
+		secondaryEdition: secondaryEdition,
+		editionOrder: [primaryEdition, secondaryEdition],
+		deviceType: raw !== '' ? raw : 'unknown',
+		freeformWindow: freeformWindow,
+	};
+}
+
+/**
+ * Resolve the expected official SHA-256 for built-in Alpine 3.21.3 mirrors.
+ * Custom mirrors return `''` so arbitrary user images still compute and store
+ * their live SHA-256 without failing against the Alpine digest.
+ */
+export function expectedSha256ForMirror(mirrorId: string, imageUrl: string): string {
+	if (mirrorId === 'custom') {
+		return '';
+	}
+	if (imageUrl.endsWith(`/${LOCAL_RUNTIME_REMOTE_ARTIFACT}`)) {
+		return LOCAL_RUNTIME_ALPINE_SHA256;
+	}
+	return '';
+}
+
+/** Format a short SHA-256 prefix for compact UI display (empty when unset). */
+export function formatSha256Prefix(sha256: string, length: number = 12): string {
+	const clean = normalizeSha256(sha256);
+	if (clean === '') {
+		return '';
+	}
+	const clamped = Math.max(8, Math.min(64, Math.round(length)));
+	return clamped >= 64 ? clean : `${clean.slice(0, clamped)}…`;
+}
+
+/**
+ * Copyable 1-line bootstrap & start command for Huawei's official Fusion
+ * Development Engine (openEuler) on HarmonyOS PC / MatePad Edge computer mode.
+ */
+export function buildOpenEulerBootstrapCommand(port: number): string {
+	const safePort = port >= 1 && port <= 65535 ? port : DEFAULT_LOCAL_LINUX_PORTS[0];
+	return `dnf install -y git curl unzip bash && curl -fsSL https://bun.sh/install | bash && ~/.bun/bin/bunx musepi daemon --host 127.0.0.1 --port ${safePort}`;
+}
+
+/** Copyable 1-line bootstrap command for openEuler (Fusion Dev Engine), Alpine (HiShell / Termony), or Debian/Ubuntu. */
 export function buildLocalLinuxBootstrapCommand(distro: string, port: number): string {
 	const safePort = port >= 1 && port <= 65535 ? port : DEFAULT_LOCAL_LINUX_PORTS[0];
+	if (distro === 'openeuler') {
+		return buildOpenEulerBootstrapCommand(safePort);
+	}
 	if (distro === 'debian') {
 		return `curl -fsSL https://bun.sh/install | bash && ~/.bun/bin/bunx musepi daemon --host 127.0.0.1 --port ${safePort}`;
 	}
@@ -512,12 +618,28 @@ function readStoredRuntimeMeta(metaPath: string): StoredRuntimeMeta | null {
 		const raw = fs.readTextSync(metaPath);
 		const parsed = JSON.parse(raw) as Record<string, Object>;
 		const sha = typeof parsed['sha256'] === 'string' ? parsed['sha256'] as string : '';
+		const shaVerified = typeof parsed['sha256Verified'] === 'boolean'
+			? parsed['sha256Verified'] as boolean
+			: normalizeSha256(sha) !== '';
+		const distroVersion = typeof parsed['distroVersion'] === 'string' && (parsed['distroVersion'] as string).trim() !== ''
+			? parsed['distroVersion'] as string
+			: LOCAL_RUNTIME_CONTAINER_DISTRO;
+		const arch = typeof parsed['arch'] === 'string' && (parsed['arch'] as string).trim() !== ''
+			? parsed['arch'] as string
+			: LOCAL_RUNTIME_CONTAINER_ARCH;
+		const artifactName = typeof parsed['artifactName'] === 'string' && (parsed['artifactName'] as string).trim() !== ''
+			? parsed['artifactName'] as string
+			: LOCAL_RUNTIME_REMOTE_ARTIFACT;
 		const mirrorId = typeof parsed['mirrorId'] === 'string' ? parsed['mirrorId'] as string : '';
 		const sourceUrl = typeof parsed['sourceUrl'] === 'string' ? parsed['sourceUrl'] as string : '';
 		const updatedAtMs = typeof parsed['updatedAtMs'] === 'number' ? parsed['updatedAtMs'] as number : 0;
 		const bytes = typeof parsed['bytes'] === 'number' ? parsed['bytes'] as number : 0;
 		return {
 			sha256: sha,
+			sha256Verified: shaVerified,
+			distroVersion: distroVersion,
+			arch: arch,
+			artifactName: artifactName,
 			mirrorId: mirrorId,
 			sourceUrl: sourceUrl,
 			updatedAtMs: updatedAtMs,
@@ -557,6 +679,10 @@ export function getLocalRuntimeStorageInfo(filesDir: string): LocalRuntimeStorag
 		installed: false,
 		bytes: 0,
 		sha256: '',
+		sha256Verified: false,
+		distroVersion: LOCAL_RUNTIME_CONTAINER_DISTRO,
+		arch: LOCAL_RUNTIME_CONTAINER_ARCH,
+		artifactName: LOCAL_RUNTIME_REMOTE_ARTIFACT,
 		mirrorId: '',
 		sourceUrl: '',
 		updatedAtMs: 0,
@@ -576,6 +702,10 @@ export function getLocalRuntimeStorageInfo(filesDir: string): LocalRuntimeStorag
 			installed: true,
 			bytes: stat.size,
 			sha256: meta !== null ? meta.sha256 : '',
+			sha256Verified: meta !== null ? meta.sha256Verified : false,
+			distroVersion: meta !== null ? meta.distroVersion : LOCAL_RUNTIME_CONTAINER_DISTRO,
+			arch: meta !== null ? meta.arch : LOCAL_RUNTIME_CONTAINER_ARCH,
+			artifactName: meta !== null ? meta.artifactName : LOCAL_RUNTIME_REMOTE_ARTIFACT,
 			mirrorId: meta !== null ? meta.mirrorId : '',
 			sourceUrl: meta !== null ? meta.sourceUrl : '',
 			updatedAtMs: meta !== null ? meta.updatedAtMs : 0,
@@ -777,6 +907,10 @@ export async function downloadLocalRuntimeImage(
 		fs.renameSync(partPath, imagePath);
 		writeStoredRuntimeMeta(metaPath, {
 			sha256: actualSha256,
+			sha256Verified: expectedClean !== '' ? actualSha256 === expectedClean : normalizeSha256(actualSha256) !== '',
+			distroVersion: LOCAL_RUNTIME_CONTAINER_DISTRO,
+			arch: LOCAL_RUNTIME_CONTAINER_ARCH,
+			artifactName: LOCAL_RUNTIME_REMOTE_ARTIFACT,
 			mirrorId: mirrorId,
 			sourceUrl: imageUrl,
 			updatedAtMs: Date.now(),

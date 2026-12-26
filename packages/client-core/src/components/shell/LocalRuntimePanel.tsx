@@ -582,12 +582,62 @@ export function LocalRuntimePanel({
 
 	const currentStageIndex = stageRank(downloadStage);
 	const isInstalled = Boolean(runtimeEnv?.installed);
+	const displayPort = result?.port ?? savedPort ?? DEFAULT_LOCAL_RUNTIME_PORTS[0];
+	const installPathText = runtimeEnv?.runtimeDir?.trim() || t("shell.localRuntime.factInstallPathDefault");
+	const sizeFactText =
+		isInstalled && runtimeEnv && runtimeEnv.installedBytes > 0
+			? t("shell.localRuntime.factSizeInstalled", { size: formatRuntimeBytes(runtimeEnv.installedBytes) })
+			: isDeploying && downloadProgress
+				? t("shell.localRuntime.progressDetail", {
+						received: formatRuntimeBytes(downloadProgress.bytesReceived),
+						total: formatRuntimeBytes(downloadProgress.totalBytes || DEFAULT_RUNTIME_MANIFEST.expectedBytes),
+						mirror: mirrorLabel(activeMirror, downloadProgress.mirrorId),
+					})
+				: t("shell.localRuntime.factSizePending", {
+						size: formatRuntimeBytes(DEFAULT_RUNTIME_MANIFEST.expectedBytes),
+					});
+	const normalizedSha = runtimeEnv?.sha256?.trim() ?? "";
+	const shaFactText =
+		downloadStage === "verifying"
+			? t("shell.localRuntime.factShaVerifying")
+			: isInstalled && normalizedSha.length >= 12
+				? t("shell.localRuntime.factShaVerified", {
+						digest: `${normalizedSha.slice(0, 8)}…${normalizedSha.slice(-6)}`,
+					})
+				: isInstalled
+					? t("shell.localRuntime.factShaUnpinned")
+					: t("shell.localRuntime.factShaPending");
+	const loopbackFactText = t("shell.localRuntime.factLoopbackValue", { port: String(displayPort) });
+
+	const editionLabeling = (
+		<div
+			className={`lr-edition-block${compact ? " lr-edition-block--compact" : ""}`}
+			data-runtime-edition-block="true"
+		>
+			<div className="lr-edition-strip">
+				<span className="lr-edition-badge" data-runtime-edition="android-mobile">
+					<Smartphone size={12} aria-hidden="true" />
+					<span>{t("shell.localRuntime.editionBadge")}</span>
+				</span>
+				<span className="lr-edition-pill" data-runtime-spec="alpine">
+					{t("shell.localRuntime.editionSpec")}
+				</span>
+				<span className="lr-edition-pill lr-edition-pill--fallback" data-runtime-fallback="termux">
+					{t("shell.localRuntime.termuxFallbackBadge")}
+				</span>
+			</div>
+			<p className="lr-edition-note" data-runtime-distinction="true">
+				{t("shell.localRuntime.editionDistinction")}
+			</p>
+		</div>
+	);
 
 	return (
 		<div
 			className={`lr-panel${compact ? " lr-panel--compact" : ""}`}
 			data-runtime-status={probing ? "probing" : (result?.status ?? "idle")}
 		>
+			{compact && editionLabeling}
 			{!compact && (
 				<section className="lr-hero" aria-label={t("settings.localLinux.title")}>
 					<div className="lr-hero-top">
@@ -626,6 +676,7 @@ export function LocalRuntimePanel({
 						</button>
 					</div>
 					<p className="lr-hero-desc">{t("settings.localLinux.heroDesc")}</p>
+					{editionLabeling}
 				</section>
 			)}
 
@@ -652,6 +703,29 @@ export function LocalRuntimePanel({
 										<span>{t("shell.localRuntime.avfReadyBadge", { api: String(runtimeEnv.apiLevel) })}</span>
 									</span>
 								)}
+							</div>
+
+							<div className="lr-facts-grid" data-runtime-facts="true">
+								<div className="lr-fact-cell" data-runtime-fact="install-path">
+									<span className="lr-fact-label">{t("shell.localRuntime.factInstallPathLabel")}</span>
+									<code className="lr-fact-value lr-fact-value--mono" data-selectable="true">
+										{installPathText}
+									</code>
+								</div>
+								<div className="lr-fact-cell" data-runtime-fact="bundle-size">
+									<span className="lr-fact-label">{t("shell.localRuntime.factSizeLabel")}</span>
+									<span className="lr-fact-value">{sizeFactText}</span>
+								</div>
+								<div className="lr-fact-cell" data-runtime-fact="sha256">
+									<span className="lr-fact-label">{t("shell.localRuntime.factShaLabel")}</span>
+									<span className="lr-fact-value">{shaFactText}</span>
+								</div>
+								<div className="lr-fact-cell" data-runtime-fact="loopback">
+									<span className="lr-fact-label">{t("shell.localRuntime.factLoopbackLabel")}</span>
+									<code className="lr-fact-value lr-fact-value--mono" data-selectable="true">
+										{loopbackFactText}
+									</code>
+								</div>
 							</div>
 
 							<div className="lr-mirror-bar">

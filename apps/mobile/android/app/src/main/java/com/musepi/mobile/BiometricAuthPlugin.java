@@ -149,35 +149,43 @@ public class BiometricAuthPlugin extends Plugin {
 
 	@SuppressWarnings("deprecation")
 	private static boolean isBiometricAvailable(Context context) {
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-			BiometricManager bm = context.getSystemService(BiometricManager.class);
-			if (bm == null) return false;
-			int status = bm.canAuthenticate(
-				BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.BIOMETRIC_WEAK);
-			return status == BiometricManager.BIOMETRIC_SUCCESS;
-		}
-		if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
-			BiometricManager bm = context.getSystemService(BiometricManager.class);
-			return bm != null && bm.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS;
-		}
-		if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P) {
-			PackageManager pm = context.getPackageManager();
-			return pm != null && pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT);
+		try {
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+				BiometricManager bm = context.getSystemService(BiometricManager.class);
+				if (bm == null) return false;
+				int status = bm.canAuthenticate(
+					BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.BIOMETRIC_WEAK);
+				return status == BiometricManager.BIOMETRIC_SUCCESS;
+			}
+			if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+				BiometricManager bm = context.getSystemService(BiometricManager.class);
+				return bm != null && bm.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS;
+			}
+			if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P) {
+				PackageManager pm = context.getPackageManager();
+				return pm != null && pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT);
+			}
+		} catch (SecurityException ignored) {
+			return false;
 		}
 		return false;
 	}
 
 	private static boolean computeAvailability(Context context, boolean biometric, boolean deviceCredential) {
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-			BiometricManager bm = context.getSystemService(BiometricManager.class);
-			if (bm != null) {
-				int status = bm.canAuthenticate(
-					BiometricManager.Authenticators.BIOMETRIC_STRONG
-						| BiometricManager.Authenticators.BIOMETRIC_WEAK
-						| BiometricManager.Authenticators.DEVICE_CREDENTIAL);
-				if (status == BiometricManager.BIOMETRIC_SUCCESS) {
-					return true;
+			try {
+				BiometricManager bm = context.getSystemService(BiometricManager.class);
+				if (bm != null) {
+					int status = bm.canAuthenticate(
+						BiometricManager.Authenticators.BIOMETRIC_STRONG
+							| BiometricManager.Authenticators.BIOMETRIC_WEAK
+							| BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+					if (status == BiometricManager.BIOMETRIC_SUCCESS) {
+						return true;
+					}
 				}
+			} catch (SecurityException ignored) {
+				// Fall back to KeyguardManager device-credential check below.
 			}
 			return biometric || deviceCredential;
 		}

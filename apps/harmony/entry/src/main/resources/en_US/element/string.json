@@ -966,7 +966,7 @@
     },
     {
       "name": "local_image_download",
-      "value": "Download Image"
+      "value": "Race & Download Container Image"
     },
     {
       "name": "local_image_redownload",
@@ -1855,6 +1855,94 @@
     {
       "name": "usage_requests_sessions",
       "value": "%d requests · %d sessions"
+    },
+    {
+      "name": "runtime_form_pc",
+      "value": "Form factor: HarmonyOS PC / Computer Mode (2in1)"
+    },
+    {
+      "name": "runtime_form_tablet_phone",
+      "value": "Form factor: HarmonyOS Tablet / Phone Mode"
+    },
+    {
+      "name": "runtime_probe_loopback_btn",
+      "value": "Probe 127.0.0.1"
+    },
+    {
+      "name": "runtime_ed1_overline",
+      "value": "Edition 1 · HarmonyOS PC & Desktop Mode"
+    },
+    {
+      "name": "runtime_ed1_title",
+      "value": "Official Fusion Dev Engine · openEuler"
+    },
+    {
+      "name": "runtime_ed1_badge_pc",
+      "value": "PC Mode Recommended · Official Native Linux"
+    },
+    {
+      "name": "runtime_ed1_badge_pc_only",
+      "value": "HarmonyOS PC & Tablet Desktop Mode Only"
+    },
+    {
+      "name": "runtime_ed1_badge_tech",
+      "value": "openEuler · Fusion Dev Engine"
+    },
+    {
+      "name": "runtime_ed1_desc",
+      "value": "Runs directly inside Huawei's official Fusion Dev Engine (openEuler) with full dnf / bash / Node / Bun / Git toolchain and zero sandbox limits, auto-discovered over 127.0.0.1:{3113,8301,8399}."
+    },
+    {
+      "name": "runtime_ed1_cmd_label",
+      "value": "openEuler (Fusion Dev Engine) Bootstrap & Start"
+    },
+    {
+      "name": "runtime_ed1_copy_btn",
+      "value": "Copy openEuler Command"
+    },
+    {
+      "name": "runtime_ed2_overline",
+      "value": "Edition 2 · HarmonyOS Phone & Tablet"
+    },
+    {
+      "name": "runtime_ed2_title",
+      "value": "Built-in Lightweight Linux · Alpine 3.21.3 (aarch64)"
+    },
+    {
+      "name": "runtime_ed2_badge_mobile",
+      "value": "Phone/Tablet Universal · On-Demand Sandbox"
+    },
+    {
+      "name": "runtime_ed2_badge_tech",
+      "value": "Alpine 3.21.3 · aarch64"
+    },
+    {
+      "name": "runtime_ed2_desc",
+      "value": "Races global & China mirrors (TUNA/Aliyun/Huawei/Cloudflare/GitHub) to download SHA-256 verified alpine-minirootfs-3.21.3-aarch64.tar.gz into app sandbox (filesDir/linux-runtime/) for uml-ohos boot, plus HiShell / Termony fallback commands."
+    },
+    {
+      "name": "runtime_ed2_meta_version",
+      "value": "Version & Arch"
+    },
+    {
+      "name": "runtime_ed2_meta_size",
+      "value": "On-Disk Size"
+    },
+    {
+      "name": "runtime_ed2_meta_sha256",
+      "value": "SHA-256 Digest"
+    },
+    {
+      "name": "runtime_ed2_meta_path",
+      "value": "Sandbox Path"
+    },
+    {
+      "name": "runtime_ed2_sha_verified",
+      "value": "SHA-256 Verified"
+    },
+    {
+      "name": "runtime_ed2_fallback_title",
+      "value": "HiShell / Termony Terminal Fallback"
     }
   ]
 }

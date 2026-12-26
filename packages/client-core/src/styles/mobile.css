@@ -280,13 +280,109 @@ svg {
 	color: var(--accent-fg);
 }
 
-/* ── Wide Side Rail: pin Settings to bottom (desktop & AGY parity) ────────
- * Connect & Chat stay grouped at the top of the left vertical rail while
- * Settings anchors cleanly to the bottom via `margin-top: auto`. Horizontal
- * phone pill mode keeps its 3-tab equal spacing untouched. */
+/* ── Slim Full-Height Flush Side Rail (HarmonyOS 60vp & Desktop AppRail parity) ──
+ * Docks flush to the left edge on wide Android / tablet / foldable screens
+ * (≥840px via `.sh-side-rail`) with zero outer margin or floating drop-shadow,
+ * a subtle 1px right hairline divider, 48×48 icon+label items, a squircle
+ * active sliding indicator, and bottom-pinned Settings (`margin-top: auto`).
+ * Portrait phone floating bottom pill (`!sh-side-rail`) remains untouched. */
+:root {
+	--sh-rail-w: 60px;
+}
+
+.sh-side-rail .sh-app,
+.sh-side-rail .sh-tab-page {
+	padding-left: calc(var(--sh-rail-w, 60px) + var(--safe-left, 0px));
+}
+
+.sh-side-rail .sh-connect {
+	padding-left: calc(var(--sh-rail-w, 60px) + var(--safe-left, 0px) + 16px);
+}
+
 .sh-side-rail .sh-tabbar {
-	bottom: calc(12px + var(--safe-bottom, 0px));
+	position: fixed;
+	left: 0;
+	right: auto;
+	top: 0;
+	bottom: 0;
+	transform: none;
+	box-sizing: border-box;
+	width: calc(var(--sh-rail-w, 60px) + var(--safe-left, 0px));
+	flex-direction: column;
+	align-items: center;
 	justify-content: flex-start;
+	gap: 6px;
+	padding: calc(10px + var(--safe-top, 0px)) 6px calc(12px + var(--safe-bottom, 0px))
+		calc(6px + var(--safe-left, 0px));
+	border-radius: 0;
+	border-right: 1px solid var(--border);
+	background: color-mix(in oklab, var(--bg-inset) 92%, var(--bg) 8%);
+	box-shadow: none;
+}
+
+:root[data-theme="light"] .sh-side-rail .sh-tabbar,
+:root[data-color-scheme="light"] .sh-side-rail .sh-tabbar {
+	background: color-mix(in oklab, var(--bg-raised) 96%, var(--bg) 4%);
+}
+
+.sh-side-rail .sh-tabbar.gui-liquid-glass {
+	box-shadow: none;
+}
+
+.sh-side-rail .sh-tabbar.gui-liquid-glass::after {
+	box-shadow: none;
+}
+
+.sh-side-rail .sh-tabbar-item {
+	width: 48px;
+	height: 48px;
+	min-width: 48px;
+	min-height: 48px;
+	padding: 4px 2px;
+	gap: 2px;
+	border-radius: var(--radius-xl);
+	flex-shrink: 0;
+}
+
+.sh-side-rail .sh-tabbar-item > span:last-child {
+	font-size: 10px;
+	line-height: 1.15;
+	font-weight: 500;
+	letter-spacing: 0.01em;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sh-side-rail .sh-tabbar-item--active > span:last-child {
+	font-weight: 600;
+}
+
+.sh-side-rail .sh-tabbar-item:hover:not(:disabled) {
+	color: var(--fg);
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+}
+
+.sh-side-rail .sh-tabbar-item--active:hover:not(:disabled) {
+	color: var(--color-accent);
+	background: transparent;
+}
+
+.sh-side-rail .sh-tabbar-item:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 1px;
+}
+
+.sh-side-rail .sh-tabbar-dot {
+	top: 6px;
+	right: 7px;
+}
+
+.sh-side-rail .sh-tabbar-indicator {
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 26%, transparent);
 }
 
 .sh-side-rail .sh-tabbar-item[data-tab-slot="settings"],
