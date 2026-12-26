@@ -361,10 +361,10 @@ describe("Wave 17D.3 — Strict Antigravity /theme Chat Wallpaper Parity", () =>
 		expect(fullRaster.colWidth).toBe(1200);
 		expect(fullRaster.colObjectFit).toBe("cover");
 
-		// Appearance Hero preview keeps its dedicated vertical veil and 0.42 opacity.
+		// Appearance Hero preview matches real ChatView opacity (0.9) and flat veil (no legacy 0.42 dim / fake gradient).
 		const preview = await inspect(520, { inPreview: true });
-		expect(preview.chatOpacity).toBeCloseTo(0.9 * 0.42, 2);
-		expect(preview.veilBgImage).toContain("linear-gradient(");
+		expect(preview.chatOpacity).toBeCloseTo(0.9, 2);
+		expect(preview.veilBgImage).toBe("none");
 	});
 
 	it("disables wallpaper transitions when .gui-motion-off is active", async () => {
@@ -468,6 +468,7 @@ describe("Wave 20B — Full Theme Surface Parity (Sidebars, Rails, Header & Full
 				};
 				return {
 					body: bgOf("body"),
+					main: bgOf(".gui-main"),
 					header: bgOf(".gui-header"),
 					rail: bgOf(".gui-rail"),
 					paneSide: bgOf(".gui-side-keeper > .gui-pane-side"),
@@ -490,7 +491,8 @@ describe("Wave 20B — Full Theme Surface Parity (Sidebars, Rails, Header & Full
 
 		const win = await inspectSurfaces({ platform: "win32" });
 		expect(win.body).toBe(sidebarColor);
-		expect(win.header).toBe(sidebarColor);
+		expect(win.main).toBe(sidebarColor);
+		expect(win.header).toBe("rgba(0, 0, 0, 0)");
 		expect(win.rail).toBe(sidebarColor);
 		expect(win.paneSide).toBe(sidebarColor);
 		expect(win.contributedSide).toBe(sidebarColor);
@@ -513,5 +515,209 @@ describe("Wave 20B — Full Theme Surface Parity (Sidebars, Rails, Header & Full
 		expect(mac.header).toBe("rgba(0, 0, 0, 0)");
 		expect(mac.rail).toBe(sidebarColor);
 		expect(mac.workbenchFrame).toBe(canvasColor);
+	});
+});
+
+describe("Wave 21A — Top-Bar Seam Elimination & Settings Nav Shadow Unclipping", () => {
+	it("composites left titlebar and right .gui-header to identical RGB (delta === 0) on opaque win32/linux in light and dark modes", async () => {
+		const p = await ensureBrowserPage();
+		const sample = async (opts: {
+			platform: "win32" | "linux" | "darwin";
+			theme: "light" | "dark";
+			sidebarBg: string;
+			overlayBg: string;
+			transparent?: boolean;
+			split?: boolean;
+		}) => {
+			const { platform, theme, sidebarBg, overlayBg, transparent = false, split = false } = opts;
+			await p.setViewport({ width: 1280, height: 800 });
+			await p.setContent(`
+				<html data-platform="${platform}" data-theme="${theme}"${transparent ? ' data-transparent-window="1"' : ""}>
+				<head>
+					<style>
+						${BASE_VARS}
+						:root {
+							--bg: ${theme === "dark" ? "#1c1c20" : "#f7f5f0"};
+							--bg-overlay: ${overlayBg};
+							--theme-sidebar-bg: ${sidebarBg};
+							--gui-glass-alpha: 0.55;
+							--gui-header-h: 48px;
+							--gui-side-w: 256px;
+							--gui-rail-w: 52px;
+						}
+						${UTILITIES}
+						${LAYOUT_TOKENS}
+						${CASCADE}
+					</style>
+				</head>
+				<body>
+					<div class="gui-shell">
+						<div class="gui-main relative flex min-h-0 flex-1">
+							<div class="gui-window-titleband"></div>
+							<aside class="gui-rail"></aside>
+							<div class="gui-settings-nav-wrap">
+								<div id="gui-settings-nav-slot" class="gui-settings-nav-slot">
+									<div class="gui-settings-nav-col flex h-full w-full flex-shrink-0 flex-col overflow-hidden"></div>
+								</div>
+							</div>
+							<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
+								<header class="gui-header${split ? " gui-header--split" : ""} flex h-12 flex-shrink-0"></header>
+								<div class="gui-settings-surface"></div>
+							</div>
+						</div>
+					</div>
+				</body>
+				</html>
+			`);
+			return p.evaluate(() => {
+				const parseRgba = (color: string): [number, number, number, number] => {
+					const canvas = document.createElement("canvas");
+					canvas.width = 1;
+					canvas.height = 1;
+					const ctx = canvas.getContext("2d");
+					if (!ctx) throw new Error("2D canvas context unavailable");
+					ctx.fillStyle = color;
+					ctx.fillRect(0, 0, 1, 1);
+					const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+					return [r ?? 0, g ?? 0, b ?? 0, (a ?? 255) / 255];
+				};
+				const over = (
+					fg: [number, number, number, number],
+					bg: [number, number, number, number],
+				): [number, number, number, number] => {
+					const a = fg[3] + bg[3] * (1 - fg[3]);
+					if (a === 0) return [0, 0, 0, 0];
+					return [
+						Math.round((fg[0] * fg[3] + bg[0] * bg[3] * (1 - fg[3])) / a),
+						Math.round((fg[1] * fg[3] + bg[1] * bg[3] * (1 - fg[3])) / a),
+						Math.round((fg[2] * fg[3] + bg[2] * bg[3] * (1 - fg[3])) / a),
+						a,
+					];
+				};
+				const bodyBg = getComputedStyle(document.body).backgroundColor;
+				const mainBg = getComputedStyle(document.querySelector<HTMLElement>(".gui-main")!).backgroundColor;
+				const titlebandBg = getComputedStyle(document.querySelector<HTMLElement>(".gui-window-titleband")!).backgroundColor;
+				const headerEl = document.querySelector<HTMLElement>(".gui-header")!;
+				const headerBg = getComputedStyle(headerEl).backgroundColor;
+				const headerBeforeBg = getComputedStyle(headerEl, "::before").backgroundColor;
+
+				const mainComp = over(parseRgba(mainBg), parseRgba(bodyBg));
+				const leftTopbar = over(parseRgba(titlebandBg), mainComp);
+				const rightHeader = over(parseRgba(headerBeforeBg), over(parseRgba(headerBg), mainComp));
+				const delta = Math.max(
+					Math.abs(leftTopbar[0] - rightHeader[0]),
+					Math.abs(leftTopbar[1] - rightHeader[1]),
+					Math.abs(leftTopbar[2] - rightHeader[2]),
+				);
+				return {
+					mainBg,
+					headerBg,
+					headerBeforeBg,
+					leftTopbar,
+					rightHeader,
+					delta,
+				};
+			});
+		};
+
+		const cases = [
+			{ platform: "win32" as const, theme: "light" as const, sidebarBg: "#fbefdc", overlayBg: "rgb(255, 0, 170)", expected: [251, 239, 220, 1] },
+			{ platform: "win32" as const, theme: "dark" as const, sidebarBg: "#1f2433", overlayBg: "rgb(0, 204, 255)", expected: [31, 36, 51, 1] },
+			{ platform: "linux" as const, theme: "light" as const, sidebarBg: "#e8f1ee", overlayBg: "rgb(255, 0, 170)", expected: [232, 241, 238, 1] },
+			{ platform: "linux" as const, theme: "dark" as const, sidebarBg: "#221e28", overlayBg: "rgb(0, 204, 255)", expected: [34, 30, 40, 1] },
+			{ platform: "win32" as const, theme: "dark" as const, sidebarBg: "#1f2433", overlayBg: "rgb(0, 204, 255)", split: true, expected: [31, 36, 51, 1] },
+		];
+
+		for (const c of cases) {
+			const res = await sample(c);
+			expect(res.headerBg).toBe("rgba(0, 0, 0, 0)");
+			expect(res.headerBeforeBg).toBe("rgba(0, 0, 0, 0)");
+			expect(res.leftTopbar).toEqual(c.expected);
+			expect(res.rightHeader).toEqual(c.expected);
+			expect(res.delta).toBe(0);
+		}
+
+		// macOS transparent vibrancy windows preserve the dark-mode translucent wash.
+		const macDark = await sample({
+			platform: "darwin",
+			theme: "dark",
+			sidebarBg: "#1f2433",
+			overlayBg: "rgb(0, 204, 255)",
+			transparent: true,
+		});
+		expect(macDark.headerBg).toBe("rgba(0, 0, 0, 0)");
+		expect(macDark.mainBg).not.toBe("rgb(31, 36, 51)");
+		expect(macDark.delta).toBe(0);
+	});
+
+	it("keeps .gui-settings-nav-slot overflow visible and aligned to the 4-column sidebar geometry", async () => {
+		const p = await ensureBrowserPage();
+		await p.setViewport({ width: 1280, height: 800 });
+		await p.setContent(`
+			<html data-platform="win32" data-theme="light">
+			<head>
+				<style>
+					${BASE_VARS}
+					:root {
+						--gui-header-h: 48px;
+						--gui-side-w: 256px;
+						--gui-rail-w: 52px;
+					}
+					${UTILITIES}
+					${LAYOUT_TOKENS}
+					${CASCADE}
+				</style>
+			</head>
+			<body>
+				<div class="gui-shell">
+					<div class="gui-main relative flex min-h-0 flex-1">
+						<aside class="gui-rail"></aside>
+						<div class="gui-side-keeper" data-panel="home">
+							<aside class="gui-pane-side"></aside>
+						</div>
+						<div class="gui-settings-nav-wrap">
+							<div id="gui-settings-nav-slot" class="gui-settings-nav-slot">
+								<div class="gui-settings-nav-col flex h-full w-full flex-shrink-0 flex-col overflow-hidden"></div>
+							</div>
+						</div>
+						<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
+							<div class="gui-workbench-frame"></div>
+							<div class="gui-settings-surface"></div>
+						</div>
+					</div>
+				</div>
+			</body>
+			</html>
+		`);
+		const geo = await p.evaluate(() => {
+			const slot = getComputedStyle(document.querySelector<HTMLElement>(".gui-settings-nav-slot")!);
+			const navCol = getComputedStyle(document.querySelector<HTMLElement>(".gui-settings-nav-col")!);
+			const sidePane = getComputedStyle(document.querySelector<HTMLElement>(".gui-side-keeper > .gui-pane-side")!);
+			const workbench = getComputedStyle(document.querySelector<HTMLElement>(".gui-workbench-frame")!);
+			const settingsSurface = getComputedStyle(document.querySelector<HTMLElement>(".gui-settings-surface")!);
+			return {
+				slotOverflow: slot.overflow,
+				slotOverflowX: slot.overflowX,
+				slotOverflowY: slot.overflowY,
+				slotPadding: [slot.paddingTop, slot.paddingRight, slot.paddingBottom, slot.paddingLeft],
+				sideMargin: [sidePane.marginTop, sidePane.marginRight, sidePane.marginBottom, sidePane.marginLeft],
+				navColOverflow: navCol.overflow,
+				navColRadius: navCol.borderRadius,
+				workbenchMargin: [workbench.marginTop, workbench.marginRight, workbench.marginBottom, workbench.marginLeft],
+				settingsMargin: [
+					settingsSurface.marginTop,
+					settingsSurface.marginRight,
+					settingsSurface.marginBottom,
+					settingsSurface.marginLeft,
+				],
+			};
+		});
+		expect(geo.slotOverflow).toBe("visible");
+		expect(geo.slotOverflowX).toBe("visible");
+		expect(geo.slotOverflowY).toBe("visible");
+		expect(geo.slotPadding).toEqual(geo.sideMargin);
+		expect(geo.navColOverflow).toBe("hidden");
+		expect(geo.navColRadius).toBe("20px");
+		expect(geo.settingsMargin).toEqual(geo.workbenchMargin);
 	});
 });

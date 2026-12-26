@@ -82,6 +82,7 @@ const listeners = new Set<() => void>();
 
 export type UiThemeId =
 	| "default"
+	| "default-animated"
 	| "warm"
 	| "cool"
 	| "midnight"
@@ -136,14 +137,16 @@ const PAIRED: ReadonlyArray<{ id: UiThemeId; label: string }> = [
 ];
 
 export const LIGHT_THEME_PRESETS: ReadonlyArray<{ id: UiThemeId; label: string }> = [
-	{ id: "default", label: "Default" },
+	{ id: "default", label: "Default (Clean)" },
+	{ id: "default-animated", label: "Default (Animated SVG)" },
 	{ id: "warm", label: "Warm" },
 	{ id: "cool", label: "Cool" },
 	...PAIRED,
 ];
 
 export const DARK_THEME_PRESETS: ReadonlyArray<{ id: UiThemeId; label: string }> = [
-	{ id: "default", label: "Default" },
+	{ id: "default", label: "Default (Clean)" },
+	{ id: "default-animated", label: "Default (Animated SVG)" },
 	{ id: "midnight", label: "Midnight" },
 	{ id: "graphite", label: "Graphite" },
 	...PAIRED,
@@ -153,7 +156,8 @@ export const DARK_THEME_PRESETS: ReadonlyArray<{ id: UiThemeId; label: string }>
  *  where one pick drives both schemes (each variant has its own token block
  *  in tokens.css, so following-system switches apply the right one). */
 export const UNIFIED_THEME_PRESETS: ReadonlyArray<{ id: UiThemeId; label: string }> = [
-	{ id: "default", label: "Default" },
+	{ id: "default", label: "Default (Clean)" },
+	{ id: "default-animated", label: "Default (Animated SVG)" },
 	...PAIRED,
 ];
 
@@ -328,7 +332,7 @@ function buildThemeCatalog(): {
 				label: preset.label,
 				source: "builtin" as const,
 				swatches: profile.swatches,
-				hasWallpapers: Boolean(profile.homeWallpaper),
+				hasWallpapers: Boolean(profile.homeWallpaper || profile.chatWallpaper),
 			};
 		});
 
@@ -597,7 +601,7 @@ function getActiveThemeWallpapersSnapshot(): ActiveThemeWallpapersState {
 		homeGlow: profile.homeGlow,
 		isPluginHomeWallpaper: false,
 		home: wallpapersEnabled ? profile.homeWallpaper : undefined,
-		chat: undefined,
+		chat: wallpapersEnabled ? profile.chatWallpaper : undefined,
 		chatColumn: undefined,
 	};
 	return cachedWallpapersSnapshot;

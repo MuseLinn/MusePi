@@ -2584,7 +2584,10 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 	flex-shrink: 0;
 	min-width: 0;
 	height: 100%;
-	overflow: hidden;
+	/* Keep visible so the portalled L1 nav card's outer box-shadow is never
+	 * clipped; .gui-settings-nav-col owns rounded clipping and
+	 * .gui-settings-nav-scroll owns scrolling. */
+	overflow: visible;
 	/* Width rides the same transient variable as every built-in pane
 	 * (`--gui-side-w`, written per animation frame during a seam drag and
 	 * committed to React state only on release): the slot follows the
@@ -2594,17 +2597,10 @@ button[title]:has(svg):not(:has(span)):not(.gui-composer-ico):not(.gui-composer-
 	width: var(--gui-side-w);
 	/* Window band: this slot is the band (gui-window-drag.css), and the strip
 	 * its padding reserves is the part that actually drags; the nav column
-	 * portalled into it opts out.
-	 *
-	 * The padding is the SAME card geometry every floating card gets:
-	 * top = header + one gutter (the slot starts at the window top, so
-	 * without it the nav painted into the titlebar row), left = one
-	 * gutter, bottom = two gutters. The portalled nav column is the L1
-	 * card (gui-glass.css) filling what remains, so it reports the same
-	 * top and bottom edges as the content card beside it instead of
-	 * running edge-to-edge to the window bottom. */
-	padding: calc(var(--gui-header-h) + var(--gui-card-gutter)) 0 calc(var(--gui-card-gutter) * 2)
-		var(--gui-card-gutter);
+	 * portalled into it opts out. Padding matches the 4-column sidebar geometry
+	 * (.gui-pane-side in gui-chat.css) so Workspace/Settings switches never
+	 * shift sidebar edges. */
+	padding: calc(var(--gui-header-h) + var(--gui-shell-inset-top)) 0 var(--gui-shell-inset-bottom) 0;
 	/* Transparent like .gui-sidebar: .gui-main already paints the single
 	 * workspace glass layer; a second scrim here stacked on top of it and
 	 * read darker than the shell (settings/main 色差). */

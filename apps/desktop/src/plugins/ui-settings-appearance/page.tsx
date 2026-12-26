@@ -120,7 +120,7 @@ import {
 } from "@musepi/client-ui-conversation/src/client/TurnNavigator";
 import { AppRail, type RailItem } from "@musepi/client-ui-layout/src/client/AppRail";
 import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
-import { Button, GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import { Button, GuiSelect, Icon, Reveal, useFloatingMenu, useSeasonalTouches } from "@musepi/client-ui-primitives";
 import { SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import { ChatSection } from "@musepi/client-ui-settings-form/src/client/chat";
 import { NumberStepper } from "@musepi/client-ui-settings-form/src/client/shared";
@@ -370,6 +370,7 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 	// the host plumbing callbacks into this page.
 	const showAvatars = useAvatarPreference();
 	const brandIconStyle = useBrandIconStyle();
+	const seasonalTouches = useSeasonalTouches();
 	// Picking the already-active theme (theme.ts setThemePreference) emits
 	// musepi-theme-toggle-shake — jiggle the active segmented button instead
 	// of running another overlay. The class is removed on animationend (no
@@ -704,6 +705,8 @@ export default function AppearanceSettingsPage({ rpc }: SlotComponentProps): Rea
 		glassTint,
 		motion,
 		showAvatars,
+		seasonalTouches.enabled,
+		seasonalTouches.activeSeason,
 		composerInputStyle,
 		stageConfig.prismRim,
 		stageConfig.prismSpectrum,

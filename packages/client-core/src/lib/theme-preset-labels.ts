@@ -4,6 +4,7 @@ import type { TranslationKey, UiThemeId } from "@musepi/client-core";
  *  that names a built-in palette (settings appearance page, first-run primer). */
 export const THEME_PRESET_LABEL: Record<UiThemeId, TranslationKey> = {
 	default: "settings.themePresetDefault",
+	"default-animated": "settings.themePresetDefaultAnimated",
 	warm: "settings.themePresetWarm",
 	cool: "settings.themePresetCool",
 	midnight: "settings.themePresetMidnight",
@@ -23,7 +24,7 @@ export const THEME_PRESET_LABEL: Record<UiThemeId, TranslationKey> = {
 	vesper: "settings.themePresetVesper",
 };
 
-/** Narrow check for whether a theme id is one of the 18 built-in presets. */
+/** Narrow check for whether a theme id is one of the 19 built-in presets. */
 export function isBuiltinUiThemeId(id: string): id is UiThemeId {
 	return Object.hasOwn(THEME_PRESET_LABEL, id);
 }

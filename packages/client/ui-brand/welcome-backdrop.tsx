@@ -51,12 +51,20 @@ function subscribeWelcomeBackdrop(onChange: () => void): () => void {
 	};
 }
 
-/** The backdrop itself: a full-bleed dot grid behind the hero. It carries the
- *  hero's own stage class (`.gui-welcome-mark`, absolute inset 0), so it lands
- *  in the same box whether the host or a plugin renders it. */
+/** The backdrop itself: a quiet, airy dot grid behind the empty-state hero
+ *  when no themed wallpaper is active. Carries `.gui-welcome-mark` (absolute
+ *  inset 0) so the host and brand plugin share the exact same stage box. */
 export function WelcomeBackdrop(): React.JSX.Element | null {
 	const [pref, setPref] = useState(readWelcomeBackdrop);
 	useEffect(() => subscribeWelcomeBackdrop(() => setPref(readWelcomeBackdrop())), []);
 	if (!pref.on) return null;
-	return <DotMatrixMark text={pref.text} className="gui-welcome-mark" />;
+	return (
+		<DotMatrixMark
+			text={pref.text}
+			className="gui-welcome-mark"
+			gridGap={9}
+			dotRadius={1.55}
+			accentChance={0.012}
+		/>
+	);
 }

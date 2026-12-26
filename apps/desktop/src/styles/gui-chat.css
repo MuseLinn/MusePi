@@ -1932,14 +1932,29 @@ body.gui-window-resizing .gui-chat-column .gui-transcript {
 }
 
 .gui-appearance-sticky-canvas {
-	height: 224px;
+	height: 304px;
 	padding: 8px;
 	box-sizing: border-box;
 }
 
 .gui-appearance-sticky-canvas > .gui-effect-preview--session {
 	height: 100%;
+	gap: 8px;
+	padding: calc(62px * var(--gui-density, 1)) calc(14px * var(--gui-density, 1)) 0;
 	border-radius: var(--radius-xl);
+	background-color: var(--bg);
+}
+
+.gui-appearance-sticky-canvas > .gui-effect-preview--session > .gui-effect-preview-body {
+	gap: 6px;
+	padding-bottom: 4px;
+	-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%);
+	mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent 100%);
+}
+
+.gui-appearance-sticky-canvas > .gui-effect-preview--session > .gui-effect-preview-composer-shell {
+	flex-shrink: 0;
+	margin: 0 2px 8px;
 }
 
 @keyframes gui-appearance-sticky-in {
@@ -1968,7 +1983,7 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 	box-sizing: border-box;
 	border-radius: var(--radius-2xl);
 	border: 1px solid var(--glass-hairline, var(--border));
-	background: color-mix(in oklab, var(--bg-overlay, var(--color-surface-sunken)) 72%, var(--color-surface));
+	background: var(--theme-sidebar-bg, var(--bg));
 	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent), var(--gui-card-shadow);
 	overflow: hidden;
 }
@@ -1980,18 +1995,23 @@ html.gui-motion-off .gui-appearance-sticky-preview {
 	border: 1px solid var(--glass-hairline, var(--border));
 	box-shadow: inset 0 1px 0 var(--glass-rim-hi, transparent);
 }
-.gui-effect-preview--session {
+.gui-appearance-hero-window > :is(.gui-rail, .gui-right-rail) {
+	background-color: var(--theme-sidebar-bg, var(--bg));
+}
+.gui-effect-preview.gui-effect-preview--session {
 	position: relative;
 	height: 100%;
 	padding: calc(64px * var(--gui-density, 1)) calc(18px * var(--gui-density, 1)) 0;
 	border-radius: var(--radius-2xl);
+	background-color: var(--bg);
 	overflow: hidden;
 }
-.gui-effect-preview--session .gui-theme-wallpaper-img--chat {
-	opacity: calc(var(--gui-wallpaper-opacity, 1) * 0.42);
+.gui-appearance-hero-window > .gui-effect-preview--session::after,
+.gui-appearance-sticky-canvas > .gui-effect-preview--session::after {
+	content: none;
 }
 .gui-effect-preview--session .gui-theme-wallpaper-veil {
-	background: linear-gradient(180deg, color-mix(in oklab, var(--color-surface) 64%, transparent) 0%, color-mix(in oklab, var(--color-surface) 74%, transparent) 56%, color-mix(in oklab, var(--color-surface) 92%, transparent) 100%);
+	background: color-mix(in oklab, var(--bg) var(--theme-wallpaper-veil, 0%), transparent);
 }
 
 .gui-effect-preview-body {
@@ -4243,9 +4263,6 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 .gui-shell .gui-settings-nav-col {
 	background-color: var(--theme-sidebar-bg, var(--bg));
 }
-:root:not([data-platform="darwin"]):not([data-transparent-window]) .gui-header:not(.gui-header--split) {
-	background-color: var(--theme-sidebar-bg, var(--bg));
-}
 .gui-main:has(.gui-pane-side--collapsed) .gui-workbench-frame,
 .gui-main:has(.gui-side-keeper--peek) .gui-workbench-frame { margin-left: 0; }
 .gui-workbench-stage,
@@ -4943,8 +4960,8 @@ body.gui-window-resizing .gui-header-spacer {
 	 * other second-tier seam. Right = one gutter, bottom = two, top stays
 	 * one gutter because the resident GuiHeader above supplies the 48px
 	 * header band (48 + 8 = the shared 56px top edge). */
-	margin: var(--gui-card-gutter) var(--gui-card-gutter) calc(var(--gui-card-gutter) * 2)
-		calc(var(--gui-card-gutter) * 2);
+	margin: var(--gui-shell-inset-top) var(--gui-card-gutter) var(--gui-shell-inset-bottom)
+		var(--gui-shell-rail-gap);
 	border-radius: var(--radius-2xl);
 	overflow: hidden;
 }

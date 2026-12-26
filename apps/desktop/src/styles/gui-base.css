@@ -126,7 +126,9 @@ html:root body {
  * above at (0,1,2) — silently, since source order is already correct.
  */
 :root[data-platform="win32"]:not([data-transparent-window]) body,
-:root[data-platform="linux"]:not([data-transparent-window]) body {
+:root[data-platform="linux"]:not([data-transparent-window]) body,
+:root[data-platform="win32"]:not([data-transparent-window]) .gui-main,
+:root[data-platform="linux"]:not([data-transparent-window]) .gui-main {
 	background: var(--theme-sidebar-bg, var(--bg));
 }
 

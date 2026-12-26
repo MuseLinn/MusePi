@@ -2079,12 +2079,11 @@
 	background: transparent;
 }
 
-/* Dark scheme: the 55% base can't cover light wallpaper patches behind the
- * translucent window — muted text becomes unreadable. Heavier overlay keeps
- * the single-layer glass look while restoring contrast (slider still
- * scales it via the derived --gui-glass-overlay; the window-transparency
- * toggle still overrides via an inline 100%). */
-[data-theme="dark"] .gui-main {
+/* Dark scheme translucent glass wash: applies only to native vibrancy or
+ * explicitly transparent windows so opaque win32/linux frames keep a uniform
+ * --theme-sidebar-bg surface across the top bar. */
+:root[data-platform="darwin"][data-theme="dark"] .gui-main,
+:root[data-transparent-window][data-theme="dark"] .gui-main {
 	--gui-glass-overlay: clamp(28%, calc(88% * (1 - var(--gui-glass-alpha, 0.55))), 88%);
 	background: color-mix(in oklab, var(--bg-overlay) var(--gui-glass-overlay, calc(88% * var(--gui-glass-alpha, 1))), transparent);
 }

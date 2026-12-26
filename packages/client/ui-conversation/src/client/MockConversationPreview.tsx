@@ -388,7 +388,7 @@ export function MockComposer({
 	focused?: boolean;
 	/** Momentary press highlight when the Hero virtual pointer clicks Send. */
 	sendPressed?: boolean;
-	/** Omit seasonal snow cap and corner frost inside compact hero previews to avoid chip overlap. */
+	/** Omit seasonal snow cap and corner frost when a caller explicitly disables them. */
 	suppressSeasonal?: boolean;
 }): ReactNode {
 	const seasonal = useSeasonalTouches();
@@ -922,7 +922,7 @@ export function MockConversationPreview({
 				denyPressed ? " gui-effect-preview--deny-pressed" : ""
 			}${closingFlourish ? " gui-effect-preview--finale" : ""}`}
 		>
-			<ThemeWallpaperLayer surface="chat" />
+			<ThemeWallpaperLayer surface={inWelcome ? "home" : "chat"} />
 			<MockAgentIsland
 				showAvatar={showAvatars}
 				heroScene={heroScene}
@@ -1013,7 +1013,7 @@ export function MockConversationPreview({
 					input={typingInput}
 					focused={composerFocused}
 					sendPressed={sendPressed}
-					suppressSeasonal={framed}
+					suppressSeasonal={false}
 				/>
 			)}
 			{heroScene && closingFlourish && (
