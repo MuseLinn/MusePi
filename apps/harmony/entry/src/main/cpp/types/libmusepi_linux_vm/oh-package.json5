@@ -1,0 +1,6 @@
+{
+  "name": "libmusepi_linux_vm.so",
+  "types": "./Index.d.ts",
+  "version": "1.0.0",
+  "description": "MusePi built-in W^X-compliant TinyEMU RISC-V 64 Linux VM native NAPI engine."
+}

@@ -6,5 +6,7 @@
 	"main": "",
 	"author": "musepi",
 	"license": "MIT",
-	"dependencies": {}
+	"dependencies": {
+		"libmusepi_linux_vm.so": "file:./src/main/cpp/types/libmusepi_linux_vm"
+	}
 }

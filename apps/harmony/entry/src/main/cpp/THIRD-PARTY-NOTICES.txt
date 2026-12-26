@@ -1,0 +1,127 @@
+THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
+=============================================
+
+libmusepi_linux_vm embeds a headless RISC-V 64 + VirtIO + SLiRP subset of
+Fabrice Bellard's TinyEMU (2019-12-21). Zero GPL-2.0 files are included.
+
+1. TinyEMU (MIT License)
+------------------------
+TinyEMU (2019-12-21)
+Source: https://bellard.org/tinyemu/tinyemu-2019-12-21.tar.gz
+SHA-256: be8351f2121819b3172fcedce5cb1826fa12c87da1b7ed98f269d3e802a05555
+License: MIT (see copyright headers in extracted source files)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Representative upstream copyright notice (riscv_machine.c):
+/*
+ * RISCV machine
+ * 
+ * Copyright (c) 2016-2017 Fabrice Bellard
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+ * THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+
+2. SLiRP (BSD License)
+----------------------
+SLiRP user-mode TCP/IP stack (as bundled with TinyEMU 2019-12-21)
+Copyright (c) 1995,1996 Danny Gasparovski and others.
+Licensed under the 3-clause BSD license. See individual source file headers.
+
+3. Vendored Files
+-----------------
+- third_party/tinyemu/cutils.c
+- third_party/tinyemu/cutils.h
+- third_party/tinyemu/fs.c
+- third_party/tinyemu/fs.h
+- third_party/tinyemu/fs_disk.c
+- third_party/tinyemu/fs_utils.h
+- third_party/tinyemu/iomem.c
+- third_party/tinyemu/iomem.h
+- third_party/tinyemu/json.c
+- third_party/tinyemu/json.h
+- third_party/tinyemu/list.h
+- third_party/tinyemu/machine.c
+- third_party/tinyemu/machine.h
+- third_party/tinyemu/pci.c
+- third_party/tinyemu/pci.h
+- third_party/tinyemu/riscv_cpu.c
+- third_party/tinyemu/riscv_cpu.h
+- third_party/tinyemu/riscv_cpu_fp_template.h
+- third_party/tinyemu/riscv_cpu_priv.h
+- third_party/tinyemu/riscv_cpu_template.h
+- third_party/tinyemu/riscv_machine.c
+- third_party/tinyemu/simplefb.c
+- third_party/tinyemu/softfp.c
+- third_party/tinyemu/softfp.h
+- third_party/tinyemu/softfp_template.h
+- third_party/tinyemu/softfp_template_icvt.h
+- third_party/tinyemu/virtio.c
+- third_party/tinyemu/virtio.h
+- third_party/tinyemu/slirp/bootp.c
+- third_party/tinyemu/slirp/bootp.h
+- third_party/tinyemu/slirp/cksum.c
+- third_party/tinyemu/slirp/debug.h
+- third_party/tinyemu/slirp/if.c
+- third_party/tinyemu/slirp/if.h
+- third_party/tinyemu/slirp/ip.h
+- third_party/tinyemu/slirp/ip_icmp.c
+- third_party/tinyemu/slirp/ip_icmp.h
+- third_party/tinyemu/slirp/ip_input.c
+- third_party/tinyemu/slirp/ip_output.c
+- third_party/tinyemu/slirp/libslirp.h
+- third_party/tinyemu/slirp/main.h
+- third_party/tinyemu/slirp/mbuf.c
+- third_party/tinyemu/slirp/mbuf.h
+- third_party/tinyemu/slirp/misc.c
+- third_party/tinyemu/slirp/misc.h
+- third_party/tinyemu/slirp/sbuf.c
+- third_party/tinyemu/slirp/sbuf.h
+- third_party/tinyemu/slirp/slirp.c
+- third_party/tinyemu/slirp/slirp.h
+- third_party/tinyemu/slirp/slirp_config.h
+- third_party/tinyemu/slirp/socket.c
+- third_party/tinyemu/slirp/socket.h
+- third_party/tinyemu/slirp/tcp.h
+- third_party/tinyemu/slirp/tcp_input.c
+- third_party/tinyemu/slirp/tcp_output.c
+- third_party/tinyemu/slirp/tcp_subr.c
+- third_party/tinyemu/slirp/tcp_timer.c
+- third_party/tinyemu/slirp/tcp_timer.h
+- third_party/tinyemu/slirp/tcp_var.h
+- third_party/tinyemu/slirp/tcpip.h
+- third_party/tinyemu/slirp/tftp.h
+- third_party/tinyemu/slirp/udp.c
+- third_party/tinyemu/slirp/udp.h

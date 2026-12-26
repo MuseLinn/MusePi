@@ -2,6 +2,7 @@ import { http } from '@kit.NetworkKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import linuxVm from 'libmusepi_linux_vm.so';
 import { PrefsStore } from './prefs';
 
 const TAG: string = 'MuseLocalRuntime';
@@ -50,8 +51,101 @@ export const LOCAL_RUNTIME_ALPINE_SHA256: string =
 export const LOCAL_RUNTIME_OPENEULER_BUNDLE: string =
 	'com.huawei.developer.rgm.images_openeuler22.03';
 
+/** Bellard TinyEMU RISC-V 64 disk image archive filename. */
+export const LOCAL_RUNTIME_VM_ARTIFACT: string = 'diskimage-linux-riscv-2018-09-23.tar.gz';
+
+/** Official SHA-256 digest for `diskimage-linux-riscv-2018-09-23.tar.gz`. */
+export const LOCAL_RUNTIME_VM_SHA256: string =
+	'808ecc1b32efdd76103172129b77b46002a616dff2270664207c291e4fde9e14';
+
+/** Official SHA-256 digest of the uncompressed tar when HTTP auto-decodes `Content-Encoding: x-gzip`. */
+export const LOCAL_RUNTIME_VM_TAR_SHA256: string =
+	'69157a04d9effa27ecbee471bde678b6ecff20d295e72825d347eb68d33e7283';
+
+/** Official download URL for the Bellard TinyEMU RISC-V 64 disk image. */
+export const LOCAL_RUNTIME_VM_URL: string =
+	'https://bellard.org/tinyemu/diskimage-linux-riscv-2018-09-23.tar.gz';
+
+/** Approximate compressed archive size (~7.6 MB) for display before Content-Length arrives. */
+export const LOCAL_RUNTIME_VM_APPROX_BYTES: number = 7969810;
+
+/** Subdirectory inside `filesDir/linux-runtime/` for the built-in TinyEMU VM. */
+export const LOCAL_RUNTIME_VM_SUBDIR: string = 'vm';
+
+/** Metadata JSON written beside extracted VM disk files. */
+export const LOCAL_RUNTIME_VM_META_FILENAME: string = 'vm-meta.json';
+
+/** Default loopback port forwarded from host `127.0.0.1` into the VM guest. */
+export const LOCAL_RUNTIME_VM_DEFAULT_PORT: number = 3113;
+
+/** Default guest RAM size in megabytes for TinyEMU RISC-V 64. */
+export const LOCAL_RUNTIME_VM_DEFAULT_MEMORY_MB: number = 256;
+
 /** Default per-mirror HEAD probe timeout in milliseconds. */
 export const DEFAULT_MIRROR_PROBE_TIMEOUT_MS: number = 1500;
+
+/** Native TinyEMU RISC-V 64 VM engine readiness and runtime snapshot. */
+export interface BuiltinVmEngineInfo {
+	available: boolean;
+	engine: string;
+	arch: string;
+	abi: string;
+	running: boolean;
+	booted: boolean;
+	forwardPort: number;
+	logCount: number;
+}
+
+/** Persisted metadata for an extracted TinyEMU RISC-V 64 VM disk image. */
+export interface BuiltinVmMeta {
+	artifactName: string;
+	sourceUrl: string;
+	archiveBytes: number;
+	sha256: string;
+	sha256Verified: boolean;
+	biosPath: string;
+	kernelPath: string;
+	rootfsPath: string;
+	installedAtMs: number;
+}
+
+/** Outcome of downloading, verifying, and extracting the built-in VM disk image. */
+export interface BuiltinVmInstallResult {
+	ok: boolean;
+	cancelled: boolean;
+	bytes: number;
+	sha256: string;
+	meta: BuiltinVmMeta | null;
+	error: string;
+}
+
+/** Outcome of starting the built-in TinyEMU RISC-V 64 VM. */
+export interface BuiltinVmStartResult {
+	ok: boolean;
+	running: boolean;
+	forwardPort: number;
+	error: string;
+}
+
+/** Outcome of running a shell command inside the running VM guest. */
+export interface BuiltinVmExecResult {
+	ok: boolean;
+	output: string;
+	timedOut: boolean;
+	error: string;
+}
+
+interface RawBuiltinVmMeta {
+	artifactName?: string;
+	sourceUrl?: string;
+	archiveBytes?: number;
+	sha256?: string;
+	sha256Verified?: boolean;
+	biosPath?: string;
+	kernelPath?: string;
+	rootfsPath?: string;
+	installedAtMs?: number;
+}
 
 /** Resolved HarmonyOS form factor and dual-edition priority order. */
 export interface RuntimeFormFactorInfo {
@@ -1018,4 +1112,574 @@ export async function probeLocalLinuxDaemon(
 		version: null,
 		attemptedPorts: attempted,
 	};
+}
+
+/* ---- Built-in TinyEMU RISC-V 64 Linux VM bridge ----------------------- */
+
+/** Resolve the sandbox `filesDir/linux-runtime/vm` directory path. */
+export function builtinVmDirOf(filesDir: string): string {
+	const base = localRuntimeDirOf(filesDir);
+	return base !== '' ? `${base}/${LOCAL_RUNTIME_VM_SUBDIR}` : '';
+}
+
+interface DownloadErrorLike {
+	code?: number;
+	message?: string;
+}
+
+/** Validate a SHA-256 digest for the built-in VM image (accepts gzipped `.tar.gz` or auto-decoded `.tar`). */
+export function isValidBuiltinVmSha256(actualSha256: string, imageUrl: string): boolean {
+	const actual = normalizeSha256(actualSha256);
+	if (actual === '') {
+		return false;
+	}
+	const expected = normalizeSha256(expectedSha256ForVmUrl(imageUrl));
+	if (expected === '') {
+		return true;
+	}
+	return actual === expected || actual === LOCAL_RUNTIME_VM_TAR_SHA256;
+}
+
+/** Format an OHOS NetStack / Error / string failure into a concise human-readable line. */
+export function formatDownloadError(err: Object): string {
+	if (err instanceof Error && err.message.trim() !== '') {
+		return err.message.trim();
+	}
+	if (typeof err === 'string') {
+		return (err as string).trim();
+	}
+	const obj = err as DownloadErrorLike;
+	const msg = typeof obj.message === 'string' ? obj.message.trim() : '';
+	const code = typeof obj.code === 'number' ? obj.code : 0;
+	if (msg !== '' && code !== 0) {
+		return `${msg} (${code})`;
+	}
+	if (msg !== '') {
+		return msg;
+	}
+	if (code !== 0) {
+		return `HTTP error (${code})`;
+	}
+	return JSON.stringify(err).slice(0, 160);
+}
+
+/** Resolve the expected SHA-256 digest for a built-in VM image URL. */
+export function expectedSha256ForVmUrl(imageUrl: string): string {
+	const clean = imageUrl.trim();
+	if (clean === '' || clean === LOCAL_RUNTIME_VM_URL || clean.endsWith(`/${LOCAL_RUNTIME_VM_ARTIFACT}`)) {
+		return LOCAL_RUNTIME_VM_SHA256;
+	}
+	return '';
+}
+
+function offlineBuiltinVmInfo(): BuiltinVmEngineInfo {
+	return {
+		available: false,
+		engine: 'TinyEMU',
+		arch: 'riscv64',
+		abi: '',
+		running: false,
+		booted: false,
+		forwardPort: 0,
+		logCount: 0,
+	};
+}
+
+/** Query the native `libmusepi_linux_vm.so` engine status safely. */
+export function getBuiltinVmInfo(): BuiltinVmEngineInfo {
+	try {
+		const info = linuxVm.getEngineInfo();
+		if (info === undefined || info === null) {
+			return offlineBuiltinVmInfo();
+		}
+		return {
+			available: info.available === true,
+			engine: typeof info.engine === 'string' && info.engine !== '' ? info.engine : 'TinyEMU',
+			arch: typeof info.arch === 'string' && info.arch !== '' ? info.arch : 'riscv64',
+			abi: typeof info.abi === 'string' ? info.abi : '',
+			running: info.running === true,
+			booted: info.booted === true,
+			forwardPort: typeof info.forwardPort === 'number' ? info.forwardPort : 0,
+			logCount: typeof info.logCount === 'number' ? info.logCount : 0,
+		};
+	} catch (e) {
+		return offlineBuiltinVmInfo();
+	}
+}
+
+/** Read and validate `filesDir/linux-runtime/vm/vm-meta.json`, or null when absent/incomplete. */
+export function readBuiltinVmMeta(filesDir: string): BuiltinVmMeta | null {
+	const vmDir = builtinVmDirOf(filesDir);
+	if (vmDir === '') {
+		return null;
+	}
+	const metaPath = `${vmDir}/${LOCAL_RUNTIME_VM_META_FILENAME}`;
+	try {
+		const text = fs.readTextSync(metaPath);
+		const raw = JSON.parse(text) as RawBuiltinVmMeta;
+		const biosPath = typeof raw.biosPath === 'string' ? raw.biosPath : '';
+		const kernelPath = typeof raw.kernelPath === 'string' ? raw.kernelPath : '';
+		const rootfsPath = typeof raw.rootfsPath === 'string' ? raw.rootfsPath : '';
+		if (biosPath === '' || kernelPath === '' || rootfsPath === '') {
+			return null;
+		}
+		if (!fs.statSync(biosPath).isFile() || !fs.statSync(kernelPath).isFile() || !fs.statSync(rootfsPath).isFile()) {
+			return null;
+		}
+		const sha256 = typeof raw.sha256 === 'string' ? raw.sha256 : '';
+		const sourceUrl = typeof raw.sourceUrl === 'string' && raw.sourceUrl !== '' ? raw.sourceUrl : LOCAL_RUNTIME_VM_URL;
+		return {
+			artifactName: typeof raw.artifactName === 'string' && raw.artifactName !== ''
+				? raw.artifactName
+				: LOCAL_RUNTIME_VM_ARTIFACT,
+			sourceUrl: sourceUrl,
+			archiveBytes: typeof raw.archiveBytes === 'number' ? raw.archiveBytes : 0,
+			sha256: sha256,
+			sha256Verified: raw.sha256Verified === true || isValidBuiltinVmSha256(sha256, sourceUrl),
+			biosPath: biosPath,
+			kernelPath: kernelPath,
+			rootfsPath: rootfsPath,
+			installedAtMs: typeof raw.installedAtMs === 'number' ? raw.installedAtMs : 0,
+		};
+	} catch (e) {
+		return null;
+	}
+}
+
+function writeBuiltinVmMeta(vmDir: string, meta: BuiltinVmMeta): void {
+	const metaPath = `${vmDir}/${LOCAL_RUNTIME_VM_META_FILENAME}`;
+	let file: fs.File | null = null;
+	try {
+		file = fs.openSync(metaPath, fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.READ_WRITE);
+		fs.writeSync(file.fd, JSON.stringify(meta));
+	} catch (e) {
+		hilog.warn(DOMAIN, TAG, 'write vm meta failed: %{public}s', JSON.stringify(e));
+	} finally {
+		if (file !== null) {
+			try {
+				fs.closeSync(file);
+			} catch (e) {
+				// ignore close error
+			}
+		}
+	}
+}
+
+/**
+ * Download the Bellard TinyEMU RISC-V 64 image (~7.6 MB) into `filesDir/linux-runtime/vm/`,
+ * verify SHA-256 via `@kit.CryptoArchitectureKit`, extract `bbl64.bin` / `kernel-riscv64.bin` /
+ * `root-riscv64.bin` via native `linuxVm.extractDiskImage`, and persist `vm-meta.json`.
+ */
+export async function downloadAndExtractBuiltinVmImage(
+	filesDir: string,
+	onProgress: (progress: LocalRuntimeDownloadProgress) => void,
+	handle?: LocalRuntimeDownloadHandle,
+	customUrl?: string,
+): Promise<BuiltinVmInstallResult> {
+	const vmDir = builtinVmDirOf(filesDir);
+	if (vmDir === '') {
+		return { ok: false, cancelled: false, bytes: 0, sha256: '', meta: null, error: 'Sandbox filesDir unavailable' };
+	}
+	const targetUrl = customUrl !== undefined && customUrl.trim() !== '' ? customUrl.trim() : LOCAL_RUNTIME_VM_URL;
+	const archivePath = `${vmDir}/${LOCAL_RUNTIME_VM_ARTIFACT}`;
+	const partPath = `${archivePath}.part`;
+
+	try {
+		fs.mkdirSync(vmDir, true);
+	} catch (e) {
+		// Directory already exists
+	}
+
+	const request = http.createHttp();
+	if (handle !== undefined) {
+		handle.attach(request);
+	}
+
+	let partFile: fs.File | null = null;
+	let writtenBytes = 0;
+	let hasWireProgress = false;
+	let wireReceived = 0;
+	let wireTotal = LOCAL_RUNTIME_VM_APPROX_BYTES;
+	let writeError = '';
+	const md = cryptoFramework.createMd('SHA256');
+
+	try {
+		partFile = fs.openSync(partPath, fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.READ_WRITE);
+		onProgress({ receivedBytes: 0, totalBytes: wireTotal, percent: 0, stage: 'downloading' });
+
+		request.on('dataReceive', (chunk: ArrayBuffer): void => {
+			if ((handle !== undefined && handle.isCancelled()) || writeError !== '' || partFile === null) {
+				return;
+			}
+			try {
+				if (chunk.byteLength > 0) {
+					fs.writeSync(partFile.fd, chunk);
+					md.updateSync({ data: new Uint8Array(chunk) });
+					writtenBytes += chunk.byteLength;
+					if (!hasWireProgress) {
+						const denom = Math.max(wireTotal, writtenBytes);
+						const pct = denom > 0 ? Math.min(97, Math.round((writtenBytes * 100) / denom)) : 0;
+						onProgress({
+							receivedBytes: writtenBytes,
+							totalBytes: wireTotal,
+							percent: pct,
+							stage: 'downloading',
+						});
+					}
+				}
+			} catch (e) {
+				writeError = formatDownloadError(e as Object);
+			}
+		});
+
+		request.on('dataReceiveProgress', (info: http.DataReceiveProgressInfo): void => {
+			hasWireProgress = true;
+			if (info.totalSize > 0) {
+				wireTotal = info.totalSize;
+			}
+			wireReceived = Math.max(wireReceived, info.receiveSize);
+			const pct = wireTotal > 0 ? Math.min(97, Math.round((wireReceived * 100) / wireTotal)) : 0;
+			onProgress({
+				receivedBytes: wireReceived,
+				totalBytes: wireTotal,
+				percent: pct,
+				stage: 'downloading',
+			});
+		});
+
+		const statusCode = await request.requestInStream(targetUrl, {
+			method: http.RequestMethod.GET,
+			connectTimeout: 20000,
+			readTimeout: 600000,
+			usingCache: false,
+			header: {
+				'Accept-Encoding': 'identity',
+			},
+		});
+
+		if (handle !== undefined && handle.isCancelled()) {
+			onProgress({ receivedBytes: wireReceived, totalBytes: wireTotal, percent: 0, stage: 'cancelled' });
+			return { ok: false, cancelled: true, bytes: 0, sha256: '', meta: null, error: '' };
+		}
+
+		if (writeError !== '') {
+			return { ok: false, cancelled: false, bytes: 0, sha256: '', meta: null, error: writeError };
+		}
+
+		if (statusCode < 200 || statusCode >= 300 || writtenBytes <= 0) {
+			return {
+				ok: false,
+				cancelled: false,
+				bytes: 0,
+				sha256: '',
+				meta: null,
+				error: `HTTP ${statusCode}`,
+			};
+		}
+
+		if (partFile !== null) {
+			fs.closeSync(partFile);
+			partFile = null;
+		}
+
+		const displayTotal = hasWireProgress ? Math.max(wireTotal, wireReceived) : Math.max(wireTotal, writtenBytes);
+		const displayReceived = hasWireProgress ? wireReceived : writtenBytes;
+		onProgress({
+			receivedBytes: displayReceived,
+			totalBytes: displayTotal,
+			percent: 98,
+			stage: 'verifying',
+		});
+		const digestBlob = await md.digest();
+		const actualSha256 = bytesToHex(digestBlob.data);
+
+		if (!isValidBuiltinVmSha256(actualSha256, targetUrl)) {
+			try {
+				fs.unlinkSync(partPath);
+			} catch (e) {
+				// ignore unlink error
+			}
+			onProgress({ receivedBytes: displayReceived, totalBytes: displayTotal, percent: 0, stage: 'error' });
+			return {
+				ok: false,
+				cancelled: false,
+				bytes: 0,
+				sha256: actualSha256,
+				meta: null,
+				error: 'SHA-256 checksum mismatch',
+			};
+		}
+
+		try {
+			fs.unlinkSync(archivePath);
+		} catch (e) {
+			// No previous archive
+		}
+		fs.renameSync(partPath, archivePath);
+
+		onProgress({
+			receivedBytes: writtenBytes,
+			totalBytes: writtenBytes,
+			percent: 99,
+			stage: 'extracting',
+		});
+
+		const extracted = await linuxVm.extractDiskImage(archivePath, vmDir);
+		if (!extracted.ok) {
+			onProgress({ receivedBytes: writtenBytes, totalBytes: writtenBytes, percent: 0, stage: 'error' });
+			return {
+				ok: false,
+				cancelled: false,
+				bytes: writtenBytes,
+				sha256: actualSha256,
+				meta: null,
+				error: extracted.error !== '' ? extracted.error : 'Failed to extract VM disk image',
+			};
+		}
+
+		const meta: BuiltinVmMeta = {
+			artifactName: LOCAL_RUNTIME_VM_ARTIFACT,
+			sourceUrl: targetUrl,
+			archiveBytes: writtenBytes,
+			sha256: actualSha256,
+			sha256Verified: isValidBuiltinVmSha256(actualSha256, targetUrl),
+			biosPath: extracted.biosPath,
+			kernelPath: extracted.kernelPath,
+			rootfsPath: extracted.rootfsPath,
+			installedAtMs: Date.now(),
+		};
+		writeBuiltinVmMeta(vmDir, meta);
+		onProgress({ receivedBytes: writtenBytes, totalBytes: writtenBytes, percent: 100, stage: 'ready' });
+		return {
+			ok: true,
+			cancelled: false,
+			bytes: writtenBytes,
+			sha256: actualSha256,
+			meta: meta,
+			error: '',
+		};
+	} catch (e) {
+		const isCancelled = handle !== undefined && handle.isCancelled();
+		onProgress({
+			receivedBytes: hasWireProgress ? wireReceived : writtenBytes,
+			totalBytes: wireTotal,
+			percent: 0,
+			stage: isCancelled ? 'cancelled' : 'error',
+		});
+		return {
+			ok: false,
+			cancelled: isCancelled,
+			bytes: 0,
+			sha256: '',
+			meta: null,
+			error: isCancelled ? '' : formatDownloadError(e as Object),
+		};
+	} finally {
+		if (partFile !== null) {
+			try {
+				fs.closeSync(partFile);
+			} catch (e) {
+				// ignore close error
+			}
+		}
+		try {
+			fs.unlinkSync(partPath);
+		} catch (e) {
+			// already renamed or absent
+		}
+		try {
+			request.off('dataReceive');
+			request.off('dataReceiveProgress');
+			request.destroy();
+		} catch (e) {
+			// ignore teardown error
+		}
+		if (handle !== undefined) {
+			handle.detach();
+		}
+	}
+}
+
+/** Start the built-in TinyEMU RISC-V 64 Linux VM from the extracted sandbox image. */
+export function startBuiltinVm(
+	filesDir: string,
+	port: number = LOCAL_RUNTIME_VM_DEFAULT_PORT,
+	memoryMb: number = LOCAL_RUNTIME_VM_DEFAULT_MEMORY_MB,
+): BuiltinVmStartResult {
+	const meta = readBuiltinVmMeta(filesDir);
+	if (meta === null) {
+		return {
+			ok: false,
+			running: false,
+			forwardPort: 0,
+			error: 'VM image not installed',
+		};
+	}
+	const safePort = port >= 1 && port <= 65535 ? Math.round(port) : LOCAL_RUNTIME_VM_DEFAULT_PORT;
+	const safeMem = memoryMb >= 64 && memoryMb <= 2048 ? Math.round(memoryMb) : LOCAL_RUNTIME_VM_DEFAULT_MEMORY_MB;
+	try {
+		const res = linuxVm.startVm({
+			biosPath: meta.biosPath,
+			kernelPath: meta.kernelPath,
+			rootfsPath: meta.rootfsPath,
+			memoryMb: safeMem,
+			forwardPort: safePort,
+		});
+		return {
+			ok: res.ok === true,
+			running: res.running === true,
+			forwardPort: typeof res.forwardPort === 'number' ? res.forwardPort : safePort,
+			error: typeof res.error === 'string' ? res.error : '',
+		};
+	} catch (e) {
+		return {
+			ok: false,
+			running: false,
+			forwardPort: 0,
+			error: e instanceof Error ? e.message : JSON.stringify(e),
+		};
+	}
+}
+
+/** Build short, self-contained guest bootstrap steps (each safe for BusyBox `ash` / `hvc0`). */
+export function buildBuiltinVmBootstrapSteps(port: number = LOCAL_RUNTIME_VM_DEFAULT_PORT): string[] {
+	const safePort = port >= 1 && port <= 65535 ? Math.round(port) : LOCAL_RUNTIME_VM_DEFAULT_PORT;
+	const payload = `{"service":"musepi-builtin-vm","version":"tinyemu-riscv64","port":${safePort},"wsPath":"/ws"}`;
+	return [
+		`(ip addr add 10.0.2.15/24 dev eth0 2>/dev/null || ifconfig eth0 10.0.2.15 up); (ip route replace default via 10.0.2.2 2>/dev/null || route add default gw 10.0.2.2 2>/dev/null); echo nameserver 10.0.2.3>/etc/resolv.conf`,
+		`mkdir -p /tmp/mw && printf '${payload}\\n'>/tmp/mw/health`,
+		`killall httpd 2>/dev/null; httpd -p ${safePort} -h /tmp/mw 2>/dev/null && echo MUSEPI_HEALTH_OK || echo MUSEPI_NO_HTTPD`,
+	];
+}
+
+/** Build the fallback `nc` listener step used only when BusyBox `httpd` is absent. */
+export function buildBuiltinVmNcFallbackStep(port: number = LOCAL_RUNTIME_VM_DEFAULT_PORT): string {
+	const safePort = port >= 1 && port <= 65535 ? Math.round(port) : LOCAL_RUNTIME_VM_DEFAULT_PORT;
+	return `(while true; do printf 'HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nConnection: close\\r\\n\\r\\n'; cat /tmp/mw/health; done | nc -l -p ${safePort}) </dev/null >/dev/null 2>&1 & echo MUSEPI_HEALTH_OK`;
+}
+
+/** Build the combined guest network + `/health` HTTP bootstrap command string. */
+export function buildBuiltinVmBootstrapCommand(port: number = LOCAL_RUNTIME_VM_DEFAULT_PORT): string {
+	const steps = buildBuiltinVmBootstrapSteps(port);
+	const fallback = buildBuiltinVmNcFallbackStep(port);
+	return `${steps.join('; ')}; ${fallback}`;
+}
+
+/**
+ * Configure SLiRP networking (`10.0.2.15/24`, gateway `10.0.2.2`, DNS `10.0.2.3`)
+ * inside the booted guest and launch a lightweight `/health` listener on `port`
+ * so `probeLocalLinuxDaemon()` detects `http://127.0.0.1:<port>/health` `200 OK`.
+ */
+export async function bootstrapBuiltinVmGuest(
+	port: number = LOCAL_RUNTIME_VM_DEFAULT_PORT,
+): Promise<boolean> {
+	const safePort = port >= 1 && port <= 65535 ? Math.round(port) : LOCAL_RUNTIME_VM_DEFAULT_PORT;
+	const steps = buildBuiltinVmBootstrapSteps(safePort);
+	let lastOutput = '';
+	for (const step of steps) {
+		const res = await execInBuiltinVm(step, 10000);
+		if (!res.ok) {
+			return false;
+		}
+		lastOutput = res.output;
+	}
+	if (lastOutput.indexOf('MUSEPI_HEALTH_OK') >= 0) {
+		return true;
+	}
+	if (lastOutput.indexOf('MUSEPI_NO_HTTPD') >= 0) {
+		const fb = await execInBuiltinVm(buildBuiltinVmNcFallbackStep(safePort), 10000);
+		return fb.ok && fb.output.indexOf('MUSEPI_HEALTH_OK') >= 0;
+	}
+	return false;
+}
+
+/** Stop the built-in TinyEMU RISC-V 64 Linux VM safely. */
+export async function stopBuiltinVm(): Promise<boolean> {
+	try {
+		const res = await linuxVm.stopVm();
+		return res.ok === true && res.stopped === true;
+	} catch (e) {
+		return false;
+	}
+}
+
+/** Read recent console log lines from the built-in VM ring buffer. */
+export function readBuiltinVmLogs(limit: number = 120): string[] {
+	const safeLimit = Math.max(1, Math.min(256, Math.round(limit)));
+	try {
+		const logs = linuxVm.readLogs(safeLimit);
+		return Array.isArray(logs) ? logs : [];
+	} catch (e) {
+		return [];
+	}
+}
+
+/** Execute a shell command inside the running TinyEMU VM guest. */
+export async function execInBuiltinVm(
+	command: string,
+	timeoutMs: number = 15000,
+): Promise<BuiltinVmExecResult> {
+	const safeTimeout = Math.max(1000, Math.min(120000, Math.round(timeoutMs)));
+	try {
+		const res = await linuxVm.execCommand(command, safeTimeout);
+		return {
+			ok: res.ok === true,
+			output: typeof res.output === 'string' ? res.output : '',
+			timedOut: res.timedOut === true,
+			error: typeof res.error === 'string' ? res.error : '',
+		};
+	} catch (e) {
+		return {
+			ok: false,
+			output: '',
+			timedOut: false,
+			error: e instanceof Error ? e.message : JSON.stringify(e),
+		};
+	}
+}
+
+/** Safely stop the VM if running and remove `filesDir/linux-runtime/vm/`. */
+export async function removeBuiltinVm(filesDir: string): Promise<boolean> {
+	const vmDir = builtinVmDirOf(filesDir);
+	if (vmDir === '') {
+		return false;
+	}
+	await stopBuiltinVm();
+	const knownFiles: string[] = [
+		`${vmDir}/${LOCAL_RUNTIME_VM_ARTIFACT}`,
+		`${vmDir}/${LOCAL_RUNTIME_VM_ARTIFACT}.part`,
+		`${vmDir}/${LOCAL_RUNTIME_VM_META_FILENAME}`,
+		`${vmDir}/bbl64.bin`,
+		`${vmDir}/kernel-riscv64.bin`,
+		`${vmDir}/root-riscv64.bin`,
+	];
+	let removedAny = false;
+	for (const filePath of knownFiles) {
+		try {
+			fs.unlinkSync(filePath);
+			removedAny = true;
+		} catch (e) {
+			// File already absent
+		}
+	}
+	try {
+		const entries = fs.listFileSync(vmDir);
+		for (const entry of entries) {
+			try {
+				fs.unlinkSync(`${vmDir}/${entry}`);
+				removedAny = true;
+			} catch (e) {
+				// Ignore nested removal errors; rmdirSync cleans the directory below
+			}
+		}
+	} catch (e) {
+		// Directory already absent
+	}
+	try {
+		fs.rmdirSync(vmDir);
+		removedAny = true;
+	} catch (e) {
+		// Directory already absent
+	}
+	return removedAny;
 }
