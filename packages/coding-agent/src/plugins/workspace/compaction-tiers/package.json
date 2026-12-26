@@ -30,7 +30,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "◪",
+		"icon": "lucide:layers",
 		"label": "Compaction Tiers",
 		"description": "Compact earlier on models whose long context bills at a premium, leaving every other model on the global threshold.",
 		"extensions": [

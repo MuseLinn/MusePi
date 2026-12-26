@@ -5,9 +5,11 @@
 	"description": "Cordis-owned Browser settings page: managed-browser preferences (open location, full URL display).",
 	"type": "module",
 	"musepi": {
-		"icon": "◎",
+		"icon": "lucide:globe",
 		"label": "MusePi Browser Settings",
 		"description": "Managed-browser preferences page in Settings.",
-		"extensions": ["./index.ts"]
+		"extensions": [
+			"./index.ts"
+		]
 	}
 }

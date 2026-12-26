@@ -38,7 +38,7 @@
 	"musepi": {
 		"label": "MuseMem Memory Backend",
 		"description": "Host-half adapter that registers the MuseMem rollout-summary backend as a provider.",
-		"icon": "▤",
+		"icon": "lucide:database",
 		"scope": "host",
 		"extensions": [
 			"./index.ts"

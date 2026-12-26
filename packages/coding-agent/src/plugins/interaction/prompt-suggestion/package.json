@@ -32,7 +32,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "↩",
+		"icon": "lucide:corner-down-left",
 		"label": "Input Suggestions",
 		"description": "Offer a predicted next message in the empty input box; Tab or → accepts it.",
 		"extensions": [

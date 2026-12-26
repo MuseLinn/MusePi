@@ -32,7 +32,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "./icon.svg",
+		"icon": "brand:claude-code",
 		"label": "Claude Code Subagent",
 		"description": "Run the native Claude Code CLI through the existing task tool.",
 		"experimental": true,

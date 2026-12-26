@@ -32,7 +32,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "./icon.svg",
+		"icon": "brand:opencode",
 		"label": "OpenCode Subagent",
 		"description": "Run the native OpenCode CLI through the existing task tool without relaxing permissions.",
 		"experimental": true,

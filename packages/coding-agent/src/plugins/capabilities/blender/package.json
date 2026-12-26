@@ -34,7 +34,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "◈",
+		"icon": "brand:blender",
 		"label": "Blender",
 		"description": "Connect to Blender (live Blender Lab MCP or headless CLI) to inspect .blend scenes, render viewports/thumbnails, and run controlled bpy scripts.",
 		"listedByDefault": false,

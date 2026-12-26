@@ -5,9 +5,11 @@
 	"description": "Cordis-owned Interaction settings page: schema-driven input, approval, notification and startup preferences.",
 	"type": "module",
 	"musepi": {
-		"icon": "⇄",
+		"icon": "lucide:arrow-left-right",
 		"label": "MusePi Interaction Settings",
 		"description": "Interaction preferences page in Settings (input, approvals, notifications, startup, language).",
-		"extensions": ["./index.ts"]
+		"extensions": [
+			"./index.ts"
+		]
 	}
 }

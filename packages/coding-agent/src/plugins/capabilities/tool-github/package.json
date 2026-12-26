@@ -33,7 +33,7 @@
 	"musepi": {
 		"label": "GitHub",
 		"description": "Issues, PRs and search via the gh CLI.",
-		"icon": "🐙",
+		"icon": "brand:github",
 		"extensions": [
 			"./index.ts"
 		],

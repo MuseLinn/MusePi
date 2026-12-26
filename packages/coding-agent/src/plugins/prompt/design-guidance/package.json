@@ -33,7 +33,7 @@
 	"musepi": {
 		"label": "Design and Asset Briefs",
 		"description": "Prompt briefs for the built-in design systems and asset policy, rendered for the current selection.",
-		"icon": "◈",
+		"icon": "lucide:palette",
 		"extensions": [
 			"./index.ts"
 		]

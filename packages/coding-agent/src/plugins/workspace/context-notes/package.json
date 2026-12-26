@@ -31,7 +31,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "▤",
+		"icon": "lucide:sticky-note",
 		"label": "Context Notes",
 		"description": "Keep a persistent notebook and roll the session into a fresh context window.",
 		"extensions": [

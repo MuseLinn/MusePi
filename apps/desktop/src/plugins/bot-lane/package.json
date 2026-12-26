@@ -5,7 +5,7 @@
 	"description": "Cordis-owned bot lane: the rail destination and second-tier panel for bot identities.",
 	"type": "module",
 	"musepi": {
-		"icon": "\u25a3",
+		"icon": "lucide:bot",
 		"label": "MusePi Bot Lane",
 		"description": "Bot lane rail destination and second-tier panel: the bot list, its pinned row, and each bot's settings.",
 		"extensions": [

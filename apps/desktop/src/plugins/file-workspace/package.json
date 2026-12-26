@@ -5,9 +5,11 @@
 	"description": "Cordis-owned workspace tree, editors, viewers, and file references.",
 	"type": "module",
 	"musepi": {
-		"icon": "▤",
+		"icon": "lucide:folder-open",
 		"label": "MusePi File Workspace",
 		"description": "Workspace tree, Monaco and Markdown editing, PDF and document previews, and file references in one Cordis-owned panel.",
-		"extensions": ["./index.ts"]
+		"extensions": [
+			"./index.ts"
+		]
 	}
 }

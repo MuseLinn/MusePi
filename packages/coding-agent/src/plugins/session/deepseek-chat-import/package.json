@@ -36,7 +36,7 @@
 		"labelZhCN": "DeepSeek 会话导入",
 		"description": "Bring chat.deepseek.com conversations in from an exported ZIP or the signed-in account.",
 		"descriptionZhCN": "从官网导出的 ZIP 或已登录账号导入 DeepSeek 网页对话。",
-		"icon": "💬",
+		"icon": "brand:deepseek",
 		"scope": "host",
 		"extensions": [
 			"./index.ts"

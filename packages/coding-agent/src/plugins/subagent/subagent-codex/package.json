@@ -33,7 +33,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "./icon.svg",
+		"icon": "brand:codex",
 		"label": "Codex Subagent",
 		"description": "Run Codex through the existing task tool and the official app-server protocol.",
 		"experimental": true,

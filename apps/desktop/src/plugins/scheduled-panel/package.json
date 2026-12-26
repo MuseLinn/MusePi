@@ -5,9 +5,11 @@
 	"description": "Cordis-owned second-tier sidebar panel for the task center.",
 	"type": "module",
 	"musepi": {
-		"icon": "▤",
+		"icon": "lucide:calendar-clock",
 		"label": "MusePi Scheduled Panel",
 		"description": "Task-center second-tier sidebar panel: search, status filter and workspace groups.",
-		"extensions": ["./index.ts"]
+		"extensions": [
+			"./index.ts"
+		]
 	}
 }

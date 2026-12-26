@@ -5,7 +5,7 @@
 	"description": "DeepSeek web-chat import section for the import dialog (ZIP upload or account export).",
 	"type": "module",
 	"musepi": {
-		"icon": "💬",
+		"icon": "brand:deepseek",
 		"label": "DeepSeek Chat Import",
 		"description": "Import DeepSeek web conversations into the import dialog.",
 		"extensions": [

@@ -35,6 +35,7 @@
 		"description": "Feishu through the official lark-cli (managed connector account).",
 		"extensions": [
 			"./index.ts"
-		]
+		],
+		"icon": "brand:feishu"
 	}
 }

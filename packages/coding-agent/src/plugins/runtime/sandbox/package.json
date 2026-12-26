@@ -38,7 +38,7 @@
 		"labelZhCN": "进程沙箱",
 		"description": "Wraps a command's argv so it runs under an OS-level file-effect boundary (bwrap / Landlock / Seatbelt / Windows ACL).",
 		"descriptionZhCN": "把命令的 argv 包装成受操作系统约束的形式（bwrap／Landlock／Seatbelt／Windows ACL）。",
-		"icon": "▤",
+		"icon": "lucide:shield",
 		"scope": "host",
 		"extensions": [
 			"./index.ts"

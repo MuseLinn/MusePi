@@ -34,7 +34,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "⬡",
+		"icon": "lucide:drafting-compass",
 		"label": "CAD and Simulation",
 		"description": "Parametric 3D CAD, PCB/ECAD, SPICE, and FEA workflows backed by real local open-source kernels or commercial desktop suites, with an interactive right-panel viewport.",
 		"listedByDefault": false,

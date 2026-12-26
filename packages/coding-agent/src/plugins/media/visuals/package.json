@@ -35,7 +35,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "▤",
+		"icon": "lucide:image",
 		"label": "Visual Cards and Pages",
 		"description": "Draw live cards (calculator, quotes, metrics, charts) and self-contained HTML pages with the app's own look; pages can hand a choice back to the conversation.",
 		"extensions": [

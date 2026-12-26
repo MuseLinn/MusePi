@@ -5,9 +5,11 @@
 	"description": "Cordis-owned memory settings page: backend selection, workspace memory browser, live status, and maintenance actions.",
 	"type": "module",
 	"musepi": {
-		"icon": "◈",
+		"icon": "lucide:brain",
 		"label": "MusePi Memory",
 		"description": "Backend selection, workspace memory browser, live status, and maintenance in one Cordis-owned page.",
-		"extensions": ["./index.ts"]
+		"extensions": [
+			"./index.ts"
+		]
 	}
 }

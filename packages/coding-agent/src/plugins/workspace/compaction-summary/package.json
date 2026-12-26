@@ -31,7 +31,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "▤",
+		"icon": "lucide:minimize-2",
 		"label": "Compaction Summary",
 		"description": "Open compaction summaries with before/after token counts in the right panel.",
 		"extensions": [

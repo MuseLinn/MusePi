@@ -34,7 +34,7 @@
 	"musepi": {
 		"label": "Hot Reload",
 		"description": "Host-scope watcher that provides ctx.hmr for every host.",
-		"icon": "◈",
+		"icon": "lucide:refresh-cw",
 		"scope": "host",
 		"extensions": [
 			"./index.ts"

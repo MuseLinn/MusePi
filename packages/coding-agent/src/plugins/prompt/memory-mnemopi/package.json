@@ -33,7 +33,7 @@
 	"musepi": {
 		"label": "Mnemopi Memory Backend",
 		"description": "Host-half adapter that registers the local Mnemopi SQLite memory backend as a provider.",
-		"icon": "◈",
+		"icon": "lucide:brain",
 		"scope": "host",
 		"extensions": [
 			"./index.ts"

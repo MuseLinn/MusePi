@@ -33,7 +33,7 @@
 	"musepi": {
 		"label": "Hindsight Memory Backend",
 		"description": "Host-half adapter that registers the Hindsight remote memory backend as a provider.",
-		"icon": "◈",
+		"icon": "lucide:history",
 		"scope": "host",
 		"extensions": [
 			"./index.ts"

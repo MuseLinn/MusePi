@@ -5,9 +5,11 @@
 	"description": "Cordis-owned session management settings page: filters, search, paginated table and bulk archive/restore/delete over the daemon session list.",
 	"type": "module",
 	"musepi": {
-		"icon": "▤",
+		"icon": "lucide:message-square",
 		"label": "MusePi Session Manager",
 		"description": "Manage past sessions in Settings: filter by project, status and update time, search, and bulk archive, restore or delete.",
-		"extensions": ["./index.ts"]
+		"extensions": [
+			"./index.ts"
+		]
 	}
 }

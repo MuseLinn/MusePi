@@ -53,4 +53,40 @@ describe("PluginIcon", () => {
 		expect(host.querySelector("img")).toBeNull();
 		expect(host.textContent).toBe("hu");
 	});
+
+	test("renders SVG marks for brand:* and lucide:* icons and falls back cleanly on unknown ids", () => {
+		for (const icon of [
+			"brand:claude-code",
+			"brand:codex",
+			"brand:kimicode",
+			"brand:opencode",
+			"brand:codebuddy",
+			"brand:android",
+			"brand:blender",
+			"brand:github",
+			"brand:mcp",
+			"brand:feishu",
+			"lucide:drafting-compass",
+		]) {
+			act(() => {
+				root.render(<PluginIcon name="demo-plugin" icon={icon} size={26} />);
+			});
+			expect(host.querySelector("svg")).not.toBeNull();
+			const clone = host.cloneNode(true) as HTMLDivElement;
+			clone.querySelectorAll("title").forEach(el => el.remove());
+			expect(clone.textContent).toBe("");
+		}
+
+		act(() => {
+			root.render(<PluginIcon name="musepi-custom-plug" icon="brand:nonexistent" size={26} />);
+		});
+		expect(host.querySelector("svg")).toBeNull();
+		expect(host.textContent).toBe("pl");
+
+		act(() => {
+			root.render(<PluginIcon name="musepi-custom-plug" icon="lucide:nonexistent" size={26} />);
+		});
+		expect(host.querySelector("svg")).toBeNull();
+		expect(host.textContent).toBe("pl");
+	});
 });

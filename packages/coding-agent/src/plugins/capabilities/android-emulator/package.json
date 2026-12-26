@@ -34,7 +34,7 @@
 		"check": "tsgo -p tsconfig.json --noEmit"
 	},
 	"musepi": {
-		"icon": "▣",
+		"icon": "brand:android",
 		"label": "Android Device Hub",
 		"description": "Android CLI, Device Hub and Compose Preview: manage emulators and devices, capture annotated screens, inspect layouts, run apps, read logcat, and render Jetpack Compose @Preview functions.",
 		"listedByDefault": false,

@@ -20,7 +20,75 @@
  * beside it: as a sibling it overlapped wide emoji icons (the glyph and the
  * dot fought for the same 30px row).
  */
+import { hasPluginBrandGlyph, PluginBrandGlyph } from "@musepi/client-core/src/components/source-glyph";
+import { ChannelBrandIcon } from "@musepi/client-ui-primitives/src/client/ChannelBrandIcon";
+import {
+	ArrowLeftRight,
+	Bot,
+	Brain,
+	CalendarClock,
+	Clock,
+	CornerDownLeft,
+	Crosshair,
+	Database,
+	DraftingCompass,
+	FolderGit2,
+	FolderOpen,
+	GitBranch,
+	Globe,
+	History,
+	Image as ImageIcon,
+	Layers,
+	LayoutGrid,
+	LayoutPanelTop,
+	ListTodo,
+	type LucideIcon,
+	MessageSquare,
+	Minimize2,
+	Palette,
+	PanelRight,
+	RefreshCw,
+	Shield,
+	Sparkles,
+	StickyNote,
+	Terminal,
+	Webhook,
+	Wrench,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
+
+const LUCIDE_PLUGIN_ICONS: Readonly<Record<string, LucideIcon>> = {
+	"arrow-left-right": ArrowLeftRight,
+	bot: Bot,
+	brain: Brain,
+	"calendar-clock": CalendarClock,
+	clock: Clock,
+	"corner-down-left": CornerDownLeft,
+	crosshair: Crosshair,
+	database: Database,
+	"drafting-compass": DraftingCompass,
+	"folder-git-2": FolderGit2,
+	"folder-open": FolderOpen,
+	"git-branch": GitBranch,
+	globe: Globe,
+	history: History,
+	image: ImageIcon,
+	layers: Layers,
+	"layout-grid": LayoutGrid,
+	"layout-panel-top": LayoutPanelTop,
+	"list-todo": ListTodo,
+	"message-square": MessageSquare,
+	"minimize-2": Minimize2,
+	palette: Palette,
+	"panel-right": PanelRight,
+	"refresh-cw": RefreshCw,
+	shield: Shield,
+	sparkles: Sparkles,
+	"sticky-note": StickyNote,
+	terminal: Terminal,
+	webhook: Webhook,
+	wrench: Wrench,
+};
 
 /** Glyphs for the host's built-in plugin units, keyed by extension kind —
  *  the kinds the built-in registry actually declares (theme-pack,
@@ -105,6 +173,17 @@ export function PluginIcon({
 	const badge = status && status !== "active" ? status : null;
 	const uri = icon && isUri(icon) ? icon : null;
 	const showImage = uri !== null && broken !== uri;
+	const trimmedIcon = icon?.trim() ?? "";
+	const brandId = trimmedIcon.startsWith("brand:") ? trimmedIcon.slice("brand:".length).trim().toLowerCase() : null;
+	const lucideId = trimmedIcon.startsWith("lucide:") ? trimmedIcon.slice("lucide:".length).trim().toLowerCase() : null;
+	const LucideGlyph = lucideId ? LUCIDE_PLUGIN_ICONS[lucideId] : undefined;
+	const brandMark =
+		brandId && (brandId === "feishu" || hasPluginBrandGlyph(brandId))
+			? brandId === "feishu"
+				? <ChannelBrandIcon kind="feishu" size={size < 22 ? "xs" : "sm"} />
+				: <PluginBrandGlyph brand={brandId} size={Math.round(size * 0.78)} />
+			: null;
+	const hasVisualGlyph = Boolean(brandMark || LucideGlyph);
 	const mark = (() => {
 		if (showImage) {
 			return (
@@ -122,9 +201,41 @@ export function PluginIcon({
 				/>
 			);
 		}
+		if (brandMark) {
+			return (
+				<span
+					style={{
+						display: "flex",
+						width: "100%",
+						height: "100%",
+						alignItems: "center",
+						justifyContent: "center",
+						color: "var(--color-text)",
+					}}
+				>
+					{brandMark}
+				</span>
+			);
+		}
+		if (LucideGlyph) {
+			return (
+				<span
+					style={{
+						display: "flex",
+						width: "100%",
+						height: "100%",
+						alignItems: "center",
+						justifyContent: "center",
+						color: "var(--color-text)",
+					}}
+				>
+					<LucideGlyph size={Math.round(size * 0.7)} strokeWidth={1.75} />
+				</span>
+			);
+		}
 		// A declared text glyph keeps its own shape on transparency; only the
 		// name-derived fallback (no icon, or an unreadable URI) gets a tile.
-		const declared = uri === null ? (icon?.trim() ?? "") : "";
+		const declared = uri === null && !hasVisualGlyph ? (brandId || lucideId ? "" : trimmedIcon) : "";
 		const glyph = declared || glyphOf(name);
 		const derived = declared.length === 0;
 		const hue = hueOf(name);

@@ -31,7 +31,7 @@
 	"musepi": {
 		"label": "Shell Seats",
 		"description": "Declares the seats the app shell renders for the whole process (settings pages, the conversation page, the right panel), so a plugin's slots.inject runs immediately instead of waiting.",
-		"icon": "▣",
+		"icon": "lucide:layout-panel-top",
 		"scope": "host",
 		"extensions": [
 			"./index.ts"

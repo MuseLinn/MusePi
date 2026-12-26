@@ -34,7 +34,7 @@
 	"musepi": {
 		"label": "Skill Folders",
 		"description": "Declare one or more skill roots as one line of a preset: directory bundles (<name>/SKILL.md) and flat <name>.md both register into this session's skill catalog.",
-		"icon": "S",
+		"icon": "lucide:folder-git-2",
 		"presetOnly": true,
 		"extensions": [
 			"./index.ts"

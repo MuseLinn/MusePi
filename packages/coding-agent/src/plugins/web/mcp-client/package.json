@@ -33,7 +33,7 @@
 	"musepi": {
 		"label": "MCP Servers",
 		"description": "Declare an MCP server as one line of a preset: stdio or HTTP/SSE; its tools join this session's tool surface and disconnect with the fiber when the preset unloads.",
-		"icon": "M",
+		"icon": "brand:mcp",
 		"presetOnly": true,
 		"extensions": [
 			"./index.ts"

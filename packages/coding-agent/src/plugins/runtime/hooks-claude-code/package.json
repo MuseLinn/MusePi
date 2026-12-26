@@ -33,7 +33,7 @@
 	"musepi": {
 		"label": "Claude Code Hooks",
 		"description": "Bridge an existing Claude Code hooks.json's command hooks into this session: SessionStart / UserPromptSubmit / PreToolUse / PostToolUse / Stop.",
-		"icon": "H",
+		"icon": "brand:claude",
 		"presetOnly": true,
 		"extensions": [
 			"./index.ts"

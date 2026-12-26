@@ -33,7 +33,7 @@
 	"musepi": {
 		"label": "Codex Hooks",
 		"description": "Bridge an existing Codex hooks.json's command hooks into this session: SessionStart / UserPromptSubmit / PreToolUse / PostToolUse / Stop.",
-		"icon": "H",
+		"icon": "brand:codex",
 		"presetOnly": true,
 		"extensions": [
 			"./index.ts"

@@ -33,7 +33,7 @@
 	"musepi": {
 		"label": "Sharpshooter Memory Backend",
 		"description": "Host-half adapter that registers the Sharpshooter engine as a memory backend provider.",
-		"icon": "◈",
+		"icon": "lucide:crosshair",
 		"scope": "host",
 		"extensions": [
 			"./index.ts"

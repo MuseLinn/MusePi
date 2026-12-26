@@ -5,9 +5,11 @@
 	"description": "Cordis-owned right-panel shell, tabs, split layout, and maximize behavior.",
 	"type": "module",
 	"musepi": {
-		"icon": "▥",
+		"icon": "lucide:panel-right",
 		"label": "MusePi Panel",
 		"description": "Right-panel shell, tabs, split layout, and maximize behavior.",
-		"extensions": ["./index.ts"]
+		"extensions": [
+			"./index.ts"
+		]
 	}
 }
