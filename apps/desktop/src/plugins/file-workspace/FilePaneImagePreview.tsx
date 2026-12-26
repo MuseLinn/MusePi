@@ -288,7 +288,7 @@ export function ImagePreview({
 		viewport !== null &&
 		(natural.width * scale + IMAGE_VIEWPORT_PADDING * 2 > viewport.width ||
 			natural.height * scale + IMAGE_VIEWPORT_PADDING * 2 > viewport.height);
-	const canSelectRegion = Boolean(onQuoteRegion) && (annotateMode || !canPan);
+	const canSelectRegion = Boolean(onQuoteRegion) && annotateMode;
 
 	const selectedAnnotationIndex = selectedAnnotationId
 		? annotations.findIndex(item => item.id === selectedAnnotationId)

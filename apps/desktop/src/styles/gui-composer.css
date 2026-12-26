@@ -4523,22 +4523,58 @@ textarea.gui-input,
 	animation: none;
 }
 
-.gui-sketch-board--inline .gui-sketch-toolbar {
-	position: absolute;
-	left: 50%;
-	bottom: 14px;
-	transform: translateX(-50%);
-	max-width: calc(100% - 24px);
-	overflow-x: auto;
-	overflow-y: visible;
-	padding: 6px 10px;
-	border: 0;
-	border-radius: 999px;
+.gui-sketch-dock {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 12px 14px;
 	z-index: 6;
 }
 
-.gui-sketch-board--inline .gui-sketch-toolbar::-webkit-scrollbar {
+.gui-pane-right--maximized .gui-sketch-dock {
+	padding-bottom: calc(var(--gui-max-capsule-clearance, 0px) + 12px);
+}
+
+.gui-sketch-board--inline .gui-sketch-toolbar {
+	position: relative;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 2px;
+	max-width: 100%;
+	overflow: visible;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: var(--radius-xl);
+}
+
+.gui-sketch-board--inline .gui-sketch-toolbar .gui-sketch-tool,
+.gui-sketch-board--inline .gui-sketch-toolbar .gui-btn-icon {
+	width: 26px;
+	height: 26px;
+}
+
+.gui-sketch-board--inline .gui-sketch-toolbar-sep {
+	margin: 0 2px;
+}
+
+.gui-sketch-board--inline .gui-sketch-palette {
+	flex-wrap: wrap;
+	justify-content: center;
+	max-width: 100%;
+	padding: 6px 12px;
+	border-top: 0;
+	border-radius: var(--radius-xl);
+}
+
+.gui-sketch-board--inline .gui-sketch-spacer {
 	display: none;
+}
+
+.gui-sketch-board--inline .gui-sketch-flyout {
+	top: auto;
+	bottom: calc(100% + 6px);
 }
 
 @keyframes gui-sketch-board-in {

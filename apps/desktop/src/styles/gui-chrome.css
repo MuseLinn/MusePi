@@ -3531,6 +3531,10 @@
 	max-width: calc(100% - 24px);
 }
 
+.gui-pane-right--maximized .gui-filepane-preview-image-dock {
+	bottom: calc(var(--gui-max-capsule-clearance, 0px) + 12px);
+}
+
 .gui-filepane-preview-image-dock-sep {
 	width: 1px;
 	height: 16px;

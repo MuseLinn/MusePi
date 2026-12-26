@@ -119,6 +119,7 @@ export function MaximizedSessionCapsule({
 	const [anchorRect, setAnchorRect] = useState<{ left: number; width: number; bottom: number } | null>(null);
 	const composingRef = useRef(false);
 	const bodyRef = useRef<HTMLDivElement | null>(null);
+	const hostRef = useRef<HTMLDivElement | null>(null);
 	const inputRef = useRef<HTMLInputElement | null>(null);
 	const onExitedRef = useRef(onExited);
 	onExitedRef.current = onExited;
@@ -161,6 +162,7 @@ export function MaximizedSessionCapsule({
 			if (observedPanel) {
 				ro?.unobserve(observedPanel);
 				observedPanel.removeEventListener("transitionend", scheduleMeasure);
+				observedPanel.style.removeProperty("--gui-max-capsule-clearance");
 			}
 			observedPanel = panel;
 			if (panel) {
@@ -168,6 +170,8 @@ export function MaximizedSessionCapsule({
 				panel.addEventListener("transitionend", scheduleMeasure);
 			}
 		};
+		const hostEl = hostRef.current;
+		if (hostEl) ro?.observe(hostEl);
 		const measure = (): void => {
 			const panel = document.querySelector<HTMLElement>(".gui-pane-right--maximized");
 			syncObserved(panel);
@@ -180,11 +184,22 @@ export function MaximizedSessionCapsule({
 				setAnchorRect(prev => (prev === null ? prev : null));
 				return;
 			}
+			const bottom = Math.max(12, Math.round(window.innerHeight - rect.bottom + 14));
 			const next = {
 				left: Math.round(rect.left),
 				width: Math.round(rect.width),
-				bottom: Math.max(12, Math.round(window.innerHeight - rect.bottom + 14)),
+				bottom,
 			};
+			// Publish the floating capsule's total height from the panel's bottom edge
+			// so maximized viewers (SketchPad / image dock) sit above the composer.
+			const capsuleHeight = hostRef.current?.getBoundingClientRect().height ?? 0;
+			const clearance = Math.round(
+				capsuleHeight > 0
+					? capsuleHeight + (bottom - Math.max(0, Math.round(window.innerHeight - rect.bottom)))
+					: 0,
+			);
+			if (clearance > 0) panel.style.setProperty("--gui-max-capsule-clearance", `${clearance}px`);
+			else panel.style.removeProperty("--gui-max-capsule-clearance");
 			setAnchorRect(prev =>
 				prev && prev.left === next.left && prev.width === next.width && prev.bottom === next.bottom ? prev : next,
 			);
@@ -399,6 +414,7 @@ export function MaximizedSessionCapsule({
 
 	const node = (
 		<div
+			ref={hostRef}
 			className={`gui-max-capsule-host${expanded ? " gui-max-capsule-host--expanded" : ""}`}
 			style={hostStyle}
 			data-status={statusKind}

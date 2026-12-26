@@ -1037,6 +1037,278 @@ export function SketchPadImpl({
 	const ActiveShapeIcon = activeShapeItem ? activeShapeItem[1] : Shapes;
 	const drawing = tool !== "select" && tool !== "eraser" && tool !== "text";
 
+	const toolbarNode = (
+		<div className={inline ? "gui-sketch-toolbar gui-liquid-glass gui-pane-regular" : "gui-sketch-toolbar"}>
+			<button type="button" className="gui-btn gui-btn-icon" title={t("settings.close")} onClick={requestClose}>
+				<X size={14} />
+			</button>
+			<span className="gui-sketch-toolbar-sep" aria-hidden />
+			{TOOL_ITEMS.map(([key, IconCmp, labelKey]) => (
+				<button
+					type="button"
+					key={key}
+					className={`gui-sketch-tool${tool === key ? " gui-sketch-tool--on" : ""}`}
+					title={t(labelKey)}
+					aria-label={t(labelKey)}
+					aria-pressed={tool === key}
+					onClick={() => {
+						if (textEditor) closeTextEditor();
+						pendingTextRef.current = null;
+						setTool(key);
+						if (key !== "select") setSelectedId(null);
+					}}
+				>
+					<IconCmp size={14} />
+				</button>
+			))}
+			<span className="gui-sketch-toolbar-sep" aria-hidden />
+			{/* Shape flyout: the rail shows the armed shape so the board
+			 *  never hides which tool is live (a plain "Shapes" glyph
+			 *  would make rect vs diamond indistinguishable). */}
+			<div className="gui-sketch-shapes">
+				<button
+					type="button"
+					className={`gui-sketch-tool${activeShape ? " gui-sketch-tool--on" : ""}`}
+					title={t("composer.sketchToolShapes")}
+					aria-label={t("composer.sketchToolShapes")}
+					aria-expanded={flyout}
+					aria-haspopup="menu"
+					onClick={() => setFlyout(v => !v)}
+				>
+					<ActiveShapeIcon size={14} />
+				</button>
+				{flyout && (
+					<div className="gui-sketch-flyout" role="menu">
+						{SHAPE_ITEMS.map(([key, IconCmp, labelKey]) => (
+							<button
+								type="button"
+								role="menuitemradio"
+								aria-checked={tool === key}
+								key={key}
+								className={`gui-sketch-flyout-item${tool === key ? " gui-sketch-flyout-item--on" : ""}`}
+								title={t(labelKey)}
+								onClick={() => {
+									if (textEditor) closeTextEditor();
+									pendingTextRef.current = null;
+									setTool(key);
+									setSelectedId(null);
+									setFlyout(false);
+								}}
+							>
+								<IconCmp size={15} />
+							</button>
+						))}
+					</div>
+				)}
+			</div>
+			<span className="gui-sketch-toolbar-sep" aria-hidden />
+			<button
+				type="button"
+				className="gui-sketch-tool"
+				title={t("composer.sketchUndo")}
+				aria-label={t("composer.sketchUndo")}
+				disabled={!canUndo}
+				onClick={undo}
+			>
+				<Undo2 size={14} />
+			</button>
+			<button
+				type="button"
+				className="gui-sketch-tool"
+				title={t("composer.sketchRedo")}
+				aria-label={t("composer.sketchRedo")}
+				disabled={!canRedo}
+				onClick={redo}
+			>
+				<Redo2 size={14} />
+			</button>
+			<button
+				type="button"
+				className="gui-sketch-tool"
+				title={t("composer.sketchClear")}
+				aria-label={t("composer.sketchClear")}
+				disabled={!strokes.length}
+				onClick={clearAll}
+			>
+				<Trash2 size={14} />
+			</button>
+			<span className="gui-sketch-spacer" />
+			<button
+				type="button"
+				className={`gui-sketch-tool${lightExport ? " gui-sketch-tool--on" : ""}`}
+				title={t("composer.sketchExportLight")}
+				aria-label={t("composer.sketchExportLight")}
+				aria-pressed={lightExport}
+				onClick={() => setLightExport(v => !v)}
+			>
+				<Circle size={14} />
+			</button>
+		</div>
+	);
+	const bodyNode = (
+		<div className="gui-sketch-body">
+			{/* Thickness slider lives on the left edge (Codex's vertical rail).
+			 *  Continuous — the old four-step ladder went 2/4/8/14 and could
+			 *  not express the mid weights people actually reach for. */}
+			<div className="gui-sketch-thickness">
+				<input
+					type="range"
+					className="gui-sketch-range"
+					min={MIN_SIZE}
+					max={MAX_SIZE}
+					step={1}
+					value={size}
+					aria-label={t("composer.sketchThickness")}
+					title={`${size}px`}
+					onChange={e => setSize(Number(e.currentTarget.value))}
+				/>
+				<span className="gui-sketch-knob" style={{ width: 4 + size, height: 4 + size }} aria-hidden />
+			</div>
+			<div ref={wrapRef} className="gui-sketch-canvas">
+				{stageSize.w > 0 && (
+					<Stage
+						ref={stageRef}
+						width={stageSize.w}
+						height={stageSize.h}
+						onPointerDown={onPointerDown}
+						onPointerMove={onPointerMove}
+						onPointerUp={onPointerUp}
+						onPointerLeave={onPointerLeave}
+						onDblClick={onDblClick}
+						style={{
+							cursor: tool === "eraser" ? "cell" : tool === "select" ? "default" : "crosshair",
+							touchAction: "none",
+						}}
+					>
+						<Layer listening={false}>
+							{exportBg && <Rect x={0} y={0} width={stageSize.w} height={stageSize.h} fill={exportBg} />}
+						</Layer>
+						<Layer>
+							{strokes.map(s => renderStroke(s))}
+							{preview && renderStroke(preview, true)}
+						</Layer>
+						<Layer listening={false}>
+							{box && (
+								<Rect
+									x={box.x}
+									y={box.y}
+									width={box.w}
+									height={box.h}
+									stroke={accent}
+									strokeWidth={1.5}
+									dash={[6, 4]}
+									cornerRadius={4}
+									perfectDrawEnabled={false}
+								/>
+							)}
+						</Layer>
+						{/* Scale handles live on their own listening layer: the
+						 *  dashed frame's layer is listener-less by design, and a
+						 *  node that cannot be hit cannot be dragged. Text boxes
+						 *  carry a real rectangle, so they resize with the same
+						 *  handles as everything else — dragging a corner sets the
+						 *  wrap width and the label reflows inside it. */}
+						<Layer>
+							{box &&
+								(
+									[
+										["nw", box.x, box.y],
+										["ne", box.x + box.w, box.y],
+										["sw", box.x, box.y + box.h],
+										["se", box.x + box.w, box.y + box.h],
+									] as const
+								).map(([corner, hx, hy]) => (
+									<Rect
+										key={corner}
+										name="sk-handle"
+										corner={corner}
+										x={hx - 4}
+										y={hy - 4}
+										width={8}
+										height={8}
+										fill="#ffffff"
+										stroke={accent}
+										strokeWidth={1}
+										perfectDrawEnabled={false}
+									/>
+								))}
+						</Layer>
+					</Stage>
+				)}
+				{/* The caret is a real textarea so IME composition, selection
+				 *  and paste all behave; it is positioned in canvas pixels and
+				 *  only exists while something is being typed. */}
+				{textEditor && (
+					<textarea
+						ref={textAreaRef}
+						className="gui-sketch-text-input"
+						value={textDraft}
+						style={{
+							left: textEditor.x,
+							top: textEditor.y,
+							// Grows with the text exactly as the committed label
+							// does; `field-sizing: content` supplies the height.
+							// Shares `caretWrapWidth` with the frame and the
+							// commit, so the caret reflows where the label will.
+							width: caretWrapWidth(textEditor, textDraft.trim(), size),
+							color,
+							fontSize: textFontSize(size),
+						}}
+						onChange={e => setTextDraft(e.currentTarget.value)}
+						onPointerDown={e => e.stopPropagation()}
+						onBlur={closeTextEditor}
+						placeholder={t("composer.sketchTextPlaceholder")}
+					/>
+				)}
+			</div>
+		</div>
+	);
+	const paletteNode = (
+		<div className={inline ? "gui-sketch-palette gui-liquid-glass gui-pane-regular" : "gui-sketch-palette"}>
+			{PALETTE.map(c => (
+				<button
+					type="button"
+					key={c}
+					className={`gui-sketch-color${color === c ? " gui-sketch-color--on" : ""}`}
+					style={{ background: c }}
+					title={t("composer.sketchColor")}
+					aria-label={t("composer.sketchColor")}
+					aria-pressed={color === c}
+					onClick={() => {
+						setColor(c);
+						if (tool === "eraser") setTool("pen");
+					}}
+				/>
+			))}
+			{/* The ladder's ends are marked so the row reads as "ink →
+			 *  weight" rather than as an unlabelled control. */}
+			<span className="gui-sketch-thickness-inline">
+				<Minus size={12} aria-hidden />
+				<input
+					type="range"
+					className="gui-sketch-range gui-sketch-range--inline"
+					min={MIN_SIZE}
+					max={MAX_SIZE}
+					step={1}
+					value={size}
+					aria-label={t("composer.sketchThickness")}
+					onChange={e => setSize(Number(e.currentTarget.value))}
+				/>
+			</span>
+			<span className="gui-sketch-spacer" />
+			<button
+				type="button"
+				className="gui-sketch-done"
+				title={t("composer.sketchDone")}
+				aria-label={t("composer.sketchDone")}
+				disabled={!drawing && !strokes.length}
+				onClick={finish}
+			>
+				<Check size={16} />
+			</button>
+		</div>
+	);
+
 	return (
 		<div
 			ref={veilRef}
@@ -1045,276 +1317,21 @@ export function SketchPadImpl({
 			aria-label={t("composer.sketch")}
 		>
 			<div className={inline ? "gui-sketch-board gui-sketch-board--inline" : "gui-sketch-board"}>
-				<div className={inline ? "gui-sketch-toolbar gui-liquid-glass gui-pane-regular" : "gui-sketch-toolbar"}>
-					<button
-						type="button"
-						className="gui-btn gui-btn-icon"
-						title={t("settings.close")}
-						onClick={requestClose}
-					>
-						<X size={14} />
-					</button>
-					<span className="gui-sketch-toolbar-sep" aria-hidden />
-					{TOOL_ITEMS.map(([key, IconCmp, labelKey]) => (
-						<button
-							type="button"
-							key={key}
-							className={`gui-sketch-tool${tool === key ? " gui-sketch-tool--on" : ""}`}
-							title={t(labelKey)}
-							aria-label={t(labelKey)}
-							aria-pressed={tool === key}
-							onClick={() => {
-								if (textEditor) closeTextEditor();
-								pendingTextRef.current = null;
-								setTool(key);
-								if (key !== "select") setSelectedId(null);
-							}}
-						>
-							<IconCmp size={14} />
-						</button>
-					))}
-					<span className="gui-sketch-toolbar-sep" aria-hidden />
-					{/* Shape flyout: the rail shows the armed shape so the board
-					 *  never hides which tool is live (a plain "Shapes" glyph
-					 *  would make rect vs diamond indistinguishable). */}
-					<div className="gui-sketch-shapes">
-						<button
-							type="button"
-							className={`gui-sketch-tool${activeShape ? " gui-sketch-tool--on" : ""}`}
-							title={t("composer.sketchToolShapes")}
-							aria-label={t("composer.sketchToolShapes")}
-							aria-expanded={flyout}
-							aria-haspopup="menu"
-							onClick={() => setFlyout(v => !v)}
-						>
-							<ActiveShapeIcon size={14} />
-						</button>
-						{flyout && (
-							<div className="gui-sketch-flyout" role="menu">
-								{SHAPE_ITEMS.map(([key, IconCmp, labelKey]) => (
-									<button
-										type="button"
-										role="menuitemradio"
-										aria-checked={tool === key}
-										key={key}
-										className={`gui-sketch-flyout-item${tool === key ? " gui-sketch-flyout-item--on" : ""}`}
-										title={t(labelKey)}
-										onClick={() => {
-											if (textEditor) closeTextEditor();
-											pendingTextRef.current = null;
-											setTool(key);
-											setSelectedId(null);
-											setFlyout(false);
-										}}
-									>
-										<IconCmp size={15} />
-									</button>
-								))}
-							</div>
-						)}
-					</div>
-					<span className="gui-sketch-toolbar-sep" aria-hidden />
-					<button
-						type="button"
-						className="gui-sketch-tool"
-						title={t("composer.sketchUndo")}
-						aria-label={t("composer.sketchUndo")}
-						disabled={!canUndo}
-						onClick={undo}
-					>
-						<Undo2 size={14} />
-					</button>
-					<button
-						type="button"
-						className="gui-sketch-tool"
-						title={t("composer.sketchRedo")}
-						aria-label={t("composer.sketchRedo")}
-						disabled={!canRedo}
-						onClick={redo}
-					>
-						<Redo2 size={14} />
-					</button>
-					<button
-						type="button"
-						className="gui-sketch-tool"
-						title={t("composer.sketchClear")}
-						aria-label={t("composer.sketchClear")}
-						disabled={!strokes.length}
-						onClick={clearAll}
-					>
-						<Trash2 size={14} />
-					</button>
-					<span className="gui-sketch-spacer" />
-					<button
-						type="button"
-						className={`gui-sketch-tool${lightExport ? " gui-sketch-tool--on" : ""}`}
-						title={t("composer.sketchExportLight")}
-						aria-label={t("composer.sketchExportLight")}
-						aria-pressed={lightExport}
-						onClick={() => setLightExport(v => !v)}
-					>
-						<Circle size={14} />
-					</button>
-				</div>
-				<div className="gui-sketch-body">
-					{/* Thickness slider lives on the left edge (Codex's vertical rail).
-					 *  Continuous — the old four-step ladder went 2/4/8/14 and could
-					 *  not express the mid weights people actually reach for. */}
-					<div className="gui-sketch-thickness">
-						<input
-							type="range"
-							className="gui-sketch-range"
-							min={MIN_SIZE}
-							max={MAX_SIZE}
-							step={1}
-							value={size}
-							aria-label={t("composer.sketchThickness")}
-							title={`${size}px`}
-							onChange={e => setSize(Number(e.currentTarget.value))}
-						/>
-						<span className="gui-sketch-knob" style={{ width: 4 + size, height: 4 + size }} aria-hidden />
-					</div>
-					<div ref={wrapRef} className="gui-sketch-canvas">
-						{stageSize.w > 0 && (
-							<Stage
-								ref={stageRef}
-								width={stageSize.w}
-								height={stageSize.h}
-								onPointerDown={onPointerDown}
-								onPointerMove={onPointerMove}
-								onPointerUp={onPointerUp}
-								onPointerLeave={onPointerLeave}
-								onDblClick={onDblClick}
-								style={{
-									cursor: tool === "eraser" ? "cell" : tool === "select" ? "default" : "crosshair",
-									touchAction: "none",
-								}}
-							>
-								<Layer listening={false}>
-									{exportBg && <Rect x={0} y={0} width={stageSize.w} height={stageSize.h} fill={exportBg} />}
-								</Layer>
-								<Layer>
-									{strokes.map(s => renderStroke(s))}
-									{preview && renderStroke(preview, true)}
-								</Layer>
-								<Layer listening={false}>
-									{box && (
-										<Rect
-											x={box.x}
-											y={box.y}
-											width={box.w}
-											height={box.h}
-											stroke={accent}
-											strokeWidth={1.5}
-											dash={[6, 4]}
-											cornerRadius={4}
-											perfectDrawEnabled={false}
-										/>
-									)}
-								</Layer>
-								{/* Scale handles live on their own listening layer: the
-								 *  dashed frame's layer is listener-less by design, and a
-								 *  node that cannot be hit cannot be dragged. Text boxes
-								 *  carry a real rectangle, so they resize with the same
-								 *  handles as everything else — dragging a corner sets the
-								 *  wrap width and the label reflows inside it. */}
-								<Layer>
-									{box &&
-										(
-											[
-												["nw", box.x, box.y],
-												["ne", box.x + box.w, box.y],
-												["sw", box.x, box.y + box.h],
-												["se", box.x + box.w, box.y + box.h],
-											] as const
-										).map(([corner, hx, hy]) => (
-											<Rect
-												key={corner}
-												name="sk-handle"
-												corner={corner}
-												x={hx - 4}
-												y={hy - 4}
-												width={8}
-												height={8}
-												fill="#ffffff"
-												stroke={accent}
-												strokeWidth={1}
-												perfectDrawEnabled={false}
-											/>
-										))}
-								</Layer>
-							</Stage>
-						)}
-						{/* The caret is a real textarea so IME composition, selection
-						 *  and paste all behave; it is positioned in canvas pixels and
-						 *  only exists while something is being typed. */}
-						{textEditor && (
-							<textarea
-								ref={textAreaRef}
-								className="gui-sketch-text-input"
-								value={textDraft}
-								style={{
-									left: textEditor.x,
-									top: textEditor.y,
-									// Grows with the text exactly as the committed label
-									// does; `field-sizing: content` supplies the height.
-									// Shares `caretWrapWidth` with the frame and the
-									// commit, so the caret reflows where the label will.
-									width: caretWrapWidth(textEditor, textDraft.trim(), size),
-									color,
-									fontSize: textFontSize(size),
-								}}
-								onChange={e => setTextDraft(e.currentTarget.value)}
-								onPointerDown={e => e.stopPropagation()}
-								onBlur={closeTextEditor}
-								placeholder={t("composer.sketchTextPlaceholder")}
-							/>
-						)}
-					</div>
-				</div>
-				<div className="gui-sketch-palette">
-					{PALETTE.map(c => (
-						<button
-							type="button"
-							key={c}
-							className={`gui-sketch-color${color === c ? " gui-sketch-color--on" : ""}`}
-							style={{ background: c }}
-							title={t("composer.sketchColor")}
-							aria-label={t("composer.sketchColor")}
-							aria-pressed={color === c}
-							onClick={() => {
-								setColor(c);
-								if (tool === "eraser") setTool("pen");
-							}}
-						/>
-					))}
-					{/* The ladder's ends are marked so the row reads as "ink →
-					 *  weight" rather than as an unlabelled control. */}
-					<span className="gui-sketch-thickness-inline">
-						<Minus size={12} aria-hidden />
-						<input
-							type="range"
-							className="gui-sketch-range gui-sketch-range--inline"
-							min={MIN_SIZE}
-							max={MAX_SIZE}
-							step={1}
-							value={size}
-							aria-label={t("composer.sketchThickness")}
-							onChange={e => setSize(Number(e.currentTarget.value))}
-						/>
-					</span>
-					<span className="gui-sketch-spacer" />
-					<button
-						type="button"
-						className="gui-sketch-done"
-						title={t("composer.sketchDone")}
-						aria-label={t("composer.sketchDone")}
-						disabled={!drawing && !strokes.length}
-						onClick={finish}
-					>
-						<Check size={16} />
-					</button>
-				</div>
+				{inline ? (
+					<>
+						{bodyNode}
+						<div className="gui-sketch-dock">
+							{toolbarNode}
+							{paletteNode}
+						</div>
+					</>
+				) : (
+					<>
+						{toolbarNode}
+						{bodyNode}
+						{paletteNode}
+					</>
+				)}
 			</div>
 		</div>
 	);
