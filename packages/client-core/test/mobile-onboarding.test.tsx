@@ -5,8 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { ConnectScreen } from "../src/components/shell/ConnectScreen";
 import {
 	isMobileOnboardingDone,
+	MOBILE_LOCAL_WORKBENCH_ROUTE_EVENT,
 	MOBILE_ONBOARDING_DONE_KEY,
 	MobileOnboarding,
+	readMobileWorkMode,
 } from "../src/components/shell/MobileOnboarding";
 import { MobileSettings } from "../src/components/shell/MobileSettings";
 import { getLocaleSnapshot, setLocale } from "../src/i18n/index.js";
@@ -144,7 +146,64 @@ describe("MobileOnboarding showcase flow", () => {
 		expect(host.textContent).toContain("一切尽在掌控");
 		expect(host.querySelector(".mobo-skip")?.textContent).toBe("稍后再说");
 		expect(host.textContent).toContain("审批与完成通知");
+		expect(host.textContent).toContain("选择你的工作方式");
+		expect(host.textContent).toContain("仅远程连接电脑");
+		expect(host.textContent).toContain("同时配置本机离线 Linux 工作台");
 		expect(host.querySelector(".mobo-next")?.textContent).toContain("开启通知");
+	});
+
+	it("defaults to remote-only mode and routes to Settings workbench when opting into local offline Linux workbench without forcing a download", async () => {
+		let completed = 0;
+		let workbenchCallback = 0;
+		let routeEvents = 0;
+		const tabSwitches: string[] = [];
+		const onRoute = (): void => {
+			routeEvents += 1;
+		};
+		window.addEventListener(MOBILE_LOCAL_WORKBENCH_ROUTE_EVENT, onRoute);
+		(window as unknown as { __musepiTab?: (tab: string) => void }).__musepiTab = (tab: string) => {
+			tabSwitches.push(tab);
+		};
+
+		try {
+			const host = await renderNode(
+				createElement(MobileOnboarding, {
+					initialSlide: 2,
+					onComplete: () => {
+						completed += 1;
+					},
+					onOpenLocalWorkbench: () => {
+						workbenchCallback += 1;
+					},
+				}),
+			);
+
+			const remoteBtn = host.querySelector<HTMLButtonElement>('[data-work-mode="remote"]');
+			const localBtn = host.querySelector<HTMLButtonElement>('[data-work-mode="local-workbench"]');
+			expect(remoteBtn?.getAttribute("aria-checked")).toBe("true");
+			expect(localBtn?.getAttribute("aria-checked")).toBe("false");
+			expect(readMobileWorkMode()).toBe("remote");
+
+			await act(async () => {
+				localBtn?.click();
+			});
+			expect(localBtn?.getAttribute("aria-checked")).toBe("true");
+			expect(readMobileWorkMode()).toBe("local-workbench");
+			expect(host.querySelector(".mobo-next")?.textContent).toContain("Continue to Workbench Setup");
+
+			await act(async () => {
+				host.querySelector<HTMLButtonElement>(".mobo-next")?.click();
+			});
+
+			expect(completed).toBe(1);
+			expect(workbenchCallback).toBe(1);
+			expect(routeEvents).toBe(1);
+			expect(tabSwitches).toEqual(["settings"]);
+			expect(localStorage.getItem(MOBILE_ONBOARDING_DONE_KEY)).toBe("1");
+		} finally {
+			window.removeEventListener(MOBILE_LOCAL_WORKBENCH_ROUTE_EVENT, onRoute);
+			delete (window as unknown as { __musepiTab?: unknown }).__musepiTab;
+		}
 	});
 });
 

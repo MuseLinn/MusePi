@@ -1,0 +1,260 @@
+name: HarmonyOS Release
+
+# The HarmonyOS shell's own release, independent of desktop and Android.
+#
+# Triggers:
+#   - `harmony-v*` tag: verifies version coherence, builds client-core and syncs
+#     rawfile, packages the universal HAP (unsigned, plus optional signed HAP
+#     when signing secrets exist) when DevEco/hvigor tools or HARMONY_BUILD_ENABLED
+#     are present, packages the `deploy-harmony.mjs` sideload bundle + SHA256SUMS,
+#     and publishes via GitHub Releases with `--product harmony` release notes.
+#   - workflow_dispatch: runs the same build & packaging pipeline without publishing.
+on:
+   push:
+      tags:
+         - "harmony-v*"
+   workflow_dispatch:
+      inputs:
+         build_mode:
+            description: "HarmonyOS build mode (release or debug)"
+            required: false
+            type: choice
+            options:
+               - release
+               - debug
+            default: release
+
+concurrency:
+   group: harmony-release-${{ github.ref }}
+   cancel-in-progress: true
+
+permissions:
+   contents: read
+   actions: read
+
+jobs:
+   version_gate:
+      name: Verify the HarmonyOS version holds together
+      runs-on: ubuntu-22.04
+      outputs:
+         version: ${{ steps.version.outputs.version }}
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - uses: ./.github/actions/bun-install
+         - name: Check version coherence across package.json, AppScope/app.json5, and tag
+           id: version
+           shell: bash
+           run: |
+              set -euo pipefail
+              bun scripts/check-version-coherence.ts
+              version="$(bun -e 'import { familyVersion } from "./scripts/version-families.ts"; console.log(await familyVersion(process.cwd(), "harmony-shell"))')"
+              if [[ "${GITHUB_REF}" == refs/tags/harmony-v* ]]; then
+                 bun scripts/check-version-coherence.ts --family harmony-shell --tag "${GITHUB_REF_NAME}"
+              fi
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+
+   package_harmony:
+      name: "MusePi: harmony-universal"
+      needs: [version_gate]
+      runs-on: ubuntu-22.04
+      env:
+         HARMONY_BUILD_ENABLED: ${{ vars.HARMONY_BUILD_ENABLED || '' }}
+         DEVECO_CLI_CLT_PATH: ${{ vars.DEVECO_CLI_CLT_PATH || '' }}
+         DEVECO_CLI_STUDIO_PATH: ${{ vars.DEVECO_CLI_STUDIO_PATH || '' }}
+         HARMONY_SIGNING_PROFILE_BASE64: ${{ secrets.HARMONY_SIGNING_PROFILE_BASE64 }}
+         HARMONY_KEYSTORE_BASE64: ${{ secrets.HARMONY_KEYSTORE_BASE64 }}
+         HARMONY_PROFILE_P7B_BASE64: ${{ secrets.HARMONY_PROFILE_P7B_BASE64 }}
+         HARMONY_CERT_CER_BASE64: ${{ secrets.HARMONY_CERT_CER_BASE64 }}
+         HARMONY_STORE_PASSWORD: ${{ secrets.HARMONY_STORE_PASSWORD }}
+         HARMONY_KEY_PASSWORD: ${{ secrets.HARMONY_KEY_PASSWORD }}
+         HARMONY_KEY_ALIAS: ${{ secrets.HARMONY_KEY_ALIAS }}
+         BUILD_MODE: ${{ github.event.inputs.build_mode || 'release' }}
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+         - name: Install workspace
+           uses: ./.github/actions/bun-install
+
+         - name: Build client-core mobile web bundle
+           working-directory: packages/client-core
+           run: bun run build
+
+         - name: Sync web bundle into HarmonyOS rawfile
+           working-directory: apps/harmony
+           run: bun run copy:web
+
+         - name: Detect HarmonyOS toolchain and optional signing secrets
+           id: toolchain
+           shell: bash
+           run: |
+              set -euo pipefail
+              has_toolchain="false"
+              if [[ "${HARMONY_BUILD_ENABLED}" == "true" ]]; then
+                 has_toolchain="true"
+              elif command -v devecocli >/dev/null 2>&1 || command -v hvigorw >/dev/null 2>&1; then
+                 has_toolchain="true"
+              elif [[ -n "${DEVECO_CLI_CLT_PATH}" && -d "${DEVECO_CLI_CLT_PATH}" ]]; then
+                 has_toolchain="true"
+              elif [[ -n "${DEVECO_CLI_STUDIO_PATH}" && -d "${DEVECO_CLI_STUDIO_PATH}" ]]; then
+                 has_toolchain="true"
+              fi
+              echo "has_toolchain=${has_toolchain}" >> "$GITHUB_OUTPUT"
+
+              has_signing="false"
+              if [[ -n "${HARMONY_SIGNING_PROFILE_BASE64}" ]]; then
+                 has_signing="true"
+              elif [[ -n "${HARMONY_KEYSTORE_BASE64}" && -n "${HARMONY_PROFILE_P7B_BASE64}" && -n "${HARMONY_STORE_PASSWORD}" ]]; then
+                 has_signing="true"
+              fi
+              echo "has_signing=${has_signing}" >> "$GITHUB_OUTPUT"
+
+              if [[ "${has_toolchain}" != "true" ]]; then
+                 echo "::notice::DevEco CLT / hvigor toolchain not installed on this runner; skipping HAP compilation and packaging the sideload bundle + rawfile assets only. Configure DEVECO_CLI_CLT_PATH or HARMONY_BUILD_ENABLED=true on a runner with DevEco tools to emit MusePi-${{ needs.version_gate.outputs.version }}-harmony-universal-unsigned.hap."
+              fi
+
+         - name: Mount optional HarmonyOS signing material
+           if: steps.toolchain.outputs.has_toolchain == 'true' && steps.toolchain.outputs.has_signing == 'true'
+           shell: bash
+           run: |
+              set -euo pipefail
+              signing_dir="${RUNNER_TEMP}/harmony-signing"
+              mkdir -p "${signing_dir}"
+              chmod 700 "${signing_dir}"
+              cp apps/harmony/build-profile.json5 "${signing_dir}/build-profile.original.json5"
+              if [[ -n "${HARMONY_SIGNING_PROFILE_BASE64}" ]]; then
+                 printf '%s' "${HARMONY_SIGNING_PROFILE_BASE64}" | base64 -d > apps/harmony/build-profile.json5
+                 chmod 600 apps/harmony/build-profile.json5
+              else
+                 printf '%s' "${HARMONY_KEYSTORE_BASE64}" | base64 -d > "${signing_dir}/release.p12"
+                 printf '%s' "${HARMONY_PROFILE_P7B_BASE64}" | base64 -d > "${signing_dir}/release.p7b"
+                 chmod 600 "${signing_dir}/release.p12" "${signing_dir}/release.p7b"
+                 if [[ -n "${HARMONY_CERT_CER_BASE64}" ]]; then
+                    printf '%s' "${HARMONY_CERT_CER_BASE64}" | base64 -d > "${signing_dir}/release.cer"
+                    chmod 600 "${signing_dir}/release.cer"
+                 fi
+              fi
+
+         - name: Build universal HarmonyOS HAP
+           if: steps.toolchain.outputs.has_toolchain == 'true'
+           working-directory: apps/harmony
+           shell: bash
+           run: |
+              set -euo pipefail
+              version="${{ needs.version_gate.outputs.version }}"
+              out_dir="release-assets"
+              mkdir -p "${out_dir}"
+              if command -v devecocli >/dev/null 2>&1; then
+                 node scripts/build-hap.mjs --build-mode "${BUILD_MODE}"
+              elif command -v hvigorw >/dev/null 2>&1; then
+                 hvigorw assembleHap --mode module -p product=default -p buildMode="${BUILD_MODE}" --no-daemon
+              else
+                 echo "::error::HARMONY_BUILD_ENABLED is set, but neither devecocli nor hvigorw was found on PATH."
+                 exit 1
+              fi
+
+              unsigned_hap="entry/build/default/outputs/default/entry-default-unsigned.hap"
+              if [[ ! -f "${unsigned_hap}" ]]; then
+                 echo "::error::Expected unsigned HAP not found at ${unsigned_hap}"
+                 exit 1
+              fi
+              cp "${unsigned_hap}" "${out_dir}/MusePi-${version}-harmony-universal-unsigned.hap"
+
+              signed_hap="entry/build/default/outputs/default/entry-default-signed.hap"
+              if [[ "${{ steps.toolchain.outputs.has_signing }}" == "true" && -f "${signed_hap}" ]]; then
+                 cp "${signed_hap}" "${out_dir}/MusePi-${version}-harmony-universal-signed.hap"
+              fi
+
+         - name: Stage sideload bundle and checksums
+           working-directory: apps/harmony
+           shell: bash
+           run: |
+              set -euo pipefail
+              version="${{ needs.version_gate.outputs.version }}"
+              out_dir="release-assets"
+              bundle_stage="${RUNNER_TEMP}/harmony-sideload-bundle"
+              rm -rf "${bundle_stage}"
+              mkdir -p "${out_dir}" "${bundle_stage}/scripts" "${bundle_stage}/AppScope" "${bundle_stage}/rawfile"
+
+              cp scripts/deploy-harmony.mjs scripts/build-hap.mjs scripts/sign-hap.mjs scripts/copy-web-assets.js "${bundle_stage}/scripts/"
+              cp AppScope/app.json5 "${bundle_stage}/AppScope/"
+              cp -R entry/src/main/resources/rawfile/. "${bundle_stage}/rawfile/"
+
+              cat > "${bundle_stage}/README-SIDELOAD.txt" <<EOF
+              MusePi HarmonyOS ${version} Sideload Bundle (Phone / Tablet / 2in1)
+
+              1. Install DevEco Studio or Huawei Command Line Tools and @deveco/deveco-cli.
+              2. Authenticate once and generate a local debug signing profile:
+                   devecocli auth login
+                   cd apps/harmony && devecocli signature generate --type debug
+                   cp build-profile.json5 ../../.tmp/harmony-signing.json5
+                   git checkout build-profile.json5
+              3. Build, self-sign, and sideload onto your HarmonyOS device:
+                   node apps/harmony/scripts/deploy-harmony.mjs --device <serial>
+
+              AppGallery invite-test builds are also distributed separately for non-developer installs.
+              EOF
+
+              tar -czf "${out_dir}/MusePi-${version}-harmony-sideload-bundle.tar.gz" -C "${bundle_stage}" .
+              (cd "${out_dir}" && sha256sum MusePi-* > SHA256SUMS.txt)
+              ls -la "${out_dir}"
+
+         - name: Restore tracked build profile and destroy temporary signing material
+           if: always()
+           shell: bash
+           run: |
+              set -euo pipefail
+              signing_dir="${RUNNER_TEMP}/harmony-signing"
+              if [[ -f "${signing_dir}/build-profile.original.json5" ]]; then
+                 cp "${signing_dir}/build-profile.original.json5" apps/harmony/build-profile.json5
+              fi
+              rm -rf "${signing_dir}"
+
+         - name: Upload HarmonyOS release assets
+           uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+           with:
+              name: musepi-harmony
+              path: apps/harmony/release-assets/*
+              if-no-files-found: error
+
+   publish:
+      name: Publish the HarmonyOS release
+      if: startsWith(github.ref, 'refs/tags/harmony-v')
+      needs: [version_gate, package_harmony]
+      runs-on: ubuntu-22.04
+      permissions:
+         contents: write
+         pull-requests: read
+      steps:
+         - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+         - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+           with:
+              bun-version-file: "package.json"
+         - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+           with:
+              name: musepi-harmony
+              path: dist
+         - name: Generate structured HarmonyOS release notes
+           env:
+              GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+           shell: bash
+           run: |
+              set -euo pipefail
+              version="${{ needs.version_gate.outputs.version }}"
+              bun scripts/render-release-notes.ts \
+                --product harmony \
+                --version "${version}" \
+                --tag "${GITHUB_REF_NAME}" \
+                --assets-tag "${GITHUB_REF_NAME}" \
+                --allow-missing-section \
+                --fetch-contributors \
+                --out dist/RELEASE_NOTES.md
+         - name: Publish HarmonyOS release assets
+           uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+           with:
+              tag_name: ${{ github.ref_name }}
+              prerelease: ${{ contains(needs.version_gate.outputs.version, '-') }}
+              body_path: dist/RELEASE_NOTES.md
+              files: |
+                 dist/*.hap
+                 dist/*.tar.gz
+                 dist/SHA256SUMS.txt

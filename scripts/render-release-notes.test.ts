@@ -5,6 +5,7 @@ import {
 	buildDownloadTable,
 	buildReleaseLinks,
 	buildUpdateNotes,
+	classifyReleaseEntry,
 	countReleaseEntries,
 	DEFAULT_REPO,
 	findReleaseSection,
@@ -290,11 +291,42 @@ describe("resolveReleaseVersion", () => {
 });
 
 describe("building blocks", () => {
-	test("download table follows the asset tag, with the APK under the mobile tag", () => {
+	test("download table follows the asset tag, with Android and HarmonyOS under their own tags", () => {
 		const table = buildDownloadTable("1.2.0", "channel-beta");
 		expect(table).toContain("| Android |");
-		expect(table).toContain("/releases/download/mobile-v1.2.0/MusePi-1.2.0-app-debug.apk");
+		expect(table).toContain("/releases/download/mobile-v1.2.0/MusePi-1.2.0-android-arm64.apk");
+		expect(table).toContain("signed release APK");
+		expect(table).not.toContain("app-debug.apk");
+		expect(table).toContain("| HarmonyOS (Phone / Tablet / 2in1) |");
+		expect(table).toContain("/releases/download/harmony-v1.2.0/MusePi-1.2.0-harmony-universal-unsigned.hap");
+		expect(table).toContain("deploy-harmony.mjs");
+		expect(table).toContain("AppGallery invite-test");
 		expect(table).toContain("/releases/download/channel-beta/MusePi-1.2.0-arm64.dmg");
+	});
+
+	test("product-scoped download tables include only that product's downloads", () => {
+		const mobile = buildDownloadTable("1.2.0", "mobile-v1.2.0", DEFAULT_REPO, "mobile");
+		expect(mobile).toContain("/releases/download/mobile-v1.2.0/MusePi-1.2.0-android-arm64.apk");
+		expect(mobile).toContain("/releases/download/mobile-v1.2.0/SHA256SUMS.txt");
+		expect(mobile).not.toContain("arm64.dmg");
+		expect(mobile).not.toContain("harmony-universal-unsigned.hap");
+
+		const harmony = buildDownloadTable("1.0.0", "harmony-v1.0.0", DEFAULT_REPO, "harmony");
+		expect(harmony).toContain("/releases/download/harmony-v1.0.0/MusePi-1.0.0-harmony-universal-unsigned.hap");
+		expect(harmony).toContain("/releases/download/harmony-v1.0.0/MusePi-1.0.0-harmony-sideload-bundle.tar.gz");
+		expect(harmony).toContain("/releases/download/harmony-v1.0.0/SHA256SUMS.txt");
+		expect(harmony).not.toContain("android-arm64.apk");
+		expect(harmony).not.toContain("arm64.dmg");
+
+		const desktop = buildDownloadTable("1.2.0", "v1.2.0", DEFAULT_REPO, "desktop");
+		expect(desktop).toContain("MusePi-1.2.0-arm64.dmg");
+		expect(desktop).not.toContain("| Android |");
+		expect(desktop).not.toContain("| HarmonyOS");
+
+		const tui = buildDownloadTable("0.5.0", "tui-v0.5.0", DEFAULT_REPO, "tui");
+		expect(tui).toContain("/releases/download/tui-v0.5.0/musepi-darwin-arm64");
+		expect(tui).toContain("/releases/download/tui-v0.5.0/SHA256SUMS.txt");
+		expect(tui).not.toContain("arm64.dmg");
 	});
 
 	test("release links honour a custom repository", () => {
@@ -536,5 +568,224 @@ describe("stable-to-stable rollup", () => {
 		expect(scope.previousVersion).toBe("2.0.0-beta.1");
 		expect(scope.rolledUpVersions).toEqual(["2.0.0-beta.2"]);
 		expect(scope.body).not.toContain("**Beta 改进**");
+	});
+});
+
+describe("multi-product classification and sectioned rendering", () => {
+	const MULTI_PRODUCT_CHANGELOG = [
+		"# MusePi Changelog",
+		"",
+		"## [2.1.0] - 2026-12-26",
+		"",
+		"### 新功能",
+		"",
+		"- **[桌面端] 工作台性能面板**：新增性能监控视图。",
+		"  - EN: [Desktop] Workbench performance panel: added a live telemetry view.",
+		"",
+		"- **[移动端] 镜像测速本地运行环境**：支持自动选择最快镜像。",
+		"  - EN: [Mobile] Mirror-racing local runtime: automatically selects the fastest mirror.",
+		"",
+		"- **[HarmonyOS] 原生设置页升级**：统一所有设置子页为原生 ArkUI 视觉。",
+		"  - EN: [HarmonyOS] Native settings overhaul: unified all subpages on native ArkUI styling.",
+		"",
+		"- **[终端] 快捷键帮助浮层**：按 `?` 打开完整快捷键说明。",
+		"  - EN: [TUI] Shortcut overlay: press `?` to open the full keymap.",
+		"",
+		"### 改进",
+		"",
+		"- **安卓：底部导航栏图标动效**：切换标签页时图标平滑形变。",
+		"  - EN: Android: smooth icon morphing when switching bottom tabs.",
+		"",
+		"- **鸿蒙：导航栏原生图标动效**：使用原生 SymbolGlyph 动效。",
+		"  - EN: HarmonyOS: native SymbolGlyph tab transitions.",
+		"",
+		"### 修复",
+		"",
+		"- **会话归属恢复**：重建缓存后不丢失归属。",
+		"  - EN: Session ownership recovery: preserves ownership across cache rebuilds.",
+		"",
+		"- **手机设置页标题截断修复**：长标题不再溢出。",
+		"  - EN: Mobile settings header truncation fix: long titles no longer clip.",
+		"",
+		"## [2.0.0] - 2026-12-20",
+		"",
+		"### 修复",
+		"",
+		"- **桌面旧修复**：旧版本修复。",
+		"  - EN: Older desktop fix.",
+		"",
+	].join("\n");
+
+	test("classifyReleaseEntry recognizes explicit tags and smart fallback prefixes without false positives", () => {
+		expect(classifyReleaseEntry("- **[桌面端] 标题**：说明。\n  - EN: Desktop title.")).toBe("desktop");
+		expect(classifyReleaseEntry("- **[Engine] 引擎优化**：说明。\n  - EN: Engine optimization.")).toBe("desktop");
+		expect(classifyReleaseEntry("- **[移动端] 标题**：说明。\n  - EN: Mobile title.")).toBe("mobile");
+		expect(classifyReleaseEntry("- [Android] **标题**：说明。\n  - EN: Android title.")).toBe("mobile");
+		expect(classifyReleaseEntry("- **[鸿蒙] 标题**：说明。\n  - EN: Harmony title.")).toBe("harmony");
+		expect(classifyReleaseEntry("- **[HarmonyOS] 标题**：说明。\n  - EN: HarmonyOS title.")).toBe("harmony");
+		expect(classifyReleaseEntry("- **[TUI] 标题**：说明。\n  - EN: TUI title.")).toBe("tui");
+		expect(classifyReleaseEntry("- **标题**：说明。\n  - EN: [HarmonyOS] Tagged in EN.")).toBe("harmony");
+
+		// Smart fallbacks on untagged legacy entries
+		expect(classifyReleaseEntry("- **鸿蒙：材质名称与实际材质对上了**：说明。")).toBe("harmony");
+		expect(classifyReleaseEntry("- **鸿蒙连接页不再自成一派**：说明。")).toBe("harmony");
+		expect(classifyReleaseEntry("- **安卓：品牌配色与通知渠道**：说明。")).toBe("mobile");
+		expect(classifyReleaseEntry("- **手机设置页的三页终于有文案了**：说明。")).toBe("mobile");
+		expect(classifyReleaseEntry("- **TUI 终端渲染提速**：说明。")).toBe("tui");
+
+		// Desktop entries that mention Huawei/mobile in passing stay desktop
+		expect(
+			classifyReleaseEntry("- **华为负一屏改为官方生产推送协议**：桌面渠道适配。\n  - EN: Huawei Today push."),
+		).toBe("desktop");
+		expect(classifyReleaseEntry("- **computer 画中画：桌面窗口与移动端都能看到**：说明。")).toBe("desktop");
+	});
+
+	test("renders per-product chapters with Chinese mirror when a release spans multiple products", () => {
+		const body = renderReleaseNotes({
+			changelog: MULTI_PRODUCT_CHANGELOG,
+			version: "2.1.0",
+			tag: "v2.1.0",
+		});
+
+		expect(body).toContain("**What's in this release:** 4 new features · 2 improvements · 2 fixes");
+		expect(body).toContain("## Desktop & Engine");
+		expect(body).toContain("## Mobile (Android)");
+		expect(body).toContain("## HarmonyOS");
+		expect(body).toContain("## TUI");
+
+		// Product chapters appear in canonical order
+		expect(body.indexOf("## Desktop & Engine")).toBeLessThan(body.indexOf("## Mobile (Android)"));
+		expect(body.indexOf("## Mobile (Android)")).toBeLessThan(body.indexOf("## HarmonyOS"));
+		expect(body.indexOf("## HarmonyOS")).toBeLessThan(body.indexOf("## TUI"));
+
+		// Matching Chinese <details> mirror uses Chinese chapter headings
+		expect(body).toContain("## 桌面端与引擎");
+		expect(body).toContain("## 移动端 (Android)");
+		expect(body).toContain("## 鸿蒙 (HarmonyOS)");
+		expect(body).toContain("## 终端 (TUI)");
+		expect(body).toContain("<summary>中文更新日志（本次发布：4 项新功能 · 2 项改进 · 2 项修复）</summary>");
+
+		// All-product download table includes desktop, signed Android APK, and HarmonyOS HAP
+		expect(body).toContain("MusePi-2.1.0-arm64.dmg");
+		expect(body).toContain("MusePi-2.1.0-android-arm64.apk");
+		expect(body).toContain("MusePi-2.1.0-harmony-universal-unsigned.hap");
+	});
+
+	test("keeps flat-category layout for single-product releases unless groupByProduct is true", () => {
+		const flat = renderReleaseNotes({ changelog: CHANGELOG, version: "1.2.0", tag: "v1.2.0" });
+		expect(flat).not.toContain("## Desktop & Engine");
+		expect(flat).toContain("### New Features");
+
+		const grouped = renderReleaseNotes({
+			changelog: CHANGELOG,
+			version: "1.2.0",
+			tag: "v1.2.0",
+			groupByProduct: true,
+		});
+		expect(grouped).toContain("## Desktop & Engine\n\n### New Features");
+		expect(grouped).toContain("## 桌面端与引擎\n\n### 新功能");
+	});
+
+	test("filters to a single product with product-specific summary, tags, and download table", () => {
+		const mobile = renderReleaseNotes({
+			changelog: MULTI_PRODUCT_CHANGELOG,
+			version: "2.1.0",
+			tag: "mobile-v2.1.0",
+			product: "mobile",
+		});
+		expect(mobile).toContain("**What's in this release (Mobile (Android)):** 1 new feature · 1 improvement · 1 fix");
+		expect(mobile).toContain("Mirror-racing local runtime");
+		expect(mobile).toContain("smooth icon morphing");
+		expect(mobile).toContain("Mobile settings header truncation fix");
+		expect(mobile).not.toContain("Workbench performance panel");
+		expect(mobile).not.toContain("Native settings overhaul");
+		expect(mobile).not.toContain("Shortcut overlay");
+		expect(mobile).toContain("/releases/download/mobile-v2.1.0/MusePi-2.1.0-android-arm64.apk");
+		expect(mobile).not.toContain("arm64.dmg");
+		expect(mobile).not.toContain("harmony-universal-unsigned.hap");
+		expect(mobile).toContain("/compare/mobile-v2.0.0...mobile-v2.1.0");
+
+		const harmony = renderReleaseNotes({
+			changelog: MULTI_PRODUCT_CHANGELOG,
+			version: "2.1.0",
+			tag: "harmony-v2.1.0",
+			product: "harmony",
+		});
+		expect(harmony).toContain("**What's in this release (HarmonyOS):** 1 new feature · 1 improvement");
+		expect(harmony).toContain("Native settings overhaul");
+		expect(harmony).toContain("native SymbolGlyph tab transitions");
+		expect(harmony).not.toContain("Mirror-racing local runtime");
+		expect(harmony).toContain("/releases/download/harmony-v2.1.0/MusePi-2.1.0-harmony-universal-unsigned.hap");
+		expect(harmony).toContain("MusePi-2.1.0-harmony-sideload-bundle.tar.gz");
+		expect(harmony).not.toContain("android-arm64.apk");
+	});
+
+	test("returns a clean minimal summary when no entries match a product or section is missing with allowMissingSection", () => {
+		const emptyHarmony = renderReleaseNotes({
+			changelog: CHANGELOG,
+			version: "1.2.0",
+			tag: "harmony-v1.2.0",
+			product: "harmony",
+		});
+		expect(emptyHarmony).toContain(
+			"**What's in this release (HarmonyOS):** Maintenance and packaging release (no product-specific changelog entries)",
+		);
+		expect(emptyHarmony).not.toContain("### New Features");
+		expect(emptyHarmony).not.toContain("<details>");
+		expect(emptyHarmony).toContain("MusePi-1.2.0-harmony-universal-unsigned.hap");
+
+		const missingSection = renderReleaseNotes({
+			changelog: CHANGELOG,
+			version: "9.9.9",
+			tag: "mobile-v9.9.9",
+			product: "mobile",
+			allowMissingSection: true,
+		});
+		expect(missingSection).toContain(
+			"**What's in this release (Mobile (Android)):** Maintenance and packaging release (no product-specific changelog entries)",
+		);
+		expect(missingSection).toContain("/releases/download/mobile-v9.9.9/MusePi-9.9.9-android-arm64.apk");
+	});
+
+	test("resolveReleaseVersion accepts product-prefixed tags for mobile, harmony, and tui", () => {
+		expect(resolveReleaseVersion({ tag: "mobile-v0.8.6", packageVersion: "0.8.5", product: "mobile" })).toEqual({
+			version: "0.8.6",
+			tag: "mobile-v0.8.6",
+		});
+		expect(resolveReleaseVersion({ packageVersion: "1.0.0", product: "harmony" })).toEqual({
+			version: "1.0.0",
+			tag: "harmony-v1.0.0",
+		});
+		expect(resolveReleaseVersion({ tag: "harmony-v1.0.0", packageVersion: "1.0.0", product: "harmony" })).toEqual({
+			version: "1.0.0",
+			tag: "harmony-v1.0.0",
+		});
+		expect(() =>
+			resolveReleaseVersion({ version: "1.0.0", tag: "mobile-v1.0.0", packageVersion: "1.0.0", product: "harmony" }),
+		).toThrow('tag "mobile-v1.0.0" does not match version 1.0.0 (expected "harmony-v1.0.0")');
+	});
+
+	test("--max-chars trims multi-product chapters cleanly at entry boundaries", () => {
+		const full = renderReleaseNotes({
+			changelog: MULTI_PRODUCT_CHANGELOG,
+			version: "2.1.0",
+			tag: "v2.1.0",
+		});
+		// Pick a budget smaller than English-only + downloads (which is ~2500 chars)
+		// but larger than the fixed summary + downloads + footer (~1811 chars).
+		const budget = Math.floor([...full].length * 0.72);
+		const capped = renderReleaseNotes({
+			changelog: MULTI_PRODUCT_CHANGELOG,
+			version: "2.1.0",
+			tag: "v2.1.0",
+			maxChars: budget,
+		});
+		expect([...capped].length).toBeLessThanOrEqual(budget);
+		expect(capped).not.toContain("中文更新日志");
+		const omitted = Number(/(\d+) more changes? (?:is|are) omitted here/.exec(capped)?.[1] ?? "0");
+		expect(omitted).toBeGreaterThan(0);
+		const shown = capped.split("\n\n").filter(block => block.startsWith("- ")).length;
+		expect(shown).toBeGreaterThan(0);
+		expect(shown + omitted).toBe(8);
 	});
 });

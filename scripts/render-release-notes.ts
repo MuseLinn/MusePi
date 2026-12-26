@@ -35,6 +35,63 @@ const APP_PACKAGE_PATH = "apps/desktop/package.json";
 
 export const DEFAULT_REPO = "MuseLinn/MusePi";
 
+/** Product families that release notes can group or filter by. */
+export const RELEASE_PRODUCTS = ["desktop", "mobile", "harmony", "tui"] as const;
+export type ReleaseProduct = (typeof RELEASE_PRODUCTS)[number];
+export type ReleaseProductFilter = "all" | ReleaseProduct;
+
+export const PRODUCT_HEADINGS_EN: Record<ReleaseProduct, string> = {
+	desktop: "Desktop & Engine",
+	mobile: "Mobile (Android)",
+	harmony: "HarmonyOS",
+	tui: "TUI",
+};
+
+export const PRODUCT_HEADINGS_ZH: Record<ReleaseProduct, string> = {
+	desktop: "桌面端与引擎",
+	mobile: "移动端 (Android)",
+	harmony: "鸿蒙 (HarmonyOS)",
+	tui: "终端 (TUI)",
+};
+
+const PRODUCT_TAG_PREFIX: Record<ReleaseProductFilter, string> = {
+	all: "v",
+	desktop: "v",
+	mobile: "mobile-v",
+	harmony: "harmony-v",
+	tui: "tui-v",
+};
+
+const PRODUCT_APP_PACKAGE_PATH: Record<ReleaseProductFilter, string> = {
+	all: APP_PACKAGE_PATH,
+	desktop: APP_PACKAGE_PATH,
+	mobile: "apps/mobile/package.json",
+	harmony: "apps/harmony/package.json",
+	tui: "packages/tui/package.json",
+};
+
+const PRODUCT_TAG_ALIASES: Record<string, ReleaseProduct> = {
+	desktop: "desktop",
+	"desktop & engine": "desktop",
+	engine: "desktop",
+	桌面端: "desktop",
+	桌面: "desktop",
+	桌面端与引擎: "desktop",
+	引擎: "desktop",
+	mobile: "mobile",
+	android: "mobile",
+	移动端: "mobile",
+	安卓: "mobile",
+	手机: "mobile",
+	harmonyos: "harmony",
+	harmony: "harmony",
+	鸿蒙: "harmony",
+	鸿蒙端: "harmony",
+	tui: "tui",
+	cli: "tui",
+	终端: "tui",
+};
+
 /** `## [1.2.3] - 2026-11-21` and `## [1.2.3-beta.1] - 2026-11-21`. */
 const RELEASE_HEADING = /^## \[([^\]]+)\](?:\s*-\s*(.*))?$/;
 /** Released sections only; `[Unreleased]` and prose headings are skipped. */
@@ -324,6 +381,111 @@ interface SectionGroup {
 	blocks: string[];
 }
 
+interface ProductChapter {
+	product: ReleaseProduct;
+	groups: SectionGroup[];
+}
+
+function parseExplicitProductTag(line: string): ReleaseProduct | undefined {
+	const stripped = line
+		.replace(/^\s*-\s+(?:EN:\s*)?/, "")
+		.replace(/^\*\*/, "")
+		.trimStart();
+	const tagMatch = /^\[([^\]\n]{1,32})\]/.exec(stripped);
+	if (!tagMatch) return undefined;
+	return PRODUCT_TAG_ALIASES[tagMatch[1]!.trim().toLowerCase()];
+}
+
+function extractEntryHeadline(line: string): string {
+	const stripped = line.replace(/^\s*-\s+(?:EN:\s*)?/, "").trim();
+	const bold = /^\*\*([^*]+)\*\*/.exec(stripped)?.[1];
+	if (bold) return bold.trim();
+	const colon = /^([^：:\n]{1,120})[：:]/.exec(stripped)?.[1];
+	return (colon ?? stripped).trim();
+}
+
+/**
+ * Classify a single changelog bullet block into its owning product surface.
+ *
+ * Explicit inline tags (`[Desktop]`, `[Engine]`, `[桌面端]`, `[引擎]`, `[Mobile]`,
+ * `[Android]`, `[移动端]`, `[HarmonyOS]`, `[鸿蒙]`, `[TUI]`, `[终端]`) take
+ * precedence; untagged entries fall back to headline prefixes (`鸿蒙`, `安卓`,
+ * `手机`, `移动端`, `TUI`, `终端`), with Desktop & Engine as the default.
+ */
+export function classifyReleaseEntry(block: string): ReleaseProduct {
+	const lines = block.split(/\r?\n/);
+	const zhLine = lines[0] ?? "";
+	const enLine = lines.find(line => /^\s*-\s+EN:\s*/.test(line));
+
+	const explicitZh = parseExplicitProductTag(zhLine);
+	if (explicitZh) return explicitZh;
+	if (enLine) {
+		const explicitEn = parseExplicitProductTag(enLine);
+		if (explicitEn) return explicitEn;
+	}
+
+	const zhHead = extractEntryHeadline(zhLine);
+	const enHead = enLine ? extractEntryHeadline(enLine) : "";
+
+	if (/^鸿蒙/.test(zhHead) || /\bharmonyos\b/i.test(zhHead) || /^harmonyos\b/i.test(enHead)) {
+		return "harmony";
+	}
+	if (
+		/^(?:安卓|手机|移动端)/.test(zhHead) ||
+		/^(?:android|mobile)\b/i.test(zhHead) ||
+		/^(?:android|mobile)\b/i.test(enHead)
+	) {
+		return "mobile";
+	}
+	if (/^(?:TUI\b|终端)/i.test(zhHead) || /^TUI\b/i.test(enHead)) {
+		return "tui";
+	}
+	return "desktop";
+}
+
+function countGroupEntries(groups: readonly SectionGroup[]): ReleaseEntryCounts {
+	const counts: ReleaseEntryCounts = { added: 0, improved: 0, fixed: 0, uncategorized: 0, total: 0 };
+	for (const group of groups) {
+		const headingTitle = group.heading ? SUBSECTION_HEADING.exec(group.heading)?.[1] : undefined;
+		const kind = headingTitle ? CATEGORY_KIND[headingTitle] : undefined;
+		for (const block of group.blocks) {
+			if (!isEntryBlock(block)) continue;
+			counts.total++;
+			counts[kind ?? "uncategorized"]++;
+		}
+	}
+	return counts;
+}
+
+function splitGroupsByProduct(groups: readonly SectionGroup[]): Map<ReleaseProduct, SectionGroup[]> {
+	const byProduct = new Map<ReleaseProduct, SectionGroup[]>();
+	for (const product of RELEASE_PRODUCTS) byProduct.set(product, []);
+
+	for (const group of groups) {
+		const buckets = new Map<ReleaseProduct, string[]>();
+		for (const block of group.blocks) {
+			const product: ReleaseProduct = isEntryBlock(block) ? classifyReleaseEntry(block) : "desktop";
+			const list = buckets.get(product);
+			if (list) list.push(block);
+			else buckets.set(product, [block]);
+		}
+		for (const product of RELEASE_PRODUCTS) {
+			const blocks = buckets.get(product);
+			if (blocks && blocks.length > 0) {
+				byProduct.get(product)!.push({ heading: group.heading, blocks });
+			}
+		}
+	}
+	return byProduct;
+}
+
+function productsWithEntries(byProduct: ReadonlyMap<ReleaseProduct, SectionGroup[]>): ReleaseProduct[] {
+	return RELEASE_PRODUCTS.filter(product => {
+		const groups = byProduct.get(product) ?? [];
+		return groups.some(group => entryCount(group) > 0);
+	});
+}
+
 /** A section body as labelled groups: each heading and the blocks after it. */
 function groupSectionBody(body: string): SectionGroup[] {
 	const groups: SectionGroup[] = [];
@@ -447,12 +609,16 @@ function omittedNotice(omitted: number, repo = DEFAULT_REPO): string {
  * the Chinese changelog site). Zero categories are omitted so a fix-only
  * release reads "本次发布：3 项修复" rather than three zeroes.
  */
-export function formatReleaseSummary(counts: ReleaseEntryCounts): string {
+export function formatReleaseSummary(counts: ReleaseEntryCounts, product: ReleaseProductFilter = "all"): string {
 	const parts: string[] = [];
 	if (counts.added > 0) parts.push(`${counts.added} 项新功能`);
 	if (counts.improved > 0) parts.push(`${counts.improved} 项改进`);
 	if (counts.fixed > 0) parts.push(`${counts.fixed} 项修复`);
 	if (counts.uncategorized > 0) parts.push(`${counts.uncategorized} 项其他变更`);
+	if (product !== "all") {
+		const label = PRODUCT_HEADINGS_ZH[product];
+		return `本次发布（${label}）：${parts.length > 0 ? parts.join(" · ") : "维护与打包更新"}`;
+	}
 	return `本次发布：${parts.length > 0 ? parts.join(" · ") : "无用户可见变更"}`;
 }
 
@@ -460,13 +626,21 @@ export function formatReleaseSummary(counts: ReleaseEntryCounts): string {
  * English one-line release summary for GitHub Release pages. Zero categories
  * are omitted so a fix-only release reads cleanly without zeroes.
  */
-export function formatReleaseSummaryEn(counts: ReleaseEntryCounts): string {
+export function formatReleaseSummaryEn(counts: ReleaseEntryCounts, product: ReleaseProductFilter = "all"): string {
 	const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 	const parts: string[] = [];
 	if (counts.added > 0) parts.push(plural(counts.added, "new feature", "new features"));
 	if (counts.improved > 0) parts.push(plural(counts.improved, "improvement", "improvements"));
 	if (counts.fixed > 0) parts.push(plural(counts.fixed, "fix", "fixes"));
 	if (counts.uncategorized > 0) parts.push(plural(counts.uncategorized, "other change", "other changes"));
+	if (product !== "all") {
+		const label = PRODUCT_HEADINGS_EN[product];
+		return `**What's in this release (${label}):** ${
+			parts.length > 0
+				? parts.join(" · ")
+				: "Maintenance and packaging release (no product-specific changelog entries)"
+		}`;
+	}
 	return `**What's in this release:** ${parts.length > 0 ? parts.join(" · ") : "No user-facing changes"}`;
 }
 
@@ -475,23 +649,58 @@ function assetsBaseUrl(repo: string, assetsTag: string): string {
 }
 
 /** Platform download table; `assetsTag` is the tag the assets are uploaded under. */
-export function buildDownloadTable(version: string, assetsTag: string, repo = DEFAULT_REPO): string {
+export function buildDownloadTable(
+	version: string,
+	assetsTag: string,
+	repo = DEFAULT_REPO,
+	product: ReleaseProductFilter = "all",
+): string {
 	const base = assetsBaseUrl(repo, assetsTag);
 	const link = (name: string): string => `[${name}](${base}/${name})`;
-	// The APK is published by the mobile release under its own tag
-	// (`mobile-v<version>`, see mobile-release.yml). Linking it under the
-	// desktop tag 404s.
-	const mobileBase = assetsBaseUrl(repo, `mobile-v${version}`);
+	// Mobile and HarmonyOS ship on their own release tags (`mobile-v<version>`
+	// and `harmony-v<version>`) unless rendering specifically for that product.
+	const mobileBase = product === "mobile" ? base : assetsBaseUrl(repo, `mobile-v${version}`);
 	const androidLink = (name: string): string => `[${name}](${mobileBase}/${name})`;
-	return [
-		"| Platform | Download |",
-		"| --- | --- |",
+	const harmonyBase = product === "harmony" ? base : assetsBaseUrl(repo, `harmony-v${version}`);
+	const harmonyLink = (name: string): string => `[${name}](${harmonyBase}/${name})`;
+
+	const desktopRows = [
 		`| macOS (Apple Silicon) | ${link(`MusePi-${version}-arm64.dmg`)} |`,
 		`| Windows | ${link(`MusePi-${version}-setup.exe`)} · ${link(`MusePi-${version}-arm64-setup.exe`)} |`,
 		`| Linux x64 | ${link(`MusePi-${version}-x86_64.AppImage`)} · ${link(`MusePi-${version}-amd64.deb`)} |`,
 		`| Linux arm64 | ${link(`MusePi-${version}-arm64.AppImage`)} · ${link(`MusePi-${version}-arm64.deb`)} |`,
-		`| Android | ${androidLink(`MusePi-${version}-app-debug.apk`)} (debug build, \`adb install\`) |`,
-	].join("\n");
+	];
+	const androidRow = `| Android | ${androidLink(`MusePi-${version}-android-arm64.apk`)} (signed release APK) |`;
+	const harmonyRow = `| HarmonyOS (Phone / Tablet / 2in1) | ${harmonyLink(`MusePi-${version}-harmony-universal-unsigned.hap`)} (unsigned universal HAP — developer self-sign sideload via \`deploy-harmony.mjs\`; AppGallery invite-test available) |`;
+
+	const rows: string[] = ["| Platform | Download |", "| --- | --- |"];
+	switch (product) {
+		case "desktop":
+			rows.push(...desktopRows);
+			break;
+		case "mobile":
+			rows.push(androidRow, `| Checksums | ${androidLink("SHA256SUMS.txt")} |`);
+			break;
+		case "harmony":
+			rows.push(
+				harmonyRow,
+				`| Sideload Bundle | ${harmonyLink(`MusePi-${version}-harmony-sideload-bundle.tar.gz`)} (\`deploy-harmony.mjs\` + built web bundle) |`,
+				`| Checksums | ${harmonyLink("SHA256SUMS.txt")} |`,
+			);
+			break;
+		case "tui":
+			rows.push(
+				`| macOS (Apple Silicon) | ${link("musepi-darwin-arm64")} |`,
+				`| Linux x64 / arm64 | ${link("musepi-linux-x64")} · ${link("musepi-linux-arm64")} · ${link("musepi-linux-musl-x64")} · ${link("musepi-linux-musl-arm64")} |`,
+				`| Windows x64 | ${link("musepi-windows-x64.exe")} |`,
+				`| Checksums | ${link("SHA256SUMS.txt")} |`,
+			);
+			break;
+		default:
+			rows.push(...desktopRows, androidRow, harmonyRow);
+			break;
+	}
+	return rows.join("\n");
 }
 
 /** Full changelog and previous-release comparison footer. */
@@ -507,34 +716,57 @@ export function buildReleaseLinks(input: {
 			? "[Full Changelog Site](https://muselinn.github.io/MusePi/changelog.html)"
 			: `[Full Changelog](https://github.com/${repo}/blob/main/${CHANGELOG_PATH})`;
 	const previous = input.previousVersion;
+	const tagPrefix = input.tag.endsWith(input.version)
+		? input.tag.slice(0, input.tag.length - input.version.length)
+		: "v";
 	const comparison = previous
-		? `**Full Changelog**: [v${previous}...v${input.version}](https://github.com/${repo}/compare/v${previous}...${input.tag})`
+		? `**Full Changelog**: [${tagPrefix}${previous}...${input.tag}](https://github.com/${repo}/compare/${tagPrefix}${previous}...${input.tag})`
 		: `[All Releases](https://github.com/${repo}/releases)`;
 	return previous ? `${comparison} · ${changelog}` : `${changelog} · ${comparison}`;
 }
 
-/** Derive the released version from a `v<version>` tag. */
-function versionFromTag(tag: string): string {
-	if (!tag.startsWith("v") || tag.length === 1) {
-		throw new Error(`tag "${tag}" must use the release form "v<version>"`);
+function allowedTagPrefixes(product: ReleaseProductFilter): readonly string[] {
+	const primary = PRODUCT_TAG_PREFIX[product];
+	return primary === "v" ? ["v"] : [primary, "v"];
+}
+
+/** Derive the released version from a release tag (`v<version>`, `mobile-v<version>`, etc.). */
+function versionFromTag(tag: string, product: ReleaseProductFilter = "all"): string {
+	for (const prefix of allowedTagPrefixes(product)) {
+		if (tag.startsWith(prefix) && tag.length > prefix.length) {
+			return tag.slice(prefix.length);
+		}
 	}
-	return tag.slice(1);
+	const primary = PRODUCT_TAG_PREFIX[product];
+	throw new Error(`tag "${tag}" must use the release form "${primary}<version>"`);
+}
+
+function assertTagMatchesVersion(tag: string, version: string, product: ReleaseProductFilter = "all"): void {
+	const allowed = allowedTagPrefixes(product).map(prefix => `${prefix}${version}`);
+	if (!allowed.includes(tag)) {
+		const primary = `${PRODUCT_TAG_PREFIX[product]}${version}`;
+		throw new Error(`tag "${tag}" does not match version ${version} (expected "${primary}")`);
+	}
 }
 
 /**
  * Resolve the version and tag the body is rendered for. `--tag` alone derives
  * the version, so a tag can never silently render another release's section;
- * when both are given they must agree on `v<version>`.
+ * when both are given they must agree on the product's tag form.
  */
-export function resolveReleaseVersion(input: { version?: string; tag?: string; packageVersion: string }): {
+export function resolveReleaseVersion(input: {
+	version?: string;
+	tag?: string;
+	packageVersion: string;
+	product?: ReleaseProductFilter;
+}): {
 	version: string;
 	tag: string;
 } {
-	const version = input.version ?? (input.tag ? versionFromTag(input.tag) : input.packageVersion);
-	const tag = input.tag ?? `v${version}`;
-	if (tag !== `v${version}`) {
-		throw new Error(`tag "${tag}" does not match version ${version} (expected "v${version}")`);
-	}
+	const product = input.product ?? "all";
+	const version = input.version ?? (input.tag ? versionFromTag(input.tag, product) : input.packageVersion);
+	const tag = input.tag ?? `${PRODUCT_TAG_PREFIX[product]}${version}`;
+	assertTagMatchesVersion(tag, version, product);
 	return { version, tag };
 }
 
@@ -700,13 +932,19 @@ export function formatPullRequestsSection(pullRequests: readonly ReleasePullRequ
 
 export interface RenderReleaseNotesInput {
 	changelog: string;
-	/** Version being released; must exist as a `## [version]` section. */
+	/** Version being released; must exist as a `## [version]` section unless `allowMissingSection` is set. */
 	version: string;
-	/** Git tag of this release, used for the comparison link (`v0.7.8`). */
+	/** Git tag of this release, used for the comparison link (`v0.7.8`, `mobile-v0.8.6`, `harmony-v1.0.0`). */
 	tag: string;
 	/** Tag the assets were uploaded under; defaults to `tag` (`channel-beta` for betas). */
 	assetsTag?: string;
 	repo?: string;
+	/** Product filter (`all` | `desktop` | `mobile` | `harmony` | `tui`); defaults to `all`. */
+	product?: ReleaseProductFilter;
+	/** Force per-product `##` chapter wrappers even when only one product has entries. */
+	groupByProduct?: boolean;
+	/** When true, render a clean minimal release body even if `version` is not yet in `CHANGELOG.musepi.md`. */
+	allowMissingSection?: boolean;
 	/** Cap the body at this many characters. Entries are trimmed at their
 	 *  boundaries and the omission is reported; the text is never cut. */
 	maxChars?: number;
@@ -720,7 +958,7 @@ function projectBulletToEnglish(block: string): string {
 	const enMatch = /^\s*-\s+EN:\s*(.+)$/m.exec(block);
 	if (!enMatch) return block;
 	const text = enMatch[1]!.trim();
-	if (text.startsWith("**")) return `- ${text}`;
+	if (text.startsWith("**") || /^\[[^\]\n]+\]\s*\*\*/.test(text)) return `- ${text}`;
 	const leadMatch = /^([^:\n]{1,160}):\s+(.+)$/.exec(text);
 	if (leadMatch && !/^https?$/i.test(leadMatch[1]!.trim())) {
 		return `- **${leadMatch[1]!.trim()}**: ${leadMatch[2]!}`;
@@ -770,32 +1008,48 @@ function renderGroupsMarkdown(groups: readonly SectionGroup[]): string {
 	return parts.join("\n\n");
 }
 
+function renderChaptersMarkdown(
+	chapters: readonly ProductChapter[],
+	headings: Readonly<Record<ReleaseProduct, string>>,
+): string {
+	const parts: string[] = [];
+	for (const chapter of chapters) {
+		const body = renderGroupsMarkdown(chapter.groups);
+		if (body === "") continue;
+		parts.push(`## ${headings[chapter.product]}\n\n${body}`);
+	}
+	return parts.join("\n\n");
+}
+
 function buildPage(input: {
 	version: string;
 	tag: string;
 	assetsTag?: string;
 	repo?: string;
+	product: ReleaseProductFilter;
 	previousVersion?: string;
 	summaryEn: string;
 	summaryZh: string;
-	enGroups: readonly SectionGroup[];
-	zhGroups: readonly SectionGroup[];
+	enBody: string;
+	zhBody: string;
 	includeChinese: boolean;
 	omitted: number;
 	contributors?: readonly ReleaseContributor[];
 	pullRequests?: readonly ReleasePullRequest[];
 }): string {
 	const blocks = [input.summaryEn];
-	const enBody = renderGroupsMarkdown(input.enGroups);
-	if (enBody !== "") blocks.push(enBody);
+	if (input.enBody !== "") blocks.push(input.enBody);
 	if (input.omitted > 0) blocks.push(omittedNotice(input.omitted, input.repo));
 	if (input.includeChinese) {
-		const zhBody = renderGroupsMarkdown(input.zhGroups);
-		if (zhBody !== "" && zhBody !== enBody) {
-			blocks.push(`<details>\n<summary>中文更新日志（${input.summaryZh}）</summary>\n\n${zhBody}\n\n</details>`);
+		if (input.zhBody !== "" && input.zhBody !== input.enBody) {
+			blocks.push(
+				`<details>\n<summary>中文更新日志（${input.summaryZh}）</summary>\n\n${input.zhBody}\n\n</details>`,
+			);
 		}
 	}
-	blocks.push(`### Downloads\n\n${buildDownloadTable(input.version, input.assetsTag ?? input.tag, input.repo)}`);
+	blocks.push(
+		`### Downloads\n\n${buildDownloadTable(input.version, input.assetsTag ?? input.tag, input.repo, input.product)}`,
+	);
 	const contributorsBlock = input.contributors ? formatContributorsSection(input.contributors, input.repo) : "";
 	if (contributorsBlock !== "") blocks.push(contributorsBlock);
 	const prsBlock = input.pullRequests ? formatPullRequestsSection(input.pullRequests, input.repo) : "";
@@ -827,8 +1081,12 @@ export interface ResolvedReleaseScope {
 }
 
 function entryDedupeKey(block: string): string {
-	const bold = /^-\s+\*\*(.+?)\*\*/.exec(block)?.[1]?.trim();
-	if (bold) return `b:${bold}`;
+	const taggedBold = /^-\s+(\[[^\]\n]+\]\s*)?\*\*(.+?)\*\*/.exec(block);
+	if (taggedBold) {
+		const prefix = taggedBold[1] ? taggedBold[1].trim() : "";
+		const title = taggedBold[2]!.trim();
+		return `b:${prefix ? `${prefix} ${title}` : title}`;
+	}
 	return `l:${(block.split(/\r?\n/, 1)[0] ?? "").trim()}`;
 }
 
@@ -920,30 +1178,75 @@ export function resolveReleaseScope(sections: readonly ReleaseSection[], version
 	};
 }
 
-/** The GitHub release body: download table, counts line, entries, credits, links. */
+/** The GitHub release body: counts line, entries (flat or per-product chapters), downloads, credits, links. */
 export function renderReleaseNotes(input: RenderReleaseNotesInput): string {
-	if (input.tag !== `v${input.version}`) {
-		throw new Error(`tag "${input.tag}" does not match version ${input.version} (expected "v${input.version}")`);
-	}
+	const product: ReleaseProductFilter = input.product ?? "all";
+	assertTagMatchesVersion(input.tag, input.version, product);
+
 	const sections = listReleaseSections(input.changelog);
-	const scope = resolveReleaseScope(sections, input.version);
+	let scope: ResolvedReleaseScope;
+	if (input.allowMissingSection && !sections.some(section => section.version === input.version)) {
+		scope = {
+			version: input.version,
+			date: "",
+			body: "",
+			previousVersion: undefined,
+			rolledUpVersions: [],
+		};
+	} else {
+		scope = resolveReleaseScope(sections, input.version);
+	}
+
 	const previousVersion = scope.previousVersion;
-	const entries = scope.body;
-	const counts = countReleaseEntries(entries);
-	const rawGroups = groupSectionBody(entries);
-	const enGroups = projectGroupsToEnglish(rawGroups);
-	const zhGroups = projectGroupsToChinese(rawGroups);
+	const rawGroups = groupSectionBody(scope.body);
+	const byProduct = splitGroupsByProduct(rawGroups);
+	const activeProducts = productsWithEntries(byProduct);
+
+	const useProductChapters =
+		product === "all"
+			? (input.groupByProduct === true && activeProducts.length > 0) || activeProducts.length >= 2
+			: input.groupByProduct === true && activeProducts.includes(product);
+
+	let counts: ReleaseEntryCounts;
+	let enChapters: ProductChapter[] | null = null;
+	let zhChapters: ProductChapter[] | null = null;
+	let enGroups: SectionGroup[] = [];
+	let zhGroups: SectionGroup[] = [];
+	let trimTargets: SectionGroup[];
+
+	if (useProductChapters) {
+		const selectedProducts = product === "all" ? activeProducts : [product];
+		enChapters = selectedProducts.map(prod => ({
+			product: prod,
+			groups: projectGroupsToEnglish(byProduct.get(prod) ?? []),
+		}));
+		zhChapters = selectedProducts.map(prod => ({
+			product: prod,
+			groups: projectGroupsToChinese(byProduct.get(prod) ?? []),
+		}));
+		const rawSelectedGroups = selectedProducts.flatMap(prod => byProduct.get(prod) ?? []);
+		counts = countGroupEntries(rawSelectedGroups);
+		trimTargets = enChapters.flatMap(chapter => chapter.groups);
+	} else {
+		const selectedGroups = product === "all" ? rawGroups : (byProduct.get(product) ?? []);
+		counts = product === "all" ? countReleaseEntries(scope.body) : countGroupEntries(selectedGroups);
+		enGroups = projectGroupsToEnglish(selectedGroups);
+		zhGroups = projectGroupsToChinese(selectedGroups);
+		trimTargets = enGroups;
+	}
+
 	const page = (omitted: number, includeChinese: boolean, includePullRequests: boolean): string =>
 		buildPage({
 			version: input.version,
 			tag: input.tag,
 			assetsTag: input.assetsTag,
 			repo: input.repo,
+			product,
 			previousVersion,
-			summaryEn: formatReleaseSummaryEn(counts),
-			summaryZh: formatReleaseSummary(counts),
-			enGroups,
-			zhGroups,
+			summaryEn: formatReleaseSummaryEn(counts, product),
+			summaryZh: formatReleaseSummary(counts, product),
+			enBody: enChapters ? renderChaptersMarkdown(enChapters, PRODUCT_HEADINGS_EN) : renderGroupsMarkdown(enGroups),
+			zhBody: zhChapters ? renderChaptersMarkdown(zhChapters, PRODUCT_HEADINGS_ZH) : renderGroupsMarkdown(zhGroups),
 			includeChinese,
 			omitted,
 			contributors: input.contributors,
@@ -964,7 +1267,7 @@ export function renderReleaseNotes(input: RenderReleaseNotesInput): string {
 		}
 		let omitted = 0;
 		while (characterLength(body) > input.maxChars) {
-			if (!dropLastEntry(enGroups)) {
+			if (!dropLastEntry(trimTargets)) {
 				throw new Error(
 					`release body is ${characterLength(body)} characters; nothing is left to fit --max-chars ${input.maxChars}`,
 				);
@@ -972,7 +1275,7 @@ export function renderReleaseNotes(input: RenderReleaseNotesInput): string {
 			omitted++;
 			body = page(omitted, false, false);
 		}
-		const shown = enGroups.reduce((total, group) => total + entryCount(group), 0);
+		const shown = trimTargets.reduce((total, group) => total + entryCount(group), 0);
 		if (shown + omitted !== counts.total) {
 			throw new Error(`release body shows ${shown} and omits ${omitted} entries, but ${counts.total} are counted`);
 		}
@@ -1003,12 +1306,21 @@ interface CliOptions {
 	tag?: string;
 	assetsTag?: string;
 	repo: string;
+	product: ReleaseProductFilter;
+	groupByProduct: boolean;
+	allowMissingSection: boolean;
 	out: string;
 	otaOut?: string;
 	maxChars?: number;
 	fetchContributors: boolean;
 	previousTag?: string;
 	contributorsJson?: string;
+}
+
+function parseProductFilter(raw: string | undefined): ReleaseProductFilter {
+	if (raw === undefined || raw === "all") return "all";
+	if ((RELEASE_PRODUCTS as readonly string[]).includes(raw)) return raw as ReleaseProduct;
+	throw new Error(`--product must be one of all, ${RELEASE_PRODUCTS.join(", ")}; got "${raw}"`);
 }
 
 function parseCharBudget(raw: string | undefined): number | undefined {
@@ -1030,6 +1342,9 @@ function parseOptions(argv: string[]): CliOptions {
 			tag: { type: "string" },
 			"assets-tag": { type: "string" },
 			repo: { type: "string" },
+			product: { type: "string" },
+			"group-by-product": { type: "boolean" },
+			"allow-missing-section": { type: "boolean" },
 			out: { type: "string" },
 			"ota-out": { type: "string" },
 			"max-chars": { type: "string" },
@@ -1045,10 +1360,13 @@ function parseOptions(argv: string[]): CliOptions {
 				"Usage: bun scripts/render-release-notes.ts [options]",
 				"  --changelog <path>          CHANGELOG.musepi.md to read",
 				"  --app-package <path>        package.json carrying the app version",
-				"  --version <x.y.z>           released version (default: --tag without its leading v, else the app package version)",
-				"  --tag <tag>                 release tag; must equal v<version> (default: v<version>)",
+				"  --version <x.y.z>           released version (default: --tag without its prefix, else the app package version)",
+				"  --tag <tag>                 release tag (default: v<version>, or <product>-v<version> for product releases)",
 				"  --assets-tag <tag>          tag the assets are published under (default: --tag)",
 				"  --repo <owner/name>         repository (default: MuseLinn/MusePi)",
+				"  --product <name>            all | desktop | mobile | harmony | tui (default: all)",
+				"  --group-by-product          always wrap entries in per-product chapters (even when only one product matches)",
+				"  --allow-missing-section     render a minimal summary when --version has no section in CHANGELOG.musepi.md yet",
 				"  --out <path>                release body output (default: dist/RELEASE_NOTES.md)",
 				"  --ota-out <path>            also write the update-manifest notes",
 				"  --max-chars <n>             cap the page body at n characters, trimming whole entries (default: no cap)",
@@ -1059,13 +1377,17 @@ function parseOptions(argv: string[]): CliOptions {
 		);
 		process.exit(0);
 	}
+	const product = parseProductFilter(values.product);
 	return {
 		changelogPath: values.changelog ?? CHANGELOG_PATH,
-		appPackagePath: values["app-package"] ?? APP_PACKAGE_PATH,
+		appPackagePath: values["app-package"] ?? PRODUCT_APP_PACKAGE_PATH[product],
 		version: values.version,
 		tag: values.tag,
 		assetsTag: values["assets-tag"],
 		repo: values.repo ?? DEFAULT_REPO,
+		product,
+		groupByProduct: values["group-by-product"] ?? false,
+		allowMissingSection: values["allow-missing-section"] ?? false,
 		out: values.out ?? "dist/RELEASE_NOTES.md",
 		otaOut: values["ota-out"],
 		maxChars: parseCharBudget(values["max-chars"]),
@@ -1153,10 +1475,15 @@ async function main(): Promise<number> {
 			version: options.version,
 			tag: options.tag,
 			packageVersion: await readAppVersion(options.appPackagePath),
+			product: options.product,
 		});
 		const changelog = await Bun.file(options.changelogPath).text();
 		const sections = listReleaseSections(changelog);
-		const scope = resolveReleaseScope(sections, version);
+		const hasSection = sections.some(section => section.version === version);
+		const scope: ResolvedReleaseScope =
+			options.allowMissingSection && !hasSection
+				? { version, date: "", body: "", previousVersion: undefined, rolledUpVersions: [] }
+				: resolveReleaseScope(sections, version);
 
 		let contributors: ReleaseContributor[] | undefined;
 		let pullRequests: ReleasePullRequest[] | undefined;
@@ -1170,7 +1497,8 @@ async function main(): Promise<number> {
 		} else if (options.fetchContributors) {
 			const token = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN ?? "";
 			const prevVersion = scope.previousVersion;
-			const previousTag = options.previousTag ?? (prevVersion ? `v${prevVersion}` : undefined);
+			const tagPrefix = tag.endsWith(version) ? tag.slice(0, tag.length - version.length) : "v";
+			const previousTag = options.previousTag ?? (prevVersion ? `${tagPrefix}${prevVersion}` : undefined);
 			if (!token) {
 				console.warn("render-release-notes: --fetch-contributors set without GITHUB_TOKEN/GH_TOKEN; skipping.");
 			} else if (!previousTag) {
@@ -1188,6 +1516,9 @@ async function main(): Promise<number> {
 			tag,
 			assetsTag: options.assetsTag,
 			repo: options.repo,
+			product: options.product,
+			groupByProduct: options.groupByProduct,
+			allowMissingSection: options.allowMissingSection,
 			maxChars: options.maxChars,
 			contributors,
 			pullRequests,
@@ -1195,11 +1526,16 @@ async function main(): Promise<number> {
 
 		ensureParentDir(options.out);
 		fs.writeFileSync(options.out, body);
+		const loggedCounts =
+			options.product === "all"
+				? countReleaseEntries(scope.body)
+				: countGroupEntries(splitGroupsByProduct(groupSectionBody(scope.body)).get(options.product) ?? []);
 		const rollupNote =
 			scope.rolledUpVersions.length > 1 ? `, rolled up ${scope.rolledUpVersions.length} sections` : "";
+		const productNote = options.product !== "all" ? ` [${options.product}]` : "";
 		console.log(
-			`release-notes: ${version} → ${options.out} ` +
-				`(${formatReleaseSummary(countReleaseEntries(scope.body))}${rollupNote}, ${characterLength(body)} characters)`,
+			`release-notes: ${version}${productNote} → ${options.out} ` +
+				`(${formatReleaseSummary(loggedCounts, options.product)}${rollupNote}, ${characterLength(body)} characters)`,
 		);
 
 		if (options.otaOut) {

@@ -209,3 +209,78 @@ describe("check-version-coherence --tag", () => {
 		expect(runTagGate(root, "1.2.3").code).toBe(1);
 	});
 });
+
+describe("harmony-shell surface coherence", () => {
+	function writeHarmonyAppConfig(root: string, versionName: string, versionCode: number): void {
+		const file = path.join(root, "apps/harmony/AppScope/app.json5");
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(
+			file,
+			JSON.stringify(
+				{
+					app: {
+						bundleName: "com.musepi.mobile",
+						vendor: "musepi",
+						versionCode,
+						versionName,
+					},
+				},
+				null,
+				"\t",
+			),
+		);
+	}
+
+	function runFamilyTagGate(
+		root: string,
+		family: string,
+		tag: string,
+	): { code: number; stdout: string; stderr: string } {
+		const result = Bun.spawnSync({
+			cmd: ["bun", path.join(REPO_ROOT, "scripts", "check-version-coherence.ts"), "--family", family, "--tag", tag],
+			cwd: root,
+		});
+		return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+	}
+
+	test("passes when AppScope/app.json5 agrees with apps/harmony/package.json", () => {
+		const root = writeWorkspace({ engine: "1.2.3", app: "1.2.3" });
+		dirs.push(root);
+		writeHarmonyAppConfig(root, "1.0.0", 1000000);
+		expect(runGate(root).code).toBe(0);
+		expect(runFamilyTagGate(root, "harmony-shell", "harmony-v1.0.0").code).toBe(0);
+	});
+
+	test("fails when AppScope/app.json5 versionName drifts from apps/harmony/package.json", () => {
+		const root = writeWorkspace({ engine: "1.2.3", app: "1.2.3" });
+		dirs.push(root);
+		writeHarmonyAppConfig(root, "0.9.0", 1000000);
+		const gate = runGate(root);
+		expect(gate.code).toBe(1);
+		expect(gate.stderr).toContain("apps/harmony/AppScope/app.json5");
+		expect(gate.stderr).toContain("0.9.0");
+
+		const tagGate = runFamilyTagGate(root, "harmony-shell", "harmony-v1.0.0");
+		expect(tagGate.code).toBe(1);
+		expect(tagGate.stderr).toContain("apps/harmony/AppScope/app.json5");
+	});
+
+	test("fails when AppScope/app.json5 versionCode is not a positive integer", () => {
+		const root = writeWorkspace({ engine: "1.2.3", app: "1.2.3" });
+		dirs.push(root);
+		writeHarmonyAppConfig(root, "1.0.0", 0);
+		const gate = runGate(root);
+		expect(gate.code).toBe(1);
+		expect(gate.stderr).toContain("apps/harmony/AppScope/app.json5");
+		expect(gate.stderr).toContain("versionCode=0");
+	});
+
+	test("rejects wrong tag prefix for harmony-shell family", () => {
+		const root = writeWorkspace({ engine: "1.2.3", app: "1.2.3" });
+		dirs.push(root);
+		writeHarmonyAppConfig(root, "1.0.0", 1000000);
+		const res = runFamilyTagGate(root, "harmony-shell", "v1.0.0");
+		expect(res.code).toBe(1);
+		expect(res.stderr).toContain("harmony-v<version>");
+	});
+});

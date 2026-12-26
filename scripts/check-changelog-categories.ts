@@ -41,8 +41,10 @@ const ANY_RELEASE_HEADING = /^## \[/;
 const SECTION_HEADING = /^###\s+(.+?)\s*$/;
 /** `- ` at column 0 opens a bullet; the indented `- EN:` child never matches. */
 const TOP_BULLET = /^- /;
-/** The bold span that becomes the release-notes card title: `- **title**：…`. */
+/** The bold span that becomes the release-notes card title: `- **title**：…`
+ *  or `- [Product] **title**：…`. */
 const BOLD_TITLE = /^\*\*([^*]+)\*\*/;
+const TAGGED_BOLD_TITLE = /^(\[[^\]\n]+\])\s*\*\*([^*]+)\*\*/;
 
 interface CategoryProblem {
 	/** 1-based line number of the offending bullet or heading. */
@@ -66,9 +68,12 @@ function emptyCounts(): Record<ChangelogCategory, number> {
 	return { 新功能: 0, 改进: 0, 修复: 0 };
 }
 
-/** The bullet's title: its bold span, or the whole line when it has none. */
+/** The bullet's title: its bold span (preserving any leading `[Product]` tag),
+ *  or the whole line when it has none. */
 function entryTitle(line: string): string {
 	const text = line.slice(TOP_BULLET.exec(line)?.[0].length ?? 2).trim();
+	const taggedBold = TAGGED_BOLD_TITLE.exec(text);
+	if (taggedBold) return `${taggedBold[1]} ${taggedBold[2]}`.trim();
 	return (BOLD_TITLE.exec(text)?.[1] ?? text).trim();
 }
 

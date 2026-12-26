@@ -15,32 +15,43 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 import { webview } from '@kit.ArkWeb';
 import { notificationManager } from '@kit.NotificationKit';
 import {
-	hdsMaterial,
 	HdsColorPicker,
-	HdsListItem,
-	HdsListItemCard,
 	HdsNavigation,
 	HdsNavigationTitleMode,
 	ScrollEffectType,
-	SuffixArrow,
-	SuffixSwitch,
-	SuffixText,
-	PrefixCustomBuilder,
-	TitleSize,
 } from '@kit.UIDesignKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PrefsStore } from '../common/prefs';
-import { inkOn, readableOn } from '../common/contrast';
+import { inkOn } from '../common/contrast';
 import { fontScaleStepOf, scaledFontSize } from '../common/font-scale';
 import {
 	DEFAULT_LOCAL_LINUX_PORTS,
+	DEFAULT_MIRROR_PROBE_TIMEOUT_MS,
+	LOCAL_RUNTIME_MIRRORS,
 	LocalLinuxProbeResult,
+	LocalRuntimeDownloadHandle,
+	LocalRuntimeDownloadProgress,
+	LocalRuntimeMirrorPreset,
+	LocalRuntimeMirrorProbe,
+	LocalRuntimeMirrorRaceResult,
+	LocalRuntimeStorageInfo,
 	buildLocalLinuxBootstrapCommand,
 	buildLocalLinuxWsUrl,
+	clearLocalRuntimeImage,
+	downloadLocalRuntimeImage,
+	getLocalRuntimeStorageInfo,
+	parseCustomMirrorUrl,
 	parseLocalLinuxPort,
 	probeLocalLinuxDaemon,
+	probeLocalRuntimeMirrors,
+	readSavedCustomMirrorUrl,
 	readSavedLocalLinuxPort,
+	readSavedLocalRuntimeMirrorId,
+	resolveLocalRuntimeImageUrl,
+	resolveMirrorPresets,
+	writeSavedCustomMirrorUrl,
 	writeSavedLocalLinuxPort,
+	writeSavedLocalRuntimeMirrorId,
 } from '../common/local-runtime';
 
 const TAG: string = 'MuseSettings';
@@ -49,63 +60,61 @@ const DOMAIN: number = 0x0000;
  * Clearance for the navigation title bar, in vp.
  *
  * The bar is an overlay, not a layout row: content that does not reserve this
- * rides under the title. Measured on the emulator — 56vp left the title
- * overlapping the first section header, and a 20vp attempt collided outright.
- * 96vp is the smallest value that stays clear in the FREE mode used here.
+ * rides under the title. 96vp stays clear in FREE title mode on phones.
  */
 const TITLE_BAR_SPACE: number = 96;
 
-/** Stops of the two voice pickers; the labels live in string resources. */
+/** Stops of the voice pickers and font-scale slider. */
 const VOICE_STYLES: string[] = ['default', 'concise', 'warm'];
 const VOICE_LOCALES: string[] = ['system', 'zh-CN', 'en-US'];
+const FONT_SCALE_STOPS: string[] = ['13', '15', '17'];
 
-/** Entries the cache walk may visit in one pass. The walk runs on the UI thread
- *  when a section opens, and a warm cache can hold tens of thousands of
- *  shader/bundle fragments; the cut keeps the row responsive and the figure is
- *  still a measurement of what was counted. */
+/** Entries the cache walk may visit in one pass to keep UI responsive. */
 const WALK_LIMIT: number = 2000;
 
-/**
- * One level of the settings stack entering.
- *
- * Shared with the shell page because the back KEY lives there: returning from
- * a section to the hub has to look like the in-page back button, which is this
- * motion — a bare state swap reads as two different apps.
- */
+/** One level of the settings stack entering. Shared with Index for back key. */
 export function animateSettingsPush(ctx: UIContext, apply: () => void): void {
 	ctx.animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, apply);
 }
 
-/** One preset of the accent row, resolved by the page so the swatch IS the
- *  colour the tap applies (the token file derives a different lightness per
- *  scheme; the shell must not guess it). */
+/** One preset of the accent row, resolved by the page. */
 interface AccentSwatch {
 	id: string;
 	hex: string;
 	label: Resource;
 }
 
-/** Shape of the diagnostics blob (ArkTS has no structural object literals). */
+/** One immersive material tier option. */
+interface MaterialOptionItem {
+	id: string;
+	label: Resource;
+	desc: Resource;
+	bars: number;
+}
+
+/** One language selection row with native endonym. */
+interface LanguageOptionItem {
+	code: string;
+	nativeLabel: Resource;
+	subLabel: Resource;
+}
+
+/** Shape of the diagnostics blob. */
 interface DiagnosticsPayload {
 	app: string;
 	version: string;
 	api: string;
 	device: string;
+	deviceType: string;
 	theme: string;
 	accent: string;
 	fontScale: string;
 	locale: string;
 	tabBarMaterial: string;
 	wide: string;
+	localRuntime: string;
 }
 
-/**
- * Capsule stops for one setting.
- *
- * `CapsuleSegmentButtonV2` takes its styling as individual `@Param`s rather than
- * an options object, so this maps the page's already-resolved colours onto the
- * one place they are spelled.
- */
 function capsuleItems(labels: Resource[]): SegmentButtonV2Items {
 	const items: SegmentButtonV2ItemOptions[] = [];
 	for (const label of labels) {
@@ -114,21 +123,18 @@ function capsuleItems(labels: Resource[]): SegmentButtonV2Items {
 	return new SegmentButtonV2Items(items);
 }
 
-interface SettingRow {
-	key: string;
-	label: ResourceStr;
-	value: ResourceStr;
-}
+const MATERIAL_OPTIONS: MaterialOptionItem[] = [
+	{ id: '0', label: $r('app.string.material_regular'), desc: $r('app.string.material_regular_desc'), bars: 4 },
+	{ id: '1', label: $r('app.string.material_balanced'), desc: $r('app.string.material_balanced_desc'), bars: 3 },
+	{ id: '2', label: $r('app.string.material_thin'), desc: $r('app.string.material_thin_desc'), bars: 2 },
+	{ id: '3', label: $r('app.string.material_ultra'), desc: $r('app.string.material_ultra_desc'), bars: 1 },
+];
 
-/**
- * Section title token for `SubHeader`.
- *
- * `SubHeader` styles its own title from the system token; MusePi's section
- * headers are one step quieter than a card title, so the modifier carries the
- * scheme's secondary ink. A fresh instance is created per build (see
- * `MuseSettings.sectionTitleModifier`) so a theme flip is picked up instead of
- * freezing the colour the page booted with.
- */
+const LANGUAGE_OPTIONS: LanguageOptionItem[] = [
+	{ code: 'zh-CN', nativeLabel: $r('app.string.language_zh_native'), subLabel: $r('app.string.language_zh_sub') },
+	{ code: 'en-US', nativeLabel: $r('app.string.language_en'), subLabel: $r('app.string.language_en_sub') },
+];
+
 class SectionTitleModifier extends TextModifier {
 	ink: ResourceColor = '#9C9AA1';
 	titleSize: number = 13;
@@ -142,119 +148,57 @@ class SectionTitleModifier extends TextModifier {
 }
 
 /**
- * Native settings.
+ * Native HarmonyOS Settings overlay (ArkUI V2).
  *
- * This replaces the WebView's settings tab on HarmonyOS: the old page was a web
- * document — it inherited web spacing, its controls were 40px HTML buttons, and
- * half of it was gated behind a live connection even though theme, language and
- * material are purely local.
- *
- * Structure follows the shell's own navigation: a hub with rows that carry their
- * current value on the right, and one sub-page per decision. The preference
- * values are local here — the shell persists them (PrefsStore) and mirrors them
- * into the page through `__musepiPref` — while the stack level is owned by the
- * shell, because the back key that walks it is a page lifecycle callback.
+ * Every subpage follows the unified "Code Workbench" native grammar:
+ * colored squircle `SymbolGlyph` badges, elevated `22vp` immersive cards with
+ * `0.5vp` hairline borders, Hero header cards with live status pills, and
+ * native HarmonyOS controls (`CapsuleSegmentButtonV2`, `Toggle`, `Slider`,
+ * `HdsColorPicker`, `Progress`).
  */
 @ComponentV2
 export struct MuseSettings {
-	/** Whether the overlay is up. Read-only here: closing is `onClose`, because
-	 *  the state lives in the shell page (it also drives the back key). */
 	@Param open: boolean = false;
-	/** Resolved scheme, so the overlay matches the page behind it. */
 	@Param themeDark: boolean = true;
-	/** System insets in vp: the overlay is a page, so it pads rather than
-	 *  painting under the status bar. */
 	@Param insetTop: number = 0;
-	/** Bottom strip owned by the floating bar: gesture inset + pill block.
-	 *  The page background paints through it (no second band of the shell's
-	 *  own colour), while content scrolls no further than its top edge —
-	 *  the pill floats over the page, exactly like it floats over the WebView. */
 	@Param bottomReserve: number = 0;
-	/** Left gutter owned by the wide-window sidebar. Zero on phones: settings is
-	 *  a full page there, and a page docked beside the sidebar otherwise. */
 	@Param insetLeft: number = 0;
-	/** Right-edge width (vp) occupied by the floating PC 3-button cluster when
-	 *  the system titlebar decor is hidden. */
 	@Param titleButtonsReserve: number = 0;
-	/** `{ theme, brand, mono, ocean, jade }` → hex, pushed by the page. */
 	@Param palette: string = '{}';
-	/** True when the content column is wide enough for list + detail side by
-	 *  side (the shell decides; a phone always drills in instead). */
 	@Param wide: boolean = false;
-	/** Persist + mirror one preference into the page. */
 	@Event onPref: (key: string, value: string) => void = () => {};
-	/**
-	 * A custom accent colour chosen in the picker.
-	 *
-	 * A preset is one id, so `onPref('accent', id)` carries everything. A custom
-	 * colour is an id PLUS the hex, and the page derives the whole family from
-	 * that hex in OKLCH — the same derivation the web client runs — so the shell
-	 * hands over the colour instead of pretending it can compute the family.
-	 */
 	@Event onCustomAccent: (hex: string) => void = () => {};
-	/** Open the page's own session switcher (the list lives there). */
 	@Event onOpenSessions: () => void = () => {};
-	/** Close settings and switch the page to its connect destination. */
 	@Event onGoConnect: () => void = () => {};
-	/** Reload the WebView after its stored credentials were wiped. */
 	@Event onClearWebData: () => void = () => {};
-	/** Drop the live session and land back on the connect destination. The
-	 *  page owns the socket, so this closes settings and lets the shell tell
-	 *  it to leave — the native side cannot unsubscribe on its own. */
 	@Event onLeaveSession: () => void = () => {};
-	/** Publish a sample notification, so the switches above can be checked
-	 *  against the real system rather than trusted. */
 	@Event onTestNotify: () => void = () => {};
-	/** One-click direct connect to a detected local Linux loopback daemon. */
 	@Event onConnectLocalLinux: (wsUrl: string, port: number) => void = () => {};
-	/** Number of sessions the page currently has, for the computers row. */
 	@Param sessionCount: number = 0;
-	/**
-	 * Label of the computer this session is connected to, empty when nothing is
-	 * live.
-	 *
-	 * A connection page that lists "open sessions / connect another computer"
-	 * but never names the machine it is attached to answers the least
-	 * interesting half of the question. The shell resolves it from the active
-	 * session's host row.
-	 */
 	@Param currentHostLabel: string = '';
-	/** Which page of the stack is showing: `hub` or one of the sub-pages.
-	 *  Owned by the shell page: the hardware back key is handled there, and it
-	 *  has to walk the same stack (section → hub → closed) this page slides.
-	 *  Read-only here for the same reason — moving is `onNavigate`. */
 	@Param page: string = 'hub';
-	/** The stack moved (a section opened, or the docked page picked its first
-	 *  one). The shell owns `page` because the back key walks the same stack. */
 	@Event onNavigate: (page: string) => void = () => {};
-	/** Close the overlay. Same ownership split as `page`. */
 	@Event onClose: () => void = () => {};
+
 	@Local theme: string = 'system';
 	@Local accent: string = 'theme';
-	/** The custom accent's hex. Kept beside `accent` because `accent` only says
-	 *  WHICH axis is active; this is the colour that axis renders. */
 	@Local customAccent: string = '#D9A441';
 	@Local fontScale: string = '15';
 	@Local locale: string = 'zh-CN';
 	@Local material: string = '0';
 	@Local version: string = '';
-	/** The system's grant, not a stored flag: see `setNotificationsOn`. */
 	@Local notificationsOn: boolean = false;
 	@Local notifyOnFinish: boolean = true;
 	@Local notifyDnd: boolean = false;
 	@Local voiceStyle: string = 'default';
 	@Local voiceLocale: string = 'system';
-	/** Cache footprint in bytes; -1 until the first measurement lands. */
 	@Local cacheBytes: number = -1;
-	/** True while the footprint walk / origin query is running. */
 	@Local measuring: boolean = false;
-	/** Entries the current cache walk has visited (see WALK_LIMIT). */
 	private walked: number = 0;
-	/** Wide-mode level-one list width (0 = the 320vp default). Persisted like
-	 *  the session column, so a user who widens the list keeps it. */
 	@Local paneW: number = 0;
 	private paneDragFrom: number = 0;
 	@Local paneDragging: boolean = false;
+
 	/** Local Linux Runtime (127.0.0.1) loopback probe state. */
 	@Local localProbing: boolean = false;
 	@Local localResult: LocalLinuxProbeResult | null = null;
@@ -264,9 +208,29 @@ export struct MuseSettings {
 	@Local localDistro: string = 'alpine';
 	@Local localCopied: boolean = false;
 	private localProbeGen: number = 0;
-	/** Localized "selected" hint, resolved once: `accessibilityDescription` has
-	 *  separate string/Resource overloads, so a `Resource | ''` ternary matches
-	 *  neither. */
+
+	/** Smart Mirror selector & on-demand image manager state. */
+	@Local mirrorSelectedId: string = 'auto';
+	@Local mirrorCustomUrl: string = '';
+	@Local mirrorCustomDraft: string = '';
+	@Local mirrorCustomInvalid: boolean = false;
+	@Local mirrorRacing: boolean = false;
+	@Local mirrorRaceResult: LocalRuntimeMirrorRaceResult | null = null;
+	private mirrorRaceGen: number = 0;
+
+	/** On-demand sandbox image storage & download progress. */
+	@Local runtimeStorage: LocalRuntimeStorageInfo | null = null;
+	@Local runtimeDownloading: boolean = false;
+	@Local runtimeDownloadPercent: number = 0;
+	@Local runtimeDownloadReceived: number = 0;
+	@Local runtimeDownloadTotal: number = 0;
+	@Local runtimeDownloadStage: string = '';
+	@Local runtimeDownloadError: string = '';
+	private runtimeDownloadHandle: LocalRuntimeDownloadHandle | null = null;
+
+	/** Diagnostics copy button confirmation state. */
+	@Local diagCopied: boolean = false;
+
 	private selectedLabel: string = '';
 
 	aboutToAppear(): void {
@@ -294,10 +258,13 @@ export struct MuseSettings {
 		this.voiceLocale = PrefsStore.get('voiceLocale', 'system');
 		this.localSavedPort = readSavedLocalLinuxPort();
 		this.localPortDraft = this.localSavedPort !== null ? `${this.localSavedPort}` : '';
+		this.mirrorSelectedId = readSavedLocalRuntimeMirrorId();
+		const savedCustomMirror = readSavedCustomMirrorUrl();
+		this.mirrorCustomUrl = savedCustomMirror !== null ? savedCustomMirror : '';
+		this.mirrorCustomDraft = this.mirrorCustomUrl;
 		this.refreshFootprint();
+		this.refreshRuntimeStorage();
 		void this.runLocalProbe();
-		// A docked page opens on its first section unless a specific section
-		// (e.g. 'workbench') was already requested before opening.
 		if (this.wide && this.page === 'hub') {
 			this.onNavigate('appearance');
 		}
@@ -309,9 +276,13 @@ export struct MuseSettings {
 		}
 	}
 
-	/** Resizing a narrow window across the 600vp tablet/PC threshold promotes
-	 *  the hub straight to the first section so the split detail pane never
-	 *  falls through to an unrelated page. */
+	aboutToDisappear(): void {
+		if (this.runtimeDownloadHandle !== null) {
+			this.runtimeDownloadHandle.cancel();
+			this.runtimeDownloadHandle = null;
+		}
+	}
+
 	@Monitor('wide')
 	onWideChanged(): void {
 		if (this.wide && this.page === 'hub') {
@@ -324,7 +295,6 @@ export struct MuseSettings {
 		this.onPref(key, value);
 	}
 
-	/** Navigate the stack with the slide the rest of the system uses. */
 	private goTo(target: string): void {
 		if (this.wide) {
 			this.onNavigate(target);
@@ -333,17 +303,37 @@ export struct MuseSettings {
 				this.onNavigate(target);
 			});
 		}
-		// The footprint is a measurement, not a stored value: re-take it every
-		// time the section is entered instead of showing what it was at boot.
 		if (target === 'storage') {
 			this.refreshFootprint();
+			this.refreshRuntimeStorage();
+		}
+		if (target === 'notifications') {
+			this.syncNotificationsOn();
 		}
 		if (target === 'workbench') {
+			this.refreshRuntimeStorage();
 			void this.runLocalProbe();
+			if (this.mirrorRaceResult === null && !this.mirrorRacing) {
+				void this.runMirrorRace();
+			}
 		}
 	}
 
-	/* ---- local Linux runtime (127.0.0.1) -------------------------------- */
+	/* ---- local Linux runtime (127.0.0.1) + mirrors + image manager ------ */
+
+	private filesDir(): string {
+		const ctx = this.getUIContext().getHostContext();
+		return ctx ? ctx.filesDir : '';
+	}
+
+	private refreshRuntimeStorage(): void {
+		const dir = this.filesDir();
+		if (dir === '') {
+			this.runtimeStorage = null;
+			return;
+		}
+		this.runtimeStorage = getLocalRuntimeStorageInfo(dir);
+	}
 
 	private async runLocalProbe(): Promise<void> {
 		const gen = ++this.localProbeGen;
@@ -354,6 +344,195 @@ export struct MuseSettings {
 		}
 		this.localResult = res;
 		this.localProbing = false;
+	}
+
+	private async runMirrorRace(): Promise<void> {
+		const gen = ++this.mirrorRaceGen;
+		this.mirrorRacing = true;
+		const customUrl = this.mirrorCustomUrl !== '' ? this.mirrorCustomUrl : null;
+		const res = await probeLocalRuntimeMirrors(customUrl, DEFAULT_MIRROR_PROBE_TIMEOUT_MS);
+		if (gen !== this.mirrorRaceGen) {
+			return;
+		}
+		this.mirrorRaceResult = res;
+		this.mirrorRacing = false;
+	}
+
+	private selectMirror(mirrorId: string): void {
+		this.mirrorSelectedId = mirrorId;
+		writeSavedLocalRuntimeMirrorId(mirrorId);
+	}
+
+	private applyCustomMirror(): void {
+		const trimmed = this.mirrorCustomDraft.trim();
+		if (trimmed === '') {
+			this.mirrorCustomUrl = '';
+			this.mirrorCustomInvalid = false;
+			writeSavedCustomMirrorUrl(null);
+			if (this.mirrorSelectedId === 'custom') {
+				this.selectMirror('auto');
+			}
+			void this.runMirrorRace();
+			return;
+		}
+		const parsed = parseCustomMirrorUrl(trimmed);
+		if (parsed === null) {
+			this.mirrorCustomInvalid = true;
+			return;
+		}
+		this.mirrorCustomUrl = parsed;
+		this.mirrorCustomDraft = parsed;
+		this.mirrorCustomInvalid = false;
+		writeSavedCustomMirrorUrl(parsed);
+		this.selectMirror('custom');
+		void this.runMirrorRace();
+	}
+
+	private activeMirrorPreset(): LocalRuntimeMirrorPreset {
+		const presets = resolveMirrorPresets(this.mirrorCustomUrl !== '' ? this.mirrorCustomUrl : null);
+		const targetId = this.mirrorSelectedId === 'auto'
+			? (this.mirrorRaceResult !== null && this.mirrorRaceResult.fastestId !== null
+				? this.mirrorRaceResult.fastestId
+				: LOCAL_RUNTIME_MIRRORS[0].id)
+			: this.mirrorSelectedId;
+		for (const item of presets) {
+			if (item.id === targetId) {
+				return item;
+			}
+		}
+		return LOCAL_RUNTIME_MIRRORS[0];
+	}
+
+	private mirrorProbeFor(mirrorId: string): LocalRuntimeMirrorProbe | null {
+		if (this.mirrorRaceResult === null) {
+			return null;
+		}
+		for (const item of this.mirrorRaceResult.probes) {
+			if (item.id === mirrorId) {
+				return item;
+			}
+		}
+		return null;
+	}
+
+	private mirrorPresetsList(): LocalRuntimeMirrorPreset[] {
+		return resolveMirrorPresets(this.mirrorCustomUrl !== '' ? this.mirrorCustomUrl : null);
+	}
+
+	private mirrorRegionLabel(region: string): Resource {
+		if (region === 'cn') {
+			return $r('app.string.local_mirror_region_cn');
+		}
+		if (region === 'custom') {
+			return $r('app.string.local_mirror_region_custom');
+		}
+		return $r('app.string.local_mirror_region_global');
+	}
+
+	private mirrorLatencyColor(probe: LocalRuntimeMirrorProbe | null): ResourceColor {
+		if (probe === null) {
+			return this.textSecondary();
+		}
+		if (!probe.reachable || probe.latencyMs === null) {
+			return this.textSecondary();
+		}
+		if (probe.latencyMs <= 250) {
+			return '#10B981';
+		}
+		if (probe.latencyMs <= 700) {
+			return '#F59E0B';
+		}
+		return this.dangerColor();
+	}
+
+	private async startRuntimeImageDownload(): Promise<void> {
+		if (this.runtimeDownloading) {
+			return;
+		}
+		const dir = this.filesDir();
+		if (dir === '') {
+			return;
+		}
+		const activeMirror = this.activeMirrorPreset();
+		const imageUrl = resolveLocalRuntimeImageUrl(activeMirror.imageBaseUrl);
+		const handle = new LocalRuntimeDownloadHandle();
+		this.runtimeDownloadHandle = handle;
+		this.runtimeDownloading = true;
+		this.runtimeDownloadPercent = 0;
+		this.runtimeDownloadReceived = 0;
+		this.runtimeDownloadTotal = 0;
+		this.runtimeDownloadStage = 'downloading';
+		this.runtimeDownloadError = '';
+
+		const result = await downloadLocalRuntimeImage(
+			dir,
+			imageUrl,
+			activeMirror.id,
+			'',
+			(progress: LocalRuntimeDownloadProgress): void => {
+				this.runtimeDownloadReceived = progress.receivedBytes;
+				this.runtimeDownloadTotal = progress.totalBytes;
+				this.runtimeDownloadPercent = progress.percent;
+				this.runtimeDownloadStage = progress.stage;
+			},
+			handle,
+		);
+
+		this.runtimeDownloadHandle = null;
+		this.runtimeDownloading = false;
+		if (result.ok) {
+			this.runtimeDownloadStage = 'ready';
+			this.runtimeDownloadError = '';
+			this.refreshRuntimeStorage();
+			try {
+				this.getUIContext().getPromptAction().showToast({
+					message: $r('app.string.local_image_stage_ready'),
+					duration: 1800,
+				});
+			} catch (e) {
+				// ignore toast error
+			}
+		} else if (result.cancelled) {
+			this.runtimeDownloadStage = 'cancelled';
+			this.runtimeDownloadError = '';
+		} else {
+			this.runtimeDownloadStage = 'error';
+			this.runtimeDownloadError = result.error;
+		}
+	}
+
+	private cancelRuntimeImageDownload(): void {
+		if (this.runtimeDownloadHandle !== null) {
+			this.runtimeDownloadHandle.cancel();
+		}
+	}
+
+	private confirmClearRuntimeImage(): void {
+		this.getUIContext().showAlertDialog({
+			title: $r('app.string.local_image_clear_title'),
+			message: $r('app.string.local_image_clear_msg'),
+			systemMaterial: this.dialogMaterial(),
+			primaryButton: {
+				value: $r('app.string.action_cancel'),
+				action: (): void => {
+				},
+			},
+			secondaryButton: {
+				value: $r('app.string.local_image_clear'),
+				action: (): void => {
+					clearLocalRuntimeImage(this.filesDir());
+					this.refreshRuntimeStorage();
+					try {
+						this.getUIContext().getPromptAction().showToast({
+							message: $r('app.string.local_image_cleared'),
+							duration: 1500,
+						});
+					} catch (e) {
+						// ignore toast error
+					}
+				},
+			},
+		});
 	}
 
 	private localIsRunning(): boolean {
@@ -442,26 +621,12 @@ export struct MuseSettings {
 		return ports.map((p: number): string => `${p}`).join(' · ');
 	}
 
-	/**
-	 * Apply a choice, then persist it.
-	 *
-	 * `apply()` runs FIRST and synchronously. It used to be handed to
-	 * `animateTo`, which looked right — the surfaces that read the value would
-	 * cross-fade — but a V2 `@Local` write inside an `animateTo` closure does
-	 * not land: the control's own `selectedIndex` kept the old value, so the
-	 * highlight stayed on the previous stop while the page repainted from the
-	 * preference the commit had just broadcast. The visible flip was real; the
-	 * control just never agreed with it, so the next tap looked dead.
-	 *
-	 * The animation was never the requirement — a theme is a page-level
-	 * repaint, not an animatable property — so correctness wins over the fade.
-	 */
 	private pick(key: string, value: string, apply: () => void): void {
 		apply();
 		this.commit(key, value);
 	}
 
-	/* ---- palette -------------------------------------------------------- */
+	/* ---- palette & tokens ----------------------------------------------- */
 
 	private swatches(): AccentSwatch[] {
 		let map: Record<string, string> = {};
@@ -470,25 +635,22 @@ export struct MuseSettings {
 		} catch (e) {
 			map = {};
 		}
-		const pick = (id: string, fallback: string): string => {
-			const value = map[id];
-			return typeof value === 'string' && value.startsWith('#') ? value : fallback;
+		const pickHex = (id: string, fallback: string): string => {
+			const val = map[id];
+			return typeof val === 'string' && val.startsWith('#') ? val : fallback;
 		};
 		return [
-			{ id: 'theme', hex: pick('theme', this.themeDark ? '#D9A441' : '#8A6A1F'), label: $r('app.string.accent_theme') },
-			{ id: 'brand', hex: pick('brand', '#D9A441'), label: $r('app.string.accent_brand') },
-			{ id: 'mono', hex: pick('mono', '#A6A6A6'), label: $r('app.string.accent_mono') },
-			{ id: 'ocean', hex: pick('ocean', '#3E7BFA'), label: $r('app.string.accent_ocean') },
-			{ id: 'jade', hex: pick('jade', '#2FA36B'), label: $r('app.string.accent_jade') },
+			{ id: 'theme', hex: pickHex('theme', this.themeDark ? '#D9A441' : '#8A6A1F'), label: $r('app.string.accent_theme') },
+			{ id: 'brand', hex: pickHex('brand', '#D9A441'), label: $r('app.string.accent_brand') },
+			{ id: 'mono', hex: pickHex('mono', '#A6A6A6'), label: $r('app.string.accent_mono') },
+			{ id: 'ocean', hex: pickHex('ocean', '#3E7BFA'), label: $r('app.string.accent_ocean') },
+			{ id: 'jade', hex: pickHex('jade', '#2FA36B'), label: $r('app.string.accent_jade') },
 		];
 	}
 
-	/** Ink that stays readable on an arbitrary swatch (the check mark). */
 	private inkOn(hex: string): string {
 		return inkOn(hex);
 	}
-
-	/* ---- colour + type tokens ------------------------------------------- */
 
 	private apiLevel(): number {
 		return deviceInfo.sdkApiVersion;
@@ -506,16 +668,14 @@ export struct MuseSettings {
 		return this.themeDark ? '#17181C' : '#FFFFFF';
 	}
 
-	private pageBg(): ResourceColor {
-		return this.themeDark ? '#0E0F12' : '#F6F4F1';
+	private chipBg(): ResourceColor {
+		return this.themeDark ? '#20FFFFFF' : '#10000000';
 	}
 
-	/**
-	 * Vertical gradient stops for the page background: a barely-there fall
-	 * towards the bottom edge. The floating bar's immersive material samples
-	 * whatever is behind the pill — a flat colour reads as an opaque slab, a
-	 * gradient gives the glass depth and lets the light-sense actually show.
-	 */
+	private subtlePanelBg(): ResourceColor {
+		return this.themeDark ? '#FF101319' : '#FFF4F2ED';
+	}
+
 	private pageBgGradient(): Array<[ResourceColor, number]> {
 		const stops: Array<[ResourceColor, number]> = [];
 		if (this.themeDark) {
@@ -532,12 +692,7 @@ export struct MuseSettings {
 		return this.themeDark ? '#26FFFFFF' : '#14000000';
 	}
 
-	/**
-	 * Per-destination tile colour, the way the desktop client distinguishes
-	 * sections at a glance: a filled circle in a hue that belongs to the entry,
-	 * not a tint of the single accent. Hues are fixed rather than derived so a
-	 * user-chosen accent colour cannot turn two sections into the same shade.
-	 */
+	/** Per-destination semantic badge hue matching Code Workbench's emerald tile. */
 	private tileColor(target: string): string {
 		switch (target) {
 			case 'appearance':
@@ -566,28 +721,28 @@ export struct MuseSettings {
 		}
 	}
 
-	/** Locale-agnostic system vector symbol for each settings destination. */
+	/** SDK-verified HarmonyOS system vector symbols for every settings destination. */
 	private tileSymbol(target: string): Resource {
 		switch (target) {
 			case 'appearance':
 				return $r('sys.symbol.paintbrush_fill');
 			case 'material':
 			case 'tabbar':
-				return $r('sys.symbol.sun_max_fill');
+				return $r('sys.symbol.square_stack_3d_fill');
 			case 'language':
-				return $r('sys.symbol.compass_circle');
+				return $r('sys.symbol.translate');
 			case 'notifications':
 				return $r('sys.symbol.bell_fill');
 			case 'voice':
 				return $r('sys.symbol.mic_fill');
 			case 'workbench':
-				return $r('sys.symbol.pc');
+				return $r('sys.symbol.pc_fill');
 			case 'computers':
-				return $r('sys.symbol.desktop');
+				return $r('sys.symbol.desktop_fill');
 			case 'storage':
-				return $r('sys.symbol.archivebox');
+				return $r('sys.symbol.externaldrive_fill');
 			case 'diagnostics':
-				return $r('sys.symbol.gauge_with_dots_needle_33percent');
+				return $r('sys.symbol.wrench_and_screwdriver_fill');
 			case 'about':
 				return $r('sys.symbol.info_circle_fill');
 			default:
@@ -595,7 +750,6 @@ export struct MuseSettings {
 		}
 	}
 
-	/** Safe ColorMetrics conversion for V2 segmented buttons. */
 	private colorMetric(color: ResourceColor): ColorMetrics {
 		try {
 			return ColorMetrics.resourceColor(color);
@@ -604,25 +758,22 @@ export struct MuseSettings {
 		}
 	}
 
-	/** Accent at low alpha for tinted surfaces (`#AARRGGBB`). */
 	private tint(alpha: number): string {
 		const rgb = this.accentColor().replace('#', '');
-		const value = Math.round(Math.min(1, Math.max(0, alpha)) * 255);
-		return `#${value.toString(16).padStart(2, '0')}${rgb}`;
+		const val = Math.round(Math.min(1, Math.max(0, alpha)) * 255);
+		return `#${val.toString(16).padStart(2, '0')}${rgb}`;
 	}
 
-	/** The app-wide immersive surface: same ladder as the tab-bar material, so
-	 *  the preference that says "richer to the left, lighter on battery to the
-	 *  right" governs every card, not just the bar. API 26 gates it: below the
-	 *  floor these return undefined and the call sites fall back to their
-	 *  existing colours. */
+	private tintColor(hex: string, alpha: number): string {
+		const rgb = hex.replace('#', '');
+		const val = Math.round(Math.min(1, Math.max(0, alpha)) * 255);
+		return `#${val.toString(16).padStart(2, '0')}${rgb}`;
+	}
+
 	private surfaceMaterial(): SystemUiMaterial | undefined {
 		if (deviceInfo.sdkApiVersion < 26) {
 			return undefined;
 		}
-		// Four distinct rungs. The first two used to share THICK, so the first
-		// half of the slider moved nothing — which reads as the control being
-		// broken rather than as a taste choice.
 		const styles: uiMaterial.ImmersiveStyle[] = [
 			uiMaterial.ImmersiveStyle.ULTRA_THICK,
 			uiMaterial.ImmersiveStyle.THICK,
@@ -633,17 +784,6 @@ export struct MuseSettings {
 		const style = styles[index >= 0 && index < styles.length ? index : 0];
 		return new uiMaterial.ImmersiveMaterial({
 			style: style,
-			// No `materialColor`: it tints the material layer, and the layer is
-			// translucent by design — a white card came out washed into the page
-			// because the tint is mixed under the blur, not painted as a panel.
-			// The card keeps its own opaque `backgroundColor` instead (see
-			// `cardSurface`), and the material supplies the light and the press
-			// behaviour on top of it. `applyShadow` stays: that shadow is what
-			// lifts the panel off the page.
-			// 交互形变 + 光感反馈: the platform's own press response — the
-			// surface deforms under the finger and a light travels with the
-			// touch. Both were off, which is exactly why the cards read as flat
-			// rectangles painted with a blur instead of system material.
 			interactive: true,
 			lightEffect: {},
 			applyShadow: true,
@@ -651,48 +791,20 @@ export struct MuseSettings {
 		});
 	}
 
-	/** Elevated, tinted material for the selected segment / primary control:
-	 *  accent-tinted glass with the finger light, not a flat fill. */
-	private accentMaterial(): SystemUiMaterial | undefined {
-		if (deviceInfo.sdkApiVersion < 26) {
-			return undefined;
-		}
-		return new uiMaterial.ImmersiveMaterial({
-			style: uiMaterial.ImmersiveStyle.REGULAR,
-			materialColor: this.tintHex(this.accentColor(), 0.18),
-			interactive: true,
-			applyShadow: true,
-			colorInvert: false,
-			lightEffect: { color: this.accentColor() },
-		});
-	}
-
-	/** `#RRGGBB` with a leading alpha byte, for `materialColor`. */
-	private tintHex(hex: string, alpha: number): string {
-		const a = Math.round(Math.min(1, Math.max(0, alpha)) * 255).toString(16).padStart(2, '0');
-		return `#${a}${hex.replace('#', '')}`;
-	}
-
 	private accentColor(): string {
-		// A custom accent is not in the preset list, so it has to be answered
-		// before the lookup: everything tinted by the accent reads this method.
 		if (this.accent === 'custom') {
 			return this.customAccent;
 		}
-		const wanted = this.swatches().find((item: AccentSwatch) => item.id === this.accent);
+		const wanted = this.swatches().find((item: AccentSwatch): boolean => item.id === this.accent);
 		return wanted !== undefined ? wanted.hex : (this.themeDark ? '#D9A441' : '#8A6A1F');
 	}
 
-	/** Destructive action ink: red enough to read as irreversible in both
-	 *  schemes, lightened in dark mode so it keeps contrast on the card. */
 	private dangerColor(): ResourceColor {
 		return this.themeDark ? '#FF8A7A' : '#C0392B';
 	}
 
 	/* ---- notifications -------------------------------------------------- */
 
-	/** Ability context for the system notification dialog. Null in preview,
-	 *  where the page is built without an ability behind it. */
 	private abilityContext(): common.UIAbilityContext | null {
 		const ctx = this.getUIContext().getHostContext();
 		return ctx ? ctx as common.UIAbilityContext : null;
@@ -710,16 +822,6 @@ export struct MuseSettings {
 		this.notificationsOn = this.readNotificationsOn();
 	}
 
-	/**
-	 * The master switch.
-	 *
-	 * It reflects the SYSTEM grant, not a stored flag: a local boolean that
-	 * disagreed with the permission would let the user "enable" something the
-	 * system still blocks, and the mismatch would only surface when a
-	 * notification silently failed to post. Turning it on asks the system;
-	 * turning it off opens the system page, because an app cannot revoke its own
-	 * grant. Either way the switch is re-read from the system afterwards.
-	 */
 	private setNotificationsOn(next: boolean): void {
 		const ctx = this.abilityContext();
 		if (ctx === null) {
@@ -730,13 +832,9 @@ export struct MuseSettings {
 			this.openNotificationSettings(ctx);
 			return;
 		}
-		// Resolves immediately when the grant already exists.
 		notificationManager.requestEnableNotification(ctx)
 			.then(() => this.syncNotificationsOn())
-			.catch((e: BusinessError) => {
-				// 1600004 (denied earlier) and every other failure land here: once
-				// the request dialog has been refused it cannot be shown again, so
-				// the system page is the route left.
+			.catch((_e: BusinessError) => {
 				this.syncNotificationsOn();
 				this.openNotificationSettings(ctx);
 			});
@@ -744,8 +842,6 @@ export struct MuseSettings {
 
 	private openNotificationSettings(ctx: common.UIAbilityContext): void {
 		if (this.apiLevel() < 13) {
-			// The notification page arrived in API 13; below it the grant can only
-			// be changed by the user opening system Settings themselves.
 			this.syncNotificationsOn();
 			return;
 		}
@@ -792,7 +888,6 @@ export struct MuseSettings {
 		return `${(mb / 1024).toFixed(2)} GB`;
 	}
 
-	/** Bytes under one directory, capped by WALK_LIMIT. */
 	private dirBytes(path: string): number {
 		if (path === '' || this.walked >= WALK_LIMIT) {
 			return 0;
@@ -814,20 +909,12 @@ export struct MuseSettings {
 				const stat = fs.statSync(child);
 				total += stat.isDirectory() ? this.dirBytes(child) : stat.size;
 			} catch (e) {
-				// A cache entry evicted mid-walk is not an error.
+				// Evicted mid-walk
 			}
 		}
 		return total;
 	}
 
-	/**
-	 * Footprint of everything this page can clear.
-	 *
-	 * Two stores hold it: ArkWeb's web storage and the app cache dir. WebStorage
-	 * has no total-size getter — it reports usage per origin — so the figure is
-	 * the directory walk plus the summed origin usage. Both are measurements;
-	 * when web storage is not queryable yet the directory figure still stands.
-	 */
 	private refreshFootprint(): void {
 		this.walked = 0;
 		this.measuring = true;
@@ -843,16 +930,11 @@ export struct MuseSettings {
 				this.measuring = false;
 			})
 			.catch((e: BusinessError) => {
-				// The directory figure is already a measurement of what the page
-				// can clear; a failed origin query only drops the web-storage part.
 				this.measuring = false;
 				hilog.warn(DOMAIN, TAG, 'web storage usage unavailable: %{public}s', JSON.stringify(e));
 			});
 	}
 
-	/** Immersive material for system dialogs — see Index.dialogMaterial:
-	 *  the app-level switch defaults dialogs to ULTRA_THICK, and stating it
-	 *  per call keeps them immersive independent of that switch. */
 	private dialogMaterial(): uiMaterial.ImmersiveMaterial | undefined {
 		if (this.apiLevel() < 26) {
 			return undefined;
@@ -872,24 +954,16 @@ export struct MuseSettings {
 			systemMaterial: this.dialogMaterial(),
 			primaryButton: {
 				value: $r('app.string.action_cancel'),
-				action: () => {
+				action: (): void => {
 				},
 			},
 			secondaryButton: {
 				value: $r('app.string.storage_clear_confirm'),
-				action: () => this.clearLocalData(),
+				action: (): void => this.clearLocalData(),
 			},
 		});
 	}
 
-	/**
-	 * One destructive action over three stores: ArkWeb's local storage, its
-	 * cookies, and the app cache dir.
-	 *
-	 * The page is reloaded afterwards, not just re-rendered: the live document
-	 * still holds the credentials that were just deleted, so leaving it running
-	 * would show a connected UI over an empty store.
-	 */
 	private clearLocalData(): void {
 		try {
 			webview.WebStorage.deleteAllData();
@@ -919,13 +993,11 @@ export struct MuseSettings {
 				duration: 1500,
 			});
 		} catch (e) {
-			// A toast is a confirmation, not the result: the wipe already happened.
 			hilog.warn(DOMAIN, TAG, 'clear toast failed: %{public}s', JSON.stringify(e));
 		}
 		this.refreshFootprint();
 	}
 
-	/** Recursive delete: `rmdirSync` refuses a non-empty directory. */
 	private removeTree(path: string): void {
 		try {
 			const stat = fs.statSync(path);
@@ -939,26 +1011,17 @@ export struct MuseSettings {
 			}
 			fs.rmdirSync(path);
 		} catch (e) {
-			// Already gone, or held open by ArkWeb — the leftover is reported by
-			// the next measurement rather than hidden.
+			// Already gone or locked
 		}
 	}
 
-	/* ---- builders ------------------------------------------------------- */
+	/* ---- shared UI primitives ------------------------------------------- */
 
-	/**
-	 * The wide-window title: a plain row over the level-one list column.
-	 *
-	 * Narrow windows use the official `HdsNavigation` bar instead (see
-	 * `titleBarConfig`), because only that container can link a title bar to a
-	 * scrolling content area. A two-column layout has no single scroller to
-	 * link, so it keeps the static row.
-	 */
 	@Builder
 	header() {
 		Row() {
 			Text(this.page === 'hub' || this.wide ? $r('app.string.tab_settings') : this.pageTitle())
-				.fontSize(this.page === 'hub' || this.wide ? 28 : 20)
+				.fontSize(this.page === 'hub' || this.wide ? this.fs(26) : this.fs(20))
 				.fontWeight(FontWeight.Bold)
 				.fontColor(this.textPrimary())
 				.layoutWeight(1)
@@ -969,37 +1032,15 @@ export struct MuseSettings {
 		.alignItems(VerticalAlign.Center)
 	}
 
-	/**
-	 * The official immersive title bar.
-	 *
-	 * The system owns the scroll link. `IMMERSIVE_GRADIENT_BLUR` is the
-	 * platform's immersive solution — the blur grows spatially instead of
-	 * switching on — and `systemMaterialEffect` lets the bar take the real
-	 * light-sense material rather than a painted approximation. Driving it by
-	 * hand needed a scroll state, a threshold and an animation curve, and still
-	 * could not match the system's spatial gradient.
-	 *
-	 * The options are passed inline rather than returned from a helper: the
-	 * option interfaces are re-exported by `@kit.UIDesignKit` but their
-	 * declarations are absent from this SDK, so no type name is available to
-	 * write on a return value.
-	 */
 	@Builder
 	titleBar() {
 		HdsNavigation() {
-			// One directional motion: pushing a sub-page slides it in from the
-			// trailing edge. Without it the native page snapped between levels
-			// while the WebView behind kept animating, which read as two apps.
 			if (this.page === 'hub') {
 				this.hubPage()
 			} else {
 				this.detailBody()
 			}
 		}
-		// No `hideNavBar(true)`: the docs are explicit that it hides the nav
-		// bar "including the title bar, the content area and the toolbar" — which
-		// is why the page came up blank. The content area is what renders the
-		// page here.
 		.titleBar({
 			style: {
 				scrollEffectOpts: {
@@ -1010,17 +1051,11 @@ export struct MuseSettings {
 					blurEffectiveStartOffset: LengthMetrics.vp(0),
 					blurEffectiveEndOffset: LengthMetrics.vp(56),
 				},
-				// At rest the bar is the page: no plate, no line. The gradient
-				// material appears only when content passes beneath.
 				originalStyle: {
 					backgroundStyle: {
 						backgroundColor: Color.Transparent,
 						blurRadius: 0,
 					},
-					// Title ink set explicitly. The documented default for an
-					// immersive bar is `font_on_primary` — white — which is
-					// invisible over a light page: the title was rendering, just
-					// in the wrong colour.
 					contentStyle: {
 						titleStyle: {
 							mainTitleColor: this.textPrimary(),
@@ -1037,10 +1072,6 @@ export struct MuseSettings {
 						},
 					},
 				},
-				// Light-sense without naming a tier: the enum members for a
-				// specific weight are not declared in this SDK, and the
-				// documented default (adaptive) is the recommended choice — the
-				// system picks the tier the device can carry.
 				systemMaterialEffect: this.apiLevel() >= 23 ? {} : undefined,
 			},
 			content: {
@@ -1053,14 +1084,9 @@ export struct MuseSettings {
 		})
 		.titleMode(this.wide ? HdsNavigationTitleMode.MINI : HdsNavigationTitleMode.FREE)
 		.width('100%')
-		// Fill the page. `layoutWeight(1)` gave it no height: the navigation was
-		// the only child of its Column, so there was no sibling to share space
-		// with and the bar collapsed to nothing — the title simply was not there.
 		.height('100%')
 	}
 
-	/** The title bar owns its own scroll link (`scrollEffectOpts`), so the page
-	 *  no longer tracks scroll depth or drives a fade by hand. */
 	private pageTitle(): Resource {
 		if (this.page === 'appearance') {
 			return $r('app.string.settings_appearance');
@@ -1101,8 +1127,6 @@ export struct MuseSettings {
 		})
 	}
 
-	/** Secondary ink for a section header, rebound on every build (see
-	 *  `SectionTitleModifier`). */
 	private sectionTitleModifier(): SectionTitleModifier {
 		const modifier = new SectionTitleModifier();
 		modifier.ink = this.textSecondary();
@@ -1110,32 +1134,139 @@ export struct MuseSettings {
 		return modifier;
 	}
 
-	/** Row text follows the interface font step — the same source the shell's
-	 *  native surfaces read (`font-scale.ets`), so the settings rows and the
-	 *  preview agree. The page titles stay at their design size: they are
-	 *  hierarchy, not row text. */
 	private fs(base: number): number {
 		return scaledFontSize(base, fontScaleStepOf(this.fontScale));
 	}
 
-	/**
-	 * A row that opens a section: semantic rounded-square symbol badge,
-	 * label + subtitle, current value, and trailing chevron on narrow screens.
-	 * In wide 2-column split mode (`this.wide`) the active section wears a
-	 * subtle accent-tinted rounded plate and omits the drill-in chevron.
-	 */
+	/** Standard Hero Header Card matching Code Workbench's elevated grammar. */
 	@Builder
-	navRow(_tile: string, label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string) {
-		HdsListItem({
-			customItemBuilder: () => {
-				this.navRowContent(label, subtitle, value, target)
-			},
-		})
+	subpageHero(target: string, title: ResourceStr, statusText: ResourceStr, statusColor: ResourceColor, desc: ResourceStr) {
+		Column({ space: 12 }) {
+			Row({ space: 12 }) {
+				Row() {
+					SymbolGlyph(this.tileSymbol(target))
+						.fontSize(this.fs(22))
+						.fontColor([Color.White])
+				}
+				.width(44)
+				.height(44)
+				.borderRadius(12)
+				.backgroundColor(this.tileColor(target))
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+
+				Column({ space: 4 }) {
+					Text(title)
+						.fontSize(this.fs(17))
+						.fontWeight(FontWeight.Bold)
+						.fontColor(this.textPrimary())
+						.maxLines(1)
+					if (statusText !== '') {
+						Row({ space: 6 }) {
+							Row()
+								.width(7)
+								.height(7)
+								.borderRadius(4)
+								.backgroundColor(statusColor)
+							Text(statusText)
+								.fontSize(this.fs(12.5))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(statusColor)
+								.maxLines(1)
+						}
+						.alignItems(VerticalAlign.Center)
+					}
+				}
+				.alignItems(HorizontalAlign.Start)
+				.layoutWeight(1)
+			}
+			.width('100%')
+			.alignItems(VerticalAlign.Center)
+
+			if (desc !== '') {
+				Text(desc)
+					.fontSize(this.fs(13))
+					.lineHeight(20)
+					.fontColor(this.textSecondary())
+					.width('100%')
+			}
+		}
+		.width('100%')
+		.padding(16)
+		.borderRadius(22)
+		.clip(true)
+		.backgroundColor(this.cardBg())
+		.border({ width: 0.5, color: this.hairline() })
+		.systemMaterial(this.surfaceMaterial())
 	}
 
+	/** Consistent key-value readout row inside a grouped `22vp` elevated card. */
 	@Builder
-	navRowContent(label: Resource, subtitle: ResourceStr, value: ResourceStr, target: string) {
-		Row() {
+	kvRow(label: ResourceStr, val: ResourceStr, monospace: boolean = false) {
+		Row({ space: 12 }) {
+			Text(label)
+				.fontSize(this.fs(14.5))
+				.fontWeight(FontWeight.Medium)
+				.fontColor(this.textPrimary())
+				.layoutWeight(1)
+			Text(val)
+				.fontSize(this.fs(13.5))
+				.fontFamily(monospace ? 'monospace' : '')
+				.fontColor(this.textSecondary())
+				.maxLines(1)
+				.textOverflow({ overflow: TextOverflow.Ellipsis })
+		}
+		.width('100%')
+		.constraintSize({ minHeight: 48 })
+		.padding({ left: 16, right: 16, top: 10, bottom: 10 })
+		.alignItems(VerticalAlign.Center)
+	}
+
+	/** Reactive trailing pill text resolved inside `navRow` so ArkUI V2
+	 *  tracks `@Local`/`@Param` mutations instead of freezing `@Builder` args. */
+	private navRowTrailing(target: string): ResourceStr {
+		switch (target) {
+			case 'appearance':
+				return this.themeValue();
+			case 'language':
+				return this.localeValue();
+			case 'tabbar':
+				return this.materialLabel();
+			case 'notifications':
+				return this.notificationsValue();
+			case 'voice':
+				return this.voiceValue();
+			case 'workbench':
+				return this.workbenchValue();
+			case 'computers':
+				return this.sessionsValue();
+			case 'about':
+				return this.version === '' ? '—' : `v${this.version}`;
+			case 'storage':
+				return this.formatBytes(this.cacheBytes);
+			default:
+				return '';
+		}
+	}
+
+	/** Reactive green status indicator resolved inside `navRow`. */
+	private navRowGreen(target: string): boolean {
+		if (target === 'workbench') {
+			return this.localIsRunning();
+		}
+		if (target === 'notifications') {
+			return this.notificationsOn && !this.notifyDnd;
+		}
+		if (target === 'computers') {
+			return this.sessionCount > 0;
+		}
+		return false;
+	}
+
+	/** Consistent squircle-badge navigation row for both wide rail and phone hub. */
+	@Builder
+	navRow(label: Resource, subtitle: ResourceStr, target: string) {
+		Row({ space: 12 }) {
 			Row() {
 				SymbolGlyph(this.tileSymbol(target))
 					.fontSize(this.fs(18))
@@ -1147,11 +1278,10 @@ export struct MuseSettings {
 			.backgroundColor(this.tileColor(target))
 			.justifyContent(FlexAlign.Center)
 			.alignItems(VerticalAlign.Center)
-			.margin({ right: 12 })
 
 			Column({ space: 2 }) {
 				Text(label)
-					.fontSize(this.fs(16))
+					.fontSize(this.fs(15.5))
 					.fontWeight(this.wide && this.page === target ? FontWeight.Bold : FontWeight.Medium)
 					.fontColor(this.wide && this.page === target ? this.accentColor() : this.textPrimary())
 					.maxLines(1)
@@ -1164,178 +1294,62 @@ export struct MuseSettings {
 			.alignItems(HorizontalAlign.Start)
 			.layoutWeight(1)
 
-			if (value !== '') {
-				Text(value)
-					.fontSize(this.fs(13))
-					.fontColor(this.wide && this.page === target ? this.accentColor() : this.textSecondary())
+			if (this.navRowTrailing(target) !== '') {
+				Text(this.navRowTrailing(target))
+					.fontSize(this.fs(12))
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.navRowGreen(target)
+						? '#10B981'
+						: (this.wide && this.page === target ? this.accentColor() : this.textSecondary()))
+					.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+					.borderRadius(999)
+					.backgroundColor(this.navRowGreen(target)
+						? (this.themeDark ? '#2610B981' : '#1A10B981')
+						: (this.wide && this.page === target ? this.tint(this.themeDark ? 0.22 : 0.14) : this.chipBg()))
 					.maxLines(1)
-					.textOverflow({ overflow: TextOverflow.Ellipsis })
-					.margin({ right: this.wide ? 0 : 8 })
 			}
 			if (!this.wide) {
 				SymbolGlyph($r('sys.symbol.chevron_right'))
-					.fontSize(this.fs(16))
+					.fontSize(this.fs(15))
 					.fontColor([this.textSecondary()])
 			}
 		}
 		.width('100%')
-		.height(this.wide ? 62 : 70)
-		.padding({ left: 14, right: 14 })
-		.borderRadius(this.wide ? 14 : 0)
+		.constraintSize({ minHeight: this.wide ? 60 : 66 })
+		.padding({ left: 12, right: 12, top: 8, bottom: 8 })
+		.borderRadius(this.wide ? 16 : 0)
 		.alignItems(VerticalAlign.Center)
 		.backgroundColor(this.wide
 			? (this.page === target ? this.tint(this.themeDark ? 0.20 : 0.14) : Color.Transparent)
 			: this.cardBg())
+		.border(this.wide && this.page === target
+			? { width: 0.5, color: this.tint(0.36) }
+			: { width: 0.5, color: Color.Transparent })
 		.hoverEffect(HoverEffect.Highlight)
 		.accessibilityDescription(this.wide && this.page === target ? this.selectedLabel : '')
 		.onClick(() => this.goTo(target))
 	}
 
-	/**
-	 * The Code Workbench row, resolving live loopback probe state INSIDE the
-	 * builder so `@Local localProbing` / `localResult` updates re-render the
-	 * trailing status badge immediately without staying frozen on "Probing…".
-	 */
+	/** Reactive Code Workbench nav row so live loopback probe state updates inline. */
 	@Builder
 	workbenchNavRow(target: string) {
-		HdsListItem({
-			customItemBuilder: () => {
-				this.workbenchRowContent(target)
-			},
-		})
+		this.navRow(
+			$r('app.string.settings_workbench'),
+			$r('app.string.settings_workbench_sub'),
+			target,
+		)
 	}
 
-	@Builder
-	workbenchRowContent(target: string) {
-		Row() {
-			Row() {
-				SymbolGlyph(this.tileSymbol('workbench'))
-					.fontSize(this.fs(18))
-					.fontColor([Color.White])
-			}
-			.width(36)
-			.height(36)
-			.borderRadius(10)
-			.backgroundColor(this.tileColor('workbench'))
-			.justifyContent(FlexAlign.Center)
-			.alignItems(VerticalAlign.Center)
-			.margin({ right: 12 })
-
-			Column({ space: 2 }) {
-				Text($r('app.string.settings_workbench'))
-					.fontSize(this.fs(16))
-					.fontWeight(this.wide && this.page === target ? FontWeight.Bold : FontWeight.Medium)
-					.fontColor(this.wide && this.page === target ? this.accentColor() : this.textPrimary())
-					.maxLines(1)
-				Text($r('app.string.settings_workbench_sub'))
-					.fontSize(this.fs(12))
-					.fontColor(this.textSecondary())
-					.maxLines(1)
-					.textOverflow({ overflow: TextOverflow.Ellipsis })
-			}
-			.alignItems(HorizontalAlign.Start)
-			.layoutWeight(1)
-
-			Text(this.workbenchValue())
-				.fontSize(this.fs(12.5))
-				.fontColor(this.localIsRunning()
-					? '#10B981'
-					: (this.wide && this.page === target ? this.accentColor() : this.textSecondary()))
-				.maxLines(1)
-				.margin({ right: this.wide ? 0 : 8 })
-			if (!this.wide) {
-				SymbolGlyph($r('sys.symbol.chevron_right'))
-					.fontSize(this.fs(16))
-					.fontColor([this.textSecondary()])
-			}
-		}
-		.width('100%')
-		.height(this.wide ? 62 : 70)
-		.padding({ left: 14, right: 14 })
-		.borderRadius(this.wide ? 14 : 0)
-		.alignItems(VerticalAlign.Center)
-		.backgroundColor(this.wide
-			? (this.page === target ? this.tint(this.themeDark ? 0.20 : 0.14) : Color.Transparent)
-			: this.cardBg())
-		.hoverEffect(HoverEffect.Highlight)
-		.accessibilityDescription(this.wide && this.page === target ? this.selectedLabel : '')
-		.onClick(() => this.goTo(target))
-	}
-
-	/**
-	 * The material row, with its value resolved INSIDE the builder so changes
-	 * to `@Local material` immediately re-render the summary label.
-	 */
+	/** Reactive Interface Material nav row so live tier label updates inline. */
 	@Builder
 	materialNavRow(target: string) {
-		HdsListItem({
-			customItemBuilder: () => {
-				this.materialRowContent(target)
-			},
-		})
+		this.navRow(
+			$r('app.string.settings_material'),
+			$r('app.string.settings_material_sub'),
+			target,
+		)
 	}
 
-	@Builder
-	materialRowContent(target: string) {
-		Row() {
-			Row() {
-				SymbolGlyph(this.tileSymbol('material'))
-					.fontSize(this.fs(18))
-					.fontColor([Color.White])
-			}
-			.width(36)
-			.height(36)
-			.borderRadius(10)
-			.backgroundColor(this.tileColor('material'))
-			.justifyContent(FlexAlign.Center)
-			.alignItems(VerticalAlign.Center)
-			.margin({ right: 12 })
-
-			Column({ space: 2 }) {
-				Text($r('app.string.settings_material'))
-					.fontSize(this.fs(16))
-					.fontWeight(this.wide && this.page === target ? FontWeight.Bold : FontWeight.Medium)
-					.fontColor(this.wide && this.page === target ? this.accentColor() : this.textPrimary())
-					.maxLines(1)
-				Text($r('app.string.settings_material_sub'))
-					.fontSize(this.fs(12))
-					.fontColor(this.textSecondary())
-					.maxLines(1)
-					.textOverflow({ overflow: TextOverflow.Ellipsis })
-			}
-			.alignItems(HorizontalAlign.Start)
-			.layoutWeight(1)
-
-			Text(this.materialLabel())
-				.fontSize(this.fs(13))
-				.fontColor(this.wide && this.page === target ? this.accentColor() : this.textSecondary())
-				.maxLines(1)
-				.margin({ right: this.wide ? 0 : 8 })
-			if (!this.wide) {
-				SymbolGlyph($r('sys.symbol.chevron_right'))
-					.fontSize(this.fs(16))
-					.fontColor([this.textSecondary()])
-			}
-		}
-		.width('100%')
-		.height(this.wide ? 62 : 70)
-		.padding({ left: 14, right: 14 })
-		.borderRadius(this.wide ? 14 : 0)
-		.alignItems(VerticalAlign.Center)
-		.backgroundColor(this.wide
-			? (this.page === target ? this.tint(this.themeDark ? 0.20 : 0.14) : Color.Transparent)
-			: this.cardBg())
-		.hoverEffect(HoverEffect.Highlight)
-		.accessibilityDescription(this.wide && this.page === target ? this.selectedLabel : '')
-		.onClick(() => this.goTo(target))
-	}
-
-	/**
-	 * The material name for a stored index, read at call time.
-	 *
-	 * Same ladder as `materialValue()`: the stored value IS the shell's
-	 * `ImmersiveStyle` index (0 精美, 1 均衡, 2 轻柔, 3 极薄).
-	 */
 	private materialLabel(): ResourceStr {
 		if (this.material === '0') {
 			return $r('app.string.material_regular');
@@ -1352,60 +1366,19 @@ export struct MuseSettings {
 		return $r('app.string.material_balanced');
 	}
 
-	/**
-	 * A row that only reports a value (version, system).
-	 *
-	 * The system's own list card, as everywhere else in settings: it brings the
-	 * press/hover/focus states, the theme surface and the row geometry, none of
-	 * which a hand-built Column can reproduce in any state but the resting one.
-	 * `last` is gone — HdsListItemCard draws its own separators between cards,
-	 * and a caller-supplied hairline would double them.
-	 */
-	@Builder
-	infoRow(label: ResourceStr, value: string) {
-		HdsListItemCard({
-			cardId: `info-${label}-${value}`,
-			textItem: {
-				primaryText: { text: label },
-			},
-			suffixItem: new SuffixText({ text: value }),
-		})
+	private materialDescription(): Resource {
+		if (this.material === '0') {
+			return $r('app.string.material_regular_desc');
+		}
+		if (this.material === '2') {
+			return $r('app.string.material_thin_desc');
+		}
+		if (this.material === '3') {
+			return $r('app.string.material_ultra_desc');
+		}
+		return $r('app.string.material_balanced_desc');
 	}
 
-
-	/**
-	 * A row that destroys something.
-	 *
-	 * Same official card as every other row, with the label in the danger ink.
-	 */
-	@Builder
-	dangerRow(label: Resource, hint: ResourceStr) {
-		HdsListItemCard({
-			cardId: 'storage-clear',
-			textItem: {
-				primaryText: { text: label },
-				secondaryText: { text: hint },
-			},
-			suffixItem: new SuffixArrow(),
-			onClick: (): void => this.confirmClear(),
-		})
-	}
-
-
-	/**
-	 * One capsule control wired to a preference.
-	 *
-	 * `values` is the persisted spelling of each stop and `labels` is what the
-	 * stop shows; `current` is the stored value, so a value that is not in the
-	 * list selects nothing instead of silently picking stop 0.
-	 */
-	/**
-	 * The stored value behind a preference key, read at BUILD time.
-	 *
-	 * This is not `PrefsStore.get`: that is a plain read and would not be
-	 * tracked. It reads the component's own `@Local`s, which are the reactive
-	 * copy the page keeps, so a change re-renders whoever reads it.
-	 */
 	private prefValue(key: string): string {
 		if (key === 'theme') {
 			return this.theme;
@@ -1422,6 +1395,9 @@ export struct MuseSettings {
 		if (key === 'voiceLocale') {
 			return this.voiceLocale;
 		}
+		if (key === 'material') {
+			return this.material;
+		}
 		if (key === 'localDistro') {
 			return this.localDistro;
 		}
@@ -1430,15 +1406,6 @@ export struct MuseSettings {
 
 	@Builder
 	stops(key: string, values: string[], labels: Resource[], apply: (next: string) => void) {
-		// The selected stop is read from `this.prefValue(key)` INSIDE this body,
-		// never passed in as an argument.
-		//
-		// A `@Builder` that receives a state value by argument is not re-executed
-		// when that value changes — the argument is captured once. The theme did
-		// flip (the page repaints from the preference broadcast), but the
-		// highlight stayed on the old stop, so the control looked dead and the
-		// next tap target was wrong. Reading the `@Local` in the builder body is
-		// what puts the read inside the tracked render scope.
 		CapsuleSegmentButtonV2({
 			items: capsuleItems(labels),
 			selectedIndex: values.indexOf(this.prefValue(key)),
@@ -1447,7 +1414,7 @@ export struct MuseSettings {
 				if (next === undefined || next === this.prefValue(key)) {
 					return;
 				}
-				this.pick(key, next, () => {
+				this.pick(key === 'material' ? 'tabBarMaterial' : key, next, () => {
 					apply(next);
 				});
 			},
@@ -1464,15 +1431,12 @@ export struct MuseSettings {
 			.width('100%')
 	}
 
-	/** Card title (+ optional hint) above a control. The control is built at the
-	 *  call site: a `@Builder` cannot take a component lambda, so the shared
-	 *  part is the surface and the type, not the body. */
 	@Builder
 	cardHead(title: ResourceStr, hint: ResourceStr, showTitle: boolean) {
 		Column({ space: 4 }) {
 			if (showTitle) {
 				Text(title)
-					.fontSize(this.fs(16))
+					.fontSize(this.fs(15.5))
 					.fontWeight(FontWeight.Medium)
 					.fontColor(this.textPrimary())
 					.width('100%')
@@ -1504,9 +1468,9 @@ export struct MuseSettings {
 							.fontColor([this.inkOn(item.hex)])
 					}
 				}
-				.width(44)
-				.height(44)
-				.borderRadius(22)
+				.width(42)
+				.height(42)
+				.borderRadius(21)
 				.hoverEffect(HoverEffect.Scale)
 				.accessibilityText(item.label)
 				.accessibilityDescription(this.accent === item.id ? this.selectedLabel : '')
@@ -1521,12 +1485,6 @@ export struct MuseSettings {
 					: { width: 2, color: Color.Transparent })
 			}, (item: AccentSwatch) => item.id)
 
-			// The custom swatch is the OFFICIAL picker, not a button of my own
-			// that opens one: `HdsColorPicker` renders as exactly this — a
-			// circular colour button that opens the system colour dialog (grid /
-			// spectrum / sliders / opacity / hex / favourites). Wrapping it in a
-			// centred 44×44 Stack keeps its 30vp circle optically aligned with
-			// the preset swatches instead of top-left aligned inside the slot.
 			Stack() {
 				HdsColorPicker({
 					initialColor: this.customAccent,
@@ -1540,16 +1498,29 @@ export struct MuseSettings {
 					},
 				})
 			}
-			.width(44)
-			.height(44)
+			.width(42)
+			.height(42)
+			.borderRadius(21)
 			.alignContent(Alignment.Center)
+			.border(this.accent === 'custom'
+				? { width: 2, color: this.textPrimary() }
+				: { width: 2, color: Color.Transparent })
+
+			Blank()
+
+			Text(this.accentColor().toUpperCase())
+				.fontSize(this.fs(11.5))
+				.fontFamily('monospace')
+				.fontWeight(FontWeight.Medium)
+				.fontColor(this.accentColor())
+				.padding({ left: 8, right: 8, top: 4, bottom: 4 })
+				.borderRadius(999)
+				.backgroundColor(this.tint(this.themeDark ? 0.20 : 0.14))
 		}
 		.width('100%')
 		.alignItems(VerticalAlign.Center)
 	}
 
-	/** Stored favourites, parsed defensively: a corrupt record must not keep
-	 *  the picker from opening. */
 	private favorites(): string[] {
 		const raw = PrefsStore.get('accentFavorites', '');
 		if (raw === '') {
@@ -1563,22 +1534,7 @@ export struct MuseSettings {
 		}
 	}
 
-	/**
-	 * Commit a custom accent.
-	 *
-	 * Two records, because the page needs both: `accent = custom` says which
-	 * axis is active, `accentCustom` is the colour that axis renders. The page
-	 * is handed the hex and derives the family itself (OKLCH, one colour →
-	 * `--accent`, `--accent-hover`, `--accent-fg`…), so the shell never guesses
-	 * a contrast it cannot compute.
-	 */
 	private applyCustomAccent(hex: string): void {
-		// The system dialog reports ArkUI's `#AARRGGBB`, not `#RRGGBB` — the
-		// opacity slider is part of the same value. Reading the FIRST six digits
-		// took the alpha and red channels and turned every pick into a shade of
-		// the alpha byte: picking red `#FFFA5053` applied `#FFFF50`, a yellow.
-		// The colour is the last six digits, and the accent family is derived at
-		// full opacity (the page has no translucent-accent token to apply it to).
 		const match = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.exec(hex);
 		if (!match) {
 			return;
@@ -1591,104 +1547,137 @@ export struct MuseSettings {
 		});
 		PrefsStore.set('accent', 'custom');
 		PrefsStore.set('accentCustom', normalized);
-		// One call, not two: the page's `applyCustomAccent` records the colour
-		// AND moves the accent axis to `custom` in one veiled swap, so pushing
-		// `accent` separately would run the transition twice and briefly show
-		// the new colour on the old preset.
 		this.onCustomAccent(normalized);
 	}
 
-	/**
-	 * A live preview of the current theme / accent / text size.
-	 *
-	 * The three controls below only mean something in combination, and a chip
-	 * preview shows the result directly instead of asking the reader to imagine
-	 * "follow system + medium + 15". Every colour comes from the same helpers
-	 * the rest of the page uses, so the preview cannot drift from the real
-	 * surface.
-	 *
-	 * The text scales with the chosen step: that is the one setting a still
-	 * preview would otherwise hide.
-	 */
-	@Builder
-	appearancePreview() {
-		Column({ space: 10 }) {
-			Row({ space: 8 }) {
-				Row() {
-					Text('M')
-						.fontSize(this.previewFontSize() - 2)
-						.fontWeight(FontWeight.Bold)
-						.fontColor(Color.White)
-				}
-				.width(28)
-				.height(28)
-				.borderRadius(14)
-				.backgroundColor(this.accentColor())
-				.justifyContent(FlexAlign.Center)
-
-				Text($r('app.string.appearance_preview_message'))
-					.fontSize(this.previewFontSize())
-					.fontColor(this.textPrimary())
-					.maxLines(2)
-					.textOverflow({ overflow: TextOverflow.Ellipsis })
-					.layoutWeight(1)
-			}
-			.width('100%')
-			.alignItems(VerticalAlign.Center)
-
-			Row() {
-				Text($r('app.string.appearance_preview_reply'))
-					.fontSize(this.previewFontSize())
-					.fontColor(Color.White)
-					.maxLines(2)
-					.textOverflow({ overflow: TextOverflow.Ellipsis })
-					.padding({ left: 10, right: 10, top: 6, bottom: 6 })
-					.borderRadius(12)
-					.backgroundColor(this.accentColor())
-			}
-			.width('100%')
-			.justifyContent(FlexAlign.End)
-		}
-		.width('100%')
-		.padding(14)
-		.borderRadius(22)
-		.clip(true)
-		.backgroundColor(this.cardBg())
-		.systemMaterial(this.surfaceMaterial())
-	}
-
-	/** The preview's type size for the chosen step. The page's own stops are
-	 *  13 / 15 / 17, so the preview mirrors them rather than inventing a scale. */
 	private previewFontSize(): number {
 		const step = Number(this.fontScale);
 		return step > 0 ? step : 15;
 	}
 
+	private fontScaleSliderIndex(): number {
+		const idx = FONT_SCALE_STOPS.indexOf(this.fontScale);
+		return idx >= 0 ? idx : 1;
+	}
+
+	private fontScaleLabel(): Resource {
+		if (this.fontScale === '13') {
+			return $r('app.string.font_small');
+		}
+		if (this.fontScale === '17') {
+			return $r('app.string.font_large');
+		}
+		return $r('app.string.font_default');
+	}
+
+	/* ---- 1. Appearance subpage ------------------------------------------ */
+
 	@Builder
 	appearancePage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				// Preview first: the three controls below only mean something in
-				// combination, and a chip preview beats reading "medium / 15 /
-				// follow system" and imagining the result.
-				this.appearancePreview()
-				Column({ space: 12 }) {
-					this.cardHead($r('app.string.theme_title'), '', true)
-					this.stops('theme', ['system', 'light', 'dark'],
-						[$r('app.string.theme_system'), $r('app.string.theme_light'), $r('app.string.theme_dark')],
-						(next: string) => {
-							this.theme = next;
-						})
+				// Hero Card + live chat theme/accent/font preview.
+				Column({ space: 14 }) {
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph(this.tileSymbol('appearance'))
+								.fontSize(this.fs(22))
+								.fontColor([Color.White])
+						}
+						.width(44)
+						.height(44)
+						.borderRadius(12)
+						.backgroundColor(this.tileColor('appearance'))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 3 }) {
+							Text($r('app.string.settings_appearance'))
+								.fontSize(this.fs(17))
+								.fontWeight(FontWeight.Bold)
+								.fontColor(this.textPrimary())
+							Text($r('app.string.settings_appearance_sub'))
+								.fontSize(this.fs(12.5))
+								.fontColor(this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						Text(this.themeValue())
+							.fontSize(this.fs(12))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.accentColor())
+							.padding({ left: 10, right: 10, top: 4, bottom: 4 })
+							.borderRadius(999)
+							.backgroundColor(this.tint(this.themeDark ? 0.22 : 0.14))
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					// Embedded live theme & font preview stage.
+					Column({ space: 10 }) {
+						Row({ space: 8 }) {
+							Row() {
+								Text('M')
+									.fontSize(this.fs(12))
+									.fontWeight(FontWeight.Bold)
+									.fontColor(this.inkOn(this.accentColor()))
+							}
+							.width(28)
+							.height(28)
+							.borderRadius(14)
+							.backgroundColor(this.accentColor())
+							.justifyContent(FlexAlign.Center)
+							.alignItems(VerticalAlign.Center)
+
+							Text($r('app.string.appearance_preview_message'))
+								.fontSize(this.previewFontSize())
+								.fontColor(this.textPrimary())
+								.maxLines(2)
+								.textOverflow({ overflow: TextOverflow.Ellipsis })
+								.layoutWeight(1)
+						}
+						.width('100%')
+						.alignItems(VerticalAlign.Center)
+
+						Row() {
+							Text($r('app.string.appearance_preview_reply'))
+								.fontSize(this.previewFontSize())
+								.fontColor(this.inkOn(this.accentColor()))
+								.maxLines(2)
+								.textOverflow({ overflow: TextOverflow.Ellipsis })
+								.padding({ left: 12, right: 12, top: 6, bottom: 6 })
+								.borderRadius(14)
+								.backgroundColor(this.accentColor())
+						}
+						.width('100%')
+						.justifyContent(FlexAlign.End)
+					}
+					.width('100%')
+					.padding(14)
+					.borderRadius(16)
+					.backgroundColor(this.subtlePanelBg())
+					.border({ width: 0.5, color: this.hairline() })
 				}
 				.width('100%')
 				.padding(16)
 				.borderRadius(22)
 				.clip(true)
 				.backgroundColor(this.cardBg())
-
+				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 
-				Column({ space: 12 }) {
+				// Grouped Theme + Accent Card.
+				Column({ space: 14 }) {
+					this.cardHead($r('app.string.theme_title'), '', true)
+					this.stops('theme', ['system', 'light', 'dark'],
+						[$r('app.string.theme_system'), $r('app.string.theme_light'), $r('app.string.theme_dark')],
+						(next: string) => {
+							this.theme = next;
+						})
+
+					Divider().color(this.hairline())
+
 					this.cardHead($r('app.string.accent_title'), '', true)
 					this.swatchRow()
 				}
@@ -1697,15 +1686,239 @@ export struct MuseSettings {
 				.borderRadius(22)
 				.clip(true)
 				.backgroundColor(this.cardBg())
-
+				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 
+				// Font Scale Slider + Live Sample Preview Card.
 				Column({ space: 12 }) {
-					this.cardHead($r('app.string.font_scale_title'), '', true)
-					this.stops('fontScale', ['13', '15', '17'],
+					Row() {
+						Text($r('app.string.font_scale_title'))
+							.fontSize(this.fs(15.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.textPrimary())
+							.layoutWeight(1)
+						Text(this.fontScaleLabel())
+							.fontSize(this.fs(12))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.accentColor())
+							.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+							.borderRadius(999)
+							.backgroundColor(this.tint(this.themeDark ? 0.20 : 0.14))
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					Row({ space: 10 }) {
+						Text('A')
+							.fontSize(this.fs(12))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.textSecondary())
+						Slider({
+							value: this.fontScaleSliderIndex(),
+							min: 0,
+							max: 2,
+							step: 1,
+							style: SliderStyle.OutSet,
+						})
+							.layoutWeight(1)
+							.selectedColor(this.accentColor())
+							.blockColor(this.accentColor())
+							.trackColor(this.themeDark ? '#33FFFFFF' : '#1F000000')
+							.showSteps(true)
+							.onChange((val: number, mode: SliderChangeMode) => {
+								if (mode !== SliderChangeMode.End && mode !== SliderChangeMode.Click) {
+									return;
+								}
+								const stop = FONT_SCALE_STOPS[Math.round(val)];
+								if (stop === undefined || stop === this.fontScale) {
+									return;
+								}
+								this.pick('fontScale', stop, () => {
+									this.fontScale = stop;
+								});
+							})
+						Text('A')
+							.fontSize(this.fs(18))
+							.fontWeight(FontWeight.Bold)
+							.fontColor(this.textPrimary())
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					this.stops('fontScale', FONT_SCALE_STOPS,
 						[$r('app.string.font_small'), $r('app.string.font_default'), $r('app.string.font_large')],
 						(next: string) => {
 							this.fontScale = next;
+						})
+
+					Text($r('app.string.font_scale_sample'))
+						.fontSize(this.previewFontSize())
+						.lineHeight(Math.round(this.previewFontSize() * 1.45))
+						.fontColor(this.textSecondary())
+						.width('100%')
+						.padding({ left: 12, right: 12, top: 10, bottom: 10 })
+						.borderRadius(12)
+						.backgroundColor(this.subtlePanelBg())
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+			}
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
+		}
+		.height('100%')
+		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.align(Alignment.TopStart)
+		.transition(TransitionEffect.OPACITY
+			.combine(TransitionEffect.translate({ x: 28 }))
+			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
+	}
+
+	/* ---- 2. Language subpage -------------------------------------------- */
+
+	@Builder
+	languagePage() {
+		Scroll() {
+			Column({ space: 16 }) {
+				this.subpageHero(
+					'language',
+					$r('app.string.settings_language'),
+					this.localeValue(),
+					this.tileColor('language'),
+					$r('app.string.settings_language_sub'),
+				)
+
+				Column({ space: 0 }) {
+					ForEach(LANGUAGE_OPTIONS, (opt: LanguageOptionItem, idx: number) => {
+						Column({ space: 0 }) {
+							if (idx > 0) {
+								Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+							}
+							Row({ space: 12 }) {
+								Column({ space: 2 }) {
+									Text(opt.nativeLabel)
+										.fontSize(this.fs(15.5))
+										.fontWeight(this.isLocaleActive(opt.code) ? FontWeight.Bold : FontWeight.Medium)
+										.fontColor(this.isLocaleActive(opt.code) ? this.accentColor() : this.textPrimary())
+									Text(opt.subLabel)
+										.fontSize(this.fs(12))
+										.fontColor(this.textSecondary())
+								}
+								.alignItems(HorizontalAlign.Start)
+								.layoutWeight(1)
+
+								if (this.isLocaleActive(opt.code)) {
+									SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
+										.fontSize(this.fs(20))
+										.fontColor([this.accentColor()])
+								}
+							}
+							.width('100%')
+							.constraintSize({ minHeight: 62 })
+							.padding({ left: 16, right: 16, top: 10, bottom: 10 })
+							.alignItems(VerticalAlign.Center)
+							.backgroundColor(this.isLocaleActive(opt.code)
+								? this.tint(this.themeDark ? 0.14 : 0.09)
+								: Color.Transparent)
+							.hoverEffect(HoverEffect.Highlight)
+							.accessibilityDescription(this.isLocaleActive(opt.code) ? this.selectedLabel : '')
+							.onClick(() => {
+								if (!this.isLocaleActive(opt.code)) {
+									this.pick('locale', opt.code, () => {
+										this.locale = opt.code;
+									});
+								}
+							})
+						}
+						.width('100%')
+					}, (opt: LanguageOptionItem) => opt.code)
+				}
+				.width('100%')
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+			}
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
+		}
+		.height('100%')
+		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.align(Alignment.TopStart)
+		.transition(TransitionEffect.OPACITY
+			.combine(TransitionEffect.translate({ x: 28 }))
+			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
+	}
+
+	private isLocaleActive(code: string): boolean {
+		return code.startsWith('zh') ? this.locale.startsWith('zh') : !this.locale.startsWith('zh');
+	}
+
+	/* ---- 3. Interface Material subpage ---------------------------------- */
+
+	@Builder
+	tabBarPage() {
+		Scroll() {
+			Column({ space: 16 }) {
+				this.subpageHero(
+					'tabbar',
+					$r('app.string.settings_material'),
+					this.materialLabel(),
+					this.tileColor('tabbar'),
+					$r('app.string.tabbar_hint'),
+				)
+
+				// Live immersive light-sense comparison preview + capsule switcher.
+				Column({ space: 14 }) {
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph($r('sys.symbol.sun_max_fill'))
+								.fontSize(this.fs(18))
+								.fontColor([this.accentColor()])
+						}
+						.width(38)
+						.height(38)
+						.borderRadius(11)
+						.backgroundColor(this.tint(this.themeDark ? 0.22 : 0.14))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 2 }) {
+							Text($r('app.string.material_preview_title'))
+								.fontSize(this.fs(15))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+							Text(this.materialDescription())
+								.fontSize(this.fs(12))
+								.fontColor(this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					this.stops('material', ['0', '1', '2', '3'],
+						[
+							$r('app.string.material_regular'),
+							$r('app.string.material_balanced'),
+							$r('app.string.material_thin'),
+							$r('app.string.material_ultra'),
+						],
+						(next: string) => {
+							this.material = next;
 						})
 				}
 				.width('100%')
@@ -1713,158 +1926,73 @@ export struct MuseSettings {
 				.borderRadius(22)
 				.clip(true)
 				.backgroundColor(this.cardBg())
-
+				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
-			}
-			.width('100%')
-			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
-			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
-		}
-		.height('100%')
-		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.TopStart)
-		.transition(TransitionEffect.OPACITY
-			.combine(TransitionEffect.translate({ x: 28 }))
-			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
-	}
 
-	/** The level-one list's current width, clamped to the content column. */
-	private listW(): number {
-		const fallback = 320;
-		const w = this.paneW > 0 ? this.paneW : fallback;
-		return Math.round(Math.min(Math.max(w, 220), 400));
-	}
+				// Selectable visual comparison rows for every light-sense tier.
+				Column({ space: 10 }) {
+					ForEach(MATERIAL_OPTIONS, (opt: MaterialOptionItem) => {
+						Row({ space: 12 }) {
+							Row({ space: 3 }) {
+								ForEach([1, 2, 3, 4], (step: number) => {
+									Row()
+										.width(4)
+										.height(6 + step * 3)
+										.borderRadius(2)
+										.backgroundColor(step <= opt.bars
+											? (this.material === opt.id ? this.accentColor() : this.tileColor('tabbar'))
+											: this.hairline())
+								}, (step: number) => `${opt.id}-bar-${step}`)
+							}
+							.width(36)
+							.height(36)
+							.borderRadius(10)
+							.backgroundColor(this.material === opt.id
+								? this.tint(this.themeDark ? 0.22 : 0.14)
+								: this.chipBg())
+							.justifyContent(FlexAlign.Center)
+							.alignItems(VerticalAlign.Bottom)
+							.padding({ bottom: 8 })
 
-	/**
-	 * Bottom padding for a scrolling page's own content.
-	 *
-	 * The root applies `bottomReserve` as container padding, but a `Scroll` child
-	 * still scrolls its content to the padded edge — so the last row slid under
-	 * the floating pill while every other surface in the app cleared it. The
-	 * reserve therefore has to be INSIDE the scroll content, added to the page's
-	 * own breathing room.
-	 *
-	 * `base` is the page's own bottom spacing; the result is that plus whatever
-	 * the shell says the pill occupies.
-	 */
-	private scrollBottom(base: number): number {
-		return base + Math.max(this.bottomReserve, 0);
-	}
+							Column({ space: 2 }) {
+								Text(opt.label)
+									.fontSize(this.fs(15))
+									.fontWeight(this.material === opt.id ? FontWeight.Bold : FontWeight.Medium)
+									.fontColor(this.material === opt.id ? this.accentColor() : this.textPrimary())
+								Text(opt.desc)
+									.fontSize(this.fs(12))
+									.fontColor(this.textSecondary())
+									.maxLines(1)
+									.textOverflow({ overflow: TextOverflow.Ellipsis })
+							}
+							.alignItems(HorizontalAlign.Start)
+							.layoutWeight(1)
 
-	/**
-	 * Top padding for a scrolling page.
-	 *
-	 * The FREE navigation title is an overlay: without this the first row rides
-	 * up under it. In a wide window the bar is MINI and the list column has its
-	 * own static header, so the extra space is not needed there.
-	 */
-	private contentTop(): number {
-		const base = 8;
-		if (this.wide) {
-			return base;
-		}
-		return base + TITLE_BAR_SPACE;
-	}
-
-	/**
-	 * Bottom padding for a scrolling page.
-	 *
-	 * The floating pill hovers over the page, so the last row must be able to
-	 * scroll clear of it. `bottomReserve` is the pill block the shell reports;
-	 * the base keeps a little breathing room under the final card.
-	 */
-	private contentBottom(): number {
-		return 24 + Math.max(this.bottomReserve, 0);
-	}
-
-	/** Drag the list/detail boundary; committed once on release. */
-	private onPaneDrag(offsetX: number): void {
-		const next = Math.round(Math.min(Math.max(this.paneDragFrom + offsetX, 220), 400));
-		if (next !== this.paneW) {
-			this.paneW = next;
-		}
-	}
-
-	private commitPaneW(): void {
-		PrefsStore.set('settingsPaneWidth', `${this.paneW}`);
-	}
-
-	/** Wide-mode level-one list: every section as a flat row, the chosen one
-	 *  tinted. This is the "一级 tab" the platform settings language expects —
-	 *  the grouped hub is only for the phone drill-in. */
-	@Builder
-	sectionList() {
-		Scroll() {
-			Column({ space: 4 }) {
-				this.navRow('外', $r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'),
-					this.themeValue(), 'appearance')
-				this.navRow('语', $r('app.string.settings_language'), $r('app.string.settings_language_sub'),
-					this.localeValue(), 'language')
-				this.materialNavRow('tabbar')
-				this.navRow('通', $r('app.string.settings_notifications'), $r('app.string.settings_notifications_sub'),
-					this.notificationsValue(), 'notifications')
-				this.navRow('声', $r('app.string.settings_voice'), $r('app.string.settings_voice_sub'),
-					this.voiceValue(), 'voice')
-				this.workbenchNavRow('workbench')
-				this.navRow('电', $r('app.string.settings_computers'), $r('app.string.settings_computers_sub'),
-					this.sessionsValue(), 'computers')
-				this.navRow('帮', $r('app.string.settings_diagnostics'), $r('app.string.settings_copy_diagnostics'),
-					'', 'diagnostics')
-				this.navRow('关', $r('app.string.settings_about'), $r('app.string.settings_version'),
-					this.version === '' ? '—' : `v${this.version}`, 'about')
-				this.navRow('存', $r('app.string.settings_storage'), $r('app.string.settings_storage_sub'),
-					this.formatBytes(this.cacheBytes), 'storage')
-			}
-			.width('100%')
-			.padding({ left: 10, right: 10, top: this.contentTop(), bottom: this.contentBottom() })
-		}
-		.height('100%')
-		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.Top)
-	}
-
-	@Builder
-	diagnosticsPage() {
-		Scroll() {
-			Column({ space: 16 }) {
-				HdsListItemCard({
-					cardId: 'diagnostics-copy',
-					textItem: { primaryText: { text: $r('app.string.settings_copy_diagnostics') } },
-					suffixItem: new SuffixArrow(),
-					onClick: (): void => this.copyDiagnostics(),
-				})
-			}
-			.width('100%')
-			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
-			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
-		}
-		.height('100%')
-		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.TopStart)
-		.transition(TransitionEffect.OPACITY
-			.combine(TransitionEffect.translate({ x: 28 }))
-			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
-	}
-
-	@Builder
-	aboutPage() {
-		Scroll() {
-			Column() {
-				Column() {
-					this.infoRow($r('app.string.settings_version'), this.version === '' ? '—' : `v${this.version}`)
-					this.infoRow($r('app.string.settings_system_version'), `API ${deviceInfo.sdkApiVersion}`)
+							if (this.material === opt.id) {
+								SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
+									.fontSize(this.fs(20))
+									.fontColor([this.accentColor()])
+							}
+						}
+						.width('100%')
+						.padding(14)
+						.borderRadius(18)
+						.backgroundColor(this.cardBg())
+						.border(this.material === opt.id
+							? { width: 1.5, color: this.accentColor() }
+							: { width: 0.5, color: this.hairline() })
+						.systemMaterial(this.surfaceMaterial())
+						.hoverEffect(HoverEffect.Highlight)
+						.accessibilityDescription(this.material === opt.id ? this.selectedLabel : '')
+						.onClick(() => {
+							if (this.material !== opt.id) {
+								this.material = opt.id;
+								this.commit('tabBarMaterial', opt.id);
+							}
+						})
+					}, (opt: MaterialOptionItem) => opt.id)
 				}
 				.width('100%')
-				.borderRadius(22)
-				.clip(true)
-				.backgroundColor(this.cardBg())
-				.systemMaterial(this.surfaceMaterial())
 			}
 			.width('100%')
 			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
@@ -1880,22 +2008,312 @@ export struct MuseSettings {
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
 	}
 
+	/* ---- 4. Notifications subpage --------------------------------------- */
+
 	@Builder
-	workbenchPage() {
+	notificationsPage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				// Hero card: emerald terminal/PC badge + live loopback status & latency + re-probe action.
+				// Hero status card with live OS grant badge & quick open system settings.
 				Column({ space: 12 }) {
 					Row({ space: 12 }) {
 						Row() {
-							SymbolGlyph($r('sys.symbol.pc'))
+							SymbolGlyph(this.notificationsOn ? $r('sys.symbol.bell_fill') : $r('sys.symbol.bell_slash_fill'))
 								.fontSize(this.fs(22))
 								.fontColor([Color.White])
 						}
 						.width(44)
 						.height(44)
 						.borderRadius(12)
-						.backgroundColor('#16A34A')
+						.backgroundColor(this.tileColor('notifications'))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 4 }) {
+							Text($r('app.string.settings_notifications'))
+								.fontSize(this.fs(17))
+								.fontWeight(FontWeight.Bold)
+								.fontColor(this.textPrimary())
+							Row({ space: 6 }) {
+								Row()
+									.width(7)
+									.height(7)
+									.borderRadius(4)
+									.backgroundColor(this.notificationsOn ? '#10B981' : this.textSecondary())
+								Text(this.notificationsValue())
+									.fontSize(this.fs(12.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.notificationsOn ? '#10B981' : this.textSecondary())
+							}
+							.alignItems(VerticalAlign.Center)
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						Button({ type: ButtonType.Normal }) {
+							Text($r('app.string.notify_open_system'))
+								.fontSize(this.fs(12.5))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+						}
+						.height(34)
+						.padding({ left: 12, right: 12 })
+						.borderRadius(17)
+						.backgroundColor(this.chipBg())
+						.hoverEffect(HoverEffect.Highlight)
+						.onClick(() => {
+							const ctx = this.abilityContext();
+							if (ctx !== null) {
+								this.openNotificationSettings(ctx);
+							}
+						})
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					Text($r('app.string.notify_hero_desc'))
+						.fontSize(this.fs(13))
+						.lineHeight(20)
+						.fontColor(this.textSecondary())
+						.width('100%')
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.notificationsOn ? '#6610B981' : this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+
+				// Grouped native Toggle card.
+				Column({ space: 0 }) {
+					Row({ space: 12 }) {
+						Column({ space: 2 }) {
+							Text($r('app.string.notify_allow'))
+								.fontSize(this.fs(15))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+							Text($r('app.string.notify_allow_sub'))
+								.fontSize(this.fs(12))
+								.fontColor(this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+						Toggle({ type: ToggleType.Switch, isOn: this.notificationsOn })
+							.selectedColor(this.accentColor())
+							.onChange((isOn: boolean) => {
+								if (isOn !== this.notificationsOn) {
+									this.setNotificationsOn(isOn);
+								}
+							})
+					}
+					.width('100%')
+					.padding(16)
+					.alignItems(VerticalAlign.Center)
+
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+
+					Row({ space: 12 }) {
+						Column({ space: 2 }) {
+							Text($r('app.string.notify_turn_done'))
+								.fontSize(this.fs(15))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+							Text($r('app.string.notify_turn_done_sub'))
+								.fontSize(this.fs(12))
+								.fontColor(this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+						Toggle({ type: ToggleType.Switch, isOn: this.notifyOnFinish })
+							.selectedColor(this.accentColor())
+							.onChange((isOn: boolean) => {
+								if (isOn !== this.notifyOnFinish) {
+									this.setTurnDone(isOn);
+								}
+							})
+					}
+					.width('100%')
+					.padding(16)
+					.alignItems(VerticalAlign.Center)
+
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+
+					Row({ space: 12 }) {
+						Column({ space: 2 }) {
+							Text($r('app.string.notify_dnd'))
+								.fontSize(this.fs(15))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+							Text($r('app.string.notify_dnd_sub'))
+								.fontSize(this.fs(12))
+								.fontColor(this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+						Toggle({ type: ToggleType.Switch, isOn: this.notifyDnd })
+							.selectedColor(this.accentColor())
+							.onChange((isOn: boolean) => {
+								if (isOn !== this.notifyDnd) {
+									this.setDnd(isOn);
+								}
+							})
+					}
+					.width('100%')
+					.padding(16)
+					.alignItems(VerticalAlign.Center)
+				}
+				.width('100%')
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+
+				// Test Notification Card.
+				Row({ space: 12 }) {
+					Column({ space: 2 }) {
+						Text($r('app.string.notify_test'))
+							.fontSize(this.fs(15))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.textPrimary())
+						Text($r('app.string.notify_test_sub'))
+							.fontSize(this.fs(12))
+							.fontColor(this.textSecondary())
+					}
+					.alignItems(HorizontalAlign.Start)
+					.layoutWeight(1)
+
+					Button({ type: ButtonType.Normal }) {
+						Row({ space: 6 }) {
+							SymbolGlyph($r('sys.symbol.bell_fill'))
+								.fontSize(this.fs(14))
+								.fontColor([this.inkOn(this.accentColor())])
+							Text($r('app.string.notify_test'))
+								.fontSize(this.fs(13))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.inkOn(this.accentColor()))
+						}
+						.alignItems(VerticalAlign.Center)
+					}
+					.height(38)
+					.padding({ left: 14, right: 14 })
+					.borderRadius(19)
+					.backgroundColor(this.accentColor())
+					.hoverEffect(HoverEffect.Highlight)
+					.onClick(() => {
+						if (!this.readNotificationsOn()) {
+							this.getUIContext().getPromptAction().showToast({
+								message: $r('app.string.notify_test_needs_allow'),
+								duration: 2000,
+							});
+							return;
+						}
+						this.onTestNotify();
+					})
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+				.alignItems(VerticalAlign.Center)
+			}
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
+		}
+		.height('100%')
+		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.align(Alignment.TopStart)
+		.transition(TransitionEffect.OPACITY
+			.combine(TransitionEffect.translate({ x: 28 }))
+			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
+	}
+
+	/* ---- 5. Voice subpage ----------------------------------------------- */
+
+	@Builder
+	voicePage() {
+		Scroll() {
+			Column({ space: 16 }) {
+				this.subpageHero(
+					'voice',
+					$r('app.string.settings_voice'),
+					this.voiceValue(),
+					this.tileColor('voice'),
+					$r('app.string.voice_hero_desc'),
+				)
+
+				Column({ space: 14 }) {
+					this.cardHead($r('app.string.voice_style_title'), '', true)
+					this.stops('voiceStyle', VOICE_STYLES,
+						[
+							$r('app.string.voice_style_default'),
+							$r('app.string.voice_style_concise'),
+							$r('app.string.voice_style_warm'),
+						],
+						(next: string) => {
+							this.voiceStyle = next;
+						})
+
+					Divider().color(this.hairline())
+
+					this.cardHead($r('app.string.voice_lang_title'), '', true)
+					this.stops('voiceLocale', VOICE_LOCALES,
+						[
+							$r('app.string.voice_lang_system'),
+							$r('app.string.language_zh'),
+							$r('app.string.language_en'),
+						],
+						(next: string) => {
+							this.voiceLocale = next;
+						})
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+			}
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
+		}
+		.height('100%')
+		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.align(Alignment.TopStart)
+		.transition(TransitionEffect.OPACITY
+			.combine(TransitionEffect.translate({ x: 28 }))
+			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
+	}
+
+	/* ---- 6. Code Workbench subpage (Loopback + Mirrors + Image Manager) - */
+
+	@Builder
+	workbenchPage() {
+		Scroll() {
+			Column({ space: 16 }) {
+				// Hero card: emerald PC badge + live 127.0.0.1 loopback status & latency + Re-probe.
+				Column({ space: 12 }) {
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph(this.tileSymbol('workbench'))
+								.fontSize(this.fs(22))
+								.fontColor([Color.White])
+						}
+						.width(44)
+						.height(44)
+						.borderRadius(12)
+						.backgroundColor(this.tileColor('workbench'))
 						.justifyContent(FlexAlign.Center)
 						.alignItems(VerticalAlign.Center)
 
@@ -1962,7 +2380,7 @@ export struct MuseSettings {
 						.height(34)
 						.padding({ left: 12, right: 12 })
 						.borderRadius(17)
-						.backgroundColor(this.themeDark ? '#24FFFFFF' : '#12000000')
+						.backgroundColor(this.chipBg())
 						.hoverEffect(HoverEffect.Highlight)
 						.enabled(!this.localProbing)
 						.onClick(() => {
@@ -1986,7 +2404,7 @@ export struct MuseSettings {
 				.border({ width: 0.5, color: this.localIsRunning() ? '#6616A34A' : this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 
-				// Direct connect + custom port card.
+				// Direct connect + custom loopback port card.
 				Column({ space: 14 }) {
 					Row({ space: 12 }) {
 						Row() {
@@ -1999,7 +2417,7 @@ export struct MuseSettings {
 						.borderRadius(11)
 						.backgroundColor(this.localIsRunning()
 							? (this.themeDark ? '#2E16A34A' : '#1E16A34A')
-							: (this.themeDark ? '#18FFFFFF' : '#0E000000'))
+							: this.chipBg())
 						.justifyContent(FlexAlign.Center)
 						.alignItems(VerticalAlign.Center)
 
@@ -2029,7 +2447,7 @@ export struct MuseSettings {
 						.borderRadius(19)
 						.backgroundColor(this.localIsRunning()
 							? '#16A34A'
-							: (this.themeDark ? '#1AFFFFFF' : '#12000000'))
+							: this.chipBg())
 						.hoverEffect(HoverEffect.Highlight)
 						.enabled(this.localIsRunning())
 						.onClick(() => {
@@ -2060,8 +2478,8 @@ export struct MuseSettings {
 								.backgroundColor(this.themeDark ? '#1FFFFFFF' : '#0D000000')
 								.borderRadius(12)
 								.padding({ left: 12, right: 12 })
-								.onChange((value: string) => {
-									this.localPortDraft = value;
+								.onChange((val: string) => {
+									this.localPortDraft = val;
 									if (this.localPortInvalid) {
 										this.localPortInvalid = false;
 									}
@@ -2092,7 +2510,7 @@ export struct MuseSettings {
 								.height(42)
 								.padding({ left: 12, right: 12 })
 								.borderRadius(12)
-								.backgroundColor(this.themeDark ? '#1AFFFFFF' : '#0E000000')
+								.backgroundColor(this.chipBg())
 								.hoverEffect(HoverEffect.Highlight)
 								.onClick(() => {
 									this.resetCustomLocalPort();
@@ -2107,6 +2525,362 @@ export struct MuseSettings {
 								.fontColor(this.dangerColor())
 								.width('100%')
 						}
+					}
+					.width('100%')
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+
+				// Smart Mirror Selector + On-Demand Sandbox Image Downloader card.
+				Column({ space: 14 }) {
+					Row({ space: 10 }) {
+						Row() {
+							SymbolGlyph($r('sys.symbol.cloud_and_arrow_down'))
+								.fontSize(this.fs(18))
+								.fontColor([Color.White])
+						}
+						.width(38)
+						.height(38)
+						.borderRadius(11)
+						.backgroundColor('#0EA5E9')
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 2 }) {
+							Text($r('app.string.local_mirror_title'))
+								.fontSize(this.fs(15.5))
+								.fontWeight(FontWeight.Bold)
+								.fontColor(this.textPrimary())
+							Text(this.activeMirrorPreset().label)
+								.fontSize(this.fs(12))
+								.fontColor(this.accentColor())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						Button({ type: ButtonType.Normal }) {
+							Row({ space: 6 }) {
+								if (this.mirrorRacing) {
+									LoadingProgress()
+										.width(13)
+										.height(13)
+										.color(this.textPrimary())
+								} else {
+									SymbolGlyph($r('sys.symbol.network_acceleration'))
+										.fontSize(this.fs(14))
+										.fontColor([this.textPrimary()])
+								}
+								Text(this.mirrorRacing
+									? $r('app.string.local_mirror_racing')
+									: $r('app.string.local_mirror_race_btn'))
+									.fontSize(this.fs(12.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.textPrimary())
+							}
+							.alignItems(VerticalAlign.Center)
+						}
+						.height(34)
+						.padding({ left: 12, right: 12 })
+						.borderRadius(17)
+						.backgroundColor(this.chipBg())
+						.hoverEffect(HoverEffect.Highlight)
+						.enabled(!this.mirrorRacing)
+						.onClick(() => {
+							void this.runMirrorRace();
+						})
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					Text($r('app.string.local_mirror_desc'))
+						.fontSize(this.fs(12.5))
+						.lineHeight(18)
+						.fontColor(this.textSecondary())
+						.width('100%')
+
+					// Auto-fastest option + built-in Global / China / Custom mirrors.
+					Column({ space: 6 }) {
+						Row({ space: 10 }) {
+							SymbolGlyph(this.mirrorSelectedId === 'auto'
+								? $r('sys.symbol.checkmark_circle_fill')
+								: $r('sys.symbol.network_acceleration'))
+								.fontSize(this.fs(16))
+								.fontColor([this.mirrorSelectedId === 'auto' ? this.accentColor() : this.textSecondary()])
+							Text($r('app.string.local_mirror_auto'))
+								.fontSize(this.fs(13.5))
+								.fontWeight(this.mirrorSelectedId === 'auto' ? FontWeight.Bold : FontWeight.Medium)
+								.fontColor(this.textPrimary())
+								.layoutWeight(1)
+							if (this.mirrorRaceResult !== null && this.mirrorRaceResult.fastestId !== null) {
+								Text(this.activeMirrorPreset().label)
+									.fontSize(this.fs(11.5))
+									.fontColor('#10B981')
+									.padding({ left: 8, right: 8, top: 2, bottom: 2 })
+									.borderRadius(999)
+									.backgroundColor(this.themeDark ? '#2610B981' : '#1A10B981')
+							}
+						}
+						.width('100%')
+						.padding({ left: 12, right: 12, top: 10, bottom: 10 })
+						.borderRadius(12)
+						.backgroundColor(this.mirrorSelectedId === 'auto'
+							? this.tint(this.themeDark ? 0.16 : 0.10)
+							: this.subtlePanelBg())
+						.border(this.mirrorSelectedId === 'auto'
+							? { width: 1, color: this.accentColor() }
+							: { width: 0.5, color: this.hairline() })
+						.hoverEffect(HoverEffect.Highlight)
+						.onClick(() => this.selectMirror('auto'))
+
+						ForEach(this.mirrorPresetsList(), (preset: LocalRuntimeMirrorPreset) => {
+							Row({ space: 8 }) {
+								SymbolGlyph(this.mirrorSelectedId === preset.id
+									? $r('sys.symbol.checkmark_circle_fill')
+									: $r('sys.symbol.cloud_and_arrow_down'))
+									.fontSize(this.fs(15))
+									.fontColor([this.mirrorSelectedId === preset.id ? this.accentColor() : this.textSecondary()])
+
+								Text(preset.label)
+									.fontSize(this.fs(13.5))
+									.fontWeight(this.mirrorSelectedId === preset.id ? FontWeight.Bold : FontWeight.Medium)
+									.fontColor(this.textPrimary())
+									.maxLines(1)
+									.layoutWeight(1)
+
+								Text(this.mirrorRegionLabel(preset.region))
+									.fontSize(this.fs(11))
+									.fontColor(this.textSecondary())
+									.padding({ left: 7, right: 7, top: 2, bottom: 2 })
+									.borderRadius(999)
+									.backgroundColor(this.chipBg())
+
+								if (this.mirrorRaceResult !== null && this.mirrorRaceResult.fastestId === preset.id) {
+									Text($r('app.string.local_mirror_fastest'))
+										.fontSize(this.fs(11))
+										.fontWeight(FontWeight.Medium)
+										.fontColor('#10B981')
+										.padding({ left: 7, right: 7, top: 2, bottom: 2 })
+										.borderRadius(999)
+										.backgroundColor(this.themeDark ? '#2610B981' : '#1A10B981')
+								}
+
+								if (this.mirrorProbeFor(preset.id) !== null) {
+									Text(this.mirrorProbeFor(preset.id)!.reachable && this.mirrorProbeFor(preset.id)!.latencyMs !== null
+										? `${this.mirrorProbeFor(preset.id)!.latencyMs}ms`
+										: $r('app.string.local_mirror_timeout'))
+										.fontSize(this.fs(11.5))
+										.fontFamily('monospace')
+										.fontColor(this.mirrorLatencyColor(this.mirrorProbeFor(preset.id)))
+								}
+							}
+							.width('100%')
+							.padding({ left: 12, right: 12, top: 9, bottom: 9 })
+							.borderRadius(12)
+							.backgroundColor(this.mirrorSelectedId === preset.id
+								? this.tint(this.themeDark ? 0.16 : 0.10)
+								: this.subtlePanelBg())
+							.border(this.mirrorSelectedId === preset.id
+								? { width: 1, color: this.accentColor() }
+								: { width: 0.5, color: this.hairline() })
+							.hoverEffect(HoverEffect.Highlight)
+							.onClick(() => this.selectMirror(preset.id))
+						}, (preset: LocalRuntimeMirrorPreset) => preset.id)
+					}
+					.width('100%')
+
+					// Persisted custom mirror URL input.
+					Row({ space: 8 }) {
+						TextInput({
+							text: this.mirrorCustomDraft,
+							placeholder: $r('app.string.local_mirror_custom_placeholder'),
+						})
+							.height(40)
+							.layoutWeight(1)
+							.fontSize(this.fs(13))
+							.fontColor(this.textPrimary())
+							.placeholderColor(this.textSecondary())
+							.backgroundColor(this.themeDark ? '#1FFFFFFF' : '#0D000000')
+							.borderRadius(12)
+							.padding({ left: 12, right: 12 })
+							.onChange((val: string) => {
+								this.mirrorCustomDraft = val;
+								if (this.mirrorCustomInvalid) {
+									this.mirrorCustomInvalid = false;
+								}
+							})
+							.onSubmit(() => this.applyCustomMirror())
+						Button({ type: ButtonType.Normal }) {
+							Text($r('app.string.local_mirror_custom_apply'))
+								.fontSize(this.fs(13))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+						}
+						.height(40)
+						.padding({ left: 14, right: 14 })
+						.borderRadius(12)
+						.backgroundColor(this.chipBg())
+						.hoverEffect(HoverEffect.Highlight)
+						.onClick(() => this.applyCustomMirror())
+					}
+					.width('100%')
+
+					if (this.mirrorCustomInvalid) {
+						Text($r('app.string.local_mirror_custom_invalid'))
+							.fontSize(this.fs(12))
+							.fontColor(this.dangerColor())
+							.width('100%')
+					}
+
+					Divider().color(this.hairline())
+
+					// Sandbox storage status + streaming on-demand downloader controls.
+					Column({ space: 10 }) {
+						Row({ space: 10 }) {
+							Column({ space: 2 }) {
+								Text($r('app.string.local_image_title'))
+									.fontSize(this.fs(14.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.textPrimary())
+								Text(this.runtimeStorage !== null && this.runtimeStorage.installed
+									? `${this.formatBytes(this.runtimeStorage.bytes)}${this.runtimeStorage.sha256 !== '' ? ` · sha256:${this.runtimeStorage.sha256.slice(0, 10)}…` : ''}`
+									: 'filesDir/linux-runtime/rootfs.ext4')
+									.fontSize(this.fs(12))
+									.fontFamily('monospace')
+									.fontColor(this.textSecondary())
+									.maxLines(1)
+									.textOverflow({ overflow: TextOverflow.Ellipsis })
+							}
+							.alignItems(HorizontalAlign.Start)
+							.layoutWeight(1)
+
+							Text(this.runtimeStorage !== null && this.runtimeStorage.installed
+								? $r('app.string.local_image_installed')
+								: $r('app.string.local_image_missing'))
+								.fontSize(this.fs(11.5))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.runtimeStorage !== null && this.runtimeStorage.installed
+									? '#10B981'
+									: this.textSecondary())
+								.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+								.borderRadius(999)
+								.backgroundColor(this.runtimeStorage !== null && this.runtimeStorage.installed
+									? (this.themeDark ? '#2610B981' : '#1A10B981')
+									: this.chipBg())
+						}
+						.width('100%')
+						.alignItems(VerticalAlign.Center)
+
+						if (this.runtimeDownloading) {
+							Column({ space: 6 }) {
+								Progress({
+									value: this.runtimeDownloadPercent,
+									total: 100,
+									type: ProgressType.Linear,
+								})
+									.width('100%')
+									.color(this.accentColor())
+									.backgroundColor(this.hairline())
+								Row() {
+									Text(this.runtimeDownloadStage === 'verifying'
+										? $r('app.string.local_image_stage_verifying')
+										: $r('app.string.local_image_stage_downloading'))
+										.fontSize(this.fs(12))
+										.fontColor(this.textSecondary())
+										.layoutWeight(1)
+									Text(this.runtimeDownloadTotal > 0
+										? `${this.formatBytes(this.runtimeDownloadReceived)} / ${this.formatBytes(this.runtimeDownloadTotal)} (${this.runtimeDownloadPercent}%)`
+										: this.formatBytes(this.runtimeDownloadReceived))
+										.fontSize(this.fs(12))
+										.fontFamily('monospace')
+										.fontColor(this.textPrimary())
+								}
+								.width('100%')
+							}
+							.width('100%')
+							.padding(10)
+							.borderRadius(12)
+							.backgroundColor(this.subtlePanelBg())
+						}
+
+						if (this.runtimeDownloadError !== '') {
+							Text(this.runtimeDownloadError)
+								.fontSize(this.fs(12))
+								.fontColor(this.dangerColor())
+								.width('100%')
+						}
+
+						Row({ space: 10 }) {
+							if (this.runtimeDownloading) {
+								Button({ type: ButtonType.Normal }) {
+									Row({ space: 6 }) {
+										SymbolGlyph($r('sys.symbol.xmark'))
+											.fontSize(this.fs(14))
+											.fontColor([this.dangerColor()])
+										Text($r('app.string.local_image_cancel'))
+											.fontSize(this.fs(13.5))
+											.fontWeight(FontWeight.Medium)
+											.fontColor(this.dangerColor())
+									}
+									.alignItems(VerticalAlign.Center)
+								}
+								.height(38)
+								.padding({ left: 14, right: 14 })
+								.borderRadius(19)
+								.backgroundColor(this.chipBg())
+								.hoverEffect(HoverEffect.Highlight)
+								.onClick(() => this.cancelRuntimeImageDownload())
+							} else {
+								Button({ type: ButtonType.Normal }) {
+									Row({ space: 6 }) {
+										SymbolGlyph($r('sys.symbol.arrow_down_to_line'))
+											.fontSize(this.fs(14))
+											.fontColor([this.inkOn(this.accentColor())])
+										Text(this.runtimeStorage !== null && this.runtimeStorage.installed
+											? $r('app.string.local_image_redownload')
+											: $r('app.string.local_image_download'))
+											.fontSize(this.fs(13.5))
+											.fontWeight(FontWeight.Medium)
+											.fontColor(this.inkOn(this.accentColor()))
+									}
+									.alignItems(VerticalAlign.Center)
+								}
+								.height(38)
+								.padding({ left: 16, right: 16 })
+								.borderRadius(19)
+								.backgroundColor(this.accentColor())
+								.hoverEffect(HoverEffect.Highlight)
+								.onClick(() => {
+									void this.startRuntimeImageDownload();
+								})
+							}
+
+							if (!this.runtimeDownloading && this.runtimeStorage !== null && this.runtimeStorage.installed) {
+								Button({ type: ButtonType.Normal }) {
+									Row({ space: 6 }) {
+										SymbolGlyph($r('sys.symbol.trash_fill'))
+											.fontSize(this.fs(14))
+											.fontColor([this.dangerColor()])
+										Text($r('app.string.local_image_clear'))
+											.fontSize(this.fs(13))
+											.fontWeight(FontWeight.Medium)
+											.fontColor(this.dangerColor())
+									}
+									.alignItems(VerticalAlign.Center)
+								}
+								.height(38)
+								.padding({ left: 14, right: 14 })
+								.borderRadius(19)
+								.backgroundColor(this.chipBg())
+								.hoverEffect(HoverEffect.Highlight)
+								.onClick(() => this.confirmClearRuntimeImage())
+							}
+						}
+						.width('100%')
 					}
 					.width('100%')
 				}
@@ -2172,7 +2946,7 @@ export struct MuseSettings {
 							.height(34)
 							.padding({ left: 12, right: 12 })
 							.borderRadius(10)
-							.backgroundColor(this.themeDark ? '#24FFFFFF' : '#14000000')
+							.backgroundColor(this.chipBg())
 							.hoverEffect(HoverEffect.Highlight)
 							.onClick(() => {
 								this.copyBootstrapCommand();
@@ -2183,7 +2957,7 @@ export struct MuseSettings {
 					.width('100%')
 					.padding(12)
 					.borderRadius(14)
-					.backgroundColor(this.themeDark ? '#FF101319' : '#FFF1EFEA')
+					.backgroundColor(this.subtlePanelBg())
 					.border({ width: 0.5, color: this.hairline() })
 				}
 				.width('100%')
@@ -2240,201 +3014,75 @@ export struct MuseSettings {
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
 	}
 
+	/* ---- 7. Computers subpage ------------------------------------------- */
+
 	@Builder
 	computersPage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				Column({ space: 16 }) {
-					this.section($r('app.string.settings_connection'))
-					// Which machine this session is attached to. Without it the
-					// page lists activities but never answers the question the
-					// page exists for.
-					HdsListItemCard({
-						cardId: 'connection-current',
-						cardHeight: 64,
-						textItem: {
-							primaryText: {
-								text: this.currentHostLabel === ''
-									? $r('app.string.settings_no_connection')
-									: this.currentHostLabel,
-							},
-							// Only when there is a host name to sit under. An empty
-							// connection drew "未连接 / 未连接" — the same words twice,
-							// which reads as a rendering fault rather than a state.
-							secondaryText: this.currentHostLabel === ''
-								? undefined
-								: { text: this.sessionCount > 0
-									? $r('app.string.settings_connection_live')
-									: $r('app.string.settings_connection_idle') },
-						},
-					})
-				}
-				.width('100%')
-				.alignItems(HorizontalAlign.Start)
-
-				Column({ space: 16 }) {
-					this.section($r('app.string.settings_computers'))
-					HdsListItemCard({
-						cardId: 'computers-sessions',
-						cardHeight: 64,
-						textItem: {
-							primaryText: { text: $r('app.string.settings_sessions_open') },
-							secondaryText: { text: this.sessionsValue() },
-						},
-						suffixItem: new SuffixArrow(),
-						onClick: (): void => this.onOpenSessions(),
-					})
-					HdsListItemCard({
-						cardId: 'computers-connect',
-						cardHeight: 64,
-						textItem: {
-							primaryText: { text: $r('app.string.settings_connect_other') },
-							secondaryText: { text: $r('app.string.settings_computers_sub') },
-						},
-						suffixItem: new SuffixArrow(),
-						onClick: (): void => {
-							this.onClose();
-							this.onGoConnect();
-						},
-					})
-				}
-				.width('100%')
-				.alignItems(HorizontalAlign.Start)
-
-				// Leaving the session is a connection action, so it lives on the
-				// connection page — not at the foot of preferences, where it would
-				// file a page-level action among settings and offer a red button
-				// next to version numbers. Shown only while something is live.
-				if (this.sessionCount > 0) {
-					Column({ space: 16 }) {
-						this.section($r('app.string.settings_connection'))
-						Button() {
-							Text($r('app.string.settings_disconnect'))
-								.fontSize(this.fs(16))
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.dangerColor())
+				// Connected host status Hero Card + inline Disconnect action when live.
+				Column({ space: 12 }) {
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph(this.tileSymbol('computers'))
+								.fontSize(this.fs(22))
+								.fontColor([Color.White])
 						}
-						.width('100%')
-						.height(52)
-						.type(ButtonType.Normal)
-						.borderRadius(22)
-						.clip(true)
-						.backgroundColor(this.cardBg())
-						.systemMaterial(this.surfaceMaterial())
-						.hoverEffect(HoverEffect.Highlight)
-						.stateStyles({
-							pressed: {
-								.scale({ x: 0.98, y: 0.98 })
-							},
-						})
-						.animation({ duration: 180, curve: Curve.FastOutSlowIn })
-						.onClick(() => this.onLeaveSession())
-						.accessibilityText($r('app.string.settings_disconnect'))
+						.width(44)
+						.height(44)
+						.borderRadius(12)
+						.backgroundColor(this.tileColor('computers'))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 4 }) {
+							Text(this.currentHostLabel === ''
+								? $r('app.string.settings_no_connection')
+								: this.currentHostLabel)
+								.fontSize(this.fs(17))
+								.fontWeight(FontWeight.Bold)
+								.fontColor(this.textPrimary())
+								.maxLines(1)
+							Row({ space: 6 }) {
+								Row()
+									.width(7)
+									.height(7)
+									.borderRadius(4)
+									.backgroundColor(this.sessionCount > 0 ? '#10B981' : this.textSecondary())
+								Text(this.sessionCount > 0
+									? $r('app.string.settings_connection_live')
+									: $r('app.string.settings_connection_idle'))
+									.fontSize(this.fs(12.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.sessionCount > 0 ? '#10B981' : this.textSecondary())
+							}
+							.alignItems(VerticalAlign.Center)
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						if (this.sessionCount > 0) {
+							Button({ type: ButtonType.Normal }) {
+								Text($r('app.string.settings_disconnect'))
+									.fontSize(this.fs(12.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.dangerColor())
+							}
+							.height(34)
+							.padding({ left: 12, right: 12 })
+							.borderRadius(17)
+							.backgroundColor(this.chipBg())
+							.hoverEffect(HoverEffect.Highlight)
+							.accessibilityText($r('app.string.settings_disconnect'))
+							.onClick(() => this.onLeaveSession())
+						}
 					}
 					.width('100%')
-					.alignItems(HorizontalAlign.Start)
-				}
+					.alignItems(VerticalAlign.Center)
 
-				Blank().height(this.contentBottom())
-			}
-			.width('100%')
-			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
-			.padding({ left: 16, right: 16, top: this.contentTop() })
-		}
-		.height('100%')
-		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.TopStart)
-		.transition(TransitionEffect.OPACITY
-			.combine(TransitionEffect.translate({ x: 28 }))
-			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
-	}
-
-	@Builder
-	languagePage() {
-		Scroll() {
-			Column() {
-				Column({ space: 12 }) {
-					this.cardHead($r('app.string.settings_language'), '', true)
-					this.stops('locale', ['zh-CN', 'en-US'],
-						[$r('app.string.language_zh'), $r('app.string.language_en')],
-						(next: string) => {
-							this.locale = next;
-						})
-				}
-				.width('100%')
-				.padding(16)
-				.borderRadius(22)
-				.clip(true)
-				.backgroundColor(this.cardBg())
-
-				.systemMaterial(this.surfaceMaterial())
-			}
-			.width('100%')
-			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
-			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
-		}
-		.height('100%')
-		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.TopStart)
-		.transition(TransitionEffect.OPACITY
-			.combine(TransitionEffect.translate({ x: 28 }))
-			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
-	}
-
-	@Builder
-	tabBarPage() {
-		Scroll() {
-			Column() {
-				Column({ space: 12 }) {
-					this.cardHead($r('app.string.settings_material'), $r('app.string.tabbar_hint'), true)
-					Row() {
-						// The slider runs 0 = REGULAR (精美) … 3 = ULTRA_THIN (极薄),
-						// the same ladder the store keeps, so the ends are named for
-						// the ends they sit on.
-						Text($r('app.string.material_regular'))
-							.fontSize(this.fs(12))
-							.fontColor(this.textSecondary())
-						Slider({
-							value: this.materialStep(),
-							min: 0,
-							max: 3,
-							step: 1,
-							style: SliderStyle.OutSet,
-						})
-							.layoutWeight(1)
-							.margin({ left: 12, right: 12 })
-							.selectedColor(this.accentColor())
-							.blockColor(this.accentColor())
-							.trackColor(this.apiLevel() < 26 ? (this.themeDark ? '#33FFFFFF' : '#1F000000') : Color.Transparent)
-							.showSteps(true)
-							.onChange((value: number, mode: SliderChangeMode) => {
-								// Only the two commit modes write: `Moving` fires per frame
-								// and flushing preferences there would hit the store on
-								// every frame of a drag. A tap on the TRACK reports
-								// `Click` alone (no `End`), which is why both are here.
-								if (mode !== SliderChangeMode.End && mode !== SliderChangeMode.Click) return;
-								const next = `${Math.round(value)}`;
-								if (next === this.material) return;
-								// State first, store second. `material` is what
-								// `materialStep()` binds the thumb to and what
-								// `materialValue()` reads for both the caption here and
-								// the row summary on the hub page, so a store-only write
-								// left the control snapped back to the old step while the
-								// preference had already changed underneath it.
-								this.material = next;
-								this.commit('tabBarMaterial', next);
-							})
-						Text($r('app.string.material_ultra'))
-							.fontSize(this.fs(12))
-							.fontColor(this.textSecondary())
-					}
-					.width('100%')
-					Text(this.materialValue())
+					Text($r('app.string.computers_hero_desc'))
 						.fontSize(this.fs(13))
+						.lineHeight(20)
 						.fontColor(this.textSecondary())
 						.width('100%')
 				}
@@ -2443,7 +3091,128 @@ export struct MuseSettings {
 				.borderRadius(22)
 				.clip(true)
 				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.sessionCount > 0 ? '#662FA36B' : this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
 
+				// Quick Actions Card: Switch Sessions, Connect Another Computer, Local Linux Workbench.
+				Column({ space: 0 }) {
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph($r('sys.symbol.message_fill'))
+								.fontSize(this.fs(17))
+								.fontColor([this.accentColor()])
+						}
+						.width(36)
+						.height(36)
+						.borderRadius(10)
+						.backgroundColor(this.tint(this.themeDark ? 0.20 : 0.14))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 2 }) {
+							Text($r('app.string.settings_sessions_open'))
+								.fontSize(this.fs(15))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+							Text(this.sessionsValue())
+								.fontSize(this.fs(12))
+								.fontColor(this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						SymbolGlyph($r('sys.symbol.chevron_right'))
+							.fontSize(this.fs(15))
+							.fontColor([this.textSecondary()])
+					}
+					.width('100%')
+					.padding(16)
+					.alignItems(VerticalAlign.Center)
+					.hoverEffect(HoverEffect.Highlight)
+					.onClick(() => this.onOpenSessions())
+
+					Divider().color(this.hairline()).margin({ left: 64, right: 16 })
+
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph($r('sys.symbol.desktop_fill'))
+								.fontSize(this.fs(17))
+								.fontColor([this.tileColor('computers')])
+						}
+						.width(36)
+						.height(36)
+						.borderRadius(10)
+						.backgroundColor(this.tintColor(this.tileColor('computers'), this.themeDark ? 0.22 : 0.14))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 2 }) {
+							Text($r('app.string.settings_connect_other'))
+								.fontSize(this.fs(15))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+							Text($r('app.string.settings_computers_sub'))
+								.fontSize(this.fs(12))
+								.fontColor(this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						SymbolGlyph($r('sys.symbol.chevron_right'))
+							.fontSize(this.fs(15))
+							.fontColor([this.textSecondary()])
+					}
+					.width('100%')
+					.padding(16)
+					.alignItems(VerticalAlign.Center)
+					.hoverEffect(HoverEffect.Highlight)
+					.onClick(() => {
+						this.onClose();
+						this.onGoConnect();
+					})
+
+					Divider().color(this.hairline()).margin({ left: 64, right: 16 })
+
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph(this.tileSymbol('workbench'))
+								.fontSize(this.fs(17))
+								.fontColor([this.tileColor('workbench')])
+						}
+						.width(36)
+						.height(36)
+						.borderRadius(10)
+						.backgroundColor(this.tintColor(this.tileColor('workbench'), this.themeDark ? 0.22 : 0.14))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 2 }) {
+							Text($r('app.string.computers_workbench_entry'))
+								.fontSize(this.fs(15))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+							Text(this.workbenchValue())
+								.fontSize(this.fs(12))
+								.fontColor(this.localIsRunning() ? '#10B981' : this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						SymbolGlyph($r('sys.symbol.chevron_right'))
+							.fontSize(this.fs(15))
+							.fontColor([this.textSecondary()])
+					}
+					.width('100%')
+					.padding(16)
+					.alignItems(VerticalAlign.Center)
+					.hoverEffect(HoverEffect.Highlight)
+					.onClick(() => this.goTo('workbench'))
+				}
+				.width('100%')
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 			}
 			.width('100%')
@@ -2460,148 +3229,103 @@ export struct MuseSettings {
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
 	}
 
-	/**
-	 * Slider position of the current material.
-	 *
-	 * The slider runs on the SAME ladder the store keeps: the stored value IS
-	 * the shell's `ImmersiveStyle` index (0 REGULAR / 1 THICK / 2 THIN /
-	 * 3 ULTRA_THIN, see `Index.currentMaterial`), and the control reads left to
-	 * right from the most detailed to the lightest — the ladder the hint
-	 * describes. The two used to differ by one step, so moving the slider
-	 * named a material the bar never showed.
-	 */
-	private materialStep(): number {
-		const step = Number(this.material);
-		return step >= 0 && step <= 3 ? step : 1;
-	}
+	/* ---- 8. Help & Diagnostics subpage ---------------------------------- */
 
 	@Builder
-	notificationsPage() {
-		Scroll() {
-			Column({ space: 12 }) {
-				// The system's own list item, not a hand-built row: HdsListItemCard
-				// brings the HarmonyOS press/hover/focus states, the theme-aware
-				// card surface and the 6.0(20) geometry in one component, which is
-				// exactly what a settings list is supposed to look like. A locally
-				// drawn row can approximate the metrics but never the states.
-				HdsListItemCard({
-					cardId: 'notify-allow',
-					textItem: {
-						primaryText: { text: $r('app.string.notify_allow') },
-						secondaryText: { text: $r('app.string.notify_allow_sub') },
-					},
-					suffixItem: new SuffixSwitch({
-						isCheck: this.notificationsOn,
-						onChange: (isOn: boolean): void => this.setNotificationsOn(isOn),
-					}),
-				})
-				HdsListItemCard({
-					cardId: 'notify-turn-done',
-					textItem: {
-						primaryText: { text: $r('app.string.notify_turn_done') },
-						secondaryText: { text: $r('app.string.notify_turn_done_sub') },
-					},
-					suffixItem: new SuffixSwitch({
-						isCheck: this.notifyOnFinish,
-						onChange: (isOn: boolean): void => this.setTurnDone(isOn),
-					}),
-				})
-				HdsListItemCard({
-					cardId: 'notify-dnd',
-					textItem: {
-						primaryText: { text: $r('app.string.notify_dnd') },
-						secondaryText: { text: $r('app.string.notify_dnd_sub') },
-					},
-					suffixItem: new SuffixSwitch({
-						isCheck: this.notifyDnd,
-						onChange: (isOn: boolean): void => this.setDnd(isOn),
-					}),
-				})
-
-				// The switches above are only a preference until the system
-				// agrees: permission can be off, the slot can be muted, a device
-				// can suppress banners. One real notification answers all of
-				// that at once — reading the code cannot.
-				HdsListItemCard({
-					cardId: 'notify-test',
-					textItem: {
-						primaryText: { text: $r('app.string.notify_test') },
-						secondaryText: { text: $r('app.string.notify_test_sub') },
-					},
-					suffixItem: new SuffixArrow(),
-					onClick: (): void => {
-						// Say why nothing arrives instead of sending into a closed
-						// gate: with notifications off the publish is a no-op, and
-						// a silently dead button reads as a broken app.
-						if (!this.readNotificationsOn()) {
-							this.getUIContext().getPromptAction().showToast({
-								message: $r('app.string.notify_test_needs_allow'),
-								duration: 2000,
-							});
-							return;
-						}
-						this.onTestNotify();
-					},
-				})
-			}
-			// Only vertical padding: HdsListItemCard owns its own screen-side
-			// margins (cardPrefixMargin / cardSuffixMargin). Padding the column
-			// as well would inset the cards twice, and a cardWidth in percent is
-			// rejected — the component measures itself.
-			.width('100%')
-			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
-			.padding({ top: this.contentTop(), bottom: this.contentBottom() })
-		}
-		.height('100%')
-		.scrollBar(BarState.Off)
-		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
-		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-		.align(Alignment.TopStart)
-		.transition(TransitionEffect.OPACITY
-			.combine(TransitionEffect.translate({ x: 28 }))
-			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
-	}
-
-	/**
-	 * Voice preferences only — the page's `VoicePanel` owns speech synthesis and
-	 * recognition, and reads these two values through the prefs bridge
-	 * (`getPrefs` / `__musepiPref`). Nothing here speaks or listens.
-	 */
-	@Builder
-	voicePage() {
+	diagnosticsPage() {
 		Scroll() {
 			Column({ space: 16 }) {
+				// Hero card with 1-tap Copy Diagnostics button.
 				Column({ space: 12 }) {
-					this.cardHead($r('app.string.voice_style_title'), '', true)
-					this.stops('voiceStyle', VOICE_STYLES,
-						[$r('app.string.voice_style_default'), $r('app.string.voice_style_concise'),
-							$r('app.string.voice_style_warm')],
-						(next: string) => {
-							this.voiceStyle = next;
-						})
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph(this.tileSymbol('diagnostics'))
+								.fontSize(this.fs(22))
+								.fontColor([Color.White])
+						}
+						.width(44)
+						.height(44)
+						.borderRadius(12)
+						.backgroundColor(this.tileColor('diagnostics'))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 3 }) {
+							Text($r('app.string.settings_diagnostics'))
+								.fontSize(this.fs(17))
+								.fontWeight(FontWeight.Bold)
+								.fontColor(this.textPrimary())
+							Text(`HarmonyOS API ${deviceInfo.sdkApiVersion}`)
+								.fontSize(this.fs(12.5))
+								.fontColor(this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						Button({ type: ButtonType.Normal }) {
+							Row({ space: 6 }) {
+								SymbolGlyph(this.diagCopied
+									? $r('sys.symbol.checkmark')
+									: $r('sys.symbol.doc_text_on_doc_text'))
+									.fontSize(this.fs(14))
+									.fontColor([this.diagCopied ? '#10B981' : this.inkOn(this.accentColor())])
+								Text(this.diagCopied
+									? $r('app.string.settings_copied')
+									: $r('app.string.settings_copy_diagnostics'))
+									.fontSize(this.fs(12.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.diagCopied ? '#10B981' : this.inkOn(this.accentColor()))
+							}
+							.alignItems(VerticalAlign.Center)
+						}
+						.height(36)
+						.padding({ left: 14, right: 14 })
+						.borderRadius(18)
+						.backgroundColor(this.diagCopied ? this.chipBg() : this.accentColor())
+						.hoverEffect(HoverEffect.Highlight)
+						.onClick(() => this.copyDiagnostics())
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					Text($r('app.string.diagnostics_hero_desc'))
+						.fontSize(this.fs(13))
+						.lineHeight(20)
+						.fontColor(this.textSecondary())
+						.width('100%')
 				}
 				.width('100%')
 				.padding(16)
 				.borderRadius(22)
 				.clip(true)
 				.backgroundColor(this.cardBg())
-
+				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 
-				Column({ space: 12 }) {
-					this.cardHead($r('app.string.voice_lang_title'), '', true)
-					this.stops('voiceLocale', VOICE_LOCALES,
-						[$r('app.string.voice_lang_system'), $r('app.string.language_zh'), $r('app.string.language_en')],
-						(next: string) => {
-							this.voiceLocale = next;
-						})
+				// Live diagnostic telemetry summary card.
+				Column({ space: 0 }) {
+					this.kvRow($r('app.string.settings_version'), this.version === '' ? '—' : `v${this.version}`, true)
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+					this.kvRow($r('app.string.settings_system_version'), `API ${deviceInfo.sdkApiVersion}`, true)
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+					this.kvRow($r('app.string.diagnostics_device'), deviceInfo.productModel || '—', true)
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+					this.kvRow($r('app.string.diagnostics_device_type'), deviceInfo.deviceType || '—', true)
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+					this.kvRow($r('app.string.theme_title'), this.themeValue())
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+					this.kvRow($r('app.string.settings_language'), this.localeValue())
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+					this.kvRow(
+						$r('app.string.diagnostics_window_mode'),
+						this.wide ? $r('app.string.diagnostics_mode_wide') : $r('app.string.diagnostics_mode_compact'),
+					)
 				}
 				.width('100%')
-				.padding(16)
 				.borderRadius(22)
 				.clip(true)
 				.backgroundColor(this.cardBg())
-
+				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 			}
 			.width('100%')
@@ -2617,51 +3341,263 @@ export struct MuseSettings {
 			.combine(TransitionEffect.translate({ x: 28 }))
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
 	}
+
+	/* ---- 9. About subpage ----------------------------------------------- */
+
+	@Builder
+	aboutPage() {
+		Scroll() {
+			Column({ space: 16 }) {
+				// Branded Hero Card with brand_32 emblem + version + HarmonyOS Multi-Form badge.
+				Column({ space: 12 }) {
+					Row({ space: 14 }) {
+						Row() {
+							Image($r('app.media.brand_32'))
+								.width(34)
+								.height(34)
+						}
+						.width(52)
+						.height(52)
+						.borderRadius(15)
+						.backgroundColor(this.themeDark ? '#FF1F222A' : '#FFF4EFE6')
+						.border({ width: 0.5, color: this.hairline() })
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 4 }) {
+							Row({ space: 8 }) {
+								Text($r('app.string.app_name'))
+									.fontSize(this.fs(19))
+									.fontWeight(FontWeight.Bold)
+									.fontColor(this.textPrimary())
+								Text(this.version === '' ? '—' : `v${this.version}`)
+									.fontSize(this.fs(11.5))
+									.fontFamily('monospace')
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.accentColor())
+									.padding({ left: 8, right: 8, top: 2, bottom: 2 })
+									.borderRadius(999)
+									.backgroundColor(this.tint(this.themeDark ? 0.22 : 0.14))
+							}
+							.alignItems(VerticalAlign.Center)
+
+							Text($r('app.string.about_multiform_badge'))
+								.fontSize(this.fs(12))
+								.fontWeight(FontWeight.Medium)
+								.fontColor('#10B981')
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					Text($r('app.string.about_tagline'))
+						.fontSize(this.fs(13))
+						.lineHeight(20)
+						.fontColor(this.textSecondary())
+						.width('100%')
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+
+				// Grouped version / API / engine info card.
+				Column({ space: 0 }) {
+					this.kvRow($r('app.string.settings_version'), this.version === '' ? '—' : `v${this.version}`, true)
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+					this.kvRow($r('app.string.settings_system_version'), `HarmonyOS API ${deviceInfo.sdkApiVersion}`, true)
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+					this.kvRow($r('app.string.diagnostics_device_type'), deviceInfo.deviceType || 'tablet', true)
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+					this.kvRow($r('app.string.about_ui_engine'), $r('app.string.about_ui_engine_value'))
+				}
+				.width('100%')
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+			}
+			.width('100%')
+			.constraintSize({ maxWidth: this.wide ? 680 : 1200 })
+			.padding({ left: 16, right: 16, top: this.contentTop(), bottom: this.contentBottom() })
+		}
+		.height('100%')
+		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.align(Alignment.TopStart)
+		.transition(TransitionEffect.OPACITY
+			.combine(TransitionEffect.translate({ x: 28 }))
+			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
+	}
+
+	/* ---- 10. Storage & Privacy subpage ---------------------------------- */
 
 	@Builder
 	storagePage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				Column() {
-					if (this.measuring) {
-						// The walk runs on the UI thread and can take a frame or
-						// two on a warm cache: the row shows the system spinner
-						// instead of the dash that means "nothing measured yet".
+				// Footprint Hero Card with live byte measurement & Recalculate button.
+				Column({ space: 12 }) {
+					Row({ space: 12 }) {
 						Row() {
-							Text($r('app.string.storage_footprint'))
-								.fontSize(this.fs(16))
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.textPrimary())
-								.layoutWeight(1)
-							LoadingProgress()
-								.width(22)
-								.height(22)
-								.color(this.accentColor())
+							SymbolGlyph(this.tileSymbol('storage'))
+								.fontSize(this.fs(22))
+								.fontColor([Color.White])
 						}
-						.width('100%')
-						.height(72)
-						.padding({ left: 16, right: 16 })
+						.width(44)
+						.height(44)
+						.borderRadius(12)
+						.backgroundColor(this.tileColor('storage'))
+						.justifyContent(FlexAlign.Center)
 						.alignItems(VerticalAlign.Center)
-						.accessibilityText($r('app.string.storage_footprint'))
-					} else {
-						this.infoRow($r('app.string.storage_footprint'), this.formatBytes(this.cacheBytes))
+
+						Column({ space: 3 }) {
+							Text($r('app.string.settings_storage'))
+								.fontSize(this.fs(17))
+								.fontWeight(FontWeight.Bold)
+								.fontColor(this.textPrimary())
+							if (this.measuring) {
+								Row({ space: 6 }) {
+									LoadingProgress()
+										.width(14)
+										.height(14)
+										.color(this.accentColor())
+									Text($r('app.string.storage_footprint'))
+										.fontSize(this.fs(12.5))
+										.fontColor(this.textSecondary())
+								}
+								.alignItems(VerticalAlign.Center)
+							} else {
+								Text(this.formatBytes(this.cacheBytes))
+									.fontSize(this.fs(14))
+									.fontFamily('monospace')
+									.fontWeight(FontWeight.Bold)
+									.fontColor(this.tileColor('storage'))
+							}
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						Button({ type: ButtonType.Normal }) {
+							Row({ space: 6 }) {
+								SymbolGlyph($r('sys.symbol.arrow_clockwise'))
+									.fontSize(this.fs(14))
+									.fontColor([this.textPrimary()])
+								Text($r('app.string.storage_recalculate'))
+									.fontSize(this.fs(12.5))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.textPrimary())
+							}
+							.alignItems(VerticalAlign.Center)
+						}
+						.height(34)
+						.padding({ left: 12, right: 12 })
+						.borderRadius(17)
+						.backgroundColor(this.chipBg())
+						.hoverEffect(HoverEffect.Highlight)
+						.enabled(!this.measuring)
+						.onClick(() => {
+							this.refreshFootprint();
+							this.refreshRuntimeStorage();
+						})
 					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					Text($r('app.string.storage_hero_desc'))
+						.fontSize(this.fs(13))
+						.lineHeight(20)
+						.fontColor(this.textSecondary())
+						.width('100%')
 				}
 				.width('100%')
+				.padding(16)
 				.borderRadius(22)
 				.clip(true)
 				.backgroundColor(this.cardBg())
-
+				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 
-				Column() {
-					this.dangerRow($r('app.string.storage_clear'), $r('app.string.storage_clear_sub'))
+				// Breakdown & destructive cleanup actions (with safe confirmation dialog).
+				Column({ space: 0 }) {
+					this.kvRow(
+						$r('app.string.storage_footprint'),
+						this.cacheBytes < 0 && this.measuring ? '…' : this.formatBytes(this.cacheBytes),
+						true,
+					)
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+					Row({ space: 12 }) {
+						Text($r('app.string.storage_runtime_image'))
+							.fontSize(this.fs(14.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.textPrimary())
+							.layoutWeight(1)
+						Text(this.runtimeStorage !== null && this.runtimeStorage.installed
+							? this.formatBytes(this.runtimeStorage.bytes)
+							: $r('app.string.storage_not_installed'))
+							.fontSize(this.fs(13))
+							.fontFamily('monospace')
+							.fontColor(this.textSecondary())
+						SymbolGlyph($r('sys.symbol.chevron_right'))
+							.fontSize(this.fs(14))
+							.fontColor([this.textSecondary()])
+					}
+					.width('100%')
+					.constraintSize({ minHeight: 48 })
+					.padding({ left: 16, right: 16, top: 10, bottom: 10 })
+					.alignItems(VerticalAlign.Center)
+					.hoverEffect(HoverEffect.Highlight)
+					.onClick(() => this.goTo('workbench'))
+
+					Divider().color(this.hairline()).margin({ left: 16, right: 16 })
+
+					Row({ space: 12 }) {
+						Row() {
+							SymbolGlyph($r('sys.symbol.trash_fill'))
+								.fontSize(this.fs(17))
+								.fontColor([this.dangerColor()])
+						}
+						.width(36)
+						.height(36)
+						.borderRadius(10)
+						.backgroundColor(this.themeDark ? '#28FF8A7A' : '#18C0392B')
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 2 }) {
+							Text($r('app.string.storage_clear'))
+								.fontSize(this.fs(15))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.dangerColor())
+							Text($r('app.string.storage_clear_sub'))
+								.fontSize(this.fs(12))
+								.fontColor(this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						SymbolGlyph($r('sys.symbol.chevron_right'))
+							.fontSize(this.fs(15))
+							.fontColor([this.dangerColor()])
+					}
+					.width('100%')
+					.padding(16)
+					.alignItems(VerticalAlign.Center)
+					.hoverEffect(HoverEffect.Highlight)
+					.onClick(() => this.confirmClear())
 				}
 				.width('100%')
 				.borderRadius(22)
 				.clip(true)
 				.backgroundColor(this.cardBg())
-
+				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 			}
 			.width('100%')
@@ -2678,30 +3614,85 @@ export struct MuseSettings {
 			.animation({ duration: 240, curve: Curve.FastOutSlowIn }))
 	}
 
-	/**
-	 * Copy the state a support reply needs.
-	 *
-	 * Everything here is local and non-sensitive (version, API level, the
-	 * preference values); it is the first thing a bug report asks for and the
-	 * one thing a phone cannot easily produce by hand.
-	 */
+	/* ---- layout helpers & lists ----------------------------------------- */
+
+	private listW(): number {
+		const fallback = 320;
+		const w = this.paneW > 0 ? this.paneW : fallback;
+		return Math.round(Math.min(Math.max(w, 220), 400));
+	}
+
+	private contentTop(): number {
+		const base = 8;
+		if (this.wide) {
+			return base;
+		}
+		return base + TITLE_BAR_SPACE;
+	}
+
+	private contentBottom(): number {
+		return 24 + Math.max(this.bottomReserve, 0);
+	}
+
+	private onPaneDrag(offsetX: number): void {
+		const next = Math.round(Math.min(Math.max(this.paneDragFrom + offsetX, 220), 400));
+		if (next !== this.paneW) {
+			this.paneW = next;
+		}
+	}
+
+	private commitPaneW(): void {
+		PrefsStore.set('settingsPaneWidth', `${this.paneW}`);
+	}
+
+	@Builder
+	sectionList() {
+		Scroll() {
+			Column({ space: 4 }) {
+				this.navRow($r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'), 'appearance')
+				this.navRow($r('app.string.settings_language'), $r('app.string.settings_language_sub'), 'language')
+				this.materialNavRow('tabbar')
+				this.navRow($r('app.string.settings_notifications'), $r('app.string.settings_notifications_sub'), 'notifications')
+				this.navRow($r('app.string.settings_voice'), $r('app.string.settings_voice_sub'), 'voice')
+				this.workbenchNavRow('workbench')
+				this.navRow($r('app.string.settings_computers'), $r('app.string.settings_computers_sub'), 'computers')
+				this.navRow($r('app.string.settings_diagnostics'), $r('app.string.settings_copy_diagnostics'), 'diagnostics')
+				this.navRow($r('app.string.settings_about'), $r('app.string.settings_version'), 'about')
+				this.navRow($r('app.string.settings_storage'), $r('app.string.settings_storage_sub'), 'storage')
+			}
+			.width('100%')
+			.padding({ left: 10, right: 10, top: this.contentTop(), bottom: this.contentBottom() })
+		}
+		.height('100%')
+		.scrollBar(BarState.Off)
+		.fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(72) })
+		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+		.align(Alignment.Top)
+	}
+
 	private copyDiagnostics(): void {
 		const payload: DiagnosticsPayload = {
 			app: 'MusePi',
 			version: this.version,
 			api: `${deviceInfo.sdkApiVersion}`,
 			device: `${deviceInfo.productModel}`,
+			deviceType: `${deviceInfo.deviceType}`,
 			theme: this.theme,
 			accent: this.accent,
 			fontScale: this.fontScale,
 			locale: this.locale,
 			tabBarMaterial: this.material,
 			wide: this.wide ? 'true' : 'false',
+			localRuntime: this.localStatusSummary(),
 		};
 		try {
 			const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, JSON.stringify(payload, null, 2));
 			pasteboard.getSystemPasteboard().setDataSync(data);
+			this.diagCopied = true;
 			this.getUIContext().getPromptAction().showToast({ message: $r('app.string.settings_copied'), duration: 1500 });
+			setTimeout(() => {
+				this.diagCopied = false;
+			}, 1800);
 		} catch (e) {
 			hilog.warn(DOMAIN, TAG, 'copy diagnostics failed: %{public}s', JSON.stringify(e));
 		}
@@ -2710,23 +3701,21 @@ export struct MuseSettings {
 	@Builder
 	hubPage() {
 		Scroll() {
-			Column({ space: 26 }) {
+			Column({ space: 22 }) {
 				Column() {
 					this.section($r('app.string.settings_group_general'))
 					Column() {
-						this.navRow('外', $r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'), this.themeValue(), 'appearance')
-						this.navRow('语', $r('app.string.settings_language'), $r('app.string.settings_language_sub'), this.localeValue(), 'language')
+						this.navRow($r('app.string.settings_appearance'), $r('app.string.settings_appearance_sub'), 'appearance')
+						Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+						this.navRow($r('app.string.settings_language'), $r('app.string.settings_language_sub'), 'language')
+						Divider().color(this.hairline()).margin({ left: 60, right: 14 })
 						this.materialNavRow('tabbar')
 					}
 					.width('100%')
-					// The card's own surface: radius AND fill, not the material
-					// alone. A material with no radius paints a square plate, and
-					// a missing fill lets the page gradient through — both read
-					// as "this group is a different kind of thing" next to the
-					// groups below that kept theirs.
 					.borderRadius(22)
 					.clip(true)
 					.backgroundColor(this.cardBg())
+					.border({ width: 0.5, color: this.hairline() })
 					.systemMaterial(this.surfaceMaterial())
 				}
 				.width('100%')
@@ -2734,15 +3723,15 @@ export struct MuseSettings {
 				Column() {
 					this.section($r('app.string.settings_group_reach'))
 					Column() {
-						this.navRow('通', $r('app.string.settings_notifications'), $r('app.string.settings_notifications_sub'),
-							this.notificationsValue(), 'notifications')
-						this.navRow('声', $r('app.string.settings_voice'), $r('app.string.settings_voice_sub'),
-							this.voiceValue(), 'voice')
+						this.navRow($r('app.string.settings_notifications'), $r('app.string.settings_notifications_sub'), 'notifications')
+						Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+						this.navRow($r('app.string.settings_voice'), $r('app.string.settings_voice_sub'), 'voice')
 					}
 					.width('100%')
 					.borderRadius(22)
 					.clip(true)
 					.backgroundColor(this.cardBg())
+					.border({ width: 0.5, color: this.hairline() })
 					.systemMaterial(this.surfaceMaterial())
 				}
 				.width('100%')
@@ -2751,59 +3740,36 @@ export struct MuseSettings {
 					this.section($r('app.string.settings_computers'))
 					Column() {
 						this.workbenchNavRow('workbench')
-						this.navRow('电', $r('app.string.settings_computers'), $r('app.string.settings_computers_sub'),
-							this.sessionsValue(), 'computers')
+						Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+						this.navRow($r('app.string.settings_computers'), $r('app.string.settings_computers_sub'), 'computers')
 					}
 					.width('100%')
 					.borderRadius(22)
 					.clip(true)
 					.backgroundColor(this.cardBg())
+					.border({ width: 0.5, color: this.hairline() })
 					.systemMaterial(this.surfaceMaterial())
-				}
-				.width('100%')
-
-				Column() {
-					this.section($r('app.string.settings_diagnostics'))
-					HdsListItemCard({
-						cardId: 'diagnostics-copy-wide',
-						textItem: { primaryText: { text: $r('app.string.settings_copy_diagnostics') } },
-						suffixItem: new SuffixArrow(),
-						onClick: (): void => this.copyDiagnostics(),
-					})
 				}
 				.width('100%')
 
 				Column() {
 					this.section($r('app.string.settings_about'))
 					Column() {
-						this.infoRow($r('app.string.settings_version'), this.version === '' ? '—' : this.version)
-						this.infoRow($r('app.string.settings_system_version'), `API ${deviceInfo.sdkApiVersion}`)
+						this.navRow($r('app.string.settings_diagnostics'), $r('app.string.settings_copy_diagnostics'), 'diagnostics')
+						Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+						this.navRow($r('app.string.settings_about'), $r('app.string.settings_version'), 'about')
+						Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+						this.navRow($r('app.string.settings_storage'), $r('app.string.settings_storage_sub'), 'storage')
 					}
 					.width('100%')
 					.borderRadius(22)
 					.clip(true)
 					.backgroundColor(this.cardBg())
-
+					.border({ width: 0.5, color: this.hairline() })
 					.systemMaterial(this.surfaceMaterial())
 				}
 				.width('100%')
 
-				Column() {
-					this.section($r('app.string.settings_storage'))
-					Column() {
-						this.navRow('存', $r('app.string.settings_storage'), $r('app.string.settings_storage_sub'),
-							this.formatBytes(this.cacheBytes), 'storage')
-					}
-					.width('100%')
-					.borderRadius(22)
-					.clip(true)
-					.backgroundColor(this.cardBg())
-
-					.systemMaterial(this.surfaceMaterial())
-				}
-				.width('100%')
-
-				// Clears the floating pill so the last row can scroll above it.
 				Blank().height(this.contentBottom())
 			}
 			.padding({ left: 16, right: 16, top: this.contentTop() })
@@ -2835,36 +3801,9 @@ export struct MuseSettings {
 	}
 
 	private localeValue(): ResourceStr {
-		return this.locale.startsWith('zh') ? $r('app.string.language_zh') : $r('app.string.language_en');
+		return this.locale.startsWith('zh') ? $r('app.string.language_zh_native') : $r('app.string.language_en');
 	}
 
-	/**
-	 * The material name for a stored index.
-	 *
-	 * The stored value IS the `uiMaterial.ImmersiveStyle` index the shell uses
-	 * (0 REGULAR / 1 THICK / 2 THIN / 3 ULTRA_THIN — see `Index.currentMaterial`),
-	 * so the names line up with that ladder directly: 0 精美, 1 均衡, 2 轻柔,
-	 * 3 极薄. The mapping used to shift the whole ladder by one, which put the
-	 * name one step away from the material the bar actually showed.
-	 */
-	private materialValue(): ResourceStr {
-		if (this.material === '0') {
-			return $r('app.string.material_regular');
-		}
-		if (this.material === '1') {
-			return $r('app.string.material_balanced');
-		}
-		if (this.material === '2') {
-			return $r('app.string.material_thin');
-		}
-		if (this.material === '3') {
-			return $r('app.string.material_ultra');
-		}
-		return $r('app.string.material_balanced');
-	}
-
-	/** The master switch is the system grant, so "off" here means the OS blocks
-	 *  notifications — not that a local toggle was flipped. */
 	private notificationsValue(): ResourceStr {
 		if (!this.notificationsOn) {
 			return $r('app.string.notify_state_off');
@@ -2882,7 +3821,6 @@ export struct MuseSettings {
 		return $r('app.string.voice_style_default');
 	}
 
-	/** The controls of the open section — the second column when docked. */
 	@Builder
 	detailBody() {
 		if (this.page === 'appearance') {
@@ -2911,10 +3849,6 @@ export struct MuseSettings {
 	build() {
 		Column() {
 			if (this.wide) {
-				// Two panes inside a Stack so the divider is a positioned overlay
-				// (the session column's pattern, which is the one that demonstrably
-				// drags): a flow child of the Row never received the pan on device,
-				// while an absolute strip over the boundary does.
 				Stack({ alignContent: Alignment.TopStart }) {
 					Row() {
 						Column() {
@@ -2945,10 +3879,6 @@ export struct MuseSettings {
 					.width('100%')
 					.height('100%')
 
-					// Divider strip: the same positioned-overlay drag the session
-					// column uses — a thin grab target that grows while dragging.
-					// Same geometry as the session divider (26 → 44 on drag) so
-					// the two panes feel like one mechanism.
 					Column() {
 						Row()
 							.width(3)
@@ -2996,20 +3926,10 @@ export struct MuseSettings {
 				this.titleBar()
 			}
 		}
-		// The shell decides how much width this page gets (full width on a phone,
-		// the content column on a wide window) — the page itself only pads for
-		// the system bars.
-		//
-		// No bottom padding on the root: the page must run under the floating
-		// pill, not stop above it. Reserving the pill's height here used to lift
-		// the whole page and leave a band of its own gradient below the pill —
-		// an avoided region where an immersive page should show content. The
-		// pill floats over the content, and each Scroll reserves the pill's
-		// height inside its own bottom padding (see `scrollBottom`), so the last
-		// row still ends up clear of it.
 		.width('100%')
 		.height('100%')
-		.padding({ top: this.insetTop })		.linearGradient({ angle: 180, colors: this.pageBgGradient() })
+		.padding({ top: this.insetTop })
+		.linearGradient({ angle: 180, colors: this.pageBgGradient() })
 		.transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
 	}
 }

@@ -4,7 +4,7 @@
 		"type": "entry",
 		"description": "$string:module_desc",
 		"mainElement": "EntryAbility",
-		"deviceTypes": ["phone", "tablet"],
+		"deviceTypes": ["phone", "tablet", "2in1"],
 		"deliveryWithInstall": true,
 		"installationFree": false,
 		// HarmonyOS 7 immersive light-sense (沉浸光感). Enabling it at the

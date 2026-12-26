@@ -551,13 +551,134 @@
 	text-wrap: pretty;
 }
 
-/* Interactive notification preference card on Slide 3 */
+/* Interactive preference cards on Slide 3 */
+.mobo-final-cards {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-top: 6px;
+}
+
+.mobo-mode-group {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+}
+
+.mobo-mode-label {
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: var(--fg-muted);
+	padding-left: 2px;
+}
+
+.mobo-mode-options {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.mobo-mode-card {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	width: 100%;
+	padding: 11px 13px;
+	border-radius: var(--radius-2xl);
+	border: 1px solid color-mix(in oklab, var(--fg) 14%, transparent);
+	background: color-mix(in oklab, var(--bg-raised) 62%, transparent);
+	backdrop-filter: blur(var(--blur-lg));
+	-webkit-backdrop-filter: blur(var(--blur-lg));
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		border-color 180ms ease,
+		background-color 180ms ease,
+		transform 150ms var(--spring-snappy);
+}
+
+.mobo-mode-card:hover {
+	border-color: color-mix(in oklab, var(--accent) 42%, var(--border));
+	background: color-mix(in oklab, var(--bg-raised) 80%, transparent);
+}
+
+.mobo-mode-card:active {
+	transform: scale(0.99);
+}
+
+.mobo-mode-card:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.mobo-mode-card--selected {
+	border-color: color-mix(in oklab, var(--accent) 62%, transparent);
+	background: color-mix(in oklab, var(--accent) 14%, color-mix(in oklab, var(--bg-raised) 82%, transparent));
+}
+
+.mobo-mode-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 30px;
+	height: 30px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--accent) 16%, transparent);
+	color: var(--accent);
+}
+
+.mobo-mode-icon--local {
+	background: color-mix(in oklab, var(--ok) 18%, transparent);
+	color: var(--ok);
+}
+
+.mobo-mode-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.mobo-mode-title {
+	font-size: 13.5px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--fg);
+}
+
+.mobo-mode-desc {
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--fg-muted);
+	text-wrap: pretty;
+}
+
+.mobo-mode-check {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 20px;
+	height: 20px;
+	border-radius: var(--radius-full);
+	border: 1.5px solid color-mix(in oklab, var(--fg) 24%, transparent);
+	color: var(--accent-fg);
+}
+
+.mobo-mode-card--selected .mobo-mode-check {
+	border-color: transparent;
+	background: var(--accent);
+}
+
 .mobo-pref-card {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	margin-top: 6px;
-	padding: 14px 16px;
+	padding: 13px 15px;
 	border-radius: var(--radius-2xl);
 	border: 1px solid color-mix(in oklab, var(--fg) 14%, transparent);
 	background: color-mix(in oklab, var(--bg-raised) 64%, transparent);
@@ -902,6 +1023,7 @@
 .gui-motion-off .mobo-dot,
 .gui-motion-off .mobo-next,
 .gui-motion-off .mobo-skip,
+.gui-motion-off .mobo-mode-card,
 .gui-motion-off .mobo-pref-card,
 .gui-motion-off .mobo-toggle,
 .gui-motion-off .mobo-toggle-knob {
@@ -919,6 +1041,7 @@
 	.mobo-dot,
 	.mobo-next,
 	.mobo-skip,
+	.mobo-mode-card,
 	.mobo-pref-card,
 	.mobo-toggle,
 	.mobo-toggle-knob {

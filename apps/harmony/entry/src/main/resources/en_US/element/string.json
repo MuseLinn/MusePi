@@ -767,6 +767,226 @@
     {
       "name": "workspace_welcome_sub",
       "value": "Connect your local Linux runtime or a remote computer to start coding and chatting"
+    },
+    {
+      "name": "language_zh_native",
+      "value": "简体中文"
+    },
+    {
+      "name": "language_zh_sub",
+      "value": "Chinese (Simplified)"
+    },
+    {
+      "name": "language_en_sub",
+      "value": "English (United States)"
+    },
+    {
+      "name": "font_scale_sample",
+      "value": "Live text sample: preview reading comfort and code clarity"
+    },
+    {
+      "name": "material_preview_title",
+      "value": "Live Light-Sense Preview"
+    },
+    {
+      "name": "material_regular_desc",
+      "value": "Deep refractive glass with richest depth"
+    },
+    {
+      "name": "material_balanced_desc",
+      "value": "Balanced depth and battery for daily use"
+    },
+    {
+      "name": "material_thin_desc",
+      "value": "Soft translucent sheen with lighter GPU cost"
+    },
+    {
+      "name": "material_ultra_desc",
+      "value": "Ultra-light power-saving surface"
+    },
+    {
+      "name": "notify_open_system",
+      "value": "System Settings"
+    },
+    {
+      "name": "notify_hero_desc",
+      "value": "Manage HarmonyOS notification permissions, background turn completion alerts, and Do Not Disturb."
+    },
+    {
+      "name": "voice_hero_desc",
+      "value": "Configure speech playback tone and live recognition locale synced across active and new sessions."
+    },
+    {
+      "name": "computers_hero_desc",
+      "value": "Inspect your active host connection, switch sessions, or jump into the on-device Linux workbench."
+    },
+    {
+      "name": "computers_workbench_entry",
+      "value": "Local Linux Code Workbench"
+    },
+    {
+      "name": "diagnostics_hero_desc",
+      "value": "Review app version, HarmonyOS API level, window form, and runtime diagnostics for one-tap sharing."
+    },
+    {
+      "name": "diagnostics_device",
+      "value": "Device Model"
+    },
+    {
+      "name": "diagnostics_device_type",
+      "value": "Form Factor"
+    },
+    {
+      "name": "diagnostics_window_mode",
+      "value": "Layout Mode"
+    },
+    {
+      "name": "diagnostics_mode_wide",
+      "value": "Wide Split"
+    },
+    {
+      "name": "diagnostics_mode_compact",
+      "value": "Compact Stack"
+    },
+    {
+      "name": "about_multiform_badge",
+      "value": "Unified Multi-Form HAP · Phone / Tablet / 2in1"
+    },
+    {
+      "name": "about_tagline",
+      "value": "Native HarmonyOS collaborative agent client and portable code workbench."
+    },
+    {
+      "name": "about_ui_engine",
+      "value": "UI Engine"
+    },
+    {
+      "name": "about_ui_engine_value",
+      "value": "ArkUI V2 · Immersive Material"
+    },
+    {
+      "name": "storage_hero_desc",
+      "value": "Track web storage, app cache, and on-device Linux runtime image footprint with safe cleanup."
+    },
+    {
+      "name": "storage_recalculate",
+      "value": "Recalculate"
+    },
+    {
+      "name": "storage_runtime_image",
+      "value": "Local Linux Runtime Image"
+    },
+    {
+      "name": "storage_not_installed",
+      "value": "Not downloaded"
+    },
+    {
+      "name": "local_mirror_title",
+      "value": "Smart Mirrors & On-Demand Image"
+    },
+    {
+      "name": "local_mirror_desc",
+      "value": "Race global and China mirrors to fetch the Alpine Linux rootfs into sandbox storage with streaming progress and SHA-256 verification."
+    },
+    {
+      "name": "local_mirror_race_btn",
+      "value": "Race Mirrors"
+    },
+    {
+      "name": "local_mirror_racing",
+      "value": "Probing…"
+    },
+    {
+      "name": "local_mirror_auto",
+      "value": "Auto (Fastest)"
+    },
+    {
+      "name": "local_mirror_fastest",
+      "value": "Fastest"
+    },
+    {
+      "name": "local_mirror_region_global",
+      "value": "Global"
+    },
+    {
+      "name": "local_mirror_region_cn",
+      "value": "CN Fast"
+    },
+    {
+      "name": "local_mirror_region_custom",
+      "value": "Custom"
+    },
+    {
+      "name": "local_mirror_timeout",
+      "value": "Timeout"
+    },
+    {
+      "name": "local_mirror_custom_placeholder",
+      "value": "Custom mirror base URL (https://…)"
+    },
+    {
+      "name": "local_mirror_custom_apply",
+      "value": "Use"
+    },
+    {
+      "name": "local_mirror_custom_invalid",
+      "value": "Enter a valid http:// or https:// mirror URL"
+    },
+    {
+      "name": "local_image_title",
+      "value": "Sandbox Image (uml-ohos)"
+    },
+    {
+      "name": "local_image_installed",
+      "value": "Ready"
+    },
+    {
+      "name": "local_image_missing",
+      "value": "Not downloaded"
+    },
+    {
+      "name": "local_image_download",
+      "value": "Download Image"
+    },
+    {
+      "name": "local_image_redownload",
+      "value": "Re-download"
+    },
+    {
+      "name": "local_image_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "local_image_clear",
+      "value": "Clear Image"
+    },
+    {
+      "name": "local_image_clear_title",
+      "value": "Clear Local Runtime Image"
+    },
+    {
+      "name": "local_image_clear_msg",
+      "value": "This removes rootfs.ext4 from filesDir/linux-runtime. You can re-download it anytime."
+    },
+    {
+      "name": "local_image_stage_downloading",
+      "value": "Downloading stream…"
+    },
+    {
+      "name": "local_image_stage_verifying",
+      "value": "Verifying SHA-256…"
+    },
+    {
+      "name": "local_image_stage_ready",
+      "value": "Image downloaded & verified"
+    },
+    {
+      "name": "local_image_stage_cancelled",
+      "value": "Download cancelled"
+    },
+    {
+      "name": "local_image_cleared",
+      "value": "Local image cleared"
     }
   ]
 }

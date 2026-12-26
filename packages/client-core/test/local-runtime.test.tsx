@@ -8,12 +8,18 @@ import { setLocale } from "../src/i18n/index.js";
 import {
 	DEFAULT_LOCAL_RUNTIME_PORTS,
 	detectHostPlatformHints,
+	formatRuntimeBytes,
+	getLocalRuntimeEnvironment,
+	installOnDemandLocalRuntime,
 	isLocalRuntimeLink,
 	LOCAL_RUNTIME_PORT_STORAGE_KEY,
 	type LocalRuntimeFetch,
 	parseLocalRuntimePort,
 	probeLocalLinuxDaemon,
+	probeLocalRuntimeMirrors,
+	type RuntimeDownloadProgress,
 	readSavedLocalRuntimePort,
+	removeOnDemandLocalRuntime,
 	resolveLocalRuntimePorts,
 	writeSavedLocalRuntimePort,
 } from "../src/lib/local-runtime";
@@ -383,5 +389,174 @@ describe("MobileSettings 2-column tablet/PC split vs phone navigation", () => {
 			host.querySelector<HTMLButtonElement>(".sh-settings-subpage-back")?.click();
 		});
 		expect(host.querySelector(".sh-mobile-settings") !== null).toBe(true);
+	});
+});
+
+describe("On-Demand Local Runtime Android bridge & UI", () => {
+	it("bridges Capacitor.Plugins.LocalRuntime for environment, native mirror probe, install progress, and remove", async () => {
+		let installed = false;
+		let progressListener: ((ev: RuntimeDownloadProgress) => void) | null = null;
+		(window as unknown as { Capacitor?: unknown }).Capacitor = {
+			isNativePlatform: () => true,
+			Plugins: {
+				LocalRuntime: {
+					getEnvironment: async () => ({
+						apiLevel: 35,
+						avfSupported: true,
+						installed,
+						installedBytes: installed ? 89_128_960 : 0,
+						version: installed ? "0.9.0" : null,
+						mirrorId: installed ? "tuna" : null,
+						mirrorUrl: installed ? "https://mirrors.tuna.tsinghua.edu.cn/alpine.tar.gz" : null,
+						fileName: "musepi-alpine-aarch64-v0.9.0.tar.gz",
+						downloading: false,
+					}),
+					probeMirrors: async ({ urls }: { urls: Array<{ id: string; url: string }> }) => ({
+						results: urls.map((u, idx) => ({
+							id: u.id,
+							url: u.url,
+							ok: true,
+							latencyMs: u.id === "tuna" ? 24 : 120 + idx * 10,
+							statusCode: 200,
+						})),
+					}),
+					addListener: async (_name: string, cb: (ev: RuntimeDownloadProgress) => void) => {
+						progressListener = cb;
+						return {
+							remove: async () => {
+								progressListener = null;
+							},
+						};
+					},
+					downloadAndInstall: async () => {
+						progressListener?.({
+							stage: "downloading",
+							bytesReceived: 40_000_000,
+							totalBytes: 89_128_960,
+							mirrorId: "tuna",
+						});
+						progressListener?.({
+							stage: "verifying",
+							bytesReceived: 89_128_960,
+							totalBytes: 89_128_960,
+							mirrorId: "tuna",
+						});
+						installed = true;
+						progressListener?.({
+							stage: "ready",
+							bytesReceived: 89_128_960,
+							totalBytes: 89_128_960,
+							mirrorId: "tuna",
+						});
+						return {
+							installed: true,
+							installedBytes: 89_128_960,
+							version: "0.9.0",
+							mirrorId: "tuna",
+							fileName: "musepi-alpine-aarch64-v0.9.0.tar.gz",
+						};
+					},
+					removeRuntime: async () => {
+						installed = false;
+						return { removed: true, freedBytes: 89_128_960 };
+					},
+					cancelDownload: async () => ({ cancelled: true }),
+				},
+			},
+		};
+
+		const initialEnv = await getLocalRuntimeEnvironment();
+		expect(initialEnv.nativeBridge).toBe(true);
+		expect(initialEnv.apiLevel).toBe(35);
+		expect(initialEnv.avfSupported).toBe(true);
+		expect(initialEnv.installed).toBe(false);
+
+		const race = await probeLocalRuntimeMirrors();
+		expect(race.recommended?.mirror.id).toBe("tuna");
+		expect(race.recommended?.latencyMs).toBe(24);
+
+		const seenStages: string[] = [];
+		const outcome = await installOnDemandLocalRuntime({
+			mirrors: race.fallbackChain,
+			onProgress: ev => seenStages.push(ev.stage),
+		});
+		expect(outcome.ok).toBe(true);
+		expect(seenStages).toEqual(["downloading", "verifying", "ready"]);
+		if (outcome.ok) {
+			expect(outcome.environment.installed).toBe(true);
+			expect(outcome.environment.mirrorId).toBe("tuna");
+		}
+
+		const removed = await removeOnDemandLocalRuntime();
+		expect(removed.removed).toBe(true);
+		expect(removed.freedBytes).toBe(89_128_960);
+		expect(formatRuntimeBytes(89_128_960)).toBe("85.0 MB");
+	});
+
+	it("renders mirror race badge, expandable mirror selector, 1-click download, and uninstall in LocalRuntimePanel", async () => {
+		setLocale("zh-CN");
+		const offlineLoopback: LocalRuntimeFetch = async () => {
+			throw new TypeError("ECONNREFUSED");
+		};
+		const bundleBytes = new TextEncoder().encode("alpine-rootfs-mock-stream-bytes");
+		const fakeMirrorFetch: LocalRuntimeFetch = async (input, init) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+			if ((init?.method ?? "GET") === "HEAD") {
+				if (url.includes("tuna.tsinghua.edu.cn")) {
+					return new Response(null, { status: 200 });
+				}
+				await Bun.sleep(25);
+				return new Response(null, { status: 200 });
+			}
+			return new Response(bundleBytes, {
+				status: 200,
+				headers: { "content-length": String(bundleBytes.byteLength) },
+			});
+		};
+
+		const host = await mountNode(
+			createElement(LocalRuntimePanel, {
+				ports: [3113],
+				fetchImpl: offlineLoopback,
+				mirrorFetchImpl: fakeMirrorFetch,
+				autoProbeMirrors: true,
+			}),
+		);
+		await act(async () => {
+			await Bun.sleep(40);
+		});
+
+		expect(host.textContent ?? "").toContain("按需部署本机运行环境");
+		expect(host.textContent ?? "").toContain("自动优选 · 清华镜像");
+
+		// Expand mirror selector and verify Global / China / Custom options exist.
+		const toggleBtn = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("切换镜像源"));
+		expect(toggleBtn).toBeDefined();
+		await act(async () => {
+			toggleBtn?.click();
+		});
+		expect(host.querySelector("[data-mirror-drawer]")).not.toBeNull();
+		expect(host.textContent ?? "").toContain("阿里云镜像");
+
+		// Trigger 1-click download and verify installed state + uninstall flow.
+		const downloadBtn = host.querySelector<HTMLButtonElement>(".lr-deploy-btn");
+		expect(downloadBtn).not.toBeNull();
+		expect(downloadBtn?.textContent ?? "").toContain("一键下载并配置 (~85 MB)");
+		await act(async () => {
+			downloadBtn?.click();
+			await Bun.sleep(20);
+		});
+
+		expect(host.querySelector('[data-runtime-installed="true"]')).not.toBeNull();
+		expect(host.textContent ?? "").toContain("已安装 · v0.9.0");
+
+		const uninstallBtn = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("卸载并重置"));
+		expect(uninstallBtn).toBeDefined();
+		await act(async () => {
+			uninstallBtn?.click();
+			await Bun.sleep(10);
+		});
+		expect(host.querySelector('[data-runtime-installed="true"]')).toBeNull();
+		expect(host.textContent ?? "").toContain("已卸载本机运行环境");
 	});
 });

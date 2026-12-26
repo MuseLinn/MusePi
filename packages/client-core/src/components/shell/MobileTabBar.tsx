@@ -1,5 +1,13 @@
-import { Link2, MessageSquare, Settings } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import {
+	MessageCircle as MessageCircleIconData,
+	MessageCircleMore as MessageCircleMoreIconData,
+	Plug as PlugIconData,
+	PlugZap as PlugZapIconData,
+	Settings2 as Settings2IconData,
+	SlidersHorizontal as SlidersHorizontalIconData,
+} from "lucide";
+import { type IconInput, MorphIcon } from "morphicons/react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { isHarmonyShell } from "../../lib/capacitor";
 import { flyElement, tabMorphId, takeMorphRect } from "../../lib/scene-morph";
@@ -7,9 +15,56 @@ import { pressableProps } from "./Pressable";
 
 export type MobileTab = "connect" | "chat" | "settings";
 
-const ICONS = { connect: Link2, chat: MessageSquare, settings: Settings } as const;
+export interface MobileTabIconPair {
+	readonly idle: IconInput;
+	readonly active: IconInput;
+	readonly idleName: string;
+	readonly activeName: string;
+}
+
+/** Refined idle ↔ active Lucide morph pairs matching desktop's MorphIcon language. */
+export const MOBILE_TAB_ICONS: Readonly<Record<MobileTab, MobileTabIconPair>> = {
+	connect: {
+		idle: PlugIconData,
+		active: PlugZapIconData,
+		idleName: "Plug",
+		activeName: "PlugZap",
+	},
+	chat: {
+		idle: MessageCircleIconData,
+		active: MessageCircleMoreIconData,
+		idleName: "MessageCircle",
+		activeName: "MessageCircleMore",
+	},
+	settings: {
+		idle: SlidersHorizontalIconData,
+		active: Settings2IconData,
+		idleName: "SlidersHorizontal",
+		activeName: "Settings2",
+	},
+};
+
 const LABELS = { connect: "shell.tabConnect", chat: "shell.tabChat", settings: "shell.tabSettings" } as const;
 const ORDER: readonly MobileTab[] = ["connect", "chat", "settings"];
+
+function readMotionOff(): boolean {
+	if (typeof document === "undefined") return false;
+	return document.documentElement.classList.contains("gui-motion-off");
+}
+
+function useMotionOff(): boolean {
+	const [motionOff, setMotionOff] = useState<boolean>(readMotionOff);
+	useEffect(() => {
+		if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+		const root = document.documentElement;
+		const sync = (): void => setMotionOff(root.classList.contains("gui-motion-off"));
+		sync();
+		const observer = new MutationObserver(sync);
+		observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+		return () => observer.disconnect();
+	}, []);
+	return motionOff;
+}
 
 /** Floating bottom navigation for the mobile shells (Capacitor / HarmonyOS
  * ArkWeb / mobile PWA). Pinned above the gesture bar with 48px tap targets.
@@ -32,6 +87,8 @@ export function MobileTabBar({
 	const itemClass = (id: MobileTab): string => `sh-tabbar-item${active === id ? " sh-tabbar-item--active" : ""}`;
 	const navRef = useRef<HTMLElement | null>(null);
 	const indicatorRef = useRef<HTMLSpanElement | null>(null);
+	const [pressedTab, setPressedTab] = useState<MobileTab | null>(null);
+	const motionOff = useMotionOff();
 
 	// Positioning the tile is this effect's job alone.
 	//
@@ -90,22 +147,50 @@ export function MobileTabBar({
 			 * on the button itself. */}
 			<span ref={indicatorRef} className="sh-tabbar-indicator" aria-hidden="true" />
 			{ORDER.map(tab => {
-				const Icon = ICONS[tab];
+				const pair = MOBILE_TAB_ICONS[tab];
 				// Chat is only a destination once there is a session to show.
 				const chatGated = tab === "chat" && !chatAvailable;
+				const isActive = active === tab;
+				const isMorphed = isActive || (!chatGated && pressedTab === tab);
+				const clearPress = (): void => setPressedTab(prev => (prev === tab ? null : prev));
 				return (
 					<button
 						key={tab}
 						type="button"
 						className={itemClass(tab)}
 						data-tab-slot={tab}
-						data-morph-id={active === tab ? tabMorphId(tab) : undefined}
-						aria-current={active === tab ? "page" : undefined}
+						data-morph-id={isActive ? tabMorphId(tab) : undefined}
+						aria-current={isActive ? "page" : undefined}
 						disabled={chatGated}
-						onClick={() => onChange(tab)}
-						{...pressableProps({ disabled: chatGated })}
+						onPointerUp={clearPress}
+						onPointerCancel={clearPress}
+						onPointerLeave={clearPress}
+						onBlur={clearPress}
+						onClick={() => {
+							clearPress();
+							onChange(tab);
+						}}
+						{...pressableProps({
+							disabled: chatGated,
+							onPointerDown: () => {
+								if (!chatGated) setPressedTab(tab);
+							},
+						})}
 					>
-						<Icon size={20} aria-hidden="true" />
+						<span
+							className={`sh-tabbar-icon${isActive ? " sh-tabbar-icon--active" : ""}`}
+							data-morph-state={isMorphed ? "active" : "idle"}
+							data-morph-icon={isMorphed ? pair.activeName : pair.idleName}
+							aria-hidden="true"
+						>
+							<MorphIcon
+								icon={isMorphed ? pair.active : pair.idle}
+								size={20}
+								strokeWidth={isActive ? 2.15 : 1.9}
+								spring="snappy"
+								reducedMotion={motionOff ? "always" : "user"}
+							/>
+						</span>
 						{tab === "chat" && working && (
 							<span className="sh-tabbar-dot" role="img" aria-label={t("agents.agentStatusRunning")} />
 						)}

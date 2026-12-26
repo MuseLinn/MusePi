@@ -25,8 +25,16 @@
  *
  *   bun scripts/check-version-coherence.ts
  *   bun scripts/check-version-coherence.ts --tag v0.7.9
+ *   bun scripts/check-version-coherence.ts --family harmony-shell --tag harmony-v1.0.0
  */
-import { familyVersion, findVersionViolations, RELEASED_FAMILY, VERSION_FAMILIES } from "./version-families.ts";
+import {
+	familyVersion,
+	findVersionViolations,
+	HARMONY_APP_CONFIG_PATH,
+	RELEASED_FAMILY,
+	readHarmonyAppVersion,
+	VERSION_FAMILIES,
+} from "./version-families.ts";
 
 /**
  * Check a release tag against the version the family actually carries.
@@ -37,42 +45,73 @@ import { familyVersion, findVersionViolations, RELEASED_FAMILY, VERSION_FAMILIES
  * updater compares `app.getVersion()` against the feed, so a mismatch is a
  * permanent "update available" prompt, and the OTA manifest's download URLs are
  * built from the manifest version while the assets are named after the tag.
- * @param tag - the tag being released, with or without its `v` prefix.
+ * @param tag - the tag being released, carrying the family's tag prefix.
+ * @param familyId - version family to validate against; defaults to the product family.
  * @returns Violations describing the mismatch, empty when the tag is coherent.
  */
-async function findTagViolations(root: string, tag: string): Promise<string[]> {
-	const family = VERSION_FAMILIES.find(candidate => candidate.id === RELEASED_FAMILY);
-	if (family === undefined) throw new Error(`no version family ${RELEASED_FAMILY}`);
+async function findTagViolations(root: string, tag: string, familyId: string = RELEASED_FAMILY): Promise<string[]> {
+	const family = VERSION_FAMILIES.find(candidate => candidate.id === familyId);
+	if (family === undefined) {
+		const known = VERSION_FAMILIES.map(candidate => candidate.id).join(", ");
+		return [`unknown version family "${familyId}"; expected one of ${known}`];
+	}
 	const expectedPrefix = family.tagPrefix;
 	if (!tag.startsWith(expectedPrefix)) {
 		return [`tag "${tag}" must use the ${family.id} release form "${expectedPrefix}<version>"`];
 	}
 	const tagged = tag.slice(expectedPrefix.length);
 	const anchor = await familyVersion(root, family.id);
+	const violations: string[] = [];
 	// Agreement across the family is the default mode's job; this mode answers one
 	// question, whether the tag names the version the line is on.
 	if (anchor !== tagged) {
-		return [`tag ${tag} names ${tagged}, but version family ${family.id} is on ${anchor}`];
+		violations.push(`tag ${tag} names ${tagged}, but version family ${family.id} is on ${anchor}`);
 	}
-	return [];
+	if (family.surfaces.includes("harmony")) {
+		const harmonyApp = await readHarmonyAppVersion(root);
+		if (harmonyApp !== null) {
+			if (harmonyApp.versionName !== tagged) {
+				violations.push(
+					`${HARMONY_APP_CONFIG_PATH} says versionName "${harmonyApp.versionName ?? "(missing)"}", expected "${tagged}"`,
+				);
+			}
+			if (
+				harmonyApp.versionCode === null ||
+				!Number.isInteger(harmonyApp.versionCode) ||
+				harmonyApp.versionCode <= 0
+			) {
+				violations.push(
+					`${HARMONY_APP_CONFIG_PATH} has invalid versionCode (${harmonyApp.versionCode ?? "missing"}); expected a positive integer`,
+				);
+			}
+		}
+	}
+	return violations;
 }
 
 const root = process.cwd();
 const tagFlag = process.argv.indexOf("--tag");
 const requestedTag = tagFlag === -1 ? undefined : process.argv[tagFlag + 1];
+const familyFlag = process.argv.indexOf("--family");
+const requestedFamily = familyFlag === -1 ? RELEASED_FAMILY : process.argv[familyFlag + 1];
+
+if (familyFlag !== -1 && (requestedFamily === undefined || requestedFamily.startsWith("--"))) {
+	console.error("usage: bun scripts/check-version-coherence.ts [--family <id>] [--tag <prefix><version>]");
+	process.exit(2);
+}
 
 if (tagFlag !== -1) {
-	if (requestedTag === undefined) {
-		console.error("usage: bun scripts/check-version-coherence.ts [--tag v<version>]");
+	if (requestedTag === undefined || requestedTag.startsWith("--")) {
+		console.error("usage: bun scripts/check-version-coherence.ts [--family <id>] [--tag <prefix><version>]");
 		process.exit(2);
 	}
-	const tagViolations = await findTagViolations(root, requestedTag);
+	const tagViolations = await findTagViolations(root, requestedTag, requestedFamily);
 	if (tagViolations.length > 0) {
 		console.error("release tag does not match the tree:");
 		for (const violation of tagViolations) console.error(`  ${violation}`);
 		process.exit(1);
 	}
-	console.log(`tag ${requestedTag} matches the ${RELEASED_FAMILY} family`);
+	console.log(`tag ${requestedTag} matches the ${requestedFamily} family`);
 	process.exit(0);
 }
 

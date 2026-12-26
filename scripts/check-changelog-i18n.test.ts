@@ -153,4 +153,31 @@ describe("checkChangelogI18n — [Unreleased] line structure", () => {
 		const content = `${HEADER}## [1.2.3] - 2026-01-01\n\n### Fixed\n\n- 甲。\n  - EN: A.\n\n一段平铺正文。\n`;
 		expect(checkChangelogI18n(content).problems).toEqual([]);
 	});
+
+	test("accepts explicit product tags in both [Unreleased] and released sections", () => {
+		const content = [
+			HEADER.trimEnd(),
+			"",
+			"## [Unreleased]",
+			"",
+			"### 新功能",
+			"",
+			"- **[HarmonyOS] 原生设置页**：统一原生视觉。",
+			"  - EN: [HarmonyOS] Native settings: unified native styling.",
+			"- [移动端] **镜像测速下载**：自动选取最快镜像。",
+			"  - EN: [Mobile] Mirror-racing download: automatically picks fastest mirror.",
+			"",
+			"## [1.2.3] - 2026-01-01",
+			"",
+			"### 修复",
+			"",
+			"- **[TUI] 键盘导航修复**：不再跳过折叠项。",
+			"  - EN: [TUI] Keyboard navigation fix: no longer skips collapsed rows.",
+			"",
+		].join("\n");
+		const result = checkChangelogI18n(content);
+		expect(result.problems).toEqual([]);
+		expect(result.unreleased).toBe(2);
+		expect(result.released).toBe(1);
+	});
 });

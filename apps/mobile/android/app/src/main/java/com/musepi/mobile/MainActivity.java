@@ -71,6 +71,7 @@ public class MainActivity extends BridgeActivity {
 		});
 		registerPlugin(InsetsPlugin.class);
 		registerPlugin(LanDiscoveryPlugin.class);
+		registerPlugin(LocalRuntimePlugin.class);
 		registerPlugin(ShareTargetPlugin.class);
 		// A share-sheet handoff carrying only a connect/pair link becomes an
 		// ACTION_VIEW intent before the bridge reads launch data. Every other

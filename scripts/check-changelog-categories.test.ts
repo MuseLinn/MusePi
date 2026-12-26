@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { CHANGELOG_CATEGORIES, checkChangelogCategories } from "./check-changelog-categories.ts";
+import { checkChangelogVoice } from "./check-changelog-voice.ts";
 
 const HEADER = "# MusePi Changelog\n\n";
 
@@ -100,5 +101,63 @@ describe("checkChangelogCategories", () => {
 
 	test("exposes the canonical category order", () => {
 		expect(CHANGELOG_CATEGORIES).toEqual(["新功能", "改进", "修复"]);
+	});
+
+	test("accepts explicit product tags in bold or leading-tag form and keeps voice clean", () => {
+		const content = [
+			HEADER.trimEnd(),
+			"",
+			"## [Unreleased]",
+			"",
+			"### 新功能",
+			"",
+			"- **[HarmonyOS] 原生设置页统一**：全部子页改用 ArkUI 原生风格。",
+			"  - EN: [HarmonyOS] Unified native settings: all subpages use native ArkUI styling.",
+			"- **[移动端] 本地运行环境**：按需下载并测速选择镜像。",
+			"  - EN: [Mobile] Local runtime: on-demand download with mirror racing.",
+			"- [Desktop] **工作台监控卡片**：展示实时资源状态。",
+			"  - EN: [Desktop] Workbench telemetry card: shows live resource status.",
+			"",
+			"### 修复",
+			"",
+			"- **[TUI] 快捷键导航修复**：方向键不再跳过折叠行。",
+			"  - EN: [TUI] Shortcut navigation fix: arrow keys no longer skip folded rows.",
+			"",
+		].join("\n");
+		const catResult = checkChangelogCategories(content);
+		expect(catResult.problems).toEqual([]);
+		expect(catResult.checked).toBe(4);
+		expect(catResult.counts).toEqual({ 新功能: 3, 改进: 0, 修复: 1 });
+		expect(checkChangelogVoice(content).problems).toEqual([]);
+	});
+
+	test("distinguishes identical headlines across different products while catching same-product duplicates", () => {
+		const distinctProducts = [
+			HEADER.trimEnd(),
+			"",
+			"## [Unreleased]",
+			"",
+			"### 新功能",
+			"",
+			"- **[移动端] 本地运行环境**：Android 实现。",
+			"- **[鸿蒙] 本地运行环境**：HarmonyOS 实现。",
+			"",
+		].join("\n");
+		expect(checkChangelogCategories(distinctProducts).problems).toEqual([]);
+
+		const duplicateSameProduct = [
+			HEADER.trimEnd(),
+			"",
+			"## [Unreleased]",
+			"",
+			"### 新功能",
+			"",
+			"- **[HarmonyOS] 原生设置页**：第一条。",
+			"- [HarmonyOS] **原生设置页**：重复条目。",
+			"",
+		].join("\n");
+		const dupResult = checkChangelogCategories(duplicateSameProduct);
+		expect(dupResult.problems).toHaveLength(1);
+		expect(dupResult.problems[0]?.message).toContain("duplicate entry title");
 	});
 });

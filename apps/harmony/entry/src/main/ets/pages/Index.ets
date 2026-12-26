@@ -1,6 +1,6 @@
 import { webview } from '@kit.ArkWeb';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
-import { curves, display, promptAction, uiMaterial, window } from '@kit.ArkUI';
+import { SymbolGlyphModifier, curves, display, promptAction, uiMaterial, window } from '@kit.ArkUI';
 import { HdsSceneController, HdsSceneType, HdsVisualComponent } from '@kit.UIDesignKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { abilityAccessCtrl, bundleManager, common, ConfigurationConstant, Permissions } from '@kit.AbilityKit';
@@ -138,7 +138,8 @@ interface HarmonySessionRow {
 /** One destination in the side rail shown on tablet / unfolded / landscape. */
 interface MuseSideTab {
 	index: number;
-	icon: Resource;
+	idleSymbol: Resource;
+	activeSymbol: Resource;
 	label: Resource;
 }
 
@@ -380,6 +381,10 @@ struct Index {
 	 * `harmonyNative.setActiveTab`.
 	 */
 	@Local activeTab: number = 0;
+	/** Per-tab SymbolEffect triggers (-1 prevents spurious motion on initial mount). */
+	@Local tabTriggerConnect: number = -1;
+	@Local tabTriggerChat: number = -1;
+	@Local tabTriggerSettings: number = -1;
 	/**
 	 * The destination the WebView is actually showing.
 	 *
@@ -1315,7 +1320,38 @@ struct Index {
 		}
 		this.tabFromPage = true;
 		this.activeTab = index;
+		this.bumpTabEffect(index);
 		this.tabsController.changeIndex(index);
+	}
+
+	private bumpTabEffect(index: number): void {
+		if (index === 0) {
+			this.tabTriggerConnect = this.tabTriggerConnect < 0 ? 1 : this.tabTriggerConnect + 1;
+		} else if (index === 1) {
+			this.tabTriggerChat = this.tabTriggerChat < 0 ? 1 : this.tabTriggerChat + 1;
+		} else if (index === 2) {
+			this.tabTriggerSettings = this.tabTriggerSettings < 0 ? 1 : this.tabTriggerSettings + 1;
+		}
+	}
+
+	private tabEffectTrigger(index: number): number {
+		if (index === 0) {
+			return this.tabTriggerConnect;
+		}
+		if (index === 1) {
+			return this.tabTriggerChat;
+		}
+		return this.tabTriggerSettings;
+	}
+
+	private tabSymbolFor(index: number, active: boolean): Resource {
+		if (index === 0) {
+			return active ? $r('sys.symbol.desktop_fill') : $r('sys.symbol.desktop');
+		}
+		if (index === 1) {
+			return active ? $r('sys.symbol.message_fill') : $r('sys.symbol.message');
+		}
+		return active ? $r('sys.symbol.gearshape_fill') : $r('sys.symbol.gearshape');
 	}
 
 	/**
@@ -1337,6 +1373,7 @@ struct Index {
 			this.getUIContext().animateTo({ duration: TAB_SWITCH_MS, curve: Curve.FastOutSlowIn }, () => {
 				this.settingsOpen = true;
 				this.activeTab = 2;
+				this.bumpTabEffect(2);
 			});
 			this.tabsController.changeIndex(2);
 			return;
@@ -1353,6 +1390,7 @@ struct Index {
 			this.settingsOpen = false;
 			this.activeTab = index;
 			this.webTab = index;
+			this.bumpTabEffect(index);
 		});
 		this.tabsController.changeIndex(index);
 		this.pushTab(index);
@@ -1840,9 +1878,24 @@ struct Index {
 
 	private sideTabs(): MuseSideTab[] {
 		return [
-			{ index: 0, icon: $r('app.media.tab_connect'), label: $r('app.string.tab_connect') },
-			{ index: 1, icon: $r('app.media.tab_chat'), label: $r('app.string.tab_chat') },
-			{ index: 2, icon: $r('app.media.tab_settings'), label: $r('app.string.tab_settings') },
+			{
+				index: 0,
+				idleSymbol: $r('sys.symbol.desktop'),
+				activeSymbol: $r('sys.symbol.desktop_fill'),
+				label: $r('app.string.tab_connect'),
+			},
+			{
+				index: 1,
+				idleSymbol: $r('sys.symbol.message'),
+				activeSymbol: $r('sys.symbol.message_fill'),
+				label: $r('app.string.tab_chat'),
+			},
+			{
+				index: 2,
+				idleSymbol: $r('sys.symbol.gearshape'),
+				activeSymbol: $r('sys.symbol.gearshape_fill'),
+				label: $r('app.string.tab_settings'),
+			},
 		];
 	}
 
@@ -2535,21 +2588,34 @@ struct Index {
 	}
 
 	/**
-	 * Native bottom tab. This must stay `BottomTabBarStyle`: the immersive
-	 * material's press deformation (`interactive`) and the light that follows
-	 * the finger (`lightEffect`) are applied by the system TabBar itself — a
-	 * custom @Builder only paints pixels and loses both.
+	 * Native bottom tab with HarmonyOS `TabBarSymbol` + `SymbolGlyphModifier`.
+	 * Keeps `BottomTabBarStyle` so the system TabBar applies immersive press
+	 * deformation (`interactive`) and finger light (`lightEffect`), while
+	 * upgrading static SVGs to outlined/filled native vector symbols with
+	 * `BounceSymbolEffect` selection motion.
 	 */
-	private tabBarStyle(icon: Resource, text: Resource): BottomTabBarStyle {
+	private tabBarStyle(idleSymbol: Resource, activeSymbol: Resource, text: Resource): BottomTabBarStyle {
 		const selected = this.tabSelectedColor();
 		const idle = this.tabIdleColor();
-		return new BottomTabBarStyle(icon, text)
+		const normalMod = new SymbolGlyphModifier(idleSymbol)
+			.fontSize(this.nativeFontSize(22))
+			.fontColor([idle])
+			.renderingStrategy(SymbolRenderingStrategy.SINGLE);
+		const selectedMod = new SymbolGlyphModifier(activeSymbol)
+			.fontSize(this.nativeFontSize(22))
+			.fontColor([selected])
+			.renderingStrategy(SymbolRenderingStrategy.SINGLE)
+			.symbolEffect(new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP), true);
+		const tabSymbol: TabBarSymbol = {
+			normal: normalMod,
+			selected: selectedMod,
+		};
+		return BottomTabBarStyle.of(tabSymbol, text)
 			.labelStyle({
 				selectedColor: selected,
 				unselectedColor: idle,
 				font: { size: this.nativeFontSize(11), weight: FontWeight.Medium },
-			})
-			.iconStyle({ selectedColor: selected, unselectedColor: idle });
+			});
 	}
 
 	/** Page → native: hide the chrome under full-screen overlays. */
@@ -2775,11 +2841,14 @@ struct Index {
 			// the input always takes the row.
 			if (!this.tabRowOpen && !this.sideRailOn()) {
 				Button() {
-					Image(this.activeTab === 0 ? $r('app.media.tab_connect')
-						: (this.activeTab === 1 ? $r('app.media.tab_chat') : $r('app.media.tab_settings')))
-						.width(22)
-						.height(22)
-						.fillColor(this.accentHex)
+					SymbolGlyph(this.tabSymbolFor(this.activeTab, true))
+						.fontSize(this.nativeFontSize(21))
+						.fontColor([this.accentHex])
+						.renderingStrategy(SymbolRenderingStrategy.SINGLE)
+						.symbolEffect(
+							new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP),
+							this.tabEffectTrigger(this.activeTab),
+						)
 				}
 				.width(40)
 				.height(40)
@@ -3896,10 +3965,9 @@ struct Index {
 				Blank()
 				if (!this.sideRailOn()) {
 					Button() {
-						Image($r('app.media.tab_settings'))
-							.width(20)
-							.height(20)
-							.fillColor(this.primaryTextColor())
+						SymbolGlyph($r('sys.symbol.gearshape_fill'))
+							.fontSize(this.nativeFontSize(20))
+							.fontColor([this.primaryTextColor()])
 					}
 					.width(38)
 					.height(38)
@@ -4327,10 +4395,9 @@ struct Index {
 		Column({ space: 18 }) {
 			Column({ space: 10 }) {
 				Row() {
-					Image($r('app.media.tab_connect'))
-						.width(28)
-						.height(28)
-						.fillColor(this.accentTint(this.window.themeDark ? 0.92 : 0.85))
+					SymbolGlyph($r('sys.symbol.desktop'))
+						.fontSize(this.nativeFontSize(28))
+						.fontColor([this.accentTint(this.window.themeDark ? 0.92 : 0.85)])
 				}
 				.width(64)
 				.height(64)
@@ -4551,10 +4618,9 @@ struct Index {
 					Column({ space: 0 }) {
 						Row({ space: 12 }) {
 							Row() {
-								Image($r('app.media.tab_connect'))
-									.width(20)
-									.height(20)
-									.fillColor(index === 0 ? this.accentHex : this.secondaryTextColor())
+								SymbolGlyph(index === 0 ? $r('sys.symbol.desktop_fill') : $r('sys.symbol.desktop'))
+									.fontSize(this.nativeFontSize(20))
+									.fontColor([index === 0 ? this.accentHex : this.secondaryTextColor()])
 							}
 							.width(38)
 							.height(38)
@@ -4904,9 +4970,21 @@ struct Index {
 
 	@Builder
 	tabItems() {
-		TabContent().tabBar(this.tabBarStyle($r('app.media.tab_connect'), $r('app.string.tab_connect')))
-		TabContent().tabBar(this.tabBarStyle($r('app.media.tab_chat'), $r('app.string.tab_chat')))
-		TabContent().tabBar(this.tabBarStyle($r('app.media.tab_settings'), $r('app.string.tab_settings')))
+		TabContent().tabBar(this.tabBarStyle(
+			$r('sys.symbol.desktop'),
+			$r('sys.symbol.desktop_fill'),
+			$r('app.string.tab_connect'),
+		))
+		TabContent().tabBar(this.tabBarStyle(
+			$r('sys.symbol.message'),
+			$r('sys.symbol.message_fill'),
+			$r('app.string.tab_chat'),
+		))
+		TabContent().tabBar(this.tabBarStyle(
+			$r('sys.symbol.gearshape'),
+			$r('sys.symbol.gearshape_fill'),
+			$r('app.string.tab_settings'),
+		))
 	}
 
 	/**
@@ -4941,9 +5019,9 @@ struct Index {
 				.justifyContent(FlexAlign.Center)
 				.alignItems(VerticalAlign.Center)
 			}
-			this.sideRailItem($r('app.media.tab_connect'), $r('app.string.tab_connect'), 0)
-			this.sideRailItem($r('app.media.tab_chat'), $r('app.string.tab_chat'), 1)
-			this.sideRailItem($r('app.media.tab_settings'), $r('app.string.tab_settings'), 2)
+			this.sideRailItem($r('sys.symbol.desktop'), $r('sys.symbol.desktop_fill'), $r('app.string.tab_connect'), 0)
+			this.sideRailItem($r('sys.symbol.message'), $r('sys.symbol.message_fill'), $r('app.string.tab_chat'), 1)
+			this.sideRailItem($r('sys.symbol.gearshape'), $r('sys.symbol.gearshape_fill'), $r('app.string.tab_settings'), 2)
 		}
 		.width(SIDE_RAIL_WIDTH + this.insets().left)
 		.height('100%')
@@ -4958,20 +5036,28 @@ struct Index {
 		.border({ width: { right: 0.5 }, color: this.dividerColor() })
 	}
 
-	/** One rail destination: 22vp icon over an 11vp label. The selected
-	 *  capsule reads accent-then-icon (accent icon + tinted fill), the
-	 *  idle items stay quiet ink. `activeTab` is read in the body so the
-	 *  capsule follows page-driven tab changes, not only taps. */
+	/** One rail destination: native vector `SymbolGlyph` with outlined/filled
+	 *  morph transition (`ReplaceSymbolEffect` + `curves.springMotion()` scale)
+	 *  over an 11vp label. `activeTab` is read in the body so the capsule
+	 *  follows page-driven tab changes, not only taps. */
 	@Builder
-	sideRailItem(icon: Resource, label: Resource, index: number) {
+	sideRailItem(idleSymbol: Resource, activeSymbol: Resource, label: Resource, index: number) {
 		Column({ space: 4 }) {
-			Image(icon)
-				.width(22)
-				.height(22)
-				.fillColor(this.activeTab === index ? this.accentHex : this.tabIdleColor())
+			SymbolGlyph(this.activeTab === index ? activeSymbol : idleSymbol)
+				.fontSize(this.nativeFontSize(22))
+				.fontColor([this.activeTab === index ? this.accentHex : this.tabIdleColor()])
+				.renderingStrategy(SymbolRenderingStrategy.SINGLE)
+				.symbolEffect(
+					this.apiLevel >= 20
+						? new ReplaceSymbolEffect(EffectScope.WHOLE, ReplaceEffectType.CROSS_FADE)
+						: new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP),
+					this.tabEffectTrigger(index),
+				)
+				.scale(this.activeTab === index ? { x: 1.08, y: 1.08 } : { x: 1.0, y: 1.0 })
+				.animation({ curve: curves.springMotion(0.32, 0.72) })
 			Text(label)
 				.fontSize(this.nativeFontSize(11))
-				.fontWeight(FontWeight.Medium)
+				.fontWeight(this.activeTab === index ? FontWeight.Bold : FontWeight.Medium)
 				.fontColor(this.activeTab === index ? this.accentHex : this.tabIdleColor())
 		}
 		.width(SIDE_RAIL_WIDTH - 16)

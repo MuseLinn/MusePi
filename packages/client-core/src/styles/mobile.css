@@ -279,3 +279,51 @@ svg {
 .sh-tab-scene .sh-connect-method--scan .sh-connect-method-chev {
 	color: var(--accent-fg);
 }
+
+/* ── MobileTabBar MorphIcon active lift (bottom floating pill & wide rail) ─ */
+.sh-tabbar-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	transform: translate3d(0, 0, 0) scale(1);
+	transition: transform 180ms var(--spring-snappy, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.sh-tabbar-item--active .sh-tabbar-icon,
+.sh-tabbar-icon--active {
+	transform: translate3d(0, -1px, 0) scale(1.06);
+}
+
+.sh-side-rail .sh-tabbar-item--active .sh-tabbar-icon,
+.sh-side-rail .sh-tabbar-icon--active {
+	transform: translate3d(0, -1px, 0) scale(1.08);
+	filter: drop-shadow(0 2px 6px color-mix(in oklab, var(--color-accent) 28%, transparent));
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-tabbar-icon {
+		transition: none;
+	}
+
+	.sh-tabbar-item--active .sh-tabbar-icon,
+	.sh-tabbar-icon--active,
+	.sh-side-rail .sh-tabbar-item--active .sh-tabbar-icon,
+	.sh-side-rail .sh-tabbar-icon--active {
+		transform: none;
+		filter: none;
+	}
+}
+
+:root.gui-motion-off .sh-tabbar-icon {
+	transition: none;
+}
+
+:root.gui-motion-off .sh-tabbar-item--active .sh-tabbar-icon,
+:root.gui-motion-off .sh-tabbar-icon--active,
+:root.gui-motion-off .sh-side-rail .sh-tabbar-item--active .sh-tabbar-icon,
+:root.gui-motion-off .sh-side-rail .sh-tabbar-icon--active {
+	transform: none;
+	filter: none;
+}

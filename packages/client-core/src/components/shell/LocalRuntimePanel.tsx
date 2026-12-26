@@ -1,21 +1,65 @@
-import { Check, Copy, Laptop, Link2, Network, Plug, RefreshCw, Smartphone, Terminal } from "lucide-react";
+import {
+	Check,
+	ChevronDown,
+	Copy,
+	Download,
+	ExternalLink,
+	Globe,
+	HardDrive,
+	Laptop,
+	Link2,
+	Network,
+	Plug,
+	RefreshCw,
+	ShieldCheck,
+	Smartphone,
+	Terminal,
+	Trash2,
+	X,
+} from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { useLocale } from "../../i18n/use-locale.js";
+import { isNativeShell } from "../../lib/capacitor";
 import { copyToClipboard } from "../../lib/electron";
 import {
+	cancelOnDemandLocalRuntimeDownload,
 	DEFAULT_LOCAL_RUNTIME_PORTS,
 	detectHostPlatformHints,
+	formatRuntimeBytes,
+	getLocalRuntimeEnvironment,
 	type HostRuntimePlatform,
+	installOnDemandLocalRuntime,
 	isLocalRuntimeLink,
+	type LocalRuntimeEnvironment,
 	type LocalRuntimeFetch,
 	type LocalRuntimeProbeResult,
 	parseLocalRuntimePort,
 	probeLocalLinuxDaemon,
+	probeLocalRuntimeMirrors,
 	publishLocalRuntimeStatus,
+	type RuntimeDownloadProgress,
+	type RuntimeDownloadStage,
 	readSavedLocalRuntimePort,
+	removeOnDemandLocalRuntime,
 	writeSavedLocalRuntimePort,
 } from "../../lib/local-runtime";
+import {
+	DEFAULT_RUNTIME_MANIFEST,
+	type MirrorFetch,
+	normalizeMirrorUrl,
+	type RuntimeMirror,
+	type RuntimeMirrorRaceResult,
+	type RuntimeMirrorRegion,
+	type RuntimeMirrorSelectionMode,
+	readCustomMirrorUrl,
+	readMirrorSelectionMode,
+	readSelectedMirrorId,
+	resolveRuntimeMirrors,
+	writeCustomMirrorUrl,
+	writeMirrorSelectionMode,
+	writeSelectedMirrorId,
+} from "../../lib/runtime-mirrors";
 import { Segmented } from "./Segmented";
 
 export interface LocalRuntimePanelProps {
@@ -35,20 +79,53 @@ export interface LocalRuntimePanelProps {
 	ports?: readonly number[];
 	/** Optional per-request timeout override in ms. */
 	timeoutMs?: number;
-	/** Optional fetch implementation override (primarily for tests). */
+	/** Optional fetch implementation override for loopback probes (primarily for tests). */
 	fetchImpl?: LocalRuntimeFetch;
+	/** Optional fetch implementation override for mirror race / downloads (primarily for tests). */
+	mirrorFetchImpl?: MirrorFetch;
+	/** Override automatic mirror probing on mount (primarily for tests). */
+	autoProbeMirrors?: boolean;
 	/** Optional host platform override (primarily for tests). */
 	platformOverride?: HostRuntimePlatform;
+}
+
+const STAGE_ORDER: readonly RuntimeDownloadStage[] = ["probing", "downloading", "verifying", "ready"];
+
+function stageRank(stage: RuntimeDownloadStage): number {
+	if (stage === "probing") return 0;
+	if (stage === "downloading") return 1;
+	if (stage === "verifying" || stage === "extracting") return 2;
+	if (stage === "ready") return 3;
+	return -1;
+}
+
+function mirrorLabel(mirror: RuntimeMirror | null | undefined, fallbackId?: string | null): string {
+	if (mirror) return t(mirror.labelKey);
+	if (fallbackId) {
+		const builtin = DEFAULT_RUNTIME_MANIFEST.mirrors.find(entry => entry.id === fallbackId);
+		if (builtin) return t(builtin.labelKey);
+		if (fallbackId === "custom") return t("shell.localRuntime.mirrorNameCustom");
+		return fallbackId;
+	}
+	return t("shell.localRuntime.mirrorNameGithub");
+}
+
+function regionLabel(region: RuntimeMirrorRegion): string {
+	if (region === "china") return t("shell.localRuntime.mirrorRegionChina");
+	if (region === "custom") return t("shell.localRuntime.mirrorRegionCustom");
+	return t("shell.localRuntime.mirrorRegionGlobal");
 }
 
 /**
  * Code Workbench / Local Linux Runtime detail surface.
  *
- * Probes on-device loopback ports (`127.0.0.1`) for a running MusePi daemon
- * inside HarmonyOS (`uml-ohos` / Termony / HiShell) or Android 15/16+
- * (AVF Linux Terminal / Termux), offers zero-config one-click connect,
- * custom loopback port persistence, copyable Alpine/Debian bootstrap commands,
- * and concise platform port-forwarding guidance.
+ * Combines:
+ * 1. Opt-in On-Demand Local Runtime deployment (~85 MB Alpine aarch64 rootfs +
+ *    MusePi daemon bundle) with smart multi-mirror latency racing, custom URL
+ *    support, streaming progress + SHA-256 verification, and 1-tap uninstall.
+ * 2. Live `127.0.0.1` loopback daemon probe, zero-config 1-click Local Connect,
+ *    custom loopback port persistence, copyable Alpine/Debian bootstrap
+ *    commands, and concise platform port-forwarding guidance.
  */
 export function LocalRuntimePanel({
 	currentLink = "",
@@ -60,10 +137,13 @@ export function LocalRuntimePanel({
 	ports,
 	timeoutMs,
 	fetchImpl,
+	mirrorFetchImpl,
+	autoProbeMirrors,
 	platformOverride,
 }: LocalRuntimePanelProps): ReactNode {
 	useLocale();
 
+	// ── Loopback probe state ────────────────────────────────────────────────
 	const [savedPort, setSavedPort] = useState<number | null>(() => readSavedLocalRuntimePort());
 	const [portDraft, setPortDraft] = useState<string>(() => {
 		const stored = readSavedLocalRuntimePort();
@@ -78,6 +158,30 @@ export function LocalRuntimePanel({
 	const [result, setResult] = useState<LocalRuntimeProbeResult | null>(initialResult ?? null);
 	const [connecting, setConnecting] = useState(false);
 	const [copied, setCopied] = useState(false);
+
+	// ── On-demand runtime & mirror state ────────────────────────────────────
+	const [runtimeEnv, setRuntimeEnv] = useState<LocalRuntimeEnvironment | null>(null);
+	const [mirrorMode, setMirrorMode] = useState<RuntimeMirrorSelectionMode>(() => readMirrorSelectionMode());
+	const [selectedMirrorId, setSelectedMirrorId] = useState<string | null>(() => readSelectedMirrorId());
+	const [customUrl, setCustomUrl] = useState<string | null>(() => readCustomMirrorUrl());
+	const [customUrlDraft, setCustomUrlDraft] = useState<string>(() => readCustomMirrorUrl() ?? "");
+	const [customUrlError, setCustomUrlError] = useState<string | null>(null);
+	const [mirrorExpanded, setMirrorExpanded] = useState(false);
+	const shouldAutoProbeMirrors =
+		!compact &&
+		(autoProbeMirrors ??
+			(autoProbe &&
+				(mirrorFetchImpl !== undefined ||
+					isNativeShell() ||
+					(typeof window !== "undefined" && window.location?.href !== "about:blank"))));
+	const [probingMirrors, setProbingMirrors] = useState<boolean>(shouldAutoProbeMirrors);
+	const [mirrorRace, setMirrorRace] = useState<RuntimeMirrorRaceResult | null>(null);
+	const [downloadStage, setDownloadStage] = useState<RuntimeDownloadStage>("idle");
+	const [downloadProgress, setDownloadProgress] = useState<RuntimeDownloadProgress | null>(null);
+	const [downloadError, setDownloadError] = useState<string | null>(null);
+	const [fallbackDownloadUrl, setFallbackDownloadUrl] = useState<string | null>(null);
+	const [statusNotice, setStatusNotice] = useState<string | null>(null);
+	const [removing, setRemoving] = useState(false);
 
 	useEffect(() => {
 		if (initialResult !== undefined) {
@@ -97,6 +201,8 @@ export function LocalRuntimePanel({
 	const [distro, setDistro] = useState<"alpine" | "debian">(() => hints.commands[0]?.id ?? "alpine");
 
 	const probeAbortRef = useRef<AbortController | null>(null);
+	const mirrorAbortRef = useRef<AbortController | null>(null);
+	const downloadAbortRef = useRef<AbortController | null>(null);
 	const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const connectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const mountedRef = useRef(true);
@@ -106,6 +212,8 @@ export function LocalRuntimePanel({
 		return () => {
 			mountedRef.current = false;
 			probeAbortRef.current?.abort();
+			mirrorAbortRef.current?.abort();
+			downloadAbortRef.current?.abort();
 			if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
 			if (connectTimerRef.current !== null) clearTimeout(connectTimerRef.current);
 		};
@@ -141,6 +249,249 @@ export function LocalRuntimePanel({
 		void runProbe();
 	}, [shouldAutoProbe, runProbe]);
 
+	// Load on-demand runtime environment metadata when rendered in full mode.
+	useEffect(() => {
+		if (compact) return;
+		let alive = true;
+		void getLocalRuntimeEnvironment().then(env => {
+			if (!alive || !mountedRef.current) return;
+			setRuntimeEnv(env);
+			if (env.installed) setDownloadStage("ready");
+		});
+		return () => {
+			alive = false;
+		};
+	}, [compact]);
+
+	const candidateMirrors = useMemo(
+		() => resolveRuntimeMirrors({ mode: mirrorMode, customUrl }),
+		[mirrorMode, customUrl],
+	);
+
+	const runMirrorRace = useCallback(
+		async (overrideMirrors?: readonly RuntimeMirror[]): Promise<RuntimeMirrorRaceResult | null> => {
+			mirrorAbortRef.current?.abort();
+			const controller = new AbortController();
+			mirrorAbortRef.current = controller;
+			setProbingMirrors(true);
+			try {
+				const next = await probeLocalRuntimeMirrors({
+					mirrors: overrideMirrors ?? candidateMirrors,
+					fetchImpl: mirrorFetchImpl,
+					signal: controller.signal,
+				});
+				if (!mountedRef.current || controller.signal.aborted) return null;
+				setMirrorRace(next);
+				return next;
+			} finally {
+				if (mountedRef.current && !controller.signal.aborted) {
+					setProbingMirrors(false);
+				}
+			}
+		},
+		[candidateMirrors, mirrorFetchImpl],
+	);
+
+	useEffect(() => {
+		if (!shouldAutoProbeMirrors) return;
+		void runMirrorRace();
+	}, [shouldAutoProbeMirrors, runMirrorRace]);
+
+	const activeMirrorProbe = useMemo(() => {
+		if (!mirrorRace) return null;
+		if (mirrorMode === "custom") {
+			return mirrorRace.ranked.find(entry => entry.mirror.id === "custom") ?? mirrorRace.recommended;
+		}
+		if (selectedMirrorId) {
+			const explicit = mirrorRace.ranked.find(entry => entry.mirror.id === selectedMirrorId);
+			if (explicit) return explicit;
+		}
+		if (mirrorMode === "global" || mirrorMode === "china") {
+			const regionFastest = mirrorRace.ranked.find(entry => entry.ok && entry.mirror.region === mirrorMode);
+			if (regionFastest) return regionFastest;
+			const regionAny = mirrorRace.ranked.find(entry => entry.mirror.region === mirrorMode);
+			if (regionAny) return regionAny;
+		}
+		return mirrorRace.recommended ?? mirrorRace.ranked[0] ?? null;
+	}, [mirrorRace, mirrorMode, selectedMirrorId]);
+
+	const orderedDownloadChain = useMemo((): RuntimeMirror[] => {
+		const base = mirrorRace?.fallbackChain ?? candidateMirrors;
+		const preferredId = mirrorMode === "custom" ? "custom" : selectedMirrorId;
+		if (!preferredId) {
+			if (mirrorMode === "global" || mirrorMode === "china") {
+				const preferredRegion = base.filter(m => m.region === mirrorMode);
+				const rest = base.filter(m => m.region !== mirrorMode);
+				return [...preferredRegion, ...rest];
+			}
+			return [...base];
+		}
+		const chosen = base.find(m => m.id === preferredId);
+		if (!chosen) return [...base];
+		return [chosen, ...base.filter(m => m.id !== preferredId)];
+	}, [mirrorRace, candidateMirrors, mirrorMode, selectedMirrorId]);
+
+	const activeMirror = activeMirrorProbe?.mirror ?? orderedDownloadChain[0] ?? DEFAULT_RUNTIME_MANIFEST.mirrors[0]!;
+
+	const handleSelectMirrorMode = (nextMode: RuntimeMirrorSelectionMode): void => {
+		setMirrorMode(nextMode);
+		writeMirrorSelectionMode(nextMode);
+		if (nextMode !== "custom") {
+			setSelectedMirrorId(null);
+			writeSelectedMirrorId(null);
+		}
+		const nextCandidates = resolveRuntimeMirrors({ mode: nextMode, customUrl });
+		if (mirrorRace || shouldAutoProbeMirrors) {
+			void runMirrorRace(nextCandidates);
+		}
+	};
+
+	const handlePickMirror = (mirrorId: string): void => {
+		setSelectedMirrorId(mirrorId);
+		writeSelectedMirrorId(mirrorId);
+		if (mirrorId === "custom") {
+			setMirrorMode("custom");
+			writeMirrorSelectionMode("custom");
+		}
+	};
+
+	const handleSaveCustomMirror = (event: FormEvent): void => {
+		event.preventDefault();
+		const trimmed = customUrlDraft.trim();
+		if (trimmed === "") {
+			writeCustomMirrorUrl(null);
+			setCustomUrl(null);
+			setCustomUrlError(null);
+			if (mirrorMode === "custom") {
+				setMirrorMode("auto");
+				writeMirrorSelectionMode("auto");
+			}
+			return;
+		}
+		const normalized = normalizeMirrorUrl(trimmed);
+		if (!normalized) {
+			setCustomUrlError(t("shell.localRuntime.customMirrorInvalid"));
+			return;
+		}
+		writeCustomMirrorUrl(normalized);
+		setCustomUrl(normalized);
+		setCustomUrlDraft(normalized);
+		setCustomUrlError(null);
+		setMirrorMode("custom");
+		writeMirrorSelectionMode("custom");
+		setSelectedMirrorId("custom");
+		writeSelectedMirrorId("custom");
+		void runMirrorRace(resolveRuntimeMirrors({ mode: "custom", customUrl: normalized }));
+	};
+
+	const handleClearCustomMirror = (): void => {
+		writeCustomMirrorUrl(null);
+		setCustomUrl(null);
+		setCustomUrlDraft("");
+		setCustomUrlError(null);
+		setMirrorMode("auto");
+		writeMirrorSelectionMode("auto");
+		setSelectedMirrorId(null);
+		writeSelectedMirrorId(null);
+	};
+
+	const isDeploying =
+		downloadStage === "probing" ||
+		downloadStage === "downloading" ||
+		downloadStage === "verifying" ||
+		downloadStage === "extracting";
+
+	const handleStartInstall = async (): Promise<void> => {
+		if (isDeploying) return;
+		downloadAbortRef.current?.abort();
+		const controller = new AbortController();
+		downloadAbortRef.current = controller;
+		setDownloadError(null);
+		setFallbackDownloadUrl(null);
+		setStatusNotice(null);
+		setDownloadStage("probing");
+		setDownloadProgress({
+			stage: "probing",
+			bytesReceived: 0,
+			totalBytes: DEFAULT_RUNTIME_MANIFEST.expectedBytes,
+			mirrorId: activeMirror.id,
+			mirrorUrl: activeMirror.url,
+		});
+
+		let chain = orderedDownloadChain;
+		if (!mirrorRace) {
+			const raced = await runMirrorRace();
+			if (!mountedRef.current || controller.signal.aborted) return;
+			if (raced && raced.fallbackChain.length > 0) {
+				chain = raced.fallbackChain;
+			}
+		}
+
+		setDownloadStage("downloading");
+		const outcome = await installOnDemandLocalRuntime({
+			mirrors: chain,
+			manifest: DEFAULT_RUNTIME_MANIFEST,
+			signal: controller.signal,
+			fetchImpl: mirrorFetchImpl,
+			onProgress: progress => {
+				if (!mountedRef.current || controller.signal.aborted) return;
+				setDownloadStage(progress.stage);
+				setDownloadProgress(progress);
+			},
+		});
+
+		if (!mountedRef.current) return;
+		if (outcome.ok) {
+			setRuntimeEnv(outcome.environment);
+			setDownloadStage("ready");
+			setDownloadProgress({
+				stage: "ready",
+				bytesReceived: outcome.environment.installedBytes || DEFAULT_RUNTIME_MANIFEST.expectedBytes,
+				totalBytes: outcome.environment.installedBytes || DEFAULT_RUNTIME_MANIFEST.expectedBytes,
+				mirrorId: outcome.mirror.id,
+				mirrorUrl: outcome.mirror.url,
+			});
+			return;
+		}
+
+		if (outcome.aborted) {
+			setDownloadStage("cancelled");
+			setStatusNotice(t("shell.localRuntime.downloadCancelled"));
+			return;
+		}
+
+		setDownloadStage("error");
+		setDownloadError(t("shell.localRuntime.downloadFailed", { reason: outcome.error }));
+		setFallbackDownloadUrl(outcome.fallbackUrl ?? chain[0]?.url ?? null);
+	};
+
+	const handleCancelInstall = async (): Promise<void> => {
+		downloadAbortRef.current?.abort();
+		await cancelOnDemandLocalRuntimeDownload();
+		if (!mountedRef.current) return;
+		setDownloadStage("cancelled");
+		setStatusNotice(t("shell.localRuntime.downloadCancelled"));
+	};
+
+	const handleUninstall = async (): Promise<void> => {
+		if (removing) return;
+		setRemoving(true);
+		setDownloadError(null);
+		try {
+			const res = await removeOnDemandLocalRuntime();
+			if (!mountedRef.current) return;
+			const nextEnv = await getLocalRuntimeEnvironment();
+			if (!mountedRef.current) return;
+			setRuntimeEnv(nextEnv);
+			setDownloadStage("idle");
+			setDownloadProgress(null);
+			setStatusNotice(t("shell.localRuntime.removedNotice", { size: formatRuntimeBytes(res.freedBytes) }));
+		} finally {
+			if (mountedRef.current) setRemoving(false);
+		}
+	};
+
+	// ── Port & command handlers ─────────────────────────────────────────────
 	const handleSavePort = (event: FormEvent): void => {
 		event.preventDefault();
 		const trimmed = portDraft.trim();
@@ -206,6 +557,32 @@ export function LocalRuntimePanel({
 				})
 			: t("settings.localLinux.statusOfflineDetail");
 
+	const mirrorBadgeText = probingMirrors
+		? t("shell.localRuntime.probingMirrors")
+		: activeMirrorProbe?.ok && activeMirrorProbe.latencyMs !== null
+			? mirrorMode === "auto" && !selectedMirrorId
+				? t("shell.localRuntime.autoSelected", {
+						mirror: mirrorLabel(activeMirrorProbe.mirror),
+						latency: String(activeMirrorProbe.latencyMs),
+					})
+				: t("shell.localRuntime.selectedMirror", {
+						mirror: mirrorLabel(activeMirrorProbe.mirror),
+						latency: String(activeMirrorProbe.latencyMs),
+					})
+			: mirrorRace && !mirrorRace.recommended
+				? t("shell.localRuntime.mirrorsUnavailable")
+				: t("shell.localRuntime.autoSelectedPending", { mirror: mirrorLabel(activeMirror) });
+
+	const progressPct = useMemo(() => {
+		if (downloadStage === "ready") return 100;
+		if (downloadStage === "verifying" || downloadStage === "extracting") return 96;
+		if (!downloadProgress || downloadProgress.totalBytes <= 0) return downloadStage === "probing" ? 6 : 12;
+		return Math.max(4, Math.min(95, Math.round((downloadProgress.bytesReceived / downloadProgress.totalBytes) * 95)));
+	}, [downloadStage, downloadProgress]);
+
+	const currentStageIndex = stageRank(downloadStage);
+	const isInstalled = Boolean(runtimeEnv?.installed);
+
 	return (
 		<div
 			className={`lr-panel${compact ? " lr-panel--compact" : ""}`}
@@ -249,6 +626,285 @@ export function LocalRuntimePanel({
 						</button>
 					</div>
 					<p className="lr-hero-desc">{t("settings.localLinux.heroDesc")}</p>
+				</section>
+			)}
+
+			{!compact && (
+				<section className="lr-section" aria-labelledby="lr-ondemand-heading" data-ondemand-runtime="true">
+					<h3 id="lr-ondemand-heading" className="lr-section-title">
+						{t("shell.localRuntime.onDemandTitle")}
+					</h3>
+					<div className="lr-card">
+						<div className="lr-row lr-row--stack">
+							<div className="lr-ondemand-head">
+								<div className="lr-row-lead">
+									<span className="lr-icon-badge" data-tone="deploy" aria-hidden="true">
+										<HardDrive size={17} />
+									</span>
+									<div className="lr-row-copy">
+										<span className="lr-row-title">{t("shell.localRuntime.onDemandTitle")}</span>
+										<span className="lr-row-desc">{t("shell.localRuntime.onDemandDesc")}</span>
+									</div>
+								</div>
+								{runtimeEnv?.avfSupported && runtimeEnv.apiLevel !== null && (
+									<span className="lr-env-chip">
+										<ShieldCheck size={12} aria-hidden="true" />
+										<span>{t("shell.localRuntime.avfReadyBadge", { api: String(runtimeEnv.apiLevel) })}</span>
+									</span>
+								)}
+							</div>
+
+							<div className="lr-mirror-bar">
+								<div className="lr-mirror-pill" data-mirror-status={activeMirrorProbe?.ok ? "ok" : "pending"}>
+									<Globe size={13} aria-hidden="true" />
+									<span>{mirrorBadgeText}</span>
+								</div>
+								<div className="lr-mirror-actions">
+									<button
+										type="button"
+										className="lr-action-btn lr-action-btn--ghost"
+										disabled={probingMirrors || isDeploying}
+										onClick={() => void runMirrorRace()}
+									>
+										<RefreshCw
+											size={13}
+											className={probingMirrors ? "lr-spin" : undefined}
+											aria-hidden="true"
+										/>
+										<span>{t("shell.localRuntime.retestMirrors")}</span>
+									</button>
+									<button
+										type="button"
+										className="lr-action-btn lr-action-btn--ghost"
+										aria-expanded={mirrorExpanded}
+										onClick={() => setMirrorExpanded(prev => !prev)}
+									>
+										<span>{t("shell.localRuntime.mirrorSelectorToggle")}</span>
+										<ChevronDown
+											size={14}
+											className={`lr-chevron${mirrorExpanded ? " lr-chevron--open" : ""}`}
+											aria-hidden="true"
+										/>
+									</button>
+								</div>
+							</div>
+
+							{mirrorExpanded && (
+								<div className="lr-mirror-drawer" data-mirror-drawer="true">
+									<Segmented
+										ariaLabel={t("shell.localRuntime.mirrorSelectorToggle")}
+										value={mirrorMode}
+										options={[
+											{ value: "auto", label: t("shell.localRuntime.mirrorModeAuto") },
+											{ value: "global", label: t("shell.localRuntime.mirrorModeGlobal") },
+											{ value: "china", label: t("shell.localRuntime.mirrorModeChina") },
+											{ value: "custom", label: t("shell.localRuntime.mirrorModeCustom") },
+										]}
+										onChange={next => handleSelectMirrorMode(next as RuntimeMirrorSelectionMode)}
+									/>
+
+									<div
+										className="lr-mirror-list"
+										role="radiogroup"
+										aria-label={t("shell.localRuntime.mirrorSelectorToggle")}
+									>
+										{(
+											mirrorRace?.ranked ??
+											candidateMirrors.map(mirror => ({ mirror, ok: false, latencyMs: null }))
+										).map(entry => {
+											const isChosen = activeMirror.id === entry.mirror.id;
+											return (
+												<button
+													key={entry.mirror.id}
+													type="button"
+													role="radio"
+													aria-checked={isChosen}
+													className={`lr-mirror-option${isChosen ? " lr-mirror-option--active" : ""}`}
+													onClick={() => handlePickMirror(entry.mirror.id)}
+												>
+													<span className="lr-mirror-option-main">
+														<span className="lr-mirror-option-name">{mirrorLabel(entry.mirror)}</span>
+														<span className="lr-mirror-region-tag">
+															{regionLabel(entry.mirror.region)}
+														</span>
+													</span>
+													<span
+														className={`lr-mirror-latency${
+															entry.ok ? " lr-mirror-latency--ok" : " lr-mirror-latency--down"
+														}`}
+													>
+														{entry.ok && entry.latencyMs !== null
+															? t("shell.localRuntime.mirrorLatencyMs", {
+																	latency: String(entry.latencyMs),
+																})
+															: mirrorRace
+																? t("shell.localRuntime.mirrorUnreachable")
+																: "—"}
+													</span>
+												</button>
+											);
+										})}
+									</div>
+
+									<form className="lr-custom-mirror-form" onSubmit={handleSaveCustomMirror}>
+										<input
+											type="url"
+											className="lr-custom-mirror-input"
+											value={customUrlDraft}
+											onChange={event => {
+												setCustomUrlDraft(event.target.value);
+												if (customUrlError) setCustomUrlError(null);
+											}}
+											placeholder={t("shell.localRuntime.customMirrorPlaceholder")}
+											aria-label={t("shell.localRuntime.mirrorModeCustom")}
+										/>
+										<button type="submit" className="lr-action-btn">
+											{t("shell.localRuntime.customMirrorSave")}
+										</button>
+										{customUrl !== null && (
+											<button
+												type="button"
+												className="lr-action-btn lr-action-btn--ghost"
+												onClick={handleClearCustomMirror}
+											>
+												{t("shell.localRuntime.customMirrorClear")}
+											</button>
+										)}
+									</form>
+									{customUrlError !== null && (
+										<p className="lr-port-error" role="alert">
+											{customUrlError}
+										</p>
+									)}
+								</div>
+							)}
+
+							{isDeploying && (
+								<div className="lr-progress-box" data-download-stage={downloadStage}>
+									<div className="lr-stage-steps" aria-live="polite">
+										{STAGE_ORDER.map((stage, idx) => {
+											const done = currentStageIndex > idx;
+											const active = currentStageIndex === idx;
+											const stageLabel =
+												stage === "probing"
+													? t("shell.localRuntime.stageProbe")
+													: stage === "downloading"
+														? t("shell.localRuntime.stageDownload")
+														: stage === "verifying"
+															? t("shell.localRuntime.stageVerify")
+															: t("shell.localRuntime.stageReady");
+											return (
+												<span
+													key={stage}
+													className={`lr-stage-step${done ? " lr-stage-step--done" : active ? " lr-stage-step--active" : ""}`}
+												>
+													{stageLabel}
+												</span>
+											);
+										})}
+									</div>
+
+									<div
+										className="lr-progress-track"
+										role="progressbar"
+										aria-valuemin={0}
+										aria-valuemax={100}
+										aria-valuenow={progressPct}
+									>
+										<span className="lr-progress-fill" style={{ width: `${progressPct}%` }} />
+									</div>
+
+									<div className="lr-progress-foot">
+										<span className="lr-progress-meta">
+											{t("shell.localRuntime.progressDetail", {
+												received: formatRuntimeBytes(downloadProgress?.bytesReceived ?? 0),
+												total: formatRuntimeBytes(
+													downloadProgress?.totalBytes || DEFAULT_RUNTIME_MANIFEST.expectedBytes,
+												),
+												mirror: mirrorLabel(activeMirror, downloadProgress?.mirrorId),
+											})}
+										</span>
+										<button
+											type="button"
+											className="lr-action-btn lr-action-btn--ghost"
+											onClick={() => void handleCancelInstall()}
+										>
+											<X size={13} aria-hidden="true" />
+											<span>{t("shell.localRuntime.cancelDownload")}</span>
+										</button>
+									</div>
+								</div>
+							)}
+
+							{isInstalled && !isDeploying && (
+								<div className="lr-installed-bar" data-runtime-installed="true">
+									<div className="lr-installed-meta">
+										<span className="lr-installed-badge">
+											<Check size={14} aria-hidden="true" />
+											<span>
+												{t("shell.localRuntime.installedSummary", {
+													version: runtimeEnv?.version ?? DEFAULT_RUNTIME_MANIFEST.version,
+													size: formatRuntimeBytes(runtimeEnv?.installedBytes ?? 0),
+												})}
+											</span>
+										</span>
+										{runtimeEnv?.mirrorId && (
+											<span className="lr-installed-source">
+												{t("shell.localRuntime.installedSource", {
+													mirror: mirrorLabel(null, runtimeEnv.mirrorId),
+												})}
+											</span>
+										)}
+									</div>
+									<button
+										type="button"
+										className="lr-action-btn lr-action-btn--danger"
+										disabled={removing}
+										onClick={() => void handleUninstall()}
+									>
+										<Trash2 size={14} aria-hidden="true" />
+										<span>{t("shell.localRuntime.uninstallAction")}</span>
+									</button>
+								</div>
+							)}
+
+							{!isInstalled && !isDeploying && (
+								<div className="lr-deploy-cta-row">
+									<button type="button" className="lr-deploy-btn" onClick={() => void handleStartInstall()}>
+										<Download size={15} aria-hidden="true" />
+										<span>
+											{downloadStage === "error"
+												? t("shell.localRuntime.retryDownload")
+												: t("shell.localRuntime.downloadAction")}
+										</span>
+									</button>
+								</div>
+							)}
+
+							{downloadError !== null && (
+								<div className="lr-deploy-alert" role="alert">
+									<span>{downloadError}</span>
+									{fallbackDownloadUrl && (
+										<a
+											className="lr-direct-link"
+											href={fallbackDownloadUrl}
+											target="_blank"
+											rel="noopener noreferrer"
+										>
+											<ExternalLink size={12} aria-hidden="true" />
+											<span>{t("shell.localRuntime.directDownloadLink")}</span>
+										</a>
+									)}
+								</div>
+							)}
+
+							{statusNotice !== null && downloadError === null && (
+								<p className="lr-deploy-notice" role="status">
+									{statusNotice}
+								</p>
+							)}
+						</div>
+					</div>
 				</section>
 			)}
 

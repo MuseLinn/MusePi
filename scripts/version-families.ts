@@ -81,6 +81,8 @@ export interface VersionFamily {
 export type ReleaseSurface =
 	/** `apps/mobile/android/app/build.gradle` — `versionName` follows, `versionCode` increments. */
 	| "android"
+	/** `apps/harmony/AppScope/app.json5` — `versionName` follows, `versionCode` is a positive integer. */
+	| "harmony"
 	/** `Cargo.toml` `[workspace.package]` version. */
 	| "rust-workspace"
 	/** The `__piNativesV…` sentinel that rejects a stale `.node` on disk. */
@@ -89,6 +91,27 @@ export type ReleaseSurface =
 	| "web-fallback"
 	/** The single `CHANGELOG.musepi.md` release section. */
 	| "changelog";
+
+export const HARMONY_APP_CONFIG_PATH = "apps/harmony/AppScope/app.json5";
+
+export interface HarmonyAppVersion {
+	readonly versionName: string | null;
+	readonly versionCode: number | null;
+}
+
+/**
+ * Read `versionName` and `versionCode` from `apps/harmony/AppScope/app.json5`.
+ * Returns `null` when the file is absent (e.g. minimal workspace fixtures).
+ */
+export async function readHarmonyAppVersion(root: string): Promise<HarmonyAppVersion | null> {
+	const file = Bun.file(`${root}/${HARMONY_APP_CONFIG_PATH}`);
+	if (!(await file.exists())) return null;
+	const text = await file.text();
+	const versionName = /"versionName"\s*:\s*"([^"]*)"/.exec(text)?.[1] ?? null;
+	const rawCode = /"versionCode"\s*:\s*(-?\d+)/.exec(text)?.[1];
+	const versionCode = rawCode !== undefined ? Number.parseInt(rawCode, 10) : null;
+	return { versionName, versionCode };
+}
 
 /** One manifest a family selects. */
 interface FamilyMember {
@@ -181,8 +204,9 @@ export const VERSION_FAMILIES: readonly VersionFamily[] = [
 		anchor: "apps/harmony/package.json",
 		released: false,
 		tagPrefix: "harmony-v",
-		surfaces: [],
-		rationale: "the HarmonyOS shell is packaged by its own toolchain and ships on its own cadence",
+		surfaces: ["harmony"],
+		rationale:
+			"the HarmonyOS shell is packaged by its own toolchain on its own cadence, and AppScope/app.json5 carries its versionName/versionCode contract",
 	},
 ] as const;
 
@@ -288,6 +312,43 @@ export async function findVersionViolations(root: string): Promise<VersionViolat
 			const unpublishable = !SEMVER.test(member.version);
 			if (unpublishable || (family.lockstep && agreed !== null && member.version !== agreed)) {
 				violations.push({ family: family.id, member, expected: agreed, rationale: family.rationale });
+			}
+		}
+		if (family.surfaces.includes("harmony") && agreed !== null) {
+			const harmonyApp = await readHarmonyAppVersion(root);
+			if (harmonyApp !== null) {
+				if (harmonyApp.versionName !== agreed) {
+					violations.push({
+						family: family.id,
+						member: {
+							path: HARMONY_APP_CONFIG_PATH,
+							name: HARMONY_APP_CONFIG_PATH,
+							version: harmonyApp.versionName
+								? `versionName=${harmonyApp.versionName}`
+								: "(missing versionName)",
+							private: true,
+						},
+						expected: agreed,
+						rationale: family.rationale,
+					});
+				}
+				if (
+					harmonyApp.versionCode === null ||
+					!Number.isInteger(harmonyApp.versionCode) ||
+					harmonyApp.versionCode <= 0
+				) {
+					violations.push({
+						family: family.id,
+						member: {
+							path: HARMONY_APP_CONFIG_PATH,
+							name: HARMONY_APP_CONFIG_PATH,
+							version: `versionCode=${harmonyApp.versionCode ?? "(missing)"}`,
+							private: true,
+						},
+						expected: "positive integer versionCode",
+						rationale: family.rationale,
+					});
+				}
 			}
 		}
 	}

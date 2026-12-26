@@ -10,6 +10,7 @@ import {
 	MessageSquareMore,
 	Moon,
 	ShieldCheck,
+	Terminal,
 	Zap,
 } from "lucide-react";
 import type { PointerEvent, ReactNode } from "react";
@@ -20,6 +21,7 @@ import { useBackLayer } from "../../lib/back-stack";
 import { isNativeShell } from "../../lib/capacitor";
 import { haptic } from "../../lib/haptics";
 import { readMobilePref, writeMobilePref } from "../../lib/mobile-prefs.js";
+import { readVersionedOneOf, type VersionedKey, writeVersioned } from "../../lib/storage-keys";
 
 /** Persisted flag indicating the user has completed or skipped mobile onboarding. */
 export const MOBILE_ONBOARDING_DONE_KEY = "musepi.mobile.onboarding.done.v1";
@@ -27,7 +29,25 @@ export const MOBILE_ONBOARDING_DONE_KEY = "musepi.mobile.onboarding.done.v1";
 /** Window event dispatched to replay the immersive mobile onboarding experience. */
 export const MOBILE_ONBOARDING_OPEN_EVENT = "musepi-open-mobile-onboarding";
 
+/** Window event dispatched when a user opts into configuring the on-demand local workbench. */
+export const MOBILE_LOCAL_WORKBENCH_ROUTE_EVENT = "musepi:open-local-workbench";
+
+export type MobileWorkMode = "remote" | "local-workbench";
+
+export const MOBILE_WORK_MODE_KEY: VersionedKey = {
+	key: "musepi.mobile.work-mode.v1",
+	legacy: [],
+};
+
 const SLIDE_COUNT = 3;
+
+export function readMobileWorkMode(): MobileWorkMode {
+	return readVersionedOneOf(MOBILE_WORK_MODE_KEY, ["remote", "local-workbench"] as const) ?? "remote";
+}
+
+export function writeMobileWorkMode(mode: MobileWorkMode): void {
+	writeVersioned(MOBILE_WORK_MODE_KEY, mode);
+}
 
 export function isMobileOnboardingDone(): boolean {
 	try {
@@ -246,12 +266,18 @@ function SlideMockup({ slide }: { slide: number }): ReactNode {
 
 export interface MobileOnboardingProps {
 	onComplete(): void;
+	/** Optional callback invoked when the user chooses to configure the on-demand local workbench. */
+	onOpenLocalWorkbench?(): void;
 	/** Optional initial slide index (0..2). */
 	initialSlide?: number;
 }
 
 /** Immersive 3-slide atmospheric onboarding showcase for MusePi mobile & tablet. */
-export function MobileOnboarding({ onComplete, initialSlide = 0 }: MobileOnboardingProps): ReactNode {
+export function MobileOnboarding({
+	onComplete,
+	onOpenLocalWorkbench,
+	initialSlide = 0,
+}: MobileOnboardingProps): ReactNode {
 	useLocale();
 
 	const [slide, setSlide] = useState(() => Math.max(0, Math.min(SLIDE_COUNT - 1, initialSlide)));
@@ -259,6 +285,7 @@ export function MobileOnboarding({ onComplete, initialSlide = 0 }: MobileOnboard
 	const [alertsEnabled, setAlertsEnabled] = useState(
 		() => readMobilePref("notifyOnFinish", true) || readMobilePref("notifyOnAsk", true),
 	);
+	const [workMode, setWorkMode] = useState<MobileWorkMode>(() => readMobileWorkMode());
 	const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
 	const goTo = useCallback((next: number): void => {
@@ -279,13 +306,28 @@ export function MobileOnboarding({ onComplete, initialSlide = 0 }: MobileOnboard
 	const finishPrimary = useCallback((): void => {
 		writeMobilePref("notifyOnFinish", alertsEnabled);
 		writeMobilePref("notifyOnAsk", alertsEnabled);
+		writeMobileWorkMode(workMode);
 		if (alertsEnabled) {
 			void requestAlertsPermission();
 		}
 		markMobileOnboardingDone();
 		haptic(12);
 		onComplete();
-	}, [alertsEnabled, onComplete]);
+		if (workMode === "local-workbench") {
+			onOpenLocalWorkbench?.();
+			if (typeof window !== "undefined") {
+				window.dispatchEvent(new CustomEvent(MOBILE_LOCAL_WORKBENCH_ROUTE_EVENT));
+				const tabSwitch = (window as unknown as { __musepiTab?: (tab: string) => void }).__musepiTab;
+				if (typeof tabSwitch === "function") tabSwitch("settings");
+			}
+		}
+	}, [alertsEnabled, workMode, onComplete, onOpenLocalWorkbench]);
+
+	const selectWorkMode = (next: MobileWorkMode): void => {
+		setWorkMode(next);
+		writeMobileWorkMode(next);
+		haptic(8);
+	};
 
 	const toggleAlerts = (): void => {
 		const next = !alertsEnabled;
@@ -350,9 +392,12 @@ export function MobileOnboarding({ onComplete, initialSlide = 0 }: MobileOnboard
 		t("settings.mobile.onboardingSlide3Subtitle"),
 	] as const;
 
-	const finalCtaLabel = alertsEnabled
-		? t("settings.mobile.onboardingTurnOnNotifications")
-		: t("settings.mobile.onboardingGetStarted");
+	const finalCtaLabel =
+		workMode === "local-workbench"
+			? t("shell.onboardingCtaSetupLocal")
+			: alertsEnabled
+				? t("settings.mobile.onboardingTurnOnNotifications")
+				: t("settings.mobile.onboardingGetStarted");
 
 	return (
 		<div
@@ -386,22 +431,69 @@ export function MobileOnboarding({ onComplete, initialSlide = 0 }: MobileOnboard
 					<p className="mobo-subtitle">{subtitles[slide]}</p>
 
 					{isLast && (
-						<button
-							type="button"
-							role="switch"
-							aria-checked={alertsEnabled}
-							aria-label={t("settings.mobile.onboardingAlertsTitle")}
-							className="mobo-pref-card"
-							onClick={toggleAlerts}
-						>
-							<span className="mobo-pref-head">
-								<span className="mobo-pref-title">{t("settings.mobile.onboardingAlertsTitle")}</span>
-								<span className={`mobo-toggle${alertsEnabled ? " mobo-toggle--on" : ""}`} aria-hidden="true">
-									<span className="mobo-toggle-knob" />
+						<div className="mobo-final-cards">
+							<div className="mobo-mode-group" role="radiogroup" aria-label={t("shell.onboardingWorkModeTitle")}>
+								<span className="mobo-mode-label">{t("shell.onboardingWorkModeTitle")}</span>
+								<div className="mobo-mode-options">
+									<button
+										type="button"
+										role="radio"
+										aria-checked={workMode === "remote"}
+										className={`mobo-mode-card${workMode === "remote" ? " mobo-mode-card--selected" : ""}`}
+										data-work-mode="remote"
+										onClick={() => selectWorkMode("remote")}
+									>
+										<span className="mobo-mode-icon" aria-hidden="true">
+											<Laptop size={15} />
+										</span>
+										<span className="mobo-mode-copy">
+											<span className="mobo-mode-title">{t("shell.onboardingWorkModeRemoteTitle")}</span>
+											<span className="mobo-mode-desc">{t("shell.onboardingWorkModeRemoteDesc")}</span>
+										</span>
+										<span className="mobo-mode-check" aria-hidden="true">
+											{workMode === "remote" && <Check size={13} strokeWidth={2.6} />}
+										</span>
+									</button>
+
+									<button
+										type="button"
+										role="radio"
+										aria-checked={workMode === "local-workbench"}
+										className={`mobo-mode-card${workMode === "local-workbench" ? " mobo-mode-card--selected" : ""}`}
+										data-work-mode="local-workbench"
+										onClick={() => selectWorkMode("local-workbench")}
+									>
+										<span className="mobo-mode-icon mobo-mode-icon--local" aria-hidden="true">
+											<Terminal size={15} />
+										</span>
+										<span className="mobo-mode-copy">
+											<span className="mobo-mode-title">{t("shell.onboardingWorkModeLocalTitle")}</span>
+											<span className="mobo-mode-desc">{t("shell.onboardingWorkModeLocalDesc")}</span>
+										</span>
+										<span className="mobo-mode-check" aria-hidden="true">
+											{workMode === "local-workbench" && <Check size={13} strokeWidth={2.6} />}
+										</span>
+									</button>
+								</div>
+							</div>
+
+							<button
+								type="button"
+								role="switch"
+								aria-checked={alertsEnabled}
+								aria-label={t("settings.mobile.onboardingAlertsTitle")}
+								className="mobo-pref-card"
+								onClick={toggleAlerts}
+							>
+								<span className="mobo-pref-head">
+									<span className="mobo-pref-title">{t("settings.mobile.onboardingAlertsTitle")}</span>
+									<span className={`mobo-toggle${alertsEnabled ? " mobo-toggle--on" : ""}`} aria-hidden="true">
+										<span className="mobo-toggle-knob" />
+									</span>
 								</span>
-							</span>
-							<span className="mobo-pref-desc">{t("settings.mobile.onboardingAlertsDesc")}</span>
-						</button>
+								<span className="mobo-pref-desc">{t("settings.mobile.onboardingAlertsDesc")}</span>
+							</button>
+						</div>
 					)}
 				</section>
 			</main>
