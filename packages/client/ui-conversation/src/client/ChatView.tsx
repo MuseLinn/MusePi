@@ -366,7 +366,7 @@ function undoLeafTarget(entries: readonly SessionEntry[], leafKey: string | "roo
  * enum also stops a typo from blanking the running turn. `0` is what the
  * transcript means by unlimited.
  */
-function activityRowsToNumber(value: unknown): number {
+export function activityRowsToNumber(value: unknown): number {
 	if (typeof value !== "string") return 0;
 	if (value === "all") return 0;
 	const n = Number.parseInt(value, 10);

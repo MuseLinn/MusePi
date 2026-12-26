@@ -16,13 +16,32 @@ import type { GuiSessionStore } from "./session-store";
  */
 const stores = new Map<string, GuiSessionStore>();
 const eventListeners = new Map<string, Set<(event: StreamEvent) => void>>();
+const registryListeners = new Set<() => void>();
+
+function notifyRegistry(): void {
+	for (const listener of registryListeners) listener();
+}
 
 export function registerSideSessionStore(store: GuiSessionStore): void {
 	stores.set(store.sessionId, store);
+	notifyRegistry();
 }
 
 export function unregisterSideSessionStore(sessionId: string): void {
-	stores.delete(sessionId);
+	if (stores.delete(sessionId)) notifyRegistry();
+}
+
+/** Look up an already-mounted side-session store (e.g. for right-panel focus sync). */
+export function getSideSessionStore(sessionId: string | null | undefined): GuiSessionStore | null {
+	return sessionId ? (stores.get(sessionId) ?? null) : null;
+}
+
+/** Subscribe to side-session store registration / unregistration changes. */
+export function subscribeSideSessionStoreRegistry(listener: () => void): () => void {
+	registryListeners.add(listener);
+	return () => {
+		registryListeners.delete(listener);
+	};
 }
 
 /** Raw side-session envelopes (currently asks) for the view's own UI state. */

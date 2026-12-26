@@ -4234,6 +4234,50 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	font-weight: 400;
 }
 
+/* Floating dragged-pane preview card following the pointer (AGY parity). */
+.gui-split-drag-preview {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: 950;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: min(360px, 48vw);
+	padding: 6px 12px;
+	border-radius: var(--radius-lg);
+	border: 1px solid color-mix(in oklab, var(--color-accent) 34%, var(--border));
+	background: color-mix(in oklab, var(--color-surface-raised) 92%, transparent);
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	color: var(--color-text);
+	font-size: 12.5px;
+	line-height: 18px;
+	box-shadow: 0 12px 32px color-mix(in oklab, var(--color-shadow) 38%, transparent);
+	pointer-events: none;
+	user-select: none;
+	will-change: transform;
+}
+
+.gui-split-drag-preview-project {
+	flex-shrink: 0;
+	color: var(--color-text-muted);
+	font-weight: 500;
+}
+
+.gui-split-drag-preview-sep {
+	flex-shrink: 0;
+	color: var(--color-text-faint);
+}
+
+.gui-split-drag-preview-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
 /* ── Unified 4-Column Shell Alignment & AGY Workbench Frame ── */
 .gui-main:has(.gui-workbench-frame) > .gui-rail {
 	margin: calc(var(--gui-header-h) + var(--gui-shell-inset-top)) var(--gui-shell-rail-gap) var(--gui-shell-inset-bottom) var(--gui-card-gutter);

@@ -175,7 +175,11 @@ import {
 	writeChatReadingWidth,
 } from "@musepi/client-core/src/lib/session-tabs";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
-import { applySideSessionEvent } from "@musepi/client-core/src/lib/side-session-stores";
+import {
+	applySideSessionEvent,
+	getSideSessionStore,
+	subscribeSideSessionStoreRegistry,
+} from "@musepi/client-core/src/lib/side-session-stores";
 import {
 	closePane,
 	collectLeafPanes,
@@ -1074,7 +1078,13 @@ export function WorkbenchSplitPaneHeader({
 	readonly onSplitDown: () => void;
 	readonly onSwap?: () => void;
 	readonly onClose: () => void;
-	readonly onDragSplitMove?: (payload: { tabId: string; label: string; clientX: number; clientY: number }) => void;
+	readonly onDragSplitMove?: (payload: {
+		tabId: string;
+		label: string;
+		projectLabel?: string | null;
+		clientX: number;
+		clientY: number;
+	}) => void;
 	readonly onDragSplitEnd?: (payload: {
 		tabId: string;
 		label: string;
@@ -1147,7 +1157,13 @@ export function WorkbenchSplitPaneHeader({
 				active = true;
 				didDragRef.current = true;
 			}
-			onDragSplitMove({ tabId: sessionId, label: title, clientX: ev.clientX, clientY: ev.clientY });
+			onDragSplitMove({
+				tabId: sessionId,
+				label: title,
+				projectLabel,
+				clientX: ev.clientX,
+				clientY: ev.clientY,
+			});
 		};
 		const onUp = (ev: PointerEvent): void => finish(ev.clientX, ev.clientY, false);
 		const onCancel = (ev: PointerEvent): void => finish(ev.clientX, ev.clientY, true);
@@ -1481,8 +1497,16 @@ function WorkbenchRightDock({
 	readonly modes?: import("@musepi/client-core/src/lib/mode-label").ModeLabelEntry[];
 	readonly panelSelectRequest?: { id: string; nonce: number } | null;
 }): ReactNode {
+	const sideStore = useSyncExternalStore(
+		subscribeSideSessionStoreRegistry,
+		() =>
+			focusedSessionId && focusedSessionId !== primaryStore?.sessionId
+				? getSideSessionStore(focusedSessionId)
+				: null,
+		() => null,
+	);
 	const storeForSnap =
-		primaryStore && (!focusedSessionId || focusedSessionId === primaryStore.sessionId) ? primaryStore : null;
+		primaryStore && (!focusedSessionId || focusedSessionId === primaryStore.sessionId) ? primaryStore : sideStore;
 	const subscribe = useMemo(
 		() => (storeForSnap ? (listener: () => void) => storeForSnap.subscribe(listener) : () => () => {}),
 		[storeForSnap],
@@ -4136,6 +4160,9 @@ function AppInner(): ReactNode {
 	const [splitState, setSplitState] = useState<{ root: SplitNode; focusedPaneId: string } | null>(null);
 	const splitStateRef = useRef(splitState);
 	splitStateRef.current = splitState;
+	const [savedSplitState, setSavedSplitState] = useState<{ root: SplitNode; focusedPaneId: string } | null>(null);
+	const savedSplitStateRef = useRef(savedSplitState);
+	savedSplitStateRef.current = savedSplitState;
 	const splitViewportRef = useRef<HTMLDivElement | null>(null);
 	const paneHostsRef = useRef<Map<string, HTMLDivElement>>(new Map());
 	const getPaneHost = useCallback((hostKey: string): HTMLDivElement | null => {
@@ -4159,10 +4186,14 @@ function AppInner(): ReactNode {
 	const [tabSplitDrag, setTabSplitDrag] = useState<{
 		tabId: string;
 		label: string;
+		projectLabel?: string | null;
 		targetPaneId: string;
 		zone: SplitDropZone;
 		centerMode?: SplitDropCenterMode;
 		botId?: string;
+		clientX?: number;
+		clientY?: number;
+		showDragPreview?: boolean;
 		overlayRect?: ScopedStageRect["relative"] | null;
 	} | null>(null);
 	const [sidePausedIds, setSidePausedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -6354,16 +6385,47 @@ function AppInner(): ReactNode {
 	const selectSession = useCallback(
 		(sessionId: string): void => {
 			setNarrowSidebarOpen(false);
-			// If split view is active and the picked session is already displayed
-			// in one of the split leaves, focus that leaf instead of loading a
-			// duplicate copy into primary (which would collide in SideSessionView).
+			// Active split view:
+			// - Clicking any member focuses that pane without disturbing the layout.
+			// - Clicking an outside session stashes the split group so hovering any
+			//   member later highlights the whole group and clicking restores it.
 			const currentSplit = splitStateRef.current;
 			if (currentSplit && countLeafPanes(currentSplit.root) > 1) {
-				const existingLeaf = collectLeafPanes(currentSplit.root).find(
-					leaf => leaf.id !== "primary" && leaf.sessionId === sessionId,
+				const primarySessionId = storeRef.current?.sessionId ?? null;
+				const leaves = collectLeafPanes(currentSplit.root);
+				const matchingLeaf = leaves.find(leaf =>
+					leaf.id === "primary" ? primarySessionId === sessionId : leaf.sessionId === sessionId,
 				);
-				if (existingLeaf) {
-					setSplitState(prev => (prev ? { ...prev, focusedPaneId: existingLeaf.id } : prev));
+				if (matchingLeaf) {
+					setSplitState(prev => (prev ? { ...prev, focusedPaneId: matchingLeaf.id } : prev));
+					return;
+				}
+				const stampedRoot = primarySessionId
+					? moveSessionToPane(
+							currentSplit.root,
+							"primary",
+							primarySessionId,
+							sessionMetaRef.current.get(primarySessionId)?.title,
+						)
+					: currentSplit.root;
+				setSavedSplitState({ root: stampedRoot, focusedPaneId: currentSplit.focusedPaneId });
+				setSplitState(null);
+				void openSession(sessionId);
+				return;
+			}
+			// Returning to a backgrounded split group restores all panes and focuses
+			// the specific member the user clicked.
+			const saved = savedSplitStateRef.current;
+			if (saved && countLeafPanes(saved.root) > 1) {
+				const leaves = collectLeafPanes(saved.root);
+				const matchingLeaf = leaves.find(leaf => leaf.sessionId === sessionId);
+				if (matchingLeaf) {
+					const primaryLeaf = leaves.find(leaf => leaf.id === "primary");
+					setSavedSplitState(null);
+					setSplitState({ root: saved.root, focusedPaneId: matchingLeaf.id });
+					if (primaryLeaf?.sessionId && storeRef.current?.sessionId !== primaryLeaf.sessionId) {
+						void openSession(primaryLeaf.sessionId);
+					}
 					return;
 				}
 			}
@@ -9488,30 +9550,27 @@ function AppInner(): ReactNode {
 		);
 		return zone ? { targetPaneId: "primary", zone, overlayRect: stage.relative } : null;
 	};
-	const handleTabDragSplitMove = (payload: TabSplitDragPayload, sourcePaneId?: string | null): void => {
+	const handleTabDragSplitMove = (
+		payload: TabSplitDragPayload & { readonly projectLabel?: string | null },
+		sourcePaneId?: string | null,
+	): void => {
 		const hit = resolveSplitDropTarget(payload.clientX, payload.clientY, payload.tabId, sourcePaneId);
 		const centerMode: SplitDropCenterMode =
 			sourcePaneId && splitState && countLeafPanes(splitState.root) > 1 ? "swap" : "replace";
+		const showDragPreview = Boolean(sourcePaneId);
 		setTabSplitDrag(prev => {
-			if (!hit) return prev === null ? prev : null;
-			if (
-				prev &&
-				prev.tabId === payload.tabId &&
-				prev.targetPaneId === hit.targetPaneId &&
-				prev.zone === hit.zone &&
-				prev.centerMode === centerMode &&
-				prev.overlayRect?.width === hit.overlayRect?.width &&
-				prev.overlayRect?.height === hit.overlayRect?.height
-			) {
-				return prev;
-			}
+			if (!hit && !showDragPreview) return prev === null ? prev : null;
 			return {
 				tabId: payload.tabId,
 				label: payload.label,
-				targetPaneId: hit.targetPaneId,
-				zone: hit.zone,
+				projectLabel: payload.projectLabel ?? null,
+				targetPaneId: hit?.targetPaneId ?? "",
+				zone: hit?.zone ?? "center",
 				centerMode,
-				overlayRect: hit.overlayRect,
+				clientX: payload.clientX,
+				clientY: payload.clientY,
+				showDragPreview,
+				overlayRect: hit?.overlayRect ?? null,
 			};
 		});
 	};
@@ -9731,6 +9790,14 @@ function AppInner(): ReactNode {
 		return ids;
 	})();
 	const sidebarFocusedSessionId = isSplitActive && splitState ? (focusedSplitSessionId ?? selectedId) : selectedId;
+	const savedSplitSessionIds = ((): ReadonlySet<string> | null => {
+		if (isSplitActive || !savedSplitState || countLeafPanes(savedSplitState.root) <= 1) return null;
+		const ids = new Set<string>();
+		for (const leaf of collectLeafPanes(savedSplitState.root)) {
+			if (leaf.sessionId) ids.add(leaf.sessionId);
+		}
+		return ids.size >= 2 ? ids : null;
+	})();
 	workbenchActionsRef.current = {
 		handleTogglePinTab,
 		handleCloseTabsToRight,
@@ -10289,6 +10356,7 @@ function AppInner(): ReactNode {
 								sessionMeta={sessionMeta}
 								selectedId={sidebarFocusedSessionId}
 								visibleSessionIds={sidebarVisibleSessionIds}
+								savedSplitSessionIds={savedSplitSessionIds}
 								rpc={rpc ?? undefined}
 								onSelect={selectSession}
 								onPrefetchSession={prefetchSession}
@@ -10865,7 +10933,8 @@ function AppInner(): ReactNode {
 																									: (anchorLeaf?.sessionId ?? null);
 																							handleSplitSession(anchorSid ?? "", dir, paneId);
 																						}}
-																						onClosePane={paneId =>
+																						onClosePane={paneId => {
+																							setSavedSplitState(null);
 																							setSplitState(prev => {
 																								if (!prev) return null;
 																								const next = closePane(prev.root, paneId);
@@ -10879,10 +10948,10 @@ function AppInner(): ReactNode {
 																											? fallbackFocus
 																											: prev.focusedPaneId,
 																								};
-																							})
-																						}
+																							});
+																						}}
 																						activeDropTarget={
-																							tabSplitDrag
+																							tabSplitDrag?.targetPaneId
 																								? {
 																										paneId: tabSplitDrag.targetPaneId,
 																										zone: tabSplitDrag.zone,
@@ -11634,6 +11703,33 @@ function AppInner(): ReactNode {
 					onCaptured={onCuaAvatarCaptured}
 				/>
 			</div>
+			{/* Floating drag preview pill when rearranging split-pane headers (AGY parity). */}
+			{tabSplitDrag?.showDragPreview &&
+			typeof tabSplitDrag.clientX === "number" &&
+			typeof tabSplitDrag.clientY === "number" &&
+			typeof document !== "undefined"
+				? createPortal(
+						<div
+							className="gui-split-drag-preview"
+							data-split-drag-preview="true"
+							aria-hidden="true"
+							style={{
+								transform: `translate3d(${Math.round(tabSplitDrag.clientX + 14)}px, ${Math.round(tabSplitDrag.clientY + 12)}px, 0)`,
+							}}
+						>
+							{tabSplitDrag.projectLabel ? (
+								<>
+									<span className="gui-split-drag-preview-project">{tabSplitDrag.projectLabel}</span>
+									<span className="gui-split-drag-preview-sep" aria-hidden="true">
+										/
+									</span>
+								</>
+							) : null}
+							<span className="gui-split-drag-preview-title">{tabSplitDrag.label}</span>
+						</div>,
+						document.body,
+					)
+				: null}
 			{/* Boot hand-off layer (opaque while the UI-ready gate waits, then
 			 * one short cross-fade). It is a sibling of the shell root so the
 			 * shell can be inert underneath it and the layer survives the

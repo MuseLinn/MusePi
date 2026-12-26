@@ -87,6 +87,7 @@
 
 .tr-img-stack-count {
 	position: absolute;
+	z-index: 20;
 	bottom: 8px;
 	right: 8px;
 	padding: 2px 10px;

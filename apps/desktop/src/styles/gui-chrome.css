@@ -1286,6 +1286,19 @@
 	box-shadow: inset 0 1px 0 var(--glass-edge-hi, rgb(255 255 255 / 10%));
 }
 
+/* Hovering any member of a backgrounded split group highlights every session
+ * belonging to that saved split layout so clicking clearly re-enters the group. */
+.gui-session-row-split-group-hover,
+.gui-sessions-list .gui-session-row-split-group-hover {
+	background: color-mix(in oklab, var(--color-accent) 9%, var(--color-surface));
+	border-color: color-mix(in oklab, var(--color-accent) 24%, var(--color-border));
+	box-shadow: inset 0 1px 0 var(--glass-edge-hi, rgb(255 255 255 / 10%));
+}
+
+.gui-session-row-split-group-hover .gui-session-title {
+	color: var(--color-text);
+}
+
 .gui-session-row-active::before,
 .gui-session-row-split-visible::before {
 	transform: translateY(-50%) scaleY(1);

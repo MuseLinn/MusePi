@@ -22,6 +22,13 @@ import { flattenTree, sessionAncestorIds, sessionSortKey, sortSessionTree } from
 /** All session ids currently visible in split view panes (null in single-pane mode). */
 export const SplitVisibleSessionsContext = createContext<ReadonlySet<string> | null>(null);
 
+/** Saved split group hover state when the user switched away to a standalone session. */
+export const SplitGroupHoverContext = createContext<{
+	readonly memberIds: ReadonlySet<string>;
+	readonly hovered: boolean;
+	readonly setHovered: (next: boolean) => void;
+} | null>(null);
+
 export type { SessionListEntry, SessionListNode } from "@musepi/client-core/src/lib/session-list-types";
 
 /**
@@ -412,6 +419,9 @@ const SessionRow = memo(function SessionRow({
 	timeLabel,
 	selected,
 	splitVisible = false,
+	splitGroupMember = false,
+	splitGroupHovered = false,
+	onSplitGroupHover,
 	unread,
 	failed,
 	paused,
@@ -453,6 +463,9 @@ const SessionRow = memo(function SessionRow({
 	timeLabel: string;
 	selected: boolean;
 	splitVisible?: boolean;
+	splitGroupMember?: boolean;
+	splitGroupHovered?: boolean;
+	onSplitGroupHover?(hovered: boolean): void;
 	unread: boolean;
 	/** Unread AND the latest completed turn failed (host read state) — the
 	 *  row shows the failure marker instead of the plain unread dot. */
@@ -696,11 +709,12 @@ const SessionRow = memo(function SessionRow({
 			<div
 				className={`gui-session-row${selected ? " gui-session-row-active" : ""}${
 					splitVisible && !selected ? " gui-session-row-split-visible" : ""
-				}${
+				}${splitGroupHovered && !selected ? " gui-session-row-split-group-hover" : ""}${
 					unread && !failed ? " gui-session-row--unread" : ""
 				}${subtitle ? " gui-session-row--with-subtitle" : ""}${indent > 0 ? " gui-session-row--child" : ""}`}
 				data-thumb-active={selected ? "" : undefined}
 				data-split-visible={splitVisible ? "true" : undefined}
+				data-split-group-hover={splitGroupHovered ? "true" : undefined}
 				onClick={event => {
 					if ((event.target as HTMLElement).closest("button")) return;
 					tapFeedback();
@@ -713,9 +727,13 @@ const SessionRow = memo(function SessionRow({
 					onContextMenu?.(id, e.clientX, e.clientY);
 				}}
 				onMouseEnter={e => {
+					if (splitGroupMember) onSplitGroupHover?.(true);
 					reportSessionHover(hoverPayloadFor(e.currentTarget));
 				}}
-				onMouseLeave={clearSessionHover}
+				onMouseLeave={() => {
+					if (splitGroupMember) onSplitGroupHover?.(false);
+					clearSessionHover();
+				}}
 				onKeyDown={e => {
 					// → 键开卡（KiroCrew 同路径）：焦点在行主按钮上时立即出卡并聚焦回复框。
 					if (
@@ -989,6 +1007,7 @@ function SessionListComponent({
 		animateFlip(root, "[data-session-id]", "data-session-id", adjusted);
 	}, [flatIdsKey]);
 	const splitVisibleIds = useContext(SplitVisibleSessionsContext);
+	const splitGroupHover = useContext(SplitGroupHoverContext);
 	if (flat.length === 0) return null;
 	const byId = new Map(flat.map(f => [f.node.entry.id, f.node]));
 	return (
@@ -1001,6 +1020,7 @@ function SessionListComponent({
 				const timeLabel = rowTime(node.entry.updatedAt ?? node.entry.timestamp, now);
 				const needsYou = needsYouIds?.has(node.entry.id) ?? false;
 				const isSplitVisible = splitVisibleIds?.has(node.entry.id) ?? false;
+				const isSplitGroupMember = splitGroupHover?.memberIds.has(node.entry.id) ?? false;
 				return (
 					<SessionRow
 						key={node.entry.id}
@@ -1016,6 +1036,9 @@ function SessionListComponent({
 						timeLabel={timeLabel}
 						selected={node.entry.id === selectedId}
 						splitVisible={isSplitVisible}
+						splitGroupMember={isSplitGroupMember}
+						splitGroupHovered={Boolean(isSplitGroupMember && splitGroupHover?.hovered)}
+						onSplitGroupHover={splitGroupHover?.setHovered}
 						unread={unread?.has(node.entry.id) ?? false}
 						failed={failed?.has(node.entry.id) ?? false}
 						paused={pausedIds?.has(node.entry.id) ?? false}

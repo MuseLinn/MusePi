@@ -25,8 +25,10 @@ import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-co
 import { Icon } from "@musepi/client-ui-primitives";
 import { useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
+import { onSettingsChanged } from "@musepi/client-ui-settings-form";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { activityRowsToNumber, resolveMessageLayout } from "./ChatView";
 import { secretAnswerToParams, secretRequestFromPayload } from "./secret-wiring";
 
 function clientId(): string {
@@ -209,6 +211,59 @@ function SideSessionBody({
 	// Same avatar contract as the main chat: one orb per turn, state from the
 	// side store (Sessions and Subagents read one transcript shape).
 	const showAvatars = useAvatarPreference();
+	// Inherit the exact same chat layout & display preferences as ChatView so
+	// every split pane renders with matching bubble/flat mode, widths, and flags.
+	const [messageLayout, setMessageLayout] = useState<"bubble" | "flat">("flat");
+	const [bubbleWidth, setBubbleWidth] = useState(78);
+	const [flatWidth, setFlatWidth] = useState(88);
+	const [showThinking, setShowThinking] = useState(true);
+	const [displaySettings, setDisplaySettings] = useState<Record<string, unknown>>({});
+	useEffect(() => {
+		if (!rpc) return;
+		let alive = true;
+		const load = (): void => {
+			void rpc
+				.request<Record<string, unknown>>("settings.get", {
+					keys: [
+						"chat.messageLayout",
+						"chat.botMessageLayout",
+						"chat.bubbleWidth",
+						"chat.flatWidth",
+						"chat.showThinking",
+						"colorBlindMode",
+						"display.showTokenUsage",
+						"display.collapseCompacted",
+						"display.liveActivityRows",
+						"display.taskCardStyle",
+					],
+				})
+				.then(read => {
+					if (!alive) return;
+					const values = read ?? {};
+					setDisplaySettings(values);
+					setMessageLayout(
+						resolveMessageLayout({
+							botConfigured: values["chat.botMessageLayout"],
+							configured: values["chat.messageLayout"],
+							isBotLane: false,
+						}),
+					);
+					const bubble = Number(values["chat.bubbleWidth"]);
+					if (Number.isFinite(bubble)) setBubbleWidth(Math.min(100, Math.max(40, bubble)));
+					const flat = Number(values["chat.flatWidth"]);
+					if (Number.isFinite(flat)) setFlatWidth(Math.min(100, Math.max(40, flat)));
+					const thinking = values["chat.showThinking"];
+					setShowThinking(typeof thinking === "boolean" ? thinking : true);
+				})
+				.catch(() => {});
+		};
+		load();
+		const off = onSettingsChanged(load);
+		return () => {
+			alive = false;
+			off();
+		};
+	}, [rpc]);
 	const agentSignals = agentSignalsFromSnapshot(snap, { now: Date.now() });
 	const orb = orbStateFromSignals(agentSignals);
 
@@ -422,6 +477,14 @@ function SideSessionBody({
 						 * the workbench lane; a bot-side session would need its own lane
 						 * here. */
 						lane="workbench"
+						messageLayout={messageLayout}
+						messageWidth={messageLayout === "bubble" ? bubbleWidth : flatWidth}
+						showThinking={showThinking}
+						showTokenUsage={displaySettings["display.showTokenUsage"] === true}
+						collapseCompacted={displaySettings["display.collapseCompacted"] === true}
+						liveActivityRows={activityRowsToNumber(displaySettings["display.liveActivityRows"])}
+						taskCardStyle={displaySettings["display.taskCardStyle"] === "classic" ? "classic" : "swarm"}
+						colorBlind={displaySettings.colorBlindMode === true}
 						entries={snap.entries}
 						stream={null}
 						streamDone={false}

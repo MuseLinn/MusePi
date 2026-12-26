@@ -6,6 +6,7 @@ import {
 	SplitDropOverlay,
 	splitDropPreviewStyle,
 } from "@musepi/client-core/src/components/shell/SplitDropOverlay";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import {
 	closeOtherTabIds,
 	closeTabsToRight,
@@ -16,6 +17,12 @@ import {
 	savePinnedTabIds,
 	togglePinTabId,
 } from "@musepi/client-core/src/lib/session-tabs";
+import {
+	getSideSessionStore,
+	registerSideSessionStore,
+	subscribeSideSessionStoreRegistry,
+	unregisterSideSessionStore,
+} from "@musepi/client-core/src/lib/side-session-stores";
 import {
 	clampSplitRatio,
 	closePane,
@@ -37,6 +44,7 @@ import { SplitPaneContainer, SplitPaneHeader } from "@musepi/client-ui-conversat
 import {
 	SessionList,
 	type SessionListNode,
+	SplitGroupHoverContext,
 	SplitVisibleSessionsContext,
 } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import { type SessionTabRow, SessionTabsStrip } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
@@ -500,5 +508,51 @@ describe("Split polish regressions", () => {
 		const once = appendSessionReferenceToken("", "abc-123");
 		expect(once).toBe("@history://abc-123 ");
 		expect(appendSessionReferenceToken(once, "abc-123")).toBe(once);
+	});
+
+	test("SplitGroupHoverContext highlights all members of a saved split group on hover", () => {
+		const ts = new Date().toISOString();
+		const nodes: SessionListNode[] = ["s1", "s2", "s3"].map(id => ({
+			entry: { type: "session", id, parentId: null, timestamp: ts, updatedAt: ts, label: id },
+			children: [],
+		}));
+		let hovered = false;
+		const setHovered = (next: boolean) => {
+			hovered = next;
+		};
+		const host = mount(
+			<SplitGroupHoverContext.Provider value={{ memberIds: new Set(["s1", "s2"]), hovered: true, setHovered }}>
+				<SessionList nodes={nodes} selectedId="s3" onSelect={() => {}} />
+			</SplitGroupHoverContext.Provider>,
+		);
+		expect(host.querySelectorAll(".gui-session-row-split-group-hover")).toHaveLength(2);
+		expect(host.querySelector("[data-session-id='s1'] .gui-session-row-split-group-hover") === null).toBe(false);
+		expect(host.querySelector("[data-session-id='s2'] .gui-session-row-split-group-hover") === null).toBe(false);
+		expect(host.querySelector("[data-session-id='s3'] .gui-session-row-split-group-hover") === null).toBe(true);
+		const row1 = host.querySelector<HTMLElement>("[data-session-id='s1'] .gui-session-row")!;
+		act(() => {
+			row1.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
+		});
+		expect(hovered).toBe(false);
+	});
+
+	test("side-session store registry exposes live stores and notifies subscribers for right-panel focus sync", () => {
+		const store = new GuiSessionStore("side-focus-test", { entries: [], cursor: 0 }, "/work");
+		let events = 0;
+		const unsub = subscribeSideSessionStoreRegistry(() => {
+			events += 1;
+		});
+		try {
+			expect(getSideSessionStore("side-focus-test")).toBeNull();
+			registerSideSessionStore(store);
+			expect(getSideSessionStore("side-focus-test")).toBe(store);
+			expect(events).toBe(1);
+			unregisterSideSessionStore("side-focus-test");
+			expect(getSideSessionStore("side-focus-test")).toBeNull();
+			expect(events).toBe(2);
+		} finally {
+			unsub();
+			store.dispose();
+		}
 	});
 });
