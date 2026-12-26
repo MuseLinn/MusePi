@@ -17,4 +17,12 @@
     <string name="shortcut_scan_short">Scan to connect</string>
     <string name="shortcut_scan_long">Open the connect screen to scan a code</string>
     <string name="shortcut_disabled_message">Shortcut unavailable</string>
+
+    <!-- Home screen AppWidget (MusePiWidgetProvider). -->
+    <string name="widget_musepi_label">MusePi Quick Actions</string>
+    <string name="widget_musepi_title">MusePi</string>
+    <string name="widget_musepi_description">View active host status and jump into a new or existing MusePi session.</string>
+    <string name="widget_status_ready">Ready · Tap to connect</string>
+    <string name="widget_action_new_chat">新建对话</string>
+    <string name="widget_action_resume">继续会话</string>
 </resources>

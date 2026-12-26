@@ -16,12 +16,51 @@ const DOMAIN = 0x0001;
 const TAG = 'musepi-lan-discovery';
 /** Must match LAN_BEACON_PORT in lan-beacon.ts and Android LanDiscoveryPlugin. */
 export const LAN_BEACON_PORT = 47653;
+/** Hosts older than this without a beacon refresh are pruned on scan refresh. */
+export const LAN_HOST_STALE_TTL_MS = 30000;
 
 export interface NearbyLanHost {
 	name: string | null;
 	address: string;
 	pairPort: number;
 	lastSeenAt: number;
+}
+
+/** Insert or refresh a discovered LAN host by IP address, keeping recency order. */
+export function upsertLanHost(hosts: NearbyLanHost[], incoming: NearbyLanHost): NearbyLanHost[] {
+	const next: NearbyLanHost[] = [];
+	let updated = false;
+	for (const item of hosts) {
+		if (item.address === incoming.address) {
+			next.push({
+				name: incoming.name !== null && incoming.name !== '' ? incoming.name : item.name,
+				address: incoming.address,
+				pairPort: incoming.pairPort,
+				lastSeenAt: incoming.lastSeenAt,
+			});
+			updated = true;
+		} else {
+			next.push(item);
+		}
+	}
+	if (!updated) {
+		next.push(incoming);
+	}
+	return next;
+}
+
+/** Drop LAN hosts whose last UDP beacon is older than `ttlMs`. */
+export function pruneStaleLanHosts(
+	hosts: NearbyLanHost[],
+	nowMs: number = Date.now(),
+	ttlMs: number = LAN_HOST_STALE_TTL_MS,
+): NearbyLanHost[] {
+	return hosts.filter((item: NearbyLanHost): boolean => nowMs - item.lastSeenAt <= ttlMs);
+}
+
+/** Format a human-readable `address:pairPort` endpoint string. */
+export function formatLanHostEndpoint(host: NearbyLanHost): string {
+	return `${host.address}:${host.pairPort}`;
 }
 
 interface RawBeaconPayload {
@@ -35,6 +74,15 @@ export class LanDiscoveryScanner {
 	private udp: socket.UDPSocket | null = null;
 	private running = false;
 	private decoder = util.TextDecoder.create('utf-8');
+
+	isRunning(): boolean {
+		return this.running;
+	}
+
+	async restart(onFound: (host: NearbyLanHost) => void): Promise<void> {
+		await this.stop();
+		await this.start(onFound);
+	}
 
 	async start(onFound: (host: NearbyLanHost) => void): Promise<void> {
 		if (this.running) {

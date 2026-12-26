@@ -52,10 +52,144 @@ import { ACCENT_PRESETS, type AccentPreference, useAccentPreference } from "../.
 import { VoicePanel } from "../panels/VoicePanel";
 import { LocalRuntimePanel } from "./LocalRuntimePanel";
 import { MOBILE_ONBOARDING_OPEN_EVENT, MobileOnboarding } from "./MobileOnboarding";
+import { MuseBrandMark } from "./MuseBrandMark";
 import { pressableProps } from "./Pressable";
 import { Segmented } from "./Segmented";
 import { ThemeToggle } from "./ThemeToggle";
 import "../../styles/mobile-settings-split.css";
+
+export type SettingsHeroVariant =
+	| "appearance"
+	| "local-linux"
+	| "computers"
+	| "notifications"
+	| "voice"
+	| "storage"
+	| "about";
+
+/** Bespoke pure-CSS animated atmospheric Hero Showcase card for MobileSettings
+ *  sections and detail panes. Zero JS rAF; pauses cleanly under `.gui-motion-off`
+ *  and `prefers-reduced-motion: reduce`. */
+function SettingsHeroCard({
+	variant,
+	badge,
+	compact = false,
+}: {
+	variant: SettingsHeroVariant;
+	badge?: string;
+	compact?: boolean;
+}): ReactNode {
+	const copy: Record<SettingsHeroVariant, { title: TranslationKey; desc: TranslationKey }> = {
+		appearance: {
+			title: "shell.settingsHeroAppearanceTitle",
+			desc: "shell.settingsHeroAppearanceDesc",
+		},
+		"local-linux": {
+			title: "shell.settingsHeroLocalTitle",
+			desc: "shell.settingsHeroLocalDesc",
+		},
+		computers: {
+			title: "shell.settingsHeroComputersTitle",
+			desc: "shell.settingsHeroComputersDesc",
+		},
+		notifications: {
+			title: "shell.settingsHeroNotificationsTitle",
+			desc: "shell.settingsHeroNotificationsDesc",
+		},
+		voice: {
+			title: "shell.settingsHeroVoiceTitle",
+			desc: "shell.settingsHeroVoiceDesc",
+		},
+		storage: {
+			title: "shell.settingsHeroStorageTitle",
+			desc: "shell.settingsHeroStorageDesc",
+		},
+		about: {
+			title: "shell.settingsHeroAboutTitle",
+			desc: "shell.settingsHeroAboutDesc",
+		},
+	};
+	const { title, desc } = copy[variant];
+
+	return (
+		<div
+			className={`ms-hero-card ms-hero-card--${variant}${compact ? " ms-hero-card--compact" : ""}`}
+			data-settings-hero={variant}
+		>
+			<div className="ms-hero-visual" aria-hidden="true">
+				{variant === "appearance" && (
+					<div className="ms-hero-appearance-stage">
+						<span className="ms-hero-accent-orb" />
+						<span className="ms-hero-glass-card ms-hero-glass-card--back" />
+						<span className="ms-hero-glass-card ms-hero-glass-card--front">
+							<Palette size={17} />
+						</span>
+					</div>
+				)}
+				{variant === "local-linux" && (
+					<div className="ms-hero-local-stage">
+						<span className="ms-hero-beacon-ring ms-hero-beacon-ring--outer" />
+						<span className="ms-hero-beacon-ring ms-hero-beacon-ring--inner" />
+						<span className="ms-hero-beacon-core">
+							<Terminal size={18} />
+						</span>
+					</div>
+				)}
+				{variant === "computers" && (
+					<div className="ms-hero-computers-stage">
+						<span className="ms-hero-orbit-track">
+							<span className="ms-hero-orbit-node" />
+						</span>
+						<span className="ms-hero-shield-halo">
+							<ShieldCheck size={18} />
+						</span>
+					</div>
+				)}
+				{variant === "notifications" && (
+					<div className="ms-hero-notify-stage">
+						<span className="ms-hero-notify-glow" />
+						<span className="ms-hero-bell">
+							<Bell size={19} />
+						</span>
+						<span className="ms-hero-live-dot" />
+					</div>
+				)}
+				{variant === "voice" && (
+					<div className="ms-hero-voice-stage">
+						<span className="ms-hero-wave-bar ms-hero-wave-bar--1" />
+						<span className="ms-hero-wave-bar ms-hero-wave-bar--2" />
+						<span className="ms-hero-wave-bar ms-hero-wave-bar--3" />
+						<span className="ms-hero-wave-bar ms-hero-wave-bar--4" />
+					</div>
+				)}
+				{variant === "storage" && (
+					<div className="ms-hero-storage-stage">
+						<svg className="ms-hero-storage-svg" viewBox="0 0 48 48" width="48" height="48">
+							<circle className="ms-hero-storage-track" cx="24" cy="24" r="18" />
+							<circle className="ms-hero-storage-arc" cx="24" cy="24" r="18" />
+						</svg>
+						<span className="ms-hero-storage-ico">
+							<Database size={16} />
+						</span>
+					</div>
+				)}
+				{variant === "about" && (
+					<div className="ms-hero-about-stage">
+						<span className="ms-hero-brand-halo" />
+						<MuseBrandMark size={38} variant="orb" className="ms-hero-brand-orb" />
+					</div>
+				)}
+			</div>
+			<div className="ms-hero-copy">
+				<div className="ms-hero-head">
+					<span className="ms-hero-title">{t(title)}</span>
+					{badge !== undefined && badge !== "" && <span className="ms-hero-pill">{badge}</span>}
+				</div>
+				<p className="ms-hero-desc">{t(desc)}</p>
+			</div>
+		</div>
+	);
+}
 
 const INTERFACE_FONT_SCALE_KEY = "musepi-gui-font-scale";
 type InterfaceFontScale = "13" | "15" | "17";
@@ -708,6 +842,12 @@ function MobileNotificationSettings(): ReactNode {
 	};
 
 	const blocked = permission === "denied" || permission === "unsupported";
+	const statusBadge =
+		permission === "granted"
+			? t("shell.devicesOnline")
+			: permission === "denied"
+				? t("shell.notificationPriorityCritical")
+				: undefined;
 
 	return (
 		<section
@@ -716,6 +856,7 @@ function MobileNotificationSettings(): ReactNode {
 			aria-labelledby="mobile-notifications-title"
 		>
 			<h3 id="mobile-notifications-title">{t("settings.mobile.notifications")}</h3>
+			<SettingsHeroCard variant="notifications" badge={statusBadge} compact />
 			<div className="sh-setting-group">
 				{permission === "denied" && (
 					<button
@@ -943,12 +1084,20 @@ function SettingsDetailPane({
 	activePage,
 	client,
 	currentLink,
+	localRuntimeLabel,
+	voiceEngine,
+	cacheLabel,
+	version,
 	onConnect,
 	onOpenGuide,
 }: {
 	activePage: SettingsPage;
 	client?: SessionClient | null;
 	currentLink: string;
+	localRuntimeLabel: string;
+	voiceEngine: string;
+	cacheLabel: string;
+	version: string;
 	onConnect?(link: string, name: string): void;
 	onOpenGuide(): void;
 }): ReactNode {
@@ -960,6 +1109,14 @@ function SettingsDetailPane({
 				: activePage === "about"
 					? t("settings.mobile.about")
 					: t("settings.localLinux.title");
+	const heroBadge =
+		activePage === "voice"
+			? voiceEngine
+			: activePage === "storage"
+				? cacheLabel
+				: activePage === "about"
+					? version || undefined
+					: localRuntimeLabel;
 
 	return (
 		<aside className="ms-settings-detail" aria-label={title} data-detail-page={activePage}>
@@ -967,6 +1124,7 @@ function SettingsDetailPane({
 				<header className="ms-settings-detail-head">
 					<h2>{title}</h2>
 				</header>
+				<SettingsHeroCard variant={activePage} badge={heroBadge} />
 				<div className="ms-settings-detail-body">
 					{activePage === "voice" && client ? (
 						<div className="sh-settings-subpage ms-settings-detail-subpage">
@@ -1084,6 +1242,7 @@ export function MobileSettings({
 		if (page === "voice" && client) {
 			return (
 				<SettingsSubPage title={t("settings.voice")} onBack={() => setPage(null)}>
+					<SettingsHeroCard variant="voice" badge={voiceEngine} />
 					<VoicePanel client={client} />
 				</SettingsSubPage>
 			);
@@ -1091,6 +1250,7 @@ export function MobileSettings({
 		if (page === "local-linux") {
 			return (
 				<SettingsSubPage title={t("settings.localLinux.title")} onBack={() => setPage(null)}>
+					<SettingsHeroCard variant="local-linux" badge={localRuntimeLabel} />
 					<LocalRuntimePanel currentLink={currentLink} onConnect={connectHandler} bare />
 				</SettingsSubPage>
 			);
@@ -1098,6 +1258,7 @@ export function MobileSettings({
 		if (page === "storage") {
 			return (
 				<SettingsSubPage title={t("settings.mobile.storage")} onBack={() => setPage(null)}>
+					<SettingsHeroCard variant="storage" badge={cacheLabel} />
 					<MobileStorageSettings onCleared={() => {}} bare />
 				</SettingsSubPage>
 			);
@@ -1106,6 +1267,7 @@ export function MobileSettings({
 			return (
 				<>
 					<SettingsSubPage title={t("settings.mobile.about")} onBack={() => setPage(null)}>
+						<SettingsHeroCard variant="about" badge={version || undefined} />
 						<MobileAboutSettings link={currentLink} onOpenGuide={openGuide} bare />
 					</SettingsSubPage>
 					{onboardingOpen && <MobileOnboarding onComplete={() => setOnboardingOpen(false)} />}
@@ -1133,6 +1295,7 @@ export function MobileSettings({
 					aria-labelledby="mobile-appearance-title"
 				>
 					<h3 id="mobile-appearance-title">{t("settings.appearance")}</h3>
+					<SettingsHeroCard variant="appearance" compact />
 					<div className="sh-setting-group">
 						<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
 							<SettingLabel label={t("settings.theme")} icon={SunMoon} tile="theme" />
@@ -1173,6 +1336,11 @@ export function MobileSettings({
 							<span className="sh-setting-section-note">{t("transcript.connected")}</span>
 						) : null}
 					</h3>
+					<SettingsHeroCard
+						variant="computers"
+						badge={phase === "live" || phase === "workspace" ? t("transcript.connected") : undefined}
+						compact
+					/>
 					<div className="sh-setting-group">
 						<MobileComputers currentLink={currentLink} onConnect={computerConnectHandler} onLeave={onLeave} />
 						{(authAvailable || requireAuth) && (
@@ -1262,6 +1430,10 @@ export function MobileSettings({
 						activePage={activeDetailPage}
 						client={client}
 						currentLink={currentLink}
+						localRuntimeLabel={localRuntimeLabel}
+						voiceEngine={voiceEngine}
+						cacheLabel={cacheLabel}
+						version={version}
 						onConnect={connectHandler}
 						onOpenGuide={openGuide}
 					/>

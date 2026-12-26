@@ -7,10 +7,13 @@ import {
 	Monitor,
 	Pencil,
 	Plug,
+	Plus,
 	RefreshCw,
 	ScanLine,
+	Server,
 	Smartphone,
 	Terminal,
+	Wifi,
 	X,
 } from "lucide-react";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
@@ -22,7 +25,14 @@ import { readRequireAuthPref, requireSystemAuthIfEnabled } from "../../lib/biome
 import { isHarmonyShell, isNativeShell } from "../../lib/capacitor";
 import { formatWhen } from "../../lib/format";
 import { hapticSemantic } from "../../lib/haptics";
-import { hostSubtitle, loadResolvedHosts, type ResolvedHost, removeHost, renameHost } from "../../lib/hosts";
+import {
+	hostIdForLink,
+	hostSubtitle,
+	loadResolvedHosts,
+	type ResolvedHost,
+	removeHost,
+	renameHost,
+} from "../../lib/hosts";
 import {
 	type DiscoveredHost,
 	type LanDiscoveryHandle,
@@ -44,6 +54,7 @@ import { canScanQr } from "../../lib/surface";
 import { useCollapseHeight } from "../../lib/use-collapse";
 import { AccentToggle } from "./AccentToggle";
 import { BlurText } from "./BlurText";
+import { HostManager } from "./HostManager";
 import { LanguageToggle } from "./LanguageToggle";
 import { LocalRuntimePanel } from "./LocalRuntimePanel";
 import { isMobileOnboardingDone, MOBILE_ONBOARDING_OPEN_EVENT, MobileOnboarding } from "./MobileOnboarding";
@@ -211,14 +222,20 @@ function resolvePairCodeOnLan(code: string, host: string): Promise<string> {
 
 function SavedComputers({
 	hosts,
+	currentHostId,
 	onConnect,
 	onRemove,
 	onRename,
+	onOpenManager,
+	onAddNew,
 }: {
 	hosts: readonly ResolvedHost[];
+	currentHostId: string | null;
 	onConnect(host: ResolvedHost): void;
 	onRemove(id: string): void;
 	onRename(id: string, label: string): void;
+	onOpenManager(): void;
+	onAddNew(): void;
 }): ReactNode {
 	const [editingId, setEditingId] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");
@@ -233,110 +250,150 @@ function SavedComputers({
 		}
 		onRename(id, draft);
 	};
-	if (hosts.length === 0) return null;
 	return (
-		<section className="sh-connect-recent" aria-label={t("settings.recentConnections")}>
+		<section
+			className="sh-connect-recent sh-connect-instances"
+			data-multi-instance-card="true"
+			aria-label={t("shell.multiInstanceTitle")}
+		>
 			<div className="sh-connect-section-head">
-				<span className="sh-field-label">{t("settings.recentConnections")}</span>
-				<span className="sh-connect-count">{hosts.length}</span>
+				<span className="sh-connect-section-title">
+					<Server size={14} aria-hidden="true" />
+					<span className="sh-field-label">{t("shell.multiInstanceTitle")}</span>
+					<span className="sh-connect-count">{hosts.length}</span>
+				</span>
+				<button
+					type="button"
+					className="sh-connect-manage-btn"
+					data-open-host-manager="true"
+					onClick={() => {
+						hapticSemantic("tap");
+						onOpenManager();
+					}}
+					{...pressableProps()}
+				>
+					<span>{t("shell.multiInstanceManage")}</span>
+					<ChevronRight size={14} aria-hidden="true" />
+				</button>
 			</div>
 			<div className="sh-connect-recent-list">
-				{hosts.map((host, index) => {
-					// The row used to print the address twice (label, then the same
-					// address again with the relay hint), so two saved computers on
-					// the same LAN read as identical lines. The subtitle now carries
-					// the only distinguishing fact: the relay hint, or the address
-					// itself.
-					// `deviceName` is the name the phone announced when it connected,
-					// not the computer's — showing it labelled every saved machine
-					// with this phone's name. The address is the fact that differs.
-					const subtitle = hostSubtitle(host);
-					// `lastUsedAt` was already the list's sort key but was never shown,
-					// so "which of these did I use yesterday" was unanswerable from the
-					// screen — the data was there and the UI threw it away.
-					const used = formatWhen(host.lastUsedAt);
-					const editing = editingId === host.id;
-					return (
-						<div
-							key={host.id}
-							className={`sh-connect-recent-item${index === 0 ? " sh-connect-recent-item--primary" : ""}`}
-						>
-							{editing ? (
-								<form
-									className="sh-connect-recent-edit"
-									onSubmit={e => {
-										e.preventDefault();
-										commitRename(host.id);
-									}}
-								>
-									<input
-										autoFocus
-										className="sh-input"
-										value={draft}
-										maxLength={40}
-										aria-label={t("settings.hostName")}
-										onChange={e => setDraft(e.target.value)}
-										onBlur={() => commitRename(host.id)}
-										onKeyDown={e => {
-											if (e.key === "Escape") {
-												e.preventDefault();
-												renameCancelled.current = true;
-												setEditingId(null);
-											}
+				{hosts.length === 0 ? (
+					<div className="sh-connect-instances-empty">
+						<p className="sh-connect-instances-empty-text">{t("shell.multiInstanceEmpty")}</p>
+					</div>
+				) : (
+					hosts.map((host, index) => {
+						const subtitle = hostSubtitle(host);
+						const used = formatWhen(host.lastUsedAt);
+						const editing = editingId === host.id;
+						const isCurrent = currentHostId !== null && host.id === currentHostId;
+						return (
+							<div
+								key={host.id}
+								data-instance-id={host.id}
+								data-instance-status={isCurrent ? "connected" : "saved"}
+								className={`sh-connect-recent-item${index === 0 ? " sh-connect-recent-item--primary" : ""}${isCurrent ? " sh-connect-recent-item--active" : ""}`}
+							>
+								{editing ? (
+									<form
+										className="sh-connect-recent-edit"
+										onSubmit={e => {
+											e.preventDefault();
+											commitRename(host.id);
 										}}
-									/>
-								</form>
-							) : (
-								<button
-									type="button"
-									className="sh-connect-recent-main"
-									title={`${host.label}${subtitle ? ` · ${subtitle}` : ""}${used ? ` · ${used}` : ""}`}
-									onClick={() => onConnect(host)}
-									{...pressableProps({ tone: "strong" })}
-								>
-									<span className="sh-connect-recent-icon" aria-hidden="true">
-										<Monitor size={18} />
-									</span>
-									<span className="sh-connect-recent-copy">
-										<span className="sh-connect-recent-head">
-											<span className="sh-connect-recent-name">{host.label}</span>
-											{used !== "" && <span className="sh-connect-recent-when">{used}</span>}
+									>
+										<input
+											autoFocus
+											className="sh-input"
+											value={draft}
+											maxLength={40}
+											aria-label={t("settings.hostName")}
+											onChange={e => setDraft(e.target.value)}
+											onBlur={() => commitRename(host.id)}
+											onKeyDown={e => {
+												if (e.key === "Escape") {
+													e.preventDefault();
+													renameCancelled.current = true;
+													setEditingId(null);
+												}
+											}}
+										/>
+									</form>
+								) : (
+									<button
+										type="button"
+										className="sh-connect-recent-main"
+										title={`${host.label}${subtitle ? ` · ${subtitle}` : ""}${used ? ` · ${used}` : ""}`}
+										onClick={() => onConnect(host)}
+										{...pressableProps({ tone: "strong" })}
+									>
+										<span className="sh-connect-recent-icon" aria-hidden="true">
+											<Monitor size={18} />
 										</span>
-										{subtitle !== "" && <span className="sh-connect-recent-link">{subtitle}</span>}
-									</span>
-								</button>
-							)}
-							{!editing && (
-								<div className="sh-connect-recent-acts">
-									<button
-										type="button"
-										className="sh-connect-recent-act sh-connect-recent-rename"
-										title={t("settings.rename")}
-										aria-label={`${t("settings.rename")} ${host.label}`}
-										onClick={() => {
-											setDraft(host.label);
-											renameCancelled.current = false;
-											setEditingId(host.id);
-										}}
-										{...pressableProps()}
-									>
-										<Pencil size={14} aria-hidden="true" />
+										<span className="sh-connect-recent-copy">
+											<span className="sh-connect-recent-head">
+												<span className="sh-connect-recent-name">{host.label}</span>
+												<span
+													className={`sh-connect-instance-pill${isCurrent ? " sh-connect-instance-pill--live" : ""}`}
+												>
+													{isCurrent ? t("shell.multiInstanceOnline") : t("shell.multiInstanceSaved")}
+												</span>
+											</span>
+											{(subtitle !== "" || used !== "") && (
+												<span className="sh-connect-recent-link">
+													{subtitle}
+													{subtitle !== "" && used !== "" ? " · " : ""}
+													{used}
+												</span>
+											)}
+										</span>
 									</button>
-									<button
-										type="button"
-										className="sh-connect-recent-act sh-connect-recent-rm"
-										title={t("general.remove")}
-										aria-label={`${t("general.remove")} ${host.label}`}
-										onClick={() => onRemove(host.id)}
-										{...pressableProps()}
-									>
-										<X size={15} aria-hidden="true" />
-									</button>
-								</div>
-							)}
-						</div>
-					);
-				})}
+								)}
+								{!editing && (
+									<div className="sh-connect-recent-acts">
+										<button
+											type="button"
+											className="sh-connect-recent-act sh-connect-recent-rename"
+											title={t("settings.rename")}
+											aria-label={`${t("settings.rename")} ${host.label}`}
+											onClick={() => {
+												setDraft(host.label);
+												renameCancelled.current = false;
+												setEditingId(host.id);
+											}}
+											{...pressableProps()}
+										>
+											<Pencil size={14} aria-hidden="true" />
+										</button>
+										<button
+											type="button"
+											className="sh-connect-recent-act sh-connect-recent-rm"
+											title={t("general.remove")}
+											aria-label={`${t("general.remove")} ${host.label}`}
+											onClick={() => onRemove(host.id)}
+											{...pressableProps()}
+										>
+											<X size={15} aria-hidden="true" />
+										</button>
+									</div>
+								)}
+							</div>
+						);
+					})
+				)}
+				<button
+					type="button"
+					className="sh-connect-add-instance"
+					data-add-instance="true"
+					onClick={() => {
+						hapticSemantic("tap");
+						onAddNew();
+					}}
+					{...pressableProps()}
+				>
+					<Plus size={15} aria-hidden="true" />
+					<span>{t("shell.multiInstanceAdd")}</span>
+				</button>
 			</div>
 		</section>
 	);
@@ -375,6 +432,9 @@ export function ConnectScreen({
 	const [pairBusy, setPairBusy] = useState(false);
 	const [discovered, setDiscovered] = useState<DiscoveredHost[]>([]);
 	const [discoveryLive, setDiscoveryLive] = useState(false);
+	const [lanScanNonce, setLanScanNonce] = useState(0);
+	const [lanRefreshing, setLanRefreshing] = useState(false);
+	const [hostManagerOpen, setHostManagerOpen] = useState(false);
 	const [openMethod, setOpenMethod] = useState<"pair" | "link" | null>(null);
 	const [scanning, setScanning] = useState(false);
 	const [offline, setOffline] = useState(typeof navigator !== "undefined" && !navigator.onLine);
@@ -503,22 +563,23 @@ export function ConnectScreen({
 		};
 	}, []);
 
-	// Nearby discovery runs only while the pair form is open — the radio lock
-	// is held for the scan's lifetime, and leaving the form is leaving the
-	// pairing intent. Unsupported shells (browser/PWA) resolve null and the
-	// section simply never renders.
+	// Always-on near-field LAN discovery while ConnectScreen is active (and
+	// restartable on demand via the Refresh button). Unsupported browser shells
+	// resolve null cleanly while still surfacing the LAN discovery card & hint.
 	useEffect(() => {
-		if (openMethod !== "pair") {
+		if (showOnboarding || (skipped && !destination)) {
 			setDiscoveryLive(false);
 			return;
 		}
 		let alive = true;
 		let handle: LanDiscoveryHandle | null = null;
+		void lanScanNonce;
 		void startLanDiscovery(host => {
 			if (alive) setDiscovered(current => upsertDiscovered(current, host));
 		}).then(started => {
 			if (!alive || !started) {
 				started?.stop();
+				if (alive) setDiscoveryLive(false);
 				return;
 			}
 			handle = started;
@@ -528,7 +589,31 @@ export function ConnectScreen({
 			alive = false;
 			handle?.stop();
 		};
-	}, [openMethod]);
+	}, [showOnboarding, skipped, destination, lanScanNonce]);
+
+	useEffect(() => {
+		if (!lanRefreshing) return;
+		const timer = setTimeout(() => setLanRefreshing(false), 650);
+		return () => clearTimeout(timer);
+	}, [lanRefreshing]);
+
+	const refreshLanDiscovery = useCallback((): void => {
+		hapticSemantic("tick");
+		setLanRefreshing(true);
+		setLanScanNonce(n => n + 1);
+	}, []);
+
+	// Re-sync saved host list whenever the expandable HostManager sheet closes.
+	useEffect(() => {
+		if (hostManagerOpen) return;
+		let alive = true;
+		void loadResolvedHosts().then(hosts => {
+			if (alive) setRecent(hosts);
+		});
+		return () => {
+			alive = false;
+		};
+	}, [hostManagerOpen]);
 
 	const completeConnect = useCallback(
 		(target: string, who: string): void => {
@@ -815,12 +900,32 @@ export function ConnectScreen({
 	// points at the pair code, which is a better outcome than a missing entry.
 	const canScan = canScanQr();
 
+	const currentHostId = currentLink ? hostIdForLink(currentLink) : null;
+	const selectDiscoveredHost = useCallback(
+		(host: DiscoveredHost): void => {
+			hapticSemantic("select");
+			const matchingSaved = recent.find(saved =>
+				saved.candidates.some(candidate => candidateHostname(candidate.address) === host.address),
+			);
+			if (matchingSaved) {
+				connect(matchingSaved.link, matchingSaved.deviceName);
+				return;
+			}
+			setPairHost(host.pairPort === PAIR_PORT ? host.address : `${host.address}:${host.pairPort}`);
+			setOpenMethod("pair");
+		},
+		[recent, connect],
+	);
+
 	const savedComputers = (
 		<SavedComputers
 			hosts={recent}
+			currentHostId={currentHostId}
 			onConnect={host => connect(host.link, host.deviceName)}
 			onRemove={id => void forgetHost(id)}
 			onRename={renameSavedHost}
+			onOpenManager={() => setHostManagerOpen(true)}
+			onAddNew={() => setOpenMethod("pair")}
 		/>
 	);
 	// Saved computers on a LAN address double as pair-form quick picks: one
@@ -831,12 +936,15 @@ export function ConnectScreen({
 		const hostname = lan ? candidateHostname(lan.address) : null;
 		return hostname ? [{ id: host.id, label: host.label, hostname }] : [];
 	});
+	const originLanHost = typeof window !== "undefined" ? pairHostFromLocationHref(window.location.href) : null;
 	const renderBrandHeader = (showLockupMark: boolean): ReactNode => (
-		<div className="sh-connect-head">
-			<div className="sh-lockup">
-				{showLockupMark && <MuseBrandMark size={26} variant="badge" className="sh-lockup-mark" />}
-				<BlurText text={t("shell.musepiCollab")} />
-			</div>
+		<div className={`sh-connect-head${showLockupMark ? "" : " sh-connect-head--minimal"}`}>
+			{showLockupMark && (
+				<div className="sh-lockup">
+					<MuseBrandMark size={26} variant="badge" className="sh-lockup-mark" />
+					<BlurText text={t("shell.musepiCollab")} />
+				</div>
+			)}
 			<div className="sh-connect-preferences">
 				<ThemeToggle />
 				<AccentToggle />
@@ -915,9 +1023,15 @@ export function ConnectScreen({
 			<div className="sh-connect-emblem" aria-hidden="true">
 				<MuseBrandMark size={44} variant="orb" className="sh-connect-emblem-mark" />
 			</div>
-			<span className="sh-connect-hero-badge">{t("shell.liveAgentSession.info")}</span>
 		</div>
 	);
+
+	const lanStatusText =
+		discovered.length > 0
+			? t("shell.lanDiscoveryFoundCount", { count: String(discovered.length) })
+			: discoveryLive || lanRefreshing
+				? t("shell.lanDiscoveryScanning")
+				: t("shell.lanDiscoveryReady");
 
 	return (
 		<div className="sh-connect">
@@ -927,13 +1041,103 @@ export function ConnectScreen({
 				<section className="sh-connect-hero">
 					{heroEmblem}
 					<h1>{t("settings.mobileConnectTitle")}</h1>
-					<p>{t("settings.mobileConnectBody")}</p>
+					<p className="sh-connect-hero-sub">{t("settings.mobileConnectBody")}</p>
 				</section>
 				{offline && (
 					<div className="sh-connect-offline" role="status">
 						{t("settings.offlineShowingCached.info")}
 					</div>
 				)}
+
+				{/* Always-visible Near-Field LAN Auto-Discovery card */}
+				<section
+					className="sh-connect-lan"
+					data-lan-discovery-card="true"
+					data-lan-state={discovered.length > 0 ? "found" : discoveryLive || lanRefreshing ? "scanning" : "ready"}
+					aria-label={t("shell.lanDiscoveryTitle")}
+				>
+					<div className="sh-connect-lan-head">
+						<div className="sh-connect-lan-lead">
+							<span className="sh-connect-lan-ico" aria-hidden="true">
+								<Wifi size={18} strokeWidth={2.1} />
+							</span>
+							<div className="sh-connect-lan-copy">
+								<span className="sh-connect-lan-title">{t("shell.lanDiscoveryTitle")}</span>
+								<span className="sh-connect-lan-status" role="status" aria-live="polite">
+									<span
+										className={`sh-connect-lan-dot${
+											discovered.length > 0
+												? " sh-connect-lan-dot--found"
+												: discoveryLive || lanRefreshing
+													? " sh-connect-lan-dot--scanning"
+													: ""
+										}`}
+										aria-hidden="true"
+									/>
+									<span>{lanStatusText}</span>
+								</span>
+							</div>
+						</div>
+						<button
+							type="button"
+							className="sh-connect-lan-refresh"
+							data-lan-refresh="true"
+							onClick={refreshLanDiscovery}
+							title={t("shell.lanDiscoveryRefresh")}
+							aria-label={t("shell.lanDiscoveryRefresh")}
+							{...pressableProps()}
+						>
+							<RefreshCw
+								size={15}
+								className={lanRefreshing ? "sh-connect-local-spin" : undefined}
+								aria-hidden="true"
+							/>
+						</button>
+					</div>
+
+					{discovered.length > 0 ? (
+						<div className="sh-connect-lan-list">
+							{discovered.map(host => (
+								<button
+									key={host.id}
+									type="button"
+									className="sh-connect-lan-row"
+									data-lan-host={host.id}
+									onClick={() => selectDiscoveredHost(host)}
+									{...pressableProps({ tone: "strong" })}
+								>
+									<span className="sh-connect-lan-row-copy">
+										<span className="sh-connect-lan-row-name">{host.name ?? host.address}</span>
+										<span className="sh-connect-lan-row-addr">
+											{host.address}:{host.pairPort}
+										</span>
+									</span>
+									<span className="sh-connect-lan-row-cta">{t("shell.lanDiscoveryOneTap")}</span>
+								</button>
+							))}
+						</div>
+					) : (
+						<div className="sh-connect-lan-empty">
+							<span className="sh-connect-lan-empty-text">{t("shell.lanDiscoveryHint")}</span>
+							{originLanHost && (
+								<button
+									type="button"
+									className="sh-connect-lan-origin-chip"
+									onClick={() => {
+										hapticSemantic("select");
+										setPairHost(originLanHost);
+										setOpenMethod("pair");
+									}}
+									{...pressableProps()}
+								>
+									<span>{originLanHost}</span>
+									<ChevronRight size={13} aria-hidden="true" />
+								</button>
+							)}
+						</div>
+					)}
+				</section>
+
 				{savedComputers}
 
 				<section
@@ -1385,6 +1589,19 @@ export function ConnectScreen({
 				)}
 			</div>
 			{scanning && <QrScanner onCancel={onScanCancel} onResult={onScanResult} />}
+			<HostManager
+				currentLink={currentLink}
+				phase={currentLink ? "live" : "ended"}
+				hideTrigger
+				open={hostManagerOpen}
+				onOpenChange={setHostManagerOpen}
+				onSwitchTo={(target, who) => connect(target, who)}
+				onLeave={() => setHostManagerOpen(false)}
+				onAddHost={() => {
+					setHostManagerOpen(false);
+					setOpenMethod("pair");
+				}}
+			/>
 		</div>
 	);
 }

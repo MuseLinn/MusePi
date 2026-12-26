@@ -1,7 +1,7 @@
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
-import { Check, Loader2, Pencil, Server, Settings, SquarePen, Trash2, X } from "lucide-react";
+import { Check, GitBranch, Loader2, Pencil, Pin, PinOff, Server, Settings, SquarePen, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -13,7 +13,7 @@ import { tintFromText } from "../../lib/bot-tints";
 import type { SessionClient } from "../../lib/client";
 import { type DragSample, isFlick, settleMs, velocityFrom } from "../../lib/drag-settle";
 import { formatWhen, shortenPath } from "../../lib/format";
-import { haptic } from "../../lib/haptics";
+import { haptic, hapticSemantic } from "../../lib/haptics";
 import { isTopModal, useModalFocus } from "../../lib/modal-focus";
 import type { RpcClient } from "../../lib/rpc";
 import { useMobileSurface } from "../../lib/use-mobile-surface";
@@ -26,6 +26,182 @@ import "../../styles/mobile-split.css";
 const KNOWN_AVATAR_PRESETS = AVATAR_PRESETS.map(preset => preset.id);
 
 export type MobileLaneFilter = "all" | "workbench" | "bot";
+
+export const PINNED_SESSIONS_KEY = "musepi.mobile.pinnedSessions.v1";
+const PINNED_SESSIONS_EVENT = "musepi:pinned-sessions-changed";
+export const SESSION_LONG_PRESS_MS = 450;
+export const SWIPE_PIN_PX = 84;
+export const SWIPE_THRESHOLD_PX = 52;
+
+/** Apply smooth rubber-band damping beyond the swipe action bounds. */
+export function rubberBandSwipe(raw: number, min: number, max: number): number {
+	if (raw < min) return min + (raw - min) * 0.25;
+	if (raw > max) return max + (raw - max) * 0.25;
+	return raw;
+}
+
+function readPinnedSessionIds(): string[] {
+	try {
+		const raw = localStorage.getItem(PINNED_SESSIONS_KEY);
+		if (!raw) return [];
+		const parsed: unknown = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+	} catch {
+		return [];
+	}
+}
+
+function writePinnedSessionIds(ids: readonly string[]): void {
+	try {
+		localStorage.setItem(PINNED_SESSIONS_KEY, JSON.stringify(ids));
+	} catch {
+		// storage unavailable
+	}
+	if (typeof window !== "undefined") {
+		window.dispatchEvent(new CustomEvent(PINNED_SESSIONS_EVENT));
+	}
+}
+
+/** Shared local pinned-session store synced across SessionsSheet and MobileSplitSidebar. */
+export function usePinnedSessions(): {
+	pinnedIds: ReadonlySet<string>;
+	isPinned(id: string): boolean;
+	togglePin(id: string): boolean;
+} {
+	const [ids, setIds] = useState<string[]>(readPinnedSessionIds);
+	useEffect(() => {
+		const sync = (): void => setIds(readPinnedSessionIds());
+		window.addEventListener(PINNED_SESSIONS_EVENT, sync);
+		window.addEventListener("storage", sync);
+		return () => {
+			window.removeEventListener(PINNED_SESSIONS_EVENT, sync);
+			window.removeEventListener("storage", sync);
+		};
+	}, []);
+	const pinnedIds = useMemo(() => new Set(ids), [ids]);
+	const isPinned = useCallback((id: string): boolean => pinnedIds.has(id), [pinnedIds]);
+	const togglePin = useCallback((id: string): boolean => {
+		const current = readPinnedSessionIds();
+		const exists = current.includes(id);
+		const next = exists ? current.filter(item => item !== id) : [id, ...current];
+		writePinnedSessionIds(next);
+		setIds(next);
+		return !exists;
+	}, []);
+	return { pinnedIds, isPinned, togglePin };
+}
+
+/** Crisp floating long-press / right-click context action menu for a session row. */
+export function SessionContextMenu({
+	session,
+	pinned,
+	onClose,
+	onTogglePin,
+	onRename,
+	onFork,
+	onDelete,
+}: {
+	session: WorkspaceSessionInfo | null;
+	pinned: boolean;
+	onClose(): void;
+	onTogglePin(): void;
+	onRename(): void;
+	onFork(): void;
+	onDelete(): void;
+}): ReactNode {
+	useEffect(() => {
+		if (!session) return;
+		const onKey = (event: KeyboardEvent): void => {
+			if (event.key === "Escape") {
+				event.preventDefault();
+				event.stopPropagation();
+				onClose();
+			}
+		};
+		document.addEventListener("keydown", onKey, true);
+		return () => document.removeEventListener("keydown", onKey, true);
+	}, [session, onClose]);
+
+	if (!session) return null;
+	const title = session.ownerName || session.title?.trim() || t("transcript.untitledSession");
+	const menu = (
+		<div className="ms-ctx-backdrop" data-session-context-backdrop="true" role="presentation" onClick={onClose}>
+			<div
+				className="ms-ctx-menu"
+				role="menu"
+				aria-label={t("shell.sessionActionsTitle")}
+				data-session-context-menu={session.id}
+				onClick={event => event.stopPropagation()}
+			>
+				<div className="ms-ctx-head">
+					<span className="ms-ctx-title">{title}</span>
+					<button type="button" className="ms-ctx-close" aria-label={t("shell.close")} onClick={onClose}>
+						<X size={15} aria-hidden="true" />
+					</button>
+				</div>
+				<div className="ms-ctx-list">
+					<button
+						type="button"
+						role="menuitem"
+						className="ms-ctx-item"
+						data-context-action="pin"
+						onClick={() => {
+							hapticSemantic("confirm");
+							onTogglePin();
+							onClose();
+						}}
+					>
+						{pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
+						<span>{pinned ? t("shell.sessionUnpin") : t("shell.sessionPin")}</span>
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						className="ms-ctx-item"
+						data-context-action="rename"
+						onClick={() => {
+							hapticSemantic("select");
+							onRename();
+							onClose();
+						}}
+					>
+						<Pencil size={16} aria-hidden="true" />
+						<span>{t("settings.rename")}</span>
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						className="ms-ctx-item"
+						data-context-action="fork"
+						onClick={() => {
+							hapticSemantic("select");
+							onFork();
+							onClose();
+						}}
+					>
+						<GitBranch size={16} aria-hidden="true" />
+						<span>{t("shell.sessionFork")}</span>
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						className="ms-ctx-item ms-ctx-item--danger"
+						data-context-action="delete"
+						onClick={() => {
+							hapticSemantic("warning");
+							onDelete();
+							onClose();
+						}}
+					>
+						<Trash2 size={16} aria-hidden="true" />
+						<span>{t("settings.delete")}</span>
+					</button>
+				</div>
+			</div>
+		</div>
+	);
+	return typeof document === "undefined" ? menu : createPortal(menu, document.body);
+}
 
 /**
  * Floating bottom sheet for switching live sessions (openchamber
@@ -319,6 +495,9 @@ export function SessionsSheet({
 	// Only one row may sit open at a time (iOS list convention) — the sheet
 	// owns the swiped id so opening row B snaps row A shut.
 	const [swipedId, setSwipedId] = useState<string | null>(null);
+	const { pinnedIds, isPinned, togglePin } = usePinnedSessions();
+	const [contextSession, setContextSession] = useState<WorkspaceSessionInfo | null>(null);
+	const [renamingId, setRenamingId] = useState<string | null>(null);
 
 	useEffect(() => {
 		if (!open) return;
@@ -438,6 +617,33 @@ export function SessionsSheet({
 		setDragY(0);
 	}, [onClose]);
 
+	const sortPinnedFirst = useCallback(
+		(list: readonly WorkspaceSessionInfo[]): WorkspaceSessionInfo[] =>
+			[...list].sort((a, b) => {
+				const ap = pinnedIds.has(a.id) ? 1 : 0;
+				const bp = pinnedIds.has(b.id) ? 1 : 0;
+				if (ap !== bp) return bp - ap;
+				return (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+			}),
+		[pinnedIds],
+	);
+
+	const forkOrNewSession = useCallback(
+		(session: WorkspaceSessionInfo): void => {
+			void client.rpc("session.fork", { sessionId: session.id }).catch(() => {
+				onNewSession?.();
+			});
+		},
+		[client, onNewSession],
+	);
+
+	const deleteSessionDirect = useCallback(
+		(sessionId: string): void => {
+			void client.rpc("session.delete", { sessionId }).catch(() => {});
+		},
+		[client],
+	);
+
 	if (stage === "hidden") return null;
 
 	// The footer carries the only reachable entries to new-session, host
@@ -460,6 +666,14 @@ export function SessionsSheet({
 				identity={identity}
 				photoSrc={photoSrc}
 				active={session.id === currentId}
+				pinned={isPinned(session.id)}
+				forceRenaming={renamingId === session.id}
+				onRenameDone={() => setRenamingId(prev => (prev === session.id ? null : prev))}
+				onTogglePin={() => {
+					togglePin(session.id);
+					hapticSemantic("confirm");
+				}}
+				onOpenContextMenu={() => setContextSession(session)}
 				read={readMarks.get(session.id)}
 				anySwiped={swipedId !== null && swipedId !== session.id}
 				onSwiped={setSwipedId}
@@ -489,9 +703,9 @@ export function SessionsSheet({
 	const groupOrphans = orphansOf("group");
 	const showWorkbench = laneFilter === "all" || laneFilter === "workbench";
 	const showBots = laneFilter === "all" || laneFilter === "bot";
-	const visibleProject = showWorkbench ? lanes.project : [];
-	const visibleBots = showBots ? lanes.bot : [];
-	const visibleGroups = showBots ? lanes.group : [];
+	const visibleProject = showWorkbench ? sortPinnedFirst(lanes.project) : [];
+	const visibleBots = showBots ? sortPinnedFirst(lanes.bot) : [];
+	const visibleGroups = showBots ? sortPinnedFirst(lanes.group) : [];
 	const visibleBotOrphans = showBots ? botOrphans : [];
 	const visibleGroupOrphans = showBots ? groupOrphans : [];
 	const hasAnyVisible =
@@ -741,6 +955,23 @@ export function SessionsSheet({
 					</div>
 				)}
 			</div>
+			<SessionContextMenu
+				session={contextSession}
+				pinned={contextSession ? isPinned(contextSession.id) : false}
+				onClose={() => setContextSession(null)}
+				onTogglePin={() => {
+					if (contextSession) togglePin(contextSession.id);
+				}}
+				onRename={() => {
+					if (contextSession) setRenamingId(contextSession.id);
+				}}
+				onFork={() => {
+					if (contextSession) forkOrNewSession(contextSession);
+				}}
+				onDelete={() => {
+					if (contextSession) deleteSessionDirect(contextSession.id);
+				}}
+			/>
 		</div>
 	);
 	return typeof document === "undefined" ? sheet : createPortal(sheet, document.body);
@@ -775,6 +1006,11 @@ function SwipeableRow({
 	identity,
 	photoSrc,
 	active,
+	pinned,
+	forceRenaming,
+	onRenameDone,
+	onTogglePin,
+	onOpenContextMenu,
 	read,
 	anySwiped,
 	onSwiped,
@@ -785,26 +1021,54 @@ function SwipeableRow({
 	identity?: LaneIdentity;
 	photoSrc?: string;
 	active: boolean;
+	pinned: boolean;
+	forceRenaming: boolean;
+	onRenameDone(): void;
+	onTogglePin(): void;
+	onOpenContextMenu(): void;
 	/** Host read state for this row; absent = read (no record). */
 	read?: SessionReadMark;
 	anySwiped: boolean;
 	onSwiped(id: string | null): void;
 	onSelect(): void;
 }): ReactNode {
-	const [offset, setOffset] = useState(0); // ≤ 0; negative = revealed
+	const [offset, setOffset] = useState(0); // >0 = right swipe (pin), <0 = left swipe (rename/delete)
 	const [dragging, setDragging] = useState(false);
 	const [settle, setSettle] = useState(260);
 	const [confirming, setConfirming] = useState(false);
 	const [renaming, setRenaming] = useState(false);
 	const [title, setTitle] = useState(session.title ?? "");
 	const startX = useRef(0);
+	const startY = useRef(0);
 	const baseAtStart = useRef(0);
+	const axisRef = useRef<"none" | "horizontal" | "vertical">("none");
 	const moved = useRef(false);
 	const offsetRef = useRef(0);
 	const lastSample = useRef<DragSample | null>(null);
 	const velocity = useRef(0);
+	const thresholdSide = useRef<"none" | "left" | "right">("none");
+	const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const longPressTriggered = useRef(false);
 
-	const open = offset <= -SWIPE_ACTIONS_PX + 2;
+	const clearLongPress = useCallback((): void => {
+		if (longPressTimer.current !== null) {
+			clearTimeout(longPressTimer.current);
+			longPressTimer.current = null;
+		}
+	}, []);
+
+	useEffect(() => clearLongPress, [clearLongPress]);
+
+	useEffect(() => {
+		if (forceRenaming) {
+			setTitle(session.title ?? "");
+			setRenaming(true);
+		}
+	}, [forceRenaming, session.title]);
+
+	const openLeft = offset <= -SWIPE_ACTIONS_PX + 2;
+	const openRight = offset >= SWIPE_PIN_PX - 2;
+	const open = openLeft || openRight;
 	// 标题之外，运行/未读/失败/暂停是列表里唯一无法从文本得知的状态；行尾
 	// 菜单区整体 aria-hidden，读屏拿不到。空闲行保持静默——每行都念「空闲」
 	// 会淹掉标题。失败只表示「未读且最近一轮失败」，与桌面同一语义。
@@ -831,63 +1095,110 @@ function SwipeableRow({
 
 	const onPointerDown = useCallback(
 		(e: React.PointerEvent) => {
+			if (e.button === 2) return;
 			startX.current = e.clientX;
+			startY.current = e.clientY;
 			baseAtStart.current = offset;
 			offsetRef.current = offset;
+			axisRef.current = "none";
 			moved.current = false;
+			longPressTriggered.current = false;
+			thresholdSide.current = "none";
 			velocity.current = 0;
 			lastSample.current = { pos: e.clientX, t: e.timeStamp };
 			setDragging(true);
+			clearLongPress();
+			longPressTimer.current = setTimeout(() => {
+				longPressTimer.current = null;
+				if (!moved.current && axisRef.current === "none") {
+					longPressTriggered.current = true;
+					setDragging(false);
+					hapticSemantic("impact");
+					onOpenContextMenu();
+				}
+			}, SESSION_LONG_PRESS_MS);
 		},
-		[offset],
+		[offset, clearLongPress, onOpenContextMenu],
 	);
 
 	const onPointerMove = useCallback(
 		(e: React.PointerEvent) => {
 			if (!dragging) return;
 			const dx = e.clientX - startX.current;
-			if (!moved.current && Math.abs(dx) > 6) {
-				moved.current = true;
-				e.currentTarget.setPointerCapture(e.pointerId);
-				haptic(8);
+			const dy = e.clientY - startY.current;
+			if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+				clearLongPress();
 			}
-			if (!moved.current) return;
-			const next = Math.max(-SWIPE_ACTIONS_PX - 24, Math.min(0, baseAtStart.current + dx));
+			if (axisRef.current === "vertical") return;
+			if (axisRef.current === "none") {
+				if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+					axisRef.current = "vertical";
+					clearLongPress();
+					return;
+				}
+				if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+					axisRef.current = "horizontal";
+					moved.current = true;
+					clearLongPress();
+					try {
+						e.currentTarget.setPointerCapture(e.pointerId);
+					} catch {
+						// synthetic pointer events in tests may omit pointer capture
+					}
+				} else {
+					return;
+				}
+			}
+			const raw = baseAtStart.current + dx;
+			const next = rubberBandSwipe(raw, -SWIPE_ACTIONS_PX, SWIPE_PIN_PX);
+			if (next >= SWIPE_THRESHOLD_PX && thresholdSide.current !== "right") {
+				thresholdSide.current = "right";
+				hapticSemantic("tick");
+			} else if (next <= -SWIPE_THRESHOLD_PX && thresholdSide.current !== "left") {
+				thresholdSide.current = "left";
+				hapticSemantic("tick");
+			} else if (Math.abs(next) < SWIPE_THRESHOLD_PX * 0.7) {
+				thresholdSide.current = "none";
+			}
 			offsetRef.current = next;
 			setOffset(next);
 			velocity.current = velocityFrom(lastSample.current, { pos: e.clientX, t: e.timeStamp });
 			lastSample.current = { pos: e.clientX, t: e.timeStamp };
 		},
-		[dragging],
+		[dragging, clearLongPress],
 	);
 
 	const onPointerUp = useCallback((): void => {
+		clearLongPress();
 		if (!dragging) return;
 		setDragging(false);
-		if (!moved.current) return;
+		if (!moved.current || axisRef.current !== "horizontal") return;
 		const current = offsetRef.current;
-		// A leftward flick reveals even from a short drag, and a rightward
-		// flick closes an open row — the same velocity-first rule as the
-		// sheet's drag-dismiss (comma §6.1).
-		const willOpen = isFlick(velocity.current, -1) || current < -SWIPE_ACTIONS_PX / 2;
-		const willClose = isFlick(velocity.current, 1);
-		const open = willOpen && !willClose;
-		const target = open ? -SWIPE_ACTIONS_PX : 0;
+		let target = 0;
+		if (current > 0) {
+			const willPinOpen = isFlick(velocity.current, 1) || current >= SWIPE_THRESHOLD_PX;
+			const willClose = isFlick(velocity.current, -1);
+			target = willPinOpen && !willClose ? SWIPE_PIN_PX : 0;
+		} else if (current < 0) {
+			const willDeleteOpen = isFlick(velocity.current, -1) || current <= -SWIPE_THRESHOLD_PX;
+			const willClose = isFlick(velocity.current, 1);
+			target = willDeleteOpen && !willClose ? -SWIPE_ACTIONS_PX : 0;
+		}
 		setSettle(settleMs(target - current, velocity.current));
 		setOffset(target);
 		offsetRef.current = target;
-		if (open) {
-			haptic(12);
+		if (target !== 0) {
 			onSwiped(session.id);
 			setConfirming(false);
 		} else {
 			onSwiped(null);
 		}
-	}, [dragging, onSwiped, session.id]);
+	}, [dragging, clearLongPress, onSwiped, session.id]);
 
 	const commitRename = useCallback(async () => {
 		const next = title.trim();
 		setRenaming(false);
+		onRenameDone();
 		if (!next || next === (session.title ?? "")) return;
 		try {
 			await client.rpc("session.rename", { sessionId: session.id, title: next });
@@ -895,7 +1206,7 @@ function SwipeableRow({
 		} catch {
 			// Tree subscription will re-broadcast the unchanged title.
 		}
-	}, [client, session.id, session.title, title]);
+	}, [client, session.id, session.title, title, onRenameDone]);
 
 	const doDelete = useCallback(async () => {
 		if (!confirming) {
@@ -931,12 +1242,42 @@ function SwipeableRow({
 			: undefined;
 
 	return (
-		<div className="ss-swipe">
-			<div className="ss-swipe-actions" data-open={open ? "true" : undefined} aria-hidden={!open} inert={!open}>
+		<div className="ss-swipe" data-swipe-session-id={session.id} data-swipe-offset={Math.round(offset)}>
+			<div
+				className="ss-swipe-lead"
+				data-swipe-side="left"
+				data-open={openRight || offset > 12 ? "true" : undefined}
+				aria-hidden={!openRight}
+				inert={!openRight}
+			>
 				<button
 					type="button"
-					tabIndex={open ? 0 : -1}
+					tabIndex={openRight ? 0 : -1}
+					className="ss-swipe-btn ss-swipe-btn--pin"
+					data-swipe-action="pin"
+					onClick={() => {
+						onTogglePin();
+						setOffset(0);
+						offsetRef.current = 0;
+						onSwiped(null);
+					}}
+				>
+					{pinned ? <PinOff size={13} aria-hidden /> : <Pin size={13} aria-hidden />}
+					<span>{pinned ? t("shell.sessionUnpin") : t("shell.sessionPin")}</span>
+				</button>
+			</div>
+			<div
+				className="ss-swipe-actions"
+				data-swipe-side="right"
+				data-open={openLeft || offset < -12 ? "true" : undefined}
+				aria-hidden={!openLeft}
+				inert={!openLeft}
+			>
+				<button
+					type="button"
+					tabIndex={openLeft ? 0 : -1}
 					className="ss-swipe-btn ss-swipe-btn--rename"
+					data-swipe-action="rename"
 					onClick={() => {
 						setTitle(session.title ?? "");
 						setRenaming(true);
@@ -948,8 +1289,9 @@ function SwipeableRow({
 				</button>
 				<button
 					type="button"
-					tabIndex={open ? 0 : -1}
+					tabIndex={openLeft ? 0 : -1}
 					className={`ss-swipe-btn${confirming ? " ss-swipe-btn--confirm" : " ss-swipe-btn--delete"}`}
+					data-swipe-action="delete"
 					onClick={() => void doDelete()}
 				>
 					<Trash2 size={13} aria-hidden />
@@ -965,7 +1307,10 @@ function SwipeableRow({
 						onChange={e => setTitle(e.target.value)}
 						onKeyDown={e => {
 							if (e.key === "Enter") void commitRename();
-							if (e.key === "Escape") setRenaming(false);
+							if (e.key === "Escape") {
+								setRenaming(false);
+								onRenameDone();
+							}
 						}}
 						onBlur={() => void commitRename()}
 						aria-label={t("settings.rename")}
@@ -974,16 +1319,30 @@ function SwipeableRow({
 			) : (
 				<button
 					type="button"
-					className={`ss-item${active ? " ss-item--active" : ""}`}
+					className={`ss-item${active ? " ss-item--active" : ""}${pinned ? " ss-item--pinned" : ""}`}
+					data-session-id={session.id}
+					data-pinned={pinned ? "true" : undefined}
 					aria-current={active ? "true" : undefined}
 					style={{
 						transform: `translateX(${offset}px)`,
 						transition: dragging ? "none" : `transform ${settle}ms var(--spring-liquid)`,
 					}}
+					onContextMenu={event => {
+						event.preventDefault();
+						clearLongPress();
+						longPressTriggered.current = true;
+						hapticSemantic("impact");
+						onOpenContextMenu();
+					}}
 					onClick={() => {
+						if (longPressTriggered.current) {
+							longPressTriggered.current = false;
+							return;
+						}
 						if (moved.current) return;
 						if (open) {
 							setOffset(0);
+							offsetRef.current = 0;
 							onSwiped(null);
 							return;
 						}
@@ -1033,6 +1392,7 @@ function SwipeableRow({
 					</span>
 					<span className="ss-item-body">
 						<span className="ss-item-title">
+							{pinned && <Pin size={11} className="ss-item-pin-ico" aria-label={t("shell.sessionPinned")} />}
 							{/* A lane row leads with the identity, not the transcript's
 							 *  first line: several bots would otherwise all read 新会话,
 							 *  and which one this is belongs at the top. The session's own

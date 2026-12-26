@@ -60,8 +60,14 @@
 /* ── Elevated brand hero with official MusePi mascot orb ────────────────── */
 .sh-connect-head,
 .sh-connect-recent,
+.sh-connect-lan,
 .sh-connect-device {
 	flex: none;
+}
+
+.sh-connect-head--minimal {
+	justify-content: flex-end;
+	margin-bottom: -4px;
 }
 
 .sh-connect-hero {
@@ -70,7 +76,27 @@
 	flex-direction: column;
 	align-items: center;
 	text-align: center;
-	gap: 8px;
+	gap: 6px;
+}
+
+.sh-connect-hero > h1 {
+	margin: 0;
+	font-size: clamp(20px, 5.2vw, 24px);
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	line-height: 1.22;
+}
+
+.sh-connect-hero-sub {
+	margin: 0;
+	max-width: 320px;
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--fg-muted);
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
 }
 
 .sh-connect-emblem-row {
@@ -78,7 +104,7 @@
 	align-items: center;
 	justify-content: center;
 	gap: 10px;
-	margin-bottom: 4px;
+	margin-bottom: 2px;
 }
 
 .sh-connect-emblem {
@@ -133,6 +159,380 @@
 	letter-spacing: 0.01em;
 	backdrop-filter: blur(12px);
 	-webkit-backdrop-filter: blur(12px);
+}
+
+/* ── Always-visible Near-Field LAN Auto-Discovery Card ─────────────────── */
+.sh-connect-lan {
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--radius-2xl);
+	border: 0.5px solid color-mix(in oklab, var(--accent) 26%, var(--border));
+	background:
+		radial-gradient(
+			84% 110% at 96% 0%,
+			color-mix(in oklab, var(--accent) 14%, transparent) 0%,
+			transparent 62%
+		),
+		linear-gradient(
+			155deg,
+			color-mix(in oklab, var(--bg-raised) 90%, transparent) 0%,
+			color-mix(in oklab, var(--bg-inset) 84%, transparent) 100%
+		);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 10%, transparent),
+		0 8px 22px oklch(0 0 0 / 13%);
+	display: flex;
+	flex-direction: column;
+}
+
+:root[data-theme="light"] .sh-connect-lan,
+:root[data-color-scheme="light"] .sh-connect-lan {
+	background:
+		radial-gradient(
+			84% 110% at 96% 0%,
+			color-mix(in oklab, var(--accent) 11%, transparent) 0%,
+			transparent 60%
+		),
+		linear-gradient(155deg, var(--bg-raised) 0%, color-mix(in oklab, var(--bg-inset) 56%, var(--bg-raised)) 100%);
+	box-shadow:
+		inset 0 1px 0 oklch(1 0 0 / 88%),
+		0 6px 18px oklch(0 0 0 / 6%);
+}
+
+.sh-connect-lan-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 12px 14px;
+}
+
+.sh-connect-lan-lead {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.sh-connect-lan-ico {
+	flex: none;
+	width: 38px;
+	height: 38px;
+	border-radius: var(--radius-xl);
+	display: grid;
+	place-items: center;
+	color: var(--accent);
+	background: color-mix(in oklab, var(--accent) 14%, var(--bg-overlay));
+	border: 0.5px solid color-mix(in oklab, var(--accent) 30%, transparent);
+}
+
+.sh-connect-lan-copy {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.sh-connect-lan-title {
+	font-size: 14px;
+	font-weight: 650;
+	color: var(--fg);
+	line-height: 1.25;
+}
+
+.sh-connect-lan-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-size: 12px;
+	color: var(--fg-muted);
+}
+
+.sh-connect-lan-dot {
+	position: relative;
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	background: var(--fg-faint);
+}
+
+.sh-connect-lan-dot--found {
+	background: var(--ok);
+	box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 24%, transparent);
+}
+
+.sh-connect-lan-dot--scanning {
+	background: var(--accent);
+	animation: sh-lan-pulse 1600ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes sh-lan-pulse {
+	0%,
+	100% {
+		transform: scale(1);
+		opacity: 1;
+	}
+	50% {
+		transform: scale(1.45);
+		opacity: 0.52;
+	}
+}
+
+.sh-connect-lan-refresh {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0;
+	border-radius: var(--radius-full);
+	border: 0.5px solid var(--border-strong);
+	background: color-mix(in oklab, var(--bg-overlay) 74%, transparent);
+	color: var(--fg-muted);
+	cursor: pointer;
+	transition:
+		background var(--duration-quick, 150ms) ease,
+		color var(--duration-quick, 150ms) ease;
+}
+
+.sh-connect-lan-refresh:hover {
+	background: var(--bg-overlay);
+	color: var(--fg);
+}
+
+.sh-connect-lan-refresh:focus-visible,
+.sh-connect-lan-row:focus-visible,
+.sh-connect-manage-btn:focus-visible,
+.sh-connect-add-instance:focus-visible,
+.sh-host-manager-add-btn:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+.sh-connect-lan-list {
+	display: flex;
+	flex-direction: column;
+	border-top: 0.5px solid var(--border);
+}
+
+.sh-connect-lan-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	width: 100%;
+	min-height: 52px;
+	padding: 10px 14px;
+	border: 0;
+	background: transparent;
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+	transition: background 140ms ease;
+}
+
+.sh-connect-lan-row + .sh-connect-lan-row {
+	border-top: 0.5px solid var(--border);
+}
+
+.sh-connect-lan-row:hover {
+	background: color-mix(in oklab, var(--fg) 5%, transparent);
+}
+
+.sh-connect-lan-row-copy {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.sh-connect-lan-row-name {
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sh-connect-lan-row-addr {
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	color: var(--fg-muted);
+}
+
+.sh-connect-lan-row-cta {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	min-height: 32px;
+	padding: 0 12px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--accent) 16%, var(--bg-overlay));
+	border: 0.5px solid color-mix(in oklab, var(--accent) 34%, transparent);
+	color: var(--accent);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.sh-connect-lan-empty {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 9px 14px 12px;
+	border-top: 0.5px solid var(--border);
+	background: color-mix(in oklab, var(--bg-inset) 42%, transparent);
+}
+
+.sh-connect-lan-empty-text {
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--fg-faint);
+}
+
+.sh-connect-lan-origin-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 32px;
+	padding: 0 10px;
+	border-radius: var(--radius-full);
+	border: 0.5px solid color-mix(in oklab, var(--accent) 34%, transparent);
+	background: color-mix(in oklab, var(--accent) 12%, var(--bg-raised));
+	color: var(--accent);
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+/* ── Multi-Instance & Saved Computers Card + HostManager Add Footer ────── */
+.sh-connect-section-title {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--fg-muted);
+}
+
+.sh-connect-manage-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	min-height: 36px;
+	padding: 0 10px;
+	border-radius: var(--radius-full);
+	border: 0.5px solid var(--border);
+	background: color-mix(in oklab, var(--bg-raised) 82%, transparent);
+	color: var(--fg-muted);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	transition:
+		background 140ms ease,
+		color 140ms ease,
+		border-color 140ms ease;
+}
+
+.sh-connect-manage-btn:hover {
+	color: var(--fg);
+	border-color: var(--border-strong);
+	background: var(--bg-overlay);
+}
+
+.sh-connect-instances-empty {
+	padding: 13px 14px;
+}
+
+.sh-connect-instances-empty-text {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--fg-muted);
+}
+
+.sh-connect-instance-pill {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	border: 0.5px solid var(--border);
+	background: color-mix(in oklab, var(--fg) 6%, transparent);
+	color: var(--fg-muted);
+	font-size: 10.5px;
+	font-weight: 600;
+}
+
+.sh-connect-instance-pill--live {
+	border-color: color-mix(in oklab, var(--ok) 40%, transparent);
+	background: color-mix(in oklab, var(--ok) 15%, transparent);
+	color: var(--ok);
+}
+
+.sh-connect-recent-item--active {
+	background: color-mix(in oklab, var(--ok) 7%, var(--bg-raised));
+}
+
+.sh-connect-add-instance {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	min-height: 48px;
+	padding: 0 14px;
+	border: 0;
+	border-top: 0.5px solid var(--border);
+	background: color-mix(in oklab, var(--accent) 8%, transparent);
+	color: var(--accent);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 140ms ease;
+}
+
+.sh-connect-add-instance:hover {
+	background: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+
+.sh-host-status-pill {
+	flex: none;
+	padding: 2px 7px;
+	border-radius: var(--radius-full);
+	border: 0.5px solid var(--border);
+	color: var(--fg-faint);
+	font-size: 10.5px;
+	font-weight: 500;
+}
+
+.sh-host-manager-foot {
+	padding: 10px 14px 14px;
+	border-top: 0.5px solid var(--border);
+}
+
+.sh-host-manager-add-btn {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	min-height: 44px;
+	border-radius: var(--radius-full);
+	border: 0.5px solid color-mix(in oklab, var(--accent) 44%, transparent);
+	background: color-mix(in oklab, var(--accent) 14%, var(--bg-raised));
+	color: var(--accent);
+	font: inherit;
+	font-size: 13.5px;
+	font-weight: 600;
+	cursor: pointer;
 }
 
 /* ── On-Device Local Linux Runtime (127.0.0.1) Quick-Connect Card ───────── */
@@ -789,10 +1189,19 @@
 
 /* ── Responsive rhythm on portrait phones & wide foldables/tablets ──────── */
 @media (max-width: 640px) {
+	.sh-connect-recent-main {
+		min-height: 52px;
+	}
+
+	.sh-connect-recent-act {
+		min-width: 40px;
+		min-height: 40px;
+	}
+
 	.sh-connect-local-row {
 		flex-wrap: wrap;
 		gap: 10px;
-		padding: 13px 14px;
+		padding: 12px 14px;
 	}
 
 	.sh-connect-local-actions {
@@ -800,22 +1209,31 @@
 		justify-content: flex-end;
 	}
 
+	.sh-connect-local-refresh {
+		width: 44px;
+		height: 44px;
+	}
+
 	.sh-connect-local-cta {
 		flex: 1 1 auto;
-		min-height: 42px;
+		min-height: 48px;
 	}
 
 	.sh-connect-emblem {
-		width: 54px;
-		height: 54px;
+		width: 52px;
+		height: 52px;
 	}
 
 	.sh-connect-emblem-mark {
 		transform: scale(0.9);
 	}
 
+	.sh-connect .sh-connect-methods.sh-connect-deck > .sh-connect-hero-card {
+		min-height: 64px;
+	}
+
 	.sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile {
-		min-height: 110px;
+		min-height: 108px;
 		padding: 13px;
 		gap: 10px;
 	}
@@ -886,6 +1304,7 @@
 /* ── Reduced motion & explicit motion-off toggle ────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
 	.sh-connect-local-spin,
+	.sh-connect-lan-dot--scanning,
 	.sh-connect-deck-panel--open .sh-connect-deck-form {
 		animation: none;
 	}
@@ -895,6 +1314,10 @@
 	.sh-connect-local-cta,
 	.sh-connect-local-guide-btn,
 	.sh-connect-local-guide-chev,
+	.sh-connect-lan-refresh,
+	.sh-connect-lan-row,
+	.sh-connect-manage-btn,
+	.sh-connect-add-instance,
 	.sh-connect .sh-connect-methods.sh-connect-deck > .sh-connect-hero-card,
 	.sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile,
 	.sh-connect .sh-connect-tile-ico,
@@ -904,6 +1327,7 @@
 }
 
 :root.gui-motion-off .sh-connect-local-spin,
+:root.gui-motion-off .sh-connect-lan-dot--scanning,
 :root.gui-motion-off .sh-connect-deck-panel--open .sh-connect-deck-form {
 	animation: none;
 }
@@ -913,6 +1337,10 @@
 :root.gui-motion-off .sh-connect-local-cta,
 :root.gui-motion-off .sh-connect-local-guide-btn,
 :root.gui-motion-off .sh-connect-local-guide-chev,
+:root.gui-motion-off .sh-connect-lan-refresh,
+:root.gui-motion-off .sh-connect-lan-row,
+:root.gui-motion-off .sh-connect-manage-btn,
+:root.gui-motion-off .sh-connect-add-instance,
 :root.gui-motion-off .sh-connect .sh-connect-methods.sh-connect-deck > .sh-connect-hero-card,
 :root.gui-motion-off .sh-connect .sh-connect-methods.sh-connect-deck .sh-connect-tile,
 :root.gui-motion-off .sh-connect .sh-connect-tile-ico,

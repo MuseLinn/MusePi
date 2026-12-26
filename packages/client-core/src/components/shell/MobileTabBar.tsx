@@ -85,7 +85,8 @@ export function MobileTabBar({
 	working?: boolean;
 	onChange(tab: MobileTab): void;
 }): ReactNode {
-	const itemClass = (id: MobileTab): string => `sh-tabbar-item${active === id ? " sh-tabbar-item--active" : ""}`;
+	const itemClass = (id: MobileTab): string =>
+		`sh-tabbar-item${active === id ? " sh-tabbar-item--active" : ""}${id === "settings" ? " sh-tabbar-item--pinned-bottom" : ""}`;
 	const navRef = useRef<HTMLElement | null>(null);
 	const indicatorRef = useRef<HTMLSpanElement | null>(null);
 	const nudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -157,12 +158,26 @@ export function MobileTabBar({
 		// before paint.
 		const onResize = (): void => place(false);
 		window.addEventListener("resize", onResize);
+		window.addEventListener("orientationchange", onResize);
 		const nav = navRef.current;
+		const activeSlot = nav?.querySelector<HTMLElement>(`[data-tab-slot="${active}"]`) ?? null;
 		const ro = nav && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => place(false)) : null;
-		if (nav && ro) ro.observe(nav);
+		if (nav && ro) {
+			ro.observe(nav);
+			if (activeSlot) ro.observe(activeSlot);
+		}
+		// Re-seat the indicator immediately if `.sh-side-rail` toggles on <html>
+		// (moving Settings to the bottom of the vertical rail via margin-top: auto).
+		const mo =
+			typeof document !== "undefined" && typeof MutationObserver !== "undefined"
+				? new MutationObserver(() => place(false))
+				: null;
+		mo?.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 		return () => {
 			window.removeEventListener("resize", onResize);
+			window.removeEventListener("orientationchange", onResize);
 			ro?.disconnect();
+			mo?.disconnect();
 			if (nudgeTimerRef.current !== null) {
 				clearTimeout(nudgeTimerRef.current);
 				nudgeTimerRef.current = null;
@@ -196,6 +211,7 @@ export function MobileTabBar({
 						type="button"
 						className={itemClass(tab)}
 						data-tab-slot={tab}
+						data-rail-pinned={tab === "settings" ? "bottom" : undefined}
 						data-tab-nudge={isNudging ? "true" : undefined}
 						data-morph-id={isActive ? tabMorphId(tab) : undefined}
 						aria-current={isActive ? "page" : undefined}

@@ -1,6 +1,5 @@
 import { getLocaleSnapshot, nearBottomTolerancePx, type TurnIndexItem, t } from "@musepi/client-core";
 import { ArrowUp as ArrowUpIconData, LoaderCircle as LoaderCircleIconData } from "lucide";
-import { ChevronUp } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -100,9 +99,9 @@ export function writeTurnNavPref(patch: Partial<TurnNavigatorPref>): TurnNavigat
 	return next;
 }
 
-/** Fixed pitch between marks. Dot rail keeps crisp breathing room; pac-man keeps its taller slot. */
-const PITCH_BURGER = 14;
-const PITCH_PACMAN = 14;
+/** Fixed pitch between marks. Dot rail keeps crisp breathing room around the history pill and dots. */
+const PITCH_BURGER = 16;
+const PITCH_PACMAN = 16;
 /** Padding above the first mark and below the last. */
 const INSET_PX = 8;
 /** Rows rendered beyond the viewport so marks slide in under the fade. */
@@ -120,8 +119,7 @@ const MARK_FOCUS_PACMAN_PX = 16;
 
 /** Long-conversation smart clustering thresholds. */
 const CLUSTER_MIN_TURNS = 12;
-const RECENT_UNCOLLAPSED_COUNT = 6;
-const MAX_CLUSTER_SIZE = 6;
+const RECENT_UNCOLLAPSED_COUNT = 7;
 const TIME_GAP_BREAK_MS = 45 * 60 * 1000;
 const INDEX_GAP_BREAK = 40;
 
@@ -140,6 +138,15 @@ interface NavigatorTurn {
 	id?: string;
 }
 
+export interface TurnClusterSection {
+	id: string;
+	title: string;
+	rangeLabel: string;
+	turnCountLabel: string;
+	compacted: boolean;
+	turns: readonly NavigatorTurn[];
+}
+
 export type TurnRailNode =
 	| {
 			kind: "turn";
@@ -152,6 +159,7 @@ export type TurnRailNode =
 			startIndex: number;
 			endIndex: number;
 			turns: readonly NavigatorTurn[];
+			sections: readonly TurnClusterSection[];
 	  };
 
 function reducedMotion(): boolean {
@@ -205,50 +213,40 @@ function formatClusterTurnCount(count: number): string {
 	return isZh ? `${count} 轮` : `${count} ${count === 1 ? "turn" : "turns"}`;
 }
 
+function formatCompactedTag(): string {
+	const isZh = getLocaleSnapshot().toLowerCase().startsWith("zh");
+	return isZh ? "压缩分段" : "Compacted";
+}
+
+function formatClusterBadgeCount(count: number): string {
+	return count > 99 ? "99+" : String(count);
+}
+
 /**
- * Group earlier turns into compact cluster nodes (`^`) for long conversations
- * (`>= 12` turns), while always keeping the most recent turns and the active
- * turn uncollapsed as individual dots for immediate spatial orientation.
+ * Partition collapsed history turns into internal timeline sub-sections by
+ * compaction boundary, explicit topic break, or significant time/index gaps.
+ * These sub-sections render inside the single history-cluster popover so the
+ * vertical rail never shows multiple confusing cluster icons.
  */
-export function buildTurnRailNodes(turns: readonly NavigatorTurn[], activeIndex: number | null): TurnRailNode[] {
-	if (turns.length < CLUSTER_MIN_TURNS) {
-		return turns.map(turn => ({
-			kind: "turn",
-			domId: `gui-turn-mark-${turn.index}`,
-			turn,
-		}));
-	}
-	const recentStart = Math.max(0, turns.length - RECENT_UNCOLLAPSED_COUNT);
-	const nodes: TurnRailNode[] = [];
+function buildClusterSections(turns: readonly NavigatorTurn[]): TurnClusterSection[] {
+	const sections: TurnClusterSection[] = [];
 	let bucket: NavigatorTurn[] = [];
 
-	const flushBucket = (): void => {
+	const flush = (): void => {
 		if (bucket.length === 0) return;
-		if (bucket.length === 1) {
-			const solo = bucket[0]!;
-			nodes.push({ kind: "turn", domId: `gui-turn-mark-${solo.index}`, turn: solo });
-		} else {
-			const first = bucket[0]!;
-			const last = bucket[bucket.length - 1]!;
-			nodes.push({
-				kind: "cluster",
-				domId: `gui-turn-cluster-${first.index}`,
-				startIndex: first.index,
-				endIndex: last.index,
-				turns: bucket,
-			});
-		}
+		const first = bucket[0]!;
+		sections.push({
+			id: `gui-turn-cluster-sec-${first.index}`,
+			title: first.summary,
+			rangeLabel: formatClusterRange(bucket),
+			turnCountLabel: formatClusterTurnCount(bucket.length),
+			compacted: first.compactedBefore === true,
+			turns: bucket,
+		});
 		bucket = [];
 	};
 
-	for (let i = 0; i < turns.length; i++) {
-		const turn = turns[i]!;
-		const keepSingle = i >= recentStart || i === activeIndex;
-		if (keepSingle) {
-			flushBucket();
-			nodes.push({ kind: "turn", domId: `gui-turn-mark-${turn.index}`, turn });
-			continue;
-		}
+	for (const turn of turns) {
 		if (bucket.length > 0) {
 			const prev = bucket[bucket.length - 1]!;
 			const prevMs = parseTimestampMs(prev.timestamp);
@@ -259,13 +257,58 @@ export function buildTurnRailNodes(turns: readonly NavigatorTurn[], activeIndex:
 				turn.startIdx !== undefined &&
 				turn.startIdx - prev.startIdx >= INDEX_GAP_BREAK;
 			const explicitBreak = turn.compactedBefore === true || turn.topicBreak === true;
-			if (explicitBreak || timeGap || indexGap || bucket.length >= MAX_CLUSTER_SIZE) {
-				flushBucket();
+			if (explicitBreak || timeGap || indexGap) {
+				flush();
 			}
 		}
 		bucket.push(turn);
 	}
-	flushBucket();
+	flush();
+	return sections;
+}
+
+/**
+ * Collapse all earlier turns before the recent window into ONE compact
+ * history-cluster pill for long conversations (`>= 12` turns), while keeping
+ * the recent window (and an immediately-adjacent active turn) as crisp
+ * individual dots below it. Topic/compaction/time breaks group sub-sections
+ * inside the cluster's popover card rather than spawning extra rail buttons.
+ */
+export function buildTurnRailNodes(turns: readonly NavigatorTurn[], activeIndex: number | null): TurnRailNode[] {
+	if (turns.length < CLUSTER_MIN_TURNS) {
+		return turns.map(turn => ({
+			kind: "turn",
+			domId: `gui-turn-mark-${turn.index}`,
+			turn,
+		}));
+	}
+	let recentStart = Math.max(0, turns.length - RECENT_UNCOLLAPSED_COUNT);
+	if (activeIndex !== null && activeIndex === recentStart - 1 && recentStart > 2) {
+		recentStart -= 1;
+	}
+	const olderTurns = turns.slice(0, recentStart);
+	const recentTurns = turns.slice(recentStart);
+	const nodes: TurnRailNode[] = [];
+
+	if (olderTurns.length === 1) {
+		const solo = olderTurns[0]!;
+		nodes.push({ kind: "turn", domId: `gui-turn-mark-${solo.index}`, turn: solo });
+	} else if (olderTurns.length > 1) {
+		const first = olderTurns[0]!;
+		const last = olderTurns[olderTurns.length - 1]!;
+		nodes.push({
+			kind: "cluster",
+			domId: `gui-turn-cluster-${first.index}`,
+			startIndex: first.index,
+			endIndex: last.index,
+			turns: olderTurns,
+			sections: buildClusterSections(olderTurns),
+		});
+	}
+
+	for (const turn of recentTurns) {
+		nodes.push({ kind: "turn", domId: `gui-turn-mark-${turn.index}`, turn });
+	}
 	return nodes;
 }
 
@@ -319,12 +362,13 @@ function activeTurnByOffset(root: HTMLElement, turns: readonly TurnIndexItem[], 
 }
 
 /**
- * AGY-grade Transcript Turn Navigator minimap:
- * - Vertical dot rail with accented active indicator and smart chevron `^`
- *   cluster nodes for long conversations (`>= 12` turns) or compaction/time breaks.
+ * Transcript Turn Navigator minimap:
+ * - Vertical dot rail with accented active indicator and a single compact
+ *   numeric history-cluster pill for long conversations (`>= 12` turns).
  * - Hover or keyboard focus (`:focus-visible`) opens a frosted-glass preview card
  *   (single-turn prompt + assistant reply summary + `index/total` + `HH:MM`, or a
- *   scrollable cluster timeline list) whose rows jump smoothly to any turn.
+ *   grouped scrollable timeline card split internally by compaction/topic/time)
+ *   whose rows jump smoothly to any turn.
  */
 export function TurnNavigator({
 	rootRef,
@@ -736,7 +780,7 @@ export function TurnNavigator({
 							>
 								{isCluster ? (
 									<span className="gui-turn-cluster-dot" aria-hidden="true">
-										<ChevronUp size={11} strokeWidth={2.25} />
+										{formatClusterBadgeCount(node.turns.length)}
 									</span>
 								) : style === "pacman" ? (
 									<span
@@ -804,24 +848,59 @@ export function TurnNavigator({
 						</div>
 					</div>
 					<div className="gui-turn-cluster-list">
-						{previewNode.turns.map(item => {
-							const clock = formatTurnClock(item.timestamp);
-							const rowActive = active === item.index;
-							return (
-								<button
-									key={item.entryId ?? item.id ?? item.index}
-									type="button"
-									className={`gui-turn-cluster-row${rowActive ? " gui-turn-cluster-row--active" : ""}`}
-									onClick={() => {
-										jumpToTurn(item.index);
-										setPreviewNodeIdx(null);
-									}}
-								>
-									{clock && <span className="gui-turn-cluster-time">{clock}</span>}
-									<span className="gui-turn-cluster-snippet">{item.summary || t("settings.noText")}</span>
-								</button>
-							);
-						})}
+						{previewNode.sections.length > 1
+							? previewNode.sections.map(section => (
+									<div key={section.id} className="gui-turn-cluster-section">
+										<div className="gui-turn-cluster-section-head">
+											{section.compacted && (
+												<span className="gui-turn-cluster-section-badge">{formatCompactedTag()}</span>
+											)}
+											<span className="gui-turn-cluster-section-meta">
+												{[section.rangeLabel, section.turnCountLabel].filter(Boolean).join(" · ")}
+											</span>
+										</div>
+										{section.turns.map(item => {
+											const clock = formatTurnClock(item.timestamp);
+											const rowActive = active === item.index;
+											return (
+												<button
+													key={item.entryId ?? item.id ?? item.index}
+													type="button"
+													className={`gui-turn-cluster-row${rowActive ? " gui-turn-cluster-row--active" : ""}`}
+													onClick={() => {
+														jumpToTurn(item.index);
+														setPreviewNodeIdx(null);
+													}}
+												>
+													{clock && <span className="gui-turn-cluster-time">{clock}</span>}
+													<span className="gui-turn-cluster-snippet">
+														{item.summary || t("settings.noText")}
+													</span>
+												</button>
+											);
+										})}
+									</div>
+								))
+							: previewNode.turns.map(item => {
+									const clock = formatTurnClock(item.timestamp);
+									const rowActive = active === item.index;
+									return (
+										<button
+											key={item.entryId ?? item.id ?? item.index}
+											type="button"
+											className={`gui-turn-cluster-row${rowActive ? " gui-turn-cluster-row--active" : ""}`}
+											onClick={() => {
+												jumpToTurn(item.index);
+												setPreviewNodeIdx(null);
+											}}
+										>
+											{clock && <span className="gui-turn-cluster-time">{clock}</span>}
+											<span className="gui-turn-cluster-snippet">
+												{item.summary || t("settings.noText")}
+											</span>
+										</button>
+									);
+								})}
 					</div>
 				</div>
 			)}

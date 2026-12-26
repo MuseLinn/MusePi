@@ -202,8 +202,8 @@ describe("Wave-11 Stream 11D: Native avatar builders & All | Workbench | Bot lan
 		expect(selectBlock).toContain("triggerHaptic('tick')");
 
 		const paneStart = INDEX.indexOf("sessionPane() {");
-		const paneEnd = INDEX.indexOf("/**\n\t * Drag handle between", paneStart);
-		const paneBlock = INDEX.slice(paneStart, paneEnd > paneStart ? paneEnd : paneStart + 7000);
+		const paneEnd = INDEX.indexOf("private listPaneWidth()", paneStart);
+		const paneBlock = INDEX.slice(paneStart, paneEnd > paneStart ? paneEnd : paneStart + 12000);
 		expect(paneBlock).toContain("this.sessionLaneSwitcher()");
 		expect(paneBlock).toContain("this.paneRowBody(row)");
 		expect(paneBlock).toContain("app.string.sessions_empty_modes_hint");

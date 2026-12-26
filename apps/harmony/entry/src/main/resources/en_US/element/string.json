@@ -1327,6 +1327,146 @@
     {
       "name": "voice_input_mic_denied",
       "value": "Microphone access is required to test voice dictation"
+    },
+    {
+      "name": "sessions_filter_all_devices",
+      "value": "All devices"
+    },
+    {
+      "name": "sessions_manage_hosts",
+      "value": "Multi-instance hosts"
+    },
+    {
+      "name": "sessions_group_pinned",
+      "value": "Pinned"
+    },
+    {
+      "name": "sessions_action_pin",
+      "value": "Pin"
+    },
+    {
+      "name": "sessions_action_unpin",
+      "value": "Unpin"
+    },
+    {
+      "name": "sessions_action_rename",
+      "value": "Rename"
+    },
+    {
+      "name": "sessions_action_fork",
+      "value": "Open in new session"
+    },
+    {
+      "name": "sessions_rename_title",
+      "value": "Rename session"
+    },
+    {
+      "name": "sessions_rename_hint",
+      "value": "Enter a new session name"
+    },
+    {
+      "name": "action_save",
+      "value": "Save"
+    },
+    {
+      "name": "connect_lan_title",
+      "value": "Nearby LAN Computers (Auto-Discovery)"
+    },
+    {
+      "name": "connect_lan_scanning",
+      "value": "Listening for LAN UDP beacons…"
+    },
+    {
+      "name": "connect_lan_empty_hint",
+      "value": "Auto-discovery is active on UDP 47653. Keep your device and computer on the same Wi-Fi with MusePi running."
+    },
+    {
+      "name": "connect_lan_refresh",
+      "value": "Refresh scan"
+    },
+    {
+      "name": "connect_lan_connect_btn",
+      "value": "Connect"
+    },
+    {
+      "name": "connect_lan_found_count",
+      "value": "%d found"
+    },
+    {
+      "name": "connect_hosts_manager_title",
+      "value": "Multi-Instance & Saved Hosts"
+    },
+    {
+      "name": "connect_hosts_online",
+      "value": "Online"
+    },
+    {
+      "name": "connect_hosts_saved",
+      "value": "Saved"
+    },
+    {
+      "name": "connect_hosts_switch",
+      "value": "Switch"
+    },
+    {
+      "name": "connect_hosts_rename",
+      "value": "Rename"
+    },
+    {
+      "name": "connect_hosts_forget",
+      "value": "Forget"
+    },
+    {
+      "name": "connect_hosts_forget_title",
+      "value": "Forget saved host"
+    },
+    {
+      "name": "connect_hosts_rename_title",
+      "value": "Rename host"
+    },
+    {
+      "name": "connect_hosts_rename_hint",
+      "value": "Enter display name for this host"
+    },
+    {
+      "name": "connect_hosts_empty_sub",
+      "value": "Paired or LAN-discovered computers appear here for 1-tap switching, renaming, and management"
+    },
+    {
+      "name": "hero_stage_live_preview",
+      "value": "Live Preview"
+    },
+    {
+      "name": "hero_stage_acoustic",
+      "value": "Live Waveform"
+    },
+    {
+      "name": "hero_stage_loopback",
+      "value": "Loopback"
+    },
+    {
+      "name": "hero_stage_shield",
+      "value": "Biometric Shield"
+    },
+    {
+      "name": "hero_stage_telemetry",
+      "value": "Live Telemetry"
+    },
+    {
+      "name": "hero_stage_storage",
+      "value": "Sandbox Usage"
+    },
+    {
+      "name": "widget_action_new",
+      "value": "New Chat"
+    },
+    {
+      "name": "widget_action_sessions",
+      "value": "Sessions"
+    },
+    {
+      "name": "widget_running_turn",
+      "value": "Agent running"
     }
   ]
 }

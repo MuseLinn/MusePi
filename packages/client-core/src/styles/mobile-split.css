@@ -487,6 +487,8 @@
 }
 
 .ms-session-row {
+	position: relative;
+	z-index: 1;
 	width: 100%;
 	display: flex;
 	flex-direction: row;
@@ -495,14 +497,236 @@
 	padding: 9px 10px;
 	border: 1px solid transparent;
 	border-radius: var(--radius-xl);
-	background: transparent;
+	background: color-mix(in oklab, var(--bg-inset) 84%, var(--bg) 16%);
 	color: var(--fg);
 	text-align: left;
 	cursor: pointer;
+	touch-action: pan-y;
 	transition:
 		background 140ms var(--spring-snappy, ease),
 		border-color 140ms var(--spring-snappy, ease),
 		transform 120ms var(--spring-snappy, ease);
+}
+
+:root[data-theme="light"] .ms-session-row,
+:root[data-color-scheme="light"] .ms-session-row {
+	background: color-mix(in oklab, var(--bg-raised) 92%, var(--bg) 8%);
+}
+
+/* ── Session Row Swipe Trays & Long-Press Context Menu ─────────────────── */
+.ms-swipe {
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--radius-xl);
+}
+
+.ms-swipe-tray {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	display: flex;
+	align-items: center;
+	padding: 4px;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 130ms ease-out;
+}
+
+.ms-swipe-tray--left {
+	left: 0;
+}
+
+.ms-swipe-tray--right {
+	right: 0;
+}
+
+.ms-swipe-tray[data-open="true"] {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.ms-swipe-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	min-width: 74px;
+	height: 40px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.ms-swipe-action--pin {
+	color: var(--accent);
+	background: color-mix(in oklab, var(--accent) 18%, var(--bg-raised));
+}
+
+.ms-swipe-action--delete {
+	color: var(--err);
+	background: color-mix(in oklab, var(--err) 16%, var(--bg-raised));
+}
+
+.ms-swipe-action:focus-visible,
+.ms-ctx-item:focus-visible,
+.ms-ctx-close:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: -2px;
+}
+
+.ms-session-pin-ico,
+.ss-item-pin-ico {
+	display: inline-block;
+	margin-right: 4px;
+	vertical-align: -1px;
+	color: var(--accent);
+}
+
+.ms-session-row--rename {
+	padding: 7px 10px;
+}
+
+.ms-rename-input {
+	width: 100%;
+	height: 36px;
+	padding: 0 10px;
+	border-radius: var(--radius-lg);
+	border: 1px solid var(--ring);
+	background: var(--bg-raised);
+	color: var(--fg);
+	font: inherit;
+	font-size: 13.5px;
+}
+
+.ss-swipe-lead {
+	position: absolute;
+	inset: 0 auto 0 0;
+	display: flex;
+	align-items: center;
+	padding-left: 6px;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 120ms ease-out;
+}
+
+.ss-swipe-lead[data-open="true"] {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.ss-swipe-btn--pin {
+	color: var(--accent);
+	background: color-mix(in oklab, var(--accent) 18%, transparent);
+	width: 72px;
+}
+
+.ms-ctx-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 2200;
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	padding: 16px 14px calc(18px + var(--safe-bottom, 0px));
+	background: color-mix(in oklab, oklch(0 0 0) 50%, transparent);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	animation: ams-backdrop-in 150ms ease-out both;
+}
+
+@media (min-width: 600px) {
+	.ms-ctx-backdrop {
+		align-items: center;
+	}
+}
+
+.ms-ctx-menu {
+	width: 100%;
+	max-width: 340px;
+	border-radius: var(--radius-2xl);
+	border: 1px solid color-mix(in oklab, var(--fg) 14%, transparent);
+	background: var(--bg-raised);
+	box-shadow:
+		0 24px 60px oklch(0 0 0 / 42%),
+		inset 0 1px 0 oklch(1 0 0 / 10%);
+	overflow: hidden;
+	animation: ams-sheet-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ms-ctx-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 12px 12px 10px 16px;
+	border-bottom: 0.5px solid var(--border);
+}
+
+.ms-ctx-title {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 13.5px;
+	font-weight: 650;
+	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ms-ctx-close {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--fg-muted);
+	cursor: pointer;
+}
+
+.ms-ctx-list {
+	display: flex;
+	flex-direction: column;
+	padding: 6px;
+	gap: 2px;
+}
+
+.ms-ctx-item {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	width: 100%;
+	min-height: 46px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+	transition: background 120ms ease;
+}
+
+.ms-ctx-item:hover {
+	background: color-mix(in oklab, var(--fg) 7%, transparent);
+}
+
+.ms-ctx-item--danger {
+	color: var(--err);
+}
+
+.ms-ctx-item--danger:hover {
+	background: color-mix(in oklab, var(--err) 12%, transparent);
 }
 
 .ms-session-row:hover {
@@ -1460,7 +1684,12 @@
 	.ams-backdrop,
 	.ams-sheet,
 	.ams-close,
-	.ds-row {
+	.ds-row,
+	.ms-swipe-tray,
+	.ss-swipe-lead,
+	.ms-ctx-backdrop,
+	.ms-ctx-menu,
+	.ms-ctx-item {
 		animation: none !important;
 		transition: none !important;
 	}
@@ -1483,7 +1712,12 @@
 :root.gui-motion-off .ams-backdrop,
 :root.gui-motion-off .ams-sheet,
 :root.gui-motion-off .ams-close,
-:root.gui-motion-off .ds-row {
+:root.gui-motion-off .ds-row,
+:root.gui-motion-off .ms-swipe-tray,
+:root.gui-motion-off .ss-swipe-lead,
+:root.gui-motion-off .ms-ctx-backdrop,
+:root.gui-motion-off .ms-ctx-menu,
+:root.gui-motion-off .ms-ctx-item {
 	animation: none !important;
 	transition: none !important;
 }

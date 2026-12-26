@@ -204,6 +204,11 @@ export struct MuseSettings {
 	@Event onReplayOnboarding: () => void = () => {};
 	@Param sessionCount: number = 0;
 	@Param currentHostLabel: string = '';
+	@Param savedHostsJson: string = '[]';
+	@Param nearbyLanCount: number = 0;
+	@Event onSwitchHost: (id: string) => void = () => {};
+	@Event onRenameHost: (id: string) => void = () => {};
+	@Event onForgetHost: (id: string) => void = () => {};
 	@Param page: string = 'hub';
 	@Event onNavigate: (page: string) => void = () => {};
 	@Event onClose: () => void = () => {};
@@ -289,6 +294,10 @@ export struct MuseSettings {
 	/** Shared-element geometryTransition id for phone hub -> subpage hero drill-in. */
 	@Local drillHeroGeoId: string = '';
 
+	/** GPU-compositor breathing/wave/pulse driver active ONLY while a detail section is open. */
+	@Local heroStagePulse: boolean = false;
+	private heroStageGen: number = 0;
+
 	private selectedLabel: string = '';
 
 	aboutToAppear(): void {
@@ -344,9 +353,11 @@ export struct MuseSettings {
 		} catch (e) {
 			hilog.warn(DOMAIN, TAG, 'version unavailable: %{public}s', JSON.stringify(e));
 		}
+		this.syncHeroStageMotion();
 	}
 
 	aboutToDisappear(): void {
+		this.stopHeroStageMotion();
 		if (this.runtimeDownloadHandle !== null) {
 			this.runtimeDownloadHandle.cancel();
 			this.runtimeDownloadHandle = null;
@@ -360,6 +371,138 @@ export struct MuseSettings {
 	onWideChanged(): void {
 		if (this.wide && this.page === 'hub') {
 			this.onNavigate('appearance');
+		}
+	}
+
+	@Monitor('open', 'page')
+	onHeroStageScopeChanged(): void {
+		this.syncHeroStageMotion();
+	}
+
+	private stopHeroStageMotion(): void {
+		this.heroStageGen++;
+		try {
+			this.getUIContext().animateTo({ duration: 0 }, () => {
+				this.heroStagePulse = false;
+			});
+		} catch (_e) {
+			this.heroStagePulse = false;
+		}
+	}
+
+	private syncHeroStageMotion(): void {
+		this.stopHeroStageMotion();
+		if (!this.open || this.page === 'hub') {
+			return;
+		}
+		const gen = this.heroStageGen;
+		setTimeout(() => {
+			if (gen !== this.heroStageGen || !this.open || this.page === 'hub') {
+				return;
+			}
+			try {
+				this.getUIContext().animateTo({
+					duration: 1850,
+					curve: Curve.EaseInOut,
+					iterations: -1,
+					playMode: PlayMode.Alternate,
+				}, () => {
+					this.heroStagePulse = true;
+				});
+			} catch (_e) {
+				// Ignore if view already detached
+			}
+		}, 48);
+	}
+
+	private heroAnimActive(target: string): boolean {
+		if (!this.open || !this.heroStagePulse) {
+			return false;
+		}
+		if (target === 'appearance') {
+			return this.page === 'appearance' || this.page === 'tabbar';
+		}
+		return this.page === target;
+	}
+
+	private heroStageHue(target: string): string {
+		switch (target) {
+			case 'appearance':
+			case 'tabbar':
+				return this.accentColor();
+			case 'voice':
+				return '#F59E0B';
+			case 'workbench':
+				return '#10B981';
+			case 'computers':
+				return '#2563EB';
+			case 'language':
+				return '#6366F1';
+			case 'notifications':
+				return '#F43F5E';
+			case 'diagnostics':
+				return '#06B6D4';
+			case 'about':
+				return '#D9A441';
+			case 'storage':
+				return '#8B5CF6';
+			default:
+				return this.accentColor();
+		}
+	}
+
+	private heroStageGradient(target: string): Array<[ResourceColor, number]> {
+		const hue = this.heroStageHue(target);
+		if (this.themeDark) {
+			return [
+				[this.tintColor(hue, 0.25), 0],
+				[this.tintColor(hue, 0.09), 0.50],
+				['#FF15171D', 1],
+			];
+		}
+		return [
+			[this.tintColor(hue, 0.17), 0],
+			[this.tintColor(hue, 0.06), 0.52],
+			['#FFFFFFFF', 1],
+		];
+	}
+
+	private heroStageBorder(target: string): ResourceColor {
+		const hue = this.heroStageHue(target);
+		return this.tintColor(hue, this.themeDark ? 0.42 : 0.28);
+	}
+
+	private storageRingPercent(): number {
+		const runtimeBytes = this.runtimeStorage !== null && this.runtimeStorage.installed
+			? this.runtimeStorage.bytes : 0;
+		const totalBytes = Math.max(0, this.cacheBytes) + runtimeBytes;
+		if (totalBytes <= 0) {
+			return 18;
+		}
+		const mb = totalBytes / (1024 * 1024);
+		return Math.min(96, Math.max(16, Math.round(16 + Math.min(80, mb * 0.45))));
+	}
+
+	private voiceBarHeight(index: number, active: boolean): number {
+		const rest: number[] = [14, 24, 34, 22, 16];
+		const peak: number[] = [28, 44, 18, 42, 26];
+		const arr = active ? peak : rest;
+		return arr[index] ?? 20;
+	}
+
+	private diagBarHeight(index: number, active: boolean): number {
+		const rest: number[] = [16, 28, 22, 34];
+		const peak: number[] = [30, 18, 38, 24];
+		const arr = active ? peak : rest;
+		return arr[index] ?? 22;
+	}
+
+	private parsedSavedHosts(): Array<Record<string, string>> {
+		try {
+			const raw = JSON.parse(this.savedHostsJson) as Array<Record<string, string>>;
+			return Array.isArray(raw) ? raw : [];
+		} catch (_e) {
+			return [];
 		}
 	}
 
@@ -1470,68 +1613,404 @@ export struct MuseSettings {
 		return this.tileColor(target);
 	}
 
-	/** Standard Hero Header Card matching Code Workbench's elevated grammar. */
+	/** Bespoke animated visual showcase stage rendered on the right of each Settings detail hero. */
 	@Builder
-	subpageHero(target: string, title: ResourceStr, desc: ResourceStr) {
-		Column({ space: 12 }) {
-			Row({ space: 12 }) {
+	heroVisualMotif(target: string) {
+		Stack({ alignContent: Alignment.Center }) {
+			if (target === 'appearance' || target === 'tabbar') {
+				// Layered translucent refractive glass cards + floating accent orb + live preview chip
+				Row()
+					.width(68)
+					.height(50)
+					.borderRadius(14)
+					.backgroundColor(this.tintColor(this.accentColor(), this.themeDark ? 0.24 : 0.18))
+					.border({ width: 0.8, color: this.tintColor(this.accentColor(), 0.48) })
+					.rotate({ angle: this.heroAnimActive('appearance') ? -11 : -5 })
+					.translate({ x: -10, y: this.heroAnimActive('appearance') ? -6 : 2 })
+
+				Column({ space: 5 }) {
+					Row({ space: 4 }) {
+						Row().width(14).height(6).borderRadius(3).backgroundColor(this.accentColor())
+						Row().width(24).height(6).borderRadius(3)
+							.backgroundColor(this.themeDark ? '#40FFFFFF' : '#26000000')
+					}
+					Row().width(42).height(6).borderRadius(3)
+						.backgroundColor(this.themeDark ? '#2EFFFFFF' : '#1A000000')
+					Text($r('app.string.hero_stage_live_preview'))
+						.fontSize(this.fs(9))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.accentColor())
+						.maxLines(1)
+				}
+				.width(74)
+				.height(56)
+				.padding(8)
+				.borderRadius(15)
+				.alignItems(HorizontalAlign.Start)
+				.justifyContent(FlexAlign.Center)
+				.backgroundColor(this.themeDark ? '#CC1D1F28' : '#E6FFFFFF')
+				.border({ width: 0.8, color: this.themeDark ? '#38FFFFFF' : '#22000000' })
+				.rotate({ angle: this.heroAnimActive('appearance') ? 5 : 1 })
+				.translate({ x: 8, y: this.heroAnimActive('appearance') ? 5 : -2 })
+
+				Row()
+					.width(24)
+					.height(24)
+					.borderRadius(12)
+					.backgroundColor(this.accentColor())
+					.shadow({ radius: 14, color: this.tintColor(this.accentColor(), 0.65), offsetX: 0, offsetY: 2 })
+					.scale(this.heroAnimActive('appearance') ? { x: 1.14, y: 1.14 } : { x: 0.94, y: 0.94 })
+					.translate({ x: 34, y: this.heroAnimActive('appearance') ? -30 : -22 })
+			} else if (target === 'voice') {
+				// Glowing golden voice orb + animated 5-bar live acoustic waveform
+				Row()
+					.width(78)
+					.height(78)
+					.borderRadius(39)
+					.backgroundColor(this.tintColor('#F59E0B', this.themeDark ? 0.16 : 0.12))
+					.scale(this.heroAnimActive('voice') ? { x: 1.16, y: 1.16 } : { x: 0.92, y: 0.92 })
+					.opacity(this.heroAnimActive('voice') ? 0.85 : 0.45)
+
+				Column({ space: 6 }) {
+					Row({ space: 5 }) {
+						ForEach([0, 1, 2, 3, 4], (idx: number) => {
+							Row()
+								.width(6)
+								.height(this.voiceBarHeight(idx, this.heroAnimActive('voice')))
+								.borderRadius(3)
+								.backgroundColor(idx === 2 ? '#F59E0B' : this.tintColor('#F59E0B', 0.78))
+						}, (idx: number) => `vb_${idx}`)
+					}
+					.height(46)
+					.alignItems(VerticalAlign.Center)
+					.justifyContent(FlexAlign.Center)
+
+					Row({ space: 4 }) {
+						SymbolGlyph($r('sys.symbol.waveform'))
+							.fontSize(this.fs(11))
+							.fontColor(['#F59E0B'])
+						Text($r('app.string.hero_stage_acoustic'))
+							.fontSize(this.fs(9.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor('#F59E0B')
+							.maxLines(1)
+					}
+					.padding({ left: 7, right: 7, top: 2, bottom: 2 })
+					.borderRadius(999)
+					.backgroundColor(this.tintColor('#F59E0B', this.themeDark ? 0.22 : 0.15))
+				}
+				.alignItems(HorizontalAlign.Center)
+			} else if (target === 'workbench') {
+				// Pulsing emerald 127.0.0.1 loopback radar ring + glowing terminal badge
+				Row()
+					.width(86)
+					.height(86)
+					.borderRadius(43)
+					.border({ width: 1.2, color: this.tintColor('#10B981', 0.55) })
+					.scale(this.heroAnimActive('workbench') ? { x: 1.18, y: 1.18 } : { x: 0.84, y: 0.84 })
+					.opacity(this.heroAnimActive('workbench') ? 0.18 : 0.72)
+
+				Row()
+					.width(62)
+					.height(62)
+					.borderRadius(31)
+					.border({ width: 1.2, color: this.tintColor('#10B981', 0.72) })
+					.scale(this.heroAnimActive('workbench') ? { x: 1.08, y: 1.08 } : { x: 0.90, y: 0.90 })
+					.opacity(this.heroAnimActive('workbench') ? 0.45 : 0.90)
+
+				Column({ space: 5 }) {
+					Row() {
+						SymbolGlyph($r('sys.symbol.pc_fill'))
+							.fontSize(this.fs(20))
+							.fontColor([Color.White])
+					}
+					.width(42)
+					.height(42)
+					.borderRadius(13)
+					.backgroundColor('#16A34A')
+					.shadow({ radius: 14, color: '#6610B981', offsetX: 0, offsetY: 2 })
+					.justifyContent(FlexAlign.Center)
+					.alignItems(VerticalAlign.Center)
+
+					Text('127.0.0.1')
+						.fontSize(this.fs(9.5))
+						.fontFamily('monospace')
+						.fontWeight(FontWeight.Bold)
+						.fontColor('#10B981')
+						.padding({ left: 6, right: 6, top: 2, bottom: 2 })
+						.borderRadius(999)
+						.backgroundColor(this.tintColor('#10B981', this.themeDark ? 0.22 : 0.15))
+				}
+				.alignItems(HorizontalAlign.Center)
+			} else if (target === 'computers') {
+				// Orbiting device nodes + glowing biometric shield badge
+				Stack({ alignContent: Alignment.Center }) {
+					Row()
+						.width(80)
+						.height(80)
+						.borderRadius(40)
+						.border({ width: 1, color: this.tintColor('#2563EB', 0.45), style: BorderStyle.Dashed })
+
+					Row()
+						.width(10)
+						.height(10)
+						.borderRadius(5)
+						.backgroundColor('#10B981')
+						.shadow({ radius: 8, color: '#8810B981', offsetX: 0, offsetY: 0 })
+						.translate({ x: 38, y: -12 })
+
+					Row()
+						.width(9)
+						.height(9)
+						.borderRadius(5)
+						.backgroundColor('#60A5FA')
+						.shadow({ radius: 8, color: '#8860A5FA', offsetX: 0, offsetY: 0 })
+						.translate({ x: -36, y: 16 })
+				}
+				.width(88)
+				.height(88)
+				.rotate({ angle: this.heroAnimActive('computers') ? 18 : -12 })
+
+				Column({ space: 5 }) {
+					Row() {
+						SymbolGlyph($r('sys.symbol.lock_shield_fill'))
+							.fontSize(this.fs(21))
+							.fontColor([Color.White])
+					}
+					.width(44)
+					.height(44)
+					.borderRadius(14)
+					.backgroundColor('#2563EB')
+					.shadow({ radius: 14, color: '#662563EB', offsetX: 0, offsetY: 2 })
+					.scale(this.heroAnimActive('computers') ? { x: 1.06, y: 1.06 } : { x: 0.96, y: 0.96 })
+					.justifyContent(FlexAlign.Center)
+					.alignItems(VerticalAlign.Center)
+				}
+			} else if (target === 'language') {
+				// Floating 中 / En translucent glass tiles
 				Row() {
-					SymbolGlyph(this.tileSymbol(target))
-						.fontSize(this.fs(22))
-						.fontColor([Color.White])
+					Text('中')
+						.fontSize(this.fs(19))
+						.fontWeight(FontWeight.Bold)
+						.fontColor(Color.White)
+				}
+				.width(46)
+				.height(46)
+				.borderRadius(14)
+				.backgroundColor('#6366F1')
+				.shadow({ radius: 12, color: '#556366F1', offsetX: 0, offsetY: 2 })
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+				.rotate({ angle: this.heroAnimActive('language') ? -10 : -4 })
+				.translate({ x: -16, y: this.heroAnimActive('language') ? -12 : -4 })
+
+				Row() {
+					Text('En')
+						.fontSize(this.fs(16))
+						.fontWeight(FontWeight.Bold)
+						.fontColor('#6366F1')
 				}
 				.width(44)
 				.height(44)
-				.borderRadius(12)
-				.backgroundColor(this.tileColor(target))
+				.borderRadius(14)
+				.backgroundColor(this.themeDark ? '#CC1D2030' : '#EEFFFFFF')
+				.border({ width: 1, color: this.tintColor('#6366F1', 0.50) })
 				.justifyContent(FlexAlign.Center)
 				.alignItems(VerticalAlign.Center)
-				.geometryTransition(!this.wide && this.drillHeroGeoId === `settings_hero_${target}`
-					? `settings_hero_${target}` : '')
+				.rotate({ angle: this.heroAnimActive('language') ? 10 : 4 })
+				.translate({ x: 18, y: this.heroAnimActive('language') ? 14 : 6 })
+			} else if (target === 'notifications') {
+				// Gently swaying notification bell + pulsing badge dot
+				Row()
+					.width(74)
+					.height(74)
+					.borderRadius(37)
+					.backgroundColor(this.tintColor('#F43F5E', this.themeDark ? 0.16 : 0.12))
+					.scale(this.heroAnimActive('notifications') ? { x: 1.15, y: 1.15 } : { x: 0.90, y: 0.90 })
+					.opacity(this.heroAnimActive('notifications') ? 0.35 : 0.75)
 
-				Column({ space: 4 }) {
-					Text(title)
-						.fontSize(this.fs(17))
+				Stack({ alignContent: Alignment.TopEnd }) {
+					Row() {
+						SymbolGlyph(this.notificationsOn ? $r('sys.symbol.bell_fill') : $r('sys.symbol.bell_slash_fill'))
+							.fontSize(this.fs(24))
+							.fontColor([Color.White])
+					}
+					.width(50)
+					.height(50)
+					.borderRadius(16)
+					.backgroundColor('#F43F5E')
+					.shadow({ radius: 14, color: '#66F43F5E', offsetX: 0, offsetY: 2 })
+					.justifyContent(FlexAlign.Center)
+					.alignItems(VerticalAlign.Center)
+					.rotate({ angle: this.heroAnimActive('notifications') ? 12 : -12 })
+
+					Row()
+						.width(12)
+						.height(12)
+						.borderRadius(6)
+						.backgroundColor(this.notificationsOn ? '#22C55E' : '#F59E0B')
+						.border({ width: 2, color: this.themeDark ? '#15171D' : '#FFFFFF' })
+						.scale(this.heroAnimActive('notifications') ? { x: 1.2, y: 1.2 } : { x: 0.92, y: 0.92 })
+						.translate({ x: 3, y: -3 })
+				}
+				.width(52)
+				.height(52)
+			} else if (target === 'diagnostics') {
+				// Live system telemetry bars + API chip
+				Column({ space: 6 }) {
+					Row({ space: 6 }) {
+						ForEach([0, 1, 2, 3], (idx: number) => {
+							Row()
+								.width(9)
+								.height(this.diagBarHeight(idx, this.heroAnimActive('diagnostics')))
+								.borderRadius(5)
+								.backgroundColor(idx % 2 === 0 ? '#06B6D4' : '#14B8A6')
+						}, (idx: number) => `db_${idx}`)
+					}
+					.height(42)
+					.alignItems(VerticalAlign.Bottom)
+					.justifyContent(FlexAlign.Center)
+
+					Text(`API ${deviceInfo.sdkApiVersion}`)
+						.fontSize(this.fs(10))
+						.fontFamily('monospace')
+						.fontWeight(FontWeight.Bold)
+						.fontColor('#06B6D4')
+						.padding({ left: 8, right: 8, top: 2, bottom: 2 })
+						.borderRadius(999)
+						.backgroundColor(this.tintColor('#06B6D4', this.themeDark ? 0.22 : 0.14))
+				}
+				.alignItems(HorizontalAlign.Center)
+			} else if (target === 'about') {
+				// Radiant MusePi mascot orb inside softly breathing aura rings
+				Row()
+					.width(86)
+					.height(86)
+					.borderRadius(43)
+					.backgroundColor(this.tintColor('#D9A441', this.themeDark ? 0.16 : 0.12))
+					.scale(this.heroAnimActive('about') ? { x: 1.14, y: 1.14 } : { x: 0.92, y: 0.92 })
+					.opacity(this.heroAnimActive('about') ? 0.85 : 0.45)
+
+				Row() {
+					Image($r('app.media.brand_42'))
+						.width(42)
+						.height(42)
+				}
+				.width(58)
+				.height(58)
+				.borderRadius(29)
+				.backgroundColor(this.themeDark ? '#FF1F1D24' : '#FFFBF3')
+				.border({ width: 1.2, color: this.tintColor('#D9A441', 0.58) })
+				.shadow({ radius: 16, color: '#66D9A441', offsetX: 0, offsetY: 2 })
+				.scale(this.heroAnimActive('about') ? { x: 1.05, y: 1.05 } : { x: 0.97, y: 0.97 })
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+
+				SymbolGlyph($r('sys.symbol.wand_and_stars'))
+					.fontSize(this.fs(14))
+					.fontColor(['#D9A441'])
+					.translate({ x: 30, y: this.heroAnimActive('about') ? -26 : -18 })
+					.opacity(this.heroAnimActive('about') ? 1 : 0.55)
+			} else {
+				// Storage: circular storage ring arc + breathing drive core
+				Progress({ value: this.storageRingPercent(), total: 100, type: ProgressType.Ring })
+					.width(74)
+					.height(74)
+					.color('#8B5CF6')
+					.backgroundColor(this.tintColor('#8B5CF6', this.themeDark ? 0.22 : 0.14))
+					.style({ strokeWidth: 7 })
+					.scale(this.heroAnimActive('storage') ? { x: 1.05, y: 1.05 } : { x: 0.97, y: 0.97 })
+
+				Column({ space: 2 }) {
+					SymbolGlyph($r('sys.symbol.externaldrive_fill'))
+						.fontSize(this.fs(18))
+						.fontColor(['#8B5CF6'])
+					Text(`${this.storageRingPercent()}%`)
+						.fontSize(this.fs(9.5))
+						.fontFamily('monospace')
 						.fontWeight(FontWeight.Bold)
 						.fontColor(this.textPrimary())
-						.maxLines(1)
-					if (this.heroStatusText(target) !== '') {
-						Row({ space: 6 }) {
-							Row()
-								.width(7)
-								.height(7)
-								.borderRadius(4)
-								.backgroundColor(this.heroStatusColor(target))
-							Text(this.heroStatusText(target))
-								.fontSize(this.fs(12.5))
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.heroStatusColor(target))
-								.maxLines(1)
-						}
-						.alignItems(VerticalAlign.Center)
-					}
 				}
-				.alignItems(HorizontalAlign.Start)
-				.layoutWeight(1)
-			}
-			.width('100%')
-			.alignItems(VerticalAlign.Center)
-
-			if (desc !== '') {
-				Text(desc)
-					.fontSize(this.fs(13))
-					.lineHeight(20)
-					.fontColor(this.textSecondary())
-					.width('100%')
+				.alignItems(HorizontalAlign.Center)
 			}
 		}
+		.width(106)
+		.height(98)
+		.flexShrink(0)
+	}
+
+	/** Vivid Animated Atmospheric Hero Showcase Stage (`136-156vp`, `24vp` rounded glass card). */
+	@Builder
+	subpageHero(target: string, title: ResourceStr, desc: ResourceStr) {
+		Row({ space: 14 }) {
+			Column({ space: 10 }) {
+				Row({ space: 10 }) {
+					Row() {
+						SymbolGlyph(this.tileSymbol(target))
+							.fontSize(this.fs(20))
+							.fontColor([Color.White])
+					}
+					.width(40)
+					.height(40)
+					.borderRadius(12)
+					.backgroundColor(this.heroStageHue(target))
+					.justifyContent(FlexAlign.Center)
+					.alignItems(VerticalAlign.Center)
+					.geometryTransition(!this.wide && this.drillHeroGeoId === `settings_hero_${target}`
+						? `settings_hero_${target}` : '')
+
+					Column({ space: 3 }) {
+						Text(title)
+							.fontSize(this.fs(18))
+							.fontWeight(FontWeight.Bold)
+							.fontColor(this.textPrimary())
+							.maxLines(1)
+						if (this.heroStatusText(target) !== '') {
+							Row({ space: 5 }) {
+								Row()
+									.width(7)
+									.height(7)
+									.borderRadius(4)
+									.backgroundColor(this.heroStatusColor(target))
+								Text(this.heroStatusText(target))
+									.fontSize(this.fs(12))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.heroStatusColor(target))
+									.maxLines(1)
+							}
+							.alignItems(VerticalAlign.Center)
+						}
+					}
+					.alignItems(HorizontalAlign.Start)
+					.layoutWeight(1)
+				}
+				.width('100%')
+				.alignItems(VerticalAlign.Center)
+
+				if (desc !== '') {
+					Text(desc)
+						.fontSize(this.fs(12.5))
+						.lineHeight(19)
+						.fontColor(this.textSecondary())
+						.maxLines(3)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+						.width('100%')
+				}
+			}
+			.layoutWeight(1)
+			.alignItems(HorizontalAlign.Start)
+
+			this.heroVisualMotif(target)
+		}
 		.width('100%')
-		.padding(16)
-		.borderRadius(22)
+		.constraintSize({ minHeight: 138 })
+		.padding(18)
+		.borderRadius(24)
 		.clip(true)
-		.backgroundColor(this.cardBg())
-		.border({ width: 0.5, color: this.hairline() })
+		.linearGradient({ angle: 135, colors: this.heroStageGradient(target) })
+		.border({ width: 0.75, color: this.heroStageBorder(target) })
 		.systemMaterial(this.surfaceMaterial())
+		.alignItems(VerticalAlign.Center)
 	}
 
 	/** Consistent key-value readout row inside a grouped `22vp` elevated card. */
@@ -1937,40 +2416,51 @@ export struct MuseSettings {
 	appearancePage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				// Hero Card + live chat theme/accent/font preview.
+				// Vivid Animated Atmospheric Hero Showcase Stage + live chat theme/accent/font preview.
 				Column({ space: 14 }) {
-					Row({ space: 12 }) {
-						Row() {
-							SymbolGlyph(this.tileSymbol('appearance'))
-								.fontSize(this.fs(22))
-								.fontColor([Color.White])
-						}
-						.width(44)
-						.height(44)
-						.borderRadius(12)
-						.backgroundColor(this.tileColor('appearance'))
-						.justifyContent(FlexAlign.Center)
-						.alignItems(VerticalAlign.Center)
+					Row({ space: 14 }) {
+						Column({ space: 8 }) {
+							Row({ space: 10 }) {
+								Row() {
+									SymbolGlyph(this.tileSymbol('appearance'))
+										.fontSize(this.fs(20))
+										.fontColor([Color.White])
+								}
+								.width(40)
+								.height(40)
+								.borderRadius(12)
+								.backgroundColor(this.heroStageHue('appearance'))
+								.justifyContent(FlexAlign.Center)
+								.alignItems(VerticalAlign.Center)
+								.geometryTransition(!this.wide && this.drillHeroGeoId === 'settings_hero_appearance'
+									? 'settings_hero_appearance' : '')
 
-						Column({ space: 3 }) {
-							Text($r('app.string.settings_appearance'))
-								.fontSize(this.fs(17))
-								.fontWeight(FontWeight.Bold)
-								.fontColor(this.textPrimary())
+								Column({ space: 3 }) {
+									Text($r('app.string.settings_appearance'))
+										.fontSize(this.fs(18))
+										.fontWeight(FontWeight.Bold)
+										.fontColor(this.textPrimary())
+									Text(this.themeValue())
+										.fontSize(this.fs(12))
+										.fontWeight(FontWeight.Medium)
+										.fontColor(this.accentColor())
+								}
+								.alignItems(HorizontalAlign.Start)
+								.layoutWeight(1)
+							}
+							.width('100%')
+							.alignItems(VerticalAlign.Center)
+
 							Text($r('app.string.settings_appearance_sub'))
 								.fontSize(this.fs(12.5))
+								.lineHeight(18)
 								.fontColor(this.textSecondary())
+								.maxLines(2)
 						}
-						.alignItems(HorizontalAlign.Start)
 						.layoutWeight(1)
+						.alignItems(HorizontalAlign.Start)
 
-						Text(this.themeValue())
-							.fontSize(this.fs(12))
-							.fontWeight(FontWeight.Medium)
-							.fontColor(this.accentColor())
-							.padding({ left: 10, right: 10, top: 4, bottom: 4 })
-							.borderRadius(999)
-							.backgroundColor(this.tint(this.themeDark ? 0.22 : 0.14))
+						this.heroVisualMotif('appearance')
 					}
 					.width('100%')
 					.alignItems(VerticalAlign.Center)
@@ -2021,11 +2511,12 @@ export struct MuseSettings {
 					.border({ width: 0.5, color: this.hairline() })
 				}
 				.width('100%')
-				.padding(16)
-				.borderRadius(22)
+				.constraintSize({ minHeight: 152 })
+				.padding(18)
+				.borderRadius(24)
 				.clip(true)
-				.backgroundColor(this.cardBg())
-				.border({ width: 0.5, color: this.hairline() })
+				.linearGradient({ angle: 135, colors: this.heroStageGradient('appearance') })
+				.border({ width: 0.75, color: this.heroStageBorder('appearance') })
 				.systemMaterial(this.surfaceMaterial())
 
 				// Grouped Theme + Accent Card.
@@ -2438,51 +2929,49 @@ export struct MuseSettings {
 	notificationsPage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				// Hero status card with live OS grant badge & quick open system settings.
-				Column({ space: 12 }) {
-					Row({ space: 12 }) {
-						Row() {
-							SymbolGlyph(this.notificationsOn ? $r('sys.symbol.bell_fill') : $r('sys.symbol.bell_slash_fill'))
-								.fontSize(this.fs(22))
-								.fontColor([Color.White])
-						}
-						.width(44)
-						.height(44)
-						.borderRadius(12)
-						.backgroundColor(this.tileColor('notifications'))
-						.justifyContent(FlexAlign.Center)
-						.alignItems(VerticalAlign.Center)
-
-						Column({ space: 4 }) {
-							Text($r('app.string.settings_notifications'))
-								.fontSize(this.fs(17))
-								.fontWeight(FontWeight.Bold)
-								.fontColor(this.textPrimary())
-							Row({ space: 6 }) {
-								Row()
-									.width(7)
-									.height(7)
-									.borderRadius(4)
-									.backgroundColor(this.notificationsOn ? '#10B981' : this.textSecondary())
-								Text(this.notificationsValue())
-									.fontSize(this.fs(12.5))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.notificationsOn ? '#10B981' : this.textSecondary())
+				// Vivid Animated Atmospheric Hero Showcase Stage for Notifications.
+				Row({ space: 14 }) {
+					Column({ space: 10 }) {
+						Row({ space: 10 }) {
+							Column({ space: 3 }) {
+								Text($r('app.string.settings_notifications'))
+									.fontSize(this.fs(18))
+									.fontWeight(FontWeight.Bold)
+									.fontColor(this.textPrimary())
+								Row({ space: 6 }) {
+									Row()
+										.width(7)
+										.height(7)
+										.borderRadius(4)
+										.backgroundColor(this.notificationsOn ? '#10B981' : this.textSecondary())
+									Text(this.notificationsValue())
+										.fontSize(this.fs(12))
+										.fontWeight(FontWeight.Medium)
+										.fontColor(this.notificationsOn ? '#10B981' : this.textSecondary())
+								}
+								.alignItems(VerticalAlign.Center)
 							}
-							.alignItems(VerticalAlign.Center)
+							.alignItems(HorizontalAlign.Start)
+							.layoutWeight(1)
 						}
-						.alignItems(HorizontalAlign.Start)
-						.layoutWeight(1)
+						.width('100%')
+
+						Text($r('app.string.notify_hero_desc'))
+							.fontSize(this.fs(12.5))
+							.lineHeight(18)
+							.fontColor(this.textSecondary())
+							.maxLines(2)
+							.width('100%')
 
 						Button({ type: ButtonType.Normal }) {
 							Text($r('app.string.notify_open_system'))
-								.fontSize(this.fs(12.5))
+								.fontSize(this.fs(12))
 								.fontWeight(FontWeight.Medium)
 								.fontColor(this.textPrimary())
 						}
-						.height(34)
+						.height(32)
 						.padding({ left: 12, right: 12 })
-						.borderRadius(17)
+						.borderRadius(16)
 						.backgroundColor(this.chipBg())
 						.hoverEffect(HoverEffect.Highlight)
 						.onClick(() => {
@@ -2492,22 +2981,20 @@ export struct MuseSettings {
 							}
 						})
 					}
-					.width('100%')
-					.alignItems(VerticalAlign.Center)
+					.layoutWeight(1)
+					.alignItems(HorizontalAlign.Start)
 
-					Text($r('app.string.notify_hero_desc'))
-						.fontSize(this.fs(13))
-						.lineHeight(20)
-						.fontColor(this.textSecondary())
-						.width('100%')
+					this.heroVisualMotif('notifications')
 				}
 				.width('100%')
-				.padding(16)
-				.borderRadius(22)
+				.constraintSize({ minHeight: 142 })
+				.padding(18)
+				.borderRadius(24)
 				.clip(true)
-				.backgroundColor(this.cardBg())
-				.border({ width: 0.5, color: this.notificationsOn ? '#6610B981' : this.hairline() })
+				.linearGradient({ angle: 135, colors: this.heroStageGradient('notifications') })
+				.border({ width: 0.75, color: this.notificationsOn ? '#6610B981' : this.heroStageBorder('notifications') })
 				.systemMaterial(this.surfaceMaterial())
+				.alignItems(VerticalAlign.Center)
 
 				// Grouped native Toggle card.
 				Column({ space: 0 }) {
@@ -3107,24 +3594,12 @@ export struct MuseSettings {
 	workbenchPage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				// Hero card: emerald PC badge + live 127.0.0.1 loopback status & latency + Re-probe.
-				Column({ space: 12 }) {
-					Row({ space: 12 }) {
-						Row() {
-							SymbolGlyph(this.tileSymbol('workbench'))
-								.fontSize(this.fs(22))
-								.fontColor([Color.White])
-						}
-						.width(44)
-						.height(44)
-						.borderRadius(12)
-						.backgroundColor(this.tileColor('workbench'))
-						.justifyContent(FlexAlign.Center)
-						.alignItems(VerticalAlign.Center)
-
+				// Vivid Animated Atmospheric Hero Showcase Stage: emerald 127.0.0.1 loopback radar + Re-probe.
+				Row({ space: 14 }) {
+					Column({ space: 10 }) {
 						Column({ space: 4 }) {
 							Text($r('app.string.local_linux_title'))
-								.fontSize(this.fs(17))
+								.fontSize(this.fs(18))
 								.fontWeight(FontWeight.Bold)
 								.fontColor(this.textPrimary())
 								.maxLines(1)
@@ -3138,22 +3613,22 @@ export struct MuseSettings {
 										: (this.localIsRunning() ? '#10B981' : this.textSecondary()))
 								if (this.localProbing) {
 									Text($r('app.string.local_linux_status_probing'))
-										.fontSize(this.fs(12.5))
+										.fontSize(this.fs(12))
 										.fontColor(this.textSecondary())
 										.maxLines(1)
 								} else if (this.localIsRunning()) {
 									Text($r('app.string.local_linux_status_running'))
-										.fontSize(this.fs(12.5))
+										.fontSize(this.fs(12))
 										.fontWeight(FontWeight.Medium)
 										.fontColor('#10B981')
 										.maxLines(1)
 									Text(`· ${this.localStatusSummary()}`)
-										.fontSize(this.fs(12.5))
+										.fontSize(this.fs(12))
 										.fontColor(this.textSecondary())
 										.maxLines(1)
 								} else {
 									Text($r('app.string.local_linux_status_offline'))
-										.fontSize(this.fs(12.5))
+										.fontSize(this.fs(12))
 										.fontColor(this.textSecondary())
 										.maxLines(1)
 								}
@@ -3161,30 +3636,37 @@ export struct MuseSettings {
 							.alignItems(VerticalAlign.Center)
 						}
 						.alignItems(HorizontalAlign.Start)
-						.layoutWeight(1)
+						.width('100%')
+
+						Text($r('app.string.local_linux_hero_desc'))
+							.fontSize(this.fs(12.5))
+							.lineHeight(18)
+							.fontColor(this.textSecondary())
+							.maxLines(2)
+							.width('100%')
 
 						Button({ type: ButtonType.Normal }) {
 							Row({ space: 6 }) {
 								if (this.localProbing) {
 									LoadingProgress()
-										.width(14)
-										.height(14)
+										.width(13)
+										.height(13)
 										.color(this.textPrimary())
 								} else {
 									SymbolGlyph($r('sys.symbol.arrow_clockwise'))
-										.fontSize(this.fs(14))
+										.fontSize(this.fs(13))
 										.fontColor([this.textPrimary()])
 								}
 								Text($r('app.string.local_linux_refresh'))
-									.fontSize(this.fs(13))
+									.fontSize(this.fs(12))
 									.fontWeight(FontWeight.Medium)
 									.fontColor(this.textPrimary())
 							}
 							.alignItems(VerticalAlign.Center)
 						}
-						.height(34)
+						.height(32)
 						.padding({ left: 12, right: 12 })
-						.borderRadius(17)
+						.borderRadius(16)
 						.backgroundColor(this.chipBg())
 						.hoverEffect(HoverEffect.Highlight)
 						.enabled(!this.localProbing)
@@ -3192,22 +3674,20 @@ export struct MuseSettings {
 							void this.runLocalProbe();
 						})
 					}
-					.width('100%')
-					.alignItems(VerticalAlign.Center)
+					.layoutWeight(1)
+					.alignItems(HorizontalAlign.Start)
 
-					Text($r('app.string.local_linux_hero_desc'))
-						.fontSize(this.fs(13))
-						.lineHeight(20)
-						.fontColor(this.textSecondary())
-						.width('100%')
+					this.heroVisualMotif('workbench')
 				}
 				.width('100%')
-				.padding(16)
-				.borderRadius(22)
+				.constraintSize({ minHeight: 146 })
+				.padding(18)
+				.borderRadius(24)
 				.clip(true)
-				.backgroundColor(this.cardBg())
-				.border({ width: 0.5, color: this.localIsRunning() ? '#6616A34A' : this.hairline() })
+				.linearGradient({ angle: 135, colors: this.heroStageGradient('workbench') })
+				.border({ width: 0.75, color: this.localIsRunning() ? '#8810B981' : this.heroStageBorder('workbench') })
 				.systemMaterial(this.surfaceMaterial())
+				.alignItems(VerticalAlign.Center)
 
 				// Direct connect + custom loopback port card.
 				Column({ space: 14 }) {
@@ -3825,26 +4305,14 @@ export struct MuseSettings {
 	computersPage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				// Connected host status Hero Card + inline Disconnect action when live.
-				Column({ space: 12 }) {
-					Row({ space: 12 }) {
-						Row() {
-							SymbolGlyph(this.tileSymbol('computers'))
-								.fontSize(this.fs(22))
-								.fontColor([Color.White])
-						}
-						.width(44)
-						.height(44)
-						.borderRadius(12)
-						.backgroundColor(this.tileColor('computers'))
-						.justifyContent(FlexAlign.Center)
-						.alignItems(VerticalAlign.Center)
-
+				// Vivid Animated Atmospheric Hero Showcase Stage: orbiting device nodes + biometric shield.
+				Row({ space: 14 }) {
+					Column({ space: 10 }) {
 						Column({ space: 4 }) {
 							Text(this.currentHostLabel === ''
 								? $r('app.string.settings_no_connection')
 								: this.currentHostLabel)
-								.fontSize(this.fs(17))
+								.fontSize(this.fs(18))
 								.fontWeight(FontWeight.Bold)
 								.fontColor(this.textPrimary())
 								.maxLines(1)
@@ -3857,47 +4325,174 @@ export struct MuseSettings {
 								Text(this.sessionCount > 0
 									? $r('app.string.settings_connection_live')
 									: $r('app.string.settings_connection_idle'))
-									.fontSize(this.fs(12.5))
+									.fontSize(this.fs(12))
 									.fontWeight(FontWeight.Medium)
 									.fontColor(this.sessionCount > 0 ? '#10B981' : this.textSecondary())
+								if (this.nearbyLanCount > 0) {
+									Text(`· LAN ${this.nearbyLanCount}`)
+										.fontSize(this.fs(11.5))
+										.fontColor('#60A5FA')
+								}
 							}
 							.alignItems(VerticalAlign.Center)
 						}
 						.alignItems(HorizontalAlign.Start)
-						.layoutWeight(1)
+						.width('100%')
+
+						Text($r('app.string.computers_hero_desc'))
+							.fontSize(this.fs(12.5))
+							.lineHeight(18)
+							.fontColor(this.textSecondary())
+							.maxLines(2)
+							.width('100%')
 
 						if (this.sessionCount > 0) {
 							Button({ type: ButtonType.Normal }) {
 								Text($r('app.string.settings_disconnect'))
-									.fontSize(this.fs(12.5))
+									.fontSize(this.fs(12))
 									.fontWeight(FontWeight.Medium)
 									.fontColor(this.dangerColor())
 							}
-							.height(34)
+							.height(32)
 							.padding({ left: 12, right: 12 })
-							.borderRadius(17)
+							.borderRadius(16)
 							.backgroundColor(this.chipBg())
 							.hoverEffect(HoverEffect.Highlight)
 							.accessibilityText($r('app.string.settings_disconnect'))
 							.onClick(() => this.onLeaveSession())
 						}
 					}
-					.width('100%')
-					.alignItems(VerticalAlign.Center)
+					.layoutWeight(1)
+					.alignItems(HorizontalAlign.Start)
 
-					Text($r('app.string.computers_hero_desc'))
-						.fontSize(this.fs(13))
-						.lineHeight(20)
-						.fontColor(this.textSecondary())
-						.width('100%')
+					this.heroVisualMotif('computers')
 				}
 				.width('100%')
-				.padding(16)
-				.borderRadius(22)
+				.constraintSize({ minHeight: 142 })
+				.padding(18)
+				.borderRadius(24)
 				.clip(true)
-				.backgroundColor(this.cardBg())
-				.border({ width: 0.5, color: this.sessionCount > 0 ? '#662FA36B' : this.hairline() })
+				.linearGradient({ angle: 135, colors: this.heroStageGradient('computers') })
+				.border({ width: 0.75, color: this.sessionCount > 0 ? '#662FA36B' : this.heroStageBorder('computers') })
 				.systemMaterial(this.surfaceMaterial())
+				.alignItems(VerticalAlign.Center)
+
+				// Synced Multi-Instance & Saved Hosts Manager Card (mirrors Connect tab manager).
+				if (this.parsedSavedHosts().length > 0) {
+					Column({ space: 0 }) {
+						Row({ space: 8 }) {
+							Text($r('app.string.connect_hosts_manager_title'))
+								.fontSize(this.fs(13))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textSecondary())
+								.layoutWeight(1)
+							Text(`${this.parsedSavedHosts().length}`)
+								.fontSize(this.fs(12))
+								.fontColor(this.textSecondary())
+						}
+						.width('100%')
+						.padding({ left: 16, right: 16, top: 14, bottom: 8 })
+
+						ForEach(this.parsedSavedHosts(), (host: Record<string, string>, idx: number) => {
+							Column({ space: 0 }) {
+								if (idx > 0) {
+									Divider().color(this.hairline()).margin({ left: 60, right: 16 })
+								}
+								Row({ space: 10 }) {
+									Row() {
+										SymbolGlyph($r('sys.symbol.desktop_fill'))
+											.fontSize(this.fs(17))
+											.fontColor([host['online'] === '1' ? '#10B981' : this.accentColor()])
+									}
+									.width(36)
+									.height(36)
+									.borderRadius(10)
+									.backgroundColor(host['online'] === '1'
+										? this.tintColor('#10B981', this.themeDark ? 0.22 : 0.14)
+										: this.chipBg())
+									.justifyContent(FlexAlign.Center)
+									.alignItems(VerticalAlign.Center)
+
+									Column({ space: 2 }) {
+										Row({ space: 6 }) {
+											Text(host['label'] ?? '')
+												.fontSize(this.fs(14.5))
+												.fontWeight(FontWeight.Medium)
+												.fontColor(this.textPrimary())
+												.maxLines(1)
+												.textOverflow({ overflow: TextOverflow.Ellipsis })
+											Text(host['online'] === '1'
+												? $r('app.string.connect_hosts_online')
+												: $r('app.string.connect_hosts_saved'))
+												.fontSize(this.fs(10.5))
+												.fontWeight(FontWeight.Medium)
+												.fontColor(host['online'] === '1' ? '#10B981' : this.textSecondary())
+												.padding({ left: 6, right: 6, top: 2, bottom: 2 })
+												.borderRadius(999)
+												.backgroundColor(host['online'] === '1'
+													? this.tintColor('#10B981', this.themeDark ? 0.22 : 0.14)
+													: this.chipBg())
+										}
+										if ((host['subtitle'] ?? '') !== '') {
+											Text(host['subtitle'] ?? '')
+												.fontSize(this.fs(11.5))
+												.fontColor(this.textSecondary())
+												.maxLines(1)
+												.textOverflow({ overflow: TextOverflow.Ellipsis })
+										}
+									}
+									.alignItems(HorizontalAlign.Start)
+									.layoutWeight(1)
+
+									Button({ type: ButtonType.Circle }) {
+										SymbolGlyph($r('sys.symbol.square_and_pencil'))
+											.fontSize(this.fs(14))
+											.fontColor([this.textPrimary()])
+									}
+									.width(40)
+									.height(40)
+									.backgroundColor(this.chipBg())
+									.accessibilityText($r('app.string.connect_hosts_rename'))
+									.onClick(() => {
+										triggerHaptic('select');
+										this.onRenameHost(host['id'] ?? '');
+									})
+
+									Button({ type: ButtonType.Circle }) {
+										SymbolGlyph($r('sys.symbol.trash'))
+											.fontSize(this.fs(14))
+											.fontColor([this.dangerColor()])
+									}
+									.width(40)
+									.height(40)
+									.backgroundColor(this.chipBg())
+									.accessibilityText($r('app.string.connect_hosts_forget'))
+									.onClick(() => {
+										triggerHaptic('warning');
+										this.onForgetHost(host['id'] ?? '');
+									})
+								}
+								.width('100%')
+								.constraintSize({ minHeight: 58 })
+								.padding({ left: 14, right: 12, top: 8, bottom: 8 })
+								.alignItems(VerticalAlign.Center)
+								.hoverEffect(HoverEffect.Highlight)
+								.onClick(() => {
+									triggerHaptic('select');
+									this.onSwitchHost(host['id'] ?? '');
+								})
+							}
+							.width('100%')
+						}, (host: Record<string, string>) => `${host['id'] ?? ''}|${host['label'] ?? ''}|${host['online'] ?? ''}`)
+					}
+					.width('100%')
+					.padding({ bottom: 6 })
+					.borderRadius(22)
+					.clip(true)
+					.backgroundColor(this.cardBg())
+					.border({ width: 0.5, color: this.hairline() })
+					.systemMaterial(this.surfaceMaterial())
+				}
 
 				// Quick Actions Card: Switch Sessions, Connect Another Computer, Local Linux Workbench.
 				Column({ space: 0 }) {
@@ -4118,72 +4713,65 @@ export struct MuseSettings {
 	diagnosticsPage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				// Hero card with 1-tap Copy Diagnostics button.
-				Column({ space: 12 }) {
-					Row({ space: 12 }) {
-						Row() {
-							SymbolGlyph(this.tileSymbol('diagnostics'))
-								.fontSize(this.fs(22))
-								.fontColor([Color.White])
-						}
-						.width(44)
-						.height(44)
-						.borderRadius(12)
-						.backgroundColor(this.tileColor('diagnostics'))
-						.justifyContent(FlexAlign.Center)
-						.alignItems(VerticalAlign.Center)
-
+				// Vivid Animated Atmospheric Hero Showcase Stage: live telemetry bars + Copy Diagnostics.
+				Row({ space: 14 }) {
+					Column({ space: 10 }) {
 						Column({ space: 3 }) {
 							Text($r('app.string.settings_diagnostics'))
-								.fontSize(this.fs(17))
+								.fontSize(this.fs(18))
 								.fontWeight(FontWeight.Bold)
 								.fontColor(this.textPrimary())
 							Text(`HarmonyOS API ${deviceInfo.sdkApiVersion}`)
-								.fontSize(this.fs(12.5))
-								.fontColor(this.textSecondary())
+								.fontSize(this.fs(12))
+								.fontColor('#06B6D4')
 						}
 						.alignItems(HorizontalAlign.Start)
-						.layoutWeight(1)
+						.width('100%')
+
+						Text($r('app.string.diagnostics_hero_desc'))
+							.fontSize(this.fs(12.5))
+							.lineHeight(18)
+							.fontColor(this.textSecondary())
+							.maxLines(2)
+							.width('100%')
 
 						Button({ type: ButtonType.Normal }) {
 							Row({ space: 6 }) {
 								SymbolGlyph(this.diagCopied
 									? $r('sys.symbol.checkmark')
 									: $r('sys.symbol.doc_text_on_doc_text'))
-									.fontSize(this.fs(14))
+									.fontSize(this.fs(13))
 									.fontColor([this.diagCopied ? '#10B981' : this.inkOn(this.accentColor())])
 								Text(this.diagCopied
 									? $r('app.string.settings_copied')
 									: $r('app.string.settings_copy_diagnostics'))
-									.fontSize(this.fs(12.5))
+									.fontSize(this.fs(12))
 									.fontWeight(FontWeight.Medium)
 									.fontColor(this.diagCopied ? '#10B981' : this.inkOn(this.accentColor()))
 							}
 							.alignItems(VerticalAlign.Center)
 						}
-						.height(36)
+						.height(34)
 						.padding({ left: 14, right: 14 })
-						.borderRadius(18)
+						.borderRadius(17)
 						.backgroundColor(this.diagCopied ? this.chipBg() : this.accentColor())
 						.hoverEffect(HoverEffect.Highlight)
 						.onClick(() => this.copyDiagnostics())
 					}
-					.width('100%')
-					.alignItems(VerticalAlign.Center)
+					.layoutWeight(1)
+					.alignItems(HorizontalAlign.Start)
 
-					Text($r('app.string.diagnostics_hero_desc'))
-						.fontSize(this.fs(13))
-						.lineHeight(20)
-						.fontColor(this.textSecondary())
-						.width('100%')
+					this.heroVisualMotif('diagnostics')
 				}
 				.width('100%')
-				.padding(16)
-				.borderRadius(22)
+				.constraintSize({ minHeight: 142 })
+				.padding(18)
+				.borderRadius(24)
 				.clip(true)
-				.backgroundColor(this.cardBg())
-				.border({ width: 0.5, color: this.hairline() })
+				.linearGradient({ angle: 135, colors: this.heroStageGradient('diagnostics') })
+				.border({ width: 0.75, color: this.heroStageBorder('diagnostics') })
 				.systemMaterial(this.surfaceMaterial())
+				.alignItems(VerticalAlign.Center)
 
 				// Live diagnostic telemetry summary card.
 				Column({ space: 0 }) {
@@ -4234,63 +4822,51 @@ export struct MuseSettings {
 	aboutPage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				// Branded Hero Card with brand_32 emblem + version + HarmonyOS Multi-Form badge.
-				Column({ space: 12 }) {
-					Row({ space: 14 }) {
-						Row() {
-							Image($r('app.media.brand_32'))
-								.width(34)
-								.height(34)
+				// Vivid Animated Atmospheric Hero Showcase Stage: radiant MusePi mascot orb + multi-form badge.
+				Row({ space: 14 }) {
+					Column({ space: 8 }) {
+						Row({ space: 8 }) {
+							Text($r('app.string.app_name'))
+								.fontSize(this.fs(20))
+								.fontWeight(FontWeight.Bold)
+								.fontColor(this.textPrimary())
+							Text(this.version === '' ? '—' : `v${this.version}`)
+								.fontSize(this.fs(11.5))
+								.fontFamily('monospace')
+								.fontWeight(FontWeight.Medium)
+								.fontColor('#D9A441')
+								.padding({ left: 8, right: 8, top: 2, bottom: 2 })
+								.borderRadius(999)
+								.backgroundColor(this.tintColor('#D9A441', this.themeDark ? 0.22 : 0.14))
 						}
-						.width(52)
-						.height(52)
-						.borderRadius(15)
-						.backgroundColor(this.themeDark ? '#FF1F222A' : '#FFF4EFE6')
-						.border({ width: 0.5, color: this.hairline() })
-						.justifyContent(FlexAlign.Center)
 						.alignItems(VerticalAlign.Center)
 
-						Column({ space: 4 }) {
-							Row({ space: 8 }) {
-								Text($r('app.string.app_name'))
-									.fontSize(this.fs(19))
-									.fontWeight(FontWeight.Bold)
-									.fontColor(this.textPrimary())
-								Text(this.version === '' ? '—' : `v${this.version}`)
-									.fontSize(this.fs(11.5))
-									.fontFamily('monospace')
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.accentColor())
-									.padding({ left: 8, right: 8, top: 2, bottom: 2 })
-									.borderRadius(999)
-									.backgroundColor(this.tint(this.themeDark ? 0.22 : 0.14))
-							}
-							.alignItems(VerticalAlign.Center)
+						Text($r('app.string.about_multiform_badge'))
+							.fontSize(this.fs(12))
+							.fontWeight(FontWeight.Medium)
+							.fontColor('#10B981')
 
-							Text($r('app.string.about_multiform_badge'))
-								.fontSize(this.fs(12))
-								.fontWeight(FontWeight.Medium)
-								.fontColor('#10B981')
-						}
-						.alignItems(HorizontalAlign.Start)
-						.layoutWeight(1)
+						Text($r('app.string.about_tagline'))
+							.fontSize(this.fs(12.5))
+							.lineHeight(18)
+							.fontColor(this.textSecondary())
+							.maxLines(3)
+							.width('100%')
 					}
-					.width('100%')
-					.alignItems(VerticalAlign.Center)
+					.layoutWeight(1)
+					.alignItems(HorizontalAlign.Start)
 
-					Text($r('app.string.about_tagline'))
-						.fontSize(this.fs(13))
-						.lineHeight(20)
-						.fontColor(this.textSecondary())
-						.width('100%')
+					this.heroVisualMotif('about')
 				}
 				.width('100%')
-				.padding(16)
-				.borderRadius(22)
+				.constraintSize({ minHeight: 140 })
+				.padding(18)
+				.borderRadius(24)
 				.clip(true)
-				.backgroundColor(this.cardBg())
-				.border({ width: 0.5, color: this.hairline() })
+				.linearGradient({ angle: 135, colors: this.heroStageGradient('about') })
+				.border({ width: 0.75, color: this.heroStageBorder('about') })
 				.systemMaterial(this.surfaceMaterial())
+				.alignItems(VerticalAlign.Center)
 
 				// Grouped version / API / engine info card.
 				Column({ space: 0 }) {
@@ -4379,24 +4955,12 @@ export struct MuseSettings {
 	storagePage() {
 		Scroll() {
 			Column({ space: 16 }) {
-				// Footprint Hero Card with live byte measurement & Recalculate button.
-				Column({ space: 12 }) {
-					Row({ space: 12 }) {
-						Row() {
-							SymbolGlyph(this.tileSymbol('storage'))
-								.fontSize(this.fs(22))
-								.fontColor([Color.White])
-						}
-						.width(44)
-						.height(44)
-						.borderRadius(12)
-						.backgroundColor(this.tileColor('storage'))
-						.justifyContent(FlexAlign.Center)
-						.alignItems(VerticalAlign.Center)
-
+				// Vivid Animated Atmospheric Hero Showcase Stage: circular storage ring arc + Recalculate.
+				Row({ space: 14 }) {
+					Column({ space: 10 }) {
 						Column({ space: 3 }) {
 							Text($r('app.string.settings_storage'))
-								.fontSize(this.fs(17))
+								.fontSize(this.fs(18))
 								.fontWeight(FontWeight.Bold)
 								.fontColor(this.textPrimary())
 							if (this.measuring) {
@@ -4404,38 +4968,45 @@ export struct MuseSettings {
 									LoadingProgress()
 										.width(14)
 										.height(14)
-										.color(this.accentColor())
+										.color('#8B5CF6')
 									Text($r('app.string.storage_footprint'))
-										.fontSize(this.fs(12.5))
+										.fontSize(this.fs(12))
 										.fontColor(this.textSecondary())
 								}
 								.alignItems(VerticalAlign.Center)
 							} else {
 								Text(this.formatBytes(this.cacheBytes))
-									.fontSize(this.fs(14))
+									.fontSize(this.fs(14.5))
 									.fontFamily('monospace')
 									.fontWeight(FontWeight.Bold)
-									.fontColor(this.tileColor('storage'))
+									.fontColor('#8B5CF6')
 							}
 						}
 						.alignItems(HorizontalAlign.Start)
-						.layoutWeight(1)
+						.width('100%')
+
+						Text($r('app.string.storage_hero_desc'))
+							.fontSize(this.fs(12.5))
+							.lineHeight(18)
+							.fontColor(this.textSecondary())
+							.maxLines(2)
+							.width('100%')
 
 						Button({ type: ButtonType.Normal }) {
 							Row({ space: 6 }) {
 								SymbolGlyph($r('sys.symbol.arrow_clockwise'))
-									.fontSize(this.fs(14))
+									.fontSize(this.fs(13))
 									.fontColor([this.textPrimary()])
 								Text($r('app.string.storage_recalculate'))
-									.fontSize(this.fs(12.5))
+									.fontSize(this.fs(12))
 									.fontWeight(FontWeight.Medium)
 									.fontColor(this.textPrimary())
 							}
 							.alignItems(VerticalAlign.Center)
 						}
-						.height(34)
+						.height(32)
 						.padding({ left: 12, right: 12 })
-						.borderRadius(17)
+						.borderRadius(16)
 						.backgroundColor(this.chipBg())
 						.hoverEffect(HoverEffect.Highlight)
 						.enabled(!this.measuring)
@@ -4444,22 +5015,20 @@ export struct MuseSettings {
 							this.refreshRuntimeStorage();
 						})
 					}
-					.width('100%')
-					.alignItems(VerticalAlign.Center)
+					.layoutWeight(1)
+					.alignItems(HorizontalAlign.Start)
 
-					Text($r('app.string.storage_hero_desc'))
-						.fontSize(this.fs(13))
-						.lineHeight(20)
-						.fontColor(this.textSecondary())
-						.width('100%')
+					this.heroVisualMotif('storage')
 				}
 				.width('100%')
-				.padding(16)
-				.borderRadius(22)
+				.constraintSize({ minHeight: 144 })
+				.padding(18)
+				.borderRadius(24)
 				.clip(true)
-				.backgroundColor(this.cardBg())
-				.border({ width: 0.5, color: this.hairline() })
+				.linearGradient({ angle: 135, colors: this.heroStageGradient('storage') })
+				.border({ width: 0.75, color: this.heroStageBorder('storage') })
 				.systemMaterial(this.surfaceMaterial())
+				.alignItems(VerticalAlign.Center)
 
 				// Breakdown & destructive cleanup actions (with safe confirmation dialog).
 				Column({ space: 0 }) {

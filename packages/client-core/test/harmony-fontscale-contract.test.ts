@@ -92,7 +92,7 @@ describe("native text follows the stop", () => {
 	});
 
 	test("the connect guide and disconnected layer titles scale", () => {
-		expect(INDEX).toContain(".fontSize(this.nativeFontSize(26))");
+		expect(INDEX).toContain(".fontSize(this.nativeFontSize(this.sideRailOn() ? 26 : 21))");
 		expect(INDEX).toContain(".fontSize(this.nativeFontSize(22))");
 	});
 

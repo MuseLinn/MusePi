@@ -1,130 +1,241 @@
 /**
- * The MusePi desktop card.
+ * The MusePi desktop card (Form Kit — 2x2, 2x4, and 4x4 dimensions).
  *
- * Shows the one thing worth reaching without opening the app: which computer
- * this phone is talking to, and whether that link is live. Tapping it opens the
- * app on its connect destination, which is also where a disconnected card
- * wants to send you.
+ * Renders MusePi's refined warm-obsidian / warm-linen aesthetic with:
+ *  - Brand mark + live host/session status pill
+ *  - Active host headline + current session / running-turn indicator
+ *  - 1-tap `postCardAction` deep-link buttons (`musepi://new` & `musepi://sessions`)
  *
- * Everything here renders in the CARD's process, not the app's — the values
- * arrive as `$state` bindings from `EntryFormAbility`. There is no access to
- * the app's preferences, no `getUIContext()` host context, and no ability
- * lifecycle, so the card stays a pure function of its binding.
- *
- * A card may not use arbitrary components. `Column` / `Row` / `Text` / `Image`
- * / `Divider` are all on the allowed list, which is what this uses.
+ * Everything here renders in the CARD's process, not the app's — values arrive
+ * as `@LocalStorageProp` bindings from `EntryFormAbility`.
  */
 
-/**
- * One card, one LocalStorage.
- *
- * Form Kit delivers a provider's binding by writing it into the card's
- * LocalStorage and letting `@LocalStorageProp` pull each key out. A plain
- * `@State` never sees it — the card then renders its INITIALISERS and looks
- * fine only for as long as the defaults happen to be right.
- */
 const cardStorage: LocalStorage = new LocalStorage();
 
 @Entry(cardStorage)
 @Component
 struct WidgetCard {
-	/**
-	 * Binding values, written by `formBindingData` in `EntryFormAbility`.
-	 *
-	 * `@LocalStorageProp`, not `@State`: the key name is the contract with the
-	 * provider's `CardData`, and the default is what a card shows for the one
-	 * frame before its first binding lands.
-	 */
 	@LocalStorageProp('hostLabel') hostLabel: string = '';
 	@LocalStorageProp('sessionCount') sessionCount: string = '0';
 	@LocalStorageProp('statusText') statusText: string = '';
 	@LocalStorageProp('status') status: string = 'offline';
+	@LocalStorageProp('activeSessionTitle') activeSessionTitle: string = '';
+	@LocalStorageProp('runningTurn') runningTurn: string = '0';
+	@LocalStorageProp('themeMode') themeMode: string = 'dark';
 
-	/** Live/offline dot: the card's only colour, so it reads at a glance. */
-	private dotColor(): ResourceColor {
-		return this.status === 'live' ? '#34C759' : '#8E8A93';
+	private isLight(): boolean {
+		return this.themeMode === 'light';
 	}
 
-	/** The headline: the computer's name, or what the reader should do. */
+	private isLive(): boolean {
+		return this.status === 'live';
+	}
+
+	private isRunning(): boolean {
+		return this.runningTurn === '1';
+	}
+
+	private cardBackground(): ResourceColor {
+		return this.isLight() ? '#F7F3EB' : '#151419';
+	}
+
+	private cardBorderColor(): ResourceColor {
+		if (this.isRunning()) {
+			return this.isLight() ? '#80D9A441' : '#99D9A441';
+		}
+		return this.isLight() ? '#241F1A12' : '#26FFFFFF';
+	}
+
+	private primaryInk(): ResourceColor {
+		return this.isLight() ? '#1B1917' : '#F4F1EA';
+	}
+
+	private secondaryInk(): ResourceColor {
+		return this.isLight() ? '#6E6960' : '#9E9AA4';
+	}
+
+	private chipSurface(): ResourceColor {
+		return this.isLight() ? '#EAE4D8' : '#222129';
+	}
+
+	private accentColor(): ResourceColor {
+		return this.isLight() ? '#C58B2A' : '#D9A441';
+	}
+
+	private accentInk(): ResourceColor {
+		return this.isLight() ? '#FFFFFF' : '#141318';
+	}
+
+	private dotColor(): ResourceColor {
+		if (this.isRunning()) {
+			return '#F59E0B';
+		}
+		return this.isLive() ? '#22C55E' : '#8E8A93';
+	}
+
+	private statusPillBg(): ResourceColor {
+		if (this.isRunning()) {
+			return this.isLight() ? '#26F59E0B' : '#2EF59E0B';
+		}
+		if (this.isLive()) {
+			return this.isLight() ? '#1F22C55E' : '#2622C55E';
+		}
+		return this.chipSurface();
+	}
+
+	private statusPillLabel(): string {
+		if (this.isRunning()) {
+			return '运行中';
+		}
+		if (this.isLive()) {
+			return this.sessionCount !== '0' ? `${this.sessionCount} 会话` : '在线';
+		}
+		return '离线';
+	}
+
 	private headline(): string {
-		return this.hostLabel !== '' ? this.hostLabel : '未连接';
+		return this.hostLabel !== '' ? this.hostLabel : '未连接电脑';
 	}
 
 	private subline(): string {
+		if (this.isRunning() && this.activeSessionTitle !== '') {
+			return `正在运行 · ${this.activeSessionTitle}`;
+		}
+		if (this.activeSessionTitle !== '') {
+			return this.activeSessionTitle;
+		}
 		if (this.statusText !== '') {
 			return this.statusText;
 		}
-		if (this.status === 'live') {
-			return this.sessionCount !== '0' ? `${this.sessionCount} 个会话` : '已连接';
+		if (this.isLive()) {
+			return this.sessionCount !== '0' ? `${this.sessionCount} 个活跃会话` : '已就绪 · 轻点开始';
 		}
-		return '点击连接电脑';
+		return '轻点连接电脑或本机工作台';
+	}
+
+	private openDeepLink(uri: string): void {
+		postCardAction(this, {
+			action: 'router',
+			abilityName: 'EntryAbility',
+			params: {
+				musepiCardTap: '1',
+				musepiDeepLink: uri,
+			},
+		});
 	}
 
 	build() {
 		Column() {
-			Row() {
-				// The mark: same orb the launcher shows, so the card is
-				// recognisable at a glance without reading the title. The
-				// layered icon's foreground is transparent by design (the system
-				// composes it over `layered_background`), so the card uses the
-				// flat brand PNG instead — on a dark plate a transparent orb
-				// reads as a hole.
+			// Header: brand mark + active host/session status pill
+			Row({ space: 6 }) {
 				Image($r('app.media.brand_42'))
-					.width(22)
-					.height(22)
-					.borderRadius(11)
+					.width(20)
+					.height(20)
+					.borderRadius(10)
 					.objectFit(ImageFit.Contain)
-					.margin({ right: 8 })
 				Text('MusePi')
-					.fontSize(13)
+					.fontSize(12)
 					.fontWeight(FontWeight.Medium)
-					.fontColor('#9C9AA1')
+					.fontColor(this.secondaryInk())
+					.maxLines(1)
 					.layoutWeight(1)
-				// Status dot, not a word: the label lives on the line below, and
-				// a coloured dot is the fastest read at this size.
-				Circle()
-					.width(8)
-					.height(8)
-					.fill(this.dotColor())
+
+				Row({ space: 5 }) {
+					Circle()
+						.width(6)
+						.height(6)
+						.fill(this.dotColor())
+					Text(this.statusPillLabel())
+						.fontSize(10.5)
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.isRunning()
+							? '#F59E0B'
+							: (this.isLive() ? '#22C55E' : this.secondaryInk()))
+						.maxLines(1)
+				}
+				.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+				.borderRadius(999)
+				.backgroundColor(this.statusPillBg())
+				.alignItems(VerticalAlign.Center)
 			}
 			.width('100%')
 			.alignItems(VerticalAlign.Center)
 
 			Blank()
 
-			Text(this.headline())
-				.fontSize(20)
-				.fontWeight(FontWeight.Bold)
-				.fontColor('#F2F1F3')
-				.maxLines(1)
-				.textOverflow({ overflow: TextOverflow.Ellipsis })
-				.width('100%')
+			// Center: host headline + active session / running-turn subtitle
+			Column({ space: 3 }) {
+				Text(this.headline())
+					.fontSize(17)
+					.fontWeight(FontWeight.Bold)
+					.fontColor(this.primaryInk())
+					.maxLines(1)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
+					.width('100%')
 
-			Text(this.subline())
-				.fontSize(12)
-				.fontColor('#9C9AA1')
-				.maxLines(1)
-				.textOverflow({ overflow: TextOverflow.Ellipsis })
-				.width('100%')
-				.margin({ top: 4 })
+				Text(this.subline())
+					.fontSize(11.5)
+					.fontColor(this.isRunning() ? this.accentColor() : this.secondaryInk())
+					.maxLines(1)
+					.textOverflow({ overflow: TextOverflow.Ellipsis })
+					.width('100%')
+			}
+			.width('100%')
+			.alignItems(HorizontalAlign.Start)
+
+			Blank()
+
+			// Bottom: 1-tap deep-link action pills (musepi://new & musepi://sessions)
+			Row({ space: 8 }) {
+				Row({ space: 4 }) {
+					Text('＋')
+						.fontSize(12)
+						.fontWeight(FontWeight.Bold)
+						.fontColor(this.accentInk())
+					Text('新会话')
+						.fontSize(11.5)
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.accentInk())
+						.maxLines(1)
+				}
+				.layoutWeight(1)
+				.height(30)
+				.borderRadius(15)
+				.backgroundColor(this.accentColor())
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+				.onClick(() => {
+					this.openDeepLink('musepi://new');
+				})
+
+				Row() {
+					Text('会话')
+						.fontSize(11.5)
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.primaryInk())
+						.maxLines(1)
+				}
+				.layoutWeight(1)
+				.height(30)
+				.borderRadius(15)
+				.backgroundColor(this.chipSurface())
+				.justifyContent(FlexAlign.Center)
+				.alignItems(VerticalAlign.Center)
+				.onClick(() => {
+					this.openDeepLink('musepi://sessions');
+				})
+			}
+			.width('100%')
 		}
 		.width('100%')
 		.height('100%')
-		.padding(16)
+		.padding(14)
 		.alignItems(HorizontalAlign.Start)
-		// Dark card: the app is dark-first, and a fixed dark plate keeps the
-		// card identical over a light or dark wallpaper. The system draws the
-		// rounded corners and the shadow.
-		.backgroundColor('#1B191F')
+		.backgroundColor(this.cardBackground())
+		.border({ width: 0.8, color: this.cardBorderColor() })
 		.borderRadius(16)
-		// Whole-card tap: a card whose only affordance is a 20px target is a
-		// card nobody taps.
 		.onClick(() => {
-			postCardAction(this, {
-				action: 'router',
-				abilityName: 'EntryAbility',
-				params: { musepiCardTap: '1' },
-			});
+			this.openDeepLink('musepi://sessions');
 		})
 	}
 }

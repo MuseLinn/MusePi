@@ -1,24 +1,37 @@
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
-import { ChevronDown, ListFilter, Monitor, Plus, Search, Settings, X } from "lucide-react";
+import { ChevronDown, ListFilter, Monitor, Pin, PinOff, Plus, Search, Settings, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../../i18n/index.js";
 import { botFace } from "../../lib/bot-face";
 import { isPhotoAvatar, useBotPhotos } from "../../lib/bot-photo";
 import { tintFromText } from "../../lib/bot-tints";
 import type { SessionClient } from "../../lib/client";
+import { type DragSample, isFlick, settleMs, velocityFrom } from "../../lib/drag-settle";
 import { formatWhen } from "../../lib/format";
+import { hapticSemantic } from "../../lib/haptics";
 import type { RpcClient } from "../../lib/rpc";
 import { MuseBrandMark } from "./MuseBrandMark";
 import { PullToRefresh } from "./PullToRefresh";
 import { Segmented } from "./Segmented";
-import { type LaneIdentity, type MobileLaneFilter, orphanIdentities } from "./SessionsSheet";
+import {
+	type LaneIdentity,
+	type MobileLaneFilter,
+	orphanIdentities,
+	rubberBandSwipe,
+	SESSION_LONG_PRESS_MS,
+	SessionContextMenu,
+	SWIPE_PIN_PX,
+	SWIPE_THRESHOLD_PX,
+	usePinnedSessions,
+} from "./SessionsSheet";
 import { laneOf } from "./session-lane";
 import "../../styles/mobile-split.css";
 
 const KNOWN_AVATAR_PRESETS = AVATAR_PRESETS.map(preset => preset.id);
+const SPLIT_SWIPE_DELETE_PX = 84;
 
 /** Minimum viewport width (CSS px) for the wide-mobile / tablet / unfolded
  *  foldable master-detail split layout. */
@@ -95,6 +108,325 @@ export interface MobileSplitSidebarProps {
 	onRefresh(): void | Promise<void>;
 }
 
+/** Swipeable + long-press session row inside MobileSplitSidebar. */
+function SplitSwipeableRow({
+	session,
+	active,
+	pinned,
+	rowLane,
+	isBotOrGroup,
+	displayTitle,
+	subtitle,
+	avatarNode,
+	anySwiped,
+	forceRenaming,
+	onRenameDone,
+	onSwiped,
+	onSelect,
+	onTogglePin,
+	onRenameCommit,
+	onDelete,
+	onOpenContextMenu,
+}: {
+	session: WorkspaceSessionInfo;
+	active: boolean;
+	pinned: boolean;
+	rowLane: string;
+	isBotOrGroup: boolean;
+	displayTitle: string;
+	subtitle: string;
+	avatarNode: ReactNode;
+	anySwiped: boolean;
+	forceRenaming: boolean;
+	onRenameDone(): void;
+	onSwiped(id: string | null): void;
+	onSelect(): void;
+	onTogglePin(): void;
+	onRenameCommit(title: string): void;
+	onDelete(): void;
+	onOpenContextMenu(): void;
+}): ReactNode {
+	const [offset, setOffset] = useState(0);
+	const [dragging, setDragging] = useState(false);
+	const [settle, setSettle] = useState(240);
+	const [renaming, setRenaming] = useState(false);
+	const [draft, setDraft] = useState(session.title ?? "");
+	const startX = useRef(0);
+	const startY = useRef(0);
+	const baseAtStart = useRef(0);
+	const axisRef = useRef<"none" | "horizontal" | "vertical">("none");
+	const moved = useRef(false);
+	const offsetRef = useRef(0);
+	const lastSample = useRef<DragSample | null>(null);
+	const velocity = useRef(0);
+	const thresholdSide = useRef<"none" | "left" | "right">("none");
+	const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const longPressTriggered = useRef(false);
+
+	const clearLongPress = useCallback((): void => {
+		if (longPressTimer.current !== null) {
+			clearTimeout(longPressTimer.current);
+			longPressTimer.current = null;
+		}
+	}, []);
+
+	useEffect(() => clearLongPress, [clearLongPress]);
+
+	useEffect(() => {
+		if (forceRenaming) {
+			setDraft(session.title ?? "");
+			setRenaming(true);
+		}
+	}, [forceRenaming, session.title]);
+
+	useEffect(() => {
+		if (anySwiped) {
+			setOffset(0);
+			offsetRef.current = 0;
+		}
+	}, [anySwiped]);
+
+	const openRight = offset >= SWIPE_PIN_PX - 2;
+	const openLeft = offset <= -SPLIT_SWIPE_DELETE_PX + 2;
+	const open = openRight || openLeft;
+
+	const onPointerDown = useCallback(
+		(event: React.PointerEvent) => {
+			if (event.button === 2) return;
+			startX.current = event.clientX;
+			startY.current = event.clientY;
+			baseAtStart.current = offset;
+			offsetRef.current = offset;
+			axisRef.current = "none";
+			moved.current = false;
+			longPressTriggered.current = false;
+			thresholdSide.current = "none";
+			velocity.current = 0;
+			lastSample.current = { pos: event.clientX, t: event.timeStamp };
+			setDragging(true);
+			clearLongPress();
+			longPressTimer.current = setTimeout(() => {
+				longPressTimer.current = null;
+				if (!moved.current && axisRef.current === "none") {
+					longPressTriggered.current = true;
+					setDragging(false);
+					hapticSemantic("impact");
+					onOpenContextMenu();
+				}
+			}, SESSION_LONG_PRESS_MS);
+		},
+		[offset, clearLongPress, onOpenContextMenu],
+	);
+
+	const onPointerMove = useCallback(
+		(event: React.PointerEvent) => {
+			if (!dragging) return;
+			const dx = event.clientX - startX.current;
+			const dy = event.clientY - startY.current;
+			if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+				clearLongPress();
+			}
+			if (axisRef.current === "vertical") return;
+			if (axisRef.current === "none") {
+				if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+					axisRef.current = "vertical";
+					clearLongPress();
+					return;
+				}
+				if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+					axisRef.current = "horizontal";
+					moved.current = true;
+					clearLongPress();
+					try {
+						event.currentTarget.setPointerCapture(event.pointerId);
+					} catch {
+						// synthetic pointer events in tests may omit pointer capture
+					}
+				} else {
+					return;
+				}
+			}
+			const next = rubberBandSwipe(baseAtStart.current + dx, -SPLIT_SWIPE_DELETE_PX, SWIPE_PIN_PX);
+			if (next >= SWIPE_THRESHOLD_PX && thresholdSide.current !== "right") {
+				thresholdSide.current = "right";
+				hapticSemantic("tick");
+			} else if (next <= -SWIPE_THRESHOLD_PX && thresholdSide.current !== "left") {
+				thresholdSide.current = "left";
+				hapticSemantic("tick");
+			} else if (Math.abs(next) < SWIPE_THRESHOLD_PX * 0.7) {
+				thresholdSide.current = "none";
+			}
+			offsetRef.current = next;
+			setOffset(next);
+			velocity.current = velocityFrom(lastSample.current, { pos: event.clientX, t: event.timeStamp });
+			lastSample.current = { pos: event.clientX, t: event.timeStamp };
+		},
+		[dragging, clearLongPress],
+	);
+
+	const onPointerUp = useCallback((): void => {
+		clearLongPress();
+		if (!dragging) return;
+		setDragging(false);
+		if (!moved.current || axisRef.current !== "horizontal") return;
+		const current = offsetRef.current;
+		let target = 0;
+		if (current > 0) {
+			const willPin = isFlick(velocity.current, 1) || current >= SWIPE_THRESHOLD_PX;
+			const willClose = isFlick(velocity.current, -1);
+			target = willPin && !willClose ? SWIPE_PIN_PX : 0;
+		} else if (current < 0) {
+			const willDelete = isFlick(velocity.current, -1) || current <= -SWIPE_THRESHOLD_PX;
+			const willClose = isFlick(velocity.current, 1);
+			target = willDelete && !willClose ? -SPLIT_SWIPE_DELETE_PX : 0;
+		}
+		setSettle(settleMs(target - current, velocity.current));
+		setOffset(target);
+		offsetRef.current = target;
+		onSwiped(target !== 0 ? session.id : null);
+	}, [dragging, clearLongPress, onSwiped, session.id]);
+
+	const commitRename = (): void => {
+		const trimmed = draft.trim();
+		setRenaming(false);
+		onRenameDone();
+		if (trimmed && trimmed !== (session.title ?? "")) {
+			onRenameCommit(trimmed);
+		}
+	};
+
+	return (
+		<div className="ms-swipe" data-split-swipe-id={session.id} data-swipe-offset={Math.round(offset)}>
+			<div
+				className="ms-swipe-tray ms-swipe-tray--left"
+				data-swipe-side="left"
+				data-open={openRight || offset > 12 ? "true" : undefined}
+				aria-hidden={!openRight}
+				inert={!openRight}
+			>
+				<button
+					type="button"
+					tabIndex={openRight ? 0 : -1}
+					className="ms-swipe-action ms-swipe-action--pin"
+					data-swipe-action="pin"
+					onClick={() => {
+						onTogglePin();
+						setOffset(0);
+						offsetRef.current = 0;
+						onSwiped(null);
+					}}
+				>
+					{pinned ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />}
+					<span>{pinned ? t("shell.sessionUnpin") : t("shell.sessionPin")}</span>
+				</button>
+			</div>
+			<div
+				className="ms-swipe-tray ms-swipe-tray--right"
+				data-swipe-side="right"
+				data-open={openLeft || offset < -12 ? "true" : undefined}
+				aria-hidden={!openLeft}
+				inert={!openLeft}
+			>
+				<button
+					type="button"
+					tabIndex={openLeft ? 0 : -1}
+					className="ms-swipe-action ms-swipe-action--delete"
+					data-swipe-action="delete"
+					onClick={() => {
+						onDelete();
+						setOffset(0);
+						offsetRef.current = 0;
+						onSwiped(null);
+					}}
+				>
+					<Trash2 size={14} aria-hidden="true" />
+					<span>{t("settings.delete")}</span>
+				</button>
+			</div>
+
+			{renaming ? (
+				<div className="ms-session-row ms-session-row--active ms-session-row--rename">
+					<input
+						className="ms-rename-input"
+						value={draft}
+						autoFocus
+						aria-label={t("settings.rename")}
+						onChange={event => setDraft(event.target.value)}
+						onKeyDown={event => {
+							if (event.key === "Enter") commitRename();
+							if (event.key === "Escape") {
+								setRenaming(false);
+								onRenameDone();
+							}
+						}}
+						onBlur={commitRename}
+					/>
+				</div>
+			) : (
+				<button
+					type="button"
+					className={`ms-session-row${active ? " ms-session-row--active" : ""}${pinned ? " ms-session-row--pinned" : ""}`}
+					data-split-session-id={session.id}
+					data-split-lane={rowLane}
+					data-pinned={pinned ? "true" : undefined}
+					aria-current={active ? "true" : undefined}
+					style={{
+						transform: `translateX(${offset}px)`,
+						transition: dragging
+							? "none"
+							: `transform ${settle}ms var(--spring-liquid, cubic-bezier(0.22, 1, 0.36, 1))`,
+					}}
+					onContextMenu={event => {
+						event.preventDefault();
+						clearLongPress();
+						longPressTriggered.current = true;
+						hapticSemantic("impact");
+						onOpenContextMenu();
+					}}
+					onClick={() => {
+						if (longPressTriggered.current) {
+							longPressTriggered.current = false;
+							return;
+						}
+						if (moved.current) return;
+						if (open) {
+							setOffset(0);
+							offsetRef.current = 0;
+							onSwiped(null);
+							return;
+						}
+						onSelect();
+					}}
+					onPointerDown={onPointerDown}
+					onPointerMove={onPointerMove}
+					onPointerUp={onPointerUp}
+					onPointerCancel={onPointerUp}
+				>
+					<span className="ms-session-avatar" aria-hidden="true">
+						{avatarNode}
+						{session.working === true && <span className="ms-session-working-dot" />}
+					</span>
+					<span className="ms-session-copy">
+						<span className="ms-session-row-head">
+							<span className="ms-session-title">
+								{pinned && (
+									<Pin size={11} className="ms-session-pin-ico" aria-label={t("shell.sessionPinned")} />
+								)}
+								{displayTitle}
+							</span>
+							<span className="ms-session-time">{formatWhen(session.updatedAt)}</span>
+						</span>
+						<span className="ms-session-row-sub">
+							{!isBotOrGroup && <Monitor size={12} className="ms-session-sub-icon" aria-hidden="true" />}
+							<span className="ms-session-sub-text">{subtitle}</span>
+						</span>
+					</span>
+				</button>
+			)}
+		</div>
+	);
+}
+
 /**
  * Collapsible master sidebar for wide mobile / unfolded foldable / tablet
  * split-pane view. Composes the official MusePi mascot orb badge (zero background
@@ -124,6 +456,10 @@ export function MobileSplitSidebar({
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
+	const { pinnedIds, isPinned, togglePin } = usePinnedSessions();
+	const [swipedId, setSwipedId] = useState<string | null>(null);
+	const [contextSession, setContextSession] = useState<WorkspaceSessionInfo | null>(null);
+	const [renamingId, setRenamingId] = useState<string | null>(null);
 
 	useEffect(() => {
 		if (searchOpen) searchInputRef.current?.focus();
@@ -184,7 +520,12 @@ export function MobileSplitSidebar({
 						hostRowName.toLowerCase().includes(q)
 					);
 				})
-				.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+				.sort((a, b) => {
+					const ap = pinnedIds.has(a.id) ? 1 : 0;
+					const bp = pinnedIds.has(b.id) ? 1 : 0;
+					if (ap !== bp) return bp - ap;
+					return (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+				});
 
 			const working: WorkspaceSessionInfo[] = [];
 			const idle: WorkspaceSessionInfo[] = [];
@@ -227,7 +568,7 @@ export function MobileSplitSidebar({
 					unstartedBots.length +
 					unstartedGroups.length,
 			};
-		}, [sessions, laneIdentities, laneFilter, filter, query, hostRowName]);
+		}, [sessions, laneIdentities, laneFilter, filter, query, hostRowName, pinnedIds]);
 
 	const toggleSearch = (): void => {
 		setSearchOpen(prev => {
@@ -268,45 +609,50 @@ export function MobileSplitSidebar({
 			: project
 				? `${hostRowName} · ${project}`
 				: hostRowName;
+		const avatarNode = face ? (
+			<AgentAvatar
+				state={avatarState}
+				size={28}
+				preset={face.preset}
+				seed={face.seed}
+				style={face.style}
+				tint={tint}
+				ink={face.faceColor}
+				material={face.material}
+				photoSrc={photoSrc}
+			/>
+		) : (
+			<AgentAvatar state={avatarState} size={28} seed={session.id} />
+		);
 		return (
-			<button
+			<SplitSwipeableRow
 				key={session.id}
-				type="button"
-				className={active ? "ms-session-row ms-session-row--active" : "ms-session-row"}
-				data-split-session-id={session.id}
-				data-split-lane={rowLane}
-				aria-current={active ? "true" : undefined}
-				onClick={() => onSelectSession(session.id)}
-			>
-				<span className="ms-session-avatar" aria-hidden="true">
-					{face ? (
-						<AgentAvatar
-							state={avatarState}
-							size={28}
-							preset={face.preset}
-							seed={face.seed}
-							style={face.style}
-							tint={tint}
-							ink={face.faceColor}
-							material={face.material}
-							photoSrc={photoSrc}
-						/>
-					) : (
-						<AgentAvatar state={avatarState} size={28} seed={session.id} />
-					)}
-					{session.working === true && <span className="ms-session-working-dot" />}
-				</span>
-				<span className="ms-session-copy">
-					<span className="ms-session-row-head">
-						<span className="ms-session-title">{displayTitle}</span>
-						<span className="ms-session-time">{formatWhen(session.updatedAt)}</span>
-					</span>
-					<span className="ms-session-row-sub">
-						{!isBotOrGroup && <Monitor size={12} className="ms-session-sub-icon" aria-hidden="true" />}
-						<span className="ms-session-sub-text">{subtitle}</span>
-					</span>
-				</span>
-			</button>
+				session={session}
+				active={active}
+				pinned={isPinned(session.id)}
+				rowLane={rowLane}
+				isBotOrGroup={isBotOrGroup}
+				displayTitle={displayTitle}
+				subtitle={subtitle}
+				avatarNode={avatarNode}
+				anySwiped={swipedId !== null && swipedId !== session.id}
+				forceRenaming={renamingId === session.id}
+				onRenameDone={() => setRenamingId(prev => (prev === session.id ? null : prev))}
+				onSwiped={setSwipedId}
+				onSelect={() => onSelectSession(session.id)}
+				onTogglePin={() => {
+					togglePin(session.id);
+					hapticSemantic("confirm");
+				}}
+				onRenameCommit={nextTitle => {
+					void client?.rpc("session.rename", { sessionId: session.id, title: nextTitle }).catch(() => {});
+				}}
+				onDelete={() => {
+					hapticSemantic("warning");
+					void client?.rpc("session.delete", { sessionId: session.id }).catch(() => {});
+				}}
+				onOpenContextMenu={() => setContextSession(session)}
+			/>
 		);
 	};
 
@@ -523,6 +869,30 @@ export function MobileSplitSidebar({
 					</button>
 				</div>
 			</div>
+			<SessionContextMenu
+				session={contextSession}
+				pinned={contextSession ? isPinned(contextSession.id) : false}
+				onClose={() => setContextSession(null)}
+				onTogglePin={() => {
+					if (contextSession) togglePin(contextSession.id);
+				}}
+				onRename={() => {
+					if (contextSession) setRenamingId(contextSession.id);
+				}}
+				onFork={() => {
+					if (!contextSession) return;
+					if (client) {
+						void client.rpc("session.fork", { sessionId: contextSession.id }).catch(() => onNewSession());
+					} else {
+						onNewSession();
+					}
+				}}
+				onDelete={() => {
+					if (contextSession) {
+						void client?.rpc("session.delete", { sessionId: contextSession.id }).catch(() => {});
+					}
+				}}
+			/>
 		</aside>
 	);
 }

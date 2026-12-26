@@ -280,6 +280,29 @@ svg {
 	color: var(--accent-fg);
 }
 
+/* ── Wide Side Rail: pin Settings to bottom (desktop & AGY parity) ────────
+ * Connect & Chat stay grouped at the top of the left vertical rail while
+ * Settings anchors cleanly to the bottom via `margin-top: auto`. Horizontal
+ * phone pill mode keeps its 3-tab equal spacing untouched. */
+.sh-side-rail .sh-tabbar {
+	bottom: calc(12px + var(--safe-bottom, 0px));
+	justify-content: flex-start;
+}
+
+.sh-side-rail .sh-tabbar-item[data-tab-slot="settings"],
+.sh-side-rail .sh-tabbar-item--pinned-bottom {
+	margin-top: auto;
+}
+
+[data-harmony-fold="half"] .sh-side-rail .sh-tabbar {
+	bottom: auto;
+}
+
+[data-harmony-fold="half"] .sh-side-rail .sh-tabbar-item[data-tab-slot="settings"],
+[data-harmony-fold="half"] .sh-side-rail .sh-tabbar-item--pinned-bottom {
+	margin-top: 0;
+}
+
 /* ── MobileTabBar MorphIcon active lift & same-tab spring nudge ────────── */
 .sh-tabbar-icon {
 	display: inline-flex;

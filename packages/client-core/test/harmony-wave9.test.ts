@@ -149,7 +149,7 @@ describe("Wave-9 Stream 9B: MuseSettings refactored to Code Workbench native sta
 		expect(SETTINGS).toContain("HdsColorPicker({");
 		expect(SETTINGS).toContain("CapsuleSegmentButtonV2({");
 		expect(SETTINGS).toContain("Progress({");
-		expect(SETTINGS).toContain("$r('app.media.brand_32')");
+		expect(SETTINGS).toContain("$r('app.media.brand_42')");
 	});
 });
 

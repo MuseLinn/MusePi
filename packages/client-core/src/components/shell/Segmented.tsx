@@ -1,5 +1,13 @@
 import type { LucideIcon } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { pressableProps } from "./Pressable";
 
 /** One segment of a sliding segmented control. */
@@ -77,6 +85,36 @@ export function segmentFitWidth(items: readonly SegmentBox[]): number {
  *  SSR `renderToStaticMarkup` callers do not log React's "does nothing on the
  *  server" warning for a purely visual measurement. */
 const useMeasuredLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+const SEG_GLIDE_TRANSITION = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+
+function readSegMotionReduced(): boolean {
+	if (typeof document === "undefined") return false;
+	if (document.documentElement.classList.contains("gui-motion-off")) return true;
+	if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+		return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	}
+	return false;
+}
+
+function subscribeSegMotionReduced(onStoreChange: () => void): () => void {
+	if (typeof document === "undefined") return () => {};
+	const observer = typeof MutationObserver !== "undefined" ? new MutationObserver(onStoreChange) : null;
+	observer?.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+	const mq =
+		typeof window !== "undefined" && typeof window.matchMedia === "function"
+			? window.matchMedia("(prefers-reduced-motion: reduce)")
+			: null;
+	mq?.addEventListener?.("change", onStoreChange);
+	return () => {
+		observer?.disconnect();
+		mq?.removeEventListener?.("change", onStoreChange);
+	};
+}
+
+function useSegMotionReduced(): boolean {
+	return useSyncExternalStore(subscribeSegMotionReduced, readSegMotionReduced, () => false);
+}
 export function Segmented<T extends string>({
 	value,
 	options,
@@ -110,6 +148,7 @@ export function Segmented<T extends string>({
 	);
 	const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 	const [armed, setArmed] = useState(false);
+	const motionReduced = useSegMotionReduced();
 	const itemsRef = useRef<(HTMLButtonElement | null)[]>([]);
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	// Drag state: `dragIndex` is the FRACTIONAL index under the pointer
@@ -196,11 +235,12 @@ export function Segmented<T extends string>({
 		window.addEventListener("pointercancel", onCancel);
 	};
 
-	// Arm the thumb transition one frame after mount: the first paint must
-	// already sit on the active segment (no slide-in from index 0).
+	// Arm the thumb transition after first paint with zero rAF: first paint
+	// lands directly on the active segment, and every subsequent switch glides
+	// on the GPU via `transform: translateX(...)`.
 	useEffect(() => {
-		const id = requestAnimationFrame(() => setArmed(true));
-		return () => cancelAnimationFrame(id);
+		const timer = setTimeout(() => setArmed(true), 0);
+		return () => clearTimeout(timer);
 	}, []);
 
 	// Publish the widest segment's required width as `--seg-min`; CSS turns it
@@ -258,6 +298,12 @@ export function Segmented<T extends string>({
 	}, [labelKey]);
 
 	const thumbIndex = disabled ? activeIndex : (dragIndex ?? hoverIndex ?? activeIndex);
+	const thumbStyle: CSSProperties = {
+		width: options.length > 0 ? `calc((100% - 4px) / ${options.length})` : undefined,
+		transform: `translateX(${thumbIndex * 100}%)`,
+		transition: motionReduced || dragIndex !== null || !armed ? "none" : SEG_GLIDE_TRANSITION,
+		willChange: motionReduced ? undefined : "transform",
+	};
 
 	/** Move by `delta` with wraparound, keeping focus on the new segment. */
 	const move = (delta: number): void => {
@@ -310,7 +356,14 @@ export function Segmented<T extends string>({
 			// arms the thumb drag (see onDragPointerDown).
 			{...pressableProps({ disabled, onPointerDown: onDragPointerDown })}
 		>
-			<span className="gui-seg-thumb" aria-hidden onAnimationEnd={onShakeEnd} />
+			<span
+				className="gui-seg-thumb"
+				data-seg-thumb=""
+				data-seg-index={String(thumbIndex)}
+				style={thumbStyle}
+				aria-hidden
+				onAnimationEnd={onShakeEnd}
+			/>
 			{options.map((o, i) => {
 				const active = i === activeIndex;
 				return (
@@ -327,8 +380,8 @@ export function Segmented<T extends string>({
 						className="gui-seg-item"
 						title={o.title ?? o.label}
 						aria-label={iconOnly ? (o.title ?? o.label) : undefined}
-						onPointerEnter={() => {
-							if (!disabled) setHoverIndex(i);
+						onPointerEnter={event => {
+							if (!disabled && event.pointerType === "mouse") setHoverIndex(i);
 						}}
 						onFocus={() => {
 							if (!disabled) setHoverIndex(i);

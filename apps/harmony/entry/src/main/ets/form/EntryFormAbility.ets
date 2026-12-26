@@ -19,8 +19,14 @@ interface CardData {
 	hostLabel: string;
 	sessionCount: string;
 	statusText: string;
-	/** `live` | `offline` — picks the dot colour in the card. */
+	/** `live` | `offline` — picks the status pill & dot colour in the card. */
 	status: string;
+	/** Active session title mirrored from the running host, if any. */
+	activeSessionTitle: string;
+	/** `'1'` when an agent turn is actively streaming/running, `'0'` otherwise. */
+	runningTurn: string;
+	/** `'dark'` (warm obsidian) | `'light'` (warm linen). */
+	themeMode: string;
 }
 
 /**
@@ -36,6 +42,9 @@ let current: CardData = {
 	sessionCount: '0',
 	statusText: '',
 	status: 'offline',
+	activeSessionTitle: '',
+	runningTurn: '0',
+	themeMode: 'dark',
 };
 
 /** Cache key the provider hands to the card. One card, one key. */

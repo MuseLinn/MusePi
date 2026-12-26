@@ -1183,10 +1183,517 @@
 	}
 }
 
+/* ── Vivid Animated Hero Showcase Cards (MobileSettings Detail & Sections) ─
+ * 100% pure CSS GPU keyframes (transform + opacity only, zero JS rAF).
+ * Every infinite keyframe pauses under prefers-reduced-motion and
+ * :root.gui-motion-off. */
+.ms-hero-card {
+	position: relative;
+	overflow: hidden;
+	isolation: isolate;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin-bottom: 12px;
+	padding: 15px 16px;
+	border-radius: var(--radius-2xl);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 13%, transparent);
+	background:
+		radial-gradient(
+			95% 120% at 96% 8%,
+			color-mix(in oklab, var(--hero-accent, var(--accent)) 22%, transparent) 0%,
+			transparent 64%
+		),
+		linear-gradient(
+			155deg,
+			color-mix(in oklab, var(--bg-raised) 92%, transparent) 0%,
+			color-mix(in oklab, var(--bg-inset) 86%, transparent) 100%
+		);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, var(--fg) 10%, transparent),
+		0 10px 26px oklch(0 0 0 / 16%);
+}
+
+.ms-hero-card--compact {
+	padding: 12px 14px;
+	gap: 12px;
+	margin-bottom: 10px;
+}
+
+.ms-hero-card--appearance {
+	--hero-accent: var(--accent);
+}
+
+.ms-hero-card--local-linux {
+	--hero-accent: var(--ok);
+}
+
+.ms-hero-card--computers {
+	--hero-accent: #3b82f6;
+}
+
+.ms-hero-card--notifications {
+	--hero-accent: #f59e0b;
+}
+
+.ms-hero-card--voice {
+	--hero-accent: #a855f7;
+}
+
+.ms-hero-card--storage {
+	--hero-accent: #14b8a6;
+}
+
+.ms-hero-card--about {
+	--hero-accent: var(--accent);
+}
+
+:root[data-theme="light"] .ms-hero-card,
+:root[data-color-scheme="light"] .ms-hero-card {
+	background:
+		radial-gradient(
+			92% 115% at 96% 8%,
+			color-mix(in oklab, var(--hero-accent, var(--accent)) 15%, transparent) 0%,
+			transparent 62%
+		),
+		linear-gradient(155deg, var(--bg-raised) 0%, color-mix(in oklab, var(--bg-inset) 54%, var(--bg-raised)) 100%);
+	box-shadow:
+		inset 0 1px 0 oklch(1 0 0 / 88%),
+		0 6px 18px oklch(0 0 0 / 7%);
+}
+
+.ms-hero-visual {
+	position: relative;
+	flex: none;
+	width: 54px;
+	height: 54px;
+	display: grid;
+	place-items: center;
+}
+
+.ms-hero-card--compact .ms-hero-visual {
+	width: 48px;
+	height: 48px;
+}
+
+.ms-hero-copy {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.ms-hero-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 7px;
+}
+
+.ms-hero-title {
+	font-size: 14.5px;
+	font-weight: 650;
+	color: var(--fg);
+	line-height: 1.25;
+}
+
+.ms-hero-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	border: 0.5px solid color-mix(in oklab, var(--hero-accent, var(--accent)) 36%, transparent);
+	background: color-mix(in oklab, var(--hero-accent, var(--accent)) 14%, var(--bg-overlay));
+	color: var(--hero-accent, var(--accent));
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.ms-hero-desc {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.42;
+	color: var(--fg-muted);
+}
+
+/* 1. Appearance: refractive layered glass cards + live accent glow */
+.ms-hero-appearance-stage {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	display: grid;
+	place-items: center;
+}
+
+.ms-hero-accent-orb {
+	position: absolute;
+	width: 42px;
+	height: 42px;
+	border-radius: var(--radius-full);
+	background: radial-gradient(circle, color-mix(in oklab, var(--accent) 55%, transparent) 0%, transparent 72%);
+	animation: ms-hero-accent-breathe 3200ms ease-in-out infinite;
+}
+
+.ms-hero-glass-card {
+	position: absolute;
+	width: 30px;
+	height: 30px;
+	border-radius: var(--radius-lg);
+	border: 1px solid color-mix(in oklab, var(--fg) 18%, transparent);
+	background: color-mix(in oklab, var(--bg-overlay) 78%, transparent);
+	display: grid;
+	place-items: center;
+	color: var(--accent);
+}
+
+.ms-hero-glass-card--back {
+	transform: translate(-6px, -4px) rotate(-10deg);
+	opacity: 0.65;
+	animation: ms-hero-glass-drift-back 4200ms ease-in-out infinite;
+}
+
+.ms-hero-glass-card--front {
+	transform: translate(5px, 4px) rotate(6deg);
+	box-shadow: 0 6px 14px oklch(0 0 0 / 24%);
+	animation: ms-hero-glass-drift-front 4200ms ease-in-out infinite;
+}
+
+@keyframes ms-hero-accent-breathe {
+	0%,
+	100% {
+		transform: scale(0.92);
+		opacity: 0.72;
+	}
+	50% {
+		transform: scale(1.16);
+		opacity: 1;
+	}
+}
+
+@keyframes ms-hero-glass-drift-back {
+	0%,
+	100% {
+		transform: translate(-6px, -4px) rotate(-10deg);
+	}
+	50% {
+		transform: translate(-8px, -7px) rotate(-14deg);
+	}
+}
+
+@keyframes ms-hero-glass-drift-front {
+	0%,
+	100% {
+		transform: translate(5px, 4px) rotate(6deg);
+	}
+	50% {
+		transform: translate(7px, 2px) rotate(10deg);
+	}
+}
+
+/* 2. Local Runtime: pulsing 127.0.0.1 loopback beacon + terminal glow */
+.ms-hero-local-stage {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	display: grid;
+	place-items: center;
+}
+
+.ms-hero-beacon-ring {
+	position: absolute;
+	width: 38px;
+	height: 38px;
+	border-radius: var(--radius-full);
+	border: 1.5px solid color-mix(in oklab, var(--ok) 58%, transparent);
+	animation: ms-hero-beacon-pulse 2400ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.ms-hero-beacon-ring--inner {
+	animation-delay: 1200ms;
+}
+
+.ms-hero-beacon-core {
+	position: relative;
+	z-index: 1;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-xl);
+	display: grid;
+	place-items: center;
+	color: var(--ok);
+	background: color-mix(in oklab, var(--ok) 18%, var(--bg-overlay));
+	border: 1px solid color-mix(in oklab, var(--ok) 44%, transparent);
+}
+
+@keyframes ms-hero-beacon-pulse {
+	0% {
+		transform: scale(0.76);
+		opacity: 0.85;
+	}
+	100% {
+		transform: scale(1.38);
+		opacity: 0;
+	}
+}
+
+/* 3. Computers/Security: multi-instance orbit + biometric shield halo */
+.ms-hero-computers-stage {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	display: grid;
+	place-items: center;
+}
+
+.ms-hero-orbit-track {
+	position: absolute;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--radius-full);
+	border: 1px dashed color-mix(in oklab, var(--hero-accent) 44%, transparent);
+	animation: ms-hero-orbit 8000ms linear infinite;
+}
+
+.ms-hero-orbit-node {
+	position: absolute;
+	top: -3px;
+	left: 50%;
+	width: 7px;
+	height: 7px;
+	margin-left: -3.5px;
+	border-radius: var(--radius-full);
+	background: var(--hero-accent);
+	box-shadow: 0 0 8px var(--hero-accent);
+}
+
+.ms-hero-shield-halo {
+	position: relative;
+	z-index: 1;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius-xl);
+	display: grid;
+	place-items: center;
+	color: var(--hero-accent);
+	background: color-mix(in oklab, var(--hero-accent) 16%, var(--bg-overlay));
+	border: 1px solid color-mix(in oklab, var(--hero-accent) 40%, transparent);
+	animation: ms-hero-shield-pulse 2800ms ease-in-out infinite;
+}
+
+@keyframes ms-hero-orbit {
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes ms-hero-shield-pulse {
+	0%,
+	100% {
+		transform: scale(1);
+	}
+	50% {
+		transform: scale(1.06);
+	}
+}
+
+/* 4. Notifications: gentle bell sway + live status dot */
+.ms-hero-notify-stage {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	display: grid;
+	place-items: center;
+}
+
+.ms-hero-notify-glow {
+	position: absolute;
+	width: 38px;
+	height: 38px;
+	border-radius: var(--radius-full);
+	background: radial-gradient(circle, color-mix(in oklab, var(--hero-accent) 34%, transparent) 0%, transparent 72%);
+}
+
+.ms-hero-bell {
+	position: relative;
+	z-index: 1;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-xl);
+	display: grid;
+	place-items: center;
+	color: var(--hero-accent);
+	background: color-mix(in oklab, var(--hero-accent) 15%, var(--bg-overlay));
+	border: 1px solid color-mix(in oklab, var(--hero-accent) 36%, transparent);
+	transform-origin: 50% 20%;
+	animation: ms-hero-bell-sway 3000ms ease-in-out infinite;
+}
+
+.ms-hero-live-dot {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	z-index: 2;
+	width: 8px;
+	height: 8px;
+	border-radius: var(--radius-full);
+	background: var(--ok);
+	animation: ms-hero-accent-breathe 2000ms ease-in-out infinite;
+}
+
+@keyframes ms-hero-bell-sway {
+	0%,
+	100% {
+		transform: rotate(0deg);
+	}
+	20% {
+		transform: rotate(9deg);
+	}
+	40% {
+		transform: rotate(-8deg);
+	}
+	60% {
+		transform: rotate(4deg);
+	}
+	80% {
+		transform: rotate(-2deg);
+	}
+}
+
+/* 5. Voice: animated equalizer bars */
+.ms-hero-voice-stage {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--hero-accent) 16%, var(--bg-overlay));
+	border: 1px solid color-mix(in oklab, var(--hero-accent) 36%, transparent);
+}
+
+.ms-hero-wave-bar {
+	width: 4px;
+	height: 20px;
+	border-radius: var(--radius-full);
+	background: var(--hero-accent);
+	animation: ms-hero-wave 1400ms ease-in-out infinite;
+}
+
+.ms-hero-wave-bar--1 {
+	animation-delay: 0ms;
+}
+.ms-hero-wave-bar--2 {
+	animation-delay: 220ms;
+}
+.ms-hero-wave-bar--3 {
+	animation-delay: 440ms;
+}
+.ms-hero-wave-bar--4 {
+	animation-delay: 660ms;
+}
+
+@keyframes ms-hero-wave {
+	0%,
+	100% {
+		transform: scaleY(0.4);
+		opacity: 0.65;
+	}
+	50% {
+		transform: scaleY(1);
+		opacity: 1;
+	}
+}
+
+/* 6. Storage: glowing circular storage arc */
+.ms-hero-storage-stage {
+	position: relative;
+	width: 48px;
+	height: 48px;
+	display: grid;
+	place-items: center;
+}
+
+.ms-hero-storage-svg {
+	transform: rotate(-90deg);
+}
+
+.ms-hero-storage-track {
+	fill: none;
+	stroke: color-mix(in oklab, var(--fg) 12%, transparent);
+	stroke-width: 3.5;
+}
+
+.ms-hero-storage-arc {
+	fill: none;
+	stroke: var(--hero-accent);
+	stroke-width: 3.5;
+	stroke-linecap: round;
+	stroke-dasharray: 82 114;
+	animation: ms-hero-arc-glow 2800ms ease-in-out infinite;
+}
+
+.ms-hero-storage-ico {
+	position: absolute;
+	display: grid;
+	place-items: center;
+	color: var(--hero-accent);
+}
+
+@keyframes ms-hero-arc-glow {
+	0%,
+	100% {
+		opacity: 0.72;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+/* 7. About: branded MusePi halo */
+.ms-hero-about-stage {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	display: grid;
+	place-items: center;
+}
+
+.ms-hero-brand-halo {
+	position: absolute;
+	width: 48px;
+	height: 48px;
+	border-radius: var(--radius-full);
+	background: radial-gradient(circle, color-mix(in oklab, var(--accent) 42%, transparent) 0%, transparent 72%);
+	animation: ms-hero-accent-breathe 3200ms ease-in-out infinite;
+}
+
+.ms-hero-brand-orb {
+	position: relative;
+	z-index: 1;
+}
+
 /* ── Reduced motion & explicit motion-off toggle ────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-	.lr-spin {
-		animation: none;
+	.lr-spin,
+	.ms-hero-accent-orb,
+	.ms-hero-glass-card--back,
+	.ms-hero-glass-card--front,
+	.ms-hero-beacon-ring,
+	.ms-hero-orbit-track,
+	.ms-hero-shield-halo,
+	.ms-hero-bell,
+	.ms-hero-live-dot,
+	.ms-hero-wave-bar,
+	.ms-hero-storage-arc,
+	.ms-hero-brand-halo {
+		animation: none !important;
 	}
 
 	.lr-refresh-btn,
@@ -1202,8 +1709,19 @@
 	}
 }
 
-:root.gui-motion-off .lr-spin {
-	animation: none;
+:root.gui-motion-off .lr-spin,
+:root.gui-motion-off .ms-hero-accent-orb,
+:root.gui-motion-off .ms-hero-glass-card--back,
+:root.gui-motion-off .ms-hero-glass-card--front,
+:root.gui-motion-off .ms-hero-beacon-ring,
+:root.gui-motion-off .ms-hero-orbit-track,
+:root.gui-motion-off .ms-hero-shield-halo,
+:root.gui-motion-off .ms-hero-bell,
+:root.gui-motion-off .ms-hero-live-dot,
+:root.gui-motion-off .ms-hero-wave-bar,
+:root.gui-motion-off .ms-hero-storage-arc,
+:root.gui-motion-off .ms-hero-brand-halo {
+	animation: none !important;
 }
 
 :root.gui-motion-off .lr-refresh-btn,

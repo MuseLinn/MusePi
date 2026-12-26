@@ -3,9 +3,14 @@
  * Desktop renderer bundler.
  *
  * Replaces the bare `bun build` CLI call so we can strip Monaco's ESM CSS
- * imports out of the cold-boot `index.html` stylesheet. Monaco loads lazily
- * via `loadMonaco()`, which injects `dist/monaco-workers/editor.main.css`
- * (copied by `copy-monaco-workers.mjs`) once on demand.
+ * imports and the lazy `gui-layout-onboarding.css` showcase sheet out of the
+ * cold-boot `index.html` stylesheet.
+ * - Monaco loads lazily via `loadMonaco()`, which injects
+ *   `dist/monaco-workers/editor.main.css` (copied by `copy-monaco-workers.mjs`).
+ * - Onboarding loads lazily via `OnboardingOverlay`, which injects
+ *   `dist/onboarding/onboarding.css` (emitted below) once when opened.
+ *   `gui.css` keeps `@import "./gui-layout-onboarding.css";` so Vite dev and
+ *   `gui-probe.ts` continue to load the sheet inline.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -33,6 +38,16 @@ const stripMonacoCssPlugin: Bun.BunPlugin = {
 	},
 };
 
+const stripOnboardingCssPlugin: Bun.BunPlugin = {
+	name: "strip-onboarding-css",
+	setup(build) {
+		build.onLoad({ filter: /[\\/]gui-layout-onboarding\.css$/ }, () => ({
+			contents: "",
+			loader: "css",
+		}));
+	},
+};
+
 fs.rmSync(outDir, { recursive: true, force: true });
 
 const result = await Bun.build({
@@ -49,7 +64,7 @@ const result = await Bun.build({
 		chunk: "[hash].[ext]",
 		asset: "[hash].[ext]",
 	},
-	plugins: [stripMonacoCssPlugin],
+	plugins: [stripMonacoCssPlugin, stripOnboardingCssPlugin],
 });
 
 if (!result.success) {
@@ -57,4 +72,18 @@ if (!result.success) {
 	process.exit(1);
 }
 
-console.log(`desktop bundle built: ${result.outputs.length} outputs`);
+const onboardingCssSrc = path.join(desktopDir, "src", "styles", "gui-layout-onboarding.css");
+const onboardingOutDir = path.join(outDir, "onboarding");
+fs.mkdirSync(onboardingOutDir, { recursive: true });
+const onboardingResult = await Bun.build({
+	entrypoints: [onboardingCssSrc],
+	outdir: onboardingOutDir,
+	minify: true,
+	naming: "onboarding.[ext]",
+});
+if (!onboardingResult.success) {
+	for (const log of onboardingResult.logs) console.error(log);
+	process.exit(1);
+}
+
+console.log(`desktop bundle built: ${result.outputs.length} outputs (+ lazy onboarding.css)`);

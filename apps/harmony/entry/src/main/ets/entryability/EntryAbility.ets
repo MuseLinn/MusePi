@@ -98,6 +98,12 @@ export default class EntryAbility extends UIAbility {
 			return;
 		}
 		const params = want?.parameters as Record<string, Object> | undefined;
+		const cardDeepLink = params?.['musepiDeepLink'];
+		if (typeof cardDeepLink === 'string' && cardDeepLink.startsWith('musepi://')) {
+			windowState().pendingDeepLink = cardDeepLink;
+			hilog.info(DOMAIN, TAG, 'card deep link launch: %{public}s', cardDeepLink);
+			return;
+		}
 		const shortcut = params?.['musepiShortcut'];
 		if (typeof shortcut !== 'string' || shortcut === '') {
 			return;

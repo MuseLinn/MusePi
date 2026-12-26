@@ -178,8 +178,8 @@ describe("TurnNavigator single-turn dot rail & preview card", () => {
 	});
 });
 
-describe("TurnNavigator grouped cluster timeline (>= 12 turns)", () => {
-	it("collapses earlier turns into chevron cluster nodes while keeping recent turns and active turn individual", () => {
+describe("TurnNavigator single history-cluster timeline (>= 12 turns)", () => {
+	it("collapses all earlier turns into ONE history-cluster pill with internal compaction/time sub-sections and keeps recent turns individual", () => {
 		const turns = Array.from({ length: 18 }, (_, i) => ({
 			index: i,
 			summary: `Turn ${i}`,
@@ -192,26 +192,35 @@ describe("TurnNavigator grouped cluster timeline (>= 12 turns)", () => {
 
 		const nodes = buildTurnRailNodes(turns, 17);
 		const clusters = nodes.filter(n => n.kind === "cluster");
-		expect(clusters.length).toBeGreaterThanOrEqual(2);
-		// Compaction boundary at index 5 starts a new cluster.
-		const firstCluster = clusters[0];
-		const secondCluster = clusters[1];
-		expect(firstCluster?.kind === "cluster" ? firstCluster.endIndex : -1).toBe(4);
-		expect(secondCluster?.kind === "cluster" ? secondCluster.startIndex : -1).toBe(5);
-		// Last 6 turns (12..17) remain individual turn dots.
-		const tail = nodes.slice(-6);
+		// Strictly ONE history-cluster pill on the rail — never duplicate `^` arrows.
+		expect(clusters).toHaveLength(1);
+		const cluster = clusters[0];
+		expect(cluster?.kind === "cluster" ? cluster.startIndex : -1).toBe(0);
+		expect(cluster?.kind === "cluster" ? cluster.endIndex : -1).toBe(10);
+		expect(cluster?.kind === "cluster" ? cluster.turns.length : -1).toBe(11);
+		// Compaction boundary at index 5 splits internal popover sub-sections (0..4 and 5..10).
+		expect(cluster?.kind === "cluster" ? cluster.sections.length : -1).toBe(2);
+		expect(cluster?.kind === "cluster" ? cluster.sections[0]?.turns.map(t => t.index) : []).toEqual([0, 1, 2, 3, 4]);
+		expect(cluster?.kind === "cluster" ? cluster.sections[1]?.compacted : false).toBe(true);
+		expect(cluster?.kind === "cluster" ? cluster.sections[1]?.turns.map(t => t.index) : []).toEqual([
+			5, 6, 7, 8, 9, 10,
+		]);
+		// Last 7 turns (11..17) remain crisp individual turn dots below the cluster pill.
+		const tail = nodes.slice(1);
+		expect(tail).toHaveLength(7);
 		expect(tail.every(n => n.kind === "turn")).toBe(true);
 		const lastTail = tail[tail.length - 1];
 		expect(lastTail?.kind === "turn" ? lastTail.turn.index : -1).toBe(17);
 	});
 
-	it("opens a scrollable timeline popover on cluster hover and jumps to any clicked row", async () => {
+	it("renders a single numeric history badge (no chevron SVG) and opens a grouped scrollable timeline popover", async () => {
 		setLocale("zh-CN");
 		const jumps: string[] = [];
-		const turns = Array.from({ length: 16 }, (_, i) =>
+		const turns = Array.from({ length: 19 }, (_, i) =>
 			makeTurn(i, {
 				summary: `会话问题 #${i + 1}`,
 				timestamp: new Date(Date.UTC(2026, 11, 26, 8, i * 3, 0)).toISOString(),
+				compactedBefore: i === 6,
 			}),
 		);
 		const host = await mountNav({
@@ -221,7 +230,10 @@ describe("TurnNavigator grouped cluster timeline (>= 12 turns)", () => {
 		});
 
 		const clusterBtns = host.querySelectorAll<HTMLButtonElement>(".gui-turn-mark--cluster");
-		expect(clusterBtns.length).toBeGreaterThanOrEqual(2);
+		expect(clusterBtns).toHaveLength(1);
+		const badge = clusterBtns[0]?.querySelector<HTMLElement>(".gui-turn-cluster-dot");
+		expect(badge?.textContent).toBe("12");
+		expect(badge?.querySelector("svg") === null).toBe(true);
 
 		await act(async () => {
 			clusterBtns[0]?.dispatchEvent(pointer("pointerover"));
@@ -230,14 +242,18 @@ describe("TurnNavigator grouped cluster timeline (>= 12 turns)", () => {
 		const clusterPopover = host.querySelector<HTMLElement>(".gui-turn-preview--cluster");
 		expect(clusterPopover !== null).toBe(true);
 		expect(host.querySelector(".gui-turn-cluster-title")?.textContent).toBe("会话问题 #1");
-		expect(host.querySelector(".gui-turn-cluster-meta")?.textContent).toContain("轮");
+		expect(host.querySelector(".gui-turn-cluster-meta")?.textContent).toContain("12 轮");
+
+		const sections = host.querySelectorAll<HTMLElement>(".gui-turn-cluster-section");
+		expect(sections).toHaveLength(2);
+		expect(host.querySelector(".gui-turn-cluster-section-badge")?.textContent).toBe("压缩分段");
 
 		const rows = host.querySelectorAll<HTMLButtonElement>(".gui-turn-cluster-row");
-		expect(rows.length).toBeGreaterThanOrEqual(2);
+		expect(rows).toHaveLength(12);
 		await act(async () => {
-			rows[2]?.click();
+			rows[7]?.click();
 		});
-		expect(jumps).toEqual(["e2"]);
+		expect(jumps).toEqual(["e7"]);
 		expect(host.querySelector(".gui-turn-preview") === null).toBe(true);
 	});
 });

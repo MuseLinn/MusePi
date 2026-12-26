@@ -1,10 +1,11 @@
-import { Pencil, Plus, Server, Trash2, X } from "lucide-react";
+import { Check, Pencil, Plus, Server, Trash2, X } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../i18n/index.js";
 import { useBackLayer } from "../../lib/back-stack";
 import type { ConnectionPhase } from "../../lib/client";
+import { hapticSemantic } from "../../lib/haptics";
 import {
 	addressParts,
 	hostIdForLink,
@@ -37,6 +38,7 @@ export function HostManager({
 	phase,
 	onSwitchTo,
 	onLeave,
+	onAddHost,
 	open: controlledOpen,
 	onOpenChange,
 	hideTrigger = false,
@@ -45,6 +47,7 @@ export function HostManager({
 	phase: ConnectionPhase;
 	onSwitchTo(link: string, name: string): void;
 	onLeave(): void;
+	onAddHost?(): void;
 	open?: boolean;
 	onOpenChange?(open: boolean): void;
 	hideTrigger?: boolean;
@@ -184,10 +187,12 @@ export function HostManager({
 									<button
 										type="button"
 										className="sh-btn sh-btn-icon"
-										title={t("settings.addHost")}
+										title={t("shell.multiInstanceAdd")}
+										aria-label={t("shell.multiInstanceAdd")}
 										onClick={() => {
+											hapticSemantic("tap");
 											close();
-											onLeave();
+											(onAddHost ?? onLeave)();
 										}}
 									>
 										<Plus size={16} />
@@ -212,6 +217,8 @@ export function HostManager({
 									return (
 										<div
 											key={host.id}
+											data-host-manager-item={host.id}
+											data-host-status={isCurrent ? "connected" : "saved"}
 											className={
 												isCurrent
 													? "sh-switcher-item sh-host-manager-item sh-switcher-item--cur"
@@ -240,6 +247,7 @@ export function HostManager({
 													disabled={isCurrent}
 													title={host.candidates.map(candidate => candidate.address).join("\n")}
 													onClick={() => {
+														hapticSemantic("select");
 														close();
 														onSwitchTo(host.link, host.deviceName);
 													}}
@@ -252,11 +260,19 @@ export function HostManager({
 												</button>
 											)}
 											<span className="sh-host-path">{pathLabel(host)}</span>
-											{isCurrent && <span className="sh-switcher-cur-chip">{t("settings.current")}</span>}
+											{isCurrent ? (
+												<span className="sh-switcher-cur-chip">
+													<Check size={11} aria-hidden="true" />
+													<span>{t("shell.multiInstanceOnline")}</span>
+												</span>
+											) : (
+												<span className="sh-host-status-pill">{t("shell.multiInstanceSaved")}</span>
+											)}
 											<button
 												type="button"
 												className="sh-btn sh-btn-icon sh-switcher-act sh-host-rename"
 												title={t("settings.rename")}
+												aria-label={`${t("settings.rename")} ${host.label}`}
 												onClick={() => {
 													setDraft(host.label);
 													setEditing(host.id);
@@ -268,6 +284,7 @@ export function HostManager({
 												type="button"
 												className="sh-btn sh-btn-icon sh-switcher-act sh-host-remove"
 												title={t("settings.removeHost")}
+												aria-label={`${t("settings.removeHost")} ${host.label}`}
 												disabled={removing === host.id}
 												onClick={() => void remove(host)}
 											>
@@ -276,6 +293,21 @@ export function HostManager({
 										</div>
 									);
 								})}
+							</div>
+							<div className="sh-host-manager-foot">
+								<button
+									type="button"
+									className="sh-host-manager-add-btn"
+									data-host-manager-add="true"
+									onClick={() => {
+										hapticSemantic("tap");
+										close();
+										(onAddHost ?? onLeave)();
+									}}
+								>
+									<Plus size={15} aria-hidden="true" />
+									<span>{t("shell.multiInstanceAdd")}</span>
+								</button>
 							</div>
 						</div>
 					</div>,

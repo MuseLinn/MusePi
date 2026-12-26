@@ -38,6 +38,8 @@
                 <data android:scheme="musepi" android:host="connect" />
                 <data android:scheme="musepi" android:host="pair" />
                 <data android:scheme="musepi" android:host="session" />
+                <data android:scheme="musepi" android:host="sessions" />
+                <data android:scheme="musepi" android:host="new" />
                 <data android:scheme="musepi" android:host="chat" />
                 <data android:scheme="musepi" android:host="shortcut" />
             </intent-filter>
@@ -60,6 +62,18 @@
                 android:resource="@xml/shortcuts" />
 
         </activity>
+
+        <receiver
+            android:name=".MusePiWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_musepi_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/musepi_widget_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -15,7 +15,7 @@ import {
 } from '@kit.ArkUI';
 import { HdsSceneController, HdsSceneType, HdsVisualComponent } from '@kit.UIDesignKit';
 import { notificationManager } from '@kit.NotificationKit';
-import { abilityAccessCtrl, bundleManager, common, ConfigurationConstant, Permissions } from '@kit.AbilityKit';
+import { abilityAccessCtrl, bundleManager, common, ConfigurationConstant, Permissions, wantAgent, WantAgent } from '@kit.AbilityKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { KeyCode } from '@kit.InputKit';
@@ -42,7 +42,13 @@ import { effectiveFontScaleStep, fontScaleStepOf, scaledFontSize } from '../comm
 import { authenticateUser, isSystemAuthAvailable } from '../common/user-auth';
 import { inkOn } from '../common/contrast';
 import { deleteCredential, getCredential, putCredential } from '../common/credential-store';
-import { LanDiscoveryScanner, NearbyLanHost } from '../common/lan-discovery';
+import {
+	LanDiscoveryScanner,
+	NearbyLanHost,
+	formatLanHostEndpoint,
+	pruneStaleLanHosts,
+	upsertLanHost,
+} from '../common/lan-discovery';
 import {
 	LocalLinuxProbeResult,
 	buildLocalLinuxWsUrl,
@@ -155,6 +161,10 @@ interface HarmonySessionRow {
 	color?: string;
 	/** Optional safe photo URL (`data:image/...`, `file://`, `resource://`). */
 	photoUrl?: string;
+	/** Optional host/device label owning this session (for Device Filter Pill). */
+	hostLabel?: string;
+	/** Optional pinned flag pushed by host or mirrored from shell prefs. */
+	pinned?: boolean;
 }
 
 const HARMONY_WORKBENCH_AVATAR_HEX: string = '#D9A441';
@@ -276,6 +286,104 @@ interface MuseSideTab {
 	idleSymbol: Resource;
 	activeSymbol: Resource;
 	label: Resource;
+}
+
+/** Parse a JSON-encoded string array of pinned/forgotten IDs safely. */
+function parseIdListPref(raw: string): string[] {
+	if (raw.trim() === '') {
+		return [];
+	}
+	try {
+		const parsed = JSON.parse(raw) as string[];
+		if (!Array.isArray(parsed)) {
+			return [];
+		}
+		const out: string[] = [];
+		for (const item of parsed) {
+			if (typeof item === 'string' && item !== '' && out.indexOf(item) < 0) {
+				out.push(item);
+			}
+		}
+		return out;
+	} catch (_e) {
+		return [];
+	}
+}
+
+/** Toggle an ID in an immutable string array (prepends when adding). */
+function toggleIdInList(list: string[], id: string): string[] {
+	if (id === '') {
+		return list;
+	}
+	const exists = list.indexOf(id) >= 0;
+	if (exists) {
+		return list.filter((item: string): boolean => item !== id);
+	}
+	return [id, ...list];
+}
+
+/** Parse a JSON-encoded string->string alias dictionary safely. */
+function parseAliasMapPref(raw: string): Record<string, string> {
+	const out: Record<string, string> = {};
+	if (raw.trim() === '') {
+		return out;
+	}
+	try {
+		const parsed = JSON.parse(raw) as Record<string, string>;
+		if (parsed === null || typeof parsed !== 'object') {
+			return out;
+		}
+		for (const key of Object.keys(parsed)) {
+			const val = parsed[key];
+			if (typeof val === 'string' && val.trim() !== '') {
+				out[key] = val.trim();
+			}
+		}
+	} catch (_e) {
+		// ignore malformed preference
+	}
+	return out;
+}
+
+/** Match a session row against the active Device/Host filter pill. */
+function matchesHostFilter(rowHost: string | undefined, activeHost: string, filter: string): boolean {
+	if (filter === '' || filter === 'all') {
+		return true;
+	}
+	const effective = (rowHost !== undefined && rowHost.trim() !== '') ? rowHost.trim() : activeHost.trim();
+	if (effective === '') {
+		return true;
+	}
+	return effective.toLowerCase() === filter.trim().toLowerCase();
+}
+
+/** Compute bounded Live View step progress (12..94 while running, 100 when stopped). */
+function computeLiveViewProgress(stepCount: number, stopped: boolean): number {
+	if (stopped) {
+		return 100;
+	}
+	const safeSteps = Math.max(0, Math.floor(stepCount));
+	return Math.min(94, 18 + safeSteps * 14);
+}
+
+/** Format compact Live View elapsed duration string (e.g. `12s`, `2m 05s`). */
+function formatLiveViewElapsed(elapsedMs: number): string {
+	const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));
+	if (totalSec < 60) {
+		return `${totalSec}s`;
+	}
+	const mins = Math.floor(totalSec / 60);
+	const secs = totalSec % 60;
+	return `${mins}m ${secs.toString().padStart(2, '0')}s`;
+}
+
+/** Trim and clamp a Live View display string cleanly within capsule/card budgets. */
+function truncateLiveViewText(text: string, maxLen: number): string {
+	const cleaned = text.trim();
+	if (cleaned.length <= maxLen) {
+		return cleaned;
+	}
+	return `${cleaned.slice(0, Math.max(1, maxLen - 1))}…`;
 }
 
 /**
@@ -501,10 +609,15 @@ struct Index {
 	private cameraAuthResult: string = '';
 	/** API level of the running device — gates symbols newer than the floor. */
 	private readonly apiLevel: number = deviceInfo.sdkApiVersion;
-	/** HarmonyOS Live View（实况窗）session capsule. */
+	/** HarmonyOS Live View（实况窗）session capsule lifecycle state. */
 	private liveViewId: number = 20261110;
 	private liveViewRunning: boolean = false;
 	private liveViewStarted: boolean = false;
+	private liveViewSequence: number = 0;
+	private liveViewStartedAtMs: number = 0;
+	private liveViewStepCount: number = 0;
+	private liveViewLastTitle: string = '';
+	private liveViewLastDetail: string = '';
 	/**
 	 * One notification id for the whole shell: a later turn replaces the
 	 * previous card instead of stacking a card per turn, which is what a
@@ -634,6 +747,9 @@ struct Index {
 	@Local pairCode: string = '';
 	@Local pairHost: string = '';
 	@Local nearbyHosts: NearbyLanHost[] = [];
+	@Local lanScanning: boolean = false;
+	@Local lanPulse: boolean = false;
+	private lanPulseGen: number = 0;
 	private lanScanner: LanDiscoveryScanner = new LanDiscoveryScanner();
 	/** On-device Local Linux Runtime (127.0.0.1) loopback status for Connect & Sessions. */
 	@Local localRuntimeProbing: boolean = false;
@@ -653,6 +769,18 @@ struct Index {
 	@Local paneQuery: string = '';
 	/** Active lane filter shared by sessionPane() and sessionsSheetBody(): 'all' | 'workbench' | 'bot'. */
 	@Local sessionLaneFilter: string = 'all';
+	/** Active device/host filter pill: 'all' or host label. */
+	@Local sessionHostFilter: string = 'all';
+	/** Shell-persisted pinned session IDs, custom session titles, host aliases & forgotten hosts. */
+	@Local pinnedSessionIds: string[] = [];
+	@Local sessionAliases: Record<string, string> = {};
+	@Local hostAliases: Record<string, string> = {};
+	@Local forgottenHostIds: string[] = [];
+	/** Native inline rename modal state (shared by session rename & host rename). */
+	@Local renameModalOpen: boolean = false;
+	@Local renameModalKind: string = '';
+	@Local renameModalTargetId: string = '';
+	@Local renameModalDraft: string = '';
 	/** Connect guide mirror (skipped / offline / error), pushed by the page. */
 	@Local connectSkipped: boolean = false;
 	@Local connectOffline: boolean = false;
@@ -732,6 +860,10 @@ struct Index {
 				this.window.systemFontScale,
 			);
 			this.paneWidthPref = Number(PrefsStore.get('paneWidth', '0')) || 0;
+			this.pinnedSessionIds = parseIdListPref(PrefsStore.get('pinnedSessions', ''));
+			this.sessionAliases = parseAliasMapPref(PrefsStore.get('sessionAliases', ''));
+			this.hostAliases = parseAliasMapPref(PrefsStore.get('hostAliases', ''));
+			this.forgottenHostIds = parseIdListPref(PrefsStore.get('forgottenHosts', ''));
 			// Launch destination. The connect guide is a first-run wall, not the
 			// front door: a device that has ever bound a computer lands on the
 			// session page and lets the page reconnect behind it. Decided HERE,
@@ -755,6 +887,7 @@ struct Index {
 			}
 			void this.refreshLocalRuntime();
 			this.startConnectLanScan();
+			this.syncLanPulse();
 		}
 		// Debug builds expose the WebView to the Chrome DevTools Protocol so an
 		// attached inspector can read the DOM and console that ArkUI's layout
@@ -1049,6 +1182,30 @@ struct Index {
 			this.onboardingOpen = false;
 			this.activateTab(1);
 		}
+		if (uri === 'musepi://new' || uri.startsWith('musepi://new?')) {
+			if (this.window.pendingDeepLink === uri) {
+				this.window.pendingDeepLink = '';
+			}
+			this.onboardingOpen = false;
+			this.settingsOpen = false;
+			this.activateTab(1);
+			if (this.webReady) {
+				this.pushSessionAction('new', '');
+			}
+			return;
+		}
+		if (uri === 'musepi://sessions' || uri.startsWith('musepi://sessions?')) {
+			if (this.window.pendingDeepLink === uri) {
+				this.window.pendingDeepLink = '';
+			}
+			this.onboardingOpen = false;
+			this.settingsOpen = false;
+			this.activateTab(1);
+			if (!this.sideRailOn() && this.webReady) {
+				this.openSessionsFromChrome();
+			}
+			return;
+		}
 		if (!this.webReady) {
 			return;
 		}
@@ -1096,6 +1253,7 @@ struct Index {
 		this.window.themeDark = dark;
 		this.applySystemBarStyle(dark);
 		this.applyAppColorModeForPref(PrefsStore.get('theme', 'system'), dark);
+		this.publishCard();
 	}
 
 	/** Apply app-level colour mode while preserving live OS tracking on `system`. */
@@ -1122,7 +1280,52 @@ struct Index {
 	}
 
 	aboutToDisappear(): void {
-		this.lanScanner.stop();
+		this.stopLanPulse();
+		void this.lanScanner.stop();
+		if (this.liveViewRunning || this.liveViewStarted) {
+			this.syncLiveView(false, this.liveViewLastTitle || 'MusePi', this.liveViewLastDetail || '');
+		}
+	}
+
+	@Monitor('activeTab', 'settingsOpen')
+	private onConnectSurfaceVisibilityChanged(): void {
+		this.syncLanPulse();
+	}
+
+	private stopLanPulse(): void {
+		this.lanPulseGen++;
+		try {
+			this.getUIContext().animateTo({ duration: 0 }, () => {
+				this.lanPulse = false;
+			});
+		} catch (_e) {
+			this.lanPulse = false;
+		}
+	}
+
+	private syncLanPulse(): void {
+		this.stopLanPulse();
+		if (this.activeTab !== 0 || this.settingsOpen) {
+			return;
+		}
+		const gen = this.lanPulseGen;
+		setTimeout(() => {
+			if (gen !== this.lanPulseGen || this.activeTab !== 0 || this.settingsOpen) {
+				return;
+			}
+			try {
+				this.getUIContext().animateTo({
+					duration: 1500,
+					curve: Curve.EaseInOut,
+					iterations: -1,
+					playMode: PlayMode.Alternate,
+				}, () => {
+					this.lanPulse = true;
+				});
+			} catch (_e) {
+				// Ignore when page is tearing down
+			}
+		}, 60);
 	}
 
 	/** Probe `127.0.0.1` for a local Linux MusePi daemon without blocking UI paint. */
@@ -1153,17 +1356,25 @@ struct Index {
 
 	/** Start background LAN discovery so nearby computers appear directly on Connect. */
 	private startConnectLanScan(): void {
-		this.lanScanner.start((host: NearbyLanHost) => {
-			const exists = this.nearbyHosts.some((item: NearbyLanHost): boolean => item.address === host.address);
-			if (!exists) {
-				this.nearbyHosts = [...this.nearbyHosts, host];
-			}
+		this.lanScanning = true;
+		void this.lanScanner.start((host: NearbyLanHost) => {
+			this.nearbyHosts = upsertLanHost(pruneStaleLanHosts(this.nearbyHosts), host);
+		});
+	}
+
+	/** Manual refresh button on the Near-Field LAN Discovery card: prunes stale hosts and restarts UDP listener. */
+	private async refreshConnectLanScan(): Promise<void> {
+		triggerHaptic('tick');
+		this.lanScanning = true;
+		this.nearbyHosts = pruneStaleLanHosts(this.nearbyHosts);
+		await this.lanScanner.restart((host: NearbyLanHost) => {
+			this.nearbyHosts = upsertLanHost(pruneStaleLanHosts(this.nearbyHosts), host);
 		});
 	}
 
 	/** Open the Pair sheet pre-populated with a discovered LAN host. */
 	private openPairSheetForHost(host: NearbyLanHost): void {
-		this.lastPairHost = `${host.address}:${host.pairPort}`;
+		this.lastPairHost = formatLanHostEndpoint(host);
 		this.openPairSheet();
 	}
 
@@ -1511,62 +1722,146 @@ struct Index {
 	}
 
 	/**
-	 * Live View（实况窗）— the status-bar capsule that keeps a running agent
-	 * session visible while the app is in the background.
+	 * Live View（实况窗）— the status-bar capsule and lock-screen/notification card
+	 * that keeps a running agent session visible while the app is in the background.
 	 *
-	 * Two gates, both silent:
-	 *  1. `liveViewManager.isLiveViewEnabled()` — false until the app's Live View
-	 *     entitlement is opened in AppGallery Connect and the user allows it.
-	 *  2. The `event` value must be a scenario the review approved; the constant
-	 *     below is the placeholder MusePi would register.
-	 * When either gate is closed every call resolves to a no-op, so the shell
-	 * behaves exactly as it does without Live View.
+	 * Honest platform note: HarmonyOS gates public system Live View display behind
+	 * AppGallery Connect scenario approval for `MUSEPI_AGENT_SESSION` plus the
+	 * user's Live View permission (`liveViewManager.isLiveViewEnabled()`). When
+	 * either gate is closed, calls settle cleanly as no-ops while keeping the full
+	 * start / update / stop lifecycle and payload contract ready.
 	 */
 	private syncLiveView(active: boolean, title: string, detail: string): void {
-		if (active === this.liveViewRunning) {
-			if (active) {
-				this.pushLiveView(title, detail, false);
+		const safeTitle = title.trim() !== '' ? title.trim() : (this.activeHostLabel() !== '' ? this.activeHostLabel() : 'MusePi');
+		const safeDetail = detail.trim() !== '' ? detail.trim() : (active ? '智能体正在处理任务…' : '已完成');
+		this.liveViewLastTitle = safeTitle;
+		this.liveViewLastDetail = safeDetail;
+		if (active) {
+			if (!this.liveViewRunning) {
+				this.liveViewRunning = true;
+				this.liveViewStartedAtMs = Date.now();
+				this.liveViewStepCount = 1;
+				void this.pushLiveView(safeTitle, safeDetail, false);
+			} else {
+				this.liveViewStepCount += 1;
+				void this.pushLiveView(safeTitle, safeDetail, false);
 			}
 			return;
 		}
-		this.liveViewRunning = active;
-		this.pushLiveView(title, detail, !active);
+		if (!this.liveViewRunning && !this.liveViewStarted) {
+			return;
+		}
+		this.liveViewRunning = false;
+		void this.pushLiveView(safeTitle, safeDetail, true);
 	}
 
-	private pushLiveView(title: string, detail: string, stop: boolean): void {
+	private async buildLiveViewWantAgent(): Promise<WantAgent | undefined> {
+		const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+		if (ctx === undefined) {
+			return undefined;
+		}
+		try {
+			const info: wantAgent.WantAgentInfo = {
+				wants: [
+					{
+						bundleName: ctx.abilityInfo.bundleName,
+						abilityName: ctx.abilityInfo.name,
+						uri: 'musepi://sessions',
+					},
+				],
+				actionType: wantAgent.OperationType.START_ABILITY,
+				requestCode: this.liveViewId,
+				wantAgentFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG],
+			};
+			return await wantAgent.getWantAgent(info);
+		} catch (_e) {
+			return undefined;
+		}
+	}
+
+	private async pushLiveView(title: string, detail: string, stop: boolean): Promise<void> {
+		const elapsedMs = this.liveViewStartedAtMs > 0 ? Math.max(0, Date.now() - this.liveViewStartedAtMs) : 0;
+		const elapsedLabel = formatLiveViewElapsed(elapsedMs);
+		const progress = computeLiveViewProgress(this.liveViewStepCount, stop);
+		const clickAgent = await this.buildLiveViewWantAgent();
+		const nextSeq = ++this.liveViewSequence;
+		const statusLine = stop
+			? `${truncateLiveViewText(detail, 48)} · ${elapsedLabel}`
+			: `${truncateLiveViewText(detail, 48)} · ${elapsedLabel}`;
+
+		const progressLayout: liveViewManager.ProgressLayout = {
+			layoutType: liveViewManager.LayoutType.LAYOUT_TYPE_PROGRESS,
+			progress: progress,
+			color: '#FFD9A441',
+			backgroundColor: '#26FFFFFF',
+			lineType: liveViewManager.LineType.LINE_TYPE_NORMAL_SOLID_LINE,
+		};
+		const capsule: liveViewManager.TextCapsule = {
+			type: liveViewManager.CapsuleType.CAPSULE_TYPE_TEXT,
+			status: stop ? -1 : 1,
+			backgroundColor: '#FF1B191F',
+			title: truncateLiveViewText(title, 20),
+			content: stop ? '已完成' : truncateLiveViewText(detail, 18),
+			isContentDisplayed: true,
+		};
 		const view: liveViewManager.LiveView = {
 			id: this.liveViewId,
 			event: MUSEPI_LIVE_VIEW_EVENT,
+			sequence: nextSeq,
+			isMute: true,
+			timer: {
+				time: elapsedMs,
+				isCountdown: false,
+				isPaused: stop,
+			},
 			liveViewData: {
 				primary: {
-					title: title,
-					content: [{ text: detail }],
-					// KeepTime 0: dismissal is immediate once the turn ends.
-					keepTime: 0,
+					title: truncateLiveViewText(title, 44),
+					content: [{ text: statusLine }],
+					keepTime: stop ? 0 : 15,
+					clickAction: clickAgent,
+					extensionData: {
+						type: liveViewManager.ExtensionType.EXTENSION_TYPE_CAPSULE_TEXT,
+						text: stop ? '已完成' : `${progress}%`,
+					},
+					layoutData: progressLayout,
 				},
+				capsule: capsule,
 			},
 		};
-		liveViewManager.isLiveViewEnabled()
-			.then((enabled: boolean) => {
-				if (!enabled) {
-					return;
-				}
+		if (this.apiLevel >= 26) {
+			view.lifeCycleMode = liveViewManager.LifeCycleMode.AUTO_STOP_WHEN_APP_TERMINATE;
+		}
+		try {
+			const enabled = await liveViewManager.isLiveViewEnabled();
+			if (!enabled) {
 				if (stop) {
-					return liveViewManager.stopLiveView(view);
+					this.liveViewStarted = false;
+					this.liveViewStartedAtMs = 0;
+					this.liveViewStepCount = 0;
 				}
-				return this.liveViewStarted
-					? liveViewManager.updateLiveView(view)
-					: liveViewManager.startLiveView(view);
-			})
-			.then(() => {
-				if (!stop) {
-					this.liveViewStarted = true;
-				}
-			})
-			.catch((e: BusinessError) => {
-				// Missing entitlement / unsupported device — expected, not an error.
-				console.warn(`[musepi] live view skipped: ${JSON.stringify(e)}`);
-			});
+				return;
+			}
+			if (stop) {
+				await liveViewManager.stopLiveView(view);
+				this.liveViewStarted = false;
+				this.liveViewStartedAtMs = 0;
+				this.liveViewStepCount = 0;
+			} else if (this.liveViewStarted) {
+				await liveViewManager.updateLiveView(view);
+			} else {
+				await liveViewManager.startLiveView(view);
+				this.liveViewStarted = true;
+			}
+		} catch (e) {
+			if (stop) {
+				this.liveViewStarted = false;
+				this.liveViewStartedAtMs = 0;
+				this.liveViewStepCount = 0;
+			}
+			// Missing AppGallery Connect scenario entitlement (`MUSEPI_AGENT_SESSION`) or unsupported device.
+			console.warn(`[musepi] live view skipped: ${JSON.stringify(e)}`);
+		}
 	}
 
 	private consumeDeepLink(): string {
@@ -1970,11 +2265,17 @@ struct Index {
 	private publishCard(): void {
 		const host = this.activeHostLabel();
 		const live = this.connectLive() && (this.sessionRows.length > 0 || host !== '');
+		const activeRow = this.sessionRows.find((item: HarmonySessionRow): boolean => item.current)
+			?? this.sessionRows.find((item: HarmonySessionRow): boolean => item.working);
+		const running = this.cStreaming || this.sessionRows.some((item: HarmonySessionRow): boolean => item.working);
 		publishCardData({
 			hostLabel: host,
 			sessionCount: `${this.sessionRows.length}`,
 			statusText: this.connectError !== '' ? this.connectError : (this.connectOffline ? '离线' : ''),
 			status: live ? 'live' : 'offline',
+			activeSessionTitle: activeRow !== undefined ? this.displaySessionTitle(activeRow) : '',
+			runningTurn: running ? '1' : '0',
+			themeMode: this.window.themeDark ? 'dark' : 'light',
 		});
 	}
 
@@ -2119,6 +2420,11 @@ struct Index {
 			return;
 		}
 		if (event.keyCode === KeyCode.KEYCODE_ESCAPE) {
+			if (this.renameModalOpen) {
+				this.renameModalOpen = false;
+				event.stopPropagation();
+				return;
+			}
 			if (this.whatsNewOpen) {
 				this.dismissWhatsNew();
 				event.stopPropagation();
@@ -2375,13 +2681,462 @@ struct Index {
 			.width('100%')
 	}
 
+	private isSessionPinned(row: HarmonySessionRow): boolean {
+		return row.pinned === true || this.pinnedSessionIds.indexOf(row.id) >= 0;
+	}
+
+	private displaySessionTitle(row: HarmonySessionRow): string {
+		const alias = this.sessionAliases[row.id];
+		return alias !== undefined && alias !== '' ? alias : row.title;
+	}
+
+	private displayHostLabel(row: ConnectHostRow): string {
+		const alias = this.hostAliases[row.id];
+		return alias !== undefined && alias !== '' ? alias : row.label;
+	}
+
+	private visibleConnectHosts(): ConnectHostRow[] {
+		return this.connectHosts.filter((row: ConnectHostRow): boolean =>
+			this.forgottenHostIds.indexOf(row.id) < 0);
+	}
+
+	private isHostOnline(row: ConnectHostRow, index: number): boolean {
+		const active = this.activeHostLabel();
+		if (active !== '' && (active === row.label || active === this.displayHostLabel(row))) {
+			return this.connectLive() || this.sessionRows.length > 0;
+		}
+		if (index === 0 && (this.connectLive() || this.sessionRows.length > 0)) {
+			return true;
+		}
+		return this.nearbyHosts.some((lan: NearbyLanHost): boolean =>
+			row.subtitle.includes(lan.address) || (lan.name !== null && row.label === lan.name));
+	}
+
+	private savedHostsJsonForSettings(): string {
+		const rows = this.visibleConnectHosts();
+		const out: Array<Record<string, string>> = [];
+		for (let i = 0; i < rows.length; i++) {
+			const row = rows[i]!;
+			const rec: Record<string, string> = {};
+			rec['id'] = row.id;
+			rec['label'] = this.displayHostLabel(row);
+			rec['subtitle'] = row.subtitle;
+			rec['online'] = this.isHostOnline(row, i) ? '1' : '0';
+			out.push(rec);
+		}
+		return JSON.stringify(out);
+	}
+
+	private togglePinSession(row: HarmonySessionRow): void {
+		triggerHaptic('tick');
+		const wasPinned = this.isSessionPinned(row);
+		this.pinnedSessionIds = toggleIdInList(this.pinnedSessionIds, row.id);
+		PrefsStore.set('pinnedSessions', JSON.stringify(this.pinnedSessionIds));
+		this.pushSessionAction(wasPinned ? 'unpin' : 'pin', row.id);
+	}
+
+	private forkSession(row: HarmonySessionRow): void {
+		triggerHaptic('select');
+		this.sessionSheetOpen = false;
+		if (row.orphan) {
+			this.pushSessionAction(row.lane === 'group' ? 'openGroup' : 'openBot', row.id);
+		} else {
+			this.pushSessionAction('fork', row.id);
+		}
+	}
+
+	private openRenameSessionModal(row: HarmonySessionRow): void {
+		triggerHaptic('select');
+		this.renameModalKind = 'session';
+		this.renameModalTargetId = row.id;
+		this.renameModalDraft = this.displaySessionTitle(row);
+		this.renameModalOpen = true;
+	}
+
+	private openRenameHostModalById(hostId: string): void {
+		const found = this.connectHosts.find((item: ConnectHostRow): boolean => item.id === hostId);
+		if (found === undefined) {
+			return;
+		}
+		triggerHaptic('select');
+		this.renameModalKind = 'host';
+		this.renameModalTargetId = found.id;
+		this.renameModalDraft = this.displayHostLabel(found);
+		this.renameModalOpen = true;
+	}
+
+	private commitRenameModal(): void {
+		const nextName = this.renameModalDraft.trim();
+		const targetId = this.renameModalTargetId;
+		const kind = this.renameModalKind;
+		this.renameModalOpen = false;
+		if (nextName === '' || targetId === '') {
+			return;
+		}
+		triggerHaptic('confirm');
+		if (kind === 'session') {
+			const updated: Record<string, string> = {};
+			for (const k of Object.keys(this.sessionAliases)) {
+				updated[k] = this.sessionAliases[k]!;
+			}
+			updated[targetId] = nextName;
+			this.sessionAliases = updated;
+			PrefsStore.set('sessionAliases', JSON.stringify(updated));
+			this.pushSessionAction('rename', `${targetId}|${nextName}`);
+			this.publishCard();
+		} else if (kind === 'host') {
+			const updated: Record<string, string> = {};
+			for (const k of Object.keys(this.hostAliases)) {
+				updated[k] = this.hostAliases[k]!;
+			}
+			updated[targetId] = nextName;
+			this.hostAliases = updated;
+			PrefsStore.set('hostAliases', JSON.stringify(updated));
+			this.pushToPage(`window.__musepiRenameHost && window.__musepiRenameHost(${JSON.stringify(targetId)}, ${JSON.stringify(nextName)})`);
+			this.publishCard();
+		}
+	}
+
+	private confirmForgetHostById(hostId: string): void {
+		const found = this.connectHosts.find((item: ConnectHostRow): boolean => item.id === hostId);
+		if (found === undefined) {
+			return;
+		}
+		const name = this.displayHostLabel(found);
+		this.getUIContext().getPromptAction().showDialog({
+			title: $r('app.string.connect_hosts_forget_title'),
+			message: name,
+			systemMaterial: this.dialogMaterial(),
+			buttons: [
+				{ text: $r('app.string.action_cancel'), color: '#666666' },
+				{ text: $r('app.string.connect_hosts_forget'), color: '#D64541' },
+			],
+		}).then((res: promptAction.ShowDialogSuccessResponse) => {
+			if (res.index === 1) {
+				triggerHaptic('warning');
+				if (this.forgottenHostIds.indexOf(hostId) < 0) {
+					this.forgottenHostIds = [...this.forgottenHostIds, hostId];
+					PrefsStore.set('forgottenHosts', JSON.stringify(this.forgottenHostIds));
+				}
+				this.pushToPage(`window.__musepiForgetHost && window.__musepiForgetHost(${JSON.stringify(hostId)})`);
+			}
+		}).catch((e: BusinessError) => {
+			console.warn(`[musepi] forget host confirm failed: ${JSON.stringify(e)}`);
+		});
+	}
+
+	/** Active device filter pill label (`全部设备` or active host label). */
+	private deviceFilterLabel(): ResourceStr {
+		if (this.sessionHostFilter === 'all') {
+			return $r('app.string.sessions_filter_all_devices');
+		}
+		return this.sessionHostFilter;
+	}
+
+	/** Native Menu dropdown for switching/filtering connected instances or opening Multi-Instance Manager. */
+	@Builder
+	deviceFilterMenu() {
+		Menu() {
+			MenuItem({
+				content: $r('app.string.sessions_filter_all_devices'),
+				symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.desktop'))
+					.fontColor([this.sessionHostFilter === 'all' ? this.tabSelectedColor() : this.secondaryTextColor()]),
+			})
+				.selected(this.sessionHostFilter === 'all')
+				.selectIcon(true)
+				.onClick(() => {
+					triggerHaptic('tick');
+					this.sessionHostFilter = 'all';
+				})
+
+			if (this.activeHostLabel() !== '') {
+				MenuItem({
+					content: this.activeHostLabel(),
+					symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.desktop_fill'))
+						.fontColor(['#10B981']),
+				})
+					.selected(this.sessionHostFilter === this.activeHostLabel())
+					.selectIcon(true)
+					.onClick(() => {
+						triggerHaptic('tick');
+						this.sessionHostFilter = this.activeHostLabel();
+					})
+			}
+
+			ForEach(this.visibleConnectHosts(), (host: ConnectHostRow) => {
+				if (this.displayHostLabel(host) !== this.activeHostLabel()) {
+					MenuItem({
+						content: this.displayHostLabel(host),
+						symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.desktop'))
+							.fontColor([this.secondaryTextColor()]),
+					})
+						.selected(this.sessionHostFilter === this.displayHostLabel(host))
+						.selectIcon(true)
+						.onClick(() => {
+							triggerHaptic('select');
+							this.sessionHostFilter = this.displayHostLabel(host);
+							this.connectHost(host.id);
+						})
+				}
+			}, (host: ConnectHostRow) => `df_${host.id}`)
+
+			if (this.localRuntimeRunning()) {
+				MenuItem({
+					content: this.localRuntimeStatusLine(),
+					symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.pc_fill'))
+						.fontColor(['#16A34A']),
+				})
+					.selected(this.sessionHostFilter === '127.0.0.1')
+					.selectIcon(true)
+					.onClick(() => {
+						triggerHaptic('select');
+						this.sessionHostFilter = '127.0.0.1';
+						if (this.localRuntimeResult !== null && this.localRuntimeResult.port !== null) {
+							this.connectLocalLinux(buildLocalLinuxWsUrl(this.localRuntimeResult),
+								this.localRuntimeResult.port);
+						}
+					})
+			}
+
+			MenuItem({
+				content: $r('app.string.sessions_manage_hosts'),
+				symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.wifi_router_fill'))
+					.fontColor([this.tabSelectedColor()]),
+			})
+				.onClick(() => {
+					triggerHaptic('select');
+					this.sessionSheetOpen = false;
+					this.activateTab(0);
+				})
+		}
+	}
+
+	/** Compact Device / Host Filter Pill (`全部设备 / <currentHost>`) for Session header. */
+	@Builder
+	sessionDeviceFilterPill() {
+		Row({ space: 5 }) {
+			SymbolGlyph($r('sys.symbol.desktop_fill'))
+				.fontSize(this.nativeFontSize(12))
+				.fontColor([this.sessionHostFilter === 'all' ? this.tabSelectedColor() : '#10B981'])
+			Text(this.deviceFilterLabel())
+				.fontSize(this.nativeFontSize(11.5))
+				.fontWeight(FontWeight.Medium)
+				.fontColor(this.primaryTextColor())
+				.maxLines(1)
+				.textOverflow({ overflow: TextOverflow.Ellipsis })
+				.constraintSize({ maxWidth: 112 })
+			SymbolGlyph($r('sys.symbol.chevron_down'))
+				.fontSize(this.nativeFontSize(10))
+				.fontColor([this.secondaryTextColor()])
+		}
+		.height(30)
+		.padding({ left: 10, right: 8 })
+		.borderRadius(15)
+		.backgroundColor(this.sessionHostFilter === 'all'
+			? this.chipBg()
+			: this.accentTint(this.window.themeDark ? 0.22 : 0.16))
+		.border({
+			width: 0.5,
+			color: this.sessionHostFilter === 'all'
+				? this.dividerColor()
+				: this.accentTint(0.45),
+		})
+		.alignItems(VerticalAlign.Center)
+		.hoverEffect(HoverEffect.Highlight)
+		.bindMenu(this.deviceFilterMenu())
+	}
+
+	/** Right-swipe start action badge: warm gold Pin / Unpin with `'tick'` haptic. */
+	@Builder
+	sessionSwipeStart(row: HarmonySessionRow) {
+		Row({ space: 4 }) {
+			SymbolGlyph(this.isSessionPinned(row) ? $r('sys.symbol.pin_slash') : $r('sys.symbol.pin_fill'))
+				.fontSize(this.nativeFontSize(15))
+				.fontColor(['#141318'])
+			Text(this.isSessionPinned(row)
+				? $r('app.string.sessions_action_unpin')
+				: $r('app.string.sessions_action_pin'))
+				.fontSize(this.nativeFontSize(12))
+				.fontWeight(FontWeight.Medium)
+				.fontColor('#141318')
+				.maxLines(1)
+		}
+		.height('100%')
+		.constraintSize({ minWidth: 74 })
+		.padding({ left: 12, right: 12 })
+		.borderRadius(12)
+		.backgroundColor('#D9A441')
+		.justifyContent(FlexAlign.Center)
+		.alignItems(VerticalAlign.Center)
+		.onClick(() => {
+			this.togglePinSession(row);
+		})
+	}
+
+	/** Left-swipe end action badge: coral Delete / Archive with `'warning'` haptic. */
+	@Builder
+	sessionSwipeEnd(row: HarmonySessionRow) {
+		Row({ space: 4 }) {
+			SymbolGlyph($r('sys.symbol.trash_fill'))
+				.fontSize(this.nativeFontSize(15))
+				.fontColor([Color.White])
+			Text($r('app.string.sessions_delete'))
+				.fontSize(this.nativeFontSize(12))
+				.fontWeight(FontWeight.Medium)
+				.fontColor(Color.White)
+				.maxLines(1)
+		}
+		.height('100%')
+		.constraintSize({ minWidth: 74 })
+		.padding({ left: 12, right: 12 })
+		.borderRadius(12)
+		.backgroundColor('#E05252')
+		.justifyContent(FlexAlign.Center)
+		.alignItems(VerticalAlign.Center)
+		.onClick(() => {
+			triggerHaptic('warning');
+			this.confirmRowAction(row);
+		})
+	}
+
+	/** Native Long-Press Context Menu for session rows (Pin/Unpin, Rename, Fork, Delete). */
+	@Builder
+	sessionContextMenu(row: HarmonySessionRow) {
+		Menu() {
+			MenuItem({
+				content: this.isSessionPinned(row)
+					? $r('app.string.sessions_action_unpin')
+					: $r('app.string.sessions_action_pin'),
+				symbolStartIcon: new SymbolGlyphModifier(
+					this.isSessionPinned(row) ? $r('sys.symbol.pin_slash') : $r('sys.symbol.pin_fill'),
+				).fontColor(['#D9A441']),
+			})
+				.onClick(() => {
+					this.togglePinSession(row);
+				})
+
+			MenuItem({
+				content: $r('app.string.sessions_action_rename'),
+				symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_pencil'))
+					.fontColor([this.primaryTextColor()]),
+			})
+				.onClick(() => {
+					this.openRenameSessionModal(row);
+				})
+
+			MenuItem({
+				content: $r('app.string.sessions_action_fork'),
+				symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_text_on_doc_text'))
+					.fontColor([this.tabSelectedColor()]),
+			})
+				.onClick(() => {
+					this.forkSession(row);
+				})
+
+			MenuItem({
+				content: $r('app.string.sessions_delete'),
+				symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.trash_fill'))
+					.fontColor(['#E05252']),
+			})
+				.contentFontColor('#E05252')
+				.onClick(() => {
+					triggerHaptic('warning');
+					this.confirmRowAction(row);
+				})
+		}
+	}
+
+	/** Native inline Rename Modal overlay (shared by Session Rename & Host Rename). */
+	@Builder
+	renameModalOverlay() {
+		Stack({ alignContent: Alignment.Center }) {
+			Column()
+				.width('100%')
+				.height('100%')
+				.backgroundColor('#80000000')
+				.onClick(() => {
+					this.renameModalOpen = false;
+				})
+
+			Column({ space: 14 }) {
+				Text(this.renameModalKind === 'host'
+					? $r('app.string.connect_hosts_rename_title')
+					: $r('app.string.sessions_rename_title'))
+					.fontSize(this.nativeFontSize(17))
+					.fontWeight(FontWeight.Bold)
+					.fontColor(this.primaryTextColor())
+					.width('100%')
+
+				TextInput({
+					text: this.renameModalDraft,
+					placeholder: this.renameModalKind === 'host'
+						? $r('app.string.connect_hosts_rename_hint')
+						: $r('app.string.sessions_rename_hint'),
+				})
+					.width('100%')
+					.height(48)
+					.maxLength(48)
+					.enterKeyType(EnterKeyType.Done)
+					.onChange((val: string) => {
+						this.renameModalDraft = val;
+					})
+					.onSubmit(() => {
+						this.commitRenameModal();
+					})
+
+				Row({ space: 10 }) {
+					Button($r('app.string.action_cancel'))
+						.layoutWeight(1)
+						.height(44)
+						.type(ButtonType.Normal)
+						.borderRadius(12)
+						.fontSize(this.nativeFontSize(14))
+						.backgroundColor(this.chipBg())
+						.fontColor(this.primaryTextColor())
+						.onClick(() => {
+							this.renameModalOpen = false;
+						})
+
+					Button($r('app.string.action_save'))
+						.layoutWeight(1)
+						.height(44)
+						.type(ButtonType.Normal)
+						.borderRadius(12)
+						.fontSize(this.nativeFontSize(14))
+						.backgroundColor(this.tabSelectedColor())
+						.fontColor(this.inkOnAccent())
+						.enabled(this.renameModalDraft.trim() !== '')
+						.onClick(() => {
+							this.commitRenameModal();
+						})
+				}
+				.width('100%')
+			}
+			.width(Math.min(360, Math.max(280, this.metrics.widthVp - 48)))
+			.padding(20)
+			.borderRadius(22)
+			.clip(true)
+			.backgroundColor(this.cardBg())
+			.systemMaterial(this.dialogMaterial())
+			.border({ width: 0.5, color: this.dividerColor() })
+		}
+		.width('100%')
+		.height('100%')
+		.zIndex(35)
+	}
+
 	@Builder
 	paneRowBody(row: HarmonySessionRow) {
 		Row({ space: 10 }) {
 			this.sessionAvatarBadge(row)
 			Column({ space: 2 }) {
-				Row({ space: 6 }) {
-					Text(row.title)
+				Row({ space: 5 }) {
+					if (this.isSessionPinned(row)) {
+						SymbolGlyph($r('sys.symbol.pin_fill'))
+							.fontSize(this.nativeFontSize(11))
+							.fontColor(['#D9A441'])
+					}
+					Text(this.displaySessionTitle(row))
 						.fontSize(this.nativeFontSize(13.5))
 						.fontWeight(row.current ? FontWeight.Medium : FontWeight.Normal)
 						.fontColor(row.current ? this.primaryTextColor() : this.secondaryTextColor())
@@ -2429,7 +3184,7 @@ struct Index {
 		.backgroundColor(row.current ? this.accentTint(this.window.themeDark ? 0.20 : 0.16) : Color.Transparent)
 		.alignItems(VerticalAlign.Center)
 		.hoverEffect(HoverEffect.Highlight)
-		.accessibilityText(`${row.title} ${row.meta}`)
+		.accessibilityText(`${this.displaySessionTitle(row)} ${row.meta}`)
 		.accessibilityDescription(row.current ? this.selectedLabel : '')
 	}
 
@@ -2445,24 +3200,27 @@ struct Index {
 	sessionPane() {
 		Column() {
 			Row({ space: 8 }) {
-				Image($r('app.media.brand_32')).width(26).height(26)
-				Column({ space: 2 }) {
+				Image($r('app.media.brand_32')).width(24).height(24)
+				Column({ space: 1 }) {
 					Text($r('app.string.app_name'))
-						.fontSize(this.nativeFontSize(15))
+						.fontSize(this.nativeFontSize(14.5))
 						.fontWeight(FontWeight.Bold)
 						.fontColor(this.primaryTextColor())
+						.maxLines(1)
 					Text(this.totalSessionIdentityCount() === 0
 						? $r('app.string.sessions_none')
 						: `${this.totalSessionIdentityCount()}`)
-						.fontSize(this.nativeFontSize(11))
+						.fontSize(this.nativeFontSize(10.5))
 						.fontColor(this.secondaryTextColor())
 				}
 				.alignItems(HorizontalAlign.Start)
 				.layoutWeight(1)
+
+				this.sessionDeviceFilterPill()
 			}
 			.width('100%')
 			.height(52)
-			.padding({ left: 14, right: 10 })
+			.padding({ left: 10, right: 8 })
 			.alignItems(VerticalAlign.Center)
 
 			// 3-stop All | Workbench | Bot lane switcher pinned under header.
@@ -2606,6 +3364,34 @@ struct Index {
 								ListItem() {
 									this.paneRowBody(row)
 								}
+								.swipeAction({
+									start: {
+										builder: () => {
+											this.sessionSwipeStart(row);
+										},
+										actionAreaDistance: 64,
+										onAction: () => {
+											this.togglePinSession(row);
+										},
+									},
+									end: {
+										builder: () => {
+											this.sessionSwipeEnd(row);
+										},
+										actionAreaDistance: 64,
+										onAction: () => {
+											triggerHaptic('warning');
+											this.confirmRowAction(row);
+										},
+									},
+									edgeEffect: SwipeEdgeEffect.Spring,
+								})
+								.bindContextMenu(this.sessionContextMenu(row), ResponseType.LongPress, {
+									borderRadius: 16,
+									aboutToAppear: () => {
+										triggerHaptic('impact');
+									},
+								})
 								.stateStyles({
 									pressed: { .backgroundColor(this.accentTint(this.window.themeDark ? 0.26 : 0.20)) },
 								})
@@ -2618,7 +3404,7 @@ struct Index {
 									}
 								})
 							}, (row: HarmonySessionRow) =>
-								`${row.id}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}|${row.title}`)
+								`${row.id}|${this.isSessionPinned(row)}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
 						}
 					}, (group: HarmonySessionGroup) => group.key)
 				}
@@ -3969,15 +4755,23 @@ struct Index {
 	 * first, everything else exactly as delivered.
 	 */
 	private sessionGroups(query: string, laneFilter: string = this.sessionLaneFilter): HarmonySessionGroup[] {
-		const rows = this.filterRows(query, this.sessionRows);
+		const activeHost = this.activeHostLabel();
+		const hostFiltered = this.sessionRows.filter((row: HarmonySessionRow): boolean =>
+			matchesHostFilter(row.hostLabel, activeHost, this.sessionHostFilter));
+		const rows = this.filterRows(query, hostFiltered);
 		// The lane splits first: a bot is its own kind of session, so it cannot
 		// sit under "running" beside a project folder. Inside each lane the
-		// running/recent split still applies — a busy bot is still a bot.
+		// pinned + running/recent split applies cleanly.
+		const pinnedRows: HarmonySessionRow[] = [];
 		const botRows: HarmonySessionRow[] = [];
 		const groupRows: HarmonySessionRow[] = [];
 		const projectRows: HarmonySessionRow[] = [];
 		for (const row of rows) {
 			if (!matchesLaneFilter(row.lane, laneFilter)) {
+				continue;
+			}
+			if (this.isSessionPinned(row)) {
+				pinnedRows.push(row);
 				continue;
 			}
 			if (row.lane === 'bot') {
@@ -3993,7 +4787,9 @@ struct Index {
 		// same heading, same rows, delete names the identity itself.
 		if (laneFilter !== 'workbench') {
 			for (const row of this.filteredOrphans(query)) {
-				if (row.lane === 'group') {
+				if (this.isSessionPinned(row)) {
+					pinnedRows.push(row);
+				} else if (row.lane === 'group') {
 					groupRows.push(row);
 				} else {
 					botRows.push(row);
@@ -4001,6 +4797,9 @@ struct Index {
 			}
 		}
 		const groups: HarmonySessionGroup[] = [];
+		if (pinnedRows.length > 0) {
+			groups.push({ header: $r('app.string.sessions_group_pinned'), rows: pinnedRows, key: 'pinned' });
+		}
 		if (laneFilter !== 'bot') {
 			this.pushWorkingSplit(groups, projectRows, 'project');
 		}
@@ -4172,11 +4971,21 @@ struct Index {
 		Row({ space: 12 }) {
 			this.sessionAvatarBadge(row)
 			Column({ space: 2 }) {
-				Text(row.title)
-					.fontSize(this.nativeFontSize(16))
-					.fontWeight(FontWeight.Medium)
-					.maxLines(1)
-					.textOverflow({ overflow: TextOverflow.Ellipsis })
+				Row({ space: 5 }) {
+					if (this.isSessionPinned(row)) {
+						SymbolGlyph($r('sys.symbol.pin_fill'))
+							.fontSize(this.nativeFontSize(12))
+							.fontColor(['#D9A441'])
+					}
+					Text(this.displaySessionTitle(row))
+						.fontSize(this.nativeFontSize(16))
+						.fontWeight(FontWeight.Medium)
+						.maxLines(1)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+						.layoutWeight(1)
+				}
+				.width('100%')
+				.alignItems(VerticalAlign.Center)
 				if (row.cwd !== '') {
 					Text(row.cwd)
 						.fontSize(this.nativeFontSize(12))
@@ -4234,14 +5043,24 @@ struct Index {
 		.constraintSize({ minHeight: 64 })
 		.padding({ left: 4, right: 4 })
 		.alignItems(VerticalAlign.Center)
-		.accessibilityText(`${row.title} ${row.meta}`)
+		.accessibilityText(`${this.displaySessionTitle(row)} ${row.meta}`)
 		.accessibilityDescription(row.current ? this.selectedLabel : '')
 	}
 
 	@Builder
 	sessionsSheetBody() {
 		Column({ space: 10 }) {
-			this.sessionLaneSwitcher()
+			Row({ space: 8 }) {
+				Row() {
+					this.sessionLaneSwitcher()
+				}
+				.layoutWeight(1)
+
+				this.sessionDeviceFilterPill()
+			}
+			.width('100%')
+			.alignItems(VerticalAlign.Center)
+
 			Search({ value: this.sessionQuery, placeholder: $r('app.string.sessions_search') })
 				.width('100%')
 				.height(44)
@@ -4269,6 +5088,34 @@ struct Index {
 								ListItem() {
 									this.sessionRowBody(row)
 								}
+								.swipeAction({
+									start: {
+										builder: () => {
+											this.sessionSwipeStart(row);
+										},
+										actionAreaDistance: 64,
+										onAction: () => {
+											this.togglePinSession(row);
+										},
+									},
+									end: {
+										builder: () => {
+											this.sessionSwipeEnd(row);
+										},
+										actionAreaDistance: 64,
+										onAction: () => {
+											triggerHaptic('warning');
+											this.confirmRowAction(row);
+										},
+									},
+									edgeEffect: SwipeEdgeEffect.Spring,
+								})
+								.bindContextMenu(this.sessionContextMenu(row), ResponseType.LongPress, {
+									borderRadius: 16,
+									aboutToAppear: () => {
+										triggerHaptic('impact');
+									},
+								})
 								.onClick(() => {
 									triggerHaptic('select');
 									if (row.orphan) {
@@ -4278,7 +5125,7 @@ struct Index {
 									}
 								})
 							}, (row: HarmonySessionRow) =>
-								`${row.id}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}|${row.title}`)
+								`${row.id}|${this.isSessionPinned(row)}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
 						}
 					}, (group: HarmonySessionGroup) => group.key)
 				}
@@ -4618,31 +5465,34 @@ struct Index {
 
 			Scroll() {
 				Column({ space: 14 }) {
-					// Atmospheric hero card with subtle warm brand glow and live status badges.
-					Column({ space: 12 }) {
+					// Atmospheric hero card — streamlined on narrow phones for breathable hierarchy.
+					Column({ space: this.sideRailOn() ? 12 : 10 }) {
 						Row({ space: 12 }) {
 							Row() {
 								Image($r('app.media.brand_42'))
-									.width(38)
-									.height(38)
+									.width(this.sideRailOn() ? 38 : 32)
+									.height(this.sideRailOn() ? 38 : 32)
 							}
-							.width(54)
-							.height(54)
-							.borderRadius(16)
+							.width(this.sideRailOn() ? 54 : 46)
+							.height(this.sideRailOn() ? 54 : 46)
+							.borderRadius(this.sideRailOn() ? 16 : 14)
 							.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
 							.border({ width: 0.5, color: this.accentTint(this.window.themeDark ? 0.34 : 0.24) })
 							.justifyContent(FlexAlign.Center)
 							.alignItems(VerticalAlign.Center)
 							.geometryTransition(this.onboardingHeroGeoId)
 
-							Column({ space: 4 }) {
+							Column({ space: 3 }) {
 								Text($r('app.string.connect_title'))
-									.fontSize(this.nativeFontSize(26))
+									.fontSize(this.nativeFontSize(this.sideRailOn() ? 26 : 21))
 									.fontWeight(FontWeight.Bold)
 									.fontColor(this.primaryTextColor())
+									.maxLines(2)
 								Text($r('app.string.connect_sub'))
-									.fontSize(this.nativeFontSize(13))
+									.fontSize(this.nativeFontSize(12.5))
 									.fontColor(this.secondaryTextColor())
+									.maxLines(1)
+									.textOverflow({ overflow: TextOverflow.Ellipsis })
 							}
 							.alignItems(HorizontalAlign.Start)
 							.layoutWeight(1)
@@ -4650,52 +5500,54 @@ struct Index {
 						.width('100%')
 						.alignItems(VerticalAlign.Center)
 
-						Row({ space: 8 }) {
-							Row({ space: 6 }) {
-								Row()
-									.width(7)
-									.height(7)
-									.borderRadius(4)
-									.backgroundColor(this.localRuntimeProbing
-										? '#F59E0B'
-										: (this.localRuntimeRunning() ? '#10B981' : this.secondaryTextColor()))
-								Text(this.localRuntimeRunning()
-									? `${this.localRuntimeStatusLine()}`
-									: $r('app.string.connect_local_title'))
-									.fontSize(this.nativeFontSize(12))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.localRuntimeRunning() ? '#10B981' : this.secondaryTextColor())
-									.maxLines(1)
-							}
-							.padding({ left: 10, right: 10, top: 5, bottom: 5 })
-							.borderRadius(999)
-							.backgroundColor(this.localRuntimeRunning()
-								? (this.window.themeDark ? '#2610B981' : '#1A10B981')
-								: this.chipBg())
-							.onClick(() => {
-								this.openWorkbenchSettings();
-							})
-
-							if (this.nearbyHosts.length > 0) {
+						if (this.sideRailOn() || this.localRuntimeRunning() || this.nearbyHosts.length > 0) {
+							Row({ space: 8 }) {
 								Row({ space: 6 }) {
-									SymbolGlyph($r('sys.symbol.wifi_router_fill'))
-										.fontSize(this.nativeFontSize(12))
-										.fontColor([this.tabSelectedColor()])
-									Text(`${this.nearbyHosts.length}`)
+									Row()
+										.width(7)
+										.height(7)
+										.borderRadius(4)
+										.backgroundColor(this.localRuntimeProbing
+											? '#F59E0B'
+											: (this.localRuntimeRunning() ? '#10B981' : this.secondaryTextColor()))
+									Text(this.localRuntimeRunning()
+										? `${this.localRuntimeStatusLine()}`
+										: $r('app.string.connect_local_title'))
 										.fontSize(this.nativeFontSize(12))
 										.fontWeight(FontWeight.Medium)
-										.fontColor(this.primaryTextColor())
+										.fontColor(this.localRuntimeRunning() ? '#10B981' : this.secondaryTextColor())
+										.maxLines(1)
 								}
 								.padding({ left: 10, right: 10, top: 5, bottom: 5 })
 								.borderRadius(999)
-								.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
+								.backgroundColor(this.localRuntimeRunning()
+									? (this.window.themeDark ? '#2610B981' : '#1A10B981')
+									: this.chipBg())
+								.onClick(() => {
+									this.openWorkbenchSettings();
+								})
+
+								if (this.nearbyHosts.length > 0) {
+									Row({ space: 6 }) {
+										SymbolGlyph($r('sys.symbol.wifi_router_fill'))
+											.fontSize(this.nativeFontSize(12))
+											.fontColor([this.tabSelectedColor()])
+										Text(`${this.nearbyHosts.length}`)
+											.fontSize(this.nativeFontSize(12))
+											.fontWeight(FontWeight.Medium)
+											.fontColor(this.primaryTextColor())
+									}
+									.padding({ left: 10, right: 10, top: 5, bottom: 5 })
+									.borderRadius(999)
+									.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
+								}
 							}
+							.width('100%')
+							.alignItems(VerticalAlign.Center)
 						}
-						.width('100%')
-						.alignItems(VerticalAlign.Center)
 					}
 					.width('100%')
-					.padding(18)
+					.padding(this.sideRailOn() ? 18 : 15)
 					.borderRadius(24)
 					.clip(true)
 					.linearGradient({
@@ -4708,8 +5560,9 @@ struct Index {
 					.systemMaterial(this.surfaceMaterial())
 
 					if (this.connectSkipped) {
-						this.connectLocalRuntimeCard()
+						this.connectNearbyLanCard()
 						this.connectComputers()
+						this.connectLocalRuntimeCard()
 						Button($r('app.string.connect_connect'))
 							.width('100%')
 							.height(50)
@@ -4733,17 +5586,14 @@ struct Index {
 						if (this.connectOffline || this.connectError !== '') {
 							this.connectStatusCard()
 						}
-						// Nearby LAN hosts and Saved Computers lead front-and-center when present.
-						if (this.nearbyHosts.length > 0) {
-							this.connectNearbyLanCard()
-						}
-						if (this.connectHosts.length > 0) {
-							this.connectComputers()
-						}
-						// Live on-device Local Linux Runtime (127.0.0.1) quick-connect card.
-						this.connectLocalRuntimeCard()
+						// Always-visible Near-Field LAN Auto-Discovery card (even with 0 hosts discovered yet).
+						this.connectNearbyLanCard()
+						// Always-visible Multi-Instance & Saved Host Manager section.
+						this.connectComputers()
 						// Balanced 3-card tactile remote connection deck.
 						this.connectMethodGroup()
+						// Live on-device Local Linux Runtime (127.0.0.1) quick-connect card.
+						this.connectLocalRuntimeCard()
 					}
 				}
 				.width('100%')
@@ -4928,81 +5778,173 @@ struct Index {
 		.border({ width: 0.5, color: this.localRuntimeRunning() ? '#6616A34A' : this.dividerColor() })
 	}
 
-	/** Automatically discovered LAN hosts card surfaced directly on Connect. */
+	/**
+	 * Always-visible Near-Field LAN Auto-Discovery card on Connect.
+	 * Shows live `LanDiscoveryScanner` UDP 47653 scanning pulse even when 0 LAN
+	 * hosts are discovered yet, plus 1-tap Connect rows and a touch-friendly
+	 * `>=48vp` manual Refresh button.
+	 */
 	@Builder
 	connectNearbyLanCard() {
 		Column({ space: 0 }) {
-			Row({ space: 6 }) {
-				SymbolGlyph($r('sys.symbol.wifi_router_fill'))
-					.fontSize(this.nativeFontSize(14))
-					.fontColor([this.tabSelectedColor()])
-				Text($r('app.string.connect_lan_discovered'))
-					.fontSize(this.nativeFontSize(13))
-					.fontWeight(FontWeight.Medium)
-					.fontColor(this.secondaryTextColor())
-					.layoutWeight(1)
-				Text(`${this.nearbyHosts.length}`)
-					.fontSize(this.nativeFontSize(13))
-					.fontColor(this.secondaryTextColor())
-			}
-			.width('100%')
-			.padding({ left: 16, right: 16, top: 14, bottom: 8 })
-
-			ForEach(this.nearbyHosts, (host: NearbyLanHost, idx: number) => {
-				Column({ space: 0 }) {
-					Row({ space: 12 }) {
-						Row() {
-							SymbolGlyph($r('sys.symbol.desktop'))
-								.fontSize(this.nativeFontSize(18))
-								.fontColor([this.tabSelectedColor()])
-						}
+			Row({ space: 10 }) {
+				// Animated near-field radar orb
+				Stack({ alignContent: Alignment.Center }) {
+					Row()
 						.width(38)
 						.height(38)
-						.borderRadius(12)
-						.backgroundColor(this.accentTint(this.window.themeDark ? 0.18 : 0.14))
-						.justifyContent(FlexAlign.Center)
-						.alignItems(VerticalAlign.Center)
+						.borderRadius(19)
+						.backgroundColor(this.nearbyHosts.length > 0
+							? (this.window.themeDark ? '#2E10B981' : '#1E10B981')
+							: this.accentTint(this.window.themeDark ? 0.22 : 0.16))
+						.scale(this.lanPulse ? { x: 1.18, y: 1.18 } : { x: 0.90, y: 0.90 })
+						.opacity(this.lanPulse ? 0.28 : 0.78)
 
-						Column({ space: 2 }) {
-							Text(host.name)
-								.fontSize(this.nativeFontSize(15))
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.primaryTextColor())
-								.maxLines(1)
-							Text(`${host.address}:${host.pairPort}`)
-								.fontSize(this.nativeFontSize(12))
-								.fontColor(this.secondaryTextColor())
-								.maxLines(1)
+					Row() {
+						SymbolGlyph($r('sys.symbol.wifi_router_fill'))
+							.fontSize(this.nativeFontSize(17))
+							.fontColor([this.nearbyHosts.length > 0 ? '#10B981' : this.tabSelectedColor()])
+					}
+					.width(34)
+					.height(34)
+					.borderRadius(11)
+					.backgroundColor(this.nearbyHosts.length > 0
+						? (this.window.themeDark ? '#2810B981' : '#1A10B981')
+						: this.accentTint(this.window.themeDark ? 0.20 : 0.14))
+					.justifyContent(FlexAlign.Center)
+					.alignItems(VerticalAlign.Center)
+				}
+				.width(40)
+				.height(40)
+
+				Column({ space: 3 }) {
+					Text($r('app.string.connect_lan_title'))
+						.fontSize(this.nativeFontSize(14.5))
+						.fontWeight(FontWeight.Bold)
+						.fontColor(this.primaryTextColor())
+						.maxLines(1)
+						.textOverflow({ overflow: TextOverflow.Ellipsis })
+					Row({ space: 6 }) {
+						Row()
+							.width(6)
+							.height(6)
+							.borderRadius(3)
+							.backgroundColor(this.nearbyHosts.length > 0 ? '#10B981' : this.tabSelectedColor())
+							.opacity(this.lanPulse ? 1 : 0.45)
+						Text(this.nearbyHosts.length > 0
+							? $r('app.string.connect_lan_found_count', this.nearbyHosts.length)
+							: $r('app.string.connect_lan_scanning'))
+							.fontSize(this.nativeFontSize(11.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.nearbyHosts.length > 0 ? '#10B981' : this.secondaryTextColor())
+							.maxLines(1)
+					}
+					.alignItems(VerticalAlign.Center)
+				}
+				.alignItems(HorizontalAlign.Start)
+				.layoutWeight(1)
+
+				Button({ type: ButtonType.Circle }) {
+					SymbolGlyph($r('sys.symbol.arrow_clockwise'))
+						.fontSize(this.nativeFontSize(16))
+						.fontColor([this.primaryTextColor()])
+				}
+				.width(48)
+				.height(48)
+				.backgroundColor(this.chipBg())
+				.hoverEffect(HoverEffect.Highlight)
+				.accessibilityText($r('app.string.connect_lan_refresh'))
+				.onClick(() => {
+					void this.refreshConnectLanScan();
+				})
+			}
+			.width('100%')
+			.padding({ left: 14, right: 12, top: 12, bottom: 10 })
+			.alignItems(VerticalAlign.Center)
+
+			if (this.nearbyHosts.length === 0) {
+				Text($r('app.string.connect_lan_empty_hint'))
+					.fontSize(this.nativeFontSize(12))
+					.lineHeight(18)
+					.fontColor(this.secondaryTextColor())
+					.width('100%')
+					.padding({ left: 14, right: 14, bottom: 14 })
+			} else {
+				Divider().color(this.hairline()).margin({ left: 14, right: 14 })
+				ForEach(this.nearbyHosts, (host: NearbyLanHost, idx: number) => {
+					Column({ space: 0 }) {
+						Row({ space: 12 }) {
+							Row() {
+								SymbolGlyph($r('sys.symbol.desktop_fill'))
+									.fontSize(this.nativeFontSize(18))
+									.fontColor(['#10B981'])
+							}
+							.width(38)
+							.height(38)
+							.borderRadius(12)
+							.backgroundColor(this.window.themeDark ? '#2610B981' : '#1810B981')
+							.justifyContent(FlexAlign.Center)
+							.alignItems(VerticalAlign.Center)
+
+							Column({ space: 2 }) {
+								Text(host.name ?? host.address)
+									.fontSize(this.nativeFontSize(15))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.primaryTextColor())
+									.maxLines(1)
+									.textOverflow({ overflow: TextOverflow.Ellipsis })
+								Text(formatLanHostEndpoint(host))
+									.fontSize(this.nativeFontSize(12))
+									.fontFamily('monospace')
+									.fontColor(this.secondaryTextColor())
+									.maxLines(1)
+							}
+							.alignItems(HorizontalAlign.Start)
+							.layoutWeight(1)
+
+							Button({ type: ButtonType.Normal }) {
+								Text($r('app.string.connect_lan_connect_btn'))
+									.fontSize(this.nativeFontSize(13))
+									.fontWeight(FontWeight.Medium)
+									.fontColor(this.sheetActionFg())
+							}
+							.height(48)
+							.padding({ left: 16, right: 16 })
+							.borderRadius(14)
+							.backgroundColor(this.tabSelectedColor())
+							.hoverEffect(HoverEffect.Highlight)
+							.onClick(() => {
+								triggerHaptic('select');
+								this.openPairSheetForHost(host);
+							})
 						}
-						.alignItems(HorizontalAlign.Start)
-						.layoutWeight(1)
-
-						SymbolGlyph($r('sys.symbol.chevron_right'))
-							.fontSize(this.nativeFontSize(16))
-							.fontColor([this.secondaryTextColor()])
+						.width('100%')
+						.constraintSize({ minHeight: 62 })
+						.padding({ left: 14, right: 12, top: 6, bottom: 6 })
+						.alignItems(VerticalAlign.Center)
+						.hoverEffect(HoverEffect.Highlight)
+						.onClick(() => {
+							triggerHaptic('select');
+							this.openPairSheetForHost(host);
+						})
+						if (idx < this.nearbyHosts.length - 1) {
+							Divider().color(this.hairline()).margin({ left: 64, right: 14 })
+						}
 					}
 					.width('100%')
-					.constraintSize({ minHeight: 58 })
-					.padding({ left: 14, right: 14, top: 6, bottom: 6 })
-					.alignItems(VerticalAlign.Center)
-					.hoverEffect(HoverEffect.Highlight)
-					.onClick(() => {
-						this.openPairSheetForHost(host);
-					})
-					if (idx < this.nearbyHosts.length - 1) {
-						Divider().color(this.hairline()).margin({ left: 64, right: 14 })
-					}
-				}
-				.width('100%')
-			}, (host: NearbyLanHost): string => host.address)
+				}, (host: NearbyLanHost): string => `${host.address}|${host.pairPort}|${host.name ?? ''}`)
+			}
 		}
 		.width('100%')
-		.padding({ bottom: 8 })
+		.padding({ bottom: 6 })
 		.borderRadius(22)
 		.clip(true)
 		.backgroundColor(this.cardBg())
 		.systemMaterial(this.surfaceMaterial())
-		.border({ width: 0.5, color: this.dividerColor() })
+		.border({
+			width: 0.5,
+			color: this.nearbyHosts.length > 0 ? '#6610B981' : this.dividerColor(),
+		})
 	}
 
 	/**
@@ -5216,70 +6158,99 @@ struct Index {
 	}
 
 	/**
-	 * Saved-computer card: the section head and its full-width rows inside
-	 * one immersed card (the settings groups' recipe: raised surface,
-	 * thin system material, 22vp radius clipped so the material cannot
-	 * paint square corners over the radius).
+	 * Multi-Instance & Saved Host Manager card: shows saved instances with live
+	 * online badges, 1-tap switch, rename, and forget — all with touch-friendly
+	 * `>=48vp` hit targets inside the unified 22vp immersed card language.
 	 */
 	@Builder
 	connectComputers() {
 		Column({ space: 0 }) {
-			Row() {
-				Text($r('app.string.connect_computers'))
-					.fontSize(this.nativeFontSize(13))
-					.fontColor(this.secondaryTextColor())
+			Row({ space: 8 }) {
+				SymbolGlyph($r('sys.symbol.desktop_fill'))
+					.fontSize(this.nativeFontSize(14))
+					.fontColor([this.tabSelectedColor()])
+				Text($r('app.string.connect_hosts_manager_title'))
+					.fontSize(this.nativeFontSize(13.5))
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.primaryTextColor())
+					.accessibilityText($r('app.string.connect_computers'))
 					.layoutWeight(1)
-				Text(`${this.connectHosts.length}`)
-					.fontSize(this.nativeFontSize(13))
+				Text(`${this.visibleConnectHosts().length}`)
+					.fontSize(this.nativeFontSize(12.5))
+					.fontWeight(FontWeight.Medium)
 					.fontColor(this.secondaryTextColor())
+					.padding({ left: 8, right: 8, top: 2, bottom: 2 })
+					.borderRadius(999)
+					.backgroundColor(this.chipBg())
 			}
 			.width('100%')
-			.padding({ left: 16, right: 16, top: 14, bottom: 10 })
+			.padding({ left: 16, right: 14, top: 14, bottom: 10 })
+			.alignItems(VerticalAlign.Center)
 
-			if (this.connectHosts.length === 0) {
-				Text($r('app.string.connect_empty'))
-					.fontSize(this.nativeFontSize(12))
-					.fontColor(this.secondaryTextColor())
-					.padding({ left: 16, right: 16, bottom: 6 })
+			if (this.visibleConnectHosts().length === 0) {
+				Column({ space: 4 }) {
+					Text($r('app.string.connect_empty'))
+						.fontSize(this.nativeFontSize(13))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.primaryTextColor())
+					Text($r('app.string.connect_hosts_empty_sub'))
+						.fontSize(this.nativeFontSize(12))
+						.lineHeight(18)
+						.fontColor(this.secondaryTextColor())
+				}
+				.width('100%')
+				.alignItems(HorizontalAlign.Start)
+				.padding({ left: 16, right: 16, bottom: 12 })
 			}
 
-			// Full-width list rows inside the card. Rows separate by hairline.
+			// Full-width multi-instance host rows with online badge + 1-tap switch + Rename/Forget (>=48vp targets).
 			Column({ space: 0 }) {
-				ForEach(this.connectHosts, (row: ConnectHostRow, index: number) => {
+				ForEach(this.visibleConnectHosts(), (row: ConnectHostRow, index: number) => {
 					Column({ space: 0 }) {
-						Row({ space: 12 }) {
+						Row({ space: 10 }) {
 							Row() {
-								SymbolGlyph(index === 0 ? $r('sys.symbol.desktop_fill') : $r('sys.symbol.desktop'))
-									.fontSize(this.nativeFontSize(20))
-									.fontColor([index === 0 ? this.accentHex : this.secondaryTextColor()])
+								SymbolGlyph(this.isHostOnline(row, index) ? $r('sys.symbol.desktop_fill') : $r('sys.symbol.desktop'))
+									.fontSize(this.nativeFontSize(19))
+									.fontColor([this.isHostOnline(row, index) ? '#10B981' : this.secondaryTextColor()])
 							}
 							.width(38)
 							.height(38)
 							.borderRadius(12)
-							.backgroundColor(index === 0
-								? this.accentTint(this.window.themeDark ? 0.18 : 0.14)
+							.backgroundColor(this.isHostOnline(row, index)
+								? (this.window.themeDark ? '#2610B981' : '#1810B981')
 								: this.chipBg())
 							.justifyContent(FlexAlign.Center)
 							.alignItems(VerticalAlign.Center)
-							Column({ space: 2 }) {
+
+							Column({ space: 3 }) {
 								Row({ space: 6 }) {
-									Text(row.label)
-										.fontSize(this.nativeFontSize(16))
+									Text(this.displayHostLabel(row))
+										.fontSize(this.nativeFontSize(15))
 										.fontWeight(FontWeight.Medium)
 										.fontColor(this.primaryTextColor())
 										.maxLines(1)
 										.textOverflow({ overflow: TextOverflow.Ellipsis })
-										.layoutWeight(1)
-									if (index === 0) {
+									Row({ space: 4 }) {
 										Row()
 											.width(6)
 											.height(6)
 											.borderRadius(3)
-											.backgroundColor(this.accentHex)
+											.backgroundColor(this.isHostOnline(row, index) ? '#10B981' : this.secondaryTextColor())
+										Text(this.isHostOnline(row, index)
+											? $r('app.string.connect_hosts_online')
+											: $r('app.string.connect_hosts_saved'))
+											.fontSize(this.nativeFontSize(10.5))
+											.fontWeight(FontWeight.Medium)
+											.fontColor(this.isHostOnline(row, index) ? '#10B981' : this.secondaryTextColor())
 									}
+									.padding({ left: 6, right: 6, top: 2, bottom: 2 })
+									.borderRadius(999)
+									.backgroundColor(this.isHostOnline(row, index)
+										? (this.window.themeDark ? '#2410B981' : '#1610B981')
+										: this.chipBg())
 								}
-								.width('100%')
 								.alignItems(VerticalAlign.Center)
+
 								if (row.subtitle !== '') {
 									Text(row.subtitle)
 										.fontSize(this.nativeFontSize(12))
@@ -5290,13 +6261,38 @@ struct Index {
 							}
 							.alignItems(HorizontalAlign.Start)
 							.layoutWeight(1)
-							Text('›')
-								.fontSize(this.nativeFontSize(18))
-								.fontColor(this.secondaryTextColor())
+
+							Button({ type: ButtonType.Circle }) {
+								SymbolGlyph($r('sys.symbol.square_and_pencil'))
+									.fontSize(this.nativeFontSize(15))
+									.fontColor([this.primaryTextColor()])
+							}
+							.width(48)
+							.height(48)
+							.backgroundColor(this.chipBg())
+							.hoverEffect(HoverEffect.Highlight)
+							.accessibilityText($r('app.string.connect_hosts_rename'))
+							.onClick(() => {
+								this.openRenameHostModalById(row.id);
+							})
+
+							Button({ type: ButtonType.Circle }) {
+								SymbolGlyph($r('sys.symbol.trash'))
+									.fontSize(this.nativeFontSize(15))
+									.fontColor([this.errorColor()])
+							}
+							.width(48)
+							.height(48)
+							.backgroundColor(this.chipBg())
+							.hoverEffect(HoverEffect.Highlight)
+							.accessibilityText($r('app.string.connect_hosts_forget'))
+							.onClick(() => {
+								this.confirmForgetHostById(row.id);
+							})
 						}
 						.width('100%')
-						.constraintSize({ minHeight: 62 })
-						.padding({ left: 14, right: 14, top: 6, bottom: 6 })
+						.constraintSize({ minHeight: 64 })
+						.padding({ left: 14, right: 10, top: 6, bottom: 6 })
 						.alignItems(VerticalAlign.Center)
 						.hoverEffect(HoverEffect.Highlight)
 						.stateStyles({
@@ -5307,15 +6303,16 @@ struct Index {
 						})
 						.animation({ duration: 150, curve: Curve.FastOutSlowIn })
 						.onClick(() => {
+							triggerHaptic('select');
 							this.connectHost(row.id);
 						})
-						.accessibilityText(`${row.label} ${row.subtitle}`)
-						if (index < this.connectHosts.length - 1) {
+						.accessibilityText(`${this.displayHostLabel(row)} ${row.subtitle}`)
+						if (index < this.visibleConnectHosts().length - 1) {
 							Divider().color(this.hairline()).margin({ left: 62, right: 14 })
 						}
 					}
 					.width('100%')
-				}, (row: ConnectHostRow): string => row.id)
+				}, (row: ConnectHostRow): string => `${row.id}|${this.displayHostLabel(row)}`)
 			}
 			.width('100%')
 		}
@@ -5712,6 +6709,7 @@ struct Index {
 			}
 			this.sideRailItem($r('sys.symbol.desktop'), $r('sys.symbol.desktop_fill'), $r('app.string.tab_connect'), 0)
 			this.sideRailItem($r('sys.symbol.message'), $r('sys.symbol.message_fill'), $r('app.string.tab_chat'), 1)
+			Blank()
 			this.sideRailItem($r('sys.symbol.gearshape'), $r('sys.symbol.gearshape_fill'), $r('app.string.tab_settings'), 2)
 		}
 		.width(SIDE_RAIL_WIDTH + this.insets().left)
@@ -6238,6 +7236,10 @@ struct Index {
 				this.settingsRow()
 			}
 
+			if (this.renameModalOpen) {
+				this.renameModalOverlay()
+			}
+
 			if (this.whatsNewOpen && !this.onboardingOpen) {
 				this.whatsNew()
 			}
@@ -6338,6 +7340,18 @@ struct Index {
 				onReplayOnboarding: (): void => this.replayOnboarding(),
 				sessionCount: this.sessionRows.length,
 				currentHostLabel: this.activeHostLabel(),
+				savedHostsJson: this.savedHostsJsonForSettings(),
+				nearbyLanCount: this.nearbyHosts.length,
+				onSwitchHost: (id: string): void => {
+					this.settingsOpen = false;
+					this.connectHost(id);
+				},
+				onRenameHost: (id: string): void => {
+					this.openRenameHostModalById(id);
+				},
+				onForgetHost: (id: string): void => {
+					this.confirmForgetHostById(id);
+				},
 			})
 				.layoutWeight(1)
 				.height('100%')

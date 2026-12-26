@@ -65,26 +65,44 @@
 	transform: scale(1.1);
 }
 .gui-turn-cluster-dot {
+	box-sizing: border-box;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 16px;
-	height: 14px;
+	min-width: 20px;
+	max-width: 24px;
+	height: 15px;
+	padding: 0 4px;
 	border-radius: var(--radius-full);
-	color: color-mix(in oklab, var(--color-text) 56%, transparent);
-	background: color-mix(in oklab, var(--color-text) 8%, transparent);
-	transition: background 140ms ease-out, color 140ms ease-out, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+	border: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
+	color: color-mix(in oklab, var(--color-text) 74%, transparent);
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	font-family: var(--font-mono);
+	font-size: 9.5px;
+	font-weight: 650;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.02em;
+	transition:
+		background 140ms ease-out,
+		border-color 140ms ease-out,
+		color 140ms ease-out,
+		box-shadow 140ms ease-out,
+		transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .gui-turn-mark--cluster:hover .gui-turn-cluster-dot,
 .gui-turn-mark--cluster:focus-visible .gui-turn-cluster-dot,
 .gui-turn-mark--cluster.gui-turn-mark--preview .gui-turn-cluster-dot {
 	color: var(--color-text);
-	background: color-mix(in oklab, var(--color-accent) 20%, transparent);
-	transform: scale(1.1);
+	border-color: color-mix(in oklab, var(--color-accent) 48%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+	transform: scale(1.08);
 }
 .gui-turn-mark--cluster.gui-turn-mark--active .gui-turn-cluster-dot {
 	color: var(--color-accent);
-	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 56%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 16%, transparent);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 22%, transparent);
 }
 .gui-turn-nav.gui-turn-nav--rail .gui-turn-preview {
 	pointer-events: auto;
@@ -216,10 +234,45 @@
 	flex-direction: column;
 	gap: 2px;
 	padding: 6px;
-	max-height: 210px;
+	max-height: 240px;
 	overflow-y: auto;
 	overflow-x: hidden;
 	overscroll-behavior: contain;
+}
+.gui-turn-cluster-section {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.gui-turn-cluster-section + .gui-turn-cluster-section {
+	margin-top: 4px;
+	padding-top: 6px;
+	border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+}
+.gui-turn-cluster-section-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 8px 4px;
+	font-size: var(--ui-font-size-2xs, 11px);
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-faint, var(--color-text-muted));
+}
+.gui-turn-cluster-section-badge {
+	flex: none;
+	padding: 1px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+	color: var(--color-accent);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+.gui-turn-cluster-section-meta {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .gui-turn-cluster-row {
 	box-sizing: border-box;

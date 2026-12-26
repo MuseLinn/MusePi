@@ -102,6 +102,40 @@ import type { SlotHostProps } from "./SessionComposer";
 /** Exit animation duration (mirrors gui-obo-card-out below). */
 const ONBOARDING_EXIT_MS = 180;
 
+let onboardingStylesLoaded = false;
+
+/**
+ * Packaged desktop builds strip `gui-layout-onboarding.css` out of the
+ * cold-boot `index.html` stylesheet and emit `dist/onboarding/onboarding.css`.
+ * Inject it once when the overlay actually opens; Vite dev (`port === "5173"`)
+ * and gui-probe keep the sheet inline via `gui.css`.
+ */
+function ensureOnboardingStyles(): void {
+	if (onboardingStylesLoaded || typeof document === "undefined" || typeof window === "undefined") return;
+	if (window.location?.port === "5173") {
+		onboardingStylesLoaded = true;
+		return;
+	}
+	const href = "./onboarding/onboarding.css";
+	let resolvedHref = href;
+	try {
+		if (window.location?.href) resolvedHref = new URL("onboarding/onboarding.css", window.location.href).href;
+	} catch {
+		// Happy-DOM / opaque origin fallback: compare the relative href directly.
+	}
+	const existing = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')).some(
+		link => link.getAttribute("href") === href || link.href === resolvedHref,
+	);
+	if (!existing && document.head) {
+		const link = document.createElement("link");
+		link.rel = "stylesheet";
+		link.href = href;
+		link.dataset.musepiOnboardingCss = "1";
+		document.head.appendChild(link);
+	}
+	onboardingStylesLoaded = true;
+}
+
 import type { RpcClient, StreamEvent } from "@musepi/client-core";
 import { type CompanionArtDescriptor, companionArtForId, companionArtId } from "@musepi/client-core/src/lib/companion";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
@@ -1792,6 +1826,9 @@ export function OnboardingOverlay({
 	useEffect(() => {
 		applyInterfaceLayoutToDocument(interfaceLayout);
 	}, [interfaceLayout]);
+	useEffect(() => {
+		if (open) ensureOnboardingStyles();
+	}, [open]);
 	// First run recommends session tabs; a manual replay reads the current
 	// preference instead of silently turning the feature on again.
 	const [sessionTabsEnabled, setSessionTabsEnabledState] = useState(() =>
