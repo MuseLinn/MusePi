@@ -430,7 +430,7 @@ export function MobileCapabilitiesPanel({
 									type="button"
 									className="ms-action-pill"
 									onClick={() => {
-										void client.rpc("memory.clear", { globalOnly: false }).then(() => setMemoryEntries([]));
+										void client.rpc("memory.clear", {}).then(() => setMemoryEntries([]));
 									}}
 								>
 									{t("shell.capClearMemory")}
@@ -539,9 +539,25 @@ export function MobileCapabilitiesPanel({
 										type="checkbox"
 										checked={conn.enabled}
 										onChange={e => {
+											const nextEnabled = e.target.checked;
 											void client
-												.rpc("connectors.setEnabled", { id: conn.id, enabled: e.target.checked })
-												.then(() => void loadMode());
+												.rpc<{
+													ok?: boolean;
+													needsAuth?: boolean;
+													needsTokenConfig?: boolean;
+													needsApproval?: boolean;
+												}>("connectors.setEnabled", { id: conn.id, enabled: nextEnabled })
+												.then(res => {
+													if (res?.needsTokenConfig) {
+														setNotice(`${conn.name}: requires token configuration on desktop`);
+													} else if (res?.needsAuth) {
+														setNotice(`${conn.name}: requires OAuth sign-in on desktop`);
+													} else if (res?.needsApproval) {
+														setNotice(`${conn.name}: requires command approval on desktop`);
+													}
+													void loadMode();
+												})
+												.catch(err => setError(err instanceof Error ? err.message : String(err)));
 										}}
 									/>
 								</div>
@@ -567,15 +583,15 @@ export function MobileCapabilitiesPanel({
 											className="ms-action-pill"
 											onClick={() => {
 												void client
-													.rpc<{ ok?: boolean; error?: string; tools?: unknown[] }>("mcp.servers.probe", {
-														name: srv.name,
-													})
+													.rpc<{ ok?: boolean; error?: string; toolNames?: string[]; tools?: unknown[] }>(
+														"mcp.servers.probe",
+														{ name: srv.name },
+													)
 													.then(res => {
+														const count = res?.toolNames?.length ?? res?.tools?.length ?? 0;
 														setProbeResults(prev => ({
 															...prev,
-															[srv.name]: res?.ok
-																? `OK (${res.tools?.length ?? 0} tools)`
-																: String(res?.error ?? "ERR"),
+															[srv.name]: res?.ok ? `OK (${count} tools)` : String(res?.error ?? "ERR"),
 														}));
 													});
 											}}

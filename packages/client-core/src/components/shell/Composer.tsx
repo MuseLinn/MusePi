@@ -1178,11 +1178,12 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		harmonyComposerBridge()?.setComposerState?.(
 			JSON.stringify({
 				// `live` tells the bar whether there is anywhere to type into.
-				// A focused session, or the welcome surface that starts the
-				// first one — but NOT the disconnected chat tab, where the
-				// page's own empty state is the honest screen and an input
-				// that cannot send is a lie.
-				live: focusedSessionId !== null || draftSession,
+				// Requires an active (`phase === "live"`) connection plus a
+				// focused session or welcome draft — a stale focusedSessionId or
+				// workspace left over while disconnected must report `false` so
+				// HarmonyOS shows its native welcome/disconnected stage instead
+				// of a blank WebView.
+				live: live && (focusedSessionId !== null || draftSession),
 				draft: text,
 				// Same resolver the WebView input uses, so the bar's hint says
 				// the same thing at the same moment instead of a second copy
@@ -1217,6 +1218,7 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		);
 	}, [
 		nativeComposer,
+		live,
 		text,
 		canSend,
 		busy,

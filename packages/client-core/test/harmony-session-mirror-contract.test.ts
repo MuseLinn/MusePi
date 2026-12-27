@@ -81,6 +81,16 @@ describe("the composer live mirror ends with the session", () => {
 		expect(between).toContain("setComposerState");
 	});
 
+	test("composer live mirror requires an active connection (phase === 'live')", () => {
+		const at = COMPOSER.indexOf("harmonyComposerBridge()?.setComposerState?.(");
+		expect(at).toBeGreaterThan(-1);
+		const end = COMPOSER.indexOf("]);", at);
+		expect(end).toBeGreaterThan(at);
+		const block = COMPOSER.slice(at, end + 3);
+		expect(block).toContain("live: live && (focusedSessionId !== null || draftSession)");
+		expect(block).toContain("\n\t\tlive,\n");
+	});
+
 	test("a page load clears cLive and generation-guards the settle timer", () => {
 		const at = INDEX.indexOf(".onPageEnd(");
 		expect(at).toBeGreaterThan(-1);

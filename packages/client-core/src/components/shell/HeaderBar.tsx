@@ -689,7 +689,7 @@ export function HeaderBar({
 					return next;
 				});
 			} else if (detail.type === "markUnread") {
-				void client.rpc("sessionStatus.mark", { sessionId: detail.id, read: false }).catch(() => {});
+				void client.rpc("sessionStatus.mark", { sessionId: detail.id, unread: true }).catch(() => {});
 				setNativeReadMarks(prev => {
 					const next = new Map(prev);
 					next.set(detail.id, { unread: true, failed: false });

@@ -1093,7 +1093,14 @@ export function SessionsSheet({
 				onToggleRead={() => {
 					if (!contextSession) return;
 					const nextRead = readMarks.get(contextSession.id)?.unread === true;
-					void client.rpc("sessionStatus.mark", { sessionId: contextSession.id, read: nextRead }).catch(() => {});
+					void client
+						.rpc(
+							"sessionStatus.mark",
+							nextRead
+								? { sessionId: contextSession.id, read: true }
+								: { sessionId: contextSession.id, unread: true },
+						)
+						.catch(() => {});
 					setReadMarks(prev => {
 						const next = new Map(prev);
 						next.set(contextSession.id, { unread: !nextRead, failed: false });

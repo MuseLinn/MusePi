@@ -555,9 +555,21 @@ export struct MuseCapabilities {
 
 	private async handleToggleConnector(item: DaemonConnectorItem, next: boolean): Promise<void> {
 		try {
-			await this.rpcClient.setConnectorEnabled(item.id, next);
+			const res = await this.rpcClient.setConnectorEnabled(item.id, next);
 			this.connectors = await this.rpcClient.fetchConnectors();
-			triggerHaptic('tick');
+			if (res.needsTokenConfig) {
+				this.lastError = `${item.name}: requires token configuration on desktop`;
+				triggerHaptic('warning');
+			} else if (res.needsAuth) {
+				this.lastError = `${item.name}: requires OAuth sign-in on desktop`;
+				triggerHaptic('warning');
+			} else if (res.needsApproval) {
+				this.lastError = `${item.name}: requires command approval on desktop`;
+				triggerHaptic('warning');
+			} else {
+				this.lastError = '';
+				triggerHaptic('tick');
+			}
 		} catch (e) {
 			this.lastError = e instanceof Error ? e.message : String(e);
 		}

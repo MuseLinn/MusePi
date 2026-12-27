@@ -334,7 +334,7 @@ interface MemoryEditParams {
 }
 
 interface MemoryClearParams {
-	globalOnly: boolean;
+	scope?: string;
 }
 
 interface PluginEnabledParams {
@@ -345,6 +345,14 @@ interface PluginEnabledParams {
 interface ConnectorEnabledParams {
 	id: string;
 	enabled: boolean;
+}
+
+export interface DaemonConnectorToggleResult {
+	ok: boolean;
+	needsAuth: boolean;
+	needsTokenConfig: boolean;
+	needsApproval: boolean;
+	status: string;
 }
 
 interface ConnectorReadOnlyParams {
@@ -1935,7 +1943,7 @@ export class HarmonyDaemonRpcClient {
 	}
 
 	async clearMemory(globalOnly: boolean = false): Promise<void> {
-		const params: MemoryClearParams = { globalOnly: globalOnly };
+		const params: MemoryClearParams = globalOnly ? { scope: 'global' } : {};
 		await this.request('memory.clear', params);
 	}
 
@@ -2002,9 +2010,16 @@ export class HarmonyDaemonRpcClient {
 		return out;
 	}
 
-	async setConnectorEnabled(id: string, enabled: boolean): Promise<void> {
+	async setConnectorEnabled(id: string, enabled: boolean): Promise<DaemonConnectorToggleResult> {
 		const params: ConnectorEnabledParams = { id: id, enabled: enabled };
-		await this.request('connectors.setEnabled', params);
+		const rec = asRecord(await this.request('connectors.setEnabled', params));
+		return {
+			ok: rec !== null ? readBool(rec, 'ok', true) : true,
+			needsAuth: rec !== null ? readBool(rec, 'needsAuth', false) : false,
+			needsTokenConfig: rec !== null ? readBool(rec, 'needsTokenConfig', false) : false,
+			needsApproval: rec !== null ? readBool(rec, 'needsApproval', false) : false,
+			status: rec !== null ? readStr(rec, 'status') : '',
+		};
 	}
 
 	async setConnectorReadOnly(id: string, readOnly: boolean): Promise<void> {
@@ -2048,7 +2063,9 @@ export class HarmonyDaemonRpcClient {
 		}
 		const ok = readBool(rec, 'ok', false);
 		let toolCount = 0;
-		if (Array.isArray(rec['tools'])) {
+		if (Array.isArray(rec['toolNames'])) {
+			toolCount = (rec['toolNames'] as Object[]).length;
+		} else if (Array.isArray(rec['tools'])) {
 			toolCount = (rec['tools'] as Object[]).length;
 		} else {
 			toolCount = readNum(rec, 'toolCount', 0);
