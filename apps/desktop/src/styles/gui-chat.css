@@ -4408,9 +4408,9 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	container-type: inline-size;
 }
 
-.gui-composer-wrap--hero > .gui-composer-session-drop-host,
-.gui-composer-host > .gui-composer-wrap--hero > .gui-composer-session-drop-host {
+.gui-composer-wrap--hero .gui-composer-session-drop-host {
 	flex: 1 1 auto;
+	min-height: 0;
 }
 
 .gui-side-session > .gui-composer-session-drop-host {

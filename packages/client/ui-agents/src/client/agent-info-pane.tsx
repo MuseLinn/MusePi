@@ -174,10 +174,15 @@ export function AgentInfoPane({
 	const efforts = useMemo(() => info?.efforts ?? [], [info]);
 	const ceiling = info?.ceiling ?? null;
 	const configured = info?.auto === true ? "auto" : clampLadderValue(efforts, ceiling, info?.level ?? null);
+	const stateModel = snap?.state?.model;
+	const stateModelRef = stateModel?.id
+		? `${stateModel.provider ? `${stateModel.provider}/` : ""}${stateModel.id}`
+		: null;
 	const modelRef = info?.model
 		? `${info.model.provider ? `${info.model.provider}/` : ""}${info.model.id}`
-		: (usage?.model ?? null);
-	const modelName = info?.model?.name ?? info?.model?.id ?? null;
+		: (usage?.model ?? stateModelRef ?? null);
+	const modelName =
+		info?.model?.name ?? info?.model?.id ?? stateModel?.name ?? stateModel?.id ?? null;
 	// The model catalogue is the one heavy subtree here: the inline list builds
 	// a row per model (a real catalog is hundreds) and it used to be mounted
 	// behind the folded disclosure from the first frame, so the click that

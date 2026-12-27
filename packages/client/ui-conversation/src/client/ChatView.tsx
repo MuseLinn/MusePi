@@ -773,15 +773,16 @@ export function ChatView({
 		store ? store.subscribe.bind(store) : noopSubscribe,
 		store ? store.getSnapshot.bind(store) : () => null,
 	);
+	const slotRegistryRpc = registryRpc ?? rpc;
 	// 扩展 per-tool 渲染器(registerToolView):
 	// 注册进 peer-client tool-render 外部表,transcript 按工具名分派。
-	useExtensionToolViews(rpc);
+	useExtensionToolViews(slotRegistryRpc);
 	// Widget types contributed by plugins (registerWidget): compile the card
 	// renderer and register it beside the built-in widget types.
-	useExtensionWidgets(rpc);
+	useExtensionWidgets(slotRegistryRpc);
 	// Scrollbar skins contributed by theme bundles (registerScrollbarSkin):
 	// publish them into the shared skin registry the floating rail reads.
-	useScrollbarSkins(rpc);
+	useScrollbarSkins(slotRegistryRpc);
 	// Presentation switches (widget/board) must apply without a restart: after
 	// any settings write, ask the daemon to drop tools that are now disabled.
 	useEffect(() => {
@@ -1254,10 +1255,10 @@ export function ChatView({
 	// unconfigured keys resolve to the same values the TUI uses.
 	const [displaySettings, setDisplaySettings] = useState<Record<string, unknown>>({});
 	useEffect(() => {
-		if (!rpc) return;
+		if (!slotRegistryRpc) return;
 		let alive = true;
 		const load = (): void => {
-			void rpc
+			void slotRegistryRpc
 				.request<Record<string, unknown>>("settings.get", {
 					keys: [
 						"colorBlindMode",
@@ -1287,7 +1288,7 @@ export function ChatView({
 			alive = false;
 			off();
 		};
-	}, [rpc]);
+	}, [slotRegistryRpc]);
 	// display.smoothStreaming controls the reveal via the html class —
 	// sole source since the chat-settings toggle merged into 外观 (the old
 	// musepi-gui-chat-smooth localStorage key no longer writes it, so stale
@@ -2133,7 +2134,6 @@ export function ChatView({
 	// 地图,消息级分支结构由 ContextPanel 的 TrajectoryView 分支树模式承担。
 	// Extension panel-tab slots (panel.tab.*) — launchable items live in the
 	// rail; the panel also mounts tool- and session-provided on-demand tabs.
-	const slotRegistryRpc = registryRpc ?? rpc;
 	const extTabs = useSlotComponentsByPrefix(slotRegistryRpc, PANEL_TAB_SLOT_PREFIX);
 	// Declared AFTER extTabs: its dependency array reads extTabs, and that
 	// array is evaluated during render (a TDZ reference would crash here).
@@ -5746,9 +5746,9 @@ export function ChatView({
 	const [flatWidth, setFlatWidth] = useState(88);
 	const [showThinking, setShowThinking] = useState(true);
 	useEffect(() => {
-		if (!rpc) return;
+		if (!slotRegistryRpc) return;
 		let alive = true;
-		void rpc
+		void slotRegistryRpc
 			.request<Record<string, unknown>>("settings.get", {
 				keys: [
 					"chat.messageLayout",
@@ -5785,7 +5785,7 @@ export function ChatView({
 		return () => {
 			alive = false;
 		};
-	}, [rpc, agentRole]);
+	}, [slotRegistryRpc, agentRole]);
 
 	/**
 	 * Open the bot a `@mention` names.
@@ -6002,6 +6002,7 @@ export function ChatView({
 		mode: "hero",
 		busy,
 		rpc,
+		registryRpc: slotRegistryRpc,
 		slotHost: SlotComponentHost,
 		project,
 		onProject,
@@ -7697,6 +7698,7 @@ export function ChatView({
 									) : sessionComposerProps ? (
 										<SlotComponentHost
 											rpc={rpc}
+											registryRpc={slotRegistryRpc}
 											slot={COMPOSER_BAR_SLOT}
 											composer={sessionComposerProps}
 											fallback={
@@ -7712,6 +7714,7 @@ export function ChatView({
 								) : (
 									<SlotComponentHost
 										rpc={rpc}
+										registryRpc={slotRegistryRpc}
 										slot={COMPOSER_BAR_SLOT}
 										composer={heroComposerProps}
 										fallback={
@@ -7734,6 +7737,7 @@ export function ChatView({
 						<SlotComponentHost
 							slot={PANEL_SHELL_SLOT}
 							rpc={rpc}
+							registryRpc={slotRegistryRpc}
 							panelShell={{
 								renderBotManagePane,
 								botManageTabRequest,

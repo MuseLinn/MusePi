@@ -427,6 +427,7 @@ export function HeroComposer({
 	showPets = true,
 	externalEngine,
 	externalModelSlot,
+	registryRpc,
 }: {
 	/** First prompt; the model/thinking choices made in the composer are
 	 *  carried along so the new session starts with them. planMode/goalMode
@@ -525,7 +526,10 @@ export function HeroComposer({
 	/** Optional host-provided model picker slot rendered when `externalEngine`
 	 *  is non-native (e.g. `WorkbenchLocalModelCapsule`). */
 	externalModelSlot?: ReactNode;
+	/** Resident shell daemon RPC owning local UI/STT/display preferences. */
+	registryRpc?: RpcClient | null;
 }): ReactNode {
+	const uiSettingsRpc = registryRpc ?? rpc;
 	const SlotHost = slotHost ?? NO_SLOT_HOST;
 	const pet = useCompanionArt();
 	const petStageConfig = usePetStageConfig();
@@ -768,9 +772,9 @@ export function HeroComposer({
 	const [cleanupFillers, setCleanupFillers] = useState(true);
 	const [sttModelKey, setSttModelKey] = useState("");
 	useEffect(() => {
-		if (!rpc) return;
+		if (!uiSettingsRpc) return;
 		const load = (): void => {
-			void rpc
+			void uiSettingsRpc
 				.request<Record<string, unknown> | null>("settings.get", {
 					keys: [
 						"stt.submitTrigger",
@@ -792,7 +796,7 @@ export function HeroComposer({
 		};
 		load();
 		return onSettingsChanged(load);
-	}, [rpc]);
+	}, [uiSettingsRpc]);
 	const dictation = useDictation({
 		rpc,
 		sttSubmitTrigger,

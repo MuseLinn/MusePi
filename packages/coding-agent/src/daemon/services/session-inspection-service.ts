@@ -164,10 +164,23 @@ export class SessionInspectionService implements DaemonService {
 			// just to read the thinking controls. Ceiling/resolved are
 			// live-only signals and stay undefined until activation.
 			const snap = await this.host.snapshot(p.sessionId, { tailEntries: 200 });
+			const header = (snap.header ?? {}) as { model?: string; thinkingLevel?: string };
 			const state = (snap.state ?? {}) as {
 				model?: { id?: string; provider?: string; name?: string; api?: string };
 				thinkingLevel?: string;
 			};
+			const rawHeaderModel = typeof header.model === "string" && header.model.trim() ? header.model.trim() : null;
+			const slashIdx = rawHeaderModel ? rawHeaderModel.indexOf("/") : -1;
+			const resolvedModel = state.model?.id
+				? { id: state.model.id, name: state.model.name ?? state.model.id, provider: state.model.provider }
+				: rawHeaderModel
+					? {
+							id: slashIdx >= 0 ? rawHeaderModel.slice(slashIdx + 1) : rawHeaderModel,
+							name: slashIdx >= 0 ? rawHeaderModel.slice(slashIdx + 1) : rawHeaderModel,
+							provider: slashIdx >= 0 ? rawHeaderModel.slice(0, slashIdx) : undefined,
+						}
+					: null;
+			const resolvedLevel = state.thinkingLevel ?? header.thinkingLevel;
 			let efforts: string[] = [];
 			if (state.model?.id) {
 				try {
@@ -178,13 +191,11 @@ export class SessionInspectionService implements DaemonService {
 			}
 			return {
 				ceiling: undefined,
-				level: state.thinkingLevel,
-				auto: state.thinkingLevel === "auto",
+				level: resolvedLevel,
+				auto: resolvedLevel === "auto",
 				resolved: undefined,
 				efforts,
-				model: state.model?.id
-					? { id: state.model.id, name: state.model.name ?? state.model.id, provider: state.model.provider }
-					: null,
+				model: resolvedModel,
 			};
 		}
 		// AgentSession exposes the live controls on its model bus. The
