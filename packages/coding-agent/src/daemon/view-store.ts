@@ -270,9 +270,14 @@ export class ViewStore {
 	#msgIndex = new Map<string, Map<string, number>>();
 	/** Highest seq handed out per session (append path continues at +1). */
 	#msgMaxSeq = new Map<string, number>();
-	/** P1-13: snapshot-JSON write throttle state per session. */
-	#lastJsonEntriesRef = new Map<string, unknown>();
+	/** P1-13: snapshot-JSON write throttle state per session. WeakRef lets GC
+	 *  reclaim idle-closed sessions' entries arrays without waiting for remove(). */
+	#lastJsonEntriesRef = new Map<string, WeakRef<object>>();
 	#lastJsonAt = new Map<string, number>();
+	/** Indexed entry-JSON projection (`session_entries`), enabling true
+	 *  O(limit) ORDER BY seq DESC LIMIT ? tail reads and O(delta) streaming saves. */
+	#entryIndex = new Map<string, Map<string, number>>();
+	#entryMaxSeq = new Map<string, number>();
 
 	constructor(dbPath: string, options?: ViewStoreOptions) {
 		this.#hooks = options?.hooks;
@@ -400,6 +405,14 @@ export class ViewStore {
 				PRIMARY KEY (session_id, id)
 			)
 		`);
+		this.#db.run(`
+			CREATE TABLE IF NOT EXISTS session_entries (
+				session_id TEXT NOT NULL,
+				seq INTEGER NOT NULL,
+				entry_json TEXT NOT NULL,
+				PRIMARY KEY (session_id, seq)
+			)
+		`);
 		this.#db.run("PRAGMA journal_mode = WAL");
 	}
 
@@ -437,105 +450,88 @@ export class ViewStore {
 		// private store, not part of any contract.
 		const headerPresetKey = "agentPreset" in headerObj ? "agentPreset" : "modeId" in headerObj ? "modeId" : null;
 		const headerHasModeId = headerPresetKey !== null;
+		const hasProjectMetadata = "projectMetadata" in headerObj;
+		const hasMcpServers = "mcpServers" in headerObj;
+		const hasKind =
+			"kind" in headerObj && (headerObj.kind === "coding" || headerObj.kind === "bot" || headerObj.kind === "group");
+		const rawOwner = headerObj.owner;
+		const hasOwner =
+			typeof rawOwner === "object" &&
+			rawOwner !== null &&
+			((rawOwner as { kind?: unknown }).kind === "project" ||
+				(rawOwner as { kind?: unknown }).kind === "bot" ||
+				(rawOwner as { kind?: unknown }).kind === "group") &&
+			typeof (rawOwner as { id?: unknown }).id === "string";
+		// Single lookup for all preserved header columns (was up to 5 separate SELECTs).
+		const needsPrevRow = !headerHasModeId || !hasProjectMetadata || !hasMcpServers || !hasKind || !hasOwner;
+		const prevRow = needsPrevRow
+			? (this.#db
+					.query("SELECT mode_id, project_metadata, mcp_servers, kind, owner FROM sessions WHERE session_id = ?")
+					.get(sessionId) as
+					| {
+							mode_id: string | null;
+							project_metadata: string | null;
+							mcp_servers: string | null;
+							kind: string | null;
+							owner: string | null;
+					  }
+					| undefined)
+			: undefined;
+
 		let agentPreset: string | null = headerPresetKey ? ((headerObj[headerPresetKey] ?? null) as string | null) : null;
 		if (!headerHasModeId) {
-			const prev = this.#db.query("SELECT mode_id FROM sessions WHERE session_id = ?").get(sessionId) as
-				| { mode_id: string | null }
-				| undefined;
-			agentPreset = prev?.mode_id ?? null;
+			agentPreset = prevRow?.mode_id ?? null;
 		}
-		// M3.2 project metadata: same preservation contract as modeId — the
-		// view projection never carries it; only persistHeaderPatch (the
-		// create path) writes it explicitly. Streaming/idle/compaction
-		// persists replay the snapshot header WITHOUT the key, so re-inject
-		// the previously-persisted value or the creation config would be
-		// dropped on the first agent event.
+		// M3.2 project metadata: same preservation contract as modeId.
 		let projectMetadata: Record<string, unknown> | null = null;
-		if ("projectMetadata" in headerObj) {
-			// Explicit key wins, including null / non-object to CLEAR.
+		if (hasProjectMetadata) {
 			const v = headerObj.projectMetadata;
 			if (typeof v === "object" && v !== null && !Array.isArray(v)) {
 				projectMetadata = v as Record<string, unknown>;
 			}
-		} else {
-			const prev = this.#db.query("SELECT project_metadata FROM sessions WHERE session_id = ?").get(sessionId) as
-				| { project_metadata: string | null }
-				| undefined;
-			if (prev?.project_metadata) {
-				try {
-					const parsed = JSON.parse(prev.project_metadata) as unknown;
-					if (typeof parsed === "object" && parsed !== null) projectMetadata = parsed as Record<string, unknown>;
-				} catch {
-					// Corrupt column value — treat as absent, next explicit write repairs it.
-				}
+		} else if (prevRow?.project_metadata) {
+			try {
+				const parsed = JSON.parse(prevRow.project_metadata) as unknown;
+				if (typeof parsed === "object" && parsed !== null) projectMetadata = parsed as Record<string, unknown>;
+			} catch {
+				// Corrupt column value — treat as absent, next explicit write repairs it.
 			}
 		}
-		// M4 P1 connector allowlist: same preservation contract as modeId —
-		// the view projection never carries mcpServers; only persistHeaderPatch
-		// (the connectors.setSelected path) writes it explicitly. null = 未配置
-		// (legacy all-on); [] = configured-empty and MUST survive streaming
-		// persists (the empty array is meaningful, not "absent").
+		// M4 P1 connector allowlist: same preservation contract as modeId.
 		let mcpServers: string[] | null = null;
-		if ("mcpServers" in headerObj) {
+		if (hasMcpServers) {
 			const v = headerObj.mcpServers;
 			if (v === null || v === undefined) {
 				mcpServers = null;
 			} else if (Array.isArray(v)) {
 				mcpServers = v.filter((s): s is string => typeof s === "string" && s.length > 0);
 			}
-		} else {
-			const prev = this.#db.query("SELECT mcp_servers FROM sessions WHERE session_id = ?").get(sessionId) as
-				| { mcp_servers: string | null }
-				| undefined;
-			if (prev?.mcp_servers) {
-				try {
-					const parsed = JSON.parse(prev.mcp_servers) as unknown;
-					if (Array.isArray(parsed)) {
-						mcpServers = parsed.filter((s): s is string => typeof s === "string" && s.length > 0);
-					}
-				} catch {
-					// Corrupt column value — treat as absent, next explicit write repairs it.
+		} else if (prevRow?.mcp_servers) {
+			try {
+				const parsed = JSON.parse(prevRow.mcp_servers) as unknown;
+				if (Array.isArray(parsed)) {
+					mcpServers = parsed.filter((s): s is string => typeof s === "string" && s.length > 0);
 				}
+			} catch {
+				// Corrupt column value — treat as absent, next explicit write repairs it.
 			}
 		}
-		// Bot lane: same preservation contract as modeId — the view projection
-		// never carries kind/owner; only persistHeaderPatch (create path) writes
-		// them. Streaming persists replay a header without the key, so re-inject
-		// the persisted value or the first agent event would drop the kind.
+		// Bot lane: same preservation contract as modeId.
 		let kind: SessionKind = "coding";
 		let owner: SessionOwner | null = null;
-		if (
-			"kind" in headerObj &&
-			(headerObj.kind === "coding" || headerObj.kind === "bot" || headerObj.kind === "group")
-		) {
-			kind = headerObj.kind;
-		} else {
-			const prev = this.#db.query("SELECT kind FROM sessions WHERE session_id = ?").get(sessionId) as
-				| { kind: string | null }
-				| undefined;
-			if (prev?.kind === "bot" || prev?.kind === "coding" || prev?.kind === "group") kind = prev.kind;
+		if (hasKind) {
+			kind = headerObj.kind as SessionKind;
+		} else if (prevRow?.kind === "bot" || prevRow?.kind === "coding" || prevRow?.kind === "group") {
+			kind = prevRow.kind;
 		}
-		const rawOwner = headerObj.owner;
-		if (
-			typeof rawOwner === "object" &&
-			rawOwner !== null &&
-			((rawOwner as { kind?: unknown }).kind === "project" ||
-				(rawOwner as { kind?: unknown }).kind === "bot" ||
-				(rawOwner as { kind?: unknown }).kind === "group") &&
-			typeof (rawOwner as { id?: unknown }).id === "string"
-		) {
+		if (hasOwner) {
 			owner = rawOwner as SessionOwner;
-		} else {
-			const prev = this.#db.query("SELECT owner FROM sessions WHERE session_id = ?").get(sessionId) as
-				| { owner: string | null }
-				| undefined;
-			if (prev?.owner) {
-				try {
-					const parsed = JSON.parse(prev.owner) as SessionOwner;
-					if (parsed && typeof parsed === "object" && typeof parsed.id === "string") owner = parsed;
-				} catch {
-					// Corrupt column value — treat as absent, the next explicit write repairs it.
-				}
+		} else if (prevRow?.owner) {
+			try {
+				const parsed = JSON.parse(prevRow.owner) as SessionOwner;
+				if (parsed && typeof parsed === "object" && typeof parsed.id === "string") owner = parsed;
+			} catch {
+				// Corrupt column value — treat as absent, the next explicit write repairs it.
 			}
 		}
 		// Keep the preset / creation metadata riding the stored snapshot header
@@ -544,32 +540,30 @@ export class ViewStore {
 		// not just the query columns.
 		const headerPatch: Record<string, unknown> = {};
 		if (!headerHasModeId && agentPreset != null) headerPatch.agentPreset = agentPreset;
-		if (!("projectMetadata" in headerObj) && projectMetadata) headerPatch.projectMetadata = projectMetadata;
-		if (!("mcpServers" in headerObj) && mcpServers !== null) headerPatch.mcpServers = mcpServers;
-		// `coding` is the read-time default for a missing key, so re-injecting it
-		// adds noise without changing meaning; leave legacy snapshots byte-identical.
-		if (!("kind" in headerObj) && kind !== "coding") headerPatch.kind = kind;
-		if (!("owner" in headerObj) && owner !== null) headerPatch.owner = owner;
-		const snapshotToStore: SessionSnapshot =
-			Object.keys(headerPatch).length > 0
-				? ({ ...snapshot, header: { ...headerObj, ...headerPatch } } as unknown as SessionSnapshot)
-				: snapshot;
+		if (!hasProjectMetadata && projectMetadata) headerPatch.projectMetadata = projectMetadata;
+		if (!hasMcpServers && mcpServers !== null) headerPatch.mcpServers = mcpServers;
+		if (!hasKind && kind !== "coding") headerPatch.kind = kind;
+		if (!hasOwner && owner !== null) headerPatch.owner = owner;
+		const headerToStore = Object.keys(headerPatch).length > 0 ? { ...headerObj, ...headerPatch } : snapshot.header;
 		this.#db.transaction(() => {
-			// P1-13: throttle the O(session-size) snapshot JSON to one write
-			// per minSnapshotJsonIntervalMs while streaming (content frames
-			// arrive every 100ms persist). The journal remains authoritative;
-			// a skipped write only means slightly more replay after a crash.
-			// Lifecycle points (dispose / compaction / header patch) pass
-			// force and are never throttled.
-			const entriesRef: unknown = snapshot.entries;
-			const lastRef = this.#lastJsonEntriesRef.get(sessionId);
+			// P1-13: throttle the snapshot envelope write while streaming.
+			// Entries live in `session_entries` (no double-storage and no
+			// O(session-size) JSON.stringify on every flush).
+			const entriesRef: object = snapshot.entries;
+			const lastRef = this.#lastJsonEntriesRef.get(sessionId)?.deref();
 			const lastAt = this.#lastJsonAt.get(sessionId) ?? 0;
 			const nowMs = Date.now();
-			if (
+			const shouldWriteEnvelope =
 				options?.force === true ||
 				lastRef === undefined ||
-				(entriesRef !== lastRef && nowMs - lastAt >= this.#minSnapshotJsonIntervalMs)
-			) {
+				(entriesRef !== lastRef && nowMs - lastAt >= this.#minSnapshotJsonIntervalMs);
+			if (shouldWriteEnvelope) {
+				const envelope = {
+					header: headerToStore,
+					state: snapshot.state,
+					agents: snapshot.agents,
+					cursor: snapshot.cursor,
+				};
 				this.#db
 					.query(
 						`INSERT INTO materialized_sessions (session_id, cursor, snapshot, updated_at)
@@ -579,52 +573,113 @@ export class ViewStore {
 						   snapshot = excluded.snapshot,
 						   updated_at = excluded.updated_at`,
 					)
-					.run(sessionId, snapshot.cursor, JSON.stringify(snapshotToStore), nowMs);
-				this.#lastJsonEntriesRef.set(sessionId, entriesRef);
+					.run(sessionId, snapshot.cursor, JSON.stringify(envelope), nowMs);
+				this.#lastJsonEntriesRef.set(sessionId, new WeakRef(entriesRef));
 				this.#lastJsonAt.set(sessionId, nowMs);
 			}
 
-			const state = snapshot.state as SessionState | undefined;
-			// Model metadata: prefer the last assistant message's model (always
-			// present once a turn ran), falling back to state.model.
-			let model: string | null = null;
-			for (const entry of snapshot.entries) {
-				if (
-					entry.type === "message" &&
-					entry.message.role === "assistant" &&
-					"model" in entry.message &&
-					typeof (entry.message as { model?: unknown }).model === "string"
-				) {
-					model = (entry.message as { model: string }).model;
+			// Incremental `session_entries` sync (mirrors `messages` alignment).
+			const allEntries = snapshot.entries;
+			const entryIndex = this.#entryIndex.get(sessionId);
+			const prevEntrySize = entryIndex?.size ?? 0;
+			let entryAligned = entryIndex !== undefined && allEntries.length >= prevEntrySize;
+			if (entryAligned && entryIndex) {
+				for (let i = 0; i < prevEntrySize; i++) {
+					const id = (allEntries[i] as { id?: unknown } | undefined)?.id;
+					if (typeof id !== "string" || entryIndex.get(id) !== i) {
+						entryAligned = false;
+						break;
+					}
+				}
+				if (entryAligned) {
+					for (let i = prevEntrySize; i < allEntries.length; i++) {
+						const id = (allEntries[i] as { id?: unknown } | undefined)?.id;
+						if (typeof id !== "string" || entryIndex.has(id)) {
+							entryAligned = false;
+							break;
+						}
+					}
 				}
 			}
-			if (!model && state?.model) model = `${state.model.provider}/${state.model.id}`;
-			// Fresh sessions have no assistant turn yet: their persisted header
-			// model (bot identity pin, local `<provider>/<id>` binding) is what
-			// the session list shows. Without this fallback a bound local bot
-			// showed "no model" until its first reply.
-			if (!model && snapshot.header && typeof snapshot.header === "object") {
-				const headerModel = (snapshot.header as { model?: unknown }).model;
-				if (typeof headerModel === "string" && headerModel.trim()) model = headerModel.trim();
+			const insertEntryStmt = this.#db.query(
+				"INSERT INTO session_entries (session_id, seq, entry_json) VALUES (?, ?, ?)",
+			);
+			const updateEntryStmt = this.#db.query(
+				"UPDATE session_entries SET entry_json = ? WHERE session_id = ? AND seq = ?",
+			);
+			if (!entryAligned || !entryIndex || options?.changed === undefined) {
+				// Without an explicit `changed` list, callers (tests, recovery) may
+				// replace entries with identical ids; rewrite to stay exact.
+				if (shouldWriteEnvelope || !entryAligned || !entryIndex) {
+					this.#db.query("DELETE FROM session_entries WHERE session_id = ?").run(sessionId);
+					const freshEntryIndex = new Map<string, number>();
+					let canTrackIds = true;
+					for (let i = 0; i < allEntries.length; i++) {
+						const entry = allEntries[i];
+						insertEntryStmt.run(sessionId, i, JSON.stringify(entry));
+						const id = (entry as { id?: unknown } | undefined)?.id;
+						if (typeof id === "string" && !freshEntryIndex.has(id)) {
+							freshEntryIndex.set(id, i);
+						} else {
+							canTrackIds = false;
+						}
+					}
+					if (canTrackIds) {
+						this.#entryIndex.set(sessionId, freshEntryIndex);
+						this.#entryMaxSeq.set(sessionId, allEntries.length - 1);
+					} else {
+						this.#entryIndex.delete(sessionId);
+						this.#entryMaxSeq.delete(sessionId);
+					}
+				}
+			} else if (options.changed.length > 0) {
+				for (const entry of options.changed) {
+					const id = (entry as { id?: unknown } | undefined)?.id;
+					if (typeof id !== "string") continue;
+					const seq = entryIndex.get(id);
+					if (seq !== undefined) {
+						updateEntryStmt.run(JSON.stringify(entry), sessionId, seq);
+					} else {
+						const next = (this.#entryMaxSeq.get(sessionId) ?? -1) + 1;
+						insertEntryStmt.run(sessionId, next, JSON.stringify(entry));
+						entryIndex.set(id, next);
+						this.#entryMaxSeq.set(sessionId, next);
+					}
+				}
 			}
-			const messageCount = snapshot.entries.filter(e => e.type === "message").length;
+
+			const state = snapshot.state as SessionState | undefined;
 			const createdAt =
 				Date.parse(
 					typeof snapshot.header === "object" && snapshot.header
 						? String((snapshot.header as { timestamp?: string }).timestamp ?? "")
 						: "",
 				) || Date.now();
-			// Last-ACTIVITY stamp: the newest
-			// entry timestamp, NOT the persist wall-clock. Persisting happens on
-			// VIEW too (activate, idle-close dispose), and a view-stamped
-			// updated_at re-ranks the session for merely being opened (the
-			// same trap: "rows do not jump to the top on
-			// click"). Entries are ISO-stamped at append; max() is robust to any
-			// out-of-order replay, and an empty session falls back to createdAt.
+			// Single pass over snapshot.entries for model, messageCount,
+			// lastActivity, and msgEntries (was 4 passes + a throwaway filter array).
+			let model: string | null = null;
+			let messageCount = 0;
 			let lastActivity = createdAt;
-			for (const entry of snapshot.entries) {
+			const msgEntries: MessageEntry[] = [];
+			for (const entry of allEntries) {
 				const ts = Date.parse(entry.timestamp);
 				if (Number.isFinite(ts) && ts > lastActivity) lastActivity = ts;
+				if (entry.type === "message") {
+					messageCount++;
+					msgEntries.push(entry as MessageEntry);
+					if (
+						entry.message.role === "assistant" &&
+						"model" in entry.message &&
+						typeof (entry.message as { model?: unknown }).model === "string"
+					) {
+						model = (entry.message as { model: string }).model;
+					}
+				}
+			}
+			if (!model && state?.model) model = `${state.model.provider}/${state.model.id}`;
+			if (!model && snapshot.header && typeof snapshot.header === "object") {
+				const headerModel = (snapshot.header as { model?: unknown }).model;
+				if (typeof headerModel === "string" && headerModel.trim()) model = headerModel.trim();
 			}
 			this.#db
 				.query(
@@ -652,34 +707,15 @@ export class ViewStore {
 					model,
 					messageCount,
 					parentId,
-					// Session preset id — preserved from the prior persist when the
-					// view snapshot lacks it, so streaming / idle / compaction
-					// persists never clobber a setMode'd mode (persistHeaderPatch is
-					// the only explicit writer). null = no preset armed.
 					agentPreset,
-					// M3.2 creation metadata — same preservation contract (see the
-					// headerPatch assembly above). null = not a creation session.
 					projectMetadata ? JSON.stringify(projectMetadata) : null,
-					// M4 P1 connector allowlist — same preservation contract.
-					// null = unconfigured (legacy all-on semantics survive every
-					// streaming persist); "[]" = configured-empty, a meaningful
-					// state that must round-trip through rewrites.
 					mcpServers !== null ? JSON.stringify(mcpServers) : null,
-					// Bot lane — same preservation contract (see the header
-					// parsing above). `coding` is the default for rows that never
-					// carried the key; owner stays null = 未记录.
 					kind,
 					owner !== null ? JSON.stringify(owner) : null,
 				);
 
-			// P1-13: message projection. Append regime (ids still align with
-			// their positional seqs — the only shape the daemon view ever
-			// produces) writes just the changed rows; prepend/truncate/reorder
-			// fall back to the whole-table rebuild.
-			const msgEntries: MessageEntry[] = [];
-			for (const entry of snapshot.entries) {
-				if (entry.type === "message") msgEntries.push(entry as MessageEntry);
-			}
+			// P1-13: message projection. Append regime writes just the changed
+			// rows; prepend/truncate/reorder fall back to the whole-table rebuild.
 			const index = this.#msgIndex.get(sessionId);
 			const prevSize = index?.size ?? 0;
 			let aligned = index !== undefined && msgEntries.length >= prevSize;
@@ -760,12 +796,13 @@ export class ViewStore {
 			}
 
 			this.#db.query("DELETE FROM agents WHERE session_id = ?").run(sessionId);
-			for (const agent of snapshot.agents) {
-				this.#db
-					.query(
-						"INSERT INTO agents (session_id, id, kind, status, created_at, last_activity) VALUES (?, ?, ?, ?, ?, ?)",
-					)
-					.run(sessionId, agent.id, agent.kind, agent.status, agent.createdAt, agent.lastActivity);
+			if (snapshot.agents.length > 0) {
+				const insertAgentStmt = this.#db.query(
+					"INSERT INTO agents (session_id, id, kind, status, created_at, last_activity) VALUES (?, ?, ?, ?, ?, ?)",
+				);
+				for (const agent of snapshot.agents) {
+					insertAgentStmt.run(sessionId, agent.id, agent.kind, agent.status, agent.createdAt, agent.lastActivity);
+				}
 			}
 		})();
 	}
@@ -782,27 +819,48 @@ export class ViewStore {
 		return row !== null && row !== undefined;
 	}
 
-	load(sessionId: string): SessionSnapshot | undefined {
-		const row = this.#db.query("SELECT * FROM materialized_sessions WHERE session_id = ?").get(sessionId) as {
+	/** Read only the persisted snapshot header (fast envelope lookup with no
+	 *  entries deserialization on new-format rows). */
+	loadHeader(sessionId: string): Record<string, unknown> | undefined {
+		const row = this.#db.query("SELECT snapshot FROM materialized_sessions WHERE session_id = ?").get(sessionId) as {
 			snapshot: string;
 		} | null;
 		if (!row) return undefined;
 		try {
-			return JSON.parse(row.snapshot) as SessionSnapshot;
+			const parsed = JSON.parse(row.snapshot) as { header?: unknown };
+			return parsed.header && typeof parsed.header === "object"
+				? (parsed.header as Record<string, unknown>)
+				: undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
+	load(sessionId: string): SessionSnapshot | undefined {
+		const row = this.#db.query("SELECT snapshot FROM materialized_sessions WHERE session_id = ?").get(sessionId) as {
+			snapshot: string;
+		} | null;
+		if (!row) return undefined;
+		try {
+			const parsed = JSON.parse(row.snapshot) as Record<string, unknown>;
+			if (Array.isArray(parsed.entries)) return parsed as unknown as SessionSnapshot;
+			const entryRows = this.#db
+				.query("SELECT entry_json FROM session_entries WHERE session_id = ? ORDER BY seq ASC")
+				.all(sessionId) as Array<{ entry_json: string }>;
+			return {
+				...parsed,
+				entries: entryRows.map(r => JSON.parse(r.entry_json) as unknown),
+			} as unknown as SessionSnapshot;
 		} catch {
 			return undefined;
 		}
 	}
 
 	/**
-	 * Load only the LAST `limit` entries of the persisted snapshot without
-	 * materializing the whole blob: the snapshot row is one JSON document,
-	 * so a string-aware forward scan records top-level value spans and the
-	 * entries-array element spans, and JSON.parse runs only on the retained
-	 * tail (plus the small header/state/cursor fields). This is the daemon
-	 * side of opencode-style LIMIT paging — a 42k-entry session's open cost
-	 * stops scaling with its full history. Any structural surprise returns
-	 * undefined and the caller falls back to {@link load}.
+	 * Load only the LAST `limit` entries of the persisted snapshot.
+	 * New-format rows read from the indexed `session_entries` table via
+	 * `ORDER BY seq DESC LIMIT ?` (true O(limit)); legacy inline-JSON rows
+	 * fall back to {@link scanSnapshotTail}.
 	 */
 	loadTail(sessionId: string, limit: number): { snapshot: SessionSnapshot; totalEntries: number } | undefined {
 		if (!Number.isInteger(limit) || limit <= 0) return undefined;
@@ -810,6 +868,34 @@ export class ViewStore {
 			snapshot: string;
 		} | null;
 		if (!row) return undefined;
+		const countRow = this.#db
+			.query("SELECT COUNT(*) AS total FROM session_entries WHERE session_id = ?")
+			.get(sessionId) as { total: number } | null;
+		const totalEntries = countRow?.total ?? 0;
+		if (totalEntries > 0) {
+			try {
+				const envelope = JSON.parse(row.snapshot) as {
+					header?: unknown;
+					state?: unknown;
+					agents?: unknown;
+					cursor?: unknown;
+				};
+				const tailRows = this.#db
+					.query("SELECT entry_json FROM session_entries WHERE session_id = ? ORDER BY seq DESC LIMIT ?")
+					.all(sessionId, limit) as Array<{ entry_json: string }>;
+				tailRows.reverse();
+				const snapshot = {
+					header: envelope.header,
+					entries: tailRows.map(r => JSON.parse(r.entry_json) as unknown),
+					state: envelope.state ?? {},
+					agents: envelope.agents ?? [],
+					cursor: typeof envelope.cursor === "number" ? envelope.cursor : 0,
+				} as unknown as SessionSnapshot;
+				return { snapshot, totalEntries };
+			} catch {
+				return undefined;
+			}
+		}
 		const scanned = scanSnapshotTail(row.snapshot, limit);
 		if (!scanned) return undefined;
 		try {
@@ -1082,6 +1168,7 @@ export class ViewStore {
 			this.#db.query("DELETE FROM sessions WHERE session_id = ?").run(sessionId);
 			this.#db.query("DELETE FROM messages WHERE session_id = ?").run(sessionId);
 			this.#db.query("DELETE FROM agents WHERE session_id = ?").run(sessionId);
+			this.#db.query("DELETE FROM session_entries WHERE session_id = ?").run(sessionId);
 		})();
 		// P1-13: drop the incremental-persist state with the rows — a removed
 		// session that comes back must rebuild from a full write.
@@ -1089,6 +1176,8 @@ export class ViewStore {
 		this.#msgMaxSeq.delete(sessionId);
 		this.#lastJsonEntriesRef.delete(sessionId);
 		this.#lastJsonAt.delete(sessionId);
+		this.#entryIndex.delete(sessionId);
+		this.#entryMaxSeq.delete(sessionId);
 	}
 
 	close(): void {

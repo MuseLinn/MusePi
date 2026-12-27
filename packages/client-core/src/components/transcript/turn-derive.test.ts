@@ -312,4 +312,61 @@ describe("session derive cache registry", () => {
 		expect(after.folds[0]!.startIdx).toBe(0);
 		expect(after.folds[0]!.headerIdx).toBe(1);
 	});
+
+	test("incremental round scans match uncached baseline across artifact and failed streaming updates", () => {
+		const cache = createTurnDeriveCache();
+		let live: SessionEntry[] = [userMsg("start")];
+		const steps: SessionEntry[] = [
+			withId({
+				type: "message",
+				message: {
+					role: "assistant",
+					content: [{ type: "toolCall", id: "art-1", name: "board", arguments: {} }],
+					stopReason: "toolUse",
+					timestamp: 10,
+				},
+			}),
+			withId({
+				type: "message",
+				message: {
+					role: "toolResult",
+					toolCallId: "art-1",
+					toolName: "board",
+					content: [{ type: "text", text: "failed" }],
+					isError: true,
+					timestamp: 11,
+				},
+			}),
+			assistantToolCall("c-ok"),
+			toolResult("c-ok"),
+			assistantToolCall("c-err"),
+			withId({
+				type: "message",
+				message: {
+					role: "toolResult",
+					toolCallId: "c-err",
+					toolName: "read",
+					content: [{ type: "text", text: "boom" }],
+					isError: true,
+					timestamp: 12,
+				},
+			}),
+			assistantText("all done"),
+		];
+		for (const step of steps) {
+			live = [...live, step];
+			const cached = deriveTurns(live, true, cache);
+			const uncached = deriveTurnsUncached(live, true);
+			expect(cached.folds).toEqual(uncached.folds);
+			expect(cached.units).toEqual(uncached.units);
+			expect(cached.runs).toEqual(uncached.runs);
+		}
+		// Replace the live tail assistant text in place (streaming chunk update).
+		live = [...live.slice(0, -1), assistantText("all done v2")];
+		const replaced = deriveTurns(live, false, cache);
+		const replacedUncached = deriveTurnsUncached(live, false);
+		expect(replaced.folds).toEqual(replacedUncached.folds);
+		expect(replaced.units).toEqual(replacedUncached.units);
+		expect(replaced.runs).toEqual(replacedUncached.runs);
+	});
 });

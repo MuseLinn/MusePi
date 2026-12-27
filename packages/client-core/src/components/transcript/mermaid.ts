@@ -261,7 +261,7 @@ export function ensureMermaidFallbackObserver(): void {
 				if (!(node instanceof HTMLElement)) continue;
 				if (node.matches?.(".tr-mermaid-async")) {
 					fillMermaidPlaceholder(node);
-				} else {
+				} else if (node.firstElementChild !== null) {
 					node.querySelectorAll?.(".tr-mermaid-async").forEach(el => fillMermaidPlaceholder(el as HTMLElement));
 				}
 			}

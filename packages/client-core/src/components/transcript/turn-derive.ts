@@ -24,10 +24,14 @@ import {
 	buildRoundFolds,
 	buildToolRuns,
 	foldSpan,
+	materializeToolRunSpan,
 	type RoundFold,
+	type RoundScansState,
 	roundFoldFromSpan,
-	roundScansOf,
+	roundScansIncremental,
+	type ToolRunSpan,
 	type ToolRunSummary,
+	toolRunSpansInRange,
 } from "./round-collapse.js";
 import { transcriptTurnStartsAt } from "./row-kinds.js";
 
@@ -47,10 +51,12 @@ interface SpanCacheEntry {
 	endObj: unknown;
 	fold: ReturnType<typeof foldSpan>;
 	unit: ReturnType<typeof turnUnitSpan>;
+	runs: ToolRunSpan[];
 }
 
 export interface TurnDeriveCache {
 	spans: Map<string, SpanCacheEntry>;
+	scansState: RoundScansState | null;
 	/** Last call's structural signature → enables reference-stable results. */
 	lastSig: string | null;
 	lastResult: TurnDeriveResult | null;
@@ -62,7 +68,7 @@ export interface TurnDeriveCache {
 }
 
 export function createTurnDeriveCache(): TurnDeriveCache {
-	return { spans: new Map(), lastSig: null, lastResult: null, firstObj: null, lastObj: null };
+	return { spans: new Map(), scansState: null, lastSig: null, lastResult: null, firstObj: null, lastObj: null };
 }
 
 /**
@@ -157,14 +163,15 @@ export function deriveTurns(
 		if (transcriptTurnStartsAt(entries, i)) starts.push(i);
 	}
 
-	// Both whole-transcript scans, once per derivation. Asking for them per round is what
-	// made a cold derive O(N^2) on a long session (see RoundScans in round-collapse).
-	const scans = roundScansOf(entries);
+	// Incremental artifact/failure scans over the sealed append-only prefix.
+	const { state: nextScansState, scans } = roundScansIncremental(entries, c.scansState);
+	c.scansState = nextScansState;
 
 	// ── Per-round spans, cache-first ─────────────────────────────────────
 	const seenKeys = new Set<string>();
 	const folds: RoundFold[] = [];
 	const units: TurnRenderUnit[] = [];
+	const runs: ToolRunSummary[] = [];
 	const groupsLatestRound = policy.stepGrouping === "collapsed";
 
 	// Headless leading span: when the daemon's initial tail window slices a
@@ -186,9 +193,11 @@ export function deriveTurns(
 				endObj: headEndEntry,
 				fold,
 				unit: { replyRel: -1, workRel: [], tailRel: [], hookRel: [] },
+				runs: toolRunSpansInRange(entries, 0, headlessEnd, scans.artifactRows),
 			};
 			c.spans.set(headKey, headSpan);
 		}
+		for (const r of headSpan.runs) runs.push(materializeToolRunSpan(r, 0));
 		const foldable =
 			policy.foldCompletedTurns &&
 			policy.stepGrouping !== "none" &&
@@ -216,9 +225,11 @@ export function deriveTurns(
 			// (below), so a working→idle flip reuses the cached span.
 			const fold = foldSpan(entries, startIdx, entryUserId(startEntry), endIdx, policy.foldedReplies, scans);
 			const unit = turnUnitSpan(entries, startIdx, endIdx);
-			span = { startObj: startEntry, endObj: endEntry, fold, unit };
+			const spanRuns = toolRunSpansInRange(entries, startIdx, endIdx, scans.artifactRows);
+			span = { startObj: startEntry, endObj: endEntry, fold, unit, runs: spanRuns };
 			c.spans.set(key, span);
 		}
+		for (const r of span.runs) runs.push(materializeToolRunSpan(r, startIdx));
 		// Whether this round materializes its fold is the policy's decision:
 		// historical rounds always fold; grouping modes keep a header on the
 		// latest round too (open while running and while deferred), and
@@ -248,13 +259,17 @@ export function deriveTurns(
 		});
 	}
 
+	if (working && runs.length > 0 && runs[runs.length - 1]!.idxs.at(-1) === entries.length - 1) {
+		runs.pop();
+	}
+
 	// Prune spans from rounds that no longer exist (truncation / session
 	// switch reuses the cache object only within one transcript).
 	for (const key of c.spans.keys()) {
 		if (!seenKeys.has(key)) c.spans.delete(key);
 	}
 
-	const result: TurnDeriveResult = { folds, units, runs: buildToolRuns(entries, working) };
+	const result: TurnDeriveResult = { folds, units, runs };
 	c.lastSig = sig;
 	c.lastResult = result;
 	c.firstObj = firstEntry;

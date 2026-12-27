@@ -298,6 +298,188 @@ export interface RoundScans {
 	readonly failedRows: ReadonlySet<number>;
 }
 
+/**
+ * Append-only incremental backing state for {@link roundScansIncremental}.
+ * Seals `[0 .. entries.length - 1)` so an in-place rewrite of the live tail
+ * entry never invalidates the prefix.
+ */
+export interface RoundScansState {
+	sealedLen: number;
+	firstObj: unknown;
+	lastSealedObj: unknown;
+	owners: Map<string, number>;
+	artifactCalls: Map<number, string[]>;
+	directArtifactRows: Set<number>;
+	errored: Set<string>;
+	failedCalls: Set<string>;
+	directFailedRows: Set<number>;
+	artifactRows: Set<number>;
+	failedRows: Set<number>;
+}
+
+function isRichRunCodeResult(
+	message: Extract<Extract<SessionEntry, { type: "message" }>["message"], { role: "toolResult" }>,
+): boolean {
+	if (message.toolName !== "run_code" || !message.details || typeof message.details !== "object") return false;
+	const d = message.details as Record<string, unknown>;
+	const hasSubCallSurface =
+		Array.isArray(d.subCalls) &&
+		d.subCalls.some(sub => sub && typeof sub === "object" && (sub as { name?: unknown }).name !== "present");
+	return (
+		hasSubCallSurface ||
+		(Array.isArray(d.widgets) && d.widgets.length > 0) ||
+		(Array.isArray(d.imageSlots) && d.imageSlots.length > 0) ||
+		(Array.isArray(d.presentedFiles) && d.presentedFiles.length > 0) ||
+		(typeof d.videoUrl === "string" && d.videoUrl.length > 0)
+	);
+}
+
+function scanEntryIntoState(entry: SessionEntry, index: number, state: RoundScansState): void {
+	if (entry.type !== "message") return;
+	const message = entry.message;
+	if (message.role === "assistant") {
+		for (const block of message.content) {
+			if (block.type !== "toolCall") continue;
+			state.owners.set(block.id, index);
+			if (state.failedCalls.has(block.id)) state.failedRows.add(index);
+			if (isArtifactTool(block.name)) {
+				const calls = state.artifactCalls.get(index) ?? [];
+				calls.push(block.id);
+				state.artifactCalls.set(index, calls);
+				if (!state.errored.has(block.id)) state.artifactRows.add(index);
+			}
+		}
+		return;
+	}
+	if (message.role === "bashExecution") {
+		if (typeof message.exitCode === "number" && message.exitCode !== 0) {
+			state.directFailedRows.add(index);
+			state.failedRows.add(index);
+		}
+		return;
+	}
+	if (message.role !== "toolResult") return;
+	const callId = (message as { toolCallId?: string }).toolCallId ?? "";
+	if (message.isError === true) {
+		state.errored.add(callId);
+		state.failedCalls.add(callId);
+		state.directFailedRows.add(index);
+		state.failedRows.add(index);
+		const owner = state.owners.get(callId);
+		if (owner !== undefined) {
+			state.failedRows.add(owner);
+			const calls = state.artifactCalls.get(owner);
+			if (calls && !state.directArtifactRows.has(owner) && !calls.some(id => !state.errored.has(id))) {
+				state.artifactRows.delete(owner);
+			}
+		}
+		return;
+	}
+	const owner = state.owners.get(callId);
+	if (owner === undefined) return;
+	if (resultPicturesOf(message).length > 0 || isRichRunCodeResult(message)) {
+		state.directArtifactRows.add(owner);
+		state.artifactRows.add(owner);
+	}
+}
+
+function createEmptyScansState(): RoundScansState {
+	return {
+		sealedLen: 0,
+		firstObj: undefined,
+		lastSealedObj: undefined,
+		owners: new Map(),
+		artifactCalls: new Map(),
+		directArtifactRows: new Set(),
+		errored: new Set(),
+		failedCalls: new Set(),
+		directFailedRows: new Set(),
+		artifactRows: new Set(),
+		failedRows: new Set(),
+	};
+}
+
+/**
+ * Compute {@link RoundScans} incrementally across append-only updates.
+ * Reuses the sealed prefix `[0 .. entries.length - 1)` when `firstObj` and
+ * `lastSealedObj` match by identity, and only overlays the live tail entry.
+ */
+export function roundScansIncremental(
+	entries: readonly SessionEntry[],
+	prev: RoundScansState | null,
+): { state: RoundScansState; scans: RoundScans } {
+	const len = entries.length;
+	const sealedTarget = len > 0 ? len - 1 : 0;
+	const canReuse =
+		prev !== null &&
+		prev.sealedLen <= sealedTarget &&
+		(prev.sealedLen === 0 || (prev.firstObj === entries[0] && prev.lastSealedObj === entries[prev.sealedLen - 1]));
+	const state = canReuse ? prev : createEmptyScansState();
+	for (let i = state.sealedLen; i < sealedTarget; i++) {
+		scanEntryIntoState(entries[i]!, i, state);
+	}
+	state.sealedLen = sealedTarget;
+	state.firstObj = sealedTarget > 0 ? entries[0] : undefined;
+	state.lastSealedObj = sealedTarget > 0 ? entries[sealedTarget - 1] : undefined;
+
+	if (len === 0) return { state, scans: { artifactRows: state.artifactRows, failedRows: state.failedRows } };
+	const tailIdx = len - 1;
+	const tail = entries[tailIdx]!;
+	if (tail.type !== "message") {
+		return { state, scans: { artifactRows: state.artifactRows, failedRows: state.failedRows } };
+	}
+	const message = tail.message;
+	let artifactRows: Set<number> | null = null;
+	let failedRows: Set<number> | null = null;
+	if (message.role === "assistant") {
+		for (const block of message.content) {
+			if (block.type !== "toolCall") continue;
+			if (state.failedCalls.has(block.id)) {
+				failedRows ??= new Set(state.failedRows);
+				failedRows.add(tailIdx);
+			}
+			if (isArtifactTool(block.name) && !state.errored.has(block.id)) {
+				artifactRows ??= new Set(state.artifactRows);
+				artifactRows.add(tailIdx);
+			}
+		}
+	} else if (message.role === "bashExecution") {
+		if (typeof message.exitCode === "number" && message.exitCode !== 0) {
+			failedRows = new Set(state.failedRows);
+			failedRows.add(tailIdx);
+		}
+	} else if (message.role === "toolResult") {
+		const callId = (message as { toolCallId?: string }).toolCallId ?? "";
+		const owner = state.owners.get(callId);
+		if (message.isError === true) {
+			failedRows = new Set(state.failedRows);
+			failedRows.add(tailIdx);
+			if (owner !== undefined) {
+				failedRows.add(owner);
+				const calls = state.artifactCalls.get(owner);
+				if (
+					calls &&
+					!state.directArtifactRows.has(owner) &&
+					!calls.some(id => id !== callId && !state.errored.has(id))
+				) {
+					artifactRows = new Set(state.artifactRows);
+					artifactRows.delete(owner);
+				}
+			}
+		} else if (owner !== undefined && (resultPicturesOf(message).length > 0 || isRichRunCodeResult(message))) {
+			artifactRows = new Set(state.artifactRows);
+			artifactRows.add(owner);
+		}
+	}
+	return {
+		state,
+		scans: {
+			artifactRows: artifactRows ?? state.artifactRows,
+			failedRows: failedRows ?? state.failedRows,
+		},
+	};
+}
+
 /** Compute both scans once, for threading through a whole derivation. */
 export function roundScansOf(entries: readonly SessionEntry[]): RoundScans {
 	return { artifactRows: artifactRowSet(entries), failedRows: failedWorkRowSet(entries) };
@@ -966,82 +1148,98 @@ function browserCallsOf(entries: readonly SessionEntry[], idxs: readonly number[
 	return calls;
 }
 
-export function buildToolRuns(entries: readonly SessionEntry[], working: boolean): ToolRunSummary[] {
-	const runs: ToolRunSummary[] = [];
-	// A row whose card is the turn's deliverable (widget / board / schedule /
-	// progress, and results carrying pictures) is never part of a run: the run
-	// is "process", the card is output. Keeping it out of `idxs` is what makes
-	// the summary structurally unable to swallow it — the old guard lived in the
-	// renderer (`runBlocked`) and only knew about rows a fold happened to exempt.
-	const artifactRows = artifactRowSet(entries);
+export interface ToolRunSpan {
+	keyFromId: string | null;
+	headRel: number;
+	idxsRel: number[];
+	reads: number;
+	edits: number;
+	commands: number;
+	plugins: number;
+	other: number;
+	browser: ReturnType<typeof summarizeBrowserOperations> | null;
+	failed: number;
+}
+
+function summarizeRunIdxs(
+	entries: readonly SessionEntry[],
+	idxs: number[],
+): {
+	reads: number;
+	edits: number;
+	commands: number;
+	plugins: number;
+	other: number;
+	browser: ReturnType<typeof summarizeBrowserOperations> | null;
+	failed: number;
+} | null {
+	let reads = 0;
+	let edits = 0;
+	let commands = 0;
+	let plugins = 0;
+	let other = 0;
+	let failed = 0;
+	const browserCalls = browserCallsOf(entries, idxs);
+	for (const i of idxs) {
+		const e = entries[i];
+		if (e?.type !== "message") continue;
+		const m = e.message;
+		if (m.role === "bashExecution") {
+			commands++;
+			if (typeof m.exitCode === "number" && m.exitCode !== 0) failed++;
+		} else if (m.role === "toolResult") {
+			const toolName = xdevDeviceOf(m) ?? m.toolName;
+			if (EXTENSION_TOOLS.has(toolName)) plugins++;
+			else if (EXPLORE_TOOLS.has(toolName)) reads++;
+			else if (WRITE_TOOLS.has(toolName)) edits++;
+			else if (toolName === "bash") commands++;
+			else if (toolName !== "browser") other++;
+			if (m.isError === true) failed++;
+		}
+	}
+	if (reads + edits + commands + plugins + other + browserCalls.length < 2) return null;
+	return {
+		reads,
+		edits,
+		commands,
+		plugins,
+		other,
+		browser: browserCalls.length > 0 ? summarizeBrowserOperations(browserCalls) : null,
+		failed,
+	};
+}
+
+/** Collect position-relative tool runs inside `[start .. end]` (inclusive). */
+export function toolRunSpansInRange(
+	entries: readonly SessionEntry[],
+	start: number,
+	end: number,
+	artifactRows: ReadonlySet<number>,
+): ToolRunSpan[] {
+	const spans: ToolRunSpan[] = [];
 	let idxs: number[] = [];
 	const flush = (): void => {
-		if (idxs.length > 0 && !(working && idxs[idxs.length - 1] === entries.length - 1)) {
-			let reads = 0;
-			let edits = 0;
-			let commands = 0;
-			let plugins = 0;
-			let other = 0;
-			let failed = 0;
-			const browserCalls = browserCallsOf(entries, idxs);
-			for (const i of idxs) {
-				const e = entries[i];
-				if (e?.type !== "message") continue;
-				const m = e.message;
-				if (m.role === "bashExecution") {
-					commands++;
-					if (typeof m.exitCode === "number" && m.exitCode !== 0) failed++;
-				} else if (m.role === "toolResult") {
-					// A device dispatch is categorized by the tool it actually ran;
-					// the wire name is always `write`, which would read as a file edit.
-					const toolName = xdevDeviceOf(m) ?? m.toolName;
-					if (EXTENSION_TOOLS.has(toolName)) plugins++;
-					else if (EXPLORE_TOOLS.has(toolName)) reads++;
-					else if (WRITE_TOOLS.has(toolName)) edits++;
-					// A plain bash toolResult (auto-approval run) is a command,
-					//  not "other" — the summary's 命令 segment owns it.
-					else if (toolName === "bash") commands++;
-					else if (toolName !== "browser") other++;
-					if (m.isError === true) failed++;
-				}
-			}
-			if (reads + edits + commands + plugins + other + browserCalls.length >= 2) {
-				const head = entries[idxs[0]];
-				runs.push({
-					key: head?.id ?? `idx:${idxs[0]}`,
-					headIdx: idxs[0],
-					idxs,
-					reads,
-					edits,
-					commands,
-					plugins,
-					other,
-					browser: browserCalls.length > 0 ? summarizeBrowserOperations(browserCalls) : null,
-					failed,
+		if (idxs.length > 0) {
+			const summary = summarizeRunIdxs(entries, idxs);
+			if (summary !== null) {
+				const head = entries[idxs[0]!];
+				spans.push({
+					keyFromId: head?.id ?? null,
+					headRel: idxs[0]! - start,
+					idxsRel: idxs.map(i => i - start),
+					...summary,
 				});
 			}
 		}
 		idxs = [];
 	};
-	for (let i = 0; i < entries.length; i++) {
+	for (let i = start; i <= end; i++) {
 		const entry = entries[i];
-		// Payload-only journal entries (`type: "custom"` — the wire
-		// contract says no transcript row renders them) are transparent to
-		// grouping: a durable-intent `tool_execution_start` marker sits
-		// between every toolCall and its result in restored sessions, and
-		// classifying it "boundary" fragmented every run (live entries are
-		// event-synthesized without them, so only history broke).
 		if (entry?.type === "custom") continue;
-		// Progress updates are turn content: a run must not swallow one into
-		// its aggregated line, and the row itself is not a summarizable action.
 		if (entry !== undefined && isProgressUpdateRow(entry)) {
 			flush();
 			continue;
 		}
-		// A subagent's result is an agent's work, not a step of THIS run: keep it
-		// as its own row and end the run around it (Kimi Code client parity —
-		// `task` never joins an activity run). The call row is a work row too, so
-		// break on either side instead of only on the result.
 		if (isSubagentRow(entry)) {
 			flush();
 			continue;
@@ -1050,10 +1248,41 @@ export function buildToolRuns(entries: readonly SessionEntry[], working: boolean
 			flush();
 			continue;
 		}
-		if (classifyTranscriptRow(entry) === "work") idxs.push(i);
+		if (entry !== undefined && classifyTranscriptRow(entry) === "work") idxs.push(i);
 		else flush();
 	}
 	flush();
+	return spans;
+}
+
+export function materializeToolRunSpan(span: ToolRunSpan, startIdx: number): ToolRunSummary {
+	const headIdx = startIdx + span.headRel;
+	return {
+		key: span.keyFromId ?? `idx:${headIdx}`,
+		headIdx,
+		idxs: span.idxsRel.map(r => r + startIdx),
+		reads: span.reads,
+		edits: span.edits,
+		commands: span.commands,
+		plugins: span.plugins,
+		other: span.other,
+		browser: span.browser,
+		failed: span.failed,
+	};
+}
+
+export function buildToolRuns(
+	entries: readonly SessionEntry[],
+	working: boolean,
+	precomputedArtifactRows?: ReadonlySet<number>,
+): ToolRunSummary[] {
+	if (entries.length === 0) return [];
+	const artifactRows = precomputedArtifactRows ?? artifactRowSet(entries);
+	const spans = toolRunSpansInRange(entries, 0, entries.length - 1, artifactRows);
+	const runs = spans.map(s => materializeToolRunSpan(s, 0));
+	if (working && runs.length > 0 && runs[runs.length - 1]!.idxs.at(-1) === entries.length - 1) {
+		runs.pop();
+	}
 	return runs;
 }
 

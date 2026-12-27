@@ -5489,7 +5489,7 @@ export class DaemonSessionHost {
 	/** Send-time variant: resolve the bot from the session header's owner. */
 	async refreshBotModelForSession(sessionId: string): Promise<void> {
 		try {
-			const header = this.#store.load(sessionId)?.header as { owner?: { kind?: unknown; id?: unknown } } | undefined;
+			const header = this.#store.loadHeader(sessionId) as { owner?: { kind?: unknown; id?: unknown } } | undefined;
 			const botId =
 				header?.owner?.kind === "bot" && typeof header.owner.id === "string" ? header.owner.id : undefined;
 			if (botId) await this.refreshBotSessionModel(botId);
@@ -6137,7 +6137,7 @@ export class DaemonSessionHost {
 			const owner =
 				liveOwner?.kind === "bot" || liveOwner?.kind === "group"
 					? liveOwner
-					: (this.#store.load(sessionId)?.header as { owner?: SessionOwner } | undefined)?.owner;
+					: (this.#store.loadHeader(sessionId) as { owner?: SessionOwner } | undefined)?.owner;
 			if (owner?.kind === "bot" || owner?.kind === "group") {
 				const entry = { kind: owner.kind, id: owner.id };
 				this.#partOwners.set(sessionId, entry);
@@ -8314,7 +8314,7 @@ export class DaemonSessionHost {
 
 	/** True when the daemon journal holds this session (journal-only or live). */
 	hasJournal(sessionId: string): boolean {
-		return this.#store.load(sessionId) !== undefined;
+		return this.#store.hasSession(sessionId);
 	}
 
 	/** Compact workspace cards: live sessions first, then journal + SDK history. */
@@ -9751,11 +9751,7 @@ export class DaemonSessionHost {
 			snap.state.planMode = modes.planMode;
 			snap.state.todo = modes.todo;
 			snap.state.agentPreset = live.agentPreset;
-			const engineInfo = this.#sessionLocalAgentInfo(
-				sessionId,
-				live,
-				this.#store.load(sessionId)?.header as Record<string, unknown> | undefined,
-			);
+			const engineInfo = this.#sessionLocalAgentInfo(sessionId, live, this.#store.loadHeader(sessionId));
 			snap.state.engine = engineInfo.engine;
 			snap.state.localAgent = engineInfo.localAgent;
 			if (engineInfo.engine !== "native") {
@@ -10382,7 +10378,7 @@ export class DaemonSessionHost {
 			const s = this.#sessions.get(r.sessionId);
 			const storedHeader =
 				!s && r.model?.startsWith(`${LOCAL_PROVIDER_ID}/`)
-					? (this.#store.load(r.sessionId)?.header as { engine?: unknown } | undefined)
+					? (this.#store.loadHeader(r.sessionId) as { engine?: unknown } | undefined)
 					: undefined;
 			const engine = s?.engine ?? (typeof storedHeader?.engine === "string" ? storedHeader.engine : undefined);
 			return {

@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -69,6 +70,42 @@ describe("ViewStore.loadTail", () => {
 		expect(store.loadTail("s1", 0)).toBeUndefined();
 		expect(store.loadTail("s1", -1)).toBeUndefined();
 		expect(store.loadTail("s1", 1.5)).toBeUndefined();
+	});
+
+	it("serves header-only lookups and falls back for legacy inline-entries rows", () => {
+		const dbPath = tempDbPath();
+		const store = new ViewStore(dbPath);
+		const entries = Array.from({ length: 5 }, (_, i) => entry(i, `row ${i}`));
+		store.upsert("s-new", snapshotWith(entries), null, { force: true });
+		expect(store.loadHeader("s-new")?.cwd).toBe("/w");
+		expect(store.loadTail("s-new", 2)?.snapshot.entries.map(e => (e as { id: string }).id)).toEqual(["e3", "e4"]);
+		store.close();
+
+		// Inject a legacy row whose entries live inline inside materialized_sessions.
+		const raw = new Database(dbPath);
+		raw.query("INSERT INTO materialized_sessions (session_id, cursor, snapshot, updated_at) VALUES (?, ?, ?, ?)").run(
+			"s-legacy",
+			99,
+			JSON.stringify({
+				header: { type: "session", id: "s-legacy", cwd: "/legacy" },
+				entries,
+				state: { cwd: "/legacy" },
+				agents: [],
+				cursor: 99,
+			}),
+			1,
+		);
+		raw.close();
+
+		const reopened = new ViewStore(dbPath);
+		expect(reopened.loadHeader("s-legacy")?.cwd).toBe("/legacy");
+		const legacyTail = reopened.loadTail("s-legacy", 2);
+		expect(legacyTail?.totalEntries).toBe(5);
+		expect(legacyTail?.snapshot.entries.map(e => (e as { id: string }).id)).toEqual(["e3", "e4"]);
+		expect(reopened.load("s-legacy")?.entries).toHaveLength(5);
+		reopened.remove("s-new");
+		expect(reopened.loadTail("s-new", 2)).toBeUndefined();
+		reopened.close();
 	});
 });
 
