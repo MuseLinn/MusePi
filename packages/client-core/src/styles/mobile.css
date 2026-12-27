@@ -163,14 +163,16 @@ svg {
  * scroll jank. Keep the signature liquid-glass material (tinted surface, lit
  * top/bottom bevel, crisp frost) while dropping the heavy SVG warp on mobile. */
 [data-surface="mobile"] .gui-liquid-glass-frost,
-.sh-tab-scene[data-surface="mobile"] .gui-liquid-glass-frost {
+.sh-tab-scene[data-surface="mobile"] .gui-liquid-glass-frost,
+.sh-tabbar.gui-liquid-glass .gui-liquid-glass-frost {
 	inset: 0;
 	backdrop-filter: blur(12px) saturate(160%) !important;
 	-webkit-backdrop-filter: blur(12px) saturate(160%) !important;
 }
 
 [data-surface="mobile"] .gui-liquid-glass::after,
-.sh-tab-scene[data-surface="mobile"] .gui-liquid-glass::after {
+.sh-tab-scene[data-surface="mobile"] .gui-liquid-glass::after,
+.sh-tabbar.gui-liquid-glass::after {
 	box-shadow:
 		inset 0 1px 0 var(--glass-pane-band),
 		inset 0 -1px 0 color-mix(in srgb, var(--glass-pane-band-bottom) 60%, transparent),

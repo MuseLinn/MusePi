@@ -230,7 +230,20 @@ const panes = new Map<HTMLElement, PaneEntry>();
  * measurable size and refreshed on resize: a pane mounted inside `display:none`
  * reports zero and must still get its filter when it is shown.
  */
-function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
+function mountFrostLayers(pane: HTMLElement, entry: PaneEntry): void {
+	if (entry.warp) return;
+	const warp = document.createElement("span");
+	warp.className = "gui-liquid-glass-warp";
+	warp.setAttribute("aria-hidden", "true");
+	const frost = document.createElement("span");
+	frost.className = "gui-liquid-glass-frost";
+	warp.appendChild(frost);
+	pane.insertBefore(warp, pane.firstChild);
+	entry.warp = warp;
+	entry.frost = frost;
+}
+
+function watchPane(pane: HTMLElement, root: SVGElement | null): PaneEntry {
 	const entry: PaneEntry = {
 		id: "",
 		filter: null,
@@ -240,6 +253,13 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 		frost: null,
 		observer: null,
 	};
+	// Mobile/WebView fast-path: mount only the lightweight CSS frost layer
+	// without per-pane 256×256 SDF canvas rasterization, SVG feDisplacementMap
+	// filters, or ResizeObservers.
+	if (!root) {
+		mountFrostLayers(pane, entry);
+		return entry;
+	}
 	const svgNS = "http://www.w3.org/2000/svg";
 
 	let lastW = 0;
@@ -260,21 +280,7 @@ function watchPane(pane: HTMLElement, root: SVGElement): PaneEntry {
 		const inset = 0;
 
 		if (!entry.warp) {
-			// The blur lives on a REAL child, not a pseudo-element: the blurring
-			// box has to be 2×blur larger than the pane (Chromium under-blurs the
-			// far edges of the box that carries the blur) and something has to
-			// clip it back to the pane's outline. `clip-path` does not clip a
-			// backdrop-filter's output — the glass still spilled past the pane's
-			// hairline — while an ancestor's `overflow: hidden` does.
-			const warp = document.createElement("span");
-			warp.className = "gui-liquid-glass-warp";
-			warp.setAttribute("aria-hidden", "true");
-			const frost = document.createElement("span");
-			frost.className = "gui-liquid-glass-frost";
-			warp.appendChild(frost);
-			pane.insertBefore(warp, pane.firstChild);
-			entry.warp = warp;
-			entry.frost = frost;
+			mountFrostLayers(pane, entry);
 
 			const id = `${FILTER_PREFIX}${++seq}`;
 			const filter = document.createElementNS(svgNS, "filter");
@@ -401,7 +407,7 @@ function detachPane(pane: HTMLElement, entry: PaneEntry): void {
 
 /** Attach every pane under `root`, and keep the set current as panes mount and
  *  unmount (surfaces, chips, cards and the composer all come and go). */
-function watch(root: SVGElement): void {
+function watch(root: SVGElement | null): void {
 	const attach = (node: ParentNode): void => {
 		if (node instanceof HTMLElement && node.matches(PANE_SELECTOR) && !panes.has(node)) {
 			panes.set(node, watchPane(node, root));
@@ -447,18 +453,25 @@ function watch(root: SVGElement): void {
 
 /** Arm the material: one shared SVG root for the per-pane filters, plus the
  *  observer that attaches them. Idempotent; returns false outside a document.
- *  A pane whose map cannot be rasterised stays plain frosted glass. */
-export function ensureLiquidGlass(): boolean {
+ *  A pane whose map cannot be rasterised stays plain frosted glass.
+ *
+ *  Pass `{ frostOnly: true }` on mobile WebViews (Android/HarmonyOS) to skip
+ *  256×256 SDF canvas rasterization, SVG feDisplacementMap filters, and
+ *  per-pane ResizeObservers while preserving the pure-CSS frost layer. */
+export function ensureLiquidGlass(options?: { frostOnly?: boolean }): boolean {
 	if (injected !== null) return injected;
 	injected = false;
 	if (typeof document === "undefined") return false;
-	const svgNS = "http://www.w3.org/2000/svg";
-	const svg = document.createElementNS(svgNS, "svg");
-	svg.setAttribute("width", "0");
-	svg.setAttribute("height", "0");
-	svg.setAttribute("aria-hidden", "true");
-	svg.style.position = "absolute";
-	document.body.appendChild(svg);
+	let svg: SVGElement | null = null;
+	if (!options?.frostOnly) {
+		const svgNS = "http://www.w3.org/2000/svg";
+		svg = document.createElementNS(svgNS, "svg");
+		svg.setAttribute("width", "0");
+		svg.setAttribute("height", "0");
+		svg.setAttribute("aria-hidden", "true");
+		svg.style.position = "absolute";
+		document.body.appendChild(svg);
+	}
 
 	watch(svg);
 	injected = true;

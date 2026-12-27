@@ -229,4 +229,87 @@ describe("MobileTabBar MorphIcon upgrade", () => {
 			delete (window as unknown as { Capacitor?: unknown }).Capacitor;
 		}
 	});
+
+	it("slides the indicator tile smoothly inside the tab bar without wiping out its resting translate", async () => {
+		const { host, root } = await mountTabBar({ active: "connect", chatAvailable: true });
+		const nav = host.querySelector<HTMLElement>("nav.sh-tabbar")!;
+		const indicator = host.querySelector<HTMLSpanElement>(".sh-tabbar-indicator")!;
+		const connectSlot = host.querySelector<HTMLElement>('[data-tab-slot="connect"]')!;
+		const chatSlot = host.querySelector<HTMLElement>('[data-tab-slot="chat"]')!;
+		const settingsSlot = host.querySelector<HTMLElement>('[data-tab-slot="settings"]')!;
+
+		const rectOf = (left: number, top: number, width: number, height: number): DOMRect =>
+			({
+				left,
+				top,
+				width,
+				height,
+				right: left + width,
+				bottom: top + height,
+				x: left,
+				y: top,
+				toJSON: () => ({}),
+			}) as DOMRect;
+
+		const navRect = rectOf(86, 840, 236, 60);
+		const slotRects: Record<MobileTab, DOMRect> = {
+			connect: rectOf(92, 846, 72, 48),
+			chat: rectOf(168, 846, 72, 48),
+			settings: rectOf(244, 846, 72, 48),
+		};
+
+		nav.getBoundingClientRect = () => navRect;
+		connectSlot.getBoundingClientRect = () => slotRects.connect;
+		chatSlot.getBoundingClientRect = () => slotRects.chat;
+		settingsSlot.getBoundingClientRect = () => slotRects.settings;
+		// Reflect the indicator's resting translate(tx, ty) in its live rect.
+		indicator.getBoundingClientRect = () => {
+			const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(indicator.style.transform);
+			const width = Number.parseFloat(indicator.style.width) || 0;
+			const height = Number.parseFloat(indicator.style.height) || 0;
+			if (!match || width <= 0 || height <= 0) return rectOf(navRect.left, navRect.top, 0, 0);
+			return rectOf(navRect.left + Number(match[1]), navRect.top + Number(match[2]), width, height);
+		};
+
+		const animateCalls: Array<{ frames: Keyframe[]; cancelled: boolean }> = [];
+		indicator.animate = ((frames: Keyframe[]) => {
+			const entry = { frames, cancelled: false };
+			animateCalls.push(entry);
+			return {
+				cancel: () => {
+					entry.cancelled = true;
+				},
+			} as unknown as Animation;
+		}) as unknown as typeof indicator.animate;
+
+		// Re-seat on connect with measured geometry (no external cacheMorphRects call).
+		await act(async () => {
+			root.render(createElement(MobileTabBar, { active: "chat", chatAvailable: true, onChange: () => {} }));
+		});
+		expect(indicator.style.transform).toBe("translate(82px, 6px)");
+
+		// Switch from chat (local 82,6) to settings (local 158,6):
+		// Resting transform is translate(158px, 6px); delta from chat is -76px.
+		// Every WAAPI keyframe must preserve the resting translate so the tile
+		// slides from 82px -> 158px inside the bar instead of jumping to -76px.
+		animateCalls.length = 0;
+		await act(async () => {
+			root.render(createElement(MobileTabBar, { active: "settings", chatAvailable: true, onChange: () => {} }));
+		});
+		expect(indicator.style.transform).toBe("translate(158px, 6px)");
+		expect(animateCalls.length).toBe(1);
+		const firstTransform = String(animateCalls[0]!.frames[0]!.transform);
+		const lastTransform = String(animateCalls[0]!.frames[animateCalls[0]!.frames.length - 1]!.transform);
+		expect(firstTransform).toContain("translate(158px, 6px) translate(-76px, 0px)");
+		expect(lastTransform).toContain("translate(158px, 6px) translate(0px, 0px)");
+
+		// Rapid switch back to connect cancels the previous flight and slides from settings -> connect.
+		await act(async () => {
+			root.render(createElement(MobileTabBar, { active: "connect", chatAvailable: true, onChange: () => {} }));
+		});
+		expect(animateCalls[0]!.cancelled).toBe(true);
+		expect(indicator.style.transform).toBe("translate(6px, 6px)");
+		expect(animateCalls.length).toBe(2);
+		expect(String(animateCalls[1]!.frames[0]!.transform)).toContain("translate(6px, 6px) translate(152px, 0px)");
+	});
 });

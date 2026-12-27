@@ -62,14 +62,27 @@ export function tabMorphId(_tab: string): string {
  * hook on — the caller passes the destination rect itself. Same keyframes and
  * same motion pair, so the two paths cannot drift.
  */
-export function flyElement(el: HTMLElement | null, origin: MorphRect | null): void {
-	if (!el || !origin || motionDisabled()) return;
+export function flyElement(el: HTMLElement | null, origin: MorphRect | null): Animation | null {
+	if (!el || !origin || motionDisabled() || typeof el.animate !== "function") return null;
 	const r = el.getBoundingClientRect();
+	if (
+		Math.abs(origin.left - r.left) < 0.5 &&
+		Math.abs(origin.top - r.top) < 0.5 &&
+		Math.abs(origin.width - r.width) < 0.5 &&
+		Math.abs(origin.height - r.height) < 0.5
+	) {
+		return null;
+	}
 	const frames = sceneKeyframes(origin, { left: r.left, top: r.top, width: r.width, height: r.height });
-	if (!frames) return;
+	if (!frames) return null;
+	// Preserve any resting inline transform (such as the tab bar indicator's
+	// `translate(x, y)` slot placement). WAAPI defaults to `composite: "replace"`,
+	// so animating bare delta frames would wipe out the resting translate during
+	// flight and snap back on finish.
+	const baseTransform = el.style.transform && el.style.transform !== "none" ? `${el.style.transform} ` : "";
 	const motion = oneTakeMotion();
-	el.animate(
-		frames.map(transform => ({ transform, transformOrigin: "top left" })),
+	return el.animate(
+		frames.map(transform => ({ transform: `${baseTransform}${transform}`, transformOrigin: "top left" })),
 		{ duration: motion.durationMs, easing: motion.easing },
 	);
 }
@@ -294,9 +307,26 @@ function copyCanvases(source: HTMLElement, clone: HTMLElement): void {
  * Shared elements inside the clone are hidden — their flight continues on
  * the incoming side. Motion-off: no clone at all, instant switch.
  */
+/** Node-count ceiling above which cloning the leaving scene would cause a
+ *  main-thread jank spike (e.g. a long chat transcript). Above this limit,
+ *  skip the DOM clone and let the incoming scene's GPU enter beat carry the
+ *  transition cleanly. */
+const MAX_LEAVE_CLONE_NODES = 180;
+
+function exceedsLeaveCloneBudget(root: HTMLElement): boolean {
+	if (typeof document === "undefined" || typeof document.createTreeWalker !== "function") return false;
+	const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+	let count = 0;
+	while (walker.nextNode()) {
+		if (++count > MAX_LEAVE_CLONE_NODES) return true;
+	}
+	return false;
+}
+
 export function stageLeavingScene(root: HTMLElement | null): void {
 	if (!root || typeof document === "undefined" || !document.body) return;
 	if (motionDisabled() || !root.isConnected) return;
+	if (exceedsLeaveCloneBudget(root)) return;
 	const rect = root.getBoundingClientRect();
 	if (rect.width <= 0 || rect.height <= 0) return;
 	const clone = root.cloneNode(true) as HTMLElement;
@@ -316,11 +346,13 @@ export function stageLeavingScene(root: HTMLElement | null): void {
 	wrap.style.height = `${rect.height}px`;
 	wrap.appendChild(clone);
 	document.body.appendChild(wrap);
-	const duration = heightMorphMs(rect.height);
+	// Animate compositor-only properties (opacity + transform) instead of
+	// layout-triggering `height`, preventing per-frame reflow on mobile WebViews.
+	const duration = Math.min(200, heightMorphMs(rect.height));
 	const anim = wrap.animate(
 		[
-			{ height: `${rect.height}px`, transform: "translateY(0)" },
-			{ height: "0px", transform: `translateY(${SCENE_COLLAPSE_SLIDE_PX}px)` },
+			{ opacity: 1, transform: "translate3d(0, 0, 0)" },
+			{ opacity: 0, transform: `translate3d(0, ${SCENE_COLLAPSE_SLIDE_PX}px, 0)` },
 		],
 		{ duration, easing: dismissEasing(), fill: "forwards" },
 	);

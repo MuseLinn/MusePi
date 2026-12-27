@@ -8537,6 +8537,33 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	flex-direction: column;
 	gap: 12px;
 	padding: 18px 16px calc(32px + var(--safe-bottom, 0px) + var(--mp-keyboard-inset, 0px));
+	animation: sh-settings-subpage-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sh-mobile-settings[data-nav-dir="pop"] {
+	animation: sh-settings-hub-pop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sh-settings-subpage-in {
+	from {
+		opacity: 0;
+		transform: translateX(20px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes sh-settings-hub-pop {
+	from {
+		opacity: 0.72;
+		transform: translateX(-14px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
 }
 
 /* The sub-page title is the destination's name, so the panel it hosts must not
@@ -8564,10 +8591,17 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	border-radius: var(--radius-2xl);
 	background: transparent;
 	color: var(--fg);
+	transition:
+		background 140ms ease,
+		transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sh-settings-subpage-back:hover {
 	background: color-mix(in oklab, var(--fg) 7%, transparent);
+}
+
+.sh-settings-subpage-back:active {
+	background: color-mix(in oklab, var(--fg) 12%, transparent);
 }
 
 .sh-settings-subpage-head > h2 {
@@ -8604,6 +8638,12 @@ button.sh-mobile-setting-row {
 	background: transparent;
 	border: 0;
 	cursor: pointer;
+	transition: background 140ms ease;
+}
+
+button.sh-mobile-setting-row .sh-setting-tile,
+button.sh-mobile-setting-row .sh-mobile-setting-value svg {
+	transition: transform 160ms var(--spring);
 }
 
 /* A settings row presses by TINT, not by shrinking.
@@ -8616,13 +8656,66 @@ button.sh-mobile-setting-row {
  * `border-radius` is 0, so the plate had square corners too, and only the
  * card's `overflow: hidden` rounded it back.
  *
- * The tint stays and is a touch stronger, because it is now the only cue. */
+ * The tint stays and is a touch stronger, paired with subtle inner icon/chevron
+ * motion so every tap on Android feels responsive without shrinking the row. */
 button.sh-mobile-setting-row[data-pressable]:active:not(:disabled) {
 	transform: none;
 }
 
 button.sh-mobile-setting-row:active {
-	background: color-mix(in oklab, var(--fg) 7%, transparent);
+	background: color-mix(in oklab, var(--fg) 11%, transparent);
+}
+
+button.sh-mobile-setting-row:active:not(:disabled) .sh-setting-tile {
+	transform: scale(0.92);
+}
+
+button.sh-mobile-setting-row:active:not(:disabled) .sh-mobile-setting-value svg {
+	transform: translateX(3px);
+}
+
+button.sh-mobile-switch:active:not(:disabled) .sh-switch-knob {
+	transform: scale(0.93);
+}
+
+button.sh-mobile-switch:active:not(:disabled) .sh-switch--on .sh-switch-knob {
+	transform: translateX(18px) scale(0.93);
+}
+
+.gui-motion-off .sh-settings-subpage,
+.gui-motion-off .sh-mobile-settings[data-nav-dir="pop"] {
+	animation: none;
+}
+
+.gui-motion-off button.sh-mobile-setting-row,
+.gui-motion-off button.sh-mobile-setting-row .sh-setting-tile,
+.gui-motion-off button.sh-mobile-setting-row .sh-mobile-setting-value svg,
+.gui-motion-off .sh-settings-subpage-back {
+	transition: none;
+}
+
+.gui-motion-off button.sh-mobile-setting-row:active .sh-setting-tile,
+.gui-motion-off button.sh-mobile-setting-row:active .sh-mobile-setting-value svg {
+	transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-settings-subpage,
+	.sh-mobile-settings[data-nav-dir="pop"] {
+		animation: none;
+	}
+
+	button.sh-mobile-setting-row,
+	button.sh-mobile-setting-row .sh-setting-tile,
+	button.sh-mobile-setting-row .sh-mobile-setting-value svg,
+	.sh-settings-subpage-back {
+		transition: none;
+	}
+
+	button.sh-mobile-setting-row:active .sh-setting-tile,
+	button.sh-mobile-setting-row:active .sh-mobile-setting-value svg {
+		transform: none;
+	}
 }
 
 /* Destructive row: the label turns red on press, never at rest — a permanently

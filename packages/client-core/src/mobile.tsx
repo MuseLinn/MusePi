@@ -350,8 +350,23 @@ if (!(globalThis as { MusePiCompatHost?: unknown }).MusePiCompatHost) {
 	};
 }
 
-initTooltips();
-ensureLiquidGlass();
+// Arm hover tooltips immediately when a fine/hover pointer is already present,
+// or lazily on the first mouse/pen hover event (e.g. a Bluetooth mouse, trackpad,
+// or stylus hot-plugged onto an Android/HarmonyOS phone or tablet). Pure touch
+// sessions pay zero MutationObserver overhead.
+if (typeof window !== "undefined" && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) {
+	initTooltips();
+} else if (typeof window !== "undefined") {
+	const armOnFinePointer = (event: PointerEvent): void => {
+		if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
+		window.removeEventListener("pointermove", armOnFinePointer);
+		window.removeEventListener("pointerover", armOnFinePointer);
+		initTooltips();
+	};
+	window.addEventListener("pointermove", armOnFinePointer, { passive: true });
+	window.addEventListener("pointerover", armOnFinePointer, { passive: true });
+}
+ensureLiquidGlass({ frostOnly: true });
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");
 createRoot(root).render(<Root />);

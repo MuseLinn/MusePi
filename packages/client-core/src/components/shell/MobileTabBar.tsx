@@ -98,6 +98,8 @@ export function MobileTabBar({
 		`sh-tabbar-item${active === id ? " sh-tabbar-item--active" : ""}${id === "settings" ? " sh-tabbar-item--pinned-bottom" : ""}`;
 	const navRef = useRef<HTMLElement | null>(null);
 	const indicatorRef = useRef<HTMLSpanElement | null>(null);
+	const prevIndicatorRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
+	const indicatorAnimRef = useRef<Animation | null>(null);
 	const nudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const [pressedTab, setPressedTab] = useState<MobileTab | null>(null);
 	const [nudgingTab, setNudgingTab] = useState<MobileTab | null>(null);
@@ -138,9 +140,7 @@ export function MobileTabBar({
 	// It runs on mount AND on every `active` change, so a second `useEffect`
 	// that wrote the same `width`/`transform` afterwards was pure duplication —
 	// two owners of one inline style, the second running after paint and
-	// re-stating what the flight had already animated. `flyElement` is a Web
-	// Animations call, so the duplicate did not visibly break the flight, which
-	// is exactly why it survived: it only added a way for the two to disagree.
+	// re-stating what the flight had already animated.
 	useLayoutEffect(() => {
 		const place = (fly: boolean): void => {
 			const nav = navRef.current;
@@ -148,6 +148,21 @@ export function MobileTabBar({
 			if (!nav || !indicator) return;
 			const slot = nav.querySelector<HTMLElement>(`[data-tab-slot="${active}"]`);
 			if (!slot) return;
+			// Capture the indicator's live visual rect BEFORE cancelling any in-flight
+			// animation or moving its resting transform, so both normal switches and
+			// rapid mid-flight taps slide seamlessly inside the bar even when the
+			// outer scene cache was bypassed.
+			const cachedOrigin = fly ? takeMorphRect(tabMorphId(active)) : null;
+			const liveRect = fly ? indicator.getBoundingClientRect() : null;
+			const origin = fly
+				? liveRect && liveRect.width > 0 && liveRect.height > 0
+					? { left: liveRect.left, top: liveRect.top, width: liveRect.width, height: liveRect.height }
+					: (cachedOrigin ?? prevIndicatorRectRef.current)
+				: null;
+
+			indicatorAnimRef.current?.cancel();
+			indicatorAnimRef.current = null;
+
 			const n = nav.getBoundingClientRect();
 			const s = slot.getBoundingClientRect();
 			// Slots are the same size in a fixed bar, but a disabled item still
@@ -156,7 +171,12 @@ export function MobileTabBar({
 			indicator.style.width = `${s.width}px`;
 			indicator.style.height = `${s.height}px`;
 			indicator.style.transform = `translate(${s.left - n.left}px, ${s.top - n.top}px)`;
-			if (fly) flyElement(indicator, takeMorphRect(tabMorphId(active)));
+			if (s.width > 0 && s.height > 0) {
+				prevIndicatorRectRef.current = { left: s.left, top: s.top, width: s.width, height: s.height };
+			}
+			if (fly && origin) {
+				indicatorAnimRef.current = flyElement(indicator, origin);
+			}
 		};
 		place(true);
 		// Crossing the lg breakpoint rotates the bar into the side rail; the

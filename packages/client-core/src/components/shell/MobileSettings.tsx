@@ -1349,6 +1349,7 @@ function SettingSwitch({
 			className="sh-mobile-setting-row sh-mobile-switch"
 			disabled={disabled}
 			onClick={() => onChange(!checked)}
+			{...pressableProps({ disabled })}
 		>
 			<SettingLabel label={label} hint={hint} icon={icon} tile={tile} />
 			<span className={`sh-switch${checked ? " sh-switch--on" : ""}`} aria-hidden="true">
@@ -3177,7 +3178,7 @@ function SettingsDetailPane({
 
 	return (
 		<aside className="ms-settings-detail" aria-label={title} data-detail-page={activePage}>
-			<div className="ms-settings-detail-inner">
+			<div className="ms-settings-detail-inner" key={activePage}>
 				<header className="ms-settings-detail-head">
 					<h2>{title}</h2>
 				</header>
@@ -3235,6 +3236,11 @@ export function MobileSettings({
 	onLeave?(): void;
 }): ReactNode {
 	const [page, setPage] = useState<SettingsPage | null>(null);
+	const prevPageRef = useRef<SettingsPage | null>(null);
+	const isPoppingToHub = prevPageRef.current !== null && page === null;
+	useEffect(() => {
+		prevPageRef.current = page;
+	}, [page]);
 	const [searchQuery, setSearchQuery] = useState<string>("");
 	const [onboardingOpen, setOnboardingOpen] = useState(false);
 	const [requireAuth, setRequireAuth] = useState<boolean>(readRequireAuthPref);
@@ -3368,7 +3374,7 @@ export function MobileSettings({
 			const subBadge =
 				page === "providers" ? providersBadge : page === "role-models" ? defaultModelBadge : usageBadge;
 			return (
-				<SettingsSubPage title={subTitle} onBack={() => setPage(null)}>
+				<SettingsSubPage key={page} title={subTitle} onBack={() => setPage(null)}>
 					<SettingsHeroCard variant={page} badge={subBadge} />
 					<MobileModelsUsagePanel
 						section={page}
@@ -3383,7 +3389,7 @@ export function MobileSettings({
 		if (page === "search") {
 			return (
 				<>
-					<SettingsSubPage title={t("shell.settingsSearchTitle")} onBack={() => setPage(null)}>
+					<SettingsSubPage key={page} title={t("shell.settingsSearchTitle")} onBack={() => setPage(null)}>
 						<MobileSettingsSearchView
 							client={client}
 							query={searchQuery}
@@ -3398,7 +3404,7 @@ export function MobileSettings({
 		}
 		if (page === "voice") {
 			return (
-				<SettingsSubPage title={t("shell.settingsVoiceIo")} onBack={() => setPage(null)}>
+				<SettingsSubPage key={page} title={t("shell.settingsVoiceIo")} onBack={() => setPage(null)}>
 					<SettingsHeroCard variant="voice" badge={voiceEngine} />
 					<MobileNativeSpeechCard offline={!client} />
 					{client && <VoicePanel client={client} />}
@@ -3407,7 +3413,7 @@ export function MobileSettings({
 		}
 		if (page === "local-linux") {
 			return (
-				<SettingsSubPage title={t("settings.localLinux.title")} onBack={() => setPage(null)}>
+				<SettingsSubPage key={page} title={t("settings.localLinux.title")} onBack={() => setPage(null)}>
 					<SettingsHeroCard variant="local-linux" badge={localRuntimeLabel} />
 					<LocalRuntimePanel currentLink={currentLink} onConnect={connectHandler} bare />
 				</SettingsSubPage>
@@ -3415,7 +3421,7 @@ export function MobileSettings({
 		}
 		if (page === "storage") {
 			return (
-				<SettingsSubPage title={t("settings.mobile.storage")} onBack={() => setPage(null)}>
+				<SettingsSubPage key={page} title={t("settings.mobile.storage")} onBack={() => setPage(null)}>
 					<SettingsHeroCard variant="storage" badge={cacheLabel} />
 					<MobileStorageSettings onCleared={() => {}} bare />
 				</SettingsSubPage>
@@ -3424,7 +3430,7 @@ export function MobileSettings({
 		if (page === "about") {
 			return (
 				<>
-					<SettingsSubPage title={t("settings.mobile.about")} onBack={() => setPage(null)}>
+					<SettingsSubPage key={page} title={t("settings.mobile.about")} onBack={() => setPage(null)}>
 						<SettingsHeroCard variant="about" badge={version || undefined} />
 						<MobileAboutSettings link={currentLink} onOpenGuide={openGuide} bare />
 					</SettingsSubPage>
@@ -3438,6 +3444,7 @@ export function MobileSettings({
 		<div
 			className="sh-mobile-settings"
 			data-layout={isWide ? "split" : "single"}
+			data-nav-dir={isPoppingToHub ? "pop" : undefined}
 			role="region"
 			aria-label={t("settings.settings")}
 		>
@@ -3701,7 +3708,7 @@ export function MobileSettings({
 				</div>
 
 				{onLeave && (
-					<button type="button" className="sh-mobile-disconnect" onClick={onLeave}>
+					<button type="button" className="sh-mobile-disconnect" onClick={onLeave} {...pressableProps()}>
 						<LogOut size={17} aria-hidden />
 						<span>{t("settings.disconnect2")}</span>
 					</button>
