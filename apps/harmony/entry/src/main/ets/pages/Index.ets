@@ -53,6 +53,7 @@ import { effectiveFontScaleStep, fontScaleStepOf, scaledFontSize } from '../comm
 import { authenticateUser, isSystemAuthAvailable } from '../common/user-auth';
 import { inkOn } from '../common/contrast';
 import { deleteCredential, getCredential, putCredential } from '../common/credential-store';
+import { DAEMON_DIRECT_CRED_KEY, resolveDaemonTargetFromDirectLink } from '../common/daemon-client';
 import {
 	LanDiscoveryScanner,
 	NearbyLanHost,
@@ -1483,6 +1484,7 @@ struct Index {
 	 */
 	private connectLocalLinux(wsUrl: string, port: number): void {
 		this.lastPairHost = `127.0.0.1:${port}`;
+		void deleteCredential(DAEMON_DIRECT_CRED_KEY);
 		if (PrefsStore.get('everBound', '0') !== '1') {
 			PrefsStore.set('everBound', '1');
 			this.everBound = true;
@@ -5611,6 +5613,11 @@ struct Index {
 		}
 		triggerHaptic('confirm');
 		const name = this.linkName.trim();
+		const target = resolveDaemonTargetFromDirectLink(url, name !== '' ? name : 'Remote Host');
+		if (target !== null) {
+			this.lastPairHost = name !== '' ? name : target.label;
+			void putCredential(DAEMON_DIRECT_CRED_KEY, url);
+		}
 		const js = `window.__musepiConnectLink && window.__musepiConnectLink(${JSON.stringify(url)}, ${JSON.stringify(name)})`;
 		this.runPageJs(js, 'link');
 		// Same one-shot contract as the pair form: closed by the page on success.

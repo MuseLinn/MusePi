@@ -398,4 +398,47 @@ describe("HostClient", () => {
 		expect(seen.length).toBe(2);
 		client.close();
 	});
+
+	it("routes !cmd through session.bashCommand and folds bashExecution message_end live", async () => {
+		globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+		const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+		const client = new HostClient("ws://127.0.0.1:1234/");
+		client.connect();
+		const { ws } = connectToDaemon("ws://127.0.0.1:1234/", (method, params) => {
+			calls.push({ method, params: (params ?? {}) as Record<string, unknown> });
+			if (method === "session.bashCommand") {
+				return { command: "uname -a", exitCode: 0, output: "Linux openEuler 6.6.0 aarch64" };
+			}
+			return defaultHandler()(method);
+		});
+		await onceSnapshot(client, s => s.phase === "live");
+
+		await client.sendPrompt("!uname -a");
+		expect(calls.some(c => c.method === "session.bashCommand" && c.params.command === "!uname -a")).toBe(true);
+		expect(calls.some(c => c.method === "session.send")).toBe(false);
+
+		ws.onmessage?.({
+			data: JSON.stringify({
+				kind: "event",
+				seq: 1,
+				payload: {
+					type: "message_end",
+					message: {
+						role: "bashExecution",
+						command: "uname -a",
+						output: "Linux openEuler 6.6.0 aarch64",
+						exitCode: 0,
+						cancelled: false,
+						truncated: false,
+						timestamp: 1700000000000,
+						excludeFromContext: false,
+					},
+				},
+			}),
+		});
+		await flushMicrotasks();
+		const entries = client.getSnapshot().entries;
+		expect(entries.some(e => e.type === "message" && e.message.role === "bashExecution")).toBe(true);
+		client.close();
+	});
 });

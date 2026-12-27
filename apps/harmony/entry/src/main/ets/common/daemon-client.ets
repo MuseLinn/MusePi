@@ -9,6 +9,7 @@ const DOMAIN: number = 0x0000;
 
 /** PrefsStore key storing an optional direct daemon WebSocket URL override. */
 export const DAEMON_DIRECT_WS_PREF_KEY: string = 'daemonDirectWsUrl';
+export const DAEMON_DIRECT_CRED_KEY: string = 'musepi.daemon.directLink';
 
 /** Default JSON-RPC request timeout in milliseconds. */
 export const DEFAULT_RPC_TIMEOUT_MS: number = 12000;
@@ -554,13 +555,23 @@ export async function resolveActiveDaemonTarget(
 	savedHostsJson: string,
 	currentHostLabel: string,
 ): Promise<DaemonConnectionTarget | null> {
-	if (localRunning && localWsUrl.trim() !== '') {
+	const labelTrim = currentHostLabel.trim();
+	const isExplicitRemoteLabel =
+		labelTrim !== '' &&
+		!labelTrim.startsWith('127.0.0.1') &&
+		!labelTrim.startsWith('localhost') &&
+		labelTrim.indexOf('Local Linux') < 0 &&
+		labelTrim.indexOf('本机') < 0;
+	if (!isExplicitRemoteLabel && localRunning && localWsUrl.trim() !== '') {
 		const localTarget = resolveDaemonTargetFromDirectLink(localWsUrl, '127.0.0.1 (Local Linux)');
 		if (localTarget !== null) {
 			return localTarget;
 		}
 	}
-	const savedDirect = PrefsStore.get(DAEMON_DIRECT_WS_PREF_KEY, '').trim();
+	const credDirect = (await getCredential(DAEMON_DIRECT_CRED_KEY)) ?? '';
+	const savedDirect = credDirect.trim() !== ''
+		? credDirect.trim()
+		: PrefsStore.get(DAEMON_DIRECT_WS_PREF_KEY, '').trim();
 	if (savedDirect !== '') {
 		const directTarget = resolveDaemonTargetFromDirectLink(savedDirect, currentHostLabel);
 		if (directTarget !== null) {
@@ -590,6 +601,12 @@ export async function resolveActiveDaemonTarget(
 			if (target !== null) {
 				return target;
 			}
+		}
+	}
+	if (localRunning && localWsUrl.trim() !== '') {
+		const localTarget = resolveDaemonTargetFromDirectLink(localWsUrl, '127.0.0.1 (Local Linux)');
+		if (localTarget !== null) {
+			return localTarget;
 		}
 	}
 	return null;

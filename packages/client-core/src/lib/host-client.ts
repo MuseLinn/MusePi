@@ -167,6 +167,15 @@ export class HostClient implements SessionClient {
 
 	async sendPrompt(text: string, images?: ImageContent[]): Promise<void> {
 		if (!this.#sessionId) return;
+		const trimmed = text.trim();
+		if (trimmed.startsWith("!") && trimmed.length > 1 && (!images || images.length === 0)) {
+			await this.#rpc(
+				"session.bashCommand",
+				{ sessionId: this.#sessionId, command: trimmed },
+				{ timeoutMs: 60_000 },
+			);
+			return;
+		}
 		await this.#rpc("session.send", {
 			sessionId: this.#sessionId,
 			text,
@@ -769,6 +778,23 @@ export class HostClient implements SessionClient {
 					// Protocol contract: message payload is an AssistantMessage.
 					this.#stream = message as unknown as AssistantMessage;
 					this.#streamDone = type === "message_end";
+				} else if (type === "message_end" && message && message.role === "bashExecution") {
+					// session.bashCommand broadcasts message_end without an entry frame;
+					// append it locally so `!cmd` shell cards render live on Mobile/Harmony.
+					const ts = typeof message.timestamp === "number" ? message.timestamp : Date.now();
+					const syntheticId = `__bash-${ts}-${String(message.command ?? "").slice(0, 24)}`;
+					if (!this.#entries.some(entry => entry.id === syntheticId)) {
+						this.#entries = [
+							...this.#entries,
+							{
+								type: "message",
+								id: syntheticId,
+								parentId: this.#entries[this.#entries.length - 1]?.id ?? null,
+								timestamp: new Date(ts).toISOString(),
+								message: message as unknown as Extract<SessionEntry, { type: "message" }>["message"],
+							} satisfies SessionEntry,
+						];
+					}
 				}
 				break;
 			}

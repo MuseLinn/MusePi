@@ -1974,7 +1974,7 @@
     },
     {
       "name": "runtime_ed1_desc",
-      "value": "1. Open HiShell (official Fusion Dev Engine openEuler) below. 2. Paste the command to install & start the standalone MusePi daemon (prints a musepi-host:// link). 3. Paste the link on Connect, or return here to probe 127.0.0.1:{3113,8301,8399}."
+      "value": "1. Open HiShell (official Fusion Dev Engine openEuler) below. 2. Paste the command to install & start the standalone MusePi daemon (prints a ws:// link). 3. Paste the link on Connect, or return here to probe 127.0.0.1:{3113,8301,8399}."
     },
     {
       "name": "runtime_ed1_cmd_label",

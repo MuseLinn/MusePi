@@ -298,7 +298,7 @@ export function formatSha256Prefix(sha256: string, length: number = 12): string 
  */
 export function buildOpenEulerBootstrapCommand(port: number): string {
 	const safePort = port >= 1 && port <= 65535 ? port : DEFAULT_LOCAL_LINUX_PORTS[0];
-	return `dnf install -y git curl unzip bash openssl && mkdir -p ~/.musepi ~/.local/bin && (test -s ~/.musepi/local-daemon.token || openssl rand -hex 24 > ~/.musepi/local-daemon.token) && chmod 600 ~/.musepi/local-daemon.token && (test -x ~/.local/bin/musepi || (curl -fsSL https://github.com/MuseLinn/MusePi/releases/latest/download/musepi-linux-arm64 -o ~/.local/bin/musepi && chmod +x ~/.local/bin/musepi)) && TOKEN="$(cat ~/.musepi/local-daemon.token)" && VM_IP="$(hostname -I 2>/dev/null | awk '{print $1}')" && echo "Connect link: musepi-host://\${VM_IP:-127.0.0.1}:${safePort}/ws?token=$TOKEN" && ~/.local/bin/musepi serve --port ${safePort} --host 0.0.0.0 --remote-token "$TOKEN"`;
+	return `dnf install -y git curl unzip bash openssl && mkdir -p ~/.musepi ~/.local/bin && (test -s ~/.musepi/local-daemon.token || openssl rand -hex 24 > ~/.musepi/local-daemon.token) && chmod 600 ~/.musepi/local-daemon.token && (test -x ~/.local/bin/musepi || (curl -fsSL https://github.com/MuseLinn/MusePi/releases/latest/download/musepi-linux-arm64 -o ~/.local/bin/musepi && chmod +x ~/.local/bin/musepi)) && TOKEN="$(cat ~/.musepi/local-daemon.token)" && VM_IP="$(hostname -I 2>/dev/null | awk '{print $1}')" && echo "Connect link: ws://\${VM_IP:-127.0.0.1}:${safePort}/ws?token=$TOKEN" && ~/.local/bin/musepi serve --port ${safePort} --host 0.0.0.0 --remote-token "$TOKEN"`;
 }
 
 /**

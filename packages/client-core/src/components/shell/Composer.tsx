@@ -1097,58 +1097,62 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 		autosize(taRef.current, !expanded);
 	}, [expanded, text]);
 
-	const send = useCallback(async (): Promise<void> => {
-		const trimmed = text.trim();
-		if (!canPrompt || sendingRef.current) return;
-		if (!trimmed && pending.length === 0 && files.length === 0) return;
-		// The first send from the draft screen creates and focuses a session
-		// while the request is in flight — the draft key changes underneath us,
-		// so remember the key the text actually belongs to and clear THAT one.
-		const sendKey = draftKeyRef.current;
-		if (files.some(f => f.status === "uploading")) {
-			setSendError(t("general.attachmentUploadPending"));
-			return;
-		}
-		const failed = files.find(f => f.status === "error" || !f.url);
-		if (failed) {
-			setSendError(t("general.attachmentUploadFailedNamed", { name: failed.name }));
-			return;
-		}
-		sendingRef.current = true;
-		setSending(true);
-		setSendError(null);
-		try {
-			const references = files.map(f => attachmentReferenceLine(f.url ?? "", f.name));
-			await client.sendPrompt(composePromptWithAttachments(trimmed, references), toImageContent(pending));
-			revokePreviews(pending);
-			setPending([]);
-			setFiles([]);
-			setText("");
-			writeDraft(sendKey, "");
-			writeDraft(draftKeyRef.current, "");
-			// The candidate described the turn that just ended, not the one this
-			// message starts: keeping it would offer a reply to a stale context.
-			clearPromptSuggestion(focusedSessionId ?? "");
-			haptic(8);
-		} catch (error) {
-			if (isUpdateRestartPendingError(error)) {
-				// Update restart admission refused the prompt: it was NOT
-				// sent and never queued. The draft stays in the composer
-				// (the clear above only ran on success); say so once via
-				// the toast deck instead of the raw daemon error.
-				pushActionToast({
-					kind: "error",
-					message: t("general.updateRestartPending"),
-					dedupeKey: "update-restart-pending",
-				});
-			} else {
-				setSendError(error instanceof Error ? error.message : String(error));
+	const send = useCallback(
+		async (overrideText?: string): Promise<void> => {
+			const effectiveText = typeof overrideText === "string" ? overrideText : text;
+			const trimmed = effectiveText.trim();
+			if (!canPrompt || sendingRef.current) return;
+			if (!trimmed && pending.length === 0 && files.length === 0) return;
+			// The first send from the draft screen creates and focuses a session
+			// while the request is in flight — the draft key changes underneath us,
+			// so remember the key the text actually belongs to and clear THAT one.
+			const sendKey = draftKeyRef.current;
+			if (files.some(f => f.status === "uploading")) {
+				setSendError(t("general.attachmentUploadPending"));
+				return;
 			}
-		} finally {
-			sendingRef.current = false;
-			setSending(false);
-		}
-	}, [client, canPrompt, text, pending, files]);
+			const failed = files.find(f => f.status === "error" || !f.url);
+			if (failed) {
+				setSendError(t("general.attachmentUploadFailedNamed", { name: failed.name }));
+				return;
+			}
+			sendingRef.current = true;
+			setSending(true);
+			setSendError(null);
+			try {
+				const references = files.map(f => attachmentReferenceLine(f.url ?? "", f.name));
+				await client.sendPrompt(composePromptWithAttachments(trimmed, references), toImageContent(pending));
+				revokePreviews(pending);
+				setPending([]);
+				setFiles([]);
+				setText("");
+				writeDraft(sendKey, "");
+				writeDraft(draftKeyRef.current, "");
+				// The candidate described the turn that just ended, not the one this
+				// message starts: keeping it would offer a reply to a stale context.
+				clearPromptSuggestion(focusedSessionId ?? "");
+				haptic(8);
+			} catch (error) {
+				if (isUpdateRestartPendingError(error)) {
+					// Update restart admission refused the prompt: it was NOT
+					// sent and never queued. The draft stays in the composer
+					// (the clear above only ran on success); say so once via
+					// the toast deck instead of the raw daemon error.
+					pushActionToast({
+						kind: "error",
+						message: t("general.updateRestartPending"),
+						dedupeKey: "update-restart-pending",
+					});
+				} else {
+					setSendError(error instanceof Error ? error.message : String(error));
+				}
+			} finally {
+				sendingRef.current = false;
+				setSending(false);
+			}
+		},
+		[client, canPrompt, text, pending, files],
+	);
 
 	/**
 	 * Native composer bridge.
@@ -1252,9 +1256,11 @@ export function Composer({ client, draftScope = "" }: ComposerProps): ReactNode 
 			}
 			if (intent.type === "send") {
 				// The bar mirrors the draft, so it may be ahead of the last
-				// React commit by one keystroke; take its text as the truth.
-				if (typeof intent.text === "string") setText(intent.text);
-				void send();
+				// React commit by one keystroke; pass its text directly so
+				// send() never reads a stale closure value.
+				const nextText = typeof intent.text === "string" ? intent.text : undefined;
+				if (nextText !== undefined) setText(nextText);
+				void send(nextText);
 			}
 		};
 		return () => {
