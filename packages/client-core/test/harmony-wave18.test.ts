@@ -15,13 +15,13 @@ const EN_STRINGS = JSON.parse(
 
 interface LocalRuntimeWave18Module {
 	LOCAL_RUNTIME_EDITION_OPENEULER: string;
-	LOCAL_RUNTIME_EDITION_ALPINE: string;
+	LOCAL_RUNTIME_EDITION_UML: string;
 	LOCAL_RUNTIME_CONTAINER_DISTRO: string;
 	LOCAL_RUNTIME_CONTAINER_ARCH: string;
-	LOCAL_RUNTIME_ALPINE_SHA256: string;
+	LOCAL_RUNTIME_KERNEL_VERSION: string;
 	LOCAL_RUNTIME_OPENEULER_BUNDLE: string;
-	LOCAL_RUNTIME_REMOTE_ARTIFACT: string;
-	LOCAL_RUNTIME_MIRRORS: Array<{ id: string; region: string; label: string; probeUrl: string; imageBaseUrl: string }>;
+	LOCAL_RUNTIME_HISHELL_BUNDLE: string;
+	LOCAL_RUNTIME_UML_SEED_SHA256: string;
 	resolveRuntimeFormFactor(
 		deviceType: string,
 		freeformWindow: boolean,
@@ -35,10 +35,7 @@ interface LocalRuntimeWave18Module {
 		freeformWindow: boolean;
 	};
 	buildOpenEulerBootstrapCommand(port: number): string;
-	buildLocalLinuxBootstrapCommand(distro: string, port: number): string;
-	expectedSha256ForMirror(mirrorId: string, imageUrl: string): string;
 	formatSha256Prefix(sha256: string, length?: number): string;
-	resolveLocalRuntimeImageUrl(baseUrl: string, artifactName?: string): string;
 }
 
 function loadLocalRuntimeWave18(): LocalRuntimeWave18Module {
@@ -49,106 +46,81 @@ function loadLocalRuntimeWave18(): LocalRuntimeWave18Module {
 	const transpiler = new Bun.Transpiler({ loader: "ts" });
 	const js = transpiler.transformSync(stripped);
 	const factory = new Function(
+		"common",
 		"http",
 		"fs",
-		"cryptoFramework",
 		"hilog",
+		"linuxVm",
 		"PrefsStore",
 		`${js}
 return {
 	LOCAL_RUNTIME_EDITION_OPENEULER,
-	LOCAL_RUNTIME_EDITION_ALPINE,
+	LOCAL_RUNTIME_EDITION_UML,
 	LOCAL_RUNTIME_CONTAINER_DISTRO,
 	LOCAL_RUNTIME_CONTAINER_ARCH,
-	LOCAL_RUNTIME_ALPINE_SHA256,
+	LOCAL_RUNTIME_KERNEL_VERSION,
 	LOCAL_RUNTIME_OPENEULER_BUNDLE,
-	LOCAL_RUNTIME_REMOTE_ARTIFACT,
-	LOCAL_RUNTIME_MIRRORS,
+	LOCAL_RUNTIME_HISHELL_BUNDLE,
+	LOCAL_RUNTIME_UML_SEED_SHA256,
 	resolveRuntimeFormFactor,
 	buildOpenEulerBootstrapCommand,
-	buildLocalLinuxBootstrapCommand,
-	expectedSha256ForMirror,
 	formatSha256Prefix,
-	resolveLocalRuntimeImageUrl,
 };`,
 	) as (...args: unknown[]) => LocalRuntimeWave18Module;
-	return factory({}, {}, {}, { warn: () => {} }, { get: () => "", set: () => {} });
+	return factory({}, {}, {}, { warn: () => {}, error: () => {} }, undefined, { get: () => "", set: () => {} });
 }
 
 const runtime = loadLocalRuntimeWave18();
 
-describe("Wave-18 Stream 18B: Dual-Edition HarmonyOS Local Linux Runtime Model", () => {
-	test("detects PC / 2in1 / freeform computer mode vs phone / tablet touch mode and orders editions accordingly", () => {
+describe("Wave-18/27: Dual-Mode HarmonyOS Local Linux Runtime Model", () => {
+	test("detects PC / 2in1 / freeform computer mode vs phone / tablet touch mode and orders openEuler vs uml", () => {
 		const pcNative = runtime.resolveRuntimeFormFactor("2in1", false);
 		expect(pcNative.isPcMode).toBe(true);
 		expect(pcNative.formFactor).toBe("pc");
 		expect(pcNative.primaryEdition).toBe("openeuler");
-		expect(pcNative.secondaryEdition).toBe("alpine");
-		expect(pcNative.editionOrder).toEqual(["openeuler", "alpine"]);
+		expect(pcNative.secondaryEdition).toBe("uml");
+		expect(pcNative.editionOrder).toEqual(["openeuler", "uml"]);
 
 		const matePadEdgePcMode = runtime.resolveRuntimeFormFactor("tablet", true);
 		expect(matePadEdgePcMode.isPcMode).toBe(true);
 		expect(matePadEdgePcMode.formFactor).toBe("pc");
-		expect(matePadEdgePcMode.editionOrder).toEqual(["openeuler", "alpine"]);
+		expect(matePadEdgePcMode.editionOrder).toEqual(["openeuler", "uml"]);
 
 		const matePadEdgeTabletMode = runtime.resolveRuntimeFormFactor("tablet", false);
 		expect(matePadEdgeTabletMode.isPcMode).toBe(false);
 		expect(matePadEdgeTabletMode.formFactor).toBe("tablet");
-		expect(matePadEdgeTabletMode.primaryEdition).toBe("alpine");
-		expect(matePadEdgeTabletMode.editionOrder).toEqual(["alpine", "openeuler"]);
+		expect(matePadEdgeTabletMode.primaryEdition).toBe("uml");
+		expect(matePadEdgeTabletMode.editionOrder).toEqual(["uml", "openeuler"]);
 
 		const phoneMode = runtime.resolveRuntimeFormFactor("phone", false);
 		expect(phoneMode.isPcMode).toBe(false);
 		expect(phoneMode.formFactor).toBe("phone");
-		expect(phoneMode.primaryEdition).toBe("alpine");
-		expect(phoneMode.editionOrder).toEqual(["alpine", "openeuler"]);
+		expect(phoneMode.primaryEdition).toBe("uml");
+		expect(phoneMode.editionOrder).toEqual(["uml", "openeuler"]);
 	});
 
-	test("builds dedicated openEuler (融合开发引擎) bootstrap command and preserves Alpine/Debian fallbacks", () => {
+	test("pins openEuler + HiShell bundle IDs, Alpine 3.24.4 ARM64 UML 6.18 metadata, and bootstrap command", () => {
+		expect(runtime.LOCAL_RUNTIME_CONTAINER_DISTRO).toBe("Alpine 3.24.4");
+		expect(runtime.LOCAL_RUNTIME_CONTAINER_ARCH).toBe("arm64");
+		expect(runtime.LOCAL_RUNTIME_KERNEL_VERSION).toBe("Linux 6.18.67 UML");
+		expect(runtime.LOCAL_RUNTIME_OPENEULER_BUNDLE).toBe("com.huawei.developer.rgm.images_openeuler22.03");
+		expect(runtime.LOCAL_RUNTIME_HISHELL_BUNDLE).toBe("com.huawei.hmos.hishell");
+		expect(runtime.LOCAL_RUNTIME_UML_SEED_SHA256).toBe(
+			"da848292db7bf97af5998b3e8f5f8e80624fc9b8395c0f9c6eac9a07026cecc9",
+		);
+
 		const openEulerDefault = runtime.buildOpenEulerBootstrapCommand(3113);
 		expect(openEulerDefault).toContain("dnf install -y");
 		expect(openEulerDefault).toContain("https://bun.sh/install");
 		expect(openEulerDefault).toContain("musepi daemon --host 127.0.0.1 --port 3113");
-
-		expect(runtime.buildLocalLinuxBootstrapCommand("openeuler", 8301)).toBe(
-			runtime.buildOpenEulerBootstrapCommand(8301),
-		);
 		expect(runtime.buildOpenEulerBootstrapCommand(0)).toContain("--port 3113");
-		expect(runtime.buildLocalLinuxBootstrapCommand("alpine", 3113)).toContain("apk add --no-cache");
-		expect(runtime.buildLocalLinuxBootstrapCommand("debian", 3113)).toContain(
-			"musepi daemon --host 127.0.0.1 --port 3113",
-		);
-	});
 
-	test("pins Alpine v3.21 aarch64 mirror URLs and verifies official SHA-256 for built-in mirrors", () => {
-		expect(runtime.LOCAL_RUNTIME_CONTAINER_DISTRO).toBe("Alpine 3.21.3");
-		expect(runtime.LOCAL_RUNTIME_CONTAINER_ARCH).toBe("aarch64");
-		expect(runtime.LOCAL_RUNTIME_REMOTE_ARTIFACT).toBe("alpine-minirootfs-3.21.3-aarch64.tar.gz");
-		expect(runtime.LOCAL_RUNTIME_ALPINE_SHA256).toBe(
-			"ead8a4b37867bd19e7417dd078748e2312c0aea364403d96758d63ea8ff261ea",
-		);
-		expect(runtime.LOCAL_RUNTIME_OPENEULER_BUNDLE).toBe("com.huawei.developer.rgm.images_openeuler22.03");
-
-		for (const id of ["cloudflare", "tuna", "aliyun", "huawei"]) {
-			const mirror = runtime.LOCAL_RUNTIME_MIRRORS.find(m => m.id === id);
-			expect(mirror, `mirror ${id}`).toBeDefined();
-			expect(mirror!.imageBaseUrl).toContain("/alpine/v3.21/releases/aarch64");
-			const imageUrl = runtime.resolveLocalRuntimeImageUrl(mirror!.imageBaseUrl);
-			expect(imageUrl.endsWith("/alpine-minirootfs-3.21.3-aarch64.tar.gz")).toBe(true);
-			expect(runtime.expectedSha256ForMirror(id, imageUrl)).toBe(runtime.LOCAL_RUNTIME_ALPINE_SHA256);
-		}
-		expect(
-			runtime.expectedSha256ForMirror(
-				"custom",
-				"https://mirror.example.com/alpine-minirootfs-3.21.3-aarch64.tar.gz",
-			),
-		).toBe("");
-		expect(runtime.formatSha256Prefix(runtime.LOCAL_RUNTIME_ALPINE_SHA256, 16)).toBe("ead8a4b37867bd19…");
+		expect(runtime.formatSha256Prefix(runtime.LOCAL_RUNTIME_UML_SEED_SHA256, 8)).toBe("da848292…");
 		expect(runtime.formatSha256Prefix("invalid")).toBe("");
 	});
 });
 
-describe("Wave-18 Stream 18B: MuseSettings Dual-Edition Code Workbench UI Contract", () => {
+describe("Wave-18/27: MuseSettings 2-Card Code Workbench UI Contract", () => {
 	test("Hero card displays live detected form factor from deviceInfo.deviceType + windowState freeform signal", () => {
 		expect(SETTINGS).toContain(
 			"resolveRuntimeFormFactor(rawDeviceType, isFreeformWindowStatus(this.winState.windowStatus))",
@@ -158,35 +130,23 @@ describe("Wave-18 Stream 18B: MuseSettings Dual-Edition Code Workbench UI Contra
 		expect(SETTINGS).toContain("app.string.runtime_probe_loopback_btn");
 	});
 
-	test("renders distinct Edition 1 (openEuler Fusion Dev Engine) and Edition 2 (Alpine 3.21.3 aarch64) with form-factor priority", () => {
+	test("renders strictly 2 clean workbench cards (openEuler + built-in ARM64 UML) with zero Termony/Alpine container card", () => {
 		expect(SETTINGS).toContain("workbenchOpenEulerCard()");
-		expect(SETTINGS).toContain("workbenchAlpineContainerCard()");
+		expect(SETTINGS).toContain("workbenchBuiltinVmCard()");
+		expect(SETTINGS).not.toContain("workbenchAlpineContainerCard");
+		expect(SETTINGS).not.toContain("Termony");
+		expect(SETTINGS).not.toContain("TinyEMU");
 		expect(SETTINGS).toContain(
-			"if (this.isPcFormFactor()) {\n\t\t\t\t\tthis.workbenchOpenEulerCard()\n\t\t\t\t\tthis.workbenchAlpineContainerCard()\n\t\t\t\t} else {\n\t\t\t\t\tthis.workbenchAlpineContainerCard()\n\t\t\t\t\tthis.workbenchOpenEulerCard()\n\t\t\t\t}",
+			"if (this.isPcFormFactor()) {\n\t\t\t\t\tthis.workbenchOpenEulerCard()\n\t\t\t\t\tthis.workbenchBuiltinVmCard()\n\t\t\t\t} else {\n\t\t\t\t\tthis.workbenchBuiltinVmCard()\n\t\t\t\t\tthis.workbenchOpenEulerCard()\n\t\t\t\t}",
 		);
-		expect(SETTINGS).toContain("app.string.runtime_ed1_overline");
-		expect(SETTINGS).toContain("app.string.runtime_ed1_title");
-		expect(SETTINGS).toContain("app.string.runtime_ed1_badge_pc");
-		expect(SETTINGS).toContain("app.string.runtime_ed1_badge_pc_only");
-		expect(SETTINGS).toContain("app.string.runtime_ed1_badge_tech");
+		expect(SETTINGS).toContain("this.handleOpenHishellTerminal()");
 		expect(SETTINGS).toContain("buildOpenEulerBootstrapCommand(this.localActivePort())");
 		expect(SETTINGS).toContain("this.copyOpenEulerCommand()");
-
-		expect(SETTINGS).toContain("app.string.runtime_ed2_overline");
-		expect(SETTINGS).toContain("app.string.runtime_ed2_title");
-		expect(SETTINGS).toContain("app.string.runtime_ed2_badge_mobile");
-		expect(SETTINGS).toContain("app.string.runtime_ed2_badge_tech");
-		expect(SETTINGS).toContain("app.string.runtime_ed2_meta_version");
-		expect(SETTINGS).toContain("app.string.runtime_ed2_meta_size");
-		expect(SETTINGS).toContain("app.string.runtime_ed2_meta_sha256");
-		expect(SETTINGS).toContain("app.string.runtime_ed2_meta_path");
-		expect(SETTINGS).toContain("app.string.runtime_ed2_sha_verified");
-		expect(SETTINGS).toContain("expectedSha256ForMirror(activeMirror.id, imageUrl)");
 	});
 });
 
-describe("Wave-18 Stream 18B: Bilingual string parity (base vs en_US)", () => {
-	test("all Wave-18 dual-edition keys exist in both base and en_US with full 1:1 parity", () => {
+describe("Wave-18/27: Bilingual string parity (base vs en_US)", () => {
+	test("all workbench and onboarding keys exist in both base and en_US with full 1:1 parity", () => {
 		const baseMap = new Map(BASE_STRINGS.string.map(s => [s.name, s.value]));
 		const enMap = new Map(EN_STRINGS.string.map(s => [s.name, s.value]));
 		const requiredKeys = [
@@ -201,21 +161,17 @@ describe("Wave-18 Stream 18B: Bilingual string parity (base vs en_US)", () => {
 			"runtime_ed1_desc",
 			"runtime_ed1_cmd_label",
 			"runtime_ed1_copy_btn",
-			"runtime_ed2_overline",
-			"runtime_ed2_title",
-			"runtime_ed2_badge_mobile",
-			"runtime_ed2_badge_tech",
-			"runtime_ed2_desc",
-			"runtime_ed2_meta_version",
-			"runtime_ed2_meta_size",
-			"runtime_ed2_meta_sha256",
-			"runtime_ed2_meta_path",
-			"runtime_ed2_sha_verified",
-			"runtime_ed2_fallback_title",
+			"onboarding_s2_sub",
+			"onboarding_s2_local_title",
+			"onboarding_s2_local_sub",
+			"onboarding_mode_local_title",
+			"onboarding_mode_local_desc",
 		];
 		for (const key of requiredKeys) {
 			expect(baseMap.get(key), `base missing ${key}`).toBeTruthy();
 			expect(enMap.get(key), `en_US missing ${key}`).toBeTruthy();
+			expect(baseMap.get(key), `base has stale Termony in ${key}`).not.toContain("Termony");
+			expect(enMap.get(key), `en_US has stale Termony in ${key}`).not.toContain("Termony");
 		}
 		const baseOnlyAllow = new Set(["module_desc", "ability_desc"]);
 		const missingInEn = [...baseMap.keys()].filter(k => !enMap.has(k) && !baseOnlyAllow.has(k));

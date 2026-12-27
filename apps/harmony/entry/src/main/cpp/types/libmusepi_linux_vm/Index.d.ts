@@ -7,22 +7,25 @@ export interface VmEngineInfo {
   booted: boolean;
   forwardPort: number;
   logCount: number;
+  cpuCount: number;
+  memoryMb: number;
+  error: string;
 }
 
-export interface VmExtractResult {
+export interface VmPrepareDiskResult {
   ok: boolean;
-  biosPath: string;
-  kernelPath: string;
-  rootfsPath: string;
+  diskPath: string;
   error: string;
 }
 
 export interface VmStartConfig {
-  biosPath: string;
-  kernelPath: string;
-  rootfsPath: string;
+  diskPath: string;
+  cacheDir: string;
+  managementDir: string;
   memoryMb?: number;
+  cpuCount?: number;
   forwardPort?: number;
+  init?: string;
 }
 
 export interface VmStartResult {
@@ -46,7 +49,7 @@ export interface VmExecResult {
 
 export function isAvailable(): boolean;
 export function getEngineInfo(): VmEngineInfo;
-export function extractDiskImage(archivePath: string, targetDir: string): Promise<VmExtractResult>;
+export function prepareDisk(seedPath: string, diskDir: string, diskName: string, diskBytes?: number): Promise<VmPrepareDiskResult>;
 export function startVm(config: VmStartConfig): VmStartResult;
 export function stopVm(): Promise<VmStopResult>;
 export function writeConsole(text: string): boolean;

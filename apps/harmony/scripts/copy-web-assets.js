@@ -85,9 +85,11 @@ cpSync(dist, rawfile, { recursive: true });
 writeFileSync(join(rawfile, "index.html"), mobileHtml);
 
 // Prune excluded desktop-only/orphan files and anything this build no longer produces.
+// Preserve bundled HarmonyOS native assets under `rawfile/vm/` (e.g. ARM64 UML rootfs seed).
 const wanted = new Set(listFiles(dist));
 for (const file of excluded) wanted.delete(file);
 for (const file of listFiles(rawfile)) {
+	if (file.startsWith("vm/")) continue;
 	if (wanted.has(file)) continue;
 	rmSync(join(rawfile, file), { force: true });
 }

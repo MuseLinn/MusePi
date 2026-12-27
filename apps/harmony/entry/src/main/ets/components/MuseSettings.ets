@@ -87,52 +87,36 @@ import {
 	BuiltinVmEngineInfo,
 	BuiltinVmMeta,
 	DEFAULT_LOCAL_LINUX_PORTS,
-	DEFAULT_MIRROR_PROBE_TIMEOUT_MS,
 	LOCAL_RUNTIME_CONTAINER_ARCH,
 	LOCAL_RUNTIME_CONTAINER_DISTRO,
-	LOCAL_RUNTIME_MIRRORS,
-	LOCAL_RUNTIME_VM_APPROX_BYTES,
-	LOCAL_RUNTIME_VM_DEFAULT_MEMORY_MB,
-	LOCAL_RUNTIME_VM_DEFAULT_PORT,
-	LOCAL_RUNTIME_VM_SHA256,
+	LOCAL_RUNTIME_KERNEL_VERSION,
+	LOCAL_RUNTIME_UML_DEFAULT_CPUS,
+	LOCAL_RUNTIME_UML_DEFAULT_MEMORY_MB,
+	LOCAL_RUNTIME_UML_DEFAULT_PORT,
+	LOCAL_RUNTIME_UML_SEED_BYTES,
+	LOCAL_RUNTIME_UML_SEED_SHA256,
 	LocalLinuxProbeResult,
-	LocalRuntimeDownloadHandle,
-	LocalRuntimeDownloadProgress,
-	LocalRuntimeMirrorPreset,
-	LocalRuntimeMirrorProbe,
-	LocalRuntimeMirrorRaceResult,
-	LocalRuntimeStorageInfo,
 	RuntimeFormFactorInfo,
 	bootstrapBuiltinVmGuest,
-	buildLocalLinuxBootstrapCommand,
 	buildLocalLinuxWsUrl,
 	buildOpenEulerBootstrapCommand,
-	clearLocalRuntimeImage,
-	downloadAndExtractBuiltinVmImage,
-	downloadLocalRuntimeImage,
+	builtinVmDiskBytes,
 	execInBuiltinVm,
-	expectedSha256ForMirror,
+	extractBundledUmlSeed,
 	formatSha256Prefix,
 	getBuiltinVmInfo,
-	getLocalRuntimeStorageInfo,
-	parseCustomMirrorUrl,
+	installNodeInBuiltinVm,
+	launchOpenEulerTerminal,
 	parseLocalLinuxPort,
 	probeLocalLinuxDaemon,
-	probeLocalRuntimeMirrors,
 	readBuiltinVmLogs,
 	readBuiltinVmMeta,
-	readSavedCustomMirrorUrl,
 	readSavedLocalLinuxPort,
-	readSavedLocalRuntimeMirrorId,
-	removeBuiltinVm,
-	resolveLocalRuntimeImageUrl,
-	resolveMirrorPresets,
+	resetBuiltinVmDisk,
 	resolveRuntimeFormFactor,
 	startBuiltinVm,
 	stopBuiltinVm,
-	writeSavedCustomMirrorUrl,
 	writeSavedLocalLinuxPort,
-	writeSavedLocalRuntimeMirrorId,
 } from '../common/local-runtime';
 import { isFreeformWindowStatus } from '../common/window-model';
 import { WindowState, windowState } from '../common/window-state';
@@ -304,56 +288,35 @@ export struct MuseSettings {
 	@Local localSavedPort: number | null = null;
 	@Local localPortDraft: string = '';
 	@Local localPortInvalid: boolean = false;
-	@Local localDistro: string = 'alpine';
-	@Local localCopied: boolean = false;
 	@Local openEulerCopied: boolean = false;
 	private localProbeGen: number = 0;
 	private winState: WindowState = windowState();
 
-	/** Smart Mirror selector & on-demand image manager state. */
-	@Local mirrorSelectedId: string = 'auto';
-	@Local mirrorCustomUrl: string = '';
-	@Local mirrorCustomDraft: string = '';
-	@Local mirrorCustomInvalid: boolean = false;
-	@Local mirrorRacing: boolean = false;
-	@Local mirrorRaceResult: LocalRuntimeMirrorRaceResult | null = null;
-	private mirrorRaceGen: number = 0;
-
-	/** On-demand sandbox image storage & download progress. */
-	@Local runtimeStorage: LocalRuntimeStorageInfo | null = null;
-	@Local runtimeDownloading: boolean = false;
-	@Local runtimeDownloadPercent: number = 0;
-	@Local runtimeDownloadReceived: number = 0;
-	@Local runtimeDownloadTotal: number = 0;
-	@Local runtimeDownloadStage: string = '';
-	@Local runtimeDownloadError: string = '';
-	private runtimeDownloadHandle: LocalRuntimeDownloadHandle | null = null;
-
-	/** Built-in TinyEMU RISC-V 64 Linux VM state & visible-only log polling. */
+	/** Built-in ARM64 UML 6.18 Linux runtime state & visible-only log polling. */
 	@Local vmInfo: BuiltinVmEngineInfo = {
 		available: false,
-		engine: 'TinyEMU',
-		arch: 'riscv64',
+		engine: 'UML 6.18',
+		arch: 'arm64',
 		abi: '',
 		running: false,
 		booted: false,
 		forwardPort: 0,
 		logCount: 0,
+		cpuCount: 0,
+		memoryMb: 0,
+		error: '',
 	};
 	@Local vmMeta: BuiltinVmMeta | null = null;
 	@Local vmLogs: string[] = [];
-	@Local vmDownloading: boolean = false;
-	@Local vmDownloadPercent: number = 0;
-	@Local vmDownloadReceived: number = 0;
-	@Local vmDownloadTotal: number = LOCAL_RUNTIME_VM_APPROX_BYTES;
-	@Local vmDownloadStage: string = '';
-	@Local vmDownloadError: string = '';
+	@Local vmDiskBytes: number = 0;
+	@Local vmPreparing: boolean = false;
 	@Local vmStarting: boolean = false;
 	@Local vmStopping: boolean = false;
+	@Local vmInstallingNode: boolean = false;
 	@Local vmChecking: boolean = false;
+	@Local vmError: string = '';
 	@Local vmCheckOutput: string = '';
 	@Local vmCheckOk: boolean = false;
-	private vmDownloadHandle: LocalRuntimeDownloadHandle | null = null;
 	private vmPollTimer: number = -1;
 	private vmBootstrapAttempted: boolean = false;
 	private vmLogScroller: Scroller = new Scroller();
@@ -458,12 +421,7 @@ export struct MuseSettings {
 		this.refreshAuthAvailability();
 		this.localSavedPort = readSavedLocalLinuxPort();
 		this.localPortDraft = this.localSavedPort !== null ? `${this.localSavedPort}` : '';
-		this.mirrorSelectedId = readSavedLocalRuntimeMirrorId();
-		const savedCustomMirror = readSavedCustomMirrorUrl();
-		this.mirrorCustomUrl = savedCustomMirror !== null ? savedCustomMirror : '';
-		this.mirrorCustomDraft = this.mirrorCustomUrl;
 		this.refreshFootprint();
-		this.refreshRuntimeStorage();
 		this.refreshBuiltinVmState();
 		void this.runLocalProbe();
 		if (this.page === 'workbench' && this.open && this.vmInfo.running) {
@@ -486,14 +444,6 @@ export struct MuseSettings {
 	aboutToDisappear(): void {
 		this.stopHeroStageMotion();
 		this.stopVmLogPolling();
-		if (this.runtimeDownloadHandle !== null) {
-			this.runtimeDownloadHandle.cancel();
-			this.runtimeDownloadHandle = null;
-		}
-		if (this.vmDownloadHandle !== null) {
-			this.vmDownloadHandle.cancel();
-			this.vmDownloadHandle = null;
-		}
 		this.speechEngine.shutdown();
 		this.speechRecognizerEngine.shutdown();
 		void this.textReaderController.release();
@@ -704,9 +654,7 @@ export struct MuseSettings {
 	}
 
 	private storageRingPercent(): number {
-		const runtimeBytes = this.runtimeStorage !== null && this.runtimeStorage.installed
-			? this.runtimeStorage.bytes : 0;
-		const totalBytes = Math.max(0, this.cacheBytes) + runtimeBytes;
+		const totalBytes = Math.max(0, this.cacheBytes) + Math.max(0, this.vmDiskBytes);
 		if (totalBytes <= 0) {
 			return 18;
 		}
@@ -755,7 +703,7 @@ export struct MuseSettings {
 		}
 		if (resolved === 'storage') {
 			this.refreshFootprint();
-			this.refreshRuntimeStorage();
+			this.refreshBuiltinVmState();
 		}
 		if (resolved === 'notifications') {
 			this.syncNotificationsOn();
@@ -768,15 +716,11 @@ export struct MuseSettings {
 			void this.probeSpeechRecognizer();
 		}
 		if (resolved === 'workbench') {
-			this.refreshRuntimeStorage();
 			this.refreshBuiltinVmState();
 			if (this.vmInfo.running) {
 				this.startVmLogPolling();
 			}
 			void this.runLocalProbe();
-			if (this.mirrorRaceResult === null && !this.mirrorRacing) {
-				void this.runMirrorRace();
-			}
 		}
 	}
 
@@ -1012,23 +956,12 @@ export struct MuseSettings {
 		return `${lang} · ${params.speed.toFixed(2)}x · pitch ${params.pitch.toFixed(2)}${countSuffix}`;
 	}
 
-	/* ---- local Linux runtime (127.0.0.1) + mirrors + image manager ------ */
+	/* ---- local Linux runtime (127.0.0.1) + ARM64 UML 6.18 lifecycle ----- */
 
 	private filesDir(): string {
 		const ctx = this.getUIContext().getHostContext();
 		return ctx ? ctx.filesDir : '';
 	}
-
-	private refreshRuntimeStorage(): void {
-		const dir = this.filesDir();
-		if (dir === '') {
-			this.runtimeStorage = null;
-			return;
-		}
-		this.runtimeStorage = getLocalRuntimeStorageInfo(dir);
-	}
-
-	/* ---- Built-in TinyEMU RISC-V 64 Linux VM lifecycle ----------------- */
 
 	private vmStrings(): BuiltinVmUiStrings {
 		return getBuiltinVmStrings(this.locale);
@@ -1038,6 +971,7 @@ export struct MuseSettings {
 		this.vmInfo = getBuiltinVmInfo();
 		const dir = this.filesDir();
 		this.vmMeta = dir !== '' ? readBuiltinVmMeta(dir) : null;
+		this.vmDiskBytes = dir !== '' ? builtinVmDiskBytes(dir) : 0;
 		if (this.vmInfo.running || this.vmInfo.logCount > 0) {
 			this.vmLogs = readBuiltinVmLogs(160);
 		}
@@ -1067,7 +1001,7 @@ export struct MuseSettings {
 			}
 			if (nextInfo.running && nextInfo.booted && !this.vmBootstrapAttempted) {
 				this.vmBootstrapAttempted = true;
-				const port = nextInfo.forwardPort > 0 ? nextInfo.forwardPort : LOCAL_RUNTIME_VM_DEFAULT_PORT;
+				const port = nextInfo.forwardPort > 0 ? nextInfo.forwardPort : LOCAL_RUNTIME_UML_DEFAULT_PORT;
 				void this.bootstrapVmGuestAndProbe(port);
 			}
 			if (!nextInfo.running) {
@@ -1093,119 +1027,78 @@ export struct MuseSettings {
 	private vmSandboxPathText(): string {
 		const dir = this.filesDir();
 		if (dir !== '') {
-			return `${dir.replace(/\/+$/, '')}/linux-runtime/vm`;
+			return `${dir.replace(/\/+$/, '')}/linux-runtime/uml`;
 		}
-		return 'filesDir/linux-runtime/vm';
+		return 'filesDir/linux-runtime/uml';
 	}
 
-	private vmImageSizeText(): string {
-		if (this.vmMeta !== null && this.vmMeta.archiveBytes > 0) {
-			return this.formatBytes(this.vmMeta.archiveBytes);
+	private vmStatusLabel(): string {
+		const ui = this.vmStrings();
+		if (this.localIsRunning()) {
+			return ui.statusRunning;
 		}
-		return `~${this.formatBytes(LOCAL_RUNTIME_VM_APPROX_BYTES)}`;
+		if (this.vmInfo.running) {
+			return this.vmInfo.booted ? ui.statusBootedIdle : ui.statusBooting;
+		}
+		return this.vmMeta !== null ? ui.statusReady : ui.statusUninitialized;
+	}
+
+	private vmStatusColor(): ResourceColor {
+		if (this.localIsRunning()) {
+			return '#10B981';
+		}
+		if (this.vmInfo.running) {
+			return '#F59E0B';
+		}
+		return this.vmMeta !== null ? '#0EA5E9' : this.textSecondary();
 	}
 
 	private vmLoopbackText(): string {
 		const ui = this.vmStrings();
-		const targetPort = this.vmInfo.forwardPort > 0 ? this.vmInfo.forwardPort : LOCAL_RUNTIME_VM_DEFAULT_PORT;
+		const targetPort = this.vmInfo.forwardPort > 0 ? this.vmInfo.forwardPort : LOCAL_RUNTIME_UML_DEFAULT_PORT;
 		if (this.localIsRunning()) {
 			return `127.0.0.1:${this.localActivePort()} · OK`;
 		}
 		if (this.vmInfo.running) {
-			return `127.0.0.1:${targetPort} · ${ui.statusBooting}`;
+			return this.vmInfo.booted
+				? ui.loopbackAwaitingService
+				: `127.0.0.1:${targetPort} · ${ui.loopbackBooting}`;
 		}
 		return ui.loopbackOffline;
 	}
 
-	private vmStageText(): string {
-		const ui = this.vmStrings();
-		if (this.vmDownloadStage === 'verifying') {
-			return ui.stageVerifying;
-		}
-		if (this.vmDownloadStage === 'extracting') {
-			return ui.stageExtracting;
-		}
-		if (this.vmDownloadStage === 'ready') {
-			return ui.stageReady;
-		}
-		if (this.vmDownloadStage === 'cancelled') {
-			return ui.stageCancelled;
-		}
-		return ui.stageDownloading;
-	}
-
-	private async startBuiltinVmDownload(): Promise<void> {
-		if (this.vmDownloading) {
+	private async handleStartBuiltinVm(): Promise<void> {
+		if (this.vmStarting || this.vmPreparing || this.vmInfo.running) {
 			return;
 		}
 		const dir = this.filesDir();
 		if (dir === '') {
 			return;
 		}
-		const handle = new LocalRuntimeDownloadHandle();
-		this.vmDownloadHandle = handle;
-		this.vmDownloading = true;
-		this.vmDownloadPercent = 0;
-		this.vmDownloadReceived = 0;
-		this.vmDownloadTotal = LOCAL_RUNTIME_VM_APPROX_BYTES;
-		this.vmDownloadStage = 'downloading';
-		this.vmDownloadError = '';
-
-		const result = await downloadAndExtractBuiltinVmImage(
-			dir,
-			(progress: LocalRuntimeDownloadProgress): void => {
-				this.vmDownloadReceived = progress.receivedBytes;
-				this.vmDownloadTotal = progress.totalBytes;
-				this.vmDownloadPercent = progress.percent;
-				this.vmDownloadStage = progress.stage;
-			},
-			handle,
-		);
-
-		this.vmDownloadHandle = null;
-		this.vmDownloading = false;
-		if (result.ok) {
-			this.vmDownloadStage = 'ready';
-			this.vmDownloadError = '';
-			this.refreshBuiltinVmState();
-			triggerHaptic('success');
-			try {
-				this.getUIContext().getPromptAction().showToast({
-					message: this.vmStrings().toastReady,
-					duration: 1800,
-				});
-			} catch (e) {
-				// ignore toast error
-			}
-		} else if (result.cancelled) {
-			this.vmDownloadStage = 'cancelled';
-			this.vmDownloadError = '';
-		} else {
-			this.vmDownloadStage = 'error';
-			this.vmDownloadError = result.error;
-			triggerHaptic('warning');
-		}
-	}
-
-	private cancelBuiltinVmDownload(): void {
-		if (this.vmDownloadHandle !== null) {
-			this.vmDownloadHandle.cancel();
-		}
-	}
-
-	private handleStartBuiltinVm(): void {
-		if (this.vmStarting || this.vmInfo.running) {
-			return;
-		}
-		const dir = this.filesDir();
-		if (dir === '') {
-			return;
-		}
-		this.vmStarting = true;
-		this.vmDownloadError = '';
+		this.vmError = '';
 		this.vmBootstrapAttempted = false;
-		const port = this.localSavedPort !== null ? this.localSavedPort : LOCAL_RUNTIME_VM_DEFAULT_PORT;
-		const res = startBuiltinVm(dir, port, LOCAL_RUNTIME_VM_DEFAULT_MEMORY_MB);
+
+		if (this.vmMeta === null) {
+			this.vmPreparing = true;
+			const prep = await extractBundledUmlSeed(this.getUIContext().getHostContext(), dir);
+			this.vmPreparing = false;
+			if (!prep.ok || prep.meta === null) {
+				this.vmError = prep.error;
+				triggerHaptic('warning');
+				return;
+			}
+			this.vmMeta = prep.meta;
+			this.vmDiskBytes = builtinVmDiskBytes(dir);
+		}
+
+		this.vmStarting = true;
+		const port = this.localSavedPort !== null ? this.localSavedPort : LOCAL_RUNTIME_UML_DEFAULT_PORT;
+		const res = startBuiltinVm(
+			dir,
+			port,
+			LOCAL_RUNTIME_UML_DEFAULT_MEMORY_MB,
+			LOCAL_RUNTIME_UML_DEFAULT_CPUS,
+		);
 		this.vmStarting = false;
 		this.refreshBuiltinVmState();
 		if (res.ok && res.running) {
@@ -1220,7 +1113,7 @@ export struct MuseSettings {
 				// ignore toast error
 			}
 		} else {
-			this.vmDownloadError = res.error;
+			this.vmError = res.error;
 			triggerHaptic('warning');
 		}
 	}
@@ -1249,12 +1142,37 @@ export struct MuseSettings {
 		void this.runLocalProbe();
 	}
 
+	private async handleInstallNodeInVm(): Promise<void> {
+		if (this.vmInstallingNode || !this.vmInfo.running) {
+			return;
+		}
+		this.vmInstallingNode = true;
+		this.vmError = '';
+		const port = this.vmInfo.forwardPort > 0 ? this.vmInfo.forwardPort : LOCAL_RUNTIME_UML_DEFAULT_PORT;
+		const res = await installNodeInBuiltinVm(port);
+		this.vmInstallingNode = false;
+		const ok = res.ok && !res.timedOut && res.output.indexOf('MUSEPI_NODE_OK') >= 0;
+		this.vmCheckOk = ok;
+		this.vmCheckOutput = res.output !== '' ? res.output.trim() : (res.error !== '' ? res.error : '—');
+		this.vmLogs = readBuiltinVmLogs(160);
+		triggerHaptic(ok ? 'success' : 'warning');
+		try {
+			this.getUIContext().getPromptAction().showToast({
+				message: ok ? this.vmStrings().toastNodeOk : this.vmStrings().toastNodeFail,
+				duration: 2000,
+			});
+		} catch (e) {
+			// ignore toast error
+		}
+		await this.runLocalProbe();
+	}
+
 	private async handleBuiltinVmSelfCheck(): Promise<void> {
 		if (this.vmChecking || !this.vmInfo.running) {
 			return;
 		}
 		this.vmChecking = true;
-		const res = await execInBuiltinVm('uname -a && id', 15000);
+		const res = await execInBuiltinVm('uname -a && id && (node -v 2>/dev/null || echo "node: not installed")', 15000);
 		this.vmChecking = false;
 		this.vmCheckOk = res.ok && !res.timedOut;
 		this.vmCheckOutput = res.output !== '' ? res.output.trim() : (res.error !== '' ? res.error : '—');
@@ -1270,12 +1188,12 @@ export struct MuseSettings {
 		void this.runLocalProbe();
 	}
 
-	private confirmUninstallBuiltinVm(): void {
+	private confirmResetBuiltinVmDisk(): void {
 		const ui = this.vmStrings();
 		triggerHaptic('warning');
 		this.getUIContext().showAlertDialog({
-			title: ui.uninstallTitle,
-			message: ui.uninstallMsg,
+			title: ui.resetTitle,
+			message: ui.resetMsg,
 			systemMaterial: this.dialogMaterial(),
 			primaryButton: {
 				value: $r('app.string.action_cancel'),
@@ -1283,33 +1201,48 @@ export struct MuseSettings {
 				},
 			},
 			secondaryButton: {
-				value: ui.btnUninstall,
+				value: ui.btnResetDisk,
 				action: (): void => {
-					void this.performUninstallBuiltinVm();
+					void this.performResetBuiltinVmDisk();
 				},
 			},
 		});
 	}
 
-	private async performUninstallBuiltinVm(): Promise<void> {
+	private async performResetBuiltinVmDisk(): Promise<void> {
 		this.stopVmLogPolling();
 		this.vmBootstrapAttempted = false;
-		await removeBuiltinVm(this.filesDir());
+		await resetBuiltinVmDisk(this.filesDir());
 		this.vmLogs = [];
 		this.vmCheckOutput = '';
 		this.vmCheckOk = false;
-		this.vmDownloadError = '';
-		this.vmDownloadStage = '';
+		this.vmError = '';
 		this.refreshBuiltinVmState();
 		try {
 			this.getUIContext().getPromptAction().showToast({
-				message: this.vmStrings().toastRemoved,
+				message: this.vmStrings().toastReset,
 				duration: 1600,
 			});
 		} catch (e) {
 			// ignore toast error
 		}
 		void this.runLocalProbe();
+	}
+
+	private async handleOpenHishellTerminal(): Promise<void> {
+		triggerHaptic('confirm');
+		const ok = await launchOpenEulerTerminal(this.getUIContext().getHostContext());
+		if (!ok) {
+			triggerHaptic('warning');
+			try {
+				this.getUIContext().getPromptAction().showToast({
+					message: this.vmStrings().toastHishellFail,
+					duration: 2200,
+				});
+			} catch (e) {
+				// ignore toast error
+			}
+		}
 	}
 
 	private async runLocalProbe(): Promise<void> {
@@ -1323,109 +1256,6 @@ export struct MuseSettings {
 		this.localProbing = false;
 	}
 
-	private async runMirrorRace(): Promise<void> {
-		const gen = ++this.mirrorRaceGen;
-		this.mirrorRacing = true;
-		const customUrl = this.mirrorCustomUrl !== '' ? this.mirrorCustomUrl : null;
-		const res = await probeLocalRuntimeMirrors(customUrl, DEFAULT_MIRROR_PROBE_TIMEOUT_MS);
-		if (gen !== this.mirrorRaceGen) {
-			return;
-		}
-		this.mirrorRaceResult = res;
-		this.mirrorRacing = false;
-	}
-
-	private selectMirror(mirrorId: string): void {
-		triggerHaptic('select');
-		this.mirrorSelectedId = mirrorId;
-		writeSavedLocalRuntimeMirrorId(mirrorId);
-	}
-
-	private applyCustomMirror(): void {
-		const trimmed = this.mirrorCustomDraft.trim();
-		if (trimmed === '') {
-			this.mirrorCustomUrl = '';
-			this.mirrorCustomInvalid = false;
-			writeSavedCustomMirrorUrl(null);
-			if (this.mirrorSelectedId === 'custom') {
-				this.selectMirror('auto');
-			}
-			void this.runMirrorRace();
-			return;
-		}
-		const parsed = parseCustomMirrorUrl(trimmed);
-		if (parsed === null) {
-			this.mirrorCustomInvalid = true;
-			return;
-		}
-		this.mirrorCustomUrl = parsed;
-		this.mirrorCustomDraft = parsed;
-		this.mirrorCustomInvalid = false;
-		writeSavedCustomMirrorUrl(parsed);
-		this.selectMirror('custom');
-		void this.runMirrorRace();
-	}
-
-	private activeMirrorPreset(): LocalRuntimeMirrorPreset {
-		const presets = resolveMirrorPresets(this.mirrorCustomUrl !== '' ? this.mirrorCustomUrl : null);
-		const fallbackId = LOCAL_RUNTIME_MIRRORS.length > 2
-			? LOCAL_RUNTIME_MIRRORS[2].id
-			: LOCAL_RUNTIME_MIRRORS[0].id;
-		const targetId = this.mirrorSelectedId === 'auto'
-			? (this.mirrorRaceResult !== null && this.mirrorRaceResult.fastestId !== null
-				? this.mirrorRaceResult.fastestId
-				: fallbackId)
-			: this.mirrorSelectedId;
-		for (const item of presets) {
-			if (item.id === targetId) {
-				return item;
-			}
-		}
-		return LOCAL_RUNTIME_MIRRORS.length > 2 ? LOCAL_RUNTIME_MIRRORS[2] : LOCAL_RUNTIME_MIRRORS[0];
-	}
-
-	private mirrorProbeFor(mirrorId: string): LocalRuntimeMirrorProbe | null {
-		if (this.mirrorRaceResult === null) {
-			return null;
-		}
-		for (const item of this.mirrorRaceResult.probes) {
-			if (item.id === mirrorId) {
-				return item;
-			}
-		}
-		return null;
-	}
-
-	private mirrorPresetsList(): LocalRuntimeMirrorPreset[] {
-		return resolveMirrorPresets(this.mirrorCustomUrl !== '' ? this.mirrorCustomUrl : null);
-	}
-
-	private mirrorRegionLabel(region: string): Resource {
-		if (region === 'cn') {
-			return $r('app.string.local_mirror_region_cn');
-		}
-		if (region === 'custom') {
-			return $r('app.string.local_mirror_region_custom');
-		}
-		return $r('app.string.local_mirror_region_global');
-	}
-
-	private mirrorLatencyColor(probe: LocalRuntimeMirrorProbe | null): ResourceColor {
-		if (probe === null) {
-			return this.textSecondary();
-		}
-		if (!probe.reachable || probe.latencyMs === null) {
-			return this.textSecondary();
-		}
-		if (probe.latencyMs <= 250) {
-			return '#10B981';
-		}
-		if (probe.latencyMs <= 700) {
-			return '#F59E0B';
-		}
-		return this.dangerColor();
-	}
-
 	private runtimeFormFactor(): RuntimeFormFactorInfo {
 		const rawDeviceType = typeof deviceInfo.deviceType === 'string' ? deviceInfo.deviceType : '';
 		return resolveRuntimeFormFactor(rawDeviceType, isFreeformWindowStatus(this.winState.windowStatus));
@@ -1433,124 +1263,6 @@ export struct MuseSettings {
 
 	private isPcFormFactor(): boolean {
 		return this.runtimeFormFactor().isPcMode;
-	}
-
-	private runtimeInstalledVersionLabel(): string {
-		if (this.runtimeStorage !== null && this.runtimeStorage.installed) {
-			return `${this.runtimeStorage.distroVersion} · ${this.runtimeStorage.arch}`;
-		}
-		return `${LOCAL_RUNTIME_CONTAINER_DISTRO} · ${LOCAL_RUNTIME_CONTAINER_ARCH}`;
-	}
-
-	private runtimeInstalledSha256Label(): string {
-		if (this.runtimeStorage === null || !this.runtimeStorage.installed || this.runtimeStorage.sha256 === '') {
-			return '—';
-		}
-		const prefix = formatSha256Prefix(this.runtimeStorage.sha256, 16);
-		return prefix !== '' ? `sha256:${prefix}` : '—';
-	}
-
-	private runtimeInstalledPathLabel(): string {
-		if (this.runtimeStorage !== null && this.runtimeStorage.imagePath !== '') {
-			return this.runtimeStorage.imagePath;
-		}
-		return 'filesDir/linux-runtime/rootfs.ext4';
-	}
-
-	private async startRuntimeImageDownload(): Promise<void> {
-		if (this.runtimeDownloading) {
-			return;
-		}
-		const dir = this.filesDir();
-		if (dir === '') {
-			return;
-		}
-		if (this.mirrorSelectedId === 'auto'
-			&& (this.mirrorRaceResult === null || this.mirrorRaceResult.fastestId === null)) {
-			await this.runMirrorRace();
-		}
-		const activeMirror = this.activeMirrorPreset();
-		const imageUrl = resolveLocalRuntimeImageUrl(activeMirror.imageBaseUrl);
-		const expectedSha = expectedSha256ForMirror(activeMirror.id, imageUrl);
-		const handle = new LocalRuntimeDownloadHandle();
-		this.runtimeDownloadHandle = handle;
-		this.runtimeDownloading = true;
-		this.runtimeDownloadPercent = 0;
-		this.runtimeDownloadReceived = 0;
-		this.runtimeDownloadTotal = 0;
-		this.runtimeDownloadStage = 'downloading';
-		this.runtimeDownloadError = '';
-
-		const result = await downloadLocalRuntimeImage(
-			dir,
-			imageUrl,
-			activeMirror.id,
-			expectedSha,
-			(progress: LocalRuntimeDownloadProgress): void => {
-				this.runtimeDownloadReceived = progress.receivedBytes;
-				this.runtimeDownloadTotal = progress.totalBytes;
-				this.runtimeDownloadPercent = progress.percent;
-				this.runtimeDownloadStage = progress.stage;
-			},
-			handle,
-		);
-
-		this.runtimeDownloadHandle = null;
-		this.runtimeDownloading = false;
-		if (result.ok) {
-			this.runtimeDownloadStage = 'ready';
-			this.runtimeDownloadError = '';
-			this.refreshRuntimeStorage();
-			try {
-				this.getUIContext().getPromptAction().showToast({
-					message: $r('app.string.local_image_stage_ready'),
-					duration: 1800,
-				});
-			} catch (e) {
-				// ignore toast error
-			}
-		} else if (result.cancelled) {
-			this.runtimeDownloadStage = 'cancelled';
-			this.runtimeDownloadError = '';
-		} else {
-			this.runtimeDownloadStage = 'error';
-			this.runtimeDownloadError = result.error;
-		}
-	}
-
-	private cancelRuntimeImageDownload(): void {
-		if (this.runtimeDownloadHandle !== null) {
-			this.runtimeDownloadHandle.cancel();
-		}
-	}
-
-	private confirmClearRuntimeImage(): void {
-		triggerHaptic('warning');
-		this.getUIContext().showAlertDialog({
-			title: $r('app.string.local_image_clear_title'),
-			message: $r('app.string.local_image_clear_msg'),
-			systemMaterial: this.dialogMaterial(),
-			primaryButton: {
-				value: $r('app.string.action_cancel'),
-				action: (): void => {
-				},
-			},
-			secondaryButton: {
-				value: $r('app.string.local_image_clear'),
-				action: (): void => {
-					clearLocalRuntimeImage(this.filesDir());
-					this.refreshRuntimeStorage();
-					try {
-						this.getUIContext().getPromptAction().showToast({
-							message: $r('app.string.local_image_cleared'),
-							duration: 1500,
-						});
-					} catch (e) {
-						// ignore toast error
-					}
-				},
-			},
-		});
 	}
 
 	private localIsRunning(): boolean {
@@ -1612,25 +1324,6 @@ export struct MuseSettings {
 			}, 1800);
 		} catch (e) {
 			hilog.warn(DOMAIN, TAG, 'copy openEuler command failed: %{public}s', JSON.stringify(e));
-		}
-	}
-
-	private copyBootstrapCommand(): void {
-		const cmd = buildLocalLinuxBootstrapCommand(this.localDistro, this.localActivePort());
-		try {
-			const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, cmd);
-			pasteboard.getSystemPasteboard().setDataSync(data);
-			triggerHaptic('confirm');
-			this.localCopied = true;
-			this.getUIContext().getPromptAction().showToast({
-				message: $r('app.string.local_linux_copied'),
-				duration: 1500,
-			});
-			setTimeout(() => {
-				this.localCopied = false;
-			}, 1800);
-		} catch (e) {
-			hilog.warn(DOMAIN, TAG, 'copy bootstrap command failed: %{public}s', JSON.stringify(e));
 		}
 	}
 
@@ -2885,9 +2578,6 @@ export struct MuseSettings {
 		}
 		if (key === 'material') {
 			return this.material;
-		}
-		if (key === 'localDistro') {
-			return this.localDistro;
 		}
 		return '';
 	}
@@ -4487,21 +4177,13 @@ export struct MuseSettings {
 				Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {
 					Button({ type: ButtonType.Normal }) {
 						Row({ space: 6 }) {
-							SymbolGlyph(this.openEulerCopied
-								? $r('sys.symbol.checkmark')
-								: $r('sys.symbol.doc_text_on_doc_text'))
+							SymbolGlyph($r('sys.symbol.desktop_fill'))
 								.fontSize(this.fs(13.5))
-								.fontColor([this.openEulerCopied
-									? '#10B981'
-									: (this.isPcFormFactor() ? this.inkOn(this.accentColor()) : this.textPrimary())])
-							Text(this.openEulerCopied
-								? $r('app.string.local_linux_copied')
-								: $r('app.string.runtime_ed1_copy_btn'))
+								.fontColor([this.isPcFormFactor() ? this.inkOn(this.accentColor()) : this.textPrimary()])
+							Text(this.vmStrings().btnOpenHishell)
 								.fontSize(this.fs(12.5))
 								.fontWeight(FontWeight.Medium)
-								.fontColor(this.openEulerCopied
-									? '#10B981'
-									: (this.isPcFormFactor() ? this.inkOn(this.accentColor()) : this.textPrimary()))
+								.fontColor(this.isPcFormFactor() ? this.inkOn(this.accentColor()) : this.textPrimary())
 						}
 						.alignItems(VerticalAlign.Center)
 					}
@@ -4509,6 +4191,31 @@ export struct MuseSettings {
 					.padding({ left: 14, right: 14 })
 					.borderRadius(18)
 					.backgroundColor(this.isPcFormFactor() ? this.accentColor() : this.chipBg())
+					.hoverEffect(HoverEffect.Highlight)
+					.onClick(() => {
+						void this.handleOpenHishellTerminal();
+					})
+
+					Button({ type: ButtonType.Normal }) {
+						Row({ space: 6 }) {
+							SymbolGlyph(this.openEulerCopied
+								? $r('sys.symbol.checkmark')
+								: $r('sys.symbol.doc_text_on_doc_text'))
+								.fontSize(this.fs(13.5))
+								.fontColor([this.openEulerCopied ? '#10B981' : this.textPrimary()])
+							Text(this.openEulerCopied
+								? $r('app.string.local_linux_copied')
+								: $r('app.string.runtime_ed1_copy_btn'))
+								.fontSize(this.fs(12.5))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.openEulerCopied ? '#10B981' : this.textPrimary())
+						}
+						.alignItems(VerticalAlign.Center)
+					}
+					.height(36)
+					.padding({ left: 14, right: 14 })
+					.borderRadius(18)
+					.backgroundColor(this.chipBg())
 					.hoverEffect(HoverEffect.Highlight)
 					.onClick(() => {
 						this.copyOpenEulerCommand();
@@ -4575,7 +4282,7 @@ export struct MuseSettings {
 				.width(40)
 				.height(40)
 				.borderRadius(12)
-				.backgroundColor(this.vmInfo.running ? '#10B981' : '#0284C7')
+				.backgroundColor(this.localIsRunning() ? '#10B981' : (this.vmInfo.running ? '#F59E0B' : '#0284C7'))
 				.justifyContent(FlexAlign.Center)
 				.alignItems(VerticalAlign.Center)
 
@@ -4599,30 +4306,26 @@ export struct MuseSettings {
 						.width(7)
 						.height(7)
 						.borderRadius(4)
-						.backgroundColor(this.vmInfo.running
-							? '#10B981'
-							: (this.vmMeta !== null ? '#0EA5E9' : this.textSecondary()))
-					Text(this.vmInfo.running
-						? (this.vmInfo.booted ? this.vmStrings().statusRunning : this.vmStrings().statusBooting)
-						: (this.vmMeta !== null ? this.vmStrings().statusInstalled : this.vmStrings().statusNotInstalled))
+						.backgroundColor(this.vmStatusColor())
+					Text(this.vmStatusLabel())
 						.fontSize(this.fs(11))
 						.fontWeight(FontWeight.Medium)
-						.fontColor(this.vmInfo.running
-							? '#10B981'
-							: (this.vmMeta !== null ? '#0EA5E9' : this.textSecondary()))
+						.fontColor(this.vmStatusColor())
 						.maxLines(1)
 				}
 				.padding({ left: 8, right: 9, top: 4, bottom: 4 })
 				.borderRadius(999)
-				.backgroundColor(this.vmInfo.running
+				.backgroundColor(this.localIsRunning()
 					? (this.themeDark ? '#2610B981' : '#1A10B981')
-					: this.chipBg())
+					: (this.vmInfo.running
+						? (this.themeDark ? '#26F59E0B' : '#1AF59E0B')
+						: this.chipBg()))
 				.alignItems(VerticalAlign.Center)
 			}
 			.width('100%')
 			.alignItems(VerticalAlign.Center)
 
-			// Engine readiness & W^X sandbox pills.
+			// Engine readiness & license pills.
 			Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(6), cross: LengthMetrics.vp(6) } }) {
 				Row({ space: 5 }) {
 					SymbolGlyph(this.vmInfo.available
@@ -4650,7 +4353,7 @@ export struct MuseSettings {
 					.borderRadius(999)
 					.backgroundColor(this.themeDark ? '#260EA5E9' : '#1A0EA5E9')
 
-				Text(this.vmStrings().badgeWx)
+				Text(this.vmStrings().badgeEngine)
 					.fontSize(this.fs(11))
 					.fontFamily('monospace')
 					.fontColor(this.textSecondary())
@@ -4677,7 +4380,7 @@ export struct MuseSettings {
 					.backgroundColor(this.themeDark ? '#1FD97706' : '#14D97706')
 			}
 
-			// 4-cell facts grid: sandbox path, image size (~7.6 MB), SHA-256 badge, 127.0.0.1:3113 loopback status.
+			// 4-cell facts grid: disk path, OS & kernel, bundled seed SHA-256, honest loopback status.
 			Column({ space: 8 }) {
 				Row({ space: 8 }) {
 					Column({ space: 3 }) {
@@ -4699,15 +4402,16 @@ export struct MuseSettings {
 					.border({ width: 0.5, color: this.hairline() })
 
 					Column({ space: 3 }) {
-						Text(this.vmStrings().factImageSize)
+						Text(this.vmStrings().factDistro)
 							.fontSize(this.fs(11))
 							.fontColor(this.textSecondary())
-						Text(this.vmImageSizeText())
-							.fontSize(this.fs(12))
+						Text(`${LOCAL_RUNTIME_CONTAINER_DISTRO} · ${LOCAL_RUNTIME_KERNEL_VERSION}`)
+							.fontSize(this.fs(11.5))
 							.fontFamily('monospace')
 							.fontWeight(FontWeight.Medium)
-							.fontColor(this.vmMeta !== null ? '#10B981' : this.textPrimary())
+							.fontColor(this.textPrimary())
 							.maxLines(1)
+							.textOverflow({ overflow: TextOverflow.Ellipsis })
 					}
 					.alignItems(HorizontalAlign.Start)
 					.layoutWeight(1)
@@ -4724,17 +4428,13 @@ export struct MuseSettings {
 							.fontSize(this.fs(11))
 							.fontColor(this.textSecondary())
 						Row({ space: 4 }) {
-							if (this.vmMeta !== null && this.vmMeta.sha256Verified) {
-								SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
-									.fontSize(this.fs(11.5))
-									.fontColor(['#10B981'])
-							}
-							Text(this.vmMeta !== null && this.vmMeta.sha256Verified
-								? `${this.vmStrings().shaVerified} · ${formatSha256Prefix(LOCAL_RUNTIME_VM_SHA256, 8)}`
-								: `${this.vmStrings().shaPending} · ${formatSha256Prefix(LOCAL_RUNTIME_VM_SHA256, 8)}`)
+							SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
+								.fontSize(this.fs(11.5))
+								.fontColor(['#10B981'])
+							Text(`${this.vmStrings().shaVerified} · ${this.formatBytes(LOCAL_RUNTIME_UML_SEED_BYTES)} · ${formatSha256Prefix(LOCAL_RUNTIME_UML_SEED_SHA256, 8)}`)
 								.fontSize(this.fs(11))
 								.fontFamily('monospace')
-								.fontColor(this.vmMeta !== null && this.vmMeta.sha256Verified ? '#10B981' : this.textSecondary())
+								.fontColor('#10B981')
 								.maxLines(1)
 								.textOverflow({ overflow: TextOverflow.Ellipsis })
 						}
@@ -4772,197 +4472,156 @@ export struct MuseSettings {
 			}
 			.width('100%')
 
-			// Streaming download / verify / extract progress bar.
-			if (this.vmDownloading) {
-				Column({ space: 6 }) {
-					Progress({
-						value: this.vmDownloadPercent,
-						total: 100,
-						type: ProgressType.Linear,
-					})
-						.width('100%')
-						.color(this.accentColor())
-						.backgroundColor(this.hairline())
-					Row() {
-						Text(this.vmStageText())
-							.fontSize(this.fs(12))
-							.fontColor(this.textSecondary())
-							.layoutWeight(1)
-						Text(`${this.formatBytes(this.vmDownloadReceived)} / ${this.formatBytes(Math.max(this.vmDownloadTotal, this.vmDownloadReceived))} (${this.vmDownloadPercent}%)`)
-							.fontSize(this.fs(11.5))
-							.fontFamily('monospace')
-							.fontColor(this.textPrimary())
-					}
-					.width('100%')
-				}
-				.width('100%')
-				.padding(10)
-				.borderRadius(12)
-				.backgroundColor(this.subtlePanelBg())
-			}
-
-			if (this.vmDownloadError !== '') {
-				Text(this.vmDownloadError)
+			if (this.vmError !== '') {
+				Text(this.vmError)
 					.fontSize(this.fs(12))
 					.fontColor(this.dangerColor())
 					.width('100%')
 			}
 
-			// Action buttons: Download / Cancel, Start / Stop, Self-check, Uninstall.
+			// Action buttons: One-tap Start / Stop, Install Node & Start Service, Self-Check, Reset Disk.
 			Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {
-				if (this.vmDownloading) {
+				if (this.vmInfo.running) {
 					Button({ type: ButtonType.Normal }) {
 						Row({ space: 6 }) {
-							SymbolGlyph($r('sys.symbol.xmark'))
-								.fontSize(this.fs(13.5))
-								.fontColor([this.dangerColor()])
-							Text(this.vmStrings().btnCancel)
+							if (this.vmStopping) {
+								LoadingProgress()
+									.width(13)
+									.height(13)
+									.color(Color.White)
+							} else {
+								SymbolGlyph($r('sys.symbol.stop_circle_fill'))
+									.fontSize(this.fs(13))
+									.fontColor([Color.White])
+							}
+							Text(this.vmStopping ? this.vmStrings().btnStopping : this.vmStrings().btnStop)
 								.fontSize(this.fs(13))
 								.fontWeight(FontWeight.Medium)
-								.fontColor(this.dangerColor())
-						}
-						.alignItems(VerticalAlign.Center)
-					}
-					.height(38)
-					.padding({ left: 14, right: 14 })
-					.borderRadius(19)
-					.backgroundColor(this.chipBg())
-					.hoverEffect(HoverEffect.Highlight)
-					.onClick(() => this.cancelBuiltinVmDownload())
-				} else if (this.vmMeta === null) {
-					Button({ type: ButtonType.Normal }) {
-						Row({ space: 6 }) {
-							SymbolGlyph($r('sys.symbol.arrow_down_to_line'))
-								.fontSize(this.fs(14))
-								.fontColor([this.inkOn(this.accentColor())])
-							Text(this.vmStrings().btnDownload)
-								.fontSize(this.fs(13))
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.inkOn(this.accentColor()))
+								.fontColor(Color.White)
 						}
 						.alignItems(VerticalAlign.Center)
 					}
 					.height(38)
 					.padding({ left: 16, right: 16 })
 					.borderRadius(19)
-					.backgroundColor(this.accentColor())
+					.backgroundColor('#DC2626')
 					.hoverEffect(HoverEffect.Highlight)
-					.enabled(this.vmInfo.available)
+					.enabled(!this.vmStopping)
 					.onClick(() => {
-						void this.startBuiltinVmDownload();
+						void this.handleStopBuiltinVm();
 					})
 				} else {
-					if (this.vmInfo.running) {
-						Button({ type: ButtonType.Normal }) {
-							Row({ space: 6 }) {
-								if (this.vmStopping) {
-									LoadingProgress()
-										.width(13)
-										.height(13)
-										.color(Color.White)
-								} else {
-									SymbolGlyph($r('sys.symbol.stop_circle_fill'))
-										.fontSize(this.fs(13))
-										.fontColor([Color.White])
-								}
-								Text(this.vmStopping ? this.vmStrings().btnStopping : this.vmStrings().btnStop)
-									.fontSize(this.fs(13))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(Color.White)
-							}
-							.alignItems(VerticalAlign.Center)
-						}
-						.height(38)
-						.padding({ left: 16, right: 16 })
-						.borderRadius(19)
-						.backgroundColor('#DC2626')
-						.hoverEffect(HoverEffect.Highlight)
-						.enabled(!this.vmStopping)
-						.onClick(() => {
-							void this.handleStopBuiltinVm();
-						})
-					} else {
-						Button({ type: ButtonType.Normal }) {
-							Row({ space: 6 }) {
-								if (this.vmStarting) {
-									LoadingProgress()
-										.width(13)
-										.height(13)
-										.color(Color.White)
-								} else {
-									SymbolGlyph($r('sys.symbol.play_fill'))
-										.fontSize(this.fs(13))
-										.fontColor([Color.White])
-								}
-								Text(this.vmStarting ? this.vmStrings().btnStarting : this.vmStrings().btnStart)
-									.fontSize(this.fs(13))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(Color.White)
-							}
-							.alignItems(VerticalAlign.Center)
-						}
-						.height(38)
-						.padding({ left: 16, right: 16 })
-						.borderRadius(19)
-						.backgroundColor('#10B981')
-						.hoverEffect(HoverEffect.Highlight)
-						.enabled(this.vmInfo.available && !this.vmStarting)
-						.onClick(() => this.handleStartBuiltinVm())
-					}
-
 					Button({ type: ButtonType.Normal }) {
 						Row({ space: 6 }) {
-							if (this.vmChecking) {
+							if (this.vmStarting || this.vmPreparing) {
 								LoadingProgress()
 									.width(13)
 									.height(13)
-									.color(this.textPrimary())
+									.color(Color.White)
 							} else {
-								SymbolGlyph($r('sys.symbol.checkmark_shield_fill'))
+								SymbolGlyph($r('sys.symbol.play_fill'))
 									.fontSize(this.fs(13))
-									.fontColor([this.vmInfo.running ? this.textPrimary() : this.textSecondary()])
+									.fontColor([Color.White])
 							}
-							Text(this.vmChecking ? this.vmStrings().btnChecking : this.vmStrings().btnSelfCheck)
-								.fontSize(this.fs(12.5))
-								.fontWeight(FontWeight.Medium)
-								.fontColor(this.vmInfo.running ? this.textPrimary() : this.textSecondary())
-						}
-						.alignItems(VerticalAlign.Center)
-					}
-					.height(38)
-					.padding({ left: 14, right: 14 })
-					.borderRadius(19)
-					.backgroundColor(this.chipBg())
-					.hoverEffect(HoverEffect.Highlight)
-					.enabled(this.vmInfo.running && !this.vmChecking)
-					.onClick(() => {
-						void this.handleBuiltinVmSelfCheck();
-					})
-
-					Button({ type: ButtonType.Normal }) {
-						Row({ space: 6 }) {
-							SymbolGlyph($r('sys.symbol.trash_fill'))
+							Text((this.vmStarting || this.vmPreparing) ? this.vmStrings().btnStarting : this.vmStrings().btnStart)
 								.fontSize(this.fs(13))
-								.fontColor([this.dangerColor()])
-							Text(this.vmStrings().btnUninstall)
-								.fontSize(this.fs(12.5))
 								.fontWeight(FontWeight.Medium)
-								.fontColor(this.dangerColor())
+								.fontColor(Color.White)
 						}
 						.alignItems(VerticalAlign.Center)
 					}
 					.height(38)
-					.padding({ left: 14, right: 14 })
+					.padding({ left: 16, right: 16 })
 					.borderRadius(19)
-					.backgroundColor(this.chipBg())
+					.backgroundColor('#10B981')
 					.hoverEffect(HoverEffect.Highlight)
-					.enabled(!this.vmStopping)
-					.onClick(() => this.confirmUninstallBuiltinVm())
+					.enabled(this.vmInfo.available && !this.vmStarting && !this.vmPreparing)
+					.onClick(() => {
+						void this.handleStartBuiltinVm();
+					})
 				}
+
+				Button({ type: ButtonType.Normal }) {
+					Row({ space: 6 }) {
+						if (this.vmInstallingNode) {
+							LoadingProgress()
+								.width(13)
+								.height(13)
+								.color(this.vmInfo.running ? this.textPrimary() : this.textSecondary())
+						} else {
+							SymbolGlyph($r('sys.symbol.arrow_down_to_line'))
+								.fontSize(this.fs(13))
+								.fontColor([this.vmInfo.running ? this.textPrimary() : this.textSecondary()])
+						}
+						Text(this.vmInstallingNode ? this.vmStrings().btnInstallingNode : this.vmStrings().btnInstallNode)
+							.fontSize(this.fs(12.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.vmInfo.running ? this.textPrimary() : this.textSecondary())
+					}
+					.alignItems(VerticalAlign.Center)
+				}
+				.height(38)
+				.padding({ left: 14, right: 14 })
+				.borderRadius(19)
+				.backgroundColor(this.chipBg())
+				.hoverEffect(HoverEffect.Highlight)
+				.enabled(this.vmInfo.running && !this.vmInstallingNode && !this.vmChecking)
+				.onClick(() => {
+					void this.handleInstallNodeInVm();
+				})
+
+				Button({ type: ButtonType.Normal }) {
+					Row({ space: 6 }) {
+						if (this.vmChecking) {
+							LoadingProgress()
+								.width(13)
+								.height(13)
+								.color(this.textPrimary())
+						} else {
+							SymbolGlyph($r('sys.symbol.checkmark_shield_fill'))
+								.fontSize(this.fs(13))
+								.fontColor([this.vmInfo.running ? this.textPrimary() : this.textSecondary()])
+						}
+						Text(this.vmChecking ? this.vmStrings().btnChecking : this.vmStrings().btnSelfCheck)
+							.fontSize(this.fs(12.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.vmInfo.running ? this.textPrimary() : this.textSecondary())
+					}
+					.alignItems(VerticalAlign.Center)
+				}
+				.height(38)
+				.padding({ left: 14, right: 14 })
+				.borderRadius(19)
+				.backgroundColor(this.chipBg())
+				.hoverEffect(HoverEffect.Highlight)
+				.enabled(this.vmInfo.running && !this.vmChecking && !this.vmInstallingNode)
+				.onClick(() => {
+					void this.handleBuiltinVmSelfCheck();
+				})
+
+				Button({ type: ButtonType.Normal }) {
+					Row({ space: 6 }) {
+						SymbolGlyph($r('sys.symbol.trash_fill'))
+							.fontSize(this.fs(13))
+							.fontColor([this.dangerColor()])
+						Text(this.vmStrings().btnResetDisk)
+							.fontSize(this.fs(12.5))
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.dangerColor())
+					}
+					.alignItems(VerticalAlign.Center)
+				}
+				.height(38)
+				.padding({ left: 14, right: 14 })
+				.borderRadius(19)
+				.backgroundColor(this.chipBg())
+				.hoverEffect(HoverEffect.Highlight)
+				.enabled(!this.vmStopping && !this.vmPreparing && !this.vmInstallingNode)
+				.onClick(() => this.confirmResetBuiltinVmDisk())
 			}
 			.width('100%')
 
-			// Self-check output banner (uname -a && id).
+			// Last command / self-check output banner.
 			if (this.vmCheckOutput !== '') {
 				Column({ space: 4 }) {
 					Text(this.vmStrings().selfCheckLabel)
@@ -5021,541 +4680,15 @@ export struct MuseSettings {
 			.width('100%')
 		}
 		.width('100%')
-		.padding(14)
-		.borderRadius(16)
-		.backgroundColor(this.subtlePanelBg())
-		.border({
-			width: this.vmInfo.running ? 1 : 0.75,
-			color: this.vmInfo.running ? '#6610B981' : (this.isPcFormFactor() ? this.hairline() : '#660EA5E9'),
-		})
-	}
-
-	@Builder
-	workbenchAlpineContainerCard() {
-		Column({ space: 14 }) {
-			this.workbenchBuiltinVmCard()
-
-			Divider().color(this.hairline())
-
-			Row({ space: 10 }) {
-				Row() {
-					SymbolGlyph($r('sys.symbol.cloud_and_arrow_down'))
-						.fontSize(this.fs(18))
-						.fontColor([Color.White])
-				}
-				.width(40)
-				.height(40)
-				.borderRadius(12)
-				.backgroundColor('#0EA5E9')
-				.justifyContent(FlexAlign.Center)
-				.alignItems(VerticalAlign.Center)
-
-				Column({ space: 3 }) {
-					Text($r('app.string.runtime_ed2_overline'))
-						.fontSize(this.fs(11))
-						.fontWeight(FontWeight.Medium)
-						.fontColor('#0EA5E9')
-						.maxLines(1)
-					Text($r('app.string.runtime_ed2_title'))
-						.fontSize(this.fs(15.5))
-						.fontWeight(FontWeight.Bold)
-						.fontColor(this.textPrimary())
-						.maxLines(2)
-				}
-				.alignItems(HorizontalAlign.Start)
-				.layoutWeight(1)
-
-				Button({ type: ButtonType.Normal }) {
-					Row({ space: 6 }) {
-						if (this.mirrorRacing) {
-							LoadingProgress()
-								.width(13)
-								.height(13)
-								.color(this.textPrimary())
-						} else {
-							SymbolGlyph($r('sys.symbol.network_acceleration'))
-								.fontSize(this.fs(14))
-								.fontColor([this.textPrimary()])
-						}
-						Text(this.mirrorRacing
-							? $r('app.string.local_mirror_racing')
-							: $r('app.string.local_mirror_race_btn'))
-							.fontSize(this.fs(12.5))
-							.fontWeight(FontWeight.Medium)
-							.fontColor(this.textPrimary())
-					}
-					.alignItems(VerticalAlign.Center)
-				}
-				.height(34)
-				.padding({ left: 12, right: 12 })
-				.borderRadius(17)
-				.backgroundColor(this.chipBg())
-				.hoverEffect(HoverEffect.Highlight)
-				.enabled(!this.mirrorRacing)
-				.onClick(() => {
-					void this.runMirrorRace();
-				})
-			}
-			.width('100%')
-			.alignItems(VerticalAlign.Center)
-
-			Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(6), cross: LengthMetrics.vp(6) } }) {
-				Text($r('app.string.runtime_ed2_badge_mobile'))
-					.fontSize(this.fs(11))
-					.fontWeight(FontWeight.Medium)
-					.fontColor('#0EA5E9')
-					.padding({ left: 9, right: 9, top: 3, bottom: 3 })
-					.borderRadius(999)
-					.backgroundColor(this.themeDark ? '#260EA5E9' : '#1A0EA5E9')
-				Text($r('app.string.runtime_ed2_badge_tech'))
-					.fontSize(this.fs(11))
-					.fontFamily('monospace')
-					.fontColor(this.textSecondary())
-					.padding({ left: 9, right: 9, top: 3, bottom: 3 })
-					.borderRadius(999)
-					.backgroundColor(this.chipBg())
-				if (this.runtimeStorage !== null && this.runtimeStorage.installed && this.runtimeStorage.sha256Verified) {
-					Row({ space: 4 }) {
-						SymbolGlyph($r('sys.symbol.checkmark_circle_fill'))
-							.fontSize(this.fs(11.5))
-							.fontColor(['#10B981'])
-						Text($r('app.string.runtime_ed2_sha_verified'))
-							.fontSize(this.fs(11))
-							.fontWeight(FontWeight.Medium)
-							.fontColor('#10B981')
-					}
-					.padding({ left: 8, right: 9, top: 3, bottom: 3 })
-					.borderRadius(999)
-					.backgroundColor(this.themeDark ? '#2610B981' : '#1A10B981')
-					.alignItems(VerticalAlign.Center)
-				}
-			}
-			.width('100%')
-
-			Text($r('app.string.runtime_ed2_desc'))
-				.fontSize(this.fs(12.5))
-				.lineHeight(18.5)
-				.fontColor(this.textSecondary())
-				.width('100%')
-
-			// Auto-fastest option + built-in Global / China / Custom mirrors.
-			Column({ space: 6 }) {
-				Row({ space: 10 }) {
-					SymbolGlyph(this.mirrorSelectedId === 'auto'
-						? $r('sys.symbol.checkmark_circle_fill')
-						: $r('sys.symbol.network_acceleration'))
-						.fontSize(this.fs(16))
-						.fontColor([this.mirrorSelectedId === 'auto' ? this.accentColor() : this.textSecondary()])
-					Text($r('app.string.local_mirror_auto'))
-						.fontSize(this.fs(13.5))
-						.fontWeight(this.mirrorSelectedId === 'auto' ? FontWeight.Bold : FontWeight.Medium)
-						.fontColor(this.textPrimary())
-						.layoutWeight(1)
-					if (this.mirrorRaceResult !== null && this.mirrorRaceResult.fastestId !== null) {
-						Text(this.activeMirrorPreset().label)
-							.fontSize(this.fs(11.5))
-							.fontColor('#10B981')
-							.padding({ left: 8, right: 8, top: 2, bottom: 2 })
-							.borderRadius(999)
-							.backgroundColor(this.themeDark ? '#2610B981' : '#1A10B981')
-					}
-				}
-				.width('100%')
-				.padding({ left: 12, right: 12, top: 10, bottom: 10 })
-				.borderRadius(12)
-				.backgroundColor(this.mirrorSelectedId === 'auto'
-					? this.tint(this.themeDark ? 0.16 : 0.10)
-					: this.subtlePanelBg())
-				.border(this.mirrorSelectedId === 'auto'
-					? { width: 1, color: this.accentColor() }
-					: { width: 0.5, color: this.hairline() })
-				.hoverEffect(HoverEffect.Highlight)
-				.onClick(() => this.selectMirror('auto'))
-
-				ForEach(this.mirrorPresetsList(), (preset: LocalRuntimeMirrorPreset) => {
-					Row({ space: 8 }) {
-						SymbolGlyph(this.mirrorSelectedId === preset.id
-							? $r('sys.symbol.checkmark_circle_fill')
-							: $r('sys.symbol.cloud_and_arrow_down'))
-							.fontSize(this.fs(15))
-							.fontColor([this.mirrorSelectedId === preset.id ? this.accentColor() : this.textSecondary()])
-
-						Text(preset.label)
-							.fontSize(this.fs(13.5))
-							.fontWeight(this.mirrorSelectedId === preset.id ? FontWeight.Bold : FontWeight.Medium)
-							.fontColor(this.textPrimary())
-							.maxLines(1)
-							.layoutWeight(1)
-
-						Text(this.mirrorRegionLabel(preset.region))
-							.fontSize(this.fs(11))
-							.fontColor(this.textSecondary())
-							.padding({ left: 7, right: 7, top: 2, bottom: 2 })
-							.borderRadius(999)
-							.backgroundColor(this.chipBg())
-
-						if (this.mirrorRaceResult !== null && this.mirrorRaceResult.fastestId === preset.id) {
-							Text($r('app.string.local_mirror_fastest'))
-								.fontSize(this.fs(11))
-								.fontWeight(FontWeight.Medium)
-								.fontColor('#10B981')
-								.padding({ left: 7, right: 7, top: 2, bottom: 2 })
-								.borderRadius(999)
-								.backgroundColor(this.themeDark ? '#2610B981' : '#1A10B981')
-						}
-
-						if (this.mirrorProbeFor(preset.id) !== null) {
-							Text(this.mirrorProbeFor(preset.id)!.reachable && this.mirrorProbeFor(preset.id)!.latencyMs !== null
-								? `${this.mirrorProbeFor(preset.id)!.latencyMs}ms`
-								: $r('app.string.local_mirror_timeout'))
-								.fontSize(this.fs(11.5))
-								.fontFamily('monospace')
-								.fontColor(this.mirrorLatencyColor(this.mirrorProbeFor(preset.id)))
-						}
-					}
-					.width('100%')
-					.padding({ left: 12, right: 12, top: 9, bottom: 9 })
-					.borderRadius(12)
-					.backgroundColor(this.mirrorSelectedId === preset.id
-						? this.tint(this.themeDark ? 0.16 : 0.10)
-						: this.subtlePanelBg())
-					.border(this.mirrorSelectedId === preset.id
-						? { width: 1, color: this.accentColor() }
-						: { width: 0.5, color: this.hairline() })
-					.hoverEffect(HoverEffect.Highlight)
-					.onClick(() => this.selectMirror(preset.id))
-				}, (preset: LocalRuntimeMirrorPreset): string => preset.id)
-			}
-			.width('100%')
-
-			// Persisted custom mirror URL input.
-			Row({ space: 8 }) {
-				TextInput({
-					text: this.mirrorCustomDraft,
-					placeholder: $r('app.string.local_mirror_custom_placeholder'),
-				})
-					.height(40)
-					.layoutWeight(1)
-					.fontSize(this.fs(13))
-					.fontColor(this.textPrimary())
-					.placeholderColor(this.textSecondary())
-					.backgroundColor(this.themeDark ? '#1FFFFFFF' : '#0D000000')
-					.borderRadius(12)
-					.padding({ left: 12, right: 12 })
-					.onChange((val: string) => {
-						this.mirrorCustomDraft = val;
-						if (this.mirrorCustomInvalid) {
-							this.mirrorCustomInvalid = false;
-						}
-					})
-					.onSubmit(() => this.applyCustomMirror())
-				Button({ type: ButtonType.Normal }) {
-					Text($r('app.string.local_mirror_custom_apply'))
-						.fontSize(this.fs(13))
-						.fontWeight(FontWeight.Medium)
-						.fontColor(this.textPrimary())
-				}
-				.height(40)
-				.padding({ left: 14, right: 14 })
-				.borderRadius(12)
-				.backgroundColor(this.chipBg())
-				.hoverEffect(HoverEffect.Highlight)
-				.onClick(() => this.applyCustomMirror())
-			}
-			.width('100%')
-
-			if (this.mirrorCustomInvalid) {
-				Text($r('app.string.local_mirror_custom_invalid'))
-					.fontSize(this.fs(12))
-					.fontColor(this.dangerColor())
-					.width('100%')
-			}
-
-			Divider().color(this.hairline())
-
-			// Sandbox storage status: exact version, arch, on-disk size, SHA-256 prefix & path.
-			Column({ space: 10 }) {
-				Row({ space: 10 }) {
-					Text($r('app.string.local_image_title'))
-						.fontSize(this.fs(14.5))
-						.fontWeight(FontWeight.Medium)
-						.fontColor(this.textPrimary())
-						.layoutWeight(1)
-
-					Text(this.runtimeStorage !== null && this.runtimeStorage.installed
-						? $r('app.string.local_image_installed')
-						: $r('app.string.local_image_missing'))
-						.fontSize(this.fs(11.5))
-						.fontWeight(FontWeight.Medium)
-						.fontColor(this.runtimeStorage !== null && this.runtimeStorage.installed
-							? '#10B981'
-							: this.textSecondary())
-						.padding({ left: 8, right: 8, top: 3, bottom: 3 })
-						.borderRadius(999)
-						.backgroundColor(this.runtimeStorage !== null && this.runtimeStorage.installed
-							? (this.themeDark ? '#2610B981' : '#1A10B981')
-							: this.chipBg())
-				}
-				.width('100%')
-				.alignItems(VerticalAlign.Center)
-
-				Column({ space: 6 }) {
-					Row({ space: 8 }) {
-						Text($r('app.string.runtime_ed2_meta_version'))
-							.fontSize(this.fs(12))
-							.fontColor(this.textSecondary())
-						Blank()
-						Text(this.runtimeInstalledVersionLabel())
-							.fontSize(this.fs(12))
-							.fontFamily('monospace')
-							.fontWeight(FontWeight.Medium)
-							.fontColor(this.textPrimary())
-					}
-					.width('100%')
-
-					Row({ space: 8 }) {
-						Text($r('app.string.runtime_ed2_meta_size'))
-							.fontSize(this.fs(12))
-							.fontColor(this.textSecondary())
-						Blank()
-						Text(this.runtimeStorage !== null && this.runtimeStorage.installed
-							? this.formatBytes(this.runtimeStorage.bytes)
-							: $r('app.string.local_image_missing'))
-							.fontSize(this.fs(12))
-							.fontFamily('monospace')
-							.fontWeight(FontWeight.Medium)
-							.fontColor(this.runtimeStorage !== null && this.runtimeStorage.installed
-								? '#10B981'
-								: this.textSecondary())
-					}
-					.width('100%')
-
-					Row({ space: 8 }) {
-						Text($r('app.string.runtime_ed2_meta_sha256'))
-							.fontSize(this.fs(12))
-							.fontColor(this.textSecondary())
-						Blank()
-						Text(this.runtimeInstalledSha256Label())
-							.fontSize(this.fs(11.5))
-							.fontFamily('monospace')
-							.fontColor(this.runtimeStorage !== null && this.runtimeStorage.installed
-								? this.textPrimary()
-								: this.textSecondary())
-							.maxLines(1)
-							.textOverflow({ overflow: TextOverflow.Ellipsis })
-					}
-					.width('100%')
-
-					Row({ space: 8 }) {
-						Text($r('app.string.runtime_ed2_meta_path'))
-							.fontSize(this.fs(12))
-							.fontColor(this.textSecondary())
-						Text(this.runtimeInstalledPathLabel())
-							.fontSize(this.fs(11))
-							.fontFamily('monospace')
-							.fontColor(this.textSecondary())
-							.textAlign(TextAlign.End)
-							.layoutWeight(1)
-							.maxLines(1)
-							.textOverflow({ overflow: TextOverflow.Ellipsis })
-					}
-					.width('100%')
-				}
-				.width('100%')
-				.padding(11)
-				.borderRadius(12)
-				.backgroundColor(this.subtlePanelBg())
-				.border({ width: 0.5, color: this.hairline() })
-
-				if (this.runtimeDownloading) {
-					Column({ space: 6 }) {
-						Progress({
-							value: this.runtimeDownloadPercent,
-							total: 100,
-							type: ProgressType.Linear,
-						})
-							.width('100%')
-							.color(this.accentColor())
-							.backgroundColor(this.hairline())
-						Row() {
-							Text(this.runtimeDownloadStage === 'verifying'
-								? $r('app.string.local_image_stage_verifying')
-								: $r('app.string.local_image_stage_downloading'))
-								.fontSize(this.fs(12))
-								.fontColor(this.textSecondary())
-								.layoutWeight(1)
-							Text(this.runtimeDownloadTotal > 0
-								? `${this.formatBytes(this.runtimeDownloadReceived)} / ${this.formatBytes(this.runtimeDownloadTotal)} (${this.runtimeDownloadPercent}%)`
-								: this.formatBytes(this.runtimeDownloadReceived))
-								.fontSize(this.fs(12))
-								.fontFamily('monospace')
-								.fontColor(this.textPrimary())
-						}
-						.width('100%')
-					}
-					.width('100%')
-					.padding(10)
-					.borderRadius(12)
-					.backgroundColor(this.subtlePanelBg())
-				}
-
-				if (this.runtimeDownloadError !== '') {
-					Text(this.runtimeDownloadError)
-						.fontSize(this.fs(12))
-						.fontColor(this.dangerColor())
-						.width('100%')
-				}
-
-				Row({ space: 10 }) {
-					if (this.runtimeDownloading) {
-						Button({ type: ButtonType.Normal }) {
-							Row({ space: 6 }) {
-								SymbolGlyph($r('sys.symbol.xmark'))
-									.fontSize(this.fs(14))
-									.fontColor([this.dangerColor()])
-								Text($r('app.string.local_image_cancel'))
-									.fontSize(this.fs(13.5))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.dangerColor())
-							}
-							.alignItems(VerticalAlign.Center)
-						}
-						.height(38)
-						.padding({ left: 14, right: 14 })
-						.borderRadius(19)
-						.backgroundColor(this.chipBg())
-						.hoverEffect(HoverEffect.Highlight)
-						.onClick(() => this.cancelRuntimeImageDownload())
-					} else {
-						Button({ type: ButtonType.Normal }) {
-							Row({ space: 6 }) {
-								SymbolGlyph($r('sys.symbol.arrow_down_to_line'))
-									.fontSize(this.fs(14))
-									.fontColor([this.inkOn(this.accentColor())])
-								Text(this.runtimeStorage !== null && this.runtimeStorage.installed
-									? $r('app.string.local_image_redownload')
-									: $r('app.string.local_image_download'))
-									.fontSize(this.fs(13.5))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.inkOn(this.accentColor()))
-							}
-							.alignItems(VerticalAlign.Center)
-						}
-						.height(38)
-						.padding({ left: 16, right: 16 })
-						.borderRadius(19)
-						.backgroundColor(this.accentColor())
-						.hoverEffect(HoverEffect.Highlight)
-						.onClick(() => {
-							void this.startRuntimeImageDownload();
-						})
-					}
-
-					if (!this.runtimeDownloading && this.runtimeStorage !== null && this.runtimeStorage.installed) {
-						Button({ type: ButtonType.Normal }) {
-							Row({ space: 6 }) {
-								SymbolGlyph($r('sys.symbol.trash_fill'))
-									.fontSize(this.fs(14))
-									.fontColor([this.dangerColor()])
-								Text($r('app.string.local_image_clear'))
-									.fontSize(this.fs(13))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.dangerColor())
-							}
-							.alignItems(VerticalAlign.Center)
-						}
-						.height(38)
-						.padding({ left: 14, right: 14 })
-						.borderRadius(19)
-						.backgroundColor(this.chipBg())
-						.hoverEffect(HoverEffect.Highlight)
-						.onClick(() => this.confirmClearRuntimeImage())
-					}
-				}
-				.width('100%')
-			}
-			.width('100%')
-
-			Divider().color(this.hairline())
-
-			// HiShell / Termony terminal fallback commands inside Edition 2.
-			Column({ space: 10 }) {
-				this.cardHead($r('app.string.runtime_ed2_fallback_title'), $r('app.string.local_linux_bootstrap_hint'), true)
-				CapsuleSegmentButtonV2({
-					items: capsuleItems([
-						$r('app.string.local_linux_distro_alpine'),
-						$r('app.string.local_linux_distro_debian'),
-					]),
-					selectedIndex: this.localDistro === 'debian' ? 1 : 0,
-					onItemClicked: (index: number) => {
-						this.localDistro = index === 1 ? 'debian' : 'alpine';
-						this.localCopied = false;
-					},
-					itemFontColor: this.colorMetric(this.textSecondary()),
-					itemSelectedFontColor: this.colorMetric(this.inkOn(this.accentColor())),
-					itemSelectedBackgroundColor: this.colorMetric(this.accentColor()),
-					itemFontSize: LengthMetrics.vp(this.fs(13)),
-					itemSelectedFontSize: LengthMetrics.vp(this.fs(13)),
-					itemFontWeight: FontWeight.Medium,
-					itemSelectedFontWeight: FontWeight.Medium,
-					itemBorderRadius: LengthMetrics.vp(16),
-				})
-					.backgroundColor(this.apiLevel() < 26 ? (this.themeDark ? '#1FFFFFFF' : '#0A000000') : Color.Transparent)
-					.width('100%')
-
-				Column({ space: 10 }) {
-					Text(buildLocalLinuxBootstrapCommand(this.localDistro, this.localActivePort()))
-						.fontSize(this.fs(12))
-						.lineHeight(18)
-						.fontFamily('monospace')
-						.fontColor(this.themeDark ? '#D8E3F0' : '#26303D')
-						.copyOption(CopyOptions.LocalDevice)
-						.width('100%')
-					Row() {
-						Blank()
-						Button({ type: ButtonType.Normal }) {
-							Row({ space: 6 }) {
-								SymbolGlyph(this.localCopied
-									? $r('sys.symbol.checkmark')
-									: $r('sys.symbol.doc_text_on_doc_text'))
-									.fontSize(this.fs(14))
-									.fontColor([this.localCopied ? '#10B981' : this.textPrimary()])
-								Text(this.localCopied
-									? $r('app.string.local_linux_copied')
-									: $r('app.string.local_linux_copy_cmd'))
-									.fontSize(this.fs(13))
-									.fontWeight(FontWeight.Medium)
-									.fontColor(this.localCopied ? '#10B981' : this.textPrimary())
-							}
-							.alignItems(VerticalAlign.Center)
-						}
-						.height(34)
-						.padding({ left: 12, right: 12 })
-						.borderRadius(10)
-						.backgroundColor(this.chipBg())
-						.hoverEffect(HoverEffect.Highlight)
-						.onClick(() => {
-							this.copyBootstrapCommand();
-						})
-					}
-					.width('100%')
-				}
-				.width('100%')
-				.padding(12)
-				.borderRadius(14)
-				.backgroundColor(this.subtlePanelBg())
-				.border({ width: 0.5, color: this.hairline() })
-			}
-			.width('100%')
-		}
-		.width('100%')
 		.padding(16)
 		.borderRadius(22)
 		.clip(true)
 		.backgroundColor(this.cardBg())
 		.border({
-			width: !this.isPcFormFactor() ? 1 : 0.5,
-			color: !this.isPcFormFactor() ? '#660EA5E9' : this.hairline(),
+			width: this.localIsRunning() || !this.isPcFormFactor() ? 1 : 0.5,
+			color: this.localIsRunning()
+				? '#6610B981'
+				: (!this.isPcFormFactor() ? '#660EA5E9' : this.hairline()),
 		})
 		.systemMaterial(this.surfaceMaterial())
 	}
@@ -5683,14 +4816,14 @@ export struct MuseSettings {
 				.systemMaterial(this.surfaceMaterial())
 				.alignItems(VerticalAlign.Center)
 
-				// Form-factor-prioritized Dual-Edition Linux Runtime cards:
-				// - PC / MatePad Edge Computer Mode: Edition 1 (openEuler Fusion Dev Engine) first, Edition 2 (Alpine 3.21.3) second
-				// - Phone / Tablet Touch Mode: Edition 2 (Alpine 3.21.3) first, Edition 1 (openEuler, badged PC-mode-only) second
+				// Form-factor-prioritized Dual-Mode Linux Runtime cards (strictly 2 clean cards):
+				// - PC / MatePad Edge Computer Mode: Official Fusion Dev Engine (openEuler) first, Built-in ARM64 Linux 6.18 UML second
+				// - Phone / Tablet Touch Mode: Built-in ARM64 Linux 6.18 UML first, Official openEuler second
 				if (this.isPcFormFactor()) {
 					this.workbenchOpenEulerCard()
-					this.workbenchAlpineContainerCard()
+					this.workbenchBuiltinVmCard()
 				} else {
-					this.workbenchAlpineContainerCard()
+					this.workbenchBuiltinVmCard()
 					this.workbenchOpenEulerCard()
 				}
 
@@ -6459,6 +5592,60 @@ export struct MuseSettings {
 				.border({ width: 0.5, color: this.hairline() })
 				.systemMaterial(this.surfaceMaterial())
 
+				// Open-Source & GPL-2.0 Runtime License Notice card.
+				Column({ space: 10 }) {
+					Row({ space: 10 }) {
+						Row() {
+							SymbolGlyph($r('sys.symbol.doc_text_on_doc_text'))
+								.fontSize(this.fs(17))
+								.fontColor([this.accentColor()])
+						}
+						.width(36)
+						.height(36)
+						.borderRadius(10)
+						.backgroundColor(this.tint(this.themeDark ? 0.22 : 0.14))
+						.justifyContent(FlexAlign.Center)
+						.alignItems(VerticalAlign.Center)
+
+						Column({ space: 2 }) {
+							Text(this.vmStrings().gplTitle)
+								.fontSize(this.fs(14.5))
+								.fontWeight(FontWeight.Medium)
+								.fontColor(this.textPrimary())
+							Text(this.vmStrings().gplSub)
+								.fontSize(this.fs(11.5))
+								.fontColor(this.textSecondary())
+						}
+						.alignItems(HorizontalAlign.Start)
+						.layoutWeight(1)
+
+						Text(this.vmStrings().gplBadge)
+							.fontSize(this.fs(11))
+							.fontFamily('monospace')
+							.fontWeight(FontWeight.Medium)
+							.fontColor(this.accentColor())
+							.padding({ left: 8, right: 8, top: 3, bottom: 3 })
+							.borderRadius(999)
+							.backgroundColor(this.tint(this.themeDark ? 0.18 : 0.12))
+					}
+					.width('100%')
+					.alignItems(VerticalAlign.Center)
+
+					Text(this.vmStrings().gplBody)
+						.fontSize(this.fs(12))
+						.lineHeight(18)
+						.fontColor(this.textSecondary())
+						.copyOption(CopyOptions.LocalDevice)
+						.width('100%')
+				}
+				.width('100%')
+				.padding(16)
+				.borderRadius(22)
+				.clip(true)
+				.backgroundColor(this.cardBg())
+				.border({ width: 0.5, color: this.hairline() })
+				.systemMaterial(this.surfaceMaterial())
+
 				// Friendly "使用指南 / How MusePi works" card with warm sparkle icon.
 				this.guideEntryCard()
 			}
@@ -6586,7 +5773,7 @@ export struct MuseSettings {
 						.enabled(!this.measuring)
 						.onClick(() => {
 							this.refreshFootprint();
-							this.refreshRuntimeStorage();
+							this.refreshBuiltinVmState();
 						})
 					}
 					.layoutWeight(1)
@@ -6618,8 +5805,8 @@ export struct MuseSettings {
 							.fontWeight(FontWeight.Medium)
 							.fontColor(this.textPrimary())
 							.layoutWeight(1)
-						Text(this.runtimeStorage !== null && this.runtimeStorage.installed
-							? this.formatBytes(this.runtimeStorage.bytes)
+						Text(this.vmDiskBytes > 0
+							? this.formatBytes(this.vmDiskBytes)
 							: $r('app.string.storage_not_installed'))
 							.fontSize(this.fs(13))
 							.fontFamily('monospace')

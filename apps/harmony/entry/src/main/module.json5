@@ -25,6 +25,9 @@
 				"usedScene": { "abilities": ["EntryAbility"], "when": "always" }
 			},
 			{
+				"name": "ohos.permission.GET_NETWORK_INFO"
+			},
+			{
 				"name": "ohos.permission.CAMERA",
 				"reason": "$string:perm_camera_reason",
 				"usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }

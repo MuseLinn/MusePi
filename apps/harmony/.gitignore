@@ -19,3 +19,8 @@ signature/
 
 # `devecocli check arkts` incremental state
 .cache/
+
+# Built-in ARM64 UML 6.18 runtime binaries (built via scripts/build-uml-engine.sh; verified by scripts/uml-artifacts.sha256)
+entry/libs/arm64-v8a/libuml_kernel_image.so
+entry/libs/arm64-v8a/libuml_shell_worker.so
+entry/libs/arm64-v8a/libc++_shared.so

@@ -61,7 +61,7 @@ export function restorePersistedAppLanguage(ctx: common.Context): void {
 }
 
 /**
- * Bilingual UI copy contract for the built-in TinyEMU RISC-V 64 Linux VM card
+ * Bilingual UI copy contract for the built-in ARM64 UML 6.18 Linux runtime card
  * on the HarmonyOS Code Workbench settings page (`zh-CN` / `en-US` 1:1 parity).
  */
 export interface BuiltinVmUiStrings {
@@ -70,175 +70,169 @@ export interface BuiltinVmUiStrings {
 	title: string;
 	badgeReady: string;
 	badgeUnavailable: string;
-	badgeWx: string;
+	badgeEngine: string;
 	badgePrimary: string;
 	badgeSecondary: string;
 	desc: string;
 	factSandboxPath: string;
-	factImageSize: string;
+	factDistro: string;
 	factSha256: string;
 	factLoopback: string;
 	shaVerified: string;
-	shaPending: string;
 	loopbackOnline: string;
-	loopbackWaiting: string;
+	loopbackAwaitingService: string;
+	loopbackBooting: string;
 	loopbackOffline: string;
-	imageInstalled: string;
-	imageMissing: string;
-	btnDownload: string;
-	btnRedownload: string;
-	btnCancel: string;
 	btnStart: string;
 	btnStop: string;
 	btnStarting: string;
 	btnStopping: string;
+	btnInstallNode: string;
+	btnInstallingNode: string;
 	btnSelfCheck: string;
 	btnChecking: string;
-	btnUninstall: string;
-	stageDownloading: string;
-	stageVerifying: string;
-	stageExtracting: string;
-	stageReady: string;
-	stageCancelled: string;
-	stageBooting: string;
-	stageBooted: string;
-	toastReady: string;
+	btnResetDisk: string;
 	toastStarted: string;
 	toastStopped: string;
-	toastRemoved: string;
+	toastReset: string;
+	toastNodeOk: string;
+	toastNodeFail: string;
 	toastCheckOk: string;
 	toastCheckFail: string;
-	uninstallTitle: string;
-	uninstallMsg: string;
+	toastHishellFail: string;
+	resetTitle: string;
+	resetMsg: string;
 	logsTitle: string;
 	logsEmpty: string;
 	logsLinesSuffix: string;
 	engineOfflineHint: string;
 	selfCheckLabel: string;
 	statusRunning: string;
+	statusBootedIdle: string;
 	statusBooting: string;
-	statusInstalled: string;
-	statusNotInstalled: string;
+	statusReady: string;
+	statusUninitialized: string;
 	pcEngineNote: string;
+	btnOpenHishell: string;
+	gplTitle: string;
+	gplSub: string;
+	gplBadge: string;
+	gplBody: string;
 }
 
 export const BUILTIN_VM_STRINGS_ZH: BuiltinVmUiStrings = {
-	overlinePc: '版型 2 · 内置 Linux 虚拟机 (W^X 沙箱)',
-	overlineMobile: '版型 1 · 鸿蒙手机 / 平板首选',
-	title: '内置 Linux VM · TinyEMU RISC-V 64',
-	badgeReady: '内置 Linux VM 引擎已就绪 · TinyEMU RISC-V 64',
-	badgeUnavailable: '原生 VM 引擎未加载',
-	badgeWx: 'W^X 沙箱 · 纯用户态解释执行',
-	badgePrimary: '手机 / 平板默认推荐',
-	badgeSecondary: '电脑模式备选 · 无需外部容器',
-	desc: '内嵌 MIT 协议 TinyEMU RISC-V 64 虚拟机与 SLiRP 用户态网络，零 Root、零特权指令，按需下载 Bellard 官方镜像 (~7.6 MB) 并在应用沙箱内一键启动 Linux。',
-	factSandboxPath: '沙箱路径',
-	factImageSize: '镜像体积',
-	factSha256: 'SHA-256 校验',
+	overlinePc: '模式 2 · 内置 ARM64 Linux 沙箱',
+	overlineMobile: '模式 1 · 鸿蒙手机 / 平板首选',
+	title: '内置 ARM64 Linux · Linux 6.18 UML',
+	badgeReady: '内置引擎已就绪 · ARM64 JIT',
+	badgeUnavailable: '原生引擎未加载',
+	badgeEngine: 'Alpine 3.24.4 ARM64 · GPL-2.0',
+	badgePrimary: '手机 / 平板推荐 · 零外部软件',
+	badgeSecondary: '电脑模式备选 · 随包内置',
+	desc: '随包内置 User-Mode Linux 6.18（ARM64 A64 JIT + Gadget 自动回退）与 Alpine 3.24.4 ARM64 稀疏磁盘（128 GiB 逻辑容量），无需安装外部容器软件，一键启停并支持安装 Node.js 与 Git。',
+	factSandboxPath: '磁盘路径',
+	factDistro: '系统与内核',
+	factSha256: '内置种子校验',
 	factLoopback: '回环端口',
-	shaVerified: 'SHA-256 已验证',
-	shaPending: '未验证',
-	loopbackOnline: '127.0.0.1:3113 在线',
-	loopbackWaiting: '转发就绪 · 启动中',
-	loopbackOffline: '未监听',
-	imageInstalled: '镜像已就绪',
-	imageMissing: '未下载镜像',
-	btnDownload: '下载并准备 Linux 镜像 (~7.6 MB)',
-	btnRedownload: '重新下载镜像',
-	btnCancel: '取消下载',
-	btnStart: '一键启动虚拟机',
-	btnStop: '停止虚拟机',
+	shaVerified: '已验证',
+	loopbackOnline: '127.0.0.1:3113 · OK',
+	loopbackAwaitingService: '已启动 · 待启动服务',
+	loopbackBooting: '引导中',
+	loopbackOffline: '未启动',
+	btnStart: '一键启动',
+	btnStop: '一键停止',
 	btnStarting: '正在启动…',
 	btnStopping: '正在停止…',
-	btnSelfCheck: '环境自检 (uname -a && id)',
+	btnInstallNode: '安装 Node & 启动服务',
+	btnInstallingNode: '正在安装 Node…',
+	btnSelfCheck: '环境自检 (uname -a && id && node -v)',
 	btnChecking: '自检中…',
-	btnUninstall: '卸载镜像',
-	stageDownloading: '正在流式下载 Linux 镜像…',
-	stageVerifying: '正在校验 SHA-256…',
-	stageExtracting: '正在解压 bbl64 / kernel / rootfs…',
-	stageReady: 'Linux 镜像已准备就绪',
-	stageCancelled: '已取消下载',
-	stageBooting: '正在引导 RISC-V 64 内核…',
-	stageBooted: 'Linux 控制台已就绪',
-	toastReady: '内置 Linux 镜像下载并解压完成',
-	toastStarted: '内置 Linux VM 已启动',
-	toastStopped: '内置 Linux VM 已安全停止',
-	toastRemoved: '已停止 VM 并卸载镜像',
+	btnResetDisk: '重置磁盘',
+	toastStarted: '内置 ARM64 Linux 已启动',
+	toastStopped: '内置 ARM64 Linux 已安全停止',
+	toastReset: '磁盘已重置，下次启动将自动重建',
+	toastNodeOk: 'Node.js 已安装并启动 127.0.0.1 健康服务',
+	toastNodeFail: 'Node.js 安装失败，请查看控制台日志',
 	toastCheckOk: '环境自检通过',
-	toastCheckFail: '环境自检失败，请确认虚拟机已完成引导',
-	uninstallTitle: '卸载内置 Linux 镜像',
-	uninstallMsg: '若虚拟机正在运行将先安全停止，随后删除 filesDir/linux-runtime/vm 下的镜像文件，可随时重新下载。',
+	toastCheckFail: '环境自检失败，请确认已完成引导',
+	toastHishellFail: '无法打开 HiShell 终端，请确认系统已安装融合开发引擎',
+	resetTitle: '重置内置 Linux 磁盘',
+	resetMsg: '将先安全停止运行中的 Linux，并删除 filesDir/linux-runtime/uml/rootfs.img。下次点击「一键启动」将从随包内置的 Alpine 3.24.4 种子重新生成 128 GiB 稀疏磁盘。',
 	logsTitle: '实时控制台日志',
-	logsEmpty: '启动虚拟机后将在此实时显示 Linux 控制台输出',
+	logsEmpty: '点击「一键启动」后在此实时显示 Linux 6.18 ARM64 控制台输出',
 	logsLinesSuffix: '行',
-	engineOfflineHint: '当前构建未包含 libmusepi_linux_vm.so，请在真机 / 完整 HAP 构建中使用内置 Linux VM。',
-	selfCheckLabel: '最近自检输出',
+	engineOfflineHint: '当前构建未包含 libmusepi_linux_vm.so，请在真机 arm64-v8a HAP 构建中使用内置 ARM64 Linux。',
+	selfCheckLabel: '最近执行输出',
 	statusRunning: '运行中',
+	statusBootedIdle: '已就绪 · 待启动服务',
 	statusBooting: '引导中',
-	statusInstalled: '已就绪 · 未启动',
-	statusNotInstalled: '未安装镜像',
-	pcEngineNote: '电脑模式优先使用上方官方融合开发引擎 (openEuler / HVM)；亦可随时启用本内置 TinyEMU 沙箱 VM。',
+	statusReady: '已就绪 · 未启动',
+	statusUninitialized: '未初始化',
+	pcEngineNote: '电脑模式推荐优先使用上方官方融合开发引擎 (openEuler / HVM)；本内置 ARM64 Linux 6.18 同样随包就绪，可随时一键启停。',
+	btnOpenHishell: '打开 openEuler 终端 (HiShell)',
+	gplTitle: '开源组件与 GPL-2.0 许可说明',
+	gplSub: '内置 ARM64 UML 6.18 运行时组件来源',
+	gplBadge: 'GPL-2.0 / MIT',
+	gplBody: 'MusePi 宿主启动器采用 MIT 协议并通过 runtime dlopen()（ABI v19）加载独立二进制运行库。随包内置的 Linux 运行时组件遵守各自开源协议：Linux 6.18.67（GPL-2.0）、uml-ohos（GPL-2.0，https://atomgit.com/realhackeris/uml-ohos）、Kernarium 1.3（GPL-2.0，https://github.com/imxieyi/Kernarium）、HiSH ABI/磁盘辅助协议（MIT，https://github.com/harmoninux/HiSH）。完整说明见安装包内 THIRD-PARTY-NOTICES.txt。',
 };
 
 export const BUILTIN_VM_STRINGS_EN: BuiltinVmUiStrings = {
-	overlinePc: 'Edition 2 · Built-in Linux VM (W^X Sandbox)',
-	overlineMobile: 'Edition 1 · Phone / Tablet Primary',
-	title: 'Built-in Linux VM · TinyEMU RISC-V 64',
-	badgeReady: 'Built-in Linux VM Engine Ready · TinyEMU RISC-V 64',
-	badgeUnavailable: 'Native VM Engine Unavailable',
-	badgeWx: 'W^X Sandbox · Pure Userspace',
-	badgePrimary: 'Recommended for Phone / Tablet',
-	badgeSecondary: 'PC Mode Fallback · No External Container',
-	desc: 'Bundles the MIT TinyEMU RISC-V 64 VM and SLiRP user-mode networking with zero root or privileged instructions. Download the Bellard image (~7.6 MB) into the app sandbox and boot Linux in one tap.',
-	factSandboxPath: 'Sandbox Path',
-	factImageSize: 'Image Size',
-	factSha256: 'SHA-256 Check',
+	overlinePc: 'Mode 2 · Built-in ARM64 Linux Sandbox',
+	overlineMobile: 'Mode 1 · Phone / Tablet Primary',
+	title: 'Built-in ARM64 Linux · Linux 6.18 UML',
+	badgeReady: 'Built-in Engine Ready · ARM64 JIT',
+	badgeUnavailable: 'Native Engine Unavailable',
+	badgeEngine: 'Alpine 3.24.4 ARM64 · GPL-2.0',
+	badgePrimary: 'Recommended · Zero External Apps',
+	badgeSecondary: 'PC Mode Option · Bundled',
+	desc: 'Bundles User-Mode Linux 6.18 (ARM64 A64 JIT with automatic Gadget fallback) and an Alpine 3.24.4 ARM64 sparse extent disk (128 GiB logical). Zero external container apps required — start/stop in one tap and install Node.js & Git inside.',
+	factSandboxPath: 'Disk Path',
+	factDistro: 'OS & Kernel',
+	factSha256: 'Bundled Seed',
 	factLoopback: 'Loopback Port',
-	shaVerified: 'SHA-256 Verified',
-	shaPending: 'Unverified',
-	loopbackOnline: '127.0.0.1:3113 Online',
-	loopbackWaiting: 'Forward Ready · Booting',
-	loopbackOffline: 'Offline',
-	imageInstalled: 'Image Ready',
-	imageMissing: 'Not Downloaded',
-	btnDownload: 'Download & Prepare Linux Image (~7.6 MB)',
-	btnRedownload: 'Re-download Image',
-	btnCancel: 'Cancel Download',
-	btnStart: 'Start VM',
-	btnStop: 'Stop VM',
+	shaVerified: 'Verified',
+	loopbackOnline: '127.0.0.1:3113 · OK',
+	loopbackAwaitingService: 'Booted · Start Service',
+	loopbackBooting: 'Booting',
+	loopbackOffline: 'Stopped',
+	btnStart: 'Start Linux',
+	btnStop: 'Stop Linux',
 	btnStarting: 'Starting…',
 	btnStopping: 'Stopping…',
-	btnSelfCheck: 'Self-Check (uname -a && id)',
+	btnInstallNode: 'Install Node & Start Service',
+	btnInstallingNode: 'Installing Node…',
+	btnSelfCheck: 'Self-Check (uname -a && id && node -v)',
 	btnChecking: 'Checking…',
-	btnUninstall: 'Uninstall Image',
-	stageDownloading: 'Streaming Linux image…',
-	stageVerifying: 'Verifying SHA-256…',
-	stageExtracting: 'Extracting bbl64 / kernel / rootfs…',
-	stageReady: 'Linux image is ready',
-	stageCancelled: 'Download cancelled',
-	stageBooting: 'Booting RISC-V 64 kernel…',
-	stageBooted: 'Linux console ready',
-	toastReady: 'Built-in Linux image verified and extracted',
-	toastStarted: 'Built-in Linux VM started',
-	toastStopped: 'Built-in Linux VM stopped safely',
-	toastRemoved: 'VM stopped and image removed',
+	btnResetDisk: 'Reset Disk',
+	toastStarted: 'Built-in ARM64 Linux started',
+	toastStopped: 'Built-in ARM64 Linux stopped safely',
+	toastReset: 'Disk reset — will re-materialize on next start',
+	toastNodeOk: 'Node.js installed and 127.0.0.1 health service started',
+	toastNodeFail: 'Node.js setup failed — check console output',
 	toastCheckOk: 'Self-check passed',
-	toastCheckFail: 'Self-check failed — wait until the VM finishes booting',
-	uninstallTitle: 'Uninstall Built-in Linux Image',
-	uninstallMsg: 'Any running VM will be stopped safely before deleting filesDir/linux-runtime/vm. You can re-download anytime.',
+	toastCheckFail: 'Self-check failed — wait until Linux finishes booting',
+	toastHishellFail: 'Could not launch HiShell — ensure Fusion Dev Engine is installed',
+	resetTitle: 'Reset Built-in Linux Disk',
+	resetMsg: 'Stops the running Linux guest safely and deletes filesDir/linux-runtime/uml/rootfs.img. The next start re-materializes a fresh 128 GiB sparse disk from the bundled Alpine 3.24.4 seed.',
 	logsTitle: 'Live Console Output',
-	logsEmpty: 'Start the VM to stream live Linux console logs here',
+	logsEmpty: 'Tap Start Linux to stream live Linux 6.18 ARM64 console output here',
 	logsLinesSuffix: 'lines',
-	engineOfflineHint: 'libmusepi_linux_vm.so is not present in this build. Use a full HarmonyOS HAP build to run the built-in VM.',
-	selfCheckLabel: 'Last Self-Check Output',
+	engineOfflineHint: 'libmusepi_linux_vm.so is not present in this build. Use a full arm64-v8a HarmonyOS HAP build.',
+	selfCheckLabel: 'Last Command Output',
 	statusRunning: 'Running',
+	statusBootedIdle: 'Booted · Start Service',
 	statusBooting: 'Booting',
-	statusInstalled: 'Ready · Stopped',
-	statusNotInstalled: 'Image Missing',
-	pcEngineNote: 'PC mode prioritizes the official Huawei Fusion Dev Engine (openEuler / HVM) above; this sandboxed TinyEMU VM stays available anytime.',
+	statusReady: 'Ready · Stopped',
+	statusUninitialized: 'Not Initialized',
+	pcEngineNote: 'PC mode recommends the official Huawei Fusion Dev Engine (openEuler / HVM) above; this bundled ARM64 Linux 6.18 runtime stays ready in one tap.',
+	btnOpenHishell: 'Open openEuler Terminal (HiShell)',
+	gplTitle: 'Open-Source & GPL-2.0 Notice',
+	gplSub: 'Bundled ARM64 UML 6.18 runtime sources',
+	gplBadge: 'GPL-2.0 / MIT',
+	gplBody: 'The MusePi host launcher is MIT-licensed and dynamically loads the worker via dlopen() (ABI v19). Bundled Linux runtime binaries remain under their respective licenses: Linux 6.18.67 (GPL-2.0), uml-ohos (GPL-2.0, https://atomgit.com/realhackeris/uml-ohos), Kernarium 1.3 (GPL-2.0, https://github.com/imxieyi/Kernarium), and HiSH ABI/disk helpers (MIT, https://github.com/harmoninux/HiSH). Full notices ship in THIRD-PARTY-NOTICES.txt.',
 };
 
-/** Resolve localized UI copy for the built-in TinyEMU RISC-V 64 VM card. */
+/** Resolve localized UI copy for the built-in ARM64 UML 6.18 Linux card. */
 export function getBuiltinVmStrings(localeCode: string): BuiltinVmUiStrings {
 	const trimmed = typeof localeCode === 'string' ? localeCode.trim().toLowerCase() : '';
 	if (trimmed.startsWith('en')) {

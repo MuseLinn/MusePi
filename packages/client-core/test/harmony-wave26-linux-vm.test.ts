@@ -17,13 +17,14 @@ interface MockVmInfo {
 	booted: boolean;
 	forwardPort: number;
 	logCount: number;
+	cpuCount: number;
+	memoryMb: number;
+	error: string;
 }
 
-interface MockVmExtractResult {
+interface MockVmPrepareResult {
 	ok: boolean;
-	biosPath: string;
-	kernelPath: string;
-	rootfsPath: string;
+	diskPath: string;
 	error: string;
 }
 
@@ -44,13 +45,15 @@ interface MockVmExecResult {
 interface MockLinuxVmModule {
 	isAvailable(): boolean;
 	getEngineInfo(): MockVmInfo;
-	extractDiskImage(archivePath: string, targetDir: string): Promise<MockVmExtractResult>;
+	prepareDisk(seedPath: string, diskDir: string, diskName: string, diskBytes?: number): Promise<MockVmPrepareResult>;
 	startVm(config: {
-		biosPath: string;
-		kernelPath: string;
-		rootfsPath: string;
+		diskPath: string;
+		cacheDir: string;
+		managementDir: string;
 		memoryMb?: number;
+		cpuCount?: number;
 		forwardPort?: number;
+		init?: string;
 	}): MockVmStartResult;
 	stopVm(): Promise<{ ok: boolean; stopped: boolean }>;
 	writeConsole(text: string): boolean;
@@ -59,37 +62,35 @@ interface MockLinuxVmModule {
 }
 
 interface LoadedLocalRuntimeVm {
-	LOCAL_RUNTIME_VM_ARTIFACT: string;
-	LOCAL_RUNTIME_VM_SHA256: string;
-	LOCAL_RUNTIME_VM_TAR_SHA256: string;
-	LOCAL_RUNTIME_VM_APPROX_BYTES: number;
-	LOCAL_RUNTIME_VM_URL: string;
-	LOCAL_RUNTIME_VM_DEFAULT_PORT: number;
-	LOCAL_RUNTIME_VM_DEFAULT_MEMORY_MB: number;
+	LOCAL_RUNTIME_UML_RAWFILE_PATH: string;
+	LOCAL_RUNTIME_UML_SEED_SHA256: string;
+	LOCAL_RUNTIME_UML_SEED_BYTES: number;
+	LOCAL_RUNTIME_UML_DEFAULT_PORT: number;
+	LOCAL_RUNTIME_UML_DEFAULT_MEMORY_MB: number;
+	LOCAL_RUNTIME_UML_DEFAULT_CPUS: number;
+	LOCAL_RUNTIME_HISHELL_BUNDLE: string;
 	builtinVmDirOf(filesDir: string): string;
-	expectedSha256ForVmUrl(imageUrl: string): string;
-	isValidBuiltinVmSha256(actualSha256: string, imageUrl: string): boolean;
-	formatDownloadError(err: object): string;
-	buildBuiltinVmBootstrapSteps(port?: number): string[];
-	buildBuiltinVmBootstrapCommand(port?: number): string;
+	builtinVmDiskBytes(filesDir: string): number;
 	getBuiltinVmInfo(): MockVmInfo;
 	readBuiltinVmMeta(filesDir: string): {
-		artifactName: string;
-		sourceUrl: string;
-		archiveBytes: number;
-		sha256: string;
-		sha256Verified: boolean;
-		biosPath: string;
-		kernelPath: string;
-		rootfsPath: string;
+		diskPath: string;
+		seedPath: string;
+		seedBytes: number;
+		seedSha256: string;
+		distro: string;
+		arch: string;
 		installedAtMs: number;
 	} | null;
-	startBuiltinVm(filesDir: string, port?: number, memoryMb?: number): MockVmStartResult;
+	startBuiltinVm(filesDir: string, port?: number, memoryMb?: number, cpuCount?: number): MockVmStartResult;
+	buildBuiltinVmBootstrapSteps(port?: number): string[];
+	buildBuiltinVmNodeSetupSteps(port?: number): string[];
 	bootstrapBuiltinVmGuest(port?: number): Promise<boolean>;
+	installNodeInBuiltinVm(port?: number): Promise<MockVmExecResult>;
 	stopBuiltinVm(): Promise<boolean>;
 	readBuiltinVmLogs(limit?: number): string[];
 	execInBuiltinVm(command: string, timeoutMs?: number): Promise<MockVmExecResult>;
-	removeBuiltinVm(filesDir: string): Promise<boolean>;
+	resetBuiltinVmDisk(filesDir: string): Promise<boolean>;
+	launchOpenEulerTerminal(context: unknown): Promise<boolean>;
 }
 
 interface LoadedLocaleVm {
@@ -109,38 +110,38 @@ function loadLocalRuntimeVm(
 	const transpiler = new Bun.Transpiler({ loader: "ts" });
 	const js = transpiler.transformSync(stripped);
 	const factory = new Function(
+		"common",
 		"http",
 		"fs",
-		"cryptoFramework",
 		"hilog",
 		"linuxVm",
 		"PrefsStore",
 		`${js}
 return {
-	LOCAL_RUNTIME_VM_ARTIFACT,
-	LOCAL_RUNTIME_VM_SHA256,
-	LOCAL_RUNTIME_VM_TAR_SHA256,
-	LOCAL_RUNTIME_VM_APPROX_BYTES,
-	LOCAL_RUNTIME_VM_URL,
-	LOCAL_RUNTIME_VM_DEFAULT_PORT,
-	LOCAL_RUNTIME_VM_DEFAULT_MEMORY_MB,
+	LOCAL_RUNTIME_UML_RAWFILE_PATH,
+	LOCAL_RUNTIME_UML_SEED_SHA256,
+	LOCAL_RUNTIME_UML_SEED_BYTES,
+	LOCAL_RUNTIME_UML_DEFAULT_PORT,
+	LOCAL_RUNTIME_UML_DEFAULT_MEMORY_MB,
+	LOCAL_RUNTIME_UML_DEFAULT_CPUS,
+	LOCAL_RUNTIME_HISHELL_BUNDLE,
 	builtinVmDirOf,
-	expectedSha256ForVmUrl,
-	isValidBuiltinVmSha256,
-	formatDownloadError,
-	buildBuiltinVmBootstrapSteps,
-	buildBuiltinVmBootstrapCommand,
+	builtinVmDiskBytes,
 	getBuiltinVmInfo,
 	readBuiltinVmMeta,
 	startBuiltinVm,
+	buildBuiltinVmBootstrapSteps,
+	buildBuiltinVmNodeSetupSteps,
 	bootstrapBuiltinVmGuest,
+	installNodeInBuiltinVm,
 	stopBuiltinVm,
 	readBuiltinVmLogs,
 	execInBuiltinVm,
-	removeBuiltinVm,
+	resetBuiltinVmDisk,
+	launchOpenEulerTerminal,
 };`,
 	) as (...args: unknown[]) => LoadedLocalRuntimeVm;
-	return factory({}, mockFs, {}, { warn: () => {} }, mockVm, { get: () => "", set: () => {} });
+	return factory({}, {}, mockFs, { warn: () => {}, error: () => {} }, mockVm, { get: () => "", set: () => {} });
 }
 
 function loadLocaleVm(): LoadedLocaleVm {
@@ -162,34 +163,19 @@ return {
 	return factory({}, {}, { warn: () => {} }, { init: () => {}, get: () => "" });
 }
 
-describe("Wave-26 Stream 26B: TinyEMU RISC-V 64 VM constants & NAPI bridge contract", () => {
-	test("pins official Bellard RISC-V 64 disk image artifact, URL, and SHA-256", () => {
+describe("Wave-27: ARM64 UML 6.18 runtime constants & NAPI bridge contract", () => {
+	test("pins bundled Alpine 3.24.4 ARM64 sparse seed metadata and defaults", () => {
 		const mod = loadLocalRuntimeVm(undefined, {});
-		expect(mod.LOCAL_RUNTIME_VM_ARTIFACT).toBe("diskimage-linux-riscv-2018-09-23.tar.gz");
-		expect(mod.LOCAL_RUNTIME_VM_SHA256).toBe("808ecc1b32efdd76103172129b77b46002a616dff2270664207c291e4fde9e14");
-		expect(mod.LOCAL_RUNTIME_VM_TAR_SHA256).toBe("69157a04d9effa27ecbee471bde678b6ecff20d295e72825d347eb68d33e7283");
-		expect(mod.LOCAL_RUNTIME_VM_APPROX_BYTES).toBe(7969810);
-		expect(mod.LOCAL_RUNTIME_VM_URL).toBe("https://bellard.org/tinyemu/diskimage-linux-riscv-2018-09-23.tar.gz");
-		expect(mod.LOCAL_RUNTIME_VM_DEFAULT_PORT).toBe(3113);
-		expect(mod.builtinVmDirOf("/data/app/files/")).toBe("/data/app/files/linux-runtime/vm");
-		expect(mod.expectedSha256ForVmUrl(mod.LOCAL_RUNTIME_VM_URL)).toBe(mod.LOCAL_RUNTIME_VM_SHA256);
-		expect(mod.expectedSha256ForVmUrl("https://mirror.example.com/diskimage-linux-riscv-2018-09-23.tar.gz")).toBe(
-			mod.LOCAL_RUNTIME_VM_SHA256,
+		expect(mod.LOCAL_RUNTIME_UML_RAWFILE_PATH).toBe("vm/musepi-alpine-arm64.extents.gz");
+		expect(mod.LOCAL_RUNTIME_UML_SEED_SHA256).toBe(
+			"da848292db7bf97af5998b3e8f5f8e80624fc9b8395c0f9c6eac9a07026cecc9",
 		);
-		expect(mod.expectedSha256ForVmUrl("https://mirror.example.com/custom-riscv.tar.gz")).toBe("");
-		expect(mod.isValidBuiltinVmSha256(mod.LOCAL_RUNTIME_VM_SHA256, mod.LOCAL_RUNTIME_VM_URL)).toBe(true);
-		expect(mod.isValidBuiltinVmSha256(mod.LOCAL_RUNTIME_VM_TAR_SHA256, mod.LOCAL_RUNTIME_VM_URL)).toBe(true);
-		expect(mod.isValidBuiltinVmSha256("0".repeat(64), mod.LOCAL_RUNTIME_VM_URL)).toBe(false);
-		expect(mod.isValidBuiltinVmSha256("", mod.LOCAL_RUNTIME_VM_URL)).toBe(false);
-		expect(mod.isValidBuiltinVmSha256("a".repeat(64), "https://mirror.example.com/custom-riscv.tar.gz")).toBe(true);
-		expect(
-			mod.formatDownloadError({
-				code: 2300028,
-				message: "Operation timeout",
-				extendInfo: { dlSz: "2686976" },
-			}),
-		).toBe("Operation timeout (2300028)");
-		expect(mod.formatDownloadError(new Error("disk full"))).toBe("disk full");
+		expect(mod.LOCAL_RUNTIME_UML_SEED_BYTES).toBe(4736581);
+		expect(mod.LOCAL_RUNTIME_UML_DEFAULT_PORT).toBe(3113);
+		expect(mod.LOCAL_RUNTIME_UML_DEFAULT_MEMORY_MB).toBe(1024);
+		expect(mod.LOCAL_RUNTIME_UML_DEFAULT_CPUS).toBe(2);
+		expect(mod.LOCAL_RUNTIME_HISHELL_BUNDLE).toBe("com.huawei.hmos.hishell");
+		expect(mod.builtinVmDirOf("/data/app/files/")).toBe("/data/app/files/linux-runtime/uml");
 	});
 
 	test("falls back safely when libmusepi_linux_vm.so is unavailable", async () => {
@@ -197,35 +183,33 @@ describe("Wave-26 Stream 26B: TinyEMU RISC-V 64 VM constants & NAPI bridge contr
 		const info = mod.getBuiltinVmInfo();
 		expect(info.available).toBe(false);
 		expect(info.running).toBe(false);
-		expect(info.arch).toBe("riscv64");
+		expect(info.engine).toBe("UML 6.18");
+		expect(info.arch).toBe("arm64");
 		expect(await mod.stopBuiltinVm()).toBe(false);
 		expect(mod.readBuiltinVmLogs(50)).toEqual([]);
 		const execRes = await mod.execInBuiltinVm("uname -a");
 		expect(execRes.ok).toBe(false);
 		expect(execRes.timedOut).toBe(false);
+		expect(await mod.launchOpenEulerTerminal(undefined)).toBe(false);
 	});
 
-	test("wires readBuiltinVmMeta, startBuiltinVm, bootstrapBuiltinVmGuest, execInBuiltinVm, readBuiltinVmLogs, stopBuiltinVm, and removeBuiltinVm", async () => {
+	test("wires readBuiltinVmMeta, startBuiltinVm, eth0 UP bootstrap, persistent Node /root/musepi-health.js, resetBuiltinVmDisk, and HiShell launch", async () => {
 		const files = new Map<string, string>();
-		const vmDir = "/sandbox/files/linux-runtime/vm";
-		const biosPath = `${vmDir}/bbl64.bin`;
-		const kernelPath = `${vmDir}/kernel-riscv64.bin`;
-		const rootfsPath = `${vmDir}/root-riscv64.bin`;
-		const metaPath = `${vmDir}/vm-meta.json`;
-		files.set(biosPath, "bios");
-		files.set(kernelPath, "kernel");
-		files.set(rootfsPath, "rootfs");
+		const umlDir = "/sandbox/files/linux-runtime/uml";
+		const diskPath = `${umlDir}/rootfs.img`;
+		const seedPath = `${umlDir}/seed.extents.gz`;
+		const metaPath = `${umlDir}/uml-meta.json`;
+		files.set(diskPath, "sparse-ext4");
+		files.set(seedPath, "seed-bytes");
 		files.set(
 			metaPath,
 			JSON.stringify({
-				artifactName: "diskimage-linux-riscv-2018-09-23.tar.gz",
-				sourceUrl: "https://bellard.org/tinyemu/diskimage-linux-riscv-2018-09-23.tar.gz",
-				archiveBytes: 7969178,
-				sha256: "808ecc1b32efdd76103172129b77b46002a616dff2270664207c291e4fde9e14",
-				sha256Verified: true,
-				biosPath,
-				kernelPath,
-				rootfsPath,
+				diskPath,
+				seedPath,
+				seedBytes: 4736581,
+				seedSha256: "da848292db7bf97af5998b3e8f5f8e80624fc9b8395c0f9c6eac9a07026cecc9",
+				distro: "Alpine 3.24.4",
+				arch: "arm64",
 				installedAtMs: 123456,
 			}),
 		);
@@ -237,21 +221,18 @@ describe("Wave-26 Stream 26B: TinyEMU RISC-V 64 VM constants & NAPI bridge contr
 			isAvailable: () => true,
 			getEngineInfo: () => ({
 				available: true,
-				engine: "TinyEMU",
-				arch: "riscv64",
+				engine: "UML 6.18",
+				arch: "arm64",
 				abi: "arm64-v8a",
 				running: true,
 				booted: true,
 				forwardPort: 3113,
 				logCount: 2,
-			}),
-			extractDiskImage: async () => ({
-				ok: true,
-				biosPath,
-				kernelPath,
-				rootfsPath,
+				cpuCount: 2,
+				memoryMb: 1024,
 				error: "",
 			}),
+			prepareDisk: async () => ({ ok: true, diskPath, error: "" }),
 			startVm: config => {
 				callOrder.push("startVm");
 				startedConfig = config as Record<string, unknown>;
@@ -262,17 +243,21 @@ describe("Wave-26 Stream 26B: TinyEMU RISC-V 64 VM constants & NAPI bridge contr
 				return { ok: true, stopped: true };
 			},
 			writeConsole: () => true,
-			readLogs: limit => ["[vm] booting linux", `[vm] limit=${limit}`],
+			readLogs: limit => ["[vm] Linux 6.18.67 UML", `[vm] limit=${limit}`],
 			execCommand: async command => {
 				callOrder.push("execCommand");
 				execCommands.push(command);
-				if (command.includes("httpd -p 3113")) {
+				if (command.includes("MUSEPI_NODE_OK")) {
+					return { ok: true, output: "v22.14.0\nMUSEPI_NODE_OK", timedOut: false, error: "" };
+				}
+				if (command.includes("MUSEPI_HEALTH_OK")) {
 					return { ok: true, output: "MUSEPI_HEALTH_OK", timedOut: false, error: "" };
 				}
-				return { ok: true, output: "Linux localhost 4.15.0 riscv64\nuid=0(root)", timedOut: false, error: "" };
+				return { ok: true, output: "Linux alpine 6.18.67 aarch64\nuid=0(root)", timedOut: false, error: "" };
 			},
 		};
 		const mockFs = {
+			mkdirSync: () => {},
 			readTextSync: (path: string) => {
 				const content = files.get(path);
 				if (content === undefined) throw new Error(`ENOENT: ${path}`);
@@ -286,76 +271,81 @@ describe("Wave-26 Stream 26B: TinyEMU RISC-V 64 VM constants & NAPI bridge contr
 				callOrder.push(`unlink:${path.split("/").pop()}`);
 				files.delete(path);
 			},
-			listFileSync: () => [...files.keys()].map(p => p.split("/").pop()!),
-			rmdirSync: () => {
-				callOrder.push("rmdirSync");
-			},
+			listFileSync: () => [],
 		};
 
 		const mod = loadLocalRuntimeVm(mockVm, mockFs);
-		const info = mod.getBuiltinVmInfo();
-		expect(info.available).toBe(true);
-		expect(info.engine).toBe("TinyEMU");
-		expect(info.arch).toBe("riscv64");
-		expect(info.booted).toBe(true);
+		expect(mod.builtinVmDiskBytes("/sandbox/files")).toBeGreaterThan(0);
 
-		const meta = mod.readBuiltinVmMeta("/sandbox/files");
-		expect(meta).not.toBeNull();
-		expect(meta!.sha256Verified).toBe(true);
-		expect(meta!.biosPath).toBe(biosPath);
-
-		const startRes = mod.startBuiltinVm("/sandbox/files", 3113, 256);
+		const startRes = mod.startBuiltinVm("/sandbox/files", 3113, 1024, 2);
 		expect(startRes.ok).toBe(true);
 		expect(startRes.running).toBe(true);
-		expect(startRes.forwardPort).toBe(3113);
 		expect(startedConfig).toEqual({
-			biosPath,
-			kernelPath,
-			rootfsPath,
-			memoryMb: 256,
+			diskPath,
+			cacheDir: `${umlDir}/cache`,
+			managementDir: `${umlDir}/mgmt`,
+			memoryMb: 1024,
+			cpuCount: 2,
 			forwardPort: 3113,
 		});
 
 		const steps = mod.buildBuiltinVmBootstrapSteps(3113);
 		expect(steps.length).toBe(3);
-		const combined = mod.buildBuiltinVmBootstrapCommand(3113);
-		expect(combined).toContain("10.0.2.15/24");
-		expect(combined).toContain("10.0.2.2");
-		expect(combined).toContain("nameserver 10.0.2.3");
-		expect(combined).toContain("httpd -p 3113");
-		expect(combined).toContain("nc -l -p 3113");
+		expect(steps[0]).toContain("ip link set eth0 up");
+		expect(steps[0]).toContain("udhcpc -i eth0");
+		expect(steps[0]).toContain("grep -q nameserver /etc/resolv.conf");
+		expect(steps[1]).toContain("/tmp/mw/reply.sh");
+		expect(steps[2]).toContain("[ -f /root/musepi-health.js ]");
 
-		const bootOk = await mod.bootstrapBuiltinVmGuest(3113);
-		expect(bootOk).toBe(true);
-		expect(execCommands.length).toBe(3);
-		expect(execCommands[0]).toContain("10.0.2.15/24");
-		expect(execCommands[0]).toContain("10.0.2.2");
-		expect(execCommands[0]).toContain("nameserver 10.0.2.3");
-		expect(execCommands[2]).toContain("httpd -p 3113");
+		const nodeSteps = mod.buildBuiltinVmNodeSetupSteps(3113);
+		expect(nodeSteps[0]).toContain("https://mirrors.aliyun.com/alpine/v3.24/main");
+		expect(nodeSteps[1]).toContain("apk add --no-cache nodejs npm curl git");
+		expect(nodeSteps[2]).toContain("/root/musepi-health.js");
+		expect(nodeSteps[2]).toContain("killall nc httpd");
+		expect(nodeSteps[2]).not.toContain("/tmp/musepi-health.js");
 
-		expect(mod.readBuiltinVmLogs(80)).toEqual(["[vm] booting linux", "[vm] limit=80"]);
+		const cppRuntime = readFileSync(join(HARMONY, "entry/src/main/cpp/musepi_uml_runtime.cpp"), "utf8");
+		expect(cppRuntime).toContain('"127.0.0.1:" + std::to_string(forward_port) + "-10.0.2.15:"');
+		expect(cppRuntime).not.toContain('"tcp:127.0.0.1:"');
+		const moduleJson5 = readFileSync(join(HARMONY, "entry/src/main/module.json5"), "utf8");
+		expect(moduleJson5).toContain('"ohos.permission.GET_NETWORK_INFO"');
 
-		const checkRes = await mod.execInBuiltinVm("uname -a && id");
-		expect(checkRes.ok).toBe(true);
-		expect(checkRes.output).toContain("riscv64");
+		const nodeRes = await mod.installNodeInBuiltinVm(3113);
+		expect(nodeRes.ok).toBe(true);
+		expect(nodeRes.output).toContain("MUSEPI_NODE_OK");
 
-		const removed = await mod.removeBuiltinVm("/sandbox/files");
-		expect(removed).toBe(true);
+		const resetOk = await mod.resetBuiltinVmDisk("/sandbox/files");
+		expect(resetOk).toBe(true);
 		expect(callOrder.indexOf("stopVm")).toBeGreaterThan(-1);
-		expect(callOrder.indexOf("stopVm")).toBeLessThan(callOrder.indexOf("rmdirSync"));
+		expect(callOrder.indexOf("stopVm")).toBeLessThan(callOrder.indexOf("unlink:rootfs.img"));
+
+		let launchedWant: Record<string, unknown> | null = null;
+		const okLaunch = await mod.launchOpenEulerTerminal({
+			startAbility: async (want: Record<string, unknown>) => {
+				launchedWant = want;
+			},
+		});
+		expect(okLaunch).toBe(true);
+		expect(launchedWant).toEqual({
+			bundleName: "com.huawei.hmos.hishell",
+			abilityName: "EntryAbility",
+		});
 	});
 
-	test("imports libmusepi_linux_vm.so in local-runtime.ets and avoids any/unknown", () => {
+	test("local-runtime.ets uses strict ArkTS typing and removes TinyEMU/Termony", () => {
 		expect(LOCAL_RUNTIME).toContain("import linuxVm from 'libmusepi_linux_vm.so';");
-		expect(LOCAL_RUNTIME).toContain("export async function downloadAndExtractBuiltinVmImage(");
-		expect(LOCAL_RUNTIME).toContain("linuxVm.extractDiskImage(");
-		expect(LOCAL_RUNTIME).toContain("vm-meta.json");
+		expect(LOCAL_RUNTIME).toContain("linuxVm.prepareDisk(");
+		expect(LOCAL_RUNTIME).toContain("extractBundledUmlSeed(");
+		expect(LOCAL_RUNTIME).toContain("installNodeInBuiltinVm(");
+		expect(LOCAL_RUNTIME).toContain("resetBuiltinVmDisk(");
+		expect(LOCAL_RUNTIME).not.toContain("TinyEMU");
+		expect(LOCAL_RUNTIME).not.toContain("Termony");
 		expect(LOCAL_RUNTIME).not.toMatch(/:\s*any\b|:\s*unknown\b/);
 	});
 });
 
-describe("Wave-26 Stream 26B: Bilingual VM copy & MuseSettings UI controls", () => {
-	test("maintains strict 1:1 zh-CN / en-US key parity in locale.ets", () => {
+describe("Wave-27: Bilingual ARM64 UML 6.18 copy, honest status & About GPL-2.0 notice", () => {
+	test("maintains strict 1:1 zh-CN / en-US key parity in locale.ets with GPL-2.0 attribution", () => {
 		const locale = loadLocaleVm();
 		const zhKeys = Object.keys(locale.BUILTIN_VM_STRINGS_ZH).sort();
 		const enKeys = Object.keys(locale.BUILTIN_VM_STRINGS_EN).sort();
@@ -363,33 +353,29 @@ describe("Wave-26 Stream 26B: Bilingual VM copy & MuseSettings UI controls", () 
 		for (const key of zhKeys) {
 			expect(locale.BUILTIN_VM_STRINGS_ZH[key]!.trim().length, `zh empty ${key}`).toBeGreaterThan(0);
 			expect(locale.BUILTIN_VM_STRINGS_EN[key]!.trim().length, `en empty ${key}`).toBeGreaterThan(0);
+			expect(locale.BUILTIN_VM_STRINGS_ZH[key]!, `zh stale Termony ${key}`).not.toContain("Termony");
+			expect(locale.BUILTIN_VM_STRINGS_EN[key]!, `en stale Termony ${key}`).not.toContain("Termony");
 		}
-		expect(locale.getBuiltinVmStrings("zh-CN").badgeReady).toContain("内置 Linux VM 引擎已就绪 · TinyEMU RISC-V 64");
-		expect(locale.getBuiltinVmStrings("en-US").badgeReady).toContain("TinyEMU RISC-V 64");
-		expect(locale.getBuiltinVmStrings("zh-CN").btnDownload).toContain("7.6 MB");
-		expect(locale.getBuiltinVmStrings("zh-CN").btnSelfCheck).toContain("uname -a && id");
+		expect(locale.getBuiltinVmStrings("zh-CN").title).toContain("Linux 6.18 UML");
+		expect(locale.getBuiltinVmStrings("zh-CN").loopbackAwaitingService).toContain("待启动服务");
+		expect(locale.getBuiltinVmStrings("en-US").loopbackAwaitingService).toContain("Start Service");
+		expect(locale.getBuiltinVmStrings("zh-CN").gplBody).toContain("uml-ohos");
+		expect(locale.getBuiltinVmStrings("zh-CN").gplBody).toContain("Kernarium 1.3");
+		expect(locale.getBuiltinVmStrings("zh-CN").gplBody).toContain("THIRD-PARTY-NOTICES.txt");
 	});
 
-	test("MuseSettings renders Built-in Linux VM card with lifecycle controls, visible-only log polling, and dual-edition order", () => {
-		expect(SETTINGS).toContain("workbenchBuiltinVmCard()");
-		expect(SETTINGS).toContain("this.workbenchBuiltinVmCard()");
-		expect(SETTINGS).toContain(
-			"if (this.isPcFormFactor()) {\n\t\t\t\t\tthis.workbenchOpenEulerCard()\n\t\t\t\t\tthis.workbenchAlpineContainerCard()\n\t\t\t\t} else {\n\t\t\t\t\tthis.workbenchAlpineContainerCard()\n\t\t\t\t\tthis.workbenchOpenEulerCard()\n\t\t\t\t}",
-		);
-		expect(SETTINGS).toContain("startBuiltinVmDownload()");
-		expect(SETTINGS).toContain("cancelBuiltinVmDownload()");
-		expect(SETTINGS).toContain("handleStartBuiltinVm()");
-		expect(SETTINGS).toContain("handleStopBuiltinVm()");
-		expect(SETTINGS).toContain("handleBuiltinVmSelfCheck()");
-		expect(SETTINGS).toContain("confirmUninstallBuiltinVm()");
-		expect(SETTINGS).toContain("removeBuiltinVm(this.filesDir())");
-		expect(SETTINGS).toContain("startVmLogPolling()");
-		expect(SETTINGS).toContain("stopVmLogPolling()");
-		expect(SETTINGS).toContain("if (!this.open || this.page !== 'workbench')");
-		expect(SETTINGS).toContain("this.stopVmLogPolling();");
-		expect(SETTINGS).toContain("LOCAL_RUNTIME_VM_SHA256");
-		expect(SETTINGS).toContain("bootstrapBuiltinVmGuest(port)");
-		expect(SETTINGS).not.toContain("sys.symbol.cpu_fill");
-		expect(SETTINGS).not.toContain("sys.symbol.stop_fill");
+	test("MuseSettings renders honest loopback status, ARM64 UML lifecycle, and GPL-2.0 notice in About", () => {
+		expect(SETTINGS).toContain("ui.loopbackAwaitingService");
+		expect(SETTINGS).toContain("this.handleStartBuiltinVm()");
+		expect(SETTINGS).toContain("this.handleStopBuiltinVm()");
+		expect(SETTINGS).toContain("this.handleInstallNodeInVm()");
+		expect(SETTINGS).toContain("this.handleBuiltinVmSelfCheck()");
+		expect(SETTINGS).toContain("this.confirmResetBuiltinVmDisk()");
+		expect(SETTINGS).toContain("this.handleOpenHishellTerminal()");
+		expect(SETTINGS).toContain("this.vmStrings().gplTitle");
+		expect(SETTINGS).toContain("this.vmStrings().gplBody");
+		expect(SETTINGS).not.toContain("TinyEMU");
+		expect(SETTINGS).not.toContain("workbenchAlpineContainerCard");
+		expect(SETTINGS).not.toContain("Termony");
 	});
 });

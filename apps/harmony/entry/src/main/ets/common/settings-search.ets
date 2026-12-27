@@ -250,9 +250,9 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 		subZh: '本地 Linux 运行环境 (127.0.0.1)',
 		subEn: 'Local Linux runtime (127.0.0.1)',
 		keywords: [
-			'代码', '工作台', '本地', 'linux', '回环', '127.0.0.1', '端口', '镜像', '镜像源',
-			'测速', '下载', '容器', '启动命令', 'alpine', 'debian', 'ubuntu', 'hishell', 'termony', 'uml-ohos',
-			'workbench', 'code', 'local', 'loopback', 'port', 'mirror', 'image', 'rootfs', 'daemon', 'bootstrap',
+			'代码', '工作台', '本地', 'linux', '回环', '127.0.0.1', '端口', '镜像',
+			'容器', '启动命令', 'openeuler', 'alpine', 'uml', 'hishell', 'hvm', 'arm64', 'node',
+			'workbench', 'code', 'local', 'loopback', 'port', 'rootfs', 'daemon', 'bootstrap',
 		],
 	},
 	{

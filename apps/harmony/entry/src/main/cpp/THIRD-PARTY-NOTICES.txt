@@ -1,127 +1,40 @@
-THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
-=============================================
+Third-Party Notices — MusePi HarmonyOS Built-in ARM64 Linux Runtime
+===================================================================
 
-libmusepi_linux_vm embeds a headless RISC-V 64 + VirtIO + SLiRP subset of
-Fabrice Bellard's TinyEMU (2019-12-21). Zero GPL-2.0 files are included.
+1. Host Launcher & ABI Declarations (MIT License)
+   Files: uml_worker_abi.h, uml_worker_contract.h, uml_disk.{hpp,cpp},
+          uml_launch.hpp, uml_mconsole.hpp, uml_shutdown.hpp,
+          musepi_uml_runtime.{hpp,cpp}, napi_init.cpp
+   Modeled on harmoninux/HiSH (MIT):
+   https://github.com/harmoninux/HiSH
 
-1. TinyEMU (MIT License)
-------------------------
-TinyEMU (2019-12-21)
-Source: https://bellard.org/tinyemu/tinyemu-2019-12-21.tar.gz
-SHA-256: be8351f2121819b3172fcedce5cb1826fa12c87da1b7ed98f269d3e802a05555
-License: MIT (see copyright headers in extracted source files)
+2. Bundled ARM64 User-Mode Linux 6.18 Runtime Binaries (GPL-2.0)
+   MusePi dynamically loads libuml_shell_worker.so at runtime via dlopen()
+   using the versioned ABI v19 contract and never links GPL-2.0 source code
+   into its MIT/Apache-2.0 host launcher.
+   Corresponding source and build recipes:
+   - uml-ohos (commit 87e6d92a1c86b14208e7fb052dd8a91b6231f87f):
+     https://atomgit.com/realhackeris/uml-ohos
+   - Kernarium 1.3 (commit cd78628b3f52009833bd8ca50648be0bac635c8a):
+     https://github.com/imxieyi/Kernarium
+   - Linux 6.18.67 stable kernel (GPL-2.0):
+     https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux
+   - libslirp v4.9.8 (BSD-3-Clause):
+     https://gitlab.freedesktop.org/slirp/libslirp
+   - GLib 2.90.2 (LGPL-2.1-or-later):
+     https://gitlab.gnome.org/GNOME/glib
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+   Bundled prebuilt artifacts (arm64-v8a):
+   - apps/harmony/entry/libs/arm64-v8a/libuml_kernel_image.so
+   - apps/harmony/entry/libs/arm64-v8a/libuml_shell_worker.so (A64 JIT + Gadget auto-fallback)
+   - apps/harmony/entry/libs/arm64-v8a/libc++_shared.so (OHOS NDK LLVM libc++, Apache-2.0 with LLVM Exception)
 
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
+3. Bundled Guest Rootfs Seed (Multiple Open-Source Licenses)
+   - apps/harmony/entry/src/main/resources/rawfile/vm/musepi-alpine-arm64.extents.gz
+     Alpine Linux 3.24.4 aarch64 minirootfs + OpenRC + tzdata + HiSH guest init (MIT)
+     https://alpinelinux.org/
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
-THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-
-Representative upstream copyright notice (riscv_machine.c):
-/*
- * RISCV machine
- * 
- * Copyright (c) 2016-2017 Fabrice Bellard
- *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
- * THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- * THE SOFTWARE.
- */
-
-2. SLiRP (BSD License)
-----------------------
-SLiRP user-mode TCP/IP stack (as bundled with TinyEMU 2019-12-21)
-Copyright (c) 1995,1996 Danny Gasparovski and others.
-Licensed under the 3-clause BSD license. See individual source file headers.
-
-3. Vendored Files
------------------
-- third_party/tinyemu/cutils.c
-- third_party/tinyemu/cutils.h
-- third_party/tinyemu/fs.c
-- third_party/tinyemu/fs.h
-- third_party/tinyemu/fs_disk.c
-- third_party/tinyemu/fs_utils.h
-- third_party/tinyemu/iomem.c
-- third_party/tinyemu/iomem.h
-- third_party/tinyemu/json.c
-- third_party/tinyemu/json.h
-- third_party/tinyemu/list.h
-- third_party/tinyemu/machine.c
-- third_party/tinyemu/machine.h
-- third_party/tinyemu/pci.c
-- third_party/tinyemu/pci.h
-- third_party/tinyemu/riscv_cpu.c
-- third_party/tinyemu/riscv_cpu.h
-- third_party/tinyemu/riscv_cpu_fp_template.h
-- third_party/tinyemu/riscv_cpu_priv.h
-- third_party/tinyemu/riscv_cpu_template.h
-- third_party/tinyemu/riscv_machine.c
-- third_party/tinyemu/simplefb.c
-- third_party/tinyemu/softfp.c
-- third_party/tinyemu/softfp.h
-- third_party/tinyemu/softfp_template.h
-- third_party/tinyemu/softfp_template_icvt.h
-- third_party/tinyemu/virtio.c
-- third_party/tinyemu/virtio.h
-- third_party/tinyemu/slirp/bootp.c
-- third_party/tinyemu/slirp/bootp.h
-- third_party/tinyemu/slirp/cksum.c
-- third_party/tinyemu/slirp/debug.h
-- third_party/tinyemu/slirp/if.c
-- third_party/tinyemu/slirp/if.h
-- third_party/tinyemu/slirp/ip.h
-- third_party/tinyemu/slirp/ip_icmp.c
-- third_party/tinyemu/slirp/ip_icmp.h
-- third_party/tinyemu/slirp/ip_input.c
-- third_party/tinyemu/slirp/ip_output.c
-- third_party/tinyemu/slirp/libslirp.h
-- third_party/tinyemu/slirp/main.h
-- third_party/tinyemu/slirp/mbuf.c
-- third_party/tinyemu/slirp/mbuf.h
-- third_party/tinyemu/slirp/misc.c
-- third_party/tinyemu/slirp/misc.h
-- third_party/tinyemu/slirp/sbuf.c
-- third_party/tinyemu/slirp/sbuf.h
-- third_party/tinyemu/slirp/slirp.c
-- third_party/tinyemu/slirp/slirp.h
-- third_party/tinyemu/slirp/slirp_config.h
-- third_party/tinyemu/slirp/socket.c
-- third_party/tinyemu/slirp/socket.h
-- third_party/tinyemu/slirp/tcp.h
-- third_party/tinyemu/slirp/tcp_input.c
-- third_party/tinyemu/slirp/tcp_output.c
-- third_party/tinyemu/slirp/tcp_subr.c
-- third_party/tinyemu/slirp/tcp_timer.c
-- third_party/tinyemu/slirp/tcp_timer.h
-- third_party/tinyemu/slirp/tcp_var.h
-- third_party/tinyemu/slirp/tcpip.h
-- third_party/tinyemu/slirp/tftp.h
-- third_party/tinyemu/slirp/udp.c
-- third_party/tinyemu/slirp/udp.h
+Reproducible build script:
+   apps/harmony/scripts/build-uml-engine.sh
+Checksum manifest:
+   apps/harmony/scripts/uml-artifacts.sha256

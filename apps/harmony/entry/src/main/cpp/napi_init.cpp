@@ -1,469 +1,340 @@
-#include <napi/native_api.h>
-#include <hilog/log.h>
+// SPDX-License-Identifier: MIT
+#include "musepi_uml_runtime.hpp"
 
-#include <cstdlib>
+#include "napi/native_api.h"
+
+#include <cstdint>
 #include <cstring>
-
-#include "musepi_vm_runtime.h"
-
-#undef LOG_DOMAIN
-#undef LOG_TAG
-#define LOG_DOMAIN 0x0001
-#define LOG_TAG "MusepiLinuxVm"
+#include <string>
+#include <vector>
 
 namespace {
 
-char *DupStringArg(napi_env env, napi_value val, size_t *out_len) {
+static std::string GetStringArg(napi_env env, napi_value val, size_t max_len = 4096) {
     napi_valuetype type = napi_undefined;
     if (napi_typeof(env, val, &type) != napi_ok || type != napi_string) {
-        return nullptr;
+        return {};
     }
     size_t len = 0;
     if (napi_get_value_string_utf8(env, val, nullptr, 0, &len) != napi_ok) {
-        return nullptr;
+        return {};
     }
-    char *buf = static_cast<char *>(std::calloc(1, len + 1));
-    if (!buf) {
-        return nullptr;
+    if (len > max_len) {
+        len = max_len;
     }
+    std::string out(len, '\0');
     size_t copied = 0;
-    if (len > 0 && napi_get_value_string_utf8(env, val, buf, len + 1, &copied) != napi_ok) {
-        std::free(buf);
-        return nullptr;
-    }
-    buf[copied] = '\0';
-    if (out_len) {
-        *out_len = copied;
-    }
-    return buf;
+    napi_get_value_string_utf8(env, val, out.data(), len + 1, &copied);
+    out.resize(copied);
+    return out;
 }
 
-bool GetOptionalIntProp(napi_env env, napi_value obj, const char *key, int &out) {
+static int32_t GetIntProp(napi_env env, napi_value obj, const char *key, int32_t fallback) {
     bool has = false;
     if (napi_has_named_property(env, obj, key, &has) != napi_ok || !has) {
-        return false;
+        return fallback;
     }
     napi_value prop = nullptr;
     if (napi_get_named_property(env, obj, key, &prop) != napi_ok) {
-        return false;
+        return fallback;
     }
     napi_valuetype type = napi_undefined;
     if (napi_typeof(env, prop, &type) != napi_ok || type != napi_number) {
-        return false;
+        return fallback;
     }
-    int32_t v = 0;
-    if (napi_get_value_int32(env, prop, &v) != napi_ok) {
-        return false;
-    }
-    out = static_cast<int>(v);
-    return true;
+    int32_t out = fallback;
+    napi_get_value_int32(env, prop, &out);
+    return out;
 }
 
-bool CopyStringProp(napi_env env, napi_value obj, const char *key, char *dst, size_t dst_size) {
+static std::string GetStringProp(napi_env env, napi_value obj, const char *key, size_t max_len = 4096) {
+    bool has = false;
+    if (napi_has_named_property(env, obj, key, &has) != napi_ok || !has) {
+        return {};
+    }
     napi_value prop = nullptr;
     if (napi_get_named_property(env, obj, key, &prop) != napi_ok) {
-        return false;
+        return {};
     }
-    size_t len = 0;
-    char *s = DupStringArg(env, prop, &len);
-    if (!s) {
-        return false;
-    }
-    if (dst_size > 0) {
-        size_t n = len < dst_size - 1 ? len : dst_size - 1;
-        std::memcpy(dst, s, n);
-        dst[n] = '\0';
-    }
-    std::free(s);
-    return true;
+    return GetStringArg(env, prop, max_len);
 }
 
-void SetBoolProp(napi_env env, napi_value obj, const char *key, bool value) {
+static void SetBoolProp(napi_env env, napi_value obj, const char *key, bool val) {
     napi_value v = nullptr;
-    napi_get_boolean(env, value, &v);
+    napi_get_boolean(env, val, &v);
     napi_set_named_property(env, obj, key, v);
 }
 
-void SetIntProp(napi_env env, napi_value obj, const char *key, int value) {
+static void SetIntProp(napi_env env, napi_value obj, const char *key, int32_t val) {
     napi_value v = nullptr;
-    napi_create_int32(env, static_cast<int32_t>(value), &v);
+    napi_create_int32(env, val, &v);
     napi_set_named_property(env, obj, key, v);
 }
 
-void SetStringProp(napi_env env, napi_value obj, const char *key, const char *value) {
+static void SetStringProp(napi_env env, napi_value obj, const char *key, const std::string &val) {
     napi_value v = nullptr;
-    const char *s = value ? value : "";
-    napi_create_string_utf8(env, s, std::strlen(s), &v);
+    napi_create_string_utf8(env, val.c_str(), val.size(), &v);
     napi_set_named_property(env, obj, key, v);
 }
 
-/* ---- Sync bindings ---- */
-
-napi_value IsAvailable(napi_env env, napi_callback_info /*info*/) {
-    napi_value res = nullptr;
-    napi_get_boolean(env, musepi_vm_is_available(), &res);
-    return res;
+static napi_value IsAvailableJs(napi_env env, napi_callback_info info) {
+    (void)info;
+    napi_value out = nullptr;
+    napi_get_boolean(env, musepi_uml::IsAvailable(), &out);
+    return out;
 }
 
-napi_value GetEngineInfo(napi_env env, napi_callback_info /*info*/) {
-    MusepiVmEngineInfo info;
-    std::memset(&info, 0, sizeof(info));
-    musepi_vm_get_engine_info(&info);
-
+static napi_value GetEngineInfoJs(napi_env env, napi_callback_info info) {
+    (void)info;
+    const auto st = musepi_uml::GetEngineInfo();
     napi_value obj = nullptr;
     napi_create_object(env, &obj);
-    SetBoolProp(env, obj, "available", info.available);
-    SetStringProp(env, obj, "engine", info.engine);
-    SetStringProp(env, obj, "arch", info.arch);
-    SetStringProp(env, obj, "abi", info.abi);
-    SetBoolProp(env, obj, "running", info.running);
-    SetBoolProp(env, obj, "booted", info.booted);
-    SetIntProp(env, obj, "forwardPort", info.forward_port);
-    SetIntProp(env, obj, "logCount", info.log_count);
+    SetBoolProp(env, obj, "available", st.available);
+    SetStringProp(env, obj, "engine", st.engine);
+    SetStringProp(env, obj, "arch", st.arch);
+    SetStringProp(env, obj, "abi", st.abi);
+    SetBoolProp(env, obj, "running", st.running);
+    SetBoolProp(env, obj, "booted", st.booted);
+    SetIntProp(env, obj, "forwardPort", st.forward_port);
+    SetIntProp(env, obj, "logCount", st.log_count);
+    SetIntProp(env, obj, "cpuCount", st.cpu_count);
+    SetIntProp(env, obj, "memoryMb", st.memory_mb);
+    SetStringProp(env, obj, "error", st.error);
     return obj;
 }
 
-napi_value StartVm(napi_env env, napi_callback_info info) {
-    size_t argc = 1;
-    napi_value argv[1] = {nullptr};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+struct PrepareDiskTask {
+    napi_async_work work = nullptr;
+    napi_deferred deferred = nullptr;
+    std::string seed_path;
+    std::string disk_dir;
+    std::string disk_name;
+    uint64_t disk_bytes = 0;
+    musepi_uml::PrepareDiskResult result;
+};
 
-    MusepiVmStartConfig cfg;
-    std::memset(&cfg, 0, sizeof(cfg));
-    cfg.memory_mb = MUSEPI_VM_DEFAULT_MEMORY_MB;
-    cfg.forward_port = MUSEPI_VM_DEFAULT_PORT;
-
-    MusepiVmStartResult result;
-    std::memset(&result, 0, sizeof(result));
-
-    if (argc < 1) {
-        std::strncpy(result.error, "Missing startVm config object", sizeof(result.error) - 1);
-    } else if (!CopyStringProp(env, argv[0], "biosPath", cfg.bios_path, sizeof(cfg.bios_path)) ||
-               !CopyStringProp(env, argv[0], "kernelPath", cfg.kernel_path, sizeof(cfg.kernel_path)) ||
-               !CopyStringProp(env, argv[0], "rootfsPath", cfg.rootfs_path, sizeof(cfg.rootfs_path))) {
-        std::strncpy(result.error, "biosPath, kernelPath, and rootfsPath must be strings",
-                     sizeof(result.error) - 1);
-    } else {
-        GetOptionalIntProp(env, argv[0], "memoryMb", cfg.memory_mb);
-        GetOptionalIntProp(env, argv[0], "forwardPort", cfg.forward_port);
-        musepi_vm_start(&cfg, &result);
-    }
-
-    napi_value obj = nullptr;
-    napi_create_object(env, &obj);
-    SetBoolProp(env, obj, "ok", result.ok);
-    SetBoolProp(env, obj, "running", result.running);
-    SetIntProp(env, obj, "forwardPort", result.forward_port);
-    SetStringProp(env, obj, "error", result.error);
-    return obj;
+static void PrepareDiskExecute(napi_env env, void *data) {
+    (void)env;
+    auto *task = static_cast<PrepareDiskTask *>(data);
+    task->result = musepi_uml::PrepareDisk(task->seed_path, task->disk_dir, task->disk_name, task->disk_bytes);
 }
 
-napi_value WriteConsole(napi_env env, napi_callback_info info) {
-    size_t argc = 1;
-    napi_value argv[1] = {nullptr};
+static void PrepareDiskComplete(napi_env env, napi_status status, void *data) {
+    (void)status;
+    auto *task = static_cast<PrepareDiskTask *>(data);
+    napi_value obj = nullptr;
+    napi_create_object(env, &obj);
+    SetBoolProp(env, obj, "ok", task->result.ok);
+    SetStringProp(env, obj, "diskPath", task->result.disk_path);
+    SetStringProp(env, obj, "error", task->result.error);
+    napi_resolve_deferred(env, task->deferred, obj);
+    napi_delete_async_work(env, task->work);
+    delete task;
+}
+
+static napi_value PrepareDiskJs(napi_env env, napi_callback_info info) {
+    size_t argc = 4;
+    napi_value argv[4] = {};
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
 
-    bool ok = false;
+    auto *task = new PrepareDiskTask();
     if (argc >= 1) {
-        size_t len = 0;
-        char *text = DupStringArg(env, argv[0], &len);
-        if (text) {
-            ok = musepi_vm_write_console(text, len);
-            std::free(text);
+        task->seed_path = GetStringArg(env, argv[0]);
+    }
+    if (argc >= 2) {
+        task->disk_dir = GetStringArg(env, argv[1]);
+    }
+    if (argc >= 3) {
+        task->disk_name = GetStringArg(env, argv[2]);
+    }
+    if (argc >= 4) {
+        double d = 0;
+        napi_valuetype t = napi_undefined;
+        if (napi_typeof(env, argv[3], &t) == napi_ok && t == napi_number &&
+            napi_get_value_double(env, argv[3], &d) == napi_ok && d > 0) {
+            task->disk_bytes = static_cast<uint64_t>(d);
         }
     }
-    napi_value res = nullptr;
-    napi_get_boolean(env, ok, &res);
-    return res;
+
+    napi_value promise = nullptr;
+    napi_create_promise(env, &task->deferred, &promise);
+    napi_value name = nullptr;
+    napi_create_string_utf8(env, "musepi_uml_prepare_disk", NAPI_AUTO_LENGTH, &name);
+    napi_create_async_work(env, nullptr, name, PrepareDiskExecute, PrepareDiskComplete, task, &task->work);
+    napi_queue_async_work(env, task->work);
+    return promise;
 }
 
-napi_value ReadLogs(napi_env env, napi_callback_info info) {
+static napi_value StartVmJs(napi_env env, napi_callback_info info) {
     size_t argc = 1;
-    napi_value argv[1] = {nullptr};
+    napi_value argv[1] = {};
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
 
-    int limit = MUSEPI_VM_LOG_RING_LINES;
+    musepi_uml::StartConfig cfg;
     if (argc >= 1) {
         napi_valuetype type = napi_undefined;
-        if (napi_typeof(env, argv[0], &type) == napi_ok && type == napi_number) {
-            int32_t v = 0;
-            if (napi_get_value_int32(env, argv[0], &v) == napi_ok && v > 0) {
-                limit = static_cast<int>(v);
+        if (napi_typeof(env, argv[0], &type) == napi_ok && type == napi_object) {
+            cfg.disk_path = GetStringProp(env, argv[0], "diskPath");
+            cfg.cache_dir = GetStringProp(env, argv[0], "cacheDir");
+            cfg.management_dir = GetStringProp(env, argv[0], "managementDir");
+            cfg.memory_mb = GetIntProp(env, argv[0], "memoryMb", 1024);
+            cfg.cpu_count = GetIntProp(env, argv[0], "cpuCount", 2);
+            cfg.forward_port = GetIntProp(env, argv[0], "forwardPort", 3113);
+            std::string init = GetStringProp(env, argv[0], "init");
+            if (!init.empty()) {
+                cfg.init = init;
             }
         }
     }
 
-    char **lines = nullptr;
-    int count = musepi_vm_read_logs(limit, &lines);
+    const auto res = musepi_uml::StartVm(cfg);
+    napi_value obj = nullptr;
+    napi_create_object(env, &obj);
+    SetBoolProp(env, obj, "ok", res.ok);
+    SetBoolProp(env, obj, "running", res.running);
+    SetIntProp(env, obj, "forwardPort", res.forward_port);
+    SetStringProp(env, obj, "error", res.error);
+    return obj;
+}
 
+struct StopTask {
+    napi_async_work work = nullptr;
+    napi_deferred deferred = nullptr;
+    bool stopped = false;
+};
+
+static void StopExecute(napi_env env, void *data) {
+    (void)env;
+    auto *task = static_cast<StopTask *>(data);
+    task->stopped = musepi_uml::StopVm();
+}
+
+static void StopComplete(napi_env env, napi_status status, void *data) {
+    (void)status;
+    auto *task = static_cast<StopTask *>(data);
+    napi_value obj = nullptr;
+    napi_create_object(env, &obj);
+    SetBoolProp(env, obj, "ok", true);
+    SetBoolProp(env, obj, "stopped", task->stopped);
+    napi_resolve_deferred(env, task->deferred, obj);
+    napi_delete_async_work(env, task->work);
+    delete task;
+}
+
+static napi_value StopVmJs(napi_env env, napi_callback_info info) {
+    (void)info;
+    auto *task = new StopTask();
+    napi_value promise = nullptr;
+    napi_create_promise(env, &task->deferred, &promise);
+    napi_value name = nullptr;
+    napi_create_string_utf8(env, "musepi_uml_stop", NAPI_AUTO_LENGTH, &name);
+    napi_create_async_work(env, nullptr, name, StopExecute, StopComplete, task, &task->work);
+    napi_queue_async_work(env, task->work);
+    return promise;
+}
+
+static napi_value WriteConsoleJs(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value argv[1] = {};
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    bool ok = false;
+    if (argc >= 1) {
+        ok = musepi_uml::WriteConsole(GetStringArg(env, argv[0], 65536));
+    }
+    napi_value out = nullptr;
+    napi_get_boolean(env, ok, &out);
+    return out;
+}
+
+static napi_value ReadLogsJs(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value argv[1] = {};
+    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+    int32_t limit = 160;
+    if (argc >= 1) {
+        napi_valuetype type = napi_undefined;
+        if (napi_typeof(env, argv[0], &type) == napi_ok && type == napi_number) {
+            napi_get_value_int32(env, argv[0], &limit);
+        }
+    }
+    const auto lines = musepi_uml::ReadLogs(limit);
     napi_value arr = nullptr;
-    napi_create_array_with_length(env, static_cast<size_t>(count > 0 ? count : 0), &arr);
-    for (int i = 0; i < count; i++) {
+    napi_create_array_with_length(env, lines.size(), &arr);
+    for (size_t i = 0; i < lines.size(); ++i) {
         napi_value s = nullptr;
-        const char *line = lines[i] ? lines[i] : "";
-        napi_create_string_utf8(env, line, std::strlen(line), &s);
+        napi_create_string_utf8(env, lines[i].c_str(), lines[i].size(), &s);
         napi_set_element(env, arr, static_cast<uint32_t>(i), s);
     }
-    musepi_vm_free_logs(lines, count);
     return arr;
 }
 
-/* ---- Async: extractDiskImage ---- */
-
-struct ExtractWork {
-    napi_async_work work;
-    napi_deferred deferred;
-    char *archive_path;
-    char *target_dir;
-    MusepiVmExtractResult result;
+struct ExecTask {
+    napi_async_work work = nullptr;
+    napi_deferred deferred = nullptr;
+    std::string command;
+    int timeout_ms = 20000;
+    musepi_uml::ExecResult result;
 };
 
-void FreeExtractWork(ExtractWork *w) {
-    if (!w) {
-        return;
-    }
-    std::free(w->archive_path);
-    std::free(w->target_dir);
-    std::free(w);
+static void ExecExecute(napi_env env, void *data) {
+    (void)env;
+    auto *task = static_cast<ExecTask *>(data);
+    task->result = musepi_uml::ExecCommand(task->command, task->timeout_ms);
 }
 
-void ExtractExecute(napi_env /*env*/, void *data) {
-    auto *w = static_cast<ExtractWork *>(data);
-    musepi_vm_extract_disk_image(w->archive_path, w->target_dir, &w->result);
-}
-
-void ExtractComplete(napi_env env, napi_status status, void *data) {
-    auto *w = static_cast<ExtractWork *>(data);
+static void ExecComplete(napi_env env, napi_status status, void *data) {
+    (void)status;
+    auto *task = static_cast<ExecTask *>(data);
     napi_value obj = nullptr;
     napi_create_object(env, &obj);
-    if (status != napi_ok) {
-        SetBoolProp(env, obj, "ok", false);
-        SetStringProp(env, obj, "biosPath", "");
-        SetStringProp(env, obj, "kernelPath", "");
-        SetStringProp(env, obj, "rootfsPath", "");
-        SetStringProp(env, obj, "error", "Async extract task failed");
-    } else {
-        SetBoolProp(env, obj, "ok", w->result.ok);
-        SetStringProp(env, obj, "biosPath", w->result.bios_path);
-        SetStringProp(env, obj, "kernelPath", w->result.kernel_path);
-        SetStringProp(env, obj, "rootfsPath", w->result.rootfs_path);
-        SetStringProp(env, obj, "error", w->result.error);
-    }
-    napi_resolve_deferred(env, w->deferred, obj);
-    napi_delete_async_work(env, w->work);
-    FreeExtractWork(w);
+    SetBoolProp(env, obj, "ok", task->result.ok);
+    SetStringProp(env, obj, "output", task->result.output);
+    SetBoolProp(env, obj, "timedOut", task->result.timed_out);
+    SetStringProp(env, obj, "error", task->result.error);
+    napi_resolve_deferred(env, task->deferred, obj);
+    napi_delete_async_work(env, task->work);
+    delete task;
 }
 
-napi_value ExtractDiskImage(napi_env env, napi_callback_info info) {
+static napi_value ExecCommandJs(napi_env env, napi_callback_info info) {
     size_t argc = 2;
-    napi_value argv[2] = {nullptr, nullptr};
+    napi_value argv[2] = {};
     napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-
-    auto *w = static_cast<ExtractWork *>(std::calloc(1, sizeof(ExtractWork)));
-    napi_value promise = nullptr;
-    napi_deferred deferred = nullptr;
-    napi_create_promise(env, &deferred, &promise);
-    if (!w) {
-        napi_value obj = nullptr;
-        napi_create_object(env, &obj);
-        SetBoolProp(env, obj, "ok", false);
-        SetStringProp(env, obj, "biosPath", "");
-        SetStringProp(env, obj, "kernelPath", "");
-        SetStringProp(env, obj, "rootfsPath", "");
-        SetStringProp(env, obj, "error", "Out of memory");
-        napi_resolve_deferred(env, deferred, obj);
-        return promise;
-    }
-    w->deferred = deferred;
-    if (argc >= 2) {
-        w->archive_path = DupStringArg(env, argv[0], nullptr);
-        w->target_dir = DupStringArg(env, argv[1], nullptr);
-    }
-
-    if (!w->archive_path || !w->target_dir) {
-        napi_value obj = nullptr;
-        napi_create_object(env, &obj);
-        SetBoolProp(env, obj, "ok", false);
-        SetStringProp(env, obj, "biosPath", "");
-        SetStringProp(env, obj, "kernelPath", "");
-        SetStringProp(env, obj, "rootfsPath", "");
-        SetStringProp(env, obj, "error", "Expected (archivePath: string, targetDir: string)");
-        napi_resolve_deferred(env, deferred, obj);
-        FreeExtractWork(w);
-        return promise;
-    }
-
-    napi_value resource_name = nullptr;
-    napi_create_string_utf8(env, "musepi_vm_extract", NAPI_AUTO_LENGTH, &resource_name);
-    napi_create_async_work(env, nullptr, resource_name, ExtractExecute, ExtractComplete, w, &w->work);
-    napi_queue_async_work(env, w->work);
-    return promise;
-}
-
-/* ---- Async: stopVm ---- */
-
-struct StopWork {
-    napi_async_work work;
-    napi_deferred deferred;
-    bool stopped;
-};
-
-void StopExecute(napi_env /*env*/, void *data) {
-    auto *w = static_cast<StopWork *>(data);
-    w->stopped = musepi_vm_stop();
-}
-
-void StopComplete(napi_env env, napi_status status, void *data) {
-    auto *w = static_cast<StopWork *>(data);
-    napi_value obj = nullptr;
-    napi_create_object(env, &obj);
-    bool ok = (status == napi_ok) && w->stopped;
-    SetBoolProp(env, obj, "ok", ok);
-    SetBoolProp(env, obj, "stopped", ok);
-    napi_resolve_deferred(env, w->deferred, obj);
-    napi_delete_async_work(env, w->work);
-    std::free(w);
-}
-
-napi_value StopVm(napi_env env, napi_callback_info /*info*/) {
-    auto *w = static_cast<StopWork *>(std::calloc(1, sizeof(StopWork)));
-    napi_value promise = nullptr;
-    napi_deferred deferred = nullptr;
-    napi_create_promise(env, &deferred, &promise);
-    if (!w) {
-        napi_value obj = nullptr;
-        napi_create_object(env, &obj);
-        SetBoolProp(env, obj, "ok", false);
-        SetBoolProp(env, obj, "stopped", false);
-        napi_resolve_deferred(env, deferred, obj);
-        return promise;
-    }
-    w->deferred = deferred;
-
-    napi_value resource_name = nullptr;
-    napi_create_string_utf8(env, "musepi_vm_stop", NAPI_AUTO_LENGTH, &resource_name);
-    napi_create_async_work(env, nullptr, resource_name, StopExecute, StopComplete, w, &w->work);
-    napi_queue_async_work(env, w->work);
-    return promise;
-}
-
-/* ---- Async: execCommand ---- */
-
-struct ExecWork {
-    napi_async_work work;
-    napi_deferred deferred;
-    char *command;
-    int timeout_ms;
-    MusepiVmExecResult result;
-};
-
-void FreeExecWork(ExecWork *w) {
-    if (!w) {
-        return;
-    }
-    std::free(w->result.output);
-    std::free(w->command);
-    std::free(w);
-}
-
-void ExecExecute(napi_env /*env*/, void *data) {
-    auto *w = static_cast<ExecWork *>(data);
-    musepi_vm_exec_command(w->command, w->timeout_ms, &w->result);
-}
-
-void ExecComplete(napi_env env, napi_status status, void *data) {
-    auto *w = static_cast<ExecWork *>(data);
-    napi_value obj = nullptr;
-    napi_create_object(env, &obj);
-    if (status != napi_ok) {
-        SetBoolProp(env, obj, "ok", false);
-        SetStringProp(env, obj, "output", "");
-        SetBoolProp(env, obj, "timedOut", false);
-        SetStringProp(env, obj, "error", "Async exec task failed");
-    } else {
-        SetBoolProp(env, obj, "ok", w->result.ok);
-        SetStringProp(env, obj, "output", w->result.output ? w->result.output : "");
-        SetBoolProp(env, obj, "timedOut", w->result.timed_out);
-        SetStringProp(env, obj, "error", w->result.error);
-    }
-    napi_resolve_deferred(env, w->deferred, obj);
-    napi_delete_async_work(env, w->work);
-    FreeExecWork(w);
-}
-
-napi_value ExecCommand(napi_env env, napi_callback_info info) {
-    size_t argc = 2;
-    napi_value argv[2] = {nullptr, nullptr};
-    napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-
-    auto *w = static_cast<ExecWork *>(std::calloc(1, sizeof(ExecWork)));
-    napi_value promise = nullptr;
-    napi_deferred deferred = nullptr;
-    napi_create_promise(env, &deferred, &promise);
-    if (!w) {
-        napi_value obj = nullptr;
-        napi_create_object(env, &obj);
-        SetBoolProp(env, obj, "ok", false);
-        SetStringProp(env, obj, "output", "");
-        SetBoolProp(env, obj, "timedOut", false);
-        SetStringProp(env, obj, "error", "Out of memory");
-        napi_resolve_deferred(env, deferred, obj);
-        return promise;
-    }
-    w->deferred = deferred;
-    w->timeout_ms = 15000;
+    auto *task = new ExecTask();
     if (argc >= 1) {
-        w->command = DupStringArg(env, argv[0], nullptr);
-    }
-    if (!w->command) {
-        napi_value obj = nullptr;
-        napi_create_object(env, &obj);
-        SetBoolProp(env, obj, "ok", false);
-        SetStringProp(env, obj, "output", "");
-        SetBoolProp(env, obj, "timedOut", false);
-        SetStringProp(env, obj, "error", "Expected (command: string, timeoutMs?: number)");
-        napi_resolve_deferred(env, deferred, obj);
-        FreeExecWork(w);
-        return promise;
+        task->command = GetStringArg(env, argv[0], 16384);
     }
     if (argc >= 2) {
         napi_valuetype type = napi_undefined;
         if (napi_typeof(env, argv[1], &type) == napi_ok && type == napi_number) {
-            int32_t v = 0;
-            if (napi_get_value_int32(env, argv[1], &v) == napi_ok && v > 0) {
-                w->timeout_ms = static_cast<int>(v);
-            }
+            napi_get_value_int32(env, argv[1], &task->timeout_ms);
         }
     }
-
-    napi_value resource_name = nullptr;
-    napi_create_string_utf8(env, "musepi_vm_exec", NAPI_AUTO_LENGTH, &resource_name);
-    napi_create_async_work(env, nullptr, resource_name, ExecExecute, ExecComplete, w, &w->work);
-    napi_queue_async_work(env, w->work);
+    napi_value promise = nullptr;
+    napi_create_promise(env, &task->deferred, &promise);
+    napi_value name = nullptr;
+    napi_create_string_utf8(env, "musepi_uml_exec", NAPI_AUTO_LENGTH, &name);
+    napi_create_async_work(env, nullptr, name, ExecExecute, ExecComplete, task, &task->work);
+    napi_queue_async_work(env, task->work);
     return promise;
 }
 
-}  // namespace
-
-EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports) {
-    OH_LOG_INFO(LOG_APP, "Initializing musepi_linux_vm NAPI module");
     napi_property_descriptor desc[] = {
-        {"isAvailable", nullptr, IsAvailable, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"getEngineInfo", nullptr, GetEngineInfo, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"extractDiskImage", nullptr, ExtractDiskImage, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"startVm", nullptr, StartVm, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"stopVm", nullptr, StopVm, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"writeConsole", nullptr, WriteConsole, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"readLogs", nullptr, ReadLogs, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"execCommand", nullptr, ExecCommand, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"isAvailable", nullptr, IsAvailableJs, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"getEngineInfo", nullptr, GetEngineInfoJs, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"prepareDisk", nullptr, PrepareDiskJs, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"startVm", nullptr, StartVmJs, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"stopVm", nullptr, StopVmJs, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"writeConsole", nullptr, WriteConsoleJs, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"readLogs", nullptr, ReadLogsJs, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"execCommand", nullptr, ExecCommandJs, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;
 }
-EXTERN_C_END
 
-static napi_module musepiLinuxVmModule = {
+static napi_module g_module = {
     .nm_version = 1,
     .nm_flags = 0,
     .nm_filename = nullptr,
@@ -474,5 +345,7 @@ static napi_module musepiLinuxVmModule = {
 };
 
 extern "C" __attribute__((constructor)) void RegisterMusepiLinuxVmModule(void) {
-    napi_module_register(&musepiLinuxVmModule);
+    napi_module_register(&g_module);
 }
+
+} // namespace

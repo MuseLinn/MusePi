@@ -1,0 +1,8 @@
+# uml-ohos commit: 87e6d92a1c86b14208e7fb052dd8a91b6231f87f
+# kernarium commit: cd78628b3f52009833bd8ca50648be0bac635c8a
+# linux: 6.18.67 (stable)
+# alpine: 3.24.4 aarch64
+9710ba04c7c423c612475b93d854c9e6156d8b826d4863d127cecc47697da92e  entry/libs/arm64-v8a/libuml_kernel_image.so
+ad2fdf542f37fb78b64a58b5eab9fc773c4643ec56f63174a3264488bad84570  entry/libs/arm64-v8a/libuml_shell_worker.so
+b0455e6756bc102afa17b6bbfc934d941bbfb7db4d7d5e74ef453fb770274230  entry/libs/arm64-v8a/libc++_shared.so
+da848292db7bf97af5998b3e8f5f8e80624fc9b8395c0f9c6eac9a07026cecc9  entry/src/main/resources/rawfile/vm/musepi-alpine-arm64.extents.gz
