@@ -250,6 +250,26 @@ function completeSpritePackage(raw: ImportedSpritePackage, img: HTMLImageElement
  *  thumbnail, name, truncated description; selected card gets the accent
  *  ring + check. Imported cards get a hover delete button (the delete lives
  *  on the card; stopPropagation keeps it from selecting). */
+const BUILTIN_PIXEL_ENTRIES: readonly CompanionGridEntry[] = BUILTIN_PIXEL_PETS.map((p): CompanionGridEntry => {
+	const compiled = compilePixelPetToSvgStates(p);
+	return {
+		id: p.id,
+		name: p.name,
+		description: p.description,
+		mode: "pixel",
+		src: compiled.spritesheet,
+		width: p.width * 4,
+		height: p.height * 4,
+		format: "svgset",
+		svgStates: compiled.svgStates,
+		contentH: p.height * 4,
+		smooth: false,
+		pixelPet: p,
+		pixelSource: p.source,
+		source: "preset",
+	};
+});
+
 export function CompanionCard({
 	entry,
 	selected,
@@ -266,6 +286,7 @@ export function CompanionCard({
 	onDelete?(): void;
 }): ReactNode {
 	const cardDecor = useCompanionDecor();
+	const [activePreview, setActivePreview] = useState(false);
 	return (
 		<SpotlightCard
 			className={`gui-pet-card${selected ? " gui-pet-card--selected" : ""}`}
@@ -276,6 +297,10 @@ export function CompanionCard({
 				aria-checked={selected}
 				tabIndex={0}
 				onClick={onSelect}
+				onPointerEnter={() => setActivePreview(true)}
+				onPointerLeave={() => setActivePreview(false)}
+				onFocus={() => setActivePreview(true)}
+				onBlur={() => setActivePreview(false)}
 				onKeyDown={e => {
 					if (e.key === "Enter" || e.key === " ") {
 						e.preventDefault();
@@ -296,7 +321,12 @@ export function CompanionCard({
 							beadSize={cardDecor.beadSize}
 						/>
 					) : entry.pixelPet ? (
-						<AnimatedPixelPet pet={entry.pixelPet} state={selected ? "happy" : "idle"} size={48} />
+						<AnimatedPixelPet
+							pet={entry.pixelPet}
+							state={selected ? "happy" : "idle"}
+							size={48}
+							paused={!selected && !activePreview}
+						/>
 					) : (
 						<SpriteSheetArt
 							mood="rest"
@@ -1047,45 +1077,31 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 				source: "preset",
 			}),
 		),
-		...BUILTIN_PIXEL_PETS.map((p): CompanionGridEntry => {
-			const compiled = compilePixelPetToSvgStates(p);
-			return {
-				id: p.id,
-				name: p.name,
-				description: p.description,
-				mode: "pixel",
-				src: compiled.spritesheet,
-				width: p.width * 4,
-				height: p.height * 4,
-				format: "svgset",
-				svgStates: compiled.svgStates,
-				contentH: p.height * 4,
-				smooth: false,
-				pixelPet: p,
-				pixelSource: p.source,
-				source: "preset",
-			};
-		}),
+		...BUILTIN_PIXEL_ENTRIES,
 	];
-	const customPixelEntries: CompanionGridEntry[] = customPixelPets.map(p => {
-		const compiled = compilePixelPetToSvgStates(p);
-		return {
-			id: p.id,
-			name: p.name,
-			description: p.description,
-			mode: "pixel",
-			src: compiled.spritesheet,
-			width: p.width * 4,
-			height: p.height * 4,
-			format: "svgset",
-			svgStates: compiled.svgStates,
-			contentH: p.height * 4,
-			smooth: false,
-			pixelPet: p,
-			pixelSource: "custom",
-			source: "user",
-		};
-	});
+	const customPixelEntries: CompanionGridEntry[] = useMemo(
+		() =>
+			customPixelPets.map(p => {
+				const compiled = compilePixelPetToSvgStates(p);
+				return {
+					id: p.id,
+					name: p.name,
+					description: p.description,
+					mode: "pixel",
+					src: compiled.spritesheet,
+					width: p.width * 4,
+					height: p.height * 4,
+					format: "svgset",
+					svgStates: compiled.svgStates,
+					contentH: p.height * 4,
+					smooth: false,
+					pixelPet: p,
+					pixelSource: "custom",
+					source: "user",
+				};
+			}),
+		[customPixelPets],
+	);
 	const userEntries: CompanionGridEntry[] = [
 		...customPixelEntries,
 		...petdex.map(p => ({

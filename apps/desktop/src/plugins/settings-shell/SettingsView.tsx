@@ -302,20 +302,31 @@ export function SettingsView({
 		const content = settingsContentRef.current;
 		if (!content) return;
 		const q = settingsQuery.trim().toLowerCase();
+		const prev = prevSearchRef.current;
+		prevSearchRef.current = { q, section: activeSection };
+		if (!q && !prev.q) return;
 		content.querySelectorAll<HTMLElement>(".gui-settings-match").forEach(el => {
 			el.classList.remove("gui-settings-match");
 		});
 		if (!q) return;
-		const rows = Array.from(content.querySelectorAll<HTMLElement>(".gui-settings-field, .gui-settings-row")).filter(
+		// Restrict scan to the visible active keep-alive wrapper so up to 7
+		// hidden settings tabs are never walked on every keystroke.
+		const activeScope = content.querySelector<HTMLElement>(':scope > [data-settings-page-active="true"]') ?? content;
+		const rows = Array.from(
+			activeScope.querySelectorAll<HTMLElement>(".gui-settings-field, .gui-settings-row"),
+		).filter(
 			row => !row.closest("[aria-hidden='true'], [inert]") && (row.textContent ?? "").toLowerCase().includes(q),
 		);
 		rows.forEach(el => {
 			el.classList.add("gui-settings-match");
 		});
-		const prev = prevSearchRef.current;
 		const scroll = q !== prev.q || activeSection !== prev.section;
-		prevSearchRef.current = { q, section: activeSection };
-		if (scroll && rows.length > 0) rows[0].scrollIntoView({ block: "center", behavior: "smooth" });
+		if (scroll && rows.length > 0) {
+			const reduced =
+				document.documentElement.classList.contains("gui-motion-off") ||
+				window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+			rows[0].scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+		}
 	}, [settingsQuery, activeSection]);
 	const {
 		providers,
@@ -416,6 +427,7 @@ export function SettingsView({
 									<div
 										key={id}
 										className={isActive ? "gui-settings-page-enter" : undefined}
+										data-settings-page-active={isActive ? "true" : undefined}
 										hidden={!isActive}
 										inert={!isActive || undefined}
 										aria-hidden={!isActive || undefined}

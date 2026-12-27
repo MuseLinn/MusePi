@@ -328,6 +328,70 @@ export function MultiPetStage({
 	// commitActors are the sole writers to live coordinates.
 	const actorElsRef = useRef<Map<string, HTMLButtonElement>>(new Map());
 	const tapTimesRef = useRef<Map<string, number[]>>(new Map());
+	const slingRearLineRef = useRef<SVGLineElement | null>(null);
+	const slingFrontLineRef = useRef<SVGLineElement | null>(null);
+	const slingPocketRef = useRef<SVGRectElement | null>(null);
+	const slingDotRefs = useRef<Array<SVGCircleElement | null>>([]);
+	const moveRafRef = useRef(0);
+	const pendingMoveRef = useRef<{ actorId: string; clientX: number; clientY: number; pointerId: number } | null>(null);
+
+	useEffect(
+		() => () => {
+			if (moveRafRef.current) {
+				window.cancelAnimationFrame(moveRafRef.current);
+				moveRafRef.current = 0;
+			}
+		},
+		[],
+	);
+
+	const applySlingshotToDom = (sling: typeof slingRef.current): void => {
+		if (!sling) return;
+		const launch = computeSlingshotLaunch(sling.pullDx, sling.pullDy);
+		const baseY = 48;
+		const petCx = sling.anchorX + launch.dx + petSize / 2;
+		const petCy = baseY + Math.min(18, sling.anchorY + launch.dy) - petSize * 0.42;
+		const bandColor = launch.power > 0.72 ? "#ea580c" : launch.power > 0.4 ? "#d97706" : "#8b5cf6";
+		const rear = slingRearLineRef.current;
+		if (rear) {
+			rear.setAttribute("x2", String(petCx));
+			rear.setAttribute("y2", String(petCy));
+			rear.setAttribute("stroke", bandColor);
+		}
+		const front = slingFrontLineRef.current;
+		if (front) {
+			front.setAttribute("x2", String(petCx));
+			front.setAttribute("y2", String(petCy));
+			front.setAttribute("stroke", bandColor);
+		}
+		const pocket = slingPocketRef.current;
+		if (pocket) {
+			pocket.setAttribute("x", String(petCx - 4));
+			pocket.setAttribute("y", String(petCy - 4));
+		}
+		if (slingDotRefs.current.length > 0 && Math.hypot(launch.dx, launch.dy) >= 10) {
+			const dots = sampleSlingshotTrajectory(
+				sling.anchorX + launch.dx,
+				Math.min(0, sling.anchorY + launch.dy),
+				launch.vx,
+				launch.vy,
+				{
+					thrownMinX: thrownMinXRef.current,
+					maxX: Math.max(20, stageWidthRef.current - petSize),
+					count: 10,
+					sampleEvery: 3,
+				},
+			);
+			for (let di = 0; di < slingDotRefs.current.length; di++) {
+				const circle = slingDotRefs.current[di];
+				const pt = dots[di];
+				if (!circle || !pt) continue;
+				circle.setAttribute("cx", String(pt.x + petSize / 2));
+				circle.setAttribute("cy", String(baseY + pt.y - petSize * 0.42));
+				circle.setAttribute("fill", bandColor);
+			}
+		}
+	};
 
 	const applyActorsToDom = (list: readonly PetActorState[]): void => {
 		const sling = slingRef.current;
@@ -538,15 +602,19 @@ export function MultiPetStage({
 		});
 	};
 
-	const onActorPointerMove = (actorId: string, e: ReactPointerEvent<HTMLButtonElement>): void => {
+	const flushPointerMove = (): void => {
+		moveRafRef.current = 0;
+		const pending = pendingMoveRef.current;
+		pendingMoveRef.current = null;
+		if (!pending) return;
+		const { actorId, clientX, clientY, pointerId } = pending;
 		const sling = slingRef.current;
-		if (sling && sling.actorId === actorId && sling.pulling && sling.pointerId === e.pointerId) {
+		if (sling && sling.actorId === actorId && sling.pulling && sling.pointerId === pointerId) {
 			const cur = dragRef.current;
 			if (!cur) return;
-			const launch = computeSlingshotLaunch(e.clientX - cur.startX, e.clientY - cur.startY);
+			const launch = computeSlingshotLaunch(clientX - cur.startX, clientY - cur.startY);
 			const nextSling = { ...sling, pullDx: launch.dx, pullDy: launch.dy };
 			slingRef.current = nextSling;
-			setSlingshot(nextSling);
 			const prev = actorsRef.current;
 			const next = prev.map(a =>
 				a.id === actorId
@@ -563,24 +631,24 @@ export function MultiPetStage({
 			);
 			actorsRef.current = next;
 			applyActorsToDom(next);
+			applySlingshotToDom(nextSling);
 			if (actorDiscreteSig(next) !== actorDiscreteSig(prev)) {
 				setActors(next);
 			}
+			// Sync React slingshot arc only across the pulled threshold (<10 <-> >=10).
+			const wasPulled = Math.hypot(sling.pullDx, sling.pullDy) >= 10;
+			const isPulled = Math.hypot(launch.dx, launch.dy) >= 10;
+			if (wasPulled !== isPulled) setSlingshot(nextSling);
 			return;
 		}
 		const cur = dragRef.current;
-		if (!cur || cur.id !== actorId || cur.pointerId !== e.pointerId) return;
-		const now = performance.now();
-		const dx = e.clientX - cur.startX;
-		const dy = e.clientY - cur.startY;
-		const moved = cur.moved || Math.hypot(dx, dy) > 5;
+		if (!cur || cur.id !== actorId || cur.pointerId !== pointerId) return;
+		const dx = clientX - cur.startX;
+		const dy = clientY - cur.startY;
 		const maxX = Math.max(20, stageWidthRef.current - petSize);
 		const nextX = Math.max(thrownMinXRef.current, Math.min(maxX, cur.origX + dx));
 		const nextY = Math.max(-220, Math.min(0, cur.origY + dy));
-		cur.moved = moved;
-		cur.samples.push({ x: e.clientX, y: e.clientY, t: now });
-		if (cur.samples.length > 10) cur.samples.splice(0, cur.samples.length - 10);
-		if (moved) {
+		if (cur.moved) {
 			const prev = actorsRef.current;
 			const next = prev.map(a =>
 				a.id === actorId
@@ -595,7 +663,35 @@ export function MultiPetStage({
 		}
 	};
 
+	const onActorPointerMove = (actorId: string, e: ReactPointerEvent<HTMLButtonElement>): void => {
+		const sling = slingRef.current;
+		const cur = dragRef.current;
+		const isSlingMove = Boolean(
+			sling && sling.actorId === actorId && sling.pulling && sling.pointerId === e.pointerId,
+		);
+		const isDragMove = Boolean(cur && cur.id === actorId && cur.pointerId === e.pointerId);
+		if (!isSlingMove && !isDragMove) return;
+		// Record pointer samples synchronously so fast flings keep exact velocity,
+		// while coalescing simulation & DOM writes to 1 update per display frame.
+		if (cur) {
+			const dx = e.clientX - cur.startX;
+			const dy = e.clientY - cur.startY;
+			if (!cur.moved && Math.hypot(dx, dy) > 3) cur.moved = true;
+			cur.samples.push({ x: e.clientX, y: e.clientY, t: performance.now() });
+			if (cur.samples.length > 10) cur.samples.splice(0, cur.samples.length - 10);
+		}
+		pendingMoveRef.current = { actorId, clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId };
+		if (!moveRafRef.current) {
+			moveRafRef.current = window.requestAnimationFrame(flushPointerMove);
+		}
+	};
+
 	const onActorPointerUp = (actorId: string, e: ReactPointerEvent<HTMLButtonElement>): void => {
+		if (moveRafRef.current) {
+			window.cancelAnimationFrame(moveRafRef.current);
+			moveRafRef.current = 0;
+		}
+		flushPointerMove();
 		const actor = actorsRef.current.find(a => a.id === actorId);
 		if (!actor) return;
 		const sling = slingRef.current;
@@ -855,6 +951,7 @@ export function MultiPetStage({
 					<svg className="gui-pet-slingshot" aria-hidden="true" data-slingshot="active">
 						{/* Rear elastic band (behind pet) */}
 						<line
+							ref={slingRearLineRef}
 							x1={activeSling.forkCx - 7}
 							y1={activeSling.prongY}
 							x2={activeSling.petCx}
@@ -882,6 +979,7 @@ export function MultiPetStage({
 						</g>
 						{/* Elastic band behind pulled pet pouch */}
 						<line
+							ref={slingFrontLineRef}
 							x1={activeSling.forkCx + 7}
 							y1={activeSling.prongY}
 							x2={activeSling.petCx}
@@ -893,6 +991,7 @@ export function MultiPetStage({
 						/>
 						{/* Leather pocket notch behind the pet */}
 						<rect
+							ref={slingPocketRef}
 							x={activeSling.petCx - 4}
 							y={activeSling.petCy - 4}
 							width={8}
@@ -905,6 +1004,9 @@ export function MultiPetStage({
 						{activeSling.dots.map((pt, di) => (
 							<circle
 								key={di}
+								ref={el => {
+									slingDotRefs.current[di] = el;
+								}}
 								cx={pt.x + petSize / 2}
 								cy={activeSling.baseY + pt.y - petSize * 0.42}
 								r={Math.max(1.8, 3.2 - di * 0.14)}

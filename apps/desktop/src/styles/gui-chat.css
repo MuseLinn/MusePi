@@ -13837,6 +13837,7 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 	inset: 0;
 	z-index: 0;
 	overflow: hidden;
+	contain: layout style paint;
 	pointer-events: none;
 	user-select: none;
 }
@@ -13968,7 +13969,14 @@ html.gui-vt-agent-island .gui-agent-info-head > .gui-agent-avatar.gui-bot-settin
 
 .gui-theme-wallpaper--home[data-wp-parallax="1"] .gui-theme-wallpaper-img--home {
 	transform: translate3d(calc(var(--wp-px,0)*var(--wp-parallax)),calc(var(--wp-py,0)*var(--wp-parallax)),0) scale(1.03);
-	transition: transform .24s ease-out;
+	transition: transform 90ms cubic-bezier(0.22, 1, 0.36, 1);
+	will-change: transform;
+}
+.gui-theme-wallpaper-particles {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	contain: strict;
 }
 .gui-theme-wallpaper-spotlight {
 	position: absolute; inset: 0; opacity: 0; transition: opacity .22s ease;

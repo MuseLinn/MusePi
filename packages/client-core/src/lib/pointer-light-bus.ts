@@ -238,7 +238,9 @@ class PointerLightBus {
 		window.addEventListener("pointerleave", this.#onPointerLeave, { passive: true });
 		window.addEventListener("scroll", this.#onInvalidateAll, { capture: true, passive: true });
 		window.addEventListener("resize", this.#onInvalidateAll, { passive: true });
-		window.addEventListener("transitionend", this.#onInvalidateAll, { capture: true, passive: true });
+		window.addEventListener("transitionrun", this.#onTransitionRun, { capture: true, passive: true });
+		window.addEventListener("transitionend", this.#onTransitionEnd, { capture: true, passive: true });
+		window.addEventListener("transitioncancel", this.#onTransitionEnd, { capture: true, passive: true });
 		window.addEventListener("blur", this.#onBlur);
 		window.addEventListener("focus", this.#onFocus);
 		document.addEventListener("visibilitychange", this.#onVisibilityChange);
@@ -251,6 +253,7 @@ class PointerLightBus {
 		}
 		this.#resizeObserver?.disconnect();
 		this.#resizeObserver = null;
+		this.#activeTransitionTargets.clear();
 		if (!this.#bound || typeof window === "undefined") return;
 		this.#bound = false;
 		window.removeEventListener("pointermove", this.#onPointerMove);
@@ -258,11 +261,40 @@ class PointerLightBus {
 		window.removeEventListener("pointerleave", this.#onPointerLeave);
 		window.removeEventListener("scroll", this.#onInvalidateAll, true);
 		window.removeEventListener("resize", this.#onInvalidateAll);
-		window.removeEventListener("transitionend", this.#onInvalidateAll, true);
+		window.removeEventListener("transitionrun", this.#onTransitionRun, true);
+		window.removeEventListener("transitionend", this.#onTransitionEnd, true);
+		window.removeEventListener("transitioncancel", this.#onTransitionEnd, true);
 		window.removeEventListener("blur", this.#onBlur);
 		window.removeEventListener("focus", this.#onFocus);
 		document.removeEventListener("visibilitychange", this.#onVisibilityChange);
 	}
+
+	#activeTransitionTargets = new Set<EventTarget>();
+
+	#isLayoutTransition(event: TransitionEvent): boolean {
+		const prop = event.propertyName;
+		return (
+			prop === "height" ||
+			prop === "max-height" ||
+			prop === "width" ||
+			prop === "max-width" ||
+			prop === "transform" ||
+			prop === "margin-top" ||
+			prop === "padding-top"
+		);
+	}
+
+	#onTransitionRun = (event: Event): void => {
+		if (!this.#isLayoutTransition(event as TransitionEvent)) return;
+		if (event.target) this.#activeTransitionTargets.add(event.target);
+		this.#onInvalidateAll();
+	};
+
+	#onTransitionEnd = (event: Event): void => {
+		if (!this.#isLayoutTransition(event as TransitionEvent)) return;
+		if (event.target) this.#activeTransitionTargets.delete(event.target);
+		this.#onInvalidateAll();
+	};
 
 	#resetAll(): void {
 		this.#pointerX = -9999;
@@ -344,12 +376,27 @@ class PointerLightBus {
 			return;
 		}
 
-		// Read phase: batch-read live rects on every active pointer flush so
-		// layout shifts (e.g. HeightMorph expand/collapse) never offset glow.
+		// Read phase: reuse cached rects during steady pointer motion so hovering
+		// across cards never forces synchronous layout across the whole page.
+		// Only re-measure dirty entries, newly mounted nodes, or while a layout
+		// transition (e.g. HeightMorph) is actively shifting geometry.
+		for (const target of this.#activeTransitionTargets) {
+			if (target instanceof Node && !target.isConnected) {
+				this.#activeTransitionTargets.delete(target);
+			}
+		}
+		const forceRead = this.#activeTransitionTargets.size > 0;
 		for (const entry of this.#entries) {
 			if (!entry.element.isConnected) continue;
-			entry.rect = entry.element.getBoundingClientRect();
-			entry.dirty = false;
+			if (entry.element.closest("[hidden], [inert]")) {
+				entry.rect = null;
+				entry.dirty = true;
+				continue;
+			}
+			if (forceRead || entry.dirty || !entry.rect) {
+				entry.rect = entry.element.getBoundingClientRect();
+				entry.dirty = false;
+			}
 		}
 
 		// Write phase: emit CSS variables only on meaningful deltas.

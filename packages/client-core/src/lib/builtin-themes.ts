@@ -496,18 +496,18 @@ const THEME_WALLPAPERS = {
 		.tw-a { animation: pxTwinkle 4.2s steps(2, end) infinite; }
 		.tw-b { animation: pxTwinkle 5.6s steps(2, end) 1.4s infinite; }
 		.tw-c { animation: pxTwinkle 4.8s steps(2, end) 2.7s infinite; }
-		.prism-float { animation: prismFloat 4.8s steps(4, end) infinite; }
+		.prism-float { animation: prismFloat 4.8s ease-in-out infinite; }
 		.cloud-l { animation: cloudDriftL 28s ease-in-out infinite; }
 		.cloud-r { animation: cloudDriftR 32s ease-in-out infinite; }
 		.weave-a { animation: weaveA 36s ease-in-out infinite; }
 		.weave-b { animation: weaveB 40s ease-in-out infinite; }
-		.pw-b0 { animation: barHopA 2.6s steps(4, end) 0s infinite; }
-		.pw-b1 { animation: barHopB 2.2s steps(4, end) 0.4s infinite; }
-		.pw-b2 { animation: barHopA 2.4s steps(4, end) 0.8s infinite; }
-		.pw-b3 { animation: barHopB 2.8s steps(4, end) 0.2s infinite; }
-		.pw-b4 { animation: barHopA 2.3s steps(4, end) 1s infinite; }
-		.pw-b5 { animation: barHopB 2.5s steps(4, end) 0.6s infinite; }
-		.pw-b6 { animation: barHopA 2.9s steps(4, end) 1.2s infinite; }`,
+		.pw-b0 { animation: barHopA 2.6s ease-in-out 0s infinite; }
+		.pw-b1 { animation: barHopB 2.2s ease-in-out 0.4s infinite; }
+		.pw-b2 { animation: barHopA 2.4s ease-in-out 0.8s infinite; }
+		.pw-b3 { animation: barHopB 2.8s ease-in-out 0.2s infinite; }
+		.pw-b4 { animation: barHopA 2.3s ease-in-out 1s infinite; }
+		.pw-b5 { animation: barHopB 2.5s ease-in-out 0.6s infinite; }
+		.pw-b6 { animation: barHopA 2.9s ease-in-out 1.2s infinite; }`,
 		0.96,
 		MUSE_HOME_INTERACTION,
 	),
@@ -617,24 +617,24 @@ const THEME_WALLPAPERS = {
 		@keyframes barHopA { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
 		@keyframes barHopB { 0%, 100% { transform: translateY(-6px); } 50% { transform: translateY(4px); } }
 		.moon-orbit { transform-origin: 1250px 175px; animation: moonOrbit 54s linear infinite; }
-		.lantern-glow { animation: lanternPulse 3.6s steps(4, end) infinite; }
+		.lantern-glow { animation: lanternPulse 3.6s ease-in-out infinite; }
 		.tw-a { animation: pxTwinkle 4.2s steps(2, end) infinite; }
 		.tw-b { animation: pxTwinkle 5.8s steps(2, end) 1.5s infinite; }
 		.tw-c { animation: pxTwinkle 4.9s steps(2, end) 2.6s infinite; }
-		.ff-a { animation: ffFloat 6.6s steps(6, end) 0s infinite; }
-		.ff-b { animation: ffFloat 7.8s steps(6, end) 2.2s infinite; }
-		.ff-c { animation: ffFloat 7.2s steps(6, end) 4.1s infinite; }
+		.ff-a { animation: ffFloat 6.6s ease-in-out 0s infinite; }
+		.ff-b { animation: ffFloat 7.8s ease-in-out 2.2s infinite; }
+		.ff-c { animation: ffFloat 7.2s ease-in-out 4.1s infinite; }
 		.mist-l { animation: mistL 28s ease-in-out infinite; }
 		.mist-r { animation: mistR 30s ease-in-out infinite; }
 		.weave-a { animation: weaveA 36s ease-in-out infinite; }
 		.weave-b { animation: weaveB 40s ease-in-out infinite; }
-		.pw-b0 { animation: barHopA 2.6s steps(4, end) 0s infinite; }
-		.pw-b1 { animation: barHopB 2.2s steps(4, end) 0.4s infinite; }
-		.pw-b2 { animation: barHopA 2.4s steps(4, end) 0.8s infinite; }
-		.pw-b3 { animation: barHopB 2.8s steps(4, end) 0.2s infinite; }
-		.pw-b4 { animation: barHopA 2.3s steps(4, end) 1s infinite; }
-		.pw-b5 { animation: barHopB 2.5s steps(4, end) 0.6s infinite; }
-		.pw-b6 { animation: barHopA 2.9s steps(4, end) 1.2s infinite; }`,
+		.pw-b0 { animation: barHopA 2.6s ease-in-out 0s infinite; }
+		.pw-b1 { animation: barHopB 2.2s ease-in-out 0.4s infinite; }
+		.pw-b2 { animation: barHopA 2.4s ease-in-out 0.8s infinite; }
+		.pw-b3 { animation: barHopB 2.8s ease-in-out 0.2s infinite; }
+		.pw-b4 { animation: barHopA 2.3s ease-in-out 1s infinite; }
+		.pw-b5 { animation: barHopB 2.5s ease-in-out 0.6s infinite; }
+		.pw-b6 { animation: barHopA 2.9s ease-in-out 1.2s infinite; }`,
 		0.95,
 		MUSE_HOME_INTERACTION,
 	),
