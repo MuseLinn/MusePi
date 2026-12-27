@@ -82,6 +82,7 @@ import { ReactionEmojiPanel } from "./ReactionEmojiPanel.js";
 import { ReplyGuide } from "./ReplyGuide.js";
 import { roundTimerKeyByRow } from "./render-units";
 import {
+	classifyFoldEntry,
 	foldDefaultOpen,
 	type LiveTrimUnit,
 	planLiveActivityTrim,
@@ -2349,6 +2350,7 @@ const EntryRow = memo(function EntryRow({
 							sources,
 						});
 						if (!visibleBody && !agentGutter) return null;
+						const isSpokenReply = hasTextBlock(msg.content) && msg.stopReason !== "toolUse";
 						const clock = formatRowClock(entry.timestamp);
 						return (
 							<Row
@@ -2356,7 +2358,7 @@ const EntryRow = memo(function EntryRow({
 								id={entry.id}
 								gutter={agentGutter ?? t("settings.agent")}
 								title={entry.timestamp}
-								botClock={!usageRowVisible}
+								botClock={!usageRowVisible && isSpokenReply}
 								onQuote={onQuote}
 								onJumpToMessage={onJumpToMessage}
 								onRetry={onRetry}
@@ -2367,7 +2369,7 @@ const EntryRow = memo(function EntryRow({
 								onStopSpeak={onStopSpeak}
 								botChat={botChat}
 								directRoom={directRoom}
-								messageActions={hasTextBlock(msg.content) && msg.stopReason !== "toolUse"}
+								messageActions={isSpokenReply}
 								reactionKey={reactionKey}
 								serverReactions={serverReactions}
 								onToggleReaction={onToggleReaction}
@@ -3520,26 +3522,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			}
 		}
 		const rows: RenderRow[] = [];
-		const isProcessRowInFold = (fold: RoundFold, idx: number, entry: SessionEntry): boolean => {
-			if (idx <= fold.startIdx || idx > fold.endIdx) return false;
-			if (fold.exempt.includes(idx)) return false;
-			const keptReply =
-				fold.replies.includes(idx) ||
-				(botChat &&
-					entry.type === "message" &&
-					entry.message.role === "assistant" &&
-					hasTextBlock(entry.message.content));
-			if (keptReply) return false;
-			const isLiveFold = working && fold.endIdx === entries.length - 1;
-			const isLiveToolFinal =
-				isLiveFold &&
-				idx === fold.finalIdx &&
-				entry.type === "message" &&
-				entry.message.role === "assistant" &&
-				(entry.message.stopReason === "toolUse" || !hasTextBlock(entry.message.content));
-			if (idx === fold.finalIdx && !isLiveToolFinal) return false;
-			return true;
-		};
+		const isProcessRowInFold = (fold: RoundFold, idx: number): boolean =>
+			classifyFoldEntry(entries, fold, idx, {
+				lane,
+				botChat,
+				hideTools: toolPolicy.hidden,
+				isLiveFold: working && fold.endIdx === entries.length - 1,
+			}) === "process";
 		let activeSpan: { fold: RoundFold; rows: InnerRenderRow[]; isLive: boolean; spanIndex: number } | null = null;
 		const spanCounts = new Map<number, number>();
 		const flushSpan = (): void => {
@@ -3590,7 +3579,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			}
 			const entryFold = foldByEntry.get(index);
 			const inViewportProcess =
-				useActivityViewport && entryFold !== undefined && isProcessRowInFold(entryFold, index, entry);
+				useActivityViewport && entryFold !== undefined && isProcessRowInFold(entryFold, index);
 			if (!inViewportProcess) flushSpan();
 			const run = runByHead.get(index);
 			if (run !== undefined) {
@@ -3724,6 +3713,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		liveFromIdx,
 		useActivityViewport,
 		working,
+		lane,
+		toolPolicy.hidden,
 	]);
 	// A row that appears after the first paint rises in once; rows that scroll
 	// into the virtual window were already known and stay still. The session
@@ -4617,8 +4608,19 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		);
 		const foldOpen = fold !== undefined && foldOpenOf(fold);
 		const foldClosed = fold !== undefined && !foldOpen;
+		const foldRole =
+			fold === undefined
+				? "outside"
+				: classifyFoldEntry(entries, fold, absIdx, {
+						lane,
+						botChat,
+						hideTools: toolPolicy.hidden,
+						isLiveFold: working && fold.endIdx === entries.length - 1,
+					});
+		const isReplyRow = foldRole === "reply";
+		const isExemptRow = foldRole === "output-exempt" || foldRole === "error-exempt";
+		const isKeptReplyRow = foldRole === "kept-reply";
 		const isHeaderRow = fold !== undefined && absIdx === fold.headerIdx;
-		const isReplyRow = fold !== undefined && absIdx === fold.finalIdx;
 		// The usage row is the ROUND's final reply, whether or not the round has
 		// a fold. Wire messages stamp usage on every assistant row, so the
 		// anchor set keeps tool-call carriers from drawing their own stat line.
@@ -4632,23 +4634,6 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			entry.message.stopReason === "toolUse";
 		const usageHere =
 			isAssistantMessage && !inFlightToolStep && (usageAnchorRows.has(absIdx) || absIdx === lastAssistantIdx);
-		// Exempt rows (artifact cards, produced pictures, tail/hook rows — see
-		// round-collapse `exempt`) stay mounted while the fold is closed: they
-		// are the turn's output, not its process noise.
-		const isExemptRow = fold?.exempt.includes(absIdx) === true;
-		// A reply kept visible by `foldedReplies: "all"`: it renders TEXT only
-		// while the fold is closed, exactly like the final answer, so the
-		// intermediate answer stays readable without its process.
-		// Bot lane: every spoken reply IS the conversation, not process — the
-		// workbench "final"-only default would fold the bot's intermediate
-		// messages away between the prompt and its final answer, so bot rows
-		// keep all of their text replies visible regardless of the setting.
-		const isKeptReplyRow =
-			fold?.replies.includes(absIdx) === true ||
-			(botChat &&
-				entry.type === "message" &&
-				entry.message.role === "assistant" &&
-				hasTextBlock(entry.message.content));
 		// A folded turn's avatar lives on its fold row (see renderRows); entries
 		// never carry it, so the header row and the orb cannot drift apart.
 		const rowOwnsOrb =
@@ -4660,7 +4645,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// Every process row of a closed fold collapses — the 活动 header is its own
 		// row now, so the row it used to host no longer has to stay visible to carry
 		// it.
-		const inHiddenSpan = fold !== undefined && !isReplyRow && !isExemptRow && !isKeptReplyRow;
+		const inHiddenSpan = fold !== undefined && foldRole === "process";
 		// ── 工具调用汇总 (Kimi parity) ────────────────────────────────────
 		// An active run renders its HEAD slot as the one-line summary and
 		// collapses its tail rows into zero-height slots (same .tr-fold-slot
@@ -4697,7 +4682,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// first row render nothing, which is why the avatar vanished on collapse
 		// and why expanding jumped (the header moved rows instead of the content
 		// growing).
-		const hideRowContent = !insideActivitySpan && foldClosed && !isReplyRow && !isExemptRow && !isKeptReplyRow;
+		const hideRowContent = !insideActivitySpan && foldClosed && foldRole === "process";
 		// Per-round work timer: the live tail row ticks from the
 		// round start (last user message); completed rounds show
 		// their frozen total under the final message. The frozen
@@ -4717,7 +4702,14 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// The row's own answer: the setting applies, minus the two places where
 		// watching the work IS the point (an expanded fold, the live span).
 		const hiddenToolsPolicy: ToolActivityPolicy = { ...toolPolicy, hidden: true, summarize: false };
+		const shownToolsPolicy: ToolActivityPolicy = { ...toolPolicy, hidden: false };
 		const rowHideTools = toolPolicy.hidden && !foldOpen && absIdx < liveFromIdx;
+		const rowToolPolicy =
+			rowHideTools || exemptFoldClosedAssistant
+				? hiddenToolsPolicy
+				: toolPolicy.hidden && (foldOpen || absIdx >= liveFromIdx)
+					? shownToolsPolicy
+					: toolPolicy;
 		// Tail trim (opt-in): rows the running turn already scrolled past are
 		// suppressed and counted on the first visible one. Only work rows and
 		// only in the in-flight span (absIdx >= liveFromIdx) — a settled turn
@@ -4783,7 +4775,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 							agentGutter={rowOwnsOrb ? agentGutter : ""}
 							userPlain={userPlain}
 							collapseLongUserMessages={collapseLongUserMessages}
-							toolPolicy={rowHideTools || exemptFoldClosedAssistant ? hiddenToolsPolicy : toolPolicy}
+							toolPolicy={rowToolPolicy}
 							textOnly={rowTextOnly}
 							settledReasoningPreview={policy.settledReasoningPreview}
 							suppressThinking={thinkingGroups.suppressed.has(absIdx)}
@@ -4932,6 +4924,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 						onToggle={head => toggleFold(foldKeyOf(row.fold), !foldOpenOf(row.fold), head)}
 						startTs={entries[row.fold.startIdx]?.timestamp ?? entries[row.fold.headerIdx]?.timestamp}
 						detail={detail}
+						showToolDuration={policy.mode !== "compact"}
 						onOpenTrace={
 							onOpenTrace === undefined
 								? undefined
@@ -5050,6 +5043,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	 */
 	const layoutData = {
 		"data-message-layout": messageLayout,
+		"data-view-mode": policy.mode,
+		"data-lane": lane,
 		...(typeof messageWidth === "number" ? { "data-message-width": String(Math.round(messageWidth)) } : {}),
 		// The stylesheet reads the cap as a custom property: a `calc()` on the
 		// body cannot see a data attribute, and inline max-width on the root

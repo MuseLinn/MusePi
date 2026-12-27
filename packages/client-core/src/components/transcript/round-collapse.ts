@@ -26,7 +26,7 @@ import {
 import { diffStats } from "../../tool-render/tools/edit";
 import { isRecord } from "../../tool-render/util";
 import { DEFAULT_PRESENTATION_POLICY, type TranscriptPresentationPolicy } from "./presentation-policy";
-import { classifyTranscriptRow, isProgressUpdateRow, transcriptTurnStartsAt } from "./row-kinds";
+import { classifyTranscriptRow, hasTextBlock, isProgressUpdateRow, transcriptTurnStartsAt } from "./row-kinds";
 import { isArtifactTool, resultPicturesOf } from "./tool-media";
 import type { FoldedReplies } from "./transcript-prefs";
 
@@ -199,8 +199,12 @@ export interface RoundFold {
 	 *  artifact); (b) assistant messages whose tool call produced a picture
 	 *  (generated image or a hoisted result image — media is output, not
 	 *  process); (c) tail and hook rows (design doc §C) — turn
-	 *  accompaniment, not process. */
+	 *  accompaniment, not process; (d) failed tool rows. */
 	exempt: number[];
+	/** Subset of `exempt` that stays outside the fold in EVERY lane because
+	 *  the row is turn output or accompaniment (artifacts, media, progress
+	 *  updates, tail/hook notices), never purely a failed process call. */
+	outputExempt?: number[];
 	/** Absolute indexes of assistant replies kept visible by
 	 *  `foldedReplies: "all"`. The final reply is already visible via
 	 *  `finalIdx` and is not repeated here. Each kept reply renders TEXT
@@ -321,6 +325,8 @@ function countWorkInside(
 	/** Rows that stay visible while the fold is closed: deliverable cards,
 	 *  pictures, tail/hook rows, and failures. */
 	exempt: number[];
+	/** Deliverables/accompaniment subset (excludes pure failure rows). */
+	outputExempt: number[];
 } {
 	let toolCount = 0;
 	let commandCount = 0;
@@ -330,6 +336,7 @@ function countWorkInside(
 	let preview = "";
 	const changeState = { files: new Set<string>(), added: 0, removed: 0 };
 	const exempt: number[] = [];
+	const outputExempt: number[] = [];
 	const { artifactRows, failedRows } = scans;
 	let failedCount = 0;
 	let toolMs = 0;
@@ -337,7 +344,10 @@ function countWorkInside(
 		const e = entries[i];
 		// A row whose card is the turn's deliverable never folds, whatever its
 		// position in the span (see artifactRowSet).
-		if (artifactRows.has(i) && !exempt.includes(i)) exempt.push(i);
+		if (artifactRows.has(i)) {
+			if (!exempt.includes(i)) exempt.push(i);
+			if (!outputExempt.includes(i)) outputExempt.push(i);
+		}
 		if (failedRows.has(i) && !exempt.includes(i)) exempt.push(i);
 		// Design doc §C: tail rows (retry_failure / async-result) and hook
 		// rows are turn accompaniment, not working process — they stay
@@ -346,7 +356,10 @@ function countWorkInside(
 		// accompaniment rows can be promoted out of the hidden span.
 		if (e !== undefined && e.type !== "message") {
 			const kind = classifyTranscriptRow(e);
-			if ((kind === "tail" || kind === "hook") && !exempt.includes(i)) exempt.push(i);
+			if (kind === "tail" || kind === "hook") {
+				if (!exempt.includes(i)) exempt.push(i);
+				if (!outputExempt.includes(i)) outputExempt.push(i);
+			}
 			continue;
 		}
 		if (e?.type !== "message") continue;
@@ -355,7 +368,10 @@ function countWorkInside(
 		// the turn folds: exempt its carrier row and keep it out of the tool
 		// count (the result row carries no body and folds with the rest).
 		if (isProgressUpdateRow(e)) {
-			if (m.role === "assistant" && !exempt.includes(i)) exempt.push(i);
+			if (m.role === "assistant") {
+				if (!exempt.includes(i)) exempt.push(i);
+				if (!outputExempt.includes(i)) outputExempt.push(i);
+			}
 			continue;
 		}
 		if (m.role === "bashExecution") {
@@ -387,6 +403,7 @@ function countWorkInside(
 		changes: { filesChanged: changeState.files.size, added: changeState.added, removed: changeState.removed },
 		preview,
 		exempt,
+		outputExempt,
 	};
 }
 
@@ -569,8 +586,10 @@ export interface FoldSpan {
 	removed: number;
 	preview: string;
 	/** Span-row indexes relative to `startIdx` that stay visible while the
-	 *  fold is closed (widget cards / tail / hook rows). Absolute = startIdx + rel. */
+	 *  fold is closed (widget cards / tail / hook rows / failures). Absolute = startIdx + rel. */
 	exemptRel: number[];
+	/** Deliverables/accompaniment subset of `exemptRel` (excludes pure failures). */
+	outputExemptRel?: number[];
 	/** Span-row indexes relative to `startIdx` of assistant replies kept
 	 *  visible by `foldedReplies: "all"` (the final reply is excluded; it is
 	 *  visible through `finalRel`). */
@@ -607,6 +626,7 @@ export function foldSpan(
 		changes,
 		preview,
 		exempt,
+		outputExempt,
 	} = countWorkInside(entries, startIdx + 1, endIdx + 1, scans ?? roundScansOf(entries));
 	if (toolCount === 0 && commandCount === 0) return null; // text-only round
 	// `foldedReplies: "all"` keeps every reply row visible; `"final"` (the
@@ -632,6 +652,7 @@ export function foldSpan(
 		removed: changes.removed,
 		preview,
 		exemptRel: exempt.map(i => i - startIdx),
+		outputExemptRel: outputExempt.map(i => i - startIdx),
 		repliesRel,
 	};
 }
@@ -666,6 +687,7 @@ export function roundFoldFromSpan(
 		userId,
 		preview: span.preview,
 		exempt: span.exemptRel.map(r => r + startIdx),
+		outputExempt: (span.outputExemptRel ?? span.exemptRel).map(r => r + startIdx),
 		replies: span.repliesRel.map(r => r + startIdx),
 		deferred,
 	};
@@ -717,6 +739,67 @@ export function foldDefaultOpen(
 	if (fold.deferred) return true;
 	if (options.working && fold.endIdx === options.lastEntryIdx) return true;
 	return options.defaultExpanded;
+}
+
+/** Single-source classification for how one entry sits inside a RoundFold.
+ *  Shared by viewport grouping (`renderRows`) and row rendering
+ *  (`renderEntryRow`) so the two can never drift apart. */
+export type FoldEntryRole = "outside" | "reply" | "kept-reply" | "output-exempt" | "error-exempt" | "process";
+
+export function classifyFoldEntry(
+	entries: readonly SessionEntry[],
+	fold: RoundFold,
+	idx: number,
+	opts: {
+		lane: "workbench" | "bot";
+		botChat: boolean;
+		hideTools: boolean;
+		isLiveFold: boolean;
+	},
+): FoldEntryRole {
+	if (idx <= fold.startIdx || idx > fold.endIdx) return "outside";
+	const entry = entries[idx];
+	if (entry === undefined) return "outside";
+
+	const isLiveToolFinal =
+		opts.isLiveFold &&
+		idx === fold.finalIdx &&
+		entry.type === "message" &&
+		entry.message.role === "assistant" &&
+		(entry.message.stopReason === "toolUse" || !hasTextBlock(entry.message.content));
+	if (idx === fold.finalIdx && !isLiveToolFinal) return "reply";
+
+	const keptReply =
+		fold.replies.includes(idx) ||
+		(opts.botChat &&
+			entry.type === "message" &&
+			entry.message.role === "assistant" &&
+			hasTextBlock(entry.message.content));
+	if (keptReply) return "kept-reply";
+
+	const outputList = fold.outputExempt ?? fold.exempt;
+	if (outputList.includes(idx)) return "output-exempt";
+
+	if (fold.exempt.includes(idx)) {
+		const keepAllFailuresOutside = opts.botChat || opts.lane === "bot" || opts.hideTools;
+		if (keepAllFailuresOutside) return "error-exempt";
+		if (opts.isLiveFold) return "process";
+		// OpenChamber / AGY / Craft Agents parity: in Workbench with tool cards
+		// visible, recovered mid-turn errors stay chronologically inside the
+		// unified activity viewport (surfaced on the header via failedCount).
+		// Only terminal/unrecovered errors escape outside the fold.
+		const finalEntry = entries[fold.finalIdx];
+		const recovered =
+			fold.finalIdx > idx &&
+			finalEntry?.type === "message" &&
+			finalEntry.message.role === "assistant" &&
+			finalEntry.message.stopReason !== "error" &&
+			finalEntry.message.stopReason !== "aborted" &&
+			hasTextBlock(finalEntry.message.content);
+		return recovered ? "process" : "error-exempt";
+	}
+
+	return "process";
 }
 
 /** True when the entry at `idx` belongs inside a fold's foldable span. */

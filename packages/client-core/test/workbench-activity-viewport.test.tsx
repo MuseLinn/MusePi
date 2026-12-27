@@ -3,8 +3,9 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { SessionEntry } from "@musepi/pi-wire";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { buildRoundFolds, classifyFoldEntry } from "../src/components/transcript/round-collapse";
 import { Transcript } from "../src/components/transcript/Transcript";
-import { setFoldedReplies } from "../src/components/transcript/transcript-prefs";
+import { setFoldedReplies, setTranscriptView } from "../src/components/transcript/transcript-prefs";
 
 GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -13,6 +14,7 @@ const roots = new Set<Root>();
 
 afterEach(async () => {
 	setFoldedReplies("final");
+	setTranscriptView("standard");
 	for (const root of roots) await act(async () => root.unmount());
 	roots.clear();
 	document.body.innerHTML = "";
@@ -215,7 +217,7 @@ describe("Workbench chronological thinking and activity viewport", () => {
 		expect(host.textContent).toContain("最终答复");
 	});
 
-	it("immediately shows and hides sibling thinking and succeeded tools on an exempt failed row when toggling", async () => {
+	it("immediately shows and hides sibling thinking and succeeded tools on an exempt failed row in Bot/hidden-tools mode", async () => {
 		const entries: SessionEntry[] = [
 			user("u1"),
 			assistant(
@@ -246,7 +248,12 @@ describe("Workbench chronological thinking and activity viewport", () => {
 			assistant("afinal", [{ type: "text", text: "done" }], 3_000, "stop"),
 		];
 
-		const host = await mountTranscript(entries, { working: false, defaultRoundFoldExpanded: false });
+		const host = await mountTranscript(entries, {
+			lane: "bot",
+			botChat: true,
+			working: false,
+			defaultRoundFoldExpanded: false,
+		});
 		// Closed: only the failed tool survives on the exempt row; sibling thinking & grep stay hidden.
 		expect(host.textContent).toContain("ENOENT missing.ts");
 		expect(host.textContent).not.toContain("Needle");
@@ -267,5 +274,157 @@ describe("Workbench chronological thinking and activity viewport", () => {
 		expect(host.textContent).not.toContain("Needle");
 		expect(host.querySelectorAll(".tr-think-head")).toHaveLength(0);
 		expect(host.textContent).toContain("ENOENT missing.ts");
+	});
+
+	it("keeps recovered mid-turn errors inside one unified workbench viewport while surfacing terminal errors", async () => {
+		const recovered: SessionEntry[] = [
+			user("u1"),
+			assistant(
+				"a1",
+				[
+					{ type: "thinking", thinking: "first" },
+					{ type: "toolCall", id: "c1", name: "read", arguments: { path: "a.ts" } },
+				],
+				2_000,
+			),
+			toolResult("r1", "c1", "read", 2_200),
+			assistant(
+				"a2",
+				[
+					{ type: "thinking", thinking: "second" },
+					{ type: "toolCall", id: "c2", name: "bash", arguments: { command: "false" } },
+				],
+				3_000,
+			),
+			{
+				type: "message",
+				id: "r2",
+				parentId: null,
+				timestamp: new Date(3_200).toISOString(),
+				message: {
+					role: "toolResult",
+					toolCallId: "c2",
+					toolName: "bash",
+					content: [{ type: "text", text: "exit 1" }],
+					isError: true,
+					timestamp: 3_200,
+					durationMs: 120,
+				},
+			} as unknown as SessionEntry,
+			assistant(
+				"a3",
+				[
+					{ type: "thinking", thinking: "recover" },
+					{ type: "toolCall", id: "c3", name: "read", arguments: { path: "b.ts" } },
+				],
+				4_000,
+			),
+			toolResult("r3", "c3", "read", 4_200),
+			assistant("afinal", [{ type: "text", text: "已修复" }], 5_000, "stop"),
+		];
+		const host = await mountTranscript(recovered, { working: false, defaultRoundFoldExpanded: true });
+		// Single unified scrolling viewport — recovered mid-turn failure never shatters the span!
+		const spans = host.querySelectorAll<HTMLElement>("[data-activity-span]");
+		expect(spans).toHaveLength(1);
+		expect(host.querySelector(".tr-round-fold-failed")).not.toBeNull();
+		const ordered = [...(spans[0]?.querySelectorAll(".tr-think-head, .tv-card") ?? [])].map(node =>
+			node.classList.contains("tr-think-head") ? "think" : "tool",
+		);
+		expect(ordered).toEqual(["think", "tool", "think", "tool", "think", "tool"]);
+
+		// Exhaustive policy-matrix invariants across lane × botChat × hideTools × live × recovery.
+		const lanes = ["workbench", "bot"] as const;
+		const recoveredFolds = buildRoundFolds(recovered, false);
+		const terminalEntries: SessionEntry[] = [
+			user("u2"),
+			assistant("b1", [{ type: "toolCall", id: "t1", name: "bash", arguments: { command: "false" } }], 2_000),
+			{
+				type: "message",
+				id: "rt1",
+				parentId: null,
+				timestamp: new Date(2_200).toISOString(),
+				message: {
+					role: "toolResult",
+					toolCallId: "t1",
+					toolName: "bash",
+					content: [{ type: "text", text: "fatal" }],
+					isError: true,
+					timestamp: 2_200,
+				},
+			} as unknown as SessionEntry,
+			assistant("bfinal", [{ type: "text", text: "failed" }], 3_000, "stop"),
+		];
+		terminalEntries[3] = {
+			...terminalEntries[3]!,
+			message: { ...(terminalEntries[3] as { message: Record<string, unknown> }).message, stopReason: "error" },
+		} as unknown as SessionEntry;
+		const terminalFolds = buildRoundFolds(terminalEntries, false);
+
+		for (const lane of lanes) {
+			for (const botChat of [false, true]) {
+				for (const hideTools of [false, true]) {
+					for (const isLiveFold of [false, true]) {
+						const opts = { lane, botChat, hideTools, isLiveFold };
+						const recRole = classifyFoldEntry(recovered, recoveredFolds[0]!, 3, opts);
+						const termRole = classifyFoldEntry(terminalEntries, terminalFolds[0]!, 1, opts);
+						const replyRole = classifyFoldEntry(recovered, recoveredFolds[0]!, 7, opts);
+						// Invariant: final text reply is never swallowed as process.
+						expect(replyRole).toBe("reply");
+						if (lane === "bot" || botChat || hideTools) {
+							// Invariant: hidden-tool lanes never hide any failed call.
+							expect(recRole).toBe("error-exempt");
+							expect(termRole).toBe("error-exempt");
+						} else if (isLiveFold) {
+							// Invariant: live workbench keeps failures inline inside the single rolling viewport.
+							expect(recRole).toBe("process");
+							expect(termRole).toBe("process");
+						} else {
+							// Invariant: settled workbench folds recovered mid-turn errors, keeps terminal errors outside.
+							expect(recRole).toBe("process");
+							expect(termRole).toBe("error-exempt");
+						}
+					}
+				}
+			}
+		}
+	});
+
+	it("exposes view mode on root and omits tool duration noise in compact mode", async () => {
+		const entries: SessionEntry[] = [
+			user("u1"),
+			assistant("a1", [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "echo hi" } }], 2_000),
+			{
+				type: "message",
+				id: "r1",
+				parentId: null,
+				timestamp: new Date(4_000).toISOString(),
+				message: {
+					role: "toolResult",
+					toolCallId: "c1",
+					toolName: "bash",
+					content: [{ type: "text", text: "hi" }],
+					isError: false,
+					timestamp: 4_000,
+					durationMs: 2_400,
+				},
+			} as unknown as SessionEntry,
+			assistant("afinal", [{ type: "text", text: "done" }], 5_000, "stop"),
+		];
+
+		setTranscriptView("compact");
+		const compactHost = await mountTranscript(entries, { working: false, defaultRoundFoldExpanded: false });
+		expect(compactHost.querySelector(".tr-root")?.getAttribute("data-view-mode")).toBe("compact");
+		expect(compactHost.textContent).not.toMatch(/工具耗时|Tool time/);
+
+		setTranscriptView("standard");
+		const stdHost = await mountTranscript(entries, { working: false, defaultRoundFoldExpanded: false });
+		expect(stdHost.querySelector(".tr-root")?.getAttribute("data-view-mode")).toBe("standard");
+		expect(stdHost.textContent).toMatch(/工具耗时|Tool time/);
+
+		setTranscriptView("detailed");
+		const detailHost = await mountTranscript(entries.slice(0, 3), { working: true });
+		expect(detailHost.querySelector(".tr-root")?.getAttribute("data-view-mode")).toBe("detailed");
+		// Detailed mode leaves the live running turn flat with no fold header.
+		expect(detailHost.querySelector(".tr-round-fold")).toBeNull();
 	});
 });

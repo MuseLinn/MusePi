@@ -1663,14 +1663,21 @@ describe("a failed call stays visible in a folded round", () => {
 		expect(html).toMatch(/工具耗时 42\.0s|Tool time 42\.0s/);
 	});
 
-	it("keeps the failed call out of the fold's hidden span", () => {
-		const html = renderTranscript({ entries: failedRound(), working: false });
-		// The exempt row renders, so the card's own failure text is present even
-		// while the round is collapsed.
-		expect(html).toContain("command failed");
+	it("keeps recovered mid-turn failures inside the unified workbench viewport and surfaces terminal failures outside", () => {
+		const recoveredHtml = renderTranscript({ entries: failedRound(), working: false });
+		// Header names the failure while the recovered step stays inside activity-span.
+		expect(recoveredHtml).toMatch(/1 个失败|1 failed/);
+		expect(recoveredHtml).toContain("data-activity-span");
+		expect(recoveredHtml).toContain("command failed");
+
+		// When tools are hidden (e.g., Bot Lane / hideToolActivity), the failed call
+		// stays outside the fold so it is never silently swallowed.
+		const hiddenToolsHtml = renderTranscript({ entries: failedRound(), working: false, hideToolActivity: true });
+		expect(hiddenToolsHtml).toContain("command failed");
+		expect(hiddenToolsHtml).not.toContain("data-activity-span");
 	});
 
-	it("hides succeeded sibling tool calls in the same assistant row while a round is closed", () => {
+	it("hides succeeded sibling tool calls in the same exempt failed row when tools are hidden or terminal", () => {
 		const entries: SessionEntry[] = [
 			userEntry(100),
 			{
@@ -1732,7 +1739,7 @@ describe("a failed call stays visible in a folded round", () => {
 			} as unknown as SessionEntry,
 			assistantEntry({ timestamp: 110, text: "已排查。" }),
 		];
-		const closedHtml = renderTranscript({ entries, working: false });
+		const closedHtml = renderTranscript({ entries, working: false, hideToolActivity: true });
 		expect(closedHtml).toContain("Read SplitterGrip component");
 		expect(closedHtml).toContain("file not found");
 		expect(closedHtml).not.toContain("Find SplitterGrip usage");

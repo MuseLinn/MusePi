@@ -1620,6 +1620,7 @@ export function RoundFoldHeader({
 	open,
 	startTs,
 	detail,
+	showToolDuration = true,
 	onToggle,
 	onOpenTrace,
 }: {
@@ -1632,6 +1633,9 @@ export function RoundFoldHeader({
 	 *  while the round is still executing. Omitted for settled rounds, which
 	 *  keep the category summary only. */
 	detail?: string;
+	/** Show aggregate tool duration on the header (`compact` drops numeric
+	 *  duration noise while keeping counts, changes, and failures). */
+	showToolDuration?: boolean;
 	/** The clicked header element: the caller holds THIS row's viewport offset
 	 *  across the disclosure, the way Kimi's `TurnFold.toggle` → `pinScroll`. */
 	onToggle(head: HTMLElement | null): void;
@@ -1677,8 +1681,8 @@ export function RoundFoldHeader({
 	}
 	// How long the tools actually ran, not how long the turn took: the two
 	// answer different questions, and only this one says where the minutes went.
-	// Under a second it is noise, so it stays out of the line.
-	if (fold.toolMs >= 1_000) {
+	// Under a second it is noise, and compact mode omits duration numbers.
+	if (showToolDuration && fold.toolMs >= 1_000) {
 		segments.push(
 			<span key="tool-time">{t("transcript.roundToolTime", { duration: fmtDuration(fold.toolMs) })}</span>,
 		);

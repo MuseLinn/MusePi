@@ -5817,6 +5817,17 @@ button.presence-pop-row:focus-visible {
 	max-height: var(--tr-activity-max-h, min(42vh, 360px));
 }
 
+/* Mode-specific activity viewport ceilings: compact stays calm, standard
+ * matches AGY's ~10-row rolling pane, detailed removes the settled clamp. */
+.tr-root[data-view-mode="compact"] .tr-activity-scroll {
+	--tr-activity-max-h: min(26vh, 210px);
+	--tr-activity-settled-max-h: min(44vh, 380px);
+}
+
+.tr-root[data-view-mode="detailed"] .tr-activity-scroll {
+	--tr-activity-settled-max-h: none;
+}
+
 .tr-activity-scroll::-webkit-scrollbar {
 	width: 0;
 	height: 0;
