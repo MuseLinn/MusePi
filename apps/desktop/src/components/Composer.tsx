@@ -23,6 +23,7 @@ import { addTextToChat, noteAddToChatFocus } from "@musepi/client-ui-composer/sr
 import { HeroComposer } from "@musepi/client-ui-composer/src/composer/HeroComposer";
 import { SessionComposer, type SessionComposerProps } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import { extractReferencedSessions } from "@musepi/client-ui-composer/src/composer/session-references";
+import { SharedComposerEditorHost } from "@musepi/client-ui-composer/src/composer/shared-editor-host";
 import {
 	type ComposerSurface,
 	ComposerSurfaceContext,
@@ -323,17 +324,19 @@ export function Composer(props: ComposerProps): ReactNode {
 				onDragLeave={handleSessionDragLeave}
 				onDrop={handleSessionDrop}
 			>
-				{hero ? (
-					<HeroComposer {...(innerProps as HeroComposerProps)} {...handoff} slotHost={workbenchSlotHost} />
-				) : (
-					<SessionComposer
-						{...sessionProps}
-						{...handoff}
-						pendingEdit={mergedPendingEdit}
-						onEditConsumed={handleEditConsumed}
-						slotHost={workbenchSlotHost}
-					/>
-				)}
+				<SharedComposerEditorHost>
+					{hero ? (
+						<HeroComposer {...(innerProps as HeroComposerProps)} {...handoff} slotHost={workbenchSlotHost} />
+					) : (
+						<SessionComposer
+							{...sessionProps}
+							{...handoff}
+							pendingEdit={mergedPendingEdit}
+							onEditConsumed={handleEditConsumed}
+							slotHost={workbenchSlotHost}
+						/>
+					)}
+				</SharedComposerEditorHost>
 				{sessionDropTarget ? (
 					<div
 						className="gui-composer-session-drop-ring"

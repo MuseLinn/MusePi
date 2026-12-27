@@ -72,7 +72,7 @@ export interface ComposerEditorStackProps {
 	acceptHint?: ReactNode;
 }
 
-export function ComposerEditorStack({
+export function ComposerEditorStackContent({
 	variant,
 	editorRef,
 	value,
@@ -124,7 +124,7 @@ export function ComposerEditorStack({
 	const showOverlay = value.length === 0 && (suggestion !== null || exiting !== null);
 
 	return (
-		<div className="gui-ta-stack">
+		<>
 			<ComposerEditor
 				ref={editorRef}
 				value={value}
@@ -177,6 +177,14 @@ export function ComposerEditorStack({
 					) : null}
 				</span>
 			)}
+		</>
+	);
+}
+
+export function ComposerEditorStack(props: ComposerEditorStackProps): ReactNode {
+	return (
+		<div className="gui-ta-stack">
+			<ComposerEditorStackContent {...props} />
 		</div>
 	);
 }

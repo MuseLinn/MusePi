@@ -1,0 +1,184 @@
+import "./happy-dom-shim";
+import { afterEach, describe, expect, it, vi } from "bun:test";
+import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
+import {
+	SharedComposerEditorHost,
+	SharedComposerEditorSlot,
+} from "@musepi/client-ui-composer/src/composer/shared-editor-host";
+import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { Composer } from "../src/components/Composer";
+import type { RpcClient } from "../src/lib/rpc";
+
+const rpc = {
+	request: async (method: string) => {
+		if (method.startsWith("models.list")) return [];
+		if (method === "git.branches") return { error: "not a repository" };
+		return {};
+	},
+	addEventListener: () => () => {},
+} as unknown as RpcClient;
+
+function renderChat(store: GuiSessionStore | null) {
+	return (
+		<ChatView
+			store={store}
+			rpc={rpc}
+			renderComposer={props => <Composer {...props} />}
+			onSend={() => {}}
+			onStop={() => {}}
+			onDecideApproval={() => {}}
+			busy={false}
+			project="C:/workspace"
+			onProject={() => {}}
+			onSubmitNewSession={() => {}}
+			rightPanelOpen={false}
+			terminalOpen={false}
+			focusMode={false}
+			onToggleFocus={() => {}}
+			sessionInfoOpen
+			onToggleSessionInfo={() => {}}
+		/>
+	);
+}
+
+afterEach(() => {
+	vi.restoreAllMocks();
+	localStorage.clear();
+});
+
+describe("SharedComposerEditorHost", () => {
+	it("preserves the exact .gui-ta-stack and CodeMirror .cm-editor DOM node across welcome -> session flip", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+
+		await act(async () => root.render(renderChat(null)));
+		const stackBefore = host.querySelector<HTMLElement>(".gui-ta-stack");
+		const editorBefore = host.querySelector<HTMLElement>(".musepi-composer-editor");
+		const cmBefore = host.querySelector<HTMLElement>(".cm-editor");
+		expect(stackBefore).not.toBeNull();
+		expect(editorBefore).not.toBeNull();
+		expect(cmBefore).not.toBeNull();
+		expect(editorBefore?.className).toContain("gui-composer-editor--welcome");
+		expect(host.querySelectorAll(".gui-ta-stack")).toHaveLength(1);
+		expect(host.querySelectorAll(".cm-editor")).toHaveLength(1);
+
+		const store = new GuiSessionStore("shared-editor-s1", { entries: [], cursor: 0 }, "C:/workspace");
+		await act(async () => root.render(renderChat(store)));
+
+		const stackAfter = host.querySelector<HTMLElement>(".gui-ta-stack");
+		const editorAfter = host.querySelector<HTMLElement>(".musepi-composer-editor");
+		const cmAfter = host.querySelector<HTMLElement>(".cm-editor");
+		expect(stackAfter).toBe(stackBefore);
+		expect(editorAfter).toBe(editorBefore);
+		expect(cmAfter).toBe(cmBefore);
+		expect(editorAfter?.className).toContain("gui-composer-editor--session");
+		expect(editorAfter?.hasAttribute("data-composer-input")).toBe(true);
+		expect(host.querySelectorAll(".gui-ta-stack")).toHaveLength(1);
+		expect(host.querySelectorAll(".cm-editor")).toHaveLength(1);
+		// Must stay a direct child of the session composer frame so pill/grid CSS matches.
+		expect(stackAfter?.parentElement?.classList.contains("gui-composer-frame")).toBe(true);
+
+		// Unmount cleanly with zero NotFoundError from moved portal node.
+		await act(async () => root.unmount());
+		host.remove();
+		store.dispose();
+	});
+
+	it("uses atomic moveBefore when supported and forwards handles to the active skin only", async () => {
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+
+		const moveCalls: Node[] = [];
+		const origMoveBefore = (HTMLElement.prototype as HTMLElement & { moveBefore?: unknown }).moveBefore;
+		(HTMLElement.prototype as HTMLElement & { moveBefore?: (child: Node, ref: Node | null) => void }).moveBefore =
+			function (this: HTMLElement, child: Node, ref: Node | null) {
+				moveCalls.push(child);
+				this.insertBefore(child, ref);
+			};
+
+		const heroRefs: Array<unknown> = [];
+		const sessionRefs: Array<unknown> = [];
+		const noop = () => {};
+
+		function Harness({ hero }: { hero: boolean }) {
+			return (
+				<SharedComposerEditorHost>
+					{hero ? (
+						<div key="hero" className="slot-hero">
+							<SharedComposerEditorSlot
+								variant="welcome"
+								editorRef={h => heroRefs.push(h)}
+								value="草稿"
+								className="gui-composer-editor--welcome"
+								placeholder="welcome"
+								spellCheck={false}
+								onChange={noop}
+								onKeyDown={noop}
+								onPaste={noop}
+								onDragOver={noop}
+								onDrop={noop}
+								marks={[]}
+								resolveMention={() => null}
+								onMentionClick={noop}
+							/>
+						</div>
+					) : (
+						<div key="session" className="slot-session">
+							<SharedComposerEditorSlot
+								variant="session"
+								editorRef={h => sessionRefs.push(h)}
+								value="草稿"
+								className="gui-composer-editor--session"
+								placeholder="session"
+								spellCheck={false}
+								onChange={noop}
+								onKeyDown={noop}
+								onPaste={noop}
+								onDragOver={noop}
+								onDrop={noop}
+								marks={[]}
+								resolveMention={() => null}
+								onMentionClick={noop}
+							/>
+						</div>
+					)}
+				</SharedComposerEditorHost>
+			);
+		}
+
+		try {
+			await act(async () => root.render(<Harness hero />));
+			const stackBefore = container.querySelector<HTMLElement>(".gui-ta-stack");
+			const cmBefore = container.querySelector<HTMLElement>(".cm-editor");
+			expect(stackBefore?.parentElement?.className).toBe("slot-hero");
+			expect(heroRefs.some(Boolean)).toBe(true);
+			// Initial attach is detached, so moveBefore must NOT be called before connected.
+			expect(moveCalls).toHaveLength(0);
+
+			await act(async () => root.render(<Harness hero={false} />));
+			const stackAfter = container.querySelector<HTMLElement>(".gui-ta-stack");
+			const cmAfter = container.querySelector<HTMLElement>(".cm-editor");
+			expect(stackAfter).toBe(stackBefore);
+			expect(cmAfter).toBe(cmBefore);
+			expect(stackAfter?.parentElement?.className).toBe("slot-session");
+			// 1 rescue move to the connected parking slot + 1 move into slot-session.
+			expect(moveCalls).toHaveLength(2);
+			expect(moveCalls[0]).toBe(stackBefore);
+			expect(moveCalls[1]).toBe(stackBefore);
+			expect(sessionRefs.at(-1)).toBeTruthy();
+			expect(heroRefs.at(-1)).toBeNull();
+		} finally {
+			if (origMoveBefore === undefined) {
+				delete (HTMLElement.prototype as HTMLElement & { moveBefore?: unknown }).moveBefore;
+			} else {
+				(HTMLElement.prototype as HTMLElement & { moveBefore?: unknown }).moveBefore = origMoveBefore;
+			}
+			await act(async () => root.unmount());
+			container.remove();
+		}
+	});
+});

@@ -79,7 +79,6 @@ import {
 	registerDictationSurface,
 	reportDictationSnapshot,
 } from "@musepi/client-ui-composer/src/composer/dictation-surface";
-import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
 import { MemoryModeChip, type SessionMemoryMode } from "@musepi/client-ui-composer/src/composer/MemoryModePicker";
@@ -109,6 +108,7 @@ import {
 } from "@musepi/client-ui-composer/src/composer/SessionComposer";
 import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
+import { SharedComposerEditorSlot } from "@musepi/client-ui-composer/src/composer/shared-editor-host";
 import { StartFromPicker } from "@musepi/client-ui-composer/src/composer/start-from-picker";
 import { type ComposerSendPayload, useComposerSurface } from "@musepi/client-ui-composer/src/composer/surface";
 import type { ThinkingLevel } from "@musepi/client-ui-composer/src/composer/ThinkingSelector";
@@ -2481,7 +2481,7 @@ export function HeroComposer({
 										onDismiss={() => setEditingPaste(null)}
 									/>
 								)}
-								<ComposerEditorStack
+								<SharedComposerEditorSlot
 									editorRef={el => {
 										taRef.current = el;
 										compAnchorRef(el?.dom ?? null);

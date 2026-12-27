@@ -93,7 +93,6 @@ import {
 	registerDictationSurface,
 	reportDictationSnapshot,
 } from "@musepi/client-ui-composer/src/composer/dictation-surface";
-import { ComposerEditorStack } from "@musepi/client-ui-composer/src/composer/editor-stack";
 import { insertComposerToken } from "@musepi/client-ui-composer/src/composer/insert-token";
 import { LargeTextPasteGesture } from "@musepi/client-ui-composer/src/composer/large-text-paste";
 import { LongPasteDialog } from "@musepi/client-ui-composer/src/composer/long-paste-dialog";
@@ -115,6 +114,7 @@ import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards"
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
 import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
+import { SharedComposerEditorSlot } from "@musepi/client-ui-composer/src/composer/shared-editor-host";
 import { SlashCommandTip } from "@musepi/client-ui-composer/src/composer/slash-command-tip";
 import { SwarmChip } from "@musepi/client-ui-composer/src/composer/status-chips";
 import { type ComposerSendPayload, useComposerSurface } from "@musepi/client-ui-composer/src/composer/surface";
@@ -2860,7 +2860,7 @@ export function SessionComposer({
 						e.target.value = "";
 					}}
 				/>
-				<ComposerEditorStack
+				<SharedComposerEditorSlot
 					variant="session"
 					dataComposerInput
 					editorRef={el => {

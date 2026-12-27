@@ -65,6 +65,7 @@ export interface ComposerEditorProps {
 }
 
 const editableCompartment = new Compartment();
+const contentAttrsCompartment = new Compartment();
 
 /** Coalesced CodeMirror measure request that publishes the composer form probe
  *  on the editor host, the same dataset a textarea probe carries. Reading
@@ -130,6 +131,8 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 		const viewRef = useRef<EditorView | null>(null);
 		const valueRef = useRef(value);
 		valueRef.current = value;
+		const variantRef = useRef(variant);
+		variantRef.current = variant;
 		// Handlers reach the long-lived view through refs: a parent render must
 		// not rebuild the editor and drop focus/selection mid-typing.
 		const handlersRef = useRef({
@@ -226,12 +229,14 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 								requestComposerFormProbe(update.view, host);
 							}
 						}),
-						EditorView.contentAttributes.of({
-							spellcheck: String(spellCheck),
-							autocomplete: autoComplete,
-							autocapitalize: "off",
-							...(ariaLabel ? { "aria-label": ariaLabel } : {}),
-						}),
+						contentAttrsCompartment.of(
+							EditorView.contentAttributes.of({
+								spellcheck: String(spellCheck),
+								autocomplete: autoComplete,
+								autocapitalize: "off",
+								...(ariaLabel ? { "aria-label": ariaLabel } : {}),
+							}),
+						),
 						EditorView.domEventHandlers({
 							paste: (event: ClipboardEvent) => {
 								handlersRef.current.onPaste?.(event);
@@ -324,6 +329,26 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 				effects: editableCompartment.reconfigure(EditorView.editable.of(editable)),
 			});
 		}, [editable]);
+
+		useEffect(() => {
+			viewRef.current?.dispatch({
+				effects: contentAttrsCompartment.reconfigure(
+					EditorView.contentAttributes.of({
+						spellcheck: String(spellCheck),
+						autocomplete: autoComplete,
+						autocapitalize: "off",
+						...(ariaLabel ? { "aria-label": ariaLabel } : {}),
+					}),
+				),
+			});
+		}, [spellCheck, autoComplete, ariaLabel]);
+
+		useEffect(() => {
+			const view = viewRef.current;
+			const host = hostRef.current;
+			if (!view || !host) return;
+			requestComposerFormProbe(view, host);
+		}, [variant]);
 
 		// External value writes (completion, undo backfill, voice, enhance):
 		// replace the document, keep the caret at the end like a controlled
@@ -551,7 +576,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 					const padding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
 					// One-row resting floor for both input forms (frame default and
 					// capsule pill); the welcome hero keeps its larger three-row box.
-					const rows = variant === "welcome" ? 3 : 1;
+					const rows = variantRef.current === "welcome" ? 3 : 1;
 					host.style.minHeight = `${rows * lineHeight + padding}px`;
 					const bound = host.closest<HTMLElement>(".gui-chat-body");
 					const lineCap = 8 * lineHeight + padding;
