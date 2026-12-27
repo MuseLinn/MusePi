@@ -123,6 +123,7 @@ import {
 	isLoopbackUrl,
 	LOCAL_TARGET_ID,
 	localTargetUrl,
+	scrubTokenFromText,
 	stripToken,
 	suggestForwardedPort,
 	withReplacedPort,
@@ -601,8 +602,13 @@ export function initialBootUrl(input: {
 	chosenId: string | null;
 	statuses: TargetStatusMap;
 	defaultUrl: string;
+	/** Desktop shells keep the local daemon anchored as `shellRpc` (Phase 2) so a stale WSL `chosenId` never replaces the shell on restart. */
+	preferLocalShell?: boolean;
 }): string {
 	if (!input.storedUrl) return input.defaultUrl;
+	if (input.preferLocalShell && input.targets.some(target => target.kind === "local")) {
+		return input.defaultUrl;
+	}
 	const boot = bootTargetFor(input.targets, input.chosenId, input.statuses);
 	if (boot.kind === "local") return input.defaultUrl;
 	return buildWsUrl({ id: boot.id, label: boot.label, url: boot.url, token: boot.token });
@@ -618,6 +624,7 @@ const INITIAL_URL = (() => {
 			chosenId: loadChosenTargetId(),
 			statuses: loadTargetStatuses(),
 			defaultUrl: DEFAULT_URL,
+			preferLocalShell: isElectron(),
 		});
 	} catch {
 		return DEFAULT_URL;
@@ -2794,6 +2801,7 @@ function AppInner(): ReactNode {
 	activeRemoteHostIdRef.current = activeRemoteHostId;
 	const handleStreamEventRef = useRef<(sourceClient: RpcClient, event: StreamEvent) => void>(() => {});
 	const preparedTargetConnRef = useRef<Map<string, { url: string; token?: string }>>(new Map());
+	const inFlightHostRpcRef = useRef<Map<string, Promise<RpcClient | null>>>(new Map());
 	const [targetHostProbe, setTargetHostProbe] = useState<{
 		hostId: string;
 		status: "checking" | "ready" | "no-models" | "error";
@@ -6100,7 +6108,8 @@ function AppInner(): ReactNode {
 				setAttemptTargetId(target.id);
 			}
 
-			const recordFailure = (message: string): void => {
+			const recordFailure = (rawMessage: string): void => {
+				const message = scrubTokenFromText(rawMessage);
 				setTargetStatuses(current => {
 					const next = settledStatuses(current, target.id, false, message);
 					saveTargetStatuses(next);
@@ -6184,56 +6193,66 @@ function AppInner(): ReactNode {
 			) {
 				return rpcRef.current;
 			}
-			const pool = nodePoolRef.current;
-			if (!pool) return null;
-			let transientTarget: ConnectionTarget = target;
-			if (target.kind === "wsl") {
-				const prepared = await prepareWslTarget(target);
-				if (!prepared.ok) throw new Error(prepared.message);
-				transientTarget = prepared.wslToken
-					? { ...prepared.effectiveTarget, token: prepared.wslToken }
-					: prepared.effectiveTarget;
-				if (
-					prepared.effectiveTarget.url !== target.url ||
-					prepared.effectiveTarget.expectedWslDistroGuid !== target.expectedWslDistroGuid ||
-					prepared.effectiveTarget.distro !== target.distro
-				) {
-					setConnTargets(current => storeTarget(current, prepared.effectiveTarget));
-				}
-			}
-			pool.register(transientTarget);
-			preparedTargetConnRef.current.set(target.id, {
-				url: transientTarget.url,
-				...(transientTarget.token ? { token: transientTarget.token } : {}),
-			});
-			const client = (await pool.connect(transientTarget.id)) as unknown as RpcClient;
-			if (target.kind !== "local") {
-				const meta = await client
-					.request<{
-						environmentId?: string | null;
-						platform?: string | null;
-					}>("system.meta")
-					.catch(err => {
-						pool.disconnect(transientTarget.id);
-						throw err;
-					});
-				const check = evaluateConnectedEnvironment({ target: transientTarget, meta });
-				if (!check.ok) {
-					pool.disconnect(transientTarget.id);
-					if (check.reason === "wrong-platform") {
-						throw new Error(t("settings.wslConnectedToWindows", { label: target.label }));
+			const existingFlight = inFlightHostRpcRef.current.get(target.id);
+			if (existingFlight) return existingFlight;
+			const pending = (async (): Promise<RpcClient | null> => {
+				const pool = nodePoolRef.current;
+				if (!pool) return null;
+				let transientTarget: ConnectionTarget = target;
+				if (target.kind === "wsl") {
+					const prepared = await prepareWslTarget(target);
+					if (!prepared.ok) throw new Error(prepared.message);
+					transientTarget = prepared.wslToken
+						? { ...prepared.effectiveTarget, token: prepared.wslToken }
+						: prepared.effectiveTarget;
+					if (
+						prepared.effectiveTarget.url !== target.url ||
+						prepared.effectiveTarget.expectedWslDistroGuid !== target.expectedWslDistroGuid ||
+						prepared.effectiveTarget.distro !== target.distro
+					) {
+						setConnTargets(current => storeTarget(current, prepared.effectiveTarget));
 					}
-					throw new Error(
-						t("settings.environmentIdMismatch", {
-							label: target.label,
-							expected: check.expectedId.slice(0, 8),
-							actual: check.actualId.slice(0, 8),
-						}),
-					);
 				}
-			}
-			rpcHostIdRef.current.set(client, target.id);
-			return client;
+				pool.register(transientTarget);
+				preparedTargetConnRef.current.set(target.id, {
+					url: transientTarget.url,
+					...(transientTarget.token ? { token: transientTarget.token } : {}),
+				});
+				const client = (await pool.connect(transientTarget.id)) as unknown as RpcClient;
+				if (target.kind !== "local") {
+					const meta = await client
+						.request<{
+							environmentId?: string | null;
+							platform?: string | null;
+						}>("system.meta")
+						.catch(err => {
+							pool.disconnect(transientTarget.id);
+							throw err;
+						});
+					const check = evaluateConnectedEnvironment({ target: transientTarget, meta });
+					if (!check.ok) {
+						pool.disconnect(transientTarget.id);
+						if (check.reason === "wrong-platform") {
+							throw new Error(t("settings.wslConnectedToWindows", { label: target.label }));
+						}
+						throw new Error(
+							t("settings.environmentIdMismatch", {
+								label: target.label,
+								expected: check.expectedId.slice(0, 8),
+								actual: check.actualId.slice(0, 8),
+							}),
+						);
+					}
+				}
+				rpcHostIdRef.current.set(client, target.id);
+				return client;
+			})().finally(() => {
+				if (inFlightHostRpcRef.current.get(target.id) === pending) {
+					inFlightHostRpcRef.current.delete(target.id);
+				}
+			});
+			inFlightHostRpcRef.current.set(target.id, pending);
+			return pending;
 		},
 		[activeTargetId, status, prepareWslTarget],
 	);
@@ -6273,7 +6292,7 @@ function AppInner(): ReactNode {
 					}),
 				);
 			} catch (failure) {
-				const message = failure instanceof Error ? failure.message : String(failure);
+				const message = scrubTokenFromText(failure instanceof Error ? failure.message : String(failure));
 				updateMultiHostIndex(current =>
 					upsertHostSnapshot(current, target, { state: "error", error: message }),
 				);
@@ -6339,7 +6358,7 @@ function AppInner(): ReactNode {
 				setTargetHostProbe({
 					hostId,
 					status: "error",
-					error: err instanceof Error ? err.message : String(err),
+					error: scrubTokenFromText(err instanceof Error ? err.message : String(err)),
 				});
 			}
 		},
@@ -6423,7 +6442,7 @@ function AppInner(): ReactNode {
 			} catch (err) {
 				pushActionToast({
 					kind: "error",
-					message: err instanceof Error ? err.message : String(err),
+					message: scrubTokenFromText(err instanceof Error ? err.message : String(err)),
 				});
 				setTargetHostProbe(current =>
 					current && current.hostId === hostId ? { ...current, syncing: false } : current,
@@ -7865,15 +7884,21 @@ function AppInner(): ReactNode {
 			}
 			let reached: string = "";
 			let targetForPath: ConnectionTarget | undefined;
+			let client: RpcClient | null = rpcRef.current;
 			if (choice.kind === "switch") {
 				targetForPath = choice.target;
 				reached = choice.target.label;
-				const switched = await connectToTarget(choice.target);
-				if (!switched) throw new Error(t("settings.projectHostConnectFailed", { label: reached }));
+				if (shellRpcRef.current) {
+					client = await ensureHostRpc(choice.target);
+					if (!client) throw new Error(t("settings.projectHostConnectFailed", { label: reached }));
+				} else {
+					const switched = await connectToTarget(choice.target);
+					if (!switched) throw new Error(t("settings.projectHostConnectFailed", { label: reached }));
+					client = rpcRef.current;
+				}
 			} else {
 				targetForPath = connTargetsRef.current.find(row => row.id === chosenTargetIdRef.current);
 			}
-			const client = rpcRef.current;
 			if (!client) throw new Error(t("settings.projectHostConnectFailed", { label: reached }));
 			const rootResolved = resolveWorkspacePathForTarget(params.root, targetForPath);
 			if (!rootResolved.ok) {
@@ -7899,7 +7924,7 @@ function AppInner(): ReactNode {
 			}
 			return createProject(client, rootResolved.path, params.name, additionalResolved);
 		},
-		[projectLocation, connectToTarget],
+		[projectLocation, connectToTarget, ensureHostRpc],
 	);
 
 	const addProject = useCallback((): void => {
@@ -7945,7 +7970,7 @@ function AppInner(): ReactNode {
 					.catch(err => {
 						pushActionToast({
 							kind: "error",
-							message: err instanceof Error ? err.message : String(err),
+							message: scrubTokenFromText(err instanceof Error ? err.message : String(err)),
 						});
 					});
 				return;
@@ -7977,7 +8002,7 @@ function AppInner(): ReactNode {
 					.catch(err => {
 						pushActionToast({
 							kind: "error",
-							message: err instanceof Error ? err.message : String(err),
+							message: scrubTokenFromText(err instanceof Error ? err.message : String(err)),
 						});
 					});
 				return;
@@ -8360,7 +8385,7 @@ function AppInner(): ReactNode {
 						} catch (err) {
 							pushActionToast({
 								kind: "error",
-								message: err instanceof Error ? err.message : String(err),
+								message: scrubTokenFromText(err instanceof Error ? err.message : String(err)),
 							});
 							return;
 						}
@@ -8579,21 +8604,26 @@ function AppInner(): ReactNode {
 	 *  refresh the tree so the new label lands everywhere at once. */
 	const renameSession = useCallback(
 		(sessionId: string, title: string): void => {
-			const client = rpcRef.current;
+			const client = sessionRpcFor(sessionId);
 			if (!client) return;
 			void client
 				.request("session.rename", { sessionId, title })
-				.then(() => refreshSessions(client))
+				.then(() => {
+					if (client === rpcRef.current) return refreshSessions(client);
+					const hostId = sessionHostMapRef.current[sessionId];
+					if (hostId) return refreshSecondaryHostRef.current(hostId);
+					return undefined;
+				})
 				.catch(() => {});
 		},
-		[refreshSessions],
+		[refreshSessions, sessionRpcFor],
 	);
 
 	/** Reload a session from disk (daemon session.reload), then re-open it so
 	 *  the transcript/history reflects the re-read file. */
 	const reloadSession = useCallback(
 		(sessionId: string): void => {
-			const client = rpcRef.current;
+			const client = sessionRpcFor(sessionId);
 			if (!client) return;
 			snapshotCacheRef.current.delete(sessionId);
 			// Re-open after the reload: the current session must really reload
@@ -8611,7 +8641,12 @@ function AppInner(): ReactNode {
 					// The reload already succeeded; a failed re-open must not be
 					// reported as a failed reload (the open path owns its own banner).
 					await reopen().catch(() => {});
-					await refreshSessions(client).catch(() => {});
+					if (client === rpcRef.current) {
+						await refreshSessions(client).catch(() => {});
+					} else {
+						const hostId = sessionHostMapRef.current[sessionId];
+						if (hostId) await refreshSecondaryHostRef.current(hostId).catch(() => {});
+					}
 					pushActionToast(
 						failures > 0
 							? {
@@ -8854,10 +8889,26 @@ function AppInner(): ReactNode {
 			if (shellRpcRef.current && target) {
 				if (target.id === activeTargetId) {
 					setPendingTargetHostId(null);
+					if (storeRef.current) {
+						pushActionToast({
+							kind: "info",
+							dedupeKey: "default-target-host",
+							message: t("multiHost.defaultTargetSet", { host: target.label }),
+						});
+					}
 					return;
 				}
 				setPendingTargetHostId(target.id);
-				void refreshSecondaryHost(target.id);
+				// When already inside a session, the welcome-screen probe effect won't run —
+				// refresh the target host once and surface explicit default-host feedback.
+				if (storeRef.current) {
+					void refreshSecondaryHost(target.id);
+					pushActionToast({
+						kind: "info",
+						dedupeKey: "default-target-host",
+						message: t("multiHost.defaultTargetSet", { host: target.label }),
+					});
+				}
 				return;
 			}
 			setPendingTargetHostId(null);
@@ -8880,19 +8931,9 @@ function AppInner(): ReactNode {
 		},
 		[connTargets, connectToTarget, connect, activeTargetId, status, refreshSecondaryHost],
 	);
-	// On the empty state (no live session open), picking a device in the
-	// composer only sets where the new session will run — zero reload (Orca parity).
-	const selectComposerDevice = useCallback(
-		(host: RemoteHost | null): void => {
-			if (!storeRef.current) {
-				const targetId = host ? host.id : LOCAL_TARGET_ID;
-				setPendingTargetHostId(targetId === activeTargetId ? null : targetId);
-				return;
-			}
-			switchHost(host);
-		},
-		[activeTargetId, switchHost],
-	);
+	// Unified device switcher shared by the top-bar InstanceButton and the
+	// empty-state composer pill (zero duplicate host-selection paths).
+	const selectComposerDevice = switchHost;
 	const addHost = useCallback(
 		(input: { label: string; url: string; token?: string }): void => {
 			addTarget(
@@ -10297,7 +10338,14 @@ function AppInner(): ReactNode {
 					catalog={hostCatalog}
 					onStartManaged={startManagedTarget}
 					onStopManaged={stopManagedTarget}
-					onConnect={target => void connectToTarget(target)}
+					onConnect={target => {
+						if (shellRpcRef.current && target.id !== activeTargetId) {
+							setPendingTargetHostId(target.id);
+							void refreshSecondaryHost(target.id);
+							return;
+						}
+						void connectToTarget(target);
+					}}
 					onAdd={addTarget}
 					onRemove={removeConnTarget}
 					onCopy={text => void copyToClipboard(text)}

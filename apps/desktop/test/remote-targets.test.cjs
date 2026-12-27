@@ -1333,4 +1333,26 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 			expect(out1).toBeNull();
 		}
 	});
+
+	it("coalesces concurrent startWslDaemon calls into a single wsl.exe spawn", async () => {
+		const port = await freePort();
+		const dir = tmpDir();
+		const fakes = useFakes({ "wsl.exe": `${LOG_ARGV(dir)}\n${BIND(port)}` });
+		const input = {
+			targetId: "wsl-single-flight-1",
+			distro: "Ubuntu-26.04",
+			port,
+			wslCommand: fakes.command("wsl.exe"),
+		};
+		const [a, b, c] = await Promise.all([
+			targets.startWslDaemon(input),
+			targets.startWslDaemon(input),
+			targets.startWslDaemon(input),
+		]);
+		expect(a.ok).toBe(true);
+		expect(b).toBe(a);
+		expect(c).toBe(a);
+		expect(readArgvLog(dir)).toHaveLength(1);
+		await targets.stopTarget("wsl-single-flight-1");
+	});
 });

@@ -93,6 +93,19 @@ describe("initial boot url", () => {
 			}),
 		).toBe(DEFAULT);
 	});
+
+	test("preferLocalShell keeps the desktop shell anchored to local even when a remote target was last chosen", () => {
+		expect(
+			initialBootUrl({
+				storedUrl: "ws://127.0.0.1:63527",
+				targets: [localTarget(), forwarded()],
+				chosenId: "s1",
+				statuses: {},
+				defaultUrl: DEFAULT,
+				preferLocalShell: true,
+			}),
+		).toBe(DEFAULT);
+	});
 });
 
 /**

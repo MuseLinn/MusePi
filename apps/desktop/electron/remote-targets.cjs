@@ -116,6 +116,8 @@ let timeouts = {
  * process ours" is answered by presence here — never by a port being busy.
  */
 const owned = new Map();
+/** In-flight startWslDaemon promises per targetId so concurrent callers never spawn duplicate daemons. */
+const startingWsl = new Map();
 let spawnSeq = 0;
 const statusListeners = new Set();
 
@@ -1250,6 +1252,17 @@ function wslServeArgs(distro, port) {
  * WSL2 `localhostForwarding` altogether (Orca parity).
  */
 async function startWslDaemon(input, internal = {}) {
+	const key = input.targetId;
+	const inFlight = startingWsl.get(key);
+	if (inFlight && !(internal.restarts > 0)) return inFlight;
+	const pending = startWslDaemonInner(input, internal).finally(() => {
+		if (startingWsl.get(key) === pending) startingWsl.delete(key);
+	});
+	startingWsl.set(key, pending);
+	return pending;
+}
+
+async function startWslDaemonInner(input, internal = {}) {
 	const key = input.targetId;
 	const existing = owned.get(key);
 	if (existing && stillOwned(existing)) return { ok: false, reason: "already-running", status: statusOf(existing) };

@@ -129,6 +129,11 @@ export function stripToken(url: string): string {
 	return rest ? `${url.slice(0, index)}?${rest}` : url.slice(0, index);
 }
 
+/** Redact any `?token=...` or `&token=...` secret embedded in arbitrary error text. */
+export function scrubTokenFromText(text: string): string {
+	return text.replace(/([?&]token=)[^&#\s"'<>]+/gi, "$1***");
+}
+
 /**
  * The command a user copies to get a daemon listening on a forwarded endpoint.
  * Empty for `local` (the shell owns that process) and `manual` (the user

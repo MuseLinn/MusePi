@@ -800,7 +800,7 @@ export const settings = {
 	"multiHost.syncKeysDone": "Synced {count} provider key(s) to {host}: {providers}",
 	"multiHost.syncKeysPartial": "Synced {ok}, failed {failed}: {error}",
 	"multiHost.syncKeysRetry": "Retry",
-	"multiHost.configureOnHost": "Configure on {host}",
+	"multiHost.defaultTargetSet": "New sessions will default to {host}",
 	"settings.removeDirectoryFailed": "Failed to remove directory",
 	"settings.projectMigrationFailed": "Could not import the local project list; the data was kept and can be retried",
 	"settings.workspaceRootHint": "Switch the root the file pane browses",

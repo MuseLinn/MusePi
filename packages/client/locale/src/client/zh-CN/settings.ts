@@ -750,7 +750,7 @@ export const settings = {
 	"multiHost.syncKeysDone": "已同步 {count} 个提供商的 API Key 到 {host}：{providers}",
 	"multiHost.syncKeysPartial": "已同步 {ok} 个，失败 {failed} 个：{error}",
 	"multiHost.syncKeysRetry": "重试",
-	"multiHost.configureOnHost": "在 {host} 配置",
+	"multiHost.defaultTargetSet": "已将新会话默认执行环境设为 {host}",
 	"settings.projectMigrationFailed": "本地项目列表迁移失败，已保留原数据，可稍后重试",
 	"settings.workspaceRootHint": "切换文件面板浏览的根目录",
 	"settings.remoteConnection": "远程连接",
