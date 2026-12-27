@@ -2,8 +2,9 @@ import { Terminal } from "@xterm/xterm";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
-import type { RpcClient, StreamEvent } from "@musepi/client-core";
+import type { RpcClient } from "@musepi/client-core";
 import { t, useSystemTheme } from "@musepi/client-core";
+import { onStreamKind, onStreamKinds } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { moveTabBefore } from "@musepi/client-core/src/lib/terminal-tab-order";
@@ -248,30 +249,34 @@ function TerminalTab({
 			if (disposed) return;
 			setSelection(term.getSelection());
 		});
-		const unsub = rpc.addEventListener((event: StreamEvent) => {
-			const p = event.payload as {
-				id?: string;
-				data?: string;
-				code?: number;
-				message?: string;
-				control?: string;
-				agentReleased?: boolean;
-			} | null;
-			if (!p?.id || p.id !== termIdRef.current || disposed) return;
-			if (event.kind === "terminal-state") {
-				if (p.control === "agent" || p.control === "user") {
-					setControl(p.control);
-					setAgentReleased(p.agentReleased === true);
-					onControlChangeRef.current?.(p.control, p.agentReleased === true);
+		const unsub = onStreamKinds(
+			rpc,
+			["terminal-state", "terminal-output", "terminal-exit", "terminal-error"],
+			event => {
+				const p = event.payload as {
+					id?: string;
+					data?: string;
+					code?: number;
+					message?: string;
+					control?: string;
+					agentReleased?: boolean;
+				} | null;
+				if (!p?.id || p.id !== termIdRef.current || disposed) return;
+				if (event.kind === "terminal-state") {
+					if (p.control === "agent" || p.control === "user") {
+						setControl(p.control);
+						setAgentReleased(p.agentReleased === true);
+						onControlChangeRef.current?.(p.control, p.agentReleased === true);
+					}
+				} else if (event.kind === "terminal-output" && typeof p.data === "string") {
+					term.write(p.data);
+				} else if (event.kind === "terminal-exit") {
+					term.write(`\r\n\x1b[90m[process exited ${p.code ?? 0}]\x1b[0m\r\n`);
+				} else if (event.kind === "terminal-error") {
+					setError(p.message ?? "terminal error");
 				}
-			} else if (event.kind === "terminal-output" && typeof p.data === "string") {
-				term.write(p.data);
-			} else if (event.kind === "terminal-exit") {
-				term.write(`\r\n\x1b[90m[process exited ${p.code ?? 0}]\x1b[0m\r\n`);
-			} else if (event.kind === "terminal-error") {
-				setError(p.message ?? "terminal error");
-			}
-		});
+			},
+		);
 
 		// Real gestures mark following xterm data as typed (the takeover
 		// signal); protocol answers and programmatic paste() stay untyped.
@@ -586,8 +591,7 @@ export function TerminalPanel({
 		};
 		discover();
 		const timer = window.setInterval(discover, 5000);
-		const unsub = rpc.addEventListener((event: StreamEvent) => {
-			if (event.kind !== "terminal-state") return;
+		const unsub = onStreamKind(rpc, "terminal-state", event => {
 			const p = event.payload as { sessionId?: string; id?: string } | null;
 			if (!p?.id) return;
 			if (p.sessionId !== undefined && p.sessionId !== sessionId) return;

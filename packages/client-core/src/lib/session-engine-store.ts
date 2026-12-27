@@ -66,7 +66,7 @@ export interface ParsedSessionEngineEvent {
 export interface SessionEngineController {
 	subscribe(sessionId: string, listener: () => void): () => void;
 	getSnapshot(sessionId: string | null): SessionEngineSnapshot;
-	hydrate(sessionId: string): Promise<SessionEngineSnapshot>;
+	hydrate(sessionId: string, opts?: { force?: boolean }): Promise<SessionEngineSnapshot>;
 	commit(sessionId: string, engine: string, localAgent?: SessionLocalAgentInfo | null): void;
 }
 
@@ -206,8 +206,9 @@ function createSessionEngineController(rpc: SessionEngineRpc): SessionEngineCont
 			if (!sessionId) return DEFAULT_SNAPSHOT;
 			return records.get(sessionId)?.snapshot ?? DEFAULT_SNAPSHOT;
 		},
-		hydrate(sessionId: string): Promise<SessionEngineSnapshot> {
+		hydrate(sessionId: string, opts?: { force?: boolean }): Promise<SessionEngineSnapshot> {
 			const record = ensureRecord(sessionId);
+			if (!opts?.force && record.snapshot.loaded) return Promise.resolve(record.snapshot);
 			if (record.inflight) return record.inflight;
 			const startRevision = record.revision;
 			let run: Promise<SessionEngineSnapshot> | undefined;

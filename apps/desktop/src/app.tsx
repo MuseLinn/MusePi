@@ -99,6 +99,7 @@ import {
 } from "@musepi/client-core/src/lib/connection/targets";
 import { useHostCatalog } from "@musepi/client-core/src/lib/connection/use-host-catalog";
 import { defaultWslRunner } from "@musepi/client-core/src/lib/connection/wsl";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import {
 	daemonMethodProbeParams,
 	isMissingDaemonExtensionError,
@@ -3104,10 +3105,7 @@ function AppInner(): ReactNode {
 		document.addEventListener("visibilitychange", onVisible);
 		// crons.changed (run finished/failed, task edits) → check immediately
 		// instead of waiting for the next poll tick.
-		const off = rpc.addEventListener(event => {
-			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type === "crons.changed") poll();
-		});
+		const off = onDaemonEvent(rpc, "crons.changed", poll);
 		return () => {
 			alive = false;
 			clearInterval(timer);
@@ -3143,10 +3141,7 @@ function AppInner(): ReactNode {
 				.catch(() => {});
 		};
 		load();
-		const off = rpc.addEventListener(event => {
-			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type === "presets.changed") load();
-		});
+		const off = onDaemonEvent(rpc, "presets.changed", load);
 		return () => {
 			alive = false;
 			off();
@@ -4446,9 +4441,7 @@ function AppInner(): ReactNode {
 	useEffect(() => {
 		if (!rpc) return;
 		let alive = true;
-		const off = rpc.addEventListener?.(event => {
-			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type !== "bots.changed") return;
+		const off = onDaemonEvent(rpc, "bots.changed", () => {
 			const beforeMeta = new Map(sessionMetaRef.current);
 			void refreshSessions(rpc).then(async () => {
 				if (!alive) return;

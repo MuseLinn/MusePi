@@ -65,7 +65,12 @@ export function WorkbenchLocalModelCapsule({
 
 	const parts = useMemo(() => localEngineRouteParts(activeEngine), [activeEngine]);
 	const isLocal = parts !== null;
-	const isLocked = Boolean(hasMessages);
+	// The runtime engine itself locks once messages exist, but concrete models
+	// within the SAME ACP/local runtime stay live-switchable via `session.setModel`
+	// (`syncLocalSessionModel` -> `acp-driver.setModel`). Only unsetting back to
+	// unspecified CLI default is unavailable after start because ACP `set_model`
+	// requires a concrete model id.
+	const defaultLocked = Boolean(sessionId && hasMessages);
 
 	const { rows, reload } = useLocalEngineRows(rpc, isLocal);
 
@@ -131,11 +136,11 @@ export function WorkbenchLocalModelCapsule({
 	}, [onOpenLocalSettings]);
 
 	const selectModel = useCallback(
-		async (nextRoute: string): Promise<void> => {
+		async (nextRoute: string, modelId?: string): Promise<void> => {
 			if (!parts || busy) return;
-			if (isLocked) {
+			if (!modelId && defaultLocked) {
 				setOpen(false);
-				if (nextRoute !== activeEngine) onStartNewSession?.(nextRoute);
+				onStartNewSession?.(nextRoute);
 				return;
 			}
 			if (nextRoute === activeEngine) {
@@ -151,14 +156,23 @@ export function WorkbenchLocalModelCapsule({
 			}
 			setBusy(true);
 			try {
-				const res = await rpc.request<SessionEngineResponse>("session.setEngine", {
-					sessionId,
-					engine: nextRoute,
-				});
-				const resolved = typeof res?.engine === "string" ? res.engine : nextRoute;
-				setInternalEngine(resolved);
-				setLocalAgent(res?.localAgent ?? null);
-				onEngineChange?.(resolved);
+				if (hasMessages && modelId) {
+					await rpc.request("session.setModel", {
+						sessionId,
+						model: { id: modelId, provider: "local" },
+					});
+					setInternalEngine(nextRoute);
+					onEngineChange?.(nextRoute);
+				} else {
+					const res = await rpc.request<SessionEngineResponse>("session.setEngine", {
+						sessionId,
+						engine: nextRoute,
+					});
+					const resolved = typeof res?.engine === "string" ? res.engine : nextRoute;
+					setInternalEngine(resolved);
+					setLocalAgent(res?.localAgent ?? null);
+					onEngineChange?.(resolved);
+				}
 				setOpen(false);
 				triggerRef.current?.focus();
 			} catch (error) {
@@ -171,37 +185,44 @@ export function WorkbenchLocalModelCapsule({
 				setBusy(false);
 			}
 		},
-		[parts, busy, isLocked, activeEngine, sessionId, rpc, onEngineChange, onStartNewSession],
+		[
+			parts,
+			busy,
+			defaultLocked,
+			hasMessages,
+			activeEngine,
+			sessionId,
+			rpc,
+			onEngineChange,
+			onStartNewSession,
+			setInternalEngine,
+			setLocalAgent,
+		],
 	);
 
 	if (!parts) return null;
 	const defaultRoute = `local:${parts.engineId}`;
-	const isDefaultSelected = !parts.model;
+	const isDefaultSelected = !selectedModelId;
 
 	return (
-		<div className="gui-acp-switcher" data-workbench-local-model-capsule="" data-locked={isLocked ? "true" : "false"}>
+		<div className="gui-acp-switcher" data-workbench-local-model-capsule="" data-locked="false">
 			<button
 				ref={attachTrigger}
 				type="button"
-				className={`gui-acp-trigger${isLocked ? " gui-acp-trigger--locked" : ""}`}
+				className="gui-acp-trigger"
 				data-workbench-local-model-trigger=""
 				data-engine={activeEngine}
-				data-locked={isLocked ? "true" : "false"}
+				data-locked="false"
 				data-open={open ? "true" : "false"}
 				aria-haspopup="listbox"
 				aria-expanded={open}
-				aria-readonly={isLocked || undefined}
 				aria-label={`${t("agents.workbenchEngineModelLabel")}: ${triggerLabel}`}
-				title={
-					isLocked
-						? `${t("agents.workbenchEngineModelLabel")}: ${triggerLabel} — ${t("sessions.runtimeLockedHint")}`
-						: `${t("agents.workbenchEngineModelLabel")}: ${triggerLabel}`
-				}
+				title={`${t("agents.workbenchEngineModelLabel")}: ${triggerLabel}`}
 				disabled={busy}
 				onClick={() => setOpen(prev => !prev)}
 			>
 				<span className="gui-acp-trigger-label">{triggerLabel}</span>
-				{isLocked ? <AcpLockSvg /> : <AcpChevronSvg />}
+				<AcpChevronSvg />
 			</button>
 
 			{renderMenu(
@@ -210,43 +231,20 @@ export function WorkbenchLocalModelCapsule({
 					role="listbox"
 					aria-label={t("agents.workbenchEngineModelLabel")}
 					data-workbench-local-model-popover=""
-					data-locked={isLocked ? "true" : "false"}
+					data-locked="false"
 				>
 					<div className="gui-acp-popover-head">
-						<span className="gui-acp-popover-title">
-							{t("agents.workbenchEngineModelLabel")}
-							{isLocked ? <span className="gui-acp-locked-tag">{t("sessions.runtimeLockedBadge")}</span> : null}
-						</span>
-						{!isLocked ? (
-							<button
-								type="button"
-								className="gui-acp-popover-refresh"
-								data-workbench-local-model-refresh=""
-								disabled={busy}
-								onClick={() => reload(true)}
-							>
-								{t("agents.workbenchEngineRefresh")}
-							</button>
-						) : null}
+						<span className="gui-acp-popover-title">{t("agents.workbenchEngineModelLabel")}</span>
+						<button
+							type="button"
+							className="gui-acp-popover-refresh"
+							data-workbench-local-model-refresh=""
+							disabled={busy}
+							onClick={() => reload(true)}
+						>
+							{t("agents.workbenchEngineRefresh")}
+						</button>
 					</div>
-
-					{isLocked ? (
-						<div className="gui-acp-locked-banner" role="note">
-							<p className="gui-acp-locked-hint">{t("sessions.runtimeLockedHint")}</p>
-							{onStartNewSession ? (
-								<button
-									type="button"
-									className="gui-acp-start-new-btn"
-									onClick={() => {
-										setOpen(false);
-										onStartNewSession();
-									}}
-								>
-									{t("sessions.startNewWithOtherRuntime")} →
-								</button>
-							) : null}
-						</div>
-					) : null}
 
 					{models.length > 6 ? (
 						<div className="gui-acp-model-search-wrap">
@@ -269,21 +267,23 @@ export function WorkbenchLocalModelCapsule({
 								aria-selected={isDefaultSelected}
 								className="gui-acp-option-btn"
 								data-workbench-local-model-option={defaultRoute}
-								disabled={busy}
+								disabled={busy || (defaultLocked && !isDefaultSelected)}
 								onClick={() => void selectModel(defaultRoute)}
 							>
 								<span className="gui-acp-option-body">
 									<span className="gui-acp-option-name">{t("agents.botEngineCliDefault")}</span>
 									{models.length === 0 ? (
 										<span className="gui-acp-option-desc">{t("agents.botEngineDefaultSource")}</span>
+									) : defaultLocked && !isDefaultSelected ? (
+										<span className="gui-acp-option-desc">{t("sessions.runtimeLockedHint")}</span>
 									) : null}
 								</span>
-								{isDefaultSelected ? <AcpCheckSvg /> : null}
+								{isDefaultSelected ? <AcpCheckSvg /> : defaultLocked ? <AcpLockSvg /> : null}
 							</button>
 						</div>
 
 						{filteredModels.map(model => {
-							const selected = parts.model === model.id;
+							const selected = selectedModelId === model.id;
 							return (
 								<div key={model.id} className="gui-acp-option-card" data-selected={selected ? "true" : "false"}>
 									<button
@@ -293,7 +293,7 @@ export function WorkbenchLocalModelCapsule({
 										className="gui-acp-option-btn"
 										data-workbench-local-model-option={model.route}
 										disabled={busy}
-										onClick={() => void selectModel(model.route)}
+										onClick={() => void selectModel(model.route, model.id)}
 									>
 										<span className="gui-acp-option-body">
 											<span className="gui-acp-option-name">{model.label}</span>

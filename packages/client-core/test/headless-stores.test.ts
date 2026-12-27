@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { type HubStreamEvent, onDaemonEvent, onStreamKind } from "../src/lib/daemon-events-hub";
 import { getLocalAgentsController, LOCAL_AGENTS_CACHE_KEY } from "../src/lib/local-agents-store";
 import { getSessionEngineController, parseSessionEngineEnvelope } from "../src/lib/session-engine-store";
 import { getSessionRequestsController, type SessionRequestStreamEvent } from "../src/lib/session-requests-store";
@@ -245,5 +246,42 @@ describe("session-requests-store (headless, zero React)", () => {
 		unsub2();
 		detachDecoders();
 		expect(activeListeners).toBe(0);
+	});
+});
+
+describe("daemon-events-hub (headless, zero React)", () => {
+	it("multiplexes payload.type and event.kind over one listener and detaches on idle", () => {
+		let active = 0;
+		const listeners = new Set<(event: HubStreamEvent) => void>();
+		const rpc = {
+			addEventListener: (listener: (event: HubStreamEvent) => void): (() => void) => {
+				active += 1;
+				listeners.add(listener);
+				return () => {
+					active -= 1;
+					listeners.delete(listener);
+				};
+			},
+		};
+		const emit = (event: HubStreamEvent): void => {
+			for (const listener of listeners) listener(event);
+		};
+		const seen: string[] = [];
+		const offA = onDaemonEvent(rpc, "models.changed", () => seen.push("models"));
+		const offB = onDaemonEvent(rpc, "bots.changed", () => seen.push("bots"));
+		const offC = onStreamKind(rpc, "terminal-output", () => seen.push("term"));
+		expect(active).toBe(1);
+
+		emit({ payload: { type: "models.changed" } });
+		emit({ payload: { type: "other" } });
+		emit({ kind: "terminal-output", payload: { data: "hi" } });
+		emit({ payload: { type: "bots.changed" } });
+		expect(seen).toEqual(["models", "term", "bots"]);
+
+		offA();
+		offB();
+		expect(active).toBe(1);
+		offC();
+		expect(active).toBe(0);
 	});
 });

@@ -18,6 +18,7 @@ import {
 	reconcileBrowserPanelTabs,
 } from "@musepi/client-core/src/lib/browser-panel-tabs";
 import { containingBlockOrigin } from "@musepi/client-core/src/lib/containing-block-origin";
+import { onStreamKind } from "@musepi/client-core/src/lib/daemon-events-hub";
 import {
 	canMoveEditorHistory,
 	type EditorHistoryDirection,
@@ -442,9 +443,8 @@ function useSubagentRoster(rpc: RpcClient, sessionId: string | null, enabled: bo
 		// A lifecycle frame means the disk row set changed; coalesce a burst
 		// (a parallel spawn emits one frame per member) into one scan.
 		let pending: ReturnType<typeof setTimeout> | null = null;
-		const off = rpc.addEventListener(event => {
+		const off = onStreamKind(rpc, "agent-lifecycle", event => {
 			if (event.sessionId !== undefined && event.sessionId !== sessionId) return;
-			if (event.kind !== "agent-lifecycle") return;
 			if (pending !== null) return;
 			pending = setTimeout(() => {
 				pending = null;

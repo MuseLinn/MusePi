@@ -5946,8 +5946,9 @@ export class DaemonSessionHost {
 		if (!live?.engine) return false;
 		const bindingId = localEngineIdOf(live.engine);
 		if (!bindingId) return false;
-		const applied = await updateLocalSessionModel(live.agentSession.sessionId, modelId);
-		const nextRoute = `local:${bindingId}/${modelId}`;
+		const trimmed = modelId.trim();
+		const applied = trimmed ? await updateLocalSessionModel(live.agentSession.sessionId, trimmed) : false;
+		const nextRoute = trimmed ? `local:${bindingId}/${trimmed}` : `local:${bindingId}`;
 		live.engine = nextRoute;
 		this.persistHeaderPatch(sessionId, { engine: nextRoute });
 		const info = this.#sessionLocalAgentInfo(sessionId, live, undefined);

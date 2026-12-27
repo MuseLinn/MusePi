@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t, unarchiveSession, archiveSession as writeArchivedSession } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { onStreamKind } from "@musepi/client-core/src/lib/daemon-events-hub";
 import {
 	clearAnnouncedDevServers,
 	getAnnouncedDevServers,
@@ -504,8 +505,7 @@ export function GuiHeader({
 			return;
 		}
 		urlOpenedRef.current = false;
-		const onEvent = (event: { kind: string; payload?: unknown }): void => {
-			if (event.kind !== "terminal-output") return;
+		return onStreamKind(rpc, "terminal-output", event => {
 			const data = (event.payload as { data?: string } | null)?.data;
 			if (!data) return;
 			const urls = urlsInTerminalOutput(data);
@@ -519,8 +519,7 @@ export function GuiHeader({
 				urlOpenedRef.current = true;
 				void openExternalUrl(url);
 			}
-		};
-		return rpc.addEventListener(onEvent);
+		});
 	}, [devRunning, rpc, store, project]);
 
 	// Per-project custom actions:

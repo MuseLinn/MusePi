@@ -4,6 +4,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
+import { onDaemonEvent, onDaemonEvents } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { matchesModelQuery } from "@musepi/client-core/src/lib/fuzzy-model-match";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { reportRequestFailure } from "@musepi/client-core/src/lib/report-request-failure";
@@ -110,11 +111,8 @@ export function useAgentPresets(
 
 	useEffect(() => {
 		if (!rpc || !enabled) return;
-		return rpc.addEventListener(event => {
-			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type === "modes-changed" || payload?.type === "modes.changed") {
-				setEventSeq(s => s + 1);
-			}
+		return onDaemonEvents(rpc, ["modes-changed", "modes.changed"], () => {
+			setEventSeq(s => s + 1);
 		});
 	}, [rpc, enabled]);
 
@@ -790,10 +788,7 @@ export function ModelSelector({
 	const [catalogSeq, setCatalogSeq] = useState(0);
 	useEffect(() => {
 		if (!rpc) return;
-		return rpc.addEventListener(event => {
-			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type === "models.changed") setCatalogSeq(s => s + 1);
-		});
+		return onDaemonEvent(rpc, "models.changed", () => setCatalogSeq(s => s + 1));
 	}, [rpc]);
 
 	// Opening the menu re-reads the catalog. models.yml can be rewritten outside

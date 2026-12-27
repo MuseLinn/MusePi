@@ -156,11 +156,24 @@ function handoffEvent(sessionId: string, requestId: string, reason = "完成验�
 	};
 }
 
-function setCodeInput(card: HTMLElement, value: string): void {
+async function setCodeInput(card: HTMLElement, value: string): Promise<void> {
 	const input = card.querySelector<HTMLInputElement>("input[autocomplete='one-time-code']")!;
 	const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
 	setter?.call(input, value);
-	input.dispatchEvent(new Event("input", { bubbles: true }));
+	const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
+	const props = propsKey
+		? (
+				input as unknown as Record<
+					string,
+					{ onChange?(event: { target: HTMLInputElement; currentTarget: HTMLInputElement }): void }
+				>
+			)[propsKey]
+		: undefined;
+	if (props?.onChange) {
+		await act(async () => props.onChange!({ target: input, currentTarget: input }));
+	} else {
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+	}
 }
 
 function button(card: HTMLElement, text: string): HTMLButtonElement {
@@ -205,7 +218,7 @@ describe("OneTimeCodeCard host wiring", () => {
 		expect(card.textContent).toContain("需要一次性验证码");
 		expect(card.textContent).toContain("login.example.com");
 
-		setCodeInput(card, "12-34 56");
+		await setCodeInput(card, "12-34 56");
 		await flush();
 		await act(async () => button(card, "填入并继续").click());
 		await until(() => codeAnswers.length === 1, "save answer");
@@ -243,7 +256,7 @@ describe("OneTimeCodeCard host wiring", () => {
 		await act(async () => root.render(view(store, rpc)));
 		await emit(emitEvent, codeEvent("session-a", "c-bad"));
 		const card = codeCards(host)[0]!;
-		setCodeInput(card, "123456");
+		await setCodeInput(card, "123456");
 		await flush();
 		await act(async () => card.querySelector<HTMLButtonElement>(".gui-cred-primary")!.click());
 		await until(() => card.querySelector("[role='alert']") !== null, "code error alert");

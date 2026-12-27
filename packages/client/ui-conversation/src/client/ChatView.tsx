@@ -112,6 +112,7 @@ import {
 	recordComposerSlotHeight,
 } from "@musepi/client-core/src/lib/composer-tail-inset";
 import { containingBlockOrigin } from "@musepi/client-core/src/lib/containing-block-origin";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { dmReturnTargetFromMemory, rememberLastNonDm } from "@musepi/client-core/src/lib/dm-return";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { electronBridge } from "@musepi/client-core/src/lib/electron-bridge";
@@ -3593,7 +3594,7 @@ export function ChatView({
 				if (alive) setServerReactions(new Map(Object.entries(res?.reactions ?? {})));
 			})
 			.catch(() => {});
-		const off = rpc.addEventListener?.(event => {
+		const off = onDaemonEvent(rpc, "session.reactions.changed", event => {
 			const payload = event.payload as
 				| {
 						type?: string;
@@ -3604,8 +3605,7 @@ export function ChatView({
 				| undefined;
 			if (
 				!alive ||
-				payload?.type !== "session.reactions.changed" ||
-				payload.sessionId !== currentSessionId ||
+				payload?.sessionId !== currentSessionId ||
 				typeof payload.entryId !== "string" ||
 				!Array.isArray(payload.reactions)
 			) {
@@ -5584,10 +5584,7 @@ export function ChatView({
 				});
 		};
 		load();
-		const off = rpc.addEventListener?.(event => {
-			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type === "bots.changed") load();
-		});
+		const off = onDaemonEvent(rpc, "bots.changed", load);
 		return () => {
 			alive = false;
 			off?.();

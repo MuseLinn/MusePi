@@ -851,8 +851,9 @@ describe("WorkbenchLocalModelCapsule", () => {
 		expect(emitted).toEqual(["local:opencode/anthropic/claude-sonnet-4"]);
 	});
 
-	it("calls session.setEngine when unlocked and stays read-only when locked", async () => {
+	it("calls session.setEngine before start and live session.setModel once messages exist", async () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
+		let currentEngine = "local:opencode";
 		const rpc = {
 			request: async (method: string, params?: unknown) => {
 				calls.push({ method, params });
@@ -860,16 +861,19 @@ describe("WorkbenchLocalModelCapsule", () => {
 					return {
 						ok: true,
 						sessionId: "sess-acp-1",
-						engine: "local:opencode",
+						engine: currentEngine,
 						localAgent: {
-							route: "local:opencode",
+							route: currentEngine,
 							engineId: "opencode",
 							bindingId: "opencode",
 							name: "OpenCode",
 							kind: "acp",
 							driver: "acp",
 							capabilities: { streaming: true, tools: true, mcp: true, models: true, modes: true, effort: true },
-							availableModels: [{ id: "openai/gpt-5", label: "GPT-5" }],
+							availableModels: [
+								{ id: "openai/gpt-5", label: "GPT-5" },
+								{ id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4" },
+							],
 							connected: true,
 						},
 					} satisfies SessionEngineResponse;
@@ -883,12 +887,16 @@ describe("WorkbenchLocalModelCapsule", () => {
 							detected: true,
 							loginState: true,
 							drivable: true,
-							models: [{ id: "openai/gpt-5", label: "GPT-5" }],
+							models: [
+								{ id: "openai/gpt-5", label: "GPT-5" },
+								{ id: "anthropic/claude-sonnet-4", label: "Claude Sonnet 4" },
+							],
 						},
 					];
 				}
 				if (method === "session.setEngine") {
 					const route = (params as { engine?: string })?.engine ?? "local:opencode";
+					currentEngine = route;
 					return {
 						ok: true,
 						sessionId: "sess-acp-1",
@@ -905,6 +913,11 @@ describe("WorkbenchLocalModelCapsule", () => {
 							connected: true,
 						},
 					} satisfies SessionEngineResponse;
+				}
+				if (method === "session.setModel") {
+					const id = (params as { model?: { id?: string } })?.model?.id;
+					if (id) currentEngine = `local:opencode/${id}`;
+					return { ok: true, applied: true };
 				}
 				return {};
 			},
@@ -931,23 +944,43 @@ describe("WorkbenchLocalModelCapsule", () => {
 			),
 		).toBe(true);
 
-		const lockedCalls = calls.length;
-		const lockedHost = await mount(<WorkbenchLocalModelCapsule rpc={rpc} sessionId="sess-acp-1" hasMessages />);
+		const startedCalls = calls.length;
+		// Wait for the first popover's closing exit transition to unmount its portal before opening the second.
+		for (const root of roots) await act(async () => root.unmount());
+		roots.clear();
+		const startedHost = await mount(<WorkbenchLocalModelCapsule rpc={rpc} sessionId="sess-acp-1" hasMessages />);
 		await flush(3);
-		expect(lockedHost.querySelector("[data-workbench-local-model-capsule]")?.getAttribute("data-locked")).toBe(
-			"true",
+		expect(startedHost.querySelector("[data-workbench-local-model-capsule]")?.getAttribute("data-locked")).toBe(
+			"false",
 		);
 		await act(async () => {
-			lockedHost.querySelector<HTMLButtonElement>("[data-workbench-local-model-trigger]")?.click();
+			startedHost.querySelector<HTMLButtonElement>("[data-workbench-local-model-trigger]")?.click();
 		});
 		await flush(2);
+		expect(
+			document.body.querySelector<HTMLButtonElement>("[data-workbench-local-model-option='local:opencode']")
+				?.disabled,
+		).toBe(true);
 		await act(async () => {
 			document.body
-				.querySelector<HTMLButtonElement>("[data-workbench-local-model-option='local:opencode/openai/gpt-5']")
+				.querySelector<HTMLButtonElement>(
+					"[data-workbench-local-model-option='local:opencode/anthropic/claude-sonnet-4']",
+				)
 				?.click();
 		});
 		await flush(2);
-		expect(calls.slice(lockedCalls).some(c => c.method === "session.setEngine")).toBe(false);
+		expect(
+			calls
+				.slice(startedCalls)
+				.some(
+					c =>
+						c.method === "session.setModel" &&
+						(c.params as { model?: { id?: string; provider?: string } })?.model?.id ===
+							"anthropic/claude-sonnet-4" &&
+						(c.params as { model?: { provider?: string } })?.model?.provider === "local",
+				),
+		).toBe(true);
+		expect(calls.slice(startedCalls).some(c => c.method === "session.setEngine")).toBe(false);
 	});
 
 	it("renders nothing for native sessions and shows honest fallback when no models are returned", async () => {
