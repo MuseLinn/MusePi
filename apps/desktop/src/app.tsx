@@ -6049,7 +6049,7 @@ function AppInner(): ReactNode {
 				void client
 					.request<{ paused: boolean; pausedAt: number | null }>("session.pauseStatus", { sessionId })
 					.then(st => {
-						if (!st) return;
+						if (!st || selectedIdRef.current !== sessionId) return;
 						setPauseInfo({
 							sessionId,
 							paused: st.paused === true,
@@ -6099,6 +6099,7 @@ function AppInner(): ReactNode {
 			const retainedHit = retainedStoresRef.current.take(sessionId);
 			if (retainedHit && retainedHit !== previous) {
 				clearLoading();
+				if (previous) retainedStoresRef.current.retain(previous);
 				storeRef.current = retainedHit;
 				setStore(retainedHit);
 				const retainedModel = retainedHit.getSnapshot().state?.model;
