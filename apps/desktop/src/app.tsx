@@ -251,6 +251,7 @@ import {
 	directoriesEqual,
 	listProjects,
 	listSessionDirectories,
+	updateProject,
 	visibleSidebarProjects,
 	type WorkspaceMutationResult,
 } from "@musepi/client-core/src/lib/workspace-projects";
@@ -2905,6 +2906,40 @@ function AppInner(): ReactNode {
 					updatedAt: Date.now(),
 				}),
 			);
+			// Phase 2: hydrate persisted ProjectHostSetup entries from the resident
+			// daemon's projects.json while keeping any legacy local-only entries.
+			if (ownerId === LOCAL_TARGET_ID) {
+				const daemonSetups: ProjectHostSetup[] = [];
+				const seen = new Set<string>();
+				for (const proj of projects) {
+					const key = proj.name.trim().toLowerCase();
+					for (const setup of proj.hostSetups ?? []) {
+						const token = `${key}::${setup.hostId}`;
+						if (seen.has(token)) continue;
+						seen.add(token);
+						daemonSetups.push({
+							projectKey: key,
+							displayName: proj.name,
+							hostId: setup.hostId,
+							path: setup.path,
+							...(setup.defaultEngine ? { defaultEngine: setup.defaultEngine } : {}),
+							...(setup.defaultModel ? { defaultModel: setup.defaultModel } : {}),
+							updatedAt: setup.updatedAt ?? 0,
+						});
+					}
+				}
+				if (daemonSetups.length > 0) {
+					setProjectBindings(current => {
+						const merged = [...daemonSetups];
+						for (const row of current) {
+							if (!seen.has(`${row.projectKey}::${row.hostId}`)) merged.push(row);
+						}
+						projectBindingsRef.current = merged;
+						saveProjectHostSetups(localStorage, merged);
+						return merged;
+					});
+				}
+			}
 		},
 		[updateMultiHostIndex],
 	);
@@ -11204,6 +11239,7 @@ function AppInner(): ReactNode {
 			role="status"
 			aria-live="polite"
 			data-tone={targetHostProbe.status}
+			data-float={!store ? "true" : undefined}
 			data-target-host-banner={targetHostRow.id}
 		>
 			<Icon name={hostIconName(targetHostRow.kind)} className="h-3.5 w-3.5 flex-none opacity-80" />
@@ -11306,6 +11342,7 @@ function AppInner(): ReactNode {
 								store,
 								// Null only while a pending non-local target connects; welcome hooks guard !rpc so local data never leaks.
 								rpc: effectiveSessionRpc as RpcClient,
+								registryRpc: uiRpc,
 								connectionState: status,
 								onReconnect: () => void boot(),
 								readOnly: selectedIsAdvisor,
@@ -12117,6 +12154,7 @@ function AppInner(): ReactNode {
 													store,
 													// Null only while a pending non-local target connects; welcome hooks guard !rpc so local data never leaks.
 													rpc: effectiveSessionRpc as RpcClient,
+													registryRpc: uiRpc,
 													connectionState: status,
 													onReconnect: () => void boot(),
 													readOnly: selectedIsAdvisor,
@@ -13129,6 +13167,19 @@ function AppInner(): ReactNode {
 							saveProjectHostSetups(localStorage, next);
 							return next;
 						});
+						const localRpc = shellRpcRef.current ?? rpcRef.current;
+						const editedId = projectDialog?.target?.id;
+						if (localRpc && editedId) {
+							void updateProject(localRpc, editedId, {
+								hostSetups: setups.map(s => ({
+									hostId: s.hostId,
+									path: s.path,
+									...(s.defaultEngine ? { defaultEngine: s.defaultEngine } : {}),
+									...(s.defaultModel ? { defaultModel: s.defaultModel } : {}),
+									updatedAt: s.updatedAt,
+								})),
+							}).catch(() => {});
+						}
 					}}
 					hosts={connTargets.flatMap(row => {
 						const fact =

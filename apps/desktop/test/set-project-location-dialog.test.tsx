@@ -227,7 +227,19 @@ describe("SessionSidebar unified multi-host sections", () => {
 		await mount(
 			<SessionSidebar
 				nodes={[]}
-				sessionMeta={new Map()}
+				sessionMeta={
+					new Map([
+						[
+							"win-old",
+							{
+								title: "Older Windows chat",
+								cwd: "D:\\Projects\\MusePi",
+								timestamp: new Date(10).toISOString(),
+								updatedAt: new Date(10).toISOString(),
+							},
+						],
+					])
+				}
 				selectedId={null}
 				rpc={rpc}
 				collapsed={false}
@@ -315,8 +327,34 @@ describe("SessionSidebar unified multi-host sections", () => {
 
 		await mount(
 			<SessionSidebar
-				nodes={[]}
-				sessionMeta={new Map()}
+				nodes={[
+					{
+						entry: {
+							type: "session",
+							parentId: null,
+							id: "win-old",
+							label: "Older Windows chat",
+							cwd: "D:\\Projects\\MusePi",
+							timestamp: new Date(10).toISOString(),
+							updatedAt: new Date(10).toISOString(),
+						},
+						label: "Older Windows chat",
+						children: [],
+					},
+				]}
+				sessionMeta={
+					new Map([
+						[
+							"win-old",
+							{
+								title: "Older Windows chat",
+								cwd: "D:\\Projects\\MusePi",
+								timestamp: new Date(10).toISOString(),
+								updatedAt: new Date(10).toISOString(),
+							},
+						],
+					])
+				}
 				selectedId={null}
 				rpc={rpc}
 				collapsed={false}
@@ -338,11 +376,16 @@ describe("SessionSidebar unified multi-host sections", () => {
 		expect(mergedRow?.closest(".gui-session-row")?.querySelector(".gui-session-time")).toBeTruthy();
 		expect(mergedRow?.textContent).toContain("WSL MusePi chat");
 		expect(mergedRow?.textContent).toContain("WSL-Ubuntu26");
+		// Unified single-list sort: newer WSL session (updatedAt: 20) renders above older local row (10).
+		const renderedIds = [...(projectBlock?.querySelectorAll(".gui-session-list > li[data-session-id]") ?? [])].map(el =>
+			el.getAttribute("data-session-id"),
+		);
+		expect(renderedIds).toEqual(["wsl-m1", "win-old"]);
 		// No duplicate MusePi project block or empty online host section in the footer.
 		expect(document.querySelector("[data-host-project='wsl-u26::/mnt/d/Projects/MusePi']")).toBeNull();
 		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeNull();
-		// Total count reflects merged remote sessions.
-		expect(projectBlock?.querySelector(".gui-project-count")?.textContent?.trim()).toBe("1");
+		// Total count reflects local + merged remote sessions.
+		expect(projectBlock?.querySelector(".gui-project-count")?.textContent?.trim()).toBe("2");
 
 		await act(async () => mergedRow?.click());
 		expect(opened).toEqual([["wsl-u26", "wsl-m1"]]);
@@ -401,7 +444,19 @@ describe("SessionSidebar unified multi-host sections", () => {
 		await mount(
 			<SessionSidebar
 				nodes={[]}
-				sessionMeta={new Map()}
+				sessionMeta={
+					new Map([
+						[
+							"win-old",
+							{
+								title: "Older Windows chat",
+								cwd: "D:\\Projects\\MusePi",
+								timestamp: new Date(10).toISOString(),
+								updatedAt: new Date(10).toISOString(),
+							},
+						],
+					])
+				}
 				selectedId={null}
 				rpc={rpc}
 				collapsed={false}

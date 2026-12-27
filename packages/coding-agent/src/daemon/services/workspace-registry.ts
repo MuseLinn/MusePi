@@ -4,7 +4,12 @@ import * as fs from "node:fs/promises";
 import { homedir } from "node:os";
 import * as path from "node:path";
 import { getConfigRootDir, isEnoent, logger } from "@musepi/pi-utils";
-import type { SessionDirectoryInfo, WorkspaceDuplicateDirectory, WorkspaceProject } from "@musepi/pi-wire";
+import type {
+	SessionDirectoryInfo,
+	WorkspaceDuplicateDirectory,
+	WorkspaceHostSetup,
+	WorkspaceProject,
+} from "@musepi/pi-wire";
 import {
 	isSafeAdditionalDirectory,
 	MAX_WORKSPACE_DIRECTORIES,
@@ -290,6 +295,34 @@ function emptyRegistry(): WorkspaceRegistryFile {
 	return { version: REGISTRY_VERSION, projects: [], deletedRoots: [], deletedRootTimes: {} };
 }
 
+const MAX_HOST_SETUPS = 64;
+
+function sanitizeHostSetups(raw: unknown): WorkspaceHostSetup[] | undefined {
+	if (!Array.isArray(raw)) return undefined;
+	const byHost = new Map<string, WorkspaceHostSetup>();
+	for (const item of raw) {
+		if (!item || typeof item !== "object") continue;
+		const row = item as Record<string, unknown>;
+		const hostId = typeof row.hostId === "string" ? row.hostId.trim() : "";
+		const hostPath = typeof row.path === "string" ? row.path.trim() : "";
+		if (!hostId || !hostPath) continue;
+		const defaultEngine =
+			typeof row.defaultEngine === "string" && row.defaultEngine.trim() ? row.defaultEngine.trim() : undefined;
+		const defaultModel =
+			typeof row.defaultModel === "string" && row.defaultModel.trim() ? row.defaultModel.trim() : undefined;
+		const updatedAt = typeof row.updatedAt === "number" && Number.isFinite(row.updatedAt) ? row.updatedAt : 0;
+		byHost.set(hostId, {
+			hostId,
+			path: hostPath,
+			...(defaultEngine ? { defaultEngine } : {}),
+			...(defaultModel ? { defaultModel } : {}),
+			updatedAt,
+		});
+		if (byHost.size >= MAX_HOST_SETUPS) break;
+	}
+	return [...byHost.values()];
+}
+
 function sanitizeProject(value: unknown): WorkspaceProject | undefined {
 	if (!value || typeof value !== "object") return undefined;
 	const o = value as Record<string, unknown>;
@@ -311,7 +344,17 @@ function sanitizeProject(value: unknown): WorkspaceProject | undefined {
 	const lastOpenedAt =
 		typeof o.lastOpenedAt === "number" && Number.isFinite(o.lastOpenedAt) ? o.lastOpenedAt : createdAt;
 	const name = typeof o.name === "string" && o.name.trim().length > 0 ? o.name.trim() : defaultWorkspaceName(root);
-	return { id: o.id, root, name, kind, additionalDirs, createdAt, lastOpenedAt };
+	const hostSetups = sanitizeHostSetups(o.hostSetups);
+	return {
+		id: o.id,
+		root,
+		name,
+		kind,
+		additionalDirs,
+		createdAt,
+		lastOpenedAt,
+		...(hostSetups && hostSetups.length > 0 ? { hostSetups } : {}),
+	};
 }
 
 /**
@@ -544,6 +587,7 @@ export class WorkspaceRegistry {
 		root: string;
 		name?: string;
 		additionalDirs?: readonly unknown[];
+		hostSetups?: readonly unknown[];
 	}): Promise<WorkspaceMutationResult> {
 		// No root chosen: the project gets `<home>/Projects/<name>` on this
 		// daemon (created or reused). The name is the only input then, so it
@@ -554,6 +598,7 @@ export class WorkspaceRegistry {
 				: await this.#ensureAutoProjectRoot(input.name);
 		await requireDirectory(root);
 		const resolved = await resolveWorkspaceDirectories(root, input.additionalDirs ?? []);
+		const hostSetups = input.hostSetups === undefined ? undefined : (sanitizeHostSetups(input.hostSetups) ?? []);
 		return this.#runExclusive(async () => {
 			const file = await this.#read();
 			const now = this.#now();
@@ -567,12 +612,14 @@ export class WorkspaceRegistry {
 				}
 				mergedDirs.push(directory);
 			}
+			const nextHostSetups = hostSetups === undefined ? existing?.hostSetups : hostSetups;
 			const workspace: WorkspaceProject = existing
 				? {
 						...existing,
 						name: normalizeWorkspaceName(input.name, existing.name),
 						kind: "managed",
 						additionalDirs: mergedDirs,
+						...(nextHostSetups && nextHostSetups.length > 0 ? { hostSetups: nextHostSetups } : {}),
 						lastOpenedAt: now,
 					}
 				: {
@@ -581,9 +628,11 @@ export class WorkspaceRegistry {
 						name: normalizeWorkspaceName(input.name, defaultWorkspaceName(root)),
 						kind: "managed",
 						additionalDirs: mergedDirs,
+						...(nextHostSetups && nextHostSetups.length > 0 ? { hostSetups: nextHostSetups } : {}),
 						createdAt: now,
 						lastOpenedAt: now,
 					};
+			if (nextHostSetups && nextHostSetups.length === 0) delete workspace.hostSetups;
 			file.projects = existing
 				? file.projects.map(project => (project === existing ? workspace : project))
 				: [...file.projects, workspace];
@@ -593,14 +642,15 @@ export class WorkspaceRegistry {
 		});
 	}
 
-	/** Rename and/or replace the additional directory set (full replace). */
+	/** Rename and/or replace the additional directory set or host setups. */
 	async update(
 		id: string,
-		patch: { name?: string; additionalDirs?: readonly unknown[] },
+		patch: { name?: string; additionalDirs?: readonly unknown[]; hostSetups?: readonly unknown[] },
 	): Promise<WorkspaceMutationResult | undefined> {
-		if (patch.name === undefined && patch.additionalDirs === undefined) {
-			throw new Error("At least one of name or additionalDirs is required.");
+		if (patch.name === undefined && patch.additionalDirs === undefined && patch.hostSetups === undefined) {
+			throw new Error("At least one of name, additionalDirs, or hostSetups is required.");
 		}
+		const hostSetups = patch.hostSetups === undefined ? undefined : (sanitizeHostSetups(patch.hostSetups) ?? []);
 		return this.#runExclusive(async () => {
 			const file = await this.#read();
 			const existing = file.projects.find(project => project.id === id);
@@ -609,12 +659,15 @@ export class WorkspaceRegistry {
 				patch.additionalDirs === undefined
 					? { directories: existing.additionalDirs, duplicates: [] as WorkspaceDuplicateDirectory[] }
 					: await resolveWorkspaceDirectories(existing.root, patch.additionalDirs);
+			const nextHostSetups = hostSetups === undefined ? existing.hostSetups : hostSetups;
 			const workspace: WorkspaceProject = {
 				...existing,
 				name: patch.name === undefined ? existing.name : normalizeWorkspaceName(patch.name, existing.name),
 				additionalDirs: resolved.directories,
+				...(nextHostSetups && nextHostSetups.length > 0 ? { hostSetups: nextHostSetups } : {}),
 				lastOpenedAt: this.#now(),
 			};
+			if (nextHostSetups && nextHostSetups.length === 0) delete workspace.hostSetups;
 			file.projects = file.projects.map(project => (project.id === id ? workspace : project));
 			await this.#write(file);
 			return { workspace, duplicates: resolved.duplicates };
@@ -836,10 +889,14 @@ export class WorkspaceService implements DaemonService {
 		if (additionalDirs !== undefined && !Array.isArray(additionalDirs)) {
 			throw new Error("additionalDirs must be an array.");
 		}
-		return this.#deps.registry.create({ root, name, additionalDirs: additionalDirs ?? [] });
+		const hostSetups = params?.hostSetups;
+		if (hostSetups !== undefined && !Array.isArray(hostSetups)) {
+			throw new Error("hostSetups must be an array.");
+		}
+		return this.#deps.registry.create({ root, name, additionalDirs: additionalDirs ?? [], hostSetups });
 	}
 
-	/** RPC workspace.update：改名 / 全量替换 additionalDirs。 */
+	/** RPC workspace.update：改名 / 全量替换 additionalDirs / hostSetups。 */
 	async updateWorkspace(params: Record<string, unknown> | undefined): Promise<WorkspaceMutationResult> {
 		const id = requiredString(params, "id");
 		const name = typeof params?.name === "string" ? params.name : undefined;
@@ -847,7 +904,11 @@ export class WorkspaceService implements DaemonService {
 		if (additionalDirs !== undefined && !Array.isArray(additionalDirs)) {
 			throw new Error("additionalDirs must be an array.");
 		}
-		const result = await this.#deps.registry.update(id, { name, additionalDirs });
+		const hostSetups = params?.hostSetups;
+		if (hostSetups !== undefined && !Array.isArray(hostSetups)) {
+			throw new Error("hostSetups must be an array.");
+		}
+		const result = await this.#deps.registry.update(id, { name, additionalDirs, hostSetups });
 		if (!result) throw new Error(`Workspace not found: ${id}`);
 		return result;
 	}

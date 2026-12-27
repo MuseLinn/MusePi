@@ -1,5 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
-import { compactAge, t, useArchivedSessions } from "@musepi/client-core";
+import { t, useArchivedSessions } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
 	hostIconName,
@@ -2418,143 +2418,34 @@ export function SessionSidebar({
 																								);
 																							}
 																							return (
-																								<>
-																									{list.length > 0 && (
-																										<SessionList
-																											nodes={list}
-																											selectedId={selectedId}
-																											onSelect={onSelect}
-																											onContextMenu={openSessionCtx}
-																											unread={unread}
-																											failed={failed}
-																											pausedIds={pausedIds}
-																											workingIds={workingIds}
-																											needsYouIds={needsYouIds}
-																											statuses={statuses}
-																											emojis={sessionEmoji}
-																											onRenameSession={onRenameSession}
-																											searchQuery={sessionQuery}
-																											retitlingId={retitlingId}
-																										/>
-																									)}
-																									{inlineItems.length > 0 && (
-																										<ul
-																											className="gui-sessions-inline-remote"
-																											role="list"
-																										>
-																											{inlineItems.map(item => {
-																												const age = item.session.updatedAt
-																													? compactAge(item.session.updatedAt, Date.now())
-																													: "";
-																												const isSelected = selectedId === item.session.id;
-																												const isWorking =
-																													item.session.working === true &&
-																													item.session.paused !== true;
-																												return (
-																													<li
-																														key={`${item.hostId}:${item.session.id}`}
-																														data-session-id={item.session.id}
-																														data-host-id={item.hostId}
-																													>
-																														<div
-																															className={`gui-session-row gui-session-row--remote${isSelected ? " gui-session-row-active" : ""}`}
-																															data-row-state={
-																																isWorking
-																																	? "working"
-																																	: item.session.paused
-																																		? "paused"
-																																		: "idle"
-																															}
-																															onClick={event => {
-																																if (
-																																	(event.target as HTMLElement).closest(
-																																		"button",
-																																	)
-																																)
-																																	return;
-																																onOpenRemoteSession?.(
-																																	item.hostId,
-																																	item.session.id,
-																																);
-																															}}
-																															onContextMenu={e => {
-																																e.preventDefault();
-																																setRemoteSessionCtx({
-																																	hostId: item.hostId,
-																																	hostLabel: item.hostLabel,
-																																	id: item.session.id,
-																																	label: item.session.label,
-																																	x: e.clientX,
-																																	y: e.clientY,
-																																});
-																															}}
-																														>
-																															<span
-																																className="gui-tree-fold gui-tree-fold--leaf"
-																																aria-hidden="true"
-																															/>
-																															<button
-																																type="button"
-																																className="gui-session-row-main"
-																																data-host-session={`${item.hostId}:${item.session.id}`}
-																																aria-current={
-																																	isSelected ? "true" : undefined
-																																}
-																																title={`${item.hostLabel} · ${item.session.label}`}
-																																onClick={() =>
-																																	onOpenRemoteSession?.(
-																																		item.hostId,
-																																		item.session.id,
-																																	)
-																																}
-																															>
-																																<div className="gui-session-row-body">
-																																	<div className="gui-session-row-headline">
-																																		<span className="gui-session-title">
-																																			{item.session.label}
-																																		</span>
-																																		{isWorking && (
-																																			<span
-																																				className="gui-tree-working"
-																																				role="img"
-																																				aria-label={t("settings.inProgress")}
-																																				title={t("settings.inProgress")}
-																																			>
-																																				<Icon
-																																					name="loader-4"
-																																					className="gui-tree-working-spin"
-																																				/>
-																																			</span>
-																																		)}
-																																		{item.session.paused && (
-																																			<span
-																																				className="gui-tree-pause"
-																																				role="img"
-																																				aria-label={t("tools.paused")}
-																																				title={t("tools.paused")}
-																																			>
-																																				<Icon
-																																					name="pause"
-																																					className="h-3 w-3"
-																																				/>
-																																			</span>
-																																		)}
-																																		<span className="gui-host-badge">
-																																			{item.hostLabel}
-																																		</span>
-																																	</div>
-																																</div>
-																															</button>
-																															<span className="gui-session-time">
-																																{age}
-																															</span>
-																														</div>
-																													</li>
-																												);
-																											})}
-																										</ul>
-																									)}
-																								</>
+																								<SessionList
+																									nodes={list}
+																									selectedId={selectedId}
+																									onSelect={onSelect}
+																									onContextMenu={openSessionCtx}
+																									unread={unread}
+																									failed={failed}
+																									pausedIds={pausedIds}
+																									workingIds={workingIds}
+																									needsYouIds={needsYouIds}
+																									statuses={statuses}
+																									emojis={sessionEmoji}
+																									onRenameSession={onRenameSession}
+																									searchQuery={sessionQuery}
+																									retitlingId={retitlingId}
+																									inlineRemoteItems={inlineItems}
+																									onOpenRemoteSession={onOpenRemoteSession}
+																									onRemoteContextMenu={(item, x, y) =>
+																										setRemoteSessionCtx({
+																											hostId: item.hostId,
+																											hostLabel: item.hostLabel,
+																											id: item.session.id,
+																											label: item.session.label,
+																											x,
+																											y,
+																										})
+																									}
+																								/>
 																							);
 																						})()}
 																					</ProjectCollapse>

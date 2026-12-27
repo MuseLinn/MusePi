@@ -418,4 +418,61 @@ describe("WorkspaceService session directories", () => {
 		const svc = service(undefined, tempRoot());
 		await expect(svc.listSessionDirectories({ sessionId: "dead" })).rejects.toThrow(/Session not live/);
 	});
+
+	it("persists per-host setups on WorkspaceProject across create, update, and reload", async () => {
+		const root = tempRoot();
+		const [projectDir] = makeDirectories(root, 1);
+		const svc = service(undefined, root);
+
+		const created = await svc.createWorkspace({
+			root: projectDir,
+			name: "MusePi",
+			hostSetups: [
+				{
+					hostId: "wsl-u26",
+					path: "/home/linn/MusePi",
+					defaultEngine: "local:claude",
+					defaultModel: "agnes/agnes-3.0-flash",
+					updatedAt: 100,
+				},
+			],
+		});
+		expect(created.workspace.hostSetups).toEqual([
+			{
+				hostId: "wsl-u26",
+				path: "/home/linn/MusePi",
+				defaultEngine: "local:claude",
+				defaultModel: "agnes/agnes-3.0-flash",
+				updatedAt: 100,
+			},
+		]);
+
+		const updated = await svc.updateWorkspace({
+			id: created.workspace.id,
+			hostSetups: [
+				{
+					hostId: "wsl-u26",
+					path: "/mnt/d/Projects/MusePi",
+					updatedAt: 200,
+				},
+			],
+		});
+		expect(updated.workspace.hostSetups).toEqual([
+			{
+				hostId: "wsl-u26",
+				path: "/mnt/d/Projects/MusePi",
+				updatedAt: 200,
+			},
+		]);
+
+		// Reload from disk via a fresh service instance.
+		const reloaded = await service(undefined, root).listWorkspaces();
+		expect(reloaded.workspaces[0]?.hostSetups).toEqual([
+			{
+				hostId: "wsl-u26",
+				path: "/mnt/d/Projects/MusePi",
+				updatedAt: 200,
+			},
+		]);
+	});
 });

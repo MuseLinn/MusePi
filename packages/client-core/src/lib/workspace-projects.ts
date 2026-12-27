@@ -1,4 +1,9 @@
-import type { SessionDirectoryInfo, WorkspaceDuplicateDirectory, WorkspaceProject } from "@musepi/pi-wire";
+import type {
+	SessionDirectoryInfo,
+	WorkspaceDuplicateDirectory,
+	WorkspaceHostSetup,
+	WorkspaceProject,
+} from "@musepi/pi-wire";
 
 /**
  * Project registry + session workspace RPC surface for the GUI.
@@ -89,11 +94,13 @@ export function createProject(
 	root: string,
 	name?: string,
 	additionalDirs?: readonly string[],
+	hostSetups?: readonly WorkspaceHostSetup[],
 ): Promise<WorkspaceMutationResult> {
 	return rpc.request<WorkspaceMutationResult>("workspace.create", {
 		root,
 		...(name === undefined ? {} : { name }),
 		...(additionalDirs === undefined ? {} : { additionalDirs: [...additionalDirs] }),
+		...(hostSetups === undefined ? {} : { hostSetups: [...hostSetups] }),
 	});
 }
 
@@ -101,16 +108,17 @@ export function renameProject(rpc: WorkspaceRpc, id: string, name: string): Prom
 	return rpc.request<WorkspaceMutationResult>("workspace.update", { id, name });
 }
 
-/** Rename and/or replace the whole additional-directory set in one call. */
+/** Rename and/or replace the whole additional-directory set or host setups in one call. */
 export function updateProject(
 	rpc: WorkspaceRpc,
 	id: string,
-	patch: { name?: string; additionalDirs?: readonly string[] },
+	patch: { name?: string; additionalDirs?: readonly string[]; hostSetups?: readonly WorkspaceHostSetup[] },
 ): Promise<WorkspaceMutationResult> {
 	return rpc.request<WorkspaceMutationResult>("workspace.update", {
 		id,
 		...(patch.name === undefined ? {} : { name: patch.name }),
 		...(patch.additionalDirs === undefined ? {} : { additionalDirs: [...patch.additionalDirs] }),
+		...(patch.hostSetups === undefined ? {} : { hostSetups: [...patch.hostSetups] }),
 	});
 }
 

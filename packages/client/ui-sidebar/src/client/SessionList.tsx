@@ -1,4 +1,5 @@
 import { compactAge, t } from "@musepi/client-core";
+import type { InlineRemoteSessionItem } from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
 import { animateFlip, captureRectsByKey, type FlipPoint, takeFlipHandoff } from "@musepi/client-core/src/lib/flip";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import type { SessionListNode } from "@musepi/client-core/src/lib/session-list-types";
@@ -448,6 +449,8 @@ const SessionRow = memo(function SessionRow({
 	anim,
 	needsYou,
 	subtitle,
+	hostBadge,
+	hostSessionAttr,
 	onToggleCollapse,
 	onSelect,
 	onContextMenu,
@@ -506,6 +509,10 @@ const SessionRow = memo(function SessionRow({
 	needsYou: boolean;
 	/** Optional muted project subtitle shown beneath the title in status/flat views. */
 	subtitle?: string;
+	/** Optional host label badge rendered inline for merged remote/WSL sessions. */
+	hostBadge?: string;
+	/** Optional `hostId:sessionId` attribute placed on the row button for merged remote sessions. */
+	hostSessionAttr?: string;
 	onToggleCollapse?(id: string): void;
 	onSelect(id: string): void;
 	onContextMenu?(sessionId: string, x: number, y: number): void;
@@ -614,6 +621,11 @@ const SessionRow = memo(function SessionRow({
 						{searchQuery.trim() ? <SearchHitText text={label} query={searchQuery} /> : label}
 					</span>
 				)}
+				{hostBadge ? (
+					<span className="gui-host-badge" title={hostBadge}>
+						{hostBadge}
+					</span>
+				) : null}
 				{failed && (
 					<span
 						className="gui-dot gui-dot-danger gui-session-failed"
@@ -820,6 +832,7 @@ const SessionRow = memo(function SessionRow({
 					<button
 						type="button"
 						className="gui-session-row-main"
+						data-host-session={hostSessionAttr}
 						aria-current={selected ? "true" : undefined}
 						onClick={() => {
 							tapFeedback();
@@ -900,6 +913,9 @@ function SessionListComponent({
 	retitlingId = null,
 	needsYouIds,
 	onRenameSession,
+	inlineRemoteItems,
+	onOpenRemoteSession,
+	onRemoteContextMenu,
 }: {
 	nodes: SessionListNode[];
 	selectedId: string | null;
@@ -923,6 +939,10 @@ function SessionListComponent({
 	onRenameSession?(id: string, title: string): void;
 	sort?: "statusTime" | "none";
 	searchQuery?: string;
+	/** Remote/WSL sessions merged inline into this logical project list. */
+	inlineRemoteItems?: readonly InlineRemoteSessionItem[];
+	onOpenRemoteSession?(hostId: string, sessionId: string): void;
+	onRemoteContextMenu?(item: InlineRemoteSessionItem, x: number, y: number): void;
 }): ReactNode {
 	const now = useSyncExternalStore(
 		subscribeAgeClock,
@@ -935,14 +955,39 @@ function SessionListComponent({
 		getSidebarPendingLayerVersion,
 	);
 	const [showAll, setShowAll] = useState(false);
+	const remoteById = useMemo(() => {
+		const map = new Map<string, InlineRemoteSessionItem>();
+		for (const item of inlineRemoteItems ?? []) map.set(item.session.id, item);
+		return map;
+	}, [inlineRemoteItems]);
+	const mergedNodes = useMemo<SessionListNode[]>(() => {
+		if (!inlineRemoteItems || inlineRemoteItems.length === 0) return nodes;
+		const synthetic: SessionListNode[] = inlineRemoteItems.map(item => {
+			const iso = new Date(item.session.updatedAt || Date.now()).toISOString();
+			return {
+				entry: {
+					type: "session",
+					parentId: null,
+					id: item.session.id,
+					label: item.session.label,
+					cwd: item.session.cwd,
+					timestamp: iso,
+					updatedAt: iso,
+				},
+				label: item.session.label,
+				children: [],
+			};
+		});
+		return [...nodes, ...synthetic];
+	}, [nodes, inlineRemoteItems]);
 	const ordered = useMemo(
 		() =>
 			sort !== "none"
-				? sortSessionTree(nodes, (a, b) => {
+				? sortSessionTree(mergedNodes, (a, b) => {
 						return sessionSortKey(b) - sessionSortKey(a) || b.entry.id.localeCompare(a.entry.id);
 					})
-				: nodes,
-		[nodes, sort],
+				: mergedNodes,
+		[mergedNodes, sort],
 	);
 	const { expanded: expandedIds, phases } = useSyncExternalStore(
 		subscribeSubtrees,
@@ -1047,13 +1092,14 @@ function SessionListComponent({
 				const effectiveRawLabel = overlaid.label ?? rawLabel;
 				const advisorUntitled = node.entry.advisor === true && !effectiveRawLabel.trim();
 				const forked = isUserFork(node.entry);
+				const remoteItem = remoteById.get(node.entry.id);
 				const timeLabel = rowTime(node.entry.updatedAt ?? node.entry.timestamp, now);
 				const needsYou = needsYouIds?.has(node.entry.id) ?? false;
 				const isSplitVisible = splitVisibleIds?.has(node.entry.id) ?? false;
 				const isSplitGroupMember = splitGroupHover?.memberIds.has(node.entry.id) ?? false;
 				return (
 					<SessionRow
-						key={node.entry.id}
+						key={remoteItem ? `${remoteItem.hostId}:${node.entry.id}` : node.entry.id}
 						id={node.entry.id}
 						label={
 							advisorUntitled
@@ -1063,6 +1109,8 @@ function SessionListComponent({
 						editableLabel={effectiveRawLabel}
 						emoji={emojis?.get(node.entry.id)}
 						subtitle={indent === 0 ? subtitles?.get(node.entry.id) : undefined}
+						hostBadge={remoteItem?.hostLabel}
+						hostSessionAttr={remoteItem ? `${remoteItem.hostId}:${remoteItem.session.id}` : undefined}
 						parentLabel={parent ? (parent.entry.label ?? t("transcript.untitledSession")) : null}
 						forked={forked}
 						timestamp={node.entry.timestamp}
@@ -1075,8 +1123,12 @@ function SessionListComponent({
 						onSplitGroupHover={splitGroupHover?.setHovered}
 						unread={overlaid.unread ?? baseUnread}
 						failed={overlaid.failed ?? baseFailed}
-						paused={pausedIds?.has(node.entry.id) ?? false}
-						working={workingIds?.has(node.entry.id) ?? false}
+						paused={remoteItem ? remoteItem.session.paused === true : (pausedIds?.has(node.entry.id) ?? false)}
+						working={
+							remoteItem
+								? remoteItem.session.working === true && remoteItem.session.paused !== true
+								: (workingIds?.has(node.entry.id) ?? false)
+						}
 						retitling={retitlingId === node.entry.id}
 						untitled={!advisorUntitled && !effectiveRawLabel.trim()}
 						indent={indent}
@@ -1090,9 +1142,19 @@ function SessionListComponent({
 						anim={animFor(node.entry.id)}
 						needsYou={needsYou}
 						onToggleCollapse={toggleSubtreeCollapse}
-						onSelect={onSelect}
-						onContextMenu={onContextMenu}
-						onRename={onRenameSession}
+						onSelect={id => {
+							if (remoteItem && onOpenRemoteSession) {
+								onOpenRemoteSession(remoteItem.hostId, remoteItem.session.id);
+							} else {
+								onSelect(id);
+							}
+						}}
+						onContextMenu={
+							remoteItem && onRemoteContextMenu
+								? (_id, x, y) => onRemoteContextMenu(remoteItem, x, y)
+								: onContextMenu
+						}
+						onRename={remoteItem ? undefined : onRenameSession}
 					/>
 				);
 			})}

@@ -522,6 +522,7 @@ function LiveTurnTracePanel({
 export function ChatView({
 	store,
 	rpc,
+	registryRpc,
 	readOnly = false,
 	mini = false,
 	parentSession,
@@ -594,6 +595,9 @@ export function ChatView({
 }: {
 	store: GuiSessionStore | null;
 	rpc: RpcClient;
+	/** Resident shell daemon RPC owning compiled GUI plugins/slots (keeps right-rail
+	 *  tabs and transcript node renderers intact while `rpc` targets WSL/remote). */
+	registryRpc?: RpcClient | null;
 	/** 顾问 transcript 只读态（session.tree 行的 advisor 标记传入）：
 	 *  转录照常浏览，输入区替换为只读说明条，禁止发送。 */
 	readOnly?: boolean;
@@ -2129,7 +2133,8 @@ export function ChatView({
 	// 地图,消息级分支结构由 ContextPanel 的 TrajectoryView 分支树模式承担。
 	// Extension panel-tab slots (panel.tab.*) — launchable items live in the
 	// rail; the panel also mounts tool- and session-provided on-demand tabs.
-	const extTabs = useSlotComponentsByPrefix(rpc, PANEL_TAB_SLOT_PREFIX);
+	const slotRegistryRpc = registryRpc ?? rpc;
+	const extTabs = useSlotComponentsByPrefix(slotRegistryRpc, PANEL_TAB_SLOT_PREFIX);
 	// Declared AFTER extTabs: its dependency array reads extTabs, and that
 	// array is evaluated during render (a TDZ reference would crash here).
 	// extTabs feeds the tab-label lookup only. Keep it in a ref so
@@ -2236,7 +2241,7 @@ export function ChatView({
 	// it only appeared to work because the same render already branched on
 	// the open flag.
 	const [panelShellMounted, setPanelShellMounted] = useState(false);
-	const panelShellContributions = useSlotComponents(rpc, PANEL_SHELL_SLOT);
+	const panelShellContributions = useSlotComponents(slotRegistryRpc, PANEL_SHELL_SLOT);
 	// The right panel reaches its module lazily (the shell mounts on first
 	// expand). Import it while the panel is still folded: the module cache makes
 	// the mount-time import a hit, so the first click opens the panel in the
@@ -2523,7 +2528,7 @@ export function ChatView({
 	// unregistered kinds fall through to the built-in.
 	// Memoized: the identity is part of EntryRow's memo comparison, and the
 	// component set changes only on extensions.changed — not on stream frames.
-	const transcriptNodeComponents = useSlotComponents(rpc, CONVERSATION_CHAT_NODE_SLOT);
+	const transcriptNodeComponents = useSlotComponents(slotRegistryRpc, CONVERSATION_CHAT_NODE_SLOT);
 	const renderTranscriptNode = useCallback(
 		(node: TranscriptNodeInjection) => {
 			const selected = selectTranscriptNodeComponents(transcriptNodeComponents, node.kind);

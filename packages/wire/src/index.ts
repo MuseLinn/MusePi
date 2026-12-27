@@ -1476,6 +1476,19 @@ export interface WorkspaceEntry {
  * never registered. `additionalDirs` are the secondary workspace roots beyond
  * `root` (the primary directory).
  */
+/**
+ * Per-host setup stored on a logical `WorkspaceProject` (`projects.json`).
+ * Lets one project map to distinct directories and default engine/model choices
+ * across local, WSL, SSH, and Docker hosts (Phase 2).
+ */
+export interface WorkspaceHostSetup {
+	hostId: string;
+	path: string;
+	defaultEngine?: string;
+	defaultModel?: string;
+	updatedAt: number;
+}
+
 export interface WorkspaceProject {
 	id: string;
 	root: string;
@@ -1484,6 +1497,8 @@ export interface WorkspaceProject {
 	additionalDirs: string[];
 	createdAt: number;
 	lastOpenedAt: number;
+	/** Per-host locations and optional runtime/model defaults (persisted). */
+	hostSetups?: WorkspaceHostSetup[];
 	/** Origin remote slug (`owner/repo`) derived daemon-side at list time;
 	 *  null when the root has no parseable origin. Not persisted. */
 	gitRemote?: string | null;

@@ -5015,6 +5015,26 @@ body.gui-window-resizing .gui-header-spacer {
 	color: var(--color-text);
 }
 
+.gui-target-host-banner[data-float="true"] {
+	position: absolute;
+	top: 10px;
+	left: 16px;
+	right: 16px;
+	z-index: 25;
+	margin: 0;
+	backdrop-filter: blur(14px);
+	-webkit-backdrop-filter: blur(14px);
+	background: color-mix(in oklab, var(--color-warning) 10%, color-mix(in oklab, var(--color-surface-raised) 82%, transparent));
+}
+
+.gui-target-host-banner[data-float="true"][data-tone="ready"] {
+	background: color-mix(in oklab, var(--color-success) 9%, color-mix(in oklab, var(--color-surface-raised) 76%, transparent));
+}
+
+.gui-target-host-banner[data-float="true"][data-tone="error"] {
+	background: color-mix(in oklab, var(--color-danger) 10%, color-mix(in oklab, var(--color-surface-raised) 82%, transparent));
+}
+
 .gui-target-host-banner[data-tone="ready"] {
 	border-color: color-mix(in oklab, var(--color-success) 32%, var(--color-border));
 	background: color-mix(in oklab, var(--color-success) 8%, var(--color-surface-raised));
@@ -5053,12 +5073,6 @@ body.gui-window-resizing .gui-header-spacer {
 
 .gui-chat-keeper-fill:has(> .gui-target-host-banner:is([data-tone="no-models"], [data-tone="checking"])) .gui-welcome-setup {
 	display: none;
-}
-
-.gui-sessions-inline-remote {
-	list-style: none;
-	margin: 0;
-	padding: 0;
 }
 
 .gui-project-host-setup-list {
