@@ -143,6 +143,20 @@ function ProjectCollapse({ collapsed, children }: { collapsed: boolean; children
 	return <Reveal open={!collapsed}>{children}</Reveal>;
 }
 
+export const PINNED_SESSIONS_KEY = "musepi-gui-pinned";
+export const PINNED_SESSIONS_CHANGED_EVENT = "musepi-gui-pinned-changed";
+
+export function readPinnedSessionIds(): ReadonlySet<string> {
+	try {
+		const raw = localStorage.getItem(PINNED_SESSIONS_KEY);
+		if (!raw) return new Set();
+		const parsed = JSON.parse(raw) as unknown;
+		return new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : []);
+	} catch {
+		return new Set();
+	}
+}
+
 export function SessionSidebar({
 	nodes,
 	sessionMeta,
@@ -310,7 +324,7 @@ export function SessionSidebar({
 	const hoverCardEnabled = useHoverCardEnabled();
 	const [pinned, setPinned] = useState<string[]>(() => {
 		try {
-			return JSON.parse(localStorage.getItem("musepi-gui-pinned") ?? "[]") as string[];
+			return JSON.parse(localStorage.getItem(PINNED_SESSIONS_KEY) ?? "[]") as string[];
 		} catch {
 			return [];
 		}
@@ -318,10 +332,11 @@ export function SessionSidebar({
 	const persistPinned = (next: string[]): void => {
 		setPinned(next);
 		try {
-			localStorage.setItem("musepi-gui-pinned", JSON.stringify(next));
+			localStorage.setItem(PINNED_SESSIONS_KEY, JSON.stringify(next));
 		} catch {
 			// storage unavailable
 		}
+		window.dispatchEvent(new CustomEvent(PINNED_SESSIONS_CHANGED_EVENT, { detail: next }));
 	};
 
 	const [sessionEmoji, setSessionEmojiMap] = useState<ReadonlyMap<string, string>>(() => {

@@ -105,6 +105,13 @@ import {
 	timelineTouchScrollIntent,
 	timelineWheelScrollIntent,
 } from "./scroll-anchor";
+import {
+	captureViewportAnchor,
+	readSessionScrollAnchor,
+	rememberOutgoingSessionScrollAnchor,
+	rememberSessionScrollAnchor,
+	type SessionScrollAnchor,
+} from "./session-scroll-memory";
 import { pickStickyUserEntry, type StickyUserCandidate } from "./sticky-user-message";
 import { TailPresence } from "./TailPresence";
 import { ToolCard } from "./ToolCard";
@@ -2981,7 +2988,12 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// reconcile BEFORE sticking (a wheel upscroll lands one frame ahead of
 	// its scroll event — without the reconcile a streaming commit would
 	// swallow it and yank the viewport back to the bottom).
-	const followingRef = useRef(initialFollowing());
+	const followingRef = useRef(sessionKey ? readSessionScrollAnchor(sessionKey) === null : initialFollowing());
+	const pendingSessionRestoreRef = useRef<{
+		sessionKey: string;
+		anchor: SessionScrollAnchor;
+		retries: number;
+	} | null>(null);
 	const [followingUi, setFollowingUi] = useState(followingRef.current);
 	const setFollowing = useCallback((next: boolean): void => {
 		followingRef.current = next;
@@ -3075,9 +3087,20 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// tool runs + standalone work rows (never a raw row count, which split
 	// runs mid-way), so it needs the run derivation that lands later.
 
-	// Session switch → land on the latest message (see `sessionKey`).
-	useEffect(() => {
-		void sessionKey;
+	// Session switch → restore a remembered viewport anchor when the reader
+	// left mid-history, otherwise land on the latest message (see `sessionKey`).
+	// Runs in layout effect so warm switches with loaded entries settle before
+	// paint instead of flashing the bottom first.
+	useLayoutEffect(() => {
+		const remembered = sessionKey ? readSessionScrollAnchor(sessionKey) : null;
+		if (remembered && sessionKey) {
+			pendingSessionRestoreRef.current = { sessionKey, anchor: remembered, retries: 12 };
+			setFollowing(false);
+			scrollIntentRef.current = undefined;
+			openGraceUntilRef.current = 0;
+			return;
+		}
+		pendingSessionRestoreRef.current = null;
 		setFollowing(true);
 		scrollIntentRef.current = undefined;
 		const el = scrollerRef.current;
@@ -3947,6 +3970,57 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		scroller.scrollTop += grew;
 		lastObservedScrollTopRef.current = scroller.scrollTop;
 	}, [scrollerEl, windowed.startIndex]);
+	// Restore remembered session scroll anchor once entries populate and the
+	// target row is mounted in the virtual window.
+	useLayoutEffect(() => {
+		const pending = pendingSessionRestoreRef.current;
+		if (!pending || pending.sessionKey !== sessionKey) return;
+		if (entries.length === 0) return;
+		const pos = renderRows.findIndex(row => row.key === pending.anchor.key);
+		if (pos < 0) {
+			pendingSessionRestoreRef.current = null;
+			rememberSessionScrollAnchor(pending.sessionKey, null);
+			setFollowing(true);
+			const sc = scrollerRef.current;
+			if (sc) {
+				programmaticScrollRef.current = true;
+				sc.scrollTop = sc.scrollHeight;
+				lastObservedScrollTopRef.current = sc.scrollTop;
+				syncScrolledAwayFromDom();
+			}
+			return;
+		}
+		const scroller = scrollerRef.current;
+		if (!scroller) return;
+		const el = scroller.querySelector<HTMLElement>(`[data-row-index="${pos}"]`);
+		if (!el) {
+			if (pending.retries <= 0) {
+				pendingSessionRestoreRef.current = null;
+				return;
+			}
+			pending.retries -= 1;
+			setWindowBounds(windowAround(pos, renderRows.length));
+			return;
+		}
+		const scrollerRect = scroller.getBoundingClientRect();
+		if (scroller.clientHeight <= 0 && scrollerRect.height <= 0) return;
+		const elRect = el.getBoundingClientRect();
+		const targetTop = Math.max(0, scroller.scrollTop + (elRect.top - scrollerRect.top) - pending.anchor.offset);
+		programmaticScrollRef.current = true;
+		scroller.scrollTop = targetTop;
+		lastObservedScrollTopRef.current = scroller.scrollTop;
+		syncScrolledAwayFromDom();
+		pendingSessionRestoreRef.current = null;
+	}, [
+		sessionKey,
+		entries.length,
+		renderRows,
+		scrollerEl,
+		windowed.startIndex,
+		windowed.endIndex,
+		setFollowing,
+		syncScrolledAwayFromDom,
+	]);
 	const topSpacerHeight = 0;
 	const bottomSpacerHeight = 0;
 	// Sticky current-turn prompt: the round's user message pinned to the
@@ -4038,6 +4112,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	useEffect(() => {
 		if (!jumpRequest || jumpRequest.nonce === lastJumpNonceRef.current) return;
 		lastJumpNonceRef.current = jumpRequest.nonce;
+		pendingSessionRestoreRef.current = null;
 		const idx = entries.findIndex(e => e.id === jumpRequest.entryId);
 		if (idx < 0) return;
 		if (folding && idx < firstCompactionIdx) setCompactedOpen(true);
@@ -4053,6 +4128,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// and the jump is yanked away.
 	const jumpToStickyUser = useCallback(
 		(candidate: StickyUserCandidate): void => {
+			pendingSessionRestoreRef.current = null;
 			const idx = entries.indexOf(candidate.entry);
 			if (idx < 0) return;
 			setFollowing(false);
@@ -4248,6 +4324,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 					smoothScrollRef.current = false;
 					programmaticScrollRef.current = false;
 					setFollowing(true);
+					if (sessionKey) rememberSessionScrollAnchor(sessionKey, null);
 				}
 				return;
 			}
@@ -4263,6 +4340,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 				return;
 			}
 			setFollowing(resolved);
+			if (sessionKey && !pendingSessionRestoreRef.current && Date.now() >= openGraceUntilRef.current) {
+				if (resolved || isAtBottom(metrics)) {
+					rememberSessionScrollAnchor(sessionKey, null);
+				} else {
+					rememberOutgoingSessionScrollAnchor(sessionKey, false, captureViewportAnchor(scroller));
+				}
+			}
 		};
 		const onScrollEnd = (): void => {
 			smoothScrollRef.current = false;
@@ -4273,7 +4357,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			scroller.removeEventListener("scroll", onScroll);
 			scroller.removeEventListener("scrollend", onScrollEnd);
 		};
-	}, [setFollowing, updateScrolledAway]);
+	}, [setFollowing, updateScrolledAway, sessionKey]);
 
 	// User scroll-intent capture (wheel/touch/keyboard). The intent exists
 	// one frame ahead of its scroll event; a content commit landing in that
@@ -4285,6 +4369,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const onWheel = (e: WheelEvent): void => {
 			const intent = timelineWheelScrollIntent(e.deltaY);
 			scrollIntentRef.current = intent;
+			if (intent !== "none") pendingSessionRestoreRef.current = null;
 			// Release follow SYNCHRONOUSLY on an upscroll gesture. Without
 			// this the async scroll-event adjudication races the RO
 			// stick-to-bottom: the RO pins the viewport back to the bottom
@@ -4305,6 +4390,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			if (lastTouchY !== null) {
 				const intent = timelineTouchScrollIntent(lastTouchY, y);
 				scrollIntentRef.current = intent;
+				if (intent !== "none") pendingSessionRestoreRef.current = null;
 				// Same synchronous release as onWheel (upswipe disarms the
 				// bottom pin before the RO can yank the viewport back).
 				if (intent === "awayFromBottom") setFollowing(false);
@@ -4323,6 +4409,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			});
 			if (intent !== "none") {
 				scrollIntentRef.current = intent;
+				pendingSessionRestoreRef.current = null;
 				if (intent === "awayFromBottom") setFollowing(false);
 			}
 		};
@@ -4416,6 +4503,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// Open grace: measurement chaos after a session switch must not
 		// release follow either — the reconcile is skipped entirely (sticks
 		// still run, and the grace-end timer guarantees the final landing).
+		if (pendingSessionRestoreRef.current) return;
 		const inGrace = Date.now() < openGraceUntilRef.current;
 		if (!inGrace) {
 			setFollowing(
@@ -4537,6 +4625,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// in-flight animation's intermediate scroll events are adjudicated as
 	// programmatic (smoothScrollRef) so they cannot cancel the re-follow.
 	const backToBottom = useCallback((): void => {
+		pendingSessionRestoreRef.current = null;
+		if (sessionKey) rememberSessionScrollAnchor(sessionKey, null);
 		setFollowing(true);
 		scrollIntentRef.current = undefined;
 		const scroller = scrollerRef.current;
@@ -4544,7 +4634,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		smoothScrollRef.current = true;
 		programmaticScrollRef.current = true;
 		scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
-	}, [setFollowing]);
+	}, [sessionKey, setFollowing]);
 
 	// Render ONE entry row (the virtualizer mounts only the viewport
 	// window). Fold/turn/branch decoration all happens here — the

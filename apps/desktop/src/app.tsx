@@ -301,7 +301,12 @@ import { THINKING_LEVELS } from "@musepi/client-ui-settings-form";
 import { ShortcutsDialog } from "@musepi/client-ui-settings-shortcuts/ShortcutsDialog";
 import type { SessionListNode } from "@musepi/client-ui-sidebar/src/client/SessionList";
 import type { SessionRetitleResult } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
-import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
+import {
+	PINNED_SESSIONS_CHANGED_EVENT,
+	PINNED_SESSIONS_KEY,
+	readPinnedSessionIds,
+	SessionSidebar,
+} from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
 import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 import { SidebarToggleButton } from "@musepi/client-ui-sidebar/src/client/SidebarToggleButton";
 import {
@@ -4082,10 +4087,33 @@ function AppInner(): ReactNode {
 	// paints instantly and reconciles via journal catchup. Declared here,
 	// above the event pump, because the pump consults it for parked-session
 	// envelope routing. The keep set mirrors opencode's retention `keep`:
-	// sidebar-pinned (置顶, musepi-gui-pinned — read live, pins change while
-	// the pool instance stays put) plus every session with an open header
+	// sidebar-pinned (置顶, musepi-gui-pinned — cached in a ref and synced via
+	// PINNED_SESSIONS_CHANGED_EVENT + storage events so retain/sweep checks
+	// never parse localStorage JSON) plus every session with an open header
 	// tab (the working set above). Keeping a store is GUI-memory only — it
 	// never opens or activates a daemon session by itself.
+	const pinnedSessionIdsRef = useRef<ReadonlySet<string>>(readPinnedSessionIds());
+	useEffect(() => {
+		const onPinnedChanged = (event: Event): void => {
+			const detail = (event as CustomEvent<unknown>).detail;
+			if (Array.isArray(detail)) {
+				pinnedSessionIdsRef.current = new Set(detail.filter((id): id is string => typeof id === "string"));
+				return;
+			}
+			pinnedSessionIdsRef.current = readPinnedSessionIds();
+		};
+		const onStorage = (event: StorageEvent): void => {
+			if (event.key === PINNED_SESSIONS_KEY || event.key === null) {
+				pinnedSessionIdsRef.current = readPinnedSessionIds();
+			}
+		};
+		window.addEventListener(PINNED_SESSIONS_CHANGED_EVENT, onPinnedChanged);
+		window.addEventListener("storage", onStorage);
+		return () => {
+			window.removeEventListener(PINNED_SESSIONS_CHANGED_EVENT, onPinnedChanged);
+			window.removeEventListener("storage", onStorage);
+		};
+	}, []);
 	const retainedStoresRef = useRef(
 		new RetainedSessionStores({
 			isKept: sessionId => {
@@ -4094,12 +4122,7 @@ function AppInner(): ReactNode {
 					(tabIdsRef.current.includes(sessionId) || botTabIdsRef.current.includes(sessionId))
 				)
 					return true;
-				try {
-					const raw = localStorage.getItem("musepi-gui-pinned");
-					return raw ? (JSON.parse(raw) as string[]).includes(sessionId) : false;
-				} catch {
-					return false;
-				}
+				return pinnedSessionIdsRef.current.has(sessionId);
 			},
 		}),
 	);
