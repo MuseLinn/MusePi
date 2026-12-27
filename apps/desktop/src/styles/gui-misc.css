@@ -901,6 +901,104 @@
 	text-align: center;
 }
 
+/* ── Guided project-location dialog (Orca SetProjectLocationDialog parity) ─ */
+.gui-dialog.gui-location-guide {
+	width: min(500px, 92vw);
+	height: auto;
+	max-height: min(82vh, 640px);
+	padding: 20px 22px;
+	border-radius: var(--radius-xl);
+}
+
+.gui-location-guide-body {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-height: 0;
+}
+
+.gui-location-guide-desc {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 4px 0 0;
+	font-size: var(--ui-font-size-sm);
+	color: var(--color-text-muted);
+}
+
+.gui-location-guide-choices {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-location-choice-card {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	padding: 12px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	cursor: pointer;
+	transition:
+		border-color var(--duration-quick) ease-out,
+		background var(--duration-quick) ease-out;
+}
+
+.gui-location-choice-card:hover:not(:disabled) {
+	border-color: var(--color-accent-bd);
+	background: var(--color-accent-soft);
+}
+
+.gui-location-choice-card:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.gui-location-choice-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	flex-shrink: 0;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-location-guide-form {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.gui-location-back {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	align-self: flex-start;
+	padding: 2px 4px;
+	border-radius: var(--radius-sm);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 600;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.gui-location-back:hover:not(:disabled) {
+	color: var(--color-text);
+}
+
+.gui-location-path-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
 .gui-project-dialog-footer {
 	display: flex;
 	justify-content: flex-end;

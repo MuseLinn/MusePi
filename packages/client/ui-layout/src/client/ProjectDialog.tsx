@@ -119,6 +119,8 @@ export function ProjectDialog({
 	onCreateSshTarget,
 	onListRemoteContainers,
 	onAdoptContainer,
+	resolveTargetRpc,
+	onOpenLocationGuide,
 	platform: platformProp,
 }: {
 	open: boolean;
@@ -196,6 +198,13 @@ export function ProjectDialog({
 		image?: string;
 		status?: string;
 	}): Promise<ProjectHostEntry>;
+	/**
+	 * Resolve an open `RpcClient` for the chosen location target so the remote
+	 * folder picker browses THAT machine instead of the currently active daemon.
+	 */
+	resolveTargetRpc?(location: ProjectLocationChoice): Promise<{ rpc: RpcClient; label: string } | null>;
+	/** Launch the guided step-by-step location modal for the selected target host. */
+	onOpenLocationGuide?(input: { name: string; location: ProjectLocationChoice; path?: string }): void;
 }): ReactNode {
 	const [name, setName] = useState("");
 	const [primary, setPrimary] = useState("");
@@ -203,6 +212,9 @@ export function ProjectDialog({
 	const [missing, setMissing] = useState<Set<string>>(new Set());
 	/** Which field the remote picker is filling: the primary root, or a source folder. */
 	const [remotePick, setRemotePick] = useState<"primary" | "source" | null>(null);
+	const [pickerRpc, setPickerRpc] = useState<RpcClient | null>(null);
+	const [pickerHostLabel, setPickerHostLabel] = useState<string | undefined>(undefined);
+	const [pickerConnecting, setPickerConnecting] = useState(false);
 	// Inline new-ssh-connection form (create mode, remote cells).
 	const [showSshForm, setShowSshForm] = useState(false);
 	const [sshLabel, setSshLabel] = useState("");
@@ -463,9 +475,42 @@ export function ProjectDialog({
 		loadContainers,
 	]);
 
+	const openRemotePicker = useCallback(
+		async (field: "primary" | "source"): Promise<void> => {
+			if (effectiveHost && resolveTargetRpc && locationProp) {
+				setPickerConnecting(true);
+				setError(null);
+				try {
+					const resolved = await resolveTargetRpc(locationProp);
+					if (!resolved) {
+						setError(t("locationGuide.connectFailed", { host: effectiveHost }));
+						return;
+					}
+					setPickerRpc(resolved.rpc);
+					setPickerHostLabel(resolved.label);
+					setRemotePick(field);
+				} catch (failure) {
+					setError(
+						t("locationGuide.connectFailedDetail", {
+							host: effectiveHost,
+							error: failure instanceof Error ? failure.message : String(failure),
+						}),
+					);
+				} finally {
+					setPickerConnecting(false);
+				}
+				return;
+			}
+			setPickerRpc(rpc);
+			setPickerHostLabel(effectiveHost ?? undefined);
+			setRemotePick(field);
+		},
+		[effectiveHost, resolveTargetRpc, locationProp, rpc],
+	);
+
 	const choosePrimary = async (): Promise<void> => {
 		if (effectiveHost || !isElectron()) {
-			setRemotePick("primary");
+			await openRemotePicker("primary");
 			return;
 		}
 		const picked = (await pickDirectory())?.trim();
@@ -870,15 +915,39 @@ export function ProjectDialog({
 
 				{mode === "create" && (
 					<div className="gui-new-project-field">
-						<div className="gui-new-project-label">{t("projectDialog.primaryDirectory")}</div>
+						<div className="gui-project-dialog-heading">
+							<span className="gui-new-project-label">{t("projectDialog.primaryDirectory")}</span>
+							{effectiveHost && locationProp && onOpenLocationGuide && (
+								<button
+									type="button"
+									className="gui-btn ml-auto"
+									disabled={busy || pickerConnecting}
+									data-project-open-location-guide=""
+									onClick={() =>
+										onOpenLocationGuide({
+											name: trimmedName || pathBaseName(primary) || "",
+											location: locationProp,
+											...(primary.trim() ? { path: primary.trim() } : {}),
+										})
+									}
+								>
+									<Icon name="folder-open" className="h-3.5 w-3.5" />
+									{t("projectDialog.openLocationGuide")}
+								</button>
+							)}
+						</div>
 						<button
 							type="button"
 							className="gui-new-project-path"
 							data-filled={primary ? "true" : "false"}
-							disabled={busy}
+							disabled={busy || pickerConnecting}
 							onClick={() => void choosePrimary()}
 						>
-							<Icon name="folder" className="h-3.5 w-3.5 flex-none" />
+							{pickerConnecting ? (
+								<Icon name="refresh" className="h-3.5 w-3.5 flex-none oc-icon-spin" />
+							) : (
+								<Icon name="folder" className="h-3.5 w-3.5 flex-none" />
+							)}
 							<span className="min-w-0 flex-1 truncate">{primary || t("projectDialog.choosePrimary")}</span>
 							<Icon name="arrow-right-s" className="h-3 w-3 flex-none opacity-60" />
 						</button>
@@ -914,7 +983,7 @@ export function ProjectDialog({
 						}}
 						onPick={() => {
 							if (effectiveHost || !isElectron()) {
-								setRemotePick("source");
+								void openRemotePicker("source");
 								return Promise.resolve(null);
 							}
 							return pickDirectory();
@@ -964,8 +1033,8 @@ export function ProjectDialog({
 			</div>
 			<RemotePathPicker
 				open={remotePick !== null}
-				rpc={rpc}
-				hostLabel={effectiveHost ?? undefined}
+				rpc={pickerRpc ?? rpc}
+				hostLabel={pickerHostLabel ?? effectiveHost ?? undefined}
 				onClose={() => setRemotePick(null)}
 				onPick={path => {
 					if (remotePick === "primary") {

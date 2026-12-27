@@ -1,6 +1,12 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t, useArchivedSessions } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import {
+	hostIconName,
+	type HostPresenceState,
+	type SecondaryHostSection,
+} from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
+import type { ConnectionTargetKind } from "@musepi/client-core/src/lib/connection/targets";
 import { isElectron, openPathInFileManager, pickDirectory } from "@musepi/client-core/src/lib/electron";
 import { animateFlip, captureRectsByKey, type FlipPoint } from "@musepi/client-core/src/lib/flip";
 import { useHoverCardEnabled } from "@musepi/client-core/src/lib/hover-card-pref";
@@ -187,6 +193,14 @@ export function SessionSidebar({
 	onImportSessions,
 	modeCatalog,
 	rpc,
+	onProjectsLoaded,
+	activeHostBadge,
+	secondaryHosts,
+	locationTargets,
+	onOpenRemoteSession,
+	onNewSessionOnHost,
+	onRefreshHost,
+	onSetProjectLocation,
 }: {
 	nodes: SessionListNode[];
 	/** session.list metadata (cwd/model/status) keyed by id — archive folder
@@ -277,6 +291,23 @@ export function SessionSidebar({
 	/** Daemon RPC client — the projects-tab ghost sweep probes each persisted
 	 *  folder with fs.stat; absent (non-Electron dev hosts) the sweep skips. */
 	rpc?: RpcClient;
+	/** Called when the active daemon's `workspace.list` settles so the shell can
+	 *  mirror it into the unified multi-host sidebar index without refetching. */
+	onProjectsLoaded?(projects: WorkspaceProject[]): void;
+	/** Optional badge for the active host (e.g. WSL/SSH glyph when active). */
+	activeHostBadge?: { label: string; kind: ConnectionTargetKind } | null;
+	/** Projects and sessions cached/live on all non-active configured hosts. */
+	secondaryHosts?: readonly SecondaryHostSection[];
+	/** Other configured hosts where a project can be bound via SetProjectLocationDialog. */
+	locationTargets?: readonly { id: string; label: string; kind: ConnectionTargetKind }[];
+	/** Open a session owned by a non-active host (switches active daemon + selects session). */
+	onOpenRemoteSession?(hostId: string, sessionId: string): void;
+	/** Start a new session inside a project owned by a non-active host. */
+	onNewSessionOnHost?(hostId: string, cwd: string): void;
+	/** Connect/refresh a non-active host's project and session index in the background. */
+	onRefreshHost?(hostId: string): void;
+	/** Launch the guided SetProjectLocationDialog for a project on another host. */
+	onSetProjectLocation?(input: { name: string; root: string; targetHostId: string }): void;
 }): ReactNode {
 	const [projView, setProjView] = useState<"status" | "project" | "groups" | "timeline" | "none">(() => {
 		try {
@@ -622,6 +653,25 @@ export function SessionSidebar({
 			return [];
 		}
 	});
+	// Per-host collapse state for secondary multi-host sections (expanded by default).
+	const [collapsedHosts, setCollapsedHosts] = useState<string[]>(() => {
+		try {
+			const raw = localStorage.getItem("musepi-gui-hosts-collapsed");
+			const parsed: unknown = raw ? JSON.parse(raw) : [];
+			return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+		} catch {
+			return [];
+		}
+	});
+	const toggleHostSection = useCallback((hostId: string): void => {
+		setCollapsedHosts(prev => {
+			const next = prev.includes(hostId) ? prev.filter(id => id !== hostId) : [...prev, hostId];
+			try {
+				localStorage.setItem("musepi-gui-hosts-collapsed", JSON.stringify(next));
+			} catch {}
+			return next;
+		});
+	}, []);
 	// Selecting or creating a session reveals it once: its project and its
 	// parent-session chain expand, while every unrelated manual fold stays put.
 	const revealedSelection = useRef<string | null>(null);
@@ -799,6 +849,7 @@ export function SessionSidebar({
 				setProjects(visible);
 				setProjectsError(null);
 				mirrorProjects(localStorage, visible);
+				onProjectsLoaded?.(visible);
 			} catch (error) {
 				if (cancelled) return;
 				setProjectsError(error instanceof Error ? error.message : String(error));
@@ -2174,6 +2225,21 @@ export function SessionSidebar({
 																							<span className="min-w-0 flex-1 truncate">
 																								{label}
 																							</span>
+																							{activeHostBadge &&
+																								activeHostBadge.kind !== "local" && (
+																									<span
+																										className="gui-host-badge"
+																										title={activeHostBadge.label}
+																									>
+																										<Icon
+																											name={hostIconName(
+																												activeHostBadge.kind,
+																											)}
+																											className="h-2.5 w-2.5"
+																										/>
+																										<span>{activeHostBadge.label}</span>
+																									</span>
+																								)}
 																							{project.kind === "implicit" && (
 																								<span
 																									className="flex-shrink-0 text-[10px] text-[var(--color-text-faint)]"
@@ -2340,6 +2406,339 @@ export function SessionSidebar({
 																					searchQuery={sessionQuery}
 																					retitlingId={retitlingId}
 																				/>
+																			</div>
+																		)}
+																		{secondaryHosts && secondaryHosts.length > 0 && (
+																			<div
+																				className="gui-multi-host-sections"
+																				data-multi-host-sections=""
+																			>
+																				<div className="gui-host-divider">
+																					<span>{t("multiHost.otherHosts")}</span>
+																				</div>
+																				{secondaryHosts.map(section => {
+																					const hostCollapsed = collapsedHosts.includes(
+																						section.hostId,
+																					);
+																					const stateLabel = (
+																						state: HostPresenceState,
+																					): string => {
+																						switch (state) {
+																							case "online":
+																								return t("multiHost.stateOnline");
+																							case "connecting":
+																								return t("multiHost.stateConnecting");
+																							case "offline":
+																								return t("multiHost.stateOffline");
+																							case "error":
+																								return t("multiHost.stateError");
+																							default:
+																								return t("multiHost.stateIdle");
+																						}
+																					};
+																					const q = sessionQuery.trim().toLowerCase();
+																					const filteredGroups = section.groups.map(
+																						group => ({
+																							...group,
+																							sessions: q
+																								? group.sessions.filter(
+																										s =>
+																											s.label
+																												.toLowerCase()
+																												.includes(q) ||
+																											group.project.name
+																												.toLowerCase()
+																												.includes(q),
+																									)
+																								: group.sessions,
+																						}),
+																					);
+																					const visibleGroups = q
+																						? filteredGroups.filter(
+																								g =>
+																									g.sessions.length > 0 ||
+																									g.project.name
+																										.toLowerCase()
+																										.includes(q),
+																							)
+																						: filteredGroups;
+																					const visibleOrphans = q
+																						? section.orphanSessions.filter(s =>
+																								s.label.toLowerCase().includes(q),
+																							)
+																						: section.orphanSessions;
+																					const totalSessions =
+																						section.groups.reduce(
+																							(sum, g) => sum + g.sessions.length,
+																							0,
+																						) + section.orphanSessions.length;
+																					return (
+																						<div
+																							key={section.hostId}
+																							className="gui-host-section"
+																							data-host-section={section.hostId}
+																						>
+																							<div className="flex items-center gap-1">
+																								<button
+																									type="button"
+																									className="gui-host-head"
+																									aria-expanded={!hostCollapsed}
+																									title={`${section.label} · ${stateLabel(section.state)}${section.error ? ` — ${section.error}` : ""}`}
+																									onClick={() =>
+																										toggleHostSection(
+																											section.hostId,
+																										)
+																									}
+																								>
+																									<Icon
+																										name={hostIconName(
+																											section.kind,
+																										)}
+																										className="h-3.5 w-3.5 flex-none"
+																									/>
+																									<span
+																										className="gui-host-dot"
+																										data-state={section.state}
+																									/>
+																									<span className="min-w-0 flex-1 truncate">
+																										{section.label}
+																									</span>
+																									<span className="gui-project-count">
+																										{totalSessions ||
+																											stateLabel(section.state)}
+																									</span>
+																									<Icon
+																										name="arrow-down-s"
+																										className={`gui-project-chevron${hostCollapsed ? " gui-project-chevron--closed" : ""}`}
+																									/>
+																								</button>
+																								{onRefreshHost && (
+																									<button
+																										type="button"
+																										className="gui-host-refresh-btn"
+																										disabled={
+																											section.state ===
+																											"connecting"
+																										}
+																										title={t(
+																											section.state === "online"
+																												? "multiHost.refresh"
+																												: "multiHost.connect",
+																										)}
+																										aria-label={t(
+																											section.state === "online"
+																												? "multiHost.refresh"
+																												: "multiHost.connect",
+																										)}
+																										data-host-refresh={
+																											section.hostId
+																										}
+																										onClick={e => {
+																											e.stopPropagation();
+																											onRefreshHost(
+																												section.hostId,
+																											);
+																										}}
+																									>
+																										<Icon
+																											name="refresh"
+																											className={`h-3 w-3${section.state === "connecting" ? " oc-icon-spin" : ""}`}
+																										/>
+																									</button>
+																								)}
+																							</div>
+																							<ProjectCollapse
+																								collapsed={hostCollapsed}
+																							>
+																								{visibleGroups.length === 0 &&
+																								visibleOrphans.length === 0 ? (
+																									<p className="gui-project-empty">
+																										{section.error ||
+																											t("multiHost.emptyHost")}
+																									</p>
+																								) : (
+																									<>
+																										{visibleGroups.map(
+																											group => {
+																												const projKey = `${section.hostId}::${group.project.root}`;
+																												const projCollapsed =
+																													collapsedProjects.includes(
+																														projKey,
+																													);
+																												return (
+																													<div
+																														key={projKey}
+																														className="mb-1"
+																														data-host-project={
+																															projKey
+																														}
+																													>
+																														<div className="gui-project-block">
+																															<button
+																																type="button"
+																																className="gui-project-head"
+																																title={`${section.label}: ${group.project.root}`}
+																																aria-expanded={
+																																	!projCollapsed
+																																}
+																																onClick={() =>
+																																	toggleProject(
+																																		projKey,
+																																	)
+																																}
+																															>
+																																<Icon
+																																	name="folder"
+																																	className="h-3 w-3"
+																																/>
+																																<span className="min-w-0 flex-1 truncate">
+																																	{
+																																		group
+																																			.project
+																																			.name
+																																	}
+																																</span>
+																																<span className="gui-project-count">
+																																	{
+																																		group
+																																			.sessions
+																																			.length
+																																	}
+																																</span>
+																																<Icon
+																																	name="arrow-down-s"
+																																	className={`gui-project-chevron${projCollapsed ? " gui-project-chevron--closed" : ""}`}
+																																/>
+																															</button>
+																															{onNewSessionOnHost && (
+																																<span className="gui-project-actions">
+																																	<button
+																																		type="button"
+																																		className="gui-project-action gui-project-action--new"
+																																		title={t(
+																																			"settings.newSession",
+																																		)}
+																																		aria-label={t(
+																																			"settings.newSession",
+																																		)}
+																																		onClick={e => {
+																																			e.stopPropagation();
+																																			onNewSessionOnHost(
+																																				section.hostId,
+																																				group
+																																					.project
+																																					.root,
+																																			);
+																																		}}
+																																	>
+																																		<Icon
+																																			name="add"
+																																			className="h-3 w-3"
+																																		/>
+																																	</button>
+																																</span>
+																															)}
+																														</div>
+																														<ProjectCollapse
+																															collapsed={
+																																projCollapsed
+																															}
+																														>
+																															{group.sessions
+																																.length ===
+																															0 ? (
+																																<p className="gui-project-empty">
+																																	{t(
+																																		"settings.noSessions",
+																																	)}
+																																</p>
+																															) : (
+																																group.sessions.map(
+																																	s => (
+																																		<button
+																																			key={
+																																				s.id
+																																			}
+																																			type="button"
+																																			className="gui-host-session-row"
+																																			data-host-session={`${section.hostId}:${s.id}`}
+																																			title={`${section.label} · ${s.label}`}
+																																			onClick={() =>
+																																				onOpenRemoteSession?.(
+																																					section.hostId,
+																																					s.id,
+																																				)
+																																			}
+																																		>
+																																			<Icon
+																																				name={hostIconName(
+																																					section.kind,
+																																				)}
+																																				className="h-3 w-3 flex-none opacity-60"
+																																			/>
+																																			<span className="min-w-0 flex-1 truncate">
+																																				{
+																																					s.label
+																																				}
+																																			</span>
+																																		</button>
+																																	),
+																																)
+																															)}
+																														</ProjectCollapse>
+																													</div>
+																												);
+																											},
+																										)}
+																										{visibleOrphans.length >
+																											0 && (
+																											<div className="mb-1">
+																												<div className="gui-group-label flex items-center gap-1 px-2 pb-0.5 pt-1.5">
+																													<Icon
+																														name="folder"
+																														className="h-3 w-3"
+																													/>
+																													<span className="min-w-0 flex-1 truncate">
+																														{t(
+																															"multiHost.orphanSessions",
+																														)}
+																													</span>
+																												</div>
+																												{visibleOrphans.map(
+																													s => (
+																														<button
+																															key={s.id}
+																															type="button"
+																															className="gui-host-session-row"
+																															data-host-session={`${section.hostId}:${s.id}`}
+																															title={`${section.label} · ${s.label}`}
+																															onClick={() =>
+																																onOpenRemoteSession?.(
+																																	section.hostId,
+																																	s.id,
+																																)
+																															}
+																														>
+																															<Icon
+																																name={hostIconName(
+																																	section.kind,
+																																)}
+																																className="h-3 w-3 flex-none opacity-60"
+																															/>
+																															<span className="min-w-0 flex-1 truncate">
+																																{s.label}
+																															</span>
+																														</button>
+																													),
+																												)}
+																											</div>
+																										)}
+																									</>
+																								)}
+																							</ProjectCollapse>
+																						</div>
+																					);
+																				})}
 																			</div>
 																		)}
 																	</>
@@ -2832,6 +3231,23 @@ export function SessionSidebar({
 									void navigator.clipboard?.writeText(projectCtx.path).catch(() => {});
 								},
 							};
+							const locationItems =
+								onSetProjectLocation && locationTargets && locationTargets.length > 0
+									? [
+											{ divider: true as const },
+											...locationTargets.map(target => ({
+												label: t("multiHost.setLocationOn", { host: target.label }),
+												icon: hostIconName(target.kind),
+												onSelect: () => {
+													onSetProjectLocation({
+														name: project?.name ?? pathBaseName(projectCtx.path),
+														root: projectCtx.path,
+														targetHostId: target.id,
+													});
+												},
+											})),
+										]
+									: [];
 							if (!project || project.kind === "implicit") {
 								return [
 									reveal,
@@ -2844,6 +3260,7 @@ export function SessionSidebar({
 										disabled: !rpc,
 										onSelect: () => promoteProject(projectCtx.path),
 									},
+									...locationItems,
 								];
 							}
 							return [
@@ -2860,6 +3277,7 @@ export function SessionSidebar({
 										openProjectEditor(projectCtx.path);
 									},
 								},
+								...locationItems,
 								{ divider: true },
 								{
 									label: t("general.removeProject"),

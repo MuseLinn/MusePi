@@ -1,0 +1,142 @@
+import { describe, expect, it } from "bun:test";
+import type { WorkspaceProject } from "@musepi/pi-wire";
+import {
+	buildSecondaryHostSections,
+	findProjectBinding,
+	hostIconName,
+	loadMultiHostIndex,
+	loadProjectBindings,
+	pruneMultiHostIndex,
+	saveMultiHostIndex,
+	saveProjectBindings,
+	upsertHostSnapshot,
+	upsertProjectBinding,
+} from "./multi-host-sidebar";
+import type { ConnectionTarget } from "./targets";
+
+function memoryStorage() {
+	const map = new Map<string, string>();
+	return {
+		getItem: (key: string) => map.get(key) ?? null,
+		setItem: (key: string, value: string) => {
+			map.set(key, value);
+		},
+		removeItem: (key: string) => {
+			map.delete(key);
+		},
+	};
+}
+
+const project = (
+	id: string,
+	name: string,
+	root: string,
+	kind: WorkspaceProject["kind"] = "managed",
+): WorkspaceProject => ({
+	id,
+	name,
+	root,
+	kind,
+	additionalDirs: [],
+	createdAt: 1,
+	lastOpenedAt: 1,
+});
+
+const targets: ConnectionTarget[] = [
+	{ id: "local", label: "这台电脑", url: "ws://127.0.0.1:8300", kind: "local" },
+	{ id: "wsl-u26", label: "WSL-Ubuntu26", url: "ws://127.0.0.1:57145", kind: "wsl", distro: "Ubuntu-26.04" },
+	{ id: "ssh-dev", label: "devbox", url: "ws://127.0.0.1:57150", kind: "ssh", sshHost: "linn@devbox" },
+];
+
+describe("multi-host sidebar store", () => {
+	it("maps host kinds to valid oc-icon glyphs", () => {
+		expect(hostIconName("local")).toBe("computer");
+		expect(hostIconName("wsl")).toBe("terminal-box");
+		expect(hostIconName("ssh")).toBe("server");
+		expect(hostIconName("docker")).toBe("stack");
+		expect(hostIconName("manual")).toBe("server");
+	});
+
+	it("persists and restores snapshots without keeping stale online state or working flags", () => {
+		const storage = memoryStorage();
+		let index = upsertHostSnapshot({}, targets[0]!, {
+			state: "online",
+			projects: [project("p1", "MusePi", "D:\\Projects\\MusePi")],
+			sessions: [
+				{
+					id: "s1",
+					label: "Fix WSL",
+					cwd: "D:\\Projects\\MusePi",
+					updatedAt: 100,
+					working: true,
+					status: "complete",
+				},
+			],
+			updatedAt: 100,
+		});
+		saveMultiHostIndex(storage, index);
+		const reloaded = loadMultiHostIndex(storage);
+		expect(reloaded.local?.state).toBe("idle");
+		expect(reloaded.local?.projects).toHaveLength(1);
+		expect(reloaded.local?.sessions[0]?.working).toBeUndefined();
+		expect(reloaded.local?.sessions[0]?.label).toBe("Fix WSL");
+		index = pruneMultiHostIndex(index, [targets[0]!]);
+		expect(Object.keys(index)).toEqual(["local"]);
+	});
+
+	it("keeps non-active hosts visible with sessions grouped by project root", () => {
+		let index = upsertHostSnapshot({}, targets[0]!, {
+			state: "online",
+			projects: [project("win-1", "MusePi", "D:\\Projects\\MusePi")],
+			sessions: [{ id: "win-s1", label: "Win chat", cwd: "D:\\Projects\\MusePi", updatedAt: 50 }],
+		});
+		index = upsertHostSnapshot(index, targets[1]!, {
+			state: "online",
+			projects: [
+				project("wsl-1", "Home", "/home/linn"),
+				project("wsl-imp", "empty-implicit", "/home/linn/empty", "implicit"),
+			],
+			sessions: [
+				{ id: "wsl-s1", label: "WSL old", cwd: "/home/linn/", updatedAt: 10 },
+				{ id: "wsl-s2", label: "WSL new", cwd: "/home/linn", updatedAt: 20 },
+				{ id: "wsl-s3", label: "Loose session", cwd: "/tmp/scratch", updatedAt: 30 },
+			],
+		});
+
+		// Active host switched to WSL — Windows stays visible in secondary sections!
+		const whenWslActive = buildSecondaryHostSections("wsl-u26", targets, index);
+		expect(whenWslActive.map(s => s.hostId)).toEqual(["local", "ssh-dev"]);
+		expect(whenWslActive[0]?.groups[0]?.project.name).toBe("MusePi");
+		expect(whenWslActive[0]?.groups[0]?.sessions.map(s => s.id)).toEqual(["win-s1"]);
+		expect(whenWslActive[1]?.groups).toEqual([]);
+		expect(whenWslActive[1]?.state).toBe("idle");
+
+		// Active host is Windows — WSL stays visible with empty implicit row pruned.
+		const whenLocalActive = buildSecondaryHostSections("local", targets, index);
+		expect(whenLocalActive[0]?.hostId).toBe("wsl-u26");
+		expect(whenLocalActive[0]?.groups.map(g => g.project.id)).toEqual(["wsl-1"]);
+		expect(whenLocalActive[0]?.groups[0]?.sessions.map(s => s.id)).toEqual(["wsl-s2", "wsl-s1"]);
+		expect(whenLocalActive[0]?.orphanSessions.map(s => s.id)).toEqual(["wsl-s3"]);
+	});
+
+	it("persists case-insensitive project location bindings per host", () => {
+		const storage = memoryStorage();
+		let bindings = upsertProjectBinding([], {
+			displayName: "MusePi",
+			hostId: "wsl-u26",
+			path: "/home/linn/MusePi",
+			updatedAt: 10,
+		});
+		bindings = upsertProjectBinding(bindings, {
+			displayName: "musepi",
+			hostId: "wsl-u26",
+			path: "/mnt/d/Projects/Agents/MusePi",
+			updatedAt: 20,
+		});
+		expect(bindings).toHaveLength(1);
+		saveProjectBindings(storage, bindings);
+		const loaded = loadProjectBindings(storage);
+		expect(findProjectBinding(loaded, "MUSEPI", "wsl-u26")?.path).toBe("/mnt/d/Projects/Agents/MusePi");
+		expect(findProjectBinding(loaded, "MusePi", "ssh-dev")).toBeUndefined();
+	});
+});

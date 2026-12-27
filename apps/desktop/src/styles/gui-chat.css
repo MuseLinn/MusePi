@@ -4895,6 +4895,120 @@ body.gui-window-resizing .gui-header-spacer {
 	color: var(--color-text-faint);
 }
 
+/* ── Unified multi-host sidebar sections (Orca parity) ───────────────────── */
+.gui-host-divider {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 10px 6px 4px;
+	padding-top: 8px;
+	border-top: 1px solid color-mix(in oklab, var(--color-border) 60%, transparent);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	color: var(--color-text-faint);
+}
+
+.gui-host-section {
+	margin-bottom: 6px;
+}
+
+.gui-host-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 4px 8px;
+	border-radius: var(--radius-md);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 600;
+	color: var(--color-text-muted);
+	text-align: left;
+	transition: background 130ms ease, color 130ms ease;
+}
+
+.gui-host-head:hover {
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+}
+
+.gui-host-dot {
+	width: 6px;
+	height: 6px;
+	flex-shrink: 0;
+	border-radius: var(--radius-full);
+	background: var(--color-text-faint);
+	opacity: 0.65;
+}
+
+.gui-host-dot[data-state="online"] {
+	background: var(--color-success, #34d399);
+	opacity: 1;
+}
+
+.gui-host-dot[data-state="connecting"] {
+	background: var(--color-warn, #fbbf24);
+	opacity: 1;
+}
+
+.gui-host-dot[data-state="error"] {
+	background: var(--color-danger);
+	opacity: 1;
+}
+
+.gui-host-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	flex-shrink: 0;
+	padding: 1px 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 7%, transparent);
+	font-size: 10px;
+	font-weight: 500;
+	color: var(--color-text-faint);
+}
+
+.gui-host-session-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 4px 8px 4px 22px;
+	border-radius: var(--radius-md);
+	font-size: var(--ui-font-size-sm);
+	color: var(--color-text-muted);
+	text-align: left;
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.gui-host-session-row:hover {
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+}
+
+.gui-host-refresh-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	color: var(--color-text-faint);
+	cursor: pointer;
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.gui-host-refresh-btn:hover:not(:disabled) {
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	color: var(--color-text);
+}
+
+.gui-host-refresh-btn:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
 /* ── Round 4: terminal tab strip + host chrome (openchamber parity) ─── */
 /* Overrides land at EOF so they beat the mid-file base rules. Only things
  * the Tailwind utilities don't already set (sizing/padding live in the

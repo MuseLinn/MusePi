@@ -96,6 +96,21 @@ import {
 	targetMatchesEndpoint,
 } from "@musepi/client-core/src/lib/connection/target-store";
 import {
+	buildSecondaryHostSections,
+	type CachedHostSession,
+	findProjectBinding,
+	loadMultiHostIndex,
+	loadProjectBindings,
+	type MultiHostIndex,
+	type ProjectLocationBinding,
+	pruneMultiHostIndex,
+	saveMultiHostIndex,
+	saveProjectBindings,
+	upsertHostSnapshot,
+	upsertProjectBinding,
+} from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
+import { NodeConnectionPool } from "@musepi/client-core/src/lib/connection/node-pool";
+import {
 	type ConnectionTarget,
 	createTarget,
 	daemonPortOf,
@@ -226,6 +241,7 @@ import {
 	directoriesEqual,
 	listProjects,
 	listSessionDirectories,
+	visibleSidebarProjects,
 	type WorkspaceMutationResult,
 } from "@musepi/client-core/src/lib/workspace-projects";
 import {
@@ -299,6 +315,10 @@ import { RailUpdateButton } from "@musepi/client-ui-layout/src/client/RailUpdate
 import { RemoteAccessDisclaimerDialog } from "@musepi/client-ui-layout/src/client/RemoteAccessDisclaimerDialog";
 import { RightRail } from "@musepi/client-ui-layout/src/client/RightRail";
 import {
+	type LocationGuideHost,
+	SetProjectLocationDialog,
+} from "@musepi/client-ui-layout/src/client/SetProjectLocationDialog";
+import {
 	type BootPhase,
 	StartupSplash,
 	useBootStatus,
@@ -334,6 +354,7 @@ import type {
 	SessionPresence,
 	SttModelStatusResponse,
 	SubagentProgressPayload,
+	WorkspaceProject,
 } from "@musepi/pi-wire";
 // Icon DATA, not components: `MorphIcon` consumes an `IconNode` (or a raw `d`
 // string), while `lucide-react` exports components it cannot read — passing one
@@ -2726,6 +2747,64 @@ function AppInner(): ReactNode {
 	 * the folder, which is a shell-level fact (the active daemon).
 	 */
 	const [projectLocation, setProjectLocation] = useState<ProjectLocationChoice>(DEFAULT_PROJECT_LOCATION);
+	// Unified multi-host sidebar index + per-host project location bindings
+	// (Orca parity): cached projections stay visible across active-host switches.
+	const nodePoolRef = useRef<NodeConnectionPool | null>(null);
+	const [multiHostIndex, setMultiHostIndex] = useState<MultiHostIndex>(() => loadMultiHostIndex(localStorage));
+	const [projectBindings, setProjectBindings] = useState<ProjectLocationBinding[]>(() =>
+		loadProjectBindings(localStorage),
+	);
+	const [locationGuide, setLocationGuide] = useState<{
+		projectName: string;
+		defaultPath: string;
+		host: LocationGuideHost;
+	} | null>(null);
+	const pendingHostActionRef = useRef<
+		| { kind: "openSession"; hostId: string; sessionId: string }
+		| { kind: "newSession"; hostId: string; cwd: string }
+		| null
+	>(null);
+	useEffect(() => {
+		const pool = new NodeConnectionPool({ connectTimeoutMs: 6000 });
+		nodePoolRef.current = pool;
+		return () => {
+			pool.dispose();
+			nodePoolRef.current = null;
+		};
+	}, []);
+	useEffect(() => {
+		nodePoolRef.current?.syncTargets(connTargets);
+		setMultiHostIndex(current => {
+			const next = pruneMultiHostIndex(current, connTargets);
+			if (next !== current) saveMultiHostIndex(localStorage, next);
+			return next;
+		});
+	}, [connTargets]);
+	const updateMultiHostIndex = useCallback(
+		(updater: (current: MultiHostIndex) => MultiHostIndex): void => {
+			setMultiHostIndex(current => {
+				const next = updater(current);
+				if (next !== current) saveMultiHostIndex(localStorage, next);
+				return next;
+			});
+		},
+		[],
+	);
+	const handleActiveProjectsLoaded = useCallback(
+		(projects: WorkspaceProject[]): void => {
+			const activeRow = connTargetsRef.current.find(row => row.id === activeTargetId);
+			if (!activeRow) return;
+			updateMultiHostIndex(current =>
+				upsertHostSnapshot(current, activeRow, {
+					state: status === "open" ? "online" : current[activeRow.id]?.state ?? "idle",
+					projects,
+					error: null,
+					updatedAt: Date.now(),
+				}),
+			);
+		},
+		[activeTargetId, status, updateMultiHostIndex],
+	);
 	const applyCreatedProject = useCallback((result: WorkspaceMutationResult): void => {
 		const root = result.workspace.root;
 		setProject(root);
@@ -4550,6 +4629,27 @@ function AppInner(): ReactNode {
 						return next ?? prev;
 					});
 					syncUnread(list);
+					const activeRow = connTargetsRef.current.find(row => row.id === activeTargetId);
+					if (activeRow) {
+						const cachedSessions: CachedHostSession[] = list
+							.filter(r => !r.subagent && !r.advisor && r.agentRole?.id !== "bot" && r.agentRole?.id !== "group")
+							.map(r => ({
+								id: r.id,
+								label: r.title?.trim() || r.id.slice(0, 8),
+								cwd: r.cwd ?? "",
+								updatedAt: typeof r.updatedAt === "number" ? r.updatedAt : Date.parse(r.timestamp ?? "") || 0,
+								...(r.working ? { working: true } : {}),
+								...(r.paused ? { paused: true } : {}),
+							}));
+						updateMultiHostIndex(current =>
+							upsertHostSnapshot(current, activeRow, {
+								state: "online",
+								sessions: cachedSessions,
+								error: null,
+								updatedAt: Date.now(),
+							}),
+						);
+					}
 					// Tree sync: session.list is the freshest source of which
 					// sessions exist. If its id set drifts from the sidebar
 					// tree's (a session created or deleted outside this window,
@@ -5651,6 +5751,143 @@ function AppInner(): ReactNode {
 		setAttemptTargetId(null);
 	}, []);
 
+	/** Shared WSL preflight + isolated port + managed daemon start + in-memory token read. */
+	const prepareWslTarget = useCallback(
+		async (
+			target: ConnectionTarget,
+			opts: { onInfo?: (dedupeKey: string, message: string) => void } = {},
+		): Promise<{ ok: true; effectiveTarget: ConnectionTarget; wslToken?: string } | { ok: false; message: string }> => {
+			const bridge = shellBridge();
+			const localRow = connTargetsRef.current.find(row => row.id === LOCAL_TARGET_ID);
+			const localPort = daemonPortOf(localRow?.url ?? localTargetUrl(DEFAULT_PORT));
+			let effectiveTarget = target;
+			let wslToken: string | undefined;
+			let distro = target.distro?.trim() ?? "";
+			let wslMusepiPath: string | undefined;
+			// 0) Pin/verify Windows Lxss registration GUID and follow distro renames.
+			if (distro && bridge?.readWslDistroGuid) {
+				const guidRes = await bridge
+					.readWslDistroGuid({ distro, expectedGuid: target.expectedWslDistroGuid })
+					.catch(() => null);
+				if (guidRes?.ok) {
+					const guidVerdict = verifyWslDistroGuid(target.expectedWslDistroGuid, guidRes.guid);
+					if (guidVerdict.kind === "mismatch") {
+						return {
+							ok: false,
+							message: t("settings.wslDistroGuidMismatch", {
+								distro,
+								expected: guidVerdict.expectedGuid.slice(0, 8),
+								actual: guidVerdict.actualGuid.slice(0, 8),
+							}),
+						};
+					}
+					if (guidVerdict.kind === "pin") {
+						effectiveTarget = { ...effectiveTarget, expectedWslDistroGuid: guidVerdict.guid };
+					}
+					if (guidRes.renamedFrom && guidRes.distro && guidRes.distro !== distro) {
+						const prevDistro = distro;
+						distro = guidRes.distro;
+						effectiveTarget = { ...effectiveTarget, distro };
+						opts.onInfo?.(`wsl-renamed:${target.id}`, t("settings.wslDistroRenamed", { from: prevDistro, to: distro }));
+					}
+				}
+			}
+			// 1) Pre-flight: verify `musepi` exists inside the target WSL distro.
+			if (distro && bridge?.probeWslMusepi) {
+				const probe = await bridge.probeWslMusepi({ distro });
+				const verdict = evaluateWslProbeOutcome(probe, distro);
+				if (!verdict.ok) {
+					if (verdict.reason === "musepi-not-installed" && bridge.getWslArtifactStatus && bridge.deployWslArtifact) {
+						const artifact = await bridge.getWslArtifactStatus({ distro }).catch(() => null);
+						if (artifact?.available) {
+							opts.onInfo?.(`wsl-deploy:${target.id}`, t("settings.wslDeploying"));
+							const deployed = await bridge.deployWslArtifact({ distro });
+							if (!deployed.ok) {
+								return {
+									ok: false,
+									message: t("settings.wslDeployFailed", { distro, error: deployed.error || deployed.reason }),
+								};
+							}
+							wslMusepiPath = deployed.path;
+						}
+					}
+					if (!wslMusepiPath) {
+						const msg = verdict.installCommand
+							? t("settings.wslMusepiMissing", { distro, cmd: verdict.installCommand })
+							: t("settings.wslProbeFailed", { distro, error: verdict.detail });
+						return { ok: false, message: msg };
+					}
+				} else {
+					wslMusepiPath = verdict.path;
+				}
+			}
+			// 2) Isolate loopback port away from the Windows local daemon (8300).
+			const managed = managedStatusesRef.current[target.id];
+			let port =
+				managed?.status === "running" && managed.listeningPort
+					? managed.listeningPort
+					: daemonPortOf(effectiveTarget.url);
+			if (managed?.status !== "running" && isTargetPortCollidingWithLocal(effectiveTarget, localPort)) {
+				const avoid = [
+					localPort,
+					...connTargetsRef.current
+						.filter(row => row.id !== target.id && isLoopbackUrl(row.url))
+						.map(row => daemonPortOf(row.url)),
+				];
+				const free = await bridge?.findFreeLoopbackPort?.(avoid).catch(() => null);
+				port =
+					typeof free === "number" && free > 0
+						? free
+						: suggestForwardedPort(connTargetsRef.current, localPort);
+			}
+			if (port !== daemonPortOf(effectiveTarget.url)) {
+				effectiveTarget = { ...effectiveTarget, url: withReplacedPort(effectiveTarget.url, port) };
+			}
+			// 3) Auto-start the managed WSL daemon when not already running.
+			if (distro && bridge?.startWslDaemon && managed?.status !== "running") {
+				let started = await bridge.startWslDaemon({
+					id: target.id,
+					distro,
+					port,
+					...(wslMusepiPath ? { musepiPath: wslMusepiPath } : {}),
+				});
+				if (!started.ok && started.reason === "port-in-use") {
+					const avoid = [
+						localPort,
+						port,
+						...connTargetsRef.current
+							.filter(row => row.id !== target.id && isLoopbackUrl(row.url))
+							.map(row => daemonPortOf(row.url)),
+					];
+					const free = await bridge.findFreeLoopbackPort?.(avoid).catch(() => null);
+					const retryPort =
+						typeof free === "number" && free > 0
+							? free
+							: suggestForwardedPort([...connTargetsRef.current, effectiveTarget], localPort);
+					port = retryPort;
+					effectiveTarget = { ...effectiveTarget, url: withReplacedPort(effectiveTarget.url, retryPort) };
+					started = await bridge.startWslDaemon({
+						id: target.id,
+						distro,
+						port: retryPort,
+						...(wslMusepiPath ? { musepiPath: wslMusepiPath } : {}),
+					});
+				}
+				if (!started.ok && started.reason !== "already-running") {
+					const reason = started.status?.error || started.error || started.reason;
+					return { ok: false, message: t("settings.wslStartFailed", { distro, error: reason }) };
+				}
+			}
+			// 3b) Read the WSL daemon's per-boot `ws.token` strictly in memory.
+			if (distro && !effectiveTarget.token && bridge?.readWslDaemonToken) {
+				const tokRes = await bridge.readWslDaemonToken({ distro }).catch(() => null);
+				if (tokRes?.ok && tokRes.token) wslToken = tokRes.token;
+			}
+			return { ok: true, effectiveTarget, ...(wslToken ? { wslToken } : {}) };
+		},
+		[],
+	);
+
 	/** Connect from one stored target: the only path the manager and switchers use. */
 	const connectToTarget = useCallback(
 		/**
@@ -5683,147 +5920,17 @@ function AppInner(): ReactNode {
 				pushActionToast({ kind: "error", dedupeKey: `env-switch-err:${target.id}`, message });
 			};
 
-			const bridge = shellBridge();
-			const localRow = connTargetsRef.current.find(row => row.id === LOCAL_TARGET_ID);
-			const localPort = daemonPortOf(localRow?.url ?? localTargetUrl(DEFAULT_PORT));
-
 			try {
 				if (target.kind === "wsl") {
-					let distro = target.distro?.trim() ?? "";
-					let wslMusepiPath: string | undefined;
-					// 0) Pin/verify Windows Lxss registration GUID and follow distro renames.
-					if (distro && bridge?.readWslDistroGuid) {
-						const guidRes = await bridge
-							.readWslDistroGuid({ distro, expectedGuid: target.expectedWslDistroGuid })
-							.catch(() => null);
-						if (guidRes?.ok) {
-							const guidVerdict = verifyWslDistroGuid(target.expectedWslDistroGuid, guidRes.guid);
-							if (guidVerdict.kind === "mismatch") {
-								recordFailure(
-									t("settings.wslDistroGuidMismatch", {
-										distro,
-										expected: guidVerdict.expectedGuid.slice(0, 8),
-										actual: guidVerdict.actualGuid.slice(0, 8),
-									}),
-								);
-								return false;
-							}
-							if (guidVerdict.kind === "pin") {
-								effectiveTarget = { ...effectiveTarget, expectedWslDistroGuid: guidVerdict.guid };
-							}
-							if (guidRes.renamedFrom && guidRes.distro && guidRes.distro !== distro) {
-								const prevDistro = distro;
-								distro = guidRes.distro;
-								effectiveTarget = { ...effectiveTarget, distro };
-								pushActionToast({
-									kind: "info",
-									dedupeKey: `wsl-renamed:${target.id}`,
-									message: t("settings.wslDistroRenamed", { from: prevDistro, to: distro }),
-								});
-							}
-						}
+					const prepared = await prepareWslTarget(target, {
+						onInfo: (dedupeKey, message) => pushActionToast({ kind: "info", dedupeKey, message }),
+					});
+					if (!prepared.ok) {
+						recordFailure(prepared.message);
+						return false;
 					}
-					// 1) Pre-flight: verify `musepi` exists inside the target WSL distro.
-					// On explicit user switch, deploy the bundled offline tarball when available.
-					if (distro && bridge?.probeWslMusepi) {
-						const probe = await bridge.probeWslMusepi({ distro });
-						const verdict = evaluateWslProbeOutcome(probe, distro);
-						if (!verdict.ok) {
-							if (verdict.reason === "musepi-not-installed" && bridge.getWslArtifactStatus && bridge.deployWslArtifact) {
-								const artifact = await bridge.getWslArtifactStatus({ distro }).catch(() => null);
-								if (artifact?.available) {
-									pushActionToast({
-										kind: "info",
-										dedupeKey: `wsl-deploy:${target.id}`,
-										message: t("settings.wslDeploying"),
-									});
-									const deployed = await bridge.deployWslArtifact({ distro });
-									if (!deployed.ok) {
-										recordFailure(
-											t("settings.wslDeployFailed", { distro, error: deployed.error || deployed.reason }),
-										);
-										return false;
-									}
-									wslMusepiPath = deployed.path;
-								}
-							}
-							if (!wslMusepiPath) {
-								const msg = verdict.installCommand
-									? t("settings.wslMusepiMissing", { distro, cmd: verdict.installCommand })
-									: t("settings.wslProbeFailed", { distro, error: verdict.detail });
-								recordFailure(msg);
-								return false;
-							}
-						} else {
-							wslMusepiPath = verdict.path;
-						}
-					}
-
-					// 2) Isolate loopback port away from the Windows local daemon (8300).
-					const managed = managedStatusesRef.current[target.id];
-					let port =
-						managed?.status === "running" && managed.listeningPort
-							? managed.listeningPort
-							: daemonPortOf(effectiveTarget.url);
-					if (managed?.status !== "running" && isTargetPortCollidingWithLocal(effectiveTarget, localPort)) {
-						const avoid = [
-							localPort,
-							...connTargetsRef.current
-								.filter(row => row.id !== target.id && isLoopbackUrl(row.url))
-								.map(row => daemonPortOf(row.url)),
-						];
-						const free = await bridge?.findFreeLoopbackPort?.(avoid).catch(() => null);
-						port =
-							typeof free === "number" && free > 0
-								? free
-								: suggestForwardedPort(connTargetsRef.current, localPort);
-					}
-					if (port !== daemonPortOf(effectiveTarget.url)) {
-						effectiveTarget = { ...effectiveTarget, url: withReplacedPort(effectiveTarget.url, port) };
-					}
-
-					// 3) Auto-start the managed WSL daemon when not already running.
-					if (distro && bridge?.startWslDaemon && managed?.status !== "running") {
-						let started = await bridge.startWslDaemon({
-							id: target.id,
-							distro,
-							port,
-							...(wslMusepiPath ? { musepiPath: wslMusepiPath } : {}),
-						});
-						if (!started.ok && started.reason === "port-in-use") {
-							const avoid = [
-								localPort,
-								port,
-								...connTargetsRef.current
-									.filter(row => row.id !== target.id && isLoopbackUrl(row.url))
-									.map(row => daemonPortOf(row.url)),
-							];
-							const free = await bridge.findFreeLoopbackPort?.(avoid).catch(() => null);
-							const retryPort =
-								typeof free === "number" && free > 0
-									? free
-									: suggestForwardedPort([...connTargetsRef.current, effectiveTarget], localPort);
-							port = retryPort;
-							effectiveTarget = { ...effectiveTarget, url: withReplacedPort(effectiveTarget.url, retryPort) };
-							started = await bridge.startWslDaemon({
-								id: target.id,
-								distro,
-								port: retryPort,
-								...(wslMusepiPath ? { musepiPath: wslMusepiPath } : {}),
-							});
-						}
-						if (!started.ok && started.reason !== "already-running") {
-							const reason = started.status?.error || started.error || started.reason;
-							recordFailure(t("settings.wslStartFailed", { distro, error: reason }));
-							return false;
-						}
-					}
-
-					// 3b) Read the WSL daemon's per-boot `ws.token` strictly in memory (never persisted on the row).
-					if (distro && !effectiveTarget.token && bridge?.readWslDaemonToken) {
-						const tokRes = await bridge.readWslDaemonToken({ distro }).catch(() => null);
-						if (tokRes?.ok && tokRes.token) wslToken = tokRes.token;
-					}
+					effectiveTarget = prepared.effectiveTarget;
+					wslToken = prepared.wslToken;
 				}
 
 				const candidateUrls = buildCandidateUrls(effectiveTarget).map(candidate =>
@@ -5869,7 +5976,137 @@ function AppInner(): ReactNode {
 				}
 			}
 		},
-		[connect, status, activeTargetId],
+		[connect, status, activeTargetId, prepareWslTarget],
+	);
+
+	/**
+	 * Obtain an open `RpcClient` for any configured host via `NodeConnectionPool`
+	 * without switching the active daemon or hiding the current host's sessions.
+	 */
+	const ensureHostRpc = useCallback(
+		async (target: ConnectionTarget): Promise<RpcClient | null> => {
+			if (target.id === activeTargetId && rpcRef.current && status === "open") {
+				return rpcRef.current;
+			}
+			const pool = nodePoolRef.current;
+			if (!pool) return null;
+			let transientTarget: ConnectionTarget = target;
+			if (target.kind === "wsl") {
+				const prepared = await prepareWslTarget(target);
+				if (!prepared.ok) throw new Error(prepared.message);
+				transientTarget = prepared.wslToken
+					? { ...prepared.effectiveTarget, token: prepared.wslToken }
+					: prepared.effectiveTarget;
+				if (
+					prepared.effectiveTarget.url !== target.url ||
+					prepared.effectiveTarget.expectedWslDistroGuid !== target.expectedWslDistroGuid ||
+					prepared.effectiveTarget.distro !== target.distro
+				) {
+					setConnTargets(current => storeTarget(current, prepared.effectiveTarget));
+				}
+			}
+			pool.register(transientTarget);
+			const client = await pool.connect(transientTarget.id);
+			return client as unknown as RpcClient;
+		},
+		[activeTargetId, status, prepareWslTarget],
+	);
+
+	const refreshSecondaryHost = useCallback(
+		async (hostId: string): Promise<void> => {
+			const target = connTargetsRef.current.find(row => row.id === hostId);
+			if (!target) return;
+			updateMultiHostIndex(current =>
+				upsertHostSnapshot(current, target, { state: "connecting", error: null }),
+			);
+			try {
+				const client = await ensureHostRpc(target);
+				if (!client) throw new Error(t("locationGuide.connectFailed", { host: target.label }));
+				const [rows, sessionRows] = await Promise.all([
+					listProjects(client),
+					client.request<Array<SessionMetaRow & { id: string }>>("session.list"),
+				]);
+				const projects = visibleSidebarProjects(rows);
+				const sessions: CachedHostSession[] = (sessionRows ?? [])
+					.filter(r => !r.subagent && !r.advisor && r.agentRole?.id !== "bot" && r.agentRole?.id !== "group")
+					.map(r => ({
+						id: r.id,
+						label: r.title?.trim() || r.id.slice(0, 8),
+						cwd: r.cwd ?? "",
+						updatedAt: typeof r.updatedAt === "number" ? r.updatedAt : Date.parse(r.timestamp ?? "") || 0,
+						...(r.working ? { working: true } : {}),
+						...(r.paused ? { paused: true } : {}),
+					}));
+				updateMultiHostIndex(current =>
+					upsertHostSnapshot(current, target, {
+						state: "online",
+						projects,
+						sessions,
+						error: null,
+						updatedAt: Date.now(),
+					}),
+				);
+			} catch (failure) {
+				const message = failure instanceof Error ? failure.message : String(failure);
+				updateMultiHostIndex(current =>
+					upsertHostSnapshot(current, target, { state: "error", error: message }),
+				);
+				pushActionToast({ kind: "error", dedupeKey: `host-sync:${hostId}`, message });
+			}
+		},
+		[ensureHostRpc, updateMultiHostIndex],
+	);
+
+	// Automatically hydrate already-running managed secondary hosts without cold-booting offline ones.
+	const syncedRunningRef = useRef<Set<string>>(new Set());
+	useEffect(() => {
+		for (const target of connTargets) {
+			if (target.id === activeTargetId) continue;
+			const managed = managedStatuses[target.id];
+			if (managed?.status === "running" && !syncedRunningRef.current.has(target.id)) {
+				syncedRunningRef.current.add(target.id);
+				void refreshSecondaryHost(target.id);
+			} else if (managed?.status !== "running") {
+				syncedRunningRef.current.delete(target.id);
+			}
+		}
+	}, [connTargets, managedStatuses, activeTargetId, refreshSecondaryHost]);
+
+	const resolveTargetRpcForProject = useCallback(
+		async (location: ProjectLocationChoice): Promise<{ rpc: RpcClient; label: string } | null> => {
+			const choice = projectDaemonChoice(
+				location,
+				connTargetsRef.current,
+				chosenTargetIdRef.current,
+			);
+			if (choice.kind === "missing-host" || choice.kind === "unreachable") return null;
+			const target =
+				choice.kind === "switch"
+					? choice.target
+					: connTargetsRef.current.find(row => row.id === chosenTargetIdRef.current);
+			if (!target) return null;
+			const client = await ensureHostRpc(target);
+			return client ? { rpc: client, label: target.label } : null;
+		},
+		[ensureHostRpc],
+	);
+
+	const secondaryHostSections = useMemo(
+		() => buildSecondaryHostSections(activeTargetId ?? LOCAL_TARGET_ID, connTargets, multiHostIndex),
+		[activeTargetId, connTargets, multiHostIndex],
+	);
+
+	const activeHostBadge = useMemo(() => {
+		const row = connTargets.find(t => t.id === activeTargetId);
+		return row ? { label: row.label, kind: row.kind } : null;
+	}, [connTargets, activeTargetId]);
+
+	const locationTargets = useMemo(
+		() =>
+			connTargets
+				.filter(row => row.id !== activeTargetId)
+				.map(row => ({ id: row.id, label: row.label, kind: row.kind })),
+		[connTargets, activeTargetId],
 	);
 
 	/**
@@ -7273,6 +7510,54 @@ function AppInner(): ReactNode {
 			location: projectLocation,
 		});
 	}, [projectLocation]);
+
+	// Race-free host action handoff after switching the active daemon to a remote/WSL session.
+	useEffect(() => {
+		const pending = pendingHostActionRef.current;
+		if (!pending || pending.hostId !== activeTargetId || !rpc || status !== "open") return;
+		pendingHostActionRef.current = null;
+		if (pending.kind === "openSession") {
+			selectSession(pending.sessionId);
+		} else {
+			void createSession({ cwd: pending.cwd });
+		}
+	}, [activeTargetId, rpc, status, selectSession, createSession]);
+
+	const openRemoteSession = useCallback(
+		(hostId: string, sessionId: string): void => {
+			if (hostId === activeTargetId && status === "open") {
+				selectSession(sessionId);
+				return;
+			}
+			const target = connTargetsRef.current.find(row => row.id === hostId);
+			if (!target) return;
+			pendingHostActionRef.current = { kind: "openSession", hostId, sessionId };
+			void connectToTarget(target).then(ok => {
+				if (!ok && pendingHostActionRef.current?.hostId === hostId) {
+					pendingHostActionRef.current = null;
+				}
+			});
+		},
+		[activeTargetId, status, selectSession, connectToTarget],
+	);
+
+	const newSessionOnHost = useCallback(
+		(hostId: string, cwd: string): void => {
+			if (hostId === activeTargetId && status === "open") {
+				void createSession({ cwd });
+				return;
+			}
+			const target = connTargetsRef.current.find(row => row.id === hostId);
+			if (!target) return;
+			pendingHostActionRef.current = { kind: "newSession", hostId, cwd };
+			void connectToTarget(target).then(ok => {
+				if (!ok && pendingHostActionRef.current?.hostId === hostId) {
+					pendingHostActionRef.current = null;
+				}
+			});
+		},
+		[activeTargetId, status, createSession, connectToTarget],
+	);
 
 	const sendPrompt = useCallback(
 		async (
@@ -10787,6 +11072,36 @@ function AppInner(): ReactNode {
 								onDeleteSession={deleteSession}
 								onExportSession={exportSessionById}
 								onRetitleSession={retitleSessionById}
+								onProjectsLoaded={handleActiveProjectsLoaded}
+								activeHostBadge={activeHostBadge}
+								secondaryHosts={secondaryHostSections}
+								locationTargets={locationTargets}
+								onOpenRemoteSession={openRemoteSession}
+								onNewSessionOnHost={newSessionOnHost}
+								onRefreshHost={hostId => void refreshSecondaryHost(hostId)}
+								onSetProjectLocation={({ name, root, targetHostId }) => {
+									const target = connTargetsRef.current.find(row => row.id === targetHostId);
+									if (!target) return;
+									const existing = findProjectBinding(projectBindings, name, target.id);
+									const defaultPath =
+										existing?.path ??
+										(target.kind === "wsl"
+											? (() => {
+													const mapped = resolveWorkspacePathForTarget(root, target);
+													return mapped.ok && mapped.translated ? mapped.path : "";
+												})()
+											: "");
+									setLocationGuide({
+										projectName: name,
+										defaultPath,
+										host: {
+											id: target.id,
+											label: target.label,
+											kind: target.kind,
+											...(target.distro ? { distro: target.distro } : {}),
+										},
+									});
+								}}
 							/>
 							{/* Task center's left panel occupies the SAME slot as the
 							 * session list. Both stay mounted: `data-panel` swaps which
@@ -12036,8 +12351,77 @@ function AppInner(): ReactNode {
 					onCreateSshTarget={createSshTargetForProject}
 					onListRemoteContainers={listRemoteContainersForProject}
 					onAdoptContainer={adoptContainerForProject}
+					resolveTargetRpc={resolveTargetRpcForProject}
+					onOpenLocationGuide={({ name, location, path: initialPath }) => {
+						const choice = projectDaemonChoice(
+							location,
+							connTargetsRef.current,
+							chosenTargetIdRef.current,
+						);
+						if (choice.kind === "missing-host" || choice.kind === "unreachable") return;
+						const target =
+							choice.kind === "switch"
+								? choice.target
+								: connTargetsRef.current.find(row => row.id === chosenTargetIdRef.current);
+						if (!target) return;
+						const existing = findProjectBinding(projectBindings, name, target.id);
+						setProjectDialog(null);
+						setLocationGuide({
+							projectName: name,
+							defaultPath: initialPath || existing?.path || "",
+							host: {
+								id: target.id,
+								label: target.label,
+								kind: target.kind,
+								...(target.distro ? { distro: target.distro } : {}),
+							},
+						});
+					}}
 					onClose={() => setProjectDialog(null)}
 					onSaved={applyCreatedProject}
+				/>
+				<SetProjectLocationDialog
+					open={locationGuide !== null}
+					projectName={locationGuide?.projectName ?? ""}
+					defaultPath={locationGuide?.defaultPath ?? ""}
+					host={locationGuide?.host ?? null}
+					resolveHostRpc={async () => {
+						if (!locationGuide) return null;
+						const target = connTargetsRef.current.find(row => row.id === locationGuide.host.id);
+						return target ? ensureHostRpc(target) : null;
+					}}
+					onClose={() => setLocationGuide(null)}
+					onSaved={({ hostId, path: savedPath, workspace }) => {
+						setProjectBindings(current => {
+							const next = upsertProjectBinding(current, {
+								displayName: workspace.name || locationGuide?.projectName || savedPath,
+								hostId,
+								path: savedPath,
+							});
+							saveProjectBindings(localStorage, next);
+							return next;
+						});
+						const target = connTargetsRef.current.find(row => row.id === hostId);
+						if (target) {
+							updateMultiHostIndex(current => {
+								const existing = current[hostId]?.projects ?? [];
+								const merged = [
+									workspace,
+									...existing.filter(p => p.id !== workspace.id && !directoriesEqual(p.root, workspace.root)),
+								];
+								return upsertHostSnapshot(current, target, {
+									state: "online",
+									projects: merged,
+									error: null,
+									updatedAt: Date.now(),
+								});
+							});
+							void refreshSecondaryHost(hostId);
+						}
+						if (hostId === activeTargetId) {
+							applyCreatedProject({ workspace, duplicates: [] });
+						}
+					}}
 				/>
 				{/* Ask card (TUI ask parity) renders inside ChatView as a floating
 				 * card above the composer —

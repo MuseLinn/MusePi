@@ -1,0 +1,266 @@
+import "./happy-dom-shim";
+import { afterEach, describe, expect, it } from "bun:test";
+import type { RpcClient } from "@musepi/client-core";
+import type { SecondaryHostSection } from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
+import { SetProjectLocationDialog } from "@musepi/client-ui-layout/src/client/SetProjectLocationDialog";
+import { SessionSidebar } from "@musepi/client-ui-sidebar/src/client/SessionSidebar";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+const mounted = new Set<Root>();
+
+async function flush(frames = 6): Promise<void> {
+	await act(async () => {
+		for (let index = 0; index < frames; index++) await Bun.sleep(10);
+	});
+}
+
+afterEach(async () => {
+	for (const root of mounted) await act(async () => root.unmount());
+	mounted.clear();
+	document.body.innerHTML = "";
+	localStorage.clear();
+});
+
+async function mount(ui: React.ReactNode): Promise<{ container: HTMLElement; root: Root }> {
+	const container = document.createElement("div");
+	document.body.appendChild(container);
+	const root = createRoot(container);
+	mounted.add(root);
+	await act(async () => root.render(ui));
+	await flush();
+	return { container, root };
+}
+
+function setInputValue(input: HTMLInputElement, value: string): void {
+	Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+	const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
+	(
+		input[propsKey as keyof HTMLInputElement] as unknown as { onChange(e: { target: HTMLInputElement }): void }
+	).onChange({ target: input });
+}
+
+describe("SetProjectLocationDialog", () => {
+	it("maps Windows paths for WSL, browses target host RPC, and registers workspace on target", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const saved: Array<{ hostId: string; path: string }> = [];
+		let closed = 0;
+		const targetRpc = {
+			async request<T>(method: string, params?: unknown): Promise<T> {
+				calls.push({ method, params });
+				if (method === "fs.list") {
+					return {
+						path: "/home/linn",
+						parent: "/home",
+						entries: [{ name: "MusePi", path: "/home/linn/MusePi", isDir: true }],
+					} as T;
+				}
+				if (method === "workspace.create") {
+					const input = params as { root: string; name?: string };
+					return {
+						workspace: {
+							id: "ws-wsl-1",
+							name: input.name ?? "MusePi",
+							root: input.root,
+							kind: "managed",
+							additionalDirs: [],
+							createdAt: 1,
+							lastOpenedAt: 1,
+						},
+						duplicates: [],
+					} as T;
+				}
+				throw new Error(`unexpected ${method}`);
+			},
+		} as unknown as RpcClient;
+
+		await mount(
+			<SetProjectLocationDialog
+				open
+				projectName="MusePi"
+				host={{ id: "wsl-u26", label: "WSL-Ubuntu26", kind: "wsl", distro: "Ubuntu-26.04" }}
+				resolveHostRpc={async () => targetRpc}
+				onClose={() => {
+					closed += 1;
+				}}
+				onSaved={result => saved.push({ hostId: result.hostId, path: result.path })}
+			/>,
+		);
+
+		// Step 1 -> Existing folder
+		const existingBtn = document.querySelector("[data-location-choice='existing']") as HTMLButtonElement;
+		expect(existingBtn).toBeTruthy();
+		await act(async () => existingBtn.click());
+		await flush();
+
+		const input = document.querySelector("[data-location-path-input]") as HTMLInputElement;
+		await act(async () => setInputValue(input, "D:\\Projects\\Agents\\MusePi"));
+		await flush();
+		expect(document.querySelector("[data-location-wsl-preview]")?.textContent).toContain(
+			"/mnt/d/Projects/Agents/MusePi",
+		);
+
+		// Browse host filesystem hits targetRpc.fs.list
+		const browseBtn = document.querySelector("[data-location-browse]") as HTMLButtonElement;
+		await act(async () => browseBtn.click());
+		await flush();
+		expect(calls.some(c => c.method === "fs.list")).toBe(true);
+		const closePicker = document.querySelector(".gui-path-picker .gui-btn") as HTMLButtonElement;
+		await act(async () => closePicker.click());
+		await flush();
+
+		// Submit maps D:\... -> /mnt/d/... on the WSL daemon
+		const submitBtn = document.querySelector("[data-location-submit]") as HTMLButtonElement;
+		await act(async () => submitBtn.click());
+		await flush();
+		expect(calls.find(c => c.method === "workspace.create")?.params).toEqual({
+			root: "/mnt/d/Projects/Agents/MusePi",
+			name: "MusePi",
+		});
+		expect(saved).toEqual([{ hostId: "wsl-u26", path: "/mnt/d/Projects/Agents/MusePi" }]);
+		expect(closed).toBe(1);
+	});
+
+	it("validates folder name and auto-creates on target host via workspace.create", async () => {
+		const calls: Array<{ method: string; params: unknown }> = [];
+		const targetRpc = {
+			async request<T>(method: string, params?: unknown): Promise<T> {
+				calls.push({ method, params });
+				return {
+					workspace: {
+						id: "ws-auto",
+						name: "demo",
+						root: "/home/linn/Projects/demo",
+						kind: "managed",
+						additionalDirs: [],
+						createdAt: 1,
+						lastOpenedAt: 1,
+					},
+					duplicates: [],
+				} as T;
+			},
+		} as unknown as RpcClient;
+
+		await mount(
+			<SetProjectLocationDialog
+				open
+				projectName="demo"
+				host={{ id: "ssh-dev", label: "devbox", kind: "ssh" }}
+				resolveHostRpc={async () => targetRpc}
+				onClose={() => {}}
+				onSaved={() => {}}
+			/>,
+		);
+
+		await act(async () =>
+			(document.querySelector("[data-location-choice='create-folder']") as HTMLButtonElement).click(),
+		);
+		await flush();
+		const nameInput = document.querySelector("[data-location-folder-name]") as HTMLInputElement;
+		await act(async () => setInputValue(nameInput, "../bad"));
+		await flush();
+		await act(async () => (document.querySelector("[data-location-submit]") as HTMLButtonElement).click());
+		await flush();
+		expect(document.querySelector("[data-location-error]")).toBeTruthy();
+		expect(calls).toHaveLength(0);
+
+		await act(async () => setInputValue(nameInput, "demo"));
+		await flush();
+		await act(async () => (document.querySelector("[data-location-submit]") as HTMLButtonElement).click());
+		await flush();
+		expect(calls[0]).toEqual({ method: "workspace.create", params: { root: "", name: "demo" } });
+	});
+});
+
+describe("SessionSidebar unified multi-host sections", () => {
+	it("renders secondary hosts side-by-side and routes open/new/refresh actions", async () => {
+		localStorage.setItem("musepi-gui-proj-view", "project");
+		const opened: Array<[string, string]> = [];
+		const created: Array<[string, string]> = [];
+		const refreshed: string[] = [];
+		const secondaryHosts: SecondaryHostSection[] = [
+			{
+				hostId: "wsl-u26",
+				label: "WSL-Ubuntu26",
+				kind: "wsl",
+				state: "online",
+				error: null,
+				updatedAt: 1,
+				groups: [
+					{
+						project: {
+							id: "wsl-p1",
+							name: "Home",
+							root: "/home/linn",
+							kind: "managed",
+							additionalDirs: [],
+							createdAt: 1,
+							lastOpenedAt: 1,
+						},
+						sessions: [{ id: "wsl-s1", label: "Ubuntu chat", cwd: "/home/linn", updatedAt: 10 }],
+					},
+				],
+				orphanSessions: [],
+			},
+		];
+		const rpc = {
+			async request<T>(method: string): Promise<T> {
+				if (method === "workspace.list") {
+					return {
+						workspaces: [
+							{
+								id: "win-p1",
+								name: "MusePi",
+								root: "D:\\Projects\\MusePi",
+								kind: "managed",
+								additionalDirs: [],
+								createdAt: 1,
+								lastOpenedAt: 1,
+							},
+						],
+					} as T;
+				}
+				return {} as T;
+			},
+		} as unknown as RpcClient;
+
+		await mount(
+			<SessionSidebar
+				nodes={[]}
+				sessionMeta={new Map()}
+				selectedId={null}
+				rpc={rpc}
+				collapsed={false}
+				onSelect={() => {}}
+				onNewSession={() => {}}
+				onOpenConnect={() => {}}
+				onOpenSearch={() => {}}
+				onDeleteArchived={async () => false}
+				secondaryHosts={secondaryHosts}
+				onOpenRemoteSession={(hostId, sessionId) => opened.push([hostId, sessionId])}
+				onNewSessionOnHost={(hostId, cwd) => created.push([hostId, cwd])}
+				onRefreshHost={hostId => refreshed.push(hostId)}
+			/>,
+		);
+
+		expect(
+			document.querySelector("[data-project-root='D:\\\\Projects\\\\MusePi']") ??
+				document.querySelector("[data-project-root]"),
+		).toBeTruthy();
+		expect(document.querySelector("[data-host-section='wsl-u26']")).toBeTruthy();
+		expect(document.querySelector("[data-host-session='wsl-u26:wsl-s1']")?.textContent).toContain("Ubuntu chat");
+
+		await act(async () =>
+			(document.querySelector("[data-host-session='wsl-u26:wsl-s1']") as HTMLButtonElement).click(),
+		);
+		await act(async () => (document.querySelector("[data-host-refresh='wsl-u26']") as HTMLButtonElement).click());
+		const newBtn = document.querySelector(
+			"[data-host-project='wsl-u26::/home/linn'] .gui-project-action--new",
+		) as HTMLButtonElement;
+		await act(async () => newBtn.click());
+
+		expect(opened).toEqual([["wsl-u26", "wsl-s1"]]);
+		expect(refreshed).toEqual(["wsl-u26"]);
+		expect(created).toEqual([["wsl-u26", "/home/linn"]]);
+	});
+});
