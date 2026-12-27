@@ -4805,6 +4805,13 @@ ipcMain.handle("remote-wsl-distro-guid", async (_event, raw) => {
 	return remoteTargets.readWslDistroRegistryId({ distro, expectedGuid });
 });
 
+ipcMain.handle("remote-wsl-daemon-token", async (_event, raw) => {
+	const input = raw && typeof raw === "object" ? raw : {};
+	const distro = typeof input.distro === "string" ? input.distro.trim() : "";
+	if (!distro || distro.startsWith("-")) return { ok: false, reason: "invalid-distro" };
+	return remoteTargets.readWslDaemonToken({ distro });
+});
+
 ipcMain.handle("remote-wsl-install-musepi", async (_event, raw) => {
 	const input = raw && typeof raw === "object" ? raw : {};
 	const distro = typeof input.distro === "string" ? input.distro.trim() : "";

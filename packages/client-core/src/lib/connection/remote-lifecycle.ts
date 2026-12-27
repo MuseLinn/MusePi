@@ -159,6 +159,10 @@ export interface ShellBridge {
 		| { ok: true; guid: string; version: 1 | 2 | null; distro?: string; renamedFrom?: string }
 		| { ok: false; reason: string; error?: string }
 	>;
+	/** Read the WSL daemon's per-boot loopback `ws.token` in memory (never persisted). */
+	readWslDaemonToken?(input: {
+		distro: string;
+	}): Promise<{ ok: true; token: string } | { ok: false; reason: string; error?: string }>;
 	/** Explicit user-triggered install into `$HOME/.musepi/bin` inside WSL. */
 	installWslMusepi?(input: {
 		distro: string;

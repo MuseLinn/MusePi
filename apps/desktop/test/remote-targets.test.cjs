@@ -1247,4 +1247,29 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 			reason: "invalid-destination",
 		});
 	});
+
+	it("reads the WSL daemon ws.token via --exec and reports missing/invalid cleanly", async () => {
+		const dir = tmpDir();
+		const okFakes = useFakes({ "wsl.exe": `${LOG_ARGV(dir)} process.stdout.write("tok-abc-123\\n");` });
+		expect(
+			await targets.readWslDaemonToken({
+				distro: "Ubuntu-26.04",
+				wslCommand: okFakes.command("wsl.exe"),
+			}),
+		).toEqual({ ok: true, token: "tok-abc-123" });
+		expect(readArgvLog(dir)[0]).toContain("-d Ubuntu-26.04 --exec sh -c");
+
+		const missFakes = useFakes({ "wsl.exe": "process.exit(44);" });
+		expect(
+			await targets.readWslDaemonToken({
+				distro: "Ubuntu-26.04",
+				wslCommand: missFakes.command("wsl.exe"),
+			}),
+		).toMatchObject({ ok: false, reason: "token-not-found" });
+
+		expect(await targets.readWslDaemonToken({ distro: "-bad" })).toEqual({
+			ok: false,
+			reason: "invalid-distro",
+		});
+	});
 });

@@ -605,6 +605,7 @@ contextBridge.exposeInMainWorld("musepiShell", {
 	startWslDaemon: input => ipcRenderer.invoke("remote-wsl-start", input),
 	probeWslMusepi: input => ipcRenderer.invoke("remote-wsl-probe-musepi", input),
 	readWslDistroGuid: input => ipcRenderer.invoke("remote-wsl-distro-guid", input),
+	readWslDaemonToken: input => ipcRenderer.invoke("remote-wsl-daemon-token", input),
 	installWslMusepi: input => ipcRenderer.invoke("remote-wsl-install-musepi", input),
 	getWslArtifactStatus: input => ipcRenderer.invoke("remote-wsl-artifact-status", input),
 	deployWslArtifact: input => ipcRenderer.invoke("remote-wsl-deploy-artifact", input),

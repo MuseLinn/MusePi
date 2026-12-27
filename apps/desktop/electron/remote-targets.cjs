@@ -1022,6 +1022,34 @@ async function listWslDistros(options = {}) {
 	return { ok: true, output: text };
 }
 
+/** Read the WSL daemon's per-boot loopback `ws.token` (never persisted by caller). */
+async function readWslDaemonToken(options = {}) {
+	const distro = typeof options.distro === "string" ? options.distro.trim() : "";
+	if (!distro || distro.startsWith("-")) return { ok: false, reason: "invalid-distro" };
+	const result = await runOnce(
+		options.wslCommand ?? "wsl.exe",
+		[
+			"-d",
+			distro,
+			"--exec",
+			"sh",
+			"-c",
+			'for f in /tmp/musepi-daemon/ws.token "${XDG_RUNTIME_DIR:-}/musepi-daemon/ws.token" "$HOME/.musepi/daemon/ws.token"; do if [ -n "$f" ] && [ -f "$f" ]; then cat "$f"; exit 0; fi; done; exit 44',
+		],
+		options.timeoutMs ?? 15_000,
+	);
+	if (!result.ok) {
+		return {
+			ok: false,
+			reason: result.code === 44 ? "token-not-found" : "read-failed",
+			error: (result.stderr || result.stdout).trim(),
+		};
+	}
+	const token = result.stdout.trim();
+	if (!token) return { ok: false, reason: "token-not-found" };
+	return { ok: true, token };
+}
+
 /** Lightweight check whether `musepi` exists inside a local WSL distribution. */
 async function probeWslMusepi(options = {}) {
 	const distro = typeof options.distro === "string" ? options.distro.trim() : "";
@@ -1457,6 +1485,7 @@ module.exports = {
 	probeWslArch,
 	probeWslMusepi,
 	readStagedWslArtifact,
+	readWslDaemonToken,
 	readWslDistroRegistryId,
 	resetForTests,
 	resumeDesiredTargets,

@@ -517,6 +517,7 @@ export function BotSettingsDialog({
 		const destPool = new NodeConnectionPool({ connectTimeoutMs: 6000 });
 		try {
 			let effectiveDest = destination;
+			let wslToken: string | undefined;
 			const bridge = shellBridge();
 			if (destination.kind === "wsl") {
 				let distro = destination.distro?.trim() ?? "";
@@ -587,8 +588,12 @@ export function BotSettingsDialog({
 						);
 					}
 				}
+				if (distro && !effectiveDest.token && bridge?.readWslDaemonToken) {
+					const tokRes = await bridge.readWslDaemonToken({ distro }).catch(() => null);
+					if (tokRes?.ok && tokRes.token) wslToken = tokRes.token;
+				}
 			}
-			destPool.register(effectiveDest);
+			destPool.register(wslToken ? { ...effectiveDest, token: wslToken } : effectiveDest);
 			const meta = await destPool
 				.request<{ platform?: string | null; environmentId?: string | null }>(effectiveDest.id, "system.meta", {})
 				.catch(() => null);
