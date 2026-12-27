@@ -87,6 +87,51 @@ describe("SharedComposerEditorHost", () => {
 		store.dispose();
 	});
 
+	it("defers docked SessionInfoCard mount across welcome -> session flip until next frame", async () => {
+		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 1200, 600));
+		const origRaf = globalThis.requestAnimationFrame;
+		const origCancel = globalThis.cancelAnimationFrame;
+		const rafQueue = new Map<number, FrameRequestCallback>();
+		let seq = 0;
+		globalThis.requestAnimationFrame = cb => {
+			const id = ++seq;
+			rafQueue.set(id, cb);
+			return id;
+		};
+		globalThis.cancelAnimationFrame = id => {
+			rafQueue.delete(id);
+		};
+
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		const store = new GuiSessionStore("defer-info-s1", { entries: [], cursor: 0 }, "C:/workspace");
+		try {
+			await act(async () => root.render(renderChat(null)));
+			expect(host.querySelector(".gui-session-info--dock")).toBeNull();
+
+			await act(async () => root.render(renderChat(store)));
+			// Frame 0: seat exists to preserve flex layout, heavy card body waits 1 frame.
+			expect(host.querySelector(".gui-session-info-seat")).not.toBeNull();
+			expect(host.querySelector(".gui-session-info--dock")).toBeNull();
+
+			// Flush rAF: docked card mounts cleanly on Frame 1.
+			await act(async () => {
+				for (const [, cb] of [...rafQueue]) {
+					rafQueue.clear();
+					cb(16);
+				}
+			});
+			expect(host.querySelector(".gui-session-info--dock")).not.toBeNull();
+		} finally {
+			globalThis.requestAnimationFrame = origRaf;
+			globalThis.cancelAnimationFrame = origCancel;
+			await act(async () => root.unmount());
+			host.remove();
+			store.dispose();
+		}
+	});
+
 	it("hides the native model capsule and shows runtime-managed model notice when pendingEngine is ACP", async () => {
 		const { HeroComposer } = await import("@musepi/client-ui-composer/src/composer/HeroComposer");
 		const host = document.createElement("div");

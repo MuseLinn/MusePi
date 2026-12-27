@@ -6255,6 +6255,30 @@ export function ChatView({
 	const sessionInfoVisible = sessionInfoDockOpen || sessionInfoFloatOpen;
 	const sessionInfoDockPresence = useExitPresence(sessionInfoDockOpen, SESSION_INFO_SEAT_EXIT_MS);
 	const sessionInfoFloatPresence = useExitPresence(sessionInfoFloatOpen, SESSION_INFO_SEAT_EXIT_MS);
+	// Defer mounting the docked SessionInfoCard body (git watch, connectors,
+	// plugins, flip-list) by one animation frame on a welcome → session flip so
+	// Frame 0 only runs the chat surface, preserved editor, send flight, and
+	// composer FLIP. Direct session mounts still render synchronously.
+	const [sessionInfoDeferReady, setSessionInfoDeferReady] = useState(() => store !== null);
+	useEffect(() => {
+		if (!store) {
+			setSessionInfoDeferReady(false);
+			return;
+		}
+		if (sessionInfoDeferReady) return;
+		let raf = 0;
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		const ready = () => setSessionInfoDeferReady(true);
+		if (typeof requestAnimationFrame === "function") {
+			raf = requestAnimationFrame(ready);
+		} else {
+			timer = setTimeout(ready, 0);
+		}
+		return () => {
+			if (raf) cancelAnimationFrame(raf);
+			if (timer !== null) clearTimeout(timer);
+		};
+	}, [store, sessionInfoDeferReady]);
 	// The float covers the transcript it reports on, so it dismisses like the
 	// other overlays: a press outside it, or Escape. Both clear only the
 	// narrow-row reveal — the stored preference stays, so the header toggle
@@ -7763,7 +7787,7 @@ export function ChatView({
 											className={`gui-session-info-seat${sessionInfoDockOpen ? "" : " gui-session-info-seat--closed"}`}
 											inert={sessionInfoDockOpen ? undefined : true}
 										>
-											{sessionInfoDockPresence.mounted && (
+											{sessionInfoDockPresence.mounted && sessionInfoDeferReady && (
 												<SessionInfoCard {...sessionInfoCardProps} mode="dock" />
 											)}
 										</div>
