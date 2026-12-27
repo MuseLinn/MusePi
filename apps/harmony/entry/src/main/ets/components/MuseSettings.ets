@@ -1576,6 +1576,16 @@ export struct MuseSettings {
 		return styles[index >= 0 && index < styles.length ? index : 0];
 	}
 
+	private topScrimStops(): Array<[ResourceColor, number]> {
+		const palette = this.activePalette();
+		const base = palette !== null ? palette.bg : (this.themeDark ? '#0E0F12' : '#F6F4F1');
+		return [
+			[themeHexWithAlpha(base, 0.86), 0],
+			[themeHexWithAlpha(base, 0.52), 0.52],
+			[themeHexWithAlpha(base, 0), 1],
+		];
+	}
+
 	private headerFrostBg(): ResourceColor {
 		const darkFills: string[] = ['#BA18171D', '#A618171D', '#8518171D', '#6618171D'];
 		const lightFills: string[] = ['#E0FAF9F7', '#CCFAF9F7', '#A8FAF9F7', '#80FAF9F7'];
@@ -1881,10 +1891,19 @@ export struct MuseSettings {
 				}
 				.width(38)
 				.height(38)
-				.backgroundColor(this.page === 'search' ? this.accentColor() : this.chipBg())
+				.backgroundBlurStyle(this.page === 'search' ? BlurStyle.NONE : this.blurStyleForTier(), {
+					colorMode: this.themeDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+				})
+				.backgroundColor(this.page === 'search' ? this.accentColor() : this.headerFrostBg())
+				.systemMaterial(this.page === 'search' ? undefined : this.headerGlassMaterial())
 				.border({
 					width: 0.5,
 					color: this.page === 'search' ? this.accentColor() : this.hairline(),
+				})
+				.shadow({
+					radius: 10,
+					color: this.themeDark ? '#40000000' : '#12000000',
+					offsetY: 2,
 				})
 				.hoverEffect(HoverEffect.Highlight)
 				.accessibilityText($r('app.string.settings_search_button_a11y'))
@@ -1895,9 +1914,10 @@ export struct MuseSettings {
 			}
 		}
 		.width('100%')
-		.height(64)
+		.height(54)
 		.padding({ left: 16, right: 14 })
 		.alignItems(VerticalAlign.Center)
+		.hitTestBehavior(HitTestMode.Transparent)
 	}
 
 	@Builder
@@ -6004,7 +6024,7 @@ export struct MuseSettings {
 
 	private contentTop(): number {
 		if (this.wide) {
-			return 68;
+			return 56;
 		}
 		return 8 + TITLE_BAR_SPACE;
 	}
@@ -7282,9 +7302,10 @@ export struct MuseSettings {
 				.width('100%')
 			}
 			.width('100%')
-			.padding({ left: 12, right: 12, top: 4, bottom: this.contentBottom() })
+			.padding({ left: 12, right: 12, top: this.wide ? 56 : 4, bottom: this.contentBottom() })
 		}
-		.layoutWeight(1)
+		.width('100%')
+		.height('100%')
 		.scrollBar(BarState.Off)
 		.edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
 		.align(Alignment.Top)
@@ -7625,51 +7646,62 @@ export struct MuseSettings {
 				if (this.wide) {
 					Stack({ alignContent: Alignment.TopStart }) {
 						Row() {
-							Column() {
+							// Left Settings rail: full-height list scrolls right under the bare
+							// bold title through a seamless progressive Gaussian blur.
+							Stack({ alignContent: Alignment.TopStart }) {
+								Column() {
+									this.sectionList()
+								}
+								.width('100%')
+								.height('100%')
+								.linearGradientBlur(38, {
+									fractionStops: [[1, 0], [0.82, 0.05], [0, 0.14]],
+									direction: GradientDirection.Bottom,
+								})
+
+								Row()
+									.width('100%')
+									.height(72)
+									.linearGradient({ angle: 180, colors: this.topScrimStops() })
+									.hitTestBehavior(HitTestMode.None)
+
 								this.header()
-								this.sectionList()
 							}
 							.width(this.listW())
 							.height('100%')
 							.border({ width: 0 })
 
+							// Right detail pane: full-height content scrolls right under the bare
+							// bold page title through the same progressive Gaussian blur — zero pill
+							// box, zero dead empty band.
 							Stack({ alignContent: Alignment.TopStart }) {
-								this.detailBody()
-
-								// Floating immersive glass header: cards scroll sharply right behind it.
-								Row() {
-									Row({ space: 8 }) {
-										Text(this.pageTitle())
-											.fontSize(18)
-											.fontWeight(FontWeight.Bold)
-											.fontColor(this.textPrimary())
-											.maxLines(1)
-									}
-									.height(42)
-									.padding({ left: 16, right: 16 })
-									.borderRadius(21)
-									.backgroundBlurStyle(this.blurStyleForTier(), {
-										colorMode: this.themeDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
-									})
-									.backgroundColor(this.headerFrostBg())
-									.systemMaterial(this.headerGlassMaterial())
-									.border({ width: 0.5, color: this.hairline() })
-									.shadow({
-										radius: 14,
-										color: this.themeDark ? '#4D000000' : '#14000000',
-										offsetY: 3,
-									})
-									.alignItems(VerticalAlign.Center)
-									Blank()
-										.hitTestBehavior(HitTestMode.None)
+								Column() {
+									this.detailBody()
 								}
 								.width('100%')
-								.padding({
-									left: 16,
-									right: 16 + this.titleButtonsReserve,
-									top: 10,
-									bottom: 6,
+								.height('100%')
+								.linearGradientBlur(38, {
+									fractionStops: [[1, 0], [0.82, 0.05], [0, 0.14]],
+									direction: GradientDirection.Bottom,
 								})
+
+								Row()
+									.width('100%')
+									.height(72)
+									.linearGradient({ angle: 180, colors: this.topScrimStops() })
+									.hitTestBehavior(HitTestMode.None)
+
+								Row() {
+									Text(this.pageTitle())
+										.fontSize(this.fs(22))
+										.fontWeight(FontWeight.Bold)
+										.fontColor(this.textPrimary())
+										.maxLines(1)
+										.layoutWeight(1)
+								}
+								.width('100%')
+								.height(54)
+								.padding({ left: 18, right: 18 + this.titleButtonsReserve })
 								.alignItems(VerticalAlign.Center)
 								.hitTestBehavior(HitTestMode.Transparent)
 							}
