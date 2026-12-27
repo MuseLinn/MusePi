@@ -737,7 +737,7 @@ export function buildBuiltinVmBootstrapSteps(port: number = LOCAL_RUNTIME_UML_DE
 	return [
 		`ip link set lo up 2>/dev/null; ip link set eth0 up 2>/dev/null; if ! ip addr show eth0 2>/dev/null | grep -q 'inet '; then udhcpc -i eth0 -n -q -s /usr/share/udhcpc/default.script 2>/dev/null || (ip addr replace 10.0.2.15/24 dev eth0 2>/dev/null; ip route replace default via 10.0.2.2 dev eth0 2>/dev/null); fi; grep -q nameserver /etc/resolv.conf 2>/dev/null || echo nameserver 10.0.2.3>/etc/resolv.conf`,
 		`mkdir -p /tmp/mw /root/.musepi/agent /root/workspace && printf '${payload}\\n'>/tmp/mw/health && printf '#!/bin/sh\\nprintf "HTTP/1.1 200 OK\\\\r\\\\nContent-Type: application/json\\\\r\\\\nConnection: close\\\\r\\\\n\\\\r\\\\n"\\ncat /tmp/mw/health\\n'>/tmp/mw/reply.sh && chmod +x /tmp/mw/reply.sh`,
-		`if [ -x /usr/local/bin/musepi ]; then (test -s /root/.musepi/local-daemon.token || head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /root/.musepi/local-daemon.token); chmod 600 /root/.musepi/local-daemon.token; T="$(cat /root/.musepi/local-daemon.token)"; (pgrep -f "musepi serve" >/dev/null 2>&1 || (pkill -f musepi-health.js 2>/dev/null; killall nc httpd 2>/dev/null; (cd /root/workspace && HOME=/root PI_CODING_AGENT_DIR=/root/.musepi/agent /usr/local/bin/musepi serve --port ${safePort} --host 0.0.0.0 --remote-token "$T" </dev/null >/tmp/musepi-daemon.log 2>&1 & echo $! > /tmp/musepi-daemon.pid))) && echo MUSEPI_DAEMON_OK; elif command -v node >/dev/null 2>&1 && [ -f /root/musepi-health.js ]; then (pgrep -f musepi-health.js >/dev/null 2>&1 || (node /root/musepi-health.js </dev/null >/tmp/musepi-health.log 2>&1 &)) && echo MUSEPI_HEALTH_OK; elif command -v httpd >/dev/null 2>&1; then killall httpd 2>/dev/null; httpd -p ${safePort} -h /tmp/mw && echo MUSEPI_HEALTH_OK; else pkill -f /tmp/mw/reply.sh 2>/dev/null; killall nc 2>/dev/null; (while true; do nc -l -p ${safePort} -e /tmp/mw/reply.sh >/dev/null 2>&1 || break; done) </dev/null >/dev/null 2>&1 & echo MUSEPI_HEALTH_OK; fi`,
+		`if [ -x /usr/local/bin/musepi ]; then (test -s /root/.musepi/local-daemon.token || head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /root/.musepi/local-daemon.token); chmod 600 /root/.musepi/local-daemon.token; T="$(cat /root/.musepi/local-daemon.token)"; (pgrep -f "[m]usepi serve" >/dev/null 2>&1 || (pkill -f "[m]usepi-health.js" 2>/dev/null; killall nc httpd 2>/dev/null; (cd /root/workspace && HOME=/root PI_CODING_AGENT_DIR=/root/.musepi/agent /usr/local/bin/musepi serve --port ${safePort} --host 0.0.0.0 --remote-token "$T" </dev/null >/tmp/musepi-daemon.log 2>&1 & echo $! > /tmp/musepi-daemon.pid))) && echo MUSEPI_DAEMON_OK; elif command -v node >/dev/null 2>&1 && [ -f /root/musepi-health.js ]; then (pgrep -f "[m]usepi-health.js" >/dev/null 2>&1 || (node /root/musepi-health.js </dev/null >/tmp/musepi-health.log 2>&1 &)) && echo MUSEPI_HEALTH_OK; elif command -v httpd >/dev/null 2>&1; then killall httpd 2>/dev/null; httpd -p ${safePort} -h /tmp/mw && echo MUSEPI_HEALTH_OK; else pkill -f "[/]tmp/mw/reply.sh" 2>/dev/null; killall nc 2>/dev/null; (while true; do nc -l -p ${safePort} -e /tmp/mw/reply.sh >/dev/null 2>&1 || break; done) </dev/null >/dev/null 2>&1 & echo MUSEPI_HEALTH_OK; fi`,
 	];
 }
 
@@ -747,11 +747,15 @@ export function buildBuiltinVmDaemonSetupSteps(
 	downloadUrl: string = 'https://github.com/MuseLinn/MusePi/releases/latest/download/musepi-linux-musl-arm64',
 ): string[] {
 	const safePort = port >= 1 && port <= 65535 ? Math.round(port) : LOCAL_RUNTIME_UML_DEFAULT_PORT;
-	const safeUrl = downloadUrl.replace(/'/g, '');
+	const safeUrl = downloadUrl.replace(/'/g, '').trim();
+	const isGzipUrl = /\.gz(\?.*)?$/i.test(safeUrl);
+	const downloadStep = isGzipUrl
+		? `curl -fL --retry 2 '${safeUrl}' -o /usr/local/bin/musepi.tmp.gz && gzip -dc /usr/local/bin/musepi.tmp.gz > /usr/local/bin/musepi.tmp && rm -f /usr/local/bin/musepi.tmp.gz && mv /usr/local/bin/musepi.tmp /usr/local/bin/musepi`
+		: `curl -fL --retry 2 '${safeUrl}' -o /usr/local/bin/musepi.tmp && mv /usr/local/bin/musepi.tmp /usr/local/bin/musepi`;
 	return [
 		`printf 'https://mirrors.aliyun.com/alpine/v3.24/main\\nhttps://mirrors.aliyun.com/alpine/v3.24/community\\n'>/etc/apk/repositories && apk add --no-cache bash ca-certificates curl git libstdc++ libgcc openssl`,
-		`mkdir -p /root/.musepi/agent /root/workspace /usr/local/bin && if [ ! -x /usr/local/bin/musepi ]; then if [ -f /root/musepi-linux-musl-arm64.gz ]; then gzip -dc /root/musepi-linux-musl-arm64.gz > /usr/local/bin/musepi; elif [ -f /root/musepi-linux-musl-arm64 ]; then cp /root/musepi-linux-musl-arm64 /usr/local/bin/musepi; else curl -fL --retry 2 '${safeUrl}' -o /usr/local/bin/musepi.tmp && mv /usr/local/bin/musepi.tmp /usr/local/bin/musepi; fi; chmod 755 /usr/local/bin/musepi; fi && /usr/local/bin/musepi --version`,
-		`(test -s /root/.musepi/local-daemon.token || openssl rand -hex 24 > /root/.musepi/local-daemon.token) && chmod 600 /root/.musepi/local-daemon.token && T="$(cat /root/.musepi/local-daemon.token)" && pkill -f "musepi serve" 2>/dev/null; pkill -f musepi-health.js 2>/dev/null; pkill -f /tmp/mw/reply.sh 2>/dev/null; killall nc httpd 2>/dev/null; (cd /root/workspace && HOME=/root PI_CODING_AGENT_DIR=/root/.musepi/agent /usr/local/bin/musepi serve --port ${safePort} --host 0.0.0.0 --remote-token "$T" </dev/null >/tmp/musepi-daemon.log 2>&1 & echo $! > /tmp/musepi-daemon.pid) && i=0; while [ $i -lt 30 ]; do curl -fsS http://127.0.0.1:${safePort}/health >/dev/null 2>&1 && echo MUSEPI_DAEMON_OK && break; i=$((i+1)); sleep 1; done`,
+		`mkdir -p /root/.musepi/agent /root/workspace /usr/local/bin && if [ ! -x /usr/local/bin/musepi ]; then if [ -f /root/musepi-linux-musl-arm64.gz ]; then gzip -dc /root/musepi-linux-musl-arm64.gz > /usr/local/bin/musepi; elif [ -f /root/musepi-linux-musl-arm64 ]; then cp /root/musepi-linux-musl-arm64 /usr/local/bin/musepi; else ${downloadStep}; fi; chmod 755 /usr/local/bin/musepi; fi && /usr/local/bin/musepi --version`,
+		`(test -s /root/.musepi/local-daemon.token || openssl rand -hex 24 > /root/.musepi/local-daemon.token) && chmod 600 /root/.musepi/local-daemon.token && T="$(cat /root/.musepi/local-daemon.token)" && pkill -f "[m]usepi serve" 2>/dev/null; pkill -f "[m]usepi-health.js" 2>/dev/null; pkill -f "[/]tmp/mw/reply.sh" 2>/dev/null; killall nc httpd 2>/dev/null; (cd /root/workspace && HOME=/root PI_CODING_AGENT_DIR=/root/.musepi/agent /usr/local/bin/musepi serve --port ${safePort} --host 0.0.0.0 --remote-token "$T" </dev/null >/tmp/musepi-daemon.log 2>&1 & echo $! > /tmp/musepi-daemon.pid) && OK=0; i=0; while [ $i -lt 60 ]; do curl -fsS http://127.0.0.1:${safePort}/health >/dev/null 2>&1 && OK=1 && echo MUSEPI_DAEMON_OK && break; i=$((i+1)); sleep 1; done; if [ "$OK" != "1" ]; then tail -n 20 /tmp/musepi-daemon.log 2>/dev/null || true; fi`,
 	];
 }
 
@@ -880,12 +884,25 @@ export async function stopBuiltinVm(): Promise<boolean> {
 	}
 }
 
-/** Read recent console log lines from the built-in UML ring buffer. */
+/** Read recent console log lines from the built-in UML ring buffer, redacting bearer tokens. */
 export function readBuiltinVmLogs(limit: number = 120): string[] {
 	const safeLimit = Math.max(1, Math.min(256, Math.round(limit)));
 	try {
 		const logs = linuxVm.readLogs(safeLimit);
-		return Array.isArray(logs) ? logs : [];
+		if (!Array.isArray(logs)) {
+			return [];
+		}
+		const redacted: string[] = [];
+		for (let i = 0; i < logs.length; i += 1) {
+			const rawLine = typeof logs[i] === 'string' ? logs[i] : '';
+			redacted.push(
+				rawLine
+					.replace(/(\btoken=)([0-9a-f]{24,128})/gi, '$1[redacted]')
+					.replace(/(--remote-token\s+)([0-9a-f]{24,128})/gi, '$1[redacted]')
+					.replace(/^[0-9a-f]{40,128}$/i, '[redacted-token]'),
+			);
+		}
+		return redacted;
 	} catch (e) {
 		return [];
 	}

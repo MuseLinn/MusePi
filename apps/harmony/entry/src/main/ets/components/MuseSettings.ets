@@ -119,6 +119,7 @@ import {
 	resolveRuntimeFormFactor,
 	startBuiltinVm,
 	stopBuiltinVm,
+	writeSavedDaemonDownloadUrl,
 	writeSavedLocalLinuxPort,
 } from '../common/local-runtime';
 import { isFreeformWindowStatus } from '../common/window-model';
@@ -292,6 +293,7 @@ export struct MuseSettings {
 	@Local localPortDraft: string = '';
 	@Local localPortInvalid: boolean = false;
 	@Local localDaemonToken: string = '';
+	@Local vmDaemonUrlDraft: string = '';
 	@Local openEulerCopied: boolean = false;
 	private localProbeGen: number = 0;
 	private winState: WindowState = windowState();
@@ -425,6 +427,7 @@ export struct MuseSettings {
 		this.refreshAuthAvailability();
 		this.localSavedPort = readSavedLocalLinuxPort();
 		this.localPortDraft = this.localSavedPort !== null ? `${this.localSavedPort}` : '';
+		this.vmDaemonUrlDraft = readSavedDaemonDownloadUrl();
 		this.refreshFootprint();
 		this.refreshBuiltinVmState();
 		void this.runLocalProbe();
@@ -1153,6 +1156,8 @@ export struct MuseSettings {
 		this.vmInstallingNode = true;
 		this.vmError = '';
 		const port = this.vmInfo.forwardPort > 0 ? this.vmInfo.forwardPort : LOCAL_RUNTIME_UML_DEFAULT_PORT;
+		const draftUrl = this.vmDaemonUrlDraft.trim();
+		writeSavedDaemonDownloadUrl(draftUrl);
 		const customUrl = readSavedDaemonDownloadUrl();
 		const res = await installDaemonInBuiltinVm(port, customUrl !== '' ? customUrl : undefined);
 		this.vmInstallingNode = false;
@@ -4497,6 +4502,48 @@ export struct MuseSettings {
 					.fontColor(this.dangerColor())
 					.width('100%')
 			}
+
+			// Optional custom daemon binary URL / mirror (supports raw or .gz; blank = GitHub latest release).
+			Row({ space: 6 }) {
+				TextInput({
+					text: this.vmDaemonUrlDraft,
+					placeholder: this.vmStrings().daemonUrlPlaceholder,
+				})
+					.layoutWeight(1)
+					.height(34)
+					.fontSize(this.fs(11.5))
+					.fontFamily('monospace')
+					.fontColor(this.textPrimary())
+					.placeholderColor(this.textSecondary())
+					.backgroundColor(this.subtlePanelBg())
+					.borderRadius(10)
+					.padding({ left: 10, right: 10 })
+					.border({ width: 0.5, color: this.hairline() })
+					.enabled(!this.vmInstallingNode)
+					.onChange((val: string): void => {
+						this.vmDaemonUrlDraft = val;
+					})
+					.onSubmit((): void => {
+						writeSavedDaemonDownloadUrl(this.vmDaemonUrlDraft.trim());
+					})
+				if (this.vmDaemonUrlDraft !== '') {
+					Button({ type: ButtonType.Normal }) {
+						SymbolGlyph($r('sys.symbol.xmark'))
+							.fontSize(this.fs(11))
+							.fontColor([this.textSecondary()])
+					}
+					.width(30)
+					.height(30)
+					.borderRadius(15)
+					.backgroundColor(this.chipBg())
+					.onClick((): void => {
+						this.vmDaemonUrlDraft = '';
+						writeSavedDaemonDownloadUrl('');
+					})
+				}
+			}
+			.width('100%')
+			.alignItems(VerticalAlign.Center)
 
 			// Action buttons: One-tap Start / Stop, Install Node & Start Service, Self-Check, Reset Disk.
 			Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {

@@ -541,7 +541,10 @@ export class HostClient implements SessionClient {
 			let sessionId = sessions[0]?.id;
 			if (!sessionId) {
 				// No sessions yet — create one (cwd defaults daemon-side).
-				const created = (await this.#rpc("session.create", {})) as { id?: string; sessionId?: string };
+				const created = (await this.#rpc("session.create", {}, { timeoutMs: 45_000 })) as {
+					id?: string;
+					sessionId?: string;
+				};
 				sessionId = created.id ?? created.sessionId ?? "";
 				if (!sessionId) throw new Error("session.create returned no session id");
 				void this.#refreshWorkspace();

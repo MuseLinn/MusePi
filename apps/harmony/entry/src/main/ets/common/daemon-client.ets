@@ -1232,13 +1232,14 @@ export class HarmonyDaemonRpcClient {
 			method: method,
 			params: params,
 		};
+		const effectiveTimeoutMs = method === 'session.create' ? Math.max(timeoutMs, 45000) : timeoutMs;
 		return new Promise<Object | null>((resolve: (v: Object | null) => void, reject: (e: Error) => void): void => {
 			const timerId = setTimeout((): void => {
 				if (this.pending.has(id)) {
 					this.pending.delete(id);
 					reject(new Error(`RPC timeout: ${method}`));
 				}
-			}, timeoutMs);
+			}, effectiveTimeoutMs);
 			this.pending.set(id, { resolve: resolve, reject: reject, timerId: timerId });
 			try {
 				ws.send(JSON.stringify(frame), (err: BusinessError, _ok: boolean): void => {

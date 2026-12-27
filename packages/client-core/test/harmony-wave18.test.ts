@@ -111,8 +111,12 @@ describe("Wave-18/27: Dual-Mode HarmonyOS Local Linux Runtime Model", () => {
 
 		const openEulerDefault = runtime.buildOpenEulerBootstrapCommand(3113);
 		expect(openEulerDefault).toContain("dnf install -y");
-		expect(openEulerDefault).toContain("https://bun.sh/install");
-		expect(openEulerDefault).toContain("musepi daemon --host 127.0.0.1 --port 3113");
+		expect(openEulerDefault).toContain("musepi-linux-arm64");
+		expect(openEulerDefault).toContain("local-daemon.token");
+		expect(openEulerDefault).toContain("hostname -I");
+		expect(openEulerDefault).toContain(
+			'~/.local/bin/musepi serve --port 3113 --host 0.0.0.0 --remote-token "$TOKEN"',
+		);
 		expect(runtime.buildOpenEulerBootstrapCommand(0)).toContain("--port 3113");
 
 		expect(runtime.formatSha256Prefix(runtime.LOCAL_RUNTIME_UML_SEED_SHA256, 8)).toBe("da848292…");

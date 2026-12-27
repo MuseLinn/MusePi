@@ -89,6 +89,7 @@ export interface BuiltinVmUiStrings {
 	btnStopping: string;
 	btnInstallNode: string;
 	btnInstallingNode: string;
+	daemonUrlPlaceholder: string;
 	btnSelfCheck: string;
 	btnChecking: string;
 	btnResetDisk: string;
@@ -145,6 +146,7 @@ export const BUILTIN_VM_STRINGS_ZH: BuiltinVmUiStrings = {
 	btnStopping: '正在停止…',
 	btnInstallNode: '安装并启动 MusePi 服务',
 	btnInstallingNode: '正在部署 MusePi 服务…',
+	daemonUrlPlaceholder: '可选：自定义 Daemon 下载地址 / 镜像（留空默认 GitHub 最新版）',
 	btnSelfCheck: '环境自检 (uname -a && id && node -v)',
 	btnChecking: '自检中…',
 	btnResetDisk: '重置磁盘',
@@ -201,6 +203,7 @@ export const BUILTIN_VM_STRINGS_EN: BuiltinVmUiStrings = {
 	btnStopping: 'Stopping…',
 	btnInstallNode: 'Install & Start MusePi Daemon',
 	btnInstallingNode: 'Installing MusePi Daemon…',
+	daemonUrlPlaceholder: 'Optional: custom daemon download URL / mirror (blank = GitHub latest)',
 	btnSelfCheck: 'Self-Check (uname -a && id && node -v)',
 	btnChecking: 'Checking…',
 	btnResetDisk: 'Reset Disk',

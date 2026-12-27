@@ -2351,6 +2351,10 @@ export struct MuseModelsUsage {
 			}
 
 			if (this.connState === 'connected') {
+				this.syncCard()
+			}
+
+			if (this.connState === 'connected') {
 				Search({
 					value: this.providerFilter,
 					placeholder: $r('app.string.providers_filter_placeholder'),
@@ -2471,10 +2475,6 @@ export struct MuseModelsUsage {
 					.border({ width: 0.5, color: this.hairline() })
 					.systemMaterial(this.surfaceMaterial())
 				}
-			}
-
-			if (this.connState === 'connected') {
-				this.syncCard()
 			}
 
 			if (this.lastError !== '') {

@@ -83,6 +83,7 @@ interface LoadedLocalRuntimeVm {
 	} | null;
 	startBuiltinVm(filesDir: string, port?: number, memoryMb?: number, cpuCount?: number): MockVmStartResult;
 	buildBuiltinVmBootstrapSteps(port?: number): string[];
+	buildBuiltinVmDaemonSetupSteps(port?: number, downloadUrl?: string): string[];
 	buildBuiltinVmNodeSetupSteps(port?: number): string[];
 	bootstrapBuiltinVmGuest(port?: number): Promise<boolean>;
 	installNodeInBuiltinVm(port?: number): Promise<MockVmExecResult>;
@@ -131,6 +132,7 @@ return {
 	readBuiltinVmMeta,
 	startBuiltinVm,
 	buildBuiltinVmBootstrapSteps,
+	buildBuiltinVmDaemonSetupSteps,
 	buildBuiltinVmNodeSetupSteps,
 	bootstrapBuiltinVmGuest,
 	installNodeInBuiltinVm,
@@ -296,6 +298,16 @@ describe("Wave-27: ARM64 UML 6.18 runtime constants & NAPI bridge contract", () 
 		expect(steps[0]).toContain("grep -q nameserver /etc/resolv.conf");
 		expect(steps[1]).toContain("/tmp/mw/reply.sh");
 		expect(steps[2]).toContain("[ -f /root/musepi-health.js ]");
+		expect(steps[2]).toContain('pgrep -f "[m]usepi serve"');
+
+		const daemonStepsGz = mod.buildBuiltinVmDaemonSetupSteps(
+			3113,
+			"http://192.168.31.16:18888/musepi-linux-musl-arm64.gz",
+		);
+		expect(daemonStepsGz.length).toBe(3);
+		expect(daemonStepsGz[1]).toContain("gzip -dc /usr/local/bin/musepi.tmp.gz");
+		expect(daemonStepsGz[2]).toContain('pkill -f "[m]usepi serve"');
+		expect(daemonStepsGz[2]).toContain("tail -n 20 /tmp/musepi-daemon.log");
 
 		const nodeSteps = mod.buildBuiltinVmNodeSetupSteps(3113);
 		expect(nodeSteps[0]).toContain("https://mirrors.aliyun.com/alpine/v3.24/main");

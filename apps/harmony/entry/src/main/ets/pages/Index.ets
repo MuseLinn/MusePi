@@ -7524,10 +7524,24 @@ struct Index {
 				if (!this.settingsOpen && this.activeTab !== 0 && this.listPaneWidth() > 0) {
 					this.sessionPane()
 				}
-				Stack() {
+				Stack({ alignContent: Alignment.Bottom }) {
 					this.webViewNode()
 					if (this.workspaceWelcomeVisible()) {
 						this.workspaceWelcomeStage()
+					}
+					// Mount the native composer inside the chat pane so it can
+					// never overlap or absorb hit-tests over the wide-mode side
+					// rail (Settings) or draggable session column (+New Session).
+					if (this.cLive && this.activeTab === 1 && !this.settingsOpen) {
+						Column() {
+							this.composerBar()
+						}
+						.width('100%')
+						.padding({
+							left: this.listPaneWidth() > 0 ? 0 : (this.paneShift() + this.insets().left),
+							bottom: this.insets().bottom + ((this.tabRowOpen && !this.sideRailOn()) ? BAR_HEIGHT : 8),
+						})
+						.zIndex(6)
 					}
 				}
 				.layoutWeight(1)
@@ -7557,25 +7571,6 @@ struct Index {
 			// connect guide above (different tab).
 			if (this.disconnectedOverlayVisible()) {
 				this.disconnectedRow()
-			}
-
-			// The native composer shares the bottom with the tab bar. `cLive` is
-			// "the page has a session", not a switch: with nothing connected the
-			// page's own empty state is the honest screen and this row would be
-			// an input that cannot send.
-			if (this.cLive && this.activeTab === 1 && !this.settingsOpen) {
-				Column() {
-					this.composerBar()
-				}
-				.width('100%')
-				// Collapsed: the row IS the bottom chrome, so it only clears the
-				// gesture inset. Expanded: the bar is out, and the row sits
-				// above it.
-				.padding({ bottom: this.insets().bottom + ((this.tabRowOpen && !this.sideRailOn()) ? BAR_HEIGHT : 8) })
-				// No background on this column: in the expanded state it reserves
-				// the bar's height as padding, and an opaque fill here would paint
-				// OVER the bar that padding was making room for.
-				.zIndex(6)
 			}
 
 			this.bottomChrome()

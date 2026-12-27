@@ -498,7 +498,7 @@
 		{ "name": "runtime_ed1_badge_pc", "value": "电脑模式推荐 · 官方原生 Linux" },
 		{ "name": "runtime_ed1_badge_pc_only", "value": "仅鸿蒙电脑与平板电脑模式可用" },
 		{ "name": "runtime_ed1_badge_tech", "value": "openEuler · 融合开发引擎" },
-		{ "name": "runtime_ed1_desc", "value": "1. 点击下方打开 HiShell（官方融合开发引擎 openEuler） 2. 粘贴命令安装 Bun 并启动守护进程 3. 返回此页自动发现 127.0.0.1:{3113,8301,8399} 并一键直连。" },
+		{ "name": "runtime_ed1_desc", "value": "1. 点击下方打开 HiShell（官方融合开发引擎 openEuler） 2. 粘贴命令安装独立 MusePi 服务并启动（终端会打印 musepi-host:// 连接链接） 3. 在连接页粘贴链接直连，或返回此页探测 127.0.0.1:{3113,8301,8399}。" },
 		{ "name": "runtime_ed1_cmd_label", "value": "1–2–3 启动步骤：在 openEuler (HiShell) 中粘贴执行" },
 		{ "name": "runtime_ed1_copy_btn", "value": "复制 openEuler 命令" },
 		{ "name": "runtime_ed2_overline", "value": "模式 2 · 鸿蒙手机 / 平板首选" },
