@@ -6731,12 +6731,19 @@ function AppInner(): ReactNode {
 					// daemon resolves modelPattern + thinkingLevel during initial
 					// session setup, collapsing the old create → setThinkingLevel
 					// → setModel serial chain (1–7s) into a single awaited RPC.
-					// modelId is already the model selector parseModelPattern
-					// accepts (bare id or provider/id composite — both exact-match
-					// the registry); an unresolvable id falls back to the DEFAULT
-					// role exactly like the old swallowed setModel error.
-					...(opts?.thinkingLevel ? { thinkingLevel: opts.thinkingLevel } : {}),
-					...(opts?.modelId ? { modelPattern: opts.modelId } : {}),
+					// When an external ACP/local engine is selected, session-host
+					// binds `boundLocalModel` and ignores `modelPattern`, so omit
+					// MusePi's native model/thinking fields for wire clarity.
+					...(() => {
+						const resolvedEngine = opts?.engine ?? pendingEngineRef.current;
+						if (resolvedEngine && resolvedEngine !== "native") {
+							return { engine: resolvedEngine };
+						}
+						return {
+							...(opts?.thinkingLevel ? { thinkingLevel: opts.thinkingLevel } : {}),
+							...(opts?.modelId ? { modelPattern: opts.modelId } : {}),
+						};
+					})(),
 					// Welcome 预设 chip 选择 / 创作流覆盖:agentPreset 随 create 一次应用
 					// (daemon 侧白名单/提示词/settings 覆盖);显式 agentPreset(创作流
 					// creator)优先,否则用 welcome chip 选择;无选择 = 默认(Standard)。
@@ -6746,12 +6753,6 @@ function AppInner(): ReactNode {
 					// 创作面板(M3.2)的 project metadata:形状/16KiB 校验在 daemon
 					// 侧,失败即语义报错走下方 fmtError 横幅。
 					...(opts?.projectMetadata ? { projectMetadata: opts.projectMetadata } : {}),
-					// Empty-state ACP/local runtime pick: bind at creation time so
-					// the very first prompt runs on the chosen engine.
-					...(() => {
-						const resolvedEngine = opts?.engine ?? pendingEngineRef.current;
-						return resolvedEngine && resolvedEngine !== "native" ? { engine: resolvedEngine } : {};
-					})(),
 				});
 				// Carry the welcome-composer model seed so the composer never
 				// flashes a stale model from a previous session while

@@ -1833,8 +1833,8 @@ export function ChatView({
 		[],
 	);
 	// One container, two scenes, BIDIRECTIONAL transition: the incoming
-	// scene mounts (fade/zoom in) while the outgoing one lingers 420ms
-	// with a fade-out before unmounting.
+	// scene mounts (fade/zoom in) while the outgoing one lingers 220ms
+	// (matching the 200ms fade-out CSS transition) before unmounting.
 	//
 	// The composer FRAME additionally FLIP-morphs between the two scenes
 	// (welcome: large centered hero → session: compact footer bar, and
@@ -1863,13 +1863,13 @@ export function ChatView({
 			setChatLeaving(false);
 			setShowChat(true);
 			setWelcomeLeaving(true);
-			const timer = setTimeout(() => setShowWelcome(false), 420);
+			const timer = setTimeout(() => setShowWelcome(false), 220);
 			return () => clearTimeout(timer);
 		}
 		setWelcomeLeaving(false);
 		setShowWelcome(true);
 		setChatLeaving(true);
-		const timer = setTimeout(() => setShowChat(false), 420);
+		const timer = setTimeout(() => setShowChat(false), 220);
 		return () => clearTimeout(timer);
 	}, [store]);
 	// Desktop-only tree-sitter highlighting for transcript code blocks.

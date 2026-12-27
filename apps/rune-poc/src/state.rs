@@ -83,10 +83,6 @@ impl State {
         }
     }
 
-    pub fn active_launch_key(&self) -> Option<String> {
-        self.launch_token.clone()
-    }
-
     pub fn bump_list(&mut self) {
         self.list_version = self.list_version.wrapping_add(1);
     }
@@ -154,6 +150,7 @@ impl State {
             launch_key: Some(flight_key),
         });
         self.bump_list();
+        tx.unclipped_flights();
         tx.scroll_to("transcript-scroll", 0.0, 1_000_000.0);
 
         match (&self.route, &self.daemon) {

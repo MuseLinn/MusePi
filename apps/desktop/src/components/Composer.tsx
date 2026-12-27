@@ -306,6 +306,8 @@ export function Composer(props: ComposerProps): ReactNode {
 
 	const { onSessionReferenceDrop: _dropCb, ...innerProps } = props;
 	const sessionProps = innerProps as SessionComposerProps;
+	const externalEngine =
+		hero && isWorkbenchSurface && pendingEngine && pendingEngine !== "native" ? pendingEngine : null;
 	const mergedPendingEdit = !hero ? (localPendingEdit ?? sessionProps.pendingEdit) : undefined;
 	const handleEditConsumed = useCallback((): void => {
 		setLocalPendingEdit(null);
@@ -326,7 +328,12 @@ export function Composer(props: ComposerProps): ReactNode {
 			>
 				<SharedComposerEditorHost>
 					{hero ? (
-						<HeroComposer {...(innerProps as HeroComposerProps)} {...handoff} slotHost={workbenchSlotHost} />
+						<HeroComposer
+							{...(innerProps as HeroComposerProps)}
+							{...handoff}
+							externalEngine={externalEngine}
+							slotHost={workbenchSlotHost}
+						/>
 					) : (
 						<SessionComposer
 							{...sessionProps}

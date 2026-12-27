@@ -79,6 +79,7 @@ fn message_bubble(m: &ChatMessage, dark: bool) -> El {
     };
 
     let mut card = col()
+        .key(format!("card-{}", m.id))
         .max_w(720.0)
         .px(14.0)
         .py(10.0)
@@ -113,7 +114,14 @@ fn composer_dock(s: &State, dark: bool) -> El {
     let byte_count = s.composer.text.len();
     let is_draft = matches!(s.route, Route::Draft(_));
 
-    let mut editor = text_input(&s.composer, type_::BODY)
+    let flight_source = (!s.composer.text.trim().is_empty()).then(|| {
+        el().key(format!("draft-flight-anchor-{}", s.launch_seq + 1))
+            .opacity(0.0)
+            .size(180.0, 24.0)
+            .matched(format!("prompt-flight-{}", s.launch_seq + 1))
+    });
+
+    let editor = text_input(&s.composer, type_::BODY)
         .key("composer-input")
         .label("消息输入框")
         .placeholder(
@@ -133,10 +141,6 @@ fn composer_dock(s: &State, dark: bool) -> El {
         })
         .on_submit(|s: &mut State, tx| s.submit_composer(tx));
 
-    if let Some(flight) = s.active_launch_key() {
-        editor = editor.matched(flight);
-    }
-
     let send_btn = action_pill(
         "send-btn",
         if s.working { "中断".to_owned() } else { "发送".to_owned() },
@@ -153,6 +157,8 @@ fn composer_dock(s: &State, dark: bool) -> El {
 
     col()
         .key("composer")
+        .matched("composer-dock")
+        .matched_in_place()
         .w_full()
         .max_w(760.0)
         .px(14.0)
@@ -162,6 +168,7 @@ fn composer_dock(s: &State, dark: bool) -> El {
         .fill(chrome_fill(t.card, s.backdrop.is_active(), 0.78))
         .border(1.0, if composing { tok::accent(3, dark) } else { t.card_border })
         .shadow(4.0, 16.0, t.shadow_soft)
+        .children(flight_source)
         .child(editor)
         .child(
             row()

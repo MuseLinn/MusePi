@@ -422,6 +422,7 @@ export function HeroComposer({
 	onAddDevice,
 	/** Whether pixel companion pets render above the composer (false in unfocused split panes). */
 	showPets = true,
+	externalEngine,
 }: {
 	/** First prompt; the model/thinking choices made in the composer are
 	 *  carried along so the new session starts with them. planMode/goalMode
@@ -511,6 +512,10 @@ export function HeroComposer({
 	onAddDevice?(): void;
 	/** Whether pixel companion pets render above the composer (default true). */
 	showPets?: boolean;
+	/** Non-native runtime route (`local:<id>`) selected in the empty Workbench
+	 *  state. Hides MusePi's native model/thinking capsule so the UI never
+	 *  misrepresents an ACP runtime as running the native default model. */
+	externalEngine?: string | null;
 }): ReactNode {
 	const SlotHost = slotHost ?? NO_SLOT_HOST;
 	const pet = useCompanionArt();
@@ -2329,30 +2334,40 @@ export function HeroComposer({
 									{/* Focus mode sits between the attach menu and the model
 									 * selector — between the attach menu and the model selector. */}
 									{onToggleFocus && <FocusButton focused={focused ?? false} onPress={onToggleFocus} />}
-									<ModelThinkingCapsule
-										rpc={rpc}
-										sessionId={null}
-										presetModelId={presetModelId ?? modelId}
-										thinkingLevel={thinking}
-										thinkingConfigLevel={thinking}
-										thinkingEfforts={thinkingEfforts}
-										allowSetDefault
-										onAddProvider={onAddProvider}
-										onModelSelect={pick => {
-											modelTouched.current = true;
-											setModelId(pick);
-										}}
-										onSetThinking={v => {
-											thinkingTouched.current = true;
-											setThinking(v);
-										}}
-										agentPicker={{
-											value: selectedAgentPreset,
-											options: agentPresets,
-											cwd: project ?? null,
-											onSelect: nextId => handleAgentPresetChange(nextId),
-										}}
-									/>
+									{externalEngine && externalEngine !== "native" ? (
+										<span
+											className="gui-mode-chip"
+											data-hero-external-engine-model={externalEngine}
+											title={t("agents.workbenchEngineManagedModel")}
+										>
+											{t("agents.workbenchEngineManagedModel")}
+										</span>
+									) : (
+										<ModelThinkingCapsule
+											rpc={rpc}
+											sessionId={null}
+											presetModelId={presetModelId ?? modelId}
+											thinkingLevel={thinking}
+											thinkingConfigLevel={thinking}
+											thinkingEfforts={thinkingEfforts}
+											allowSetDefault
+											onAddProvider={onAddProvider}
+											onModelSelect={pick => {
+												modelTouched.current = true;
+												setModelId(pick);
+											}}
+											onSetThinking={v => {
+												thinkingTouched.current = true;
+												setThinking(v);
+											}}
+											agentPicker={{
+												value: selectedAgentPreset,
+												options: agentPresets,
+												cwd: project ?? null,
+												onSelect: nextId => handleAgentPresetChange(nextId),
+											}}
+										/>
+									)}
 									<AgentPresetChip
 										rpc={rpc}
 										value={selectedAgentPreset}

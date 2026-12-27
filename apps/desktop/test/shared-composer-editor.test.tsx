@@ -87,6 +87,32 @@ describe("SharedComposerEditorHost", () => {
 		store.dispose();
 	});
 
+	it("hides the native model capsule and shows runtime-managed model notice when pendingEngine is ACP", async () => {
+		const { HeroComposer } = await import("@musepi/client-ui-composer/src/composer/HeroComposer");
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		try {
+			await act(async () =>
+				root.render(
+					<HeroComposer
+						rpc={rpc}
+						onSubmit={() => {}}
+						project="C:/workspace"
+						presetModelId="deepseek/deepseek-v4.1-flash"
+						externalEngine="local:opencode"
+					/>,
+				),
+			);
+			const badge = host.querySelector<HTMLElement>("[data-hero-external-engine-model]");
+			expect(badge?.getAttribute("data-hero-external-engine-model")).toBe("local:opencode");
+			expect(host.textContent).not.toContain("DeepSeek V4.1 Flash");
+		} finally {
+			await act(async () => root.unmount());
+			host.remove();
+		}
+	});
+
 	it("uses atomic moveBefore when supported and forwards handles to the active skin only", async () => {
 		const container = document.createElement("div");
 		document.body.appendChild(container);

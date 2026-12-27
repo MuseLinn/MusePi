@@ -82,8 +82,13 @@ mod tests {
         assert!(rt.find("composer").is_some());
         assert!(rt.find("composer-input").is_some());
 
-        rt.update(|s, tx| {
+        rt.update(|s, _| {
             s.composer = rune::TextEdit::new("你好，测试中文 IME 与一镜到底发送");
+        });
+        rt.frame(1.0 / 60.0);
+        let composer_y_draft = rt.presented("composer").expect("composer draft").0[1];
+
+        rt.update(|s, tx| {
             s.submit_composer(tx);
         });
         rt.frame(1.0 / 60.0);
@@ -91,6 +96,30 @@ mod tests {
         assert!(rt.find("composer").is_some());
         assert!(rt.find("composer-input").is_some());
         assert_eq!(rt.state.messages.len(), 2);
+        let msg_y_mid = rt.presented("card-local-u-1").map(|p| p.0[1]);
+        let composer_y_mid = rt.presented("composer").expect("composer mid").0[1];
+        for _ in 0..45 {
+            rt.frame(1.0 / 60.0);
+        }
+        let msg_y_end = rt.presented("card-local-u-1").map(|p| p.0[1]);
+        let composer_y_end = rt.presented("composer").expect("composer end").0[1];
+        assert!(
+            composer_y_end > composer_y_draft + 50.0,
+            "composer docks downward: draft={composer_y_draft} mid={composer_y_mid} end={composer_y_end}"
+        );
+        assert!(
+            composer_y_mid < composer_y_end - 1.0,
+            "composer flies rather than snapping: draft={composer_y_draft} mid={composer_y_mid} end={composer_y_end}"
+        );
+        assert!(
+            msg_y_mid.is_some() && msg_y_end.is_some(),
+            "card-local-u-1 presented during and after flight"
+        );
+        let (mid, end) = (msg_y_mid.unwrap(), msg_y_end.unwrap());
+        assert!(
+            mid > end + 1.0,
+            "message bubble flies upward from composer: mid={mid} end={end}"
+        );
 
         rt.update(|s, _| s.load_fixture_turns(240));
         for _ in 0..4 {
