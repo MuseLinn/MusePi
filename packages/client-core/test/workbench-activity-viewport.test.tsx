@@ -214,4 +214,58 @@ describe("Workbench chronological thinking and activity viewport", () => {
 		expect(host.textContent).toContain("中间进展说明");
 		expect(host.textContent).toContain("最终答复");
 	});
+
+	it("immediately shows and hides sibling thinking and succeeded tools on an exempt failed row when toggling", async () => {
+		const entries: SessionEntry[] = [
+			user("u1"),
+			assistant(
+				"a-mixed",
+				[
+					{ type: "thinking", thinking: "reason before mixed tools" },
+					{ type: "toolCall", id: "c-ok", name: "grep", arguments: { pattern: "Needle" } },
+					{ type: "toolCall", id: "c-err", name: "read", arguments: { path: "missing.ts" } },
+				],
+				2_000,
+			),
+			toolResult("r-ok", "c-ok", "grep", 2_500),
+			{
+				type: "message",
+				id: "r-err",
+				parentId: null,
+				timestamp: new Date(2_600).toISOString(),
+				message: {
+					role: "toolResult",
+					toolCallId: "c-err",
+					toolName: "read",
+					content: [{ type: "text", text: "ENOENT missing.ts" }],
+					isError: true,
+					timestamp: 2_600,
+					durationMs: 120,
+				},
+			} as unknown as SessionEntry,
+			assistant("afinal", [{ type: "text", text: "done" }], 3_000, "stop"),
+		];
+
+		const host = await mountTranscript(entries, { working: false, defaultRoundFoldExpanded: false });
+		// Closed: only the failed tool survives on the exempt row; sibling thinking & grep stay hidden.
+		expect(host.textContent).toContain("ENOENT missing.ts");
+		expect(host.textContent).not.toContain("Needle");
+		expect(host.querySelectorAll(".tr-think-head")).toHaveLength(0);
+
+		// Expand: sibling thinking & succeeded tool must appear synchronously on the same commit.
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".tr-round-fold")?.click();
+		});
+		expect(host.textContent).toContain("Needle");
+		expect(host.querySelectorAll(".tr-think-head")).toHaveLength(1);
+		expect(host.textContent).toContain("ENOENT missing.ts");
+
+		// Collapse again: sibling thinking & succeeded tool must disappear synchronously.
+		await act(async () => {
+			host.querySelector<HTMLButtonElement>(".tr-round-fold")?.click();
+		});
+		expect(host.textContent).not.toContain("Needle");
+		expect(host.querySelectorAll(".tr-think-head")).toHaveLength(0);
+		expect(host.textContent).toContain("ENOENT missing.ts");
+	});
 });

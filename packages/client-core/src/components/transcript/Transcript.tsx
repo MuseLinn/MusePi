@@ -1615,6 +1615,10 @@ function entryRowEqual(prev: EntryRowProps, next: EntryRowProps): boolean {
 		prev.roundDuration !== next.roundDuration ||
 		prev.settledReasoningPreview !== next.settledReasoningPreview ||
 		prev.suppressThinking !== next.suppressThinking ||
+		prev.textOnly !== next.textOnly ||
+		prev.toolPolicy.hidden !== next.toolPolicy.hidden ||
+		prev.toolPolicy.summarize !== next.toolPolicy.summarize ||
+		prev.errorAttempt !== next.errorAttempt ||
 		prev.showTokenUsage !== next.showTokenUsage ||
 		prev.smoothStreaming !== next.smoothStreaming ||
 		prev.taskCardStyle !== next.taskCardStyle
@@ -4872,7 +4876,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		}));
 		// 锚点行折进零高度槽(折叠段隐藏跨距 / 汇总尾行)时分叉条随之隐藏:
 		// 它留在原像素位置不动,折叠动画期间看起来就是"位置变来变去"。
-		const anchorCollapsed = hideRowContent || (collapsible && (!foldOpen || isRunHidden));
+		const anchorCollapsed =
+			(insideActivitySpan && foldClosed) || hideRowContent || (collapsible && (!foldOpen || isRunHidden));
 		if (branchInfo && !anchorCollapsed && kids.length > 1 && entry.type === "message") {
 			return (
 				<div key={entry.id} className="tr-branch-wrap">
