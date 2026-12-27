@@ -82,7 +82,9 @@ export class SettingsService implements DaemonService {
 	} as const;
 
 	constructor(
-		private readonly host: Pick<DaemonSessionHost, "cwd" | "ensureRegistry" | "extensionSettings" | "settings">,
+		private readonly host: Pick<DaemonSessionHost, "cwd" | "ensureRegistry" | "extensionSettings" | "settings"> & {
+			syncLocalSessionsPermissionMode?: () => Promise<void>;
+		},
 	) {}
 
 	/**
@@ -396,6 +398,8 @@ export class SettingsService implements DaemonService {
 			const { setLocale } = await import("../../i18n");
 			const next = settings.get("settings.locale");
 			if (typeof next === "string" && next) setLocale(next);
+		} else if (p.key === "tools.approvalMode") {
+			await this.host.syncLocalSessionsPermissionMode?.();
 		}
 		return { ok: true };
 	}

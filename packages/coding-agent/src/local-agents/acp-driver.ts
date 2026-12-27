@@ -35,6 +35,12 @@ import { planSpawn } from "../connectors/cli";
 import type { ClientBridge } from "../session/client-bridge";
 import type { AcpSharedServerPool, SharedAcpLease } from "./acp-shared-server";
 import { findExecutable } from "./detect";
+import {
+	classifyAcpReportedPermissionMode,
+	isDedicatedPermissionOption,
+	matchAcpPermissionOptionValue,
+	type NormalizedApprovalMode,
+} from "./permission-bridge";
 import { expandHome } from "./service";
 import { type LocalTurnUsage, normalizeAcpPromptUsage } from "./usage";
 
@@ -74,6 +80,9 @@ export interface AcpAgentSpec {
 	/** Thinking effort advertised by the engine's session config option
 	 *  (e.g. OpenCode's `effort` / `thought_level`); absent = engine default. */
 	effort?: string;
+	/** Initial normalized MusePi approval mode to sync onto any matching CLI
+	 *  permission selector during handshake (best-effort, fail-closed). */
+	approvalMode?: NormalizedApprovalMode;
 	/** Opt-in process pooling across concurrent sessions with identical launch keys. */
 	sharedServer?: boolean;
 	/** Optional account identity included in the shared-server pool key. */
@@ -140,6 +149,76 @@ export function findAcpModeOption(
 		selects.find(option => option.id.toLowerCase() === "mode") ??
 		selects.find(option => option.category?.toLowerCase() === "mode")
 	);
+}
+
+/** Dedicated permission-mode select option advertised by the ACP agent, if any. */
+export function findAcpPermissionOption(
+	options: readonly SessionConfigOption[] | null | undefined,
+): Extract<SessionConfigOption, { type: "select" }> | undefined {
+	const selects = (options ?? []).filter(
+		(option): option is Extract<SessionConfigOption, { type: "select" }> => option.type === "select",
+	);
+	return selects.find(option => isDedicatedPermissionOption(option.id, option.category ?? undefined));
+}
+
+type AcpPermissionTarget =
+	| { kind: "config"; configId: string; value: string; currentValue?: string }
+	| { kind: "mode"; value: string; currentValue?: string };
+
+/** Resolve which advertised ACP permission selector and value match `mode`,
+ *  preferring a dedicated permission selector over generic `mode`. Returns null
+ *  when the agent advertises no matching candidate (never guesses). */
+function resolveAcpPermissionTarget(
+	configOptions: readonly SessionConfigOption[],
+	modes: SessionModeState | undefined,
+	currentModeId: string | undefined,
+	mode: NormalizedApprovalMode,
+	opts: { allowGenericMode?: boolean } = {},
+): AcpPermissionTarget | null {
+	const dedicated = findAcpPermissionOption(configOptions);
+	if (dedicated) {
+		const matched = matchAcpPermissionOptionValue(
+			mode,
+			dedicated.options.map(candidate => candidate.value),
+		);
+		if (matched) {
+			return {
+				kind: "config",
+				configId: dedicated.id,
+				value: matched,
+				...(dedicated.currentValue ? { currentValue: dedicated.currentValue } : {}),
+			};
+		}
+		return null;
+	}
+	if (opts.allowGenericMode === false) return null;
+	if (modes && modes.availableModes.length > 0) {
+		const matched = matchAcpPermissionOptionValue(
+			mode,
+			modes.availableModes.map(candidate => candidate.id),
+		);
+		if (matched) {
+			const current = currentModeId ?? modes.currentModeId;
+			return { kind: "mode", value: matched, ...(current ? { currentValue: current } : {}) };
+		}
+		return null;
+	}
+	const modeOpt = findAcpModeOption(configOptions);
+	if (modeOpt) {
+		const matched = matchAcpPermissionOptionValue(
+			mode,
+			modeOpt.options.map(candidate => candidate.value),
+		);
+		if (matched) {
+			return {
+				kind: "config",
+				configId: modeOpt.id,
+				value: matched,
+				...(modeOpt.currentValue ? { currentValue: modeOpt.currentValue } : {}),
+			};
+		}
+	}
+	return null;
 }
 
 /** The concrete effort values an ACP session advertises, excluding the
@@ -293,6 +372,17 @@ export class AcpDriver {
 	#activeTurnAbort: AbortController | undefined;
 	/** Shared teardown promise so concurrent dispose() calls await the real child exit. */
 	#disposing: Promise<void> | undefined;
+	/** Monotonic permission-pick sequence (Orca `pickVersions` parity): prevents
+	 *  stale or out-of-order writes from re-enabling looser modes. */
+	#permissionPickVersion = 0;
+	#permissionLatestPick: NormalizedApprovalMode | undefined;
+	#permissionConfirmedMode: NormalizedApprovalMode | undefined;
+	#permissionFailedMode: NormalizedApprovalMode | undefined;
+	#permissionInFlightCount = 0;
+	#permissionUnanswered = false;
+	#permissionWriteChain: Promise<void> = Promise.resolve();
+	#permissionTrackedConfigId: string | undefined;
+	#permissionTrackedViaModes = false;
 
 	constructor(spec: AcpAgentSpec, hooks: AcpDriverHooks = {}) {
 		this.#spec = spec;
@@ -365,6 +455,25 @@ export class AcpDriver {
 		return opt?.currentValue;
 	}
 
+	/** Fail-closed host permission clamp (Orca `acpRunningPermission` parity).
+	 *  Returns `undefined` when no CLI permission selector is managed; `null`
+	 *  when a write is in-flight or unanswered (clamps `yolo` to `always-ask`). */
+	get permissionGuardMode(): NormalizedApprovalMode | null | undefined {
+		if (this.#permissionLatestPick === undefined && this.#permissionConfirmedMode === undefined) {
+			return undefined;
+		}
+		if (this.#permissionUnanswered) {
+			return null;
+		}
+		if (this.#permissionLatestPick !== undefined && this.#permissionLatestPick !== "yolo") {
+			return this.#permissionLatestPick;
+		}
+		if (this.#permissionInFlightCount > 0 || this.#permissionFailedMode !== undefined) {
+			return this.#permissionConfirmedMode ?? null;
+		}
+		return this.#permissionConfirmedMode;
+	}
+
 	get exited(): boolean {
 		if (this.#lease) return this.#lease.exited;
 		return this.#proc !== undefined && this.#proc.exitCode !== null;
@@ -412,8 +521,20 @@ export class AcpDriver {
 				if (modelOpt?.currentValue) this.#currentModelId = modelOpt.currentValue;
 				const modeOpt = findAcpModeOption(this.#configOptions);
 				if (modeOpt?.currentValue) this.#currentModeId = modeOpt.currentValue;
+				if (this.#permissionTrackedConfigId && this.#permissionInFlightCount === 0) {
+					const permOpt = this.#configOptions.find(
+						(option): option is Extract<SessionConfigOption, { type: "select" }> =>
+							option.type === "select" && option.id === this.#permissionTrackedConfigId,
+					);
+					const classified = classifyAcpReportedPermissionMode(permOpt?.currentValue);
+					if (classified) this.#permissionConfirmedMode = classified;
+				}
 			} else if (update?.sessionUpdate === "current_mode_update" && typeof update.currentModeId === "string") {
 				this.#currentModeId = update.currentModeId;
+				if (this.#permissionTrackedViaModes && this.#permissionInFlightCount === 0) {
+					const classified = classifyAcpReportedPermissionMode(update.currentModeId);
+					if (classified) this.#permissionConfirmedMode = classified;
+				}
 			}
 			this.#hooks.onUpdate?.(params);
 		};
@@ -689,6 +810,15 @@ export class AcpDriver {
 					);
 				}
 			}
+			// Initial permission-mode sync (best-effort when CLI advertises a matching
+			// permission selector; skips generic `mode` if an explicit spec.mode won).
+			if (this.#spec.approvalMode) {
+				await this.setPermissionMode(this.#spec.approvalMode, {
+					timeoutMs,
+					signal: options.signal,
+					allowGenericMode: !this.#spec.mode,
+				});
+			}
 			// Thinking effort (W522): ACP engines advertise their effort ladder
 			// as a select config option; send the bot's chosen level through it.
 			// Some engines (OpenCode) only reveal a model's options after the
@@ -938,6 +1068,125 @@ export class AcpDriver {
 		return false;
 	}
 
+	/** Sync MusePi's normalized approval mode onto a matching CLI permission
+	 *  selector with monotonic pick ordering and fail-closed guards (Orca
+	 *  `acp-live-permission-mode` parity). Returns `false` when no matching
+	 *  option is advertised, the write is superseded, or the CLI refuses/disagrees. */
+	async setPermissionMode(
+		mode: NormalizedApprovalMode,
+		options: { timeoutMs?: number; signal?: AbortSignal; allowGenericMode?: boolean } = {},
+	): Promise<boolean> {
+		const version = ++this.#permissionPickVersion;
+		this.#permissionLatestPick = mode;
+		const connection = this.#connection;
+		const sessionId = this.#sessionId;
+		if (!connection || !sessionId) return false;
+		const initialTarget = resolveAcpPermissionTarget(this.#configOptions, this.#modes, this.#currentModeId, mode, {
+			allowGenericMode: options.allowGenericMode,
+		});
+		if (!initialTarget) {
+			return false;
+		}
+		if (initialTarget.kind === "config") {
+			this.#permissionTrackedConfigId = initialTarget.configId;
+			this.#permissionTrackedViaModes = false;
+		} else {
+			this.#permissionTrackedViaModes = true;
+			this.#permissionTrackedConfigId = undefined;
+		}
+		this.#permissionInFlightCount++;
+		const timeoutMs = options.timeoutMs ?? HANDSHAKE_TIMEOUT_MS;
+		let applied = false;
+		const run = this.#permissionWriteChain
+			.then(async () => {
+				if (version !== this.#permissionPickVersion) return;
+				const activeConnection = this.#connection;
+				const activeSessionId = this.#sessionId;
+				if (!activeConnection || !activeSessionId) return;
+				const target = resolveAcpPermissionTarget(this.#configOptions, this.#modes, this.#currentModeId, mode, {
+					allowGenericMode: options.allowGenericMode,
+				});
+				if (!target) return;
+				if (target.currentValue === target.value && !this.#permissionUnanswered) {
+					this.#permissionConfirmedMode = mode;
+					this.#permissionFailedMode = undefined;
+					applied = true;
+					return;
+				}
+				try {
+					if (target.kind === "config") {
+						const gen = this.#configGeneration;
+						const selected = await withTimeoutAndAbort(
+							activeConnection.setSessionConfigOption({
+								sessionId: activeSessionId,
+								configId: target.configId,
+								value: target.value,
+							}),
+							timeoutMs,
+							options.signal,
+							() => new AcpDriverError("timeout", `setting permission mode "${mode}" timed out`),
+							() => new AcpDriverError("unavailable", `setting permission mode "${mode}" aborted`),
+						);
+						if (Array.isArray(selected.configOptions) && selected.configOptions.length > 0) {
+							const echoed = selected.configOptions.find(
+								(option): option is Extract<SessionConfigOption, { type: "select" }> =>
+									option.type === "select" && option.id === target.configId,
+							);
+							if (!echoed || echoed.currentValue !== target.value) {
+								this.#permissionUnanswered = true;
+								if (version === this.#permissionPickVersion) {
+									this.#permissionFailedMode = mode;
+								}
+								return;
+							}
+							if (gen === this.#configGeneration) {
+								this.#configOptions = selected.configOptions;
+							}
+						}
+						this.#permissionTrackedConfigId = target.configId;
+						this.#permissionTrackedViaModes = false;
+						if (target.configId.toLowerCase() === "mode") {
+							this.#currentModeId = target.value;
+						}
+					} else {
+						await withTimeoutAndAbort(
+							activeConnection.setSessionMode({ sessionId: activeSessionId, modeId: target.value }),
+							timeoutMs,
+							options.signal,
+							() => new AcpDriverError("timeout", `setting permission mode "${mode}" timed out`),
+							() => new AcpDriverError("unavailable", `setting permission mode "${mode}" aborted`),
+						);
+						this.#currentModeId = target.value;
+						this.#permissionTrackedViaModes = true;
+						this.#permissionTrackedConfigId = undefined;
+					}
+					if (version !== this.#permissionPickVersion) {
+						return;
+					}
+					this.#permissionUnanswered = false;
+					this.#permissionFailedMode = undefined;
+					this.#permissionConfirmedMode = mode;
+					applied = true;
+				} catch (error) {
+					const isProtocolRefusal =
+						!(error instanceof AcpDriverError) && typeof (error as { code?: unknown } | null)?.code === "number";
+					if (!isProtocolRefusal) {
+						// Transport / timeout failure: the write may still land later, stay fail-closed until restart.
+						this.#permissionUnanswered = true;
+					}
+					if (version === this.#permissionPickVersion) {
+						this.#permissionFailedMode = mode;
+					}
+				}
+			})
+			.finally(() => {
+				if (this.#permissionInFlightCount > 0) this.#permissionInFlightCount--;
+			});
+		this.#permissionWriteChain = run.catch(() => undefined);
+		await run;
+		return applied;
+	}
+
 	/** Change the live session's effort; `undefined` resets the engine default
 	 *  when the engine offers its `default` marker. Returns false when no
 	 *  effort option exists or the value is not offered. */
@@ -996,6 +1245,14 @@ export class AcpDriver {
 		this.#instructionsSent = false;
 		this.#activePrompt = undefined;
 		this.#activeTurnAbort = undefined;
+		this.#permissionPickVersion++;
+		this.#permissionLatestPick = undefined;
+		this.#permissionConfirmedMode = undefined;
+		this.#permissionFailedMode = undefined;
+		this.#permissionInFlightCount = 0;
+		this.#permissionUnanswered = false;
+		this.#permissionTrackedConfigId = undefined;
+		this.#permissionTrackedViaModes = false;
 		if (!proc && !lease) return;
 		const run = (async () => {
 			if (!options.skipCancelGrace && activePrompt && connection && sessionId) {

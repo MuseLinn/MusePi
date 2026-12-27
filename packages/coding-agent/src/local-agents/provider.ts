@@ -33,6 +33,7 @@ import { CodexDriver } from "./codex-driver";
 import { findExecutable } from "./detect";
 import { LOCAL_ACP_API, LOCAL_ENGINE_PREFIX, LOCAL_PROVIDER_ID } from "./identity";
 import { bridgeToolSpecs, type McpBridgeHandle, startMcpBridge } from "./mcp-bridge";
+import { clampApprovalModeForDriver, type NormalizedApprovalMode, normalizeApprovalMode } from "./permission-bridge";
 import { type LocalPromptOutcome, parseUsageUpdate } from "./usage";
 
 export { LOCAL_ACP_API, LOCAL_ENGINE_PREFIX, LOCAL_PROVIDER_ID };
@@ -124,6 +125,10 @@ export interface LocalSessionDriver {
 	setMode?(modeId: string): Promise<boolean>;
 	/** ACP engines let a started session change its thinking effort live. */
 	setEffort?(effort: string | undefined): Promise<boolean>;
+	/** ACP engines sync normalized approval mode onto any matching CLI permission selector. */
+	setPermissionMode?(mode: NormalizedApprovalMode): Promise<boolean>;
+	/** Fail-closed host guard mode reported by the driver (`null` = pending/unanswered). */
+	readonly permissionGuardMode?: NormalizedApprovalMode | null | undefined;
 	readonly availableModels?: Array<{ id: string; label: string }>;
 	readonly currentModelId?: string;
 	readonly availableModes?: Array<{ id: string; label: string; description?: string }>;
@@ -673,6 +678,33 @@ export async function updateLocalSessionEffort(sessionId: string, effort: string
 		}
 	}
 	return applied;
+}
+
+/** Push a changed MusePi approval mode to an already-running local session driver. */
+export async function updateLocalSessionPermissionMode(sessionId: string, mode: unknown): Promise<boolean> {
+	const normalized = normalizeApprovalMode(mode);
+	let applied = false;
+	for (const live of liveDriversForSession(sessionId)) {
+		if (typeof live.driver.setPermissionMode !== "function") continue;
+		try {
+			if (await live.driver.setPermissionMode(normalized)) applied = true;
+		} catch {
+			// Best-effort live update: host permission bridge remains fail-closed.
+		}
+	}
+	return applied;
+}
+
+/** Read the strictest fail-closed permission guard across live drivers for a session. */
+export function getLocalSessionPermissionGuardMode(sessionId: string): NormalizedApprovalMode | null | undefined {
+	let combined: NormalizedApprovalMode | undefined;
+	for (const live of liveDriversForSession(sessionId)) {
+		const guard = live.driver.permissionGuardMode;
+		if (guard === undefined) continue;
+		if (guard === null) return null;
+		combined = combined === undefined ? guard : clampApprovalModeForDriver(combined, guard);
+	}
+	return combined;
 }
 
 /** Read live ACP driver state for a session snapshot (`session.getEngine` / `session.snapshot`). */

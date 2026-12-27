@@ -192,7 +192,7 @@ import {
 } from "../local-agents/binding";
 import { sanitizeCustomLocalAgents } from "../local-agents/custom";
 import { findExecutable } from "../local-agents/detect";
-import { createDaemonPermissionBridge } from "../local-agents/permission-bridge";
+import { createDaemonPermissionBridge, normalizeApprovalMode } from "../local-agents/permission-bridge";
 import {
 	parseProfileEngineRef,
 	profileEnvFor,
@@ -202,6 +202,7 @@ import {
 import {
 	disposeLocalDriversForSession,
 	ensureLocalAcpApiRegistered,
+	getLocalSessionPermissionGuardMode,
 	LOCAL_PROVIDER_ID,
 	localAgentModel,
 	localEngineIdOf,
@@ -210,6 +211,7 @@ import {
 	updateLocalSessionEffort,
 	updateLocalSessionMode,
 	updateLocalSessionModel,
+	updateLocalSessionPermissionMode,
 } from "../local-agents/provider";
 import { builtinLocalAgent } from "../local-agents/registry";
 import type { MCPManager, MCPServerConfig } from "../mcp";
@@ -5475,9 +5477,16 @@ export class DaemonSessionHost {
 				for (const [key, value] of botPermissionSettings(bot.permission)) {
 					settings.override(key, value);
 				}
+				const syncPromise = live.engine
+					? this.syncLocalSessionPermissionMode(sessionId, bot.permission ?? "review")
+					: undefined;
+				void syncPromise;
 				if (bot.permission === "yolo") {
-					for (const record of [...live.approvals.pending.values()]) {
-						record.resolve(true);
+					const guard = live.engine ? getLocalSessionPermissionGuardMode(live.agentSession.sessionId) : undefined;
+					if (guard === undefined || guard === "yolo") {
+						for (const record of [...live.approvals.pending.values()]) {
+							record.resolve(true);
+						}
 					}
 				}
 			}
@@ -5651,6 +5660,7 @@ export class DaemonSessionHost {
 		};
 		const permissionBridge = createDaemonPermissionBridge({
 			getApprovalMode: () => opts.session.settings.get("tools.approvalMode"),
+			getPermissionGuardMode: () => getLocalSessionPermissionGuardMode(opts.session.sessionId),
 			approvals: opts.approvals,
 			externalBridge: opts.session.clientBridge,
 		});
@@ -5663,6 +5673,7 @@ export class DaemonSessionHost {
 			},
 			resolveSpec: id => {
 				const effort = opts.getEffort();
+				const approvalMode = normalizeApprovalMode(opts.session.settings.get("tools.approvalMode"));
 				const customEntry = custom.find(candidate => candidate.id === id);
 				if (customEntry) {
 					return {
@@ -5674,6 +5685,7 @@ export class DaemonSessionHost {
 						...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
 						...(selectedModel ? { model: selectedModel } : {}),
 						...(effort ? { effort } : {}),
+						approvalMode,
 					};
 				}
 				const ref = parseProfileEngineRef(id);
@@ -5689,6 +5701,7 @@ export class DaemonSessionHost {
 					...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
 					...(selectedModel ? { model: selectedModel } : {}),
 					...(effort ? { effort } : {}),
+					approvalMode,
 					...(engine.sharedServer ? { sharedServer: true, accountKey: profile?.id ?? "default" } : {}),
 				};
 			},
@@ -5978,6 +5991,29 @@ export class DaemonSessionHost {
 		const live = this.#sessions.get(sessionId);
 		if (!live?.engine) return false;
 		return updateLocalSessionMode(live.agentSession.sessionId, modeId);
+	}
+
+	/** Forward a live permission-mode update to one local-agent session's driver. */
+	async syncLocalSessionPermissionMode(sessionId: string, mode: unknown): Promise<boolean> {
+		const live = this.#sessions.get(sessionId);
+		if (!live?.engine) return false;
+		return updateLocalSessionPermissionMode(live.agentSession.sessionId, mode);
+	}
+
+	/** After a global `tools.approvalMode` write, push each live local-agent
+	 *  session's own effective mode (so bot lanes with overrides stay pinned). */
+	async syncLocalSessionsPermissionMode(): Promise<void> {
+		const tasks: Promise<boolean>[] = [];
+		for (const live of this.#sessions.values()) {
+			if (!live.engine) continue;
+			tasks.push(
+				updateLocalSessionPermissionMode(
+					live.agentSession.sessionId,
+					live.agentSession.settings.get("tools.approvalMode"),
+				),
+			);
+		}
+		if (tasks.length > 0) await Promise.allSettled(tasks);
 	}
 
 	/** 一个房间只有一条共享时间线：返回这条会话的 id，`null` 表示还没有。

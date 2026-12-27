@@ -25,7 +25,98 @@ const READ_ONLY_KINDS = new Set(["read", "search", "think", "switch_mode"]);
 const WRITE_KINDS = new Set(["edit", "delete", "move"]);
 
 type ToolTier = "read" | "write" | "exec";
-type NormalizedApprovalMode = "always-ask" | "write" | "review" | "yolo";
+export type NormalizedApprovalMode = "always-ask" | "write" | "review" | "yolo";
+
+const APPROVAL_MODE_RANK: Record<NormalizedApprovalMode, number> = {
+	"always-ask": 0,
+	write: 1,
+	review: 2,
+	yolo: 3,
+};
+
+/** Candidate ACP mode/config-option values per normalized approval mode (ds-bot parity).
+ *  Only matched against options the CLI explicitly advertises; never guessed. */
+export const ACP_PERMISSION_MODE_CANDIDATES: Readonly<Record<NormalizedApprovalMode, readonly string[]>> = {
+	"always-ask": ["ask", "plan", "read-only", "readonly", "manual"],
+	write: ["accept-edits", "accept_edits", "acceptEdits", "auto-edit", "auto_edit", "workspace-write"],
+	review: ["accept-edits", "accept_edits", "acceptEdits", "ask", "default"],
+	yolo: [
+		"bypass",
+		"bypassPermissions",
+		"bypass-permissions",
+		"yolo",
+		"full-access",
+		"full_access",
+		"auto-approve",
+		"auto_approve",
+		"danger-full-access",
+		"allow-all",
+	],
+};
+
+const PERMISSION_OPTION_IDS = new Set(["permission_mode", "permissionmode", "approval_mode", "approvalmode"]);
+const PERMISSION_OPTION_CATEGORIES = new Set(["permission_mode", "permission", "approval_mode", "approval"]);
+
+/** Match an advertised ACP option value back to MusePi's normalized approval mode,
+ *  or null when the value is custom/unknown (e.g. OpenCode's `build`). */
+export function classifyAcpReportedPermissionMode(value: string | undefined): NormalizedApprovalMode | null {
+	const normalized = value?.trim().toLowerCase();
+	if (!normalized) return null;
+	if (ACP_PERMISSION_MODE_CANDIDATES.yolo.some(candidate => candidate.toLowerCase() === normalized)) return "yolo";
+	if (ACP_PERMISSION_MODE_CANDIDATES.write.some(candidate => candidate.toLowerCase() === normalized)) return "write";
+	if (ACP_PERMISSION_MODE_CANDIDATES["always-ask"].some(candidate => candidate.toLowerCase() === normalized)) {
+		return "always-ask";
+	}
+	return null;
+}
+
+/** Pick the first advertised option id matching `mode`'s conservative candidates. */
+export function matchAcpPermissionOptionValue(
+	mode: NormalizedApprovalMode,
+	advertisedValues: readonly string[],
+): string | undefined {
+	if (advertisedValues.length === 0) return undefined;
+	const byLower = new Map<string, string>();
+	for (const raw of advertisedValues) {
+		const trimmed = raw.trim();
+		if (trimmed && !byLower.has(trimmed.toLowerCase())) {
+			byLower.set(trimmed.toLowerCase(), trimmed);
+		}
+	}
+	for (const candidate of ACP_PERMISSION_MODE_CANDIDATES[mode]) {
+		const hit = byLower.get(candidate.toLowerCase());
+		if (hit) return hit;
+	}
+	return undefined;
+}
+
+/** Dedicated permission selector check (preferred over generic `mode`). */
+export function isDedicatedPermissionOption(id: string, category?: string): boolean {
+	return (
+		PERMISSION_OPTION_IDS.has(id.trim().toLowerCase()) ||
+		PERMISSION_OPTION_CATEGORIES.has((category ?? "").trim().toLowerCase())
+	);
+}
+
+/**
+ * Fail-closed approval clamp (Orca `syncDeferredAcpCommandPermission` parity):
+ * never auto-approve commands when either the user's pick or the driver's
+ * enforced/pending permission mode is stricter or unknown.
+ *
+ * - `guardMode === undefined`: driver is not managing a CLI permission write
+ *   (e.g. CLI has no matching permission selector) -> keep `userMode`.
+ * - `guardMode === null`: write is in-flight, unanswered, or unconfirmed ->
+ *   clamp `yolo` down to `always-ask`; keep stricter user picks as-is.
+ * - Otherwise return the stricter of `userMode` and `guardMode`.
+ */
+export function clampApprovalModeForDriver(
+	userMode: NormalizedApprovalMode,
+	guardMode: NormalizedApprovalMode | null | undefined,
+): NormalizedApprovalMode {
+	if (guardMode === undefined) return userMode;
+	if (guardMode === null) return userMode === "yolo" ? "always-ask" : userMode;
+	return APPROVAL_MODE_RANK[userMode] <= APPROVAL_MODE_RANK[guardMode] ? userMode : guardMode;
+}
 
 export function normalizeApprovalMode(raw: unknown): NormalizedApprovalMode {
 	const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
@@ -99,6 +190,8 @@ function formatPermissionPrompt(toolCall: ClientBridgePermissionToolCall): strin
 export interface DaemonPermissionBridgeOptions {
 	/** Read the session's live `tools.approvalMode` setting (updated live on bot permission refresh). */
 	getApprovalMode(): unknown;
+	/** Read the live driver's fail-closed permission guard (`null` = pending/unanswered, `undefined` = unmanaged). */
+	getPermissionGuardMode?(): NormalizedApprovalMode | null | undefined;
 	/** Session's daemon ApprovalBridge (pushes GUI approval cards). */
 	approvals?: Pick<ApprovalBridge, "uiContext">;
 	/** Existing external ClientBridge (e.g. IDE ACP host) — takes precedence when wired. */
@@ -123,7 +216,10 @@ export function createDaemonPermissionBridge(opts: DaemonPermissionBridgeOptions
 			if (opts.externalBridge?.requestPermission) {
 				return opts.externalBridge.requestPermission(toolCall, options, signal);
 			}
-			const mode = normalizeApprovalMode(opts.getApprovalMode());
+			const mode = clampApprovalModeForDriver(
+				normalizeApprovalMode(opts.getApprovalMode()),
+				opts.getPermissionGuardMode?.(),
+			);
 			const tier = classifyToolTier(toolCall);
 			if (mode === "yolo") {
 				return pickAllowOutcome(options);
