@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { Terminal as HeadlessTerminal } from "@xterm/headless";
+import type { Terminal as HeadlessTerminal } from "@xterm/headless";
 import { defaultTerminalRegistry, type TerminalHandle, type TerminalRegistry } from "./terminal-registry";
 
 /**
@@ -567,6 +567,7 @@ export class SessionTerminals {
 			...(spec.extraEnv !== undefined ? { extraEnv: spec.extraEnv } : {}),
 		});
 		const id = `term-${++this.#terminalSeq}`;
+		const { Terminal: HeadlessTerminal } = await import("@xterm/headless");
 		const screen = new HeadlessTerminal({
 			cols: spec.cols,
 			rows: spec.rows,
