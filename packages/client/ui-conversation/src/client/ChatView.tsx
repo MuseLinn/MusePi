@@ -1250,6 +1250,7 @@ export function ChatView({
 	// unconfigured keys resolve to the same values the TUI uses.
 	const [displaySettings, setDisplaySettings] = useState<Record<string, unknown>>({});
 	useEffect(() => {
+		if (!rpc) return;
 		let alive = true;
 		const load = (): void => {
 			void rpc

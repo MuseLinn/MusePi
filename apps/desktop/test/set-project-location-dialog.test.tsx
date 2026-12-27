@@ -334,6 +334,8 @@ describe("SessionSidebar unified multi-host sections", () => {
 		expect(projectBlock).toBeTruthy();
 		const mergedRow = projectBlock?.querySelector("[data-host-session='wsl-u26:wsl-m1']") as HTMLButtonElement | null;
 		expect(mergedRow).toBeTruthy();
+		expect(mergedRow?.closest(".gui-session-row")).toBeTruthy();
+		expect(mergedRow?.closest(".gui-session-row")?.querySelector(".gui-session-time")).toBeTruthy();
 		expect(mergedRow?.textContent).toContain("WSL MusePi chat");
 		expect(mergedRow?.textContent).toContain("WSL-Ubuntu26");
 		// No duplicate MusePi project block or empty online host section in the footer.

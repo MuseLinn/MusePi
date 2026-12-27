@@ -197,6 +197,13 @@ export type ResolvedRequestAuth =
 /**
  * Model registry - loads and manages models, resolves API keys via AuthStorage.
  */
+const OFFLINE_DISCOVERY_BACKOFF_MS = 60_000;
+const offlineDiscoveryBackoff = new Map<string, number>();
+
+function isOfflineDiscoveryError(message: string): boolean {
+	return /ECONNREFUSED|Unable to connect|ECONNRESET|ENOTFOUND|EHOSTUNREACH|fetch failed/i.test(message);
+}
+
 export class ModelRegistry {
 	#models: Model<Api>[] = [];
 	#unprojectedModels: Model<Api>[] = [];
@@ -1384,6 +1391,29 @@ export class ModelRegistry {
 		}
 
 		const providerId = providerConfig.provider;
+		const backoffKey = `${this.#cacheDbPath ?? ""}|${providerId}|${providerConfig.baseUrl}`;
+		const isOptionalLocalDiscovery =
+			providerConfig.discovery.type === "llama.cpp" ||
+			providerConfig.discovery.type === "ollama" ||
+			providerConfig.discovery.type === "lm-studio";
+		if (
+			isOptionalLocalDiscovery &&
+			strategy === "online-if-uncached" &&
+			Date.now() < (offlineDiscoveryBackoff.get(backoffKey) ?? 0)
+		) {
+			return cached
+				? this.#applyProviderModelOverrides(
+						providerId,
+						this.#normalizeDiscoverableModels(
+							providerConfig,
+							this.#applyProviderCompat(
+								providerConfig.compat,
+								cached.models.map(model => buildModel(model)),
+							),
+						),
+					)
+				: [];
+		}
 		let discoveryError: string | undefined;
 		const fetchDynamicModels = async (): Promise<readonly ModelSpec<Api>[] | null> => {
 			try {
@@ -1391,10 +1421,14 @@ export class ModelRegistry {
 					providerId,
 					await discoverModelsByProviderType(providerConfig, this.#discoveryContext()),
 				);
+				offlineDiscoveryBackoff.delete(backoffKey);
 				this.#lastDiscoveryWarnings.delete(providerId);
 				return models.map(toModelSpec);
 			} catch (error) {
 				discoveryError = error instanceof Error ? error.message : String(error);
+				if (isOptionalLocalDiscovery && isOfflineDiscoveryError(discoveryError)) {
+					offlineDiscoveryBackoff.set(backoffKey, Date.now() + OFFLINE_DISCOVERY_BACKOFF_MS);
+				}
 				return null;
 			}
 		};

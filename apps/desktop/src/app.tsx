@@ -101,14 +101,16 @@ import {
 	findProjectBinding,
 	hostIconName,
 	loadMultiHostIndex,
-	loadProjectBindings,
+	loadProjectHostSetups,
 	loadSessionHostMap,
 	type MultiHostIndex,
+	type ProjectHostSetup,
 	type ProjectLocationBinding,
 	pruneMultiHostIndex,
 	resolveVerifiedHostId,
 	saveMultiHostIndex,
 	saveProjectBindings,
+	saveProjectHostSetups,
 	saveSessionHostMap,
 	type SessionHostMap,
 	setSessionHost,
@@ -2785,7 +2787,7 @@ function AppInner(): ReactNode {
 	const pendingProjectsMirrorRef = useRef<{ rpc: RpcClient; projects: WorkspaceProject[] } | null>(null);
 	const [multiHostIndex, setMultiHostIndex] = useState<MultiHostIndex>(() => loadMultiHostIndex(localStorage));
 	const [projectBindings, setProjectBindings] = useState<ProjectLocationBinding[]>(() =>
-		loadProjectBindings(localStorage),
+		loadProjectHostSetups(localStorage),
 	);
 	const projectBindingsRef = useRef<ProjectLocationBinding[]>(projectBindings);
 	projectBindingsRef.current = projectBindings;
@@ -8449,6 +8451,7 @@ function AppInner(): ReactNode {
 			let sessionCwd = project;
 			let targetRpcOverride: RpcClient | undefined;
 			let targetHostOverride: string | undefined;
+			let targetSetupDefaults: ProjectHostSetup | undefined;
 			if (targetHostId && targetHostId !== activeTargetId) {
 				const target = connTargetsRef.current.find(row => row.id === targetHostId);
 				if (target) {
@@ -8458,6 +8461,7 @@ function AppInner(): ReactNode {
 							? findProjectBinding(projectBindingsRef.current, projectName, target.id)
 							: undefined;
 						if (binding) {
+							targetSetupDefaults = binding;
 							sessionCwd = binding.path;
 						} else if (target.kind === "wsl") {
 							const mapped = resolveWorkspacePathForTarget(sessionCwd, target);
@@ -8506,7 +8510,10 @@ function AppInner(): ReactNode {
 			viewSwapRef.current("chat");
 			const id = await createSession({
 				thinkingLevel: opts?.thinkingLevel ?? undefined,
-				modelId: opts?.modelId ?? undefined,
+				modelId: opts?.modelId ?? targetSetupDefaults?.defaultModel ?? undefined,
+				...(pendingEngineRef.current === "native" && targetSetupDefaults?.defaultEngine
+					? { engine: targetSetupDefaults.defaultEngine }
+					: {}),
 				cwd: sessionCwd,
 				planMode: opts?.planMode === true,
 				// Slash/bash commands never become goals (the command runs instead).
@@ -10667,6 +10674,7 @@ function AppInner(): ReactNode {
 				draft: meta ? (meta.messageCount ?? 0) === 0 : false,
 				pinned: pinnedSet.has(id),
 				cwd: meta?.cwd,
+				hostId: sessionHostMap[id] ?? activeTargetId,
 			});
 		}
 		return rows;
@@ -13111,6 +13119,17 @@ function AppInner(): ReactNode {
 						setProjectDialog(current => (current ? { ...current, location: next } : current));
 					}}
 					onCreate={createProjectOnChosenInstance}
+					hostSetups={projectBindings}
+					onSaveHostSetups={(savedProjectName, setups) => {
+						const key = savedProjectName.trim().toLowerCase();
+						setProjectBindings(current => {
+							const rest = current.filter(row => row.projectKey !== key);
+							const next = [...setups, ...rest];
+							projectBindingsRef.current = next;
+							saveProjectHostSetups(localStorage, next);
+							return next;
+						});
+					}}
 					hosts={connTargets.flatMap(row => {
 						const fact =
 							row.kind === "ssh"

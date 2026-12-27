@@ -14,6 +14,7 @@ import type { ConnectionTarget, ConnectionTargetKind } from "./targets";
 export const MULTI_HOST_INDEX_KEY = "musepi-gui-multi-host-index-v2";
 const LEGACY_MULTI_HOST_INDEX_KEY = "musepi-gui-multi-host-index-v1";
 export const PROJECT_BINDINGS_KEY = "musepi-gui-project-bindings-v1";
+export const PROJECT_HOST_SETUPS_KEY = "musepi-gui-project-setups-v1";
 export const SESSION_HOST_MAP_KEY = "musepi-gui-session-hosts-v1";
 
 const MAX_CACHED_PROJECTS_PER_HOST = 64;
@@ -47,17 +48,36 @@ export interface HostSidebarSnapshot {
 export type MultiHostIndex = Record<string, HostSidebarSnapshot>;
 
 /**
- * Remembers where a logical project lives on a specific host (Orca
- * `project-host-routing` analog). Keyed by lowercase trimmed project name
- * plus host id so binding `MusePi` on `wsl-ubuntu26` survives restarts.
+ * Per-host setup attached to a logical `Project` (Phase 2: Orca/Paseo parity).
+ * Generalizes `ProjectLocationBinding` with optional per-host runtime/model
+ * defaults while keeping the legacy key readable via automatic migration.
  */
-export interface ProjectLocationBinding {
+export interface ProjectHostSetup {
 	projectKey: string;
 	displayName: string;
 	hostId: string;
 	path: string;
+	/** Optional default workbench runtime on this host (`"native"` or `"local:<id>"`). */
+	defaultEngine?: string;
+	/** Optional default model selector on this host (`provider/id`). */
+	defaultModel?: string;
 	updatedAt: number;
 }
+
+/** Host-independent logical project aggregating all configured host setups. */
+export interface LogicalProject {
+	projectKey: string;
+	name: string;
+	primaryRoot: string;
+	setups: ProjectHostSetup[];
+}
+
+/**
+ * Remembers where a logical project lives on a specific host (Orca
+ * `project-host-routing` analog). Keyed by lowercase trimmed project name
+ * plus host id so binding `MusePi` on `wsl-ubuntu26` survives restarts.
+ */
+export type ProjectLocationBinding = ProjectHostSetup;
 
 /** Icon name from `oc-icons` matching a host kind. */
 export function hostIconName(kind: ConnectionTargetKind): "computer" | "terminal-box" | "server" | "stack" {
@@ -182,55 +202,139 @@ export function upsertHostSnapshot(
 	return { ...index, [target.id]: next };
 }
 
-export function loadProjectBindings(storage: WorkspaceStorage | undefined): ProjectLocationBinding[] {
+function normalizeProjectHostSetup(raw: unknown): ProjectHostSetup | null {
+	if (!raw || typeof raw !== "object") return null;
+	const row = raw as Partial<ProjectHostSetup>;
+	if (typeof row.projectKey !== "string" || !row.projectKey.trim()) return null;
+	if (typeof row.hostId !== "string" || !row.hostId.trim()) return null;
+	if (typeof row.path !== "string" || !row.path.trim()) return null;
+	const defaultEngine =
+		typeof row.defaultEngine === "string" && row.defaultEngine.trim() ? row.defaultEngine.trim() : undefined;
+	const defaultModel =
+		typeof row.defaultModel === "string" && row.defaultModel.trim() ? row.defaultModel.trim() : undefined;
+	return {
+		projectKey: row.projectKey.trim().toLowerCase(),
+		displayName:
+			typeof row.displayName === "string" && row.displayName.trim() ? row.displayName.trim() : row.projectKey.trim(),
+		hostId: row.hostId.trim(),
+		path: row.path.trim(),
+		...(defaultEngine ? { defaultEngine } : {}),
+		...(defaultModel ? { defaultModel } : {}),
+		updatedAt: typeof row.updatedAt === "number" ? row.updatedAt : 0,
+	};
+}
+
+export function loadProjectHostSetups(storage: WorkspaceStorage | undefined): ProjectHostSetup[] {
 	if (!storage) return [];
 	try {
-		const raw = storage.getItem(PROJECT_BINDINGS_KEY);
+		const raw = storage.getItem(PROJECT_HOST_SETUPS_KEY) ?? storage.getItem(PROJECT_BINDINGS_KEY);
 		if (!raw) return [];
 		const parsed = JSON.parse(raw) as unknown;
 		if (!Array.isArray(parsed)) return [];
-		return parsed
-			.filter(
-				(row): row is ProjectLocationBinding =>
-					Boolean(row) &&
-					typeof row === "object" &&
-					typeof row.projectKey === "string" &&
-					typeof row.hostId === "string" &&
-					typeof row.path === "string" &&
-					row.path.length > 0,
-			)
-			.slice(0, MAX_BINDINGS);
+		const out: ProjectHostSetup[] = [];
+		for (const item of parsed) {
+			const normalized = normalizeProjectHostSetup(item);
+			if (normalized) out.push(normalized);
+			if (out.length >= MAX_BINDINGS) break;
+		}
+		return out;
 	} catch {
 		return [];
 	}
+}
+
+export function saveProjectHostSetups(
+	storage: WorkspaceStorage | undefined,
+	setups: readonly ProjectHostSetup[],
+): void {
+	if (!storage) return;
+	try {
+		const sliced = JSON.stringify(setups.slice(0, MAX_BINDINGS));
+		storage.setItem(PROJECT_HOST_SETUPS_KEY, sliced);
+		// Mirror to the legacy key so older builds remain readable.
+		storage.setItem(PROJECT_BINDINGS_KEY, sliced);
+	} catch {}
+}
+
+export function upsertProjectHostSetup(
+	setups: readonly ProjectHostSetup[],
+	entry: {
+		displayName: string;
+		hostId: string;
+		path: string;
+		defaultEngine?: string;
+		defaultModel?: string;
+		updatedAt?: number;
+	},
+): ProjectHostSetup[] {
+	const projectKey = normalizeProjectKey(entry.displayName);
+	const cleanPath = entry.path.trim();
+	const cleanHostId = entry.hostId.trim();
+	if (!projectKey || !cleanHostId || !cleanPath) return [...setups];
+	const defaultEngine = entry.defaultEngine?.trim() || undefined;
+	const defaultModel = entry.defaultModel?.trim() || undefined;
+	const next: ProjectHostSetup = {
+		projectKey,
+		displayName: entry.displayName.trim(),
+		hostId: cleanHostId,
+		path: cleanPath,
+		...(defaultEngine ? { defaultEngine } : {}),
+		...(defaultModel ? { defaultModel } : {}),
+		updatedAt: entry.updatedAt ?? Date.now(),
+	};
+	const filtered = setups.filter(row => !(row.projectKey === projectKey && row.hostId === cleanHostId));
+	return [next, ...filtered].slice(0, MAX_BINDINGS);
+}
+
+export function removeProjectHostSetup(
+	setups: readonly ProjectHostSetup[],
+	displayName: string,
+	hostId: string,
+): ProjectHostSetup[] {
+	const key = normalizeProjectKey(displayName);
+	return setups.filter(row => !(row.projectKey === key && row.hostId === hostId));
+}
+
+export function findProjectHostSetup(
+	setups: readonly ProjectHostSetup[],
+	displayName: string,
+	hostId: string,
+): ProjectHostSetup | undefined {
+	const key = normalizeProjectKey(displayName);
+	return setups.find(row => row.projectKey === key && row.hostId === hostId);
+}
+
+export function buildLogicalProjects(
+	localProjects: readonly WorkspaceProject[],
+	setups: readonly ProjectHostSetup[],
+): LogicalProject[] {
+	return localProjects.map(project => {
+		const projectKey = normalizeProjectKey(project.name);
+		return {
+			projectKey,
+			name: project.name,
+			primaryRoot: project.root,
+			setups: setups.filter(row => row.projectKey === projectKey),
+		};
+	});
+}
+
+export function loadProjectBindings(storage: WorkspaceStorage | undefined): ProjectLocationBinding[] {
+	return loadProjectHostSetups(storage);
 }
 
 export function saveProjectBindings(
 	storage: WorkspaceStorage | undefined,
 	bindings: readonly ProjectLocationBinding[],
 ): void {
-	if (!storage) return;
-	try {
-		storage.setItem(PROJECT_BINDINGS_KEY, JSON.stringify(bindings.slice(0, MAX_BINDINGS)));
-	} catch {}
+	saveProjectHostSetups(storage, bindings);
 }
 
 export function upsertProjectBinding(
 	bindings: readonly ProjectLocationBinding[],
 	entry: { displayName: string; hostId: string; path: string; updatedAt?: number },
 ): ProjectLocationBinding[] {
-	const projectKey = normalizeProjectKey(entry.displayName);
-	const cleanPath = entry.path.trim();
-	if (!projectKey || !entry.hostId || !cleanPath) return [...bindings];
-	const next: ProjectLocationBinding = {
-		projectKey,
-		displayName: entry.displayName.trim(),
-		hostId: entry.hostId,
-		path: cleanPath,
-		updatedAt: entry.updatedAt ?? Date.now(),
-	};
-	const filtered = bindings.filter(row => !(row.projectKey === projectKey && row.hostId === entry.hostId));
-	return [next, ...filtered].slice(0, MAX_BINDINGS);
+	return upsertProjectHostSetup(bindings, entry);
 }
 
 export function findProjectBinding(
@@ -238,8 +342,7 @@ export function findProjectBinding(
 	displayName: string,
 	hostId: string,
 ): ProjectLocationBinding | undefined {
-	const key = normalizeProjectKey(displayName);
-	return bindings.find(row => row.projectKey === key && row.hostId === hostId);
+	return findProjectHostSetup(bindings, displayName, hostId);
 }
 
 /**

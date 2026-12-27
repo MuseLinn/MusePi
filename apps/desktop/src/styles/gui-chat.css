@@ -5055,6 +5055,40 @@ body.gui-window-resizing .gui-header-spacer {
 	display: none;
 }
 
+.gui-sessions-inline-remote {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.gui-project-host-setup-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gui-project-host-setup-row {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface-raised) 60%, transparent);
+}
+
+.gui-project-host-setup-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-project-host-setup-defaults {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 6px;
+}
+
 .gui-host-refresh-btn {
 	display: inline-flex;
 	align-items: center;

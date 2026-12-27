@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import type { ProjectHostSetup } from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
 import { isElectron, pickDirectory, shellPlatform } from "@musepi/client-core/src/lib/electron";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import {
@@ -121,6 +122,8 @@ export function ProjectDialog({
 	onAdoptContainer,
 	resolveTargetRpc,
 	onOpenLocationGuide,
+	hostSetups = [],
+	onSaveHostSetups,
 	platform: platformProp,
 }: {
 	open: boolean;
@@ -205,11 +208,16 @@ export function ProjectDialog({
 	resolveTargetRpc?(location: ProjectLocationChoice): Promise<{ rpc: RpcClient; label: string } | null>;
 	/** Launch the guided step-by-step location modal for the selected target host. */
 	onOpenLocationGuide?(input: { name: string; location: ProjectLocationChoice; path?: string }): void;
+	/** Per-host setup entries attached to this logical project (Phase 2). */
+	hostSetups?: readonly ProjectHostSetup[];
+	/** Called when saving a project with updated per-host setup entries. */
+	onSaveHostSetups?(projectName: string, setups: ProjectHostSetup[]): void;
 }): ReactNode {
 	const [name, setName] = useState("");
 	const [primary, setPrimary] = useState("");
 	const [additional, setAdditional] = useState<string[]>([]);
 	const [missing, setMissing] = useState<Set<string>>(new Set());
+	const [draftSetups, setDraftSetups] = useState<ProjectHostSetup[]>([]);
 	/** Which field the remote picker is filling: the primary root, or a source folder. */
 	const [remotePick, setRemotePick] = useState<"primary" | "source" | null>(null);
 	const [pickerRpc, setPickerRpc] = useState<RpcClient | null>(null);
@@ -257,6 +265,8 @@ export function ProjectDialog({
 		setContainers(null);
 		setContainersError(null);
 		nameTouched.current = false;
+		const key = target.name.trim().toLowerCase();
+		setDraftSetups(key ? hostSetups.filter(row => row.projectKey === key).map(row => ({ ...row })) : []);
 		if (mode !== "edit" || !rpc) return;
 		let cancelled = false;
 		void Promise.all(
@@ -531,6 +541,20 @@ export function ProjectDialog({
 				const result = onCreate
 					? await onCreate({ name: trimmedName, root: primary, additionalDirs: additional })
 					: await createProject(rpc, primary, trimmedName, additional);
+				if (onSaveHostSetups) {
+					const cleanSetups = draftSetups
+						.filter(row => row.hostId.trim() && row.path.trim())
+						.map(row => ({
+							...row,
+							projectKey: trimmedName.toLowerCase(),
+							displayName: trimmedName,
+							path: row.path.trim(),
+							...(row.defaultEngine?.trim() ? { defaultEngine: row.defaultEngine.trim() } : { defaultEngine: undefined }),
+							...(row.defaultModel?.trim() ? { defaultModel: row.defaultModel.trim() } : { defaultModel: undefined }),
+							updatedAt: Date.now(),
+						}));
+					onSaveHostSetups(trimmedName, cleanSetups);
+				}
 				onSaved(result);
 				onClose();
 				return;
@@ -543,6 +567,20 @@ export function ProjectDialog({
 				...(trimmedName === initial.name ? {} : { name: trimmedName }),
 				additionalDirs: additional,
 			});
+			if (onSaveHostSetups) {
+				const cleanSetups = draftSetups
+					.filter(row => row.hostId.trim() && row.path.trim())
+					.map(row => ({
+						...row,
+						projectKey: trimmedName.toLowerCase(),
+						displayName: trimmedName,
+						path: row.path.trim(),
+						...(row.defaultEngine?.trim() ? { defaultEngine: row.defaultEngine.trim() } : { defaultEngine: undefined }),
+						...(row.defaultModel?.trim() ? { defaultModel: row.defaultModel.trim() } : { defaultModel: undefined }),
+						updatedAt: Date.now(),
+					}));
+				onSaveHostSetups(trimmedName, cleanSetups);
+			}
 			onSaved(result);
 			onClose();
 		} catch (failure) {
@@ -1003,6 +1041,124 @@ export function ProjectDialog({
 					/>
 					<p className="gui-project-dialog-hint">{t("projectDialog.inheritHint")}</p>
 				</div>
+
+				{onSaveHostSetups && hosts.length > 0 && (
+					<div className="gui-new-project-field" data-project-host-setups="">
+						<div className="gui-project-dialog-heading">
+							<span className="gui-new-project-label">{t("projectDialog.hostSetups")}</span>
+							<button
+								type="button"
+								className="gui-btn ml-auto"
+								disabled={busy}
+								data-project-host-setup-add=""
+								onClick={() => {
+									const unused = hosts.find(h => !draftSetups.some(s => s.hostId === h.id)) ?? hosts[0];
+									if (!unused) return;
+									setDraftSetups(prev => [
+										...prev,
+										{
+											projectKey: (trimmedName || "project").toLowerCase(),
+											displayName: trimmedName || "project",
+											hostId: unused.id,
+											path: "",
+											updatedAt: Date.now(),
+										},
+									]);
+								}}
+							>
+								<Icon name="add" className="h-3.5 w-3.5" />
+								{t("projectDialog.hostSetupAdd")}
+							</button>
+						</div>
+						{draftSetups.length > 0 && (
+							<div className="gui-project-host-setup-list">
+								{draftSetups.map((setup, idx) => (
+									<div
+										key={`${setup.hostId}-${idx}`}
+										className="gui-project-host-setup-row"
+										data-project-host-setup-row={setup.hostId}
+									>
+										<div className="gui-project-host-setup-head">
+											<select
+												className="gui-input min-w-0 flex-1"
+												value={setup.hostId}
+												disabled={busy}
+												aria-label={t("projectDialog.hostSetups")}
+												onChange={e =>
+													setDraftSetups(prev =>
+														prev.map((row, i) =>
+															i === idx ? { ...row, hostId: e.target.value } : row,
+														),
+													)
+												}
+											>
+												{hosts.map(h => (
+													<option key={h.id} value={h.id}>
+														{h.label}
+													</option>
+												))}
+											</select>
+											<button
+												type="button"
+												className="gui-btn"
+												disabled={busy}
+												onClick={() => setDraftSetups(prev => prev.filter((_, i) => i !== idx))}
+											>
+												{t("projectDialog.hostSetupRemove")}
+											</button>
+										</div>
+										<input
+											className="gui-input w-full font-mono"
+											value={setup.path}
+											placeholder={t("projectDialog.hostSetupPath")}
+											spellCheck={false}
+											disabled={busy}
+											data-project-host-setup-path=""
+											onChange={e =>
+												setDraftSetups(prev =>
+													prev.map((row, i) => (i === idx ? { ...row, path: e.target.value } : row)),
+												)
+											}
+										/>
+										<div className="gui-project-host-setup-defaults">
+											<input
+												className="gui-input w-full font-mono"
+												value={setup.defaultEngine ?? ""}
+												placeholder={t("projectDialog.hostSetupEngine")}
+												spellCheck={false}
+												disabled={busy}
+												data-project-host-setup-engine=""
+												onChange={e =>
+													setDraftSetups(prev =>
+														prev.map((row, i) =>
+															i === idx ? { ...row, defaultEngine: e.target.value } : row,
+														),
+													)
+												}
+											/>
+											<input
+												className="gui-input w-full font-mono"
+												value={setup.defaultModel ?? ""}
+												placeholder={t("projectDialog.hostSetupModel")}
+												spellCheck={false}
+												disabled={busy}
+												data-project-host-setup-model=""
+												onChange={e =>
+													setDraftSetups(prev =>
+														prev.map((row, i) =>
+															i === idx ? { ...row, defaultModel: e.target.value } : row,
+														),
+													)
+												}
+											/>
+										</div>
+									</div>
+								))}
+							</div>
+						)}
+						<p className="gui-project-dialog-hint">{t("projectDialog.hostSetupsHint")}</p>
+					</div>
+				)}
 
 				<div className="gui-project-dialog-errors" aria-live="polite">
 					{error ? (

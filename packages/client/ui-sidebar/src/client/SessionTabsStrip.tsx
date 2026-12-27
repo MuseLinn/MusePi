@@ -127,6 +127,8 @@ export interface SessionTabRow {
 	/** Pinned compact mode: anchored to the leading edge of the strip. */
 	pinned?: boolean;
 	cwd?: string;
+	/** Owning daemon host id for session-level multi-host routing (Phase 2). */
+	hostId?: string | null;
 	/** Bot-lane identity (#W341): the bot's configured face node + its tint
 	 *  (bot color, else name-hash). Present only on bot-lane rows; active bot
 	 *  tabs display a crisp bot-color accent hairline & indicator dot instead

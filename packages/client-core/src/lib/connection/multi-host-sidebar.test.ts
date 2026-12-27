@@ -1,21 +1,28 @@
 import { describe, expect, it } from "bun:test";
 import type { WorkspaceProject } from "@musepi/pi-wire";
 import {
+	buildLogicalProjects,
 	buildSecondaryHostSections,
 	findProjectBinding,
+	findProjectHostSetup,
 	hostIconName,
 	loadMultiHostIndex,
 	loadProjectBindings,
+	loadProjectHostSetups,
 	loadSessionHostMap,
 	partitionRemoteSessionsByProject,
+	PROJECT_BINDINGS_KEY,
 	pruneMultiHostIndex,
+	removeProjectHostSetup,
 	resolveVerifiedHostId,
 	saveMultiHostIndex,
 	saveProjectBindings,
+	saveProjectHostSetups,
 	saveSessionHostMap,
 	setSessionHost,
 	upsertHostSnapshot,
 	upsertProjectBinding,
+	upsertProjectHostSetup,
 } from "./multi-host-sidebar";
 import type { ConnectionTarget } from "./targets";
 
@@ -215,5 +222,38 @@ describe("multi-host sidebar store", () => {
 		expect(wslRemaining?.groups.map(g => g.project.id)).toEqual(["wsl-only"]);
 		const sshRemaining = partitioned.remainingSections.find(s => s.hostId === "ssh-dev");
 		expect(sshRemaining?.groups).toEqual([]);
+	});
+
+	it("migrates legacy projectBindings to ProjectHostSetup with engine/model defaults and builds logical projects", () => {
+		const storage = memoryStorage();
+		storage.setItem(
+			PROJECT_BINDINGS_KEY,
+			JSON.stringify([
+				{ projectKey: "musepi", displayName: "MusePi", hostId: "wsl-u26", path: "/mnt/d/Projects/MusePi", updatedAt: 10 },
+			]),
+		);
+		const migrated = loadProjectHostSetups(storage);
+		expect(migrated).toHaveLength(1);
+		expect(migrated[0]?.path).toBe("/mnt/d/Projects/MusePi");
+
+		const updated = upsertProjectHostSetup(migrated, {
+			displayName: "MusePi",
+			hostId: "wsl-u26",
+			path: "/home/linn/MusePi",
+			defaultEngine: "local:claude",
+			defaultModel: "agnes/agnes-3.0-flash",
+			updatedAt: 20,
+		});
+		saveProjectHostSetups(storage, updated);
+		const reloaded = loadProjectHostSetups(storage);
+		expect(findProjectHostSetup(reloaded, "MusePi", "wsl-u26")).toMatchObject({
+			path: "/home/linn/MusePi",
+			defaultEngine: "local:claude",
+			defaultModel: "agnes/agnes-3.0-flash",
+		});
+
+		const logical = buildLogicalProjects([project("win-1", "MusePi", "D:\\Projects\\MusePi")], reloaded);
+		expect(logical[0]?.setups).toHaveLength(1);
+		expect(removeProjectHostSetup(reloaded, "MusePi", "wsl-u26")).toEqual([]);
 	});
 });
