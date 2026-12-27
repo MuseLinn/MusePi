@@ -25,6 +25,7 @@
  */
 "use strict";
 
+const fs = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
@@ -1270,9 +1271,29 @@ async function startWslDaemon(input, internal = {}) {
 		typeof input.musepiPath === "string" && input.musepiPath.startsWith("/") && !/[\r\n\0]/.test(input.musepiPath)
 			? input.musepiPath
 			: null;
-	const args = musepiBin
-		? ["-d", input.distro, "--", musepiBin, "serve", "--port", String(remotePort)]
-		: wslServeArgs(input.distro, remotePort);
+	const envPairs =
+		input.env && typeof input.env === "object"
+			? Object.entries(input.env).filter(
+					([k, v]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && typeof v === "string" && !/[\r\n\0]/.test(v),
+				)
+			: [];
+	const targetBin = musepiBin ?? "musepi";
+	const args =
+		envPairs.length > 0
+			? [
+					"-d",
+					input.distro,
+					"--exec",
+					"env",
+					...envPairs.map(([k, v]) => `${k}=${v}`),
+					targetBin,
+					"serve",
+					"--port",
+					String(remotePort),
+				]
+			: musepiBin
+				? ["-d", input.distro, "--", musepiBin, "serve", "--port", String(remotePort)]
+				: wslServeArgs(input.distro, remotePort);
 	const record = {
 		targetId: key,
 		kind: "wsl",
@@ -1456,6 +1477,84 @@ async function stopAll() {
 	return ids;
 }
 
+function windowsPathToWslPosix(filePath) {
+	const match = /^([A-Za-z]):[\\/](.*)$/.exec(String(filePath ?? ""));
+	return match ? `/mnt/${match[1].toLowerCase()}/${match[2].replace(/[\\/]+/g, "/")}` : null;
+}
+
+function remapManifestKeysToWsl(table) {
+	if (!table || typeof table !== "object" || Array.isArray(table)) return table;
+	const out = {};
+	for (const [k, v] of Object.entries(table)) {
+		out[windowsPathToWslPosix(k) ?? k] = v;
+	}
+	return out;
+}
+
+/**
+ * Mirror a desktop `dist/plugins` directory for a WSL daemon, rewriting the
+ * manifest's Windows drive keys (`D:/...`) to WSL mount paths (`/mnt/d/...`).
+ * Unchanged builds hit `.wsl-source-stamp.json` and return immediately.
+ */
+function prepareWslPluginArtifacts(srcDir, dstDir) {
+	const srcManifestPath = path.join(srcDir, "manifest.json");
+	if (!fs.existsSync(srcManifestPath)) return null;
+	const dstWsl = windowsPathToWslPosix(dstDir);
+	if (!dstWsl) return null;
+	const srcStat = fs.statSync(srcManifestPath);
+	const stampPath = path.join(dstDir, ".wsl-source-stamp.json");
+	const dstManifestPath = path.join(dstDir, "manifest.json");
+	const expectedStamp = JSON.stringify({
+		srcDir: path.resolve(srcDir),
+		mtimeMs: srcStat.mtimeMs,
+		size: srcStat.size,
+	});
+	try {
+		if (fs.existsSync(dstManifestPath) && fs.readFileSync(stampPath, "utf8") === expectedStamp) {
+			return dstWsl;
+		}
+	} catch {}
+	fs.mkdirSync(dstDir, { recursive: true });
+	const keep = new Set(["manifest.json", ".wsl-source-stamp.json"]);
+	for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+		if (!entry.isFile() || entry.name === "manifest.json") continue;
+		keep.add(entry.name);
+		const from = path.join(srcDir, entry.name);
+		const to = path.join(dstDir, entry.name);
+		const fromStat = fs.statSync(from);
+		let needsCopy = true;
+		try {
+			const toStat = fs.statSync(to);
+			needsCopy =
+				toStat.size !== fromStat.size || Math.trunc(toStat.mtimeMs) !== Math.trunc(fromStat.mtimeMs);
+		} catch {}
+		if (needsCopy) {
+			fs.copyFileSync(from, to);
+			try {
+				fs.utimesSync(to, fromStat.atime, fromStat.mtime);
+			} catch {}
+		}
+	}
+	for (const entry of fs.readdirSync(dstDir, { withFileTypes: true })) {
+		if (entry.isFile() && !keep.has(entry.name)) {
+			try {
+				fs.unlinkSync(path.join(dstDir, entry.name));
+			} catch {}
+		}
+	}
+	const rawManifest = JSON.parse(fs.readFileSync(srcManifestPath, "utf8"));
+	const remapped = {
+		...rawManifest,
+		entries: remapManifestKeysToWsl(rawManifest.entries),
+		declarations: remapManifestKeysToWsl(rawManifest.declarations),
+		destinations: remapManifestKeysToWsl(rawManifest.destinations),
+		surfaces: remapManifestKeysToWsl(rawManifest.surfaces),
+	};
+	fs.writeFileSync(dstManifestPath, JSON.stringify(remapped));
+	fs.writeFileSync(stampPath, expectedStamp);
+	return dstWsl;
+}
+
 module.exports = {
 	buildRemoteInstallCommand,
 	buildSshTunnelArgs,
@@ -1481,6 +1580,7 @@ module.exports = {
 	parsePublishedPorts,
 	parseWslDistroRegistrations,
 	portOpen,
+	prepareWslPluginArtifacts,
 	probeRemoteCapabilities,
 	probeWslArch,
 	probeWslMusepi,
@@ -1497,6 +1597,7 @@ module.exports = {
 	stopAll,
 	stopTarget,
 	stillOwned,
+	windowsPathToWslPosix,
 	wslListArgs,
 	wslServeArgs,
 	SSH_CONNECT_TIMEOUT_MS,

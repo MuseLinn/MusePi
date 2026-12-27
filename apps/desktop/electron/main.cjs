@@ -4847,6 +4847,43 @@ ipcMain.handle("remote-wsl-deploy-artifact", async (_event, raw) => {
 	return remoteTargets.deployWslArtifact({ distro });
 });
 
+function wslDaemonEnv() {
+	const toWslPath = p => remoteTargets.windowsPathToWslPosix(p);
+	const env = {};
+	try {
+		const ver = require("../package.json").version;
+		if (ver) env.MUSEPI_VERSION = String(ver);
+	} catch {}
+	const prebuiltPlugins = path.join(__dirname, "..", "dist", "plugins");
+	if (!__dirname.includes("app.asar") && fs.existsSync(path.join(prebuiltPlugins, "manifest.json"))) {
+		try {
+			const wslArtifacts = remoteTargets.prepareWslPluginArtifacts(
+				prebuiltPlugins,
+				path.join(app.getPath("userData"), "wsl-plugins"),
+			);
+			if (wslArtifacts) env.MUSEPI_PLUGIN_ARTIFACTS = wslArtifacts;
+		} catch (err) {
+			console.warn("[wsl] failed to prepare remapped plugin artifacts:", err?.message ?? err);
+		}
+	}
+	const devPlugins = path.join(__dirname, "..", "src", "plugins");
+	const rootCandidates = !__dirname.includes("app.asar") && fs.existsSync(devPlugins)
+		? [devPlugins]
+		: [
+				...(process.resourcesPath
+					? [
+							path.join(process.resourcesPath, "app.asar.unpacked", "vendor", "daemon", "plugins"),
+							path.join(process.resourcesPath, "app.asar.unpacked", "vendor", "daemon", "desktop-plugins"),
+						]
+					: []),
+				path.join(__dirname, "..", "vendor", "daemon", "plugins"),
+				path.join(__dirname, "..", "vendor", "daemon", "desktop-plugins"),
+			];
+	const roots = [...new Set(rootCandidates.filter(r => fs.existsSync(r)).map(toWslPath).filter(Boolean))];
+	if (roots.length > 0) env.MUSEPI_BUNDLED_PLUGIN_ROOTS = roots.join(":");
+	return env;
+}
+
 ipcMain.handle("remote-wsl-start", async (_event, raw) => {
 	const input = raw && typeof raw === "object" ? raw : {};
 	const distro = typeof input.distro === "string" ? input.distro.trim() : "";
@@ -4862,7 +4899,15 @@ ipcMain.handle("remote-wsl-start", async (_event, raw) => {
 	if (remotePort !== undefined && (!Number.isInteger(remotePort) || remotePort <= 0 || remotePort > 65535)) {
 		return { ok: false, reason: "invalid-input" };
 	}
-	return remoteTargets.startWslDaemon({ targetId, distro, port, remotePort, musepiPath, stdioBridge });
+	return remoteTargets.startWslDaemon({
+		targetId,
+		distro,
+		port,
+		remotePort,
+		musepiPath,
+		stdioBridge,
+		env: wslDaemonEnv(),
+	});
 });
 
 /**

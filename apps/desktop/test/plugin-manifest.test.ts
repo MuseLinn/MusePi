@@ -280,6 +280,7 @@ describe("build manifest surfaces", () => {
 				markdownBlocks: false,
 				statusBar: false,
 				skins: false,
+				uiThemes: false,
 				destinations: false,
 			});
 		} finally {
@@ -336,9 +337,12 @@ describe("build manifest surfaces", () => {
 				widgets: false,
 				statusBar: false,
 				skins: false,
+				uiThemes: false,
 				destinations: false,
 				markdownBlocks: false,
 			});
+			expect(declaresSurface("ctx.ui.theme({ id: 'x', label: 'X' })", "registerUiTheme")).toBe(true);
+			expect(declaresSurface("export function apply() {}", "registerUiTheme")).toBe(false);
 		} finally {
 			await fs.rm(root, { recursive: true, force: true });
 		}

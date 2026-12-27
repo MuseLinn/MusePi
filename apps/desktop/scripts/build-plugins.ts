@@ -161,6 +161,7 @@ export async function buildPlugins(options: BuildPluginsOptions): Promise<{ arti
 			markdownBlocks?: boolean;
 			statusBar?: boolean;
 			skins?: boolean;
+			uiThemes?: boolean;
 			destinations?: boolean;
 		}
 	> = {};
@@ -232,6 +233,7 @@ export async function buildPlugins(options: BuildPluginsOptions): Promise<{ arti
 				markdownBlocks: declaresSurface(source, "registerMarkdownBlock"),
 				statusBar: declaresSurface(source, "registerStatusBarSegment"),
 				skins: declaresSurface(source, "registerScrollbarSkin"),
+				uiThemes: declaresSurface(source, "registerUiTheme"),
 				destinations: declaresSurface(source, "registerDestination"),
 			};
 			declarations[entryKey] = mergeDeclarations(declarations[entryKey], declared, {
@@ -261,6 +263,7 @@ export async function buildPlugins(options: BuildPluginsOptions): Promise<{ arti
 			markdownBlocks: declaresSurface(source, "registerMarkdownBlock"),
 			statusBar: declaresSurface(source, "registerStatusBarSegment"),
 			skins: declaresSurface(source, "registerScrollbarSkin"),
+			uiThemes: declaresSurface(source, "registerUiTheme"),
 			destinations: declaresSurface(source, "registerDestination"),
 		};
 	}

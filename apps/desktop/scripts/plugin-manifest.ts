@@ -262,6 +262,7 @@ export const SURFACE_CALL_PATHS = {
 	registerMarkdownBlock: ["registerMarkdownBlock", "slots.registerMarkdownBlock"],
 	registerStatusBarSegment: ["registerStatusBarSegment"],
 	registerScrollbarSkin: ["registerScrollbarSkin", "skins.register"],
+	registerUiTheme: ["registerUiTheme", "ui.theme"],
 	registerDestination: ["registerDestination", "destinations.register"],
 } as const;
 

@@ -1272,4 +1272,65 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 			reason: "invalid-distro",
 		});
 	});
+
+	it("forwards desktop plugin env vars to startWslDaemon via --exec env", async () => {
+		const port = await freePort();
+		const dir = tmpDir();
+		const fakes = useFakes({ "wsl.exe": `${LOG_ARGV(dir)}\n${BIND(port)}` });
+		const started = await targets.startWslDaemon({
+			targetId: "wsl-env-1",
+			distro: "Ubuntu-26.04",
+			port,
+			musepiPath: "/home/linn/.musepi/wsl-runtime/0.8.6/musepi",
+			env: {
+				MUSEPI_VERSION: "0.8.6",
+				MUSEPI_PLUGIN_ARTIFACTS: "/mnt/d/MusePi/apps/desktop/dist/plugins",
+				MUSEPI_BUNDLED_PLUGIN_ROOTS: "/mnt/d/MusePi/apps/desktop/vendor/daemon/desktop-plugins",
+			},
+			wslCommand: fakes.command("wsl.exe"),
+		});
+		expect(started.ok).toBe(true);
+		expect(readArgvLog(dir)[0]).toBe(
+			`-d Ubuntu-26.04 --exec env MUSEPI_VERSION=0.8.6 MUSEPI_PLUGIN_ARTIFACTS=/mnt/d/MusePi/apps/desktop/dist/plugins MUSEPI_BUNDLED_PLUGIN_ROOTS=/mnt/d/MusePi/apps/desktop/vendor/daemon/desktop-plugins /home/linn/.musepi/wsl-runtime/0.8.6/musepi serve --port ${port}`,
+		);
+		await targets.stopTarget("wsl-env-1");
+	});
+
+	it("remaps plugin manifest Windows drive keys to WSL mount paths and caches unchanged builds", () => {
+		const src = tmpDir();
+		const dst = tmpDir();
+		const key = "D:/Projects/MusePi/apps/desktop/src/plugins/chat-view/index.ts";
+		const entryKey = "D:/Projects/MusePi/apps/desktop/src/plugins/chat-view/page.tsx";
+		const wslKey = "/mnt/d/Projects/MusePi/apps/desktop/src/plugins/chat-view/index.ts";
+		const wslEntryKey = "/mnt/d/Projects/MusePi/apps/desktop/src/plugins/chat-view/page.tsx";
+		fs.writeFileSync(path.join(src, "chat-view-page.js"), "export default 1;");
+		fs.writeFileSync(path.join(dst, "stale.js"), "stale");
+		fs.writeFileSync(
+			path.join(src, "manifest.json"),
+			JSON.stringify({
+				stamp: 123,
+				entries: { [entryKey]: { file: "chat-view-page.js", mtimeMs: 1, size: 17 } },
+				declarations: { [key]: [{ slot: "main", file: "chat-view-page.js" }] },
+				destinations: { [key]: [{ id: "bot", label: "Bots", icon: "robot" }] },
+				surfaces: { [key]: { uiThemes: false, destinations: true } },
+			}),
+		);
+		const out1 = targets.prepareWslPluginArtifacts(src, dst);
+		if (process.platform === "win32") {
+			expect(out1).toBe(targets.windowsPathToWslPosix(dst));
+			const remapped = JSON.parse(fs.readFileSync(path.join(dst, "manifest.json"), "utf8"));
+			expect(remapped.entries[wslEntryKey]).toEqual({ file: "chat-view-page.js", mtimeMs: 1, size: 17 });
+			expect(remapped.declarations[wslKey]).toEqual([{ slot: "main", file: "chat-view-page.js" }]);
+			expect(remapped.destinations[wslKey]).toEqual([{ id: "bot", label: "Bots", icon: "robot" }]);
+			expect(remapped.surfaces[wslKey]).toEqual({ uiThemes: false, destinations: true });
+			expect(fs.existsSync(path.join(dst, "chat-view-page.js"))).toBe(true);
+			expect(fs.existsSync(path.join(dst, "stale.js"))).toBe(false);
+			// Second run hits the stamp cache without rewriting manifest.json.
+			fs.writeFileSync(path.join(dst, "manifest.json"), '{"cached":true}');
+			expect(targets.prepareWslPluginArtifacts(src, dst)).toBe(out1);
+			expect(fs.readFileSync(path.join(dst, "manifest.json"), "utf8")).toBe('{"cached":true}');
+		} else {
+			expect(out1).toBeNull();
+		}
+	});
 });
