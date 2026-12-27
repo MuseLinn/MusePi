@@ -3,7 +3,7 @@
  * AI settings-assistant model presets for HarmonyOS `MuseSettings`.
  */
 
-export type SettingsCategoryId = 'experience' | 'models_usage' | 'workspace' | 'system';
+export type SettingsCategoryId = 'experience' | 'models_usage' | 'capabilities' | 'workspace' | 'system';
 
 export interface SettingsSearchEntry {
 	id: string;
@@ -243,6 +243,42 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 		],
 	},
 	{
+		id: 'permissions',
+		category: 'capabilities',
+		titleZh: '权限与审批',
+		titleEn: 'Permissions & Approvals',
+		subZh: '审批模式与工具允许/拒绝规则',
+		subEn: 'Approval mode and per-tool rules',
+		keywords: [
+			'权限', '审批', '自动', '完全权限', '规则', '工具', '允许', '拒绝', '询问', '审查',
+			'permission', 'permissions', 'approval', 'approve', 'yolo', 'review', 'allow', 'deny', 'rules',
+		],
+	},
+	{
+		id: 'presets',
+		category: 'capabilities',
+		titleZh: '预设与记忆',
+		titleEn: 'Presets & Memory',
+		subZh: '默认 Agent 预设与记忆条目',
+		subEn: 'Default agent preset and memory entries',
+		keywords: [
+			'预设', '记忆', '人格', '默认预设', '置顶记忆', '清空记忆', '长期记忆',
+			'preset', 'presets', 'mode', 'agent', 'memory', 'facts', 'pin', 'forget',
+		],
+	},
+	{
+		id: 'extensions',
+		category: 'capabilities',
+		titleZh: '扩展与连接器',
+		titleEn: 'Extensions & Connectors',
+		subZh: '插件启停、连接器与 MCP 服务',
+		subEn: 'Plugins, connectors, and MCP servers',
+		keywords: [
+			'扩展', '插件', '连接器', 'mcp', '只读', '探测', '服务', '技能',
+			'extension', 'extensions', 'plugin', 'plugins', 'connector', 'connectors', 'probe', 'skills',
+		],
+	},
+	{
 		id: 'workbench',
 		category: 'workspace',
 		titleZh: '代码工作台',
@@ -267,6 +303,18 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 			'身份验证', '生物认证', '人脸', '指纹', '锁屏', '密码',
 			'computers', 'hosts', 'connect', 'pair', 'lan', 'security', 'auth',
 			'biometric', 'face', 'fingerprint', 'pin', 'lock',
+		],
+	},
+	{
+		id: 'sync',
+		category: 'workspace',
+		titleZh: '跨端加密同步',
+		titleEn: 'Encrypted Sync',
+		subZh: '独立口令同步供应商与默认配置',
+		subEn: 'E2E encrypted provider & settings sync',
+		keywords: [
+			'同步', '加密', 'github', 'webdav', 'drive', '口令', '备份', '预览', '撤销', '多端',
+			'sync', 'encrypted', 'passphrase', 'backup', 'preview', 'undo', 'private repo',
 		],
 	},
 	{

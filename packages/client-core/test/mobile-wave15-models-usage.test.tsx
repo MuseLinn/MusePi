@@ -336,7 +336,13 @@ describe("Wave-15 Stream 15D: Models & Usage Category Card, Providers, Role Mode
 		const categories = [...host.querySelectorAll("[data-settings-category]")].map(el =>
 			el.getAttribute("data-settings-category"),
 		);
-		expect(categories).toEqual(["app-experience", "models-usage", "workbench-connections", "system-support"]);
+		expect(categories).toEqual([
+			"app-experience",
+			"models-usage",
+			"agent-capabilities",
+			"workbench-connections",
+			"system-support",
+		]);
 
 		const modelsCategory = host.querySelector('[data-settings-category="models-usage"]');
 		expect(modelsCategory === null).toBe(false);

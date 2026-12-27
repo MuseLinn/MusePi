@@ -263,8 +263,8 @@ describe("Wave-14 Stream 14E: Categorized Sidebar Cards + Fold Language into App
 });
 
 describe("Wave-14 Stream 14E: Top-Right Search Button, Dedicated Search Page, AI Settings Assistant & Configurable Search Model", () => {
-	test("bilingual settings index covers all 11 sections and local intent matcher handles common commands deterministically", () => {
-		expect(searchPure.SETTINGS_SEARCH_INDEX).toHaveLength(11);
+	test("bilingual settings index covers all 15 sections and local intent matcher handles common commands deterministically", () => {
+		expect(searchPure.SETTINGS_SEARCH_INDEX).toHaveLength(15);
 		expect(searchPure.SETTINGS_QUICK_SUGGESTIONS).toHaveLength(6);
 
 		expect(searchPure.searchSettingsCatalog("主题")[0]?.id).toBe("appearance");
@@ -273,6 +273,10 @@ describe("Wave-14 Stream 14E: Top-Right Search Button, Dedicated Search Page, AI
 		expect(searchPure.searchSettingsCatalog("linux 端口")[0]?.id).toBe("workbench");
 		expect(searchPure.searchSettingsCatalog("生物认证")[0]?.id).toBe("computers");
 		expect(searchPure.searchSettingsCatalog("清理缓存")[0]?.id).toBe("storage");
+		expect(searchPure.searchSettingsCatalog("权限")[0]?.id).toBe("permissions");
+		expect(searchPure.searchSettingsCatalog("记忆")[0]?.id).toBe("presets");
+		expect(searchPure.searchSettingsCatalog("mcp")[0]?.id).toBe("extensions");
+		expect(searchPure.searchSettingsCatalog("同步")[0]?.id).toBe("sync");
 		expect(searchPure.searchSettingsCatalog("引导").map(e => e.id)).toContain("diagnostics");
 
 		expect(searchPure.matchLocalSettingIntent("深色模式")).toMatchObject({

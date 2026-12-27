@@ -181,6 +181,11 @@ interface HarmonySessionRow {
 	hostLabel?: string;
 	/** Optional pinned flag pushed by host or mirrored from shell prefs. */
 	pinned?: boolean;
+	/** Host-authoritative unread / failed flags pushed from `sessionStatus.list`. */
+	unread?: boolean;
+	failed?: boolean;
+	/** Epoch ms of last activity (for Today / Yesterday / This week / Earlier grouping). */
+	updatedAt?: number;
 }
 
 const HARMONY_WORKBENCH_AVATAR_HEX: string = '#D9A441';
@@ -889,6 +894,8 @@ struct Index {
 	@Local paneQuery: string = '';
 	/** Active lane filter shared by sessionPane() and sessionsSheetBody(): 'all' | 'workbench' | 'bot'. */
 	@Local sessionLaneFilter: string = 'all';
+	/** Active status filter chip: 'all' | 'working' | 'unread'. */
+	@Local sessionStatusFilter: string = 'all';
 	/** Active device/host filter pill: 'all' or host label. */
 	@Local sessionHostFilter: string = 'all';
 	/** Shell-persisted pinned session IDs, custom session titles, host aliases & forgotten hosts. */
@@ -3379,7 +3386,184 @@ struct Index {
 		})
 	}
 
-	/** Native Long-Press Context Menu for session rows (Pin/Unpin, Rename, Fork, Delete). */
+	private sessionStatusCounts(): number[] {
+		let running = 0;
+		let unread = 0;
+		for (const row of this.sessionRows) {
+			if (row.working) {
+				running++;
+			}
+			if (row.unread === true) {
+				unread++;
+			}
+		}
+		return [running, unread];
+	}
+
+	private matchesStatusFilter(row: HarmonySessionRow): boolean {
+		if (this.sessionStatusFilter === 'working') {
+			return row.working;
+		}
+		if (this.sessionStatusFilter === 'unread') {
+			return row.unread === true;
+		}
+		return true;
+	}
+
+	private toggleSessionRead(row: HarmonySessionRow): void {
+		if (row.orphan) {
+			return;
+		}
+		const nextRead = row.unread === true;
+		triggerHaptic('tick');
+		this.sessionRows = this.sessionRows.map((item: HarmonySessionRow): HarmonySessionRow => {
+			if (item.id !== row.id) {
+				return item;
+			}
+			return {
+				id: item.id,
+				title: item.title,
+				cwd: item.cwd,
+				meta: item.meta,
+				when: item.when,
+				current: item.current,
+				working: item.working,
+				lane: item.lane,
+				ownerId: item.ownerId,
+				orphan: item.orphan,
+				avatar: item.avatar,
+				color: item.color,
+				photoUrl: item.photoUrl,
+				hostLabel: item.hostLabel,
+				pinned: item.pinned,
+				unread: !nextRead,
+				failed: false,
+				updatedAt: item.updatedAt,
+			};
+		});
+		this.pushSessionAction(nextRead ? 'markRead' : 'markUnread', row.id);
+	}
+
+	private markAllSessionsRead(): void {
+		triggerHaptic('confirm');
+		this.sessionRows = this.sessionRows.map((item: HarmonySessionRow): HarmonySessionRow => ({
+			id: item.id,
+			title: item.title,
+			cwd: item.cwd,
+			meta: item.meta,
+			when: item.when,
+			current: item.current,
+			working: item.working,
+			lane: item.lane,
+			ownerId: item.ownerId,
+			orphan: item.orphan,
+			avatar: item.avatar,
+			color: item.color,
+			photoUrl: item.photoUrl,
+			hostLabel: item.hostLabel,
+			pinned: item.pinned,
+			unread: false,
+			failed: false,
+			updatedAt: item.updatedAt,
+		}));
+		if (this.sessionStatusFilter === 'unread') {
+			this.sessionStatusFilter = 'all';
+		}
+		this.pushSessionAction('markAllRead', '');
+	}
+
+	private timeBucketKey(ts?: number): string {
+		if (ts === undefined || ts <= 0) {
+			return 'earlier';
+		}
+		const now = new Date();
+		const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+		const dayMs = 24 * 60 * 60 * 1000;
+		if (ts >= startOfToday) {
+			return 'today';
+		}
+		if (ts >= startOfToday - dayMs) {
+			return 'yesterday';
+		}
+		if (ts >= startOfToday - 6 * dayMs) {
+			return 'week';
+		}
+		return 'earlier';
+	}
+
+	private timeBucketHeader(bucket: string): Resource {
+		if (bucket === 'today') {
+			return $r('app.string.sessions_group_today');
+		}
+		if (bucket === 'yesterday') {
+			return $r('app.string.sessions_group_yesterday');
+		}
+		if (bucket === 'week') {
+			return $r('app.string.sessions_group_week');
+		}
+		return $r('app.string.sessions_group_earlier');
+	}
+
+	@Builder
+	sessionStatusChip(key: string, label: ResourceStr, count: number) {
+		Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.NORMAL }) {
+			Row({ space: 4 }) {
+				Text(label)
+					.fontSize(this.nativeFontSize(11))
+					.fontWeight(FontWeight.Medium)
+					.fontColor(this.sessionStatusFilter === key ? this.primaryTextColor() : this.secondaryTextColor())
+				if (count > 0) {
+					Text(`${count}`)
+						.fontSize(this.nativeFontSize(10.5))
+						.fontFamily('monospace')
+						.fontColor(this.sessionStatusFilter === key ? this.tabSelectedColor() : this.secondaryTextColor())
+				}
+			}
+			.alignItems(VerticalAlign.Center)
+		}
+		.height(26)
+		.padding({ left: 9, right: 9 })
+		.backgroundColor(this.sessionStatusFilter === key
+			? this.accentTint(this.window.themeDark ? 0.26 : 0.16)
+			: (this.window.themeDark ? '#18FFFFFF' : '#0A000000'))
+		.border({
+			width: 0.5,
+			color: this.sessionStatusFilter === key ? this.accentTint(0.45) : this.dividerColor(),
+		})
+		.hoverEffect(HoverEffect.Highlight)
+		.onClick(() => {
+			triggerHaptic('tick');
+			this.sessionStatusFilter = (this.sessionStatusFilter === key && key !== 'all') ? 'all' : key;
+		})
+	}
+
+	@Builder
+	sessionStatusFilterBar() {
+		Row({ space: 6 }) {
+			this.sessionStatusChip('all', $r('app.string.sessions_status_all'), 0)
+			this.sessionStatusChip('working', $r('app.string.sessions_status_running'), this.sessionStatusCounts()[0])
+			this.sessionStatusChip('unread', $r('app.string.sessions_status_unread'), this.sessionStatusCounts()[1])
+			Blank()
+			if (this.sessionStatusCounts()[1] > 0) {
+				Button({ type: ButtonType.Capsule, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+					Text($r('app.string.sessions_mark_all_read'))
+						.fontSize(this.nativeFontSize(11))
+						.fontWeight(FontWeight.Medium)
+						.fontColor(this.tabSelectedColor())
+				}
+				.height(26)
+				.padding({ left: 8, right: 8 })
+				.backgroundColor(Color.Transparent)
+				.onClick(() => {
+					this.markAllSessionsRead();
+				})
+			}
+		}
+		.width('100%')
+		.alignItems(VerticalAlign.Center)
+	}
+
+	/** Native Long-Press Context Menu for session rows (Pin/Unpin, Read/Unread, Rename, Fork, Delete). */
 	@Builder
 	sessionContextMenu(row: HarmonySessionRow) {
 		Menu() {
@@ -3394,6 +3578,20 @@ struct Index {
 				.onClick(() => {
 					this.togglePinSession(row);
 				})
+
+			if (!row.orphan) {
+				MenuItem({
+					content: row.unread === true
+						? $r('app.string.sessions_action_mark_read')
+						: $r('app.string.sessions_action_mark_unread'),
+					symbolStartIcon: new SymbolGlyphModifier(
+						row.unread === true ? $r('sys.symbol.envelope_open') : $r('sys.symbol.envelope'),
+					).fontColor([this.tabSelectedColor()]),
+				})
+					.onClick(() => {
+						this.toggleSessionRead(row);
+					})
+			}
 
 			MenuItem({
 				content: $r('app.string.sessions_action_rename'),
@@ -3514,10 +3712,23 @@ struct Index {
 							.fontSize(this.nativeFontSize(11))
 							.fontColor(['#D9A441'])
 					}
+					if (row.failed === true) {
+						Row()
+							.width(7)
+							.height(7)
+							.borderRadius(4)
+							.backgroundColor('#EF4444')
+					} else if (row.unread === true) {
+						Row()
+							.width(7)
+							.height(7)
+							.borderRadius(4)
+							.backgroundColor(this.tabSelectedColor())
+					}
 					Text(this.displaySessionTitle(row))
 						.fontSize(this.nativeFontSize(13.5))
-						.fontWeight(row.current ? FontWeight.Medium : FontWeight.Normal)
-						.fontColor(row.current ? this.primaryTextColor() : this.secondaryTextColor())
+						.fontWeight((row.current || row.unread === true) ? FontWeight.Medium : FontWeight.Normal)
+						.fontColor((row.current || row.unread === true) ? this.primaryTextColor() : this.secondaryTextColor())
 						.maxLines(1)
 						.textOverflow({ overflow: TextOverflow.Ellipsis })
 						.layoutWeight(1)
@@ -3611,8 +3822,20 @@ struct Index {
 				left: this.insets().left + 12 + this.paneShift(),
 				right: 10,
 				top: 2,
-				bottom: 8,
+				bottom: 6,
 			})
+
+			if (this.sessionRows.length > 0) {
+				Row() {
+					this.sessionStatusFilterBar()
+				}
+				.width('100%')
+				.padding({
+					left: this.insets().left + 12 + this.paneShift(),
+					right: 10,
+					bottom: 8,
+				})
+			}
 
 			if (this.totalSessionIdentityCount() > 6) {
 				Search({ value: this.paneQuery, placeholder: $r('app.string.sessions_search') })
@@ -3764,7 +3987,7 @@ struct Index {
 														}
 													})
 												}, (row: HarmonySessionRow) =>
-													`${row.id}|${this.isSessionPinned(row)}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
+													`${row.id}|${this.isSessionPinned(row)}|${row.unread === true ? 'u' : ''}|${row.failed === true ? 'f' : ''}|${this.displaySessionTitle(row)}|${row.current}|${row.working}|${row.lane ?? ''}|${row.color ?? ''}|${row.avatar ?? ''}|${row.photoUrl ? '1' : '0'}|${row.meta}|${row.when}`)
 											}
 											.width('100%')
 											.padding(4)
@@ -6220,7 +6443,7 @@ struct Index {
 		const groupRows: HarmonySessionRow[] = [];
 		const projectRows: HarmonySessionRow[] = [];
 		for (const row of rows) {
-			if (!matchesLaneFilter(row.lane, laneFilter)) {
+			if (!matchesLaneFilter(row.lane, laneFilter) || !this.matchesStatusFilter(row)) {
 				continue;
 			}
 			if (this.isSessionPinned(row)) {
@@ -6238,7 +6461,7 @@ struct Index {
 		// Session-less identities join their own lane's tail (a bot that has
 		// never spoken is still a bot, an unopened room is still a room):
 		// same heading, same rows, delete names the identity itself.
-		if (laneFilter !== 'workbench') {
+		if (laneFilter !== 'workbench' && this.sessionStatusFilter === 'all') {
 			for (const row of this.filteredOrphans(query)) {
 				if (this.isSessionPinned(row)) {
 					pinnedRows.push(row);
@@ -6377,11 +6600,55 @@ struct Index {
 			});
 		}
 		if (rest.length > 0) {
-			groups.push({
-				header: split ? $r('app.string.sessions_group_recent') : '',
-				rows: rest,
-				key: `${keyPrefix}-recent`,
-			});
+			const hasTimestamps = keyPrefix === 'project'
+				&& this.sessionStatusFilter === 'all'
+				&& rest.some((r: HarmonySessionRow): boolean => r.updatedAt !== undefined && r.updatedAt > 0);
+			if (hasTimestamps) {
+				const todayRows: HarmonySessionRow[] = [];
+				const yesterdayRows: HarmonySessionRow[] = [];
+				const weekRows: HarmonySessionRow[] = [];
+				const earlierRows: HarmonySessionRow[] = [];
+				for (const item of rest) {
+					const b = this.timeBucketKey(item.updatedAt);
+					if (b === 'today') {
+						todayRows.push(item);
+					} else if (b === 'yesterday') {
+						yesterdayRows.push(item);
+					} else if (b === 'week') {
+						weekRows.push(item);
+					} else {
+						earlierRows.push(item);
+					}
+				}
+				const bucketList: HarmonySessionRow[][] = [todayRows, yesterdayRows, weekRows, earlierRows];
+				const bucketKeys: string[] = ['today', 'yesterday', 'week', 'earlier'];
+				let nonEmptyCount = 0;
+				for (const arr of bucketList) {
+					if (arr.length > 0) {
+						nonEmptyCount++;
+					}
+				}
+				for (let i = 0; i < bucketKeys.length; i++) {
+					const rowsForBucket = bucketList[i]!;
+					if (rowsForBucket.length === 0) {
+						continue;
+					}
+					const bKey = bucketKeys[i]!;
+					groups.push({
+						header: (split || nonEmptyCount > 1 || running.length > 0)
+							? this.timeBucketHeader(bKey)
+							: '',
+						rows: rowsForBucket,
+						key: `${keyPrefix}-${bKey}`,
+					});
+				}
+			} else {
+				groups.push({
+					header: split ? $r('app.string.sessions_group_recent') : '',
+					rows: rest,
+					key: `${keyPrefix}-recent`,
+				});
+			}
 		}
 	}
 

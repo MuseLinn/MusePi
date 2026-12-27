@@ -243,6 +243,119 @@ interface JsonRpcRequestFrame {
 interface EmptyRpcParams {
 }
 
+export interface DaemonApprovalRuleItem {
+	tool: string;
+	policy: string;
+}
+
+export interface DaemonApprovalSnapshot {
+	mode: string;
+	entries: DaemonApprovalRuleItem[];
+}
+
+export interface DaemonPresetItem {
+	id: string;
+	label: string;
+	description: string;
+	isBuiltin: boolean;
+}
+
+export interface DaemonPresetsBundle {
+	defaultId: string;
+	presets: DaemonPresetItem[];
+}
+
+export interface DaemonMemoryEntryItem {
+	id: string;
+	text: string;
+	scope: string;
+	pinned: boolean;
+}
+
+export interface DaemonMemoryBundle {
+	supported: boolean;
+	backend: string;
+	entries: DaemonMemoryEntryItem[];
+}
+
+export interface DaemonPluginPackageItem {
+	name: string;
+	version: string;
+	enabled: boolean;
+	description: string;
+}
+
+export interface DaemonConnectorItem {
+	id: string;
+	name: string;
+	description: string;
+	kind: string;
+	enabled: boolean;
+	readOnly: boolean;
+	status: string;
+	tokenSet: boolean;
+}
+
+export interface DaemonMcpServerItem {
+	name: string;
+	transport: string;
+	target: string;
+	source: string;
+}
+
+export interface DaemonMcpProbeResult {
+	ok: boolean;
+	message: string;
+	toolCount: number;
+}
+
+interface ApprovalRuleSetParams {
+	tool: string;
+	policy: string;
+}
+
+interface ApprovalRuleRemoveParams {
+	tool: string;
+}
+
+interface SettingsSetStringParams {
+	key: string;
+	value: string;
+}
+
+interface PresetIdParams {
+	id: string;
+}
+
+interface MemoryEditParams {
+	op: string;
+	id: string;
+	text?: string;
+}
+
+interface MemoryClearParams {
+	globalOnly: boolean;
+}
+
+interface PluginEnabledParams {
+	name: string;
+	enabled: boolean;
+}
+
+interface ConnectorEnabledParams {
+	id: string;
+	enabled: boolean;
+}
+
+interface ConnectorReadOnlyParams {
+	id: string;
+	readOnly: boolean;
+}
+
+interface McpServerNameParams {
+	name: string;
+}
+
 interface ImportApiKeyParams {
 	providerId: string;
 	apiKey: string;
@@ -1679,5 +1792,275 @@ export class HarmonyDaemonRpcClient {
 			reportsRaw = null;
 		}
 		return parseUsageDashboardResponse(uiRange, dashRaw, reportsRaw);
+	}
+
+	/** Read active approval mode (`always-ask | write | review | yolo`) and per-tool rules. */
+	async fetchApprovalRules(): Promise<DaemonApprovalSnapshot> {
+		const empty: EmptyRpcParams = {};
+		const raw = await this.request('approval.rules.list', empty);
+		return this.parseApprovalSnapshot(raw);
+	}
+
+	async setApprovalMode(mode: string): Promise<DaemonApprovalSnapshot> {
+		const params: SettingsSetStringParams = { key: 'tools.approvalMode', value: mode };
+		await this.request('settings.set', params);
+		return await this.fetchApprovalRules();
+	}
+
+	async setApprovalRule(tool: string, policy: string): Promise<DaemonApprovalSnapshot> {
+		const params: ApprovalRuleSetParams = { tool: tool, policy: policy };
+		const raw = await this.request('approval.rules.set', params);
+		return this.parseApprovalSnapshot(raw);
+	}
+
+	async removeApprovalRule(tool: string): Promise<DaemonApprovalSnapshot> {
+		const params: ApprovalRuleRemoveParams = { tool: tool };
+		const raw = await this.request('approval.rules.remove', params);
+		return this.parseApprovalSnapshot(raw);
+	}
+
+	private parseApprovalSnapshot(raw: Object | null): DaemonApprovalSnapshot {
+		const rec = asRecord(raw);
+		const entries: DaemonApprovalRuleItem[] = [];
+		if (rec !== null && Array.isArray(rec['entries'])) {
+			for (const row of rec['entries'] as Object[]) {
+				const item = asRecord(row);
+				if (item === null) {
+					continue;
+				}
+				const tool = readStr(item, 'tool');
+				const policy = readStr(item, 'policy', 'prompt');
+				if (tool !== '') {
+					entries.push({ tool: tool, policy: policy });
+				}
+			}
+		}
+		return {
+			mode: rec !== null ? readStr(rec, 'mode', 'write') : 'write',
+			entries: entries,
+		};
+	}
+
+	/** Read Agent presets (`presets.list` + `presets.getDefault`). */
+	async fetchPresets(): Promise<DaemonPresetsBundle> {
+		const empty: EmptyRpcParams = {};
+		const listRaw = await this.request('presets.list', empty);
+		let defaultId = '';
+		try {
+			const defRaw = await this.request('presets.getDefault', empty);
+			const defRec = asRecord(defRaw);
+			if (defRec !== null) {
+				defaultId = readStr(defRec, 'id');
+			}
+		} catch (_e) {
+			defaultId = '';
+		}
+		const rec = asRecord(listRaw);
+		const presets: DaemonPresetItem[] = [];
+		if (rec !== null && Array.isArray(rec['modes'])) {
+			for (const row of rec['modes'] as Object[]) {
+				const item = asRecord(row);
+				if (item === null) {
+					continue;
+				}
+				const id = readStr(item, 'id');
+				if (id === '') {
+					continue;
+				}
+				presets.push({
+					id: id,
+					label: readStr(item, 'label', id),
+					description: readStr(item, 'description'),
+					isBuiltin: readBool(item, 'builtin', readStr(item, 'source') === 'builtin'),
+				});
+			}
+		}
+		return { defaultId: defaultId, presets: presets };
+	}
+
+	async setDefaultPreset(id: string): Promise<string> {
+		const params: PresetIdParams = { id: id };
+		const raw = await this.request('presets.setDefault', params);
+		const rec = asRecord(raw);
+		return rec !== null ? readStr(rec, 'id', id) : id;
+	}
+
+	/** Read saved memory status and editable entries. */
+	async fetchMemory(): Promise<DaemonMemoryBundle> {
+		const empty: EmptyRpcParams = {};
+		let backend = '';
+		try {
+			const stRaw = await this.request('memory.status', empty);
+			const stRec = asRecord(stRaw);
+			if (stRec !== null) {
+				backend = readStr(stRec, 'backend', readStr(stRec, 'id'));
+			}
+		} catch (_e) {
+			backend = '';
+		}
+		const raw = await this.request('memory.entries', empty);
+		const rec = asRecord(raw);
+		const entries: DaemonMemoryEntryItem[] = [];
+		if (rec !== null && Array.isArray(rec['entries'])) {
+			for (const row of rec['entries'] as Object[]) {
+				const item = asRecord(row);
+				if (item === null) {
+					continue;
+				}
+				const id = readStr(item, 'id');
+				const text = readStr(item, 'text', readStr(item, 'content'));
+				if (id === '' || text === '') {
+					continue;
+				}
+				entries.push({
+					id: id,
+					text: text,
+					scope: readStr(item, 'scope'),
+					pinned: readBool(item, 'pinned'),
+				});
+			}
+		}
+		return {
+			supported: rec !== null ? readBool(rec, 'supported', false) : false,
+			backend: backend,
+			entries: entries,
+		};
+	}
+
+	async editMemoryEntry(op: string, id: string, text?: string): Promise<void> {
+		const params: MemoryEditParams = text !== undefined
+			? { op: op, id: id, text: text }
+			: { op: op, id: id };
+		await this.request('memory.entryEdit', params);
+	}
+
+	async clearMemory(globalOnly: boolean = false): Promise<void> {
+		const params: MemoryClearParams = { globalOnly: globalOnly };
+		await this.request('memory.clear', params);
+	}
+
+	/** Read installed plugin management packages (`plugins.packages`). */
+	async fetchPluginPackages(): Promise<DaemonPluginPackageItem[]> {
+		const empty: EmptyRpcParams = {};
+		const raw = await this.request('plugins.packages', empty);
+		const rec = asRecord(raw);
+		const out: DaemonPluginPackageItem[] = [];
+		if (rec !== null && Array.isArray(rec['plugins'])) {
+			for (const row of rec['plugins'] as Object[]) {
+				const item = asRecord(row);
+				if (item === null) {
+					continue;
+				}
+				const name = readStr(item, 'name', readStr(item, 'id'));
+				if (name === '') {
+					continue;
+				}
+				out.push({
+					name: name,
+					version: readStr(item, 'version'),
+					enabled: readBool(item, 'enabled', true),
+					description: readStr(item, 'description'),
+				});
+			}
+		}
+		return out;
+	}
+
+	async setPluginEnabled(name: string, enabled: boolean): Promise<void> {
+		const params: PluginEnabledParams = { name: name, enabled: enabled };
+		await this.request('plugins.setEnabled', params);
+	}
+
+	/** Read connector catalog rows (`connectors.catalog.list`). */
+	async fetchConnectors(): Promise<DaemonConnectorItem[]> {
+		const empty: EmptyRpcParams = {};
+		const raw = await this.request('connectors.catalog.list', empty);
+		const rec = asRecord(raw);
+		const out: DaemonConnectorItem[] = [];
+		if (rec !== null && Array.isArray(rec['connectors'])) {
+			for (const row of rec['connectors'] as Object[]) {
+				const item = asRecord(row);
+				if (item === null) {
+					continue;
+				}
+				const id = readStr(item, 'id');
+				if (id === '') {
+					continue;
+				}
+				out.push({
+					id: id,
+					name: readStr(item, 'name', id),
+					description: readStr(item, 'description'),
+					kind: readStr(item, 'kind', 'mcp'),
+					enabled: readBool(item, 'enabled', false),
+					readOnly: readBool(item, 'readOnly', false),
+					status: readStr(item, 'status', 'disconnected'),
+					tokenSet: readBool(item, 'tokenSet', false),
+				});
+			}
+		}
+		return out;
+	}
+
+	async setConnectorEnabled(id: string, enabled: boolean): Promise<void> {
+		const params: ConnectorEnabledParams = { id: id, enabled: enabled };
+		await this.request('connectors.setEnabled', params);
+	}
+
+	async setConnectorReadOnly(id: string, readOnly: boolean): Promise<void> {
+		const params: ConnectorReadOnlyParams = { id: id, readOnly: readOnly };
+		await this.request('connectors.setReadOnly', params);
+	}
+
+	/** Read configured & discovered MCP servers (`mcp.servers.list`). */
+	async fetchMcpServers(): Promise<DaemonMcpServerItem[]> {
+		const empty: EmptyRpcParams = {};
+		const raw = await this.request('mcp.servers.list', empty);
+		const rec = asRecord(raw);
+		const out: DaemonMcpServerItem[] = [];
+		if (rec !== null && Array.isArray(rec['servers'])) {
+			for (const row of rec['servers'] as Object[]) {
+				const item = asRecord(row);
+				if (item === null) {
+					continue;
+				}
+				const name = readStr(item, 'name');
+				if (name === '') {
+					continue;
+				}
+				out.push({
+					name: name,
+					transport: readStr(item, 'transport', 'http'),
+					target: readStr(item, 'target'),
+					source: readStr(item, 'source'),
+				});
+			}
+		}
+		return out;
+	}
+
+	async probeMcpServer(name: string): Promise<DaemonMcpProbeResult> {
+		const params: McpServerNameParams = { name: name };
+		const raw = await this.request('mcp.servers.probe', params, 15000);
+		const rec = asRecord(raw);
+		if (rec === null) {
+			return { ok: false, message: 'Empty response', toolCount: 0 };
+		}
+		const ok = readBool(rec, 'ok', false);
+		let toolCount = 0;
+		if (Array.isArray(rec['tools'])) {
+			toolCount = (rec['tools'] as Object[]).length;
+		} else {
+			toolCount = readNum(rec, 'toolCount', 0);
+		}
+		const msg = ok
+			? `${toolCount} tools`
+			: readStr(rec, 'error', readStr(rec, 'message', 'Probe failed'));
+		return { ok: ok, message: msg, toolCount: toolCount };
+	}
+
+	async removeMcpServer(name: string): Promise<void> {
+		const params: McpServerNameParams = { name: name };
+		await this.request('mcp.servers.remove', params);
 	}
 }

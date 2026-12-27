@@ -323,8 +323,14 @@ describe("Wave-14 Stream 14D: Categorized Settings Sidebar (Language Folded) + S
 		const categories = [...host.querySelectorAll("[data-settings-category]")].map(el =>
 			el.getAttribute("data-settings-category"),
 		);
-		expect(categories).toEqual(["app-experience", "models-usage", "workbench-connections", "system-support"]);
-		expect(host.querySelectorAll(".ms-settings-category-card").length).toBe(4);
+		expect(categories).toEqual([
+			"app-experience",
+			"models-usage",
+			"agent-capabilities",
+			"workbench-connections",
+			"system-support",
+		]);
+		expect(host.querySelectorAll(".ms-settings-category-card").length).toBe(5);
 
 		const text = host.textContent ?? "";
 		expect(text).toContain("应用与体验");

@@ -9,6 +9,7 @@ import {
 	Check,
 	ChevronLeft,
 	ChevronRight,
+	Cloud,
 	Cpu,
 	Database,
 	Info,
@@ -19,6 +20,7 @@ import {
 	Monitor,
 	Palette,
 	Pencil,
+	Plug,
 	RefreshCw,
 	Search,
 	Server,
@@ -30,6 +32,7 @@ import {
 	Trash2,
 	Type,
 	Volume2,
+	Wand2,
 	WifiOff,
 	X,
 } from "lucide-react";
@@ -93,6 +96,7 @@ import { resolveThemePresetLabel } from "../../lib/theme-preset-labels";
 import { formatCompactCount } from "../../lib/usage-insights";
 import { VoicePanel } from "../panels/VoicePanel";
 import { LocalRuntimePanel } from "./LocalRuntimePanel";
+import { MobileCapabilitiesPanel } from "./MobileCapabilitiesPanel";
 import { MobileModelsUsagePanel, useMobileModelsSummary } from "./MobileModelsUsagePanel";
 import { MOBILE_ONBOARDING_OPEN_EVENT, MobileOnboarding } from "./MobileOnboarding";
 import { MuseBrandMark } from "./MuseBrandMark";
@@ -601,6 +605,10 @@ export type SettingsDestinationId =
 	| "providers"
 	| "role-models"
 	| "usage"
+	| "permissions"
+	| "presets"
+	| "extensions"
+	| "sync"
 	| "local-linux"
 	| "computers"
 	| "storage"
@@ -827,6 +835,54 @@ const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
 			"Usage & Quota",
 			"使用统计",
 			"tokens cache hit cost subscription quota 7d 30d all stats 用量 统计 额度 配额 费用 缓存命中",
+		],
+	},
+	{
+		id: "permissions",
+		categoryKey: "shell.settingsCatAgentCapabilities",
+		labelKey: "shell.capPermissionsTitle",
+		icon: ShieldCheck,
+		tile: "permissions",
+		bilingualKeywords: [
+			"Permissions & Approvals",
+			"权限与审批",
+			"approval mode yolo always-ask write review allow deny tool rules 权限 审批 自动审查 完全权限 规则",
+		],
+	},
+	{
+		id: "presets",
+		categoryKey: "shell.settingsCatAgentCapabilities",
+		labelKey: "shell.capPresetsTitle",
+		icon: Wand2,
+		tile: "presets",
+		bilingualKeywords: [
+			"Presets & Memory",
+			"预设与记忆",
+			"agent preset default memory pin forget clear 预设 记忆 长期记忆 置顶 清空",
+		],
+	},
+	{
+		id: "extensions",
+		categoryKey: "shell.settingsCatAgentCapabilities",
+		labelKey: "shell.capExtensionsTitle",
+		icon: Plug,
+		tile: "extensions",
+		bilingualKeywords: [
+			"Extensions & Connectors",
+			"扩展与连接器",
+			"plugins connectors mcp server probe readonly 扩展 插件 连接器 只读 探测",
+		],
+	},
+	{
+		id: "sync",
+		categoryKey: "shell.settingsCatWorkbenchConnections",
+		labelKey: "shell.capSyncTitle",
+		icon: Cloud,
+		tile: "sync",
+		bilingualKeywords: [
+			"Encrypted Sync",
+			"跨端加密同步",
+			"sync github webdav drive passphrase backup preview undo 同步 加密 口令 备份 撤销",
 		],
 	},
 	{
@@ -1111,7 +1167,19 @@ function SettingLabel({
 }
 
 /** A settings sub-page / right-pane destination id. */
-type SettingsPage = "providers" | "role-models" | "usage" | "local-linux" | "voice" | "storage" | "about" | "search";
+type SettingsPage =
+	| "providers"
+	| "role-models"
+	| "usage"
+	| "permissions"
+	| "presets"
+	| "extensions"
+	| "sync"
+	| "local-linux"
+	| "voice"
+	| "storage"
+	| "about"
+	| "search";
 
 const SETTINGS_SPLIT_MIN_WIDTH_PX = 720;
 
@@ -3154,13 +3222,23 @@ function SettingsDetailPane({
 					? t("shell.modelsUsage.roleModelsTitle")
 					: activePage === "usage"
 						? t("shell.modelsUsage.usageTitle")
-						: activePage === "voice"
-							? t("shell.settingsVoiceIo")
-							: activePage === "storage"
-								? t("settings.mobile.storage")
-								: activePage === "about"
-									? t("settings.mobile.about")
-									: t("settings.localLinux.title");
+						: activePage === "permissions"
+							? t("shell.capPermissionsTitle")
+							: activePage === "presets"
+								? t("shell.capPresetsTitle")
+								: activePage === "extensions"
+									? t("shell.capExtensionsTitle")
+									: activePage === "sync"
+										? t("shell.capSyncTitle")
+										: activePage === "voice"
+											? t("shell.settingsVoiceIo")
+											: activePage === "storage"
+												? t("settings.mobile.storage")
+												: activePage === "about"
+													? t("settings.mobile.about")
+													: t("settings.localLinux.title");
+	const isCapPage =
+		activePage === "permissions" || activePage === "presets" || activePage === "extensions" || activePage === "sync";
 	const heroBadge =
 		activePage === "providers"
 			? providersBadge
@@ -3182,7 +3260,7 @@ function SettingsDetailPane({
 				<header className="ms-settings-detail-head">
 					<h2>{title}</h2>
 				</header>
-				{activePage !== "search" && <SettingsHeroCard variant={activePage} badge={heroBadge} />}
+				{activePage !== "search" && !isCapPage && <SettingsHeroCard variant={activePage} badge={heroBadge} />}
 				<div className="ms-settings-detail-body">
 					{activePage === "search" ? (
 						<MobileSettingsSearchView
@@ -3191,6 +3269,13 @@ function SettingsDetailPane({
 							onQueryChange={onSearchQueryChange}
 							onNavigate={onNavigateFromSearch}
 							onSetRequireAuth={onSetRequireAuth}
+						/>
+					) : isCapPage ? (
+						<MobileCapabilitiesPanel
+							mode={activePage}
+							client={client}
+							onOpenLocalLinux={onOpenLocalLinux}
+							onOpenComputers={onOpenComputers}
 						/>
 					) : activePage === "providers" || activePage === "role-models" || activePage === "usage" ? (
 						<MobileModelsUsagePanel
@@ -3341,6 +3426,10 @@ export function MobileSettings({
 				target === "providers" ||
 				target === "role-models" ||
 				target === "usage" ||
+				target === "permissions" ||
+				target === "presets" ||
+				target === "extensions" ||
+				target === "sync" ||
 				target === "local-linux" ||
 				target === "voice" ||
 				target === "storage" ||
@@ -3364,6 +3453,26 @@ export function MobileSettings({
 	);
 
 	if (!isWide) {
+		if (page === "permissions" || page === "presets" || page === "extensions" || page === "sync") {
+			const capTitle =
+				page === "permissions"
+					? t("shell.capPermissionsTitle")
+					: page === "presets"
+						? t("shell.capPresetsTitle")
+						: page === "extensions"
+							? t("shell.capExtensionsTitle")
+							: t("shell.capSyncTitle");
+			return (
+				<SettingsSubPage key={page} title={capTitle} onBack={() => setPage(null)}>
+					<MobileCapabilitiesPanel
+						mode={page}
+						client={client}
+						onOpenLocalLinux={openLocalLinux}
+						onOpenComputers={openComputers}
+					/>
+				</SettingsSubPage>
+			);
+		}
 		if (page === "providers" || page === "role-models" || page === "usage") {
 			const subTitle =
 				page === "providers"
@@ -3606,7 +3715,46 @@ export function MobileSettings({
 					</div>
 				</div>
 
-				{/* Category 3: Workbench & Connections (Code Workbench + Computers & Security). */}
+				{/* Category 3: Agent & Capabilities (Permissions, Presets & Memory, Extensions & Connectors). */}
+				<div className="ms-settings-category" data-settings-category="agent-capabilities">
+					<div className="ms-settings-category-label">{t("shell.settingsCatAgentCapabilities")}</div>
+					<div className="ms-settings-category-card">
+						<section
+							className="sh-mobile-settings-section"
+							data-tile="capabilities"
+							aria-label={t("shell.settingsCatAgentCapabilities")}
+						>
+							<div className="sh-setting-group">
+								<SettingsNavRow
+									icon={ShieldCheck}
+									tile="permissions"
+									label={t("shell.capPermissionsTitle")}
+									hint={t("shell.capPermissionsSub")}
+									active={isWide && activeDetailPage === "permissions"}
+									onOpen={() => setPage("permissions")}
+								/>
+								<SettingsNavRow
+									icon={Wand2}
+									tile="presets"
+									label={t("shell.capPresetsTitle")}
+									hint={t("shell.capPresetsSub")}
+									active={isWide && activeDetailPage === "presets"}
+									onOpen={() => setPage("presets")}
+								/>
+								<SettingsNavRow
+									icon={Plug}
+									tile="extensions"
+									label={t("shell.capExtensionsTitle")}
+									hint={t("shell.capExtensionsSub")}
+									active={isWide && activeDetailPage === "extensions"}
+									onOpen={() => setPage("extensions")}
+								/>
+							</div>
+						</section>
+					</div>
+				</div>
+
+				{/* Category 4: Workbench & Connections (Code Workbench + Computers & Security + Encrypted Sync). */}
 				<div className="ms-settings-category" data-settings-category="workbench-connections">
 					<div className="ms-settings-category-label">{t("shell.settingsCatWorkbenchConnections")}</div>
 					<div className="ms-settings-category-card">
@@ -3624,6 +3772,14 @@ export function MobileSettings({
 									value={localRuntimeLabel}
 									active={isWide && activeDetailPage === "local-linux"}
 									onOpen={() => setPage("local-linux")}
+								/>
+								<SettingsNavRow
+									icon={Cloud}
+									tile="sync"
+									label={t("shell.capSyncTitle")}
+									hint={t("shell.capSyncSub")}
+									active={isWide && activeDetailPage === "sync"}
+									onOpen={() => setPage("sync")}
 								/>
 							</div>
 						</section>

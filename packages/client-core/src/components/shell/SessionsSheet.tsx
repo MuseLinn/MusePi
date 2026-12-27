@@ -1,7 +1,22 @@
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
-import { Check, GitBranch, Loader2, Pencil, Pin, PinOff, Server, Settings, SquarePen, Trash2, X } from "lucide-react";
+import {
+	Check,
+	CheckCheck,
+	GitBranch,
+	Loader2,
+	Mail,
+	MailOpen,
+	Pencil,
+	Pin,
+	PinOff,
+	Server,
+	Settings,
+	SquarePen,
+	Trash2,
+	X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -26,6 +41,7 @@ import "../../styles/mobile-split.css";
 const KNOWN_AVATAR_PRESETS = AVATAR_PRESETS.map(preset => preset.id);
 
 export type MobileLaneFilter = "all" | "workbench" | "bot";
+export type MobileStatusFilter = "all" | "running" | "unread" | "failed";
 
 export const PINNED_SESSIONS_KEY = "musepi.mobile.pinnedSessions.v1";
 const PINNED_SESSIONS_EVENT = "musepi:pinned-sessions-changed";
@@ -95,16 +111,20 @@ export function usePinnedSessions(): {
 export function SessionContextMenu({
 	session,
 	pinned,
+	unread = false,
 	onClose,
 	onTogglePin,
+	onToggleRead,
 	onRename,
 	onFork,
 	onDelete,
 }: {
 	session: WorkspaceSessionInfo | null;
 	pinned: boolean;
+	unread?: boolean;
 	onClose(): void;
 	onTogglePin(): void;
+	onToggleRead?(): void;
 	onRename(): void;
 	onFork(): void;
 	onDelete(): void;
@@ -154,6 +174,22 @@ export function SessionContextMenu({
 						{pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
 						<span>{pinned ? t("shell.sessionUnpin") : t("shell.sessionPin")}</span>
 					</button>
+					{onToggleRead ? (
+						<button
+							type="button"
+							role="menuitem"
+							className="ms-ctx-item"
+							data-context-action="read"
+							onClick={() => {
+								hapticSemantic("select");
+								onToggleRead();
+								onClose();
+							}}
+						>
+							{unread ? <MailOpen size={16} aria-hidden="true" /> : <Mail size={16} aria-hidden="true" />}
+							<span>{unread ? t("shell.sessionMarkRead") : t("shell.sessionMarkUnread")}</span>
+						</button>
+					) : null}
 					<button
 						type="button"
 						role="menuitem"
@@ -410,6 +446,7 @@ export function SessionsSheet({
 	const velocity = useRef(0);
 	const [query, setQuery] = useState("");
 	const [laneFilter, setLaneFilter] = useState<MobileLaneFilter>("all");
+	const [statusFilter, setStatusFilter] = useState<MobileStatusFilter>("all");
 	const filtered = useMemo(() => filterSessions(sessions, query), [sessions, query]);
 	/** Bots are their own lane: a bot's workspace may be a real project folder,
 	 *  so the owner decides and the list is split rather than path-sorted. */
@@ -644,6 +681,21 @@ export function SessionsSheet({
 		[client],
 	);
 
+	const statusCounts = useMemo(() => {
+		let running = 0;
+		let unread = 0;
+		let failed = 0;
+		for (const session of sessions) {
+			if (session.working === true) running += 1;
+			const mark = readMarks.get(session.id);
+			if (mark?.unread === true) {
+				unread += 1;
+				if (mark.failed === true) failed += 1;
+			}
+		}
+		return { running, unread, failed };
+	}, [readMarks, sessions]);
+
 	if (stage === "hidden") return null;
 
 	// The footer carries the only reachable entries to new-session, host
@@ -699,13 +751,32 @@ export function SessionsSheet({
 		);
 	};
 
-	const botOrphans = orphansOf("bot");
-	const groupOrphans = orphansOf("group");
+	const matchesStatus = (session: WorkspaceSessionInfo): boolean => {
+		if (statusFilter === "all") return true;
+		if (statusFilter === "running") return session.working === true;
+		const mark = readMarks.get(session.id);
+		if (statusFilter === "unread") return mark?.unread === true;
+		return mark?.unread === true && mark?.failed === true;
+	};
+	const markAllRead = (): void => {
+		const sessionIds = sessions.map(item => item.id);
+		if (sessionIds.length === 0) return;
+		hapticSemantic("confirm");
+		void client.rpc("sessionStatus.markAll", { sessionIds }).catch(() => {});
+		setReadMarks(prev => {
+			const next = new Map(prev);
+			for (const id of sessionIds) next.set(id, { unread: false, failed: false });
+			return next;
+		});
+		if (statusFilter === "unread" || statusFilter === "failed") setStatusFilter("all");
+	};
+	const botOrphans = statusFilter === "all" ? orphansOf("bot") : [];
+	const groupOrphans = statusFilter === "all" ? orphansOf("group") : [];
 	const showWorkbench = laneFilter === "all" || laneFilter === "workbench";
 	const showBots = laneFilter === "all" || laneFilter === "bot";
-	const visibleProject = showWorkbench ? sortPinnedFirst(lanes.project) : [];
-	const visibleBots = showBots ? sortPinnedFirst(lanes.bot) : [];
-	const visibleGroups = showBots ? sortPinnedFirst(lanes.group) : [];
+	const visibleProject = showWorkbench ? sortPinnedFirst(lanes.project.filter(matchesStatus)) : [];
+	const visibleBots = showBots ? sortPinnedFirst(lanes.bot.filter(matchesStatus)) : [];
+	const visibleGroups = showBots ? sortPinnedFirst(lanes.group.filter(matchesStatus)) : [];
 	const visibleBotOrphans = showBots ? botOrphans : [];
 	const visibleGroupOrphans = showBots ? groupOrphans : [];
 	const hasAnyVisible =
@@ -830,6 +901,62 @@ export function SessionsSheet({
 						]}
 					/>
 				</div>
+				{sessions.length > 0 && (
+					<div
+						className="ss-status-bar"
+						data-sessions-status-filter=""
+						role="group"
+						aria-label={t("shell.sessionStatusFilterLabel")}
+					>
+						<button
+							type="button"
+							className={`ss-status-chip${statusFilter === "all" ? " ss-status-chip--on" : ""}`}
+							aria-pressed={statusFilter === "all"}
+							onClick={() => setStatusFilter("all")}
+						>
+							{t("shell.sessionStatusAll")}
+						</button>
+						<button
+							type="button"
+							className={`ss-status-chip${statusFilter === "running" ? " ss-status-chip--on" : ""}`}
+							aria-pressed={statusFilter === "running"}
+							onClick={() => setStatusFilter(statusFilter === "running" ? "all" : "running")}
+						>
+							{t("shell.sessionStatusRunning")}
+							{statusCounts.running > 0 ? ` ${statusCounts.running}` : ""}
+						</button>
+						<button
+							type="button"
+							className={`ss-status-chip${statusFilter === "unread" ? " ss-status-chip--on" : ""}`}
+							aria-pressed={statusFilter === "unread"}
+							onClick={() => setStatusFilter(statusFilter === "unread" ? "all" : "unread")}
+						>
+							{t("shell.sessionStatusUnread")}
+							{statusCounts.unread > 0 ? ` ${statusCounts.unread}` : ""}
+						</button>
+						{statusCounts.failed > 0 && (
+							<button
+								type="button"
+								className={`ss-status-chip ss-status-chip--danger${statusFilter === "failed" ? " ss-status-chip--on" : ""}`}
+								aria-pressed={statusFilter === "failed"}
+								onClick={() => setStatusFilter(statusFilter === "failed" ? "all" : "failed")}
+							>
+								{t("shell.sessionStatusFailed")} {statusCounts.failed}
+							</button>
+						)}
+						{statusCounts.unread > 0 && (
+							<button
+								type="button"
+								className="ss-status-chip ss-status-chip--mark-all"
+								data-session-mark-all-read=""
+								onClick={markAllRead}
+							>
+								<CheckCheck size={13} aria-hidden="true" />
+								<span>{t("shell.sessionMarkAllRead")}</span>
+							</button>
+						)}
+					</div>
+				)}
 				{sessions.length > 0 && (
 					<SearchField
 						className="ss-search"
@@ -958,9 +1085,20 @@ export function SessionsSheet({
 			<SessionContextMenu
 				session={contextSession}
 				pinned={contextSession ? isPinned(contextSession.id) : false}
+				unread={contextSession ? readMarks.get(contextSession.id)?.unread === true : false}
 				onClose={() => setContextSession(null)}
 				onTogglePin={() => {
 					if (contextSession) togglePin(contextSession.id);
+				}}
+				onToggleRead={() => {
+					if (!contextSession) return;
+					const nextRead = readMarks.get(contextSession.id)?.unread === true;
+					void client.rpc("sessionStatus.mark", { sessionId: contextSession.id, read: nextRead }).catch(() => {});
+					setReadMarks(prev => {
+						const next = new Map(prev);
+						next.set(contextSession.id, { unread: !nextRead, failed: false });
+						return next;
+					});
 				}}
 				onRename={() => {
 					if (contextSession) setRenamingId(contextSession.id);

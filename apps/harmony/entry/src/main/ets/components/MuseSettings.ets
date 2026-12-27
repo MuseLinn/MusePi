@@ -83,6 +83,7 @@ import {
 	probeSystemAuthAvailability,
 } from '../common/user-auth';
 import { MuseModelsUsage } from './MuseModelsUsage';
+import { MuseCapabilities } from './MuseCapabilities';
 import {
 	BuiltinVmEngineInfo,
 	BuiltinVmMeta,
@@ -383,10 +384,14 @@ export struct MuseSettings {
 	@Local themeFadeColor: ResourceColor = '#FF0E0F12';
 	private themeFadeGen: number = 0;
 
-	/** Live trailing badge readouts pushed back from MuseModelsUsage. */
+	/** Live trailing badge readouts pushed back from MuseModelsUsage / MuseCapabilities. */
 	@Local providersBadge: string = '';
 	@Local defaultModelBadge: string = '';
 	@Local usageBadge: string = '';
+	@Local permBadge: string = '';
+	@Local presetBadge: string = '';
+	@Local extBadge: string = '';
+	@Local syncBadge: string = '';
 
 	private selectedLabel: string = '';
 
@@ -619,6 +624,14 @@ export struct MuseSettings {
 				return '#D97706';
 			case 'usage':
 				return '#0891B2';
+			case 'permissions':
+				return '#EA580C';
+			case 'presets':
+				return '#9333EA';
+			case 'extensions':
+				return '#0D9488';
+			case 'sync':
+				return '#2563EB';
 			case 'workbench':
 				return '#10B981';
 			case 'computers':
@@ -1495,6 +1508,14 @@ export struct MuseSettings {
 				return '#D97706';
 			case 'usage':
 				return '#0891B2';
+			case 'permissions':
+				return '#EA580C';
+			case 'presets':
+				return '#9333EA';
+			case 'extensions':
+				return '#0D9488';
+			case 'sync':
+				return '#2563EB';
 			case 'workbench':
 				return '#16A34A';
 			case 'computers':
@@ -1530,6 +1551,14 @@ export struct MuseSettings {
 				return $r('sys.symbol.wand_and_stars');
 			case 'usage':
 				return $r('sys.symbol.waveform');
+			case 'permissions':
+				return $r('sys.symbol.lock_shield_fill');
+			case 'presets':
+				return $r('sys.symbol.wand_and_stars');
+			case 'extensions':
+				return $r('sys.symbol.square_stack_3d_fill');
+			case 'sync':
+				return $r('sys.symbol.arrow_clockwise');
 			case 'workbench':
 				return $r('sys.symbol.pc_fill');
 			case 'computers':
@@ -2022,6 +2051,18 @@ export struct MuseSettings {
 		}
 		if (this.page === 'usage') {
 			return $r('app.string.settings_usage');
+		}
+		if (this.page === 'permissions') {
+			return $r('app.string.settings_permissions');
+		}
+		if (this.page === 'presets') {
+			return $r('app.string.settings_presets');
+		}
+		if (this.page === 'extensions') {
+			return $r('app.string.settings_extensions');
+		}
+		if (this.page === 'sync') {
+			return $r('app.string.settings_sync');
 		}
 		if (this.page === 'workbench') {
 			return $r('app.string.settings_workbench');
@@ -2535,6 +2576,14 @@ export struct MuseSettings {
 				return this.defaultModelBadge;
 			case 'usage':
 				return this.usageBadge;
+			case 'permissions':
+				return this.permBadge;
+			case 'presets':
+				return this.presetBadge;
+			case 'extensions':
+				return this.extBadge;
+			case 'sync':
+				return this.syncBadge;
 			case 'workbench':
 				return this.workbenchValue();
 			case 'computers':
@@ -2559,8 +2608,8 @@ export struct MuseSettings {
 		if (target === 'computers') {
 			return this.sessionCount > 0;
 		}
-		if (target === 'providers') {
-			return this.providersBadge !== '';
+		if (target === 'providers' || target === 'sync') {
+			return target === 'sync' ? this.syncBadge !== '' : this.providersBadge !== '';
 		}
 		return false;
 	}
@@ -6400,6 +6449,14 @@ export struct MuseSettings {
 				return $r('app.string.settings_models');
 			case 'usage':
 				return $r('app.string.settings_usage');
+			case 'permissions':
+				return $r('app.string.settings_permissions');
+			case 'presets':
+				return $r('app.string.settings_presets');
+			case 'extensions':
+				return $r('app.string.settings_extensions');
+			case 'sync':
+				return $r('app.string.settings_sync');
 			case 'workbench':
 				return $r('app.string.settings_workbench');
 			case 'computers':
@@ -6429,6 +6486,14 @@ export struct MuseSettings {
 				return $r('app.string.settings_models_sub');
 			case 'usage':
 				return $r('app.string.settings_usage_sub');
+			case 'permissions':
+				return $r('app.string.settings_permissions_sub');
+			case 'presets':
+				return $r('app.string.settings_presets_sub');
+			case 'extensions':
+				return $r('app.string.settings_extensions_sub');
+			case 'sync':
+				return $r('app.string.settings_sync_sub');
 			case 'workbench':
 				return $r('app.string.settings_workbench_sub');
 			case 'computers':
@@ -7300,13 +7365,35 @@ export struct MuseSettings {
 				}
 				.width('100%')
 
-				// Group 2: 工作台与连接
+				// Group 3: 智能体与能力 (permissions / presets & memory / extensions & connectors)
+				Column({ space: 4 }) {
+					this.sectionCategoryHeader($r('app.string.settings_cat_capabilities'))
+					Column() {
+						this.navRow($r('app.string.settings_permissions'), $r('app.string.settings_permissions_sub'), 'permissions')
+						Divider().color(this.hairline()).margin({ left: 56, right: 12 })
+						this.navRow($r('app.string.settings_presets'), $r('app.string.settings_presets_sub'), 'presets')
+						Divider().color(this.hairline()).margin({ left: 56, right: 12 })
+						this.navRow($r('app.string.settings_extensions'), $r('app.string.settings_extensions_sub'), 'extensions')
+					}
+					.width('100%')
+					.borderRadius(20)
+					.clip(true)
+					.backgroundColor(this.cardBg())
+					.border({ width: 0.5, color: this.hairline() })
+					.systemMaterial(this.surfaceMaterial())
+					.animation({ duration: 260, curve: Curve.EaseInOut })
+				}
+				.width('100%')
+
+				// Group 4: 工作台与连接
 				Column({ space: 4 }) {
 					this.sectionCategoryHeader($r('app.string.settings_cat_workspace'))
 					Column() {
 						this.workbenchNavRow('workbench')
 						Divider().color(this.hairline()).margin({ left: 56, right: 12 })
 						this.navRow($r('app.string.settings_computers'), $r('app.string.settings_computers_sub'), 'computers')
+						Divider().color(this.hairline()).margin({ left: 56, right: 12 })
+						this.navRow($r('app.string.settings_sync'), $r('app.string.settings_sync_sub'), 'sync')
 					}
 					.width('100%')
 					.borderRadius(20)
@@ -7425,11 +7512,31 @@ export struct MuseSettings {
 					.width('100%')
 
 					Column() {
+						this.section($r('app.string.settings_cat_capabilities'))
+						Column() {
+							this.navRow($r('app.string.settings_permissions'), $r('app.string.settings_permissions_sub'), 'permissions')
+							Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+							this.navRow($r('app.string.settings_presets'), $r('app.string.settings_presets_sub'), 'presets')
+							Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+							this.navRow($r('app.string.settings_extensions'), $r('app.string.settings_extensions_sub'), 'extensions')
+						}
+						.width('100%')
+						.borderRadius(22)
+						.clip(true)
+						.backgroundColor(this.cardBg())
+						.border({ width: 0.5, color: this.hairline() })
+						.systemMaterial(this.surfaceMaterial())
+					}
+					.width('100%')
+
+					Column() {
 						this.section($r('app.string.settings_cat_workspace'))
 						Column() {
 							this.workbenchNavRow('workbench')
 							Divider().color(this.hairline()).margin({ left: 60, right: 14 })
 							this.navRow($r('app.string.settings_computers'), $r('app.string.settings_computers_sub'), 'computers')
+							Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+							this.navRow($r('app.string.settings_sync'), $r('app.string.settings_sync_sub'), 'sync')
 						}
 						.width('100%')
 						.borderRadius(22)
@@ -7508,6 +7615,33 @@ export struct MuseSettings {
 										.width('100%')
 									},
 									(entry: SettingsSearchEntry): string => `hub_mu_${entry.id}`,
+								)
+							}
+							.width('100%')
+							.borderRadius(22)
+							.clip(true)
+							.backgroundColor(this.cardBg())
+							.border({ width: 0.5, color: this.hairline() })
+							.systemMaterial(this.surfaceMaterial())
+						}
+						.width('100%')
+					}
+					if (settingsEntriesForCategory(this.filteredSearchEntries(), 'capabilities').length > 0) {
+						Column() {
+							this.section($r('app.string.settings_cat_capabilities'))
+							Column() {
+								ForEach(
+									settingsEntriesForCategory(this.filteredSearchEntries(), 'capabilities'),
+									(entry: SettingsSearchEntry, idx: number) => {
+										Column() {
+											if (idx > 0) {
+												Divider().color(this.hairline()).margin({ left: 60, right: 14 })
+											}
+											this.categoryNavEntry(entry.id)
+										}
+										.width('100%')
+									},
+									(entry: SettingsSearchEntry): string => `hub_cap_${entry.id}`,
 								)
 							}
 							.width('100%')
@@ -7660,6 +7794,33 @@ export struct MuseSettings {
 					this.providersBadge = providerBadge;
 					this.defaultModelBadge = modelBadge;
 					this.usageBadge = usageBadge;
+				},
+			})
+		} else if (this.page === 'permissions' || this.page === 'presets' || this.page === 'extensions' || this.page === 'sync') {
+			MuseCapabilities({
+				mode: this.page,
+				themeDark: this.themeDark,
+				themePalette: this.themePalette,
+				accentHex: this.accentColor(),
+				fontScale: this.fontScale,
+				fontFollowSystem: this.fontFollowSystem,
+				systemFontScale: this.systemFontScale,
+				locale: this.locale,
+				materialTier: this.material,
+				wide: this.wide,
+				topReserve: this.contentTop(),
+				bottomReserve: this.contentBottom(),
+				localRunning: this.localIsRunning(),
+				localWsUrl: this.localResult !== null ? buildLocalLinuxWsUrl(this.localResult, this.localDaemonToken) : '',
+				currentHostLabel: this.currentHostLabel,
+				savedHostsJson: this.savedHostsJson,
+				onGoWorkbench: (): void => this.goTo('workbench'),
+				onGoConnect: (): void => this.onGoConnect(),
+				onCapSummaryChange: (permBadge: string, presetBadge: string, extBadge: string, syncBadge: string): void => {
+					this.permBadge = permBadge;
+					this.presetBadge = presetBadge;
+					this.extBadge = extBadge;
+					this.syncBadge = syncBadge;
 				},
 			})
 		} else if (this.page === 'workbench') {

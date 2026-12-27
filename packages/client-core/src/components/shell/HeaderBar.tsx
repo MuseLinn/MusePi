@@ -140,6 +140,8 @@ const PANEL_BUTTONS: ReadonlyArray<{ panel: PeerPanel; icon: ReactNode; title: T
  * it needs no session state and no i18n of its own. Times and counts are
  * pre-formatted here for the same reason.
  */
+export type NativeSessionReadMark = { unread?: boolean; failed?: boolean };
+
 export function nativeSessionPayload(
 	sessions: readonly WorkspaceSessionInfo[],
 	currentId: string | null,
@@ -147,6 +149,7 @@ export function nativeSessionPayload(
 	botCount = 0,
 	identities: readonly LaneIdentity[] = [],
 	botPhotos: Readonly<Record<string, string>> = {},
+	readMarks?: ReadonlyMap<string, NativeSessionReadMark>,
 ): string {
 	const identityByKey = new Map<string, LaneIdentity>();
 	for (const identity of identities) {
@@ -158,14 +161,22 @@ export function nativeSessionPayload(
 			const ownerKey = session.owner ? `${session.owner.kind}:${session.owner.id}` : null;
 			const identity = ownerKey ? identityByKey.get(ownerKey) : undefined;
 			const photoUrl = session.owner?.kind === "bot" ? botPhotos[session.owner.id] : undefined;
+			const mark = readMarks?.get(session.id);
+			const updatedAtMs =
+				typeof session.updatedAt === "number" && Number.isFinite(session.updatedAt)
+					? session.updatedAt
+					: Date.parse(String(session.updatedAt ?? ""));
 			return {
 				id: session.id,
 				title: session.title ?? t("transcript.untitledSession"),
 				cwd: session.cwd ? shortenPath(session.cwd) : "",
 				meta: t("transcript.messagesWithCount", { count: String(session.messageCount) }),
 				when: formatWhen(session.updatedAt),
+				...(Number.isFinite(updatedAtMs) && updatedAtMs > 0 ? { updatedAt: updatedAtMs } : {}),
 				current: session.id === currentId,
 				working: session.working === true,
+				unread: mark?.unread === true,
+				failed: mark?.unread === true && mark?.failed === true,
 				// The lane travels with the row so the ArkTS sheet can group without
 				// repeating the owner rule; it is not a display string. The owner
 				// id rides along so the sheet's delete can name the bot/room the
@@ -410,6 +421,33 @@ export function HeaderBar({
 	// feeds it rows and receives the chosen id back. Other shells keep the web
 	// sheet, so the native path is opt-in on the bridge being present.
 	const nativeSessions = isHarmonyShell() && typeof window.harmonyNative?.openSessionsSheet === "function";
+	const [nativeReadMarks, setNativeReadMarks] = useState<ReadonlyMap<string, NativeSessionReadMark>>(() => new Map());
+	useEffect(() => {
+		if (!nativeSessions) return;
+		let alive = true;
+		const refresh = (): void => {
+			void client
+				.rpc<{ states?: Array<{ sessionId?: unknown; unread?: unknown; failed?: unknown }> }>("sessionStatus.list")
+				.then(res => {
+					if (!alive) return;
+					const next = new Map<string, NativeSessionReadMark>();
+					for (const state of res?.states ?? []) {
+						if (typeof state?.sessionId !== "string") continue;
+						next.set(state.sessionId, { unread: state.unread === true, failed: state.failed === true });
+					}
+					setNativeReadMarks(next);
+				})
+				.catch(() => {
+					// Older daemon without sessionStatus.list: omit dots quietly.
+				});
+		};
+		refresh();
+		const timer = setInterval(refresh, 5_000);
+		return () => {
+			alive = false;
+			clearInterval(timer);
+		};
+	}, [nativeSessions, client]);
 	const botPhotos = useBotPhotos(nativeSessions || sheetOpen || nativeSheetOpen ? rpc : null, photoBotIds);
 	/** Payload extras both pushes share: session-less identities + the room gate. */
 	const nativePayloadExtras = useCallback(
@@ -439,13 +477,22 @@ export function HeaderBar({
 					extras.botCount,
 					effectiveLaneIdentities,
 					botPhotos,
+					nativeReadMarks,
 				),
 			);
 			setNativeSheetOpen(true);
 			return;
 		}
 		setSheetOpen(open => !open);
-	}, [botPhotos, effectiveLaneIdentities, focusedSessionId, nativeSessions, nativePayloadExtras, sessions]);
+	}, [
+		botPhotos,
+		effectiveLaneIdentities,
+		focusedSessionId,
+		nativeReadMarks,
+		nativeSessions,
+		nativePayloadExtras,
+		sessions,
+	]);
 
 	// The native side rail (unfolded foldable / landscape) has no session list
 	// of its own; it asks this header to run the same open path as the title.
@@ -474,9 +521,18 @@ export function HeaderBar({
 				extras.botCount,
 				effectiveLaneIdentities,
 				botPhotos,
+				nativeReadMarks,
 			),
 		);
-	}, [botPhotos, effectiveLaneIdentities, nativeSessions, nativePayloadExtras, sessions, focusedSessionId]);
+	}, [
+		botPhotos,
+		effectiveLaneIdentities,
+		nativeReadMarks,
+		nativeSessions,
+		nativePayloadExtras,
+		sessions,
+		focusedSessionId,
+	]);
 
 	// The lane verbs, shared by the web sheet's props and the native sheet's
 	// actions (SESSION_ACTION_EVENT), so the two switchers can never drift:
@@ -616,8 +672,38 @@ export function HeaderBar({
 		const onAction = (event: Event): void => {
 			const detail = (event as CustomEvent<SessionActionDetail>).detail;
 			setNativeSheetOpen(false);
-			if (detail.type === "pick") onSelectSession(detail.id);
-			else if (detail.type === "new") onNewSession();
+			if (detail.type === "pick") {
+				void client.rpc("sessionStatus.mark", { sessionId: detail.id, read: true }).catch(() => {});
+				setNativeReadMarks(prev => {
+					if (!prev.has(detail.id)) return prev;
+					const next = new Map(prev);
+					next.set(detail.id, { unread: false, failed: false });
+					return next;
+				});
+				onSelectSession(detail.id);
+			} else if (detail.type === "markRead") {
+				void client.rpc("sessionStatus.mark", { sessionId: detail.id, read: true }).catch(() => {});
+				setNativeReadMarks(prev => {
+					const next = new Map(prev);
+					next.set(detail.id, { unread: false, failed: false });
+					return next;
+				});
+			} else if (detail.type === "markUnread") {
+				void client.rpc("sessionStatus.mark", { sessionId: detail.id, read: false }).catch(() => {});
+				setNativeReadMarks(prev => {
+					const next = new Map(prev);
+					next.set(detail.id, { unread: true, failed: false });
+					return next;
+				});
+			} else if (detail.type === "markAllRead") {
+				const sessionIds = (sessions ?? []).map(row => row.id);
+				void client.rpc("sessionStatus.markAll", { sessionIds }).catch(() => {});
+				setNativeReadMarks(prev => {
+					const next = new Map(prev);
+					for (const id of sessionIds) next.set(id, { unread: false, failed: false });
+					return next;
+				});
+			} else if (detail.type === "new") onNewSession();
 			else if (detail.type === "settings") onSelectPanel("settings");
 			else if (detail.type === "hosts") {
 				if (onOpenDevices) onOpenDevices();
@@ -640,6 +726,7 @@ export function HeaderBar({
 		window.addEventListener(SESSION_ACTION_EVENT, onAction);
 		return () => window.removeEventListener(SESSION_ACTION_EVENT, onAction);
 	}, [
+		client,
 		createBotIdentity,
 		deleteBotIdentity,
 		deleteGroupIdentity,
@@ -652,6 +739,7 @@ export function HeaderBar({
 		onSelectSession,
 		openBotIdentity,
 		openGroupIdentity,
+		sessions,
 	]);
 	const [hostManagerOpen, setHostManagerOpen] = useState(false);
 	const [panelMenuOpen, setPanelMenuOpen] = useState(false);

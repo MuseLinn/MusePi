@@ -374,6 +374,9 @@ export interface SessionActionDetail {
 		| "deleteSession"
 		| "createBot"
 		| "createGroup"
+		| "markRead"
+		| "markUnread"
+		| "markAllRead"
 		| "closed";
 	id: string;
 }
@@ -391,6 +394,9 @@ const SESSION_ACTION_TYPES: ReadonlySet<string> = new Set([
 	"deleteSession",
 	"createBot",
 	"createGroup",
+	"markRead",
+	"markUnread",
+	"markAllRead",
 ]);
 
 /**
