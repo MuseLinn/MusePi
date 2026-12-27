@@ -73,6 +73,7 @@ import { PairError, resolvePairCode } from '../common/pair-code';
 import { WindowState, windowState } from '../common/window-state';
 import { triggerHaptic } from '../common/haptics';
 import { applyAppLanguage } from '../common/locale';
+import { MuseSpeechRecognizer, SpeechRecognizerSnapshot } from '../common/speech-engine';
 import { publishCardData } from '../form/EntryFormAbility';
 import { MuseSettings, animateSettingsPush } from '../components/MuseSettings';
 import { MuseOnboarding } from '../components/MuseOnboarding';
@@ -496,6 +497,7 @@ interface MuseWindowForm {
 	desktopMode: boolean;
 	pointer: string;
 	hasHardwareKeyboard: boolean;
+	titleButtonsReserve?: number;
 }
 
 /** What the page pushes to paint the native composer bar. */
@@ -754,6 +756,9 @@ struct Index {
 	@Local cModel: string = '';
 	/** Voice capture kind mirrored for the mic button ('' until first push). */
 	@Local cVoice: string = '';
+	@Local nativeVoiceActive: boolean = false;
+	private composerAsr: MuseSpeechRecognizer = new MuseSpeechRecognizer();
+	private composerAsrBaseDraft: string = '';
 	/** Which of the two states the shared bottom row is in: false = tabs
 	 *  collapsed to a chip beside the input, true = tab bar out and the input
 	 *  collapsed to a chip. Only one of them owns the row at a time. */
@@ -1370,6 +1375,7 @@ struct Index {
 	}
 
 	aboutToDisappear(): void {
+		this.composerAsr.shutdown();
 		this.clearSettingsAgentTimer();
 		this.stopLanPulse();
 		void this.lanScanner.stop();
@@ -2611,6 +2617,7 @@ struct Index {
 			desktopMode: desktop.desktopMode,
 			pointer: desktop.pointer,
 			hasHardwareKeyboard: desktop.hasHardwareKeyboard,
+			titleButtonsReserve: this.titleButtonsReserve(),
 		};
 		return JSON.stringify(form);
 	}
@@ -4324,6 +4331,88 @@ struct Index {
 		}
 	}
 
+	private applyComposerAsrSnapshot(snap: SpeechRecognizerSnapshot): void {
+		if (snap.state === 'listening') {
+			this.nativeVoiceActive = true;
+			this.cVoice = 'recording';
+		} else if (snap.state === 'ready' || snap.state === 'idle') {
+			if (this.nativeVoiceActive) {
+				this.nativeVoiceActive = false;
+				this.cVoice = 'idle';
+			}
+		} else if (snap.state === 'error' || snap.state === 'unavailable') {
+			const wasActive = this.nativeVoiceActive;
+			this.nativeVoiceActive = false;
+			this.cVoice = 'idle';
+			if (wasActive || snap.lastError !== '') {
+				if (snap.lastError === 'syscap_unavailable') {
+					this.composerIntent('voice', '');
+					return;
+				}
+				triggerHaptic('warning');
+				let toastMsg: Resource = $r('app.string.voice_input_runtime_error');
+				if (snap.lastError === 'mic_denied') {
+					toastMsg = $r('app.string.voice_input_mic_denied');
+				} else if (snap.lastError.startsWith('busy:')) {
+					toastMsg = $r('app.string.voice_input_busy_toast');
+				} else if (snap.state === 'unavailable') {
+					toastMsg = $r('app.string.voice_input_unavailable');
+				}
+				try {
+					this.getUIContext().getPromptAction().showToast({ message: toastMsg, duration: 2200 });
+				} catch (_e) {
+					// ignore toast failure
+				}
+			}
+		}
+		if (snap.transcript !== '') {
+			const prefix = this.composerAsrBaseDraft.trim() !== '' ? `${this.composerAsrBaseDraft.trim()} ` : '';
+			const combined = `${prefix}${snap.transcript}`;
+			this.cDraft = combined;
+			this.cCanSend = combined.trim() !== '';
+			this.composerIntent('draft', combined);
+		}
+		if (snap.isFinal && this.nativeVoiceActive) {
+			this.nativeVoiceActive = false;
+			this.cVoice = 'idle';
+		}
+	}
+
+	private async toggleComposerVoice(): Promise<void> {
+		if (this.nativeVoiceActive) {
+			this.composerAsr.stopDictation();
+			this.nativeVoiceActive = false;
+			this.cVoice = 'idle';
+			return;
+		}
+		if (!this.composerAsr.isCapabilityAvailable()) {
+			this.composerIntent('voice', '');
+			return;
+		}
+		const ctx = this.getUIContext().getHostContext();
+		if (ctx === undefined) {
+			this.composerIntent('voice', '');
+			return;
+		}
+		this.composerAsrBaseDraft = this.cDraft;
+		const voiceLocale = PrefsStore.get('voiceLocale', 'system');
+		const appLocale = PrefsStore.get('locale', 'zh-CN');
+		const started: boolean = await this.composerAsr.startDictation(
+			ctx,
+			(next: SpeechRecognizerSnapshot): void => {
+				this.applyComposerAsrSnapshot(next);
+			},
+			voiceLocale,
+			appLocale,
+		);
+		if (!started) {
+			this.nativeVoiceActive = false;
+			if (this.cVoice === 'recording') {
+				this.cVoice = 'idle';
+			}
+		}
+	}
+
 	/** Native → page: one composer intent. The page decides what it means;
 	 *  the bar only reports what the user did. */
 	private composerIntent(kind: string, text: string): void {
@@ -4586,18 +4675,18 @@ struct Index {
 					Image($r('app.media.composer_mic'))
 						.width(20)
 						.height(20)
-						.fillColor(this.cVoice === 'recording' ? this.errorColor() : this.tabIdleColor())
+						.fillColor((this.nativeVoiceActive || this.cVoice === 'recording') ? this.errorColor() : this.tabIdleColor())
 				}
 				.width(40)
 				.height(40)
 				.borderRadius(20)
 				.backgroundColor(this.window.themeDark ? '#1FFFFFFF' : '#0F000000')
-				.enabled(this.cVoice === 'idle' || this.cVoice === 'recording')
-				.opacity(this.cVoice === 'idle' || this.cVoice === 'recording' ? 1 : 0.4)
+				.enabled(this.nativeVoiceActive || this.composerAsr.isCapabilityAvailable() || this.cVoice === 'idle' || this.cVoice === 'recording')
+				.opacity((this.nativeVoiceActive || this.composerAsr.isCapabilityAvailable() || this.cVoice === 'idle' || this.cVoice === 'recording') ? 1 : 0.4)
 				.accessibilityText($r('app.string.composer_voice_a11y'))
 				.onClick(() => {
 					this.tapHaptic();
-					this.composerIntent('voice', '');
+					void this.toggleComposerVoice();
 				})
 				// Send / stop: the same affordance the web composer has, so the
 				// thumb never has to learn a second position.

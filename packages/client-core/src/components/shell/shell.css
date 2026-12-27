@@ -10747,6 +10747,16 @@ html[data-harmony-window="xl"] .sh-composer-inner {
 	margin-inline: auto;
 }
 
+/* Let the centered welcome hero span the full workspace pane so its radial
+ * glow never clips against the reading-column width cap on tablets/PCs. */
+html[data-harmony-window="md"] .sh-transcript:has(.sh-welcome-hint--hero),
+html[data-harmony-window="lg"] .sh-transcript:has(.sh-welcome-hint--hero),
+html[data-harmony-window="xl"] .sh-transcript:has(.sh-welcome-hint--hero),
+.sh-app[data-surface="mobile"] .sh-transcript:has(.sh-welcome-hint--hero) {
+	max-width: none;
+	padding-inline: 0;
+}
+
 /* Phone chrome keeps its glass. The floating tab bar consumes the shared
  * liquid-glass primitive; the header retains its own continuous band. */
 @media (max-width: 640px) {

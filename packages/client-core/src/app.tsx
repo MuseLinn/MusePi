@@ -1584,10 +1584,15 @@ function Session({
 					desktopMode?: boolean;
 					pointer?: string;
 					hasHardwareKeyboard?: boolean;
+					titleButtonsReserve?: number;
 				};
 				root.dataset.harmonyWindow = form.width ?? "";
 				root.dataset.harmonyHeight = form.height ?? "";
 				root.dataset.harmonyFold = form.fold ?? "";
+				root.style.setProperty(
+					"--harmony-title-reserve",
+					`${typeof form.titleButtonsReserve === "number" && form.titleButtonsReserve > 0 ? Math.round(form.titleButtonsReserve) : 0}px`,
+				);
 				// Crease orientation is a shell fact (`fold` alone cannot tell a
 				// laptop half-fold from a book half-fold). The shell reports the
 				// hinge band with its shape; the page only records the axis —

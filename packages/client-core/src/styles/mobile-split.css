@@ -18,26 +18,22 @@
 	padding: clamp(24px, 5vh, 52px) 20px 14px;
 	gap: 0;
 	text-align: center;
-	overflow: hidden;
+	background: transparent;
+	overflow: visible;
 	isolation: isolate;
 }
 
 .sh-welcome-glow {
 	position: absolute;
-	inset: -12% -10% -4%;
+	inset: 0;
 	z-index: -1;
 	pointer-events: none;
 	background:
 		radial-gradient(
-			58% 46% at 50% 42%,
-			color-mix(in oklab, var(--accent) 18%, transparent) 0%,
-			color-mix(in oklab, var(--accent) 7%, transparent) 42%,
-			transparent 74%
-		),
-		radial-gradient(
-			76% 42% at 50% 96%,
-			color-mix(in oklab, var(--accent) 10%, transparent) 0%,
-			transparent 68%
+			46% 38% at 50% 42%,
+			color-mix(in oklab, var(--accent) 12%, transparent) 0%,
+			color-mix(in oklab, var(--accent) 4%, transparent) 42%,
+			transparent 70%
 		);
 }
 
@@ -45,14 +41,9 @@
 :root[data-color-scheme="light"] .sh-welcome-glow {
 	background:
 		radial-gradient(
-			56% 44% at 50% 42%,
-			color-mix(in oklab, var(--accent) 13%, transparent) 0%,
-			color-mix(in oklab, var(--accent) 4%, transparent) 44%,
-			transparent 74%
-		),
-		radial-gradient(
-			72% 40% at 50% 96%,
-			color-mix(in oklab, var(--accent) 7%, transparent) 0%,
+			44% 36% at 50% 42%,
+			color-mix(in oklab, var(--accent) 9%, transparent) 0%,
+			color-mix(in oklab, var(--accent) 3%, transparent) 40%,
 			transparent 68%
 		);
 }
@@ -68,24 +59,17 @@
 
 .sh-welcome-brand {
 	position: relative;
-	width: 68px;
-	height: 68px;
-	border-radius: var(--radius-2xl);
+	width: 64px;
+	height: 64px;
+	border-radius: var(--radius-full);
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	margin-bottom: 8px;
 	color: var(--accent);
-	background:
-		radial-gradient(
-			120% 120% at 30% 15%,
-			color-mix(in oklab, var(--accent) 22%, transparent) 0%,
-			color-mix(in oklab, var(--bg-raised) 86%, transparent) 72%
-		);
-	border: 1px solid color-mix(in oklab, var(--accent) 34%, var(--border));
-	box-shadow:
-		0 14px 36px color-mix(in oklab, var(--accent) 20%, oklch(0 0 0 / 22%)),
-		inset 0 1px 0 color-mix(in oklab, var(--fg) 14%, transparent);
+	background: transparent;
+	border: none;
+	box-shadow: none;
 }
 
 .sh-welcome-mark {

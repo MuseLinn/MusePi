@@ -179,6 +179,95 @@ svg {
 		0 0 0 0.5px var(--glass-pane-hairline);
 }
 
+/* ── Mobile floating menu shell (.gui-menu-popup) ─────────────────────────
+ * apps/desktop/src/styles/gui-settings.css defines .gui-menu-popup, which
+ * mobile.html (Android & HarmonyOS) never loads — causing useFloatingMenu
+ * popovers (HeaderBar panel/more/appearance, Select, AttachMenu, ContextMenu)
+ * to render as bare 0px rectangles. Define the rounded glass shell here. */
+.gui-menu-popup {
+	position: fixed;
+	z-index: var(--z-menu, 4100);
+	opacity: 0;
+	pointer-events: none;
+	padding: 6px;
+	border-radius: var(--radius-2xl);
+	overflow: hidden;
+	background: color-mix(in oklab, var(--bg-raised) 92%, transparent);
+	border: 0.5px solid color-mix(in oklab, var(--fg) 12%, transparent);
+	box-shadow:
+		inset 0 1px 0 color-mix(in oklab, #fff 18%, transparent),
+		0 10px 30px oklch(0 0 0 / 16%),
+		0 2px 8px oklch(0 0 0 / 8%);
+	backdrop-filter: blur(18px) saturate(160%);
+	-webkit-backdrop-filter: blur(18px) saturate(160%);
+	transform-origin: top right;
+}
+
+.gui-menu-popup--entered {
+	opacity: 1;
+	pointer-events: auto;
+	animation: gui-menu-in 160ms var(--spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gui-menu-popup--pending {
+	opacity: 0;
+}
+
+.gui-menu-popup--closing {
+	opacity: 1;
+	animation: gui-menu-out 120ms ease-in forwards;
+}
+
+@keyframes gui-menu-in {
+	from {
+		transform: scale(0.96) translateY(-4px);
+	}
+	to {
+		transform: scale(1) translateY(0);
+	}
+}
+
+@keyframes gui-menu-out {
+	from {
+		opacity: 1;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: scale(0.97);
+	}
+}
+
+.gui-menu-popup .sh-panel-menu-item,
+.gui-menu-popup .sh-more-row,
+.gui-menu-popup .sh-switcher-item {
+	border-radius: var(--radius-lg);
+}
+
+.gui-menu-popup .sh-panel-menu-pop,
+.gui-menu-popup .sh-header-more-pop {
+	padding: 6px;
+}
+
+/* Reserve space for HarmonyOS freeform / PC floating window controls (- □ x)
+ * inside the WebView header without shifting the transcript or composer. */
+.sh-header {
+	padding-right: calc(16px + max(var(--safe-right, 0px), var(--harmony-title-reserve, 0px)));
+}
+
+/* Keep the session header visually seamless with the split pane and welcome
+ * stage on wide/HarmonyOS windows (zero hard horizontal divider strip). */
+.sh-app[data-surface="mobile"].sh-app--split .sh-header {
+	background: transparent;
+	border-bottom: 0;
+	box-shadow: none;
+}
+
+.sh-app[data-surface="mobile"].sh-app--split .sh-header::before {
+	height: 100%;
+	opacity: 0.72;
+}
+
 /* ── Mobile surface ladder ────────────────────────────────────────────────
  * Distinct, high-craft elevation hierarchy for both light and dark modes:
  * recessed canvas -> crisp raised cards with top specular highlight and

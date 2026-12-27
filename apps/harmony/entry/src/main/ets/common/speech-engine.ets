@@ -640,6 +640,7 @@ export class MuseSpeechRecognizer {
 	private isFinal: boolean = false;
 	private lastError: string = '';
 	private activeSessionId: string = '';
+	private sessionReadyId: string = '';
 	private sessionCounter: number = 0;
 	private lifecycleGen: number = 0;
 	private engineDirty: boolean = false;
@@ -696,6 +697,7 @@ export class MuseSpeechRecognizer {
 				if (this.activeSessionId !== '' && sessionId !== '' && sessionId !== this.activeSessionId) {
 					return;
 				}
+				this.sessionReadyId = this.activeSessionId !== '' ? this.activeSessionId : sessionId;
 				this.emit('listening');
 			},
 			onEvent: (_sessionId: string, _eventCode: number, _eventMessage: string): void => {
@@ -722,6 +724,7 @@ export class MuseSpeechRecognizer {
 					return;
 				}
 				this.activeSessionId = '';
+				this.sessionReadyId = '';
 				void this.stopCapturerLocked();
 				this.emit('ready');
 			},
@@ -734,6 +737,7 @@ export class MuseSpeechRecognizer {
 				}
 				hilog.warn(DOMAIN, TAG, 'ASR error %{public}d: %{public}s', errorCode, errorMessage);
 				this.activeSessionId = '';
+				this.sessionReadyId = '';
 				void this.stopCapturerLocked();
 				if (isSpeechRecognizerRetryableError(errorCode)) {
 					this.engineDirty = true;
@@ -777,6 +781,7 @@ export class MuseSpeechRecognizer {
 		if (this.engine !== null && this.activeSessionId !== '') {
 			const sid = this.activeSessionId;
 			this.activeSessionId = '';
+			this.sessionReadyId = '';
 			try {
 				if (cancelSession) {
 					this.engine.cancel(sid);
@@ -963,6 +968,7 @@ export class MuseSpeechRecognizer {
 				}
 				const sessionId = `musepi_asr_${Date.now()}_${++this.sessionCounter}`;
 				this.activeSessionId = sessionId;
+				this.sessionReadyId = '';
 				this.transcript = '';
 				this.isFinal = false;
 
@@ -976,15 +982,22 @@ export class MuseSpeechRecognizer {
 					sessionId: sessionId,
 					audioInfo: audioInfo,
 					extraParams: {
-						'online': 1,
-						'recognitionMode': 0,
-						'vadBegin': 2500,
-						'vadEnd': 3000,
-						'maxAudioDuration': 20000,
+						'recognitionMode': 1,
 					},
 				};
 				try {
 					this.engine.startListening(startParams);
+					// CoreSpeechKit initializes the ASR session asynchronously;
+					// never push PCM frames before `onStart` fires (avoids 1002200010).
+					for (let wait = 0; wait < 30; wait++) {
+						if (this.sessionReadyId === sessionId || this.activeSessionId !== sessionId) {
+							break;
+						}
+						await this.delayMs(50);
+					}
+					if (this.activeSessionId !== sessionId || this.engine === null) {
+						return false;
+					}
 					const capturerOptions: audio.AudioCapturerOptions = {
 						streamInfo: {
 							samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_16000,
@@ -1008,7 +1021,11 @@ export class MuseSpeechRecognizer {
 					}
 					this.capturer = cap;
 					cap.on('readData', (buffer: ArrayBuffer): void => {
-						if (this.engine === null || this.activeSessionId !== sessionId) {
+						if (
+							this.engine === null ||
+							this.activeSessionId !== sessionId ||
+							this.sessionReadyId !== sessionId
+						) {
 							return;
 						}
 						const bytes = new Uint8Array(buffer);
@@ -1028,6 +1045,27 @@ export class MuseSpeechRecognizer {
 						}
 					});
 					await cap.start();
+					if (this.activeSessionId !== sessionId || this.capturer !== cap || this.engine === null) {
+						try {
+							cap.off('readData');
+						} catch (_e) {
+							// ignore listener detach race
+						}
+						try {
+							await cap.stop();
+						} catch (_e) {
+							// ignore stop race
+						}
+						try {
+							await cap.release();
+						} catch (_e) {
+							// ignore release race
+						}
+						if (this.capturer === cap) {
+							this.capturer = null;
+						}
+						return false;
+					}
 					this.emit('listening');
 					return true;
 				} catch (e) {
