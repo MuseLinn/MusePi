@@ -1,5 +1,6 @@
-import type { RpcClient, StreamEvent } from "@musepi/client-core";
+import type { RpcClient } from "@musepi/client-core";
 import { SearchField, t } from "@musepi/client-core";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import type { ElectronAPI } from "@musepi/client-core/src/lib/electron";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import type { DragEvent, ReactNode } from "react";
@@ -127,16 +128,16 @@ export function PluginInstallDialog({
 	const activeId = view?.installId ?? null;
 	useEffect(() => {
 		if (!rpc || !activeId) return;
-		const unlistenState = rpc.addEventListener((event: StreamEvent) => {
+		const unlistenState = onDaemonEvent(rpc, "plugins.install.state", event => {
 			const payload = event.payload as (InstallView & { type?: string }) | undefined;
-			if (payload?.type !== "plugins.install.state" || payload.installId !== activeId) return;
+			if (!payload || payload.installId !== activeId) return;
 			setView(current => (current ? { ...current, ...payload } : current));
 		});
-		const unlistenOutput = rpc.addEventListener((event: StreamEvent) => {
+		const unlistenOutput = onDaemonEvent(rpc, "plugins.install.output", event => {
 			const payload = event.payload as
 				| { type?: string; installId?: string; stream?: "stdout" | "stderr"; text?: string }
 				| undefined;
-			if (payload?.type !== "plugins.install.output" || payload.installId !== activeId) return;
+			if (!payload || payload.installId !== activeId) return;
 			if (payload.stream === undefined || payload.text === undefined) return;
 			setLines(current => {
 				const next = [...current, { stream: payload.stream as "stdout" | "stderr", text: payload.text as string }];
@@ -158,9 +159,9 @@ export function PluginInstallDialog({
 	// subscribed. Rendering filters by name, so another package never shows here.
 	useEffect(() => {
 		if (!rpc) return;
-		return rpc.addEventListener((event: StreamEvent) => {
+		return onDaemonEvent(rpc, "plugins.apply.state", event => {
 			const payload = event.payload as (ApplyState & { type?: string; change?: string }) | undefined;
-			if (payload?.type !== "plugins.apply.state" || payload.change !== "install") return;
+			if (payload?.change !== "install") return;
 			setApply(payload);
 		});
 	}, [rpc]);

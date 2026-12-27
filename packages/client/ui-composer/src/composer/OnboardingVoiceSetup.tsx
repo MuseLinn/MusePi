@@ -11,6 +11,7 @@ import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import "@musepi/client-ui-composer/src/i18n-voice";
 import type { RpcClient } from "@musepi/client-core";
+import { onDaemonEvents } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { onboardingPending } from "@musepi/client-core/src/lib/onboarding";
 import { SpeakerEnrollment } from "@musepi/client-ui-composer/src/composer/speaker-enrollment";
@@ -191,7 +192,7 @@ export function OnboardingVoiceSetup({
 
 	useEffect(() => {
 		if (!rpc) return;
-		const off = rpc.addEventListener(event => {
+		const off = onDaemonEvents(rpc, ["stt.downloadProgress", "stt.downloadDone", "stt.downloadError"], event => {
 			const payload = event.payload;
 			if (!isSttDownloadEvent(payload) || payload.modelKey !== modelKey.current) return;
 			if (payload.type === "stt.downloadProgress") {

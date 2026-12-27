@@ -204,7 +204,7 @@ describe("WorkbenchEngineSwitcher", () => {
 		const trigger = host.querySelector<HTMLButtonElement>("[data-workbench-engine-trigger]");
 		expect(trigger !== null).toBe(true);
 		expect(trigger?.getAttribute("data-runtime")).toBe("native");
-		expect(trigger?.textContent ?? "").toContain("Native");
+		expect(trigger?.getAttribute("aria-label") ?? "").toContain("Native");
 
 		// Open switcher popover
 		await act(async () => {
@@ -239,7 +239,7 @@ describe("WorkbenchEngineSwitcher", () => {
 		expect(calls.some(c => c.method === "session.setEngine" && c.params.engine === "local:opencode")).toBe(true);
 		expect(trigger?.getAttribute("data-runtime")).toBe("local");
 		expect(trigger?.getAttribute("data-engine")).toBe("local:opencode");
-		expect(trigger?.textContent ?? "").toContain("OpenCode");
+		expect(trigger?.getAttribute("aria-label") ?? "").toContain("OpenCode");
 		expect(host.querySelector("[data-workbench-engine-dot='ok']") !== null).toBe(true);
 
 		// Re-open and pick named profile (antigravity@work)
@@ -259,7 +259,7 @@ describe("WorkbenchEngineSwitcher", () => {
 		expect(calls.some(c => c.method === "session.setEngine" && c.params.engine === "local:antigravity@work")).toBe(
 			true,
 		);
-		expect(trigger?.textContent ?? "").toContain("Antigravity (Work)");
+		expect(trigger?.getAttribute("aria-label") ?? "").toContain("Antigravity (Work)");
 
 		// Re-open and switch back to Native
 		await act(async () => {
@@ -345,7 +345,7 @@ describe("WorkbenchEngineSwitcher", () => {
 		});
 
 		expect(trigger?.getAttribute("data-runtime")).toBe("local");
-		expect(trigger?.textContent ?? "").toContain("OpenCode");
+		expect(trigger?.getAttribute("aria-label") ?? "").toContain("OpenCode");
 	});
 });
 

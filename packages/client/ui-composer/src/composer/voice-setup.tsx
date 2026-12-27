@@ -21,6 +21,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { onDaemonEvents } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { isSttDownloadEvent, type SttModelStatusResponse } from "@musepi/pi-wire";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
@@ -84,7 +85,7 @@ export function useVoiceSetupGate(opts: {
 	// settle it — done auto-starts the dictation, error flips to retry.
 	useEffect(() => {
 		if (!rpc) return;
-		const off = rpc.addEventListener(event => {
+		const off = onDaemonEvents(rpc, ["stt.downloadProgress", "stt.downloadDone", "stt.downloadError"], event => {
 			const p = event.payload;
 			if (!isSttDownloadEvent(p)) return;
 			const current = setupRef.current;

@@ -27,6 +27,7 @@ import type { SessionNotification } from "@musepi/pi-utils/acp";
 import type { ClientBridge } from "../session/client-bridge";
 import type { ToolSession } from "../tools";
 import { type AcpAgentSpec, AcpDriver, AcpDriverError, type AcpMcpServerSpec } from "./acp-driver";
+import { defaultAcpSharedServerPool, type SharedAcpRetireMatch } from "./acp-shared-server";
 import { ClaudeDriver } from "./claude-driver";
 import { CodexDriver } from "./codex-driver";
 import { findExecutable } from "./detect";
@@ -394,6 +395,7 @@ function streamLocalAcp(
 						sink.current?.(update);
 					},
 					permissionBridge: deps.permissionBridge,
+					...(fullSpec.sharedServer ? { sharedPool: defaultAcpSharedServerPool } : {}),
 				};
 				// Kind routing: codex engines drive the app-server protocol,
 				// claude engines drive stream-json; everything else keeps
@@ -723,4 +725,14 @@ export async function disposeLocalDriversForSession(sessionId: string): Promise<
 		await live.driver.dispose().catch(() => {});
 		await live.bridge?.close().catch(() => {});
 	}
+}
+
+/** Drain pooled shared ACP servers matching an engine/account scope (new sessions spawn fresh). */
+export function retireSharedAcpServers(match: SharedAcpRetireMatch): void {
+	defaultAcpSharedServerPool.retire(match);
+}
+
+/** Stop all pooled shared ACP server processes (daemon shutdown / cleanup). */
+export async function disposeSharedAcpServers(): Promise<void> {
+	await defaultAcpSharedServerPool.closeAll();
 }

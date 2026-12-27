@@ -32,6 +32,7 @@
 
 import type { RpcClient } from "@musepi/client-core";
 import { fractionPercent, ProgressMeter, SlidingNumber, type TranslationKey, t, useLocale } from "@musepi/client-core";
+import { formatLocalAgentModelLabel } from "@musepi/client-core/src/lib/acp-model-variants";
 import { copyToClipboard, openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { fmtCost, fmtDuration } from "@musepi/client-core/src/lib/format";
 import { requestGitRoot } from "@musepi/client-core/src/lib/git-root";
@@ -50,6 +51,7 @@ import {
 import type { PanelTab } from "@musepi/client-core/src/lib/panel-tabs";
 import { pathBaseName } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import type { SessionLocalAgentInfo } from "@musepi/client-core/src/lib/session-engine-store";
 import { SlotComponentHost, SlotComponentMount } from "@musepi/client-core/src/lib/slot-host-engine";
 import {
 	extensionDisplayName,
@@ -394,6 +396,8 @@ interface SessionInfoCardProps {
 	title?: string | null;
 	/** Host-computed `contextUsage` projection (the model readout). */
 	contextUsage?: ContextUsageProjection | null;
+	/** Active local/ACP runtime metadata when this session is non-native. */
+	localAgent?: SessionLocalAgentInfo | null;
 	/** Open panel tabs, in strip order. */
 	tabs: readonly PanelTab[];
 	activeTabId?: string | null;
@@ -442,6 +446,7 @@ export function SessionInfoCard({
 	cwd,
 	title,
 	contextUsage = null,
+	localAgent = null,
 	tabs,
 	activeTabId = null,
 	progress = null,
@@ -458,8 +463,14 @@ export function SessionInfoCard({
 	onOpenArtifact,
 }: SessionInfoCardProps): ReactNode {
 	// The model readout comes from the same host projection as the composer
-	// ring, the Context tab and the Agent tab; this card keeps no usage RPC.
-	const model = contextUsage?.model ?? null;
+	// ring, the Context tab and the Agent tab; for local/ACP runtimes prefer
+	// the concrete runtime + model name over the synthetic `local/<engine>` id.
+	const model = localAgent
+		? formatLocalAgentModelLabel(localAgent, t("agents.botEngineCliDefault"))
+		: (contextUsage?.model ?? null);
+	const modelTitle = localAgent
+		? [localAgent.route, contextUsage?.model].filter(Boolean).join(" · ")
+		: (model ?? undefined);
 	const usageState: UsageState = contextUsage ? "ready" : "loading";
 	const [pr, setPr] = useState<PrView | null>(null);
 	const [directories, setDirectories] = useState<DirectoryRow[]>([]);
@@ -949,7 +960,7 @@ export function SessionInfoCard({
 				</p>
 			) : null}
 
-			<div className="gui-session-info-model" data-state={usageState} title={model ?? undefined}>
+			<div className="gui-session-info-model" data-state={usageState} title={modelTitle}>
 				<Icon name="ai-agent" className="gui-session-info-row-icon" />
 				<span className="gui-session-info-row-label">{t("sessionInfo.model")}</span>
 				<span className="gui-session-info-model-value">

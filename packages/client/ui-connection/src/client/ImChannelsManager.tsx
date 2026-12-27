@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { Segmented, t } from "@musepi/client-core";
+import { onDaemonEvents } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { QrCode } from "@musepi/client-core/src/lib/qrcode";
@@ -681,8 +682,8 @@ export function ImChannelsManager({
 	// Live daemon push: refresh immediately when pairing requests arrive/resolve,
 	// credentials save, or channel state changes (no tab switch needed).
 	useEffect(() => {
-		if (!rpc || typeof rpc.addEventListener !== "function") return;
-		return rpc.addEventListener(event => {
+		if (!rpc) return;
+		return onDaemonEvents(rpc, ["channels.changed", "extensions.notification"], event => {
 			if (event.kind !== "global-event") return;
 			const payload = event.payload as { type?: unknown; channel?: unknown } | undefined;
 			const isChannelUpdate =

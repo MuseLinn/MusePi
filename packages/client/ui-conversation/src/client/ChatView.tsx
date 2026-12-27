@@ -5937,6 +5937,16 @@ export function ChatView({
 		cwd: store?.cwd ?? null,
 		title: sessionTitle ?? null,
 		contextUsage: (snap?.projections?.get("contextUsage") as ContextUsageProjection | undefined) ?? null,
+		localAgent:
+			(
+				snap?.state as
+					| {
+							localAgent?:
+								| import("@musepi/client-core/src/lib/session-engine-store").SessionLocalAgentInfo
+								| null;
+					  }
+					| undefined
+			)?.localAgent ?? null,
 		tabs: panelTabs.tabs,
 		activeTabId: panelTabs.activeId,
 		progress: snap?.progress ?? null,

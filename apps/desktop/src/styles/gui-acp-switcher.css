@@ -73,6 +73,99 @@
 	color: var(--color-text-muted);
 }
 
+/* Bare icon-only runtime switcher trigger (no pill border/fill or text label at rest). */
+.gui-acp-trigger--bare-icon,
+.gui-acp-trigger--bare-icon[data-runtime="local"],
+.gui-acp-trigger--bare-icon.gui-acp-trigger--locked {
+	position: relative;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	box-shadow: none;
+}
+
+.gui-acp-trigger--bare-icon:hover:not(:disabled),
+.gui-acp-trigger--bare-icon[data-open="true"] {
+	background: var(--glass-on-pane-tint-hover);
+	box-shadow: none;
+}
+
+.gui-acp-bare-icon-wrap {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.gui-acp-bare-dot {
+	position: absolute;
+	right: -1px;
+	bottom: -1px;
+	width: 5px;
+	height: 5px;
+	box-shadow: 0 0 0 1px var(--color-surface-elevated);
+}
+
+.gui-acp-bare-lock {
+	position: absolute;
+	right: 0;
+	top: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 10px;
+	height: 10px;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-elevated);
+	color: var(--color-text-faint);
+	pointer-events: none;
+}
+
+.gui-acp-bare-lock .gui-acp-lock {
+	width: 7px;
+	height: 7px;
+}
+
+.gui-acp-effort-row {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin-top: 4px;
+}
+
+.gui-acp-effort-pill {
+	padding: 1px 6px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-muted);
+	font-family: inherit;
+	font-size: 10px;
+	font-weight: 500;
+	line-height: 1.4;
+	cursor: pointer;
+}
+
+.gui-acp-effort-pill:hover:not(:disabled) {
+	color: var(--color-text);
+	border-color: var(--color-border-strong);
+}
+
+.gui-acp-effort-pill[data-active="true"] {
+	border-color: var(--color-accent-bd);
+	background: var(--color-accent-soft);
+	color: var(--color-accent);
+	font-weight: 600;
+}
+
+.gui-acp-effort-pill:focus-visible {
+	outline: none;
+	box-shadow: var(--control-focus-ring);
+}
+
 .gui-acp-lock {
 	width: 11px;
 	height: 11px;

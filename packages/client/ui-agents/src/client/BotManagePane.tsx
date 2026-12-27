@@ -28,6 +28,7 @@ import { encodeBotAvatar, randomPreset, randomStyleFor, tintFromText } from "@mu
 import type { ComputerControl } from "@musepi/client-core/src/lib/computer-control";
 import type { ComputerPlace } from "@musepi/client-core/src/lib/computer-place";
 import { currentFrame, findComputerTool } from "@musepi/client-core/src/lib/computer-viewer";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { openScheduledTaskNewForBot } from "@musepi/client-core/src/lib/scheduled-task-nav";
 import { BotLibraryPane } from "@musepi/client-ui-agents/src/client/BotLibraryPane";
@@ -277,11 +278,9 @@ export function BotManagePane({
 		};
 	}, []);
 	useEffect(() => {
-		if (!rpc || typeof rpc.addEventListener !== "function") return;
-		return rpc.addEventListener(event => {
-			if (event.kind !== "global-event") return;
-			const type = (event.payload as { type?: unknown } | undefined)?.type;
-			if (type === "crons.changed") {
+		if (!rpc) return;
+		return onDaemonEvent(rpc, "crons.changed", event => {
+			if (event.kind === "global-event") {
 				setRoutinesRefreshNonce(n => n + 1);
 			}
 		});

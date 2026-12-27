@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { foldAcpModelFamilies, formatLocalAgentModelLabel, splitAcpModelVariant } from "../src/lib/acp-model-variants";
 import { type HubStreamEvent, onDaemonEvent, onStreamKind } from "../src/lib/daemon-events-hub";
 import { getLocalAgentsController, LOCAL_AGENTS_CACHE_KEY } from "../src/lib/local-agents-store";
 import { getSessionEngineController, parseSessionEngineEnvelope } from "../src/lib/session-engine-store";
@@ -283,5 +284,41 @@ describe("daemon-events-hub (headless, zero React)", () => {
 		expect(active).toBe(1);
 		offC();
 		expect(active).toBe(0);
+	});
+});
+
+describe("acp-model-variants (Orca-style family folding)", () => {
+	it("folds only multi-variant effort families and leaves singletons untouched", () => {
+		const families = foldAcpModelFamilies([
+			{ id: "gemini-4-hydrogen-high", label: "Gemini 4 Hydrogen (high)" },
+			{ id: "gemini-4-hydrogen-low", label: "Gemini 4 Hydrogen (low)" },
+			{ id: "gemini-4-hydrogen-medium", label: "Gemini 4 Hydrogen (medium)" },
+			{ id: "foo-max", label: "Foo Max" },
+			{ id: "gpt-5", label: "GPT-5" },
+		]);
+		expect(families).toHaveLength(3);
+		expect(families[0]?.folded).toBe(true);
+		expect(families[0]?.id).toBe("gemini-4-hydrogen");
+		expect(families[0]?.label).toBe("Gemini 4 Hydrogen");
+		expect(families[0]?.variants.map(v => v.effort)).toEqual(["low", "medium", "high"]);
+		expect(families[1]?.folded).toBe(false);
+		expect(families[1]?.id).toBe("foo-max");
+		expect(families[2]?.folded).toBe(false);
+
+		const split = splitAcpModelVariant("gemini-4-hydrogen-medium", families);
+		expect(split?.family.id).toBe("gemini-4-hydrogen");
+		expect(split?.effort).toBe("medium");
+
+		expect(
+			formatLocalAgentModelLabel(
+				{
+					name: "OpenCode",
+					currentModelId: "gemini-4-hydrogen-high",
+					availableModels: [{ id: "gemini-4-hydrogen-high", label: "Gemini 4 Hydrogen (high)" }],
+				},
+				"CLI default",
+			),
+		).toBe("OpenCode · Gemini 4 Hydrogen (high)");
+		expect(formatLocalAgentModelLabel({ name: "OpenCode" }, "CLI default")).toBe("OpenCode (CLI default)");
 	});
 });

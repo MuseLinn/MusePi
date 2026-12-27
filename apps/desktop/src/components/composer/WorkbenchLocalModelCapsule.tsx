@@ -11,6 +11,7 @@
  */
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
+import { foldAcpModelFamilies, splitAcpModelVariant } from "@musepi/client-core/src/lib/acp-model-variants";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
 	localEngineRouteParts,
@@ -116,18 +117,31 @@ export function WorkbenchLocalModelCapsule({
 		return out;
 	}, [parts, localAgent?.availableModels, activeRow?.models]);
 
-	const filteredModels = useMemo(() => {
+	const families = useMemo(() => foldAcpModelFamilies(models), [models]);
+
+	const filteredFamilies = useMemo(() => {
 		const needle = query.trim().toLowerCase();
-		if (!needle) return models;
-		return models.filter(m => m.id.toLowerCase().includes(needle) || m.label.toLowerCase().includes(needle));
-	}, [models, query]);
+		if (!needle) return families;
+		return families.filter(
+			family =>
+				family.id.toLowerCase().includes(needle) ||
+				family.label.toLowerCase().includes(needle) ||
+				family.variants.some(
+					v => v.modelId.toLowerCase().includes(needle) || v.label.toLowerCase().includes(needle),
+				),
+		);
+	}, [families, query]);
 
 	const selectedModelId = parts?.model ?? localAgent?.currentModelId ?? localAgent?.modelId;
+	const activeVariant = useMemo(() => splitAcpModelVariant(selectedModelId, families), [selectedModelId, families]);
 	const triggerLabel = useMemo(() => {
 		if (!selectedModelId) return t("agents.botEngineCliDefault");
+		if (activeVariant?.family.folded) {
+			return `${activeVariant.family.label} · ${activeVariant.effort}`;
+		}
 		const found = models.find(m => m.id === selectedModelId);
 		return found?.label ?? selectedModelId;
-	}, [selectedModelId, models]);
+	}, [selectedModelId, activeVariant, models]);
 
 	const handleOpenSettings = useCallback((): void => {
 		setOpen(false);
@@ -282,27 +296,84 @@ export function WorkbenchLocalModelCapsule({
 							</button>
 						</div>
 
-						{filteredModels.map(model => {
-							const selected = selectedModelId === model.id;
+						{filteredFamilies.map(family => {
+							if (!family.folded) {
+								const model = family.variants[0]!;
+								const route = `local:${parts.engineId}/${model.modelId}`;
+								const selected = selectedModelId === model.modelId;
+								return (
+									<div
+										key={family.id}
+										className="gui-acp-option-card"
+										data-selected={selected ? "true" : "false"}
+									>
+										<button
+											type="button"
+											role="option"
+											aria-selected={selected}
+											className="gui-acp-option-btn"
+											data-workbench-local-model-option={route}
+											disabled={busy}
+											onClick={() => void selectModel(route, model.modelId)}
+										>
+											<span className="gui-acp-option-body">
+												<span className="gui-acp-option-name">{family.label}</span>
+												{family.label !== model.modelId ? (
+													<span className="gui-acp-option-desc">{model.modelId}</span>
+												) : null}
+											</span>
+											{selected ? <AcpCheckSvg /> : null}
+										</button>
+									</div>
+								);
+							}
+							const selectedVariant = family.variants.find(v => v.modelId === selectedModelId);
+							const familySelected = Boolean(selectedVariant);
+							const primaryVariant = selectedVariant ?? family.variants[0]!;
+							const primaryRoute = `local:${parts.engineId}/${primaryVariant.modelId}`;
 							return (
-								<div key={model.id} className="gui-acp-option-card" data-selected={selected ? "true" : "false"}>
+								<div
+									key={family.id}
+									className="gui-acp-option-card"
+									data-selected={familySelected ? "true" : "false"}
+									data-workbench-local-model-family={family.id}
+								>
 									<button
 										type="button"
 										role="option"
-										aria-selected={selected}
+										aria-selected={familySelected}
 										className="gui-acp-option-btn"
-										data-workbench-local-model-option={model.route}
+										data-workbench-local-model-option={primaryRoute}
 										disabled={busy}
-										onClick={() => void selectModel(model.route, model.id)}
+										onClick={() => void selectModel(primaryRoute, primaryVariant.modelId)}
 									>
 										<span className="gui-acp-option-body">
-											<span className="gui-acp-option-name">{model.label}</span>
-											{model.label !== model.id ? (
-												<span className="gui-acp-option-desc">{model.id}</span>
+											<span className="gui-acp-option-name">{family.label}</span>
+											{family.label !== family.id ? (
+												<span className="gui-acp-option-desc">{family.id}</span>
 											) : null}
 										</span>
-										{selected ? <AcpCheckSvg /> : null}
+										{familySelected ? <AcpCheckSvg /> : null}
 									</button>
+									<div className="gui-acp-effort-row" role="group" aria-label={family.label}>
+										{family.variants.map(variant => {
+											const active = selectedModelId === variant.modelId;
+											const route = `local:${parts.engineId}/${variant.modelId}`;
+											return (
+												<button
+													key={variant.modelId}
+													type="button"
+													className="gui-acp-effort-pill"
+													data-active={active ? "true" : "false"}
+													data-workbench-local-model-option={route}
+													disabled={busy}
+													onClick={() => void selectModel(route, variant.modelId)}
+												>
+													{variant.effort}
+												</button>
+											);
+										})}
+									</div>
 								</div>
 							);
 						})}

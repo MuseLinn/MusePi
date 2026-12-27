@@ -6,6 +6,7 @@ import {
 	selectBtwThread,
 	useBtwSessionState,
 } from "@musepi/client-core/src/lib/btw-store";
+import { onStreamKind } from "@musepi/client-core/src/lib/daemon-events-hub";
 import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
 import { selectLaunchablePanelTabs } from "@musepi/client-core/src/lib/slot-core";
 import {
@@ -526,9 +527,9 @@ export function RightPanelEmptyHome({
 				});
 		};
 		load();
-		const off = rpc.addEventListener?.(event => {
+		const off = onStreamKind(rpc, "agent-lifecycle", event => {
 			if (event.sessionId !== undefined && event.sessionId !== sessionId) return;
-			if (event.kind === "agent-lifecycle") load();
+			load();
 		});
 		return () => {
 			alive = false;

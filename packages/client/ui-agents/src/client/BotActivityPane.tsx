@@ -12,6 +12,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { fmtDuration, type TranslationKey, t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
+import { onDaemonEvents, onStreamKinds } from "@musepi/client-core/src/lib/daemon-events-hub";
 import {
 	BOT_HELPER_MAX_ACTIVE,
 	type BotActivityItem,
@@ -232,30 +233,23 @@ export function BotActivityPane({
 				void fetchPage();
 			}, REFRESH_DEBOUNCE_MS);
 		};
-		const unsubscribe = rpc.addEventListener?.(event => {
-			const kind = event.kind;
-			if (kind === "helper-started" || kind === "helper-updated" || kind === "helper-completed") {
-				scheduleRefresh();
-				return;
-			}
-			if (kind === "global-event") {
-				const type = (event.payload as { type?: unknown } | undefined)?.type;
-				if (type === "bots.activity" || type === "bots.changed" || type === "crons.changed") {
-					scheduleRefresh();
-				}
-				return;
-			}
-			if (kind === "event" && (!sessionId || event.sessionId === sessionId)) {
-				const type = (event.payload as { type?: unknown } | undefined)?.type;
-				if (type === "agent_end") scheduleRefresh();
-			}
+		const offHelpers = onStreamKinds(rpc, ["helper-started", "helper-updated", "helper-completed"], () => {
+			scheduleRefresh();
+		});
+		const offGlobal = onDaemonEvents(rpc, ["bots.activity", "bots.changed", "crons.changed"], event => {
+			if (event.kind === "global-event") scheduleRefresh();
+		});
+		const offTurn = onDaemonEvents(rpc, ["agent_end"], event => {
+			if (event.kind === "event" && (!sessionId || event.sessionId === sessionId)) scheduleRefresh();
 		});
 		return () => {
 			if (debounceRef.current !== null) {
 				clearTimeout(debounceRef.current);
 				debounceRef.current = null;
 			}
-			unsubscribe?.();
+			offHelpers();
+			offGlobal();
+			offTurn();
 		};
 	}, [rpc, sessionId, fetchPage]);
 

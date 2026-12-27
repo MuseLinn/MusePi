@@ -8,6 +8,7 @@ import {
 	publishCapabilityNav,
 	subscribeCapabilityNavAction,
 } from "@musepi/client-core/src/lib/capability-nav";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { summarizeSlotError } from "@musepi/client-core/src/lib/slot-host-engine";
 import { WorkspacePageHeader } from "@musepi/client-ui-layout/src/client/WorkspacePageHeader";
 import { CapabilityCenter } from "@musepi/client-ui-plugin-market/src/client/CapabilityCenter";
@@ -157,10 +158,7 @@ export function CapabilityCenterPage({
 				});
 		};
 		load();
-		const unlisten = rpc.addEventListener(event => {
-			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type === "extensions.changed") load();
-		});
+		const unlisten = onDaemonEvent(rpc, "extensions.changed", load);
 		return () => {
 			alive = false;
 			unlisten();

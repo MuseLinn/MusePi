@@ -1,5 +1,6 @@
 import type { RpcClient } from "@musepi/client-core";
 import { SpotlightCard, t } from "@musepi/client-core";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { resolveModeLabel } from "@musepi/client-core/src/lib/mode-label";
 import { DialogFrame } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
@@ -119,10 +120,7 @@ export default function ModesSettingsPage({ rpc, onCreateChat }: SlotProps): Rea
 			if (!document.hidden) load();
 		};
 		document.addEventListener("visibilitychange", onVisible);
-		const off = rpc.addEventListener(event => {
-			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type === "presets.changed") load();
-		});
+		const off = onDaemonEvent(rpc, "presets.changed", load);
 		return () => {
 			alive = false;
 			clearInterval(id);

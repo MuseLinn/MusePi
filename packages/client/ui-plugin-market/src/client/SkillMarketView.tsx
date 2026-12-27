@@ -1,5 +1,6 @@
-import type { RpcClient, StreamEvent } from "@musepi/client-core";
+import type { RpcClient } from "@musepi/client-core";
 import { isTopModal, Markdown, SearchField, type TranslationKey, t, useModalFocus } from "@musepi/client-core";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import {
 	type InstalledMarketIndex,
@@ -377,7 +378,7 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 	// 订阅 daemon 全局事件：只认本视图发起的那笔安装（installId 对账）。
 	useEffect(() => {
 		if (!rpc) return;
-		const unlisten = rpc.addEventListener((event: StreamEvent) => {
+		const unlisten = onDaemonEvent(rpc, "marketplace.install.state", event => {
 			const payload = event.payload as
 				| {
 						type?: string;
@@ -388,7 +389,7 @@ export function SkillMarketView({ rpc, onInstalled }: { rpc: RpcClient | null; o
 						scripts?: string[];
 				  }
 				| undefined;
-			if (payload?.type !== "marketplace.install.state" || !payload.installId) return;
+			if (!payload?.installId) return;
 			setActive(prev =>
 				prev && prev.installId === payload.installId
 					? {

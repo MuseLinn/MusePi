@@ -26,7 +26,7 @@ import { BotEngineBadge } from "@musepi/client-ui-agents/src/client/bot-engine-b
 import { localEngineRouteParts, openLocalAgentSettings } from "@musepi/client-ui-agents/src/client/model-picker";
 import { useFloatingMenu } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AcpCheckSvg, AcpChevronSvg, AcpLockSvg, useSessionEngineState } from "./workbench-engine-shared";
+import { AcpCheckSvg, AcpLockSvg, useSessionEngineState } from "./workbench-engine-shared";
 import "../../styles/gui-acp-switcher.css";
 
 export type { LocalAgentKind, SessionEngineResponse, SessionLocalAgentInfo };
@@ -194,7 +194,7 @@ export function WorkbenchEngineSwitcher({
 	onEngineChange,
 	onStartNewSession,
 	onOpenLocalSettings,
-	compact = false,
+	compact: _compact = false,
 }: WorkbenchEngineSwitcherProps): ReactNode {
 	const isLocked = Boolean(locked || hasMessages);
 	const [open, setOpen] = useState(false);
@@ -290,7 +290,6 @@ export function WorkbenchEngineSwitcher({
 		return activeParts?.engineId ?? t("agents.workbenchEngineNativeShort");
 	}, [isLocal, localAgent, activeRow, activeParts]);
 
-	const triggerKind = isLocal ? runtimeKindLabel(localAgent?.kind ?? activeRow?.kind ?? "acp") : null;
 	const triggerDotState: "ok" | "warn" | "off" = !isLocal
 		? "ok"
 		: localAgent?.connected === true
@@ -382,7 +381,7 @@ export function WorkbenchEngineSwitcher({
 			<button
 				ref={attachTrigger}
 				type="button"
-				className={`gui-acp-trigger${isLocked ? " gui-acp-trigger--locked" : ""}`}
+				className={`gui-acp-trigger gui-acp-trigger--bare-icon${isLocked ? " gui-acp-trigger--locked" : ""}`}
 				data-workbench-engine-trigger=""
 				data-runtime={isLocal ? "local" : "native"}
 				data-engine={activeEngine}
@@ -411,23 +410,24 @@ export function WorkbenchEngineSwitcher({
 				onClick={() => setOpen(prev => !prev)}
 			>
 				{isLocal ? (
-					<>
+					<span className="gui-acp-bare-icon-wrap" aria-hidden="true">
 						<BotEngineBadge engine={activeEngine} />
 						<span
-							className="gui-acp-status-dot"
+							className="gui-acp-status-dot gui-acp-bare-dot"
 							data-state={triggerDotState}
 							data-workbench-engine-dot={triggerDotState}
-							aria-hidden="true"
 						/>
-					</>
+					</span>
 				) : (
 					<span className="gui-acp-native-mark" aria-hidden="true">
 						π
 					</span>
 				)}
-				{!compact ? <span className="gui-acp-trigger-label">{triggerLabel}</span> : null}
-				{!compact && triggerKind ? <span className="gui-acp-trigger-kind">{triggerKind}</span> : null}
-				{isLocked ? <AcpLockSvg /> : <AcpChevronSvg />}
+				{isLocked ? (
+					<span className="gui-acp-bare-lock" aria-hidden="true">
+						<AcpLockSvg />
+					</span>
+				) : null}
 			</button>
 
 			{renderMenu(

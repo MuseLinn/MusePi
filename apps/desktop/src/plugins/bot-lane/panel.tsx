@@ -6,6 +6,7 @@ import { type BotFace, botFace } from "@musepi/client-core/src/lib/bot-face";
 import { botFaceSignals, botFaceState } from "@musepi/client-core/src/lib/bot-face-state";
 import { applyBotPackage, freeBotId, parseBotPackage } from "@musepi/client-core/src/lib/bot-identity";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
+import { onDaemonEvents } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { setActiveSidebarSessionDrag, writeSidebarSessionDragData } from "@musepi/client-core/src/lib/session-tabs";
 import { BotEngineBadge, engineBadgeId } from "@musepi/client-ui-agents/src/client/bot-engine-badge";
@@ -1051,12 +1052,9 @@ export default function BotLanePanel({
 		};
 		load();
 		const timer = setInterval(load, BOT_LIST_POLL_MS);
-		const off = rpc.addEventListener?.(event => {
-			const payload = event.payload as { type?: string } | undefined;
-			// `bots.activity` is the daemon's turn/delegation push (working ↔
-			// waiting ↔ idle); `bots.changed` stays the identity/flag write.
-			if (payload?.type === "bots.changed" || payload?.type === "bots.activity") load();
-		});
+		// `bots.activity` is the daemon's turn/delegation push (working ↔
+		// waiting ↔ idle); `bots.changed` stays the identity/flag write.
+		const off = onDaemonEvents(rpc, ["bots.changed", "bots.activity"], load);
 		return () => {
 			alive = false;
 			clearInterval(timer);

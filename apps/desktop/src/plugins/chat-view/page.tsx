@@ -1,4 +1,5 @@
 import type { McpAppToolCardMeta } from "@musepi/client-core";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { ChatView } from "@musepi/client-ui-conversation/src/client/ChatView";
 import { type ReactNode, useCallback, useEffect } from "react";
 import { InlineMcpAppCard } from "../../components/InlineMcpAppCard";
@@ -60,10 +61,7 @@ export default function ChatViewPage({ chatView, rpc, sessionId, cwd }: SlotComp
 				});
 		};
 		sync();
-		const unlisten = rpc.addEventListener(event => {
-			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type === "extensions.changed") sync();
-		});
+		const unlisten = onDaemonEvent(rpc, "extensions.changed", sync);
 		if (typeof window === "undefined") {
 			return () => {
 				disposed = true;

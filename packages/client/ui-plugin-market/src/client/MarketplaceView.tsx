@@ -1,4 +1,4 @@
-import type { RpcClient, StreamEvent } from "@musepi/client-core";
+import type { RpcClient } from "@musepi/client-core";
 import {
 	loadMarketplaceDetailPreference,
 	type MarketplaceCardAction,
@@ -8,6 +8,7 @@ import {
 	t,
 	useLocale,
 } from "@musepi/client-core";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { MARKETPLACE_COLLECTIONS } from "@musepi/client-core/src/lib/marketplace-collections";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { extensionDescription, useExtensionRegistry } from "@musepi/client-core/src/lib/slot-registry";
@@ -37,11 +38,11 @@ async function installViaPluginRpc(rpc: RpcClient, spec: string): Promise<{ vers
 	try {
 		const done = new Promise<{ version?: string }>((resolve, reject) => {
 			timer = setTimeout(() => reject(new Error(`Timed out installing ${spec}`)), TOPIC_INSTALL_TIMEOUT_MS);
-			unlisten = rpc.addEventListener((event: StreamEvent) => {
+			unlisten = onDaemonEvent(rpc, "plugins.install.state", event => {
 				const payload = event.payload as
 					| { type?: string; installId?: string; state?: string; message?: string; version?: string }
 					| undefined;
-				if (payload?.type !== "plugins.install.state" || !installId || payload.installId !== installId) return;
+				if (!payload || !installId || payload.installId !== installId) return;
 				if (payload.state === "done") resolve({ version: payload.version });
 				else if (payload.state === "failed") reject(new Error(payload.message || `Failed to install ${spec}`));
 				else if (payload.state === "cancelled") reject(new Error(`Cancelled installing ${spec}`));

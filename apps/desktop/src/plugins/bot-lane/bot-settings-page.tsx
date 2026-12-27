@@ -26,6 +26,7 @@ import { SearchField, Segmented, t } from "@musepi/client-core";
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { freeBotId } from "@musepi/client-core/src/lib/bot-identity";
 import { isPhotoAvatar, useBotPhotos } from "@musepi/client-core/src/lib/bot-photo";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { useConfirm, usePrompt } from "@musepi/client-core/src/lib/prompt-dialog";
 import { BotManagePane } from "@musepi/client-ui-agents/src/client/BotManagePane";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
@@ -156,10 +157,7 @@ export default function BotSettingsPage({ rpc, onOpenSession }: SlotProps): Reac
 		loadRef.current = load;
 		load();
 		const timer = setInterval(load, ROSTER_POLL_MS);
-		const off = rpc.addEventListener?.(event => {
-			const payload = event.payload as { type?: string } | undefined;
-			if (payload?.type === "bots.changed") load();
-		});
+		const off = onDaemonEvent(rpc, "bots.changed", load);
 		return () => {
 			alive = false;
 			clearInterval(timer);

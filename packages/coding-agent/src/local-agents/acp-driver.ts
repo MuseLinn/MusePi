@@ -33,6 +33,7 @@ import {
 } from "@musepi/pi-utils/acp";
 import { planSpawn } from "../connectors/cli";
 import type { ClientBridge } from "../session/client-bridge";
+import type { AcpSharedServerPool, SharedAcpLease } from "./acp-shared-server";
 import { findExecutable } from "./detect";
 import { expandHome } from "./service";
 import { type LocalTurnUsage, normalizeAcpPromptUsage } from "./usage";
@@ -73,6 +74,12 @@ export interface AcpAgentSpec {
 	/** Thinking effort advertised by the engine's session config option
 	 *  (e.g. OpenCode's `effort` / `thought_level`); absent = engine default. */
 	effort?: string;
+	/** Opt-in process pooling across concurrent sessions with identical launch keys. */
+	sharedServer?: boolean;
+	/** Optional account identity included in the shared-server pool key. */
+	accountKey?: string;
+	/** Optional login generation counter; bumping forces replacement servers. */
+	loginRevision?: number;
 }
 
 export interface AcpInitializeInfo {
@@ -182,6 +189,8 @@ export interface AcpDriverHooks {
 	/** Permission bridge (the session's ClientBridge). Absent = auto-allow
 	 *  nothing: every permission request is rejected once. */
 	permissionBridge?: ClientBridge;
+	/** Optional shared-server pool for multiplexing multiple sessions onto one child process. */
+	sharedPool?: AcpSharedServerPool;
 }
 
 export class AcpDriverError extends Error {
@@ -260,6 +269,7 @@ export class AcpDriver {
 	readonly #spec: AcpAgentSpec;
 	readonly #hooks: AcpDriverHooks;
 	#proc: ReturnType<typeof Bun.spawn> | undefined;
+	#lease: SharedAcpLease | undefined;
 	#connection: ClientSideConnection | undefined;
 	#sessionId: string | undefined;
 	#initializeInfo: AcpInitializeInfo | undefined;
@@ -356,17 +366,27 @@ export class AcpDriver {
 	}
 
 	get exited(): boolean {
+		if (this.#lease) return this.#lease.exited;
 		return this.#proc !== undefined && this.#proc.exitCode !== null;
 	}
 
 	/** stderr tail (capped) for error messages. */
 	get stderrTail(): string {
+		if (this.#lease) return this.#lease.stderrTail;
 		return this.#stderrTail.slice(-2_000);
 	}
 
-	/** Spawn the agent, run the ACP handshake, open a session. MCP servers
-	 *  from the spec are offered at session/new. */
-	async start(options: { signal?: AbortSignal; timeoutMs?: number; skipNewSession?: boolean } = {}): Promise<{
+	/** Spawn the agent (or acquire a pooled shared-server lease), run the ACP
+	 *  handshake, open a session. MCP servers from the spec are offered at
+	 *  session/new. */
+	async start(
+		options: {
+			signal?: AbortSignal;
+			timeoutMs?: number;
+			skipNewSession?: boolean;
+			sharedPool?: AcpSharedServerPool;
+		} = {},
+	): Promise<{
 		sessionId: string;
 		initializeInfo?: AcpInitializeInfo;
 	}> {
@@ -375,123 +395,61 @@ export class AcpDriver {
 			throw new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`);
 		}
 		const timeoutMs = options.timeoutMs ?? HANDSHAKE_TIMEOUT_MS;
-		const searchPath = process.env.PATH ?? "";
-		const argv = acpSpawnPlan(this.#spec, searchPath);
-		const plan = planSpawn(argv, searchPath);
-		let proc: ReturnType<typeof Bun.spawn>;
-		try {
-			proc = Bun.spawn({
-				cmd: plan.argv,
-				windowsVerbatimArguments: plan.verbatim,
-				windowsHide: true,
-				stdin: "pipe",
-				stdout: "pipe",
-				stderr: "pipe",
-				env: childEnv(this.#spec),
-				cwd: this.#spec.cwd,
-			});
-		} catch (error) {
-			throw new AcpDriverError(
-				"not-found",
-				`could not start local agent "${this.#spec.id}": ${error instanceof Error ? error.message : String(error)}`,
-			);
-		}
-		this.#proc = proc;
-		this.#stderrDone = new Response(proc.stderr as ReadableStream).text().then(
-			text => {
-				this.#stderrTail = text;
-			},
-			() => {},
-		);
-		if (!proc.stdin || typeof proc.stdin === "number") {
-			await this.dispose();
-			throw new AcpDriverError("protocol", `local agent "${this.#spec.id}" spawned without a stdin pipe`);
-		}
-		// Bun's FileSink is not a web WritableStream (and not a node stream
-		// either) — bridge it by hand: writes go to the sink, reads pump the
-		// child's stdout reader into a ReadableStream.
-		const sink = proc.stdin;
-		const writable = new WritableStream<Uint8Array>({
-			write(chunk) {
-				sink.write(chunk);
-			},
-			close() {
-				sink.end();
-			},
-			abort() {
-				sink.end();
-			},
-		});
-		const stdoutReader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
-		const readable = new ReadableStream<Uint8Array>({
-			async pull(controller) {
-				const next = await stdoutReader.read();
-				if (next.done) controller.close();
-				else controller.enqueue(next.value);
-			},
-			cancel() {
-				void stdoutReader.cancel();
-			},
-		});
-		const stream: Stream = ndJsonStream(writable, readable);
+		const sharedPool = options.sharedPool ?? this.#hooks.sharedPool;
 		const extract = this.#hooks.permissionBridge;
-		const client: Client = {
-			sessionUpdate: params => {
-				const update = params.update as
-					| {
-							sessionUpdate?: string;
-							configOptions?: SessionConfigOption[];
-							currentModeId?: string;
-					  }
-					| undefined;
-				if (update?.sessionUpdate === "config_option_update" && Array.isArray(update.configOptions)) {
-					this.#configGeneration++;
-					this.#configOptions = update.configOptions;
-					const modelOpt = findAcpModelOption(this.#configOptions);
-					if (modelOpt?.currentValue) this.#currentModelId = modelOpt.currentValue;
-					const modeOpt = findAcpModeOption(this.#configOptions);
-					if (modeOpt?.currentValue) this.#currentModeId = modeOpt.currentValue;
-				} else if (update?.sessionUpdate === "current_mode_update" && typeof update.currentModeId === "string") {
-					this.#currentModeId = update.currentModeId;
-				}
-				this.#hooks.onUpdate?.(params);
-			},
-			requestPermission: async params => {
-				if (!extract?.requestPermission) {
-					return { outcome: { outcome: "cancelled" } } as never;
-				}
-				const toolCall = params.toolCall;
-				const outcome = await extract.requestPermission(
-					{
-						toolCallId: toolCall.toolCallId,
-						toolName: toolCall.title ?? toolCall.toolCallId,
-						title: toolCall.title ?? toolCall.toolCallId,
-						...(toolCall.kind ? { kind: toolCall.kind } : {}),
-						...(toolCall.status ? { status: toolCall.status } : {}),
-						...(toolCall.rawInput !== undefined ? { rawInput: toolCall.rawInput } : {}),
-						...(toolCall.content ? { content: toolCall.content as never } : {}),
-						...(toolCall.locations
-							? {
-									locations: toolCall.locations.map(location => ({
-										path: location.path,
-										...(location.line != null ? { line: location.line } : {}),
-									})),
-								}
-							: {}),
-					},
-					params.options.map(option => ({
-						optionId: option.optionId,
-						name: option.name,
-						kind: option.kind,
-					})),
-					this.#activeTurnAbort?.signal,
-				);
-				if (outcome.outcome === "cancelled") return { outcome: { outcome: "cancelled" } } as never;
-				return { outcome: { outcome: "selected", optionId: outcome.optionId } } as never;
-			},
+		const handleSessionUpdate = (params: SessionNotification): void => {
+			const update = params.update as
+				| {
+						sessionUpdate?: string;
+						configOptions?: SessionConfigOption[];
+						currentModeId?: string;
+				  }
+				| undefined;
+			if (update?.sessionUpdate === "config_option_update" && Array.isArray(update.configOptions)) {
+				this.#configGeneration++;
+				this.#configOptions = update.configOptions;
+				const modelOpt = findAcpModelOption(this.#configOptions);
+				if (modelOpt?.currentValue) this.#currentModelId = modelOpt.currentValue;
+				const modeOpt = findAcpModeOption(this.#configOptions);
+				if (modeOpt?.currentValue) this.#currentModeId = modeOpt.currentValue;
+			} else if (update?.sessionUpdate === "current_mode_update" && typeof update.currentModeId === "string") {
+				this.#currentModeId = update.currentModeId;
+			}
+			this.#hooks.onUpdate?.(params);
 		};
-		const connection = new ClientSideConnection(() => client, stream);
-		this.#connection = connection;
+		const handlePermissionRequest = async (params: Parameters<Client["requestPermission"]>[0]) => {
+			if (!extract?.requestPermission) {
+				return { outcome: { outcome: "cancelled" } } as never;
+			}
+			const toolCall = params.toolCall;
+			const outcome = await extract.requestPermission(
+				{
+					toolCallId: toolCall.toolCallId,
+					toolName: toolCall.title ?? toolCall.toolCallId,
+					title: toolCall.title ?? toolCall.toolCallId,
+					...(toolCall.kind ? { kind: toolCall.kind } : {}),
+					...(toolCall.status ? { status: toolCall.status } : {}),
+					...(toolCall.rawInput !== undefined ? { rawInput: toolCall.rawInput } : {}),
+					...(toolCall.content ? { content: toolCall.content as never } : {}),
+					...(toolCall.locations
+						? {
+								locations: toolCall.locations.map(location => ({
+									path: location.path,
+									...(location.line != null ? { line: location.line } : {}),
+								})),
+							}
+						: {}),
+				},
+				params.options.map(option => ({
+					optionId: option.optionId,
+					name: option.name,
+					kind: option.kind,
+				})),
+				this.#activeTurnAbort?.signal,
+			);
+			if (outcome.outcome === "cancelled") return { outcome: { outcome: "cancelled" } } as never;
+			return { outcome: { outcome: "selected", optionId: outcome.optionId } } as never;
+		};
 		const fail = async (error: unknown, codeOverride?: AcpDriverError["code"]): Promise<AcpDriverError> => {
 			if (this.exited || (error instanceof Error && /connection closed/i.test(error.message))) {
 				await waitForSettle(this.#stderrDone, STDERR_DRAIN_MS);
@@ -501,34 +459,123 @@ export class AcpDriver {
 			const code = codeOverride ?? (this.exited ? "exited" : "protocol");
 			return new AcpDriverError(code, `local agent "${this.#spec.id}" handshake failed: ${message}${tail}`);
 		};
-		try {
-			const init = await withTimeoutAndAbort(
-				connection.initialize({
-					protocolVersion: 1,
-					clientCapabilities: {
-						fs: { readTextFile: false, writeTextFile: false },
-						terminal: false,
+
+		let connection: ClientSideConnection;
+		if (sharedPool && !options.skipNewSession) {
+			try {
+				const lease = await sharedPool.acquire(
+					{
+						id: this.#spec.id,
+						command: this.#spec.command,
+						args: this.#spec.args,
+						env: this.#spec.env,
+						cwd: this.#spec.cwd,
+						accountKey: this.#spec.accountKey,
+						loginRevision: this.#spec.loginRevision,
 					},
-					clientInfo: { name: "musepi-local-agent-driver", version: "1" },
-				} as never),
-				timeoutMs,
-				options.signal,
-				() =>
-					new AcpDriverError(
-						"timeout",
-						`local agent "${this.#spec.id}" initialize timed out after ${timeoutMs}ms`,
-					),
-				() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
+					options.signal,
+				);
+				this.#lease = lease;
+				this.#connection = lease.connection;
+				this.#initializeInfo = lease.initializeInfo;
+				connection = lease.connection;
+			} catch (error) {
+				const err = error instanceof AcpDriverError ? error : await fail(error);
+				await this.dispose();
+				throw err;
+			}
+		} else {
+			const searchPath = process.env.PATH ?? "";
+			const argv = acpSpawnPlan(this.#spec, searchPath);
+			const plan = planSpawn(argv, searchPath);
+			let proc: ReturnType<typeof Bun.spawn>;
+			try {
+				proc = Bun.spawn({
+					cmd: plan.argv,
+					windowsVerbatimArguments: plan.verbatim,
+					windowsHide: true,
+					stdin: "pipe",
+					stdout: "pipe",
+					stderr: "pipe",
+					env: childEnv(this.#spec),
+					cwd: this.#spec.cwd,
+				});
+			} catch (error) {
+				throw new AcpDriverError(
+					"not-found",
+					`could not start local agent "${this.#spec.id}": ${error instanceof Error ? error.message : String(error)}`,
+				);
+			}
+			this.#proc = proc;
+			this.#stderrDone = new Response(proc.stderr as ReadableStream).text().then(
+				text => {
+					this.#stderrTail = text;
+				},
+				() => {},
 			);
-			this.#initializeInfo = {
-				protocolVersion: init.protocolVersion,
-				...(init.agentInfo !== undefined ? { agentInfo: init.agentInfo } : {}),
-				...(init.agentCapabilities ? { agentCapabilities: init.agentCapabilities } : {}),
+			if (!proc.stdin || typeof proc.stdin === "number") {
+				await this.dispose();
+				throw new AcpDriverError("protocol", `local agent "${this.#spec.id}" spawned without a stdin pipe`);
+			}
+			const sink = proc.stdin;
+			const writable = new WritableStream<Uint8Array>({
+				write(chunk) {
+					sink.write(chunk);
+				},
+				close() {
+					sink.end();
+				},
+				abort() {
+					sink.end();
+				},
+			});
+			const stdoutReader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
+			const readable = new ReadableStream<Uint8Array>({
+				async pull(controller) {
+					const next = await stdoutReader.read();
+					if (next.done) controller.close();
+					else controller.enqueue(next.value);
+				},
+				cancel() {
+					void stdoutReader.cancel();
+				},
+			});
+			const stream: Stream = ndJsonStream(writable, readable);
+			const client: Client = {
+				sessionUpdate: handleSessionUpdate,
+				requestPermission: handlePermissionRequest,
 			};
-		} catch (error) {
-			const err = error instanceof AcpDriverError ? error : await fail(error);
-			await this.dispose();
-			throw err;
+			connection = new ClientSideConnection(() => client, stream);
+			this.#connection = connection;
+			try {
+				const init = await withTimeoutAndAbort(
+					connection.initialize({
+						protocolVersion: 1,
+						clientCapabilities: {
+							fs: { readTextFile: false, writeTextFile: false },
+							terminal: false,
+						},
+						clientInfo: { name: "musepi-local-agent-driver", version: "1" },
+					} as never),
+					timeoutMs,
+					options.signal,
+					() =>
+						new AcpDriverError(
+							"timeout",
+							`local agent "${this.#spec.id}" initialize timed out after ${timeoutMs}ms`,
+						),
+					() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
+				);
+				this.#initializeInfo = {
+					protocolVersion: init.protocolVersion,
+					...(init.agentInfo !== undefined ? { agentInfo: init.agentInfo } : {}),
+					...(init.agentCapabilities ? { agentCapabilities: init.agentCapabilities } : {}),
+				};
+			} catch (error) {
+				const err = error instanceof AcpDriverError ? error : await fail(error);
+				await this.dispose();
+				throw err;
+			}
 		}
 		if (options.skipNewSession) {
 			return { sessionId: "", initializeInfo: this.#initializeInfo };
@@ -559,6 +606,12 @@ export class AcpDriver {
 				() => new AcpDriverError("unavailable", `local agent "${this.#spec.id}" start aborted`),
 			);
 			this.#sessionId = session.sessionId;
+			if (this.#lease) {
+				this.#lease.bindSession(session.sessionId, {
+					onUpdate: handleSessionUpdate,
+					onPermissionRequest: handlePermissionRequest,
+				});
+			}
 			let configOptions: SessionConfigOption[] = Array.isArray(session.configOptions) ? session.configOptions : [];
 			this.#configOptions = configOptions;
 			if (session.modes) {
@@ -919,10 +972,11 @@ export class AcpDriver {
 		}
 	}
 
-	/** Close the session and terminate the process. Never throws. */
+	/** Close the session and release the pooled lease (or terminate the owned process). Never throws. */
 	async dispose(options: { skipCancelGrace?: boolean } = {}): Promise<void> {
 		if (this.#disposing) return this.#disposing;
 		const proc = this.#proc;
+		const lease = this.#lease;
 		const activePrompt = this.#activePrompt;
 		const connection = this.#connection;
 		const sessionId = this.#sessionId;
@@ -930,6 +984,7 @@ export class AcpDriver {
 			this.#activeTurnAbort.abort();
 		}
 		this.#proc = undefined;
+		this.#lease = undefined;
 		this.#connection = undefined;
 		this.#sessionId = undefined;
 		this.#initializeInfo = undefined;
@@ -941,18 +996,18 @@ export class AcpDriver {
 		this.#instructionsSent = false;
 		this.#activePrompt = undefined;
 		this.#activeTurnAbort = undefined;
-		if (!proc) return;
+		if (!proc && !lease) return;
 		const run = (async () => {
-			// Abort() settles as soon as the agent loop stops, while the ACP
-			// `session/cancel` notification is written asynchronously. Killing the
-			// child right away could beat the cancel to its handler, losing the
-			// agent's cancellation cleanup (helper stop / session close). If a
-			// prompt is still in flight, send cancel and give it a bounded grace
-			// period to settle before terminating the process.
 			if (!options.skipCancelGrace && activePrompt && connection && sessionId) {
 				await connection.cancel({ sessionId }).catch(() => {});
 				await waitForSettle(activePrompt, PROMPT_CANCEL_GRACE_MS);
 			}
+			if (lease) {
+				if (sessionId) lease.unbindSession(sessionId);
+				await lease.release().catch(() => {});
+				return;
+			}
+			if (!proc) return;
 			try {
 				proc.kill();
 			} catch {

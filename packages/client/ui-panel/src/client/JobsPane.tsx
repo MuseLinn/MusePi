@@ -6,6 +6,7 @@
  */
 import type { RpcClient } from "@musepi/client-core";
 import { replaceTabs, Segmented, stripAnsi, t } from "@musepi/client-core";
+import { onStreamKinds } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { Icon } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -172,9 +173,9 @@ export function JobsPane({
 				poll();
 			}, 120);
 		};
-		const off = rpc.addEventListener?.(event => {
+		const off = onStreamKinds(rpc, ["agent-lifecycle", "turn-end"], event => {
 			if (event.sessionId !== undefined && event.sessionId !== sessionId) return;
-			if (event.kind === "agent-lifecycle" || event.kind === "turn-end") triggerSoon();
+			triggerSoon();
 		});
 		const onVisibility = (): void => {
 			if (document.visibilityState === "visible") poll();

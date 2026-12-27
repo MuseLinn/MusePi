@@ -6,6 +6,7 @@
  * truth for settings keys; only the picker presentation lives here.
  */
 import { t, tLoose } from "@musepi/client-core";
+import { onDaemonEvents } from "@musepi/client-core/src/lib/daemon-events-hub";
 import {
 	isSttDownloadEvent,
 	type SttDownloadEvent,
@@ -223,39 +224,50 @@ export function SpeechModelPicker({
 			})
 			.catch(() => {});
 		if (!rpc) return;
-		const off = rpc.addEventListener(event => {
-			const p = event.payload;
-			if (!isDownloadEvent(p)) return;
-			// Discriminate on the exact literal (endsWith would not narrow).
-			if (p.type === "stt.downloadProgress" || p.type === "tts.downloadProgress") {
-				setActive({
-					modelKey: p.modelKey,
-					percent: p.percent,
-					loaded: p.loaded ?? 0,
-					total: p.total ?? 0,
-					label: p.label ?? "",
-				});
-				return;
-			}
-			if (p.type === "stt.downloadDone" || p.type === "tts.downloadDone") {
-				// Let the bar paint 100% briefly, then clear + re-check cache.
-				if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
-				settleTimer.current = window.setTimeout(() => {
-					settleTimer.current = null;
-					setActive(null);
-					refresh();
-				}, 1200);
-				return;
-			}
-			// *.downloadError: fire-and-forget request means the RPC itself
-			// never rejects — the failure only arrives here. Keep the tier key
-			// so the row can be named; other models' UI state is untouched.
-			setError({ modelKey: p.modelKey ?? "", message: p.message ?? "download failed" });
-			// Retire the stuck row: without this the tier stays on a progress
-			// bar that will never advance (peer parity).
-			setActive(null);
-			refresh();
-		});
+		const off = onDaemonEvents(
+			rpc,
+			[
+				"stt.downloadProgress",
+				"stt.downloadDone",
+				"stt.downloadError",
+				"tts.downloadProgress",
+				"tts.downloadDone",
+				"tts.downloadError",
+			],
+			event => {
+				const p = event.payload;
+				if (!isDownloadEvent(p)) return;
+				// Discriminate on the exact literal (endsWith would not narrow).
+				if (p.type === "stt.downloadProgress" || p.type === "tts.downloadProgress") {
+					setActive({
+						modelKey: p.modelKey,
+						percent: p.percent,
+						loaded: p.loaded ?? 0,
+						total: p.total ?? 0,
+						label: p.label ?? "",
+					});
+					return;
+				}
+				if (p.type === "stt.downloadDone" || p.type === "tts.downloadDone") {
+					// Let the bar paint 100% briefly, then clear + re-check cache.
+					if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+					settleTimer.current = window.setTimeout(() => {
+						settleTimer.current = null;
+						setActive(null);
+						refresh();
+					}, 1200);
+					return;
+				}
+				// *.downloadError: fire-and-forget request means the RPC itself
+				// never rejects — the failure only arrives here. Keep the tier key
+				// so the row can be named; other models' UI state is untouched.
+				setError({ modelKey: p.modelKey ?? "", message: p.message ?? "download failed" });
+				// Retire the stuck row: without this the tier stays on a progress
+				// bar that will never advance (peer parity).
+				setActive(null);
+				refresh();
+			},
+		);
 		return () => {
 			off();
 			if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
