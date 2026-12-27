@@ -101,7 +101,6 @@ const TOKENS = `
 	.flex-shrink-0 { flex-shrink: 0; }
 	.min-h-0 { min-height: 0; }
 	.min-w-0 { min-width: 0; }
-	.h-12 { height: 48px; }
 	.h-9 { height: 36px; }
 	.h-full { height: 100%; }
 	.w-full { width: 100%; }
@@ -144,7 +143,7 @@ const MAIN_SHELL = `
 			</div>
 			<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
 				<div class="gui-chat-col-keeper">
-					<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4">
+					<header class="gui-header flex flex-shrink-0 items-center gap-2 px-4">
 						<button class="gui-sidebar-toggle" id="main-header-btn" type="button">T</button>
 					</header>
 					<div class="gui-surface-area relative flex min-h-0 flex-1 flex-col">
@@ -172,7 +171,7 @@ function settingsShell(navHtml: string): string {
 			</div>
 			<div id="gui-settings-nav-slot" class="gui-settings-nav-slot" style="width: 256px">${navHtml}</div>
 			<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-				<header class="gui-header flex h-12 flex-shrink-0">h</header>
+				<header class="gui-header flex flex-shrink-0">h</header>
 				<div class="gui-view-enter">
 					<div class="gui-settings-view">
 						<div class="flex min-h-0 flex-1">
@@ -193,7 +192,7 @@ function settingsShell(navHtml: string): string {
 const PAGE_SHELL = `
 	<div class="gui-chat-col" style="width: 1000px; height: 800px; display: flex; flex-direction: column">
 		<div class="gui-chat-col-keeper" style="display: flex; flex-direction: column; flex: 1; min-height: 0">
-			<header class="gui-header flex h-12 flex-shrink-0">h</header>
+			<header class="gui-header flex flex-shrink-0">h</header>
 			<div class="gui-surface-area relative flex min-h-0 flex-1 flex-col">
 				<div class="gui-view-enter" style="display: flex; flex-direction: column; flex: 1; min-height: 0">
 					<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
@@ -367,11 +366,11 @@ describe("window drag — main workspace", () => {
 	it("drags every point of the band above the sidebar card", async () => {
 		await load(MAIN_SHELL);
 		const probes = await probe([
-			[26, 60], // rail's compact in-card band
-			[150, 24], // sidebar band, above the card
-			[150, 50], // sidebar band, just above the card
-			[700, 24], // chat header
-			[700, 50], // chat drag strip over the card gutter
+			[26, 50], // rail's compact in-card band
+			[150, 20], // sidebar band, above the card
+			[150, 42], // sidebar band, just above the card
+			[700, 20], // chat header
+			[700, 42], // chat drag strip over the card gutter
 		]);
 		for (const entry of probes)
 			expect({ hit: entry.hit, region: entry.region }).toEqual({ hit: entry.hit, region: "drag" });
@@ -386,8 +385,8 @@ describe("window drag — main workspace", () => {
 
 	it("starts the sidebar's first row one band below the window top", async () => {
 		await load(MAIN_SHELL);
-		// Card top (56) + the pane's own clearance row (8) + menu margin (4).
-		expect(await topOf("#main-new")).toBe(68);
+		// Card top (46) + the pane's own clearance row (8) + menu margin (4).
+		expect(await topOf("#main-new")).toBe(58);
 	});
 });
 
@@ -398,7 +397,7 @@ describe("window drag — settings workspace", () => {
 		const probes = await probe([
 			[150, 12],
 			[150, 24],
-			[150, 48],
+			[150, 38],
 			[300, 24], // right of the rail, still the nav column's width
 		]);
 		for (const entry of probes)
@@ -420,8 +419,8 @@ describe("window drag — settings workspace", () => {
 		// Right of the nav column: the RESIDENT shared header is the band over
 		// the content card's gutter (one topbar for chat and settings alike).
 		const [strip, onCard] = await probe([
-			[700, 24],
-			[700, 40],
+			[700, 20],
+			[700, 32],
 		]);
 		expect(strip).toEqual({ hit: "header.gui-header.flex", region: "drag" });
 		expect(onCard.region).toBe("drag");
@@ -439,8 +438,8 @@ describe("window drag — page destinations", () => {
 	it("drags the strip above a page card", async () => {
 		await load(PAGE_SHELL);
 		const [strip, aboveCard] = await probe([
-			[500, 50],
-			[500, 54],
+			[500, 40],
+			[500, 44],
 		]);
 		expect(strip).toEqual({ hit: "div.gui-drag-strip", region: "drag" });
 		expect(aboveCard.region).toBe("drag");
@@ -627,7 +626,7 @@ describe("window drag — one owner for the property", () => {
 						</div>
 					</div>
 					<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-						<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4">
+						<header class="gui-header flex flex-shrink-0 items-center gap-2 px-4">
 							<button class="gui-sidebar-toggle" id="main-header-btn" type="button">T</button>
 						</header>
 					</div>
@@ -637,7 +636,7 @@ describe("window drag — one owner for the property", () => {
 			[8, 20], // rail column, top strip
 			[200, 20], // above the side keeper
 			[620, 20], // header blank chrome
-			[8, 50], // rail gutter below the top band
+			[8, 42], // rail gutter below the top band
 		]);
 		for (const entry of probes)
 			expect({ hit: entry.hit, region: entry.region, point: entry }).toEqual({
@@ -694,7 +693,7 @@ describe("window drag — one owner for the property", () => {
 						<div class="gui-rail"><div class="gui-rail-top" aria-hidden="true"></div></div>
 						<div class="gui-side-keeper" data-panel="${id}">${pane}</div>
 						<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-							<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4"></header>
+							<header class="gui-header flex flex-shrink-0 items-center gap-2 px-4"></header>
 						</div>
 					</div>
 				</div>`);
@@ -736,7 +735,7 @@ describe("window drag — one owner for the property", () => {
 					<div class="gui-window-titleband" aria-hidden="true" data-gui-window-drag="band"></div>
 					<div class="gui-rail"><div class="gui-rail-top" aria-hidden="true"></div></div>
 					<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-						<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4">
+						<header class="gui-header flex flex-shrink-0 items-center gap-2 px-4">
 							<div class="gui-header-menu" style="left: 16px">
 								<button class="gui-header-menu-btn" id="menu-btn" type="button">M</button>
 								<button class="gui-header-menu-btn" type="button">‹</button>
@@ -795,7 +794,7 @@ describe("window drag — one owner for the property", () => {
 						<div class="gui-rail"><div class="gui-rail-top" aria-hidden="true"></div></div>
 						${side}
 						<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-							<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4">
+							<header class="gui-header flex flex-shrink-0 items-center gap-2 px-4">
 								<div class="gui-header-menu" style="left: 16px">
 									<button class="gui-header-menu-btn" type="button">M</button>
 									<button class="gui-header-menu-btn" type="button">‹</button>

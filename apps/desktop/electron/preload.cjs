@@ -132,8 +132,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
 		return () => ipcRenderer.removeListener("notification-failed", listener);
 	},
 	/** Window glass on/off (true = native vibrancy, false = opaque); style is
-	 *  "light" | "dark" and selects the bright/dim material + opaque base. */
-	setWindowGlass: (enabled, style) => ipcRenderer.invoke("gui-vibrancy", enabled, style),
+	 *  "light" | "dark" and selects the bright/dim material + opaque base;
+	 *  optional overlay carries theme-derived titleBarOverlay hex colors. */
+	setWindowGlass: (enabled, style, overlay) => ipcRenderer.invoke("gui-vibrancy", enabled, style, overlay),
 	/** Haptic tap (macOS Taptic Engine) — pattern 0 generic / 1 alignment /
 	 *  2 level-change; no-op on platforms without a haptic device. */
 	haptic: (pattern) => ipcRenderer.invoke("haptic", pattern),

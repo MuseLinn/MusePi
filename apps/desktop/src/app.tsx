@@ -1917,27 +1917,36 @@ function AppInner(): ReactNode {
 		// or accent-axis flip (the observer below), and push the accent to
 		// the pet window alongside the theme so the floating pet matches.
 		applyCompanionPalette(root);
-		const push = (): void => {
+		let rafId: number | null = null;
+		const pushNow = (): void => {
+			rafId = null;
 			applyGlassMaterial(localStorage.getItem("musepi-gui-glass-enabled") !== "0");
 			void electronAPI?.petActivity?.({
 				theme: root.dataset.theme === "light" ? "light" : "dark",
 				accent: resolvedAccent(root) ?? undefined,
 			});
 		};
+		const push = (): void => {
+			if (rafId !== null) return;
+			rafId = window.requestAnimationFrame(pushNow);
+		};
 		// Push once at mount: the observer only fires on CHANGE, so a fresh
 		// launch whose accent never flips sent the pet no accent at all and
 		// the floating orb stayed on the SVG fallbacks (reported as "颜色都是
 		// 黑色球体"). Timer attached and cleared with the observer so an
 		// unmount during the first paint never leaves a stray send.
-		const initial = window.setTimeout(push, 0);
+		const initial = window.setTimeout(pushNow, 0);
 		const observer = new MutationObserver(push);
 		observer.observe(root, {
 			attributes: true,
-			attributeFilter: ["data-theme", "data-accent"],
+			attributeFilter: ["data-theme", "data-accent", "data-ui-theme", "data-ui-theme-id", "data-contrast"],
 		});
+		window.addEventListener("musepi-ui-theme-changed", push);
 		return () => {
 			window.clearTimeout(initial);
+			if (rafId !== null) window.cancelAnimationFrame(rafId);
 			observer.disconnect();
+			window.removeEventListener("musepi-ui-theme-changed", push);
 		};
 	}, []);
 	const [connTargets, setConnTargets] = useState<ConnectionTarget[]>(() => loadTargets(DEFAULT_PORT));

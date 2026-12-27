@@ -56,7 +56,6 @@ const UTILITIES = `
 	.flex-shrink-0 { flex-shrink: 0; }
 	.min-h-0 { min-height: 0; }
 	.min-w-0 { min-width: 0; }
-	.h-12 { height: 48px; }
 	.h-full { height: 100%; }
 	.items-center { align-items: center; }
 	.gap-2 { gap: 8px; }
@@ -84,7 +83,7 @@ const FIXTURE = `
 			</div>
 			<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
 				<div class="gui-chat-col-keeper">
-					<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4"></header>
+					<header class="gui-header flex flex-shrink-0 items-center gap-2 px-4"></header>
 					<div class="gui-surface-area relative flex min-h-0 flex-1 flex-col">
 						<main class="gui-pane-center relative flex min-h-0 min-w-0 flex-1 flex-col">
 							<div class="gui-chat-surface flex min-h-0 flex-1 flex-col" style="margin: var(--gui-card-gutter)">

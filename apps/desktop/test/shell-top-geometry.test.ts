@@ -52,7 +52,6 @@ const UTILITIES = `
 	.flex-shrink-0 { flex-shrink: 0; }
 	.min-h-0 { min-height: 0; }
 	.min-w-0 { min-width: 0; }
-	.h-12 { height: 48px; }
 	.h-9 { height: 36px; }
 	.h-full { height: 100%; }
 	.items-center { align-items: center; }
@@ -125,7 +124,7 @@ beforeEach(async () => {
 				<div class="gui-resize-x gui-resize-x--side" role="separator"></div>
 				<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
 					<div class="gui-chat-col-keeper">
-						<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4">
+						<header class="gui-header flex flex-shrink-0 items-center gap-2 px-4">
 						</header>
 						<div class="gui-surface-area relative flex min-h-0 flex-1 flex-col">
 							<main class="gui-pane-center relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -227,7 +226,7 @@ async function readGeometry() {
 describe("shell top geometry", () => {
 	it("starts both cards one gutter below the header", async () => {
 		const { pane, header, column, surfaceMargin } = await readGeometry();
-		expect(header.height).toBe(48);
+		expect(header.height).toBe(38);
 		// One card gutter, not the old stacked window + card gutter pair.
 		expect(pane.top - header.bottom).toBe(8);
 		expect(column.top - header.bottom).toBe(8);
@@ -250,7 +249,7 @@ describe("shell top geometry", () => {
 		expect(paneRegion).toBe("no-drag");
 		expect(keeper.top).toBe(0);
 		// The draggable strip is exactly the window top down to the card.
-		expect(pane.top - keeper.top).toBe(56);
+		expect(pane.top - keeper.top).toBe(46);
 		// Cards keep one gutter between the rail and sidebar keeper.
 		expect(keeper.left - rail.right).toBe(8);
 		expect(stripHit).toBe("keeper");

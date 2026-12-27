@@ -195,8 +195,9 @@
 	 *
 	 * Margins mirror the pane's own geometry, including its header offset: the
 	 * pane starts one header band below its keeper's top edge, and the rail must
-	 * land on the same line or the two cards read as misaligned (measured 48px
-	 * apart without this). Both cards then share one top and bottom edge. */
+	 * land on the same line or the two cards read as misaligned (measured
+	 * one header band apart without this). Both cards then share one top and
+	 * bottom edge. */
 	margin: calc(var(--gui-header-h) + var(--gui-card-gutter)) var(--gui-card-gutter) calc(var(--gui-card-gutter) * 2);
 	border-radius: var(--radius-2xl);
 	/* Smooth, interruptible width transition so inner elements (brand mark,
@@ -430,15 +431,16 @@
 
 /* Top band: keeps the first destination out of the window's titlebar/drag
  * strip and gives the rail its own grabbable area (the band itself is
- * declared in gui-window-drag.css). Height matches the chat header (`h-12`).
+ * declared in gui-window-drag.css). Height matches the chat header
+ * (`--gui-header-h`).
  * It is intentionally EMPTY: the window's single fold/unfold control is the
  * fixed titlebar cluster at `left:68px` (gui-chat.css), which used to collide
  * with a second toggle rendered here.
  *
  * Inside a card this band is no longer free: the rail's own margin already
- * puts the card below the header line, so the full 48px would double the top
- * inset and push the first destination off the shared control baseline. It
- * keeps a grabbable strip (12px) and the destinations align with the pane. */
+ * puts the card below the header line, so the full header band would double
+ * the top inset and push the first destination off the shared control baseline.
+ * It keeps a grabbable strip (12px) and the destinations align with the pane. */
 .gui-rail-top {
 	height: 12px;
 	width: 100%;

@@ -35,6 +35,108 @@ export function applyGlass(): void {
 
 export type GlassMaterialStyle = "light" | "dark";
 
+export interface TitleBarOverlayColors {
+	/** Native titleBarOverlay background (`#00000000` when transparent/glass so
+	 *  the painted header shows through; opaque theme hex when panes are solid). */
+	color: string;
+	/** Native min/max/close glyph color (`#rrggbb`), derived from `--color-text-muted`. */
+	symbolColor: string;
+	/** Resolved opaque theme base (`#rrggbb`) for Electron window backgroundColor
+	 *  when transparency is disabled. */
+	surfaceColor?: string;
+}
+
+const OVERLAY_SYMBOL_DEFAULT: Record<GlassMaterialStyle, string> = {
+	dark: "#c8c4bc",
+	light: "#5c574f",
+};
+const OVERLAY_SURFACE_DEFAULT: Record<GlassMaterialStyle, string> = {
+	dark: "#0d0d0f",
+	light: "#f6f6f4",
+};
+
+let colorProbeCtx: CanvasRenderingContext2D | null = null;
+let lastAppliedGlassKey: string | null = null;
+
+function toHex2(n: number): string {
+	return Math.max(0, Math.min(255, Math.round(n)))
+		.toString(16)
+		.padStart(2, "0");
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+	return `#${toHex2(r)}${toHex2(g)}${toHex2(b)}`;
+}
+
+/** Resolve any computed CSS color (including oklch / color-mix) to RGBA bytes
+ *  via a reused 1px canvas. Returns null for empty, invalid, or fully clear values. */
+function parseCssColorRgba(raw: string): [number, number, number, number] | null {
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+	if (!colorProbeCtx) {
+		try {
+			const canvas = document.createElement("canvas");
+			canvas.width = 1;
+			canvas.height = 1;
+			colorProbeCtx = canvas.getContext("2d");
+		} catch {
+			return null;
+		}
+	}
+	const ctx = colorProbeCtx;
+	if (!ctx) return null;
+	try {
+		ctx.clearRect(0, 0, 1, 1);
+		ctx.fillStyle = "rgba(0, 0, 0, 0)";
+		ctx.fillStyle = trimmed;
+		ctx.fillRect(0, 0, 1, 1);
+		const d = ctx.getImageData(0, 0, 1, 1).data;
+		if (d[3] === 0) return null;
+		return [d[0], d[1], d[2], d[3]];
+	} catch {
+		return null;
+	}
+}
+
+/** Composite a possibly translucent foreground over an opaque background so
+ *  native Electron caption glyphs keep their rendered hue and contrast. */
+function blendOver(
+	fg: [number, number, number, number],
+	bg: [number, number, number, number] | null,
+): [number, number, number] {
+	if (fg[3] >= 255 || !bg) return [fg[0], fg[1], fg[2]];
+	const a = fg[3] / 255;
+	return [fg[0] * a + bg[0] * (1 - a), fg[1] * a + bg[1] * (1 - a), fg[2] * a + bg[2] * (1 - a)];
+}
+
+/** Derive native `titleBarOverlay` colors from the active theme's computed tokens. */
+export function resolveTitleBarOverlayColors(enabled: boolean, style = glassMaterialStyle()): TitleBarOverlayColors {
+	if (typeof getComputedStyle !== "function") {
+		return {
+			color: enabled ? "#00000000" : OVERLAY_SURFACE_DEFAULT[style],
+			symbolColor: OVERLAY_SYMBOL_DEFAULT[style],
+			surfaceColor: OVERLAY_SURFACE_DEFAULT[style],
+		};
+	}
+	const cs = getComputedStyle(document.documentElement);
+	const rawBg =
+		parseCssColorRgba(cs.getPropertyValue("--theme-sidebar-bg")) ?? parseCssColorRgba(cs.getPropertyValue("--bg"));
+	const surfaceRgba = rawBg && rawBg[3] >= 255 ? rawBg : parseCssColorRgba(cs.getPropertyValue("--bg"));
+	const surfaceColor = surfaceRgba
+		? rgbToHex(surfaceRgba[0], surfaceRgba[1], surfaceRgba[2])
+		: OVERLAY_SURFACE_DEFAULT[style];
+	const rawSymbol =
+		parseCssColorRgba(cs.getPropertyValue("--color-text-muted")) ??
+		parseCssColorRgba(cs.getPropertyValue("--fg-muted")) ??
+		parseCssColorRgba(cs.getPropertyValue("--color-text"));
+	const symbolColor = rawSymbol ? rgbToHex(...blendOver(rawSymbol, surfaceRgba)) : OVERLAY_SYMBOL_DEFAULT[style];
+	return {
+		color: enabled ? "#00000000" : surfaceColor,
+		symbolColor,
+		surfaceColor,
+	};
+}
+
 /** Glass tint for every liquid-glass pane (settings → 外观 → 玻璃底色). The
  *  material always keeps its frost, edge and lift; this decides whether the
  *  panes also lay their neutral tint. Default ON, so only an explicit "0"
@@ -69,14 +171,23 @@ export function writeGlassTint(enabled: boolean): void {
 }
 
 /**
- * Mirror the glass state onto the native window material (electron shell).
- * Call whenever the transparency toggle, the theme, or the window's
- * electronAPI availability changes; the main process maps the style onto
- * the matching vibrancy material / opaque base color.
+ * Mirror the glass state and active theme palette onto the native window
+ * material and `titleBarOverlay` (electron shell). Deduplicates identical
+ * states so theme attribute observers never spam IPC.
  */
 export function applyGlassMaterial(enabled: boolean): void {
+	const style = glassMaterialStyle();
+	const overlay = resolveTitleBarOverlayColors(enabled, style);
+	const key = `${enabled ? 1 : 0}|${style}|${overlay.color}|${overlay.symbolColor}|${overlay.surfaceColor ?? ""}`;
+	if (key === lastAppliedGlassKey) return;
 	const glassApi = (
-		window as unknown as { electronAPI?: { setWindowGlass?: (on: boolean, style?: GlassMaterialStyle) => void } }
+		window as unknown as {
+			electronAPI?: {
+				setWindowGlass?: (on: boolean, style?: GlassMaterialStyle, overlay?: TitleBarOverlayColors) => void;
+			};
+		}
 	).electronAPI;
-	void glassApi?.setWindowGlass?.(enabled, glassMaterialStyle());
+	if (!glassApi?.setWindowGlass) return;
+	lastAppliedGlassKey = key;
+	void glassApi.setWindowGlass(enabled, style, overlay);
 }

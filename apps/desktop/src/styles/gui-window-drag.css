@@ -31,11 +31,11 @@
  *      a leading edge reserves the platform inset in its own geometry.
  *
  * Platform inset (apps/desktop/electron/main.cjs: titleBarStyle "hidden"):
- *   macOS  trafficLightPosition {x:16,y:17}, three 14px buttons → the leading
+ *   macOS  trafficLightPosition {x:16,y:12}, three 14px buttons → the leading
  *          ~88px of the top row belongs to the system (the mini window pads
  *          past it, `.gui-mini-drag`).
  *   win32  titleBarOverlay draws min/max/close at the top-right, sized to
- *          the window's own overlay height: 48px for the main window (the
+ *          the window's own overlay height: 38px for the main window (the
  *          chat header reserves 150px with `paddingRight`) and 28px for the
  *          mini window (`.gui-mini-drag`, same 28px row, pads 130px). Each
  *          reserve is measured against that window's native button cluster,

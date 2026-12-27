@@ -56,7 +56,6 @@ const UTILITIES = `
 	.min-h-0 { min-height: 0; }
 	.min-w-0 { min-width: 0; }
 	.w-full { width: 100%; }
-	.h-12 { height: 48px; }
 	.h-9 { height: 36px; }
 	.h-full { height: 100%; }
 	.items-center { align-items: center; }
@@ -182,7 +181,7 @@ describe("Wave 16C.1 — Main Shell 4-Column Geometric Alignment & Unified Edge 
 					</div>
 					<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
 						<div class="gui-chat-col-keeper flex min-h-0 flex-1 flex-col">
-							<header class="gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4"></header>
+							<header class="gui-header flex flex-shrink-0 items-center gap-2 px-4"></header>
 							<div class="gui-surface-area relative flex min-h-0 flex-1 flex-col">
 								<main class="gui-pane-center relative flex min-h-0 min-w-0 flex-1 flex-col">
 									<div class="gui-workbench-frame gui-workbench-stage relative flex h-full min-h-0 min-w-0 flex-1 flex-row" data-workbench-frame="true">
@@ -240,10 +239,10 @@ describe("Wave 16C.1 — Main Shell 4-Column Geometric Alignment & Unified Edge 
 			};
 		});
 
-		// All outer columns start on ONE horizontal line (header 48px + 8px top inset = 56px).
-		expect(metrics.rail.top).toBe(56);
-		expect(metrics.pane.top).toBe(56);
-		expect(metrics.frame.top).toBe(56);
+		// All outer columns start on ONE horizontal line (header 38px + 8px top inset = 46px).
+		expect(metrics.rail.top).toBe(46);
+		expect(metrics.pane.top).toBe(46);
+		expect(metrics.frame.top).toBe(46);
 		// Right rail is cleanly integrated inside the 1px workbench frame border.
 		expect(metrics.rightRail.top).toBe(metrics.frame.top + 1);
 

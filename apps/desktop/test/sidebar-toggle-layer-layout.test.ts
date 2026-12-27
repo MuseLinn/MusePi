@@ -52,7 +52,6 @@ const UTILITIES = `
 	.min-w-0 { min-width: 0; }
 	.h-full { height: 100%; }
 	.h-9 { height: 36px; }
-	.h-12 { height: 48px; }
 	.px-4 { padding-left: 16px; padding-right: 16px; }
 	.items-center { align-items: center; }
 	.justify-end { justify-content: flex-end; }
@@ -92,7 +91,7 @@ const CONTRIBUTED_PANE = `
 
 const CHAT_COLUMN = `
 	<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-		<div class="gui-header flex h-12 flex-shrink-0 items-center px-4"></div>
+		<div class="gui-header flex flex-shrink-0 items-center px-4"></div>
 		<div class="gui-chat-surface flex min-h-0 flex-1 flex-col" style="margin: var(--gui-card-gutter)">
 			<div class="gui-page-card flex min-h-0 flex-1 flex-col">
 				<header class="gui-workspace-header">

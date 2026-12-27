@@ -55,7 +55,7 @@ export const PANEL_WIDTH_DEFAULT_PX = 340;
  * threshold — reads the constant, so the floor moves as one number. */
 export const MIN_CHAT_WIDTH_PX = 400;
 /** The window header band (`.gui-header-h`). */
-export const HEADER_HEIGHT_PX = 48;
+export const HEADER_HEIGHT_PX = 38;
 
 /**
  * The peer shell's width classes (`useShellLayout`). `compact` is a phone

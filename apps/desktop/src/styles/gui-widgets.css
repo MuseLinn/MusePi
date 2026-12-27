@@ -3926,7 +3926,7 @@
  * vector's measurement source. */
 .gui-toast-deck {
 	position: fixed;
-	top: calc(var(--gui-header-h, 48px) + 8px);
+	top: calc(var(--gui-header-h, 38px) + 8px);
 	right: 17px;
 	z-index: 910;
 	display: flex;
@@ -4638,7 +4638,7 @@
  * with the page showing through between them. */
 .gui-notification-sheet-layer {
 	position: fixed;
-	top: var(--gui-header-h, 48px);
+	top: var(--gui-header-h, 38px);
 	right: 0;
 	bottom: 0;
 	z-index: 910;

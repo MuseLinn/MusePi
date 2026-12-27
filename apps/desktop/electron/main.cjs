@@ -13,7 +13,7 @@
  */
 "use strict";
 
-const { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, net, Notification, powerMonitor, screen, session, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, screen, session, shell } = require("electron");
 // Host guard: if a broken/raced launcher shim executes this file under plain
 // Node, every destructured API above is undefined and the failure surfaces
 // somewhere deep and cryptic. Fail fast with a one-line diagnosis instead.
@@ -3656,28 +3656,29 @@ async function createWindow() {
 		icon: ICON_PATH,
 		// #6: without a backgroundColor the DWM window surface starts white,
 		// and the Windows taskbar thumbnail (Aero peek) renders that white
-		// initial surface instead of the page. Match the dark app backdrop.
-		backgroundColor: "#1e1c1a",
+		// initial surface instead of the page. Match the OS scheme backdrop
+		// until the renderer reports the exact active theme palette.
+		backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e1c1a" : "#f6f6f4",
 		// macOS native traffic lights, full-bleed content. Plain 'hidden'
 		// (NOT hiddenInset — that adds its own inset and leaves the controls
-		// visibly lower than the app header), traffic lights at the same
-		// {16,17} openchamber uses so they sit level with the header row.
+		// visibly lower than the app header), traffic lights vertically
+		// centred in the 38px header row (`(38 - 14) / 2 = 12`).
 		titleBarStyle: "hidden",
-		trafficLightPosition: { x: 16, y: 17 },
+		trafficLightPosition: { x: 16, y: 12 },
 		// Windows/Linux: titleBarStyle "hidden" draws NO window controls on
 		// its own (traffic lights are macOS-only) — without an overlay the
 		// user cannot minimize/maximize/close (Alt+F4 only). titleBarOverlay
 		// puts native min/max/close buttons at the top-right; transparent
 		// color lets the page's glass header show through, height matches
-		// the .gui-header row (h-12 = 48px). Ignored on macOS (traffic
-		// lights) and on Linux distros that keep the system title bar.
+		// the .gui-header row (--gui-header-h = 38px). Renderer updates
+		// color/symbolColor dynamically via gui-vibrancy as themes change.
 		...(process.platform === "win32" || process.platform === "linux"
 			? {
-					titleBarOverlay: {
-						color: "#00000000",
-						symbolColor: "#8a8a92",
-						height: 48,
-					},
+					titleBarOverlay: resolveTitleBarOverlay(
+						nativeTheme.shouldUseDarkColors ? "dark" : "light",
+						null,
+						MAIN_TITLEBAR_HEIGHT,
+					),
 				}
 			: {}),
 		webPreferences: {
@@ -3711,8 +3712,9 @@ async function createWindow() {
 		//   rather than true see-through.
 		...(process.platform === "darwin"
 			? { backgroundColor: "#00000000", vibrancy: "under-window" }
-			: { backgroundColor: "#1e1c1a" }),
+			: { backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e1c1a" : "#f6f6f4" }),
 	});
+	titleBarHeights.set(mainWindow, MAIN_TITLEBAR_HEIGHT);
 
 	// Dev hot-reload renderer: with MUSEPI_GUI_DEV=1 (bun run desktop:dev)
 	// load the Vite dev server so component edits HMR in place; otherwise
@@ -3731,7 +3733,7 @@ async function createWindow() {
 	// bundle, whose renderer boot re-discovers/spawns the daemon via ws.port.
 	const compatUrl = await resolveCompatUrl();
 	// `?shell=1` signals the served renderer to reserve the titlebar
-	// region (titleBarOverlay.height, 48px) so the OS window controls
+	// region (titleBarOverlay.height, 38px) so the OS window controls
 	// never sit on content — the desktopWindow frame-overlay contract.
 	const loadLocal = () => mainWindow.loadFile(path.join(DIST_DIR, "index.html"));
 	mainWindow.webContents.once("dom-ready", () => markStartup("renderer.dom-ready"));
@@ -4355,8 +4357,48 @@ ipcMain.handle("haptic", (_event, pattern = 0) => {
 	}
 	return { ok: true };
 });
-ipcMain.handle("gui-vibrancy", (event, enabled, style) => {	const win = BrowserWindow.fromWebContents(event.sender);
+const MAIN_TITLEBAR_HEIGHT = 38;
+const MINI_TITLEBAR_HEIGHT = 28;
+const OVERLAY_SYMBOL_DEFAULT = { dark: "#c8c4bc", light: "#5c574f" };
+const OVERLAY_SURFACE_DEFAULT = { dark: "#0d0d0f", light: "#f6f6f4" };
+const titleBarHeights = new WeakMap();
+const titleBarOverlayCache = new WeakMap();
+
+function normalizeOverlayHex(raw, allowAlpha) {
+	if (typeof raw !== "string") return null;
+	const trimmed = raw.trim();
+	const pattern = allowAlpha ? /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/ : /^#[0-9a-fA-F]{6}$/;
+	return pattern.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
+function resolveTitleBarOverlay(style, overlay, height) {
+	const scheme = style === "light" ? "light" : "dark";
+	const color = normalizeOverlayHex(overlay?.color, true) ?? "#00000000";
+	const symbolColor = normalizeOverlayHex(overlay?.symbolColor, false) ?? OVERLAY_SYMBOL_DEFAULT[scheme];
+	return { color, symbolColor, height };
+}
+
+function applyTitleBarOverlay(win, style, overlay) {
+	if (process.platform !== "win32" && process.platform !== "linux") return;
+	if (!win || win.isDestroyed() || typeof win.setTitleBarOverlay !== "function") return;
+	const height = titleBarHeights.get(win);
+	if (!height) return;
+	const next = resolveTitleBarOverlay(style, overlay, height);
+	const key = `${next.color}|${next.symbolColor}|${next.height}`;
+	if (titleBarOverlayCache.get(win) === key) return;
+	try {
+		win.setTitleBarOverlay(next);
+		titleBarOverlayCache.set(win, key);
+	} catch {
+		// Linux WMs / older Electron builds without dynamic overlay support.
+	}
+}
+
+ipcMain.handle("gui-vibrancy", (event, enabled, style, overlay) => {
+	const win = BrowserWindow.fromWebContents(event.sender);
 	if (!win) return;
+	const scheme = style === "light" ? "light" : "dark";
+	const opaqueBase = normalizeOverlayHex(overlay?.surfaceColor, false) ?? OVERLAY_SURFACE_DEFAULT[scheme];
 	if (process.platform === "win32") {
 		// Windows: glass is DWM-provided (backgroundMaterial) — the whole
 		// window becomes real frosted glass over the desktop. Toggling
@@ -4370,11 +4412,17 @@ ipcMain.handle("gui-vibrancy", (event, enabled, style) => {	const win = BrowserW
 		try {
 			win.setBackgroundMaterial(enabled ? "acrylic" : "none");
 			if (enabled) win.setBackgroundColor("#00000000");
-			else win.setBackgroundColor(style === "light" ? "#f6f6f4" : "#0d0d0f");
+			else win.setBackgroundColor(opaqueBase);
 		} catch {
 			// Windows 10 / unsupported: material API absent — nothing to
 			// toggle (the renderer's CSS overlay handles the opaque side).
 		}
+		applyTitleBarOverlay(win, scheme, overlay);
+		return;
+	}
+	if (process.platform === "linux") {
+		win.setBackgroundColor(enabled ? "#00000000" : opaqueBase);
+		applyTitleBarOverlay(win, scheme, overlay);
 		return;
 	}
 	if (enabled) {
@@ -4383,11 +4431,11 @@ ipcMain.handle("gui-vibrancy", (event, enabled, style) => {	const win = BrowserW
 		// scrim into dirty grey, which forced the CSS overlay to 58–76%
 		// (almost opaque). Using the theme-appropriate material lets the
 		// scrim stay thin and the glass look transparent.
-		win.setVibrancy(style === "light" ? "light" : "under-window");
+		win.setVibrancy(scheme === "light" ? "light" : "under-window");
 		win.setBackgroundColor("#00000000");
 	} else {
 		win.setVibrancy(null);
-		win.setBackgroundColor(style === "light" ? "#f6f6f4" : "#0d0d0f");
+		win.setBackgroundColor(opaqueBase);
 	}
 });
 
@@ -5137,11 +5185,11 @@ function openMiniChatWindow(sessionId) {
 		// (traffic lights) and on Linux distros that keep the system bar.
 		...(process.platform === "win32" || process.platform === "linux"
 			? {
-					titleBarOverlay: {
-						color: "#00000000",
-						symbolColor: "#8a8a92",
-						height: 28,
-					},
+					titleBarOverlay: resolveTitleBarOverlay(
+						nativeTheme.shouldUseDarkColors ? "dark" : "light",
+						null,
+						MINI_TITLEBAR_HEIGHT,
+					),
 				}
 			: {}),
 		// Native window glass, same as the main window: transparent
@@ -5156,6 +5204,7 @@ function openMiniChatWindow(sessionId) {
 			sandbox: true,
 		},
 	});
+	titleBarHeights.set(miniWindow, MINI_TITLEBAR_HEIGHT);
 	const devServer = DEV && process.env.MUSEPI_GUI_DEV === "1" ? "http://127.0.0.1:5173/" : null;
 	if (devServer)
 		void miniWindow.loadURL(`${devServer}?mini=1${sessionId ? `&session=${encodeURIComponent(sessionId)}` : ""}`);

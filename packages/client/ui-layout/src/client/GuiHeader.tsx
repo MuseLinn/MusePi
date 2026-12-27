@@ -792,7 +792,7 @@ export function GuiHeader({
 
 	return (
 		<header
-			className={`gui-header flex h-12 flex-shrink-0 items-center gap-2 px-4${
+			className={`gui-header flex flex-shrink-0 items-center gap-2 px-4${
 				store ? " gui-header--session" : " gui-header--welcome"
 			}${splitActive ? " gui-header--split" : ""}`}
 			data-split-active={splitActive ? "true" : undefined}
@@ -807,7 +807,7 @@ export function GuiHeader({
 				} as CSSProperties
 			}
 		>
-			{/* Left titlebar cluster (window-anchored, over the 48px band above
+			{/* Left titlebar cluster (window-anchored, over the header band above
 			 * the rail/sidebar cards — the band every column shares): hamburger
 			 * menu, back/forward history arrows, the current-instance pill, then
 			 * the command capsule (W438). Project/dev controls stay at the

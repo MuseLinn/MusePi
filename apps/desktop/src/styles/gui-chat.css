@@ -2541,6 +2541,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 /* Window header container: a separate layer above the chat surface — a
  * full-width band (gui-window-drag.css), seamless with the background. */
 .gui-header {
+	height: var(--gui-header-h);
 	background: transparent;
 	/* Above both the chat surface (z 5) AND `.gui-side-keeper` (z 10):
 	 * `.gui-header-menu` is `position: fixed; z-index: 50` inside `.gui-header`,
@@ -2594,7 +2595,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 .gui-header-menu {
 	position: fixed;
 	left: 84px;
-	top: 10px;
+	top: calc((var(--gui-header-h) - 28px) / 2);
 	z-index: 50;
 	display: flex;
 	flex-shrink: 0;
@@ -5025,8 +5026,8 @@ body.gui-window-resizing .gui-header-spacer {
 	 * sidebar card and the chat card (keeper comment in gui-settings.css),
 	 * so the settings nav→content seam and its grip midpoint match every
 	 * other second-tier seam. Right = one gutter, bottom = two, top stays
-	 * one gutter because the resident GuiHeader above supplies the 48px
-	 * header band (48 + 8 = the shared 56px top edge). */
+	 * one gutter because the resident GuiHeader above supplies the header
+	 * band (`var(--gui-header-h)` + `var(--gui-card-gutter)` top edge). */
 	margin: var(--gui-shell-inset-top) var(--gui-card-gutter) var(--gui-shell-inset-bottom)
 		var(--gui-shell-rail-gap);
 	border-radius: var(--radius-2xl);

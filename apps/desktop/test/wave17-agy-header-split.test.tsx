@@ -53,7 +53,6 @@ const UTILITIES = `
 	.ml-auto { margin-left: auto; }
 	.min-h-0 { min-height: 0; }
 	.min-w-0 { min-width: 0; }
-	.h-12 { height: 48px; }
 	.h-full { height: 100%; }
 	.items-center { align-items: center; }
 	.gap-1 { gap: 4px; }
@@ -411,7 +410,7 @@ describe("Wave 17B.3 — AGY Split Architecture: External Borderless Headers & F
 						<div class="gui-pane-side gui-pane-side--immersive flex h-full flex-shrink-0 flex-col overflow-hidden"></div>
 					</div>
 					<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col" data-workbench-split="true">
-						<header class="gui-header gui-header--session gui-header--split flex h-12 flex-shrink-0 items-center gap-2 px-4">
+						<header class="gui-header gui-header--session gui-header--split flex flex-shrink-0 items-center gap-2 px-4">
 							<div class="gui-header-menu" data-gui-window-drag="off">
 								<button type="button" class="gui-header-menu-btn">M</button>
 							</div>

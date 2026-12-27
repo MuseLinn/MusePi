@@ -20,15 +20,15 @@
 /* ---- app frame ---- */
 .compat-titlebar {
 	/* dsh-desktop desktopWindow frame-overlay: the Electron compat shell
-	 * draws a 48px titlebar (titleBarOverlay) over the top of the served
+	 * draws a 38px titlebar (titleBarOverlay) over the top of the served
 	 * page. This strip reserves it and is the drag region (inert in a plain
 	 * browser). Position:fixed so it does not consume a grid row; the app
-	 * pads `padding-top:48px` via sh-app--compat so content sits below. */
+	 * pads `padding-top:38px` via sh-app--compat so content sits below. */
 	position: fixed;
 	top: 0;
 	left: 0;
 	right: 0;
-	height: 48px;
+	height: var(--gui-header-h, 38px);
 	z-index: 1000;
 	-webkit-app-region: drag;
 	user-select: none;
@@ -40,7 +40,7 @@
 	background: rgba(255, 255, 255, 0.08);
 }
 .sh-app--compat {
-	padding-top: 48px;
+	padding-top: var(--gui-header-h, 38px);
 }
 /* ---- compat slot host containers (extended/enhanced modes) ---- */
 .sh-compat-dock {

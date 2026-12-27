@@ -100,7 +100,7 @@ async function mountSheet(duration = "0ms"): Promise<void> {
 	await page.setContent(`
 		<style>
 			:root {
-				--gui-header-h: 48px;
+				--gui-header-h: 38px;
 				--radius-sm: 4px;
 				--radius-2xl: 16px;
 				--radius-md: 8px;
@@ -417,7 +417,7 @@ describe("notification stack fold motion", () => {
 describe("notification list width under an open detail", () => {
 	const render = async (detail: boolean): Promise<void> => {
 		await page.setContent(`
-			<style>:root { --gui-header-h:48px; --radius-sm:4px; --radius-2xl:16px;
+			<style>:root { --gui-header-h:38px; --radius-sm:4px; --radius-2xl:16px;
 				--radius-full:999px; --radius-md:8px;
 				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
 				--color-text-faint:rgb(120,120,120); --color-accent:rgb(120,160,255);
@@ -478,7 +478,7 @@ describe("notification list width under an open detail", () => {
 		// sheet — the dip is what this pins, so the sheet must be given the real
 		// duration rather than the geometry fixture's 0ms.
 		await page.setContent(`
-			<style>:root { --gui-header-h:48px; --radius-sm:4px; --radius-2xl:16px;
+			<style>:root { --gui-header-h:38px; --radius-sm:4px; --radius-2xl:16px;
 				--radius-full:999px; --radius-md:8px;
 				--color-text:rgb(235,235,235); --color-text-muted:rgb(160,160,160);
 				--color-text-faint:rgb(120,120,120); --color-accent:rgb(120,160,255);

@@ -411,7 +411,11 @@ describe("Wave 20B — Full Theme Surface Parity (Sidebars, Rails, Header & Full
 
 	it("tints sidebars, rails, header, and right dock with --theme-sidebar-bg while painting chat surfaces edge-to-edge with --bg", async () => {
 		const p = await ensureBrowserPage();
-		const inspectSurfaces = async (opts: { platform: "win32" | "darwin"; transparent?: boolean; split?: boolean }) => {
+		const inspectSurfaces = async (opts: {
+			platform: "win32" | "darwin";
+			transparent?: boolean;
+			split?: boolean;
+		}) => {
 			const { platform, transparent = false, split = false } = opts;
 			await p.setViewport({ width: 1280, height: 800 });
 			await p.setContent(`
@@ -541,7 +545,7 @@ describe("Wave 21A — Top-Bar Seam Elimination & Settings Nav Shadow Unclipping
 							--bg-overlay: ${overlayBg};
 							--theme-sidebar-bg: ${sidebarBg};
 							--gui-glass-alpha: 0.55;
-							--gui-header-h: 48px;
+							--gui-header-h: 38px;
 							--gui-side-w: 256px;
 							--gui-rail-w: 52px;
 						}
@@ -561,7 +565,7 @@ describe("Wave 21A — Top-Bar Seam Elimination & Settings Nav Shadow Unclipping
 								</div>
 							</div>
 							<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
-								<header class="gui-header${split ? " gui-header--split" : ""} flex h-12 flex-shrink-0"></header>
+								<header class="gui-header${split ? " gui-header--split" : ""} flex flex-shrink-0"></header>
 								<div class="gui-settings-surface"></div>
 							</div>
 						</div>
@@ -596,7 +600,9 @@ describe("Wave 21A — Top-Bar Seam Elimination & Settings Nav Shadow Unclipping
 				};
 				const bodyBg = getComputedStyle(document.body).backgroundColor;
 				const mainBg = getComputedStyle(document.querySelector<HTMLElement>(".gui-main")!).backgroundColor;
-				const titlebandBg = getComputedStyle(document.querySelector<HTMLElement>(".gui-window-titleband")!).backgroundColor;
+				const titlebandBg = getComputedStyle(
+					document.querySelector<HTMLElement>(".gui-window-titleband")!,
+				).backgroundColor;
 				const headerEl = document.querySelector<HTMLElement>(".gui-header")!;
 				const headerBg = getComputedStyle(headerEl).backgroundColor;
 				const headerBeforeBg = getComputedStyle(headerEl, "::before").backgroundColor;
@@ -621,11 +627,42 @@ describe("Wave 21A — Top-Bar Seam Elimination & Settings Nav Shadow Unclipping
 		};
 
 		const cases = [
-			{ platform: "win32" as const, theme: "light" as const, sidebarBg: "#fbefdc", overlayBg: "rgb(255, 0, 170)", expected: [251, 239, 220, 1] },
-			{ platform: "win32" as const, theme: "dark" as const, sidebarBg: "#1f2433", overlayBg: "rgb(0, 204, 255)", expected: [31, 36, 51, 1] },
-			{ platform: "linux" as const, theme: "light" as const, sidebarBg: "#e8f1ee", overlayBg: "rgb(255, 0, 170)", expected: [232, 241, 238, 1] },
-			{ platform: "linux" as const, theme: "dark" as const, sidebarBg: "#221e28", overlayBg: "rgb(0, 204, 255)", expected: [34, 30, 40, 1] },
-			{ platform: "win32" as const, theme: "dark" as const, sidebarBg: "#1f2433", overlayBg: "rgb(0, 204, 255)", split: true, expected: [31, 36, 51, 1] },
+			{
+				platform: "win32" as const,
+				theme: "light" as const,
+				sidebarBg: "#fbefdc",
+				overlayBg: "rgb(255, 0, 170)",
+				expected: [251, 239, 220, 1],
+			},
+			{
+				platform: "win32" as const,
+				theme: "dark" as const,
+				sidebarBg: "#1f2433",
+				overlayBg: "rgb(0, 204, 255)",
+				expected: [31, 36, 51, 1],
+			},
+			{
+				platform: "linux" as const,
+				theme: "light" as const,
+				sidebarBg: "#e8f1ee",
+				overlayBg: "rgb(255, 0, 170)",
+				expected: [232, 241, 238, 1],
+			},
+			{
+				platform: "linux" as const,
+				theme: "dark" as const,
+				sidebarBg: "#221e28",
+				overlayBg: "rgb(0, 204, 255)",
+				expected: [34, 30, 40, 1],
+			},
+			{
+				platform: "win32" as const,
+				theme: "dark" as const,
+				sidebarBg: "#1f2433",
+				overlayBg: "rgb(0, 204, 255)",
+				split: true,
+				expected: [31, 36, 51, 1],
+			},
 		];
 
 		for (const c of cases) {
@@ -659,7 +696,7 @@ describe("Wave 21A — Top-Bar Seam Elimination & Settings Nav Shadow Unclipping
 				<style>
 					${BASE_VARS}
 					:root {
-						--gui-header-h: 48px;
+						--gui-header-h: 38px;
 						--gui-side-w: 256px;
 						--gui-rail-w: 52px;
 					}
