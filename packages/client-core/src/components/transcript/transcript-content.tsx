@@ -217,10 +217,14 @@ export function ActivityScrollViewport({
 	const syncFades = useCallback((el: HTMLDivElement): void => {
 		const top = el.scrollTop > 2;
 		const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 2;
-		if (top) el.dataset.fadeTop = "true";
-		else delete el.dataset.fadeTop;
-		if (bottom) el.dataset.fadeBottom = "true";
-		else delete el.dataset.fadeBottom;
+		if ((el.dataset.fadeTop === "true") !== top) {
+			if (top) el.dataset.fadeTop = "true";
+			else delete el.dataset.fadeTop;
+		}
+		if ((el.dataset.fadeBottom === "true") !== bottom) {
+			if (bottom) el.dataset.fadeBottom = "true";
+			else delete el.dataset.fadeBottom;
+		}
 	}, []);
 
 	useEffect(() => {

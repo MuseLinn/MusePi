@@ -336,7 +336,19 @@ function countWorkInside(
 	let preview = "";
 	const changeState = { files: new Set<string>(), added: 0, removed: 0 };
 	const exempt: number[] = [];
+	const exemptSet = new Set<number>();
 	const outputExempt: number[] = [];
+	const outputExemptSet = new Set<number>();
+	const addExempt = (idx: number, isOutput: boolean): void => {
+		if (!exemptSet.has(idx)) {
+			exemptSet.add(idx);
+			exempt.push(idx);
+		}
+		if (isOutput && !outputExemptSet.has(idx)) {
+			outputExemptSet.add(idx);
+			outputExempt.push(idx);
+		}
+	};
 	const { artifactRows, failedRows } = scans;
 	let failedCount = 0;
 	let toolMs = 0;
@@ -344,11 +356,8 @@ function countWorkInside(
 		const e = entries[i];
 		// A row whose card is the turn's deliverable never folds, whatever its
 		// position in the span (see artifactRowSet).
-		if (artifactRows.has(i)) {
-			if (!exempt.includes(i)) exempt.push(i);
-			if (!outputExempt.includes(i)) outputExempt.push(i);
-		}
-		if (failedRows.has(i) && !exempt.includes(i)) exempt.push(i);
+		if (artifactRows.has(i)) addExempt(i, true);
+		if (failedRows.has(i)) addExempt(i, false);
 		// Design doc §C: tail rows (retry_failure / async-result) and hook
 		// rows are turn accompaniment, not working process — they stay
 		// visible even while the fold is closed. Non-message entries are
@@ -356,10 +365,7 @@ function countWorkInside(
 		// accompaniment rows can be promoted out of the hidden span.
 		if (e !== undefined && e.type !== "message") {
 			const kind = classifyTranscriptRow(e);
-			if (kind === "tail" || kind === "hook") {
-				if (!exempt.includes(i)) exempt.push(i);
-				if (!outputExempt.includes(i)) outputExempt.push(i);
-			}
+			if (kind === "tail" || kind === "hook") addExempt(i, true);
 			continue;
 		}
 		if (e?.type !== "message") continue;
@@ -368,10 +374,7 @@ function countWorkInside(
 		// the turn folds: exempt its carrier row and keep it out of the tool
 		// count (the result row carries no body and folds with the rest).
 		if (isProgressUpdateRow(e)) {
-			if (m.role === "assistant") {
-				if (!exempt.includes(i)) exempt.push(i);
-				if (!outputExempt.includes(i)) outputExempt.push(i);
-			}
+			if (m.role === "assistant") addExempt(i, true);
 			continue;
 		}
 		if (m.role === "bashExecution") {
@@ -746,6 +749,28 @@ export function foldDefaultOpen(
  *  (`renderEntryRow`) so the two can never drift apart. */
 export type FoldEntryRole = "outside" | "reply" | "kept-reply" | "output-exempt" | "error-exempt" | "process";
 
+const foldSetsCache = new WeakMap<
+	RoundFold,
+	{ exempt: ReadonlySet<number>; outputExempt: ReadonlySet<number>; replies: ReadonlySet<number> }
+>();
+
+function foldSetsOf(fold: RoundFold) {
+	let cached = foldSetsCache.get(fold);
+	if (!cached) {
+		const exempt = new Set(fold.exempt);
+		const outputExempt = fold.outputExempt ? new Set(fold.outputExempt) : exempt;
+		const replies = new Set(fold.replies);
+		cached = { exempt, outputExempt, replies };
+		foldSetsCache.set(fold, cached);
+	}
+	return cached;
+}
+
+/** O(1) membership test for `fold.exempt` without mutating the array contract. */
+export function foldExemptHas(fold: RoundFold, idx: number): boolean {
+	return foldSetsOf(fold).exempt.has(idx);
+}
+
 export function classifyFoldEntry(
 	entries: readonly SessionEntry[],
 	fold: RoundFold,
@@ -769,18 +794,18 @@ export function classifyFoldEntry(
 		(entry.message.stopReason === "toolUse" || !hasTextBlock(entry.message.content));
 	if (idx === fold.finalIdx && !isLiveToolFinal) return "reply";
 
+	const sets = foldSetsOf(fold);
 	const keptReply =
-		fold.replies.includes(idx) ||
+		sets.replies.has(idx) ||
 		(opts.botChat &&
 			entry.type === "message" &&
 			entry.message.role === "assistant" &&
 			hasTextBlock(entry.message.content));
 	if (keptReply) return "kept-reply";
 
-	const outputList = fold.outputExempt ?? fold.exempt;
-	if (outputList.includes(idx)) return "output-exempt";
+	if (sets.outputExempt.has(idx)) return "output-exempt";
 
-	if (fold.exempt.includes(idx)) {
+	if (sets.exempt.has(idx)) {
 		const keepAllFailuresOutside = opts.botChat || opts.lane === "bot" || opts.hideTools;
 		if (keepAllFailuresOutside) return "error-exempt";
 		if (opts.isLiveFold) return "process";

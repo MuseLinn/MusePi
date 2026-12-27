@@ -84,6 +84,7 @@ import { roundTimerKeyByRow } from "./render-units";
 import {
 	classifyFoldEntry,
 	foldDefaultOpen,
+	foldExemptHas,
 	type LiveTrimUnit,
 	planLiveActivityTrim,
 	type RoundFold,
@@ -3320,6 +3321,17 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		}
 		return map;
 	}, [toolRuns]);
+	// O(1) entry -> owning fold / header lookup shared by renderRows and
+	// renderEntryRow (replaces the per-row linear `folds.find`).
+	const { foldByHeader, foldByEntry } = useMemo(() => {
+		const byHeader = new Map<number, RoundFold>();
+		const byEntry = new Map<number, RoundFold>();
+		for (const fold of folds) {
+			byHeader.set(fold.headerIdx, fold);
+			for (let i = fold.startIdx + 1; i <= fold.endIdx; i++) byEntry.set(i, fold);
+		}
+		return { foldByHeader: byHeader, foldByEntry: byEntry };
+	}, [folds]);
 	// One orb per agent turn: the row that carries the turn's avatar is the
 	// fold's header (expanded turn) or its reply (collapsed turn); otherwise
 	// the first row that actually mounts an agent body. Keying the owner off
@@ -3467,14 +3479,6 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		  }
 		| { kind: "entry"; entryIdx: number; key: string };
 	const renderRows = useMemo<RenderRow[]>(() => {
-		const foldByHeader = new Map<number, RoundFold>();
-		const foldByEntry = new Map<number, RoundFold>();
-		for (const fold of folds) {
-			foldByHeader.set(fold.headerIdx, fold);
-			for (let i = fold.startIdx + 1; i <= fold.endIdx; i++) foldByEntry.set(i, fold);
-		}
-		const runByHead = new Map<number, ToolRunSummary>();
-		for (const run of toolRuns) runByHead.set(run.headIdx, run);
 		const callIds = new Set<string>();
 		for (const entry of entries) {
 			if (entry.type !== "message" || entry.message.role !== "assistant") continue;
@@ -3581,10 +3585,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			const inViewportProcess =
 				useActivityViewport && entryFold !== undefined && isProcessRowInFold(entryFold, index);
 			if (!inViewportProcess) flushSpan();
-			const run = runByHead.get(index);
+			const run = runByHeadIdx.get(index);
 			if (run !== undefined) {
 				const owner = foldByEntry.get(run.headIdx);
-				const blocked = run.idxs.some(i => foldByEntry.get(i)?.exempt.includes(i) ?? false);
+				const blocked = run.idxs.some(i => {
+					const f = foldByEntry.get(i);
+					return f !== undefined && foldExemptHas(f, i);
+				});
 				const ownerClosed = owner !== undefined && !foldOpenOf(owner);
 				// Live trim: a run hidden behind the trim boundary renders no
 				// summary either — before, its summary stayed clickable above
@@ -3705,10 +3712,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		directRoom,
 		entries,
 		foldOpenOf,
-		folds,
+		foldByHeader,
+		foldByEntry,
+		runByHeadIdx,
 		runsExpanded,
 		thinkingGroups,
-		toolRuns,
 		liveTrim,
 		liveFromIdx,
 		useActivityViewport,
@@ -4603,9 +4611,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// suppressed itself while the hoist onto the reply row never fired —
 		// verified against a real 1721-entry journal: 34 folds, only 20
 		// headers rendered).
-		const fold = folds.find(
-			f => absIdx === f.headerIdx || absIdx === f.finalIdx || (absIdx > f.startIdx && absIdx <= f.endIdx),
-		);
+		const fold = foldByEntry.get(absIdx);
 		const foldOpen = fold !== undefined && foldOpenOf(fold);
 		const foldClosed = fold !== undefined && !foldOpen;
 		const foldRole =
@@ -4655,7 +4661,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		// process), a run row is fold-exempt (widget/tail/hook rows are
 		// artifacts, not noise) — the whole run renders 现状 then.
 		const run = runByRowIdx.get(absIdx);
-		const runBlocked = run?.idxs.some(i => fold?.exempt.includes(i) ?? false) ?? false;
+		const runBlocked = fold !== undefined && (run?.idxs.some(i => foldExemptHas(fold, i)) ?? false);
 		const runActive = run !== undefined && !runBlocked && !foldClosed;
 		const runOpen = runActive && runsExpanded.has(run.key);
 		// The run row owns the summary in both states; its rows are mounted only
