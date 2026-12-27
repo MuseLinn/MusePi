@@ -10044,11 +10044,11 @@ export class DaemonSessionHost {
 		if (cachedNewestTs === null && !cachedStreaming) return false;
 		const cachedMs = cachedNewestTs !== null ? Date.parse(cachedNewestTs) : Number.NaN;
 		if (!cachedStreaming && !Number.isFinite(cachedMs)) return false;
-		const { resolveResumableSession } = await import("../session/session-listing");
-		const match = await resolveResumableSession(sessionId, this.#options.cwd ?? "");
-		if (!match) return false;
+		const { resolveSessionPathById } = await import("../session/session-listing");
+		const sessionPath = await resolveSessionPathById(sessionId, this.#options.cwd ?? "");
+		if (!sessionPath) return false;
 		if (cachedStreaming) return true;
-		const sdkMs = await readSdkNewestTimestamp(match.session.path);
+		const sdkMs = await readSdkNewestTimestamp(sessionPath);
 		if (sdkMs === null) return false;
 		return sdkMs > cachedMs;
 	}

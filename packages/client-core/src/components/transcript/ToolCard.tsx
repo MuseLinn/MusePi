@@ -154,12 +154,17 @@ function SecretLine({
 	);
 }
 
+const PROGRESS_CLOCK_FMT =
+	typeof Intl !== "undefined" ? new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }) : null;
+
 /** Posting time in the viewer's locale, right-aligned on the title row. */
 function progressTime(timestamp: number | undefined): { label: string; iso: string } | null {
 	if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) return null;
 	const date = new Date(timestamp);
 	return {
-		label: date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
+		label: PROGRESS_CLOCK_FMT
+			? PROGRESS_CLOCK_FMT.format(date)
+			: date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
 		iso: date.toISOString(),
 	};
 }

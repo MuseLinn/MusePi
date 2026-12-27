@@ -563,6 +563,9 @@ async function collectSessionsFromFiles(
 				).flat();
 
 	sessions.sort((a, b) => b.modified.getTime() - a.modified.getTime());
+	for (const s of sessions) {
+		rememberResolvedPath(s.id.toLowerCase(), s.path);
+	}
 	return sessions;
 }
 
@@ -800,6 +803,87 @@ export interface ResolveResumableSessionOptions {
 
 function isSessionStorage(value: SessionStorage | ResolveResumableSessionOptions): value is SessionStorage {
 	return "listFilesSync" in value;
+}
+
+const RESOLVED_PATH_CACHE_MAX = 512;
+const resolvedPathCache = new Map<string, string>();
+
+function rememberResolvedPath(sessionId: string, filePath: string): void {
+	resolvedPathCache.delete(sessionId);
+	resolvedPathCache.set(sessionId, filePath);
+	while (resolvedPathCache.size > RESOLVED_PATH_CACHE_MAX) {
+		const oldest = resolvedPathCache.keys().next().value;
+		if (oldest === undefined) break;
+		resolvedPathCache.delete(oldest);
+	}
+}
+
+function fileMatchesSessionId(filePath: string, normalizedId: string): boolean {
+	const fileName = path.basename(filePath, ".jsonl").toLowerCase();
+	if (fileName === normalizedId) return true;
+	const sep = fileName.lastIndexOf("_");
+	return sep >= 0 && fileName.slice(sep + 1) === normalizedId;
+}
+
+/**
+ * Fast filename-only lookup for an exact session id — avoids parsing headers,
+ * tails, titles, and subagent names across every transcript in the directory.
+ * Returns null if no matching `.jsonl` file exists.
+ */
+export async function resolveSessionPathById(
+	sessionId: string,
+	cwd: string,
+	sessionDir?: string,
+	storage: SessionStorage = new FileSessionStorage(),
+): Promise<string | null> {
+	if (!sessionId) return null;
+	const normalizedId = sessionId.toLowerCase();
+	const cached = resolvedPathCache.get(normalizedId);
+	if (cached) {
+		try {
+			if (await storage.exists(cached)) {
+				rememberResolvedPath(normalizedId, cached);
+				return cached;
+			}
+			resolvedPathCache.delete(normalizedId);
+		} catch {
+			resolvedPathCache.delete(normalizedId);
+		}
+	}
+	const localSessionDir = sessionDir ?? computeDefaultSessionDir(cwd, storage);
+	try {
+		for (const file of storage.listFilesSync(localSessionDir, "*.jsonl")) {
+			if (fileMatchesSessionId(file, normalizedId)) {
+				rememberResolvedPath(normalizedId, file);
+				return file;
+			}
+		}
+	} catch {
+		// Directory missing or unreadable — fall through to global scan.
+	}
+	const sessionsRoot = path.join(getDefaultAgentDir(), "sessions");
+	for (const pattern of ["*/*.jsonl", "*/*/*.jsonl"]) {
+		try {
+			for await (const name of new Bun.Glob(pattern).scan(sessionsRoot)) {
+				if (fileMatchesSessionId(name, normalizedId)) {
+					const fullPath = path.join(sessionsRoot, name);
+					rememberResolvedPath(normalizedId, fullPath);
+					return fullPath;
+				}
+			}
+		} catch {
+			// Sessions root missing or unreadable.
+		}
+	}
+	// Subagent transcripts (and custom filenames) do not always carry the
+	// header session id in their filename; fall back to header-verified scan
+	// (which also warms `resolvedPathCache` for subsequent lookups).
+	const fallback = await resolveResumableSession(sessionId, cwd, sessionDir, storage);
+	if (fallback) {
+		rememberResolvedPath(normalizedId, fallback.session.path);
+		return fallback.session.path;
+	}
+	return null;
 }
 
 export async function resolveResumableSession(

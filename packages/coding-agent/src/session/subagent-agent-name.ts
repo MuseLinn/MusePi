@@ -11,14 +11,28 @@
 
 import * as fs from "node:fs";
 
+/** First read window covers normal `session_init` headers without dragging up
+ *  to 1 MB per file during cold listing; oversized prompts fall back once. */
+const INITIAL_BYTES = 16 * 1024;
 /** Enough for a large system prompt plus the trailing fields; the record is
  *  written once, before any conversation, so it is always near the start. */
 const MAX_BYTES = 1024 * 1024;
+const MAX_CACHED_NAMES = 1000;
 
 /** Path-keyed on purpose: appends keep changing mtime while the answer does
  *  not. A `null` is cached with the size that produced it, so a child whose
  *  `session_init` had not been flushed yet is retried once it grows. */
 const names = new Map<string, { name: string | null; size: number }>();
+
+function setCachedName(file: string, entry: { name: string | null; size: number }): void {
+	names.delete(file);
+	names.set(file, entry);
+	while (names.size > MAX_CACHED_NAMES) {
+		const oldest = names.keys().next().value;
+		if (oldest === undefined) break;
+		names.delete(oldest);
+	}
+}
 
 /** Extract `agent` from a possibly truncated `session_init` record. */
 function agentOfSessionInit(line: string): string | null {
@@ -37,11 +51,31 @@ function agentOfSessionInit(line: string): string | null {
 	return last ? last : null;
 }
 
+/** Scan a decoded prefix for a complete `session_init` line. Returns
+ *  `found: true` when the line finished within the window (or EOF). */
+function scanInitLine(text: string, reachedEof: boolean): { found: boolean; name: string | null } {
+	let offset = 0;
+	for (;;) {
+		const nl = text.indexOf("\n", offset);
+		const line = nl < 0 ? text.slice(offset) : text.slice(offset, nl);
+		if (line.startsWith('{"type":"session_init"')) {
+			if (nl < 0 && !reachedEof) return { found: false, name: null };
+			return { found: true, name: agentOfSessionInit(line) };
+		}
+		if (nl < 0) return { found: reachedEof, name: null };
+		offset = nl + 1;
+	}
+}
+
 /** Agent definition name for one subagent transcript, or null. */
 export async function readSubagentAgentName(file: string): Promise<string | null> {
 	const cached = names.get(file);
 	if (cached) {
-		if (cached.name !== null) return cached.name;
+		if (cached.name !== null) {
+			names.delete(file);
+			names.set(file, cached);
+			return cached.name;
+		}
 		const stat = await fs.promises.stat(file).catch(() => null);
 		if (!stat || stat.size === cached.size) return null;
 	}
@@ -52,13 +86,24 @@ export async function readSubagentAgentName(file: string): Promise<string | null
 		try {
 			const stat = await handle.stat();
 			size = stat.size;
-			const want = Math.min(stat.size, MAX_BYTES);
-			const buffer = Buffer.allocUnsafe(want);
-			const { bytesRead } = await handle.read(buffer, 0, want, 0);
-			for (const line of buffer.subarray(0, bytesRead).toString("utf-8").split("\n")) {
-				if (!line.startsWith('{"type":"session_init"')) continue;
-				name = agentOfSessionInit(line);
-				break;
+			const firstWant = Math.min(stat.size, INITIAL_BYTES);
+			const firstBuf = Buffer.allocUnsafe(firstWant);
+			const firstRead = await handle.read(firstBuf, 0, firstWant, 0);
+			const firstScan = scanInitLine(
+				firstBuf.subarray(0, firstRead.bytesRead).toString("utf-8"),
+				firstRead.bytesRead >= stat.size,
+			);
+			if (firstScan.found) {
+				name = firstScan.name;
+			} else if (stat.size > firstWant) {
+				const want = Math.min(stat.size, MAX_BYTES);
+				const buffer = Buffer.allocUnsafe(want);
+				const { bytesRead } = await handle.read(buffer, 0, want, 0);
+				for (const line of buffer.subarray(0, bytesRead).toString("utf-8").split("\n")) {
+					if (!line.startsWith('{"type":"session_init"')) continue;
+					name = agentOfSessionInit(line);
+					break;
+				}
 			}
 		} catch {
 			// Unreadable transcript: no name is better than a wrong one.
@@ -66,7 +111,7 @@ export async function readSubagentAgentName(file: string): Promise<string | null
 			await handle.close();
 		}
 	}
-	names.set(file, { name, size });
+	setCachedName(file, { name, size });
 	return name;
 }
 

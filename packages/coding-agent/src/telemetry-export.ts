@@ -23,25 +23,11 @@ import type {
 	ToolStatus,
 } from "@musepi/pi-agent-core";
 import { logger, postmortem } from "@musepi/pi-utils";
-import {
-	type Attributes,
-	type AttributeValue,
-	type Counter,
-	context,
-	type Histogram,
-	type Meter,
-	metrics,
-} from "@opentelemetry/api";
-import { type LogAttributes, logs, type Logger as OtelLogger, SeverityNumber } from "@opentelemetry/api-logs";
-import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
-import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
-import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
-import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
-import { detectResources, envDetector, resourceFromAttributes } from "@opentelemetry/resources";
-import { BatchLogRecordProcessor, LoggerProvider } from "@opentelemetry/sdk-logs";
-import { MeterProvider, PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
-import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-base";
-import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
+import type { Attributes, AttributeValue, Counter, Histogram, Meter } from "@opentelemetry/api";
+import type { LogAttributes, Logger as OtelLogger, SeverityNumber } from "@opentelemetry/api-logs";
+import type { LoggerProvider } from "@opentelemetry/sdk-logs";
+import type { MeterProvider } from "@opentelemetry/sdk-metrics";
+import type { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 
 /**
  * Periodic flush interval. A long-lived `omp` process (the ACP server is
@@ -65,12 +51,8 @@ interface SignalConfig {
 	readonly metric: boolean;
 }
 
-const LOG_SEVERITY: Record<logger.LogLevel, SeverityNumber> = {
-	error: SeverityNumber.ERROR,
-	warn: SeverityNumber.WARN,
-	info: SeverityNumber.INFO,
-	debug: SeverityNumber.DEBUG,
-};
+let logSeverityMap: Record<logger.LogLevel, SeverityNumber> | undefined;
+let otelContextActive: (() => unknown) | undefined;
 
 const LOG_LEVEL_WEIGHT: Record<logger.LogLevel, number> = {
 	error: 0,
@@ -150,6 +132,12 @@ export async function initTelemetryExport(): Promise<void> {
 }
 
 async function registerProviders(signalConfig: SignalConfig): Promise<void> {
+	// Load the heavy OpenTelemetry SDK / OTLP protobuf exporter graph only when
+	// at least one OTLP signal endpoint is actually configured.
+	const [{ context, metrics }, { detectResources, envDetector, resourceFromAttributes }] = await Promise.all([
+		import("@opentelemetry/api"),
+		import("@opentelemetry/resources"),
+	]);
 	// `envDetector` parses OTEL_RESOURCE_ATTRIBUTES (percent-decoded, per spec) and
 	// OTEL_SERVICE_NAME; merged last so both take precedence over the fallback
 	// service.name — with OTEL_SERVICE_NAME still winning service.name inside the
@@ -159,6 +147,17 @@ async function registerProviders(signalConfig: SignalConfig): Promise<void> {
 	);
 
 	if (signalConfig.trace) {
+		const [
+			{ AsyncLocalStorageContextManager },
+			{ OTLPTraceExporter },
+			{ BatchSpanProcessor },
+			{ NodeTracerProvider },
+		] = await Promise.all([
+			import("@opentelemetry/context-async-hooks"),
+			import("@opentelemetry/exporter-trace-otlp-proto"),
+			import("@opentelemetry/sdk-trace-base"),
+			import("@opentelemetry/sdk-trace-node"),
+		]);
 		const exporter = new OTLPTraceExporter();
 		traceProvider = new NodeTracerProvider({
 			resource,
@@ -168,6 +167,10 @@ async function registerProviders(signalConfig: SignalConfig): Promise<void> {
 	}
 
 	if (signalConfig.metric) {
+		const [{ OTLPMetricExporter }, { MeterProvider, PeriodicExportingMetricReader }] = await Promise.all([
+			import("@opentelemetry/exporter-metrics-otlp-proto"),
+			import("@opentelemetry/sdk-metrics"),
+		]);
 		const exporter = new OTLPMetricExporter();
 		meterProvider = new MeterProvider({
 			resource,
@@ -178,6 +181,19 @@ async function registerProviders(signalConfig: SignalConfig): Promise<void> {
 	}
 
 	if (signalConfig.log) {
+		const [{ logs, SeverityNumber }, { OTLPLogExporter }, { BatchLogRecordProcessor, LoggerProvider }] =
+			await Promise.all([
+				import("@opentelemetry/api-logs"),
+				import("@opentelemetry/exporter-logs-otlp-proto"),
+				import("@opentelemetry/sdk-logs"),
+			]);
+		logSeverityMap = {
+			error: SeverityNumber.ERROR,
+			warn: SeverityNumber.WARN,
+			info: SeverityNumber.INFO,
+			debug: SeverityNumber.DEBUG,
+		};
+		otelContextActive = () => context.active();
 		const exporter = new OTLPLogExporter();
 		logProvider = new LoggerProvider({
 			resource,
@@ -436,7 +452,7 @@ function emitOtelLog(
 	eventName: string,
 	timestamp = new Date(),
 ): void {
-	if (!otelLogger) return;
+	if (!otelLogger || !logSeverityMap) return;
 	const minLevel = parseOtelLogLevel(process.env.OTEL_LOG_LEVEL);
 	if (minLevel === "none") return;
 	if (LOG_LEVEL_WEIGHT[level] > LOG_LEVEL_WEIGHT[minLevel]) return;
@@ -444,11 +460,11 @@ function emitOtelLog(
 		eventName,
 		timestamp,
 		observedTimestamp: new Date(),
-		severityNumber: LOG_SEVERITY[level],
+		severityNumber: logSeverityMap[level],
 		severityText: level.toUpperCase(),
 		body,
 		attributes,
-		context: context.active(),
+		context: otelContextActive?.() as ReturnType<typeof import("@opentelemetry/api").context.active>,
 	});
 }
 

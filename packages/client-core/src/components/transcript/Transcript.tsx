@@ -500,6 +500,13 @@ export interface TranscriptProps {
 	renderMcpApp?: (meta: McpAppToolCardMeta) => ReactNode;
 }
 
+const CLOCK_LOCAL_FMT =
+	typeof Intl !== "undefined" ? new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }) : null;
+const CLOCK_24H_FMT =
+	typeof Intl !== "undefined"
+		? new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+		: null;
+
 /** Clock stamp for a branch-switch row. Sibling attempts of one prompt share
  *  a label ("谢谢" ×4), so the switcher needs a second axis to tell them
  *  apart — the entry's own local time does exactly that. */
@@ -507,7 +514,9 @@ function branchClock(ts: unknown): string | undefined {
 	if (typeof ts !== "string" || ts.length === 0) return undefined;
 	const d = new Date(ts);
 	if (Number.isNaN(d.getTime())) return undefined;
-	return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+	return CLOCK_LOCAL_FMT
+		? CLOCK_LOCAL_FMT.format(d)
+		: d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Layer-1 branch bar: rendered under a message that has MULTIPLE
@@ -827,8 +836,9 @@ function OmittedPayloadRestorer({ entryId, restore }: { entryId: string; restore
 function formatRowClock(title?: string): string | null {
 	if (!title) return null;
 	const date = new Date(title);
-	return Number.isNaN(date.getTime())
-		? null
+	if (Number.isNaN(date.getTime())) return null;
+	return CLOCK_24H_FMT
+		? CLOCK_24H_FMT.format(date)
 		: date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
@@ -2620,14 +2630,48 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		return () => window.removeEventListener("musepi-open-bot-mention", onMention);
 	}, [onOpenBotProp]);
 
+	const resultsCacheRef = useRef<{
+		sealedLen: number;
+		firstObj: unknown;
+		lastSealedObj: unknown;
+		map: Map<string, ToolResultMessage>;
+	} | null>(null);
 	const results = useMemo(() => {
-		const map = new Map<string, ToolResultMessage>();
-		for (const entry of entries) {
-			if (entry.type === "message" && entry.message.role === "toolResult") {
-				map.set(entry.message.toolCallId, entry.message);
+		const len = entries.length;
+		const sealedTarget = len > 0 ? len - 1 : 0;
+		const prev = resultsCacheRef.current;
+		const canReuse =
+			prev !== null &&
+			prev.sealedLen <= sealedTarget &&
+			(prev.sealedLen === 0 || (prev.firstObj === entries[0] && prev.lastSealedObj === entries[prev.sealedLen - 1]));
+		let sealedMap = canReuse ? prev.map : new Map<string, ToolResultMessage>();
+		const sealedStart = canReuse ? prev.sealedLen : 0;
+		let mutatedSealed = !canReuse;
+		for (let i = sealedStart; i < sealedTarget; i++) {
+			const entry = entries[i];
+			if (entry?.type === "message" && entry.message.role === "toolResult") {
+				if (!mutatedSealed) {
+					sealedMap = new Map(sealedMap);
+					mutatedSealed = true;
+				}
+				sealedMap.set(entry.message.toolCallId, entry.message);
 			}
 		}
-		return map;
+		resultsCacheRef.current = {
+			sealedLen: sealedTarget,
+			firstObj: sealedTarget > 0 ? entries[0] : undefined,
+			lastSealedObj: sealedTarget > 0 ? entries[sealedTarget - 1] : undefined,
+			map: sealedMap,
+		};
+		if (len > sealedTarget) {
+			const tail = entries[sealedTarget];
+			if (tail?.type === "message" && tail.message.role === "toolResult") {
+				const withTail = new Map(sealedMap);
+				withTail.set(tail.message.toolCallId, tail.message);
+				return withTail;
+			}
+		}
+		return sealedMap;
 	}, [entries]);
 
 	// For every assistant reply, the USER message that produced it — the
@@ -2642,18 +2686,54 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		[hideToolActivity, hideBotToolActivity, toolCallSummary, lane],
 	);
 
+	const retryCacheRef = useRef<{
+		sealedLen: number;
+		firstObj: unknown;
+		lastSealedObj: unknown;
+		lastUser: { id: string; text: string } | null;
+		map: Map<string, { id: string; text: string }>;
+	} | null>(null);
 	const retryTargets = useMemo(() => {
-		const map = new Map<string, { id: string; text: string }>();
-		let lastUser: { id: string; text: string } | null = null;
-		for (const entry of entriesRef.current) {
-			if (entry.type !== "message") continue;
+		const list = entriesRef.current;
+		const len = list.length;
+		const sealedTarget = len > 0 ? len - 1 : 0;
+		const prev = retryCacheRef.current;
+		const canReuse =
+			prev !== null &&
+			prev.sealedLen <= sealedTarget &&
+			(prev.sealedLen === 0 || (prev.firstObj === list[0] && prev.lastSealedObj === list[prev.sealedLen - 1]));
+		let sealedMap = canReuse ? prev.map : new Map<string, { id: string; text: string }>();
+		let lastUser = canReuse ? prev.lastUser : null;
+		let mutatedSealed = !canReuse;
+		for (let i = canReuse ? prev.sealedLen : 0; i < sealedTarget; i++) {
+			const entry = list[i];
+			if (entry?.type !== "message") continue;
 			if (entry.message.role === "user") {
 				lastUser = { id: entry.id, text: msgText(entry.message) };
 			} else if (entry.message.role === "assistant" && lastUser) {
-				map.set(entry.id, lastUser);
+				if (!mutatedSealed) {
+					sealedMap = new Map(sealedMap);
+					mutatedSealed = true;
+				}
+				sealedMap.set(entry.id, lastUser);
 			}
 		}
-		return map;
+		retryCacheRef.current = {
+			sealedLen: sealedTarget,
+			firstObj: sealedTarget > 0 ? list[0] : undefined,
+			lastSealedObj: sealedTarget > 0 ? list[sealedTarget - 1] : undefined,
+			lastUser,
+			map: sealedMap,
+		};
+		if (len > sealedTarget) {
+			const tail = list[sealedTarget];
+			if (tail?.type === "message" && tail.message.role === "assistant" && lastUser) {
+				const withTail = new Map(sealedMap);
+				withTail.set(tail.id, lastUser);
+				return withTail;
+			}
+		}
+		return sealedMap;
 	}, [topologyKey]);
 
 	// ── Layer-1 branch topology (session-tree nav) ─────────────────────
