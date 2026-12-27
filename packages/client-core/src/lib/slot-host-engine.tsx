@@ -766,19 +766,21 @@ function sidebarPaneClass(slot: string): string | undefined {
 function SlotEntryGuard({
 	item,
 	rpc,
+	registryRpc,
 	resetKey,
 	fallback,
 	children,
 }: {
 	item: SlotComponent;
 	rpc?: RpcClient | null;
+	registryRpc?: RpcClient | null;
 	resetKey: string;
 	/** Chain seats: the owner's content, rendered silently on crash. */
 	fallback?: ReactNode;
 	children: ReactNode;
 }): ReactNode {
 	const isFaceSeat = item.slot === ERROR_FALLBACK_SLOT;
-	const faceItems = useSlotComponents(isFaceSeat ? null : (rpc ?? null), ERROR_FALLBACK_SLOT);
+	const faceItems = useSlotComponents(isFaceSeat ? null : (registryRpc ?? rpc ?? null), ERROR_FALLBACK_SLOT);
 	const faceItem = isFaceSeat ? undefined : faceItems[0];
 	const label = item.label ?? item.slot;
 	const paneClass = sidebarPaneClass(item.slot);
@@ -801,6 +803,7 @@ function SlotEntryGuard({
 							<SlotComponentMount
 								item={faceItem}
 								rpc={rpc}
+								registryRpc={registryRpc}
 								matched={{
 									error: { name: info.error.name, message: info.error.message, stack: info.error.stack },
 									scope: item.slot,
@@ -846,6 +849,7 @@ function SlotEntryGuard({
  *  插件条目,宿主内建 Composer 只是另一份并存的 fallback 副本。 */
 export function SlotComponentHost({
 	rpc,
+	registryRpc,
 	slot,
 	entryKey,
 	sessionId,
@@ -862,6 +866,9 @@ export function SlotComponentHost({
 	children,
 }: {
 	rpc: RpcClient | null;
+	/** Optional resident RPC source for slot discovery/artifacts so switching
+	 *  the active session daemon (e.g. local <-> WSL) keeps UI chrome mounted. */
+	registryRpc?: RpcClient | null;
 	slot: string;
 	/** Keyed slots only: the dispatch key this occurrence renders for. */
 	entryKey?: string;
@@ -882,7 +889,7 @@ export function SlotComponentHost({
 	/** hoc 席位的宿主内容:有贡献时交给组件包装,无贡献时直接渲染。 */
 	children?: ReactNode;
 }): ReactNode {
-	const items = useSlotComponents(rpc, slot, entryKey);
+	const items = useSlotComponents(registryRpc ?? rpc, slot, entryKey);
 	// Scope gate: a `session` slot mounted without a session binding never
 	// mounts its contributions — the fallback (or nothing) stands in, the
 	// same outcome as no contribution. `session-maybe` mounts freely.
@@ -931,6 +938,7 @@ export function SlotComponentHost({
 				key={`${winner.item.extensionId}:${winner.item.slot}`}
 				item={winner.item}
 				rpc={rpc}
+				registryRpc={registryRpc}
 				sessionId={sessionId}
 				cwd={cwd}
 				page={page}
@@ -973,6 +981,7 @@ export function SlotComponentHost({
 					key={`${item.extensionId}:${item.id ?? item.slot}`}
 					item={item}
 					rpc={rpc}
+					registryRpc={registryRpc}
 					sessionId={sessionId}
 					cwd={cwd}
 					page={page}
@@ -1064,6 +1073,7 @@ function peekSlotComponent(item: SlotComponent): ComponentType<SlotComponentBase
 export function SlotComponentMount({
 	item,
 	rpc,
+	registryRpc,
 	sessionId,
 	cwd,
 	onOpenSession,
@@ -1098,6 +1108,7 @@ export function SlotComponentMount({
 }: {
 	item: SlotComponent;
 	rpc?: RpcClient | null;
+	registryRpc?: RpcClient | null;
 	sessionId?: string | null;
 	cwd?: string;
 	onOpenSession?: SlotComponentBaseProps["onOpenSession"];
@@ -1391,6 +1402,7 @@ export function SlotComponentMount({
 		<SlotEntryGuard
 			item={item}
 			rpc={rpc}
+			registryRpc={registryRpc}
 			resetKey={`${gen}:${item.code.length}:${item.url ?? ""}`}
 			fallback={guardFallback}
 		>

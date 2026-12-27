@@ -154,6 +154,7 @@ export interface SlotComponentProps extends SlotComponentBaseProps {
  *  parameter types. All other props forward untouched. */
 export function SlotComponentHost({
 	rpc,
+	registryRpc,
 	slot,
 	entryKey,
 	sessionId,
@@ -170,6 +171,9 @@ export function SlotComponentHost({
 	children,
 }: {
 	rpc: RpcClient | null;
+	/** Optional resident RPC source for slot discovery/artifacts so switching
+	 *  the active session daemon keeps UI chrome mounted without reloading. */
+	registryRpc?: RpcClient | null;
 	slot: string;
 	/** Keyed slots only: the dispatch key this occurrence renders for. */
 	entryKey?: string;
@@ -193,6 +197,7 @@ export function SlotComponentHost({
 	return (
 		<EngineSlotComponentHost
 			rpc={rpc}
+			registryRpc={registryRpc}
 			slot={slot}
 			entryKey={entryKey}
 			sessionId={sessionId}

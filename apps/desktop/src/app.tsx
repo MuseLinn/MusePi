@@ -2056,6 +2056,17 @@ function AppInner(): ReactNode {
 	const [webGateway, setWebGateway] = useState<WebGatewayProbeResult | null>(null);
 	const webGatewayRef = useRef<WebGatewayProbeResult | null>(null);
 	const [rpc, setRpc] = useState<RpcClient | null>(null);
+	// Resident local daemon client that owns UI chrome plugins (chat-view,
+	// settings, rail panels, bot-lane) so switching the active session daemon to
+	// WSL/SSH never reloads the shell or hides local bots.
+	const [shellRpc, setShellRpc] = useState<RpcClient | null>(null);
+	const shellRpcRef = useRef<RpcClient | null>(null);
+	// Empty-state composer target selection (Orca parity): picking WSL/SSH on
+	// the welcome screen only sets intent — zero reload until sending/creating.
+	const [pendingTargetHostId, setPendingTargetHostId] = useState<string | null>(null);
+	const pendingTargetHostIdRef = useRef<string | null>(null);
+	pendingTargetHostIdRef.current = pendingTargetHostId;
+	const uiRpc = shellRpc ?? rpc;
 	/**
 	 * The legacy host slice of the target list — one source of truth.
 	 *
@@ -2089,7 +2100,7 @@ function AppInner(): ReactNode {
 	// GUI motion packs (extension center → injected <style>): declared
 	// before any early return — the booting splash early-returns and React
 	// hook order must not shift between renders (see 2026-08-12 crash note).
-	useMotionExtensions(rpc);
+	useMotionExtensions(uiRpc);
 	// The updater follows `update.channel`; the main process cannot read
 	// daemon settings, so the shell mirrors the value into it.
 	useEffect(() => (rpc ? syncUpdateChannel(rpc) : undefined), [rpc]);
@@ -2754,6 +2765,9 @@ function AppInner(): ReactNode {
 	// Tracks which verified hostId owns each live RpcClient instance so a stale
 	// closure or boot-time fallback URL can never write Windows data under WSL.
 	const rpcHostIdRef = useRef<WeakMap<RpcClient, string>>(new WeakMap());
+	// Buffers `workspace.list` if it settles before `system.meta` stamps the
+	// socket's verified hostId during initial boot.
+	const pendingProjectsMirrorRef = useRef<{ rpc: RpcClient; projects: WorkspaceProject[] } | null>(null);
 	const [multiHostIndex, setMultiHostIndex] = useState<MultiHostIndex>(() => loadMultiHostIndex(localStorage));
 	const [projectBindings, setProjectBindings] = useState<ProjectLocationBinding[]>(() =>
 		loadProjectBindings(localStorage),
@@ -2797,7 +2811,10 @@ function AppInner(): ReactNode {
 	const handleActiveProjectsLoaded = useCallback(
 		(projects: WorkspaceProject[], sourceRpc: RpcClient): void => {
 			const ownerId = rpcHostIdRef.current.get(sourceRpc);
-			if (!ownerId) return;
+			if (!ownerId) {
+				pendingProjectsMirrorRef.current = { rpc: sourceRpc, projects };
+				return;
+			}
 			const ownerRow = connTargetsRef.current.find(row => row.id === ownerId);
 			if (!ownerRow) return;
 			updateMultiHostIndex(current =>
@@ -2889,23 +2906,23 @@ function AppInner(): ReactNode {
 	// gates read the light nav metadata (`slotKeys`) as soon as the socket
 	// opens, so the rail shows the row on its first frame; the compiled
 	// component still arrives with the full registry payload.
-	const capabilityAvailable = useSlotClaimed(rpc, MAIN_SLOT, MAIN_CAPABILITY_KEY);
+	const capabilityAvailable = useSlotClaimed(uiRpc, MAIN_SLOT, MAIN_CAPABILITY_KEY);
 	// Artifacts library page is plugin-owned (panel-artifacts, keyed main):
 	// the destination exists only while its contribution resolves.
-	const artifactsPageAvailable = useSlotClaimed(rpc, MAIN_SLOT, MAIN_ARTIFACTS_KEY);
+	const artifactsPageAvailable = useSlotClaimed(uiRpc, MAIN_SLOT, MAIN_ARTIFACTS_KEY);
 	// Board page is plugin-owned (board-page, keyed main): the destination
 	// exists only while its contribution resolves.
-	const boardAvailable = useSlotClaimed(rpc, MAIN_SLOT, MAIN_BOARD_KEY);
+	const boardAvailable = useSlotClaimed(uiRpc, MAIN_SLOT, MAIN_BOARD_KEY);
 	// Scheduled-tasks page is plugin-owned (scheduled-tasks, keyed main):
 	// the destination exists only while its contribution resolves.
-	const scheduledAvailable = useSlotClaimed(rpc, MAIN_SLOT, MAIN_SCHEDULED_KEY);
+	const scheduledAvailable = useSlotClaimed(uiRpc, MAIN_SLOT, MAIN_SCHEDULED_KEY);
 	// PR-board page is plugin-owned (pr-board, keyed main): the destination
 	// exists only while its contribution resolves.
-	const prBoardAvailable = useSlotClaimed(rpc, MAIN_SLOT, MAIN_PRBOARD_KEY);
+	const prBoardAvailable = useSlotClaimed(uiRpc, MAIN_SLOT, MAIN_PRBOARD_KEY);
 	// Settings shell is plugin-owned (settings-shell package, settings.shell
 	// slot): preload its module at boot so the first open renders sync from
 	// the component cache instead of flashing blank through the import.
-	const settingsShellComponents = useSlotComponents(rpc, SETTINGS_SHELL_SLOT);
+	const settingsShellComponents = useSlotComponents(uiRpc, SETTINGS_SHELL_SLOT);
 	useEffect(() => {
 		preloadSlotModules(settingsShellComponents);
 	}, [settingsShellComponents]);
@@ -2913,7 +2930,7 @@ function AppInner(): ReactNode {
 	 *  (`sidebar.panel.scheduled`), no host fallback: while the registry is
 	 *  not ready (or the plugin is disabled / fails to compile) the slot
 	 *  stays empty — the destination page gates on its own contribution. */
-	const sidebarPanels = useSlotComponentsByPrefix(rpc, SIDEBAR_PANEL_SLOT_PREFIX);
+	const sidebarPanels = useSlotComponentsByPrefix(uiRpc, SIDEBAR_PANEL_SLOT_PREFIX);
 	const scheduledPanelContribution = selectSidebarPanelComponent(sidebarPanels, "scheduled");
 	/** The capability center owns the same slot with its own Cordis contribution
 	 *  (`sidebar.panel.capability`), likewise with no built-in fallback. */
@@ -2924,13 +2941,13 @@ function AppInner(): ReactNode {
 	const gettingStartedContribution = selectSidebarPanelComponent(sidebarPanels, "gettingStarted");
 	/** Destinations a plugin contributed (`extensions.list.destinations`). An
 	 *  older daemon omits the field, which reads as no contributions. */
-	const contributedDestinations = useExtensionDestinations(rpc);
+	const contributedDestinations = useExtensionDestinations(uiRpc);
 	/** Navigation metadata (W488 light `extensions.nav`, mirrored in the
 	 *  light/full `extensions.list` responses) — the UI-ready gate's registry
 	 *  fact. It lands well before the compiled slot payloads; the surface probe
 	 *  still waits for the real chat/panel modules to mount. Older daemons fill
 	 *  the same `meta` from `extensions.list`, so this works both ways. */
-	const navData = useExtensionNav(rpc);
+	const navData = useExtensionNav(uiRpc);
 	const registryLoaded = navData !== null;
 	/** The plugin destination the user selected, if any. Its own panel is the
 	 *  surface — a plugin destination has no page of its own. */
@@ -5117,11 +5134,24 @@ function AppInner(): ReactNode {
 					}
 				}
 				rpcHostIdRef.current.set(client, connectOpts.verifyTarget.id);
+				if (connectOpts.verifyTarget.id === LOCAL_TARGET_ID) {
+					const oldShell = shellRpcRef.current;
+					if (oldShell && oldShell !== client && oldShell !== previousClient) {
+						expectedDisconnectsRef.current.expect(oldShell);
+						oldShell.close();
+					}
+					shellRpcRef.current = client;
+					setShellRpc(client);
+				}
 			}
 			if (preserve) {
 				if (previousClient && previousClient !== client) {
-					expectedDisconnectsRef.current.expect(previousClient);
-					previousClient.close();
+					// Keep the resident local daemon client open so UI chrome plugins
+					// and local bots never unmount or reload across host switches.
+					if (previousClient !== shellRpcRef.current) {
+						expectedDisconnectsRef.current.expect(previousClient);
+						previousClient.close();
+					}
 					selectedIdRef.current = null;
 					setSelectedId(null);
 					storeRef.current?.dispose();
@@ -5135,12 +5165,11 @@ function AppInner(): ReactNode {
 				setStatus("open");
 			}
 			setRpc(client);
-			// Warm the extension registry the moment the socket opens (not when
-			// the first registry consumer's effect runs): the light nav metadata
-			// paints the rail destinations while the compiled payload is still
-			// being produced, overlapping boot restore and the shell's first
-			// render.
-			prefetchExtensionRegistry(client);
+			// Only prefetch the plugin registry for the active client when no resident
+			// local shell client is anchored yet (avoids refetching 2.4MB over WSL).
+			if (!shellRpcRef.current || shellRpcRef.current === client) {
+				prefetchExtensionRegistry(client);
+			}
 			// Subscribe to daemon global events (extensions.changed /
 			// modes.changed …). Without this the daemon never broadcasts
 			// HMR invalidation — slot hosts fall back to 10s polling and
@@ -5227,6 +5256,25 @@ function AppInner(): ReactNode {
 				});
 				if (verifiedOwnerId) {
 					rpcHostIdRef.current.set(client, verifiedOwnerId);
+					if (verifiedOwnerId === LOCAL_TARGET_ID && !shellRpcRef.current) {
+						shellRpcRef.current = client;
+						setShellRpc(client);
+					}
+					const buffered = pendingProjectsMirrorRef.current;
+					if (buffered && buffered.rpc === client) {
+						pendingProjectsMirrorRef.current = null;
+						const ownerRow = connTargetsRef.current.find(row => row.id === verifiedOwnerId);
+						if (ownerRow) {
+							updateMultiHostIndex(current =>
+								upsertHostSnapshot(current, ownerRow, {
+									state: "online",
+									projects: buffered.projects,
+									error: null,
+									updatedAt: Date.now(),
+								}),
+							);
+						}
+					}
 				}
 				const answeredMatchesReached =
 					answered !== undefined &&
@@ -5680,7 +5728,14 @@ function AppInner(): ReactNode {
 		if (recoveringRef.current) return;
 		recoveringRef.current = true;
 		setBooting(true); // splash first — the main UI never flashes the error page
-		rpcRef.current?.close(); // stop the stale client's backoff retry loop
+		const currentRpc = rpcRef.current;
+		currentRpc?.close(); // stop the stale client's backoff retry loop
+		if (shellRpcRef.current && shellRpcRef.current !== currentRpc) {
+			expectedDisconnectsRef.current.expect(shellRpcRef.current);
+			shellRpcRef.current.close();
+		}
+		shellRpcRef.current = null;
+		setShellRpc(null);
 		rpcRef.current = null;
 		setRpc(null);
 		void boot().finally(() => {
@@ -5751,7 +5806,15 @@ function AppInner(): ReactNode {
 		setSelectedId(null);
 		selectedIdRef.current = null;
 		setPauseInfo({ sessionId: null, paused: false, pausedAt: null });
-		rpcRef.current?.close();
+		const currentRpc = rpcRef.current;
+		currentRpc?.close();
+		if (shellRpcRef.current && shellRpcRef.current !== currentRpc) {
+			expectedDisconnectsRef.current.expect(shellRpcRef.current);
+			shellRpcRef.current.close();
+		}
+		shellRpcRef.current = null;
+		setShellRpc(null);
+		setPendingTargetHostId(null);
 		rpcRef.current = null;
 		setRpc(null);
 		setStatus("idle");
@@ -7928,6 +7991,34 @@ function AppInner(): ReactNode {
 			// as tui-only, so it routes to the guided kickoff below — inline
 			// args become the rough objective, welcome image chips ride along.
 			const guidedMatch = isSlash ? /^\/guided-goal(?:\s+([\s\S]+))?$/.exec(text.trim()) : null;
+			// Empty-state host intent (Orca parity): only switch daemon on send,
+			// keeping the local shell UI mounted with zero reload.
+			const targetHostId = pendingTargetHostIdRef.current;
+			let sessionCwd = project;
+			if (targetHostId && targetHostId !== activeTargetId) {
+				const target = connTargetsRef.current.find(row => row.id === targetHostId);
+				if (target) {
+					if (sessionCwd && target.kind === "wsl") {
+						const mapped = resolveWorkspacePathForTarget(sessionCwd, target);
+						if (!mapped.ok) {
+							pushActionToast({
+								kind: "error",
+								message: t("settings.wslCrossDistroPath", {
+									source: mapped.sourceDistro,
+									target: mapped.targetDistro,
+								}),
+							});
+							return;
+						}
+						sessionCwd = mapped.path;
+					}
+					const switched = await connectToTarget(target);
+					if (!switched) return;
+					setPendingTargetHostId(null);
+				}
+			} else if (targetHostId) {
+				setPendingTargetHostId(null);
+			}
 			const client = rpcRef.current;
 			// The prompt is committed the moment the user hits send — leave
 			// the welcome surface before the create RPC (1–7s) instead of
@@ -7939,7 +8030,7 @@ function AppInner(): ReactNode {
 			const id = await createSession({
 				thinkingLevel: opts?.thinkingLevel ?? undefined,
 				modelId: opts?.modelId ?? undefined,
-				cwd: project,
+				cwd: sessionCwd,
 				planMode: opts?.planMode === true,
 				// Slash/bash commands never become goals (the command runs instead).
 				goalMode: opts?.goalMode === true && !isSlash && !isBang ? text : null,
@@ -8062,7 +8153,7 @@ function AppInner(): ReactNode {
 			if (prompt === null) return;
 			await sendPrompt(prompt, opts?.images, id, undefined, opts?.displayContext, opts?.videos);
 		},
-		[createSession, project, sendPrompt],
+		[createSession, project, sendPrompt, activeTargetId, connectToTarget],
 	);
 
 	// A block's answer is delivered into the session on screen: user choices
@@ -8400,6 +8491,7 @@ function AppInner(): ReactNode {
 
 	const switchHost = useCallback(
 		(host: RemoteHost | null): void => {
+			setPendingTargetHostId(null);
 			const target = host
 				? connTargets.find(row => row.id === host.id)
 				: connTargets.find(row => row.id === LOCAL_TARGET_ID);
@@ -8421,6 +8513,19 @@ function AppInner(): ReactNode {
 			});
 		},
 		[connTargets, connectToTarget, connect, activeTargetId, status],
+	);
+	// On the empty state (no live session open), picking a device in the
+	// composer only sets where the new session will run — zero reload (Orca parity).
+	const selectComposerDevice = useCallback(
+		(host: RemoteHost | null): void => {
+			if (!storeRef.current) {
+				const targetId = host ? host.id : LOCAL_TARGET_ID;
+				setPendingTargetHostId(targetId === activeTargetId ? null : targetId);
+				return;
+			}
+			switchHost(host);
+		},
+		[activeTargetId, switchHost],
 	);
 	const addHost = useCallback(
 		(input: { label: string; url: string; token?: string }): void => {
@@ -10583,6 +10688,7 @@ function AppInner(): ReactNode {
 							slot={MAIN_SLOT}
 							entryKey={MAIN_CONVERSATION_KEY}
 							rpc={rpc}
+							registryRpc={uiRpc}
 							fallback={<ChatBootPlaceholder />}
 							chatView={{
 								renderBotManagePane: props => <BotManagePane {...props} />,
@@ -10644,9 +10750,9 @@ function AppInner(): ReactNode {
 								},
 								daemonUrl: url,
 								remoteHosts: hosts,
-								activeTargetId,
+								activeTargetId: !store && pendingTargetHostId ? pendingTargetHostId : activeTargetId,
 								switchingDeviceId: switchingTargetId,
-								onSwitchDevice: switchHost,
+								onSwitchDevice: selectComposerDevice,
 								onAddDevice: () => requestRemoteAccess(() => setInstanceManagerOpen(true)),
 								onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
 								rightPanelOpen: false,
@@ -11198,7 +11304,7 @@ function AppInner(): ReactNode {
 								>
 									<SlotComponentMount
 										item={panel}
-										rpc={rpc}
+										rpc={uiRpc}
 										// The host's open session: the bot lane uses it to mark
 										// the bot whose conversation is actually open, instead of
 										// lighting a tile on a landing page with no chat behind it.
@@ -11371,6 +11477,7 @@ function AppInner(): ReactNode {
 												slot={MAIN_SLOT}
 												entryKey={MAIN_CONVERSATION_KEY}
 												rpc={rpc}
+												registryRpc={uiRpc}
 												fallback={<ChatBootPlaceholder />}
 												chatView={{
 													mini: isSplitActive,
@@ -11447,9 +11554,9 @@ function AppInner(): ReactNode {
 													},
 													daemonUrl: url,
 													remoteHosts: hosts,
-													activeTargetId,
+													activeTargetId: !store && pendingTargetHostId ? pendingTargetHostId : activeTargetId,
 													switchingDeviceId: switchingTargetId,
-													onSwitchDevice: switchHost,
+													onSwitchDevice: selectComposerDevice,
 													onAddDevice: () => requestRemoteAccess(() => setInstanceManagerOpen(true)),
 													onSubmitNewSession: (text, opts) => void submitNewSession(text, opts),
 													rightPanelOpen: !rightCollapsed,
@@ -12049,12 +12156,12 @@ function AppInner(): ReactNode {
 															botCount,
 														}) ? (
 															<BotLaneFirstRun
-																rpc={rpc}
+																rpc={uiRpc}
 																onCreated={sessionId => void openSession(sessionId)}
 															/>
 														) : (
 															<BotLaneLanding
-																rpc={rpc}
+																rpc={uiRpc}
 																onOpenBot={sessionId => void openSession(sessionId)}
 															/>
 														)}
@@ -12071,6 +12178,7 @@ function AppInner(): ReactNode {
 																<div className="gui-page-card flex min-h-0 flex-1 flex-col">
 																	<SlotComponentHost
 																		rpc={rpc}
+																		registryRpc={uiRpc}
 																		slot={MAIN_SLOT}
 																		entryKey={MAIN_BOARD_KEY}
 																		cwd={
@@ -12105,6 +12213,7 @@ function AppInner(): ReactNode {
 													<ChatSurfaceShell>
 														<SlotComponentHost
 															rpc={rpc}
+															registryRpc={uiRpc}
 															slot={MAIN_SLOT}
 															entryKey={MAIN_BOARD_KEY}
 															cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
@@ -12133,6 +12242,7 @@ function AppInner(): ReactNode {
 													<ChatSurfaceShell leave>
 														<SlotComponentHost
 															rpc={rpc}
+															registryRpc={uiRpc}
 															slot={MAIN_SLOT}
 															entryKey={MAIN_SCHEDULED_KEY}
 															page={{
@@ -12148,6 +12258,7 @@ function AppInner(): ReactNode {
 													<ChatSurfaceShell>
 														<SlotComponentHost
 															rpc={rpc}
+															registryRpc={uiRpc}
 															slot={MAIN_SLOT}
 															entryKey={MAIN_SCHEDULED_KEY}
 															page={{
@@ -12163,6 +12274,7 @@ function AppInner(): ReactNode {
 													<ChatSurfaceShell leave>
 														<SlotComponentHost
 															rpc={rpc}
+															registryRpc={uiRpc}
 															slot={MAIN_SLOT}
 															entryKey={MAIN_CAPABILITY_KEY}
 															page={{
@@ -12180,6 +12292,7 @@ function AppInner(): ReactNode {
 													<ChatSurfaceShell>
 														<SlotComponentHost
 															rpc={rpc}
+															registryRpc={uiRpc}
 															slot={MAIN_SLOT}
 															entryKey={MAIN_CAPABILITY_KEY}
 															page={{
@@ -12196,6 +12309,7 @@ function AppInner(): ReactNode {
 													<ChatSurfaceShell leave>
 														<SlotComponentHost
 															rpc={rpc}
+															registryRpc={uiRpc}
 															slot={MAIN_SLOT}
 															entryKey={MAIN_PRBOARD_KEY}
 															page={{ onBack: () => viewSwapRef.current("chat") }}
@@ -12207,6 +12321,7 @@ function AppInner(): ReactNode {
 													<ChatSurfaceShell>
 														<SlotComponentHost
 															rpc={rpc}
+															registryRpc={uiRpc}
 															slot={MAIN_SLOT}
 															entryKey={MAIN_PRBOARD_KEY}
 															page={{ onBack: () => viewSwapRef.current("chat") }}
@@ -12217,6 +12332,7 @@ function AppInner(): ReactNode {
 													<ChatSurfaceShell leave>
 														<SlotComponentHost
 															rpc={rpc}
+															registryRpc={uiRpc}
 															slot={MAIN_SLOT}
 															entryKey={MAIN_ARTIFACTS_KEY}
 															cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
@@ -12230,6 +12346,7 @@ function AppInner(): ReactNode {
 													<ChatSurfaceShell>
 														<SlotComponentHost
 															rpc={rpc}
+															registryRpc={uiRpc}
 															slot={MAIN_SLOT}
 															entryKey={MAIN_ARTIFACTS_KEY}
 															cwd={project ?? sessionMeta.get(selectedId ?? "")?.cwd ?? undefined}
@@ -12246,6 +12363,7 @@ function AppInner(): ReactNode {
 													<ChatSurfaceShell leave>
 														<SlotComponentHost
 															rpc={rpc}
+															registryRpc={uiRpc}
 															slot={MAIN_SLOT}
 															entryKey={MAIN_NOTIFICATIONS_KEY}
 															page={{ onBack: () => viewSwapRef.current("chat") }}
@@ -12255,6 +12373,7 @@ function AppInner(): ReactNode {
 													<ChatSurfaceShell>
 														<SlotComponentHost
 															rpc={rpc}
+															registryRpc={uiRpc}
 															slot={MAIN_SLOT}
 															entryKey={MAIN_NOTIFICATIONS_KEY}
 															page={{ onBack: () => viewSwapRef.current("chat") }}
@@ -12279,6 +12398,7 @@ function AppInner(): ReactNode {
 									<RegionBoundary scope="settings">
 										<SlotComponentHost
 											rpc={rpc}
+											registryRpc={uiRpc}
 											slot={SETTINGS_SHELL_SLOT}
 											sessionId={store?.sessionId ?? null}
 											cwd={sessionMeta.get(store?.sessionId ?? "")?.cwd}
