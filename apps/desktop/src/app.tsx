@@ -6261,9 +6261,15 @@ function AppInner(): ReactNode {
 		async (hostId: string): Promise<void> => {
 			const target = connTargetsRef.current.find(row => row.id === hostId);
 			if (!target) return;
-			updateMultiHostIndex(current =>
-				upsertHostSnapshot(current, target, { state: "connecting", error: null }),
-			);
+			// Keep an already-online host green during quiet background refreshes
+			// instead of flashing amber `连接中…` on every session.send / poll.
+			updateMultiHostIndex(current => {
+				const existing = current[target.id];
+				if (existing?.state === "online" && nodePoolRef.current?.status(target.id) === "open") {
+					return current;
+				}
+				return upsertHostSnapshot(current, target, { state: "connecting", error: null });
+			});
 			try {
 				const client = await ensureHostRpc(target);
 				if (!client) throw new Error(t("locationGuide.connectFailed", { host: target.label }));
@@ -6365,14 +6371,20 @@ function AppInner(): ReactNode {
 		[ensureHostRpc],
 	);
 
+	const activeRemoteProbeHostId =
+		selectedId && sessionHostMap[selectedId] && sessionHostMap[selectedId] !== activeTargetId
+			? sessionHostMap[selectedId]!
+			: !store && pendingTargetHostId && pendingTargetHostId !== activeTargetId
+				? pendingTargetHostId
+				: null;
 	useEffect(() => {
-		if (store || !pendingTargetHostId || pendingTargetHostId === activeTargetId) {
+		if (!activeRemoteProbeHostId) {
 			setTargetHostProbe(current => (current ? null : current));
 			return;
 		}
-		void probeTargetHostModels(pendingTargetHostId);
-		void refreshSecondaryHost(pendingTargetHostId);
-	}, [store, pendingTargetHostId, activeTargetId, probeTargetHostModels, refreshSecondaryHost]);
+		void probeTargetHostModels(activeRemoteProbeHostId);
+		if (!store) void refreshSecondaryHost(activeRemoteProbeHostId);
+	}, [activeRemoteProbeHostId, store, probeTargetHostModels, refreshSecondaryHost]);
 
 	const syncApiKeysToTarget = useCallback(
 		async (hostId: string): Promise<void> => {
@@ -11386,12 +11398,14 @@ function AppInner(): ReactNode {
 		selectedId && activeRemoteHostId && sessionHostMap[selectedId] === activeRemoteHostId && remoteSessionRpc
 			? remoteSessionRpc
 			: rpc;
-	const targetHostRow =
-		!store && pendingTargetHostId && pendingTargetHostId !== activeTargetId
-			? (connTargets.find(row => row.id === pendingTargetHostId) ?? null)
-			: null;
-	const targetHostBanner =
-		targetHostRow && targetHostProbe?.hostId === targetHostRow.id ? (
+	const targetHostRow = activeRemoteProbeHostId
+		? (connTargets.find(row => row.id === activeRemoteProbeHostId) ?? null)
+		: null;
+	const showTargetHostBanner =
+		targetHostRow &&
+		targetHostProbe?.hostId === targetHostRow.id &&
+		(!store || targetHostProbe.status !== "ready");
+	const targetHostBanner = showTargetHostBanner ? (
 			<div
 				className="gui-target-host-banner"
 				role="status"
@@ -11434,13 +11448,15 @@ function AppInner(): ReactNode {
 						{t("multiHost.syncKeysRetry")}
 					</button>
 				)}
-				<button
-					type="button"
-					className="gui-target-host-banner-btn"
-					onClick={() => setPendingTargetHostId(null)}
-				>
-					{t("settings.thisComputer")}
-				</button>
+				{!store && (
+					<button
+						type="button"
+						className="gui-target-host-banner-btn"
+						onClick={() => setPendingTargetHostId(null)}
+					>
+						{t("settings.thisComputer")}
+					</button>
+				)}
 			</div>
 		) : null;
 	const instanceControl = (

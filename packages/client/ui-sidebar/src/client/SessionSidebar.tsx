@@ -1665,7 +1665,7 @@ export function SessionSidebar({
 									 * remounts the pane with the fade-in — the swap reads as a
 									 * transition instead of an instant content replacement. */
 									key={archivedView ? "archived" : tab}
-									className="gui-sessions-list gui-tab-pane-in min-h-0 flex-1 overflow-y-auto px-1.5 pb-2"
+									className="gui-sessions-list gui-tab-pane-in min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1.5 pb-2"
 									data-top-scroll="false"
 									data-bottom-scroll="false"
 									aria-busy={retitlingId !== null || undefined}

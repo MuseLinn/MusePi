@@ -5789,9 +5789,11 @@ export class DaemonServer {
 					// (preflight denial / abort race); this covers throws. The
 					// `continue` shortcut is synthetic — nothing to restore.
 					if (!persisted && p.deliverAs !== "continue" && (p.text || (p.images?.length ?? 0) > 0)) {
+						const reason = err instanceof Error ? err.message : String(err);
 						live.publishWireEvent({
 							type: "prompt_dropped",
 							text: typeof p.text === "string" ? p.text : "",
+							...(reason ? { reason } : {}),
 							...(p.images && p.images.length > 0 ? { images: p.images } : {}),
 						});
 					}

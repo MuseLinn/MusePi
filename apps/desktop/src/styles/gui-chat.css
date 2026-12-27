@@ -4917,6 +4917,10 @@ body.gui-window-resizing .gui-header-spacer {
 	align-items: center;
 	gap: 6px;
 	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	overflow: hidden;
 	padding: 4px 8px;
 	border-radius: var(--radius-md);
 	font-size: var(--ui-font-size-xs);
@@ -4973,6 +4977,10 @@ body.gui-window-resizing .gui-header-spacer {
 	align-items: center;
 	gap: 6px;
 	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	overflow: hidden;
 	padding: 4px 8px 4px 22px;
 	border-radius: var(--radius-md);
 	font-size: var(--ui-font-size-sm);

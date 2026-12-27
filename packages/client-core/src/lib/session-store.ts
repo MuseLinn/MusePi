@@ -1845,11 +1845,16 @@ export class GuiSessionStore {
 				// draft, TUI setDraft parity), so the user can resend as-is.
 				const pd = ev as {
 					text?: unknown;
+					reason?: unknown;
 					images?: Array<{ type: "image"; data: string; mimeType: string }>;
 				};
 				const droppedText = typeof pd.text === "string" ? pd.text : "";
+				const droppedReason = typeof pd.reason === "string" ? pd.reason.trim() : "";
 				const droppedImages = Array.isArray(pd.images) ? pd.images : undefined;
 				this.discardOptimisticEcho(droppedText, droppedImages as never);
+				if (typeof window !== "undefined" && droppedReason) {
+					window.dispatchEvent(new CustomEvent("musepi-gui-toast", { detail: droppedReason }));
+				}
 				if (typeof window !== "undefined" && (droppedText.length > 0 || (droppedImages?.length ?? 0) > 0)) {
 					window.dispatchEvent(
 						new CustomEvent("musepi-gui-restore-prompt", {
