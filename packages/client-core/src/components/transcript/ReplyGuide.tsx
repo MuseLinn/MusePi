@@ -63,15 +63,50 @@ interface Band {
 	right: number;
 }
 
+const BAND_HEAD_SELECTOR = ".gui-island, .gui-header, .sh-header, .gui-chat-head, .gui-side-session-head";
+
+// Coalesced frame cache: when N ReplyGuide mounts measure in the same rAF,
+// they share one chrome/band query instead of thrashing getBoundingClientRect
+// N times across identical header elements. Cleared at the end of the flush.
+let frameBandCache: Map<HTMLElement, Band> | null = null;
+const pendingBandMeasures = new Set<() => void>();
+let bandFlushRaf = 0;
+
+function flushBandMeasures(): void {
+	bandFlushRaf = 0;
+	frameBandCache = new Map();
+	const batch = [...pendingBandMeasures];
+	pendingBandMeasures.clear();
+	try {
+		for (const fn of batch) fn();
+	} finally {
+		frameBandCache = null;
+	}
+}
+
+function scheduleBandMeasure(fn: () => void): () => void {
+	pendingBandMeasures.add(fn);
+	if (bandFlushRaf === 0) {
+		bandFlushRaf = requestAnimationFrame(flushBandMeasures);
+	}
+	return () => {
+		pendingBandMeasures.delete(fn);
+		if (pendingBandMeasures.size === 0 && bandFlushRaf !== 0) {
+			cancelAnimationFrame(bandFlushRaf);
+			bandFlushRaf = 0;
+		}
+	};
+}
+
 /** The readable viewport band inside the scroller: below any floating head
  *  element (chat island/header/head) and clear of the transcript's top fade
  *  gradient so the capsule is never washed out by the top edge mask. */
 export function readingBand(scroller: HTMLElement): Band {
+	const cached = frameBandCache?.get(scroller);
+	if (cached) return cached;
 	const rect = scroller.getBoundingClientRect();
 	let top = rect.top;
-	for (const el of document.querySelectorAll<HTMLElement>(
-		".gui-island, .gui-header, .sh-header, .gui-chat-head, .gui-side-session-head",
-	)) {
+	for (const el of document.querySelectorAll<HTMLElement>(BAND_HEAD_SELECTOR)) {
 		const head = el.getBoundingClientRect();
 		if (
 			head.height > 0 &&
@@ -89,7 +124,9 @@ export function readingBand(scroller: HTMLElement): Band {
 		const fadeHeight = Math.max(topFade.getBoundingClientRect().height, TOP_FADE_CLEARANCE);
 		top = Math.max(top, rect.top + fadeHeight);
 	}
-	return { top: top + PAD, bottom: rect.bottom, left: rect.left, right: rect.right };
+	const band = { top: top + PAD, bottom: rect.bottom, left: rect.left, right: rect.right };
+	frameBandCache?.set(scroller, band);
+	return band;
 }
 
 const MIN_SCOPED_BAND_H = 150;
@@ -180,21 +217,26 @@ export function ReplyGuide({
 			const host = resolveReplyGuideHost(found);
 			setVisible(hasEnoughToGuide(box, box.getBoundingClientRect(), readingBand(found), host?.scoped ?? false));
 		};
-		measure();
+		let cancelScheduled: (() => void) | null = null;
+		const schedule = (): void => {
+			cancelScheduled?.();
+			cancelScheduled = scheduleBandMeasure(measure);
+		};
+		schedule();
 		const observer =
-			typeof IntersectionObserver === "function" ? new IntersectionObserver(measure, { root: found }) : null;
+			typeof IntersectionObserver === "function" ? new IntersectionObserver(schedule, { root: found }) : null;
 		observer?.observe(box);
-		const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+		const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
 		resizeObserver?.observe(found);
 		resizeObserver?.observe(box);
-		const onScroll = (): void => measure();
-		found.addEventListener("scroll", onScroll, { passive: true });
-		window.addEventListener("resize", onScroll);
+		found.addEventListener("scroll", schedule, { passive: true });
+		window.addEventListener("resize", schedule);
 		return () => {
+			cancelScheduled?.();
 			observer?.disconnect();
 			resizeObserver?.disconnect();
-			found.removeEventListener("scroll", onScroll);
-			window.removeEventListener("resize", onScroll);
+			found.removeEventListener("scroll", schedule);
+			window.removeEventListener("resize", schedule);
 		};
 	}, [active, boxRef]);
 

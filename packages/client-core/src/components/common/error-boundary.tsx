@@ -247,6 +247,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 		state: ErrorBoundaryState,
 	): Partial<ErrorBoundaryState> | null {
 		if (props.resetKey !== undefined && props.resetKey !== state.seenResetKey) {
+			// Healthy subtree: record the new identity without incrementing `attempt`,
+			// otherwise switching `resetKey` (e.g. session changes on RegionBoundary)
+			// tears down and remounts the entire chat shell on every switch.
+			if (!state.failed) return { seenResetKey: props.resetKey };
 			return {
 				seenResetKey: props.resetKey,
 				error: null,

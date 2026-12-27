@@ -252,14 +252,29 @@ type SlotConfigFieldOp = { kind: "set"; field: string; value: unknown } | { kind
  * Not exported: only `ConfigFormSlotMount` needs it, and a host wanting a form
  * for its own namespace uses that component.
  */
+const configFormCache = new WeakMap<RpcClient, Map<string, SlotConfigFormSnapshot>>();
+
 function useConfigForm(rpc: RpcClient | null, namespace: string | undefined): SlotConfigForm | null {
-	const [snapshot, setSnapshot] = useState<SlotConfigFormSnapshot | null>(null);
+	const [snapshot, setSnapshot] = useState<SlotConfigFormSnapshot | null>(() =>
+		rpc && namespace ? (configFormCache.get(rpc)?.get(namespace) ?? null) : null,
+	);
 	const listenersRef = useRef(new Set<() => void>());
 
-	const publish = useCallback((next: SlotConfigFormSnapshot): void => {
-		setSnapshot(next);
-		for (const listener of listenersRef.current) listener();
-	}, []);
+	const publish = useCallback(
+		(next: SlotConfigFormSnapshot): void => {
+			if (rpc && namespace) {
+				let byNs = configFormCache.get(rpc);
+				if (!byNs) {
+					byNs = new Map();
+					configFormCache.set(rpc, byNs);
+				}
+				byNs.set(namespace, next);
+			}
+			setSnapshot(next);
+			for (const listener of listenersRef.current) listener();
+		},
+		[rpc, namespace],
+	);
 
 	const refresh = useCallback(async (): Promise<void> => {
 		if (!rpc || !namespace) return;
@@ -282,8 +297,14 @@ function useConfigForm(rpc: RpcClient | null, namespace: string | undefined): Sl
 	}, [rpc, namespace, publish]);
 
 	useEffect(() => {
+		if (!rpc || !namespace) return;
+		const cached = configFormCache.get(rpc)?.get(namespace);
+		if (cached) {
+			setSnapshot(cached);
+			return;
+		}
 		void refresh();
-	}, [refresh]);
+	}, [rpc, namespace, refresh]);
 
 	// Wire the mutable form object once per namespace/rpc, so a component can
 	// hold it across renders without resubscribing.

@@ -96,44 +96,96 @@ function applyScrollEdgeState(el: HTMLElement, options?: ScrollEdgeOptions): Scr
 	return state;
 }
 
+interface ScrollShadowSubscriber {
+	onMeasure?: (el: HTMLElement) => void;
+	options?: ScrollEdgeOptions;
+}
+
+interface SharedScrollShadowEntry {
+	subs: Set<ScrollShadowSubscriber>;
+	measure: () => void;
+	destroy: () => void;
+}
+
+const sharedScrollShadows = new WeakMap<HTMLElement, SharedScrollShadowEntry>();
+
+function effectiveScrollOptions(subs: Set<ScrollShadowSubscriber>): ScrollEdgeOptions | undefined {
+	let maxInset = 0;
+	let hasAny = false;
+	for (const sub of subs) {
+		if (sub.options?.topInset !== undefined) {
+			hasAny = true;
+			if (sub.options.topInset > maxInset) maxInset = sub.options.topInset;
+		}
+	}
+	return hasAny ? { topInset: maxInset } : undefined;
+}
+
 /**
  * 监听单个滚动容器,维护四方向 data 属性(见模块头)。scroll / resize /
  * 子树内容变化(流式输出、列表更新不改 scrollTop 但改 scrollHeight)
- * 都会重新测量。返回解绑函数。
+ * 都会重新测量。同一元素上的多个调用方共享同一组监听器与 observer。
  */
 export function attachScrollShadow(
 	el: HTMLElement,
 	onMeasure?: (el: HTMLElement) => void,
 	options?: ScrollEdgeOptions,
 ): () => void {
-	const measure = (): void => {
-		if (!el.isConnected) return;
-		applyScrollEdgeState(el, options);
-		onMeasure?.(el);
-	};
-	el.addEventListener("scroll", measure, { passive: true });
-	const ro = new ResizeObserver(measure);
-	ro.observe(el);
-	// 内容增长(流式 / 列表更新)不改 scrollTop 也触不到 ResizeObserver
-	// (容器尺寸没变)——子树变更 RAF 节流补测。只看 childList,不观察
-	// attribute:我们自己写 data 属性,观察 attribute 会自激循环。
-	let raf = 0;
-	const mo = new MutationObserver(() => {
-		cancelAnimationFrame(raf);
-		raf = requestAnimationFrame(measure);
-	});
-	mo.observe(el, { childList: true, subtree: true });
-	const onVis = (): void => {
-		if (document.visibilityState === "visible") measure();
-	};
-	document.addEventListener("visibilitychange", onVis);
-	measure();
+	const sub: ScrollShadowSubscriber = { onMeasure, options };
+	let entry = sharedScrollShadows.get(el);
+	if (!entry) {
+		const subs = new Set<ScrollShadowSubscriber>();
+		const measure = (): void => {
+			if (!el.isConnected) return;
+			applyScrollEdgeState(el, effectiveScrollOptions(subs));
+			for (const current of subs) current.onMeasure?.(el);
+		};
+		el.addEventListener("scroll", measure, { passive: true });
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		// 内容增长(流式 / 列表更新)不改 scrollTop 也触不到 ResizeObserver
+		// (容器尺寸没变)——子树变更 RAF 节流补测。只看 childList,不观察
+		// attribute:我们自己写 data 属性,观察 attribute 会自激循环。
+		let raf = 0;
+		const mo = new MutationObserver(() => {
+			cancelAnimationFrame(raf);
+			raf = requestAnimationFrame(measure);
+		});
+		mo.observe(el, { childList: true, subtree: true });
+		const onVis = (): void => {
+			if (document.visibilityState === "visible") measure();
+		};
+		document.addEventListener("visibilitychange", onVis);
+		entry = {
+			subs,
+			measure,
+			destroy: () => {
+				el.removeEventListener("scroll", measure);
+				ro.disconnect();
+				mo.disconnect();
+				cancelAnimationFrame(raf);
+				document.removeEventListener("visibilitychange", onVis);
+			},
+		};
+		sharedScrollShadows.set(el, entry);
+	}
+	const prevInset = effectiveScrollOptions(entry.subs)?.topInset ?? 0;
+	entry.subs.add(sub);
+	const nextInset = effectiveScrollOptions(entry.subs)?.topInset ?? 0;
+	if (entry.subs.size === 1 || nextInset !== prevInset) {
+		entry.measure();
+	} else {
+		sub.onMeasure?.(el);
+	}
 	return () => {
-		el.removeEventListener("scroll", measure);
-		ro.disconnect();
-		mo.disconnect();
-		cancelAnimationFrame(raf);
-		document.removeEventListener("visibilitychange", onVis);
+		const current = sharedScrollShadows.get(el);
+		if (!current?.subs.delete(sub)) return;
+		if (current.subs.size === 0) {
+			current.destroy();
+			sharedScrollShadows.delete(el);
+		} else {
+			current.measure();
+		}
 	};
 }
 
@@ -179,8 +231,10 @@ export function useDeepScrollShadow(
 	rootRef: RefObject<HTMLElement | null>,
 	selector: string,
 	options?: ScrollEdgeOptions,
+	enabled = true,
 ): void {
 	useEffect(() => {
+		if (!enabled) return;
 		let disposed = false;
 		let cleanupIv = 0;
 		const attached = new Map<Element, () => void>();
@@ -232,5 +286,5 @@ export function useDeepScrollShadow(
 			for (const detach of attached.values()) detach();
 			attached.clear();
 		};
-	}, [rootRef, selector, options]);
+	}, [rootRef, selector, options, enabled]);
 }

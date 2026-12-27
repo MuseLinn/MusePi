@@ -54,7 +54,8 @@ export function rememberOutgoingSessionScrollAnchor(
 export function captureViewportAnchor(scroller: HTMLElement): SessionScrollAnchor | null {
 	const scrollerRect = scroller.getBoundingClientRect();
 	const top = scrollerRect.top;
-	let best: { key: string; offset: number; order: number } | null = null;
+	let bestStable: { key: string; offset: number; order: number } | null = null;
+	let bestAny: { key: string; offset: number; order: number } | null = null;
 	for (const el of scroller.querySelectorAll<HTMLElement>("[data-row-index]")) {
 		const index = Number(el.dataset.rowIndex);
 		const key = el.dataset.entryKey;
@@ -62,10 +63,15 @@ export function captureViewportAnchor(scroller: HTMLElement): SessionScrollAncho
 		const rect = el.getBoundingClientRect();
 		if (rect.height === 0 && rect.width === 0) continue;
 		if (rect.bottom <= top + 1) continue;
-		if (best === null || index < best.order) {
-			best = { key, offset: rect.top - top, order: index };
+		const candidate = { key, offset: rect.top - top, order: index };
+		if (bestAny === null || index < bestAny.order) bestAny = candidate;
+		// Synthetic fold/activity keys shift when older history prepends change
+		// entry indices; prefer an entry-id key when one is visible.
+		if (!key.startsWith("fold:") && !key.startsWith("activity:")) {
+			if (bestStable === null || index < bestStable.order) bestStable = candidate;
 		}
 	}
+	const best = bestStable ?? bestAny;
 	return best === null ? null : { key: best.key, offset: best.offset };
 }
 

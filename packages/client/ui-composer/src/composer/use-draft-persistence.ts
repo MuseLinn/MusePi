@@ -105,8 +105,9 @@ export function useDraftPersistence({
 				clearTimeout(draftReportTimerRef.current);
 				draftReportTimerRef.current = null;
 			}
+			const wasDirty = lastSentDraftRef.current === true;
 			lastSentDraftRef.current = false;
-			if (rpc && sessionId) {
+			if (wasDirty && rpc && sessionId) {
 				void rpc.request("session.setDraft", { sessionId, draft: false }).catch(() => {});
 			}
 			return;

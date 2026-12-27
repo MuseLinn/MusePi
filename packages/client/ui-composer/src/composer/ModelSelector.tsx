@@ -89,9 +89,12 @@ export function formatAgentTooltip(option: AgentPresetOption): string | undefine
 	return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
+const agentPresetsCache = new WeakMap<RpcClient, Map<string, AgentPresetOption[]>>();
+
 /**
- * Subscribe to `agentPresets.list` for a composer surface, refreshing on
- * `modes-changed` / `modes.changed` broadcasts and whenever `refreshSeq` bumps.
+ * Subscribe to `agentPresets.list` for a composer surface, caching per
+ * `(rpc, cwd)` and refreshing on `modes-changed` / `modes.changed` broadcasts
+ * or whenever `refreshSeq` bumps.
  */
 export function useAgentPresets(
 	rpc: RpcClient | null | undefined,
@@ -99,7 +102,10 @@ export function useAgentPresets(
 	enabled = true,
 	refreshSeq = 0,
 ): AgentPresetOption[] {
-	const [presets, setPresets] = useState<AgentPresetOption[]>([]);
+	const cacheKey = cwd ?? "";
+	const [presets, setPresets] = useState<AgentPresetOption[]>(() =>
+		rpc ? (agentPresetsCache.get(rpc)?.get(cacheKey) ?? []) : [],
+	);
 	const [eventSeq, setEventSeq] = useState(0);
 
 	useEffect(() => {
@@ -114,6 +120,14 @@ export function useAgentPresets(
 
 	useEffect(() => {
 		if (!rpc || !enabled) return;
+		const byCwd = agentPresetsCache.get(rpc);
+		if (refreshSeq === 0 && eventSeq === 0) {
+			const cached = byCwd?.get(cacheKey);
+			if (cached) {
+				setPresets(cached);
+				return;
+			}
+		}
 		let alive = true;
 		void rpc
 			.request<{ presets?: AgentPresetOption[] } | null>("agentPresets.list", cwd ? { cwd } : {})
@@ -134,6 +148,12 @@ export function useAgentPresets(
 						default: item.default === true,
 					});
 				}
+				let nextByCwd = agentPresetsCache.get(rpc);
+				if (!nextByCwd) {
+					nextByCwd = new Map();
+					agentPresetsCache.set(rpc, nextByCwd);
+				}
+				nextByCwd.set(cacheKey, deduped);
 				setPresets(deduped);
 			})
 			.catch(() => {
@@ -142,7 +162,7 @@ export function useAgentPresets(
 		return () => {
 			alive = false;
 		};
-	}, [rpc, cwd, enabled, refreshSeq, eventSeq]);
+	}, [rpc, cwd, cacheKey, enabled, refreshSeq, eventSeq]);
 
 	return presets;
 }

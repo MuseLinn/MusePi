@@ -3172,6 +3172,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// Runs in layout effect so warm switches with loaded entries settle before
 	// paint instead of flashing the bottom first.
 	useLayoutEffect(() => {
+		pinnedHeightRef.current = null;
 		const remembered = sessionKey ? readSessionScrollAnchor(sessionKey) : null;
 		if (remembered && sessionKey) {
 			pendingSessionRestoreRef.current = { sessionKey, anchor: remembered, retries: 12 };
@@ -4031,17 +4032,19 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	 * heightBefore`). Only a growth at the TOP needs it; rows appended at the bottom
 	 * do not move what is above them.
 	 */
-	const pinnedHeightRef = useRef<{ height: number; startIndex: number } | null>(null);
+	const pinnedHeightRef = useRef<{ height: number; startIndex: number; endIndex: number } | null>(null);
 	useLayoutEffect(() => {
 		const scroller = scrollerEl;
 		if (scroller === null) return;
 		const previous = pinnedHeightRef.current;
 		const height = scroller.scrollHeight;
-		pinnedHeightRef.current = { height, startIndex: windowed.startIndex };
-		if (previous === null) return;
-		// Only when the window moved DOWN (older rows joined at the top) and those rows
-		// added height: that is the case where content shifted under a fixed scrollTop.
-		if (windowed.startIndex <= previous.startIndex) return;
+		pinnedHeightRef.current = { height, startIndex: windowed.startIndex, endIndex: windowed.endIndex };
+		if (previous === null || pendingSessionRestoreRef.current) return;
+		// Only when the window expanded UPWARD (older rows joined at the top, so
+		// startIndex decreased) without also growing at the bottom, and those
+		// rows added height: mixing bottom growth into `height - previous.height`
+		// over-shifts scrollTop downward.
+		if (windowed.startIndex >= previous.startIndex || windowed.endIndex > previous.endIndex) return;
 		const grew = height - previous.height;
 		if (grew <= 0) return;
 		const wasAtBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 4;
@@ -4049,7 +4052,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		programmaticScrollRef.current = true;
 		scroller.scrollTop += grew;
 		lastObservedScrollTopRef.current = scroller.scrollTop;
-	}, [scrollerEl, windowed.startIndex]);
+	}, [scrollerEl, windowed.startIndex, windowed.endIndex]);
 	// Restore remembered session scroll anchor once entries populate and the
 	// target row is mounted in the virtual window.
 	useLayoutEffect(() => {
@@ -4142,6 +4145,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// The bottom lock gate matters: while the tail is followed (streaming),
 	// batched renders can transiently swing the sentinel into the root
 	// margin and must not expand the window to the full history.
+	const windowStartRef = useRef(windowed.startIndex);
+	windowStartRef.current = windowed.startIndex;
 	useEffect(() => {
 		const el = sentinelRef.current;
 		if (!el) return;
@@ -4152,7 +4157,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const scroller = el.closest<HTMLElement>(".gui-transcript") ?? undefined;
 		const obs = new IntersectionObserver(
 			([entry]) => {
-				if (!entry?.isIntersecting || followingRef.current) return;
+				if (!entry?.isIntersecting || followingRef.current || pendingSessionRestoreRef.current) return;
+				// Wait until the local sliding window has actually reached row 0
+				// before paging older daemon history (avoids racing mid-history
+				// session restore and redundant session.history RPCs).
+				if (windowStartRef.current > 0) return;
 				// Reaching the top pages the next older chunk; the caller
 				// guards concurrency and restores the captured key anchor
 				// (anchorCtlRef, double rAF after commit) — virtualization
@@ -4338,28 +4347,14 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			capture: () => {
 				const scroller = scrollerRef.current;
 				if (!scroller) return null;
-				// The first mounted row whose bottom edge is below the viewport top:
-				// with a window, iteration is over the DOM, which IS the mounted set.
-				const top = scroller.scrollTop;
-				let best: { key: string; offset: number; order: number } | null = null;
-				for (const el of scroller.querySelectorAll<HTMLElement>("[data-row-index]")) {
-					const index = Number(el.dataset.rowIndex);
-					const key = el.dataset.entryKey;
-					if (!Number.isFinite(index) || key === undefined) continue;
-					if (el.offsetTop + el.offsetHeight <= top) continue;
-					if (best === null || index < best.order) {
-						best = { key, offset: el.offsetTop - top, order: index };
-					}
-				}
-				return best === null ? null : { key: best.key, offset: best.offset };
+				return captureViewportAnchor(scroller);
 			},
 			restore: anchor => {
 				const scroller = scrollerRef.current;
 				if (!scroller) return;
-				// The captured key is a ROW key (a user row keys by request
-				// identity, not by entry id), so the row is found by that key
-				// rather than by an entry-id lookup that would miss it.
-				const pos = renderRows.findIndex(row => row.kind === "entry" && row.key === anchor.key);
+				// Match any rendered row key (entry or fold summary), mirroring
+				// captureViewportAnchor so fold rows restore accurately too.
+				const pos = renderRows.findIndex(row => row.key === anchor.key);
 				if (pos < 0) return;
 				programmaticScrollRef.current = true;
 				scrollRowIntoView(pos, "start");
@@ -4375,7 +4370,11 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		[renderRows, scrollRowIntoView],
 	);
 	useEffect(() => {
-		if (anchorCtlRef) anchorCtlRef.current = anchorCtl;
+		if (!anchorCtlRef) return;
+		anchorCtlRef.current = anchorCtl;
+		return () => {
+			if (anchorCtlRef.current === anchorCtl) anchorCtlRef.current = null;
+		};
 	}, [anchorCtl, anchorCtlRef]);
 
 	// Scroll-event adjudication (M1.3): our own scrollTop writes set

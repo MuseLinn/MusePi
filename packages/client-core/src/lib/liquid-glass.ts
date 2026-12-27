@@ -412,6 +412,7 @@ function watch(root: SVGElement | null): void {
 		if (node instanceof HTMLElement && node.matches(PANE_SELECTOR) && !panes.has(node)) {
 			panes.set(node, watchPane(node, root));
 		}
+		if (!(node instanceof Document) && node.firstElementChild === null) return;
 		for (const pane of node.querySelectorAll<HTMLElement>(PANE_SELECTOR)) {
 			if (panes.has(pane)) continue;
 			panes.set(pane, watchPane(pane, root));
@@ -419,6 +420,7 @@ function watch(root: SVGElement | null): void {
 	};
 	attach(document);
 	const observer = new MutationObserver(records => {
+		let sawRemoval = false;
 		for (const record of records) {
 			if (record.type === "attributes") {
 				const target = record.target;
@@ -427,15 +429,18 @@ function watch(root: SVGElement | null): void {
 				}
 				continue;
 			}
+			if (record.removedNodes.length > 0) sawRemoval = true;
 			for (const node of record.addedNodes) {
 				if (node instanceof Element) attach(node);
 			}
 		}
 		// A pane that left the document keeps its filter forever otherwise.
-		for (const [pane, entry] of panes) {
-			if (!pane.isConnected) {
-				detachPane(pane, entry);
-				panes.delete(pane);
+		if (sawRemoval) {
+			for (const [pane, entry] of panes) {
+				if (!pane.isConnected) {
+					detachPane(pane, entry);
+					panes.delete(pane);
+				}
 			}
 		}
 	});

@@ -268,11 +268,11 @@
  * appeared after the first paint carries `data-enter` (see Transcript), so
  * history scrolling back into the virtual window never replays it. */
 .tr-vrow[data-enter="true"] .tr-row--user .tr-body {
-	animation: tr-row-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: tr-row-enter 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .tr-root[data-message-layout="bubble"] .tr-vrow[data-enter="true"] .tr-row--assistant .tr-body {
 	--tr-s: 0.988;
-	animation: tr-row-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: tr-row-enter 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes tr-row-enter {
 	from { opacity: 0; transform: translateY(8px) scale(var(--tr-s, 0.985)); }
@@ -3793,29 +3793,15 @@ a.tr-tool-search-title:hover {
 	}
 }
 
-/* ── Session-switch stagger reveal (逐字错峰) ────────────────────────────
+/* ── Session-switch reveal ───────────────────────────────────────────────
  * When ChatView swaps sessions it marks the transcript container with
- * data-switched for ~700ms; rows then fade in one after another so the
- * context swap reads as a transition instead of a hard cut.
- * Timing budget: duration 240ms, tail delay capped at 120ms — the last
- * row settles ~360ms after the swap. The original 210ms tail + 300ms run
- * kept half the transcript invisible for half a second on every switch
- * (user: 切换会话卡顿/延迟感). gui/pet.css carried a conflicting duplicate
- * ladder of this rule — removed; this file is the single source. */
-.gui-transcript[data-switched="1"] .tr-row,
-.gui-transcript[data-switched="1"] .tr-divider,
-.gui-transcript[data-switched="1"] .tr-marker {
-	animation: tr-switch-in 240ms var(--spring) both;
+ * data-switched for ~700ms; animate the persistent `.tr-root` surface once
+ * (instead of 80+ `.tr-row` nodes) so the swap reads smoothly without
+ * registering dozens of per-row CSSAnimations on DocumentTimeline (which
+ * pinned detached `.tr-row` trees across session switches in Blink). */
+.gui-transcript[data-switched="1"] .tr-root {
+	animation: tr-switch-in 240ms var(--spring);
 }
-
-.gui-transcript[data-switched="1"] .tr-row:nth-child(2) { animation-delay: 15ms; }
-.gui-transcript[data-switched="1"] .tr-row:nth-child(3) { animation-delay: 30ms; }
-.gui-transcript[data-switched="1"] .tr-row:nth-child(4) { animation-delay: 45ms; }
-.gui-transcript[data-switched="1"] .tr-row:nth-child(5) { animation-delay: 60ms; }
-.gui-transcript[data-switched="1"] .tr-row:nth-child(6) { animation-delay: 75ms; }
-.gui-transcript[data-switched="1"] .tr-row:nth-child(7) { animation-delay: 90ms; }
-.gui-transcript[data-switched="1"] .tr-row:nth-child(8) { animation-delay: 105ms; }
-.gui-transcript[data-switched="1"] .tr-row:nth-child(n + 9) { animation-delay: 120ms; }
 
 @keyframes tr-switch-in {
 	from {
@@ -3829,15 +3815,11 @@ a.tr-tool-search-title:hover {
 }
 
 /* Motion-off / reduced-motion: the swap lands instantly. */
-.gui-motion-off .gui-transcript[data-switched="1"] .tr-row,
-.gui-motion-off .gui-transcript[data-switched="1"] .tr-divider,
-.gui-motion-off .gui-transcript[data-switched="1"] .tr-marker {
+.gui-motion-off .gui-transcript[data-switched="1"] .tr-root {
 	animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
-	.gui-transcript[data-switched="1"] .tr-row,
-	.gui-transcript[data-switched="1"] .tr-divider,
-	.gui-transcript[data-switched="1"] .tr-marker {
+	.gui-transcript[data-switched="1"] .tr-root {
 		animation: none;
 	}
 }

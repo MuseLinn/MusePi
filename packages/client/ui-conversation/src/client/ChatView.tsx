@@ -186,7 +186,6 @@ import { setDockOpen } from "@musepi/client-core/src/lib/terminal-dock-state";
 import { transcriptPathIds } from "@musepi/client-core/src/lib/turn-map-path";
 import { type UsePanelTabsResult, usePanelTabs } from "@musepi/client-core/src/lib/use-panel-tabs";
 import { usePointerDrag } from "@musepi/client-core/src/lib/use-pointer-drag";
-import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useStore } from "@musepi/client-core/src/lib/use-store";
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
 import {
@@ -2273,7 +2272,7 @@ export function ChatView({
 	// 头部预留才出现——见 TRANSCRIPT_HEAD_INSET;island 的 pod 会把这
 	// 段预留撑高,所以 inset 跟着实测的 deck 静高一起走。
 	const islandScrollEdge = useMemo(() => ({ topInset: TRANSCRIPT_HEAD_INSET + islandDeckRestH }), [islandDeckRestH]);
-	useScrollShadow(transcriptRef, undefined, islandScrollEdge);
+	// useDeepScrollShadow attaches the root scroller too (deduped in scroll-shadow).
 	useDeepScrollShadow(transcriptRef, ".tv-pre, .tv-diff, .tv-diff-sbs-cell", islandScrollEdge);
 
 	/**
@@ -2338,19 +2337,15 @@ export function ChatView({
 	// transition instead of a hard cut. The marker is removed after the
 	// animation so streaming updates re-render normally.
 	//
-	// Entering a session always lands on the LATEST message round (TUI
-	// resume parity): the .gui-transcript element is reused across sessions
-	// (no remount), so its scrollTop and the Transcript's bottom-lock ref
-	// would otherwise leak from the previous session — a stale mid-history
-	// position on every switch. Jump the scroller to the tail here; the
-	// programmatic scroll fires the Transcript's scroll listener, which
-	// re-arms the bottom lock so follow-up streaming stays pinned.
+	// Scroll landing on switch (remembered anchor or tail) is owned solely by
+	// Transcript's layout effect; this effect only pulses the switch stagger
+	// reveal, cancels in-flight animations on teardown so Blink's
+	// DocumentTimeline releases unmounted rows, and clears session-scoped UI state.
 	useEffect(() => {
 		if (!store) return;
 		const el = transcriptRef.current;
 		if (el) {
 			el.dataset.switched = "1";
-			el.scrollTop = el.scrollHeight;
 		}
 		// #12: the revert dock is session state — its undo target (fromLeafKey)
 		// belongs to the PREVIOUS session, and acting on it in the new session
@@ -2379,7 +2374,15 @@ export function ChatView({
 		const timer = setTimeout(() => {
 			if (el) delete el.dataset.switched;
 		}, 700);
-		return () => clearTimeout(timer);
+		return () => {
+			clearTimeout(timer);
+			if (el) {
+				delete el.dataset.switched;
+				if (typeof el.getAnimations === "function") {
+					for (const anim of el.getAnimations({ subtree: true })) anim.cancel();
+				}
+			}
+		};
 	}, [store?.sessionId, store]);
 	// Quote chips retain their source entry so a later card can jump back to it.
 	const [quotes, setQuotes] = useState<DisplayContext[]>([]);

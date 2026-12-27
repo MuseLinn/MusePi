@@ -4,7 +4,7 @@ GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
 	ErrorBoundary,
@@ -97,6 +97,32 @@ describe("ErrorBoundary inline scope", () => {
 		);
 		expect(div.querySelector(".thrower-ok")?.textContent).toBe("alive");
 		expect(div.querySelector(".gui-inline-error")).toBeNull();
+	});
+
+	it("keeps healthy children mounted when resetKey changes", () => {
+		let mounts = 0;
+		let unmounts = 0;
+		function Counter(): ReactNode {
+			useEffect(() => {
+				mounts += 1;
+				return () => {
+					unmounts += 1;
+				};
+			}, []);
+			return <span className="probe">ok</span>;
+		}
+		render(
+			<ErrorBoundary variant="region" scope="session" resetKey="session-a">
+				<Counter />
+			</ErrorBoundary>,
+		);
+		rerender(
+			<ErrorBoundary variant="region" scope="session" resetKey="session-b">
+				<Counter />
+			</ErrorBoundary>,
+		);
+		expect(mounts).toBe(1);
+		expect(unmounts).toBe(0);
 	});
 
 	it("function fallback receives the error and a working reset", () => {

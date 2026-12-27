@@ -1770,14 +1770,6 @@ export const Markdown = memo(function Markdown({
 	// consistent; expanding re-renders from the full text.
 	const revealInput = truncated ? fullText.slice(0, LONG_TEXT_CHARS) : fullText;
 	const rootRef = useRef<HTMLDivElement | null>(null);
-	// 横向边缘羽化:表格 / 代码块 / KaTeX / mermaid / 用量行都是
-	// dangerouslySetInnerHTML 出来的 raw HTML,React 拿不到内部 ref——
-	// 深扫描挂在 root 上,流式重建时 MutationObserver 增量补挂。
-	// 左右羽化只在真实横向溢出时出现(data-left/right-scroll)。
-	useDeepScrollShadow(
-		rootRef,
-		".tr-table-scroll, .tr-md pre, .katex-display, .tr-mermaid, .tr-mermaid-ascii, .tr-usage",
-	);
 	const [copiedHash, setCopiedHash] = useState<string | null>(null);
 	// 表格加宽: widened tables by content hash, persisted so a remount (session
 	// switch, transcript virtualization) keeps the user's choice. Held in a ref
@@ -1963,7 +1955,7 @@ export const Markdown = memo(function Markdown({
 
 	useLayoutEffect(() => {
 		const root = rootRef.current;
-		if (!highlight || !root) return;
+		if (!highlight || !root || !render.html.includes("data-hl-hash")) return;
 		// Defer to rAF so the DOM is stable before we scan + dispatch IPC;
 		// this batches highlights to paint cycles and avoids firing on
 		// intermediate innerHTML rebuilds during streaming.
@@ -2053,7 +2045,7 @@ export const Markdown = memo(function Markdown({
 	// and a block can be re-rendered by an unrelated stream tick.
 	useLayoutEffect(() => {
 		const root = rootRef.current;
-		if (!root) return;
+		if (!root || !render.html.includes("data-ui-block")) return;
 		applyAnswers(root);
 		// A settled reply with a block that never drew asks for one repair by
 		// itself (GenUI auto-repair parity). It waits for the reply to settle
@@ -2064,7 +2056,7 @@ export const Markdown = memo(function Markdown({
 		if (repair === "reply" && !streaming && !pending && !working) autoRepairFailedBlocks(root);
 		setAnswerMarks(() => applyAnswers(document));
 		return () => setAnswerMarks(null);
-	}, [text, streaming, pending, working, repair]);
+	}, [text, render.html, streaming, pending, working, repair]);
 
 	// Text typed into a block's field never reaches React: it belongs to the
 	// block's own answer state.
@@ -2077,9 +2069,9 @@ export const Markdown = memo(function Markdown({
 	// highlight pass; cache keeps repeated renders instant.
 	useLayoutEffect(() => {
 		const root = rootRef.current;
-		if (!root) return;
+		if (!root || !render.html.includes("<img")) return;
 		resolveLocalImages(root, localImageBridge() ?? {}, localImageCache, basePath);
-	}, [text]);
+	}, [text, render.html]);
 
 	// Inline chipify (#W375): paths in prose + strict inline-code files become
 	// clickable chips on the fresh DOM each commit (innerHTML rebuilds per
@@ -2103,6 +2095,21 @@ export const Markdown = memo(function Markdown({
 	// morphicon), not by rewriting the markdown HTML — a string swap replaced
 	// the whole body and dropped the icon element with it.
 	const body = render.html;
+	const hasScrollableBlocks =
+		body.includes("tr-table-scroll") ||
+		body.includes("<pre") ||
+		body.includes("katex-display") ||
+		body.includes("tr-mermaid") ||
+		body.includes("tr-usage");
+	// 横向边缘羽化:表格 / 代码块 / KaTeX / mermaid / 用量行都是
+	// dangerouslySetInnerHTML 出来的 raw HTML,React 拿不到内部 ref——
+	// 仅在 HTML 实际包含对应容器时才挂深扫描与 observer,纯文本消息零开销。
+	useDeepScrollShadow(
+		rootRef,
+		".tr-table-scroll, .tr-md pre, .katex-display, .tr-mermaid, .tr-mermaid-ascii, .tr-usage",
+		undefined,
+		hasScrollableBlocks,
+	);
 	const fragments = useMemo(() => splitTableFragments(body), [body]);
 
 	// `morphicons` needs the element instance: plant the resting glyph after
@@ -2110,7 +2117,7 @@ export const Markdown = memo(function Markdown({
 	// the click handler already resolved.
 	useLayoutEffect(() => {
 		const host = rootRef.current;
-		if (!host) return;
+		if (!host || !render.html.includes("morph-icon")) return;
 		defineMorphIcon();
 		const globalLines = document.documentElement.classList.contains("gui-code-lines");
 		for (const glyph of host.querySelectorAll<MorphIconElement>("morph-icon[data-glyph]")) {
@@ -2137,9 +2144,12 @@ export const Markdown = memo(function Markdown({
 	// plain inline SVG, which is swapped instead. Table and diagram blocks are
 	// React components and own their copy state — writing here as well would be
 	// a second writer for the same attribute.
+	const prevCopiedHashRef = useRef<string | null>(null);
 	useLayoutEffect(() => {
+		const prev = prevCopiedHashRef.current;
+		prevCopiedHashRef.current = copiedHash;
 		const host = rootRef.current;
-		if (!host) return;
+		if (!host || (prev === null && copiedHash === null) || !render.html.includes("tr-code-copy")) return;
 		for (const button of host.querySelectorAll<HTMLElement>(".tr-code-copy")) {
 			const copied = copiedHash != null && button.dataset.copyHash === copiedHash;
 			button.toggleAttribute("data-copied", copied);

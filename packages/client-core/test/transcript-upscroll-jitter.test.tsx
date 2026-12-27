@@ -230,17 +230,22 @@ describe("transcript sliding window (mount layer)", () => {
 		expect(new Set(atTail).size).toBe(atTail.length);
 		expect(atTail).toContain("e-299");
 
-		// Now scroll to the top edge: older rows join above, no key is
-		// mounted twice, and rows the overlap keeps retain their identity.
+		// Now scroll to the top edge: first step brings older rows in while
+		// keeping the tail rows overlapped in place (identity survives), then
+		// walking all the way up reaches row 0 within the window cap.
 		const tailFirst = atTail[0]!;
+		await scrollTo(h, 0);
+		const afterStep = h.rowKeys();
+		expect(new Set(afterStep).size).toBe(afterStep.length);
+		expect(afterStep).toContain(tailFirst);
+		expect(
+			afterStep.indexOf(tailFirst),
+			`tail window ${atTail[0]}..${atTail.at(-1)} (${atTail.length}) -> step window ${afterStep[0]}..${afterStep.at(-1)} (${afterStep.length})`,
+		).toBeGreaterThan(0);
 		for (let i = 0; i < 8; i++) await scrollTo(h, 0);
 		const afterUp = h.rowKeys();
 		expect(new Set(afterUp).size).toBe(afterUp.length);
-		expect(afterUp).toContain(tailFirst);
-		expect(
-			afterUp.indexOf(tailFirst),
-			`tail window ${atTail[0]}..${atTail.at(-1)} (${atTail.length}) -> up window ${afterUp[0]}..${afterUp.at(-1)} (${afterUp.length})`,
-		).toBeGreaterThan(0);
+		expect(afterUp.length).toBeLessThanOrEqual(TRANSCRIPT_WINDOW_MAX);
 		// The very first row is back: the window walked all the way up.
 		expect(afterUp[0]).toBe("e-0");
 
