@@ -519,10 +519,12 @@ export function BotSettingsDialog({
 			let effectiveDest = destination;
 			const bridge = shellBridge();
 			if (destination.kind === "wsl") {
-				const distro = destination.distro?.trim() ?? "";
+				let distro = destination.distro?.trim() ?? "";
 				let wslMusepiPath: string | undefined;
 				if (distro && bridge?.readWslDistroGuid) {
-					const guidRes = await bridge.readWslDistroGuid({ distro }).catch(() => null);
+					const guidRes = await bridge
+						.readWslDistroGuid({ distro, expectedGuid: destination.expectedWslDistroGuid })
+						.catch(() => null);
 					if (guidRes?.ok) {
 						const guidVerdict = verifyWslDistroGuid(destination.expectedWslDistroGuid, guidRes.guid);
 						if (guidVerdict.kind === "mismatch") {
@@ -536,6 +538,10 @@ export function BotSettingsDialog({
 						}
 						if (guidVerdict.kind === "pin") {
 							effectiveDest = { ...effectiveDest, expectedWslDistroGuid: guidVerdict.guid };
+						}
+						if (guidRes.renamedFrom && guidRes.distro && guidRes.distro !== distro) {
+							distro = guidRes.distro;
+							effectiveDest = { ...effectiveDest, distro };
 						}
 					}
 				}
@@ -602,7 +608,8 @@ export function BotSettingsDialog({
 			}
 			if (
 				effectiveDest.url !== destination.url ||
-				effectiveDest.expectedWslDistroGuid !== destination.expectedWslDistroGuid
+				effectiveDest.expectedWslDistroGuid !== destination.expectedWslDistroGuid ||
+				effectiveDest.distro !== destination.distro
 			) {
 				storeTarget(envTargets, effectiveDest);
 			}

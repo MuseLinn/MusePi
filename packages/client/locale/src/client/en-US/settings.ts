@@ -9141,6 +9141,8 @@ export const settings = {
 	"settings.wslStartFailed": 'Could not start the daemon in WSL "{distro}": {error}',
 	"settings.wslDistroGuidMismatch":
 		'WSL "{distro}" registration GUID changed (expected {expected}, got {actual}); the distribution may have been reinstalled. Switch aborted.',
+	"settings.wslDistroRenamed":
+		'Detected WSL distro rename "{from}" -> "{to}" via registration GUID; target updated automatically.',
 	"settings.wslInstallButton": "Install in WSL",
 	"settings.wslInstalling": "Installing in WSL…",
 	"settings.wslInstallDone": 'Installed in WSL "{distro}"; re-probing…',

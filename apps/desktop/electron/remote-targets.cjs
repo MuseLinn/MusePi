@@ -135,18 +135,37 @@ function isTransientExit(errorText) {
 }
 
 /**
- * Schedule a bounded auto-restart after an unexpected ssh exit.
+ * Classify a WSL daemon failure as permanent (`blocked`) or retryable (`transient`).
  *
- * Only ssh tunnels restart: they are pure forwards with no state to lose,
- * and their classic death (sleep, network drop, remote reset) is exactly
- * the transient kind. A wsl/docker daemon that exits is a different signal
- * (the daemon itself died) and stays a plain failure for the user to retry.
+ * Missing `musepi`, unknown distro names, permission errors, and bridge bind
+ * failures will not heal on retry; unexpected exits (e.g. `wsl --shutdown`,
+ * sleep/wake, relay drop) are transient and eligible for bounded restarts.
+ */
+function classifyWslFailure(errorText) {
+	const text = String(errorText ?? "");
+	if (
+		/musepi.*(not found|No such file|ENOENT|cannot find)|command not found|no distribution with the supplied name|not-found|invalid-distro|no stdio relay runtime|stdio bridge bind failed|Permission denied|EACCES/i.test(
+			text,
+		)
+	) {
+		return "blocked";
+	}
+	return "transient";
+}
+
+/**
+ * Schedule a bounded auto-restart after an unexpected ssh or running WSL exit.
+ *
+ * Only records that reached active service (`desired === true`) restart; an
+ * explicit `stopTarget` or an initial startup failure leaves `desired === false`.
  */
 function scheduleRestart(record) {
-	if (record.kind !== "ssh" || !record.desired) return;
+	if ((record.kind !== "ssh" && record.kind !== "wsl") || !record.desired) return;
 	const backoff = timeouts.restartBackoff;
 	if (record.restarts >= backoff.length) return;
-	if (!isTransientExit(record.error)) return;
+	const transient =
+		record.kind === "wsl" ? classifyWslFailure(record.error) === "transient" : isTransientExit(record.error);
+	if (!transient) return;
 	const delay = backoff[record.restarts];
 	record.restarts += 1;
 	record.error = `${record.error} — restarting in ${Math.round(delay / 1000)}s (attempt ${record.restarts}/${backoff.length})`;
@@ -156,7 +175,11 @@ function scheduleRestart(record) {
 		if (!record.desired) return;
 		// Carry the attempt count into the replacement record: without it
 		// every restart would start from zero and loop forever.
-		void startSshTunnel(record.startInput, { restarts: record.restarts }).catch(() => {});
+		const restart =
+			record.kind === "wsl"
+				? startWslDaemon(record.startInput, { restarts: record.restarts })
+				: startSshTunnel(record.startInput, { restarts: record.restarts });
+		void restart.catch(() => {});
 	}, delay);
 	record.restartTimer.unref?.();
 }
@@ -867,6 +890,8 @@ async function execContainer(input) {
 	const outcome = await waitForPort(hostPort, timeouts.daemon, () => record.status !== "failed" && stillOwned(record));
 	if (record.status === "failed") return { ok: false, reason: "failed", status: statusOf(record) };
 	if (outcome === "open") {
+		record.desired = true;
+		record.restarts = 0;
 		record.status = "running";
 		return { ok: true, status: emit(record) };
 	}
@@ -924,7 +949,7 @@ async function probeWslMusepi(options = {}) {
 			"--exec",
 			"sh",
 			"-c",
-			'if command -v musepi >/dev/null 2>&1; then mp=$(command -v musepi); echo "musepi=1:$mp:$(musepi --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/musepi:$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/node_modules/.bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/node_modules/.bin/musepi:$("$HOME/.musepi/bin/node_modules/.bin/musepi" --version 2>/dev/null | head -n1)"; else echo musepi=0; fi',
+			'mp=""; if command -v musepi >/dev/null 2>&1; then cand=$(command -v musepi); case "$cand" in /mnt/*) ;; *) mp="$cand" ;; esac; fi; if [ -n "$mp" ]; then echo "musepi=1:$mp:$("$mp" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/musepi:$("$HOME/.musepi/bin/musepi" --version 2>/dev/null | head -n1)"; elif [ -x "$HOME/.musepi/bin/node_modules/.bin/musepi" ]; then echo "musepi=1:$HOME/.musepi/bin/node_modules/.bin/musepi:$("$HOME/.musepi/bin/node_modules/.bin/musepi" --version 2>/dev/null | head -n1)"; else echo musepi=0; fi',
 		],
 		options.timeoutMs ?? 8_000,
 	);
@@ -1009,7 +1034,13 @@ function parseWslDistroRegistrations(output) {
 	return registrations;
 }
 
-/** Read a WSL distro's Windows Lxss registration GUID (survives rename, changes on reinstall). */
+/**
+ * Read a WSL distro's Windows Lxss registration GUID (survives rename, changes on reinstall).
+ *
+ * When `options.expectedGuid` is supplied and the stored name is gone, falls
+ * back to matching by GUID so renamed distros report `{ distro, renamedFrom }`
+ * instead of appearing lost.
+ */
 async function readWslDistroRegistryId(options = {}) {
 	const distro = typeof options.distro === "string" ? options.distro.trim() : "";
 	if (!distro || distro.startsWith("-")) return { ok: false, reason: "invalid-distro" };
@@ -1030,21 +1061,57 @@ async function readWslDistroRegistryId(options = {}) {
 	}
 	const regs = parseWslDistroRegistrations(decodeWslOutput(result.stdout));
 	const hit = regs.find(entry => entry.distro.toLowerCase() === distro.toLowerCase());
-	if (!hit) return { ok: false, reason: "not-found" };
-	return { ok: true, guid: hit.id, version: hit.version };
+	if (hit) return { ok: true, guid: hit.id, version: hit.version, distro: hit.distro };
+	const expectedGuid = typeof options.expectedGuid === "string" ? options.expectedGuid.trim().toLowerCase() : "";
+	if (expectedGuid) {
+		const renamed = regs.find(entry => entry.id === expectedGuid);
+		if (renamed) {
+			return {
+				ok: true,
+				guid: renamed.id,
+				version: renamed.version,
+				distro: renamed.distro,
+				renamedFrom: distro,
+			};
+		}
+	}
+	return { ok: false, reason: "not-found" };
 }
 
-/** Explicit user-triggered install into the isolated `$HOME/.musepi/bin` prefix inside WSL. */
+/**
+ * Explicit user-triggered install into the isolated `$HOME/.musepi/bin` prefix inside WSL.
+ *
+ * Refuses Windows interop `/mnt/*` `node` or `npm` so a distro without Linux
+ * Node.js never runs the host's Windows npm silently.
+ */
 async function installWslMusepi(options = {}) {
 	const distro = typeof options.distro === "string" ? options.distro.trim() : "";
 	if (!distro || distro.startsWith("-")) return { ok: false, reason: "invalid-distro" };
 	const cmd = buildRemoteInstallCommand({ version: options.version });
+	const guardedScript = [
+		'npm_bin="$(command -v npm 2>/dev/null || true)"',
+		'node_bin="$(command -v node 2>/dev/null || true)"',
+		'case "$npm_bin" in ""|/mnt/*) echo "linux_npm_missing:${npm_bin:-none}:${node_bin:-none}" >&2; exit 69 ;; esac',
+		'case "$node_bin" in ""|/mnt/*) echo "linux_npm_missing:${npm_bin:-none}:${node_bin:-none}" >&2; exit 69 ;; esac',
+		cmd,
+	].join("\n");
 	const result = await runOnce(
 		options.wslCommand ?? "wsl.exe",
-		["-d", distro, "--exec", "sh", "-c", cmd],
+		["-d", distro, "--exec", "sh", "-c", guardedScript],
 		options.timeoutMs ?? 180_000,
 	);
 	if (!result.ok) {
+		const combined = `${result.stderr}\n${result.stdout}`;
+		const missingMatch = /linux_npm_missing:([^\s:]*):([^\s]*)/.exec(combined);
+		if (missingMatch || result.code === 69) {
+			const resolvedNpm = missingMatch?.[1] && missingMatch[1] !== "none" ? missingMatch[1] : "not found";
+			const resolvedNode = missingMatch?.[2] && missingMatch[2] !== "none" ? missingMatch[2] : "not found";
+			return {
+				ok: false,
+				reason: "linux-npm-missing",
+				error: `No Linux node/npm found inside WSL "${distro}" (node: ${resolvedNode}, npm: ${resolvedNpm}). Install Linux Node.js inside WSL first (Windows /mnt/* interop is ignored).`,
+			};
+		}
 		return {
 			ok: false,
 			reason: /not installed|not on PATH|ENOENT/.test(result.stderr) ? "wsl-not-found" : "install-failed",
@@ -1067,7 +1134,7 @@ function wslServeArgs(distro, port) {
  * through `wsl.exe` stdio to `127.0.0.1:<remotePort>` inside WSL — avoiding
  * WSL2 `localhostForwarding` altogether (Orca parity).
  */
-async function startWslDaemon(input) {
+async function startWslDaemon(input, internal = {}) {
 	const key = input.targetId;
 	const existing = owned.get(key);
 	if (existing && stillOwned(existing)) return { ok: false, reason: "already-running", status: statusOf(existing) };
@@ -1102,6 +1169,15 @@ async function startWslDaemon(input) {
 		remotePort,
 		distro: input.distro,
 		stdioBridge: null,
+		// Armed only once the daemon reaches `running`, so initial setup errors
+		// fail fast while unexpected exits after start get bounded restarts.
+		desired: internal.restarts > 0,
+		restarts: internal.restarts ?? 0,
+		restartTimer: null,
+		startInput: {
+			...input,
+			...(useStdioBridge ? { remotePort } : {}),
+		},
 	};
 	owned.set(key, record);
 	spawnOwned(record, input.wslCommand ?? "wsl.exe", args);
@@ -1143,6 +1219,8 @@ async function startWslDaemon(input) {
 				return { ok: false, reason: "bridge-failed", status: emit(record) };
 			}
 		}
+		record.desired = true;
+		record.restarts = 0;
 		record.status = "running";
 		return { ok: true, status: emit(record) };
 	}
@@ -1216,7 +1294,8 @@ function listTargets() {
 async function resumeDesiredTargets() {
 	const jobs = [];
 	for (const record of [...owned.values()]) {
-		if (record.kind !== "ssh" || !record.desired) continue;
+		if ((record.kind !== "ssh" && record.kind !== "wsl") || !record.desired) continue;
+		const restartFn = record.kind === "wsl" ? startWslDaemon : startSshTunnel;
 		jobs.push(
 			(async () => {
 				if (stillOwned(record)) {
@@ -1227,6 +1306,8 @@ async function resumeDesiredTargets() {
 					record.desired = false;
 					clearTimeout(record.restartTimer);
 					record.restartTimer = null;
+					await record.stdioBridge?.close?.().catch?.(() => {});
+					record.stdioBridge = null;
 					owned.delete(record.targetId);
 					const child = record.child;
 					await new Promise(resolve => {
@@ -1242,12 +1323,12 @@ async function resumeDesiredTargets() {
 							resolve();
 						}
 					});
-					await startSshTunnel(record.startInput).catch(() => {});
+					await restartFn(record.startInput).catch(() => {});
 					return;
 				}
 				clearTimeout(record.restartTimer);
 				record.restartTimer = null;
-				await startSshTunnel(record.startInput).catch(() => {});
+				await restartFn(record.startInput).catch(() => {});
 			})(),
 		);
 	}
@@ -1266,6 +1347,7 @@ module.exports = {
 	buildSshTunnelArgs,
 	classifyDockerError,
 	classifySshFailure,
+	classifyWslFailure,
 	containersPublishing,
 	createWslStdioBridge,
 	decodeWslOutput,

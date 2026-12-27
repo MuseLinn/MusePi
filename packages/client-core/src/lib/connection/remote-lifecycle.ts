@@ -137,10 +137,14 @@ export interface ShellBridge {
 		| { ok: true; installed: false; installCommand?: string }
 		| { ok: false; reason: string; error?: string }
 	>;
-	/** Read a WSL distro's Windows Lxss registration GUID to catch replaced distros. */
+	/** Read a WSL distro's Windows Lxss registration GUID to catch replaced or renamed distros. */
 	readWslDistroGuid?(input: {
 		distro: string;
-	}): Promise<{ ok: true; guid: string; version: 1 | 2 | null } | { ok: false; reason: string; error?: string }>;
+		expectedGuid?: string;
+	}): Promise<
+		| { ok: true; guid: string; version: 1 | 2 | null; distro?: string; renamedFrom?: string }
+		| { ok: false; reason: string; error?: string }
+	>;
 	/** Explicit user-triggered install into `$HOME/.musepi/bin` inside WSL. */
 	installWslMusepi?(input: {
 		distro: string;

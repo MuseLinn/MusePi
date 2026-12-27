@@ -5682,11 +5682,13 @@ function AppInner(): ReactNode {
 
 			try {
 				if (target.kind === "wsl") {
-					const distro = target.distro?.trim() ?? "";
+					let distro = target.distro?.trim() ?? "";
 					let wslMusepiPath: string | undefined;
-					// 0) Pin/verify Windows Lxss registration GUID to catch replaced distros.
+					// 0) Pin/verify Windows Lxss registration GUID and follow distro renames.
 					if (distro && bridge?.readWslDistroGuid) {
-						const guidRes = await bridge.readWslDistroGuid({ distro }).catch(() => null);
+						const guidRes = await bridge
+							.readWslDistroGuid({ distro, expectedGuid: target.expectedWslDistroGuid })
+							.catch(() => null);
 						if (guidRes?.ok) {
 							const guidVerdict = verifyWslDistroGuid(target.expectedWslDistroGuid, guidRes.guid);
 							if (guidVerdict.kind === "mismatch") {
@@ -5701,6 +5703,16 @@ function AppInner(): ReactNode {
 							}
 							if (guidVerdict.kind === "pin") {
 								effectiveTarget = { ...effectiveTarget, expectedWslDistroGuid: guidVerdict.guid };
+							}
+							if (guidRes.renamedFrom && guidRes.distro && guidRes.distro !== distro) {
+								const prevDistro = distro;
+								distro = guidRes.distro;
+								effectiveTarget = { ...effectiveTarget, distro };
+								pushActionToast({
+									kind: "info",
+									dedupeKey: `wsl-renamed:${target.id}`,
+									message: t("settings.wslDistroRenamed", { from: prevDistro, to: distro }),
+								});
 							}
 						}
 					}
@@ -5785,10 +5797,11 @@ function AppInner(): ReactNode {
 					preserveOnFailure: preserve,
 				});
 
-				// 4) Commit chosen target & persisted endpoint/GUID ONLY after connect + verify succeeded.
+				// 4) Commit chosen target & persisted endpoint/GUID/distro ONLY after connect + verify succeeded.
 				if (
 					effectiveTarget.url !== target.url ||
-					effectiveTarget.expectedWslDistroGuid !== target.expectedWslDistroGuid
+					effectiveTarget.expectedWslDistroGuid !== target.expectedWslDistroGuid ||
+					effectiveTarget.distro !== target.distro
 				) {
 					setConnTargets(current => storeTarget(current, effectiveTarget));
 				}
@@ -5847,7 +5860,82 @@ function AppInner(): ReactNode {
 			return;
 		}
 		if (target.kind === "wsl") {
-			void bridge.startWslDaemon?.({ id: target.id, distro: target.distro ?? "", port: localPort });
+			void (async () => {
+				let effectiveTarget = target;
+				let distro = target.distro?.trim() ?? "";
+				let musepiPath: string | undefined;
+				if (distro && bridge.readWslDistroGuid) {
+					const guidRes = await bridge
+						.readWslDistroGuid({ distro, expectedGuid: target.expectedWslDistroGuid })
+						.catch(() => null);
+					if (guidRes?.ok) {
+						const guidVerdict = verifyWslDistroGuid(target.expectedWslDistroGuid, guidRes.guid);
+						if (guidVerdict.kind === "mismatch") {
+							pushActionToast({
+								kind: "error",
+								dedupeKey: `env-switch-err:${target.id}`,
+								message: t("settings.wslDistroGuidMismatch", {
+									distro,
+									expected: guidVerdict.expectedGuid.slice(0, 8),
+									actual: guidVerdict.actualGuid.slice(0, 8),
+								}),
+							});
+							return;
+						}
+						if (guidVerdict.kind === "pin") {
+							effectiveTarget = { ...effectiveTarget, expectedWslDistroGuid: guidVerdict.guid };
+						}
+						if (guidRes.renamedFrom && guidRes.distro && guidRes.distro !== distro) {
+							const prevDistro = distro;
+							distro = guidRes.distro;
+							effectiveTarget = { ...effectiveTarget, distro };
+							pushActionToast({
+								kind: "info",
+								dedupeKey: `wsl-renamed:${target.id}`,
+								message: t("settings.wslDistroRenamed", { from: prevDistro, to: distro }),
+							});
+						}
+					}
+				}
+				if (distro && bridge.probeWslMusepi) {
+					const probe = await bridge.probeWslMusepi({ distro });
+					const verdict = evaluateWslProbeOutcome(probe, distro);
+					if (!verdict.ok) {
+						pushActionToast({
+							kind: "error",
+							dedupeKey: `env-switch-err:${target.id}`,
+							message: verdict.installCommand
+								? t("settings.wslMusepiMissing", { distro, cmd: verdict.installCommand })
+								: t("settings.wslProbeFailed", { distro, error: verdict.detail }),
+						});
+						return;
+					}
+					musepiPath = verdict.path;
+				}
+				const started = await bridge.startWslDaemon?.({
+					id: target.id,
+					distro,
+					port: localPort,
+					...(musepiPath ? { musepiPath } : {}),
+				});
+				if (
+					started &&
+					(started.ok || started.reason === "already-running") &&
+					(effectiveTarget.expectedWslDistroGuid !== target.expectedWslDistroGuid ||
+						effectiveTarget.distro !== target.distro)
+				) {
+					setConnTargets(current => storeTarget(current, effectiveTarget));
+				} else if (started && !started.ok) {
+					pushActionToast({
+						kind: "error",
+						dedupeKey: `env-switch-err:${target.id}`,
+						message: t("settings.wslStartFailed", {
+							distro,
+							error: started.status?.error || started.error || started.reason,
+						}),
+					});
+				}
+			})();
 			return;
 		}
 		if (target.kind === "docker") {

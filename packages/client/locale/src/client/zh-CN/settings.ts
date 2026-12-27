@@ -8742,6 +8742,7 @@ export const settings = {
 	"settings.wslStartFailed": "无法启动 WSL「{distro}」中的守护进程：{error}",
 	"settings.wslDistroGuidMismatch":
 		"WSL「{distro}」的注册 GUID 已变化（预期 {expected}，实际 {actual}），发行版可能已被卸载重装。已取消切换以防串台。",
+	"settings.wslDistroRenamed": "检测到 WSL 发行版已从「{from}」重命名为「{to}」，已按注册 GUID 自动更新。",
 	"settings.wslInstallButton": "在 WSL 中安装",
 	"settings.wslInstalling": "正在安装到 WSL…",
 	"settings.wslInstallDone": "已在 WSL「{distro}」中完成安装，正在重新检测…",

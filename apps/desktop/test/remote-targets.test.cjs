@@ -837,6 +837,7 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 			ok: true,
 			guid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
 			version: 2,
+			distro: "Ubuntu-24.04",
 		});
 		expect(
 			await targets.readWslDistroRegistryId({
@@ -967,7 +968,7 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 		expect(ok.ok).toBe(true);
 		expect(ok.command).toBe(targets.buildRemoteInstallCommand({ version: "0.8.6" }));
 		expect(readArgvLog(dir)[0]).toContain("-d Ubuntu-24.04 --exec sh -c");
-		expect(readArgvLog(dir)[0]).toContain("$HOME/.musepi/bin");
+		expect(readArgvLog(dir).join("\n")).toContain("$HOME/.musepi/bin");
 
 		const failFakes = useFakes({ "wsl.exe": 'process.stderr.write("network error\\n"); process.exit(1);' });
 		const fail = await targets.installWslMusepi({
@@ -1005,5 +1006,96 @@ describe("wsl distro GUID pinning, stdio bridge and explicit install (Orca parit
 		const fakes = useFakes({ "wsl.exe": `${LOG_ARGV(dir)} process.stdout.write("musepi=0\\n");` });
 		await targets.probeWslMusepi({ distro: "Ubuntu-26.04", wslCommand: fakes.command("wsl.exe") });
 		expect(readArgvLog(dir)[0]).toContain("-d Ubuntu-26.04 --exec sh -c");
+		expect(readArgvLog(dir)[0]).toContain("/mnt/*");
+	});
+
+	it("follows a renamed WSL distro when expectedGuid matches Lxss registration", async () => {
+		const regOut = [
+			"HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}",
+			"    DistributionName    REG_SZ    Ubuntu-Renamed",
+			"    Flags    REG_DWORD    0xf",
+		].join("\r\n");
+		const fakes = useFakes({ "reg.exe": `process.stdout.write(${JSON.stringify(regOut)});` });
+		expect(
+			await targets.readWslDistroRegistryId({
+				distro: "Ubuntu-24.04",
+				expectedGuid: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+				regCommand: fakes.command("reg.exe"),
+			}),
+		).toEqual({
+			ok: true,
+			guid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+			version: 2,
+			distro: "Ubuntu-Renamed",
+			renamedFrom: "Ubuntu-24.04",
+		});
+		expect(
+			await targets.readWslDistroRegistryId({
+				distro: "Ubuntu-24.04",
+				expectedGuid: "11111111-2222-3333-4444-555555555555",
+				regCommand: fakes.command("reg.exe"),
+			}),
+		).toEqual({ ok: false, reason: "not-found" });
+	});
+
+	it("refuses Windows /mnt/* interop node/npm in installWslMusepi", async () => {
+		const dir = tmpDir();
+		const fakes = useFakes({
+			"wsl.exe": `${LOG_ARGV(dir)} process.stderr.write("linux_npm_missing:/mnt/c/node/npm:none\\n"); process.exit(69);`,
+		});
+		const res = await targets.installWslMusepi({
+			distro: "Ubuntu-26.04",
+			wslCommand: fakes.command("wsl.exe"),
+		});
+		expect(res.ok).toBe(false);
+		expect(res.reason).toBe("linux-npm-missing");
+		expect(res.error).toContain("/mnt/c/node/npm");
+		expect(res.error).toContain("Ubuntu-26.04");
+		expect(readArgvLog(dir).join("\n")).toContain("linux_npm_missing");
+	});
+
+	it("restarts a running WSL daemon after a transient exit and honors stopTarget", async () => {
+		const port = await freePort();
+		const dir = tmpDir();
+		const counterFile = path.join(dir, "wsl-count.txt");
+		const fakes = useFakes(
+			{
+				"wsl.exe": [
+					'const fs = require("node:fs");',
+					'const net = require("node:net");',
+					`const counterFile = ${JSON.stringify(counterFile)};`,
+					"let n = 0; try { n = Number(fs.readFileSync(counterFile, 'utf8')) || 0; } catch {}",
+					"n += 1; fs.writeFileSync(counterFile, String(n));",
+					`const server = net.createServer(); server.listen(${port}, "127.0.0.1");`,
+					'process.on("SIGTERM", () => { server.close(); process.exit(0); });',
+					"if (n === 1) {",
+					'  setTimeout(() => { process.stderr.write("WSL daemon dropped\\n"); server.close(() => process.exit(1)); }, 300);',
+					"}",
+				].join("\n"),
+			},
+			{ restartBackoffMs: [40, 80] },
+		);
+		const started = await targets.startWslDaemon({
+			targetId: "wsl-restart-1",
+			distro: "Ubuntu-26.04",
+			port,
+			wslCommand: fakes.command("wsl.exe"),
+		});
+		expect(started.ok).toBe(true);
+		const deadline = Date.now() + 8000;
+		for (;;) {
+			const count = fs.existsSync(counterFile) ? Number(fs.readFileSync(counterFile, "utf8")) : 0;
+			const status = targets.listTargets().find(t => t.targetId === "wsl-restart-1")?.status;
+			if (count >= 2 && status === "running") break;
+			if (Date.now() > deadline) throw new Error("WSL auto-restart timed out");
+			await new Promise(resolve => setTimeout(resolve, 40));
+		}
+		expect(targets.classifyWslFailure("sh: 1: musepi: command not found")).toBe("blocked");
+		expect(targets.classifyWslFailure("stdio bridge bind failed")).toBe("blocked");
+		expect(targets.classifyWslFailure("WSL daemon dropped")).toBe("transient");
+
+		await targets.stopTarget("wsl-restart-1");
+		await new Promise(resolve => setTimeout(resolve, 250));
+		expect(Number(fs.readFileSync(counterFile, "utf8"))).toBe(2);
 	});
 });
